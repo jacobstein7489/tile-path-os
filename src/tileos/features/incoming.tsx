@@ -8,7 +8,7 @@
 import * as React from 'react'
 import { ChevronRight, CalendarDays, BellRing, AlarmClock, ChevronDown, HardHat, ClipboardList, Megaphone, Repeat } from 'lucide-react'
 import { useStore, meOf, NOW, type Store } from '@/tileos/store'
-import { Button } from '@/tileos/components/ui/core'
+import { Button, Avatar } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { REAL } from '@/tileos/lib/save'
@@ -242,15 +242,18 @@ export function IncomingModal({ keys, level }: { keys: string[]; level: number }
       <ul className="flex flex-col" data-incoming-list>
         {rows.slice(0, SHOW).map((r) => (
           <li key={r.key} className="border-t border-line-2 first:border-t-0">
-            <button type="button" onClick={r.open} className="group flex min-h-14 w-full items-start gap-3 px-6 py-3 text-left transition hover:bg-wash/70 max-sm:px-4" data-incoming-row {...(r.urgent ? { 'data-incoming-urgent': '' } : {})}>
-              <span className={cn('mt-[0.1875rem] inline-flex h-4 w-4 shrink-0 items-center justify-center [&_svg]:h-4 [&_svg]:w-4', r.tone === 'bad' || r.problem ? 'text-bad-600' : 'text-[#8a8478]')} aria-hidden>{r.icon}</span>
+            {/* (Nov 28) few words: who it's from (their circle, or what it is), what it is, its project small under it,
+                its day or time on the right — red only when it's late. Why it's here is said out loud for a reader only */}
+            <button type="button" onClick={r.open} title={r.why} className="group flex min-h-14 w-full items-center gap-3 px-6 py-2.5 text-left transition hover:bg-wash/70 max-sm:px-4" data-incoming-row {...(r.urgent ? { 'data-incoming-urgent': '' } : {})}>
+              {r.who && !r.problem && r.tone !== 'bad'
+                ? <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center"><Avatar who={r.who} size={28} /></span>
+                : <span className={cn('inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full [&_svg]:h-4 [&_svg]:w-4', r.tone === 'bad' || r.problem ? 'bg-bad-50 text-bad-600' : 'bg-wash-2 text-[#8a8478]')} aria-hidden>{r.icon}</span>}
               <span className="min-w-0 flex-1">
-                <span className="flex min-w-0 items-start gap-3">
-                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink max-sm:text-[1rem]" data-incoming-title>{r.title}</span>
-                  {r.right && <span className={cn('shrink-0 text-[0.8125rem] leading-[1.375rem] tnum', r.right.late ? 'font-medium text-bad-600' : 'text-muted')} data-incoming-when={r.right.late ? 'late' : ''}>{r.right.text}</span>}
-                </span>
-                <span className="mt-0.5 block break-words text-[0.8125rem] leading-5 text-muted"><span className={r.tone === 'bad' ? 'font-medium text-bad-600' : undefined} {...(r.timed ? { 'data-due-why': '' } : {})}>{r.why}</span>{r.job && <span> · {r.job}</span>}</span>
+                <span className="block break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink max-sm:text-[1rem]" data-incoming-title>{r.title}</span>
+                {(r.job || r.urgent) && <span className="block break-words text-[0.8125rem] leading-5 text-muted">{r.urgent && <span className="font-medium text-bad-600">Urgent{r.job ? ' · ' : ''}</span>}{r.job}</span>}
+                <span className="sr-only" {...(r.timed ? { 'data-due-why': '' } : {})}>{r.why}</span>
               </span>
+              {r.right && <span className={cn('shrink-0 self-start pt-px text-[0.8125rem] leading-[1.375rem] tnum', r.right.late ? 'font-medium text-bad-600' : 'text-muted')} data-incoming-when={r.right.late ? 'late' : ''}>{r.right.text}</span>}
             </button>
           </li>
         ))}

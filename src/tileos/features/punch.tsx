@@ -1,7 +1,7 @@
 /* Touch-ups and punch lists: log a whole list at once, say who does it and by when.
  * The installer crew (or one of us) gets it; the site manager gets a task to check each item once it's fixed. */
 import * as React from 'react'
-import { Sparkles, HardHat, Building2, CalendarDays, CheckCheck, Camera, X, Plus } from 'lucide-react'
+import { Sparkles, HardHat, Building2, CalendarDays, CheckCheck, Camera, X, Plus, ChevronDown } from 'lucide-react'
 import { useStore, meOf, NOW, newTask, addHist } from '@/tileos/store'
 import { Button, Avatar, TextArea, Field, Chip } from '@/tileos/components/ui/core'
 import { Modal, DatePresets } from '@/tileos/components/ui/overlay'
@@ -10,7 +10,7 @@ import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, type PersonKey } from '@/tileos/data/model'
 import { isOff } from './active'
 import { keepFiles } from '@/tileos/lib/files'
-import { FormHead, FormRow, ProjectField } from './formkit'
+import { FormHead, FormRow, FormDetails, PILL, ProjectField } from './formkit'
 import { installerOf } from './upcoming'
 import { fieldPeople } from './steps-ui'
 
@@ -151,18 +151,14 @@ export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; 
         <button type="button" onClick={() => addRow()} className="flex w-full items-center gap-2 border-t border-line-2 px-3 py-2 text-left text-[0.8125rem] font-semibold text-brand-700 row-hover"><Plus className="h-4 w-4" />Another one</button>
       </div>
       </FormRow>
-      {/* who does them and by when — the same two dropdowns as every form; who checks, when a crew does them */}
-      <FormRow label="Who does them">
-        <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
-          <SearchSelect label="Who does them" value={who} onChange={(k) => setWho(k as PersonKey | 'none')} options={[{ key: 'none', label: 'Not decided yet', hint: 'On your Today to pick', lead: <span className="inline-flex h-[1.375rem] w-[1.375rem] rounded-full border border-dashed border-[#bdb6aa]" /> }, ...CREWS.filter((c) => !isOff(s, 'crew', c)).sort((a, b) => Number(b === crew0) - Number(a === crew0)).map((c) => ({ key: c, label: PEOPLE[c].name, hint: c === crew0 ? 'The installer on this project' : 'Installer', lead: <Avatar who={c} size={22} /> })), ...checkers.map((p) => ({ key: p, label: PEOPLE[p].name, hint: PEOPLE[p].roleLabel, lead: <Avatar who={p} size={22} /> }))]} placeholder="Who does them" width={280} plain />
-          <SearchSelect label="Done by" value={due} onChange={setDue} options={['Today', 'Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon', 'In 2 weeks'].map((d) => ({ key: d, label: `By ${d === 'Today' || d === 'Tomorrow' ? d.toLowerCase() : d}` }))} search={false} width={220} icon={<CalendarDays />} />
-        </div>
-      </FormRow>
-      {!list && who !== 'none' && PEOPLE[who]?.crew && (
-        <FormRow label="Who checks them">
-          <SearchSelect label="Who checks them" value={checker} onChange={(k) => setChecker(k as PersonKey)} options={checkers.map((p) => ({ key: p, label: PEOPLE[p].name, hint: p === checkers[0] && job?.site ? `${PEOPLE[p].roleLabel || 'Site manager'} on this project` : PEOPLE[p].roleLabel, lead: <Avatar who={p} size={22} /> }))} search={false} width={300} icon={<CheckCheck />} plain />
-        </FormRow>
-      )}
+      {/* (Nov 28) filled in for you, one line under the list: who does them and by when, a tap each to change (who
+          checks them: the project's site manager — changed in the list itself, if ever) */}
+      <FormDetails>
+        <SearchSelect label="Who does them" value={who} onChange={(k) => setWho(k as PersonKey | 'none')} options={[{ key: 'none', label: 'Not decided yet', hint: 'On your Today to pick', lead: <span className="inline-flex h-[1.375rem] w-[1.375rem] rounded-full border border-dashed border-[#bdb6aa]" /> }, ...CREWS.filter((c) => !isOff(s, 'crew', c)).sort((a, b) => Number(b === crew0) - Number(a === crew0)).map((c) => ({ key: c, label: PEOPLE[c].name, hint: c === crew0 ? 'The installer on this project' : 'Installer', lead: <Avatar who={c} size={22} /> })), ...checkers.map((p) => ({ key: p, label: PEOPLE[p].name, hint: PEOPLE[p].roleLabel, lead: <Avatar who={p} size={22} /> }))]} width={280}
+          trigger={<button type="button" aria-label="Who does them" className={PILL} data-punch-who>{who === 'none' ? <><span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 rounded-full border border-dashed border-[#bdb6aa]" /><span>Who does them</span></> : <><Avatar who={who} size={22} /><span className="sr-only">{PEOPLE[who]?.name}</span></>}</button>} />
+        <SearchSelect label="Done by" value={due} onChange={setDue} options={['Today', 'Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon', 'In 2 weeks'].map((d) => ({ key: d, label: `By ${d === 'Today' || d === 'Tomorrow' ? d.toLowerCase() : d}` }))} search={false} width={220}
+          trigger={<button type="button" aria-label="Done by" className={PILL} data-punch-due><CalendarDays /><span>By {due === 'Today' || due === 'Tomorrow' ? due.toLowerCase() : due}</span></button>} />
+      </FormDetails>
     </Modal>
   )
 }

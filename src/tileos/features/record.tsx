@@ -4,7 +4,7 @@
 import * as React from 'react'
 import {
   ArrowLeftRight, MessageCircleQuestion, Truck, PackageX, Gavel, Phone, ClipboardList, Wallet, ArrowLeft, Camera, Check, ChevronRight, Search,
-  Building2, FileText, Package, CircleDollarSign, CalendarPlus, AlertTriangle, CalendarDays, Clock3, HardHat, Plus, Palette,
+  Building2, FileText, Package, CircleDollarSign, CalendarPlus, AlertTriangle, CalendarDays, Clock3, HardHat, Plus, Palette, ChevronDown, UserPlus,
 } from 'lucide-react'
 import { toast } from '@/tileos/lib/pop'
 import { keepFiles } from '@/tileos/lib/files'
@@ -20,7 +20,8 @@ import { dayLabel, timeLabel, rangeLabel, parseTime, workDays } from '@/tileos/d
 import { busyFor, clashesWith, nextFree, addEvent } from './calendar'
 import { recordEvent, recordPayment, receivePO, receiveTile } from './flows'
 import { KIND, KindChoice, allowedFor } from './newpicker'
-import { FormHead, FormRow, ProjectField, PhotoButton } from './formkit'
+import { FormHead, FormRow, FormDetails, PILL, ProjectField, PhotoButton } from './formkit'
+import { SuggestInput } from '@/tileos/components/ui/suggest'
 import { insidePeople } from './steps-ui'
 
 type Color = 'amber' | 'violet' | 'red' | 'teal' | 'indigo' | 'cyan' | 'blue' | 'green' | 'orange'
@@ -226,76 +227,33 @@ export function RecordModal({ jobId: initialJob, type: initialType, where: initi
         )}
 
         {type === 'meeting' && (
+          /* (Nov 28) two answers: the project and what it is ("Walkthrough with the GC" — a walkthrough is at the
+             project's address by itself). The day, the time and who's in it are filled in for you, in one line under
+             them, a tap each to change. Nothing else to fill (where, how long: the meeting itself, if ever) */
           <div>
             {projectRow}
-            <FormRow label="What">
-              <Segmented value={meetKind} onChange={setMeetKind} items={[{ key: 'meeting', label: 'Meeting' }, { key: 'walkthrough', label: 'Walkthrough on site' }]} />
+            <FormRow label="What is it?">
+              <SuggestInput value={title} onChange={(v) => { setTitle(v); if (!initialKind) setMeetKind(/walk[\s-]?through/i.test(v) ? 'walkthrough' : 'meeting') }} onEnter={saveMeeting} suggestions={MEET_WORDS} label="What is it?" placeholder={autoTitle} listLabel="The usual ones. Tap to pick" autoFocus={!!initialJob} className="[&_input]:h-10 [&_input]:text-[0.875rem] max-sm:[&_input]:h-12 max-sm:[&_input]:text-[1rem]" />
             </FormRow>
-            <FormRow label="When" hint={clash.length ? undefined : busy.length ? 'Busy times are marked in the list' : undefined}>
-              <div className="grid grid-cols-2 gap-2">
-                <SearchSelect label="Day" value={date} onChange={setDate} options={dayOpts} width={280} search={false} icon={<CalendarDays />} />
-                <SearchSelect label="Time" value={String(start)} onChange={(k) => setStart(Number(k))} options={timeOpts} width={300} search={false} icon={<Clock3 />} />
-              </div>
-              {clash.length > 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-2.5 rounded-[0.625rem] border border-bad-100 bg-bad-50 px-3 py-2 text-[0.8125rem] text-bad-700">
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                  <span className="min-w-0 flex-1">Clashes with <b>{clash[0].title}</b> ({rangeLabel(clash[0].start, clash[0].dur)})</span>
-                  {free != null && <Button size="xs" variant="primary" onClick={() => setStart(free)}>Move to {timeLabel(free)}</Button>}
-                </div>
-              )}
-            </FormRow>
-            {/* who from us — it's on each one's Today, and on the calendar */}
-            <FormRow label="Who’s in it">
+            <FormDetails>
+              <SearchSelect label="Day" value={date} onChange={setDate} options={dayOpts} width={280} search={false} trigger={<button type="button" aria-label="Day" className={PILL} data-meet-day><CalendarDays /><span>{dayOpts.find((o) => o.key === date)?.label || dayShort(date)}</span></button>} />
+              <SearchSelect label="Time" value={String(start)} onChange={(k) => setStart(Number(k))} options={timeOpts} width={300} search={false} trigger={<button type="button" aria-label="Time" className={PILL} data-meet-time><Clock3 /><span>{timeLabel(start)}</span></button>} />
+              {/* who from us — it's on each one's Today, and on the calendar. People are their circles */}
               <MultiSelect
                 label="Who’s in it"
                 values={people}
                 onChange={(v) => setPeople(v as PersonKey[])}
                 options={insidePeople(s).filter((p) => PEOPLE[p]).map((p) => ({ key: p, label: p === me ? `${PEOPLE[p].name} (me)` : PEOPLE[p].name, hint: PEOPLE[p].roleLabel, lead: <Avatar who={p} size={24} /> }))}
-                placeholder="Who’s in it"
-                summary={(xs) => {
-                  const ours = xs.map((x) => x.key as PersonKey)
-                  return <span className="flex min-w-0 items-center gap-2">{ours.length > 0 && <AvatarStack who={ours} size={22} max={4} />}<span className="truncate">{ours.map((k) => (k === me ? 'You' : PEOPLE[k].short)).join(', ')}</span></span>
-                }}
+                trigger={<button type="button" aria-label="Who’s in it" className={PILL} data-meet-who>{people.length ? <AvatarStack who={people} size={22} max={4} /> : <UserPlus />}<span className="sr-only">{people.map((k) => PEOPLE[k]?.name).join(', ')}</span><Plus /></button>}
               />
-            </FormRow>
-            {/* who from outside — right there to tap, never hidden at the bottom of a list */}
-            <FormRow label="With" hint="From outside, if anyone">
-              <div className="flex flex-wrap gap-1.5" data-meet-with>
-                {OTHERS.map((o) => {
-                  const on = others.includes(o)
-                  return <Chip key={o} on={on} onClick={() => setOthers(on ? others.filter((x) => x !== o) : [...others, o])} className="h-9 px-3">{o}</Chip>
-                })}
+            </FormDetails>
+            {clash.length > 0 && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2.5 rounded-[0.625rem] border border-bad-100 bg-bad-50 px-3 py-2 text-[0.8125rem] text-bad-700">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1">Clashes with <b>{clash[0].title}</b> ({rangeLabel(clash[0].start, clash[0].dur)})</span>
+                {free != null && <Button size="xs" variant="primary" onClick={() => setStart(free)}>Move to {timeLabel(free)}</Button>}
               </div>
-              {others.includes('Installer') && (
-                <div className="mt-2">
-                  <SearchSelect label="Which installer" value={installer} onChange={(k) => setInstaller(k as PersonKey)} options={CREWS.filter((c) => !(s.inactive || []).includes('crew:' + c)).map((c) => ({ key: c, label: PEOPLE[c].name, lead: <Avatar who={c} size={22} /> }))} placeholder="Which installer?" width={280} search={false} icon={installer ? undefined : <HardHat />} />
-                </div>
-              )}
-              {others.includes('Designer') && designerOpts.length > 0 && (
-                <div className="mt-2" data-meet-designer>
-                  <SearchSelect label="Which designer" value={designer} onChange={setDesigner} options={designerOpts} placeholder="Which designer?" width={320} search={designerOpts.length > 8} searchPlaceholder="Her name or the studio…" icon={<Palette />} />
-                </div>
-              )}
-            </FormRow>
-            {!meetMore && (
-              <button onClick={() => setMeetMore(true)} className="mt-1 inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-ink-2 hover:text-ink">
-                <Plus className="h-4 w-4" />Where, how long, a note
-              </button>
             )}
-            {meetMore && <>
-              <FormRow label="Where" hint={meetKind === 'walkthrough' && job && whereAt === job.address ? 'The project’s address. Change it if you meet somewhere else' : undefined}>
-                <TextInput aria-label="Where" value={whereAt} onChange={(e) => { setWhereAt(e.target.value); setWhereTouched(true) }} placeholder={meetKind === 'walkthrough' ? 'The address on site' : 'The office, the showroom, an address…'} />
-              </FormRow>
-              <FormRow label="How long">
-                <div className="max-w-[13.75rem]"><SearchSelect label="How long" value={String(dur)} onChange={(k) => setDur(Number(k))} options={DURS.map(([m, l]) => ({ key: String(m), label: l }))} width={200} search={false} /></div>
-              </FormRow>
-              <FormRow label="Name it">
-                <TextInput value={title} onChange={(e) => setTitle(e.target.value)} placeholder={autoTitle} />
-              </FormRow>
-              <FormRow label="Note">
-                <TextArea value={note} onChange={(e) => setNote(e.target.value)} placeholder="What it’s about · e.g. go over the tiles we saw today (optional)" />
-              </FormRow>
-            </>}
           </div>
         )}
 
@@ -425,6 +383,8 @@ const STEP_LABEL: Record<StepKey, (t?: Tpl) => string> = {
 }
 
 const OTHERS = ['Installer', 'Designer', 'GC / super', 'Client', 'Plumber', 'Tile store']
+/** what a meeting usually is — tap one, or say it */
+const MEET_WORDS = ['Walkthrough on site', 'Walkthrough with the GC', 'Walkthrough with the installer', 'Meeting with the designer', 'Meeting with the client', 'Design meeting', 'Office meeting']
 const HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map((h) => h * 60)
 function Label({ children }: { children: React.ReactNode }) {
   return <div className="mb-2 text-[0.84375rem] font-semibold text-ink-2">{children}</div>

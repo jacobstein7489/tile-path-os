@@ -40,7 +40,7 @@ import { insidePeople, fieldPeople } from './steps-ui'
 import { isOff } from './active'
 import { TripButtons, ROW_BTN } from './requests'
 import { markMessageTask } from './messages'
-import { FormHead, FormRow, ProjectField, ProjectChip, PICK_CHIP, FIELD_BOX, SIDE_BTN } from './formkit'
+import { FormHead, FormRow, FormDetails, PILL, ProjectField, ProjectChip, PICK_CHIP, FIELD_BOX, SIDE_BTN } from './formkit'
 import { WinHead, WinLine, ListHead, WhoMenu, WhenPop, WatchPop, CHIP, KindTag, TIMES, clock, WIN_ROW, WIN_ROW_GRID, type WinKind, type WatchPick, type WhenPick, type WhoPick } from './winhead'
 import { offerNotify } from '@/tileos/lib/notify'
 import { latestOf, markTaskSeen, type Latest } from './latest'
@@ -2729,16 +2729,20 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
   const whenValue = repeat ? 'r:' + repeat : due
   const whenWord = repeat ? REPEAT_LABEL[repeat] : WHEN.find(([k]) => k === due)?.[1] || DAY_NAME[due] || due
   const pickWhen = (k: string) => { if (k.startsWith('r:')) setRepeat(k.slice(2) as NonNullable<Task['repeat']>); else { setRepeat(''); setDue(k); setPicked(true) } }
-  /* (Nov 27) the same form as every other + New: the question over its answer, each answer the same box — the
-     project asked (every to-do is on one, or for the company on purpose), who does it and who's watching with room */
-  const whoBox = (
-    <button type="button" aria-label="Who does it" className={cn(FIELD_BOX, 'h-auto min-h-10 py-1.5 max-sm:h-auto max-sm:min-h-12')}>
-      <span className="flex shrink-0 gap-1">{shownOwners.slice(0, 3).map((p) => <Avatar key={p} who={p} size={24} />)}</span>
-      <span className="min-w-0 flex-1 break-words">{whoWord}</span><ChevronDown />
+  /* (Nov 28) two answers and nothing else to fill: the project, and what needs to be done. Who does it and when are
+     filled in for you (you, today — or what the words say: "Yakov tomorrow at 10") in one quiet line under them, each a
+     tap to change. Who's watching is added in the to-do itself, if ever */
+  const others = shownOwners.filter((p) => p !== me)
+  const whoPill = (
+    <button type="button" aria-label="Who does it" className={PILL} data-task-who-pill>
+      {/* people are their circles — "Me" says itself */}
+      <span className="flex shrink-0 -space-x-1">{shownOwners.slice(0, 3).map((p) => <Avatar key={p} who={p} size={22} ring />)}</span>
+      {owners.includes(me) && <span>{others.length ? 'Me +' + others.length : 'Me'}</span>}
+      <span className="sr-only">{whoWord}</span>
     </button>
   )
-  const box = (icon: React.ReactNode, words: string, on: boolean, attrs: Record<string, string> = {}, label?: string) => (
-    <button type="button" aria-label={label} className={FIELD_BOX} {...attrs}>{icon}<span className={cn('min-w-0 flex-1 truncate', !on && 'text-ink-2')}>{words}</span><ChevronDown /></button>
+  const pill = (icon: React.ReactNode, words: string, attrs: Record<string, string> = {}, label?: string) => (
+    <button type="button" aria-label={label} className={PILL} {...attrs}>{icon}<span className="min-w-0 break-words">{words}</span></button>
   )
   return (
     <Modal
@@ -2747,7 +2751,7 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
       onClose={s.close}
       title="New to-do"
       header={<FormHead k="task" title="To-do" />}
-      bodyClass="px-6 pb-4 pt-3 max-sm:px-4"
+      bodyClass="px-6 py-5 max-sm:px-4"
       footer={<>
         {/* urgent: on top of their Today, in red — the same button as the other forms' Add photo */}
         <button type="button" onClick={() => setUrgent(!urgent)} aria-pressed={urgent} data-task-urgent title="On top of their Today, in red, until it’s done" className={cn(SIDE_BTN, urgent && '!border-bad-200 !bg-bad-50 !text-bad-700 [&>svg]:!text-bad-600')}>
@@ -2762,48 +2766,32 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
           <span className="min-w-0 leading-snug"><b className="font-semibold text-ink">{PEOPLE[msg.who]?.name || 'Someone'}</b> <span className="text-muted">· {msg.time}</span><span className="mt-0.5 block text-ink-2">{msg.text}</span></span>
         </div>
       )}
-      <FormRow label="What needs to be done?">
-        <SuggestInput value={title} onChange={onTitle} onEnter={add} suggestions={common} label="What needs to be done?" placeholder="Call the GC about the drain" listLabel="The usual ones. Tap to pick" className="[&_input]:h-10 [&_input]:text-[0.875rem] max-sm:[&_input]:h-12 max-sm:[&_input]:text-[1rem]" />
-      </FormRow>
-      {/* (the same space over Project as over every other question) */}
-      <div className="flex flex-col [&>[data-form-row]:first-child]:pt-2.5 max-sm:[&>[data-form-row]:first-child]:pt-2" data-task-chips>
-        {/* (Nov 27) the project, asked: every to-do is on one — or, picked on purpose, for the company */}
+      <div className="flex flex-col" data-task-chips>
+        {/* the project first, the same as every form: every to-do is on one — or, picked on purpose, for the company */}
         <FormRow label="Project">
-          {/* the same project box as every form: type it on a computer, pick it on a phone — the company one of the picks */}
           <ProjectField value={job} onChange={(k) => { setJob(k); setJobPicked(true); setHeard('') }} keep={(j) => projects.includes(j)} company none={jobPicked && !job} />
         </FormRow>
-        <FormRow label="Who does it">
-          <span className="block" data-task-who={owners.join(',')}>
-            {/* the same Who as on Today and in a task: one person, or the switch under it for more than one */}
+        <FormRow label="What needs to be done?">
+          <SuggestInput value={title} onChange={onTitle} onEnter={add} suggestions={common} label="What needs to be done?" placeholder="Call the GC about the drain" listLabel="The usual ones. Tap to pick" className="[&_input]:h-10 [&_input]:text-[0.875rem] max-sm:[&_input]:h-12 max-sm:[&_input]:text-[1rem]" />
+        </FormRow>
+        {/* filled in for you: who does it, the day, the time — one line, each a tap to change */}
+        <FormDetails>
+          <span data-task-who={owners.join(',')}>
             <WhoMenu
               pick={{
                 people: team, me, current: owner, also: owners.slice(1),
                 onPick: (p) => { setWhoPicked(true); setOwners((os) => [p, ...os.slice(1).filter((x) => x !== p)]) },
                 onAlso: (p) => { setWhoPicked(true); setOwners((os) => (os.includes(p) ? os.filter((x) => x !== p) : [...os, p])) },
               }}
-              trigger={whoBox}
+              trigger={whoPill}
             />
           </span>
-        </FormRow>
-        <FormRow label="When">
-          <span className="grid grid-cols-2 gap-2" data-task-when={whenValue}>
-            <SearchSelect label="When" value={whenValue} options={whenOptions} onChange={pickWhen} search={false} width={280} trigger={box(<CalendarDays />, whenWord, true, {}, 'When')} />
-            {!repeat && <SearchSelect label="Time" value={time} options={[{ key: '', label: 'Any time' }, ...TIMES.map((x) => ({ key: x, label: x }))]} onChange={(v) => { setTime(v); setTimePicked(true) }} search={false} width={200} trigger={box(<Clock3 />, time ? `at ${time}` : 'Any time', !!time, { 'data-task-time': time }, 'Time')} />}
-            {repeat && <SearchSelect label="At" value={at} options={['8 AM', 'Noon', '4 PM', '6 PM'].map((x) => ({ key: x, label: `at ${x}` }))} onChange={setAt} search={false} width={160} trigger={box(<Clock3 />, `at ${at}`, true, {}, 'At')} />}
+          <span data-task-when={whenValue}>
+            <SearchSelect label="When" value={whenValue} options={whenOptions} onChange={pickWhen} search={false} width={280} trigger={pill(<CalendarDays />, whenWord, {}, 'When')} />
           </span>
-        </FormRow>
-        {/* who's watching — they don't do it, they see it and hear when it moves (the same order as in a task: who
-            does it, when, who's watching) */}
-        <FormRow label="Watching">
-          <span className="block" data-task-watch={watchers.join(',')}>
-            <MultiSelect label="Who’s watching" values={watchers} options={whoOptions.filter((o) => !owners.includes(o.key as PersonKey))} onChange={(ks) => setWatchers(ks as PersonKey[])} width={340} trigger={
-              <button type="button" aria-label="Who’s watching" className={cn(FIELD_BOX, 'h-auto min-h-10 py-1.5 max-sm:h-auto max-sm:min-h-12')}>
-                {watchers.length ? <span className="flex shrink-0 gap-1">{watchers.slice(0, 3).map((p) => <Avatar key={p} who={p} size={24} />)}</span> : <Eye />}
-                <span className={cn('min-w-0 flex-1 break-words', !watchers.length && 'text-ink-2')}>{watchers.length ? `${watchers.map((p) => (p === me ? 'Me' : PEOPLE[p]?.short || p)).join(', ')}` : 'Add someone'}</span><ChevronDown />
-              </button>
-            } />
-          </span>
-        </FormRow>
+          {!repeat && <SearchSelect label="Time" value={time} options={[{ key: '', label: 'Any time' }, ...TIMES.map((x) => ({ key: x, label: x }))]} onChange={(v) => { setTime(v); setTimePicked(true) }} search={false} width={200} trigger={pill(<Clock3 />, time ? `at ${time}` : 'Any time', { 'data-task-time': time }, 'Time')} />}
+          {repeat && <SearchSelect label="At" value={at} options={['8 AM', 'Noon', '4 PM', '6 PM'].map((x) => ({ key: x, label: `at ${x}` }))} onChange={setAt} search={false} width={160} trigger={pill(<Clock3 />, `at ${at}`, {}, 'At')} />}
+        </FormDetails>
       </div>
     </Modal>
   )

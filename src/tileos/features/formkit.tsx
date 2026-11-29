@@ -49,6 +49,13 @@ export function FormHead({ k, kicker, title, right }: { k: string; kicker?: Reac
  *  computer, 48px on a phone. A picked person or project sits in it the same way everywhere */
 export const FIELD_BOX = 'flex h-10 w-full min-w-0 items-center gap-2.5 rounded-[0.625rem] border border-line bg-white px-3 text-left text-[0.875rem] text-ink transition hover:border-[#cdc7bc] focus-visible:border-brand-300 focus-visible:outline-none max-sm:h-12 max-sm:rounded-xl max-sm:px-3.5 max-sm:text-[1rem] [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 [&>svg]:text-faint max-sm:[&>svg]:h-5 max-sm:[&>svg]:w-5'
 
+/** (Nov 28) the rest of a form is filled in for you (who does it, when): one quiet line of small parts under the
+ *  answers, each one tap to change — never another row of questions */
+export const PILL = 'inline-flex h-9 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line bg-white px-3 text-[0.875rem] text-ink-2 transition hover:border-[#cdc7bc] hover:text-ink max-sm:h-10 max-sm:text-[0.9375rem] [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 [&>svg]:text-faint'
+export function FormDetails({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn('flex flex-wrap items-center gap-2 pt-1', className)} data-form-details>{children}</div>
+}
+
 /** a window whose top is a form's head: its close button on the head's line on a phone */
 ;(FormHead as unknown as { inlineClose: boolean }).inlineClose = true
 
