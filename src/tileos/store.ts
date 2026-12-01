@@ -19,7 +19,7 @@ import {
   type PunchItem, type Task, type MoneyItem, type PO, type OurMat, type TileCheck, type Booking, type ReadyItem, type Notice, type LogLine,
 } from '@/tileos/data/work'
 import { nextRef, nextPO } from '@/tileos/lib/utils'
-import { NOW as NOW_T, TODAY as TODAY_T, shiftDeep, shiftText, isoFromLabel, keptLabel, addDays } from '@/tileos/lib/today'
+import { NOW as NOW_T, TODAY as TODAY_T, shiftDeep, shiftText, isoFromLabel, keptLabel, addDays, md, daysBetween, dow, workday } from '@/tileos/lib/today'
 import { sampleHistory } from '@/tileos/data/history'
 import type { StepDef, StepRec } from '@/tileos/features/steps'
 import type { EstTeam } from '@/tileos/data/estimates'
@@ -191,6 +191,21 @@ interface Actions {
 }
 
 export type Store = Data & UI & Actions
+
+/** (Dec 1) everyone on a to-do: whose it is, who shares or watches it, who asked for it, gave it or made it */
+export function involvedIn(t: Pick<Task, 'owner' | 'also' | 'followers' | 'by' | 'givenBy' | 'log'>): PersonKey[] {
+  return Array.from(new Set([t.owner, ...(t.also || []), ...(t.followers || []), t.by, t.givenBy, t.log?.[0]?.who].filter((p): p is PersonKey => !!p && p !== ('system' as PersonKey))))
+}
+/** the next check with the GC after hearing from him: the day he said, else three work days on — every work day in
+ *  the last week before it's needed (the same as gcwait's nextAsk) */
+function nextGcAsk(t: Pick<Task, 'needBy' | 'promised'>, from = TODAY_T): string {
+  if (t.promised && t.promised > from) return t.promised
+  const n = t.needBy ? daysBetween(from, t.needBy) : undefined
+  let d = from
+  for (let k = 0; k < (n === undefined ? 2 : n > 7 ? 3 : 1);) { d = addDays(d, 1); if (dow(d) !== 0 && dow(d) !== 6) k++ }
+  if (t.needBy && n !== undefined && n > 7) { const wk = workday(addDays(t.needBy, -7)); if (wk > from && wk < d) return wk }
+  return d
+}
 
 const ME: Record<Role, PersonKey> = {
   owner: 'ys', pm: 'ys', site: 'yakov', office: 'office', takeoff: 'takeoff', estimator: 'estimator', materials: 'materials', accounting: 'accounting', crew: 'philip', client: 'gcpp',
@@ -606,6 +621,8 @@ export const useStore = create<Store>()(
         if (t.also?.includes(owner)) { t.also = t.also.filter((p) => p !== owner); if (!t.also.length) delete t.also }
         if (t.followers?.includes(owner)) { t.followers = t.followers.filter((p) => p !== owner); if (!t.followers.length) delete t.followers }
         ;(t.log ||= []).push({ date: NOW, who: meOf(s.role), text: `Handed to ${PEOPLE[owner].name}` })
+        /* (Dec 1) the one it's handed to hears — on their phone, and under the bell */
+        if (owner !== meOf(s.role) && t.state !== 'done') s.notices.unshift({ id: 'ng' + Date.now(), jobId: t.jobId || undefined, text: `New from ${PEOPLE[meOf(s.role)]?.short || 'the office'}: ${t.title}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'task', id }, for: [owner] })
       }, `Handed to ${PEOPLE[owner].name}`),
     setTaskDue: (id, due) =>
       get().commit((s) => {
@@ -624,7 +641,20 @@ export const useStore = create<Store>()(
         if (!t) return
         const me = meOf(s.role)
         /* a note is always yours — nobody writes one in someone else's name */
-        ;(t.log ||= []).push({ date: NOW, time: clockNow(), who: me, text, note: true })
+        const at = new Date().toISOString()
+        ;(t.log ||= []).push({ date: NOW, time: clockNow(), who: me, text, note: true, at })
+        /* writing on it is reading it: seen by its writer from now */
+        t.seen = { ...(t.seen || {}), [me]: at }
+        /* (Dec 1) waiting on the GC, and its own person writes what's going on: they've been in touch with him — it
+           isn't "not told yet" any more, and the next check comes on its usual day */
+        if (t.state === 'waiting' && /^(the )?gc$/i.test((t.waitingOn || '').trim()) && (t.owner === me || t.also?.includes(me))) {
+          t.followUps = (t.followUps || 0) + 1
+          t.followUp = md(nextGcAsk(t))
+        }
+        /* everyone else on it hears: whose it is, who shares or watches it, who asked for it or gave it — on the line
+           ("Note from Yaakov", blue, until they open it), in New for you, and on their phone */
+        const others = involvedIn(t).filter((p) => p !== me)
+        if (others.length) s.notices.unshift({ id: 'nn' + Date.now(), jobId: t.jobId || undefined, text: `Note from ${PEOPLE[me]?.short || 'someone'}: ${t.short || t.title} · ${text}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'task', id }, for: others })
       }, 'Note added', { undo: false }),
     addTask: (p) => {
       const me = meOf(get().role)
@@ -639,6 +669,8 @@ export const useStore = create<Store>()(
         if (s.tasks[0].log?.[0] && !s.tasks[0].log[0].time) s.tasks[0].log[0] = { ...s.tasks[0].log[0], time: clockNow() }
         /* urgent, for someone else: it pops up for them too, and opens the task */
         if (p.urgent && other) s.notices.unshift({ id: 'nu' + Date.now(), jobId: p.jobId || undefined, text: `Urgent from ${PEOPLE[me]?.short || 'the office'}: ${p.title}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'task', id }, for: [p.owner as PersonKey] })
+        /* (Dec 1) given to someone else (not urgent): they hear too — on their phone, and under the bell */
+        else if (other) s.notices.unshift({ id: 'ng' + Date.now(), jobId: p.jobId || undefined, text: `New from ${PEOPLE[me]?.short || 'the office'}: ${p.title}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'task', id }, for: [p.owner as PersonKey, ...((p.also || []) as PersonKey[]).filter((x) => x !== me)] })
       }, p.urgent ? 'Urgent. On top of the list' : other ? `On ${PEOPLE[p.owner as PersonKey]?.short || 'their'}’s list` : 'Task added', p.urgent && other ? { to: [{ who: p.owner as PersonKey, what: p.title }], sub: `On top of ${PEOPLE[p.owner as PersonKey]?.short || 'their'}’s Today, in red, until it’s done.` } : other && (p.by === me || (p.followers || []).includes(me)) ? { sub: 'You follow it: it’s under your Waiting on others, and on your Today the day it’s due.' } : undefined)
     },
   })),

@@ -5,7 +5,9 @@ import { hasTile, sfFor, tileOf, type Room } from './jobs'
 export type TaskType = 'Pricing' | 'Setup' | 'Materials' | 'Field' | 'Changes' | 'Schedule' | 'Money'
 export type TaskState = 'now' | 'waiting' | 'later' | 'done'
 /** note: written by a person on purpose (not something the app did — Created, Reminded, Moved…) */
-export interface LogLine { date: string; who: PersonKey; text: string; note?: boolean; /** the time of day it happened ("3:42 PM") — kept from now on */ time?: string }
+export interface LogLine { date: string; who: PersonKey; text: string; note?: boolean; /** the time of day it happened ("3:42 PM") — kept from now on */ time?: string
+  /** (Dec 1) the moment it was written — a note: new to the others on it until each one opens it */
+  at?: string }
 export interface Task {
   id: string
   jobId: string

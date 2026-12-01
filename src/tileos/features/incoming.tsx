@@ -6,7 +6,7 @@
  * whose time came can be put off a little ("Remind me in 10 minutes"). With the app closed the phone's notifications
  * say the same (lib/remind.server). */
 import * as React from 'react'
-import { ChevronRight, CalendarDays, BellRing, AlarmClock, ChevronDown, HardHat, ClipboardList, Megaphone, Repeat } from 'lucide-react'
+import { ChevronRight, CalendarDays, BellRing, AlarmClock, ChevronDown, HardHat, ClipboardList, Megaphone, Repeat, MessageSquare } from 'lucide-react'
 import { useStore, meOf, NOW, type Store } from '@/tileos/store'
 import { Button, Avatar } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
@@ -21,7 +21,7 @@ import { taskIso, crewsOn, crewSentFor, crewDay, crewHour, crewEvening, crewRepo
 import { tagOfTask } from './todokinds'
 import { autoWho } from './autowho'
 import { useNotifyState } from '@/tileos/lib/notify'
-import { markTaskSeen } from './latest'
+import { markTaskSeen, noteForMe } from './latest'
 import { stepTodos, type StepView } from './steps'
 import { openStep } from './stepwin'
 import type { Job } from '@/tileos/data/model'
@@ -38,6 +38,9 @@ const mineNow = (s: Store) => { const me = meOf(s.role); return s.tasks.filter((
 /** my steps someone reminded me about */
 const stepTag = (j: Job, v: StepView, at: string) => `st:${j.id}:${v.key}:${at}`
 const nudgedSteps = (s: Store) => { const me = meOf(s.role); return stepTodos(s, me).map(({ job, step }) => ({ job, step, n: s.stepRecs[job.id]?.[step.key]?.nudge })).filter((x) => x.n && x.n.by !== me) }
+/** (Dec 1) a note someone else wrote on a to-do I'm on (mine, shared, watched, asked for, given) — once each note */
+const notesNow = (s: Store) => { const me = meOf(s.role); return s.tasks.map((t) => ({ t, l: noteForMe(t, me) })).filter((x): x is { t: Task; l: NonNullable<ReturnType<typeof noteForMe>> } => !!x.l) }
+const noteTag = (t: Task, at?: string) => `note:${t.id}:${at || ''}`
 /** meetings someone else put me in, or moved */
 const meetingsNow = (s: Store) => { const me = meOf(s.role); return s.events.filter((e) => e.people.includes(me) && e.by && e.by !== me && e.date >= TODAY) }
 /* ---- a to-do's time has come, a meeting is about to start ---- */
@@ -109,7 +112,7 @@ export function IncomingWatcher() {
       const k = keyOf(s)
       let seen = read(k)
       const me = meOf(s.role)
-      const now = [...mineNow(s).map((t) => tag(t, me)), ...meetingsNow(s).map(evTag), ...nudgedSteps(s).map((x) => stepTag(x.job, x.step, x.n!.at))]
+      const now = [...mineNow(s).map((t) => tag(t, me)), ...meetingsNow(s).map(evTag), ...nudgedSteps(s).map((x) => stepTag(x.job, x.step, x.n!.at)), ...notesNow(s).map((x) => noteTag(x.t, x.l.at))]
       /* the first time on this computer: what's already there isn't "new" (a to-do whose time came still is) */
       if (!seen) { write(k, now); seen = now }
       const later = readLater(s)
@@ -156,9 +159,12 @@ export function IncomingModal({ keys, level }: { keys: string[]; level: number }
   const list = keys.map((k) => s.tasks.find((t) => tag(t, me) === k)).filter((t): t is Task => !!t).sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent))
   const meets = keys.map((k) => s.events.find((e) => evTag(e) === k)).filter((e): e is CalEvent => !!e)
   const steps = nudgedSteps(s).filter((x) => keys.includes(stepTag(x.job, x.step, x.n!.at)))
-  /* read here: seen (the list stops saying New / Not seen yet) */
-  const done = () => { markSeen(keys); markTaskSeen(list.map((t) => t.id)); s.close() }
-  const go = (f: () => void) => () => { markSeen(keys); markTaskSeen(list.map((t) => t.id)); f() }
+  /* notes someone else wrote on to-dos I'm on */
+  const notes = notesNow(s).filter((x) => keys.includes(noteTag(x.t, x.l.at)))
+  /* read here: seen (the list stops saying New / Not seen yet, Note from…) */
+  const seenIds = () => [...list.map((t) => t.id), ...notes.map((x) => x.t.id)]
+  const done = () => { markSeen(keys); markTaskSeen(seenIds()); s.close() }
+  const go = (f: () => void) => () => { markSeen(keys); markTaskSeen(seenIds()); f() }
   /* a to-do whose time came, a meeting about to start */
   const tnow = nowMin()
   const dn = dueNow(s, tnow)
@@ -206,6 +212,8 @@ export function IncomingModal({ keys, level }: { keys: string[]; level: number }
                 : from && from !== me ? `${short(from)} gave it to you` : 'New on your list'
       return { key: t.id, who: from || (t.owner !== me ? t.owner : undefined), icon: iconOf(t), problem: tagOfTask(s, t) === 'Problem', title: t.short || t.title, why, tone: t.urgent && t.owner === me ? 'bad' : undefined, right: dayOf(t, tnow), job: s.jobs[t.jobId]?.name, urgent: !!t.urgent && t.owner === me, open: go(() => s.open({ t: 'task', id: t.id })) }
     }),
+    /* a note: who wrote it (their circle), what it says, and the to-do and project under it */
+    ...notes.map(({ t, l }): Row => ({ key: noteTag(t, l.at), who: l.who, icon: <MessageSquare />, title: l.text, why: `Note from ${short(l.who)}`, job: [t.short || t.title, s.jobs[t.jobId]?.name].filter(Boolean).join(' · '), right: { text: l.date === NOW ? l.time || 'Today' : l.date }, open: go(() => s.open({ t: 'task', id: t.id })) })),
     ...meets.map((e): Row => ({ key: e.id, who: e.by, icon: <CalendarDays />, title: e.title, why: `${e.kind === 'walkthrough' ? 'Walkthrough' : 'Meeting'}${e.by && e.by !== me ? ` · set by ${short(e.by)}` : ''}`, right: { text: e.date === TODAY ? timeLabel(e.start) : `${labelFromIso(e.date)} ${timeLabel(e.start)}` }, job: e.jobId ? s.jobs[e.jobId]?.name : undefined, open: go(() => s.open({ t: 'event', id: e.id })) })),
     ...steps.map(({ job, step, n: nu }): Row => ({ key: `${job.id}:${step.key}`, who: nu?.by, icon: <BellRing />, title: step.short || step.label, why: `${short(nu?.by)} reminded you`, right: step.due ? (step.due < TODAY ? { text: md(step.due), late: true } : { text: labelFromIso(step.due) }) : undefined, job: job.name, open: go(() => openStep(job.id, step.key)) })),
   ]

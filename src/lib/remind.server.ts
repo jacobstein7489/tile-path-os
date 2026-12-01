@@ -119,6 +119,9 @@ export type Rec<T> = { data: T; saved: string; at?: number };
 /* what someone sent you that can't wait: said the way a phone shows it, a title and a line under it */
 const NOTICE_PUSH: [RegExp, (m: RegExpMatchArray) => { title: string; body: string }][] = [
   [/^Urgent from ([^:]+): (.+)$/, (m) => ({ title: `Urgent from ${m[1]}`, body: m[2] })],
+  /* (Dec 1) a to-do given to you; a note on one you're on (yours, shared, watched, asked for or given) */
+  [/^New from ([^:]+): (.+)$/, (m) => ({ title: `New from ${m[1]}`, body: m[2] })],
+  [/^Note from ([^:]+): (.+)$/, (m) => ({ title: `Note from ${m[1]}`, body: m[2] })],
   [/^(.+?) needs (.+) at (.+?) · by (.+)$/, (m) => ({ title: `${m[1]} needs ${m[2]}`, body: `${m[3]} · by ${m[4]}` })],
   [/^On the way · (.+)$/, (m) => ({ title: "On the way", body: m[1] })],
   [/^Dropped off · (.+)$/, (m) => ({ title: "Dropped off", body: m[1] })],

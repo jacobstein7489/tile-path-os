@@ -7,7 +7,7 @@
  *   otherwise:                                      Created Nov 20, 9:14 AM  (when, and so how old it is)
  * The whole story (created, given, seen, the last change) is on the line when you point at it. "Seen" is when its person
  * opened it after it was given to them (its window, the "New for you" card, a tapped notification). */
-import { useStore, meOf, NOW } from '@/tileos/store'
+import { useStore, meOf, NOW, involvedIn } from '@/tileos/store'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import type { Task, LogLine } from '@/tileos/data/work'
 import { TODAY, addDays, md, isoFromLabel } from '@/tileos/lib/today'
@@ -39,6 +39,15 @@ const AUTO = /^(Created|Repeats|Handed to|Moved to .+\. It was late)/
 /** it was given to its person and they haven't opened it since */
 export const notSeen = (t: Task) => !!t.given && !!t.givenBy && t.givenBy !== t.owner && t.state !== 'done' && !((t.seen?.[t.owner] || '') >= t.given)
 
+/** (Dec 1) the newest note someone else wrote on it since you last opened it — only notes written from now on (the
+ *  older ones carry no moment, so nothing old turns up as new) */
+export function newNote(t: Task, me: PersonKey): LogLine | undefined {
+  const seen = t.seen?.[me] || ''
+  return [...(t.log || [])].reverse().find((l) => l.note && !!l.at && l.who !== me && l.who !== ('system' as PersonKey) && l.at > seen)
+}
+/** you're on it (yours, shared, watching, you asked for it or gave it) and someone else wrote a note you haven't seen */
+export const noteForMe = (t: Task, me: PersonKey) => (involvedIn(t).includes(me) ? newNote(t, me) : undefined)
+
 export function latestOf(t: Task, me: PersonKey): Latest | null {
   const log = t.log || []
   const first = log[0]
@@ -52,6 +61,9 @@ export function latestOf(t: Task, me: PersonKey): Latest | null {
   const mine = t.owner === me || !!t.also?.includes(me)
   /* given to its person, not opened yet */
   if (notSeen(t)) return t.owner === me ? { text: `New from ${short(t.givenBy)}`, tone: 'new', tip } : { text: 'Not seen yet', tone: 'warn', tip }
+  /* (Dec 1) a note from someone else since you last opened it: said on the line, blue, until you open it */
+  const fresh = noteForMe(t, me)
+  if (fresh) return { text: `Note from ${short(fresh.who)}`, tone: 'new', tip }
   /* the newest thing a person did on it (not what the app wrote by itself) */
   const did = (who: (p: string) => boolean) => [...log].filter((l, i) => i > 0 && !AUTO.test(l.text) && who(l.who)).sort((a, b) => keyOf(a).localeCompare(keyOf(b))).pop()
   if (mine) {
@@ -75,7 +87,7 @@ export function markTaskSeen(ids: string[]) {
   if (awayFromMe(s)) return
   const me = meOf(s.role)
   const now = new Date().toISOString()
-  const need = s.tasks.filter((t) => ids.includes(t.id) && (t.owner === me || t.also?.includes(me)) && t.given && !((t.seen?.[me] || '') >= t.given))
+  const need = s.tasks.filter((t) => ids.includes(t.id) && (((t.owner === me || t.also?.includes(me)) && t.given && !((t.seen?.[me] || '') >= t.given)) || !!noteForMe(t, me)))
   if (!need.length) return
   s.commit((st) => {
     need.forEach((n) => { const t = st.tasks.find((x) => x.id === n.id); if (t) t.seen = { ...(t.seen || {}), [me]: now } })

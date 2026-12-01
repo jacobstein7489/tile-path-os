@@ -1119,7 +1119,10 @@ export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateI
   s.tasks.filter((t) => isMine(t, role, me) && t.state === 'later').forEach((t) => out.push({ key: t.id, b: holdUp(t) ? 'today' : 'aside', iso: taskIso(t), kind: 'task', t, who: realOwner(s, t.owner), starred: taskStarred(s, t, me) }))
   /* waiting on someone outside: locked to its follow-up day — that day it's back on the list (late after it) */
   s.tasks.filter((t) => isMine(t, role, me) && t.state === 'waiting' && !staleFollowUp(s, t) && !dupOfStep(s, t)).forEach((t) => {
-    const iso = isoFromLabel(t.followUp)
+    /* (Dec 1) the GC's, on a list that isn't its own person's (the admin's, someone watching it): its day is the day
+       it's needed by — the reminders to the GC on the way are its person's, not late on everyone else's list */
+    const notTheirs = !!me && t.owner !== me && !t.also?.includes(me)
+    const iso = isGcWait(t) && notTheirs && t.needBy ? t.needBy : isoFromLabel(t.followUp)
     if (!iso || iso > TODAY) return
     /* the same: an untaken login spot is whoever has that job — never a second "Yakov" */
     out.push({ key: t.id, b: bucketOfIso(iso), iso, kind: 'task', t, who: realOwner(s, t.owner), starred: taskStarred(s, t, me) })
