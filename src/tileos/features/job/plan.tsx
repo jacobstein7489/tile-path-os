@@ -213,7 +213,7 @@ export function todoRows(s: Store, job: Job, setTab: SetTab): TodoRow[] {
       const w = waiting ? { when: t.followUp ? (iso ? labelFromIso(iso) : t.followUp) : '', late: false } : iso ? dueWords(iso) : { when: t.due || '', late: false }
       const who = realOwner(s, t.owner)
       const problem = t.tone === 'bad'
-      const note = waiting ? `Waiting on ${t.waitingOn}${t.followUp ? ` · back ${t.followUp}` : ''}` : problem ? t.detail || t.where || undefined : t.where || undefined
+      const note = waiting ? `${t.waitingOn ? `Waiting on ${t.waitingOn}` : 'Your part’s done'}${t.followUp ? ` · back ${t.followUp}` : ''}` : problem ? t.detail || t.where || undefined : t.where || undefined
       rows.push({ key: 't:' + t.id, group: turn(who, problem, waiting), mark: problem ? { kind: 'item', status: 'bad' } : { kind: 'task', waiting }, title: t.title, note, noteTone: problem ? 'bad' : waiting ? 'warn' : undefined, who, when: w.when, late: w.late, run: () => s.open({ t: 'task', id: t.id }) })
     } else if (l.ev) {
       const e = l.ev

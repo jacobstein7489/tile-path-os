@@ -214,9 +214,9 @@ export const scrollHere = {
 }
 
 /* ---------------- Menus ---------------- */
-export function Menu({ trigger, children, align = 'end', width = 248 }: { trigger: React.ReactNode; children: React.ReactNode; align?: 'start' | 'end' | 'center'; width?: number }) {
+export function Menu({ trigger, children, align = 'end', width = 248, open, onOpenChange }: { trigger: React.ReactNode; children: React.ReactNode; align?: 'start' | 'end' | 'center'; width?: number; /** open from outside (a window opened for it) */ open?: boolean; onOpenChange?: (o: boolean) => void }) {
   return (
-    <DM.Root modal={false}>
+    <DM.Root modal={false} {...(open !== undefined ? { open, onOpenChange } : {})}>
       <DM.Trigger asChild>{trigger}</DM.Trigger>
       <DM.Portal>
         <DM.Content {...scrollHere} align={align} sideOffset={6} collisionPadding={12} className="scroll-soft z-[300] max-h-[min(28.75rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto overscroll-contain rounded-[0.625rem] border border-line bg-pure p-1 shadow-pop animate-pop-in" style={{ width: typeof width === 'number' ? `${width / 16}rem` : width, maxWidth: 'calc(100vw - 24px)' }}>
