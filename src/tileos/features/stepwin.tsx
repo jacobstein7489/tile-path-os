@@ -7,8 +7,9 @@ import * as React from 'react'
 import { createPortal } from 'react-dom'
 import type { Task } from '@/tileos/data/work'
 import type { IPO } from '@/tileos/data/field'
-import { Check, ChevronLeft, ChevronRight, ChevronDown, CalendarDays, Plus, Camera, Mail, Copy, Send, Truck, PackageCheck, PackageX, Ruler, Zap, Droplets, Wrench, HardHat, Plug, X, Sparkles, Clock3, Upload, FileText, Hourglass, Users, Lock, MoreHorizontal, Grid2x2, BellRing, UserRound, ListChecks, History } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, ChevronDown, CalendarDays, Plus, Camera, Mail, Copy, Send, Truck, PackageCheck, PackageX, Ruler, Zap, Droplets, Wrench, HardHat, Plug, X, Sparkles, Clock3, Upload, FileText, Hourglass, Users, Lock, MoreHorizontal, Grid2x2, BellRing, UserRound, ListChecks, History, EyeOff } from 'lucide-react'
 import { useStore, meOf, addHist, type Store } from '@/tileos/store'
+import { ignoreThings, stepIgnore } from './ignore'
 import { Button, Avatar, TextInput, TextArea, Field } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets, Tip } from '@/tileos/components/ui/overlay'
 import { Status, Path, Circles, type CircleState, type CircleStep } from '@/tileos/components/ui/page'
@@ -23,7 +24,7 @@ import { METHODS, type MethodKey } from '@/tileos/data/takeoff'
 import { timeLabel } from '@/tileos/data/calendar'
 import { TODAY, labelFromIso, isoFromLabel } from '@/tileos/lib/today'
 import { mailLive, emailText } from './mailout'
-import { stepsFor, stepCounts, markStep, reopenStep, skipStep, setStepOwner, setStepDue, noteStep, removeJobStep, toggleStepFollow, markTileOrdered, checkInTile, sendRevisedQty, setSiteAnswer, siteFixed, siteRecheck, siteRooms, siteQuestions, siteProblem, waitOnStep, stopWaiting, tileNotYet, materialsCame, materialsLate, estimatorFor, takesTile, scopeLock, SITE_CHECKS, PHASES, BEFORE_TILE_OS, isTileProblem, type StepView, setFloorLevel, fracIn, floorRooms, isFloor, sendFloorProblems, setLaser, LASER_AT, LEVEL_OK, LEVEL_PREP } from './steps'
+import { realOwner, stepsFor, stepCounts, markStep, reopenStep, skipStep, setStepOwner, setStepDue, noteStep, removeJobStep, toggleStepFollow, markTileOrdered, checkInTile, sendRevisedQty, setSiteAnswer, siteFixed, siteRecheck, siteRooms, siteQuestions, siteProblem, waitOnStep, stopWaiting, tileNotYet, materialsCame, materialsLate, estimatorFor, takesTile, scopeLock, SITE_CHECKS, PHASES, BEFORE_TILE_OS, isTileProblem, type StepView, setFloorLevel, fracIn, floorRooms, isFloor, sendFloorProblems, setLaser, LASER_AT, LEVEL_OK, LEVEL_PREP } from './steps'
 import { insidePeople, StepIcon } from './steps-ui'
 import { starredBy, toggleStepStar } from './star'
 import { patchTile, setTileOn, readPhoto, refKey } from './tiles'
@@ -624,7 +625,11 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
       inlineClose header={<WinHead kind={{ icon: <ListChecks />, label: `Getting ready · ${part}` }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={title} who={h.who} whoText={h.whoText}
         state={whenWords} tone={isWhen ? h.tone : undefined} status={status} statusTone={h.tone} problem={h.problem}
         whoLabel={v.state === 'done' ? 'Who did it' : 'Who does it'}
-        moreItems={admin ? stepMoreItems(s.stepRecs[job.id]?.[v.key], job, v) : undefined} moreLabel="More for this step"
+        moreItems={[
+          ...(admin ? stepMoreItems(s.stepRecs[job.id]?.[v.key], job, v) : []),
+          /* (Dec 1) yours, not done: off your Today without doing it (it stays on the project) */
+          ...(v.owner && realOwner(s, v.owner) === meOf(s.role) && v.state !== 'done' && v.state !== 'na' ? [<MenuItem key="ignore" icon={<EyeOff className="h-4 w-4" />} hint="Off your Today. It stays on the project" onSelect={() => { ignoreThings([stepIgnore(job.id, v.key)]); s.closeLevel(level) }} data-step-ignore>Ignore</MenuItem>] : []),
+        ]} moreLabel="More for this step"
         /* one added just for this project: the bin takes it off */
         remove={admin && v.only ? () => { removeJobStep(job.id, v.key); s.close() } : undefined}
         /* the admin gives it to someone else — or takes it over — right here; its day moves the same way */

@@ -15,9 +15,11 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   iconRight?: React.ReactNode
   full?: boolean
 }
+/* (Dec 1) a button is a small tile: its corners eased like a tile's edge, one solid color, no outline. The one to press
+   is the dark one (ink, a faint sheen on top, like a glaze); any other is the soft grout-colored one beside it */
 const BTN_V: Record<BtnVariant, string> = {
-  primary: 'bg-brand-600 text-white shadow-btn hover:bg-brand-700 active:bg-brand-800 disabled:bg-brand-200 disabled:shadow-none',
-  secondary: 'bg-white text-ink-2 border border-[#d9d3c9] shadow-xs hover:border-[#c9c2b7] hover:bg-wash hover:text-ink disabled:text-faint disabled:hover:bg-white',
+  primary: 'bg-ink text-white shadow-[inset_0_1px_0_rgba(255,255,255,.10),0_1px_2px_rgba(28,27,24,.18)] hover:bg-[#2e2c28] active:bg-black disabled:bg-[#cfc9bf] disabled:text-white disabled:shadow-none',
+  secondary: 'bg-wash-2 text-ink hover:bg-wash-3 active:bg-[#d8cfc1] disabled:text-faint disabled:hover:bg-wash-2',
   ghost: 'text-ink-2 hover:bg-wash-2 disabled:text-faint',
   danger: 'bg-white text-bad-600 border border-bad-100 hover:bg-bad-50',
   success: 'bg-ok-600 text-white shadow-btn hover:bg-ok-700',
@@ -27,9 +29,9 @@ const BTN_V: Record<BtnVariant, string> = {
 }
 /* on a phone every button is bigger — easy to hit with a thumb, on the go */
 const BTN_S: Record<BtnSize, string> = {
-  lg: 'h-10 px-4 text-[0.875rem] rounded-[0.625rem] gap-2 max-md:h-12 max-md:text-[0.9375rem]',
-  md: 'h-9 px-3.5 text-[0.84375rem] rounded-[0.5625rem] gap-2 max-md:h-11 max-md:px-4 max-md:text-[0.90625rem]',
-  sm: 'h-8 px-3 text-[0.8125rem] rounded-[0.5rem] gap-1.5 max-md:h-10 max-md:px-3.5 max-md:text-[0.875rem]',
+  lg: 'h-11 px-4 text-[0.9375rem] rounded-xl gap-2 max-md:h-12 max-md:text-[1rem]',
+  md: 'h-10 px-4 text-[0.875rem] rounded-[0.625rem] gap-2 max-md:h-12 max-md:rounded-xl max-md:px-4 max-md:text-[0.9375rem]',
+  sm: 'h-8 px-3 text-[0.8125rem] rounded-lg gap-1.5 max-md:h-10 max-md:rounded-[0.625rem] max-md:px-3.5 max-md:text-[0.875rem]',
   xs: 'h-7 px-2.5 text-[0.78125rem] rounded-[0.4375rem] gap-1.5 max-md:h-9 max-md:px-3 max-md:text-[0.8125rem]',
 }
 /** a link that looks like a button — one that leaves the app (Google Maps) has to be a real link on a phone */

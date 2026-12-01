@@ -35,6 +35,8 @@ export interface Task {
    *  butler's pantry?" (told someone to do something), "Floor to high · fixed?" (a problem being fixed) — its line
    *  says this while it waits */
   check?: string
+  /** (Dec 1) a meeting set about it (on site): it waits for that day — said "Meeting Thu 9 AM" */
+  meet?: { id: string; date: string; start: number }
   /** ordered, and the store delivers it: it waits for it, and on its day the question is "Came in?" */
   coming?: boolean
   /** how many times someone followed up while it waited — each one is logged on the task */

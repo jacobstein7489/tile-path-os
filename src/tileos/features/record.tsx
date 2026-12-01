@@ -17,7 +17,7 @@ import { AvatarStack } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { fmtMoney, PEOPLE, CREWS, type Job, type PersonKey } from '@/tileos/data/model'
 import { dayLabel, timeLabel, rangeLabel, parseTime, workDays } from '@/tileos/data/calendar'
-import { busyFor, clashesWith, nextFree, addEvent } from './calendar'
+import { busyFor, clashesWith, nextFree, addEvent, waitForMeeting } from './calendar'
 import { recordEvent, recordPayment, receivePO, receiveTile } from './flows'
 import { KIND, KindChoice, allowedFor } from './newpicker'
 import { FormHead, FormRow, FormDetails, PILL, ProjectField, PhotoButton } from './formkit'
@@ -68,7 +68,7 @@ const DURS: [number, string][] = [[15, '15 min'], [30, '30 min'], [45, '45 min']
 const BACK_OPTS = ['Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon', 'In 2 weeks']
 const nextHour = () => { const d = new Date(); const m = (d.getHours() + 1) * 60; return m >= 7 * 60 && m <= 17 * 60 ? m : 9 * 60 }
 
-export function RecordModal({ jobId: initialJob, type: initialType, where: initialWhere, title: initialTitle, meetKind: initialKind, level }: { jobId?: string; type?: string; where?: string; title?: string; meetKind?: 'meeting' | 'walkthrough'; level: number }) {
+export function RecordModal({ jobId: initialJob, type: initialType, where: initialWhere, title: initialTitle, meetKind: initialKind, forTask, level }: { jobId?: string; type?: string; where?: string; title?: string; meetKind?: 'meeting' | 'walkthrough'; /** (Dec 1) set up from a to-do (a problem: meet on site): once it's set, the to-do waits for that day */ forTask?: string; level: number }) {
   const s = useStore()
   const [type, setType] = React.useState<TypeKey | ''>((initialType as TypeKey) || '')
   /* photos picked for this record — they go onto the project's photos when it's saved */
@@ -160,7 +160,8 @@ export function RecordModal({ jobId: initialJob, type: initialType, where: initi
   const free = date && clash.length ? nextFree(s, date, start, dur, people) : null
   const saveMeeting = () => {
     if (!ready) return
-    addEvent({ jobId: jobId || undefined, kind: meetKind, title: title.trim() || autoTitle, date, start, dur, people, with: withText || undefined, where: whereAt.trim() || undefined, note: note.trim() || undefined })
+    const evId = addEvent({ jobId: jobId || undefined, kind: meetKind, title: title.trim() || autoTitle, date, start, dur, people, with: withText || undefined, where: whereAt.trim() || undefined, note: note.trim() || undefined })
+    if (forTask) waitForMeeting(forTask, evId, date, start)
     s.closeAll()
   }
   const savePayment = () => {

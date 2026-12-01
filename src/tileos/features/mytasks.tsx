@@ -20,7 +20,7 @@ import { runTaskAction, setPunchOwner, checkAllPunch } from './flows'
 import { sendCrewReport } from './flows2'
 import { ActivityRow } from './activity'
 import { agendaFor, eventWhen } from './agenda'
-import { timeLabel, rangeLabel, parseTime, type CalEvent } from '@/tileos/data/calendar'
+import { timeLabel, rangeLabel, parseTime, dayLabel, type CalEvent } from '@/tileos/data/calendar'
 import { payDue } from './pay-page'
 import { payOpen, PAY_WEEKS } from './pay'
 import { billsToMake, billTotal, billingOn, LAST_WEEK } from './progressbill'
@@ -57,6 +57,7 @@ import { holdWords } from './common'
 import { tagOfTask, todosOf, touchupsWords, strayTouchups, TOUCH_WORDS } from './todokinds'
 import { touchNext } from './touchnext'
 import { nextOf, doneWord, isCall, isOrder, afterOf } from './nextstep'
+import { isIgnored, stepIgnore } from './ignore'
 import { OrderedPanel, NotYetPanel, cameIn } from './ordered'
 import { autoWho } from './autowho'
 import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '@/tileos/components/ui/sort'
@@ -1134,6 +1135,8 @@ export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateI
     out.push({ key: t.id, b: bucketOfIso(iso), iso, kind: 'task', t, who: realOwner(s, t.owner), starred: taskStarred(s, t, me) })
   })
   stepTodos(s, me || 'all').forEach(({ job, step: v }) => {
+    /* (Dec 1) ignored by this person: off their Today (it's still on the project) */
+    if (isIgnored(s, me, stepIgnore(job.id, v.key))) return
     /* a step with no date of its own is due a week before the start (everything left has to be done by then) — no start yet, it's due now */
     const start = s.prep[job.id]?.targetISO
     const lead = start ? (addDays(start, -7) < TODAY ? TODAY : addDays(start, -7)) : undefined
@@ -2161,12 +2164,15 @@ function backChoices(): { iso: string; label: string; hint: string }[] {
 }
 /** when it comes back to you — the one thing asked: a short list (no boxes to fill in, nothing to type); any other
  *  day: the calendar. Last, when there's nothing left to come back for: that (No need to check · Got the answer) */
-function BackMenu({ trigger, onPick, onCalendar, label = 'It comes back to you', open, onOpenChange, last }: { trigger: React.ReactNode; onPick: (iso: string) => void; onCalendar: () => void; label?: string; open?: boolean; onOpenChange?: (o: boolean) => void; last?: { label: string; onSelect: () => void } }) {
+function BackMenu({ trigger, onPick, onCalendar, label = 'It comes back to you', open, onOpenChange, last, also }: { trigger: React.ReactNode; onPick: (iso: string) => void; onCalendar: () => void; label?: string; open?: boolean; onOpenChange?: (o: boolean) => void; last?: { label: string; onSelect: () => void }
+  /** (Dec 1) another way it goes on (a problem: meet on site) — under the days */ also?: { label: string; icon: React.ReactNode; onSelect: () => void; attr?: string } }) {
   return (
     <Menu align="end" width={260} trigger={trigger} open={open} onOpenChange={onOpenChange}>
       <MenuLabel>{label}</MenuLabel>
       {backChoices().map((c) => <MenuItem key={c.iso} hint={c.hint} onSelect={() => onPick(c.iso)} data-back-day={c.label}>{c.label}</MenuItem>)}
       <MenuItem onSelect={onCalendar} data-back-calendar>Another day…</MenuItem>
+      {also && <MenuSep />}
+      {also && <MenuItem icon={also.icon} onSelect={also.onSelect} {...(also.attr ? { [also.attr]: '' } : {})}>{also.label}</MenuItem>}
       {last && <MenuSep />}
       {last && <MenuItem icon={<Check className="h-4 w-4" />} onSelect={last.onSelect} data-back-done>{last.label}</MenuItem>}
     </Menu>
@@ -2215,7 +2221,12 @@ export function waitKindOf(t: Task): 'check' | 'fix' | 'answer' | 'wait' {
 /** its words while it waits, when they're a question: "Did Philip remove the pantry?" */
 export const waitTitle = (t: Task) => (t.state === 'waiting' && t.check ? t.check : undefined)
 /** where it stands while it waits: "Waiting on Philip", "Being fixed", "Waiting" */
-export const waitWords = (t: Task) => (t.coming ? `Coming from ${t.waitingOn || 'the store'}` : t.tone === 'bad' ? 'Being fixed' : t.waitingOn ? `Waiting on ${t.waitingOn}` : 'Waiting')
+export const waitWords = (t: Task) => (t.coming ? `Coming from ${t.waitingOn || 'the store'}` : t.meet?.date ? `Meeting ${dayLabel(t.meet.date)} ${timeLabel(t.meet.start)}` : t.tone === 'bad' ? 'Being fixed' : t.waitingOn ? `Waiting on ${t.waitingOn}` : 'Waiting')
+/** (Dec 1) meet about it (a problem: on site): the meeting form, its project and words filled in — once the meeting is
+ *  set, the to-do waits for that day */
+export function meetAbout(t: Task) {
+  useStore.getState().open({ t: 'record', jobId: t.jobId, type: 'meeting', title: `${t.tone === 'bad' ? 'On site' : 'Meeting'}: ${t.short || t.title}`, forTask: t.id } as any)
+}
 const PRONOUN = /^(him|her|them|he|she|they)$/i
 const toldWord = (who: string) => (who.length <= 16 ? `Told ${who}` : 'Told')
 const planWord = (p: NextPlan) => (p.k === 'check' ? toldWord(p.who) : p.k === 'answer' ? p.word : 'Being fixed')
@@ -2233,6 +2244,7 @@ function nextThen(id: string, plan: NextPlan | { k: 'again' }, iso: string) {
     if (!x) return
     x.state = 'waiting'
     x.followUp = day
+    if (plan.k !== 'again') delete x.meet
     if (plan.k === 'check') { if (PRONOUN.test(plan.who)) delete x.waitingOn; else x.waitingOn = plan.who; x.check = plan.question }
     else if (plan.k === 'answer') { if (plan.who && !PRONOUN.test(plan.who)) x.waitingOn = plan.who; else delete x.waitingOn; delete x.check }
     else if (plan.k === 'fix') { delete x.waitingOn; delete x.check }
@@ -2246,8 +2258,10 @@ function NextButton({ t, plan, row, onCalendar, onDone }: { t: Task; plan: NextP
   const word = planWord(plan)
   const last = plan.k === 'check' ? { label: 'No need to check. Done', onSelect: () => { useStore.getState().completeTask(t.id, word); onDone?.() } }
     : plan.k === 'answer' ? { label: 'Got the answer. Done', onSelect: () => { useStore.getState().completeTask(t.id); onDone?.() } } : undefined
+  /* a problem: meeting on site is a way it goes on too */
+  const also = plan.k === 'fix' ? { label: 'Meet on site…', icon: <CalendarPlus className="h-4 w-4" />, onSelect: () => meetAbout(t), attr: 'data-meet-site' } : undefined
   return (
-    <BackMenu label={planAsk(plan)} last={last} onPick={(iso) => { nextThen(t.id, plan, iso); onDone?.() }} onCalendar={onCalendar}
+    <BackMenu label={planAsk(plan)} last={last} also={also} onPick={(iso) => { nextThen(t.id, plan, iso); onDone?.() }} onCalendar={onCalendar}
       trigger={row
         ? <Button size="sm" className={TBTN} data-row-act={`next-${plan.k}`}>{word}</Button>
         : <Button variant="primary" className="max-sm:flex-1" icon={plan.k === 'fix' ? <Hourglass /> : <Check />} data-task-next={plan.k}>{word}<ChevronDown className="-mr-1 h-4 w-4 opacity-80" /></Button>} />
@@ -2368,7 +2382,7 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
   /* its person opened it: seen (the list stops saying New / Not seen yet) */
   React.useEffect(() => { markTaskSeen([id]) }, [id])
   /* a change from ··· opens in place of the task, with Back to it */
-  const [panel, setPanel] = React.useState<null | 'share' | 'answer' | 'wait'>(cal ? 'wait' : null)
+  const [panel, setPanel] = React.useState<null | 'share' | 'answer' | 'wait' | 'history'>(cal ? 'wait' : null)
   /* (Dec 1) the month, for what: waiting on someone, told someone (check they did it), asked, being fixed, not yet */
   const [calFor, setCalFor] = React.useState<CalFor>(cal || 'wait')
   const openCal = (k: CalFor) => { setCalFor(k); setPanel('wait') }
@@ -2418,7 +2432,10 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
     t.state !== 'done' && !followersOf(t).length && !showWatch && <MenuItem key="watch" icon={<Eye className="h-4 w-4" />} onSelect={() => setShowWatch(true)} data-add-watch>Add someone watching</MenuItem>,
     /* (Dec 1) its buttons say what comes next by themselves; waiting on someone for anything else is here */
     t.state === 'now' && (!theirs || admin) && !isRequest(t) && !s.punch.some((p) => p.taskId === t.id) && <MenuItem key="wait" icon={<Hourglass className="h-4 w-4" />} hint="Off your list till the day it comes back" onSelect={() => openCal('wait')} data-task-wait-menu>Waiting on someone</MenuItem>,
-    t.state === 'now' && (!theirs || admin) && <MenuItem key="hold" icon={<Hourglass className="h-4 w-4" />} onSelect={() => setAskHold(true)} data-put-hold>Put on hold</MenuItem>,
+    t.state === 'now' && (!theirs || admin) && <MenuItem key="hold" icon={<CirclePause className="h-4 w-4" />} onSelect={() => setAskHold(true)} data-put-hold>Put on hold</MenuItem>,
+    /* (Dec 1) meet about it (on site, at the office): the meeting form, this project and its words filled in — it waits
+       till that day */
+    t.state !== 'done' && !!job && (!theirs || admin) && <MenuItem key="meet" icon={<CalendarPlus className="h-4 w-4" />} hint="It comes back the day of the meeting" onSelect={() => meetAbout(t)} data-task-meet>Set up a meeting</MenuItem>,
     /* details: none shown until there are some — added from here */
     canEditTask(t, meOf(s.role), s.role === 'owner' || s.role === 'pm') && !detail && !s.punch.some((p) => p.taskId === t.id) && t.state !== 'done' && <MenuItem key="details" icon={<PencilLine className="h-4 w-4" />} onSelect={() => setAddDetails(true)} data-add-details>Add details</MenuItem>,
     /* two can have it — whoever gets to it first */
@@ -2427,6 +2444,8 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
     admin && t.state !== 'done' && <MenuItem key="all" icon={<Megaphone className="h-4 w-4" />} checked={!!t.everyone} onSelect={() => setEveryone(t.id, !t.everyone)}>On everyone’s Today</MenuItem>,
     /* made as the GC's, but it's ours to do (a call to make): a to-do for its person, today */
     isGcWait(t) && (!theirs || admin) && <MenuItem key="ours" icon={<ListTodo className="h-4 w-4" />} hint="A call or something we do. On their Today, today" onSelect={() => gcToTodo(t.id)} data-gc-to-todo>It’s ours to do, not the GC’s</MenuItem>,
+    /* (Dec 1) everything that happened to it — here, not a line under the notes */
+    log.length > 1 && <MenuItem key="history" icon={<History className="h-4 w-4" />} onSelect={() => setPanel('history')} data-task-history>History</MenuItem>,
   ].filter(Boolean)
   const people = insidePeople(s).length ? insidePeople(s) : ASSIGNABLE
   /* a task someone added by hand: its words change right here, and the bin takes it off (Undo in the pop-up) */
@@ -2478,6 +2497,7 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
       where={t.where && t.where.trim() !== job?.name && !touch.length ? t.where : undefined}
       title={waitTitle(t) || (touchStep?.task?.id === t.id ? touchStep.what : cleanTitle(t.title, job))}
       sub={about ? <span data-task-detail>{about}</span> : undefined}
+      byline={bylineOf(t, me)}
       edit={editable && !touch.length && !waitTitle(t) ? { title: t.title, sub: detail, onTitle: (v) => editTask(t.id, { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
       remove={removable ? () => { removeTask(t.id); s.closeLevel(level) } : undefined}
       /* who does it: just their circle — more than one can do it, each one's circle (the name shows when you point at
@@ -2611,6 +2631,8 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
         else s.waitTask(t.id, '', pickedLabel(iso))
         s.close()
       }} />
+  ) : panel === 'history' ? (
+    <TaskHistory t={t} me={me} />
   ) : panel === 'share' ? (
     <div data-task-panel="share">
       <div className="text-[0.9375rem] font-semibold text-ink">Who else can do it</div>
@@ -2643,8 +2665,6 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
       {/* only what people wrote — what the app did (Created, Reminded, Moved…) isn't a note — newest first, right here;
           one quiet box to add one. The same on a step */}
       <Notes kind="task" me={me} notes={notesOnly} onAdd={t.state !== 'done' ? (x) => s.noteTask(t.id, x) : undefined} className={cn(((gcw && !theirs) || (t.state === 'done' && t.result)) && 'mt-5')} />
-      {/* when it was made, and by whom — one quiet line; tap it for everything that happened to it */}
-      <TaskRecord t={t} me={me} />
     </>
   )
 
@@ -2684,7 +2704,7 @@ function TaskStatusPick({ t, ask, onAsked }: { t: Task; /** opened from Put on h
         <div data-hold-until>
           <div className="px-4 pb-1 pt-3.5 text-[0.875rem] font-semibold text-ink">On hold until</div>
           <div className="flex flex-wrap gap-1.5 px-4 pb-3 pt-1.5" data-when-presets>
-            {HOLD_DAYS.map((p) => <button key={p} type="button" onClick={() => hold(p)} className="inline-flex h-8 items-center rounded-full border border-line bg-white px-3 text-[0.8125rem] font-medium text-ink-2 transition hover:border-[#d1cbc0] hover:bg-wash" data-hold-preset={p}>{p}</button>)}
+            {HOLD_DAYS.map((p) => <button key={p} type="button" onClick={() => hold(p)} className="inline-flex h-8 items-center rounded-lg bg-wash px-3 text-[0.8125rem] font-medium text-ink-2 transition-colors hover:bg-wash-2" data-hold-preset={p}>{p}</button>)}
           </div>
           <div className="border-t border-line-2"><MonthCal value={isoFromLabel(t.laterUntil)} onPick={(iso) => hold(pickedLabel(iso))} className="px-3 pb-3 pt-2.5" /></div>
           <div className="flex items-center gap-3 border-t border-line-2 px-4 py-2.5">
@@ -2698,31 +2718,32 @@ function TaskStatusPick({ t, ask, onAsked }: { t: Task; /** opened from Put on h
 }
 
 /** the record of a task: "Created Nov 14 by Yakov" — tap it, and everything that happened to it, newest first */
-function TaskRecord({ t, me }: { t: Task; me: PersonKey }) {
-  const [open, setOpen] = React.useState(false)
+/** (Dec 1) who it's from, quietly under its name — "From Yakov · Nov 30" — when someone else made it (your own: nothing) */
+export function bylineOf(t: Task, me: PersonKey): string | undefined {
+  const first = (t.log || [])[0]
+  if (!first) return undefined
+  const by = t.by && PEOPLE[t.by] ? t.by : (first.who as PersonKey)
+  if (!by || by === me || !PEOPLE[by]) return undefined
+  return `From ${PEOPLE[by].short} · ${first.date}`
+}
+/** everything that happened to it, newest first (··· → History, Back to it) */
+function TaskHistory({ t, me }: { t: Task; me: PersonKey }) {
   const log = t.log || []
-  const first = log[0]
-  if (!first) return null
-  const who = (w: string) => (w === 'system' ? 'Tile OS' : w === me ? 'you' : PEOPLE[w as PersonKey]?.short || w)
-  const by = t.by && PEOPLE[t.by] ? t.by : first.who
-  /* done: when, and by whom — beside when it was made */
-  const doneL = t.state === 'done' ? [...log].reverse().find((l) => /^(done\b|marked done)/i.test(l.text)) : undefined
-  const doneDay = doneL?.date || (t.state === 'done' && t.doneOn ? md(t.doneOn) : '')
+  const who = (w: string) => (w === 'system' ? 'Tile OS' : w === me ? 'You' : PEOPLE[w as PersonKey]?.short || w)
   return (
-    <div className="mt-3 text-[0.8125rem] text-faint" data-task-record>
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="-mx-1 inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md px-1 py-0.5 text-left transition hover:text-ink-2" data-record-toggle>
-        <History className="h-3.5 w-3.5 shrink-0" />
-        <span className="min-w-0" data-record-made>Created {first.date}{first.time ? `, ${first.time}` : ''} by {who(by)}</span>
-        {doneDay && <><span aria-hidden>·</span><span className="min-w-0" data-record-done>Done {doneDay}{doneL?.time ? `, ${doneL.time}` : ''}{doneL ? ` by ${who(doneL.who)}` : ''}</span></>}
-        {log.length > 1 && <><span aria-hidden>·</span><span className="shrink-0 font-medium">{open ? 'Hide' : 'History'}</span></>}
-      </button>
-      {open && log.length > 1 && (
-        <ol className="ml-[0.4375rem] mt-1.5 flex flex-col gap-1 border-l border-line-2 pl-3.5" data-record-list>
-          {[...log].reverse().map((l, i) => (
-            <li key={i} className="text-muted"><span className="tnum text-faint">{l.date}{l.time ? `, ${l.time}` : ''}</span> · <span className="font-medium text-ink-2">{who(l.who).replace(/^you$/, 'You')}</span> · {l.text}</li>
-          ))}
-        </ol>
-      )}
+    <div data-task-panel="history">
+      <div className="text-[0.9375rem] font-semibold text-ink">History</div>
+      <ol className="mt-3 flex flex-col" data-record-list>
+        {[...log].reverse().map((l, i) => (
+          <li key={i} className="flex gap-3 border-b border-line-2 py-2.5 last:border-b-0">
+            {PEOPLE[l.who as PersonKey] ? <Avatar who={l.who as PersonKey} size={24} /> : <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-wash-2 text-muted"><History className="h-3.5 w-3.5" /></span>}
+            <span className="min-w-0 flex-1 text-[0.875rem] leading-snug text-ink">
+              {l.text}
+              <span className="mt-0.5 block text-[0.78125rem] text-muted">{who(l.who)} · {l.date}{l.time ? `, ${l.time}` : ''}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
     </div>
   )
 }

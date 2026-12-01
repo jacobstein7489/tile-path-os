@@ -2,10 +2,10 @@
  * the list of whoever brings it and stays there until it's dropped off. "On my way" and "Dropped off" are one tap each,
  * and the one who asked hears both, with a pop-up and in the inbox. */
 import * as React from 'react'
-import { Truck, PackageCheck, X } from 'lucide-react'
+import { Truck, PackageCheck, X, Check } from 'lucide-react'
 import { useStore, newTask, addHist, meOf, NOW, type Store } from '@/tileos/store'
-import { Button, TextInput, TextArea } from '@/tileos/components/ui/core'
-import { Modal } from '@/tileos/components/ui/overlay'
+import { Button, TextInput, TextArea, Avatar } from '@/tileos/components/ui/core'
+import { Modal, Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { notInItems, metalText, type MetalSpec } from '@/tileos/data/catalog'
 import { MetalPicker } from './metalpick'
@@ -14,7 +14,7 @@ import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type PersonKey, type Role } from '@/tileos/data/model'
 import { isoFromLabel, labelFromIso, TODAY } from '@/tileos/lib/today'
 import { matBy } from './flows'
-import { insidePeople } from './steps-ui'
+import { insidePeople, fieldPeople } from './steps-ui'
 import { keepFiles } from '@/tileos/lib/files'
 import type { Task } from '@/tileos/data/work'
 
@@ -137,23 +137,77 @@ export function NeedModal({ jobId: j0, level }: { jobId?: string; level: number 
 
 /** the two buttons on a request: On my way, Dropped off */
 export function TripButtons({ t, size = 'sm', onDone }: { t: Task; size?: 'sm' | 'md'; onDone?: () => void }) {
-  const s = useStore()
   /* in a list row: one button, the same size as every row's — the next thing to say (on my way, then dropped off) */
   if (size === 'sm') {
     return t.req?.trip !== 'onway'
       ? <Button size="sm" className={ROW_BTN} icon={<Truck />} onClick={(e) => { e.stopPropagation(); onTheWay(t.id) }}>On my way</Button>
-      : <Button size="sm" className={ROW_BTN} icon={<PackageCheck />} onClick={(e) => { e.stopPropagation(); s.completeTask(t.id); onDone?.() }}>Dropped off</Button>
+      : <DroppedButton t={t} row onDone={onDone} />
   }
   /* in a window's bottom bar: two real buttons, side by side (a phone: half each) */
   const going = t.req?.trip === 'onway'
   return (
     <>
       {!going && <Button icon={<Truck />} onClick={(e) => { e.stopPropagation(); onTheWay(t.id) }} data-trip-onway>On my way</Button>}
-      <Button variant="primary" icon={<PackageCheck />} onClick={(e) => { e.stopPropagation(); s.completeTask(t.id); onDone?.() }} data-trip-dropped>Dropped off</Button>
+      <DroppedButton t={t} onDone={onDone} />
     </>
+  )
+}
+
+/** (Dec 1) something brought to be put in ("2 master saddles · get and install"): what's to be installed — else nothing */
+export function installOf(t: Task): string | undefined {
+  const words = [t.req?.what, t.title, t.detail].filter(Boolean).join(' · ')
+  if (!/\binstall/i.test(words)) return undefined
+  const what = (t.req?.what || t.title.replace(/^Bring to [^:]+:\s*/i, ''))
+    .replace(/[\s,.;·-]*\b(?:and\s+)?(?:get(?:\s+(?:it|them))?\s+(?:and\s+)?)?(?:install(?:ed)?|put (?:it|them) in)\b.*$/i, '')
+    .replace(/^(?:get|pick up|bring)\s+/i, '')
+    .trim()
+  return what || undefined
+}
+/** dropped off, and who puts it in: a to-do for them, today ("Install 2 master saddles") — one pop-up says both */
+function droppedThen(id: string, what: string, who: PersonKey) {
+  const st = S()
+  const by = me()
+  const t0 = st.tasks.find((x) => x.id === id)
+  if (!t0) return
+  st.commit((s) => {
+    const t = s.tasks.find((x) => x.id === id)
+    if (!t) return
+    t.state = 'done'
+    t.doneAt = 'Just now'
+    t.doneOn = TODAY
+    t.result = `Dropped off · ${who === by ? 'you install' : `${PEOPLE[who]?.short || 'they'} installs`} it`
+    ;(t.log ||= []).push({ date: NOW, who: by, text: `Dropped off · install: ${PEOPLE[who]?.short || who}` })
+    const job = s.jobs[t.jobId]
+    if (t.jobId) addHist(s, t.jobId, { who: by, kind: 'material', title: `Dropped off · ${t.req?.what || what}`, detail: `${PEOPLE[who]?.short || 'Someone'} installs it` })
+    const n = newTask(s, { jobId: t.jobId, title: `Install ${what}`, owner: who, for: rolesOf(s, who), due: 'Today', type: 'Field', log: [{ date: NOW, who: by, text: 'Created · it’s there, dropped off' }] })
+    /* the one who asked hears it's there; whoever installs it hears it's on their list */
+    const hear = [t.by, t.owner].filter((p): p is PersonKey => !!p && p !== by && p !== who)
+    if (hear.length) s.notices.unshift({ id: 'nt' + Date.now(), jobId: t.jobId, text: `Dropped off · ${t.req?.what || what}${job ? ` at ${job.name}` : ''} · ${PEOPLE[by]?.short || 'someone'}`, when: 'Just now', kind: 'material', unread: true, open: { t: 'task', id: t.id }, for: Array.from(new Set(hear)) })
+    if (who !== by) s.notices.unshift({ id: 'ng' + Date.now(), jobId: t.jobId, text: `New from ${PEOPLE[by]?.short || 'the office'}: Install ${what}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'task', id: n?.id || '' }, for: [who] })
+  }, 'Dropped off', { tone: 'done', sub: `Install ${what} is on ${who === by ? 'your' : `${PEOPLE[who]?.short || 'their'}’s`} Today.` })
+}
+/** Dropped off — when it's to be put in too, it asks who installs it (whoever asked for it first): that's on their
+ *  Today. Nothing to put in: one tap, done */
+export function DroppedButton({ t, row, onDone }: { t: Task; row?: boolean; onDone?: () => void }) {
+  const s = useStore()
+  const what = installOf(t)
+  const done = () => { s.completeTask(t.id); onDone?.() }
+  const button = (attrs: Record<string, unknown>) => row
+    ? <Button size="sm" className={ROW_BTN} icon={<PackageCheck />} data-row-act="dropped" {...attrs}>Dropped off</Button>
+    : <Button variant="primary" className="max-sm:flex-1" icon={<PackageCheck />} data-trip-dropped {...attrs}>Dropped off</Button>
+  if (!what) return button({ onClick: (e: React.MouseEvent) => { e.stopPropagation(); done() } })
+  const mine = me()
+  const people = Array.from(new Set([t.by, ...fieldPeople(s, s.jobs[t.jobId]), mine].filter((p): p is PersonKey => !!p && !!PEOPLE[p])))
+  return (
+    <Menu align="end" width={260} trigger={button({ onClick: (e: React.MouseEvent) => e.stopPropagation(), 'data-install-ask': '' })}>
+      <MenuLabel>Who installs it?</MenuLabel>
+      {people.map((p) => <MenuItem key={p} icon={<Avatar who={p} size={22} />} hint={p === t.by && p !== mine ? 'Asked for it' : undefined} onSelect={() => { droppedThen(t.id, what, p); onDone?.() }} data-install-who={p}>{p === mine ? 'Me' : PEOPLE[p].short}</MenuItem>)}
+      <MenuSep />
+      <MenuItem icon={<Check className="h-4 w-4" />} onSelect={done} data-install-none>Just dropped off</MenuItem>
+    </Menu>
   )
 }
 /** every button at the end of a list row: one size and look — Done, Dropped off, Send update, Open it, all the same width
  *  (a long label is cut short rather than making its button wider) */
 /** the one button on a Today row: the same width on every row, and light — the page isn't a wall of boxes */
-export const ROW_BTN = 'h-8 max-w-[14rem] shrink-0 justify-center overflow-hidden whitespace-nowrap bg-white px-3 text-[0.8125rem] font-semibold text-ink shadow-xs'
+export const ROW_BTN = 'h-8 max-w-[14rem] shrink-0 justify-center overflow-hidden whitespace-nowrap px-3 text-[0.8125rem] font-semibold text-ink'

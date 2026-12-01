@@ -2,6 +2,7 @@
 import { useStore, addHist, meOf, NOW, clockNow, type Store } from '@/tileos/store'
 import { CAL_TODAY, dayLabel, timeLabel, overlaps, parseTime, type CalEvent } from '@/tileos/data/calendar'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
+import { TODAY, pickedLabel } from '@/tileos/lib/today'
 
 const S = () => useStore.getState()
 
@@ -54,6 +55,22 @@ export function addEvent(e: Omit<CalEvent, 'id'>) {
     }
   }, `${e.title} · ${dayLabel(e.date)} at ${timeLabel(e.start)}. On the agenda`)
   return id
+}
+
+/** (Dec 1) a meeting set about a to-do (a problem: meet on site): the to-do waits for it — off Today till that day,
+ *  back on it that day ("Meeting Thu 9:00 AM") to say if it's fixed */
+export function waitForMeeting(taskId: string, evId: string, date: string, start: number) {
+  const at = `${dayLabel(date)} ${timeLabel(start)}`
+  S().commit((s) => {
+    const t = s.tasks.find((x) => x.id === taskId)
+    if (!t || t.state === 'done') return
+    t.state = 'waiting'
+    t.followUp = date <= TODAY ? 'Today' : pickedLabel(date)
+    delete t.waitingOn
+    delete t.check
+    t.meet = { id: evId, date, start }
+    ;(t.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(s.role), text: `Meeting set · ${at}` })
+  }, undefined, { undo: false })
 }
 
 export function removeEvent(id: string) {

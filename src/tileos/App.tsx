@@ -196,7 +196,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'estlost': return <EstLostModal id={m.id} level={level} />
     case 'billedbefore': return <BilledBeforeModal jobId={m.jobId} level={level} />
     case 'reportshort': return <ReportShortModal jobId={m.jobId} room={m.room} surface={m.surface} level={level} />
-    case 'record': return <RecordModal jobId={m.jobId} type={m.type} where={m.where} title={m.title} meetKind={m.meetKind} level={level} />
+    case 'record': return <RecordModal jobId={m.jobId} type={m.type} where={m.where} title={m.title} meetKind={m.meetKind} forTask={m.forTask} level={level} />
     case 'event': return <EventModal id={m.id} level={level} notes={!!m.notes} />
     case 'pay': return <PayModal crew={m.crew} week={m.week} level={level} />
     case 'layout': return <LayoutModal jobId={m.jobId} room={m.room} surface={m.surface} tile={m.tile} level={level} />

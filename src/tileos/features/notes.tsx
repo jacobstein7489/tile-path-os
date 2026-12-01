@@ -50,20 +50,21 @@ export function Notes({ notes, onAdd, me, kind, className, focus }: {
         </ul>
       )}
       {onAdd && (
-        <div className="flex min-h-11 items-center gap-1 rounded-full border border-line bg-wash/60 py-1 pl-4 pr-1.5 transition focus-within:border-brand-300 focus-within:bg-pure focus-within:ring-[0.1875rem] focus-within:ring-brand-50 hover:border-[#d6d0c6]" data-note-box data-note-open>
+        /* (Dec 1) a plain field set into the page, square-ish like the rest: not a floating bubble */
+        <div className="flex min-h-12 items-center gap-1 rounded-xl border border-line bg-pure py-1.5 pl-3.5 pr-1.5 transition-colors hover:border-[#d6cfc4] focus-within:border-ink/35" data-note-box data-note-open>
           <input
             {...NO_SUGGEST}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') add() }}
             autoFocus={!!focus}
-            placeholder="Add a note…"
+            placeholder="Add a note"
             aria-label="Add a note"
             className="h-9 min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-muted"
             {...{ [`data-${kind}-note`]: '' }}
           />
           <Mic size="sm" bare onText={(t) => setText((v) => addSaid(v, t))} />
-          <button type="button" onClick={add} disabled={!ready} aria-label="Add the note" title="Add the note" className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition', ready ? 'bg-brand-600 text-white shadow-btn hover:bg-brand-700' : 'text-faint')} data-note-add>
+          <button type="button" onClick={add} disabled={!ready} aria-label="Add the note" title="Add the note" className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors', ready ? 'bg-ink text-white hover:bg-[#2e2c28]' : 'text-faint')} data-note-add>
             <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
           </button>
         </div>

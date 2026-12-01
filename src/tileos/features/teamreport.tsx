@@ -8,18 +8,20 @@
  * against anyone; a missed follow-up does. Moving something after it's late doesn't reset it — it counts from the day
  * it was first set for. */
 import * as React from 'react'
-import { AlarmClock, BellRing, CalendarDays, Check, ChevronDown, ChevronRight, SlidersHorizontal, UserRoundCheck } from 'lucide-react'
+import { AlarmClock, BellRing, CalendarDays, Check, ChevronDown, ChevronRight, EyeOff, SlidersHorizontal, UserRoundCheck } from 'lucide-react'
 import { useStore, meOf, NOW, DATA_KEYS, type Store } from '@/tileos/store'
 import { Avatar, Button, Field, TextInput } from '@/tileos/components/ui/core'
-import { Modal } from '@/tileos/components/ui/overlay'
+import { Modal, MenuItem } from '@/tileos/components/ui/overlay'
 import { ListHead, WhenPop, type WhenPick } from './winhead'
 import { Page, Status, PX, ProgressRing, ViewSwitch, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
+import { TILE_CHIP, TILE_CHIP_TAP } from '@/tileos/components/ui/chip'
 import { PEOPLE, type PersonKey, type Role, type Tone } from '@/tileos/data/model'
 import type { Task } from '@/tileos/data/work'
 import { TODAY, addDays, dow, md, isoFromLabel, daysBetween } from '@/tileos/lib/today'
 import { REAL, awayFromMe } from '@/tileos/lib/save'
 import { lateOf, remind } from './late'
+import { isIgnored, checkIgnore, ignoreThings } from './ignore'
 import { insidePeople } from './steps-ui'
 import { stepsFor, setStepDue } from './steps'
 import { openStep, todoOf } from './stepwin'
@@ -115,7 +117,8 @@ export const checkIns = memo((s: Store): { who: PersonKey; items: CheckItem[] }[
   const me = meOf(s.role)
   return insidePeople(s)
     .filter((p) => p !== me && PEOPLE[p])
-    .map((p) => ({ who: p, items: lateNow(s, p).filter((c) => c.late >= n && !handledOf(s, c)) }))
+    /* (Dec 1) not what the admin ignored */
+    .map((p) => ({ who: p, items: lateNow(s, p).filter((c) => c.late >= n && !handledOf(s, c) && !isIgnored(s, me, checkIgnore(c.key))) }))
     .filter((g) => g.items.length)
 })
 /** checked in on or reminded lately: "Reminded Nov 9" — said quietly instead of how late it is, for a few work days */
@@ -187,7 +190,9 @@ export function CheckInModal({ who, level }: { who: PersonKey; level: number }) 
       onClose={s.close}
       title={`Check in with ${p?.short || 'them'}`}
       inlineClose
-      header={<ListHead kind={{ icon: <UserRoundCheck />, label: 'Check-in' }} title={`Check in with ${p?.short || 'them'}`} who={meOf(s.role)} me={meOf(s.role)} when="Today" status={items.length ? `${items.length === 1 ? '1 thing' : `${items.length} things`} late` : 'Nothing to check in on right now'} statusTone={items.length ? 'late' : 'quiet'} attrs={{ 'data-checkin-head': '' }} />}
+      header={<ListHead kind={{ icon: <UserRoundCheck />, label: 'Check-in' }} title={`Check in with ${p?.short || 'them'}`} who={meOf(s.role)} me={meOf(s.role)} when="Today" status={items.length ? `${items.length === 1 ? '1 thing' : `${items.length} things`} late` : 'Nothing to check in on right now'} statusTone={items.length ? 'late' : 'quiet'} attrs={{ 'data-checkin-head': '' }}
+        /* (Dec 1) not checking in on these: off your Today for good (something else late brings it back) */
+        more={items.length ? [<MenuItem key="ignore" icon={<EyeOff className="h-4 w-4" />} hint="Off your Today. Anything else late brings it back" onSelect={() => { ignoreThings(items.map((c) => checkIgnore(c.key)), `Not checking in on ${items.length === 1 ? 'it' : 'these'}. Anything else late brings it back.`); s.close() }} data-checkin-ignore>Ignore</MenuItem>] : undefined} />}
       footer={items.length ? (
         <>
           <Button variant="ghost" icon={<BellRing />} onClick={() => done('remind')} data-checkin-remind>Remind {p?.short}</Button>
@@ -207,8 +212,8 @@ export function CheckInModal({ who, level }: { who: PersonKey; level: number }) 
                 <span className="block text-[0.8125rem] text-muted"><span className="font-medium tnum text-bad-600">{workDays(c.late)} late</span> · {c.jobName}</span>
               </span>
               <WhenPop pick={newDayOf(c.x)} trigger={
-                <button type="button" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-[0.8125rem] font-semibold text-ink-2 shadow-[0_1px_2px_rgba(20,26,36,.05)] transition hover:border-[#d6cfc3]" data-checkin-newday>
-                  <CalendarDays className="h-3.5 w-3.5 text-faint" />New day
+                <button type="button" className={cn(TILE_CHIP, TILE_CHIP_TAP)} data-checkin-newday>
+                  <CalendarDays />New day
                 </button>
               } />
             </div>

@@ -11,6 +11,7 @@ import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
+import { TILE_CHIP, TILE_CHIP_TAP } from '@/tileos/components/ui/chip'
 import { useSmall } from '@/tileos/lib/phone'
 import { PEOPLE, STAGE_LABEL, type Job, type PersonKey } from '@/tileos/data/model'
 import { addDays, dayShort, dow, TODAY, labelFromIso } from '@/tileos/lib/today'
@@ -51,7 +52,7 @@ export const FIELD_BOX = 'flex h-10 w-full min-w-0 items-center gap-2.5 rounded-
 
 /** (Nov 28) the rest of a form is filled in for you (who does it, when): one quiet line of small parts under the
  *  answers, each one tap to change — never another row of questions */
-export const PILL = 'inline-flex h-9 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line bg-white px-3 text-[0.875rem] text-ink-2 transition hover:border-[#cdc7bc] hover:text-ink max-sm:h-10 max-sm:text-[0.9375rem] [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 [&>svg]:text-faint'
+export const PILL = cn(TILE_CHIP, TILE_CHIP_TAP)
 export function FormDetails({ children, className }: { children: React.ReactNode; className?: string }) {
   return <div className={cn('flex flex-wrap items-center gap-2 pt-1', className)} data-form-details>{children}</div>
 }
@@ -194,7 +195,7 @@ export function ProjectField({ value, onChange, keep, placeholder = 'Type the pr
 /** a phone: the projects on the go in one small window — a list, yours first; a box on top finds one by name, address
  *  or client (it takes the keyboard only when you tap it). Tap a project: it's picked and the window closes. */
 /** a small pick, as a chip — the project, who, when on a new task: one tap opens its list */
-export const PICK_CHIP = 'inline-flex h-9 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line bg-white px-3 text-[0.84375rem] font-medium text-ink-2 transition hover:border-[#cdc7bc] hover:bg-wash focus-visible:border-brand-300 focus-visible:outline-none [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 [&>svg]:text-muted'
+export const PICK_CHIP = cn(TILE_CHIP, TILE_CHIP_TAP)
 
 /** the project as one chip: tap it, pick one — on a computer a list you can type into, on a phone its own small window
  *  (yours first, no keyboard). "No project" is a company task */

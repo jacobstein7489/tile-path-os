@@ -44,7 +44,7 @@ type Shape = 'map' | 'list' | 'one' | 'keys'
 const KEY = 'k:'
 const SHAPE: Partial<Record<keyof Data, Shape>> = {
   jobs: 'map', clients: 'map', tiles: 'map', pricing: 'map', hist: 'map', rooms: 'map', diary: 'map', prep: 'map', notes: 'map', pay: 'map',
-  messages: 'map', stepRecs: 'map', jobSteps: 'map', seen: 'map',
+  messages: 'map', stepRecs: 'map', jobSteps: 'map', seen: 'map', ignored: 'map',
   tasks: 'list', money: 'list', pos: 'list', mats: 'list', checks: 'list', bookings: 'list', notices: 'list', punch: 'list', ipos: 'list', files: 'list',
   items: 'list', estimates: 'list', designers: 'list', suppliers: 'list', events: 'list', team: 'list', shortages: 'list',
   ready: 'one', lost: 'one', rules: 'keys', access: 'keys', inactive: 'one',

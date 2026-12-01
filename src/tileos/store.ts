@@ -152,6 +152,9 @@ export interface Data {
   /** the inbox, per person: "<conversation>|<person>" → how many messages they've seen, whether they put it away
    *  (at which count — a new message brings it back) or marked it unread */
   seen: Record<string, { n: number; away?: number; unread?: boolean }>
+  /** (Dec 1) what someone put off their own Today without doing it — "<person>|step:<project>:<step>",
+   *  "<person>|ci:<thing>" → the day. It stays on the project; it's only off that person's list */
+  ignored: Record<string, { day: string }>
 }
 
 interface UI {
@@ -309,6 +312,7 @@ export function initialData(): Data {
     files: [],
     inactive: [],
     seen: clone(SEEN0),
+    ignored: {},
   } as Data)
   ensureTiles(d)
   /* the last four weeks of finished work — so the team report has something to show (sample only) */
@@ -380,7 +384,7 @@ function healPunchDays(s: Data) {
     if (d) p.due = d
   })
 }
-export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen']
+export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored']
 /** a clean start for testing: no projects, estimates, tasks or clients — the team, logins, items and settings stay */
 export function freshData(keep: Data): Data {
   const d = initialData()
@@ -575,6 +579,7 @@ export const useStore = create<Store>()(
         if (on) t.waitingOn = on
         else delete t.waitingOn
         delete t.check
+        delete t.meet
         t.followUp = back
         ;(t.log ||= []).push({ date: NOW, who: meOf(s.role), text: on ? `Waiting on ${on} · back ${back}` : `Waiting · back ${back}` })
       }, on ? `Waiting on ${on}` : 'Off your list', { tone: 'wait', sub: `It comes back on your Today ${back.toLowerCase().startsWith('tomorrow') || back === 'Today' ? back.toLowerCase() : 'on ' + back}.` }),
@@ -607,6 +612,7 @@ export const useStore = create<Store>()(
         t.waitingOn = undefined
         t.followUp = undefined
         delete t.check
+        delete t.meet
         t.laterUntil = undefined
         delete t.hold
         t.doneOn = undefined

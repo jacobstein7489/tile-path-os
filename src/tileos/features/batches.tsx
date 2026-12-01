@@ -5,21 +5,21 @@
  *   The same step on many projects (get the tile paperwork from the store): the projects down the left, the one picked
  *     open on the right, done right there. */
 import * as React from 'react'
-import { Check, ChevronLeft, ChevronRight, PackageCheck, Truck, ClipboardList, ListChecks } from 'lucide-react'
+import { Check, EyeOff, PackageCheck, Truck, ClipboardList, ListChecks } from 'lucide-react'
 import { ListHead, WIN_ROW, WIN_ROW_GRID } from './winhead'
 import { useStore, meOf, isRequest } from '@/tileos/store'
 import { Button, Avatar } from '@/tileos/components/ui/core'
-import { Modal } from '@/tileos/components/ui/overlay'
+import { Modal, MenuItem } from '@/tileos/components/ui/overlay'
 import { BAND, BAND_LABEL } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, crewWords, type Job, type PersonKey } from '@/tileos/data/model'
 import { md, TODAY } from '@/tileos/lib/today'
 import type { Task } from '@/tileos/data/work'
-import { dailyDue, taskIso } from './mytasks'
+import { dailyDue, taskIso, shortAction } from './mytasks'
+import { isIgnored, ignoreThings, stepIgnore } from './ignore'
 import { siteOf, realOwner, stepsFor, type StepView } from './steps'
 import { StepIcon, stepWords } from './steps-ui'
-import { StepInline, todoOf } from './stepwin'
-import { useSmall } from '@/tileos/lib/phone'
+import { todoOf, openStep } from './stepwin'
 import { TripButtons } from './requests'
 
 
@@ -48,7 +48,7 @@ export function DailiesModal({ who, jobs: only, level }: { who?: PersonKey; /** 
       inlineClose
       header={<ListHead kind={{ icon: <ClipboardList />, label: 'Daily updates' }} title="Daily updates" sub={`${sentN} of ${list.length} sent`} who={person} me={me} when="Today" attrs={{ 'data-dailies-head': '' }} />}
       footer={<Button className="ml-auto max-sm:flex-1" variant="primary" onClick={s.close} data-dailies-done>Done</Button>}
-      bodyClass="p-0"
+      bodyClass="p-0 pt-4"
     >
       <div data-dailies>
         {list.map((d) => {
@@ -100,7 +100,7 @@ export function TripsModal({ who, day, level }: { who?: PersonKey; day?: string;
       inlineClose
       header={<ListHead kind={{ icon: <Truck />, label: 'Bring to the job' }} title="Things to bring" sub={left ? `${left} still to drop off` : 'All dropped off'} who={person} me={me} when="Today" attrs={{ 'data-trips-head': '' }} />}
       footer={<Button className="ml-auto max-sm:flex-1" variant="primary" onClick={s.close} data-trips-done>Done</Button>}
-      bodyClass="p-0"
+      bodyClass="p-0 pt-4"
     >
       <div data-trips>
         {jobs.map((jobId) => (
@@ -138,56 +138,46 @@ export function TripsModal({ who, day, level }: { who?: PersonKey; day?: string;
   )
 }
 
-/** the same step on many projects — the projects down the left (each: where it's at), the one picked open on the right,
- *  done right there. It opens on the first that isn't done. A phone: that project's step, with "All N projects" over it */
-const STAY = () => {}
+/** the same step on many projects — (Dec 1) one list, like every list: each project, where it's at, and its button;
+ *  tap one: that project's step opens on top (Back comes back here). ··· → Ignore: off your Today, still on each project */
 export function StepBatchModal({ k, jobs, level }: { k: string; jobs: string[]; level: number }) {
   const s = useStore()
-  const small = useSmall()
   const me = meOf(s.role)
   const items = jobs.map((id) => { const job = s.jobs[id]; const v = job ? stepsFor(s, job).find((x) => x.key === k) : undefined; return job && v ? { job, v } : null }).filter((x): x is { job: Job; v: StepView } => !!x)
-  const [at, setAt] = React.useState(() => items.find((x) => x.v.state !== 'done' && x.v.state !== 'na')?.job.id || items[0]?.job.id || '')
-  const [picking, setPicking] = React.useState(false)
   if (!items.length) return null
-  const cur = items.find((x) => x.job.id === at) || items[0]
-  const doneN = items.filter((x) => x.v.state === 'done' || x.v.state === 'na').length
+  const fin = (x: { v: StepView }) => x.v.state === 'done' || x.v.state === 'na'
+  const doneN = items.filter(fin).length
+  const open = items.filter((x) => !fin(x) && !isIgnored(s, me, stepIgnore(x.job.id, k)))
+  const title = todoOf(items[0].v)
+  const more = open.length ? [<MenuItem key="ignore" icon={<EyeOff className="h-4 w-4" />} hint="Off your Today. Still on each project" onSelect={() => { ignoreThings(open.map((x) => stepIgnore(x.job.id, k))); s.close() }} data-batch-ignore>{open.length === 1 ? 'Ignore' : `Ignore all ${open.length}`}</MenuItem>] : []
   return (
-    <Modal level={level} size="lg" onClose={s.close} title={todoOf(items[0].v)} inlineClose header={<ListHead kind={{ icon: <ListChecks />, label: 'Getting ready' }} title={todoOf(items[0].v)} sub={doneN ? `${items.length} projects · ${doneN} done` : `${items.length} projects`} who={me} me={me} when="Today" attrs={{ 'data-batch-head': '' }} />} bodyClass="p-0">
-      <div className="grid md:grid-cols-[17.5rem_minmax(0,1fr)]" data-step-batch={k}>
-        {(!small || picking) && (
-          <nav className="border-line py-2 md:border-r" aria-label="The projects" data-batch-list>
-            {items.map((x) => {
-              const on = !small && x.job.id === cur.job.id
-              const w = stepWords(s, x.job, x.v, me)
-              return (
-                <button key={x.job.id} type="button" onClick={() => { setAt(x.job.id); setPicking(false) }} data-batch-job={x.job.id} data-state={x.v.state} {...(on ? { 'data-on': '' } : {})} className={cn('mx-2 flex min-h-11 w-[calc(100%-1rem)] min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-left transition', on ? 'bg-brand-50 text-brand-800' : 'hover:bg-[rgba(17,19,24,0.035)]')}>
-                  <span className="min-w-0 flex-1">
-                    <span className={cn('block truncate text-[0.9375rem] leading-snug', on ? 'font-semibold text-brand-800' : 'font-medium text-ink')}>{x.job.name}</span>
-                    {/* where it's at on that project, in a few words ("4 to order", "Not yet") */}
-                    {w.text && <span className={cn('block truncate text-[0.8125rem] leading-snug', x.v.state === 'now' ? 'text-muted' : w.tone)}>{x.v.state === 'now' && x.v.note ? x.v.note.split(/ — | · |\. (?=[A-Z])/)[0] : w.text}</span>}
-                  </span>
-                  {(x.v.state === 'done' || x.v.state === 'na') && <Check className="h-4 w-4 shrink-0 text-[#2c8a5b]" strokeWidth={2.5} />}
-                </button>
-              )
-            })}
-          </nav>
-        )}
-        {(!small || !picking) && (
-          <div className="min-w-0 px-6 pb-6 pt-5 max-sm:px-4 max-sm:pt-3" data-batch-open={cur.job.id}>
-            {small && <button type="button" onClick={() => setPicking(true)} className="mb-3 inline-flex min-h-10 items-center gap-1 text-[0.875rem] font-semibold text-brand-700" data-batch-all><ChevronLeft className="h-4 w-4" />All {items.length} projects</button>}
-            {/* the project — and the way into it */}
-            <div className="mb-1 flex min-w-0 items-center gap-3">
-              <h3 className="min-w-0 flex-1 truncate text-[1.0625rem] font-semibold leading-snug text-ink" data-batch-name>{cur.job.name}</h3>
-              <button type="button" onClick={() => s.open({ t: 'job', id: cur.job.id })} className="inline-flex shrink-0 items-center gap-0.5 text-[0.8125rem] font-semibold text-brand-700 hover:underline" data-batch-project>Open the project<ChevronRight className="h-4 w-4" /></button>
+    <Modal level={level} size="md" side onClose={s.close} title={title} inlineClose
+      header={<ListHead kind={{ icon: <ListChecks />, label: 'Getting ready' }} title={title} sub={doneN ? `${items.length} projects · ${doneN} done` : `${items.length} projects`} who={me} me={me} when="Today" more={more} attrs={{ 'data-batch-head': '' }} />}
+      footer={<Button className="ml-auto max-sm:flex-1" variant="primary" onClick={s.close} data-batch-done>Done</Button>}
+      bodyClass="p-0 pt-4">
+      <div data-step-batch={k} data-batch-list>
+        {items.map((x) => {
+          const done = fin(x)
+          const off = !done && isIgnored(s, me, stepIgnore(x.job.id, k))
+          const w = stepWords(s, x.job, x.v, me)
+          const note = done ? '' : x.v.state === 'now' && x.v.note ? x.v.note.split(/ — | · |\. (?=[A-Z])/)[0] : w.text
+          const go = () => openStep(x.job.id, k)
+          return (
+            <div key={x.job.id} role="button" tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go() } }}
+              className={cn(WIN_ROW, 'cursor-pointer outline-none transition-colors hover:bg-wash/70 focus-visible:bg-wash')} data-batch-job={x.job.id} data-state={x.v.state}>
+              <div className={cn(WIN_ROW_GRID, 'min-h-11')}>
+                <span className="justify-self-center"><StepIcon state={x.v.state} size={16} /></span>
+                <span className="min-w-0">
+                  <span className={cn('block break-words text-[0.9375rem] font-medium leading-snug', done ? 'text-muted' : 'text-ink')} data-batch-name>{x.job.name}</span>
+                  {(off || note) && <span className="block break-words text-[0.8125rem] leading-snug text-muted">{off ? 'Ignored · off your Today' : note}</span>}
+                </span>
+                {done
+                  ? <span className="inline-flex shrink-0 items-center gap-1 text-[0.8125rem] font-semibold text-[#2c8a5b]"><Check className="h-4 w-4" strokeWidth={2.5} />Done</span>
+                  : <Button size="sm" className="shrink-0" onClick={(e) => { e.stopPropagation(); go() }} data-batch-open={x.job.id}>{x.v.action?.label ? shortAction(x.v.action.label) : 'Open'}</Button>}
+              </div>
             </div>
-            {/* whose it is and where it stands, in a line — never an empty side */}
-            <div className="mb-4 flex min-w-0 items-center gap-2 text-[0.875rem] text-muted" data-batch-status>
-              <Avatar who={cur.v.owner} size={22} />
-              <span className="min-w-0"><b className="font-semibold text-ink-2">{cur.v.owner === me ? 'You' : PEOPLE[cur.v.owner]?.short || 'Someone'}</b> · {cur.v.state === 'later' ? (cur.v.waitsFor ? `Not yet · after “${cur.v.waitsFor}”` : 'Not yet') : cur.v.note || stepWords(s, cur.job, cur.v, me).text}</span>
-            </div>
-            <StepInline key={cur.job.id + ':' + k} job={cur.job} v={cur.v} onClose={STAY} bare />
-          </div>
-        )}
+          )
+        })}
       </div>
     </Modal>
   )

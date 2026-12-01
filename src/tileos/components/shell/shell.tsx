@@ -172,7 +172,7 @@ export function Sidebar() {
       <div className="shrink-0 px-3">
         <NewMenu
           trigger={
-            <button aria-label="New" className="flex h-10 w-full items-center justify-center gap-2 rounded-[0.5625rem] bg-brand-600 px-3 text-[0.9375rem] font-semibold text-white shadow-btn transition hover:bg-brand-700">
+            <button aria-label="New" className="flex h-10 w-full items-center justify-center gap-2 rounded-[0.625rem] bg-ink px-3 text-[0.9375rem] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.10),0_1px_2px_rgba(28,27,24,.18)] transition-colors hover:bg-[#2e2c28]">
               <Plus className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.4} />
               New
             </button>
@@ -302,7 +302,7 @@ export function phoneNav(navIn: string[], role?: string) {
 function PhonePlus() {
   return (
     <div className="flex flex-1 items-center justify-center">
-      <NewMenu trigger={<button aria-label="New" data-phone-plus className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 text-white shadow-[0_0.375rem_1rem_rgba(38,80,207,.35)] transition active:scale-95"><Plus className="h-6 w-6" strokeWidth={2.4} /></button>} />
+      <NewMenu trigger={<button aria-label="New" data-phone-plus className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-ink text-white shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_0.375rem_1rem_rgba(28,27,24,.28)] transition active:scale-95"><Plus className="h-6 w-6" strokeWidth={2.4} /></button>} />
     </div>
   )
 }
