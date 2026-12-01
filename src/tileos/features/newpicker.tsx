@@ -216,6 +216,8 @@ export function NewPickerModal({ level, jobId: given }: { level: number; jobId?:
     <Modal
       level={level}
       size="md"
+      /* a phone: as tall as what's in it — the shortcuts right there, not a tall empty sheet */
+      fit
       onClose={s.close}
       title={all ? 'Everything you can add' : 'What’s going on?'}
       /* the project you're on goes with it — each form asks for one otherwise */

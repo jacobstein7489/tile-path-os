@@ -52,8 +52,11 @@ function useWinStack(level: number, size: keyof typeof WIDTHS, sideAsked?: boole
   }
 }
 export function Modal({
-  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked,
+  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked,
 }: {
+  /** (Dec 1) a phone: a sheet up from the bottom as tall as what's in it (its buttons right under what it says) — a thing
+   *  opened from a list and a short form are, by themselves; the rest (a chat, a list to search) the whole sheet */
+  fit?: boolean
   /** a computer: on the right, the whole height of the screen — the list it came from stays beside it (a thing opened
    *  from a list: a to-do, a step, a meeting, the touch-ups). A phone: the same sheet as every window */
   side?: boolean
@@ -78,7 +81,9 @@ export function Modal({
   /* a window opened from another window: Back takes you to that one — never closed and opened again */
   const stacked = level > 0
   /* the close button on the head's own line (a phone): asked for, or a form's head (it asks by itself) */
-  const inline = (!!inlineClose || (React.isValidElement(header) && !!(header.type as { inlineClose?: boolean })?.inlineClose)) && !stacked
+  const formHead = React.isValidElement(header) && !!(header.type as { inlineClose?: boolean })?.inlineClose
+  const inline = (!!inlineClose || formHead) && !stacked
+  const fit = fitAsked ?? (!!sideAsked || formHead)
   const { hidden, noShade } = useWinStack(level, size, sideAsked)
   /* (Dec 1) every window in the middle of the screen, as tall as what's in it — the same wherever it's opened from
      (Today, a project, a list) — never a panel or a card off to the right */
@@ -121,13 +126,14 @@ export function Modal({
       <Dialog.Portal>
         {/* (on the right: the list beside it only a little dimmer — no blur; the phone's sheet the same as every window) */}
         <Dialog.Overlay className={cn('fixed inset-0 animate-overlay-in', !noShade && 'backdrop-blur-[0.125rem]', side && 'sm:backdrop-blur-none sm:!bg-[rgba(17,19,24,.04)]')} style={{ zIndex: z, background: noShade ? 'transparent' : level ? 'rgba(17,19,24,.18)' : 'rgba(17,19,24,.38)' }} data-side-shade={side && !noShade ? '' : undefined} />
-        {/* a phone: every window the same — from just under the top of the screen to the bottom, its content at the top.
-            The keyboard coming up, a list opening inside it, a box growing: nothing moves — the keyboard only covers the
-            bottom of the window (the buttons at its bottom ride on top of the keyboard) */}
+        {/* a phone: a sheet up from the bottom — (Dec 1) a thing opened from a list or a short form as tall as what's in
+            it, its buttons right under what it says (never a tall empty sheet with words on top and buttons at the
+            bottom); a long one up to just under the top of the screen, then it scrolls; the rest (a chat, a list to
+            search, a project) the whole sheet. The keyboard coming up: it sits right on top of the keyboard */}
         {/* (Dec 1) on the right, a computer: as tall as what's in it (a long one up to the screen's height, then it
             scrolls) — its buttons right under what it says, never a tall empty panel with words on top and buttons at
             the bottom */}
-        <div className={cn('pointer-events-none fixed inset-0 flex items-center justify-center p-5 max-sm:items-start max-sm:p-0', side && (tall ? 'sm:items-stretch sm:justify-end sm:p-0' : 'sm:items-start sm:justify-end sm:p-3'))} style={{ zIndex: z + 1 }} data-modal-frame data-side={side ? '' : undefined}>
+        <div className={cn('pointer-events-none fixed inset-0 flex items-center justify-center p-5 max-sm:items-end max-sm:p-0', side && (tall ? 'sm:items-stretch sm:justify-end sm:p-0' : 'sm:items-start sm:justify-end sm:p-3'))} style={{ zIndex: z + 1 }} data-modal-frame data-side={side ? '' : undefined}>
           <Dialog.Content
             aria-describedby={undefined}
             data-stacked={stacked ? '' : undefined}
@@ -152,14 +158,17 @@ export function Modal({
               if (el && !(phone && /^(INPUT|TEXTAREA)$/.test(el.tagName))) el.focus()
             }}
             className={cn(
-              'pointer-events-auto relative flex max-h-[92vh] flex-col overflow-hidden rounded-[1.25rem] bg-white shadow-modal outline-none animate-modal-in max-sm:mt-[calc(env(safe-area-inset-top,0px)+0.625rem)] max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)] max-sm:max-h-none max-sm:rounded-b-none',
+              'pointer-events-auto relative flex max-h-[92vh] flex-col overflow-hidden rounded-[1.25rem] bg-white shadow-modal outline-none animate-modal-in max-sm:max-h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)] max-sm:rounded-b-none',
+              /* the whole sheet on a phone, however little is in it (not one that fits what's in it) */
+              (tall || !fit) && size !== 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
+              !tall && !fit && size === 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
               hidden && 'invisible pointer-events-none',
               WIDTHS[size],
               'max-sm:w-full',
               side && (tall
                 ? 'sm:h-full sm:max-h-none sm:w-[min(36rem,100vw)] sm:rounded-none sm:border-l sm:border-line sm:shadow-side sm:animate-panel-in'
                 : 'sm:max-h-[calc(100dvh-1.5rem)] sm:w-[min(36rem,calc(100vw-1.5rem))] sm:border sm:border-line sm:shadow-side sm:animate-panel-in'),
-              tall && (size === 'full' ? 'h-[calc(100dvh-2.5rem)] max-h-[calc(100dvh-2.5rem)] max-sm:mt-0 max-sm:h-full max-sm:rounded-none' : 'h-[92vh]'),
+              tall && (size === 'full' ? 'h-[calc(100dvh-2.5rem)] max-h-[calc(100dvh-2.5rem)] max-sm:mt-0 max-sm:h-full max-sm:max-h-none max-sm:rounded-none' : 'h-[92vh]'),
               className,
             )}
           >

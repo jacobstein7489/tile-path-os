@@ -10,7 +10,7 @@ import { useVoice, canListen, IN_FRAME, openOwnTab } from './voice'
 export { canListen }
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
-export function Mic({ onText, className, size = 'md', label = 'Talk instead of typing' }: { onText: (t: string) => void; className?: string; size?: 'sm' | 'md'; label?: string }) {
+export function Mic({ onText, className, size = 'md', label = 'Talk instead of typing', bare }: { onText: (t: string) => void; className?: string; size?: 'sm' | 'md'; label?: string; /** (Dec 1) inside a box of its own (a note box): no circle of its own until it's listening */ bare?: boolean }) {
   const v = useVoice((t) => onText(cap(t)))
   const [msg, setMsg] = React.useState('')
   React.useEffect(() => { if (v.err) setMsg(v.err) }, [v.err])
@@ -26,7 +26,7 @@ export function Mic({ onText, className, size = 'md', label = 'Talk instead of t
         title={v.on ? 'Listening. Tap to stop' : label}
         disabled={v.busy}
         onClick={v.on ? v.stop : () => { setMsg(''); v.start() }}
-        className={cn('inline-flex items-center justify-center rounded-full border transition', size === 'sm' ? 'h-8 w-8' : 'h-10 w-10', v.on ? 'border-bad-500 bg-bad-500 text-white' : v.busy ? 'animate-pulse border-brand-300 bg-brand-50 text-brand-600' : 'border-line bg-white text-muted hover:border-brand-300 hover:text-brand-600')}
+        className={cn('inline-flex items-center justify-center rounded-full border transition', size === 'sm' ? 'h-8 w-8' : 'h-10 w-10', v.on ? 'border-bad-500 bg-bad-500 text-white' : v.busy ? 'animate-pulse border-brand-300 bg-brand-50 text-brand-600' : bare ? 'border-transparent text-muted hover:bg-wash-2 hover:text-brand-600' : 'border-line bg-white text-muted hover:border-brand-300 hover:text-brand-600')}
         style={v.on ? { boxShadow: `0 0 0 ${Math.round(2 + v.level * 7)}px rgba(239, 68, 68, ${0.12 + v.level * 0.25})` } : undefined}
         data-mic={v.on ? 'on' : v.busy ? 'busy' : 'off'}
       >

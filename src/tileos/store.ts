@@ -571,11 +571,12 @@ export const useStore = create<Store>()(
         const t = s.tasks.find((x) => x.id === id)
         if (!t) return
         t.state = 'waiting'
-        /* (Dec 1) "my part's done" doesn't ask who has it — only when it comes back */
+        /* (Dec 1) waiting on someone doesn't ask who — only when it comes back */
         if (on) t.waitingOn = on
         else delete t.waitingOn
+        delete t.check
         t.followUp = back
-        ;(t.log ||= []).push({ date: NOW, who: meOf(s.role), text: on ? `Waiting on ${on} · back ${back}` : `My part’s done · back ${back}` })
+        ;(t.log ||= []).push({ date: NOW, who: meOf(s.role), text: on ? `Waiting on ${on} · back ${back}` : `Waiting · back ${back}` })
       }, on ? `Waiting on ${on}` : 'Off your list', { tone: 'wait', sub: `It comes back on your Today ${back.toLowerCase().startsWith('tomorrow') || back === 'Today' ? back.toLowerCase() : 'on ' + back}.` }),
     laterTask: (id, until) =>
       get().commit((s) => {
@@ -605,6 +606,7 @@ export const useStore = create<Store>()(
         t.state = 'now'
         t.waitingOn = undefined
         t.followUp = undefined
+        delete t.check
         t.laterUntil = undefined
         delete t.hold
         t.doneOn = undefined

@@ -20,6 +20,8 @@ const VERBS: Verb[] = [
   [/\breach(?:ed)? out(?:\s+to\b)?/gi, 'call', 'Reached out'],
   [/\bcheck(?:\s+in)?\s+with\b/gi, 'call', 'Asked'],
   [/\bfind out\b/gi, 'call', 'Asked'],
+  /* (Dec 1) find something out from someone: the lead time, a price, a date — asking, not looking for a thing */
+  [/\bfind\b(?=[^.]*\b(?:lead ?times?|prices?|costs?|dates?|eta|availability|status|answers?|when|how long|how much)\b)/gi, 'call', 'Asked'],
   [/\bask\b/gi, 'call', 'Asked'],
   [/\b(?:call|phone|ring)\b/gi, 'call', 'Called'],
   [/\btext\b/gi, 'call', 'Texted'],
@@ -106,6 +108,49 @@ export function nextOf(title: string): Next | undefined {
   const rest = text.slice(best.end).replace(/^[\s,.:;\-–—]+/, '').trim()
   return { kind: best.kind, word: best.word, rest }
 }
+/** (Dec 1) what comes after it's done, read from its words — so it comes back when it has to:
+ *   tell (let … know) someone TO do something → check they did it: "Did Philip remove the butler's pantry?"
+ *   ask, find out, check with, follow up, reach out → wait for the answer
+ *   anything else → nothing after: it's done */
+export type After = { kind: 'check'; /** as it's said in the words: "Philip", "the GC", "him" */ who: string; question: string } | { kind: 'answer'; who?: string }
+/** the one being told, as the question says it: "him" → "he" ("Did he fix it?") */
+const SUBJ: Record<string, string> = { him: 'he', her: 'she', them: 'they', 'em': 'they' }
+const whoOf = (w: string) => w.replace(/^\s+|[\s,:;]+$/g, '')
+const subjOf = (w: string) => SUBJ[w.toLowerCase()] || w
+/** someone, in a few words: "Philip", "the GC", "Yakov's guy" — never a whole sentence */
+const WHO = String.raw`((?:the\s+|our\s+|his\s+|her\s+)?[A-Za-z][\w'’.-]*(?:\s+(?!(?:to|that|about|know|we|he|she|they|it|the|a|an|this|these|those|my|your|our|their|its|is|are|was|were|will|has|have|had)\b)[A-Za-z][\w'’.-]*){0,2}?)`
+/** what someone is told to do, said without "to" ("Tell Philip remove the pantry") — starts with one of these */
+const DO_WORDS = 'remove|fix|take|bring|send|order|install|call|move|change|raise|lower|cut|clean|check|add|finish|start|put|get|make|schedule|book|pay|measure|replace|return|drop|deliver|pick|come|stop|hold|redo|patch|level|grind|close|open|cover|protect|clear|demo|prep|seal|grout|caulk|paint|sand|buy|email|text|confirm|sign|approve|give|leave|use|keep|do|go|reach|build|re-?do|re-?tile|re-?grout|pull|lift|shim|skim|tear|rip'
+const TOLD_TO = [
+  /* tell Philip to remove … · let Yakov know to order … */
+  new RegExp(String.raw`^(?:tell|let)\s+${WHO}\s+(?:know\s+)?to\s+(.+?)[.!]*$`, 'i'),
+  /* tell Philip that he needs to remove … · tell the GC he has to fix … */
+  new RegExp(String.raw`^(?:tell|let)\s+${WHO}\s+(?:know\s+)?(?:that\s+)?(?:he|she|they|it)\s+(?:needs?|has|have|must|should|got)\s+(?:to\s+)?(.+?)[.!]*$`, 'i'),
+  /* tell Philip remove … (no "to") */
+  new RegExp(String.raw`^(?:tell|let)\s+${WHO}\s+(?:know\s+)?((?:${DO_WORDS})\b.+?)[.!]*$`, 'i'),
+]
+export function afterOf(title: string): After | undefined {
+  const n = nextOf(title)
+  if (!n || n.kind !== 'call') return undefined
+  const t = (title || '').slice(startOf(title)).replace(/\s+/g, ' ').trim()
+  if (n.word === 'Told') {
+    for (const re of TOLD_TO) {
+      const m = t.match(re)
+      if (!m) continue
+      const who = whoOf(m[1])
+      const what = m[2].trim().replace(/^please\s+/i, '')
+      if (!who || !what) continue
+      return { kind: 'check', who, question: `Did ${subjOf(who)} ${what}?` }
+    }
+    return undefined
+  }
+  if (/^(Asked|Followed up|Reached out)$/.test(n.word)) {
+    const w = t.match(new RegExp(String.raw`^(?:ask|check(?:\s+in)?\s+with|follow[\s-]?up\s+with|reach(?:ed)?\s+out\s+to)\s+${WHO}\s+(?:about|if|whether|for|to|when|what|how|on|re|regarding)\b`, 'i'))
+    return { kind: 'answer', who: w ? whoOf(w[1]) : undefined }
+  }
+  return undefined
+}
+
 /** the word for having done it: Ordered, Called, Sent, Fixed… — else Done */
 export const doneWord = (title: string) => nextOf(title)?.word || 'Done'
 /** a call, a text, a question: its button asks what they said */

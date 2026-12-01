@@ -4,7 +4,7 @@
  * Mine / Everyone switches between your list and the whole team's. */
 import * as React from 'react'
 import { create } from 'zustand'
-import { PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward } from 'lucide-react'
+import { PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot } from 'lucide-react'
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
 import { RowStar, starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
 import { Button, Avatar, TextInput, TextArea, Field, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
@@ -41,7 +41,7 @@ import { isOff } from './active'
 import { TripButtons, ROW_BTN } from './requests'
 import { markMessageTask } from './messages'
 import { FormHead, FormRow, FormDetails, PILL, ProjectField, ProjectChip, PICK_CHIP, FIELD_BOX, SIDE_BTN } from './formkit'
-import { WinHead, WinLine, ListHead, WhoMenu, WhenPop, WatchPop, CHIP, KindTag, TIMES, clock, WIN_ROW, WIN_ROW_GRID, type WinKind, type WatchPick, type WhenPick, type WhoPick } from './winhead'
+import { WinHead, WinLine, ListHead, WhoMenu, WhenPop, WatchPop, CHIP, PROP, PROP_TAP, KindTag, TIMES, clock, WIN_ROW, WIN_ROW_GRID, type WinKind, type WatchPick, type WhenPick, type WhoPick } from './winhead'
 import { offerNotify } from '@/tileos/lib/notify'
 import { latestOf, markTaskSeen, type Latest } from './latest'
 import { namesOf } from './estpeople'
@@ -56,7 +56,7 @@ import { addTouchups } from './punch'
 import { holdWords } from './common'
 import { tagOfTask, todosOf, touchupsWords, strayTouchups, TOUCH_WORDS } from './todokinds'
 import { touchNext } from './touchnext'
-import { nextOf, doneWord, isCall, isOrder } from './nextstep'
+import { nextOf, doneWord, isCall, isOrder, afterOf } from './nextstep'
 import { OrderedPanel, NotYetPanel, cameIn } from './ordered'
 import { autoWho } from './autowho'
 import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '@/tileos/components/ui/sort'
@@ -594,7 +594,7 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
   const Ic = TYPE_ICON[t.type] || ListTodo
   const log = t.log || []
   const last = log[log.length - 1]
-  const detail0 = t.req && !done ? `${t.req.trip === 'onway' ? 'On the way' : 'Asked'}${t.by ? ` by ${PEOPLE[t.by]?.short || ''}` : ''}${t.owner !== meOf(s.role) ? ` · ${PEOPLE[t.owner]?.short || 'someone'} brings it` : ''}` : t.state === 'waiting' ? (t.coming ? `Coming from ${t.waitingOn}` : `Waiting on ${t.waitingOn}`) : t.blocks && !done ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : last?.text || t.where || t.detail
+  const detail0 = t.req && !done ? `${t.req.trip === 'onway' ? 'On the way' : 'Asked'}${t.by ? ` by ${PEOPLE[t.by]?.short || ''}` : ''}${t.owner !== meOf(s.role) ? ` · ${PEOPLE[t.owner]?.short || 'someone'} brings it` : ''}` : t.state === 'waiting' ? waitWords(t) : t.blocks && !done ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : last?.text || t.where || t.detail
   const detail = followed ? <><Eye className="mr-1 inline h-3.5 w-3.5 align-[-0.125rem] text-brand-600" />{detail0 ? `You follow · ${detail0}` : 'You follow'}</> : detail0
   /* shared — two can do it, whoever gets to it first: the row has both their circles (no names in words) */
   const gcw = isGcWait(t) ? gcState(t) : undefined
@@ -617,17 +617,22 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
      then it waits for it), waiting → Follow up, someone else's → Remind them; anything else → the word for doing it */
   /* one tap is one: a quick second tap on the same spot never does it twice */
   const once = React.useRef(false)
+  const rowPlan = !theirs && !touch.length && !act && !stepTask ? planOf(t) : undefined
   const rowAct =
         /* done: nothing to press (its window has Reopen) — so a second tap right after Done can't undo it */
         done ? undefined
         /* someone else's: remind them (pinned for everyone: only the admin reminds its person — for the rest it's to know) */
         : theirs ? (t.state === 'now' && !isRequest(t) && (!t.everyone || admin) ? <Button size="sm" className={TBTN} onClick={() => remindTask(t)} data-row-act="remind">Remind</Button> : undefined)
+          /* (Dec 1) its day came to check (did Philip do it · is it fixed): done in one tap — not yet: its window */
+          : follow && !t.coming && !isGcWait(t) && (waitKindOf(t) === 'check' || waitKindOf(t) === 'fix') ? <Button size="sm" className={TBTN} onClick={() => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id, waitKindOf(t) === 'fix' ? 'Fixed' : undefined), 220) }} data-row-act="checked">{waitKindOf(t) === 'fix' ? 'Fixed' : 'Done'}</Button>
           /* its day came: ordered and on its way → Came in?; waiting on someone → Follow up */
           : follow ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'task', id: t.id, follow: true })} data-row-act={t.coming ? 'came' : 'follow'}>{t.coming ? 'Came in?' : isGcWait(t) ? askLabel(t) : 'Follow up'}</Button>
           : stepTask ? undefined
           : act && lineAction(t.action!.label) ? <Button size="sm" className={TBTN} onClick={() => runTaskAction(t)} data-row-act="own">{lineAction(t.action!.label)}</Button>
             : isRequest(t) && t.state === 'now' ? (t.owner === me0 ? <TripButtons t={t} onDone={() => setLeaving(true)} /> : undefined)
-            /* a call: Told (Called, Asked…) is done, one tap — the same as any to-do's button */
+            /* (Dec 1) something comes after it (Told Philip, Asked, Being fixed): when to check, right from the line */
+            : rowPlan ? <NextButton t={t} plan={rowPlan} row onCalendar={() => s.open({ t: 'task', id: t.id, cal: rowPlan.k })} />
+            /* a call: Called (Texted…) is done, one tap — the same as any to-do's button */
             : t.state === 'now' && isCallTask(t) ? <Button size="sm" className={TBTN} onClick={() => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id), 220) }} data-row-act="call">{callWordOf(t.title)}</Button>
             : t.state === 'now' && isOrderTask(t) ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'task', id: t.id, ordered: true })} data-row-act="ordered">{doneWordOf(t.title)}</Button>
             : t.state === 'now' && !touch.length ? <Button size="sm" className={TBTN} onClick={() => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id), 220) }} data-row-act="done">{doneWordOf(t.title)}</Button>
@@ -649,7 +654,7 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
       /* every row opens its window — the same window every time; what happens next is its button at the bottom */
       onClick={() => s.open({ t: 'task', id: t.id })}
       icon={t.everyone ? <Megaphone /> : t.repeat ? <Repeat /> : React.createElement(lineIcon(t, tagOfTask(s, t)))}
-      title={touch.length ? <TouchWords lead={touchWords} items={touch} /> : cleanTitle(t.short || t.title, job)}
+      title={touch.length ? <TouchWords lead={touchWords} items={touch} /> : waitTitle(t) || cleanTitle(t.short || t.title, job)}
       detail={detail}
       owner={t.owner}
       also={done ? undefined : t.also}
@@ -999,7 +1004,7 @@ const teamPlateNow = (() => {
 })()
 
 /** a note someone wrote — not a line the app wrote when something happened (Created, Reminded, Moved, Done…) */
-const APP_DID = /^(\d+ (more )?touch-ups? logged|My part’s done|Still waiting|No answer|Followed up|Created|Marked done$|Ordered\b|Bought\b|Reminded |Told |Needed by |No date it’s needed by|Moved to |Checked in with |Done\b|Reopened|Back to needs action|Back on |Handed (from|to) |Waiting on |Not here yet|Pinned to|Unpinned from|Repeats|Set up to repeat|Due |Emailed to |Sent (to|back to) |Asked for |Brought in from|Accepted|Logged as a problem|Set aside|Taken over|Took it over|Followed up$|Shared with|Now for |Time: |No set time$)|(follows it( now)?|stopped following|is watching it( now)?|stopped watching| can do it too| taken off it)$/
+const APP_DID = /^(\d+ (more )?touch-ups? logged|My part’s done|Still waiting|No answer|Being fixed · |Not yet · |Waiting · |Asked · |Followed up · |Reached out · |Followed up|Created|Marked done$|Ordered\b|Bought\b|Reminded |Told |Needed by |No date it’s needed by|Moved to |Checked in with |Done\b|Reopened|Back to needs action|Back on |Handed (from|to) |Waiting on |Not here yet|Pinned to|Unpinned from|Repeats|Set up to repeat|Due |Emailed to |Sent (to|back to) |Asked for |Brought in from|Accepted|Logged as a problem|Set aside|Taken over|Took it over|Followed up$|Shared with|Now for |Time: |No set time$)|(follows it( now)?|stopped following|is watching it( now)?|stopped watching| can do it too| taken off it)$/
 export const isNote = (l: { who: string; text: string; note?: boolean }) => !!l.note || (l.who !== 'system' && !APP_DID.test(l.text))
 
 /** the billing person's week: last week's progress, ready to bill (it works like installer pay) */
@@ -2155,23 +2160,24 @@ function backChoices(): { iso: string; label: string; hint: string }[] {
   return days.map((iso) => ({ iso, label: iso === TOMORROW ? 'Tomorrow' : iso === mon && daysBetween(TODAY, iso) > 6 ? 'Next Monday' : dayLongFull(iso).split(',')[0], hint: iso === TOMORROW ? dayShort(iso) : md(iso) }))
 }
 /** when it comes back to you — the one thing asked: a short list (no boxes to fill in, nothing to type); any other
- *  day: the calendar */
-function BackMenu({ trigger, onPick, onCalendar, label = 'It comes back to you', open, onOpenChange }: { trigger: React.ReactNode; onPick: (iso: string) => void; onCalendar: () => void; label?: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
+ *  day: the calendar. Last, when there's nothing left to come back for: that (No need to check · Got the answer) */
+function BackMenu({ trigger, onPick, onCalendar, label = 'It comes back to you', open, onOpenChange, last }: { trigger: React.ReactNode; onPick: (iso: string) => void; onCalendar: () => void; label?: string; open?: boolean; onOpenChange?: (o: boolean) => void; last?: { label: string; onSelect: () => void } }) {
   return (
-    <Menu align="end" width={240} trigger={trigger} open={open} onOpenChange={onOpenChange}>
+    <Menu align="end" width={260} trigger={trigger} open={open} onOpenChange={onOpenChange}>
       <MenuLabel>{label}</MenuLabel>
       {backChoices().map((c) => <MenuItem key={c.iso} hint={c.hint} onSelect={() => onPick(c.iso)} data-back-day={c.label}>{c.label}</MenuItem>)}
-      <MenuSep />
       <MenuItem onSelect={onCalendar} data-back-calendar>Another day…</MenuItem>
+      {last && <MenuSep />}
+      {last && <MenuItem icon={<Check className="h-4 w-4" />} onSelect={last.onSelect} data-back-done>{last.label}</MenuItem>}
     </Menu>
   )
 }
 /** the same, with the month to pick from (in the window, with Back) */
-function BackPanel({ onPick }: { onPick: (iso: string) => void }) {
+function BackPanel({ onPick, title = 'It comes back to you', sub = 'Off your list till that day.' }: { onPick: (iso: string) => void; title?: string; sub?: string }) {
   return (
     <div data-task-panel="wait">
-      <div className="text-[0.9375rem] font-semibold text-ink">It comes back to you</div>
-      <div className="mt-0.5 text-[0.8125rem] text-muted">Off your list till that day.</div>
+      <div className="text-[0.9375rem] font-semibold text-ink">{title}</div>
+      <div className="mt-0.5 text-[0.8125rem] text-muted">{sub}</div>
       <div className="-mx-2 mt-2 flex flex-col">
         {backChoices().map((c) => <button key={c.iso} type="button" onClick={() => onPick(c.iso)} className="flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 text-left text-[0.9375rem] text-ink transition hover:bg-wash" data-back-day={c.label}><span>{c.label}</span><span className="text-[0.84375rem] text-muted">{c.hint}</span></button>)}
       </div>
@@ -2179,6 +2185,75 @@ function BackPanel({ onPick }: { onPick: (iso: string) => void }) {
     </div>
   )
 }
+
+/* ---------------- what comes after its button (Dec 1) ----------------
+ * Read from its words, so its button does the right thing and it comes back when it has to — nothing to work out, the
+ * one thing asked is the day:
+ *   told someone to do something ("Tell Philip to remove the pantry") → Told Philip: when to check he did it — that
+ *     day it's back as "Did Philip remove the pantry?" (Not yet · Done)
+ *   asked something ("Find the lobby tile's lead time") → Asked: when to check for the answer (or it's answered)
+ *   a problem ("Floor to high") → Being fixed: when to check it's fixed — or Fixed
+ *   a call, anything else → its word, and it's done (Tomorrow moves it) */
+export type NextPlan = { k: 'check'; who: string; question: string } | { k: 'answer'; who?: string; word: string } | { k: 'fix' }
+/** what the month (Another day…) is picked for: waiting on someone, still waiting, not yet, or after its button */
+export type CalFor = 'wait' | 'still' | 'again' | NextPlan['k']
+export function planOf(t: Task): NextPlan | undefined {
+  if (t.state !== 'now' || isRequest(t) || isGcWait(t)) return undefined
+  if (t.tone === 'bad') return { k: 'fix' }
+  const a = afterOf(t.title)
+  if (a?.kind === 'check') return { k: 'check', who: a.who, question: a.question }
+  if (a?.kind === 'answer') return { k: 'answer', who: a.who, word: doneWord(t.title) }
+  return undefined
+}
+/** waiting: on what — told someone (back to check they did it), being fixed, an answer, or just someone */
+export function waitKindOf(t: Task): 'check' | 'fix' | 'answer' | 'wait' {
+  if (t.tone === 'bad') return 'fix'
+  if (t.check) return 'check'
+  if (afterOf(t.title)?.kind === 'answer') return 'answer'
+  return 'wait'
+}
+/** its words while it waits, when they're a question: "Did Philip remove the pantry?" */
+export const waitTitle = (t: Task) => (t.state === 'waiting' && t.check ? t.check : undefined)
+/** where it stands while it waits: "Waiting on Philip", "Being fixed", "Waiting" */
+export const waitWords = (t: Task) => (t.coming ? `Coming from ${t.waitingOn || 'the store'}` : t.tone === 'bad' ? 'Being fixed' : t.waitingOn ? `Waiting on ${t.waitingOn}` : 'Waiting')
+const PRONOUN = /^(him|her|them|he|she|they)$/i
+const toldWord = (who: string) => (who.length <= 16 ? `Told ${who}` : 'Told')
+const planWord = (p: NextPlan) => (p.k === 'check' ? toldWord(p.who) : p.k === 'answer' ? p.word : 'Being fixed')
+const planAsk = (p: NextPlan | { k: 'again' }) => (p.k === 'check' ? `When to check ${PRONOUN.test(p.who) ? 'it’s done' : `${p.who} did it`}` : p.k === 'answer' ? 'When to check for the answer' : p.k === 'fix' ? 'When to check it’s fixed' : 'When to check again')
+/** "tomorrow", "Thursday", "Dec 14" — for the pop-up */
+const backWords = (iso: string) => (iso === TOMORROW ? 'tomorrow' : daysBetween(TODAY, iso) < 7 ? dayLongFull(iso).split(',')[0] : md(iso))
+/** its part is done: it waits, and on the day picked it's back on its person's Today, asking */
+function nextThen(id: string, plan: NextPlan | { k: 'again' }, iso: string) {
+  const day = pickedLabel(iso)
+  const when = backWords(iso)
+  const word = plan.k === 'again' ? 'Not yet' : planWord(plan)
+  const sub = plan.k === 'check' ? `Back ${when} to check it’s done.` : plan.k === 'answer' ? `Back ${when} to check for the answer.` : plan.k === 'fix' ? `Back ${when} to check it’s fixed.` : `Back ${when} to check again.`
+  useStore.getState().commit((st) => {
+    const x = st.tasks.find((y) => y.id === id)
+    if (!x) return
+    x.state = 'waiting'
+    x.followUp = day
+    if (plan.k === 'check') { if (PRONOUN.test(plan.who)) delete x.waitingOn; else x.waitingOn = plan.who; x.check = plan.question }
+    else if (plan.k === 'answer') { if (plan.who && !PRONOUN.test(plan.who)) x.waitingOn = plan.who; else delete x.waitingOn; delete x.check }
+    else if (plan.k === 'fix') { delete x.waitingOn; delete x.check }
+    else x.followUps = (x.followUps || 0) + 1
+    ;(x.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(st.role), text: `${word} · back ${day}` })
+  }, word, { tone: 'wait', sub })
+}
+/** its button when something comes after it (Told Philip, Asked, Being fixed): when to check — and, last, that
+ *  nothing's left (No need to check · Got the answer). On a line (small) or at the bottom of its window */
+function NextButton({ t, plan, row, onCalendar, onDone }: { t: Task; plan: NextPlan; row?: boolean; onCalendar: () => void; onDone?: () => void }) {
+  const word = planWord(plan)
+  const last = plan.k === 'check' ? { label: 'No need to check. Done', onSelect: () => { useStore.getState().completeTask(t.id, word); onDone?.() } }
+    : plan.k === 'answer' ? { label: 'Got the answer. Done', onSelect: () => { useStore.getState().completeTask(t.id); onDone?.() } } : undefined
+  return (
+    <BackMenu label={planAsk(plan)} last={last} onPick={(iso) => { nextThen(t.id, plan, iso); onDone?.() }} onCalendar={onCalendar}
+      trigger={row
+        ? <Button size="sm" className={TBTN} data-row-act={`next-${plan.k}`}>{word}</Button>
+        : <Button variant="primary" className="max-sm:flex-1" icon={plan.k === 'fix' ? <Hourglass /> : <Check />} data-task-next={plan.k}>{word}<ChevronDown className="-mr-1 h-4 w-4 opacity-80" /></Button>} />
+  )
+}
+
 /** (Dec 1) one more touch-up on this same list, typed right on it: Enter adds it (and the next one can be typed) — the
  *  same person and day as the others. Its photo: on its line's ··· once it's there */
 function AddTouchup({ taskId }: { taskId: string }) {
@@ -2280,7 +2355,8 @@ export const quietForMe = (t: Task, me: PersonKey | null) => !!me && (t.quiet?.[
  * button), Not today, Waiting on someone; someone else's — Remind them, Follow it (you hear when it moves, and it waits
  * under Waiting on others until it's done), and the admin can take it over. Changing the task itself is in ··· : its
  * person moves its day; the admin also hands it to someone else, sets who follows it and puts it on everyone's Today. */
-export function TaskModal({ id, level, ordered, follow }: { id: string; level: number; /** (was: opened from its line's Called button — a call is done in one tap now) */ call?: boolean; /** opened from its line's button (Ordered): who brings it and when it should be there — then it waits for it */ ordered?: boolean; /** opened from its line's button (Follow up): what they said, and when it's back */ follow?: boolean }) {
+export function TaskModal({ id, level, ordered, follow, cal }: { id: string; level: number; /** (was: opened from its line's Called button — a call is done in one tap now) */ call?: boolean; /** opened from its line's button (Ordered): who brings it and when it should be there — then it waits for it */ ordered?: boolean; /** opened from its line's button (Follow up): what they said, and when it's back */ follow?: boolean
+  /** (Dec 1) opened from its line's Another day…: the month, to pick the day it comes back on */ cal?: CalFor }) {
   const s = useStore()
   const t = s.tasks.find((x) => x.id === id)
   const t0 = useStore.getState().tasks.find((x) => x.id === id)
@@ -2292,7 +2368,10 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
   /* its person opened it: seen (the list stops saying New / Not seen yet) */
   React.useEffect(() => { markTaskSeen([id]) }, [id])
   /* a change from ··· opens in place of the task, with Back to it */
-  const [panel, setPanel] = React.useState<null | 'share' | 'answer' | 'wait'>(null)
+  const [panel, setPanel] = React.useState<null | 'share' | 'answer' | 'wait'>(cal ? 'wait' : null)
+  /* (Dec 1) the month, for what: waiting on someone, told someone (check they did it), asked, being fixed, not yet */
+  const [calFor, setCalFor] = React.useState<CalFor>(cal || 'wait')
+  const openCal = (k: CalFor) => { setCalFor(k); setPanel('wait') }
   /* once what it was opened for is done — finished, waiting on someone, set aside, moved to another day, handed to
      someone else — the window closes by itself (the pop-up says what happened). Taking it over keeps it open: it's
      yours to do now */
@@ -2329,7 +2408,7 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
   const notesOnly = log.filter(isNote)
   const when =
     t.state === 'now' ? { text: b === 'overdue' ? (/late/i.test(t.due || '') ? t.due! : `Was due ${t.due}`) : b === 'today' ? 'Due today' : t.due ? `Due ${/^(Tomorrow|This week|Next week|Next Mon|In 2 weeks)$/.test(t.due) ? t.due.charAt(0).toLowerCase() + t.due.slice(1) : t.due}` : 'No date', cls: b === 'overdue' ? 'text-bad-700' : b === 'today' ? 'text-warn-700' : 'text-ink-2' }
-      : t.state === 'waiting' ? { text: t.waitingOn ? `Waiting on ${t.waitingOn} · back ${t.followUp}` : `Comes back ${t.followUp}`, cls: 'text-warn-700' }
+      : t.state === 'waiting' ? { text: `${waitWords(t)} · back ${t.followUp}`, cls: 'text-warn-700' }
         : t.state === 'later' ? { text: t.hold ? holdWords(t.laterUntil) : `Set aside · back ${t.laterUntil}`, cls: holdUp(t) ? 'text-warn-700' : 'text-ink-2' }
           : { text: `Done${t.doneAt ? ` ${t.doneAt}` : ''}`, cls: 'text-[#2c8a5b]' }
   /* everything you can do is right there: who, when, watching on top; its words tapped to change them; the bin to
@@ -2337,8 +2416,8 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
   const items: React.ReactNode[] = [
     /* who's watching and its status: lines only when they say something — added from here */
     t.state !== 'done' && !followersOf(t).length && !showWatch && <MenuItem key="watch" icon={<Eye className="h-4 w-4" />} onSelect={() => setShowWatch(true)} data-add-watch>Add someone watching</MenuItem>,
-    /* a call's bottom buttons are No answer and its word (Told) — waiting on someone is here */
-    t.state === 'now' && (!theirs || admin) && isCallTask(t) && !isRequest(t) && <MenuItem key="wait" icon={<Forward className="h-4 w-4" />} hint="Off your list till the day it comes back" onSelect={() => setPanel('wait')} data-task-wait-menu>My part’s done</MenuItem>,
+    /* (Dec 1) its buttons say what comes next by themselves; waiting on someone for anything else is here */
+    t.state === 'now' && (!theirs || admin) && !isRequest(t) && !s.punch.some((p) => p.taskId === t.id) && <MenuItem key="wait" icon={<Hourglass className="h-4 w-4" />} hint="Off your list till the day it comes back" onSelect={() => openCal('wait')} data-task-wait-menu>Waiting on someone</MenuItem>,
     t.state === 'now' && (!theirs || admin) && <MenuItem key="hold" icon={<Hourglass className="h-4 w-4" />} onSelect={() => setAskHold(true)} data-put-hold>Put on hold</MenuItem>,
     /* details: none shown until there are some — added from here */
     canEditTask(t, meOf(s.role), s.role === 'owner' || s.role === 'pm') && !detail && !s.punch.some((p) => p.taskId === t.id) && t.state !== 'done' && <MenuItem key="details" icon={<PencilLine className="h-4 w-4" />} onSelect={() => setAddDetails(true)} data-add-details>Add details</MenuItem>,
@@ -2362,15 +2441,16 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
   const followDay = t.state !== 'waiting' ? ''
     /* ordered, on its way: the day it should be there */
     : t.coming ? `Should be there ${followDue(t) ? ((isoFromLabel(t.followUp) || TODAY) < TODAY ? t.followUp : 'today') : /^tomorrow$/i.test(t.followUp || '') ? 'tomorrow' : t.followUp || ''}`
-      : followDue(t) ? 'Follow up today' : `Follow up ${/^tomorrow$/i.test(t.followUp || '') ? 'tomorrow' : t.followUp || ''}`
+      : `${waitKindOf(t) === 'wait' || waitKindOf(t) === 'answer' ? 'Follow up' : 'Check'} ${followDue(t) ? 'today' : /^tomorrow$/i.test(t.followUp || '') ? 'tomorrow' : t.followUp || ''}`
   const whenWords = gcw ? (t.needBy ? `Needed by ${dayShort(t.needBy)}` : 'No day it’s needed by') : t.state === 'now' ? when.text : t.state === 'waiting' ? followDay : t.state === 'later' ? (t.hold ? (t.laterUntil ? holdWords(t.laterUntil).replace(/^On hold until/, 'Until') : 'No day') : `Back ${t.laterUntil}`) : ''
   /* something to bring: who asked for it (and when) is where it stands — On the way once it is */
   const asked = isRequest(t) && t.state === 'now' ? (t.req?.trip === 'onway' ? 'On the way' : t.by ? `Asked by ${t.by === me ? 'you' : PEOPLE[t.by]?.short || 'someone'}${log[0]?.date ? (log[0].date === NOW ? ' today' : ` ${log[0].date}`) : ''}` : undefined) : undefined
+  /* where it stands, picked right here: To do · On hold · Done (waiting on someone: its button at the bottom) */
+  const statusPick = !gcw && !asked && canMove && t.state !== 'done' && (!(t.state === 'now' && !t.hold) || askHold) ? <TaskStatusPick t={t} ask={askHold && t.state === 'now' && !t.hold} onAsked={() => setAskHold(false)} /> : undefined
   const status = gcw ? <span data-gc-sofar><b className="font-medium">Waiting on the GC</b> · {gcSoFar(t, false)}</span>
     : asked ? <span data-task-asked>{asked}</span>
-      /* where it stands, picked right here: To do · On hold · Done (waiting on someone: its button at the bottom) */
-      : canMove && t.state !== 'done' && (!(t.state === 'now' && !t.hold) || askHold) ? <TaskStatusPick t={t} ask={askHold && t.state === 'now' && !t.hold} onAsked={() => setAskHold(false)} />
-        : t.state === 'waiting' ? (t.waitingOn ? `Waiting on ${t.waitingOn}` : 'Your part’s done') : t.state === 'later' ? (t.hold ? 'On hold' : 'Set aside') : t.state === 'done' ? when.text : undefined
+      : statusPick ? undefined
+        : t.state === 'waiting' ? waitWords(t) : t.state === 'later' ? (t.hold ? 'On hold' : 'Set aside') : t.state === 'done' ? when.text : undefined
   /* what it's about — under its name; a request's "who asked" is its Status, not said twice. Touch-ups: their own
      checklist instead (the same as the project's), not a paragraph */
   const touch = s.punch.filter((p) => p.taskId === t.id)
@@ -2385,15 +2465,20 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
   const tnWin = touch.length && job && t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role) ? touchNext(s, job) : null
   const touchStep = tnWin && tnWin.step !== 'add' && tnWin.open.some((p) => p.taskId === t.id) ? tnWin : null
   const about = touch.length ? '' : (isRequest(t) ? (detail || '').replace(/(^|\s*·\s*)[^·]*\basked for it\s*$/i, '') : detail || '').trim()
+  /* (Dec 1) what comes after its button (told someone, asked, being fixed) — and, waiting, what it waits for */
+  const plan = !theirs && !touch.length && !hasAction ? planOf(t) : undefined
+  const wk = t.state === 'waiting' ? waitKindOf(t) : undefined
+  const due0 = isoFromLabel(t.due)
+  const canTomorrow = t.state === 'now' && !isRequest(t) && !plan && !isCallTask(t) && !touch.length && (!due0 || due0 <= TODAY)
   const header = (
     <WinHead
       kind={taskKind(t)}
       place={job ? job.name : 'Company'}
       onPlace={job ? () => s.open({ t: 'job', id: job.id }) : undefined}
       where={t.where && t.where.trim() !== job?.name && !touch.length ? t.where : undefined}
-      title={touchStep?.task?.id === t.id ? touchStep.what : cleanTitle(t.title, job)}
+      title={waitTitle(t) || (touchStep?.task?.id === t.id ? touchStep.what : cleanTitle(t.title, job))}
       sub={about ? <span data-task-detail>{about}</span> : undefined}
-      edit={editable && !touch.length ? { title: t.title, sub: detail, onTitle: (v) => editTask(t.id, { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
+      edit={editable && !touch.length && !waitTitle(t) ? { title: t.title, sub: detail, onTitle: (v) => editTask(t.id, { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
       remove={removable ? () => { removeTask(t.id); s.closeLevel(level) } : undefined}
       /* who does it: just their circle — more than one can do it, each one's circle (the name shows when you point at
          it, and is said to a screen reader) — the same circles as everywhere, no names written out */
@@ -2407,6 +2492,8 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
       state={whenWords ? <span data-task-when {...(gcw ? { 'data-gc-needby': t.needBy || '' } : {})}>{whenWords}</span> : undefined}
       tone={gcw ? 'warn' : t.state === 'now' ? (b === 'overdue' ? 'late' : b === 'today' ? 'warn' : undefined) : (t.state === 'waiting' && followDue(t)) || holdUp(t) ? 'warn' : undefined}
       status={status}
+      statusPick={statusPick}
+      statusIcon={asked ? <Truck /> : gcw ? <HardHat /> : undefined}
       statusTone={gcw || t.state === 'waiting' ? 'warn' : t.state === 'done' ? 'ok' : asked && t.req?.trip === 'onway' ? 'ok' : 'quiet'}
       extra={!gcw && t.repeat ? `${REPEAT_LABEL[t.repeat]}${t.repeatAt ? ` at ${t.repeatAt}` : ''}` : undefined}
       problem={gcw?.flag ? <span data-gc-flag>{gcw.text}</span> : t.blocks && t.state !== 'done' ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : undefined}
@@ -2472,24 +2559,31 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
       {t.state === 'waiting' && linkedPo && canEmailFollow() ? (
         /* waiting on the store for a PO: follow up by email, right here — on the order's own email */
         <POFollowUp po={linkedPo} onSent={() => s.closeLevel(level)} />
+      ) : t.state === 'waiting' && (wk === 'check' || wk === 'fix') ? (
+        /* (Dec 1) back on its day to check (did Philip do it, is it fixed): not yet — when to check again, one tap */
+        <BackMenu label={planAsk({ k: 'again' })} open={waitOpen} onOpenChange={setWaitOpen} trigger={<Button icon={<Hourglass />} data-not-yet-check>Not yet</Button>} onPick={(iso) => { nextThen(t.id, { k: 'again' }, iso); s.close() }} onCalendar={() => openCal('again')} />
       ) : t.state === 'waiting' ? (
         /* back on its day, still not done: when it comes back again — one tap, nothing to type */
-        <BackMenu label="Still waiting. It comes back" open={waitOpen} onOpenChange={setWaitOpen} trigger={<Button icon={<Hourglass />} data-followed-up>Still waiting</Button>} onPick={(iso) => { followedUp(t.id, iso); s.close() }} onCalendar={() => setPanel('wait')} />
+        <BackMenu label="Still waiting. It comes back" open={waitOpen} onOpenChange={setWaitOpen} trigger={<Button icon={<Hourglass />} data-followed-up>Still waiting</Button>} onPick={(iso) => { followedUp(t.id, iso); s.close() }} onCalendar={() => openCal('still')} />
       ) : t.state !== 'now' ? (
         <Button icon={<RotateCcw />} onClick={() => s.reopenTask(t.id)}>Back on my list</Button>
-      ) : isCallTask(t) && !isRequest(t) ? (
-        /* a call: couldn't reach them — back tomorrow, one tap (My part's done is in ···) */
+      ) : plan?.k === 'fix' ? (
+        /* a problem that's fixed already: done, one tap (being fixed is its main button) */
+        <Button icon={<Check />} onClick={() => { s.completeTask(t.id, 'Fixed'); s.close() }} data-fixed>Fixed</Button>
+      ) : (plan || isCallTask(t)) && !isRequest(t) ? (
+        /* a call, telling or asking someone: couldn't reach them — back tomorrow, one tap */
         <Button icon={<PhoneMissed />} onClick={() => noAnswer(t.id)} data-call-noanswer>No answer</Button>
-      ) : !isRequest(t) ? (
-        /* (Dec 1) you did your part — someone else has it now (the tile store, the installer): off your list, and the
-           one thing asked is the day it comes back (a short list; any other day: the calendar) */
-        <BackMenu trigger={<Button icon={<Forward />} data-task-wait>My part’s done</Button>} onPick={(iso) => { s.waitTask(t.id, '', pickedLabel(iso)); s.close() }} onCalendar={() => setPanel('wait')} />
+      ) : canTomorrow ? (
+        /* (Dec 1) not today: tomorrow, one tap (any other day: its day, on top) */
+        <Button icon={<CalendarDays />} onClick={() => s.setTaskDue(t.id, 'Tomorrow')} data-task-tomorrow>Tomorrow</Button>
       ) : null}
       {hasAction ? (
         <Button variant="primary" className="max-sm:flex-1" onClick={() => runTaskAction(t)}>{t.action!.label}</Button>
       ) : (
         isRequest(t) && t.owner === meOf(s.role) ? <TripButtons t={t} size="md" onDone={() => s.close()} />
-          /* a call: Called (Asked, Told…) — one tap, it's done */
+          /* (Dec 1) something comes after it (Told Philip, Asked, Being fixed): when to check — then it waits */
+          : plan ? <NextButton t={t} plan={plan} onCalendar={() => openCal(plan.k)} onDone={() => s.close()} />
+          /* a call: Called (Texted…) — one tap, it's done */
           : isCallTask(t) && t.state === 'now' ? (
             <Button variant="primary" className="max-sm:flex-1" icon={<Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done data-call-done>{callWordOf(t.title)}</Button>
           )
@@ -2499,7 +2593,7 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
               <OrderedPanel t={t} onDone={() => { setOrderOpen(false); s.close() }} />
             </Pop>
           )
-          : <Button variant="primary" className="max-sm:flex-1" icon={isRequest(t) ? <Truck /> : <Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done>{isRequest(t) ? 'Dropped off' : t.state === 'now' ? doneWordOf(t.title) : 'Done'}</Button>
+          : <Button variant="primary" className="max-sm:flex-1" icon={isRequest(t) ? <Truck /> : <Check />} onClick={() => { s.completeTask(t.id, wk === 'fix' ? 'Fixed' : undefined); s.close() }} data-task-done>{isRequest(t) ? 'Dropped off' : t.state === 'now' ? doneWordOf(t.title) : wk === 'fix' ? 'Fixed' : wk === 'answer' ? 'Got the answer' : 'Done'}</Button>
       )}
     </>
   )
@@ -2507,7 +2601,16 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
   const body = panel === 'answer' ? (
     <GcAnswer t={t} onDone={() => s.close()} onBack={() => setPanel(null)} />
   ) : panel === 'wait' ? (
-    <BackPanel onPick={(iso) => { setPanel(null); if (t.state === 'waiting') followedUp(t.id, iso); else s.waitTask(t.id, '', pickedLabel(iso)); s.close() }} />
+    /* the day it comes back, on the month: for what it was opened for */
+    <BackPanel title={calFor === 'wait' ? (t.state === 'waiting' ? 'Still waiting. It comes back' : 'It comes back to you') : calFor === 'still' ? 'Still waiting. It comes back' : planAsk(calFor === 'again' ? { k: 'again' } : plan || { k: 'again' })}
+      onPick={(iso) => {
+        setPanel(null)
+        if (calFor === 'again') nextThen(t.id, { k: 'again' }, iso)
+        else if ((calFor === 'check' || calFor === 'answer' || calFor === 'fix') && plan) nextThen(t.id, plan, iso)
+        else if (t.state === 'waiting') followedUp(t.id, iso)
+        else s.waitTask(t.id, '', pickedLabel(iso))
+        s.close()
+      }} />
   ) : panel === 'share' ? (
     <div data-task-panel="share">
       <div className="text-[0.9375rem] font-semibold text-ink">Who else can do it</div>
@@ -2547,7 +2650,7 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
 
   return (
     /* the same size as every window that opens from a list — a task, a step, waiting on the GC */
-    <Modal level={level} size="md" side onClose={s.close} inlineClose header={header} footer={footer} title={t.title} bodyClass="px-6 pb-4 pt-3 max-sm:px-4">
+    <Modal level={level} size="md" side onClose={s.close} inlineClose header={header} footer={footer} title={t.title} bodyClass="px-6 pb-5 pt-5 max-sm:px-4 max-sm:pb-4">
       {body}
     </Modal>
   )
@@ -2560,7 +2663,7 @@ function TaskStatusPick({ t, ask, onAsked }: { t: Task; /** opened from Put on h
   const s = useStore()
   const [open, setOpen] = React.useState(!!ask)
   const [until, setUntil] = React.useState(!!ask)
-  const word = t.state === 'waiting' ? (t.coming ? `Coming from ${t.waitingOn || 'the store'}` : t.waitingOn ? `Waiting on ${t.waitingOn}` : 'Your part’s done') : t.state === 'later' ? (t.hold ? 'On hold' : `Set aside · back ${t.laterUntil}`) : 'To do'
+  const word = t.state === 'waiting' ? waitWords(t) : t.state === 'later' ? (t.hold ? 'On hold' : `Set aside · back ${t.laterUntil}`) : 'To do'
   const hold = (d?: string) => { setOpen(false); s.holdTask(t.id, d); onAsked?.() }
   const item = (on: boolean, label: React.ReactNode, onClick: () => void, attrs: Record<string, string>) => (
     <button type="button" role="menuitemradio" aria-checked={on} onClick={onClick} className="flex h-10 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[0.9375rem] text-ink transition hover:bg-wash" {...attrs}>
@@ -2569,7 +2672,7 @@ function TaskStatusPick({ t, ask, onAsked }: { t: Task; /** opened from Put on h
   )
   return (
     <Pop open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setUntil(false); onAsked?.() } }} align="start" width={until ? 332 : 240} className="p-0" sheet={until}
-      trigger={<button type="button" className={CHIP} data-task-status-pick={t.hold ? 'hold' : t.state}><span className={cn('text-[0.9375rem]', t.state === 'waiting' ? 'text-warn-700' : t.hold ? 'font-medium text-ink' : 'text-ink')}>{word}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>}>
+      trigger={<button type="button" className={cn(PROP, PROP_TAP, t.state === 'waiting' && 'text-warn-700 [&>svg]:!text-warn-600')} title="Where it stands" data-task-status-pick={t.hold ? 'hold' : t.state} data-win-line="status">{t.state === 'waiting' ? <Hourglass /> : t.hold ? <CirclePause /> : t.state === 'later' ? <Clock3 /> : <CircleDot />}<span data-win-status>{word}</span><ChevronDown className="!h-3.5 !w-3.5 !text-faint" /></button>}>
       {!until ? (
         <div className="flex flex-col p-1.5" role="menu">
           {item(t.state === 'now', 'To do', () => { setOpen(false); if (t.state !== 'now') s.reopenTask(t.id) }, { 'data-status-now': '' })}
@@ -2606,7 +2709,7 @@ function TaskRecord({ t, me }: { t: Task; me: PersonKey }) {
   const doneL = t.state === 'done' ? [...log].reverse().find((l) => /^(done\b|marked done)/i.test(l.text)) : undefined
   const doneDay = doneL?.date || (t.state === 'done' && t.doneOn ? md(t.doneOn) : '')
   return (
-    <div className="mt-5 text-[0.8125rem] text-faint" data-task-record>
+    <div className="mt-3 text-[0.8125rem] text-faint" data-task-record>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="-mx-1 inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md px-1 py-0.5 text-left transition hover:text-ink-2" data-record-toggle>
         <History className="h-3.5 w-3.5 shrink-0" />
         <span className="min-w-0" data-record-made>Created {first.date}{first.time ? `, ${first.time}` : ''} by {who(by)}</span>

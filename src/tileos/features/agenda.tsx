@@ -11,7 +11,7 @@ import { PEOPLE, type PersonKey, type Role } from '@/tileos/data/model'
 import { CAL_TODAY, addDaysIso, dayLabel, dayLong, isoOfDay, rangeLabel, timeLabel, workDays, parseTime, type CalEvent } from '@/tileos/data/calendar'
 import { busyFor, removeEvent, moveEvent, setEventPeople, renameEvent, noteEvent, addEventNote, doneEvent } from './calendar'
 import { Notes } from './notes'
-import { WinHead, WinLine, WatchPop, WhenPop, CHIP, clock, type WhenPick } from './winhead'
+import { WinHead, WatchPop, WhenPop, PROP, PROP_TAP, clock, type WhenPick } from './winhead'
 import { insidePeople } from './steps-ui'
 import { labelFromIso, isoFromLabel } from '@/tileos/lib/today'
 import { realOwner } from './steps'
@@ -163,28 +163,25 @@ export function EventModal({ id, level, notes }: { id: string; level: number; /*
   const people = Array.from(new Set(e.people.map((p) => realOwner(s, p))))
   const where = e.where || job?.address
   const toggle = (p: PersonKey) => setEventPeople(e.id, e.people.includes(p) ? e.people.filter((x) => x !== p) : [...e.people, p])
-  const lines = (
+  /* (Dec 1) the same chips as a to-do's: who's in it (their circles), when, where */
+  const chips = (
     <>
-      <WinLine k="people" label="Who’s in it" top={people.length > 1}>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2" data-event-people={e.people.join(',')}>
-          <WatchPop title="Who’s in it" sub="From us. It’s on each one’s Today and calendar." pick={{ people: ours, me, current: e.people, onToggle: toggle, anyone: true }} trigger={
-            <button type="button" className={cn(CHIP, 'flex-wrap gap-x-3.5 gap-y-1.5', people.length > 0 && 'pl-1.5')} aria-label="Who’s in it. Add or take off" data-event-who>
-              {people.map((p) => <span key={p} className="inline-flex items-center gap-2 text-[0.9375rem] text-ink"><Avatar who={p} size={24} />{p === me ? 'You' : PEOPLE[p]?.short || p}</span>)}
-              <ChevronDown className="h-4 w-4 shrink-0 text-faint" />
-            </button>
-          } />
-          {e.with && <span className="text-[0.9375rem] text-muted" data-event-with>with {e.with}</span>}
-        </span>
-      </WinLine>
-      <WinLine k="when" label="When">
-        {/* the day and the time in one: tap it — the calendar, the times beside it */}
-        <WhenPop pick={eventWhen(e)} trigger={
-          <button type="button" className={cn(CHIP, 'text-[0.9375rem] text-ink')} aria-label="When · change it" data-event-day data-event-time>
-            <span>{dayLabel(e.date)}</span><span className="tnum">· {rangeLabel(e.start, e.dur)}</span><ChevronDown className="h-4 w-4 shrink-0 text-faint" />
-          </button>
-        } />
-      </WinLine>
-      {where && <WinLine k="where" label="Where"><span className="min-w-0 text-[0.9375rem] leading-snug text-ink">{where}</span></WinLine>}
+      <WatchPop title="Who’s in it" sub="From us. It’s on each one’s Today and calendar." pick={{ people: ours, me, current: e.people, onToggle: toggle, anyone: true }} trigger={
+        <button type="button" className={cn(PROP, PROP_TAP, people.length > 0 && 'pl-1')} aria-label="Who’s in it. Add or take off" title="Who’s in it" data-event-who data-event-people={e.people.join(',')} data-win-line="people">
+          {people.length > 0
+            ? <span className="flex items-center -space-x-1.5">{people.map((p) => <span key={p} className="inline-flex rounded-full ring-2 ring-white"><Avatar who={p} size={24} /><span className="sr-only">{p === me ? 'You' : PEOPLE[p]?.short || p}</span></span>)}</span>
+            : <><Users /><span className="text-muted">Add someone</span></>}
+          <ChevronDown className="!h-3.5 !w-3.5 !text-faint" />
+        </button>
+      } />
+      {e.with && <span className={PROP} title="With" data-event-with><Users /><span className="whitespace-nowrap">With {e.with}</span></span>}
+      {/* the day and the time in one: tap it — the calendar, the times beside it */}
+      <WhenPop pick={eventWhen(e)} trigger={
+        <button type="button" className={cn(PROP, PROP_TAP)} aria-label="When · change it" title="When" data-event-day data-event-time data-win-line="when">
+          <CalendarDays /><span className="whitespace-nowrap">{dayLabel(e.date)}</span><span className="whitespace-nowrap tnum">· {rangeLabel(e.start, e.dur)}</span>
+        </button>
+      } />
+      {where && <span className={cn(PROP, 'h-auto min-h-9 py-1.5 leading-snug max-sm:min-h-10')} title="Where" data-win-line="where"><MapPin /><span className="min-w-0">{where}</span></span>}
     </>
   )
   return (
@@ -197,7 +194,7 @@ export function EventModal({ id, level, notes }: { id: string; level: number; /*
       title={e.title}
       inlineClose header={<WinHead kind={{ icon: <CalendarDays />, label: what }} place={job ? job.name : 'Company'} onPlace={job ? () => s.swap({ t: 'job', id: job.id }) : undefined} title={e.title}
         edit={{ title: e.title, sub: e.note, onTitle: (v) => renameEvent(e.id, v), onSub: (v) => noteEvent(e.id, v) }}
-        remove={() => setCanceling(true)} removeLabel={`Cancel the ${what.toLowerCase()}`} lines={lines} attrs={{ 'data-event-win': e.id }} />}
+        remove={() => setCanceling(true)} removeLabel={`Cancel the ${what.toLowerCase()}`} chips={chips} attrs={{ 'data-event-win': e.id }} />}
       footer={canceling ? (
         <>
           <span className="text-[0.875rem] font-medium text-bad-700">Cancel it? It comes off everyone’s calendar.</span>

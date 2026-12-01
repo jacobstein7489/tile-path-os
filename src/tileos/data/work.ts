@@ -31,6 +31,10 @@ export interface Task {
   dueTone?: Tone
   waitingOn?: string
   followUp?: string
+  /** (Dec 1) what's asked when it comes back, made from its words when its part was done: "Did Philip remove the
+   *  butler's pantry?" (told someone to do something), "Floor to high · fixed?" (a problem being fixed) — its line
+   *  says this while it waits */
+  check?: string
   /** ordered, and the store delivers it: it waits for it, and on its day the question is "Came in?" */
   coming?: boolean
   /** how many times someone followed up while it waited — each one is logged on the task */
