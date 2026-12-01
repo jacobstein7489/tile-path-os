@@ -17,7 +17,7 @@ import { fmtMoney, CREWS, PEOPLE, type Customer, type Job, type PersonKey } from
 import { isOff } from './active'
 import { CUSTOMERS, type Room } from '@/tileos/data/jobs'
 import { keepFiles } from '@/tileos/lib/files'
-import { pagesOf, askAI, jsonIn, ReadError } from './reader'
+import { pagesOf, askAI, jsonIn, ReadError, MAX_PAGES } from './reader'
 import { startReading, stepReading, endReading, failReading, type ReadStep } from '@/tileos/lib/reading'
 import { companySteps } from './steps'
 import { readPaperworkFor } from './paperread'
@@ -30,22 +30,31 @@ export type EstRead = {
   client: string; clientPhone?: string; clientEmail?: string; clientAddress?: string
   project: string; address: string; number?: string; date?: string; total?: number
   rooms: EstRoom[]; notes?: string
+  /** what it is: our priced estimate, or the tile paperwork (room sheets, a finish schedule…) read for its rooms */
+  kind?: 'estimate' | 'paperwork'
+  /** its pages name the tiles themselves (or show them): it's read for its tiles too — pictures, grout */
+  tiles?: boolean
 }
 
 export const ESTIMATE_PROMPT = [
   'You are reading a tile installation estimate (a proposal or a quote). Cobblestone, a tile installation company, made it; the client is who it is for · never Cobblestone. The pictures are its pages.',
+  'When there is no estimate yet, the pages can be the tile paperwork instead (room sheets with a page for each room, a finish schedule, a tile selection). Read it the same way: its rooms and the walls and floors we tile in them.',
   '',
   'Read:',
+  '- kind: "estimate" for our priced estimate or proposal; "paperwork" for tile paperwork (room sheets, a finish schedule, a tile selection, a showroom’s quote or order of tiles)',
+  '- tiles: true when the pages name the actual tiles (a product name or color, like "Calacatta Gold 24 x 48") or show pictures of them; false when they don’t',
   '- client: who the estimate is for (a general contractor, a builder, a homeowner), and clientPhone, clientEmail, clientAddress if they are shown',
   '- project: the project’s name (often the job’s street address, or a building or development name); address: the job site’s address',
-  '- number: the estimate or proposal number; date: its date; total: the grand total, as a number without $',
+  '- number: the estimate or proposal number; date: its date; total: the grand total of OUR estimate, as a number without $ (0 for tile paperwork)',
   '- rooms: every room or area, in the order of the estimate, with floor = the level it is on when the estimate groups rooms by floor ("1st Floor", "2nd Floor", "Basement"), else "".',
-  '  For each room, every surface we tile, with its square feet (sf). Name it plainly: "Floor", "Shower floor", "Shower walls", "Tub walls", "Backsplash", "Base", "Niche", "Accent wall", "Wainscot", "Fireplace", "Stairs", "Bench", "Curb", or the estimate’s own words when they are clear.',
+  '  For each room, every surface we tile, with its square feet (sf). Name it plainly: "Floor", "Walls", "Shower floor", "Shower walls", "Tub walls", "Backsplash", "Base", "Niche", "Accent wall", "Wainscot", "Fireplace", "Stairs", "Bench", "Curb", or the estimate’s own words when they are clear.',
+  '  Room sheets: each tile on a room’s page has a small label saying where it goes in that room (FLOOR, ALL WALLS, SHOWER FLOOR, SHOWER WALLS, VANITY + TOILET WALL, BORDER…). Each place is a surface; a label naming two places is two ("FLOOR + REMAINING WALLS" is Floor and Walls). Room sheets have no square feet: sf 0.',
   '  Leave out lines that are not a surface (setting materials, demolition, waterproofing alone, delivery, permits, disposal), if one matters for the job, say it in the room’s note in a few words ("Waterproofing included").',
   '  note on a room: how it is tiled when the estimate says · "Fully tiled to the ceiling", "Half tiled to 4 ft", "Wet walls only".',
+  '  note on a surface: only what is special about the work on it, in a few words, if anything. Never the tile’s name, size, finish or grout (the tiles are read on their own).',
   '',
   'Answer with JSON only, no other text, in exactly this shape:',
-  '{"client":"","clientPhone":"","clientEmail":"","clientAddress":"","project":"","address":"","number":"","date":"","total":0,"rooms":[{"room":"","floor":"","note":"","surfaces":[{"name":"","sf":0,"note":""}]}],"notes":""}',
+  '{"kind":"estimate","tiles":false,"client":"","clientPhone":"","clientEmail":"","clientAddress":"","project":"","address":"","number":"","date":"","total":0,"rooms":[{"room":"","floor":"","note":"","surfaces":[{"name":"","sf":0,"note":""}]}],"notes":""}',
   'In "notes" put anything that matters but fits nowhere else (exclusions, a revision). Leave a field "" (or 0) when the estimate doesn’t give it.',
 ].join('\n')
 
@@ -68,10 +77,15 @@ export function cleanEstimate(raw: any): EstRead {
     }
     return { room: cap(str(r?.room)), floor: str(r?.floor) || undefined, note: str(r?.note) || undefined, surfaces: list }
   }).filter((r: EstRoom) => r.room && r.surfaces.length)
+  const paper = /paper|sheet|schedule|selection/i.test(str(raw?.kind))
   return {
     client: str(raw?.client), clientPhone: str(raw?.clientPhone) || undefined, clientEmail: str(raw?.clientEmail) || undefined, clientAddress: str(raw?.clientAddress) || undefined,
-    project: str(raw?.project), address: str(raw?.address), number: str(raw?.number) || undefined, date: str(raw?.date) || undefined, total: num(raw?.total),
+    project: str(raw?.project), address: str(raw?.address), number: str(raw?.number) || undefined, date: str(raw?.date) || undefined,
+    /* the tile paperwork's total (a showroom's quote) is never our price */
+    total: paper ? undefined : num(raw?.total),
     rooms, notes: str(raw?.notes) || undefined,
+    kind: paper ? 'paperwork' : 'estimate',
+    ...(raw?.tiles === true || /^(true|yes)$/i.test(str(raw?.tiles)) ? { tiles: true } : {}),
   }
 }
 /** what several asks found (a long estimate, 8 pages at a time), as one — the grand total is on the last page that
@@ -89,15 +103,18 @@ export function mergeEstimates(parts: EstRead[]): EstRead {
       else if ((x.sf || 0) > (y.sf || 0)) y.sf = x.sf
     }
   }
+  /* our estimate when any part of it is priced as one; the tile paperwork when it says so */
+  const kind: EstRead['kind'] = parts.some((p) => p.kind === 'estimate' && p.total) || !parts.some((p) => p.kind === 'paperwork') ? 'estimate' : 'paperwork'
   return {
     client: first('client') || '', clientPhone: first('clientPhone'), clientEmail: first('clientEmail'), clientAddress: first('clientAddress'),
     project: first('project') || '', address: first('address') || '', number: first('number'), date: first('date'),
-    total: [...parts].reverse().map((p) => p.total).find((v) => !!v), rooms, notes: parts.map((p) => p.notes).filter(Boolean).join(' ') || undefined,
+    total: kind === 'paperwork' ? undefined : [...parts].reverse().map((p) => p.total).find((v) => !!v), rooms, notes: parts.map((p) => p.notes).filter(Boolean).join(' ') || undefined,
+    kind, ...(parts.some((p) => p.tiles) ? { tiles: true } : {}),
   }
 }
-/** read one estimate: its pages as pictures, 8 at a time, put together */
-export async function readEstimate(files: File[], signal?: AbortSignal, onStep?: (s: ReadStep) => void): Promise<EstRead> {
-  const pages = await pagesOf(files, 16, onStep)
+/** read one estimate: its pages as pictures, 8 at a time, put together (the pages already opened, when they were) */
+export async function readEstimate(files: File[], signal?: AbortSignal, onStep?: (s: ReadStep) => void, opened?: Blob[]): Promise<EstRead> {
+  const pages = opened || (await pagesOf(files, 16, onStep))
   if (!pages.length) throw new ReadError('nopages', 'That isn’t a PDF or a picture we can read.')
   const parts: EstRead[] = []
   for (let i = 0; i < pages.length; i += 8) {
@@ -171,13 +188,41 @@ const existingFor = (r: EstRead) => Object.values(useStore.getState().jobs).find
    you go), and its Stop */
 const estCtl: Record<string, AbortController> = {}
 export function stopEstimate(jobId: string) { estCtl[jobId]?.abort(); endReading('estimate', jobId) }
+/** what was read goes into the project: its rooms, walls and floors (when it has none yet), our total (from our
+ *  estimate, never from the tile paperwork), its address — and a line in its history. True when the rooms went in */
+export function roomsInto(jobId: string, r: EstRead, o: { quiet?: boolean } = {}): boolean {
+  const st0 = useStore.getState()
+  const job = st0.jobs[jobId]
+  if (!job) return false
+  const me = meOf(st0.role)
+  const rooms = roomsFrom(r)
+  const had = (st0.rooms[jobId] || []).length > 0
+  const paper = r.kind === 'paperwork'
+  const n = `${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'}`
+  st0.commit((st) => {
+    const j = st.jobs[jobId]
+    if (!j) return
+    if (!(st.rooms[jobId] || []).length && rooms.length) st.rooms[jobId] = rooms
+    if (!paper && !j.contract && r.total) j.contract = r.total
+    if ((!j.address || /to confirm/i.test(j.address)) && r.address) j.address = r.address
+    addHist(st, jobId, paper
+      ? { who: me, kind: 'setup', title: 'Rooms read from the tile paperwork', detail: n }
+      : { who: me, kind: 'pricing', title: `Its estimate read${r.number ? ` · ${r.number}` : ''}`, detail: [r.total ? `total ${fmtMoney(r.total)}` : '', n, sfOf(r) ? `${Math.round(sfOf(r)).toLocaleString('en-US')} SF` : ''].filter(Boolean).join(' · ') })
+  }, o.quiet ? undefined : had ? `${job.name}: the estimate is kept. Its rooms stay as they were` : `${job.name}: ${n} from ${paper ? 'the tile paperwork' : 'its estimate'}`, { undo: false, ...(!o.quiet && !had && r.tiles ? { sub: 'Its tiles are being read now. They fill in by themselves.' } : {}) })
+  return !had && rooms.length > 0
+}
+
 export async function estimateInto(jobId: string, file: File): Promise<void> {
   estCtl[jobId]?.abort()
   const c = (estCtl[jobId] = new AbortController())
   startReading('estimate', jobId, file.name)
   let r: EstRead
+  /* the pages are opened once: for the rooms here, and for the tiles right after (when it names them) */
+  let pages: Blob[] = []
   try {
-    r = await readEstimate([file], c.signal, (st) => { if (!c.signal.aborted) stepReading('estimate', jobId, st) })
+    const step = (st: ReadStep) => { if (!c.signal.aborted) stepReading('estimate', jobId, st) }
+    pages = await pagesOf([file], MAX_PAGES, step)
+    r = await readEstimate([file], c.signal, step, pages.slice(0, 16))
   } catch (e: any) {
     if (estCtl[jobId] === c) { delete estCtl[jobId]; c.signal.aborted ? endReading('estimate', jobId) : failReading('estimate', jobId, e instanceof ReadError ? e.message : 'Couldn’t read the estimate just now · try again.') }
     throw e
@@ -185,21 +230,13 @@ export async function estimateInto(jobId: string, file: File): Promise<void> {
   if (estCtl[jobId] === c) delete estCtl[jobId]
   endReading('estimate', jobId)
   if (c.signal.aborted) return
-  const st0 = useStore.getState()
-  const me = meOf(st0.role)
-  const rooms = roomsFrom(r)
-  const job = st0.jobs[jobId]
-  if (!job) return
-  const had = (st0.rooms[jobId] || []).length
-  st0.commit((st) => {
-    const j = st.jobs[jobId]
-    if (!j) return
-    if (!(st.rooms[jobId] || []).length) st.rooms[jobId] = rooms
-    if (!j.contract && r.total) j.contract = r.total
-    if ((!j.address || /to confirm/i.test(j.address)) && r.address) j.address = r.address
-    addHist(st, jobId, { who: me, kind: 'pricing', title: `Its estimate read${r.number ? ` · ${r.number}` : ''}`, detail: [r.total ? `total ${fmtMoney(r.total)}` : '', `${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'}`, sfOf(r) ? `${Math.round(sfOf(r)).toLocaleString('en-US')} SF` : ''].filter(Boolean).join(' · ') })
-  }, had ? `${job.name}: the estimate is kept. Its rooms stay as they were` : `${job.name}: ${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'} from its estimate`, { undo: false })
-  await keepFiles(jobId, [file], 'other', { quiet: true, doc: 'Estimate' }).catch(() => undefined)
+  const into = roomsInto(jobId, r)
+  /* our estimate stays with the project as its estimate; the tile paperwork is kept as the tile paperwork (below) */
+  if (r.kind !== 'paperwork') await keepFiles(jobId, [file], 'other', { quiet: true, doc: 'Estimate' }).catch(() => undefined)
+  /* it names the tiles too (room sheets, a finish schedule): the same file is read for them right away — their
+     pictures, grout, edges — onto the rooms it just made. One upload, all of it */
+  const job = useStore.getState().jobs[jobId]
+  if (into && r.tiles && job) await readPaperworkFor(job, [file], { kept: r.kind !== 'paperwork', pages }).catch(() => undefined)
 }
 
 /* the list lives outside the window: closing it doesn't stop the reading, and opening it again shows where it's at */
@@ -304,12 +341,14 @@ export function BringInModal({ level }: { level: number }) {
     setCards((cs) => cs.filter((c) => !made.some((m) => m.card.id === c.id)))
     s.close()
     s.go({ page: 'projects' })
-    /* the estimate stays with its project; the tile paperwork is read and entered, one project after another */
+    /* the estimate stays with its project; the tile paperwork is read and entered, one project after another — and a
+       file that was the tile paperwork itself (room sheets dropped in for the rooms) is read for its tiles too */
     void (async () => {
-      for (const { card, id } of made) await keepFiles(id, [card.file], 'other', { quiet: true, doc: 'Estimate' }).catch(() => undefined)
+      for (const { card, id } of made) if (card.read?.kind !== 'paperwork') await keepFiles(id, [card.file], 'other', { quiet: true, doc: 'Estimate' }).catch(() => undefined)
       for (const { card, id } of made) {
         const job = useStore.getState().jobs[id]
-        if (job && card.paper.length) await readPaperworkFor(job, card.paper).catch(() => undefined)
+        if (job && card.paper.length) await readPaperworkFor(job, card.read?.kind === 'paperwork' ? [card.file, ...card.paper] : card.paper).catch(() => undefined)
+        else if (job && card.read?.tiles) await readPaperworkFor(job, [card.file], { kept: card.read.kind !== 'paperwork' }).catch(() => undefined)
       }
     })()
   }

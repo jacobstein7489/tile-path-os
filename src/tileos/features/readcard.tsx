@@ -11,7 +11,8 @@ import { cn } from '@/tileos/lib/utils'
 import { useReading, pctOf, wordsOf, endReading, type Reading, type ReadKind } from '@/tileos/lib/reading'
 import { updateReady, watchUpdateReady } from '@/tileos/lib/device'
 
-const WHAT: Record<ReadKind, string> = { estimate: 'the estimate', paperwork: 'the tile paperwork' }
+/* (Dec 1) what's uploaded where a project has no rooms can be the estimate or the tile paperwork: "the file" */
+const WHAT: Record<ReadKind, string> = { estimate: 'the file', paperwork: 'the tile paperwork' }
 
 /** a re-render every half second while something's being read — the bar creeps on between steps */
 function useTick(on: boolean) {

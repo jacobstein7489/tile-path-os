@@ -4,7 +4,7 @@
  * Every change is saved to the project's history; the materials and the scope of work follow by themselves. */
 import { useStore, addHist, meOf } from '@/tileos/store'
 import { GROUTS, JOINTS, hasTile, type Tile, type Surface, type Grout } from '@/tileos/data/jobs'
-import { sameName, type ReadTile, type ReadRoom } from './reader'
+import { sameTile, type ReadTile, type ReadRoom } from './reader'
 import { METHODS, type MethodKey } from '@/tileos/data/takeoff'
 import type { Item } from '@/tileos/data/items'
 import { parseMetal, metalItem, metalText } from '@/tileos/data/catalog'
@@ -119,7 +119,11 @@ export function setTileOn(jobId: string, tag: string, on: SurfaceRef[]) {
 /** a grout named on paperwork, as one of ours (a new one is added to the company's list) */
 function groutKeyFor(s: { rules: { grouts?: Record<string, Grout> } }, name: string): string {
   const n = name.toLowerCase().replace(/\b(grout|sanded|unsanded|epoxy|color)\b/g, '').replace(/\s+/g, ' ').trim()
-  const hit = Object.entries(GROUTS).find(([, g]) => g.name.toLowerCase() === n) || Object.entries(GROUTS).find(([, g]) => n && n.includes(g.name.toLowerCase()))
+  /* a grout the paperwork names by its maker's color and number ("Mapei Frost #5077", "Laticrete Frosty #09") stays
+     exactly as written — the installer buys that one; only a plain color ("frost", "warm gray") is one of the common
+     ones, as a whole word */
+  const word = (g: Grout) => new RegExp(`\\b${g.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(n)
+  const hit = Object.entries(GROUTS).find(([, g]) => g.name.toLowerCase() === n) || (/\d/.test(n) ? undefined : Object.entries(GROUTS).find(([, g]) => n && word(g)))
   if (hit) return hit[0]
   const key = 'g-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   const g: Grout = { name: name.replace(/\s*grout\s*$/i, ''), color: guessColor(name) }
@@ -147,6 +151,15 @@ function readHeight(h: string) {
   if (/full|ceiling/i.test(h)) return 'Fully tiled, to the ceiling'
   return h
 }
+/** a wall's or floor's note that only says its tile again ("Pietra Antica Crema 32 × 32 matte", from the rooms read
+ *  off the same paperwork) — once the tile itself is on it, with its picture, the note goes */
+export function onlySaysTile(note: string, t: Pick<Tile, 'name' | 'size' | 'finish' | 'maker' | 'grout'>, grout?: string): boolean {
+  const ws = (v: string) => v.toLowerCase().replace(/[×]/g, ' x ').split(/[^a-z0-9.#]+/).map((w) => w.replace(/^#|\.$/g, '')).filter((w) => w && w !== 'x')
+  const have = new Set(ws([t.name, t.size, t.finish, t.maker, t.grout && GROUTS[t.grout]?.name, grout].filter(Boolean).join(' ')))
+  const said = ws(note)
+  return said.length > 0 && said.every((w) => have.has(w) || /^(tile|tiles|grout|cm|mm|in|inch|inches|stock|sheet|sheets|mosaic|field|and|with)$/.test(w))
+}
+
 export function applyRead(jobId: string, picks: ReadTile[], o: { file?: string; rooms?: ReadRoom[] } = {}): string[] {
   let added = 0
   let placed = 0
@@ -169,7 +182,7 @@ export function applyRead(jobId: string, picks: ReadTile[], o: { file?: string; 
          other color) goes on with the first, not in its place */
       const got = new Set<string>()
       const enter = (p: ReadTile, i: number) => {
-        const same = (p.tag && mine[p.tag]) || Object.values(mine).find((t) => sameName(t.name, p.name))
+        const same = (p.tag && mine[p.tag]) || Object.values(mine).find((t) => sameTile(t, p))
         const tag = same ? same.tag : p.tag && !taken.has(p.tag) ? p.tag : next()
         taken.add(tag)
         tags[i] = tag
@@ -204,6 +217,7 @@ export function applyRead(jobId: string, picks: ReadTile[], o: { file?: string; 
           got.add(k)
           x.tile = tag
           delete x.also
+          if (x.notes && onlySaysTile(x.notes, t, p.grout)) delete x.notes
           if (t.grout) x.grout = t.grout
           if (t.joint) x.joint = t.joint
           /* how it's laid, the edges (mitered or which metal), how high — when the paperwork says */
@@ -303,7 +317,7 @@ export function addGrout(name: string): string {
 /** a sensible color from the grout's name, so the dot looks about right */
 function guessColor(name: string) {
   const n = name.toLowerCase()
-  const pairs: [RegExp, string][] = [[/black|ebony|onyx/, '#2a2b2d'], [/charcoal|graphite|iron|slate/, '#4d4f52'], [/pewter|gray|grey|smoke|ash/, '#9a9a96'], [/silver|platinum|mist/, '#c3c5c6'], [/brown|mocha|walnut|chocolate|coffee/, '#76604d'], [/sand|beige|tan|khaki|camel/, '#d4c09e'], [/bone|cream|ivory|linen|biscuit/, '#e4dac6'], [/white|snow|frost|avalanche|arctic/, '#f1f1ee'], [/blue|navy/, '#5b6f8f'], [/green|sage/, '#8a9a7f']]
+  const pairs: [RegExp, string][] = [[/black|ebony|onyx/, '#2a2b2d'], [/charcoal|graphite|iron|slate/, '#4d4f52'], [/cobblestone|greige|taupe|driftwood/, '#a39b8e'], [/pewter|gray|grey|smoke|ash/, '#9a9a96'], [/silver|platinum|mist/, '#c3c5c6'], [/umber|caramel|latte/, '#b09f86'], [/brown|mocha|walnut|chocolate|coffee/, '#76604d'], [/sand|beige|tan|khaki|camel/, '#d4c09e'], [/bone|cream|ivory|linen|biscuit|alabaster|almond/, '#e4dac6'], [/white|snow|frost|avalanche|arctic/, '#f1f1ee'], [/blue|navy/, '#5b6f8f'], [/green|sage/, '#8a9a7f']]
   return pairs.find(([rx]) => rx.test(n))?.[1] || '#c9c4bb'
 }
 

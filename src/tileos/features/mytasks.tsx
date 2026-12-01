@@ -4,11 +4,11 @@
  * Mine / Everyone switches between your list and the whole team's. */
 import * as React from 'react'
 import { create } from 'zustand'
-import { PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck } from 'lucide-react'
+import { PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward } from 'lucide-react'
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
 import { RowStar, starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
 import { Button, Avatar, TextInput, TextArea, Field, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
-import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets, WaitPicker, LaterPicker, MonthCal } from '@/tileos/components/ui/overlay'
+import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets, WaitPicker, LaterPicker, MonthCal, timeFromNow } from '@/tileos/components/ui/overlay'
 import { Page, Group, EmptyState, Status, Bubbles, PX, HEAD_ROW, BAND, BAND_LABEL, BAND_SUB, BAND_SUB_LABEL, BAND_LINK, BAND_STRONG, bandStyle, bandLabel, BandCount, STICKY_HEAD } from '@/tileos/components/ui/page'
 import { SearchSelect, MultiSelect } from '@/tileos/components/ui/select'
 import { cn, greeting } from '@/tileos/lib/utils'
@@ -626,7 +626,8 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
           : stepTask ? undefined
           : act && lineAction(t.action!.label) ? <Button size="sm" className={TBTN} onClick={() => runTaskAction(t)} data-row-act="own">{lineAction(t.action!.label)}</Button>
             : isRequest(t) && t.state === 'now' ? (t.owner === me0 ? <TripButtons t={t} onDone={() => setLeaving(true)} /> : undefined)
-            : t.state === 'now' && isCallTask(t) ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'task', id: t.id, call: true })} data-row-act="call">{callWordOf(t.title)}</Button>
+            /* a call: Told (Called, Asked…) is done, one tap — the same as any to-do's button */
+            : t.state === 'now' && isCallTask(t) ? <Button size="sm" className={TBTN} onClick={() => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id), 220) }} data-row-act="call">{callWordOf(t.title)}</Button>
             : t.state === 'now' && isOrderTask(t) ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'task', id: t.id, ordered: true })} data-row-act="ordered">{doneWordOf(t.title)}</Button>
             : t.state === 'now' && !touch.length ? <Button size="sm" className={TBTN} onClick={() => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id), 220) }} data-row-act="done">{doneWordOf(t.title)}</Button>
               /* touch-ups: their next step, right on the line — pick who (the same Who as everywhere), book the return
@@ -2138,32 +2139,19 @@ function gcToTodo(id: string) {
     ;(x.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(st.role), text: 'Changed to a to-do · ours, not the GC’s' })
   }, 'It’s a to-do now', { sub: 'On their Today, today.' })
 }
-/** a call (call the GC, ask the client, find out…): what came of it is the point — so Done asks what they said */
+/** a call (call the GC, ask the client, tell Philip…): its own word (Called, Asked, Told) finishes it in one tap —
+ *  nothing to type (Dec 1); what they said can go in a note, if it matters */
 export const isCallTask = (t: Pick<Task, 'title' | 'state' | 'waitingOn'>) => t.state !== 'waiting' && isCall(t.title)
-function CallDone({ t, onDone }: { t: Task; onDone: () => void }) {
-  const s = useStore()
-  const [said, setSaid] = React.useState('')
-  /* no answer: a line in its notes, and it's back on the list tomorrow */
-  const noAnswer = () => {
-    s.commit((st) => {
-      const x = st.tasks.find((y) => y.id === t.id)
-      if (!x) return
-      x.due = 'Tomorrow'
-      ;(x.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(st.role), text: 'Called · no answer', note: true })
-    }, 'No answer · back tomorrow', { sub: 'It’s on your list again tomorrow.' })
-    onDone()
-  }
-  return (
-    <div data-call-panel>
-      <div className="text-[0.9375rem] font-semibold text-ink">What did they say?</div>
-      <div className="mb-2 mt-0.5 text-[0.8125rem] text-muted">It goes with it, for {t.by && t.by !== meOf(s.role) ? PEOPLE[t.by]?.short || 'whoever asked' : 'the team'} to read.</div>
-      <TextArea autoFocus rows={3} value={said} onChange={(e) => setSaid(e.target.value)} placeholder="e.g. Tile starts Monday. The drain is in." data-call-said />
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button className="max-sm:h-12 max-sm:flex-1 max-sm:text-[1rem]" onClick={noAnswer} data-call-noanswer>No answer · tomorrow</Button>
-        <Button variant="primary" className="ml-auto max-sm:h-12 max-sm:flex-1 max-sm:text-[1rem]" icon={<Check />} onClick={() => { s.completeTask(t.id, said.trim() || undefined); onDone() }} data-call-save>Done</Button>
-      </div>
-    </div>
-  )
+/** words only, for telling two sayings are the same ("Floor to high" · "floor to high.") */
+const plainWords = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+/** couldn't reach them: a line in its history, and it's back on the list tomorrow — the pop-up says so */
+function noAnswer(id: string) {
+  useStore.getState().commit((st) => {
+    const x = st.tasks.find((y) => y.id === id)
+    if (!x) return
+    x.due = 'Tomorrow'
+    ;(x.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(st.role), text: 'No answer · back tomorrow' })
+  }, 'No answer. It’s back tomorrow', { sub: 'On your Today tomorrow, to try again.' })
 }
 
 function FollowedUp({ t, onDone }: { t: Task; onDone: () => void }) {
@@ -2247,12 +2235,11 @@ export const quietForMe = (t: Task, me: PersonKey | null) => !!me && (t.quiet?.[
  * button), Not today, Waiting on someone; someone else's — Remind them, Follow it (you hear when it moves, and it waits
  * under Waiting on others until it's done), and the admin can take it over. Changing the task itself is in ··· : its
  * person moves its day; the admin also hands it to someone else, sets who follows it and puts it on everyone's Today. */
-export function TaskModal({ id, level, call, ordered, follow }: { id: string; level: number; /** opened from its line's button (Called): "What did they say?" open */ call?: boolean; /** opened from its line's button (Ordered): who brings it and when it should be there — then it waits for it */ ordered?: boolean; /** opened from its line's button (Follow up): what they said, and when it's back */ follow?: boolean }) {
+export function TaskModal({ id, level, ordered, follow }: { id: string; level: number; /** (was: opened from its line's Called button — a call is done in one tap now) */ call?: boolean; /** opened from its line's button (Ordered): who brings it and when it should be there — then it waits for it */ ordered?: boolean; /** opened from its line's button (Follow up): what they said, and when it's back */ follow?: boolean }) {
   const s = useStore()
   const t = s.tasks.find((x) => x.id === id)
   const t0 = useStore.getState().tasks.find((x) => x.id === id)
   const [waitOpen, setWaitOpen] = React.useState(!!follow && !t0?.coming)
-  const [callOpen, setCallOpen] = React.useState(!!call)
   /* Ordered: how it gets there, and the day (opened from its line's button: open already) */
   const [orderOpen, setOrderOpen] = React.useState(!!ordered)
   /* ordered and on its way, not here on its day: the new day */
@@ -2260,7 +2247,7 @@ export function TaskModal({ id, level, call, ordered, follow }: { id: string; le
   /* its person opened it: seen (the list stops saying New / Not seen yet) */
   React.useEffect(() => { markTaskSeen([id]) }, [id])
   /* a change from ··· opens in place of the task, with Back to it */
-  const [panel, setPanel] = React.useState<null | 'share' | 'answer'>(null)
+  const [panel, setPanel] = React.useState<null | 'share' | 'answer' | 'wait'>(null)
   /* once what it was opened for is done — finished, waiting on someone, set aside, moved to another day, handed to
      someone else — the window closes by itself (the pop-up says what happened). Taking it over keeps it open: it's
      yours to do now */
@@ -2281,6 +2268,8 @@ export function TaskModal({ id, level, call, ordered, follow }: { id: string; le
   /* Put on hold (in ···): its Status line shows, asking until when */
   const [askHold, setAskHold] = React.useState(false)
   if (!t) return null
+  /* (Dec 1) what it's about, when it only says its name again ("Floor to high" under "Floor to high"): not said twice */
+  const detail = t.detail && plainWords(t.detail) !== plainWords(t.title) ? t.detail : ''
   const job = s.jobs[t.jobId]
   const me = meOf(s.role)
   const theirs = t.owner !== me && !isMine(t, s.role)
@@ -2303,9 +2292,11 @@ export function TaskModal({ id, level, call, ordered, follow }: { id: string; le
   const items: React.ReactNode[] = [
     /* who's watching and its status: lines only when they say something — added from here */
     t.state !== 'done' && !followersOf(t).length && !showWatch && <MenuItem key="watch" icon={<Eye className="h-4 w-4" />} onSelect={() => setShowWatch(true)} data-add-watch>Add someone watching</MenuItem>,
+    /* a call's bottom buttons are No answer and its word (Told) — waiting on someone is here */
+    t.state === 'now' && (!theirs || admin) && isCallTask(t) && !isRequest(t) && <MenuItem key="wait" icon={<Forward className="h-4 w-4" />} hint="Someone else has it now. It comes back to you" onSelect={() => setPanel('wait')} data-task-wait-menu>My part’s done</MenuItem>,
     t.state === 'now' && (!theirs || admin) && <MenuItem key="hold" icon={<Hourglass className="h-4 w-4" />} onSelect={() => setAskHold(true)} data-put-hold>Put on hold</MenuItem>,
     /* details: none shown until there are some — added from here */
-    canEditTask(t, meOf(s.role), s.role === 'owner' || s.role === 'pm') && !t.detail && !s.punch.some((p) => p.taskId === t.id) && t.state !== 'done' && <MenuItem key="details" icon={<PencilLine className="h-4 w-4" />} onSelect={() => setAddDetails(true)} data-add-details>Add details</MenuItem>,
+    canEditTask(t, meOf(s.role), s.role === 'owner' || s.role === 'pm') && !detail && !s.punch.some((p) => p.taskId === t.id) && t.state !== 'done' && <MenuItem key="details" icon={<PencilLine className="h-4 w-4" />} onSelect={() => setAddDetails(true)} data-add-details>Add details</MenuItem>,
     /* two can have it — whoever gets to it first */
     /* the admin shares it right in Who ("More than one can do it"); whoever has it, here */
     !admin && (t.owner === me || !!t.also?.includes(me)) && t.state !== 'done' && <MenuItem key="share" icon={<Users className="h-4 w-4" />} onSelect={() => setPanel('share')}>Share it. Whoever gets to it first</MenuItem>,
@@ -2348,7 +2339,7 @@ export function TaskModal({ id, level, call, ordered, follow }: { id: string; le
   /* the touch-ups' next step — this window's main button (anyone who can change them; not the crew, not the client) */
   const tnWin = touch.length && job && t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role) ? touchNext(s, job) : null
   const touchStep = tnWin && tnWin.step !== 'add' && tnWin.open.some((p) => p.taskId === t.id) ? tnWin : null
-  const about = touch.length ? '' : (isRequest(t) ? (t.detail || '').replace(/(^|\s*·\s*)[^·]*\basked for it\s*$/i, '') : t.detail || '').trim()
+  const about = touch.length ? '' : (isRequest(t) ? (detail || '').replace(/(^|\s*·\s*)[^·]*\basked for it\s*$/i, '') : detail || '').trim()
   const header = (
     <WinHead
       kind={taskKind(t)}
@@ -2357,7 +2348,7 @@ export function TaskModal({ id, level, call, ordered, follow }: { id: string; le
       where={t.where && t.where.trim() !== job?.name && !touch.length ? t.where : undefined}
       title={cleanTitle(t.title, job)}
       sub={about ? <span data-task-detail>{about}</span> : undefined}
-      edit={editable ? { title: t.title, sub: touch.length ? undefined : t.detail, onTitle: (v) => editTask(t.id, { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
+      edit={editable ? { title: t.title, sub: touch.length ? undefined : detail, onTitle: (v) => editTask(t.id, { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
       remove={removable ? () => { removeTask(t.id); s.closeLevel(level) } : undefined}
       /* who does it: just their circle — more than one can do it, each one's circle (the name shows when you point at
          it, and is said to a screen reader) — the same circles as everywhere, no names written out */
@@ -2442,23 +2433,23 @@ export function TaskModal({ id, level, call, ordered, follow }: { id: string; le
         </Pop>
       ) : t.state !== 'now' ? (
         <Button icon={<RotateCcw />} onClick={() => s.reopenTask(t.id)}>Back on my list</Button>
+      ) : isCallTask(t) && !isRequest(t) ? (
+        /* a call: couldn't reach them — back tomorrow, one tap (My part's done is in ···) */
+        <Button icon={<PhoneMissed />} onClick={() => noAnswer(t.id)} data-call-noanswer>No answer</Button>
       ) : !isRequest(t) ? (
-        /* you did your part — now it's with someone else: who, and the day it comes back (a little window over the
-           button — never another screen) */
-        <Pop open={waitOpen} onOpenChange={setWaitOpen} side="top" align="end" width={380} trigger={<Button icon={<Hourglass />} data-task-wait><span className="sm:hidden">Waiting on…</span><span className="max-sm:hidden">Waiting on someone</span></Button>}>
-          <WaitPicker defaultWho={t.waitingOn} onSave={(w, bk) => { setWaitOpen(false); s.waitTask(t.id, w, bk); s.close() }} />
+        /* (Dec 1) you did your part — someone else has it now (the tile store, the installer): who, and the day it
+           comes back to you. Off your list till then (a little window over the button — never another screen) */
+        <Pop open={waitOpen} onOpenChange={setWaitOpen} side="top" align="end" width={380} trigger={<Button icon={<Forward />} data-task-wait>My part’s done</Button>}>
+          <WaitPicker title="Who has it now?" backTitle="It comes back to you" defaultWho={t.waitingOn} onSave={(w, bk) => { setWaitOpen(false); s.waitTask(t.id, w, bk); s.close() }} />
         </Pop>
       ) : null}
       {hasAction ? (
         <Button variant="primary" className="max-sm:flex-1" onClick={() => runTaskAction(t)}>{t.action!.label}</Button>
       ) : (
         isRequest(t) && t.owner === meOf(s.role) ? <TripButtons t={t} size="md" onDone={() => s.close()} />
-          /* a call: Called (Asked, Texted…) asks what they said (it goes to whoever's following it) — or No answer, back
-             tomorrow */
+          /* a call: Called (Asked, Told…) — one tap, it's done */
           : isCallTask(t) && t.state === 'now' ? (
-            <Pop open={callOpen} onOpenChange={setCallOpen} side="top" align="end" width={380} sheet className="max-sm:px-4 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] max-sm:pt-3" trigger={<Button variant="primary" className="max-sm:flex-1" icon={<Check />} data-task-done data-call-done>{callWordOf(t.title)}</Button>}>
-              <CallDone t={t} onDone={() => { setCallOpen(false); s.close() }} />
-            </Pop>
+            <Button variant="primary" className="max-sm:flex-1" icon={<Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done data-call-done>{callWordOf(t.title)}</Button>
           )
           /* an order: Ordered asks how it gets there and the day — then it's followed until it's there */
           : isOrderTask(t) ? (
@@ -2473,6 +2464,8 @@ export function TaskModal({ id, level, call, ordered, follow }: { id: string; le
 
   const body = panel === 'answer' ? (
     <GcAnswer t={t} onDone={() => s.close()} onBack={() => setPanel(null)} />
+  ) : panel === 'wait' ? (
+    <div data-task-panel="wait"><WaitPicker title="Who has it now?" backTitle="It comes back to you" defaultWho={t.waitingOn} onSave={(w, bk) => { setPanel(null); s.waitTask(t.id, w, bk); s.close() }} /></div>
   ) : panel === 'share' ? (
     <div data-task-panel="share">
       <div className="text-[0.9375rem] font-semibold text-ink">Who else can do it</div>
@@ -2789,7 +2782,7 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
           <span data-task-when={whenValue}>
             <SearchSelect label="When" value={whenValue} options={whenOptions} onChange={pickWhen} search={false} width={280} trigger={pill(<CalendarDays />, whenWord, {}, 'When')} />
           </span>
-          {!repeat && <SearchSelect label="Time" value={time} options={[{ key: '', label: 'Any time' }, ...TIMES.map((x) => ({ key: x, label: x }))]} onChange={(v) => { setTime(v); setTimePicked(true) }} search={false} width={200} trigger={pill(<Clock3 />, time ? `at ${time}` : 'Any time', { 'data-task-time': time }, 'Time')} />}
+          {!repeat && <SearchSelect label="Time" value={time} near={timeFromNow(TIMES)} options={[{ key: '', label: 'Any time' }, ...TIMES.map((x) => ({ key: x, label: x }))]} onChange={(v) => { setTime(v); setTimePicked(true) }} search={false} width={200} trigger={pill(<Clock3 />, time ? `at ${time}` : 'Any time', { 'data-task-time': time }, 'Time')} />}
           {repeat && <SearchSelect label="At" value={at} options={['8 AM', 'Noon', '4 PM', '6 PM'].map((x) => ({ key: x, label: `at ${x}` }))} onChange={setAt} search={false} width={160} trigger={pill(<Clock3 />, `at ${at}`, {}, 'At')} />}
         </FormDetails>
       </div>

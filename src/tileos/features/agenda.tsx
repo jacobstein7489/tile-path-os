@@ -168,7 +168,7 @@ export function EventModal({ id, level, notes }: { id: string; level: number; /*
       <WinLine k="people" label="Who’s in it" top={people.length > 1}>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2" data-event-people={e.people.join(',')}>
           <WatchPop title="Who’s in it" sub="From us. It’s on each one’s Today and calendar." pick={{ people: ours, me, current: e.people, onToggle: toggle, anyone: true }} trigger={
-            <button type="button" className={cn(CHIP, 'flex-wrap gap-x-3.5 gap-y-1.5')} aria-label="Who’s in it. Add or take off" data-event-who>
+            <button type="button" className={cn(CHIP, 'flex-wrap gap-x-3.5 gap-y-1.5', people.length > 0 && 'pl-1.5')} aria-label="Who’s in it. Add or take off" data-event-who>
               {people.map((p) => <span key={p} className="inline-flex items-center gap-2 text-[0.9375rem] text-ink"><Avatar who={p} size={24} />{p === me ? 'You' : PEOPLE[p]?.short || p}</span>)}
               <ChevronDown className="h-4 w-4 shrink-0 text-faint" />
             </button>

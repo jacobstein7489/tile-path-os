@@ -117,12 +117,12 @@ export function ScopeStart({ job, bare, onAdded }: { job: Job; /** just the butt
     <div className="rounded-xl border border-dashed border-[#d6cfc3] bg-white px-5 py-4 max-sm:px-4" data-scope-start>
       {card}
       <div className="text-[0.9375rem] font-semibold text-ink">No rooms yet</div>
-      <div className="mt-0.5 text-[0.84375rem] text-muted">{can ? 'Upload its estimate. The rooms, walls and floors fill in by themselves. Or build it here, floor by floor.' : 'They come from its estimate. The office adds it.'}</div>
+      <div className="mt-0.5 text-[0.84375rem] text-muted">{can ? 'Upload its estimate or its tile paperwork. The rooms, walls, floors and tiles fill in by themselves. Or build it here, floor by floor.' : 'They come from its estimate. The office adds it.'}</div>
       {can && (
         <>
           <div className="mt-3">
-            <input ref={file} type="file" accept="application/pdf,image/*" className="hidden" aria-label="Its estimate" data-scope-estimate onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; read(f) }} />
-            <Button variant="primary" size="sm" icon={<Upload />} onClick={() => file.current?.click()} data-scope-estimate-btn>Upload the estimate</Button>
+            <input ref={file} type="file" accept="application/pdf,image/*" className="hidden" aria-label="Its estimate or tile paperwork" data-scope-estimate onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; read(f) }} />
+            <Button variant="primary" size="sm" icon={<Upload />} onClick={() => file.current?.click()} data-scope-estimate-btn>Upload the estimate or paperwork</Button>
           </div>
           <div className="mt-4 border-t border-line-2 pt-3.5" data-scope-build>
             <div className="mb-2 flex flex-wrap items-center gap-x-2 text-[0.8125rem] font-semibold text-ink"><Layers3 className="h-4 w-4 text-muted" />Or build it here<span className="font-normal text-muted">· pick the floor, then each room; it comes with its usual walls and floors</span></div>

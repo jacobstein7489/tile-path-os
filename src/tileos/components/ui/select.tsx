@@ -9,9 +9,11 @@ import { cn } from '@/tileos/lib/utils'
 export type SelectOption = { key: string; label: string; hint?: string; group?: string; lead?: React.ReactNode }
 
 export function SearchSelect({
-  value, options, onChange, placeholder = 'Pick one', searchPlaceholder = 'Type to search…', className, width = 360, autoOpen, emptyLabel, icon, search, label, onCreate, createLabel, footer, plain, trigger,
+  value, options, onChange, placeholder = 'Pick one', searchPlaceholder = 'Type to search…', className, width = 360, autoOpen, emptyLabel, icon, search, label, onCreate, createLabel, footer, plain, trigger, near,
 }: {
   value: string
+  /** nothing picked yet: the list opens at this one (a list of times: the next one from now) */
+  near?: string
   options: SelectOption[]
   onChange: (key: string) => void
   placeholder?: string
@@ -50,8 +52,17 @@ export function SearchSelect({
   React.useEffect(() => {
     if (!open) return
     const i = shown.findIndex((o) => o.key === value)
-    if (i >= 0) setHi(i)
-    const t = window.setTimeout(() => listRef.current?.querySelector<HTMLElement>('[data-on="true"]')?.scrollIntoView({ block: 'center' }), 10)
+    const j = !value && near ? shown.findIndex((o) => o.key === near) : -1
+    if (j >= 0) setHi(j)
+    else if (i >= 0) setHi(i)
+    const t = window.setTimeout(() => {
+      const list = listRef.current
+      if (!list) return
+      /* nothing picked yet: the one it's near first in sight (the ones before it above) */
+      const at = j >= 0 ? list.querySelectorAll<HTMLElement>('[role="option"]')[j] : null
+      if (at) list.scrollTop += at.getBoundingClientRect().top - list.getBoundingClientRect().top - 4
+      else list.querySelector<HTMLElement>('[data-on="true"]')?.scrollIntoView({ block: 'center' })
+    }, 10)
     return () => window.clearTimeout(t)
   }, [open])
   return (

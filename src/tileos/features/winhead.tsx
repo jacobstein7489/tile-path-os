@@ -77,13 +77,15 @@ export function KindTag({ label, className }: { label: string; className?: strin
 /** a value you tap to change it: plain words, a soft wash when pointed at — the same size and place on every line */
 /* its arrow only when you point at it (or tab to it): at rest the values line up with nothing trailing after them —
  * arrows after words of different lengths never line up (a phone: no arrows, tap the value) */
-export const CHIP = 'group/val -mx-2 inline-flex min-h-8 min-w-0 max-w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1 text-left transition hover:bg-wash focus-visible:bg-wash focus-visible:outline-none [&>svg:last-child]:opacity-0 [&>svg:last-child]:transition-opacity hover:[&>svg:last-child]:opacity-100 focus-visible:[&>svg:last-child]:opacity-100'
+/* (Dec 1) what can be changed looks like it: a light rounded box with its small arrow always showing (a phone has no
+   pointing to show it) — the same tap-to-change look as the + New forms */
+export const CHIP = 'group/val inline-flex min-h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-line bg-white px-3 py-1 text-left shadow-xs transition hover:border-[#cdc7bc] hover:bg-wash focus-visible:border-brand-300 focus-visible:outline-none max-sm:min-h-10 [&>svg:last-child]:text-faint'
 export const toneCls = (tone?: WinTone) => cn(tone === 'late' ? 'font-medium text-bad-600' : tone === 'warn' ? 'font-medium text-warn-700' : tone === 'ok' ? 'font-medium text-[#2c8a5b]' : tone === 'quiet' ? 'text-muted' : 'text-ink')
 
 /** one line of the box: its name on the left (just the words — no little marks in front), what it says on the right */
 export function WinLine({ k, label, top, children }: { k: string; label: string; top?: boolean; children: React.ReactNode }) {
   return (
-    <div className={cn('grid min-h-9 grid-cols-[7rem_minmax(0,1fr)] gap-x-3 py-0.5 max-sm:min-h-10 max-sm:grid-cols-[6.5rem_minmax(0,1fr)]', top ? 'items-start' : 'items-center')} data-win-line={k}>
+    <div className={cn('grid min-h-9 grid-cols-[7rem_minmax(0,1fr)] gap-x-3 py-0.5 max-sm:min-h-10 max-sm:grid-cols-[5.75rem_minmax(0,1fr)]', top ? 'items-start' : 'items-center')} data-win-line={k}>
       <span className={cn('flex min-w-0 items-center text-[0.875rem] text-muted', top && 'pt-1.5')} data-win-label={k}><span className="min-w-0 truncate">{label}</span></span>
       <div className="flex min-w-0 items-center">{children}</div>
     </div>
@@ -383,7 +385,7 @@ export function WinHead({ kind, place, onPlace, title, sub, edit, remove, remove
         {(whoText || whoPick) && (
           <WinLine k="who" label={whoLabel}>
             {whoPick ? (
-              <WhoMenu pick={whoPick} trigger={<button type="button" className={CHIP} aria-label="Who does it · change it" data-who-pick>{whoBody}<ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>} />
+              <WhoMenu pick={whoPick} trigger={<button type="button" className={cn(CHIP, who && 'pl-1.5')} aria-label="Who does it · change it" data-who-pick>{whoBody}<ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>} />
             ) : <span className="inline-flex min-w-0 items-center gap-2">{whoBody}</span>}
           </WinLine>
         )}
@@ -393,9 +395,13 @@ export function WinHead({ kind, place, onPlace, title, sub, edit, remove, remove
               {/* the day and its time in one: tap it — the calendar, and the times beside it */}
               {whenPick ? (
                 <WhenPop pick={whenPick} trigger={
-                  <button type="button" className={cn(CHIP, 'text-[0.9375rem]', stateCls)} aria-label="When · change it" data-when-pick>
-                    <span className="min-w-0" data-win-state>{state}</span>
-                    {(whenPick.onTime || whenPick.onSet) && whenPick.time && <span className="shrink-0 tnum text-ink" data-when-time>· {whenPick.time}</span>}
+                  <button type="button" className={cn(CHIP, 'text-[0.9375rem] max-sm:gap-1.5 max-sm:px-2.5 max-sm:text-[0.875rem]', stateCls)} aria-label="When · change it" data-when-pick>
+                    {/* the day, then its time — each whole; a narrow phone puts the time under the day (the arrow stays
+                        beside them) */}
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 max-sm:gap-x-1.5">
+                      <span className="whitespace-nowrap" data-win-state>{state}</span>
+                      {(whenPick.onTime || whenPick.onSet) && whenPick.time && <span className="whitespace-nowrap tnum text-ink" data-when-time>· {whenPick.time}</span>}
+                    </span>
                     <ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />
                   </button>
                 } />
@@ -412,7 +418,7 @@ export function WinHead({ kind, place, onPlace, title, sub, edit, remove, remove
                 (nothing cut off); nobody yet: Add someone */}
             <span className="flex min-w-0 items-center" data-win-watch={watch.current.join(',')}>
               <WatchPop pick={watch} trigger={
-                <button type="button" className={cn(CHIP, 'flex-wrap gap-x-1.5 gap-y-1')} aria-label="Who’s watching. Add or take off" data-watch-add>
+                <button type="button" className={cn(CHIP, 'flex-wrap gap-x-1.5 gap-y-1', watch.current.length > 0 && 'pl-1.5')} aria-label="Who’s watching. Add or take off" data-watch-add>
                   {watch.current.length > 0
                     ? watch.current.map((p) => <span key={p} className="inline-flex items-center text-[0.9375rem] text-ink" data-win-watcher={p}><Avatar who={p} size={24} /><span className="sr-only">{p === watch.me ? 'You' : PEOPLE[p]?.short || p}</span></span>)
                     : <span className="inline-flex items-center gap-1.5 text-[0.9375rem] text-muted group-hover/val:text-brand-700"><Plus className="h-4 w-4" />Add someone</span>}

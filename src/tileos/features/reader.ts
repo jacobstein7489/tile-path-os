@@ -29,7 +29,7 @@ export type ReadResult = { tiles: ReadTile[]; rooms?: ReadRoom[]; notes?: string
 export class ReadError extends Error { constructor(public code: string, msg: string) { super(msg) } }
 
 /* up to 24 pages, read 8 at a time — a room sheet a page is often 10 pages or more */
-const MAX_PAGES = 24
+export const MAX_PAGES = 24
 const PER_ASK = 8
 const SIDE = 1600
 
@@ -52,6 +52,58 @@ async function imagePage(f: Blob): Promise<Blob> {
     return await toJpeg(c)
   } finally { URL.revokeObjectURL(url) }
 }
+/* ---------------- the pictures on a PDF's pages ----------------
+ * A PDF made on a computer (room sheets, a finish schedule) has each tile's picture in it as a picture of its own. Where
+ * each one sits on its page is kept with the page, so a tile's picture is cut out exactly along its edges, with none
+ * of the words around it (the AI only says roughly where it is). A scan is one picture the size of the page: not used. */
+export type Box = [number, number, number, number]
+const picsOfPage = new WeakMap<Blob, Box[]>()
+/** where the pictures are on a page: [top, left, bottom, right], each 0–1000 of the page */
+export const picsOn = (page: Blob): Box[] => picsOfPage.get(page) || []
+type M = number[]
+const mul = (m: M, n: M): M => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]]
+/** the pictures a page draws, from its drawing steps: each one fills the square its place (the matrix) stretches */
+export function picBoxes(ops: { fnArray: number[]; argsArray: any[] }, OPS: Record<string, number>, view: M, w: number, h: number): Box[] {
+  const out: Box[] = []
+  let ctm: M = [1, 0, 0, 1, 0, 0]
+  const stack: M[] = []
+  const paint = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObject].filter((v) => v != null))
+  for (let k = 0; k < ops.fnArray.length; k++) {
+    const fn = ops.fnArray[k], a = ops.argsArray[k]
+    if (fn === OPS.save) stack.push(ctm)
+    else if (fn === OPS.restore) ctm = stack.pop() || [1, 0, 0, 1, 0, 0]
+    else if (fn === OPS.transform && Array.isArray(a) && a.length === 6) ctm = mul(ctm, a)
+    else if (fn === OPS.paintFormXObjectBegin) { stack.push(ctm); const m = a?.[0]; if (m && m.length === 6) ctm = mul(ctm, Array.from(m as ArrayLike<number>)) }
+    else if (fn === OPS.paintFormXObjectEnd) ctm = stack.pop() || [1, 0, 0, 1, 0, 0]
+    else if (paint.has(fn)) {
+      const m = mul(view, ctm)
+      const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]])
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
+      const b: Box = [Math.min(...ys) / h, Math.min(...xs) / w, Math.max(...ys) / h, Math.max(...xs) / w].map((v) => Math.round(Math.max(0, Math.min(1, v)) * 1000)) as Box
+      if (b[2] > b[0] && b[3] > b[1]) out.push(b)
+    }
+  }
+  return out
+}
+const areaOf = (b: Box) => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1])
+const overlap = (a: Box, b: Box) => areaOf([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])])
+/** where the AI says a tile's picture is, moved onto the page's own picture there: the one (or the two side by side)
+ *  inside it, or the one it mostly covers. None close: as the AI said */
+export function snapBox(box: Box, pics: Box[]): Box {
+  const real = pics.filter((p) => areaOf(p) >= 400 && areaOf(p) <= 850_000)
+  if (!real.length) return box
+  const inside = real.filter((p) => overlap(box, p) >= 0.6 * areaOf(p))
+  if (inside.length) {
+    const all: Box = [Math.min(...inside.map((p) => p[0])), Math.min(...inside.map((p) => p[1])), Math.max(...inside.map((p) => p[2])), Math.max(...inside.map((p) => p[3]))]
+    /* two side by side for one tile: both — but not a box that only happened to take in two tiles' pictures */
+    return inside.length === 1 || areaOf(all) <= 1.5 * areaOf(box) ? all : inside.reduce((a, b) => (areaOf(b) > areaOf(a) ? b : a))
+  }
+  let best: Box | undefined
+  let most = 0
+  for (const p of real) { const i = overlap(box, p); const iou = i / (areaOf(box) + areaOf(p) - i); if (iou > most) { most = iou; best = p } }
+  return best && most >= 0.3 ? best : box
+}
+
 async function pdfPages(f: File, max: number, onPage?: (done: number, total: number) => void): Promise<Blob[]> {
   /* PDFs are read in the browser only — this keeps the PDF reader out of the server's bundle */
   if (import.meta.env.SSR) throw new ReadError('server', 'PDFs are read in the browser')
@@ -75,7 +127,10 @@ async function pdfPages(f: File, max: number, onPage?: (done: number, total: num
       g.fillStyle = '#fff'
       g.fillRect(0, 0, c.width, c.height)
       await page.render({ canvasContext: g, viewport: vp }).promise
-      out.push(await toJpeg(c))
+      const blob = await toJpeg(c)
+      /* where its pictures are — for cutting the tiles' pictures out exactly (a page that won't say: the AI's box) */
+      try { picsOfPage.set(blob, picBoxes(await page.getOperatorList(), pdfjs.OPS, vp.transform, c.width, c.height)) } catch { /* fine */ }
+      out.push(blob)
       page.cleanup()
     }
   } finally { await pdf.destroy() }
@@ -208,11 +263,18 @@ export function cleanRead(raw: any, rooms: Room[]): Omit<ReadResult, 'pages'> {
 /** what several reads found, as one: the same tile (by its tag, or its name) once, with everything each page said */
 /** a tile's name as words only — "Uptown Morning Side" and "Uptown Morningside" are the same tile */
 export const sameName = (a: string, b: string) => { const n = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ''); return !!n(a) && n(a) === n(b) }
+/** the same tile: the same name — and not another size or finish of it ("Pietra Antica Crema 32 × 32 matte" on the
+ *  floors and "… polished" on the walls are two tiles). What one doesn't say doesn't make them different */
+export function sameTile(a: { name: string; size?: string; finish?: string }, b: { name: string; size?: string; finish?: string }) {
+  const n = (x?: string) => (x || '').toLowerCase().replace(/[×x]/g, 'x').replace(/[^a-z0-9.x]+/g, '')
+  const fits = (x?: string, y?: string) => !n(x) || !n(y) || n(x) === n(y)
+  return sameName(a.name, b.name) && fits(a.size, b.size) && fits(a.finish, b.finish)
+}
 export function mergeReads(parts: Omit<ReadResult, 'pages'>[]): Omit<ReadResult, 'pages'> {
   const tiles: ReadTile[] = []
   for (const part of parts) for (const t of part.tiles) {
     /* the same tag, or (no tags to go by) the same name — the same tile on two room sheets is one tile */
-    const had = tiles.find((x) => (!!t.tag && !!x.tag ? x.tag === t.tag : false) || ((!t.tag || !x.tag || x.tag === t.tag) && sameName(x.name, t.name)))
+    const had = tiles.find((x) => (!!t.tag && !!x.tag ? x.tag === t.tag : false) || ((!t.tag || !x.tag || x.tag === t.tag) && sameTile(x, t)))
     if (!had) { tiles.push({ ...t, goesOn: [...t.goesOn] }); continue }
     for (const k of ['tag', 'maker', 'size', 'finish', 'grout', 'joint', 'boxSF', 'supplier', 'layout', 'edge', 'height', 'photo', 'trim'] as const) if (!had[k] && t[k]) (had as any)[k] = t[k]
     if ((t.qty || 0) > (had.qty || 0)) { had.qty = t.qty; had.unit = t.unit }
@@ -224,9 +286,9 @@ export function mergeReads(parts: Omit<ReadResult, 'pages'>[]): Omit<ReadResult,
   return { tiles, rooms: rooms.length ? rooms : undefined, notes: notes || undefined }
 }
 
-/** read the paperwork: the pages, the question, the answer checked */
-export async function readTilePaperwork(job: Job, rooms: Room[], tiles: Tile[], files: File[], signal?: AbortSignal, onStep?: (s: ReadStep) => void): Promise<ReadResult> {
-  const pages = await pagesOf(files, MAX_PAGES, onStep)
+/** read the paperwork: the pages, the question, the answer checked (the pages already opened, when they were) */
+export async function readTilePaperwork(job: Job, rooms: Room[], tiles: Tile[], files: File[], signal?: AbortSignal, onStep?: (s: ReadStep) => void, opened?: Blob[]): Promise<ReadResult> {
+  const pages = opened || (await pagesOf(files, MAX_PAGES, onStep))
   if (!pages.length) throw new ReadError('nopages', 'Those files aren’t pictures or PDFs we can read.')
   if (signal?.aborted) throw new ReadError('cancelled', 'Stopped.')
   /* 8 pages at a time — then it's put together as one */
@@ -248,7 +310,8 @@ export async function readTilePaperwork(job: Job, rooms: Room[], tiles: Tile[], 
   onStep?.({ phase: 'pictures', done: 0, total: 1 })
   for (const t of out.tiles) {
     if (!t.photo || !pages[t.photo.page]) continue
-    const c = await cutOut(pages[t.photo.page], t.photo.box).catch(() => undefined)
+    /* on a PDF made on a computer: exactly along the edges of the page's own picture of it */
+    const c = await cutOut(pages[t.photo.page], snapBox(t.photo.box, picsOn(pages[t.photo.page]))).catch(() => undefined)
     if (c) { t.pic = c.photo; t.picColor = c.color }
   }
   return { ...out, pages: pages.length }

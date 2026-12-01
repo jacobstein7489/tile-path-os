@@ -121,7 +121,10 @@ export function Modal({
         {/* a phone: every window the same — from just under the top of the screen to the bottom, its content at the top.
             The keyboard coming up, a list opening inside it, a box growing: nothing moves — the keyboard only covers the
             bottom of the window (the buttons at its bottom ride on top of the keyboard) */}
-        <div className={cn('pointer-events-none fixed inset-0 flex items-center justify-center p-5 max-sm:items-start max-sm:p-0', side && 'sm:items-stretch sm:justify-end sm:p-0')} style={{ zIndex: z + 1 }} data-modal-frame data-side={side ? '' : undefined}>
+        {/* (Dec 1) on the right, a computer: as tall as what's in it (a long one up to the screen's height, then it
+            scrolls) — its buttons right under what it says, never a tall empty panel with words on top and buttons at
+            the bottom */}
+        <div className={cn('pointer-events-none fixed inset-0 flex items-center justify-center p-5 max-sm:items-start max-sm:p-0', side && (tall ? 'sm:items-stretch sm:justify-end sm:p-0' : 'sm:items-start sm:justify-end sm:p-3'))} style={{ zIndex: z + 1 }} data-modal-frame data-side={side ? '' : undefined}>
           <Dialog.Content
             aria-describedby={undefined}
             data-stacked={stacked ? '' : undefined}
@@ -150,7 +153,9 @@ export function Modal({
               hidden && 'invisible pointer-events-none',
               WIDTHS[size],
               'max-sm:w-full',
-              side && 'sm:h-full sm:max-h-none sm:w-[min(36rem,100vw)] sm:rounded-none sm:border-l sm:border-line sm:shadow-side sm:animate-panel-in',
+              side && (tall
+                ? 'sm:h-full sm:max-h-none sm:w-[min(36rem,100vw)] sm:rounded-none sm:border-l sm:border-line sm:shadow-side sm:animate-panel-in'
+                : 'sm:max-h-[calc(100dvh-1.5rem)] sm:w-[min(36rem,calc(100vw-1.5rem))] sm:border sm:border-line sm:shadow-side sm:animate-panel-in'),
               tall && (size === 'full' ? 'h-[calc(100dvh-2.5rem)] max-h-[calc(100dvh-2.5rem)] max-sm:mt-0 max-sm:h-full max-sm:rounded-none' : 'h-[92vh]'),
               className,
             )}
@@ -363,20 +368,29 @@ export function DateField({ value, onChange, onClear, min, label, placeholder = 
 
 /** the times of a day: the one picked filled; it opens on that one (or 9 in the morning). A column beside the calendar
  *  on a computer, a row under it on a phone */
+/** "9:30 AM" → minutes after midnight (not a time: -1) */
+const minsOf = (t: string) => { const m = (t || '').match(/^(\d{1,2}):(\d{2})\s*([AP])M$/i); return m ? ((Number(m[1]) % 12) + (/p/i.test(m[3]) ? 12 : 0)) * 60 + Number(m[2]) : -1 }
+/** (Dec 1) the first time on a list from now on — where a list of times opens when none is picked yet (not at 6 in
+ *  the morning): at 11:53 it opens at 12:00 PM. Past the last one: the last */
+export const timeFromNow = (times: string[], now = new Date()) => { const n = now.getHours() * 60 + now.getMinutes(); return times.find((t) => minsOf(t) >= n) || times[times.length - 1] }
+
 export function TimeList({ value, times, anyTime, onPick }: { value?: string; times: string[]; anyTime?: boolean; onPick: (t?: string) => void }) {
   const box = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     const el = box.current
-    const on = (el?.querySelector('[data-time-on]') || el?.querySelector('[data-time="9:00 AM"]')) as HTMLElement | null
+    const picked = el?.querySelector(value ? '[data-time-on]' : '[data-none]') as HTMLElement | null
+    const on = (value && picked) || (el?.querySelector(`[data-time="${timeFromNow(times)}"]`) as HTMLElement | null)
     if (!el || !on) return
-    if (el.scrollHeight > el.clientHeight + 2) el.scrollTop = on.offsetTop - el.clientHeight / 2 + on.offsetHeight / 2
-    if (el.scrollWidth > el.clientWidth + 2) el.scrollLeft = on.offsetLeft - el.clientWidth / 2 + on.offsetWidth / 2
+    /* the one picked in the middle; none picked yet: the next time from now first in sight (the earlier ones above it) */
+    const mid = !!value && on === picked
+    if (el.scrollHeight > el.clientHeight + 2) el.scrollTop = mid ? on.offsetTop - el.clientHeight / 2 + on.offsetHeight / 2 : on.offsetTop - 4
+    if (el.scrollWidth > el.clientWidth + 2) el.scrollLeft = mid ? on.offsetLeft - el.clientWidth / 2 + on.offsetWidth / 2 : on.offsetLeft - 8
   }, [])
   const btn = (on: boolean) => cn('shrink-0 rounded-lg px-3 text-left text-[0.875rem] tnum transition sm:h-9 max-sm:inline-flex max-sm:h-10 max-sm:items-center max-sm:rounded-full max-sm:border',
     on ? 'bg-brand-600 font-semibold text-white max-sm:border-brand-600' : 'text-ink hover:bg-wash-2 max-sm:border-line')
   return (
     <div ref={box} className="no-scrollbar relative flex gap-0.5 sm:max-h-[17.75rem] sm:flex-col sm:overflow-y-auto max-sm:gap-1.5 max-sm:overflow-x-auto" role="listbox" aria-label="The time" data-time-list>
-      {anyTime && <button type="button" role="option" aria-selected={!value} onClick={() => onPick(undefined)} className={cn(btn(!value), !value ? '' : 'text-muted')} data-time="" {...(!value ? { 'data-time-on': '' } : {})}>Any time</button>}
+      {anyTime && <button type="button" role="option" aria-selected={!value} onClick={() => onPick(undefined)} className={cn(btn(!value), !value ? '' : 'text-muted')} data-time="" data-none {...(!value ? { 'data-time-on': '' } : {})}>Any time</button>}
       {times.map((t) => <button key={t} type="button" role="option" aria-selected={t === value} onClick={() => onPick(t)} className={btn(t === value)} data-time={t} {...(t === value ? { 'data-time-on': '' } : {})}>{t}</button>)}
     </div>
   )

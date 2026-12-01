@@ -336,9 +336,9 @@ function tileWordsOf(jobId: string, x: Surface): { words: React.ReactNode; tile?
 }
 /** a computer: what it is and what we're doing | its tile and grout | its square feet. A phone: one under the other */
 const LINE_GRID = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.35fr)_minmax(0,1fr)_4.5rem] lg:items-center lg:gap-x-5'
-/** the same, with the ticks (Tile · Grout · Later) before the square feet — the same width on every line, so the tiles
- *  and the ticks line up down the room */
-const LINE_GRID_TICKS = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.5fr)_minmax(0,1fr)_18.25rem_4.5rem] lg:items-center lg:gap-x-5'
+/** the same, with the ticks (Tiled · Grouted · Later) before the square feet — the same width on every line, so the
+ *  tiles and the ticks line up down the room */
+const LINE_GRID_TICKS = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.5fr)_minmax(0,1fr)_19.5rem_4.5rem] lg:items-center lg:gap-x-5'
 
 /** one room, always open: its band (tap it for the room — its daily log and photos), then each wall and floor in plain
  *  words, with its tile's picture. Its notes (a niche, a saddle — what isn't a wall or floor) under them. */
@@ -362,7 +362,7 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
   const upTo = !inField || !counted.length ? null
     : nGrout === counted.length ? { text: `Done${later.length ? ` · ${later.length} for later` : ''}`, cls: 'font-medium text-[#2c8a5b]' }
       : !nTiled && !counted.some(partPct) ? { text: later.length ? `${later.length} for later` : '', cls: 'text-muted' }
-        : { text: `Tile ${nTiled} of ${counted.length} · Grout ${nGrout} of ${counted.length}${later.length ? ` · ${later.length} for later` : ''}`, cls: 'text-ink-2' }
+        : { text: `Tiled ${nTiled} of ${counted.length} · Grouted ${nGrout} of ${counted.length}${later.length ? ` · ${later.length} for later` : ''}`, cls: 'text-ink-2' }
   const said = w.text && /bad-|warn-/.test(w.cls) ? w : upTo || w
   return (
     <div data-room={room.name} data-room-state={view.state} data-room-open={open ? '' : undefined} className={cn(!first && 'border-t border-line')}>
@@ -447,7 +447,7 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
 /** a wall's or floor's ticks: the tile is in, the grout is done — and Later (a niche waiting on its shelf). One tap each,
  *  nothing pops up; tap again to take it back. Each one the same width on every line, so they stand in straight
  *  columns down the room (a line that's grouted keeps Later's place empty) */
-const TICK_W = { tile: 'w-[7.5rem]', grout: 'w-[5.5rem]', later: 'w-[4.5rem]' }
+const TICK_W = { tile: 'w-[7.5rem]', grout: 'w-[6.75rem]', later: 'w-[4.5rem]' }
 function LineTicks({ job, room, x }: { job: Job; room: string; x: Surface }) {
   const tiled = isTiled(x)
   const grouted = isGrouted(x)
@@ -463,8 +463,9 @@ function LineTicks({ job, room, x }: { job: Job; room: string; x: Surface }) {
   )
   return (
     <>
-      {tick(tiled, 'Tile', 'tile', part ? ` ${part}%` : undefined)}
-      {tick(grouted, 'Grout', 'grout')}
+      {/* done marks, in the past tense: the tile is in, the grout is done (not "is there a tile, a grout") */}
+      {tick(tiled, 'Tiled', 'tile', part ? ` ${part}%` : undefined)}
+      {tick(grouted, 'Grouted', 'grout')}
       {!grouted ? (
         <button type="button" onClick={(e) => { stop(e); tickSurface(job.id, room, x.name, 'later') }} onKeyDown={stop} aria-pressed={!!x.later} title="Leave it for later. It doesn’t hold the room up"
           className={cn('inline-flex h-9 shrink-0 items-center justify-center rounded-full border text-[0.84375rem] font-semibold transition', TICK_W.later, x.later ? 'border-warn-300 bg-warn-50 text-warn-700' : 'border-dashed border-[#d9d3c9] bg-white text-muted hover:border-[#c9c2b6] hover:bg-wash hover:text-ink')} data-tick="later" data-tick-on={x.later ? '' : undefined}>Later</button>

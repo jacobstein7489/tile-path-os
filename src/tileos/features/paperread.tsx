@@ -16,11 +16,12 @@ import { MultiSelect } from '@/tileos/components/ui/select'
 import { TileImg, GroutDot } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { keepFiles, showFile, sizeLabel, fileBlob } from '@/tileos/lib/files'
-import { startReading, stepReading, endReading, failReading, useReadingOf } from '@/tileos/lib/reading'
+import { startReading, stepReading, endReading, failReading, useReadingOf, type ReadStep } from '@/tileos/lib/reading'
 import { GROUTS, byTag, hasTile, tilesOn, floorsOf, type Tile, type Room, type Surface } from '@/tileos/data/jobs'
 import { DOC_GREEN, DOC_GRAY } from './docpaper'
 import type { Job } from '@/tileos/data/model'
-import { readTilePaperwork, ReadError, type ReadResult } from './reader'
+import { readTilePaperwork, pagesOf, ReadError, MAX_PAGES as PAPER_PAGES, type ReadResult } from './reader'
+import { readEstimate, roomsInto } from './bringin'
 import { takesTile } from './steps'
 import { applyRead, setTileOn, refKey } from './tiles'
 import { ReadingCard } from './readcard'
@@ -47,7 +48,7 @@ export const useReadBusy = (jobId: string) => useReads((x) => { const k = x.by[j
 /** how its reading is going, in a few words — 'reading', what went wrong, or '' — for a window that started it */
 export const useReadWords = (jobId: string) => useReads((x) => { const r = x.by[jobId]; return r?.k === 'reading' ? 'reading' : r?.k === 'idle' && r.msg ? r.msg : '' })
 const PAPER_OK = (f: File) => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name)
-async function runRead(job: Job, list: File[], already?: boolean) {
+async function runRead(job: Job, list: File[], already?: boolean, opened?: Blob[]) {
   const files = list.filter(PAPER_OK)
   if (!files.length) { setRead(job.id, { k: 'idle', msg: 'Pick a PDF or photos of the paperwork.', tone: 'warn' }); return }
   const name = files.length === 1 ? files[0].name : `${files.length} files`
@@ -59,14 +60,30 @@ async function runRead(job: Job, list: File[], already?: boolean) {
   /* the file is kept first — it stays with the project whatever the reading says */
   const kept = already ? { problem: undefined as string | undefined } : await keepFiles(job.id, files, 'paperwork', { quiet: true }).catch((e: any) => ({ problem: String(e?.message || e) }))
   try {
+    const step = (st: ReadStep) => { if (!c.signal.aborted) stepReading('paperwork', job.id, st) }
+    /* the pages are opened once — for the rooms (when there are none yet) and for the tiles */
+    const pages = opened?.length ? opened : await pagesOf(files, PAPER_PAGES, step)
+    if (!pages.length) throw new ReadError('nopages', 'Those files aren’t pictures or PDFs we can read.')
+    if (c.signal.aborted) return
+    /* no rooms yet (no estimate to make them from): the paperwork makes them first — a page a room on room sheets,
+       each tile's label a wall or floor — then its tiles go onto them. What was there before is kept for Take it back */
     const st0 = useStore.getState()
-    const res = await readTilePaperwork(job, st0.rooms[job.id] || [], Object.values(st0.tiles[job.id] || {}).sort(byTag), files, c.signal, (st) => { if (!c.signal.aborted) stepReading('paperwork', job.id, st) })
+    const bare = !(st0.rooms[job.id] || []).length
+    const empty: Before | undefined = bare ? { tiles: copy(st0.tiles[job.id] || {}), rooms: [] } : undefined
+    const asks = bare ? Math.ceil(pages.length / 8) : 0
+    if (bare) {
+      const est = await readEstimate(files, c.signal, (st) => step(st.phase === 'reading' ? { ...st, total: asks * 2, what: 'rooms' } : st), pages)
+      if (c.signal.aborted) return
+      if (est.rooms.length) roomsInto(job.id, est.kind === 'estimate' && !est.total ? { ...est, kind: 'paperwork' } : est, { quiet: true })
+    }
+    const st2 = useStore.getState()
+    const res = await readTilePaperwork(job, st2.rooms[job.id] || [], Object.values(st2.tiles[job.id] || {}).sort(byTag), files, c.signal, (st) => step(bare && st.phase === 'reading' ? { ...st, done: st.done + asks, total: st.total + asks, what: 'tiles' } : st), pages)
     if (c.signal.aborted) return
     endReading('paperwork', job.id)
     if (!res.tiles.length) { setRead(job.id, { k: 'idle', msg: `No tiles found on ${name}.${res.notes ? ` ${res.notes}` : ''}`, tone: 'warn' }); return }
     /* entered right away — what was there before is kept, so it can be taken back */
     const st1 = useStore.getState()
-    const before: Before = { tiles: copy(st1.tiles[job.id] || {}), rooms: copy(st1.rooms[job.id] || []) }
+    const before: Before = empty || { tiles: copy(st1.tiles[job.id] || {}), rooms: copy(st1.rooms[job.id] || []) }
     const tags = applyRead(job.id, res.tiles, { file: name, rooms: res.rooms })
     setRead(job.id, { k: 'entered', res, file: name, problem: kept.problem, before, tags })
   } catch (e: any) {
@@ -77,9 +94,10 @@ async function runRead(job: Job, list: File[], already?: boolean) {
 }
 const again = (job: Job) => { const l = lastFiles[job.id]; if (l) void runRead(job, l.files, l.already) }
 
-/** read a project's tile paperwork and enter it (bringing a project in with its paperwork) — kept with the project
- *  first, then read; what it entered waits on the project */
-export const readPaperworkFor = (job: Job, files: File[]) => runRead(job, files)
+/** read a project's tile paperwork and enter it (bringing a project in with its paperwork, or the file its rooms were
+ *  just read from) — kept with the project first (unless it's kept already, as its estimate), then read; what it
+ *  entered waits on the project */
+export const readPaperworkFor = (job: Job, files: File[], o: { kept?: boolean; /** its pages, opened already */ pages?: Blob[] } = {}) => runRead(job, files, o.kept, o.pages)
 
 /** a way to pick the paperwork from a menu: its hidden file box (put it on the page) and what opens it */
 export function usePaperPicker(job: Job) {

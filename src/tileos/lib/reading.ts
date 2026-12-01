@@ -7,7 +7,9 @@ import { create } from 'zustand'
 export type ReadKind = 'paperwork' | 'estimate'
 /** where a reading is: turning the pages into pictures, the AI reading them (a part at a time), cutting out the
  *  pictures */
-export type ReadStep = { phase: 'pages' | 'reading' | 'pictures'; done: number; total: number; /** reading: how many pages in all, and how many each part has */ pages?: number; per?: number }
+export type ReadStep = { phase: 'pages' | 'reading' | 'pictures'; done: number; total: number; /** reading: how many pages in all, and how many each part has */ pages?: number; per?: number
+  /** paperwork on a project with no rooms yet: it's read for its rooms first, then for its tiles */
+  what?: 'rooms' | 'tiles' }
 export type Reading = ReadStep & { kind: ReadKind; jobId: string; file: string; started: number; at: number; /** it couldn't be read — why, in a few words (it stays until it's tried again or put away) */ failed?: string }
 
 const keyOf = (kind: ReadKind, jobId: string) => `${kind}:${jobId}`
@@ -57,6 +59,8 @@ export function pctOf(r: ReadStep & { at: number }, now = Date.now()): number {
 export function wordsOf(r: Reading): string {
   if (r.phase === 'pages') return r.total > 1 ? `Opening page ${Math.min(r.done + 1, r.total)} of ${r.total}` : 'Opening it'
   if (r.phase === 'pictures') return 'Cutting out the tile pictures'
+  if (r.what === 'rooms') return 'Finding the rooms, walls and floors'
+  if (r.what === 'tiles') return 'Reading the tiles'
   if (r.pages && r.per) {
     if (r.pages <= r.per) return r.pages === 1 ? 'Reading the page' : `Reading all ${r.pages} pages`
     const a = Math.min(r.done, r.total - 1) * r.per + 1
