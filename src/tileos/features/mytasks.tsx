@@ -52,6 +52,7 @@ import { roundsToday, roundsOn, roundsSkipped, skipRounds } from './rounds'
  *  text) gives each switch its own line rather than cut a word */
 import { isGc, isGcWait, isQuestion, toldGc, gcState, gcSoFar, gcWaits, gcWords, gcMessage, askLabel, askedGc, setNeedBy, openWhatsApp, startOf, GcMessageBox, GcAnswer } from './gcwait'
 import { TouchupLine, StrayLine, punchDue } from './touchups'
+import { addTouchups } from './punch'
 import { holdWords } from './common'
 import { tagOfTask, todosOf, touchupsWords, strayTouchups, TOUCH_WORDS } from './todokinds'
 import { touchNext } from './touchnext'
@@ -998,7 +999,7 @@ const teamPlateNow = (() => {
 })()
 
 /** a note someone wrote — not a line the app wrote when something happened (Created, Reminded, Moved, Done…) */
-const APP_DID = /^(\d+ touch-ups? logged|Created|Marked done$|Ordered\b|Bought\b|Reminded |Told |Needed by |No date it’s needed by|Moved to |Checked in with |Done\b|Reopened|Back to needs action|Back on |Handed (from|to) |Waiting on |Not here yet|Pinned to|Unpinned from|Repeats|Set up to repeat|Due |Emailed to |Sent (to|back to) |Asked for |Brought in from|Accepted|Logged as a problem|Set aside|Taken over|Took it over|Followed up$|Shared with|Now for |Time: |No set time$)|(follows it( now)?|stopped following|is watching it( now)?|stopped watching| can do it too| taken off it)$/
+const APP_DID = /^(\d+ (more )?touch-ups? logged|My part’s done|Still waiting|No answer|Followed up|Created|Marked done$|Ordered\b|Bought\b|Reminded |Told |Needed by |No date it’s needed by|Moved to |Checked in with |Done\b|Reopened|Back to needs action|Back on |Handed (from|to) |Waiting on |Not here yet|Pinned to|Unpinned from|Repeats|Set up to repeat|Due |Emailed to |Sent (to|back to) |Asked for |Brought in from|Accepted|Logged as a problem|Set aside|Taken over|Took it over|Followed up$|Shared with|Now for |Time: |No set time$)|(follows it( now)?|stopped following|is watching it( now)?|stopped watching| can do it too| taken off it)$/
 export const isNote = (l: { who: string; text: string; note?: boolean }) => !!l.note || (l.who !== 'system' && !APP_DID.test(l.text))
 
 /** the billing person's week: last week's progress, ready to bill (it works like installer pay) */
@@ -2178,6 +2179,28 @@ function BackPanel({ onPick }: { onPick: (iso: string) => void }) {
     </div>
   )
 }
+/** (Dec 1) one more touch-up on this same list, typed right on it: Enter adds it (and the next one can be typed) — the
+ *  same person and day as the others. Its photo: on its line's ··· once it's there */
+function AddTouchup({ taskId }: { taskId: string }) {
+  const [on, setOn] = React.useState(false)
+  const [text, setText] = React.useState('')
+  const add = () => { const v = text.trim(); if (!v) return; addTouchups(taskId, [v], { quiet: true }); setText('') }
+  if (!on) return (
+    <button type="button" onClick={() => setOn(true)} className="flex min-h-11 w-full items-center gap-2.5 border-t border-line-2 px-6 text-left text-[0.875rem] font-medium text-muted transition hover:bg-wash hover:text-brand-700 max-sm:px-4" data-touchup-add>
+      <Plus className="h-4 w-4" />Add a touch-up
+    </button>
+  )
+  return (
+    <div className="flex min-h-11 items-center gap-2.5 border-t border-line-2 px-6 py-1 max-sm:px-4" data-touchup-adding>
+      <span className="h-5 w-5 shrink-0 rounded-full border-[0.09375rem] border-[#cfc9be]" aria-hidden />
+      <input autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-label="A touch-up" placeholder="Master bath. Caulk around the tub"
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setText(''); setOn(false) } }}
+        onBlur={() => { add(); setOn(false) }}
+        className="h-10 min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-faint" data-touchup-input />
+      {text.trim() && <Button size="sm" variant="primary" onMouseDown={(e) => e.preventDefault()} onClick={add} data-touchup-save>Add</Button>}
+    </div>
+  )
+}
 /** followed up, still waiting: off the list again until the day picked */
 function followedUp(id: string, iso: string) {
   const day = pickedLabel(iso)
@@ -2368,9 +2391,9 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
       place={job ? job.name : 'Company'}
       onPlace={job ? () => s.open({ t: 'job', id: job.id }) : undefined}
       where={t.where && t.where.trim() !== job?.name && !touch.length ? t.where : undefined}
-      title={cleanTitle(t.title, job)}
+      title={touchStep?.task?.id === t.id ? touchStep.what : cleanTitle(t.title, job)}
       sub={about ? <span data-task-detail>{about}</span> : undefined}
-      edit={editable ? { title: t.title, sub: touch.length ? undefined : detail, onTitle: (v) => editTask(t.id, { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
+      edit={editable && !touch.length ? { title: t.title, sub: detail, onTitle: (v) => editTask(t.id, { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
       remove={removable ? () => { removeTask(t.id); s.closeLevel(level) } : undefined}
       /* who does it: just their circle — more than one can do it, each one's circle (the name shows when you point at
          it, and is said to a screen reader) — the same circles as everywhere, no names written out */
@@ -2413,7 +2436,7 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
     /* touch-ups: more of them at the left; the main button is their next step — pick who does them, book the return
        visit, or (he's been) all checked in one tap. Each one done, the next shows by itself */
     <>
-      {job && <Button icon={<Plus />} onClick={() => s.open({ t: 'punchnew', jobId: job.id, into: t.id })} data-touchups-add><span className="max-sm:hidden">Add touch-ups</span><span className="sm:hidden">Add</span></Button>}
+      {/* (Dec 1) more touch-ups are added right on the list above (Add a touch-up) — not in another window */}
       {right}
       {touchStep.step === 'who' ? (
         <WhoMenu pick={{ people: Array.from(new Set([...CREWS.filter((c) => !isOff(s, 'crew', c)), ...fieldPeople(s, job)])), me, current: undefined, onPick: (k) => setPunchOwner(touch.filter((p) => !p.owner && p.status !== 'verified').map((p) => p.id), k) }}
@@ -2511,6 +2534,7 @@ export function TaskModal({ id, level, ordered, follow }: { id: string; level: n
         <div className="-mx-6 mb-5 border-b border-line-2 max-sm:-mx-4" data-task-touchups>
           {(sameWho || sameDay) && <div className="flex items-center gap-2 px-6 pb-1 pt-2.5 text-[0.8125rem] text-muted max-sm:px-4" data-touchups-same>{sameWho && <><Avatar who={openTouch[0].owner!} size={18} /><span className="font-medium text-ink-2">{openTouch[0].owner === me ? 'You' : PEOPLE[openTouch[0].owner!]?.short} fixes {openTouch.length === 1 ? 'it' : 'them'}</span></>}{sameWho && sameDay && openTouch[0].due && <span aria-hidden>·</span>}{sameDay && openTouch[0].due && <span>{punchDueWords(openTouch[0])}</span>}</div>}
           {touch.map((p) => <TouchupLine key={p.id} p={p} win same={sameWho && sameDay ? { who: true, day: true } : sameWho ? { who: true } : sameDay ? { day: true } : undefined} />)}
+          {t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role) && <AddTouchup taskId={t.id} />}
         </div>
       )}
       {/* only what people wrote — what the app did (Created, Reminded, Moved…) isn't a note — newest first, right here;

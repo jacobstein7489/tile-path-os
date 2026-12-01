@@ -17,18 +17,55 @@ import { fieldPeople } from './steps-ui'
 /** a small rounded picker — the same as on a new task */
 const CHIP = 'h-8 w-auto max-w-[16.25rem] gap-1.5 rounded-full border-[#d9d3c9] pl-2.5 pr-2.5 text-[0.8125rem] font-medium text-ink-2 [&>span:nth-child(2)]:flex-initial'
 /** "Master bath — caulk the tub" → where + what; plain lines go to "To place" */
+/* a room's words: "Master bath. Caulk the tub" is the master bath's (a sentence that starts some other way isn't) */
+const ROOMISH = /\b(bath|bathroom|kitchen|lobby|foyer|laundry|mudroom|powder|hall|hallway|closet|shower|entry|entrance|basement|stairs?|bedroom|master|guest|pantry|dining|living|office|garage|porch|balcony|terrace|corridor|vestibule|elevator|bath\s*\d+)\b/i
 const split = (line: string) => {
   const m = line.match(/^\s*([^—:\-]{2,40})\s*[—:\-]\s*(.+)$/)
-  return m ? { where: m[1].trim(), text: m[2].trim() } : { where: 'To place', text: line.trim() }
+  if (m) return { where: m[1].trim(), text: m[2].trim() }
+  const d = line.match(/^\s*([^.]{2,30})\.\s+(.+)$/)
+  if (d && ROOMISH.test(d[1]) && d[1].trim().split(/\s+/).length <= 4) return { where: d[1].trim(), text: d[2].trim().replace(/^./, (c) => c.toUpperCase()) }
+  return { where: 'To place', text: line.trim() }
+}
+
+/** (Dec 1) the project's touch-ups list that's still open (the to-do carrying the ones not checked yet) — more go on
+ *  it, never a second list */
+export function openTouchList(st: { tasks: import('@/tileos/data/work').Task[]; punch: import('@/tileos/data/work').PunchItem[] }, jobId: string) {
+  return st.tasks.find((t) => t.jobId === jobId && t.state !== 'done' && st.punch.some((p) => p.taskId === t.id && p.status !== 'verified'))
+}
+/** more touch-ups on a list that's there: the same to-do, the same person and day as the others on it. Their ids */
+export function addTouchups(taskId: string, texts: string[], o: { owner?: PersonKey; due?: string; quiet?: boolean } = {}): string[] {
+  const s = useStore.getState()
+  const t0 = s.tasks.find((x) => x.id === taskId)
+  if (!t0) return []
+  const open = s.punch.filter((p) => p.taskId === taskId && p.status !== 'verified')
+  const owner = 'owner' in o ? o.owner : open.find((p) => p.owner)?.owner
+  const due = o.due || open.find((p) => p.due)?.due
+  const me = meOf(s.role)
+  const items = texts.map((x) => x.trim()).filter(Boolean).map(split)
+  const stamp = Date.now()
+  const ids = items.map((_, i) => `pu${stamp}${i}`)
+  if (!items.length) return []
+  s.commit((st) => {
+    items.forEach((it, i) => st.punch.push({ id: ids[i], jobId: t0.jobId, text: it.text, where: it.where, owner, status: 'open', ...(due ? { due } : {}), taskId }))
+    const t = st.tasks.find((x) => x.id === taskId)
+    if (t) {
+      t.detail = [t.detail, ...items.map((it) => `• ${it.where !== 'To place' ? it.where + ' · ' : ''}${it.text}`)].filter(Boolean).join('\n')
+      ;(t.log ||= []).push({ date: NOW, who: me, text: `${items.length} more touch-up${items.length > 1 ? 's' : ''} logged` })
+    }
+    addHist(st, t0.jobId, { who: me, kind: 'field', title: `${items.length} more touch-up${items.length > 1 ? 's' : ''} logged`, detail: owner ? PEOPLE[owner].name : 'Who does them not decided yet' })
+  }, o.quiet ? undefined : `${items.length} touch-up${items.length > 1 ? 's' : ''} added`, o.quiet ? { undo: false } : { sub: 'On the same list.', close: true })
+  return ids
 }
 
 type Line = { id: number; text: string; files: File[] }
 export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; /** more for a list that's already there: they join it (its to-do, its window) — not a second list */ into?: string; level: number }) {
   const s = useStore()
-  const list = into ? s.tasks.find((t) => t.id === into && t.state !== 'done') : undefined
-  const listOpen = list ? s.punch.filter((p) => p.taskId === list.id && p.status !== 'verified') : []
   const [jobId, setJobId] = React.useState(jobId0 || '')
   const job = s.jobs[jobId]
+  /* (Dec 1) the project already has a touch-ups list open: these join it — the same to-do, the same window — whether
+     they came from the list's own window or from + New */
+  const list = into ? s.tasks.find((t) => t.id === into && t.state !== 'done') : jobId ? openTouchList(s, jobId) : undefined
+  const listOpen = list ? s.punch.filter((p) => p.taskId === list.id && p.status !== 'verified') : []
   /* one line per touch-up — each with its own photos; it starts with one, Enter (or Another one) adds the next */
   const [rows, setRows] = React.useState<Line[]>([{ id: 1, text: '', files: [] }])
   const next = React.useRef(2)
@@ -73,17 +110,10 @@ export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; 
         if (recs.length) useStore.getState().commit((st) => { const x = st.punch.find((y) => y.id === ids[i]); if (x) x.media = [...(x.media || []), ...recs.map((r) => r.id)] })
       }
     }
-    /* more for the list that's there: on the same list — the same to-do, the same window */
+    /* more for the list that's there: on the same list — the same to-do, the same window, its person and day */
     if (list) {
-      s.commit((st) => {
-        items.forEach((it, i) => st.punch.push({ id: ids[i], jobId, text: it.text, where: it.where, owner, status: 'open', due, taskId: list.id }))
-        const t = st.tasks.find((x) => x.id === list.id)
-        if (t) {
-          t.detail = [t.detail, ...items.map((it) => `• ${it.where !== 'To place' ? it.where + ' · ' : ''}${it.text}`)].filter(Boolean).join('\n')
-          ;(t.log ||= []).push({ date: NOW, who: me, text: `${items.length} more touch-up${items.length > 1 ? 's' : ''} logged` })
-        }
-        addHist(st, jobId, { who: me, kind: 'field', title: `${items.length} more touch-up${items.length > 1 ? 's' : ''} logged`, detail: owner ? PEOPLE[owner].name : 'Who does them not decided yet' })
-      }, `${items.length} touch-up${items.length > 1 ? 's' : ''} added`, { sub: 'On the same list.', close: true })
+      const got = addTouchups(list.id, filled.map((r) => r.text))
+      got.forEach((id, i) => { ids[i] = id })
       await photos()
       return
     }
@@ -118,9 +148,9 @@ export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; 
       bodyClass="px-6 py-5 max-sm:px-4"
       footer={
         <>
-          <span className="min-w-0 text-[0.8125rem] text-muted max-sm:hidden">{who === 'none' ? 'Not decided yet: it goes on your Today to pick' : PEOPLE[who]?.crew ? `${PEOPLE[who].short}’s crew sees them on the phone · ${PEOPLE[checker].short} checks` : filled.length ? `${filled.length} on the list` : 'Enter adds the next one'}</span>
+          <span className="min-w-0 text-[0.8125rem] text-muted max-sm:hidden" data-punch-says>{list ? `On the project’s list with the ${listOpen.length} there` : who === 'none' ? 'Not decided yet: it goes on your Today to pick' : PEOPLE[who]?.crew ? `${PEOPLE[who].short}’s crew sees them on the phone · ${PEOPLE[checker].short} checks` : filled.length ? `${filled.length} on the list` : 'Enter adds the next one'}</span>
           <div className="ml-auto" aria-hidden />
-          <Button variant="primary" icon={<Sparkles />} disabled={!jobId || !filled.length} onClick={save}>Log {filled.length || ''} touch-up{filled.length === 1 ? '' : 's'}</Button>
+          <Button variant="primary" icon={list ? <Plus /> : <Sparkles />} disabled={!jobId || !filled.length} onClick={save} data-punch-save>{list ? `Add ${filled.length > 1 ? filled.length + ' ' : ''}to the list` : `Log ${filled.length || ''} touch-up${filled.length === 1 ? '' : 's'}`}</Button>
         </>
       }
     >
@@ -153,12 +183,13 @@ export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; 
       </FormRow>
       {/* (Nov 28) filled in for you, one line under the list: who does them and by when, a tap each to change (who
           checks them: the project's site manager — changed in the list itself, if ever) */}
-      <FormDetails>
+      {/* joining the project's list: its person and day are the list's — nothing to pick */}
+      {!list && <FormDetails>
         <SearchSelect label="Who does them" value={who} onChange={(k) => setWho(k as PersonKey | 'none')} options={[{ key: 'none', label: 'Not decided yet', hint: 'On your Today to pick', lead: <span className="inline-flex h-[1.375rem] w-[1.375rem] rounded-full border border-dashed border-[#bdb6aa]" /> }, ...CREWS.filter((c) => !isOff(s, 'crew', c)).sort((a, b) => Number(b === crew0) - Number(a === crew0)).map((c) => ({ key: c, label: PEOPLE[c].name, hint: c === crew0 ? 'The installer on this project' : 'Installer', lead: <Avatar who={c} size={22} /> })), ...checkers.map((p) => ({ key: p, label: PEOPLE[p].name, hint: PEOPLE[p].roleLabel, lead: <Avatar who={p} size={22} /> }))]} width={280}
           trigger={<button type="button" aria-label="Who does them" className={PILL} data-punch-who>{who === 'none' ? <><span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 rounded-full border border-dashed border-[#bdb6aa]" /><span>Who does them</span></> : <><Avatar who={who} size={22} /><span className="sr-only">{PEOPLE[who]?.name}</span></>}</button>} />
         <SearchSelect label="Done by" value={due} onChange={setDue} options={['Today', 'Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon', 'In 2 weeks'].map((d) => ({ key: d, label: `By ${d === 'Today' || d === 'Tomorrow' ? d.toLowerCase() : d}` }))} search={false} width={220}
           trigger={<button type="button" aria-label="Done by" className={PILL} data-punch-due><CalendarDays /><span>By {due === 'Today' || due === 'Tomorrow' ? due.toLowerCase() : due}</span></button>} />
-      </FormDetails>
+      </FormDetails>}
     </Modal>
   )
 }

@@ -79,7 +79,10 @@ export function Modal({
   const stacked = level > 0
   /* the close button on the head's own line (a phone): asked for, or a form's head (it asks by itself) */
   const inline = (!!inlineClose || (React.isValidElement(header) && !!(header.type as { inlineClose?: boolean })?.inlineClose)) && !stacked
-  const { hidden, noShade, side } = useWinStack(level, size, sideAsked)
+  const { hidden, noShade } = useWinStack(level, size, sideAsked)
+  /* (Dec 1) every window in the middle of the screen, as tall as what's in it — the same wherever it's opened from
+     (Today, a project, a list) — never a panel or a card off to the right */
+  const side = false as boolean
   /* a phone: pull the window down by its top to close it — like any app */
   const sheet = React.useRef<HTMLDivElement | null>(null)
   const drag = React.useRef<{ y0: number; dy: number } | null>(null)

@@ -22,6 +22,7 @@ import { curRev, revTotal, type Estimate } from '@/tileos/data/estimates'
 import { timeLabel } from '@/tileos/data/calendar'
 import { TODAY, NOW, labelFromIso, isoFromLabel, md } from '@/tileos/lib/today'
 import { isGettingReady, stepsFor, stepCounts, takesTile, realOwner, SITE_CHECKS, type StepView } from '../steps'
+import { touchNext } from '../touchnext'
 import { StepIcon } from '../steps-ui'
 import { openStep, todoOf } from '../stepwin'
 import { installerOf } from '../upcoming'
@@ -192,11 +193,16 @@ export function todoRows(s: Store, job: Job, setTab: SetTab): TodoRow[] {
     const waits = doing.filter((p) => /^waiting/i.test(p.note || '')).length
     const iso = isoFromLabel(listTask?.due)
     const w = iso ? dueWords(iso) : { when: '', late: false }
+    /* (Dec 1) the same line as on Today — its next step in its own words ("Book the return visit · 2 touch-ups") — and
+       the same window when it's tapped (the list's own to-do: its touch-ups, Add a touch-up, its next step) */
+    const tn = touchNext(s, job)
+    const win = tn?.task || listTask
     rows.push({
-      key: 'touchups', group: turn(who, false, false), mark: { kind: 'task', waiting: false },
-      title: `Touch-ups · ${doing.length ? `${doing.length} to do` : `${pun.length} to check`}`,
-      note: [doing.slice(0, 2).map((p) => p.text).join(' · ') + (doing.length > 2 ? ' …' : ''), pun.length > doing.length && doing.length ? `${pun.length - doing.length} to check` : '', waits ? `${waits} waiting` : ''].filter(Boolean).join(' · '),
-      who, when: w.when, late: w.late, run: () => s.open({ t: 'touchups', jobId: job.id }),
+      key: 'touchups', group: turn(tn?.who ? realOwner(s, tn.who) : who, false, false), mark: { kind: 'task', waiting: false },
+      title: tn?.what || `${doing.length || pun.length} touch-ups`,
+      note: waits ? `${waits} waiting` : undefined,
+      who: tn?.who ? realOwner(s, tn.who) : who, when: tn?.when || w.when, late: tn?.late ?? w.late,
+      run: () => (win ? s.open({ t: 'task', id: win.id }) : s.open({ t: 'touchups', jobId: job.id })),
     })
   }
   lines.forEach((l) => {
