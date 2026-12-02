@@ -36,10 +36,11 @@ export const PIC_SM = 44
 
 /** the slim bar over a paper list: what it is (or the switch) on the left, its buttons on the right — a phone: the
  *  buttons two by two under it, each as wide as its half */
-export function PaperBar({ lead, children, className, mark, buttonsMark }: { lead?: React.ReactNode; children?: React.ReactNode; className?: string; /** its mark for the checks */ mark?: string; buttonsMark?: string }) {
+export function PaperBar({ lead, search, children, className, mark, buttonsMark }: { lead?: React.ReactNode; /** (Dec 2) its search box, after what it is (a phone: the whole width) */ search?: React.ReactNode; children?: React.ReactNode; className?: string; /** its mark for the checks */ mark?: string; buttonsMark?: string }) {
   return (
     <div className={cn('mb-3 flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-2', className)} {...(mark ? { [mark]: '' } : {})}>
       {lead}
+      {search && <span className="min-w-0 max-sm:w-full">{search}</span>}
       {children && (
         /* a phone: two to a row, every one whole (nothing cut off) — the page puts the rare ones in its ··· */
         <span className="ml-auto flex shrink-0 items-center gap-2 max-sm:ml-0 max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>*]:w-full max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 max-sm:[&_button]:h-10" {...(buttonsMark ? { [buttonsMark]: '' } : {})}>

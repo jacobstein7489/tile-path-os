@@ -35,6 +35,7 @@ import {
   tileStoreOf,
 } from '../tiles'
 import { EdgePicker } from '../metalpick'
+import { removeLine, lineStarted } from '../scopebuild'
 import { PatternPic, PatternPick } from '../patternpic'
 import { TilePicker } from '../tilepick'
 
@@ -336,6 +337,21 @@ function Row({ label, children, hint }: { label: string; children: React.ReactNo
 const opts = (list: string[], cur?: string) => [...(cur && !list.some((x) => x.toLowerCase() === cur.toLowerCase()) ? [cur] : []), ...list].map((x) => ({ key: x, label: x }))
 const findOpt = (list: string[], v: string) => list.find((x) => x.toLowerCase() === v.toLowerCase()) || v
 
+/** take a wall or floor off its room: one tap — started already (the crew marked some of it), it says so first and
+ *  asks once more */
+function TakeOff({ started, pct, what, onGo }: { started: boolean; pct: number; what: string; onGo: () => void }) {
+  const [sure, setSure] = React.useState(false)
+  if (sure) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.84375rem]" data-take-off-sure>
+        <span className="text-muted">{started ? `${pct}% of it is marked done. That goes too.` : `Take the ${what.toLowerCase()} off?`}</span>
+        <button type="button" onClick={onGo} className="font-semibold text-bad-600 hover:underline" data-take-off-yes>Yes, take it off</button>
+        <button type="button" onClick={() => setSure(false)} className="font-semibold text-muted hover:text-ink">Keep it</button>
+      </span>
+    )
+  }
+  return <button type="button" onClick={() => (started ? setSure(true) : onGo())} className="inline-flex items-center gap-1.5 text-[0.84375rem] font-semibold text-muted hover:text-bad-600" data-take-off><Trash2 className="h-4 w-4" />Take it off</button>
+}
 export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; room: string; surface: string; level: number }) {
   const s = useStore()
   const job = s.jobs[jobId]
@@ -394,6 +410,8 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
     })
   const tiles = tilesOf(jobId)
   const lock = scopeLock(s, jobId)
+  /* (Dec 2) take it off the room — it isn't on this job. Started already: said first, then one more tap */
+  const started = lineStarted(x)
   return (
     <Modal
       level={level}
@@ -403,6 +421,7 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
       sub={`${job.name}${r.floor ? ` · ${r.floor}` : ''}${x.sf ? ` · ${x.sf} SF` : ''}`}
       footer={
         <>
+          {lock.canEdit && <TakeOff started={started} pct={surfacePct(x)} what={surface} onGo={() => { removeLine(jobId, room, surface, { anyway: true }); s.close() }} />}
           {x.state !== 'done' && (
             <button onClick={() => s.swap({ t: 'sitechange', jobId, room, surface })} className="inline-flex items-center gap-1.5 text-[0.84375rem] font-semibold text-muted hover:text-ink max-sm:hidden"><ArrowLeftRight className="h-4 w-4" />Client wants a change</button>
           )}

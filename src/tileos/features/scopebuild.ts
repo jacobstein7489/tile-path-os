@@ -72,13 +72,15 @@ export function addLine(jobId: string, room: string, key: string) {
     addHist(s, jobId, { who: me(), kind: 'setup', title: `${room} · ${name.toLowerCase()} added` })
   })
 }
-/** untick a wall or floor — only while it hasn't been started */
-export function removeLine(jobId: string, room: string, name: string) {
+/** untick a wall or floor — only while it hasn't been started. (Dec 2) Taken off from its own window (Take it off), a
+ *  started one goes too once you say so: it was never part of this job (its progress goes with it; Undo brings it
+ *  back) */
+export function removeLine(jobId: string, room: string, name: string, o: { anyway?: boolean } = {}) {
   S().commit((s) => {
     const r = s.rooms[jobId]?.find((x) => x.name === room)
     const x = r?.surfaces.find((y) => y.name === name)
-    if (!r || !x || lineStarted(x)) return
+    if (!r || !x || (lineStarted(x) && !o.anyway)) return
     r.surfaces = r.surfaces.filter((y) => y !== x)
     addHist(s, jobId, { who: me(), kind: 'setup', title: `${room} · ${name.toLowerCase()} taken off` })
-  })
+  }, o.anyway ? `${name} taken off ${room}` : undefined)
 }

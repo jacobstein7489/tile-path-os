@@ -42,7 +42,7 @@ import { edgeWords, parseMetal, finishOf, profileOf, edgeKind } from '@/tileos/d
 import { isWall } from '../heights'
 import { detailsOf, setRoomDetails, surfaceDetailLines, edgeShort } from '../roomdetails'
 import { PaperPanel, usePaperPicker, usePaperReview } from '../paperread'
-import { ScopeStart } from './scope-tab'
+import { ScopeStart, scopeMatches } from './scope-tab'
 import { RoomMenu, RoomLines, ScopeAreaAdder } from '../roomedit'
 import { tickSurface, isTiled, isGrouted, partPct } from '../progress'
 
@@ -162,20 +162,20 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
   const canEdit = scopeLock(s, job.id).canEdit
   /* a change to the scope goes through a change order — started here, whether or not there are any yet */
   const canChange = s.role !== 'accounting' && s.role !== 'client'
-  const groups = floorsOf(rooms.map((r) => r.room))
-  const floors = groups.length > 1 || (groups[0] && groups[0].floor !== 'Rooms')
   const viewOf = (name: string) => rooms.find((r) => r.room.name === name)!
-  /* a short list of rooms: each one a line with where it's up to — open one to see (and tick) its walls and floors.
-     A few rooms: all open. More: the rooms the crew is working in open by themselves (a stopped one too — its problem
-     shows), the rest one line each. Which are open is kept for next time (on this computer or phone) */
-  const openKey = `tileos-scope-open:${job.id}`
-  const [opened, setOpened] = React.useState<string[] | 'all'>(() => {
-    try { const v = localStorage.getItem(openKey); if (v) return v === 'all' ? 'all' : (JSON.parse(v) as string[]) } catch { /* none kept */ }
-    return rooms.length > 4 ? rooms.filter((r) => r.state === 'installing' || r.state === 'stopped').map((r) => r.room.name) : 'all'
-  })
-  const keepOpen = (v: string[] | 'all') => { setOpened(v); try { localStorage.setItem(openKey, v === 'all' ? 'all' : JSON.stringify(v)) } catch { /* not kept */ } }
-  const isOpen = (name: string) => opened === 'all' || opened.includes(name)
+  /* (Dec 2) one rule, every time: each room starts as one line with where it's up to — tap it to open its walls and
+     floors; Open all opens every one. A search opens what it finds. Nothing opens by itself, nothing is kept */
+  const [opened, setOpened] = React.useState<string[] | 'all'>([])
+  const keepOpen = (v: string[] | 'all') => setOpened(v)
+  /* (Dec 2) the search, the same as the tile's: a room, a wall, a tile, a grout — what it finds stays, open */
+  const [q, setQ] = React.useState('')
+  const hits = scopeMatches(job.id, rooms.map((r) => r.room), q)
+  const lineHit = (room: string, x: string) => !hits || hits.lines.has(`${room}|${x}`)
+  const shown = hits ? rooms.filter((r) => r.room.surfaces.some((x) => lineHit(r.room.name, x.name))) : rooms
+  const isOpen = (name: string) => !!hits || opened === 'all' || opened.includes(name)
   const allOpen = rooms.every((r) => isOpen(r.room.name))
+  const groups = floorsOf(shown.map((r) => r.room))
+  const floors = groups.length > 1 || (groups[0] && groups[0].floor !== 'Rooms')
   const toggleRoom = (name: string) => { const list = opened === 'all' ? rooms.map((r) => r.room.name) : opened; keepOpen(list.includes(name) ? list.filter((n) => n !== name) : [...list, name]) }
   /* the room whose walls and floors are being ticked, and the room a note is being added to (both from its ···) */
   const [lines, setLines] = React.useState<string | null>(null)
@@ -218,8 +218,14 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
               {/* installing: when the last daily update came */}
               {inField && <span data-scope-last-update> · {last ? <>Last daily update <b className="font-semibold text-ink-2">{last.date}</b> · {last.who === meOf(s.role) ? 'you' : firstName(last.who)}</> : 'No daily update yet'}</span>}
               {/* every room open, or just their lines */}
-              {rooms.length > 1 && <button type="button" onClick={() => keepOpen(allOpen ? [] : 'all')} className="ml-2 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.8125rem] font-semibold text-brand-700 hover:bg-brand-50" data-scope-openall={allOpen ? 'open' : 'closed'}>{allOpen ? 'Close all' : 'Open all'}</button>}
+              {rooms.length > 1 && !hits && <button type="button" onClick={() => keepOpen(allOpen ? [] : 'all')} className="ml-2 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.8125rem] font-semibold text-brand-700 hover:bg-brand-50" data-scope-openall={allOpen ? 'open' : 'closed'}>{allOpen ? 'Close all' : 'Open all'}</button>}
             </span>
+          }
+          search={
+            <label className="relative block w-[10rem] max-sm:w-full">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" title="A room, a wall or floor, a tile, a grout" aria-label="Search the scope of work" data-scope-search className="h-9 w-full rounded-full border border-line bg-white pl-8 pr-3 text-[0.8125rem] text-ink outline-none transition placeholder:text-faint focus:border-brand-400 focus:ring-2 focus:ring-brand-100 max-md:h-11 max-md:text-[0.9375rem]" />
+            </label>
           }
         >
           {/* the quick way to change it: say what changed — it shows the changes to OK first */}
@@ -245,7 +251,8 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
       {/* building it by hand: the first room goes on, and it's built on from here (a room added by hand opens with its
           walls and floors to tick) */}
       {!rooms.length && <ScopeStart job={job} onAdded={(room) => { setLines(room); if (opened !== 'all') keepOpen([...opened, room]) }} />}
-      {rooms.length > 0 && !checking && (
+      {hits && !shown.length && <div className="rounded-[0.875rem] border border-line bg-white px-5 py-4 text-[0.875rem] text-muted max-sm:px-3" data-scope-nothing>Nothing on {job.name} matches “{q.trim()}”. Try a room, a wall or floor, or a tile number.</div>}
+      {shown.length > 0 && !checking && (
         <div data-paper className={PAPER}>
           {groups.map((g) => (
             <section key={g.floor} data-floor={g.floor} className="[&+&]:border-t [&+&]:border-line">
@@ -264,6 +271,7 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
                   onTicking={(o) => { setLines(o ? room.name : null); if (o && !isOpen(room.name)) toggleRoom(room.name) }}
                   open={isOpen(room.name) || lines === room.name || adding === room.name}
                   onToggle={() => toggleRoom(room.name)}
+                  only={hits ? (name) => lineHit(room.name, name) : undefined}
                   adding={adding === room.name}
                   onAdding={(o) => setAdding(o ? room.name : null)}
                 />
@@ -273,7 +281,7 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
         </div>
       )}
       {/* one more room — the same box as on an estimate */}
-      {rooms.length > 0 && canEdit && !checking && <div className="mt-4"><ScopeAreaAdder jobId={job.id} onAdded={(room) => { setLines(room); if (opened !== 'all') keepOpen([...opened, room]) }} /></div>}
+      {rooms.length > 0 && canEdit && !checking && !hits && <div className="mt-4"><ScopeAreaAdder jobId={job.id} onAdded={(room) => { setLines(room); if (opened !== 'all') keepOpen([...opened, room]) }} /></div>}
       <ChangeOrders job={job} />
     </section>
   )
@@ -342,8 +350,9 @@ const LINE_GRID_TICKS = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.5fr)_minmax(0,1
 
 /** one room, always open: its band (tap it for the room — its daily log and photos), then each wall and floor in plain
  *  words, with its tile's picture. Its notes (a niche, a saddle — what isn't a wall or floor) under them. */
-function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTicking, adding, onAdding, open, onToggle }: {
+function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTicking, adding, onAdding, open, onToggle, only }: {
   job: Job; room: Room; view: RoomView; inField: boolean; canEdit: boolean; first: boolean
+  /** a search: only the walls and floors it found */ only?: (surface: string) => boolean
   /** its walls and floors being ticked (from its ···) */ ticking: boolean; onTicking: (o: boolean) => void
   /** a note being added (from its ···) */ adding: boolean; onAdding: (o: boolean) => void
   /** its walls and floors shown — tap the room's line to open or close it */ open: boolean; onToggle: () => void
@@ -385,7 +394,7 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
       {/* each wall and floor in plain words — tap it to change it; the crew on it: its ticks */}
       {open && (
       <div data-room-body>
-        {room.surfaces.map((x) => {
+        {room.surfaces.filter((x) => !only || only(x.name)).map((x) => {
           const takes = takesTile(x.name)
           const walls = isWall(x.name) && x.walls ? x.walls.replace(/^The /, '') : ''
           const doing = doingOf(x)
@@ -447,18 +456,19 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
 /** a wall's or floor's ticks: the tile is in, the grout is done — and Later (a niche waiting on its shelf). One tap each,
  *  nothing pops up; tap again to take it back. Each one the same width on every line, so they stand in straight
  *  columns down the room (a line that's grouted keeps Later's place empty) */
-const TICK_W = { tile: 'w-[7.5rem]', grout: 'w-[6.75rem]', later: 'w-[4.5rem]' }
+/* (Dec 2) three plain ticks, no pills: a small square and its word — green once it's done; Later a quiet gray */
+const TICK_W = { tile: 'w-[6.75rem]', grout: 'w-[6.5rem]', later: 'w-[5rem]' }
 function LineTicks({ job, room, x }: { job: Job; room: string; x: Surface }) {
   const tiled = isTiled(x)
   const grouted = isGrouted(x)
   const part = partPct(x)
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
-  const tick = (on: boolean, label: string, part2: 'tile' | 'grout', extra?: string) => (
-    <button type="button" onClick={(e) => { stop(e); tickSurface(job.id, room, x.name, part2) }} onKeyDown={stop} aria-pressed={on} aria-label={`${label} · ${x.name}`}
-      className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border pl-1.5 pr-2.5 text-[0.84375rem] font-semibold transition', TICK_W[part2], on ? 'border-[#2c8a5b] bg-[#eef7f1] text-[#226b47]' : 'border-line bg-white text-ink-2 hover:border-[#c9c2b6] hover:bg-wash')}
+  const tick = (on: boolean, label: string, part2: 'tile' | 'grout' | 'later', extra?: string, title?: string) => (
+    <button type="button" onClick={(e) => { stop(e); tickSurface(job.id, room, x.name, part2) }} onKeyDown={stop} aria-pressed={on} aria-label={`${label} · ${x.name}`} title={title}
+      className={cn('inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-1.5 text-[0.875rem] transition hover:bg-wash', TICK_W[part2], on ? 'font-medium text-ink' : 'text-ink-2')}
       data-tick={part2} data-tick-on={on ? '' : undefined}>
-      <span className={cn('inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full', on ? 'bg-[#2c8a5b] text-white' : 'border-[0.09375rem] border-[#cfc9be]')}>{on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
-      <span className="min-w-0 truncate">{label}{extra && <span className="font-medium text-muted">{extra}</span>}</span>
+      <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] border-[1.5px] transition', on ? (part2 === 'later' ? 'border-[#8a867e] bg-[#8a867e] text-white' : 'border-[#2c8a5b] bg-[#2c8a5b] text-white') : 'border-[#c9c2b6] bg-white')}>{on && <Check className="h-3 w-3" strokeWidth={3.2} />}</span>
+      <span className="min-w-0 truncate">{label}{extra && <span className="font-normal text-muted">{extra}</span>}</span>
     </button>
   )
   return (
@@ -466,10 +476,7 @@ function LineTicks({ job, room, x }: { job: Job; room: string; x: Surface }) {
       {/* done marks, in the past tense: the tile is in, the grout is done (not "is there a tile, a grout") */}
       {tick(tiled, 'Tiled', 'tile', part ? ` ${part}%` : undefined)}
       {tick(grouted, 'Grouted', 'grout')}
-      {!grouted ? (
-        <button type="button" onClick={(e) => { stop(e); tickSurface(job.id, room, x.name, 'later') }} onKeyDown={stop} aria-pressed={!!x.later} title="Leave it for later. It doesn’t hold the room up"
-          className={cn('inline-flex h-9 shrink-0 items-center justify-center rounded-full border text-[0.84375rem] font-semibold transition', TICK_W.later, x.later ? 'border-warn-300 bg-warn-50 text-warn-700' : 'border-dashed border-[#d9d3c9] bg-white text-muted hover:border-[#c9c2b6] hover:bg-wash hover:text-ink')} data-tick="later" data-tick-on={x.later ? '' : undefined}>Later</button>
-      ) : <span className={cn('shrink-0', TICK_W.later)} aria-hidden />}
+      {!grouted ? tick(!!x.later, 'Later', 'later', undefined, 'Leave it for later. It doesn’t hold the room up') : <span className={cn('shrink-0', TICK_W.later)} aria-hidden />}
     </>
   )
 }

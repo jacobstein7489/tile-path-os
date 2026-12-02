@@ -96,8 +96,9 @@ const msgTime = (m: Msg) => dayMs((m.date === NOW ? TODAY : isoFromLabel(m.date)
 /** when a message was sent, as a number — the inbox puts the newest conversation on top */
 export const lastAt = (m: Msg) => msgTime(m)
 const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-/** when a notice happened, from its id (made with the clock) or its words ("1h ago", "10:05 AM", "Sun", "Oct 12") */
-function noticeTime(n: Notice, k: number): number {
+/** when a notice happened, from its id (made with the clock) or its words ("1h ago", "10:05 AM", "Sun", "Oct 12") — the
+ *  inbox puts it among the conversations by it */
+export function noticeTime(n: Notice, k: number): number {
   const ts = n.id.match(/(\d{13})/)
   if (ts) { const d = new Date(Number(ts[1])); return dayMs(TODAY) + (d.getHours() * 60 + d.getMinutes()) * 60_000 }
   const w = n.when.trim().toLowerCase()

@@ -43,11 +43,10 @@ const num = (n?: number) => (n ? n.toLocaleString('en-US') : '')
 const EXACT = new Set(['m-liner', 'm-jolly', 'm-trim', 'm-edge'])
 
 /* ---------------- tile ---------------- */
-/* The tile, room by room — the same rooms, in the same order, as the scope of work: each room's band, then each tile in
- * it: its picture and name, where in the room (the floor, the shower walls), how many square feet there, and where it's
- * at (here, coming, not ordered — tap it for what to do), and the other rooms it's used in (as the paperwork says it). A
- * tile on no wall or floor yet is said at the end. The rooms' bands the same as the scope's: the name in bold capitals.
- * On top, staying there as you scroll: the tile store (every tile PO goes there), Order more tile, and Tile came in. */
+/* (Dec 2) The tile, each tile once — room by room is the Scope of work's (what goes where); here it's what has to come
+ * to the job: its picture and name, where it goes (each room and its walls and floors, in the scope's order), how many
+ * square feet in all, and where it's at (here, coming, not ordered — tap it for what to do). A tile on no wall or floor
+ * yet is said at the end. On top: a search, Order more tile, and Tile came in. */
 const TROW = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_6rem_15rem] items-center gap-x-6 max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-x-3'
 export function TileOrders({ job, onScope, simple, lead }: { job: Job; onScope: () => void; simple?: boolean; /** what goes on the left of the bar on top (the switch) */ lead?: React.ReactNode }) {
   const s = useStore()
@@ -59,10 +58,9 @@ export function TileOrders({ job, onScope, simple, lead }: { job: Job; onScope: 
   const ws = q.toLowerCase().split(/\s+/).filter(Boolean)
   const roomsOfTag = (tag: string) => rooms.filter((r) => r.surfaces.some((x) => hasTile(x, tag))).map((r) => r.name)
   const tags = ws.length ? all.filter((tag) => { const t = tileOf(job.id, tag); const hay = [tag, t?.name, t?.size, t?.supplier, t?.grout && GROUTS[t.grout]?.name, ...roomsOfTag(tag)].filter(Boolean).join(' ').toLowerCase(); return ws.every((w) => hay.includes(w)) }) : all
-  /* each room, the tiles in it (the ones a search keeps) — floor by floor, in the scope's order */
-  const usesOf = (r: Room) => tags.flatMap((tag) => { const xs = r.surfaces.filter((x) => hasTile(x, tag)); return xs.length ? [{ tag, xs }] : [] })
-  const groups = floorsOf(rooms.filter((r) => usesOf(r).length))
-  const floors = groups.length > 1 || (!!groups[0] && groups[0].floor !== 'Rooms')
+  /* each tile once, in the order the scope meets them (floor by floor, room by room) — the ones a search keeps */
+  const order = floorsOf(rooms).flatMap((g) => g.rooms).flatMap((r) => r.surfaces.flatMap((x) => tags.filter((tag) => hasTile(x, tag))))
+  const used = Array.from(new Set(order))
   const unused = tags.filter((tag) => !rooms.some((r) => r.surfaces.some((x) => hasTile(x, tag))))
   return (
     <>
@@ -83,30 +81,12 @@ export function TileOrders({ job, onScope, simple, lead }: { job: Job; onScope: 
         </>}
       </PaperBar>
       <div className={PAPER} data-tile-list>
-        {tags.length > 0 && <div className={cn(HEAD_ROW, TROW, 'sticky top-0 z-[6] px-5 max-lg:hidden')} data-tile-cols><span>Tile</span><span>Where in the room</span><span className="text-right">SF</span><span className="text-right">Where it’s at</span></div>}
-        {groups.map((fg) => (
-          <section key={fg.floor} data-floor={fg.floor} className="[&+&]:border-t [&+&]:border-line">
-            {/* each floor in the scope's dark green band */}
-            {floors && <FloorBand floor={fg.floor} rooms={fg.rooms.length} />}
-            {fg.rooms.map((r, i) => {
-              const uses = usesOf(r)
-              return (
-                <section key={r.name} data-tile-room-group={r.name}>
-                  {/* the room's band — the same as on the scope of work: its name in bold capitals; it stays under the
-                      column names while its tiles go by */}
-                  <div className={cn(ROOM_BAND, 'px-5 max-sm:px-3 lg:sticky lg:top-10 lg:z-[4]', (i > 0 || !floors) && 'border-t border-line')} style={{ background: ROOM_GRAY }} data-band data-tile-room-band>
-                    <b className={cn(ROOM_NAME, 'min-w-0 truncate')}>{r.name}</b>
-                    <span className="text-[#555] tnum">{uses.length}</span>
-                  </div>
-                  {uses.map((u) => <TileLine key={u.tag} job={job} tag={u.tag} xs={u.xs} room={r.name} simple={simple} />)}
-                </section>
-              )
-            })}
-          </section>
-        ))}
+        {tags.length > 0 && <div className={cn(HEAD_ROW, TROW, 'sticky top-0 z-[6] px-5 max-lg:hidden')} data-tile-cols><span>Tile</span><span>Where it goes</span><span className="text-right">SF</span><span className="text-right">Where it’s at</span></div>}
+        {/* each tile once — where it goes says the rooms */}
+        {used.map((tag, i) => <TileLine key={tag} job={job} tag={tag} xs={rooms.flatMap((r) => r.surfaces.filter((x) => hasTile(x, tag)))} first={i === 0} simple={simple} />)}
         {unused.length > 0 && (
           <section data-tile-room-group="">
-            <div className={cn(ROOM_BAND, 'border-t border-line px-5 max-sm:px-3')} style={{ background: ROOM_GRAY }} data-band data-tile-room-band><b className={cn(ROOM_NAME, 'min-w-0 truncate text-warn-700')}>Not on a wall or floor yet</b><span className="text-[#555] tnum">{unused.length}</span></div>
+            <div className={cn(ROOM_BAND, 'border-t border-line px-5 max-sm:px-3')} style={{ background: ROOM_GRAY }} data-band data-tile-room-band><b className={cn(ROOM_NAME, 'min-w-0 truncate')}>Not on a wall or floor yet</b><span className="text-[#555] tnum">{unused.length}</span></div>
             {unused.map((tag) => <TileLine key={tag} job={job} tag={tag} xs={[]} simple={simple} />)}
           </section>
         )}
@@ -126,7 +106,7 @@ export function TileOrders({ job, onScope, simple, lead }: { job: Job; onScope: 
 const roomWords = (n: string) => (/[a-z]/.test(n) ? n : n.toLowerCase().replace(/(^|[\s/(-])([a-z])/g, (_, a: string, c: string) => a + c.toUpperCase()))
 /** one tile in a room: its picture and name, where in the room, its square feet there, the other rooms it's used in —
  *  and where it's at (tap it for what to do: it came in, it was ordered, settle the count, order more of it) */
-function TileLine({ job, tag, xs, room, simple }: { job: Job; tag: string; xs: import('@/tileos/data/jobs').Surface[]; room?: string; simple?: boolean }) {
+function TileLine({ job, tag, xs, room, simple, first }: { job: Job; tag: string; xs: import('@/tileos/data/jobs').Surface[]; room?: string; simple?: boolean; /** the list's first line (no line over it) */ first?: boolean }) {
   const s = useStore()
   const rooms = s.rooms[job.id] || []
   const t = tileOf(job.id, tag)
@@ -142,6 +122,9 @@ function TileLine({ job, tag, xs, room, simple }: { job: Job; tag: string; xs: i
   /* the other rooms it's used in — as the paperwork says it ("Also used in") */
   const others = room ? Array.from(new Set(uses.filter((u) => u.room !== room).map((u) => roomWords(u.room)))) : []
   const also = others.length ? `also used in ${others.join(', ')}` : ''
+  /* (Dec 2) each tile once: where it goes — each room, and its walls and floors ("Powder Room: floor, accent wall") */
+  const byRoom = !room && xs.length ? Array.from(new Set(uses.map((u) => u.room))).map((rn) => `${roomWords(rn)}: ${uses.filter((u) => u.room === rn).map((u) => u.x.name.toLowerCase()).join(', ')}`).join(' · ') : ''
+  const sfShown = room ? sfHere : sfAll
   /* what can be done with it — the office orders and settles; the site manager checks deliveries in */
   const acts: { label: string; run: () => void }[] = []
   /* how it adds up: every wall and floor with its square feet, the extra, their order (typed in there), the difference */
@@ -153,7 +136,7 @@ function TileLine({ job, tag, xs, room, simple }: { job: Job; tag: string; xs: i
   if (t) acts.push({ label: 'Order more of this tile', run: () => s.open({ t: 'moretile', jobId: job.id, tags: [tag] }) })
   const tone = st.tone === 'bad' ? 'text-bad-600 font-medium' : st.tone === 'ok' ? 'text-[#2c8a5b] font-medium' : 'text-ink-2'
   return (
-    <div data-tile={tag} className={cn(TROW, PAPER_ROW)}>
+    <div data-tile={tag} className={cn(TROW, PAPER_ROW, first && 'border-t-0')}>
       {/* the tile: its picture, name and size — tap it for everything about it. The picture the scope's size: small on
           a computer, big on a phone */}
       <button type="button" disabled={simple || !t} onClick={() => s.open({ t: 'tile', jobId: job.id, tag })} className="flex min-w-0 items-center gap-3 text-left enabled:hover:[&_b]:text-brand-700" data-tile-open={tag}>
@@ -162,11 +145,11 @@ function TileLine({ job, tag, xs, room, simple }: { job: Job; tag: string; xs: i
         <span className="min-w-0 leading-snug">
           <span className="block truncate text-[0.9375rem] text-ink max-lg:whitespace-normal max-lg:break-words"><b className="font-semibold tnum">{tag}</b> {t?.name || 'Tile'}{t?.size && <span className="whitespace-nowrap text-muted"> · {t.size}</span>}</span>
           {/* a smaller screen: where in the room and its square feet, under it */}
-          <span className="block truncate text-[0.8125rem] text-muted lg:hidden max-lg:whitespace-normal max-lg:break-words">{[xs.map((x) => x.name).join(' · '), sfHere ? `${sfHere.toLocaleString('en-US')} SF` : '', also].filter(Boolean).join(' · ') || (xs.length ? '' : 'Not on a wall or floor yet')}</span>
+          <span className="block truncate text-[0.8125rem] text-muted lg:hidden max-lg:whitespace-normal max-lg:break-words">{[byRoom || xs.map((x) => x.name).join(' · '), sfShown ? `${sfShown.toLocaleString('en-US')} SF` : '', also].filter(Boolean).join(' · ') || (xs.length ? '' : 'Not on a wall or floor yet')}</span>
         </span>
       </button>
-      <span className="min-w-0 line-clamp-2 break-words text-[0.875rem] leading-snug text-ink-2 max-lg:hidden" data-tile-where>{xs.length ? xs.map((x) => x.name).join(' · ') : <span className="text-faint"></span>}{also && <span className="text-muted" data-tile-also> · {also}</span>}</span>
-      <span className="text-right text-[0.875rem] tnum text-ink-2 max-lg:hidden" data-tile-sf>{sfHere ? `${sfHere.toLocaleString('en-US')} SF` : <span className="text-faint"></span>}</span>
+      <span className="min-w-0 break-words text-[0.875rem] leading-snug text-ink-2 max-lg:hidden" data-tile-where>{byRoom || (xs.length ? xs.map((x) => x.name).join(' · ') : <span className="text-faint"></span>)}{also && <span className="text-muted" data-tile-also> · {also}</span>}</span>
+      <span className="text-right text-[0.875rem] tnum text-ink-2 max-lg:hidden" data-tile-sf>{sfShown ? `${sfShown.toLocaleString('en-US')} SF` : <span className="text-faint"></span>}</span>
       {/* where it's at — tap it for what to do. On a tile PO that's still open: its number, one tap to it */}
       <span className="flex min-w-0 items-center justify-end gap-2">
         {po && <button type="button" onClick={() => s.open({ t: 'po', id: po.id })} className="shrink-0 text-[0.8125rem] tnum text-muted transition hover:text-brand-700 hover:underline max-sm:hidden" data-tile-po={po.id}>{po.id}</button>}

@@ -50,7 +50,7 @@ import { mapsTo } from '@/tileos/lib/route'
 import { roundsToday, roundsOn, roundsSkipped, skipRounds } from './rounds'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
  *  text) gives each switch its own line rather than cut a word */
-import { isGc, isGcWait, isQuestion, toldGc, gcState, gcWhen, gcSoFar, gcWaits, gcWords, gcMessage, askLabel, askedGc, setNeedBy, openWhatsApp, startOf, GcMessageBox, GcAnswer } from './gcwait'
+import { isGc, isGcWait, isQuestion, toldGc, gcState, gcWhen, gcProblem, gcSoFar, gcWaits, gcWords, gcMessage, askLabel, askedGc, setNeedBy, openWhatsApp, startOf, GcMessageBox, GcAnswer } from './gcwait'
 import { TouchupLine, StrayLine, punchDue } from './touchups'
 import { addTouchups } from './punch'
 import { holdWords } from './common'
@@ -2611,7 +2611,9 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
       statusIcon={asked ? <Truck /> : gcw ? <HardHat /> : undefined}
       statusTone={gcw ? (t.promised && t.promised < TODAY ? 'late' : undefined) : t.state === 'waiting' ? 'warn' : t.state === 'done' ? 'ok' : asked && t.req?.trip === 'onway' ? 'ok' : 'quiet'}
       extra={!gcw && t.repeat ? `${REPEAT_LABEL[t.repeat]}${t.repeatAt ? ` at ${t.repeatAt}` : ''}` : undefined}
-      problem={t.blocks && t.state !== 'done' ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : undefined}
+      /* waiting on the GC: what's wrong, in one sentence on top ("The GC wasn't told yet. It was due Nov 24.") */
+      stateLabel={gcw ? (toldGc(t) ? 'Remind the GC' : 'Tell the GC') : undefined}
+      problem={gcw ? (gcProblem(t) ? <span data-gc-flag>{gcProblem(t)}</span> : undefined) : t.blocks && t.state !== 'done' ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : undefined}
       moreItems={items}
       /* its star — on top of your list */
       star={t.state !== 'done' ? taskStarPick(s, t, me) : undefined}

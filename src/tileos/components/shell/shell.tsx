@@ -51,7 +51,7 @@ export const NAV: Record<string, { label: string; icon: React.ElementType }> = {
   today: { label: 'Today', icon: CalendarCheck },
   setup: { label: 'Set up projects', icon: ListChecks },
   tasks: { label: 'Today', icon: CalendarCheck },
-  inbox: { label: 'Messages', icon: MessageCircle },
+  inbox: { label: 'Inbox', icon: MessageCircle },
   projects: { label: 'Projects', icon: Building2 },
   upcoming: { label: 'Schedule', icon: CalendarDays },
   schedule: { label: 'Schedule', icon: CalendarDays },

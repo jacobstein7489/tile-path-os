@@ -86,10 +86,22 @@ export function gcState(t: Task): GcState {
 export function gcWhen(t: Task): { text: string; tone?: 'bad' | 'warn'; late?: string } {
   const fu = isoFromLabel(t.followUp)
   if (fu && fu < TODAY) return { text: md(fu), tone: 'bad', late: fu }
-  const st = gcState(t)
-  if (st.tone === 'bad') return { text: st.text, tone: 'bad' }
-  if (fu === TODAY) return { text: 'Today', tone: 'warn' }
-  return { text: st.text, tone: st.tone === 'warn' ? 'warn' : undefined }
+  /* the day itself, always — red when it's close to the day it's needed by, or the GC missed the day he gave */
+  const n = t.needBy ? daysBetween(TODAY, t.needBy) : undefined
+  const urgent = (n !== undefined && n <= 2) || (!!t.promised && t.promised < TODAY)
+  if (fu === TODAY) return { text: 'Today', tone: urgent ? 'bad' : 'warn' }
+  return { text: fu ? labelFromIso(fu) : 'No day', tone: urgent ? 'bad' : undefined }
+}
+/** (Dec 2) what's wrong, said as a sentence for the top of its window — so whoever opens it knows right away */
+export function gcProblem(t: Task): string | undefined {
+  const fu = isoFromLabel(t.followUp)
+  const told = toldGc(t)
+  const n = t.needBy ? daysBetween(TODAY, t.needBy) : undefined
+  if (!told && fu && fu < TODAY) return `The GC wasn’t told yet. It was due ${md(fu)}.`
+  if (t.promised && t.promised < TODAY) return `The GC said ${md(t.promised)}. It’s not done.`
+  if (told && fu && fu < TODAY) return `The reminder to the GC was due ${md(fu)}.`
+  if (n !== undefined && n <= 2) return n < 0 ? `It was needed ${md(t.needBy!)}.` : n === 0 ? 'It’s needed today.' : `It’s needed ${dayShort(t.needBy!)}, ${n === 1 ? 'tomorrow' : `in ${n} days`}.`
+  return undefined
 }
 /** every open one, the ones with something wrong first, then the soonest needed */
 export function gcWaits(s: Pick<Store, 'tasks'>, jobId?: string): Task[] {

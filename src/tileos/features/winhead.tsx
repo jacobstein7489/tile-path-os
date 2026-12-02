@@ -504,12 +504,13 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
       {/* on the sheet's own gray: what scrolls up goes under it, never under the buttons */}
       <div className="sticky top-0 z-20 flex items-center gap-2 bg-sheet px-4 pb-2 pt-3.5 max-sm:pt-4" data-win-bar>
         {(onBack || win?.back) && <button type="button" onClick={onBack || win?.close} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button>}
+        {/* (Dec 2) the star on the left, ··· and ✕ on the right — a button on each side, not all in one corner */}
+        {star && (
+          <button type="button" onClick={star.toggle} aria-pressed={star.on} aria-label={star.on ? 'Starred. Take the star off' : 'Star it. It goes on top of your list'} title={star.on ? 'Starred. On top of your list. Tap to take it off' : 'Star it. It goes on top of your list'} data-win-star={star.on ? '1' : '0'} className={cn(ROUND, star.on && 'text-[#e2a21b] hover:text-[#cf9214]')}>
+            <Star fill={star.on ? 'currentColor' : 'none'} strokeWidth={star.on ? 1.6 : 2} />
+          </button>
+        )}
         <span className="ml-auto flex items-center gap-2">
-          {star && (
-            <button type="button" onClick={star.toggle} aria-pressed={star.on} aria-label={star.on ? 'Starred. Take the star off' : 'Star it. It goes on top of your list'} title={star.on ? 'Starred. On top of your list. Tap to take it off' : 'Star it. It goes on top of your list'} data-win-star={star.on ? '1' : '0'} className={cn(ROUND, star.on && 'text-[#e2a21b] hover:text-[#cf9214]')}>
-              <Star fill={star.on ? 'currentColor' : 'none'} strokeWidth={star.on ? 1.6 : 2} />
-            </button>
-          )}
           {menu}
           {win && !win.back && <button type="button" onClick={win.close} aria-label="Close" title="Close (Esc)" data-close className={ROUND}><X strokeWidth={2.1} /></button>}
         </span>
