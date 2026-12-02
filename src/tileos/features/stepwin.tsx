@@ -1460,8 +1460,9 @@ export function RatioMeter({ r, className }: { r: Ratio; className?: string }) {
 const freeWord = (iso?: string) => (!iso || iso <= TODAY ? 'Free now' : `Free from ${labelFromIso(iso)}`)
 /** who installs it, by price: each installer's PO for this project at his own prices, and its share of what the
  *  customer pays — the lowest first, the lowest within the budget marked; over the budget (Settings → Rules) in red.
- *  When he's free under it (amber when he's busy past the start) */
-function InstallerChoice({ job, pick, onPick, free }: { job: Job; pick?: PersonKey; onPick: (p: PersonKey) => void; free: { crew: PersonKey; iso: string }[] }) {
+ *  When he's free under it (busy past the start says so). (Dec 2) One tap on him: his PO, made at his prices, opens —
+ *  look it over and send it (Back to pick someone else) */
+function InstallerChoice({ job, onPick, free }: { job: Job; onPick: (p: PersonKey) => void; free: { crew: PersonKey; iso: string }[] }) {
   const s = useStore()
   const quotes = crewQuotes(s, job.id, free.map((f) => f.crew))
   const best = bestQuote(quotes)
@@ -1475,28 +1476,37 @@ function InstallerChoice({ job, pick, onPick, free }: { job: Job; pick?: PersonK
         <span className="text-[0.8125rem] font-medium text-ink-2">Who installs it</span>
         {sold > 0 && <span className="text-[0.78125rem] text-muted" data-installer-budget>Budget: up to {line}% of {fmtMoney(sold)} · <b className="font-semibold text-ink-2">{fmtMoney(Math.round((sold * line) / 100))}</b></span>}
       </div>
-      <div role="radiogroup" aria-label="Who installs it" className="overflow-hidden rounded-xl border border-line bg-white" data-installer-quotes>
+      <div className="overflow-hidden rounded-xl border border-line bg-white" data-installer-quotes>
         {quotes.map((q) => {
           const f = free.find((x) => x.crew === q.crew)
-          const on = pick === q.crew
           const busy = !!f && !!start && f.iso > start
           return (
-            <button key={q.crew} type="button" role="radio" aria-checked={on} onClick={() => onPick(q.crew)} className={cn('flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left transition first:border-t-0', on ? 'bg-brand-50' : 'hover:bg-wash/60')} data-installer-quote={q.crew} data-over={q.over ? '1' : undefined}>
-              <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-full border-[1.5px]', on ? 'border-brand-600' : 'border-[#c9c2b7]')}>{on && <span className="h-2 w-2 rounded-full bg-brand-600" />}</span>
+            <button key={q.crew} type="button" onClick={() => onPick(q.crew)} aria-label={`${PEOPLE[q.crew]?.name || q.crew}: his PO`} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left transition first:border-t-0 hover:bg-wash/60 active:bg-wash" data-installer-quote={q.crew} data-over={q.over ? '1' : undefined}>
               <Avatar who={q.crew} size={30} />
               <span className="min-w-0 flex-1">
-                <span className="flex min-w-0 flex-wrap items-center gap-x-2"><span className="break-words text-[0.9375rem] font-semibold text-ink">{PEOPLE[q.crew]?.name || q.crew}</span>{q === best && quotes.length > 1 && <span className="shrink-0 rounded-full bg-ok-50 px-2 py-0.5 text-[0.71875rem] font-semibold text-ok-700" data-installer-best>Lowest</span>}</span>
-                <span className="block break-words text-[0.8125rem] leading-snug text-muted"><span className={cn(busy && 'font-medium text-warn-700')}>{busy ? `Busy until ${labelFromIso(f!.iso)}` : freeWord(f?.iso)}</span>{q.usual ? ` · his usual ${q.usual}%` : !q.own ? ' · standard prices' : ''}</span>
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2"><span className="break-words text-[0.9375rem] font-semibold text-ink">{PEOPLE[q.crew]?.name || q.crew}</span>{q === best && quotes.length > 1 && <span className="shrink-0 rounded-full bg-wash-2 px-2 py-0.5 text-[0.71875rem] font-semibold text-ink-2" data-installer-best>Lowest</span>}</span>
+                <span className="block break-words text-[0.8125rem] leading-snug text-muted"><span>{busy ? `Busy until ${labelFromIso(f!.iso)}` : freeWord(f?.iso)}</span>{q.usual ? ` · his usual ${q.usual}%` : ''}</span>
               </span>
               <span className="shrink-0 text-right">
                 <span className="block text-[0.9375rem] font-semibold tnum text-ink">{q.total ? fmtMoney(q.total) : '–'}</span>
-                {q.pct != null && <span className={cn('block text-[0.78125rem] tnum', q.over ? 'font-semibold text-bad-600' : q.near ? 'font-medium text-warn-700' : 'text-muted')} data-installer-pct>{q.pct}%{q.over ? ' · over budget' : ''}</span>}
+                {q.pct != null && <span className={cn('block text-[0.78125rem] tnum', q.over ? 'font-semibold text-bad-600' : 'text-muted')} data-installer-pct>{q.pct}%{q.over ? ' · over' : ''}</span>}
               </span>
+              <ChevronRight className="-mr-1 h-4 w-4 shrink-0 text-[#c5c0b6]" aria-hidden />
             </button>
           )
         })}
       </div>
       {!sold && <div className="mt-1.5 text-[0.78125rem] text-muted">No price to the customer yet, so no %.</div>}
+      {/* (Dec 2) the ones with no prices of their own are at the standard prices — said once, under the list, with where
+          to set them (not on every line) */}
+      {(() => {
+        const std = quotes.filter((q) => !q.own && !q.usual)
+        if (!std.length) return null
+        const names = std.map((q) => PEOPLE[q.crew]?.short || q.crew)
+        const who = std.length === quotes.length ? 'Nobody has prices of his own yet, so every price here is the standard one'
+          : `${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`} ${names.length === 1 ? 'has' : 'have'} no prices of ${names.length === 1 ? 'his' : 'their'} own yet, so ${names.length === 1 ? 'his is' : 'theirs is'} the standard price`
+        return <p className="mt-2 text-[0.8125rem] leading-snug text-muted" data-installer-std={std.length}>{who}. Each installer’s prices are on his page: Contacts → Installers → his name → Prices.</p>
+      })()}
     </div>
   )
 }
@@ -1506,8 +1516,8 @@ function Installer({ job }: { job: Job }) {
   const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id)
   const free = crewFree(s).filter((c) => !isOff(s, 'crew', c.crew))
   const rooms = (s.rooms[job.id] || []).length
-  /* nobody picked yet: the lowest price within the budget, picked for you (you still press Make his PO) */
-  const [pick, setPick] = React.useState<PersonKey | undefined>(() => crew || (rooms ? bestQuote(crewQuotes(s, job.id, free.map((f) => f.crew)))?.crew : undefined))
+  /* (penciled in before the estimate: who it is) */
+  const [pick, setPick] = React.useState<PersonKey | undefined>(() => crew)
   const picker = (
     <Field label="Who installs it">
       <Menu align="start" width={330} trigger={
@@ -1577,14 +1587,16 @@ function Installer({ job }: { job: Job }) {
   }
   return (
     <div className="flex flex-col gap-4">
-      {ipo?.status === 'Rejected' && <div className="rounded-xl bg-bad-50 px-4 py-3 text-[0.84375rem] font-medium text-bad-700">{PEOPLE[ipo.crew].short} turned it down{ipo.reason ? ` · ${ipo.reason.toLowerCase()}` : ''}. Pick someone else.</div>}
-      {/* the project has its square feet: each installer with his price for it, the lowest first */}
-      <InstallerChoice job={job} pick={pick} onPick={setPick} free={free} />
-      {/* a job already going, or done on a handshake: he's on it without a PO here */}
-      <Actions>
-        {ipo?.status !== 'Rejected' && <Button disabled={!pick} onClick={() => pick && putOnNoPO(job.id, pick)} data-installer-no-po>Put him on · no PO</Button>}
-        <Button variant="primary" disabled={!pick} onClick={() => pick && pickInstaller(job.id, pick)}>Make his PO</Button>
-      </Actions>
+      {ipo?.status === 'Rejected' && <div className="text-[0.9375rem] font-medium text-bad-600">{PEOPLE[ipo.crew].short} turned it down{ipo.reason ? ` · ${ipo.reason.toLowerCase()}` : ''}. Pick someone else.</div>}
+      {/* the project has its square feet: each installer with his price for it, the lowest first — tap one: his PO */}
+      <InstallerChoice job={job} onPick={(c) => pickInstaller(job.id, c)} free={free} />
+      {/* (rare) a job already going, or done on a handshake: he's on it without a PO here — quiet, under the list */}
+      {ipo?.status !== 'Rejected' && (
+        <Menu align="start" width={260} trigger={<button type="button" className="self-start text-[0.875rem] font-medium text-muted underline-offset-2 hover:text-ink hover:underline" data-installer-no-po>Already on it without a PO?</button>}>
+          <MenuLabel>He’s on it · no PO</MenuLabel>
+          {free.map(({ crew: c }) => <MenuItem key={c} icon={<Avatar who={c} size={20} />} onSelect={() => putOnNoPO(job.id, c)} data-no-po-pick={c}>{PEOPLE[c].name}</MenuItem>)}
+        </Menu>
+      )}
     </div>
   )
 }

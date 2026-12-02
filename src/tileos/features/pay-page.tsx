@@ -4,7 +4,7 @@ import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
 import { HandCoins, ArrowRight, Check, HardHat, MessageCircleQuestion, Undo2, TriangleAlert, ClipboardList, ChevronRight, ChevronLeft, ChevronDown, CircleCheckBig, FileText, CalendarDays } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
-import { Avatar, Button } from '@/tileos/components/ui/core'
+import { Avatar, Button, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Pop } from '@/tileos/components/ui/overlay'
 import { ListHead, WIN_ROW_GRID } from './winhead'
 import { Page, Status, Row, Col, Meta, PX, STICKY_HEAD, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
@@ -254,7 +254,7 @@ export function PayModal({ crew, week: wk, level }: { crew: PersonKey; week?: st
           <Avatar who={crew} size={52} />
           <div className="min-w-0">
             <div className="text-[0.8125rem] font-medium text-muted">Installer pay · week of {week.label}</div>
-            <h2 className="truncate text-[1.5rem] font-bold tracking-[-0.02em] text-ink">{PEOPLE[crew].name}</h2>
+            <h2 className={cn(WIN_TITLE, 'break-words')}>{PEOPLE[crew].name}</h2>
             <div className="mt-0.5 truncate text-[0.84375rem] text-muted">{row.calc.jobs.map((j) => s.jobs[j]?.name).join(' · ')} · {row.calc.days} {row.calc.days === 1 ? 'day' : 'days'} · {row.calc.sf} SF</div>
           </div>
         </div>

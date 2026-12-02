@@ -5,7 +5,7 @@ import * as React from 'react'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { Mail, Plus, Send, Truck, Check, Trash2, FilePen, Hourglass, AlarmClock, PackageCheck, Layers, Package, HardHat, Building2, ArrowLeft, MapPin, CalendarCheck, Calculator, MoreHorizontal, XCircle } from 'lucide-react'
 import { useStore, meOf, addHist, NOW } from '@/tileos/store'
-import { Button, Avatar, TextInput, TextArea, Field, Chip } from '@/tileos/components/ui/core'
+import { Button, Avatar, TextInput, TextArea, Field, Chip, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets } from '@/tileos/components/ui/overlay'
 import { Page, Filter, ToolbarSearch, ClearFilters, Table, Th, Tr, Td, EmptyRow, Status, Path, Bubbles, Row, Col, Meta, IconTile, EmptyState } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
@@ -25,7 +25,7 @@ import { crewFree } from './upcoming'
 import { ActivityRow } from './activity'
 import { ItemPicker } from './estimates'
 import { allowedFor } from './newpicker'
-import { WinHead, WinLine, toneCls } from './winhead'
+import { WinHead, WinLine, toneCls, WIN_ROUND } from './winhead'
 import { ItemThumb } from './items'
 import { FormHead, FormRow, ProjectField, DAY_OPTIONS, byDay } from './formkit'
 import { CalcHow } from './calc'
@@ -242,7 +242,7 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
       attrs={{ 'data-po-win': p.id }}
       /* one rare thing under ···: call it off (before it's here) */
       more={!cancelled && p.step < 3 && allowedFor(s.role, 'po') ? (
-        <Menu align="end" width={240} trigger={<button aria-label="More" title="More" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-wash hover:text-ink" data-po-more><MoreHorizontal className="h-[1.125rem] w-[1.125rem]" /></button>}>
+        <Menu align="end" width={240} trigger={<button aria-label="More" title="More" className={WIN_ROUND} data-po-more><MoreHorizontal /></button>}>
           <MenuItem danger icon={<XCircle className="h-4 w-4" />} onSelect={() => setCxl(cancelWords(s, p))} data-po-cancel>Cancel the order</MenuItem>
         </Menu>
       ) : undefined}
@@ -425,7 +425,7 @@ export function BookInstallerModal({ jobId, crew: first, level }: { jobId: strin
   const header = (
     <div className="border-b border-line px-7 pb-5 pt-6 pr-16 max-sm:px-4">
       <div className="text-[0.8125rem] font-medium text-muted">{job.name} · {job.client}</div>
-      <h2 className="mt-0.5 text-[1.375rem] font-bold tracking-[-0.02em] text-ink">Book the installer</h2>
+      <h2 className={cn(WIN_TITLE, 'mt-0.5')}>Book the installer</h2>
       <div className="mt-4 flex items-center gap-2">
         {[{ n: 1, label: 'Pick the installer' }, { n: 2, label: 'Check his PO and send it' }].map((x, i) => (
           <React.Fragment key={x.n}>

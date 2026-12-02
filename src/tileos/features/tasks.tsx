@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Plus, SlidersHorizontal, Check, Clock3, MoonStar, Ban, MapPin, ArrowRight, RotateCcw, Send, UserRound, CalendarDays, Tag, Building2, X, CheckCircle2, ListChecks } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
-import { PageHeader, Card, Button, UnderlineTabs, SearchField, Segmented, Avatar, Pill, Empty, Count, TextArea, Field, TextInput, Chip } from '@/tileos/components/ui/core'
+import { PageHeader, Card, Button, UnderlineTabs, SearchField, Segmented, Avatar, Pill, Empty, Count, TextArea, Field, TextInput, Chip, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuCheck, MenuLabel, MenuSep, MenuItem, Pop, WaitPicker, LaterPicker, DatePresets } from '@/tileos/components/ui/overlay'
 import { Swatch } from '@/tileos/components/ui/swatch'
 import { TaskRow, TYPE_ICON, JobChip } from './common'
@@ -174,7 +174,7 @@ export function TaskModal({ id, level }: { id: string; level: number }) {
             <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{job.address}</span>
             <Pill tone="neutral" size="sm">{STAGE_LABEL[job.stage]}</Pill>
           </div>
-          <h2 className="h-tight mt-1.5 text-[1.4375rem] font-bold leading-snug text-ink max-sm:text-[1.1875rem]">{t.title}</h2>
+          <h2 className={cn(WIN_TITLE, 'mt-1.5')}>{t.title}</h2>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Pill tone={stateMeta.tone} size="md">{stateMeta.icon}{stateMeta.label}</Pill>
             <Pill tone="neutral" size="md"><Icon className="h-3.5 w-3.5" />{t.type}</Pill>

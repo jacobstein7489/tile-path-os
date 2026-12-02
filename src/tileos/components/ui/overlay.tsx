@@ -6,7 +6,7 @@ import * as PO from '@radix-ui/react-popover'
 import * as TT from '@radix-ui/react-tooltip'
 import { Check, ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
-import { CloseButton, Chip, Button } from './core'
+import { CloseButton, Chip, Button, WIN_TITLE } from './core'
 import { TODAY, addDays, dow, isoFromLabel, labelFromIso, pickedLabel, dayShort } from '@/tileos/lib/today'
 import { useSmall } from '@/tileos/lib/phone'
 import { popAway } from '@/tileos/lib/pop'
@@ -226,7 +226,7 @@ export function Modal({
                 {stacked && <div className="shrink-0 px-6 pt-3.5 max-sm:px-4 max-sm:pt-2.5">{back}</div>}
                 <div className={cn('flex shrink-0 items-start justify-between gap-4 px-6 pb-1 pt-5 max-sm:px-4 max-sm:pb-0 max-sm:pt-4', stacked && 'pt-1.5 max-sm:pt-1.5')}>
                   <div className="min-w-0 pt-0.5">
-                    <Dialog.Title className="font-display text-[1.25rem] font-semibold leading-tight tracking-[-0.01em] text-ink max-sm:text-[1.125rem]">{title}</Dialog.Title>
+                    <Dialog.Title className={WIN_TITLE}>{title}</Dialog.Title>
                     {sub && <div className="mt-0.5 text-[0.875rem] text-muted max-sm:text-[0.84375rem]">{sub}</div>}
                   </div>
                   {!stacked && <CloseButton onClick={onClose} />}

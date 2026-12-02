@@ -5,7 +5,7 @@ import { keepFiles } from '@/tileos/lib/files'
 import { REAL, backToMe } from '@/tileos/lib/save'
 import { useStore, signInAs, meOf } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
-import { Button, OptionCard, Chip, Field, Pill, IconCircle, Avatar, Stepper as NumStepper, TextInput } from '@/tileos/components/ui/core'
+import { Button, OptionCard, Chip, Field, Pill, IconCircle, Avatar, Stepper as NumStepper, TextInput, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Swatch, TileImg } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { fmtMoney, PEOPLE, ROLES, roleDef, type Role, LOGIN_TYPES, loginOf } from '@/tileos/data/model'
@@ -21,7 +21,7 @@ function JobHead({ jobId, kicker, title, right }: { jobId: string; kicker: strin
     <div className="flex items-center gap-4 border-b border-line-2 px-7 pb-5 pt-6 pr-20 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-2 max-sm:px-4 max-sm:pb-4 max-sm:pr-14 max-sm:pt-4">
       <div className="min-w-0 flex-1">
         <div className="text-[0.84375rem] font-medium text-muted">{job?.name} · {kicker}</div>
-        <h2 className="h-tight text-[1.375rem] font-bold text-ink max-sm:text-[1.1875rem]">{title}</h2>
+        <h2 className={WIN_TITLE}>{title}</h2>
       </div>
       {right}
     </div>

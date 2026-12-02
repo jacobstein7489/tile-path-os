@@ -5,7 +5,7 @@ import * as React from 'react'
 import { Phone, Mail, MapPin, ChevronRight, CalendarDays, FileText, Building2, HardHat, Hourglass, Check, ShieldCheck, Truck, Package, Receipt, Footprints, Pencil, Trash2, UserPlus } from 'lucide-react'
 import { toast } from '@/tileos/lib/pop'
 import { useStore, type Store } from '@/tileos/store'
-import { Avatar, Button, UnderlineTabs } from '@/tileos/components/ui/core'
+import { Avatar, Button, UnderlineTabs, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Status } from '@/tileos/components/ui/page'
 import { TileImg } from '@/tileos/components/ui/swatch'
@@ -53,7 +53,7 @@ function Profile({
         <div className="min-w-0 flex-1">
           <div className="text-[0.8125rem] font-medium text-muted">{kind}</div>
           <div className="flex min-w-0 items-center gap-1.5">
-            <h2 className="min-w-0 break-words text-[1.5625rem] font-bold leading-tight tracking-[-0.02em] text-ink max-sm:text-[1.3125rem]">{name}</h2>
+            <h2 className={cn(WIN_TITLE, 'min-w-0 break-words')}>{name}</h2>
             {onEdit && <button onClick={onEdit} aria-label="Change the details" title="Change the details" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-faint transition hover:bg-wash hover:text-ink"><Pencil className="h-4 w-4" /></button>}
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.84375rem] text-ink-2">
@@ -668,7 +668,7 @@ function PriceRow({ crew, it, his, canEdit }: { crew: PersonKey; it: { id: strin
   return (
     <div className="grid min-h-[2.75rem] grid-cols-[minmax(0,1fr)_6.5rem_8rem] items-center gap-x-4 border-t border-line-2 px-4 py-1.5 first:border-t-0 max-sm:grid-cols-[minmax(0,1fr)_7rem]" data-price-row={it.id}>
       <span className="min-w-0">
-        <span className="block truncate text-[0.875rem] text-ink">{it.name}</span>
+        <span className="block break-words text-[0.875rem] leading-snug text-ink">{it.name}</span>
         <span className="block text-[0.75rem] text-muted sm:hidden">Standard {fmtMoney(it.cost, { cents: it.cost % 1 !== 0 })}/{it.unit}</span>
       </span>
       <span className="text-right text-[0.84375rem] tnum text-muted max-sm:hidden">{fmtMoney(it.cost, { cents: it.cost % 1 !== 0 })}/{it.unit}</span>

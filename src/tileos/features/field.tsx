@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { toast } from '@/tileos/lib/pop'
 import { useStore } from '@/tileos/store'
-import { Button, Pill, Avatar, Chip, Field, TextInput, TextArea, Card, CardHeader, Empty, IconCircle, Segmented, Count, Stepper as NumStepper } from '@/tileos/components/ui/core'
+import { Button, Pill, Avatar, Chip, Field, TextInput, TextArea, Card, CardHeader, Empty, IconCircle, Segmented, Count, Stepper as NumStepper, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Pop } from '@/tileos/components/ui/overlay'
 import { FlowSteps } from '@/tileos/components/ui/page'
 import { Swatch, TileImg } from '@/tileos/components/ui/swatch'
@@ -351,7 +351,7 @@ export function DailyModal({ jobId, room: startRoom, level }: { jobId: string; r
   const header = (
     <div className="border-b border-line px-7 pb-4 pt-6 pr-20 max-sm:px-4 max-sm:pr-14 max-sm:pt-4">
       <div className="text-[0.8125rem] font-medium text-muted">{personOf(job.crew) ? `${personOf(job.crew)!.name}’s crew` : 'Site'} · {dayShort(TODAY)} · {before}% installed{before < 100 ? ` · ${100 - before}% to go` : ''}</div>
-      <h2 className="mt-0.5 text-[1.375rem] font-bold tracking-[-0.02em] text-ink max-sm:text-[1.1875rem]">Daily update · {job.name}</h2>
+      <h2 className={cn(WIN_TITLE, 'mt-0.5')}>Daily update · {job.name}</h2>
     </div>
   )
   const stopped = (sf: Surface) => ['blocked', 'hold', 'waitmat', 'unknown'].includes(sf.state)
@@ -689,7 +689,7 @@ export function SiteChangeModal({ jobId, room, surface, level }: { jobId: string
         <span>·</span>
         <span>Asked on site · {f.co}</span>
       </div>
-      <h2 className="h-tight mt-1 text-[1.4375rem] font-bold text-ink max-sm:text-[1.1875rem]">The client wants something different</h2>
+      <h2 className={cn(WIN_TITLE, 'mt-1')}>The client wants something different</h2>
     </div>
   )
   return (
@@ -767,7 +767,7 @@ export function ChangeApproveModal({ id, level }: { id: string; level: number })
         <span>·</span>
         <Pill tone="vio" size="sm">Change order</Pill>
       </div>
-      <h2 className="h-tight mt-1 text-[1.4375rem] font-bold text-ink max-sm:text-[1.1875rem]">{co} · {x.room} {x.surface.toLowerCase()}</h2>
+      <h2 className={cn(WIN_TITLE, 'mt-1')}>{co} · {x.room} {x.surface.toLowerCase()}</h2>
       <div className="mt-4"><MiniSteps steps={['Asked on site', 'Pricing', 'With the GC', 'Approved']} at={at} tone={approved ? 'ok' : 'info'} /></div>
     </div>
   )

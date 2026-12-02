@@ -10,7 +10,7 @@
 import * as React from 'react'
 import { ArrowLeftRight, ArrowUp, AudioLines, Building2, CalendarDays, Camera, Check, ChevronDown, ExternalLink, HardHat, HelpCircle, ListTodo, Mic, Plus, Ruler, Sparkles, StickyNote, TriangleAlert, Truck, UserRound, X, type LucideIcon } from 'lucide-react'
 import { useStore, meOf, NOW, newTask, addHist, clockNow, type Store } from '@/tileos/store'
-import { Avatar, Button } from '@/tileos/components/ui/core'
+import { Avatar, Button, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
@@ -527,7 +527,7 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
         <div className="flex items-center gap-3 px-6 pb-2 pt-5 pr-16 max-sm:px-4 max-sm:pr-14 max-sm:pt-3 [[data-stacked]_&]:pt-1.5 [[data-stacked]_&]:pr-6" data-capture-head>
           <Helper size={44} mood={busy || mic.busy ? 'thinking' : mic.on ? 'listening' : 'idle'} />
           <div className="min-w-0">
-            <h2 className="font-display text-[1.125rem] font-semibold leading-tight text-ink">Tile OS</h2>
+            <h2 className={WIN_TITLE}>Tile OS</h2>
             <div className="text-[0.8125rem] text-muted">{mic.on ? 'Listening. Tap ✓ when you’re done' : busy || mic.busy ? 'One second…' : 'Ask me, or tell me what to do'}</div>
           </div>
         </div>

@@ -4,7 +4,7 @@
 import * as React from 'react'
 import { Check, ChevronRight, Building2, ClipboardList, Receipt, Undo2, FileText, Info, TriangleAlert } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
-import { Button } from '@/tileos/components/ui/core'
+import { Button, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Status, PX, STICKY_HEAD, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
@@ -194,7 +194,7 @@ export function ProgressModal({ jobId, week: wk, level }: { jobId: string; week?
           <span className="inline-flex h-[3.25rem] w-[3.25rem] shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 max-sm:h-11 max-sm:w-11"><Building2 className="h-6 w-6" /></span>
           <div className="min-w-0">
             <div className="text-[0.8125rem] font-medium text-muted">Progress billing · week of {week.label}</div>
-            <h2 className="truncate text-[1.5rem] font-bold tracking-[-0.02em] text-ink max-sm:text-[1.25rem]">{job.name}</h2>
+            <h2 className={cn(WIN_TITLE, 'break-words')}>{job.name}</h2>
             <div className="mt-0.5 truncate text-[0.84375rem] text-muted">{job.client} · {r.days ? `${r.days} ${r.days === 1 ? 'day' : 'days'} of daily updates` : 'nothing moved that week'}</div>
           </div>
         </div>

@@ -13,9 +13,9 @@
  * when moves it; watching adds or takes off people. The buttons are at the bottom of the window — on every window.
  * A window with lines of its own (a PO's total, a bill's invoice) has them as lines, a name on the left of each. */
 import * as React from 'react'
-import { WinStar, type StarPick } from './star'
+import type { StarPick } from './star'
 import { Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleDot, Eye, Hourglass, MapPin, MoreHorizontal, Repeat, Star, Trash2, UserRound, X } from 'lucide-react'
-import { Avatar, Button } from '@/tileos/components/ui/core'
+import { Avatar, Button, WIN_TITLE, ROUND_BTN } from '@/tileos/components/ui/core'
 import { Pop, MonthCal, TimeList, Menu, MenuItem, MenuSep, WinCtx } from '@/tileos/components/ui/overlay'
 import { isoFromLabel, pickedLabel, dayShort } from '@/tileos/lib/today'
 import { cn } from '@/tileos/lib/utils'
@@ -88,14 +88,16 @@ export const PROP = TILE_CHIP
 /** …tapped: it opens (a step darker when pointed at) */
 export const PROP_TAP = TILE_CHIP_TAP
 const propTone = (tone?: WinTone) => (tone === 'late' ? 'text-bad-600 [&>svg]:!text-bad-500' : tone === 'warn' ? 'text-warn-700 [&>svg]:!text-warn-600' : tone === 'ok' ? 'text-[#2c8a5b] [&>svg]:!text-[#2c8a5b]' : '')
-export const toneCls = (tone?: WinTone) => cn(tone === 'late' ? 'font-medium text-bad-600' : tone === 'warn' ? 'font-medium text-warn-700' : tone === 'ok' ? 'font-medium text-[#2c8a5b]' : tone === 'quiet' ? 'text-muted' : 'text-ink')
+/** (Dec 2) where a PO or a bill stands, on its line: plain — red only when it's late or wrong */
+export const toneCls = (tone?: WinTone) => cn(tone === 'late' ? 'font-medium text-bad-600' : tone === 'quiet' ? 'text-muted' : 'text-ink')
 
-/** one line of a window's own white list (a PO, a bill): its name on the left, what it says after it */
+/** one line of a window's own white list (a PO, a bill): (Dec 2) the same as every window's line — its name on the
+ *  left, what it says on the right */
 export function WinLine({ k, label, top, children }: { k: string; label: string; top?: boolean; children: React.ReactNode }) {
   return (
-    <div className={cn('grid min-h-[3.125rem] grid-cols-[7rem_minmax(0,1fr)] gap-x-3 px-4 py-2 max-sm:grid-cols-[5.75rem_minmax(0,1fr)]', top ? 'items-start' : 'items-center')} data-win-line={k}>
-      <span className={cn('flex min-w-0 items-center text-[0.9375rem] text-muted', top && 'pt-1.5')} data-win-label={k}><span className="min-w-0 truncate">{label}</span></span>
-      <div className="flex min-w-0 items-center text-[0.9375rem]">{children}</div>
+    <div className={cn('flex min-h-[3.25rem] gap-3 px-4 py-2 text-[1rem]', top ? 'items-start' : 'items-center')} data-win-line={k}>
+      <span className={cn('shrink-0 text-ink', top && 'pt-1')} data-win-label={k}>{label}</span>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2 text-right [&>*]:text-[1rem]">{children}</div>
     </div>
   )
 }
@@ -288,39 +290,41 @@ function EditText({ value, onSave, area, placeholder, label, attrs, start, onDon
   )
 }
 
-/* ================= the window (Dec 1, the new look) =================
+/* ================= the window (Dec 1, the new look; Dec 2, calmer) =================
  * Every window that opens from a list is one card on a light gray sheet, the same every time:
- *   ✕ on the left (Back when it was opened from another window), ··· on the right — round and white
- *   its icon in its own soft color (a to-do blue, a problem red, getting ready green…), its name big in the middle,
- *   and under it its project and who it's from ("828 Clyde · From Yakov, Nov 30")
+ *   on top, round and white: Back on the left (when there's somewhere to go back to); the star, ··· and ✕ on the
+ *   right — the same ✕, the same size and place, as every other window
+ *   its name big in the middle, and under it its project and who it's from ("828 Clyde · From Yakov, Nov 30") —
+ *   (Dec 2) no colored icon over it: the words say what it is
  *   what can be done next: big tiles right under it, the main one blue (two or three — never a row of small buttons
  *   at the bottom)
- *   one white list: Who does it (their circle), When (amber today, red late), Status, Where, Watching, Project — each
- *   with its own small colored square and its name, what it is on the right; tap a line to change it
+ *   one white list: Who does it (their circle), When, Status, Where, Watching, Project — its name on the left, what
+ *   it is on the right in gray; tap a line to change it. (Dec 2) No colored squares, no amber: red only when it's late
+ *   or something's wrong
  *   the notes only when someone wrote one (else just "Add a note") */
-/** the soft gray sheet's white list: lines with a hairline between them, starting after the colored squares */
-export const WIN_CARD = "overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)] [&>*+*]:relative [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:left-[3.375rem] [&>*+*]:before:right-0 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-[#ebe8e3] [&>*+*]:before:content-['']"
+/** the soft gray sheet's white list: lines with a hairline between them */
+export const WIN_CARD = "overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)] [&>*+*]:relative [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:left-4 [&>*+*]:before:right-0 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-[#ebe8e3] [&>*+*]:before:content-['']"
 /** a window's own list of things (projects, things to bring) on white: its lines (WIN_ROW) without their own top line */
 export const WIN_LIST_CARD = cn(WIN_CARD, '[&>*]:border-t-0 [&>*]:px-4 max-sm:[&>*]:px-4 [&>*+*]:before:left-4')
 /** the name over one of a window's white lists (a project's things to bring, the notes) */
 export const WIN_CAP = 'px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8a867e]'
 /** the gap at the sides of the white list and the tiles */
 export const WIN_SIDE = 'mx-[1.125rem] max-sm:mx-4'
-/** each line's own square: who slate, when amber, where it stands violet, where teal, watching blue, the project dark */
-export const ROW_COLOR = { who: '#5d6d86', when: '#e08a1e', status: '#7462d8', where: '#23998b', watch: '#4067da', project: '#48463f', repeat: '#8a867e', more: '#8a867e' } as const
-const rowTone = (tone?: WinTone) => (tone === 'late' ? 'font-semibold text-bad-600' : tone === 'warn' ? 'font-semibold text-[#c06f0a]' : tone === 'ok' ? 'font-semibold text-[#2c8a5b]' : 'text-muted')
-type RowProps = { k: string; icon: React.ReactNode; color: string; label: React.ReactNode; value?: React.ReactNode; tone?: WinTone; /** it opens something (its arrow shows) */ tap?: boolean } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'value'>
-/** one line of the white list: its colored square, its name, what it is on the right — tapped, it opens (its arrow) */
-export const WinRow = React.forwardRef<HTMLButtonElement, RowProps>(function WinRow({ k, icon, color, label, value, tone, tap, className, ...rest }, ref) {
+/** (was: each line's own colored square — Dec 2, gone: too many colors. Kept so the lines that still pass one work) */
+export const ROW_COLOR = { who: '', when: '', status: '', where: '', watch: '', project: '', repeat: '', more: '' } as const
+/** (Dec 2) one gray for what a line says — red only when it's late or wrong */
+const rowTone = (tone?: WinTone) => (tone === 'late' ? 'font-medium text-bad-600' : 'text-muted')
+type RowProps = { k: string; /** (Dec 2: not shown — the name says it) */ icon?: React.ReactNode; color?: string; label: React.ReactNode; value?: React.ReactNode; tone?: WinTone; /** it opens something (its arrow shows) */ tap?: boolean } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'value'>
+/** one line of the white list: its name, what it is on the right in gray — tapped, it opens (its arrow) */
+export const WinRow = React.forwardRef<HTMLButtonElement, RowProps>(function WinRow({ k, icon: _icon, color: _color, label, value, tone, tap, className, ...rest }, ref) {
   const body = (
     <>
-      <span className="inline-flex h-[1.8125rem] w-[1.8125rem] shrink-0 items-center justify-center rounded-[0.53125rem] text-white [&>svg]:h-4 [&>svg]:w-4 [&>svg]:[stroke-width:2.2]" style={{ background: color }} aria-hidden>{icon}</span>
-      <span className="shrink-0 font-medium text-ink" data-win-label={k}>{label}</span>
+      <span className="shrink-0 text-ink" data-win-label={k}>{label}</span>
       <span className={cn('flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2 gap-y-1 text-right', rowTone(tone))} data-win-value={k}>{value}</span>
-      {tap && <ChevronRight className="h-[1.0625rem] w-[1.0625rem] shrink-0 text-[#c5c0b6]" aria-hidden />}
+      {tap && <ChevronRight className="-mr-1 h-[1.0625rem] w-[1.0625rem] shrink-0 text-[#c5c0b6]" aria-hidden />}
     </>
   )
-  const cls = cn('flex min-h-[3.375rem] w-full items-center gap-3 px-3.5 py-2 text-left text-[1rem] leading-snug', className)
+  const cls = cn('flex min-h-[3.25rem] w-full items-center gap-3 px-4 py-2 text-left text-[1rem] leading-snug', className)
   if (tap) return <button ref={ref} type="button" className={cn(cls, 'transition-colors hover:bg-[#faf9f7] focus-visible:bg-wash focus-visible:outline-none active:bg-wash')} data-win-line={k} {...rest}>{body}</button>
   const { title, ...attrs } = rest as Record<string, unknown>
   return <div className={cls} data-win-line={k} title={title as string | undefined} {...Object.fromEntries(Object.entries(attrs).filter(([a]) => a.startsWith('data-') || a.startsWith('aria-')))}>{body}</div>
@@ -329,7 +333,7 @@ type TileProps = { icon?: React.ReactNode; /** the main thing to do: blue */ mai
 /** a big tile under the window's name — what can be done next: its icon over its word; the main one blue */
 /** a tile's look (a link can wear it too: Start in Google Maps) */
 export const tileCls = (main?: boolean) => cn('flex min-h-20 min-w-0 flex-col items-center justify-center gap-2 rounded-[1.125rem] px-1.5 py-2.5 text-center text-[0.84375rem] font-semibold leading-tight transition disabled:pointer-events-none disabled:opacity-50 [&>svg]:h-[1.375rem] [&>svg]:w-[1.375rem] [&>svg]:shrink-0 [&>svg]:[stroke-width:2.1]',
-  main ? 'bg-[linear-gradient(180deg,#2f5ce0,#2549c4)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_0.75rem_1.5rem_-0.75rem_rgba(38,80,207,.7)] hover:brightness-[1.05] active:brightness-95'
+  main ? 'bg-brand-600 text-white shadow-[0_1px_2px_rgba(38,80,207,.25)] hover:bg-brand-700 active:bg-brand-800'
     : 'bg-pure text-ink shadow-[0_1px_2px_rgba(0,0,0,.05)] hover:bg-[#fbfaf8] active:bg-wash [&>svg]:text-ink-2')
 export const WinTile = React.forwardRef<HTMLButtonElement, TileProps>(function WinTile({ icon, main, menu, children, className, ...rest }, ref) {
   return (
@@ -354,13 +358,15 @@ export const TILE_KIDS = cn(
   '[&>span]:order-last [&>span]:basis-full [&>span]:px-1 [&>span]:text-center [&>span]:text-[0.8125rem] [&>span]:font-normal [&>span]:text-muted',
   '[&>button]:m-0 [&>button]:flex [&>button]:h-auto [&>button]:min-h-20 [&>button]:min-w-[5.5rem] [&>button]:flex-1 [&>button]:basis-0 [&>button]:flex-col [&>button]:items-center [&>button]:justify-center [&>button]:gap-2 [&>button]:whitespace-normal [&>button]:rounded-[1.125rem] [&>button]:border-0 [&>button]:bg-pure [&>button]:px-1.5 [&>button]:py-2.5 [&>button]:text-center [&>button]:text-[0.84375rem] [&>button]:font-semibold [&>button]:leading-tight [&>button]:text-ink [&>button]:shadow-[0_1px_2px_rgba(0,0,0,.05)] [&>button:hover]:bg-[#fbfaf8]',
   '[&>button>svg:first-child]:h-[1.375rem] [&>button>svg:first-child]:w-[1.375rem] [&>button>svg:first-child]:shrink-0 [&>button>svg:not(:first-child)]:hidden',
-  '[&>button[data-variant=primary]]:order-first [&>button[data-variant=primary]]:bg-[linear-gradient(180deg,#2f5ce0,#2549c4)] [&>button[data-variant=primary]]:text-white [&>button[data-variant=primary]]:shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_0.75rem_1.5rem_-0.75rem_rgba(38,80,207,.7)] [&>button[data-variant=primary]:disabled]:bg-none [&>button[data-variant=primary]:disabled]:bg-brand-200 [&>button[data-variant=primary]:disabled]:shadow-none',
+  '[&>button[data-variant=primary]]:order-first [&>button[data-variant=primary]]:bg-brand-600 [&>button[data-variant=primary]]:text-white [&>button[data-variant=primary]]:shadow-[0_1px_2px_rgba(38,80,207,.25)] [&>button[data-variant=primary]:hover]:bg-brand-700 [&>button[data-variant=primary]:disabled]:bg-brand-200 [&>button[data-variant=primary]:disabled]:shadow-none',
   '[&>button:only-of-type]:min-h-14 [&>button:only-of-type]:flex-row [&>button:only-of-type]:text-[0.9375rem]',
 )
-/** the round white buttons on top: ✕ (or Back), ··· */
-const ROUND = 'inline-flex h-[2.125rem] w-[2.125rem] shrink-0 items-center justify-center rounded-full bg-pure text-[#55524b] shadow-[0_1px_2px_rgba(0,0,0,.06)] transition hover:bg-[#faf9f7] hover:text-ink active:bg-wash max-sm:h-9 max-sm:w-9 [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]'
+/** the round white buttons on top: Back, the star, ···, ✕ — the same size as every window's ✕ (a window's own ···
+ *  wears it too) */
+export const WIN_ROUND = cn(ROUND_BTN, 'bg-pure text-[#55524b] shadow-[0_1px_2px_rgba(0,0,0,.06)] hover:bg-[#faf9f7] hover:text-ink active:bg-wash')
+const ROUND = WIN_ROUND
 
-export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star, actions, onBack }: {
+export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star, actions, onBack, afterWhen }: {
   /** what it is: Task, Change order, Waiting on the GC, Getting ready · Installer — its icon, in its own soft color */
   kind?: WinKind
   /** its project */
@@ -419,6 +425,8 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   whoLabel?: string
   /** the When line's name ("Needed by", "When") */
   stateLabel?: string
+  /** (Dec 2) a line of its own right under When (waiting on the GC: Needed by) — a WinRow */
+  afterWhen?: React.ReactNode
   /** who's watching */
   watch?: WatchPick
   /** its star — on top of your list */
@@ -442,8 +450,9 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
     </>
   )
   const whoName = who ? (PEOPLE[who]?.name || who) : typeof whoText === 'string' ? whoText : ''
-  /* ··· holds everything rare: its own few, Star it (once starred, the gold star shows on top), and Delete last, in red */
-  const items = [...(moreItems || []).filter(Boolean), star && !star.on ? <MenuItem key="win-star" icon={<Star className="h-4 w-4" />} onSelect={star.toggle} data-win-star="0">Star it · on top of your list</MenuItem> : null].filter(Boolean)
+  /* ··· holds everything rare: its own few, and Delete last, in red. (Dec 2) The star is its own round button on top —
+     a phone stars it right there */
+  const items = [...(moreItems || []).filter(Boolean)]
   const menu = items.length || remove ? (
     <Menu align="end" width={260} trigger={<button type="button" aria-label={moreLabel} title="More" data-task-more data-win-more className={ROUND}><MoreHorizontal /></button>}>
       {items}
@@ -469,6 +478,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
             value={<span><span data-win-state>{state}</span>{(whenPick.onTime || whenPick.onSet) && whenPick.time && <span className="tnum" data-when-time> · {whenPick.time}</span>}</span>} />
         } />
       : <WinRow key="when" k="when" icon={<CalendarDays />} color={ROW_COLOR.when} label={stateLabel} tone={tone} value={<span data-win-state>{state}</span>} />) : null,
+    afterWhen || null,
     extra ? <WinRow key="extra" k="extra" icon={<Repeat />} color={ROW_COLOR.repeat} label="Repeats" value={<span data-win-extra>{extra}</span>} /> : null,
     statusPick || (status ? (
       <WinRow key="status" k="status" color={ROW_COLOR.status} label="Status" tone={statusTone === 'quiet' ? undefined : statusTone} title="Where it stands"
@@ -489,20 +499,25 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   ].filter(Boolean)
   return (
     <div className="relative isolate" data-win-head {...attrs}>
-      {/* the round buttons on top, always in reach: ✕ (Back) on the left, the star and ··· on the right */}
-      <div className="pointer-events-none sticky top-0 z-20 flex items-center justify-between gap-2 px-4 pt-3.5 max-sm:pt-4 [&>*]:pointer-events-auto" data-win-bar>
-        {onBack || win?.back
-          ? <button type="button" onClick={onBack || win?.close} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button>
-          : win ? <button type="button" onClick={win.close} aria-label="Close" title="Close (Esc)" data-close className={ROUND}><X /></button> : <span />}
-        <span className="flex items-center gap-1.5">
-          {star?.on && <WinStar star={star} />}
+      {/* (Dec 2) the round buttons on top, always in reach, the same on every window: Back on the left (only when there's
+          somewhere to go back to); the star, ··· and ✕ on the right — the ✕ where every window has it */}
+      {/* on the sheet's own gray: what scrolls up goes under it, never under the buttons */}
+      <div className="sticky top-0 z-20 flex items-center gap-2 bg-sheet px-4 pb-2 pt-3.5 max-sm:pt-4" data-win-bar>
+        {(onBack || win?.back) && <button type="button" onClick={onBack || win?.close} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button>}
+        <span className="ml-auto flex items-center gap-2">
+          {star && (
+            <button type="button" onClick={star.toggle} aria-pressed={star.on} aria-label={star.on ? 'Starred. Take the star off' : 'Star it. It goes on top of your list'} title={star.on ? 'Starred. On top of your list. Tap to take it off' : 'Star it. It goes on top of your list'} data-win-star={star.on ? '1' : '0'} className={cn(ROUND, star.on && 'text-[#e2a21b] hover:text-[#cf9214]')}>
+              <Star fill={star.on ? 'currentColor' : 'none'} strokeWidth={star.on ? 1.6 : 2} />
+            </button>
+          )}
           {menu}
+          {win && !win.back && <button type="button" onClick={win.close} aria-label="Close" title="Close (Esc)" data-close className={ROUND}><X strokeWidth={2.1} /></button>}
         </span>
       </div>
-      {/* its icon, its name, its project and who it's from — in the middle */}
-      <div className="px-7 pt-0.5 text-center max-sm:px-5" data-win-hero>
-        {kind && <span className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-[1.1875rem] [&>svg]:h-[1.875rem] [&>svg]:w-[1.875rem] [&>svg]:[stroke-width:1.9]" style={kindTone(kind.label)} title={kind.label} data-win-kind>{kind.icon}<span className="sr-only">{kind.label}</span></span>}
-        <h2 className="font-display mt-3.5 text-[1.625rem] font-[690] leading-[1.14] tracking-[-0.022em] text-ink [font-stretch:103%] max-sm:text-[1.5rem]" data-win-title>
+      {/* its name, its project and who it's from — in the middle. (Dec 2) No colored icon: the words say what it is */}
+      <div className="px-7 text-center max-sm:px-5" data-win-hero>
+        {kind && <span className="sr-only" data-win-kind>{kind.label}</span>}
+        <h2 className={cn(WIN_TITLE, 'mt-1')} data-win-title>
           {edit ? <EditText value={edit.title} onSave={edit.onTitle} center label="What to do" attrs={{ 'data-win-title-edit': '' }} /> : title}
         </h2>
         {(hasPlace || byline) && (
@@ -515,16 +530,17 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
           </p>
         )}
         {details}
+        {/* (Dec 2) what's wrong: one quiet red line under its name — not a red box */}
+        {problem && (
+          <p className="mx-auto mt-2.5 flex max-w-[30rem] items-start justify-center gap-1.5 text-[0.9375rem] font-medium leading-snug text-bad-600" data-win-problem>
+            <CircleAlert className="mt-[0.1875rem] h-4 w-4 shrink-0" />
+            <span className="min-w-0">{problem}</span>
+          </p>
+        )}
       </div>
       {actions ? <WinTiles>{actions}</WinTiles>
         /* the window's buttons made the old way (its bottom bar): the same tiles, in the same place */
         : win?.foot ? <div className={cn(TILE_KIDS, WIN_SIDE, 'pt-[1.375rem]')} data-win-actions data-modal-footer>{win.foot}</div> : null}
-      {problem && (
-        <div className={cn(WIN_SIDE, 'mt-[1.375rem] flex min-w-0 items-start gap-2.5 rounded-[1.125rem] bg-bad-50 px-4 py-3 text-[0.9375rem] font-medium leading-snug text-bad-700')} data-win-problem>
-          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          <span className="min-w-0">{problem}</span>
-        </div>
-      )}
       {/* lines of its own (a PO, a bill): each with its name on the left */}
       {lines && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-[1.375rem] [&>*+*]:before:left-4')} data-win-lines>{lines}</div>}
       {list.length > 0 && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-[1.375rem]')} data-win-who data-win-props>{list}</div>}

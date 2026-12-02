@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { ChevronLeft, ChevronRight, ChevronDown, Check, CalendarDays, Plus, AlertTriangle, Ban, Users, Clock3, ArrowRight, Trash2, CalendarPlus, CheckCircle2, Info } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { PageHeader, Card, CardHeader, Button, Pill, Avatar, Segmented, Chip, Field, Stepper as NumStepper, Count, IconCircle } from '@/tileos/components/ui/core'
+import { PageHeader, Card, CardHeader, Button, Pill, Avatar, Segmented, Chip, Field, Stepper as NumStepper, Count, IconCircle, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Tip, Pop, MonthCal } from '@/tileos/components/ui/overlay'
 import { Page } from '@/tileos/components/ui/page'
 import { Swatch } from '@/tileos/components/ui/swatch'
@@ -358,7 +358,7 @@ export function AssignModal({ jobId: initialJob, crew: initialCrew, start: initi
         <div className="flex items-center gap-4 border-b border-line-2 px-7 pb-5 pt-6 pr-20 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-2 max-sm:px-4 max-sm:pb-4 max-sm:pr-14 max-sm:pt-4">
           <div>
             <div className="text-[0.84375rem] font-medium text-muted">{['punch', 'closeout'].includes(job.stage) ? 'Book a return visit' : 'Assign a crew'}</div>
-            <h2 className="h-tight text-[1.4375rem] font-bold text-ink max-sm:text-[1.1875rem]">{job.name}</h2>
+            <h2 className={WIN_TITLE}>{job.name}</h2>
           </div>
           {r && <Pill tone={r.kind === 'ready' ? 'ok' : r.kind === 'partial' ? 'warn' : 'info'} className="ml-2 max-sm:ml-0">{r.label}</Pill>}
         </div>
@@ -439,7 +439,7 @@ export function BookingModal({ id, level }: { id: string; level: number }) {
           <Avatar who={b.crew as PersonKey} size={46} />
           <div>
             <div className="text-[0.84375rem] font-medium text-muted">{PEOPLE[b.crew as PersonKey].name} · {b.workers} workers</div>
-            <h2 className="h-tight text-[1.375rem] font-bold text-ink">{job?.name}</h2>
+            <h2 className={WIN_TITLE}>{job?.name}</h2>
           </div>
         </div>
       }

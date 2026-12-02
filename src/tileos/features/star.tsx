@@ -41,7 +41,8 @@ export type StarPick = { on: boolean; toggle: () => void }
 export const STAR_GOLD = 'text-[#e2a21b]'
 
 /** the star at the left edge of a line — in the margin, so nothing on the line moves. A computer: it shows when you
- *  point at the line; gold when it's starred. A phone: only on a starred line */
+ *  point at the line; gold when it's starred. (Dec 2) A phone: none on the line (it sat half off the edge) — a starred
+ *  one is under Starred on top, and the star is on top of its window, to tap */
 export function RowStar({ star }: { star: StarPick }) {
   return (
     <button
@@ -53,11 +54,11 @@ export function RowStar({ star }: { star: StarPick }) {
       title={star.on ? 'Starred. Tap to take it off' : 'Star it. It goes on top'}
       data-row-star={star.on ? '1' : '0'}
       className={cn(
-        'absolute left-0 top-1/2 z-[1] inline-flex h-8 w-4 -translate-y-1/2 items-center justify-center transition md:w-5',
+        'absolute left-0 top-1/2 z-[1] inline-flex h-8 w-5 -translate-y-1/2 items-center justify-center transition max-md:hidden',
         star.on ? STAR_GOLD : 'text-[#c4bcae] opacity-0 hover:text-[#8f8679] focus-visible:opacity-100 max-md:pointer-events-none md:group-hover/row:opacity-100',
       )}
     >
-      <Star className="h-4 w-4 md:h-3.5 md:w-3.5" fill={star.on ? 'currentColor' : 'none'} strokeWidth={star.on ? 1.5 : 2} />
+      <Star className="h-3.5 w-3.5" fill={star.on ? 'currentColor' : 'none'} strokeWidth={star.on ? 1.5 : 2} />
     </button>
   )
 }

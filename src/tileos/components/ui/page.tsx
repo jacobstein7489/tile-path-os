@@ -530,10 +530,10 @@ const BAND_TINT: Record<BubbleColor, string> = {
 }
 /** a box's two colors (its soft background, its name's color) — for a box of numbers, not for a band */
 export const bandColorOf = (color: BubbleColor) => ({ bg: BAND_TINT[color], fg: BC[color].solid })
-export function StatusBand({ color, icon, label, count, sticky = true, attrs }: { color: BubbleColor; icon?: React.ReactNode; label: string; count?: number; sticky?: boolean; attrs?: Record<string, string> }) {
+export function StatusBand({ color, icon: _icon, label, count, sticky = true, attrs }: { color: BubbleColor; icon?: React.ReactNode; label: string; count?: number; sticky?: boolean; attrs?: Record<string, string> }) {
   return (
     <div className={cn(BAND, PX, sticky && GROUP_STICKY)} data-band data-strong data-band-color={color} {...attrs}>
-      {icon && <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center rounded-[0.3125rem] [&_svg]:h-3.5 [&_svg]:w-3.5" style={{ background: BC[color].tint, color: BC[color].solid }} aria-hidden data-band-mark>{icon}</span>}
+      {/* (Dec 2) no colored icon before a group's name — the same plain header as Today's groups */}
       <span className={BAND_LABEL}>{label}</span>
       {count !== undefined && <BandCount n={count} />}
     </div>
@@ -614,7 +614,7 @@ export function Bubbles({ items, arrows, wrap, four, row }: { items: Bubble[]; a
                     {/* (a phone: just the number and its name — no colored icons, the top stays calm) */}
                     <span className={cn('display-num block text-[1.125rem] font-semibold leading-5', b.on ? (soft ? '' : 'text-white') : 'text-ink')} style={b.on && soft ? { color: c.solid } : undefined} data-bubble-count>{b.count}</span>
                   </span>
-                ) : <span className={cn('display-num block text-[1.125rem] font-semibold leading-5', tall && 'max-sm:text-[1.5rem] max-sm:leading-7', b.on ? (soft ? '' : 'text-white') : 'text-ink')} style={b.on && soft ? { color: c.solid } : undefined} data-bubble-count>{b.count}</span>}
+                ) : <span className={cn('display-num block text-[1.125rem] font-semibold leading-5', b.on ? (soft ? '' : 'text-white') : 'text-ink')} style={b.on && soft ? { color: c.solid } : undefined} data-bubble-count>{b.count}</span>}
                 {row && b.short
                   ? <><span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:hidden', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span><span className={cn('mt-0.5 block whitespace-nowrap text-[0.6875rem] font-medium leading-[0.875rem] sm:hidden [@media(max-width:22rem)]:text-[0.625rem]', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.short}</span></>
                   : <span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:mt-0.5 max-sm:text-[0.71875rem] max-sm:leading-[0.9375rem]', row ? 'max-sm:whitespace-normal max-sm:text-[0.6875rem] max-sm:leading-[0.8125rem] [@media(max-width:22rem)]:text-[0.625rem]' : 'max-sm:whitespace-normal max-sm:break-words', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span>}

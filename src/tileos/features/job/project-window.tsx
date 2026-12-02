@@ -5,7 +5,7 @@
 import * as React from 'react'
 import { CalendarDays, Printer, HardHat, Play, ClipboardList, Receipt, ArrowRight, MoreHorizontal, Pencil, Trash2, MessageCircle, Lock, ListChecks, Building2, MapPin, Palette, UserRound } from 'lucide-react'
 import { useStore, historyOf, meOf, type Store } from '@/tileos/store'
-import { Button, Avatar } from '@/tileos/components/ui/core'
+import { Button, Avatar, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuSep, Pop } from '@/tileos/components/ui/overlay'
 import { Status } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
@@ -238,7 +238,7 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney }: { job: Jo
      says where it's up to straight out: the client, where it stands, who's on it — no going through its steps */
   const setsWhere = ['owner', 'pm', 'office'].includes(role)
   const more = (canEdit || ['owner', 'pm'].includes(role)) ? (
-    <Menu align="end" width={280} trigger={<Button size="sm" aria-label="More for this project" icon={<MoreHorizontal />} className="max-sm:w-10 max-sm:border-transparent max-sm:bg-wash-2 max-sm:shadow-none" />}>
+    <Menu align="end" width={280} trigger={<Button size="sm" aria-label="More for this project" icon={<MoreHorizontal />} className="max-sm:h-9 max-sm:w-9 max-sm:rounded-full max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:shadow-none" />}>
       {setsWhere && <MenuItem icon={<ListChecks className="h-4 w-4" />} onSelect={() => s.open({ t: 'catchup', id: job.id })}>Update where it’s up to</MenuItem>}
       {canEdit && <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={() => s.open({ t: 'editproject', id: job.id })}>Change the project’s details</MenuItem>}
       {/* the same project twice (an estimate brought in, and the project): one of them, joined into the other */}
@@ -259,11 +259,11 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney }: { job: Jo
     <div className={cn('relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3', mode === 'modal' && 'pr-14 max-sm:pr-14')} data-stands-head>
       {/* the name — on the right the conversation, + Add (the same window as + New) and ··· */}
       <div className="flex min-w-0 items-center gap-2.5">
-        <h2 className="font-display min-w-0 truncate text-[1.25rem] font-semibold leading-tight tracking-[-0.012em] text-ink max-sm:text-[1.125rem]">{job.name}</h2>
+        <h2 className={cn(WIN_TITLE, 'min-w-0 break-words')}>{job.name}</h2>
         {pricing && <span className="min-w-0 shrink-0 max-sm:hidden">{statusChip}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {!pricing && (
-            <Button size="sm" icon={<MessageCircle />} onClick={() => s.open({ t: 'chat', jobId: job.id })} aria-label={`Messages${unread ? ` · ${unread} new` : ''}`} className="relative max-sm:w-10 max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:shadow-none max-sm:[&>span]:hidden" data-project-messages>
+            <Button size="sm" icon={<MessageCircle />} onClick={() => s.open({ t: 'chat', jobId: job.id })} aria-label={`Messages${unread ? ` · ${unread} new` : ''}`} className="relative max-sm:h-9 max-sm:w-9 max-sm:rounded-full max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:px-0 max-sm:shadow-none max-sm:[&>span]:hidden" data-project-messages>
               <span>Messages</span>
               {unread > 0 && <span className="absolute -right-1.5 -top-1.5 inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-brand-600 px-1 text-[0.6875rem] font-bold text-white ring-2 ring-white">{unread}</span>}
             </Button>

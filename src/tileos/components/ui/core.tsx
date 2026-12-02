@@ -78,7 +78,13 @@ export function IconButton({ className, label, children, size = 'md', ...rest }:
   )
 }
 
-/** the way out of a window: a quiet × on a computer; on a phone a real button that says Close — easy to see and to hit */
+/** (Dec 2) every window's name: one size, one weight, one letter — a to-do, a form, a project, a PO (a phone a step
+ *  smaller, the same as Today's name) */
+export const WIN_TITLE = 'font-display text-[1.5rem] font-semibold leading-[1.18] tracking-[-0.018em] text-ink max-sm:text-[1.375rem]'
+/** (Dec 2) the round buttons on a window's top — ✕, Back, the star, ··· — one size everywhere, a phone too */
+export const ROUND_BTN = 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]'
+/** the way out of a window: the same round ✕ on every window, top right — a soft gray circle on white (on the light
+ *  gray sheet of a to-do's window, white) */
 export function CloseButton({ onClick, className }: { onClick: () => void; className?: string }) {
   return (
     <button
@@ -86,13 +92,9 @@ export function CloseButton({ onClick, className }: { onClick: () => void; class
       aria-label="Close"
       title="Close (Esc)"
       data-close
-      className={cn(
-        'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-wash-2 hover:text-ink',
-        'max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:bg-wash-2 max-sm:text-ink-2',
-        className,
-      )}
+      className={cn(ROUND_BTN, 'bg-wash-2 text-ink-2 hover:bg-wash-3 hover:text-ink active:bg-wash-3', className)}
     >
-      <X className="h-5 w-5 max-sm:h-[1.125rem] max-sm:w-[1.125rem]" strokeWidth={2} />
+      <X strokeWidth={2.1} />
       <span className="sr-only">Close</span>
     </button>
   )

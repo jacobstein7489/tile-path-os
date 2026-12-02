@@ -50,7 +50,7 @@ import { mapsTo } from '@/tileos/lib/route'
 import { roundsToday, roundsOn, roundsSkipped, skipRounds } from './rounds'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
  *  text) gives each switch its own line rather than cut a word */
-import { isGc, isGcWait, isQuestion, toldGc, gcState, gcSoFar, gcWaits, gcWords, gcMessage, askLabel, askedGc, setNeedBy, openWhatsApp, startOf, GcMessageBox, GcAnswer } from './gcwait'
+import { isGc, isGcWait, isQuestion, toldGc, gcState, gcWhen, gcSoFar, gcWaits, gcWords, gcMessage, askLabel, askedGc, setNeedBy, openWhatsApp, startOf, GcMessageBox, GcAnswer } from './gcwait'
 import { TouchupLine, StrayLine, punchDue } from './touchups'
 import { addTouchups } from './punch'
 import { holdWords } from './common'
@@ -473,8 +473,9 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   const part = React.useContext(PartOf)
   const problem = flag === 'Problem' || kind === 'Problem'
   const urgent = !problem && flag === 'Urgent' && part !== 'urgent'
-  /* the icon says what it is; a word before the words only where there's no icon to say it */
-  const before = icon ? '' : problem ? 'Problem' : urgent ? 'Urgent' : kind === 'Meeting' || kind === 'Walkthrough' || (kind === 'For everyone' && part !== 'pinned') ? kind : ''
+  /* (Dec 2) no little icons on the lines — the words say what it is. Only what's wrong is marked: a problem, a small red
+     triangle before its words; something urgent outside Urgent, the word in red */
+  const before = !problem && urgent ? 'Urgent' : ''
   const isNew = latest?.tone === 'new'
   /* on the line only what matters at a glance: new to you, or not seen yet (on someone else's list) */
   const seenOrNew = latest && (latest.tone === 'new' || latest.tone === 'warn') ? latest : null
@@ -512,21 +513,21 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         {/* what to do — whole, never cut off (a long one takes a second line); on a computer who's watching sits at the
             end of the same line (tap the circles to add or take someone off), so the line stays one line */}
         <div className="flex min-w-0 items-center gap-3">
-            {icon && <span className={cn('-mr-1 inline-flex h-[1.375rem] w-4 shrink-0 items-center justify-center self-start [&_svg]:h-4 [&_svg]:w-4', problem || urgent ? 'text-bad-600' : 'text-[#8a8478]')} aria-hidden data-row-icon={problem ? 'problem' : urgent ? 'urgent' : ''}>{problem ? <TriangleAlert /> : icon}</span>}
           <div className={cn('min-w-0 flex-1 break-words text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-muted line-through decoration-faint' : 'text-ink')} data-row-title>
-            {before && <span className={problem || urgent ? 'font-medium text-bad-600' : 'text-muted'} data-row-before={before}>{before} · </span>}
+            {problem && !done && <TriangleAlert className="mr-1.5 inline h-4 w-4 align-[-0.1875rem] text-bad-600" aria-label="Problem" data-row-icon="problem" />}
+            {before && <span className="font-medium text-bad-600" data-row-before={before}>{before} · </span>}
             {title}
           </div>
           {/* (who's watching: in its window — not on the line) */}
         </div>
         {/* (Nov 27) its project, when the list isn't grouped by it: small and gray under its words, in line with them —
             never a bold line over them (a computer, on a list sorted by a column: its own column) */}
-        {whereLine && <div className={cn('mt-0.5 min-w-0 break-words text-[0.8125rem] leading-5', icon && 'pl-6', flat && 'md:hidden')} data-row-where>{whereLine}</div>}
+        {whereLine && <div className={cn('mt-0.5 min-w-0 break-words text-[0.8125rem] leading-5', flat && 'md:hidden')} data-row-where>{whereLine}</div>}
         {/* the small line under it, only when there's something to see: (a phone) only what changes what you do — its
             time, or that it's late ("Late": how many days is in its window), who it's with on Waiting · what's new —
             "New from Yaakov" (blue), "Not seen yet" (amber). Who else has it, who's watching: in its window */}
         {(seenOrNew || phoneCircles) && (
-          <div className={cn('mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] leading-5', icon && 'pl-6', !seenOrNew && 'md:hidden', !(pw && phoneWhen) && !seenOrNew && !phoneCircles && 'max-md:hidden')} data-row-meta>
+          <div className={cn('mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] leading-5', !seenOrNew && 'md:hidden', !(pw && phoneWhen) && !seenOrNew && !phoneCircles && 'max-md:hidden')} data-row-meta>
 
             {seenOrNew && <span title={seenOrNew.tip} className={cn('font-medium', seenOrNew.tone === 'new' ? 'text-brand-700' : 'text-warn-700')} data-row-latest={seenOrNew.tone || ''}>{pw && phoneWhen ? <span className="font-normal text-faint md:hidden" aria-hidden>· </span> : null}{seenOrNew.text}</span>}
             {phoneCircles && <span className="md:hidden">{circles}</span>}
@@ -607,7 +608,9 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
   /* time to follow up: When says since when (the button says what to do) */
   const fu = t.followUp ? isoFromLabel(t.followUp) : undefined
   const followWhen = fu && fu < TODAY ? { text: lateBy(fu), tone: 'bad' as const } : { text: 'Today', tone: 'warn' as const }
-  const w = when || (gcw ? (follow && gcw.tone !== 'bad' ? followWhen : { text: gcw.text, tone: gcw.tone === 'bad' ? 'bad' as const : gcw.tone === 'warn' ? 'warn' as const : undefined }) : undefined) || (t.state === 'waiting' ? (follow ? followWhen : { text: /^tomorrow$/i.test(t.followUp || '') ? 'Tomorrow' : `${t.coming ? 'Coming' : 'Back'} ${t.followUp}`, tone: undefined }) : t.state === 'done' ? { text: t.doneAt ? (t.doneAt === 'Just now' ? 'Today' : t.doneAt) : 'Done', tone: 'quiet' as const } : t.state === 'later' ? (t.hold ? { text: holdWords(t.laterUntil), tone: holdUp(t) ? 'warn' as const : undefined } : { text: `Back ${t.laterUntil}` }) : { text: 'Anytime', tone: 'quiet' as const })
+  /* waiting on the GC: the same day its window says (gcWhen) — the day to tell or remind him, red once it's missed */
+  const gw = gcw ? gcWhen(t) : undefined
+  const w = when || (gw ? { text: gw.text, tone: gw.tone } : undefined) || (t.state === 'waiting' ? (follow ? followWhen : { text: /^tomorrow$/i.test(t.followUp || '') ? 'Tomorrow' : `${t.coming ? 'Coming' : 'Back'} ${t.followUp}`, tone: undefined }) : t.state === 'done' ? { text: t.doneAt ? (t.doneAt === 'Just now' ? 'Today' : t.doneAt) : 'Done', tone: 'quiet' as const } : t.state === 'later' ? (t.hold ? { text: holdWords(t.laterUntil), tone: holdUp(t) ? 'warn' as const : undefined } : { text: `Back ${t.laterUntil}` }) : { text: 'Anytime', tone: 'quiet' as const })
   /* touch-ups: the checklist, how far along — "1 of 4 done" (tap it: the four) */
   const touch = s.punch.filter((p) => p.taskId === t.id)
   const noOne = touch.filter((p) => !p.owner && p.status !== 'verified').length
@@ -2465,7 +2468,11 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
     /* ordered, on its way: the day it should be there */
     : t.coming ? `Should be there ${followDue(t) ? ((isoFromLabel(t.followUp) || TODAY) < TODAY ? t.followUp : 'today') : /^tomorrow$/i.test(t.followUp || '') ? 'tomorrow' : t.followUp || ''}`
       : `${waitKindOf(t) === 'wait' || waitKindOf(t) === 'answer' ? 'Follow up' : 'Check'} ${followDue(t) ? 'today' : /^tomorrow$/i.test(t.followUp || '') ? 'tomorrow' : t.followUp || ''}`
-  const whenWords = gcw ? (t.needBy ? `Needed by ${dayShort(t.needBy)}` : 'No day it’s needed by') : t.state === 'now' ? when.text : t.state === 'waiting' ? followDay : t.state === 'later' ? (t.hold ? (t.laterUntil ? holdWords(t.laterUntil).replace(/^On hold until/, 'Until') : 'No day') : `Back ${t.laterUntil}`) : ''
+  /* (Dec 2) waiting on the GC: When is the day to tell or remind him — the same day its line on Today says (missed: in
+     red). The day he has to have it done by is the line under it, Needed by */
+  const gw = gcw ? gcWhen(t) : undefined
+  const needIn = gcw && t.needBy ? daysBetween(TODAY, t.needBy) : undefined
+  const whenWords = gw ? (gw.late ? `Was due ${md(gw.late)}` : gw.text) : t.state === 'now' ? when.text : t.state === 'waiting' ? followDay : t.state === 'later' ? (t.hold ? (t.laterUntil ? holdWords(t.laterUntil).replace(/^On hold until/, 'Until') : 'No day') : `Back ${t.laterUntil}`) : ''
   /* something to bring: who asked for it (and when) is where it stands — On the way once it is */
   const asked = isRequest(t) && t.state === 'now' ? (t.req?.trip === 'onway' ? 'On the way' : t.by ? `Asked by ${t.by === me ? 'you' : PEOPLE[t.by]?.short || 'someone'}${log[0]?.date ? (log[0].date === NOW ? ' today' : ` ${log[0].date}`) : ''}` : undefined) : undefined
   /* where it stands, picked right here: To do · On hold · Done (waiting on someone: its button at the bottom) */
@@ -2597,14 +2604,14 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
       whoLabel={t.state === 'done' ? 'Who did it' : 'Who does it'}
       /* who's watching: anyone can watch it; who does it (and the admin) adds others */
       watch={t.state !== 'done' && (followersOf(t).length > 0 || showWatch) ? { people, me, current: followersOf(t), onToggle: (p) => toggleFollow(t.id, p, true), anyone: !theirs || admin, doers: [t.owner, ...(t.also || [])] } : undefined}
-      state={whenWords ? <span data-task-when {...(gcw ? { 'data-gc-needby': t.needBy || '' } : {})}>{whenWords}</span> : undefined}
-      tone={gcw ? 'warn' : t.state === 'now' ? (b === 'overdue' ? 'late' : b === 'today' ? 'warn' : undefined) : (t.state === 'waiting' && followDue(t)) || holdUp(t) ? 'warn' : undefined}
+      state={whenWords ? <span data-task-when>{whenWords}</span> : undefined}
+      tone={gw ? (gw.tone === 'bad' ? 'late' : gw.tone) : t.state === 'now' ? (b === 'overdue' ? 'late' : b === 'today' ? 'warn' : undefined) : (t.state === 'waiting' && followDue(t)) || holdUp(t) ? 'warn' : undefined}
       status={status}
       statusPick={statusPick}
       statusIcon={asked ? <Truck /> : gcw ? <HardHat /> : undefined}
-      statusTone={gcw || t.state === 'waiting' ? 'warn' : t.state === 'done' ? 'ok' : asked && t.req?.trip === 'onway' ? 'ok' : 'quiet'}
+      statusTone={gcw ? (t.promised && t.promised < TODAY ? 'late' : undefined) : t.state === 'waiting' ? 'warn' : t.state === 'done' ? 'ok' : asked && t.req?.trip === 'onway' ? 'ok' : 'quiet'}
       extra={!gcw && t.repeat ? `${REPEAT_LABEL[t.repeat]}${t.repeatAt ? ` at ${t.repeatAt}` : ''}` : undefined}
-      problem={gcw?.flag ? <span data-gc-flag>{gcw.text}</span> : t.blocks && t.state !== 'done' ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : undefined}
+      problem={t.blocks && t.state !== 'done' ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : undefined}
       moreItems={items}
       /* its star — on top of your list */
       star={t.state !== 'done' ? taskStarPick(s, t, me) : undefined}
@@ -2613,7 +2620,15 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
       onBack={panel ? () => setPanel(null) : undefined}
       /* the admin gives it to someone else — or takes it over — right here; its day moves the same way */
       whoPick={admin && t.state !== 'done' ? { people, me, current: t.owner, onPick: (p) => s.reassignTask(t.id, p), also: t.also, onAlso: (p) => toggleAlso(t.id, p, true) } : undefined}
-      whenPick={gcw && canMove ? { title: 'Needed by', value: t.needBy ? labelFromIso(t.needBy) : undefined, presets: Array.from(new Set([...(start && start >= TODAY ? [labelFromIso(start)] : []), 'Next Mon', 'In 2 weeks'])), onPick: (d) => setNeedBy(t.id, isoFromLabel(d)) }
+      /* waiting on the GC: the day he's told or reminded, under it the day he has to have it done by — each tapped to
+         move it */
+      afterWhen={gcw ? (() => {
+        const row = (tap: boolean) => <WinRow k="needby" label="Needed by" tap={tap} tone={needIn !== undefined && needIn <= 2 ? 'late' : undefined} aria-label={tap ? 'Needed by · change it' : undefined} title="The day the GC has to have it done by" value={<span data-gc-needby={t.needBy || ''}>{t.needBy ? `${dayShort(t.needBy)}${needIn !== undefined && needIn <= 2 ? ` · ${needIn < 0 ? 'past' : needIn === 0 ? 'today' : `${needIn} ${needIn === 1 ? 'day' : 'days'} left`}` : ''}` : 'No day yet'}</span>} />
+        return canMove
+          ? <WhenPop pick={{ title: 'Needed by', value: t.needBy ? labelFromIso(t.needBy) : undefined, presets: Array.from(new Set([...(start && start >= TODAY ? [labelFromIso(start)] : []), 'Next Mon', 'In 2 weeks'])), onPick: (d) => setNeedBy(t.id, isoFromLabel(d)) }} trigger={row(true)} />
+          : row(false)
+      })() : undefined}
+      whenPick={gcw && canMove ? { title: 'Remind the GC on', value: t.followUp, presets: ['Tomorrow', 'Next Mon', 'In 2 weeks'], onPick: (d) => setFollowUp(t.id, d) }
         : canDate ? { value: t.due, onPick: (d) => s.setTaskDue(t.id, d), time: t.at, onTime: (v) => setTaskTime(t.id, v), onClear: t.due || t.at ? () => clearTaskWhen(t.id) : undefined }
           : t.state === 'waiting' && canMove ? { title: 'Follow up on', value: t.followUp, presets: ['Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon'], onPick: (d) => setFollowUp(t.id, d) }
             : t.state === 'later' && canMove && !t.hold ? { title: 'Back on', value: t.laterUntil, onPick: (d) => s.laterTask(t.id, d) }

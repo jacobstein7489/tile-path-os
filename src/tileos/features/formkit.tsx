@@ -8,7 +8,7 @@ import * as PO from '@radix-ui/react-popover'
 import { flushSync } from 'react-dom'
 import { Building2, Camera, Check, ChevronDown, ChevronRight, Search, UserPlus, X } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
-import { Avatar } from '@/tileos/components/ui/core'
+import { Avatar, WIN_TITLE } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { TILE_CHIP, TILE_CHIP_TAP } from '@/tileos/components/ui/chip'
@@ -38,7 +38,7 @@ export function FormHead({ k, kicker, title, right }: { k: string; kicker?: Reac
         {I && <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem]" style={{ background: c.bg, color: c.fg }}><I className="h-[1.125rem] w-[1.125rem]" /></span>}
         <div className="min-w-0">
           <div className="truncate text-[0.8125rem] font-medium text-muted">{kicker || 'New'}</div>
-          <h2 className="truncate text-[1.25rem] font-bold tracking-[-0.01em] text-ink max-sm:text-[1.125rem]">{bare ? bare.charAt(0).toUpperCase() + bare.slice(1) : name}</h2>
+          <h2 className={cn(WIN_TITLE, 'break-words')}>{bare ? bare.charAt(0).toUpperCase() + bare.slice(1) : name}</h2>
         </div>
         {right && <span className="ml-auto shrink-0">{right}</span>}
       </div>

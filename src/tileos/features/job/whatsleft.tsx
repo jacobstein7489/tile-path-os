@@ -6,7 +6,7 @@
  *   What can't start yet, and what's done, aren't on it — just what's left.
  * Tap a line: that one thing in its own window — done there, it closes by itself; it never jumps to another step. */
 import * as React from 'react'
-import { ChevronRight, Plus } from 'lucide-react'
+import { ChevronRight, Plus, TriangleAlert } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
 import { Filter } from '@/tileos/components/ui/page'
@@ -19,7 +19,6 @@ import { tracksFor, issuesOf, problemsOf, leadWords, phaseOf, bookingOf, type Tr
 import { readyForCrew, startProject } from '../flows'
 import { firstName } from './kit'
 import { installerOf } from '../upcoming'
-import { KindTag } from '../winhead'
 import { tagOfTask, TOUCH_WORDS } from '../todokinds'
 import { touchNext, touchWindow } from '../touchnext'
 
@@ -200,8 +199,8 @@ function LeftLine({ r }: { r: LeftRow }) {
     <div role="button" tabIndex={0} onClick={r.open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) r.open() }} className={LINE} data-left-row={r.key} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
       <div className="min-w-0 flex-1 md:contents">
         <span className="flex min-w-0 items-start gap-2">
-          {r.kind && <KindTag label={r.kind} className="mt-px" />}
-          <span className={cn('min-w-0 break-words text-[0.9375rem] leading-snug', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{r.what}</span>
+          {/* (Dec 2) no kind tag before it — the same line as Today's: a problem gets the small red triangle */}
+          <span className={cn('min-w-0 break-words text-[0.9375rem] leading-snug', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{/problem/i.test(r.kind || '') && <TriangleAlert className="mr-1.5 inline h-4 w-4 align-[-0.1875rem] text-bad-600" aria-label="Problem" />}{r.what}</span>
         </span>
         {/* a phone: who has it, and when — under it */}
         {(r.who || r.when) && (

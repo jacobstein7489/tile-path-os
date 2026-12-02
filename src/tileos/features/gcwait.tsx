@@ -80,6 +80,17 @@ export function gcState(t: Task): GcState {
   if (n !== undefined) return { text: `Needed in ${days(n)}`, tone: 'quiet', flag: false }
   return { text: fu === TODAY ? 'Remind today' : fu ? `Remind ${labelFromIso(fu) === 'Tomorrow' ? 'tomorrow' : labelFromIso(fu)}` : 'Waiting', tone: 'quiet', flag: false }
 }
+/** (Dec 2) its day — the same on its line and in its window: the day to tell or remind the GC. Missed: that day, in
+ *  red (Today's line says the same day). Otherwise today, or how close it's needed when that's what matters. The day
+ *  the GC has to have it done by is a line of its own in the window (Needed by) — never in place of this one */
+export function gcWhen(t: Task): { text: string; tone?: 'bad' | 'warn'; late?: string } {
+  const fu = isoFromLabel(t.followUp)
+  if (fu && fu < TODAY) return { text: md(fu), tone: 'bad', late: fu }
+  const st = gcState(t)
+  if (st.tone === 'bad') return { text: st.text, tone: 'bad' }
+  if (fu === TODAY) return { text: 'Today', tone: 'warn' }
+  return { text: st.text, tone: st.tone === 'warn' ? 'warn' : undefined }
+}
 /** every open one, the ones with something wrong first, then the soonest needed */
 export function gcWaits(s: Pick<Store, 'tasks'>, jobId?: string): Task[] {
   const key = (t: Task) => `${gcState(t).flag ? 0 : 1}|${t.needBy || '9999'}|${isoFromLabel(t.followUp) || '9999'}`

@@ -2,7 +2,7 @@ import * as React from 'react'
 import { CheckCircle2, Circle, CalendarDays, UserRound, Sparkles, ArrowRight } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
-import { Pill, Button, IconCircle } from '@/tileos/components/ui/core'
+import { Pill, Button, IconCircle, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Bar } from '@/tileos/components/ui/progress'
 import { JOB_TRACK } from '@/tileos/data/model'
 import { jobTrack } from './workspace'
@@ -101,7 +101,7 @@ export function StageModal({ jobId, k, level }: { jobId: string; k: string; leve
         <span className="font-semibold text-ink-2">{job.name}</span> · Stage {JOB_TRACK.findIndex((n) => n.key === k) + 1} of {JOB_TRACK.length}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <h2 className="h-tight text-[1.5rem] font-bold text-ink max-sm:text-[1.25rem]">{story?.title || label}</h2>
+        <h2 className={WIN_TITLE}>{story?.title || label}</h2>
         <Pill tone={state === 'done' ? 'ok' : state === 'future' ? 'neutral' : state === 'blocked' ? 'bad' : 'info'} dot>
           {state === 'done' ? 'Done' : state === 'future' ? 'Coming up' : 'Now'}
         </Pill>

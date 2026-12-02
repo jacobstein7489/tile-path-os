@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Plus, ChevronRight, AlertTriangle, ChevronDown, Building2, Phone, Mail, MapPin, UserPlus, FileCheck2, FileX2, Archive, Pencil, ArrowRight } from 'lucide-react'
 import { toast } from '@/tileos/lib/pop'
 import { useStore } from '@/tileos/store'
-import { PageHeader, Card, Button, SearchField, Avatar, Dot, Empty, Chip, UnderlineTabs, Field, TextInput, TextArea, Pill, IconCircle, Count, Segmented } from '@/tileos/components/ui/core'
+import { PageHeader, Card, Button, SearchField, Avatar, Dot, Empty, Chip, UnderlineTabs, Field, TextInput, TextArea, Pill, IconCircle, Count, Segmented, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, DatePresets, Tip } from '@/tileos/components/ui/overlay'
 import { Swatch } from '@/tileos/components/ui/swatch'
 import { StageTrack } from '@/tileos/components/ui/progress'
@@ -305,7 +305,7 @@ export function CustomerModal({ id, level }: { id: string; level: number }) {
   const openItems = tasks.filter((t) => t.state !== 'done' && theirJobs.some((j) => j.id === t.jobId))
   const header = (
     <div className="border-b border-line-2 px-7 pb-5 pt-6 pr-20 max-sm:px-4 max-sm:pb-4 max-sm:pr-14 max-sm:pt-4">
-      <h2 className="h-tight text-[1.4375rem] font-bold text-ink max-sm:text-[1.1875rem]">{c.name}</h2>
+      <h2 className={WIN_TITLE}>{c.name}</h2>
       <div className="mt-1 text-[0.875rem] text-muted">
         {theirJobs.length} {theirJobs.length === 1 ? 'project' : 'projects'} · {openItems.length} open items
       </div>

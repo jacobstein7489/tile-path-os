@@ -12,7 +12,7 @@
 import * as React from 'react'
 import { Building2, CalendarCheck, Check, ChevronLeft, ChevronRight, CircleCheckBig, ClipboardList, ExternalLink, FileText, HardHat, Paperclip, Pause, Plus, Sparkles, UserRound } from 'lucide-react'
 import { useStore, addHist, meOf, NOW, newTask, closeTasks, type Store } from '@/tileos/store'
-import { Avatar, Button, TextInput } from '@/tileos/components/ui/core'
+import { Avatar, Button, TextInput, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Group } from '@/tileos/components/ui/page'
 import { Modal, DateField } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -312,7 +312,7 @@ export function CatchUpModal({ level, id: one, all }: { level: number; id?: stri
             <span className="tnum">· {setN} set up</span>
           </div>
           <div className="mt-2 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 className="font-display min-w-0 max-w-full truncate text-[1.375rem] font-semibold leading-tight text-ink" data-catchup-name>{job.name}</h2>
+            <h2 className={cn(WIN_TITLE, 'min-w-0 max-w-full break-words')} data-catchup-name>{job.name}</h2>
             <span className="flex shrink-0 items-baseline gap-3">
               {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-brand-700 hover:underline">In Asana<ExternalLink className="h-3 w-3" /></a>}
               <button type="button" onClick={() => s.open({ t: 'job', id: job.id })} className="text-[0.8125rem] font-semibold text-brand-700 hover:underline">Open the project</button>

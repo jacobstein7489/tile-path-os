@@ -274,7 +274,8 @@ export function pickInstaller(jobId: string, crew: PersonKey | 'tbd') {
     if (s.ipos.some((p) => p.id === id)) id = id + '-' + (s.ipos.length + 1)
     s.ipos.push({ id, jobId, crew, status: 'Draft', date: NOW, lines: draftIPOLines(s, jobId, crew), changes: [], log: [L(me(), `Drafted for ${PEOPLE[crew].name} from the project scope${s.rules.crewRates?.[crew] ? ' at his prices' : ''}`)] })
     addHist(s, jobId, { who: me(), kind: 'schedule', title: `Installer picked · ${PEOPLE[crew].name}`, detail: `PO ${id} drafted. Waiting for your approval`, ref: { t: 'ipo', id } })
-  }, `${PEOPLE[crew].name} picked. His PO is drafted for you to approve`)
+  /* (Dec 2) his PO opens right away and says it's a draft — no pop-up over it */
+  }, undefined, { undo: false })
   if (id) S().open({ t: 'ipo', id })
 }
 /** the installer penciled in before his PO can be made (no estimate yet — the PO is made from it): he's the one, and

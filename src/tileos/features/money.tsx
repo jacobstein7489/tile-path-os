@@ -2,7 +2,7 @@ import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
 import { Mail, Receipt, Clock3, Landmark, Package, ArrowRight, CheckCircle2, Send, BellRing, Plus, Trash2, Truck, AlertTriangle, FileText, Building2, Ban, CircleDollarSign } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { PageHeader, Card, CardHeader, Button, Pill, Avatar, KpiTile, UnderlineTabs, Field, TextInput, Chip, Empty, IconCircle, Count, StatStrip } from '@/tileos/components/ui/core'
+import { PageHeader, Card, CardHeader, Button, Pill, Avatar, KpiTile, UnderlineTabs, Field, TextInput, Chip, Empty, IconCircle, Count, StatStrip, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, DatePresets } from '@/tileos/components/ui/overlay'
 import { Swatch } from '@/tileos/components/ui/swatch'
 import { MiniSteps, Bar, StackBar } from '@/tileos/components/ui/progress'
@@ -365,7 +365,7 @@ export function POModal({ id, level }: { id: string; level: number }) {
             <span>·</span>
             <span>{p.what}</span>
           </div>
-          <h2 className="h-tight mt-1 text-[1.4375rem] font-bold text-ink max-sm:text-[1.1875rem]">{p.id} · {p.supplier}</h2>
+          <h2 className={cn(WIN_TITLE, 'mt-1')}>{p.id} · {p.supplier}</h2>
         </div>
         <div className="text-right max-sm:flex max-sm:items-baseline max-sm:gap-2 max-sm:text-left">
           <div className="text-[1.625rem] font-bold tnum text-ink max-sm:text-[1.375rem]">{fmtMoney(p.amount)}</div>
