@@ -28,20 +28,35 @@ export function onDevice(): boolean {
 
 export function keepAppOnDevice() {
   if (!onDevice()) return
+  /* what this page already loaded (before the service worker was there) is kept too, and the page itself */
+  const keep = (w: ServiceWorker | null | undefined) => {
+    const files = performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith(location.origin) && /\.(js|mjs|css|svg|png|webp|woff2?)(\?|$)/i.test(u))
+    w?.postMessage({ keep: files, page: true })
+  }
   navigator.serviceWorker.register(`/sw.js?v=${VERSION}`).then(async () => {
     const reg = await navigator.serviceWorker.ready
-    /* what this page already loaded (before the service worker was there) is kept too */
-    const files = performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith(location.origin) && /\.(js|mjs|css|svg|png|webp|woff2?)(\?|$)/i.test(u))
-    reg.active?.postMessage({ keep: files, page: true })
+    if (reg.active?.scriptURL.includes(`v=${VERSION}`)) { keep(reg.active); return }
+    /* a new version's first open: the old one is still in charge for a moment — it's this version's that keeps it
+       (the old one's copy is cleared when the new one takes over), so it opens with no signal from the very next time */
+    navigator.serviceWorker.addEventListener('controllerchange', () => keep(navigator.serviceWorker.controller), { once: true })
   }).catch(() => { /* the app still works online */ })
 }
 
 /* ---------------- a new version published: the app moves to it by itself ----------------
- * The app opens from the copy on the device (right away). Meanwhile it asks the server for its page: that page names
- * the app's files — a name this copy never loaded means a newer version is out. Then the device keeps the new page,
- * and the app moves to it: right away when it was only just opened and nothing's been touched yet, or when it comes
- * back on screen after a while with no window open — otherwise simply the next time it's opened. Once per version. */
-/** the server's page right now — at an address of its own each time, so no cache on the way hands back an old one */
+ * Every build writes /version.json with the time it was built (vite.config.ts). The app asks for it when it opens,
+ * every time it comes back on screen (from another app or tab, any length of time) and every minute while it's on
+ * screen. A different time from its own means a newer version is out, and the app moves to it: right away when
+ * nothing's going on (no window or menu open, nothing being typed, everything saved, nothing being read, not touched
+ * for a moment); otherwise a small blue button says so (one tap moves now) and it moves by itself as soon as nothing's
+ * going on. Moving clears the copy of the app kept on the device (the service worker's files, never the company's
+ * data), so the newest always comes from the server. Then it says "Updated". A build from before /version.json: the
+ * server's page names the app's files instead, and a name this copy never loaded means newer. */
+const BUILT_AT = typeof __BUILT__ !== 'undefined' ? __BUILT__ : ''
+/** this copy of the app */
+const MINE = BUILT_AT || 'dev'
+/** the server's version and page right now — at an address of their own each time, so no cache on the way hands
+ *  back an old one */
+const VERSION_NOW = () => '/version.json?t=' + Date.now().toString(36)
 const PAGE_NOW = () => '/?_v=' + Date.now().toString(36)
 const ASSET = /\/assets\/([\w.-]+\.(?:js|css))/g
 /** the app's file names a page names */
@@ -57,23 +72,46 @@ function loadedFiles(): Set<string> {
   try { assetsIn(document.documentElement.outerHTML).forEach((x) => out.add(x)) } catch { /* fine */ }
   return out
 }
-/* moved for a version once: never again by itself for the same one for a day (it must not go round opening twice) —
-   if it still looks newer after moving, the button shows instead: one tap clears the copy kept on the device */
-const MOVED = 'tileos-moved-to'
-const DAY_MS = 24 * 60 * 60 * 1000
-/** keep the new page on the device, and say when it's kept (or give up after a few seconds) */
-function keepNewPage(): Promise<void> {
-  return new Promise((done) => {
-    const sw = navigator.serviceWorker?.controller
-    if (!sw) return done()
-    const ch = new MessageChannel()
-    const t = setTimeout(done, 4000)
-    ch.port1.onmessage = () => { clearTimeout(t); done() }
-    try { sw.postMessage({ page: true }, [ch.port2]) } catch { clearTimeout(t); done() }
-  })
+type Ask = {
+  /** for the tests: the server's /version.json and page, and what this copy is and loaded */
+  version?: () => Promise<Response>
+  page?: () => Promise<string>
+  loaded?: Set<string>
+  mine?: string
 }
-/* a new version is out but the app didn't move to it on its own (you were already using it): a small button says so —
-   one tap moves to it. Not shown when it already moved to that version once and it still looks newer (see MOVED) */
+/** a newer version on the server: what it is (its build time, or its files' names) — null when it's this one. Throws
+ *  with no signal. */
+export async function serverNewer(o: Ask = {}): Promise<{ to: string } | null> {
+  const mine = o.mine ?? MINE
+  if (mine !== 'dev') {
+    const r = await (o.version ? o.version() : fetch(VERSION_NOW(), { cache: 'no-store', credentials: 'same-origin' }))
+    if (r.ok) {
+      let built = ''
+      try { const j = await r.json(); built = typeof j?.built === 'string' ? j.built : '' } catch { /* not the file (a build from before it) */ }
+      if (built) return built === mine ? null : { to: built }
+    }
+  }
+  const html = o.page ? await o.page() : await (await fetch(PAGE_NOW(), { cache: 'no-store', credentials: 'same-origin' })).text()
+  return isNewer(html, o.loaded || loadedFiles()) ? { to: Array.from(assetsIn(html)).sort().join(',') } : null
+}
+
+/* moving: which version it moved to, from which, when. Opened on a different one after: "Updated". Still the same one
+   after (it didn't take): it doesn't go round reloading — the button shows, and its tap clears everything kept */
+const MOVED = 'tileos-moved-to'
+const AGAIN_MS = 10 * 60 * 1000
+type Moved = { to: string; from: string; at: number }
+const readMoved = (): Moved | null => { try { const v = JSON.parse(localStorage.getItem(MOVED) || 'null'); return v && typeof v.to === 'string' && typeof v.from === 'string' ? v : null } catch { return null } }
+const writeMoved = (to: string, from = MINE) => { try { localStorage.setItem(MOVED, JSON.stringify({ to, from, at: Date.now() } satisfies Moved)) } catch { /* private window */ } }
+/** opened right after moving to a newer version: true once (the app says "Updated") */
+export function justUpdated(mine = MINE): boolean {
+  const m = readMoved()
+  if (!m) return false
+  if (m.from === mine) { if (Date.now() - m.at > AGAIN_MS) try { localStorage.removeItem(MOVED) } catch { /* fine */ } return false }
+  try { localStorage.removeItem(MOVED) } catch { /* fine */ }
+  return Date.now() - m.at < 5 * 60 * 1000
+}
+
+/* a newer version is out but the app is in the middle of something: a small button says so — one tap moves to it */
 let ready = false
 const readyWatch = new Set<() => void>()
 const setReady = (on: boolean) => { if (ready === on) return; ready = on; readyWatch.forEach((f) => f()) }
@@ -82,51 +120,100 @@ export const updateReady = () => ready
 export function watchUpdateReady(f: () => void) { readyWatch.add(f); return () => { readyWatch.delete(f) } }
 /** for the test app: as if a new version were waiting */
 export const showUpdateReady = (on = true) => setReady(on)
-/** move to the new version now (the button, or Version in the account menu): the copy kept on the device goes — the
- *  service worker and its files, never the company's data — and the newest opens from the server */
-export async function updateNow(reload: () => void = () => location.reload()) {
-  try { localStorage.removeItem(MOVED) } catch { /* fine */ }
-  try { const regs = (await navigator.serviceWorker?.getRegistrations?.()) || []; await Promise.all(regs.map((r) => r.unregister())) } catch { /* fine */ }
-  try { const keys = await caches.keys(); await Promise.all(keys.filter((k) => k.startsWith('tileos-app-')).map((k) => caches.delete(k))) } catch { /* fine */ }
-  reload()
+
+/* ---- nothing going on ---- */
+let lastTouch = 0
+/** when it opened, or last came back on screen */
+let shownAt = Date.now()
+/** a tap, a key, a scroll — the person is using it */
+export const noteTouch = (at = Date.now()) => { lastTouch = at }
+export const noteShown = (at = Date.now()) => { shownAt = at }
+const typing = (): boolean => {
+  const a = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null
+  if (!a) return false
+  if (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true
+  return a.tagName === 'INPUT' && !/^(button|checkbox|radio|submit|reset|range|color|file|image)$/i.test((a as HTMLInputElement).type)
 }
-/** "is there a newer one?" — asked from the account menu: a newer one opens right away */
-export async function checkNow(o: { get?: () => Promise<string>; loaded?: Set<string>; reload?: () => void } = {}): Promise<'same' | 'updating' | 'error'> {
-  let html = ''
-  try { html = o.get ? await o.get() : await (await fetch(PAGE_NOW(), { cache: 'no-store', credentials: 'same-origin' })).text() } catch { return 'error' }
-  if (!isNewer(html, o.loaded || loadedFiles())) return 'same'
-  await updateNow(o.reload)
+const somethingOpen = (): boolean => typeof document !== 'undefined' && !!document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]')
+/** nothing going on: no window or menu open, nothing being typed, the app's own check (`idle`: everything saved,
+ *  nothing being read), and not touched for a moment — 3 seconds when it was only just opened or brought back, 20 while
+ *  it's being used */
+export function quietNow(idle: () => boolean, now = Date.now()): boolean {
+  if (!idle() || typing() || somethingOpen()) return false
+  return now - lastTouch >= (now - shownAt < 15000 ? 3000 : 20000)
+}
+
+/* ---- moving ---- */
+let beforeMove: (() => Promise<void>) | null = null
+/** what has to happen right before the app reloads itself (lib/cloud: what's waiting is saved first) */
+export const onBeforeMove = (f: () => Promise<void>) => { beforeMove = f }
+let moving = false
+/** the newer version found, not moved to yet */
+let pending = ''
+/** clear the copy kept on the device and open the newest from the server. `hard` (the button, Version): the service
+ *  worker goes too — it comes back by itself right after (and notifications with it, lib/notify) */
+async function move(to: string | null, o: { hard?: boolean; reload?: () => void } = {}) {
+  if (moving) return
+  moving = true
+  if (to) writeMoved(to)
+  try { await Promise.race([beforeMove?.(), new Promise((r) => setTimeout(r, 4500))]) } catch { /* it's kept on the device anyway */ }
+  if (o.hard) try { const regs = (await navigator.serviceWorker?.getRegistrations?.()) || []; await Promise.all(regs.map((r) => r.unregister())) } catch { /* fine */ }
+  try { const keys = await caches.keys(); await Promise.all(keys.filter((k) => k.startsWith('tileos-app-')).map((k) => caches.delete(k))) } catch { /* fine */ }
+  ;(o.reload || (() => location.reload()))()
+}
+/** move to the new version now (the button): everything kept on the device for the app goes — never the company's
+ *  data — and the newest opens from the server */
+export async function updateNow(reload?: () => void) {
+  await move(pending || null, { hard: true, reload })
+}
+/** "is there a newer one?" — Version in the account menu: a newer one opens right away */
+export async function checkNow(o: Ask & { reload?: () => void } = {}): Promise<'same' | 'updating' | 'error'> {
+  let s: { to: string } | null
+  try { s = await serverNewer(o) } catch { return 'error' }
+  if (!s) return 'same'
+  pending = s.to
+  await move(s.to, { hard: true, reload: o.reload })
   return 'updating'
 }
-/** look once: true when it moved (or is about to) */
-export async function checkForNewVersion(o: { idle: () => boolean; now: boolean; get?: () => Promise<string>; loaded?: Set<string>; reload?: () => void }): Promise<'same' | 'moved' | 'later' | 'error'> {
-  let html = ''
-  try { html = o.get ? await o.get() : await (await fetch(PAGE_NOW(), { cache: 'no-store', credentials: 'same-origin' })).text() } catch { return 'error' }
-  if (!isNewer(html, o.loaded || loadedFiles())) return 'same'
-  const sig = Array.from(assetsIn(html)).sort().join(',')
-  let was: { sig?: string; at?: number } | null = null
-  try { was = JSON.parse(localStorage.getItem(MOVED) || 'null') } catch { /* private window */ }
-  if (was?.sig === sig && Date.now() - (was.at || 0) < DAY_MS) { setReady(true); return 'later' }
-  if (!o.now || !o.idle()) { setReady(true); return 'later' }
-  try { localStorage.setItem(MOVED, JSON.stringify({ sig, at: Date.now() })) } catch { /* private window */ }
-  await keepNewPage()
-  ;(o.reload || (() => location.reload()))()
-  return 'moved'
+/** look once: 'moved' (it's reloading), 'later' (the button shows; it moves once nothing's going on), 'stuck' (it
+ *  moved to that one a moment ago and it didn't take: only the button) */
+export async function checkForNewVersion(o: Ask & { idle: () => boolean; reload?: () => void }): Promise<'same' | 'moved' | 'later' | 'stuck' | 'error'> {
+  let s: { to: string } | null
+  try { s = await serverNewer(o) } catch { return 'error' }
+  if (!s) { pending = ''; setReady(false); return 'same' }
+  pending = s.to
+  const m = readMoved()
+  if (m && m.to === s.to && m.from === (o.mine ?? MINE) && Date.now() - m.at < AGAIN_MS) { setReady(true); return 'stuck' }
+  if (quietNow(o.idle)) { setReady(false); await move(s.to, { reload: o.reload }); return 'moved' }
+  setReady(true)
+  return 'later'
 }
-/** watch for a new version: a few seconds after it opens, and when it comes back on screen after a while */
+/** watch for a new version: when it opens, every time it comes back on screen, every minute while it's on screen */
 export function watchForNewVersion(idle: () => boolean) {
   if (!onDevice()) return
-  const opened = Date.now()
-  let touched = false
-  const touch = () => { touched = true }
-  window.addEventListener('pointerdown', touch, { capture: true, once: true })
-  window.addEventListener('keydown', touch, { capture: true, once: true })
-  setTimeout(() => { void checkForNewVersion({ idle, now: !touched && Date.now() - opened < 15000 }) }, 2500)
-  let hiddenAt = 0
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return }
-    if (hiddenAt && Date.now() - hiddenAt > 2 * 60 * 1000) void checkForNewVersion({ idle, now: true })
-  })
-  /* kept open a long time: every few minutes — a new one shows the button */
-  setInterval(() => { if (document.visibilityState === 'visible' && !ready) void checkForNewVersion({ idle, now: false }) }, 4 * 60 * 1000)
+  const touch = () => noteTouch()
+  for (const k of ['pointerdown', 'keydown', 'wheel', 'touchmove']) window.addEventListener(k, touch, { capture: true, passive: true })
+  let lookedAt = 0
+  let waiting: ReturnType<typeof setInterval> | null = null
+  /* found one while something was going on: it moves the moment nothing is */
+  const waitForQuiet = () => {
+    if (waiting) return
+    waiting = setInterval(() => {
+      if (!pending || moving || !ready) { if (waiting) clearInterval(waiting); waiting = null; return }
+      if (document.visibilityState === 'visible' && quietNow(idle)) { if (waiting) clearInterval(waiting); waiting = null; setReady(false); void move(pending) }
+    }, 1500)
+  }
+  const look = async (now = false) => {
+    if (moving || document.visibilityState !== 'visible') return
+    if (!now && Date.now() - lookedAt < 10000) return
+    lookedAt = Date.now()
+    const r = await checkForNewVersion({ idle })
+    if (r === 'later') waitForQuiet()
+  }
+  setTimeout(() => { void look(true) }, 600)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { noteShown(); void look(true) } })
+  window.addEventListener('pageshow', (e) => { if ((e as PageTransitionEvent).persisted) { noteShown(); void look(true) } })
+  window.addEventListener('focus', () => { void look() })
+  window.addEventListener('online', () => { void look(true) })
+  setInterval(() => { void look() }, 60 * 1000)
 }

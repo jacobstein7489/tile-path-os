@@ -7,8 +7,8 @@
  *   Skip a stop for today (×), or add a project that isn't on it. The row on Today goes once every stop has its video. */
 import * as React from 'react'
 import { create } from 'zustand'
-import { Navigation, Video, Send, Check, X, Plus, MapPinned, LocateFixed, Car } from 'lucide-react'
-import { ListHead, WIN_ROW_GRID } from './winhead'
+import { Navigation, Video, Send, Check, X, Plus, MapPinned, LocateFixed, Car, CalendarX2 } from 'lucide-react'
+import { ListHead, WIN_ROW_GRID, WinTile, tileCls } from './winhead'
 import { useStore, meOf, addHist, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button, btnClass } from '@/tileos/components/ui/core'
@@ -218,23 +218,19 @@ export function RoundsModal({ level }: { level: number }) {
       size="md"
       onClose={s.close}
       title="Visit the jobs"
-      inlineClose
-      header={<ListHead kind={{ icon: <MapPinned />, label: 'Site visit' }} title="Visit the jobs" sub={left.length ? `${left.length} ${left.length === 1 ? 'job site' : 'job sites'} ${stopsFrom(s)}` : jobs.length ? 'Every job has its video' : `No crews out today ${stopsFrom(s).replace(/^with a crew booked today$/, 'on the calendar')}`} who={me} me={me} when={`Today · ${dayShort(TODAY)}`} attrs={{ 'data-rounds-head': '' }} />}
-      footer={
-        left.length ? (
+      header={<ListHead kind={{ icon: <MapPinned />, label: 'Site visit' }} title="Visit the jobs" sub={left.length ? `${left.length} ${left.length === 1 ? 'job site' : 'job sites'} ${stopsFrom(s)}` : jobs.length ? 'Every job has its video' : `No crews out today ${stopsFrom(s).replace(/^with a crew booked today$/, 'on the calendar')}`} who={me} me={me} when={`Today · ${dayShort(TODAY)}`} attrs={{ 'data-rounds-head': '' }}
+        /* (Dec 1) the tiles under its name: Start in Google Maps (blue), Skip today — not today: off Today until the next
+           work day. All done: nothing to press */
+        actions={left.length ? (
           <>
-          {/* not today: off Today until the next work day */}
-          <Button variant="ghost" className={cn(small && 'h-12')} onClick={() => { skipRounds(me); s.close() }} data-rounds-skip-day>Skip today</Button>
-          <a href={route} target="_blank" rel="noopener noreferrer" className={cn(btnClass('primary', 'md'), 'ml-auto gap-2', small && 'h-12 flex-1 text-[1rem]')} data-rounds-start>
-            <Navigation className="h-[1.125rem] w-[1.125rem]" />{left.length > 10 ? 'Start in Google Maps · stops 1–10' : small ? 'Start' : 'Start in Google Maps'}
-          </a>
+            <a href={route} target="_blank" rel="noopener noreferrer" className={tileCls(true)} data-win-tile="main" data-rounds-start>
+              <Navigation /><span>{left.length > 10 ? 'Start in Google Maps · stops 1–10' : 'Start in Google Maps'}</span>
+            </a>
+            <WinTile icon={<CalendarX2 />} onClick={() => { skipRounds(me); s.close() }} data-rounds-skip-day>Skip today</WinTile>
           </>
-        ) : (
-          <Button className={cn('ml-auto', small && 'h-12 flex-1 text-[1rem]')} variant="primary" onClick={s.close}>Done for today</Button>
-        )
-      }
-    >
-      <div className="-mx-6 -my-5 max-sm:-mx-4" data-rounds>
+        ) : undefined} />}
+>
+      <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)] [&_.px-6]:px-4" data-rounds>
         {/* the day's drive, before Google Maps opens: how long, how far, from where */}
         {left.length > 0 && (
           <div className="flex items-start gap-3 border-b border-line-2 bg-wash px-6 py-3.5 max-sm:px-4" data-rounds-plan>

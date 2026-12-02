@@ -305,6 +305,17 @@ let copyTimer: ReturnType<typeof setTimeout> | null = null
 let reconnecting: Promise<boolean> | null = null
 let lastLook = 0
 const DAY = 24 * 60 * 60 * 1000
+/** nothing waiting to be saved — going up, or onto this device */
+export const allSaved = () => !timer && !sending && !copyTimer
+/** right before the app reloads itself (a newer version, lib/device): what's waiting goes up now and the copy on this
+ *  device is written now, so nothing done in the last second is lost (what can't go up yet goes from the copy after) */
+export async function settle(): Promise<void> {
+  const within = (p: Promise<unknown>, ms: number) => Promise.race([p.catch(() => undefined), new Promise((r) => setTimeout(r, ms))])
+  if (timer) { clearTimeout(timer); timer = null }
+  await within(flush(), 3000)
+  if (copyTimer) { clearTimeout(copyTimer); copyTimer = null }
+  if (uid && synced) await within(putLocal('copy:' + uid, { at: Date.now(), data: pickNow(), synced } satisfies Copy), 1500)
+}
 function keepCopy(ms = 1200) {
   if (!uid || !synced) return
   if (copyTimer) clearTimeout(copyTimer)

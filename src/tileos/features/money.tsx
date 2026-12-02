@@ -376,7 +376,7 @@ export function POModal({ id, level }: { id: string; level: number }) {
     </div>
   )
   return (
-    <Modal level={level} size="lg" onClose={s.close} header={header} title={p.id}>
+    <Modal level={level} size="lg" onClose={s.close} header={header} title={p.id} bodyClass="px-6 py-5 max-sm:px-4">
       <div className="grid grid-cols-[1fr_19.375rem] gap-8 max-md:grid-cols-1 max-md:gap-6">
         <div>
           <div className="overflow-hidden rounded-2xl border border-line">

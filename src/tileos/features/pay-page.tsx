@@ -204,7 +204,7 @@ export function PayWeekModal({ level }: { level: number }) {
   const rows = payRows(s, week)
   const total = rows.reduce((n, r) => n + r.owe, 0)
   return (
-    <Modal level={level} size="lg" onClose={s.close} title={`Installer pay · week of ${week.label}`} inlineClose header={<ListHead kind={{ icon: <HandCoins />, label: 'Installer pay' }} title={`Installer pay · week of ${week.label}`} sub={`From the site manager’s daily updates × the rates on each PO${smp(' · sample amounts')}`} who={meOf(s.role)} me={meOf(s.role)} when="Today" attrs={{ 'data-payweek-head': '' }} />}>
+    <Modal level={level} size="lg" onClose={s.close} title={`Installer pay · week of ${week.label}`} inlineClose header={<ListHead kind={{ icon: <HandCoins />, label: 'Installer pay' }} title={`Installer pay · week of ${week.label}`} sub={`From the site manager’s daily updates × the rates on each PO${smp(' · sample amounts')}`} who={meOf(s.role)} me={meOf(s.role)} when="Today" attrs={{ 'data-payweek-head': '' }} />} bodyClass="px-6 py-5 max-sm:px-4">
       {/* on the window's own lines, the same as every list in a window: each one's circle under the marks above, the
           name under their names; how much and Approve straight down at the right */}
       <div className="-mx-6 -my-5 max-sm:-mx-4" data-payweek-list>

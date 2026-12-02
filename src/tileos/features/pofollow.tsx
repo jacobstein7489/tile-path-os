@@ -7,12 +7,13 @@ import { useStore } from '@/tileos/store'
 import { Button, TextArea } from '@/tileos/components/ui/core'
 import { Pop } from '@/tileos/components/ui/overlay'
 import type { PO } from '@/tileos/data/work'
+import { WinTile } from './winhead'
 import { mailLive, followWords, emailFollow, supplierEmails } from './mailout'
 
 /** email follow-ups work here: the real app with email set up */
 export const canEmailFollow = () => mailLive()
 
-export function POFollowUp({ po, onSent, className, primary }: { po: PO; /** after it went (the window closes) */ onSent?: () => void; className?: string; primary?: boolean }) {
+export function POFollowUp({ po, onSent, className, primary, tile }: { po: PO; /** after it went (the window closes) */ onSent?: () => void; className?: string; primary?: boolean; /** (Dec 1) a tile under a window's name */ tile?: boolean }) {
   const s = useStore()
   const [open, setOpen] = React.useState(false)
   const [text, setText] = React.useState('')
@@ -29,10 +30,10 @@ export function POFollowUp({ po, onSent, className, primary }: { po: PO; /** aft
     <Pop
       open={open}
       onOpenChange={(o) => { setOpen(o); if (o) setText(followWords(useStore.getState(), po)) }}
-      side="top"
-      align="start"
+      side={tile ? 'bottom' : 'top'}
+      align={tile ? 'end' : 'start'}
       width={440}
-      trigger={<Button variant={primary ? 'primary' : undefined} icon={<Mail />} className={className} data-po-follow={po.id}>Follow up</Button>}
+      trigger={tile ? <WinTile main={primary} icon={<Mail />} className={className} data-po-follow={po.id}>Follow up</WinTile> : <Button variant={primary ? 'primary' : undefined} icon={<Mail />} className={className} data-po-follow={po.id}>Follow up</Button>}
     >
       <div data-po-follow-box>
         <div className="text-[0.9375rem] font-semibold text-ink">Follow up with {po.supplier}</div>

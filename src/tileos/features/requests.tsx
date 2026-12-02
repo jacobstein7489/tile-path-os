@@ -15,6 +15,7 @@ import { PEOPLE, type PersonKey, type Role } from '@/tileos/data/model'
 import { isoFromLabel, labelFromIso, TODAY } from '@/tileos/lib/today'
 import { matBy } from './flows'
 import { insidePeople, fieldPeople } from './steps-ui'
+import { WinTile } from './winhead'
 import { keepFiles } from '@/tileos/lib/files'
 import type { Task } from '@/tileos/data/work'
 
@@ -136,15 +137,24 @@ export function NeedModal({ jobId: j0, level }: { jobId?: string; level: number 
 }
 
 /** the two buttons on a request: On my way, Dropped off */
-export function TripButtons({ t, size = 'sm', onDone }: { t: Task; size?: 'sm' | 'md'; onDone?: () => void }) {
+export function TripButtons({ t, size = 'sm', onDone }: { t: Task; size?: 'sm' | 'md' | 'tile'; onDone?: () => void }) {
   /* in a list row: one button, the same size as every row's — the next thing to say (on my way, then dropped off) */
   if (size === 'sm') {
     return t.req?.trip !== 'onway'
       ? <Button size="sm" className={ROW_BTN} icon={<Truck />} onClick={(e) => { e.stopPropagation(); onTheWay(t.id) }}>On my way</Button>
       : <DroppedButton t={t} row onDone={onDone} />
   }
-  /* in a window's bottom bar: two real buttons, side by side (a phone: half each) */
   const going = t.req?.trip === 'onway'
+  /* (Dec 1) in a window: big tiles under its name — Dropped off first (blue), then On my way */
+  if (size === 'tile') {
+    return (
+      <>
+        <DroppedButton t={t} tile onDone={onDone} />
+        {!going && <WinTile icon={<Truck />} onClick={(e) => { e.stopPropagation(); onTheWay(t.id) }} data-trip-onway>On my way</WinTile>}
+      </>
+    )
+  }
+  /* in a window's bottom bar: two real buttons, side by side (a phone: half each) */
   return (
     <>
       {!going && <Button icon={<Truck />} onClick={(e) => { e.stopPropagation(); onTheWay(t.id) }} data-trip-onway>On my way</Button>}
@@ -188,18 +198,19 @@ function droppedThen(id: string, what: string, who: PersonKey) {
 }
 /** Dropped off — when it's to be put in too, it asks who installs it (whoever asked for it first): that's on their
  *  Today. Nothing to put in: one tap, done */
-export function DroppedButton({ t, row, onDone }: { t: Task; row?: boolean; onDone?: () => void }) {
+export function DroppedButton({ t, row, tile, onDone }: { t: Task; row?: boolean; /** (Dec 1) the main tile in a window */ tile?: boolean; onDone?: () => void }) {
   const s = useStore()
   const what = installOf(t)
   const done = () => { s.completeTask(t.id); onDone?.() }
   const button = (attrs: Record<string, unknown>) => row
     ? <Button size="sm" className={ROW_BTN} icon={<PackageCheck />} data-row-act="dropped" {...attrs}>Dropped off</Button>
-    : <Button variant="primary" className="max-sm:flex-1" icon={<PackageCheck />} data-trip-dropped {...attrs}>Dropped off</Button>
+    : tile ? <WinTile main menu={!!what} icon={<PackageCheck />} data-trip-dropped {...attrs}>Dropped off</WinTile>
+      : <Button variant="primary" className="max-sm:flex-1" icon={<PackageCheck />} data-trip-dropped {...attrs}>Dropped off</Button>
   if (!what) return button({ onClick: (e: React.MouseEvent) => { e.stopPropagation(); done() } })
   const mine = me()
   const people = Array.from(new Set([t.by, ...fieldPeople(s, s.jobs[t.jobId]), mine].filter((p): p is PersonKey => !!p && !!PEOPLE[p])))
   return (
-    <Menu align="end" width={260} trigger={button({ onClick: (e: React.MouseEvent) => e.stopPropagation(), 'data-install-ask': '' })}>
+    <Menu align={tile ? 'start' : 'end'} width={260} trigger={button({ onClick: (e: React.MouseEvent) => e.stopPropagation(), 'data-install-ask': '' })}>
       <MenuLabel>Who installs it?</MenuLabel>
       {people.map((p) => <MenuItem key={p} icon={<Avatar who={p} size={22} />} hint={p === t.by && p !== mine ? 'Asked for it' : undefined} onSelect={() => { droppedThen(t.id, what, p); onDone?.() }} data-install-who={p}>{p === mine ? 'Me' : PEOPLE[p].short}</MenuItem>)}
       <MenuSep />

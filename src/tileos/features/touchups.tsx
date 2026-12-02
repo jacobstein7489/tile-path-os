@@ -3,7 +3,7 @@
  * yet says what it's waiting on ("the tile delivery"). The project shows them as one line on What's open.
  * And a note on a project: say it (or type it), add photos or videos — it goes into the project's Latest. */
 import * as React from 'react'
-import { Plus, Check, Camera, Play, MoreHorizontal, Hourglass, Trash2, RotateCcw, ChevronDown, ChevronRight, CalendarDays, Sparkles, History } from 'lucide-react'
+import { Plus, Check, Camera, Play, MoreHorizontal, Hourglass, Trash2, RotateCcw, ChevronDown, ChevronRight, CalendarDays, Sparkles, History, UserRound } from 'lucide-react'
 import { useStore, meOf, NOW, addHist } from '@/tileos/store'
 import { Button, Avatar, TextArea, Field } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop } from '@/tileos/components/ui/overlay'
@@ -14,7 +14,7 @@ import { PEOPLE, CREWS, type PersonKey, type Job } from '@/tileos/data/model'
 import type { FileRec } from '@/tileos/data/jobs'
 import type { PunchItem, Task } from '@/tileos/data/work'
 import { setPunch, setPunchOwner, checkAllPunch } from './flows'
-import { ListHead, WhoMenu, WhenPop, WIN_LIST_ROW, WIN_LIST_GRID, WIN_TICK, WIN_CELLS, WIN_MORE, WIN_UNDER, type WhoPick, type WhenPick } from './winhead'
+import { ListHead, WhoMenu, WhenPop, WinTile, WIN_LIST_CARD, WIN_LIST_ROW, WIN_LIST_GRID, WIN_TICK, WIN_CELLS, WIN_MORE, WIN_UNDER, type WhoPick, type WhenPick } from './winhead'
 import { isOff } from './active'
 import { TOUCH_WORDS, sameWords, touchupsWords } from './todokinds'
 import { touchNext } from './touchnext'
@@ -125,31 +125,29 @@ export function TouchupsModal({ jobId, level }: { jobId: string; level: number }
       side
       onClose={s.close}
       title="Touch-ups"
-      inlineClose
-      header={<ListHead kind={{ icon: <Sparkles />, label: 'Touch-ups' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={items.length ? touchupsWords(items) : 'No touch-ups yet'} who={tn?.who} me={me} when={tn?.when} whenTone={tn?.late ? 'late' : undefined} attrs={{ 'data-touchups-head': '' }} />}
-      footer={
-        <>
-          {canAdd && <Button icon={<Plus />} onClick={() => s.open({ t: 'punchnew', jobId, into: tn?.task?.id })} data-touchups-add><span className="max-sm:hidden">Add touch-ups</span><span className="sm:hidden">Add</span></Button>}
-          <div className="ml-auto" aria-hidden />
-          {/* their next step — pick who does them, book the return visit, or all checked in one tap */}
-          {step?.step === 'who' ? (
-            <WhoMenu pick={{ people, me, current: undefined, onPick: (k) => setPunchOwner(open.filter((p) => !p.owner).map((p) => p.id), k) }} trigger={<Button variant="primary" className="max-sm:flex-1" data-touch-step="who">{step.button}</Button>} />
-          ) : step?.step === 'book' ? (
-            <Button variant="primary" className="max-sm:flex-1" icon={<CalendarDays />} onClick={() => s.open({ t: 'assign', jobId, crew: step.crew, start: step.iso })} data-touch-step="book">{step.button}</Button>
-          ) : step ? (
-            <Button variant="primary" className="max-sm:flex-1" icon={<Check />} onClick={() => { checkAllPunch(open.map((p) => p.id)); s.close() }} data-touch-step={step.step}>{step.button}</Button>
-          ) : (
-            <Button variant="primary" className="max-sm:flex-1" onClick={s.close}>Done</Button>
-          )}
-        </>
-      }
-      bodyClass="px-6 pb-4 pt-0 max-sm:px-4"
+      header={<ListHead kind={{ icon: <Sparkles />, label: 'Touch-ups' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={items.length ? touchupsWords(items) : 'No touch-ups yet'} who={tn?.who} me={me} when={tn?.when} whenTone={tn?.late ? 'late' : undefined} attrs={{ 'data-touchups-head': '' }}
+        /* (Dec 1) the tiles under its name: their next step (blue) — pick who does them, book the return visit, or all
+           checked in one tap — and Add touch-ups */
+        actions={(step || canAdd) ? (
+          <>
+            {step?.step === 'who' ? (
+              <WhoMenu pick={{ people, me, current: undefined, onPick: (k) => setPunchOwner(open.filter((p) => !p.owner).map((p) => p.id), k) }} trigger={<WinTile main menu icon={<UserRound />} data-touch-step="who">{step.button}</WinTile>} />
+            ) : step?.step === 'book' ? (
+              <WinTile main icon={<CalendarDays />} onClick={() => s.open({ t: 'assign', jobId, crew: step.crew, start: step.iso })} data-touch-step="book">{step.button}</WinTile>
+            ) : step ? (
+              <WinTile main icon={<Check />} onClick={() => { checkAllPunch(open.map((p) => p.id)); s.close() }} data-touch-step={step.step}>{step.button}</WinTile>
+            ) : null}
+            {canAdd && <WinTile icon={<Plus />} onClick={() => s.open({ t: 'punchnew', jobId, into: tn?.task?.id })} data-touchups-add>Add touch-ups</WinTile>}
+          </>
+        ) : undefined} />}
     >
-      {strays.length > 0 && <div className="-mx-6 border-b border-line-2 max-sm:-mx-4" data-task-strays>{strays.map((t) => <StrayLine key={t.id} t={t} />)}</div>}
-      <div className="-mx-6 border-b border-line-2 max-sm:-mx-4" data-touchups-list><TouchupsList job={job} win /></div>
+      <div className="flex flex-col gap-[1.375rem]">
+        {strays.length > 0 && <div className={WIN_LIST_CARD} data-task-strays>{strays.map((t) => <StrayLine key={t.id} t={t} />)}</div>}
+        <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)] [&_.px-6]:px-4" data-touchups-list><TouchupsList job={job} win /></div>
+      </div>
       {/* who logged them, and when — one quiet line, the same as on every to-do */}
       {tn?.by && tn.on && (
-        <div className="mt-5 flex items-center gap-1.5 text-[0.8125rem] text-faint" data-touchups-record>
+        <div className="mt-4 flex items-center justify-center gap-1.5 text-[0.8125rem] text-faint" data-touchups-record>
           <History className="h-3.5 w-3.5 shrink-0" /><span>Logged {tn.on} by {tn.by === me ? 'you' : PEOPLE[tn.by]?.short || tn.by}</span>
         </div>
       )}

@@ -211,7 +211,7 @@ export function MultiSelect({ values, options, onChange, placeholder = 'Pick', c
           </div>
           <div className="flex items-center justify-between border-t border-line-2 px-3 py-2">
             <span className="text-[0.78125rem] text-muted">{values.length ? `${values.length} picked` : 'None picked'}</span>
-            <button type="button" onClick={() => setOpen(false)} className="h-8 rounded-lg bg-ink px-3 text-[0.8125rem] font-semibold text-white">Done</button>
+            <button type="button" onClick={() => setOpen(false)} className="h-8 rounded-lg bg-brand-600 px-3 text-[0.8125rem] font-semibold text-white hover:bg-brand-700">Done</button>
           </div>
         </PO.Content>
       </PO.Portal>

@@ -46,7 +46,7 @@ import { NoNote, SitePick, type SiteVal } from './answer'
 import { HeightsInline } from './heights'
 import { SiteChangeForm } from './field'
 import { trackOf, tracksFor, TRACKS, stepShort, softWrap } from './tracks'
-import { WinHead, type WinTone } from './winhead'
+import { WinHead, TILE_KIDS, type WinTone } from './winhead'
 import { Notes } from './notes'
 
 /* ---------------- words ---------------- */
@@ -203,7 +203,7 @@ function StepRecord({ job, v, me }: { job: Job; v: StepView; me: PersonKey }) {
     if (prev) text = `On the list since ${prev.doneOn}${at(prev.key)}`
   }
   if (!text) return null
-  return <div className="mt-5 flex items-center gap-1.5 text-[0.8125rem] text-faint" data-step-record><History className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0">{text}</span></div>
+  return <div className="flex items-center justify-center gap-1.5 text-[0.8125rem] text-faint" data-step-record><History className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0">{text}</span></div>
 }
 
 /** what's happening with a step — the same block on top of every step: done (when, who), your turn, someone else's
@@ -622,7 +622,7 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
       side
       onClose={s.close}
       title={title}
-      inlineClose header={<WinHead kind={{ icon: <ListChecks />, label: `Getting ready · ${part}` }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={title} who={h.who} whoText={h.whoText}
+      header={<WinHead kind={{ icon: <ListChecks />, label: `Getting ready · ${part}` }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={title} who={h.who} whoText={h.whoText}
         state={whenWords} tone={isWhen ? h.tone : undefined} status={status} statusTone={h.tone} problem={h.problem}
         whoLabel={v.state === 'done' ? 'Who did it' : 'Who does it'}
         moreItems={[
@@ -645,16 +645,19 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
         {theirs && v.state !== 'later' && <Button variant="primary" className="ml-auto max-sm:flex-1" icon={<BellRing />} onClick={() => remindStep(job, v)} data-remind-step>Remind {PEOPLE[v.owner]?.short || 'them'}</Button>}
         <div ref={setSlot} className="contents" data-step-foot />
       </>}
-      footerClass="[&:not(:has(button))]:hidden"
-      bodyClass="p-0"
     >
       <div ref={body} className="min-w-0" data-step-view={v.key}>
-        <div className="px-6 pb-4 pt-3 max-sm:px-4" data-step-open={v.key}>
-          <FootSlot.Provider value={theirs ? null : slot}>
-            <StepHost.Provider value={{ close: s.close }}><StepPanel job={job} v={v} roomy bare goTo={(key) => s.swap({ t: 'step', jobId, k: key })} /></StepHost.Provider>
-          </FootSlot.Provider>
+        <div className="flex flex-col gap-[1.375rem]" data-step-open={v.key}>
+          {/* (Dec 1) its work on white, under the white list (its buttons are the tiles on top) — nothing to show: nothing */}
+          <div className="rounded-[1.125rem] bg-pure px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,.04)] has-[>[data-step-work]:empty]:hidden">
+            <div className="min-w-0 empty:hidden" data-step-work>
+              <FootSlot.Provider value={theirs ? null : slot}>
+                <StepHost.Provider value={{ close: s.close }}><StepPanel job={job} v={v} roomy bare goTo={(key) => s.swap({ t: 'step', jobId, k: key })} /></StepHost.Provider>
+              </FootSlot.Provider>
+            </div>
+          </div>
           {/* what people wrote on it, and a box to add one — the same as on a task */}
-          <Notes kind="step" me={me} notes={notes} onAdd={open ? (x) => noteStep(job.id, v.key, x) : undefined} className="mt-5" />
+          <Notes kind="step" me={me} notes={notes} onAdd={open ? (x) => noteStep(job.id, v.key, x) : undefined} />
           {/* when it came on the list (or got done), and by whom — the same quiet line as a task's */}
           <StepRecord job={job} v={v} me={me} />
         </div>
@@ -769,7 +772,8 @@ const ACTS = 'flex flex-wrap items-center justify-end gap-2 max-sm:items-stretch
 const FootSlot = React.createContext<HTMLElement | null>(null)
 const Actions = ({ children }: { children: React.ReactNode }) => {
   const slot = React.useContext(FootSlot)
-  if (slot) return createPortal(<div className={cn(ACTS, 'ml-auto max-sm:w-full')} data-step-actions>{children}</div>, slot)
+  /* (Dec 1) in a step's own window: its tiles, under the step's name */
+  if (slot) return createPortal(<div className={cn(TILE_KIDS, 'basis-full')} data-step-actions>{children}</div>, slot)
   return <div className={cn(ACTS, 'mt-5')} data-step-actions>{children}</div>
 }
 const Good = ({ children }: { children: React.ReactNode }) => <div className="mt-4 flex items-center gap-2 rounded-xl bg-ok-50 px-4 py-3 text-[0.875rem] font-medium text-ok-700"><Check className="h-4 w-4" />{children}</div>
@@ -1481,8 +1485,8 @@ function InstallerChoice({ job, pick, onPick, free }: { job: Job; pick?: PersonK
               <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-full border-[1.5px]', on ? 'border-brand-600' : 'border-[#c9c2b7]')}>{on && <span className="h-2 w-2 rounded-full bg-brand-600" />}</span>
               <Avatar who={q.crew} size={30} />
               <span className="min-w-0 flex-1">
-                <span className="flex min-w-0 items-center gap-2"><span className="truncate text-[0.9375rem] font-semibold text-ink">{PEOPLE[q.crew]?.name || q.crew}</span>{q === best && quotes.length > 1 && <span className="shrink-0 rounded-full bg-ok-50 px-2 py-0.5 text-[0.71875rem] font-semibold text-ok-700" data-installer-best>Lowest</span>}</span>
-                <span className="block truncate text-[0.8125rem] text-muted"><span className={cn(busy && 'font-medium text-warn-700')}>{busy ? `Busy until ${labelFromIso(f!.iso)}` : freeWord(f?.iso)}</span>{q.usual ? ` · his usual ${q.usual}%` : !q.own ? ' · standard prices' : ''}</span>
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2"><span className="break-words text-[0.9375rem] font-semibold text-ink">{PEOPLE[q.crew]?.name || q.crew}</span>{q === best && quotes.length > 1 && <span className="shrink-0 rounded-full bg-ok-50 px-2 py-0.5 text-[0.71875rem] font-semibold text-ok-700" data-installer-best>Lowest</span>}</span>
+                <span className="block break-words text-[0.8125rem] leading-snug text-muted"><span className={cn(busy && 'font-medium text-warn-700')}>{busy ? `Busy until ${labelFromIso(f!.iso)}` : freeWord(f?.iso)}</span>{q.usual ? ` · his usual ${q.usual}%` : !q.own ? ' · standard prices' : ''}</span>
               </span>
               <span className="shrink-0 text-right">
                 <span className="block text-[0.9375rem] font-semibold tnum text-ink">{q.total ? fmtMoney(q.total) : '–'}</span>

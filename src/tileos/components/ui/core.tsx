@@ -18,7 +18,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 /* (Dec 1) a button is a small tile: its corners eased like a tile's edge, one solid color, no outline. The one to press
    is the dark one (ink, a faint sheen on top, like a glaze); any other is the soft grout-colored one beside it */
 const BTN_V: Record<BtnVariant, string> = {
-  primary: 'bg-ink text-white shadow-[inset_0_1px_0_rgba(255,255,255,.10),0_1px_2px_rgba(28,27,24,.18)] hover:bg-[#2e2c28] active:bg-black disabled:bg-[#cfc9bf] disabled:text-white disabled:shadow-none',
+  primary: 'bg-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_1px_2px_rgba(38,80,207,.28)] hover:bg-brand-700 active:bg-brand-800 disabled:bg-brand-200 disabled:text-white disabled:shadow-none',
   secondary: 'bg-wash-2 text-ink hover:bg-wash-3 active:bg-[#d8cfc1] disabled:text-faint disabled:hover:bg-wash-2',
   ghost: 'text-ink-2 hover:bg-wash-2 disabled:text-faint',
   danger: 'bg-white text-bad-600 border border-bad-100 hover:bg-bad-50',

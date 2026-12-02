@@ -48,6 +48,8 @@ self.addEventListener('fetch', (e) => {
   const fonts = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com'
   if (url.origin !== self.location.origin && !fonts) return
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_serverFn') || url.pathname.startsWith('/_server')) return
+  /* which version the server has (lib/device asks): always the server's own answer */
+  if (url.pathname === '/version.json') return
   if (req.mode === 'navigate') {
     /* only the app's own page ("/") comes from the kept copy — any other page (privacy, terms, fresh) is the network's */
     if (url.pathname !== '/') return

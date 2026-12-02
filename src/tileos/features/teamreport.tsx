@@ -12,7 +12,7 @@ import { AlarmClock, BellRing, CalendarDays, Check, ChevronDown, ChevronRight, E
 import { useStore, meOf, NOW, DATA_KEYS, type Store } from '@/tileos/store'
 import { Avatar, Button, Field, TextInput } from '@/tileos/components/ui/core'
 import { Modal, MenuItem } from '@/tileos/components/ui/overlay'
-import { ListHead, WhenPop, type WhenPick } from './winhead'
+import { ListHead, WhenPop, WinTile, WIN_CARD, type WhenPick } from './winhead'
 import { Page, Status, PX, ProgressRing, ViewSwitch, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { TILE_CHIP, TILE_CHIP_TAP } from '@/tileos/components/ui/chip'
@@ -189,24 +189,24 @@ export function CheckInModal({ who, level }: { who: PersonKey; level: number }) 
       size="sm"
       onClose={s.close}
       title={`Check in with ${p?.short || 'them'}`}
-      inlineClose
       header={<ListHead kind={{ icon: <UserRoundCheck />, label: 'Check-in' }} title={`Check in with ${p?.short || 'them'}`} who={meOf(s.role)} me={meOf(s.role)} when="Today" status={items.length ? `${items.length === 1 ? '1 thing' : `${items.length} things`} late` : 'Nothing to check in on right now'} statusTone={items.length ? 'late' : 'quiet'} attrs={{ 'data-checkin-head': '' }}
         /* (Dec 1) not checking in on these: off your Today for good (something else late brings it back) */
-        more={items.length ? [<MenuItem key="ignore" icon={<EyeOff className="h-4 w-4" />} hint="Off your Today. Anything else late brings it back" onSelect={() => { ignoreThings(items.map((c) => checkIgnore(c.key)), `Not checking in on ${items.length === 1 ? 'it' : 'these'}. Anything else late brings it back.`); s.close() }} data-checkin-ignore>Ignore</MenuItem>] : undefined} />}
-      footer={items.length ? (
-        <>
-          <Button variant="ghost" icon={<BellRing />} onClick={() => done('remind')} data-checkin-remind>Remind {p?.short}</Button>
-          <Button className="ml-auto" variant="primary" icon={<Check />} onClick={() => done('checked')} data-checkin-done>Checked in</Button>
-        </>
-      ) : <Button className="ml-auto" variant="primary" onClick={s.close}>OK</Button>}
+        more={items.length ? [<MenuItem key="ignore" icon={<EyeOff className="h-4 w-4" />} hint="Off your Today. Anything else late brings it back" onSelect={() => { ignoreThings(items.map((c) => checkIgnore(c.key)), `Not checking in on ${items.length === 1 ? 'it' : 'these'}. Anything else late brings it back.`); s.close() }} data-checkin-ignore>Ignore</MenuItem>] : undefined}
+        /* (Dec 1) the tiles under its name: Checked in (blue), Remind them */
+        actions={items.length ? (
+          <>
+            <WinTile main icon={<Check />} onClick={() => done('checked')} data-checkin-done>Checked in</WinTile>
+            <WinTile icon={<BellRing />} onClick={() => done('remind')} data-checkin-remind>Remind {p?.short}</WinTile>
+          </>
+        ) : undefined} />}
     >
       {/* what's late, one line each: what, the project, how late — tap one: it opens on top, Back comes back here */}
       {items.length > 0 && (
-        <section className="-mx-2" data-checkin-items>
+        <section className={cn(WIN_CARD, '[&>*+*]:before:left-4')} data-checkin-items>
           {items.map((c) => (
             /* one line each, all right here: what, the project, how late — and a new day agreed on the spot (the
                calendar, right on the line). Nothing opens another window */
-            <div key={c.key} className="flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-2" data-from={c.from || undefined} data-checkin-item={c.key}>
+            <div key={c.key} className="flex w-full min-w-0 items-center gap-3 px-4 py-2.5" data-from={c.from || undefined} data-checkin-item={c.key}>
               <span className="min-w-0 flex-1">
                 <span className="block text-[0.9375rem] leading-snug text-ink">{cleanTitleOf(c.title, c.jobName)}</span>
                 <span className="block text-[0.8125rem] text-muted"><span className="font-medium tnum text-bad-600">{workDays(c.late)} late</span> · {c.jobName}</span>

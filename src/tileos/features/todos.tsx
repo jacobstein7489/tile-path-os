@@ -65,8 +65,8 @@ export function TodosModal({ jobId, who, level }: { jobId: string; who: PersonKe
       onClose={s.close}
       title="To-dos"
       inlineClose
-      header={<ListHead kind={{ icon: <ListTodo />, label: 'To-dos' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={open.length ? `${open.length} left${done.length ? ` · ${done.length} done` : ''}` : `All ${all} done`} who={who} me={me} when="Today" attrs={{ 'data-todos-head': '' }} />}
-      footer={<Button className="ml-auto" variant="primary" onClick={s.close}>Done</Button>}
+      header={<ListHead kind={{ icon: <ListTodo />, label: 'To-dos' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={open.length ? `${open.length} left${done.length ? ` · ${done.length} done` : ''}` : all ? `All ${all} done` : 'No to-dos yet'} who={who} me={me} when="Today" attrs={{ 'data-todos-head': '' }} />}
+      bodyClass="px-6 py-5 max-sm:px-4"
     >
       <div className="-mx-6 -my-5 max-sm:-mx-4" data-todos={jobId}>
         {[...open, ...done].map((t) => <TodoLine key={t.id} t={t} last={open.length === 1} />)}

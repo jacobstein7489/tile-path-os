@@ -6,8 +6,9 @@ import { supabase } from '@/integrations/supabase/client'
 import App from './App'
 import { REAL, wantsSampleLook } from './lib/save'
 import { useStore } from './store'
-import { startCloud, startSample, stopCloud, hasCopy, isOffline, type CloudProblem } from './lib/cloud'
-import { keepAppOnDevice, lockZoom, watchForNewVersion } from './lib/device'
+import { startCloud, startSample, stopCloud, hasCopy, isOffline, allSaved, settle, type CloudProblem } from './lib/cloud'
+import { keepAppOnDevice, lockZoom, watchForNewVersion, onBeforeMove } from './lib/device'
+import { useReading } from './lib/reading'
 import { qbArrived } from './features/qbsync'
 import { SignIn, WaitingRoom, Splash, SetupNeeded, SetPassword, LinkUsed } from './features/signin'
 import { markFiles, markData } from './lib/opentime'
@@ -245,8 +246,22 @@ export default function Boot() {
     }
   }, [signOut])
 
-  /* the app itself stays on the device, so it opens with no signal */
-  React.useEffect(() => { keepAppOnDevice(); lockZoom(); watchForNewVersion(() => useStore.getState().modals.length === 0) }, [])
+  /* the app itself stays on the device, so it opens with no signal — and once a newer version is published, it opens
+     by itself the moment nothing's going on (lib/device): the app is up (or just starting, with no sign-in link to
+     finish), no window open, everything saved, nothing being read. Never on the sign-in, password or link screens */
+  const phaseNow = React.useRef<Phase['k']>('loading')
+  phaseNow.current = phase.k
+  React.useEffect(() => {
+    keepAppOnDevice(); lockZoom()
+    onBeforeMove(settle)
+    watchForNewVersion(() => {
+      const k = phaseNow.current
+      if (k === 'problem' || k === 'waiting') return true
+      if (k === 'loading') return !(ARRIVED || DIRECT || LINK.access)
+      if (k !== 'ready') return false
+      return useStore.getState().modals.length === 0 && allSaved() && !Object.values(useReading.getState().by).some((r) => !r.failed)
+    })
+  }, [])
   React.useEffect(() => {
     let live = true
     /* opened here before: if the sign-in takes long to answer (a basement with one bar), the app opens from what's on

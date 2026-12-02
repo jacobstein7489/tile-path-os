@@ -1,7 +1,7 @@
 /* The agenda — meetings, walkthroughs, deliveries and what comes back, with their times.
  * For me, for anyone in the company, or for everyone at once. One click adds a meeting; clashes are caught there. */
 import * as React from 'react'
-import { CalendarDays, Repeat, Truck, BellRing, Flag, Play, Footprints, Plus, ChevronRight, ChevronDown, Trash2, Building2, Clock3, Users, MapPin, History, Check, ArrowRight } from 'lucide-react'
+import { CalendarDays, Repeat, Truck, BellRing, Flag, Play, Footprints, Plus, ChevronRight, ChevronDown, Trash2, Building2, Clock3, Users, MapPin, History, Check, ArrowRight, Handshake, CircleCheck, Undo2 } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar, Segmented, Button, IconButton } from '@/tileos/components/ui/core'
 import { Modal, Tip } from '@/tileos/components/ui/overlay'
@@ -11,9 +11,9 @@ import { PEOPLE, type PersonKey, type Role } from '@/tileos/data/model'
 import { CAL_TODAY, addDaysIso, dayLabel, dayLong, isoOfDay, rangeLabel, timeLabel, workDays, parseTime, type CalEvent } from '@/tileos/data/calendar'
 import { busyFor, removeEvent, moveEvent, setEventPeople, renameEvent, noteEvent, addEventNote, doneEvent } from './calendar'
 import { Notes } from './notes'
-import { WinHead, WatchPop, WhenPop, PROP, PROP_TAP, clock, type WhenPick } from './winhead'
+import { WinHead, WatchPop, WhenPop, WinRow, WinTile, ROW_COLOR, PROP, PROP_TAP, clock, type WhenPick } from './winhead'
 import { insidePeople } from './steps-ui'
-import { labelFromIso, isoFromLabel } from '@/tileos/lib/today'
+import { labelFromIso, isoFromLabel, TODAY } from '@/tileos/lib/today'
 import { realOwner } from './steps'
 
 type EvKind = 'meeting' | 'walkthrough' | 'report' | 'delivery' | 'follow' | 'due' | 'start'
@@ -163,61 +163,50 @@ export function EventModal({ id, level, notes }: { id: string; level: number; /*
   const people = Array.from(new Set(e.people.map((p) => realOwner(s, p))))
   const where = e.where || job?.address
   const toggle = (p: PersonKey) => setEventPeople(e.id, e.people.includes(p) ? e.people.filter((x) => x !== p) : [...e.people, p])
-  /* (Dec 1) the same chips as a to-do's: who's in it (their circles), when, where */
-  const chips = (
+  /* (Dec 1) the same white list as a to-do's: who's in it (their circles), with whom, when, where */
+  const soon = !e.done && e.date === TODAY ? 'warn' : !e.done && e.date < TODAY ? 'late' : undefined
+  const rows = (
     <>
-      <WatchPop title="Who’s in it" sub="From us. It’s on each one’s Today and calendar." pick={{ people: ours, me, current: e.people, onToggle: toggle, anyone: true }} trigger={
-        <button type="button" className={cn(PROP, PROP_TAP, people.length > 0 && 'pl-1')} aria-label="Who’s in it. Add or take off" title="Who’s in it" data-event-who data-event-people={e.people.join(',')} data-win-line="people">
-          {people.length > 0
-            ? <span className="flex items-center -space-x-1.5">{people.map((p) => <span key={p} className="inline-flex rounded-full ring-2 ring-white"><Avatar who={p} size={24} /><span className="sr-only">{p === me ? 'You' : PEOPLE[p]?.short || p}</span></span>)}</span>
-            : <><Users /><span className="text-muted">Add someone</span></>}
-          <ChevronDown className="!h-3.5 !w-3.5 !text-faint" />
-        </button>
+      <WatchPop title="Who’s in it" sub="From us. It’s on each one’s Today and calendar." align="end" pick={{ people: ours, me, current: e.people, onToggle: toggle, anyone: true }} trigger={
+        <WinRow k="people" icon={<Users />} color={ROW_COLOR.who} label="Who’s in it" tap aria-label="Who’s in it. Add or take off" title="Who’s in it" data-event-who data-event-people={e.people.join(',')}
+          value={people.length > 0
+            ? <span className="flex items-center -space-x-1.5">{people.map((p) => <span key={p} className="inline-flex rounded-full ring-2 ring-white"><Avatar who={p} size={26} /><span className="sr-only">{p === me ? 'You' : PEOPLE[p]?.short || p}</span></span>)}</span>
+            : <span>Add someone</span>} />
       } />
-      {e.with && <span className={PROP} title="With" data-event-with><Users /><span className="whitespace-nowrap">With {e.with}</span></span>}
+      {e.with && <WinRow k="with" icon={<Handshake />} color={ROW_COLOR.more} label="With" value={<span data-event-with>{e.with}</span>} />}
       {/* the day and the time in one: tap it — the calendar, the times beside it */}
       <WhenPop pick={eventWhen(e)} trigger={
-        <button type="button" className={cn(PROP, PROP_TAP)} aria-label="When · change it" title="When" data-event-day data-event-time data-win-line="when">
-          <CalendarDays /><span className="whitespace-nowrap">{dayLabel(e.date)}</span><span className="whitespace-nowrap tnum">· {rangeLabel(e.start, e.dur)}</span>
-        </button>
+        <WinRow k="when" icon={<CalendarDays />} color={ROW_COLOR.when} label="When" tone={soon} tap aria-label="When · change it" title="When" data-event-day data-event-time
+          value={<span><span className="whitespace-nowrap">{dayLabel(e.date)}</span> <span className="whitespace-nowrap tnum">· {rangeLabel(e.start, e.dur)}</span></span>} />
       } />
-      {where && <span className={cn(PROP, 'h-auto min-h-9 py-1.5 leading-snug max-sm:min-h-10')} title="Where" data-win-line="where"><MapPin /><span className="min-w-0">{where}</span></span>}
+      {where && <WinRow k="where" icon={<MapPin />} color={ROW_COLOR.where} label="Where" value={<span className="min-w-0">{where}</span>} />}
+      {e.done && <WinRow k="status" icon={<CircleCheck />} color={ROW_COLOR.status} label="Status" tone="ok" value={<span data-event-done-on>Done {e.done}</span>} />}
     </>
   )
   return (
     <Modal
       level={level}
-      /* the same size as every window that opens from a list — and on the right */
+      /* the same size as every window that opens from a list */
       size="md"
       side
       onClose={s.close}
       title={e.title}
-      inlineClose header={<WinHead kind={{ icon: <CalendarDays />, label: what }} place={job ? job.name : 'Company'} onPlace={job ? () => s.swap({ t: 'job', id: job.id }) : undefined} title={e.title}
+      header={<WinHead kind={{ icon: <CalendarDays />, label: what }} place={job ? job.name : 'Company'} onPlace={job ? () => s.swap({ t: 'job', id: job.id }) : undefined} title={e.title}
         edit={{ title: e.title, sub: e.note, onTitle: (v) => renameEvent(e.id, v), onSub: (v) => noteEvent(e.id, v) }}
-        remove={() => setCanceling(true)} removeLabel={`Cancel the ${what.toLowerCase()}`} chips={chips} attrs={{ 'data-event-win': e.id }} />}
-      footer={canceling ? (
-        <>
-          <span className="text-[0.875rem] font-medium text-bad-700">Cancel it? It comes off everyone’s calendar.</span>
-          <div className="ml-auto" aria-hidden />
-          <Button onClick={() => setCanceling(false)}>Keep it</Button>
-          <Button variant="danger" icon={<Trash2 />} onClick={() => { removeEvent(e.id); s.close() }} data-event-cancel>Yes, cancel it</Button>
-        </>
-      ) : e.done ? (
-        <span className="text-[0.875rem] font-medium text-[#2c8a5b]" data-event-done-on>Done {e.done}</span>
-      ) : (
-        /* the same buttons as a to-do's: the main one on the right */
-        <>
-          <div className="ml-auto" aria-hidden />
-          {job && <Button icon={<ArrowRight />} onClick={() => s.swap({ t: 'job', id: job.id })} data-event-project><span className="sm:hidden">The project</span><span className="max-sm:hidden">Open the project</span></Button>}
-          <Button variant="primary" className="max-sm:flex-1" icon={<Check />} onClick={() => { doneEvent(e.id); s.close() }} data-event-done>Done</Button>
-        </>
-      )}
-      bodyClass="px-6 pb-4 pt-3 max-sm:px-4"
+        remove={() => setCanceling(true)} removeLabel={`Cancel the ${what.toLowerCase()}`} rows={rows} attrs={{ 'data-event-win': e.id }}
+        /* (Dec 1) what's next, as tiles under its name: Done — or, cancelling it, the two answers */
+        problem={canceling ? 'Cancel it? It comes off everyone’s calendar.' : undefined}
+        actions={canceling ? (
+          <>
+            <WinTile icon={<Trash2 />} className="text-bad-600 [&>svg]:!text-bad-600" onClick={() => { removeEvent(e.id); s.close() }} data-event-cancel>Yes, cancel it</WinTile>
+            <WinTile icon={<Undo2 />} onClick={() => setCanceling(false)}>Keep it</WinTile>
+          </>
+        ) : !e.done ? <WinTile main icon={<Check />} onClick={() => { doneEvent(e.id); s.close() }} data-event-done>Done</WinTile> : undefined} />}
     >
-      {/* what people wrote on it — the same box as every to-do's */}
+      {/* what people wrote on it — the same as every to-do's */}
       <Notes kind="event" me={me} notes={e.notes || []} onAdd={e.done ? undefined : (x) => addEventNote(e.id, x)} focus={notes} />
-      {/* when it was set, and by whom — one quiet line, like every to-do's */}
-      {e.by && <div className="mt-4 flex items-center gap-1.5 text-[0.8125rem] text-faint" data-event-by><History className="h-3.5 w-3.5" />Set {e.made ? `${e.made.date}${e.made.time ? `, ${e.made.time}` : ''} ` : ''}by {e.by === me ? 'you' : PEOPLE[e.by]?.short || 'someone'}</div>}
+      {/* when it was set, and by whom — one quiet line */}
+      {e.by && <div className="mt-4 flex items-center justify-center gap-1.5 text-[0.8125rem] text-faint" data-event-by><History className="h-3.5 w-3.5" />Set {e.made ? `${e.made.date}${e.made.time ? `, ${e.made.time}` : ''} ` : ''}by {e.by === me ? 'you' : PEOPLE[e.by]?.short || 'someone'}</div>}
     </Modal>
   )
 }

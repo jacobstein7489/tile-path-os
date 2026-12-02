@@ -1,7 +1,9 @@
 import * as React from 'react'
 import { ShortNames } from './features/shortnames'
 import { cn } from '@/tileos/lib/utils'
-import { CenterPop } from '@/tileos/lib/pop'
+import { CenterPop, showPop } from '@/tileos/lib/pop'
+import { justUpdated } from '@/tileos/lib/device'
+import { BUILT } from '@/tileos/lib/version'
 import { useStore, homeOf, meOf, type Page } from '@/tileos/store'
 import { ROLES, PEOPLE } from '@/tileos/data/model'
 import { REAL, awayFromMe, backToMe, leaveSample } from '@/tileos/lib/save'
@@ -290,6 +292,8 @@ export default function App() {
   React.useEffect(() => { watchKeyboard(); noAutofill() }, [])
   /* the first screen is on: how long opening took is kept (the account menu shows it) */
   React.useEffect(() => { requestAnimationFrame(() => requestAnimationFrame(markScreen)) }, [])
+  /* it just moved to a newer version by itself (lib/device): it says so, once */
+  React.useEffect(() => { if (justUpdated()) setTimeout(() => showPop({ title: 'Updated to the newest version', sub: `Version ${BUILT}` }), 400) }, [])
   const role = useStore((s) => s.role)
   const route = useStore((s) => s.route)
   const away = useStore((s) => awayFromMe(s))

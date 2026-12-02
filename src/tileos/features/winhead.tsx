@@ -14,9 +14,9 @@
  * A window with lines of its own (a PO's total, a bill's invoice) has them as lines, a name on the left of each. */
 import * as React from 'react'
 import { WinStar, type StarPick } from './star'
-import { CalendarDays, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDot, Eye, Hourglass, MapPin, MoreHorizontal, Plus, Repeat, Star, Trash2 } from 'lucide-react'
+import { Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleDot, Eye, Hourglass, MapPin, MoreHorizontal, Repeat, Star, Trash2, UserRound, X } from 'lucide-react'
 import { Avatar, Button } from '@/tileos/components/ui/core'
-import { Pop, MonthCal, TimeList, Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
+import { Pop, MonthCal, TimeList, Menu, MenuItem, MenuSep, WinCtx } from '@/tileos/components/ui/overlay'
 import { isoFromLabel, pickedLabel, dayShort } from '@/tileos/lib/today'
 import { cn } from '@/tileos/lib/utils'
 import { TILE_CHIP, TILE_CHIP_TAP } from '@/tileos/components/ui/chip'
@@ -90,12 +90,12 @@ export const PROP_TAP = TILE_CHIP_TAP
 const propTone = (tone?: WinTone) => (tone === 'late' ? 'text-bad-600 [&>svg]:!text-bad-500' : tone === 'warn' ? 'text-warn-700 [&>svg]:!text-warn-600' : tone === 'ok' ? 'text-[#2c8a5b] [&>svg]:!text-[#2c8a5b]' : '')
 export const toneCls = (tone?: WinTone) => cn(tone === 'late' ? 'font-medium text-bad-600' : tone === 'warn' ? 'font-medium text-warn-700' : tone === 'ok' ? 'font-medium text-[#2c8a5b]' : tone === 'quiet' ? 'text-muted' : 'text-ink')
 
-/** one line of the box: its name on the left (just the words — no little marks in front), what it says on the right */
+/** one line of a window's own white list (a PO, a bill): its name on the left, what it says after it */
 export function WinLine({ k, label, top, children }: { k: string; label: string; top?: boolean; children: React.ReactNode }) {
   return (
-    <div className={cn('grid min-h-9 grid-cols-[7rem_minmax(0,1fr)] gap-x-3 py-0.5 max-sm:min-h-10 max-sm:grid-cols-[5.75rem_minmax(0,1fr)]', top ? 'items-start' : 'items-center')} data-win-line={k}>
-      <span className={cn('flex min-w-0 items-center text-[0.875rem] text-muted', top && 'pt-1.5')} data-win-label={k}><span className="min-w-0 truncate">{label}</span></span>
-      <div className="flex min-w-0 items-center">{children}</div>
+    <div className={cn('grid min-h-[3.125rem] grid-cols-[7rem_minmax(0,1fr)] gap-x-3 px-4 py-2 max-sm:grid-cols-[5.75rem_minmax(0,1fr)]', top ? 'items-start' : 'items-center')} data-win-line={k}>
+      <span className={cn('flex min-w-0 items-center text-[0.9375rem] text-muted', top && 'pt-1.5')} data-win-label={k}><span className="min-w-0 truncate">{label}</span></span>
+      <div className="flex min-w-0 items-center text-[0.9375rem]">{children}</div>
     </div>
   )
 }
@@ -182,12 +182,13 @@ export function WhoMenu({ pick, trigger }: { pick: WhoPick; trigger: React.React
 }
 /** the top of a window that's a list of things (Visit the jobs, Installer pay, a check-in, the daily updates, things to
  *  bring, one step on many projects): the same top as a to-do's — what it is and where, the thing to do, who and when */
-export function ListHead({ kind, title, sub, who, me, when, whenTone, status, statusTone, place = 'Company', onPlace, attrs, more }: {
+export function ListHead({ kind, title, sub, who, me, when, whenTone, status, statusTone, place = 'Company', onPlace, attrs, more, actions }: {
   kind: WinKind; title: React.ReactNode; sub?: React.ReactNode; who?: PersonKey; me?: PersonKey; when?: React.ReactNode; whenTone?: WinTone
   status?: React.ReactNode; statusTone?: WinTone; place?: React.ReactNode; onPlace?: () => void; attrs?: Record<string, string | undefined>
   /** (Dec 1) its ··· (Ignore) */ more?: React.ReactNode[]
+  /** (Dec 1) its tiles (WinTile) */ actions?: React.ReactNode
 }) {
-  return <WinHead kind={kind} place={place} onPlace={onPlace} title={title} sub={sub} who={who} whoText={who ? (who === me ? 'You' : PEOPLE[who]?.short || who) : undefined} state={when} tone={whenTone} status={status} statusTone={statusTone} attrs={attrs} moreItems={more?.length ? more : undefined} />
+  return <WinHead kind={kind} place={place} onPlace={onPlace} title={title} sub={sub} who={who} whoText={who ? (who === me ? 'You' : PEOPLE[who]?.short || who) : undefined} state={when} tone={whenTone} status={status} statusTone={statusTone} attrs={attrs} moreItems={more?.length ? more : undefined} actions={actions} />
 }
 
 /** its day (and its time): tap, pick — like any calendar. The usual days as one tap each on top, the month under them,
@@ -226,7 +227,7 @@ export function WhenPop({ pick, trigger }: { pick: WhenPick; trigger: React.Reac
         {presets.map((p) => {
           const iso = isoFromLabel(p)
           const on = !!iso && iso === day
-          return <button key={p} type="button" onClick={() => iso && pickDay(iso)} className={cn('inline-flex h-8 items-center rounded-lg px-3 text-[0.8125rem] font-medium transition-colors max-sm:px-2.5', on ? 'bg-ink text-white' : 'bg-wash text-ink-2 hover:bg-wash-2')} data-when-preset={p}>{p}</button>
+          return <button key={p} type="button" onClick={() => iso && pickDay(iso)} className={cn('inline-flex h-8 items-center rounded-lg px-3 text-[0.8125rem] font-medium transition-colors max-sm:px-2.5', on ? 'bg-brand-600 text-white' : 'bg-wash text-ink-2 hover:bg-wash-2')} data-when-preset={p}>{p}</button>
         })}
       </div>
       <div className={cn('flex border-t border-line-2', timed ? 'max-sm:flex-col' : '')}>
@@ -266,7 +267,7 @@ export function WatchPop({ pick, trigger, align = 'start', title = 'Who’s watc
 
 /** words you can change right where they are: tap them, type, Enter (or tap away) keeps it — Esc puts it back. The
  *  same letters as when it's not being changed: nothing jumps */
-function EditText({ value, onSave, area, placeholder, label, attrs, start, onDone }: { value: string; onSave: (v: string) => void; area?: boolean; placeholder?: string; label: string; attrs?: Record<string, string>; /** open, to type in right away */ start?: boolean; /** typing's over */ onDone?: () => void }) {
+function EditText({ value, onSave, area, placeholder, label, attrs, start, onDone, center }: { value: string; onSave: (v: string) => void; area?: boolean; placeholder?: string; label: string; attrs?: Record<string, string>; /** open, to type in right away */ start?: boolean; /** typing's over */ onDone?: () => void; /** in the middle (a window's name) */ center?: boolean }) {
   const [on, setOn0] = React.useState(!!start)
   const setOn = (x: boolean) => { setOn0(x); if (!x) onDone?.() }
   const [v, setV] = React.useState(value)
@@ -274,30 +275,102 @@ function EditText({ value, onSave, area, placeholder, label, attrs, start, onDon
   const keep = () => { setOn(false); if (v.trim() !== value.trim() && (area || v.trim())) onSave(v) }
   const back = () => { setV(value); setOn(false) }
   const keys = (e: React.KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); back() } else if (e.key === 'Enter' && !(area && e.shiftKey)) { e.preventDefault(); keep() } }
-  const box = '-mx-2 -my-1 block w-[calc(100%+1rem)] resize-none overflow-hidden rounded-lg border border-brand-300 bg-white px-2 py-1 text-ink outline-none ring-[0.1875rem] ring-brand-50 [font:inherit] [letter-spacing:inherit]'
+  const box = cn('-mx-2 -my-1 block w-[calc(100%+1rem)] resize-none overflow-hidden rounded-lg border border-brand-300 bg-white px-2 py-1 text-ink outline-none ring-[0.1875rem] ring-brand-50 [font:inherit] [letter-spacing:inherit]', center && 'text-center')
   /* the whole sentence, always in sight: the box grows with what's in it (Enter saves; the details take a new line
      with Shift+Enter) */
   const ref = React.useRef<HTMLTextAreaElement>(null)
   React.useLayoutEffect(() => { const el = ref.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${el.scrollHeight + 2}px` }, [v, on])
   if (on) return <textarea ref={ref} autoFocus value={v} rows={1} onChange={(e) => setV(area ? e.target.value : e.target.value.replace(/\n/g, ' '))} onBlur={keep} onKeyDown={keys} onFocus={(e) => { const n = e.target.value.length; e.target.setSelectionRange(n, n) }} placeholder={placeholder} aria-label={label} className={box} data-editing data-keep-size={area ? undefined : ''} />
   return (
-    <button type="button" onClick={() => setOn(true)} title="Tap to change it" aria-label={`${label} · change it`} className="-mx-2 -my-1 block w-[calc(100%+1rem)] cursor-text rounded-lg border border-transparent px-2 py-1 text-left transition hover:bg-wash focus-visible:bg-wash focus-visible:outline-none" {...attrs}>
+    <button type="button" onClick={() => setOn(true)} title="Tap to change it" aria-label={`${label} · change it`} className={cn('-mx-2 -my-1 block w-[calc(100%+1rem)] cursor-text rounded-lg border border-transparent px-2 py-1 transition hover:bg-black/[.035] focus-visible:bg-black/[.035] focus-visible:outline-none', center ? 'text-center' : 'text-left')} {...attrs}>
       {value || <span className="text-faint">{placeholder}</span>}
     </button>
   )
 }
 
-export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', watch, star }: {
-  /** what it is: Task, Change order, Waiting on the GC, Getting ready · Installer */
+/* ================= the window (Dec 1, the new look) =================
+ * Every window that opens from a list is one card on a light gray sheet, the same every time:
+ *   ✕ on the left (Back when it was opened from another window), ··· on the right — round and white
+ *   its icon in its own soft color (a to-do blue, a problem red, getting ready green…), its name big in the middle,
+ *   and under it its project and who it's from ("828 Clyde · From Yakov, Nov 30")
+ *   what can be done next: big tiles right under it, the main one blue (two or three — never a row of small buttons
+ *   at the bottom)
+ *   one white list: Who does it (their circle), When (amber today, red late), Status, Where, Watching, Project — each
+ *   with its own small colored square and its name, what it is on the right; tap a line to change it
+ *   the notes only when someone wrote one (else just "Add a note") */
+/** the soft gray sheet's white list: lines with a hairline between them, starting after the colored squares */
+export const WIN_CARD = "overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)] [&>*+*]:relative [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:left-[3.375rem] [&>*+*]:before:right-0 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-[#ebe8e3] [&>*+*]:before:content-['']"
+/** a window's own list of things (projects, things to bring) on white: its lines (WIN_ROW) without their own top line */
+export const WIN_LIST_CARD = cn(WIN_CARD, '[&>*]:border-t-0 [&>*]:px-4 max-sm:[&>*]:px-4 [&>*+*]:before:left-4')
+/** the name over one of a window's white lists (a project's things to bring, the notes) */
+export const WIN_CAP = 'px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8a867e]'
+/** the gap at the sides of the white list and the tiles */
+export const WIN_SIDE = 'mx-[1.125rem] max-sm:mx-4'
+/** each line's own square: who slate, when amber, where it stands violet, where teal, watching blue, the project dark */
+export const ROW_COLOR = { who: '#5d6d86', when: '#e08a1e', status: '#7462d8', where: '#23998b', watch: '#4067da', project: '#48463f', repeat: '#8a867e', more: '#8a867e' } as const
+const rowTone = (tone?: WinTone) => (tone === 'late' ? 'font-semibold text-bad-600' : tone === 'warn' ? 'font-semibold text-[#c06f0a]' : tone === 'ok' ? 'font-semibold text-[#2c8a5b]' : 'text-muted')
+type RowProps = { k: string; icon: React.ReactNode; color: string; label: React.ReactNode; value?: React.ReactNode; tone?: WinTone; /** it opens something (its arrow shows) */ tap?: boolean } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'value'>
+/** one line of the white list: its colored square, its name, what it is on the right — tapped, it opens (its arrow) */
+export const WinRow = React.forwardRef<HTMLButtonElement, RowProps>(function WinRow({ k, icon, color, label, value, tone, tap, className, ...rest }, ref) {
+  const body = (
+    <>
+      <span className="inline-flex h-[1.8125rem] w-[1.8125rem] shrink-0 items-center justify-center rounded-[0.53125rem] text-white [&>svg]:h-4 [&>svg]:w-4 [&>svg]:[stroke-width:2.2]" style={{ background: color }} aria-hidden>{icon}</span>
+      <span className="shrink-0 font-medium text-ink" data-win-label={k}>{label}</span>
+      <span className={cn('flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2 gap-y-1 text-right', rowTone(tone))} data-win-value={k}>{value}</span>
+      {tap && <ChevronRight className="h-[1.0625rem] w-[1.0625rem] shrink-0 text-[#c5c0b6]" aria-hidden />}
+    </>
+  )
+  const cls = cn('flex min-h-[3.375rem] w-full items-center gap-3 px-3.5 py-2 text-left text-[1rem] leading-snug', className)
+  if (tap) return <button ref={ref} type="button" className={cn(cls, 'transition-colors hover:bg-[#faf9f7] focus-visible:bg-wash focus-visible:outline-none active:bg-wash')} data-win-line={k} {...rest}>{body}</button>
+  const { title, ...attrs } = rest as Record<string, unknown>
+  return <div className={cls} data-win-line={k} title={title as string | undefined} {...Object.fromEntries(Object.entries(attrs).filter(([a]) => a.startsWith('data-') || a.startsWith('aria-')))}>{body}</div>
+})
+type TileProps = { icon?: React.ReactNode; /** the main thing to do: blue */ main?: boolean; /** it opens a short list (its small arrow) */ menu?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>
+/** a big tile under the window's name — what can be done next: its icon over its word; the main one blue */
+/** a tile's look (a link can wear it too: Start in Google Maps) */
+export const tileCls = (main?: boolean) => cn('flex min-h-20 min-w-0 flex-col items-center justify-center gap-2 rounded-[1.125rem] px-1.5 py-2.5 text-center text-[0.84375rem] font-semibold leading-tight transition disabled:pointer-events-none disabled:opacity-50 [&>svg]:h-[1.375rem] [&>svg]:w-[1.375rem] [&>svg]:shrink-0 [&>svg]:[stroke-width:2.1]',
+  main ? 'bg-[linear-gradient(180deg,#2f5ce0,#2549c4)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_0.75rem_1.5rem_-0.75rem_rgba(38,80,207,.7)] hover:brightness-[1.05] active:brightness-95'
+    : 'bg-pure text-ink shadow-[0_1px_2px_rgba(0,0,0,.05)] hover:bg-[#fbfaf8] active:bg-wash [&>svg]:text-ink-2')
+export const WinTile = React.forwardRef<HTMLButtonElement, TileProps>(function WinTile({ icon, main, menu, children, className, ...rest }, ref) {
+  return (
+    <button ref={ref} type="button" data-win-tile={main ? 'main' : ''} {...rest} className={cn(tileCls(main), className)}>
+      {icon}
+      {/* its word, and the small arrow right after the last word (a long one goes on to a second line, arrow and all) */}
+      <span className="max-w-full break-words">{children}{menu && <ChevronDown className="ml-0.5 inline h-3.5 w-3.5 align-[-0.125rem] opacity-70" strokeWidth={2.6} />}</span>
+    </button>
+  )
+})
+/** the tiles, side by side, each as wide as the next — one alone is a wide button (its icon beside its word) */
+export function WinTiles({ children, className }: { children: React.ReactNode; className?: string }) {
+  if (!React.Children.toArray(children).length) return null
+  return <div className={cn('grid grid-flow-col auto-cols-fr gap-2.5 pt-[1.375rem] empty:hidden [&>*:only-child]:min-h-14 [&>*:only-child]:flex-row [&>*:only-child]:text-[0.9375rem]', WIN_SIDE, className)} data-win-actions>{children}</div>
+}
+/** (Dec 1) buttons made the old way (a step's work, a window's bottom bar) drawn as the tiles: each as wide as the next,
+ *  its icon over its word, the main one (blue) first; a few words that go with them on a line of their own, under them */
+export const TILE_KIDS = cn(
+  'flex flex-wrap gap-2.5 [&:not(:has(button))]:hidden [&>div:empty]:hidden',
+  /* a few small choices that go with them (a PO's days): a row of their own under the tiles */
+  '[&>div:not([data-step-foot])]:order-last [&>div:not([data-step-foot])]:flex [&>div:not([data-step-foot])]:basis-full [&>div:not([data-step-foot])]:flex-wrap [&>div:not([data-step-foot])]:justify-center',
+  '[&>span]:order-last [&>span]:basis-full [&>span]:px-1 [&>span]:text-center [&>span]:text-[0.8125rem] [&>span]:font-normal [&>span]:text-muted',
+  '[&>button]:m-0 [&>button]:flex [&>button]:h-auto [&>button]:min-h-20 [&>button]:min-w-[5.5rem] [&>button]:flex-1 [&>button]:basis-0 [&>button]:flex-col [&>button]:items-center [&>button]:justify-center [&>button]:gap-2 [&>button]:whitespace-normal [&>button]:rounded-[1.125rem] [&>button]:border-0 [&>button]:bg-pure [&>button]:px-1.5 [&>button]:py-2.5 [&>button]:text-center [&>button]:text-[0.84375rem] [&>button]:font-semibold [&>button]:leading-tight [&>button]:text-ink [&>button]:shadow-[0_1px_2px_rgba(0,0,0,.05)] [&>button:hover]:bg-[#fbfaf8]',
+  '[&>button>svg:first-child]:h-[1.375rem] [&>button>svg:first-child]:w-[1.375rem] [&>button>svg:first-child]:shrink-0 [&>button>svg:not(:first-child)]:hidden',
+  '[&>button[data-variant=primary]]:order-first [&>button[data-variant=primary]]:bg-[linear-gradient(180deg,#2f5ce0,#2549c4)] [&>button[data-variant=primary]]:text-white [&>button[data-variant=primary]]:shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_0.75rem_1.5rem_-0.75rem_rgba(38,80,207,.7)] [&>button[data-variant=primary]:disabled]:bg-none [&>button[data-variant=primary]:disabled]:bg-brand-200 [&>button[data-variant=primary]:disabled]:shadow-none',
+  '[&>button:only-of-type]:min-h-14 [&>button:only-of-type]:flex-row [&>button:only-of-type]:text-[0.9375rem]',
+)
+/** the round white buttons on top: ✕ (or Back), ··· */
+const ROUND = 'inline-flex h-[2.125rem] w-[2.125rem] shrink-0 items-center justify-center rounded-full bg-pure text-[#55524b] shadow-[0_1px_2px_rgba(0,0,0,.06)] transition hover:bg-[#faf9f7] hover:text-ink active:bg-wash max-sm:h-9 max-sm:w-9 [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]'
+
+export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star, actions, onBack }: {
+  /** what it is: Task, Change order, Waiting on the GC, Getting ready · Installer — its icon, in its own soft color */
   kind?: WinKind
   /** its project */
   place: React.ReactNode
   /** tap the project: open it */
   onPlace?: () => void
   title: React.ReactNode
-  /** what it's about, in a line or two — right under the thing to do */
+  /** what it's about, in a line or two — right under its name */
   sub?: React.ReactNode
-  /** (Dec 1) who it's from, quietly, under its name: "From Yakov · Nov 30" (not when it's your own) */
+  /** (Dec 1) who it's from, quietly, after its project: "From Yakov, Nov 30" (not when it's your own) */
   byline?: React.ReactNode
   /** its words can be changed right here: tap the thing to do, or what it's about (nothing yet: "Add details") */
   edit?: { title: string; sub?: string; onTitle: (v: string) => void; onSub: (v: string) => void; /** none yet: its box only when asked for (··· → Add details) — no empty "Add details" line */ subOpen?: boolean; onSubDone?: () => void }
@@ -305,10 +378,11 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   remove?: () => void
   /** what taking it off is called ("Cancel the meeting") — Delete unless it says */
   removeLabel?: string
-  /** lines of its own, each with its name on the left (a PO: its status, its total) */
+  /** lines of its own, each with its name on the left (a PO: its status, its total) — a white list of their own */
   lines?: React.ReactNode
-  /** (Dec 1) chips of its own, first in the row (a meeting: who's in it, when, where) — made with PROP */
+  /** (was: chips of its own) lines of its own, first in the white list (a meeting: who's in it, when, where) — WinRow */
   chips?: React.ReactNode
+  rows?: React.ReactNode
   /** whose it is: their circle */
   who?: PersonKey
   /** "You", "Yakov", "You or Yaakov — whoever gets to it first" */
@@ -319,9 +393,9 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   /** where it stands: "Waiting on the plumber", "Done Nov 3", "Not yet — after the site check" */
   status?: React.ReactNode
   statusTone?: WinTone
-  /** where it stands, as a chip you tap to change it (a to-do: To do · On hold · Done) — in place of status */
+  /** where it stands, as a line you tap to change it (a to-do: To do · On hold · Done) — in place of status */
   statusPick?: React.ReactNode
-  /** the status chip's icon — else one for its tone */
+  /** the status line's icon — else one for its tone */
   statusIcon?: React.ReactNode
   /** the room, the wall */
   where?: React.ReactNode
@@ -333,7 +407,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   moreItems?: React.ReactNode[]
   /** what ··· is called, for a screen reader ("More for this step") */
   moreLabel?: string
-  /** one more short thing on the When line (it repeats every week) */
+  /** it repeats ("Every Monday") */
   extra?: React.ReactNode
   /** marks the checks look for */
   attrs?: Record<string, string | undefined>
@@ -343,111 +417,120 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   whenPick?: WhenPick
   /** "Who does it" — "Who did it" once it's done */
   whoLabel?: string
-  /** a step that was never anyone's: none of the When names apply — still "When" */
+  /** the When line's name ("Needed by", "When") */
   stateLabel?: string
   /** who's watching */
   watch?: WatchPick
   /** its star — on top of your list */
   star?: StarPick
+  /** (Dec 1) what can be done next: WinTile, the main one first */
+  actions?: React.ReactNode
+  /** (Dec 1) something opened in its place (a month to pick from, its history): the round button on top goes back */
+  onBack?: () => void
 }) {
+  const win = React.useContext(WinCtx)
   /* who does it: their circle (the name only for a screen reader and when pointed at); anything more than the name
      ("Nobody yet") is written */
   const whoNamed = !!whoText && !(who && typeof whoText === 'string' && (whoText === 'You' || whoText === PEOPLE[who]?.short || whoText === PEOPLE[who]?.name))
-  const whoLead = !!who || (!!whoText && typeof whoText !== 'string')
   const whoBody = (
     <>
-      {who && <Avatar who={who} size={24} />}
-      {/* the name: written only when it says more than the circle; else only for a screen reader (no empty gap) */}
+      {who && <Avatar who={who} size={28} />}
+      {/* the name: written only when it says more than the circle; else only for a screen reader */}
       {whoText && (typeof whoText === 'string'
-        ? <span className={cn('min-w-0 text-ink', !whoNamed && 'sr-only')} data-win-owner>{whoText}</span>
+        ? <span className={cn('min-w-0', whoNamed ? 'text-muted' : 'sr-only')} data-win-owner>{whoText}</span>
         : <span className="contents" data-win-owner>{whoText}</span>)}
     </>
   )
   const whoName = who ? (PEOPLE[who]?.name || who) : typeof whoText === 'string' ? whoText : ''
-  const stateCls = toneCls(tone)
   /* ··· holds everything rare: its own few, Star it (once starred, the gold star shows on top), and Delete last, in red */
   const items = [...(moreItems || []).filter(Boolean), star && !star.on ? <MenuItem key="win-star" icon={<Star className="h-4 w-4" />} onSelect={star.toggle} data-win-star="0">Star it · on top of your list</MenuItem> : null].filter(Boolean)
   const menu = items.length || remove ? (
-    <Menu align="end" width={260} trigger={<button type="button" aria-label={moreLabel} title="More" data-task-more data-win-more className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-wash-2 hover:text-ink"><MoreHorizontal className="h-[1.125rem] w-[1.125rem]" /></button>}>
+    <Menu align="end" width={260} trigger={<button type="button" aria-label={moreLabel} title="More" data-task-more data-win-more className={ROUND}><MoreHorizontal /></button>}>
       {items}
       {remove && items.length > 0 && <MenuSep />}
       {remove && <MenuItem icon={<Trash2 className="h-4 w-4" />} danger onSelect={remove} data-win-remove>{removeLabel}</MenuItem>}
     </Menu>
   ) : more
+  const hasPlace = !!place && place !== 'Company'
+  const details = edit ? ((edit.sub || edit.subOpen) && (
+    <div className="mx-auto mt-3 max-w-[30rem] text-[0.9375rem] leading-relaxed text-ink-2" data-win-sub>
+      <EditText value={edit.sub || ''} onSave={edit.onSub} area center label="Details" placeholder="Details" start={!edit.sub && edit.subOpen} onDone={edit.onSubDone} attrs={{ 'data-win-sub-edit': '', ...(edit.sub ? { 'data-task-detail': '' } : {}) }} />
+    </div>
+  )) : sub && <p className="mx-auto mt-3 max-w-[30rem] text-[0.9375rem] leading-relaxed text-ink-2" data-win-sub>{sub}</p>
+  /* the white list: its own lines first (a meeting's), then who, when, where it stands, where, watching, the project */
+  const list = [
+    chips || rows || null,
+    (whoText || whoPick) ? (whoPick
+      ? <WhoMenu key="who" pick={whoPick} trigger={<WinRow k="who" icon={<UserRound />} color={ROW_COLOR.who} label={whoLabel} value={whoBody} tap aria-label={`${whoLabel}${whoName ? `: ${whoName}` : ''} · change it`} title={whoName ? `${whoLabel}: ${whoName}` : whoLabel} data-who-pick />} />
+      : <WinRow key="who" k="who" icon={<UserRound />} color={ROW_COLOR.who} label={whoLabel} value={whoBody} title={whoName ? `${whoLabel}: ${whoName}` : whoLabel} />) : null,
+    state ? (whenPick
+      ? <WhenPop key="when" pick={whenPick} trigger={
+          <WinRow k="when" icon={<CalendarDays />} color={ROW_COLOR.when} label={stateLabel} tone={tone} tap aria-label={`${stateLabel} · change it`} title={stateLabel} data-when-pick
+            value={<span><span data-win-state>{state}</span>{(whenPick.onTime || whenPick.onSet) && whenPick.time && <span className="tnum" data-when-time> · {whenPick.time}</span>}</span>} />
+        } />
+      : <WinRow key="when" k="when" icon={<CalendarDays />} color={ROW_COLOR.when} label={stateLabel} tone={tone} value={<span data-win-state>{state}</span>} />) : null,
+    extra ? <WinRow key="extra" k="extra" icon={<Repeat />} color={ROW_COLOR.repeat} label="Repeats" value={<span data-win-extra>{extra}</span>} /> : null,
+    statusPick || (status ? (
+      <WinRow key="status" k="status" color={ROW_COLOR.status} label="Status" tone={statusTone === 'quiet' ? undefined : statusTone} title="Where it stands"
+        icon={statusIcon || (statusTone === 'warn' ? <Hourglass /> : statusTone === 'ok' ? <CircleCheck /> : statusTone === 'late' ? <CircleAlert /> : <CircleDot />)}
+        value={<span className="min-w-0" data-win-status>{status}</span>} />
+    ) : null),
+    where ? <WinRow key="where" k="where" icon={<MapPin />} color={ROW_COLOR.where} label="Where" value={<span className="min-w-0" data-win-where>{where}</span>} /> : null,
+    watch ? (
+      /* who's watching: their circles — tap to add someone or take them off; nobody yet: Add someone */
+      <WatchPop key="watch" pick={watch} align="end" trigger={
+        <WinRow k="watch" icon={<Eye />} color={ROW_COLOR.watch} label="Watching" tap aria-label="Who’s watching. Add or take off" title="Who’s watching" data-watch-add data-win-watch={watch.current.join(',')}
+          value={watch.current.length > 0
+            ? <span className="flex items-center -space-x-1.5">{watch.current.map((p) => <span key={p} className="inline-flex rounded-full ring-2 ring-white" data-win-watcher={p}><Avatar who={p} size={26} /><span className="sr-only">{p === watch.me ? 'You' : PEOPLE[p]?.short || p}</span></span>)}</span>
+            : <span>Add someone</span>} />
+      } />
+    ) : null,
+    hasPlace ? <WinRow key="place" k="place" icon={<Building2 />} color={ROW_COLOR.project} label="Project" tap={!!onPlace} onClick={onPlace} aria-label={onPlace ? 'Open the project' : undefined} value={<span className="min-w-0" data-win-project>{place}</span>} /> : null,
+  ].filter(Boolean)
   return (
-    <div className="relative isolate px-6 pb-0 pt-5 max-sm:px-4 max-sm:pt-3.5 [[data-stacked]_&]:pt-1.5" data-win-head {...attrs}>
-      {/* the top line, quiet: what kind of thing it is and its project, in small gray words (a problem in red) — then ···
-          (and the gold star, once it's starred). Clear of the window's ✕ (a phone too: the ✕ is on this line) */}
-      <div className="relative flex min-h-7 min-w-0 items-start gap-2 pr-10 max-sm:min-h-10 max-sm:pr-12 [[data-stacked]_&]:pr-0">
-        {/* the project goes on to the next line when there isn't room — never cut short */}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-          {kind && <span className={cn('inline-flex min-h-7 shrink-0 items-center gap-1.5 text-[0.8125rem] font-medium [&_svg]:h-3.5 [&_svg]:w-3.5', /problem/i.test(kind.label) ? 'text-bad-600' : 'text-muted')} data-win-kind>{kind.icon}{kind.label}</span>}
-          {kind && <span aria-hidden className="text-[0.8125rem] text-faint">·</span>}
-          {onPlace ? (
-            <button type="button" onClick={onPlace} className="inline-flex min-h-7 min-w-0 max-w-full items-center gap-0.5 text-left text-[0.875rem] font-medium text-muted transition hover:text-brand-700" data-win-place aria-label="Open the project"><span className="min-w-0">{place}</span><ChevronRight className="h-3.5 w-3.5 shrink-0" /></button>
-          ) : <span className="inline-flex min-h-7 min-w-0 items-center text-[0.875rem] font-medium text-muted" data-win-place>{place}</span>}
-        </div>
-        {(star?.on || menu) && (
-          <span className="-my-0.5 flex shrink-0 items-center gap-0.5 pl-1">
-            {star?.on && <WinStar star={star} />}
-            {menu}
-          </span>
-        )}
+    <div className="relative isolate" data-win-head {...attrs}>
+      {/* the round buttons on top, always in reach: ✕ (Back) on the left, the star and ··· on the right */}
+      <div className="pointer-events-none sticky top-0 z-20 flex items-center justify-between gap-2 px-4 pt-3.5 max-sm:pt-4 [&>*]:pointer-events-auto" data-win-bar>
+        {onBack || win?.back
+          ? <button type="button" onClick={onBack || win?.close} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button>
+          : win ? <button type="button" onClick={win.close} aria-label="Close" title="Close (Esc)" data-close className={ROUND}><X /></button> : <span />}
+        <span className="flex items-center gap-1.5">
+          {star?.on && <WinStar star={star} />}
+          {menu}
+        </span>
       </div>
-      <h2 className="font-display relative mt-2 text-[1.375rem] font-semibold leading-[1.3] tracking-[-0.016em] text-ink max-sm:text-[1.25rem]" data-win-title>
-        {edit ? <EditText value={edit.title} onSave={edit.onTitle} label="What to do" attrs={{ 'data-win-title-edit': '' }} /> : title}
-      </h2>
-      {edit ? ((edit.sub || edit.subOpen) && (
-        <div className="mt-1 text-[0.9375rem] leading-relaxed text-ink-2" data-win-sub>
-          <EditText value={edit.sub || ''} onSave={edit.onSub} area label="Details" placeholder="Details" start={!edit.sub && edit.subOpen} onDone={edit.onSubDone} attrs={{ 'data-win-sub-edit': '', ...(edit.sub ? { 'data-task-detail': '' } : {}) }} />
-        </div>
-      )) : sub && <p className="mt-1 text-[0.9375rem] leading-relaxed text-ink-2" data-win-sub>{sub}</p>}
-      {byline && <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[0.8125rem] text-muted" data-win-byline>{byline}</div>}
-      {/* lines of its own (a PO, a bill): each with its name on the left */}
-      {lines && <div className="mt-4 flex flex-col" data-win-lines>{lines}</div>}
-      {/* (Dec 1) one row of chips: who, when, where it stands, where, watching — each its icon and a few words, the
-          same height and the same letters (nothing to say: no chip) */}
-      {(chips || whoText || whoPick || state || status || statusPick || where || watch || extra) && <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2" data-win-who data-win-props>
-        {chips}
-        {(whoText || whoPick) && (whoPick ? (
-          <WhoMenu pick={whoPick} trigger={<button type="button" className={cn(PROP, PROP_TAP, whoLead && 'pl-1', !whoNamed && 'gap-0.5 pr-1.5')} aria-label={`${whoLabel}${whoName ? `: ${whoName}` : ''} · change it`} title={whoName ? `${whoLabel}: ${whoName}` : whoLabel} data-who-pick data-win-line="who">{whoBody}<ChevronDown className="!h-3.5 !w-3.5 !text-faint" /></button>} />
-        ) : <span className={cn(PROP, whoLead && 'pl-1', !whoNamed && 'pr-1')} title={whoName ? `${whoLabel}: ${whoName}` : whoLabel} data-win-line="who">{whoBody}</span>)}
-        {state && (whenPick ? (
-          /* the day and its time in one: tap it — the calendar, and the times beside it */
-          <WhenPop pick={whenPick} trigger={
-            <button type="button" className={cn(PROP, PROP_TAP, propTone(tone))} aria-label="When · change it" title="When" data-when-pick data-win-line="when">
-              <CalendarDays />
-              <span className="whitespace-nowrap" data-win-state>{state}</span>
-              {(whenPick.onTime || whenPick.onSet) && whenPick.time && <span className="whitespace-nowrap tnum" data-when-time>· {whenPick.time}</span>}
-            </button>
-          } />
-        ) : <span className={cn(PROP, propTone(tone))} title="When" data-win-line="when"><CalendarDays /><span className="whitespace-nowrap" data-win-state>{state}</span></span>)}
-        {extra && <span className={PROP} data-win-extra><Repeat /><span className="whitespace-nowrap">{extra}</span></span>}
-        {statusPick || (status && (
-          <span className={cn(PROP, 'h-auto min-h-9 py-1.5 leading-snug max-sm:min-h-10', propTone(statusTone === 'quiet' ? undefined : statusTone))} title="Where it stands" data-win-line="status">
-            {statusIcon || (statusTone === 'warn' ? <Hourglass /> : statusTone === 'ok' ? <CircleCheck /> : statusTone === 'late' ? <CircleAlert /> : <CircleDot />)}
-            <span className="min-w-0" data-win-status>{status}</span>
-          </span>
-        ))}
-        {where && <span className={cn(PROP, 'h-auto min-h-9 py-1.5 leading-snug max-sm:min-h-10')} title="Where" data-win-line="where"><MapPin /><span className="min-w-0" data-win-where>{where}</span></span>}
-        {watch && (
-          /* who's watching: their circles — tap to add someone or take them off; nobody yet: Add someone */
-          <WatchPop pick={watch} trigger={
-            <button type="button" className={cn(PROP, PROP_TAP, watch.current.length > 0 && 'pr-1')} aria-label="Who’s watching. Add or take off" title="Who’s watching" data-watch-add data-win-line="watch" data-win-watch={watch.current.join(',')}>
-              <Eye />
-              {watch.current.length > 0
-                ? <span className="flex items-center -space-x-1.5">{watch.current.map((p) => <span key={p} className="inline-flex rounded-full ring-2 ring-white" data-win-watcher={p}><Avatar who={p} size={24} /><span className="sr-only">{p === watch.me ? 'You' : PEOPLE[p]?.short || p}</span></span>)}</span>
-                : <span className="text-muted">Add someone</span>}
-            </button>
-          } />
+      {/* its icon, its name, its project and who it's from — in the middle */}
+      <div className="px-7 pt-0.5 text-center max-sm:px-5" data-win-hero>
+        {kind && <span className="mx-auto inline-flex h-16 w-16 items-center justify-center rounded-[1.1875rem] [&>svg]:h-[1.875rem] [&>svg]:w-[1.875rem] [&>svg]:[stroke-width:1.9]" style={kindTone(kind.label)} title={kind.label} data-win-kind>{kind.icon}<span className="sr-only">{kind.label}</span></span>}
+        <h2 className="font-display mt-3.5 text-[1.625rem] font-[690] leading-[1.14] tracking-[-0.022em] text-ink [font-stretch:103%] max-sm:text-[1.5rem]" data-win-title>
+          {edit ? <EditText value={edit.title} onSave={edit.onTitle} center label="What to do" attrs={{ 'data-win-title-edit': '' }} /> : title}
+        </h2>
+        {(hasPlace || byline) && (
+          <p className="mt-1.5 text-[0.9375rem] leading-snug text-[#8a867e]" data-win-subline>
+            {hasPlace && (onPlace
+              ? <button type="button" onClick={onPlace} className="font-semibold text-ink-2 transition hover:text-brand-700" data-win-place aria-label="Open the project">{place}</button>
+              : <b className="font-semibold text-ink-2" data-win-place>{place}</b>)}
+            {hasPlace && byline && <span aria-hidden> · </span>}
+            {byline && <span data-win-byline>{byline}</span>}
+          </p>
         )}
-      </div>}
+        {details}
+      </div>
+      {actions ? <WinTiles>{actions}</WinTiles>
+        /* the window's buttons made the old way (its bottom bar): the same tiles, in the same place */
+        : win?.foot ? <div className={cn(TILE_KIDS, WIN_SIDE, 'pt-[1.375rem]')} data-win-actions data-modal-footer>{win.foot}</div> : null}
       {problem && (
-        <div className="mt-4 flex min-w-0 items-start gap-2 rounded-xl bg-bad-50 px-4 py-2.5 text-[0.9375rem] font-medium leading-snug text-bad-700" data-win-problem>
+        <div className={cn(WIN_SIDE, 'mt-[1.375rem] flex min-w-0 items-start gap-2.5 rounded-[1.125rem] bg-bad-50 px-4 py-3 text-[0.9375rem] font-medium leading-snug text-bad-700')} data-win-problem>
           <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="min-w-0">{problem}</span>
         </div>
       )}
+      {/* lines of its own (a PO, a bill): each with its name on the left */}
+      {lines && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-[1.375rem] [&>*+*]:before:left-4')} data-win-lines>{lines}</div>}
+      {list.length > 0 && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-[1.375rem]')} data-win-who data-win-props>{list}</div>}
     </div>
   )
 }
+/** a window whose top is WinHead is the new look (overlay's Modal draws it on the light gray sheet) */
+;(WinHead as unknown as { cardLook: boolean }).cardLook = true
+;(ListHead as unknown as { cardLook: boolean }).cardLook = true

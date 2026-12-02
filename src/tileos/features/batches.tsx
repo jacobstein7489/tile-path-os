@@ -6,7 +6,7 @@
  *     open on the right, done right there. */
 import * as React from 'react'
 import { Check, EyeOff, PackageCheck, Truck, ClipboardList, ListChecks } from 'lucide-react'
-import { ListHead, WIN_ROW, WIN_ROW_GRID } from './winhead'
+import { ListHead, WIN_ROW, WIN_ROW_GRID, WIN_LIST_CARD, WIN_CAP } from './winhead'
 import { useStore, meOf, isRequest } from '@/tileos/store'
 import { Button, Avatar } from '@/tileos/components/ui/core'
 import { Modal, MenuItem } from '@/tileos/components/ui/overlay'
@@ -45,12 +45,9 @@ export function DailiesModal({ who, jobs: only, level }: { who?: PersonKey; /** 
       size="md"
       onClose={s.close}
       title="Daily updates"
-      inlineClose
       header={<ListHead kind={{ icon: <ClipboardList />, label: 'Daily updates' }} title="Daily updates" sub={`${sentN} of ${list.length} sent`} who={person} me={me} when="Today" attrs={{ 'data-dailies-head': '' }} />}
-      footer={<Button className="ml-auto max-sm:flex-1" variant="primary" onClick={s.close} data-dailies-done>Done</Button>}
-      bodyClass="p-0 pt-4"
     >
-      <div data-dailies>
+      <div className={WIN_LIST_CARD} data-dailies>
         {list.map((d) => {
           const j = s.jobs[d.jobId]
           const ok = sent(d)
@@ -73,7 +70,7 @@ export function DailiesModal({ who, jobs: only, level }: { who?: PersonKey; /** 
             </div>
           )
         })}
-        {!list.length && <div className="px-6 py-10 text-center text-[0.875rem] text-muted">Every daily update is sent.</div>}
+        {!list.length && <div className="py-8 text-center text-[0.875rem] text-muted">Every daily update is sent.</div>}
       </div>
     </Modal>
   )
@@ -97,15 +94,13 @@ export function TripsModal({ who, day, level }: { who?: PersonKey; day?: string;
       size="md"
       onClose={s.close}
       title="Things to bring"
-      inlineClose
       header={<ListHead kind={{ icon: <Truck />, label: 'Bring to the job' }} title="Things to bring" sub={left ? `${left} still to drop off` : 'All dropped off'} who={person} me={me} when="Today" attrs={{ 'data-trips-head': '' }} />}
-      footer={<Button className="ml-auto max-sm:flex-1" variant="primary" onClick={s.close} data-trips-done>Done</Button>}
-      bodyClass="p-0 pt-4"
     >
-      <div data-trips>
+      <div className="flex flex-col gap-[1.375rem]" data-trips>
         {jobs.map((jobId) => (
           <section key={jobId} aria-label={s.jobs[jobId]?.name || 'A project'}>
-            <div className={cn(BAND, 'px-6 max-sm:px-4')} data-band><span className={BAND_LABEL}>{s.jobs[jobId]?.name || 'A project'}</span></div>
+            <div className={WIN_CAP} data-band>{s.jobs[jobId]?.name || 'A project'}</div>
+            <div className={WIN_LIST_CARD}>
             {list.filter((t) => t.jobId === jobId).map((t) => {
               const done = t.state === 'done'
               const due = taskIso(t)
@@ -130,9 +125,10 @@ export function TripsModal({ who, day, level }: { who?: PersonKey; day?: string;
                 </div>
               )
             })}
+            </div>
           </section>
         ))}
-        {!list.length && <div className="px-6 py-10 text-center text-[0.875rem] text-muted">Nothing to bring.</div>}
+        {!list.length && <div className="py-8 text-center text-[0.875rem] text-muted">Nothing to bring.</div>}
       </div>
     </Modal>
   )
@@ -151,11 +147,9 @@ export function StepBatchModal({ k, jobs, level }: { k: string; jobs: string[]; 
   const title = todoOf(items[0].v)
   const more = open.length ? [<MenuItem key="ignore" icon={<EyeOff className="h-4 w-4" />} hint="Off your Today. Still on each project" onSelect={() => { ignoreThings(open.map((x) => stepIgnore(x.job.id, k))); s.close() }} data-batch-ignore>{open.length === 1 ? 'Ignore' : `Ignore all ${open.length}`}</MenuItem>] : []
   return (
-    <Modal level={level} size="md" side onClose={s.close} title={title} inlineClose
-      header={<ListHead kind={{ icon: <ListChecks />, label: 'Getting ready' }} title={title} sub={doneN ? `${items.length} projects · ${doneN} done` : `${items.length} projects`} who={me} me={me} when="Today" more={more} attrs={{ 'data-batch-head': '' }} />}
-      footer={<Button className="ml-auto max-sm:flex-1" variant="primary" onClick={s.close} data-batch-done>Done</Button>}
-      bodyClass="p-0 pt-4">
-      <div data-step-batch={k} data-batch-list>
+    <Modal level={level} size="md" side onClose={s.close} title={title}
+      header={<ListHead kind={{ icon: <ListChecks />, label: 'Getting ready' }} title={title} sub={doneN ? `${items.length} projects · ${doneN} done` : `${items.length} projects`} who={me} me={me} when="Today" more={more} attrs={{ 'data-batch-head': '' }} />}>
+      <div className={WIN_LIST_CARD} data-step-batch={k} data-batch-list>
         {items.map((x) => {
           const done = fin(x)
           const off = !done && isIgnored(s, me, stepIgnore(x.job.id, k))

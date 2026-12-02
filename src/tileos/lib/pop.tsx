@@ -8,15 +8,18 @@ import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 
 export type FlowStep = { who?: PersonKey; label: string; state: 'done' | 'now' | 'next'; outside?: string }
-export type PopData = { id: number; title: string; sub?: string; flow?: FlowStep[]; to?: { who: PersonKey; what: string }[]; undo?: () => void; tone?: 'ok' | 'warn' | 'done' | 'wait' }
+export type PopData = { id: number; /** when it came up */ at?: number; title: string; sub?: string; flow?: FlowStep[]; to?: { who: PersonKey; what: string }[]; undo?: () => void; tone?: 'ok' | 'warn' | 'done' | 'wait' }
 type PopStore = { pop: PopData | null; show: (p: Omit<PopData, 'id'>) => void; hide: () => void }
 let pid = 0
 export const usePop = create<PopStore>((set) => ({
   pop: null,
-  show: (p) => set({ pop: { ...p, id: ++pid } }),
+  show: (p) => set({ pop: { ...p, id: ++pid, at: Date.now() } }),
   hide: () => set({ pop: null }),
 }))
 export const showPop = (p: Omit<PopData, 'id'>) => usePop.getState().show(p)
+/** (Dec 1) another window opened: what the last thing said is put away — it would sit right over the new window's
+ *  tiles. One that came up just now (with this window) stays */
+export const popAway = () => { const p = usePop.getState().pop; if (p && Date.now() - (p.at || 0) > 400) usePop.getState().hide() }
 
 /** drop-in for the old toast calls */
 type Opts = { action?: { label: string; onClick: () => void }; description?: string }
@@ -129,7 +132,7 @@ export function CenterPop() {
             {pop.undo && (
               <button onClick={() => { pop.undo!(); hide() }} className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-[0.84375rem] font-semibold text-muted hover:bg-wash-2 hover:text-ink"><Undo2 className="h-4 w-4" />Undo</button>
             )}
-            <button onClick={hide} className="inline-flex h-9 min-w-[5.75rem] items-center justify-center rounded-xl bg-ink px-4 text-[0.84375rem] font-semibold text-white hover:bg-[#1d2433]">OK</button>
+            <button onClick={hide} className="inline-flex h-9 min-w-[5.75rem] items-center justify-center rounded-xl bg-brand-600 px-4 text-[0.84375rem] font-semibold text-white hover:bg-brand-700">OK</button>
           </div>
         </div>
         {!hover && <span key={'bar' + pop.id} className="absolute bottom-0 left-0 h-[0.1875rem] bg-brand-500/70" style={{ animation: `popbar ${long ? 4.2 : 2.6}s linear forwards` }} />}

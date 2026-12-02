@@ -9,6 +9,7 @@ import { cn } from '@/tileos/lib/utils'
 import { CloseButton, Chip, Button } from './core'
 import { TODAY, addDays, dow, isoFromLabel, labelFromIso, pickedLabel, dayShort } from '@/tileos/lib/today'
 import { useSmall } from '@/tileos/lib/phone'
+import { popAway } from '@/tileos/lib/pop'
 
 /* ---------------- Center popup ---------------- */
 const WIDTHS = {
@@ -19,6 +20,9 @@ const WIDTHS = {
   /* a project, an estimate: big, in the middle — on a wide screen, even margins on both sides like the pages */
   full: 'w-[min(80rem,calc(100vw-2.5rem))]',
 }
+/** (Dec 1) the window a WinHead sits in: its ✕ (or Back, opened from another window) is drawn by the WinHead itself, on
+ *  the left of its round buttons */
+export const WinCtx = React.createContext<{ close: () => void; back: boolean; /** its buttons made the old way: drawn as its tiles */ foot?: React.ReactNode } | null>(null)
 /** pinned list headers inside a window sit at the top of its scrolling area */
 const INSIDE = { '--app-top': '0px', '--bar': '0px', '--head': '0px' } as React.CSSProperties
 
@@ -83,7 +87,11 @@ export function Modal({
   /* the close button on the head's own line (a phone): asked for, or a form's head (it asks by itself) */
   const formHead = React.isValidElement(header) && !!(header.type as { inlineClose?: boolean })?.inlineClose
   const inline = (!!inlineClose || formHead) && !stacked
-  const fit = fitAsked ?? (!!sideAsked || formHead)
+  /* (Dec 1) the new look: a window whose top is a WinHead — one card on a light gray sheet, its ✕ on its own top */
+  const card = React.isValidElement(header) && !!(header.type as { cardLook?: boolean })?.cardLook
+  const fit = fitAsked ?? (!!sideAsked || formHead || card)
+  /* a window like this opening: the last pop-up goes (it would sit right over its tiles) */
+  React.useEffect(() => { if (card) popAway() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const { hidden, noShade } = useWinStack(level, size, sideAsked)
   /* (Dec 1) every window in the middle of the screen, as tall as what's in it — the same wherever it's opened from
      (Today, a project, a list) — never a panel or a card off to the right */
@@ -159,11 +167,12 @@ export function Modal({
             }}
             className={cn(
               'pointer-events-auto relative flex max-h-[92vh] flex-col overflow-hidden rounded-[1.25rem] bg-white shadow-modal outline-none animate-modal-in max-sm:max-h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)] max-sm:rounded-b-none',
+              card && 'rounded-[1.625rem] bg-sheet max-sm:rounded-t-[1.625rem]',
               /* the whole sheet on a phone, however little is in it (not one that fits what's in it) */
               (tall || !fit) && size !== 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
               !tall && !fit && size === 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
               hidden && 'invisible pointer-events-none',
-              WIDTHS[size],
+              card && (size === 'sm' || size === 'md') ? 'w-[min(35rem,94vw)]' : WIDTHS[size],
               'max-sm:w-full',
               side && (tall
                 ? 'sm:h-full sm:max-h-none sm:w-[min(36rem,100vw)] sm:rounded-none sm:border-l sm:border-line sm:shadow-side sm:animate-panel-in'
@@ -174,7 +183,25 @@ export function Modal({
           >
             {/* a phone: the handle on top says it slides down to close */}
             <span className="pointer-events-none absolute left-1/2 top-1.5 z-30 h-1 w-9 -translate-x-1/2 rounded-full bg-[#d9d4cb] sm:hidden" aria-hidden data-grabber />
-            {header ? (
+            {card ? (
+              /* (Dec 1) the new look: its top (✕ · its icon and name · the tiles · the white list) and what's under it scroll
+                 together; the round ✕ and ··· stay on top */
+              <WinCtx.Provider value={{ close: onClose, back: stacked, foot: footer }}>
+                <Dialog.Title className="sr-only">{typeof title === 'string' ? title : 'Details'}</Dialog.Title>
+                <div className="scroll-soft flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" style={INSIDE} data-win-scroll>
+                  <div className="shrink-0">{header}</div>
+                  {bodyClass !== undefined ? (
+                    /* a window whose body was laid out for white (its own padding, its own full-width lines): on one white
+                       card, the same as the rest */
+                    <div className="shrink-0 px-[1.125rem] pb-6 pt-[1.375rem] max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>
+                      <div className={cn('overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)]', bodyClass)}>{children}</div>
+                    </div>
+                  ) : <div className="shrink-0 px-[1.125rem] pb-6 pt-[1.375rem] empty:hidden max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>{children}</div>}
+                  {/* nothing under the white list: its bottom edge, the same as one */}
+                  <div className="h-6 shrink-0 max-sm:h-[calc(1.5rem+env(safe-area-inset-bottom,0px))] [:not(:empty)+&]:hidden" aria-hidden />
+                </div>
+              </WinCtx.Provider>
+            ) : header ? (
               <>
                 {/* big headers scroll away with the content on phones; the way out stays put — on a computer the × in the
                     corner, on a phone a bar on top with a real Close button (and the window's name, on the big ones) */}
@@ -209,7 +236,7 @@ export function Modal({
             )}
             {/* the bottom bar — the same on every window: a hairline over it, and every button a real button (the main
                 one blue, the others white with a thin edge — never gray words) */}
-            {footer && <div className={cn("flex shrink-0 items-center gap-2.5 border-t border-line-2 bg-white px-6 py-4 max-sm:flex-wrap [&_button[data-variant=ghost]]:bg-wash-2 [&_button[data-variant=ghost]]:text-ink [&_button[data-variant=ghost]:hover]:bg-wash-3 max-sm:items-stretch max-sm:gap-2 max-sm:px-4 max-sm:pb-[calc(0.875rem+env(safe-area-inset-bottom,0))] max-sm:pt-3 max-sm:[&>span]:w-full max-sm:[&>span]:text-[0.78125rem] max-sm:[&>button]:ml-0 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1 max-sm:[&>button]:basis-0 max-sm:[&>button]:min-w-fit max-sm:[&>button]:px-3 max-sm:[&>button]:gap-1.5 max-sm:[&>div[aria-hidden]:empty]:hidden max-sm:[&>button]:whitespace-normal max-sm:[&>button]:py-2 max-sm:[&>button]:text-center max-sm:[&:has(>button:nth-of-type(3))]:flex-col max-sm:[&:has(>button:nth-of-type(3))>button]:basis-auto", footerClass)} data-modal-footer>{footer}</div>}
+            {footer && !card && <div className={cn("flex shrink-0 items-center gap-2.5 border-t border-line-2 bg-white px-6 py-4 max-sm:flex-wrap [&_button[data-variant=ghost]]:bg-wash-2 [&_button[data-variant=ghost]]:text-ink [&_button[data-variant=ghost]:hover]:bg-wash-3 max-sm:items-stretch max-sm:gap-2 max-sm:px-4 max-sm:pb-[calc(0.875rem+env(safe-area-inset-bottom,0))] max-sm:pt-3 max-sm:[&>span]:w-full max-sm:[&>span]:text-[0.78125rem] max-sm:[&>button]:ml-0 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1 max-sm:[&>button]:basis-0 max-sm:[&>button]:min-w-fit max-sm:[&>button]:px-3 max-sm:[&>button]:gap-1.5 max-sm:[&>div[aria-hidden]:empty]:hidden max-sm:[&>button]:whitespace-normal max-sm:[&>button]:py-2 max-sm:[&>button]:text-center max-sm:[&:has(>button:nth-of-type(3))]:flex-col max-sm:[&:has(>button:nth-of-type(3))>button]:basis-auto", footerClass)} data-modal-footer>{footer}</div>}
           </Dialog.Content>
         </div>
       </Dialog.Portal>

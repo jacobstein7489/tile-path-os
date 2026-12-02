@@ -1,12 +1,15 @@
-/* The notes on a task or a step — the same on both, at the same place in every window (under what it's about, over the
- * buttons): its name, what people wrote (never what the app did), newest first — who and when over each one — and one
- * box to write one, with the mic to say it and the arrow to add it, both inside the box. A note is always the writer's
- * own. */
+/* The notes on a task or a step — the same on both, at the same place in every window (under the white list): only when
+ * someone wrote one. None yet: just "Add a note" (quiet words, no box) — tapped, the box opens to type in (or the mic,
+ * to say it). With notes: their name, then what people wrote (never what the app did), newest first — who and when
+ * under each — on white, the box to add one under them. A note is always the writer's own. (Dec 1: most of what
+ * happens is in the flow itself — Told, Being fixed, a meeting set — so a note is only for what the flow doesn't say:
+ * "Philip is on site tomorrow morning", "3 weeks lead time".) */
 import * as React from 'react'
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp, PencilLine } from 'lucide-react'
 import { Avatar, NO_SUGGEST } from '@/tileos/components/ui/core'
 import { Mic, addSaid } from '@/tileos/components/ui/mic'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
+import { TODAY, md } from '@/tileos/lib/today'
 import { cn } from '@/tileos/lib/utils'
 
 export type NoteLine = { date: string; who: string; text: string; time?: string }
@@ -23,52 +26,62 @@ export function Notes({ notes, onAdd, me, kind, className, focus }: {
   className?: string
 }) {
   const [text, setText] = React.useState('')
-  /* (Dec 1) one quiet box, always there, like a message box: tap it and type (or the mic, to say it) — the arrow adds it */
+  /* the box: open when there are notes already, when asked to write one, or once "Add a note" is tapped */
+  const [open, setOpen] = React.useState(!!focus)
   const add = () => { const v = text.trim(); if (!v || !onAdd) return; onAdd(v); setText('') }
   const name = (w: string) => (w === 'system' ? 'Tile OS' : w === me ? 'You' : PEOPLE[w as PersonKey]?.short || w)
+  const today = md(TODAY)
   const ready = !!text.trim()
   if (!notes.length && !onAdd) return null
-  return (
-    <div className={cn('pt-1', className)} {...{ [`data-${kind}-notes`]: '' }}>
-      {/* its name, like a heading — so the box reads as the notes, not as the one thing to do */}
-      <div className={cn('mb-2.5 flex items-baseline gap-2', !notes.length && 'hidden')} data-notes-head>
-        <span className="text-[0.9375rem] font-semibold text-ink">Notes</span>
-        {notes.length > 0 && <span className="text-[0.8125rem] font-semibold text-faint tnum">{notes.length}</span>}
+  /* nothing written yet: quiet words to start one — no empty box */
+  if (!notes.length && !open) {
+    return (
+      <div className={cn('flex justify-center', className)} {...{ [`data-${kind}-notes`]: '' }}>
+        <button type="button" onClick={() => setOpen(true)} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[0.9375rem] font-medium text-[#8a867e] transition hover:bg-black/[.04] hover:text-ink-2" data-note-start>
+          <PencilLine className="h-4 w-4" />Add a note
+        </button>
       </div>
-      {notes.length > 0 && (
-        <ul className="scroll-soft -mx-1 mb-3 flex max-h-[15rem] flex-col gap-3 overflow-y-auto px-1 py-0.5" {...{ [`data-${kind}-log`]: '' }}>
-          {[...notes].reverse().map((l, i) => (
-            <li key={i} className="flex min-w-0 items-start gap-3">
-              {PEOPLE[l.who as PersonKey] ? <Avatar who={l.who as PersonKey} size={26} /> : <span className="inline-flex h-[1.625rem] w-[1.625rem] shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.625rem] font-semibold text-muted">OS</span>}
-              {/* who and when over it, what they wrote under it — plain words, no bubble */}
-              <span className="min-w-0 flex-1">
-                <span className="block text-[0.8125rem] leading-tight text-muted"><b className="font-semibold text-ink-2">{name(l.who)}</b><span className="tnum"> · {l.date}{l.time ? `, ${l.time}` : ''}</span></span>
-                <span className="mt-0.5 block max-w-full whitespace-pre-wrap break-words text-[0.9375rem] leading-snug text-ink" data-note-words>{l.text}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {onAdd && (
-        /* (Dec 1) a plain field set into the page, square-ish like the rest: not a floating bubble */
-        <div className="flex min-h-12 items-center gap-1 rounded-xl border border-line bg-pure py-1.5 pl-3.5 pr-1.5 transition-colors hover:border-[#d6cfc4] focus-within:border-ink/35" data-note-box data-note-open>
-          <input
-            {...NO_SUGGEST}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') add() }}
-            autoFocus={!!focus}
-            placeholder="Add a note"
-            aria-label="Add a note"
-            className="h-9 min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-muted"
-            {...{ [`data-${kind}-note`]: '' }}
-          />
-          <Mic size="sm" bare onText={(t) => setText((v) => addSaid(v, t))} />
-          <button type="button" onClick={add} disabled={!ready} aria-label="Add the note" title="Add the note" className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors', ready ? 'bg-ink text-white hover:bg-[#2e2c28]' : 'text-faint')} data-note-add>
-            <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
-          </button>
-        </div>
-      )}
+    )
+  }
+  return (
+    <div className={className} {...{ [`data-${kind}-notes`]: '' }}>
+      {notes.length > 0 && <div className="px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8a867e]" data-notes-head>Notes</div>}
+      <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)]">
+        {notes.length > 0 && (
+          <ul className="scroll-soft flex max-h-[17rem] flex-col overflow-y-auto" {...{ [`data-${kind}-log`]: '' }}>
+            {[...notes].reverse().map((l, i) => (
+              <li key={i} className="relative flex min-w-0 items-start gap-3 px-3.5 pb-3 pt-3.5 [&+&]:before:absolute [&+&]:before:left-[3.625rem] [&+&]:before:right-0 [&+&]:before:top-0 [&+&]:before:h-px [&+&]:before:bg-[#ebe8e3] [&+&]:before:content-['']">
+                {PEOPLE[l.who as PersonKey] ? <Avatar who={l.who as PersonKey} size={32} /> : <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.6875rem] font-semibold text-muted">OS</span>}
+                {/* what they wrote, then who and when under it — plain words, no bubble */}
+                <span className="min-w-0 flex-1 pt-0.5">
+                  <span className="block max-w-full whitespace-pre-wrap break-words text-[0.96875rem] leading-[1.42] text-ink" data-note-words>{l.text}</span>
+                  <span className="mt-0.5 block text-[0.8125rem] text-[#9a968d] tnum">{name(l.who)} · {l.date === today && l.time ? l.time : `${l.date}${l.time ? `, ${l.time}` : ''}`}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {onAdd && (
+          /* the box to add one: a plain line at the bottom of the white list — the mic to say it, the arrow to add it */
+          <div className={cn('relative flex min-h-[3.25rem] items-center gap-1.5 py-1 pl-4 pr-2.5', notes.length > 0 && "before:absolute before:left-4 before:right-0 before:top-0 before:h-px before:bg-[#ebe8e3] before:content-['']")} data-note-box data-note-open>
+            <input
+              {...NO_SUGGEST}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') add(); else if (e.key === 'Escape' && !text && !notes.length) { e.stopPropagation(); setOpen(false) } }}
+              autoFocus={open && !notes.length}
+              placeholder="Add a note"
+              aria-label="Add a note"
+              className="h-10 min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none placeholder:text-[#a6a299]"
+              {...{ [`data-${kind}-note`]: '' }}
+            />
+            <Mic size="sm" bare onText={(t) => setText((v) => addSaid(v, t))} />
+            <button type="button" onClick={add} disabled={!ready} aria-label="Add the note" title="Add the note" className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors', ready ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-[#e9e6e0] text-white')} data-note-add>
+              <ArrowUp className="h-4 w-4" strokeWidth={2.6} />
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

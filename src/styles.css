@@ -22,6 +22,8 @@
 
   /* (Nov 26) light and warm: a light beige page, warm-white paper on it — beige fills, never gray */
   --color-canvas: #f7f4ef;
+  /* (Dec 1) the light gray sheet a window's white lists sit on */
+  --color-sheet: #f2f1ee;
   /* paper: `bg-white` everywhere is this */
   --color-white: #fefdfb;
   --color-surface: #fefdfb;
