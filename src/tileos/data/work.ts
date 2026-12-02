@@ -635,7 +635,11 @@ export interface Notice { id: string; jobId?: string; text: string; when: string
   /** the exact thing it's about — the bill, the PO, the update — so the inbox opens that, not the whole project */
   open?: { t: string; [k: string]: any }
   /** only for these people (a request that got delivered goes to whoever asked) — everyone, when it's left out */
-  for?: PersonKey[] }
+  for?: PersonKey[]
+  /** (Dec 2) who it came from — the inbox never tells you what you did yourself */
+  by?: PersonKey
+  /** (Dec 2) a daily update's notice: the update itself (its diary entry), so the inbox shows what got done */
+  entry?: string }
 export const NOTICES0: Notice[] = [
   { id: 'n1', jobId: '119', text: 'Metal Works Inc.: 2 JOLLY profiles ship tomorrow', when: '1h ago', kind: 'material', unread: true, open: { t: 'po', id: 'PO-1041' } },
   { id: 'n2', jobId: '2385', text: 'CO-002 approved · ballroom epoxy upgrade', when: '10:05 AM', kind: 'change', unread: true, open: { t: 'job', id: '2385', tab: 'money' } },

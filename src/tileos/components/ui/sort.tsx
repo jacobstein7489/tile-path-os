@@ -46,8 +46,8 @@ export function sortRows<T>(rows: T[], sort: Sort, get: Record<string, (r: T) =>
 
 const WAYS = { text: ['A to Z', 'Z to A'], date: ['Soonest first', 'Latest first'], num: ['Least first', 'Most first'] } as const
 
-/** a column's name that sorts its list — the arrow shows when it's the one sorting (and which way); otherwise a faint
- *  up-down mark, so you know you can */
+/** a column's name that sorts its list — the arrow shows when it's the one sorting (and which way); otherwise the
+ *  up-down mark shows only when you point at the name (Dec 2: column names stay plain words) */
 export function SortHead({ k, sort, onSort, children, right, kind = 'text' }: { k: string; sort: Sort; onSort: (k: string) => void; children: React.ReactNode; right?: boolean; kind?: SortCol['kind'] }) {
   const on = sort?.k === k
   const way = on ? WAYS[kind][sort!.dir === 1 ? 0 : 1] : ''
@@ -64,7 +64,7 @@ export function SortHead({ k, sort, onSort, children, right, kind = 'text' }: { 
       <span>{children}</span>
       {on
         ? sort!.dir === 1 ? <ArrowUp className="h-3.5 w-3.5 shrink-0 text-brand-600" strokeWidth={2.5} /> : <ArrowDown className="h-3.5 w-3.5 shrink-0 text-brand-600" strokeWidth={2.5} />
-        : <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-faint opacity-70 transition group-hover/sort:opacity-100" />}
+        : <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-faint opacity-0 transition group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100" />}
     </button>
   )
 }

@@ -92,7 +92,7 @@ export function PatternPick({ value, onChange, drain }: { value: string; onChang
         return (
           <button key={p} type="button" role="radio" aria-checked={on} onClick={() => onChange(on ? '' : p)} data-pattern={p} className={cn('flex min-w-0 flex-col items-center gap-1 rounded-lg border px-1 pb-1.5 pt-2 transition', on ? 'border-brand-500 bg-brand-50' : 'border-line bg-white hover:border-[#c9c1b4]')}>
             <PatternPic pattern={p} w={40} on={on} />
-            <span className={cn('max-w-full truncate text-[0.75rem] leading-tight', on ? 'font-semibold text-brand-700' : 'font-medium text-ink-2')}>{p === 'Vertical stack' ? 'Vertical' : p === 'Pitched to the drain' ? 'To the drain' : p}</span>
+            <span className={cn('max-w-full break-words text-center text-[0.75rem] leading-tight', on ? 'font-semibold text-brand-700' : 'font-medium text-ink-2')}>{p === 'Vertical stack' ? 'Vertical' : p === 'Pitched to the drain' ? 'To the drain' : p}</span>
           </button>
         )
       })}

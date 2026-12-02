@@ -23,7 +23,7 @@ import type { Job } from '@/tileos/data/model'
 import { takeoff, qtyLabel, GROUPS, type TakeLine } from '../takeoff'
 import { tileStatus } from './scope-tab'
 import { useSaveStatus } from '@/tileos/lib/save'
-import { Word, PaperBar, FloorBand, PAPER, PAPER_ROW, ROOM_BAND, ROOM_GRAY, ROOM_NAME, PIC_LG, PIC_SM } from './kit'
+import { Word, PaperBar, FloorBand, PAPER, PAPER_ROW, ROOM_BAND, ROOM_GRAY, ROOM_NAME, PIC_LG, PIC_SM, BAR_BTN } from './kit'
 import { openTilePOs } from '../tilepo'
 import { tileStoreOf } from '../tiles'
 import { scopeLock } from '../steps'
@@ -75,9 +75,9 @@ export function TileOrders({ job, onScope, simple, lead }: { job: Job; onScope: 
             </label>
           )}
           {/* more tile from the store — a tile PO for the extra, with a number to follow */}
-          {all.length > 0 && <Button icon={<PackagePlus />} onClick={() => s.open({ t: 'moretile', jobId: job.id })} data-tile-more>Order more tile</Button>}
+          {all.length > 0 && <Button className={BAR_BTN} icon={<PackagePlus />} onClick={() => s.open({ t: 'moretile', jobId: job.id })} data-tile-more>Order more tile</Button>}
           {/* the tile came — count the boxes */}
-          {all.length > 0 && <Button variant="primary" icon={<Truck />} onClick={() => s.open({ t: 'receivetile', jobId: job.id })} data-tile-in>Tile came in</Button>}
+          {all.length > 0 && <Button className={BAR_BTN} icon={<Truck />} onClick={() => s.open({ t: 'receivetile', jobId: job.id })} data-tile-in>Tile came in</Button>}
         </>}
       </PaperBar>
       <div className={PAPER} data-tile-list>
@@ -134,7 +134,8 @@ function TileLine({ job, tag, xs, room, simple, first }: { job: Job; tag: string
   if (c && short && !simple) acts.push({ label: 'Settle the count', run: () => s.open({ t: 'qty', jobId: job.id, tag }) })
   if (po) acts.push({ label: `Open ${po.id}`, run: () => s.open({ t: 'po', id: po.id }) })
   if (t) acts.push({ label: 'Order more of this tile', run: () => s.open({ t: 'moretile', jobId: job.id, tags: [tag] }) })
-  const tone = st.tone === 'bad' ? 'text-bad-600 font-medium' : st.tone === 'ok' ? 'text-[#2c8a5b] font-medium' : 'text-ink-2'
+  /* (Dec 2) only a problem has a color — On site is plain ink */
+  const tone = st.tone === 'bad' ? 'text-bad-600 font-medium' : st.tone === 'ok' ? 'text-ink font-medium' : 'text-ink-2'
   return (
     <div data-tile={tag} className={cn(TROW, PAPER_ROW, first && 'border-t-0')}>
       {/* the tile: its picture, name and size — tap it for everything about it. The picture the scope's size: small on
@@ -180,8 +181,8 @@ export function MaterialsNeed({ job, onScope, simple, orders, orderOnTop, lead }
       <PaperBar lead={<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">{lead}<span className="text-[0.8125rem] text-muted max-sm:hidden" data-mat-says>What we order: floor prep, waterproofing, thinset and grout, metal edges</span></span>} mark="data-mat-bar">
         {!simple && canEdit && <AddMaterial jobId={job.id} />}
         {!simple && (miss.length > 0 && !orderOnTop
-          ? <Button variant="primary" icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id, fromTakeoff: true })} data-mat-order>Order what’s missing · {miss.length}</Button>
-          : canEdit && <Button icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id })} data-mat-newpo>New PO</Button>)}
+          ? <Button className={BAR_BTN} icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id, fromTakeoff: true })} data-mat-order>Order what’s missing · {miss.length}</Button>
+          : canEdit && <Button className={BAR_BTN} icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id })} data-mat-newpo>New PO</Button>)}
       </PaperBar>
       <div className={PAPER} data-mat-list>
         {!t.counted && !shownCount ? (
@@ -324,7 +325,7 @@ function AddMaterial({ jobId }: { jobId: string }) {
   const n = Math.round(Number(qty.replace(/[^0-9.]/g, '')) || 0)
   const add = () => { if (!itemId || !n) return; addMat(jobId, itemId, n, note.trim() || undefined); setItemId(''); setQty(''); setNote(''); setOpen(false) }
   return (
-    <Pop open={open} onOpenChange={setOpen} align="end" width={400} trigger={<Button size="sm" icon={<Plus />}>Add a material</Button>}>
+    <Pop open={open} onOpenChange={setOpen} align="end" width={400} trigger={<Button className={BAR_BTN} icon={<Plus />}>Add a material</Button>}>
       <div className="text-[0.875rem] font-semibold text-ink">Add a material</div>
       <div className="mt-0.5 text-[0.78125rem] text-muted">Something the takeoff didn’t work out. It goes on the list and on the next order.</div>
       <div className="mt-3">

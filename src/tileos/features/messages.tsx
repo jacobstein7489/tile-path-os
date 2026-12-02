@@ -98,19 +98,35 @@ export const lastAt = (m: Msg) => msgTime(m)
 const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 /** when a notice happened, from its id (made with the clock) or its words ("1h ago", "10:05 AM", "Sun", "Oct 12") — the
  *  inbox puts it among the conversations by it */
-export function noticeTime(n: Notice, k: number): number {
+/** (Dec 2) the day a notice is about, and the minute of the day when its id was made with the clock. Its words say the
+ *  day — "Just now" (saved, it becomes the day it was saved: "Nov 24"), "Yesterday", "Sun", "Oct 12" — and a weekday is
+ *  the one gone by, never the next. The clock in its id only gives the time of day (a test's "today" isn't the clock's) */
+export function noticeDay(n: Notice): { iso: string; min?: number } {
   const ts = n.id.match(/(\d{13})/)
-  if (ts) { const d = new Date(Number(ts[1])); return dayMs(TODAY) + (d.getHours() * 60 + d.getMinutes()) * 60_000 }
+  const min = ts ? (() => { const d = new Date(Number(ts[1])); return d.getHours() * 60 + d.getMinutes() })() : undefined
   const w = n.when.trim().toLowerCase()
-  if (w === 'just now') return nowMs()
+  if (w === 'just now' || w === 'today' || w === 'now') return { iso: TODAY, min }
   const ago = w.match(/^(\d+)\s*(m|min|h|hr)s?\s+ago$/)
-  if (ago) return nowMs() - Number(ago[1]) * (ago[2].startsWith('h') ? 3_600_000 : 60_000)
-  if (/\d{1,2}:\d\d/.test(w)) return dayMs(TODAY) + clockMin(n.when) * 60_000
-  if (w === 'yesterday') return dayMs(addDays(TODAY, -1)) + 12 * 3_600_000
+  if (ago) return { iso: TODAY, min }
+  if (/\d{1,2}:\d\d/.test(w)) return { iso: TODAY, min: clockMin(n.when) }
+  if (w === 'yesterday') return { iso: addDays(TODAY, -1), min }
   const wd = WEEK.findIndex((x) => w.startsWith(x))
-  if (wd >= 0 && w.length <= 9) { let d = addDays(TODAY, -1); for (let i = 0; i < 7 && new Date(dayMs(d)).getUTCDay() !== wd; i++) d = addDays(d, -1); return dayMs(d) + 12 * 3_600_000 }
+  if (wd >= 0 && w.length <= 9) { let d = addDays(TODAY, -1); for (let i = 0; i < 7 && new Date(dayMs(d)).getUTCDay() !== wd; i++) d = addDays(d, -1); return { iso: d, min } }
   const iso = isoFromLabel(n.when)
-  return iso ? dayMs(iso) + 12 * 3_600_000 : nowMs() - k * 60_000
+  /* a notice is never from the future: a day just ahead was a weekday read forward ("Sat" → the coming one) — it's the
+     one a week before */
+  const back = iso && iso > TODAY ? (addDays(iso, -7) <= TODAY ? addDays(iso, -7) : TODAY) : iso
+  return { iso: back || TODAY, min }
+}
+export function noticeTime(n: Notice, k: number): number {
+  const w = n.when.trim().toLowerCase()
+  const ago = w.match(/^(\d+)\s*(m|min|h|hr)s?\s+ago$/)
+  if (ago && !/\d{13}/.test(n.id)) return nowMs() - Number(ago[1]) * (ago[2].startsWith('h') ? 3_600_000 : 60_000)
+  if (w === 'just now' && !/\d{13}/.test(n.id)) return nowMs() - k * 60_000
+  const d = noticeDay(n)
+  /* (Dec 2) its own day, at the time it was made (or midday) — not today at that time: saved notices from other days
+     used to land among today's, out of order */
+  return dayMs(d.iso) + (d.min ?? 12 * 60) * 60_000 - (d.min === undefined ? k * 60_000 : 0)
 }
 type Item = { k: 'msg'; m: Msg; t: number } | { k: 'news'; n: Notice; t: number }
 /** the messages as they are, with the notices woven in where they happened */

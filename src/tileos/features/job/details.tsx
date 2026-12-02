@@ -30,7 +30,7 @@ import { TODO, todoOf } from '../stepwin'
 import type { BoardView } from './board'
 import { ScopeDoc } from './scopedoc'
 import { RoomScope, plainLines } from './roomscope'
-import { firstName, PaperBar, FloorBand, PAPER, PAPER_ROW, ROOM_BAND, ROOM_GRAY, ROOM_NAME, PIC_LG, PIC_SM } from './kit'
+import { firstName, PaperBar, FloorBand, PAPER, PAPER_ROW, ROOM_BAND, ROOM_GRAY, ROOM_NAME, PIC_LG, PIC_SM, ProgBar, PROG_WORD, BAR_BTN } from './kit'
 import { printNode } from '@/tileos/lib/print'
 import { useSmall } from '@/tileos/lib/phone'
 import { Button } from '@/tileos/components/ui/core'
@@ -44,7 +44,7 @@ import { detailsOf, setRoomDetails, surfaceDetailLines, edgeShort } from '../roo
 import { PaperPanel, usePaperPicker, usePaperReview } from '../paperread'
 import { ScopeStart, scopeMatches } from './scope-tab'
 import { RoomMenu, RoomLines, ScopeAreaAdder } from '../roomedit'
-import { tickSurface, isTiled, isGrouted, partPct } from '../progress'
+import { isGrouted, lineWord } from '../progress'
 
 /** a part of the job: its title (and what it is) on the left, its links on the right — then one white sheet */
 function Part({ title, sub, right, children, id }: { title: string; sub?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; id: string }) {
@@ -83,9 +83,10 @@ export function JobPart({ job, open, tab, onStep }: { job: Job; open: (v: BoardV
  * the scope changes a room from its ··· (a note, its walls and floors, its floor, its note); a room is added at the
  * bottom. Change orders, if there are any, under the rooms. */
 function roomWord(r: RoomView): { text: string; cls: string } {
-  if (r.state === 'done') return { text: 'Done', cls: 'font-medium text-[#2c8a5b]' }
+  /* (Dec 2) plain ink — no green, no blue: only a problem has a color */
+  if (r.state === 'done') return { text: 'Done', cls: 'font-medium text-ink-2' }
   if (r.state === 'installing') return { text: `${r.pct}% in`, cls: 'text-ink-2' }
-  if (r.state === 'ready') return { text: 'Ready', cls: 'font-medium text-[#2c8a5b]' }
+  if (r.state === 'ready') return { text: 'Ready', cls: 'font-medium text-ink-2' }
   const c = r.chips[0]
   /* not started: nothing said — a quiet list, words only where something's going on */
   if (!c) return { text: '', cls: 'text-muted' }
@@ -129,7 +130,7 @@ function PrintMenu({ job }: { job: Job }) {
   const pr = usePrint(job)
   return (
     <>
-      <Menu align="end" width={240} trigger={<Button size="sm" icon={<Printer />} data-print-menu>Print<ChevronDown className="-mr-1 h-3.5 w-3.5 text-faint" /></Button>}>
+      <Menu align="end" width={240} trigger={<Button className={BAR_BTN} icon={<Printer />} data-print-menu>Print<ChevronDown className="-mr-1 h-3.5 w-3.5 text-faint" /></Button>}>
         <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={() => pr.print('scope')}>The scope of work</MenuItem>
         <MenuItem icon={<Printer className="h-4 w-4" />} onSelect={() => pr.print('sheets')} hint={pr.n ? `${pr.n} room${pr.n === 1 ? '' : 's'}. One in each` : 'Once the tile is in'}>The room sheets</MenuItem>
       </Menu>
@@ -143,7 +144,7 @@ function ScopeMore({ job, canEdit, canChange, onPaper }: { job: Job; canEdit: bo
   const pr = usePrint(job)
   return (
     <>
-      <Menu align="end" width={260} trigger={<Button icon={<MoreHorizontal />} aria-label="More for the scope" data-scope-more>More</Button>}>
+      <Menu align="end" width={260} trigger={<Button className={BAR_BTN} icon={<MoreHorizontal />} aria-label="More for the scope" data-scope-more>More</Button>}>
         {canEdit && <MenuItem icon={<Upload className="h-4 w-4" />} onSelect={onPaper}>Tile paperwork</MenuItem>}
         <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={() => pr.print('scope')}>Print the scope of work</MenuItem>
         <MenuItem icon={<Printer className="h-4 w-4" />} onSelect={() => pr.print('sheets')} hint={pr.n ? `${pr.n} room${pr.n === 1 ? '' : 's'}. One in each` : 'Once the tile is in'}>Print the room sheets</MenuItem>
@@ -228,19 +229,20 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
             </label>
           }
         >
-          {/* the quick way to change it: say what changed — it shows the changes to OK first */}
-          {canEdit && <Button variant="primary" icon={<Mic />} onClick={() => s.open({ t: 'scopetalk', jobId: job.id })} data-scope-talk>Change by talking</Button>}
+          {/* the quick way to change it: say what changed — it shows the changes to OK first. (Dec 2) Every button on the bar
+              the same white pill as the search box: nothing blue next to gray */}
+          {canEdit && <Button className={BAR_BTN} icon={<Mic />} onClick={() => s.open({ t: 'scopetalk', jobId: job.id })} data-scope-talk>Change by talking</Button>}
           {small ? (
             /* a phone: the main button and More — one slim row */
             <>
-              {!canEdit && canChange && <Button icon={<Plus />} onClick={() => s.open({ t: 'sitechange', jobId: job.id })} data-new-change>Change order</Button>}
+              {!canEdit && canChange && <Button className={BAR_BTN} icon={<Plus />} onClick={() => s.open({ t: 'sitechange', jobId: job.id })} data-new-change>Change order</Button>}
               <ScopeMore job={job} canEdit={canEdit} canChange={canChange} onPaper={picker.pick} />
             </>
           ) : (
             <>
-              {canEdit && <Button icon={<Upload />} onClick={picker.pick} data-scope-paper>Tile paperwork</Button>}
+              {canEdit && <Button className={BAR_BTN} icon={<Upload />} onClick={picker.pick} data-scope-paper>Tile paperwork</Button>}
               <PrintMenu job={job} />
-              {canChange && <Button icon={<Plus />} onClick={() => s.open({ t: 'sitechange', jobId: job.id })} data-new-change>Change order</Button>}
+              {canChange && <Button className={BAR_BTN} icon={<Plus />} onClick={() => s.open({ t: 'sitechange', jobId: job.id })} data-new-change>Change order</Button>}
             </>
           )}
         </PaperBar>
@@ -344,12 +346,13 @@ function tileWordsOf(jobId: string, x: Surface): { words: React.ReactNode; tile?
 }
 /** a computer: what it is and what we're doing | its tile and grout | its square feet. A phone: one under the other */
 const LINE_GRID = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.35fr)_minmax(0,1fr)_4.5rem] lg:items-center lg:gap-x-5'
-/** the same, with the ticks (Tiled · Grouted · Later) before the square feet — the same width on every line, so the
- *  tiles and the ticks line up down the room */
-const LINE_GRID_TICKS = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.5fr)_minmax(0,1fr)_19.5rem_4.5rem] lg:items-center lg:gap-x-5'
+/** installing: the same, with where it is (its bar and the word, from the daily updates) before the square feet — the
+ *  same width on every line, so they line up down the room */
+const LINE_GRID_FIELD = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.5fr)_minmax(0,1fr)_8.25rem_4.5rem] lg:items-center lg:gap-x-5'
 
-/** one room, always open: its band (tap it for the room — its daily log and photos), then each wall and floor in plain
- *  words, with its tile's picture. Its notes (a niche, a saddle — what isn't a wall or floor) under them. */
+/** one room: its band (tap it to open or close its walls and floors; ↗ opens the room — its daily log and photos), then
+ *  each wall and floor in plain words, with its tile's picture. Installing: where each one is — it comes from the daily
+ *  updates (a small bar, and Done, Tiled or the %), nothing to tick here. Its notes (a niche, a saddle) under them. */
 function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTicking, adding, onAdding, open, onToggle, only }: {
   job: Job; room: Room; view: RoomView; inField: boolean; canEdit: boolean; first: boolean
   /** a search: only the walls and floors it found */ only?: (surface: string) => boolean
@@ -359,39 +362,43 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
 }) {
   const s = useStore()
   const w = roomWord(view)
-  /* the crew on it: each wall and floor ticked right here — the tile in, then the grout (done); a niche can wait */
-  const ticks = inField && !['client', 'accounting'].includes(s.role)
-  /* where it's up to, from the ticks: "Tile 3 of 5 · Grout 1 of 5", "Done" — a problem says itself (red) instead; a room
-     not started says nothing */
-  const lines = room.surfaces.filter((x) => takesTile(x.name))
-  const later = lines.filter((x) => x.later && !isGrouted(x))
-  const counted = lines.filter((x) => !(x.later && !isGrouted(x)))
-  const nTiled = counted.filter(isTiled).length
-  const nGrout = counted.filter(isGrouted).length
-  const upTo = !inField || !counted.length ? null
-    : nGrout === counted.length ? { text: `Done${later.length ? ` · ${later.length} for later` : ''}`, cls: 'font-medium text-[#2c8a5b]' }
-      : !nTiled && !counted.some(partPct) ? { text: later.length ? `${later.length} for later` : '', cls: 'text-muted' }
-        : { text: `Tiled ${nTiled} of ${counted.length} · Grouted ${nGrout} of ${counted.length}${later.length ? ` · ${later.length} for later` : ''}`, cls: 'text-ink-2' }
-  const said = w.text && /bad-|warn-/.test(w.cls) ? w : upTo || w
+  /* (Dec 2) where it's up to, from the daily updates — the crew says it there, nobody ticks it here. A wall or floor left
+     for later (from its window) doesn't hold the room up */
+  const later = room.surfaces.filter((x) => takesTile(x.name) && x.later && !isGrouted(x))
+  const counted = room.surfaces.filter((x) => !(x.later && !isGrouted(x)))
+  const wt = counted.reduce((n, x) => n + (x.sf || 10), 0)
+  const pctNow = wt ? Math.round((counted.reduce((n, x) => n + ((x.sf || 10) * surfacePct(x)) / 100, 0) / wt) * 100) : 0
+  /* a problem says itself (red, amber) instead of how far it is; not on site yet: Ready, or what's to come */
+  const problem = w.text && /bad-|warn-/.test(w.cls) ? w : null
+  const laterWord = later.length ? `${later.length} for later` : ''
+  const showProgress = inField && !problem && (pctNow > 0 || !!laterWord)
+  const said = problem || (!inField && w.text ? w : null)
   return (
     <div data-room={room.name} data-room-state={view.state} data-room-open={open ? '' : undefined} className={cn(!first && 'border-t border-line')}>
-      {/* the room's line: its name in capitals and its short note — then where it's up to and its square feet. Tap it to
-          open (or close) its walls and floors; ↗ opens the room itself */}
+      {/* the room's line: its name in capitals and its short note — then how far it is (a small bar and the word) and its
+          square feet. Tap it to open (or close) its walls and floors; ↗ opens the room itself */}
       <div className={cn('flex min-h-11 min-w-0 items-center pr-2 max-sm:pr-1', open && 'sticky top-0 z-[5] md:top-[var(--scope-bar,0px)]')} style={{ background: ROOM_GRAY }} data-room-band>
         <button type="button" onClick={onToggle} aria-expanded={open} data-room-head className={cn(ROOM_BAND, 'group flex-1 gap-3 py-1.5 pl-3 pr-2 text-left max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-0.5 max-sm:py-2 max-sm:pl-2')}>
           <ChevronRight className={cn('h-4 w-4 shrink-0 text-[#8a8f98] transition-transform group-hover:text-brand-700', open && 'rotate-90')} aria-hidden />
           {/* a phone: the name and its note wrap rather than end in "…" */}
           <span className="min-w-0 flex-1 truncate max-sm:whitespace-normal max-sm:leading-snug"><b className={cn(ROOM_NAME, 'group-hover:text-brand-700')}>{room.name}</b>{room.note && <span className="text-[#555]" data-room-cover> | {room.note}</span>}</span>
-          {/* installing: how far it is, a small bar */}
-          {inField && view.pct > 0 && <span className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-wash-3 max-sm:hidden" aria-hidden data-room-bar><span className={cn('block h-full rounded-full', view.state === 'stopped' ? 'bg-bad-500' : view.state === 'done' ? 'bg-[#2c8a5b]' : 'bg-brand-600')} style={{ width: `${view.pct}%` }} /></span>}
-          {/* where it's up to, whole (never cut short): a phone, on its own line under the name */}
-          {said.text && <span data-room-why className={cn('min-w-0 max-w-[45%] text-right text-[0.8125rem] leading-snug max-sm:order-last max-sm:w-full max-sm:max-w-none max-sm:pl-6 max-sm:text-left', said.cls)} title={view.chips.map((c) => c.text).join(' · ')}>{said.text}</span>}
-          <span className="w-[4.25rem] shrink-0 text-right text-[0.8125rem] tnum text-[#555] max-sm:hidden">{view.sf > 0 ? `${view.sf.toLocaleString('en-US')} SF` : ''}</span>
+          {/* installing: how far it is — the same small bar as everywhere, and Done or the % (a phone: on its own line under
+              the name) */}
+          {showProgress && (
+            <span className="flex shrink-0 items-center gap-2.5 max-sm:order-last max-sm:w-full max-sm:pl-6" data-room-why={pctNow >= 100 ? 'Done' : `${pctNow}%`} data-room-progress={pctNow}>
+              {laterWord && <span className="text-[0.8125rem] text-muted" data-room-later>{laterWord}</span>}
+              {pctNow > 0 && <><ProgBar pct={pctNow} className="w-14" /><span className={cn(PROG_WORD, 'w-[2.75rem]')}>{pctNow >= 100 ? 'Done' : `${pctNow}%`}</span></>}
+            </span>
+          )}
+          {/* a problem, or (not on site yet) where it stands — whole, never cut short */}
+          {!showProgress && said && <span data-room-why className={cn('min-w-0 max-w-[45%] text-right text-[0.8125rem] leading-snug max-sm:order-last max-sm:w-full max-sm:max-w-none max-sm:pl-6 max-sm:text-left', said.cls)} title={view.chips.map((c) => c.text).join(' · ')}>{said.text}</span>}
+          {/* the same columns as its lines under it (a computer): how far it is over theirs, its square feet over theirs */}
+          <span className="w-[4.5rem] shrink-0 text-right text-[0.8125rem] tnum text-[#555] max-sm:hidden lg:ml-2">{view.sf > 0 ? `${view.sf.toLocaleString('en-US')} SF` : ''}</span>
         </button>
         <button type="button" onClick={() => s.open({ t: 'room', jobId: job.id, room: room.name })} aria-label={`Open ${room.name}`} title="Open the room: its daily log and photos" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-faint transition hover:bg-white hover:text-ink" data-room-open-window><ArrowUpRight className="h-4 w-4" /></button>
-        {canEdit && <RoomMenu jobId={job.id} room={room} onLines={() => onTicking(true)} onDetail={() => onAdding(true)} />}
+        {canEdit ? <RoomMenu jobId={job.id} room={room} onLines={() => onTicking(true)} onDetail={() => onAdding(true)} /> : <span className="w-6 shrink-0" aria-hidden />}
       </div>
-      {/* each wall and floor in plain words — tap it to change it; the crew on it: its ticks */}
+      {/* each wall and floor in plain words — tap it to change it; installing: where it is, from the daily updates */}
       {open && (
       <div data-room-body>
         {room.surfaces.filter((x) => !only || only(x.name)).map((x) => {
@@ -401,11 +408,12 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
           const { words, tile, grout } = tileWordsOf(job.id, x)
           const stopped = ['blocked', 'waitmat', 'hold'].includes(x.state)
           const sf = x.sf ? `${x.sf.toLocaleString('en-US')} SF` : ''
-          const tickable = ticks && takes
+          /* where it is: Done, Tiled, 40%, Later — nothing before it starts */
+          const word = inField && !stopped ? lineWord(x, takes) : ''
           const openLine = () => s.open({ t: 'surface', jobId: job.id, room: room.name, surface: x.name })
           return (
             <div key={x.name} role="button" tabIndex={0} onClick={openLine} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openLine() }} data-surface-line={x.name}
-              className={cn('flex w-full min-w-0 cursor-pointer flex-wrap items-start gap-x-3 gap-y-2 border-t border-line-2 px-5 py-2.5 text-left transition row-hover first:border-t-0 max-sm:px-3 lg:flex-nowrap', ticks ? LINE_GRID_TICKS : LINE_GRID)}>
+              className={cn('flex w-full min-w-0 cursor-pointer flex-wrap items-start gap-x-3 gap-y-2 border-t border-line-2 px-5 py-2.5 text-left transition row-hover first:border-t-0 max-sm:px-3 lg:flex-nowrap lg:pr-[4.25rem]', inField ? LINE_GRID_FIELD : LINE_GRID)}>
               {/* its tile's picture */}
               {tile ? <TileImg tile={tile} size={36} radius={5} className="max-lg:hidden" /> : <span className={cn('h-9 w-9 shrink-0 rounded-[5px] max-lg:hidden', takes ? 'border border-dashed border-[#cfc8bc] bg-wash' : 'bg-wash-2')} />}
               {tile ? <TileImg tile={tile} size={PIC_SM} radius={6} className="lg:hidden" />
@@ -415,26 +423,28 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
               <span className="min-w-0 flex-1 lg:flex-none">
                 <span className="flex min-w-0 items-baseline gap-3">
                   <span className="min-w-0 flex-1 text-[0.9375rem] font-semibold leading-[1.375rem] text-ink" data-surface-name>{x.name}{walls && <span className="font-normal text-muted" data-surface-where> · {walls}</span>}</span>
-                  {/* a phone: its square feet at the end of its name (stopped: said in red) */}
-                  <span className={cn('shrink-0 text-[0.8125rem] tnum lg:hidden', stopped && inField ? 'font-medium text-bad-600' : 'text-muted')} data-surface-right>{stopped && inField ? 'Stopped' : sf}</span>
+                  {/* a phone: at the end of its name — installing, where it is (stopped: in red); otherwise its square feet */}
+                  <span className={cn('shrink-0 text-[0.8125rem] tnum lg:hidden', stopped && inField ? 'font-medium text-bad-600' : word ? (word === 'Later' ? 'text-muted' : 'font-medium text-ink-2') : 'text-muted')} data-surface-right>{stopped && inField ? 'Stopped' : word || sf}</span>
                 </span>
-                <span className="block text-[0.875rem] leading-snug text-ink-2" data-surface-under>{doing || (!takes ? 'Not tiled' : isWall(x.name) && x.state !== 'done' ? <span className="text-muted">Its height isn’t set</span> : '')}{x.later && !isGrouted(x) && <span className="font-medium text-warn-700" data-surface-later>{doing ? ' · ' : ''}Left for later</span>}</span>
+                <span className="block text-[0.875rem] leading-snug text-ink-2" data-surface-under>{doing || (!takes ? 'Not tiled' : isWall(x.name) && x.state !== 'done' ? <span className="text-muted">Its height isn’t set</span> : '')}</span>
                 {/* a phone: its tile and grout under the words */}
                 <span className="mt-0.5 block text-[0.8125rem] leading-snug text-muted lg:hidden" data-surface-tile-phone>{words || (takes ? <span className="font-medium text-warn-700">{canEdit ? 'Pick its tile' : 'No tile yet'}</span> : '')}{grout ? ` · ${GROUTS[grout]?.name || grout} grout` : ''}</span>
               </span>
-              {/* a phone: the ticks on their own line under the picture and the words — in the same place on every line,
-                  so they stand in straight columns */}
-              {tickable && <span className="flex basis-full flex-wrap gap-1.5 lg:hidden" data-line-ticks-phone><LineTicks job={job} room={room.name} x={x} /></span>}
               {/* a computer: its tile, and the grout under it */}
               <span className="min-w-0 max-lg:hidden" data-surface-tile>
                 <span className="block text-[0.875rem] leading-snug text-ink-2">{words || (takes ? <span className="font-medium text-warn-700">{canEdit ? 'Pick its tile' : 'No tile yet'}</span> : <span className="text-faint">Not tiled</span>)}</span>
                 {grout && <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.8125rem] text-muted" data-surface-grout><GroutDot grout={grout} size={10} /><span className="min-w-0 truncate">{GROUTS[grout]?.name || grout} grout</span></span>}
               </span>
-              {/* a computer: the ticks */}
-              {ticks && (tickable ? <span className="flex items-center gap-1.5 max-lg:hidden" data-line-ticks><LineTicks job={job} room={room.name} x={x} /></span> : <span className="max-lg:hidden" aria-hidden />)}
+              {/* a computer, installing: where it is — its bar and the word (from the daily updates); stopped in red */}
+              {inField && (
+                <span className="flex min-h-9 items-center justify-end gap-2.5 max-lg:hidden" data-line-status={stopped ? 'Stopped' : word}>
+                  {stopped
+                    ? <span className="text-[0.8125rem] font-medium text-bad-600" data-surface-status>Stopped</span>
+                    : word ? <>{word !== 'Later' && <ProgBar pct={surfacePct(x)} className="w-14" />}<span className={cn(PROG_WORD, 'w-[2.75rem]', word === 'Later' && 'font-normal text-muted')}>{word}</span></> : null}
+                </span>
+              )}
               <span className="text-right max-lg:hidden">
                 <span className="block text-[0.875rem] tnum text-ink-2" data-surface-sf>{sf}</span>
-                {stopped && inField && <span className="block text-[0.8125rem] font-medium text-bad-600" data-surface-status>Stopped</span>}
               </span>
             </div>
           )
@@ -450,34 +460,6 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
         </div>
       )}
     </div>
-  )
-}
-
-/** a wall's or floor's ticks: the tile is in, the grout is done — and Later (a niche waiting on its shelf). One tap each,
- *  nothing pops up; tap again to take it back. Each one the same width on every line, so they stand in straight
- *  columns down the room (a line that's grouted keeps Later's place empty) */
-/* (Dec 2) three plain ticks, no pills: a small square and its word — green once it's done; Later a quiet gray */
-const TICK_W = { tile: 'w-[6.75rem]', grout: 'w-[6.5rem]', later: 'w-[5rem]' }
-function LineTicks({ job, room, x }: { job: Job; room: string; x: Surface }) {
-  const tiled = isTiled(x)
-  const grouted = isGrouted(x)
-  const part = partPct(x)
-  const stop = (e: React.SyntheticEvent) => e.stopPropagation()
-  const tick = (on: boolean, label: string, part2: 'tile' | 'grout' | 'later', extra?: string, title?: string) => (
-    <button type="button" onClick={(e) => { stop(e); tickSurface(job.id, room, x.name, part2) }} onKeyDown={stop} aria-pressed={on} aria-label={`${label} · ${x.name}`} title={title}
-      className={cn('inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-1.5 text-[0.875rem] transition hover:bg-wash', TICK_W[part2], on ? 'font-medium text-ink' : 'text-ink-2')}
-      data-tick={part2} data-tick-on={on ? '' : undefined}>
-      <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] border-[1.5px] transition', on ? (part2 === 'later' ? 'border-[#8a867e] bg-[#8a867e] text-white' : 'border-[#2c8a5b] bg-[#2c8a5b] text-white') : 'border-[#c9c2b6] bg-white')}>{on && <Check className="h-3 w-3" strokeWidth={3.2} />}</span>
-      <span className="min-w-0 truncate">{label}{extra && <span className="font-normal text-muted">{extra}</span>}</span>
-    </button>
-  )
-  return (
-    <>
-      {/* done marks, in the past tense: the tile is in, the grout is done (not "is there a tile, a grout") */}
-      {tick(tiled, 'Tiled', 'tile', part ? ` ${part}%` : undefined)}
-      {tick(grouted, 'Grouted', 'grout')}
-      {!grouted ? tick(!!x.later, 'Later', 'later', undefined, 'Leave it for later. It doesn’t hold the room up') : <span className={cn('shrink-0', TICK_W.later)} aria-hidden />}
-    </>
   )
 }
 

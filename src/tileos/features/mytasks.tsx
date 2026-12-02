@@ -6,7 +6,7 @@ import * as React from 'react'
 import { create } from 'zustand'
 import { PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun } from 'lucide-react'
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
-import { RowStar, starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
+import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
 import { Button, Avatar, TextInput, TextArea, Field, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets, WaitPicker, LaterPicker, MonthCal, timeFromNow } from '@/tileos/components/ui/overlay'
 import { Page, Group, EmptyState, Status, Bubbles, PX, HEAD_ROW, BAND, BAND_LABEL, BAND_SUB, BAND_SUB_LABEL, BAND_LINK, BAND_STRONG, bandStyle, bandLabel, BandCount, STICKY_HEAD } from '@/tileos/components/ui/page'
@@ -473,9 +473,10 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   const part = React.useContext(PartOf)
   const problem = flag === 'Problem' || kind === 'Problem'
   const urgent = !problem && flag === 'Urgent' && part !== 'urgent'
-  /* (Dec 2) no little icons on the lines — the words say what it is. Only what's wrong is marked: a problem, a small red
-     triangle before its words; something urgent outside Urgent, the word in red */
-  const before = !problem && urgent ? 'Urgent' : ''
+  /* (Dec 2) no icons on the lines at all — no star, no triangle: the words say what it is, and every line starts in the
+     same place. Only what's wrong gets a word before it, in red: a problem, or something urgent outside Urgent. A starred
+     one is under Starred (its star is on top of its window) */
+  const before = problem ? 'Problem' : urgent ? 'Urgent' : ''
   const isNew = latest?.tone === 'new'
   /* on the line only what matters at a glance: new to you, or not seen yet (on someone else's list) */
   const seenOrNew = latest && (latest.tone === 'new' || latest.tone === 'warn') ? latest : null
@@ -504,8 +505,6 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
       className={cn('group/row relative flex min-h-[3rem] items-center gap-3 border-t border-line-2 px-5 py-1 transition-colors focus-visible:outline-none max-sm:gap-2.5 max-sm:px-4 max-sm:py-3', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       data-starred={star?.on && ownList ? '' : undefined}
     >
-      {/* its star, in the margin at the left — nothing on the line moves */}
-      {star && ownList && !done && <RowStar star={star} />}
       {/* new to you: a blue dot in the margin, like an unread email — the words stay lined up with the address */}
       {isNew && <span className="absolute left-2 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:left-1.5" aria-hidden data-row-dot="new" />}
       {done && <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-ok-50 text-ok-600 [&_svg]:h-3 [&_svg]:w-3"><Check strokeWidth={3} /></span>}
@@ -514,8 +513,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
             end of the same line (tap the circles to add or take someone off), so the line stays one line */}
         <div className="flex min-w-0 items-center gap-3">
           <div className={cn('min-w-0 flex-1 break-words text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-muted line-through decoration-faint' : 'text-ink')} data-row-title>
-            {problem && !done && <TriangleAlert className="mr-1.5 inline h-4 w-4 align-[-0.1875rem] text-bad-600" aria-label="Problem" data-row-icon="problem" />}
-            {before && <span className="font-medium text-bad-600" data-row-before={before}>{before} · </span>}
+            {before && !done && <span className="font-medium text-bad-600" data-row-before={before}>{before} · </span>}
             {title}
           </div>
           {/* (who's watching: in its window — not on the line) */}
@@ -2113,7 +2111,9 @@ export function MyTasksPage() {
          column names under it, then each project under its address — a line between every two */
       toolbar={small ? undefined : filters}
     >
-      <WhoCol.Provider value={true}>
+      {/* (Dec 2) Who only when the list has more than one person's lines (Everyone, or Waiting: who it's with) — on your
+          own list every line is yours, so the column would stand empty */}
+      <WhoCol.Provider value={multi || view === 'waiting'}>
       <InJob.Provider value={!!picked}>
       <Viewer.Provider value={multi ? null : me}>
       <Multi.Provider value={multi}>

@@ -15,6 +15,25 @@ import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 
 /** Cobblestone's green — the bands on the scope of work */
 export const GREEN = '#2c4a3e'
+/** (Dec 2) how far something is, the same small bar everywhere on a project (the Scope of work, Progress, the daily
+ *  update, a wall's window): Cobblestone's green on a warm gray track — no blue, no bright green. Given `from` (where it
+ *  was before that day): what was there already lighter, what that day added in the full green */
+export function ProgBar({ pct, from, className }: { pct: number; from?: number; className?: string }) {
+  const to = Math.max(0, Math.min(100, Math.round(pct || 0)))
+  const f = from === undefined ? 0 : Math.max(0, Math.min(to, Math.round(from)))
+  return (
+    <span className={cn('relative block h-1.5 shrink-0 overflow-hidden rounded-full bg-wash-3', className)} aria-hidden data-prog-bar={to} {...(from !== undefined ? { 'data-prog-from': f } : {})}>
+      {to > 0 && <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.max(to, 3)}%`, background: GREEN }} />}
+      {/* what was there before: a light sage, solid (drawn over the green, so it can't be see-through) */}
+      {f > 0 && <span className="absolute inset-y-0 left-0 rounded-l-full" style={{ width: `${f}%`, background: '#a8b3a9' }} />}
+    </span>
+  )
+}
+/** (Dec 2) a button on a tab's top bar (the Scope of work, Tile & materials): a white pill with a fine line — the same as
+ *  the search box beside it. No blue and gray blocks side by side; a phone: the same, two to a row */
+export const BAR_BTN = 'h-9 gap-1.5 rounded-full border border-line bg-pure px-3.5 text-[0.84375rem] font-semibold text-ink shadow-none hover:border-[#cfc8bc] hover:bg-wash hover:text-ink active:bg-wash-2 disabled:bg-pure [&_svg]:text-muted max-md:h-10 max-md:rounded-full max-md:px-3.5 max-md:text-[0.875rem]'
+/** the word for how far it is, next to its bar — plain ink, the same weight for Done as for a number */
+export const PROG_WORD = 'shrink-0 text-right text-[0.8125rem] font-medium tnum text-ink-2'
 export const SHEET = 'overflow-hidden rounded-[0.875rem] border border-line bg-white'
 
 /* The two paper lists — the Scope of work and Tile & materials — are one design, the same sizes to the pixel: a slim bar
@@ -112,8 +131,9 @@ export function Strip({ stats, footer }: { stats: Stat[]; footer?: React.ReactNo
   )
 }
 /** where something stands, in a word — no pill: red only for a problem, Cobblestone green when it's done */
+/* (Dec 2) only a problem has a color: what's fine (On site, Paid, Done) is plain ink — a touch darker than the rest */
 export const Word = ({ tone, children, className }: { tone?: string; children: React.ReactNode; className?: string }) => (
-  <span className={cn('whitespace-nowrap text-[0.8125rem] font-medium', tone === 'bad' ? 'text-bad-600' : tone === 'ok' ? 'text-[#2c8a5b]' : 'text-ink-2', className)}>{children}</span>
+  <span className={cn('whitespace-nowrap text-[0.8125rem] font-medium', tone === 'bad' ? 'text-bad-600' : tone === 'ok' ? 'text-ink' : 'text-ink-2', className)}>{children}</span>
 )
 /** the to-do grid: mark · what (and a line under it) · who · when · one button */
 export const ROW = 'grid grid-cols-[1.75rem_minmax(0,1fr)_8.75rem_7.25rem_5.75rem] items-center gap-3 border-t border-line-2 px-5 py-2.5 first:border-t-0 max-md:grid-cols-[1.75rem_minmax(0,1fr)_5.75rem] max-sm:px-4'

@@ -4,7 +4,7 @@
 import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
 import {
-  Play, ImagePlus, X, ChevronLeft, ChevronRight, Check, Send, ArrowLeftRight, PauseCircle, Package, Receipt, HardHat,
+  Play, ImagePlus, X, ChevronLeft, ChevronRight, Check, Send, ArrowLeftRight, PauseCircle, Package, Receipt, HardHat, Camera,
   CheckCircle2, Circle, Ban, Clock3, Plus, Eye, CalendarClock, Ruler, Sparkles, FileText, Images, AlertTriangle,
 } from 'lucide-react'
 import { toast } from '@/tileos/lib/pop'
@@ -16,7 +16,10 @@ import { Swatch, TileImg } from '@/tileos/components/ui/swatch'
 import { Bar, MiniSteps } from '@/tileos/components/ui/progress'
 import { cn, TONE } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, personOf, type Job, type PersonKey } from '@/tileos/data/model'
-import { SURF_LABEL, SURF_TONE, surfacePct, jobPct, type Room, type Surface, tileOf, tilesOf, tileLine } from '@/tileos/data/jobs'
+import { SURF_LABEL, SURF_TONE, surfacePct, jobPct, roomPct, floorsOf, type Room, type Surface, tileOf, tilesOf, tileLine } from '@/tileos/data/jobs'
+import { TILED_PCT, lineWord, pctWord } from './progress'
+import { takesTile } from './steps'
+import { GREEN, ProgBar, PROG_WORD, PAPER, FloorBand, ROOM_BAND, ROOM_GRAY, ROOM_NAME } from './job/kit'
 import type { Media } from '@/tileos/data/field'
 import { sendDailyUpdate, siteChange, sendCO, approveChange, logMeeting, recordHeights, nextCO, setWalk } from './flows'
 import { TODAY, dayShort, addDays, dow, labelFromIso, md } from '@/tileos/lib/today'
@@ -122,10 +125,10 @@ function Delta({ from, to }: { from: number; to: number }) {
   )
 }
 const stateDot = (x: Surface) =>
-  x.state === 'done' ? <CheckCircle2 className="h-[1.125rem] w-[1.125rem] shrink-0 fill-ok-500 text-white" /> :
+  x.state === 'done' ? <CheckCircle2 className="h-[1.125rem] w-[1.125rem] shrink-0 fill-[#2c4a3e] text-white" /> :
   ['blocked'].includes(x.state) ? <Ban className="h-[1.125rem] w-[1.125rem] shrink-0 text-bad-500" /> :
   ['hold', 'waitmat', 'unknown'].includes(x.state) ? <PauseCircle className="h-[1.125rem] w-[1.125rem] shrink-0 text-warn-500" /> :
-  surfacePct(x) > 0 ? <Clock3 className="h-[1.125rem] w-[1.125rem] shrink-0 text-brand-500" /> : <Circle className="h-[1.125rem] w-[1.125rem] shrink-0 text-[#CDD4DE]" />
+  surfacePct(x) > 0 ? <Clock3 className="h-[1.125rem] w-[1.125rem] shrink-0 text-ink-2" /> : <Circle className="h-[1.125rem] w-[1.125rem] shrink-0 text-[#cfc8bc]" />
 
 /* ================= the room diary ================= */
 export function roomMedia(diary: { day: string; who: PersonKey; rooms: { room: string; media: Media[] }[] }[] | undefined, room: string): MediaX[] {
@@ -147,11 +150,11 @@ export function RoomDiary({ job, room }: { job: Job; room: Room }) {
           <div className="text-[0.9375rem] font-semibold text-ink">Done and not done</div>
           <div className="text-[0.84375rem] font-semibold tnum text-ink-2">{room.pct}% installed</div>
         </div>
-        <Bar pct={room.pct} className="mt-2.5" h={8} tone={room.pct === 100 ? 'ok' : 'info'} />
+        <ProgBar pct={room.pct} className="mt-2.5 h-2" />
         <div className="mt-4 grid grid-cols-3 gap-4 max-md:grid-cols-1 max-md:gap-3">
           {[
-            { t: 'Finished', list: done, tone: 'text-ok-700' },
-            { t: 'In progress', list: going, tone: 'text-brand-700' },
+            { t: 'Finished', list: done, tone: 'text-ink-2' },
+            { t: 'In progress', list: going, tone: 'text-ink-2' },
             { t: 'Not started', list: todo, tone: 'text-muted' },
           ].map((c) => (
             <div key={c.t} className="min-w-0">
@@ -161,7 +164,7 @@ export function RoomDiary({ job, room }: { job: Job; room: Room }) {
                   <div key={x.name} className="flex min-w-0 items-center gap-2 text-[0.84375rem] text-ink-2">
                     {stateDot(x)}
                     <span className="min-w-0 flex-1 truncate">{x.name}</span>
-                    {c.t === 'In progress' && <span className="text-[0.78125rem] font-semibold tnum text-brand-700">{surfacePct(x)}%</span>}
+                    {c.t === 'In progress' && <span className="text-[0.78125rem] font-semibold tnum text-ink-2">{lineWord(x, takesTile(x.name))}</span>}
                     {c.t === 'Not started' && ['blocked', 'hold', 'waitmat', 'unknown'].includes(x.state) && <span className="truncate text-[0.75rem] font-medium text-warn-700">{x.pending ? x.pending.co : SURF_LABEL[x.state]}</span>}
                   </div>
                 ))}
@@ -184,7 +187,7 @@ export function RoomDiary({ job, room }: { job: Job; room: Room }) {
           {entries.map(({ e, r }, k) => (
             <div key={e.id} className="relative flex gap-4 pb-6 last:pb-0">
               <div className="flex flex-col items-center pt-1">
-                <span className={cn('h-3 w-3 shrink-0 rounded-full ring-4', k === 0 ? 'bg-brand-600 ring-brand-50' : 'bg-[#C9D2DF] ring-wash')} />
+                <span className={cn('h-3 w-3 shrink-0 rounded-full ring-4 ring-wash', k === 0 ? 'bg-[#2c4a3e]' : 'bg-[#c9c2b6]')} />
                 {k < entries.length - 1 && <span className="mt-1 w-px flex-1 bg-line" />}
               </div>
               <div className="min-w-0 flex-1">
@@ -198,8 +201,8 @@ export function RoomDiary({ job, room }: { job: Job; room: Room }) {
                     {r!.items.map((it) => (
                       <div key={it.surface} className="grid grid-cols-[minmax(0,9.375rem)_minmax(0,1fr)_auto] items-center gap-3 max-sm:grid-cols-[minmax(0,1fr)_auto]">
                         <span className="truncate text-[0.84375rem] font-medium text-ink-2">{it.surface}</span>
-                        <span className="max-sm:order-last max-sm:col-span-2"><Delta from={it.from} to={it.to} /></span>
-                        <span className={cn('text-right text-[0.78125rem] font-semibold tnum', it.to >= 100 ? 'text-ok-700' : 'text-brand-700')}>{it.to >= 100 ? (it.from > 0 ? `${it.from}% → finished` : 'Finished') : `${it.from}% → ${it.to}%`}</span>
+                        <span className="max-sm:order-last max-sm:col-span-2"><ProgBar pct={it.to} from={it.from} className="h-2 w-full" /></span>
+                        <span className={cn(PROG_WORD, 'whitespace-nowrap')} title={`${it.from}% → ${pctWord(it.to)}`}>{it.from > 0 ? `${it.from}% → ` : ''}{pctWord(it.to)}</span>
                       </div>
                     ))}
                   </div>
@@ -243,20 +246,29 @@ export function RoomPhotos({ job, room }: { job: Job; room: Room }) {
 }
 
 /* ================= the daily update ================= */
-/** the quick picks — and the number itself can be tapped to type any other (60%, 85%…) */
-const STEPS = [25, 50, 75, 90]
-/** how far a wall or floor is, in words: where it was, where it is now, and what's left — "40% done · 60% to go",
- *  "40% → 75% · 25% to go". Tap it: type the exact % (more than it was, up to 100) */
-function ExactPct({ cur, to, onSet, name }: { cur: number; to?: number; onSet: (v: number | null) => void; name: string }) {
+/* (Dec 2) The same page as the Scope of work — floor by floor (the green bands), room by room (the gray bands), each wall
+ * and floor with its tile's picture and its tile — so the crew sees the job the way it's drawn everywhere else. On each
+ * line: where it is (the small bar and the word — tap the word to type any other %), and how far it got today in one
+ * tap: 25% · 50% · 75% · Tiled (the tile's in, the grout left) · Grouted (done). What's passed already keeps its place,
+ * empty, so they stand in straight columns down the page. A finished wall or floor just says Done; a finished room is
+ * its band. A photo goes with its room (Photo, on its band). Then anything to flag, a note — Send. */
+/** the taps on a line: how far it got today. A tile's last two are its own words — Tiled, Grouted; what isn't tile (the
+ *  waterproofing, a saddle): Done */
+const CHOICES = [25, 50, 75, TILED_PCT, 100]
+const CHOICE_W: Record<number, string> = { 25: 'w-[3.25rem]', 50: 'w-[3.25rem]', 75: 'w-[3.25rem]', [TILED_PCT]: 'w-[3.75rem]', 100: 'w-[4.75rem]' }
+const choiceWord = (v: number, tile: boolean) => (v >= 100 ? (tile ? 'Grouted' : 'Done') : v === TILED_PCT ? 'Tiled' : `${v}%`)
+/** where it gets today, in the scope's own words — what isn't tile has no Tiled */
+const toWord = (v: number, tile: boolean) => (tile ? pctWord(v) : v >= 100 ? 'Done' : `${v}%`)
+/** the word for where a wall or floor is — tap it to type the exact % (more than it was, up to 100) */
+function ExactPct({ cur, to, onSet, name, label, className }: { cur: number; to?: number; onSet: (v: number | null) => void; name: string; label: React.ReactNode; className?: string }) {
   const [open, setOpen] = React.useState(false)
   const [v, setV] = React.useState('')
   const n = Math.round(Number(v.replace(/[^\d.]/g, '')))
   const ok = v.trim() !== '' && Number.isFinite(n) && n > cur && n <= 100
   const set = () => { if (!ok) return; onSet(n); setOpen(false) }
-  const words = to !== undefined ? `${cur}% → ${to >= 100 ? 'done' : to + '%'}${to < 100 ? ` · ${100 - to}% to go` : ''}` : cur ? `${cur}% done · ${100 - cur}% to go` : 'Not started · 100% to go'
   return (
-    <Pop open={open} onOpenChange={(o) => { setOpen(o); if (o) setV(to !== undefined ? String(to) : '') }} width={260} align="start" trigger={
-      <button type="button" aria-label={`${name}: type how far it is`} title="Tap to type the exact %" className={cn('block text-left text-[0.78125rem] tnum underline decoration-dotted decoration-[#b9b3a9] underline-offset-[0.1875rem] transition hover:text-brand-700 hover:decoration-brand-400', to !== undefined ? 'font-semibold text-brand-700' : 'text-muted')} data-daily-exact>{words}</button>
+    <Pop open={open} onOpenChange={(o) => { setOpen(o); if (o) setV(to !== undefined ? String(to) : '') }} width={260} align="end" trigger={
+      <button type="button" aria-label={`${name}: type how far it is`} title="Tap to type the exact %" className={cn('underline decoration-dotted decoration-[#b9b3a9] underline-offset-[0.1875rem] transition hover:decoration-ink', className)} data-daily-exact>{label}</button>
     }>
       <div className="text-[0.9375rem] font-semibold text-ink">How far is it now?</div>
       <div className="mt-0.5 text-[0.8125rem] text-muted">{name} · {cur ? `${cur}% done before today` : 'not started before today'}</div>
@@ -274,7 +286,56 @@ function ExactPct({ cur, to, onSet, name }: { cur: number; to?: number; onSet: (
   )
 }
 const keyOf = (room: string, sf: string) => room + '::' + sf
-const SAMPLE_SW = ['subway', 'toscana', 'pearl', 'bianco', 'calacatta', 'hex'] as const
+/** the status column and the taps column — the same width on every line and on the room's band, so everything lines up */
+const D_STATUS = 'flex w-[7.5rem] shrink-0 items-center justify-end gap-2.5'
+const D_TAPS = 'flex w-[19.5rem] shrink-0 items-center justify-end gap-1.5'
+
+/** one wall or floor in the daily update: its tile's picture, its name and tile — where it is — how far it got today */
+function DailyLine({ jobId, room, sf, t, onSet }: { jobId: string; room: string; sf: Surface; t?: number; onSet: (v: number | null) => void }) {
+  const cur = surfacePct(sf)
+  const takes = takesTile(sf.name)
+  const tile = tileOf(jobId, sf.tile)
+  const stopped = ['blocked', 'hold', 'waitmat', 'unknown'].includes(sf.state)
+  const done = sf.state === 'done'
+  /* where it is in a word — not started yet: 0% (the same as its room) */
+  const word = t !== undefined ? toWord(t, takes) : lineWord(sf, takes) || '0%'
+  return (
+    <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-2 px-4 py-2.5 transition-colors max-sm:px-3 md:flex-nowrap', t !== undefined && 'bg-[#f3f6f4]')} data-daily-line={`${room} · ${sf.name}`} data-daily-to={t} {...(done ? { 'data-daily-done': sf.name } : {})}>
+      {tile ? <TileImg tile={tile} size={40} radius={5} /> : <span className={cn('h-10 w-10 shrink-0 rounded-[5px]', takes ? 'border border-dashed border-[#cfc8bc] bg-wash' : 'bg-wash-2')} aria-hidden />}
+      <span className="min-w-0 flex-1">
+        <span className={cn('block text-[0.9375rem] font-semibold leading-snug', done ? 'text-muted' : 'text-ink')} data-daily-name>{sf.name}</span>
+        <span className="block text-[0.8125rem] leading-snug text-muted">{tile ? <><b className="font-semibold tnum text-ink-2">{tile.tag}</b> {tile.name}{tile.size ? ` · ${tile.size}` : ''}</> : takes ? 'No tile picked' : 'Not tiled'}</span>
+      </span>
+      {/* where it is — the scope's bar and word; marked today: from where it was to where it got (tap the word: any %) */}
+      <span className={cn(D_STATUS, 'max-md:w-auto')} data-daily-status={stopped ? 'Stopped' : done ? 'Done' : word}>
+        {stopped ? <span className="text-[0.8125rem] font-medium text-bad-600">Stopped</span> : (
+          <>
+            <ProgBar pct={t ?? cur} from={t !== undefined ? cur : undefined} className="w-14 max-md:hidden" />
+            {done ? <span className={cn(PROG_WORD, 'w-[2.75rem] font-normal text-muted')}>Done</span>
+              : <ExactPct cur={cur} to={t} name={sf.name} onSet={onSet} label={word} className={cn(PROG_WORD, 'w-[2.75rem]', t !== undefined ? 'font-semibold text-ink' : !cur && 'font-normal text-muted')} />}
+          </>
+        )}
+      </span>
+      {/* how far it got today — one tap (again: back off) */}
+      <span className={cn(D_TAPS, 'max-md:w-full')} role="group" aria-label={`How far is the ${sf.name.toLowerCase()} now?`}>
+        {stopped ? <span className="text-right text-[0.8125rem] font-medium text-bad-600" data-daily-stopped>Don’t start · {sf.pending ? `${sf.pending.co} pending` : sf.reason || SURF_LABEL[sf.state]}</span>
+          : done ? null
+          : CHOICES.map((v) => {
+              /* what isn't tile has no Tiled; a step already passed — its place stays, empty */
+              if ((v === TILED_PCT && !takes) || (v < 100 && v <= cur)) return <span key={v} className={cn('h-9 shrink-0 max-md:flex-1', CHOICE_W[v])} aria-hidden />
+              const on = t === v
+              return (
+                <button key={v} type="button" onClick={() => onSet(on ? null : v)} aria-pressed={on}
+                  className={cn('inline-flex h-9 shrink-0 items-center justify-center rounded-full border text-[0.8125rem] font-semibold tnum transition max-md:flex-1', CHOICE_W[v], on ? 'border-transparent text-white' : 'border-line bg-pure text-ink-2 hover:border-[#cfc8bc] hover:bg-wash')}
+                  style={on ? { background: GREEN } : undefined} data-daily-choice={v}>
+                  {choiceWord(v, takes)}
+                </button>
+              )
+            })}
+      </span>
+    </div>
+  )
+}
 
 export function DailyModal({ jobId, room: startRoom, level }: { jobId: string; room?: string; level: number }) {
   const s = useStore()
@@ -283,51 +344,34 @@ export function DailyModal({ jobId, room: startRoom, level }: { jobId: string; r
   const firstActive = rooms.find((r) => r.surfaces.some((x) => x.state === 'working'))?.name || rooms[0]?.name || ''
   /* no rooms yet: what got done is said in words (and photos) for the whole job */
   const noRooms = !rooms.length
-  const [room, setRoom] = React.useState(startRoom || firstActive || 'The job')
+  const room = startRoom || firstActive || 'The job'
   const [targets, setTargets] = React.useState<Record<string, number>>({})
   const [media, setMedia] = React.useState<Record<string, Media[]>>({})
   const [notes, setNotes] = React.useState<Record<string, string>>({})
   const [blocked, setBlocked] = React.useState(false)
   const [shortage, setShortage] = React.useState(false)
   const [change, setChange] = React.useState(false)
-  const [tomorrow, setTomorrow] = React.useState<string[]>([])
+  const [tomorrow] = React.useState<string[]>([])
   const [note, setNote] = React.useState('')
   const [gc, setGc] = React.useState(false)
-  const [preview, setPreview] = React.useState(true)
-  const [step, setStep] = React.useState(0)
   const fileRef = React.useRef<HTMLInputElement>(null)
   /* the room a photo goes with (its Photo button) */
   const photoFor = React.useRef('')
   if (!job) return null
   /* the update is the crew's work, whoever types it — that's what their weekly pay is worked out from */
   const who: PersonKey = job.crew || (s.bookings.find((b) => b.jobId === jobId && b.start <= TODAY && b.end >= TODAY)?.crew as PersonKey) || (s.role === 'crew' ? 'philip' : 'ys')
-  const r = rooms.find((x) => x.name === room)
   const moved = Object.keys(targets).length
   const mediaCount = Object.values(media).reduce((n, l) => n + l.length, 0)
-  const roomHas = (name: string) => Object.keys(targets).some((k) => k.startsWith(name + '::')) || (media[name] || []).length > 0 || !!notes[name]
 
   /* what the project looks like after today */
   const after = rooms.map((rm) => ({ ...rm, surfaces: rm.surfaces.map((x) => (targets[keyOf(rm.name, x.name)] !== undefined ? { ...x, pct: targets[keyOf(rm.name, x.name)], state: targets[keyOf(rm.name, x.name)] >= 100 ? ('done' as const) : ('working' as const) } : x)) }))
   const before = job.pct ?? 0
   const projected = rooms.some((rm) => rm.surfaces.some((x) => x.sf)) ? jobPct(after) : before
 
-  const setT = (sf: Surface, v: number | null) =>
-    setTargets((p) => {
-      const n = { ...p }
-      if (v === null) delete n[keyOf(room, sf.name)]
-      else n[keyOf(room, sf.name)] = v
-      return n
-    })
   const addFiles = (files: FileList | null) => {
     if (!files?.length) return
     const added: Media[] = Array.from(files).map((f, k) => ({ id: 'u' + Date.now() + k, kind: f.type.startsWith('video') ? 'video' : 'photo', url: URL.createObjectURL(f), cap: f.name.replace(/\.[^.]+$/, '') }))
     setMedia((p) => ({ ...p, [room]: [...(p[room] || []), ...added] }))
-  }
-  const addSample = () => {
-    const cnt = (media[room] || []).length
-    const sf = r?.surfaces.find((x) => targets[keyOf(room, x.name)] !== undefined) || r?.surfaces.find((x) => x.state === 'working') || r?.surfaces[0]
-    const sw = (sf && tileOf(jobId, sf.tile)?.swatch) || SAMPLE_SW[cnt % SAMPLE_SW.length]
-    setMedia((p) => ({ ...p, [room]: [...(p[room] || []), { id: 's' + Date.now(), kind: cnt % 3 === 2 ? 'video' : 'photo', sw, dur: '0:16', cap: `${room} · ${sf?.name.toLowerCase() || 'today'}`, surface: sf?.name }] }))
   }
   const send = () => {
     const names = Array.from(new Set([...Object.keys(targets).map((k) => k.split('::')[0]), ...Object.keys(media).filter((k) => media[k].length), ...Object.keys(notes).filter((k) => notes[k]?.trim())]))
@@ -343,58 +387,55 @@ export function DailyModal({ jobId, room: startRoom, level }: { jobId: string; r
     s.close()
     if (change) setTimeout(() => useStore.getState().open({ t: 'sitechange', jobId, room }), 80)
   }
-  /* nothing to mark is still an update — the crew was there */
-  const can = true
-
-  /* one page, nothing to step through: what's still open, room by room — tap how far each wall or floor got (what's
-     finished already is one quiet line, not more buttons), a photo, anything to flag, a note — Send */
-  const header = (
-    <div className="border-b border-line px-7 pb-4 pt-6 pr-20 max-sm:px-4 max-sm:pr-14 max-sm:pt-4">
-      <div className="text-[0.8125rem] font-medium text-muted">{personOf(job.crew) ? `${personOf(job.crew)!.name}’s crew` : 'Site'} · {dayShort(TODAY)} · {before}% installed{before < 100 ? ` · ${100 - before}% to go` : ''}</div>
-      <h2 className={cn(WIN_TITLE, 'mt-0.5')}>Daily update · {job.name}</h2>
-    </div>
-  )
-  const stopped = (sf: Surface) => ['blocked', 'hold', 'waitmat', 'unknown'].includes(sf.state)
-  /* the rooms with something still open (a finished room is only named, at the bottom) */
-  const openRooms = rooms.filter((rm) => rm.surfaces.some((x) => x.state !== 'done'))
-  const doneRooms = rooms.filter((rm) => rm.surfaces.length > 0 && rm.surfaces.every((x) => x.state === 'done'))
   const pickPhotos = (rn: string) => { photoFor.current = rn; fileRef.current?.click() }
   const addFilesTo = (files: FileList | null) => {
     if (!files?.length) return
-    const rn = photoFor.current || openRooms[0]?.name || room
+    const rn = photoFor.current || firstActive || room
     const added: Media[] = Array.from(files).map((f, k) => ({ id: 'u' + Date.now() + k, kind: f.type.startsWith('video') ? 'video' : 'photo', url: URL.createObjectURL(f), cap: f.name.replace(/\.[^.]+$/, '') }))
     setMedia((p) => ({ ...p, [rn]: [...(p[rn] || []), ...added] }))
   }
   const setFor = (rn: string, sf: Surface, v: number | null) => setTargets((p) => { const n = { ...p }; if (v === null) delete n[keyOf(rn, sf.name)]; else n[keyOf(rn, sf.name)] = v; return n })
   const flag = (on: boolean, set: (v: boolean) => void, label: string, attr: string) => (
-    <button type="button" onClick={() => set(!on)} aria-pressed={on} className={cn('inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[0.84375rem] font-medium transition', on ? 'border-warn-300 bg-warn-50 text-warn-800' : 'border-line bg-white text-ink-2 hover:bg-wash')} {...{ [attr]: '' }}>
+    <button type="button" onClick={() => set(!on)} aria-pressed={on} className={cn('inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[0.84375rem] font-semibold transition', on ? 'border-warn-300 bg-warn-50 text-warn-800' : 'border-line bg-pure text-ink-2 hover:border-[#cfc8bc] hover:bg-wash')} {...{ [attr]: '' }}>
       {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}{label}
     </button>
   )
+  /* floor by floor, room by room — the scope's own order */
+  const groups = floorsOf(rooms.filter((rm) => rm.surfaces.length))
+  const floors = groups.length > 1 || (!!groups[0] && groups[0].floor !== 'Rooms')
+  const crewName = personOf(job.crew) ? `${personOf(job.crew)!.name}’s crew` : 'Site'
   return (
     <Modal
       level={level}
       size="lg"
       tall
       onClose={s.close}
-      header={header}
       title="Daily update"
-      bodyClass="px-7 py-5 max-sm:px-4"
+      sub={`${job.name} · ${crewName} · ${dayShort(TODAY)}`}
+      bodyClass="px-7 pb-6 pt-3 max-sm:px-4"
       footerClass="px-7"
       footer={
         <>
-          <span className="min-w-0 text-[0.84375rem] text-muted max-sm:hidden">
+          <span className="min-w-0 text-[0.84375rem] text-muted max-sm:hidden" data-daily-sum>
             {moved ? <><span className="font-semibold text-ink">{moved} {moved > 1 ? 'walls and floors' : 'wall or floor'}</span> moved</> : 'Nothing marked yet. It still counts: the crew was there.'}
             {mediaCount ? ` · ${mediaCount} photo${mediaCount > 1 ? 's' : ''}` : ''}
-            {moved && projected !== before ? <> · project <span className="font-semibold text-ink">{before}% → {projected}%</span></> : ''}
           </span>
           <div className="ml-auto" aria-hidden />
-          <Button variant="primary" disabled={!can} icon={<Send className="h-[1.125rem] w-[1.125rem]" />} onClick={send} data-daily-send-update>Send update</Button>
+          <Button variant="primary" icon={<Send className="h-[1.125rem] w-[1.125rem]" />} onClick={send} data-daily-send-update>Send update</Button>
         </>
       }
     >
       <input ref={fileRef} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => { if (noRooms) addFiles(e.target.files); else addFilesTo(e.target.files); e.target.value = '' }} />
-      <div className="mx-auto flex w-full max-w-[46rem] flex-col gap-6" data-daily-page>
+      <div className="mx-auto flex w-full max-w-[52rem] flex-col gap-5" data-daily-page>
+        {/* the whole job: where it was this morning, and where it gets with what's marked */}
+        <div className="flex items-center gap-4" data-daily-total={projected}>
+          <span className="flex shrink-0 items-baseline gap-2 tnum">
+            <span className="font-display text-[1.375rem] font-semibold leading-none text-ink">{before}%</span>
+            {projected > before && <><span className="text-[0.9375rem] text-muted" aria-hidden>→</span><span className="font-display text-[1.375rem] font-semibold leading-none" style={{ color: GREEN }} data-daily-projected>{projected}%</span></>}
+            <span className="text-[0.875rem] text-muted">installed</span>
+          </span>
+          <ProgBar pct={projected} from={projected > before ? before : undefined} className="h-2 min-w-0 flex-1" />
+        </div>
         {noRooms ? (
           <div className="flex flex-col gap-3" data-daily-norooms>
             <div>
@@ -411,65 +452,42 @@ export function DailyModal({ jobId, room: startRoom, level }: { jobId: string; r
           </div>
         ) : (
           <section data-daily-rooms>
-            <div className="mb-2 text-[1rem] font-semibold text-ink">How far did each one get today?</div>
-            <div className="overflow-hidden rounded-xl border border-line bg-white">
-              {openRooms.map((rm) => {
-                const done = rm.surfaces.filter((x) => x.state === 'done')
-                const open = rm.surfaces.filter((x) => x.state !== 'done')
-                return (
-                  <div key={rm.name} className="border-t border-line-2 first:border-t-0" data-daily-room={rm.name}>
-                    <div className="flex items-center gap-3 bg-wash px-4 py-2">
-                      <span className="min-w-0 flex-1 text-[0.875rem] font-semibold text-ink">{rm.name}<span className="ml-2 font-normal text-muted">{rm.pct}%</span></span>
-                      <button type="button" onClick={() => pickPhotos(rm.name)} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[0.8125rem] font-semibold text-brand-700 hover:bg-white" data-daily-photos={rm.name}><ImagePlus className="h-4 w-4" />Photo{(media[rm.name] || []).length ? ` · ${(media[rm.name] || []).length}` : ''}</button>
-                    </div>
-                    {open.map((sf) => {
-                      const cur = surfacePct(sf)
-                      const t = targets[keyOf(rm.name, sf.name)]
-                      /* always the same five places, so they stand in straight columns down the list (one already
-                         passed keeps its place, empty) */
-                      const opts = [...STEPS, 100]
-                      return (
-                        <div key={sf.name} className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-2 px-4 py-2.5', t !== undefined && 'bg-brand-50/40')} data-daily-line={`${rm.name} · ${sf.name}`}>
-                          <span className="min-w-0 flex-1 basis-[11rem]">
-                            <span className="block text-[0.9375rem] text-ink">{sf.name}</span>
-                            {/* where it was, where it is, what's left — it carries on from the last update; tap it to type
-                                the exact % (a stopped one only says where it is) */}
-                            {stopped(sf)
-                              ? <span className="block text-[0.78125rem] tnum text-muted">{cur ? `${cur}% done · ${100 - cur}% to go` : 'Not started'}</span>
-                              : <ExactPct cur={cur} to={t} name={sf.name} onSet={(v) => setFor(rm.name, sf, v)} />}
+            <div className={PAPER}>
+              {groups.map((g) => (
+                <section key={g.floor} data-floor={g.floor} className="[&+&]:border-t [&+&]:border-line">
+                  {floors && <FloorBand floor={g.floor} rooms={g.rooms.length} />}
+                  {g.rooms.map((rm, k) => {
+                    const finished = rm.surfaces.every((x) => x.state === 'done')
+                    const aft = after.find((x) => x.name === rm.name) || rm
+                    const p0 = roomPct(rm)
+                    const p1 = roomPct(aft)
+                    const pics = media[rm.name] || []
+                    return (
+                      <div key={rm.name} className={cn(k > 0 && 'border-t border-line')} data-daily-room={rm.name} {...(finished ? { 'data-daily-room-done': '' } : {})}>
+                        {/* the room's band: its name — how far it is (with today's marks) — a photo for it */}
+                        <div className={cn(ROOM_BAND, 'min-h-11 gap-3 px-4 py-1.5 max-sm:px-3')} style={{ background: ROOM_GRAY }}>
+                          <b className={cn(ROOM_NAME, 'min-w-0 flex-1 break-words')}>{rm.name}</b>
+                          <span className={cn(D_STATUS, 'max-md:w-auto')}>
+                            <ProgBar pct={p1} from={p1 > p0 ? p0 : undefined} className="w-14 max-sm:w-10" />
+                            <span className={cn(PROG_WORD, 'w-[2.75rem]', p1 > p0 && 'font-semibold text-ink', !p1 && 'font-normal text-muted')}>{p1 >= 100 ? 'Done' : `${p1}%`}</span>
                           </span>
-                          {stopped(sf) ? (
-                            <span className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-warn-700"><Ban className="h-3.5 w-3.5 shrink-0" />Don’t start · {sf.pending ? `${sf.pending.co} pending` : sf.reason || SURF_LABEL[sf.state]}</span>
-                          ) : (
-                            <span className="flex flex-wrap items-center gap-1.5 max-sm:w-full" role="group" aria-label={`How far is the ${sf.name.toLowerCase()} now?`}>
-                              {opts.map((v) => {
-                                const on = t === v
-                                const w = v >= 100 ? 'w-[4.75rem]' : 'w-[3.5rem]'
-                                if (v < 100 && v <= cur) return <span key={v} className={cn('h-9 shrink-0 border border-transparent max-sm:flex-1', w)} aria-hidden />
-                                return (
-                                  <button key={v} type="button" onClick={() => setFor(rm.name, sf, on ? null : v)} aria-pressed={on}
-                                    className={cn('inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-lg border text-[0.84375rem] font-semibold tnum transition max-sm:flex-1', v >= 100 && 'max-sm:flex-[1.4]', w, on ? (v >= 100 ? 'border-ok-500 bg-ok-500 text-white' : 'border-brand-600 bg-brand-600 text-white') : 'border-line bg-white text-ink-2 hover:border-brand-300 hover:bg-brand-50')}>
-                                    {v >= 100 ? <><Check className="h-3.5 w-3.5" strokeWidth={2.6} />Done</> : `${v}%`}
-                                  </button>
-                                )
-                              })}
-                            </span>
-                          )}
+                          <span className={cn(D_TAPS, 'max-md:w-auto')}>
+                            <button type="button" onClick={() => pickPhotos(rm.name)} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-pure px-3 text-[0.8125rem] font-semibold text-ink-2 transition hover:border-[#cfc8bc] hover:bg-wash [&_svg]:text-muted" data-daily-photos={rm.name}><Camera className="h-4 w-4" /><span className="max-sm:hidden">Photo</span>{pics.length ? <span className="tnum"> · {pics.length}</span> : null}</button>
+                          </span>
                         </div>
-                      )
-                    })}
-                    {/* what's finished in this room: named, nothing to press */}
-                    {done.length > 0 && <div className="border-t border-line-2 px-4 py-2 text-[0.8125rem] text-muted" data-daily-done={rm.name}><Check className="mr-1 inline h-3.5 w-3.5 text-ok-600" strokeWidth={3} />Done: {done.map((x) => x.name).join(', ')}</div>}
-                    {(media[rm.name] || []).length > 0 && (
-                      <div className="grid grid-cols-6 gap-2 border-t border-line-2 px-4 py-2.5 max-md:grid-cols-4 max-sm:grid-cols-3">
-                        {(media[rm.name] || []).map((m) => <MediaTile key={m.id} m={m} onRemove={() => setMedia((p) => ({ ...p, [rm.name]: (p[rm.name] || []).filter((x) => x.id !== m.id) }))} />)}
+                        {/* a finished room is its band — its walls and floors only while there's something left */}
+                        {!finished && rm.surfaces.map((sf) => <DailyLine key={sf.name} jobId={jobId} room={rm.name} sf={sf} t={targets[keyOf(rm.name, sf.name)]} onSet={(v) => setFor(rm.name, sf, v)} />)}
+                        {pics.length > 0 && (
+                          <div className="grid grid-cols-6 gap-2 border-t border-line-2 px-4 py-2.5 max-md:grid-cols-4 max-sm:grid-cols-3 max-sm:px-3" data-daily-room-photos={rm.name}>
+                            {pics.map((m) => <MediaTile key={m.id} m={m} onRemove={() => setMedia((p) => ({ ...p, [rm.name]: (p[rm.name] || []).filter((x) => x.id !== m.id) }))} />)}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                )
-              })}
-              {doneRooms.length > 0 && <div className="border-t border-line-2 px-4 py-2.5 text-[0.8125rem] text-muted" data-daily-done-rooms><Check className="mr-1 inline h-3.5 w-3.5 text-ok-600" strokeWidth={3} />Finished rooms: {doneRooms.map((x) => x.name).join(', ')}</div>}
-              {!openRooms.length && !doneRooms.length && <div className="px-4 py-3 text-[0.875rem] text-muted">No walls or floors on this project yet.</div>}
+                    )
+                  })}
+                </section>
+              ))}
+              {!groups.length && <div className="px-4 py-3 text-[0.875rem] text-muted">No walls or floors on this project yet.</div>}
             </div>
           </section>
         )}

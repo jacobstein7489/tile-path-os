@@ -468,7 +468,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   )) : sub && <p className="mx-auto mt-3 max-w-[30rem] text-[0.9375rem] leading-relaxed text-ink-2" data-win-sub>{sub}</p>
   /* the white list: its own lines first (a meeting's), then who, when, where it stands, where, watching, the project */
   const list = [
-    chips || rows || null,
+    chips || rows ? <React.Fragment key="rows">{chips || rows}</React.Fragment> : null,
     (whoText || whoPick) ? (whoPick
       ? <WhoMenu key="who" pick={whoPick} trigger={<WinRow k="who" icon={<UserRound />} color={ROW_COLOR.who} label={whoLabel} value={whoBody} tap aria-label={`${whoLabel}${whoName ? `: ${whoName}` : ''} · change it`} title={whoName ? `${whoLabel}: ${whoName}` : whoLabel} data-who-pick />} />
       : <WinRow key="who" k="who" icon={<UserRound />} color={ROW_COLOR.who} label={whoLabel} value={whoBody} title={whoName ? `${whoLabel}: ${whoName}` : whoLabel} />) : null,
@@ -478,9 +478,9 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
             value={<span><span data-win-state>{state}</span>{(whenPick.onTime || whenPick.onSet) && whenPick.time && <span className="tnum" data-when-time> · {whenPick.time}</span>}</span>} />
         } />
       : <WinRow key="when" k="when" icon={<CalendarDays />} color={ROW_COLOR.when} label={stateLabel} tone={tone} value={<span data-win-state>{state}</span>} />) : null,
-    afterWhen || null,
+    afterWhen ? <React.Fragment key="afterWhen">{afterWhen}</React.Fragment> : null,
     extra ? <WinRow key="extra" k="extra" icon={<Repeat />} color={ROW_COLOR.repeat} label="Repeats" value={<span data-win-extra>{extra}</span>} /> : null,
-    statusPick || (status ? (
+    statusPick ? <React.Fragment key="statusPick">{statusPick}</React.Fragment> : (status ? (
       <WinRow key="status" k="status" color={ROW_COLOR.status} label="Status" tone={statusTone === 'quiet' ? undefined : statusTone} title="Where it stands"
         icon={statusIcon || (statusTone === 'warn' ? <Hourglass /> : statusTone === 'ok' ? <CircleCheck /> : statusTone === 'late' ? <CircleAlert /> : <CircleDot />)}
         value={<span className="min-w-0" data-win-status>{status}</span>} />

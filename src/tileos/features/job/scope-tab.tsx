@@ -23,7 +23,8 @@ import { methodOf, suggestMethod, methodsFor, kindOf } from '../takeoff'
 import { settingStatus } from '../setting'
 import { scopeLock, takesTile } from '../steps'
 import { surfaceFix } from './overview'
-import { Section, Empty, Group, Strip, GREEN, SHEET } from './kit'
+import { Section, Empty, Group, Strip, GREEN, SHEET, ProgBar } from './kit'
+import { lineWord, isGrouted, setLater } from '../progress'
 import { ScopeAreaAdder, AreaPicker, RoomMenu, RoomLines } from '../roomedit'
 import { estimateInto, stopEstimate } from '../bringin'
 import { ReadingCard } from '../readcard'
@@ -445,11 +446,21 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
           {fix && <Button size="sm" variant="primary" onClick={fix.run}>{fix.label}</Button>}
         </div>
       )}
-      {IN_FIELD.includes(job.stage) && x.sf ? (
-        <div className="mb-4 flex items-center gap-3 rounded-[0.75rem] bg-wash px-4 py-2.5">
-          <span className="text-[0.8125rem] font-semibold text-ink-2">Done</span>
-          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white"><span className={cn('block h-full rounded-full', surfacePct(x) >= 100 ? 'bg-ok-500' : 'bg-brand-500')} style={{ width: Math.max(3, surfacePct(x)) + '%' }} /></span>
-          <span className="text-[0.8125rem] font-semibold tnum text-ink">{surfacePct(x)}% · {Math.round(((x.sf || 0) * surfacePct(x)) / 100)} of {x.sf} SF</span>
+      {/* (Dec 2) installing: where it is — from the daily updates (nothing to tick here), the same small bar as the scope;
+          and the one thing set here: leave it for later (a niche waiting on its shelf — it doesn't hold the room up) */}
+      {IN_FIELD.includes(job.stage) ? (
+        <div className="mb-4 rounded-[0.75rem] bg-wash px-4 py-3" data-surface-progress={lineWord(x, takesTile(x.name)) || 'Not started'}>
+          <div className="flex items-center gap-3">
+            <span className="text-[0.84375rem] font-semibold text-ink-2">Where it is</span>
+            <ProgBar pct={surfacePct(x)} className="min-w-0 flex-1" />
+            <span className="text-[0.84375rem] font-semibold tnum text-ink">{lineWord(x, takesTile(x.name)) || 'Not started'}{x.sf && surfacePct(x) > 0 && surfacePct(x) < 100 ? <span className="font-normal text-muted"> · {Math.round((x.sf * surfacePct(x)) / 100)} of {x.sf} SF</span> : null}</span>
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.78125rem] text-muted">
+            <span>From the crew’s daily updates</span>
+            {takesTile(x.name) && !isGrouted(x) && !['client', 'accounting'].includes(s.role) && (
+              <button type="button" onClick={() => setLater(jobId, room, surface, !x.later)} className="font-semibold text-ink-2 hover:text-ink" data-surface-later-toggle={x.later ? 'on' : 'off'}>{x.later ? 'Not for later any more' : 'Leave it for later'}</button>
+            )}
+          </div>
         </div>
       ) : null}
       <fieldset disabled={!lock.canEdit} className="m-0 min-w-0 border-0 p-0">

@@ -19,6 +19,7 @@ import { stepsFor, siteOf } from './steps'
 import { REAL } from '@/tileos/lib/save'
 import { TODAY, MONDAY, addDays, md, dayShort, workday, shiftISO, shiftText, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
 import { sameWords } from './todokinds'
+import { TILED_PCT } from './progress'
 
 const S = () => useStore.getState()
 const me = () => meOf(S().role)
@@ -849,8 +850,13 @@ export function sendDailyUpdate(jobId: string, d: DailyInput) {
             const from = surfacePct(sf)
             if (it.to <= from) return null
             sf.pct = it.to
+            /* (Dec 2) the same marks the scope shows: the tile's in (Tiled, 85%), then the grout (Done) — and once the crew
+               is on it, it isn't left for later any more */
+            if (it.to >= TILED_PCT) sf.tiledOn ||= NOW
+            delete sf.later
             if (it.to >= 100) {
               sf.state = 'done'
+              sf.groutedOn ||= NOW
               finished++
             } else if (['ready', 'notstarted', 'working'].includes(sf.state)) sf.state = 'working'
             moved++
@@ -866,7 +872,8 @@ export function sendDailyUpdate(jobId: string, d: DailyInput) {
     recalc(s, jobId, touched)
     if (!s.diary[jobId]) s.diary[jobId] = []
     const issues = [d.blocked ? 'Something is blocking tomorrow' : '', d.shortage ? 'Short on material' : '', d.change ? 'Change asked on site' : ''].filter(Boolean)
-    s.diary[jobId].unshift({ id: 'd' + Date.now(), date: NOW, day: dayShort(TODAY), who: d.who, workers: d.workers, rooms: entryRooms, issues, tomorrow: d.tomorrow, gc: d.gc, note: d.note })
+    const entryId = 'd' + Date.now()
+    s.diary[jobId].unshift({ id: entryId, date: NOW, day: dayShort(TODAY), who: d.who, workers: d.workers, rooms: entryRooms, issues, tomorrow: d.tomorrow, gc: d.gc, note: d.note })
     addHist(s, jobId, {
       who: d.who, kind: 'field',
       title: `Daily update · ${moved ? `${moved} surface${moved > 1 ? 's' : ''} moved${finished ? `, ${finished} finished` : ''}` : 'no tile progress'}${media ? ` · ${media} photo${media > 1 ? 's' : ''}/video${media > 1 ? 's' : ''}` : ''}`,
@@ -875,7 +882,7 @@ export function sendDailyUpdate(jobId: string, d: DailyInput) {
     if (d.gc) addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: 'Progress report sent to the GC', detail: `${j?.name} · ${j?.pct ?? 0}% installed · ${media} photos` })
     if (d.blocked) newTask(s, { jobId, title: 'Tomorrow is blocked. Reported in the daily update', type: 'Field', owner: 'ys', for: ['site', 'pm'], state: 'now', due: 'Today', tone: 'bad', where: touched.join(', ') || undefined })
     if (d.shortage) newTask(s, { jobId, title: 'Material short. Reported in the daily update', type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: 'Today', tone: 'warn' })
-    s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent today’s update · ${j?.name}${moved ? ` · ${moved} surfaces moved` : ''}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' } })
+    s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent today’s update · ${j?.name}${moved ? ` · ${moved} surfaces moved` : ''}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' }, by: meOf(s.role), entry: entryId })
   }, d.gc ? 'Update sent. The room diaries, the office and the GC have it' : 'Update sent. The room diaries and the office have it')
 }
 
