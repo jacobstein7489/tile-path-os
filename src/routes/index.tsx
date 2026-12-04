@@ -1,5 +1,6 @@
 import * as React from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { PreviewDbNote } from "@/tileos/features/previewnote";
 
 /* Tile OS runs in the browser only: sign in, then the company's data comes from the database. */
 /* this is the real app: it never holds the preview's sample, not even before the database answers */
@@ -61,6 +62,8 @@ function Home() {
       <React.Suspense fallback={<div className="min-h-screen bg-canvas" />}>
         <Boot />
       </React.Suspense>
+      {/* only inside Lovable's preview: whose data it's showing */}
+      <PreviewDbNote />
     </div>
   );
 }
