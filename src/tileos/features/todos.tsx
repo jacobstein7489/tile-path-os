@@ -5,7 +5,7 @@
  * got. One more is added right at the bottom. */
 import * as React from 'react'
 import { Check, ListTodo, Plus, MoreHorizontal, Trash2, History, CalendarDays } from 'lucide-react'
-import { useStore, meOf, addHist, kindOfTask as histKind, NOW, clockNow } from '@/tileos/store'
+import { useStore, meOf, addHist, kindOfTask as histKind, NOW, clockNow, watchingOf } from '@/tileos/store'
 import { Modal, Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { Button, Avatar } from '@/tileos/components/ui/core'
 import { cn } from '@/tileos/lib/utils'
@@ -31,7 +31,7 @@ function tick(id: string, last: boolean) {
     ;(t.log ||= []).push({ date: NOW, time: clockNow(), who: me, text: 'Marked done' })
     if (t.jobId) addHist(s, t.jobId, { who: me, kind: histKind(t.type), title: `Done · ${t.title}` })
     /* whoever gave it or watches it hears it's done */
-    const hear = Array.from(new Set([t.by, t.owner, ...(t.also || []), ...(t.followers || [])].filter((p): p is PersonKey => !!p && p !== me)))
+    const hear = Array.from(new Set([t.owner, ...(t.also || []), ...watchingOf(t)].filter((p): p is PersonKey => !!p && p !== me)))
     if (hear.length) s.notices.unshift({ id: 'nt' + Date.now(), jobId: t.jobId, text: `Done · ${t.title} · ${PEOPLE[me]?.short || 'someone'}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'task', id: t.id }, for: hear })
   }, last ? 'All done!' : undefined, last ? { tone: 'done' } : undefined)
 }

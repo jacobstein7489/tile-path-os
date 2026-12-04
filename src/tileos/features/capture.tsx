@@ -341,7 +341,7 @@ export function addCaptured(items: CapItem[]) {
       newTask(st, base)
     })
     Object.entries(punchBy).forEach(([jid, lines]) => addHist(st, jid, { who: me, kind: 'field', title: lines.length === 1 ? `Touch-up: ${lines[0]}` : `Punch list: ${lines.length} touch-ups · ${lines.join('; ')}`.slice(0, 220) }))
-  }, `${items.length === 1 ? '1 thing' : `${items.length} things`} added`, { tone: 'done', sub: items.some((x) => x.who !== me) ? 'Each is on its person’s Today. You follow what’s someone else’s.' : 'They’re on your Today.' })
+  }, `${items.length === 1 ? '1 thing' : `${items.length} things`} added`, { tone: 'done', sub: items.some((x) => x.who !== me) ? 'Each is on its person’s Today. You’re watching what’s someone else’s.' : 'They’re on your Today.' })
 }
 
 /** a place said that isn't a project yet ("15 Blinky"): made a project — Getting ready, its client to fill in */
@@ -757,7 +757,7 @@ function CapRow({ it, me, team, onChange, onRemove }: { it: CapItem; me: PersonK
         ))}
         {it.at && <span className="text-[0.8125rem] font-medium text-ink-2" data-capture-at>{it.at}</span>}
         {forWho && it.kind === 'gc' && <span className="text-[0.75rem] text-muted" data-capture-for={forWho}>For {PEOPLE[forWho]?.short || forWho}</span>}
-        {it.who !== me && <span className="text-[0.75rem] text-muted">You follow it</span>}
+        {it.who !== me && <span className="text-[0.75rem] text-muted">You’re watching it</span>}
       </div>
       {it.note && <div className="mt-1.5 pl-1 text-[0.8125rem] leading-snug text-muted">{it.note}</div>}
       {/* a place that isn't a project yet: add it as one? (yes by default — it's said here, before anything happens) */}

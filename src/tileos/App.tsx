@@ -232,7 +232,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'myname': return <MyNameModal level={level} />
     case 'jobcontact': return <JobContactModal jobId={m.jobId} index={m.index} level={level} />
     case 'whowhat': return <WhoWhatModal level={level} first={m.first} />
-    case 'late': return <LateModal level={level} />
+    case 'late': return <LateModal level={level} midday={!!m.midday} />
     case 'notify': return <NotifyModal level={level} at={m.at} />
     case 'checkin': return <CheckInModal who={m.who} level={level} />
     case 'report': return <ReportModal who={m.who} days={m.days || 30} level={level} list={<TheirList who={m.who} />} />

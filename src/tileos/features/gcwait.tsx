@@ -15,7 +15,7 @@
  * the day he gave, or it's two days before we start and it's still not done (a week out: amber). */
 import * as React from 'react'
 import { Hourglass, Check, Copy, Send, ChevronLeft } from 'lucide-react'
-import { useStore, meOf, NOW, addHist, type Store } from '@/tileos/store'
+import { useStore, meOf, NOW, addHist, watchingOf, type Store } from '@/tileos/store'
 import { Button, Chip, TextArea } from '@/tileos/components/ui/core'
 import { DatePresets } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
@@ -209,7 +209,7 @@ export async function gcAnswered(id: string, o: { text: string; done?: boolean; 
       x.log.push({ date: NOW, who: me, text: o.passedTo ? `Sent to ${to}` : o.photos?.length ? 'Done. With a photo' : 'Done' })
       if (x.jobId) addHist(st, x.jobId, { who: me, kind: 'field', title: `Done · ${x.title}`, detail: [said && `The GC: “${said}”`, o.passedTo && `sent to ${to}`, o.photos?.length && `${o.photos.length === 1 ? 'a photo' : `${o.photos.length} photos`} of it`].filter(Boolean).join(' · ') || undefined })
       /* whoever follows it hears it's done */
-      const hear = Array.from(new Set([x.by, x.owner, ...(x.followers || [])].filter((p): p is PersonKey => !!p && p !== me)))
+      const hear = Array.from(new Set([x.owner, ...watchingOf(x)].filter((p): p is PersonKey => !!p && p !== me)))
       if (hear.length) st.notices.unshift({ id: 'nt' + Date.now(), jobId: x.jobId, text: `Done · ${x.title}${st.jobs[x.jobId] ? ` at ${st.jobs[x.jobId].name}` : ''} · ${PEOPLE[me]?.short || 'someone'}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'task', id: x.id }, for: hear })
       return
     }

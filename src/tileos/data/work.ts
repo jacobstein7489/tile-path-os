@@ -61,8 +61,11 @@ export interface Task {
    *  days go by with it still not done */
   checkIn?: { by: PersonKey; day: string; note?: string }
   result?: string
-  /** people who see it on their Following list and get told when it moves — the owner still does it */
+  /** (Dec 4) Watching: people who hear when it moves, and see it on their Today if it isn't done on its day — the owner
+   *  still does it. Whoever gave it or asked for it watches it too (followersOf), unless they stopped (unwatched) */
   followers?: PersonKey[]
+  /** (Dec 4) whoever gave it or asked for it and stopped watching it */
+  unwatched?: PersonKey[]
   /** someone else who can do it too (two people on an estimate step): it's on their Today as well, and whoever does it
    *  first closes it for both */
   also?: PersonKey[]

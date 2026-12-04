@@ -2,14 +2,17 @@
  * due; the server reads the company's to-dos, meetings and notices and sends each person's phones what's for them, once:
  *   - a to-do set for a time (5 PM), at that time: "Due now"
  *   - a meeting or walkthrough, 15 minutes before
- *   - on a work-day morning, once: what's still open from before (late), so nothing just sits there
- *   - right away: someone reminded you, gave you something urgent, needs something brought, or what you asked for is on
- *     the way or dropped off
+ *   - on a work-day morning, once: what's still open from before (late, or with no day and untouched for a week), so
+ *     nothing just sits there — and to the admin and whoever watches it, what's not being handled on someone else's
+ *     list (late the company's line of work days, moved twice, or no day for a week)
+ *   - at 1 PM on a work day, once: what's still open today that its person hasn't touched today
+ *   - everything that lands in someone's Inbox, right away (an update for them or for everyone, not their own)
+ *   - right away: someone reminded you
  *   - the crew list at its time (6 PM unless it was changed), to whoever sends it, until it's sent
  *   - at 5 PM, the daily updates still not sent for the jobs being worked that day
  * And one email, by itself: last night's crew list again at 7 AM on the day it's for (crewMorningMail).
- * Only the person it's for (and anyone it's shared with), never everyone watching it. What was sent is kept, so a thing
- * is never sent twice. Everything about the person's day is in their own time zone (the phone says which). */
+ * A to-do's own reminders go to the person it's for (and anyone it's shared with); whoever watches it hears in the
+ * morning once it's not being handled. What was sent is kept, so a thing is never sent twice. Everything about the person's day is in their own time zone (the phone says which). */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { newVapidKeys, sendPush, type VapidKeys, type PushTarget } from "./webpush";
 import { mailConfigured, send } from "./mail.server";
@@ -102,7 +105,9 @@ export function minOf(t?: string): number | null {
 const clock = (min: number) => `${((Math.floor(min / 60) + 11) % 12) + 1}${min % 60 ? ":" + pad(min % 60) : ""} ${min >= 720 ? "PM" : "AM"}`;
 
 /* ---------------- what's due for one person, now ---------------- */
-type Task = { id: string; jobId?: string; title: string; owner: string; also?: string[]; state: string; due?: string; at?: string; repeatAt?: string; step?: string; hold?: boolean; paused?: boolean; nudge?: { by: string; at: string; day?: string }; log?: { date: string; time?: string; text: string }[] };
+type Task = { id: string; jobId?: string; title: string; owner: string; also?: string[]; state: string; due?: string; at?: string; repeatAt?: string; step?: string; hold?: boolean; paused?: boolean; urgent?: boolean; nudge?: { by: string; at: string; day?: string }; log?: { date: string; time?: string; text: string; who?: string }[];
+  /** (Dec 4) who's watching it (whoever gave it or asked for it is too), how late it went before it was moved, how often it was moved after that, and when the admin last checked in on it */
+  followers?: string[]; unwatched?: string[]; givenBy?: string; by?: string; lateFrom?: string; rolls?: number; checkIn?: { by: string; day: string } };
 const MON_NAME = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "Nov 24": how the app writes a day on a to-do's lines */
 const mdOf = (iso: string) => `${MON_NAME[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}`;
@@ -113,7 +118,7 @@ const setAfter = (t: Task, day: string, time: number) => {
   return at != null && at > time;
 };
 type Meeting = { id: string; jobId?: string; title: string; date: string; start: number; people?: string[]; where?: string; done?: boolean };
-type Notice = { id: string; jobId?: string; text: string; unread?: boolean; open?: { t: string; [k: string]: any }; for?: string[] };
+type Notice = { id: string; jobId?: string; text: string; unread?: boolean; open?: { t: string; [k: string]: any }; for?: string[]; by?: string; kind?: string };
 /** a record and when it was saved: its day (where the person is) and the moment */
 export type Rec<T> = { data: T; saved: string; at?: number };
 /* what someone sent you that can't wait: said the way a phone shows it, a title and a line under it */
@@ -128,8 +133,42 @@ const NOTICE_PUSH: [RegExp, (m: RegExpMatchArray) => { title: string; body: stri
   /* the admin's Remind on a line that has no reminder of its own (the crew list, the daily updates, a step…) */
   [/^(.+?) reminded you: (.+)$/, (m) => ({ title: `${m[1]} reminded you`, body: m[2] })],
 ];
+/** (Dec 4) any update in the Inbox, said the way a phone shows it — the ones above, the app's other updates (a to-do
+ *  finished, a daily update, tomorrow's crews…), and anything else: its first words on top, the rest under them */
+export function sayNotice(text: string): { title: string; body: string } {
+  const t = String(text || "").trim();
+  for (const [re, say] of NOTICE_PUSH) { const m = t.match(re); if (m) return say(m); }
+  let m: RegExpMatchArray | null;
+  if ((m = t.match(/^Done · (.+?)(?: · “(.+)”)? · ([^·]+)$/))) return { title: `${m[3].trim()} finished`, body: m[2] ? `${m[1]} · “${m[2]}”` : m[1] };
+  if ((m = t.match(/^(.+?) sent (?:\S+’s|the daily) update(?: · (.+))?$/))) return { title: `${m[1]} sent the daily update`, body: (m[2] || "").replace(/ · (\d+) surfaces moved$/, (_x, n) => ` · ${n} ${Number(n) === 1 ? "wall or floor" : "walls and floors"} moved`) };
+  if ((m = t.match(/^Crews (.+?), from ([^:]+): (.*)$/))) return { title: `Crews ${m[1]} · from ${m[2].trim()}`, body: m[3] };
+  if ((m = t.match(/^Deleted · (.+?) · by (.+)$/))) return { title: `${m[2]} deleted a to-do`, body: m[1] };
+  if ((m = t.match(/^(.+?) needs you to pick up (.+)$/))) return { title: `${m[1]} needs you to pick up`, body: m[2] };
+  const cut = t.search(/: | · /);
+  return cut > 0 ? { title: t.slice(0, cut), body: t.slice(cut + (t[cut] === ":" ? 2 : 3)) } : { title: "Tile OS", body: t };
+}
+/** (Dec 4) what's in someone's Inbox, the same as the app's: an update for them, or for everyone — never one they did
+ *  themselves, never the background (a client added, an import), the books only money; the crews and a client's login
+ *  have no Inbox */
+const BACKGROUND = / added as a client$| imported from /;
+export function inboxHas(n: Notice, person: string, role?: string): boolean {
+  if (role === "crew" || role === "client") return false;
+  if (n.for && !n.for.includes(person)) return false;
+  if (BACKGROUND.test(String(n.text || ""))) return false;
+  if (n.by && n.by === person) return false;
+  if (role === "accounting" && n.kind !== "money") return false;
+  return true;
+}
+/** when an update was made: its id carries the moment ("nd1764851234567", "nm" + the moment in base 36) — else nothing */
+export function bornAt(id: string): number | undefined {
+  const dec = String(id || "").match(/(\d{13})/);
+  if (dec) return Number(dec[1]);
+  const b36 = String(id || "").match(/^[a-z]{1,3}([0-9a-z]{8})$/);
+  const v = b36 ? parseInt(b36[1], 36) : NaN;
+  return v > 1.6e12 && v < 4.2e12 ? v : undefined;
+}
 /** every thing for this person at this minute (in their time zone), each with the tag it's sent under once */
-export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], jobName: (id?: string) => string, now: { day: string; min: number }, more: { notices?: Rec<Notice>[]; nameOf?: (k: string) => string; nowMs?: number; /** each one's login (the admin gets the team's late things in the morning) */ roleOf?: (k: string) => string | undefined } = {}): PushMessage[] {
+export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], jobName: (id?: string) => string, now: { day: string; min: number }, more: { notices?: Rec<Notice>[]; nameOf?: (k: string) => string; nowMs?: number; /** each one's login (the admin gets the team's late things in the morning) */ roleOf?: (k: string) => string | undefined; /** (Dec 4) work days late before something counts as not being handled (Settings → Company rules; 2) */ line?: number; /** (Dec 4) the reminders turned off (Settings → Automations) */ quiet?: boolean } = {}): PushMessage[] {
   const out: PushMessage[] = [];
   const mine = (t: Task) => t.state === "now" && !t.hold && !t.paused && (t.owner === person || !!t.also?.includes(person));
   const where = (id?: string) => { const n = jobName(id); return n ? ` · ${n}` : ""; };
@@ -162,49 +201,87 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
     const who = more.nameOf?.(by) || "Someone";
     out.push({ title: `${who} reminded you`, body: ts.length === 1 ? `${ts[0].title}${where(ts[0].jobId)}` : `${ts.length} things · ${ts.slice(0, 2).map((t) => t.title).join(" · ")}${ts.length > 2 ? " · and more" : ""}`, tag: `r:${person}:${k}`, open: ts.length === 1 ? { t: "task", id: ts[0].id } : { t: "late" } });
   }
-  /* urgent for you, something to bring, on the way, dropped off: right away (only what came in the last few minutes) */
+  /* (Dec 4) everything that lands in their Inbox, right away: what came in the last few minutes (by when it was made —
+     an update only marked read or unread later isn't new), once */
+  const myRole = more.roleOf?.(person);
   for (const { data: n, at } of more.notices || []) {
-    if (!n?.for?.includes(person) || n.unread === false || !at || nowMs - at > 20 * 60e3) continue;
-    for (const [re, say] of NOTICE_PUSH) {
-      const m = String(n.text || "").match(re);
-      if (!m) continue;
-      out.push({ ...say(m), tag: `n:${person}:${n.id}`, open: n.open?.t ? { ...n.open } : undefined });
-      break;
-    }
+    if (!n || !inboxHas(n, person, myRole)) continue;
+    const born = bornAt(n.id);
+    const when = born ?? (n.unread === false ? undefined : at);
+    if (!when || nowMs - when > 20 * 60e3 || when - nowMs > 5 * 60e3) continue;
+    out.push({ ...sayNotice(n.text), tag: `n:${person}:${n.id}`, open: n.open?.t ? { ...n.open } : { t: "inbox" } });
   }
-  /* a work-day morning (7:30 to 11), once: what's still open from before */
-  if (dow(now.day) >= 1 && dow(now.day) <= 5 && now.min >= 450 && now.min < 660) {
-    /* the latest first: what's been waiting longest is what matters most */
-    const late = tasks
-      .map(({ data: t, saved }) => ({ t, day: dueDay(t.due, saved) || "9999" }))
-      .filter(({ t, day }) => mine(t) && t.owner === person && !t.step && day < now.day)
+  /* (Dec 4) the reminders for what isn't moving — every work day, each once:
+       7:30 (until 11)  each person: what's late, and what's sat with no day for a week ("still open from before")
+                        the admin and whoever watches it: what's not being handled on someone else's list
+       1 PM (until 3)   each person: what's still open today that they haven't touched today */
+  const workDay = dow(now.day) >= 1 && dow(now.day) <= 5;
+  const line = more.line && more.line > 0 ? more.line : 2;
+  const titles = (ts: Task[]) => ts.slice(0, 3).map((t) => t.title).join(" · ") + (ts.length > 3 ? ` · and ${ts.length - 3} more` : "");
+  if (workDay && !more.quiet && now.min >= 450 && now.min < 660) {
+    /* the oldest first: what's been waiting longest is what matters most */
+    const old = tasks
+      .map(({ data: t, saved }) => ({ t, day: dueDay(t.due, saved) || "9999", sat: sittingFor(t, saved, now.day) }))
+      .filter(({ t, day, sat }) => mine(t) && t.owner === person && !t.step && (day < now.day || sat >= SITTING))
       .sort((a, b) => a.day.localeCompare(b.day))
       .map((x) => x.t);
-    if (late.length) out.push({ title: late.length === 1 ? "Still open from before" : `${late.length} still open from before`, body: late.slice(0, 3).map((t) => t.title).join(" · ") + (late.length > 3 ? ` · and ${late.length - 3} more` : ""), tag: `l:${person}:${now.day}`, open: { t: "late" } });
-    /* the admin, the same morning, once: how much is late on each one's list (the same count as their own morning
-       message), the most first — "The team · 5 late" / "Yakov 3 · Back office 2". Tap it: Team report */
+    if (old.length) out.push({ title: old.length === 1 ? "Still open from before" : `${old.length} still open from before`, body: titles(old), tag: `l:${person}:${now.day}`, open: { t: "late" } });
+    /* not being handled: on someone else's list (one of ours, not an installer or a client), late the company's line
+       of work days or more, moved to a later day twice, or with no day and nothing done on it for a week — and not
+       checked in on lately. The admin gets all of them; anyone else what they're watching (gave it, asked for it,
+       watch it) */
     const role = more.roleOf?.(person);
-    if (role === "owner" || role === "pm") {
-      const by = new Map<string, number>();
-      for (const { data: t, saved } of tasks) {
-        if (t.state !== "now" || t.hold || t.paused || t.step || !t.owner || t.owner === person) continue;
-        const r = more.roleOf?.(t.owner);
-        /* the people inside (not the installers, not a client, nobody switched off) */
-        if (!r || r === "crew" || r === "client") continue;
-        if ((dueDay(t.due, saved) || "9999") >= now.day) continue;
-        by.set(t.owner, (by.get(t.owner) || 0) + 1);
-      }
-      const list = [...by.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-      const all = list.reduce((n, [, k]) => n + k, 0);
-      if (all) out.push({ title: `The team · ${all} late`, body: list.slice(0, 4).map(([k, n]) => `${more.nameOf?.(k) || "Someone"} ${n}`).join(" · ") + (list.length > 4 ? ` · and ${list.length - 4} more` : ""), tag: `tl:${person}:${now.day}`, open: { t: "team" } });
+    const admin = role === "owner" || role === "pm";
+    const why = new Map<Task, string>();
+    for (const { data: t, saved } of tasks) {
+      if (t.state !== "now" || t.hold || t.paused || t.step || !t.owner || t.owner === person || t.also?.includes(person)) continue;
+      const r = more.roleOf?.(t.owner);
+      if (!r || r === "crew" || r === "client") continue;
+      if (!admin && !watchersOf(t).includes(person)) continue;
+      if (t.checkIn && workdays(t.checkIn.day, now.day) < line) continue;
+      const set = t.lateFrom || dueDay(t.due, saved);
+      const late = set ? workdays(set, now.day) : 0;
+      const sat = sittingFor(t, saved, now.day);
+      const w = late >= line ? `${late} work days late` : (t.rolls || 0) >= 2 && set && set <= now.day ? `moved ${t.rolls} times` : sat >= SITTING ? "no day, not touched in a week" : "";
+      if (w) why.set(t, w);
     }
+    const list = [...why.keys()].sort((a, b) => (more.nameOf?.(a.owner) || a.owner).localeCompare(more.nameOf?.(b.owner) || b.owner));
+    if (list.length) {
+      const body = list.slice(0, 3).map((t) => `${more.nameOf?.(t.owner) || "Someone"}: ${t.title} (${why.get(t)})`).join(" · ") + (list.length > 3 ? ` · and ${list.length - 3} more` : "");
+      out.push({ title: list.length === 1 ? "Not being handled" : `${list.length} not being handled`, body, tag: `nh:${person}:${now.day}`, open: list.length === 1 ? { t: "task", id: list[0].id } : admin ? { t: "late" } : { t: "today" } });
+    }
+  }
+  if (workDay && !more.quiet && now.min >= 780 && now.min < 900) {
+    /* still open today (or from before), not set for a time (that has its own "Due now"), and not touched today by
+       the one who has it */
+    const open = tasks
+      .map(({ data: t, saved }) => ({ t, day: t.urgent ? now.day : dueDay(t.due, saved) }))
+      .filter(({ t, day }) => mine(t) && !t.step && !!day && day <= now.day && minOf(t.at || t.repeatAt) == null && !touchedOn(t, person, now.day))
+      .sort((a, b) => Number(!!b.t.urgent) - Number(!!a.t.urgent) || (a.day || "").localeCompare(b.day || ""))
+      .map((x) => x.t);
+    if (open.length) out.push({ title: open.length === 1 ? "Still open today" : `${open.length} still open today`, body: titles(open), tag: `m:${person}:${now.day}`, open: open.length === 1 ? { t: "task", id: open[0].id } : { t: "today" } });
   }
   return out;
 }
+/** work days after one day up to another (Saturdays and Sundays don't count) — how late something is */
+export const workdays = (a: string, b: string) => { if (!a || !b || b <= a) return 0; let n = 0; for (let d = addDays(a, 1); d <= b; d = addDays(d, 1)) if (dow(d) !== 0 && dow(d) !== 6) n++; return n; };
+/** a to-do with no day this many work days with nothing done on it is "sitting" */
+const SITTING = 5;
+/** everyone watching a to-do — whoever gave it or asked for it too — but not whoever has it */
+export const watchersOf = (t: Task) => Array.from(new Set([...(t.followers || []), t.givenBy, t.by].filter((p): p is string => !!p && p !== "system" && p !== t.owner && !t.also?.includes(p) && !t.unwatched?.includes(p))));
+/** a to-do with no day: how many work days since anything was done on it (its last line); with a day: 0 */
+export function sittingFor(t: Task, saved: string, today: string): number {
+  if (t.state !== "now" || dueDay(t.due, saved) || t.urgent) return 0;
+  const days = (t.log || []).filter((l) => l.who !== "system" || /^Created/.test(l.text)).map((l) => dueDay(l.date, today)).filter((d): d is string => !!d && d <= today);
+  const last = days.sort().pop();
+  return last ? workdays(last, today) : 0;
+}
+/** something done on it that day by whoever has it (not only its words written down for them) */
+const touchedOn = (t: Task, person: string, day: string) => (t.log || []).some((l) => l.who === person && dueDay(l.date, day) === day && !/^Created\b/.test(l.text));
 
 /* ---------------- the crew list: at its time, to whoever sends it ---------------- */
 type CrewJob = { stage?: string; hold?: unknown; kind?: string; onSite?: { day?: string }; crewPlan?: { day?: string } };
-export type CrewRules = { crewAt?: number; autoOff?: string[]; autoWho?: Record<string, string> };
+export type CrewRules = { crewAt?: number; autoOff?: string[]; autoWho?: Record<string, string>; /** (Dec 4) work days late before the admin checks in */ checkInDays?: number };
 const DAY_NAME = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 /** the next work day after this one (Friday, Saturday, Sunday: Monday) */
 const nextWorkDay = (iso: string) => { let d = addDays(iso, 1); while (dow(d) === 0 || dow(d) === 6) d = addDays(d, 1); return d; };
@@ -411,7 +488,7 @@ export async function remindNow(): Promise<{ ok: boolean; sent: number; due: num
     const tasks = rows.filter((r) => r.collection === "tasks").map((r) => ({ data: r.data as Task, saved: localAt(tz, new Date(r.updated_at)).day }));
     const meetings = rows.filter((r) => r.collection === "events").map((r) => r.data as Meeting);
     const notices = rows.filter((r) => r.collection === "notices").map((r) => ({ data: r.data as Notice, saved: "", at: Date.parse(r.updated_at) }));
-    const list = dueFor(person, tasks, meetings, jobName, now, { notices, nameOf, nowMs, roleOf });
+    const list = dueFor(person, tasks, meetings, jobName, now, { notices, nameOf, nowMs, roleOf, line: Number(rules.checkInDays) || 2, quiet: (rules.autoOff || []).includes("late") });
     const crew = crewDue(person, now, { rules, jobs: jobList, roleOf });
     if (crew) list.push(crew);
     /* (the updates are read only in the 5 PM window, and only the jobs being worked) */

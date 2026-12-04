@@ -195,9 +195,13 @@ interface Actions {
 
 export type Store = Data & UI & Actions
 
+/** (Dec 4) everyone watching a to-do: whoever asked to, and whoever gave it or asked for it (unless they stopped) —
+ *  never whoever does it */
+export const watchingOf = (t: Pick<Task, 'followers' | 'givenBy' | 'by' | 'owner' | 'also' | 'unwatched'>): PersonKey[] =>
+  Array.from(new Set([...(t.followers || []), t.givenBy, t.by].filter((p): p is PersonKey => !!p && p !== ('system' as PersonKey)))).filter((p) => p !== t.owner && !t.also?.includes(p) && !t.unwatched?.includes(p))
 /** (Dec 1) everyone on a to-do: whose it is, who shares or watches it, who asked for it, gave it or made it */
-export function involvedIn(t: Pick<Task, 'owner' | 'also' | 'followers' | 'by' | 'givenBy' | 'log'>): PersonKey[] {
-  return Array.from(new Set([t.owner, ...(t.also || []), ...(t.followers || []), t.by, t.givenBy, t.log?.[0]?.who].filter((p): p is PersonKey => !!p && p !== ('system' as PersonKey))))
+export function involvedIn(t: Pick<Task, 'owner' | 'also' | 'followers' | 'by' | 'givenBy' | 'log' | 'unwatched'>): PersonKey[] {
+  return Array.from(new Set([t.owner, ...(t.also || []), ...(t.followers || []), t.by, t.givenBy, t.log?.[0]?.who].filter((p): p is PersonKey => !!p && p !== ('system' as PersonKey) && (p === t.owner || !t.unwatched?.includes(p)))))
 }
 /** the next check with the GC after hearing from him: the day he said, else three work days on — every work day in
  *  the last week before it's needed (the same as gcwait's nextAsk) */
@@ -576,7 +580,7 @@ export const useStore = create<Store>()(
         ;(t.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(s.role), text: result ? `Done · ${result}` : 'Marked done' })
         if (t.jobId) addHist(s, t.jobId, { who: meOf(s.role), kind: kindOfTask(t.type), title: `Done · ${t.title}`, detail: result })
         /* a request from the site: whoever asked hears it's there, in their inbox */
-        const hear = Array.from(new Set([t.by, t.owner, ...(t.also || []), ...(t.followers || [])].filter((p): p is PersonKey => !!p && p !== meOf(s.role))))
+        const hear = Array.from(new Set([t.owner, ...(t.also || []), ...watchingOf(t)].filter((p): p is PersonKey => !!p && p !== meOf(s.role))))
         if (hear.length) s.notices.unshift({ id: 'nt' + Date.now(), jobId: t.jobId, text: isRequest(t) ? `Dropped off · ${t.req?.what || t.title.replace(/^(Get to the site|Short on site) · /, '')}${s.jobs[t.jobId] ? ` at ${s.jobs[t.jobId].name}` : ''} · ${PEOPLE[meOf(s.role)]?.short || 'someone'}` : `Done · ${t.title}${result ? ` · “${result}”` : ''} · ${PEOPLE[meOf(s.role)]?.short || 'someone'}`, when: 'Just now', kind: isRequest(t) ? 'material' : 'field', unread: true, open: { t: 'task', id: t.id }, for: hear })
         if (t.repeat) repeatTask(s, t)
       }, get().tasks.find((x) => x.id === id)?.repeat ? 'Done. The next one is on tomorrow’s list' : isRequest(get().tasks.find((x) => x.id === id)) ? 'Dropped off!' : 'Done!', { tone: 'done', sub: get().tasks.find((x) => x.id === id)?.title }),
@@ -689,7 +693,7 @@ export const useStore = create<Store>()(
         if (p.urgent && other) s.notices.unshift({ id: 'nu' + Date.now(), jobId: p.jobId || undefined, text: `Urgent from ${PEOPLE[me]?.short || 'the office'}: ${p.title}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'task', id }, for: [p.owner as PersonKey] })
         /* (Dec 1) given to someone else (not urgent): they hear too — on their phone, and under the bell */
         else if (other) s.notices.unshift({ id: 'ng' + Date.now(), jobId: p.jobId || undefined, text: `New from ${PEOPLE[me]?.short || 'the office'}: ${p.title}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'task', id }, for: [p.owner as PersonKey, ...((p.also || []) as PersonKey[]).filter((x) => x !== me)] })
-      }, p.urgent ? 'Urgent. On top of the list' : other ? `On ${PEOPLE[p.owner as PersonKey]?.short || 'their'}’s list` : 'Task added', p.urgent && other ? { to: [{ who: p.owner as PersonKey, what: p.title }], sub: `On top of ${PEOPLE[p.owner as PersonKey]?.short || 'their'}’s Today, in red, until it’s done.` } : other && (p.by === me || (p.followers || []).includes(me)) ? { sub: 'You follow it: it’s under your Waiting on others, and on your Today the day it’s due.' } : undefined)
+      }, p.urgent ? 'Urgent. On top of the list' : other ? `On ${PEOPLE[p.owner as PersonKey]?.short || 'their'}’s list` : 'Task added', p.urgent && other ? { to: [{ who: p.owner as PersonKey, what: p.title }], sub: `On top of ${PEOPLE[p.owner as PersonKey]?.short || 'their'}’s Today, in red, until it’s done.` } : other && (p.by === me || (p.followers || []).includes(me)) ? { sub: 'You’re watching it: you hear when it moves, and if it isn’t done on its day, it’s on your Today.' } : undefined)
     },
   })),
 )

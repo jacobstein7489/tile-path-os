@@ -6,14 +6,15 @@
  * whose time came can be put off a little ("Remind me in 10 minutes"). With the app closed the phone's notifications
  * say the same (lib/remind.server). */
 import * as React from 'react'
-import { ChevronRight, CalendarDays, BellRing, AlarmClock, ChevronDown, HardHat, ClipboardList, Megaphone, Repeat, MessageSquare } from 'lucide-react'
+import { ChevronRight, CalendarDays, BellRing, AlarmClock, ChevronDown, HardHat, ClipboardList, Megaphone, Repeat, MessageSquare, Inbox } from 'lucide-react'
 import { useStore, meOf, NOW, type Store } from '@/tileos/store'
 import { Button, Avatar } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { REAL } from '@/tileos/lib/save'
 import { cn } from '@/tileos/lib/utils'
-import type { Task } from '@/tileos/data/work'
+import type { Task, Notice } from '@/tileos/data/work'
+import { updatesFor, readNotice, summaryOf, readUpdate } from './inbox'
 import { TODAY, TOMORROW, labelFromIso, isoFromLabel, dow, md } from '@/tileos/lib/today'
 import { isGcWait, toldGc, askLabel } from './gcwait'
 import { timeLabel, parseTime, type CalEvent } from '@/tileos/data/calendar'
@@ -41,6 +42,19 @@ const nudgedSteps = (s: Store) => { const me = meOf(s.role); return stepTodos(s,
 /** (Dec 1) a note someone else wrote on a to-do I'm on (mine, shared, watched, asked for, given) — once each note */
 const notesNow = (s: Store) => { const me = meOf(s.role); return s.tasks.map((t) => ({ t, l: noteForMe(t, me) })).filter((x): x is { t: Task; l: NonNullable<ReturnType<typeof noteForMe>> } => !!x.l) }
 const noteTag = (t: Task, at?: string) => `note:${t.id}:${at || ''}`
+/** (Dec 4) a new update in my Inbox (a to-do finished, a daily update, tomorrow's crews, a change approved…): it pops up
+ *  too — made in the last day (one that only arrives late, from a phone with no signal, isn't news any more) */
+const updTag = (n: Notice) => `upd:${n.id}`
+/** when an update was made: its id carries the moment */
+const bornOf = (id: string): number | undefined => {
+  const dec = id.match(/(\d{13})/)
+  if (dec) return Number(dec[1])
+  const b36 = id.match(/^[a-z]{1,3}([0-9a-z]{8})$/)
+  const v = b36 ? parseInt(b36[1], 36) : NaN
+  return v > 1.6e12 && v < 4.2e12 ? v : undefined
+}
+const updatesNow = (s: Store) => updatesFor(s).filter((n) => n.unread && Date.now() - (bornOf(n.id) ?? 0) < 864e5)
+const updInitKey = (s: Store) => `tileos-seen-upd:${REAL.email || 'preview'}:${meOf(s.role)}`
 /** meetings someone else put me in, or moved */
 const meetingsNow = (s: Store) => { const me = meOf(s.role); return s.events.filter((e) => e.people.includes(me) && e.by && e.by !== me && e.date >= TODAY) }
 /* ---- a to-do's time has come, a meeting is about to start ---- */
@@ -112,9 +126,14 @@ export function IncomingWatcher() {
       const k = keyOf(s)
       let seen = read(k)
       const me = meOf(s.role)
-      const now = [...mineNow(s).map((t) => tag(t, me)), ...meetingsNow(s).map(evTag), ...nudgedSteps(s).map((x) => stepTag(x.job, x.step, x.n!.at)), ...notesNow(s).map((x) => noteTag(x.t, x.l.at))]
+      const upd = updatesNow(s).map(updTag)
+      const now = [...mineNow(s).map((t) => tag(t, me)), ...meetingsNow(s).map(evTag), ...nudgedSteps(s).map((x) => stepTag(x.job, x.step, x.n!.at)), ...notesNow(s).map((x) => noteTag(x.t, x.l.at)), ...upd]
       /* the first time on this computer: what's already there isn't "new" (a to-do whose time came still is) */
       if (!seen) { write(k, now); seen = now }
+      /* (Dec 4) the Inbox's updates pop up from now on — the ones already in it when this came aren't new */
+      let updInit = false
+      try { updInit = !!localStorage.getItem(updInitKey(s)) } catch { /* private window */ }
+      if (!updInit) { seen = Array.from(new Set([...seen, ...upd])); write(k, seen); try { localStorage.setItem(updInitKey(s), '1') } catch { /* private window */ } }
       const later = readLater(s)
       const due = dueNow(s).keys.filter((x) => !((later[x] || 0) > Date.now()))
       const fresh = [...now, ...due].filter((x) => !seen!.includes(x))
@@ -126,7 +145,7 @@ export function IncomingWatcher() {
     const every = setInterval(check, 30 * 1000)
     const back = () => { if (document.visibilityState === 'visible') setTimeout(check, 600) }
     document.addEventListener('visibilitychange', back)
-    const off = useStore.subscribe((s, prev) => { if (s.tasks !== prev.tasks || s.events !== prev.events || s.stepRecs !== prev.stepRecs || s.role !== prev.role || (prev.modals.length && !s.modals.length)) check() })
+    const off = useStore.subscribe((s, prev) => { if (s.tasks !== prev.tasks || s.events !== prev.events || s.stepRecs !== prev.stepRecs || s.notices !== prev.notices || s.role !== prev.role || (prev.modals.length && !s.modals.length)) check() })
     return () => { clearInterval(every); document.removeEventListener('visibilitychange', back); off() }
   }, [])
   return null
@@ -161,6 +180,8 @@ export function IncomingModal({ keys, level }: { keys: string[]; level: number }
   const steps = nudgedSteps(s).filter((x) => keys.includes(stepTag(x.job, x.step, x.n!.at)))
   /* notes someone else wrote on to-dos I'm on */
   const notes = notesNow(s).filter((x) => keys.includes(noteTag(x.t, x.l.at)))
+  /* (Dec 4) new updates in my Inbox */
+  const upds = updatesFor(s).filter((n) => keys.includes(updTag(n)))
   /* read here: seen (the list stops saying New / Not seen yet, Note from…) */
   const seenIds = () => [...list.map((t) => t.id), ...notes.map((x) => x.t.id)]
   const done = () => { markSeen(keys); markTaskSeen(seenIds()); s.close() }
@@ -216,6 +237,13 @@ export function IncomingModal({ keys, level }: { keys: string[]; level: number }
     ...notes.map(({ t, l }): Row => ({ key: noteTag(t, l.at), who: l.who, icon: <MessageSquare />, title: l.text, why: `Note from ${short(l.who)}`, job: [t.short || t.title, s.jobs[t.jobId]?.name].filter(Boolean).join(' · '), right: { text: l.date === NOW ? l.time || 'Today' : l.date }, open: go(() => s.open({ t: 'task', id: t.id })) })),
     ...meets.map((e): Row => ({ key: e.id, who: e.by, icon: <CalendarDays />, title: e.title, why: `${e.kind === 'walkthrough' ? 'Walkthrough' : 'Meeting'}${e.by && e.by !== me ? ` · set by ${short(e.by)}` : ''}`, right: { text: e.date === TODAY ? timeLabel(e.start) : `${labelFromIso(e.date)} ${timeLabel(e.start)}` }, job: e.jobId ? s.jobs[e.jobId]?.name : undefined, open: go(() => s.open({ t: 'event', id: e.id })) })),
     ...steps.map(({ job, step, n: nu }): Row => ({ key: `${job.id}:${step.key}`, who: nu?.by, icon: <BellRing />, title: step.short || step.label, why: `${short(nu?.by)} reminded you`, right: step.due ? (step.due < TODAY ? { text: md(step.due), late: true } : { text: labelFromIso(step.due) }) : undefined, job: job.name, open: go(() => openStep(job.id, step.key)) })),
+    /* (Dec 4) an update in my Inbox: who did it (their circle), what, in the Inbox's own words; tap it: what it's about
+       (or the Inbox) — and it's read */
+    ...upds.map((n): Row => {
+      const job = n.jobId ? s.jobs[n.jobId]?.name : undefined
+      const v = readNotice(n, job)
+      return { key: updTag(n), who: v.who, icon: <Inbox />, title: summaryOf(n, v), why: 'In your Inbox', job, open: go(() => { readUpdate(n.id); if (n.open?.t) s.open(n.open as any); else s.go({ page: 'inbox' }) }) }
+    }),
   ]
   const notify = useNotifyState()
   if (!rows.length) return null

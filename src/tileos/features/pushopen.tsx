@@ -21,6 +21,8 @@ export function openFromPush(o: Open) {
     if (!there || m.t === 'today') { s.go({ page: 'today' }); return }
     /* the team's late things (the admin's morning): Team report */
     if (m.t === 'team') { s.go({ page: 'team' }); return }
+    /* (Dec 4) an update in the Inbox */
+    if (m.t === 'inbox') { s.go({ page: 'inbox' }); return }
     s.open(m as any)
   }
   go()

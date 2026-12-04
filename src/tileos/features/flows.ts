@@ -332,7 +332,7 @@ export function award(jobId: string, o: { rev: string; amount: number; depositPc
       s.money.unshift({ id: 'cpo-' + jobId, jobId, kind: 'custpo', title: 'Client PO / contract', amount: null, step: 0, state: 'waiting', due: 'Requested today', note: 'Company rule: their PO before the first bill.', log: [L('office', 'Requested from the client')], action: 'Mark received' })
       newTask(s, { jobId, title: `Get the client’s PO for ${j.name}`, type: 'Setup', owner: 'office', for: ['office'], watch: ['accounting'], state: 'waiting', waitingOn: 'Client', followUp: 'Fri', tone: 'warn', where: 'Contract', detail: 'The client sends their PO before the first bill · company rule. Follow up until it comes; when it does, file it with the project’s billing. That closes this, and billing can start.', action: { label: 'The PO came · file it', kind: 'money:cpo-' + jobId }, log: [L('system', 'Created at award. The client gives a PO')] })
     }
-    s.notices.unshift({ id: 'nw' + Date.now(), jobId, text: `Awarded · ${j.name}. Every department notified`, when: 'Just now', kind: 'pricing', unread: true, open: { t: 'job', id: jobId, tab: 'ready' } })
+    s.notices.unshift({ id: 'nw' + Date.now(), jobId, text: `Awarded · ${j.name}. Every department notified`, by: me(), when: 'Just now', kind: 'pricing', unread: true, open: { t: 'job', id: jobId, tab: 'ready' } })
     addHist(s, jobId, { who: me(), kind: 'pricing', title: `Awarded on ${o.rev} · ${fmtMoney(o.amount)}`, detail: `Start window ${o.start}. Deposit, setup, materials and scheduling notified.` })
   }, `${j0.name} is a project now`, {
     sub: 'Everyone got their part on their Today.',
@@ -619,7 +619,7 @@ export function approveCO004(o: { by: string; how: string }) {
     newTask(s, { jobId: '119', title: 'Bill CO-004 · boys bath full height', type: 'Money', owner: 'accounting', for: ['accounting'], state: 'now', due: 'With the October bill', tone: 'info', where: '$6,850', action: { label: 'Add to next bill', kind: 'money:co119' } })
     if (o.how === 'Verbal') newTask(s, { jobId: '119', title: 'Get CO-004 approval in writing', type: 'Changes', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: 'GC', followUp: 'Wed', tone: 'warn', where: 'Verbal approval on file' })
     addHist(s, '119', { who: me(), kind: 'change', title: `CO-004 approved by ${o.by} (${o.how.toLowerCase()})`, from: '3 ft', to: 'Full height', detail: 'Scope, tile, Philip’s PO, schedule, crew and billing updated together' })
-    s.notices.unshift({ id: 'nc' + Date.now(), jobId: '119', text: 'CO-004 approved · crew instruction changed to full height', when: 'Just now', kind: 'change', unread: true, open: { t: 'job', id: '119', tab: 'money' } })
+    s.notices.unshift({ id: 'nc' + Date.now(), jobId: '119', text: 'CO-004 approved · crew instruction changed to full height', by: me(), when: 'Just now', kind: 'change', unread: true, open: { t: 'job', id: '119', tab: 'money' } })
   }, 'CO-004 approved · 6 departments updated')
   S().close()
 }
@@ -895,7 +895,7 @@ export function dailyUpdate(jobId: string, d: { who: PersonKey; rooms: string[];
     if (d.blocked) newTask(s, { jobId, title: 'Tomorrow is blocked. Reported in the daily update', type: 'Field', owner: 'ys', for: ['site', 'pm'], state: 'now', due: 'Today', tone: 'bad', where: d.rooms.join(', ') })
     if (d.shortage) newTask(s, { jobId, title: 'Material short. Reported in the daily update', type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: 'Today', tone: 'warn' })
     if (d.change) newTask(s, { jobId, title: 'Possible change asked on site', type: 'Changes', owner: 'ys', for: ['pm'], state: 'now', due: 'Today', tone: 'warn', detail: 'Crew holds until it is reviewed and approved.' })
-    s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent the daily update · ${j.name}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' } })
+    s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent the daily update · ${j.name}`, by: meOf(s.role), when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' } })
   }, 'Daily update sent', { sub: 'Progress, billing and this week’s installer pay are updated from it.' })
   S().close()
 }
@@ -1652,7 +1652,7 @@ export function siteChange(o: SiteChangeInput) {
     }
     setIssues(s, o.jobId, (iss) => [...iss, { tone: 'warn', text: `${co} waiting on pricing and approval · ${o.room}` }])
     addHist(s, o.jobId, { who: me(), kind: 'change', title: `${co} ${o.meeting ? 'from the design meeting' : 'asked on site'} · ${o.room} ${o.surface.toLowerCase()}`, from: o.from, to: o.to, detail: `Asked by the ${o.by.toLowerCase()}. ${o.meeting ? 'That surface waits' : 'The crew holds that surface'}; the price, the installer’s PO and the tile wait for approval.` })
-    s.notices.unshift({ id: 'nco' + Date.now(), jobId: o.jobId, text: `${co} ${o.meeting ? 'from the design meeting' : 'asked on site'} · ${j?.name} · ${o.room}`, when: 'Just now', kind: 'change', unread: true, open: { t: 'job', id: o.jobId, tab: 'money' } })
+    s.notices.unshift({ id: 'nco' + Date.now(), jobId: o.jobId, text: `${co} ${o.meeting ? 'from the design meeting' : 'asked on site'} · ${j?.name} · ${o.room}`, by: me(), when: 'Just now', kind: 'change', unread: true, open: { t: 'job', id: o.jobId, tab: 'money' } })
   }, `${co} started. Estimator, crew hold, installer PO and tile are all lined up`, o.meeting ? { sub: 'The estimator prices it, then it goes to the client for the OK. The tile and the installer’s PO follow.' } : undefined)
   return co
 }
@@ -1731,7 +1731,7 @@ export function approveChange(id: string, o: { by: string; how: string }) {
     newTask(s, { jobId: m.jobId, title: `Bill ${co} · ${x.room} ${x.surface.toLowerCase()}`, type: 'Money', owner: 'accounting', for: ['accounting'], state: 'now', due: 'With the next bill', tone: 'info', where: fmtMoney(amount), action: { label: 'Add to next bill', kind: 'money:' + id } })
     if (o.how === 'Verbal') newTask(s, { jobId: m.jobId, title: `Get ${co} approval in writing`, type: 'Changes', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: 'GC', followUp: 'Wed', tone: 'warn', where: 'Verbal approval on file' })
     addHist(s, m.jobId, { who: me(), kind: 'change', title: `${co} approved by ${o.by} (${o.how.toLowerCase()})`, from: x.from, to: x.to, detail: `Billable · crew instruction changed${ch ? ' · installer PO change sent' : ''}${tileLine ? ' · ' + tileLine + ' requested' : ''}` })
-    s.notices.unshift({ id: 'nca' + Date.now(), jobId: m.jobId, text: `${co} approved · crew instruction changed`, when: 'Just now', kind: 'change', unread: true, open: { t: 'money', id: m.id } })
+    s.notices.unshift({ id: 'nca' + Date.now(), jobId: m.jobId, text: `${co} approved · crew instruction changed`, by: me(), when: 'Just now', kind: 'change', unread: true, open: { t: 'money', id: m.id } })
   }, 'Approved. Billing, the crew, the installer PO and the tile are updated')
   S().close()
 }

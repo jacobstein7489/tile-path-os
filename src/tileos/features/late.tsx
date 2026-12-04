@@ -78,6 +78,9 @@ export function remind(who: PersonKey, items: PlateItem[], note?: string) {
 const dayKey = (s: Store) => `tileos-late:${REAL.email || 'preview'}:${meOf(s.role)}`
 const seenKey = (s: Store) => `tileos-late-seen:${REAL.email || 'preview'}:${meOf(s.role)}`
 const snoozeKey = (s: Store) => `tileos-late-snooze:${REAL.email || 'preview'}:${meOf(s.role)}`
+/** (Dec 4) the 1 PM look, once a day */
+const middayKey = (s: Store) => `tileos-late-midday:${REAL.email || 'preview'}:${meOf(s.role)}`
+const MIDDAY = 13 * 60
 /** the sign-in screen leaves this for the first look after signing in */
 export const SIGNED_IN_KEY = 'tileos-signed-in'
 const readSeen = (k: string): string[] => { try { return JSON.parse(localStorage.getItem(k) || '[]') } catch { return [] } }
@@ -110,6 +113,16 @@ export function LateWatcher() {
       const team = bossView(s) ? checkIns(s) : []
       let signedIn = false
       try { signedIn = sessionStorage.getItem(SIGNED_IN_KEY) === '1'; if (signedIn) sessionStorage.removeItem(SIGNED_IN_KEY) } catch { /* fine */ }
+      /* (Dec 4) 1 PM on a work day, once: what's still open today (and late) — the same as the phone says */
+      const d = new Date()
+      let middayDone = true
+      try { middayDone = localStorage.getItem(middayKey(s)) === TODAY } catch { /* fine */ }
+      const midday = !middayDone && d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() * 60 + d.getMinutes() >= MIDDAY && (mine.length + today.filter((x) => x.kind !== 'meet').length) > 0
+      if (midday) {
+        try { localStorage.setItem(middayKey(s), TODAY); localStorage.setItem(dayKey(s), TODAY) } catch { /* private window */ }
+        s.open({ t: 'late', auto: true, midday: true })
+        return
+      }
       if (!mine.length && !team.length && !(signedIn && today.length)) return
       /* each late thing pops up once — the first look of the day (and every sign-in) shows them all again */
       const keys = mine.map((x) => `${x.key}@${x.iso || ''}`)
@@ -172,7 +185,7 @@ function TodayRow({ x }: { x: PlateItem }) {
   )
 }
 
-export function LateModal({ level }: { level: number }) {
+export function LateModal({ level, midday }: { level: number; /** (Dec 4) opened by itself at 1 PM: what's still open today */ midday?: boolean }) {
   const s = useStore()
   const mine = lateOf(s, s.role)
   const today = dueTodayOf(s, s.role)
@@ -180,14 +193,14 @@ export function LateModal({ level }: { level: number }) {
   const n = mine.length
   const others = team.reduce((a, g) => a + g.items.length, 0)
   const goToday = () => { s.close(); s.go({ page: 'today' }) }
-  const title = n ? `${n === 1 ? '1 thing is late' : `${n} things are late`}${today.length ? ` · ${today.length} due today` : ''}` : today.length ? `${today.length} due today` : others ? 'Check in on the team' : 'Nothing is late'
+  const title = midday && (n || today.length) ? `${n + today.length} still open today` : n ? `${n === 1 ? '1 thing is late' : `${n} things are late`}${today.length ? ` · ${today.length} due today` : ''}` : today.length ? `${today.length} due today` : others ? 'Check in on the team' : 'Nothing is late'
   return (
     <Modal
       level={level}
       size="md"
       onClose={s.close}
       title={<span className="inline-flex items-center gap-2.5">{n > 0 && <span className="bell-ring inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bad-50 text-bad-600 ring-1 ring-bad-100"><BellRing className="h-[1.125rem] w-[1.125rem]" /></span>}{title}</span>}
-      sub={n ? 'Past its date. Open it, or move it to tomorrow.' : today.length ? 'What’s on your plate today.' : others ? 'Remind them. It pops up on their screen.' : 'Everything on your Today is on time.'}
+      sub={midday && (n || today.length) ? 'It’s past 1. Open one, or move a late one to tomorrow.' : n ? 'Past its date. Open it, or move it to tomorrow.' : today.length ? 'What’s on your plate today.' : others ? 'Remind them. It pops up on their screen.' : 'Everything on your Today is on time.'}
       footer={
         <>
           <Menu align="start" width={240} trigger={<button className="inline-flex h-9 items-center gap-1.5 rounded-[0.5625rem] px-3 text-[0.84375rem] font-semibold text-ink-2 hover:bg-wash" data-snooze><AlarmClock className="h-4 w-4 text-faint" />Remind me later<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>

@@ -1,17 +1,18 @@
 /* One person does it — or two, whoever gets to it first; everyone who needs to can see it.
  *   owner     — the one person whose job it is (always exactly one)
  *   also      — others who can do it too: on their Today as well; whoever does it first closes it for all
- *   followers — it waits under their "Waiting on others" until it's done, and they're told when it moves (only who
- *               asked to follow it — the one who asked for it or handed it over follows it by itself) 
+ *   Watching  — (Dec 4) one list: whoever asked to watch it, and whoever gave it or asked for it (by itself, until they
+ *               stop). They hear when it moves; if it isn't done on its day, it's on their Today in its person's card
+ *               with Remind; once it's not being handled, they hear that in the morning 
  *   everyone  — pinned to the top of every login's Today until it's done */
-import { useStore, NOW, meOf, clockNow, addHist, kindOfTask } from '@/tileos/store'
+import { useStore, NOW, meOf, clockNow, addHist, kindOfTask, watchingOf } from '@/tileos/store'
 import { offerNotify } from '@/tileos/lib/notify'
 import { PEOPLE, type PersonKey, type Role } from '@/tileos/data/model'
 import type { Task } from '@/tileos/data/work'
 
 const S = () => useStore.getState()
 const ROLE_PERSON: Partial<Record<Role, PersonKey>> = { owner: 'ys', pm: 'ys', site: 'yakov', office: 'office', estimator: 'estimator', takeoff: 'takeoff', materials: 'materials', accounting: 'accounting' }
-export const followersOf = (t: Task): PersonKey[] => Array.from(new Set(t.followers || [])).filter((p) => p !== t.owner && !t.also?.includes(p))
+export const followersOf = (t: Task): PersonKey[] => watchingOf(t)
 
 export function toggleFollow(id: string, who: PersonKey, quiet = false) {
   const t0 = S().tasks.find((x) => x.id === id)
@@ -21,13 +22,21 @@ export function toggleFollow(id: string, who: PersonKey, quiet = false) {
   S().commit(
     (s) => {
       const t = s.tasks.find((x) => x.id === id)!
-      const cur = followersOf(t)
-      t.followers = on ? [...cur, who] : cur.filter((p) => p !== who)
+      const asked = (t.followers || []).filter((p) => p !== who)
+      if (on) {
+        t.followers = [...asked, who]
+        if (t.unwatched) { t.unwatched = t.unwatched.filter((p) => p !== who); if (!t.unwatched.length) delete t.unwatched }
+      } else {
+        if (asked.length) t.followers = asked
+        else delete t.followers
+        /* whoever gave it or asked for it watches it by itself — stopping is kept */
+        if (who === t.givenBy || who === t.by) t.unwatched = Array.from(new Set([...(t.unwatched || []), who]))
+      }
       t.log.push({ date: NOW, who: meOf(s.role), text: on ? `${PEOPLE[who].name} is watching it` : `${PEOPLE[who].name} stopped watching` })
     },
     /* quiet: ticked in the Watching list — the line says it right away, no pop-up for each tick */
     quiet ? undefined : you ? (on ? 'You’re watching it' : 'You stopped watching it') : on ? `${PEOPLE[who].short} is watching it now` : `${PEOPLE[who].short} stopped watching`,
-    { undo: false, sub: on ? (you ? 'It waits under Waiting on others until it’s done.' : 'They hear when it moves.') : undefined },
+    { undo: false, sub: on ? (you ? 'You hear when it moves. If it isn’t done on its day, it’s on your Today.' : 'They hear when it moves.') : undefined },
   )
 }
 /** someone else can do it too: it's on their Today as well, and whoever does it first closes it for both */

@@ -106,11 +106,16 @@ self.addEventListener('push', (e) => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     wins.forEach((w) => { try { w.postMessage({ tileosPush: d }) } catch { /* fine */ } })
     if (!webkit && wins.some((w) => w.focused && w.visibilityState === 'visible')) return
+    /* (Dec 4) it stays on the screen until it's tapped or swiped away, wherever the phone allows it (a computer, most
+       Androids; an iPhone keeps it on screen when its banner style is Persistent: Settings, Notifications) — and it
+       always stays in the list of notifications */
     await self.registration.showNotification(d.title || 'Tile OS', {
       body: d.body || '',
       tag: d.tag || undefined,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
+      requireInteraction: true,
+      timestamp: Date.now(),
       data: { open: d.open || null },
     })
   })())

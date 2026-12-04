@@ -627,7 +627,7 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
   const log = t.log || []
   const last = log[log.length - 1]
   const detail0 = t.req && !done ? `${t.req.trip === 'onway' ? 'On the way' : 'Asked'}${t.by ? ` by ${PEOPLE[t.by]?.short || ''}` : ''}${t.owner !== meOf(s.role) ? ` · ${PEOPLE[t.owner]?.short || 'someone'} brings it` : ''}` : t.state === 'waiting' ? waitWords(t) : t.blocks && !done ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : last?.text || t.where || t.detail
-  const detail = followed ? <><Eye className="mr-1 inline h-3.5 w-3.5 align-[-0.125rem] text-brand-600" />{detail0 ? `You follow · ${detail0}` : 'You follow'}</> : detail0
+  const detail = followed ? <><Eye className="mr-1 inline h-3.5 w-3.5 align-[-0.125rem] text-brand-600" />{detail0 ? `Watching · ${detail0}` : 'Watching'}</> : detail0
   /* shared — two can do it, whoever gets to it first: the row has both their circles (no names in words) */
   const gcw = isGcWait(t) ? gcState(t) : undefined
   const me0 = meOf(s.role)
@@ -1441,13 +1441,13 @@ const partsRaw = perData((s: Store, role: Role, person: PersonKey | null, view: 
        due today or late and not done: on your Today, in their card, with Remind. Reminded: off till tomorrow. Done:
        it's in your Inbox. Not what a check-in already has (the admin's "Check in with…") */
     const checked = new Set(now.flatMap((x) => (x.kind === 'checkin' ? x.ci?.items.map((c) => c.x.t?.id || '') || [] : [])))
-    const watch = view === 'today' && me ? s.tasks.filter((t) => t.state === 'now' && !t.everyone && !!t.owner && t.owner !== me && !(t.also || []).includes(me) && (t.givenBy === me || t.by === me || followersOf(t).includes(me)) && inJob(t.jobId) && isNow(taskBucket(t)) && !quietForMe(t, me) && !checked.has(t.id) && !now.some((x) => x.t?.id === t.id) && !dupOfStep(s, t)) : []
+    const watch = view === 'today' && me ? s.tasks.filter((t) => t.state === 'now' && !t.everyone && !!t.owner && t.owner !== me && !(t.also || []).includes(me) && followersOf(t).includes(me) && inJob(t.jobId) && isNow(taskBucket(t)) && !quietForMe(t, me) && !checked.has(t.id) && !now.some((x) => x.t?.id === t.id) && !dupOfStep(s, t)) : []
     return plateParts(plate, view, { pinned, back, watch })
   }
   if (view === 'waiting') {
     /* what's out with the GC or a supplier, what you asked someone for or handed over, what you follow — and the steps
        waiting on someone outside, or on someone else's step first. Each with whose it is and its day */
-    const follows = (t: Task) => t.owner !== me && t.state !== 'done' && (t.by === me || followersOf(t).includes(me))
+    const follows = (t: Task) => t.owner !== me && t.state !== 'done' && followersOf(t).includes(me)
     const waiting = s.tasks.filter((t) => !staleFollowUp(s, t) && !dupOfStep(s, t) && inJob(t.jobId) && ((t.state === 'waiting' && isMine(t, role, me)) || follows(t)))
       .sort((a, b) => (taskIso(a) || '9999').localeCompare(taskIso(b) || '9999'))
     /* the GC's on their own: the admin sees every one, on every project; anyone else their own */
@@ -2637,7 +2637,7 @@ export function MyTasksPage() {
   const empty: Record<'today' | 'coming' | 'waiting' | 'done', { title: string; sub: string }> = {
     today: { title: picked ? `Nothing for ${picked.name} today` : 'Nothing due today', sub: n('coming') ? `${n('coming')} coming up. See Coming up.` : 'New work lands here the moment it’s yours.' },
     coming: { title: 'Nothing coming up', sub: 'Tomorrow’s things, and anything with a day after it, show here.' },
-    waiting: { title: 'Nothing waiting', sub: 'What you asked someone for, what you follow, and what’s out with the GC or a supplier waits here until it’s done.' },
+    waiting: { title: 'Nothing waiting', sub: 'What you’re watching, and what’s out with the GC or a supplier, waits here until it’s done.' },
     done: { title: 'Nothing done yet', sub: 'What’s finished goes here, by the day it was done. Open one to reopen it.' },
   }
 
@@ -2972,8 +2972,8 @@ export const quietForMe = (t: Task, me: PersonKey | null) => !!me && (t.quiet?.[
 /* ================= one task: the same window as a step — what it is, whose it is, when =================
  * On top (the same as every window): the project, the task, whose it is and when. Under it what it's about and the
  * newest note — every note one tap away. No sentences explaining how it works. At the bottom: yours — Done (or its own
- * button), Not today, Waiting on someone; someone else's — Remind them, Follow it (you hear when it moves, and it waits
- * under Waiting on others until it's done), and the admin can take it over. Changing the task itself is in ··· : its
+ * button), Not today, Waiting on someone; someone else's — Remind them, Watch it (you hear when it moves, and if it
+ * isn't done on its day it's on your Today), and the admin can take it over. Changing the task itself is in ··· : its
  * person moves its day; the admin also hands it to someone else, sets who follows it and puts it on everyone's Today. */
 export function TaskModal({ id, level, ordered, follow, cal }: { id: string; level: number; /** (was: opened from its line's Called button — a call is done in one tap now) */ call?: boolean; /** opened from its line's button (Ordered): who brings it and when it should be there — then it waits for it */ ordered?: boolean; /** opened from its line's button (Follow up): what they said, and when it's back */ follow?: boolean
   /** (Dec 1) opened from its line's Another day…: the month, to pick the day it comes back on */ cal?: CalFor }) {
@@ -3420,8 +3420,8 @@ const DAY_NAME: Record<string, string> = { Mon: 'Monday', Tue: 'Tuesday', Wed: '
 /* A new task, the quickest way there is: type what needs to be done — that's it. Under it, small chips that already
  * say the usual answers: the project (picked by itself when the words name one), who (you — or whoever the words
  * name: "Yaakov measure the backsplash"), when (today — or the day the words say: "tomorrow", "Fri"), and Urgent. Change
- * a chip only when it's wrong; Enter adds it. Whoever gives a task to someone else follows it by itself: it waits under
- * their Waiting on others until it's done. More than one person can have it (More than one person, under who):
+ * a chip only when it's wrong; Enter adds it. Whoever gives a task to someone else watches it by itself (Watching): if
+ * it isn't done on its day, it's on their Today too. More than one person can have it (More than one person, under who):
  * whoever does it first closes it for all of them. */
 /** a person named in what was typed — "Yaakov measure…" → Yaakov (a whole word, first name or full name) */
 /* "Yaakov", "Yakov" — the same name spelled two ways: doubled letters count once */

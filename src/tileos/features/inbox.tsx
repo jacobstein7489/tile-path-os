@@ -97,7 +97,7 @@ export function readNotice(n: Notice, job?: string): NoticeRead {
   return { kind: 'other', name: '', who: n.by, verb: '', what: t }
 }
 /** the one short line under an update's name in the list: who, and what */
-function summaryOf(n: Notice, v: NoticeRead): string {
+export function summaryOf(n: Notice, v: NoticeRead): string {
   if (!v.name) return n.text
   if (v.kind === 'daily') return `${v.name} sent the daily update${v.extra ? ` · ${v.extra}` : ''}`
   if (v.kind === 'crews') return `${v.name}: the crews for ${v.day} · ${v.crews?.length || 0} ${(v.crews?.length || 0) === 1 ? 'project' : 'projects'}, ${v.people} people`
