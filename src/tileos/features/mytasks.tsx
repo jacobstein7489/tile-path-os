@@ -907,7 +907,7 @@ function CrewRow() {
       kind="Crew list"
       onClick={go}
       icon={<HardHat />}
-      when={timeLabel(at)}
+      when={hourLabel(at)}
       whenTone="strong"
       title={`Send ${whose} crew list`}
       detail={`${n} ${n === 1 ? 'project' : 'projects'}. How many people on each`}
@@ -1872,7 +1872,7 @@ function TimeStrip({ items }: { items: TimeItem[] }) {
     <div className="mx-3 mt-3 flex flex-wrap items-center gap-2 max-sm:mx-2 max-sm:mt-2.5" data-time-strip>
       {items.map((it) => (
         <button key={it.key} type="button" onClick={() => open(it.key)} className="inline-flex min-h-9 max-w-full items-baseline gap-2 rounded-full border border-[#dcd4c7] bg-white px-3.5 py-1.5 text-left transition hover:border-[#bdb6aa]" data-time-item={it.key}>
-          <span className="shrink-0 text-[0.8125rem] font-semibold tnum text-ink">{timeLabel(it.at)}</span>
+          <span className="shrink-0 text-[0.8125rem] font-semibold tnum text-ink">{hourLabel(it.at)}</span>
           <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2">{it.what}</span>
         </button>
       ))}
