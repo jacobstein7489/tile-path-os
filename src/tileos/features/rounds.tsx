@@ -9,7 +9,7 @@ import * as React from 'react'
 import { create } from 'zustand'
 import { Navigation, Video, Send, Check, X, Plus, MapPinned, LocateFixed, Car, CalendarX2 } from 'lucide-react'
 import { ListHead, WIN_ROW_GRID, WinTile, tileCls } from './winhead'
-import { useStore, meOf, addHist, type Store } from '@/tileos/store'
+import { useStore, meOf, addHist, clockNow, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button, btnClass } from '@/tileos/components/ui/core'
 import { Group } from '@/tileos/components/ui/page'
@@ -79,7 +79,7 @@ export function markVisited(jobId: string, video: boolean) {
     const j = s.jobs[jobId]
     if (!j) return
     const me = meOf(s.role)
-    j.visit = { day: TODAY, by: me, video }
+    j.visit = { day: TODAY, by: me, video, time: clockNow() }
     addHist(s, jobId, { who: me, kind: 'field', title: video ? 'Site visit · video sent' : 'Site visit' })
   })
 }

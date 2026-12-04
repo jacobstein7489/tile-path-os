@@ -33,6 +33,8 @@ export interface CalEvent {
   notes?: { date: string; who: string; text: string; time?: string }[]
   /** the day it was marked done — off Today from then */
   done?: string
+  /** (Dec 4) the time it was marked done */
+  doneTime?: string
 }
 
 export const EVENTS0: CalEvent[] = [

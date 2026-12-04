@@ -134,6 +134,7 @@ export function doneEvent(id: string) {
     const e = s.events.find((x) => x.id === id)
     if (!e) return
     e.done = NOW
+    e.doneTime = clockNow()
     if (e.jobId) addHist(s, e.jobId, { who: meOf(s.role), kind: 'schedule', title: `${e.kind === 'walkthrough' ? 'Walkthrough' : 'Meeting'} done · ${e.title}` })
   }, `${e0.title} · done`, { tone: 'done' })
 }

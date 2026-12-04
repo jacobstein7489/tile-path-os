@@ -873,7 +873,7 @@ export function sendDailyUpdate(jobId: string, d: DailyInput) {
     if (!s.diary[jobId]) s.diary[jobId] = []
     const issues = [d.blocked ? 'Something is blocking tomorrow' : '', d.shortage ? 'Short on material' : '', d.change ? 'Change asked on site' : ''].filter(Boolean)
     const entryId = 'd' + Date.now()
-    s.diary[jobId].unshift({ id: entryId, date: NOW, day: dayShort(TODAY), who: d.who, workers: d.workers, rooms: entryRooms, issues, tomorrow: d.tomorrow, gc: d.gc, note: d.note })
+    s.diary[jobId].unshift({ id: entryId, date: NOW, day: dayShort(TODAY), who: d.who, workers: d.workers, rooms: entryRooms, issues, tomorrow: d.tomorrow, gc: d.gc, note: d.note, time: clockNow(), by: meOf(s.role) })
     addHist(s, jobId, {
       who: d.who, kind: 'field',
       title: `Daily update · ${moved ? `${moved} surface${moved > 1 ? 's' : ''} moved${finished ? `, ${finished} finished` : ''}` : 'no tile progress'}${media ? ` · ${media} photo${media > 1 ? 's' : ''}/video${media > 1 ? 's' : ''}` : ''}`,

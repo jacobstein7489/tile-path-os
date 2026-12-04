@@ -28,7 +28,7 @@ import { LinkedPO, poOfTask } from './linkedpo'
 import { POFollowUp, canEmailFollow } from './pofollow'
 import { followersOf, toggleFollow, toggleAlso, setEveryone, removeTask, editTask, canEditTask, canRemoveTask, setTaskTime, clearTaskWhen } from './taskshare'
 import { Notes } from './notes'
-import { stepTodos, stepsFor, isGettingReady, realOwner, siteOf, emptySpot, toggleStepFollow, setStepDue, setStepOwner, type StepView } from './steps'
+import { stepTodos, stepsFor, isGettingReady, realOwner, siteOf, emptySpot, toggleStepFollow, setStepDue, setStepOwner, BEFORE_TILE_OS, type StepView } from './steps'
 import { StepButton } from './steps-ui'
 import { todoOf, remindStep } from './stepwin'
 import { TODAY, TOMORROW, dayShort, dayLongFull, isoFromLabel, labelFromIso, addDays, md, workday, dow, daysBetween, pickedLabel } from '@/tileos/lib/today'
@@ -514,14 +514,16 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
       data-starred={star?.on && ownList ? '' : undefined}
     >
       {/* new to you: a blue dot in the margin, like an unread email — the words stay lined up with the address */}
-      {done && <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-ok-50 text-ok-600 [&_svg]:h-3 [&_svg]:w-3"><Check strokeWidth={3} /></span>}
-      <div className="relative min-w-0 flex-1">
+      <div className={cn('relative min-w-0 flex-1', done && 'pl-8')}>
+        {/* (Dec 4) done: a solid green check by its first line (it pops in the moment it's done), its words still
+            easy to read — no line through them */}
+        {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
         {/* (Dec 3) by its first line, in the margin — never against its words */}
         {isNew && <span className="absolute -left-3 top-[0.6875rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:-left-[0.6875rem]" aria-hidden data-row-dot="new" />}
         {/* what to do — whole, never cut off (a long one takes a second line); on a computer who's watching sits at the
             end of the same line (tap the circles to add or take someone off), so the line stays one line */}
         <div className="flex min-w-0 items-center gap-3">
-          <div className={cn('min-w-0 flex-1 break-words text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-muted line-through decoration-faint' : 'text-ink', bold && !done && 'font-semibold')} data-row-title>
+          <div className={cn('min-w-0 flex-1 break-words text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-ink-2' : 'text-ink', bold && !done && 'font-semibold')} data-row-title>
             {before && !done && <span className="font-medium text-bad-600" data-row-before={before}>{before} · </span>}
             {title}
           </div>
@@ -604,6 +606,12 @@ const OPEN_AS: Record<string, string> = { 'Open it': 'Chase it', 'Open the first
 export const lineAction = (l?: string) => (l && OPEN_AS[l] ? OPEN_AS[l] : l && !/^open\b/i.test(l.trim()) ? shortAction(l) : undefined)
 export const shortAction = (l: string) => SHORT_ACTION[l] || (l.length <= 13 ? l : l.split(' ')[0])
 
+/** (Dec 4) something done: the green check, its words, where, the time it was done — tap it: its window, the same as
+ *  it had on Today (Reopen is there) */
+function DidRow({ d }: { d: Did }) {
+  const s = useStore()
+  return <TodoRow rowId={d.key} done onClick={() => s.open(d.open)} title={d.title} project={d.where} projectId={d.jobId} owner={d.by} when={d.at || ''} whenTone="quiet" />
+}
 function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolean; followed?: boolean; when?: { text: string; tone?: 'bad' | 'warn' | 'strong' | 'quiet' } }) {
   const s = useStore()
   const job = s.jobs[t.jobId]
@@ -1272,6 +1280,8 @@ export type Line =
   | { k: 'task'; key: string; t: Task; as: 'pinned' | 'back' | 'waiting' | 'done' | 'watch' }
   | { k: 'gc'; key: string; t: Task }
   | { k: 'wait'; key: string; job: Job; v: StepView }
+  /** (Dec 4) something done — a to-do, a step, the day's updates… (Done, and Done today at the end of Today) */
+  | { k: 'did'; key: string; d: Did }
 /** a part of a list, with its name — Overdue, Today, For everyone… (a day's part has its day: the now line goes in it) */
 export type Part = { key: string; label: string; tone: Tone; lines: Line[]; day?: string; lateLink?: boolean; /** several people's lists as one: whose list(s) each line is on, by its key */ on?: Record<string, PersonKey[]> }
 export const countOf = (parts: Part[]) => parts.reduce((n, p) => n + p.lines.length, 0)
@@ -1294,10 +1304,11 @@ function plateWhere(s: Store, x: PlateItem): string {
   }
 }
 function sortLines(s: Store, lines: Line[], sort: Sort): Line[] {
-  const proj = (l: Line) => (l.k === 'wait' ? l.job.name : l.k === 'plate' ? plateWhere(s, l.x) : s.jobs[l.t.jobId]?.name || 'Company')
-  const words = (l: Line) => (l.k === 'wait' ? todoOf(l.v) : l.k === 'plate' ? l.x.t?.title || (l.x.v ? todoOf(l.x.v) : '') || l.x.e?.title || l.x.vs?.[0] && todoOf(l.x.vs[0].v) || l.x.kind : l.t.title)
-  const whoOf = (l: Line) => { const k = l.k === 'wait' ? l.v.owner : l.k === 'plate' ? l.x.t?.owner || l.x.v?.owner || l.x.who : l.t.owner; return k ? PEOPLE[k]?.short : undefined }
+  const proj = (l: Line) => (l.k === 'did' ? l.d.where : l.k === 'wait' ? l.job.name : l.k === 'plate' ? plateWhere(s, l.x) : s.jobs[l.t.jobId]?.name || 'Company')
+  const words = (l: Line) => (l.k === 'did' ? l.d.title : l.k === 'wait' ? todoOf(l.v) : l.k === 'plate' ? l.x.t?.title || (l.x.v ? todoOf(l.x.v) : '') || l.x.e?.title || l.x.vs?.[0] && todoOf(l.x.vs[0].v) || l.x.kind : l.t.title)
+  const whoOf = (l: Line) => { const k = l.k === 'did' ? l.d.by : l.k === 'wait' ? l.v.owner : l.k === 'plate' ? l.x.t?.owner || l.x.v?.owner || l.x.who : l.t.owner; return k ? PEOPLE[k]?.short : undefined }
   const day = (l: Line) => {
+    if (l.k === 'did') return l.d.day ? `${l.d.day} ${String(Math.max(0, l.d.min)).padStart(4, '0')}` : undefined
     if (l.k === 'wait') return l.v.due
     if (l.k === 'plate') return l.x.iso ? `${l.x.iso}${l.x.time != null ? ' ' + String(l.x.time).padStart(4, '0') : ''}` : undefined
     return isoFromLabel(l.t.due || l.t.followUp || '') || undefined
@@ -1387,7 +1398,8 @@ export const taskStarPick = (s: Store, t: Task, me: PersonKey): StarPick => {
 /** what someone starred on a list: out of its part, on top, in Starred — everything else where it was. Their own stars:
  *  someone's list on the admin's Everyone has theirs on top, as on their own phone */
 const lineStarred = (s: Store, l: Line, me: PersonKey) =>
-  l.k === 'task' || l.k === 'gc' ? taskStarred(s, l.t, me)
+  l.k === 'did' ? false
+  : l.k === 'task' || l.k === 'gc' ? taskStarred(s, l.t, me)
     : l.k === 'wait' ? starredBy(s.stepRecs[l.job.id]?.[l.v.key]?.stars, me)
       : l.x.kind === 'task' ? !!l.x.t && taskStarred(s, l.x.t, me)
         : l.x.kind === 'step' && !!l.x.job && !!l.x.v && starredBy(s.stepRecs[l.x.job.id]?.[l.x.v.key]?.stars, me)
@@ -1461,18 +1473,118 @@ const partsRaw = perData((s: Store, role: Role, person: PersonKey | null, view: 
     return out
   }
   /* done: the last two weeks, newest first — by the day it was done (Today, Yesterday, Fri, Nov 20…); open one to
-     reopen it */
-  const from = addDays(TODAY, -14)
-  const done = s.tasks.filter((t) => t.state === 'done' && isMine(t, role, me) && inJob(t.jobId) && (!doneDay(t) || doneDay(t) >= from)).sort((a, b) => doneDay(b).localeCompare(doneDay(a)))
-  const byDay = new Map<string, Task[]>()
-  done.forEach((t) => { const d = doneDay(t) || 'earlier'; byDay.set(d, [...(byDay.get(d) || []), t]) })
-  return Array.from(byDay.entries()).map(([d, ts]): Part => ({ key: 'done:' + d, label: d === 'earlier' ? 'Earlier' : d === TODAY ? 'Today' : d === addDays(TODAY, -1) ? 'Yesterday' : dayShort(d), tone: 'neutral', lines: ts.slice(0, 40).map((t): Line => ({ k: 'task', key: t.id, t, as: 'done' })) }))
+     reopen it. (Dec 4) Everything that was a line on Today, not only to-dos: a project's step, the daily updates, a
+     meeting, the crew list, the rounds */
+  const byDay = new Map<string, Did[]>()
+  didOf(s, role, person, job, addDays(TODAY, -14)).forEach((d) => { const k = d.day || 'earlier'; byDay.set(k, [...(byDay.get(k) || []), d]) })
+  return Array.from(byDay.entries()).map(([d, ds]): Part => ({ key: 'done:' + d, label: d === 'earlier' ? 'Earlier' : d === TODAY ? 'Today' : d === addDays(TODAY, -1) ? 'Yesterday' : dayShort(d), tone: 'neutral', lines: ds.slice(0, 40).map((x): Line => ({ k: 'did', key: x.key, d: x })) }))
 })
-/** how many you got done today (the Done tab's number) */
-export const doneTodayN = (s: Store, role: Role, person: PersonKey | null, job: string) => {
-  const me = person || meOf(role)
-  return s.tasks.filter((t) => t.state === 'done' && doneDay(t) === TODAY && isMine(t, role, me) && (job === 'all' || t.jobId === job)).length
+
+/* ================= (Dec 4) what got done =================
+ * Everything that leaves Today once it's done — a to-do, a project's step, the day's updates, a meeting, the crew list,
+ * the rounds — as one list, newest first: Today's progress on top, Done today at its end, the Done tab and its number
+ * are all this list. Who did it is whoever's list it is (the one who marked it, for a step, an update, the crew list) */
+export type Did = {
+  key: string; title: string; jobId?: string; where: string
+  /** the day it was done (ISO; '' when that isn't known) and the time ("9:42 AM") */
+  day: string; at?: string; min: number
+  by?: PersonKey
+  /** its window — the same one it had on Today (Reopen is there) */
+  open: { t: string; [k: string]: any }
 }
+/** the time a to-do was marked done, from its history */
+const doneTimeOf = (t: Task) => [...(t.log || [])].reverse().find((l) => !!l.time && /^(done\b|marked done)/i.test(l.text))?.time
+/** who marked it done — the list's own person when it doesn't say */
+const doneByOf = (t: Task) => [...(t.log || [])].reverse().find((l) => /^(done\b|marked done)/i.test(l.text))?.who as PersonKey | undefined
+/** "9:42 AM" → minutes after midnight, for the order (no time: after the ones with one) */
+const minOf = (at?: string) => (at ? parseTime(at) ?? -1 : -1)
+/** a day kept in words ("Dec 4", "Today", "Just now") → its ISO day */
+const dayOfWords = (l?: string) => (!l ? '' : /^(just now|today)$/i.test(l) ? TODAY : isoFromLabel(l) || '')
+export const didOf = perData((s: Store, role: Role, person: PersonKey | null, job: string, from: string): Did[] => {
+  const me = person ?? meOf(role)
+  const inJob = (id?: string) => job === 'all' || id === job
+  const jobName = (id?: string) => (id && s.jobs[id]?.name) || 'Company'
+  const inDays = (d: string) => !!d && d >= from && d <= TODAY
+  const out: Did[] = []
+  /* to-dos: yours — the day it was done (one with no day kept: Earlier) */
+  const fromTasks = new Set<string>()
+  s.tasks.forEach((t) => {
+    if (t.state !== 'done' || !isMine(t, role, me) || !inJob(t.jobId)) return
+    const day = doneDay(t)
+    if (day && !inDays(day)) return
+    if (t.step) fromTasks.add(t.step)
+    const at = doneTimeOf(t) || (/^\d{1,2}:\d\d\s?[ap]m$/i.test(t.doneAt || '') ? t.doneAt : undefined)
+    const job0 = s.jobs[t.jobId]
+    const w = doneByOf(t)
+    out.push({ key: 't:' + t.id, title: cleanTitle(t.short || t.title, job0), jobId: job0 ? t.jobId : undefined, where: jobName(t.jobId), day, at, min: minOf(at), by: w && w !== ('system' as PersonKey) && PEOPLE[w] ? w : t.owner, open: { t: 'task', id: t.id } })
+  })
+  /* a project's steps you marked done (not the ones a to-do above already is, nor what was done before Tile OS) */
+  Object.entries(s.stepRecs || {}).forEach(([jobId, recs]) => {
+    const j = s.jobs[jobId]
+    if (!j || !inJob(jobId)) return
+    let views: Map<string, StepView> | undefined
+    Object.entries(recs || {}).forEach(([k, r]) => {
+      if (!r?.done || r.na || r.by !== me || r.note === BEFORE_TILE_OS || fromTasks.has(`${jobId}:${k}`)) return
+      const day = dayOfWords(r.done)
+      if (!inDays(day)) return
+      views ||= new Map(stepsFor(s, j).map((v) => [v.key, v]))
+      const v = views.get(k)
+      if (!v || v.state !== 'done') return
+      out.push({ key: `s:${jobId}:${k}`, title: todoOf(v), jobId, where: j.name, day, at: r.doneTime, min: minOf(r.doneTime), by: me, open: { t: 'step', jobId, k } })
+    })
+  })
+  /* the daily updates you sent: one line a day, the same line Today had ("Daily updates" · 118 Park, 119 Park Place).
+     Its who is the crew it's about — who sent it is kept since Dec 4 (before: whoever they're the duty of) */
+  const dailyTo = autoWho(s, 'daily-update')
+  const myDuty = dailyTo ? me === dailyTo : role === 'site'
+  const updates = new Map<string, { ids: string[]; at?: string }>()
+  Object.entries(s.diary || {}).forEach(([jobId, es]) => {
+    if (!s.jobs[jobId] || !inJob(jobId)) return
+    ;(es || []).forEach((e) => {
+      const day = dayOfWords(e.date)
+      if (!(e.by ? e.by === me : myDuty) || !inDays(day)) return
+      const g = updates.get(day) || { ids: [] }
+      if (!g.ids.includes(jobId)) g.ids.push(jobId)
+      if (e.time && minOf(e.time) > minOf(g.at)) g.at = e.time
+      updates.set(day, g)
+    })
+  })
+  updates.forEach((g, day) => out.push({ key: 'd:' + day, title: g.ids.length > 1 ? 'Daily updates' : 'Daily update', jobId: g.ids.length === 1 ? g.ids[0] : undefined, where: projectsWord(s, g.ids), day, at: g.at, min: minOf(g.at), by: me, open: { t: 'job', id: g.ids[0], tab: 'progress' } }))
+  /* meetings you were in, marked done */
+  s.events.forEach((e) => {
+    const day = dayOfWords(e.done)
+    if (!e.done || !e.people.includes(me) || !inJob(e.jobId) || !inDays(day)) return
+    out.push({ key: 'e:' + e.id, title: e.title, jobId: e.jobId && s.jobs[e.jobId] ? e.jobId : undefined, where: jobName(e.jobId), day, at: e.doneTime, min: minOf(e.doneTime), by: me, open: { t: 'event', id: e.id } })
+  })
+  /* the crew list you sent — one line for the day it's for ("Send tomorrow's crew list"), on the day it was sent */
+  const lists = new Map<string, { on: string; day: string; ids: string[]; at?: string }>()
+  Object.values(s.jobs).forEach((j) => [j.crewPlan, j.onSite].forEach((c) => {
+    if (!c || c.by !== me || !c.on || !inDays(c.on) || !inJob(j.id)) return
+    const k = `${c.on}>${c.day}`
+    const g = lists.get(k) || { on: c.on, day: c.day, ids: [] }
+    if (!g.ids.includes(j.id)) g.ids.push(j.id)
+    if (c.time && minOf(c.time) > minOf(g.at)) g.at = c.time
+    lists.set(k, g)
+  }))
+  lists.forEach((g, k) => {
+    const whose = g.day === TODAY ? 'today’s' : g.day === TOMORROW ? 'tomorrow’s' : `${dayLongFull(g.day).split(',')[0]}’s`
+    out.push({ key: 'c:' + k, title: `Send ${whose} crew list`, where: projectsWord(s, g.ids), day: g.on, at: g.at, min: minOf(g.at), by: me, open: { t: 'crewreport', day: g.day } })
+  })
+  /* the rounds: every job site visited today */
+  const roundsTo = autoWho(s, 'rounds')
+  if ((roundsTo ? me === roundsTo : role === 'owner') && roundsOn(s) && job === 'all' && inDays(TODAY)) {
+    const r = roundsToday(s, me)
+    if (r.done > 0 && r.left === 0) {
+      const went = Object.values(s.jobs).filter((j) => j.visit?.day === TODAY && j.visit.by === me)
+      const at = went.map((j) => j.visit?.time).filter((x): x is string => !!x).sort((a, b) => minOf(b) - minOf(a))[0]
+      out.push({ key: 'r:' + TODAY, title: 'Visit the jobs', where: `${r.done} job ${r.done === 1 ? 'site' : 'sites'}`, day: TODAY, at, min: minOf(at), by: me, open: { t: 'rounds' } })
+    }
+  }
+  /* newest first: by the day, then the time (what has no time after) */
+  return out.sort((a, b) => (b.day || '').localeCompare(a.day || '') || b.min - a.min)
+})
+/** how many you got done today (the Done tab's number, and Today's progress) */
+export const doneTodayN = (s: Store, role: Role, person: PersonKey | null, job: string) => didOf(s, role, person, job, TODAY).filter((d) => d.day === TODAY).length
 
 /** the admin's Everyone: each person's list as on their own phone (you first) — and anything that's on nobody's */
 export type Everyone = { people: { p: PersonKey; parts: Part[] }[]; nobody: Part[] }
@@ -1552,6 +1664,7 @@ const waitWhen = (v: StepView) => ({ text: v.due ? `${['delivered', 'matin'].inc
 /** one line of a list, whatever it is */
 function LineRow({ l, me, showOwner }: { l: Line; me: PersonKey; showOwner?: boolean }) {
   if (l.k === 'gc') return <GcRow t={l.t} />
+  if (l.k === 'did') return <DidRow d={l.d} />
   if (l.k === 'wait') return <StepRowToday job={l.job} v={l.v} showOwner when={l.v.state === 'wait' ? waitWhen(l.v) : l.v.due ? { text: l.v.due < TODAY ? lateBy(l.v.due) : md(l.v.due), tone: l.v.due < TODAY ? 'bad' : 'strong' } : undefined} />
   if (l.k === 'task') {
     if (l.as === 'pinned') return <TaskRow t={l.t} showOwner={showOwner} when={{ text: 'Anytime', tone: 'quiet' }} />
@@ -1569,6 +1682,7 @@ const timedLine = (l: Line): l is Extract<Line, { k: 'plate' }> => l.k === 'plat
 const ShowNow = React.createContext(true)
 /** the one project a line is about — none (several projects, or the company's own): the Company card */
 function projectKeyOf(l: Line): string {
+  if (l.k === 'did') return l.d.jobId || 'company'
   if (l.k === 'wait') return l.job.id
   if (l.k === 'task' || l.k === 'gc') return l.t.jobId || 'company'
   const x = l.x
@@ -1693,6 +1807,7 @@ function meetPlace(s: Store, e?: CalEvent): Place {
 }
 /** which part of Today a line is in, and whose card or which address */
 function placeOfLine(s: Store, l: Line, me: PersonKey): Place {
+  if (l.k === 'did') return DO_PLACE
   if (l.k === 'gc') return s.jobs[l.t.jobId] ? talkPlace({ kind: 'gc', jobId: l.t.jobId }) : DO_PLACE
   if (l.k === 'wait') return l.v.owner && l.v.owner !== me ? personPlace(l.v.owner) : waitPlace(s, stepWaitOn(s.stepRecs[l.job.id]?.[l.v.key]?.wait?.on, l.v.note), l.job)
   if (l.k === 'task') return l.as === 'watch' ? personPlace(l.t.owner) : l.as === 'waiting' ? waitPlace(s, l.t.waitingOn, s.jobs[l.t.jobId]) : taskPlace(s, l.t, me)
@@ -1709,7 +1824,7 @@ function placeOfLine(s: Store, l: Line, me: PersonKey): Place {
 }
 /** red: late, or a problem — on top in its card, and its card on top */
 const lineRed = (l: Line) => l.k === 'plate' ? l.x.b === 'overdue' || (l.x.kind === 'step' && l.x.v?.state === 'bad') || (l.x.kind === 'task' && !!l.x.t && catOf(l.x.t) === 'problem')
-  : l.k === 'task' ? taskBucket(l.t) === 'overdue' : l.k === 'gc' ? gcState(l.t).tone === 'bad' : !!l.v.due && l.v.due < TODAY
+  : l.k === 'task' ? taskBucket(l.t) === 'overdue' : l.k === 'gc' ? gcState(l.t).tone === 'bad' : l.k === 'wait' ? !!l.v.due && l.v.due < TODAY : false
 /** its time today (no time: after the ones with a time) */
 const lineAt = (l: Line) => (l.k === 'plate' && l.x.time != null && l.x.b !== 'overdue' && l.x.kind !== 'daily' && l.x.kind !== 'dailies' ? l.x.time : 1e6)
 type Group = { place: Place; lines: Line[]; red: boolean; at: number }
@@ -2170,6 +2285,8 @@ function PersonList({ l, view, job, me, q = '' }: { l: ListOf; view: View; job: 
   const sort = React.useContext(TodaySort)
   const parts = findIn(s, partsOf(s, l.role, l.person, view, job), q)
   const n = countOf(parts)
+  /* (Dec 4) how much each one got done today, next to how much is left */
+  const done = view === 'today' && !q ? doneTodayN(s, l.role, l.person, job) : 0
   if (!n) return null
   return (
     <section data-person-list={l.key}>
@@ -2179,6 +2296,7 @@ function PersonList({ l, view, job, me, q = '' }: { l: ListOf; view: View; job: 
         <Avatar who={l.key} size={22} />
         <b className={BAND_LABEL}>{l.key === me ? 'You' : PEOPLE[l.key]?.name || l.key}</b>
         <span className="text-[0.75rem] font-semibold tnum text-muted" data-person-count>{n}</span>
+        {done > 0 && <span className="text-[0.75rem] tnum text-muted" data-person-done>· {done} done</span>}
       </div>
       <InPerson.Provider value={true}>
       <Viewer.Provider value={l.key}>
@@ -2202,6 +2320,7 @@ function yourJobs(s: Store, role: Role, person: PersonKey | null = null): Map<st
   const ids = new Set<string>()
   const add = (id?: string) => { if (id && s.jobs[id]) ids.add(id) }
   ;(['today', 'coming', 'waiting'] as View[]).forEach((v) => partsOf(s, role, person, v, 'all').forEach((p) => p.lines.forEach((l) => {
+    if (l.k === 'did') return add(l.d.jobId)
     if (l.k === 'task' || l.k === 'gc') return add(l.t.jobId)
     if (l.k === 'wait') return add(l.job.id)
     const x = l.x
@@ -2323,6 +2442,7 @@ function lineWords(s: Store, l: Line): string {
   const jn = (id?: string) => { const j = id ? s.jobs[id] : undefined; return j ? `${j.name} ${j.address || ''} ${j.client || ''}` : '' }
   const pn = (p?: string) => { const x = p ? PEOPLE[p as PersonKey] : undefined; return x ? `${x.name} ${x.short}` : '' }
   const task = (t: Task) => `${t.title} ${t.detail || ''} ${t.where || ''} ${t.waitingOn || ''} ${jn(t.jobId)} ${pn(t.owner)} ${(t.also || []).map(pn).join(' ')}`
+  if (l.k === 'did') return `${l.d.title} ${l.d.where} ${jn(l.d.jobId)} ${pn(l.d.by)}`
   if (l.k === 'task' || l.k === 'gc') return task(l.t)
   if (l.k === 'wait') return `${todoOf(l.v)} ${jn(l.job.id)} ${pn(l.v.owner)}`
   const x = l.x
@@ -2404,9 +2524,10 @@ const TODAY_SORTS: SortCol[] = [{ k: 'when', label: 'When', kind: 'date' }, { k:
  *  the week's number big. Something to see, not only a list */
 function DoneWeek({ role, person, job }: { role: Role; person: PersonKey | null; job: string }) {
   const s = useStore()
-  const me = person || meOf(role)
   const days = Array.from({ length: 7 }, (_, i) => addDays(TODAY, i - 6))
-  const counts = days.map((d) => s.tasks.filter((t) => t.state === 'done' && doneDay(t) === d && isMine(t, role, me) && (job === 'all' || t.jobId === job)).length)
+  /* (Dec 4) everything done, the same as the list under it — not only to-dos */
+  const all = didOf(s, role, person, job, days[0])
+  const counts = days.map((d) => all.filter((x) => x.day === d).length)
   const total = counts.reduce((a, b) => a + b, 0)
   const max = Math.max(1, ...counts)
   return (
@@ -2419,11 +2540,59 @@ function DoneWeek({ role, person, job }: { role: Role; person: PersonKey | null;
         {days.map((d, i) => (
           <div key={d} className="flex min-w-0 flex-1 flex-col items-center gap-1" data-done-day={d} data-done-n={counts[i]}>
             <span className="text-[0.6875rem] font-semibold leading-none tnum text-ink-2">{counts[i] || ''}</span>
-            <span className="block w-full max-w-[2.25rem] rounded-[4px]" style={{ height: `${Math.max(4, (counts[i] / max) * 40)}px`, background: d === TODAY ? '#2c4a3e' : counts[i] ? '#a8b3a9' : '#e3ddd3' }} />
+            <span className="block w-full max-w-[2.25rem] rounded-[4px]" style={{ height: `${Math.max(4, (counts[i] / max) * 40)}px`, background: d === TODAY ? 'var(--color-ok-600)' : counts[i] ? 'var(--color-ok-300)' : '#e3ddd3' }} />
             <span className={cn('text-[0.6875rem] leading-none', d === TODAY ? 'font-semibold text-ink' : 'text-muted')}>{d === TODAY ? 'Today' : dayShort(d).split(',')[0]}</span>
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+/** (Dec 4) how the day is going, on top of Today's list: how many are done, a green bar that fills as things get done,
+ *  how many to go. Tap it: what's done, at the end of the list */
+function DayProgress({ done, left }: { done: number; left: number }) {
+  const total = done + left
+  const pct = total ? (done / total) * 100 : 0
+  const all = !left && done > 0
+  const toDone = () => document.querySelector('[data-done-today]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  return (
+    <button type="button" onClick={done ? toDone : undefined} disabled={!done} aria-label={`${done} of ${total} done today`}
+      className="mx-3 mt-4 flex w-[calc(100%-1.5rem)] items-center gap-4 rounded-lg px-0.5 py-1 text-left disabled:cursor-default max-sm:mx-2 max-sm:mt-3 max-sm:w-[calc(100%-1rem)] max-sm:gap-3"
+      data-day-progress={`${done}/${total}`}>
+      <span className={cn('shrink-0 text-[0.9375rem] font-semibold tnum', done ? 'text-ink' : 'text-muted')} data-progress-done>{all ? `All ${done} done` : `${done} done`}</span>
+      <span className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-wash-2" aria-hidden>
+        <span className="absolute inset-y-0 left-0 rounded-full bg-ok-600 transition-[width] duration-700 ease-out" style={{ width: `${pct}%` }} data-progress-fill />
+      </span>
+      <span className="shrink-0 text-[0.9375rem] tnum text-muted" data-progress-left>{left ? `${left} to go` : 'Nothing left'}</span>
+    </button>
+  )
+}
+/** (Dec 4) what got done today, at the end of Today: the same kind of header as Talk to, Go to and Do, then one box — a
+ *  green check on each, its words, where, the time, the newest first. Tap one: its window. More than 8: the newest 8,
+ *  and Done has them all */
+const DONE_SHOW = 8
+function DoneToday({ items, onAll }: { items: Did[]; onAll: () => void }) {
+  return (
+    <section className="scroll-mt-[calc(var(--app-top,0px)+var(--ptop,0px)+0.75rem)] md:scroll-mt-[calc(var(--app-top,0px)+var(--bar,0px)+0.75rem)] lg:scroll-mt-[calc(var(--app-top,0px)+var(--head,0px)+var(--bar,0px)+0.75rem)]" data-done-today={items.length}>
+      <h2 className="mx-3 mt-6 flex items-baseline gap-2 px-0.5 max-sm:mx-2 max-sm:mt-5" data-section-head>
+        <span className="text-[1.0625rem] font-semibold leading-6 text-ink">Done today</span>
+        <span className="text-[0.8125rem] font-medium text-muted tnum" data-band-count>{items.length}</span>
+      </h2>
+      <div className={cn(GROUP_BOX, '[&>[data-line]:first-child_[data-todo]]:border-t-0')} data-group-box>
+        {items.slice(0, DONE_SHOW).map((d) => <div key={d.key} data-line={d.key}><Safe name={`Done line ${d.key}`}><DidRow d={d} /></Safe></div>)}
+        {items.length > DONE_SHOW && <button type="button" onClick={onAll} className={cn('flex min-h-[3rem] w-full items-center border-t border-line-2 text-left text-[0.875rem] font-semibold text-brand-700 transition row-hover', PX)} data-done-all>See all {items.length}</button>}
+      </div>
+    </section>
+  )
+}
+/** (Dec 4) nothing left today, and something got done: said calmly, in a box like the others (the bar over it says
+ *  how many) — what got done right under it */
+function AllDone({ n }: { n: number }) {
+  return (
+    <div className={cn(GROUP_BOX, 'flex flex-col items-center px-6 py-8 text-center')} data-all-done={n}>
+      <span className="check-pop inline-flex h-12 w-12 items-center justify-center rounded-full bg-ok-600 text-white"><Check className="h-6 w-6" strokeWidth={3} /></span>
+      <div className="mt-3 text-[1.0625rem] font-semibold text-ink">All done for today</div>
+      <div className="mt-1 max-w-sm text-[0.875rem] text-muted">New work lands here the moment it’s yours.</div>
     </div>
   )
 }
@@ -2462,6 +2631,9 @@ export function MyTasksPage() {
   )
   /* what you finished: its own tab — its number is today's */
   const doneN = lists.reduce((k, l) => k + doneTodayN(s, l.role, l.person, job), 0)
+  /* (Dec 4) one person's Today: how the day is going on top, what's done at its end */
+  const mineToday = view === 'today' && !multi && !q
+  const doneList = mineToday ? didOf(s, lists[0].role, lists[0].person, job, TODAY).filter((d) => d.day === TODAY) : []
   const empty: Record<'today' | 'coming' | 'waiting' | 'done', { title: string; sub: string }> = {
     today: { title: picked ? `Nothing for ${picked.name} today` : 'Nothing due today', sub: n('coming') ? `${n('coming')} coming up. See Coming up.` : 'New work lands here the moment it’s yours.' },
     coming: { title: 'Nothing coming up', sub: 'Tomorrow’s things, and anything with a day after it, show here.' },
@@ -2507,6 +2679,8 @@ export function MyTasksPage() {
       <BigBands.Provider value={true}>
       <FlatCols.Provider value={flatList}>
       <div className="flex flex-col pb-3 max-sm:pb-2.5" data-list-scope="mine" data-today-list>
+        {/* (Dec 4) how the day is going: done, a bar that fills, to go */}
+        {mineToday && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
         {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}
         {view === 'done' && !multi && !q && <DoneWeek role={role} person={lists[0].person} job={job} />}
         {/* the names of the columns (tap one to sort by it) — over the boxes' own columns */}
@@ -2521,14 +2695,10 @@ export function MyTasksPage() {
           /* (Dec 3) Today: Talk to · Go to · Do — sorted by a column, one list */
           : !flatList ? <TodayParts parts={parts} me={me} />
             : parts.map((p) => <PartBlock key={p.key} p={p} me={me} showOwner={view === 'waiting'} byProject={view === 'today' && p.key === 'today'} />)}
-        {/* (Dec 3) what you got done today, at the end of Today — one line, tap it for the list */}
-        {view === 'today' && !multi && !q && doneN > 0 && n('today') > 0 && (
-          <button type="button" onClick={() => setView('done')} className={cn('mt-3 flex items-center gap-2.5 py-2 text-left text-[0.875rem] text-ink-2 transition hover:text-ink', PX)} data-today-done-line>
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#2c4a3e] text-white"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>
-            <span><b className="font-semibold text-ink">{doneN} done today</b><span className="text-muted"> · see them</span></span>
-          </button>
-        )}
-        {n(view) === 0 && !q && <EmptyState icon={<Check />} title={view === 'today' && doneN ? 'All done for today' : empty[view].title} sub={view === 'today' && doneN ? 'New work lands here the moment it’s yours.' : empty[view].sub} />}
+        {/* (Dec 4) nothing left, something done: All done — else the usual empty */}
+        {n(view) === 0 && !q && (mineToday && doneList.length ? <AllDone n={doneList.length} /> : <EmptyState icon={<Check />} title={view === 'today' && doneN ? 'All done for today' : empty[view].title} sub={view === 'today' && doneN ? 'New work lands here the moment it’s yours.' : empty[view].sub} />)}
+        {/* (Dec 4) what got done today, at the end of Today: each one, with its green check and its time */}
+        {mineToday && doneList.length > 0 && <DoneToday items={doneList} onAll={() => setView('done')} />}
       </div>
       </FlatCols.Provider>
       </BigBands.Provider>

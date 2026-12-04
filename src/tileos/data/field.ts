@@ -26,6 +26,9 @@ export interface DiaryEntry {
   tomorrow?: string[]
   gc?: boolean
   note?: string
+  /** (Dec 4) the time it was sent ("5:12 PM") and who sent it (who is the crew it's about) */
+  time?: string
+  by?: PersonKey
 }
 
 let mid = 0

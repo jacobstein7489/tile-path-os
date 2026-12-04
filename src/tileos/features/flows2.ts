@@ -463,7 +463,7 @@ export function sendCrewReport(taskId: string | undefined, rows: { jobId: string
       if (b && r.workers > 0) b.workers = r.workers
       /* on the project: who's there that day and how many — the office sees it, and the next one starts from it */
       const j = s.jobs[r.jobId]
-      const at = { day, crew: r.crew, workers: r.workers, by: me() }
+      const at = { day, crew: r.crew, workers: r.workers, by: me(), on: TODAY, time: clockNow() }
       if (j) { if (ahead) j.crewPlan = at; else j.onSite = at }
       const who = PEOPLE[r.crew]?.name || 'the crew'
       addHist(s, r.jobId, { who: me(), kind: 'field', title: ahead ? (r.workers ? `Crew for ${dayShort(day)} · ${who}, ${r.workers} ${r.workers === 1 ? 'person' : 'people'}` : `Crew for ${dayShort(day)} · nobody there`) : r.workers ? `Crew report · ${who}, ${r.workers} ${r.workers === 1 ? 'person' : 'people'} on site` : 'Crew report · nobody on site today', detail: r.note || undefined })
