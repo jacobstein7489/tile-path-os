@@ -33,11 +33,12 @@ export function Notes({ notes, onAdd, me, kind, className, focus }: {
   const today = md(TODAY)
   const ready = !!text.trim()
   if (!notes.length && !onAdd) return null
+  /* (Dec 4) a computer: a step smaller (the words, the rows, the box); a phone keeps its size (16px in the box: no zoom) */
   /* nothing written yet: quiet words to start one — no empty box */
   if (!notes.length && !open) {
     return (
       <div className={cn('flex justify-center', className)} {...{ [`data-${kind}-notes`]: '' }}>
-        <button type="button" onClick={() => setOpen(true)} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[0.9375rem] font-medium text-[#8a867e] transition hover:bg-black/[.04] hover:text-ink-2" data-note-start>
+        <button type="button" onClick={() => setOpen(true)} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[0.9375rem] font-medium text-[#8a867e] transition hover:bg-black/[.04] hover:text-ink-2 sm:min-h-9 sm:text-[0.875rem]" data-note-start>
           <PencilLine className="h-4 w-4" />Add a note
         </button>
       </div>
@@ -50,12 +51,12 @@ export function Notes({ notes, onAdd, me, kind, className, focus }: {
         {notes.length > 0 && (
           <ul className="scroll-soft flex max-h-[17rem] flex-col overflow-y-auto" {...{ [`data-${kind}-log`]: '' }}>
             {[...notes].reverse().map((l, i) => (
-              <li key={i} className="relative flex min-w-0 items-start gap-3 px-3.5 pb-3 pt-3.5 [&+&]:before:absolute [&+&]:before:left-[3.625rem] [&+&]:before:right-0 [&+&]:before:top-0 [&+&]:before:h-px [&+&]:before:bg-[#ebe8e3] [&+&]:before:content-['']">
+              <li key={i} className="relative flex min-w-0 items-start gap-3 px-3.5 pb-3 pt-3.5 sm:pb-2.5 sm:pt-3 [&+&]:before:absolute [&+&]:before:left-[3.625rem] [&+&]:before:right-0 [&+&]:before:top-0 [&+&]:before:h-px [&+&]:before:bg-[#ebe8e3] [&+&]:before:content-['']">
                 {PEOPLE[l.who as PersonKey] ? <Avatar who={l.who as PersonKey} size={32} /> : <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.6875rem] font-semibold text-muted">OS</span>}
                 {/* what they wrote, then who and when under it — plain words, no bubble */}
                 <span className="min-w-0 flex-1 pt-0.5">
-                  <span className="block max-w-full whitespace-pre-wrap break-words text-[0.96875rem] leading-[1.42] text-ink" data-note-words>{l.text}</span>
-                  <span className="mt-0.5 block text-[0.8125rem] text-[#9a968d] tnum">{name(l.who)} · {l.date === today && l.time ? l.time : `${l.date}${l.time ? `, ${l.time}` : ''}`}</span>
+                  <span className="block max-w-full whitespace-pre-wrap break-words text-[0.96875rem] leading-[1.42] text-ink sm:text-[0.875rem]" data-note-words>{l.text}</span>
+                  <span className="mt-0.5 block text-[0.8125rem] text-[#9a968d] tnum sm:text-[0.75rem]">{name(l.who)} · {l.date === today && l.time ? l.time : `${l.date}${l.time ? `, ${l.time}` : ''}`}</span>
                 </span>
               </li>
             ))}
@@ -63,7 +64,7 @@ export function Notes({ notes, onAdd, me, kind, className, focus }: {
         )}
         {onAdd && (
           /* the box to add one: a plain line at the bottom of the white list — the mic to say it, the arrow to add it */
-          <div className={cn('relative flex min-h-[3.25rem] items-center gap-1.5 py-1 pl-4 pr-2.5', notes.length > 0 && "before:absolute before:left-4 before:right-0 before:top-0 before:h-px before:bg-[#ebe8e3] before:content-['']")} data-note-box data-note-open>
+          <div className={cn('relative flex min-h-[3.25rem] items-center gap-1.5 py-1 pl-4 pr-2.5 sm:min-h-11', notes.length > 0 && "before:absolute before:left-4 before:right-0 before:top-0 before:h-px before:bg-[#ebe8e3] before:content-['']")} data-note-box data-note-open>
             <input
               {...NO_SUGGEST}
               value={text}
@@ -72,7 +73,7 @@ export function Notes({ notes, onAdd, me, kind, className, focus }: {
               autoFocus={open && !notes.length}
               placeholder="Add a note"
               aria-label="Add a note"
-              className="h-10 min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none placeholder:text-[#a6a299]"
+              className="h-10 min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none placeholder:text-[#a6a299] sm:h-9 sm:text-[0.875rem]"
               {...{ [`data-${kind}-note`]: '' }}
             />
             <Mic size="sm" bare onText={(t) => setText((v) => addSaid(v, t))} />

@@ -172,7 +172,8 @@ export function Modal({
               (tall || !fit) && size !== 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
               !tall && !fit && size === 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
               hidden && 'invisible pointer-events-none',
-              card && (size === 'sm' || size === 'md') ? 'w-[min(35rem,94vw)]' : WIDTHS[size],
+              /* (Dec 4) a window opened from a list, on a computer: a normal window's width (it was a phone's sheet made big) */
+              card && (size === 'sm' || size === 'md') ? 'w-[min(30rem,94vw)]' : WIDTHS[size],
               'max-sm:w-full',
               side && (tall
                 ? 'sm:h-full sm:max-h-none sm:w-[min(36rem,100vw)] sm:rounded-none sm:border-l sm:border-line sm:shadow-side sm:animate-panel-in'
@@ -193,10 +194,10 @@ export function Modal({
                   {bodyClass !== undefined ? (
                     /* a window whose body was laid out for white (its own padding, its own full-width lines): on one white
                        card, the same as the rest */
-                    <div className="shrink-0 px-[1.125rem] pb-6 pt-[1.375rem] max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>
+                    <div className="shrink-0 px-[1.125rem] pb-6 pt-[1.375rem] sm:pb-5 sm:pt-4 max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>
                       <div className={cn('overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)]', bodyClass)}>{children}</div>
                     </div>
-                  ) : <div className="shrink-0 px-[1.125rem] pb-6 pt-[1.375rem] empty:hidden max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>{children}</div>}
+                  ) : <div className="shrink-0 px-[1.125rem] pb-6 pt-[1.375rem] empty:hidden sm:pb-5 sm:pt-4 max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>{children}</div>}
                   {/* nothing under the white list: its bottom edge, the same as one */}
                   <div className="h-6 shrink-0 max-sm:h-[calc(1.5rem+env(safe-area-inset-bottom,0px))] [:not(:empty)+&]:hidden" aria-hidden />
                 </div>
