@@ -12,7 +12,7 @@
  * top of what's open): it goes, Undo brings it back, and a search still finds it. On a phone the list and what's open
  * are two screens; on a computer they sit side by side. */
 import * as React from 'react'
-import { Building2, Search, MoreHorizontal, Mail, MailOpen, MessageSquarePlus, CheckCheck, ChevronLeft, ArrowUpRight, Archive, FileText, CalendarDays, TriangleAlert, Truck, HardHat, ClipboardList, CircleCheck, BadgeCheck, BellRing, MessageCircle } from 'lucide-react'
+import { Building2, Search, MoreHorizontal, Mail, MailOpen, MessageSquarePlus, CheckCheck, ChevronLeft, ArrowUpRight, Archive, FileText, CalendarDays, TriangleAlert } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { Avatar, Button } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuLabel, MenuSep, RightMenu } from '@/tileos/components/ui/overlay'
@@ -239,20 +239,10 @@ function Face({ jobId, name, size = FACE }: { jobId?: string; name?: string; siz
   if (jobId && name) return <ProjectFace id={jobId} name={name} size={size} />
   return <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#e7ece8]" style={{ width: size, height: size }} aria-hidden data-face="company"><img src={markUrl} alt="" style={{ width: size * 0.5, height: size * 0.5, objectFit: 'contain' }} /></span>
 }
-/** the mark of what came from no one of ours: material, the crews, a daily update, a to-do, an approval, a reminder */
-function kindIcon(text: string, kind: NoticeRead['kind']): React.ReactNode {
-  if (kind === 'material' || /\b(ship|deliver|dropped off|on the way|PO-)/i.test(text)) return <Truck />
-  if (kind === 'crews') return <HardHat />
-  if (kind === 'daily') return <ClipboardList />
-  if (/approved/i.test(text)) return <BadgeCheck />
-  if (/remind/i.test(text)) return <BellRing />
-  if (/price request|estimate/i.test(text)) return <FileText />
-  if (kind === 'todo') return <CircleCheck />
-  return null
-}
-function WhoFace({ who, icon, jobId, name, size = FACE }: { who?: PersonKey; icon?: React.ReactNode; jobId?: string; name?: string; size?: number }) {
+/** who it's from: one of ours — their circle; from no one of ours (a delivery, the crews, a reminder): the project's
+ *  face, or the company's mark — never a little picture of a truck or a bell (Dec 3) */
+function WhoFace({ who, jobId, name, size = FACE }: { who?: PersonKey; jobId?: string; name?: string; size?: number }) {
   if (who && PEOPLE[who] && who !== 'system') return <span data-face="person" className="inline-flex shrink-0"><Face0 who={who} size={size} /></span>
-  if (icon) return <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-wash-2 text-ink-2 [&>svg]:h-[1.125rem] [&>svg]:w-[1.125rem]" style={{ width: size, height: size }} aria-hidden data-face="kind">{icon}</span>
   return <Face jobId={jobId} name={name} size={size} />
 }
 /** the day a line is from, for its heading: Today, Yesterday, Earlier this week, Before */
@@ -355,7 +345,7 @@ export function InboxPage() {
     if (r.k === 'c') {
       const c = r.c
       return (
-        <Line face={<WhoFace who={c.who} icon={<MessageCircle />} />} title={c.name} tag={archivedTag(r)} when={c.when} text={c.preview} unread={c.unread > 0} count={c.unread} on={open === r.key}
+        <Line face={<WhoFace who={c.who} jobId={c.jobId} name={c.name} />} title={c.name} tag={archivedTag(r)} when={c.when} text={c.preview} unread={c.unread > 0} count={c.unread} on={open === r.key}
           onOpen={() => openConvo(c)} onArchive={c.away ? undefined : () => archive(r)} mark={{ 'data-convo': c.key }}
           items={[
             c.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => markRead(c.key, c.jobId) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => markUnread(c.key, c.jobId) },
@@ -369,7 +359,7 @@ export function InboxPage() {
     const v = readNotice(n, job?.name)
     const away = !!archivedTag(r)
     return (
-      <Line face={<WhoFace who={v.who} icon={kindIcon(n.text, v.kind)} jobId={job?.id} name={job?.name} />} title={job?.name || 'Cobblestone'} tag={archivedTag(r)} when={whenOf(n)} text={summaryOf(n, v)} unread={n.unread} on={open === r.key}
+      <Line face={<WhoFace who={v.who} jobId={job?.id} name={job?.name} />} title={job?.name || 'Cobblestone'} tag={archivedTag(r)} when={whenOf(n)} text={summaryOf(n, v)} unread={n.unread} on={open === r.key}
         onOpen={() => openUpd(n)} onArchive={away ? undefined : () => archive(r)} mark={{ 'data-update': n.id, 'data-update-kind': v.kind }}
         items={[
           n.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => readUpdate(n.id) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => unreadUpdate(n.id) },
