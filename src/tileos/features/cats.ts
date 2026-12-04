@@ -34,6 +34,8 @@ export const CAT_HINT: Record<Cat, string> = {
   material: 'Order, buy, pick up, bring',
   do: 'You just do it',
 }
+/** (Dec 3) the part of Today each kind goes under — Talk to, Go to, Do (a problem: a red line wherever its words put it) */
+export const CAT_PART: Record<Cat, string> = { tell: 'Talk to', follow: 'Talk to', see: 'Go to', meet: 'Go to', crew: 'Do', material: 'Do', do: 'Do', problem: 'Problems' }
 /** the ones a to-do can be put in by hand (a meeting is made as a meeting) */
 export const CAT_PICK: Cat[] = ['tell', 'follow', 'see', 'crew', 'material', 'problem', 'do']
 
@@ -78,8 +80,8 @@ export function setTaskCat(id: string, c: Cat) {
     if (c === 'problem') x.tone = 'bad'
     else if (x.tone === 'bad') x.tone = 'info'
     if (x.state === 'waiting' && c !== 'follow') { x.state = 'now'; x.due = 'Today'; delete x.followUp; delete x.check }
-    ;(x.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(s.role), text: `Moved to ${CAT_ONE[c]}` })
-  }, `Moved to ${CAT_ONE[c]}`)
+    ;(x.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(s.role), text: c === 'problem' ? 'Marked as a problem' : `Moved to ${CAT_PART[c]}` })
+  }, c === 'problem' ? 'Marked as a problem' : `Moved to ${CAT_PART[c]}`, { sub: c === 'problem' ? 'A red line on Today, till it’s fixed.' : 'That’s where it is on Today now.' })
 }
 /** (Dec 3) urgent or not — the one way to put something on top of Today (in bold, under Urgent) */
 export function setTaskUrgent(id: string, on: boolean) {

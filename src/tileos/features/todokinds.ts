@@ -18,7 +18,7 @@ export function tagOfTask(s: Pick<Store, 'punch'>, t: Task): string {
   if (t.tone === 'bad' && t.state !== 'done') return 'Problem'
   if (t.state === 'waiting' && isGc(t)) return 'GC'
   if (isRequest(t)) return 'To bring'
-  if (t.everyone) return 'For everyone'
+  if (t.everyone) return 'On everyone’s Today'
   if (t.state === 'waiting' || /^waiting (for|on)\b/i.test(t.title)) return 'Waiting'
   return TYPE_TAG[t.type] || 'To do'
 }

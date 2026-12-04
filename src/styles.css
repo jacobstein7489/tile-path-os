@@ -206,8 +206,6 @@ button:disabled { cursor: not-allowed; }
 .focus-ring:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
 .check-pop { animation: check-pop 260ms cubic-bezier(0.16, 1, 0.3, 1); }
 .row-out { animation: row-out 260ms ease-in forwards; }
-/* (Dec 3) Today's three parts: a line's button, the same width on every line */
-[data-compact] > [data-todo-next] { width: 6.5rem; }
 /* Today on a computer: a line's button shows when you point at the line (or reach it with the keyboard), so the list
    stays calm — a phone (no pointing) always shows it */
 @media (hover: hover) and (min-width: 48rem) {
@@ -215,8 +213,6 @@ button:disabled { cursor: not-allowed; }
   [data-todo]:hover > [data-todo-next][data-reveal],
   [data-todo]:focus-visible > [data-todo-next][data-reveal],
   [data-todo-next][data-reveal]:focus-within { opacity: 1; }
-  /* (Dec 3) Today's three parts: a line's words get the whole width — its button comes up over its end */
-  [data-compact] > [data-todo-next][data-reveal] { position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); width: 8.5rem; padding-left: 2rem; background: linear-gradient(to right, transparent, var(--color-white) 1.75rem); }
 }
 /* the game plan sheet: project & meeting · installer · five steps · next step · action */
 .plan-grid { display: grid; align-items: center; column-gap: 8px; grid-template-columns: minmax(230px, 1.3fr) 136px repeat(5, 68px) 92px; }

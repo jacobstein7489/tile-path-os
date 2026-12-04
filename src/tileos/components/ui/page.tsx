@@ -27,12 +27,10 @@ const PHONE_BAR = 'max-md:flex-wrap max-md:[&>div]:ml-0 max-md:[&>div]:flex-wrap
 /** how wide a page gets — in the middle, with even margins on both sides once the screen is wider than a laptop's
  *  (a 1920 screen: about 180px each side). The top bar's search and your name line up with it */
 export const PAGE_MAX = 'max-w-[72rem]'
-/** (Dec 3) Today: room for its three parts side by side */
-export const PAGE_WIDE = 'max-w-[100rem]'
 export const TOPBAR_MAX = 'max-w-[68.5rem]'
 
 export function Page({
-  title, sub, actions, tabs, tab, onTab, toolbar, children, className, aside, top, bare, phoneTitle, wide,
+  title, sub, actions, tabs, tab, onTab, toolbar, children, className, aside, top, bare, phoneTitle,
 }: {
   title: React.ReactNode
   sub?: React.ReactNode
@@ -52,8 +50,6 @@ export function Page({
   bare?: boolean
   /** its name shows on a phone too (Today's "Good afternoon, …") — the bar on top only says which page it is */
   phoneTitle?: boolean
-  /** (Dec 3) wider on a big screen — Today's three parts side by side, the whole day on one screen */
-  wide?: boolean
 }) {
   /* how tall the pinned parts are — the page's head (its name and its bubbles) and the toolbar — so each pins right
      under the one above it, and the column names under both */
@@ -96,7 +92,7 @@ export function Page({
     <div className={cn('min-h-full pb-28 max-lg:pb-24', className)}>
       {/* centered: as wide as a laptop's screen at most — a big monitor gets even margins on both sides, so nothing is
           stretched edge to edge with big gaps in the rows (the top bar lines up with it) */}
-      <div className={cn('mx-auto w-full', wide ? PAGE_WIDE : PAGE_MAX)} style={{ '--head': head + 'px', '--ptop': ptop + 'px' } as React.CSSProperties} data-page-frame>
+      <div className={cn('mx-auto w-full', PAGE_MAX)} style={{ '--head': head + 'px', '--ptop': ptop + 'px' } as React.CSSProperties} data-page-frame>
         {/* the head stays where it is while the list scrolls under it (on a computer): the page's name, its button,
             the bubbles — and the toolbar right under them */}
         {/* on a phone the head lets its bubbles out (it's "contents" there), so they stay pinned under the top bar while

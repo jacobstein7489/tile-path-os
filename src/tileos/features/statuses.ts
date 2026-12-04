@@ -124,7 +124,7 @@ export const STATUS_BOOK: { page: string; items: StatusDef[] }[] = [
       { label: 'Coming up', color: 'slate', means: 'Yours, due tomorrow or later. It moves to To do today on its day' },
       { label: 'Waiting on others', color: 'amber', means: 'Someone owes an answer. It comes back on its date' },
       { label: 'The team', color: 'indigo', means: 'Everyone’s open work, by person. “Only what I follow” shows the ones you asked to see' },
-      { label: 'For everyone', color: 'orange', means: 'Pinned on everyone’s Today until it’s done (one person still owns it)' },
+      { label: 'On everyone’s Today', color: 'orange', means: 'Pinned on everyone’s Today until it’s done, so everyone knows (one person still owns it)' },
       { label: 'Done', color: 'green', means: 'Finished. Stays in the history' },
     ],
   },

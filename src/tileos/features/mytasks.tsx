@@ -82,7 +82,7 @@ export function taskKind(t: Task): WinKind {
   if (isGcWait(t)) return { icon: <HardHat />, label: 'The GC’s' }
   if (t.tone === 'bad' && t.state !== 'done') return { icon: <TriangleAlert />, label: 'Problem' }
   if (isRequest(t)) return { icon: <Truck />, label: 'Bring to the job' }
-  if (t.everyone) return { icon: <Megaphone />, label: 'For everyone' }
+  if (t.everyone) return { icon: <Megaphone />, label: 'On everyone’s Today' }
   /* the touch-ups' to-do: said so, the same as its line on Today */
   if (useStore.getState().punch.some((p) => p.taskId === t.id)) return { icon: <Sparkles />, label: 'Touch-ups' }
   /* (Dec 1) a call, or telling someone: a phone */
@@ -385,19 +385,8 @@ const InCard = React.createContext<{ label: string; first: boolean } | null>(nul
 /** (Nov 26) a list that isn't grouped by project (sorted by a column; Coming up, Waiting, Done): on a computer each
  *  line's project in a column of its own, one line each — never over its words */
 const FlatCols = React.createContext(false)
-/** (Dec 3) Today in three parts (Talk to · Go to · Do): the narrower line — when and where under its words */
-const Compact = React.createContext(false)
 /** a line's button: a white pill with a fine line around it (white is what you press), the same size on every line */
 const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[&_button]:h-9 [&_button]:w-full [&_button]:rounded-full [&_button]:border [&_button]:border-line [&_button]:bg-pure [&_button]:px-2 [&_button]:text-[0.8125rem] [&_button]:font-semibold [&_button]:text-ink [&_button]:shadow-none [&_button:hover]:border-[#bdb6aa] [&_button:hover]:bg-pure max-sm:[&_button]:h-8 max-sm:[&_button]:text-[0.8125rem]'
-/** the when under a line's words: nothing for today or any time (it's Today), "Was due Dec 1" once it's late, a time
- *  as "4 PM" */
-function compactWhen(w: React.ReactNode, tone?: 'bad' | 'warn' | 'strong' | 'quiet'): React.ReactNode {
-  if (typeof w !== 'string') return w
-  const x = w.trim()
-  if (!x || /^(today|anytime)$/i.test(x)) return ''
-  if (tone === 'bad' && /^[A-Z][a-z]{2} \d{1,2}$/.test(x)) return `Was due ${x}`
-  return x.replace(/^(\d{1,2}):00 (AM|PM)$/, '$1 $2')
-}
 /** a line on Today: a dot when it's new to you · what to do (a small gray line under it: when, seen, updated) · on a
  *  computer when, who (circles) and its next step, each the same width on every line so they line up down the page;
  *  a phone: when and who in the small line, its button at the end. Every button the same size: a soft pill */
@@ -438,7 +427,6 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   const who = React.useContext(WhoCol)
   const card = React.useContext(InCard)
   const flat = React.useContext(FlatCols)
-  const compact = React.useContext(Compact)
   const me = meOf(useStore((x) => x.role))
   const w = when === 'Anytime' ? '' : when
   const whenCls = whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : whenTone === 'strong' ? 'text-ink-2' : 'text-muted'
@@ -494,7 +482,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
      same place. Only what's wrong gets a word before it, in red: a problem, or something urgent outside Urgent. A starred
      one is under Starred (its star is on top of its window) */
   /* (Dec 3) inside the Problems box it's said by the box — not again before each one */
-  const before = problem && card?.label !== CAT_LABEL.problem ? 'Problem' : urgent ? 'Urgent' : ''
+  const before = problem ? 'Problem' : urgent ? 'Urgent' : ''
   /* (Dec 3) urgent: in bold, on top under Urgent */
   const bold = part === 'urgent'
   const isNew = latest?.tone === 'new'
@@ -507,57 +495,6 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
       : <span className="text-muted">{where}</span>
   ) : null
   const whenEl = w ? <span className={cn('text-right text-[0.8125rem] tnum', whenCls)} data-todo-when>{w}</span> : null
-  /* (Dec 3) Today in three parts: a narrower line — what to do, and under it, small, where and when (late in red); who
-     else has it as circles; its button at the end. The same line in every card */
-  if (compact) {
-    const cw = compactWhen(w, whenTone)
-    const whenPart = cw ? <span className={cn('tnum', whenCls)} data-todo-when>{cw}</span> : null
-    return (
-      <div
-        role={onClick ? 'button' : undefined}
-        tabIndex={onClick ? 0 : undefined}
-        onClick={onClick ? (e) => { if ((e.currentTarget as HTMLElement).contains(e.target as Node)) onClick() } : undefined}
-        onKeyDown={onClick ? (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onClick() } : undefined}
-        title={[tip, latest && !seenOrNew ? latest.text : ''].filter(Boolean).join(' · ') || undefined}
-        data-todo
-        data-todo-id={rowId}
-        data-compact
-        className={cn('group/row relative flex min-h-[3rem] items-center gap-3 border-t border-line-2 px-4 py-[0.4375rem] transition-colors focus-visible:outline-none max-sm:gap-2.5 max-sm:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
-      >
-        {/* new to you: a blue dot in the margin, by its first line */}
-        {isNew && <span className="absolute left-1 top-[1.125rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:top-[1.3125rem]" aria-hidden data-row-dot="new" />}
-        {done && <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-ok-50 text-ok-600 [&_svg]:h-3 [&_svg]:w-3"><Check strokeWidth={3} /></span>}
-        <div className="min-w-0 flex-1">
-          <div className={cn('min-w-0 break-words text-[0.9375rem] leading-[1.375rem]', done ? 'text-muted line-through decoration-faint' : 'text-ink', bold && !done && 'font-semibold')} data-row-title>
-            {before && !done && <span className="font-medium text-bad-600" data-row-before={before}>{before} · </span>}
-            {title}
-          </div>
-          {(whereLine || cw || seenOrNew) && (
-            <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-[0.8125rem] leading-5 text-muted" data-row-meta>
-              {whereLine && <span className="min-w-0 break-words" data-row-where>{whereLine}</span>}
-              {whereLine && whenPart && <span className="text-faint" aria-hidden>·</span>}
-              {whenPart && (whenPick
-                ? <span onClick={stop}><WhenPop pick={whenPick} trigger={<button type="button" onClick={stop} className="rounded-sm hover:underline" aria-label="When · move it" data-row-when-pick>{whenPart}</button>} /></span>
-                : whenPart)}
-              {seenOrNew && <>{(whereLine || whenPart) && <span className="text-faint" aria-hidden>·</span>}<span title={seenOrNew.tip} className={cn('font-medium', seenOrNew.tone === 'new' ? 'text-brand-700' : 'text-warn-700')} data-row-latest={seenOrNew.tone || ''}>{seenOrNew.text}</span></>}
-            </div>
-          )}
-        </div>
-        {/* who else has it, or whose it is (someone else's): their circles — yours alone has none (Who does it is in its
-            window). The admin hands it to someone else by tapping the circle */}
-        {circles && (
-          <div className="flex shrink-0 items-center" onClick={whoPick ? stop : undefined} data-row-who>
-            {whoPick && !waitTurn
-              ? <WhoMenu pick={whoPick} trigger={<button type="button" onClick={stop} className="inline-flex items-center rounded-full p-0.5 transition hover:bg-wash-2" aria-label="Who does it · change it" data-row-who-pick>{circles}</button>} />
-              : circles}
-          </div>
-        )}
-        {/* its button: on a computer it comes up at the line's end when you point at it, over a soft fade — so the words
-            have the whole width (styles.css) */}
-        {action && <div className={cn(NEXT_CLS, 'max-sm:hidden')} onClick={stop} data-todo-next data-reveal={!leaving ? '' : undefined}>{action}</div>}
-      </div>
-    )
-  }
   return (
     <div
       role={onClick ? 'button' : undefined}
@@ -577,9 +514,10 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
       data-starred={star?.on && ownList ? '' : undefined}
     >
       {/* new to you: a blue dot in the margin, like an unread email — the words stay lined up with the address */}
-      {isNew && <span className="absolute left-2 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:left-1.5" aria-hidden data-row-dot="new" />}
       {done && <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-ok-50 text-ok-600 [&_svg]:h-3 [&_svg]:w-3"><Check strokeWidth={3} /></span>}
-      <div className="min-w-0 flex-1">
+      <div className="relative min-w-0 flex-1">
+        {/* (Dec 3) by its first line, in the margin — never against its words */}
+        {isNew && <span className="absolute -left-3 top-[0.6875rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:-left-[0.6875rem]" aria-hidden data-row-dot="new" />}
         {/* what to do — whole, never cut off (a long one takes a second line); on a computer who's watching sits at the
             end of the same line (tap the circles to add or take someone off), so the line stays one line */}
         <div className="flex min-w-0 items-center gap-3">
@@ -609,6 +547,13 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         : <span className={cn('shrink-0 text-[0.875rem] tnum sm:hidden', whenCls)} data-todo-when-phone>{pw}</span>)}
       {/* a list not grouped by project: its project, in its own column (a computer) */}
       {flat && <div className="w-[11rem] shrink-0 break-words text-[0.875rem] leading-snug text-ink-2 max-md:hidden" data-row-project-cell>{where}</div>}
+      {/* (Dec 3) your own list has no Who column — a line that isn't only yours (someone else's you gave them, one you
+          share) shows their circle before its When */}
+      {!who && circles && (
+        <div className="flex shrink-0 items-center max-md:hidden" onClick={whoPick ? stop : undefined} data-row-who>
+          {whoPick && !waitTurn ? <WhoMenu pick={whoPick} trigger={<button type="button" onClick={stop} className="inline-flex items-center rounded-full p-0.5 transition hover:bg-wash-2" aria-label="Who does it · change it" data-row-who-pick>{circles}</button>} /> : circles}
+        </div>
+      )}
       {/* a computer: when · who · its next step — the same widths on every line */}
       <div className="flex w-[7.5rem] shrink-0 items-center justify-end max-md:hidden" onClick={whenPick ? stop : undefined} data-todo-when-cell>
         {whenPick ? (
@@ -1374,7 +1319,8 @@ function plateParts(plate: PlateItem[], view: View, extra: { pinned?: Task[]; ba
     const urgent = now.filter((x) => !!x.t?.urgent && x.t.state === 'now')
     const rest = now.filter((x) => !urgent.includes(x))
     const day = rest.filter((x) => x.b !== 'overdue')
-    add('pinned', 'For everyone', 'warn', (extra.pinned || []).map((t): Line => ({ k: 'task', key: 'p:' + t.id, t, as: 'pinned' })))
+    /* (Dec 3) the same words as the ··· menu item that puts it there */
+    add('pinned', 'On everyone’s Today', 'warn', (extra.pinned || []).map((t): Line => ({ k: 'task', key: 'p:' + t.id, t, as: 'pinned' })))
     add('urgent', 'Urgent', 'bad', urgent.map(asLine))
     /* one list for the day: what's late first (each says how late, in red), then the crew list (until it's sent), then
        what's set for a time, then any time — no separate box for what's late. (Dec 3) What has no day is in it too (it
@@ -1637,8 +1583,8 @@ function projectKeyOf(l: Line): string {
  * Go to     one card for each address — what to see, measure or check there; houses on one street next to each other
  * Do        the rest: the office work, the daily updates, the crew list
  * Who a line is with comes from its words ("Tell Philip…", "Ask the GC…", "Call Infinity…"); where it is, from its
- * project. Urgent and For everyone stay on top, the day's times in one slim line over the three. A problem is a red line
- * in whichever part it's in. A computer: the three side by side, the whole day on one screen; a phone: one under the other */
+ * project. Urgent and On everyone's Today stay on top, the day's times in one slim line over the three. A problem is a red
+ * line in whichever part it's in. One list to scroll, a header for each part — the same on a computer and a phone */
 type Place = { part: TgdPart; key: string; talk?: TalkTo; jobId?: string; where?: string }
 const DO_PLACE: Place = { part: 'do', key: 'do' }
 const talkPlace = (w: TalkTo): Place => ({ part: 'talk', key: talkKey(w), talk: w })
@@ -1684,26 +1630,57 @@ function stepPlace(s: Store, job: Job, v: StepView): Place {
 /** a to-do: told or asked → whoever its words name; to see → its address; a problem → whoever can fix it (named, or
  *  the store it came from), else its address; something to bring → its address; anything else that names someone (send
  *  Philip the layout) → them; the rest → Do */
-function taskPlace(s: Store, t: Task, me: PersonKey): Place {
+export function taskPlace(s: Store, t: Task, me: PersonKey): Place {
   const job = s.jobs[t.jobId]
   if (isGcWait(t)) return job ? talkPlace({ kind: 'gc', jobId: job.id }) : DO_PLACE
   /* waiting on someone: them — on its way from a store: the store (did it come in?) */
   if (t.state === 'waiting') return waitPlace(s, t.coming ? t.waitingOn || 'The store' : t.waitingOn, job)
   const c = catOf(t)
+  /* put in a part by hand (its window, the form): it stays there — a problem too, a red line in it */
+  const hand = t.cat && t.cat !== 'problem' && t.cat !== 'meet' ? t.cat : undefined
+  const k = c === 'problem' && hand ? hand : c
   const said = (call?: boolean) => talkOf(t.title, { job, owner: me, crewOf: (j) => crewOfJob(s, j), call })
   const store = () => {
     const n = storeIn(s, t.title) || (c === 'problem' && t.type === 'Materials' ? storeIn(s, [t.detail || '', ...(t.log || []).map((l) => l.text)].join(' ')) : undefined)
     return n ? namePlace(n) : undefined
   }
-  const w = said(c === 'tell' || c === 'follow')
-  switch (c) {
-    case 'tell': case 'follow': return w ? talkPlace(w) : store() || DO_PLACE
+  switch (k) {
+    /* to tell or ask: whoever it names — nobody named: Someone (say who in its words) */
+    case 'tell': case 'follow': { const w = said(true); return w ? talkPlace(w) : store() || namePlace('Someone') }
     case 'see': case 'meet': return goPlace(job?.id)
-    case 'problem': return w ? talkPlace(w) : store() || goPlace(job?.id)
+    case 'problem': { const w = said(); return w ? talkPlace(w) : store() || goPlace(job?.id) }
     case 'material': return isRequest(t) ? goPlace(job?.id) : DO_PLACE
-    default: return w ? talkPlace(w) : DO_PLACE
+    default: {
+      /* Do, picked by hand: Do, even when it names someone */
+      if (t.cat === 'do') return DO_PLACE
+      const w = said()
+      return w ? talkPlace(w) : DO_PLACE
+    }
   }
 }
+/** (Dec 3) the part of Today a to-do goes under, in words — "Talk to · Philip", "Go to · 119 Park Place", "Do" (the
+ *  new to-do's form, and on top of its window) */
+export function placeWords(s: Store, p: Place): string {
+  if (p.part === 'do') return 'Do'
+  if (p.part === 'go') return p.jobId ? `Go to · ${s.jobs[p.jobId]?.name || 'its address'}` : p.where ? `Go to · ${p.where}` : 'Go to'
+  const w = p.talk
+  if (!w) return 'Talk to'
+  if (w.kind === 'person') return `Talk to · ${PEOPLE[w.key]?.short || w.key}`
+  if (w.kind === 'gc') return 'Talk to · the GC'
+  if (w.kind === 'client') return 'Talk to · the client'
+  return `Talk to · ${w.name === 'Someone' ? 'someone' : w.name.replace(/^The /, 'the ')}`
+}
+/** what a to-do can be put under by hand: the three parts, or a problem (a red line, wherever its words put it) */
+const PART_PICK: { key: string; label: string; hint: string }[] = [
+  { key: 'talk', label: 'Talk to', hint: 'Tell, ask or call someone. It goes in their card' },
+  { key: 'go', label: 'Go to', hint: 'See, measure or check on site. It goes under its address' },
+  { key: 'do', label: 'Do', hint: 'Anything else' },
+  { key: 'problem', label: 'Problem', hint: 'Something’s wrong. A red line, till it’s fixed' },
+]
+const PART_CAT: Record<string, Cat> = { talk: 'tell', go: 'see', do: 'do', problem: 'problem' }
+/** the pick a to-do is on now (Go to only with a project: it needs an address) */
+const partPickOf = (c: Cat | undefined, p: Place) => (c === 'problem' ? 'problem' : p.part)
+const partOptions = (jobId?: string) => PART_PICK.filter((o) => o.key !== 'go' || !!jobId)
 /** a meeting: at its project (or at its address) → there; on the phone or at the office → who it's with */
 function meetPlace(s: Store, e?: CalEvent): Place {
   if (!e) return DO_PLACE
@@ -1779,23 +1756,11 @@ function addressRest(job: Job): string {
   if (!a || a.toLowerCase() === job.name.trim().toLowerCase()) return ''
   return first === job.name.trim().toLowerCase() ? a.slice(a.indexOf(',') + 1).trim() : a
 }
-/** (Dec 3) a box on Today: its name and how many, then what's in it — Urgent, For everyone, Talk to, Go to, Do */
-const TODAY_BOX = 'min-w-0 overflow-hidden rounded-xl border border-[#dcd4c7] bg-white'
-function TodayBox({ title, n, tone, mark, className, children }: { title: string; n: number; tone?: Tone; mark?: Record<string, string>; className?: string; children: React.ReactNode }) {
-  return (
-    <section className={cn(TODAY_BOX, className)} data-group-box {...mark}>
-      <header className="flex min-h-[2.75rem] items-center gap-2 px-4 py-2" data-group-head data-box-head>
-        <h2 className={cn('text-[0.9375rem] font-semibold leading-5', tone === 'bad' ? 'text-bad-700' : 'text-ink')}>{title}</h2>
-        <span className="text-[0.8125rem] font-semibold leading-5 tnum text-muted" data-band-count>{n}</span>
-      </header>
-      {children}
-    </section>
-  )
-}
-/** whose card or which address, on its soft band: their circle and name (the GC, the client: and the job) · the
- *  address — its name opens the project, the street under it opens the map */
+/** whose box or which address, on the box's band: their circle and name (the GC, the client: and the job) · the
+ *  address — its name opens the project, the street after it opens the map */
 function PlaceHead({ place, n }: { place: Place; n: number }) {
   const s = useStore()
+  const look = useBandLook()
   const w = place.talk
   const jobOf = (id?: string) => (id ? s.jobs[id] : undefined)
   let face: React.ReactNode = null
@@ -1818,57 +1783,68 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
     const job = jobOf(place.jobId)
     if (job) {
       const rest = addressRest(job)
-      name = <button type="button" onClick={() => s.open({ t: 'job', id: job.id })} className="rounded-sm text-left font-semibold text-ink underline-offset-[0.1875rem] hover:underline" data-place-open={job.id}>{job.name}</button>
+      name = <button type="button" onClick={() => s.open({ t: 'job', id: job.id })} className="rounded-sm text-left underline-offset-[0.1875rem] hover:underline" data-place-open={job.id}>{job.name}</button>
       sub = rest ? <a href={mapsTo(job.address)} target="_blank" rel="noopener noreferrer" title="Directions" className="rounded-sm underline-offset-[0.1875rem] hover:text-ink hover:underline" data-place-map>{rest}</a> : null
     }
   } else if (place.where) {
     name = <a href={mapsTo(place.where)} target="_blank" rel="noopener noreferrer" title="Directions" className="rounded-sm underline-offset-[0.1875rem] hover:underline" data-place-map>{place.where}</a>
   }
   return (
-    <div className="flex min-h-[2.375rem] items-center gap-2.5 border-t border-line-2 bg-wash px-4 py-1.5" data-place-head={place.key} data-band data-band-level="2">
+    <header className={cn(look.box, 'min-h-[2.5rem] gap-2.5 border-t-0 py-1.5')} data-place-head={place.key} data-card-head data-band data-band-level="2">
       {face}
       <div className="min-w-0 flex-1 break-words text-[0.875rem] leading-5">
         <span className="font-semibold text-ink" data-place-name>{name}</span>
         {sub && <span className="text-muted" data-place-sub> · {sub}</span>}
       </div>
-      {n > 1 && <span className="shrink-0 text-[0.75rem] font-semibold tnum text-muted" data-band-count>{n}</span>}
-    </div>
+      {n > 1 && <BandCount n={n} sub />}
+    </header>
   )
 }
-/** the lines of a card — each says its project under its words unless the card is that project's (label) */
+/** the lines of a box — each says its project under its words unless the box is that project's (label) */
 function BoardRows({ lines, me, label, on, showOwner }: { lines: Line[]; me: PersonKey; label: string; on?: Record<string, PersonKey[]>; showOwner?: boolean }) {
   return (
     <>
       {lines.map((l, i) => (
-        <div key={l.key} className="contents" data-line={l.key}>
+        <div key={l.key} data-line={l.key}>
           <InCard.Provider value={{ label, first: i === 0 }}><LineOn.Provider value={on?.[l.key] || null}><Safe name={`Today line ${l.key}`}><LineRow l={l} me={me} showOwner={showOwner} /></Safe></LineOn.Provider></InCard.Provider>
         </div>
       ))}
     </>
   )
 }
-/** Talk to · Go to · Do, side by side on a computer, one under the other on a phone (and in a window) — in between,
- *  two side by side and Do under them, as wide as both. A part with nothing in it isn't there */
-function TodayBoard({ lines, me, on, showOwner }: { lines: Line[]; me: PersonKey; on?: Record<string, PersonKey[]>; showOwner?: boolean }) {
+/** how many in a part, in words: "3 people", "2 places", "4" */
+const partWords = (part: TgdPart, groups: Group[], n: number) => {
+  if (part === 'talk') return `${groups.length} ${groups.length === 1 ? 'person' : 'people'}`
+  if (part === 'go') { const k = groups.filter((g) => g.place.key !== 'rounds').length; return k ? `${k} ${k === 1 ? 'place' : 'places'}` : `${n}` }
+  return `${n}`
+}
+/** Talk to · Go to · Do, one under the other — the same on a computer and a phone: each part's name, then a box for
+ *  each person or address (its name on the band, everything for it under it); Do in one box. A part with nothing in
+ *  it isn't there */
+function TodaySections({ lines, me, on, showOwner }: { lines: Line[]; me: PersonKey; on?: Record<string, PersonKey[]>; showOwner?: boolean }) {
   const s = useStore()
   const cols = boardOf(s, lines, me).filter((c) => c.n > 0)
-  /* a card that's one project's (an address, its GC, its client): its lines don't say it again */
+  /* a box that's one project's (an address, its GC, its client): its lines don't say it again */
   const labelOf = (p: Place) => { const id = p.jobId || (p.talk?.kind === 'gc' || p.talk?.kind === 'client' ? p.talk.jobId : undefined); return id ? s.jobs[id]?.name || '' : p.where || '' }
-  const n = cols.length
   return (
-    <div className="@container">
-    <div className={cn('grid grid-cols-1 items-start gap-3 max-sm:gap-2.5', n >= 2 && '@min-[44rem]:grid-cols-2', n === 3 && '@min-[60rem]:grid-cols-3')} data-board>
-      {cols.map((c, i) => (
-        <TodayBox key={c.part} title={TGD_LABEL[c.part]} n={c.n} mark={{ 'data-board-col': c.part }} className={n === 3 && i === 2 ? '@min-[44rem]:col-span-2 @min-[60rem]:col-span-1' : undefined}>
-          {c.groups.map((g) => (
-            <div key={g.place.key} data-board-group={g.place.key}>
-              {g.place.part !== 'do' && g.place.key !== 'rounds' && <PlaceHead place={g.place} n={g.lines.length} />}
-              <BoardRows lines={g.lines} me={me} label={labelOf(g.place)} on={on} showOwner={showOwner} />
-            </div>
-          ))}
-        </TodayBox>
+    <div data-board>
+      {cols.map((c) => (
+        <section key={c.part} data-board-col={c.part}>
+          <h2 className="mx-3 mt-6 flex items-baseline gap-2 px-0.5 max-sm:mx-2 max-sm:mt-5" data-section-head>
+            <span className="text-[1.0625rem] font-semibold leading-6 text-ink">{TGD_LABEL[c.part]}</span>
+            <span className="text-[0.8125rem] font-medium text-muted tnum" data-band-count>{partWords(c.part, c.groups, c.n)}</span>
+          </h2>
+          {c.groups.map((g) => {
+            const head = g.place.part !== 'do' && g.place.key !== 'rounds'
+            return (
+              <section key={g.place.key} className={cn(GROUP_BOX, !head && '[&>[data-line]:first-child_[data-todo]]:border-t-0')} data-group-box data-board-group={g.place.key}>
+                {head && <PlaceHead place={g.place} n={g.lines.length} />}
+                <BoardRows lines={g.lines} me={me} label={labelOf(g.place)} on={on} showOwner={showOwner} />
+              </section>
+            )
+          })}
+        </section>
       ))}
-    </div>
     </div>
   )
 }
@@ -1893,7 +1869,7 @@ function timesOf(s: Store, parts: Part[]): TimeItem[] {
 function TimeStrip({ items }: { items: TimeItem[] }) {
   const open = (key: string) => (document.querySelector(`[data-line="${CSS.escape(key)}"] [data-todo]`) as HTMLElement | null)?.click()
   return (
-    <div className="flex flex-wrap items-center gap-2" data-time-strip>
+    <div className="mx-3 mt-3 flex flex-wrap items-center gap-2 max-sm:mx-2 max-sm:mt-2.5" data-time-strip>
       {items.map((it) => (
         <button key={it.key} type="button" onClick={() => open(it.key)} className="inline-flex min-h-9 max-w-full items-baseline gap-2 rounded-full border border-[#dcd4c7] bg-white px-3.5 py-1.5 text-left transition hover:border-[#bdb6aa]" data-time-item={it.key}>
           <span className="shrink-0 text-[0.8125rem] font-semibold tnum text-ink">{timeLabel(it.at)}</span>
@@ -1903,30 +1879,24 @@ function TimeStrip({ items }: { items: TimeItem[] }) {
     </div>
   )
 }
-/** (Dec 3) someone's Today: For everyone and Urgent on top, the day's times, then Talk to · Go to · Do — the same on
- *  anyone's Today (Mine → their name), in a window too */
+/** (Dec 3) someone's Today: On everyone's Today and Urgent on top (boxes, as they were), the day's times, then Talk to
+ *  · Go to · Do — one list to scroll, the same on anyone's Today (Mine → their name), in a window too */
 function TodayParts({ parts, me, showOwner, className }: { parts: Part[]; me: PersonKey; showOwner?: boolean; className?: string }) {
   const s = useStore()
   const day = parts.find((p) => p.key === 'today')
   const times = timesOf(s, parts)
   return (
-    <Compact.Provider value={true}>
-      <div className={cn('flex flex-col gap-3 px-3 pt-3 max-sm:gap-2.5 max-sm:px-2 max-sm:pt-2.5', className)} data-today-parts>
-        {parts.filter((p) => p.key !== 'today').map((p) => (
-          <PartOf.Provider key={p.key} value={p.key}>
-            <TodayBox title={p.label} n={p.lines.length} tone={p.key === 'urgent' ? 'bad' : undefined} mark={{ 'data-part': p.key, 'data-day': p.day || p.key }}>
-              <BoardRows lines={p.lines} me={me} label="" on={p.on} showOwner={showOwner} />
-            </TodayBox>
-          </PartOf.Provider>
-        ))}
+    <BigBands.Provider value={true}>
+      <div className={className} data-today-parts>
+        {parts.filter((p) => p.key !== 'today').map((p) => <PartBlock key={p.key} p={p} me={me} showOwner={showOwner} lateLink={false} />)}
         {times.length > 0 && <TimeStrip items={times} />}
         {day && (
           <PartOf.Provider value="today">
-            <div data-part="today" data-day={TODAY}><TodayBoard lines={day.lines} me={me} on={day.on} showOwner={showOwner} /></div>
+            <div data-part="today" data-day={TODAY}><TodaySections lines={day.lines} me={me} on={day.on} showOwner={showOwner} /></div>
           </PartOf.Provider>
         )}
       </div>
-    </Compact.Provider>
+    </BigBands.Provider>
   )
 }
 /** each project's lines in one card — the address once, on top, everything for it inside; what isn't one job's (the crew
@@ -2000,7 +1970,7 @@ function Lines({ lines: lines0, me, showOwner, on, byProject }: { lines: Line[];
     )
   }
   /* (Dec 3) Today: Talk to · Go to · Do */
-  return <Compact.Provider value={true}><TodayBoard lines={lines0} me={me} on={on} showOwner={showOwner} /></Compact.Provider>
+  return <TodaySections lines={lines0} me={me} on={on} showOwner={showOwner} />
 }
 /** which part of the list a line is in — a line in Urgent or For everyone doesn't say it again before its words */
 const PartOf = React.createContext('')
@@ -2053,7 +2023,7 @@ export function TheirList({ who }: { who: PersonKey }) {
       </div>
       {n ? (
         <div className="px-6 pb-4 max-sm:px-4" data-their-cards>
-          <Viewer.Provider value={who}><TodayParts parts={parts} me={who} className="px-0 pt-0 max-sm:px-0 max-sm:pt-0" /></Viewer.Provider>
+          <Viewer.Provider value={who}><TodayParts parts={parts} me={who} className="-mx-3 -mt-3 max-sm:-mx-2 max-sm:-mt-2.5" /></Viewer.Provider>
         </div>
       ) : <div className="px-6 pb-4 text-[0.875rem] text-muted max-sm:px-4">Nothing on it today.</div>}
     </section>
@@ -2078,7 +2048,7 @@ export function NobodyModal({ level }: { level: number }) {
   return (
     <Modal level={level} size="md" onClose={s.close} title="On nobody’s list" sub="For a login nobody has yet. Give each one to someone, or give the login to someone on Team.">
       <div className="pb-2" data-nobody-cards>
-        {countOf(parts) > 0 && <TodayParts parts={parts} me={meOf(s.role)} className="px-0 pt-0 max-sm:px-0 max-sm:pt-0" />}
+        {countOf(parts) > 0 && <TodayParts parts={parts} me={meOf(s.role)} className="px-3 max-sm:px-2" />}
         {!countOf(parts) && <div className="px-6 py-4 text-[0.875rem] text-muted">Nothing. Everything is on someone’s list.</div>}
       </div>
     </Modal>
@@ -2507,7 +2477,6 @@ export function MyTasksPage() {
     <Page
       title={multi ? (lists.length >= (insidePeople(s).length || 1) ? 'Everyone’s Today' : `Today · ${lists.map((l) => (l.key === meOf(role) ? 'You' : PEOPLE[l.key]?.short || '')).join(' and ')}`) : lists[0].person ? `${PEOPLE[lists[0].person]?.short || 'Their'}’s Today` : `${greeting()}, ${PEOPLE[meOf(role)].short}`}
       phoneTitle
-      wide
       sub={<span data-today-sub>{TODAY_LABEL}{n('today') ? <> · {n('today')} to do</> : null}{lateN ? <> · <button type="button" onClick={() => s.open({ t: 'late' })} className="font-medium text-bad-600 hover:underline" data-today-late>{lateN} late</button></> : null}</span>}
       top={
         <div className="flex flex-col gap-3 max-md:gap-2.5" data-today-top>
@@ -2706,7 +2675,7 @@ function wentThen(id: string, next: Cat | 'done') {
     if (next === 'problem') y.tone = 'bad'
     y.due = 'Today'
     ;(y.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(x.role), text: `Went · next: ${CAT_ONE[next]}` })
-  }, `Went · next: ${CAT_ONE[next]}`, { sub: 'Still on your Today, under its new kind.' })
+  }, `Went · next: ${CAT_ONE[next]}`, { sub: 'Still on your Today.' })
 }
 const SEE_NEXT: [Cat | 'done', string, string][] = [['done', 'All good. Done', 'Nothing more to do'], ['tell', 'Tell or ask someone', 'The GC, a crew, the client'], ['crew', 'Book a crew', 'Someone has to come do it'], ['material', 'Order something', 'Something has to come'], ['problem', 'It’s a problem', 'Something’s wrong']]
 function SeeButton({ t, row, tile, onDone }: { t: Task; row?: boolean; tile?: boolean; onDone?: () => void }) {
@@ -3082,7 +3051,7 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
       moreItems={items}
       /* (Dec 3) urgent — the one way to put it on top of Today (in bold); its kind over its name, tapped to move it */
       urgent={t.state !== 'done' && canMove ? { on: !!t.urgent, toggle: () => setTaskUrgent(t.id, !t.urgent) } : undefined}
-      cat={{ label: CAT_ONE[catOf(t)], current: catOf(t), options: CAT_PICK.map((k) => ({ key: k, label: CAT_ONE[k], hint: CAT_HINT[k] })), onPick: canMove && t.state !== 'done' && !gcw && !touch.length && !isRequest(t) ? (k) => setTaskCat(t.id, k as Cat) : undefined }}
+      cat={(() => { const pl = taskPlace(s, t, t.owner || me); const pr = catOf(t) === 'problem'; return { label: `${pr ? 'Problem · ' : ''}${placeWords(s, pl)}`, current: partPickOf(catOf(t), pl), options: partOptions(t.jobId), onPick: canMove && t.state !== 'done' && !gcw && !touch.length && !isRequest(t) ? (k: string) => setTaskCat(t.id, PART_CAT[k]) : undefined } })()}
       attrs={theirs && t.state !== 'done' ? { 'data-theirs-task': '' } : undefined}
       actions={tiles}
       onBack={panel ? () => setPanel(null) : undefined}
@@ -3428,11 +3397,20 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
         </FormRow>
         <FormRow label="What needs to be done?">
           <SuggestInput value={title} onChange={onTitle} onEnter={add} suggestions={common} label="What needs to be done?" placeholder="Call the GC about the drain" listLabel="The usual ones. Tap to pick" className="[&_input]:h-10 [&_input]:text-[0.875rem] max-sm:[&_input]:h-12 max-sm:[&_input]:text-[1rem]" />
-          {/* (Dec 3) its kind, from its words as they're typed ("Tell…", "Order…", "Go check…") — a tap to pick another */}
-          <span className="mt-1.5 block" data-task-cat={catPicked || catOfWords(title)}>
-            <SearchSelect label="Kind" value={catPicked || catOfWords(title)} options={CAT_PICK.map((k) => ({ key: k, label: CAT_ONE[k], hint: CAT_HINT[k] }))} onChange={(k) => setCatPicked(k as Cat)} search={false} width={300}
-              trigger={<button type="button" aria-label="Kind" className="inline-flex h-7 items-center gap-1.5 rounded-md px-1 text-[0.8125rem] text-muted transition hover:bg-wash hover:text-ink"><ListTodo className="h-3.5 w-3.5" />Goes under <b className="font-semibold text-ink-2">{CAT_LABEL[catPicked || catOfWords(title)]}</b><ChevronDown className="h-3.5 w-3.5 text-faint" /></button>} />
-          </span>
+          {/* (Dec 3) the part of Today it goes under, from its words as they're typed ("Tell Philip…" → Talk to · Philip,
+              "Go measure…" → Go to · its address) — a tap to put it under another */}
+          {(() => {
+            const o0 = (owners[0] || me) as PersonKey
+            const draft = { id: 'draft', jobId: job || '', title: title.trim(), owner: o0, state: 'now', tone: catPicked === 'problem' ? 'bad' : 'info', type: guessType(title), for: [], log: [], ...(catPicked ? { cat: catPicked } : {}) } as unknown as Task
+            const pl = taskPlace(s, draft, o0)
+            const pick = partPickOf(catPicked || undefined, pl)
+            return (
+              <span className="mt-1.5 block" data-task-cat={pick} data-task-part={pl.part}>
+                <SearchSelect label="Goes under" value={pick} options={partOptions(job)} onChange={(k) => setCatPicked(PART_CAT[k])} search={false} width={300}
+                  trigger={<button type="button" aria-label="Goes under" className="inline-flex min-h-7 items-center gap-1.5 rounded-md px-1 text-left text-[0.8125rem] text-muted transition hover:bg-wash hover:text-ink"><ListTodo className="h-3.5 w-3.5 shrink-0" /><span>Goes under <b className="font-semibold text-ink-2" data-task-goes>{placeWords(s, pl)}</b>{catPicked === 'problem' && <span className="font-medium text-bad-600"> · Problem</span>}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>} />
+              </span>
+            )
+          })()}
         </FormRow>
         {/* filled in for you: who does it, the day, the time — one line, each a tap to change */}
         <FormDetails>
