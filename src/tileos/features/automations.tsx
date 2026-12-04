@@ -358,7 +358,7 @@ function CrewMailSettings() {
         {see && (
           <div className="mt-2 overflow-hidden rounded-xl border border-line bg-white" data-crew-mail-preview>
             <div className="border-b border-line-2 bg-wash px-4 py-2 text-[0.8125rem] text-muted"><b className="font-semibold text-ink">{preview.subject}</b></div>
-            <div className="max-h-[18rem] overflow-auto px-4 py-3 [&_img]:max-w-[110px]" dangerouslySetInnerHTML={{ __html: preview.html.split(`${PUBLISHED}/`).join('/') }} />
+            <div className="max-h-[22rem] overflow-auto [&_img]:max-w-[110px]" dangerouslySetInnerHTML={{ __html: preview.html.split(`${PUBLISHED}/`).join('/') }} />
           </div>
         )}
       </div>

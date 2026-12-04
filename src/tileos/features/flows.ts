@@ -1852,8 +1852,13 @@ export function setPlan(jobId: string, patch: Record<string, any>) {
 export function startProject(jobId: string) {
   const s0 = S()
   const j0 = s0.jobs[jobId]
-  const crew = s0.prep[jobId]?.installer
-  if (!j0 || !crew || crew === 'tbd') return
+  if (!j0) return
+  /* (Dec 3) the installer, wherever he was picked: on the plan, on his booking, on the project — the same one the
+     Start button saw. Start used to do nothing when he was only on the booking */
+  const picked = s0.prep[jobId]?.installer
+  const crew = (picked && picked !== 'tbd' ? picked : undefined) || (s0.bookings.find((b) => b.jobId === jobId && b.label !== 'Return visit')?.crew as PersonKey | undefined) || j0.crew
+  /* nobody picked yet: Start opens the booking — pick him there, then it starts */
+  if (!crew) { s0.open({ t: 'book', jobId }); return }
   const startIso = workday(TODAY)
   const end = addBusinessDays(startIso, 5)
   S().commit((s) => {
@@ -1874,7 +1879,7 @@ export function startProject(jobId: string) {
     j.stageDates = { ...(j.stageDates || {}), scheduled: j.stageDates?.scheduled || NOW, installation: NOW }
     j.keyDate = { label: 'Started', value: NOW }
     j.next = { text: 'Daily updates', owner: 'ys', due: 'Every day' }
-    s.prep[jobId] = { ...(s.prep[jobId] || {}), started: NOW, target: `Started ${NOW}`, confirmed: 'yes' }
+    s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew, started: NOW, target: `Started ${NOW}`, confirmed: 'yes' }
     closeTasks(s, s.tasks.filter((t) => t.jobId === jobId && t.type === 'Schedule' && t.state !== 'done').map((t) => t.id), 'Started')
     addHist(s, jobId, { who: me(), kind: 'schedule', title: `Started · ${PEOPLE[crew].name} is on site`, detail: 'Moved to In progress on the game plan' })
   }, `${j0.name} started`, { sub: 'It’s In progress. The daily update shows up on the site manager’s Today from now on.', to: [{ who: crew as PersonKey, what: 'On site' }, { who: 'yakov', what: 'Daily update every day' }] })

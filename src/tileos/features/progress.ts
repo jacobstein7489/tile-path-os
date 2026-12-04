@@ -1,8 +1,9 @@
 /* Where a wall or floor is: the tile is in (Tiled), then the grout (Done). (Dec 2) It comes from the crew's daily update
- * (25% · 50% · 75% · Tiled · Grouted) — the scope only shows it. A niche (or anything) can be left for later, from its
- * window. The room and the project's % follow. */
+ * (25% · 50% · 75% · Tiled · Grouted). (Dec 3) It can be put right by hand too — on Progress, or in its window: the same
+ * steps, one tap (and Undo). A niche (or anything) can be left for later, from its window. The room and the project's %
+ * follow. */
 import { useStore, addHist, meOf, recalc, NOW } from '@/tileos/store'
-import type { Surface } from '@/tileos/data/jobs'
+import { surfacePct, type Surface } from '@/tileos/data/jobs'
 
 /** the share of a wall or floor once its tile is in — the grout is the rest */
 export const TILED_PCT = 85
@@ -31,4 +32,47 @@ export function setLater(jobId: string, room: string, surface: string, on: boole
     recalc(s, jobId, [room])
     addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${surface} · ${on ? 'Left for later' : 'Not for later any more'}` })
   }, on ? 'Left for later' : 'Not for later any more')
+}
+
+/** (Dec 3) the steps a wall or floor goes through — the daily update's own — to put it right by hand */
+export const WALL_STEPS: { to: number; label: string; hint?: string }[] = [
+  { to: 0, label: 'Not started' },
+  { to: 25, label: '25%' },
+  { to: 50, label: '50%' },
+  { to: 75, label: '75%' },
+  { to: TILED_PCT, label: 'Tiled', hint: 'The tile’s in. The grout is left' },
+  { to: 100, label: 'Done', hint: 'Grouted' },
+]
+/** the step it's at now — its % down to the step under it */
+export function stepOf(x: Surface): number {
+  if (isGrouted(x)) return 100
+  if (isTiled(x)) return TILED_PCT
+  const p = surfacePct(x)
+  return p >= 75 ? 75 : p >= 50 ? 50 : p >= 25 ? 25 : 0
+}
+/** the word for a step: Not started, 25%, Tiled, Done */
+export const stepWord = (to: number) => (to <= 0 ? 'Not started' : pctWord(to))
+/** (Dec 3) put a wall or floor at a step by hand — what the crew's update said can be put right. Down from Tiled or Done
+ *  takes the tick off; up to Tiled ticks it; the room and the project's % follow. Undo puts it back */
+export function setWallProgress(jobId: string, room: string, surface: string, to: number) {
+  const st = useStore.getState()
+  const x0 = st.rooms[jobId]?.find((r) => r.name === room)?.surfaces.find((y) => y.name === surface)
+  if (!x0 || stepOf(x0) === to) return
+  const was = stepWord(stepOf(x0))
+  st.commit((s) => {
+    const x = s.rooms[jobId]?.find((r) => r.name === room)?.surfaces.find((y) => y.name === surface)
+    if (!x) return
+    x.pct = to
+    if (to >= TILED_PCT) x.tiledOn ||= NOW
+    else delete x.tiledOn
+    if (to >= 100) { x.state = 'done'; x.groutedOn ||= NOW }
+    else {
+      delete x.groutedOn
+      /* stopped (blocked, on hold, waiting on material) stays stopped — only the % moves */
+      if (['done', 'ready', 'notstarted', 'working'].includes(x.state)) x.state = to > 0 ? 'working' : 'ready'
+    }
+    if (to > 0) delete x.later
+    recalc(s, jobId, [room])
+    addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${surface} · ${stepWord(to)}`, detail: `Put right by hand. It was ${was.toLowerCase()}` })
+  }, `${surface} · ${stepWord(to)}`, { sub: `${room}. It was ${was.toLowerCase()}.` })
 }

@@ -173,9 +173,17 @@ export function WhatsLeft({ job }: { job: Job }) {
   const canAdd = !['crew', 'client', 'accounting'].includes(s.role)
   return (
     <section data-whats-left className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
-      <header className="flex min-h-[3.25rem] min-w-0 items-center gap-3 px-5 py-2 max-sm:px-4">
-        <h3 className="text-[1.0625rem] font-semibold text-ink">To do</h3>
-        <span className="text-[0.9375rem] font-medium tnum text-faint" data-left-count>{rows.length}</span>
+      {/* (Dec 3) its name, and over the columns what they are — who does it, when (a computer) — on one line */}
+      <header className="flex min-h-[3.25rem] min-w-0 items-center gap-3 px-5 py-2 max-sm:px-4 md:grid md:grid-cols-[minmax(0,1fr)_9.5rem_8rem_1rem] md:gap-x-4 md:pr-4" data-left-head>
+        <span className="flex min-w-0 items-baseline gap-3">
+          <h3 className="text-[1.0625rem] font-semibold text-ink">To do</h3>
+          <span className="text-[0.9375rem] font-medium tnum text-faint" data-left-count>{rows.length}</span>
+        </span>
+        {rows.length > 0 && <>
+          <span className="text-[0.8125rem] font-semibold text-muted max-md:hidden">Who does it</span>
+          <span className="text-right text-[0.8125rem] font-semibold text-muted max-md:hidden">When</span>
+          <span aria-hidden className="max-md:hidden" />
+        </>}
       </header>
       <div data-left-rows>
         {rows.map((r) => <LeftLine key={r.key} r={r} />)}

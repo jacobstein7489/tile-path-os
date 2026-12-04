@@ -3,7 +3,7 @@
  * Where it stands is how far along the part it's in is — never one thing out of many, never whose turn (it's often a
  * few things, and a few people). Its problems are counted next to it, in red — red only for a problem. */
 import * as React from 'react'
-import { Plus, Wrench, CircleCheckBig, Building2, HardHat, ClipboardList, Sparkles, PauseCircle, Layers } from 'lucide-react'
+import { Plus, Wrench, CircleCheckBig, Building2, HardHat, ClipboardList, Sparkles, PauseCircle, Layers, Hourglass } from 'lucide-react'
 import { useStore, addHist, newTask, NOW, meOf, type Store } from '@/tileos/store'
 import { Button, Avatar, TextInput, Field, Chip, Segmented } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
@@ -156,14 +156,18 @@ function GroupHead({ k, label, n }: { k: ProjType; label: string; n: number }) {
 }
 
 /* One line per project — the same as Estimates: the project's name, the client (gray), where it stands, and the date:
- *   Project · (Client, on a wide screen) · Where it stands · Date
- * Where it stands says how far along it is — "5 of 7 done", "Ready — pick the crew's days", "51% installed", "3 to
- * fix · 1 to check" — and how many problems it has, in red. The date is the day it starts, or the day it's to be done.
- * One color means something — red, a problem. On a phone: the name and the date, where it stands under it. */
+ *   Project · (Client, on a wide screen) · Where it stands · its flags · Date
+ * (Dec 3) Every row one line, every thing in its own straight column: where it stands starts with whoever is on it (their
+ * circle, the same place on every row), then how far along it is — "5 of 7 done", "51% installed", "1 of 3 touch-ups
+ * fixed". Its flags stand in their own column, always in the same two places: the problems (red), then what it's waiting
+ * on (amber) — so they line up down the page instead of trailing after words of different lengths. The date is the day
+ * it starts, or the day it's to be done. On a phone: the name and the date, where it stands under it. */
 const COLS = 'grid items-center gap-x-6 max-md:block'
-/** the columns: the names and where it stands share the width; the date is as wide as it needs. A long one is cut
- *  short, so nothing runs into the next column. Date is a column only when a project on the list has one */
-const listCols = (when: boolean, xl: boolean) => [xl ? 'minmax(0,0.9fr) minmax(0,1fr)' : 'minmax(0,1fr)', 'minmax(0,1.5fr)', when ? 'max-content' : ''].filter(Boolean).join(' ')
+/** the flags' two places: the problems, then what it waits on — each its own width, so they line up */
+const FLAG_BAD = 'w-[7rem]'
+/** the columns: the names and where it stands share the width; the flags and the date are as wide as they need. Date
+ *  is a column only when a project on the list has one */
+const listCols = (when: boolean, xl: boolean) => [xl ? 'minmax(0,0.9fr) minmax(0,1fr)' : 'minmax(0,1fr)', 'minmax(0,1.2fr)', '15rem', when ? 'max-content' : ''].filter(Boolean).join(' ')
 
 /** the columns a project list sorts by */
 const PROJECT_SORT: SortCol[] = [{ k: 'name', label: 'Project' }, { k: 'client', label: 'Client' }, { k: 'stands', label: 'Where it stands' }, { k: 'date', label: 'Date', kind: 'date' }]
@@ -182,6 +186,7 @@ function ListHead({ when, sort, onSort }: { when: boolean; sort: Sort; onSort: (
       <span><SortHead k="name" sort={sort} onSort={onSort}>Project</SortHead></span>
       <span className="max-xl:hidden"><SortHead k="client" sort={sort} onSort={onSort}>Client</SortHead></span>
       <span><SortHead k="stands" sort={sort} onSort={onSort}>Where it stands</SortHead></span>
+      <span aria-hidden />
       {when && <span className="text-right" data-when-head><SortHead k="date" sort={sort} onSort={onSort} right kind="date">Date</SortHead></span>}
     </div>
   )
@@ -243,21 +248,34 @@ export function whenOf(s: Store, j: Job): { text: string; late?: boolean } {
 const whenShort = (w: string) => w.replace(/^Starts /, '').replace(/^(Ends|Back) /, (m) => m.toLowerCase()).replace(/^Booked /, '')
 
 /** where a project stands, in a few words — how far along the part it's in is: never one thing out of many, never
- *  whose turn (it's often a few people's). Its problems are counted next to it, in red */
-export function standOf(s: Store, j: Job): { text: string; quiet?: boolean } {
+ *  whose turn (it's often a few people's). Whoever is on it (the installer) comes apart — their circle, before the
+ *  words. Its problems are counted in their own column, in red */
+export function standOf(s: Store, j: Job): { text: string; quiet?: boolean; crew?: PersonKey } {
   const t = typeOf(j)
   const b = bookingOf(s, j)
-  const crew = (b?.crew || j.crew || installerOf(s, j)) as PersonKey | undefined
-  const who = crew ? ` · ${PEOPLE[crew]?.short || crew}` : ''
+  const crew0 = (b?.crew || j.crew || installerOf(s, j)) as PersonKey | undefined
+  const crew = crew0 && PEOPLE[crew0] ? crew0 : undefined
   const cap = (x: string) => x.replace(/^./, (c) => c.toUpperCase())
   if (t === 'hold') return { text: `${j.hold?.shortage ? 'Waiting for the tile' : j.hold?.reason ? cap(j.hold.reason) : 'On hold'}${j.hold?.until ? ` · until ${j.hold.until}` : ''}`, quiet: true }
-  if (t === 'progress') return { text: `${j.pct ?? 0}% installed${who}` }
-  if (t === 'touchups' || t === 'repairs') return { text: s.punch.some((p) => p.jobId === j.id) ? cap(howFar(s, j).text) : t === 'repairs' ? j.scope || 'Repair' : holdingTouchups(s, j) || 'No touch-ups yet' }
+  if (t === 'progress') return { text: `${j.pct ?? 0}% installed`, crew }
+  if (t === 'touchups' || t === 'repairs') return { text: s.punch.some((p) => p.jobId === j.id) ? cap(howFar(s, j).text) : t === 'repairs' ? j.scope || 'Repair' : holdingTouchups(s, j) || 'No touch-ups yet', crew }
   if (t === 'done') { const bl = billingOf(j); return bl.paidPct >= 100 ? { text: 'Paid in full', quiet: true } : bl.billedPct >= 100 ? { text: 'Waiting to be paid', quiet: true } : { text: 'Bill the rest' } }
-  /* getting ready: how many of its parts are done (the same count as on the project) — then the crew */
+  /* getting ready: how many of its parts are done (the same count as on the project) — and who's going to install it */
   const tracks = tracksFor(s, j)
-  if (gateOpen(tracks)) return b ? { text: `Crew booked${who}` } : { text: 'Ready. Pick the crew’s days' }
-  return { text: `${tracks.filter((x) => x.state === 'done').length} of ${tracks.length} done` }
+  if (gateOpen(tracks)) return b ? { text: 'Crew booked', crew } : { text: 'Ready. Pick the crew’s days', crew }
+  return { text: `${tracks.filter((x) => x.state === 'done').length} of ${tracks.length} done`, crew }
+}
+/** what it's waiting on, in its flag's few words — the GC (the usual one) by name, anyone else just "Waiting" (pointing
+ *  at it says on what) */
+const waitFlag = (waits: string[]) => (!waits.length ? '' : waits.every((w) => /^the GC\b/.test(w)) ? 'Waiting on the GC' : 'Waiting')
+/** a flag in its place: the problems in red, what it waits on in amber — a soft chip, the same size on every row */
+function FlagChip({ tone, title, children, mark }: { tone: 'bad' | 'warn'; title?: string; children: React.ReactNode; mark: Record<string, string | number> }) {
+  return (
+    <span title={title} className={cn('inline-flex h-6 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[0.78125rem] font-semibold', tone === 'bad' ? 'bg-bad-50 text-bad-700 shadow-[inset_0_0_0_1px_var(--color-bad-100)]' : 'bg-warn-50 text-warn-700 shadow-[inset_0_0_0_1px_var(--color-warn-100)]')} {...mark}>
+      {tone === 'bad' ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-bad-500" aria-hidden /> : <Hourglass className="h-3 w-3 shrink-0" aria-hidden />}
+      {children}
+    </span>
+  )
 }
 /** what a project is waiting on, in a few words each — its to-dos marked waiting (on the GC, an inspector, another
  *  trade): "stone install", "waterproofing inspection". Never its ordinary to-dos. Only once it's being installed (or
@@ -320,18 +338,11 @@ function ProjectRow({ j, when: hasWhen }: { j: Job; when: boolean }) {
   const w = whenOf(s, j)
   const open = () => s.open({ t: 'job', id: j.id })
   const date = (cls: string, text: string) => <span className={cn(cls, 'whitespace-nowrap tnum', w.late ? 'font-medium text-warn-700' : 'text-muted')} title={w.late ? 'The start date passed' : undefined} data-when>{text}</span>
-  /* where it stands, and its problems counted in red (pointing at it lists them) — and, under it in amber, what it's
-     waiting on (two at most, then how many more) */
+  /* its flags: the problems counted (pointing at it lists them), and what it's waiting on (pointing at it says on what) */
   const waits = waitingOn(s, j)
-  const stand = (cls: string) => (
-    <span className={cn('min-w-0', cls)} data-stand={st.text} title={probs.length ? probs.map((p) => p.text).join('\n') : undefined}>
-      <span className="block break-words">
-        <span className={st.quiet ? 'text-muted' : 'text-ink-2'}>{st.text}</span>
-        {probs.length > 0 && <span className="font-medium text-bad-600" data-problems={probs.length}> · {probWords(probs.length)}</span>}
-      </span>
-      {waits.length > 0 && <span className="block whitespace-normal text-[0.8125rem] leading-snug text-warn-700" data-waiting-on={waits.length}>Waiting on: {waits.slice(0, 2).join(' · ')}{waits.length > 2 ? ` · ${waits.length - 2} more` : ''}</span>}
-    </span>
-  )
+  const wait = waitFlag(waits)
+  const probTitle = probs.length ? probs.map((p) => p.text).join('\n') : undefined
+  const waitTitle = waits.length ? `Waiting on: ${waits.join(' · ')}` : undefined
   return (
     <div
       role="button"
@@ -350,7 +361,16 @@ function ProjectRow({ j, when: hasWhen }: { j: Job; when: boolean }) {
         {j.kind === 'repair' && <span className="shrink-0 text-[0.8125rem] text-muted">Repair</span>}
       </div>
       <span className="min-w-0 break-words text-[0.875rem] text-muted max-xl:hidden">{j.client}</span>
-      <div className="flex min-w-0 items-center text-[0.875rem] max-md:hidden" data-now>{stand('')}</div>
+      {/* where it stands: whoever is on it (their circle, in the same place on every row), then how far along it is */}
+      <div className="flex min-w-0 items-center gap-2.5 text-[0.875rem] max-md:hidden" data-now>
+        <span className="flex w-6 shrink-0 justify-center" data-stand-crew={st.crew || ''}>{st.crew && <Avatar who={st.crew} size={24} />}</span>
+        <span className={cn('min-w-0 break-words', st.quiet ? 'text-muted' : 'text-ink-2')} data-stand={st.text}>{st.text}</span>
+      </div>
+      {/* its flags, each in its own place: the problems, then what it waits on */}
+      <div className="flex min-w-0 items-center gap-2 max-md:hidden" data-flags>
+        <span className={cn(FLAG_BAD, 'flex shrink-0')}>{probs.length > 0 && <FlagChip tone="bad" title={probTitle} mark={{ 'data-problems': probs.length }}>{probWords(probs.length)}</FlagChip>}</span>
+        <span className="flex min-w-0">{wait && <FlagChip tone="warn" title={waitTitle} mark={{ 'data-waiting-on': waits.length }}>{wait}</FlagChip>}</span>
+      </div>
       {hasWhen && (w.text ? date('text-right text-[0.875rem] max-md:hidden', w.text) : <span className="text-right text-[0.875rem] text-faint max-md:hidden" data-when></span>)}
       {/* a phone: like Today — every row the same two lines: the name (and its date on the right), and under it where it
           stands (its problems in red); the same weight, nothing wrapping */}
@@ -359,7 +379,12 @@ function ProjectRow({ j, when: hasWhen }: { j: Job; when: boolean }) {
           <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-[1.375rem] text-ink" data-project-name>{j.name}</span>
           {!!w.text && date('shrink-0 text-[0.8125rem]', whenShort(w.text))}
         </div>
-        <div className="min-w-0 text-[0.875rem] leading-5" data-now>{stand('block')}</div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.875rem] leading-5" data-now>
+          {st.crew && <Avatar who={st.crew} size={20} />}
+          <span className={cn('min-w-0 break-words', st.quiet ? 'text-muted' : 'text-ink-2')} data-stand={st.text}>{st.text}</span>
+          {probs.length > 0 && <span className="font-medium text-bad-600" data-problems={probs.length} title={probTitle}>· {probWords(probs.length)}</span>}
+          {wait && <span className="font-medium text-warn-700" data-waiting-on={waits.length} title={waitTitle}>· {wait}</span>}
+        </div>
       </div>
     </div>
   )

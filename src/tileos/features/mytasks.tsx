@@ -57,6 +57,7 @@ import { holdWords } from './common'
 import { tagOfTask, todosOf, touchupsWords, strayTouchups, TOUCH_WORDS } from './todokinds'
 import { touchNext } from './touchnext'
 import { nextOf, doneWord, isCall, isOrder, afterOf } from './nextstep'
+import { catOf, catOfWords, setTaskCat, setTaskUrgent, CAT_ORDER, CAT_LABEL, CAT_ONE, CAT_HINT, CAT_PICK, type Cat } from './cats'
 import { isIgnored, stepIgnore } from './ignore'
 import { OrderedPanel, NotYetPanel, cameIn } from './ordered'
 import { autoWho } from './autowho'
@@ -476,7 +477,10 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   /* (Dec 2) no icons on the lines at all — no star, no triangle: the words say what it is, and every line starts in the
      same place. Only what's wrong gets a word before it, in red: a problem, or something urgent outside Urgent. A starred
      one is under Starred (its star is on top of its window) */
-  const before = problem ? 'Problem' : urgent ? 'Urgent' : ''
+  /* (Dec 3) inside the Problems box it's said by the box — not again before each one */
+  const before = problem && card?.label !== CAT_LABEL.problem ? 'Problem' : urgent ? 'Urgent' : ''
+  /* (Dec 3) urgent: in bold, on top under Urgent */
+  const bold = part === 'urgent'
   const isNew = latest?.tone === 'new'
   /* on the line only what matters at a glance: new to you, or not seen yet (on someone else's list) */
   const seenOrNew = latest && (latest.tone === 'new' || latest.tone === 'warn') ? latest : null
@@ -512,7 +516,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         {/* what to do — whole, never cut off (a long one takes a second line); on a computer who's watching sits at the
             end of the same line (tap the circles to add or take someone off), so the line stays one line */}
         <div className="flex min-w-0 items-center gap-3">
-          <div className={cn('min-w-0 flex-1 break-words text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-muted line-through decoration-faint' : 'text-ink')} data-row-title>
+          <div className={cn('min-w-0 flex-1 break-words text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-muted line-through decoration-faint' : 'text-ink', bold && !done && 'font-semibold')} data-row-title>
             {before && !done && <span className="font-medium text-bad-600" data-row-before={before}>{before} · </span>}
             {title}
           </div>
@@ -571,6 +575,12 @@ function taskTime(t: Task): number | null { return t.at ? parseTime(t.at) : t.re
 /* read from the to-do's words wherever the verb is (features/nextstep): "…tom order missing tiles" → Ordered */
 /** something to order or buy, still to do: Ordered asks how it gets there and the day — then it's followed until it's there */
 export const isOrderTask = (t: Pick<Task, 'title' | 'state' | 'coming'>) => (t.state === 'now' || (t.state === 'waiting' && !t.coming)) && isOrder(t.title)
+/** (Dec 3) to be ordered: its words say so, or it's under Materials (not something to bring — that has its own) — its
+ *  button asks how it comes, then it waits for it */
+const orderLike = (t: Task) => t.state === 'now' && !isRequest(t) && (isOrder(t.title) || catOf(t) === 'material')
+const orderWord = (t: Task) => (isOrder(t.title) ? doneWordOf(t.title) : 'Ordered')
+/** (Dec 3) a crew to book: Booked is its word (it's done) — the booking itself one tap away in its window */
+const crewLike = (t: Task) => t.state === 'now' && catOf(t) === 'crew' && !isRequest(t)
 /** any other to-do: the word for having done it (Sent, Fixed, Picked up…) — else Done */
 export const doneWordOf = (title: string) => doneWord(title)
 export const callWordOf = (title: string) => (isCall(title) ? doneWord(title) : 'Called')
@@ -638,8 +648,8 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
             : rowPlan ? <NextButton t={t} plan={rowPlan} row onCalendar={() => s.open({ t: 'task', id: t.id, cal: rowPlan.k })} />
             /* a call: Called (Texted…) is done, one tap — the same as any to-do's button */
             : t.state === 'now' && isCallTask(t) ? <Button size="sm" className={TBTN} onClick={() => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id), 220) }} data-row-act="call">{callWordOf(t.title)}</Button>
-            : t.state === 'now' && isOrderTask(t) ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'task', id: t.id, ordered: true })} data-row-act="ordered">{doneWordOf(t.title)}</Button>
-            : t.state === 'now' && !touch.length ? <Button size="sm" className={TBTN} onClick={() => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id), 220) }} data-row-act="done">{doneWordOf(t.title)}</Button>
+            : orderLike(t) ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'task', id: t.id, ordered: true })} data-row-act="ordered">{orderWord(t)}</Button>
+            : t.state === 'now' && !touch.length ? <Button size="sm" className={TBTN} onClick={() => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id, crewLike(t) ? 'Booked' : undefined), 220) }} data-row-act="done">{crewLike(t) && doneWordOf(t.title) === 'Done' ? 'Booked' : doneWordOf(t.title)}</Button>
               /* touch-ups: their next step, right on the line — pick who (the same Who as everywhere), book the return
                  visit (its short window), check them (the list) */
               : touch.length ? (
@@ -1133,7 +1143,9 @@ export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateI
        it's needed by — the reminders to the GC on the way are its person's, not late on everyone else's list */
     const notTheirs = !!me && t.owner !== me && !t.also?.includes(me)
     const iso = isGcWait(t) && notTheirs && t.needBy ? t.needBy : isoFromLabel(t.followUp)
-    if (!iso || iso > TODAY) return
+    /* (Dec 3) its day still ahead: in Coming up, on that day, as a follow-up (no day: under No date) — there's no
+       separate Waiting list to keep up with */
+    if (!iso || iso > TODAY) { out.push({ key: t.id, b: iso ? bucketOfIso(iso) : 'later', iso: iso || undefined, kind: 'task', t, who: realOwner(s, t.owner) }); return }
     /* the same: an untaken login spot is whoever has that job — never a second "Yakov" */
     out.push({ key: t.id, b: bucketOfIso(iso), iso, kind: 'task', t, who: realOwner(s, t.owner), starred: taskStarred(s, t, me) })
   })
@@ -1381,7 +1393,8 @@ function starredOnTop(s: Store, parts: Part[], me: PersonKey): Part[] {
  *  they starred goes on top, in Starred */
 export const partsOf = perData((s: Store, role: Role, person: PersonKey | null, view: View, job: string): Part[] => {
   const parts = partsRaw(s, role, person, view, job)
-  return view === 'today' || view === 'coming' || view === 'waiting' ? starredOnTop(s, parts, person ?? meOf(role)) : parts
+  /* (Dec 3) no Starred group: one way to put something on top — Urgent */
+  return parts
 })
 const partsRaw = perData((s: Store, role: Role, person: PersonKey | null, view: View, job: string): Part[] => {
   const me = person ?? meOf(role)
@@ -1535,6 +1548,33 @@ function projectKeyOf(l: Line): string {
   const one = x.t?.jobId || x.job?.id || x.d?.jobId || x.e?.jobId || (x.ts?.length && x.ts.every((t) => t.jobId === x.ts![0].jobId) ? x.ts[0].jobId : '') || (ci.length && ci.every((j) => j && j === ci[0]) ? ci[0] : '')
   return one || 'company'
 }
+/** (Dec 3) a getting-ready step's kind: going to look, the installer, what has to come, the rest to do */
+const stepCat = (v: StepView): Cat => v.state === 'bad' ? 'problem' : /^(walk|site|level|heights)$/.test(v.key) ? 'see' : /^(installer|confirmed)$/.test(v.key) ? 'crew' : /^(order|materials|matin|delivered|store|qty)$/.test(v.key) ? 'material' : /^(meet|design)$/.test(v.key) ? 'tell' : 'do'
+/** (Dec 3) what kind of thing a line is — the box it's in on Today */
+export function catOfLine(l: Line): Cat {
+  if (l.k === 'gc') return toldGc(l.t) ? 'follow' : 'tell'
+  if (l.k === 'wait') return 'follow'
+  if (l.k === 'task') return l.as === 'waiting' ? 'follow' : catOf(l.t)
+  const x = l.x
+  switch (x.kind) {
+    case 'meet': return 'meet'
+    case 'crew': case 'daily': case 'dailies': return 'crew'
+    case 'rounds': return 'see'
+    case 'checkin': return 'follow'
+    case 'trips': return 'material'
+    case 'pay': case 'bill': case 'todos': return 'do'
+    case 'step': return x.v ? stepCat(x.v) : 'do'
+    case 'steps': return x.vs?.[0] ? stepCat(x.vs[0].v) : 'do'
+    default: return x.t ? catOf(x.t) : 'do'
+  }
+}
+/** (Dec 3) Today by what kind of thing each one is — Problems, Meetings, Tell or ask, Follow up, Go see, Crews,
+ *  Materials, To do — each kind in its own box, in that order; inside a box, the order they were in (what's late first) */
+function catCardsOf(lines: Line[]): { key: Cat; lines: Line[] }[] {
+  const by = new Map<Cat, Line[]>()
+  lines.forEach((l) => { const c = catOfLine(l); by.set(c, [...(by.get(c) || []), l]) })
+  return CAT_ORDER.filter((c) => by.has(c)).map((c) => ({ key: c, lines: by.get(c)! }))
+}
 /** each project's lines in one card — the address once, on top, everything for it inside; what isn't one job's (the crew
  *  list, visiting the jobs, installer pay) in the Company card. The card with something late first (each card where
  *  its most pressing line is); inside it, its lines in their order */
@@ -1580,6 +1620,21 @@ function ProjectCard({ id, label, n, children }: { id?: string; label: string; n
     </section>
   )
 }
+/** (Dec 3) one kind's box on Today: its name on the band (Problems in red) and how many — then its lines, each saying its
+ *  project under its words */
+function CatCard({ cat, n, children }: { cat: Cat; n: number; children: React.ReactNode }) {
+  const look = useBandLook()
+  const boxed = React.useContext(BigBands)
+  return (
+    <section data-cat-card={cat} className={boxed ? GROUP_BOX : undefined} data-group-box={boxed ? '' : undefined}>
+      <header className={boxed ? cn(look.box, 'border-t-0') : look.sub} data-card-head data-band data-band-level="2" title={CAT_HINT[cat]}>
+        <span className={cn(boxed ? look.name : look.subName, cat === 'problem' && '!text-bad-700')} data-card-label>{CAT_LABEL[cat]}</span>
+        {n > 1 && <BandCount n={n} sub />}
+      </header>
+      {children}
+    </section>
+  )
+}
 /** a list's lines: each project's under its address (Today) — or, under a day or a person (Coming up, Waiting, Done)
  *  and on a list sorted by a column, each line says its own project (once for a run of the same project's lines) */
 function Lines({ lines: lines0, me, showOwner, on, byProject }: { lines: Line[]; me: PersonKey; day?: string; showOwner?: boolean; on?: Record<string, PersonKey[]>; byProject?: boolean }) {
@@ -1605,13 +1660,10 @@ function Lines({ lines: lines0, me, showOwner, on, byProject }: { lines: Line[];
       </section>
     )
   }
+  /* (Dec 3) Today: by kind — each line says its project */
   return (
-    <div data-cards>
-      {cardsOf(lines0).map((c) => {
-        const job = s.jobs[c.key]
-        const label = job?.name || 'Company'
-        return <ProjectCard key={c.key} id={job?.id} label={label} n={c.lines.length}>{c.lines.map((l, i) => row(l, { label, first: i === 0 }))}</ProjectCard>
-      })}
+    <div data-cards data-by="cat">
+      {catCardsOf(lines0).map((c) => <CatCard key={c.key} cat={c.key} n={c.lines.length}>{c.lines.map((l, i) => row(l, { label: CAT_LABEL[c.key], first: i === 0 }))}</CatCard>)}
     </div>
   )
 }
@@ -1633,7 +1685,7 @@ function PartBlock({ p, me, showOwner, lateLink = true, byProject }: { p: Part; 
           step down, and the day has none */}
       {p.label && !byProject && (
         <div className={boxed ? cn(look.box, 'border-t-0') : look.sub} data-group-head data-band data-band-level={inPerson ? '2' : '1'} data-group-tone={p.tone || 'neutral'}>
-          <h2 className={boxed ? look.name : look.subName}>{p.label}</h2>
+          <h2 className={cn(boxed ? look.name : look.subName, p.key === 'urgent' && '!text-bad-700')}>{p.label}</h2>
           <BandCount n={p.lines.length} sub />
         </div>
       )}
@@ -2041,11 +2093,39 @@ function JobBar({ picked, onClear, sort }: { picked?: Job; onClear: () => void; 
 /** sorting Today: the usual order is by project (a card each); picked here: one list in that order */
 const TODAY_SORTS: SortCol[] = [{ k: 'when', label: 'When', kind: 'date' }, { k: 'project', label: 'Project' }, { k: 'todo', label: 'To do' }, { k: 'who', label: 'Who' }]
 
+/** (Dec 3) the Done tab's top: what got done these last seven days — a small bar for each day (today the darkest) and
+ *  the week's number big. Something to see, not only a list */
+function DoneWeek({ role, person, job }: { role: Role; person: PersonKey | null; job: string }) {
+  const s = useStore()
+  const me = person || meOf(role)
+  const days = Array.from({ length: 7 }, (_, i) => addDays(TODAY, i - 6))
+  const counts = days.map((d) => s.tasks.filter((t) => t.state === 'done' && doneDay(t) === d && isMine(t, role, me) && (job === 'all' || t.jobId === job)).length)
+  const total = counts.reduce((a, b) => a + b, 0)
+  const max = Math.max(1, ...counts)
+  return (
+    <div className="mx-3 my-3 flex items-end gap-7 rounded-xl border border-[#dcd4c7] bg-white px-5 py-4 max-sm:mx-2 max-sm:gap-4 max-sm:px-4" data-done-week={total}>
+      <div className="shrink-0 pb-0.5">
+        <div className="font-display text-[2rem] font-semibold leading-none tnum text-ink">{total}</div>
+        <div className="mt-1.5 text-[0.8125rem] text-muted">done this week</div>
+      </div>
+      <div className="flex h-[4.5rem] min-w-0 flex-1 items-end gap-2 max-sm:gap-1.5" aria-label={days.map((d, i) => `${dayShort(d)}: ${counts[i]}`).join(', ')}>
+        {days.map((d, i) => (
+          <div key={d} className="flex min-w-0 flex-1 flex-col items-center gap-1" data-done-day={d} data-done-n={counts[i]}>
+            <span className="text-[0.6875rem] font-semibold leading-none tnum text-ink-2">{counts[i] || ''}</span>
+            <span className="block w-full max-w-[2.25rem] rounded-[4px]" style={{ height: `${Math.max(4, (counts[i] / max) * 40)}px`, background: d === TODAY ? '#2c4a3e' : counts[i] ? '#a8b3a9' : '#e3ddd3' }} />
+            <span className={cn('text-[0.6875rem] leading-none', d === TODAY ? 'font-semibold text-ink' : 'text-muted')}>{d === TODAY ? 'Today' : dayShort(d).split(',')[0]}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 export function MyTasksPage() {
   const s = useStore()
   const role = s.role
   const t0 = (s.route.tab as string) || 'today'
-  const [view, setView] = React.useState<'today' | 'coming' | 'waiting' | 'done'>(t0 === 'tomorrow' || t0 === 'later' || t0 === 'coming' ? 'coming' : t0 === 'waiting' ? 'waiting' : t0 === 'done' ? 'done' : 'today')
+  /* (Dec 3) Today · Coming up · Done — what you wait on comes back on its day (in Coming up till then), no Waiting list */
+  const [view, setView] = React.useState<'today' | 'coming' | 'waiting' | 'done'>(t0 === 'tomorrow' || t0 === 'later' || t0 === 'coming' || t0 === 'waiting' ? 'coming' : t0 === 'done' ? 'done' : 'today')
   const job0 = useTodayJob((x) => x.job)
   const setJob = useTodayJob((x) => x.set)
   const picked = job0 !== 'all' ? s.jobs[job0] : undefined
@@ -2070,7 +2150,7 @@ export function MyTasksPage() {
   const filters = (
     <div className="flex w-full min-w-0 flex-1 items-center" data-today-filters>
       {/* (a computer sorts by tapping a column's name; a phone: Sort) */}
-      <JobBar picked={picked} onClear={() => setJob('all')} sort={<SortMenu sort={sorter.sort} set={sorter.set} cols={TODAY_SORTS} usual="By project" />} />
+      <JobBar picked={picked} onClear={() => setJob('all')} sort={<SortMenu sort={sorter.sort} set={sorter.set} cols={TODAY_SORTS} usual="By kind" />} />
     </div>
   )
   /* what you finished: its own tab — its number is today's */
@@ -2098,8 +2178,6 @@ export function MyTasksPage() {
             <Bubbles row soft items={[
               { key: 'today', label: 'Today', count: n('today'), icon: <CalendarDays />, color: 'blue', on: view === 'today', onClick: () => setView('today') },
               { key: 'coming', label: 'Coming up', short: 'Coming', count: n('coming'), icon: <CalendarRange />, color: 'indigo', on: view === 'coming', onClick: () => setView('coming') },
-              /* what someone else is doing that you're waiting for — you asked them, you're watching it, it's with the GC */
-              { key: 'waiting', label: 'Waiting on others', short: 'Waiting', count: n('waiting'), icon: <Hourglass />, color: 'amber', on: view === 'waiting', onClick: () => setView('waiting') },
               /* what's finished: today's, then the days before */
               { key: 'done', label: 'Done', count: doneN, icon: <CircleCheckBig />, color: 'green', on: view === 'done', onClick: () => setView('done') },
             ]} />
@@ -2122,6 +2200,8 @@ export function MyTasksPage() {
       <BigBands.Provider value={true}>
       <FlatCols.Provider value={flatList}>
       <div className="flex flex-col pb-3 max-sm:pb-2.5" data-list-scope="mine" data-today-list>
+        {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}
+        {view === 'done' && !multi && !q && <DoneWeek role={role} person={lists[0].person} job={job} />}
         {/* the names of the columns (tap one to sort by it) — over the boxes' own columns */}
         {n(view) > 0 && <TodayHead waiting={view === 'waiting'} sort={sorter.sort} onSort={sorter.toggle} boxed flat={flatList} />}
         {/* Waiting on others, in one line: only what you're waiting for */}
@@ -2131,6 +2211,13 @@ export function MyTasksPage() {
         {/* one person's list — or Everyone: each person's under their own name, never mixed. Today: each project under
             its address; Coming up, Waiting, Done: under the day or the person, each line saying its project */}
         {multi ? lists.map((l) => <PersonList key={l.key} l={l} view={view} job={job} me={meOf(role)} q={q} />) : parts.map((p) => <PartBlock key={p.key} p={p} me={me} showOwner={view === 'waiting'} byProject={view === 'today' && p.key === 'today'} />)}
+        {/* (Dec 3) what you got done today, at the end of Today — one line, tap it for the list */}
+        {view === 'today' && !multi && !q && doneN > 0 && n('today') > 0 && (
+          <button type="button" onClick={() => setView('done')} className={cn('mt-3 flex items-center gap-2.5 py-2 text-left text-[0.875rem] text-ink-2 transition hover:text-ink', PX)} data-today-done-line>
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#2c4a3e] text-white"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>
+            <span><b className="font-semibold text-ink">{doneN} done today</b><span className="text-muted"> · see them</span></span>
+          </button>
+        )}
         {n(view) === 0 && !q && <EmptyState icon={<Check />} title={view === 'today' && doneN ? 'All done for today' : empty[view].title} sub={view === 'today' && doneN ? 'New work lands here the moment it’s yours.' : empty[view].sub} />}
       </div>
       </FlatCols.Provider>
@@ -2205,16 +2292,25 @@ function BackPanel({ onPick, title = 'It comes back to you', sub = 'Off your lis
  *   asked something ("Find the lobby tile's lead time") → Asked: when to check for the answer (or it's answered)
  *   a problem ("Floor to high") → Being fixed: when to check it's fixed — or Fixed
  *   a call, anything else → its word, and it's done (Tomorrow moves it) */
-export type NextPlan = { k: 'check'; who: string; question: string } | { k: 'answer'; who?: string; word: string } | { k: 'fix' }
+export type NextPlan = { k: 'check'; who: string; question: string; /** its own word (Called, Texted) — else Told … */ word?: string } | { k: 'answer'; who?: string; word: string } | { k: 'fix' } | { k: 'see' }
 /** what the month (Another day…) is picked for: waiting on someone, still waiting, not yet, or after its button */
 export type CalFor = 'wait' | 'still' | 'again' | NextPlan['k']
 export function planOf(t: Task): NextPlan | undefined {
   if (t.state !== 'now' || isRequest(t) || isGcWait(t)) return undefined
-  if (t.tone === 'bad') return { k: 'fix' }
+  /* (Dec 3) what comes after it is its kind's: a problem → being fixed; go see → what's next; tell or ask → when to
+     check (back as a follow-up); follow up → when to check again. Anything else: its word, and it's done */
+  const c = catOf(t)
+  if (c === 'problem') return { k: 'fix' }
+  if (c === 'see') return { k: 'see' }
+  if (c !== 'tell' && c !== 'follow') return undefined
   const a = afterOf(t.title)
   if (a?.kind === 'check') return { k: 'check', who: a.who, question: a.question }
   if (a?.kind === 'answer') return { k: 'answer', who: a.who, word: doneWord(t.title) }
-  return undefined
+  if (c === 'follow') return { k: 'answer', word: 'Followed up' }
+  /* a call, its words not saying who or what to check: Called (Texted…), one tap, and it's done */
+  if (nextOf(t.title)?.kind === 'call') return undefined
+  /* told, its words not saying who or what to check: Told, then when to check */
+  return { k: 'check', who: 'them', question: '', word: 'Told' }
 }
 /** waiting: on what — told someone (back to check they did it), being fixed, an answer, or just someone */
 export function waitKindOf(t: Task): 'check' | 'fix' | 'answer' | 'wait' {
@@ -2234,12 +2330,12 @@ export function meetAbout(t: Task) {
 }
 const PRONOUN = /^(him|her|them|he|she|they)$/i
 const toldWord = (who: string) => (who.length <= 16 ? `Told ${who}` : 'Told')
-const planWord = (p: NextPlan) => (p.k === 'check' ? toldWord(p.who) : p.k === 'answer' ? p.word : 'Being fixed')
-const planAsk = (p: NextPlan | { k: 'again' }) => (p.k === 'check' ? `When to check ${PRONOUN.test(p.who) ? 'it’s done' : `${p.who} did it`}` : p.k === 'answer' ? 'When to check for the answer' : p.k === 'fix' ? 'When to check it’s fixed' : 'When to check again')
+const planWord = (p: NextPlan) => (p.k === 'check' ? p.word || toldWord(p.who) : p.k === 'answer' ? p.word : p.k === 'see' ? 'Went' : 'Being fixed')
+const planAsk = (p: NextPlan | { k: 'again' }) => (p.k === 'check' ? `When to check ${PRONOUN.test(p.who) ? 'it’s done' : `${p.who} did it`}` : p.k === 'answer' ? 'When to check for the answer' : p.k === 'fix' ? 'When to check it’s fixed' : p.k === 'see' ? 'What’s next' : 'When to check again')
 /** "tomorrow", "Thursday", "Dec 14" — for the pop-up */
 const backWords = (iso: string) => (iso === TOMORROW ? 'tomorrow' : daysBetween(TODAY, iso) < 7 ? dayLongFull(iso).split(',')[0] : md(iso))
 /** its part is done: it waits, and on the day picked it's back on its person's Today, asking */
-function nextThen(id: string, plan: NextPlan | { k: 'again' }, iso: string) {
+function nextThen(id: string, plan: Exclude<NextPlan, { k: 'see' }> | { k: 'again' }, iso: string) {
   const day = pickedLabel(iso)
   const when = backWords(iso)
   const word = plan.k === 'again' ? 'Not yet' : planWord(plan)
@@ -2250,23 +2346,47 @@ function nextThen(id: string, plan: NextPlan | { k: 'again' }, iso: string) {
     x.state = 'waiting'
     x.followUp = day
     if (plan.k !== 'again') delete x.meet
-    if (plan.k === 'check') { if (PRONOUN.test(plan.who)) delete x.waitingOn; else x.waitingOn = plan.who; x.check = plan.question }
+    if (plan.k === 'check') { if (PRONOUN.test(plan.who)) delete x.waitingOn; else x.waitingOn = plan.who; if (plan.question) x.check = plan.question; else delete x.check }
     else if (plan.k === 'answer') { if (plan.who && !PRONOUN.test(plan.who)) x.waitingOn = plan.who; else delete x.waitingOn; delete x.check }
     else if (plan.k === 'fix') { delete x.waitingOn; delete x.check }
     else x.followUps = (x.followUps || 0) + 1
     ;(x.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(st.role), text: `${word} · back ${day}` })
   }, word, { tone: 'wait', sub })
 }
+/** (Dec 3) went to see it: what's next — it's done, or it moves on in its own kind: tell or ask someone, a crew to book,
+ *  something to order, a problem. It stays on Today (its words can be changed in its window) */
+function wentThen(id: string, next: Cat | 'done') {
+  const st = useStore.getState()
+  if (next === 'done') { st.completeTask(id, 'Went'); return }
+  st.commit((x) => {
+    const y = x.tasks.find((z) => z.id === id)
+    if (!y) return
+    y.cat = next
+    if (next === 'problem') y.tone = 'bad'
+    y.due = 'Today'
+    ;(y.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(x.role), text: `Went · next: ${CAT_ONE[next]}` })
+  }, `Went · next: ${CAT_ONE[next]}`, { sub: 'Still on your Today, under its new kind.' })
+}
+const SEE_NEXT: [Cat | 'done', string, string][] = [['done', 'All good. Done', 'Nothing more to do'], ['tell', 'Tell or ask someone', 'The GC, a crew, the client'], ['crew', 'Book a crew', 'Someone has to come do it'], ['material', 'Order something', 'Something has to come'], ['problem', 'It’s a problem', 'Something’s wrong']]
+function SeeButton({ t, row, tile, onDone }: { t: Task; row?: boolean; tile?: boolean; onDone?: () => void }) {
+  return (
+    <Menu align={tile ? 'start' : 'end'} width={280} trigger={row ? <Button size="sm" className={TBTN} data-row-act="next-see">Went</Button> : <WinTile main menu icon={<Check />} data-task-next="see">Went</WinTile>}>
+      <MenuLabel>What’s next?</MenuLabel>
+      {SEE_NEXT.map(([k, label, hint]) => <MenuItem key={k} hint={hint} onSelect={() => { wentThen(t.id, k); onDone?.() }} data-see-next={k}>{label}</MenuItem>)}
+    </Menu>
+  )
+}
 /** its button when something comes after it (Told Philip, Asked, Being fixed): when to check — and, last, that
  *  nothing's left (No need to check · Got the answer). On a line (small) or at the bottom of its window */
 function NextButton({ t, plan, row, tile, onCalendar, onDone }: { t: Task; plan: NextPlan; row?: boolean; /** (Dec 1) the main tile under a window's name */ tile?: boolean; onCalendar: () => void; onDone?: () => void }) {
+  if (plan.k === 'see') return <SeeButton t={t} row={row} tile={tile} onDone={onDone} />
   const word = planWord(plan)
   const last = plan.k === 'check' ? { label: 'No need to check. Done', onSelect: () => { useStore.getState().completeTask(t.id, word); onDone?.() } }
     : plan.k === 'answer' && !tile ? { label: 'Got the answer. Done', onSelect: () => { useStore.getState().completeTask(t.id); onDone?.() } } : undefined
   /* a problem: meeting on site is a way it goes on too (in a window it's a tile of its own) */
   const also = plan.k === 'fix' && !tile ? { label: 'Meet on site…', icon: <CalendarPlus className="h-4 w-4" />, onSelect: () => meetAbout(t), attr: 'data-meet-site' } : undefined
   return (
-    <BackMenu label={planAsk(plan)} last={last} also={also} onPick={(iso) => { nextThen(t.id, plan, iso); onDone?.() }} onCalendar={onCalendar} align={tile ? 'start' : 'end'}
+    <BackMenu label={planAsk(plan)} last={last} also={also} onPick={(iso) => { nextThen(t.id, plan as Exclude<NextPlan, { k: 'see' }>, iso); onDone?.() }} onCalendar={onCalendar} align={tile ? 'start' : 'end'}
       trigger={row
         ? <Button size="sm" className={TBTN} data-row-act={`next-${plan.k}`}>{word}</Button>
         : tile ? <WinTile main menu icon={plan.k === 'fix' ? <Hourglass /> : <Check />} data-task-next={plan.k}>{word}</WinTile>
@@ -2517,12 +2637,12 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
     /* a call: Called (Texted…) — one tap, it's done */
     : isCallTask(t) && t.state === 'now' ? <T main icon={<Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done data-call-done>{callWordOf(t.title)}</T>
     /* an order: Ordered asks how it gets there and the day — then it's followed until it's there */
-    : isOrderTask(t) && t.state === 'now' ? (
-      <Pop open={orderOpen} onOpenChange={setOrderOpen} side="bottom" align="start" width={400} sheet className="max-sm:px-4 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] max-sm:pt-3" trigger={<T main icon={<Check />} menu data-task-done data-order-done>{doneWordOf(t.title)}</T>}>
+    : orderLike(t) ? (
+      <Pop open={orderOpen} onOpenChange={setOrderOpen} side="bottom" align="start" width={400} sheet className="max-sm:px-4 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] max-sm:pt-3" trigger={<T main icon={<Check />} menu data-task-done data-order-done>{orderWord(t)}</T>}>
         <OrderedPanel t={t} onDone={() => { setOrderOpen(false); s.close() }} />
       </Pop>
     )
-    : <T main icon={isRequest(t) ? <Truck /> : <Check />} onClick={() => { s.completeTask(t.id, wk === 'fix' ? 'Fixed' : undefined); s.close() }} data-task-done>{isRequest(t) ? 'Dropped off' : t.state === 'now' ? doneWordOf(t.title) : wk === 'fix' ? 'Fixed' : wk === 'answer' ? 'Got the answer' : 'Done'}</T>
+    : <T main icon={isRequest(t) ? <Truck /> : <Check />} onClick={() => { s.completeTask(t.id, wk === 'fix' ? 'Fixed' : crewLike(t) ? 'Booked' : undefined); s.close() }} data-task-done>{isRequest(t) ? 'Dropped off' : t.state === 'now' ? (crewLike(t) && doneWordOf(t.title) === 'Done' ? 'Booked' : doneWordOf(t.title)) : wk === 'fix' ? 'Fixed' : wk === 'answer' ? 'Got the answer' : 'Done'}</T>
   const tiles: React.ReactNode = panel ? undefined : t.state === 'done' ? (
     (!theirs || admin) ? <T icon={<RotateCcw />} onClick={() => s.reopenTask(t.id)} data-reopen-task>Reopen</T> : undefined
   ) : touchStep ? (
@@ -2573,6 +2693,10 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
           <T icon={<Check />} onClick={() => { s.completeTask(t.id, 'Fixed'); s.close() }} data-fixed>Fixed</T>
           {!!job && <T icon={<CalendarPlus />} onClick={() => meetAbout(t)} data-meet-site>Meet on site</T>}
         </>
+      ) : plan?.k === 'see' ? null
+      : crewLike(t) && t.jobId && s.jobs[t.jobId] ? (
+        /* (Dec 3) a crew to book: the booking (who, which days), one tap — then Booked */
+        <T icon={<CalendarDays />} onClick={() => s.open({ t: 'book', jobId: t.jobId })} data-task-book>Book it</T>
       ) : plan?.k === 'answer' ? (
         /* asked: the answer's in already — done, one tap */
         <T icon={<MessageSquareReply />} onClick={() => { s.completeTask(t.id); s.close() }} data-got-answer>Got the answer</T>
@@ -2615,8 +2739,9 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
       stateLabel={gcw ? (toldGc(t) ? 'Remind the GC' : 'Tell the GC') : undefined}
       problem={gcw ? (gcProblem(t) ? <span data-gc-flag>{gcProblem(t)}</span> : undefined) : t.blocks && t.state !== 'done' ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : undefined}
       moreItems={items}
-      /* its star — on top of your list */
-      star={t.state !== 'done' ? taskStarPick(s, t, me) : undefined}
+      /* (Dec 3) urgent — the one way to put it on top of Today (in bold); its kind over its name, tapped to move it */
+      urgent={t.state !== 'done' && canMove ? { on: !!t.urgent, toggle: () => setTaskUrgent(t.id, !t.urgent) } : undefined}
+      cat={{ label: CAT_ONE[catOf(t)], current: catOf(t), options: CAT_PICK.map((k) => ({ key: k, label: CAT_ONE[k], hint: CAT_HINT[k] })), onPick: canMove && t.state !== 'done' && !gcw && !touch.length && !isRequest(t) ? (k) => setTaskCat(t.id, k as Cat) : undefined }}
       attrs={theirs && t.state !== 'done' ? { 'data-theirs-task': '' } : undefined}
       actions={tiles}
       onBack={panel ? () => setPanel(null) : undefined}
@@ -2649,7 +2774,7 @@ export function TaskModal({ id, level, ordered, follow, cal }: { id: string; lev
         onPick={(iso) => {
           setPanel(null)
           if (calFor === 'again') nextThen(t.id, { k: 'again' }, iso)
-          else if ((calFor === 'check' || calFor === 'answer' || calFor === 'fix') && plan) nextThen(t.id, plan, iso)
+          else if ((calFor === 'check' || calFor === 'answer' || calFor === 'fix') && plan && plan.k !== 'see') nextThen(t.id, plan, iso)
           else if (t.state === 'waiting') followedUp(t.id, iso)
           else s.waitTask(t.id, '', pickedLabel(iso))
           s.close()
@@ -2856,6 +2981,8 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
   /* who's watching — they see it and hear when it moves; given to someone else, you watch it too */
   const [watchers, setWatchers] = React.useState<PersonKey[]>([])
   const [urgent, setUrgent] = React.useState(false)
+  /* (Dec 3) its kind — what its words say, until it's picked by hand */
+  const [catPicked, setCatPicked] = React.useState<Cat | ''>('')
   const [picked, setPicked] = React.useState(false)
   const [repeat, setRepeat] = React.useState<'' | NonNullable<Task['repeat']>>('')
   const [at, setAt] = React.useState('4 PM')
@@ -2896,7 +3023,8 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
     /* every login it's on — each person's own */
     const fors = Array.from(new Set(owners.flatMap((p) => { const r = s.team.find((m) => m.key === p)?.role; return r ? [r] : ROLE_OF[p] || ['owner'] }))) as Role[]
     /* given to someone else: you follow it — you hear when it's done */
-    s.addTask({ jobId: job, title: clean, type: guessType(title), owner, also: shared ? owners.slice(1) : undefined, due: repeat ? 'Today' : due, ...(!repeat && time ? { at: time } : {}), for: fors, state: 'now', tone: urgent ? 'bad' : 'info', urgent: urgent || undefined, repeat: repeat || undefined, repeatAt: repeat ? at : undefined, where: repeat ? `${REPEAT_LABEL[repeat]} at ${at}` : msg ? 'From a message' : undefined, detail: msg ? `From ${PEOPLE[msg.who]?.name || 'someone'} in the project messages, ${msg.date} ${msg.time}: “${msg.text}”` : undefined, followers: (() => { const f = Array.from(new Set([...(!owners.includes(me) ? [me] : []), ...watchers])).filter((p) => !owners.includes(p)); return f.length ? f : undefined })() })
+    /* (Dec 3) urgent is urgent — not a problem (it used to come out red, as a problem); a problem is a kind, picked */
+    s.addTask({ jobId: job, title: clean, type: guessType(title), owner, also: shared ? owners.slice(1) : undefined, due: repeat ? 'Today' : due, ...(!repeat && time ? { at: time } : {}), for: fors, state: 'now', tone: catPicked === 'problem' ? 'bad' : 'info', urgent: urgent || undefined, ...(catPicked ? { cat: catPicked } : {}), repeat: repeat || undefined, repeatAt: repeat ? at : undefined, where: repeat ? `${REPEAT_LABEL[repeat]} at ${at}` : msg ? 'From a message' : undefined, detail: msg ? `From ${PEOPLE[msg.who]?.name || 'someone'} in the project messages, ${msg.date} ${msg.time}: “${msg.text}”` : undefined, followers: (() => { const f = Array.from(new Set([...(!owners.includes(me) ? [me] : []), ...watchers])).filter((p) => !owners.includes(p)); return f.length ? f : undefined })() })
     if (msg && jobId) markMessageTask(jobId, msg.id)
     s.close()
     /* set for a time, and it's mine: the phone can say so at that time (once in a while, when it's off) */
@@ -2959,6 +3087,11 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
         </FormRow>
         <FormRow label="What needs to be done?">
           <SuggestInput value={title} onChange={onTitle} onEnter={add} suggestions={common} label="What needs to be done?" placeholder="Call the GC about the drain" listLabel="The usual ones. Tap to pick" className="[&_input]:h-10 [&_input]:text-[0.875rem] max-sm:[&_input]:h-12 max-sm:[&_input]:text-[1rem]" />
+          {/* (Dec 3) its kind, from its words as they're typed ("Tell…", "Order…", "Go check…") — a tap to pick another */}
+          <span className="mt-1.5 block" data-task-cat={catPicked || catOfWords(title)}>
+            <SearchSelect label="Kind" value={catPicked || catOfWords(title)} options={CAT_PICK.map((k) => ({ key: k, label: CAT_ONE[k], hint: CAT_HINT[k] }))} onChange={(k) => setCatPicked(k as Cat)} search={false} width={300}
+              trigger={<button type="button" aria-label="Kind" className="inline-flex h-7 items-center gap-1.5 rounded-md px-1 text-[0.8125rem] text-muted transition hover:bg-wash hover:text-ink"><ListTodo className="h-3.5 w-3.5" />Goes under <b className="font-semibold text-ink-2">{CAT_LABEL[catPicked || catOfWords(title)]}</b><ChevronDown className="h-3.5 w-3.5 text-faint" /></button>} />
+          </span>
         </FormRow>
         {/* filled in for you: who does it, the day, the time — one line, each a tap to change */}
         <FormDetails>
@@ -3073,7 +3206,7 @@ export function CrewReportModal({ taskId, level, day: day0 }: { taskId?: string;
       {look && mail ? (
         <div className="-mx-6 -my-5 max-sm:-mx-4" data-crew-look>
           <div className="border-b border-line-2 bg-wash px-6 py-2.5 text-[0.8125rem] text-muted max-sm:px-4">{crewMailTo(s).length ? <>Emailed to {crewMailTo(s).length} {crewMailTo(s).length === 1 ? 'person' : 'people'} · </> : null}<b className="font-semibold text-ink">{mail.subject}</b></div>
-          <div className="px-6 py-4 max-sm:px-4 [&_img]:max-w-[110px]" dangerouslySetInnerHTML={{ __html: mail.html.split(`${PUBLISHED}/`).join('/') }} />
+          <div className="[&_img]:max-w-[110px]" data-crew-mail dangerouslySetInnerHTML={{ __html: mail.html.split(`${PUBLISHED}/`).join('/') }} />
         </div>
       ) : (
       <div className="-mx-6 -my-5 max-sm:-mx-4" data-crew-report>

@@ -135,7 +135,7 @@ export function roomMedia(diary: { day: string; who: PersonKey; rooms: { room: s
   return (diary || []).flatMap((e) => (e.rooms.find((r) => r.room === room)?.media || []).map((m) => ({ ...m, room, day: e.day, who: e.who })))
 }
 
-export function RoomDiary({ job, room }: { job: Job; room: Room }) {
+export function RoomDiary({ job, room, log }: { job: Job; room: Room; /** (Dec 3) just the days — the room's walls and floors are said above it */ log?: boolean }) {
   const s = useStore()
   const entries = (s.diary[job.id] || []).map((e) => ({ e, r: e.rooms.find((x) => x.room === room.name) })).filter((x) => x.r)
   const all = roomMedia(s.diary[job.id], room.name)
@@ -144,8 +144,8 @@ export function RoomDiary({ job, room }: { job: Job; room: Room }) {
   const todo = room.surfaces.filter((x) => x.state !== 'done' && surfacePct(x) === 0)
   const openMedia = (id: string) => s.open({ t: 'media', items: all, index: Math.max(0, all.findIndex((m) => m.id === id)) })
   return (
-    <div className="flex flex-col gap-6 px-6 py-5 max-sm:px-4">
-      <div className="rounded-2xl border border-line p-4">
+    <div className={cn('flex flex-col gap-6', log ? 'gap-3' : 'px-6 py-5 max-sm:px-4')}>
+      {!log && <div className="rounded-2xl border border-line p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-[0.9375rem] font-semibold text-ink">Done and not done</div>
           <div className="text-[0.84375rem] font-semibold tnum text-ink-2">{room.pct}% installed</div>
@@ -173,13 +173,11 @@ export function RoomDiary({ job, room }: { job: Job; room: Room }) {
             </div>
           ))}
         </div>
-      </div>
+      </div>}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="text-[1rem] font-semibold text-ink">Day by day</div>
-          <div className="text-[0.8125rem] text-muted">{entries.length ? `${entries.length} updates · ${all.length} photos and videos` : 'Filled in by the crew’s daily update'}</div>
-        </div>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <div className="text-[1rem] font-semibold text-ink">Day by day</div>
+        <div className="text-[0.8125rem] text-muted">{entries.length ? `${entries.length} ${entries.length === 1 ? 'update' : 'updates'} · ${all.length} photos and videos` : 'Filled in by the crew’s daily update'}</div>
       </div>
 
       {entries.length ? (
@@ -194,15 +192,15 @@ export function RoomDiary({ job, room }: { job: Job; room: Room }) {
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="text-[0.90625rem] font-semibold text-ink">{e.day}</span>
                   <span className="inline-flex items-center gap-1.5 text-[0.8125rem] text-muted"><Avatar who={e.who} size={18} />{PEOPLE[e.who].name}{e.workers && e.workers > 1 ? ` + ${e.workers - 1}` : ''}</span>
-                  {e.gc && <Pill tone="info" size="sm">Sent to the GC</Pill>}
+                  {e.gc && <span className="text-[0.8125rem] text-muted">· sent to the GC</span>}
                 </div>
                 {r!.items.length > 0 && (
                   <div className="mt-2.5 flex flex-col gap-2">
                     {r!.items.map((it) => (
-                      <div key={it.surface} className="grid grid-cols-[minmax(0,9.375rem)_minmax(0,1fr)_auto] items-center gap-3 max-sm:grid-cols-[minmax(0,1fr)_auto]">
-                        <span className="truncate text-[0.84375rem] font-medium text-ink-2">{it.surface}</span>
-                        <span className="max-sm:order-last max-sm:col-span-2"><ProgBar pct={it.to} from={it.from} className="h-2 w-full" /></span>
-                        <span className={cn(PROG_WORD, 'whitespace-nowrap')} title={`${it.from}% → ${pctWord(it.to)}`}>{it.from > 0 ? `${it.from}% → ` : ''}{pctWord(it.to)}</span>
+                      <div key={it.surface} className="grid grid-cols-[minmax(0,1fr)_6rem_auto] items-center gap-3 max-sm:grid-cols-[minmax(0,1fr)_3.5rem_auto]">
+                        <span className="min-w-0 break-words text-[0.84375rem] font-medium text-ink-2">{it.surface}</span>
+                        <ProgBar pct={it.to} className="w-full" />
+                        <span className={cn(PROG_WORD, 'whitespace-nowrap')} title={`${it.from}% → ${pctWord(it.to)}`}><span className="font-normal text-forest-600">+{Math.max(0, it.to - it.from)}%</span> · {pctWord(it.to)}</span>
                       </div>
                     ))}
                   </div>

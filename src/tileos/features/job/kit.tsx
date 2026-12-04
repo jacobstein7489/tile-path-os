@@ -15,6 +15,8 @@ import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 
 /** Cobblestone's green — the bands on the scope of work */
 export const GREEN = '#2c4a3e'
+/** (Dec 3) the bars' green — a step softer than the band's, so a column of them doesn't shout */
+export const BAR_GREEN = '#3f6b58'
 /** (Dec 2) how far something is, the same small bar everywhere on a project (the Scope of work, Progress, the daily
  *  update, a wall's window): Cobblestone's green on a warm gray track — no blue, no bright green. Given `from` (where it
  *  was before that day): what was there already lighter, what that day added in the full green */
@@ -22,8 +24,8 @@ export function ProgBar({ pct, from, className }: { pct: number; from?: number; 
   const to = Math.max(0, Math.min(100, Math.round(pct || 0)))
   const f = from === undefined ? 0 : Math.max(0, Math.min(to, Math.round(from)))
   return (
-    <span className={cn('relative block h-1.5 shrink-0 overflow-hidden rounded-full bg-wash-3', className)} aria-hidden data-prog-bar={to} {...(from !== undefined ? { 'data-prog-from': f } : {})}>
-      {to > 0 && <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.max(to, 3)}%`, background: GREEN }} />}
+    <span className={cn('relative block h-1.5 shrink-0 overflow-hidden rounded-full bg-[#e5dfd5]', className)} aria-hidden data-prog-bar={to} {...(from !== undefined ? { 'data-prog-from': f } : {})}>
+      {to > 0 && <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.max(to, 3)}%`, background: BAR_GREEN }} />}
       {/* what was there before: a light sage, solid (drawn over the green, so it can't be see-through) */}
       {f > 0 && <span className="absolute inset-y-0 left-0 rounded-l-full" style={{ width: `${f}%`, background: '#a8b3a9' }} />}
     </span>
@@ -32,6 +34,26 @@ export function ProgBar({ pct, from, className }: { pct: number; from?: number; 
 /** (Dec 2) a button on a tab's top bar (the Scope of work, Tile & materials): a white pill with a fine line — the same as
  *  the search box beside it. No blue and gray blocks side by side; a phone: the same, two to a row */
 export const BAR_BTN = 'h-9 gap-1.5 rounded-full border border-line bg-pure px-3.5 text-[0.84375rem] font-semibold text-ink shadow-none hover:border-[#cfc8bc] hover:bg-wash hover:text-ink active:bg-wash-2 disabled:bg-pure [&_svg]:text-muted max-md:h-10 max-md:rounded-full max-md:px-3.5 max-md:text-[0.875rem]'
+/** (Dec 3) a tab's buttons together, in one capsule on its top bar (the Scope of work, Tile & materials, Progress): the
+ *  one that's that tab's own — Change by talking, the daily update, ordering — first, in Cobblestone's green; the rest
+ *  plain, a hairline between them. A phone: the capsule the whole width, its buttons sharing it */
+export const BAR_SEG = 'h-8 gap-1.5 rounded-full border-0 bg-transparent px-3 text-[0.84375rem] font-semibold text-ink-2 shadow-none hover:bg-wash-2 hover:text-ink active:bg-wash-3 disabled:bg-transparent [&_svg]:text-muted max-sm:h-10 max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:px-2'
+export const BAR_HERO = 'h-8 gap-1.5 rounded-full border-0 px-3.5 text-[0.84375rem] font-semibold text-white shadow-[0_1px_2px_rgba(44,74,62,.3),inset_0_1px_0_rgba(255,255,255,.14)] [background:linear-gradient(180deg,#43705c,#2c4a3e)] hover:text-white hover:[background:linear-gradient(180deg,#4a7a64,#335a4a)] active:[background:#2c4a3e] [&_svg]:text-white/90 max-sm:h-10 max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:px-2'
+export function BarGroup({ children, className, mark, hero }: { children: React.ReactNode; className?: string; mark?: string; /** the first one is the green one */ hero?: boolean }) {
+  const items = React.Children.toArray(children).filter(Boolean)
+  if (!items.length) return null
+  return (
+    <span className={cn('inline-flex h-10 min-w-0 items-center gap-0.5 rounded-full border border-line bg-pure p-1 shadow-[0_1px_2px_rgba(35,34,30,.05)] max-sm:flex max-sm:h-12 max-sm:w-full', className)} data-bar-group {...(mark ? { [mark]: '' } : {})}>
+      {items.map((x, i) => (
+        <React.Fragment key={i}>
+          {/* a hairline between two plain ones (none after the green one: its own color sets it apart) */}
+          {i > 0 && !(hero && i === 1) && <span className="mx-0.5 h-4 w-px shrink-0 bg-line max-sm:hidden" aria-hidden />}
+          {x}
+        </React.Fragment>
+      ))}
+    </span>
+  )
+}
 /** the word for how far it is, next to its bar — plain ink, the same weight for Done as for a number */
 export const PROG_WORD = 'shrink-0 text-right text-[0.8125rem] font-medium tnum text-ink-2'
 export const SHEET = 'overflow-hidden rounded-[0.875rem] border border-line bg-white'
@@ -46,8 +68,8 @@ export const PAPER = 'overflow-clip rounded-[0.875rem] border border-line bg-whi
 export const PAPER_ROW = 'min-h-[3.5rem] border-t border-line-2 px-5 py-2.5 max-sm:px-3 lg:min-h-[2.5rem] lg:py-1'
 /** a room's gray band (the scope's and the tile's) — a group inside a floor: the gray band, a step under the green */
 export const ROOM_BAND = 'flex min-h-9 min-w-0 items-center gap-2.5 text-[0.8125rem] text-ink'
-/** its gray, on the screen (the printed papers keep their own) */
-export const ROOM_GRAY = 'var(--color-wash-2)'
+/** its gray, on the screen (the printed papers keep their own) — (Dec 3) a step lighter, so it sits quietly */
+export const ROOM_GRAY = 'var(--color-wash)'
 export const ROOM_NAME = 'font-bold uppercase tracking-[0.02em]'
 /** the picture on a line: small on a computer, big on a phone */
 export const PIC_LG = 24
@@ -70,13 +92,13 @@ export function PaperBar({ lead, search, children, className, mark, buttonsMark 
   )
 }
 
-/** a floor: THE band (Cobblestone's dark green, paper-white capitals) — a heading, nothing to open — and how many
- *  rooms on it */
+/** a floor: THE band (Dec 3: a soft sage, its name in Cobblestone's green capitals) — a heading, nothing to open — and
+ *  how many rooms on it */
 export function FloorBand({ floor, rooms }: { floor: string; rooms: number }) {
   return (
-    <div className={cn(BAND_GREEN, 'w-full px-5 max-sm:px-3')} data-floor-band data-band>
+    <div className={cn(BAND_GREEN, 'w-full px-5 first:border-t-0 max-sm:px-3')} data-floor-band data-band>
       <span className={cn(BAND_GREEN_LABEL, 'flex-1')}>{floor}</span>
-      <span className="shrink-0 text-[0.78125rem] font-semibold text-white/[0.72]">{rooms} {rooms === 1 ? 'room' : 'rooms'}</span>
+      <span className="shrink-0 text-[0.78125rem] font-semibold text-forest-500">{rooms} {rooms === 1 ? 'room' : 'rooms'}</span>
     </div>
   )
 }
@@ -108,7 +130,7 @@ export const Empty = ({ children, className }: { children: React.ReactNode; clas
 export const Group = ({ label, count, right, tone }: { label: React.ReactNode; count?: number; right?: React.ReactNode; tone?: 'bad' }) => (
   <div className={cn(BAND_GREEN, 'px-5 max-sm:px-4')} data-band data-group-tone={tone || undefined}>
     <span className={BAND_GREEN_LABEL}>{label}</span>{count != null && <BandCount n={count} green />}
-    {right != null && <span className="ml-auto shrink-0 text-[0.8125rem] font-semibold tnum text-white/[0.85] [&_button]:text-white/[0.85] [&_button:hover]:text-white">{right}</span>}
+    {right != null && <span className="ml-auto shrink-0 text-[0.8125rem] font-semibold tnum text-forest-600 [&_button]:text-forest-600 [&_button:hover]:text-forest-800">{right}</span>}
   </div>
 )
 /** the few numbers on top of a tab — big, plain, the same everywhere */

@@ -30,7 +30,7 @@ import { TODO, todoOf } from '../stepwin'
 import type { BoardView } from './board'
 import { ScopeDoc } from './scopedoc'
 import { RoomScope, plainLines } from './roomscope'
-import { firstName, PaperBar, FloorBand, PAPER, PAPER_ROW, ROOM_BAND, ROOM_GRAY, ROOM_NAME, PIC_LG, PIC_SM, ProgBar, PROG_WORD, BAR_BTN } from './kit'
+import { firstName, PaperBar, FloorBand, PAPER, PAPER_ROW, ROOM_BAND, ROOM_GRAY, ROOM_NAME, PIC_LG, PIC_SM, ProgBar, PROG_WORD, BAR_SEG, BAR_HERO, BarGroup } from './kit'
 import { printNode } from '@/tileos/lib/print'
 import { useSmall } from '@/tileos/lib/phone'
 import { Button } from '@/tileos/components/ui/core'
@@ -130,7 +130,7 @@ function PrintMenu({ job }: { job: Job }) {
   const pr = usePrint(job)
   return (
     <>
-      <Menu align="end" width={240} trigger={<Button className={BAR_BTN} icon={<Printer />} data-print-menu>Print<ChevronDown className="-mr-1 h-3.5 w-3.5 text-faint" /></Button>}>
+      <Menu align="end" width={240} trigger={<Button className={BAR_SEG} icon={<Printer />} data-print-menu>Print<ChevronDown className="-mr-1 h-3.5 w-3.5 text-faint" /></Button>}>
         <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={() => pr.print('scope')}>The scope of work</MenuItem>
         <MenuItem icon={<Printer className="h-4 w-4" />} onSelect={() => pr.print('sheets')} hint={pr.n ? `${pr.n} room${pr.n === 1 ? '' : 's'}. One in each` : 'Once the tile is in'}>The room sheets</MenuItem>
       </Menu>
@@ -144,7 +144,7 @@ function ScopeMore({ job, canEdit, canChange, onPaper }: { job: Job; canEdit: bo
   const pr = usePrint(job)
   return (
     <>
-      <Menu align="end" width={260} trigger={<Button className={BAR_BTN} icon={<MoreHorizontal />} aria-label="More for the scope" data-scope-more>More</Button>}>
+      <Menu align="end" width={260} trigger={<Button className={BAR_SEG} icon={<MoreHorizontal />} aria-label="More for the scope" data-scope-more>More</Button>}>
         {canEdit && <MenuItem icon={<Upload className="h-4 w-4" />} onSelect={onPaper}>Tile paperwork</MenuItem>}
         <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={() => pr.print('scope')}>Print the scope of work</MenuItem>
         <MenuItem icon={<Printer className="h-4 w-4" />} onSelect={() => pr.print('sheets')} hint={pr.n ? `${pr.n} room${pr.n === 1 ? '' : 's'}. One in each` : 'Once the tile is in'}>Print the room sheets</MenuItem>
@@ -229,22 +229,17 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
             </label>
           }
         >
-          {/* the quick way to change it: say what changed — it shows the changes to OK first. (Dec 2) Every button on the bar
-              the same white pill as the search box: nothing blue next to gray */}
-          {canEdit && <Button className={BAR_BTN} icon={<Mic />} onClick={() => s.open({ t: 'scopetalk', jobId: job.id })} data-scope-talk>Change by talking</Button>}
-          {small ? (
-            /* a phone: the main button and More — one slim row */
-            <>
-              {!canEdit && canChange && <Button className={BAR_BTN} icon={<Plus />} onClick={() => s.open({ t: 'sitechange', jobId: job.id })} data-new-change>Change order</Button>}
-              <ScopeMore job={job} canEdit={canEdit} canChange={canChange} onPaper={picker.pick} />
-            </>
-          ) : (
-            <>
-              {canEdit && <Button className={BAR_BTN} icon={<Upload />} onClick={picker.pick} data-scope-paper>Tile paperwork</Button>}
-              <PrintMenu job={job} />
-              {canChange && <Button className={BAR_BTN} icon={<Plus />} onClick={() => s.open({ t: 'sitechange', jobId: job.id })} data-new-change>Change order</Button>}
-            </>
-          )}
+          {/* (Dec 3) the scope's buttons together in one capsule: first the quick way to change it — say what changed, it
+              shows the changes to OK first — in Cobblestone's green; then the paperwork, Print and a change order. A phone:
+              the green one and More */}
+          <BarGroup hero={canEdit} mark="data-scope-tools">
+            {canEdit && <Button className={BAR_HERO} icon={<Mic />} onClick={() => s.open({ t: 'scopetalk', jobId: job.id })} data-scope-talk>Change by talking</Button>}
+            {small && !canEdit && canChange && <Button className={BAR_SEG} icon={<Plus />} onClick={() => s.open({ t: 'sitechange', jobId: job.id })} data-new-change>Change order</Button>}
+            {small && <ScopeMore job={job} canEdit={canEdit} canChange={canChange} onPaper={picker.pick} />}
+            {!small && canEdit && <Button className={BAR_SEG} icon={<Upload />} onClick={picker.pick} data-scope-paper>Tile paperwork</Button>}
+            {!small && <PrintMenu job={job} />}
+            {!small && canChange && <Button className={BAR_SEG} icon={<Plus />} onClick={() => s.open({ t: 'sitechange', jobId: job.id })} data-new-change>Change order</Button>}
+          </BarGroup>
         </PaperBar>
         </div>
       )}
@@ -377,7 +372,7 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
     <div data-room={room.name} data-room-state={view.state} data-room-open={open ? '' : undefined} className={cn(!first && 'border-t border-line')}>
       {/* the room's line: its name in capitals and its short note — then how far it is (a small bar and the word) and its
           square feet. Tap it to open (or close) its walls and floors; ↗ opens the room itself */}
-      <div className={cn('flex min-h-11 min-w-0 items-center pr-2 max-sm:pr-1', open && 'sticky top-0 z-[5] md:top-[var(--scope-bar,0px)]')} style={{ background: ROOM_GRAY }} data-room-band>
+      <div className={cn('flex min-h-11 min-w-0 items-center pr-2 transition-colors max-sm:pr-1', open ? 'sticky top-0 z-[5] md:top-[var(--scope-bar,0px)]' : 'hover:bg-wash')} style={{ background: open ? ROOM_GRAY : undefined }} data-room-band>
         <button type="button" onClick={onToggle} aria-expanded={open} data-room-head className={cn(ROOM_BAND, 'group flex-1 gap-3 py-1.5 pl-3 pr-2 text-left max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-0.5 max-sm:py-2 max-sm:pl-2')}>
           <ChevronRight className={cn('h-4 w-4 shrink-0 text-[#8a8f98] transition-transform group-hover:text-brand-700', open && 'rotate-90')} aria-hidden />
           {/* a phone: the name and its note wrap rather than end in "…" */}

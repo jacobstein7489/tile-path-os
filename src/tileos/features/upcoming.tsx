@@ -337,7 +337,8 @@ function RowAction({ r, cells }: { r: Row; cells: Record<CellKey, Cell> }) {
         <div className="mt-1 text-[0.8125rem] leading-snug text-muted">{open.join(' · ')}{!crew ? ' · no installer picked' : ''}</div>
       </div>
       <MenuSep />
-      {crew ? <MenuItem icon={<Play className="h-4 w-4" />} onSelect={() => startProject(j.id)}>Start anyway</MenuItem> : <div className="px-2.5 py-2 text-[0.8125rem] text-muted">Pick the installer first. His PO is drafted for you.</div>}
+      {/* (Dec 3) no installer yet: one tap to pick him (his PO is drafted there), not a dead end */}
+      {crew ? <MenuItem icon={<Play className="h-4 w-4" />} onSelect={() => startProject(j.id)}>Start anyway</MenuItem> : <MenuItem icon={<UserRoundPlus className="h-4 w-4" />} hint="His PO is drafted for you" onSelect={() => s.open({ t: 'book', jobId: j.id })}>Pick the installer</MenuItem>}
     </Menu>
   )
 }

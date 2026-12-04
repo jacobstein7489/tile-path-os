@@ -10,14 +10,14 @@ import * as React from 'react'
 import { PrintSheetsButton } from '../roomsheets'
 import { ChevronRight } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
-import { Segmented, UnderlineTabs } from '@/tileos/components/ui/core'
+import { UnderlineTabs } from '@/tileos/components/ui/core'
 import { TileImg, GroutDot } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { type Job } from '@/tileos/data/model'
 import { tilesOf, GROUTS, roomPct } from '@/tileos/data/jobs'
-import { surfacePct, SURF_LABEL } from '@/tileos/data/jobs'
+import { surfacePct } from '@/tileos/data/jobs'
 import { Thread, ConvoHead } from '../messages'
-import { RoomDiary, RoomPhotos, roomMedia } from '../field'
+import { RoomDiary } from '../field'
 import { DocPanel, PanelBar } from '../docview'
 import { FilesTab, HistoryTab } from './files'
 import { ScopeTab } from './scope-tab'
@@ -26,7 +26,9 @@ import { MoneyTab } from './money-tab'
 import { Stands, type OpenTrack } from './standing'
 import { LayoutsBoard } from '../layout'
 import { JobPart, type JobTab } from './details'
-import { IN_FIELD_STAGES, stepsFor } from '../steps'
+import { IN_FIELD_STAGES, stepsFor, takesTile } from '../steps'
+import { lineWord } from '../progress'
+import { ProgBar, PROG_WORD } from './kit'
 import { tracksFor } from '../tracks'
 import { ProgressTab, hasProgress } from './progress-tab'
 
@@ -44,48 +46,49 @@ export function trackOfStep(s: Store, job: Job, k: string): OpenTrack {
 
 /** what a room shows when it's open: its walls and floors, the crew's daily log for it, its photos */
 export type RoomTab = 'surfaces' | 'log' | 'photos'
-/** one room: its walls and floors (tap one — its window on top: the tile, grout, pattern, how far it is), the daily log
- *  for this room, and its photos — one at a time. Nothing opens up inside the list. */
+/** (Dec 3) one room, on one page — no tabs to work out: its walls and floors first (each with its tile and how far it is;
+ *  tap one for its window), then day by day what the crew did in it, with the photos of each day */
 export function RoomBody({ job, name, tab: tab0, surface }: { job: Job; name: string; tab?: RoomTab; surface?: string }) {
   const s = useStore()
   const r = (s.rooms[job.id] || []).find((x) => x.name === name)
-  const [tab, setTab] = React.useState<RoomTab>(tab0 || 'surfaces')
+  const days = React.useRef<HTMLDivElement>(null)
+  /* opened for its log or its photos: straight to the days */
+  React.useEffect(() => { if (tab0 === 'log' || tab0 === 'photos') days.current?.scrollIntoView({ block: 'start' }) }, [tab0])
   if (!r) return null
-  const entries = (s.diary[job.id] || []).filter((e) => e.rooms.some((x) => x.room === r.name))
-  const media = roomMedia(s.diary[job.id], r.name)
+  const inField = IN_FIELD_STAGES.includes(job.stage)
   return (
-    <div data-panel="room" data-room-open={r.name} className="min-h-[22rem]">
-      <div className="px-5 pt-4 max-sm:px-3">
-        <Segmented value={tab} onChange={setTab} className="w-full [&>button]:flex-1 [&>button]:whitespace-nowrap [&>button:first-child]:flex-[1.4]" items={[
-          { key: 'surfaces', label: 'Walls and floors' },
-          { key: 'log', label: <>Daily log<span className="ml-1 font-medium text-muted">{entries.length || ''}</span></> },
-          { key: 'photos', label: <>Photos<span className="ml-1 font-medium text-muted">{media.length || ''}</span></> },
-        ]} />
-      </div>
-      {tab === 'log' ? <RoomDiary job={job} room={r} /> : tab === 'photos' ? <RoomPhotos job={job} room={r} /> : (
-        <div className="px-5 py-4 max-sm:px-3">
-          <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
-            {r.surfaces.map((x) => {
-              const tile = tilesOf(job.id).find((t) => t.tag === x.tile)
-              const g = x.grout || tile?.grout
-              const waiting = ['blocked', 'waitmat', 'hold', 'unknown'].includes(x.state)
-              return (
-                <button key={x.name} type="button" data-surface={x.name} onClick={() => s.open({ t: 'surface', jobId: job.id, room: r.name, surface: x.name })} className={cn('flex w-full items-center gap-3 border-t border-line-2 px-5 py-2.5 text-left transition first:border-t-0 row-hover', surface === x.name && 'bg-wash')}>
-                  <TileImg tile={tile} size={34} radius={8} />
-                  <span className="min-w-0 flex-1">
-                    {/* its name and its tile; under it where it is, its square feet and its grout */}
-                    <span className="block truncate text-[0.90625rem] font-semibold text-ink">{x.name}<span className="font-normal text-muted"> · {tile ? `${x.tile} ${tile.name}` : x.tile || 'no tile yet'}</span></span>
-                    <span className="block truncate text-[0.8125rem] text-muted"><span className={cn(waiting ? 'font-medium text-bad-600' : x.state === 'working' ? 'text-brand-700' : x.state === 'done' ? 'text-[#2c8a5b]' : '')}>{x.state === 'working' ? `In progress · ${surfacePct(x)}%` : SURF_LABEL[x.state]}{x.reason ? ` · ${x.reason}` : ''}</span>{x.sf ? ` · ${x.sf} SF` : ''}{g ? <> · <GroutDot grout={g} size={10} className="mr-1 align-[-0.0625rem]" />{GROUTS[g]?.name || g}</> : ''}</span>
+    <div data-panel="room" data-room-open={r.name} className="flex min-h-[22rem] flex-col gap-5 px-5 py-4 max-sm:px-3">
+      <section>
+        <div className="mb-2 flex items-baseline gap-2"><h4 className="text-[1rem] font-semibold text-ink">Walls and floors</h4><span className="text-[0.8125rem] tnum text-muted">{r.surfaces.length}</span></div>
+        <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
+          {r.surfaces.map((x) => {
+            const tile = tilesOf(job.id).find((t) => t.tag === x.tile)
+            const g = x.grout || tile?.grout
+            const stopped = ['blocked', 'waitmat', 'hold', 'unknown'].includes(x.state)
+            const word = stopped ? 'Stopped' : inField ? lineWord(x, takesTile(x.name)) || 'Not started' : ''
+            return (
+              <button key={x.name} type="button" data-surface={x.name} onClick={() => s.open({ t: 'surface', jobId: job.id, room: r.name, surface: x.name })} className={cn('flex w-full min-w-0 items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left transition first:border-t-0 row-hover', surface === x.name && 'bg-wash')}>
+                <TileImg tile={tile} size={34} radius={8} />
+                <span className="min-w-0 flex-1">
+                  {/* its name and its tile; under it its square feet and its grout (stopped: why, in red) */}
+                  <span className="block break-words text-[0.90625rem] font-semibold leading-snug text-ink">{x.name}<span className="font-normal text-muted"> · {tile ? `${x.tile} ${tile.name}` : x.tile || 'no tile yet'}</span></span>
+                  <span className="block break-words text-[0.8125rem] leading-snug text-muted">{stopped && x.reason ? <span className="font-medium text-bad-600">{x.reason} · </span> : null}{x.sf ? `${x.sf} SF` : ''}{g ? <>{x.sf ? ' · ' : ''}<GroutDot grout={g} size={10} className="mr-1 align-[-0.0625rem]" />{GROUTS[g]?.name || g}</> : ''}</span>
+                </span>
+                {word && (
+                  <span className="flex shrink-0 items-center gap-2.5">
+                    {!stopped && word !== 'Later' && <ProgBar pct={surfacePct(x)} className="w-14 max-sm:hidden" />}
+                    <span className={cn(PROG_WORD, 'whitespace-nowrap', stopped ? 'font-medium text-bad-600' : word === 'Not started' || word === 'Later' ? 'font-normal text-muted' : '')}>{word}</span>
                   </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
-                </button>
-              )
-            })}
-            {!r.surfaces.length && <div className="px-5 py-3 text-[0.875rem] text-muted">No walls or floors in this room yet.</div>}
-          </div>
-          {r.surfaces.some((x) => x.tile) && <div className="mt-3 flex justify-end"><PrintSheetsButton job={job} room={r.name} size="sm" variant="ghost" /></div>}
+                )}
+                <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+              </button>
+            )
+          })}
+          {!r.surfaces.length && <div className="px-5 py-3 text-[0.875rem] text-muted">No walls or floors in this room yet.</div>}
         </div>
-      )}
+        {r.surfaces.some((x) => x.tile) && <div className="mt-2 flex justify-end"><PrintSheetsButton job={job} room={r.name} size="sm" variant="ghost" /></div>}
+      </section>
+      <section ref={days} data-room-days><RoomDiary job={job} room={r} log /></section>
     </div>
   )
 }
@@ -176,7 +179,7 @@ export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, s
   /* the layouts are on the scope of work now (its Layouts button) */
   const at: BoardTab = (tab === 'billing' && !money) || (tab === 'progress' && !progress) ? 'stands' : tab === 'layouts' ? 'scope' : tab
   const pick = (t: BoardTab) => { setTab(t); if (t !== 'stands') setOpen(null) }
-  const sheet = (body: React.ReactNode) => <div data-side="job" className="mx-auto w-full max-w-[96rem] px-5 pb-8 pt-4 max-sm:px-3">{body}</div>
+  const sheet = (body: React.ReactNode) => <div data-side="job" className="w-full px-5 pb-8 pt-4 max-sm:px-3">{body}</div>
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* the project's parts — plain words, no counts on them */}
@@ -199,14 +202,15 @@ export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, s
           { key: 'files', label: 'Documents', short: 'Docs' },
         ]}
       />
-      {/* every tab scrolls the same way, in the same place — the window doesn't change size from one to the next */}
+      {/* every tab scrolls the same way, in the same place — the window doesn't change size from one to the next. (Dec 3)
+          Each tab the window's whole width: no empty sides */}
       <div ref={top} data-board-tab={at} className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-wash">
         {at === 'stands'
-          ? <div data-side="stands" className="mx-auto w-full max-w-[96rem] px-5 pb-8 pt-4 max-sm:px-3"><Stands job={job} open={open} setOpen={setOpen} onStep={onStep || (() => {})} setView={setView} /></div>
+          ? <div data-side="stands" className="w-full px-5 pb-8 pt-4 max-sm:px-3"><Stands job={job} open={open} setOpen={setOpen} onStep={onStep || (() => {})} setView={setView} /></div>
           : at === 'progress' ? sheet(<ProgressTab job={job} open={setView} />)
           : at === 'materials' ? sheet(<MaterialsTab job={job} onScope={() => setTab('scope')} />)
             : at === 'billing' ? sheet(<MoneyTab job={job} />)
-              : <div data-side="job" className="mx-auto w-full max-w-[96rem]"><JobPart job={job} tab={at} open={setView} onStep={onStep} /></div>}
+              : <div data-side="job" className="w-full"><JobPart job={job} tab={at} open={setView} onStep={onStep} /></div>}
       </div>
     </div>
   )

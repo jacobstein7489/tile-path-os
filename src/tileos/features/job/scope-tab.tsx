@@ -6,7 +6,7 @@
  * (one window of dropdowns); tap a tile to change the tile. */
 import * as React from 'react'
 import { sellsTile } from '@/tileos/data/directory'
-import { Upload, Plus, FileText, Ruler, Sparkles, Camera, Trash2, ChevronRight, Layers3, Building2, ImagePlus, AlertTriangle, PauseCircle, Clock3, Ban, ArrowLeftRight, Lock, Unlock, LayoutGrid, ChevronDown, Check } from 'lucide-react'
+import { Upload, Plus, FileText, Ruler, Sparkles, Camera, Trash2, ChevronRight, Layers3, Building2, ImagePlus, AlertTriangle, PauseCircle, Clock3, Ban, ArrowLeftRight, Lock, Unlock, LayoutGrid, ChevronDown, Check, Pencil } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Button, Segmented, TextInput, TextArea, SearchField } from '@/tileos/components/ui/core'
 import { Modal, Pop, Tip } from '@/tileos/components/ui/overlay'
@@ -24,7 +24,9 @@ import { settingStatus } from '../setting'
 import { scopeLock, takesTile } from '../steps'
 import { surfaceFix } from './overview'
 import { Section, Empty, Group, Strip, GREEN, SHEET, ProgBar } from './kit'
-import { lineWord, isGrouted, setLater } from '../progress'
+import { lineWord, isGrouted, setLater, setWallProgress, stepOf, WALL_STEPS } from '../progress'
+import { heightWordsOf, edgeWordsOf } from './details'
+import { isWall } from '../heights'
 import { ScopeAreaAdder, AreaPicker, RoomMenu, RoomLines } from '../roomedit'
 import { estimateInto, stopEstimate } from '../bringin'
 import { ReadingCard } from '../readcard'
@@ -374,6 +376,8 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
   const [notes, setNotes] = React.useState(x?.notes || '')
   /* where it starts (and the drawing) and what goes under it: folded away — most of the time they're not what you came for */
   const [more, setMore] = React.useState(false)
+  /* (Dec 3) the window opens short; Change it opens the form */
+  const [edit, setEdit] = React.useState(false)
   /* what the windows on top save (a new tile, a drawn layout) comes into this one */
   const first = React.useRef(true)
   React.useEffect(() => {
@@ -413,25 +417,32 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
   const lock = scopeLock(s, jobId)
   /* (Dec 2) take it off the room — it isn't on this job. Started already: said first, then one more tap */
   const started = lineStarted(x)
+  /* (Dec 3) it opens short — what goes on it and where it is; Change it opens everything to change */
+  const changing = edit && lock.canEdit
+  const inField = IN_FIELD.includes(job.stage)
+  /* who puts where it is right by hand (the crew's daily update moves it too) */
+  const canSet = inField && ['owner', 'pm', 'office', 'site'].includes(s.role)
   return (
     <Modal
       level={level}
       size="md"
       onClose={s.close}
-      title={`${room} · ${surface}`}
-      sub={`${job.name}${r.floor ? ` · ${r.floor}` : ''}${x.sf ? ` · ${x.sf} SF` : ''}`}
+      title={surface}
+      sub={[room, r.floor, x.sf ? `${x.sf} SF` : ''].filter(Boolean).join(' · ')}
       footer={
         <>
           {lock.canEdit && <TakeOff started={started} pct={surfacePct(x)} what={surface} onGo={() => { removeLine(jobId, room, surface, { anyway: true }); s.close() }} />}
-          {x.state !== 'done' && (
+          {x.state !== 'done' && !changing && (
             <button onClick={() => s.swap({ t: 'sitechange', jobId, room, surface })} className="inline-flex items-center gap-1.5 text-[0.84375rem] font-semibold text-muted hover:text-ink max-sm:hidden"><ArrowLeftRight className="h-4 w-4" />Client wants a change</button>
           )}
-          {lock.canEdit ? (
+          <div className="ml-auto" aria-hidden />
+          {changing ? (
             <>
-              <div className="ml-auto" aria-hidden />
-              <Button variant="primary" onClick={save}>Save</Button>
+              <Button variant="ghost" onClick={() => setEdit(false)} data-surface-cancel>Cancel</Button>
+              <Button variant="primary" onClick={save} data-surface-save>Save</Button>
             </>
-          ) : <Button className="ml-auto" onClick={s.close}>Close</Button>}
+          ) : lock.canEdit ? <Button variant="primary" icon={<Pencil />} onClick={() => setEdit(true)} data-surface-edit>Change it</Button>
+            : <Button onClick={s.close}>Close</Button>}
         </>
       }
     >
@@ -446,24 +457,33 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
           {fix && <Button size="sm" variant="primary" onClick={fix.run}>{fix.label}</Button>}
         </div>
       )}
-      {/* (Dec 2) installing: where it is — from the daily updates (nothing to tick here), the same small bar as the scope;
-          and the one thing set here: leave it for later (a niche waiting on its shelf — it doesn't hold the room up) */}
-      {IN_FIELD.includes(job.stage) ? (
-        <div className="mb-4 rounded-[0.75rem] bg-wash px-4 py-3" data-surface-progress={lineWord(x, takesTile(x.name)) || 'Not started'}>
+      {!changing && <SurfaceSummary jobId={jobId} room={room} x={x} kind={kind} onPick={lock.canEdit ? () => setEdit(true) : undefined} />}
+      {/* (Dec 2) installing: where it is — from the daily updates; (Dec 3) put right here by hand too, one tap (and
+          Undo). And: leave it for later (a niche waiting on its shelf — it doesn't hold the room up) */}
+      {inField && !changing ? (
+        <div className="mt-4 rounded-[0.875rem] bg-wash px-4 py-3" data-surface-progress={lineWord(x, takesTile(x.name)) || 'Not started'}>
           <div className="flex items-center gap-3">
             <span className="text-[0.84375rem] font-semibold text-ink-2">Where it is</span>
             <ProgBar pct={surfacePct(x)} className="min-w-0 flex-1" />
             <span className="text-[0.84375rem] font-semibold tnum text-ink">{lineWord(x, takesTile(x.name)) || 'Not started'}{x.sf && surfacePct(x) > 0 && surfacePct(x) < 100 ? <span className="font-normal text-muted"> · {Math.round((x.sf * surfacePct(x)) / 100)} of {x.sf} SF</span> : null}</span>
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.78125rem] text-muted">
-            <span>From the crew’s daily updates</span>
+          {canSet && (
+            <div className="mt-3 grid grid-cols-6 gap-1 rounded-[0.625rem] bg-wash-2 p-1 max-sm:grid-cols-3" role="radiogroup" aria-label="Where it is" data-surface-steps>
+              {WALL_STEPS.map((st) => {
+                const on = stepOf(x) === st.to && !x.later
+                return <button key={st.to} type="button" role="radio" aria-checked={on} title={st.hint} onClick={() => setWallProgress(jobId, room, surface, st.to)} className={cn('h-8 rounded-md text-[0.8125rem] font-semibold transition', on ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(35,34,30,.12)]' : 'text-muted hover:text-ink')} data-surface-step={st.label}>{st.label}</button>
+              })}
+            </div>
+          )}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.78125rem] text-muted">
+            <span>{canSet ? 'From the crew’s daily updates. Put it right here if it’s off' : 'From the crew’s daily updates'}</span>
             {takesTile(x.name) && !isGrouted(x) && !['client', 'accounting'].includes(s.role) && (
               <button type="button" onClick={() => setLater(jobId, room, surface, !x.later)} className="font-semibold text-ink-2 hover:text-ink" data-surface-later-toggle={x.later ? 'on' : 'off'}>{x.later ? 'Not for later any more' : 'Leave it for later'}</button>
             )}
           </div>
         </div>
       ) : null}
-      <fieldset disabled={!lock.canEdit} className="m-0 min-w-0 border-0 p-0">
+      {changing && <fieldset disabled={!lock.canEdit} className="m-0 min-w-0 border-0 p-0" data-surface-form>
       <Row label="Tile">
         {/* every tile of the project, big, with where each goes already — the ones in this room first */}
         <TilePicker jobId={jobId} room={room} value={tile} onPick={pickTile} onAdd={() => s.open({ t: 'tile', jobId, room, surface })} disabled={!lock.canEdit} />
@@ -546,8 +566,58 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
         />
       </Row>
       </>}
-      </fieldset>
+      </fieldset>}
     </Modal>
+  )
+}
+
+/** (Dec 3) a wall or floor, short: its tile big (the tag, the name, the size), then a few plain lines — the grout, how
+ *  it's laid (its picture), how high and the edge (a wall), the note. No tile yet: Pick its tile */
+function SurfaceSummary({ jobId, room, x, kind, onPick }: { jobId: string; room: string; x: Surface; kind: string; onPick?: () => void }) {
+  const t = tileOf(jobId, x.tile)
+  const lay = splitLayout(x.layout)
+  const grout = x.grout || t?.grout
+  const joint = x.joint || t?.joint
+  const takes = takesTile(x.name)
+  const high = kind === 'wall' && isWall(x.name) ? heightWordsOf(x.height) : ''
+  const edge = edgeWordsOf(x)
+  const rows: [string, React.ReactNode][] = [
+    ...(grout ? [['Grout', <span key="g" className="inline-flex items-center gap-2"><GroutDot grout={grout} size={14} />{GROUTS[grout]?.name || grout}{joint ? <span className="text-muted">· {joint}</span> : null}</span>] as [string, React.ReactNode]] : []),
+    ...(lay.pattern ? [['Pattern', <span key="p" className="inline-flex items-center gap-2"><PatternPic pattern={lay.pattern} w={26} />{lay.pattern}{lay.start ? <span className="text-muted">· {lay.start}</span> : null}</span>] as [string, React.ReactNode]] : []),
+    ...(high ? [['How high', high] as [string, React.ReactNode]] : []),
+    ...(edge ? [['Edges', edge] as [string, React.ReactNode]] : []),
+    ...(x.notes ? [['Note', x.notes] as [string, React.ReactNode]] : []),
+  ]
+  return (
+    <div data-surface-summary={room}>
+      <div className="flex min-w-0 items-center gap-4 rounded-[0.875rem] border border-line bg-pure p-3.5" data-surface-tile-card>
+        {t ? <TileImg tile={t} size={64} radius={10} /> : <span className="h-16 w-16 shrink-0 rounded-[10px] border border-dashed border-[#cfc8bc] bg-wash" aria-hidden />}
+        <div className="min-w-0 flex-1">
+          {t ? (
+            <>
+              <div className="break-words text-[1rem] font-semibold leading-snug text-ink"><span className="tnum">{t.tag}</span> {t.name}</div>
+              <div className="text-[0.84375rem] text-muted">{[t.size, t.finish].filter(Boolean).join(' · ') || 'Size not set'}</div>
+            </>
+          ) : (
+            <>
+              <div className="text-[1rem] font-semibold text-ink">{takes ? 'No tile yet' : 'Not tiled'}</div>
+              <div className="text-[0.84375rem] text-muted">{takes ? 'Its tile comes from the tile paperwork, or pick it' : 'It goes under the tile'}</div>
+            </>
+          )}
+        </div>
+        {!t && takes && onPick && <Button size="sm" onClick={onPick} data-surface-pick-tile>Pick its tile</Button>}
+      </div>
+      {rows.length > 0 && (
+        <dl className="mt-2 divide-y divide-line-2" data-surface-facts>
+          {rows.map(([k, v]) => (
+            <div key={k} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-x-4 py-2.5 text-[0.875rem] max-sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+              <dt className="text-muted">{k}</dt>
+              <dd className="m-0 min-w-0 break-words text-ink-2">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
   )
 }
 

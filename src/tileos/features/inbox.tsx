@@ -4,13 +4,15 @@
  *     crews, material on the way or dropped off, a change or a bill approved — and what someone gave you or reminded
  *     you of (it's on your Today too; this tells you it came)
  * Never what you did yourself, never what you have to do (that's Today), never the background (a client added, an
- * import done). Every line the same: a circle (the project's — the company's for what's about no one project), its
- * name and when, and under it one short line: who, and what. Tap one: it opens beside the list, whole — the update itself
+ * import done). Every line the same: (Dec 3) a circle — who said it or did it (a person is their circle; what came from
+ * no one, a supplier's word or an approval, the mark of what it is) — the project's name and when, and under it who and
+ * what, whole (never cut short). By day: Today, Yesterday, Earlier this week, Before. Tap one: it opens beside the list,
+ * whole — the update itself
  * (what moved, the photos), the crews, the to-do — with its one button. Done with it: Archive (pointing at a line, or on
  * top of what's open): it goes, Undo brings it back, and a search still finds it. On a phone the list and what's open
  * are two screens; on a computer they sit side by side. */
 import * as React from 'react'
-import { Building2, Search, MoreHorizontal, Mail, MailOpen, MessageSquarePlus, CheckCheck, ChevronLeft, ArrowUpRight, Archive, FileText, CalendarDays, TriangleAlert } from 'lucide-react'
+import { Building2, Search, MoreHorizontal, Mail, MailOpen, MessageSquarePlus, CheckCheck, ChevronLeft, ArrowUpRight, Archive, FileText, CalendarDays, TriangleAlert, Truck, HardHat, ClipboardList, CircleCheck, BadgeCheck, BellRing, MessageCircle } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { Avatar, Button } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuLabel, MenuSep, RightMenu } from '@/tileos/components/ui/overlay'
@@ -23,6 +25,7 @@ import type { DiaryEntry } from '@/tileos/data/field'
 import { Thread, msgGist, lastAt, ConvoHead, ProjectFace, noticeTime, noticeDay } from './messages'
 import { movedOn, MovedLine, DayPhotos } from './job/progress-tab'
 import { ProgBar, PROG_WORD, ROOM_BAND, ROOM_GRAY, ROOM_NAME, BAR_BTN } from './job/kit'
+import { Avatar as Face0 } from '@/tileos/components/ui/core'
 import markUrl from '@/tileos/assets/mark.svg'
 
 export type Convo = {
@@ -38,6 +41,8 @@ export type Convo = {
   away: boolean
   /** the newest thing's place in time — for the order (today's messages first, then by the notice's own order) */
   rank: number
+  /** who said the last thing in it that wasn't you — their circle starts its line */
+  who?: PersonKey
 }
 type St = ReturnType<typeof useStore.getState>
 const seenKey = (key: string, me: PersonKey) => `${key}|${me}`
@@ -144,7 +149,8 @@ export function conversations(s: St, withAway = false): Convo[] {
     if (away && !withAway) return
     const preview = `${last.who === me ? 'You' : PEOPLE[last.who]?.short || ''}: ${msgGist(last)}`
     const when = last.date === NOW ? last.time : last.date
-    out.push({ key: jobId, jobId, name: job.name, sub: job.client, preview, when, unread, away, rank: lastAt(last) })
+    const other = [...msgs].reverse().find((m) => m.who !== me)?.who as PersonKey | undefined
+    out.push({ key: jobId, jobId, name: job.name, sub: job.client, preview, when, unread, away, rank: lastAt(last), who: other })
   })
   return out.sort((a, b) => b.rank - a.rank)
 }
@@ -225,11 +231,36 @@ export function markUnread(key: string, jobId?: string) {
 }
 
 /* ---------------- one look for every line ---------------- */
-/** the circle at the start of every line, one size: the project's — or, for what's about no one project, the company's */
-const FACE = 44
+/** the circle at the start of every line, one size: (Dec 3) who said it or did it — a person is their circle. What came
+ *  from no one of ours (a supplier's word, an approval, a reminder the app sent) has the mark of what it is; a project's
+ *  own circle only on top of what's open */
+const FACE = 40
 function Face({ jobId, name, size = FACE }: { jobId?: string; name?: string; size?: number }) {
   if (jobId && name) return <ProjectFace id={jobId} name={name} size={size} />
   return <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#e7ece8]" style={{ width: size, height: size }} aria-hidden data-face="company"><img src={markUrl} alt="" style={{ width: size * 0.5, height: size * 0.5, objectFit: 'contain' }} /></span>
+}
+/** the mark of what came from no one of ours: material, the crews, a daily update, a to-do, an approval, a reminder */
+function kindIcon(text: string, kind: NoticeRead['kind']): React.ReactNode {
+  if (kind === 'material' || /\b(ship|deliver|dropped off|on the way|PO-)/i.test(text)) return <Truck />
+  if (kind === 'crews') return <HardHat />
+  if (kind === 'daily') return <ClipboardList />
+  if (/approved/i.test(text)) return <BadgeCheck />
+  if (/remind/i.test(text)) return <BellRing />
+  if (/price request|estimate/i.test(text)) return <FileText />
+  if (kind === 'todo') return <CircleCheck />
+  return null
+}
+function WhoFace({ who, icon, jobId, name, size = FACE }: { who?: PersonKey; icon?: React.ReactNode; jobId?: string; name?: string; size?: number }) {
+  if (who && PEOPLE[who] && who !== 'system') return <span data-face="person" className="inline-flex shrink-0"><Face0 who={who} size={size} /></span>
+  if (icon) return <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-wash-2 text-ink-2 [&>svg]:h-[1.125rem] [&>svg]:w-[1.125rem]" style={{ width: size, height: size }} aria-hidden data-face="kind">{icon}</span>
+  return <Face jobId={jobId} name={name} size={size} />
+}
+/** the day a line is from, for its heading: Today, Yesterday, Earlier this week, Before */
+const dayGroup = (t: number) => {
+  const iso = new Date(t).toISOString().slice(0, 10)
+  if (iso >= TODAY) return 'Today'
+  if (iso === addDays(TODAY, -1)) return 'Yesterday'
+  return iso >= addDays(TODAY, -6) ? 'Earlier this week' : 'Before'
 }
 /** one line in the inbox — a conversation or an update, the same: its circle, its name (whole, never cut) and when, one
  *  short line under it; bold with a dot (or a count) while it's new. Pointing at it: Archive, where its time was. ··· by
@@ -241,7 +272,7 @@ function Line({ face, title, tag, when, text, unread, count, on, onOpen, onArchi
   return (
     <RightMenu items={items}>
       <div className={cn('group relative border-b border-line-2 transition-colors row-hover', on && 'bg-[#eef2fd] hover:bg-[#eef2fd]')} {...mark}>
-        <button type="button" onClick={onOpen} className="flex w-full items-start gap-3 px-4 py-3 text-left" data-inbox-line>
+        <button type="button" onClick={onOpen} className="flex min-h-[4.25rem] w-full items-start gap-3 px-4 py-3 text-left" data-inbox-line>
           {face}
           <span className="min-w-0 flex-1 pt-0.5">
             <span className="flex items-baseline gap-2">
@@ -249,7 +280,7 @@ function Line({ face, title, tag, when, text, unread, count, on, onOpen, onArchi
               <span className={cn('shrink-0 text-[0.75rem] tnum transition-opacity', onArchive && 'lg:group-hover:opacity-0', unread ? 'font-semibold text-brand-700' : 'text-muted')}>{when}</span>
             </span>
             <span className="mt-0.5 flex items-start gap-2">
-              <span className={cn('line-clamp-2 min-w-0 flex-1 break-words text-[0.8125rem] leading-snug', unread ? 'font-medium text-ink-2' : 'text-muted')} data-inbox-text>{text}</span>
+              <span className={cn('min-w-0 flex-1 break-words text-[0.8125rem] leading-snug', unread ? 'font-medium text-ink-2' : 'text-muted')} data-inbox-text>{text}</span>
               {count ? <span className="mt-px inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[0.71875rem] font-bold tnum text-white">{count}</span>
                 : unread ? <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-brand-600" aria-label="New" /> : null}
             </span>
@@ -319,9 +350,37 @@ export function InboxPage() {
   }
   const archivedTag = (r: Row) => (r.k === 'c' ? r.c.away : updAway(s, r.n.id, me)) ? 'Archived' : undefined
   const openRow = rows.find((r) => r.key === open)
+  /* one line — a conversation or an update, the same: who (their circle), the project and when, who and what */
+  const lineOf = (r: Row) => {
+    if (r.k === 'c') {
+      const c = r.c
+      return (
+        <Line face={<WhoFace who={c.who} icon={<MessageCircle />} />} title={c.name} tag={archivedTag(r)} when={c.when} text={c.preview} unread={c.unread > 0} count={c.unread} on={open === r.key}
+          onOpen={() => openConvo(c)} onArchive={c.away ? undefined : () => archive(r)} mark={{ 'data-convo': c.key }}
+          items={[
+            c.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => markRead(c.key, c.jobId) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => markUnread(c.key, c.jobId) },
+            c.away ? null : { icon: <Archive className="h-4 w-4" />, label: 'Archive', onSelect: () => archive(r) },
+            c.jobId ? { icon: <Building2 className="h-4 w-4" />, label: 'Open the project', onSelect: () => s.open({ t: 'job', id: c.jobId! }) } : null,
+          ]} />
+      )
+    }
+    const n = r.n
+    const job = n.jobId ? s.jobs[n.jobId] : undefined
+    const v = readNotice(n, job?.name)
+    const away = !!archivedTag(r)
+    return (
+      <Line face={<WhoFace who={v.who} icon={kindIcon(n.text, v.kind)} jobId={job?.id} name={job?.name} />} title={job?.name || 'Cobblestone'} tag={archivedTag(r)} when={whenOf(n)} text={summaryOf(n, v)} unread={n.unread} on={open === r.key}
+        onOpen={() => openUpd(n)} onArchive={away ? undefined : () => archive(r)} mark={{ 'data-update': n.id, 'data-update-kind': v.kind }}
+        items={[
+          n.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => readUpdate(n.id) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => unreadUpdate(n.id) },
+          away ? null : { icon: <Archive className="h-4 w-4" />, label: 'Archive', onSelect: () => archive(r) },
+          job ? { icon: <Building2 className="h-4 w-4" />, label: 'Open the project', onSelect: () => s.open({ t: 'job', id: job.id }) } : null,
+        ]} />
+    )
+  }
   return (
     <div className="mx-auto flex w-full max-w-[72rem] min-h-0 flex-col px-7 pb-4 pt-5 max-xl:px-6 max-lg:px-0 max-lg:pb-0 max-lg:pt-0" style={{ height: 'calc(100dvh - var(--app-top, 0px) - var(--inbox-bottom, 0px))' }} data-inbox-frame>
-      <div className={cn('grid min-h-0 flex-1 overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-white shadow-card max-lg:rounded-none max-lg:border-0 max-lg:shadow-none', 'grid-cols-[minmax(0,1fr)] lg:grid-cols-[23rem_minmax(0,1fr)]')}>
+      <div className={cn('grid min-h-0 flex-1 overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-white shadow-card max-lg:rounded-none max-lg:border-0 max-lg:shadow-none', 'grid-cols-[minmax(0,1fr)] lg:grid-cols-[23rem_minmax(0,1fr)] 2xl:grid-cols-[27rem_minmax(0,1fr)]')}>
         {/* the inbox: everything, one list */}
         <div className={cn('flex min-h-0 min-w-0 flex-col border-r border-line-2 max-lg:border-r-0', side && 'max-lg:hidden')}>
           <div className="flex items-center gap-2 border-b border-line-2 px-4 py-3">
@@ -355,32 +414,11 @@ export function InboxPage() {
             </div>
           )}
           <div className="scroll-soft min-h-0 flex-1 overflow-y-auto" data-inbox-list>
-            {rows.map((r) => {
-              if (r.k === 'c') {
-                const c = r.c
-                return (
-                  <Line key={r.key} face={<Face jobId={c.jobId} name={c.name} />} title={c.name} tag={archivedTag(r)} when={c.when} text={c.preview} unread={c.unread > 0} count={c.unread} on={open === r.key}
-                    onOpen={() => openConvo(c)} onArchive={c.away ? undefined : () => archive(r)} mark={{ 'data-convo': c.key }}
-                    items={[
-                      c.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => markRead(c.key, c.jobId) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => markUnread(c.key, c.jobId) },
-                      c.away ? null : { icon: <Archive className="h-4 w-4" />, label: 'Archive', onSelect: () => archive(r) },
-                      c.jobId ? { icon: <Building2 className="h-4 w-4" />, label: 'Open the project', onSelect: () => s.open({ t: 'job', id: c.jobId! }) } : null,
-                    ]} />
-                )
-              }
-              const n = r.n
-              const job = n.jobId ? s.jobs[n.jobId] : undefined
-              const v = readNotice(n, job?.name)
-              const away = !!archivedTag(r)
-              return (
-                <Line key={r.key} face={<Face jobId={job?.id} name={job?.name} />} title={job?.name || 'Cobblestone'} tag={archivedTag(r)} when={whenOf(n)} text={summaryOf(n, v)} unread={n.unread} on={open === r.key}
-                  onOpen={() => openUpd(n)} onArchive={away ? undefined : () => archive(r)} mark={{ 'data-update': n.id, 'data-update-kind': v.kind }}
-                  items={[
-                    n.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => readUpdate(n.id) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => unreadUpdate(n.id) },
-                    away ? null : { icon: <Archive className="h-4 w-4" />, label: 'Archive', onSelect: () => archive(r) },
-                    job ? { icon: <Building2 className="h-4 w-4" />, label: 'Open the project', onSelect: () => s.open({ t: 'job', id: job.id }) } : null,
-                  ]} />
-              )
+            {rows.map((r, ri) => {
+              /* a day's heading over its first line */
+              const g = dayGroup(r.t)
+              const head = ri === 0 || dayGroup(rows[ri - 1].t) !== g ? <div key={'h' + g} className="sticky top-0 z-[2] border-b border-line-2 bg-white/95 px-4 pb-1.5 pt-2.5 text-[0.75rem] font-semibold text-muted backdrop-blur" data-inbox-day={g}>{g}</div> : null
+              return <React.Fragment key={r.key}>{head}{lineOf(r)}</React.Fragment>
             })}
             {!rows.length && (
               <div className="px-6 py-14 text-center" data-inbox-empty>
@@ -539,9 +577,9 @@ function DailyBody({ n, v, jobId }: { n: Notice; v: NoticeRead; jobId: string })
             <div className={cn(ROOM_BAND, 'min-h-9 gap-3 px-5 py-1')} style={{ background: ROOM_GRAY }}>
               <b className={cn(ROOM_NAME, 'min-w-0 flex-1 break-words')}>{name}</b>
               {/* the same columns as the walls and floors under it */}
-              {r && <><span className="w-[3rem] shrink-0 max-sm:hidden" aria-hidden /><ProgBar pct={p} className="w-24 max-sm:w-14" /><span className={cn(PROG_WORD, 'w-[3rem]')}>{p >= 100 ? 'Done' : `${p}%`}</span></>}
+              {r && <><ProgBar pct={p} className="w-24 max-sm:w-14" /><span className={cn(PROG_WORD, 'w-[6rem] whitespace-nowrap')}>{p >= 100 ? 'Done' : `${p}%`}</span></>}
             </div>
-            {m.items.map((it) => <MovedLine key={it.surface} jobId={jobId} room={r} it={it} className="[&>span:last-child]:hidden" />)}
+            {m.items.map((it) => <MovedLine key={it.surface} jobId={jobId} room={r} it={it} />)}
             {m.notes.map((x, k) => <div key={k} className="border-t border-line-2 px-5 py-2 text-[0.875rem] text-muted">{x}</div>)}
           </div>
         )

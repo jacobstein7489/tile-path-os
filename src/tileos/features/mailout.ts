@@ -10,7 +10,7 @@ import { NOW, TOMORROW, md, isoFromLabel } from '@/tileos/lib/today'
 import { fmtMoney, PEOPLE, crewInfo, type PersonKey } from '@/tileos/data/model'
 import type { PO } from '@/tileos/data/work'
 import { matBy } from './flows'
-import { crewMailCompose } from '@/tileos/lib/crewmail'
+import { crewMailCompose, faceColors } from '@/tileos/lib/crewmail'
 
 /** the real app, with email from Tile OS switched on in Lovable (if it isn't, sending says so) */
 export const mailLive = () => !!REAL.mail && REAL.cloud
@@ -291,7 +291,7 @@ export function crewMailPeople(s: Pick<Store, 'rules' | 'team'>): PersonKey[] {
 export const crewMailTo = (s: Pick<Store, 'rules' | 'team'>) => clean(crewMailPeople(s).map((p) => s.team.find((m) => m.key === p)?.email))
 /** the email, word for word (lib/crewmail — the same words the server uses for that morning's, by itself) */
 export function crewMailWords(s: Store, rows: CrewLine[], day: string): { subject: string; html: string; text: string } {
-  return crewMailCompose({ jobs: s.jobs, punch: s.punch, nameOf: (k) => PEOPLE[k as PersonKey]?.name, shortOf: (k) => PEOPLE[k as PersonKey]?.short, by: PEOPLE[meOf(s.role)]?.name || 'the site manager', site: PUBLISHED }, rows, day)
+  return crewMailCompose({ jobs: s.jobs, punch: s.punch, nameOf: (k) => PEOPLE[k as PersonKey]?.name, shortOf: (k) => PEOPLE[k as PersonKey]?.short, faceOf: (k) => faceColors(PEOPLE[k as PersonKey]), by: PEOPLE[meOf(s.role)]?.name || 'the site manager', site: PUBLISHED }, rows, day)
 }
 /** send it: to everyone it goes to (a test: only to you) */
 export async function emailCrewList(rows: CrewLine[], day: string, o: { test?: boolean } = {}): Promise<{ ok: true; to: string[] } | { ok: false; why: string }> {

@@ -13,7 +13,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { newVapidKeys, sendPush, type VapidKeys, type PushTarget } from "./webpush";
 import { mailConfigured, send } from "./mail.server";
-import { crewMailCompose, type CrewLine } from "@/tileos/lib/crewmail";
+import { crewMailCompose, faceColors, type CrewLine } from "@/tileos/lib/crewmail";
 import { PEOPLE } from "@/tileos/data/model";
 
 const db = () => supabaseAdmin as any;
@@ -285,7 +285,7 @@ export async function crewMorningMail(tz = "America/New_York"): Promise<{ sent: 
   if (!addr) return { sent: false, why: "no address to send it from" };
   const name = who(sender?.key || by).name || "Cobblestone Tile";
   const from = mail.other ? `Cobblestone Tile <${addr}>` : `${name} · Cobblestone Tile <${addr}>`;
-  const m = crewMailCompose({ jobs, punch, nameOf: (k) => who(k).name || undefined, shortOf: (k) => who(k).short || undefined, by: name, site: SUBJECT }, lines, now.day, { morning: true });
+  const m = crewMailCompose({ jobs, punch, nameOf: (k) => who(k).name || undefined, shortOf: (k) => who(k).short || undefined, faceOf: (k) => faceColors((PEOPLE as Record<string, { initials?: string; bg?: string; fg?: string } | undefined>)[k]), by: name, site: SUBJECT }, lines, now.day, { morning: true });
   /* kept first: two checks at once never send it twice */
   const { error } = await db().from("tileos_push_sent").insert({ tag });
   if (error) return { sent: false, why: "already being sent" };

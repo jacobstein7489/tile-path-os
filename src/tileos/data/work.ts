@@ -8,6 +8,8 @@ export type TaskState = 'now' | 'waiting' | 'later' | 'done'
 export interface LogLine { date: string; who: PersonKey; text: string; note?: boolean; /** the time of day it happened ("3:42 PM") — kept from now on */ time?: string
   /** (Dec 1) the moment it was written — a note: new to the others on it until each one opens it */
   at?: string }
+/** (Dec 3) what kind of thing a to-do is: Problems, Meetings, Tell or ask, Follow up, Go see, Crews, Materials, To do */
+export type Cat = 'problem' | 'meet' | 'tell' | 'follow' | 'see' | 'crew' | 'material' | 'do'
 export interface Task {
   id: string
   jobId: string
@@ -79,6 +81,9 @@ export interface Task {
   quiet?: Partial<Record<PersonKey, string>>
   /** urgent: on top of its person's Today, in red, until it's done */
   urgent?: boolean
+  /** (Dec 3) what kind of thing it is — put by hand (its window, the new to-do form); none: what its words say. See
+   *  features/cats */
+  cat?: Cat
   /** who starred it — on top of their own list, in Starred (each person their own) */
   stars?: PersonKey[]
   /** the checklist step this task is ("jobId:step"), or "*:step" for one task that covers that step everywhere */

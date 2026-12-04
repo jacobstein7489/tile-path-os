@@ -312,13 +312,15 @@ export const BAND_SUB_LABEL = 'min-w-0 truncate text-[0.8125rem] font-semibold l
 export const BAND_LINK = 'text-muted transition hover:text-ink'
 /** how many in a group, after its name */
 export function BandCount({ n, green }: { n: number; /** (a group inside a group — the same gray now) */ sub?: boolean; /** on the green band */ green?: boolean }) {
-  return <span className={cn('shrink-0 text-[0.75rem] font-semibold leading-none tnum', green ? 'text-white/[0.6]' : 'text-muted')} data-band-count>{n}</span>
+  return <span className={cn('shrink-0 text-[0.75rem] font-semibold leading-none tnum', green ? 'text-forest-500' : 'text-muted')} data-band-count>{n}</span>
 }
 /** (Nov 26) the green band — only where a project's sheet is read like a document, a few sections each with a lot under
  *  it: a scope of work's floors, the tile and materials, the progress. Never on a list of records (Projects, Estimates)
  *  or where groups come one after another (Billing): those are the soft band */
-export const BAND_GREEN = 'flex min-h-[2.125rem] items-center gap-2 bg-forest-700 text-white'
-export const BAND_GREEN_LABEL = 'min-w-0 truncate text-[0.78125rem] font-bold uppercase leading-5 tracking-[0.08em] text-white'
+/* (Dec 3) soft: a light sage band, its name in Cobblestone's dark green — still the scope's green, without the dark block
+   against the light rows */
+export const BAND_GREEN = 'flex min-h-[2.125rem] items-center gap-2 border-t border-[#d9e2db] bg-[#e6ece7] text-forest-700'
+export const BAND_GREEN_LABEL = 'min-w-0 break-words text-[0.78125rem] font-bold uppercase leading-5 tracking-[0.08em] text-forest-700'
 /** (every band is the one band now — these stay for the lists written with them) */
 export const BAND_STRONG = BAND
 export const bandStyle = (_tone?: Tone): React.CSSProperties => ({})

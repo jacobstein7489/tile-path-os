@@ -17,8 +17,8 @@ const WIDTHS = {
   md: 'w-[min(43.75rem,94vw)]',
   lg: 'w-[min(56.25rem,95vw)]',
   xl: 'w-[min(75rem,96vw)]',
-  /* a project, an estimate: big, in the middle — on a wide screen, even margins on both sides like the pages */
-  full: 'w-[min(80rem,calc(100vw-2.5rem))]',
+  /* a project, an estimate: (Dec 3) nearly the whole screen — a small margin on each side, not two empty sides */
+  full: 'w-[min(116rem,calc(100vw-4rem))]',
 }
 /** (Dec 1) the window a WinHead sits in: its ✕ (or Back, opened from another window) is drawn by the WinHead itself, on
  *  the left of its round buttons */

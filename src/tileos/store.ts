@@ -366,6 +366,15 @@ function pinDates(s: Data) {
   /* a touch-up's day too: "Today" when it was logged is that date from then on (so it goes late like everything else) */
   s.punch.forEach((p) => { if (p.due && p.status !== 'verified') { const d = pinDate(p.due); if (d && d !== p.due) p.due = d } })
 }
+/** (Dec 3) one way to put something on top: Urgent. A to-do someone starred (before stars were folded in) is urgent —
+ *  the same place on top of Today, now in bold. Done once, when the data comes in */
+function starsToUrgent(s: Data) {
+  s.tasks.forEach((t) => {
+    if (!t.stars?.length) return
+    if (t.state !== 'done') t.urgent = true
+    delete t.stars
+  })
+}
 /** touch-ups saved before their days were kept as dates: "Today", "Tomorrow", "Fri" meant the day they were logged (and
  *  on from it) — worked out from that day (the first line of their to-do), not from today. One logged "Today" three
  *  days ago is three days late, not due today. Done once, when the data comes in */
@@ -530,6 +539,7 @@ export const useStore = create<Store>()(
         DATA_KEYS.forEach((k) => ((s as any)[k] = (d as any)[k] ?? (k === 'tiles' ? {} : ((base ||= startData()) as any)[k])))
         ensureTiles(s)
         healPunchDays(s)
+        starsToUrgent(s)
         moveLogins(s.team)
         s.tasks = s.tasks.filter((x) => !(x.state === 'later' && x.laterUntil === 'When setup is ready' && /^Review the .+ setup$/.test(x.title)))
         s.past = []
