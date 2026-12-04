@@ -8,7 +8,7 @@ import { smp, REAL } from '@/tileos/lib/save'
 import * as React from 'react'
 import { Mail, Plus, Trash2, Send, Check, X, Inbox, FileText, ChevronDown, FileClock, FileCheck2, FileX2, CalendarDays, Building2, UserRound, Ruler, ClipboardCheck, BadgeCheck, Undo2, MessageSquarePlus, Sparkles, StickyNote, ArrowRight, Upload, Printer, MoreHorizontal, Layers, Receipt, Users, History, GitCompareArrows, Loader2, ChevronRight } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
-import { Button, Avatar, TextInput, Chip, Field, Segmented, WIN_TITLE } from '@/tileos/components/ui/core'
+import { Button, Avatar, TextInput, Chip, Field, Segmented, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
 import { RevisionsPanel, diffRevs, type LineDiff } from './revisions'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, Tip, DatePresets } from '@/tileos/components/ui/overlay'
 import { Page, Filter, ToolbarSearch, ClearFilters, Group, Row, Col, Meta, IconTile, EmptyState, Status, Circles, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, type CircleState, type BubbleColor } from '@/tileos/components/ui/page'
@@ -393,7 +393,7 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
   })
 
   const header = (
-    <div className="border-b border-line px-5 pb-3 pt-3 pr-14 max-sm:px-4 max-sm:pr-14">
+    <div className={cn('border-b border-line px-5 pb-3 pt-3 max-sm:px-4 max-sm:pr-14', level ? 'pr-14' : undefined)}>
       {/* the name, where it stands, the total and the buttons */}
       <div className="flex min-w-0 items-center gap-2.5">
         <h2 className={cn(WIN_TITLE, 'min-w-0 break-words')}>{j.name}</h2>
@@ -402,9 +402,9 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
         {e.revs.length > 1 && <RevPick e={e} shown={shown} onPick={(n) => { setRevN(n === cur.n ? null : n); setPanel(null) }} onCompare={() => setPanel({ t: 'revs' })} />}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           <span className="text-[0.8125rem] text-muted max-sm:hidden"><b className="text-[0.9375rem] font-semibold tnum text-ink">{shown.lines.length ? fmtMoney(total) : ''}</b> {st === 'approved' ? 'approved' : shown.status === 'draft' ? 'draft' : 'total'}{smp('x') ? ' · sample' : ''}</span>
-          {shown.lines.length > 0 && <Button size="sm" icon={<FileText />} aria-pressed={panel?.t === 'paper'} onClick={() => setPanel(panel?.t === 'paper' ? null : { t: 'paper' })}><span className="max-sm:hidden">Scope of work</span></Button>}
+          {shown.lines.length > 0 && <Button size="sm" icon={<FileText />} aria-pressed={panel?.t === 'paper'} onClick={() => setPanel(panel?.t === 'paper' ? null : { t: 'paper' })} className="md:h-9 md:rounded-full md:px-3.5"><span className="max-sm:hidden">Scope of work</span></Button>}
           {['owner', 'pm', 'office', 'estimator'].includes(s.role) && (
-            <Menu align="end" width={250} trigger={<Button size="sm" aria-label="More for this estimate" icon={<MoreHorizontal />} />}>
+            <Menu align="end" width={250} trigger={<Button size="sm" aria-label="More for this estimate" icon={<MoreHorizontal />} className="md:h-9 md:w-9 md:rounded-full md:px-0" />}>
               <MenuItem icon={<History className="h-4 w-4" />} onSelect={() => setPanel({ t: 'log' })}>What happened</MenuItem>
               {/* the client said yes before it went through every step here (or while it's being revised): make it a project */}
               {['estimating', 'revision'].includes(st) && ['owner', 'pm', 'office'].includes(s.role) && <MenuItem icon={<Check className="h-4 w-4 text-ok-600" />} hint="It becomes a project. Pick the revision they approved" onSelect={() => s.open({ t: 'award', jobId: e.jobId })}>The client approved it</MenuItem>}
@@ -414,6 +414,8 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
               <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'estimate', id: e.id })}>Delete this estimate…</MenuItem>
             </Menu>
           )}
+          {/* (Dec 4) its ✕: the last one on the row, the same height as the rest (a phone has its own on top) */}
+          {!level && <CloseButton onClick={s.close} className="max-sm:hidden" />}
         </span>
       </div>
       {/* who it's for, where, when it's due */}
@@ -667,7 +669,7 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
     )
 
   return (
-    <Modal level={level} size="full" tall onClose={s.close} title={`${e.id} · ${j.name}`} header={header} footer={footer} bodyClass="p-0 lg:overflow-hidden">
+    <Modal level={level} size="full" tall onClose={s.close} title={`${e.id} · ${j.name}`} header={header} footer={footer} bodyClass="p-0 lg:overflow-hidden" closeInHead={!level}>
       <div className="scroll-soft h-full min-h-0 lg:overflow-y-auto" data-est-body>{body}</div>
     </Modal>
   )

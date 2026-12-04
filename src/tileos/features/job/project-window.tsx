@@ -5,7 +5,7 @@
 import * as React from 'react'
 import { CalendarDays, Printer, HardHat, Play, ClipboardList, Receipt, ArrowRight, MoreHorizontal, Pencil, Trash2, MessageCircle, Lock, ListChecks, Building2, MapPin, Palette, UserRound } from 'lucide-react'
 import { useStore, historyOf, meOf, type Store } from '@/tileos/store'
-import { Button, Avatar, WIN_TITLE } from '@/tileos/components/ui/core'
+import { Button, Avatar, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuSep, Pop } from '@/tileos/components/ui/overlay'
 import { Status } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
@@ -85,13 +85,13 @@ export function ProjectWindow({ id, tab: initial, level }: { id: string; tab?: s
   if (!job) return null
   if (pricing) {
     return (
-      <Modal level={level} size="xl" tall onClose={close} title={job.name} inlineClose header={<ProjectHeader job={job} mode="modal" pricing />} bodyClass="p-0">
+      <Modal level={level} size="xl" tall onClose={close} title={job.name} inlineClose closeInHead={!level} header={<ProjectHeader job={job} mode="modal" pricing onClose={!level ? close : undefined} />} bodyClass="p-0">
         <div className="p-6"><PricingWorkspace job={job} /></div>
       </Modal>
     )
   }
   return (
-    <Modal level={level} size="full" tall onClose={close} title={job.name} inlineClose header={<ProjectHeader job={job} mode="modal" onChat={() => st.setView({ t: 'chat' })} onMoney={() => { st.setView(null); st.setTab('billing') }} />} bodyClass="p-0 overflow-hidden">
+    <Modal level={level} size="full" tall onClose={close} title={job.name} inlineClose closeInHead={!level} header={<ProjectHeader job={job} mode="modal" onClose={!level ? close : undefined} onChat={() => st.setView({ t: 'chat' })} onMoney={() => { st.setView(null); st.setTab('billing') }} />} bodyClass="p-0 overflow-hidden">
       <ProjectBoard job={job} open={st.open} setOpen={st.setOpen} view={st.view} setView={st.setView} onStep={st.onStep} tab={st.tab} setTab={st.setTab} />
     </Modal>
   )
@@ -161,7 +161,7 @@ function StageBar({ job, onChange }: { job: Job; /** tap it: Where it's up to (i
   /* where the one going on is at — the problems counted the same as everywhere else, in red */
   const sub = (x: LineStep) => {
     const words = (x.sub || '').split(' · ').filter((w) => !/problem/.test(w))
-    return <>{words.map((w, i) => <React.Fragment key={i}>{i > 0 && ' · '}<span className={/^Was to end/.test(w) ? 'font-medium text-warn-700' : undefined}>{w}</span></React.Fragment>)}{n > 0 && <b className="font-medium text-bad-600" data-stands-problems={n}>{words.length ? ' · ' : ''}{n} {n === 1 ? 'problem' : 'problems'}</b>}</>
+    return <>{words.map((w, i) => <React.Fragment key={i}>{i > 0 && ' · '}<span className={cn('whitespace-nowrap', /^Was to end/.test(w) && 'font-medium text-warn-700')}>{w}</span></React.Fragment>)}{n > 0 && <>{words.length ? ' · ' : ''}<b className="whitespace-nowrap font-medium text-bad-600" data-stands-problems={n}>{n} {n === 1 ? 'problem' : 'problems'}</b></>}</>
   }
   /* the day the one going on was reached: installing, the day it started */
   const since = (x: LineStep) => (x.date ? <span data-stage-date>{x.key === 'install' ? 'Started ' : 'Since '}{x.date} · </span> : null)
@@ -225,7 +225,7 @@ const FACT_VAL = 'min-w-0 break-words font-medium text-ink'
 
 /** the header, the same as an estimate's: the name, the client and the address, the installer; on the right the
  *  conversation, + Add and ···. Under it where it's up to, in words. No money up here — it's in Billing. */
-export function ProjectHeader({ job, mode, pricing, onChat, onMoney }: { job: Job; mode: 'modal' | 'page'; pricing?: boolean; onChat?: () => void; /** the contract opens the Billing tab */ onMoney?: () => void }) {
+export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose }: { job: Job; mode: 'modal' | 'page'; pricing?: boolean; onChat?: () => void; /** the contract opens the Billing tab */ onMoney?: () => void; /** (Dec 4) a computer: its ✕ in line with Messages, + Add and ··· — the same height, the same row */ onClose?: () => void }) {
   const s = useStore()
   const role = s.role
   const status = headStatus(s, job)
@@ -238,7 +238,7 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney }: { job: Jo
      says where it's up to straight out: the client, where it stands, who's on it — no going through its steps */
   const setsWhere = ['owner', 'pm', 'office'].includes(role)
   const more = (canEdit || ['owner', 'pm'].includes(role)) ? (
-    <Menu align="end" width={280} trigger={<Button size="sm" aria-label="More for this project" icon={<MoreHorizontal />} className="max-sm:h-9 max-sm:w-9 max-sm:rounded-full max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:shadow-none" />}>
+    <Menu align="end" width={280} trigger={<Button size="sm" aria-label="More for this project" icon={<MoreHorizontal />} className="max-sm:h-9 max-sm:w-9 max-sm:rounded-full max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:shadow-none md:h-9 md:w-9 md:rounded-full md:px-0" />}>
       {setsWhere && <MenuItem icon={<ListChecks className="h-4 w-4" />} onSelect={() => s.open({ t: 'catchup', id: job.id })}>Update where it’s up to</MenuItem>}
       {canEdit && <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={() => s.open({ t: 'editproject', id: job.id })}>Change the project’s details</MenuItem>}
       {/* the same project twice (an estimate brought in, and the project): one of them, joined into the other */}
@@ -256,20 +256,22 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney }: { job: Jo
   const date = !pricing && job.stage !== 'installation' ? keyDate(s, job) : null
   const hold = !pricing && job.hold
   return (
-    <div className={cn('relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3', mode === 'modal' && 'pr-14 max-sm:pr-14')} data-stands-head>
+    <div className={cn('relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3', mode === 'modal' && (onClose ? 'max-sm:pr-14' : 'pr-14 max-sm:pr-14'))} data-stands-head>
       {/* the name — on the right the conversation, + Add (the same window as + New) and ··· */}
       <div className="flex min-w-0 items-center gap-2.5">
         <h2 className={cn(WIN_TITLE, 'min-w-0 break-words')}>{job.name}</h2>
         {pricing && <span className="min-w-0 shrink-0 max-sm:hidden">{statusChip}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {!pricing && (
-            <Button size="sm" icon={<MessageCircle />} onClick={() => s.open({ t: 'chat', jobId: job.id })} aria-label={`Messages${unread ? ` · ${unread} new` : ''}`} className="relative max-sm:h-9 max-sm:w-9 max-sm:rounded-full max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:px-0 max-sm:shadow-none max-sm:[&>span]:hidden" data-project-messages>
+            <Button size="sm" icon={<MessageCircle />} onClick={() => s.open({ t: 'chat', jobId: job.id })} aria-label={`Messages${unread ? ` · ${unread} new` : ''}`} className="relative max-sm:h-9 max-sm:w-9 max-sm:rounded-full max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:px-0 max-sm:shadow-none max-sm:[&>span]:hidden md:h-9 md:rounded-full md:px-3.5" data-project-messages>
               <span>Messages</span>
               {unread > 0 && <span className="absolute -right-1.5 -top-1.5 inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-brand-600 px-1 text-[0.6875rem] font-bold text-white ring-2 ring-white">{unread}</span>}
             </Button>
           )}
           {!pricing && !['accounting', 'client'].includes(role) && <AddToProject job={job} />}
           {!pricing && more}
+          {/* (Dec 4) its ✕: the last one on the row, the same height as the rest (a phone has its own, on the same line) */}
+          {onClose && <CloseButton onClick={onClose} className="max-sm:hidden" />}
         </span>
       </div>
       {/* who it's for, who to call, where, who installs it, the designer, the date that matters — each said with its name

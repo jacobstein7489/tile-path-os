@@ -38,7 +38,8 @@ export function FormHead({ k, kicker, title, right }: { k: string; kicker?: Reac
         {I && <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem]" style={{ background: c.bg, color: c.fg }}><I className="h-[1.125rem] w-[1.125rem]" /></span>}
         <div className="min-w-0">
           <div className="truncate text-[0.8125rem] font-medium text-muted">{kicker || 'New'}</div>
-          <h2 className={cn(WIN_TITLE, 'break-words')}>{bare ? bare.charAt(0).toUpperCase() + bare.slice(1) : name}</h2>
+          {/* (Dec 4) a computer: the same size as the name on the window it makes */}
+          <h2 className={cn(WIN_TITLE, 'break-words sm:text-[1.25rem] sm:leading-[1.25] sm:tracking-[-0.012em]')}>{bare ? bare.charAt(0).toUpperCase() + bare.slice(1) : name}</h2>
         </div>
         {right && <span className="ml-auto shrink-0">{right}</span>}
       </div>

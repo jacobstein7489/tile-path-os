@@ -490,10 +490,10 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   ) : more
   const hasPlace = !!place && place !== 'Company'
   const details = edit ? ((edit.sub || edit.subOpen) && (
-    <div className="mx-auto mt-3 max-w-[30rem] text-[0.9375rem] leading-relaxed text-ink-2 sm:mt-2.5 sm:text-[0.875rem]" data-win-sub>
-      <EditText value={edit.sub || ''} onSave={edit.onSub} area center label="Details" placeholder="Details" start={!edit.sub && edit.subOpen} onDone={edit.onSubDone} attrs={{ 'data-win-sub-edit': '', ...(edit.sub ? { 'data-task-detail': '' } : {}) }} />
+    <div className="mt-3 text-[0.9375rem] leading-relaxed text-ink-2 sm:mt-2.5 sm:text-[0.875rem]" data-win-sub>
+      <EditText value={edit.sub || ''} onSave={edit.onSub} area label="Details" placeholder="Details" start={!edit.sub && edit.subOpen} onDone={edit.onSubDone} attrs={{ 'data-win-sub-edit': '', ...(edit.sub ? { 'data-task-detail': '' } : {}) }} />
     </div>
-  )) : sub && <p className="mx-auto mt-3 max-w-[30rem] text-[0.9375rem] leading-relaxed text-ink-2 sm:mt-2.5 sm:text-[0.875rem]" data-win-sub>{sub}</p>
+  )) : sub && <p className="mt-3 text-[0.9375rem] leading-relaxed text-ink-2 sm:mt-2.5 sm:text-[0.875rem]" data-win-sub>{sub}</p>
   /* (Dec 3) who does it, as a chip: just their circle (a person is their circle — their name for a screen reader) */
   const whoChip = (
     <>
@@ -537,7 +537,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
       {/* (Dec 2) the round buttons on top, always in reach, the same on every window: Back on the left (only when there's
           somewhere to go back to); the star, ··· and ✕ on the right — the ✕ where every window has it */}
       {/* on the sheet's own gray: what scrolls up goes under it, never under the buttons */}
-      <div className="sticky top-0 z-20 flex items-center gap-2 bg-sheet px-4 pb-2 pt-3.5 max-sm:pt-4" data-win-bar>
+      <div className="sticky top-0 z-20 flex items-center gap-2 bg-sheet px-[1.125rem] pb-2 pt-3.5 max-sm:px-4 max-sm:pt-4" data-win-bar>
         {(onBack || win?.back) && <button type="button" onClick={onBack || win?.close} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button>}
         {/* (Dec 3) Urgent on the left (the one way to put something on top — red and bold when it's on), ··· and ✕ on
             the right */}
@@ -552,17 +552,18 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
           {win && !win.back && <button type="button" onClick={win.close} aria-label="Close" title="Close (Esc)" data-close className={ROUND}><X strokeWidth={2.1} /></button>}
         </span>
       </div>
-      {/* its name, its project and who it's from — in the middle. (Dec 2) No colored icon: the words say what it is */}
-      <div className="px-7 text-center max-sm:px-5" data-win-hero>
+      {/* its name, its project and who it's from. (Dec 4) On the left, every line starting at the same place as the buttons
+          and the notes under them — never in the middle, where each line starts somewhere else. (Dec 2) No colored icon */}
+      <div className="px-[1.125rem] text-left max-sm:px-4" data-win-hero>
         {kind && <span className="sr-only" data-win-kind>{kind.label}</span>}
         {/* (Dec 3) what kind of thing it is, small, over its name — tap it to put it in another */}
         {cat && (cat.onPick && cat.options?.length ? (
-          <Menu align="center" width={290} trigger={<button type="button" className="mb-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.8125rem] font-semibold text-muted transition hover:bg-wash-2 hover:text-ink" aria-label={`${cat.label}. Put it in another kind`} data-win-cat={cat.current || cat.label}>{cat.label}<ChevronDown className="h-3.5 w-3.5" /></button>}>
+          <Menu align="start" width={290} trigger={<button type="button" className="-ml-2.5 mb-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.8125rem] font-semibold text-muted transition hover:bg-wash-2 hover:text-ink" aria-label={`${cat.label}. Put it in another kind`} data-win-cat={cat.current || cat.label}>{cat.label}<ChevronDown className="h-3.5 w-3.5" /></button>}>
             {cat.options.map((o) => <MenuItem key={o.key} checked={o.key === cat.current} hint={o.hint} onSelect={() => cat.onPick!(o.key)} data-win-cat-pick={o.key}>{o.label}</MenuItem>)}
           </Menu>
-        ) : <span className="mb-1 inline-block px-2.5 text-[0.8125rem] font-semibold text-muted" data-win-cat={cat.current || cat.label}>{cat.label}</span>)}
+        ) : <span className="mb-1 inline-block text-[0.8125rem] font-semibold text-muted" data-win-cat={cat.current || cat.label}>{cat.label}</span>)}
         <h2 className={cn(WIN_TITLE, 'mt-1 sm:text-[1.25rem] sm:leading-[1.25] sm:tracking-[-0.012em]')} data-win-title>
-          {edit ? <EditText value={edit.title} onSave={edit.onTitle} center label="What to do" attrs={{ 'data-win-title-edit': '' }} /> : title}
+          {edit ? <EditText value={edit.title} onSave={edit.onTitle} label="What to do" attrs={{ 'data-win-title-edit': '' }} /> : title}
         </h2>
         {(hasPlace || byline || where) && (
           <p className="mt-1.5 text-[0.9375rem] leading-snug text-[#8a867e] sm:mt-1 sm:text-[0.875rem]" data-win-subline>
@@ -576,11 +577,11 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
           </p>
         )}
         {/* (Dec 3) who, when, where it stands, watching — one line of small chips, each tapped to change it */}
-        {facts.length > 0 && <AsChip.Provider value={true}><div className="mt-3.5 flex flex-wrap items-center justify-center gap-1.5 sm:mt-3" data-win-facts data-win-who data-win-props>{facts}</div></AsChip.Provider>}
+        {facts.length > 0 && <AsChip.Provider value={true}><div className="mt-3.5 flex flex-wrap items-center justify-start gap-1.5 sm:mt-3" data-win-facts data-win-who data-win-props>{facts}</div></AsChip.Provider>}
         {details}
         {/* (Dec 2) what's wrong: one quiet red line under its name — not a red box */}
         {problem && (
-          <p className="mx-auto mt-2.5 flex max-w-[30rem] items-start justify-center gap-1.5 text-[0.9375rem] font-medium leading-snug text-bad-600 sm:text-[0.875rem]" data-win-problem>
+          <p className="mt-2.5 flex items-start gap-1.5 text-[0.9375rem] font-medium leading-snug text-bad-600 sm:text-[0.875rem]" data-win-problem>
             <CircleAlert className="mt-[0.1875rem] h-4 w-4 shrink-0" />
             <span className="min-w-0">{problem}</span>
           </p>

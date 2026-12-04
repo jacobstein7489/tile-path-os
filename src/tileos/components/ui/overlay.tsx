@@ -56,8 +56,10 @@ function useWinStack(level: number, size: keyof typeof WIDTHS, sideAsked?: boole
   }
 }
 export function Modal({
-  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked,
+  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked, closeInHead,
 }: {
+  /** (Dec 4) a computer: its head draws its own ✕, in line with its other buttons (the project's) — none in the corner */
+  closeInHead?: boolean
   /** (Dec 1) a phone: a sheet up from the bottom as tall as what's in it (its buttons right under what it says) — a thing
    *  opened from a list and a short form are, by themselves; the rest (a chat, a list to search) the whole sheet */
   fit?: boolean
@@ -172,8 +174,9 @@ export function Modal({
               (tall || !fit) && size !== 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
               !tall && !fit && size === 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
               hidden && 'invisible pointer-events-none',
-              /* (Dec 4) a window opened from a list, on a computer: a normal window's width (it was a phone's sheet made big) */
-              card && (size === 'sm' || size === 'md') ? 'w-[min(30rem,94vw)]' : WIDTHS[size],
+              /* (Dec 4) a window opened from a list, on a computer: a normal window's width (it was a phone's sheet made big);
+                 a + New form (its head the form's) the same width as the window it makes — nothing far apart */
+              (card || formHead) && (size === 'sm' || size === 'md') ? 'w-[min(30rem,94vw)]' : WIDTHS[size],
               'max-sm:w-full',
               side && (tall
                 ? 'sm:h-full sm:max-h-none sm:w-[min(36rem,100vw)] sm:rounded-none sm:border-l sm:border-line sm:shadow-side sm:animate-panel-in'
@@ -206,7 +209,7 @@ export function Modal({
               <>
                 {/* big headers scroll away with the content on phones; the way out stays put — on a computer the × in the
                     corner, on a phone a bar on top with a real Close button (and the window's name, on the big ones) */}
-                {stacked ? <div className="shrink-0 px-6 pt-3.5 max-sm:hidden">{back}</div> : (
+                {stacked ? <div className="shrink-0 px-6 pt-3.5 max-sm:hidden">{back}</div> : !closeInHead && (
                   <div className="absolute right-4 top-4 z-20 max-sm:hidden">
                     <CloseButton onClick={onClose} />
                   </div>

@@ -454,17 +454,18 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
      nothing; a time stays. Who else has it: only on Waiting, where who it's with is the point */
   const pw = typeof w === 'string' ? (whenTone === 'bad' || /^(\d+ (work )?days? late|was due\b|yesterday$)/i.test(w) ? 'Late' : /^today$/i.test(w) ? '' : w) : w
   const phoneCircles = !!waitView
-  const circles = justYou ? null : (
+  const circlesOf = (size: number) => justYou ? null : (
     /* whole circles side by side, never one over another: two at most, a third and more as "+2" */
     <span className="flex shrink-0 items-center gap-0.5" title={names} aria-label={names} data-row-people {...(turnKeys.length ? { 'data-row-doer': turnKeys.join(',') } : { 'data-row-turn-name': t0.name || '' })} data-row-turn>
       {turnKeys.length
         ? <>
-            {(doers.length > 2 ? doers.slice(0, 1) : doers).map((p) => <Avatar key={p} who={p} size={24} />)}
-            {doers.length > 2 && <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-wash-2 px-1 text-[0.6875rem] font-semibold text-muted tnum" data-row-more>+{doers.length - 1}</span>}
+            {(doers.length > 2 ? doers.slice(0, 1) : doers).map((p) => <Avatar key={p} who={p} size={size} />)}
+            {doers.length > 2 && <span className={cn('inline-flex items-center justify-center rounded-full bg-wash-2 px-1 text-[0.6875rem] font-semibold text-muted tnum', size < 24 ? 'h-[1.125rem] min-w-[1.125rem]' : 'h-6 min-w-6')} data-row-more>+{doers.length - 1}</span>}
           </>
         : t0.name ? <NameDot name={t0.name} /> : null}
     </span>
   )
+  const circles = circlesOf(24)
   /* in a card its address is the card's; a line says its own only when it's another (in the Company card: "3 job
      sites"), and on a sorted list, where every line says its own */
   const company = project === 'Company'
@@ -495,6 +496,19 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
       : <span className="text-muted">{where}</span>
   ) : null
   const whenEl = w ? <span className={cn('text-right text-[0.8125rem] tnum', whenCls)} data-todo-when>{w}</span> : null
+  /* (Dec 4) a computer: when sits under the words, after where it is ("828 Clyde · Was due Nov 10") — read in one look,
+     never far off at the other end of a wide line. A list sorted by a column (Coming up, Waiting, Done) keeps its When
+     column, under its name */
+  const under = !flat
+  /* (Dec 4) …and whose it is, when it isn't only yours: their circle at the end of that same small line */
+  const whoUnder = under && !who && !!circles
+  const whenUnder = under && w ? (
+    whenPick ? (
+      <WhenPop pick={whenPick} trigger={
+        <button type="button" onClick={stop} className="rounded-sm transition hover:underline focus-visible:underline focus-visible:outline-none" aria-label="When · move it" data-row-when-pick>{whenEl}</button>
+      } />
+    ) : whenEl
+  ) : null
   return (
     <div
       role={onClick ? 'button' : undefined}
@@ -531,7 +545,18 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         </div>
         {/* (Nov 27) its project, when the list isn't grouped by it: small and gray under its words, in line with them —
             never a bold line over them (a computer, on a list sorted by a column: its own column) */}
-        {whereLine && <div className={cn('mt-0.5 min-w-0 break-words text-[0.8125rem] leading-5', flat && 'md:hidden')} data-row-where>{whereLine}</div>}
+        {(whereLine || whenUnder || whoUnder) && (
+          <div className={cn('mt-0.5 min-w-0 break-words text-[0.8125rem] leading-5', flat && 'md:hidden', !whereLine && 'max-md:hidden')} data-row-where>
+            {whereLine}
+            {whenUnder && <span className="max-md:hidden" onClick={whenPick ? stop : undefined} data-row-when-under>{whereLine && <span className="text-faint" aria-hidden> · </span>}{whenUnder}</span>}
+            {whoUnder && (
+              <span className="max-md:hidden" onClick={whoPick ? stop : undefined} data-row-who>
+                {(whereLine || whenUnder) && <span className="text-faint" aria-hidden> · </span>}
+                {whoPick && !waitTurn ? <WhoMenu pick={whoPick} trigger={<button type="button" onClick={stop} className="inline-flex items-center rounded-full align-middle transition hover:opacity-80" aria-label="Who does it · change it" data-row-who-pick>{circlesOf(20)}</button>} /> : <span className="inline-flex align-middle">{circlesOf(20)}</span>}
+              </span>
+            )}
+          </div>
+        )}
         {/* the small line under it, only when there's something to see: (a phone) only what changes what you do — its
             time, or that it's late ("Late": how many days is in its window), who it's with on Waiting · what's new —
             "New from Yaakov" (blue), "Not seen yet" (amber). Who else has it, who's watching: in its window */}
@@ -551,13 +576,13 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
       {flat && <div className="w-[11rem] shrink-0 break-words text-[0.875rem] leading-snug text-ink-2 max-md:hidden" data-row-project-cell>{where}</div>}
       {/* (Dec 3) your own list has no Who column — a line that isn't only yours (someone else's you gave them, one you
           share) shows their circle before its When */}
-      {!who && circles && (
+      {!who && circles && !under && (
         <div className="flex shrink-0 items-center max-md:hidden" onClick={whoPick ? stop : undefined} data-row-who>
           {whoPick && !waitTurn ? <WhoMenu pick={whoPick} trigger={<button type="button" onClick={stop} className="inline-flex items-center rounded-full p-0.5 transition hover:bg-wash-2" aria-label="Who does it · change it" data-row-who-pick>{circles}</button>} /> : circles}
         </div>
       )}
-      {/* a computer: when · who · its next step — the same widths on every line */}
-      <div className="flex w-[7.5rem] shrink-0 items-center justify-end max-md:hidden" onClick={whenPick ? stop : undefined} data-todo-when-cell>
+      {/* a computer, a list sorted by a column: when · who · its next step — the same widths on every line */}
+      {!under && <div className="flex w-[7.5rem] shrink-0 items-center justify-end max-md:hidden" onClick={whenPick ? stop : undefined} data-todo-when-cell>
         {whenPick ? (
           <WhenPop pick={whenPick} trigger={
             <button type="button" onClick={stop} className={cn(CELL_BTN, '-mr-2 justify-end', !w && 'text-faint opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100')} aria-label="When · move it" data-row-when-pick>
@@ -565,7 +590,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
             </button>
           } />
         ) : whenEl}
-      </div>
+      </div>}
       {who && (
         <div className="flex w-[3.75rem] shrink-0 items-center justify-center max-md:hidden" data-row-who>
           {/* the admin can still give it to someone: a faint person shows when the line is pointed at */}

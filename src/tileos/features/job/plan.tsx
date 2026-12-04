@@ -325,7 +325,7 @@ export function AddToProject({ job }: { job: Job }) {
   const s = useStore()
   if (['accounting', 'client', 'crew'].includes(s.role)) return null
   /* the same window as + New, already for this project — one way to add anything, everywhere */
-  return <Button size="sm" icon={<Plus />} aria-label="Add to this project" onClick={() => s.open({ t: 'new', jobId: job.id })} className="max-sm:h-9 max-sm:w-9 max-sm:rounded-full max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:px-0 max-sm:shadow-none" data-project-add><span className="max-sm:hidden">Add</span></Button>
+  return <Button size="sm" icon={<Plus />} aria-label="Add to this project" onClick={() => s.open({ t: 'new', jobId: job.id })} className="max-sm:h-9 max-sm:w-9 max-sm:rounded-full max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:px-0 max-sm:shadow-none md:h-9 md:rounded-full md:px-3.5" data-project-add><span className="max-sm:hidden">Add</span></Button>
 }
 
 /** Latest — what happened on the job lately, newest first: deliveries, daily updates, meetings, decisions, problems.

@@ -173,17 +173,13 @@ export function WhatsLeft({ job }: { job: Job }) {
   const canAdd = !['crew', 'client', 'accounting'].includes(s.role)
   return (
     <section data-whats-left className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
-      {/* (Dec 3) its name, and over the columns what they are — who does it, when (a computer) — on one line */}
-      <header className="flex min-h-[3.25rem] min-w-0 items-center gap-3 px-5 py-2 max-sm:px-4 md:grid md:grid-cols-[minmax(0,1fr)_9.5rem_8rem_1rem] md:gap-x-4 md:pr-4" data-left-head>
+      {/* its name and how many. (Dec 4) No columns over it: each line says who and when right under its words, the same on
+          a computer as on a phone — never far off at the other end of a wide screen */}
+      <header className="flex min-h-[3.25rem] min-w-0 items-center gap-3 px-5 py-2 max-sm:px-4" data-left-head>
         <span className="flex min-w-0 items-baseline gap-3">
           <h3 className="text-[1.0625rem] font-semibold text-ink">To do</h3>
           <span className="text-[0.9375rem] font-medium tnum text-faint" data-left-count>{rows.length}</span>
         </span>
-        {rows.length > 0 && <>
-          <span className="text-[0.8125rem] font-semibold text-muted max-md:hidden">Who does it</span>
-          <span className="text-right text-[0.8125rem] font-semibold text-muted max-md:hidden">When</span>
-          <span aria-hidden className="max-md:hidden" />
-        </>}
       </header>
       <div data-left-rows>
         {rows.map((r) => <LeftLine key={r.key} r={r} />)}
@@ -198,28 +194,27 @@ export function WhatsLeft({ job }: { job: Job }) {
   )
 }
 
-/** one line of a project's To do: its kind, what it is, who has it (their circle and name), when — a computer in
- *  straight columns; a phone: what it is on top (whole), who and when under it */
-const LINE = 'flex w-full min-w-0 cursor-pointer items-center gap-3 border-t border-line-2 py-2.5 pl-5 pr-4 text-left transition row-hover focus-visible:outline-none md:grid md:min-h-[3rem] md:grid-cols-[minmax(0,1fr)_9.5rem_8rem_1rem] md:gap-x-4 md:py-1.5 max-sm:pl-4 max-sm:pr-3'
+/** one line of a project's To do: what it is on top (whole), who has it (their circle and name) and when under it —
+ *  (Dec 4) the same on a computer as on a phone: what, who and when together, read in one look */
+const LINE = 'flex w-full min-w-0 cursor-pointer items-center gap-3 border-t border-line-2 py-2.5 pl-5 pr-4 text-left transition row-hover focus-visible:outline-none max-sm:pl-4 max-sm:pr-3'
 function LeftLine({ r }: { r: LeftRow }) {
   const whenCls = r.late ? 'font-medium text-bad-600' : 'text-muted'
   return (
     <div role="button" tabIndex={0} onClick={r.open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) r.open() }} className={LINE} data-left-row={r.key} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
-      <div className="min-w-0 flex-1 md:contents">
+      <div className="min-w-0 flex-1">
         <span className="flex min-w-0 items-start gap-2">
           {/* (Dec 2) no icons — the same line as Today's: a problem says so first, in red words */}
           <span className={cn('min-w-0 break-words text-[0.9375rem] leading-snug', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{/problem/i.test(r.kind || '') && <span className="font-medium text-bad-600" data-left-problem>Problem · </span>}{r.what}</span>
         </span>
-        {/* a phone: who has it, and when — under it */}
+        {/* who has it, and when — under it */}
         {(r.who || r.when) && (
-          <span className="mt-1 flex min-w-0 items-center gap-2 text-[0.8125rem] md:hidden">
+          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[0.8125rem]" data-left-sub>
             {r.who && <Whose who={r.who} size={18} />}
-            {r.when && <span className={cn('min-w-0 tnum', whenCls)} data-left-when-phone>{r.who ? '· ' : ''}{r.when}</span>}
+            {r.who && r.when && <span className="text-faint" aria-hidden>·</span>}
+            {r.when && <span className={cn('min-w-0 tnum', whenCls)} data-left-when-phone>{r.when}</span>}
           </span>
         )}
       </div>
-      <span className="min-w-0 max-md:hidden" data-left-who>{r.who ? <Whose who={r.who} /> : null}</span>
-      <span className={cn('min-w-0 break-words text-right text-[0.875rem] tnum max-md:hidden', whenCls)} data-left-when>{r.when || ''}</span>
       <ChevronRight className="h-4 w-4 shrink-0 text-faint" aria-hidden />
     </div>
   )

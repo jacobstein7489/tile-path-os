@@ -37,8 +37,8 @@ export function Notes({ notes, onAdd, me, kind, className, focus }: {
   /* nothing written yet: quiet words to start one — no empty box */
   if (!notes.length && !open) {
     return (
-      <div className={cn('flex justify-center', className)} {...{ [`data-${kind}-notes`]: '' }}>
-        <button type="button" onClick={() => setOpen(true)} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[0.9375rem] font-medium text-[#8a867e] transition hover:bg-black/[.04] hover:text-ink-2 sm:min-h-9 sm:text-[0.875rem]" data-note-start>
+      <div className={cn('flex justify-start', className)} {...{ [`data-${kind}-notes`]: '' }}>
+        <button type="button" onClick={() => setOpen(true)} className="-ml-3.5 inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[0.9375rem] font-medium text-[#8a867e] transition hover:bg-black/[.04] hover:text-ink-2 sm:min-h-9 sm:text-[0.875rem]" data-note-start>
           <PencilLine className="h-4 w-4" />Add a note
         </button>
       </div>
