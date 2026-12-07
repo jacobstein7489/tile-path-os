@@ -16,6 +16,7 @@ import type { Job } from '@/tileos/data/model'
 import { allOpenList, missingOf } from './catchup'
 import { standOf } from './projectlist'
 import { PaperDrop, addPapers, usePageDrop } from './papers'
+import { QbScopesButton } from './qbscopeui'
 
 /** what's still missing on a project — of the basics only: the client, the installer, the site manager, the start (its
  *  papers aren't asked for here) */
@@ -66,7 +67,11 @@ export function SetupPage() {
     <Page
       title="Set up projects"
       sub="Where it stands, who’s on it, the dates and its papers. Tap one, check it, Save."
-      actions={setN < jobs.length ? <Button variant="primary" icon={<ListChecks />} onClick={() => s.open({ t: 'catchup', all: true })} data-setup-go>Go through them one by one</Button> : undefined}
+      actions={<>
+        {/* (Dec 7) every project with no scope yet: from its estimate in QuickBooks (the real app, connected) */}
+        <QbScopesButton />
+        {setN < jobs.length && <Button variant="primary" icon={<ListChecks />} onClick={() => s.open({ t: 'catchup', all: true })} data-setup-go>Go through them one by one</Button>}
+      </>}
       top={
         <div className="flex items-center gap-3 text-[0.9375rem]" data-setup-progress>
           <span className="font-semibold text-ink tnum" data-setup-count>{setN} of {jobs.length} set up</span>

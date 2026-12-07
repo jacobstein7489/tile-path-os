@@ -41,6 +41,7 @@ import { EdgePicker } from '../metalpick'
 import { removeLine, lineStarted } from '../scopebuild'
 import { PatternPic, PatternPick, DirPick } from '../patternpic'
 import { TilePicker } from '../tilepick'
+import { QbScopeButton } from '../qbscopeui'
 
 const SURF_STATUS: Record<string, string> = { done: 'Done', working: 'Working', ready: 'Ready', blocked: 'Blocked', waitmat: 'Waiting on material', hold: 'On hold', notstarted: 'Not started', unknown: 'To check' }
 const IN_FIELD = ['scheduled', 'installation', 'punch', 'closeout', 'complete']
@@ -110,6 +111,8 @@ export function ScopeStart({ job, bare, onAdded }: { job: Job; /** just the butt
         !going && <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2 max-sm:[&_button]:w-full">
           <input ref={file} type="file" accept="application/pdf,image/*" className="hidden" aria-label="Its estimate" data-scope-estimate onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; read(f) }} />
           <Button variant="primary" icon={<Upload />} onClick={() => file.current?.click()} data-scope-estimate-btn>Upload the estimate</Button>
+          {/* (Dec 7) or its estimate in QuickBooks (the real app, connected) */}
+          <QbScopeButton jobId={job.id} />
           {/* the whole scope is built in one place: this window gives way to the scope of work */}
           <Button icon={<Layers3 />} onClick={() => s.swap({ t: 'scopewin', jobId: job.id })} data-scope-by-hand>Build it by hand</Button>
         </div>
@@ -126,7 +129,11 @@ export function ScopeStart({ job, bare, onAdded }: { job: Job; /** just the butt
         <>
           <div className="mt-3">
             <input ref={file} type="file" accept="application/pdf,image/*" className="hidden" aria-label="Its estimate or tile paperwork" data-scope-estimate onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; read(f) }} />
-            <Button variant="primary" size="sm" icon={<Upload />} onClick={() => file.current?.click()} data-scope-estimate-btn>Upload the estimate or paperwork</Button>
+            <span className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" size="sm" icon={<Upload />} onClick={() => file.current?.click()} data-scope-estimate-btn>Upload the estimate or paperwork</Button>
+              {/* (Dec 7) or its estimate in QuickBooks (the real app, connected) */}
+              <QbScopeButton jobId={job.id} size="sm" />
+            </span>
           </div>
           <div className="mt-4 border-t border-line-2 pt-3.5" data-scope-build>
             <div className="mb-2 flex flex-wrap items-center gap-x-2 text-[0.8125rem] font-semibold text-ink"><Layers3 className="h-4 w-4 text-muted" />Or build it here<span className="font-normal text-muted">· pick the floor, then each room; it comes with its usual walls and floors</span></div>

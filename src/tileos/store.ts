@@ -22,6 +22,7 @@ import { nextRef, nextPO } from '@/tileos/lib/utils'
 import { NOW as NOW_T, TODAY as TODAY_T, shiftDeep, shiftText, isoFromLabel, keptLabel, addDays, md, daysBetween, dow, workday } from '@/tileos/lib/today'
 import { sampleHistory } from '@/tileos/data/history'
 import { dockHost, fromTheList, DOCKS } from '@/tileos/lib/dock'
+import { mergeTwins as mergeSameTodos } from '@/tileos/lib/sametodo'
 import type { StepDef, StepRec } from '@/tileos/features/steps'
 import type { EstTeam } from '@/tileos/data/estimates'
 import type { AreaPreset, SurfaceDef } from '@/tileos/data/areas'
@@ -390,6 +391,19 @@ function syncPct(s: Data) {
     if (j.pct !== p) j.pct = p
   }
 }
+/** (Dec 7) the same to-do twice is one (lib/sametodo): looked over when the data comes in and each time a to-do is
+ *  made. What was merged, to say so */
+function sameTodos(s: Data): { keep: string; gone: string; title: string }[] {
+  const touch = new Set(s.punch.map((p) => p.taskId).filter(Boolean) as string[])
+  const r = mergeSameTodos(s.tasks, { now: NOW_T, isoOf: (l) => (l ? isoFromLabel(l) || undefined : undefined), skip: touch })
+  if (!r.merged.length) return []
+  s.tasks = r.tasks
+  r.merged.forEach((m) => {
+    const t = s.tasks.find((x) => x.id === m.keep)
+    if (t?.jobId) (s.hist[t.jobId] ||= []).unshift({ date: NOW_T, who: 'system', kind: 'field', title: 'Two to-dos were the same: one now', detail: `“${m.title}” went into “${t.title}”` } as any)
+  })
+  return r.merged
+}
 /** the prefab shower pieces (niches, benches, curbs, trays, drains) were never bought: off the items, unless something uses one */
 function retireMats(s: Data) {
   if (!s.items?.some((i) => RETIRED_MATS.includes(i.id))) return
@@ -570,6 +584,7 @@ export const useStore = create<Store>()(
         retireMats(s)
         syncPct(s)
         starsToUrgent(s)
+        sameTodos(s)
         moveLogins(s.team)
         s.tasks = s.tasks.filter((x) => !(x.state === 'later' && x.laterUntil === 'When setup is ready' && /^Review the .+ setup$/.test(x.title)))
         s.past = []
@@ -578,13 +593,23 @@ export const useStore = create<Store>()(
     },
     commit: (fn, msg, opts = {}) => {
       const snap = pick(get())
+      const n0 = snap.tasks?.length ?? 0
+      let same: { keep: string; gone: string; title: string }[] = []
       set((s) => {
         fn(s as Store)
         ensureTiles(s)
         pinDates(s)
         syncPct(s)
+        /* (Dec 7) a to-do just made that's on the list already: one */
+        if (s.tasks.length > n0) same = sameTodos(s)
         s.past = [...s.past.slice(-24), snap] as any
       })
+      if (same.length) {
+        const keep = get().tasks.find((t) => t.id === same[0].keep)
+        showPop({ title: 'It was on the list already', sub: `It went into “${keep?.title || 'the one there'}”, with its notes.`, tone: 'ok', undo: () => get().undo() })
+        if (opts.close) { const m = get().modals; if (m.length && m[m.length - 1].t !== 'job') set({ modals: m.slice(0, -1) } as any) }
+        return
+      }
       /* hand-offs close their window; the pop-up in the middle says where it went. The project's own window stays:
          a step answered right on the project is done there, and the project is still what you're looking at */
       if (opts.close) { const m = get().modals; if (m.length && m[m.length - 1].t !== 'job') set({ modals: m.slice(0, -1) } as any) }
