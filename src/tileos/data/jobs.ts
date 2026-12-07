@@ -397,7 +397,9 @@ export interface Tile {
 }
 /** a file kept with a project — the tile paperwork, plans, a photo. In the real app it's in the company's storage
  *  (`path`); the preview keeps it only while the page is open. */
-export interface FileRec { id: string; jobId: string; name: string; size: number; type: string; kind: 'paperwork' | 'plans' | 'photo' | 'other'; path?: string; by: PersonKey; at: string; /** a small picture of a photo, kept with the record so lists load fast */ thumb?: string; /** what AI found when it read it */ read?: string; /** which of the estimate's documents it is — "Plans", "Spec book", "Finish schedule" */ doc?: string }
+export interface FileRec { id: string; jobId: string; name: string; size: number; type: string; kind: 'paperwork' | 'plans' | 'photo' | 'other'; path?: string; by: PersonKey; at: string; /** a small picture of a photo, kept with the record so lists load fast */ thumb?: string; /** what AI found when it read it */ read?: string; /** which of the estimate's documents it is — "Plans", "Spec book", "Finish schedule" */ doc?: string
+  /** (Dec 7) a photo or a video: the room it's of (a daily update's), and what it came with ("Daily update", "Touch-up") */
+  room?: string; from?: string }
 
 /** the sample projects' tiles. A real project's tiles live with the project (the store's tiles, by project) */
 export const TILES: Record<string, Tile> = {

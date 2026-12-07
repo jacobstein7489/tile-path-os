@@ -106,7 +106,7 @@ export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; 
       /* the photos go with each line, kept with the project's files */
       for (let i = 0; i < items.length; i++) {
         if (!items[i].files.length) continue
-        const { recs } = await keepFiles(jobId, items[i].files, 'photo', { quiet: true })
+        const { recs } = await keepFiles(jobId, items[i].files, 'photo', { from: 'Touch-up', quiet: true })
         if (recs.length) useStore.getState().commit((st) => { const x = st.punch.find((y) => y.id === ids[i]); if (x) x.media = [...(x.media || []), ...recs.map((r) => r.id)] })
       }
     }

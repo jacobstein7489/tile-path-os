@@ -833,8 +833,9 @@ export interface DailyInput {
   gc: boolean
 }
 /* The daily update: what was tiled today, measured against the original plan, with photos and videos per room. */
-export function sendDailyUpdate(jobId: string, d: DailyInput) {
+export function sendDailyUpdate(jobId: string, d: DailyInput): string {
   let moved = 0
+  let made = ''
   let finished = 0
   let media = 0
   const lines: string[] = []
@@ -875,6 +876,7 @@ export function sendDailyUpdate(jobId: string, d: DailyInput) {
     if (!s.diary[jobId]) s.diary[jobId] = []
     const issues = [d.blocked ? 'Something is blocking tomorrow' : '', d.shortage ? 'Short on material' : '', d.change ? 'Change asked on site' : ''].filter(Boolean)
     const entryId = 'd' + Date.now()
+    made = entryId
     /* (Dec 7) a missed day's, sent late: dated that day (it's that day's on the room diaries, and it's sent) */
     const late = d.day && d.day !== TODAY ? d.day : undefined
     s.diary[jobId].unshift({ id: entryId, date: late ? md(late) : NOW, day: dayShort(late || TODAY), who: d.who, workers: d.workers, rooms: entryRooms, issues, tomorrow: d.tomorrow, gc: d.gc, note: d.note, time: clockNow(), by: meOf(s.role) })
@@ -888,6 +890,7 @@ export function sendDailyUpdate(jobId: string, d: DailyInput) {
     if (d.shortage) newTask(s, { jobId, title: 'Material short. Reported in the daily update', type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: 'Today', tone: 'warn' })
     s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent ${late ? `${md(late)}’s` : 'today’s'} update · ${j?.name}${moved ? ` · ${moved} surfaces moved` : ''}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' }, by: meOf(s.role), entry: entryId })
   }, d.gc ? 'Update sent. The room diaries, the office and the GC have it' : 'Update sent. The room diaries and the office have it')
+  return made
 }
 
 /* ---------- old one-screen version (kept for the crew view shortcut) ---------- */

@@ -308,7 +308,7 @@ function SlipPhoto({ jobId }: { jobId: string }) {
   const [n, setN] = React.useState(0)
   return (
     <>
-      <input ref={ref} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; if (l.length) { setN((x) => x + l.length); void keepFiles(jobId, l, 'photo', { quiet: true }) } }} />
+      <input ref={ref} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; if (l.length) { setN((x) => x + l.length); void keepFiles(jobId, l, 'photo', { from: 'Problem', quiet: true }) } }} />
       <Button className="self-start" icon={n ? <Check className="h-4 w-4" /> : <Camera className="h-4 w-4" />} onClick={() => ref.current?.click()}>{n ? `${n} photo${n === 1 ? '' : 's'} of the packing slip added` : 'Add photo of the packing slip'}</Button>
     </>
   )

@@ -192,7 +192,7 @@ export async function gcAnswered(id: string, o: { text: string; done?: boolean; 
   const me = meOf(s.role)
   const t0 = s.tasks.find((x) => x.id === id)
   if (!t0) return
-  if (o.photos?.length && t0.jobId) await keepFiles(t0.jobId, o.photos, 'photo', { quiet: true, hist: false })
+  if (o.photos?.length && t0.jobId) await keepFiles(t0.jobId, o.photos, 'photo', { from: 'From the GC', quiet: true, hist: false })
   const said = o.text.trim()
   const next = o.day || nextAsk({ needBy: t0.needBy })
   const to = o.passedTo ? PEOPLE[o.passedTo]?.short || 'them' : ''

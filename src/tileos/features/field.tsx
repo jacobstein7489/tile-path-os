@@ -24,16 +24,22 @@ import type { Media } from '@/tileos/data/field'
 import { sendDailyUpdate, siteChange, sendCO, approveChange, logMeeting, recordHeights, nextCO, setWalk } from './flows'
 import { TODAY, dayShort, addDays, dow, labelFromIso, md } from '@/tileos/lib/today'
 import { SearchSelect } from '@/tileos/components/ui/select'
+import { keepFiles } from '@/tileos/lib/files'
+import { useFileSrc } from '@/tileos/lib/mediasrc'
 
 type MediaX = Media & { room?: string; day?: string; who?: PersonKey }
 
 /* ================= photos and videos ================= */
 export function MediaTile({ m, className, onClick, showCap, onRemove }: { m: Media; className?: string; onClick?: () => void; showCap?: boolean; onRemove?: () => void }) {
+  /* (Dec 7) kept for real: its file (a photo's small picture at once), not the link it had on the phone it came from */
+  const rec = useStore((s) => (m.fileId ? s.files.find((f) => f.id === m.fileId) : undefined))
+  const kept = useFileSrc(rec)
+  const url = rec ? kept : m.url
   return (
     <span className={cn('group relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-wash-2', className)}>
       <button type="button" onClick={onClick} className="absolute inset-0 block text-left" aria-label={m.cap}>
-        {m.url ? (
-          m.kind === 'video' ? <video src={m.url} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={m.url} alt={m.cap} className="h-full w-full object-cover" />
+        {url ? (
+          m.kind === 'video' ? <video src={url} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={url} alt={m.cap} className="h-full w-full object-cover" />
         ) : (
           <span className="absolute inset-0">
             <Swatch kind={m.sw || 'bianco'} size={160} radius={0} className="!h-full !w-full" />
@@ -70,12 +76,15 @@ export function MediaModal({ items, index: start, level }: { items: MediaX[]; in
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [items.length])
+  const rec = useStore((s) => (m?.fileId ? s.files.find((f) => f.id === m.fileId) : undefined))
+  const big = useFileSrc(rec, { full: true })
   if (!m) return null
+  const url = rec ? big : m.url
   return (
     <Modal level={level} size="lg" onClose={close} title={m.cap} sub={[m.room, m.surface, m.day].filter(Boolean).join(' · ')}>
       <div className="relative overflow-hidden rounded-2xl bg-wash-2">
-        {m.url ? (
-          m.kind === 'video' ? <video src={m.url} controls playsInline className="max-h-[60vh] w-full bg-ink object-contain" /> : <img src={m.url} alt={m.cap} className="max-h-[60vh] w-full object-contain" />
+        {url ? (
+          m.kind === 'video' ? <video key={url} src={url} controls playsInline className="max-h-[60vh] w-full bg-ink object-contain" /> : <img src={url} alt={m.cap} className="max-h-[60vh] w-full object-contain" />
         ) : (
           <div className="relative aspect-[4/3] max-h-[60vh] w-full">
             <Swatch kind={m.sw || 'bianco'} size={400} radius={0} className="!h-full !w-full" />
@@ -100,7 +109,7 @@ export function MediaModal({ items, index: start, level }: { items: MediaX[]; in
       </div>
       <div className="mt-3 flex items-center justify-between gap-3 text-[0.84375rem] text-muted">
         <span className="inline-flex items-center gap-2">{m.who && <Avatar who={m.who} size={22} />}{m.who ? PEOPLE[m.who].name : ''}{m.kind === 'video' ? ` · video ${m.dur || ''}` : ''}</span>
-        <span className="tnum">{!m.url && <span className="mr-3 rounded-md bg-wash-2 px-2 py-0.5 text-[0.75rem] font-medium">Sample {m.kind}</span>}{i + 1} of {items.length}</span>
+        <span className="tnum">{!url && m.sw && <span className="mr-3 rounded-md bg-wash-2 px-2 py-0.5 text-[0.75rem] font-medium">Sample {m.kind}</span>}{i + 1} of {items.length}</span>
       </div>
       {items.length > 1 && (
         <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
@@ -243,6 +252,25 @@ export function RoomPhotos({ job, room }: { job: Job; room: Room }) {
   )
 }
 
+/** (Dec 7) a daily update's photos and videos, kept for real: each one goes up to the company's storage with the project
+ *  (its room with it), and the update points at the kept file — never only a link on the phone it was taken on. They
+ *  show on the project's Photos, its Progress and the room's diary */
+async function keepDailyMedia(jobId: string, entryId: string, ups: { rn: string; id: string; f: File }[], noRooms: boolean) {
+  for (const u of ups) {
+    /* only what made it into storage: one that didn't go up says so (the rest of the update is sent either way) */
+    const kept = await keepFiles(jobId, [u.f], 'photo', { quiet: true, hist: false, stored: true, from: 'Daily update', ...(noRooms ? {} : { room: u.rn }) }).catch(() => undefined)
+    const rec = kept?.recs[0]
+    if (!rec) { toast.error(`A ${/^video\//i.test(u.f.type) ? 'video' : 'photo'} from the daily update didn’t go up${kept?.problem ? ` · ${kept.problem}` : ''}`); continue }
+    useStore.getState().commit((st) => {
+      const mm = (st.diary[jobId] || []).find((e) => e.id === entryId)?.rooms.find((r) => r.room === u.rn)?.media.find((x) => x.id === u.id)
+      if (!mm) return
+      mm.fileId = rec.id
+      /* the phone's own link is no good anywhere else */
+      if (mm.url?.startsWith('blob:')) delete mm.url
+    }, undefined, { undo: false })
+  }
+}
+
 /* ================= the daily update ================= */
 /* (Dec 2) The same page as the Scope of work — floor by floor (the green bands), room by room (the gray bands), each wall
  * and floor with its tile's picture and its tile — so the crew sees the job the way it's drawn everywhere else. On each
@@ -355,6 +383,8 @@ export function DailyModal({ jobId, room: startRoom, level, day }: { jobId: stri
   const fileRef = React.useRef<HTMLInputElement>(null)
   /* the room a photo goes with (its Photo button) */
   const photoFor = React.useRef('')
+  /* (Dec 7) each photo's and video's own file — it goes up to the company's storage when the update is sent */
+  const fileOf = React.useRef<Record<string, File>>({})
   if (!job) return null
   /* the update is the crew's work, whoever types it — that's what their weekly pay is worked out from */
   const who: PersonKey = job.crew || (s.bookings.find((b) => b.jobId === jobId && b.start <= TODAY && b.end >= TODAY)?.crew as PersonKey) || (s.role === 'crew' ? 'philip' : 'ys')
@@ -369,11 +399,13 @@ export function DailyModal({ jobId, room: startRoom, level, day }: { jobId: stri
   const addFiles = (files: FileList | null) => {
     if (!files?.length) return
     const added: Media[] = Array.from(files).map((f, k) => ({ id: 'u' + Date.now() + k, kind: f.type.startsWith('video') ? 'video' : 'photo', url: URL.createObjectURL(f), cap: f.name.replace(/\.[^.]+$/, '') }))
+    Array.from(files).forEach((f, k) => { fileOf.current[added[k].id] = f })
     setMedia((p) => ({ ...p, [room]: [...(p[room] || []), ...added] }))
   }
   const send = () => {
     const names = Array.from(new Set([...Object.keys(targets).map((k) => k.split('::')[0]), ...Object.keys(media).filter((k) => media[k].length), ...Object.keys(notes).filter((k) => notes[k]?.trim())]))
-    sendDailyUpdate(jobId, {
+    const ups = Object.entries(media).flatMap(([rn, list]) => list.filter((m) => fileOf.current[m.id]).map((m) => ({ rn, id: m.id, f: fileOf.current[m.id] })))
+    const entryId = sendDailyUpdate(jobId, {
       who, workers: job.workers, gc, blocked, shortage, change, tomorrow, note: note.trim() || undefined, day: day && day !== TODAY ? day : undefined,
       rooms: names.map((name) => ({
         room: name,
@@ -382,6 +414,8 @@ export function DailyModal({ jobId, room: startRoom, level, day }: { jobId: stri
         note: notes[name]?.trim() || undefined,
       })),
     })
+    /* its photos and videos go up to the company's storage, by themselves (closing this doesn't stop them) */
+    if (entryId && ups.length) void keepDailyMedia(jobId, entryId, ups, noRooms)
     s.close()
     if (change) setTimeout(() => useStore.getState().open({ t: 'sitechange', jobId, room }), 80)
   }
@@ -390,6 +424,7 @@ export function DailyModal({ jobId, room: startRoom, level, day }: { jobId: stri
     if (!files?.length) return
     const rn = photoFor.current || firstActive || room
     const added: Media[] = Array.from(files).map((f, k) => ({ id: 'u' + Date.now() + k, kind: f.type.startsWith('video') ? 'video' : 'photo', url: URL.createObjectURL(f), cap: f.name.replace(/\.[^.]+$/, '') }))
+    Array.from(files).forEach((f, k) => { fileOf.current[added[k].id] = f })
     setMedia((p) => ({ ...p, [rn]: [...(p[rn] || []), ...added] }))
   }
   const setFor = (rn: string, sf: Surface, v: number | null) => setTargets((p) => { const n = { ...p }; if (v === null) delete n[keyOf(rn, sf.name)]; else n[keyOf(rn, sf.name)] = v; return n })

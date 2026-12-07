@@ -105,12 +105,12 @@ async function dropClip(id: string) {
 /** keep a video with its project — now if it can, else as soon as it can */
 export async function keepClip(jobId: string, f: File) {
   if (f.size > MAX) return /* too big to keep (over 50 MB) — it still went out on WhatsApp */
-  if (!REAL.files) { void keepFiles(jobId, [f], 'photo', { quiet: true, hist: false }); return }
+  if (!REAL.files) { void keepFiles(jobId, [f], 'photo', { from: 'Site visit', quiet: true, hist: false }); return }
   const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
   try {
     await putLocal(`clip:${id}`, { id, jobId, name: f.name, type: f.type, blob: f } as Clip)
     await putLocal(CLIPS, [...(await clipIds()), id])
-  } catch { void keepFiles(jobId, [f], 'photo', { quiet: true, stored: true, hist: false }); return }
+  } catch { void keepFiles(jobId, [f], 'photo', { from: 'Site visit', quiet: true, stored: true, hist: false }); return }
   void sendClips()
 }
 let sending = false
@@ -122,7 +122,7 @@ export async function sendClips() {
     for (const id of await clipIds()) {
       const c = await getLocal<Clip>(`clip:${id}`).catch(() => undefined)
       if (!c) { await dropClip(id); continue }
-      const { recs } = await keepFiles(c.jobId, [new File([c.blob], c.name, { type: c.type })], 'photo', { quiet: true, stored: true, hist: false })
+      const { recs } = await keepFiles(c.jobId, [new File([c.blob], c.name, { type: c.type })], 'photo', { from: 'Site visit', quiet: true, stored: true, hist: false })
       if (recs.length || (c.tries || 0) >= 4) await dropClip(id)
       else await putLocal(`clip:${id}`, { ...c, tries: (c.tries || 0) + 1 }).catch(() => undefined)
     }

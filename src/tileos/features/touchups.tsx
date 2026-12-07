@@ -27,7 +27,7 @@ const ORDER: Record<PunchItem['status'], number> = { open: 0, working: 0, verify
 
 /** add photos or videos to a touch-up (they're kept with the project, like every photo) */
 async function addMedia(p: PunchItem, list: File[]) {
-  const { recs } = await keepFiles(p.jobId, list, 'photo', { quiet: true })
+  const { recs } = await keepFiles(p.jobId, list, 'photo', { from: 'Touch-up', quiet: true })
   if (!recs.length) return
   useStore.getState().commit((st) => {
     const x = st.punch.find((y) => y.id === p.id)
@@ -348,7 +348,7 @@ export function NoteModal({ jobId: j0, level }: { jobId?: string; level: number 
       st.notes[jobId] = [{ id: 'note' + Date.now().toString(36), who: me, date: NOW, text: t }, ...(st.notes[jobId] || [])]
       addHist(st, jobId, { who: me, kind: 'field', title: `Note · ${first.length > 90 ? first.slice(0, 88) + '…' : first}`, detail: [t.split('\n').slice(1).join(' ').trim(), files.length ? `${files.length} photo${files.length === 1 ? '' : 's'} or video${files.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || undefined })
     }, 'Note added', { sub: `It’s on ${job.name}’s Latest.` })
-    if (files.length) void keepFiles(jobId, files, 'photo', { quiet: true })
+    if (files.length) void keepFiles(jobId, files, 'photo', { from: 'Touch-up', quiet: true })
     s.close()
   }
   return (

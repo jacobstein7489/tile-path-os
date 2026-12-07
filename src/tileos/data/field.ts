@@ -12,6 +12,8 @@ export interface Media {
   cap: string
   dur?: string
   surface?: string
+  /** (Dec 7) kept for real: the project's file it is (in the company's storage) — what's shown, not a link on the phone */
+  fileId?: string
 }
 export interface DiaryItem { surface: string; from: number; to: number }
 export interface DiaryRoom { room: string; items: DiaryItem[]; media: Media[]; note?: string }

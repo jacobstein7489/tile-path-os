@@ -139,7 +139,7 @@ export function RecordModal({ jobId: initialJob, type: initialType, where: initi
       s.closeAll()
       return
     }
-    if (photos.length && jobId) void keepFiles(jobId, photos, 'photo', { quiet: true })
+    if (photos.length && jobId) void keepFiles(jobId, photos, 'photo', { from: 'Meeting', quiet: true })
     recordEvent({ jobId, type, label: tpl!.label, kind, where: type === 'delivery' ? dl?.title : where, from, to, waitingOn: needWait ? waitOn : '', back, note: [note.trim(), photos.length ? `${photos.length} photo${photos.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || undefined })
   }
   const withText = others.map((o) => (o === 'Installer' ? (installer ? `${PEOPLE[installer].name} (installer)` : 'the installer') : o === 'Designer' ? (designer ? `${designer} (designer)` : 'the designer') : o)).join(', ')

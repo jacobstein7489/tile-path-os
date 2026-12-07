@@ -12,6 +12,7 @@ import { fmtMoney, type Tone } from '@/tileos/data/model'
 import { smp } from '@/tileos/lib/save'
 import { weekDays, weekRange } from './pay'
 import { WeekPicker } from './pay-page'
+import { ReadyStrip } from './payready'
 import { openRoom } from './field'
 import {
   billWeeks, weekBills, weekBill, weekOfKey, billTotal, cosDefault, makeBill, makeAllBills, undoBill, billStep,
@@ -87,6 +88,8 @@ export function ProgressList({ week }: { week: string }) {
   const rows = weekBills(s, w)
   return (
     <div style={WIDE}>
+      {/* (Dec 7) what a project being worked on still needs before its bill comes out right */}
+      <ReadyStrip kind="bill" />
       <div className={cn(COLS, HEAD_ROW, 'max-lg:hidden', PX, STICKY_HEAD)}>
         <span>Project</span>
         <span className="text-right">Work this week</span>

@@ -408,7 +408,7 @@ export function Thread({ jobId, outside, newFrom }: { jobId: string; outside?: b
   const addPhotos = async (files: File[]) => {
     if (!files.length) return
     setBusy(files.length === 1 ? 'Sending the photo…' : `Sending ${files.length} photos…`)
-    const kept = await keepFiles(jobId, files, 'photo', { quiet: true })
+    const kept = await keepFiles(jobId, files, 'photo', { from: 'Message', quiet: true })
     if (kept.recs.length) postMessage(jobId, text.trim() || (kept.recs.length === 1 ? 'Photo' : `${kept.recs.length} photos`), { ...extra(), media: kept.recs.map((r) => ({ id: r.id, thumb: r.thumb })) })
     setText('')
     setReplyTo(null)

@@ -31,6 +31,7 @@ import { lineWord } from '../progress'
 import { ProgBar, PROG_WORD } from './kit'
 import { tracksFor } from '../tracks'
 import { ProgressTab, hasProgress } from './progress-tab'
+import { PhotosTab } from './photos-tab'
 
 /** something opened on the project: a room, the conversation, a file, the money… */
 export type BoardView = null | { t: 'room'; name: string; tab?: RoomTab; /** a wall or floor to open right away */ surface?: string } | { t: 'chat' } | { t: 'file'; id: string } | { t: 'doc'; doc: string } | { t: 'files' } | { t: 'scope' } | { t: 'log' } | { t: 'orders' } | { t: 'money' } | { t: 'layouts' }
@@ -140,12 +141,14 @@ function InPlace({ job, view, back, setView }: { job: Job; view: NonNullable<Boa
 /* ---------------- the body: what's going on now on the left, the job on the right ---------------- */
 /** the project's parts, one at a time, each the full width: Where it stands (what's next, getting ready, the open
  *  issues) · Scope of work · Tiles · People · Documents. It opens on Where it stands. */
-export type BoardTab = 'stands' | 'progress' | 'materials' | 'billing' | 'layouts' | JobTab
+export type BoardTab = 'stands' | 'progress' | 'photos' | 'materials' | 'billing' | 'layouts' | JobTab
 const LINK_TAB: Record<string, BoardTab> = {
   scope: 'scope', rooms: 'scope', walls: 'scope', layouts: 'scope', tiles: 'materials', materials: 'materials', orders: 'materials', pos: 'materials', deliveries: 'materials',
   money: 'billing', billing: 'billing', estimate: 'billing', people: 'people', files: 'files', docs: 'files', documents: 'files',
   /* the daily updates and how far it is */
   progress: 'progress', install: 'progress', diary: 'progress', updates: 'progress', daily: 'progress',
+  /* (Dec 7) every photo and video on the project */
+  photos: 'photos', media: 'photos', videos: 'photos', pictures: 'photos',
 }
 /** who sees the money — billing is its own tab, never on top of the work */
 export const seesMoney = (role: string) => !['site', 'crew', 'client'].includes(role)
@@ -193,6 +196,8 @@ export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, s
           { key: 'stands', label: 'To do', short: 'To do' },
           /* how far it is, room by room, and the daily updates day by day */
           ...(progress ? [{ key: 'progress' as BoardTab, label: 'Progress' }] : []),
+          /* (Dec 7) every photo and video on the project, by day and by room */
+          { key: 'photos', label: 'Photos' },
           /* the scope, its tiles and its layouts — one page, room by room, like Cobblestone's own scope of work */
           { key: 'scope', label: 'Scope of work', short: 'Scope' },
           /* what has to come to the job: each tile once, and our materials — ordered, here */
@@ -208,6 +213,7 @@ export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, s
         {at === 'stands'
           ? <div data-side="stands" className="w-full px-5 pb-8 pt-4 max-sm:px-3"><Stands job={job} open={open} setOpen={setOpen} onStep={onStep || (() => {})} setView={setView} /></div>
           : at === 'progress' ? sheet(<ProgressTab job={job} open={setView} />)
+          : at === 'photos' ? sheet(<PhotosTab job={job} />)
           : at === 'materials' ? sheet(<MaterialsTab job={job} onScope={() => setTab('scope')} />)
             : at === 'billing' ? sheet(<MoneyTab job={job} />)
               : <div data-side="job" className="w-full"><JobPart job={job} tab={at} open={setView} onStep={onStep} /></div>}

@@ -70,7 +70,7 @@ export function ProblemModal({ jobId: j0, level }: { jobId?: string; level: numb
         ...(isTile(kind) && tag ? { action: { label: 'Order more tile', kind: `moretile:${tag}:${n}:boxes` } } : {}) })
       addHist(st, jobId, { who: me, kind: isTile(kind) ? 'material' : 'question', title: `Problem: ${title}`, detail: [note.trim(), photos.length ? `${photos.length} photo${photos.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || undefined })
     }, 'Problem logged', { sub: `${owner === me ? 'On your desk' : `On ${PEOPLE[owner]?.short}’s desk`}. It stays red on ${job.name} until it’s sorted.` })
-    if (photos.length) void keepFiles(jobId, photos, 'photo', { quiet: true })
+    if (photos.length) void keepFiles(jobId, photos, 'photo', { from: 'Problem', quiet: true })
     s.close()
   }
   return (
