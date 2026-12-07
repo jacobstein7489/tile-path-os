@@ -9,6 +9,7 @@ import * as React from 'react'
 import { ChevronDown, ChevronRight, Check, X, CircleCheck, CircleDashed, CircleAlert, CircleDot, Minus, Lock } from 'lucide-react'
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { cn } from '@/tileos/lib/utils'
+import { setDockHost } from '@/tileos/lib/dock'
 import { SearchField, Avatar } from './core'
 import type { Tone, PersonKey } from '@/tileos/data/model'
 import { scrollHere } from './overlay'
@@ -26,8 +27,60 @@ const PHONE_BAR = 'max-md:flex-wrap max-md:[&>div]:ml-0 max-md:[&>div]:flex-wrap
 
 /** how wide a page gets — in the middle, with even margins on both sides once the screen is wider than a laptop's
  *  (a 1920 screen: about 180px each side). The top bar's search and your name line up with it */
-export const PAGE_MAX = 'max-w-[72rem]'
-export const TOPBAR_MAX = 'max-w-[68.5rem]'
+export const PAGE_MAX = 'max-w-none'
+export const TOPBAR_MAX = 'max-w-none'
+
+/** (Dec 7) a page in two, on a computer: its list on the left (its boxes on top of it, its toolbar, the list scrolling
+ *  inside it), what you opened from it on the right (lib/dock) — both the whole height of the screen, the same top and
+ *  the same bottom, nothing left empty at the sides. The page's name and its line over both */
+export function SplitPage({ title, sub, top, toolbar, children, dock, empty, listProps, listRef }: {
+  title: React.ReactNode
+  sub?: React.ReactNode
+  /** over the list: its boxes (Today, Coming up, Done) */
+  top?: React.ReactNode
+  /** the list's own top line: its filters and search */
+  toolbar?: React.ReactNode
+  children: React.ReactNode
+  /** whose dock the right side is */
+  dock: 'today' | 'inbox'
+  /** what the right side says while nothing's open there */
+  empty?: React.ReactNode
+  /** on the list: what its clicks do (a click opens beside it) */
+  listProps?: React.HTMLAttributes<HTMLDivElement>
+  listRef?: React.Ref<HTMLDivElement>
+}) {
+  const ref = React.useRef<HTMLElement>(null)
+  /* the right side is where a window opened from the list goes while it's on the screen */
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    setDockHost({ el, ctx: dock })
+    return () => setDockHost(null)
+  }, [dock])
+  return (
+    <div className={cn('flex w-full flex-col pb-5', PAGE_PX)} style={{ height: 'calc(100dvh - var(--app-top, 0px))' }} data-page-frame data-split={dock}>
+      <header className="flex shrink-0 items-end gap-6 pb-4 pt-3.5">
+        <div className="min-w-0">
+          <h1 className="font-display text-[1.875rem] font-semibold leading-[1.08] tracking-[-0.02em] text-ink" data-page-title>{title}</h1>
+          {sub && <div className="mt-1.5 text-[0.9375rem] leading-snug text-muted">{sub}</div>}
+        </div>
+      </header>
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-[1.125rem]">
+        <div className="flex min-h-0 min-w-0 flex-col gap-3">
+          {top && <div className="shrink-0" data-page-top>{top}</div>}
+          <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-[#f6f3ee] shadow-sheet" data-split-list-box>
+            {toolbar && <div className={cn('flex min-h-[3.5rem] shrink-0 flex-wrap items-center gap-2 border-b border-line-2 bg-white py-2', PX)} data-split-bar>{toolbar}</div>}
+            {/* the list scrolls here: what's pinned in it pins to its top */}
+            <div ref={listRef} className="scroll-soft @container min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4" style={{ '--app-top': '0px', '--ptop': '0px', '--bar': '0px', '--head': '0px', '--list-bg': '#f6f3ee' } as React.CSSProperties} {...listProps} data-split-list>{children}</div>
+          </section>
+        </div>
+        <aside ref={ref} className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-white shadow-sheet" data-dock={dock}>
+          {empty}
+        </aside>
+      </div>
+    </div>
+  )
+}
 
 export function Page({
   title, sub, actions, tabs, tab, onTab, toolbar, children, className, aside, top, bare, phoneTitle,
@@ -556,7 +609,8 @@ export function phoneGrid(n: number, row?: boolean, four?: boolean): { cols: num
   if (n === 8) return { cols: 4, tall: false }
   return { cols: 3, tall: (n - 1) % 3 === 0 }
 }
-export function Bubbles({ items, arrows, wrap, four, row }: { items: Bubble[]; arrows?: boolean; wrap?: boolean; /** on a phone, four a row */ four?: boolean; /** on a phone, all on one row with their short names (Today's) */ row?: boolean; /** (every page's are soft now — the same boxes on top of every page) */ soft?: boolean }) {
+export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble[]; arrows?: boolean; wrap?: boolean; /** on a phone, four a row */ four?: boolean; /** on a phone, all on one row with their short names (Today's) */ row?: boolean; /** (every page's are soft now — the same boxes on top of every page) */ soft?: boolean
+  /** (Dec 7) a computer: a little taller, the number big beside its name (Today beside its list) */ big?: boolean }) {
   /* one look on every page: the picked one in its own soft color, never a solid block */
   const soft = true
   const g = phoneGrid(items.length, row, four)
@@ -591,6 +645,7 @@ export function Bubbles({ items, arrows, wrap, four, row }: { items: Bubble[]; a
                 /* a phone: a cell of the panel — the number, its name under it, no icon */
                 'max-sm:h-auto max-sm:min-h-[3.375rem] max-sm:min-w-0 max-sm:flex-col max-sm:items-start max-sm:justify-start max-sm:gap-0 max-sm:rounded-none max-sm:border-0 max-sm:px-2.5 max-sm:py-2',
                 tall && 'max-sm:row-span-2 max-sm:justify-center',
+                big && 'sm:h-[3.75rem] sm:rounded-[0.9375rem] sm:px-4',
                 row && 'max-sm:items-center max-sm:justify-center max-sm:px-1 max-sm:text-center [@media(max-width:22rem)]:px-0.5',
                 b.on
                   ? soft
@@ -609,17 +664,17 @@ export function Bubbles({ items, arrows, wrap, four, row }: { items: Bubble[]; a
               {/* (Today's row has its icon before the number instead — one color mark, not two) */}
               {!row && <span className="pointer-events-none absolute right-2 top-2 h-[0.4375rem] w-[0.4375rem] rounded-full sm:hidden" style={{ background: c.solid }} aria-hidden data-bubble-dot />}
               {/* just the number and the name — nothing else crowds the top of the page */}
-              <span className="min-w-0 flex-1 max-sm:w-full max-sm:flex-none" data-bubble-text>
+              <span className={cn('min-w-0 flex-1 max-sm:w-full max-sm:flex-none', big && 'sm:flex sm:items-baseline sm:gap-2.5')} data-bubble-text>
                 {/* a phone (Today's row): the same little color as on a computer — its icon, small, before the number */}
                 {row ? (
                   <span className="flex items-center max-sm:justify-center max-sm:gap-1">
                     {/* (a phone: just the number and its name — no colored icons, the top stays calm) */}
-                    <span className={cn('display-num block text-[1.125rem] font-semibold leading-5', b.on ? (soft ? '' : 'text-white') : 'text-ink')} style={b.on && soft ? { color: c.solid } : undefined} data-bubble-count>{b.count}</span>
+                    <span className={cn('display-num block text-[1.125rem] font-semibold leading-5', big && 'sm:text-[1.625rem] sm:leading-8', b.on ? (soft ? '' : 'text-white') : 'text-ink')} style={b.on && soft ? { color: c.solid } : undefined} data-bubble-count>{b.count}</span>
                   </span>
                 ) : <span className={cn('display-num block text-[1.125rem] font-semibold leading-5', b.on ? (soft ? '' : 'text-white') : 'text-ink')} style={b.on && soft ? { color: c.solid } : undefined} data-bubble-count>{b.count}</span>}
                 {row && b.short
-                  ? <><span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:hidden', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span><span className={cn('mt-0.5 block whitespace-nowrap text-[0.6875rem] font-medium leading-[0.875rem] sm:hidden [@media(max-width:22rem)]:text-[0.625rem]', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.short}</span></>
-                  : <span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:mt-0.5 max-sm:text-[0.71875rem] max-sm:leading-[0.9375rem]', row ? 'max-sm:whitespace-normal max-sm:text-[0.6875rem] max-sm:leading-[0.8125rem] [@media(max-width:22rem)]:text-[0.625rem]' : 'max-sm:whitespace-normal max-sm:break-words', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span>}
+                  ? <><span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:hidden', big && 'sm:text-[0.96875rem] sm:leading-5', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span><span className={cn('mt-0.5 block whitespace-nowrap text-[0.6875rem] font-medium leading-[0.875rem] sm:hidden [@media(max-width:22rem)]:text-[0.625rem]', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.short}</span></>
+                  : <span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:mt-0.5 max-sm:text-[0.71875rem] max-sm:leading-[0.9375rem]', big && 'sm:text-[0.96875rem] sm:leading-5', row ?'max-sm:whitespace-normal max-sm:text-[0.6875rem] max-sm:leading-[0.8125rem] [@media(max-width:22rem)]:text-[0.625rem]' : 'max-sm:whitespace-normal max-sm:break-words', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span>}
               </span>
             </button>
           </React.Fragment>

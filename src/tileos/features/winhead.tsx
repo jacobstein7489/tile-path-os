@@ -14,7 +14,7 @@
  * A window with lines of its own (a PO's total, a bill's invoice) has them as lines, a name on the left of each. */
 import * as React from 'react'
 import type { StarPick } from './star'
-import { Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleDot, Eye, Flag, Hourglass, MapPin, MoreHorizontal, Repeat, Star, Trash2, UserRound, X } from 'lucide-react'
+import { Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleDot, Eye, Flag, Hourglass, MapPin, MoreHorizontal, Repeat, Star, Trash2, UserRound, X, Plus } from 'lucide-react'
 import { Avatar, Button, WIN_TITLE, ROUND_BTN } from '@/tileos/components/ui/core'
 import { Pop, MonthCal, TimeList, Menu, MenuItem, MenuSep, WinCtx } from '@/tileos/components/ui/overlay'
 import { isoFromLabel, pickedLabel, dayShort } from '@/tileos/lib/today'
@@ -303,13 +303,13 @@ function EditText({ value, onSave, area, placeholder, label, attrs, start, onDon
  *   or something's wrong
  *   the notes only when someone wrote one (else just "Add a note") */
 /** the soft gray sheet's white list: lines with a hairline between them */
-export const WIN_CARD = "overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)] [&>*+*]:relative [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:left-4 [&>*+*]:before:right-0 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-[#ebe8e3] [&>*+*]:before:content-['']"
+export const WIN_CARD = "overflow-hidden rounded-[1rem] bg-[#f3f0ea] [&>*+*]:relative [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:left-4 [&>*+*]:before:right-4 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-[#e6e0d6] [&>*+*]:before:content-['']"
 /** a window's own list of things (projects, things to bring) on white: its lines (WIN_ROW) without their own top line */
 export const WIN_LIST_CARD = cn(WIN_CARD, '[&>*]:border-t-0 [&>*]:px-4 max-sm:[&>*]:px-4 [&>*+*]:before:left-4')
 /** the name over one of a window's white lists (a project's things to bring, the notes) */
 export const WIN_CAP = 'px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8a867e]'
 /** the gap at the sides of the white list and the tiles */
-export const WIN_SIDE = 'mx-[1.125rem] max-sm:mx-4'
+export const WIN_SIDE = 'mx-[1.375rem] max-sm:mx-4'
 /** (was: each line's own colored square — Dec 2, gone: too many colors. Kept so the lines that still pass one work) */
 export const ROW_COLOR = { who: '', when: '', status: '', where: '', watch: '', project: '', repeat: '', more: '' } as const
 /** (Dec 2) one gray for what a line says — red only when it's late or wrong */
@@ -317,11 +317,29 @@ const rowTone = (tone?: WinTone) => (tone === 'late' ? 'font-medium text-bad-600
 type RowProps = { k: string; /** (Dec 2: not shown — the name says it) */ icon?: React.ReactNode; color?: string; label: React.ReactNode; value?: React.ReactNode; tone?: WinTone; /** it opens something (its arrow shows) */ tap?: boolean } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'value'>
 /** (Dec 3) a window's facts — who, when, where it stands, watching — as one line of small chips under its name, not a
  *  list of lines. A WinRow inside it draws itself as a chip */
-const AsChip = React.createContext(false)
+const AsChip = React.createContext<false | true | 'prop'>(false)
+/** (Dec 7) a fact's line in the window's one list: its name on the left (all names in one column), what it is beside
+ *  it — red only when it's late, green when it's done */
+const factTone = (tone?: WinTone) => (tone === 'late' ? 'text-bad-600' : tone === 'ok' ? 'text-[#2c8a5b]' : 'text-ink')
+/** the facts' name column: the same width on every line, a phone a little narrower */
+const PROP_NAME = 'w-[8.5rem] shrink-0 text-[0.9375rem] font-normal text-muted max-sm:w-[7.25rem]'
+const PROP_LINE = 'relative flex min-h-[3.5rem] w-full items-center gap-3 px-4 py-2 text-left leading-snug'
 const chipTone = (tone?: WinTone) => (tone === 'late' ? 'font-medium text-bad-600' : tone === 'warn' ? 'text-warn-700' : 'text-ink-2')
 /** one line of the white list: its name, what it is on the right in gray — tapped, it opens (its arrow) */
 export const WinRow = React.forwardRef<HTMLButtonElement, RowProps>(function WinRow({ k, icon: _icon, color: _color, label, value, tone, tap, className, ...rest }, ref) {
   const chip = React.useContext(AsChip)
+  if (chip === 'prop') {
+    const pbody = (
+      <>
+        <span className={PROP_NAME} data-win-label={k}>{label}</span>
+        <span className={cn('flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-[1rem] font-semibold', factTone(tone))} data-win-value={k}>{value}</span>
+        {tap && <ChevronRight className="h-[1.125rem] w-[1.125rem] shrink-0 text-faint" aria-hidden />}
+      </>
+    )
+    if (tap) return <button ref={ref} type="button" className={cn(PROP_LINE, 'transition-colors hover:bg-black/[.025] focus-visible:bg-black/[.035] focus-visible:outline-none active:bg-black/[.04]', className)} data-win-line={k} {...rest}>{pbody}</button>
+    const { title: ptitle, ...pattrs } = rest as Record<string, unknown>
+    return <div className={cn(PROP_LINE, className)} data-win-line={k} title={ptitle as string | undefined} {...Object.fromEntries(Object.entries(pattrs).filter(([a]) => a.startsWith('data-') || a.startsWith('aria-')))}>{pbody}</div>
+  }
   if (chip) {
     /* a chip: what it is says itself (who, watching, where it stands, repeats, a plain When) — else its name first */
     const quiet = ['who', 'watch', 'status', 'extra'].includes(k) || (k === 'when' && label === 'When')
@@ -352,11 +370,12 @@ export const WinRow = React.forwardRef<HTMLButtonElement, RowProps>(function Win
 type TileProps = { icon?: React.ReactNode; /** the main thing to do: blue */ main?: boolean; /** it opens a short list (its small arrow) */ menu?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>
 /** a big tile under the window's name — what can be done next: its icon over its word; the main one blue */
 /** a tile's look (a link can wear it too: Start in Google Maps) */
-export const tileCls = (main?: boolean) => cn('flex min-h-20 min-w-0 flex-col items-center justify-center gap-2 rounded-[1.125rem] px-1.5 py-2.5 text-center text-[0.84375rem] font-semibold leading-tight transition disabled:pointer-events-none disabled:opacity-50 [&>svg]:h-[1.375rem] [&>svg]:w-[1.375rem] [&>svg]:shrink-0 [&>svg]:[stroke-width:2.1]',
-  /* (Dec 4) a computer: a row of normal buttons, the icon beside the word — big tiles are for a thumb */
-  'sm:min-h-10 sm:flex-row sm:gap-1.5 sm:rounded-[0.75rem] sm:px-3 sm:py-2 sm:text-[0.875rem] sm:[&>svg]:h-[1.0625rem] sm:[&>svg]:w-[1.0625rem]',
-  main ? 'bg-brand-600 text-white shadow-[0_1px_2px_rgba(38,80,207,.25)] hover:bg-brand-700 active:bg-brand-800'
-    : 'bg-pure text-ink shadow-[0_1px_2px_rgba(0,0,0,.05)] hover:bg-[#fbfaf8] active:bg-wash [&>svg]:text-ink-2')
+export const tileCls = (main?: boolean) => cn('flex min-h-[3.875rem] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[0.9375rem] px-1.5 py-2 text-center text-[0.875rem] font-semibold leading-tight transition disabled:pointer-events-none disabled:opacity-50 [&>svg]:h-[1.3125rem] [&>svg]:w-[1.3125rem] [&>svg]:shrink-0 [&>svg]:[stroke-width:2.1]',
+  /* (Dec 7) a computer: one row of buttons the same size, the icon beside the word — a phone: the icon over the word,
+     big enough for a thumb. The main one blue (a soft glow under it), the others a soft fill — no white boxes */
+  'sm:min-h-12 sm:flex-row sm:gap-2 sm:rounded-[0.8125rem] sm:px-3 sm:py-2 sm:text-[0.9375rem] sm:[&>svg]:h-[1.125rem] sm:[&>svg]:w-[1.125rem]',
+  main ? 'bg-[linear-gradient(180deg,#3060df,#2449c2)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.16),0_1px_2px_rgba(20,40,120,.3),0_8px_18px_-8px_rgba(38,80,207,.7)] hover:brightness-[1.06] active:brightness-95'
+    : 'bg-wash text-ink hover:bg-wash-2 active:bg-wash-3 [&>svg]:text-ink-2')
 export const WinTile = React.forwardRef<HTMLButtonElement, TileProps>(function WinTile({ icon, main, menu, children, className, ...rest }, ref) {
   return (
     <button ref={ref} type="button" data-win-tile={main ? 'main' : ''} {...rest} className={cn(tileCls(main), className)}>
@@ -369,7 +388,7 @@ export const WinTile = React.forwardRef<HTMLButtonElement, TileProps>(function W
 /** the tiles, side by side, each as wide as the next — one alone is a wide button (its icon beside its word) */
 export function WinTiles({ children, className }: { children: React.ReactNode; className?: string }) {
   if (!React.Children.toArray(children).length) return null
-  return <div className={cn('grid grid-flow-col auto-cols-fr gap-2.5 pt-[1.375rem] empty:hidden [&>*:only-child]:min-h-14 [&>*:only-child]:flex-row [&>*:only-child]:text-[0.9375rem] sm:gap-2 sm:pt-4 sm:[&>*:only-child]:min-h-10 sm:[&>*:only-child]:text-[0.875rem]', WIN_SIDE, className)} data-win-actions>{children}</div>
+  return <div className={cn('grid grid-flow-col auto-cols-fr gap-2 pt-5 empty:hidden [&>*:only-child]:min-h-14 [&>*:only-child]:flex-row [&>*:only-child]:text-[0.9375rem] sm:gap-2.5 sm:pt-[1.375rem] sm:[&>*:only-child]:min-h-12', WIN_SIDE, className)} data-win-actions>{children}</div>
 }
 /** (Dec 1) buttons made the old way (a step's work, a window's bottom bar) drawn as the tiles: each as wide as the next,
  *  its icon over its word, the main one (blue) first; a few words that go with them on a line of their own, under them */
@@ -378,19 +397,48 @@ export const TILE_KIDS = cn(
   /* a few small choices that go with them (a PO's days): a row of their own under the tiles */
   '[&>div:not([data-step-foot])]:order-last [&>div:not([data-step-foot])]:flex [&>div:not([data-step-foot])]:basis-full [&>div:not([data-step-foot])]:flex-wrap [&>div:not([data-step-foot])]:justify-center',
   '[&>span]:order-last [&>span]:basis-full [&>span]:px-1 [&>span]:text-center [&>span]:text-[0.8125rem] [&>span]:font-normal [&>span]:text-muted',
-  '[&>button]:m-0 [&>button]:flex [&>button]:h-auto [&>button]:min-h-20 [&>button]:min-w-[5.5rem] [&>button]:flex-1 [&>button]:basis-0 [&>button]:flex-col [&>button]:items-center [&>button]:justify-center [&>button]:gap-2 [&>button]:whitespace-normal [&>button]:rounded-[1.125rem] [&>button]:border-0 [&>button]:bg-pure [&>button]:px-1.5 [&>button]:py-2.5 [&>button]:text-center [&>button]:text-[0.84375rem] [&>button]:font-semibold [&>button]:leading-tight [&>button]:text-ink [&>button]:shadow-[0_1px_2px_rgba(0,0,0,.05)] [&>button:hover]:bg-[#fbfaf8]',
+  '[&>button]:m-0 [&>button]:flex [&>button]:h-auto [&>button]:min-h-[3.875rem] [&>button]:min-w-[5.5rem] [&>button]:flex-1 [&>button]:basis-0 [&>button]:flex-col [&>button]:items-center [&>button]:justify-center [&>button]:gap-1.5 [&>button]:whitespace-normal [&>button]:rounded-[0.9375rem] [&>button]:border-0 [&>button]:bg-wash [&>button]:px-1.5 [&>button]:py-2 [&>button]:text-center [&>button]:text-[0.875rem] [&>button]:font-semibold [&>button]:leading-tight [&>button]:text-ink [&>button]:shadow-none [&>button:hover]:bg-wash-2',
   '[&>button>svg:first-child]:h-[1.375rem] [&>button>svg:first-child]:w-[1.375rem] [&>button>svg:first-child]:shrink-0 [&>button>svg:not(:first-child)]:hidden',
-  '[&>button[data-variant=primary]]:order-first [&>button[data-variant=primary]]:bg-brand-600 [&>button[data-variant=primary]]:text-white [&>button[data-variant=primary]]:shadow-[0_1px_2px_rgba(38,80,207,.25)] [&>button[data-variant=primary]:hover]:bg-brand-700 [&>button[data-variant=primary]:disabled]:bg-brand-200 [&>button[data-variant=primary]:disabled]:shadow-none',
+  '[&>button[data-variant=primary]]:order-first [&>button[data-variant=primary]]:bg-[linear-gradient(180deg,#3060df,#2449c2)] [&>button[data-variant=primary]]:text-white [&>button[data-variant=primary]]:shadow-[inset_0_1px_0_rgba(255,255,255,.16),0_1px_2px_rgba(20,40,120,.3),0_8px_18px_-8px_rgba(38,80,207,.7)] [&>button[data-variant=primary]:hover]:brightness-[1.06] [&>button[data-variant=primary]:disabled]:bg-none [&>button[data-variant=primary]:disabled]:bg-brand-200 [&>button[data-variant=primary]:disabled]:shadow-none',
   '[&>button:only-of-type]:min-h-14 [&>button:only-of-type]:flex-row [&>button:only-of-type]:text-[0.9375rem]',
   /* (Dec 4) a computer: the same row of normal buttons as the tiles */
-  'sm:gap-2 sm:[&>button]:min-h-10 sm:[&>button]:flex-row sm:[&>button]:gap-1.5 sm:[&>button]:rounded-[0.75rem] sm:[&>button]:px-3 sm:[&>button]:py-2 sm:[&>button]:text-[0.875rem] sm:[&>button>svg:first-child]:h-[1.0625rem] sm:[&>button>svg:first-child]:w-[1.0625rem] sm:[&>button:only-of-type]:min-h-10 sm:[&>button:only-of-type]:text-[0.875rem]',
+  'sm:gap-2.5 sm:[&>button]:min-h-12 sm:[&>button]:flex-row sm:[&>button]:gap-2 sm:[&>button]:rounded-[0.8125rem] sm:[&>button]:px-3 sm:[&>button]:py-2 sm:[&>button]:text-[0.9375rem] sm:[&>button>svg:first-child]:h-[1.125rem] sm:[&>button>svg:first-child]:w-[1.125rem] sm:[&>button:only-of-type]:min-h-12 sm:[&>button:only-of-type]:text-[0.9375rem]',
 )
 /** the round white buttons on top: Back, the star, ···, ✕ — the same size as every window's ✕ (a window's own ···
  *  wears it too) */
-export const WIN_ROUND = cn(ROUND_BTN, 'bg-pure text-[#55524b] shadow-[0_1px_2px_rgba(0,0,0,.06)] hover:bg-[#faf9f7] hover:text-ink active:bg-wash')
+export const WIN_ROUND = cn(ROUND_BTN, 'bg-wash text-[#55524b] hover:bg-wash-2 hover:text-ink active:bg-wash-3')
 const ROUND = WIN_ROUND
 
-export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat }: {
+/** (Dec 7) on top of a window: who or where it's about — a Talk to: the person (their circle, Call); a Go to: the place
+ *  (Directions); anything else: what kind it is and its project — in its part's soft color, the same as on Today */
+export type WinBand = {
+  tone: 'talk' | 'go' | 'problem' | 'plain'
+  /** the small word over the name — "Talk to", "Go to", "To do", "Problem" (tap it to put it in another: cat) */
+  label: string
+  /** who or where: "Jose (Jersey)", "15 Blinky" */
+  name?: React.ReactNode
+  /** its circle (a person's) — else its icon in a circle */
+  face?: React.ReactNode
+  icon?: React.ReactNode
+  /** the band says its project: the line under its name doesn't say it again */
+  hasPlace?: boolean
+  /** the one thing to do right there: Call, Directions */
+  action?: { label: string; href: string; icon: React.ReactNode; attr?: string }
+}
+const BAND_BG: Record<WinBand['tone'], string> = {
+  talk: 'bg-[linear-gradient(135deg,#e7eefd_0%,#f3f6fe_100%)]',
+  go: 'bg-[linear-gradient(135deg,#e1f1e7_0%,#f1f8f3_100%)]',
+  problem: 'bg-[linear-gradient(135deg,#fce6e2_0%,#fdf2ef_100%)]',
+  plain: 'bg-[linear-gradient(135deg,#eeeae2_0%,#f5f3ee_100%)]',
+}
+const BAND_TEXT: Record<WinBand['tone'], string> = { talk: 'text-brand-600', go: 'text-[#22844e]', problem: 'text-bad-600', plain: 'text-muted' }
+const BAND_ICON: Record<WinBand['tone'], string> = { talk: 'bg-brand-100 text-brand-700', go: 'bg-[#cbe8d7] text-[#1c6f42]', problem: 'bg-[#f8d4cd] text-bad-700', plain: 'bg-[#e4ded3] text-ink-2' }
+
+export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions }: {
+  /** (Dec 7) who or where it's about, on top — else its kind and its project */
+  band?: WinBand
+  /** (Dec 7) a button of the place it's opened in, beside ··· (the Inbox: Archive) */
+  topActions?: React.ReactNode
   /** what it is: Task, Change order, Waiting on the GC, Getting ready · Installer — its icon, in its own soft color */
   kind?: WinKind
   /** its project */
@@ -490,20 +538,20 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   ) : more
   const hasPlace = !!place && place !== 'Company'
   const details = edit ? ((edit.sub || edit.subOpen) && (
-    <div className="mt-3 text-[0.9375rem] leading-relaxed text-ink-2 sm:mt-2.5 sm:text-[0.875rem]" data-win-sub>
+    <div className="mt-3 text-[0.96875rem] leading-relaxed text-ink-2" data-win-sub>
       <EditText value={edit.sub || ''} onSave={edit.onSub} area label="Details" placeholder="Details" start={!edit.sub && edit.subOpen} onDone={edit.onSubDone} attrs={{ 'data-win-sub-edit': '', ...(edit.sub ? { 'data-task-detail': '' } : {}) }} />
     </div>
-  )) : sub && <p className="mt-3 text-[0.9375rem] leading-relaxed text-ink-2 sm:mt-2.5 sm:text-[0.875rem]" data-win-sub>{sub}</p>
+  )) : sub && <p className="mt-3 text-[0.96875rem] leading-relaxed text-ink-2" data-win-sub>{sub}</p>
   /* (Dec 3) who does it, as a chip: just their circle (a person is their circle — their name for a screen reader) */
   const whoChip = (
     <>
-      {who && <Avatar who={who} size={24} />}
+      {who && <Avatar who={who} size={30} />}
       {who ? <span className="sr-only" data-win-owner>{whoPick?.me === who ? 'You' : PEOPLE[who]?.short || PEOPLE[who]?.name || who}</span>
         : whoText && (typeof whoText === 'string' ? <span data-win-owner>{whoText}</span> : <span className="contents" data-win-owner>{whoText}</span>)}
     </>
   )
-  /* (Dec 3) the facts: one line of chips under its name — who, when (and Needed by), where it stands, repeats, who's
-     watching. Its own lines (a meeting's, a PO's) stay a white list under the buttons */
+  /* (Dec 7) the facts: one soft list right under the buttons, the same order on every window — who does it, when (and
+     Needed by), where it stands, repeats, who's watching, urgent — each name on the left, tap a line to change it */
   const facts = [
     (whoText || whoPick) ? (whoPick
       ? <WhoMenu key="who" pick={whoPick} trigger={<WinRow k="who" label={whoLabel} value={whoChip} tap aria-label={`${whoLabel}${whoName ? `: ${whoName}` : ''} · change it`} title={whoName ? `${whoLabel}: ${whoName}` : whoLabel} data-who-pick />} />
@@ -516,83 +564,117 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
       : <WinRow key="when" k="when" label={stateLabel} tone={tone} value={<span data-win-state>{state}</span>} />) : null,
     afterWhen ? <React.Fragment key="afterWhen">{afterWhen}</React.Fragment> : null,
     statusPick ? <React.Fragment key="statusPick">{statusPick}</React.Fragment> : (status ? (
-      <WinRow key="status" k="status" label="Status" tone={statusTone === 'quiet' || statusTone === 'ok' ? undefined : statusTone} title="Where it stands" value={<span className="min-w-0" data-win-status>{status}</span>} />
+      <WinRow key="status" k="status" label="Status" tone={statusTone === 'quiet' ? undefined : statusTone} title="Where it stands" value={<span className="min-w-0" data-win-status>{status}</span>} />
     ) : null),
     extra ? <WinRow key="extra" k="extra" label="Repeats" value={<span data-win-extra>{extra}</span>} /> : null,
     watch ? (
-      <WatchPop key="watch" pick={watch} align="center" trigger={
+      <WatchPop key="watch" pick={watch} align="start" trigger={
         <WinRow k="watch" label="Watching" tap aria-label="Who’s watching. Add or take off" title="Who’s watching" data-watch-add data-win-watch={watch.current.join(',')}
-          value={<><Eye className="h-4 w-4 text-muted" />{watch.current.length > 0
-            ? <span className="flex items-center -space-x-1.5">{watch.current.map((p) => <span key={p} className="inline-flex rounded-full ring-2 ring-[var(--color-pure)]" data-win-watcher={p}><Avatar who={p} size={22} /><span className="sr-only">{p === watch.me ? 'You' : PEOPLE[p]?.short || p}</span></span>)}</span>
-            : <span>Add someone</span>}</>} />
+          value={<span className="flex items-center gap-1.5">{watch.current.map((p) => <span key={p} className="inline-flex rounded-full" data-win-watcher={p}><Avatar who={p} size={30} /><span className="sr-only">{p === watch.me ? 'You' : PEOPLE[p]?.short || p}</span></span>)}
+            <span className="inline-flex h-[1.875rem] w-[1.875rem] items-center justify-center rounded-full border-[1.5px] border-dashed border-[#c9c1b4] text-muted" aria-hidden><Plus className="h-3.5 w-3.5" strokeWidth={2.4} /></span>
+            {!watch.current.length && <span className="sr-only">Add someone</span>}</span>} />
       } />
     ) : null,
+    /* (Dec 7) urgent: a switch on the list — on: on top of its person's Today, in bold */
+    urgent ? (
+      <button key="urgent" type="button" role="switch" aria-checked={urgent.on} onClick={urgent.toggle} title={urgent.on ? 'Urgent: on top of Today, in bold. Tap to take it off' : 'Make it urgent: on top of Today, in bold'} className={cn(PROP_LINE, 'transition-colors hover:bg-black/[.025]')} data-win-line="urgent" data-win-urgent={urgent.on ? '1' : '0'}>
+        <span className={PROP_NAME}>Urgent</span>
+        <span className={cn('min-w-0 flex-1 text-[1rem] font-semibold', urgent.on ? 'text-bad-600' : 'text-faint')}>{urgent.on ? 'On top of Today' : ''}</span>
+        <span className={cn('relative inline-flex h-7 w-[2.875rem] shrink-0 rounded-full transition-colors', urgent.on ? 'bg-bad-600' : 'bg-[#dcd5c9]')} aria-hidden><span className={cn('absolute top-[0.1875rem] h-[1.375rem] w-[1.375rem] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,.2)] transition-all', urgent.on ? 'left-[1.3125rem]' : 'left-[0.1875rem]')} /></span>
+      </button>
+    ) : null,
   ].filter(Boolean)
-  /* the white list: a window's own lines (a meeting's) */
+  /* the window's own lines (a meeting's, a PO's) */
   const list = [
     chips || rows ? <React.Fragment key="rows">{chips || rows}</React.Fragment> : null,
   ].filter(Boolean)
+  /* (Dec 7) who or where it's about, on top: the band — a to-do says it itself (the person, Call; the place,
+     Directions); anything else: its kind and its project */
+  const docked = !!win?.docked
+  const catLabel = cat?.label || kind?.label
+  const b0: WinBand | undefined = band || (catLabel ? { tone: /problem/i.test(catLabel) ? 'problem' : 'plain', label: catLabel, name: hasPlace ? place : undefined, icon: kind?.icon, hasPlace } : undefined)
+  /* a band that would only say its name again (no one, no place, nothing to pick): none — never the same words twice */
+  const same = (x: string, y: React.ReactNode) => typeof y === 'string' && x.trim().toLowerCase() === y.trim().toLowerCase()
+  const b = b0 && !b0.name && !b0.face && !b0.action && !(cat?.onPick && cat.options?.length) && same(b0.label, title) ? undefined : b0
+  const showPlace = hasPlace && !b?.hasPlace
+  const labelEl = b ? (cat?.onPick && cat.options?.length ? (
+    <Menu align="start" width={290} trigger={<button type="button" className={cn('-ml-1.5 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[0.8125rem] font-semibold transition hover:bg-black/[.05]', BAND_TEXT[b.tone])} aria-label={`${b.label}. Put it in another kind`} data-win-cat={cat.current || cat.label}>{b.label}<ChevronDown className="h-3.5 w-3.5" strokeWidth={2.4} /></button>}>
+      {cat.options.map((o) => <MenuItem key={o.key} checked={o.key === cat.current} hint={o.hint} onSelect={() => cat.onPick!(o.key)} data-win-cat-pick={o.key}>{o.label}</MenuItem>)}
+    </Menu>
+  ) : <span className={cn('inline-block text-[0.8125rem] font-semibold', BAND_TEXT[b.tone])} data-win-cat={cat?.current || b.label}>{b.label}</span>) : null
+  const bandEl = b ? (
+    <div className={cn('flex min-w-0 flex-1 items-center gap-3.5 rounded-[1.125rem] py-3 pl-3.5 pr-3 max-sm:gap-3', BAND_BG[b.tone])} data-win-band={b.tone}>
+      {b.face || <span className={cn('inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full [&>svg]:h-[1.375rem] [&>svg]:w-[1.375rem]', BAND_ICON[b.tone])} aria-hidden>{b.icon || <CircleDot />}</span>}
+      <div className="min-w-0 flex-1">
+        <div className="flex">{labelEl}</div>
+        {b.name && <div className="break-words text-[1.0625rem] font-semibold leading-snug text-ink" data-win-band-name>{b.name}</div>}
+      </div>
+      {b.action && (
+        <a href={b.action.href} target={/^https?:/.test(b.action.href) ? '_blank' : undefined} rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+          className={cn('inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-pure px-4 text-[0.9375rem] font-semibold shadow-[0_1px_2px_rgba(28,27,24,.08),0_0_0_1px_rgba(28,27,24,.05)] transition hover:shadow-[0_2px_6px_rgba(28,27,24,.12),0_0_0_1px_rgba(28,27,24,.06)] [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]', BAND_TEXT[b.tone])}
+          {...(b.action.attr ? { [b.action.attr]: '' } : {})} data-win-band-act>{b.action.icon}{b.action.label}</a>
+      )}
+    </div>
+  ) : null
+  const backBtn = (onBack || win?.back) ? <button type="button" onClick={onBack || win?.close} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button> : null
+  const closeBtn = win && !win.back && !docked ? <button type="button" onClick={win.close} aria-label="Close" title="Close (Esc)" data-close className={ROUND}><X strokeWidth={2.1} /></button> : null
+  /* the round buttons on top only when there's Back or ✕ — docked beside its list, ··· sits next to the band */
+  const bar = !!(backBtn || closeBtn)
   return (
     <div className="relative isolate" data-win-head {...attrs}>
-      {/* (Dec 2) the round buttons on top, always in reach, the same on every window: Back on the left (only when there's
-          somewhere to go back to); the star, ··· and ✕ on the right — the ✕ where every window has it */}
-      {/* on the sheet's own gray: what scrolls up goes under it, never under the buttons */}
-      <div className="sticky top-0 z-20 flex items-center gap-2 bg-sheet px-[1.125rem] pb-2 pt-3.5 max-sm:px-4 max-sm:pt-4" data-win-bar>
-        {(onBack || win?.back) && <button type="button" onClick={onBack || win?.close} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button>}
-        {/* (Dec 3) Urgent on the left (the one way to put something on top — red and bold when it's on), ··· and ✕ on
-            the right */}
-        {urgent && (
-          <button type="button" onClick={urgent.toggle} aria-pressed={urgent.on} title={urgent.on ? 'Urgent: on top of Today, in bold. Tap to take it off' : 'Make it urgent: on top of Today, in bold'} data-win-urgent={urgent.on ? '1' : '0'}
-            className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[0.8125rem] font-semibold transition [&>svg]:h-4 [&>svg]:w-4', urgent.on ? 'bg-bad-600 text-white shadow-[0_1px_2px_rgba(180,35,24,.3)] hover:bg-bad-700' : 'bg-pure text-ink-2 shadow-[0_1px_2px_rgba(0,0,0,.06)] hover:text-ink')}>
-            <Flag fill={urgent.on ? 'currentColor' : 'none'} />Urgent
-          </button>
-        )}
-        <span className="ml-auto flex items-center gap-2">
-          {menu}
-          {win && !win.back && <button type="button" onClick={win.close} aria-label="Close" title="Close (Esc)" data-close className={ROUND}><X strokeWidth={2.1} /></button>}
-        </span>
-      </div>
-      {/* its name, its project and who it's from. (Dec 4) On the left, every line starting at the same place as the buttons
-          and the notes under them — never in the middle, where each line starts somewhere else. (Dec 2) No colored icon */}
-      <div className="px-[1.125rem] text-left max-sm:px-4" data-win-hero>
+      {bar && (
+        <div className="sticky top-0 z-20 flex items-center gap-2 bg-white px-[1.375rem] pb-2 pt-3.5 max-sm:px-4 max-sm:pt-4" data-win-bar>
+          {backBtn}
+          <span className="ml-auto flex items-center gap-2">
+            {topActions}
+            {menu}
+            {closeBtn}
+          </span>
+        </div>
+      )}
+      <div className={cn('px-[1.375rem] text-left max-sm:px-4', bar ? 'pt-1.5' : 'pt-5')} data-win-hero>
         {kind && <span className="sr-only" data-win-kind>{kind.label}</span>}
-        {/* (Dec 3) what kind of thing it is, small, over its name — tap it to put it in another */}
-        {cat && (cat.onPick && cat.options?.length ? (
-          <Menu align="start" width={290} trigger={<button type="button" className="-ml-2.5 mb-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.8125rem] font-semibold text-muted transition hover:bg-wash-2 hover:text-ink" aria-label={`${cat.label}. Put it in another kind`} data-win-cat={cat.current || cat.label}>{cat.label}<ChevronDown className="h-3.5 w-3.5" /></button>}>
-            {cat.options.map((o) => <MenuItem key={o.key} checked={o.key === cat.current} hint={o.hint} onSelect={() => cat.onPick!(o.key)} data-win-cat-pick={o.key}>{o.label}</MenuItem>)}
-          </Menu>
-        ) : <span className="mb-1 inline-block text-[0.8125rem] font-semibold text-muted" data-win-cat={cat.current || cat.label}>{cat.label}</span>)}
-        <h2 className={cn(WIN_TITLE, 'mt-1 sm:text-[1.25rem] sm:leading-[1.25] sm:tracking-[-0.012em]')} data-win-title>
+        {(bandEl || (!bar && (menu || topActions))) && (
+          <div className="flex items-center gap-2.5" data-win-band-row>
+            {bandEl || <span className="flex-1" />}
+            {!bar && topActions}
+            {!bar && menu}
+          </div>
+        )}
+        {/* the thing to do, big */}
+        <h2 className={cn('font-display text-[1.5rem] font-semibold leading-[1.2] tracking-[-0.02em] text-ink', bandEl ? 'mt-5' : 'mt-1', docked ? 'sm:text-[1.625rem]' : 'sm:text-[1.375rem]')} data-win-title>
           {edit ? <EditText value={edit.title} onSave={edit.onTitle} label="What to do" attrs={{ 'data-win-title-edit': '' }} /> : title}
         </h2>
-        {(hasPlace || byline || where) && (
-          <p className="mt-1.5 text-[0.9375rem] leading-snug text-[#8a867e] sm:mt-1 sm:text-[0.875rem]" data-win-subline>
-            {hasPlace && (onPlace
-              ? <button type="button" onClick={onPlace} className="font-semibold text-ink-2 transition hover:text-brand-700" data-win-place data-win-project aria-label="Open the project">{place}</button>
-              : <b className="font-semibold text-ink-2" data-win-place data-win-project>{place}</b>)}
-            {/* (Dec 3) where on it — after the project, not a line of its own */}
-            {where && <>{hasPlace && <span aria-hidden> · </span>}<span data-win-where>{where}</span></>}
-            {(hasPlace || where) && byline && <span aria-hidden> · </span>}
-            {byline && <span data-win-byline>{byline}</span>}
+        {(showPlace || byline || where) && (
+          /* one line of words that wraps like a sentence — a dot never left alone at the end of a line */
+          <p className="mt-2 text-[0.9375rem] font-medium leading-snug text-ink-2" data-win-subline>
+            {showPlace && <Building2 className="mr-1.5 inline h-4 w-4 align-[-0.1875rem] text-muted" aria-hidden />}
+            {showPlace && (onPlace
+              ? <button type="button" onClick={onPlace} className="inline rounded-sm text-left underline-offset-[0.1875rem] transition hover:text-brand-700 hover:underline" data-win-place data-win-project aria-label="Open the project">{place}</button>
+              : <span data-win-place data-win-project>{place}</span>)}
+            {where && <>{showPlace && <span className="text-faint" aria-hidden>{'\u00a0· '}</span>}<span className="font-normal text-muted" data-win-where>{where}</span></>}
+            {(showPlace || where) && byline && <span className="text-faint" aria-hidden>{'\u00a0· '}</span>}
+            {byline && <span className="font-normal text-muted" data-win-byline>{byline}</span>}
           </p>
         )}
-        {/* (Dec 3) who, when, where it stands, watching — one line of small chips, each tapped to change it */}
-        {facts.length > 0 && <AsChip.Provider value={true}><div className="mt-3.5 flex flex-wrap items-center justify-start gap-1.5 sm:mt-3" data-win-facts data-win-who data-win-props>{facts}</div></AsChip.Provider>}
         {details}
-        {/* (Dec 2) what's wrong: one quiet red line under its name — not a red box */}
+        {/* what's wrong: one quiet red line under its name — not a red box */}
         {problem && (
-          <p className="mt-2.5 flex items-start gap-1.5 text-[0.9375rem] font-medium leading-snug text-bad-600 sm:text-[0.875rem]" data-win-problem>
+          <p className="mt-2.5 flex items-start gap-1.5 text-[0.9375rem] font-medium leading-snug text-bad-600" data-win-problem>
             <CircleAlert className="mt-[0.1875rem] h-4 w-4 shrink-0" />
             <span className="min-w-0">{problem}</span>
           </p>
         )}
       </div>
+      {/* what can be done next: right under its name — the main one blue */}
       {actions ? <WinTiles>{actions}</WinTiles>
-        /* the window's buttons made the old way (its bottom bar): the same tiles, in the same place */
-        : win?.foot ? <div className={cn(TILE_KIDS, WIN_SIDE, 'pt-[1.375rem] sm:pt-4')} data-win-actions data-modal-footer>{win.foot}</div> : null}
+        /* the window's buttons made the old way (its bottom bar): the same buttons, in the same place */
+        : win?.foot ? <div className={cn(TILE_KIDS, WIN_SIDE, 'pt-5 sm:pt-[1.375rem]')} data-win-actions data-modal-footer>{win.foot}</div> : null}
+      {/* who, when, where it stands, watching, urgent: one soft list, the names on the left */}
+      {facts.length > 0 && <AsChip.Provider value="prop"><div className={cn(WIN_CARD, WIN_SIDE, 'mt-5 sm:mt-[1.375rem]')} data-win-facts data-win-who data-win-props>{facts}</div></AsChip.Provider>}
       {/* lines of its own (a PO, a bill): each with its name on the left */}
-      {lines && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-[1.375rem] sm:mt-4 [&>*+*]:before:left-4')} data-win-lines>{lines}</div>}
-      {list.length > 0 && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-[1.375rem] sm:mt-4')} data-win-own-lines>{list}</div>}
+      {lines && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-5 sm:mt-[1.375rem]')} data-win-lines>{lines}</div>}
+      {list.length > 0 && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-5 sm:mt-[1.375rem]')} data-win-own-lines>{list}</div>}
     </div>
   )
 }

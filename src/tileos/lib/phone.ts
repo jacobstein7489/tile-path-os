@@ -17,3 +17,5 @@ export function useMedia(q: string) {
 export const usePhone = () => useMedia('(max-width: 767.98px)')
 /** a phone held upright — the same width as the max-sm: styles */
 export const useSmall = () => useMedia('(max-width: 639.98px)')
+/** (Dec 7) a computer's screen — wide enough for a list and what's opened from it side by side (the lg: styles) */
+export const useWide = () => useMedia('(min-width: 1024px)')

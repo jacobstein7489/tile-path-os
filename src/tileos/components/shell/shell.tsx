@@ -379,8 +379,9 @@ export function TopBar() {
         <Logo size={30} />
       </button>
       <span className="font-display ml-1 min-w-0 flex-1 truncate text-[1.0625rem] font-semibold text-ink">{title}</span>
-      {/* Today has its search in the line with All jobs and Mine (it finds everything else too) — not up here as well */}
-      {!['today', 'tasks'].includes(route.page) && (
+      {/* Today has its search in the line with All jobs and Mine (it finds everything else too) — not up here as well. The
+          Inbox has its own, right under this bar: one search box on the screen, never two */}
+      {!['today', 'tasks', 'inbox'].includes(route.page) && (
         <button onClick={() => setPalette(true)} aria-label="Search" data-phone-search className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line bg-pure px-3 text-[0.875rem] font-medium text-ink-2 hover:border-[#bdb6aa]">
           <Search className="h-4 w-4" />
           Search

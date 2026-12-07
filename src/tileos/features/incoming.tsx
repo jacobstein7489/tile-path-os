@@ -8,6 +8,7 @@
 import * as React from 'react'
 import { ChevronRight, CalendarDays, BellRing, AlarmClock, ChevronDown, HardHat, ClipboardList, Megaphone, Repeat, MessageSquare, Inbox } from 'lucide-react'
 import { useStore, meOf, NOW, type Store } from '@/tileos/store'
+import { windowsOver } from '@/tileos/lib/dock'
 import { Button, Avatar } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
@@ -137,7 +138,7 @@ export function IncomingWatcher() {
       const later = readLater(s)
       const due = dueNow(s).keys.filter((x) => !((later[x] || 0) > Date.now()))
       const fresh = [...now, ...due].filter((x) => !seen!.includes(x))
-      if (!fresh.length || s.modals.length) return
+      if (!fresh.length || windowsOver(s.modals)) return
       s.open({ t: 'incoming', keys: fresh })
     }
     check()
@@ -145,7 +146,7 @@ export function IncomingWatcher() {
     const every = setInterval(check, 30 * 1000)
     const back = () => { if (document.visibilityState === 'visible') setTimeout(check, 600) }
     document.addEventListener('visibilitychange', back)
-    const off = useStore.subscribe((s, prev) => { if (s.tasks !== prev.tasks || s.events !== prev.events || s.stepRecs !== prev.stepRecs || s.notices !== prev.notices || s.role !== prev.role || (prev.modals.length && !s.modals.length)) check() })
+    const off = useStore.subscribe((s, prev) => { if (s.tasks !== prev.tasks || s.events !== prev.events || s.stepRecs !== prev.stepRecs || s.notices !== prev.notices || s.role !== prev.role || (windowsOver(prev.modals) && !windowsOver(s.modals))) check() })
     return () => { clearInterval(every); document.removeEventListener('visibilitychange', back); off() }
   }, [])
   return null

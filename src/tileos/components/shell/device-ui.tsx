@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { RefreshCw, WifiOff } from 'lucide-react'
 import { useStore } from '@/tileos/store'
+import { windowsOver } from '@/tileos/lib/dock'
 import { REAL, useSaveStatus, OFFLINE_WORDS } from '@/tileos/lib/save'
 import { showPop } from '@/tileos/lib/pop'
 import { cn } from '@/tileos/lib/utils'
@@ -82,7 +83,7 @@ export function PullToRefresh() {
       return false
     }
     const down = (e: TouchEvent) => {
-      if (busy || e.touches.length !== 1 || window.scrollY > 0 || useStore.getState().modals.length || scrolledParent(e.target)) { start.current = null; return }
+      if (busy || e.touches.length !== 1 || window.scrollY > 0 || windowsOver(useStore.getState().modals) || scrolledParent(e.target)) { start.current = null; return }
       start.current = e.touches[0].clientY
     }
     const move = (e: TouchEvent) => {

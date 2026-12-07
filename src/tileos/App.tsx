@@ -10,7 +10,7 @@ import { REAL, awayFromMe, backToMe, leaveSample } from '@/tileos/lib/save'
 import { roleDef, seesUpcoming } from '@/tileos/data/model'
 import { Sidebar, TopBar, BottomNav, CommandPalette, DesktopTopBar, AppBadge, UpdatePill } from '@/tileos/components/shell/shell'
 import { ReadingBar } from '@/tileos/features/readcard'
-import { TipProvider } from '@/tileos/components/ui/overlay'
+import { TipProvider, DockedCtx, OverDockCtx } from '@/tileos/components/ui/overlay'
 import { Safe } from '@/tileos/components/ui/safe'
 import { Button } from '@/tileos/components/ui/core'
 import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, CrewWatcher, JobPickModal, NobodyModal, TheirList, NobodyLine, theirToday } from '@/tileos/features/mytasks'
@@ -119,7 +119,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
       const t = useStore.getState().tasks.find((x) => x.id === m.id)
       const [jobId, k] = (t?.step || '').split(':')
       if (t && jobId && jobId !== '*' && k && useStore.getState().jobs[jobId]) return <StepModal jobId={jobId} k={k} level={level} />
-      return <TaskModal id={m.id} level={level} call={!!m.call} ordered={!!m.ordered} follow={!!m.follow} cal={m.cal} />
+      return <TaskModal id={m.id} level={level} call={!!m.call} ordered={!!m.ordered} follow={!!m.follow} cal={m.cal} reply={m.reply} inbox={m.inbox} />
     }
     case 'step': return <StepModal jobId={m.jobId} k={m.k} level={level} />
     case 'new': return <NewPickerModal jobId={m.jobId} level={level} />
@@ -206,7 +206,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'scopetalk': return <ScopeTalkModal jobId={m.jobId} room={m.room} level={level} />
     case 'surface': return <SurfaceModal jobId={m.jobId} room={m.room} surface={m.surface} level={level} />
     case 'tile': return <TileModal jobId={m.jobId} tag={m.tag} room={m.room} surface={m.surface} level={level} />
-    case 'daily': return <DailyModal jobId={m.jobId} room={m.room} level={level} />
+    case 'daily': return <DailyModal jobId={m.jobId} room={m.room} day={m.day} level={level} />
     case 'media': return <MediaModal items={m.items} index={m.index} level={level} />
     case 'file': return <FileModal id={m.id} back={m.back} rename={m.rename} level={level} />
     case 'sitechange': return <SiteChangeModal jobId={m.jobId} room={m.room} surface={m.surface} level={level} />
@@ -252,7 +252,8 @@ function ModalHost() {
       {/* a window that can't be drawn doesn't open; the page under it stays as it was */}
       {modals.map((m, i) => (
         <Safe key={[i, m.t, m.id || m.jobId || m.taskId || m.matId || '', m.tab || '', m.room || '', m.view || '', m.surface || '', m.tag || ''].join(':')} name={`Window ${m.t}`}>
-          <ModalSwitch m={m} level={i} />
+          {/* (Dec 7) one opened from a list with its window beside it is drawn there (overlay's Modal) */}
+          <DockedCtx.Provider value={!!m.dock}><OverDockCtx.Provider value={i > 0 && modals.slice(0, i).every((x) => x.dock)}><ModalSwitch m={m} level={i} /></OverDockCtx.Provider></DockedCtx.Provider>
         </Safe>
       ))}
     </>

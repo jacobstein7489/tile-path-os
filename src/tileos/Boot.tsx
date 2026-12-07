@@ -6,6 +6,7 @@ import { supabase } from '@/integrations/supabase/client'
 import App from './App'
 import { REAL, wantsSampleLook } from './lib/save'
 import { useStore } from './store'
+import { windowsOver, dockBusy } from '@/tileos/lib/dock'
 import { startCloud, startSample, stopCloud, hasCopy, isOffline, allSaved, settle, type CloudProblem } from './lib/cloud'
 import { keepAppOnDevice, lockZoom, watchForNewVersion, onBeforeMove } from './lib/device'
 import { useReading } from './lib/reading'
@@ -259,7 +260,8 @@ export default function Boot() {
       if (k === 'problem' || k === 'waiting') return true
       if (k === 'loading') return !(ARRIVED || DIRECT || LINK.access)
       if (k !== 'ready') return false
-      return useStore.getState().modals.length === 0 && allSaved() && !Object.values(useReading.getState().by).some((r) => !r.failed)
+      /* (Dec 7) a window beside its list (a computer's Today) is part of the page — unless a note is being written in it */
+      return windowsOver(useStore.getState().modals) === 0 && !dockBusy() && allSaved() && !Object.values(useReading.getState().by).some((r) => !r.failed)
     })
   }, [])
   React.useEffect(() => {

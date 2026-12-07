@@ -8,6 +8,7 @@ import { REAL } from './save'
 import { onDevice } from './device'
 import { TODAY, daysBetween } from './today'
 import { meOf, useStore } from '@/tileos/store'
+import { windowsOver } from '@/tileos/lib/dock'
 
 export type NotifyState =
   /** on for this device */ | 'on'
@@ -156,7 +157,7 @@ export async function offerNotify(at?: string) {
   /* once the window it was set in is closed (a minute at most) */
   const show = (tries = 0) => {
     const s = useStore.getState()
-    if (s.modals.length) { if (tries < 40) setTimeout(() => show(tries + 1), 1500); return }
+    if (windowsOver(s.modals)) { if (tries < 40) setTimeout(() => show(tries + 1), 1500); return }
     put(ASKED_KEY, TODAY)
     s.open({ t: 'notify', at })
   }

@@ -820,6 +820,8 @@ export function verifyPunch(taskId: string, ok: boolean) {
 }
 
 export interface DailyInput {
+  /** (Dec 7) a day that was missed, sent late: the update is that day's */
+  day?: string
   who: PersonKey
   workers?: number
   rooms: { room: string; items: { surface: string; to: number }[]; media: Media[]; note?: string }[]
@@ -873,7 +875,9 @@ export function sendDailyUpdate(jobId: string, d: DailyInput) {
     if (!s.diary[jobId]) s.diary[jobId] = []
     const issues = [d.blocked ? 'Something is blocking tomorrow' : '', d.shortage ? 'Short on material' : '', d.change ? 'Change asked on site' : ''].filter(Boolean)
     const entryId = 'd' + Date.now()
-    s.diary[jobId].unshift({ id: entryId, date: NOW, day: dayShort(TODAY), who: d.who, workers: d.workers, rooms: entryRooms, issues, tomorrow: d.tomorrow, gc: d.gc, note: d.note, time: clockNow(), by: meOf(s.role) })
+    /* (Dec 7) a missed day's, sent late: dated that day (it's that day's on the room diaries, and it's sent) */
+    const late = d.day && d.day !== TODAY ? d.day : undefined
+    s.diary[jobId].unshift({ id: entryId, date: late ? md(late) : NOW, day: dayShort(late || TODAY), who: d.who, workers: d.workers, rooms: entryRooms, issues, tomorrow: d.tomorrow, gc: d.gc, note: d.note, time: clockNow(), by: meOf(s.role) })
     addHist(s, jobId, {
       who: d.who, kind: 'field',
       title: `Daily update · ${moved ? `${moved} surface${moved > 1 ? 's' : ''} moved${finished ? `, ${finished} finished` : ''}` : 'no tile progress'}${media ? ` · ${media} photo${media > 1 ? 's' : ''}/video${media > 1 ? 's' : ''}` : ''}`,
@@ -882,7 +886,7 @@ export function sendDailyUpdate(jobId: string, d: DailyInput) {
     if (d.gc) addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: 'Progress report sent to the GC', detail: `${j?.name} · ${j?.pct ?? 0}% installed · ${media} photos` })
     if (d.blocked) newTask(s, { jobId, title: 'Tomorrow is blocked. Reported in the daily update', type: 'Field', owner: 'ys', for: ['site', 'pm'], state: 'now', due: 'Today', tone: 'bad', where: touched.join(', ') || undefined })
     if (d.shortage) newTask(s, { jobId, title: 'Material short. Reported in the daily update', type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: 'Today', tone: 'warn' })
-    s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent today’s update · ${j?.name}${moved ? ` · ${moved} surfaces moved` : ''}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' }, by: meOf(s.role), entry: entryId })
+    s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent ${late ? `${md(late)}’s` : 'today’s'} update · ${j?.name}${moved ? ` · ${moved} surfaces moved` : ''}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' }, by: meOf(s.role), entry: entryId })
   }, d.gc ? 'Update sent. The room diaries, the office and the GC have it' : 'Update sent. The room diaries and the office have it')
 }
 

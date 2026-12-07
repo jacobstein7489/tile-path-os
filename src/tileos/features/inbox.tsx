@@ -17,12 +17,15 @@ import { useStore, meOf } from '@/tileos/store'
 import { Avatar, Button } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuLabel, MenuSep, RightMenu } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
-import { NOW, TODAY, addDays, md } from '@/tileos/lib/today'
+import { NOW, TODAY, addDays, md, isoFromLabel } from '@/tileos/lib/today'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { roomPct } from '@/tileos/data/jobs'
 import type { Notice } from '@/tileos/data/work'
 import type { DiaryEntry } from '@/tileos/data/field'
 import { Thread, msgGist, lastAt, ConvoHead, ProjectFace, noticeTime, noticeDay } from './messages'
+import { useWide } from '@/tileos/lib/phone'
+import { listDockProps, setDockHost, touchedList } from '@/tileos/lib/dock'
+import { dayLongFull } from '@/tileos/lib/today'
 import { movedOn, MovedLine, DayPhotos } from './job/progress-tab'
 import { ProgBar, PROG_WORD, ROOM_BAND, ROOM_GRAY, ROOM_NAME, BAR_BTN } from './job/kit'
 import { Avatar as Face0 } from '@/tileos/components/ui/core'
@@ -80,16 +83,18 @@ export function readNotice(n: Notice, job?: string): NoticeRead {
   const cut = (x?: string) => (x && job ? x.replace(new RegExp(`\\s+(?:at|to|·)\\s+${esc(job)}$`, 'i'), '') : x)?.trim()
   const r = (kind: NoticeRead['kind'], name: string, verb: string, what?: string, extra?: string): NoticeRead => ({ kind, name: name.trim(), who: n.by || personNamed(name), verb, what: cut(what), extra })
   let m: RegExpMatchArray | null
-  if ((m = t.match(/^Done · (.+?)(?: · “(.+)”)? · ([^·]+)$/))) return r('todo', m[3], 'finished', m[1], m[2])
+  /* (Dec 7) "Yaakov completed a to-do" — not "finished" */
+  if ((m = t.match(/^Done · (.+?)(?: · “(.+)”)? · ([^·]+)$/))) return r('todo', m[3], 'completed a to-do', m[1], m[2])
   if ((m = t.match(/^Dropped off · (.+?) · ([^·]+)$/))) return r('material', m[2], 'dropped off', m[1])
   if ((m = t.match(/^On the way · (.+?) · ([^·]+)$/))) return r('material', m[2], 'is on the way with', m[1])
-  if ((m = t.match(/^(.+?) sent (?:\S+’s|the daily) update(?: · (.+?))?(?: · (\d+) surfaces moved)?$/))) return { ...r('daily', m[1], 'sent the daily update'), extra: m[3] ? `${m[3]} ${+m[3] === 1 ? 'wall or floor' : 'walls and floors'} moved` : undefined }
+  /* (Dec 7) a missed day's, sent late: "sent Dec 3’s update" — said with its day */
+  if ((m = t.match(/^(.+?) sent ([A-Z][a-z]{2} \d{1,2}’s|\S+’s|the daily) update(?: · (.+?))?(?: · (\d+) surfaces moved)?$/))) return { ...r('daily', m[1], 'sent the daily update'), extra: m[4] ? `${m[4]} ${+m[4] === 1 ? 'wall or floor' : 'walls and floors'} moved` : undefined, day: /^[A-Z][a-z]{2} \d/.test(m[2]) ? m[2].replace(/’s$/, '') : undefined }
   if ((m = t.match(/^Crews (.+?), from ([^:]+): (.*?) · (\d+) people$/))) {
     const crews = m[3].split(' · ').map((x) => x.match(/^(.*\S)\s+(\d+)$/)).filter((x): x is RegExpMatchArray => !!x).map((x) => ({ job: x[1], n: +x[2] }))
-    return { ...r('crews', m[2], `sent the crews for ${m[1].toLowerCase()}`), crews, people: +m[4], day: m[1].toLowerCase() }
+    return { ...r('crews', m[2], 'sent the crew list'), crews, people: +m[4], day: m[1].toLowerCase() }
   }
   if ((m = t.match(/^(New|Urgent) from ([^:]+): (.+)$/))) return r('todo', m[2], m[1] === 'Urgent' ? 'gave you an urgent to-do' : 'gave you a to-do', m[3])
-  if ((m = t.match(/^Note from ([^:]+): (.+?) · (.+)$/))) return r('todo', m[1], 'wrote a note', m[2], m[3])
+  if ((m = t.match(/^Note from ([^:]+): (.+?) · (.+)$/))) return r('todo', m[1], 'wrote on a to-do', m[2], m[3])
   if ((m = t.match(/^(.+?) reminded you: (.+)$/))) return r('todo', m[1], 'reminded you', m[2])
   if ((m = t.match(/^Deleted · (.+?) · by (.+)$/))) return r('todo', m[2], 'deleted a to-do', m[1])
   if ((m = t.match(/^(.+?) needs you to pick up (.+)$/))) return r('material', m[1], 'needs you to pick up', m[2])
@@ -99,25 +104,42 @@ export function readNotice(n: Notice, job?: string): NoticeRead {
 /** the one short line under an update's name in the list: who, and what */
 export function summaryOf(n: Notice, v: NoticeRead): string {
   if (!v.name) return n.text
-  if (v.kind === 'daily') return `${v.name} sent the daily update${v.extra ? ` · ${v.extra}` : ''}`
-  if (v.kind === 'crews') return `${v.name}: the crews for ${v.day} · ${v.crews?.length || 0} ${(v.crews?.length || 0) === 1 ? 'project' : 'projects'}, ${v.people} people`
-  if (v.verb === 'wrote a note') return `${v.name} on ${v.what}: ${v.extra}`
+  if (v.kind === 'daily') return `${v.name} sent the daily update${v.day ? ` for ${v.day}` : ''}${v.extra ? ` · ${v.extra}` : ''}`
+  if (v.kind === 'crews') return `${v.name} sent the crew list for ${v.day} · ${v.crews?.length || 0} ${(v.crews?.length || 0) === 1 ? 'project' : 'projects'}, ${v.people} people`
+  if (v.verb === 'wrote on a to-do') return `${v.name} on ${v.what}: ${v.extra}`
   return `${v.name} ${v.verb.replace(/ with$/, '')}: ${v.what}`
 }
-/** when, in the list: today its time ("3:40 PM"), yesterday, then the day ("Nov 24") */
+/** (Dec 7) the three lines of every line in the inbox, said plainly: who did what ("Yaakov completed a to-do"), what
+ *  it's about (the to-do, the project), and the rest (what he wrote, where, how much moved) */
+export function linesOf(n: Notice, v: NoticeRead, job?: string): { a: string; b: string; c: string } {
+  if (!v.name) return { a: n.text, b: job || '', c: '' }
+  const said = v.extra ? `“${v.extra}”` : ''
+  if (v.kind === 'daily') return { a: `${v.name} sent the daily update${v.day ? ` for ${v.day}` : ''}`, b: job || '', c: v.extra || '' }
+  if (v.kind === 'crews') return { a: `${v.name} sent the crew list`, b: v.day ? `For ${v.day}` : '', c: `${v.crews?.length || 0} ${(v.crews?.length || 0) === 1 ? 'project' : 'projects'} · ${v.people || 0} people` }
+  if (v.kind === 'material') return { a: `${v.name} ${v.verb.replace(/ with$/, '')}`, b: v.what || '', c: [job, v.extra].filter(Boolean).join(' · ') }
+  if (v.verb === 'wrote on a to-do') return { a: `${v.name} wrote on a to-do`, b: v.what || '', c: said }
+  return { a: `${v.name} ${v.verb}`, b: v.what || '', c: said || job || '' }
+}
+const clockOf = (min: number) => `${((Math.floor(min / 60) + 11) % 12) + 1}:${String(min % 60).padStart(2, '0')} ${min >= 720 ? 'PM' : 'AM'}`
+/** (Dec 7) when, on every line: its time — today and yesterday just the time (the day is over them), this week the day
+ *  and the time ("Fri 4:15 PM"), before that the date and the time */
+export function whenAt(iso: string, min?: number): string {
+  const hm = min !== undefined ? clockOf(min) : ''
+  if (iso === TODAY) return hm || 'Today'
+  if (iso === addDays(TODAY, -1)) return hm || 'Yesterday'
+  if (iso >= addDays(TODAY, -6)) return `${dayLongFull(iso).slice(0, 3)} ${hm}`.trim()
+  return hm ? `${md(iso)}, ${hm}` : md(iso)
+}
 function whenOf(n: Notice): string {
   const d = noticeDay(n)
-  const hm = d.min !== undefined ? `${((Math.floor(d.min / 60) + 11) % 12) + 1}:${String(d.min % 60).padStart(2, '0')} ${d.min >= 720 ? 'PM' : 'AM'}` : ''
-  if (d.iso === TODAY) return hm || (/ago|:\d\d/.test(n.when) ? n.when : 'Today')
-  if (d.iso === addDays(TODAY, -1)) return 'Yesterday'
-  return md(d.iso)
+  return whenAt(d.iso, d.min)
 }
-/** when, whole — on top of an open update: "Today, 3:40 PM", "Tue, Nov 24" */
+/** when, whole — on top of an open update: "Today, 3:40 PM", "Yesterday, 4:15 PM", "Tue, Nov 24, 9:02 AM" */
 function whenFull(n: Notice): string {
   const d = noticeDay(n)
-  const w = whenOf(n)
-  if (d.iso === TODAY) return /AM|PM/.test(w) ? `Today, ${w}` : w
-  return d.iso === addDays(TODAY, -1) ? 'Yesterday' : `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d.iso + 'T12:00:00Z').getUTCDay()]}, ${md(d.iso)}`
+  const hm = d.min !== undefined ? clockOf(d.min) : ''
+  const day = d.iso === TODAY ? 'Today' : d.iso === addDays(TODAY, -1) ? 'Yesterday' : `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d.iso + 'T12:00:00Z').getUTCDay()]}, ${md(d.iso)}`
+  return hm ? `${day}, ${hm}` : day
 }
 
 /* ---------------- what lands in the inbox ---------------- */
@@ -148,7 +170,10 @@ export function conversations(s: St, withAway = false): Convo[] {
     const away = !!seen?.away && seen.away >= (s.messages[jobId] || []).length
     if (away && !withAway) return
     const preview = `${last.who === me ? 'You' : PEOPLE[last.who]?.short || ''}: ${msgGist(last)}`
-    const when = last.date === NOW ? last.time : last.date
+    /* (Dec 7) the same as an update's: its time on every line */
+    const lastIso = last.date === NOW ? TODAY : isoFromLabel(last.date) || TODAY
+    const lastMin = (() => { const m = (last.time || '').match(/(\d{1,2}):(\d\d)\s*(AM|PM)/i); return m ? ((+m[1] % 12) + (/pm/i.test(m[3]) ? 12 : 0)) * 60 + +m[2] : undefined })()
+    const when = whenAt(lastIso, lastMin)
     const other = [...msgs].reverse().find((m) => m.who !== me)?.who as PersonKey | undefined
     out.push({ key: jobId, jobId, name: job.name, sub: job.client, preview, when, unread, away, rank: lastAt(last), who: other })
   })
@@ -169,7 +194,7 @@ export function archiveUpdate(id: string, on: boolean) {
     else delete x.seen[updKey(id, me)]
     const n = x.notices.find((y) => y.id === id)
     if (n && on) n.unread = false
-  }, on ? 'Archived' : 'Back in the inbox')
+  }, on ? 'Archived' : 'Back in the inbox', { undo: true })
 }
 /** an update back to unread — bold with the dot until it's opened again */
 export function unreadUpdate(id: string) {
@@ -219,7 +244,7 @@ export function putAway(key: string, jobId: string | undefined, on: boolean) {
   const me = meOf(st.role)
   const k = seenKey(key, me)
   const n = jobId ? (st.messages[jobId] || []).length : 0
-  st.commit((x) => { x.seen ||= {}; const cur = x.seen[k] || { n }; x.seen[k] = on ? { ...cur, n, away: n, unread: false } : { n: cur.n } }, on ? 'Archived' : 'Back in the inbox', { sub: on ? 'It comes back the moment something new is said in it.' : undefined })
+  st.commit((x) => { x.seen ||= {}; const cur = x.seen[k] || { n }; x.seen[k] = on ? { ...cur, n, away: n, unread: false } : { n: cur.n } }, on ? 'Archived' : 'Back in the inbox', { sub: on ? 'It comes back the moment something new is said in it.' : undefined, undo: true })
 }
 /** mark it unread — it stays bold with a 1 until you open it again */
 export function markUnread(key: string, jobId?: string) {
@@ -245,39 +270,93 @@ function WhoFace({ who, jobId, name, size = FACE }: { who?: PersonKey; jobId?: s
   if (who && PEOPLE[who] && who !== 'system') return <span data-face="person" className="inline-flex shrink-0"><Face0 who={who} size={size} /></span>
   return <Face jobId={jobId} name={name} size={size} />
 }
-/** the day a line is from, for its heading: Today, Yesterday, Earlier this week, Before */
+/** the day a line is from, for its heading: Today, Yesterday, Earlier — (Dec 7) "Earlier this week" said last week's
+ *  things were this week's on a Monday */
 const dayGroup = (t: number) => {
   const iso = new Date(t).toISOString().slice(0, 10)
   if (iso >= TODAY) return 'Today'
   if (iso === addDays(TODAY, -1)) return 'Yesterday'
-  return iso >= addDays(TODAY, -6) ? 'Earlier this week' : 'Before'
+  return 'Earlier'
 }
-/** one line in the inbox — a conversation or an update, the same: its circle, its name (whole, never cut) and when, one
- *  short line under it; bold with a dot (or a count) while it's new. Pointing at it: Archive, where its time was. ··· by
- *  a right-click: read or unread, the project */
-function Line({ face, title, tag, when, text, unread, count, on, onOpen, onArchive, items, mark }: {
-  face: React.ReactNode; title: string; tag?: string; when: string; text: string; unread: boolean; count?: number; on: boolean
+/** (Dec 7) a phone: pull a line to the left or to the right — Archive, like any mail app (Undo in the pop-up). A pull
+ *  that's mostly up or down is the list scrolling, never a pull */
+function Swipe({ onArchive, children }: { onArchive?: () => void; children: React.ReactNode }) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const st = React.useRef<{ x0: number; y0: number; dx: number; on: boolean | null } | null>(null)
+  const pulled = React.useRef(false)
+  const [dx, setDx] = React.useState(0)
+  const [drag, setDrag] = React.useState(false)
+  if (!onArchive) return <>{children}</>
+  const start = (e: React.TouchEvent) => { const t = e.touches[0]; st.current = { x0: t.clientX, y0: t.clientY, dx: 0, on: null }; pulled.current = false }
+  const move = (e: React.TouchEvent) => {
+    const x = st.current
+    if (!x) return
+    const t = e.touches[0]
+    const ddx = t.clientX - x.x0
+    const ddy = t.clientY - x.y0
+    if (x.on === null) {
+      if (Math.abs(ddx) > 10 && Math.abs(ddx) > Math.abs(ddy) * 1.5) { x.on = true; setDrag(true) }
+      else if (Math.abs(ddy) > 10) x.on = false
+    }
+    if (x.on) { x.dx = ddx; setDx(ddx) }
+  }
+  const end = () => {
+    const x = st.current
+    st.current = null
+    setDrag(false)
+    if (!x?.on) { setDx(0); return }
+    pulled.current = true
+    const w = ref.current?.offsetWidth || 360
+    if (Math.abs(x.dx) > Math.min(130, w * 0.33)) { setDx(Math.sign(x.dx) * w); setTimeout(() => { onArchive(); setDx(0) }, 170) }
+    else setDx(0)
+  }
+  return (
+    <div ref={ref} className="relative overflow-hidden" data-swipe>
+      {/* what's under the line as it's pulled: Archive, in green */}
+      <div className={cn('absolute inset-0 flex items-center bg-ok-600 px-7 text-white', dx < 0 ? 'justify-end' : 'justify-start')} style={{ opacity: dx ? 1 : 0 }} aria-hidden data-swipe-under>
+        <span className="flex flex-col items-center gap-1 text-[0.8125rem] font-semibold"><Archive className="h-5 w-5" />Archive</span>
+      </div>
+      <div onTouchStart={start} onTouchMove={move} onTouchEnd={end} onTouchCancel={end}
+        /* a pull isn't a tap: the line doesn't open */
+        onClickCapture={(e) => { if (pulled.current) { e.preventDefault(); e.stopPropagation(); pulled.current = false } }}
+        className="relative bg-white" style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: drag ? 'none' : 'transform 170ms ease-out' }}>
+        {children}
+      </div>
+    </div>
+  )
+}
+/** one line in the inbox — a conversation or an update, the same: (Dec 7) three short lines, said plainly — who did
+ *  what ("Yaakov completed a to-do"), what it's about, and the rest (what he wrote, where) — its time on the right of
+ *  the first; bold with a dot (or a count) while it's new. A computer: Archive where its time was, when pointed at; a
+ *  phone: pull it to archive. ··· by a right-click: read or unread, the project */
+function Line({ face, a, b, c, tag, when, unread, count, on, onOpen, onArchive, items, mark }: {
+  face: React.ReactNode; a: string; b?: string; c?: string; tag?: string; when: string; unread: boolean; count?: number; on: boolean
   onOpen: () => void; onArchive?: () => void; items: ({ icon: React.ReactNode; label: string; onSelect: () => void } | null)[]; mark: Record<string, string>
 }) {
   return (
     <RightMenu items={items}>
-      <div className={cn('group relative border-b border-line-2 transition-colors row-hover', on && 'bg-[#eef2fd] hover:bg-[#eef2fd]')} {...mark}>
-        <button type="button" onClick={onOpen} className="flex min-h-[4.25rem] w-full items-start gap-3 px-4 py-3 text-left" data-inbox-line>
-          {face}
-          <span className="min-w-0 flex-1 pt-0.5">
-            <span className="flex items-baseline gap-2">
-              <span className={cn('min-w-0 flex-1 break-words text-[0.9375rem] leading-snug text-ink', unread ? 'font-bold' : 'font-semibold')}>{title}{tag && <span className="ml-1.5 text-[0.75rem] font-medium text-muted">{tag}</span>}</span>
-              <span className={cn('shrink-0 text-[0.75rem] tnum transition-opacity', onArchive && 'lg:group-hover:opacity-0', unread ? 'font-semibold text-brand-700' : 'text-muted')}>{when}</span>
+      <div className={cn('group relative border-b border-line-2', on && 'before:absolute before:bottom-2 before:left-0 before:top-2 before:z-[1] before:w-[3px] before:rounded-[3px] before:bg-brand-600')} {...mark}>
+        <Swipe onArchive={onArchive}>
+          <button type="button" onClick={onOpen} className={cn('flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors max-sm:gap-3 max-sm:px-4', on ? 'bg-brand-50' : 'row-hover')} data-inbox-line>
+            {face}
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-2.5">
+                <span className={cn('min-w-0 flex-1 break-words text-[0.96875rem] leading-snug text-ink', unread ? 'font-bold' : 'font-semibold')} data-inbox-title>{a}{tag && <span className="ml-1.5 text-[0.75rem] font-medium text-muted">{tag}</span>}</span>
+                <span className={cn('shrink-0 whitespace-nowrap text-[0.8125rem] tnum transition-opacity', onArchive && 'lg:group-hover:opacity-0', unread ? 'font-semibold text-brand-700' : 'text-muted')} data-inbox-when>{when}</span>
+              </span>
+              {(b || count || unread) && (
+                <span className="mt-0.5 flex items-start gap-2">
+                  <span className={cn('min-w-0 flex-1 break-words text-[0.9375rem] leading-snug', unread ? 'text-ink' : 'text-ink-2')} data-inbox-text>{b}</span>
+                  {count ? <span className="mt-px inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[0.71875rem] font-bold tnum text-white">{count}</span>
+                    : unread ? <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-brand-600" aria-label="New" /> : null}
+                </span>
+              )}
+              {c && <span className="mt-0.5 block break-words text-[0.875rem] leading-snug text-muted" data-inbox-more>{c}</span>}
             </span>
-            <span className="mt-0.5 flex items-start gap-2">
-              <span className={cn('min-w-0 flex-1 break-words text-[0.8125rem] leading-snug', unread ? 'font-medium text-ink-2' : 'text-muted')} data-inbox-text>{text}</span>
-              {count ? <span className="mt-px inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[0.71875rem] font-bold tnum text-white">{count}</span>
-                : unread ? <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-brand-600" aria-label="New" /> : null}
-            </span>
-          </span>
-        </button>
+          </button>
+        </Swipe>
         {onArchive && (
-          <button type="button" onClick={onArchive} aria-label={`Archive · ${title}`} title="Archive" className="absolute right-3 top-2 hidden h-8 w-8 items-center justify-center rounded-full bg-pure text-ink-2 shadow-[0_0_0_1px_var(--color-line)] transition hover:text-ink lg:inline-flex lg:opacity-0 lg:focus-visible:opacity-100 lg:group-hover:opacity-100" data-inbox-archive>
+          <button type="button" onClick={onArchive} aria-label={`Archive · ${a}`} title="Archive" className="absolute right-3 top-2.5 hidden h-8 w-8 items-center justify-center rounded-full bg-pure text-ink-2 shadow-[0_0_0_1px_var(--color-line)] transition hover:text-ink lg:inline-flex lg:opacity-0 lg:focus-visible:opacity-100 lg:group-hover:opacity-100" data-inbox-archive>
             <Archive className="h-4 w-4" />
           </button>
         )}
@@ -288,8 +367,25 @@ function Line({ face, title, tag, when, text, unread, count, on, onOpen, onArchi
 
 const PRICING_STAGES: string[] = ['request', 'estimating', 'proposal', 'followup']
 
+/** (Dec 7) the to-do an update is about (made, done, written on, given) — it opens itself, to write back right there */
+const taskOfUpd = (n: Notice): string | undefined => (n.open?.t === 'task' && n.open.id && useStore.getState().tasks.some((t) => t.id === n.open!.id) ? String(n.open.id) : undefined)
+
 export function InboxPage() {
   const s = useStore()
+  /* (Dec 7) a computer: what's about a to-do opens that to-do on the right (lib/dock) — its buttons, its notes and the
+     box to write back; a phone: the same window, up from the bottom */
+  const wide = useWide()
+  const dockRef = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const el = dockRef.current
+    if (!wide || !el) return
+    setDockHost({ el, ctx: 'inbox' })
+    return () => setDockHost(null)
+  }, [wide])
+  const dockedM = useStore((x) => x.modals.find((m) => m.dock))
+  const openTask = wide && dockedM?.t === 'task' ? String(dockedM.id) : ''
+  /* the page goes: what's beside its list goes with it */
+  React.useEffect(() => () => { const st = useStore.getState(); if (st.modals.some((m) => m.dock)) useStore.setState({ modals: st.modals.filter((m) => !m.dock) } as any) }, [])
   const [q, setQ] = React.useState('')
   const me = meOf(s.role)
   /* a search finds a project by its name, or by anything said in it — the line it found shows under the name; an
@@ -309,6 +405,8 @@ export function InboxPage() {
     ...all.map((c) => ({ c, h: hit(c) })).filter((x) => x.h.ok).map((x): Row => ({ k: 'c', key: 'c' + x.c.key, c: x.h.said ? { ...x.c, preview: x.h.said } : x.c, t: x.c.rank })),
     ...updates.map((n, k): Row => ({ k: 'u', key: 'u' + n.id, n, t: noticeTime(n, k) })).filter((r) => r.k === 'u' && updHit(r.n)),
   ].sort((a, b) => b.t - a.t)
+  const rowsRef = React.useRef(rows)
+  rowsRef.current = rows
   /* what's open beside the list: a conversation or an update — nothing opens by itself (opening one reads it) */
   const [open, setOpen] = React.useState<string | null>(null)
   /* a project nobody has written on yet opens empty, ready for the first message */
@@ -322,8 +420,24 @@ export function InboxPage() {
   /* where you left off, taken before it's marked read — the "New" line goes there */
   const [from, setFrom] = React.useState<Record<string, { n: number }>>({})
   const snap = (c: Convo) => ({ n: c.jobId ? s.seen?.[`${c.jobId}|${me}`]?.n ?? 0 : 0 })
-  const openConvo = (c: Convo) => { setFrom((f) => ({ ...f, [c.key]: f[c.key] && picked === c.key ? f[c.key] : snap(c) })); setOpen('c' + c.key) }
-  const openUpd = (n: Notice) => { readUpdate(n.id); setOpen('u' + n.id) }
+  const openConvo = (c: Convo) => {
+    if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any)
+    setFrom((f) => ({ ...f, [c.key]: f[c.key] && picked === c.key ? f[c.key] : snap(c) })); setOpen('c' + c.key)
+  }
+  const openUpd = (n: Notice) => {
+    readUpdate(n.id)
+    const tid = taskOfUpd(n)
+    if (tid) {
+      /* the to-do itself: on the right (a computer), or up from the bottom (a phone) — "Write back to …" */
+      const v = readNotice(n)
+      if (wide) setOpen('u' + n.id)
+      s.open({ t: 'task', id: tid, reply: v.who, inbox: n.id })
+      return
+    }
+    /* anything else: its own view — what's docked goes */
+    if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any)
+    setOpen('u' + n.id)
+  }
   const unreadN = all.filter((c) => !c.away).reduce((n, c) => n + c.unread, 0) + updatesFor(s).filter((n) => n.unread).length
   const readAll = () => { readUpdate(); all.filter((c) => c.unread).forEach((c) => markRead(c.key, c.jobId)) }
   /* archived: it goes — on a computer the next one opens (going through the inbox one by one); a phone goes back to
@@ -335,17 +449,30 @@ export function InboxPage() {
     else archiveUpdate(r.n.id, true)
     if (open === r.key) {
       const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
-      if (wide && next && next.key !== r.key) { if (next.k === 'c') openConvo(next.c); else openUpd(next.n) } else setOpen(null)
+      if (wide && next && next.key !== r.key) { touchedList(); if (next.k === 'c') openConvo(next.c); else openUpd(next.n) } else { setOpen(null); if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any) }
     }
   }
   const archivedTag = (r: Row) => (r.k === 'c' ? r.c.away : updAway(s, r.n.id, me)) ? 'Archived' : undefined
+  /* (Dec 7) Archive pressed on the to-do opened beside the list: it goes, the next one opens */
+  const archiveRef = React.useRef(archive)
+  archiveRef.current = archive
+  React.useEffect(() => {
+    const f = (e: Event) => { const id = (e as CustomEvent).detail; const r = rowsRef.current.find((x) => x.k === 'u' && x.n.id === id); if (r) archiveRef.current(r); else archiveUpdate(id, true) }
+    window.addEventListener('tileos-inbox-archive', f)
+    return () => window.removeEventListener('tileos-inbox-archive', f)
+  }, [])
   const openRow = rows.find((r) => r.key === open)
   /* one line — a conversation or an update, the same: who (their circle), the project and when, who and what */
   const lineOf = (r: Row) => {
     if (r.k === 'c') {
       const c = r.c
+      /* (Dec 7) who wrote, the project, what they said */
+      const cut = c.preview.indexOf(': ')
+      const writer = cut > 0 ? c.preview.slice(0, cut) : ''
+      const gist = cut > 0 ? c.preview.slice(cut + 2) : c.preview
+      const a = c.unread > 1 ? `${c.unread} new messages` : writer ? `${writer} sent a message` : c.name
       return (
-        <Line face={<WhoFace who={c.who} jobId={c.jobId} name={c.name} />} title={c.name} tag={archivedTag(r)} when={c.when} text={c.preview} unread={c.unread > 0} count={c.unread} on={open === r.key}
+        <Line face={<WhoFace who={c.who} jobId={c.jobId} name={c.name} />} a={a} b={a === c.name ? gist : c.name} c={a === c.name || !gist ? '' : `“${gist}”`} tag={archivedTag(r)} when={c.when} unread={c.unread > 0} count={c.unread} on={open === r.key}
           onOpen={() => openConvo(c)} onArchive={c.away ? undefined : () => archive(r)} mark={{ 'data-convo': c.key }}
           items={[
             c.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => markRead(c.key, c.jobId) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => markUnread(c.key, c.jobId) },
@@ -359,7 +486,7 @@ export function InboxPage() {
     const v = readNotice(n, job?.name)
     const away = !!archivedTag(r)
     return (
-      <Line face={<WhoFace who={v.who} jobId={job?.id} name={job?.name} />} title={job?.name || 'Cobblestone'} tag={archivedTag(r)} when={whenOf(n)} text={summaryOf(n, v)} unread={n.unread} on={open === r.key}
+      <Line face={<WhoFace who={v.who} jobId={job?.id} name={job?.name} />} {...linesOf(n, v, job?.name)} tag={archivedTag(r)} when={whenOf(n)} unread={n.unread} on={open === r.key || (!!openTask && openTask === taskOfUpd(n))}
         onOpen={() => openUpd(n)} onArchive={away ? undefined : () => archive(r)} mark={{ 'data-update': n.id, 'data-update-kind': v.kind }}
         items={[
           n.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => readUpdate(n.id) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => unreadUpdate(n.id) },
@@ -369,8 +496,9 @@ export function InboxPage() {
     )
   }
   return (
-    <div className="mx-auto flex w-full max-w-[72rem] min-h-0 flex-col px-7 pb-4 pt-5 max-xl:px-6 max-lg:px-0 max-lg:pb-0 max-lg:pt-0" style={{ height: 'calc(100dvh - var(--app-top, 0px) - var(--inbox-bottom, 0px))' }} data-inbox-frame>
-      <div className={cn('grid min-h-0 flex-1 overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-white shadow-card max-lg:rounded-none max-lg:border-0 max-lg:shadow-none', 'grid-cols-[minmax(0,1fr)] lg:grid-cols-[23rem_minmax(0,1fr)] 2xl:grid-cols-[27rem_minmax(0,1fr)]')}>
+    /* (Dec 7) the whole width of the screen: the list on the left, what's opened from it on the right */
+    <div className="flex w-full min-h-0 flex-col px-7 pb-5 pt-5 max-xl:px-6 max-lg:px-0 max-lg:pb-0 max-lg:pt-0" style={{ height: 'calc(100dvh - var(--app-top, 0px) - var(--inbox-bottom, 0px))' }} data-inbox-frame>
+      <div className={cn('grid min-h-0 flex-1 overflow-hidden rounded-[1.25rem] border border-line bg-white shadow-card max-lg:rounded-none max-lg:border-0 max-lg:shadow-none', 'grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(22rem,0.85fr)_minmax(0,1.15fr)]')}>
         {/* the inbox: everything, one list */}
         <div className={cn('flex min-h-0 min-w-0 flex-col border-r border-line-2 max-lg:border-r-0', side && 'max-lg:hidden')}>
           <div className="flex items-center gap-2 border-b border-line-2 px-4 py-3">
@@ -379,7 +507,7 @@ export function InboxPage() {
               <Search className="pointer-events-none absolute left-2.5 h-4 w-4 text-faint" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search the inbox" title="Finds archived ones too" className="h-9 w-full rounded-full border border-line bg-wash pl-8 pr-3 text-[0.875rem] text-ink outline-none placeholder:text-faint focus:border-brand-300 focus:bg-white" data-inbox-search />
             </label>
-            <Menu align="end" width={300} trigger={<button aria-label="New conversation" title="New conversation" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-btn transition hover:bg-brand-700"><MessageSquarePlus className="h-[1.125rem] w-[1.125rem]" /></button>}>
+            <Menu align="end" width={300} trigger={<button aria-label="New message" title="New message" className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-brand-600 px-3.5 text-[0.875rem] font-semibold text-white shadow-btn transition hover:bg-brand-700 max-sm:w-9 max-sm:justify-center max-sm:px-0" data-inbox-new-msg><MessageSquarePlus className="h-[1.0625rem] w-[1.0625rem]" /><span className="max-sm:hidden">New message</span></button>}>
               <div className="max-h-[20rem] overflow-y-auto">
                 {/* the projects, then the estimates still being priced — each said for what it is (an estimate and its
                     project can share a name) */}
@@ -403,7 +531,7 @@ export function InboxPage() {
               <button onClick={readAll} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.78125rem] font-semibold text-brand-700 hover:bg-brand-50" data-inbox-read-all><CheckCheck className="h-3.5 w-3.5" />Mark all as read</button>
             </div>
           )}
-          <div className="scroll-soft min-h-0 flex-1 overflow-y-auto" data-inbox-list>
+          <div className="scroll-soft min-h-0 flex-1 overflow-y-auto" {...listDockProps} data-inbox-list>
             {rows.map((r, ri) => {
               /* a day's heading over its first line */
               const g = dayGroup(r.t)
@@ -418,9 +546,10 @@ export function InboxPage() {
             )}
           </div>
         </div>
-        {/* the conversation — or the update picked */}
-        <div className={cn('flex min-h-0 min-w-0 flex-col', !side && 'max-lg:hidden')}>
-          {upd ? (
+        {/* the conversation — or the update picked; (Dec 7) a to-do it's about: the to-do itself, docked here */}
+        <div className={cn('relative flex min-h-0 min-w-0 flex-col', !side && 'max-lg:hidden')}>
+          <div ref={dockRef} className={cn('absolute inset-0 z-[2] flex min-h-0 flex-col bg-white', !openTask && 'hidden')} data-dock="inbox" />
+          {openTask ? null : upd ? (
             <UpdateView n={upd} onBack={() => setOpen(null)} onArchive={openRow && !archivedTag(openRow) ? () => archive(openRow) : undefined} />
           ) : cur ? (
             <>

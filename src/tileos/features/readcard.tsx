@@ -6,6 +6,7 @@
 import * as React from 'react'
 import { Loader2, X, CircleAlert, RotateCw } from 'lucide-react'
 import { useStore } from '@/tileos/store'
+import { windowsOver } from '@/tileos/lib/dock'
 import { Button } from '@/tileos/components/ui/core'
 import { cn } from '@/tileos/lib/utils'
 import { useReading, pctOf, wordsOf, endReading, type Reading, type ReadKind } from '@/tileos/lib/reading'
@@ -74,7 +75,7 @@ export function ReadingBar() {
   const r = going[0]
   const pct = Math.round(going.reduce((n, x) => n + pctOf(x), 0) / going.length)
   const job = s.jobs[r.jobId]
-  const onPage = s.modals.length === 0
+  const onPage = windowsOver(s.modals) === 0
   return (
     <>
       <div className="pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top,0px)] z-[250] h-[0.1875rem] bg-brand-100/70" aria-hidden data-reading-line>

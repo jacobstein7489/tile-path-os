@@ -5,8 +5,8 @@
  *   The same step on many projects (get the tile paperwork from the store): the projects down the left, the one picked
  *     open on the right, done right there. */
 import * as React from 'react'
-import { Check, EyeOff, PackageCheck, Truck, ClipboardList, ListChecks } from 'lucide-react'
-import { ListHead, WIN_ROW, WIN_ROW_GRID, WIN_LIST_CARD, WIN_CAP } from './winhead'
+import { Check, EyeOff, PackageCheck, Truck, ClipboardList, ListChecks, BellRing } from 'lucide-react'
+import { ListHead, WIN_ROW, WIN_ROW_GRID, WIN_LIST_CARD, WIN_CAP, WinTile } from './winhead'
 import { useStore, meOf, isRequest } from '@/tileos/store'
 import { Button, Avatar } from '@/tileos/components/ui/core'
 import { Modal, MenuItem } from '@/tileos/components/ui/overlay'
@@ -15,7 +15,7 @@ import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, crewWords, type Job, type PersonKey } from '@/tileos/data/model'
 import { md, TODAY } from '@/tileos/lib/today'
 import type { Task } from '@/tileos/data/work'
-import { dailyDue, taskIso, shortAction } from './mytasks'
+import { dailyDue, taskIso, shortAction, remindLine } from './mytasks'
 import { isIgnored, ignoreThings, stepIgnore } from './ignore'
 import { siteOf, realOwner, stepsFor, type StepView } from './steps'
 import { StepIcon, stepWords } from './steps-ui'
@@ -32,20 +32,30 @@ export function DailiesModal({ who, jobs: only, level }: { who?: PersonKey; /** 
     const all = dailyDue(st, 'site')
     return only?.length ? all.filter((d) => only.includes(d.jobId)) : all.filter((d) => !who || siteOf(st, st.jobs[d.jobId]) === who)
   }
-  /* one line a job (yesterday's not sent says so on it) — the list as it was when it opened: sending one doesn't move
-     the rest, it says Sent */
-  const [list] = React.useState(() => { const all = due(); const ids = only?.length ? only : Array.from(new Set(all.map((d) => d.jobId))); return ids.map((jobId) => ({ jobId, crew: all.find((d) => d.jobId === jobId)?.crew, missed: all.find((d) => d.jobId === jobId && d.missed)?.missed })) })
+  /* one line a job and a day (Dec 7: every day missed is its own line, "Dec 3 not sent") — the list as it was when it
+     opened: sending one doesn't move the rest, it says Sent */
+  const [list] = React.useState(() => {
+    const all = due()
+    const lines: { jobId: string; crew?: PersonKey; missed?: string }[] = all.map((d) => ({ jobId: d.jobId, crew: d.crew, missed: d.missed }))
+    /* a job on the line that opened it with nothing left: already sent */
+    ;(only || []).filter((id) => !lines.some((l) => l.jobId === id)).forEach((jobId) => lines.push({ jobId, crew: undefined, missed: undefined }))
+    return lines
+  })
   const left = due()
-  const sent = (d: { jobId: string }) => !left.some((x) => x.jobId === d.jobId)
+  const sent = (d: { jobId: string; missed?: string }) => !left.some((x) => x.jobId === d.jobId && (x.missed || '') === (d.missed || ''))
   const sentN = list.filter(sent).length
   const theirs = person !== me && s.role !== 'site'
+  const missedN = left.filter((d) => d.missed).length
   return (
     <Modal
       level={level}
       size="md"
       onClose={s.close}
-      title="Daily updates"
-      header={<ListHead kind={{ icon: <ClipboardList />, label: 'Daily updates' }} title="Daily updates" sub={`${sentN} of ${list.length} sent`} who={person} me={me} when="Today" attrs={{ 'data-dailies-head': '' }} />}
+      title="Send the daily updates"
+      /* (Dec 7) its kind on top, what to do big — the same as a to-do's window (never "Daily updates" twice) */
+      header={<ListHead kind={{ icon: <ClipboardList />, label: 'Daily updates' }} title="Send the daily updates" sub={`${sentN} of ${list.length} sent`} who={person} me={me} when={missedN ? `Today · ${missedN} late` : 'Today'} whenTone={missedN ? 'late' : undefined} attrs={{ 'data-dailies-head': '' }}
+        /* (Dec 7) someone else's (the admin looking): Remind them — it buzzes their phone */
+        actions={theirs && left.length ? <WinTile main icon={<BellRing />} onClick={() => { remindLine(person, `Send the daily updates · ${left.length} not sent`, { t: 'dailies', who: person }); s.close() }} data-dailies-remind>Remind {PEOPLE[person]?.short || 'them'}</WinTile> : undefined} />}
     >
       <div className={WIN_LIST_CARD} data-dailies>
         {list.map((d) => {
@@ -54,18 +64,22 @@ export function DailiesModal({ who, jobs: only, level }: { who?: PersonKey; /** 
           const crew = `${crewWords(d.crew)} · `
           return (
             /* on the window's own lines: the crew's circle under the marks above, the project under their names */
-            <div key={d.jobId} className={WIN_ROW} data-daily-row={d.jobId} data-sent={ok ? '1' : '0'}>
+            <div key={`${d.jobId}:${d.missed || ''}`} className={WIN_ROW} data-daily-row={d.jobId} data-daily-day={d.missed || 'today'} data-sent={ok ? '1' : '0'}>
               <div className={cn(WIN_ROW_GRID, 'min-h-10')}>
                 <span className="justify-self-center">{d.crew ? <Avatar who={d.crew} size={22} /> : <ClipboardList className="h-4 w-4 text-faint" />}</span>
                 <span className="min-w-0">
                   <span className="block break-words text-[0.9375rem] font-medium leading-snug text-ink">{j?.name || 'A project'}</span>
-                  <span className="block break-words text-[0.8125rem] leading-snug text-muted">{d.missed && !ok && <span className="font-medium text-bad-600">{md(d.missed)} not sent · </span>}{crew}{j?.pct ?? 0}% installed</span>
+                  <span className="block break-words text-[0.8125rem] leading-snug text-muted">{d.missed && !ok
+                    /* a day that was missed: just that, in red — which day, nothing else to read */
+                    ? <span className="font-medium text-bad-600">{md(d.missed)} · not sent</span>
+                    : <>{crew}{j?.pct ?? 0}% installed</>}</span>
                 </span>
                 {ok
                   ? <span className="inline-flex shrink-0 items-center gap-1 text-[0.8125rem] font-semibold text-[#2c8a5b]"><Check className="h-4 w-4" strokeWidth={2.5} />Sent</span>
                   : theirs
-                    ? <span className="shrink-0 text-[0.8125rem] text-muted">Not sent yet</span>
-                    : <Button size="sm" className="shrink-0" onClick={() => s.open({ t: 'daily', jobId: d.jobId })} data-daily-send={d.jobId}>Send update</Button>}
+                    /* someone else's: a missed day already says so in red — today's isn't late yet */
+                    ? (d.missed ? null : <span className="shrink-0 text-[0.8125rem] text-muted">Not sent yet</span>)
+                    : <Button size="sm" className="shrink-0" onClick={() => s.open({ t: 'daily', jobId: d.jobId, day: d.missed })} data-daily-send={d.jobId}>{d.missed ? `Send ${md(d.missed)}’s` : 'Send update'}</Button>}
               </div>
             </div>
           )

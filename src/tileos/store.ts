@@ -21,6 +21,7 @@ import {
 import { nextRef, nextPO } from '@/tileos/lib/utils'
 import { NOW as NOW_T, TODAY as TODAY_T, shiftDeep, shiftText, isoFromLabel, keptLabel, addDays, md, daysBetween, dow, workday } from '@/tileos/lib/today'
 import { sampleHistory } from '@/tileos/data/history'
+import { dockHost, fromTheList, DOCKS } from '@/tileos/lib/dock'
 import type { StepDef, StepRec } from '@/tileos/features/steps'
 import type { EstTeam } from '@/tileos/data/estimates'
 import type { AreaPreset, SurfaceDef } from '@/tileos/data/areas'
@@ -466,9 +467,11 @@ const toPage = (h: string) => settled(() => {
   if (winEntry) { winEntry = false; history.replaceState(null, '', h) }
   else if (location.hash !== h) history.pushState(null, '', h)
 })
+/** (Dec 7) the windows over the page — not one docked beside its list (Back doesn't close that one: it's the page) */
+const overPage = (l: Modal[]) => l.filter((m) => !m.dock).length
 /** a window is open and our entry isn't on top: it goes on */
 const putEntry = () => settled(() => {
-  if (winEntry || !useStore.getState().modals.length) return
+  if (winEntry || !overPage(useStore.getState().modals)) return
   history.pushState({ tileosWin: 1 }, '', location.href)
   winEntry = true
 })
@@ -505,6 +508,9 @@ export const useStore = create<Store>()(
     },
     open: (m) =>
       set((s) => {
+        /* (Dec 7) opened from a list that has its window beside it (a computer's Today, the Inbox): it goes there, in
+           place of the one there — nothing over the page */
+        if (DOCKS.has(m.t) && dockHost() && fromTheList() && s.modals.every((x) => x.dock)) { s.modals = [{ ...m, dock: true }]; return }
         s.modals.push(m)
       }),
     close: () =>
@@ -521,8 +527,9 @@ export const useStore = create<Store>()(
       }),
     swap: (m) =>
       set((s) => {
-        s.modals.pop()
-        s.modals.push(m)
+        /* one beside its list stays there (a to-do that turns into its step's window) */
+        const top = s.modals.pop()
+        s.modals.push(top?.dock ? { ...m, dock: true } : m)
       }),
     setPalette: (v) =>
       set((s) => {
@@ -833,8 +840,8 @@ if (typeof window !== 'undefined') {
   /* a window opened (none was): our entry on top. The last one closed any other way than Back: the entry goes */
   useStore.subscribe((s, prev) => {
     if (navigating) return
-    if (!prev.modals.length && s.modals.length) putEntry()
-    else if (prev.modals.length && !s.modals.length && winEntry) { winEntry = false; ourBack() }
+    if (!overPage(prev.modals) && overPage(s.modals)) putEntry()
+    else if (overPage(prev.modals) && !overPage(s.modals) && winEntry) { winEntry = false; ourBack() }
   })
   window.addEventListener('popstate', () => {
     /* one of our own Backs: nothing to do — then whatever waited for it */
@@ -845,10 +852,12 @@ if (typeof window !== 'undefined') {
     }
     const s = useStore.getState()
     /* Back with a window open: the top window closes (more under it: our entry goes back on, for the next Back) */
-    if (winEntry && s.modals.length) {
+    if (winEntry && overPage(s.modals)) {
       winEntry = false
-      useStore.setState({ modals: s.modals.slice(0, -1) } as any)
-      if (s.modals.length > 1) putEntry()
+      /* the top window over the page closes — one docked beside its list stays */
+      const at = s.modals.map((m) => !m.dock).lastIndexOf(true)
+      useStore.setState({ modals: s.modals.filter((_, i) => i !== at) } as any)
+      if (overPage(s.modals) > 1) putEntry()
       return
     }
     winEntry = false

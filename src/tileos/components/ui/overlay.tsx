@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import * as Dialog from '@radix-ui/react-dialog'
 import * as DM from '@radix-ui/react-dropdown-menu'
 import * as CM from '@radix-ui/react-context-menu'
@@ -10,6 +11,7 @@ import { CloseButton, Chip, Button, WIN_TITLE } from './core'
 import { TODAY, addDays, dow, isoFromLabel, labelFromIso, pickedLabel, dayShort } from '@/tileos/lib/today'
 import { useSmall } from '@/tileos/lib/phone'
 import { popAway } from '@/tileos/lib/pop'
+import { useDockHost } from '@/tileos/lib/dock'
 
 /* ---------------- Center popup ---------------- */
 const WIDTHS = {
@@ -22,7 +24,16 @@ const WIDTHS = {
 }
 /** (Dec 1) the window a WinHead sits in: its ✕ (or Back, opened from another window) is drawn by the WinHead itself, on
  *  the left of its round buttons */
-export const WinCtx = React.createContext<{ close: () => void; back: boolean; /** its buttons made the old way: drawn as its tiles */ foot?: React.ReactNode } | null>(null)
+export const WinCtx = React.createContext<{ close: () => void; back: boolean; /** its buttons made the old way: drawn as its tiles */ foot?: React.ReactNode
+  /** (Dec 7) docked beside its list (a computer's Today, the Inbox): no ✕ — the page is right there */
+  docked?: boolean
+  /** (Dec 7) the strip at the window's bottom, outside what scrolls: the box to write a note sits there, always in reach */
+  bottom?: HTMLElement | null } | null>(null)
+/** (Dec 7) this window was opened from a list that has its window beside it: drawn there, not over the page */
+export const DockedCtx = React.createContext(false)
+/** (Dec 7) every window under this one is beside its list (part of the page): this one is the first over the page — its
+ *  ✕ closes it back to the page, never "Back" */
+export const OverDockCtx = React.createContext(false)
 /** pinned list headers inside a window sit at the top of its scrolling area */
 const INSIDE = { '--app-top': '0px', '--bar': '0px', '--head': '0px' } as React.CSSProperties
 
@@ -34,7 +45,7 @@ const winSubs = new Set<() => void>()
 let winVer = 0
 const winsChanged = () => { winVer++; winSubs.forEach((f) => f()) }
 const smallWin = (w?: Win) => !!w && (w.size === 'sm' || w.size === 'md')
-function useWinStack(level: number, size: keyof typeof WIDTHS, sideAsked?: boolean) {
+function useWinStack(level: number, size: keyof typeof WIDTHS, sideAsked?: boolean, docked?: boolean) {
   const id = React.useId()
   React.useSyncExternalStore((f) => { winSubs.add(f); return () => { winSubs.delete(f) } }, () => winVer, () => winVer)
   const all = Array.from(wins.entries()).filter(([k]) => k !== id).map(([, w]) => w)
@@ -43,10 +54,12 @@ function useWinStack(level: number, size: keyof typeof WIDTHS, sideAsked?: boole
   /* on the right (a computer): a thing opened from a list — and a small window opened from one, in its place */
   const side = !!sideAsked || (smallWin({ level, size }) && !!below?.side && smallWin(below))
   React.useLayoutEffect(() => {
+    /* (Dec 7) one docked beside its list is part of the page: it never hides, and a window over it shades the page */
+    if (docked) return
     wins.set(id, { level, size, side })
     winsChanged()
     return () => { wins.delete(id); winsChanged() }
-  }, [id, level, size, side])
+  }, [id, level, size, side, docked])
   return {
     side,
     /* covered by another window: hidden until that one closes */
@@ -84,17 +97,26 @@ export function Modal({
   className?: string
 }) {
   const z = 60 + level * 4
-  /* a window opened from another window: Back takes you to that one — never closed and opened again */
-  const stacked = level > 0
+  /* a window opened from another window: Back takes you to that one — never closed and opened again. One over a window
+     beside its list (Today's, the Inbox's) is over the page: ✕ */
+  const overDock = React.useContext(OverDockCtx)
+  const stacked = level > 0 && !overDock
   /* the close button on the head's own line (a phone): asked for, or a form's head (it asks by itself) */
   const formHead = React.isValidElement(header) && !!(header.type as { inlineClose?: boolean })?.inlineClose
   const inline = (!!inlineClose || formHead) && !stacked
   /* (Dec 1) the new look: a window whose top is a WinHead — one card on a light gray sheet, its ✕ on its own top */
   const card = React.isValidElement(header) && !!(header.type as { cardLook?: boolean })?.cardLook
   const fit = fitAsked ?? (!!sideAsked || formHead || card)
-  /* a window like this opening: the last pop-up goes (it would sit right over its tiles) */
-  React.useEffect(() => { if (card) popAway() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const { hidden, noShade } = useWinStack(level, size, sideAsked)
+  /* (Dec 7) opened from a list with its window beside it, while that place is on the screen: drawn there */
+  const dockAsked = React.useContext(DockedCtx)
+  const host = useDockHost()
+  const docked = dockAsked && !!host && level === 0
+  /* a window like this opening over the page: the last pop-up goes (it would sit right over its tiles). One beside the
+     list (the next to-do, opened by itself after the last one was done) leaves it: it says what just happened, with Undo */
+  React.useEffect(() => { if (card && !docked) popAway() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const { hidden, noShade } = useWinStack(level, size, sideAsked, docked)
+  /* the strip at the bottom, outside what scrolls (the box to write a note) */
+  const [bottom, setBottom] = React.useState<HTMLDivElement | null>(null)
   /* (Dec 1) every window in the middle of the screen, as tall as what's in it — the same wherever it's opened from
      (Today, a project, a list) — never a panel or a card off to the right */
   const side = false as boolean
@@ -131,6 +153,50 @@ export function Modal({
   const headRef = React.useRef<HTMLDivElement>(null)
   const [past, setPast] = React.useState(false)
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => { const p = e.currentTarget.scrollTop > Math.max(32, (headRef.current?.offsetHeight || 0) - 24); if (p !== past) setPast(p) }
+  /* (Dec 1) the new look: its top (its name · the buttons · its facts) and what's under it scroll together; the round
+     ··· and ✕ stay on top. (Dec 7) On white, its lists soft and tinted; the box to write a note pinned at the bottom */
+  const cardInside = (
+    <WinCtx.Provider value={{ close: onClose, back: stacked, foot: footer, docked, bottom }}>
+      <div className="scroll-soft flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" style={INSIDE} data-win-scroll>
+        <div className="shrink-0">{header}</div>
+        {bodyClass !== undefined ? (
+          /* a window whose body was laid out on its own card (its own padding, its own full-width lines): one soft card,
+             the same as the rest */
+          <div className="shrink-0 px-[1.375rem] pb-6 pt-5 max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>
+            <div className={cn('overflow-hidden rounded-[1rem] bg-[#f3f0ea]', bodyClass)}>{children}</div>
+          </div>
+        ) : <div className="shrink-0 px-[1.375rem] pb-6 pt-5 empty:hidden max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>{children}</div>}
+        {/* nothing under its lists: its bottom edge, the same as one */}
+        <div className="h-6 shrink-0 max-sm:h-[calc(1.5rem+env(safe-area-inset-bottom,0px))] [:not(:empty)+&]:hidden" aria-hidden />
+      </div>
+      {/* the box to write a note (notes put it here): always at the bottom, outside what scrolls */}
+      <div ref={setBottom} className="shrink-0 empty:hidden" data-win-bottom />
+    </WinCtx.Provider>
+  )
+  /* (Dec 7) beside its list: the same window, in the page — no shade, no ✕ (Done, moved, handed on: the next one opens
+     in its place); a window opened from inside it opens over the page with Back to it */
+  if (docked && host) {
+    return createPortal(
+      <div className="flex h-full min-h-0 flex-col" data-docked={host.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
+        {card ? cardInside : (
+          <>
+            <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-1 pt-5">
+              <div className="min-w-0 pt-0.5">
+                <h2 className={WIN_TITLE}>{title}</h2>
+                {sub && <div className="mt-0.5 text-[0.875rem] text-muted">{sub}</div>}
+              </div>
+            </div>
+            <div className="scroll-soft min-h-0 flex-1 overflow-y-auto" style={INSIDE}>
+              {header && <div className="shrink-0">{header}</div>}
+              <div className={cn(bodyClass ?? 'px-6 pb-5 pt-4')}>{children}</div>
+            </div>
+            {footer && <div className="flex shrink-0 items-center gap-2.5 border-t border-line-2 bg-white px-6 py-4" data-modal-footer>{footer}</div>}
+          </>
+        )}
+      </div>,
+      host.el,
+    )
+  }
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
@@ -169,7 +235,7 @@ export function Modal({
             }}
             className={cn(
               'pointer-events-auto relative flex max-h-[92vh] flex-col overflow-hidden rounded-[1.25rem] bg-white shadow-modal outline-none animate-modal-in max-sm:max-h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)] max-sm:rounded-b-none',
-              card && 'rounded-[1.625rem] bg-sheet max-sm:rounded-t-[1.625rem]',
+              card && 'rounded-[1.625rem] bg-white max-sm:rounded-t-[1.625rem]',
               /* the whole sheet on a phone, however little is in it (not one that fits what's in it) */
               (tall || !fit) && size !== 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
               !tall && !fit && size === 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
@@ -187,25 +253,7 @@ export function Modal({
           >
             {/* a phone: the handle on top says it slides down to close */}
             <span className="pointer-events-none absolute left-1/2 top-1.5 z-30 h-1 w-9 -translate-x-1/2 rounded-full bg-[#d9d4cb] sm:hidden" aria-hidden data-grabber />
-            {card ? (
-              /* (Dec 1) the new look: its top (✕ · its icon and name · the tiles · the white list) and what's under it scroll
-                 together; the round ✕ and ··· stay on top */
-              <WinCtx.Provider value={{ close: onClose, back: stacked, foot: footer }}>
-                <Dialog.Title className="sr-only">{typeof title === 'string' ? title : 'Details'}</Dialog.Title>
-                <div className="scroll-soft flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" style={INSIDE} data-win-scroll>
-                  <div className="shrink-0">{header}</div>
-                  {bodyClass !== undefined ? (
-                    /* a window whose body was laid out for white (its own padding, its own full-width lines): on one white
-                       card, the same as the rest */
-                    <div className="shrink-0 px-[1.125rem] pb-6 pt-[1.375rem] sm:pb-5 sm:pt-4 max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>
-                      <div className={cn('overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)]', bodyClass)}>{children}</div>
-                    </div>
-                  ) : <div className="shrink-0 px-[1.125rem] pb-6 pt-[1.375rem] empty:hidden sm:pb-5 sm:pt-4 max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>{children}</div>}
-                  {/* nothing under the white list: its bottom edge, the same as one */}
-                  <div className="h-6 shrink-0 max-sm:h-[calc(1.5rem+env(safe-area-inset-bottom,0px))] [:not(:empty)+&]:hidden" aria-hidden />
-                </div>
-              </WinCtx.Provider>
-            ) : header ? (
+            {card ? <><Dialog.Title className="sr-only">{typeof title === 'string' ? title : 'Details'}</Dialog.Title>{cardInside}</> : header ? (
               <>
                 {/* big headers scroll away with the content on phones; the way out stays put — on a computer the × in the
                     corner, on a phone a bar on top with a real Close button (and the window's name, on the big ones) */}

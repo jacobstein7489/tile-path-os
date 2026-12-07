@@ -335,7 +335,7 @@ function DailyLine({ jobId, room, sf, t, onSet }: { jobId: string; room: string;
   )
 }
 
-export function DailyModal({ jobId, room: startRoom, level }: { jobId: string; room?: string; level: number }) {
+export function DailyModal({ jobId, room: startRoom, level, day }: { jobId: string; room?: string; level: number; /** (Dec 7) a day that was missed: its update, sent late — it says that day */ day?: string }) {
   const s = useStore()
   const job = s.jobs[jobId]
   const rooms = s.rooms[jobId] || []
@@ -374,7 +374,7 @@ export function DailyModal({ jobId, room: startRoom, level }: { jobId: string; r
   const send = () => {
     const names = Array.from(new Set([...Object.keys(targets).map((k) => k.split('::')[0]), ...Object.keys(media).filter((k) => media[k].length), ...Object.keys(notes).filter((k) => notes[k]?.trim())]))
     sendDailyUpdate(jobId, {
-      who, workers: job.workers, gc, blocked, shortage, change, tomorrow, note: note.trim() || undefined,
+      who, workers: job.workers, gc, blocked, shortage, change, tomorrow, note: note.trim() || undefined, day: day && day !== TODAY ? day : undefined,
       rooms: names.map((name) => ({
         room: name,
         items: Object.entries(targets).filter(([k]) => k.startsWith(name + '::')).map(([k, v]) => ({ surface: k.split('::')[1], to: v })),
@@ -409,7 +409,7 @@ export function DailyModal({ jobId, room: startRoom, level }: { jobId: string; r
       tall
       onClose={s.close}
       title="Daily update"
-      sub={`${job.name} · ${crewName} · ${dayShort(TODAY)}`}
+      sub={`${job.name} · ${crewName} · ${dayShort(day || TODAY)}${day && day !== TODAY ? ' · sent late' : ''}`}
       bodyClass="px-7 pb-6 pt-3 max-sm:px-4"
       footerClass="px-7"
       footer={
