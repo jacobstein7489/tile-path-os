@@ -10,7 +10,7 @@ import { roleDef, PEOPLE, fmtMoney, TEAM0, ROLES, ACCESS, applyTeam, moveLogins,
 import { JOBS0, PRICING0, ROOMS, LOST0, CUSTOMERS, CUSTOMERS0, TILES, JOB_TILES, GROUTS, historyFor, roomPct, jobPct, hasSF, type Pricing, type Room, type HistEntry, type Tile, type Grout, type FileRec } from '@/tileos/data/jobs'
 import { DIARY0, IPOS0, type DiaryEntry, type IPO } from '@/tileos/data/field'
 import { PREP0, NOTES0, type Prep, type Note } from '@/tileos/data/upcoming'
-import { ITEMS0, type Item } from '@/tileos/data/items'
+import { ITEMS0, RETIRED_MATS, type Item } from '@/tileos/data/items'
 import { QB_ITEMS, QB_SURFACE_ITEMS } from '@/tileos/data/qbitems'
 import { PRICING_ESTIMATES, approvedEstimates, type Estimate } from '@/tileos/data/estimates'
 import { DESIGNERS0, SUPPLIERS0, type Designer, type SupplierInfo } from '@/tileos/data/directory'
@@ -383,6 +383,13 @@ function starsToUrgent(s: Data) {
 /** touch-ups saved before their days were kept as dates: "Today", "Tomorrow", "Fri" meant the day they were logged (and
  *  on from it) — worked out from that day (the first line of their to-do), not from today. One logged "Today" three
  *  days ago is three days late, not due today. Done once, when the data comes in */
+/** the prefab shower pieces (niches, benches, curbs, trays, drains) were never bought: off the items, unless something uses one */
+function retireMats(s: Data) {
+  if (!s.items?.some((i) => RETIRED_MATS.includes(i.id))) return
+  let used = ''
+  try { used = JSON.stringify([s.mats, s.pos, s.ipos, s.estimates]) } catch { return }
+  s.items = s.items.filter((i) => !RETIRED_MATS.includes(i.id) || used.includes(JSON.stringify(i.id)))
+}
 function healPunchDays(s: Data) {
   const DOWS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
   s.punch.forEach((p) => {
@@ -550,6 +557,7 @@ export const useStore = create<Store>()(
         DATA_KEYS.forEach((k) => ((s as any)[k] = (d as any)[k] ?? (k === 'tiles' ? {} : ((base ||= startData()) as any)[k])))
         ensureTiles(s)
         healPunchDays(s)
+        retireMats(s)
         starsToUrgent(s)
         moveLogins(s.team)
         s.tasks = s.tasks.filter((x) => !(x.state === 'later' && x.laterUntil === 'When setup is ready' && /^Review the .+ setup$/.test(x.title)))

@@ -44,10 +44,22 @@ export const MAT_CAT: Record<MatCat, { label: string; color: string }> = {
   membrane: { label: 'Membranes', color: '#d97a1f' },
   board: { label: 'Backer board', color: '#5f6b7a' },
   prep: { label: 'Floor prep', color: '#b8954f' },
-  trim: { label: 'Trims & edges', color: '#9aa3ad' },
+  trim: { label: 'Edges & trim', color: '#9aa3ad' },
   supplies: { label: 'Supplies', color: '#4b5565' },
   care: { label: 'Sealers & care', color: '#2f8f5b' },
 }
+/** what we buy, the way the company says it: what sets the tile, the prep under it, edges and trim, and supplies.
+ *  (Shower kits, drains, niches, benches and curbs aren't bought: we build those on site) */
+export type MatGroup = 'setting' | 'prep' | 'trim' | 'supplies'
+export const MAT_GROUPS: { key: MatGroup; label: string; cats: MatCat[] }[] = [
+  { key: 'setting', label: 'Setting materials', cats: ['mortar', 'grout', 'waterproofing'] },
+  { key: 'prep', label: 'Floor prep & boards', cats: ['prep', 'membrane', 'board'] },
+  { key: 'trim', label: 'Edges & trim', cats: ['trim'] },
+  { key: 'supplies', label: 'Supplies', cats: ['supplies', 'care'] },
+]
+export const matGroupOf = (c?: MatCat) => MAT_GROUPS.find((g) => g.cats.includes(c || 'supplies')) || MAT_GROUPS[3]
+/** the prefab shower pieces the first list had: taken off the company's items unless an order or estimate uses one */
+export const RETIRED_MATS = ['m-prepan', 'm-curb', 'm-lineardrain', 'm-niche', 'm-bench', 'm-drain']
 
 export const ITEMS0: Item[] = [
   { id: 'i-floor', name: 'Floor tile. Set and grout', type: 'labor', unit: 'SF', price: 24, cost: 15, qb: 'Install:Floor tile', surface: 'Floor' },
@@ -78,7 +90,6 @@ export const ITEMS0: Item[] = [
   { id: 'm-wp', name: 'Waterproofing · pail', brand: 'Laticrete', product: 'Hydro Ban', cat: 'waterproofing', pic: 'pail', pack: '5 gal pail', type: 'material', unit: 'pail', price: 240, cost: 180, vendor: 'Infinity', qb: 'Materials:Waterproofing', usedFor: 'Shower and tub walls, two coats' },
   { id: 'm-redgard', name: 'Waterproofing · 3.5 gal', brand: 'Custom Building Products', product: 'RedGard', cat: 'waterproofing', pic: 'pail', tint: '#5a7fd0', pack: '3.5 gal pail', type: 'material', unit: 'pail', price: 180, cost: 132, vendor: 'Infinity', qb: 'Materials:RedGard' },
   { id: 'm-liner', name: 'Shower pan liner kit', brand: 'Oatey', product: 'Pan liner', cat: 'waterproofing', pic: 'kit', tint: '#4f74c4', pack: 'Kit · 5 × 6 ft', type: 'material', unit: 'kit', price: 120, cost: 85, vendor: 'Infinity', qb: 'Materials:Pan liner', usedFor: 'Mud-pan shower floors' },
-  { id: 'm-drain', name: 'Shower drain kit · 4″', brand: 'Schluter', product: 'KERDI-DRAIN', cat: 'waterproofing', pic: 'kit', tint: '#2f5fb8', pack: 'Kit', type: 'material', unit: 'kit', price: 165, cost: 120, vendor: 'Infinity', qb: 'Materials:Drain kit' },
   { id: 'm-membrane', name: 'Uncoupling membrane · roll', brand: 'Schluter', product: 'DITRA', cat: 'membrane', pic: 'roll', pack: '150 SF roll', type: 'material', unit: 'roll', price: 410, cost: 315, vendor: 'Infinity', qb: 'Materials:Uncoupling membrane', usedFor: 'Floors set on membrane' },
   { id: 'm-kerdi', name: 'Waterproofing membrane · roll', brand: 'Schluter', product: 'KERDI', cat: 'membrane', pic: 'roll', tint: '#d9902e', pack: '108 SF roll', type: 'material', unit: 'roll', price: 320, cost: 240, vendor: 'Infinity', qb: 'Materials:KERDI' },
   { id: 'm-kerdiband', name: 'Seam band · 33 ft', brand: 'Schluter', product: 'KERDI-BAND', cat: 'membrane', pic: 'roll', tint: '#e0a046', pack: '33 ft roll', type: 'material', unit: 'roll', price: 42, cost: 30, vendor: 'Infinity', qb: 'Materials:KERDI-BAND' },
@@ -107,15 +118,10 @@ export const ITEMS0: Item[] = [
   { id: 'm-fusion', name: 'Urethane grout · 1 gal', brand: 'Custom Building Products', product: 'Fusion Pro', cat: 'grout', pic: 'pail', tint: '#9b8471', pack: '1 gal pail', type: 'material', unit: 'pail', price: 118, cost: 86, vendor: 'Infinity', qb: 'Materials:Fusion Pro', usedFor: 'Stain-proof grout, no sealing' },
   { id: 'm-silicone', name: '100% silicone · 10.1 oz', brand: 'Laticrete', product: 'Latasil', cat: 'grout', pic: 'tube', tint: '#8c7b6a', pack: '10.1 oz tube', type: 'material', unit: 'tube', price: 18, cost: 12, vendor: 'Infinity', qb: 'Materials:Silicone', usedFor: 'Corners and changes of plane in showers' },
   { id: 'm-crack', name: 'Crack isolation · 1 gal', brand: 'Laticrete', product: 'Blue 92', cat: 'waterproofing', pic: 'jug', tint: '#4569c9', pack: '1 gal', type: 'material', unit: 'gal', price: 74, cost: 52, vendor: 'Infinity', qb: 'Materials:Crack isolation', usedFor: 'Floors with hairline cracks' },
-  { id: 'm-prepan', name: 'Sloped shower tray · 48 × 48', brand: 'Schluter', product: 'KERDI-SHOWER-ST', cat: 'waterproofing', pic: 'box', tint: '#3f6fc0', pack: '48 × 48 in · center drain', type: 'material', unit: 'pc', price: 230, cost: 170, vendor: 'Infinity', qb: 'Materials:Shower tray', usedFor: 'Foam-pan shower floors' },
-  { id: 'm-curb', name: 'Shower curb · 48″', brand: 'Schluter', product: 'KERDI-SHOWER-SC', cat: 'waterproofing', pic: 'box', tint: '#4a78c6', pack: '48 in', type: 'material', unit: 'pc', price: 62, cost: 45, vendor: 'Infinity', qb: 'Materials:Shower curb' },
-  { id: 'm-lineardrain', name: 'Linear drain · 36″', brand: 'Schluter', product: 'KERDI-LINE', cat: 'waterproofing', pic: 'kit', tint: '#2b5bb0', pack: '36 in · brushed stainless', type: 'material', unit: 'kit', price: 520, cost: 390, vendor: 'Infinity', qb: 'Materials:Linear drain', usedFor: 'Curbless and large-format shower floors' },
   { id: 'm-corners', name: 'Waterproof corners · 10 pack', brand: 'Schluter', product: 'KERDI-KERECK', cat: 'membrane', pic: 'box', tint: '#dc9a3a', pack: '10 inside corners', type: 'material', unit: 'pack', price: 38, cost: 27, vendor: 'Infinity', qb: 'Materials:KERDI corners' },
   { id: 'm-ditraheat', name: 'Heated floor membrane · roll', brand: 'Schluter', product: 'DITRA-HEAT', cat: 'membrane', pic: 'roll', tint: '#e07d2a', pack: '108 SF roll', type: 'material', unit: 'roll', price: 390, cost: 295, vendor: 'Infinity', qb: 'Materials:DITRA-HEAT', usedFor: 'Floors with heating cable' },
   { id: 'm-heatcable', name: 'Floor heating cable · 51 ft', brand: 'Schluter', product: 'DITRA-HEAT-E-HK', cat: 'membrane', pic: 'box', tint: '#c86a24', pack: '51 ft · 120 V · ~16 SF', type: 'material', unit: 'pc', price: 160, cost: 118, vendor: 'Infinity', qb: 'Materials:Heating cable' },
   { id: 'm-kerdiboard', name: 'Waterproof foam board 4×8 · ½″', brand: 'Schluter', product: 'KERDI-BOARD', cat: 'board', pic: 'sheet', tint: '#e8a24a', pack: '4 × 8 ft · ½″ panel', type: 'material', unit: 'sheet', price: 88, cost: 64, vendor: 'Infinity', qb: 'Materials:KERDI-BOARD', usedFor: 'Shower walls on foam board' },
-  { id: 'm-niche', name: 'Shower niche · 12 × 24', brand: 'Schluter', product: 'KERDI-BOARD-SN', cat: 'board', pic: 'box', tint: '#e08a2a', pack: '12 × 24 in', type: 'material', unit: 'pc', price: 96, cost: 70, vendor: 'Infinity', qb: 'Materials:Shower niche' },
-  { id: 'm-bench', name: 'Shower bench · 38″ triangle', brand: 'Schluter', product: 'KERDI-SHOWER-SB', cat: 'board', pic: 'box', tint: '#d58a3c', pack: '38 in · corner', type: 'material', unit: 'pc', price: 210, cost: 155, vendor: 'Infinity', qb: 'Materials:Shower bench' },
   { id: 'm-latex', name: 'Latex additive · 1 gal', brand: 'Laticrete', product: '3701 Fortified', cat: 'prep', pic: 'jug', tint: '#b59a62', pack: '1 gal jug', type: 'material', unit: 'gal', price: 36, cost: 26, vendor: 'Infinity', qb: 'Materials:Latex additive', usedFor: 'Mud beds and scratch coats' },
   { id: 'm-mudmix', name: 'Floor mud · 60 lb', brand: 'Custom Building Products', product: 'Floor Mud', cat: 'prep', pic: 'bag', tint: '#ad9b80', pack: '60 lb bag', type: 'material', unit: 'bag', price: 18, cost: 12, vendor: 'Infinity', qb: 'Materials:Floor mud', usedFor: 'Shower pans and mud beds' },
   { id: 'm-patch', name: 'Patching compound · 10 lb', brand: 'Ardex', product: 'Feather Finish', cat: 'prep', pic: 'bag', tint: '#8e8679', pack: '10 lb bag', type: 'material', unit: 'bag', price: 24, cost: 17, vendor: 'Infinity', qb: 'Materials:Patch', usedFor: 'Low spots and feathering' },

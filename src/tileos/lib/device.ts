@@ -136,11 +136,13 @@ const typing = (): boolean => {
 }
 const somethingOpen = (): boolean => typeof document !== 'undefined' && !!document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]')
 /** nothing going on: no window or menu open, nothing being typed, the app's own check (`idle`: everything saved,
- *  nothing being read), and not touched for a moment — 3 seconds when it was only just opened or brought back, 20 while
- *  it's being used */
+ *  nothing being read). (Dec 7) Just opened or brought back: right away, before you're into it — a phone is picked up,
+ *  tapped and put down again, so waiting for it to sit untouched meant it hardly ever moved; while it's being used:
+ *  once it's left alone for a few seconds */
 export function quietNow(idle: () => boolean, now = Date.now()): boolean {
   if (!idle() || typing() || somethingOpen()) return false
-  return now - lastTouch >= (now - shownAt < 15000 ? 3000 : 20000)
+  if (now - shownAt < 15000) return true
+  return now - lastTouch >= 8000
 }
 
 /* ---- moving ---- */
@@ -215,5 +217,6 @@ export function watchForNewVersion(idle: () => boolean) {
   window.addEventListener('pageshow', (e) => { if ((e as PageTransitionEvent).persisted) { noteShown(); void look(true) } })
   window.addEventListener('focus', () => { void look() })
   window.addEventListener('online', () => { void look(true) })
-  setInterval(() => { void look() }, 60 * 1000)
+  /* (Dec 7) every half minute while it's on the screen */
+  setInterval(() => { void look() }, 30 * 1000)
 }

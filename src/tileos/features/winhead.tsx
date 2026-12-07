@@ -21,6 +21,7 @@ import { isoFromLabel, pickedLabel, dayShort } from '@/tileos/lib/today'
 import { cn } from '@/tileos/lib/utils'
 import { TILE_CHIP, TILE_CHIP_TAP } from '@/tileos/components/ui/chip'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
+import { shutDock } from '@/tileos/lib/dock'
 
 export type WinTone = 'late' | 'warn' | 'ok' | 'quiet'
 
@@ -618,7 +619,9 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   ) : null
   const backBtn = (onBack || win?.back) ? <button type="button" onClick={onBack || win?.close} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button> : null
   const closeBtn = win && !win.back && !docked ? <button type="button" onClick={win.close} aria-label="Close" title="Close (Esc)" data-close className={ROUND}><X strokeWidth={2.1} /></button> : null
-  /* the round buttons on top only when there's Back or ✕ — docked beside its list, ··· sits next to the band */
+  /* (Dec 7) beside its list: its ✕ closes it — the list takes the whole width until you open one from it */
+  const shutBtn = win && docked ? <button type="button" onClick={() => { shutDock(); win.close() }} aria-label="Close" title="Close. The list takes the whole width" data-close data-side-close className={ROUND}><X strokeWidth={2.1} /></button> : null
+  /* the round buttons on top only when there's Back or ✕ — docked beside its list, ··· and ✕ sit next to the band */
   const bar = !!(backBtn || closeBtn)
   return (
     <div className="relative isolate" data-win-head {...attrs}>
@@ -639,6 +642,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
             {bandEl || <span className="flex-1" />}
             {!bar && topActions}
             {!bar && menu}
+            {!bar && shutBtn}
           </div>
         )}
         {/* the thing to do, big */}

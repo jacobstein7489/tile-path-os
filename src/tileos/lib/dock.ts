@@ -27,24 +27,46 @@ export function useDockHost(): DockHost | null {
 
 /** the windows that dock: what opens from a line on Today (a to-do, a step, a meeting, the lists of many) — never a
  *  big one (a project, an estimate), which opens over the page */
-export const DOCKS = new Set(['task', 'step', 'event', 'todos', 'touchups', 'dailies', 'daily', 'crewreport', 'trips', 'stepbatch', 'rounds', 'checkin', 'payweek'])
+export const DOCKS = new Set(['task', 'step', 'event', 'todos', 'touchups', 'dailies', 'daily', 'crewreport', 'trips', 'stepbatch', 'rounds', 'checkin', 'payweek', 'daycalls', 'daysites'])
+
+/* (Dec 7) closed by you (its ✕): the list takes the whole width, and nothing opens beside it by itself — until you
+   open one from the list. Kept on this computer: closed stays closed next time */
+const SHUT_KEY = 'tileos-dock-shut'
+let shut = (() => { try { return localStorage.getItem(SHUT_KEY) === '1' } catch { return false } })()
+const shutSubs = new Set<() => void>()
+function setShut(v: boolean) {
+  if (shut === v) return
+  shut = v
+  try { localStorage.setItem(SHUT_KEY, v ? '1' : '0') } catch { /* this computer only */ }
+  shutSubs.forEach((f) => f())
+}
+/** close the window beside the list (its ✕) */
+export const shutDock = () => setShut(true)
+export const dockShut = () => shut
+export function useDockShut(): boolean {
+  return React.useSyncExternalStore((f) => { shutSubs.add(f); return () => { shutSubs.delete(f) } }, () => shut, () => false)
+}
 
 /* a click on the list (or Enter on one of its lines): what it opens goes beside the list. Set while the click runs —
    the window is opened in the same moment, by the line's own click */
 let fromList = false
 export function touchedList() {
   fromList = true
+  setShut(false)
   setTimeout(() => { fromList = false }, 0)
 }
 export const fromTheList = () => fromList
 /** how many windows are over the page — one beside its list is part of the page, not over it (the pop-ups that wait
  *  for no window to be open, the update that waits for a quiet moment, go by this) */
 export const windowsOver = (modals: readonly object[]) => (modals as { dock?: boolean }[]).filter((m) => !m.dock).length
-/** the window beside the list is being used right now: something in it has the cursor, or a note is half written */
+/** the window beside the list is being used right now: a box in it has the cursor, or a note is half written. (Dec 7)
+ *  A button clicked in it last (it keeps the focus) isn't using it — that kept the app from moving to a new version
+ *  all day on a computer */
 export function dockBusy(): boolean {
   const el = host?.el
   if (!el || typeof document === 'undefined') return false
-  if (el.contains(document.activeElement) && document.activeElement !== document.body) return true
+  const a = document.activeElement as HTMLElement | null
+  if (a && el.contains(a) && (a.tagName === 'TEXTAREA' || a.isContentEditable || (a.tagName === 'INPUT' && !/^(button|checkbox|radio|submit|reset|range|color|file|image)$/i.test((a as HTMLInputElement).type)))) return true
   return Array.from(el.querySelectorAll('input, textarea')).some((x) => !!(x as HTMLInputElement).value?.trim())
 }
 /** what a list says on its element, so a click on it docks what it opens */

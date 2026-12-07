@@ -13,7 +13,7 @@ import { readQB, ITEM_GROUPS, type QBRead } from './qbimport'
 import { ProductPic } from '@/tileos/components/ProductPic'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney } from '@/tileos/data/model'
-import { MAT_CAT, ITEM_TYPE_LABEL, type Item, type MatCat, type PicKind } from '@/tileos/data/items'
+import { MAT_CAT, MAT_GROUPS, matGroupOf, ITEM_TYPE_LABEL, type Item, type MatCat, type MatGroup, type PicKind } from '@/tileos/data/items'
 
 /** the picture for any item — materials by their package, labor by a hammer */
 export function ItemThumb({ item, size = 44, className }: { item?: Item; size?: number; className?: string }) {
@@ -50,7 +50,7 @@ export function ItemsPage() {
   const s = useStore()
   const ours = s.items.filter((i) => i.id.startsWith('qb-'))
   const [tab, setTab] = React.useState<Tab>(ours.length ? 'ours' : 'material')
-  const [cat, setCat] = React.useState<MatCat | 'all'>('all')
+  const [cat, setCat] = React.useState<MatGroup | 'all'>('all')
   const [grp, setGrp] = React.useState('all')
   const [need, setNeed] = React.useState<'all' | 'price' | 'rate'>('all')
   const [vendor, setVendor] = React.useState('all')
@@ -59,14 +59,16 @@ export function ItemsPage() {
   const labor = s.items.filter((i) => i.type !== 'material' && i.id !== 'o-room' && !i.id.startsWith('qb-'))
   const vendors = Array.from(new Set(mats.map((i) => i.vendor).filter(Boolean))) as string[]
   const match = (i: Item) => (!q || `${i.name} ${i.desc || ''} ${i.brand || ''} ${i.product || ''} ${i.qb}`.toLowerCase().includes(q.toLowerCase())) && (vendor === 'all' || i.vendor === vendor)
-  const shownMats = mats.filter((i) => (cat === 'all' || i.cat === cat) && match(i))
+  /* in the list's own order: thinset before grout, inside each of the four */
+  const order = (Object.keys(MAT_CAT) as MatCat[])
+  const shownMats = mats.filter((i) => (cat === 'all' || matGroupOf(i.cat).key === cat) && match(i)).sort((a, b) => order.indexOf(a.cat || 'supplies') - order.indexOf(b.cat || 'supplies'))
   const shownLabor = labor.filter(match)
   const noPrice = ours.filter((i) => !i.price)
   const noRate = ours.filter((i) => i.type === 'labor' && !i.cost)
   const shownOurs = ours.filter((i) => match(i) && (grp === 'all' || (i.group || 'Tile install') === grp) && (need === 'all' || (need === 'price' ? !i.price : i.type === 'labor' && !i.cost)))
   const groups = ITEM_GROUPS.filter((g) => ours.some((i) => (i.group || 'Tile install') === g))
-  const cats = (Object.keys(MAT_CAT) as MatCat[]).filter((c) => mats.some((i) => i.cat === c))
-  const title = tab === 'ours' ? (need === 'price' ? 'No price yet' : need === 'rate' ? 'No installer rate yet' : grp === 'all' ? 'Your items' : grp) : tab === 'material' ? (cat === 'all' ? 'Materials' : MAT_CAT[cat].label) : 'Labor rates'
+  const cats = MAT_GROUPS.filter((g) => mats.some((i) => matGroupOf(i.cat).key === g.key))
+  const title = tab === 'ours' ? (need === 'price' ? 'No price yet' : need === 'rate' ? 'No installer rate yet' : grp === 'all' ? 'Your items' : grp) : tab === 'material' ? (cat === 'all' ? 'Materials' : MAT_GROUPS.find((g) => g.key === cat)?.label || 'Materials') : 'Labor rates'
   const count = tab === 'ours' ? shownOurs.length : tab === 'material' ? shownMats.length : shownLabor.length
   return (
     <Page
@@ -92,7 +94,7 @@ export function ItemsPage() {
           <span className="bar-title mr-2 flex-1 text-[0.9375rem] font-semibold text-ink">{title} <span className="ml-1 text-[0.8125rem] font-semibold text-faint">{count}</span></span>
           <div className="flex shrink-0 items-center gap-2 max-md:w-full max-md:flex-wrap">
             {tab === 'ours' && <Filter icon={<Layers />} label="Group" value={grp} options={groups.map((g) => ({ key: g, label: g }))} onChange={setGrp} />}
-            {tab === 'material' && <Filter icon={<Layers />} label="Kind" value={cat} options={cats.map((c) => ({ key: c, label: MAT_CAT[c].label }))} onChange={(v) => setCat(v as MatCat | 'all')} />}
+            {tab === 'material' && <Filter icon={<Layers />} label="Kind" value={cat} options={cats.map((g) => ({ key: g.key, label: g.label }))} onChange={(v) => setCat(v as MatGroup | 'all')} />}
             {tab === 'material' && <Filter icon={<Truck />} label="Supplier" value={vendor} options={vendors.map((v) => ({ key: v, label: v }))} onChange={setVendor} />}
             <ClearFilters show={vendor !== 'all' || !!q || cat !== 'all' || grp !== 'all'} onClear={() => { setVendor('all'); setQ(''); setCat('all'); setGrp('all') }} />
             <ToolbarSearch value={q} onChange={setQ} placeholder={tab === 'material' ? 'Search brand or product' : 'Search items'} />
@@ -124,8 +126,8 @@ export function ItemsPage() {
                         <div className="flex min-w-0 items-center gap-3">
                           <ItemThumb item={i} size={40} />
                           <div className="min-w-0">
-                            <div className="truncate text-[0.9375rem] text-ink">{i.name}</div>
-                            <div className="truncate text-[0.8125rem] text-muted">{i.desc || ITEM_TYPE_LABEL[i.type]}</div>
+                            <div className="break-words text-[0.9375rem] text-ink">{i.name}</div>
+                            <div className="break-words text-[0.8125rem] text-muted">{i.desc || ITEM_TYPE_LABEL[i.type]}</div>
                           </div>
                         </div>
                       </Td>
@@ -153,12 +155,12 @@ export function ItemsPage() {
             </tr>
           </thead>
           <tbody>
-            {(cat === 'all' && !q && vendor === 'all' ? cats : ['_' as const]).map((c) => {
-              const rows = c === '_' ? shownMats : shownMats.filter((i) => (i.cat || 'supplies') === c)
+            {(cat === 'all' && !q && vendor === 'all' ? cats : ['_' as const]).map((g) => {
+              const rows = g === '_' ? shownMats : shownMats.filter((i) => matGroupOf(i.cat).key === g.key)
               if (!rows.length) return null
               return (
-                <React.Fragment key={c}>
-                  {c !== '_' && <GroupRow label={MAT_CAT[c].label} count={rows.length} colSpan={4} tone="neutral" />}
+                <React.Fragment key={g === '_' ? g : g.key}>
+                  {g !== '_' && <GroupRow label={g.label} count={rows.length} colSpan={4} tone="neutral" />}
                   {rows.map((i) => <MatRow key={i.id} i={i} />)}
                 </React.Fragment>
               )
@@ -182,8 +184,8 @@ export function ItemsPage() {
             {shownLabor.map((i) => (
               <Tr key={i.id} onClick={() => s.open({ t: 'item', id: i.id })}>
                 <Td>
-                  <div className="truncate text-[0.9375rem] text-ink">{i.name}</div>
-                  <div className="truncate text-[0.8125rem] text-muted">{ITEM_TYPE_LABEL[i.type]} · QuickBooks {i.qb}</div>
+                  <div className="break-words text-[0.9375rem] text-ink">{i.name}</div>
+                  <div className="break-words text-[0.8125rem] text-muted">{ITEM_TYPE_LABEL[i.type]} · QuickBooks {i.qb}</div>
                 </Td>
                 <Td className="text-[0.875rem] text-muted max-md:hidden">{i.unit}</Td>
                 <Td right className="tnum text-ink">{price(i.price)}</Td>
@@ -210,12 +212,12 @@ function MatRow({ i }: { i: Item }) {
         <div className="flex min-w-0 items-center gap-3">
           <ItemThumb item={i} size={52} />
           <div className="min-w-0">
-            <div className="truncate text-[0.9375rem] text-ink">{i.name}</div>
-            <div className="truncate text-[0.8125rem] text-muted">{how}<span className="md:hidden">{i.vendor ? ` · ${i.vendor}` : ''}</span></div>
+            <div className="break-words text-[0.9375rem] text-ink">{i.name}</div>
+            <div className="break-words text-[0.8125rem] text-muted">{how}<span className="md:hidden">{i.vendor ? ` · ${i.vendor}` : ''}</span></div>
           </div>
         </div>
       </Td>
-      <Td className="truncate text-ink-2 max-md:hidden">{i.vendor || ''}</Td>
+      <Td className="break-words text-ink-2 max-md:hidden">{i.vendor || ''}</Td>
       <Td right className="tnum text-ink">{price(i.cost)}<span className="text-[0.75rem] text-muted"> / {i.unit}</span></Td>
       <Td right className="tnum text-ink-2 max-lg:hidden">{i.price ? price(i.price) : ''}</Td>
     </Tr>
@@ -281,7 +283,7 @@ export function ItemModal({ id, level }: { id: string; level: number }) {
             <div className="grid grid-cols-3 gap-6 max-sm:grid-cols-1">
               <div><div className="text-[0.8125rem] text-muted">We last paid</div><div className="text-[1.375rem] font-semibold tnum text-ink">{price(i.cost)}<span className="text-[0.8125rem] font-medium text-muted"> / {i.unit}</span></div></div>
               <div><div className="text-[0.8125rem] text-muted">On estimates</div><div className="text-[1.375rem] font-semibold tnum text-ink">{price(i.price)}</div></div>
-              <div><div className="text-[0.8125rem] text-muted">QuickBooks item</div><div className="mt-1 truncate text-[0.875rem] font-medium text-ink">{i.qb}</div></div>
+              <div><div className="text-[0.8125rem] text-muted">QuickBooks item</div><div className="mt-1 break-words text-[0.875rem] font-medium text-ink">{i.qb}</div></div>
             </div>
           ) : <ItemEdit i={i} />}
           {!mat && !i.photo && can && <div className="mt-3"><PhotoButton i={i} /></div>}
@@ -443,8 +445,8 @@ function Line({ title, sub, right, onClick }: { title: string; sub?: string; rig
   return (
     <button onClick={onClick} className="flex w-full items-center gap-3 border-b border-line-2 px-2 py-2.5 text-left transition-colors row-hover">
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[0.875rem] text-ink">{title}</span>
-        {sub && <span className="block truncate text-[0.78125rem] text-muted">{sub}</span>}
+        <span className="block break-words text-[0.875rem] text-ink">{title}</span>
+        {sub && <span className="block break-words text-[0.78125rem] text-muted">{sub}</span>}
       </span>
       {right && <span className="shrink-0 text-[0.875rem] tnum text-ink-2">{right}</span>}
     </button>
@@ -556,8 +558,8 @@ export function ImportItemsModal({ level }: { level: number }) {
                   <button key={r.item.id} onClick={() => setTake(on ? take.filter((k) => k !== r.item.id) : [...take, r.item.id])} className="flex w-full items-center gap-3 border-b border-line-2 px-3 py-2.5 text-left last:border-0 row-hover">
                     <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[0.375rem] border-2', on ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#c9c2b7]')}>{on && <Check className="h-3 w-3" strokeWidth={3.4} />}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[0.875rem] font-semibold text-ink">{r.item.name}</span>
-                      <span className="block truncate text-[0.78125rem] text-muted">{r.status === 'new' ? `New · ${r.item.group} · per ${r.item.unit}` : `Was ${r.was?.price ? price(r.was.price) : 'no price'}`}{r.item.desc ? ` · ${r.item.desc}` : ''}</span>
+                      <span className="block break-words text-[0.875rem] font-semibold text-ink">{r.item.name}</span>
+                      <span className="block break-words text-[0.78125rem] text-muted">{r.status === 'new' ? `New · ${r.item.group} · per ${r.item.unit}` : `Was ${r.was?.price ? price(r.was.price) : 'no price'}`}{r.item.desc ? ` · ${r.item.desc}` : ''}</span>
                     </span>
                     <span className="shrink-0 text-[0.875rem] font-semibold tnum text-ink">{r.item.price ? price(r.item.price) : 'No price'}</span>
                   </button>
@@ -582,8 +584,8 @@ export function ImportItemsModal({ level }: { level: number }) {
                     <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[0.375rem] border-2', on ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#c9c2b7]')}>{on && <Check className="h-3 w-3" strokeWidth={3.4} />}</span>
                     <ProductPic kind={p.pic as PicKind} color={p.tint || MAT_CAT[p.cat as MatCat].color} label={p.product} sub={p.pack} size={44} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[0.875rem] font-semibold text-ink">{p.brand} {p.product}</span>
-                      <span className="block truncate text-[0.78125rem] text-muted">{p.name} · {p.sku}</span>
+                      <span className="block break-words text-[0.875rem] font-semibold text-ink">{p.brand} {p.product}</span>
+                      <span className="block break-words text-[0.78125rem] text-muted">{p.name} · {p.sku}</span>
                     </span>
                     <span className="shrink-0 text-[0.875rem] font-semibold tnum text-ink">{price(p.cost)} <span className="font-normal text-muted">/ {p.unit}</span></span>
                   </button>

@@ -4,6 +4,8 @@
  *   · a day's chip over each day ("Dec 1", "Today")
  *   · the box to write one is always at the bottom of the window, outside what scrolls (the mic to say it, the arrow to
  *     add it) — "Write back to Yaakov" when it's opened from what he wrote
+ *   · (Dec 7) only the newest few show — the older ones fold into "N earlier" on top, one tap opens them — so however
+ *     many pile up, the window's own top (who, what, its buttons) stays where it is
  * A note is always the writer's own. */
 import * as React from 'react'
 import { createPortal } from 'react-dom'
@@ -58,12 +60,17 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
   const chat = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
     if (!toNewest) return
-    /* after the window has opened (it slides in): the last note at the bottom of what scrolls, over the box */
-    const t = setTimeout(() => chat.current?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 350)
+    /* after the window has opened (it slides in): the last note in view — only as far as it takes, the top stays */
+    const t = setTimeout(() => chat.current?.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 350)
     return () => clearTimeout(t)
   }, [toNewest])
   /* the chat: everything in order (a task), or just the notes */
-  const lines: (NoteLine & { sys?: boolean })[] = events ? events.map((l) => ({ ...l, sys: !(isNote ? isNote(l) : !!l.note) })) : notes
+  const lines0: (NoteLine & { sys?: boolean })[] = events ? events.map((l) => ({ ...l, sys: !(isNote ? isNote(l) : !!l.note) })) : notes
+  /* (Dec 7) the newest few; the older ones folded on top */
+  const [every, setEvery] = React.useState(false)
+  const KEEP = 4
+  const folded = !every && lines0.length > KEEP + 1 ? lines0.length - KEEP : 0
+  const lines = folded ? lines0.slice(folded) : lines0
   const dayOf = (d: string) => (d === today ? 'Today' : d === yesterday ? 'Yesterday' : d)
   const stamp = (l: NoteLine) => l.time || ''
   const box = onAdd ? (
@@ -94,6 +101,11 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
     <div className={className} {...{ [`data-${kind}-notes`]: '' }}>
       {lines.length > 0 && (
         <div ref={chat} className="flex flex-col" {...{ [`data-${kind}-log`]: '' }} data-chat>
+          {folded > 0 && (
+            <div className="mb-3 flex justify-center">
+              <button type="button" onClick={() => setEvery(true)} className="rounded-full border border-line bg-pure px-3.5 py-1.5 text-[0.8125rem] font-semibold text-ink-2 transition hover:bg-wash" data-chat-earlier={folded}>{folded} earlier</button>
+            </div>
+          )}
           {lines.map((l, i) => {
             const day = l.date && l.date !== lastDay ? dayOf(l.date) : ''
             if (l.date) lastDay = l.date

@@ -96,6 +96,7 @@ import { CommissionsPage, CommissionModal, ClientSalesModal, SalesPeopleModal, C
 import { TileInModal } from './features/tilein'
 import { RoomFinishModal } from './features/roomfinish'
 import { RoundsModal, ClipsUploader } from './features/rounds'
+import { DayCallsModal, DaySitesModal } from './features/myday'
 import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
 import { PartModal } from './features/job/standing'
 
@@ -144,6 +145,8 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'moneywin': return <MoneyWinModal jobId={m.jobId} level={level} />
     case 'crewreport': return <CrewReportModal taskId={m.taskId} day={m.day} level={level} />
     case 'rounds': return <RoundsModal level={level} />
+    case 'daycalls': return <DayCallsModal level={level} />
+    case 'daysites': return <DaySitesModal level={level} />
     case 'dailies': return <DailiesModal who={m.who} jobs={m.jobs} level={level} />
     case 'trips': return <TripsModal who={m.who} day={m.day} level={level} />
     case 'stepbatch': return <StepBatchModal k={m.k} jobs={m.jobs || []} level={level} />

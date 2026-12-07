@@ -33,7 +33,11 @@ export const TOPBAR_MAX = 'max-w-none'
 /** (Dec 7) a page in two, on a computer: its list on the left (its boxes on top of it, its toolbar, the list scrolling
  *  inside it), what you opened from it on the right (lib/dock) — both the whole height of the screen, the same top and
  *  the same bottom, nothing left empty at the sides. The page's name and its line over both */
-export function SplitPage({ title, sub, top, toolbar, children, dock, empty, listProps, listRef }: {
+/** (Dec 7) how wide the window beside the list is, of the two together — dragged by its edge, kept on this computer */
+const SIDE_KEY = 'tileos-side-width'
+const SIDE_MIN = 0.3, SIDE_MAX = 0.62, SIDE_DEFAULT = 0.42
+const sideWidth0 = () => { try { const v = Number(localStorage.getItem(SIDE_KEY)); return v >= SIDE_MIN && v <= SIDE_MAX ? v : SIDE_DEFAULT } catch { return SIDE_DEFAULT } }
+export function SplitPage({ title, sub, top, toolbar, children, dock, empty, listProps, listRef, side = true }: {
   title: React.ReactNode
   sub?: React.ReactNode
   /** over the list: its boxes (Today, Coming up, Done) */
@@ -48,8 +52,34 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, lis
   /** on the list: what its clicks do (a click opens beside it) */
   listProps?: React.HTMLAttributes<HTMLDivElement>
   listRef?: React.Ref<HTMLDivElement>
+  /** (Dec 7) something is open beside the list — nothing open (or closed with its ✕): the list the whole width */
+  side?: boolean
 }) {
-  const ref = React.useRef<HTMLElement>(null)
+  const ref = React.useRef<HTMLDivElement>(null)
+  const grid = React.useRef<HTMLDivElement>(null)
+  const [frac, setFrac] = React.useState(sideWidth0)
+  const fracNow = React.useRef(frac)
+  fracNow.current = frac
+  /* drag its edge: wider or narrower, between a third and most of the screen; let go: kept. Two clicks: as it was */
+  const drag = (e: React.PointerEvent) => {
+    e.preventDefault()
+    const g = grid.current
+    if (!g) return
+    const r = g.getBoundingClientRect()
+    const move = (ev: PointerEvent) => setFrac(Math.min(SIDE_MAX, Math.max(SIDE_MIN, (r.right - ev.clientX) / r.width)))
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      try { localStorage.setItem(SIDE_KEY, String(Math.round(fracNow.current * 1000) / 1000)) } catch { /* this computer only */ }
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+  }
+  const reset = () => { setFrac(SIDE_DEFAULT); try { localStorage.removeItem(SIDE_KEY) } catch { /* this computer only */ } }
   /* the right side is where a window opened from the list goes while it's on the screen */
   React.useLayoutEffect(() => {
     const el = ref.current
@@ -65,7 +95,7 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, lis
           {sub && <div className="mt-1.5 text-[0.9375rem] leading-snug text-muted">{sub}</div>}
         </div>
       </header>
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-[1.125rem]">
+      <div ref={grid} className="grid min-h-0 flex-1 gap-[1.125rem]" style={{ gridTemplateColumns: side ? `minmax(0,1fr) ${Math.round(frac * 1000) / 10}%` : 'minmax(0,1fr)' }} data-split-cols={side ? 'two' : 'one'}>
         <div className="flex min-h-0 min-w-0 flex-col gap-3">
           {top && <div className="shrink-0" data-page-top>{top}</div>}
           <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-[#f6f3ee] shadow-sheet" data-split-list-box>
@@ -74,8 +104,14 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, lis
             <div ref={listRef} className="scroll-soft @container min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4" style={{ '--app-top': '0px', '--ptop': '0px', '--bar': '0px', '--head': '0px', '--list-bg': '#f6f3ee' } as React.CSSProperties} {...listProps} data-split-list>{children}</div>
           </section>
         </div>
-        <aside ref={ref} className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-white shadow-sheet" data-dock={dock}>
-          {empty}
+        {/* beside the list: what you opened from it — its edge dragged for its width; nothing open: it steps aside */}
+        <aside className={cn('relative min-h-0 min-w-0 flex-col', side ? 'flex' : 'hidden')} data-side>
+          <div onPointerDown={drag} onDoubleClick={reset} role="separator" aria-orientation="vertical" aria-label="Drag to make it wider or narrower" title="Drag to make it wider or narrower" className="group absolute -left-[1rem] bottom-0 top-0 z-[3] flex w-[0.875rem] cursor-col-resize items-center justify-center" data-side-drag>
+            <span className="h-12 w-[0.3125rem] rounded-full bg-[#d6cfc4] opacity-0 transition-opacity group-hover:opacity-100" />
+          </div>
+          <div ref={ref} className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-white shadow-sheet" data-dock={dock}>
+            {empty}
+          </div>
         </aside>
       </div>
     </div>
@@ -111,17 +147,9 @@ export function Page({
   const topRef = React.useRef<HTMLDivElement>(null)
   const [head, setHead] = React.useState(0)
   const [bar, setBar] = React.useState(0)
-  /* a phone: how tall the pinned bubbles are — a list's group names pin right under them */
-  const [ptop, setPtop] = React.useState(0)
-  React.useLayoutEffect(() => {
-    const el = topRef.current
-    if (!el) { setPtop(0); return }
-    const set = () => setPtop(Math.floor(el.getBoundingClientRect().height))
-    set()
-    const ro = new ResizeObserver(set)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [!!top])
+  /* (Dec 7) a phone: the bubbles on top scroll away with the list (like any iPhone app) — only the bar on top stays,
+     and a list's group names pin right under it, so the screen is the list */
+  const ptop = 0
   React.useLayoutEffect(() => {
     const el = headRef.current
     if (!el) { setHead(0); return }
@@ -148,8 +176,7 @@ export function Page({
       <div className={cn('mx-auto w-full', PAGE_MAX)} style={{ '--head': head + 'px', '--ptop': ptop + 'px' } as React.CSSProperties} data-page-frame>
         {/* the head stays where it is while the list scrolls under it (on a computer): the page's name, its button,
             the bubbles — and the toolbar right under them */}
-        {/* on a phone the head lets its bubbles out (it's "contents" there), so they stay pinned under the top bar while
-            a long list scrolls — the page's own buttons above them scroll away */}
+        {/* on a phone the head is "contents" there: its bubbles scroll away with the list, only the top bar stays */}
         <div ref={headRef} className="bg-canvas max-md:contents lg:sticky lg:top-[var(--app-top,0px)] lg:z-[16]" data-page-head>
           {/* on a phone the bar on top already says which page this is — so no title here, only the line under it
               (when there is one: Today's "1 overdue" opens what's late) and the page's button */}
@@ -160,7 +187,7 @@ export function Page({
             </div>
             {actions && <div className="flex shrink-0 flex-wrap items-center gap-2.5 max-md:w-full">{actions}</div>}
           </header>
-          {top && <div ref={topRef} className={cn('pb-3.5 max-md:sticky max-md:top-[var(--app-top,0px)] max-md:z-[16] max-md:bg-canvas max-md:pb-2.5 max-md:pt-2', PAGE_PX)} data-page-top>{top}</div>}
+          {top && <div ref={topRef} className={cn('pb-3.5 max-md:pb-2.5 max-md:pt-2', PAGE_PX)} data-page-top>{top}</div>}
         </div>
         <div className={cn('flex flex-col gap-3.5', PAGE_PX)}>
           <div className={cn('flex items-start gap-4', aside && 'max-xl:flex-col max-xl:items-stretch')}>

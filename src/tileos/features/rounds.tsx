@@ -59,6 +59,8 @@ export function skipRounds(me: string, skip = true) {
     st.rules.skipped = m
   }, skip ? 'Skipped for today' : 'Back on Today', skip ? { sub: 'Visit the jobs is back on your Today the next work day.', undo: true } : { undo: false })
 }
+/** (Dec 7) the stops taken off today (×): Your day's job sites leave them out too */
+export const skippedToday = (me: string) => readPicks(me).skip
 /** today's stops: those, less any skipped, with any added */
 export function roundJobs(s: Store, me: string): Job[] {
   const p = readPicks(me)
@@ -66,7 +68,7 @@ export function roundJobs(s: Store, me: string): Job[] {
   const more = p.add.map((id) => s.jobs[id]).filter((j): j is Job => !!j && !base.includes(j))
   return [...base, ...more]
 }
-const wentToday = (j: Job) => j.visit?.day === TODAY
+export const wentToday = (j: Job) => j.visit?.day === TODAY
 /** how far the day's rounds are: stops still to go, and done */
 export function roundsToday(s: Store, me: string) {
   const l = roundJobs(s, me)
@@ -144,7 +146,10 @@ export function ClipsUploader() {
 /* ---------------- the window ---------------- */
 const canShare = (f: File) => { try { return !!navigator.canShare?.({ files: [f] }) } catch { return false } }
 
-export function RoundsModal({ level }: { level: number }) {
+/** (Dec 7) Your day's job sites: every stop of the day (the crews' sites, and every address with something to see or
+ *  do there), each with its to-dos under it — the same window, in driving order, Google Maps through all of them */
+export type DaySites = { jobs: Job[]; below: (jobId: string) => React.ReactNode; /** its to-dos there */ has: (jobId: string) => boolean; /** a crew's site: its video */ round: (jobId: string) => boolean }
+export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const s = useStore()
   const small = useSmall()
   const me = meOf(s.role)
@@ -156,7 +161,7 @@ export function RoundsModal({ level }: { level: number }) {
   const [clips, setClips] = React.useState<Record<string, File>>({})
   const cam = React.useRef<HTMLInputElement>(null)
   const forJob = React.useRef('')
-  const jobs = roundJobs(s, me)
+  const jobs = day ? day.jobs : roundJobs(s, me)
   const ids = jobs.map((j) => j.id).join()
   const locate = () => { setHere(undefined); void whereAmI().then((p) => setHere(p)) }
   React.useEffect(() => { let on = true; void whereAmI().then((p) => { if (on) setHere(p) }); return () => { on = false } }, [])
@@ -164,8 +169,9 @@ export function RoundsModal({ level }: { level: number }) {
   /* (the map asked about every one: one it couldn't answer goes last, the rest are planned without it) */
   const [searched, setSearched] = React.useState('')
   React.useEffect(() => { if (here === undefined) return; const ac = new AbortController(); void findPlaces(jobs.map((j) => j.address || '').filter(Boolean), found, ac.signal, here).then(() => { if (!ac.signal.aborted) setSearched(ids) }); return () => ac.abort() }, [ids, here === undefined])
-  const left = jobs.filter((j) => !wentToday(j))
-  const done = jobs.filter(wentToday)
+  /* (a stop with to-dos still there stays a stop after its video) */
+  const left = jobs.filter((j) => !wentToday(j) || !!day?.has(j.id))
+  const done = jobs.filter((j) => !left.includes(j))
   const stops = left.map((j) => { const pt = j.address ? placeOf(j.address) : null; return { id: j.id, j, pt: pt === undefined && searched === ids ? null : pt } })
   const finding = here === undefined || stops.some((x) => x.pt === undefined)
   /* the quickest way, by road: the drive between every two stops (and from where you are), every order tried */
@@ -217,8 +223,8 @@ export function RoundsModal({ level }: { level: number }) {
       level={level}
       size="md"
       onClose={s.close}
-      title="Visit the jobs"
-      header={<ListHead kind={{ icon: <MapPinned />, label: 'Site visit' }} title="Visit the jobs" sub={left.length ? `${left.length} ${left.length === 1 ? 'job site' : 'job sites'} ${stopsFrom(s)}` : jobs.length ? 'Every job has its video' : `No crews out today ${stopsFrom(s).replace(/^with a crew booked today$/, 'on the calendar')}`} who={me} me={me} when={`Today · ${dayShort(TODAY)}`} attrs={{ 'data-rounds-head': '' }}
+      title={day ? 'Job sites' : 'Visit the jobs'}
+      header={<ListHead kind={{ icon: <MapPinned />, label: day ? 'Your day' : 'Site visit' }} title={day ? 'Job sites' : 'Visit the jobs'} sub={day ? (left.length ? `${left.length} ${left.length === 1 ? 'stop' : 'stops'} · in driving order` : 'Every stop is done') : left.length ? `${left.length} ${left.length === 1 ? 'job site' : 'job sites'} ${stopsFrom(s)}` : jobs.length ? 'Every job has its video' : `No crews out today ${stopsFrom(s).replace(/^with a crew booked today$/, 'on the calendar')}`} who={day ? undefined : me} me={me} when={day ? undefined : `Today · ${dayShort(TODAY)}`} attrs={{ 'data-rounds-head': '' }}
         /* (Dec 1) the tiles under its name: Start in Google Maps (blue), Skip today — not today: off Today until the next
            work day. All done: nothing to press */
         actions={left.length ? (
@@ -226,7 +232,7 @@ export function RoundsModal({ level }: { level: number }) {
             <a href={route} target="_blank" rel="noopener noreferrer" className={tileCls(true)} data-win-tile="main" data-rounds-start>
               <Navigation /><span>{left.length > 10 ? 'Start in Google Maps · stops 1–10' : 'Start in Google Maps'}</span>
             </a>
-            <WinTile icon={<CalendarX2 />} onClick={() => { skipRounds(me); s.close() }} data-rounds-skip-day>Skip today</WinTile>
+            {!day && <WinTile icon={<CalendarX2 />} onClick={() => { skipRounds(me); s.close() }} data-rounds-skip-day>Skip today</WinTile>}
           </>
         ) : undefined} />}
 >
@@ -268,16 +274,18 @@ export function RoundsModal({ level }: { level: number }) {
                   : x.pt === null ? <div className="mt-0.5 text-[0.75rem] text-warn-700" data-rounds-nomap>Not found on the map · last</div> : null}
               </div>
               <span className="flex shrink-0 items-center gap-1">
-                {clip
+                {day && !day.round(j.id) ? null : clip
                   ? <Button variant="primary" size="sm" icon={<Send />} onClick={() => void send(j)} data-rounds-send>Send</Button>
                   : <Button size="sm" icon={<Video />} onClick={() => shoot(j.id)} data-rounds-video>Video</Button>}
                 <button type="button" aria-label={`Skip ${j.name} today`} title="Not today" onClick={() => skip(j.id)} className="-mr-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-faint transition hover:bg-wash-2 hover:text-ink" data-rounds-skip><X className="h-4 w-4" /></button>
               </span>
             </div>
+            {/* (Dec 7) Your day: what to see or do there, under it — the same lines as on Today */}
+            {day?.has(j.id) && <div className="border-b border-line-2 pl-[1.875rem] sm:pl-[1.625rem]" data-rounds-todos={j.id}>{day.below(j.id)}</div>}
             </React.Fragment>
           )
         })}
-        {!jobs.length && <div className="px-6 py-8 text-center text-[0.875rem] text-muted max-sm:px-4">No job has work going on today.</div>}
+        {!jobs.length && <div className="px-6 py-8 text-center text-[0.875rem] text-muted max-sm:px-4">{day ? 'No job sites today.' : 'No job has work going on today.'}</div>}
         {done.length > 0 && (
           <>
             <Group label="Done" count={done.length} tone="ok" />
@@ -292,8 +300,8 @@ export function RoundsModal({ level }: { level: number }) {
             ))}
           </>
         )}
-        {/* a job that isn't on it — for today */}
-        <div className="px-6 py-3 max-sm:px-4">
+        {/* a job that isn't on it — for today (Your day's stops are Today's own) */}
+        {!day && <div className="px-6 py-3 max-sm:px-4">
           {adding ? (
             <div className="flex flex-col gap-2">
               <ProjectField value="" onChange={(id) => { if (id) add(id) }} keep={(x) => !jobs.some((j) => j.id === x.id) && !['request', 'estimating', 'proposal', 'followup'].includes(x.stage)} autoFocus />
@@ -302,7 +310,7 @@ export function RoundsModal({ level }: { level: number }) {
           ) : (
             <button type="button" onClick={() => setAdding(true)} className="inline-flex h-10 items-center gap-1.5 text-[0.875rem] font-semibold text-brand-700" data-rounds-add><Plus className="h-4 w-4" />Another project</button>
           )}
-        </div>
+        </div>}
         {jobs.length > 1 && <div className="px-6 pb-3 text-[0.6875rem] text-faint max-sm:px-4">Addresses found with © OpenStreetMap</div>}
       </div>
       {/* the phone's camera, straight to video */}

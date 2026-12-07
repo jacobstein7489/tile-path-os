@@ -171,7 +171,8 @@ export function LateWatcher() {
 /* ---------------- the window ----------------
  * Plain lists, the way lists look everywhere: a quiet label, then one line each — what, and the project on the right.
  * Red only for what's late. */
-const LABEL = 'flex items-baseline gap-2 pb-1.5 text-[0.71875rem] font-semibold uppercase tracking-[0.07em] text-[#4c5361]'
+/* (Dec 7) the same quiet label as every list (no capitals): its name, how many */
+const LABEL = 'flex items-baseline gap-2 pb-1.5 text-[0.875rem] font-semibold text-ink-2'
 const LINE = 'flex min-h-[2.75rem] w-full min-w-0 items-center gap-3 border-t border-line-2 py-2 text-left'
 
 /** one late thing of your own: what, where, when it was due — Tomorrow moves it, tap it to open it */
@@ -180,12 +181,13 @@ function Row({ x, me }: { x: PlateItem; me?: boolean }) {
   const job = jobOf(s, x)
   const open = () => { x.kind === 'step' ? openStep(x.job!.id, x.v!.key) : s.open({ t: 'task', id: x.t!.id }) }
   return (
-    <div className={cn(LINE, 'max-sm:flex-wrap')} data-late-key={x.key}>
-      <button onClick={open} className="min-w-0 flex-1 break-words text-left text-[0.9375rem] leading-snug text-ink hover:text-brand-700 max-sm:basis-full">
-        {titleOf(x)}<span className="text-muted"> · {job?.name || 'Company'}</span>
+    <div className={cn(LINE, 'items-start py-2.5')} data-late-key={x.key}>
+      {/* (Dec 7) two lines, like a line on Today: what — then its project and since when, in red */}
+      <button onClick={open} className="min-w-0 flex-1 text-left hover:text-brand-700">
+        <span className="block break-words text-[0.9375rem] leading-snug text-ink">{titleOf(x)}</span>
+        <span className="mt-0.5 block break-words text-[0.8125rem] leading-snug text-muted">{job?.name || 'Company'} · <span className="font-medium text-bad-600">Was due {x.iso ? labelFromIso(x.iso) : 'before today'}</span></span>
       </button>
-      <span className="shrink-0 text-[0.8125rem] font-medium text-bad-600">Was due {x.iso ? labelFromIso(x.iso) : 'before today'}</span>
-      {me && <Button size="sm" variant="ghost" icon={<CalendarClock />} onClick={() => moveToTomorrow(x)}>Tomorrow</Button>}
+      {me && <Button size="sm" variant="ghost" icon={<CalendarClock />} onClick={() => moveToTomorrow(x)} className="shrink-0">Tomorrow</Button>}
     </div>
   )
 }
@@ -195,9 +197,10 @@ function NoDayRow({ x }: { x: PlateItem }) {
   const s = useStore()
   const job = jobOf(s, x)
   return (
-    <div className={cn(LINE, 'max-sm:flex-wrap')} data-noday-key={x.key}>
-      <button onClick={() => s.open({ t: 'task', id: x.t!.id })} className="min-w-0 flex-1 break-words text-left text-[0.9375rem] leading-snug text-ink hover:text-brand-700 max-sm:basis-full">
-        {titleOf(x)}<span className="text-muted"> · {job?.name || 'Company'}</span>
+    <div className={cn(LINE, 'items-start py-2.5 max-sm:flex-wrap')} data-noday-key={x.key}>
+      <button onClick={() => s.open({ t: 'task', id: x.t!.id })} className="min-w-0 flex-1 text-left hover:text-brand-700 max-sm:basis-full">
+        <span className="block break-words text-[0.9375rem] leading-snug text-ink">{titleOf(x)}</span>
+        <span className="mt-0.5 block break-words text-[0.8125rem] leading-snug text-muted">{job?.name || 'Company'}</span>
       </button>
       <Button size="sm" variant="ghost" icon={<CalendarDays />} onClick={() => giveDay(x, TODAY)} data-noday-today>Today</Button>
       <Button size="sm" variant="ghost" icon={<CalendarClock />} onClick={() => giveDay(x, TOMORROW)} data-noday-tomorrow>Tomorrow</Button>
@@ -229,14 +232,14 @@ export function LateModal({ level, midday }: { level: number; /** (Dec 4) opened
   const nd = noDay.length
   const others = team.reduce((a, g) => a + g.items.length, 0)
   const goToday = () => { s.close(); s.go({ page: 'today' }) }
-  const title = midday && (n || today.length) ? `${n + today.length} still open today` : n ? `${n === 1 ? '1 thing is late' : `${n} things are late`}${today.length ? ` · ${today.length} due today` : ''}` : today.length ? `${today.length} due today` : nd ? `${nd === 1 ? '1 to-do has' : `${nd} to-dos have`} no day` : others ? 'Check in on the team' : 'Nothing is late'
+  const title = midday && (n || today.length) ? `${n + today.length} still open today` : n ? `${n} late${today.length ? ` · ${today.length} due today` : ''}` : today.length ? `${today.length} due today` : nd ? `${nd === 1 ? '1 to-do has' : `${nd} to-dos have`} no day` : others ? 'Check in on the team' : 'Nothing is late'
   return (
     <Modal
       level={level}
       size="md"
       onClose={s.close}
       title={<span className="inline-flex items-center gap-2.5">{n > 0 && <span className="bell-ring inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bad-50 text-bad-600 ring-1 ring-bad-100"><BellRing className="h-[1.125rem] w-[1.125rem]" /></span>}{title}</span>}
-      sub={midday && (n || today.length) ? 'It’s past 1. Open one, or move a late one to tomorrow.' : n ? 'Past its date. Open it, or move it to tomorrow.' : today.length ? 'What’s on your plate today.' : nd ? 'Give each one a day.' : others ? 'Remind them. It pops up on their screen.' : 'Everything on your Today is on time.'}
+      sub={midday && (n || today.length) ? 'It’s past 1. Open one, or move a late one to tomorrow.' : n ? 'Open one, or move it to tomorrow.' : today.length ? 'What’s on your plate today.' : nd ? 'Give each one a day.' : others ? 'Remind them. It pops up on their screen.' : 'Everything on your Today is on time.'}
       footer={
         <>
           <Menu align="start" width={240} trigger={<button className="inline-flex h-9 items-center gap-1.5 rounded-[0.5625rem] px-3 text-[0.84375rem] font-semibold text-ink-2 hover:bg-wash" data-snooze><AlarmClock className="h-4 w-4 text-faint" />Remind me later<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>
@@ -274,7 +277,7 @@ export function LateModal({ level, midday }: { level: number; /** (Dec 4) opened
       )}
       {team.length > 0 && (
         <section className={cn((n > 0 || today.length > 0 || nd > 0) && 'mt-5')} data-late-team>
-          <div className={LABEL}>The team · late<span className="font-medium normal-case tracking-normal text-faint">{checkInDays(s)}+ work days</span></div>
+          <div className={LABEL}>The team · late<span className="font-medium text-faint">{checkInDays(s)}+ work days</span></div>
           <div className="border-b border-line-2">
             {team.map((g) => (
               <div key={g.who} data-person={g.who} className="border-t border-line-2 py-2.5">

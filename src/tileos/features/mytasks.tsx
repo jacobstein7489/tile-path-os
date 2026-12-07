@@ -46,10 +46,12 @@ import { offerNotify } from '@/tileos/lib/notify'
 import { latestOf, markTaskSeen, type Latest } from './latest'
 import { namesOf } from './estpeople'
 import { useSmall, useWide } from '@/tileos/lib/phone'
-import { touchedList, windowsOver } from '@/tileos/lib/dock'
+import { touchedList, windowsOver, useDockShut } from '@/tileos/lib/dock'
 import { projectIn, plainWords as words } from '@/tileos/lib/projectin'
 import { mapsTo } from '@/tileos/lib/route'
-import { roundsToday, roundsOn, roundsSkipped, skipRounds } from './rounds'
+import { roundsToday, roundsOn, roundsSkipped, skipRounds, roundJobs, wentToday, skippedToday, usePicks } from './rounds'
+import { calledToday, useCalled } from './daycalls'
+import { sellsTile } from '@/tileos/data/directory'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
  *  text) gives each switch its own line rather than cut a word */
 import { isGc, isGcWait, isQuestion, toldGc, gcState, gcWhen, gcProblem, gcSoFar, gcWaits, gcWords, gcMessage, askLabel, askedGc, setNeedBy, openWhatsApp, startOf, GcMessageBox, GcAnswer } from './gcwait'
@@ -1783,7 +1785,7 @@ function projectKeyOf(l: Line): string {
  * Who a line is with comes from its words ("Tell Philip…", "Ask the GC…", "Call Infinity…"); where it is, from its
  * project. Urgent and On everyone's Today stay on top, the day's times in one slim line over the three. A problem is a red
  * line in whichever part it's in. One list to scroll, a header for each part — the same on a computer and a phone */
-type Place = { part: TgdPart; key: string; talk?: TalkTo; jobId?: string; where?: string }
+export type Place = { part: TgdPart; key: string; talk?: TalkTo; jobId?: string; where?: string }
 const DO_PLACE: Place = { part: 'do', key: 'do' }
 const talkPlace = (w: TalkTo): Place => ({ part: 'talk', key: talkKey(w), talk: w })
 const personPlace = (k?: PersonKey | null): Place => (k ? talkPlace({ kind: 'person', key: k }) : DO_PLACE)
@@ -1870,14 +1872,14 @@ export function placeWords(s: Store, p: Place): string {
 }
 /** (Dec 7) a phone number to call someone a to-do is with: one of ours (the team, an installer), the GC or the client
  *  of its job, a store — none known: no Call */
-function phoneOf(s: Store, w: TalkTo): string | undefined {
+export function phoneOf(s: Store, w: TalkTo): string | undefined {
   if (w.kind === 'person') return s.team.find((m) => m.key === w.key)?.phone || crewInfo[w.key]?.phone || undefined
   const job = 'jobId' in w ? s.jobs[w.jobId] : undefined
   if (w.kind === 'gc') return job?.contacts?.find((c) => /\bgc\b|general contractor|contractor|super/i.test(c.role || ''))?.phone
   if (w.kind === 'client') return job?.contacts?.find((c) => /home\s?owner|client|owner/i.test(c.role || ''))?.phone
   return s.suppliers.find((x) => x.name.toLowerCase() === w.name.toLowerCase())?.phone
 }
-const telOf = (p: string) => `tel:${p.replace(/[^\d+]/g, '')}`
+export const telOf = (p: string) => `tel:${p.replace(/[^\d+]/g, '')}`
 /** (Dec 7) on top of a to-do's window: who or where it's about, in its part's color — Talk to: the person, their circle
  *  and Call; Go to: the place and Directions; Do: its project. A problem says so, in red */
 export function bandOf(s: Store, p: Place, job: Job | undefined, problem: boolean): WinBand {
@@ -1955,10 +1957,10 @@ const lineRed = (l: Line) => l.k === 'plate' ? l.x.b === 'overdue' || (l.x.kind 
   : l.k === 'task' ? taskBucket(l.t) === 'overdue' : l.k === 'gc' ? gcState(l.t).tone === 'bad' : l.k === 'wait' ? !!l.v.due && l.v.due < TODAY : false
 /** its time today (no time: after the ones with a time) */
 const lineAt = (l: Line) => (l.k === 'plate' && l.x.time != null && l.x.b !== 'overdue' && l.x.kind !== 'daily' && l.x.kind !== 'dailies' ? l.x.time : 1e6)
-type Group = { place: Place; lines: Line[]; red: boolean; at: number }
+export type Group = { place: Place; lines: Line[]; red: boolean; at: number }
 /** the three parts: each card's lines (red first, then by the time, then as they came), the cards with something red
  *  first, then the one with the earliest time — on Go to, houses on one street next to each other */
-function boardOf(s: Store, lines: Line[], me: PersonKey): { part: TgdPart; groups: Group[]; n: number }[] {
+export function boardOf(s: Store, lines: Line[], me: PersonKey): { part: TgdPart; groups: Group[]; n: number }[] {
   const by = new Map<string, Group>()
   lines.forEach((l) => {
     const p = placeOfLine(s, l, me)
@@ -2036,7 +2038,7 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
   void look
   /* (Dec 7) pinned under its part's name while its lines scroll — you always see whose or where they are */
   return (
-    <header className="sticky top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)] z-[5] flex min-h-[3.25rem] items-center gap-3 bg-pure px-4 py-2 max-sm:px-3.5" data-place-head={place.key} data-card-head data-band data-band-level="2">
+    <header className="z-[5] flex min-h-[3.25rem] items-center gap-3 bg-pure px-4 py-2 max-sm:px-3.5 sm:sticky sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)]" data-place-head={place.key} data-card-head data-band data-band-level="2">
       {face}
       <div className="min-w-0 flex-1 break-words text-[1rem] leading-snug">
         <span className="font-semibold text-ink" data-place-name>{name}</span>
@@ -2124,7 +2126,7 @@ function TodaySections({ lines, me, on, showOwner }: { lines: Line[]; me: Person
   return (
     <div ref={board} data-board>
       {cols.map((c) => (
-        <section key={c.part} data-board-col={c.part}>
+        <section key={c.part} className="scroll-mt-[calc(var(--app-top,0px)+var(--ptop,0px))]" data-board-col={c.part}>
           {/* (Dec 7) its name pinned on top while its cards scroll under it — you always see which part you're in */}
           <h2 className="sticky top-[calc(var(--app-top,0px)+var(--ptop,0px))] z-[6] mt-1.5 flex h-14 items-center gap-3 bg-[linear-gradient(var(--list-bg,var(--color-canvas))_82%,transparent)] px-4 pt-1 max-sm:px-3" data-section-head>
             <span className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.625rem] [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]', c.part === 'talk' ? 'bg-brand-50 text-brand-600' : c.part === 'go' ? 'bg-[#e3f2e9] text-[#22844e]' : 'bg-wash-2 text-ink-2')} aria-hidden>{c.part === 'talk' ? <Phone /> : c.part === 'go' ? <MapPinned /> : <ListChecks />}</span>
@@ -2143,6 +2145,142 @@ function TodaySections({ lines, me, on, showOwner }: { lines: Line[]; me: Person
         </section>
       ))}
     </div>
+  )
+}
+/* ================= (Dec 7) Your day, in order =================
+ * On top of your own Today: the day as three steps. The calls first — everyone on Talk to, one button starts them, one
+ * person at a time (myday.tsx); then the job sites — every address on Go to and the crews' sites, in driving order,
+ * Google Maps through all of them; then the office — what's on Do. Each one goes green once it's done */
+export type DayStop = { job: Job; lines: Line[]; round: boolean }
+export type DayPlan = { calls: Group[]; called: string[]; stops: DayStop[]; office: Line[] }
+export function dayPlanOf(s: Store, lines: Line[], me: PersonKey): DayPlan {
+  const cols = boardOf(s, lines, me)
+  const part = (p: TgdPart) => cols.find((c) => c.part === p)
+  const calls = part('talk')?.groups || []
+  const called = calledToday(me)
+  /* the stops: each address with something there, and the crews' sites when visiting the jobs is on Today */
+  const skip = skippedToday(me)
+  const stops: DayStop[] = []
+  const at = (j: Job) => { let x = stops.find((y) => y.job.id === j.id); if (!x) { x = { job: j, lines: [], round: false }; stops.push(x) } return x }
+  ;(part('go')?.groups || []).forEach((g) => {
+    if (g.place.key === 'rounds') { roundJobs(s, me).filter((j) => !wentToday(j)).forEach((j) => { at(j).round = true }); return }
+    const j = g.place.jobId ? s.jobs[g.place.jobId] : undefined
+    if (j && !skip.includes(j.id)) at(j).lines.push(...g.lines)
+  })
+  return { calls, called, stops, office: part('do')?.groups.flatMap((g) => g.lines) || [] }
+}
+/** (Dec 7) a line in a few words, as it reads on Today ("Installer pay", "Final review · Revision 2") */
+export function lineTitle(s: Store, l: Line): string {
+  try {
+    if (l.k === 'did') return l.d.title
+    if (l.k === 'wait') return todoOf(l.v)
+    if (l.k === 'task' || l.k === 'gc') return cleanTitle(l.t.short || l.t.title, s.jobs[l.t.jobId])
+    const x = l.x
+    if (x.t) return cleanTitle(x.t.short || x.t.title, s.jobs[x.t.jobId])
+    if (x.v) return todoOf(x.v)
+    if (x.e) return x.e.title
+    if (x.vs?.length) return todoOf(x.vs[0].v)
+    if (x.kind === 'checkin') return x.ci ? `Check in with ${PEOPLE[x.ci.who]?.short || 'them'}` : 'Check in'
+    return ({ crew: 'Send the crew list', rounds: 'Visit the jobs', pay: 'Installer pay', bill: 'Progress billing', daily: 'Daily update', dailies: 'Daily updates', trips: 'What to bring to the jobs' } as Record<string, string>)[x.kind] || ''
+  } catch { return '' }
+}
+/** (Dec 7) who a Talk to card is (Your day's calls): their name, their circle, who they are */
+export function talkWho(s: Store, w: TalkTo): { name: string; sub: string; face: (size: number) => React.ReactNode } {
+  if (w.kind === 'person') return { name: PEOPLE[w.key]?.name || w.key, sub: PEOPLE[w.key]?.roleLabel || (crewInfo[w.key] ? 'Installer' : ''), face: (n) => <Avatar who={w.key} size={n} /> }
+  if (w.kind === 'gc' || w.kind === 'client') {
+    const job = s.jobs[w.jobId]
+    const who = w.kind === 'gc' ? gcNameOf(job) : job?.contacts?.find((c) => /home\s?owner|client|owner/i.test(c.role || ''))?.name || 'The client'
+    return { name: who, sub: [w.kind === 'gc' ? 'GC' : 'Client', job?.name].filter(Boolean).join(' · '), face: (n) => <NameDot name={who.replace(/^the\s+/i, '')} size={n} /> }
+  }
+  const sup = s.suppliers.find((x) => x.name.toLowerCase() === w.name.toLowerCase())
+  return { name: w.name, sub: sup ? (sellsTile(sup) ? 'Tile store' : 'Supplier') : '', face: (n) => <NameDot name={w.name.replace(/^the\s+/i, '')} size={n} /> }
+}
+/** (Dec 7) Today's lines in a window (Your day): drawn the same as on Today — tick one off, tap one to open it.
+ *  `bare`: no box of their own (under a stop on the job sites) */
+export function TodayLines({ lines, me, person, label = '', bare }: { lines: Line[]; me: PersonKey; person?: PersonKey; label?: string; bare?: boolean }) {
+  return (
+    <Viewer.Provider value={me}><BigBands.Provider value={true}><BoardLook.Provider value={true}><PartOf.Provider value="today">
+      <section className={cn(bare ? '' : cn(GROUP_BOX, 'mx-0 mt-0 max-sm:mx-0'), '[&>[data-line]:first-child_[data-todo]]:border-t-0')} data-day-lines>
+        <BoardRows lines={lines} me={me} label={label} person={person} />
+      </section>
+    </PartOf.Provider></BoardLook.Provider></BigBands.Provider></Viewer.Provider>
+  )
+}
+/** "Green Tree, 119 Park Place and 10 Park PL" — every one, never cut off */
+const andList = (l: string[]) => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`)
+function DayNum({ n, state }: { n: number; state: 'now' | 'next' | 'done' }) {
+  return (
+    <span className={cn('inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.8125rem] font-bold tnum', state === 'now' ? 'bg-brand-600 text-white' : state === 'done' ? 'bg-ok-50 text-ok-600' : 'bg-wash-2 text-ink-2')} data-myday-num={state}>
+      {state === 'done' ? <Check className="h-4 w-4" strokeWidth={3} /> : n}
+    </span>
+  )
+}
+function MyDay({ lines, me }: { lines: Line[]; me: PersonKey }) {
+  const s = useStore()
+  useCalled((x) => x.n)
+  usePicks((x) => x.n)
+  const plan = dayPlanOf(s, lines, me)
+  const toCall = plan.calls.filter((g) => !plan.called.includes(g.place.key))
+  const nCalled = plan.calls.length - toCall.length
+  /* nothing to call and nowhere to go: Today's own parts say the rest */
+  if (!plan.calls.length && !plan.stops.length) return null
+  const steps: ('calls' | 'sites' | 'office')[] = [...(plan.calls.length ? ['calls' as const] : []), ...(plan.stops.length ? ['sites' as const] : []), ...(plan.office.length ? ['office' as const] : [])]
+  const doneOf = (k: string) => k === 'calls' && !toCall.length
+  const now = steps.find((k) => !doneOf(k))
+  const stateOf = (k: string): 'now' | 'next' | 'done' => (doneOf(k) ? 'done' : k === now ? 'now' : 'next')
+  const faces = toCall.slice(0, 6)
+  const nextName = (g: Group) => { const w = g.place.talk; return w ? talkWho(s, w).name.replace(/^the\s+/i, 'the ') : '' }
+  const toDo = () => { const el = document.querySelector<HTMLElement>('[data-board-col="do"]'); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+  const officeWords = plan.office.slice(0, 2).map((l) => lineTitle(s, l)).filter(Boolean)
+  const more = plan.office.length - officeWords.length
+  const rowBtn = 'grid w-full grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line-2 px-4 py-3.5 text-left transition hover:bg-wash/60 max-sm:px-3.5'
+  return (
+    <section className="mt-1.5" data-myday>
+      <h2 className="flex h-14 items-center gap-3 px-4 pt-1 max-sm:px-3" data-myday-head>
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.625rem] bg-[#fdf0dc] text-[#b5650d] [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]" aria-hidden><Sun /></span>
+        <span className="font-display text-[1.1875rem] font-semibold leading-6 tracking-[-0.01em] text-ink">Your day</span>
+        <span className="text-[0.9375rem] font-medium text-muted">in order</span>
+      </h2>
+      <div className={cn(GROUP_BOX, 'mt-0')} data-myday-card>
+        {steps.map((k, i) => {
+          if (k === 'calls') return (
+            <div key={k} className={cn('grid grid-cols-[1.75rem_minmax(0,1fr)] items-start gap-x-3 gap-y-3 px-4 py-3.5 max-sm:px-3.5 sm:grid-cols-[1.75rem_minmax(0,1fr)_auto] sm:items-center', i > 0 && 'border-t border-line-2')} data-myday-row="calls">
+              <DayNum n={i + 1} state={stateOf(k)} />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-baseline gap-x-2"><span className="text-[1rem] font-semibold text-ink">Calls</span><span className="text-[0.9375rem] text-muted tnum" data-myday-calls={`${nCalled}/${plan.calls.length}`}>{!toCall.length ? `All ${plan.calls.length} called` : nCalled ? `${nCalled} of ${plan.calls.length} called` : `${plan.calls.length} ${plan.calls.length === 1 ? 'person' : 'people'}`}</span></div>
+                {faces.length > 0 && (
+                  <div className="mt-2 flex items-center" data-myday-faces>
+                    {faces.map((g, j) => { const w = g.place.talk; return w ? <span key={g.place.key} className={cn('inline-flex rounded-full ring-2 ring-pure', j > 0 && '-ml-1.5')} title={talkWho(s, w).name}>{talkWho(s, w).face(28)}</span> : null })}
+                    {toCall.length > faces.length && <span className="-ml-1.5 inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-wash-2 px-1.5 text-[0.75rem] font-semibold text-ink-2 ring-2 ring-pure tnum">+{toCall.length - faces.length}</span>}
+                  </div>
+                )}
+              </div>
+              {toCall.length > 0 && <Button variant="primary" icon={<Phone />} className="col-start-2 max-sm:w-full sm:col-start-3 sm:row-start-1" onClick={() => s.open({ t: 'daycalls' })} data-myday-start>{nCalled ? `Next: ${nextName(toCall[0])}` : 'Start the calls'}</Button>}
+            </div>
+          )
+          if (k === 'sites') return (
+            <button key={k} type="button" onClick={() => s.open({ t: 'daysites' })} className={cn(rowBtn, i === 0 && 'border-t-0')} data-myday-row="sites">
+              <DayNum n={i + 1} state={stateOf(k)} />
+              <span className="min-w-0">
+                <span className="flex flex-wrap items-baseline gap-x-2"><span className="text-[1rem] font-semibold text-ink">Job sites</span><span className="text-[0.9375rem] text-muted tnum">{plan.stops.length} {plan.stops.length === 1 ? 'stop' : 'stops'}</span></span>
+                <span className="mt-0.5 block break-words text-[0.9375rem] leading-snug text-ink-2" data-myday-stops>{andList(plan.stops.map((x) => x.job.name))}</span>
+              </span>
+              <ChevronRight className="mt-1 h-[1.125rem] w-[1.125rem] text-faint" aria-hidden />
+            </button>
+          )
+          return (
+            <button key={k} type="button" onClick={toDo} className={cn(rowBtn, i === 0 && 'border-t-0')} data-myday-row="office">
+              <DayNum n={i + 1} state={stateOf(k)} />
+              <span className="min-w-0">
+                <span className="flex flex-wrap items-baseline gap-x-2"><span className="text-[1rem] font-semibold text-ink">Office</span><span className="text-[0.9375rem] text-muted tnum">{plan.office.length} {plan.office.length === 1 ? 'thing' : 'things'}</span></span>
+                {officeWords.length > 0 && <span className="mt-0.5 block break-words text-[0.9375rem] leading-snug text-ink-2" data-myday-office>{more > 0 ? `${officeWords.join(', ')} and ${more} more` : andList(officeWords)}</span>}
+              </span>
+              <ChevronRight className="mt-1 h-[1.125rem] w-[1.125rem] text-faint" aria-hidden />
+            </button>
+          )
+        })}
+      </div>
+    </section>
   )
 }
 /** the day's times, in order, in one slim line over the three parts — "9 AM Walk-through · 12 PM Call Philip · 6 PM
@@ -2619,33 +2757,52 @@ function JobPickPop({ picked }: { picked?: Job }) {
 /* ---------------- find a to-do: type, and the list is only what matches ---------------- */
 /** what's typed in the list's search — kept while the app is open */
 export const useTodayFind = create<{ q: string; set: (q: string) => void; /** a phone: the search open in the line */ open: boolean; setOpen: (v: boolean) => void }>((set) => ({ q: '', set: (q) => set({ q }), open: false, setOpen: (open) => set({ open }) }))
-/** the words a line is found by: what it says, its project (name, address, client), whose it is */
+/** the words a line is found by: what it says, its project (name, address, client), whose it is, who it's with — a
+ *  line kept in an older shape (something missing) is still found by what it has, and never stops the search */
 function lineWords(s: Store, l: Line): string {
   const jn = (id?: string) => { const j = id ? s.jobs[id] : undefined; return j ? `${j.name} ${j.address || ''} ${j.client || ''}` : '' }
   const pn = (p?: string) => { const x = p ? PEOPLE[p as PersonKey] : undefined; return x ? `${x.name} ${x.short}` : '' }
-  const task = (t: Task) => `${t.title} ${t.detail || ''} ${t.where || ''} ${t.waitingOn || ''} ${jn(t.jobId)} ${pn(t.owner)} ${(t.also || []).map(pn).join(' ')}`
-  if (l.k === 'did') return `${l.d.title} ${l.d.where} ${jn(l.d.jobId)} ${pn(l.d.by)}`
-  if (l.k === 'task' || l.k === 'gc') return task(l.t)
-  if (l.k === 'wait') return `${todoOf(l.v)} ${jn(l.job.id)} ${pn(l.v.owner)}`
-  const x = l.x
-  return [
-    x.t ? task(x.t) : '',
-    x.e ? `${x.e.title} ${x.e.kind === 'walkthrough' ? 'walkthrough' : 'meeting'} ${x.e.with || ''} ${jn(x.e.jobId)} ${x.e.people.map(pn).join(' ')}` : '',
-    x.v ? todoOf(x.v) : '',
-    x.job ? jn(x.job.id) : '',
-    x.d ? `daily update ${jn(x.d.jobId)}` : '',
-    x.ds ? `daily updates ${x.ds.map((d) => jn(d.jobId)).join(' ')}` : '',
-    x.ts ? `bring to the job ${x.ts.map(task).join(' ')}` : '',
-    x.vs ? x.vs.map((y) => `${todoOf(y.v)} ${jn(y.job.id)}`).join(' ') : '',
-    x.ci ? `check in with ${pn(x.ci.who)}` : '',
-    ({ crew: 'crew report', rounds: 'visit the jobs', pay: 'installer pay', bill: 'progress billing bill the week' } as Record<string, string>)[x.kind] || '',
-  ].join(' ')
+  const task = (t: Task) => `${t.title || ''} ${t.detail || ''} ${t.where || ''} ${t.waitingOn || ''} ${jn(t.jobId)} ${pn(t.owner)} ${(t.also || []).map(pn).join(' ')}`
+  try {
+    if (l.k === 'did') return `${l.d.title || ''} ${l.d.where || ''} ${jn(l.d.jobId)} ${pn(l.d.by)}`
+    if (l.k === 'task' || l.k === 'gc') return task(l.t)
+    if (l.k === 'wait') return `${todoOf(l.v)} ${jn(l.job?.id)} ${pn(l.v.owner)}`
+    const x = l.x
+    return [
+      x.t ? task(x.t) : '',
+      x.e ? `${x.e.title || ''} ${x.e.kind === 'walkthrough' ? 'walkthrough' : 'meeting'} ${x.e.with || ''} ${jn(x.e.jobId)} ${(x.e.people || []).map(pn).join(' ')}` : '',
+      x.v ? todoOf(x.v) : '',
+      x.job ? jn(x.job.id) : '',
+      x.d ? `daily update ${jn(x.d.jobId)}` : '',
+      x.ds ? `daily updates ${(x.ds || []).map((d) => jn(d.jobId)).join(' ')}` : '',
+      x.ts ? `bring to the job ${(x.ts || []).map(task).join(' ')}` : '',
+      x.vs ? (x.vs || []).map((y) => `${todoOf(y.v)} ${jn(y.job?.id)}`).join(' ') : '',
+      x.ci ? `check in with ${pn(x.ci.who)}` : '',
+      ({ crew: 'crew report', rounds: 'visit the jobs', pay: 'installer pay', bill: 'progress billing bill the week', daily: 'daily update', dailies: 'daily updates' } as Record<string, string>)[x.kind] || '',
+    ].join(' ')
+  } catch { return '' }
+}
+/** (Dec 7) one word typed against a line's words: in it — or, a longer word, one letter off ("Wilkinson" finds
+ *  "1248 Wilkinosn", "Greentree" finds "greentree") */
+function wordIn(hay: string, toks: string[], w: string): boolean {
+  if (hay.includes(w)) return true
+  if (w.length < 5) return false
+  return toks.some((t) => Math.abs(t.length - w.length) <= 1 && oneOff(t, w))
+}
+/** two words the same but for one letter (one added, dropped, changed, or two swapped) */
+function oneOff(a: string, b: string): boolean {
+  if (a === b) return true
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  while (i < a.length && i < b.length && a[i] === b[i]) i++
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1)
 }
 /** only the lines that match every word typed — the parts with none go */
 export function findIn(s: Store, parts: Part[], q: string): Part[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return parts
-  return parts.map((p) => ({ ...p, lines: p.lines.filter((l) => { const k = lineWords(s, l).toLowerCase(); return words.every((w) => k.includes(w)) }) })).filter((p) => p.lines.length)
+  return parts.map((p) => ({ ...p, lines: p.lines.filter((l) => { const k = lineWords(s, l).toLowerCase(); const toks = k.split(/[^a-z0-9]+/).filter(Boolean); return words.every((w) => wordIn(k, toks, w)) }) })).filter((p) => p.lines.length)
 }
 /** the search, in the same line as All jobs and Mine — a computer's a box at the end of the line; a phone's a button
  *  there that opens the box across the line (Cancel closes it). Nothing on the list matches: Search everything */
@@ -2799,7 +2956,9 @@ export function MyTasksPage() {
   const q = q0
   const n = (v: View) => (lists.length > 1 ? lists.reduce((k, l) => k + countOf(findIn(s, partsOf(s, l.role, l.person, v, job), q)), 0) : countOf(findIn(s, partsFor(s, lists, v, job), q)))
   const parts = findIn(s, partsFor(s, lists, view, job), q)
-  const found = q ? n(view) : 0
+  const found = q ? (view === 'done' ? n('done') : n(view)) : 0
+  /* what's done that matches (the Done tab's own count is today's) */
+  const doneFound = q ? n('done') : 0
   /* sorted by a column (tap its name; a phone: Sort) — inside each part */
   const sorter = useSort('today')
   /* All jobs, Mine, the search (and a phone's Sort): on a computer the list's own top line, as on Estimates; on a phone
@@ -2845,6 +3004,8 @@ export function MyTasksPage() {
   const [picked0, setPicked] = React.useState<string>('')
   const docked = useStore((x) => x.modals.some((m) => m.dock))
   const over = useStore((x) => x.modals.some((m) => !m.dock))
+  /* (Dec 7) closed with its ✕: nothing opens beside the list by itself until you open one */
+  const shut = useDockShut()
   /* the lines that open something (not what's done) */
   const rowsOf = () => Array.from(listEl.current?.querySelectorAll<HTMLElement>('[data-todo][role="button"]') || []).filter((r) => !r.classList.contains('row-out') && !r.querySelector('[data-row-done]'))
   const keyOf = (row: Element) => { const l = row.closest('[data-line]')?.getAttribute('data-line'); return l ? `[data-line="${CSS.escape(l)}"] > [data-todo]` : row.getAttribute('data-todo-id') ? `[data-todo-id="${CSS.escape(row.getAttribute('data-todo-id')!)}"]` : '' }
@@ -2862,7 +3023,7 @@ export function MyTasksPage() {
   /* nothing open beside the list: the one where the last one was (the next, once that one's done) — a line that opens
      a big window instead (a project) is skipped */
   React.useEffect(() => {
-    if (!split || docked || over) return
+    if (!split || docked || over || shut) return
     const tm = setTimeout(() => {
       if (useStore.getState().modals.length) return
       const tryAt = (i: number, tries: number) => {
@@ -2878,7 +3039,7 @@ export function MyTasksPage() {
       tryAt(at.current, 0)
     }, 420)
     return () => clearTimeout(tm)
-  }, [split, docked, over, view, job, q, parts.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [split, docked, over, shut, view, job, q, parts.length]) // eslint-disable-line react-hooks/exhaustive-deps
   /* the page goes: what's beside its list goes with it */
   React.useEffect(() => () => { const st = useStore.getState(); if (st.modals.some((m) => m.dock)) useStore.setState({ modals: st.modals.filter((m) => !m.dock) } as any) }, [])
   const picked1 = split && docked ? picked0 : ''
@@ -2903,13 +3064,18 @@ export function MyTasksPage() {
       <div className="@container flex flex-col pb-3 max-sm:pb-2.5" data-list-scope="mine" data-today-list>
         {/* (Dec 4) how the day is going: done, a bar that fills, to go */}
         {mineToday && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
+        {/* (Dec 7) Your day, in order: the calls, the job sites, the office */}
+        {mineToday && !lists[0].person && !picked && <Safe name="Your day"><MyDay lines={parts.find((p) => p.key === 'today')?.lines || []} me={me} /></Safe>}
         {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}
         {view === 'done' && !multi && !q && <DoneWeek role={role} person={lists[0].person} job={job} />}
         {/* the names of the columns (tap one to sort by it) — over the boxes' own columns */}
         {/* Waiting on others, in one line: only what you're waiting for */}
         {view === 'waiting' && n(view) > 0 && !q && <div className={cn('py-2 text-[0.8125rem] leading-snug text-muted', PX)} data-waiting-says>Only what you’re waiting for: things you gave someone or asked for, and things you watch.</div>}
         {/* searching: how many match, on this list */}
-        {q && <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[0.8125rem] text-muted', PX)} data-today-found={found}><span>{found ? `${found} ${found === 1 ? 'to-do matches' : 'to-dos match'} “${q}”` : `Nothing ${view === 'today' ? 'on Today' : view === 'coming' ? 'coming up' : view === 'done' ? 'done' : 'waiting'} matches “${q}”`}</span>{!found && <button type="button" onClick={() => s.setPalette(true)} className="font-semibold text-brand-700" data-today-find-all>Search everything</button>}</div>}
+        {q && <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[0.8125rem] text-muted', PX)} data-today-found={found}><span>{found ? `${found} ${found === 1 ? 'to-do matches' : 'to-dos match'} “${q}”` : `Nothing ${view === 'today' ? 'on Today' : view === 'coming' ? 'coming up' : view === 'done' ? 'done' : 'waiting'} matches “${q}”`}</span>
+          {/* (Dec 7) found on another tab: one tap there */}
+          {(['today', 'coming', 'done'] as const).filter((v) => v !== view && (v === 'done' ? doneFound : n(v)) > 0).map((v) => { const k = v === 'done' ? doneFound : n(v); return <button key={v} type="button" onClick={() => setView(v)} className="font-semibold text-brand-700" data-today-found-in={v}>{k} {v === 'today' ? 'on Today' : v === 'coming' ? 'coming up' : 'done'}</button> })}
+          {!found && <button type="button" onClick={() => s.setPalette(true)} className="font-semibold text-brand-700" data-today-find-all>Search everything</button>}</div>}
         {/* one person's list — or Everyone: each person's under their own name, never mixed. Today: each project under
             its address; Coming up, Waiting, Done: under the day or the person, each line saying its project */}
         {multi ? lists.map((l) => <PersonList key={l.key} l={l} view={view} job={job} me={meOf(role)} q={q} />)
@@ -2942,13 +3108,7 @@ export function MyTasksPage() {
         toolbar={filters}
         listProps={listProps}
         listRef={listEl}
-        empty={!docked ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center" data-dock-empty>
-            <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-ok-50 text-ok-600"><Check className="h-6 w-6" strokeWidth={2.6} /></span>
-            <div className="text-[1.0625rem] font-semibold text-ink">{n(view) ? 'Pick one on the left' : 'Nothing here'}</div>
-            <div className="max-w-[18rem] text-[0.875rem] leading-snug text-muted">{n(view) ? 'It opens here, with its buttons.' : 'New work lands on the left the moment it’s yours.'}</div>
-          </div>
-        ) : undefined}
+        side={docked}
       >
         {/* the one opened beside the list: marked on it */}
         {picked1 && <style>{`[data-split-list] ${picked1}{background:var(--color-brand-50)!important}[data-split-list] ${picked1}::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--color-brand-600)}`}</style>}

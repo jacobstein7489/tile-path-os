@@ -266,7 +266,8 @@ function UserMenuItems({ withPages }: { withPages?: boolean }) {
       {REAL.signOut && <><MenuSep /><MenuItem icon={<LogOut className="h-4 w-4" />} onSelect={REAL.signOut} hint={REAL.email}>Sign out</MenuItem></>}
       {/* just the version — tap it to check for a newer one (how fast it opened and the robot's times are in Settings →
           This device) */}
-      {BUILT && <MenuItem icon={<RotateCw className="h-4 w-4" />} onSelect={() => { void checkNow().then((r) => { if (r === 'same') toast('You have the newest version', { description: `Version ${BUILT}` }); else if (r === 'error') toast('Couldn’t check · no signal?') }) }} hint="Tap to check for a newer one" data-version>Version {BUILT}</MenuItem>}
+      {/* (Dec 7) said plainly: get the latest — a newer one opens right away */}
+      {BUILT && <MenuItem icon={<RotateCw className="h-4 w-4" />} onSelect={() => { void checkNow().then((r) => { if (r === 'same') toast('You have the latest version', { description: `Version ${BUILT}` }); else if (r === 'error') toast('Couldn’t check · no signal?') }) }} hint={`Version ${BUILT}`} data-version>Get the latest version</MenuItem>}
     </>
   )
 }
@@ -316,9 +317,25 @@ export function BottomNav() {
   const keys0 = navKeys(nav0)
   const { bar, more } = phoneNav(nav0, role)
   const moreOn = more.includes(active)
+  /* (Dec 7) where you are: a soft bubble behind its tab, like an iPhone's — it slides over to the tab you tap */
+  const row = React.useRef<HTMLDivElement>(null)
+  const [bub, setBub] = React.useState<{ x: number; w: number; moved: boolean } | null>(null)
+  React.useLayoutEffect(() => {
+    const place = () => {
+      const r = row.current
+      const el = r?.querySelector<HTMLElement>('[data-phone-tab][aria-current="page"], [data-phone-more][data-on]')
+      if (!r || !el) { setBub(null); return }
+      const a = r.getBoundingClientRect(), b = el.getBoundingClientRect()
+      setBub((o) => ({ x: Math.round(b.left - a.left), w: Math.round(b.width), moved: !!o }))
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [active, bar.join(), moreOn])
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom,0)] backdrop-blur-md lg:hidden" aria-label="Main" data-phone-tabs>
-      <div className="mx-auto flex h-[3.875rem] max-w-[35rem] items-stretch px-1.5">
+      <div ref={row} className="relative mx-auto flex h-[3.875rem] max-w-[35rem] items-stretch px-1.5">
+        {bub && <span aria-hidden className={cn('pointer-events-none absolute bottom-[0.3125rem] top-[0.3125rem] left-0 rounded-[1.125rem] bg-brand-50 shadow-[inset_0_0_0_1px_rgba(38,80,207,.08)]', bub.moved && 'transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.8,.2,1)]')} style={{ transform: `translateX(${bub.x + 4}px)`, width: Math.max(0, bub.w - 8) }} data-phone-bubble />}
         {bar.map((k, i) => {
           const on = active === k
           const Icon = NAV[k].icon
@@ -327,8 +344,8 @@ export function BottomNav() {
             <React.Fragment key={k}>
               {/* + New in the very middle, where the thumb is */}
               {i === 2 && <PhonePlus />}
-              <button onClick={() => go({ page: menuPage(k, keys0) as Page })} aria-current={on ? 'page' : undefined} className={cn('flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[0.71875rem] font-semibold', on ? 'text-brand-600' : 'text-muted')} data-phone-tab={k}>
-                {/* where you are: its icon and its name in blue — nothing behind it */}
+              <button onClick={() => go({ page: menuPage(k, keys0) as Page })} aria-current={on ? 'page' : undefined} className={cn('relative z-[1] flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[0.71875rem] font-semibold transition-colors', on ? 'text-brand-600' : 'text-muted')} data-phone-tab={k}>
+                {/* where you are: its icon and its name in blue, on the bubble */}
                 <span className="relative">
                   <Icon className="h-[1.375rem] w-[1.375rem]" strokeWidth={on ? 2.1 : 1.7} />
                   {!!n && <span className={cn('absolute -right-2.5 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.625rem] font-semibold text-white ring-2 ring-white', 'bg-brand-600')} data-phone-count>{n}</span>}
@@ -343,7 +360,7 @@ export function BottomNav() {
           align="end"
           width={240}
           trigger={
-            <button className={cn('flex flex-1 flex-col items-center justify-center gap-1 text-[0.71875rem] font-semibold', moreOn ? 'text-brand-600' : 'text-muted')}>
+            <button className={cn('relative z-[1] flex flex-1 flex-col items-center justify-center gap-1 text-[0.71875rem] font-semibold transition-colors', moreOn ? 'text-brand-600' : 'text-muted')} data-phone-more {...(moreOn ? { 'data-on': '' } : {})}>
               <Ellipsis className="h-[1.3125rem] w-[1.3125rem]" strokeWidth={moreOn ? 2 : 1.7} />
               More
             </button>

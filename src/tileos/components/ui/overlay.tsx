@@ -11,7 +11,7 @@ import { CloseButton, Chip, Button, WIN_TITLE } from './core'
 import { TODAY, addDays, dow, isoFromLabel, labelFromIso, pickedLabel, dayShort } from '@/tileos/lib/today'
 import { useSmall } from '@/tileos/lib/phone'
 import { popAway } from '@/tileos/lib/pop'
-import { useDockHost } from '@/tileos/lib/dock'
+import { useDockHost, shutDock } from '@/tileos/lib/dock'
 
 /* ---------------- Center popup ---------------- */
 const WIDTHS = {
@@ -185,6 +185,8 @@ export function Modal({
                 <h2 className={WIN_TITLE}>{title}</h2>
                 {sub && <div className="mt-0.5 text-[0.875rem] text-muted">{sub}</div>}
               </div>
+              {/* (Dec 7) its ✕: closed, the list takes the whole width until you open one from it */}
+              <CloseButton onClick={() => { shutDock(); onClose() }} />
             </div>
             <div className="scroll-soft min-h-0 flex-1 overflow-y-auto" style={INSIDE}>
               {header && <div className="shrink-0">{header}</div>}
