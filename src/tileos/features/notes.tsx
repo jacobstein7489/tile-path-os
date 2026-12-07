@@ -28,7 +28,7 @@ export function eventWords(l: NoteLine, me: PersonKey, owner?: string): string {
   return name ? `${name} · ${t.charAt(0).toLowerCase() === t.charAt(0) ? t : t.charAt(0).toLowerCase() + t.slice(1)}` : t
 }
 
-export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus, placeholder, owner }: {
+export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus, placeholder, owner, toNewest }: {
   notes: NoteLine[]
   /** (Dec 7) everything that happened to it, notes too, in order — the chat is built from it (a task) */
   events?: NoteLine[]
@@ -46,6 +46,8 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
   placeholder?: string
   /** whose it is (who "gave you this to-do") */
   owner?: string
+  /** (Dec 7) opened to write back (from what someone wrote, in the Inbox): the newest note in view, like any chat */
+  toNewest?: boolean
 }) {
   const win = React.useContext(WinCtx)
   const [text, setText] = React.useState('')
@@ -53,6 +55,13 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
   const today = md(TODAY)
   const yesterday = md(addDays(TODAY, -1))
   const ready = !!text.trim()
+  const chat = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (!toNewest) return
+    /* after the window has opened (it slides in): the last note at the bottom of what scrolls, over the box */
+    const t = setTimeout(() => chat.current?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 350)
+    return () => clearTimeout(t)
+  }, [toNewest])
   /* the chat: everything in order (a task), or just the notes */
   const lines: (NoteLine & { sys?: boolean })[] = events ? events.map((l) => ({ ...l, sys: !(isNote ? isNote(l) : !!l.note) })) : notes
   const dayOf = (d: string) => (d === today ? 'Today' : d === yesterday ? 'Yesterday' : d)
@@ -84,7 +93,7 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
   return (
     <div className={className} {...{ [`data-${kind}-notes`]: '' }}>
       {lines.length > 0 && (
-        <div className="flex flex-col" {...{ [`data-${kind}-log`]: '' }} data-chat>
+        <div ref={chat} className="flex flex-col" {...{ [`data-${kind}-log`]: '' }} data-chat>
           {lines.map((l, i) => {
             const day = l.date && l.date !== lastDay ? dayOf(l.date) : ''
             if (l.date) lastDay = l.date

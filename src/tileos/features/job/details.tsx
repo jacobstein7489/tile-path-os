@@ -721,10 +721,14 @@ function DocsPart({ job, open, onStep }: { job: Job; open: (v: BoardView) => voi
   const upload = async (list: File[]) => {
     if (!list.length) return
     setBusy(true)
-    const photos = list.filter((f) => f.type.startsWith('image/'))
-    const other = list.filter((f) => !f.type.startsWith('image/'))
+    /* (loaded when it's needed: the papers' reading isn't part of opening a project) */
+    const { kindOfPaper, fileInto } = await import('../papers')
+    const photos = list.filter((f) => f.type.startsWith('image/') && !kindOfPaper(f.name))
+    const other = list.filter((f) => !photos.includes(f))
     if (photos.length) await keepFiles(job.id, photos, 'photo')
-    if (other.length) await keepFiles(job.id, other, /paperwork|selection|tile/i.test(other[0].name) ? 'paperwork' : /plan|drawing|arch/i.test(other[0].name) ? 'plans' : 'other')
+    /* (Dec 7) each paper as what its name says — the same as on Set up projects: an estimate read for its rooms, the tile
+       paperwork for its tiles, the plans and the rest kept */
+    for (const f of other) { const k = kindOfPaper(f.name); if (k) await fileInto(job.id, f, k); else await keepFiles(job.id, [f], 'other') }
     setBusy(false)
   }
   /* the latest of each kind first: the tile paperwork, the plans, the spec book — then the rest */

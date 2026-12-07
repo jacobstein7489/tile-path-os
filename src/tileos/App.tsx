@@ -84,6 +84,7 @@ import { GamePlanPage, ReadyToBookModal } from '@/tileos/features/gameplan'
 import { LayoutModal, LayoutsModal } from '@/tileos/features/layout'
 import { ScopeTalkModal } from '@/tileos/features/scopetalk'
 import { BringInModal } from '@/tileos/features/bringin'
+import { PapersModal } from '@/tileos/features/papers'
 import { CatchUpModal } from '@/tileos/features/catchup'
 import { SetupPage } from '@/tileos/features/setup'
 import { ClientProfile, DesignerProfile, InstallerProfile, SupplierProfile } from '@/tileos/features/profiles'
@@ -167,6 +168,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'newrepair': return <NewRepairModal level={level} />
     case 'newproject': return <NewProjectModal level={level} name={m.name} address={m.address} />
     case 'bringin': return <BringInModal level={level} />
+    case 'papers': return <PapersModal level={level} />
     case 'catchup': return <CatchUpModal level={level} id={m.id} all={m.all} />
     case 'punchnew': return <PunchNewModal jobId={m.jobId} into={m.into} level={level} />
     case 'designer': return <DesignerProfile id={m.id} level={level} />

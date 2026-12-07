@@ -47,6 +47,7 @@ import { latestOf, markTaskSeen, type Latest } from './latest'
 import { namesOf } from './estpeople'
 import { useSmall, useWide } from '@/tileos/lib/phone'
 import { touchedList, windowsOver } from '@/tileos/lib/dock'
+import { projectIn, plainWords as words } from '@/tileos/lib/projectin'
 import { mapsTo } from '@/tileos/lib/route'
 import { roundsToday, roundsOn, roundsSkipped, skipRounds } from './rounds'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
@@ -199,24 +200,8 @@ export function dailyDue(s: Store, role: Role): DailyItem[] {
   const today = working(TODAY_ISO).filter((b) => !sent(b.jobId, TODAY_ISO)).map((b) => ({ kind: 'daily' as const, jobId: b.jobId, crew: b.crew as PersonKey, workers: b.workers }))
   return [...late, ...today]
 }
-/** a project named in what was typed or said — "828 Clyde tiles…" → 828 Clyde (the longest name that fits wins) */
-const words = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `
-export function projectIn(text: string, jobs: Job[]): Job | undefined {
-  const t = words(text)
-  let best: { j: Job; n: number } | undefined
-  jobs.forEach((j) => {
-    const keys = [j.name, (j.address || '').split(',')[0]].map((k) => words(k).trim()).filter((k) => k.length >= 4)
-    keys.forEach((k) => { if (t.includes(` ${k} `) && (!best || k.length > best.n)) best = { j, n: k.length } })
-  })
-  if (best) return best.j
-  /* "114" said alone: the one project whose name starts with it. "Cambridge" alone: the one project with that name
-     after its number ("24 Cambridge") — never a guess between two */
-  const byNum = jobs.filter((j) => { const m = j.name.match(/^(\d{2,5})\b/); return !!m && t.includes(` ${m[1]} `) })
-  if (byNum.length === 1) return byNum[0]
-  const rest = (j: Job) => words(j.name.replace(/^\d+\s+/, '')).trim()
-  const byName = jobs.filter((j) => { const r = rest(j); return /^\d/.test(j.name) && r.length >= 5 && t.includes(` ${r} `) })
-  return byName.length === 1 ? byName[0] : undefined
-}
+/* a project named in what was typed or said (its own small module: the papers dropped on Set up projects use it too) */
+export { projectIn }
 /** the task's words without the project's name at the front — the project shows next to it anyway */
 export function withoutProject(title: string, j: Job): string {
   const esc = (x: string) => x.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s,.-]+')
@@ -3532,7 +3517,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
           None yet: just "Add a note" (the box opens when it's tapped). The same on a step */}
       {/* (Dec 7) a chat: what people wrote, and what happened to it in small gray lines — the box to write one at the
           bottom of the window ("Write back to Yaakov" when it's opened from what he wrote) */}
-      <Notes kind="task" me={me} notes={notesOnly} events={log} isNote={isNote} owner={t.owner} placeholder={reply ? `Write back to ${PEOPLE[reply as PersonKey]?.short || reply}` : undefined} onAdd={t.state !== 'done' ? (x) => s.noteTask(t.id, x) : undefined} />
+      <Notes kind="task" me={me} notes={notesOnly} events={log} isNote={isNote} owner={t.owner} toNewest={!!reply} placeholder={reply ? `Write back to ${PEOPLE[reply as PersonKey]?.short || reply}` : undefined} onAdd={t.state !== 'done' ? (x) => s.noteTask(t.id, x) : undefined} />
     </div>
   )
 

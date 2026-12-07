@@ -1,9 +1,11 @@
 /* Set up projects — for now, while the projects that were already going get put in. Just the basics, so everything is
  * where it belongs and the app can be used: every open project on one list, the same kind of list as Projects and
  * Estimates — where it stands, and what's still missing of the basics (the client, the installer, the site manager,
- * the start). Tap one: its window — where it stands, who's on it, how far, the dates, on hold — Save. The papers
- * (the estimate, the tile paperwork — the rooms, the tiles, the layouts) aren't part of it: those are done later, on
- * the projects picked for it, on the project itself. "Go through them one by one" does them in a row. Once every one is set up, the page leaves the menu by itself. */
+ * the start). Tap one: its window — where it stands, who's on it, how far, the dates, on hold, its papers — Save.
+ * (Dec 7) The papers for any of them, many at once: dropped anywhere on the page (or picked from the box on top), each
+ * goes to the project its name says (it asks when it can't tell) and in as what it is — the estimates read for their
+ * rooms, the tile paperwork for its tiles (papers.tsx). "Go through them one by one" does them in a row. Once every one
+ * is set up, the page leaves the menu by itself. */
 import * as React from 'react'
 import { Check, ChevronRight, ListChecks } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
@@ -13,6 +15,7 @@ import { cn } from '@/tileos/lib/utils'
 import type { Job } from '@/tileos/data/model'
 import { allOpenList, missingOf } from './catchup'
 import { standOf } from './projectlist'
+import { PaperDrop, addPapers, usePageDrop } from './papers'
 
 /** what's still missing on a project — of the basics only: the client, the installer, the site manager, the start (its
  *  papers aren't asked for here) */
@@ -34,6 +37,8 @@ export function SetupPage() {
   const done = jobs.filter((j) => j.caughtUp)
   const setN = done.length
   const pct = jobs.length ? Math.round((setN / jobs.length) * 100) : 100
+  /* papers dragged over the page: the whole page says it takes them */
+  const dragging = usePageDrop(true)
   const row = (j: Job) => {
     const miss = setupMissing(s, j)
     const ok = !!j.caughtUp
@@ -60,7 +65,7 @@ export function SetupPage() {
   return (
     <Page
       title="Set up projects"
-      sub="Just the basics. Where it stands, who’s on it, the dates. Tap one, check it, Save."
+      sub="Where it stands, who’s on it, the dates and its papers. Tap one, check it, Save."
       actions={setN < jobs.length ? <Button variant="primary" icon={<ListChecks />} onClick={() => s.open({ t: 'catchup', all: true })} data-setup-go>Go through them one by one</Button> : undefined}
       top={
         <div className="flex items-center gap-3 text-[0.9375rem]" data-setup-progress>
@@ -69,6 +74,18 @@ export function SetupPage() {
         </div>
       }
     >
+      {/* (Dec 7) the papers for any of the projects: here, or dropped anywhere on the page */}
+      <div className="border-b border-line px-5 py-4 max-sm:px-4 max-sm:py-3.5" data-setup-papers>
+        <PaperDrop onFiles={addPapers} label="Drop the papers for any of the projects here" sub="Estimates, tile paperwork, plans. Each one goes to the project its name says. Or click to pick them" phoneLabel="Add papers" phoneSub="Estimates, tile paperwork, plans. Each goes to its project" />
+      </div>
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center bg-[rgba(38,80,207,.08)] p-6" data-page-drop>
+          <div className="rounded-[1.25rem] border-[1.5px] border-dashed border-brand-400 bg-pure px-8 py-6 text-center shadow-[0_1.5rem_4rem_-1.5rem_rgba(16,24,40,.35)]">
+            <div className="text-[1.125rem] font-semibold text-ink">Let go to add the papers</div>
+            <div className="mt-1 text-[0.875rem] text-muted">Each one goes to the project its name says</div>
+          </div>
+        </div>
+      )}
       <div data-even-list style={COLS} data-setup-list>
         {jobs.length > 0 && (
           <div className={cn(HEAD_ROW, 'px-5 md:grid md:gap-x-6', STICKY_HEAD, 'max-md:hidden')} data-list-head data-subrow>

@@ -212,7 +212,7 @@ export function roomsInto(jobId: string, r: EstRead, o: { quiet?: boolean } = {}
   return !had && rooms.length > 0
 }
 
-export async function estimateInto(jobId: string, file: File): Promise<void> {
+export async function estimateInto(jobId: string, file: File, o: { /** kept with the project already, as its estimate (dropped while setting it up) */ kept?: boolean } = {}): Promise<void> {
   estCtl[jobId]?.abort()
   const c = (estCtl[jobId] = new AbortController())
   startReading('estimate', jobId, file.name)
@@ -232,11 +232,11 @@ export async function estimateInto(jobId: string, file: File): Promise<void> {
   if (c.signal.aborted) return
   const into = roomsInto(jobId, r)
   /* our estimate stays with the project as its estimate; the tile paperwork is kept as the tile paperwork (below) */
-  if (r.kind !== 'paperwork') await keepFiles(jobId, [file], 'other', { quiet: true, doc: 'Estimate' }).catch(() => undefined)
+  if (r.kind !== 'paperwork' && !o.kept) await keepFiles(jobId, [file], 'other', { quiet: true, doc: 'Estimate' }).catch(() => undefined)
   /* it names the tiles too (room sheets, a finish schedule): the same file is read for them right away — their
      pictures, grout, edges — onto the rooms it just made. One upload, all of it */
   const job = useStore.getState().jobs[jobId]
-  if (into && r.tiles && job) await readPaperworkFor(job, [file], { kept: r.kind !== 'paperwork', pages }).catch(() => undefined)
+  if (into && r.tiles && job) await readPaperworkFor(job, [file], { kept: !!o.kept || r.kind !== 'paperwork', pages }).catch(() => undefined)
 }
 
 /* the list lives outside the window: closing it doesn't stop the reading, and opening it again shows where it's at */
@@ -261,6 +261,17 @@ function enqueue(id: string) {
       if (cardOf(id)) patch(id, { st: 'bad', msg: e instanceof ReadError ? e.message : 'Couldn’t read it just now · try again.' })
     }
   })
+}
+
+/** (Dec 7) an estimate for a project that isn't in Tile OS yet (dropped on Set up projects): it's brought in from it —
+ *  read, then looked over in Bring in projects like any other */
+export function bringInFiles(files: File[]) {
+  const fresh: Card[] = files.filter(READABLE).map((f, i) => ({ id: uid(i), file: f, paper: [], st: 'waiting', name: '', client: '', address: '', where: 'new', pct: '', hold: false, why: '', open: false, crew: '', into: '' }))
+  if (!fresh.length) return
+  setCards((cs) => [...cs, ...fresh])
+  fresh.forEach((c) => enqueue(c.id))
+  const s = useStore.getState()
+  if (!s.modals.some((m) => m.t === 'bringin')) s.open({ t: 'bringin' })
 }
 
 export function BringInModal({ level }: { level: number }) {
