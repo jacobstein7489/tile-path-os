@@ -134,6 +134,7 @@ export function Avatar({ who, size = 32, className, ring, plain }: { who: Person
       title={p.name}
       className={cn('inline-flex shrink-0 items-center justify-center rounded-full font-semibold leading-none', plain ? 'bg-wash-3 text-[#4a5361]' : [p.bg, p.fg], ring && 'ring-2 ring-white', className)}
       style={{ width: size, height: size, fontSize: Math.max(10, Math.round(size * (p.initials.length > 1 ? 0.36 : 0.42))) }}
+      data-avatar
     >
       {p.initials}
     </span>

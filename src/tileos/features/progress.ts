@@ -52,6 +52,29 @@ export function stepOf(x: Surface): number {
 }
 /** the word for a step: Not started, 25%, Tiled, Done */
 export const stepWord = (to: number) => (to <= 0 ? 'Not started' : pctWord(to))
+/** (Dec 7) a whole room at once — bringing a project up to date: every wall and floor in it to the same step (one that's
+ *  stopped stays where it is) */
+export function setRoomProgress(jobId: string, room: string, to: number) {
+  const st = useStore.getState()
+  const r0 = st.rooms[jobId]?.find((r) => r.name === room)
+  const stop = (x: Surface) => ['blocked', 'waitmat', 'hold'].includes(x.state)
+  if (!r0 || !r0.surfaces.some((x) => !stop(x) && stepOf(x) !== to)) return
+  st.commit((s) => {
+    const r = s.rooms[jobId]?.find((y) => y.name === room)
+    if (!r) return
+    r.surfaces.forEach((x) => {
+      if (stop(x) || stepOf(x) === to) return
+      x.pct = to
+      if (to >= TILED_PCT) x.tiledOn ||= NOW
+      else delete x.tiledOn
+      if (to >= 100) { x.state = 'done'; x.groutedOn ||= NOW }
+      else { delete x.groutedOn; if (['done', 'ready', 'notstarted', 'working'].includes(x.state)) x.state = to > 0 ? 'working' : 'ready' }
+      if (to > 0) delete x.later
+    })
+    recalc(s, jobId, [room])
+    addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${stepWord(to)}`, detail: 'The whole room, put right by hand' })
+  }, `${room} · ${stepWord(to)}`, { sub: 'Every wall and floor in it.' })
+}
 /** (Dec 3) put a wall or floor at a step by hand — what the crew's update said can be put right. Down from Tiled or Done
  *  takes the tick off; up to Tiled ticks it; the room and the project's % follow. Undo puts it back */
 export function setWallProgress(jobId: string, room: string, surface: string, to: number) {

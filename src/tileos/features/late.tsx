@@ -1,12 +1,12 @@
 /* Your day, in the middle of the screen: every time someone signs in, and the first time each day they open Tile OS,
- * a window lists what's late on their plate (open it, or move it to tomorrow) and what's due today. The admin also
+ * a window lists what's late on their plate and what's due today, one plain line each (tap one to open it). The admin also
  * sees who on the team to check in on — late past the company's line (2 work days unless he changes it) — and
- * "Remind" sends it to them: it pops up on their screen the next time they look, it's written on the task, and the
+ * "Remind" sends it to them: it pops up on their screen the next time they look, it’s written on the task, and the
  * person is off the admin's list until it's that many more work days late. "Remind me later" snoozes the whole
- * window — in 15 minutes, half an hour, an hour, or tomorrow morning — and it comes back by itself then (each late
- * thing of your own has its own "Tomorrow"). The "N overdue" on Today opens the same window any time. */
+ * window — in 15 minutes, half an hour, an hour, or tomorrow morning — and it comes back by itself then. The "N late"
+ * on Today opens the same window any time. */
 import * as React from 'react'
-import { AlarmClock, ArrowRight, BellRing, Check, CalendarClock, Clock3, ChevronDown, CalendarDays } from 'lucide-react'
+import { AlarmClock, ArrowRight, BellRing, Check, ChevronDown } from 'lucide-react'
 import { useStore, meOf, NOW, type Store } from '@/tileos/store'
 import { windowsOver } from '@/tileos/lib/dock'
 import { Avatar, Button } from '@/tileos/components/ui/core'
@@ -169,55 +169,28 @@ export function LateWatcher() {
 }
 
 /* ---------------- the window ----------------
- * Plain lists, the way lists look everywhere: a quiet label, then one line each — what, and the project on the right.
- * Red only for what's late. */
-/* (Dec 7) the same quiet label as every list (no capitals): its name, how many */
+ * (Dec 7) One plain list, every line the same: what it is, its project under it, its day on the right (red when it's
+ * late). Tap one: it opens, and everything about it is there (moving it to tomorrow too). No buttons on the lines;
+ * the team's late ones the same, under each person's name with one Remind. */
 const LABEL = 'flex items-baseline gap-2 pb-1.5 text-[0.875rem] font-semibold text-ink-2'
-const LINE = 'flex min-h-[2.75rem] w-full min-w-0 items-center gap-3 border-t border-line-2 py-2 text-left'
+const LINE = 'flex min-h-[3rem] w-full min-w-0 items-start gap-3 border-t border-line-2 py-2.5 text-left transition row-hover'
 
-/** one late thing of your own: what, where, when it was due — Tomorrow moves it, tap it to open it */
-function Row({ x, me }: { x: PlateItem; me?: boolean }) {
-  const s = useStore()
-  const job = jobOf(s, x)
-  const open = () => { x.kind === 'step' ? openStep(x.job!.id, x.v!.key) : s.open({ t: 'task', id: x.t!.id }) }
-  return (
-    <div className={cn(LINE, 'items-start py-2.5')} data-late-key={x.key}>
-      {/* (Dec 7) two lines, like a line on Today: what — then its project and since when, in red */}
-      <button onClick={open} className="min-w-0 flex-1 text-left hover:text-brand-700">
-        <span className="block break-words text-[0.9375rem] leading-snug text-ink">{titleOf(x)}</span>
-        <span className="mt-0.5 block break-words text-[0.8125rem] leading-snug text-muted">{job?.name || 'Company'} · <span className="font-medium text-bad-600">Was due {x.iso ? labelFromIso(x.iso) : 'before today'}</span></span>
-      </button>
-      {me && <Button size="sm" variant="ghost" icon={<CalendarClock />} onClick={() => moveToTomorrow(x)} className="shrink-0">Tomorrow</Button>}
-    </div>
-  )
+/** open what a line is: its to-do, its getting-ready step, its meeting */
+function openItem(x: PlateItem) {
+  const s = S()
+  if (x.kind === 'step' && x.job && x.v) openStep(x.job.id, x.v.key)
+  else if (x.kind === 'meet' && x.e) s.open({ t: 'event', id: x.e.id })
+  else if (x.t) s.open({ t: 'task', id: x.t.id })
 }
-
-/** (Dec 7) one of yours with no day: what, where — Today or Tomorrow gives it a day; tap it to open it */
-function NoDayRow({ x }: { x: PlateItem }) {
-  const s = useStore()
-  const job = jobOf(s, x)
+/** one line: what, its project under it, its day on the right */
+function Line({ title, where, day, late, onOpen, attrs }: { title: string; where: string; day?: string; late?: boolean; onOpen: () => void; attrs?: Record<string, string> }) {
   return (
-    <div className={cn(LINE, 'items-start py-2.5 max-sm:flex-wrap')} data-noday-key={x.key}>
-      <button onClick={() => s.open({ t: 'task', id: x.t!.id })} className="min-w-0 flex-1 text-left hover:text-brand-700 max-sm:basis-full">
-        <span className="block break-words text-[0.9375rem] leading-snug text-ink">{titleOf(x)}</span>
-        <span className="mt-0.5 block break-words text-[0.8125rem] leading-snug text-muted">{job?.name || 'Company'}</span>
-      </button>
-      <Button size="sm" variant="ghost" icon={<CalendarDays />} onClick={() => giveDay(x, TODAY)} data-noday-today>Today</Button>
-      <Button size="sm" variant="ghost" icon={<CalendarClock />} onClick={() => giveDay(x, TOMORROW)} data-noday-tomorrow>Tomorrow</Button>
-    </div>
-  )
-}
-
-/** one thing due today: what, and where (or when) — tap it and it opens */
-function TodayRow({ x }: { x: PlateItem }) {
-  const s = useStore()
-  const job = x.kind === 'meet' ? (x.e!.jobId ? s.jobs[x.e!.jobId] : undefined) : jobOf(s, x)
-  const title = x.kind === 'meet' ? x.e!.title : titleOf(x)
-  const open = () => { x.kind === 'step' ? openStep(x.job!.id, x.v!.key) : x.kind === 'meet' ? s.open({ t: 'event', id: x.e!.id }) : s.open({ t: 'task', id: x.t!.id }) }
-  return (
-    <button onClick={open} className={cn(LINE, 'transition row-hover max-sm:flex-col max-sm:items-start max-sm:gap-0.5')} data-due-row>
-      <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug text-ink max-sm:w-full">{title}</span>
-      <span className="max-w-[45%] shrink-0 break-words text-right text-[0.8125rem] leading-snug text-muted max-sm:max-w-full max-sm:text-left">{[x.time != null ? timeLabel(x.time) : '', job?.name].filter(Boolean).join(' · ') || 'Today'}</span>
+    <button type="button" onClick={onOpen} className={LINE} {...attrs}>
+      <span className="min-w-0 flex-1">
+        <span className="block break-words text-[0.9375rem] leading-snug text-ink">{title}</span>
+        <span className="mt-0.5 block break-words text-[0.8125rem] leading-snug text-muted">{where}</span>
+      </span>
+      {day && <span className={cn('shrink-0 pt-px text-[0.8125rem] font-medium tnum', late ? 'text-bad-600' : 'text-muted')}>{day}</span>}
     </button>
   )
 }
@@ -232,6 +205,7 @@ export function LateModal({ level, midday }: { level: number; /** (Dec 4) opened
   const nd = noDay.length
   const others = team.reduce((a, g) => a + g.items.length, 0)
   const goToday = () => { s.close(); s.go({ page: 'today' }) }
+  const where = (x: PlateItem) => (x.kind === 'meet' ? (x.e!.jobId ? s.jobs[x.e!.jobId]?.name : '') : jobOf(s, x)?.name) || 'Company'
   const title = midday && (n || today.length) ? `${n + today.length} still open today` : n ? `${n} late${today.length ? ` · ${today.length} due today` : ''}` : today.length ? `${today.length} due today` : nd ? `${nd === 1 ? '1 to-do has' : `${nd} to-dos have`} no day` : others ? 'Check in on the team' : 'Nothing is late'
   return (
     <Modal
@@ -239,7 +213,7 @@ export function LateModal({ level, midday }: { level: number; /** (Dec 4) opened
       size="md"
       onClose={s.close}
       title={<span className="inline-flex items-center gap-2.5">{n > 0 && <span className="bell-ring inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bad-50 text-bad-600 ring-1 ring-bad-100"><BellRing className="h-[1.125rem] w-[1.125rem]" /></span>}{title}</span>}
-      sub={midday && (n || today.length) ? 'It’s past 1. Open one, or move a late one to tomorrow.' : n ? 'Open one, or move it to tomorrow.' : today.length ? 'What’s on your plate today.' : nd ? 'Give each one a day.' : others ? 'Remind them. It pops up on their screen.' : 'Everything on your Today is on time.'}
+      sub={midday && (n || today.length) ? 'It’s past 1. Tap one to open it.' : !n && !today.length && !nd && others ? 'Remind them. It pops up on their screen.' : !n && !today.length && !nd ? 'Everything on your Today is on time.' : undefined}
       footer={
         <>
           <Menu align="start" width={240} trigger={<button className="inline-flex h-9 items-center gap-1.5 rounded-[0.5625rem] px-3 text-[0.84375rem] font-semibold text-ink-2 hover:bg-wash" data-snooze><AlarmClock className="h-4 w-4 text-faint" />Remind me later<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>
@@ -256,45 +230,41 @@ export function LateModal({ level, midday }: { level: number; /** (Dec 4) opened
       {n > 0 && (
         <section data-late-mine>
           <div className={LABEL}>Late<span className="font-medium text-faint">{n}</span></div>
-          <div className="border-b border-line-2">{mine.map((x) => <Row key={x.key} x={x} me />)}</div>
+          <div className="border-b border-line-2">{mine.map((x) => <Line key={x.key} title={titleOf(x)} where={where(x)} day={x.iso ? md(x.iso) : 'Before today'} late onOpen={() => openItem(x)} attrs={{ 'data-late-key': x.key }} />)}</div>
         </section>
       )}
       {today.length > 0 && (
         <section className={cn(n > 0 && 'mt-5')} data-due-today>
           <div className={LABEL}>Due today<span className="font-medium text-faint">{today.length}</span></div>
           <div className="border-b border-line-2">
-            {today.slice(0, 5).map((x) => <TodayRow key={x.key} x={x} />)}
-            {today.length > 5 && <button onClick={goToday} className={cn(LINE, 'text-[0.875rem] font-medium text-brand-700 hover:text-brand-800')}>{today.length - 5} more on Today<ArrowRight className="h-3.5 w-3.5" /></button>}
+            {today.slice(0, 5).map((x) => <Line key={x.key} title={x.kind === 'meet' ? x.e!.title : titleOf(x)} where={where(x)} day={x.time != null ? timeLabel(x.time) : undefined} onOpen={() => openItem(x)} attrs={{ 'data-due-row': '' }} />)}
+            {today.length > 5 && <button onClick={goToday} className="flex min-h-[2.75rem] w-full items-center gap-1.5 border-t border-line-2 text-[0.875rem] font-semibold text-brand-700 hover:text-brand-800">{today.length - 5} more on Today<ArrowRight className="h-3.5 w-3.5" /></button>}
           </div>
         </section>
       )}
-      {/* (Dec 7) nothing sits with no day: give it one */}
+      {/* (Dec 7) nothing sits with no day: open it and give it one */}
       {nd > 0 && (
         <section className={cn((n > 0 || today.length > 0) && 'mt-5')} data-late-noday>
           <div className={LABEL}>No day yet<span className="font-medium text-faint">{nd}</span></div>
-          <div className="border-b border-line-2">{noDay.map((x) => <NoDayRow key={x.key} x={x} />)}</div>
+          <div className="border-b border-line-2">{noDay.map((x) => <Line key={x.key} title={titleOf(x)} where={where(x)} day="No day" onOpen={() => openItem(x)} attrs={{ 'data-noday-key': x.key }} />)}</div>
         </section>
       )}
       {team.length > 0 && (
         <section className={cn((n > 0 || today.length > 0 || nd > 0) && 'mt-5')} data-late-team>
-          <div className={LABEL}>The team · late<span className="font-medium text-faint">{checkInDays(s)}+ work days</span></div>
+          <div className={LABEL}>The team · late</div>
           <div className="border-b border-line-2">
             {team.map((g) => (
-              <div key={g.who} data-person={g.who} className="border-t border-line-2 py-2.5">
-                <div className="flex items-center gap-2.5">
+              <div key={g.who} data-person={g.who} className="border-t border-line-2 pt-2.5">
+                {/* whose: their circle, their name, how many — one Remind for all of them */}
+                <div className="flex items-center gap-2.5 pb-1">
                   <Avatar who={g.who} size={26} />
-                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium text-ink">{PEOPLE[g.who]?.name}<span className="font-medium text-bad-600"> · {g.items.length} late</span></span>
+                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-semibold text-ink">{PEOPLE[g.who]?.name}<span className="font-medium text-bad-600"> · {g.items.length} late</span></span>
                   <Button size="sm" icon={<BellRing />} onClick={() => remind(g.who, g.items.map((c: CheckItem) => c.x))}>Remind</Button>
                 </div>
-                <ul className="mt-1 flex flex-col pl-[2.25rem]">
-                  {g.items.slice(0, 3).map((c: CheckItem) => (
-                    <li key={c.key} className="flex min-w-0 items-baseline gap-3 py-0.5 text-[0.84375rem] max-sm:flex-col max-sm:gap-0">
-                      <span className="min-w-0 flex-1 break-words text-ink-2 max-sm:w-full">{c.title}{c.jobName && !c.title.includes(c.jobName) ? <span className="text-muted"> · {c.jobName}</span> : null}</span>
-                      <span className="shrink-0 text-[0.78125rem] font-medium text-bad-600">{c.late} {c.late === 1 ? 'day' : 'days'} late</span>
-                    </li>
-                  ))}
-                  {g.items.length > 3 && <li className="py-0.5 text-[0.8125rem] text-muted">and {g.items.length - 3} more</li>}
-                </ul>
+                <div className="pl-[2.25rem] [&>button:first-child]:border-t-0">
+                  {g.items.slice(0, 3).map((c: CheckItem) => <Line key={c.key} title={c.title} where={c.jobName || 'Company'} day={md(c.setFor)} late onOpen={() => openItem(c.x)} attrs={{ 'data-team-late': c.key }} />)}
+                  {g.items.length > 3 && <div className="border-t border-line-2 py-2 text-[0.8125rem] text-muted">and {g.items.length - 3} more</div>}
+                </div>
               </div>
             ))}
           </div>

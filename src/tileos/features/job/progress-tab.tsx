@@ -19,7 +19,7 @@ import type { DiaryEntry, DiaryItem } from '@/tileos/data/field'
 import { TODAY, addDays, md } from '@/tileos/lib/today'
 import { MediaTile } from '../field'
 import { IN_FIELD_STAGES, takesTile } from '../steps'
-import { pctWord, lineWord, isGrouted, setLater, setWallProgress, stepOf, WALL_STEPS } from '../progress'
+import { pctWord, lineWord, isGrouted, setLater, setWallProgress, setRoomProgress, stepOf, WALL_STEPS } from '../progress'
 import { FloorBand, PAPER, SHEET, ROOM_NAME, ProgBar, PROG_WORD, BAR_HERO, BarGroup } from './kit'
 import type { BoardView } from './board'
 
@@ -215,13 +215,26 @@ function ProgressRoom({ job, r, first, open, onToggle, canSet }: { job: Job; r: 
   const stops = r.surfaces.filter(stopped)
   return (
     <div className={cn(!first && 'border-t border-line-2')} data-progress-room={r.name} data-room-open={open ? '' : undefined}>
-      <button type="button" onClick={onToggle} aria-expanded={open} className={cn('group flex min-h-11 w-full min-w-0 items-center gap-3 px-5 py-1.5 text-left transition hover:bg-wash max-sm:px-3', open && 'bg-wash')} data-progress-room-head>
-        <ChevronRight className={cn('h-4 w-4 shrink-0 text-faint transition-transform group-hover:text-ink-2', open && 'rotate-90')} aria-hidden />
-        <b className={cn(ROOM_NAME, 'min-w-0 flex-1 break-words text-[0.8125rem] text-ink')}>{r.name}</b>
-        {stops.length > 0 && <span className="shrink-0 text-[0.8125rem] font-medium text-bad-600 max-sm:hidden" title={stops.map((x) => `${x.name}${x.reason ? `: ${x.reason}` : ''}`).join('\n')} data-progress-room-stopped>{stops.length} stopped</span>}
+      {/* (Dec 7) its line: tap it to open its walls and floors — and its word, like a wall's, sets the whole room at once
+          (bringing a project up to date) */}
+      <div className={cn('flex min-h-11 w-full min-w-0 items-center gap-3 pr-5 transition hover:bg-wash max-sm:pr-3', open && 'bg-wash')}>
+        <button type="button" onClick={onToggle} aria-expanded={open} className="group flex min-w-0 flex-1 items-center gap-3 self-stretch py-1.5 pl-5 text-left max-sm:pl-3" data-progress-room-head>
+          <ChevronRight className={cn('h-4 w-4 shrink-0 text-faint transition-transform group-hover:text-ink-2', open && 'rotate-90')} aria-hidden />
+          <b className={cn(ROOM_NAME, 'min-w-0 flex-1 break-words text-[0.8125rem] text-ink')}>{r.name}</b>
+          {stops.length > 0 && <span className="shrink-0 text-[0.8125rem] font-medium text-bad-600 max-sm:hidden" title={stops.map((x) => `${x.name}${x.reason ? `: ${x.reason}` : ''}`).join('\n')} data-progress-room-stopped>{stops.length} stopped</span>}
+        </button>
         <ProgBar pct={p} className={BAR} />
-        <span className={cn(WORD, p === 0 && 'font-normal text-muted')} data-progress-room-pct>{p >= 100 ? 'Done' : p === 0 ? 'Not started' : `${p}%`}</span>
-      </button>
+        {canSet && r.surfaces.length > 0 ? (
+          <Menu align="end" width={230} trigger={
+            <button type="button" aria-label={`${r.name}: the whole room. Change it`} className={cn(WORD, p === 0 && 'font-normal text-muted', 'inline-flex h-8 items-center justify-end gap-1 rounded-lg pr-1 transition hover:bg-wash-2 hover:text-ink data-[state=open]:bg-wash-2')} data-progress-room-set={r.name}>
+              <span data-progress-room-pct>{p >= 100 ? 'Done' : p === 0 ? 'Not started' : `${p}%`}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />
+            </button>
+          }>
+            <MenuLabel>{r.name} · the whole room</MenuLabel>
+            {WALL_STEPS.map((st) => <MenuItem key={st.to} hint={st.hint} onSelect={() => setRoomProgress(job.id, r.name, st.to)} data-progress-room-step={st.label}>{st.label}</MenuItem>)}
+          </Menu>
+        ) : <span className={cn(WORD, p === 0 && 'font-normal text-muted')} data-progress-room-pct>{p >= 100 ? 'Done' : p === 0 ? 'Not started' : `${p}%`}</span>}
+      </div>
       {open && (
         <div className="bg-white" data-progress-walls={r.name}>
           {r.surfaces.map((x) => <WallLine key={x.name} job={job} r={r} x={x} canSet={canSet} />)}

@@ -110,7 +110,7 @@ export function TripsModal({ who, day, level }: { who?: PersonKey; day?: string;
       title="Things to bring"
       header={<ListHead kind={{ icon: <Truck />, label: 'Bring to the job' }} title="Things to bring" sub={left ? `${left} still to drop off` : 'All dropped off'} who={person} me={me} when="Today" attrs={{ 'data-trips-head': '' }} />}
     >
-      <div className="flex flex-col gap-[1.375rem]" data-trips>
+      <div className="flex flex-col gap-[1.375rem] sm:gap-3.5" data-trips>
         {jobs.map((jobId) => (
           <section key={jobId} aria-label={s.jobs[jobId]?.name || 'A project'}>
             <div className={WIN_CAP} data-band>{s.jobs[jobId]?.name || 'A project'}</div>

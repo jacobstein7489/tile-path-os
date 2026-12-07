@@ -31,8 +31,9 @@ export const PAGE_MAX = 'max-w-none'
 export const TOPBAR_MAX = 'max-w-none'
 
 /** (Dec 7) a page in two, on a computer: its list on the left (its boxes on top of it, its toolbar, the list scrolling
- *  inside it), what you opened from it on the right (lib/dock) — both the whole height of the screen, the same top and
- *  the same bottom, nothing left empty at the sides. The page's name and its line over both */
+ *  inside it), what you opened from it on the right (lib/dock) — both the whole height of the screen, the same bottom,
+ *  nothing left empty at the sides. The page's name and its line over the list; the window beside it starts level with
+ *  the name (Dec 7: as tall as the screen allows, so what's in it fits without scrolling) */
 /** (Dec 7) how wide the window beside the list is, of the two together — dragged by its edge, kept on this computer */
 const SIDE_KEY = 'tileos-side-width'
 const SIDE_MIN = 0.3, SIDE_MAX = 0.62, SIDE_DEFAULT = 0.42
@@ -88,15 +89,15 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, lis
     return () => setDockHost(null)
   }, [dock])
   return (
-    <div className={cn('flex w-full flex-col pb-5', PAGE_PX)} style={{ height: 'calc(100dvh - var(--app-top, 0px))' }} data-page-frame data-split={dock}>
-      <header className="flex shrink-0 items-end gap-6 pb-4 pt-3.5">
-        <div className="min-w-0">
-          <h1 className="font-display text-[1.875rem] font-semibold leading-[1.08] tracking-[-0.02em] text-ink" data-page-title>{title}</h1>
-          {sub && <div className="mt-1.5 text-[0.9375rem] leading-snug text-muted">{sub}</div>}
-        </div>
-      </header>
+    <div className={cn('flex w-full flex-col pb-3 pt-3.5', PAGE_PX)} style={{ height: 'calc(100dvh - var(--app-top, 0px))' }} data-page-frame data-split={dock}>
       <div ref={grid} className="grid min-h-0 flex-1 gap-[1.125rem]" style={{ gridTemplateColumns: side ? `minmax(0,1fr) ${Math.round(frac * 1000) / 10}%` : 'minmax(0,1fr)' }} data-split-cols={side ? 'two' : 'one'}>
         <div className="flex min-h-0 min-w-0 flex-col gap-3">
+          <header className="flex shrink-0 items-end gap-6 pb-1">
+            <div className="min-w-0">
+              <h1 className="font-display text-[1.875rem] font-semibold leading-[1.08] tracking-[-0.02em] text-ink" data-page-title>{title}</h1>
+              {sub && <div className="mt-1.5 text-[0.9375rem] leading-snug text-muted">{sub}</div>}
+            </div>
+          </header>
           {top && <div className="shrink-0" data-page-top>{top}</div>}
           <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-[#f6f3ee] shadow-sheet" data-split-list-box>
             {toolbar && <div className={cn('flex min-h-[3.5rem] shrink-0 flex-wrap items-center gap-2 border-b border-line-2 bg-white py-2', PX)} data-split-bar>{toolbar}</div>}

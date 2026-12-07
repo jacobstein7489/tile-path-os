@@ -162,12 +162,12 @@ export function Modal({
         {bodyClass !== undefined ? (
           /* a window whose body was laid out on its own card (its own padding, its own full-width lines): one soft card,
              the same as the rest */
-          <div className="shrink-0 px-[1.375rem] pb-6 pt-5 max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>
+          <div className="shrink-0 px-[1.375rem] pb-4 pt-4 max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] max-sm:pt-5" data-win-body>
             <div className={cn('overflow-hidden rounded-[1rem] bg-[#f3f0ea]', bodyClass)}>{children}</div>
           </div>
-        ) : <div className="shrink-0 px-[1.375rem] pb-6 pt-5 empty:hidden max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>{children}</div>}
+        ) : <div className="shrink-0 px-[1.375rem] pb-4 pt-4 empty:hidden max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] max-sm:pt-5" data-win-body>{children}</div>}
         {/* nothing under its lists: its bottom edge, the same as one */}
-        <div className="h-6 shrink-0 max-sm:h-[calc(1.5rem+env(safe-area-inset-bottom,0px))] [:not(:empty)+&]:hidden" aria-hidden />
+        <div className="h-5 shrink-0 max-sm:h-[calc(1.5rem+env(safe-area-inset-bottom,0px))] [:not(:empty)+&]:hidden" aria-hidden />
       </div>
       {/* the box to write a note (notes put it here): always at the bottom, outside what scrolls */}
       <div ref={setBottom} className="shrink-0 empty:hidden" data-win-bottom />

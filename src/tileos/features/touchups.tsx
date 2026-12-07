@@ -141,7 +141,7 @@ export function TouchupsModal({ jobId, level }: { jobId: string; level: number }
           </>
         ) : undefined} />}
     >
-      <div className="flex flex-col gap-[1.375rem]">
+      <div className="flex flex-col gap-[1.375rem] sm:gap-3.5">
         {strays.length > 0 && <div className={WIN_LIST_CARD} data-task-strays>{strays.map((t) => <StrayLine key={t.id} t={t} />)}</div>}
         <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)] [&_.px-6]:px-4" data-touchups-list><TouchupsList job={job} win /></div>
       </div>

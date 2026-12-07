@@ -130,5 +130,6 @@ export function editTask(id: string, patch: { title?: string; detail?: string })
 /** who may take it off altogether: a task someone added by hand, or asked for (the app's own come and go by
  *  themselves) — the admin, or whoever added it */
 export const canRemoveTask = (t: Task, me: PersonKey, admin: boolean) => !t.step && (admin || (!t.action && (t.by === me || (t.log || [])[0]?.who === me)))
-/** who may change its words: the same — not something to bring (that's what was asked for, in their words) */
-export const canEditTask = (t: Task, me: PersonKey, admin: boolean) => canRemoveTask(t, me, admin) && !t.req && t.state !== 'done'
+/** who may change its words: the same — and (Dec 7) whoever it's for (one the admin gave them is theirs to change too).
+ *  Not something to bring (that's what was asked for, in their words) */
+export const canEditTask = (t: Task, me: PersonKey, admin: boolean) => !t.req && t.state !== 'done' && (canRemoveTask(t, me, admin) || (!t.step && !t.action && (t.owner === me || !!t.also?.includes(me))))

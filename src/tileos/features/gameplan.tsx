@@ -2,9 +2,8 @@
  *   week: one row per installer — who's working where — each bar just the project's name, in his color (dashed while
  *     it waits for his OK; gray with a pause mark when the project is on hold). A job being worked on with no days
  *     booked is there too, under its installer, from where its days left off.
- *   Month: the whole month, Sunday to Saturday (like Google Calendar), and on the days only the days really booked —
- *     a job being worked on with no days booked would be a bar with no end on every week, so it's in a short list
- *     beside the month instead ("In progress, no days booked"), one line each.
+ *   Month: the whole month, Sunday to Saturday (like Google Calendar), with the same bars as the week (Dec 7): what's
+ *     booked, waiting for his OK, planned, and a job being worked on with no days booked, from where its days left off.
  *   Beside it, the projects ready to book — one line each; tap one to pick the installer.
  * One installer is one name: the same man twice on the team ("Leo", and "LEO" from a vendor list) is one row, one
  * color. On a phone the same week and month; what's ready to book is its own tab. */
@@ -63,8 +62,6 @@ export function itemsOf(s: Store): Item[] {
 }
 /** on the calendar as work going on: booked, waiting for his OK, or in progress with no days booked */
 const onCal = (it: Item) => it.kind === 'booked' || it.kind === 'pending' || it.kind === 'ongoing'
-/** days really booked (or waiting for his OK) — what the month puts on its days */
-const onDays = (it: Item) => it.kind === 'booked' || it.kind === 'pending'
 
 /** one installer, one name: the same man twice on the team ("Leo", and "LEO" brought in again from a vendor list) is one
  *  row, one color, one name on the key. The same whole name, or the same first name when one of the two goes by just
@@ -161,9 +158,9 @@ export function GamePlanPage() {
   const fill = useFill<HTMLDivElement>()
   /* two bookings at once (a job in progress with no days booked doesn't count: his crews can be on more than one) */
   const clashes = crews.filter((c) => lanesOf(items.filter((b) => b.crew === c && b.end >= TODAY && b.kind !== 'ongoing')).length > 1)
-  /* the month: what's being worked on with no days booked is a short list beside it, not a bar with no end */
-  const working = items.filter((i) => i.kind === 'ongoing')
   const days = view === 'month' ? [] : Array.from({ length: 7 }, (_, i) => addDays(sundayOf(anchor), i))
+  /* (Dec 7) Today only when what's showing isn't today's week or month (pressed there, it did nothing) */
+  const showsToday = view === 'month' ? anchor.slice(0, 7) === TODAY.slice(0, 7) : days.includes(TODAY)
   const range = view === 'month' ? fmt(anchor.slice(0, 7) + '-01', { month: 'long', year: 'numeric' }) : `${fmt(days[0], { month: 'short', day: 'numeric' })} – ${fmt(days[days.length - 1], { month: days[0].slice(5, 7) === days[days.length - 1].slice(5, 7) ? undefined : 'short', day: 'numeric' })}`
   return (
     <Page
@@ -176,7 +173,7 @@ export function GamePlanPage() {
             <span className="inline-flex h-9 min-w-[8.5rem] items-center justify-center border-x border-line px-3 text-[0.875rem] font-semibold text-ink max-md:h-11">{range}</span>
             <button aria-label="Forward" onClick={() => shift(1)} className="inline-flex h-9 w-9 items-center justify-center rounded-r-[0.625rem] text-ink-2 hover:bg-wash max-md:h-11 max-md:w-11"><ChevronRight className="h-4 w-4" /></button>
           </div>
-          <Button size="sm" className="h-9 max-md:h-11" onClick={() => setAnchor(TODAY)}>Today</Button>
+          {!showsToday && <Button size="sm" className="h-9 max-md:h-11" onClick={() => setAnchor(TODAY)} data-sched-today>Today</Button>}
           <span className="contents" data-sched-view>
           {phone
             /* a phone: Week · Month · To book as one control, the width of the screen */
@@ -234,33 +231,6 @@ function ReadyList() {
   )
 }
 
-/** beside the month: the jobs being worked on with no days booked — one line each, whose they are on the right (or
- *  On hold); tap one: the project. In the installers' order, then no installer yet, on hold last. */
-function WorkingList({ items }: { items: Item[] }) {
-  const s = useStore()
-  const at = (c?: PersonKey) => { const i = c ? CREWS.indexOf(c) : -1; return i < 0 ? 999 : i }
-  const rows = [...items].filter((i) => s.jobs[i.jobId]).sort((a, b) => Number(!!a.hold) - Number(!!b.hold) || at(a.crew) - at(b.crew) || (s.jobs[a.jobId].name || '').localeCompare(s.jobs[b.jobId].name || ''))
-  return (
-    <section data-working-list className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-white shadow-card">
-      <header className="flex h-[3.25rem] shrink-0 items-center gap-2 border-b border-line-2 px-5">
-        <h2 className="text-[0.9375rem] font-semibold text-ink">In progress, no days booked</h2>
-        <span className="text-[0.8125rem] font-medium tnum text-faint">{rows.length}</span>
-      </header>
-      {rows.map((it) => {
-        const j = s.jobs[it.jobId]
-        return (
-          <button key={it.id} onClick={() => openItem(s, it)} data-working-row={it.jobId} title={sub(it)} className="flex min-h-[2.75rem] w-full min-w-0 items-center gap-3 border-b border-line-2 px-5 py-2 text-left transition row-hover">
-            <span className="min-w-0 flex-1 truncate text-[0.875rem] font-semibold text-ink">{j.name}</span>
-            <span className={cn('shrink-0 text-[0.8125rem]', it.crew && !it.hold ? 'text-ink-2' : 'text-muted')}>{it.hold ? 'On hold' : it.crew ? PEOPLE[it.crew]?.short : 'No installer yet'}</span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
-          </button>
-        )
-      })}
-    </section>
-  )
-}
-
-/** tap something on the calendar: its booking — or, when it isn't booked yet, the way to book it */
 function openItem(s: Store, it: Item) {
   const sh = s.jobs[it.jobId]?.hold?.shortage
   if (it.hold && sh) return s.open({ t: 'short', id: sh })
@@ -372,9 +342,9 @@ function MonthGrid({ anchor, items, clashes }: { anchor: string; items: Item[]; 
     const wk = Array.from({ length: 7 }, (_, i) => addDays(sun, i))
     if (wk.some((d) => d.slice(0, 7) === m)) weeks.push(wk)
   }
-  /* only the days really booked (or waiting for his OK) — what's only planned is under To book, what's being worked
-     on with no days booked is beside the month */
-  const booked = items.filter(onDays)
+  /* (Dec 7) the same bars as the week: booked, waiting for his OK, planned, and what's being worked on with no days
+     booked (from where its days left off) — only what has no installer yet waits under Ready to book */
+  const booked = items.filter((it) => it.kind !== 'tobook')
   /* the whole month on one screen: three bars a day, the rest "+2 more" */
   const MAX = 3
   const shown = booked.filter((it) => it.end >= (weeks[0]?.[0] || '') && it.start <= (weeks[weeks.length - 1]?.[6] || ''))

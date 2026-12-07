@@ -2,12 +2,12 @@
  *   Design & setup · Site · Installer · Materials & deposit
  * Each one is answered Yes, No (with what's wrong) or N/A. Most answer themselves from what really happened (the
  * paperwork uploaded, the PO sent, the tile checked in); anyone can answer one by hand. The site check is one
- * question per thing looked at on site: the wall heights, power, water, the drains, the LED tracks, the windows…
+ * question per thing looked at on site: power, water, the drains, the LED tracks, the windows, the plumbing and the
+ * electric in the right location…
  * A question added on one project ("Heated floor wire on site?") sits in the part it was added to. */
 import { useStore, meOf, type Store } from '@/tileos/store'
 import type { Job, PersonKey } from '@/tileos/data/model'
 import { stepsFor, SITE_CHECKS, markStep, reopenStep, skipStep, sayNo, setSiteCheck, type StepView, type StepState } from './steps'
-import { heightStatus } from './heights'
 
 export type GroupKey = 'design' | 'site' | 'installer' | 'materials' | 'other'
 export const GROUPS: { key: GroupKey; label: string; sub: string }[] = [
@@ -73,7 +73,6 @@ function stepRow(v: StepView): ReadyRow {
 /** the site check, one question per thing looked at */
 function siteRows(s: Store, job: Job, v: StepView): ReadyRow[] {
   const answers = s.stepRecs[job.id]?.heights?.checks || {}
-  const hs = heightStatus(s, job.id)
   const stepDone = v.state === 'done' || v.state === 'na'
   const open: StepState = v.state === 'later' ? 'later' : 'now'
   const row = (k: string, q: string, sub: string, auto?: { state: StepState; note?: string }): ReadyRow => {
@@ -84,11 +83,8 @@ function siteRows(s: Store, job: Job, v: StepView): ReadyRow[] {
     if (stepDone) return { ...base, state: 'done', answer: 'yes', note: v.note, doneOn: v.doneOn, doneBy: v.doneBy }
     return { ...base, state: open }
   }
-  const walls = !hs.total ? { state: 'na' as StepState, note: 'No tiled walls' }
-    : hs.measured === hs.total ? { state: 'done' as StepState, note: 'Measured on site. The square feet follow' }
-      : stepDone ? undefined
-        : { state: open, note: hs.measured ? `${hs.measured} of ${hs.total} walls measured` : `${hs.total} walls to measure` }
-  return [row('walls', 'Wall heights measured?', 'How high the tile goes on every wall. The square feet follow', walls), ...SITE_CHECKS.map((c) => row(c.k, c.q, c.sub))]
+  /* (Dec 7) no wall heights on site: how high the tile goes is the scope's (its open questions) */
+  return SITE_CHECKS.map((c) => row(c.k, c.q, c.sub))
 }
 
 /** the project's checklist, part by part */
@@ -101,9 +97,9 @@ export function readyGroups(s: Store, job: Job): ReadyGroup[] {
     const g: GroupKey = (v.group as GroupKey) in rows ? (v.group as GroupKey) : GROUP_OF_PHASE[v.phase] || 'other'
     rows[g].push(stepRow(v))
   })
-  /* on site: the wall heights and the floors first, then the rest of what's looked at, then any added question */
+  /* on site: the floor levels first, then the rest of what's looked at, then any added question */
   const level = rows.site.filter((r) => r.key === 'level')
-  rows.site = [...site.slice(0, 1), ...level, ...site.slice(1), ...rows.site.filter((r) => r.key !== 'level')]
+  rows.site = [...level, ...site, ...rows.site.filter((r) => r.key !== 'level')]
   return GROUPS.map((g) => {
     const list = rows[g.key]
     return { ...g, rows: list, done: list.filter(isAnswered).length, total: list.length, bad: list.filter((r) => r.state === 'bad').length }

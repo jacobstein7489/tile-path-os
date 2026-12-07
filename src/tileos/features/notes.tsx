@@ -5,7 +5,8 @@
  *   · the box to write one is always at the bottom of the window, outside what scrolls (the mic to say it, the arrow to
  *     add it) — "Write back to Yaakov" when it's opened from what he wrote
  *   · (Dec 7) only the newest few show — the older ones fold into "N earlier" on top, one tap opens them — so however
- *     many pile up, the window's own top (who, what, its buttons) stays where it is
+ *     many pile up, the window's own top (who, what, its buttons) stays where it is. On a computer the window fits
+ *     without scrolling: when what's in it is taller than the window, fewer show (the newest one always)
  * A note is always the writer's own. */
 import * as React from 'react'
 import { createPortal } from 'react-dom'
@@ -68,15 +69,29 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
   const lines0: (NoteLine & { sys?: boolean })[] = events ? events.map((l) => ({ ...l, sys: !(isNote ? isNote(l) : !!l.note) })) : notes
   /* (Dec 7) the newest few; the older ones folded on top */
   const [every, setEvery] = React.useState(false)
-  const KEEP = 4
+  const [KEEP, setKeep] = React.useState(4)
+  /* a computer: taller than the window, one fewer at a time until it fits (the newest always shows); a new size of the
+     screen starts over */
+  React.useLayoutEffect(() => {
+    if (every || KEEP <= 1 || lines0.length <= 1) return
+    const el = chat.current
+    if (!el || !window.matchMedia('(min-width: 640px)').matches) return
+    const sc = el.closest<HTMLElement>('[data-win-scroll]')
+    if (sc && sc.scrollHeight > sc.clientHeight + 1) setKeep((k) => Math.max(1, k - 1))
+  })
+  React.useEffect(() => {
+    const again = () => setKeep(4)
+    window.addEventListener('resize', again)
+    return () => window.removeEventListener('resize', again)
+  }, [])
   const folded = !every && lines0.length > KEEP + 1 ? lines0.length - KEEP : 0
   const lines = folded ? lines0.slice(folded) : lines0
   const dayOf = (d: string) => (d === today ? 'Today' : d === yesterday ? 'Yesterday' : d)
   const stamp = (l: NoteLine) => l.time || ''
   const box = onAdd ? (
     /* the box to write a note: a soft rounded line — the mic to say it, the arrow to add it */
-    <div className="border-t border-line-2 bg-white px-[1.375rem] pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3 max-sm:px-4" data-note-box data-note-open>
-      <div className="flex h-[3.25rem] items-center gap-1.5 rounded-full border border-[#e6e0d6] bg-[#f3f0ea] pl-[1.125rem] pr-1.5 transition-colors focus-within:border-brand-300 focus-within:bg-pure">
+    <div className="border-t border-line-2 bg-white px-[1.375rem] pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3 max-sm:px-4 sm:pb-2.5 sm:pt-2" data-note-box data-note-open>
+      <div className="flex h-[3.25rem] items-center gap-1.5 rounded-full border border-[#e6e0d6] bg-[#f3f0ea] pl-[1.125rem] pr-1.5 transition-colors focus-within:border-brand-300 focus-within:bg-pure sm:h-10 sm:pl-4">
         <input
           {...NO_SUGGEST}
           value={text}
@@ -89,7 +104,7 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
           {...{ [`data-${kind}-note`]: '' }}
         />
         <Mic size="sm" bare onText={(t) => setText((v) => addSaid(v, t))} />
-        <button type="button" onClick={add} disabled={!ready} aria-label="Add the note" title="Add the note" className={cn('inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center rounded-full transition-colors', ready ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-[#ddd6cb] text-white')} data-note-add>
+        <button type="button" onClick={add} disabled={!ready} aria-label="Add the note" title="Add the note" className={cn('inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8', ready ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-[#ddd6cb] text-white')} data-note-add>
           <ArrowUp className="h-[1.0625rem] w-[1.0625rem]" strokeWidth={2.6} />
         </button>
       </div>
@@ -102,8 +117,8 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
       {lines.length > 0 && (
         <div ref={chat} className="flex flex-col" {...{ [`data-${kind}-log`]: '' }} data-chat>
           {folded > 0 && (
-            <div className="mb-3 flex justify-center">
-              <button type="button" onClick={() => setEvery(true)} className="rounded-full border border-line bg-pure px-3.5 py-1.5 text-[0.8125rem] font-semibold text-ink-2 transition hover:bg-wash" data-chat-earlier={folded}>{folded} earlier</button>
+            <div className="mb-3 flex justify-center sm:mb-1.5">
+              <button type="button" onClick={() => setEvery(true)} className="rounded-full border border-line bg-pure px-3.5 py-1.5 text-[0.8125rem] font-semibold text-ink-2 transition hover:bg-wash sm:py-1" data-chat-earlier={folded}>{folded} earlier</button>
             </div>
           )}
           {lines.map((l, i) => {
@@ -113,18 +128,18 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
             const known = !!PEOPLE[l.who as PersonKey]
             return (
               <React.Fragment key={i}>
-                {day && <div className="mb-3 mt-1.5 flex justify-center" data-chat-day><span className="rounded-full bg-wash px-3 py-1 text-[0.78125rem] font-semibold text-muted">{day}</span></div>}
+                {day && <div className="mb-3 mt-1.5 flex justify-center sm:mb-1.5 sm:mt-0.5" data-chat-day><span className="rounded-full bg-wash px-3 py-1 text-[0.78125rem] font-semibold text-muted sm:py-0.5">{day}</span></div>}
                 {l.sys ? (
-                  <div className="mb-3 px-2 text-center text-[0.8125rem] leading-snug text-faint" data-chat-event>{eventWords(l, me, owner)}{stamp(l) && <span className="tnum"> · {stamp(l)}</span>}</div>
+                  <div className="mb-3 px-2 text-center text-[0.8125rem] leading-snug text-faint sm:mb-2" data-chat-event>{eventWords(l, me, owner)}{stamp(l) && <span className="tnum"> · {stamp(l)}</span>}</div>
                 ) : (
-                  <div className={cn('mb-3 flex items-end gap-2.5', mine && 'justify-end')} data-chat-note={mine ? 'mine' : l.who}>
+                  <div className={cn('mb-3 flex items-end gap-2.5 sm:mb-2.5 sm:[&_[data-avatar]]:!h-[1.625rem] sm:[&_[data-avatar]]:!w-[1.625rem]', mine && 'justify-end')} data-chat-note={mine ? 'mine' : l.who}>
                     {!mine && (known ? <Avatar who={l.who as PersonKey} size={30} /> : <span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.6875rem] font-semibold text-muted">OS</span>)}
                     <div className={cn('flex min-w-0 max-w-[85%] flex-col', mine && 'items-end')}>
-                      <div className={cn('max-w-full whitespace-pre-wrap break-words px-3.5 py-2.5 text-[0.96875rem] leading-[1.45]', mine ? 'rounded-[1.125rem_1.125rem_0.375rem_1.125rem] bg-brand-50 text-[#13265e]' : 'rounded-[1.125rem_1.125rem_1.125rem_0.375rem] bg-wash text-ink')} data-note-words>{l.text}</div>
+                      <div className={cn('max-w-full whitespace-pre-wrap break-words px-3.5 py-2.5 text-[0.96875rem] leading-[1.45] sm:px-3 sm:py-2 sm:text-[0.9375rem] sm:leading-[1.4]', mine ? 'rounded-[1.125rem_1.125rem_0.375rem_1.125rem] bg-brand-50 text-[#13265e]' : 'rounded-[1.125rem_1.125rem_1.125rem_0.375rem] bg-wash text-ink')} data-note-words>{l.text}</div>
                       {/* who wrote it (not you) and its time — its day is the chip over the day, never said again here */}
                       {(() => {
                         const said = [mine ? '' : PEOPLE[l.who as PersonKey]?.short || (l.who === 'system' ? 'Tile OS' : l.who), stamp(l)].filter(Boolean).join(' · ')
-                        return said ? <div className={cn('mt-1 px-1 text-[0.78125rem] text-faint tnum', mine && 'text-right')} data-note-by>{said}</div> : null
+                        return said ? <div className={cn('mt-1 px-1 text-[0.78125rem] text-faint tnum sm:mt-0.5', mine && 'text-right')} data-note-by>{said}</div> : null
                       })()}
                     </div>
                   </div>

@@ -7,7 +7,7 @@ import * as React from 'react'
 import { createPortal } from 'react-dom'
 import type { Task } from '@/tileos/data/work'
 import type { IPO } from '@/tileos/data/field'
-import { Check, ChevronLeft, ChevronRight, ChevronDown, CalendarDays, Plus, Camera, Mail, Copy, Send, Truck, Package, PackageCheck, PackageX, Ruler, Zap, Droplets, Wrench, HardHat, Plug, X, Sparkles, Clock3, Upload, FileText, Hourglass, Users, Lock, MoreHorizontal, Grid2x2, BellRing, UserRound, ListChecks, History, EyeOff } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, ChevronDown, CalendarDays, Plus, Camera, Mail, Copy, Send, Truck, Package, PackageCheck, PackageX, Ruler, Zap, Droplets, Wrench, HardHat, Plug, X, Sparkles, Clock3, Upload, FileText, Hourglass, Users, Lock, MoreHorizontal, Grid2x2, BellRing, UserRound, ListChecks, History, EyeOff, Sun } from 'lucide-react'
 import { useStore, meOf, addHist, type Store } from '@/tileos/store'
 import { ignoreThings, stepIgnore } from './ignore'
 import { Button, Avatar, TextInput, TextArea, Field } from '@/tileos/components/ui/core'
@@ -24,13 +24,13 @@ import { METHODS, type MethodKey } from '@/tileos/data/takeoff'
 import { timeLabel } from '@/tileos/data/calendar'
 import { TODAY, labelFromIso, isoFromLabel } from '@/tileos/lib/today'
 import { mailLive, emailText } from './mailout'
-import { realOwner, stepsFor, stepCounts, markStep, reopenStep, skipStep, setStepOwner, setStepDue, noteStep, removeJobStep, toggleStepFollow, markTileOrdered, checkInTile, sendRevisedQty, setSiteAnswer, siteFixed, siteRecheck, siteRooms, siteQuestions, siteProblem, waitOnStep, stopWaiting, tileNotYet, materialsCame, materialsLate, estimatorFor, takesTile, scopeLock, SITE_CHECKS, PHASES, BEFORE_TILE_OS, isTileProblem, type StepView, setFloorLevel, fracIn, floorRooms, isFloor, sendFloorProblems, setLaser, LASER_AT, LEVEL_OK, LEVEL_PREP } from './steps'
+import { realOwner, stepsFor, stepCounts, markStep, reopenStep, skipStep, setStepOwner, setStepDue, noteStep, removeJobStep, toggleStepFollow, markTileOrdered, checkInTile, sendRevisedQty, setSiteAnswer, finishSiteCheck, siteFloorsLeft, siteFixed, siteRecheck, siteRooms, siteQuestions, siteProblem, waitOnStep, stopWaiting, tileNotYet, materialsCame, materialsLate, estimatorFor, takesTile, scopeLock, SITE_CHECKS, PHASES, BEFORE_TILE_OS, isTileProblem, type StepView, setFloorLevel, fracIn, floorRooms, isFloor, sendFloorProblems, setLaser, LASER_AT, LEVEL_OK, LEVEL_PREP } from './steps'
 import { insidePeople, StepIcon } from './steps-ui'
 import { starredBy, toggleStepStar } from './star'
 import { patchTile, setTileOn, readPhoto, refKey } from './tiles'
 import { methodOf, suggestMethod, methodsFor, takeoff, materialStatus, qtyLabel, GROUPS, type Group } from './takeoff'
 import { confirmSetting } from './setting'
-import { isWall, heightStatus } from './heights'
+import { isWall } from './heights'
 import { floorTiled, doorOf, STD_HEIGHT } from './roomfinish'
 import { installerOf, crewFree } from './upcoming'
 import { pickInstaller, pencilInstaller, putOnNoPO, sendDraftIPO, setSurfaceTile, answerIPO } from './flows2'
@@ -183,7 +183,7 @@ function stepRights(s: Store, v: StepView) {
 /** what's happened with a step, from the project's history — newest first */
 const HIST_OF: Record<string, RegExp> = {
   order: /^Tile ordered by the store|^Followed up on the tile/i, delivered: /^Tile delivered/i, heights: /^Site check/i, fixes: /^Fixed:/i,
-  matin: /^Our materials delivered/i, qty: /^Revised quantities/i, change: /change(s)? from the estimate/i, level: /^Floor heights/i,
+  matin: /^Our materials delivered/i, qty: /^Revised quantities/i, change: /change(s)? from the estimate/i, level: /^Floor (heights|levels)/i,
 }
 function stepHistory(s: Store, job: Job, v: StepView) {
   const own = (t: string) => t.toLowerCase().startsWith(`${v.short.toLowerCase()}:`) || !!HIST_OF[v.key]?.test(t)
@@ -634,8 +634,9 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
         /* one added just for this project: the bin takes it off */
         remove={admin && v.only ? () => { removeJobStep(job.id, v.key); s.close() } : undefined}
         /* the admin gives it to someone else — or takes it over — right here; its day moves the same way */
-        whoPick={admin && open ? { people: insidePeople(s), me, current: v.owner, onPick: (p) => setStepOwner(job.id, take, p) } : undefined}
-        whenPick={(admin || mine) && open && isWhen && v.due ? { value: labelFromIso(v.due), onPick: (d) => setStepDue(job.id, v.key, d) } : undefined}
+        whoPick={(admin || v.owner === me) && open ? { people: insidePeople(s), me, current: v.owner, onPick: (p) => setStepOwner(job.id, take, p) } : undefined}
+        /* (Dec 7) its day moves the same with no day of its own yet (it's due today) */
+        whenPick={(admin || mine) && open && isWhen ? { value: v.due ? labelFromIso(v.due) : 'Today', onPick: (d) => setStepDue(job.id, v.key, d) } : undefined}
         /* who's watching — the same as on a task */
         watch={open ? { people: insidePeople(s), me, current: rec?.followers || [], onToggle: (p) => toggleStepFollow(job.id, v.key, p), anyone: mine || admin, doers: v.owner ? [v.owner] : [] } : undefined}
         /* its star — on top of your list */
@@ -645,12 +646,14 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
       footer={<>
         {theirs && v.state !== 'later' && <Button variant="primary" className="ml-auto max-sm:flex-1" icon={<BellRing />} onClick={() => remindStep(job, v)} data-remind-step>Remind {PEOPLE[v.owner]?.short || 'them'}</Button>}
         <div ref={setSlot} className="contents" data-step-foot />
+        {/* (Dec 7) yours, due today or late: off to tomorrow in one tap (the same as a to-do's) */}
+        {mine && open && isWhen && (!v.due || v.due <= TODAY) && <Button icon={<Sun />} onClick={() => { setStepDue(job.id, v.key, 'Tomorrow'); s.close() }} data-step-tomorrow>Tomorrow</Button>}
       </>}
     >
       <div ref={body} className="min-w-0" data-step-view={v.key}>
-        <div className="flex flex-col gap-[1.375rem]" data-step-open={v.key}>
+        <div className="flex flex-col gap-[1.375rem] sm:gap-3.5" data-step-open={v.key}>
           {/* (Dec 1) its work on white, under the white list (its buttons are the tiles on top) — nothing to show: nothing */}
-          <div className="rounded-[1.125rem] bg-pure px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,.04)] has-[>[data-step-work]:empty]:hidden">
+          <div className="rounded-[1.125rem] bg-pure px-4 py-4 sm:py-3 shadow-[0_1px_2px_rgba(0,0,0,.04)] has-[>[data-step-work]:empty]:hidden">
             <div className="min-w-0 empty:hidden" data-step-work>
               <FootSlot.Provider value={theirs ? null : slot}>
                 <StepHost.Provider value={{ close: s.close }}><StepPanel job={job} v={v} roomy bare goTo={(key) => s.swap({ t: 'step', jobId, k: key })} /></StepHost.Provider>
@@ -677,7 +680,8 @@ function stepHead(v: StepView, me: PersonKey, mine: boolean): { who?: PersonKey;
   if (v.state === 'later') return { who: v.owner, whoText: whose, state: v.key === 'installer' && v.waitsKey === 'estimate' ? 'Not yet. His PO is made from the estimate' : `Not yet · after ${v.waitsFor || 'the step before'}`, tone: 'quiet' }
   if (v.state === 'wait') return { who: v.owner, whoText: whose, state: v.note ? cap(v.note) : 'Waiting', tone: 'warn' }
   const problem = v.state === 'bad' ? cap((v.note || '').split(' · ')[0].replace(/^No(?: —|\.| ·) /, '') || 'A problem') : undefined
-  return { who: v.owner, whoText: whose, state: due ? cap(due.text) : undefined, tone: due?.late ? 'late' : undefined, problem }
+  /* (Dec 7) no day of its own: Anytime, the same as its line on Today — tap it to give it one */
+  return { who: v.owner, whoText: whose, state: due ? cap(due.text) : 'Anytime', tone: due?.late ? 'late' : undefined, problem }
 }
 
 /** the other steps of its part, in order, each in a few words — done (when, who), whose turn, waiting, later. The
@@ -757,7 +761,7 @@ function OpenRow({ onClick, className, children, ...rest }: React.HTMLAttributes
 function Block({ title, right, children, className }: { title: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
     <section className={cn('overflow-hidden rounded-xl border border-line', className)}>
-      <header className="flex min-h-10 items-center gap-3 border-b border-line-2 bg-wash px-4 py-2">
+      <header className="flex min-h-10 items-center gap-3 border-b border-line-2 bg-wash px-4 py-2 sm:min-h-9 sm:py-1.5">
         <h4 className="text-[0.8125rem] font-bold text-ink">{title}</h4>
         {right && <span className="ml-auto flex min-w-0 items-center gap-2 text-[0.78125rem] text-muted">{right}</span>}
       </header>
@@ -1730,73 +1734,97 @@ function Deposit({ job }: { job: Job }) {
 
 /* ================= 8 · the site check — on site, the whole site, then room by room ================= */
 const CHECK_ICON: Record<string, React.ElementType> = { power: Plug, walls: Ruler, level: Ruler, electric: Zap, plumbing: Wrench, water: Droplets, drains: Droplets, led: Zap, windows: Grid2x2, ready: HardHat }
+/* (Dec 7) a line of the site check: a little tighter on a computer, so all of it fits in the window */
+const SITE_LINE = 'border-t border-line-2 px-4 py-3 first:border-t-0 sm:py-1.5'
+const SITE_ICON = 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem] max-sm:hidden @max-lg:hidden sm:h-8 sm:w-8'
 function SiteCheck({ job, v }: { job: Job; v: StepView }) {
   const s = useStore()
   const me = meOf(s.role)
   const rooms = s.rooms[job.id] || []
-  const answers = s.stepRecs[job.id]?.heights?.checks || {}
+  const rec = s.stepRecs[job.id]?.heights
+  const answers = rec?.checks || {}
   const qs = siteQuestions(rooms)
   const whole = qs.filter((c) => !c.byRoom)
   const byRoom = qs.filter((c) => c.byRoom)
   const asked = qs.filter((c) => answers[c.k]).length
+  const left = qs.length - asked
   const wrong = Object.entries(answers).filter(([, c]) => !c.ok && !c.na)
-  const fixer = stepsFor(s, job).find((x) => x.key === 'fixes')?.owner
-  const fixerName = fixer === me ? 'your' : `${PEOPLE[fixer as PersonKey]?.name || 'the office'}’s`
+  /* (Dec 7) what's wrong comes back to whoever does the site check (or whoever has Fix problems on this project) */
+  const fixer = ((s.stepRecs[job.id]?.fixes?.owner as PersonKey) || v.owner) as PersonKey
+  const fixerName = fixer === me ? 'your' : `${PEOPLE[fixer]?.short || 'their'}’s`
   /* only the site check's person answers it (anyone else sees it) */
   const can = v.owner === me
-  const done = asked === qs.length
+  const finished = !!rec?.done || v.state === 'done'
+  /* (Dec 7) the floors measured are part of it (when the same person has both) */
+  const floorsLeft = siteFloorsLeft(s, job)
+  /* Finish pressed with some not done: those are marked, and the first one comes into view */
+  const [tried, setTried] = React.useState(false)
+  const finish = () => {
+    if (left || floorsLeft) {
+      setTried(true)
+      requestAnimationFrame(() => document.querySelector(floorsLeft ? '[data-site-height="floors"]' : '[data-site]:not([data-answer-is])')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+      return
+    }
+    finishSiteCheck(job.id)
+  }
+  const notYet = [left ? `${left === 1 ? 'One question' : `${left} questions`}` : '', floorsLeft ? `${floorsLeft === 1 ? 'one floor' : `${floorsLeft} floors`} to measure` : ''].filter(Boolean)
+  const n = wrong.length
   return (
-    <div className="flex flex-col gap-4">
-      {done && (
-        <div className={cn('flex items-center gap-2.5 rounded-xl px-4 py-3 text-[0.875rem] font-semibold', wrong.length ? 'bg-[#fdf3f1] text-bad-700' : 'bg-ok-50 text-ok-700')} data-site-done>
-          {wrong.length ? <StepIcon state="bad" size={22} /> : <span className="inline-flex h-[1.375rem] w-[1.375rem] items-center justify-center rounded-full bg-ok-500 text-white"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>}
-          {wrong.length ? `Site check done · ${wrong.length === 1 ? 'one thing' : `${wrong.length} things`} to fix, on ${fixerName} list (Fix problems)` : 'Site check done. Everything’s good on site'}
+    <div className="flex flex-col gap-4 sm:gap-3">
+      {finished && (
+        <div className={cn('flex items-center gap-2.5 rounded-xl px-4 py-3 text-[0.875rem] font-semibold', n ? 'bg-[#fdf3f1] text-bad-700' : 'bg-ok-50 text-ok-700')} data-site-done>
+          {n ? <StepIcon state="bad" size={22} /> : <span className="inline-flex h-[1.375rem] w-[1.375rem] items-center justify-center rounded-full bg-ok-500 text-white"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>}
+          {n ? `Site check done · ${n === 1 ? 'one thing' : `${n} things`} to take care of, on ${fixerName} Today (Fix problems)` : 'Site check done. Everything’s good on site'}
         </div>
       )}
-      <SiteHeights job={job} />
-      <Block title="The whole site" right={`${asked} of ${qs.length} done`}>
-        {whole.map((c) => <SiteRow key={c.k} job={job} k={c.k} can={can} fixer={fixerName} />)}
+      <SiteLevels job={job} mark={tried && floorsLeft > 0} />
+      {/* (Dec 7) everything looked at, one list: the whole site, then what's looked at room by room ("Some" says which) */}
+      <Block title="On site" right={`${asked} of ${qs.length} answered`}>
+        {[...whole, ...byRoom].map((c) => <SiteRow key={c.k} job={job} k={c.k} can={can} fixer={fixerName} mark={tried} />)}
       </Block>
-      <Block title="Room by room">
-        {byRoom.map((c) => <SiteRow key={c.k} job={job} k={c.k} can={can} fixer={fixerName} />)}
-      </Block>
+      {/* (Dec 7) done with it: one button at the end — then what's wrong comes back to whoever does it, on Today */}
+      {can && !finished && (
+        <div className="flex flex-col items-stretch gap-2 pt-1 sm:flex-row-reverse sm:items-center sm:gap-4" data-site-finish-box>
+          <Button variant="primary" icon={<Check />} onClick={finish} className="h-11 w-full shrink-0 justify-center text-[0.9375rem] sm:h-10 sm:w-auto sm:px-5" data-site-finish>Finish the site check</Button>
+          <p className={cn('min-w-0 flex-1 text-center text-[0.8125rem] leading-snug sm:text-left', notYet.length && tried ? 'font-medium text-bad-600' : 'text-muted')} data-site-finish-says>
+            {notYet.length ? `${(notYet[0].charAt(0).toUpperCase() + notYet[0].slice(1))}${notYet[1] ? ` and ${notYet[1]}` : ''} not done yet${tried && left ? '. Pick N/A where a question doesn’t apply' : ''}`
+              : n ? `${n === 1 ? 'One thing' : `${n} things`} to take care of. ${n === 1 ? 'It comes' : 'They come'} back to ${fixer === me ? 'you' : PEOPLE[fixer]?.short || 'them'} on Today`
+                : 'Everything’s good. The next steps go on'}
+          </p>
+        </div>
+      )}
     </div>
   )
 }
-/** (Dec 7) the heights, first on the site check: every tiled wall measured (its square feet follow), every floor's high
- *  and low point, and how the floors finish (¾″ standard, flush with the wood) — each one tap to measure */
-function SiteHeights({ job }: { job: Job }) {
+/** (Dec 7) the floor levels, first on the site check: every floor's high and low point, and how the floors finish (¾″
+ *  standard, flush with the wood) — one tap to measure. No wall heights here: how high the tile goes is the scope's */
+function SiteLevels({ job, mark }: { job: Job; /** Finish was pressed with floors still to measure */ mark?: boolean }) {
   const s = useStore()
-  const hs = heightStatus(s, job.id)
   const floors = floorRooms(s.rooms[job.id] || []).filter((f) => !f.mud)
   const levelled = floors.filter((f) => f.word).length
   const tiled = (s.rooms[job.id] || []).filter(floorTiled)
   const hts = Array.from(new Set(tiled.map((r) => r.finish?.height || STD_HEIGHT)))
   const flush = tiled.filter((r) => doorOf(r) === 'flush').length
   const finish = tiled.length ? `Finished at ${hts.join(' and ')}${flush ? ` · flush with the wood at ${flush === 1 ? 'one door' : `${flush} doors`}` : ''}` : ''
-  if (!hs.total && !floors.length) return null
-  const left = (hs.total - hs.measured) + (floors.length - levelled)
-  const row = (k: string, label: string, sub: string, done: boolean, open: () => void, more?: string) => (
-    <div className="flex items-center gap-3 border-t border-line-2 px-4 py-3 first:border-t-0 max-sm:flex-wrap" data-site-height={k} data-done={done ? '' : undefined}>
-      <span className={cn('inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem] max-sm:hidden @max-lg:hidden', done ? 'bg-ok-50 text-ok-700' : 'bg-wash text-muted')}><Ruler className="h-4 w-4" /></span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[0.9375rem] font-medium text-ink">{label}</span>
-        <span className={cn('block break-words text-[0.8125rem]', done ? 'text-muted' : 'font-medium text-warn-700')}>{sub}</span>
-        {more && <span className="block break-words text-[0.8125rem] text-muted" data-site-height-more>{more}</span>}
-      </span>
-      <Button size="sm" variant={done ? 'ghost' : undefined} onClick={open}>{done ? 'See them' : 'Measure'}</Button>
-    </div>
-  )
+  if (!floors.length) return null
+  const done = levelled === floors.length
   return (
-    <Block title="Heights" right={left ? `${left} to measure` : 'All measured'}>
-      {hs.total > 0 && row('walls', 'Wall heights', hs.measured === hs.total ? 'Every tiled wall measured. The square feet follow' : `${hs.measured} of ${hs.total} walls measured`, hs.measured === hs.total, () => s.open({ t: 'heights', jobId: job.id }))}
-      {floors.length > 0 && row('floors', 'Floor heights', levelled === floors.length ? 'Every floor’s high and low point measured' : `${levelled} of ${floors.length} floors measured`, levelled === floors.length, () => s.open({ t: 'step', jobId: job.id, k: 'level' }), finish)}
+    <Block title="Floor levels" right={done ? 'All measured' : `${floors.length - levelled} to measure`}>
+      <div className={cn(SITE_LINE, 'flex items-center gap-3 max-sm:flex-wrap', mark && 'bg-bad-50/60')} data-site-height="floors" data-done={done ? '' : undefined}>
+        <span className={cn(SITE_ICON, done ? 'bg-ok-50 text-ok-700' : 'bg-wash text-muted')}><Ruler className="h-4 w-4" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[0.9375rem] font-medium text-ink">The high and the low point of every floor</span>
+          <span className="block break-words text-[0.8125rem]"><span className={done ? 'text-muted' : 'font-medium text-warn-700'}>{done ? 'Every floor measured' : `${levelled} of ${floors.length} floors measured`}</span>{finish && <span className="text-muted" data-site-height-more> · {finish}</span>}</span>
+        </span>
+        <Button size="sm" variant={done ? 'ghost' : undefined} onClick={() => s.open({ t: 'step', jobId: job.id, k: 'level' })}>{done ? 'See them' : 'Measure'}</Button>
+      </div>
     </Block>
   )
 }
 /** one thing looked at on site: Yes, Some (which rooms don't have it — "2 of 3 have it"), No (what's wrong) or N/A.
- *  What happens is said right under it: a No or a Some goes on the fix list. */
-function SiteRow({ job, k, can, fixer }: { job: Job; k: string; can: boolean; fixer: string }) {
+ *  What happens is said right under it: a No or a Some goes on the fix list. (Dec 7) The rooms: "All areas" picks or
+ *  clears them all in one tap */
+function SiteRow({ job, k, can, fixer, mark }: { job: Job; k: string; can: boolean; fixer: string; /** Finish was pressed with this not answered */ mark?: boolean }) {
   const s = useStore()
   const c = SITE_CHECKS.find((x) => x.k === k)!
   const a = s.stepRecs[job.id]?.heights?.checks?.[k]
@@ -1820,30 +1848,38 @@ function SiteRow({ job, k, can, fixer }: { job: Job; k: string; can: boolean; fi
     if (!next.length) { setSiteAnswer(job.id, k, null); setSome(true); return }
     setSiteAnswer(job.id, k, { ok: false, note: a?.note, rooms: next })
   }
-  const have = rooms.length - missing.length
+  /* (Dec 7) every room at once — or, all picked, none */
+  const all = missing.length === rooms.length
+  const toggleAll = () => {
+    if (all) { setSiteAnswer(job.id, k, null); setSome(true); return }
+    setSiteAnswer(job.id, k, { ok: false, note: a?.note, rooms })
+  }
   const wrong = !!a && !a.ok && !a.na
-  /* the drains are only asked where the scope has a shower — it says which */
   /* only what needs saying: which rooms to tap, or what's missing — the answer itself is on the drop-down */
-  const words = !a ? (some ? 'Tap the rooms that don’t have it' : '')
+  const words = !a ? (some ? 'Tap the rooms that don’t have it, or All areas' : mark && can ? 'Not answered yet' : '')
     : a.na || a.ok ? ''
-      : byRoom ? `Missing: ${missing.join(', ')}` : ''
+      : byRoom ? `Missing: ${all ? 'every room' : missing.join(', ')}` : ''
   const showRooms = byRoom && (val === 'some' || val === 'no')
+  const CHIP = 'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-semibold transition'
   return (
-    <div className="border-t border-line-2 px-4 py-3 first:border-t-0" data-site={k} data-answer-is={val}>
+    <div className={SITE_LINE} data-site={k} data-answer-is={val}>
       <div className="flex items-center gap-3">
-        <span className={cn('inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem] max-sm:hidden @max-lg:hidden', wrong ? 'bg-bad-50 text-bad-600' : a?.ok && !a.na ? 'bg-ok-50 text-ok-700' : 'bg-wash text-muted')}><Ic className="h-4 w-4" /></span>
+        <span className={cn(SITE_ICON, wrong ? 'bg-bad-50 text-bad-600' : a?.ok && !a.na ? 'bg-ok-50 text-ok-700' : 'bg-wash text-muted')}><Ic className="h-4 w-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[0.9375rem] font-medium text-ink">{c.label}</span>
-          {words && <span className={cn('block text-[0.78125rem]', wrong ? 'font-medium text-bad-600' : 'font-medium text-warn-700')}>{words}</span>}
+          {words && <span className={cn('block text-[0.78125rem]', wrong || (!a && mark) ? 'font-medium text-bad-600' : 'font-medium text-warn-700')}>{words}</span>}
         </span>
-        <SitePick q={c.q} byRoom={byRoom} value={val} onPick={pick} disabled={!can} />
+        <SitePick q={c.q} byRoom={byRoom} value={val} onPick={pick} disabled={!can} className={cn('sm:h-8', !val && mark && can && 'border-bad-300 ring-[0.1875rem] ring-bad-50')} />
       </div>
       {showRooms && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5 sm:pl-12" data-site-rooms>
+        <div className="mt-2.5 flex flex-wrap gap-1.5 sm:mt-2 sm:pl-11" data-site-rooms>
+          <button type="button" disabled={!can} onClick={toggleAll} aria-pressed={all} className={cn(CHIP, all ? 'border-bad-200 bg-bad-50 text-bad-700' : 'border-line bg-white text-ink enabled:hover:border-[#cdc7bc]')} data-site-all>
+            {all && <X className="h-3.5 w-3.5" strokeWidth={3} />}All areas
+          </button>
           {rooms.map((r) => {
             const miss = missing.includes(r)
             return (
-              <button key={r} type="button" disabled={!can} data-missing={miss || undefined} onClick={() => toggle(r)} aria-pressed={miss} className={cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-semibold transition', miss ? 'border-bad-200 bg-bad-50 text-bad-700' : 'border-line bg-white text-ink-2 enabled:hover:border-[#cdc7bc]')}>
+              <button key={r} type="button" disabled={!can} data-missing={miss || undefined} onClick={() => toggle(r)} aria-pressed={miss} className={cn(CHIP, miss ? 'border-bad-200 bg-bad-50 text-bad-700' : 'border-line bg-white text-ink-2 enabled:hover:border-[#cdc7bc]')}>
                 {miss && <X className="h-3.5 w-3.5" strokeWidth={3} />}{r}
               </button>
             )
@@ -1851,9 +1887,9 @@ function SiteRow({ job, k, can, fixer }: { job: Job; k: string; can: boolean; fi
         </div>
       )}
       {wrong && (
-        <div className="mt-2 flex flex-col gap-1.5 sm:pl-12">
+        <div className="mt-2 flex flex-col gap-1.5 sm:pl-11">
           <NoNote value={a!.note} disabled={!can} placeholder="What’s wrong? (optional)" onSave={(t) => setSiteAnswer(job.id, k, { ok: false, note: t, rooms: a!.rooms })} />
-          <span className="text-[0.75rem] font-medium text-bad-600" data-goes-to-fix>Goes on {fixer} list to fix</span>
+          <span className="text-[0.75rem] font-medium text-bad-600" data-goes-to-fix>{fixer === 'your' ? 'Comes back to you to take care of, once the site check is finished' : `Goes on ${fixer} list to take care of`}</span>
         </div>
       )}
     </div>

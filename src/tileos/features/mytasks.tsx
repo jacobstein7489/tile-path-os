@@ -303,7 +303,7 @@ export type Turn = { keys?: PersonKey[]; name?: string }
 export function NameDot({ name, size = 20 }: { name: string; size?: number }) {
   const w = name.replace(/^the\s+/i, '').split(/\s+/).filter(Boolean)
   const ini = /^gc$/i.test(w[0] || '') ? 'GC' : (w.length > 1 && /^[A-Z]/.test(w[1]) ? w[0][0] + w[1][0] : (w[0] || '?')[0]).toUpperCase()
-  return <span title={name} className="inline-flex shrink-0 items-center justify-center rounded-full bg-wash-3 font-semibold leading-none text-[#4a5361]" style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * (ini.length > 1 ? 0.36 : 0.42))) }}>{ini}</span>
+  return <span title={name} className="inline-flex shrink-0 items-center justify-center rounded-full bg-wash-3 font-semibold leading-none text-[#4a5361]" style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * (ini.length > 1 ? 0.36 : 0.42))) }} data-avatar>{ini}</span>
 }
 /** a name someone typed ("Alex", "Yakov") that is one of the people in the app — their circle, not a plain one */
 export function keyNamed(name?: string): PersonKey | undefined {
@@ -534,7 +534,8 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         <div className={cn('relative min-w-0', done && 'pl-8')}>
           {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {isNew && <span className="absolute -left-3 top-[0.6875rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:-left-[0.6875rem]" aria-hidden data-row-dot="new" />}
-          <div className={cn('break-words text-[1rem] leading-[1.4] @2xl:text-[0.96875rem]', done ? 'text-ink-2' : 'text-ink', bold && !done && 'font-semibold')} data-row-title>
+          {/* (Dec 7) done: a line through it, so it reads as done at a glance */}
+          <div className={cn('break-words text-[1rem] leading-[1.4] @2xl:text-[0.96875rem]', done ? 'text-muted line-through decoration-[#a8a39a] decoration-1' : 'text-ink', bold && !done && 'font-semibold')} data-row-title>
             {before && !done && <span className="font-semibold text-bad-600" data-row-before={before}>{before}<span className="font-normal text-faint"> · </span></span>}
             {title}
           </div>
@@ -770,7 +771,8 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
       watchPick={!done ? { people: team, me: me0, current: followersOf(t), onToggle: (p) => toggleFollow(t.id, p, true), anyone: !theirs || admin, doers: [t.owner, ...(t.also || [])] } : undefined}
       star={!done ? taskStarPick(s, t, me0) : undefined}
       whenPick={t.state === 'now' && !gcw && (!theirs || admin) ? { value: t.due, onPick: (d) => s.setTaskDue(t.id, d), time: t.at, onTime: (v) => setTaskTime(t.id, v), onClear: t.due || t.at ? () => clearTaskWhen(t.id) : undefined } : t.state === 'waiting' && !gcw && (!theirs || admin) ? { title: 'Follow up on', value: t.followUp, presets: ['Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon'], onPick: (d) => setFollowUp(t.id, d) } : undefined}
-      whoPick={admin && !done ? { people: team, me: me0, current: t.owner, onPick: (p) => s.reassignTask(t.id, p), also: t.also, onAlso: (p) => toggleAlso(t.id, p, true) } : undefined}
+      /* (Dec 7) the admin, or whoever it's for (hand it on): the same for everyone */
+      whoPick={(admin || !theirs) && !done ? { people: team, me: me0, current: t.owner, onPick: (p) => s.reassignTask(t.id, p), also: t.also, onAlso: (p) => toggleAlso(t.id, p, true) } : undefined}
       project={job ? job.name : 'Company'}
       projectId={job ? job.id : undefined}
       when={w.text}
@@ -804,8 +806,8 @@ function StepRowToday({ job, v, when, flag }: { job: Job; v: StepView; showOwner
       turn={v.state === 'wait' ? turnNamed(stepWaitOn(rec?.wait?.on, v.note)) : undefined}
       watchPick={open ? { people: team, me, current: rec?.followers || [], onToggle: (p) => toggleStepFollow(job.id, v.key, p), anyone: v.owner === me || admin, doers: v.owner ? [v.owner] : [] } : undefined}
       star={open ? { on: starredBy(rec?.stars, me), toggle: () => toggleStepStar(job.id, v.key) } : undefined}
-      whenPick={(v.owner === me || admin) && (v.state === 'now' || v.state === 'bad') && v.due ? { value: labelFromIso(v.due), onPick: (d) => setStepDue(job.id, v.key, d) } : undefined}
-      whoPick={admin && open ? { people: team, me, current: v.owner, onPick: (p) => setStepOwner(job.id, v.key === 'fixes' && v.state === 'now' ? 'heights' : v.key, p) } : undefined}
+      whenPick={(v.owner === me || admin) && (v.state === 'now' || v.state === 'bad') ? { value: v.due ? labelFromIso(v.due) : 'Today', onPick: (d) => setStepDue(job.id, v.key, d) } : undefined}
+      whoPick={(admin || v.owner === me) && open ? { people: team, me, current: v.owner, onPick: (p) => setStepOwner(job.id, v.key === 'fixes' && v.state === 'now' ? 'heights' : v.key, p) } : undefined}
       project={job.name}
       projectId={job.id}
       when={when?.text ?? 'Anytime'}
@@ -1066,7 +1068,7 @@ function GcRow({ t }: { t: Task }) {
         turn={{ name: gcNameOf(job) }}
         star={taskStarPick(s, t, me)}
         watchPick={{ people: team, me, current: followersOf(t), onToggle: (p) => toggleFollow(t.id, p, true), anyone: true, doers: [t.owner, ...(t.also || [])] }}
-        whoPick={admin ? { people: team, me, current: t.owner, onPick: (p) => s.reassignTask(t.id, p) } : undefined}
+        whoPick={admin || t.owner === me ? { people: team, me, current: t.owner, onPick: (p) => s.reassignTask(t.id, p) } : undefined}
         detail={gcSoFar(t)}
         project={job?.name || 'Company'}
         projectId={job?.id}
@@ -2036,9 +2038,10 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
     name = <a href={mapsTo(place.where)} target="_blank" rel="noopener noreferrer" title="Directions" className="rounded-sm underline-offset-[0.1875rem] hover:underline" data-place-map>{place.where}</a>
   }
   void look
-  /* (Dec 7) pinned under its part's name while its lines scroll — you always see whose or where they are */
+  /* (Dec 7) pinned under its part's name while its lines scroll — you always see whose or where they are. A phone: right
+     under the bar on top (its part's name scrolls away there: less pinned, and nothing shows through) */
   return (
-    <header className="z-[5] flex min-h-[3.25rem] items-center gap-3 bg-pure px-4 py-2 max-sm:px-3.5 sm:sticky sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)]" data-place-head={place.key} data-card-head data-band data-band-level="2">
+    <header className="sticky top-[var(--app-top,0px)] z-[5] flex min-h-[3.25rem] items-center gap-3 border-b border-line-2 bg-pure px-4 py-2 max-sm:px-3.5 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)]" data-place-head={place.key} data-card-head data-band data-band-level="2">
       {face}
       <div className="min-w-0 flex-1 break-words text-[1rem] leading-snug">
         <span className="font-semibold text-ink" data-place-name>{name}</span>
@@ -2087,8 +2090,11 @@ function usePinHandover(ref: React.RefObject<HTMLDivElement | null>, key: string
       if (!head) return
       const sc = scrollerOf(board)
       const box = sc ? sc.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
-      /* where a part's name pins: the top of what scrolls, and the space above it (the bar on top on a phone) */
-      const pin = box.top + (parseFloat(getComputedStyle(head).top) || 0)
+      /* where a part's name pins: the top of what scrolls, and the space above it (the bar on top on a phone, where a part's
+         name isn't pinned — its boxes' names pin right under the bar) */
+      const hs = getComputedStyle(head)
+      const ph = board.querySelector<HTMLElement>('[data-place-head]')
+      const pin = box.top + (hs.position === 'sticky' ? parseFloat(hs.top) || 0 : ph ? parseFloat(getComputedStyle(ph).top) || 0 : 0)
       const third = pin + (box.bottom - pin) * 0.35
       let at: HTMLElement | null = null
       let cur = cols[0]
@@ -2100,6 +2106,10 @@ function usePinHandover(ref: React.RefObject<HTMLDivElement | null>, key: string
       for (const c of cols) {
         const off = c === at && c !== cur
         if (c.hasAttribute('data-pin-off') !== off) c.toggleAttribute('data-pin-off', off)
+        /* pinned and showing: a hairline under it, so the list goes under a clean edge */
+        const h = c.querySelector<HTMLElement>(':scope > [data-section-head]')
+        const stuck = c === at && c === cur
+        if (h && h.hasAttribute('data-stuck') !== stuck) h.toggleAttribute('data-stuck', stuck)
       }
     }
     const on = () => { if (!raf) raf = requestAnimationFrame(run) }
@@ -2128,7 +2138,7 @@ function TodaySections({ lines, me, on, showOwner }: { lines: Line[]; me: Person
       {cols.map((c) => (
         <section key={c.part} className="scroll-mt-[calc(var(--app-top,0px)+var(--ptop,0px))]" data-board-col={c.part}>
           {/* (Dec 7) its name pinned on top while its cards scroll under it — you always see which part you're in */}
-          <h2 className="sticky top-[calc(var(--app-top,0px)+var(--ptop,0px))] z-[6] mt-1.5 flex h-14 items-center gap-3 bg-[linear-gradient(var(--list-bg,var(--color-canvas))_82%,transparent)] px-4 pt-1 max-sm:px-3" data-section-head>
+          <h2 className="z-[6] mt-1.5 flex h-14 items-center gap-3 bg-[var(--list-bg,var(--color-canvas))] px-4 pt-1 max-sm:px-3 sm:sticky sm:top-[calc(var(--app-top,0px)+var(--ptop,0px))]" data-section-head>
             <span className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.625rem] [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]', c.part === 'talk' ? 'bg-brand-50 text-brand-600' : c.part === 'go' ? 'bg-[#e3f2e9] text-[#22844e]' : 'bg-wash-2 text-ink-2')} aria-hidden>{c.part === 'talk' ? <Phone /> : c.part === 'go' ? <MapPinned /> : <ListChecks />}</span>
             <span className="font-display text-[1.1875rem] font-semibold leading-6 tracking-[-0.01em] text-ink">{TGD_LABEL[c.part]}</span>
             <span className="text-[0.9375rem] font-medium text-muted tnum" data-band-count>{partWords(c.part, c.groups, c.n)}</span>
@@ -2136,7 +2146,7 @@ function TodaySections({ lines, me, on, showOwner }: { lines: Line[]; me: Person
           {c.groups.map((g) => {
             const head = g.place.part !== 'do' && g.place.key !== 'rounds'
             return (
-              <section key={g.place.key} className={cn(GROUP_BOX, !head && '[&>[data-line]:first-child_[data-todo]]:border-t-0')} data-group-box data-board-group={g.place.key}>
+              <section key={g.place.key} className={cn(GROUP_BOX, head ? '[&>div[data-line]:first-of-type_[data-todo]]:border-t-0' : '[&>[data-line]:first-child_[data-todo]]:border-t-0')} data-group-box data-board-group={g.place.key}>
                 {head && <PlaceHead place={g.place} n={g.lines.length} />}
                 <BoardRows lines={g.lines} me={me} label={labelOf(g.place)} on={on} showOwner={showOwner} person={g.place.talk?.kind === 'person' ? g.place.talk.key : undefined} />
               </section>
@@ -2798,11 +2808,25 @@ function oneOff(a: string, b: string): boolean {
   if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1)
 }
+/** (Dec 7) the card a line is in, in words — "Yakov" finds everything in Yakov's card (his daily updates too), an
+ *  address everything under it */
+function cardWords(s: Store, l: Line): string {
+  try {
+    const p = placeOfLine(s, l, meOf(s.role))
+    const w = p.talk
+    if (w?.kind === 'person') return `${PEOPLE[w.key]?.name || ''} ${PEOPLE[w.key]?.short || ''}`
+    if (w?.kind === 'gc') return `gc ${gcNameOf(s.jobs[w.jobId])}`
+    if (w?.kind === 'client') return `client ${s.jobs[w.jobId]?.contacts?.find((c) => /home\s?owner|client|owner/i.test(c.role || ''))?.name || ''}`
+    if (w?.kind === 'name') return w.name
+    const j = p.jobId ? s.jobs[p.jobId] : undefined
+    return j ? `${j.name} ${j.address || ''}` : p.where || ''
+  } catch { return '' }
+}
 /** only the lines that match every word typed — the parts with none go */
 export function findIn(s: Store, parts: Part[], q: string): Part[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return parts
-  return parts.map((p) => ({ ...p, lines: p.lines.filter((l) => { const k = lineWords(s, l).toLowerCase(); const toks = k.split(/[^a-z0-9]+/).filter(Boolean); return words.every((w) => wordIn(k, toks, w)) }) })).filter((p) => p.lines.length)
+  return parts.map((p) => ({ ...p, lines: p.lines.filter((l) => { const k = `${lineWords(s, l)} ${cardWords(s, l)}`.toLowerCase(); const toks = k.split(/[^a-z0-9]+/).filter(Boolean); return words.every((w) => wordIn(k, toks, w)) }) })).filter((p) => p.lines.length)
 }
 /** the search, in the same line as All jobs and Mine — a computer's a box at the end of the line; a phone's a button
  *  there that opens the box across the line (Cancel closes it). Nothing on the list matches: Search everything */
@@ -3104,7 +3128,8 @@ export function MyTasksPage() {
         title={title}
         sub={subLine}
         dock="today"
-        top={<div data-today-switch>{React.cloneElement(boxes, { big: true })}</div>}
+        /* (Dec 7) the same boxes, the same size, as on every other page */
+        top={<div data-today-switch>{boxes}</div>}
         toolbar={filters}
         listProps={listProps}
         listRef={listEl}
@@ -3306,17 +3331,17 @@ function AddTouchup({ taskId }: { taskId: string }) {
   const [text, setText] = React.useState('')
   const add = () => { const v = text.trim(); if (!v) return; addTouchups(taskId, [v], { quiet: true }); setText('') }
   if (!on) return (
-    <button type="button" onClick={() => setOn(true)} className="flex min-h-11 w-full items-center gap-2.5 border-t border-line-2 px-6 text-left text-[0.875rem] font-medium text-muted transition hover:bg-wash hover:text-brand-700 max-sm:px-4" data-touchup-add>
+    <button type="button" onClick={() => setOn(true)} className="flex min-h-11 w-full items-center gap-2.5 border-t border-line-2 px-6 text-left text-[0.875rem] font-medium text-muted transition hover:bg-wash hover:text-brand-700 max-sm:px-4 sm:min-h-9" data-touchup-add>
       <Plus className="h-4 w-4" />Add a touch-up
     </button>
   )
   return (
-    <div className="flex min-h-11 items-center gap-2.5 border-t border-line-2 px-6 py-1 max-sm:px-4" data-touchup-adding>
+    <div className="flex min-h-11 items-center gap-2.5 border-t border-line-2 px-6 py-1 max-sm:px-4 sm:min-h-9 sm:py-0.5" data-touchup-adding>
       <span className="h-5 w-5 shrink-0 rounded-full border-[0.09375rem] border-[#cfc9be]" aria-hidden />
       <input autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-label="A touch-up" placeholder="Master bath. Caulk around the tub"
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setText(''); setOn(false) } }}
         onBlur={() => { add(); setOn(false) }}
-        className="h-10 min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-faint" data-touchup-input />
+        className="h-10 min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-faint sm:h-8" data-touchup-input />
       {text.trim() && <Button size="sm" variant="primary" onMouseDown={(e) => e.preventDefault()} onClick={add} data-touchup-save>Add</Button>}
     </div>
   )
@@ -3393,6 +3418,8 @@ function remindTask(t: Task) {
 }
 /** off my Today for now: I reminded its person — it's back tomorrow if it isn't done */
 export const quietForMe = (t: Task, me: PersonKey | null) => !!me && (t.quiet?.[me] || '') > TODAY
+/** (Dec 7) a to-do's touch-ups in order: to fix, then fixed and to check, then checked */
+const TOUCH_ORDER: Record<string, number> = { verify: 1, verified: 2 }
 
 /* ================= one task: the same window as a step — what it is, whose it is, when =================
  * On top (the same as every window): the project, the task, whose it is and when. Under it what it's about and the
@@ -3508,8 +3535,9 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       : statusPick ? undefined
         : t.state === 'waiting' ? waitWords(t) : t.state === 'later' ? (t.hold ? 'On hold' : 'Set aside') : t.state === 'done' ? when.text : undefined
   /* what it's about — under its name; a request's "who asked" is its Status, not said twice. Touch-ups: their own
-     checklist instead (the same as the project's), not a paragraph */
-  const touch = s.punch.filter((p) => p.taskId === t.id)
+     checklist instead (the same as the project's), not a paragraph. (Dec 7) What's left on top, what's checked at the
+     bottom — the same order as the project's list: to fix, fixed and to check, checked */
+  const touch = s.punch.filter((p) => p.taskId === t.id).map((p, i) => ({ p, i })).sort((a, b) => (TOUCH_ORDER[a.p.status] || 0) - (TOUCH_ORDER[b.p.status] || 0) || a.i - b.i).map((x) => x.p)
   /* to-dos about these touch-ups said in words (same project, same person): here, on top — they're not lines of their own */
   const strays = touch.length ? strayTouchups(s, t) : []
   /* every touch-up the same person's, on the same day: said once (the lines don't each repeat it) */
@@ -3655,8 +3683,9 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       attrs={theirs && t.state !== 'done' ? { 'data-theirs-task': '' } : undefined}
       actions={tiles}
       onBack={panel ? () => setPanel(null) : undefined}
-      /* the admin gives it to someone else — or takes it over — right here; its day moves the same way */
-      whoPick={admin && t.state !== 'done' ? { people, me, current: t.owner, onPick: (p) => s.reassignTask(t.id, p), also: t.also, onAlso: (p) => toggleAlso(t.id, p, true) } : undefined}
+      /* the admin gives it to someone else — or takes it over — right here; its day moves the same way. (Dec 7) Whoever
+         it's for hands it on the same way: one window, the same on everyone's screen */
+      whoPick={canMove && t.state !== 'done' ? { people, me, current: t.owner, onPick: (p) => s.reassignTask(t.id, p), also: t.also, onAlso: (p) => toggleAlso(t.id, p, true) } : undefined}
       /* waiting on the GC: the day he's told or reminded, under it the day he has to have it done by — each tapped to
          move it */
       afterWhen={gcw ? (() => {
@@ -3701,7 +3730,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       </div>
     </div>
   ) : (
-    <div className="flex flex-col gap-[1.375rem] empty:hidden" data-task-body>
+    <div className="flex flex-col gap-[1.375rem] sm:gap-3.5 empty:hidden" data-task-body>
       {t.state === 'done' && t.result && <p className="flex items-start gap-2.5 rounded-[1.125rem] bg-pure px-4 py-3 text-[0.9375rem] leading-relaxed text-ink shadow-[0_1px_2px_rgba(0,0,0,.04)]" data-task-result><Check className="mt-1 h-4 w-4 shrink-0 text-[#2c8a5b]" />{t.result}</p>}
       {gcw && !theirs && <GcMessageBox t={t} />}
       {/* a to-do about a PO shows the PO itself: what was ordered, from whom — and Open the PO */}

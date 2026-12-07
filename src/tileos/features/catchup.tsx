@@ -18,7 +18,7 @@ import { Modal, DateField } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, type Customer, type Job, type PersonKey, type Stage } from '@/tileos/data/model'
-import { CUSTOMERS } from '@/tileos/data/jobs'
+import { CUSTOMERS, hasSF, jobPct } from '@/tileos/data/jobs'
 import { labelFromIso, isoFromLabel, TODAY } from '@/tileos/lib/today'
 import { companySteps, FOLLOW_UPS, BEFORE_TILE_OS } from './steps'
 import { tracksFor, TRACKS, type TrackKey } from './tracks'
@@ -426,7 +426,14 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
       </Line>
       {d.where === 'installing' && (
         <Line label="How far">
-          <span className="relative block w-32"><TextInput inputMode="numeric" value={d.pct} onChange={(e) => set({ pct: e.target.value.replace(/[^\d]/g, '').slice(0, 3) })} placeholder="0" aria-label="Percent installed" className="h-10 pr-8" data-catchup-pct /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8125rem] text-muted">% in</span></span>
+          {/* (Dec 7) its scope is in, with its square feet: how far it is comes from the walls and floors ticked off — no number
+              to type. No scope yet: a number for now */}
+          {hasSF(s.rooms[job.id] || []) ? (
+            <span className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-ink" data-catchup-pct-scope={jobPct(s.rooms[job.id] || [])}>
+              <span><b className="font-semibold tnum">{jobPct(s.rooms[job.id] || [])}%</b><span className="text-muted"> · from the scope of work</span></span>
+              <button type="button" onClick={() => s.open({ t: 'job', id: job.id, tab: 'progress' })} className="text-[0.875rem] font-semibold text-brand-700 hover:underline" data-catchup-tick>Tick off where it’s up to</button>
+            </span>
+          ) : <span className="relative block w-32"><TextInput inputMode="numeric" value={d.pct} onChange={(e) => set({ pct: e.target.value.replace(/[^\d]/g, '').slice(0, 3) })} placeholder="0" aria-label="Percent installed" className="h-10 pr-8" data-catchup-pct /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8125rem] text-muted">% in</span></span>}
         </Line>
       )}
       {d.where !== 'done' && (

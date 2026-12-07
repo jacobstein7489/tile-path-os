@@ -380,9 +380,16 @@ function starsToUrgent(s: Data) {
     delete t.stars
   })
 }
-/** touch-ups saved before their days were kept as dates: "Today", "Tomorrow", "Fri" meant the day they were logged (and
- *  on from it) — worked out from that day (the first line of their to-do), not from today. One logged "Today" three
- *  days ago is three days late, not due today. Done once, when the data comes in */
+/** (Dec 7) a project being installed: how far it is comes from its scope (every wall and floor, by its square feet) once
+ *  the scope has them — never a number typed in before the scope was in */
+function syncPct(s: Data) {
+  for (const [id, rs] of Object.entries(s.rooms || {})) {
+    const j = s.jobs[id]
+    if (!j || j.stage !== 'installation' || !rs || !hasSF(rs)) continue
+    const p = jobPct(rs)
+    if (j.pct !== p) j.pct = p
+  }
+}
 /** the prefab shower pieces (niches, benches, curbs, trays, drains) were never bought: off the items, unless something uses one */
 function retireMats(s: Data) {
   if (!s.items?.some((i) => RETIRED_MATS.includes(i.id))) return
@@ -390,6 +397,9 @@ function retireMats(s: Data) {
   try { used = JSON.stringify([s.mats, s.pos, s.ipos, s.estimates]) } catch { return }
   s.items = s.items.filter((i) => !RETIRED_MATS.includes(i.id) || used.includes(JSON.stringify(i.id)))
 }
+/** touch-ups saved before their days were kept as dates: "Today", "Tomorrow", "Fri" meant the day they were logged (and
+ *  on from it) — worked out from that day (the first line of their to-do), not from today. One logged "Today" three
+ *  days ago is three days late, not due today. Done once, when the data comes in */
 function healPunchDays(s: Data) {
   const DOWS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
   s.punch.forEach((p) => {
@@ -558,6 +568,7 @@ export const useStore = create<Store>()(
         ensureTiles(s)
         healPunchDays(s)
         retireMats(s)
+        syncPct(s)
         starsToUrgent(s)
         moveLogins(s.team)
         s.tasks = s.tasks.filter((x) => !(x.state === 'later' && x.laterUntil === 'When setup is ready' && /^Review the .+ setup$/.test(x.title)))
@@ -571,6 +582,7 @@ export const useStore = create<Store>()(
         fn(s as Store)
         ensureTiles(s)
         pinDates(s)
+        syncPct(s)
         s.past = [...s.past.slice(-24), snap] as any
       })
       /* hand-offs close their window; the pop-up in the middle says where it went. The project's own window stays:

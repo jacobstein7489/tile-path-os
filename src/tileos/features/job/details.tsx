@@ -41,6 +41,8 @@ import { setJobDesigner, addDesignerNamed, removeJobContact, removeClientContact
 import { edgeWords, parseMetal, finishOf, profileOf, edgeKind, EPOXY_EDGE } from '@/tileos/data/catalog'
 import { laidWords } from '../tiles'
 import { RoomFinishLine } from '../roomfinish'
+import { roomQuestions, surfaceLeft } from '../scopeqs'
+import { ScopeQuestions } from './scopequestions'
 import { isWall } from '../heights'
 import { detailsOf, setRoomDetails, surfaceDetailLines, edgeShort } from '../roomdetails'
 import { PaperPanel, usePaperPicker, usePaperReview } from '../paperread'
@@ -247,6 +249,8 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
       )}
       {canEdit && picker.input}
       {canEdit && rooms.length > 0 && <PaperPanel job={job} className="mb-4" />}
+      {/* (Dec 7) what isn't said yet, on top — room by room, and what's asked of someone outside */}
+      {rooms.length > 0 && !checking && !hits && <ScopeQuestions jobId={job.id} className="mb-4" />}
       {/* building it by hand: the first room goes on, and it's built on from here (a room added by hand opens with its
           walls and floors to tick) */}
       {!rooms.length && <ScopeStart job={job} onAdded={(room) => { setLines(room); if (opened !== 'all') keepOpen([...opened, room]) }} />}
@@ -376,6 +380,8 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
   const laterWord = later.length ? `${later.length} for later` : ''
   const showProgress = inField && !problem && (pctNow > 0 || !!laterWord)
   const said = problem || (!inField && w.text ? w : null)
+  /* (Dec 7) what this room doesn't say yet — on its line, so it shows closed too */
+  const qn = ['punch', 'closeout', 'complete'].includes(job.stage) || s.role === 'client' ? 0 : roomQuestions(job.id, room).length
   return (
     <div data-room={room.name} data-room-state={view.state} data-room-open={open ? '' : undefined} className={cn(!first && 'border-t border-line')}>
       {/* the room's line: its name in capitals and its short note — then how far it is (a small bar and the word) and its
@@ -395,6 +401,7 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
           )}
           {/* a problem, or (not on site yet) where it stands — whole, never cut short */}
           {!showProgress && said && <span data-room-why className={cn('min-w-0 max-w-[45%] text-right text-[0.8125rem] leading-snug max-sm:order-last max-sm:w-full max-sm:max-w-none max-sm:pl-6 max-sm:text-left', said.cls)} title={view.chips.map((c) => c.text).join(' · ')}>{said.text}</span>}
+          {qn > 0 && <span className="shrink-0 text-[0.8125rem] font-semibold text-warn-700 max-sm:order-last max-sm:pl-6" data-room-questions={qn}>{qn} {qn === 1 ? 'question' : 'questions'}</span>}
           {/* the same columns as its lines under it (a computer): how far it is over theirs, its square feet over theirs */}
           <span className="w-[4.5rem] shrink-0 text-right text-[0.8125rem] tnum text-[#555] max-sm:hidden lg:ml-2">{view.sf > 0 ? `${view.sf.toLocaleString('en-US')} SF` : ''}</span>
         </button>
@@ -414,6 +421,7 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
           /* where it is: Done, Tiled, 40%, Later — nothing before it starts */
           const word = inField && !stopped ? lineWord(x, takes) : ''
           const openLine = () => s.open({ t: 'surface', jobId: job.id, room: room.name, surface: x.name })
+          const left = qn ? surfaceLeft(job.id, x) : []
           return (
             <div key={x.name} role="button" tabIndex={0} onClick={openLine} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openLine() }} data-surface-line={x.name}
               className={cn('flex w-full min-w-0 cursor-pointer flex-wrap items-start gap-x-3 gap-y-2 border-t border-line-2 px-5 py-2.5 text-left transition row-hover first:border-t-0 max-sm:px-3 lg:flex-nowrap lg:pr-[4.25rem]', inField ? LINE_GRID_FIELD : LINE_GRID)}>
@@ -429,7 +437,9 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
                   {/* a phone: at the end of its name — installing, where it is (stopped: in red); otherwise its square feet */}
                   <span className={cn('shrink-0 text-[0.8125rem] tnum lg:hidden', stopped && inField ? 'font-medium text-bad-600' : word ? (word === 'Later' ? 'text-muted' : 'font-medium text-ink-2') : 'text-muted')} data-surface-right>{stopped && inField ? 'Stopped' : word || sf}</span>
                 </span>
-                <span className="block text-[0.875rem] leading-snug text-ink-2" data-surface-under>{doing || (!takes ? 'Not tiled' : isWall(x.name) && x.state !== 'done' ? <span className="text-muted">Its height isn’t set</span> : '')}</span>
+                <span className="block text-[0.875rem] leading-snug text-ink-2" data-surface-under>{doing || (!takes ? 'Not tiled' : '')}</span>
+                {/* (Dec 7) what isn't said yet about it — the same as the questions on top */}
+                {left.length > 0 && <span className="block text-[0.8125rem] font-medium leading-snug text-warn-700" data-surface-left>Not said yet: {left.join(', ')}</span>}
                 {/* a phone: its tile and grout under the words */}
                 <span className="mt-0.5 block text-[0.8125rem] leading-snug text-muted lg:hidden" data-surface-tile-phone>{words || (takes ? <span className="font-medium text-warn-700">{canEdit ? 'Pick its tile' : 'No tile yet'}</span> : '')}{grout ? ` · ${GROUTS[grout]?.name || grout} grout` : ''}</span>
               </span>

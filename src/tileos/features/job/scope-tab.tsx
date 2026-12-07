@@ -355,7 +355,7 @@ function TakeOff({ started, pct, what, onGo }: { started: boolean; pct: number; 
   }
   return <button type="button" onClick={() => (started ? setSure(true) : onGo())} className="inline-flex items-center gap-1.5 text-[0.84375rem] font-semibold text-muted hover:text-bad-600" data-take-off><Trash2 className="h-4 w-4" />Take it off</button>
 }
-export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; room: string; surface: string; level: number }) {
+export function SurfaceModal({ jobId, room, surface, level, edit: edit0 }: { jobId: string; room: string; surface: string; level: number; /** (Dec 7) opened from a question: straight to changing it */ edit?: boolean }) {
   const s = useStore()
   const job = s.jobs[jobId]
   const r = s.rooms[jobId]?.find((y) => y.name === room)
@@ -382,7 +382,7 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
   /* where it starts (and the drawing) and what goes under it: folded away — most of the time they're not what you came for */
   const [more, setMore] = React.useState(false)
   /* (Dec 3) the window opens short; Change it opens the form */
-  const [edit, setEdit] = React.useState(false)
+  const [edit, setEdit] = React.useState(!!edit0)
   /* what the windows on top save (a new tile, a drawn layout) comes into this one */
   const first = React.useRef(true)
   React.useEffect(() => {

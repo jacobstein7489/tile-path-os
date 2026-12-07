@@ -292,6 +292,8 @@ button:disabled { cursor: not-allowed; }
 [data-board-col] > [data-section-head] { transition: opacity 0.18s ease; }
 [data-board-col][data-pin-off] > [data-section-head] { opacity: 0; pointer-events: none; }
 [data-board-col][data-pin-off] [data-place-head] { position: relative; top: auto; }
+/* (Dec 7) a part's name pinned on top: a clean edge under it, the list going under it (nothing shows through) */
+[data-section-head][data-stuck] { box-shadow: 0 1px 0 var(--color-line); }
 /* phones: anything you type in is 16px, so iOS doesn't zoom the page when a box gets focus */
 @media (max-width: 767.98px) { input:not([type=checkbox]):not([type=radio]):not([type=file]):not([data-keep-size]), textarea:not([data-keep-size]), select { font-size: 16px !important; } }
 /* White is for what you press or type in. A button, a field or a menu written with `bg-white` is true white; every other

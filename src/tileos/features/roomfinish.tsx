@@ -126,7 +126,7 @@ export function RoomFinishLine({ jobId, room, canEdit }: { jobId: string; room: 
         <span className="block text-[0.9375rem] font-semibold leading-[1.375rem] text-ink">How it finishes</span>
         <span className="block break-words text-[0.875rem] leading-snug text-ink-2" data-room-finish-words>
           {words.join(' · ')}
-          {left.length > 0 && <span className="text-muted">{words.length ? ' · ' : ''}Not said yet: {left.join(', ')}</span>}
+          {left.length > 0 && <span className="font-medium text-warn-700" data-room-finish-left>{words.length ? ' · ' : ''}Not said yet: {left.join(', ')}</span>}
         </span>
       </span>
     </button>

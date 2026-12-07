@@ -121,8 +121,9 @@ export const SITE_CHECKS: { k: string; label: string; q: string; sub: string; by
   { k: 'drains', label: 'Shower drains on site', q: 'Shower drains on site?', sub: 'Every shower’s drain is here. The right one', byRoom: 'shower', no: 'Drain missing' },
   { k: 'led', label: 'LED tracks on site', q: 'LED tracks on site?', sub: 'The channels that go in the tile, if the designer wants them', byRoom: 'all', no: 'LED track missing' },
   { k: 'windows', label: 'Windows ready', q: 'Windows ready?', sub: 'Sills and openings framed, so we can tile around them', byRoom: 'all', no: 'Window not ready' },
-  { k: 'plumbing', label: 'Plumbing rough-in done', q: 'Plumbing rough-in done?', sub: 'Valves, drains, the tub and the shower heads in place', byRoom: 'all', no: 'Plumbing not roughed in' },
-  { k: 'electric', label: 'Electrical rough-in done', q: 'Electrical rough-in done?', sub: 'Boxes and wires where the tile goes', byRoom: 'all', no: 'Electric not roughed in' },
+  /* (Dec 7) whether it's where it should be, not just roughed in */
+  { k: 'plumbing', label: 'Plumbing in the right location', q: 'Plumbing in the right location?', sub: 'Valves, drains, the tub and the shower heads where they should be', byRoom: 'all', no: 'Plumbing not in the right location' },
+  { k: 'electric', label: 'Electric in the right location', q: 'Electric in the right location?', sub: 'Boxes, switches and lights where they should be in the tile', byRoom: 'all', no: 'Electric not in the right location' },
   { k: 'ready', label: 'Site ready for us', q: 'Site ready for us?', sub: 'Boards up, floors clean, nothing in our way', no: 'Site not ready for us' },
 ]
 /** the rooms a site question is looked at in — a shower's drain only where there's a shower */
@@ -189,7 +190,7 @@ export const PHASES: { key: string; label: string }[] = [
   { key: 'meet', label: 'Design meeting' },
   { key: 'grout', label: 'Tile and grout' },
   { key: 'layouts', label: 'Layouts' },
-  { key: 'level', label: 'Floor heights' },
+  { key: 'level', label: 'Floor levels' },
   { key: 'site', label: 'Site check' },
   { key: 'installer', label: 'The installer' },
   { key: 'store', label: 'Tile from the store' },
@@ -215,7 +216,7 @@ export const STEP_DEFAULTS: StepDef[] = [
   { key: 'tile', phase: 'grout', label: 'Tile and grout entered. A picture and the grout for every tile', short: 'Enter tile & grout', owner: 'estimator', after: ['rooms'] },
   { key: 'layouts', phase: 'layouts', label: 'Layouts drawn', short: 'Set layouts', owner: 'office', after: ['design'], custom: true },
   { key: 'level', phase: 'level', label: 'Floor levels. The high and the low point of every floor', short: 'Floor levels', owner: 'yakov', after: ['estimate'] },
-  { key: 'heights', phase: 'site', label: 'Site checked. The heights, power, water, drains, the rough-in, the site ready for us', short: 'Site check', owner: 'yakov', after: ['estimate'] },
+  { key: 'heights', phase: 'site', label: 'Site checked. Power, water, drains, plumbing and electric in the right location, the site ready for us', short: 'Site check', owner: 'yakov', after: ['estimate'] },
   { key: 'fixes', phase: 'site', label: 'What the site check found. Fixed, and checked again on site', short: 'Fix problems', owner: 'ys' },
   { key: 'sheets', phase: 'site', label: 'Room sheets printed and up. Every room’s tiles, grout and layouts', short: 'Hang room sheets', owner: 'yakov', after: ['heights', 'tile', 'layouts'], custom: true },
   { key: 'installer', phase: 'installer', label: 'Installer picked. His PO sent', short: 'Pick installer & send PO', owner: 'ys', after: ['estimate'] },
@@ -259,7 +260,9 @@ const RENAMED = new Set(['Estimate still right after the meeting', 'Estimate che
   'Send installer PO', 'Get the paperwork', 'Enter the paperwork', 'Quantities', 'Underlayment', 'Confirm the scope', 'Tile and grout', 'Layouts', 'Floor heights', 'Fixes', 'Installer PO', 'Show him the job', 'Installer confirmed', 'Tile delivery date', 'Tile delivered', 'Materials delivered',
   'Floor heights. The high and the low point of every floor', 'Site checked. Wall heights, water, electrical, plumbing', 'Job shown to the installer', 'Installer confirmed. He took the PO and the dates',
   /* (Dec 7) the site check says the heights first */
-  'Site checked. Power, water, drains, the rough-in, the site ready for us'])
+  'Site checked. Power, water, drains, the rough-in, the site ready for us',
+  /* (Dec 7, later) no wall heights on the site check; the plumbing and the electric in the right location */
+  'Site checked. The heights, power, water, drains, the rough-in, the site ready for us'])
 export function companySteps(s: Pick<Store, 'rules'>): StepDef[] {
   const saved = s.rules.steps
   if (!saved?.length) return STEP_DEFAULTS
@@ -413,21 +416,28 @@ function builtIn(s: Store, j: Job, key: string, rec: StepRec): Raw | null {
       const asked = qs.filter((c) => answers[c.k]).length
       const wrong = wrongOf(rec)
       if (rec.done) return { state: 'done', note: rec.note || 'Checked on site' }
-      /* everything looked at — what's wrong is on its way to be fixed (Fix problems) */
-      if (asked === qs.length) return { state: 'done', note: wrong.length ? `Checked on site · ${wrong.length} to fix` : 'Everything checked on site' }
+      /* (Dec 7) the floors measured are part of it (when the same person has both) */
+      const floors = siteFloorsLeft(s, j)
+      const fl = floors ? `${floors} floor${floors === 1 ? '' : 's'} to measure` : ''
+      /* (Dec 7) everything looked at: its person finishes it (its button) — then what's wrong comes back to them */
+      if (asked === qs.length && !floors) return { state: 'now', note: wrong.length ? `Everything answered · ${wrong.length} to take care of. Finish it` : 'Everything answered. Finish it', action: { label: 'Finish the site check', run: () => finishSiteCheck(j.id) } }
+      if (asked === qs.length) return { state: 'now', note: `Everything answered · ${fl}`, action: { label: 'Do the site check' } }
       /* projects past the site check had theirs taken before this list existed */
       if (['ready', 'scheduled'].includes(j.stage) && !Object.keys(answers).length && !s.tasks.some((t) => t.step === `${j.id}:heights` && t.state !== 'done')) return { state: 'done', note: 'Checked at the site visit' }
-      return { state: 'now', note: asked ? `${asked} of ${qs.length} answered${wrong.length ? ` · ${wrong.length} to fix` : ''}` : 'Power, water, drains, LED tracks, windows, the rough-in, and the site ready for us', action: { label: 'Do the site check' } }
+      return { state: 'now', note: asked ? `${asked} of ${qs.length} answered${wrong.length ? ` · ${wrong.length} to fix` : ''}${fl ? ` · ${fl}` : ''}` : `${fl ? 'The floor levels, ' : ''}${fl ? 'power' : 'Power'}, water, drains, LED tracks, windows, the plumbing and the electric, the site ready for us`, action: { label: 'Do the site check' } }
     }
     case 'fixes': {
       /* what the site check found: someone gets each one fixed — then it's back on the site manager's list to look again */
       const wrong = wrongOf(s.stepRecs[j.id]?.heights)
       if (!wrong.length) return rec.done ? { state: 'done', note: rec.note || 'Fixed, and checked again on site' } : { state: 'na', note: 'Nothing to fix' }
-      const open = wrong.filter(([, c]) => !c.fixed)
-      if (open.length) return { state: 'bad', note: open.map(([k, c]) => siteProblem(k, c)).join(' · '), action: { label: 'Fixed. Check it again' } }
       const siteRec = s.stepRecs[j.id]?.heights
       const siteDef = companySteps(s).find((d) => d.key === 'heights')
       const site = (siteRec?.owner || (siteDef && siteDef.owner !== 'matBy' ? siteDef.owner : 'yakov')) as PersonKey
+      /* (Dec 7) while the site check is being filled out, nothing yet — finished, what's wrong comes back to whoever did
+         it, to take care of and follow up on (on a project already past it, as it was) */
+      if (!siteRec?.done && !['ready', 'scheduled', ...IN_FIELD_STAGES].includes(j.stage)) return { state: 'later', note: 'Once the site check is finished' }
+      const open = wrong.filter(([, c]) => !c.fixed)
+      if (open.length) return { state: 'bad', owner: (rec.owner as PersonKey) || site, note: open.map(([k, c]) => siteProblem(k, c)).join(' · '), action: { label: 'Fixed. Check it again' } }
       return { state: 'now', owner: site, note: `Check again on site: ${wrong.map(([k, c]) => siteProblem(k, c)).join(' · ')}`, action: { label: 'Check it again' } }
     }
     case 'level': {
@@ -707,10 +717,14 @@ export function stepTodos(s: Store, who: PersonKey | 'all'): { job: Job; step: S
   /* a single task can cover one kind of step everywhere ("6 projects ready — book them" covers every installer step) */
   const covered = new Set(s.tasks.filter((t) => t.state === 'now' && t.step?.startsWith('*:')).map((t) => `${t.owner}:${t.step!.slice(2)}`))
   Object.values(s.jobs).filter(isGettingReady).forEach((j) => {
-    stepsFor(s, j).forEach((v) => {
+    const vs = stepsFor(s, j)
+    const site = vs.find((x) => x.key === 'heights')
+    vs.forEach((v) => {
       if (v.taskId) return
       if (!(v.state === 'now' || v.state === 'bad' || (v.state === 'wait' && v.due && v.due <= TODAY))) return
       if (who !== 'all' && v.owner !== who) return
+      /* (Dec 7) measuring the floors is part of the site check: one line on Today while the site check is still open */
+      if (v.key === 'level' && v.state === 'now' && site && site.owner === v.owner && ['now', 'bad', 'wait', 'later'].includes(site.state)) return
       if (covered.has(`${v.owner}:${v.key}`)) return
       out.push({ job: j, step: v })
     })
@@ -729,7 +743,7 @@ function nextUp(s: Store, j: Job, key: string): { who: PersonKey; what: string }
 }
 
 /** check off a step you own (your own steps, or one done outside the system) */
-export function markStep(jobId: string, key: string, note?: string, o: { close?: boolean } = {}) {
+export function markStep(jobId: string, key: string, note?: string, o: { close?: boolean; /** (Dec 7) its own pop-up words */ msg?: string; sub?: string } = {}) {
   const s = S()
   const j = s.jobs[jobId]
   const def = defsFor(s, jobId).find((d) => d.key === key)
@@ -750,7 +764,7 @@ export function markStep(jobId: string, key: string, note?: string, o: { close?:
     /* the step's own task is done too */
     st.tasks.forEach((x) => { if (x.step === `${jobId}:${key}` && x.state !== 'done') { x.state = 'done'; x.doneAt = 'Just now'; x.log.push({ date: NOW, who: me(), text: 'Done' }) } })
     ;(st.hist[jobId] ||= []).unshift({ date: NOW, who: me(), kind: 'field', title: `${def.short}: done`, detail: note } as any)
-  }, `${def.short} · done!`, { tone: 'done', sub: to.length ? 'The next steps are on their lists now.' : 'The project shows it done.', to: to.length ? to : undefined, close: !!o.close })
+  }, o.msg || `${def.short} · done!`, { tone: 'done', sub: o.sub || (to.length ? 'The next steps are on their lists now.' : 'The project shows it done.'), to: to.length ? to : undefined, close: !!o.close })
 }
 
 /** the paperwork's quantities are off: they went back with the right numbers — the step waits for the new paperwork */
@@ -898,12 +912,24 @@ export function setSiteAnswer(jobId: string, k: string, a: { ok: boolean; note?:
     if (now) delete fx.done
     if (a && !a.ok && !a.na) (st.hist[jobId] ||= []).unshift({ date: NOW, who: me(), kind: 'field', title: `Site check: ${siteProblem(k, c[k])}` } as any)
   })
-  /* everything looked at: the site check is done — it hands off like any step */
-  const after = S()
-  if (j && a) {
-    const v = stepsFor(after, j).find((x) => x.key === 'heights')
-    if (v?.state === 'done' && !after.stepRecs[jobId]?.heights?.done) markStep(jobId, 'heights', v.note || 'Everything checked on site')
-  }
+  /* (Dec 7) everything looked at: its person finishes it with its button (finishSiteCheck) — not by itself */
+  void j
+}
+/** (Dec 7) the site check finished (its button): done, and what's wrong comes back to whoever did it, on their Today
+ *  (Fix problems), to take care of and follow up on */
+export function finishSiteCheck(jobId: string) {
+  const s = S()
+  const j = s.jobs[jobId]
+  if (!j) return
+  const n = wrongOf(s.stepRecs[jobId]?.heights).length
+  const site = stepsFor(s, j).find((x) => x.key === 'heights')?.owner
+  const who = ((s.stepRecs[jobId]?.fixes?.owner as PersonKey) || site || me()) as PersonKey
+  const whose = who === me() ? 'your' : `${PEOPLE[who]?.short || 'their'}’s`
+  markStep(jobId, 'heights', n ? `Checked on site · ${n} to take care of` : 'Everything checked on site', {
+    close: true,
+    msg: 'Site check done',
+    sub: n ? `${n === 1 ? 'One thing' : `${n} things`} to take care of. On ${whose} Today, under Fix problems.` : 'Everything’s good on site.',
+  })
 }
 /** it's fixed (the GC put the drain in): back on the site manager's list to look at it again on site */
 export function siteFixed(jobId: string, k: string) {
@@ -1104,6 +1130,15 @@ export function levelWord(r: { level?: { high: number; low: number } }): LevelWo
 /** a floor that gets tile (not a shower floor — that's a mud pan, sloped on purpose) */
 export const isFloor = (name: string) => /floor/i.test(name) && !/shower/i.test(name)
 export type FloorRoom = { room: Room; mud: boolean; word: LevelWord | null }
+/** (Dec 7) the floors still to measure as part of the site check — when one person has both (the floor levels are done
+ *  on the same visit): how many. Someone else's floors, or the floors' step done: none */
+export function siteFloorsLeft(s: Pick<Store, 'stepRecs' | 'rooms' | 'rules'>, j: Job): number {
+  const recs = s.stepRecs[j.id] || {}
+  if (recs.level?.done || recs.level?.na) return 0
+  const def = (k: string) => companySteps(s).find((d) => d.key === k)?.owner
+  if ((recs.level?.owner || def('level')) !== (recs.heights?.owner || def('heights'))) return 0
+  return floorRooms(s.rooms[j.id] || []).filter((f) => !f.mud && !f.word).length
+}
 /** the rooms with a floor to measure — a floor on a mud bed levels itself, so it only needs a look */
 export function floorRooms(rooms: Room[]): FloorRoom[] {
   return rooms
@@ -1161,7 +1196,7 @@ export function sendFloorProblems(jobId: string) {
   if (!j || !bad.length) return
   const text = bad.map((f) => `${f.room.name}: high ${fracIn(f.room.level!.high)}, low ${fracIn(f.room.level!.low)} · ${fracIn(f.word!.diff)} out`).join(' · ')
   s.commit((st) => {
-    newTask(st, { jobId, title: `${j.name}: ${bad.length === 1 ? `the ${bad[0].room.name} floor is` : `${bad.length} floors are`} too far out. The GC has to fix ${bad.length === 1 ? 'it' : 'them'}`, detail: text, type: 'Setup', owner: 'ys', for: ['owner', 'office'], state: 'now', due: 'Today', tone: 'warn', where: 'Floor heights', log: [{ date: NOW, who: me(), text: `Measured on site: ${text}` }] })
-    ;(st.hist[jobId] ||= []).unshift({ date: NOW, who: me(), kind: 'field', title: 'Floor heights. A floor the GC has to fix', detail: text } as any)
-  }, 'Sent to the office', { sub: text, to: [{ who: 'ys', what: `Floor heights · ${j.name}` }], close: true })
+    newTask(st, { jobId, title: `${j.name}: ${bad.length === 1 ? `the ${bad[0].room.name} floor is` : `${bad.length} floors are`} too far out. The GC has to fix ${bad.length === 1 ? 'it' : 'them'}`, detail: text, type: 'Setup', owner: 'ys', for: ['owner', 'office'], state: 'now', due: 'Today', tone: 'warn', where: 'Floor levels', log: [{ date: NOW, who: me(), text: `Measured on site: ${text}` }] })
+    ;(st.hist[jobId] ||= []).unshift({ date: NOW, who: me(), kind: 'field', title: 'Floor levels. A floor the GC has to fix', detail: text } as any)
+  }, 'Sent to the office', { sub: text, to: [{ who: 'ys', what: `Floor levels · ${j.name}` }], close: true })
 }
