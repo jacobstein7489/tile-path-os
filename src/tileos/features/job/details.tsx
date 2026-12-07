@@ -38,7 +38,9 @@ import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { designerOf, NO_DESIGNER } from '@/tileos/data/directory'
 import { setJobDesigner, addDesignerNamed, removeJobContact, removeClientContact, onlyClientsOwn } from '../jobcontacts'
-import { edgeWords, parseMetal, finishOf, profileOf, edgeKind } from '@/tileos/data/catalog'
+import { edgeWords, parseMetal, finishOf, profileOf, edgeKind, EPOXY_EDGE } from '@/tileos/data/catalog'
+import { laidWords } from '../tiles'
+import { RoomFinishLine } from '../roomfinish'
 import { isWall } from '../heights'
 import { detailsOf, setRoomDetails, surfaceDetailLines, edgeShort } from '../roomdetails'
 import { PaperPanel, usePaperPicker, usePaperReview } from '../paperread'
@@ -286,7 +288,8 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
 
 /* Each wall and floor in plain words, the way Cobblestone's own paper says it — no columns to decode:
  *   on the left what it is (and which walls), and under it what we're doing there: how high in the paper's words
- *   (Fully tiled, Half tiled, Tiled to 48″), the metal edge, its note — how it's laid comes as a picture (the layouts)
+ *   (Fully tiled, Half tiled, Tiled to 48″), how it's laid (Herringbone, vertical), the edge (which metal and its color,
+ *   or 45° with epoxy), its note; then how the room finishes (the floor's height, the door, the jambs, the curb)
  *   on the right its tile (the picture, its number, name and size) and the grout
  *   its square feet (once the crew is on it: how far) at the end
  * A phone: the same, the tile under the words. */
@@ -313,7 +316,7 @@ export function heightWordsOf(h?: string): string {
   if (/^to\s/i.test(t)) return `Tiled ${t.charAt(0).toLowerCase()}${t.slice(1)}`
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
-/** a wall's edge, in words: "Metal edge on top: JOLLY, satin brass", "Mitered edges" */
+/** a wall's edge, in words: "Metal edge on top: JOLLY, satin brass", "Edges: 45° with epoxy" */
 export function edgeWordsOf(x: Surface): string {
   if (!isWall(x.name)) return ''
   const top = /metal edge on top/i.test(x.height || '')
@@ -323,13 +326,18 @@ export function edgeWordsOf(x: Surface): string {
     const what = [profileOf(m?.profile)?.short, finishOf(m?.finish)?.name.toLowerCase()].filter(Boolean).join(', ')
     return `Metal edge${top ? ' on top' : ''}${what ? `: ${what}` : ''}`
   }
-  if (k === 'mitered') return 'Mitered edges'
+  if (k === 'mitered') return `Edges: ${EPOXY_EDGE}`
   if (x.edge) return `Edge: ${x.edge}`
   return top ? 'Metal edge on top' : ''
 }
-/** what we're doing on a wall or floor, in a line of plain words: how high, its edge, its note. How it's laid isn't
- *  said here: the layouts are their own thing (pictures, from the plans) */
-const doingOf = (x: Surface) => [isWall(x.name) ? heightWordsOf(x.height) : '', edgeWordsOf(x), x.notes || ''].filter(Boolean).join(' · ')
+/** what we're doing on a wall or floor, in a line of plain words: how high, how it's laid (the pattern and which way it
+ *  runs: "Herringbone, vertical"), its edge (which metal and its color, or 45° with epoxy), its note — each said once
+ *  (a note that already says the pattern says it) */
+const doingOf = (x: Surface) => {
+  const parts = [isWall(x.name) ? heightWordsOf(x.height) : '', laidWords(x), edgeWordsOf(x), x.notes || ''].filter(Boolean)
+  const low = parts.map((p) => p.toLowerCase())
+  return parts.filter((_, i) => !low.some((q, k) => k !== i && q.includes(low[i]) && (q.length > low[i].length || k < i))).join(' · ')
+}
 /** a wall or floor's tile in words: its number, name and size — two tiles on one wall: both */
 function tileWordsOf(jobId: string, x: Surface): { words: React.ReactNode; tile?: Tile; grout?: string } {
   const tiles = tilesOn(x).map((t) => tileOf(jobId, t)).filter(Boolean) as Tile[]
@@ -445,6 +453,8 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
           )
         })}
         {!room.surfaces.length && <div className="border-t border-line-2 px-5 py-3 text-[0.875rem] text-muted first:border-t-0 max-sm:px-3" data-room-empty>No tile installation</div>}
+        {/* how the room finishes: the floor's height, the door, the jambs, the shower curb */}
+        {!only && <RoomFinishLine jobId={job.id} room={room} canEdit={canEdit} />}
         <RoomNotes job={job} room={room} canEdit={canEdit} adding={adding} onAdding={onAdding} />
       </div>
       )}
@@ -465,7 +475,8 @@ function RoomNotes({ job, room, canEdit, adding, onAdding }: { job: Job; room: R
   const s = useStore()
   /* the room's whole list (what the print uses) — the notes are the lines its walls and floors don't already say */
   const { lines: all } = detailsOf(s, job.id, room)
-  const said = new Set(surfaceDetailLines(room).map((l) => l.toLowerCase()))
+  /* what they say now, and how it was said before (a list written then still has those words) */
+  const said = new Set([...surfaceDetailLines(room), ...surfaceDetailLines(room, { raw: true })].map((l) => l.toLowerCase()))
   const at = all.map((l, i) => (said.has(l.toLowerCase()) ? -1 : i)).filter((i) => i >= 0)
   const [editing, setEditing] = React.useState<number | null>(null)
   const [text, setText] = React.useState('')

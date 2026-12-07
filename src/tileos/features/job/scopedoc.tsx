@@ -16,7 +16,9 @@ import type { Item } from '@/tileos/data/items'
 import { paperGroups } from '../estpaper'
 import { DocHead, DocFoot, docLine, DOC_GREEN, DOC_GRAY, DOC_FONT } from '../docpaper'
 import { coverageOf } from '../roomsheets'
-import { splitLayout, PATTERNS } from '../tiles'
+import { splitLayout, PATTERNS, patternWord, dirOf } from '../tiles'
+import { finishWords } from '../roomfinish'
+import { edgeKind, parseMetal, finishOf, EPOXY_EDGE } from '@/tileos/data/catalog'
 
 type Line = { id: string; text: string; qty: string }
 type Area = { name: string; note?: string; lines: Line[] }
@@ -45,6 +47,16 @@ export const scopeRev = (e: Estimate): EstRev => e.revs.find((r) => r.status ===
 function fromEstimate(items: Item[], rev: EstRev): Floor[] {
   return paperGroups(rev).map((g) => ({ floor: g.floor, areas: g.areas.map((a) => ({ name: a.name, note: a.note, lines: a.lines.map((l) => ({ id: l.id, text: estText(items, l), qty: qtyText(l.qty, unitOf(items, l)) })) })) }))
 }
+/** (Dec 7) how it's laid and its edges, after its name: "herringbone pattern, vertical", "metal edges, satin brass",
+ *  "edges 45° with epoxy" */
+function laidAndEdges(x: Surface): string[] {
+  const p0 = splitLayout(x.layout).pattern
+  const pat = PATTERNS.includes(p0) ? `${patternWord(p0).toLowerCase()} pattern` : ''
+  const laid = [pat, dirOf(x) || ''].filter(Boolean).join(', ')
+  const k = edgeKind(x.edge)
+  const edge = k === 'metal' ? `metal edges${finishOf(parseMetal(x.edge)?.finish)?.name ? `, ${finishOf(parseMetal(x.edge)?.finish)!.name.toLowerCase()}` : ''}` : k === 'mitered' ? `edges ${EPOXY_EDGE}` : ''
+  return [laid, edge].filter(Boolean)
+}
 /** a project: its walls and floors as they are now, and the estimate's other lines in each room */
 function fromProject(items: Item[], rooms: { name: string; floor?: string; note?: string; surfaces: Surface[] }[], rev?: EstRev): Floor[] {
   const isSurface = (l: EstLine) => !!l.surface || !!items.find((i) => i.id === l.itemId)?.surface
@@ -54,7 +66,9 @@ function fromProject(items: Item[], rooms: { name: string; floor?: string; note?
     areas: g.rooms.map((r) => ({
       name: r.name, note: coverageOf(r as any).join('; ') || r.note,
       lines: [
-        ...r.surfaces.map((x) => { const pat0 = splitLayout(x.layout).pattern; const pat = PATTERNS.includes(pat0) ? pat0 : ''; return { id: x.name, text: `${surfaceWords(x.name)}${x.height ? ` · ${heightWords(x.height)}` : ''}${pat ? ` · ${pat.toLowerCase()} pattern` : ''}`, qty: x.sf ? `${x.sf} SF` : '1 EA' } }),
+        ...r.surfaces.map((x) => ({ id: x.name, text: [surfaceWords(x.name), x.height ? heightWords(x.height) : '', ...laidAndEdges(x)].filter(Boolean).join(' · '), qty: x.sf ? `${x.sf} SF` : '1 EA' })),
+        /* (Dec 7) how the room finishes: the floor's height, the door, the jambs, the shower curb */
+        ...(finishWords(r as any).length ? [{ id: '~finish', text: finishWords(r as any).join(' · '), qty: '' }] : []),
         ...extra(r.name).map((l) => ({ id: l.id, text: estText(items, l), qty: qtyText(l.qty, unitOf(items, l)) })),
       ],
     })),

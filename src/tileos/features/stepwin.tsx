@@ -7,7 +7,7 @@ import * as React from 'react'
 import { createPortal } from 'react-dom'
 import type { Task } from '@/tileos/data/work'
 import type { IPO } from '@/tileos/data/field'
-import { Check, ChevronLeft, ChevronRight, ChevronDown, CalendarDays, Plus, Camera, Mail, Copy, Send, Truck, PackageCheck, PackageX, Ruler, Zap, Droplets, Wrench, HardHat, Plug, X, Sparkles, Clock3, Upload, FileText, Hourglass, Users, Lock, MoreHorizontal, Grid2x2, BellRing, UserRound, ListChecks, History, EyeOff } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, ChevronDown, CalendarDays, Plus, Camera, Mail, Copy, Send, Truck, Package, PackageCheck, PackageX, Ruler, Zap, Droplets, Wrench, HardHat, Plug, X, Sparkles, Clock3, Upload, FileText, Hourglass, Users, Lock, MoreHorizontal, Grid2x2, BellRing, UserRound, ListChecks, History, EyeOff } from 'lucide-react'
 import { useStore, meOf, addHist, type Store } from '@/tileos/store'
 import { ignoreThings, stepIgnore } from './ignore'
 import { Button, Avatar, TextInput, TextArea, Field } from '@/tileos/components/ui/core'
@@ -30,7 +30,8 @@ import { starredBy, toggleStepStar } from './star'
 import { patchTile, setTileOn, readPhoto, refKey } from './tiles'
 import { methodOf, suggestMethod, methodsFor, takeoff, materialStatus, qtyLabel, GROUPS, type Group } from './takeoff'
 import { confirmSetting } from './setting'
-import { isWall } from './heights'
+import { isWall, heightStatus } from './heights'
+import { floorTiled, doorOf, STD_HEIGHT } from './roomfinish'
 import { installerOf, crewFree } from './upcoming'
 import { pickInstaller, pencilInstaller, putOnNoPO, sendDraftIPO, setSurfaceTile, answerIPO } from './flows2'
 import { createInvoice, recordPayment, matBy, acceptIPO } from './flows'
@@ -263,8 +264,8 @@ function ResultRow({ icon, title, sub, right, tone, onClick }: { icon?: React.Re
     <Tag {...(onClick ? { type: 'button' as const, onClick } : {})} className={cn('flex min-h-[2.75rem] w-full min-w-0 items-center gap-3 border-t border-line-2 px-3.5 py-2 text-left first:border-t-0', onClick && 'row-hover')}>
       {icon && <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-wash-2 text-ink-2 [&_svg]:h-3.5 [&_svg]:w-3.5">{icon}</span>}
       <span className="min-w-0 flex-1 leading-tight">
-        <span className="block truncate text-[0.875rem] font-medium text-ink">{title}</span>
-        {sub && <span className="mt-0.5 block truncate text-[0.78125rem] text-muted">{sub}</span>}
+        <span className="block break-words text-[0.875rem] font-medium text-ink">{title}</span>
+        {sub && <span className="mt-0.5 block break-words text-[0.78125rem] text-muted">{sub}</span>}
       </span>
       {right != null && <span className={cn('shrink-0 text-right text-[0.8125rem] tnum', tone === 'bad' ? 'font-semibold text-bad-600' : tone === 'warn' ? 'font-medium text-warn-700' : tone === 'ok' ? 'font-medium text-[#2c8a5b]' : 'text-ink-2')}>{right}</span>}
       {onClick && <ChevronRight className="h-4 w-4 shrink-0 text-faint" />}
@@ -699,7 +700,7 @@ function LineSteps({ job, v, onPick }: { job: Job; v: StepView; onPick: (k: stri
           return (
             <li key={x.key}>
               <button type="button" onClick={() => onPick(x.key)} disabled={on} data-line-step={x.key} data-state={x.state} {...(on ? { 'data-on': '' } : {})} className="flex min-h-9 w-full min-w-0 items-baseline gap-3 py-1 text-left text-[0.875rem] disabled:cursor-default">
-                <span className={cn('min-w-0 flex-1 truncate', on ? 'font-semibold text-ink' : 'text-ink-2 hover:text-ink')}>{todoOf(x)}</span>
+                <span className={cn('min-w-0 flex-1 break-words', on ? 'font-semibold text-ink' : 'text-ink-2 hover:text-ink')}>{todoOf(x)}</span>
                 <span className={cn('shrink-0 text-[0.8125rem]', x.state === 'done' ? 'text-[#2c6b4b]' : x.state === 'bad' ? 'font-medium text-bad-600' : x.state === 'now' && x.owner === me ? 'font-medium text-brand-700' : 'text-muted')}>{words(x)}</span>
               </button>
             </li>
@@ -916,7 +917,7 @@ function GetPaper({ job, v }: { job: Job; v: StepView }) {
           {kept.map((f) => (
             <OpenRow key={f.id} onClick={() => void showFile(f, kept)} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left first:border-t-0 hover:bg-wash/60">
               <FileText className="h-4 w-4 shrink-0 text-faint" />
-              <span className="min-w-0 flex-1 truncate text-[0.875rem] font-semibold text-ink">{f.name}</span>
+              <span className="min-w-0 flex-1 break-words text-[0.875rem] font-semibold text-ink">{f.name}</span>
               <span className="shrink-0 text-[0.78125rem] text-muted">{f.at} · {sizeLabel(f.size)}</span>
             </OpenRow>
           ))}
@@ -976,7 +977,7 @@ function EnterPaper({ job, v }: { job: Job; v: StepView }) {
         <Block title={<span className="text-warn-800">Not matched yet · no tile</span>} right={`${missing.length} of ${tiled.length}`}>
           {missing.map((f) => (
             <div key={f.room + '|' + f.x.name} className="flex items-center gap-3 border-t border-line-2 px-4 py-2 first:border-t-0">
-              <span className="min-w-0 flex-1 truncate text-[0.84375rem] text-ink"><b className="font-semibold">{f.room}</b> · {f.x.name}{f.x.sf ? <span className="text-muted"> · {f.x.sf} SF</span> : null}</span>
+              <span className="min-w-0 flex-1 break-words text-[0.84375rem] text-ink"><b className="font-semibold">{f.room}</b> · {f.x.name}{f.x.sf ? <span className="text-muted"> · {f.x.sf} SF</span> : null}</span>
               {lock.canEdit && <Menu align="end" width={280} trigger={<Button size="sm">Pick a tile<ChevronDown className="h-3.5 w-3.5" /></Button>}>
                 <MenuLabel>{f.room} · {f.x.name}</MenuLabel>
                 {tiles.map((t) => <MenuItem key={t.tag} icon={<TileImg tile={t} size={20} radius={4} />} onSelect={() => setSurfaceTile(job.id, f.room, f.x.name, t.tag)}>{t.tag} {t.name}</MenuItem>)}
@@ -1013,31 +1014,34 @@ function TileWhere({ job, t, loose, locked }: { job: Job; t: Tile; loose?: boole
   }
   const g = t.grout ? GROUTS[t.grout] : undefined
   const pic = !!(t.photo || t.swatch)
+  /* stacked, so nothing gets squeezed in a narrow window: what it is (whole, never cut off), where it goes, its grout */
   return (
-    <div className="flex items-center gap-3 border-t border-line-2 px-4 py-2.5 first:border-t-0 max-sm:flex-wrap" data-paper-tile={t.tag}>
+    <div className="flex items-start gap-3 border-t border-line-2 px-4 py-3 first:border-t-0" data-paper-tile={t.tag}>
       {locked ? <TileImg tile={t} size={40} radius={8} /> : (
         <button type="button" onClick={() => ref.current?.click()} className="group shrink-0" aria-label={pic ? `Change the picture of ${t.tag}` : `Add a picture of ${t.tag}`} title={busy ? 'Saving the picture…' : pic ? 'Change the picture' : 'Add a picture'} data-tile-pic={pic ? 'yes' : 'no'}>
           {pic ? <TileImg tile={t} size={40} radius={8} /> : <span className="inline-flex h-10 w-10 items-center justify-center rounded-[0.5rem] border border-dashed border-warn-300 bg-warn-50/50 text-warn-700 transition group-hover:border-brand-300 group-hover:text-brand-600"><Camera className="h-4 w-4" /></span>}
           <input ref={ref} type="file" accept="image/*" className="hidden" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }} />
         </button>
       )}
-      <div className="min-w-0 flex-1">
-        <OpenRow onClick={() => s.open({ t: 'tile', jobId: job.id, tag: t.tag })} className="block max-w-full truncate text-left text-[0.875rem] font-semibold text-ink hover:text-brand-700">{t.tag} {t.name}{t.size ? <span className="font-normal text-muted"> · {t.size}</span> : null}{t.paper ? <span className="font-normal text-muted"> · {t.paper.qty.toLocaleString('en-US')} {unitWord(t.paper.unit, t.paper.qty)} on the paperwork</span> : null}</OpenRow>
-        {locked ? <div className="mt-0.5 truncate text-[0.8125rem] text-muted">{vals.length ? opts.filter((o) => vals.includes(o.key)).map((o) => o.label).join(', ') : 'Not on a wall or floor'}</div> : <MultiSelect values={vals} options={opts} label={`Where ${t.tag} goes`} placeholder="Where does it go?" width={360} className={cn('mt-1 min-h-8 py-1 text-[0.8125rem]', loose && 'border-warn-300 bg-warn-50/50')} onChange={(keys) => setTileOn(job.id, t.tag, keys.map((k) => { const [room, surface] = k.split('|'); return { room, surface } }))} summary={(p) => (p.length > 2 ? `${p[0].label} and ${p.length - 1} more` : p.map((o) => o.label).join(', '))} />}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5" data-paper-tile-body>
+        <OpenRow onClick={() => s.open({ t: 'tile', jobId: job.id, tag: t.tag })} className="block max-w-full break-words text-left text-[0.875rem] font-semibold leading-snug text-ink hover:text-brand-700" data-paper-tile-name>{t.tag} {t.name}{t.size ? <span className="font-normal text-muted"> · {t.size}</span> : null}{t.paper ? <span className="font-normal text-muted"> · {t.paper.qty.toLocaleString('en-US')} {unitWord(t.paper.unit, t.paper.qty)} on the paperwork</span> : null}</OpenRow>
+        {locked ? <div className="break-words text-[0.8125rem] text-muted">{vals.length ? opts.filter((o) => vals.includes(o.key)).map((o) => o.label).join(', ') : 'Not on a wall or floor'}</div> : <MultiSelect values={vals} options={opts} label={`Where ${t.tag} goes`} placeholder="Where does it go?" width={360} className={cn('min-h-9 py-1 text-[0.8125rem]', loose && 'border-warn-300 bg-warn-50/50')} onChange={(keys) => setTileOn(job.id, t.tag, keys.map((k) => { const [room, surface] = k.split('|'); return { room, surface } }))} summary={(p) => (p.length > 2 ? `${p[0].label} and ${p.length - 1} more` : p.map((o) => o.label).join(', '))} />}
+        {(!locked || loose) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!locked && <>
+              <Menu align="start" width={240} trigger={<button className="inline-flex h-9 items-center gap-2 rounded-[0.5625rem] border border-line bg-white px-2.5 text-[0.8125rem] font-medium text-ink-2 hover:bg-wash" data-tile-grout={t.grout || 'none'}>{g ? <><GroutDot grout={t.grout} />{g.name}</> : <span className="font-semibold text-warn-700">Pick the grout</span>}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>
+                <MenuLabel>Grout for {t.tag}</MenuLabel>
+                {Object.entries(GROUTS).map(([k, gg]) => <MenuItem key={k} icon={<GroutDot grout={k} />} checked={t.grout === k} onSelect={() => patchTile(job.id, t.tag, { grout: k }, `${t.tag} · ${gg.name} grout`)}>{gg.name}</MenuItem>)}
+              </Menu>
+              <Menu align="start" width={180} trigger={<button className="inline-flex h-9 items-center gap-1 rounded-[0.5625rem] border border-line bg-white px-2.5 text-[0.8125rem] font-medium text-ink-2 hover:bg-wash">{t.joint || 'Joint'}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>
+                <MenuLabel>Grout joint</MenuLabel>
+                {JOINTS.map((j) => <MenuItem key={j} checked={t.joint === j} onSelect={() => patchTile(job.id, t.tag, { joint: j })}>{j}</MenuItem>)}
+              </Menu>
+            </>}
+            {loose && <Status tone="warn">Not on a wall or floor</Status>}
+          </div>
+        )}
       </div>
-      {loose && <Status tone="warn">Not on a wall or floor</Status>}
-      {!locked && (
-        <span className="flex shrink-0 items-center gap-1.5 max-sm:w-full max-sm:pl-[3.25rem]">
-          <Menu align="end" width={240} trigger={<button className="inline-flex h-9 items-center gap-2 rounded-[0.5625rem] border border-line bg-white px-2.5 text-[0.8125rem] font-medium text-ink-2 hover:bg-wash" data-tile-grout={t.grout || 'none'}>{g ? <><GroutDot grout={t.grout} />{g.name}</> : <span className="font-semibold text-warn-700">Pick the grout</span>}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>
-            <MenuLabel>Grout for {t.tag}</MenuLabel>
-            {Object.entries(GROUTS).map(([k, gg]) => <MenuItem key={k} icon={<GroutDot grout={k} />} checked={t.grout === k} onSelect={() => patchTile(job.id, t.tag, { grout: k }, `${t.tag} · ${gg.name} grout`)}>{gg.name}</MenuItem>)}
-          </Menu>
-          <Menu align="end" width={180} trigger={<button className="inline-flex h-9 items-center gap-1 rounded-[0.5625rem] border border-line bg-white px-2.5 text-[0.8125rem] font-medium text-ink-2 hover:bg-wash">{t.joint || 'Joint'}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>
-            <MenuLabel>Grout joint</MenuLabel>
-            {JOINTS.map((j) => <MenuItem key={j} checked={t.joint === j} onSelect={() => patchTile(job.id, t.tag, { joint: j })}>{j}</MenuItem>)}
-          </Menu>
-        </span>
-      )}
     </div>
   )
 }
@@ -1098,7 +1102,7 @@ function TileQty({ job, r }: { job: Job; r: QtyRow }) {
       <div className="flex min-w-0 items-center gap-3 max-md:col-span-2">
         <TileImg tile={r.t} size={40} radius={8} />
         <div className="min-w-0 flex-1">
-          <OpenRow onClick={() => s.open({ t: 'tile', jobId: job.id, tag: r.t.tag })} className="block max-w-full truncate text-left text-[0.875rem] font-semibold text-ink hover:text-brand-700">{r.t.tag} {r.t.name}{r.t.size ? <span className="font-normal text-muted"> · {r.t.size}</span> : null}</OpenRow>
+          <OpenRow onClick={() => s.open({ t: 'tile', jobId: job.id, tag: r.t.tag })} className="block max-w-full break-words text-left text-[0.875rem] font-semibold text-ink hover:text-brand-700">{r.t.tag} {r.t.name}{r.t.size ? <span className="font-normal text-muted"> · {r.t.size}</span> : null}</OpenRow>
           <MultiSelect values={vals} options={opts} label={`Where ${r.t.tag} goes`} placeholder="Where does it go?" width={360} className="mt-1 min-h-8 py-1 text-[0.8125rem]" onChange={(keys) => setTileOn(job.id, r.t.tag, keys.map((k) => { const [room, surface] = k.split('|'); return { room, surface } }))} summary={(p) => (p.length > 2 ? `${p[0].label} and ${p.length - 1} more` : p.map((o) => o.label).join(', '))} />
         </div>
       </div>
@@ -1201,8 +1205,8 @@ function TilePick({ job, t, n }: { job: Job; t: Tile; n: number }) {
         <input ref={ref} type="file" accept="image/*" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
       </button>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[0.875rem] font-semibold text-ink">{t.tag} {t.name}</div>
-        <div className="truncate text-[0.78125rem] text-muted">{[t.size, t.finish, t.maker].filter(Boolean).join(' · ') || 'No details yet'} · {n ? `${n} wall${n === 1 ? '' : 's'} or floor${n === 1 ? '' : 's'}` : 'not on a wall or floor yet'}</div>
+        <div className="break-words text-[0.875rem] font-semibold text-ink">{t.tag} {t.name}</div>
+        <div className="break-words text-[0.78125rem] text-muted">{[t.size, t.finish, t.maker].filter(Boolean).join(' · ') || 'No details yet'} · {n ? `${n} wall${n === 1 ? '' : 's'} or floor${n === 1 ? '' : 's'}` : 'not on a wall or floor yet'}</div>
         {!pic && <button onClick={() => ref.current?.click()} className="text-[0.75rem] font-semibold text-warn-700 hover:underline">{busy ? 'Saving the picture…' : 'Add a picture'}</button>}
       </div>
       <Menu align="end" width={240} trigger={<button className="inline-flex h-9 items-center gap-2 rounded-[0.5625rem] border border-line bg-white px-2.5 text-[0.8125rem] font-medium text-ink-2 hover:bg-wash">{g ? <><GroutDot grout={t.grout} />{g.name}</> : <span className="font-semibold text-warn-700">Pick the grout</span>}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>
@@ -1255,7 +1259,7 @@ function Meeting({ job, v }: { job: Job; v: StepView }) {
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><CalendarDays className="h-5 w-5" /></span>
           <div className="min-w-0 flex-1">
             <div className="text-[0.9375rem] font-semibold text-ink">{labelFromIso(ev.date)} · {timeLabel(ev.start)}</div>
-            <div className="truncate text-[0.8125rem] text-muted">{[ev.with ? `With ${ev.with}` : '', ev.people.map((p) => PEOPLE[p]?.short).filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</div>
+            <div className="break-words text-[0.8125rem] text-muted">{[ev.with ? `With ${ev.with}` : '', ev.people.map((p) => PEOPLE[p]?.short).filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</div>
           </div>
           {!done && (
             <span className="flex shrink-0 gap-1.5">
@@ -1296,7 +1300,7 @@ function Meeting({ job, v }: { job: Job; v: StepView }) {
           placeholder="Pick who goes"
           width={320}
           icon={<Users />}
-          summary={(picked) => <span className="truncate">{picked.map((o) => PEOPLE[o.key as PersonKey]?.short || o.label).join(', ')}</span>}
+          summary={(picked) => (picked.length > 3 ? `${picked.slice(0, 2).map((o) => PEOPLE[o.key as PersonKey]?.short || o.label).join(', ')} and ${picked.length - 2} more` : picked.map((o) => PEOPLE[o.key as PersonKey]?.short || o.label).join(', '))}
         />
       </Field>
       <Actions>
@@ -1321,7 +1325,7 @@ function EstimateCheck({ job, v }: { job: Job; v: StepView }) {
     <Block title="What changed. A change order each" right={`${cos.length}`}>
       {cos.map((m) => (
         <OpenRow key={m.id} data-co={m.id} onClick={() => s.open({ t: 'money', id: m.id })} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left first:border-t-0 hover:bg-wash/60">
-          <span className="min-w-0 flex-1"><span className="block truncate text-[0.875rem] font-semibold text-ink">{m.title}</span><span className="block truncate text-[0.78125rem] text-muted">{m.meta ? `${m.meta.from} → ${m.meta.to}` : m.note}</span></span>
+          <span className="min-w-0 flex-1"><span className="block break-words text-[0.875rem] font-semibold text-ink">{m.title}</span><span className="block break-words text-[0.78125rem] text-muted">{m.meta ? `${m.meta.from} → ${m.meta.to}` : m.note}</span></span>
           <span className="shrink-0 text-right leading-tight"><span className="block text-[0.8125rem] font-semibold tnum text-ink">{m.amount ? fmtMoney(m.amount) : ''}</span><span className={cn('block text-[0.75rem] font-medium', m.step < 0 ? 'text-warn-700' : 'text-[#2c8a5b]')}>{coWord(m)}</span></span>
         </OpenRow>
       ))}
@@ -1418,7 +1422,7 @@ function MaterialsIn({ job, v }: { job: Job; v: StepView }) {
         {open.map((p) => (
           <OpenRow key={p.id} onClick={() => s.open({ t: 'po', id: p.id })} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left first:border-t-0 hover:bg-wash/60">
             <Truck className="h-4 w-4 shrink-0 text-faint" />
-            <span className="min-w-0 flex-1"><span className="block truncate text-[0.875rem] font-semibold text-ink">{p.id} · {p.supplier}</span><span className="block truncate text-[0.78125rem] text-muted">{p.what}</span></span>
+            <span className="min-w-0 flex-1"><span className="block break-words text-[0.875rem] font-semibold text-ink">{p.id} · {p.supplier}</span><span className="block break-words text-[0.78125rem] text-muted">{p.what}</span></span>
             <span className={cn('shrink-0 text-[0.8125rem] font-semibold', p.late ? 'text-bad-600' : 'text-ink-2')}>{p.eta ? `Due ${p.eta.replace(/^Due\s+/i, '')}` : 'No date yet'}</span>
           </OpenRow>
         ))}
@@ -1522,7 +1526,7 @@ function Installer({ job }: { job: Job }) {
     <Field label="Who installs it">
       <Menu align="start" width={330} trigger={
         <button className="flex h-12 w-full items-center gap-3 rounded-[0.625rem] border border-line bg-white px-3 text-left transition hover:border-[#cdc7bc]" aria-label="Pick the installer" data-installer-pick>
-          {pick ? <><Avatar who={pick} size={30} /><span className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold text-ink">{PEOPLE[pick].name} <span className="font-normal text-muted">· {freeWord(free.find((f) => f.crew === pick)?.iso)}</span></span></> : <span className="flex-1 text-[0.9375rem] text-muted">Pick who installs it</span>}
+          {pick ? <><Avatar who={pick} size={30} /><span className="min-w-0 flex-1 break-words text-[0.9375rem] font-semibold text-ink">{PEOPLE[pick].name} <span className="font-normal text-muted">· {freeWord(free.find((f) => f.crew === pick)?.iso)}</span></span></> : <span className="flex-1 text-[0.9375rem] text-muted">Pick who installs it</span>}
           <ChevronDown className="h-4 w-4 shrink-0 text-faint" />
         </button>
       }>
@@ -1626,7 +1630,7 @@ function Setup({ job, v }: { job: Job; v: StepView }) {
               const sug = suggestMethod(r.name, x)
               return (
                 <div key={x.name} className="flex items-center gap-3 px-4 py-1.5 last:pb-2.5">
-                  <span className="min-w-0 flex-1 truncate text-[0.84375rem] text-ink">{x.name} <span className="text-muted">· {x.sf} SF</span></span>
+                  <span className="min-w-0 flex-1 break-words text-[0.84375rem] text-ink">{x.name} <span className="text-muted">· {x.sf} SF</span></span>
                   <Menu align="end" width={300} trigger={<button className="inline-flex h-9 min-w-[11rem] items-center justify-between gap-2 rounded-[0.5625rem] border border-line bg-white px-3 text-[0.8125rem] font-semibold text-ink-2 hover:bg-wash max-sm:min-w-0"><span className="inline-flex items-center gap-1.5 truncate">{choice[k] === sug && <Sparkles className="h-3 w-3 text-brand-500" />}{METHODS[choice[k]]?.short}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>}>
                     <MenuLabel>{r.name} · {x.name}</MenuLabel>
                     {methodsFor(x).map((m) => <MenuItem key={m} checked={choice[k] === m} hint={METHODS[m].layers} icon={m === sug ? <Sparkles className="h-4 w-4 text-brand-500" /> : undefined} onSelect={() => setChoice({ ...choice, [k]: m })}>{METHODS[m].label}</MenuItem>)}
@@ -1691,6 +1695,8 @@ function Order({ job, v }: { job: Job; v: StepView }) {
       <Actions>
         {/* it came already: today's the day — checking it in is next, right here */}
         <Button icon={<PackageCheck />} onClick={() => markTileOrdered(job.id, 'Today')} data-tile-here>It’s here already</Button>
+        {/* (Dec 7) some of it came: count what's here, tile by tile, and say when the rest comes */}
+        <Button icon={<Package />} onClick={() => s.open({ t: 'receivetile', jobId: job.id, part: true })} data-tile-part>Part of it is here</Button>
         <Button variant="primary" icon={<Truck />} onClick={() => { markTileOrdered(job.id, when); (host || s).close() }}>Save the delivery date</Button>
       </Actions>
     </div>
@@ -1747,6 +1753,7 @@ function SiteCheck({ job, v }: { job: Job; v: StepView }) {
           {wrong.length ? `Site check done · ${wrong.length === 1 ? 'one thing' : `${wrong.length} things`} to fix, on ${fixerName} list (Fix problems)` : 'Site check done. Everything’s good on site'}
         </div>
       )}
+      <SiteHeights job={job} />
       <Block title="The whole site" right={`${asked} of ${qs.length} done`}>
         {whole.map((c) => <SiteRow key={c.k} job={job} k={c.k} can={can} fixer={fixerName} />)}
       </Block>
@@ -1754,6 +1761,37 @@ function SiteCheck({ job, v }: { job: Job; v: StepView }) {
         {byRoom.map((c) => <SiteRow key={c.k} job={job} k={c.k} can={can} fixer={fixerName} />)}
       </Block>
     </div>
+  )
+}
+/** (Dec 7) the heights, first on the site check: every tiled wall measured (its square feet follow), every floor's high
+ *  and low point, and how the floors finish (¾″ standard, flush with the wood) — each one tap to measure */
+function SiteHeights({ job }: { job: Job }) {
+  const s = useStore()
+  const hs = heightStatus(s, job.id)
+  const floors = floorRooms(s.rooms[job.id] || []).filter((f) => !f.mud)
+  const levelled = floors.filter((f) => f.word).length
+  const tiled = (s.rooms[job.id] || []).filter(floorTiled)
+  const hts = Array.from(new Set(tiled.map((r) => r.finish?.height || STD_HEIGHT)))
+  const flush = tiled.filter((r) => doorOf(r) === 'flush').length
+  const finish = tiled.length ? `Finished at ${hts.join(' and ')}${flush ? ` · flush with the wood at ${flush === 1 ? 'one door' : `${flush} doors`}` : ''}` : ''
+  if (!hs.total && !floors.length) return null
+  const left = (hs.total - hs.measured) + (floors.length - levelled)
+  const row = (k: string, label: string, sub: string, done: boolean, open: () => void, more?: string) => (
+    <div className="flex items-center gap-3 border-t border-line-2 px-4 py-3 first:border-t-0 max-sm:flex-wrap" data-site-height={k} data-done={done ? '' : undefined}>
+      <span className={cn('inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem] max-sm:hidden @max-lg:hidden', done ? 'bg-ok-50 text-ok-700' : 'bg-wash text-muted')}><Ruler className="h-4 w-4" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.9375rem] font-medium text-ink">{label}</span>
+        <span className={cn('block break-words text-[0.8125rem]', done ? 'text-muted' : 'font-medium text-warn-700')}>{sub}</span>
+        {more && <span className="block break-words text-[0.8125rem] text-muted" data-site-height-more>{more}</span>}
+      </span>
+      <Button size="sm" variant={done ? 'ghost' : undefined} onClick={open}>{done ? 'See them' : 'Measure'}</Button>
+    </div>
+  )
+  return (
+    <Block title="Heights" right={left ? `${left} to measure` : 'All measured'}>
+      {hs.total > 0 && row('walls', 'Wall heights', hs.measured === hs.total ? 'Every tiled wall measured. The square feet follow' : `${hs.measured} of ${hs.total} walls measured`, hs.measured === hs.total, () => s.open({ t: 'heights', jobId: job.id }))}
+      {floors.length > 0 && row('floors', 'Floor heights', levelled === floors.length ? 'Every floor’s high and low point measured' : `${levelled} of ${floors.length} floors measured`, levelled === floors.length, () => s.open({ t: 'step', jobId: job.id, k: 'level' }), finish)}
+    </Block>
   )
 }
 /** one thing looked at on site: Yes, Some (which rooms don't have it — "2 of 3 have it"), No (what's wrong) or N/A.
@@ -1929,8 +1967,8 @@ function FloorLevels({ job, v }: { job: Job; v: StepView }) {
           return (
             <div key={f.room.name} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5 border-b border-line-2 px-3 py-2 last:border-b-0 max-sm:grid-cols-[auto_auto] @max-md:grid-cols-[auto_auto]">
               <span className="min-w-0 max-sm:col-span-2 @max-md:col-span-2">
-                <span className="block truncate text-[0.875rem] font-semibold text-ink">{f.room.name}</span>
-                <span className={cn('block truncate text-[0.75rem]', f.mud ? 'text-muted' : !w ? 'text-faint' : w.tone === 'ok' ? 'text-ok-700' : w.tone === 'warn' ? 'text-warn-700' : 'font-semibold text-bad-600')}>
+                <span className="block break-words text-[0.875rem] font-semibold text-ink">{f.room.name}</span>
+                <span className={cn('block break-words text-[0.75rem]', f.mud ? 'text-muted' : !w ? 'text-faint' : w.tone === 'ok' ? 'text-ok-700' : w.tone === 'warn' ? 'text-warn-700' : 'font-semibold text-bad-600')}>
                   {f.mud ? 'Mud bed. It levels itself' : w ? w.label : method === 'slu' ? 'Self-leveler planned. Measure it anyway' : 'Not measured yet'}
                 </span>
               </span>
@@ -1985,7 +2023,7 @@ function Materials({ job, v }: { job: Job; v: StepView }) {
                 const it = s.items.find((i) => i.id === l.itemId)
                 return (
                   <div key={l.itemId} className="flex items-center gap-3 px-4 py-1.5 last:pb-2.5">
-                    <span className="min-w-0 flex-1 truncate text-[0.84375rem] text-ink">{it?.brand ? `${it.brand} ${it.product}` : it?.name || l.itemId}</span>
+                    <span className="min-w-0 flex-1 break-words text-[0.84375rem] text-ink">{it?.brand ? `${it.brand} ${it.product}` : it?.name || l.itemId}</span>
                     <span className="shrink-0 text-[0.84375rem] font-semibold tnum text-ink">{qtyLabel(l.need, it?.unit || '')}</span>
                     <span className={cn('w-[6.5rem] shrink-0 text-right text-[0.78125rem]', l.toOrder ? 'font-semibold text-warn-700' : 'text-ok-700')}>{l.toOrder ? `${l.toOrder} to order` : l.onSite >= l.need ? 'On site' : 'Ordered'}</span>
                   </div>
@@ -2019,8 +2057,8 @@ function TileProblems({ job }: { job: Job }) {
         <OpenRow key={t.id} onClick={() => s.open({ t: 'task', id: t.id })} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left transition first:border-t-0 row-hover">
           <StepIcon state="bad" size={22} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[0.875rem] font-semibold text-ink">{t.title}</span>
-            <span className="block truncate text-[0.78125rem] text-muted">{[t.owner === me ? 'You' : PEOPLE[t.owner]?.short, t.state === 'waiting' && t.waitingOn ? `waiting on ${t.waitingOn}` : t.due].filter(Boolean).join(' · ')}</span>
+            <span className="block break-words text-[0.875rem] font-semibold text-ink">{t.title}</span>
+            <span className="block break-words text-[0.78125rem] text-muted">{[t.owner === me ? 'You' : PEOPLE[t.owner]?.short, t.state === 'waiting' && t.waitingOn ? `waiting on ${t.waitingOn}` : t.due].filter(Boolean).join(' · ')}</span>
           </span>
           <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
         </OpenRow>
@@ -2052,13 +2090,13 @@ function Delivered({ job, v }: { job: Job; v: StepView }) {
             return (
               <div key={c.tag} className="flex items-center gap-3 border-t border-line-2 px-4 py-2.5 first:border-t-0 max-sm:flex-col max-sm:items-start max-sm:gap-1" data-delivery-tile={c.tag}>
                 <span className="min-w-0 flex-1 max-sm:w-full">
-                  <span className="block truncate text-[0.875rem] font-semibold text-ink max-sm:whitespace-normal">{c.tag} <span className="font-normal text-muted">· {c.where}</span></span>
-                  <span className="block truncate text-[0.78125rem] text-muted max-sm:whitespace-normal">{c.received} of {c.ordered} {c.unit} here{c.eta && c.received < c.ordered ? ` · due ${c.eta}` : ''}</span>
+                  <span className="block break-words text-[0.875rem] font-semibold text-ink">{c.tag} <span className="font-normal text-muted">· {c.where}</span></span>
+                  <span className="block break-words text-[0.78125rem] text-muted">{c.received} of {c.ordered} {c.unit} here{c.eta && c.received < c.ordered ? ` · due ${c.eta}` : ''}</span>
                 </span>
                 {p.length
                   ? <button type="button" onClick={() => s.open({ t: 'task', id: p[0].id })} className="min-w-0 max-w-[55%] shrink text-right leading-tight max-sm:max-w-full max-sm:text-left" title={p.map((t) => t.title).join(' · ')}>
-                      <span className="block truncate text-[0.8125rem] font-semibold text-bad-600 max-sm:whitespace-normal">{shortWords(p[0])}{p.length > 1 ? ` +${p.length - 1}` : ''}</span>
-                      <span className="block truncate text-[0.75rem] text-muted max-sm:whitespace-normal">{whoOf(p[0])}</span>
+                      <span className="block break-words text-[0.8125rem] font-semibold text-bad-600">{shortWords(p[0])}{p.length > 1 ? ` +${p.length - 1}` : ''}</span>
+                      <span className="block break-words text-[0.75rem] text-muted">{whoOf(p[0])}</span>
                     </button>
                   : <Status tone={c.received >= c.ordered ? 'ok' : c.received ? 'bad' : 'neutral'}>{c.received >= c.ordered ? 'All here' : c.received ? 'Part of it' : 'Not yet'}</Status>}
               </div>
@@ -2066,8 +2104,8 @@ function Delivered({ job, v }: { job: Job; v: StepView }) {
           })}
           {extra.map((t) => (
             <button key={t.id} type="button" onClick={() => s.open({ t: 'task', id: t.id })} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left row-hover max-sm:flex-col max-sm:items-start max-sm:gap-1" data-delivery-tile={tagOf(t)}>
-              <span className="min-w-0 flex-1 max-sm:w-full"><span className="block truncate text-[0.875rem] font-semibold text-ink">{tagOf(t)}</span><span className="block truncate text-[0.78125rem] text-muted max-sm:whitespace-normal">{whoOf(t)}</span></span>
-              <span className="min-w-0 max-w-[55%] truncate text-right text-[0.8125rem] font-semibold text-bad-600 max-sm:max-w-full max-sm:whitespace-normal max-sm:text-left">{shortWords(t)}</span>
+              <span className="min-w-0 flex-1 max-sm:w-full"><span className="block break-words text-[0.875rem] font-semibold text-ink">{tagOf(t)}</span><span className="block break-words text-[0.78125rem] text-muted">{whoOf(t)}</span></span>
+              <span className="min-w-0 max-w-[55%] break-words text-right text-[0.8125rem] font-semibold text-bad-600 max-sm:max-w-full max-sm:text-left">{shortWords(t)}</span>
             </button>
           ))}
         </Block>
@@ -2110,8 +2148,8 @@ function Sheets({ job, v }: { job: Job; v: StepView }) {
           return (
             <div key={r.name} className="flex min-w-0 items-center gap-3 border-t border-line-2 px-4 py-2.5 first:border-t-0" data-sheet-room={r.name}>
               <span className="min-w-0 flex-1 leading-tight">
-                <span className="block truncate text-[0.90625rem] font-semibold text-ink">{r.name}</span>
-                <span className="block truncate text-[0.78125rem] text-muted">{rows.map((x) => `${x.x.name} · ${x.tile?.tag || x.x.tile}`).join('  ·  ')}</span>
+                <span className="block break-words text-[0.90625rem] font-semibold text-ink">{r.name}</span>
+                <span className="block break-words text-[0.78125rem] text-muted">{rows.map((x) => `${x.x.name} · ${x.tile?.tag || x.x.tile}`).join('  ·  ')}</span>
               </span>
               <PrintSheetsButton job={job} room={r.name} size="sm" variant="ghost">Print</PrintSheetsButton>
             </div>

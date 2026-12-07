@@ -79,8 +79,10 @@ export function ProjectsPage() {
     (!q || `${j.name} ${j.client} ${j.address} ${j.headline}`.toLowerCase().includes(q.toLowerCase()))
   const inView = (j: Job) => (view === 'active' ? typeOf(j) !== 'done' : typeOf(j) === view)
   const list = won.filter(match).filter(inView)
-  /* a date column only when a project on the list has a date */
+  /* a date column only when a project on the list has a date — and the problems and waiting-on columns, each only when
+     a project on the list has one */
   const when = list.some((j) => !!whenOf(s, j).text)
+  const cols: Cols = { when, probs: list.some((j) => problemsOf(s, j).length > 0), wait: list.some((j) => waitWho(s, j).length > 0) }
   /* in each group: the ones with a problem first, then yours, then by the day they start */
   const me = meOf(s.role)
   const rank = (j: Job) => (problemsOf(s, j).length ? 0 : 1)
@@ -88,7 +90,7 @@ export function ProjectsPage() {
   list.sort((a, b) => PROJ_TYPES.findIndex((t) => t.key === typeOf(a)) - PROJ_TYPES.findIndex((t) => t.key === typeOf(b)) || rank(a) - rank(b) || (typeOf(a) === 'coming' ? startOf(a).localeCompare(startOf(b)) : 0) || TONE_ORDER[a.status] - TONE_ORDER[b.status])
   /* sorted by a column (tap its name; a phone: Sort) — inside each group */
   const sorter = useSort('projects')
-  const shown = sortRows(list, sorter.sort, { name: (j) => j.name, client: (j) => j.client, stands: (j) => standOf(s, j).text, date: (j) => dateKeyOf(s, j) })
+  const shown = sortRows(list, sorter.sort, { name: (j) => j.name, client: (j) => j.client, stands: (j) => standOf(s, j).text, problems: (j) => problemsOf(s, j).length || '', waiting: (j) => waitWho(s, j)[0] || '', date: (j) => dateKeyOf(s, j) })
   const n = (k: ProjType) => won.filter((j) => typeOf(j) === k).length
   const pick = (k: View) => () => setView(view === k ? 'active' : k)
   const clients = Array.from(new Set(won.map((j) => j.clientId))).map((id) => ({ key: id, label: CUSTOMERS[id]?.name || won.find((j) => j.clientId === id)!.client }))
@@ -125,8 +127,8 @@ export function ProjectsPage() {
         </>
       }
     >
-      <div style={{ '--list': listCols(when, false), '--list-xl': listCols(when, true) } as React.CSSProperties} data-even-list>
-        {!!list.length && <ListHead when={when} sort={sorter.sort} onSort={sorter.toggle} />}
+      <div style={{ '--list': listCols(cols, false), '--list-xl': listCols(cols, true) } as React.CSSProperties} data-even-list>
+        {!!list.length && <ListHead cols={cols} sort={sorter.sort} onSort={sorter.toggle} />}
         {view === 'active'
           ? PROJ_TYPES.filter((t) => t.key !== 'done').map((t) => {
               const rows = shown.filter((j) => typeOf(j) === t.key)
@@ -134,11 +136,11 @@ export function ProjectsPage() {
               return (
                 <section key={t.key} data-project-group={t.key}>
                   <GroupHead k={t.key} label={t.label} n={rows.length} />
-                  {rows.map((j) => <ProjectRow key={j.id} j={j} when={when} />)}
+                  {rows.map((j) => <ProjectRow key={j.id} j={j} cols={cols} />)}
                 </section>
               )
             })
-          : shown.map((j) => <ProjectRow key={j.id} j={j} when={when} />)}
+          : shown.map((j) => <ProjectRow key={j.id} j={j} cols={cols} />)}
         {!list.length && <EmptyState icon={<Building2 />} title="No projects here" sub={view === 'repairs' ? 'Repair jobs and callbacks land here.' : 'Try another filter.'} action={view === 'repairs' && allowedFor(s.role, 'newrepair') ? <Button icon={<Wrench />} onClick={() => s.open({ t: 'newrepair' })}>New repair</Button> : undefined} />}
       </div>
     </Page>
@@ -156,21 +158,21 @@ function GroupHead({ k, label, n }: { k: ProjType; label: string; n: number }) {
 }
 
 /* One line per project — the same as Estimates: the project's name, the client (gray), where it stands, and the date:
- *   Project · (Client, on a wide screen) · Where it stands · its flags · Date
+ *   Project · (Client, on a wide screen) · Where it stands · Problems · Waiting on · Date
  * (Dec 3) Every row one line, every thing in its own straight column: where it stands starts with whoever is on it (their
  * circle, the same place on every row), then how far along it is — "5 of 7 done", "51% installed", "1 of 3 touch-ups
- * fixed". Its flags stand in their own column, always in the same two places: the problems (red), then what it's waiting
- * on (amber) — so they line up down the page instead of trailing after words of different lengths. The date is the day
- * it starts, or the day it's to be done. On a phone: the name and the date, where it stands under it. */
+ * fixed". (Dec 7) Its problems (red) and who it's waiting on (amber) are columns of their own, each with its name on top
+ * like every column, so they line up down the page and say what they are. The date is the day it starts, or the day
+ * it's to be done. On a phone: the name and the date, where it stands under it. */
 const COLS = 'grid items-center gap-x-6 max-md:block'
-/** the flags' two places: the problems, then what it waits on — each its own width, so they line up */
-const FLAG_BAD = 'w-[7rem]'
-/** the columns: the names and where it stands share the width; the flags and the date are as wide as they need. Date
- *  is a column only when a project on the list has one */
-const listCols = (when: boolean, xl: boolean) => [xl ? 'minmax(0,0.9fr) minmax(0,1fr)' : 'minmax(0,1fr)', 'minmax(0,1.2fr)', '15rem', when ? 'max-content' : ''].filter(Boolean).join(' ')
+/** which of the columns that come and go are on the list */
+type Cols = { when: boolean; probs: boolean; wait: boolean }
+/** the columns: the names and where it stands share the width; problems, waiting on and the date are as wide as they
+ *  need — each a column only when a project on the list has one */
+const listCols = (c: Cols, xl: boolean) => [xl ? 'minmax(0,0.9fr) minmax(0,1fr)' : 'minmax(0,1fr)', 'minmax(0,1.2fr)', c.probs ? 'max-content' : '', c.wait ? 'max-content' : '', c.when ? 'max-content' : ''].filter(Boolean).join(' ')
 
 /** the columns a project list sorts by */
-const PROJECT_SORT: SortCol[] = [{ k: 'name', label: 'Project' }, { k: 'client', label: 'Client' }, { k: 'stands', label: 'Where it stands' }, { k: 'date', label: 'Date', kind: 'date' }]
+const PROJECT_SORT: SortCol[] = [{ k: 'name', label: 'Project' }, { k: 'client', label: 'Client' }, { k: 'stands', label: 'Where it stands' }, { k: 'problems', label: 'Problems', kind: 'num' }, { k: 'waiting', label: 'Waiting on' }, { k: 'date', label: 'Date', kind: 'date' }]
 /** its date, to sort by: the day it starts — or ends, or the installer is back */
 function dateKeyOf(s: Store, j: Job): string {
   const t = typeOf(j)
@@ -180,14 +182,15 @@ function dateKeyOf(s: Store, j: Job): string {
   if (t === 'touchups' || t === 'repairs') return s.bookings.filter((x) => x.jobId === j.id && x.end >= TODAY).sort((a, c) => a.start.localeCompare(c.start))[0]?.start || ''
   return ''
 }
-function ListHead({ when, sort, onSort }: { when: boolean; sort: Sort; onSort: (k: string) => void }) {
+function ListHead({ cols, sort, onSort }: { cols: Cols; sort: Sort; onSort: (k: string) => void }) {
   return (
     <div className={cn(HEAD_ROW, 'px-5', COLS, STICKY_HEAD, 'max-md:hidden')} data-list-head data-subrow>
       <span><SortHead k="name" sort={sort} onSort={onSort}>Project</SortHead></span>
       <span className="max-xl:hidden"><SortHead k="client" sort={sort} onSort={onSort}>Client</SortHead></span>
       <span><SortHead k="stands" sort={sort} onSort={onSort}>Where it stands</SortHead></span>
-      <span aria-hidden />
-      {when && <span className="text-right" data-when-head><SortHead k="date" sort={sort} onSort={onSort} right kind="date">Date</SortHead></span>}
+      {cols.probs && <span data-probs-head><SortHead k="problems" sort={sort} onSort={onSort} kind="num">Problems</SortHead></span>}
+      {cols.wait && <span data-wait-head><SortHead k="waiting" sort={sort} onSort={onSort}>Waiting on</SortHead></span>}
+      {cols.when && <span className="text-right" data-when-head><SortHead k="date" sort={sort} onSort={onSort} right kind="date">Date</SortHead></span>}
     </div>
   )
 }
@@ -265,9 +268,19 @@ export function standOf(s: Store, j: Job): { text: string; quiet?: boolean; crew
   if (gateOpen(tracks)) return b ? { text: 'Crew booked', crew } : { text: 'Ready. Pick the crew’s days', crew }
   return { text: `${tracks.filter((x) => x.state === 'done').length} of ${tracks.length} done`, crew }
 }
-/** what it's waiting on, in its flag's few words — the GC (the usual one) by name, anyone else just "Waiting" (pointing
- *  at it says on what) */
-const waitFlag = (waits: string[]) => (!waits.length ? '' : waits.every((w) => /^the GC\b/.test(w)) ? 'Waiting on the GC' : 'Waiting')
+/** who a project is waiting on, each once — "The GC", "The client", "Best Tile" — for its column (pointing at it says
+ *  on what). The same to-dos as waitingOn */
+const ROLE_WORD = /^(client|designer|architect|plumber|electrician|inspector|super|owner|building|store|installer)$/i
+export function waitWho(s: Store, j: Job): string[] {
+  if (!['installation', 'punch'].includes(j.stage) || j.hold) return []
+  const who = s.tasks
+    .filter((t) => t.jobId === j.id && t.state === 'waiting' && t.tone !== 'bad')
+    .sort((a, b) => (isoFromLabel(a.followUp || '') || '9999').localeCompare(isoFromLabel(b.followUp || '') || '9999'))
+    .map((t) => { const w = (t.waitingOn || '').trim(); return /^(the )?gc$/i.test(w) || (!w && /\bthe gc\b/i.test(t.title)) ? 'The GC' : ROLE_WORD.test(w) ? `The ${w.toLowerCase()}` : w || 'Someone' })
+  return Array.from(new Set(who))
+}
+/** its column's few words: the first one, and how many more ("The GC", "Best Tile +1") */
+const whoFlag = (who: string[]) => (!who.length ? '' : `${who[0]}${who.length > 1 ? ` +${who.length - 1}` : ''}`)
 /** a flag in its place: the problems in red, what it waits on in amber — a soft chip, the same size on every row */
 function FlagChip({ tone, title, children, mark }: { tone: 'bad' | 'warn'; title?: string; children: React.ReactNode; mark: Record<string, string | number> }) {
   return (
@@ -331,7 +344,7 @@ export function nowOf(s: Store, j: Job, probs: ReturnType<typeof problemsOf> = p
   return { text: step, who: v.owner }
 }
 
-function ProjectRow({ j, when: hasWhen }: { j: Job; when: boolean }) {
+function ProjectRow({ j, cols }: { j: Job; cols: Cols }) {
   const s = useStore()
   const probs = problemsOf(s, j)
   const st = standOf(s, j)
@@ -340,7 +353,7 @@ function ProjectRow({ j, when: hasWhen }: { j: Job; when: boolean }) {
   const date = (cls: string, text: string) => <span className={cn(cls, 'whitespace-nowrap tnum', w.late ? 'font-medium text-warn-700' : 'text-muted')} title={w.late ? 'The start date passed' : undefined} data-when>{text}</span>
   /* its flags: the problems counted (pointing at it lists them), and what it's waiting on (pointing at it says on what) */
   const waits = waitingOn(s, j)
-  const wait = waitFlag(waits)
+  const wait = whoFlag(waitWho(s, j))
   const probTitle = probs.length ? probs.map((p) => p.text).join('\n') : undefined
   const waitTitle = waits.length ? `Waiting on: ${waits.join(' · ')}` : undefined
   return (
@@ -366,12 +379,10 @@ function ProjectRow({ j, when: hasWhen }: { j: Job; when: boolean }) {
         <span className="flex w-6 shrink-0 justify-center" data-stand-crew={st.crew || ''}>{st.crew && <Avatar who={st.crew} size={24} />}</span>
         <span className={cn('min-w-0 break-words', st.quiet ? 'text-muted' : 'text-ink-2')} data-stand={st.text}>{st.text}</span>
       </div>
-      {/* its flags, each in its own place: the problems, then what it waits on */}
-      <div className="flex min-w-0 items-center gap-2 max-md:hidden" data-flags>
-        <span className={cn(FLAG_BAD, 'flex shrink-0')}>{probs.length > 0 && <FlagChip tone="bad" title={probTitle} mark={{ 'data-problems': probs.length }}>{probWords(probs.length)}</FlagChip>}</span>
-        <span className="flex min-w-0">{wait && <FlagChip tone="warn" title={waitTitle} mark={{ 'data-waiting-on': waits.length }}>{wait}</FlagChip>}</span>
-      </div>
-      {hasWhen && (w.text ? date('text-right text-[0.875rem] max-md:hidden', w.text) : <span className="text-right text-[0.875rem] text-faint max-md:hidden" data-when></span>)}
+      {/* its problems, then who it waits on — each its own column, its name on top */}
+      {cols.probs && <div className="flex min-w-0 items-center max-md:hidden" data-flags="problems">{probs.length > 0 && <FlagChip tone="bad" title={probTitle} mark={{ 'data-problems': probs.length }}>{probWords(probs.length)}</FlagChip>}</div>}
+      {cols.wait && <div className="flex min-w-0 items-center max-md:hidden" data-flags="waiting">{wait && <FlagChip tone="warn" title={waitTitle} mark={{ 'data-waiting-on': waits.length }}>{wait}</FlagChip>}</div>}
+      {cols.when && (w.text ? date('text-right text-[0.875rem] max-md:hidden', w.text) : <span className="text-right text-[0.875rem] text-faint max-md:hidden" data-when></span>)}
       {/* a phone: like Today — every row the same two lines: the name (and its date on the right), and under it where it
           stands (its problems in red); the same weight, nothing wrapping */}
       <div className="hidden min-w-0 max-md:block">
@@ -383,7 +394,7 @@ function ProjectRow({ j, when: hasWhen }: { j: Job; when: boolean }) {
           {st.crew && <Avatar who={st.crew} size={20} />}
           <span className={cn('min-w-0 break-words', st.quiet ? 'text-muted' : 'text-ink-2')} data-stand={st.text}>{st.text}</span>
           {probs.length > 0 && <span className="font-medium text-bad-600" data-problems={probs.length} title={probTitle}>· {probWords(probs.length)}</span>}
-          {wait && <span className="font-medium text-warn-700" data-waiting-on={waits.length} title={waitTitle}>· {wait}</span>}
+          {wait && <span className="font-medium text-warn-700" data-waiting-on={waits.length} title={waitTitle}>· Waiting on {wait.replace(/^The /, 'the ')}</span>}
         </div>
       </div>
     </div>

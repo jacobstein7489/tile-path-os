@@ -9,12 +9,13 @@
 import * as React from 'react'
 import { AlertTriangle, Truck, Package } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { Modal } from '@/tileos/components/ui/overlay'
+import { Modal, DatePresets } from '@/tileos/components/ui/overlay'
 import { Button, Stepper } from '@/tileos/components/ui/core'
 import { TileImg } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { tilesOf, tileOf, hasTile, sfFor, type Tile } from '@/tileos/data/jobs'
 import { receiveBoxes, needOf } from './flows'
+import { markTileOrdered } from './steps'
 import { FormHead, FormRow, ProjectField } from './formkit'
 import { useSmall } from '@/tileos/lib/phone'
 
@@ -30,7 +31,7 @@ const fmt = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-US')
 
 type Row = { boxes: number; sf: string; pcs: string }
 
-export function TileInModal({ jobId: jobId0, tag, level }: { jobId?: string; tag?: string; level: number }) {
+export function TileInModal({ jobId: jobId0, tag, part, level }: { jobId?: string; tag?: string; /** (Dec 7) part of it came: count what's here, the rest stays to come */ part?: boolean; level: number }) {
   const s = useStore()
   const small = useSmall()
   const [jobId, setJobId] = React.useState(jobId0 || '')
@@ -49,6 +50,8 @@ export function TileInModal({ jobId: jobId0, tag, level }: { jobId?: string; tag
     return [g, { boxes, sf: per ? String(per) : '', pcs: '' }]
   }))
   const [rows, setRows] = React.useState<Record<string, Row>>(start)
+  /* (Dec 7) part of it came: when the rest comes */
+  const [rest, setRest] = React.useState('Tomorrow')
   /* what's still coming can be filled in only once what's in its box is known */
   const filled = order.some((g) => { const c = checks.find((x) => x.tag === g); return !!c && left(g) > 0 && (/box/i.test(c.unit) || !!tileOf(jobId, g)?.boxSF) })
   React.useEffect(() => { setRows(start()) }, [jobId])
@@ -71,7 +74,13 @@ export function TileInModal({ jobId: jobId0, tag, level }: { jobId?: string; tag
   })
   const picked = lines.filter((l) => l.r.boxes > 0)
   const ok = !!job && picked.length > 0 && !picked.some((l) => l.missingBox)
-  const save = () => { if (ok) receiveBoxes(jobId, picked.map((l) => ({ tag: l.g, boxes: l.r.boxes, boxSF: l.per || undefined }))) }
+  /* (Dec 7) every tile on the list: what came is counted, what didn't come stays to come — the delivery is open until
+     all of it is in */
+  const save = () => {
+    if (!ok) return
+    if (part) markTileOrdered(jobId, rest, { quiet: true })
+    receiveBoxes(jobId, picked.map((l) => ({ tag: l.g, boxes: l.r.boxes, boxSF: l.per || undefined })), order)
+  }
   const boxesN = picked.reduce((n, l) => n + l.r.boxes, 0)
   return (
     <Modal
@@ -93,7 +102,7 @@ export function TileInModal({ jobId: jobId0, tag, level }: { jobId?: string; tag
       {!jobId0 && <FormRow label="Project"><ProjectField value={jobId} onChange={setJobId} keep={(j) => !['request', 'estimating', 'proposal', 'followup'].includes(j.stage)} /></FormRow>}
       {job && (
         <>
-          <div className="text-[0.875rem] text-muted">How many boxes came of each{filled ? '. What’s still coming is filled in' : ''}.</div>
+          <div className="text-[0.875rem] text-muted" data-tilein-intro>{part ? 'Part of it is here. How many boxes of each came? What didn’t come stays to come, on its day.' : `How many boxes came of each${filled ? '. What’s still coming is filled in' : ''}.`}</div>
           <div className="mt-3 flex flex-col gap-2.5" data-tilein-list>
             {lines.map((l) => {
               /* still on order after this, and short only against all of it — what's here and what's coming */
@@ -139,6 +148,13 @@ export function TileInModal({ jobId: jobId0, tag, level }: { jobId?: string; tag
             })}
             {!lines.length && <div className="rounded-xl border border-line px-4 py-6 text-center text-[0.875rem] text-muted">No tiles on this project yet. Add them on Materials → Tile selection.</div>}
           </div>
+          {/* (Dec 7) part of it: the rest's day — it goes on the list that day, to check it in */}
+          {part && (
+            <div className="mt-4" data-tilein-rest>
+              <div className="mb-2 text-[0.875rem] font-semibold text-ink">When does the rest come?</div>
+              <DatePresets value={rest} onPick={setRest} presets={['Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon']} />
+            </div>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
             {small && <button type="button" onClick={() => s.swap({ t: 'problem', jobId })} className="inline-flex items-center gap-1.5 text-[0.875rem] font-semibold text-ink-2"><AlertTriangle className="h-4 w-4" />Broken, wrong or missing?</button>}
             {/* our materials (thinset, boards, grout) came instead: their own check-in */}

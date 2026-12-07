@@ -94,6 +94,7 @@ import { noAutofill } from '@/tileos/lib/noautofill'
 import { OfflineBar, PullToRefresh, QuietTyping } from '@/tileos/components/shell/device-ui'
 import { CommissionsPage, CommissionModal, ClientSalesModal, SalesPeopleModal, CommissionRateModal } from '@/tileos/features/commissions'
 import { TileInModal } from './features/tilein'
+import { RoomFinishModal } from './features/roomfinish'
 import { RoundsModal, ClipsUploader } from './features/rounds'
 import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
 import { PartModal } from './features/job/standing'
@@ -207,6 +208,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'layouts': return <LayoutsModal jobId={m.jobId} level={level} />
     case 'scopetalk': return <ScopeTalkModal jobId={m.jobId} room={m.room} level={level} />
     case 'surface': return <SurfaceModal jobId={m.jobId} room={m.room} surface={m.surface} level={level} />
+    case 'roomfinish': return <RoomFinishModal jobId={m.jobId} room={m.room} level={level} />
     case 'tile': return <TileModal jobId={m.jobId} tag={m.tag} room={m.room} surface={m.surface} level={level} />
     case 'daily': return <DailyModal jobId={m.jobId} room={m.room} day={m.day} level={level} />
     case 'media': return <MediaModal items={m.items} index={m.index} level={level} />
@@ -228,7 +230,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'thinset': return <ThinsetModal level={level} />
     case 'qty': return <QtyModal jobId={m.jobId} tag={m.tag} level={level} />
     case 'receive': return <ReceiveModal matId={m.matId} level={level} />
-    case 'receivetile': return <TileInModal jobId={m.jobId} tag={m.tag} level={level} />
+    case 'receivetile': return <TileInModal jobId={m.jobId} tag={m.tag} part={m.part} level={level} />
     case 'verify': return <VerifyModal taskId={m.taskId} level={level} />
     case 'roles': return <RolesModal level={level} />
     case 'myname': return <MyNameModal level={level} />

@@ -462,6 +462,8 @@ export interface Surface {
   state: SurfState
   reason?: string
   layout?: string
+  /** (Dec 7) which way the tile runs — vertical or horizontal (a wall's, or a floor's from the door) */
+  dir?: 'vertical' | 'horizontal'
   /** measured size in inches, for the layout drawing */
   dims?: { w: number; h: number }
   /** what's in the way on it — a window, a door, a niche, the tub, a vanity: no tile there, the tile is cut around it.
@@ -499,7 +501,22 @@ export interface Room { name: string; pct: number; surfaces: Surface[]; floor?: 
    *  someone; until then they come from what the project knows (features/roomdetails) */
   details?: string[]
   /** the floor's high and low point, measured on site (in inches off the datum) — the difference says if it needs prep */
-  level?: { high: number; low: number; date: string } }
+  level?: { high: number; low: number; date: string }
+  /** (Dec 7) how the room finishes: the floor's finished height, the door, the door jambs, the shower curb */
+  finish?: RoomFinish }
+/** how a room finishes — the questions every room's scope answers (features/roomfinish) */
+export interface RoomFinish {
+  /** the floor's finished height — ¾″ is standard (none set: ¾″) */
+  height?: string
+  /** at the door: a saddle, or flush with the wood floor */
+  door?: 'saddle' | 'flush'
+  /** the door jambs: standard, or extended */
+  jambs?: 'standard' | 'extended'
+  /** the shower curb: a standard saddle, a custom stone (we send its measurements), or tiled */
+  curb?: 'saddle' | 'stone' | 'tiled'
+  /** a custom stone curb's measurements, once they're taken ("36 × 4½″") */
+  curbSize?: string
+}
 /** rooms grouped by floor, in the same order as the estimate: 1st, 2nd, 3rd, attic, basement */
 const FLOOR_ORDER = (f: string) => (f === 'Rooms' ? 99 : floorRank(f))
 export function floorsOf(rooms: Room[]) {

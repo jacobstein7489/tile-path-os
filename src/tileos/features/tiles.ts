@@ -258,8 +258,8 @@ export function removeTile(jobId: string, tag: string) {
   )
 }
 
-export type SurfaceEdit = Partial<Pick<Surface, 'tile' | 'grout' | 'joint' | 'layout' | 'method' | 'edge' | 'height' | 'walls' | 'sf' | 'notes'>>
-const LABEL: Record<keyof SurfaceEdit, string> = { tile: 'Tile', grout: 'Grout', joint: 'Joint', layout: 'Layout', method: 'Under it', edge: 'Edge', height: 'How high', walls: 'Which walls', sf: 'SF', notes: 'Note' }
+export type SurfaceEdit = Partial<Pick<Surface, 'tile' | 'grout' | 'joint' | 'layout' | 'dir' | 'method' | 'edge' | 'height' | 'walls' | 'sf' | 'notes'>>
+const LABEL: Record<keyof SurfaceEdit, string> = { tile: 'Tile', grout: 'Grout', joint: 'Joint', layout: 'Layout', dir: 'Which way', method: 'Under it', edge: 'Edge', height: 'How high', walls: 'Which walls', sf: 'SF', notes: 'Note' }
 const shown = (k: keyof SurfaceEdit, v: any) => (v === undefined || v === '' || v === null ? '' : k === 'grout' ? GROUTS[v]?.name || v : k === 'method' ? METHODS[v as MethodKey]?.short || v : k === 'sf' ? `${v} SF` : String(v))
 
 /** save what changed on one wall or floor, in one go */
@@ -369,7 +369,7 @@ export function patternOf(first: string): string {
   if (/herring/i.test(f)) return 'Herringbone'
   if (/chevron/i.test(f)) return 'Chevron'
   if (/basket/i.test(f)) return 'Basketweave'
-  if (/diagonal/i.test(f)) return 'Diagonal'
+  if (/diagonal|diamond/i.test(f)) return 'Diagonal'
   if (/pitched|to the drain/i.test(f)) return 'Pitched to the drain'
   return f
 }
@@ -379,6 +379,21 @@ export const EDGES = ['Schluter JOLLY · satin brass · 10 mm', 'Schluter JOLLY 
 /** which walls a wall's tile goes on — said plainly; anything else typed in */
 export const WHICH_WALLS = ['All the walls', 'The wet walls', 'The back wall', 'The back and side walls', 'One wall · an accent']
 export const HEIGHTS = ['Fully tiled, to the ceiling', 'Half tiled, to 4 ft', 'Wet walls only, to the ceiling', '96″', '84″', '84″, metal edge on top', '72″', '60″', '48″ wainscot', '42″ wainscot', '36″', '18″ backsplash', '4″ base']
+
+/** (Dec 7) a pattern in the office's own words: Straight (stacked), Diamond (on the diagonal) — the rest as they are */
+export const patternWord = (p?: string) => (!p ? '' : p === 'Stacked' || p === 'Vertical stack' ? 'Straight' : p === 'Diagonal' ? 'Diamond' : p === 'Pitched to the drain' ? 'To the drain' : p)
+/** which way the tile runs */
+export type Dir = 'vertical' | 'horizontal'
+export const DIRS: { key: Dir; label: string }[] = [{ key: 'vertical', label: 'Vertical' }, { key: 'horizontal', label: 'Horizontal' }]
+/** which way it runs: what's set, or what an older "Vertical stack" said */
+export const dirOf = (x: { dir?: Dir; layout?: string }): Dir | undefined => x.dir || (splitLayout(x.layout).pattern === 'Vertical stack' ? 'vertical' : undefined)
+/** how it's laid, in a few words — "Herringbone, vertical", "Diamond", "Straight, horizontal". Only a real pattern: words
+ *  the office wrote in its place ("Field tile · mitered edges") are its note, not a pattern */
+export function laidWords(x: { dir?: Dir; layout?: string }): string {
+  const p = splitLayout(x.layout).pattern
+  const words = [PATTERNS.includes(p) ? patternWord(p) : '', dirOf(x) || ''].filter(Boolean).join(', ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
 
 /** a layout reads "Vertical stack · full tile at the doorway" — split it into the pattern and where it starts */
 export function splitLayout(layout?: string): { pattern: string; start: string } {

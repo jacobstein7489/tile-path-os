@@ -33,13 +33,13 @@ import { ReadingCard } from '../readcard'
 import { useReadingOf } from '@/tileos/lib/reading'
 import { LayoutArt } from './rooms'
 import {
-  saveTile, removeTile, saveSurface, addGrout, readPhoto, nextTag, refKey, splitLayout, joinLayout, isMetal,
+  saveTile, removeTile, saveSurface, addGrout, readPhoto, nextTag, refKey, splitLayout, joinLayout, isMetal, laidWords, dirOf, type Dir,
   TILE_SIZES, FINISHES, WHO_ORDERS, PATTERNS, STARTS, HEIGHTS, WHICH_WALLS,
   tileStoreOf,
 } from '../tiles'
 import { EdgePicker } from '../metalpick'
 import { removeLine, lineStarted } from '../scopebuild'
-import { PatternPic, PatternPick } from '../patternpic'
+import { PatternPic, PatternPick, DirPick } from '../patternpic'
 import { TilePicker } from '../tilepick'
 
 const SURF_STATUS: Record<string, string> = { done: 'Done', working: 'Working', ready: 'Ready', blocked: 'Blocked', waitmat: 'Waiting on material', hold: 'On hold', notstarted: 'Not started', unknown: 'To check' }
@@ -303,7 +303,7 @@ function ScopeLine({ job, room, x, inField }: { job: Job; room: Room; x: Surface
   const problem = ['blocked', 'waitmat', 'hold', 'unknown'].includes(x.state) && (x.reason || x.pending)
   const tone = SURF_TONE[x.state]
   const pct = surfacePct(x)
-  const details = [lay.pattern, x.grout ? `${GROUTS[x.grout]?.name} grout` : '', METHODS[m.key]?.short ? `${METHODS[m.key].short}${m.auto ? ' (suggested)' : ''}` : '', x.height || ''].filter(Boolean)
+  const details = [laidWords(x), x.grout ? `${GROUTS[x.grout]?.name} grout` : '', METHODS[m.key]?.short ? `${METHODS[m.key].short}${m.auto ? ' (suggested)' : ''}` : '', x.height || ''].filter(Boolean)
   return (
     <button onClick={() => s.open({ t: 'surface', jobId: job.id, room: room.name, surface: x.name })} aria-label={`${room.name} · ${x.name}`} className="grid min-h-[2.5rem] w-full grid-cols-[minmax(7rem,11rem)_minmax(0,1fr)_5.5rem] items-center gap-4 border-t border-line-2 px-5 py-1 text-left transition first:border-t-0 row-hover max-sm:grid-cols-[minmax(0,1fr)_4.5rem] max-sm:gap-x-3 max-sm:px-4">
       <span className="min-w-0 text-[0.875rem] font-semibold text-ink max-sm:col-span-1">{x.name}</span>
@@ -313,7 +313,7 @@ function ScopeLine({ job, room, x, inField }: { job: Job; room: Room; x: Surface
           <span className="block truncate text-[0.84375rem] text-ink-2">{t ? <><b className="font-semibold tnum text-ink">{t.tag}</b> {t.name}{t.size ? <span className="text-muted"> · {t.size}</span> : null}</> : takesTile(x.name) ? <span className="text-muted">No tile yet</span> : <span className="text-muted">Not tiled. Goes under the tile</span>}</span>
           {problem
             ? <span className={cn('block truncate text-[0.75rem] font-semibold', tone === 'bad' ? 'text-bad-600' : 'text-ink-2')}>{x.pending ? `${x.pending.co} · waiting on approval` : x.reason}</span>
-            : details.length > 0 && <span className="flex min-w-0 items-center gap-1.5 text-[0.75rem] text-muted">{lay.pattern && <PatternPic pattern={lay.pattern} w={18} />}<span className="truncate">{details.join(' · ')}</span></span>}
+            : details.length > 0 && <span className="flex min-w-0 items-center gap-1.5 text-[0.75rem] text-muted">{lay.pattern && <PatternPic pattern={lay.pattern === 'Stacked' && dirOf(x) === 'vertical' ? 'Vertical stack' : lay.pattern} w={18} />}<span className="min-w-0 break-words">{details.join(' · ')}</span></span>}
         </span>
       </span>
       <span className="text-right max-sm:row-start-1 max-sm:col-start-2">
@@ -363,11 +363,16 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
   const [tile, setTile] = React.useState(x?.tile || '')
   const [grout, setGrout] = React.useState(x?.grout || '')
   const [joint, setJoint] = React.useState(x?.joint || '')
-  const [pattern, setPattern0] = React.useState(() => splitLayout(x?.layout).pattern)
+  /* (Dec 7) the pattern in the office's words, and which way it runs on its own — an older "Vertical stack" is a straight
+     lay, vertical */
+  const patIn = (l?: string) => { const p = splitLayout(l).pattern; return p === 'Vertical stack' ? 'Stacked' : p }
+  const [pattern, setPattern0] = React.useState(() => patIn(x?.layout))
+  const [dir, setDir0] = React.useState<Dir | ''>(() => (x ? dirOf(x) || '' : ''))
   const [start, setStart0] = React.useState(() => findOpt(STARTS, splitLayout(x?.layout).start))
   const [touched, setTouched] = React.useState(false)
   const setPattern = (v: string) => { setPattern0(v); setTouched(true) }
   const setStart = (v: string) => { setStart0(v); setTouched(true) }
+  const setDir = (v: Dir | '') => { setDir0(v); setTouched(true) }
   const [method, setMethod] = React.useState(x?.method || '')
   const [edge, setEdge] = React.useState(x?.edge || '')
   const [height, setHeight] = React.useState(x?.height || '')
@@ -391,7 +396,8 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
   React.useEffect(() => {
     if (firstL.current) { firstL.current = false; return }
     const l = splitLayout(x?.layout)
-    setPattern0(l.pattern)
+    setPattern0(patIn(x?.layout))
+    setDir0(x ? dirOf(x) || '' : '')
     setStart0(findOpt(STARTS, l.start))
     setTouched(false)
   }, [x?.layout])
@@ -402,7 +408,8 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
   const cur = methodOf(room, x)
   const tone = SURF_TONE[x.state]
   const fix = surfaceFix(job, room, x)
-  const layout = joinLayout(pattern, start)
+  /* a straight lay that runs vertical is kept as a vertical stack — the drawing to scale goes by it */
+  const layout = joinLayout(pattern === 'Stacked' && dir === 'vertical' ? 'Vertical stack' : pattern, start)
   const pickTile = (tag: string) => {
     setTile(tag)
     const nt = tileOf(jobId, tag)
@@ -411,7 +418,7 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
   }
   const save = () =>
     saveSurface(jobId, room, surface, {
-      tile, grout, joint, layout: touched ? layout || undefined : x.layout, method: method || x.method || undefined, edge: kind === 'wall' ? edge : x.edge, height: kind === 'wall' ? height : x.height, walls: kind === 'wall' ? walls : x.walls, sf: Math.round(Number(sf.replace(/[^0-9.]/g, ''))) || undefined, notes,
+      tile, grout, joint, layout: touched ? layout || undefined : x.layout, dir: touched ? dir || undefined : x.dir, method: method || x.method || undefined, edge: kind === 'wall' ? edge : x.edge, height: kind === 'wall' ? height : x.height, walls: kind === 'wall' ? walls : x.walls, sf: Math.round(Number(sf.replace(/[^0-9.]/g, ''))) || undefined, notes,
     })
   const tiles = tilesOf(jobId)
   const lock = scopeLock(s, jobId)
@@ -506,7 +513,10 @@ export function SurfaceModal({ jobId, room, surface, level }: { jobId: string; r
         </div>
       </Row>
       <Row label="Pattern">
-        <PatternPick value={pattern} onChange={setPattern} drain={kind === 'shower-floor'} />
+        <PatternPick value={pattern} onChange={setPattern} drain={kind === 'shower-floor'} dir={dir} />
+      </Row>
+      <Row label="Which way">
+        <DirPick value={dir} onChange={setDir} />
       </Row>
       {kind === 'wall' && (
         <Row label="How high">
@@ -583,7 +593,7 @@ function SurfaceSummary({ jobId, room, x, kind, onPick }: { jobId: string; room:
   const edge = edgeWordsOf(x)
   const rows: [string, React.ReactNode][] = [
     ...(grout ? [['Grout', <span key="g" className="inline-flex items-center gap-2"><GroutDot grout={grout} size={14} />{GROUTS[grout]?.name || grout}{joint ? <span className="text-muted">· {joint}</span> : null}</span>] as [string, React.ReactNode]] : []),
-    ...(lay.pattern ? [['Pattern', <span key="p" className="inline-flex items-center gap-2"><PatternPic pattern={lay.pattern} w={26} />{lay.pattern}{lay.start ? <span className="text-muted">· {lay.start}</span> : null}</span>] as [string, React.ReactNode]] : []),
+    ...(laidWords(x) ? [['Pattern', <span key="p" className="inline-flex flex-wrap items-center gap-x-2" data-surface-laid>{lay.pattern && <PatternPic pattern={lay.pattern === 'Stacked' && dirOf(x) === 'vertical' ? 'Vertical stack' : lay.pattern} w={26} />}{laidWords(x)}{lay.start ? <span className="text-muted">· {lay.start}</span> : null}</span>] as [string, React.ReactNode]] : lay.pattern ? [['Pattern', <span key="p" className="inline-flex items-center gap-2">{lay.pattern}{lay.start ? <span className="text-muted">· {lay.start}</span> : null}</span>] as [string, React.ReactNode]] : []),
     ...(high ? [['How high', high] as [string, React.ReactNode]] : []),
     ...(edge ? [['Edges', edge] as [string, React.ReactNode]] : []),
     ...(x.notes ? [['Note', x.notes] as [string, React.ReactNode]] : []),

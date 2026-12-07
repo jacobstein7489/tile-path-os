@@ -2,7 +2,7 @@
  * read: on the scope's lines and in the wall-or-floor window where it's picked. */
 import * as React from 'react'
 import { cn } from '@/tileos/lib/utils'
-import { patternOf, PATTERNS } from './tiles'
+import { patternOf, patternWord, PATTERNS, DIRS, type Dir } from './tiles'
 /** one of the patterns (not a note like “Centered on the tub”) */
 export const isPattern = (p: string) => PATTERNS.includes(patternOf(p))
 
@@ -80,10 +80,11 @@ export function PatternPic({ pattern, w = 30, className, on }: { pattern: string
   )
 }
 
-/** the patterns to pick from, as pictures with their names — tap one; tap it again to take it off */
-export function PatternPick({ value, onChange, drain }: { value: string; onChange: (v: string) => void; /** a shower floor: pitched to the drain too */ drain?: boolean }) {
-  const list = ['Stacked', 'Brick', '⅓ offset', 'Vertical stack', 'Herringbone', 'Chevron', 'Basketweave', 'Diagonal', ...(drain ? ['Pitched to the drain'] : [])]
-  const cur = patternOf(value)
+/** the patterns to pick from, as pictures with their names (the office's words: Straight, Diamond) — tap one; tap it
+ *  again to take it off. Which way it runs is its own pick (DirPick) */
+export function PatternPick({ value, onChange, drain, dir }: { value: string; onChange: (v: string) => void; /** a shower floor: pitched to the drain too */ drain?: boolean; /** which way it runs: a straight lay drawn that way */ dir?: Dir | '' }) {
+  const list = ['Stacked', 'Brick', '⅓ offset', 'Herringbone', 'Chevron', 'Basketweave', 'Diagonal', ...(drain ? ['Pitched to the drain'] : [])]
+  const cur = patternOf(value) === 'Vertical stack' ? 'Stacked' : patternOf(value)
   const extra = cur && !list.includes(cur) ? [cur] : []
   return (
     <div className="grid grid-cols-4 gap-1.5 max-sm:grid-cols-3" role="radiogroup" aria-label="Pattern" data-pattern-pick>
@@ -91,10 +92,22 @@ export function PatternPick({ value, onChange, drain }: { value: string; onChang
         const on = cur === p
         return (
           <button key={p} type="button" role="radio" aria-checked={on} onClick={() => onChange(on ? '' : p)} data-pattern={p} className={cn('flex min-w-0 flex-col items-center gap-1 rounded-lg border px-1 pb-1.5 pt-2 transition', on ? 'border-brand-500 bg-brand-50' : 'border-line bg-white hover:border-[#c9c1b4]')}>
-            <PatternPic pattern={p} w={40} on={on} />
-            <span className={cn('max-w-full break-words text-center text-[0.75rem] leading-tight', on ? 'font-semibold text-brand-700' : 'font-medium text-ink-2')}>{p === 'Vertical stack' ? 'Vertical' : p === 'Pitched to the drain' ? 'To the drain' : p}</span>
+            <PatternPic pattern={p === 'Stacked' && dir === 'vertical' ? 'Vertical stack' : p} w={40} on={on} />
+            <span className={cn('max-w-full break-words text-center text-[0.75rem] leading-tight', on ? 'font-semibold text-brand-700' : 'font-medium text-ink-2')}>{patternWord(p)}</span>
           </button>
         )
+      })}
+    </div>
+  )
+}
+
+/** (Dec 7) which way the tile runs — Vertical or Horizontal, a wall's or a floor's; tap it again to take it off */
+export function DirPick({ value, onChange }: { value: Dir | ''; onChange: (v: Dir | '') => void }) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Which way it runs" data-dir-pick>
+      {DIRS.map((d) => {
+        const on = value === d.key
+        return <button key={d.key} type="button" role="radio" aria-checked={on} onClick={() => onChange(on ? '' : d.key)} data-dir={d.key} className={cn('inline-flex h-9 items-center rounded-full border px-4 text-[0.84375rem] font-medium transition', on ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#c9c1b4]')}>{d.label}</button>
       })}
     </div>
   )

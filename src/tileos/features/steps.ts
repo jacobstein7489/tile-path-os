@@ -215,7 +215,7 @@ export const STEP_DEFAULTS: StepDef[] = [
   { key: 'tile', phase: 'grout', label: 'Tile and grout entered. A picture and the grout for every tile', short: 'Enter tile & grout', owner: 'estimator', after: ['rooms'] },
   { key: 'layouts', phase: 'layouts', label: 'Layouts drawn', short: 'Set layouts', owner: 'office', after: ['design'], custom: true },
   { key: 'level', phase: 'level', label: 'Floor levels. The high and the low point of every floor', short: 'Floor levels', owner: 'yakov', after: ['estimate'] },
-  { key: 'heights', phase: 'site', label: 'Site checked. Power, water, drains, the rough-in, the site ready for us', short: 'Site check', owner: 'yakov', after: ['estimate'] },
+  { key: 'heights', phase: 'site', label: 'Site checked. The heights, power, water, drains, the rough-in, the site ready for us', short: 'Site check', owner: 'yakov', after: ['estimate'] },
   { key: 'fixes', phase: 'site', label: 'What the site check found. Fixed, and checked again on site', short: 'Fix problems', owner: 'ys' },
   { key: 'sheets', phase: 'site', label: 'Room sheets printed and up. Every room’s tiles, grout and layouts', short: 'Hang room sheets', owner: 'yakov', after: ['heights', 'tile', 'layouts'], custom: true },
   { key: 'installer', phase: 'installer', label: 'Installer picked. His PO sent', short: 'Pick installer & send PO', owner: 'ys', after: ['estimate'] },
@@ -257,7 +257,9 @@ const addedAfter = (v: number) => new Set(Object.entries(ADDED).filter(([n]) => 
 const RENAMED = new Set(['Estimate still right after the meeting', 'Estimate check', 'Grout and a picture for every tile', 'Grout and pictures', 'What was decided at the meeting · confirmed', 'Confirm what was decided',
   /* the clearer names (Oct 26): what a saved list still calls them gets the new name */
   'Send installer PO', 'Get the paperwork', 'Enter the paperwork', 'Quantities', 'Underlayment', 'Confirm the scope', 'Tile and grout', 'Layouts', 'Floor heights', 'Fixes', 'Installer PO', 'Show him the job', 'Installer confirmed', 'Tile delivery date', 'Tile delivered', 'Materials delivered',
-  'Floor heights. The high and the low point of every floor', 'Site checked. Wall heights, water, electrical, plumbing', 'Job shown to the installer', 'Installer confirmed. He took the PO and the dates'])
+  'Floor heights. The high and the low point of every floor', 'Site checked. Wall heights, water, electrical, plumbing', 'Job shown to the installer', 'Installer confirmed. He took the PO and the dates',
+  /* (Dec 7) the site check says the heights first */
+  'Site checked. Power, water, drains, the rough-in, the site ready for us'])
 export function companySteps(s: Pick<Store, 'rules'>): StepDef[] {
   const saved = s.rules.steps
   if (!saved?.length) return STEP_DEFAULTS
@@ -477,8 +479,15 @@ function builtIn(s: Store, j: Job, key: string, rec: StepRec): Raw | null {
         if (checks.every((c) => c.received >= c.ordered)) return { state: 'done', note: 'All of it is on site' }
         const run = () => s.open({ t: 'receivetile', jobId: j.id })
         const open = checks.filter((c) => c.received < c.ordered)
-        const eta = isoFromLabel(open.find((c) => c.eta)?.eta)
-        if (checks.some((c) => c.received > 0)) return { state: 'bad', due: eta, note: open.map((c) => `${c.tag} ${c.received} of ${c.ordered} ${c.unit}`).join(' · '), action: { label: 'Check it in', run } }
+        /* when the rest comes: the store's day on it, or the day saved for it */
+        const eta = isoFromLabel(open.find((c) => c.eta)?.eta) || rec.due
+        /* (Dec 7) part of it is here: what's here of each, and the rest on its day — waiting, not a problem. No day for
+           the rest, or it passed: it's up again (did it come?) */
+        if (checks.some((c) => c.received > 0)) {
+          const have = open.map((c) => `${c.tag} ${c.received} of ${c.ordered} ${c.unit}`).join(' · ')
+          if (eta && eta > TODAY) return { state: 'wait', due: eta, note: `Part of it is here · ${have} · the rest ${labelFromIso(eta).replace(/^(Today|Tomorrow)$/, (w) => w.toLowerCase())}`, action: { label: 'Check it in', run } }
+          return { state: 'now', due: eta || TODAY, note: `Part of it is here · ${have}${eta && eta < TODAY ? ` · the rest was due ${labelFromIso(eta)}` : ''}`, action: { label: 'Check it in', run } }
+        }
         if (eta && eta > TODAY) return { state: 'wait', due: eta, note: `Delivery ${labelFromIso(eta)} · ${checks[0].supplier}`, action: { label: 'Check it in', run } }
         return { state: 'now', due: eta || TODAY, note: eta && eta < TODAY ? `Was due ${labelFromIso(eta)}. Did it come?` : 'Being delivered today', action: { label: 'Check it in', run } }
       }
@@ -967,7 +976,7 @@ export function setStepDue(jobId: string, key: string, label: string) {
 }
 
 /** the store ordered the tile: when is it coming. Whoever receives the tile (Who does what) has it on that day. */
-export function markTileOrdered(jobId: string, when: string) {
+export function markTileOrdered(jobId: string, when: string, o: { quiet?: boolean } = {}) {
   const s = S()
   const j = s.jobs[jobId]
   const iso = isoFromLabel(when) || addDays(TODAY, 3)
@@ -979,7 +988,7 @@ export function markTileOrdered(jobId: string, when: string) {
     r.delivered = { ...(r.delivered || {}), due: iso }
     if (st.prep[jobId]) st.prep[jobId].tile = 'no'
     ;(st.hist[jobId] ||= []).unshift({ date: NOW, who: me(), kind: 'material', title: 'Tile ordered by the store', detail: `Delivery ${labelFromIso(iso)}${receiver ? ` · ${PEOPLE[receiver].name} checks it in` : ''}` } as any)
-  }, 'Delivery date saved', { sub: receiver ? `It’s on ${receiver === me() ? 'your' : `${PEOPLE[receiver].short}’s`} list ${day === 'today' ? 'today' : `on ${day}`} to check it in.` : undefined, to: receiver && receiver !== me() ? [{ who: receiver, what: `Check in the tile at ${j?.name} · ${labelFromIso(iso)}` }] : undefined })
+  }, o.quiet ? undefined : 'Delivery date saved', o.quiet ? { undo: false } : { sub: receiver ? `It’s on ${receiver === me() ? 'your' : `${PEOPLE[receiver].short}’s`} list ${day === 'today' ? 'today' : `on ${day}`} to check it in.` : undefined, to: receiver && receiver !== me() ? [{ who: receiver, what: `Check in the tile at ${j?.name} · ${labelFromIso(iso)}` }] : undefined })
 }
 /** the tile came: all of it, or report what's short. All of what the paperwork has is here — and if the paperwork
  *  itself was short of what the rooms need (nobody revised it, or it came before anyone checked), that's said right

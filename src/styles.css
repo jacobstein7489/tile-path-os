@@ -285,6 +285,13 @@ button:disabled { cursor: not-allowed; }
 }
 @media (min-width: 1024px) { [data-even-list] { grid-template-columns: var(--list-lg, var(--list, repeat(var(--n-lg, var(--n, 3)), minmax(0, 1fr)))); } }
 @media (min-width: 1280px) { [data-even-list] { grid-template-columns: var(--list-xl, var(--list-lg, var(--list, repeat(var(--n-xl, var(--n-lg, var(--n, 3))), minmax(0, 1fr))))); } }
+/* Today's part names (Talk to · Go to · Do) pinned on top hand over as the list scrolls: once the next part's name is in
+   the top third of the list, the one pinned above it fades away and its boxes' names go back to their own places — so
+   at the end of a list, where the next part can't scroll all the way up, what you're looking at is never under another
+   part's name */
+[data-board-col] > [data-section-head] { transition: opacity 0.18s ease; }
+[data-board-col][data-pin-off] > [data-section-head] { opacity: 0; pointer-events: none; }
+[data-board-col][data-pin-off] [data-place-head] { position: relative; top: auto; }
 /* phones: anything you type in is 16px, so iOS doesn't zoom the page when a box gets focus */
 @media (max-width: 767.98px) { input:not([type=checkbox]):not([type=radio]):not([type=file]):not([data-keep-size]), textarea:not([data-keep-size]), select { font-size: 16px !important; } }
 /* White is for what you press or type in. A button, a field or a menu written with `bg-white` is true white; every other

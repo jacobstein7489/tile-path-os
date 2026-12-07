@@ -108,8 +108,10 @@ export function metalItem(m: MetalSpec): Item {
 
 /* ---------------- edges on a wall or floor: mitered, metal (which one), bullnose… ---------------- */
 export type EdgeKind = '' | 'mitered' | 'metal' | 'bullnose' | 'pencil' | 'other'
+/** (Dec 7) a mitered edge, in the office's words: cut at 45°, filled with epoxy */
+export const EPOXY_EDGE = '45° with epoxy'
 export const EDGE_KINDS: { key: EdgeKind; label: string }[] = [
-  { key: '', label: 'None' }, { key: 'mitered', label: 'Mitered' }, { key: 'metal', label: 'Metal' }, { key: 'bullnose', label: 'Bullnose' }, { key: 'pencil', label: 'Pencil liner' }, { key: 'other', label: 'Other' },
+  { key: '', label: 'None' }, { key: 'metal', label: 'Metal' }, { key: 'mitered', label: EPOXY_EDGE }, { key: 'bullnose', label: 'Bullnose' }, { key: 'pencil', label: 'Pencil liner' }, { key: 'other', label: 'Other' },
 ]
 export function edgeKind(edge?: string): EdgeKind {
   if (!edge) return ''
@@ -119,11 +121,11 @@ export function edgeKind(edge?: string): EdgeKind {
   if (parseMetal(edge)) return 'metal'
   return 'other'
 }
-/** what the room sheet says: "Mitered", "Metal — Schluter JOLLY · Brushed nickel · 10 mm (3/8″)" */
+/** what the room sheet says: "45° with epoxy", "Metal — Schluter JOLLY · Brushed nickel · 10 mm (3/8″)" */
 export function edgeWords(edge?: string) {
   const k = edgeKind(edge)
   if (k === 'metal') { const m = parseMetal(edge)!; return m.profile ? `Metal · ${metalText(m)}` : `Metal · ${edge}` }
-  if (k === 'mitered') return 'Mitered'
+  if (k === 'mitered') return EPOXY_EDGE
   return edge || ''
 }
 

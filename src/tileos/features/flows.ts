@@ -53,6 +53,8 @@ export function runTaskAction(t: Task) {
   /* a tile found short when it came in: Order more tile, the difference filled in */
   if (kind.startsWith('moretile:')) { const [, tag, q, unit] = kind.split(':'); return s.open({ t: 'moretile', jobId: t.jobId, tags: [tag], qty: { [tag]: Number(q) || 0 }, ...(unit ? { units: { [tag]: unit } } : {}) }) }
   if (kind.startsWith('heights:')) return s.open({ t: 'heights', jobId: kind.slice(8), taskId: t.id })
+  /* a custom stone curb to measure: its room's finish, where the measurements go in */
+  if (kind.startsWith('curb:')) return s.open({ t: 'roomfinish', jobId: t.jobId, room: kind.slice(5) })
   if (kind.startsWith('pay:')) { const [, crew, week] = kind.split(':'); return s.open({ t: 'pay', crew, week }) }
   if (kind === 'crewreport') return s.open({ t: 'crewreport', taskId: t.id })
   if (kind === 'upcoming') return s.open({ t: 'readytobook' })
@@ -746,7 +748,30 @@ function enoughTile(s: Store, jobId: string, tags: string[]): { tag: string; sho
  *  kept with it). Boxes become square feet; each tile is checked in — the GC's tile that Tile OS never saw ordered
  *  too — and checked against what its walls and floors need, with the extra. Short: said right away, and Order more
  *  tile is on the Today of whoever orders the tile, with the difference filled in. */
-export function receiveBoxes(jobId: string, rows: { tag: string; boxes: number; boxSF?: number }[]) {
+/** (Dec 7) how much of a tile is coming, when nothing was ordered through Tile OS (the GC bought it): what its tile
+ *  paperwork has, else what its walls and floors need with the extra for cuts — in square feet, or in boxes when that's
+ *  how it's counted. Not known: 0 */
+function expectedOf(s: Store, jobId: string, tag: string, unit: 'SF' | 'boxes', per?: number): number {
+  const t = s.tiles[jobId]?.[tag]
+  const p = t?.paper
+  const on = (s.rooms[jobId] || []).flatMap((r) => r.surfaces).filter((x) => hasTile(x, tag) && sfFor(jobId, x, tag) > 0)
+  const needSF = on.length ? Math.ceil(on.reduce((n, x) => n + sfFor(jobId, x, tag), 0) * 1.1) : 0
+  if (unit === 'SF') return p?.unit === 'SF' ? p.qty : p?.unit === 'boxes' && per ? Math.round(p.qty * per) : needSF
+  return p?.unit === 'boxes' ? p.qty : p?.unit === 'SF' && per ? Math.ceil(p.qty / per) : needSF && per ? Math.ceil(needSF / per) : 0
+}
+/** a tile's line on what's coming, made when it's first counted (or listed as not here yet) — the GC's tile too */
+function checkRowFor(s: Store, jobId: string, tag: string, per?: number) {
+  const t = s.tiles[jobId]?.[tag]
+  const on = (s.rooms[jobId] || []).flatMap((rm) => rm.surfaces.filter((x) => hasTile(x, tag)).map((x) => `${rm.name} ${x.name.toLowerCase()}`))
+  /* in square feet, unless the paperwork counts it in boxes and a box's size isn't known */
+  const unit: 'SF' | 'boxes' = !per && t?.paper?.unit === 'boxes' ? 'boxes' : 'SF'
+  s.checks.push({ jobId, tag, where: on.join(' · '), unit, measured: 0, wastePct: 0, ordered: expectedOf(s, jobId, tag, unit, per), received: 0, supplier: t?.supplier || '', suppliedBy: t?.suppliedBy || 'GC' })
+  return s.checks[s.checks.length - 1]
+}
+/** the tile came in: how many boxes of each. (Dec 7) Part of it is fine: each tile says how much is here of what's
+ *  coming, and a tile on the list that didn't come yet is kept as not here yet — the delivery stays open until all of
+ *  it is in. waiting: the other tiles on the list (none came of them this time) */
+export function receiveBoxes(jobId: string, rows: { tag: string; boxes: number; boxSF?: number }[], waiting: string[] = []) {
   const got = rows.filter((r) => r.boxes > 0)
   if (!got.length) return
   let short: { tag: string; short: number; unit: string }[] = []
@@ -757,18 +782,20 @@ export function receiveBoxes(jobId: string, rows: { tag: string; boxes: number; 
       if (t && r.boxSF && t.boxSF !== r.boxSF) t.boxSF = r.boxSF
       const per = r.boxSF || t?.boxSF
       let c = s.checks.find((x) => x.jobId === jobId && x.tag === r.tag)
-      if (!c) {
-        /* nothing ordered through Tile OS (the GC bought it): it's here now — that's what's counted */
-        const on = (s.rooms[jobId] || []).flatMap((rm) => rm.surfaces.filter((x) => hasTile(x, r.tag)).map((x) => `${rm.name} ${x.name.toLowerCase()}`))
-        s.checks.push({ jobId, tag: r.tag, where: on.join(' · '), unit: per ? 'SF' : 'boxes', measured: 0, wastePct: 0, ordered: 0, received: 0, supplier: t?.supplier || '', suppliedBy: t?.suppliedBy || 'GC' })
-        c = s.checks[s.checks.length - 1]
-      }
+      /* nothing ordered through Tile OS (the GC bought it): what's coming is what its paperwork has (or its walls and
+         floors need) — what came is counted against it */
+      if (!c) c = checkRowFor(s, jobId, r.tag, per)
       const qty = /box/i.test(c.unit) ? r.boxes : per ? Math.round(r.boxes * per) : 0
       if (!qty) return
       /* more than was on order came (or nothing was): what came is what's ordered */
       if (c.received + qty > c.ordered) c.ordered = c.received + qty
       takeIn(s, jobId, r.tag, qty)
       said.push(`${r.tag}: ${r.boxes} ${r.boxes === 1 ? 'box' : 'boxes'}${per && !/box/i.test(c.unit) ? ` · ${qty.toLocaleString('en-US')} SF` : ''}`)
+    })
+    /* the tiles that didn't come this time: kept as not here yet, when it's known how much is coming */
+    waiting.filter((tag) => !got.some((r) => r.tag === tag) && !s.checks.some((x) => x.jobId === jobId && x.tag === tag)).forEach((tag) => {
+      const c = checkRowFor(s, jobId, tag, s.tiles[jobId]?.[tag]?.boxSF)
+      if (!c.ordered) s.checks.splice(s.checks.indexOf(c), 1)
     })
     short = enoughTile(s, jobId, got.map((r) => r.tag))
   })

@@ -2064,6 +2064,53 @@ const partWords = (part: TgdPart, groups: Group[], n: number) => {
   if (part === 'go') { const k = groups.filter((g) => g.place.key !== 'rounds').length; return k ? `${k} ${k === 1 ? 'place' : 'places'}` : `${n}` }
   return `${n}`
 }
+/** (Dec 7) the part names pinned on top hand over as the list scrolls: the part you're looking at is the last one whose
+ *  name is above the top third of the list. The one pinned on top that isn't it (the end of a list, where the next part
+ *  can't scroll all the way up) fades away, and its boxes' names stop pinning (styles.css: data-pin-off) */
+function usePinHandover(ref: React.RefObject<HTMLDivElement | null>, key: string) {
+  React.useLayoutEffect(() => {
+    const board = ref.current
+    if (!board || typeof window === 'undefined') return
+    let raf = 0
+    const scrollerOf = (el: HTMLElement): HTMLElement | null => {
+      for (let x = el.parentElement; x && x !== document.body && x !== document.documentElement; x = x.parentElement) {
+        if (/(auto|scroll)/.test(getComputedStyle(x).overflowY) && x.scrollHeight > x.clientHeight + 1) return x
+      }
+      return null
+    }
+    const run = () => {
+      raf = 0
+      const cols = Array.from(board.querySelectorAll<HTMLElement>(':scope > [data-board-col]'))
+      const head = cols[0]?.querySelector<HTMLElement>(':scope > [data-section-head]')
+      if (!head) return
+      const sc = scrollerOf(board)
+      const box = sc ? sc.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
+      /* where a part's name pins: the top of what scrolls, and the space above it (the bar on top on a phone) */
+      const pin = box.top + (parseFloat(getComputedStyle(head).top) || 0)
+      const third = pin + (box.bottom - pin) * 0.35
+      let at: HTMLElement | null = null
+      let cur = cols[0]
+      for (const c of cols) {
+        const r = c.getBoundingClientRect()
+        if (r.top < pin - 1 && r.bottom > pin) at = c
+        if (r.top <= third) cur = c
+      }
+      for (const c of cols) {
+        const off = c === at && c !== cur
+        if (c.hasAttribute('data-pin-off') !== off) c.toggleAttribute('data-pin-off', off)
+      }
+    }
+    const on = () => { if (!raf) raf = requestAnimationFrame(run) }
+    run()
+    document.addEventListener('scroll', on, { capture: true, passive: true })
+    window.addEventListener('resize', on)
+    return () => {
+      document.removeEventListener('scroll', on, { capture: true })
+      window.removeEventListener('resize', on)
+      if (raf) cancelAnimationFrame(raf)
+    }
+  }, [ref, key])
+}
 /** Talk to · Go to · Do, one under the other — the same on a computer and a phone: each part's name, then a box for
  *  each person or address (its name on the band, everything for it under it); Do in one box. A part with nothing in
  *  it isn't there */
@@ -2072,8 +2119,10 @@ function TodaySections({ lines, me, on, showOwner }: { lines: Line[]; me: Person
   const cols = boardOf(s, lines, me).filter((c) => c.n > 0)
   /* a box that's one project's (an address, its GC, its client): its lines don't say it again */
   const labelOf = (p: Place) => { const id = p.jobId || (p.talk?.kind === 'gc' || p.talk?.kind === 'client' ? p.talk.jobId : undefined); return id ? s.jobs[id]?.name || '' : p.where || '' }
+  const board = React.useRef<HTMLDivElement>(null)
+  usePinHandover(board, cols.map((c) => `${c.part}${c.n}.${c.groups.length}`).join())
   return (
-    <div data-board>
+    <div ref={board} data-board>
       {cols.map((c) => (
         <section key={c.part} data-board-col={c.part}>
           {/* (Dec 7) its name pinned on top while its cards scroll under it — you always see which part you're in */}

@@ -13,11 +13,13 @@ import { DocHead, DocFoot, docLine, DOC_GREEN, DOC_FONT } from '../docpaper'
 import { detailsOf, strongLine, whereIn } from '../roomdetails'
 import { isWall } from '../heights'
 import { takesTile } from '../steps'
+import { laidWords } from '../tiles'
+import { finishWords } from '../roomfinish'
 import { installerOf } from '../upcoming'
 
 /** what a room says when nothing's written for it yet: each wall and floor, and how high the walls go */
 export function plainLines(room: Room): string[] {
-  return room.surfaces.filter((x) => takesTile(x.name) || x.tile).map((x) => `${x.name}${x.height && isWall(x.name) ? ` · ${x.height.replace(/\s+—\s+/g, ', ').toLowerCase()}` : ''}`)
+  return room.surfaces.filter((x) => takesTile(x.name) || x.tile).map((x) => `${x.name}${x.height && isWall(x.name) ? ` · ${x.height.replace(/\s+—\s+/g, ', ').toLowerCase()}` : ''}${laidWords(x) ? ` · ${laidWords(x).toLowerCase()}` : ''}`)
 }
 
 export function RoomScope({ jobId, innerRef }: { jobId: string; innerRef: React.RefObject<HTMLDivElement | null> }) {
@@ -37,7 +39,9 @@ export function RoomScope({ jobId, innerRef }: { jobId: string; innerRef: React.
             {several && <div className="mt-1 text-[0.6875rem] font-bold uppercase tracking-[0.08em]" style={{ color: DOC_GREEN }} data-room-scope-floor>{g.floor}</div>}
             {g.rooms.map((room) => {
               const { lines: written } = detailsOf(s, jobId, room)
-              const lines = written.length ? written : plainLines(room)
+              const lines0 = written.length ? written : plainLines(room)
+              /* (Dec 7) how the room finishes, after its details — said once */
+              const lines = [...lines0, ...finishWords(room).filter((f) => !lines0.some((l) => l.toLowerCase() === f.toLowerCase()))]
               const tags = Array.from(new Set(room.surfaces.flatMap((x) => tilesOn(x))))
               return (
                 <section key={room.name} style={{ breakInside: 'avoid' }} data-room-scope-room={room.name}>
