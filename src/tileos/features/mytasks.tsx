@@ -58,7 +58,7 @@ import { isGc, isGcWait, isQuestion, toldGc, gcState, gcWhen, gcProblem, gcSoFar
 import { TouchupLine, StrayLine, punchDue } from './touchups'
 import { addTouchups } from './punch'
 import { holdWords } from './common'
-import { tagOfTask, todosOf, touchupsWords, strayTouchups, TOUCH_WORDS } from './todokinds'
+import { tagOfTask, todosOf, touchupsWords, strayTouchups, TOUCH_WORDS, plainTodo } from './todokinds'
 import { touchNext } from './touchnext'
 import { nextOf, doneWord, isCall, isOrder, afterOf } from './nextstep'
 import { catOf, catOfWords, setTaskCat, setTaskUrgent, CAT_ORDER, CAT_LABEL, CAT_ONE, CAT_HINT, CAT_PICK, type Cat } from './cats'
@@ -850,7 +850,8 @@ function TodosRow({ x, showOwner, overdue }: { x: PlateItem; showOwner?: boolean
   const who = (x.who || ts[0]?.owner) as PersonKey
   const l = todosOf(s, job?.id || '', who)
   const done = l.done.length
-  const items = (l.open.length ? l.open : ts).map((t) => t.title.replace(/\.$/, ''))
+  /* (Dec 7) what's folded into this line, in the words they were written in */
+  const items = ts.map((t) => t.title.replace(/\.$/, ''))
   const open = () => s.open({ t: 'todos', jobId: job?.id, who })
   const late = overdue ? lateBy(x.iso) : ''
   return (
@@ -1951,6 +1952,8 @@ function placeOfLine(s: Store, l: Line, me: PersonKey): Place {
     case 'rounds': return { part: 'go', key: 'rounds' }
     case 'meet': return meetPlace(s, x.e)
     case 'trips': { const ids = Array.from(new Set((x.ts || []).map((t) => t.jobId))); return ids.length === 1 ? goPlace(ids[0]) : DO_PLACE }
+    /* (Dec 7) a project's to-dos folded into one line: where its to-dos are */
+    case 'todos': return x.ts?.[0] ? taskPlace(s, x.ts[0], me) : DO_PLACE
     default: return DO_PLACE
   }
 }
@@ -1971,8 +1974,10 @@ export function boardOf(s: Store, lines: Line[], me: PersonKey): { part: TgdPart
     else by.set(p.key, { place: p, lines: [l], red: false, at: 1e6 })
   })
   const groups = Array.from(by.values())
+  const touchIds = new Set(s.punch.map((p) => p.taskId).filter(Boolean) as string[])
   groups.forEach((g) => {
     g.lines = g.lines.map((l, i) => ({ l, i })).sort((a, b) => Number(lineRed(b.l)) - Number(lineRed(a.l)) || lineAt(a.l) - lineAt(b.l) || a.i - b.i).map((x) => x.l)
+    g.lines = foldTodos(g.lines, touchIds)
     g.red = g.lines.some(lineRed)
     g.at = Math.min(...g.lines.map(lineAt))
   })
@@ -1982,6 +1987,32 @@ export function boardOf(s: Store, lines: Line[], me: PersonKey): { part: TgdPart
     if (part === 'go') gs = nextDoor(s, gs)
     return { part, groups: gs, n: gs.reduce((k, g) => k + g.lines.length, 0) }
   })
+}
+/** (Dec 7) a card with many of one person's plain to-dos at one project ("West County: 6"): one line, "6 to-dos" and
+ *  what they are, its list one tap away (tick them there, open any one). What's late or a problem, urgent, or at a set
+ *  time stays a line of its own, on top. Two stay two lines */
+const FOLD_AT = 3
+function foldTodos(lines: Line[], touchIds: Set<string>): Line[] {
+  const keyOf = (l: Line): string | null => {
+    if (l.k !== 'plate' || l.x.kind !== 'task' || !l.x.t || l.x.starred) return null
+    const t = l.x.t
+    if (!t.jobId || !plainTodo(t, touchIds) || lineRed(l) || lineAt(l) !== 1e6) return null
+    return `${l.x.who || t.owner}|${t.jobId}`
+  }
+  const count = new Map<string, Line[]>()
+  lines.forEach((l) => { const k = keyOf(l); if (k) count.set(k, [...(count.get(k) || []), l]) })
+  const done = new Set<string>()
+  const out: Line[] = []
+  lines.forEach((l) => {
+    const k = keyOf(l)
+    const xs = k ? count.get(k)! : []
+    if (!k || xs.length < FOLD_AT) { out.push(l); return }
+    if (done.has(k)) return
+    done.add(k)
+    const f = (xs[0] as Extract<Line, { k: 'plate' }>).x
+    out.push({ k: 'plate', key: `todos:${k}`, x: { key: `todos:${k}`, b: f.b, iso: f.iso, time: null, kind: 'todos', who: f.who || f.t?.owner, ts: xs.map((y) => (y as Extract<Line, { k: 'plate' }>).x.t!) } })
+  })
+  return out
 }
 /** houses on the same street next to each other: each pulled up right after the last one on its street */
 function nextDoor(s: Store, gs: Group[]): Group[] {
@@ -2191,6 +2222,7 @@ export function lineTitle(s: Store, l: Line): string {
     if (x.e) return x.e.title
     if (x.vs?.length) return todoOf(x.vs[0].v)
     if (x.kind === 'checkin') return x.ci ? `Check in with ${PEOPLE[x.ci.who]?.short || 'them'}` : 'Check in'
+    if (x.kind === 'todos') return `${x.ts?.length || 0} to-dos`
     return ({ crew: 'Send the crew list', rounds: 'Visit the jobs', pay: 'Installer pay', bill: 'Progress billing', daily: 'Daily update', dailies: 'Daily updates', trips: 'What to bring to the jobs' } as Record<string, string>)[x.kind] || ''
   } catch { return '' }
 }
@@ -2216,6 +2248,38 @@ export function TodayLines({ lines, me, person, label = '', bare }: { lines: Lin
     </PartOf.Provider></BoardLook.Provider></BigBands.Provider></Viewer.Provider>
   )
 }
+/** (Dec 7) what to take care of first: urgent, then what's late (the longer, the sooner), a problem, then what nobody
+ *  has touched in a week or more — the three most pressing on your Today, each with why */
+export type FirstPick = { key: string; title: string; where: string; why: string; tone: 'bad' | 'warn'; score: number; open: { t: string; [k: string]: unknown } }
+export function firstPicks(s: Store, lines: Line[]): FirstPick[] {
+  const out: FirstPick[] = []
+  const lateOf = (x: PlateItem) => (x.b === 'overdue' && x.iso && x.iso < TODAY ? Math.max(1, daysBetween(x.iso, TODAY)) : 0)
+  const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
+  lines.forEach((l) => {
+    /* yours: a line of its own, or one pinned on top (urgent) — not one you only watch or wait on */
+    const pinned = l.k === 'task' && (l.as === 'pinned' || l.as === 'back')
+    if (l.k !== 'plate' && !pinned) return
+    const x: PlateItem = l.k === 'plate' ? l.x : { key: l.t.id, b: taskBucket(l.t), iso: taskIso(l.t), kind: 'task', t: l.t }
+    const late = lateOf(x)
+    if (x.kind === 'task' && x.t) {
+      const t = x.t
+      const last = isoFromLabel(t.log?.[t.log.length - 1]?.date)
+      const idle = last && last < TODAY ? daysBetween(last, TODAY) : 0
+      const problem = catOf(t) === 'problem'
+      /* what someone marked urgent always comes first */
+      const score = (t.urgent ? 1000 : 0) + (late ? 40 + Math.min(late, 30) * 2 : 0) + (problem ? 30 : 0) + (idle >= 7 ? Math.min(idle, 30) : 0)
+      if (score < 7) return
+      const why = t.urgent ? 'Urgent' : late ? `${days(late)} late` : problem ? 'A problem' : `Not touched in ${days(idle)}`
+      out.push({ key: t.id, title: cleanTitle(t.short || t.title, s.jobs[t.jobId]), where: s.jobs[t.jobId]?.name || '', why, tone: t.urgent || late || problem ? 'bad' : 'warn', score, open: { t: 'task', id: t.id } })
+    } else if (x.kind === 'step' && x.v && x.job) {
+      const bad = x.v.state === 'bad'
+      const score = (late ? 40 + Math.min(late, 30) * 2 : 0) + (bad ? 30 : 0)
+      if (!score) return
+      out.push({ key: `s:${x.job.id}:${x.v.key}`, title: todoOf(x.v), where: x.job.name, why: late ? `${days(late)} late` : 'A problem', tone: 'bad', score, open: { t: 'step', jobId: x.job.id, k: x.v.key } })
+    }
+  })
+  return out.sort((a, b) => b.score - a.score).slice(0, 3)
+}
 /** "Green Tree, 119 Park Place and 10 Park PL" — every one, never cut off */
 const andList = (l: string[]) => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`)
 function DayNum({ n, state }: { n: number; state: 'now' | 'next' | 'done' }) {
@@ -2225,15 +2289,16 @@ function DayNum({ n, state }: { n: number; state: 'now' | 'next' | 'done' }) {
     </span>
   )
 }
-function MyDay({ lines, me }: { lines: Line[]; me: PersonKey }) {
+function MyDay({ lines, urgent = [], me }: { lines: Line[]; /** (Dec 7) what's urgent (on top of Today): first in Start with */ urgent?: Line[]; me: PersonKey }) {
   const s = useStore()
   useCalled((x) => x.n)
   usePicks((x) => x.n)
   const plan = dayPlanOf(s, lines, me)
   const toCall = plan.calls.filter((g) => !plan.called.includes(g.place.key))
   const nCalled = plan.calls.length - toCall.length
-  /* nothing to call and nowhere to go: Today's own parts say the rest */
-  if (!plan.calls.length && !plan.stops.length) return null
+  const picks = firstPicks(s, [...urgent, ...lines])
+  /* nothing to call, nowhere to go, nothing pressing: Today's own parts say the rest */
+  if (!plan.calls.length && !plan.stops.length && !picks.length) return null
   const steps: ('calls' | 'sites' | 'office')[] = [...(plan.calls.length ? ['calls' as const] : []), ...(plan.stops.length ? ['sites' as const] : []), ...(plan.office.length ? ['office' as const] : [])]
   const doneOf = (k: string) => k === 'calls' && !toCall.length
   const now = steps.find((k) => !doneOf(k))
@@ -2252,6 +2317,20 @@ function MyDay({ lines, me }: { lines: Line[]; me: PersonKey }) {
         <span className="text-[0.9375rem] font-medium text-muted">in order</span>
       </h2>
       <div className={cn(GROUP_BOX, 'mt-0')} data-myday-card>
+        {/* (Dec 7) the most pressing first: what's urgent, late, a problem, or sat untouched — tap one to open it */}
+        {picks.length > 0 && (
+          <div className={cn('px-4 pb-2 pt-3 max-sm:px-3.5', steps.length > 0 && 'border-b border-line-2')} data-myday-first>
+            <div className="flex flex-wrap items-baseline gap-x-2"><span className="text-[1rem] font-semibold text-ink">Start with</span><span className="text-[0.9375rem] text-muted">the most pressing</span></div>
+            <div className="mt-1 flex flex-col">
+              {picks.map((p) => (
+                <button key={p.key} type="button" onClick={() => { touchedList(); s.open(p.open as Parameters<typeof s.open>[0]) }} className="-mx-2 flex min-w-0 items-start gap-3 rounded-lg px-2 py-1.5 text-left transition hover:bg-wash/60" data-myday-pick={p.key}>
+                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug text-ink">{p.title}{p.where && <span className="text-muted"> · {p.where}</span>}</span>
+                  <span className={cn('shrink-0 pt-px text-[0.8125rem] font-medium', p.tone === 'bad' ? 'text-bad-600' : 'text-warn-700')} data-myday-why>{p.why}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {steps.map((k, i) => {
           if (k === 'calls') return (
             <div key={k} className={cn('grid grid-cols-[1.75rem_minmax(0,1fr)] items-start gap-x-3 gap-y-3 px-4 py-3.5 max-sm:px-3.5 sm:grid-cols-[1.75rem_minmax(0,1fr)_auto] sm:items-center', i > 0 && 'border-t border-line-2')} data-myday-row="calls">
@@ -3089,7 +3168,7 @@ export function MyTasksPage() {
         {/* (Dec 4) how the day is going: done, a bar that fills, to go */}
         {mineToday && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
         {/* (Dec 7) Your day, in order: the calls, the job sites, the office */}
-        {mineToday && !lists[0].person && !picked && <Safe name="Your day"><MyDay lines={parts.find((p) => p.key === 'today')?.lines || []} me={me} /></Safe>}
+        {mineToday && !lists[0].person && !picked && <Safe name="Your day"><MyDay lines={parts.find((p) => p.key === 'today')?.lines || []} urgent={parts.find((p) => p.key === 'urgent')?.lines || []} me={me} /></Safe>}
         {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}
         {view === 'done' && !multi && !q && <DoneWeek role={role} person={lists[0].person} job={job} />}
         {/* the names of the columns (tap one to sort by it) — over the boxes' own columns */}
