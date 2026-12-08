@@ -988,17 +988,28 @@ function ReviewRow({ x }: { x: PlateItem }) {
   const who = x.who
   if (!who || !x.rv) return null
   const name = PEOPLE[who]?.short || 'their'
+  /* the same count as its window */
+  const lines = reviewLines(s, who)
+  const late = lines.filter((l) => l.k === 'plate' && l.x.b === 'overdue').length
   return (
     <TodoRow
       rowId={x.key}
       onClick={() => s.open({ t: 'review', who })}
       title={`Review ${name}’s to-dos`}
-      project={`${x.rv.n} on ${name}’s Today`}
+      project={`${lines.length} on ${name}’s Today`}
       owner={who}
-      when={x.rv.late ? `${x.rv.late} late` : undefined}
+      when={late ? `${late} late` : undefined}
       whenTone="bad"
     />
   )
+}
+/** (Dec 8) someone's Today, as they see it — what's urgent, then the day (what's late first): the lines of "Review
+ *  Yaakov's to-dos" and its count */
+export function reviewLines(s: Store, who: PersonKey): Line[] {
+  return partsOf(s, roleOfPerson(s, who), who, 'today', 'all')
+    .filter((p) => p.key === 'urgent' || p.key === 'today')
+    .flatMap((p) => p.lines)
+    .filter((l) => !(l.k === 'plate' && l.x.kind === 'review'))
 }
 
 /** the crew list on Today until it's sent — something to do today: send tomorrow's (after 3 in the afternoon), or

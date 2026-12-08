@@ -6,9 +6,10 @@ import { BellRing, Check, UserRoundCheck } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
+import { Avatar } from '@/tileos/components/ui/core'
 import { TODAY } from '@/tileos/lib/today'
 import { ListHead, WinTile } from './winhead'
-import { partsOf, roleOfPerson, TodayLines, type Line } from './mytasks'
+import { reviewLines, TodayLines, type Line } from './mytasks'
 import { lateNow, recordCheckIn } from './teamreport'
 import { remind } from './late'
 import { ignoreKey, reviewIgnore } from './ignore'
@@ -21,10 +22,7 @@ export function ReviewModal({ who, level }: { who: PersonKey; level: number }) {
   const me = meOf(s.role)
   const name = PEOPLE[who]?.short || 'Them'
   /* their Today, as they see it: what's urgent, then the day (what's late first) */
-  const lines: Line[] = partsOf(s, roleOfPerson(s, who), who, 'today', 'all')
-    .filter((p) => p.key === 'urgent' || p.key === 'today')
-    .flatMap((p) => p.lines)
-    .filter((l) => !(l.k === 'plate' && l.x.kind === 'review'))
+  const lines: Line[] = reviewLines(s, who)
   const lateN = lines.filter(isLate).length
   const late = lateNow(s, who)
   const done = (how: 'reviewed' | 'remind') => {
@@ -42,7 +40,7 @@ export function ReviewModal({ who, level }: { who: PersonKey; level: number }) {
       side
       onClose={s.close}
       title={`${name}’s to-dos`}
-      header={<ListHead kind={{ icon: <UserRoundCheck />, label: 'Review' }} title={`${name}’s to-dos`} who={who} me={me} when="Today"
+      header={<ListHead kind={{ icon: <UserRoundCheck />, label: 'Review' }} title={`${name}’s to-dos`} place={<span className="inline-flex items-center gap-1.5"><Avatar who={who} size={18} />{PEOPLE[who]?.name || name}</span>}
         status={lines.length ? `${lines.length} on ${name}’s Today${lateN ? ` · ${lateN} late` : ''}` : `Nothing on ${name}’s Today`} statusTone={lateN ? 'late' : 'quiet'} attrs={{ 'data-review-head': who }}
         actions={
           <>
