@@ -3,7 +3,7 @@
  * Where it stands is how far along the part it's in is — never one thing out of many, never whose turn (it's often a
  * few things, and a few people). Its problems are counted next to it, in red — red only for a problem. */
 import * as React from 'react'
-import { Plus, Wrench, CircleCheckBig, Building2, HardHat, ClipboardList, Sparkles, PauseCircle, Layers, Hourglass } from 'lucide-react'
+import { Plus, Wrench, CircleCheckBig, Building2, HardHat, ClipboardList, Sparkles, PauseCircle, Layers, Hourglass, Send } from 'lucide-react'
 import { useStore, addHist, newTask, NOW, meOf, type Store } from '@/tileos/store'
 import { Button, Avatar, TextInput, Field, Chip, Segmented } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
@@ -122,6 +122,8 @@ export function ProjectsPage() {
             <Filter icon={<HardHat />} label="Installer" value={crew} options={CREWS.map((c) => ({ key: c, label: PEOPLE[c].name }))} onChange={setCrew} />
             <ClearFilters show={client !== 'all' || crew !== 'all' || att !== 'all' || !!q} onClear={() => { setClient('all'); setCrew('all'); setAtt('all'); setQ('') }} />
             {/* on a phone the search on top finds a project — the filters fit on one line, nothing slides sideways */}
+            {/* (Dec 8) the touch-ups of a few projects to one person (a repair man for some houses), then his list to send */}
+            {view === 'touchups' && ['owner', 'pm', 'office', 'site'].includes(s.role) && <Button size="sm" icon={<Send />} onClick={() => s.open({ t: 'handtouch' })} data-projects-hand>Give touch-ups to someone</Button>}
             <ToolbarSearch value={q} onChange={setQ} placeholder="Search projects" className="max-md:hidden" />
             <SortMenu sort={sorter.sort} set={sorter.set} cols={PROJECT_SORT} className="max-md:ml-auto" />
           </div>

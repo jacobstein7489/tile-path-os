@@ -392,7 +392,8 @@ export async function crewMorningMail(tz = "America/New_York"): Promise<{ sent: 
   /* to the same people as the evening's (Settings → Automations → Crew list) */
   const picked: string[] | undefined = Array.isArray(rules.crewMail?.to) ? rules.crewMail.to : undefined;
   const people = picked || team.filter((m) => m.status !== "off" && !NOT_TO.includes(String(m.role))).map((m) => m.key);
-  const to = mails(people.map((k) => team.find((m) => m.key === k)?.email));
+  /* (Dec 8) and any other address added there */
+  const to = mails([...people.map((k) => team.find((m) => m.key === k)?.email), ...(Array.isArray(rules.crewMail?.extra) ? rules.crewMail.extra : [])]);
   if (!to.length) return { sent: false, why: "nobody to send it to" };
   /* from the company's address (Settings → Email), else whoever sent the list */
   const mail = rules.email || {};

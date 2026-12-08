@@ -35,6 +35,23 @@ export interface Item {
   /** a real product photo — from the supplier's catalog, or added by hand */
   photo?: string
 }
+/** (Dec 8) the standard marble saddles, to put on a PO: Standard (beveled on both sides) and Hollywood (beveled on one
+ *  side, down to a lower floor), each in the usual sizes — 36″ long for a door (2″ to 6″ wide), 48″ and 60″ for a wide
+ *  opening or a shower. White Carrara, ⅝″. What they cost starts from the saddle already on the list (a 4 × 36 is $28),
+ *  by its size — change it on Items */
+export const SADDLE_SIZES: [number, number][] = [[2, 36], [3, 36], [4, 36], [5, 36], [6, 36], [4, 48], [6, 48], [4, 60], [6, 60]]
+export const SADDLES: Item[] = (['Standard', 'Hollywood'] as const).flatMap((kind) => SADDLE_SIZES.map(([w, l]): Item => ({
+  id: `m-saddle-${kind === 'Standard' ? 'std' : 'hw'}-${w}x${l}`,
+  name: `Marble saddle · ${kind} · ${w} × ${l}`,
+  product: `${kind} saddle`,
+  cat: 'trim', pic: 'sheet', tint: '#d9d6cf',
+  pack: '⅝ in · white Carrara',
+  type: 'material', unit: 'pc',
+  cost: Math.round(28 * ((w * l) / (4 * 36)) * (kind === 'Hollywood' ? 1.15 : 1)),
+  price: Math.round(42 * ((w * l) / (4 * 36)) * (kind === 'Hollywood' ? 1.15 : 1)),
+  /* (not one the takeoff orders by itself: picked for a PO by hand) */
+  vendor: 'Best Tile', qb: 'Materials:Saddle',
+})))
 export type PicKind = 'bag' | 'pail' | 'roll' | 'sheet' | 'box' | 'trim' | 'tube' | 'jug' | 'kit'
 export type MatCat = 'mortar' | 'grout' | 'waterproofing' | 'membrane' | 'board' | 'prep' | 'trim' | 'supplies' | 'care'
 export const MAT_CAT: Record<MatCat, { label: string; color: string }> = {
@@ -130,6 +147,8 @@ export const ITEMS0: Item[] = [
   { id: 'm-quadec', name: 'Schluter QUADEC · brushed nickel 1/2″ · 8 ft', brand: 'Schluter', product: 'QUADEC', cat: 'trim', pic: 'trim', tint: '#aeb4bb', pack: '8 ft · brushed nickel · ½″', type: 'material', unit: 'pc', price: 58, cost: 44, vendor: 'Metal Works Inc.', qb: 'Materials:QUADEC nickel' },
   { id: 'm-nosing', name: 'Stair nosing · 8 ft', brand: 'Schluter', product: 'TREP-FL', cat: 'trim', pic: 'trim', tint: '#a4abb3', pack: '8 ft · aluminum', type: 'material', unit: 'pc', price: 68, cost: 50, vendor: 'Metal Works Inc.', qb: 'Materials:Stair nosing' },
   { id: 'm-saddle', name: 'Marble saddle · 36 × 4', product: 'Carrara saddle', cat: 'trim', pic: 'sheet', tint: '#d9d6cf', pack: '36 × 4 × ⅝ in', type: 'material', unit: 'pc', price: 42, cost: 28, vendor: 'Best Tile', qb: 'Materials:Saddle', usedFor: 'Doorways' },
+  /* (Dec 8) the standard saddles: Standard and Hollywood, the usual sizes */
+  ...SADDLES,
   { id: 'm-spacers', name: 'Spacers 1/16″ · bag of 500', brand: 'QEP', product: 'Spacers', cat: 'supplies', pic: 'box', tint: '#4f5a68', pack: 'Bag of 500 · 1/16″', type: 'material', unit: 'bag', price: 9, cost: 6, vendor: 'Infinity', qb: 'Materials:Spacers' },
   { id: 'm-wedges', name: 'Leveling wedges · bag of 100', brand: 'Raimondi', product: 'Leveling wedges', cat: 'supplies', pic: 'box', tint: '#e8792f', pack: 'Bag of 100 · reusable', type: 'material', unit: 'bag', price: 28, cost: 20, vendor: 'Infinity', qb: 'Materials:Wedges' },
   { id: 'm-sponges', name: 'Grout sponges · 12 pack', brand: 'QEP', product: 'Hydro sponges', cat: 'supplies', pic: 'box', tint: '#d9a441', pack: '12 pack', type: 'material', unit: 'pack', price: 22, cost: 15, vendor: 'Infinity', qb: 'Materials:Sponges' },

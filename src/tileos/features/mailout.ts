@@ -288,7 +288,7 @@ export function crewMailPeople(s: Pick<Store, 'rules' | 'team'>): PersonKey[] {
   return s.team.filter((m) => m.status !== 'off' && !NOT_TO.includes(m.role as string) && PEOPLE[m.key as PersonKey]).map((m) => m.key as PersonKey)
 }
 /** their emails (a person with no email on the team isn't on it — the window says so) */
-export const crewMailTo = (s: Pick<Store, 'rules' | 'team'>) => clean(crewMailPeople(s).map((p) => s.team.find((m) => m.key === p)?.email))
+export const crewMailTo = (s: Pick<Store, 'rules' | 'team'>) => clean([...crewMailPeople(s).map((p) => s.team.find((m) => m.key === p)?.email), ...(s.rules.crewMail?.extra || [])])
 /** the email, word for word (lib/crewmail — the same words the server uses for that morning's, by itself) */
 export function crewMailWords(s: Store, rows: CrewLine[], day: string): { subject: string; html: string; text: string } {
   return crewMailCompose({ jobs: s.jobs, punch: s.punch, nameOf: (k) => PEOPLE[k as PersonKey]?.name, shortOf: (k) => PEOPLE[k as PersonKey]?.short, faceOf: (k) => faceColors(PEOPLE[k as PersonKey]), by: PEOPLE[meOf(s.role)]?.name || 'the site manager', site: PUBLISHED }, rows, day)

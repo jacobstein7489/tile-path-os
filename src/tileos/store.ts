@@ -10,7 +10,7 @@ import { roleDef, PEOPLE, fmtMoney, TEAM0, ROLES, ACCESS, applyTeam, moveLogins,
 import { JOBS0, PRICING0, ROOMS, LOST0, CUSTOMERS, CUSTOMERS0, TILES, JOB_TILES, GROUTS, historyFor, roomPct, jobPct, hasSF, type Pricing, type Room, type HistEntry, type Tile, type Grout, type FileRec } from '@/tileos/data/jobs'
 import { DIARY0, IPOS0, type DiaryEntry, type IPO } from '@/tileos/data/field'
 import { PREP0, NOTES0, type Prep, type Note } from '@/tileos/data/upcoming'
-import { ITEMS0, RETIRED_MATS, type Item } from '@/tileos/data/items'
+import { ITEMS0, RETIRED_MATS, SADDLES, type Item } from '@/tileos/data/items'
 import { QB_ITEMS, QB_SURFACE_ITEMS } from '@/tileos/data/qbitems'
 import { PRICING_ESTIMATES, approvedEstimates, type Estimate } from '@/tileos/data/estimates'
 import { DESIGNERS0, SUPPLIERS0, type Designer, type SupplierInfo } from '@/tileos/data/directory'
@@ -72,7 +72,9 @@ export interface Rules {
    *  updates, Visit the jobs, installer pay, billing, invoice reminders */
   autoWho?: Record<string, PersonKey>
   /** the crew list, emailed when it's sent: to these people (none set: everyone on the team but estimating), or off */
-  crewMail?: { off?: boolean; to?: PersonKey[] }
+  crewMail?: { off?: boolean; to?: PersonKey[]; /** (Dec 8) more addresses — anyone's, not only the team's */ extra?: string[] }
+  /** (Dec 8) the standard saddles were put on the items (once: taken off after, they stay off) */
+  saddlesIn?: boolean
   /** who does each estimate step by default — new estimates start with these people */
   estTeam?: EstTeam
   /** who does each estimate step, one or more people (the first leads) — the standard steps and the company's own;
@@ -413,6 +415,13 @@ function sameTodos(s: Data): { keep: string; gone: string; title: string }[] {
   })
   return r.merged
 }
+/** (Dec 8) the standard saddles (Standard and Hollywood, the usual sizes) on the company's items — once: what's taken
+ *  off or changed after that stays the company's own */
+function addSaddles(s: Data) {
+  if (!s.items?.length || s.items.some((i) => /^m-saddle-(std|hw)-/.test(i.id)) || s.rules?.saddlesIn) return
+  s.items = [...s.items, ...SADDLES.filter((x) => !s.items.some((i) => i.id === x.id))]
+  if (s.rules) s.rules.saddlesIn = true
+}
 /** the prefab shower pieces (niches, benches, curbs, trays, drains) were never bought: off the items, unless something uses one */
 function retireMats(s: Data) {
   if (!s.items?.some((i) => RETIRED_MATS.includes(i.id))) return
@@ -591,6 +600,7 @@ export const useStore = create<Store>()(
         ensureTiles(s)
         healPunchDays(s)
         retireMats(s)
+        addSaddles(s)
         syncPct(s)
         starsToUrgent(s)
         sameTodos(s)

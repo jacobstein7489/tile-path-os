@@ -3,7 +3,7 @@
  * words for WhatsApp; he's asked to say when each will be done. For someone on the team: what they still have to do by
  * a day, and what they've done since — in their Inbox, kept up to date. Copy: the same list in words */
 import * as React from 'react'
-import { Check, Copy, Send } from 'lucide-react'
+import { Check, Copy, Plus, Send } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button } from '@/tileos/components/ui/core'
@@ -23,9 +23,12 @@ import { takesTile } from './steps'
 export type SubLine = { key: string; what: string; when?: string; late?: boolean; open: { t: string; [k: string]: unknown } }
 export type SubJob = { jobId: string; name: string; finish?: string; lines: SubLine[] }
 const ACTIVE = ['scheduled', 'installation', 'punch']
-/** his projects (he's their installer, or a touch-up is his), each with what's still open there */
+/** a touch-up still to fix (not fixed and waiting to be checked, not checked) */
+const toFix = (p: { status: string }) => p.status === 'open' || p.status === 'working'
+/** his projects (he's their installer, or a touch-up there is his — on any project: given to him from a few houses),
+ *  each with what's still open there */
 export function subListOf(s: Store, who: PersonKey): SubJob[] {
-  const jobs = Object.values(s.jobs).filter((j) => ACTIVE.includes(j.stage) && !j.hold && (installerOf(s, j) === who || j.crew === who || s.punch.some((p) => p.jobId === j.id && p.owner === who && p.status !== 'verified')))
+  const jobs = Object.values(s.jobs).filter((j) => (ACTIVE.includes(j.stage) && !j.hold && (installerOf(s, j) === who || j.crew === who)) || s.punch.some((p) => p.jobId === j.id && p.owner === who && toFix(p)))
   return jobs.map((j) => {
     const lines: SubLine[] = []
     /* the rooms not finished yet: what's left in each (its walls and floors) */
@@ -38,7 +41,7 @@ export function subListOf(s: Store, who: PersonKey): SubJob[] {
       })
     }
     /* the touch-ups that are his (or nobody's yet, on his project) */
-    s.punch.filter((p) => p.jobId === j.id && p.status !== 'verified' && (p.owner === who || (!p.owner && (installerOf(s, j) === who || j.crew === who)))).forEach((p) => {
+    s.punch.filter((p) => p.jobId === j.id && toFix(p) && (p.owner === who || (!p.owner && (installerOf(s, j) === who || j.crew === who)))).forEach((p) => {
       const d = punchDue(p)
       lines.push({ key: `p:${p.id}`, what: `Touch-up: ${p.text}${p.where ? ` (${p.where})` : ''}`, when: d?.text, late: d?.late, open: p.taskId ? { t: 'task', id: p.taskId } : { t: 'job', id: j.id } })
     })
@@ -235,6 +238,12 @@ function SubListModal({ who, level }: { who: PersonKey; level: number }) {
           </section>
         ))}
         {!jobs.length && <div className="flex items-center gap-2 rounded-xl bg-wash px-4 py-3 text-[0.9375rem] text-ok-700"><Check className="h-4 w-4" />Nothing open on {name}’s projects.</div>}
+        {/* (Dec 8) more for him: touch-ups from other projects (a few houses' repairs) */}
+        {['owner', 'pm', 'office', 'site'].includes(s.role) && (
+          <button type="button" onClick={() => s.open({ t: 'handtouch', who, back: true })} className="flex min-h-[2.75rem] w-full items-center gap-2.5 rounded-xl border border-dashed border-[#d2cbc0] px-4 text-left text-[0.9375rem] font-medium text-brand-700 transition hover:bg-brand-50/50" data-sendlist-give>
+            <Plus className="h-4 w-4 shrink-0" />Give {name} touch-ups from other projects
+          </button>
+        )}
       </div>
     </Modal>
   )

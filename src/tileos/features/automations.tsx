@@ -5,7 +5,7 @@
 import * as React from 'react'
 import { Repeat, AlarmClock, ClipboardList, HandCoins, BadgeCheck, PhoneCall, ListChecks, Receipt, Mail, Truck, Plus, Trash2, Building2, ChevronDown, Clock3, HardHat, MapPinned } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
-import { Avatar, Button, CardHeader, IconCircle } from '@/tileos/components/ui/core'
+import { Avatar, Button, CardHeader, IconCircle, TextInput } from '@/tileos/components/ui/core'
 import { Card } from '@/tileos/components/ui/page'
 import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
 import { SuggestInput } from '@/tileos/components/ui/suggest'
@@ -320,6 +320,19 @@ function CrewMailSettings() {
   const team = s.team.filter((m) => m.status !== 'off' && m.role !== 'crew' && m.role !== 'client' && PEOPLE[m.key as PersonKey]).map((m) => ({ key: m.key as PersonKey, email: m.email || '' }))
   const [busy, setBusy] = React.useState(false)
   const toggle = (p: PersonKey) => s.commit((st) => { const cur = crewMailPeople(st); st.rules.crewMail = { ...(st.rules.crewMail || {}), to: cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p] } }, undefined, { undo: false })
+  /* (Dec 8) any other address — someone who isn't on the team (the owner's other email, a partner) */
+  const extra = s.rules.crewMail?.extra || []
+  const [more, setMore] = React.useState('')
+  const okMail = (x: string) => /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(x.trim())
+  const addMore = () => {
+    const v = more.trim().toLowerCase()
+    if (!okMail(v)) { showPop({ title: 'That isn’t an email address', tone: 'warn' }); return }
+    if (!extra.includes(v)) s.commit((st) => { st.rules.crewMail = { ...(st.rules.crewMail || {}), extra: [...(st.rules.crewMail?.extra || []), v] } }, `Added ${v}`, { undo: false })
+    setMore('')
+  }
+  const dropMore = (v: string) => s.commit((st) => { st.rules.crewMail = { ...(st.rules.crewMail || {}), extra: (st.rules.crewMail?.extra || []).filter((x) => x !== v) } }, undefined, { undo: false })
+  /* where it goes, in addresses: every one, said plainly */
+  const goes = Array.from(new Set([...picked.map((p) => team.find((m) => m.key === p)?.email || '').filter(Boolean), ...extra]))
   const setOff = (v: boolean) => s.commit((st) => { st.rules.crewMail = { ...(st.rules.crewMail || {}), off: v } }, v ? 'Not emailed' : 'Emailed when it’s sent')
   /* what it looks like: tomorrow's list as it stands now */
   const day = nextWorkDay(TODAY)
@@ -347,7 +360,21 @@ function CrewMailSettings() {
               </button>
             )
           })}
+          {/* (Dec 8) the other addresses: one tap takes it off */}
+          {extra.map((v) => (
+            <span key={v} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-brand-300 bg-brand-50 pl-3 pr-1 text-[0.875rem] font-medium text-ink" data-crew-mail-extra={v}>
+              {v}
+              <button type="button" disabled={off} onClick={() => dropMore(v)} aria-label={`Take ${v} off`} className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted transition hover:bg-white hover:text-ink">×</button>
+            </span>
+          ))}
         </div>
+        {/* (Dec 8) another address, anyone's */}
+        <form className={cn('mt-2 flex max-w-[26rem] gap-2', off && 'opacity-50')} onSubmit={(e) => { e.preventDefault(); addMore() }}>
+          <TextInput type="email" disabled={off} value={more} onChange={(e) => setMore(e.target.value)} placeholder="Add another email address" aria-label="Add another email address" className="h-9" data-crew-mail-add />
+          <Button size="sm" type="submit" disabled={off || !more.trim()}>Add</Button>
+        </form>
+        {/* who it goes to, in addresses */}
+        {!off && <div className="mt-2 text-[0.8125rem] leading-snug text-muted" data-crew-mail-goes>{goes.length ? <>Goes to: <span className="text-ink-2">{goes.join(', ')}</span></> : 'Nobody with an email picked yet.'}</div>}
       </div>
       <AutoLabel>The email</AutoLabel>
       <div>

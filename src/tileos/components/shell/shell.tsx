@@ -134,8 +134,8 @@ export function Sidebar() {
   const badge = useBadges()
   const active = activeNav(route.page)
 
-  /* (Dec 8) Cobblestone's deep green: light words, the one you're on a soft light pill, what's under the pointer plain to
-     see — the menu set apart from the page, the pages themselves calm */
+  /* quiet, a step under the page's ground: ink words, the one you're on a white pill with its mark in the brand blue, and
+     what's under the pointer plain to see (it lifts to paper). (Dec 8) Tried in Cobblestone green: back to this */
   const Item = ({ k, label, icon: Icon, n }: { k: string; label: string; icon: React.ElementType; n?: number }) => {
     const on = active === k
     return (
@@ -146,32 +146,32 @@ export function Sidebar() {
         className={cn(
           /* easy to read and to hit: a bit bigger than the page's small print (a short screen keeps them snug) */
           'group flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[0.5rem] px-2.5 text-[0.9375rem] transition-colors [@media(max-height:47.5rem)]:h-8 [@media(max-height:47.5rem)]:text-[0.875rem]',
-          on ? 'bg-white/[0.14] font-semibold text-white' : 'font-medium text-white/75 hover:bg-white/[0.07] hover:text-white',
+          on ? 'bg-pure font-semibold text-ink shadow-xs' : 'font-medium text-ink-2 hover:bg-wash-2 hover:text-ink',
         )}
       >
-        <Icon className={cn('h-[1.125rem] w-[1.125rem] shrink-0', on ? 'text-[#b9e2cc]' : 'text-white/55 group-hover:text-white/80')} strokeWidth={1.9} />
+        <Icon className={cn('h-[1.125rem] w-[1.125rem] shrink-0', on ? 'text-brand-600' : 'text-[#7b766b] group-hover:text-ink-2')} strokeWidth={1.9} />
         <span className="flex-1 truncate text-left">{label}</span>
         {/* how many: what's due today in a small blue pill, what's new in the inbox in red; the rest a plain number */}
         {!!n && (k === 'inbox' || k === 'today'
-          ? <span className={cn('inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full px-1.5 text-[0.6875rem] font-bold tnum leading-none', 'bg-white text-[#1d3a30]')} data-menu-count>{n}</span>
-          : <span className={cn('text-[0.78125rem] font-semibold tnum', on ? 'text-white' : 'text-white/55')}>{n}</span>)}
+          ? <span className={cn('inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full px-1.5 text-[0.6875rem] font-bold tnum leading-none text-white', 'bg-brand-600')} data-menu-count>{n}</span>
+          : <span className={cn('text-[0.78125rem] font-semibold tnum', on ? 'text-ink' : 'text-muted')}>{n}</span>)}
       </button>
     )
   }
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 flex w-[var(--menu-w)] flex-col bg-[#1d3a30] max-lg:hidden" data-side-menu>
+    <aside className="fixed inset-y-0 left-0 z-30 flex w-[var(--menu-w)] flex-col border-r border-line bg-side max-lg:hidden" data-side-menu>
       <button onClick={() => go(homeOf(role))} className="flex shrink-0 items-center gap-2.5 px-4 pb-4 pt-[1.125rem] text-left">
-        <Logo size={28} dark />
+        <Logo size={28} />
         <span className="min-w-0 leading-[1.1]">
-          <span className="font-display block truncate text-[1rem] font-semibold tracking-[-0.01em] text-white">Cobblestone</span>
-          <span className="mt-0.5 block truncate text-[0.75rem] font-medium text-white/60">Tile OS</span>
+          <span className="font-display block truncate text-[1rem] font-semibold tracking-[-0.01em] text-ink">Cobblestone</span>
+          <span className="mt-0.5 block truncate text-[0.75rem] font-medium text-muted">Tile OS</span>
         </span>
       </button>
       <div className="shrink-0 px-3">
         <NewMenu
           trigger={
-            <button aria-label="New" className="flex h-10 w-full items-center justify-center gap-2 rounded-[0.625rem] bg-white px-3 text-[0.9375rem] font-semibold text-[#1d3a30] shadow-[0_1px_2px_rgba(0,0,0,.18)] transition-colors hover:bg-[#eef5f1]">
+            <button aria-label="New" className="flex h-10 w-full items-center justify-center gap-2 rounded-[0.625rem] bg-brand-600 px-3 text-[0.9375rem] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_1px_2px_rgba(38,80,207,.28)] transition-colors hover:bg-brand-700">
               <Plus className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.4} />
               New
             </button>
@@ -183,7 +183,7 @@ export function Sidebar() {
           const keys = g.keys.filter((k) => keysFor.includes(k))
           if (!keys.length) return null
           return (
-            <div key={g.label || 'top'} className={cn(g.label && 'mt-3 border-t border-white/10 pt-3 [@media(max-height:47.5rem)]:mt-2 [@media(max-height:47.5rem)]:pt-2')} role="group" aria-label={g.label || undefined}>
+            <div key={g.label || 'top'} className={cn(g.label && 'mt-3 border-t border-line pt-3 [@media(max-height:47.5rem)]:mt-2 [@media(max-height:47.5rem)]:pt-2')} role="group" aria-label={g.label || undefined}>
               <div className="flex flex-col gap-[0.1875rem]">
                 {keys.map((k) => <Item key={k} k={k} label={NAV[k].label} icon={NAV[k].icon} n={badge(k)} />)}
               </div>
@@ -533,6 +533,8 @@ export function CommandPalette() {
                   {[
                     { l: 'Log what happened', k: 'record log update event site issue', f: () => open({ t: 'new' }) },
                     ...(role !== 'accounting' ? [{ l: 'New project', k: 'new project create job won price request bid estimate', f: () => open({ t: 'newreq' }) }, { l: 'Touch-ups or punch list', k: 'punch touch up list repair', f: () => open({ t: 'punchnew' }) }] : []),
+                    /* (Dec 8) a few projects' touch-ups to one person (a repair man for some houses), then his list to send */
+                    ...(['owner', 'pm', 'office', 'site'].includes(role) ? [{ l: 'Give touch-ups to someone', k: 'punch touch up repairs give assign send installer repair man houses', f: () => open({ t: 'handtouch' }) }] : []),
                     { l: 'Go to Billing', k: 'billing money invoice payment deposit', f: () => go({ page: 'money' }) },
                     ...(role !== 'accounting' ? [{ l: 'Go to the Schedule', k: 'game plan schedule crew calendar month', f: () => go({ page: 'upcoming' }) }] : []),
                     { l: 'How the whole process works', k: 'how it works process map flow', f: () => go({ page: 'flow' }) },

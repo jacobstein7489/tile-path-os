@@ -68,6 +68,7 @@ import { autoWho } from './autowho'
 import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '@/tileos/components/ui/sort'
 import { talkOf, talkKey, streetOf, type TalkTo, type TgdPart } from './talkgo'
 import { tileStoreOf } from './tiles'
+import { DockMore } from './dockmore'
 
 const TODAY_ISO = TODAY
 const TYPES: TaskType[] = ['Pricing', 'Setup', 'Materials', 'Field', 'Changes', 'Schedule', 'Money']
@@ -286,9 +287,10 @@ export const todoList = (_who?: boolean, _inJob?: boolean) => COLS_MD
 export const todoListLg = (who?: boolean) => (who ? 'minmax(0,0.75fr) minmax(0,1.7fr) 5.75rem 6rem 8.25rem' : COLS_MD)
 export const todoListXl = (who?: boolean) => (who ? 'minmax(0,0.7fr) minmax(0,1.75fr) 5.75rem 8.25rem 6rem 8.25rem' : 'minmax(0,0.7fr) minmax(0,1.75fr) 8.25rem 6rem 8.25rem')
 /** the Project column of a line about several projects: one or two → by name; more → how many */
+/** (Dec 8) two or more: how many — two names made the line two lines tall ("114 Park Place, 10 Blinky") */
 export const projectsWord = (s: Store, ids: (string | undefined)[], names?: string[]) => {
   const u = Array.from(new Set(names || ids.filter((x): x is string => !!x).map((id) => s.jobs[id]?.name || id)))
-  return u.length <= 2 ? u.join(', ') : `${u.length} projects`
+  return u.length <= 1 ? u.join('') : `${u.length} projects`
 }
 export const todoColsOf = (who?: boolean) => ({ '--list': todoList(who), '--list-lg': todoListLg(who), '--list-xl': todoListXl(who) }) as React.CSSProperties
 export const todoCols = todoColsOf(false)
@@ -3198,6 +3200,8 @@ export function MyTasksPage() {
         listProps={listProps}
         listRef={listEl}
         side={docked}
+        /* (Dec 8) under the to-do that's open: the rest of its project, in the room under it */
+        under={<DockMore />}
       >
         {/* the one opened beside the list: marked on it */}
         {picked1 && <style>{`[data-split-list] ${picked1}{background:var(--color-brand-50)!important}[data-split-list] ${picked1}::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--color-brand-600)}`}</style>}

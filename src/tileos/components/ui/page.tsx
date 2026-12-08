@@ -38,7 +38,7 @@ export const TOPBAR_MAX = 'max-w-none'
 const SIDE_KEY = 'tileos-side-width'
 const SIDE_MIN = 0.3, SIDE_MAX = 0.62, SIDE_DEFAULT = 0.42
 const sideWidth0 = () => { try { const v = Number(localStorage.getItem(SIDE_KEY)); return v >= SIDE_MIN && v <= SIDE_MAX ? v : SIDE_DEFAULT } catch { return SIDE_DEFAULT } }
-export function SplitPage({ title, sub, top, toolbar, children, dock, empty, listProps, listRef, side = true }: {
+export function SplitPage({ title, sub, top, toolbar, children, dock, empty, under, listProps, listRef, side = true }: {
   title: React.ReactNode
   sub?: React.ReactNode
   /** over the list: its boxes (Today, Coming up, Done) */
@@ -50,6 +50,8 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, lis
   dock: 'today' | 'inbox'
   /** what the right side says while nothing's open there */
   empty?: React.ReactNode
+  /** (Dec 8) under what's open there, in the room it leaves: more about it (its project's other open things) */
+  under?: React.ReactNode
   /** on the list: what its clicks do (a click opens beside it) */
   listProps?: React.HTMLAttributes<HTMLDivElement>
   listRef?: React.Ref<HTMLDivElement>
@@ -122,7 +124,10 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, lis
             <span className="h-12 w-[0.3125rem] rounded-full bg-[#d6cfc4] opacity-0 transition-opacity group-hover:opacity-100" />
           </div>
           {/* what's open: its own white card, as tall as what's in it (up to the whole height, then it scrolls) */}
-          <div ref={ref} className="relative flex min-h-0 flex-1 flex-col" data-dock={dock} />
+          <div ref={ref} className="relative flex min-h-0 flex-col" data-dock={dock} />
+          {/* (Dec 8) under it, the room it leaves: more about it. What's open always gets all the room it needs; this only
+              has what's left (too little for it: not shown) */}
+          {side && under && <div className="flex min-h-0 flex-1 flex-col overflow-hidden pb-0.5 [container-type:size] empty:hidden" data-dock-under>{under}</div>}
           {/* nothing open (a wide screen): a quiet word where it opens */}
           {!side && (empty || <div className="absolute inset-x-0 top-0 flex min-h-[9rem] flex-col items-center justify-center rounded-[1.25rem] border border-dashed border-[#d9d3c8] px-6 text-center" data-dock-empty><span className="text-[0.9375rem] font-medium text-ink-2">Nothing open</span><span className="mt-1 text-[0.875rem] text-muted">Tap anything on the list. It opens here.</span></div>)}
         </aside>

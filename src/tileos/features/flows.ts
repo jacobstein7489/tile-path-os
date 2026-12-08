@@ -1511,27 +1511,50 @@ export function setPunchOwner(id: string | string[], who?: PersonKey) {
   if (!p0) return
   S().commit((s) => {
     s.punch.forEach((x) => { if (ids.includes(x.id)) x.owner = who })
-    const p = s.punch.find((x) => x.id === p0.id)
-    if (!p) return
-    const t = p.taskId ? s.tasks.find((x) => x.id === p.taskId && x.state !== 'done') : undefined
-    if (!t) return
-    const items = s.punch.filter((x) => x.taskId === t.id && x.status !== 'verified')
-    const owners = Array.from(new Set(items.map((x) => x.owner)))
-    if (owners.some((o) => !o)) return
-    const one = owners.length === 1 ? owners[0] as PersonKey : undefined
-    const crewDoes = !!one && !!PEOPLE[one]?.crew
-    const picking = /^pick who does the touch-?ups/i.test(t.title)
-    if (!picking && !/^check the touch-?ups when /i.test(t.title)) return
-    if (crewDoes) {
-      t.title = `Check the touch-ups when ${PEOPLE[one!].short} is done`
-      if (picking) { const job = s.jobs[p.jobId]; const site = (job?.site || 'yakov') as PersonKey; t.owner = site; t.for = ['site'] }
-      t.where = `${items.length} item${items.length === 1 ? '' : 's'} · ${PEOPLE[one!].name}’s crew`
-    } else if (picking && one) {
-      t.title = 'Fix the touch-ups'
-      t.owner = one
-    }
-    ;(t.log ||= []).push({ date: NOW, who: me(), text: one ? `${PEOPLE[one]?.short || 'Someone'} does the touch-ups` : 'Touch-ups split between people' })
+    if (p0.taskId) touchTaskWho(s, p0.taskId, p0.jobId)
   }, who ? `${PEOPLE[who]?.short || 'They'} has it` : 'Not decided yet')
+}
+/** the to-do about a project's touch-ups, once who does them changed: all one installer's — the site manager checks
+ *  them when he's done; all one person's — theirs to fix */
+function touchTaskWho(s: Store, taskId: string, jobId: string) {
+  const t = s.tasks.find((x) => x.id === taskId && x.state !== 'done')
+  if (!t) return
+  const items = s.punch.filter((x) => x.taskId === t.id && x.status !== 'verified')
+  const owners = Array.from(new Set(items.map((x) => x.owner)))
+  if (owners.some((o) => !o)) return
+  const one = owners.length === 1 ? owners[0] as PersonKey : undefined
+  const crewDoes = !!one && !!PEOPLE[one]?.crew
+  const picking = /^pick who does the touch-?ups/i.test(t.title)
+  if (!picking && !/^check the touch-?ups when /i.test(t.title)) return
+  if (crewDoes) {
+    t.title = `Check the touch-ups when ${PEOPLE[one!].short} is done`
+    if (picking) { const job = s.jobs[jobId]; const site = (job?.site || 'yakov') as PersonKey; t.owner = site; t.for = ['site'] }
+    t.where = `${items.length} item${items.length === 1 ? '' : 's'} · ${PEOPLE[one!].name}’s crew`
+  } else if (picking && one) {
+    t.title = 'Fix the touch-ups'
+    t.owner = one
+  }
+  ;(t.log ||= []).push({ date: NOW, who: me(), text: one ? `${PEOPLE[one]?.short || 'Someone'} does the touch-ups` : 'Touch-ups split between people' })
+}
+/** (Dec 8) touch-ups from a few projects to one person at once — a repair man brought in for some houses, or Philip
+ *  for what's left on three jobs: each project's Latest says so, and each project's to-do about its touch-ups says who
+ *  does them now. Only what's still to fix (not what's fixed and waiting to be checked) */
+export function handTouchups(ids: string[], who: PersonKey) {
+  const picked = S().punch.filter((x) => ids.includes(x.id) && (x.status === 'open' || x.status === 'working'))
+  const items = picked.filter((x) => x.owner !== who)
+  const name = PEOPLE[who]?.short || 'Someone'
+  /* all of them his already: nothing changes */
+  if (!items.length) { if (picked.length) showPop({ title: `Already ${name}’s`, sub: 'Send him the list: he says when each will be done.' }); return }
+  const mine = new Set(items.map((x) => x.id))
+  const jobs = Array.from(new Set(items.map((x) => x.jobId)))
+  S().commit((s) => {
+    s.punch.forEach((x) => { if (mine.has(x.id)) x.owner = who })
+    jobs.forEach((jobId) => {
+      const here = items.filter((x) => x.jobId === jobId)
+      addHist(s, jobId, { who: me(), kind: 'field', title: `${here.length === 1 ? 'A touch-up' : `${here.length} touch-ups`} given to ${PEOPLE[who]?.name || name}`, detail: here.map((x) => x.text).join(' · ') })
+      Array.from(new Set(here.map((x) => x.taskId).filter(Boolean) as string[])).forEach((tid) => touchTaskWho(s, tid, jobId))
+    })
+  }, `${picked.length} given to ${name}`, { sub: `Send ${name} the list: he says when each will be done.` })
 }
 export function addPunch(jobId: string, text: string, where: string) {
   S().commit((s) => {

@@ -144,13 +144,9 @@ export function leftRows(s: Store, job: Job, who: PersonKey | 'all' = 'all'): Le
 }
 
 
-/* Where it stands' To do: by person (you first), one line each — the same as Today: no tick boxes; tap the line and
- * its window has the exact button (Done, He said yes, Received…) — a tick can't say which. + Add at the bottom puts one more on the project —
- * the same choices as + New (a to do, a meeting, a problem, something for the GC…), already for this project. To take one off: its window, ··· */
-export function WhatsLeft({ job }: { job: Job }) {
-  const s = useStore()
-  /* the next big thing first (schedule the crew, start the job, the return visit…), then everything else in order:
-     a problem first, then by its day — one list, each line with its kind, who has it and when (the same as Today) */
+/** a project's To do, in order: the next big thing first (schedule the crew, start the job, the return visit…), then
+ *  everything else — a problem first, then by its day. The touch-ups are one line */
+export function todoRows(s: Store, job: Job): { rows: LeftRow[]; lead: LeftRow[]; inTouch: (k: string) => boolean } {
   const nx = nextRow(s, job)
   const punch = s.punch.filter((p) => p.jobId === job.id)
   const left = leftRows(s, job)
@@ -170,11 +166,18 @@ export function WhatsLeft({ job }: { job: Job }) {
     .sort((a, b) => Number(b.tone === 'bad') - Number(a.tone === 'bad') || (a.iso || '9999').localeCompare(b.iso || '9999'))
   /* at the touch-ups, they're the next big thing: their line first */
   const rows = [...(nx ? [nx] : []), ...(touchRow && job.stage === 'punch' ? [touchRow] : []), ...rest]
+  return { rows, lead: nx ? [nx] : [], inTouch }
+}
+/* Where it stands' To do: by person (you first), one line each — the same as Today: no tick boxes; tap the line and
+ * its window has the exact button (Done, He said yes, Received…) — a tick can't say which. + Add at the bottom puts one more on the project —
+ * the same choices as + New (a to do, a meeting, a problem, something for the GC…), already for this project. To take one off: its window, ··· */
+export function WhatsLeft({ job }: { job: Job }) {
+  const s = useStore()
+  const { rows, lead } = todoRows(s, job)
   const canAdd = !['crew', 'client', 'accounting'].includes(s.role)
   /* (Dec 8) one person's together — yours first, then the site manager's, then everyone else's by name; what isn't
      anyone's yet last. The next big thing stays first, above them. Each person's circle and name once, over their lines */
   const me = meOf(s.role)
-  const lead = nx ? [nx] : []
   const byWho = new Map<string, LeftRow[]>()
   rows.filter((r) => !lead.includes(r)).forEach((r) => { const k = r.who || ''; byWho.set(k, [...(byWho.get(k) || []), r]) })
   const site = (k: string) => (s.team.find((m) => m.key === k)?.role === 'site' ? 1 : 0)
@@ -221,7 +224,7 @@ export function WhatsLeft({ job }: { job: Job }) {
 /** one line of a project's To do: what it is on top (whole), who has it (their circle and name) and when under it —
  *  (Dec 4) the same on a computer as on a phone: what, who and when together, read in one look */
 const LINE = 'flex w-full min-w-0 cursor-pointer items-center gap-3 border-t border-line-2 py-2.5 pl-5 pr-4 text-left transition row-hover focus-visible:outline-none max-sm:pl-4 max-sm:pr-3'
-function LeftLine({ r, grouped }: { r: LeftRow; /** (Dec 8) under its person's name: the line doesn't say who again */ grouped?: boolean }) {
+export function LeftLine({ r, grouped }: { r: LeftRow; /** (Dec 8) under its person's name: the line doesn't say who again */ grouped?: boolean }) {
   const whenCls = r.late ? 'font-medium text-bad-600' : 'text-muted'
   return (
     <div role="button" tabIndex={0} onClick={r.open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) r.open() }} className={LINE} data-left-row={r.key} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
