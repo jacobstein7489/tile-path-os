@@ -121,7 +121,7 @@ export function RoomFinishLine({ jobId, room, canEdit }: { jobId: string; room: 
   return (
     <button type="button" onClick={() => s.open({ t: 'roomfinish', jobId, room: room.name })} className="flex w-full min-w-0 items-start gap-x-3 border-t border-line-2 px-5 py-2.5 text-left transition row-hover max-sm:px-3 lg:gap-x-5" data-room-finish={room.name}>
       {/* the same place as a wall or floor's picture, so the words line up with theirs */}
-      <span className="w-11 shrink-0 lg:w-10" aria-hidden />
+      <span className="w-14 shrink-0 lg:w-10" aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="block text-[0.9375rem] font-semibold leading-[1.375rem] text-ink">How it finishes</span>
         <span className="block break-words text-[0.875rem] leading-snug text-ink-2" data-room-finish-words>

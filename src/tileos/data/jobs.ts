@@ -1,6 +1,6 @@
 import type { Job, Customer, PersonKey, SwatchKey, Tone } from './model'
 import { TODAY, dayLongFull } from '@/tileos/lib/today'
-import { floorRank, floorName } from './areas'
+import { floorRank, floorName, isOutside } from './areas'
 
 /* Demo "today" is Monday, September 28 (2026). */
 export const TODAY_LABEL = dayLongFull(TODAY)
@@ -519,11 +519,22 @@ export interface RoomFinish {
 }
 /** rooms grouped by floor, in the same order as the estimate: 1st, 2nd, 3rd, attic, basement */
 const FLOOR_ORDER = (f: string) => (f === 'Rooms' ? 99 : floorRank(f))
+/** (Dec 8) a room that doesn't say its floor: its name often does — "Basement bath", "2nd fl. hall bath", "Front steps" */
+export function floorFromName(name: string): string | undefined {
+  const n = (name || '').toLowerCase()
+  if (/\b(basement|cellar|lower level)\b/.test(n)) return 'Basement'
+  if (/\b(1st|first|ground|main)\s*(fl|floor|level)\b/.test(n)) return '1st floor'
+  if (/\b(2nd|second)\s*(fl|floor|level)\b|\bupstairs\b/.test(n)) return '2nd floor'
+  if (/\b(3rd|third)\s*(fl|floor|level)\b/.test(n)) return '3rd floor'
+  if (/\battic\b/.test(n)) return 'Attic floor'
+  if (isOutside(n)) return 'Outside'
+  return undefined
+}
 export function floorsOf(rooms: Room[]) {
   const groups: { floor: string; rooms: Room[] }[] = []
   rooms.forEach((r) => {
-    /* "1st Floor" read off a PDF and "1st floor" picked here are the same floor */
-    const f = floorName(r.floor) || 'Rooms'
+    /* "1st Floor" read off a PDF and "1st floor" picked here are the same floor; none said: its name may say it */
+    const f = floorName(r.floor) || floorFromName(r.name) || 'Rooms'
     const g = groups.find((x) => x.floor.toLowerCase() === f.toLowerCase())
     if (g) g.rooms.push(r)
     else groups.push({ floor: f, rooms: [r] })

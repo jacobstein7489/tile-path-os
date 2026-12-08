@@ -316,8 +316,8 @@ body { margin: 0; background: var(--color-canvas); color: var(--color-ink); font
    text, spacing, rows, windows — instead of floating small in the middle of a wide screen. */
 html { font-size: 16px; }
 /* (Dec 8) the menu on the left: a little wider on a big screen */
-:root { --menu-w: 14rem; }
-@media (min-width: 1680px) { :root { --menu-w: 15.5rem; } }
+:root { --menu-w: 15rem; }
+@media (min-width: 1680px) { :root { --menu-w: 16.5rem; } }
 /* pinned list headers sit right under the app's top bar */
 :root { --app-top: 3.5rem; --inbox-bottom: 0px; }
 @media (max-width: 1023.98px) { :root { --app-top: calc(3.5rem + env(safe-area-inset-top, 0px)); --inbox-bottom: calc(4.375rem + env(safe-area-inset-bottom, 0px)); } }

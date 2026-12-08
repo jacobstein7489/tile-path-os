@@ -8,6 +8,8 @@ import { useStore, meOf } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE } from '@/tileos/data/model'
+import { Button } from '@/tileos/components/ui/core'
+import { installerOf } from '../upcoming'
 import { labelFromIso, TODAY } from '@/tileos/lib/today'
 import { isGettingReady, stepsFor, stepCounts, PHASES, type StepView } from '../steps'
 import { StepIcon } from '../steps-ui'
@@ -100,8 +102,11 @@ export function InstallerModal({ jobId, level }: { jobId: string; level: number 
   const s = useStore()
   const job = s.jobs[jobId]
   if (!job) return null
+  const crew = installerOf(s, job) || job.crew
   return (
-    <Modal level={level} size="xl" tall onClose={s.close} title="The installer" sub={job.name} bodyClass="bg-canvas p-5 max-sm:p-3">
+    <Modal level={level} size="xl" tall onClose={s.close} title="The installer" sub={job.name} bodyClass="bg-canvas p-5 max-sm:p-3"
+      /* (Dec 8) what's still open on his projects, and when — sent to him on WhatsApp */
+      footer={crew && ['owner', 'pm', 'office', 'site'].includes(s.role) ? <Button className="ml-auto" variant="primary" onClick={() => s.open({ t: 'sendlist', who: crew })} data-installer-sendlist>What’s open · send it to {PEOPLE[crew]?.short || 'him'}</Button> : undefined}>
       <InstallerTab job={job} />
     </Modal>
   )

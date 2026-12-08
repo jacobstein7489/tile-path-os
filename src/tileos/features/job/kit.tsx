@@ -72,8 +72,8 @@ export const ROOM_BAND = 'flex min-h-9 min-w-0 items-center gap-2.5 text-[0.8125
 export const ROOM_GRAY = 'var(--color-wash)'
 export const ROOM_NAME = 'font-bold uppercase tracking-[0.02em]'
 /** the picture on a line: small on a computer, big on a phone */
-export const PIC_LG = 24
-export const PIC_SM = 44
+export const PIC_LG = 40
+export const PIC_SM = 56
 
 /** the slim bar over a paper list: what it is (or the switch) on the left, its buttons on the right — a phone: the
  *  buttons two by two under it, each as wide as its half */

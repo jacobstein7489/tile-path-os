@@ -2,7 +2,7 @@
  * what's open with them right now, then everything we've ever done together, a tab at a time. */
 import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
-import { Phone, Mail, MapPin, ChevronRight, CalendarDays, FileText, Building2, HardHat, Hourglass, Check, ShieldCheck, Truck, Package, Receipt, Footprints, Pencil, Trash2, UserPlus } from 'lucide-react'
+import { Phone, Mail, MapPin, ChevronRight, CalendarDays, FileText, Building2, HardHat, Hourglass, Check, ShieldCheck, Truck, Package, Receipt, Footprints, Pencil, Trash2, UserPlus, ListChecks } from 'lucide-react'
 import { toast } from '@/tileos/lib/pop'
 import { useStore, type Store } from '@/tileos/store'
 import { Avatar, Button, UnderlineTabs, WIN_TITLE } from '@/tileos/components/ui/core'
@@ -407,6 +407,8 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
       kind={`Installer · ${info.trade}${info.region ? ` · ${info.region}` : ''}`}
       name={PEOPLE[id].name}
       onEdit={['owner', 'pm', 'office'].includes(s.role) ? () => s.open({ t: 'installerform', id }) : undefined}
+      /* (Dec 8) what's still open on his projects, and when — sent to him on WhatsApp */
+      footer={['owner', 'pm', 'office', 'site'].includes(s.role) ? <Button className="ml-auto" variant="primary" icon={<ListChecks />} onClick={() => s.open({ t: 'sendlist', who: id })} data-sub-sendlist>What’s open · send it to {PEOPLE[id].short}</Button> : undefined}
       lines={[...(mem?.phone ? [{ icon: <Phone />, text: mem.phone, href: `tel:${mem.phone}` }] : []), ...(mem?.email ? [{ icon: <Mail />, text: mem.email, href: `mailto:${mem.email}` }] : []), ...reachLines(mem?.more), { icon: <HardHat />, text: now ? `On ${s.jobs[now.jobId]?.name} · ${now.workers || 2} people` : 'Not on a job' }, { icon: <CalendarDays />, text: free ? (free.iso === TODAY ? 'Free now' : `Free from ${shortDate(free.iso)}`) : '' }].filter((l) => l.text)}
       kpis={[
         { label: 'Working now', value: now ? s.jobs[now.jobId]?.name : 'Free', sub: now ? `${now.label} · till ${shortDate(now.end)}` : free?.iso === TODAY ? 'Ready for a job' : '', tab: 'schedule' },

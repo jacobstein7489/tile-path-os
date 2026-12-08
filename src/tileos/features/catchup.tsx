@@ -18,7 +18,7 @@ import { Modal, DateField } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, type Customer, type Job, type PersonKey, type Stage } from '@/tileos/data/model'
-import { CUSTOMERS, hasSF, jobPct } from '@/tileos/data/jobs'
+import { CUSTOMERS, hasSF, jobPct, roomPct, surfacePct } from '@/tileos/data/jobs'
 import { labelFromIso, isoFromLabel, TODAY } from '@/tileos/lib/today'
 import { companySteps, FOLLOW_UPS, BEFORE_TILE_OS } from './steps'
 import { tracksFor, TRACKS, type TrackKey } from './tracks'
@@ -79,7 +79,8 @@ const HOLD_LEAD = <span className="inline-flex h-6 w-6 shrink-0 items-center jus
 const PARTS: { key: TrackKey; label: string }[] = TRACKS.filter((t) => t.key !== 'estimate').map((t) => ({ key: t.key, label: t.label }))
 /** ready for the crew = every one of them is done */
 const READY_PARTS: TrackKey[] = PARTS.map((p) => p.key)
-type Draft = { clientId: string; where: Where; parts: TrackKey[]; crew: string; site: string; pct: string; start: string; finish: string; hold: boolean; why: string; /** on hold until this day (iso) */ until: string }
+type Draft = { clientId: string; where: Where; parts: TrackKey[]; crew: string; site: string; pct: string; start: string; finish: string; hold: boolean; why: string; /** on hold until this day (iso) */ until: string
+  /** (Dec 8) what's been billed and paid on it before Tile OS — the next progress bill only bills what's new */ billed: string; paid: string }
 function draftOf(s: Store, j: Job): Draft {
   const done = tracksFor(s, j).filter((t) => t.state === 'done').map((t) => t.key)
   const where: Where = j.stage === 'installation' ? 'installing' : j.stage === 'punch' ? 'touchups' : ['closeout', 'complete'].includes(j.stage) ? 'done' : READY_PARTS.every((k) => done.includes(k)) ? 'ready' : 'new'
@@ -88,7 +89,7 @@ function draftOf(s: Store, j: Job): Draft {
   /* a brought-in project's site manager only when Asana named one — otherwise it was a stand-in, so it's asked */
   const site = !broughtIn(s, j) || j.caughtUp || /Site manager:/.test(brought(s, j)?.detail || '') ? j.site || '' : ''
   const crew = j.crew || (prep?.installer && prep.installer !== 'tbd' ? String(prep.installer) : '')
-  return { clientId: clientSet(s, j) ? j.clientId : '', where, parts: done, crew, site, pct: j.pct ? String(j.pct) : '', start: startIso || '', finish: isoFromLabel(j.dates?.finish) || '', hold: !!j.hold, why: j.hold?.reason || '', until: isoFromLabel(j.hold?.until) || '' }
+  return { clientId: clientSet(s, j) ? j.clientId : '', where, parts: done, crew, site, pct: j.pct ? String(j.pct) : '', start: startIso || '', finish: isoFromLabel(j.dates?.finish) || '', hold: !!j.hold, why: j.hold?.reason || '', until: isoFromLabel(j.hold?.until) || '', billed: j.before?.billed ? String(j.before.billed) : '', paid: j.before?.paid ? String(j.before.paid) : '' }
 }
 /** the link back to the job in Asana — from its history */
 const asanaOf = (s: Store, j: Job) => (s.hist[j.id] || []).map((h) => h.detail?.match(/https:\/\/app\.asana\.com\/[^\s—]+/)?.[0]).find(Boolean)
@@ -145,6 +146,14 @@ function save(jobId: string, d: Draft, msg?: string, opts?: { close?: boolean; s
     if (d.site) j.site = d.site as PersonKey
     /* how far, the dates */
     if (stage === 'installation') j.pct = Math.max(0, Math.min(100, Math.round(Number(d.pct) || 0)))
+    /* (Dec 8) what was billed and paid before: counted in, so billing goes on from here — never the months already billed */
+    const money = (v: string) => Math.max(0, Math.round(Number(String(v).replace(/[^\d.]/g, '')) || 0))
+    if (d.billed.trim() || d.paid.trim() || j.before) {
+      const billed = money(d.billed)
+      const paid = Math.min(money(d.paid), billed || money(d.paid))
+      if (billed || paid) j.before = { ...(j.before || { changes: 0 }), billed, paid }
+      else if (j.before && !j.before.retainage && !j.before.changes) delete j.before
+    }
     if (BEFORE_START.includes(stage)) {
       if (d.start) { prep.targetISO = d.start; prep.target = labelFromIso(d.start) } else { delete prep.targetISO; prep.target = 'TBD' }
     } else if (d.where !== 'done') {
@@ -425,15 +434,27 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
         </span>
       </Line>
       {d.where === 'installing' && (
-        <Line label="How far">
+        <Line label="How far" top={hasSF(s.rooms[job.id] || [])}>
           {/* (Dec 7) its scope is in, with its square feet: how far it is comes from the walls and floors ticked off — no number
               to type. No scope yet: a number for now */}
           {hasSF(s.rooms[job.id] || []) ? (
-            <span className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-ink" data-catchup-pct-scope={jobPct(s.rooms[job.id] || [])}>
-              <span><b className="font-semibold tnum">{jobPct(s.rooms[job.id] || [])}%</b><span className="text-muted"> · from the scope of work</span></span>
-              <button type="button" onClick={() => s.open({ t: 'job', id: job.id, tab: 'progress' })} className="text-[0.875rem] font-semibold text-brand-700 hover:underline" data-catchup-tick>Tick off where it’s up to</button>
+            <span className="flex min-w-0 flex-col gap-2">
+              <span className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-ink" data-catchup-pct-scope={jobPct(s.rooms[job.id] || [])}>
+                <span><b className="font-semibold tnum">{jobPct(s.rooms[job.id] || [])}%</b><span className="text-muted"> · from what’s ticked off below</span></span>
+              </span>
+              {/* (Dec 8) where it's up to, right here: a room all done in one tap, or its walls and floors one by one */}
+              <WhereAt job={job} />
             </span>
           ) : <span className="relative block w-32"><TextInput inputMode="numeric" value={d.pct} onChange={(e) => set({ pct: e.target.value.replace(/[^\d]/g, '').slice(0, 3) })} placeholder="0" aria-label="Percent installed" className="h-10 pr-8" data-catchup-pct /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.8125rem] text-muted">% in</span></span>}
+        </Line>
+      )}
+      {/* (Dec 8) billed so far (before Tile OS): the next progress bill only bills what's new */}
+      {!getting && (
+        <Line label="Billed so far" hint="Before Tile OS. Billing goes on from here">
+          <div className="grid grid-cols-2 gap-2" data-catchup-billed>
+            <span className="relative block"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[0.875rem] text-muted">$</span><TextInput inputMode="decimal" value={d.billed} onChange={(e) => set({ billed: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="Billed" aria-label="Billed so far" className="h-10 pl-6" data-catchup-billed-amount /></span>
+            <span className="relative block"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[0.875rem] text-muted">$</span><TextInput inputMode="decimal" value={d.paid} onChange={(e) => set({ paid: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="Paid" aria-label="Paid so far" className="h-10 pl-6" data-catchup-paid /></span>
+          </div>
         </Line>
       )}
       {d.where !== 'done' && (
@@ -448,6 +469,53 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
       <Line label="Papers" hint="The estimate, the tile paperwork, the plans" top>
         <ProjectPapers job={job} />
       </Line>
+    </div>
+  )
+}
+/** (Dec 8) where a running project is up to, room by room: All done in one tap, or open a room and tick its walls and
+ *  floors. Saved as it's tapped — how far it is comes from here, and the progress bills go on from here (what was
+ *  billed before is under it) */
+function WhereAt({ job }: { job: Job }) {
+  const s = useStore()
+  const rooms = s.rooms[job.id] || []
+  const [open, setOpen] = React.useState<string | null>(null)
+  const mark = (room: string, names: string[], done: boolean) => s.commit((st) => {
+    const r = (st.rooms[job.id] || []).find((x) => x.name === room)
+    if (!r) return
+    r.surfaces.forEach((x) => { if (!names.includes(x.name)) return; if (done) { x.state = 'done'; x.pct = 100 } else { x.state = 'notstarted'; x.pct = 0 } })
+  }, undefined, { undo: false })
+  return (
+    <div className="overflow-hidden rounded-xl border border-line bg-white" data-catchup-rooms>
+      {rooms.map((r) => {
+        const pct = roomPct(r)
+        const all = r.surfaces.map((x) => x.name)
+        return (
+          <div key={r.name} className="border-t border-line-2 first:border-t-0" data-catchup-room={r.name}>
+            <div className="flex min-h-11 items-center gap-2 pl-2 pr-2">
+              <button type="button" onClick={() => setOpen(open === r.name ? null : r.name)} aria-expanded={open === r.name} className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left transition hover:bg-wash">
+                <ChevronRight className={cn('h-4 w-4 shrink-0 text-faint transition-transform', open === r.name && 'rotate-90')} />
+                <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-semibold leading-snug text-ink">{r.name}</span>
+                <span className={cn('shrink-0 text-[0.8125rem] tnum', pct >= 100 ? 'font-medium text-ok-700' : 'text-muted')}>{pct >= 100 ? 'Done' : `${pct}%`}</span>
+              </button>
+              <button type="button" onClick={() => mark(r.name, all, pct < 100)} aria-pressed={pct >= 100} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-semibold transition', pct >= 100 ? 'border-[#2c8a5b] bg-[#e6f4ec] text-[#1f6b45]' : 'border-line bg-white text-ink-2 hover:bg-wash')} data-catchup-room-done={r.name}>{pct >= 100 && <Check className="h-3.5 w-3.5" strokeWidth={3} />}All done</button>
+            </div>
+            {open === r.name && (
+              <div className="pb-2 pl-9 pr-3">
+                {r.surfaces.map((x) => {
+                  const on = surfacePct(x) >= 100
+                  return (
+                    <button key={x.name} type="button" onClick={() => mark(r.name, [x.name], !on)} aria-pressed={on} className="flex min-h-10 w-full items-center gap-2.5 rounded-md px-1 text-left text-[0.9375rem] text-ink transition hover:bg-wash" data-catchup-surface={x.name}>
+                      <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full', on ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#cfc9be]')}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
+                      <span className="min-w-0 flex-1 break-words">{x.name}</span>
+                      {x.sf ? <span className="shrink-0 text-[0.8125rem] tnum text-muted">{x.sf} SF</span> : null}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }

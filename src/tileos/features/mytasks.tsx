@@ -529,7 +529,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         data-todo-id={rowId}
         data-board-row
         {...(card && !card.first ? { 'data-same-project': '' } : {})}
-        className={cn('group/row relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line-2 px-4 py-3 transition-colors focus-visible:outline-none max-sm:px-3.5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_5.75rem_3.5rem] @2xl:items-center @2xl:gap-x-[1.125rem] @2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line-2 px-4 py-3 transition-colors focus-visible:outline-none max-sm:px-3.5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)_5.75rem_3.5rem] @2xl:items-center @2xl:gap-x-[1.125rem] @2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         <div className={cn('relative min-w-0', done && 'pl-8')}>
           {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
@@ -2061,7 +2061,7 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
     const job = jobOf(place.jobId)
     if (job) {
       const rest = addressRest(job)
-      face = <span className="inline-flex h-[1.625rem] w-[1.625rem] shrink-0 items-center justify-center rounded-full bg-[#e3f2e9] text-[#22844e] [&>svg]:h-[0.875rem] [&>svg]:w-[0.875rem]" aria-hidden><Building2 /></span>
+      face = <span className="inline-flex h-[1.625rem] w-[1.625rem] shrink-0 items-center justify-center rounded-full bg-[#e9e5de] text-ink-2 [&>svg]:h-[0.875rem] [&>svg]:w-[0.875rem]" aria-hidden><Building2 /></span>
       name = <button type="button" onClick={() => s.open({ t: 'job', id: job.id })} className="rounded-sm text-left underline-offset-[0.1875rem] hover:underline" data-place-open={job.id}>{job.name}</button>
       sub = rest ? <a href={mapsTo(job.address)} target="_blank" rel="noopener noreferrer" title="Directions" className="rounded-sm underline-offset-[0.1875rem] hover:text-ink hover:underline" data-place-map>{rest}</a> : null
     }
@@ -2073,7 +2073,7 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
      under the bar on top (its part's name scrolls away there: less pinned, and nothing shows through). (Dec 8) a light
      row inside its part's one box, not a box of its own: one kind of name for a part, one for whose or where */
   return (
-    <header className="sticky top-[var(--app-top,0px)] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-[#faf8f4] px-4 py-1.5 max-sm:px-3.5 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)]" data-place-head={place.key} data-card-head data-band data-band-level="2">
+    <header className="sticky top-[var(--app-top,0px)] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-[#faf8f4] px-4 py-1.5 max-sm:px-3.5 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)] [&_[data-avatar]]:!bg-[#e9e5de] [&_[data-avatar]]:!text-ink-2" data-place-head={place.key} data-card-head data-band data-band-level="2">
       {face}
       <div className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug">
         <span className="font-semibold text-ink" data-place-name>{name}</span>
@@ -2158,13 +2158,11 @@ function usePinHandover(ref: React.RefObject<HTMLDivElement | null>, key: string
 /** (Dec 8) a part's name — the same for every part of Today (Start with, Talk to, Go to, Do): its sign, its name, how
  *  many, and its one button on the right (Start the calls, the route) */
 export const PART_HEAD = 'z-[6] mt-1.5 flex h-14 items-center gap-3 bg-[var(--list-bg,var(--color-canvas))] px-4 pt-1 max-sm:px-3'
-const PART_SIGN: Record<string, string> = { done: 'bg-[#e3f2e9] text-[#22844e]', first: 'bg-[#fdf0dc] text-[#b5650d]', talk: 'bg-brand-50 text-brand-600', go: 'bg-[#e3f2e9] text-[#22844e]', do: 'bg-wash-2 text-ink-2', urgent: 'bg-[#fde8e6] text-bad-600', pinned: 'bg-[#fdf0dc] text-[#b5650d]', starred: 'bg-[#fdf0dc] text-[#b5650d]' }
-const PART_ICON: Record<string, React.ReactNode> = { done: <CircleCheckBig />, first: <Sun />, talk: <Phone />, go: <MapPinned />, do: <ListChecks />, urgent: <Flag />, pinned: <Megaphone />, starred: <Star /> }
+/** (Dec 8) a part's name in words only — no colored sign: one color on Today (ink), red only for what's late */
 export function PartName({ part, label, count, children }: { part: string; label: string; count?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <>
-      <span className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.625rem] [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]', PART_SIGN[part] || PART_SIGN.do)} aria-hidden>{PART_ICON[part] || <ListChecks />}</span>
-      <span className="font-display text-[1.1875rem] font-semibold leading-6 tracking-[-0.01em] text-ink">{label}</span>
+      <span className={cn('font-display text-[1.1875rem] font-semibold leading-6 tracking-[-0.01em] text-ink', part === 'urgent' && 'text-bad-600')} data-part-name={part}>{label}</span>
       {count != null && <span className="min-w-0 truncate text-[0.9375rem] font-medium text-muted tnum" data-band-count>{count}</span>}
       {children && <span className="ml-auto flex shrink-0 items-center gap-2">{children}</span>}
     </>
@@ -2380,7 +2378,6 @@ function TimeStrip({ items }: { items: TimeItem[] }) {
 function TodayParts({ parts, me, showOwner, className, dayButtons }: { parts: Part[]; me: PersonKey; showOwner?: boolean; className?: string; /** (Dec 8) your own Today: Start the calls, and the route */ dayButtons?: boolean }) {
   const s = useStore()
   const day = parts.find((p) => p.key === 'today')
-  const times = timesOf(s, parts)
   return (
     <BigBands.Provider value={true}>
       <div className={className} data-today-parts>
@@ -2393,7 +2390,6 @@ function TodayParts({ parts, me, showOwner, className, dayButtons }: { parts: Pa
             </section>
           </PartOf.Provider>
         ))}
-        {times.length > 0 && <TimeStrip items={times} />}
         {day && (
           <PartOf.Provider value="today">
             <div data-part="today" data-day={TODAY}><TodaySections lines={day.lines} me={me} on={day.on} showOwner={showOwner} dayButtons={dayButtons} /></div>
@@ -2928,8 +2924,7 @@ function JobBar({ picked, onClear, sort }: { picked?: Job; onClear: () => void; 
       {picked && <button type="button" onClick={onClear} aria-label="All jobs" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem] text-muted hover:bg-wash hover:text-ink" data-job-clear><X className="h-4 w-4" /></button>}
       {/* the admin: whose list — his own, or anyone's */}
       {reportOn(s) && <WhoPick />}
-      {/* (Dec 8) someone else's list: send them what they have to do by a day (it stays up to date for them) */}
-      {reportOn(s) && <SendListButton />}
+
       <span className="flex-1" />
       {picked && <button type="button" onClick={() => s.open({ t: 'job', id: picked.id })} className="inline-flex shrink-0 items-center text-[0.875rem] font-semibold text-brand-700 hover:underline" data-job-open>Open the project<ChevronRight className="ml-0.5 h-4 w-4" /></button>}
       {/* a computer: search the to-dos — only what matches stays */}

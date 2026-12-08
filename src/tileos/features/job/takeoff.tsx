@@ -156,7 +156,7 @@ function TileLine({ job, tag, xs, room, simple, first }: { job: Job; tag: string
       <span className="min-w-0 break-words text-[0.875rem] leading-snug text-ink-2 max-lg:hidden" data-tile-where>{byRoom || (xs.length ? xs.map((x) => x.name).join(' · ') : <span className="text-faint"></span>)}{also && <span className="text-muted" data-tile-also> · {also}</span>}</span>
       <span className="text-right text-[0.875rem] tnum text-ink-2 max-lg:hidden" data-tile-sf>{sfShown ? `${sfShown.toLocaleString('en-US')} SF` : <span className="text-faint"></span>}</span>
       {/* where it's at — tap it for what to do. On a tile PO that's still open: its number, one tap to it */}
-      <span className="flex min-w-0 items-center justify-end gap-2 max-sm:justify-start max-sm:pl-[3.5rem]">
+      <span className="flex min-w-0 items-center justify-end gap-2 max-sm:justify-start max-sm:pl-[4.25rem]">
         {po && <button type="button" onClick={() => s.open({ t: 'po', id: po.id })} className="shrink-0 text-[0.8125rem] tnum text-muted transition hover:text-brand-700 hover:underline max-sm:hidden" data-tile-po={po.id}>{po.id}</button>}
         {acts.length ? (
           <Menu align="end" width={260} trigger={<button type="button" className={cn('-mr-2 inline-flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-[0.875rem] transition hover:bg-wash-2 max-sm:-ml-2 max-sm:mr-0', tone)} data-tile-status={tag}><span className="truncate">{st.label}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>}>

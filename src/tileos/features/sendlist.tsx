@@ -1,18 +1,68 @@
-/* (Dec 8) A list for someone on the team: what they still have to do by a day (late first, each project's together,
- * what has no day yet at the end) and what they've done since, ticked. The admin sends it (Team report → a person, or
- * their Today): it's in their Inbox and on their phone, and it opens this same list, kept up to date — what they finish
- * moves to Done. Copy: the same list in words, for a text or WhatsApp */
+/* (Dec 8) A list to send. For an installer (a sub — the installer's own window): what's still open on each of his
+ * projects — the rooms not finished, the touch-ups, what's his to do — and when each is due (his project's finish), in
+ * words for WhatsApp; he's asked to say when each will be done. For someone on the team: what they still have to do by
+ * a day, and what they've done since — in their Inbox, kept up to date. Copy: the same list in words */
 import * as React from 'react'
 import { Check, Copy, Send } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button } from '@/tileos/components/ui/core'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
-import { TODAY, addDays, dow, md, dayShort, daysBetween } from '@/tileos/lib/today'
+import { TODAY, addDays, dow, md, dayShort, daysBetween, isoFromLabel } from '@/tileos/lib/today'
 import { cn } from '@/tileos/lib/utils'
 import { showPop } from '@/tileos/lib/pop'
 import { plateOf, didOf, cleanTitle, roleOfPerson, type PlateItem } from './mytasks'
 import { todoOf } from './stepwin'
+import { CREWS, crewInfo } from '@/tileos/data/model'
+import { roomPct, surfacePct } from '@/tileos/data/jobs'
+import { installerOf } from './upcoming'
+import { punchDue } from './touchups'
+import { takesTile } from './steps'
+
+/* ================= an installer's list: what's still open on his projects, and when ================= */
+export type SubLine = { key: string; what: string; when?: string; late?: boolean; open: { t: string; [k: string]: unknown } }
+export type SubJob = { jobId: string; name: string; finish?: string; lines: SubLine[] }
+const ACTIVE = ['scheduled', 'installation', 'punch']
+/** his projects (he's their installer, or a touch-up is his), each with what's still open there */
+export function subListOf(s: Store, who: PersonKey): SubJob[] {
+  const jobs = Object.values(s.jobs).filter((j) => ACTIVE.includes(j.stage) && !j.hold && (installerOf(s, j) === who || j.crew === who || s.punch.some((p) => p.jobId === j.id && p.owner === who && p.status !== 'verified')))
+  return jobs.map((j) => {
+    const lines: SubLine[] = []
+    /* the rooms not finished yet: what's left in each (its walls and floors) */
+    if (j.stage !== 'punch' && (installerOf(s, j) === who || j.crew === who)) {
+      ;(s.rooms[j.id] || []).forEach((r) => {
+        const left = r.surfaces.filter((x) => takesTile(x.name) && surfacePct(x) < 100)
+        if (!left.length) return
+        const pct = roomPct(r)
+        lines.push({ key: `r:${r.name}`, what: `${r.name}: ${left.map((x) => x.name.toLowerCase()).join(', ')}${pct > 0 ? ` (${pct}% done)` : ''}`, open: { t: 'room', jobId: j.id, room: r.name } })
+      })
+    }
+    /* the touch-ups that are his (or nobody's yet, on his project) */
+    s.punch.filter((p) => p.jobId === j.id && p.status !== 'verified' && (p.owner === who || (!p.owner && (installerOf(s, j) === who || j.crew === who)))).forEach((p) => {
+      const d = punchDue(p)
+      lines.push({ key: `p:${p.id}`, what: `Touch-up: ${p.text}${p.where ? ` (${p.where})` : ''}`, when: d?.text, late: d?.late, open: p.taskId ? { t: 'task', id: p.taskId } : { t: 'job', id: j.id } })
+    })
+    /* what's his to do there */
+    s.tasks.filter((t) => t.jobId === j.id && t.owner === who && t.state === 'now').forEach((t) => {
+      const iso = isoFromLabel(t.due)
+      lines.push({ key: `t:${t.id}`, what: cleanTitle(t.short || t.title, j), when: iso ? (iso === TODAY ? 'Today' : dayShort(iso)) : undefined, late: !!iso && iso < TODAY, open: { t: 'task', id: t.id } })
+    })
+    const fin = isoFromLabel(j.dates?.finish)
+    return { jobId: j.id, name: j.name, finish: fin ? md(fin) : undefined, lines }
+  }).filter((x) => x.lines.length)
+}
+/** his list in words, for WhatsApp: each project, when it's to be finished, what's still open — and when will it be done */
+export function subWords(name: string, jobs: SubJob[]): string {
+  const out = [`Hi ${name}, here’s what’s still open on your jobs:`]
+  jobs.forEach((j) => {
+    out.push('', `${j.name}${j.finish ? ` · to finish by ${j.finish}` : ''}`)
+    j.lines.forEach((l) => out.push(`• ${l.what}${l.when ? ` · ${l.late ? `was due ${l.when.replace(/^Was due /, '')}` : `due ${l.when}`}` : ''}`))
+  })
+  if (!jobs.length) out.push('', 'Nothing open right now. Thank you!')
+  else out.push('', 'When will each be done? Please let me know.')
+  return out.join('\n')
+}
+const isCrew = (who: string) => (CREWS as string[]).includes(who)
 
 /** the days it can be by: today, this Friday, next Friday, two weeks */
 export function byPicks(): { key: string; label: string; iso: string }[] {
@@ -71,7 +121,11 @@ export function listWords(name: string, byLabel: string, items: ListItem[], done
   return lines.join('\n')
 }
 
-export function SendListModal({ who, by: by0, from: from0, level }: { who: PersonKey; by?: string; from?: string; level: number }) {
+/** an installer: what's open on his projects (to send him); anyone else: their list by a day */
+export function SendListModal(p: { who: PersonKey; by?: string; from?: string; level: number }) {
+  return isCrew(p.who) ? <SubListModal who={p.who} level={p.level} /> : <TeamListModal {...p} />
+}
+function TeamListModal({ who, by: by0, from: from0, level }: { who: PersonKey; by?: string; from?: string; level: number }) {
   const s = useStore()
   const me = meOf(s.role)
   const picks = byPicks()
@@ -143,6 +197,44 @@ export function SendListModal({ who, by: by0, from: from0, level }: { who: Perso
             </div>
           </section>
         )}
+      </div>
+    </Modal>
+  )
+}
+
+/** (Dec 8) an installer's list: what's still open on each of his projects, and when — to send him on WhatsApp (or
+ *  copy it for a text). Each line opens where it is */
+function SubListModal({ who, level }: { who: PersonKey; level: number }) {
+  const s = useStore()
+  const jobs = subListOf(s, who)
+  const name = PEOPLE[who]?.short || 'him'
+  const words = subWords(PEOPLE[who]?.short || '', jobs)
+  const phone = (crewInfo[who]?.phone || s.team.find((m) => m.key === who)?.phone || '').replace(/[^\d]/g, '')
+  const wa = `https://wa.me/${phone ? (phone.length === 10 ? '1' + phone : phone) : ''}?text=${encodeURIComponent(words)}`
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(words); showPop({ title: 'Copied', sub: 'Paste it in a text or WhatsApp.', tone: 'ok' }) }
+    catch { showPop({ title: 'Couldn’t copy it here', tone: 'warn' }) }
+  }
+  const n = jobs.reduce((k, j) => k + j.lines.length, 0)
+  const row = 'flex min-h-[2.75rem] w-full min-w-0 items-center gap-3 border-t border-line-2 px-4 py-2 text-left transition first:border-t-0 hover:bg-wash/60'
+  return (
+    <Modal level={level} size="md" onClose={s.close} title={`What’s open for ${name}`} sub={n ? `${n} on ${jobs.length} ${jobs.length === 1 ? 'project' : 'projects'}. Send it to ${name}: he says when each will be done` : `Nothing open on ${name}’s projects`}
+      footer={<><Button icon={<Copy />} onClick={() => void copy()} data-sendlist-copy>Copy</Button><a href={wa} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex h-10 items-center gap-2 rounded-[0.625rem] bg-brand-600 px-4 text-[0.9375rem] font-semibold text-white transition hover:bg-brand-700" data-sendlist-whatsapp><Send className="h-4 w-4" />Send on WhatsApp</a></>}>
+      <div className="flex flex-col gap-4" data-sendlist={who} data-sendlist-sub>
+        {jobs.map((j) => (
+          <section key={j.jobId} data-sendlist-job={j.name}>
+            <div className="flex items-baseline gap-2 pb-1.5"><span className="text-[0.9375rem] font-semibold text-ink">{j.name}</span>{j.finish && <span className="text-[0.875rem] text-muted">to finish by {j.finish}</span>}</div>
+            <div className="overflow-hidden rounded-xl border border-line bg-pure">
+              {j.lines.map((l) => (
+                <button key={l.key} type="button" onClick={() => s.open(l.open as Parameters<typeof s.open>[0])} className={row} data-sendlist-item={l.key}>
+                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug text-ink">{l.what}</span>
+                  {l.when && <span className={cn('shrink-0 text-[0.8125rem] tnum', l.late ? 'font-medium text-bad-600' : 'text-muted')}>{l.when}</span>}
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+        {!jobs.length && <div className="flex items-center gap-2 rounded-xl bg-wash px-4 py-3 text-[0.9375rem] text-ok-700"><Check className="h-4 w-4" />Nothing open on {name}’s projects.</div>}
       </div>
     </Modal>
   )

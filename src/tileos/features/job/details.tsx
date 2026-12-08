@@ -352,7 +352,7 @@ function tileWordsOf(jobId: string, x: Surface): { words: React.ReactNode; tile?
   return { words, tile: tiles[0], grout: g }
 }
 /** a computer: what it is and what we're doing | its tile and grout | its square feet. A phone: one under the other */
-const LINE_GRID = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.35fr)_minmax(0,1fr)_4.5rem] lg:items-center lg:gap-x-5'
+const LINE_GRID = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.35fr)_minmax(0,1fr)_4.5rem] lg:items-center lg:gap-x-5 lg:min-h-[3.75rem]'
 /** installing: the same, with where it is (its bar and the word, from the daily updates) before the square feet — the
  *  same width on every line, so they line up down the room */
 const LINE_GRID_FIELD = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.5fr)_minmax(0,1fr)_8.25rem_4.5rem] lg:items-center lg:gap-x-5'
@@ -426,10 +426,10 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
             <div key={x.name} role="button" tabIndex={0} onClick={openLine} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openLine() }} data-surface-line={x.name}
               className={cn('flex w-full min-w-0 cursor-pointer flex-wrap items-start gap-x-3 gap-y-2 border-t border-line-2 px-5 py-2.5 text-left transition row-hover first:border-t-0 max-sm:px-3 lg:flex-nowrap lg:pr-[4.25rem]', inField ? LINE_GRID_FIELD : LINE_GRID)}>
               {/* its tile's picture */}
-              {tile ? <TileImg tile={tile} size={36} radius={5} className="max-lg:hidden" /> : <span className={cn('h-9 w-9 shrink-0 rounded-[5px] max-lg:hidden', takes ? 'border border-dashed border-[#cfc8bc] bg-wash' : 'bg-wash-2')} />}
-              {tile ? <TileImg tile={tile} size={PIC_SM} radius={6} className="lg:hidden" />
-                : takes ? <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-dashed border-[#cfc8bc] bg-wash text-[0.625rem] font-semibold leading-tight text-muted lg:hidden" data-surface-notile>No tile</span>
-                  : <span className="h-11 w-11 shrink-0 rounded-md bg-wash-2 lg:hidden" />}
+              {tile ? <TileImg tile={tile} size={PIC_LG} radius={6} className="max-lg:hidden" /> : <span className={cn('h-10 w-10 shrink-0 rounded-md max-lg:hidden', takes ? 'border border-dashed border-[#cfc8bc] bg-wash' : 'bg-wash-2')} />}
+              {tile ? <TileImg tile={tile} size={PIC_SM} radius={8} className="lg:hidden" />
+                : takes ? <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#cfc8bc] bg-wash text-[0.6875rem] font-semibold leading-tight text-muted lg:hidden" data-surface-notile>No tile</span>
+                  : <span className="h-14 w-14 shrink-0 rounded-lg bg-wash-2 lg:hidden" />}
               {/* what it is, and what we're doing on it — in words */}
               <span className="min-w-0 flex-1 lg:flex-none">
                 <span className="flex min-w-0 items-baseline gap-3">
@@ -437,11 +437,11 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
                   {/* a phone: at the end of its name — installing, where it is (stopped: in red); otherwise its square feet */}
                   <span className={cn('shrink-0 text-[0.8125rem] tnum lg:hidden', stopped && inField ? 'font-medium text-bad-600' : word ? (word === 'Later' ? 'text-muted' : 'font-medium text-ink-2') : 'text-muted')} data-surface-right>{stopped && inField ? 'Stopped' : word || sf}</span>
                 </span>
-                <span className="block text-[0.875rem] leading-snug text-ink-2" data-surface-under>{doing || (!takes ? 'Not tiled' : '')}</span>
-                {/* (Dec 7) what isn't said yet about it — the same as the questions on top */}
+                {/* (Dec 8) a phone: its tile and grout right under its name — the first thing looked up */}
+                <span className="mt-0.5 block text-[0.875rem] leading-snug text-ink-2 lg:hidden" data-surface-tile-phone>{words || (takes ? <span className="font-medium text-warn-700">{canEdit ? 'Pick its tile' : 'No tile yet'}</span> : '')}{grout ? <span className="text-muted"> · {GROUTS[grout]?.name || grout} grout</span> : ''}</span>
+                <span className="block text-[0.875rem] leading-snug text-muted lg:text-ink-2" data-surface-under>{doing || (!takes ? 'Not tiled' : '')}</span>
+                {/* what isn't said yet about it — right on its line */}
                 {left.length > 0 && <span className="block text-[0.8125rem] font-medium leading-snug text-warn-700" data-surface-left>To decide: {left.join(', ')}</span>}
-                {/* a phone: its tile and grout under the words */}
-                <span className="mt-0.5 block text-[0.8125rem] leading-snug text-muted lg:hidden" data-surface-tile-phone>{words || (takes ? <span className="font-medium text-warn-700">{canEdit ? 'Pick its tile' : 'No tile yet'}</span> : '')}{grout ? ` · ${GROUTS[grout]?.name || grout} grout` : ''}</span>
               </span>
               {/* a computer: its tile, and the grout under it */}
               <span className="min-w-0 max-lg:hidden" data-surface-tile>

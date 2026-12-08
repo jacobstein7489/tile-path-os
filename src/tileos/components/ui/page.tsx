@@ -59,6 +59,15 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, lis
   const ref = React.useRef<HTMLDivElement>(null)
   const grid = React.useRef<HTMLDivElement>(null)
   const [frac, setFrac] = React.useState(sideWidth0)
+  /* (Dec 8) a wide screen: the right side stays, quiet, when nothing's open there — the list keeps its place */
+  const [wide, setWide] = React.useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1600px)').matches)
+  React.useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1600px)')
+    const on = () => setWide(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  const two = side || wide
   const fracNow = React.useRef(frac)
   fracNow.current = frac
   /* drag its edge: wider or narrower, between a third and most of the screen; let go: kept. Two clicks: as it was */
@@ -90,10 +99,10 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, lis
   }, [dock])
   return (
     <div className={cn('flex w-full flex-col pb-3 pt-3.5', PAGE_PX)} style={{ height: 'calc(100dvh - var(--app-top, 0px))' }} data-page-frame data-split={dock}>
-      <div ref={grid} className="grid min-h-0 flex-1 gap-[1.125rem]" style={{ gridTemplateColumns: side ? `minmax(0,1fr) ${Math.round(frac * 1000) / 10}%` : 'minmax(0,1fr)' }} data-split-cols={side ? 'two' : 'one'}>
+      <div ref={grid} className="grid min-h-0 flex-1 gap-[1.125rem]" style={{ gridTemplateColumns: two ? `minmax(0,1fr) ${Math.round(frac * 1000) / 10}%` : 'minmax(0,1fr)' }} data-split-cols={side ? 'two' : 'one'}>
         {/* (Dec 8) nothing open beside it, on a wide screen: the list no wider than it reads well — the room on its right is
             where a thing opens */}
-        <div className={cn('flex min-h-0 min-w-0 flex-col gap-3', !side && 'max-w-[78rem]')} data-split-main>
+        <div className={cn('flex min-h-0 min-w-0 flex-col gap-3', !two && 'max-w-[78rem]')} data-split-main>
           <header className="flex shrink-0 items-end gap-6 pb-1">
             <div className="min-w-0">
               <h1 className="font-display text-[1.875rem] font-semibold leading-[1.08] tracking-[-0.02em] text-ink" data-page-title>{title}</h1>
@@ -108,13 +117,14 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, lis
           </section>
         </div>
         {/* beside the list: what you opened from it — its edge dragged for its width; nothing open: it steps aside */}
-        <aside className={cn('relative min-h-0 min-w-0 flex-col', side ? 'flex' : 'hidden')} data-side>
+        <aside className={cn('relative min-h-0 min-w-0 flex-col', two ? 'flex' : 'hidden')} data-side>
           <div onPointerDown={drag} onDoubleClick={reset} role="separator" aria-orientation="vertical" aria-label="Drag to make it wider or narrower" title="Drag to make it wider or narrower" className="group absolute -left-[1rem] bottom-0 top-0 z-[3] flex w-[0.875rem] cursor-col-resize items-center justify-center" data-side-drag>
             <span className="h-12 w-[0.3125rem] rounded-full bg-[#d6cfc4] opacity-0 transition-opacity group-hover:opacity-100" />
           </div>
-          <div ref={ref} className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-white shadow-sheet" data-dock={dock}>
-            {empty}
-          </div>
+          {/* what's open: its own white card, as tall as what's in it (up to the whole height, then it scrolls) */}
+          <div ref={ref} className="relative flex min-h-0 flex-1 flex-col" data-dock={dock} />
+          {/* nothing open (a wide screen): a quiet word where it opens */}
+          {!side && (empty || <div className="absolute inset-x-0 top-0 flex min-h-[9rem] flex-col items-center justify-center rounded-[1.25rem] border border-dashed border-[#d9d3c8] px-6 text-center" data-dock-empty><span className="text-[0.9375rem] font-medium text-ink-2">Nothing open</span><span className="mt-1 text-[0.875rem] text-muted">Tap anything on the list. It opens here.</span></div>)}
         </aside>
       </div>
     </div>

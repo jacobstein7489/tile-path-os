@@ -27,7 +27,7 @@ export function AskedLines({ jobId, room, className }: { jobId: string; room?: s
   if (!qs.length) return null
   const lines = qs.map((x) => (
     <button key={x.key} type="button" onClick={() => s.open(x.open as Parameters<typeof s.open>[0])} className="flex w-full min-w-0 items-start gap-x-3 border-t border-line-2 px-5 py-2.5 text-left transition row-hover max-sm:px-3 lg:gap-x-5" data-scope-q={x.key}>
-      <span className="w-11 shrink-0 lg:w-10" aria-hidden />
+      <span className="w-14 shrink-0 lg:w-10" aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="block break-words text-[0.9375rem] font-semibold leading-[1.375rem] text-ink">{x.words}</span>
         <span className="block text-[0.8125rem] font-medium leading-snug text-warn-700">{askedWho(x.who)} · waiting on the answer</span>
