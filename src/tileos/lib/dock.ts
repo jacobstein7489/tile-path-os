@@ -27,7 +27,7 @@ export function useDockHost(): DockHost | null {
 
 /** the windows that dock: what opens from a line on Today (a to-do, a step, a meeting, the lists of many) — never a
  *  big one (a project, an estimate), which opens over the page */
-export const DOCKS = new Set(['task', 'step', 'event', 'todos', 'touchups', 'dailies', 'daily', 'crewreport', 'trips', 'stepbatch', 'rounds', 'checkin', 'payweek', 'daycalls', 'daysites'])
+export const DOCKS = new Set(['task', 'step', 'event', 'todos', 'touchups', 'dailies', 'daily', 'crewreport', 'trips', 'stepbatch', 'rounds', 'checkin', 'payweek', 'daycalls', 'daysites', 'review'])
 
 /* (Dec 7) closed by you (its ✕): the list takes the whole width, and nothing opens beside it by itself — until you
    open one from the list. Kept on this computer: closed stays closed next time */

@@ -9,6 +9,11 @@ export const ignoreKey = (me: PersonKey, what: string) => `${me}|${what}`
 /** a step on a project: "step:<project>:<step>"; something to check in on: "ci:<its key>" */
 export const stepIgnore = (jobId: string, k: string) => `step:${jobId}:${k}`
 export const checkIgnore = (key: string) => `ci:${key}`
+/** (Dec 8) someone else's to-dos, reviewed: "review:<who>" — off your Today till tomorrow */
+export const reviewIgnore = (who: string) => `review:${who}`
+export function reviewedToday(s: Pick<Store, 'ignored'>, me: PersonKey | null | undefined, who: string): boolean {
+  return !!me && s.ignored?.[ignoreKey(me, reviewIgnore(who))]?.day === TODAY
+}
 export function isIgnored(s: Pick<Store, 'ignored'>, me: PersonKey | null | undefined, what: string): boolean {
   return !!me && !!s.ignored?.[ignoreKey(me, what)]
 }

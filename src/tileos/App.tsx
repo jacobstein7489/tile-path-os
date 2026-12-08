@@ -98,6 +98,7 @@ import { RoomFinishModal } from './features/roomfinish'
 import { QbScopeModal } from './features/qbscopeui'
 import { SendListModal } from './features/sendlist'
 import { HandTouchupsModal } from './features/handtouch'
+import { ReviewModal } from './features/review'
 import { RoundsModal, ClipsUploader } from './features/rounds'
 import { DayCallsModal, DaySitesModal } from './features/myday'
 import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
@@ -249,6 +250,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'report': return <ReportModal who={m.who} days={m.days || 30} level={level} list={<TheirList who={m.who} />} />
     case 'sendlist': return <SendListModal who={m.who} by={m.by} from={m.from} level={level} />
     case 'handtouch': return <HandTouchupsModal who={m.who} back={m.back} level={level} />
+    case 'review': return <ReviewModal who={m.who} level={level} />
     case 'jobpick': return <JobPickModal level={level} />
     case 'nobodylist': return <NobodyModal level={level} />
     case 'editproject': return <EditProjectModal id={m.id} level={level} />

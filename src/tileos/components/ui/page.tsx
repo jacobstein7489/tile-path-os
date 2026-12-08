@@ -127,7 +127,7 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, und
           <div ref={ref} className="relative flex min-h-0 flex-col" data-dock={dock} />
           {/* (Dec 8) under it, the room it leaves: more about it. What's open always gets all the room it needs; this only
               has what's left (too little for it: not shown) */}
-          {side && under && <div className="flex min-h-0 flex-1 flex-col overflow-hidden pb-0.5 [container-type:size] empty:hidden" data-dock-under>{under}</div>}
+          {side && under && <div className="flex min-h-0 flex-1 flex-col [container-type:size] empty:hidden" data-dock-under>{under}</div>}
           {/* nothing open (a wide screen): a quiet word where it opens */}
           {!side && (empty || <div className="absolute inset-x-0 top-0 flex min-h-[9rem] flex-col items-center justify-center rounded-[1.25rem] border border-dashed border-[#d9d3c8] px-6 text-center" data-dock-empty><span className="text-[0.9375rem] font-medium text-ink-2">Nothing open</span><span className="mt-1 text-[0.875rem] text-muted">Tap anything on the list. It opens here.</span></div>)}
         </aside>

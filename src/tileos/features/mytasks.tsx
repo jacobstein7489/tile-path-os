@@ -62,7 +62,7 @@ import { tagOfTask, todosOf, touchupsWords, strayTouchups, TOUCH_WORDS, plainTod
 import { touchNext } from './touchnext'
 import { nextOf, doneWord, isCall, isOrder, afterOf } from './nextstep'
 import { catOf, catOfWords, setTaskCat, setTaskUrgent, CAT_ORDER, CAT_LABEL, CAT_ONE, CAT_HINT, CAT_PICK, type Cat } from './cats'
-import { isIgnored, stepIgnore } from './ignore'
+import { isIgnored, stepIgnore, reviewedToday } from './ignore'
 import { OrderedPanel, NotYetPanel, cameIn } from './ordered'
 import { autoWho } from './autowho'
 import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '@/tileos/components/ui/sort'
@@ -517,7 +517,8 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
        again on each line. No button on the line: tap it, its window has them */
     const hideWho = !!card?.person && turnKeys.length === 1 && turnKeys[0] === card.person
     const whoEl = hideWho ? null : circlesOf(26)
-    const bw = w ? <span className={cn('whitespace-nowrap text-[0.9375rem] tnum', whenTone === 'bad' ? 'font-semibold text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'font-medium text-ink-2')} data-todo-when>{w}</span> : null
+    /* (Dec 8) the same size and place as Start with's: one column of days down the whole of Today */
+    const bw = w ? <span className={cn('whitespace-nowrap text-[0.875rem] tnum', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when>{w}</span> : null
     const bwCell = whenPick && w ? <WhenPop pick={whenPick} trigger={<button type="button" onClick={stop} className="-mx-1 rounded-md px-1 transition hover:bg-black/[.04]" aria-label="When · move it" data-row-when-pick>{bw}</button>} /> : bw
     const latestEl = seenOrNew ? <span title={seenOrNew.tip} className={cn('font-medium', seenOrNew.tone === 'new' ? 'text-brand-700' : 'text-warn-700')} data-row-latest={seenOrNew.tone || ''}>{seenOrNew.text}</span> : null
     return (
@@ -531,15 +532,19 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         data-todo-id={rowId}
         data-board-row
         {...(card && !card.first ? { 'data-same-project': '' } : {})}
-        className={cn('group/row relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line-2 px-4 py-3 transition-colors focus-visible:outline-none max-sm:px-3.5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)_5.75rem_3.5rem] @2xl:items-center @2xl:gap-x-[1.125rem] @2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line-2 px-4 py-3 transition-colors focus-visible:outline-none max-sm:px-3.5', LINE_COLS, '@2xl:items-center @2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         <div className={cn('relative min-w-0', done && 'pl-8')}>
           {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {isNew && <span className="absolute -left-3 top-[0.6875rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:-left-[0.6875rem]" aria-hidden data-row-dot="new" />}
           {/* (Dec 7) done: a line through it, so it reads as done at a glance */}
-          <div className={cn('break-words text-[1rem] leading-[1.4] @2xl:text-[0.96875rem]', done ? 'text-muted line-through decoration-[#a8a39a] decoration-1' : 'text-ink', bold && !done && 'font-semibold')} data-row-title>
-            {before && !done && <span className="font-semibold text-bad-600" data-row-before={before}>{before}<span className="font-normal text-faint"> · </span></span>}
-            {title}
+          <div className={cn('break-words text-[1rem] leading-[1.4] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')}>
+            <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title>
+              {before && !done && <span className="font-semibold text-bad-600" data-row-before={before}>{before}<span className="font-normal text-faint"> · </span></span>}
+              {title}
+            </span>
+            {/* (Dec 8) wide: where it is right after its words, the same as Start with — not far off in a column of its own */}
+            {whereLine && <span className="hidden text-muted @2xl:inline" data-row-project-cell><span className="text-faint" aria-hidden> · </span>{whereLine}</span>}
           </div>
           {/* where (narrow: under the words) and what's new */}
           {(whereLine || latestEl) && (
@@ -549,8 +554,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
             </div>
           )}
         </div>
-        {/* wide: where, when, who — each in its column */}
-        <div className="hidden min-w-0 break-words text-[0.9375rem] leading-snug text-muted @2xl:block" data-row-project-cell>{whereLine}</div>
+        {/* wide: when and who, each in its column */}
         <div className="hidden justify-end @2xl:flex" data-todo-when-cell>{bwCell}</div>
         <div className="hidden items-center justify-end @2xl:flex" data-row-who>{whoEl}</div>
         {/* narrow: when over who, on the right */}
@@ -977,6 +981,26 @@ function CheckinRow({ x }: { x: PlateItem }) {
   )
 }
 
+/** (Dec 8) someone else's to-dos — what's in their court — as one line on your Today: how many are on their Today, how
+ *  many late. Tap it: their list, to look over (features/review) */
+function ReviewRow({ x }: { x: PlateItem }) {
+  const s = useStore()
+  const who = x.who
+  if (!who || !x.rv) return null
+  const name = PEOPLE[who]?.short || 'their'
+  return (
+    <TodoRow
+      rowId={x.key}
+      onClick={() => s.open({ t: 'review', who })}
+      title={`Review ${name}’s to-dos`}
+      project={`${x.rv.n} on ${name}’s Today`}
+      owner={who}
+      when={x.rv.late ? `${x.rv.late} late` : undefined}
+      whenTone="bad"
+    />
+  )
+}
+
 /** the crew list on Today until it's sent — something to do today: send tomorrow's (after 3 in the afternoon), or
  *  today's first thing — one tap */
 function CrewRow() {
@@ -1191,7 +1215,7 @@ export function staleFollowUp(s: Pick<Store, 'estimates'>, t: Task) {
 const followDue = (t: Task) => t.state === 'waiting' && (isoFromLabel(t.followUp) || '9') <= TODAY
 
 /* ================= what's on someone's plate: one list, used for the page and the sidebar count ================= */
-export type PlateItem = { key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos'; t?: Task; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean }
+export type PlateItem = { key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review'; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number }; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean }
 const AHEAD = 21
 /** everything that's mine: tasks, the daily updates I send, the pay week, my meetings, checklist steps that are my turn */
 export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateItem[] {
@@ -1387,6 +1411,7 @@ function plateWhere(s: Store, x: PlateItem): string {
     case 'pay': return 'All projects'
     case 'bill': return projectsWord(s, billsToMake(s).map((r) => r.jobId))
     case 'checkin': return projectsWord(s, [], (x.ci?.items || []).map((c) => c.jobName || 'Company'))
+    case 'review': return ''
     case 'crew': { const c = crewsOn(s, crewDay()); return c.length ? projectsWord(s, c.map((y) => y.jobId)) : 'Company' }
     case 'dailies': return projectsWord(s, (x.ds || []).map((d) => d.jobId))
     case 'trips': return projectsWord(s, (x.ts || []).map((t) => t.jobId))
@@ -1533,6 +1558,23 @@ const partsRaw = perData((s: Store, role: Role, person: PersonKey | null, view: 
        it's in your Inbox. Not what a check-in already has (the admin's "Check in with…") */
     const checked = new Set(now.flatMap((x) => (x.kind === 'checkin' ? x.ci?.items.map((c) => c.x.t?.id || '') || [] : [])))
     const watch = view === 'today' && me ? s.tasks.filter((t) => t.state === 'now' && !t.everyone && !!t.owner && t.owner !== me && !(t.also || []).includes(me) && followersOf(t).includes(me) && inJob(t.jobId) && isNow(taskBucket(t)) && !quietForMe(t, me) && !checked.has(t.id) && !now.some((x) => x.t?.id === t.id) && !dupOfStep(s, t)) : []
+    /* (Dec 8) what's in someone else's court — what you watch of theirs, a check-in on them, their daily updates not
+       sent — isn't line by line on your Today: one line for each of them, "Review Yaakov’s to-dos" (how many are on
+       their Today, how many late). Tap it: their list, to look over. Looked over: off your Today till tomorrow */
+    if (view === 'today' && me && job === 'all') {
+      /* (only the admin's line about the site manager's daily updates not sent — never your own daily updates) */
+      const theirsOf = (x: PlateItem) => (x.kind === 'checkin' ? x.ci?.who : x.kind === 'dailies' && x.key.startsWith('dmiss:') && x.who && x.who !== me ? x.who : undefined)
+      const theirs = new Set<PersonKey>([...watch.map((t) => t.owner as PersonKey), ...now.map(theirsOf).filter((w): w is PersonKey => !!w)])
+      const rv: PlateItem[] = []
+      theirs.forEach((who) => {
+        if (!PEOPLE[who] || reviewedToday(s, me, who)) return
+        const their = collapse(plateNow(s, roleOfPerson(s, who), who).filter((x) => isNow(x.b)))
+        if (!their.length) return
+        const late = their.filter((x) => x.b === 'overdue').length
+        rv.push({ key: 'rv:' + who, b: late ? 'overdue' : 'today', iso: TODAY, time: null, kind: 'review', who, rv: { n: their.length, late } })
+      })
+      return plateParts([...plate.filter((x) => !theirsOf(x)), ...rv], view, { pinned, back })
+    }
     return plateParts(plate, view, { pinned, back, watch })
   }
   if (view === 'waiting') {
@@ -1703,6 +1745,7 @@ function PlateRow({ x, showOwner, followed, overdue }: { x: PlateItem; showOwner
   if (x.kind === 'trips') return <TripsRow x={x} showOwner={showOwner} />
   if (x.kind === 'steps') return <StepsRow x={x} showOwner={showOwner} />
   if (x.kind === 'checkin') return <CheckinRow x={x} />
+  if (x.kind === 'review') return <ReviewRow x={x} />
   if (x.kind === 'crew') return <CrewRow />
   if (x.kind === 'rounds') return <RoundsRow />
   if (x.kind === 'pay') return <PayRow />
@@ -1948,6 +1991,7 @@ function placeOfLine(s: Store, l: Line, me: PersonKey): Place {
   switch (x.kind) {
     case 'task': return x.t ? taskPlace(s, x.t, me) : DO_PLACE
     case 'checkin': return personPlace(x.ci?.who)
+    case 'review': return DO_PLACE
     /* (Dec 7) the admin: the site manager's daily updates not sent — in his card */
     case 'dailies': return x.who && x.who !== me ? personPlace(x.who) : DO_PLACE
     case 'step': return x.job && x.v ? stepPlace(s, x.job, x.v) : DO_PLACE
@@ -1984,12 +2028,16 @@ export function boardOf(s: Store, lines: Line[], me: PersonKey): { part: TgdPart
     g.at = Math.min(...g.lines.map(lineAt))
   })
   const rank = (a: Group, b: Group) => Number(b.place.key === 'rounds') - Number(a.place.key === 'rounds') || Number(b.red) - Number(a.red) || a.at - b.at || b.lines.length - a.lines.length
-  return (['talk', 'go', 'do'] as TgdPart[]).map((part) => {
+  return partOrder(s, me).map((part) => {
     let gs = groups.filter((g) => g.place.part === part).sort(rank)
     if (part === 'go') gs = nextDoor(s, gs)
     return { part, groups: gs, n: gs.reduce((k, g) => k + g.lines.length, 0) }
   })
 }
+/** (Dec 8) the parts' order: in the office (the admin, the estimators, the back office) what's yours to do comes first,
+ *  then the calls, then the sites; out in the field (the site manager, a crew) the calls and the sites first, the
+ *  office work (the daily updates, the crew list) last */
+export const partOrder = (s: Store, me: PersonKey): TgdPart[] => (['site', 'crew'].includes(roleOfPerson(s, me)) ? ['talk', 'go', 'do'] : ['do', 'talk', 'go'])
 /** (Dec 7) a card with many of one person's plain to-dos at one project ("West County: 6"): one line, "6 to-dos" and
  *  what they are, its list one tap away (tick them there, open any one). What's late or a problem, urgent, or at a set
  *  time stays a line of its own, on top. Two stay two lines */
@@ -2160,6 +2208,9 @@ function usePinHandover(ref: React.RefObject<HTMLDivElement | null>, key: string
 /** (Dec 8) a part's name — the same for every part of Today (Start with, Talk to, Go to, Do): its sign, its name, how
  *  many, and its one button on the right (Start the calls, the route) */
 export const PART_HEAD = 'z-[6] mt-1.5 flex h-14 items-center gap-3 bg-[var(--list-bg,var(--color-canvas))] px-4 pt-1 max-sm:px-3'
+/** (Dec 8) a line of Today, wide: what (and where, after it) · when · who — the same columns on every line, Start with's
+ *  too, so the days are one column straight down */
+export const LINE_COLS = '@2xl:grid-cols-[minmax(0,1fr)_7.5rem_3.5rem] @2xl:gap-x-[1.125rem]'
 /** (Dec 8) a part's name in words only — no colored sign: one color on Today (ink), red only for what's late */
 export function PartName({ part, label, count, children }: { part: string; label: string; count?: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -2260,6 +2311,7 @@ export function lineTitle(s: Store, l: Line): string {
     if (x.e) return x.e.title
     if (x.vs?.length) return todoOf(x.vs[0].v)
     if (x.kind === 'checkin') return x.ci ? `Check in with ${PEOPLE[x.ci.who]?.short || 'them'}` : 'Check in'
+    if (x.kind === 'review') return `Review ${PEOPLE[x.who!]?.short || 'their'}’s to-dos`
     if (x.kind === 'todos') return `${x.ts?.length || 0} to-dos`
     return ({ crew: 'Send the crew list', rounds: 'Visit the jobs', pay: 'Installer pay', bill: 'Progress billing', daily: 'Daily update', dailies: 'Daily updates', trips: 'What to bring to the jobs' } as Record<string, string>)[x.kind] || ''
   } catch { return '' }
@@ -2287,9 +2339,12 @@ export function TodayLines({ lines, me, person, label = '', bare }: { lines: Lin
   )
 }
 /** (Dec 7) what to take care of first: urgent, then what's late (the longer, the sooner), a problem, then what nobody
- *  has touched in a week or more — the three most pressing on your Today, each with why */
-export type FirstPick = { key: string; title: string; where: string; why: string; tone: 'bad' | 'warn'; score: number; open: { t: string; [k: string]: unknown } }
-export function firstPicks(s: Store, lines: Line[]): FirstPick[] {
+ *  has touched in a week or more — the three most pressing on your Today, each with why. (Dec 8) Everything of yours
+ *  on Today is a candidate (scored), for the company's AI to read */
+export type FirstPick = { key: string; title: string; where: string; why: string; tone: 'bad' | 'warn'; score: number; open: { t: string; [k: string]: unknown }
+  /** for the AI: how late, untouched how long, urgent, a problem, a step of a project */
+  late?: number; idle?: number; urgent?: boolean; problem?: boolean; step?: boolean; today?: boolean }
+export function firstCandidates(s: Store, lines: Line[]): FirstPick[] {
   const out: FirstPick[] = []
   const lateOf = (x: PlateItem) => (x.b === 'overdue' && x.iso && x.iso < TODAY ? Math.max(1, daysBetween(x.iso, TODAY)) : 0)
   const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
@@ -2306,37 +2361,108 @@ export function firstPicks(s: Store, lines: Line[]): FirstPick[] {
       const problem = catOf(t) === 'problem'
       /* what someone marked urgent always comes first */
       const score = (t.urgent ? 1000 : 0) + (late ? 40 + Math.min(late, 30) * 2 : 0) + (problem ? 30 : 0) + (idle >= 7 ? Math.min(idle, 30) : 0)
-      if (score < 7) return
-      const why = t.urgent ? 'Urgent' : late ? `${days(late)} late` : problem ? 'A problem' : `Not touched in ${days(idle)}`
-      out.push({ key: t.id, title: cleanTitle(t.short || t.title, s.jobs[t.jobId]), where: s.jobs[t.jobId]?.name || '', why, tone: t.urgent || late || problem ? 'bad' : 'warn', score, open: { t: 'task', id: t.id } })
+      const why = t.urgent ? 'Urgent' : late ? `${days(late)} late` : problem ? 'A problem' : idle >= 7 ? `Untouched ${days(idle)}` : ''
+      out.push({ key: t.id, title: cleanTitle(t.short || t.title, s.jobs[t.jobId]), where: s.jobs[t.jobId]?.name || '', why, tone: t.urgent || late || problem ? 'bad' : 'warn', score, open: { t: 'task', id: t.id }, late, idle, urgent: !!t.urgent, problem, today: x.b === 'today' })
     } else if (x.kind === 'step' && x.v && x.job) {
       const bad = x.v.state === 'bad'
       const score = (late ? 40 + Math.min(late, 30) * 2 : 0) + (bad ? 30 : 0)
-      if (!score) return
-      out.push({ key: `s:${x.job.id}:${x.v.key}`, title: todoOf(x.v), where: x.job.name, why: late ? `${days(late)} late` : 'A problem', tone: 'bad', score, open: { t: 'step', jobId: x.job.id, k: x.v.key } })
+      out.push({ key: `s:${x.job.id}:${x.v.key}`, title: todoOf(x.v), where: x.job.name, why: late ? `${days(late)} late` : bad ? 'A problem' : '', tone: 'bad', score, open: { t: 'step', jobId: x.job.id, k: x.v.key }, late, problem: bad, step: true, today: x.b === 'today' })
     }
   })
-  return out.sort((a, b) => b.score - a.score).slice(0, 3)
+  return out.sort((a, b) => b.score - a.score || Number(!!b.today) - Number(!!a.today))
 }
-/** (Dec 8) on top of your own Today: what to take care of first — the three most pressing (urgent, late, a problem, or
- *  sat untouched), each with why; tap one to open it. A part like the others: its name, then its box. The calls and
- *  the job sites have their buttons on Talk to and Go to */
-function MyDay({ lines, urgent = [] }: { lines: Line[]; /** (Dec 7) what's urgent (on top of Today): first in Start with */ urgent?: Line[]; me: PersonKey }) {
+export function firstPicks(s: Store, lines: Line[]): FirstPick[] {
+  return firstCandidates(s, lines).filter((c) => c.score >= 7).slice(0, 3)
+}
+
+/* ---------------- (Dec 8) Start with, read by the company's AI ----------------
+ * The AI reads everything of yours on Today — what it is, where, how late, urgent, a problem, untouched — and picks the
+ * three to start with, each with why in a few words (what's at stake). Asked once in a while, not on every change: kept
+ * on this device for the day, asked again when what it picked is done (at most every few minutes, a dozen times a day).
+ * No AI (the preview, or it didn't answer): the same three by the rules, as before */
+type AiPick = { key: string; why: string }
+type AiCache = { picks: AiPick[]; at: number; calls: number }
+const aiKey = (me: string) => `tileos-start-ai:${me}:${TODAY}`
+const readAi = (me: string): AiCache | null => { try { const v = JSON.parse(localStorage.getItem(aiKey(me)) || 'null'); return v && Array.isArray(v.picks) ? v : null } catch { return null } }
+const writeAi = (me: string, v: AiCache) => { try { localStorage.setItem(aiKey(me), JSON.stringify(v)) } catch { /* this device only */ } }
+function aiPrompt(name: string, cands: FirstPick[]): string {
+  const lines = cands.map((c, i) => `${i + 1}. ${JSON.stringify(c.title)}${c.where ? ` · ${c.where}` : ' · the company'} · ${c.step ? 'a step of getting the project ready' : 'a to-do'}${c.urgent ? ' · marked urgent' : ''}${c.problem ? ' · a problem' : ''}${c.late ? ` · ${c.late} ${c.late === 1 ? 'day' : 'days'} late` : c.today ? ' · due today' : ''}${!c.late && c.idle && c.idle >= 7 ? ` · untouched ${c.idle} days` : ''}`)
+  return [
+    `You are Tile OS, the assistant of Cobblestone, a tile installation company. This is ${name}'s list for today.`,
+    'Pick the 3 he should start with, most pressing first. What matters most: anything marked urgent; what is late (the longer, the worse); a problem on a job; what a crew, an install or a delivery is waiting on; money (a deposit, a bill, a payment); a client or a GC who is waiting.',
+    'For each pick, say why in at most 8 plain words: what is at stake, not the date (he sees the date).',
+    'Answer with JSON only, like [{"id":1,"why":"..."}].',
+    '',
+    ...lines,
+  ].join('\n')
+}
+function aiParse(text: string, cands: FirstPick[]): AiPick[] {
+  const m = text.match(/\[[\s\S]*\]/)
+  if (!m) return []
+  try {
+    const arr = JSON.parse(m[0])
+    if (!Array.isArray(arr)) return []
+    const out: AiPick[] = []
+    arr.forEach((x: any) => {
+      const c = cands[Number(x?.id) - 1]
+      const why = String(x?.why || '').replace(/\s+/g, ' ').trim().replace(/\.$/, '')
+      if (c && !out.some((o) => o.key === c.key)) out.push({ key: c.key, why: why.length > 70 ? why.slice(0, 70).replace(/\s+\S*$/, '') : why })
+    })
+    return out.slice(0, 3)
+  } catch { return [] }
+}
+function useAiPicks(me: PersonKey, cands: FirstPick[]): { picks: AiPick[] | null; reading: boolean; ai: boolean } {
+  const ask = REAL.ai
+  const keys = cands.map((c) => c.key)
+  const sig = keys.slice(0, 40).sort().join('|')
+  const [st, setSt] = React.useState<{ picks: AiPick[] | null; reading: boolean }>(() => ({ picks: readAi(me)?.picks || null, reading: false }))
+  React.useEffect(() => {
+    if (!ask || cands.length < 2) return
+    const was = readAi(me)
+    const still = (was?.picks || []).filter((p) => keys.includes(p.key))
+    /* what it picked is still there (or it was just asked): no need to ask again */
+    if (was && (still.length >= Math.min(3, cands.length) || Date.now() - was.at < 5 * 60_000 || was.calls >= 12)) { setSt({ picks: still.length ? still : null, reading: false }); return }
+    let live = true
+    const ctl = new AbortController()
+    setSt((x) => ({ picks: still.length ? still : x.picks, reading: true }))
+    ask(aiPrompt(PEOPLE[me]?.short || 'Yanky', cands.slice(0, 30)), [], ctl.signal, { fast: true })
+      .then((text) => { const picks = aiParse(text, cands); writeAi(me, { picks, at: Date.now(), calls: (was?.calls || 0) + 1 }); if (live) setSt({ picks: picks.length ? picks : null, reading: false }) })
+      .catch(() => { writeAi(me, { picks: still, at: Date.now(), calls: (was?.calls || 0) + 1 }); if (live) setSt({ picks: still.length ? still : null, reading: false }) })
+    return () => { live = false; ctl.abort() }
+  }, [sig, me]) // eslint-disable-line react-hooks/exhaustive-deps
+  const picks = st.picks ? st.picks.filter((p) => keys.includes(p.key)) : null
+  return { picks: picks && picks.length ? picks : null, reading: st.reading, ai: !!ask }
+}
+
+/** (Dec 8) on top of your own Today: what to take care of first — three, picked by the company's AI from everything of
+ *  yours on Today (each with why, in its words), or by the rules when there's no AI. Its lines are the same as the
+ *  list's: what · where, the day in the same column. Tap one: it opens beside the list */
+function MyDay({ lines, urgent = [], me }: { lines: Line[]; /** (Dec 7) what's urgent (on top of Today): first in Start with */ urgent?: Line[]; me: PersonKey }) {
   const s = useStore()
   usePicks((x) => x.n)
-  const picks = firstPicks(s, [...urgent, ...lines])
-  if (!picks.length) return null
+  const cands = firstCandidates(s, [...urgent, ...lines])
+  const ai = useAiPicks(me, cands)
+  const rule = cands.filter((c) => c.score >= 7).slice(0, 3)
+  /* the AI's three (urgent always on top), else the rules' */
+  const picked = ai.picks ? [...cands.filter((c) => c.urgent && !ai.picks!.some((p) => p.key === c.key)).slice(0, 1).map((c) => ({ c, why: '' })), ...ai.picks.map((p) => ({ c: cands.find((c) => c.key === p.key)!, why: p.why }))].filter((x) => x.c).slice(0, 3) : rule.map((c) => ({ c, why: '' }))
+  if (!picked.length) return null
+  const byAi = !!ai.picks
   return (
-    <section data-myday>
+    <section data-myday data-myday-ai={byAi ? '1' : ai.reading ? 'reading' : '0'}>
       <h2 className={PART_HEAD} data-myday-head>
-        <PartName part="first" label="Start with" count="the most pressing" />
+        <PartName part="first" label="Start with" count={ai.reading ? <span className="inline-flex items-center gap-1.5 text-[#6b5bd2]" data-myday-reading><Sparkles className="h-4 w-4 animate-pulse" />Reading your list…</span> : byAi ? <span className="inline-flex items-center gap-1.5" data-myday-by><Sparkles className="h-4 w-4 text-[#6b5bd2]" />Picked by AI from your list</span> : 'the most pressing'} />
       </h2>
-      <div className={cn(GROUP_BOX, 'mt-0')} data-myday-card>
-        <div className="flex flex-col" data-myday-first>
-          {picks.map((p, i) => (
-            <button key={p.key} type="button" onClick={() => { touchedList(); s.open(p.open as Parameters<typeof s.open>[0]) }} className={cn('flex min-h-[2.875rem] min-w-0 items-center gap-3 px-4 py-2.5 text-left transition hover:bg-wash/60 max-sm:px-3.5', i > 0 && 'border-t border-line-2')} data-myday-pick={p.key}>
-              <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug text-ink">{p.title}{p.where && <span className="text-muted"> · {p.where}</span>}</span>
-              <span className={cn('shrink-0 text-[0.8125rem] font-medium', p.tone === 'bad' ? 'text-bad-600' : 'text-warn-700')} data-myday-why>{p.why}</span>
+      {/* the AI's: a fine colored edge — the same box as the rest of Today */}
+      <div className={cn('mx-3 rounded-[1rem] p-px shadow-[0_1px_2px_rgba(28,27,24,.03)] max-sm:mx-2', byAi || ai.reading ? 'bg-[linear-gradient(115deg,#b8c4ff,#d9c6ff_45%,#bcd6ff)]' : 'bg-line')} data-myday-card>
+        <div className="flex flex-col overflow-clip rounded-[0.9375rem] bg-pure" data-myday-first>
+          {picked.map(({ c: p, why }, i) => (
+            <button key={p.key} type="button" onClick={() => { touchedList(); s.open(p.open as Parameters<typeof s.open>[0]) }} className={cn('grid min-h-[2.875rem] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5 text-left transition hover:bg-wash/60 max-sm:px-3.5', LINE_COLS, i > 0 && 'border-t border-line-2')} data-myday-pick={p.key}>
+              <span className="min-w-0">
+                <span className="block break-words text-[1rem] leading-[1.4] text-ink @2xl:text-[0.96875rem]">{p.title}{p.where && <span className="text-muted"><span className="text-faint" aria-hidden> · </span>{p.where}</span>}</span>
+                {/* why, in the AI's words */}
+                {why && <span className="mt-0.5 flex min-w-0 items-start gap-1.5 text-[0.8125rem] leading-5 text-[#5d5878]" data-myday-ai-why><Sparkles className="mt-[0.1875rem] h-3 w-3 shrink-0 text-[#6b5bd2]" /><span className="min-w-0">{why}</span></span>}
+              </span>
+              <span className={cn('justify-self-end whitespace-nowrap text-right text-[0.875rem] font-medium tnum', p.tone === 'bad' ? 'text-bad-600' : 'text-warn-700')} data-myday-why>{p.why}</span>
             </button>
           ))}
         </div>

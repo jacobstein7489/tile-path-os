@@ -3,7 +3,7 @@
  * words for WhatsApp; he's asked to say when each will be done. For someone on the team: what they still have to do by
  * a day, and what they've done since — in their Inbox, kept up to date. Copy: the same list in words */
 import * as React from 'react'
-import { Check, Copy, Plus, Send } from 'lucide-react'
+import { Check, Copy, Link2, Play, Plus, Send } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button } from '@/tileos/components/ui/core'
@@ -11,6 +11,9 @@ import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { TODAY, addDays, dow, md, dayShort, daysBetween, isoFromLabel } from '@/tileos/lib/today'
 import { cn } from '@/tileos/lib/utils'
 import { showPop } from '@/tileos/lib/pop'
+import { REAL } from '@/tileos/lib/save'
+import { showFile, isVideoFile } from '@/tileos/lib/files'
+import type { FileRec } from '@/tileos/data/jobs'
 import { plateOf, didOf, cleanTitle, roleOfPerson, type PlateItem } from './mytasks'
 import { todoOf } from './stepwin'
 import { CREWS, crewInfo } from '@/tileos/data/model'
@@ -20,7 +23,7 @@ import { punchDue } from './touchups'
 import { takesTile } from './steps'
 
 /* ================= an installer's list: what's still open on his projects, and when ================= */
-export type SubLine = { key: string; what: string; when?: string; late?: boolean; open: { t: string; [k: string]: unknown } }
+export type SubLine = { key: string; what: string; when?: string; late?: boolean; open: { t: string; [k: string]: unknown }; /** a touch-up's photos and videos (their ids) */ media?: string[] }
 export type SubJob = { jobId: string; name: string; finish?: string; lines: SubLine[] }
 const ACTIVE = ['scheduled', 'installation', 'punch']
 /** a touch-up still to fix (not fixed and waiting to be checked, not checked) */
@@ -43,7 +46,7 @@ export function subListOf(s: Store, who: PersonKey): SubJob[] {
     /* the touch-ups that are his (or nobody's yet, on his project) */
     s.punch.filter((p) => p.jobId === j.id && toFix(p) && (p.owner === who || (!p.owner && (installerOf(s, j) === who || j.crew === who)))).forEach((p) => {
       const d = punchDue(p)
-      lines.push({ key: `p:${p.id}`, what: `Touch-up: ${p.text}${p.where ? ` (${p.where})` : ''}`, when: d?.text, late: d?.late, open: p.taskId ? { t: 'task', id: p.taskId } : { t: 'job', id: j.id } })
+      lines.push({ key: `p:${p.id}`, what: `Touch-up: ${p.text}${p.where && p.where !== 'To place' ? ` (${p.where})` : ''}`, when: d?.text, late: d?.late, open: p.taskId ? { t: 'task', id: p.taskId } : { t: 'job', id: j.id }, media: p.media?.length ? p.media : undefined })
     })
     /* what's his to do there */
     s.tasks.filter((t) => t.jobId === j.id && t.owner === who && t.state === 'now').forEach((t) => {
@@ -54,15 +57,19 @@ export function subListOf(s: Store, who: PersonKey): SubJob[] {
     return { jobId: j.id, name: j.name, finish: fin ? md(fin) : undefined, lines }
   }).filter((x) => x.lines.length)
 }
-/** his list in words, for WhatsApp: each project, when it's to be finished, what's still open — and when will it be done */
-export function subWords(name: string, jobs: SubJob[]): string {
+/** his list in words, for WhatsApp: each project (in bold), when it's to be finished, what's still open — the link to
+ *  the touch-ups' photos and videos — and when will it be done */
+export function subWords(name: string, jobs: SubJob[], link?: string): string {
   const out = [`Hi ${name}, here’s what’s still open on your jobs:`]
   jobs.forEach((j) => {
-    out.push('', `${j.name}${j.finish ? ` · to finish by ${j.finish}` : ''}`)
+    out.push('', `*${j.name}*${j.finish ? ` · to finish by ${j.finish}` : ''}`)
     j.lines.forEach((l) => out.push(`• ${l.what}${l.when ? ` · ${l.late ? `was due ${l.when.replace(/^Was due /, '')}` : `due ${l.when}`}` : ''}`))
   })
   if (!jobs.length) out.push('', 'Nothing open right now. Thank you!')
-  else out.push('', 'When will each be done? Please let me know.')
+  else {
+    if (link) out.push('', `Photos and videos of each touch-up: ${link}`)
+    out.push('', 'When will each be done? Please let me know.')
+  }
   return out.join('\n')
 }
 const isCrew = (who: string) => (CREWS as string[]).includes(who)
@@ -206,12 +213,26 @@ function TeamListModal({ who, by: by0, from: from0, level }: { who: PersonKey; b
 }
 
 /** (Dec 8) an installer's list: what's still open on each of his projects, and when — to send him on WhatsApp (or
- *  copy it for a text). Each line opens where it is */
+ *  copy it for a text). What he gets, shown first, the way WhatsApp shows it. The touch-ups' photos and videos go as one
+ *  link in it: a page with each touch-up and its photos and videos (no sign-in for him; the link is the key) */
 function SubListModal({ who, level }: { who: PersonKey; level: number }) {
   const s = useStore()
   const jobs = subListOf(s, who)
   const name = PEOPLE[who]?.short || 'him'
-  const words = subWords(PEOPLE[who]?.short || '', jobs)
+  /* the touch-ups' photos and videos on his list */
+  const mediaIds = Array.from(new Set(jobs.flatMap((j) => j.lines.flatMap((l) => l.media || []))))
+  const media = mediaIds.map((id) => s.files.find((f) => f.id === id)).filter(Boolean) as FileRec[]
+  /* the link to them (the real app): asked for once the window opens — the button waits for it a moment */
+  const canLink = media.length > 0 && !!REAL.listLink
+  const [link, setLink] = React.useState<string | null | undefined>(canLink ? undefined : null)
+  React.useEffect(() => {
+    if (!canLink) { setLink(null); return }
+    let live = true
+    const give = setTimeout(() => { if (live) setLink((x) => (x === undefined ? null : x)) }, 8000)
+    void REAL.listLink!(who).then((u) => { if (live) setLink(u) }).catch(() => { if (live) setLink(null) })
+    return () => { live = false; clearTimeout(give) }
+  }, [who, canLink])
+  const words = subWords(PEOPLE[who]?.short || '', jobs, link || undefined)
   const phone = (crewInfo[who]?.phone || s.team.find((m) => m.key === who)?.phone || '').replace(/[^\d]/g, '')
   const wa = `https://wa.me/${phone ? (phone.length === 10 ? '1' + phone : phone) : ''}?text=${encodeURIComponent(words)}`
   const copy = async () => {
@@ -219,24 +240,58 @@ function SubListModal({ who, level }: { who: PersonKey; level: number }) {
     catch { showPop({ title: 'Couldn’t copy it here', tone: 'warn' }) }
   }
   const n = jobs.reduce((k, j) => k + j.lines.length, 0)
-  const row = 'flex min-h-[2.75rem] w-full min-w-0 items-center gap-3 border-t border-line-2 px-4 py-2 text-left transition first:border-t-0 hover:bg-wash/60'
+  const photos = media.filter((f) => !isVideoFile(f)).length
+  const videos = media.length - photos
+  const mediaWords = [photos ? `${photos} ${photos === 1 ? 'photo' : 'photos'}` : '', videos ? `${videos} ${videos === 1 ? 'video' : 'videos'}` : ''].filter(Boolean).join(' and ')
+  const waiting = link === undefined
   return (
-    <Modal level={level} size="md" onClose={s.close} title={`What’s open for ${name}`} sub={n ? `${n} on ${jobs.length} ${jobs.length === 1 ? 'project' : 'projects'}. Send it to ${name}: he says when each will be done` : `Nothing open on ${name}’s projects`}
-      footer={<><Button icon={<Copy />} onClick={() => void copy()} data-sendlist-copy>Copy</Button><a href={wa} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex h-10 items-center gap-2 rounded-[0.625rem] bg-brand-600 px-4 text-[0.9375rem] font-semibold text-white transition hover:bg-brand-700" data-sendlist-whatsapp><Send className="h-4 w-4" />Send on WhatsApp</a></>}>
+    <Modal level={level} size="md" onClose={s.close} title={`What’s open for ${name}`} sub={n ? `${n} on ${jobs.length} ${jobs.length === 1 ? 'project' : 'projects'}. This is what ${name} gets on WhatsApp: he says when each will be done` : `Nothing open on ${name}’s projects`}
+      footer={<>
+        <Button icon={<Copy />} onClick={() => void copy()} disabled={waiting} data-sendlist-copy>Copy</Button>
+        {waiting
+          ? <Button className="ml-auto" variant="primary" disabled data-sendlist-waiting>Getting the photos link…</Button>
+          : <a href={wa} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex h-10 items-center gap-2 rounded-[0.625rem] bg-brand-600 px-4 text-[0.9375rem] font-semibold text-white transition hover:bg-brand-700" data-sendlist-whatsapp><Send className="h-4 w-4" />Send on WhatsApp</a>}
+      </>}>
       <div className="flex flex-col gap-4" data-sendlist={who} data-sendlist-sub>
-        {jobs.map((j) => (
-          <section key={j.jobId} data-sendlist-job={j.name}>
-            <div className="flex items-baseline gap-2 pb-1.5"><span className="text-[0.9375rem] font-semibold text-ink">{j.name}</span>{j.finish && <span className="text-[0.875rem] text-muted">to finish by {j.finish}</span>}</div>
-            <div className="overflow-hidden rounded-xl border border-line bg-pure">
-              {j.lines.map((l) => (
-                <button key={l.key} type="button" onClick={() => s.open(l.open as Parameters<typeof s.open>[0])} className={row} data-sendlist-item={l.key}>
-                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug text-ink">{l.what}</span>
-                  {l.when && <span className={cn('shrink-0 text-[0.8125rem] tnum', l.late ? 'font-medium text-bad-600' : 'text-muted')}>{l.when}</span>}
+        {jobs.length > 0 && (
+          /* what he gets: the message, the way WhatsApp shows it */
+          <section className="rounded-[1rem] bg-[#efeae2] p-3 sm:p-4" data-sendlist-preview>
+            <div className="ml-auto max-w-[34rem] rounded-[0.75rem] rounded-tr-[0.25rem] bg-[#d9fdd3] p-1.5 shadow-[0_1px_1px_rgba(0,0,0,.08)]">
+              {/* the link's card, on top of the message (WhatsApp makes it from the page) */}
+              {media.length > 0 && link !== null && (
+                <div className="mb-1 flex items-center gap-2.5 overflow-hidden rounded-[0.5rem] bg-[#cfe9c7] p-1.5" data-sendlist-card>
+                  {media.find((f) => f.thumb) ? <img src={media.find((f) => f.thumb)!.thumb} alt="" className="h-12 w-12 shrink-0 rounded-[0.375rem] object-cover" /> : <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-[0.375rem] bg-white/60 text-[#4b6b45]"><Link2 className="h-5 w-5" /></span>}
+                  <span className="min-w-0">
+                    <span className="block text-[0.875rem] font-semibold leading-tight text-[#1f2c1d]">Touch-ups for {name}</span>
+                    <span className="block text-[0.8125rem] leading-snug text-[#4b5a48]">{mediaWords}</span>
+                  </span>
+                </div>
+              )}
+              <div className="whitespace-pre-wrap break-words px-1.5 pb-1 pt-0.5 text-[0.9375rem] leading-[1.4] text-[#111b21]" data-sendlist-words>
+                {words.split('\n').map((ln, i) => {
+                  /* *bold*, a link — as WhatsApp shows them */
+                  const parts = ln.split(/(\*[^*]+\*|https?:\/\/\S+)/g)
+                  return <React.Fragment key={i}>{parts.map((x, k) => /^\*[^*]+\*$/.test(x) ? <strong key={k} className="font-semibold">{x.slice(1, -1)}</strong> : /^https?:/.test(x) ? <span key={k} className="break-all text-[#027eb5] underline" data-sendlist-link>{x}</span> : x)}{'\n'}</React.Fragment>
+                })}
+                {waiting && <span className="text-[#667781]" data-sendlist-getting>Getting the link to the photos and videos…</span>}
+              </div>
+            </div>
+          </section>
+        )}
+        {/* the photos and videos the link shows: tap one to see it */}
+        {media.length > 0 && (
+          <section data-sendlist-media>
+            <div className="pb-1.5 text-[0.875rem] text-muted">{link === null && !REAL.listLink ? `In the real app, a link to the ${mediaWords} goes with it: each touch-up with its own.` : `The link shows each touch-up with its own ${photos ? 'photos' : ''}${photos && videos ? ' and ' : ''}${videos ? 'videos' : ''}:`}</div>
+            <div className="flex flex-wrap gap-1.5">
+              {media.map((f) => (
+                <button key={f.id} type="button" onClick={() => void showFile(f, media)} aria-label={`Open ${f.name}`} className="relative h-14 w-14 overflow-hidden rounded-lg border border-line-2 bg-wash-2" data-sendlist-thumb={f.id}>
+                  {f.thumb ? <img src={f.thumb} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center bg-ink text-white"><Play className="h-4 w-4" /></span>}
+                  {isVideoFile(f) && f.thumb && <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white"><Play className="h-4 w-4" /></span>}
                 </button>
               ))}
             </div>
           </section>
-        ))}
+        )}
         {!jobs.length && <div className="flex items-center gap-2 rounded-xl bg-wash px-4 py-3 text-[0.9375rem] text-ok-700"><Check className="h-4 w-4" />Nothing open on {name}’s projects.</div>}
         {/* (Dec 8) more for him: touch-ups from other projects (a few houses' repairs) */}
         {['owner', 'pm', 'office', 'site'].includes(s.role) && (

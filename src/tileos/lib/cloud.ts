@@ -14,7 +14,7 @@ import { supabase } from '@/integrations/supabase/client'
 import { useStore, DATA_KEYS, freshData, initialData, ensureTiles, ID, signInAs, ME_OF, type Data } from '@/tileos/store'
 import { oneEach, twinsOf, mergeTwins } from '@/tileos/lib/twins'
 import { oneJobEach } from '@/tileos/features/joinjobs'
-import { REAL, redate, seedCounters, setSaveStatus, appUrl, OFFLINE_WORDS } from '@/tileos/lib/save'
+import { REAL, redate, seedCounters, setSaveStatus, appUrl, OFFLINE_WORDS, PUBLISHED } from '@/tileos/lib/save'
 import { TODAY } from '@/tileos/lib/today'
 import { showPop } from '@/tileos/lib/pop'
 import { putLocal, getLocal } from '@/tileos/lib/localdb'
@@ -28,6 +28,7 @@ import { mailStatus, sendTileMail } from '@/lib/mail'
 import { pushKey, pushSave, pushDrop, pushTest } from '@/lib/push'
 import { startQbSync, stopQbSync } from '@/tileos/features/qbsync'
 import { placesSuggest } from '@/lib/places'
+import { listLinkFor } from '@/lib/list'
 import type { Member, Role } from '@/tileos/data/model'
 
 /* the generated database types don't know this table yet (Lovable regenerates them after the migration) */
@@ -611,6 +612,8 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.files = files
   /* QuickBooks: invoices and payments go there, payments made there come back. Email: POs to suppliers, invoices */
   REAL.places = { suggest: (q) => placesSuggest({ data: { q } }) }
+  /* (Dec 8) an installer's touch-ups page: the published app's address, so it opens on his phone */
+  REAL.listLink = async (who) => { try { const r = await listLinkFor({ data: { who } }); return r.ok ? `${PUBLISHED}/l/${r.token}` : null } catch { return null } }
   REAL.qb = { status: () => qbStatus(), connect: () => qbConnect(), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }) }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }
   /* notifications: this device on or off, and a test */
@@ -677,6 +680,7 @@ export function startSample(user: User, opts: { admin: boolean; name: string; ap
   REAL.files = undefined
   REAL.qb = undefined
   REAL.places = undefined
+  REAL.listLink = undefined
   REAL.mail = undefined
   REAL.push = undefined
   stopQbSync()
