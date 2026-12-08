@@ -36,6 +36,36 @@ function tick(id: string, last: boolean) {
   }, last ? 'All done!' : undefined, last ? { tone: 'done' } : undefined)
 }
 
+/** (Dec 8) ticked by mistake: not done after all — back on the list, the same as before */
+function untick(id: string) {
+  useStore.getState().commit((s) => {
+    const t = s.tasks.find((x) => x.id === id)
+    if (!t || t.state !== 'done') return
+    t.state = 'now'
+    delete t.doneAt
+    delete t.doneOn
+    ;(t.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(s.role), text: 'Back to needs action' })
+  }, 'Not done after all', { tone: 'wait' })
+}
+/** (Dec 8) all of them to someone else, in one go — the same as handing one on: theirs now, and they hear it once */
+function handAll(ids: string[], owner: PersonKey) {
+  useStore.getState().commit((s) => {
+    const me = meOf(s.role)
+    const ts = s.tasks.filter((x) => ids.includes(x.id) && x.state !== 'done')
+    ts.forEach((t) => {
+      t.owner = owner
+      if (owner !== me) { t.given = new Date().toISOString(); t.givenBy = me } else { delete t.given; delete t.givenBy }
+      if (t.also?.includes(owner)) { t.also = t.also.filter((p) => p !== owner); if (!t.also.length) delete t.also }
+      if (t.followers?.includes(owner)) { t.followers = t.followers.filter((p) => p !== owner); if (!t.followers.length) delete t.followers }
+      ;(t.log ||= []).push({ date: NOW, who: me, text: `Handed to ${PEOPLE[owner]?.name || owner}` })
+    })
+    if (owner !== me && ts.length) s.notices.unshift({ id: 'ng' + Date.now(), jobId: ts[0].jobId || undefined, text: `New from ${PEOPLE[me]?.short || 'the office'}: ${ts.length === 1 ? ts[0].title : `${ts.length} to-dos at ${s.jobs[ts[0].jobId]?.name || 'a project'}`}`, when: 'Just now', kind: 'field', unread: true, open: ts.length === 1 ? { t: 'task', id: ts[0].id } : { t: 'todos', jobId: ts[0].jobId, who: owner }, for: [owner] })
+  }, `Handed to ${PEOPLE[owner]?.short || 'them'}`)
+}
+/** (Dec 8) all of them to another day, in one go */
+function moveAll(ids: string[], due: string) {
+  ids.forEach((id) => useStore.getState().setTaskDue(id, due))
+}
 /** its day, in words: "Today", "Fri", "3 days late" */
 const dayOf = (t: Task): { text: string; late: boolean } => {
   const iso = isoFromLabel(t.due)
@@ -65,7 +95,10 @@ export function TodosModal({ jobId, who, level }: { jobId: string; who: PersonKe
       onClose={s.close}
       title="To-dos"
       inlineClose
-      header={<ListHead kind={{ icon: <ListTodo />, label: 'To-dos' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={open.length ? `${open.length} left${done.length ? ` · ${done.length} done` : ''}` : all ? `All ${all} done` : 'No to-dos yet'} who={who} me={me} when="Today" attrs={{ 'data-todos-head': '' }} />}
+      header={<ListHead kind={{ icon: <ListTodo />, label: 'To-dos' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={open.length ? `${open.length} left${done.length ? ` · ${done.length} done` : ''}` : all ? `All ${all} done` : 'No to-dos yet'} who={who} me={me} when="Today" attrs={{ 'data-todos-head': '' }}
+        /* (Dec 8) Who and When on top: every one still open, in one go — handed on, the list goes with them */
+        whoPick={open.length ? { people: insidePeople(s), me, current: who, onPick: (p) => { if (p === who) return; handAll(open.map((t) => t.id), p); s.close(); s.open({ t: 'todos', jobId, who: p }) } } : undefined}
+        whenPick={open.length ? { value: 'Today', onPick: (v) => moveAll(open.map((t) => t.id), v) } : undefined} />}
       bodyClass="px-6 py-5 max-sm:px-4"
     >
       <div className="-mx-6 -my-5 max-sm:-mx-4" data-todos={jobId}>
@@ -107,7 +140,7 @@ function TodoLine({ t, last }: { t: Task; last: boolean }) {
     <div className={WIN_LIST_ROW} data-todos-line={t.id} data-done={isDone ? '' : undefined}>
     <div className={WIN_LIST_GRID}>
       {/* its tick — a bigger spot to tap than it looks */}
-      <button type="button" disabled={isDone} onClick={() => tick(t.id, last)} aria-label={`Done · ${t.title}`}
+      <button type="button" onClick={() => (isDone ? untick(t.id) : tick(t.id, last))} aria-label={isDone ? `Not done · ${t.title}` : `Done · ${t.title}`} title={isDone ? 'Ticked by mistake? Tap: not done' : undefined}
         className={cn(WIN_TICK, isDone ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#cfc9be] hover:border-brand-500 hover:bg-brand-50')} data-todos-tick>
         {isDone && <Check className="h-3 w-3" strokeWidth={3} />}
       </button>

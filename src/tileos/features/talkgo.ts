@@ -23,7 +23,10 @@ const ROLE_WORDS = /^(?:back office|office|takeoff(?: estimator)?|estimator|mate
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const GC = /\b(?:the\s+)?(?:gc|g\.c\.|general\s+contractor|contractor|super(?:intendent)?)\b/i
 const CLIENT = /\b(?:the\s+)?(?:client|homeowner|home\s*owner|owner'?s?\s+rep)\b/i
-const DESIGNER = /\b(?:the\s+)?designer\b/i
+/* (Dec 8) a role said right before the next word, even glued to it ("designerbasement") */
+const DESIGNER = /\b(?:the\s+)?designer/i
+/** (Dec 8) others outside we talk to, by what they are: their own card ("The architect") */
+const ROLES: [RegExp, string][] = [[/\b(?:the\s+)?architect(?!ur)/i, 'The architect'], [/\b(?:the\s+)?plumber/i, 'The plumber'], [/\b(?:the\s+)?electrician/i, 'The electrician'], [/\b(?:the\s+)?inspector/i, 'The inspector']]
 const CREW = /\b(?:the\s+)?(?:installer|crew|tiler|guys|setter)s?\b/i
 const SUPPLIER = /\b(?:the\s+)?(?:supplier|tile\s+store|store|showroom|vendor|distributor)\b/i
 /** small words that start a sentence but aren't a name ("About the drain", "If it's late") */
@@ -60,6 +63,7 @@ export function talkOf(title: string, opt: { job?: Job; owner?: PersonKey; crewO
   if (job && GC.test(rest)) return { kind: 'gc', jobId: job.id }
   if (job && CLIENT.test(rest)) return { kind: 'client', jobId: job.id }
   if (DESIGNER.test(rest)) return { kind: 'name', name: 'The designer' }
+  for (const [re, name] of ROLES) if (re.test(rest)) return { kind: 'name', name }
   if (job && CREW.test(rest) && (call || /\b(?:tell|ask|send|give|show|remind)\b/i.test(rest))) {
     const c = opt.crewOf?.(job)
     return c ? { kind: 'person', key: c } : { kind: 'name', name: 'The installer' }

@@ -91,7 +91,9 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, lis
   return (
     <div className={cn('flex w-full flex-col pb-3 pt-3.5', PAGE_PX)} style={{ height: 'calc(100dvh - var(--app-top, 0px))' }} data-page-frame data-split={dock}>
       <div ref={grid} className="grid min-h-0 flex-1 gap-[1.125rem]" style={{ gridTemplateColumns: side ? `minmax(0,1fr) ${Math.round(frac * 1000) / 10}%` : 'minmax(0,1fr)' }} data-split-cols={side ? 'two' : 'one'}>
-        <div className="flex min-h-0 min-w-0 flex-col gap-3">
+        {/* (Dec 8) nothing open beside it, on a wide screen: the list no wider than it reads well — the room on its right is
+            where a thing opens */}
+        <div className={cn('flex min-h-0 min-w-0 flex-col gap-3', !side && 'max-w-[78rem]')} data-split-main>
           <header className="flex shrink-0 items-end gap-6 pb-1">
             <div className="min-w-0">
               <h1 className="font-display text-[1.875rem] font-semibold leading-[1.08] tracking-[-0.02em] text-ink" data-page-title>{title}</h1>
@@ -262,7 +264,7 @@ export function CountPill({ children, tone = 'info' }: { children: React.ReactNo
 /** tabs as chips — the one you're on is blue */
 export function ChipTabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { key: T; label: string; count?: number; tone?: Tone }[] }) {
   return (
-    <div className="no-scrollbar flex max-w-full items-center gap-1.5 overflow-x-auto" role="tablist">
+    <div className="no-scrollbar flex max-w-full items-center gap-1.5 overflow-x-auto max-sm:flex-wrap max-sm:overflow-visible" role="tablist">
       {items.map((it) => {
         const on = it.key === value
         return (

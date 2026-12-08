@@ -3,7 +3,7 @@
  * new version cleared the app kept on the device, notifications are put back by themselves (lib/notify keepOn). */
 import * as React from 'react'
 import { useStore } from '@/tileos/store'
-import { keepOn } from '@/tileos/lib/notify'
+import { keepOn, clearOld } from '@/tileos/lib/notify'
 import { markSeen } from './incoming'
 
 type Open = { t: string; id?: string; seen?: string; [k: string]: any }
@@ -46,7 +46,9 @@ export function PushOpener() {
     navigator.serviceWorker?.addEventListener('message', onMsg)
     /* on here before: kept on (a new version, a new push address from the phone) */
     const t = setTimeout(() => void keepOn(), 6000)
-    const back = () => { if (document.visibilityState === 'visible') void keepOn() }
+    /* (Dec 8) yesterday's notifications off the phone, once the app is open */
+    void clearOld()
+    const back = () => { if (document.visibilityState === 'visible') { void keepOn(); void clearOld() } }
     document.addEventListener('visibilitychange', back)
     return () => { navigator.serviceWorker?.removeEventListener('message', onMsg); clearTimeout(t); document.removeEventListener('visibilitychange', back) }
   }, [])

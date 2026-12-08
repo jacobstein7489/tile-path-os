@@ -26,6 +26,7 @@ import { isOff } from './active'
 import { allowedFor } from './newpicker'
 import { touchupsWords } from './todokinds'
 import { FormHead, FormRow, DAY_OPTIONS } from './formkit'
+import { AddressInput } from '@/tileos/components/ui/address'
 
 const PRICING: Stage[] = ['request', 'estimating', 'proposal', 'followup']
 export type ProjType = 'hold' | 'coming' | 'progress' | 'touchups' | 'repairs' | 'done'
@@ -553,7 +554,7 @@ export function NewProjectModal({ level, name: name0, address: address0 }: { lev
       <FormRow label="Project">
         <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
           <TextInput aria-label="Project name" value={name} onChange={(e) => setName(e.target.value)} placeholder={address.split(',')[0].trim() || 'Name · e.g. Leeds Residence'} className="h-10" />
-          <TextInput aria-label="Address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Address · street, city" className="h-10" />
+          <AddressInput aria-label="Address" value={address} onChange={setAddress} placeholder="Address · street, city" className="h-10" />
         </div>
       </FormRow>
       <FormRow label="Client">

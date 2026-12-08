@@ -34,6 +34,7 @@ import { md, dayShort, daysBetween, TODAY } from '@/tileos/lib/today'
 import { typeOf, howFar, whenOf } from '../projectlist'
 import { seesMoney } from './board'
 import { GcLine } from '../gcwait'
+import { mapsTo } from '@/tileos/lib/route'
 
 export { floorsOf }
 export type PTab = 'ready' | 'install' | 'punch' | 'money'
@@ -291,7 +292,8 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose }: 
             {job.contacts[0].phone && job.contacts[0].phone.replace(/\D/g, '') !== job.contacts[0].name.replace(/\D/g, '') && <a href={`tel:${job.contacts[0].phone.replace(/[^\d+]/g, '')}`} className="shrink-0 tnum text-brand-700 hover:underline">{job.contacts[0].phone}</a>}
           </span>
         )}
-        {meta[1] && <span className={FACT}><span className={FACT_NAME}>Address</span><span className={FACT_VAL}>{meta[1]}</span></span>}
+        {/* (Dec 8) tap it: Google Maps, there */}
+        {meta[1] && <a href={mapsTo(job.address || meta[1])} target="_blank" rel="noopener noreferrer" className={cn(FACT, 'group/fact')} title="Open in Google Maps" data-project-map><span className={FACT_NAME}>Address</span><span className={cn(FACT_VAL, 'underline decoration-[#cfc8bc] underline-offset-[0.1875rem] group-hover/fact:text-brand-700')}>{meta[1]}</span></a>}
         {!pricing && (crew
           ? <button onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={cn(FACT, 'group/fact')} title="The installer" data-project-installer><span className={FACT_NAME}>Installer</span><span className={cn(FACT_VAL, 'group-hover/fact:text-brand-700')}>{PEOPLE[crew].short}</span></button>
           : !['closeout', 'complete'].includes(job.stage) && <span className={FACT} data-project-installer><span className={FACT_NAME}>Installer</span><span className="text-muted">Not picked yet</span></span>)}

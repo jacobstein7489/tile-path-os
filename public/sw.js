@@ -106,17 +106,41 @@ self.addEventListener('push', (e) => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     wins.forEach((w) => { try { w.postMessage({ tileosPush: d }) } catch { /* fine */ } })
     if (!webkit && wins.some((w) => w.focused && w.visibilityState === 'visible')) return
+    let title = d.title || 'Tile OS'
+    let body = d.body || ''
+    let tag = d.tag || undefined
+    let open = d.open || null
+    let lines = null
+    /* (Dec 8) yesterday's are gone once today's come (the app clears them too, when it opens) — and more of one kind the
+       same day (two crews' daily updates) are one notification, a line each: "2 daily updates" */
+    try {
+      const shown = await self.registration.getNotifications()
+      const today = new Date().toDateString()
+      shown.forEach((n) => { if (n.timestamp && new Date(n.timestamp).toDateString() !== today) n.close() })
+      if (d.group) {
+        const same = shown.filter((n) => n.data && n.data.group === d.group && n.timestamp && new Date(n.timestamp).toDateString() === today)
+        const before = same.flatMap((n) => n.data.lines || [])
+        lines = [...before, d.line || [title, body].filter(Boolean).join(' · ')]
+        if (before.length) {
+          same.forEach((n) => n.close())
+          title = d.group === 'daily' ? `${lines.length} daily updates` : `${lines.length} updates`
+          body = lines.join('\n')
+          tag = 'g:' + d.group
+          open = { t: 'inbox' }
+        }
+      }
+    } catch { /* this browser can't list them: one each, as before */ }
     /* (Dec 4) it stays on the screen until it's tapped or swiped away, wherever the phone allows it (a computer, most
        Androids; an iPhone keeps it on screen when its banner style is Persistent: Settings, Notifications) — and it
        always stays in the list of notifications */
-    await self.registration.showNotification(d.title || 'Tile OS', {
-      body: d.body || '',
-      tag: d.tag || undefined,
+    await self.registration.showNotification(title, {
+      body,
+      tag,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       requireInteraction: true,
       timestamp: Date.now(),
-      data: { open: d.open || null },
+      data: { open, group: d.group || null, lines },
     })
   })())
 })

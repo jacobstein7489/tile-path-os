@@ -17,6 +17,7 @@ import { insidePeople } from './steps-ui'
 import { estSteps, EST_FOLLOW, companyPeople, namesOf } from './estpeople'
 import { FormHead, FormRow, ClientField } from './formkit'
 import { SearchSelect } from '@/tileos/components/ui/select'
+import { AddressInput } from '@/tileos/components/ui/address'
 
 export type PickedArea = { name: string; floor?: string; surfaces: string[] }
 
@@ -227,7 +228,7 @@ export function NewEstimateModal({ level, name: name0, address: address0 }: { le
       <FormRow label="Project">
         <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
           <TextInput data-autofocus aria-label="Project name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name · e.g. Leeds Residence" className="h-10" />
-          <TextInput aria-label="Address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Address · street, city" className="h-10" />
+          <AddressInput aria-label="Address" value={address} onChange={setAddress} placeholder="Address · street, city" className="h-10" />
         </div>
         {(on || like) && (
           <div data-same-job className={cn('mt-2 flex flex-wrap items-center gap-3 rounded-[0.625rem] border px-3 py-2', on ? 'border-ok-200 bg-ok-50/60' : 'border-brand-100 bg-brand-50/50')}>

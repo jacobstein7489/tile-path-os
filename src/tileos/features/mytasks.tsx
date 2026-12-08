@@ -4,7 +4,7 @@
  * Mine / Everyone switches between your list and the whole team's. */
 import * as React from 'react'
 import { create } from 'zustand'
-import { PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
+import { PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, Star, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
 import { Button, Avatar, TextInput, TextArea, Field, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
@@ -707,7 +707,7 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
   const team = insidePeople(s).length ? insidePeople(s) : ASSIGNABLE
   /* time to follow up: When says since when (the button says what to do) */
   const fu = t.followUp ? isoFromLabel(t.followUp) : undefined
-  const followWhen = fu && fu < TODAY ? { text: lateBy(fu), tone: 'bad' as const } : { text: 'Today', tone: 'warn' as const }
+  const followWhen = fu && fu < TODAY ? { text: lateBy(fu), tone: 'bad' as const } : { text: t.at ? t.at : 'Today', tone: 'warn' as const }
   /* waiting on the GC: the same day its window says (gcWhen) — the day to tell or remind him, red once it's missed */
   const gw = gcw ? gcWhen(t) : undefined
   const w = when || (gw ? { text: gw.text, tone: gw.tone } : undefined) || (t.state === 'waiting' ? (follow ? followWhen : { text: /^tomorrow$/i.test(t.followUp || '') ? 'Tomorrow' : `${t.coming ? 'Coming' : 'Back'} ${t.followUp}`, tone: undefined }) : t.state === 'done' ? { text: t.doneAt ? (t.doneAt === 'Just now' ? 'Today' : t.doneAt) : 'Done', tone: 'quiet' as const } : t.state === 'later' ? (t.hold ? { text: holdWords(t.laterUntil), tone: holdUp(t) ? 'warn' as const : undefined } : { text: `Back ${t.laterUntil}` }) : { text: 'Anytime', tone: 'quiet' as const })
@@ -2045,23 +2045,23 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
   let name: React.ReactNode = null
   let sub: React.ReactNode = null
   if (w?.kind === 'person') {
-    face = <Avatar who={w.key} size={30} />
+    face = <Avatar who={w.key} size={26} />
     name = PEOPLE[w.key]?.name || w.key
   } else if (w?.kind === 'gc' || w?.kind === 'client') {
     const job = jobOf(w.jobId)
     const who = w.kind === 'gc' ? gcNameOf(job) : job?.contacts?.find((c) => /home\s?owner|client|owner/i.test(c.role || ''))?.name || 'The client'
     const said = w.kind === 'gc' ? (who === 'The GC' ? '' : 'GC') : who === 'The client' ? '' : 'Client'
-    face = <NameDot name={who.replace(/^the\s+/i, '')} size={30} />
+    face = <NameDot name={who.replace(/^the\s+/i, '')} size={26} />
     name = who
     sub = job ? [said, job.name].filter(Boolean).join(' · ') : said
   } else if (w?.kind === 'name') {
-    face = <NameDot name={w.name.replace(/^the\s+/i, '')} size={30} />
+    face = <NameDot name={w.name.replace(/^the\s+/i, '')} size={26} />
     name = w.name
   } else if (place.jobId) {
     const job = jobOf(place.jobId)
     if (job) {
       const rest = addressRest(job)
-      face = <span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full bg-[#e3f2e9] text-[#22844e] [&>svg]:h-4 [&>svg]:w-4" aria-hidden><Building2 /></span>
+      face = <span className="inline-flex h-[1.625rem] w-[1.625rem] shrink-0 items-center justify-center rounded-full bg-[#e3f2e9] text-[#22844e] [&>svg]:h-[0.875rem] [&>svg]:w-[0.875rem]" aria-hidden><Building2 /></span>
       name = <button type="button" onClick={() => s.open({ t: 'job', id: job.id })} className="rounded-sm text-left underline-offset-[0.1875rem] hover:underline" data-place-open={job.id}>{job.name}</button>
       sub = rest ? <a href={mapsTo(job.address)} target="_blank" rel="noopener noreferrer" title="Directions" className="rounded-sm underline-offset-[0.1875rem] hover:text-ink hover:underline" data-place-map>{rest}</a> : null
     }
@@ -2070,15 +2070,16 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
   }
   void look
   /* (Dec 7) pinned under its part's name while its lines scroll — you always see whose or where they are. A phone: right
-     under the bar on top (its part's name scrolls away there: less pinned, and nothing shows through) */
+     under the bar on top (its part's name scrolls away there: less pinned, and nothing shows through). (Dec 8) a light
+     row inside its part's one box, not a box of its own: one kind of name for a part, one for whose or where */
   return (
-    <header className="sticky top-[var(--app-top,0px)] z-[5] flex min-h-[3.25rem] items-center gap-3 border-b border-line-2 bg-pure px-4 py-2 max-sm:px-3.5 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)]" data-place-head={place.key} data-card-head data-band data-band-level="2">
+    <header className="sticky top-[var(--app-top,0px)] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-[#faf8f4] px-4 py-1.5 max-sm:px-3.5 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)]" data-place-head={place.key} data-card-head data-band data-band-level="2">
       {face}
-      <div className="min-w-0 flex-1 break-words text-[1rem] leading-snug">
+      <div className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug">
         <span className="font-semibold text-ink" data-place-name>{name}</span>
-        {sub && <span className="text-[0.9375rem] text-muted" data-place-sub> · {sub}</span>}
+        {sub && <span className="text-[0.875rem] text-muted" data-place-sub> · {sub}</span>}
       </div>
-      <span className="inline-flex h-6 min-w-[1.625rem] shrink-0 items-center justify-center rounded-full bg-wash px-2 text-[0.8125rem] font-semibold tnum text-ink-2" data-band-count>{n}</span>
+      <span className="shrink-0 text-[0.8125rem] font-medium tnum text-muted" data-band-count>{n}</span>
     </header>
   )
 }
@@ -2154,10 +2155,44 @@ function usePinHandover(ref: React.RefObject<HTMLDivElement | null>, key: string
     }
   }, [ref, key])
 }
-/** Talk to · Go to · Do, one under the other — the same on a computer and a phone: each part's name, then a box for
- *  each person or address (its name on the band, everything for it under it); Do in one box. A part with nothing in
- *  it isn't there */
-function TodaySections({ lines, me, on, showOwner }: { lines: Line[]; me: PersonKey; on?: Record<string, PersonKey[]>; showOwner?: boolean }) {
+/** (Dec 8) a part's name — the same for every part of Today (Start with, Talk to, Go to, Do): its sign, its name, how
+ *  many, and its one button on the right (Start the calls, the route) */
+export const PART_HEAD = 'z-[6] mt-1.5 flex h-14 items-center gap-3 bg-[var(--list-bg,var(--color-canvas))] px-4 pt-1 max-sm:px-3'
+const PART_SIGN: Record<string, string> = { done: 'bg-[#e3f2e9] text-[#22844e]', first: 'bg-[#fdf0dc] text-[#b5650d]', talk: 'bg-brand-50 text-brand-600', go: 'bg-[#e3f2e9] text-[#22844e]', do: 'bg-wash-2 text-ink-2', urgent: 'bg-[#fde8e6] text-bad-600', pinned: 'bg-[#fdf0dc] text-[#b5650d]', starred: 'bg-[#fdf0dc] text-[#b5650d]' }
+const PART_ICON: Record<string, React.ReactNode> = { done: <CircleCheckBig />, first: <Sun />, talk: <Phone />, go: <MapPinned />, do: <ListChecks />, urgent: <Flag />, pinned: <Megaphone />, starred: <Star /> }
+export function PartName({ part, label, count, children }: { part: string; label: string; count?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <>
+      <span className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.625rem] [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]', PART_SIGN[part] || PART_SIGN.do)} aria-hidden>{PART_ICON[part] || <ListChecks />}</span>
+      <span className="font-display text-[1.1875rem] font-semibold leading-6 tracking-[-0.01em] text-ink">{label}</span>
+      {count != null && <span className="min-w-0 truncate text-[0.9375rem] font-medium text-muted tnum" data-band-count>{count}</span>}
+      {children && <span className="ml-auto flex shrink-0 items-center gap-2">{children}</span>}
+    </>
+  )
+}
+/** (Dec 8) on your own Today, Talk to's one button: Start the calls — one person at a time (daycalls) — until everyone's
+ *  been called */
+function CallsButton({ groups, me }: { groups: Group[]; me: PersonKey }) {
+  const s = useStore()
+  useCalled((x) => x.n)
+  const called = calledToday(me)
+  const toCall = groups.filter((g) => !!g.place.talk && !called.includes(g.place.key))
+  if (!toCall.length) return <span className="text-[0.875rem] font-medium text-ok-700" data-myday-calls="all">All called</span>
+  const nCalled = groups.length - toCall.length
+  const w = toCall[0].place.talk!
+  return <Button size="sm" variant="primary" icon={<Phone />} onClick={() => s.open({ t: 'daycalls' })} data-myday-start data-myday-calls={`${nCalled}/${groups.length}`}>{nCalled ? `Next: ${talkWho(s, w).name.replace(/^the\s+/i, 'the ')}` : 'Start the calls'}</Button>
+}
+/** (Dec 8) on your own Today, Go to's one button: the job sites in driving order, Google Maps through all of them */
+function RouteButton({ lines, me }: { lines: Line[]; me: PersonKey }) {
+  const s = useStore()
+  const stops = dayPlanOf(s, lines, me).stops.length
+  if (!stops) return null
+  return <Button size="sm" icon={<Navigation />} onClick={() => s.open({ t: 'daysites' })} data-myday-row="sites">{stops === 1 ? 'Directions' : 'Route'}</Button>
+}
+/** Talk to · Go to · Do, one under the other — the same on a computer and a phone: each part's name, then (Dec 8) one
+ *  box for the part, each person or address a light row in it (their circle and name), everything for them under it;
+ *  Do: just its lines. A part with nothing in it isn't there */
+function TodaySections({ lines, me, on, showOwner, dayButtons }: { lines: Line[]; me: PersonKey; on?: Record<string, PersonKey[]>; showOwner?: boolean; /** (Dec 8) your own Today: Start the calls, and the route */ dayButtons?: boolean }) {
   const s = useStore()
   const cols = boardOf(s, lines, me).filter((c) => c.n > 0)
   /* a box that's one project's (an address, its GC, its client): its lines don't say it again */
@@ -2168,21 +2203,24 @@ function TodaySections({ lines, me, on, showOwner }: { lines: Line[]; me: Person
     <div ref={board} data-board>
       {cols.map((c) => (
         <section key={c.part} className="scroll-mt-[calc(var(--app-top,0px)+var(--ptop,0px))]" data-board-col={c.part}>
-          {/* (Dec 7) its name pinned on top while its cards scroll under it — you always see which part you're in */}
-          <h2 className="z-[6] mt-1.5 flex h-14 items-center gap-3 bg-[var(--list-bg,var(--color-canvas))] px-4 pt-1 max-sm:px-3 sm:sticky sm:top-[calc(var(--app-top,0px)+var(--ptop,0px))]" data-section-head>
-            <span className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.625rem] [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]', c.part === 'talk' ? 'bg-brand-50 text-brand-600' : c.part === 'go' ? 'bg-[#e3f2e9] text-[#22844e]' : 'bg-wash-2 text-ink-2')} aria-hidden>{c.part === 'talk' ? <Phone /> : c.part === 'go' ? <MapPinned /> : <ListChecks />}</span>
-            <span className="font-display text-[1.1875rem] font-semibold leading-6 tracking-[-0.01em] text-ink">{TGD_LABEL[c.part]}</span>
-            <span className="text-[0.9375rem] font-medium text-muted tnum" data-band-count>{partWords(c.part, c.groups, c.n)}</span>
+          {/* (Dec 7) its name pinned on top while its lines scroll — you always see which part you're in */}
+          <h2 className={cn(PART_HEAD, 'sm:sticky sm:top-[calc(var(--app-top,0px)+var(--ptop,0px))]')} data-section-head>
+            <PartName part={c.part} label={TGD_LABEL[c.part]} count={partWords(c.part, c.groups, c.n)}>
+              {dayButtons && c.part === 'talk' && <CallsButton groups={c.groups} me={me} />}
+              {dayButtons && c.part === 'go' && <RouteButton lines={lines} me={me} />}
+            </PartName>
           </h2>
-          {c.groups.map((g) => {
-            const head = g.place.part !== 'do' && g.place.key !== 'rounds'
-            return (
-              <section key={g.place.key} className={cn(GROUP_BOX, head ? '[&>div[data-line]:first-of-type_[data-todo]]:border-t-0' : '[&>[data-line]:first-child_[data-todo]]:border-t-0')} data-group-box data-board-group={g.place.key}>
-                {head && <PlaceHead place={g.place} n={g.lines.length} />}
-                <BoardRows lines={g.lines} me={me} label={labelOf(g.place)} on={on} showOwner={showOwner} person={g.place.talk?.kind === 'person' ? g.place.talk.key : undefined} />
-              </section>
-            )
-          })}
+          <div className={cn(GROUP_BOX, 'mt-0')} data-part-box>
+            {c.groups.map((g, i) => {
+              const head = g.place.part !== 'do' && g.place.key !== 'rounds'
+              return (
+                <div key={g.place.key} className={cn(i > 0 && 'border-t border-line', head ? '[&>div[data-line]:first-of-type_[data-todo]]:border-t-0' : '[&>[data-line]:first-child_[data-todo]]:border-t-0')} data-group-box data-board-group={g.place.key}>
+                  {head && <PlaceHead place={g.place} n={g.lines.length} />}
+                  <BoardRows lines={g.lines} me={me} label={labelOf(g.place)} on={on} showOwner={showOwner} person={g.place.talk?.kind === 'person' ? g.place.talk.key : undefined} />
+                </div>
+              )
+            })}
+          </div>
         </section>
       ))}
     </div>
@@ -2280,94 +2318,28 @@ export function firstPicks(s: Store, lines: Line[]): FirstPick[] {
   })
   return out.sort((a, b) => b.score - a.score).slice(0, 3)
 }
-/** "Green Tree, 119 Park Place and 10 Park PL" — every one, never cut off */
-const andList = (l: string[]) => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`)
-function DayNum({ n, state }: { n: number; state: 'now' | 'next' | 'done' }) {
-  return (
-    <span className={cn('inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.8125rem] font-bold tnum', state === 'now' ? 'bg-brand-600 text-white' : state === 'done' ? 'bg-ok-50 text-ok-600' : 'bg-wash-2 text-ink-2')} data-myday-num={state}>
-      {state === 'done' ? <Check className="h-4 w-4" strokeWidth={3} /> : n}
-    </span>
-  )
-}
-function MyDay({ lines, urgent = [], me }: { lines: Line[]; /** (Dec 7) what's urgent (on top of Today): first in Start with */ urgent?: Line[]; me: PersonKey }) {
+/** (Dec 8) on top of your own Today: what to take care of first — the three most pressing (urgent, late, a problem, or
+ *  sat untouched), each with why; tap one to open it. A part like the others: its name, then its box. The calls and
+ *  the job sites have their buttons on Talk to and Go to */
+function MyDay({ lines, urgent = [] }: { lines: Line[]; /** (Dec 7) what's urgent (on top of Today): first in Start with */ urgent?: Line[]; me: PersonKey }) {
   const s = useStore()
-  useCalled((x) => x.n)
   usePicks((x) => x.n)
-  const plan = dayPlanOf(s, lines, me)
-  const toCall = plan.calls.filter((g) => !plan.called.includes(g.place.key))
-  const nCalled = plan.calls.length - toCall.length
   const picks = firstPicks(s, [...urgent, ...lines])
-  /* nothing to call, nowhere to go, nothing pressing: Today's own parts say the rest */
-  if (!plan.calls.length && !plan.stops.length && !picks.length) return null
-  const steps: ('calls' | 'sites' | 'office')[] = [...(plan.calls.length ? ['calls' as const] : []), ...(plan.stops.length ? ['sites' as const] : []), ...(plan.office.length ? ['office' as const] : [])]
-  const doneOf = (k: string) => k === 'calls' && !toCall.length
-  const now = steps.find((k) => !doneOf(k))
-  const stateOf = (k: string): 'now' | 'next' | 'done' => (doneOf(k) ? 'done' : k === now ? 'now' : 'next')
-  const faces = toCall.slice(0, 6)
-  const nextName = (g: Group) => { const w = g.place.talk; return w ? talkWho(s, w).name.replace(/^the\s+/i, 'the ') : '' }
-  const toDo = () => { const el = document.querySelector<HTMLElement>('[data-board-col="do"]'); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
-  const officeWords = plan.office.slice(0, 2).map((l) => lineTitle(s, l)).filter(Boolean)
-  const more = plan.office.length - officeWords.length
-  const rowBtn = 'grid w-full grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line-2 px-4 py-3.5 text-left transition hover:bg-wash/60 max-sm:px-3.5'
+  if (!picks.length) return null
   return (
-    <section className="mt-1.5" data-myday>
-      <h2 className="flex h-14 items-center gap-3 px-4 pt-1 max-sm:px-3" data-myday-head>
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.625rem] bg-[#fdf0dc] text-[#b5650d] [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]" aria-hidden><Sun /></span>
-        <span className="font-display text-[1.1875rem] font-semibold leading-6 tracking-[-0.01em] text-ink">Your day</span>
-        <span className="text-[0.9375rem] font-medium text-muted">in order</span>
+    <section data-myday>
+      <h2 className={PART_HEAD} data-myday-head>
+        <PartName part="first" label="Start with" count="the most pressing" />
       </h2>
       <div className={cn(GROUP_BOX, 'mt-0')} data-myday-card>
-        {/* (Dec 7) the most pressing first: what's urgent, late, a problem, or sat untouched — tap one to open it */}
-        {picks.length > 0 && (
-          <div className={cn('px-4 pb-2 pt-3 max-sm:px-3.5', steps.length > 0 && 'border-b border-line-2')} data-myday-first>
-            <div className="flex flex-wrap items-baseline gap-x-2"><span className="text-[1rem] font-semibold text-ink">Start with</span><span className="text-[0.9375rem] text-muted">the most pressing</span></div>
-            <div className="mt-1 flex flex-col">
-              {picks.map((p) => (
-                <button key={p.key} type="button" onClick={() => { touchedList(); s.open(p.open as Parameters<typeof s.open>[0]) }} className="-mx-2 flex min-w-0 items-start gap-3 rounded-lg px-2 py-1.5 text-left transition hover:bg-wash/60" data-myday-pick={p.key}>
-                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug text-ink">{p.title}{p.where && <span className="text-muted"> · {p.where}</span>}</span>
-                  <span className={cn('shrink-0 pt-px text-[0.8125rem] font-medium', p.tone === 'bad' ? 'text-bad-600' : 'text-warn-700')} data-myday-why>{p.why}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {steps.map((k, i) => {
-          if (k === 'calls') return (
-            <div key={k} className={cn('grid grid-cols-[1.75rem_minmax(0,1fr)] items-start gap-x-3 gap-y-3 px-4 py-3.5 max-sm:px-3.5 sm:grid-cols-[1.75rem_minmax(0,1fr)_auto] sm:items-center', i > 0 && 'border-t border-line-2')} data-myday-row="calls">
-              <DayNum n={i + 1} state={stateOf(k)} />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-2"><span className="text-[1rem] font-semibold text-ink">Calls</span><span className="text-[0.9375rem] text-muted tnum" data-myday-calls={`${nCalled}/${plan.calls.length}`}>{!toCall.length ? `All ${plan.calls.length} called` : nCalled ? `${nCalled} of ${plan.calls.length} called` : `${plan.calls.length} ${plan.calls.length === 1 ? 'person' : 'people'}`}</span></div>
-                {faces.length > 0 && (
-                  <div className="mt-2 flex items-center" data-myday-faces>
-                    {faces.map((g, j) => { const w = g.place.talk; return w ? <span key={g.place.key} className={cn('inline-flex rounded-full ring-2 ring-pure', j > 0 && '-ml-1.5')} title={talkWho(s, w).name}>{talkWho(s, w).face(28)}</span> : null })}
-                    {toCall.length > faces.length && <span className="-ml-1.5 inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-wash-2 px-1.5 text-[0.75rem] font-semibold text-ink-2 ring-2 ring-pure tnum">+{toCall.length - faces.length}</span>}
-                  </div>
-                )}
-              </div>
-              {toCall.length > 0 && <Button variant="primary" icon={<Phone />} className="col-start-2 max-sm:w-full sm:col-start-3 sm:row-start-1" onClick={() => s.open({ t: 'daycalls' })} data-myday-start>{nCalled ? `Next: ${nextName(toCall[0])}` : 'Start the calls'}</Button>}
-            </div>
-          )
-          if (k === 'sites') return (
-            <button key={k} type="button" onClick={() => s.open({ t: 'daysites' })} className={cn(rowBtn, i === 0 && 'border-t-0')} data-myday-row="sites">
-              <DayNum n={i + 1} state={stateOf(k)} />
-              <span className="min-w-0">
-                <span className="flex flex-wrap items-baseline gap-x-2"><span className="text-[1rem] font-semibold text-ink">Job sites</span><span className="text-[0.9375rem] text-muted tnum">{plan.stops.length} {plan.stops.length === 1 ? 'stop' : 'stops'}</span></span>
-                <span className="mt-0.5 block break-words text-[0.9375rem] leading-snug text-ink-2" data-myday-stops>{andList(plan.stops.map((x) => x.job.name))}</span>
-              </span>
-              <ChevronRight className="mt-1 h-[1.125rem] w-[1.125rem] text-faint" aria-hidden />
+        <div className="flex flex-col" data-myday-first>
+          {picks.map((p, i) => (
+            <button key={p.key} type="button" onClick={() => { touchedList(); s.open(p.open as Parameters<typeof s.open>[0]) }} className={cn('flex min-h-[2.875rem] min-w-0 items-center gap-3 px-4 py-2.5 text-left transition hover:bg-wash/60 max-sm:px-3.5', i > 0 && 'border-t border-line-2')} data-myday-pick={p.key}>
+              <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug text-ink">{p.title}{p.where && <span className="text-muted"> · {p.where}</span>}</span>
+              <span className={cn('shrink-0 text-[0.8125rem] font-medium', p.tone === 'bad' ? 'text-bad-600' : 'text-warn-700')} data-myday-why>{p.why}</span>
             </button>
-          )
-          return (
-            <button key={k} type="button" onClick={toDo} className={cn(rowBtn, i === 0 && 'border-t-0')} data-myday-row="office">
-              <DayNum n={i + 1} state={stateOf(k)} />
-              <span className="min-w-0">
-                <span className="flex flex-wrap items-baseline gap-x-2"><span className="text-[1rem] font-semibold text-ink">Office</span><span className="text-[0.9375rem] text-muted tnum">{plan.office.length} {plan.office.length === 1 ? 'thing' : 'things'}</span></span>
-                {officeWords.length > 0 && <span className="mt-0.5 block break-words text-[0.9375rem] leading-snug text-ink-2" data-myday-office>{more > 0 ? `${officeWords.join(', ')} and ${more} more` : andList(officeWords)}</span>}
-              </span>
-              <ChevronRight className="mt-1 h-[1.125rem] w-[1.125rem] text-faint" aria-hidden />
-            </button>
-          )
-        })}
+          ))}
+        </div>
       </div>
     </section>
   )
@@ -2405,18 +2377,26 @@ function TimeStrip({ items }: { items: TimeItem[] }) {
 }
 /** (Dec 3) someone's Today: On everyone's Today and Urgent on top (boxes, as they were), the day's times, then Talk to
  *  · Go to · Do — one list to scroll, the same on anyone's Today (Mine → their name), in a window too */
-function TodayParts({ parts, me, showOwner, className }: { parts: Part[]; me: PersonKey; showOwner?: boolean; className?: string }) {
+function TodayParts({ parts, me, showOwner, className, dayButtons }: { parts: Part[]; me: PersonKey; showOwner?: boolean; className?: string; /** (Dec 8) your own Today: Start the calls, and the route */ dayButtons?: boolean }) {
   const s = useStore()
   const day = parts.find((p) => p.key === 'today')
   const times = timesOf(s, parts)
   return (
     <BigBands.Provider value={true}>
       <div className={className} data-today-parts>
-        {parts.filter((p) => p.key !== 'today').map((p) => <PartBlock key={p.key} p={p} me={me} showOwner={showOwner} lateLink={false} />)}
+        {/* (Dec 8) Urgent, On everyone's Today, Starred: parts like the others — the same name on top, one box */}
+        {parts.filter((p) => p.key !== 'today').map((p) => (
+          <PartOf.Provider key={p.key} value={p.key}>
+            <section data-day={p.day || p.key} data-part={p.key}>
+              <h2 className={PART_HEAD} data-group-head data-group-tone={p.tone || 'neutral'}><PartName part={p.key} label={p.label} count={p.lines.length} /></h2>
+              <div className={cn(GROUP_BOX, 'mt-0')} data-group-box><Lines lines={p.lines} me={me} day={p.day} showOwner={showOwner} on={p.on} /></div>
+            </section>
+          </PartOf.Provider>
+        ))}
         {times.length > 0 && <TimeStrip items={times} />}
         {day && (
           <PartOf.Provider value="today">
-            <div data-part="today" data-day={TODAY}><TodaySections lines={day.lines} me={me} on={day.on} showOwner={showOwner} /></div>
+            <div data-part="today" data-day={TODAY}><TodaySections lines={day.lines} me={me} on={day.on} showOwner={showOwner} dayButtons={dayButtons} /></div>
           </PartOf.Provider>
         )}
       </div>
@@ -2529,7 +2509,7 @@ function ListBox({ children }: { children: React.ReactNode }) {
 }
 
 /* ---------------- someone's list, for the admin (Team report → a person) ---------------- */
-const roleOfPerson = (s: Store, p: PersonKey) => (s.team.find((m) => m.key === p)?.role as Role) || 'office'
+export const roleOfPerson = (s: Store, p: PersonKey) => (s.team.find((m) => m.key === p)?.role as Role) || 'office'
 /** what's on someone's Today — the number on their own phone */
 export const theirToday = (s: Store, p: PersonKey) => (p === meOf(s.role) ? todayCount(s, s.role) : countOf(partsOf(s, roleOfPerson(s, p), p, 'today', 'all')))
 /** someone's Today, as they see it on their own phone */
@@ -2948,6 +2928,8 @@ function JobBar({ picked, onClear, sort }: { picked?: Job; onClear: () => void; 
       {picked && <button type="button" onClick={onClear} aria-label="All jobs" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem] text-muted hover:bg-wash hover:text-ink" data-job-clear><X className="h-4 w-4" /></button>}
       {/* the admin: whose list — his own, or anyone's */}
       {reportOn(s) && <WhoPick />}
+      {/* (Dec 8) someone else's list: send them what they have to do by a day (it stays up to date for them) */}
+      {reportOn(s) && <SendListButton />}
       <span className="flex-1" />
       {picked && <button type="button" onClick={() => s.open({ t: 'job', id: picked.id })} className="inline-flex shrink-0 items-center text-[0.875rem] font-semibold text-brand-700 hover:underline" data-job-open>Open the project<ChevronRight className="ml-0.5 h-4 w-4" /></button>}
       {/* a computer: search the to-dos — only what matches stays */}
@@ -2957,6 +2939,14 @@ function JobBar({ picked, onClear, sort }: { picked?: Job; onClear: () => void; 
   )
 }
 
+/** (Dec 8) looking at one other person's list: send them a list of what they still have to do by a day */
+function SendListButton() {
+  const s = useStore()
+  const who = useTodayWho((x) => x.who)
+  const me = meOf(s.role)
+  if (who.length !== 1 || who[0] === me) return null
+  return <button type="button" onClick={() => s.open({ t: 'sendlist', who: who[0] })} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[0.625rem] border border-line bg-pure px-3 text-[0.875rem] font-semibold text-ink-2 transition hover:bg-wash" data-today-sendlist><Send className="h-4 w-4" />Send {PEOPLE[who[0]]?.short || 'them'} a list</button>
+}
 /** Today / Coming up / Waiting / Done: one clean switch (the picked one a white pill on a soft track), each with its
  *  number — not four boxes */
 /** sorting Today: the usual order is by project (a card each); picked here: one list in that order */
@@ -3016,11 +3006,11 @@ const DONE_SHOW = 8
 function DoneToday({ items, onAll }: { items: Did[]; onAll: () => void }) {
   return (
     <section className="scroll-mt-[calc(var(--app-top,0px)+var(--ptop,0px)+0.75rem)] md:scroll-mt-[calc(var(--app-top,0px)+var(--bar,0px)+0.75rem)] lg:scroll-mt-[calc(var(--app-top,0px)+var(--head,0px)+var(--bar,0px)+0.75rem)]" data-done-today={items.length}>
-      <h2 className="mx-3 mt-6 flex items-baseline gap-2 px-0.5 max-sm:mx-2 max-sm:mt-5" data-section-head>
-        <span className="text-[1.0625rem] font-semibold leading-6 text-ink">Done today</span>
-        <span className="text-[0.8125rem] font-medium text-muted tnum" data-band-count>{items.length}</span>
+      {/* (Dec 8) the same name as every part of Today */}
+      <h2 className={cn(PART_HEAD, 'mt-3')} data-section-head data-done-head>
+        <PartName part="done" label="Done today" count={items.length} />
       </h2>
-      <div className={cn(GROUP_BOX, '[&>[data-line]:first-child_[data-todo]]:border-t-0')} data-group-box>
+      <div className={cn(GROUP_BOX, 'mt-0 [&>[data-line]:first-child_[data-todo]]:border-t-0')} data-group-box>
         {items.slice(0, DONE_SHOW).map((d) => <div key={d.key} data-line={d.key}><Safe name={`Done line ${d.key}`}><DidRow d={d} /></Safe></div>)}
         {items.length > DONE_SHOW && <button type="button" onClick={onAll} className={cn('flex min-h-[3rem] w-full items-center border-t border-line-2 text-left text-[0.875rem] font-semibold text-brand-700 transition row-hover', PX)} data-done-all>See all {items.length}</button>}
       </div>
@@ -3183,7 +3173,7 @@ export function MyTasksPage() {
             its address; Coming up, Waiting, Done: under the day or the person, each line saying its project */}
         {multi ? lists.map((l) => <PersonList key={l.key} l={l} view={view} job={job} me={meOf(role)} q={q} />)
           /* (Dec 3) Today: Talk to · Go to · Do — sorted by a column, one list */
-          : !flatList ? <TodayParts parts={parts} me={me} />
+          : !flatList ? <TodayParts parts={parts} me={me} dayButtons={mineToday && !lists[0].person && !picked} />
             : parts.map((p) => <PartBlock key={p.key} p={p} me={me} showOwner={view === 'waiting'} />)}
         {/* (Dec 4) nothing left, something done: All done — else the usual empty */}
         {n(view) === 0 && !q && (mineToday && doneList.length ? <AllDone n={doneList.length} /> : <EmptyState icon={<Check />} title={view === 'today' && doneN ? 'All done for today' : empty[view].title} sub={view === 'today' && doneN ? 'New work lands here the moment it’s yours.' : empty[view].sub} />)}
@@ -3257,6 +3247,34 @@ function gcToTodo(id: string) {
  *  nothing to type (Dec 1); what they said can go in a note, if it matters */
 export const isCallTask = (t: Pick<Task, 'title' | 'state' | 'waitingOn'>) => t.state !== 'waiting' && isCall(t.title)
 /** (Dec 1) the days it can come back on: tomorrow, two work days out, next Monday — the three that are asked for */
+/** (Dec 8) in an hour, two, three: the time it is then (to the next 5 minutes) — today, or past midnight tomorrow */
+export function inHours(n: number, now = new Date()): { day: string; at: string } {
+  let m = Math.ceil((now.getHours() * 60 + now.getMinutes() + n * 60) / 5) * 5
+  const day = m >= 1440 ? TOMORROW : TODAY
+  m %= 1440
+  const h = Math.floor(m / 60)
+  return { day, at: `${((h + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}` }
+}
+const HOURS = [1, 2, 3]
+/** (Dec 8) back in an hour, two or three — not only another day: today at that time (on Today with its time, and the
+ *  phone says so then). Waiting on someone: it's checked again then; anything else: it's set for then */
+export function backIn(id: string, n: number, word?: string) {
+  const { day, at } = inHours(n)
+  const label = day === TODAY ? 'Today' : 'Tomorrow'
+  useStore.getState().commit((st) => {
+    const x = st.tasks.find((y) => y.id === id)
+    if (!x) return
+    if (x.state === 'waiting') {
+      x.followUp = label
+      x.followUps = (x.followUps || 0) + 1
+      ;(x.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(st.role), text: `${word || 'Not yet'} · back ${day === TODAY ? '' : 'tomorrow '}at ${at}` })
+    } else {
+      x.due = label
+      ;(x.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(st.role), text: `Time: ${at}` })
+    }
+    x.at = at
+  }, `Back at ${at}`, { tone: 'wait', sub: `It’s back on your Today ${day === TODAY ? '' : 'tomorrow '}at ${at}, and your phone says so then.` })
+}
 function backChoices(): { iso: string; label: string; hint: string }[] {
   let mon = addDays(TODAY, 1)
   while (dow(mon) !== 1) mon = addDays(mon, 1)
@@ -3265,11 +3283,14 @@ function backChoices(): { iso: string; label: string; hint: string }[] {
 }
 /** when it comes back to you — the one thing asked: a short list (no boxes to fill in, nothing to type); any other
  *  day: the calendar. Last, when there's nothing left to come back for: that (No need to check · Got the answer) */
-function BackMenu({ trigger, onPick, onCalendar, label = 'It comes back to you', open, onOpenChange, last, also, align = 'end' }: { trigger: React.ReactNode; onPick: (iso: string) => void; onCalendar: () => void; label?: string; open?: boolean; onOpenChange?: (o: boolean) => void; last?: { label: string; onSelect: () => void }
-  /** (Dec 1) another way it goes on (a problem: meet on site) — under the days */ also?: { label: string; icon: React.ReactNode; onSelect: () => void; attr?: string }; align?: 'start' | 'end' }) {
+function BackMenu({ trigger, onPick, onCalendar, label = 'It comes back to you', open, onOpenChange, last, also, align = 'end', hours }: { trigger: React.ReactNode; onPick: (iso: string) => void; onCalendar: () => void; label?: string; open?: boolean; onOpenChange?: (o: boolean) => void; last?: { label: string; onSelect: () => void }
+  /** (Dec 1) another way it goes on (a problem: meet on site) — under the days */ also?: { label: string; icon: React.ReactNode; onSelect: () => void; attr?: string }; align?: 'start' | 'end'
+  /** (Dec 8) back in an hour, two or three — over the days */ hours?: (n: number) => void }) {
   return (
     <Menu align={align} width={260} trigger={trigger} open={open} onOpenChange={onOpenChange}>
       <MenuLabel>{label}</MenuLabel>
+      {hours && HOURS.map((n) => <MenuItem key={`h${n}`} hint={inHours(n).at} onSelect={() => hours(n)} data-back-hours={n}>{n === 1 ? 'In an hour' : `In ${n} hours`}</MenuItem>)}
+      {hours && <MenuSep />}
       {backChoices().map((c) => <MenuItem key={c.iso} hint={c.hint} onSelect={() => onPick(c.iso)} data-back-day={c.label}>{c.label}</MenuItem>)}
       <MenuItem onSelect={onCalendar} data-back-calendar>Another day…</MenuItem>
       {also && <MenuSep />}
@@ -3303,7 +3324,7 @@ function BackPanel({ onPick, title = 'It comes back to you', sub = 'Off your lis
  *   a call, anything else → its word, and it's done (Tomorrow moves it) */
 export type NextPlan = { k: 'check'; who: string; question: string; /** its own word (Called, Texted) — else Told … */ word?: string } | { k: 'answer'; who?: string; word: string } | { k: 'fix' } | { k: 'see' }
 /** what the month (Another day…) is picked for: waiting on someone, still waiting, not yet, or after its button */
-export type CalFor = 'wait' | 'still' | 'again' | NextPlan['k']
+export type CalFor = 'wait' | 'still' | 'again' | 'move' | NextPlan['k']
 export function planOf(t: Task): NextPlan | undefined {
   if (t.state !== 'now' || isRequest(t) || isGcWait(t)) return undefined
   /* (Dec 3) what comes after it is its kind's: a problem → being fixed; go see → what's next; tell or ask → when to
@@ -3354,6 +3375,7 @@ function nextThen(id: string, plan: Exclude<NextPlan, { k: 'see' }> | { k: 'agai
     if (!x) return
     x.state = 'waiting'
     x.followUp = day
+    delete x.at
     if (plan.k !== 'again') delete x.meet
     if (plan.k === 'check') { if (PRONOUN.test(plan.who)) delete x.waitingOn; else x.waitingOn = plan.who; if (plan.question) x.check = plan.question; else delete x.check }
     else if (plan.k === 'answer') { if (plan.who && !PRONOUN.test(plan.who)) x.waitingOn = plan.who; else delete x.waitingOn; delete x.check }
@@ -3433,6 +3455,7 @@ function followedUp(id: string, iso: string) {
     if (!x) return
     x.followUp = day
     x.followUps = (x.followUps || 0) + 1
+    delete x.at
     ;(x.log ||= []).push({ date: NOW, who: meOf(st.role), text: `Still waiting · back ${day}` })
   }, 'Still waiting', { tone: 'wait', sub: `It comes back on your Today ${/^tomorrow$/i.test(day) ? 'tomorrow' : 'on ' + day}.` })
 }
@@ -3522,6 +3545,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const [panel, setPanel] = React.useState<null | 'share' | 'answer' | 'wait' | 'history'>(cal ? 'wait' : null)
   /* (Dec 1) the month, for what: waiting on someone, told someone (check they did it), asked, being fixed, not yet */
   const [calFor, setCalFor] = React.useState<CalFor>(cal || 'wait')
+  const [laterOpen, setLaterOpen] = React.useState(false)
   const openCal = (k: CalFor) => { setCalFor(k); setPanel('wait') }
   /* once what it was opened for is done — finished, waiting on someone, set aside, moved to another day, handed to
      someone else — the window closes by itself (the pop-up says what happened). Taking it over keeps it open: it's
@@ -3599,7 +3623,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const followDay = t.state !== 'waiting' ? ''
     /* ordered, on its way: the day it should be there */
     : t.coming ? `Should be there ${followDue(t) ? ((isoFromLabel(t.followUp) || TODAY) < TODAY ? t.followUp : 'today') : /^tomorrow$/i.test(t.followUp || '') ? 'tomorrow' : t.followUp || ''}`
-      : `${waitKindOf(t) === 'wait' || waitKindOf(t) === 'answer' ? 'Follow up' : 'Check'} ${followDue(t) ? 'today' : /^tomorrow$/i.test(t.followUp || '') ? 'tomorrow' : t.followUp || ''}`
+      : `${waitKindOf(t) === 'wait' || waitKindOf(t) === 'answer' ? 'Follow up' : 'Check'} ${followDue(t) ? (t.at ? `at ${t.at}` : 'today') : /^tomorrow$/i.test(t.followUp || '') ? `tomorrow${t.at ? ` at ${t.at}` : ''}` : t.followUp || ''}`
   /* (Dec 2) waiting on the GC: When is the day to tell or remind him — the same day its line on Today says (missed: in
      red). The day he has to have it done by is the line under it, Needed by */
   const gw = gcw ? gcWhen(t) : undefined
@@ -3640,8 +3664,9 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const poRef = poOfTask(t)
   const linkedPo = poRef?.t === 'po' ? s.pos.find((x) => x.id === poRef.id && !/cancelled/i.test(x.note)) : undefined
   /* not today: tomorrow, one tap (its day can be anything on When) — a to-do on today or late, not a problem */
+  /* (Dec 8) not now: later — in an hour, two or three, tomorrow, another day */
   const tomorrowTile = t.state === 'now' && !isRequest(t) && !touch.length && plan?.k !== 'fix' && (!due0 || due0 <= TODAY)
-    ? <T key="tomorrow" icon={<Sun />} onClick={() => s.setTaskDue(t.id, 'Tomorrow')} data-task-tomorrow>Tomorrow</T> : null
+    ? <BackMenu key="later" label="Back on your Today" open={laterOpen} onOpenChange={setLaterOpen} trigger={<T icon={<Clock3 />} menu data-task-tomorrow data-task-later>Later</T>} hours={(n) => { backIn(t.id, n); s.close() }} onPick={(iso) => { s.setTaskDue(t.id, pickedLabel(iso)); s.close() }} onCalendar={() => openCal('move')} /> : null
   const mainTile = hasAction ? (
     <T main icon={<ArrowRight />} onClick={() => runTaskAction(t)} data-task-action>{t.action!.label}</T>
   ) : isRequest(t) && t.owner === meOf(s.role) ? <TripButtons t={t} size="tile" onDone={() => s.close()} />
@@ -3694,10 +3719,10 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
         <POFollowUp po={linkedPo} tile onSent={() => s.closeLevel(level)} />
       ) : t.state === 'waiting' && (wk === 'check' || wk === 'fix') ? (
         /* (Dec 1) back on its day to check (did Philip do it, is it fixed): not yet — when to check again, one tap */
-        <BackMenu label={planAsk({ k: 'again' })} open={waitOpen} onOpenChange={setWaitOpen} trigger={<T icon={<Hourglass />} menu data-not-yet-check>Not yet</T>} onPick={(iso) => { nextThen(t.id, { k: 'again' }, iso); s.close() }} onCalendar={() => openCal('again')} />
+        <BackMenu label={planAsk({ k: 'again' })} open={waitOpen} onOpenChange={setWaitOpen} trigger={<T icon={<Hourglass />} menu data-not-yet-check>Not yet</T>} hours={(n) => { backIn(t.id, n, 'Not yet'); s.close() }} onPick={(iso) => { nextThen(t.id, { k: 'again' }, iso); s.close() }} onCalendar={() => openCal('again')} />
       ) : t.state === 'waiting' ? (
         /* back on its day, still not done: when it comes back again — one tap, nothing to type */
-        <BackMenu label="Still waiting. It comes back" open={waitOpen} onOpenChange={setWaitOpen} trigger={<T icon={<Hourglass />} menu data-followed-up>Still waiting</T>} onPick={(iso) => { followedUp(t.id, iso); s.close() }} onCalendar={() => openCal('still')} />
+        <BackMenu label="Still waiting. It comes back" open={waitOpen} onOpenChange={setWaitOpen} trigger={<T icon={<Hourglass />} menu data-followed-up>Still waiting</T>} hours={(n) => { backIn(t.id, n, 'Still waiting'); s.close() }} onPick={(iso) => { followedUp(t.id, iso); s.close() }} onCalendar={() => openCal('still')} />
       ) : t.state !== 'now' ? (
         <T icon={<RotateCcw />} onClick={() => s.reopenTask(t.id)} data-back-on-list>Back on my list</T>
       ) : plan?.k === 'fix' ? (
@@ -3730,7 +3755,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       title={waitTitle(t) || (touchStep?.task?.id === t.id ? touchStep.what : cleanTitle(t.title, job))}
       sub={about && saysMore(about, t.title) ? <span data-task-detail>{about}</span> : undefined}
       byline={bylineOf(t, me)}
-      edit={editable && !touch.length && !waitTitle(t) ? { title: t.title, sub: detailShown, onTitle: (v) => editTask(t.id, { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
+      edit={editable && !touch.length ? { title: waitTitle(t) || t.title, sub: detailShown, onTitle: (v) => editTask(t.id, waitTitle(t) ? { check: v } : { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
       remove={removable ? () => { removeTask(t.id); s.closeLevel(level) } : undefined}
       /* who does it: just their circle — more than one can do it, each one's circle (the name shows when you point at
          it, and is said to a screen reader) — the same circles as everywhere, no names written out */
@@ -3788,10 +3813,11 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   ) : panel === 'wait' ? (
     /* the day it comes back, on the month: for what it was opened for */
     <div className={PANEL}>
-      <BackPanel title={calFor === 'wait' ? (t.state === 'waiting' ? 'Still waiting. It comes back' : 'It comes back to you') : calFor === 'still' ? 'Still waiting. It comes back' : planAsk(calFor === 'again' ? { k: 'again' } : plan || { k: 'again' })}
+      <BackPanel title={calFor === 'move' ? 'Back on your Today' : calFor === 'wait' ? (t.state === 'waiting' ? 'Still waiting. It comes back' : 'It comes back to you') : calFor === 'still' ? 'Still waiting. It comes back' : planAsk(calFor === 'again' ? { k: 'again' } : plan || { k: 'again' })}
         onPick={(iso) => {
           setPanel(null)
-          if (calFor === 'again') nextThen(t.id, { k: 'again' }, iso)
+          if (calFor === 'move') s.setTaskDue(t.id, pickedLabel(iso))
+          else if (calFor === 'again') nextThen(t.id, { k: 'again' }, iso)
           else if ((calFor === 'check' || calFor === 'answer' || calFor === 'fix') && plan && plan.k !== 'see') nextThen(t.id, plan, iso)
           else if (t.state === 'waiting') followedUp(t.id, iso)
           else s.waitTask(t.id, '', pickedLabel(iso))

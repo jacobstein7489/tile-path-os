@@ -22,6 +22,7 @@ import { startReading, stepReading, endReading, failReading, type ReadStep } fro
 import { companySteps } from './steps'
 import { readPaperworkFor } from './paperread'
 import { jobsFromCsv, bringList, sameJob, PLACES, type ListJob, type Place } from './asanalist'
+import { AddressInput } from '@/tileos/components/ui/address'
 
 /* ================= reading an estimate ================= */
 export type EstSurface = { name: string; sf?: number; note?: string }
@@ -587,7 +588,7 @@ function EstCard({ c }: { c: Card }) {
                 </label>
                 <label className="min-w-0">
                   <span className="mb-1 block text-[0.75rem] font-semibold text-muted">Address</span>
-                  <TextInput value={c.address} onChange={(e) => set({ address: e.target.value })} aria-label="Job address" data-est-address />
+                  <AddressInput value={c.address || ''} onChange={(v) => set({ address: v })} aria-label="Job address" data-est-address />
                 </label>
               </div>
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 max-sm:grid-cols-1">

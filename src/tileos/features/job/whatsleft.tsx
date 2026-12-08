@@ -171,6 +171,16 @@ export function WhatsLeft({ job }: { job: Job }) {
   /* at the touch-ups, they're the next big thing: their line first */
   const rows = [...(nx ? [nx] : []), ...(touchRow && job.stage === 'punch' ? [touchRow] : []), ...rest]
   const canAdd = !['crew', 'client', 'accounting'].includes(s.role)
+  /* (Dec 8) one person's together — yours first, then the site manager's, then everyone else's by name; what isn't
+     anyone's yet last. The next big thing stays first, above them. Each person's circle and name once, over their lines */
+  const me = meOf(s.role)
+  const lead = nx ? [nx] : []
+  const byWho = new Map<string, LeftRow[]>()
+  rows.filter((r) => !lead.includes(r)).forEach((r) => { const k = r.who || ''; byWho.set(k, [...(byWho.get(k) || []), r]) })
+  const site = (k: string) => (s.team.find((m) => m.key === k)?.role === 'site' ? 1 : 0)
+  const groups = [...byWho.entries()].sort((a, b) => Number(b[0] === me) - Number(a[0] === me) || Number(!!b[0]) - Number(!!a[0]) || site(b[0]) - site(a[0]) || (PEOPLE[a[0] as PersonKey]?.short || a[0]).localeCompare(PEOPLE[b[0] as PersonKey]?.short || b[0]))
+  /* just one person (or nobody): no names over the lines — the lines say who */
+  const split = groups.length > 1
   return (
     <section data-whats-left className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
       {/* its name and how many. (Dec 4) No columns over it: each line says who and when right under its words, the same on
@@ -182,7 +192,21 @@ export function WhatsLeft({ job }: { job: Job }) {
         </span>
       </header>
       <div data-left-rows>
-        {rows.map((r) => <LeftLine key={r.key} r={r} />)}
+        {!split ? rows.map((r) => <LeftLine key={r.key} r={r} />) : (
+          <>
+            {lead.map((r) => <LeftLine key={r.key} r={r} />)}
+            {groups.map(([k, rs]) => (
+              <div key={k || 'nobody'} data-left-person={k || 'nobody'}>
+                <div className="flex min-h-[2.5rem] items-center gap-2.5 border-t border-line bg-[#faf8f4] px-5 py-1.5 max-sm:px-4" data-left-person-head>
+                  {k && PEOPLE[k as PersonKey] ? <Avatar who={k as PersonKey} size={24} /> : null}
+                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-semibold text-ink">{!k ? 'Nobody’s yet' : k === me ? 'You' : PEOPLE[k as PersonKey]?.name || k}</span>
+                  <span className="shrink-0 text-[0.8125rem] font-medium tnum text-muted">{rs.length}</span>
+                </div>
+                {rs.map((r) => <LeftLine key={r.key} r={r} grouped />)}
+              </div>
+            ))}
+          </>
+        )}
         {!rows.length && <div className="border-t border-line-2 px-5 py-6 text-center text-[0.9375rem] text-muted max-sm:px-4" data-left-none>Nothing left to do right now.</div>}
         {canAdd && (
           <button type="button" onClick={() => s.open({ t: 'new', jobId: job.id })} className="flex min-h-[3rem] w-full items-center gap-3.5 border-t border-line px-4 text-left text-[0.9375rem] font-medium text-brand-700 transition hover:bg-brand-50/50 max-sm:px-3.5" data-left-add>
@@ -197,7 +221,7 @@ export function WhatsLeft({ job }: { job: Job }) {
 /** one line of a project's To do: what it is on top (whole), who has it (their circle and name) and when under it —
  *  (Dec 4) the same on a computer as on a phone: what, who and when together, read in one look */
 const LINE = 'flex w-full min-w-0 cursor-pointer items-center gap-3 border-t border-line-2 py-2.5 pl-5 pr-4 text-left transition row-hover focus-visible:outline-none max-sm:pl-4 max-sm:pr-3'
-function LeftLine({ r }: { r: LeftRow }) {
+function LeftLine({ r, grouped }: { r: LeftRow; /** (Dec 8) under its person's name: the line doesn't say who again */ grouped?: boolean }) {
   const whenCls = r.late ? 'font-medium text-bad-600' : 'text-muted'
   return (
     <div role="button" tabIndex={0} onClick={r.open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) r.open() }} className={LINE} data-left-row={r.key} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
@@ -207,10 +231,10 @@ function LeftLine({ r }: { r: LeftRow }) {
           <span className={cn('min-w-0 break-words text-[0.9375rem] leading-snug', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{/problem/i.test(r.kind || '') && <span className="font-medium text-bad-600" data-left-problem>Problem · </span>}{r.what}</span>
         </span>
         {/* who has it, and when — under it */}
-        {(r.who || r.when) && (
+        {((r.who && !grouped) || r.when) && (
           <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[0.8125rem]" data-left-sub>
-            {r.who && <Whose who={r.who} size={18} />}
-            {r.who && r.when && <span className="text-faint" aria-hidden>·</span>}
+            {r.who && !grouped && <Whose who={r.who} size={18} />}
+            {r.who && !grouped && r.when && <span className="text-faint" aria-hidden>·</span>}
             {r.when && <span className={cn('min-w-0 tnum', whenCls)} data-left-when-phone>{r.when}</span>}
           </span>
         )}

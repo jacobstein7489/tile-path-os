@@ -96,6 +96,7 @@ import { CommissionsPage, CommissionModal, ClientSalesModal, SalesPeopleModal, C
 import { TileInModal } from './features/tilein'
 import { RoomFinishModal } from './features/roomfinish'
 import { QbScopeModal } from './features/qbscopeui'
+import { SendListModal } from './features/sendlist'
 import { RoundsModal, ClipsUploader } from './features/rounds'
 import { DayCallsModal, DaySitesModal } from './features/myday'
 import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
@@ -245,6 +246,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'notify': return <NotifyModal level={level} at={m.at} />
     case 'checkin': return <CheckInModal who={m.who} level={level} />
     case 'report': return <ReportModal who={m.who} days={m.days || 30} level={level} list={<TheirList who={m.who} />} />
+    case 'sendlist': return <SendListModal who={m.who} by={m.by} from={m.from} level={level} />
     case 'jobpick': return <JobPickModal level={level} />
     case 'nobodylist': return <NobodyModal level={level} />
     case 'editproject': return <EditProjectModal id={m.id} level={level} />
@@ -349,14 +351,16 @@ export default function App() {
       ) : (
         <div className="min-h-screen bg-canvas">
           <Sidebar />
-          <div className="lg:pl-[14rem]">
+          <div className="lg:pl-[var(--menu-w)]">
             {REAL.sampleView && <SampleBar />}
             {away && <PreviewBar />}
             <OfflineBar />
             <TopBar />
             <DesktopTopBar />
             {/* (a computer: room under the last line, so the helper's round button never sits on a line's button) */}
-            <main key={page + (route.id || '')} className={cn(!LEGACY.includes(page) && 'pb-[calc(4.375rem+env(safe-area-inset-bottom,0))] lg:pb-24')}>
+            {/* (Dec 8) Today and the Inbox on a computer: the page exactly the screen's height — nothing under it to scroll,
+                so the page never moves (only the list and what's open beside it scroll, each in its own place) */}
+            <main key={page + (route.id || '')} className={cn(!LEGACY.includes(page) && 'pb-[calc(4.375rem+env(safe-area-inset-bottom,0))] lg:pb-24', 'lg:[&:has(>[data-page-frame])]:pb-0 lg:[&:has(>*>[data-page-frame])]:pb-0')}>
               <Safe name={`Page ${page}`} fallback={<PageTrouble />}>
                 {LEGACY.includes(page) ? <div data-page-frame className="mx-auto w-full max-w-[72rem] px-7 pb-28 pt-6 max-xl:px-6 max-lg:px-6 max-lg:pb-32 max-sm:px-4 max-sm:pt-5">{body}</div> : body}
               </Safe>

@@ -47,7 +47,7 @@ const EXACT = new Set(['m-liner', 'm-jolly', 'm-trim', 'm-edge'])
  * to the job: its picture and name, where it goes (each room and its walls and floors, in the scope's order), how many
  * square feet in all, and where it's at (here, coming, not ordered — tap it for what to do). A tile on no wall or floor
  * yet is said at the end. On top: a search, Order more tile, and Tile came in. */
-const TROW = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_6rem_15rem] items-center gap-x-6 max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-x-3'
+const TROW = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_6rem_15rem] items-center gap-x-6 max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-x-3 max-sm:grid-cols-1 max-sm:gap-y-1'
 export function TileOrders({ job, onScope, simple, lead }: { job: Job; onScope: () => void; simple?: boolean; /** what goes on the left of the bar on top (the switch) */ lead?: React.ReactNode }) {
   const s = useStore()
   const reading = useReadingOf('paperwork', job.id)
@@ -156,10 +156,10 @@ function TileLine({ job, tag, xs, room, simple, first }: { job: Job; tag: string
       <span className="min-w-0 break-words text-[0.875rem] leading-snug text-ink-2 max-lg:hidden" data-tile-where>{byRoom || (xs.length ? xs.map((x) => x.name).join(' · ') : <span className="text-faint"></span>)}{also && <span className="text-muted" data-tile-also> · {also}</span>}</span>
       <span className="text-right text-[0.875rem] tnum text-ink-2 max-lg:hidden" data-tile-sf>{sfShown ? `${sfShown.toLocaleString('en-US')} SF` : <span className="text-faint"></span>}</span>
       {/* where it's at — tap it for what to do. On a tile PO that's still open: its number, one tap to it */}
-      <span className="flex min-w-0 items-center justify-end gap-2">
+      <span className="flex min-w-0 items-center justify-end gap-2 max-sm:justify-start max-sm:pl-[3.5rem]">
         {po && <button type="button" onClick={() => s.open({ t: 'po', id: po.id })} className="shrink-0 text-[0.8125rem] tnum text-muted transition hover:text-brand-700 hover:underline max-sm:hidden" data-tile-po={po.id}>{po.id}</button>}
         {acts.length ? (
-          <Menu align="end" width={260} trigger={<button type="button" className={cn('-mr-2 inline-flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-[0.875rem] transition hover:bg-wash-2', tone)} data-tile-status={tag}><span className="truncate">{st.label}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>}>
+          <Menu align="end" width={260} trigger={<button type="button" className={cn('-mr-2 inline-flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-[0.875rem] transition hover:bg-wash-2 max-sm:-ml-2 max-sm:mr-0', tone)} data-tile-status={tag}><span className="truncate">{st.label}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>}>
             {acts.map((a) => <MenuItem key={a.label} onSelect={a.run}>{a.label}</MenuItem>)}
           </Menu>
         ) : <span className={cn('truncate text-[0.875rem]', tone)} data-tile-status={tag}>{st.label}</span>}

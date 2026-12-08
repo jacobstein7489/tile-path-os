@@ -61,6 +61,8 @@ export const REAL: {
   talk?: (prompt: string, onText: (soFar: string) => void, signal?: AbortSignal) => Promise<string>
   /** the company's file storage: keep a file with a project, and a link to open it */
   files?: { put: (jobId: string, id: string, file: Blob, name: string) => Promise<string>; url: (path: string) => Promise<string>; remove: (path: string) => Promise<void> }
+  /** (Dec 8) Google Maps (the real app, once its key is in): suggestions for an address as it's typed */
+  places?: { suggest: (q: string) => Promise<{ ok: true; list: { id: string; text: string; main: string; sub: string }[] } | { ok: false; why: string; detail?: string }> }
   /** QuickBooks (the real app): is it connected, connect it (the admin), and every invoice and payment — the server
    *  does the talking, the tokens never come to the browser */
   qb?: {

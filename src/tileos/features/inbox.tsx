@@ -96,6 +96,8 @@ export function readNotice(n: Notice, job?: string): NoticeRead {
   if ((m = t.match(/^(New|Urgent) from ([^:]+): (.+)$/))) return r('todo', m[2], m[1] === 'Urgent' ? 'gave you an urgent to-do' : 'gave you a to-do', m[3])
   if ((m = t.match(/^Note from ([^:]+): (.+?) · (.+)$/))) return r('todo', m[1], 'wrote on a to-do', m[2], m[3])
   if ((m = t.match(/^(.+?) reminded you: (.+)$/))) return r('todo', m[1], 'reminded you', m[2])
+  /* (Dec 8) a list of what to do by a day (sendlist): it opens, kept up to date */
+  if ((m = t.match(/^(.+?) sent you a list: (.+)$/))) return r('todo', m[1], 'sent you a list', m[2])
   if ((m = t.match(/^Deleted · (.+?) · by (.+)$/))) return r('todo', m[2], 'deleted a to-do', m[1])
   if ((m = t.match(/^(.+?) needs you to pick up (.+)$/))) return r('material', m[1], 'needs you to pick up', m[2])
   if ((m = t.match(/^(.+?) needs (.+?) at (.+?) · by (.+)$/))) return r('material', m[1], 'needs', m[2], `By ${m[4]}`)

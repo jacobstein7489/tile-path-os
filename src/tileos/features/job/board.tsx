@@ -190,6 +190,7 @@ export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, s
         value={at}
         onChange={pick}
         size="lg"
+        phoneGrid
         className="shrink-0 bg-white px-5 max-sm:px-3.5"
         items={[
           /* what's left on the project — the stage is the bar on top, the rooms are in the scope of work */

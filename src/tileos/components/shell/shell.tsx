@@ -161,7 +161,7 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 flex w-[14rem] flex-col border-r border-line bg-side max-lg:hidden" data-side-menu>
+    <aside className="fixed inset-y-0 left-0 z-30 flex w-[var(--menu-w)] flex-col border-r border-line bg-side max-lg:hidden" data-side-menu>
       <button onClick={() => go(homeOf(role))} className="flex shrink-0 items-center gap-2.5 px-4 pb-4 pt-[1.125rem] text-left">
         <Logo size={28} />
         <span className="min-w-0 leading-[1.1]">

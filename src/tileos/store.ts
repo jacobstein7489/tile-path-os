@@ -22,7 +22,7 @@ import { nextRef, nextPO } from '@/tileos/lib/utils'
 import { NOW as NOW_T, TODAY as TODAY_T, shiftDeep, shiftText, isoFromLabel, keptLabel, addDays, md, daysBetween, dow, workday } from '@/tileos/lib/today'
 import { sampleHistory } from '@/tileos/data/history'
 import { dockHost, fromTheList, DOCKS } from '@/tileos/lib/dock'
-import { mergeTwins as mergeSameTodos } from '@/tileos/lib/sametodo'
+import { mergeTwins as mergeSameTodos, ungluedTitle } from '@/tileos/lib/sametodo'
 import type { StepDef, StepRec } from '@/tileos/features/steps'
 import type { EstTeam } from '@/tileos/data/estimates'
 import type { AreaPreset, SurfaceDef } from '@/tileos/data/areas'
@@ -394,6 +394,15 @@ function syncPct(s: Data) {
 /** (Dec 7) the same to-do twice is one (lib/sametodo): looked over when the data comes in and each time a to-do is
  *  made. What was merged, to say so */
 function sameTodos(s: Data): { keep: string; gone: string; title: string }[] {
+  /* (Dec 8) words glued together when it was written: apart (it says so in its history) */
+  for (const t of s.tasks) {
+    if (t.state === 'done' || t.step) continue
+    const fixed = ungluedTitle(t.title)
+    if (!fixed) continue
+    const said = `Fixed the words · it said “${t.title}”`
+    if (!(t.log || []).some((l) => l.text === said)) (t.log ||= []).push({ date: NOW_T, who: 'system', text: said } as any)
+    t.title = fixed
+  }
   const touch = new Set(s.punch.map((p) => p.taskId).filter(Boolean) as string[])
   const r = mergeSameTodos(s.tasks, { now: NOW_T, isoOf: (l) => (l ? isoFromLabel(l) || undefined : undefined), skip: touch })
   if (!r.merged.length) return []

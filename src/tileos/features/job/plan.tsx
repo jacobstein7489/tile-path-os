@@ -40,6 +40,7 @@ import { ViewSwitch } from '@/tileos/components/ui/page'
 import { useSaveStatus } from '@/tileos/lib/save'
 import { unreadOf } from '../messages'
 import { allowedFor } from '../newpicker'
+import { AddressInput } from '@/tileos/components/ui/address'
 
 const PRICING = ['request', 'estimating', 'proposal', 'followup']
 const IN_FIELD = ['installation', 'punch', 'closeout', 'complete']
@@ -606,7 +607,7 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
     >
       <div className="flex flex-col gap-4">
         <Field label="Project name"><TextInput data-autofocus value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Address"><TextInput value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, city" /></Field>
+        <Field label="Address"><AddressInput value={address} onChange={setAddress} placeholder="Street, city" /></Field>
         <Field label="Client">
           <SearchSelect label="Client" value={clientId} onChange={setClientId} options={clients.map((c) => ({ key: c.id, label: c.name, hint: c.kind }))} placeholder="Pick the client" icon={<Building2 />} width={380} search />
         </Field>

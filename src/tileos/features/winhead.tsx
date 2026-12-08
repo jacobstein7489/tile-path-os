@@ -185,13 +185,14 @@ export function WhoMenu({ pick, trigger }: { pick: WhoPick; trigger: React.React
 }
 /** the top of a window that's a list of things (Visit the jobs, Installer pay, a check-in, the daily updates, things to
  *  bring, one step on many projects): the same top as a to-do's — what it is and where, the thing to do, who and when */
-export function ListHead({ kind, title, sub, who, me, when, whenTone, status, statusTone, place = 'Company', onPlace, attrs, more, actions }: {
+export function ListHead({ kind, title, sub, who, me, when, whenTone, status, statusTone, place = 'Company', onPlace, attrs, more, actions, whoPick, whenPick }: {
   kind: WinKind; title: React.ReactNode; sub?: React.ReactNode; who?: PersonKey; me?: PersonKey; when?: React.ReactNode; whenTone?: WinTone
+  /** (Dec 8) Who and When tapped to change them — for every one on the list */ whoPick?: WhoPick; whenPick?: WhenPick
   status?: React.ReactNode; statusTone?: WinTone; place?: React.ReactNode; onPlace?: () => void; attrs?: Record<string, string | undefined>
   /** (Dec 1) its ··· (Ignore) */ more?: React.ReactNode[]
   /** (Dec 1) its tiles (WinTile) */ actions?: React.ReactNode
 }) {
-  return <WinHead kind={kind} place={place} onPlace={onPlace} title={title} sub={sub} who={who} whoText={who ? (who === me ? 'You' : PEOPLE[who]?.short || who) : undefined} state={when} tone={whenTone} status={status} statusTone={statusTone} attrs={attrs} moreItems={more?.length ? more : undefined} actions={actions} />
+  return <WinHead kind={kind} place={place} onPlace={onPlace} title={title} sub={sub} who={who} whoText={who ? (who === me ? 'You' : PEOPLE[who]?.short || who) : undefined} state={when} tone={whenTone} status={status} statusTone={statusTone} attrs={attrs} moreItems={more?.length ? more : undefined} actions={actions} whoPick={whoPick} whenPick={whenPick} />
 }
 
 /** its day (and its time): tap, pick — like any calendar. The usual days as one tap each on top, the month under them,

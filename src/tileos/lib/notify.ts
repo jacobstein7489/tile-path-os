@@ -136,6 +136,18 @@ export async function sendTest(): Promise<{ ok: true; sent: number; ticking?: bo
 
 /** when the app opens: on here before, still on — a new version (it clears the app kept on the device) or a new
  *  push address from the phone is put back by itself; once a day it tells the server it's still here */
+/** (Dec 8) the app is open: yesterday's notifications are cleared off the phone or computer (they stay until tapped or
+ *  swiped away, and by now they're old news — everything is in the app). Today's stay */
+export async function clearOld() {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return
+  try {
+    const reg = await navigator.serviceWorker.getRegistration()
+    if (!reg?.getNotifications) return
+    const today = new Date().toDateString()
+    ;(await reg.getNotifications()).forEach((n) => { const at = (n as Notification & { timestamp?: number }).timestamp; if (at && new Date(at).toDateString() !== today) n.close() })
+  } catch { /* nothing to clear */ }
+}
+
 export async function keepOn() {
   if (fake() || typeof window === 'undefined' || !onDevice() || !REAL.push || !get(ON_KEY)) return
   if (!canPush() || Notification.permission !== 'granted') return

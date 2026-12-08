@@ -65,3 +65,13 @@ function into(keep: Task, drop: Task, o: { now: string; isoOf: (label?: string) 
   if (dd && (!dk || dd < dk)) keep.due = drop.due
   if (drop.detail && drop.detail !== keep.detail && !(keep.detail || '').includes(drop.detail)) keep.detail = keep.detail ? `${keep.detail} · ${drop.detail}` : drop.detail
 }
+
+/** (Dec 8) someone a to-do talks to, glued to the next word when it was written ("Confirm designerbasement needs 4
+ *  saddles"): the two apart — "Confirm designer: basement needs 4 saddles" — so it reads right and goes in the
+ *  designer's card. Only those words, and only a whole word after it ("designers", "architectural" stay as they are) */
+const GLUED = /\b(designer|architect|plumber|electrician|contractor|homeowner|installer|inspector)(?!s\b|ural|ure\b|ly\b|ship|ing\b|ed\b)(?=[a-z]{4,}\b)/gi
+export function ungluedTitle(title: string): string | null {
+  const t = title || ''
+  const fixed = t.replace(GLUED, '$1: ')
+  return fixed !== t ? fixed : null
+}

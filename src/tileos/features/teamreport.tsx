@@ -8,7 +8,7 @@
  * against anyone; a missed follow-up does. Moving something after it's late doesn't reset it — it counts from the day
  * it was first set for. */
 import * as React from 'react'
-import { AlarmClock, BellRing, CalendarDays, Check, ChevronDown, ChevronRight, EyeOff, SlidersHorizontal, UserRoundCheck } from 'lucide-react'
+import { AlarmClock, BellRing, CalendarDays, Check, ChevronDown, ChevronRight, EyeOff, ListChecks, SlidersHorizontal, UserRoundCheck } from 'lucide-react'
 import { useStore, meOf, NOW, DATA_KEYS, type Store } from '@/tileos/store'
 import { Avatar, Button, Field, TextInput } from '@/tileos/components/ui/core'
 import { Modal, MenuItem } from '@/tileos/components/ui/overlay'
@@ -381,7 +381,7 @@ export function ReportModal({ who, days, level, list }: { who: PersonKey; days: 
     <Modal level={level} size="md" onClose={s.close}
       title={PEOPLE[who]?.name || 'Someone'}
       sub={r.pct == null ? `Not enough set for a day in the last ${days} days` : <><b className={cn('font-semibold', PCT_FG[v.tone])}>{r.pct}% on time</b> · {r.onTime} of {r.set} in the last {days} days</>}
-      footer={<>{ci > 0 && <Button icon={<UserRoundCheck />} onClick={() => s.open({ t: 'checkin', who })} data-report-checkin>Check in · {ci}</Button>}<Button className="ml-auto" variant="primary" onClick={s.close}>Done</Button></>}>
+      footer={<>{ci > 0 && <Button icon={<UserRoundCheck />} onClick={() => s.open({ t: 'checkin', who })} data-report-checkin>Check in · {ci}</Button>}<Button icon={<ListChecks />} onClick={() => s.open({ t: 'sendlist', who })} data-report-sendlist>Send a list</Button><Button className="ml-auto" variant="primary" onClick={s.close}>Done</Button></>}>
       {list}
       {late.length ? (
         <section data-report-items>

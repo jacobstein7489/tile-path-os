@@ -27,6 +27,7 @@ import { qbStatus, qbConnect, qbDisconnect, qbItems, qbPushInvoice, qbSendInvoic
 import { mailStatus, sendTileMail } from '@/lib/mail'
 import { pushKey, pushSave, pushDrop, pushTest } from '@/lib/push'
 import { startQbSync, stopQbSync } from '@/tileos/features/qbsync'
+import { placesSuggest } from '@/lib/places'
 import type { Member, Role } from '@/tileos/data/model'
 
 /* the generated database types don't know this table yet (Lovable regenerates them after the migration) */
@@ -609,6 +610,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   setHearer(hearAI)
   REAL.files = files
   /* QuickBooks: invoices and payments go there, payments made there come back. Email: POs to suppliers, invoices */
+  REAL.places = { suggest: (q) => placesSuggest({ data: { q } }) }
   REAL.qb = { status: () => qbStatus(), connect: () => qbConnect(), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }) }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }
   /* notifications: this device on or off, and a test */
@@ -674,6 +676,7 @@ export function startSample(user: User, opts: { admin: boolean; name: string; ap
   REAL.testEmail = undefined
   REAL.files = undefined
   REAL.qb = undefined
+  REAL.places = undefined
   REAL.mail = undefined
   REAL.push = undefined
   stopQbSync()
