@@ -96,7 +96,7 @@ export function DayCallsModal({ level }: { level: number }) {
     markCalled(me, key)
     if (nextKey) { setAt(at + 1); fresh(); return }
     s.close()
-    showPop({ title: 'Calls done', sub: `${total} ${total === 1 ? 'person' : 'people'} called today`, tone: 'done' })
+    showPop({ title: 'Everyone’s done', sub: `${total} ${total === 1 ? 'person' : 'people'} today`, tone: 'done' })
   }
   const later = () => {
     if (!nextKey) { s.close(); return }
@@ -109,8 +109,8 @@ export function DayCallsModal({ level }: { level: number }) {
       level={level}
       size="md"
       onClose={s.close}
-      title="Your calls"
-      sub={key ? `Call ${before + at + 1} of ${total}` : undefined}
+      title="Talk to"
+      sub={key ? `${before + at + 1} of ${total}` : undefined}
       footer={key ? (
         <>
           <Button onClick={later} className="max-sm:!flex-none max-sm:!px-6" data-calls-later>Later</Button>
@@ -128,7 +128,7 @@ export function DayCallsModal({ level }: { level: number }) {
         {!key || !who ? (
           <div className="flex flex-col items-center gap-3 py-8 text-center" data-calls-all>
             <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-ok-50 text-ok-600"><Check className="h-6 w-6" strokeWidth={2.6} /></span>
-            <div className="text-[1.0625rem] font-semibold text-ink">Everyone’s called</div>
+            <div className="text-[1.0625rem] font-semibold text-ink">Everyone’s done</div>
             <div className="text-[0.9375rem] text-muted">Anything new for someone shows on Today, in their card.</div>
           </div>
         ) : (

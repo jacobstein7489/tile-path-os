@@ -29,7 +29,10 @@ const dow = (iso: string) => new Date(iso + 'T12:00:00').getDay()
 const isWeekend = (iso: string) => { const d = dow(iso); return d === 0 || d === 6 }
 /** the Sunday a week starts on — like Google Calendar, Sunday to Saturday */
 const sundayOf = (iso: string) => addDays(iso, -dow(iso))
-const WEEKEND = 'bg-wash'
+/* (Dec 8) the weekend: barely shaded — not a brown band down the page */
+const WEEKEND = 'bg-[rgba(28,27,24,.022)]'
+/* (Dec 8) the month's days from the month before or after: a touch more, still not brown */
+const OUT_DAY = 'bg-[rgba(28,27,24,.04)]'
 
 /* ---------------- what's on the calendar ---------------- */
 export type Kind = 'booked' | 'pending' | 'planned' | 'tobook' | 'ongoing'
@@ -112,7 +115,8 @@ export function crewColor(crew?: string) {
 function look(it: Item, clash: boolean) {
   const ring = clash && 'ring-2 ring-bad-500 ring-offset-1'
   /* on hold: a quiet gray with the pause mark — it's waiting, not on fire */
-  if (it.hold) return { className: cn('border border-[#e2ddd4] bg-wash-2 text-[#5b5f68]', ring), style: {} as React.CSSProperties }
+  /* (Dec 8) a cool gray, not the brown-beige it was */
+  if (it.hold) return { className: cn('border border-[#dfe2e7] bg-[#eef0f3] text-[#5b5f68]', ring), style: {} as React.CSSProperties }
   if (it.kind === 'tobook') return { className: 'border border-dashed border-[#bcc3cc] bg-white text-ink-2', style: {} }
   const c = crewColor(it.crew)
   /* waiting for his OK, or only planned: his color, dashed, on white */
@@ -128,7 +132,7 @@ function CrewKey({ crews, hold }: { crews: string[]; hold: boolean }) {
       {crews.map((c) => (
         <span key={c} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[0.1875rem]" style={{ background: crewColor(c).bar }} />{PEOPLE[c as PersonKey]?.short || c}</span>
       ))}
-      {hold && <span className="inline-flex items-center gap-1.5 text-muted"><span className="h-2.5 w-2.5 rounded-[0.1875rem] border border-[#d6d0c6] bg-wash-2" />On hold</span>}
+      {hold && <span className="inline-flex items-center gap-1.5 text-muted"><span className="h-2.5 w-2.5 rounded-[0.1875rem] border border-[#d5d9df] bg-[#eef0f3]" />On hold</span>}
     </div>
   )
 }
@@ -273,8 +277,10 @@ function CrewRows({ days, items, crews, clashes }: { days: string[]; items: Item
         const clash = !!crew && clashes.includes(crew)
         const laneH = 44
         const h = Math.max(1, lanes.length) * laneH + 8
+        /* (Dec 8) each installer's row as tall as his jobs need — not stretched down the page with one thin bar in the
+           middle of all that space */
         return (
-          <div key={row.key} className="grid flex-1 border-b border-line-2 last:border-0" style={{ gridTemplateColumns: `var(--crew) repeat(${cols}, minmax(0,1fr))`, minHeight: h }} data-crew-row={crew || 'none'}>
+          <div key={row.key} className="grid border-b border-line-2" style={{ gridTemplateColumns: `var(--crew) repeat(${cols}, minmax(0,1fr))`, minHeight: h + 16 }} data-crew-row={crew || 'none'}>
             {crew ? (
               <button onClick={() => s.open({ t: 'sub', id: crew })} className="flex min-w-0 items-center gap-2.5 px-5 py-2 text-left hover:bg-wash max-md:gap-1 max-md:px-2.5">
                 <span className="max-md:hidden"><Avatar who={crew} size={26} /></span>
@@ -345,8 +351,9 @@ function MonthGrid({ anchor, items, clashes }: { anchor: string; items: Item[]; 
   /* (Dec 7) the same bars as the week: booked, waiting for his OK, planned, and what's being worked on with no days
      booked (from where its days left off) — only what has no installer yet waits under Ready to book */
   const booked = items.filter((it) => it.kind !== 'tobook')
-  /* the whole month on one screen: three bars a day, the rest "+2 more" */
-  const MAX = 3
+  /* the whole month on one screen: four bars a day, the rest "+2 more" (Dec 8: three left "+1 more" under nearly every
+     day with room to spare) */
+  const MAX = 4
   const shown = booked.filter((it) => it.end >= (weeks[0]?.[0] || '') && it.start <= (weeks[weeks.length - 1]?.[6] || ''))
   const inView = Array.from(new Set(shown.filter((it) => !it.hold && it.crew).map((it) => it.crew!)))
   return (
@@ -370,7 +377,7 @@ function MonthGrid({ anchor, items, clashes }: { anchor: string; items: Item[]; 
                 const out = d.slice(0, 7) !== m
                 const more = hidden.filter((h) => h.start <= d && h.end >= d)
                 return (
-                  <div key={d} className={cn('group relative min-w-0', i > 0 && 'border-l border-line-2', out ? 'bg-wash' : (i === 0 || i === 6) && WEEKEND)} data-month-day={d}>
+                  <div key={d} className={cn('group relative min-w-0', i > 0 && 'border-l border-line-2', out ? OUT_DAY : (i === 0 || i === 6) && WEEKEND)} data-month-day={d}>
                     <div className="flex items-center justify-between px-2 pt-1.5">
                       <span className={cn('inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[0.78125rem] font-semibold tnum', d === TODAY ? 'bg-brand-600 text-white' : out ? 'text-faint' : 'text-ink-2')}>{Number(d.slice(8)) === 1 ? <><span className="max-sm:hidden">{fmt(d, { month: 'short' })}&nbsp;</span>1</> : Number(d.slice(8))}</span>
                       {d >= TODAY && (

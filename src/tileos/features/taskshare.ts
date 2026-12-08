@@ -120,6 +120,29 @@ export function removeTask(id: string) {
   }, 'Deleted', { sub: t.owner && t.owner !== meOf(S().role) ? `${t.title} · ${PEOPLE[t.owner]?.short || 'They'} will see it was deleted` : t.title })
 }
 
+/** (Dec 8) a note you wrote on a to-do: changed (it says "edited"), or taken off (Undo puts it back). Only your own */
+type NoteKey = { date: string; who: string; text: string; time?: string }
+const sameNote = (l: NoteKey, k: NoteKey) => l.date === k.date && l.who === k.who && l.text === k.text && (l.time || '') === (k.time || '')
+export function editTaskNote(id: string, k: NoteKey, text: string) {
+  const me = meOf(S().role)
+  if (k.who !== me || !text.trim()) return
+  S().commit((s) => {
+    const l = s.tasks.find((x) => x.id === id)?.log.find((y) => sameNote(y, k))
+    if (!l) return
+    l.text = text.trim()
+    ;(l as any).edited = true
+  }, undefined, { undo: false })
+}
+export function deleteTaskNote(id: string, k: NoteKey) {
+  const me = meOf(S().role)
+  if (k.who !== me) return
+  S().commit((s) => {
+    const t = s.tasks.find((x) => x.id === id)
+    if (!t) return
+    const i = t.log.findIndex((y) => sameNote(y, k))
+    if (i >= 0) t.log.splice(i, 1)
+  }, 'Note deleted', { sub: k.text.length > 60 ? k.text.slice(0, 60) + '…' : k.text })
+}
 /** (Dec 8) something deleted lately, put back as it was (a to-do on its lists again, a PO on its project) */
 export function putBack(trashId: string) {
   const x = S().trash.find((y) => y.id === trashId)

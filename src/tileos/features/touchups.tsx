@@ -13,13 +13,13 @@ import { keepFiles, showFile } from '@/tileos/lib/files'
 import { PEOPLE, CREWS, type PersonKey, type Job } from '@/tileos/data/model'
 import type { FileRec } from '@/tileos/data/jobs'
 import type { PunchItem, Task } from '@/tileos/data/work'
-import { setPunch, setPunchOwner, checkAllPunch } from './flows'
+import { setPunch, setPunchOwner, checkAllPunch, setTouchWho } from './flows'
 import { ListHead, WhoMenu, WhenPop, WinTile, WIN_LIST_CARD, WIN_LIST_ROW, WIN_LIST_GRID, WIN_TICK, WIN_CELLS, WIN_MORE, WIN_UNDER, type WhoPick, type WhenPick } from './winhead'
 import { isOff } from './active'
 import { TOUCH_WORDS, sameWords, touchupsWords } from './todokinds'
 import { touchNext } from './touchnext'
 import { FormHead, FormRow, ProjectField, PhotoButton } from './formkit'
-import { fieldPeople } from './steps-ui'
+import { fieldPeople, insidePeople } from './steps-ui'
 import { Whose } from './job/whatsleft'
 import { isoFromLabel, labelFromIso, TODAY } from '@/tileos/lib/today'
 
@@ -118,6 +118,9 @@ export function TouchupsModal({ jobId, level }: { jobId: string; level: number }
   const people: PersonKey[] = Array.from(new Set([...CREWS.filter((c) => !isOff(s, 'crew', c)), ...fieldPeople(s, job)]))
   const open = items.filter((p) => p.status !== 'verified')
   const step = canStep && tn && tn.step !== 'add' ? tn : null
+  /* (Dec 8) Who does it: tap to hand them on (Yakov books the return visit and checks them) — not while the installer
+     has them to fix (then it's his) */
+  const leadPick: WhoPick | undefined = canStep && tn && tn.step !== 'fix' ? { people: insidePeople(s), me, current: tn.who, onPick: (k) => setTouchWho(jobId, k) } : undefined
   return (
     <Modal
       level={level}
@@ -125,7 +128,7 @@ export function TouchupsModal({ jobId, level }: { jobId: string; level: number }
       side
       onClose={s.close}
       title="Touch-ups"
-      header={<ListHead kind={{ icon: <Sparkles />, label: 'Touch-ups' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={items.length ? touchupsWords(items) : 'No touch-ups yet'} who={tn?.who} me={me} when={tn?.when} whenTone={tn?.late ? 'late' : undefined} attrs={{ 'data-touchups-head': '' }}
+      header={<ListHead kind={{ icon: <Sparkles />, label: 'Touch-ups' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={items.length ? touchupsWords(items) : 'No touch-ups yet'} who={tn?.who} me={me} whoPick={leadPick} when={tn?.when} whenTone={tn?.late ? 'late' : undefined} attrs={{ 'data-touchups-head': '' }}
         /* (Dec 1) the tiles under its name: their next step (blue) — pick who does them, book the return visit, or all
            checked in one tap — and Add touch-ups */
         actions={(step || canAdd) ? (

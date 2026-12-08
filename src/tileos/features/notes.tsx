@@ -10,8 +10,9 @@
  *     scrolling: when what's in it is taller than the window, fewer show (the newest one always)
  * A note is always the writer's own. A day a line said ("back Tomorrow") is the day it meant when it was written */
 import * as React from 'react'
-import { ArrowUp } from 'lucide-react'
-import { Avatar, NO_SUGGEST } from '@/tileos/components/ui/core'
+import { ArrowUp, MoreHorizontal, PencilLine, Trash2 } from 'lucide-react'
+import { Avatar, Button, TextArea, NO_SUGGEST } from '@/tileos/components/ui/core'
+import { Menu, MenuItem } from '@/tileos/components/ui/overlay'
 import { Mic, addSaid } from '@/tileos/components/ui/mic'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { TODAY, addDays, dow, md, isoFromLabel } from '@/tileos/lib/today'
@@ -119,7 +120,7 @@ function NoteBox({ kind, focus, placeholder, onAdd }: { kind: string; focus?: bo
   )
 }
 
-export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus, placeholder, owner, toNewest }: {
+export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus, placeholder, owner, toNewest, onEdit, onDelete }: {
   notes: NoteLine[]
   /** (Dec 7) everything that happened to it, notes too, in order — the history is built from it (a task) */
   events?: NoteLine[]
@@ -139,7 +140,11 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
   owner?: string
   /** (Dec 7) opened to write back (from what someone wrote, in the Inbox): the newest note in view, like any chat */
   toNewest?: boolean
+  /** (Dec 8) your own note changed, or taken off */
+  onEdit?: (l: NoteLine, text: string) => void
+  onDelete?: (l: NoteLine) => void
 }) {
+  const [editing, setEditing] = React.useState<{ i: number; text: string } | null>(null)
   const yesterday = md(addDays(TODAY, -1))
   const today = md(TODAY)
   const chat = React.useRef<HTMLDivElement>(null)
@@ -204,14 +209,31 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
                 {dayCell}
                 <div className={cn('flex min-w-0 items-start gap-2.5 sm:[&_[data-avatar]]:!h-[1.625rem] sm:[&_[data-avatar]]:!w-[1.625rem] [&>[data-avatar]]:mt-1', mine && 'justify-end')}>
                   {!mine && (known ? <Avatar who={l.who as PersonKey} size={30} /> : <span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.6875rem] font-semibold text-muted">OS</span>)}
+                  {/* (Dec 8) your own: ··· to change it or take it off */}
+                  {mine && (onEdit || onDelete) && editing?.i !== i && (
+                    <Menu align="end" width={180} trigger={<button type="button" aria-label="This note" className="mt-1.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-faint transition hover:bg-black/[.05] hover:text-ink" data-note-more><MoreHorizontal className="h-4 w-4" /></button>}>
+                      {onEdit && <MenuItem icon={<PencilLine className="h-4 w-4" />} onSelect={() => setEditing({ i, text: l.text })} data-note-edit>Edit</MenuItem>}
+                      {onDelete && <MenuItem icon={<Trash2 className="h-4 w-4" />} danger onSelect={() => onDelete(l)} data-note-delete>Delete</MenuItem>}
+                    </Menu>
+                  )}
+                  {editing?.i === i ? (
+                    <div className="flex w-full max-w-[88%] flex-col gap-2" data-note-editing>
+                      <TextArea value={editing.text} onChange={(e) => setEditing({ i, text: e.target.value })} autoFocus rows={2} aria-label="Change the note" className="min-h-[4.5rem] text-[0.9375rem]" />
+                      <div className="flex justify-end gap-2">
+                        <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+                        <Button size="sm" variant="primary" disabled={!editing.text.trim()} onClick={() => { onEdit?.(l, editing.text); setEditing(null) }} data-note-save>Save</Button>
+                      </div>
+                    </div>
+                  ) : (
                   <div className={cn('flex min-w-0 max-w-[88%] flex-col', mine && 'items-end')}>
                     <div className={cn('max-w-full whitespace-pre-wrap break-words px-3.5 py-2.5 text-[0.96875rem] leading-[1.45] sm:px-3 sm:py-2 sm:text-[0.9375rem] sm:leading-[1.4]', mine ? 'rounded-[1.125rem_1.125rem_0.375rem_1.125rem] bg-brand-50 text-[#13265e]' : 'rounded-[1.125rem_1.125rem_1.125rem_0.375rem] bg-wash text-ink')} data-note-words>{l.text}</div>
                     {/* who wrote it (not you) and its time — its day is on the left, never said again here */}
                     {(() => {
-                      const said = [mine ? '' : PEOPLE[l.who as PersonKey]?.short || (l.who === 'system' ? 'Tile OS' : l.who), l.time || ''].filter(Boolean).join(' · ')
+                      const said = [mine ? '' : PEOPLE[l.who as PersonKey]?.short || (l.who === 'system' ? 'Tile OS' : l.who), l.time || '', (l as NoteLine & { edited?: boolean }).edited ? 'edited' : ''].filter(Boolean).join(' · ')
                       return said ? <div className={cn('mt-1 px-1 text-[0.78125rem] text-faint tnum sm:mt-0.5', mine && 'text-right')} data-note-by>{said}</div> : null
                     })()}
                   </div>
+                  )}
                 </div>
               </div>
             )

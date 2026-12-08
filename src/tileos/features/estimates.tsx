@@ -156,9 +156,9 @@ export function EstimatesPage() {
         </>
       }
     >
-      {/* the name and whose turn share the width; the date and the amount sit together on the right, both lined up on
-          their right edge — no wide gap between them */}
-      <div style={{ '--list': 'minmax(0,1.6fr) minmax(0,1fr) 6.5rem', '--list-lg': 'minmax(0,1.6fr) minmax(0,1fr) 8.5rem 6.5rem' } as React.CSSProperties} data-even-list>
+      {/* (Dec 8) a wide screen: the name, whose turn, the date and the amount spread evenly over the line — the name on
+          the left edge, the amount on the right one, no big empty gap anywhere */}
+      <div style={{ '--list': 'minmax(0,1.6fr) minmax(0,1fr) 6.5rem', '--list-lg': 'minmax(0,1.5fr) minmax(0,1fr) minmax(0,0.8fr) minmax(0,0.6fr)' } as React.CSSProperties} data-even-list>
         {(shown.length > 0 || lostOld.length > 0) && <EstHead sort={sorter.sort} onSort={sorter.toggle} />}
         {view === 'open' &&
           (['request', 'estimating', 'sent', 'revision'] as EstCat[]).map((k) => {
@@ -176,7 +176,7 @@ export function EstimatesPage() {
           <div key={l.name} title={l.reason} data-subrow className={cn(ROW_H, 'border-t border-line-2 py-1.5 pl-5 pr-5 opacity-70 max-md:px-4', EST_COLS)}>
             <div className="min-w-0 truncate text-[0.90625rem] font-medium text-ink">{l.name}</div>
             <div className="min-w-0 truncate text-[0.8125rem] text-muted max-md:mt-0.5">{l.reason}</div>
-            <div className="text-right text-[0.8125rem] text-muted max-lg:hidden">Lost {l.date}</div>
+            <div className="text-[0.8125rem] text-muted max-lg:hidden">Lost {l.date}</div>
             <div className="text-right text-faint max-md:hidden"></div>
           </div>
         ))}
@@ -200,7 +200,7 @@ function EstHead({ sort, onSort }: { sort: Sort; onSort: (k: string) => void }) 
       <span><SortHead k="name" sort={sort} onSort={onSort}>Estimate</SortHead></span>
       {/* the same word as Today: who does the next thing on it */}
       <span><SortHead k="who" sort={sort} onSort={onSort}>Who</SortHead></span>
-      <span className="text-right max-lg:hidden"><SortHead k="date" sort={sort} onSort={onSort} right kind="date">Date</SortHead></span>
+      <span className="max-lg:hidden"><SortHead k="date" sort={sort} onSort={onSort} kind="date">Date</SortHead></span>
       <span className="text-right"><SortHead k="amount" sort={sort} onSort={onSort} right kind="num">Amount</SortHead></span>
     </div>
   )
@@ -240,7 +240,7 @@ function EstRow({ e }: { e: Estimate }) {
     >
       <span className="min-w-0 break-words text-[0.9375rem] text-ink max-md:hidden">{j.name}</span>
       <span className="min-w-0 max-md:hidden">{who}</span>
-      <span className={cn('truncate text-right text-[0.8125rem] max-lg:hidden', late ? 'font-medium text-warn-700' : 'text-muted')} data-est-date>{date}</span>
+      <span className={cn('truncate text-[0.8125rem] max-lg:hidden', late ? 'font-medium text-warn-700' : 'text-muted')} data-est-date>{date}</span>
       <span className="text-right max-md:hidden">{money}</span>
       {/* a phone: two short lines */}
       <div className="hidden min-w-0 max-md:block">

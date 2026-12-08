@@ -258,6 +258,7 @@ export function syncInstaller(s: Store, jobId: string, crew: PersonKey) {
   if (!j) return
   const was = new Set<string>([j.crew, s.prep[jobId]?.installer].filter((x) => !!x && x !== 'tbd' && x !== crew) as string[])
   j.crew = crew
+  j.crewSetOn = TODAY
   if (was.size) s.bookings.forEach((b) => { if (b.jobId === jobId && b.end >= TODAY && b.label !== 'Return visit' && was.has(String(b.crew))) b.crew = crew })
 }
 /** (Dec 8) a project whose installer was picked before that (his PO, the game plan) but whose crew still says the one
@@ -273,9 +274,36 @@ export function fixInstallers() {
       const p = s.prep[j0.id]?.installer as PersonKey
       const old = j.crew
       j.crew = p
+      j.crewSetOn = TODAY
       s.bookings.forEach((b) => { if (b.jobId === j.id && b.end >= TODAY && b.label !== 'Return visit' && b.crew === old) b.crew = p })
     })
   }, undefined, { undo: false })
+}
+/** (Dec 8) to-dos made for a login spot nobody has taken ("Back office", "Estimator"…) go to whoever does that part —
+ *  someone with that kind of login, else the follow-ups' person, else the admin (steps.realOwner) — so no list says
+ *  "Back office" when there's no such person. When the office's app opens, and whenever new to-dos come in */
+export async function fixSpots() {
+  const { emptySpot, realOwner } = await import('./steps')
+  const s0 = S()
+  if (!['owner', 'pm', 'office', 'site'].includes(s0.role)) return
+  const moves = s0.tasks.filter((t) => t.state !== 'done' && emptySpot(s0, t.owner)).map((t) => ({ id: t.id, to: realOwner(s0, t.owner) })).filter((m) => m.to && !emptySpot(s0, m.to) && !!s0.team.find((x) => x.key === m.to))
+  if (!moves.length) return
+  S().commit((s) => {
+    moves.forEach((m) => {
+      const t = s.tasks.find((x) => x.id === m.id)
+      if (!t) return
+      t.owner = m.to
+      const r = s.team.find((x) => x.key === m.to)?.role as Role | undefined
+      if (r && !t.for.includes(r)) t.for = [...t.for, r]
+    })
+  }, undefined, { undo: false })
+}
+let spotsWatching = false
+export function watchSpots() {
+  if (spotsWatching) return
+  spotsWatching = true
+  let t: ReturnType<typeof setTimeout> | null = setTimeout(() => { t = null; void fixSpots() }, 3500)
+  useStore.subscribe((st, prev) => { if (st.tasks !== prev.tasks && !t) t = setTimeout(() => { t = null; void fixSpots() }, 1500) })
 }
 /** pick the installer: his PO is drafted from the scope, ready for you to approve and send */
 export function pickInstaller(jobId: string, crew: PersonKey | 'tbd') {

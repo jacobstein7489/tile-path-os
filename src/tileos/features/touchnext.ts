@@ -51,9 +51,11 @@ export const returnOf = (s: Pick<Store, 'bookings'>, jobId: string) =>
 export function touchNext(s: Pick<Store, 'punch' | 'tasks' | 'bookings' | 'team' | 'rules'>, job: Job): TouchNext | null {
   const all = s.punch.filter((p) => p.jobId === job.id)
   const open = all.filter((p) => p.status !== 'verified')
-  const site = siteOf(s, job)
+  /* (Dec 8) someone picked to look after them (their window's Who does it): they book the return visit and check them */
+  const lead = job.touchWho && PEOPLE[job.touchWho as PersonKey] ? realOwner(s, job.touchWho as PersonKey) : undefined
+  const site = lead || siteOf(s, job)
   /* whoever schedules the crews (the admin) books a return visit — the same person as Schedule the crew */
-  const scheduler = realOwner(s, 'ys' as PersonKey)
+  const scheduler = lead || realOwner(s, 'ys' as PersonKey)
   const atTouchups = job.stage === 'punch'
   if (!open.length) {
     /* at its touch-ups with nothing listed: the list is the next step */
@@ -72,7 +74,7 @@ export function touchNext(s: Pick<Store, 'punch' | 'tasks' | 'bookings' | 'team'
   const owners = toFix.map((p) => p.owner).filter(Boolean) as PersonKey[]
   const crew = most(owners.filter((o) => !!PEOPLE[o]?.crew))
   /* whoever checks them: the one their to-do is on (when it isn't the installer's own), else the site manager */
-  const checker = (first && !PEOPLE[first.owner]?.crew ? first.owner : site) as PersonKey
+  const checker = (lead || (first && !PEOPLE[first.owner]?.crew ? first.owner : site)) as PersonKey
   const noOne = toFix.filter((p) => !p.owner).length
   if (noOne) return { ...base, step: 'who', what: `Pick who does ${noOne === 1 ? 'it' : 'them'} · ${n(noOne)}`, button: `Pick who does ${noOne === 1 ? 'it' : 'them'}`, short: 'Pick who', who: checker }
   /* on hold ("Waiting on the thinset"): can't be done yet — nothing to book or check for those until they can */

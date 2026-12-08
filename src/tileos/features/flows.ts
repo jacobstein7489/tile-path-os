@@ -1544,6 +1544,39 @@ export function setPunchOwner(id: string | string[], who?: PersonKey) {
     if (p0.taskId) touchTaskWho(s, p0.taskId, p0.jobId)
   }, who ? `${PEOPLE[who]?.short || 'They'} has it` : 'Not decided yet')
 }
+/** (Dec 8) who looks after a project's touch-ups — books the return visit, checks them — picked in their window (it was
+ *  always the admin for the booking, and nobody could hand it on). It lands on their Today: the to-do that carries them
+ *  goes to them (one carries them all, the ones no to-do had joining it); none: a to-do of their own carries them */
+export function setTouchWho(jobId: string, who: PersonKey) {
+  const j0 = S().jobs[jobId]
+  if (!j0) return
+  S().commit((s) => {
+    const j = s.jobs[jobId]
+    if (!j) return
+    j.touchWho = who
+    const role = s.team.find((m) => m.key === who)?.role as Role | undefined
+    const open = s.punch.filter((p) => p.jobId === jobId && p.status !== 'verified')
+    const live = (id?: string) => !!id && s.tasks.some((t) => t.id === id && t.state !== 'done')
+    const carry = s.tasks.filter((t) => t.state !== 'done' && open.some((p) => p.taskId === t.id) && !PEOPLE[t.owner as PersonKey]?.crew)
+    const said = `Gave the touch-ups to ${PEOPLE[who]?.short || 'someone'}`
+    carry.forEach((t) => {
+      if (t.owner === who) return
+      t.owner = who
+      if (role && !t.for.includes(role)) t.for = [...t.for, role]
+      ;(t.log ||= []).push({ date: NOW, time: clockNow(), who: me(), text: said })
+    })
+    const loose = open.filter((p) => !live(p.taskId))
+    if (loose.length) {
+      const host = carry.length === 1 ? carry[0] : carry.length ? undefined : newTask(s, {
+        jobId, title: `Touch-ups at ${j.name}`, type: 'Field', owner: who, for: role ? [role] : ['site'], state: 'now', due: 'Today', tone: 'warn',
+        where: `${loose.length} item${loose.length > 1 ? 's' : ''}`, action: { label: 'Open the list', kind: 'tab:touchups' },
+        log: [{ date: NOW, time: clockNow(), who: me(), text: said }],
+      } as any)
+      if (host) loose.forEach((p) => { p.taskId = host.id })
+    }
+    addHist(s, jobId, { who: me(), kind: 'schedule', title: `Touch-ups · ${PEOPLE[who]?.name || who} looks after them`, detail: 'Books the return visit and checks them' })
+  }, `${PEOPLE[who]?.short || 'They'} has the touch-ups`)
+}
 /** the to-do about a project's touch-ups, once who does them changed: all one installer's — the site manager checks
  *  them when he's done; all one person's — theirs to fix */
 function touchTaskWho(s: Store, taskId: string, jobId: string) {

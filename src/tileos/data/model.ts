@@ -279,6 +279,11 @@ export interface Job {
   onSite?: { day: string; crew: string; workers: number; by: string; /** (Dec 4) the day it was sent and the time */ on?: string; time?: string }
   /** the crew list sent the night before for the next work day — that day's crew, until that morning's says otherwise */
   crewPlan?: { day: string; crew: string; workers: number; by: string; /** (Dec 4) the day it was sent and the time */ on?: string; time?: string }
+  /** (Dec 8) the day its installer was picked (ISO) — a crew sent on the crew list after that is who's there from then on */
+  crewSetOn?: string
+  /** (Dec 8) who looks after its touch-ups — books the return visit, checks them — when someone picked who (their
+   *  window's Who does it). Not picked: the admin books, the site manager checks */
+  touchWho?: string
   /** the admin's rounds: the last day someone went by, and whether a video went out from it */
   visit?: { day: string; by: string; video?: boolean; /** (Dec 4) the time it was ticked off */ time?: string }
   /** brought in (from Asana, or from its estimate) and gone through since — where it stands, the installer, the site

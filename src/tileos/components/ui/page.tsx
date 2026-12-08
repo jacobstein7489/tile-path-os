@@ -27,7 +27,9 @@ const PHONE_BAR = 'max-md:flex-wrap max-md:[&>div]:ml-0 max-md:[&>div]:flex-wrap
 
 /** how wide a page gets — in the middle, with even margins on both sides once the screen is wider than a laptop's
  *  (a 1920 screen: about 180px each side). The top bar's search and your name line up with it */
-export const PAGE_MAX = 'max-w-none'
+/** (Dec 8) a list page is at most this wide — a big monitor gets even margins on both sides, so the columns aren't
+ *  stretched edge to edge with big gaps between them (Today, in two, uses the whole width) */
+export const PAGE_MAX = 'max-w-[82rem]'
 export const TOPBAR_MAX = 'max-w-none'
 
 /** (Dec 7) a page in two, on a computer: its list on the left (its boxes on top of it, its toolbar, the list scrolling
@@ -212,7 +214,8 @@ export function Page({
             {bare ? (
               <div className="min-w-0 flex-1">{children}</div>
             ) : (
-              <section className="min-w-0 flex-1 overflow-clip rounded-[0.875rem] border border-line bg-white shadow-sheet" style={{ '--bar': bar + 'px' } as React.CSSProperties}>
+              /* (Dec 8) the same soft ground as Today's list (not a big white sheet): the bar on top white, as there */
+              <section className="min-w-0 flex-1 overflow-clip rounded-[1.25rem] border border-line bg-[#f6f3ee] shadow-sheet" style={{ '--bar': bar + 'px', '--sheet-bg': '#f6f3ee' } as React.CSSProperties} data-page-sheet>
                 {(tabs || toolbar) && (
                   <div ref={barRef} className={cn('md:sticky md:top-[var(--app-top,0px)] lg:top-[calc(var(--app-top,0px)+var(--head,0px))] md:z-[15] flex min-h-[3.25rem] flex-wrap items-center gap-2 border-b border-line bg-white py-2 max-sm:has-[[data-bar-phone-empty]]:hidden', PX, PHONE_BAR)}>
                     {tabs && <ChipTabs value={tab as string} onChange={(k) => onTab?.(k)} items={tabs} />}
@@ -394,7 +397,7 @@ export const ROW_H = 'min-h-[3rem]'
 
 /** a list's column names, on top: easy to read (dark gray, semibold, near the size of the rows), pinned while the rows
  *  scroll. Its line under it is the first row's (or band's) line — every line in a list is the same one line. */
-export const HEAD_ROW = 'h-10 items-center bg-white text-[0.8125rem] font-semibold text-ink-2 shadow-[0_0.0625rem_0_var(--color-line)]'
+export const HEAD_ROW = 'h-10 items-center bg-[var(--sheet-bg,var(--color-white))] text-[0.8125rem] font-semibold text-ink-2 shadow-[0_0.0625rem_0_var(--color-line)]'
 /** THE band — a section's name in every list, on every screen (Nov 26: light, never dark green): a soft beige band the
  *  full width, the name in dark capitals, how many after it (a status on Projects and Estimates, a part of the day on
  *  Today, a floor on a scope, a category on Items, "To fix" in a window). A status says its own color with its small

@@ -172,7 +172,9 @@ const COLS = 'grid items-center gap-x-6 max-md:block'
 type Cols = { when: boolean; probs: boolean; wait: boolean }
 /** the columns: the names and where it stands share the width; problems, waiting on and the date are as wide as they
  *  need — each a column only when a project on the list has one */
-const listCols = (c: Cols, xl: boolean) => [xl ? 'minmax(0,0.9fr) minmax(0,1fr)' : 'minmax(0,1fr)', 'minmax(0,1.2fr)', c.probs ? 'max-content' : '', c.wait ? 'max-content' : '', c.when ? 'max-content' : ''].filter(Boolean).join(' ')
+/* (Dec 8) spread evenly over the line: the small columns get their share too (never narrower than what's in them), so
+   no big empty gap in the middle with the last three squeezed together on the right */
+const listCols = (c: Cols, xl: boolean) => [xl ? 'minmax(0,1fr) minmax(0,1fr)' : 'minmax(0,1fr)', 'minmax(0,1.2fr)', c.probs ? 'minmax(max-content,0.6fr)' : '', c.wait ? 'minmax(max-content,0.6fr)' : '', c.when ? 'minmax(max-content,0.6fr)' : ''].filter(Boolean).join(' ')
 
 /** the columns a project list sorts by */
 const PROJECT_SORT: SortCol[] = [{ k: 'name', label: 'Project' }, { k: 'client', label: 'Client' }, { k: 'stands', label: 'Where it stands' }, { k: 'problems', label: 'Problems', kind: 'num' }, { k: 'waiting', label: 'Waiting on' }, { k: 'date', label: 'Date', kind: 'date' }]
