@@ -5,7 +5,7 @@
  *               stop). They hear when it moves; if it isn't done on its day, it's on their Today in its person's card
  *               with Remind; once it's not being handled, they hear that in the morning 
  *   everyone  — pinned to the top of every login's Today until it's done */
-import { useStore, NOW, meOf, clockNow, addHist, kindOfTask, watchingOf } from '@/tileos/store'
+import { useStore, NOW, meOf, clockNow, addHist, kindOfTask, watchingOf, toTrash } from '@/tileos/store'
 import { offerNotify } from '@/tileos/lib/notify'
 import { PEOPLE, type PersonKey, type Role } from '@/tileos/data/model'
 import type { Task } from '@/tileos/data/work'
@@ -109,13 +109,27 @@ export function removeTask(id: string) {
   if (!t) return
   S().commit((s) => {
     s.tasks = s.tasks.filter((x) => x.id !== id)
-    /* never gone without a trace: on a project it's written in What happened, like a done one */
+    /* never gone without a trace: on a project it's written in What happened, like a done one — and (Dec 8) it's kept
+       30 days under Done → Deleted lately, to be put back */
     if (t.jobId && s.jobs[t.jobId]) addHist(s, t.jobId, { who: meOf(s.role), kind: kindOfTask(t.type), title: `Deleted · ${t.title}` })
+    toTrash(s, { id: t.id, kind: 'task', title: t.title, jobId: t.jobId || undefined, by: meOf(s.role), data: JSON.parse(JSON.stringify(t)) })
     /* someone else's: they're told — it doesn't just vanish from their list */
     const me = meOf(s.role)
     const told = Array.from(new Set([t.owner, ...(t.also || [])].filter((p): p is PersonKey => !!p && p !== me && !!PEOPLE[p])))
     if (told.length) s.notices.unshift({ id: 'nx' + Date.now(), jobId: t.jobId || undefined, text: `Deleted · ${t.title} · by ${PEOPLE[me]?.short || 'the office'}`, when: 'Just now', kind: 'field', unread: true, open: t.jobId && s.jobs[t.jobId] ? { t: 'job', id: t.jobId } : undefined, for: told })
   }, 'Deleted', { sub: t.owner && t.owner !== meOf(S().role) ? `${t.title} · ${PEOPLE[t.owner]?.short || 'They'} will see it was deleted` : t.title })
+}
+
+/** (Dec 8) something deleted lately, put back as it was (a to-do on its lists again, a PO on its project) */
+export function putBack(trashId: string) {
+  const x = S().trash.find((y) => y.id === trashId)
+  if (!x) return
+  S().commit((s) => {
+    s.trash = s.trash.filter((y) => y.id !== trashId)
+    if (x.kind === 'task' && !s.tasks.some((t) => t.id === x.data?.id)) s.tasks.unshift(x.data)
+    if (x.kind === 'ipo' && !s.ipos.some((p) => p.id === x.data?.id)) s.ipos.push(x.data)
+    if (x.jobId && s.jobs[x.jobId]) addHist(s, x.jobId, { who: meOf(s.role), kind: x.kind === 'task' ? kindOfTask(x.data?.type) : 'schedule', title: `Put back · ${x.title}` })
+  }, 'Put back', { sub: x.title })
 }
 
 /** its words changed right in its window — what to do, and what it's about (empty: nothing under it) */

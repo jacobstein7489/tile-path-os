@@ -1759,15 +1759,19 @@ function SiteCheck({ job, v }: { job: Job; v: StepView }) {
   const floorsLeft = siteFloorsLeft(s, job)
   /* Finish pressed with some not done: those are marked, and the first one comes into view */
   const [tried, setTried] = React.useState(false)
+  /* (Dec 8) only an unanswered question holds it (N/A is there for what doesn't apply). Floors not measured yet don't:
+     it's finished, and they stay on Today as Floor levels until they have their numbers (they used to hold it, and the
+     button looked stuck) */
   const finish = () => {
-    if (left || floorsLeft) {
+    if (left) {
       setTried(true)
-      requestAnimationFrame(() => document.querySelector(floorsLeft ? '[data-site-height="floors"]' : '[data-site]:not([data-answer-is])')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+      requestAnimationFrame(() => document.querySelector('[data-site]:not([data-answer-is])')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
       return
     }
     finishSiteCheck(job.id)
   }
-  const notYet = [left ? `${left === 1 ? 'One question' : `${left} questions`}` : '', floorsLeft ? `${floorsLeft === 1 ? 'one floor' : `${floorsLeft} floors`} to measure` : ''].filter(Boolean)
+  const notYet = [left ? `${left === 1 ? 'One question' : `${left} questions`}` : ''].filter(Boolean)
+  const floorsAfter = floorsLeft ? ` ${floorsLeft === 1 ? 'The floor not measured yet stays' : `The ${floorsLeft} floors not measured yet stay`} on your Today.` : ''
   const n = wrong.length
   return (
     <div className="flex flex-col gap-4 sm:gap-3">
@@ -1777,7 +1781,7 @@ function SiteCheck({ job, v }: { job: Job; v: StepView }) {
           {n ? `Site check done · ${n === 1 ? 'one thing' : `${n} things`} to take care of, on ${fixerName} Today (Fix problems)` : 'Site check done. Everything’s good on site'}
         </div>
       )}
-      <SiteLevels job={job} mark={tried && floorsLeft > 0} />
+      <SiteLevels job={job} />
       {/* (Dec 7) everything looked at, one list: the whole site, then what's looked at room by room ("Some" says which) */}
       <Block title="On site" right={`${asked} of ${qs.length} answered`}>
         {[...whole, ...byRoom].map((c) => <SiteRow key={c.k} job={job} k={c.k} can={can} fixer={fixerName} mark={tried} />)}
@@ -1787,9 +1791,9 @@ function SiteCheck({ job, v }: { job: Job; v: StepView }) {
         <div className="flex flex-col items-stretch gap-2 pt-1 sm:flex-row-reverse sm:items-center sm:gap-4" data-site-finish-box>
           <Button variant="primary" icon={<Check />} onClick={finish} className="h-11 w-full shrink-0 justify-center text-[0.9375rem] sm:h-10 sm:w-auto sm:px-5" data-site-finish>Finish the site check</Button>
           <p className={cn('min-w-0 flex-1 text-center text-[0.8125rem] leading-snug sm:text-left', notYet.length && tried ? 'font-medium text-bad-600' : 'text-muted')} data-site-finish-says>
-            {notYet.length ? `${(notYet[0].charAt(0).toUpperCase() + notYet[0].slice(1))}${notYet[1] ? ` and ${notYet[1]}` : ''} not done yet${tried && left ? '. Pick N/A where a question doesn’t apply' : ''}`
-              : n ? `${n === 1 ? 'One thing' : `${n} things`} to take care of. ${n === 1 ? 'It comes' : 'They come'} back to ${fixer === me ? 'you' : PEOPLE[fixer]?.short || 'them'} on Today`
-                : 'Everything’s good. The next steps go on'}
+            {notYet.length ? `${notYet[0]} not answered yet${tried ? '. Pick N/A where a question doesn’t apply' : ''}`
+              : n ? `${n === 1 ? 'One thing' : `${n} things`} to take care of. ${n === 1 ? 'It comes' : 'They come'} back to ${fixer === me ? 'you' : PEOPLE[fixer]?.short || 'them'} on Today.${floorsAfter}`
+                : `Everything’s good. The next steps go on.${floorsAfter}`}
           </p>
         </div>
       )}
@@ -2023,7 +2027,9 @@ function FloorLevels({ job, v }: { job: Job; v: StepView }) {
       <div className="mt-2 text-[0.75rem] leading-snug text-muted">Up to {fracIn(LEVEL_OK)} out is fine. Up to {fracIn(LEVEL_PREP)} gets self-leveler, and the materials follow. More than that, the GC fixes the floor before we start.</div>
       {v.state !== 'done' && (
         <Actions>
-          {bad.length > 0 && <Button variant="primary" icon={<Send />} onClick={() => sendFloorProblems(job.id)}>Tell the office · {bad.length === 1 ? `${bad[0].room.name} is ${fracIn(bad[0].word!.diff)} out` : `${bad.length} floors are out`}</Button>}
+          {/* (Dec 8) sent already: said so — not the same button again */}
+          {bad.length > 0 && s.stepRecs[job.id]?.level?.sentOn ? <span className="text-[0.8125rem] font-medium text-ok-700" data-floor-sent>Sent to the office {labelFromIso(s.stepRecs[job.id]!.level!.sentOn!)}. Measure again once the GC fixes {bad.length === 1 ? 'it' : 'them'}</span>
+            : bad.length > 0 && <Button variant="primary" icon={<Send />} onClick={() => sendFloorProblems(job.id)} data-floor-send>Tell the office · {bad.length === 1 ? `${bad[0].room.name} is ${fracIn(bad[0].word!.diff)} out` : `${bad.length} floors are out`}</Button>}
           {!bad.length && measured.length > 0 && measured.length < toDo.length && <span className="text-[0.8125rem] text-muted">{toDo.length - measured.length} more to measure. It’s done when every floor has its numbers.</span>}
         </Actions>
       )}

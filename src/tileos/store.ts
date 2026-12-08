@@ -107,6 +107,13 @@ export interface Rules {
   email?: { estimates?: string; invoices?: string; other?: string; /** copied on every email */ cc?: string[]; /** copied on that kind only */ ccEstimates?: string[]; ccInvoices?: string[]; ccOther?: string[] }
 }
 
+/** (Dec 8) something deleted — what it was, who deleted it and when, and all of it, to put back */
+export type Trashed = { id: string; kind: 'task' | 'ipo'; title: string; jobId?: string; by: PersonKey; /** when (ISO) */ at: string; data: any }
+/** deleted lately: this one first, nothing older than 30 days */
+export function toTrash(s: Data, x: Omit<Trashed, 'at' | 'id'> & { id: string }) {
+  const keep = Date.now() - 30 * 86400000
+  s.trash = [{ ...x, id: `${x.kind}:${x.id}`, at: new Date().toISOString() }, ...(s.trash || []).filter((y) => y.id !== `${x.kind}:${x.id}` && Date.parse(y.at) > keep)]
+}
 export interface Data {
   jobs: Record<string, Job>
   /** the clients — GCs, developers, owners */
@@ -142,6 +149,8 @@ export interface Data {
   team: Member[]
   access: Record<Role, string[]>
   shortages: Shortage[]
+  /** (Dec 8) what was deleted lately (a to-do, an installer's PO) — kept 30 days, to be put back */
+  trash: Trashed[]
   messages: Record<string, Msg[]>
   /** installer pay by week: approved, or questioned */
   pay: Record<string, { status: 'approved' | 'paid' | 'asked'; amount: number; date: string; note?: string }>
@@ -308,6 +317,7 @@ export function initialData(): Data {
     pay: { 'philip:2026-09-14': { status: 'paid', amount: 3027, date: 'Sep 21' } },
     team: clone(TEAM0),
     shortages: clone(SHORTAGES0),
+    trash: [],
     messages: clone(MESSAGES0),
     access: Object.fromEntries(ROLES.map((r) => [r.key, [...r.nav]])) as Record<Role, string[]>,
     /* the rough-ins were looked at during the site visits of the projects that are already ready */
@@ -447,7 +457,7 @@ function healPunchDays(s: Data) {
     if (d) p.due = d
   })
 }
-export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored']
+export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored']
 /** a clean start for testing: no projects, estimates, tasks or clients — the team, logins, items and settings stay */
 export function freshData(keep: Data): Data {
   const d = initialData()

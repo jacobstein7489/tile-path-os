@@ -1,7 +1,7 @@
 /* The v8 flows: estimates → projects, the installer PO loop, materials from the estimate,
  * tile selection, recurring tasks and the daily crew report. Every step logs itself with a link to its record. */
 import { SURFACES, SCOPE_NAME, floorName } from '@/tileos/data/areas'
-import { useStore, addHist, newTask, closeTasks, NOW, meOf, repeatTask, clockNow, type Store } from '@/tileos/store'
+import { useStore, addHist, newTask, closeTasks, NOW, meOf, repeatTask, clockNow, toTrash, type Store } from '@/tileos/store'
 import type { PersonKey, Role } from '@/tileos/data/model'
 import { fmtMoney, PEOPLE, PRICING_STAGES } from '@/tileos/data/model'
 import type { Room } from '@/tileos/data/jobs'
@@ -250,6 +250,33 @@ export function draftIPOLines(s: any, jobId: string, crew?: string): IPOLine[] {
   }
   return lines
 }
+/** (Dec 8) the installer picked is the project's crew everywhere — the crew list, the daily updates, Today — and its
+ *  days on the calendar from today on (the last installer's) are his. (Picking him used to leave the project's crew as
+ *  it was: the crew list kept saying the one before) */
+export function syncInstaller(s: Store, jobId: string, crew: PersonKey) {
+  const j = s.jobs[jobId]
+  if (!j) return
+  const was = new Set<string>([j.crew, s.prep[jobId]?.installer].filter((x) => !!x && x !== 'tbd' && x !== crew) as string[])
+  j.crew = crew
+  if (was.size) s.bookings.forEach((b) => { if (b.jobId === jobId && b.end >= TODAY && b.label !== 'Return visit' && was.has(String(b.crew))) b.crew = crew })
+}
+/** (Dec 8) a project whose installer was picked before that (his PO, the game plan) but whose crew still says the one
+ *  before: put right once, when the office's app opens */
+export function fixInstallers() {
+  const s0 = S()
+  if (!['owner', 'pm', 'office', 'site'].includes(s0.role)) return
+  const bad = Object.values(s0.jobs).filter((j) => { const p = s0.prep[j.id]?.installer; return !!p && p !== 'tbd' && !!PEOPLE[p as PersonKey] && !!j.crew && j.crew !== p && !['complete', 'closeout'].includes(j.stage) })
+  if (!bad.length) return
+  S().commit((s) => {
+    bad.forEach((j0) => {
+      const j = s.jobs[j0.id]
+      const p = s.prep[j0.id]?.installer as PersonKey
+      const old = j.crew
+      j.crew = p
+      s.bookings.forEach((b) => { if (b.jobId === j.id && b.end >= TODAY && b.label !== 'Return visit' && b.crew === old) b.crew = p })
+    })
+  }, undefined, { undo: false })
+}
 /** pick the installer: his PO is drafted from the scope, ready for you to approve and send */
 export function pickInstaller(jobId: string, crew: PersonKey | 'tbd') {
   const j0 = S().jobs[jobId]
@@ -263,6 +290,7 @@ export function pickInstaller(jobId: string, crew: PersonKey | 'tbd') {
   }
   let id = ''
   S().commit((s) => {
+    syncInstaller(s, jobId, crew)
     s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew }
     const live = s.ipos.find((p) => p.jobId === jobId && ['Sent', 'Accepted'].includes(p.status))
     if (live && live.crew === crew) {
@@ -283,6 +311,7 @@ export function pickInstaller(jobId: string, crew: PersonKey | 'tbd') {
 export function pencilInstaller(jobId: string, crew: PersonKey) {
   if (!S().jobs[jobId]) return
   S().commit((s) => {
+    syncInstaller(s, jobId, crew)
     s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew }
     addHist(s, jobId, { who: me(), kind: 'schedule', title: `Installer penciled in · ${PEOPLE[crew].name}`, detail: 'His PO once the estimate is in' })
   }, `${PEOPLE[crew].short} penciled in`, { sub: 'His PO is made once the estimate is in.' })
@@ -292,6 +321,7 @@ export function pencilInstaller(jobId: string, crew: PersonKey) {
 export function putOnNoPO(jobId: string, crew: PersonKey) {
   if (!S().jobs[jobId]) return
   S().commit((s) => {
+    syncInstaller(s, jobId, crew)
     s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew }
     /* a draft with nothing priced on it was only who's on the job — it goes */
     s.ipos = s.ipos.filter((p) => !(p.jobId === jobId && (p.status === 'Rejected' || (p.status === 'Draft' && !p.lines.some((l) => (l.amount || 0) > 0) && !p.changes.length))))
@@ -314,6 +344,7 @@ export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean
   if (!j0) return ''
   let id = ''
   S().commit((s) => {
+    syncInstaller(s, jobId, crew)
     s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew }
     s.ipos = s.ipos.filter((p) => !(p.jobId === jobId && ['Draft', 'Rejected'].includes(p.status)))
     id = nextPO()
@@ -350,6 +381,8 @@ export function deleteIPO(ipoId: string) {
   S().commit((s) => {
     s.ipos = s.ipos.filter((x) => x.id !== ipoId)
     s.tasks = s.tasks.filter((t) => t.state === 'done' || !(t.action?.kind === 'ipo:' + ipoId || (t.where === ipoId && t.jobId === p0.jobId)))
+    /* kept 30 days under Done → Deleted lately, to be put back */
+    toTrash(s, { id: ipoId, kind: 'ipo', title: `${ipoId} · ${PEOPLE[p0.crew]?.name || 'the installer'}`, jobId: p0.jobId, by: me(), data: JSON.parse(JSON.stringify(p0)) })
     if (s.jobs[p0.jobId]) addHist(s, p0.jobId, { who: me(), kind: 'schedule', title: `${ipoId} deleted · ${PEOPLE[p0.crew]?.name || 'the installer'}`, detail: 'The installer’s PO was taken off' })
   }, `${ipoId} deleted`, { close: true, sub: `${PEOPLE[p0.crew]?.name || 'The installer'}’s PO${at ? ` at ${at}` : ''}` })
 }
@@ -386,7 +419,7 @@ export function answerIPO(ipoId: string, ok: boolean, reason?: string, o: { from
     p.reason = ok ? undefined : reason
     p.date = NOW
     p.log.push(L(p.crew, ok ? 'Accepted' : `Rejected${reason ? ' · ' + reason : ''}`))
-    if (ok) s.prep[p.jobId] = { ...(s.prep[p.jobId] || {}), installer: p.crew }
+    if (ok) { syncInstaller(s, p.jobId, p.crew); s.prep[p.jobId] = { ...(s.prep[p.jobId] || {}), installer: p.crew } }
     closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'ipo:' + ipoId || t.action?.kind === 'ipoaccept:' + ipoId).map((t) => t.id), ok ? 'Accepted' : 'Rejected')
     if (!ok) newTask(s, { jobId: p.jobId, title: `${PEOPLE[p.crew].name} turned down ${s.jobs[p.jobId]?.name}. Pick another installer`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'now', due: 'Today', dueTone: 'warn', tone: 'warn', where: reason || p.id, action: { label: 'Open game plan', kind: 'upcoming' } })
     addHist(s, p.jobId, { who: p.crew, kind: 'schedule', title: `${PEOPLE[p.crew].name} ${ok ? 'accepted' : 'turned down'} ${p.id}`, detail: reason, ref: { t: 'ipo', id: p.id } })

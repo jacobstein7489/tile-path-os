@@ -48,7 +48,7 @@ const SHAPE: Partial<Record<keyof Data, Shape>> = {
   jobs: 'map', clients: 'map', tiles: 'map', pricing: 'map', hist: 'map', rooms: 'map', diary: 'map', prep: 'map', notes: 'map', pay: 'map',
   messages: 'map', stepRecs: 'map', jobSteps: 'map', seen: 'map', ignored: 'map',
   tasks: 'list', money: 'list', pos: 'list', mats: 'list', checks: 'list', bookings: 'list', notices: 'list', punch: 'list', ipos: 'list', files: 'list',
-  items: 'list', estimates: 'list', designers: 'list', suppliers: 'list', events: 'list', team: 'list', shortages: 'list',
+  items: 'list', estimates: 'list', designers: 'list', suppliers: 'list', events: 'list', team: 'list', shortages: 'list', trash: 'list',
   ready: 'one', lost: 'one', rules: 'keys', access: 'keys', inactive: 'one',
 }
 const shapeOf = (k: string): Shape => (SHAPE as any)[k] || 'one'

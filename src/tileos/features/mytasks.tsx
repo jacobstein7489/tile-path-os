@@ -26,7 +26,7 @@ import { payOpen, PAY_WEEKS } from './pay'
 import { billsToMake, billTotal, billingOn, LAST_WEEK } from './progressbill'
 import { LinkedPO, poOfTask } from './linkedpo'
 import { POFollowUp, canEmailFollow } from './pofollow'
-import { followersOf, toggleFollow, toggleAlso, setEveryone, removeTask, editTask, canEditTask, canRemoveTask, setTaskTime, clearTaskWhen } from './taskshare'
+import { followersOf, toggleFollow, toggleAlso, setEveryone, removeTask, editTask, canEditTask, canRemoveTask, setTaskTime, clearTaskWhen, putBack } from './taskshare'
 import { Notes } from './notes'
 import { stepTodos, stepsFor, isGettingReady, realOwner, siteOf, emptySpot, toggleStepFollow, setStepDue, setStepOwner, BEFORE_TILE_OS, type StepView } from './steps'
 import { StepButton } from './steps-ui'
@@ -119,7 +119,8 @@ export function workingOn(s: Store, iso: string): { jobId: string; crew: string;
     if (last && last.start > iso) return []
     const start = last?.start || (j.dates?.start ? isoFromLabel(j.dates.start) : undefined)
     if (!last && start && start > iso) return []
-    const crew = (last?.crew || j.crew || (s.prep[j.id]?.installer !== 'tbd' ? s.prep[j.id]?.installer : undefined) || '') as string
+    /* (Dec 8) the installer picked comes first — then the last crew on the calendar, then the project's crew */
+    const crew = ((s.prep[j.id]?.installer !== 'tbd' ? s.prep[j.id]?.installer : undefined) || last?.crew || j.crew || '') as string
     return [{ jobId: j.id, crew, start: start || '9999-12-31', workers: last?.workers ?? j.onSite?.workers, booked: false }]
   })
   return [...booked, ...installing]
@@ -161,7 +162,8 @@ export const crewsOn = (s: Store, day: string): { jobId: string; crew: string; b
     const bk = s.bookings.filter((b) => b.jobId === j.id && b.label !== 'Return visit')
     const that = bk.find((b) => b.start <= day && b.end >= day)
     const last = [...bk].sort((a, b) => b.start.localeCompare(a.start))[0]
-    const crew = (that?.crew || j.crew || last?.crew || (s.prep[j.id]?.installer !== 'tbd' ? s.prep[j.id]?.installer : undefined) || '') as string
+    /* (Dec 8) the crew on the calendar that day; else the installer picked (not the project's crew from before) */
+    const crew = (that?.crew || (s.prep[j.id]?.installer !== 'tbd' ? s.prep[j.id]?.installer : undefined) || j.crew || last?.crew || '') as string
     return { jobId: j.id, crew, booked: !!that }
   })
 /** how many people a job starts with on the crew list: what was sent for that day already (opened again), else the
@@ -3152,7 +3154,7 @@ function DayProgress({ done, left }: { done: number; left: number }) {
   const total = done + left
   const pct = total ? (done / total) * 100 : 0
   const all = !left && done > 0
-  const toDone = () => document.querySelector('[data-done-today]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const toDone = () => { window.dispatchEvent(new Event('tileos-open-done')); setTimeout(() => document.querySelector('[data-done-today]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60) }
   return (
     <button type="button" onClick={done ? toDone : undefined} disabled={!done} aria-label={`${done} of ${total} done today`}
       className="mx-3 mt-4 flex w-[calc(100%-1.5rem)] items-center gap-4 rounded-lg px-0.5 py-1 text-left disabled:cursor-default max-sm:mx-2 max-sm:mt-3 max-sm:w-[calc(100%-1rem)] max-sm:gap-3"
@@ -3169,17 +3171,111 @@ function DayProgress({ done, left }: { done: number; left: number }) {
  *  green check on each, its words, where, the time, the newest first. Tap one: its window. More than 8: the newest 8,
  *  and Done has them all */
 const DONE_SHOW = 8
-function DoneToday({ items, onAll }: { items: Did[]; onAll: () => void }) {
+/** (Dec 8) a part of Today that's folded to one line until it's tapped (Done today, Later today): open or not is kept
+ *  on this device */
+function useFold(key: string, openOn?: string): [boolean, () => void] {
+  const [open, setOpen] = React.useState(() => { try { return localStorage.getItem(key) === '1' } catch { return false } })
+  const set = React.useCallback((v: boolean) => { setOpen(v); try { localStorage.setItem(key, v ? '1' : '0') } catch { /* this visit only */ } }, [key])
+  React.useEffect(() => {
+    if (!openOn) return
+    const f = () => set(true)
+    window.addEventListener(openOn, f)
+    return () => window.removeEventListener(openOn, f)
+  }, [openOn, set])
+  return [open, () => set(!open)]
+}
+/** its name, the count, and a chevron — one tap opens or folds it */
+function FoldHead({ part, label, count, open, onFlip, attr }: { part: string; label: string; count: React.ReactNode; open: boolean; onFlip: () => void; attr: string }) {
   return (
-    <section className="scroll-mt-[calc(var(--app-top,0px)+var(--ptop,0px)+0.75rem)] md:scroll-mt-[calc(var(--app-top,0px)+var(--bar,0px)+0.75rem)] lg:scroll-mt-[calc(var(--app-top,0px)+var(--head,0px)+var(--bar,0px)+0.75rem)]" data-done-today={items.length}>
+    <button type="button" onClick={onFlip} aria-expanded={open} className="-mx-1.5 flex min-w-0 items-center gap-3 rounded-lg px-1.5 py-1 text-left transition hover:bg-black/[.03]" {...{ [attr]: '' }}>
+      <PartName part={part} label={label} count={count} />
+      <ChevronDown className={cn('h-[1.125rem] w-[1.125rem] shrink-0 text-muted transition-transform', open && 'rotate-180')} />
+    </button>
+  )
+}
+/** (Dec 8) folded to one line at the end of Today — what's left to do stays open; tap it (or the bar on top) to see
+ *  what's done */
+function DoneToday({ items, onAll }: { items: Did[]; onAll: () => void }) {
+  const [open, flip] = useFold('tileos-done-today-open', 'tileos-open-done')
+  return (
+    <section className="scroll-mt-[calc(var(--app-top,0px)+var(--ptop,0px)+0.75rem)] md:scroll-mt-[calc(var(--app-top,0px)+var(--bar,0px)+0.75rem)] lg:scroll-mt-[calc(var(--app-top,0px)+var(--head,0px)+var(--bar,0px)+0.75rem)]" data-done-today={items.length} data-done-open={open ? '1' : '0'}>
       {/* (Dec 8) the same name as every part of Today */}
       <h2 className={cn(PART_HEAD, 'mt-3')} data-section-head data-done-head>
-        <PartName part="done" label="Done today" count={items.length} />
+        <FoldHead part="done" label="Done today" count={items.length} open={open} onFlip={flip} attr="data-done-toggle" />
       </h2>
-      <div className={cn(GROUP_BOX, 'mt-0 [&>[data-line]:first-child_[data-todo]]:border-t-0')} data-group-box>
+      {open && <div className={cn(GROUP_BOX, 'mt-0 [&>[data-line]:first-child_[data-todo]]:border-t-0')} data-group-box>
         {items.slice(0, DONE_SHOW).map((d) => <div key={d.key} data-line={d.key}><Safe name={`Done line ${d.key}`}><DidRow d={d} /></Safe></div>)}
         {items.length > DONE_SHOW && <button type="button" onClick={onAll} className={cn('flex min-h-[3rem] w-full items-center border-t border-line-2 text-left text-[0.875rem] font-semibold text-brand-700 transition row-hover', PX)} data-done-all>See all {items.length}</button>}
-      </div>
+      </div>}
+    </section>
+  )
+}
+/** "5:25 PM" → minutes into the day */
+const minsOf = (at?: string): number | null => { const m = /^(\d{1,2}):(\d{2})\s*([AP])\.?M\.?$/i.exec((at || '').trim()); if (!m) return null; let h = Number(m[1]) % 12; if (m[3].toUpperCase() === 'P') h += 12; return h * 60 + Number(m[2]) }
+const lineTask = (l?: Line): Task | undefined => (!l ? undefined : l.k === 'task' ? l.t : l.k === 'plate' && l.x.kind === 'task' ? l.x.t : undefined)
+const laterAt = (l?: Line) => lineTask(l)?.at || ''
+/** (Dec 8) set for later today: a to-do of today's with a time that hasn't come yet — the minute it's back */
+export function laterMins(l: Line, now = new Date()): number | null {
+  const t = lineTask(l)
+  if (!t || t.state !== 'now' || !t.at) return null
+  const iso = l.k === 'plate' ? l.x.iso || isoFromLabel(t.due) : isoFromLabel(t.due)
+  if (iso !== TODAY) return null
+  const m = minsOf(t.at)
+  return m != null && m > now.getHours() * 60 + now.getMinutes() ? m : null
+}
+/** (Dec 8) Today's list as you work from it: what's set for later today comes out (Later today), soonest first */
+export function splitLater(parts: Part[], now = new Date()): { parts: Part[]; later: Line[] } {
+  const later: Line[] = []
+  const out = parts.map((p) => {
+    if (p.key !== 'today') return p
+    const keep = p.lines.filter((l) => { if (laterMins(l, now) == null) return true; later.push(l); return false })
+    return keep.length === p.lines.length ? p : { ...p, lines: keep }
+  })
+  later.sort((a, b) => (laterMins(a, now) ?? 0) - (laterMins(b, now) ?? 0))
+  return { parts: out, later }
+}
+/** (Dec 8) set for later today — back in an hour, or a time today that hasn't come: off the list you work from until
+ *  its time, then back in it by itself (and the phone says so). Till then: one folded line at the end — how many, and
+ *  when the next one's back */
+function LaterToday({ lines, me }: { lines: Line[]; me: PersonKey }) {
+  const [open, flip] = useFold('tileos-later-today-open')
+  const next = laterAt(lines[0])
+  return (
+    <section data-later-today={lines.length} data-later-open={open ? '1' : '0'}>
+      <h2 className={cn(PART_HEAD, 'mt-3')} data-section-head data-later-head>
+        <FoldHead part="later" label="Later today" count={<>{lines.length}{next ? <span className="font-normal"> · next at {next}</span> : null}</>} open={open} onFlip={flip} attr="data-later-toggle" />
+      </h2>
+      {open && <div className={cn(GROUP_BOX, 'mt-0 [&>[data-line]:first-child_[data-todo]]:border-t-0')} data-group-box><BoardRows lines={lines} me={me} label="" /></div>}
+    </section>
+  )
+}
+/** (Dec 8) Done → at its end, folded: what was deleted lately (30 days) — each with Put back. The admin sees everyone's;
+ *  anyone else, what they deleted */
+function DeletedLately({ me }: { me: PersonKey }) {
+  const s = useStore()
+  const [open, flip] = useFold('tileos-deleted-open')
+  const boss = s.role === 'owner' || s.role === 'pm'
+  const list = (s.trash || []).filter((x) => boss || x.by === me)
+  if (!list.length) return null
+  const day = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) }
+  return (
+    <section className="mt-2" data-deleted-lately={list.length} data-deleted-open={open ? '1' : '0'}>
+      <h2 className={cn(PART_HEAD, 'mt-3')} data-section-head data-deleted-head>
+        <FoldHead part="deleted" label="Deleted lately" count={<>{list.length}<span className="font-normal"> · kept 30 days</span></>} open={open} onFlip={flip} attr="data-deleted-toggle" />
+      </h2>
+      {open && (
+        <div className={cn(GROUP_BOX, 'mt-0')} data-group-box>
+          {list.map((x, i) => (
+            <div key={x.id} className={cn('flex min-h-[3.25rem] items-center gap-3 py-2.5', PX, i > 0 && 'border-t border-line-2')} data-deleted-row={x.id}>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-[0.96875rem] leading-snug text-ink">{x.title}</span>
+                <span className="block text-[0.8125rem] text-muted">{[x.jobId ? s.jobs[x.jobId]?.name : 'Company', `Deleted by ${x.by === me ? 'you' : PEOPLE[x.by]?.short || 'someone'}`, day(x.at)].filter(Boolean).join(' · ')}</span>
+              </span>
+              <Button size="sm" icon={<RotateCcw />} onClick={() => putBack(x.id)} data-put-back={x.id}>Put back</Button>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   )
 }
@@ -3234,6 +3330,20 @@ export function MyTasksPage() {
   const doneN = lists.reduce((k, l) => k + doneTodayN(s, l.role, l.person, job), 0)
   /* (Dec 4) one person's Today: how the day is going on top, what's done at its end */
   const mineToday = view === 'today' && !multi && !q
+  /* (Dec 8) set for later today (back in an hour, a time that hasn't come): off the list you work from — one folded
+     line at the end, Later today — and back in it by itself at its time */
+  const [, bumpLater] = React.useReducer((x: number) => x + 1, 0)
+  const laterSplit = mineToday ? splitLater(parts) : null
+  const shown = laterSplit ? laterSplit.parts : parts
+  const later = laterSplit ? laterSplit.later : []
+  const nextBack = later.length ? laterMins(later[0]) : null
+  React.useEffect(() => {
+    if (nextBack == null) return
+    const d = new Date()
+    const ms = ((nextBack - (d.getHours() * 60 + d.getMinutes())) * 60 - d.getSeconds()) * 1000 + 500
+    const tm = setTimeout(bumpLater, Math.min(Math.max(ms, 1000), 30 * 60 * 1000))
+    return () => clearTimeout(tm)
+  }, [nextBack])
   const doneList = mineToday ? didOf(s, lists[0].role, lists[0].person, job, TODAY).filter((d) => d.day === TODAY) : []
   const empty: Record<'today' | 'coming' | 'waiting' | 'done', { title: string; sub: string }> = {
     today: { title: picked ? `Nothing for ${picked.name} today` : 'Nothing due today', sub: n('coming') ? `${n('coming')} coming up. See Coming up.` : 'New work lands here the moment it’s yours.' },
@@ -3325,7 +3435,7 @@ export function MyTasksPage() {
         {/* (Dec 4) how the day is going: done, a bar that fills, to go */}
         {mineToday && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
         {/* (Dec 7) Your day, in order: the calls, the job sites, the office */}
-        {mineToday && !lists[0].person && !picked && <Safe name="Your day"><MyDay lines={parts.find((p) => p.key === 'today')?.lines || []} urgent={parts.find((p) => p.key === 'urgent')?.lines || []} me={me} /></Safe>}
+        {mineToday && !lists[0].person && !picked && <Safe name="Your day"><MyDay lines={shown.find((p) => p.key === 'today')?.lines || []} urgent={shown.find((p) => p.key === 'urgent')?.lines || []} me={me} /></Safe>}
         {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}
         {view === 'done' && !multi && !q && <DoneWeek role={role} person={lists[0].person} job={job} />}
         {/* the names of the columns (tap one to sort by it) — over the boxes' own columns */}
@@ -3340,11 +3450,13 @@ export function MyTasksPage() {
             its address; Coming up, Waiting, Done: under the day or the person, each line saying its project */}
         {multi ? lists.map((l) => <PersonList key={l.key} l={l} view={view} job={job} me={meOf(role)} q={q} />)
           /* (Dec 3) Today: Talk to · Go to · Do — sorted by a column, one list */
-          : !flatList ? <TodayParts parts={parts} me={me} dayButtons={mineToday && !lists[0].person && !picked} />
+          : !flatList ? <TodayParts parts={shown} me={me} dayButtons={mineToday && !lists[0].person && !picked} />
             : parts.map((p) => <PartBlock key={p.key} p={p} me={me} showOwner={view === 'waiting'} />)}
         {/* (Dec 4) nothing left, something done: All done — else the usual empty */}
         {n(view) === 0 && !q && (mineToday && doneList.length ? <AllDone n={doneList.length} /> : <EmptyState icon={<Check />} title={view === 'today' && doneN ? 'All done for today' : empty[view].title} sub={view === 'today' && doneN ? 'New work lands here the moment it’s yours.' : empty[view].sub} />)}
         {/* (Dec 4) what got done today, at the end of Today: each one, with its green check and its time */}
+        {mineToday && later.length > 0 && <LaterToday lines={later} me={me} />}
+        {view === 'done' && !multi && !q && <DeletedLately me={me} />}
         {mineToday && doneList.length > 0 && <DoneToday items={doneList} onAll={() => setView('done')} />}
       </div>
       </BoardLook.Provider>
@@ -4403,7 +4515,8 @@ export function CrewReportModal({ taskId, level, day: day0 }: { taskId?: string;
   const add = (jobId: string) => {
     const j = s.jobs[jobId]
     if (!j || rows.some((r) => r.jobId === jobId)) { setAdding(false); setAddJob(''); return }
-    setRows((x) => [...x, { jobId, crew: ((j.crew || crews[0]) as PersonKey), workers: crewStart(s, jobId, day), note: '' }])
+    const inst = s.prep[jobId]?.installer
+    setRows((x) => [...x, { jobId, crew: (((inst && inst !== 'tbd' ? inst : undefined) || j.crew || crews[0]) as PersonKey), workers: crewStart(s, jobId, day), note: '' }])
     setAdding(false); setAddJob('')
   }
   return (

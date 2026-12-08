@@ -71,6 +71,8 @@ export interface StepDef { key: string; label: string; short: string; owner: Per
   ownAfter?: boolean }
 export interface StepRec {
   done?: string; by?: PersonKey; owner?: PersonKey; due?: string; na?: boolean; note?: string
+  /** (Dec 8) floors too far out, sent to the office (ISO) — it waits for the GC to fix them, then they're measured again */
+  sentOn?: string
   /** the time of day it got done ("3:42 PM") */
   doneTime?: string
   /** the site check, one answer per thing looked at: yes, no (with what's wrong) or not needed here */
@@ -420,8 +422,8 @@ function builtIn(s: Store, j: Job, key: string, rec: StepRec): Raw | null {
       const floors = siteFloorsLeft(s, j)
       const fl = floors ? `${floors} floor${floors === 1 ? '' : 's'} to measure` : ''
       /* (Dec 7) everything looked at: its person finishes it (its button) — then what's wrong comes back to them */
-      if (asked === qs.length && !floors) return { state: 'now', note: wrong.length ? `Everything answered · ${wrong.length} to take care of. Finish it` : 'Everything answered. Finish it', action: { label: 'Finish the site check', run: () => finishSiteCheck(j.id) } }
-      if (asked === qs.length) return { state: 'now', note: `Everything answered · ${fl}`, action: { label: 'Do the site check' } }
+      /* (Dec 8) floors not measured yet don't hold it: finished, they stay on as Floor levels */
+      if (asked === qs.length) return { state: 'now', note: `Everything answered${wrong.length ? ` · ${wrong.length} to take care of` : ''}${fl ? ` · ${fl}` : ''}. Finish it`, action: { label: 'Finish the site check', run: () => finishSiteCheck(j.id) } }
       /* projects past the site check had theirs taken before this list existed */
       if (['ready', 'scheduled'].includes(j.stage) && !Object.keys(answers).length && !s.tasks.some((t) => t.step === `${j.id}:heights` && t.state !== 'done')) return { state: 'done', note: 'Checked at the site visit' }
       return { state: 'now', note: asked ? `${asked} of ${qs.length} answered${wrong.length ? ` · ${wrong.length} to fix` : ''}${fl ? ` · ${fl}` : ''}` : `${fl ? 'The floor levels, ' : ''}${fl ? 'power' : 'Power'}, water, drains, LED tracks, windows, the plumbing and the electric, the site ready for us`, action: { label: 'Do the site check' } }
@@ -451,6 +453,9 @@ function builtIn(s: Store, j: Job, key: string, rec: StepRec): Raw | null {
       const measured = toDo.filter((f) => f.word)
       const bad = measured.filter((f) => f.word!.tone === 'bad')
       const prep = measured.filter((f) => f.word!.tone === 'warn')
+      /* (Dec 8) sent to the office: it waits for the GC to fix them — off Today, back in 3 days to measure again (it used
+         to stay red on Today with the same button, as if it hadn't gone) */
+      if (bad.length && rec.sentOn) return { state: 'wait', due: addDays(rec.sentOn, 3), note: `Sent to the office ${labelFromIso(rec.sentOn)} · ${bad.map((f) => f.room.name).join(', ')} for the GC to fix. Measure again once it’s fixed`, action: { label: 'Measure again' } }
       if (bad.length) return { state: 'bad', note: bad.map((f) => `${f.room.name} is ${fracIn(f.word!.diff)} out. The GC has to fix it`).join(' · '), action: { label: 'Tell the office', run: () => sendFloorProblems(j.id) } }
       /* projects past the site check had their floors looked at before this step existed */
       if (['ready', 'scheduled'].includes(j.stage) && !measured.length) return { state: 'done', note: 'Looked at on the site visit' }
@@ -1171,6 +1176,8 @@ export function setFloorLevel(jobId: string, room: string, high: number, low: nu
     if (w?.tone === 'warn') r.surfaces.filter((sf) => isFloor(sf.name)).forEach((sf) => { if (!sf.method || sf.method === 'slab') sf.method = 'slu' })
     const rec = (st.stepRecs[jobId] ||= {}).level
     if (rec?.done) { delete rec.done; delete rec.by }
+    /* measured again: what's sent before is old news (still out: it goes to the office again) */
+    if (rec?.sentOn) delete rec.sentOn
     /* no pop-up for each number — the row says what it means (flat, self-leveler, the GC's) right away */
   }, undefined, { undo: false })
 }
@@ -1198,5 +1205,6 @@ export function sendFloorProblems(jobId: string) {
   s.commit((st) => {
     newTask(st, { jobId, title: `${j.name}: ${bad.length === 1 ? `the ${bad[0].room.name} floor is` : `${bad.length} floors are`} too far out. The GC has to fix ${bad.length === 1 ? 'it' : 'them'}`, detail: text, type: 'Setup', owner: 'ys', for: ['owner', 'office'], state: 'now', due: 'Today', tone: 'warn', where: 'Floor levels', log: [{ date: NOW, who: me(), text: `Measured on site: ${text}` }] })
     ;(st.hist[jobId] ||= []).unshift({ date: NOW, who: me(), kind: 'field', title: 'Floor levels. A floor the GC has to fix', detail: text } as any)
+    ;((st.stepRecs[jobId] ||= {}).level ||= {}).sentOn = TODAY
   }, 'Sent to the office', { sub: text, to: [{ who: 'ys', what: `Floor levels · ${j.name}` }], close: true })
 }

@@ -312,6 +312,8 @@ export default function App() {
   React.useEffect(() => { if (justUpdated()) setTimeout(() => showPop({ title: 'Updated to the newest version', sub: `Version ${BUILT}` }), 400) }, [])
   /* (Dec 8) touch-ups an installer ticked on his list's page (the link sent on WhatsApp): the office's app picks them up */
   React.useEffect(() => { void import('@/tileos/features/flows').then((m) => m.watchLinkTicks()).catch(() => { /* the next open */ }) }, [])
+  /* (Dec 8) a project whose installer was picked while its crew still said the one before: put right, once */
+  React.useEffect(() => { const t = setTimeout(() => { void import('@/tileos/features/flows2').then((m) => m.fixInstallers()).catch(() => { /* the next open */ }) }, 3000); return () => clearTimeout(t) }, [])
   const role = useStore((s) => s.role)
   const route = useStore((s) => s.route)
   const away = useStore((s) => awayFromMe(s))
