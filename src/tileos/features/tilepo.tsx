@@ -21,6 +21,7 @@ import { paperQty } from './steps'
 import { sellsTile } from '@/tileos/data/directory'
 import { mailLive, poWords, poMail, supplierEmails } from './mailout'
 import { FormHead, FormRow, ProjectField, DAY_OPTIONS, byDay } from './formkit'
+import { WhyPick, whyOk, whyWords, ordersBefore, type Why } from './orderwhy'
 
 /** the tile POs on a project that are still open — for one tile, when a tag is given */
 export const openTilePOs = (s: Pick<Store, 'pos'>, jobId: string, tag?: string): PO[] =>
@@ -129,6 +130,9 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
   /* more tile: needed today, unless you say otherwise; nothing else to fill in — who pays follows the tile, the PO
      number is made by itself */
   const [needed, setNeeded] = React.useState(more ? 'Today' : 'Mon')
+  /* (Dec 8) why we're ordering: the job's first tile order says so by itself; more tile, or another order, waits for it */
+  const [whyPicked, setWhy] = React.useState<Why | null>(null)
+  const why = whyPicked ?? (!more && job && ordersBefore(s.pos, job, true) === 0 ? { key: 'first', note: '' } : null)
   const [memo, setMemo] = React.useState('')
   const byArea = !!more && order.length > 0
   const picked = byArea
@@ -193,7 +197,7 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
       const id = peekPO(0)
       /* the words as reviewed — each PO with its own number in them */
       const mail = rev ? { subject: list.length === 1 ? rev.subject : undefined, message: rev.message.split(first0).join(id) } : undefined
-      createTilePO(job, { supplier: st, paidBy, storeRef: pays === 'client' && !each ? ref : undefined, neededBy: needed, memo: list.length === 1 ? memo : undefined, more, shortId, lines: ls.map(lineOf), mail, quiet: i < list.length - 1, says: list.length > 1 ? `${list.length} POs sent · ${list.map(([x]) => x).join(' and ')}` : undefined })
+      createTilePO(job, { supplier: st, paidBy, storeRef: pays === 'client' && !each ? ref : undefined, neededBy: needed, memo: list.length === 1 ? memo : undefined, more, shortId, why: whyWords(why) || undefined, lines: ls.map(lineOf), mail, quiet: i < list.length - 1, says: list.length > 1 ? `${list.length} POs sent · ${list.map(([x]) => x).join(' and ')}` : undefined })
     })
   }
   return (
@@ -215,7 +219,8 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
         <>
           <span className="text-[0.84375rem] text-muted">{picked.length} {picked.length === 1 ? 'tile' : 'tiles'}{priced ? <> · <span className="font-medium text-ink">{fmtMoney(total)}</span></> : more ? ` · a PO number of its own` : ' · no prices. The client’s tile'}</span>
           <div className="ml-auto" aria-hidden />
-          <Button variant="primary" icon={<Eye />} disabled={!job || !picked.length || (!each && !store.trim())} onClick={review} data-review-tile-po>Review it</Button>
+          {job && picked.length > 0 && !whyOk(why) && <span className="text-[0.84375rem] font-medium text-warn-700" data-order-why-missing>Say why first</span>}
+          <Button variant="primary" icon={<Eye />} disabled={!job || !picked.length || (!each && !store.trim()) || !whyOk(why)} onClick={review} data-review-tile-po>Review it</Button>
         </>
       )}
     >
@@ -226,6 +231,10 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
             <ProjectField value={job} onChange={setJob} keep={(x) => !['request', 'estimating', 'proposal', 'followup'].includes(x.stage)} autoFocus />
           </FormRow>
         )}
+        {/* (Dec 8) why we're ordering — on our end only */}
+        <FormRow label="Why we’re ordering" hint="Kept with the order on our end. The store doesn’t see it">
+          <WhyPick value={why} onChange={setWhy} more={more} />
+        </FormRow>
         {!more && (
           <FormRow label="Who pays the store" hint={pays === 'client' ? 'The client bought the tile. This PO is our call for the delivery. No prices on it.' : 'We buy the tile. It has prices, and the store’s bill comes to us.'}>
             <Segmented value={pays} onChange={setPays} className="max-sm:w-full max-sm:[&>button]:flex-1" items={[{ key: 'client', label: 'The client’s tile · deliver it' }, { key: 'us', label: 'We buy it' }]} />

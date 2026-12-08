@@ -17,16 +17,19 @@ import { allOpenList, missingOf } from './catchup'
 import { standOf } from './projectlist'
 import { PaperDrop, addPapers, usePageDrop } from './papers'
 import { QbScopesButton } from './qbscopeui'
+import { payNeedsOf } from './payready'
 
-/** what's still missing on a project — of the basics only: the client, the installer, the site manager, the start (its
- *  papers aren't asked for here) */
+/** what's still missing on a project — the basics: the client, the installer, the site manager, the start (its papers
+ *  aren't asked for here). (Dec 8) And being worked on: what its pay and bills need to come out of the daily updates
+ *  with a price — its square feet, his PO prices, a price to bill (said here, not on top of Installer pay and Billing) */
 export function setupMissing(s: Store, j: Job): string[] {
-  return missingOf(s, j)
+  return [...missingOf(s, j), ...payNeedsOf(s, j).map((n) => n.word)]
 }
 /** how many open projects aren't set up yet — the number next to it in the menu */
 export const setupLeft = (s: Store) => allOpenList(s).filter((j) => !j.caughtUp).length
-/** the menu has it while any open project isn't set up (the admin) */
-export const setupOn = (s: Store) => (s.role === 'owner' || s.role === 'pm') && setupLeft(s) > 0
+/** the menu has it while any open project isn't set up, or one being worked on still needs something for its pay or
+ *  bills (the admin) */
+export const setupOn = (s: Store) => (s.role === 'owner' || s.role === 'pm') && (setupLeft(s) > 0 || allOpenList(s).some((j) => payNeedsOf(s, j).length > 0))
 
 const COLS = { '--list': 'minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.5fr) 8.5rem' } as React.CSSProperties
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
@@ -42,6 +45,8 @@ export function SetupPage() {
   const dragging = usePageDrop(true)
   const row = (j: Job) => {
     const miss = setupMissing(s, j)
+    /* (Dec 8) set up, but its pay or bills still need something: that's what's left to do on it */
+    const needs = payNeedsOf(s, j)
     const ok = !!j.caughtUp
     const st = standOf(s, j)
     return (
@@ -57,7 +62,7 @@ export function SetupPage() {
         <div className="min-w-0 truncate text-[0.875rem] text-muted max-md:hidden" data-setup-stand>{st.text}</div>
         <div className={cn('min-w-0 truncate text-[0.875rem] max-md:hidden', miss.length ? 'font-medium text-warn-700' : 'text-muted')} data-setup-missing={miss.join(',')}>{miss.length ? cap(miss.join(' · ')) : <span className="text-faint"></span>}</div>
         <div className="flex shrink-0 items-center justify-end gap-1 text-[0.8125rem]" data-setup-state>
-          {ok ? <span className="inline-flex items-center gap-1 font-medium text-[#2c8a5b]"><Check className="h-3.5 w-3.5" strokeWidth={3} />Set up</span> : <span className="font-semibold text-brand-700">Set it up</span>}
+          {ok && needs.length ? <span className="font-semibold text-brand-700" data-setup-fix={needs[0].k}>{needs[0].fix}</span> : ok ? <span className="inline-flex items-center gap-1 font-medium text-[#2c8a5b]"><Check className="h-3.5 w-3.5" strokeWidth={3} />Set up</span> : <span className="font-semibold text-brand-700">Set it up</span>}
           <ChevronRight className="h-4 w-4 text-faint" />
         </div>
       </div>

@@ -1,7 +1,7 @@
 /* Tile OS on the device — so the app opens with no signal (a basement, a new building).
- *   the page: always the newest from the network when there's signal (a refresh always gets a new version); with no
- *   signal or a very slow one, the copy kept from last time. The app also checks for a new version and moves to it by
- *   itself (lib/device)
+ *   the page: always the newest from the network when there's signal (a refresh always gets a new version: it waits
+ *   for the network); with no signal, or one so slow nothing comes for a few seconds, the copy kept from last time.
+ *   The app also checks for a new version and moves to it by itself (lib/device)
  *   the app's files (scripts, styles, pictures, fonts): kept the first time they load, then served from here — their
  *   names change with every new version, so nothing goes stale
  * The company's data never goes through here: the app keeps its own copy and sends what was done once the signal is
@@ -60,17 +60,25 @@ self.addEventListener('fetch', (e) => {
          the server (a phone's network, the host's) can hand back an old copy */
       const fresh = new URL(url.href)
       fresh.searchParams.set('_v', Date.now().toString(36))
-      const net = fetch(fresh.href, { credentials: 'same-origin', cache: 'no-store' }).then(async (res) => {
-        if (res.ok) await c.put(PAGE, res.clone())
+      /* (Dec 8) the page shows the moment it starts coming, and is kept for next time on the side. It comes in pieces:
+         waiting for all of it to be kept before showing it lost the race below, so a refresh showed the old copy and a
+         new version didn't come in */
+      const net = fetch(fresh.href, { credentials: 'same-origin', cache: 'no-store' }).then((res) => {
+        if (res.ok) { const keep = c.put(PAGE, res.clone()).catch(() => null); try { e.waitUntil(keep) } catch { /* kept anyway */ } }
         return res
       })
       const kept = await c.match(PAGE)
       if (!kept) {
         try { return await net } catch { return (await c.match(req)) || Response.error() }
       }
-      /* opened here before: the newest page when it comes within a moment; with no signal (a basement, a new building)
-         or a very slow one, the kept copy — the newest still comes in and is kept for the next open */
-      const slow = new Promise((r) => setTimeout(() => r(null), 2500))
+      /* opened here before. With no signal at all (a basement, a new building): the kept copy, right away. A refresh
+         (the browser's reload): the newest, waited for — it's asked for. Opening it: the newest when it starts coming
+         within a few seconds, otherwise the kept copy (the newest still comes in, is kept, and the app moves to it by
+         itself) */
+      const offline = self.navigator && self.navigator.onLine === false
+      const refresh = req.cache === 'no-cache' || req.cache === 'reload'
+      if (offline) { e.waitUntil(net.catch(() => null)); return kept }
+      const slow = new Promise((r) => setTimeout(() => r(null), refresh ? 15000 : 4000))
       const first = await Promise.race([net.catch(() => null), slow])
       if (first && first.ok) return first
       e.waitUntil(net.catch(() => null))

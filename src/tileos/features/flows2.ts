@@ -340,6 +340,19 @@ export function sendDraftIPO(ipoId: string) {
   }, `${p0.id} sent to ${PEOPLE[p0.crew].name}`, { close: true, sub: 'When he answers, record it on the PO. He accepted or turned it down.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: p0.crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] })
   if (mailLive()) void emailIPO(ipoId)
 }
+/** (Dec 8) an installer's PO taken off altogether — from its window's ··· (Undo puts it back). The to-do waiting for his
+ *  yes goes with it; the project's What happened says so. Who's on the job stays: he's still the installer, with no PO
+ *  (one can be made again from Billing) */
+export function deleteIPO(ipoId: string) {
+  const p0 = S().ipos.find((p) => p.id === ipoId)
+  if (!p0) return
+  const at = S().jobs[p0.jobId]?.name
+  S().commit((s) => {
+    s.ipos = s.ipos.filter((x) => x.id !== ipoId)
+    s.tasks = s.tasks.filter((t) => t.state === 'done' || !(t.action?.kind === 'ipo:' + ipoId || (t.where === ipoId && t.jobId === p0.jobId)))
+    if (s.jobs[p0.jobId]) addHist(s, p0.jobId, { who: me(), kind: 'schedule', title: `${ipoId} deleted · ${PEOPLE[p0.crew]?.name || 'the installer'}`, detail: 'The installer’s PO was taken off' })
+  }, `${ipoId} deleted`, { close: true, sub: `${PEOPLE[p0.crew]?.name || 'The installer'}’s PO${at ? ` at ${at}` : ''}` })
+}
 /** change the lines of an installer's PO. A draft simply changes; a PO he already has goes to him again as a new
  *  revision, and he accepts it again. */
 export function setIPOLines(ipoId: string, lines: IPOLine[], o: { revise?: boolean } = {}) {

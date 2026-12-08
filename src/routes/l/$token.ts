@@ -1,14 +1,21 @@
-/* (Dec 8) An installer's touch-ups, with their photos and videos — the page his WhatsApp link opens (lib/list.server).
- * No sign-in: the link is the key */
+/* (Dec 8) An installer's list — the page his WhatsApp link opens (lib/list.server): each job, what's still open on it,
+ * the touch-ups' photos and videos, and Done to tap on each as he finishes it. No sign-in: the link is the key */
 import { createFileRoute } from "@tanstack/react-router";
+
+const tokenOf = (request: Request) => decodeURIComponent(new URL(request.url).pathname.split("/").filter(Boolean).pop() || "");
 
 export const Route = createFileRoute("/l/$token")({
   server: {
     handlers: {
       GET: async ({ request }) => {
         const { listPage } = await import("@/lib/list.server");
-        const token = decodeURIComponent(new URL(request.url).pathname.split("/").filter(Boolean).pop() || "");
-        return listPage(token);
+        return listPage(tokenOf(request));
+      },
+      POST: async ({ request }) => {
+        const { listTick } = await import("@/lib/list.server");
+        let form: FormData | null = null;
+        try { form = await request.formData(); } catch { /* not a form */ }
+        return listTick(tokenOf(request), { done: String(form?.get("done") || "") || undefined, undo: String(form?.get("undo") || "") || undefined });
       },
     },
   },

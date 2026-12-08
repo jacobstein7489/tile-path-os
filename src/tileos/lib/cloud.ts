@@ -613,7 +613,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   /* QuickBooks: invoices and payments go there, payments made there come back. Email: POs to suppliers, invoices */
   REAL.places = { suggest: (q) => placesSuggest({ data: { q } }) }
   /* (Dec 8) an installer's touch-ups page: the published app's address, so it opens on his phone */
-  REAL.listLink = async (who) => { try { const r = await listLinkFor({ data: { who } }); return r.ok ? `${PUBLISHED}/l/${r.token}` : null } catch { return null } }
+  REAL.listLink = async (who, list) => { try { const r = await listLinkFor({ data: { who, list } }); return r.ok ? `${PUBLISHED}/l/${r.token}` : null } catch { return null } }
   REAL.qb = { status: () => qbStatus(), connect: () => qbConnect(), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }) }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }
   /* notifications: this device on or off, and a test */

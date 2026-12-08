@@ -310,6 +310,8 @@ export default function App() {
   React.useEffect(() => { requestAnimationFrame(() => requestAnimationFrame(markScreen)) }, [])
   /* it just moved to a newer version by itself (lib/device): it says so, once */
   React.useEffect(() => { if (justUpdated()) setTimeout(() => showPop({ title: 'Updated to the newest version', sub: `Version ${BUILT}` }), 400) }, [])
+  /* (Dec 8) touch-ups an installer ticked on his list's page (the link sent on WhatsApp): the office's app picks them up */
+  React.useEffect(() => { void import('@/tileos/features/flows').then((m) => m.watchLinkTicks()).catch(() => { /* the next open */ }) }, [])
   const role = useStore((s) => s.role)
   const route = useStore((s) => s.route)
   const away = useStore((s) => awayFromMe(s))

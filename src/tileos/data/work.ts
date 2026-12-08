@@ -464,6 +464,8 @@ export interface PO { id: string; jobId: string; supplier: string; what: string;
  *  is the order; a change, a follow-up, the cancel go on the same thread) */ mailed?: { at: string; to: string; subject?: string; thread?: string[] }
   /** tile from the store (a tile order, or our call for the delivery of the client's tile) — not our materials */
   kind?: 'tile'
+  /** (Dec 8) why we ordered it — our end only, never sent to the store: "First order", "Came broken · 3 boxes cracked" */
+  why?: string
   /** who pays the store: us (it has prices and a bill), or the client — then the PO is the delivery, with no prices */
   paidBy?: 'us' | 'GC' | 'Owner'
   /** the store's own order number for it (the client's order at the store) */
@@ -624,7 +626,10 @@ export const READY0: ReadyItem[] = [
 
 /* ================= punch ================= */
 export type PunchStatus = 'open' | 'working' | 'verify' | 'verified'
-export interface PunchItem { id: string; jobId: string; text: string; where: string; /** who does it — none yet: not decided (the touch-ups' to-do asks whoever logged them to pick) */ owner?: PersonKey; status: PunchStatus; note?: string; taskId?: string; /** photos and videos of it (kept with the project's files) */ media?: string[]; /** the day it's due ("Fri", "Nov 28") — older ones said it in their note ("Due Fri") */ due?: string }
+export interface PunchItem { id: string; jobId: string; text: string; where: string; /** who does it — none yet: not decided (the touch-ups' to-do asks whoever logged them to pick) */ owner?: PersonKey; status: PunchStatus; note?: string; taskId?: string; /** photos and videos of it (kept with the project's files) */ media?: string[]; /** the day it's due ("Fri", "Nov 28") — older ones said it in their note ("Due Fri") */ due?: string
+  /** (Dec 8) he tapped Done on his list's page (when, who, what it was before) — and the office's app has picked it up
+   *  (the site manager got it to check) */
+  byLink?: string; byLinkWho?: PersonKey; byLinkFrom?: PunchStatus; byLinkSeen?: boolean }
 export const PUNCH0: PunchItem[] = [
   { id: 'pu1', jobId: '828', text: 'Lobby grout cleanup', where: 'Lobby · floor', owner: 'philip', status: 'verify', note: 'Before/after photos attached', taskId: 't-grout828' },
   { id: 'pu2', jobId: '828', text: 'Replace 2 cracked lobby tiles', where: 'Lobby · floor', owner: 'philip', status: 'open', note: 'Waiting on the thinset' },

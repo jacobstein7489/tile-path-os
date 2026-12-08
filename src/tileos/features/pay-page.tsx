@@ -12,7 +12,6 @@ import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
 import { PAY_WEEKS, THIS_WEEK, PAY_STATE, payRows, payRow, payGrid, poBalance, mismatchWhy, approvePay, askAboutPay, undoPay, weekDays, payOpen, paidWeeks, type PayRow, type PaidRow } from './pay'
 import { openRoom } from './field'
-import { ReadyStrip } from './payready'
 
 const jobsLabel = (s: Store, r: PayRow) => (r.calc.jobs.length === 1 ? s.jobs[r.calc.jobs[0]]?.name : r.calc.jobs.length ? `${r.calc.jobs.length} projects` : '')
 type Tone = 'info' | 'warn' | 'bad' | 'ok' | 'neutral'
@@ -76,8 +75,6 @@ export function PayPage() {
         </div>
       ) : (
         <div style={PAY_WIDE}>
-          {/* (Dec 7) what a project being worked on still needs before its pay comes out right */}
-          <ReadyStrip kind="pay" />
           <div className={cn(HEAD_ROW, 'grid grid-cols-[minmax(0,1fr)_4.5rem_5.75rem_8.125rem_9.5rem_11rem] gap-x-6 max-lg:hidden', EVEN, PX, STICKY_HEAD)}>
             <span>Installer</span><span className="text-right">Days</span><span className="text-right">Work done</span><span className="text-right">From the updates</span><span className="text-right">His bill</span><span />
           </div>

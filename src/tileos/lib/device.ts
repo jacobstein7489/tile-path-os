@@ -88,7 +88,17 @@ export async function serverNewer(o: Ask = {}): Promise<{ to: string } | null> {
     if (r.ok) {
       let built = ''
       try { const j = await r.json(); built = typeof j?.built === 'string' ? j.built : '' } catch { /* not the file (a build from before it) */ }
-      if (built) return built === mine ? null : { to: built }
+      if (built === mine) return null
+      /* (Dec 8) newer — once the server's page is the new one too (right after publishing, the page can take a moment
+         longer than this file to be everywhere: moving before that opened the old one again, and it stopped trying).
+         A page that can't be read or names no files: it's taken as new */
+      if (built) {
+        let html = ''
+        try { html = o.page ? await o.page() : await (await fetch(PAGE_NOW(), { cache: 'no-store', credentials: 'same-origin' })).text() } catch { /* below */ }
+        const theirs = assetsIn(html)
+        if (theirs.size && !isNewer(html, o.loaded || loadedFiles())) return null
+        return { to: built }
+      }
     }
   }
   const html = o.page ? await o.page() : await (await fetch(PAGE_NOW(), { cache: 'no-store', credentials: 'same-origin' })).text()
@@ -98,7 +108,8 @@ export async function serverNewer(o: Ask = {}): Promise<{ to: string } | null> {
 /* moving: which version it moved to, from which, when. Opened on a different one after: "Updated". Still the same one
    after (it didn't take): it doesn't go round reloading — the button shows, and its tap clears everything kept */
 const MOVED = 'tileos-moved-to'
-const AGAIN_MS = 10 * 60 * 1000
+/* (Dec 8) two minutes, not ten — and the second try clears everything kept (move) */
+const AGAIN_MS = 2 * 60 * 1000
 type Moved = { to: string; from: string; at: number }
 const readMoved = (): Moved | null => { try { const v = JSON.parse(localStorage.getItem(MOVED) || 'null'); return v && typeof v.to === 'string' && typeof v.from === 'string' ? v : null } catch { return null } }
 const writeMoved = (to: string, from = MINE) => { try { localStorage.setItem(MOVED, JSON.stringify({ to, from, at: Date.now() } satisfies Moved)) } catch { /* private window */ } }
@@ -157,9 +168,12 @@ let pending = ''
 async function move(to: string | null, o: { hard?: boolean; reload?: () => void } = {}) {
   if (moving) return
   moving = true
+  /* (Dec 8) moved to this one before and it didn't take: this time everything kept goes (the service worker too) */
+  const m = to ? readMoved() : null
+  const again = !!m && m.to === to && m.from === MINE
   if (to) writeMoved(to)
   try { await Promise.race([beforeMove?.(), new Promise((r) => setTimeout(r, 4500))]) } catch { /* it's kept on the device anyway */ }
-  if (o.hard) try { const regs = (await navigator.serviceWorker?.getRegistrations?.()) || []; await Promise.all(regs.map((r) => r.unregister())) } catch { /* fine */ }
+  if (o.hard || again) try { const regs = (await navigator.serviceWorker?.getRegistrations?.()) || []; await Promise.all(regs.map((r) => r.unregister())) } catch { /* fine */ }
   try { const keys = await caches.keys(); await Promise.all(keys.filter((k) => k.startsWith('tileos-app-')).map((k) => caches.delete(k))) } catch { /* fine */ }
   ;(o.reload || (() => location.reload()))()
 }

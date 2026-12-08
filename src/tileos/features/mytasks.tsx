@@ -543,8 +543,6 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
               {before && !done && <span className="font-semibold text-bad-600" data-row-before={before}>{before}<span className="font-normal text-faint"> · </span></span>}
               {title}
             </span>
-            {/* (Dec 8) wide: where it is right after its words, the same as Start with — not far off in a column of its own */}
-            {whereLine && <span className="hidden text-muted @2xl:inline" data-row-project-cell><span className="text-faint" aria-hidden> · </span>{whereLine}</span>}
           </div>
           {/* where (narrow: under the words) and what's new */}
           {(whereLine || latestEl) && (
@@ -554,6 +552,9 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
             </div>
           )}
         </div>
+        {/* (Dec 8) wide: where it is in a column of its own, right after the longest words on Today — straight down every
+            line (not glued to the end of each one's words, not far off at the other side) */}
+        <div className="hidden min-w-0 break-words text-[0.9375rem] leading-[1.4] text-muted @2xl:block" data-row-project-cell>{whereLine}</div>
         {/* wide: when and who, each in its column */}
         <div className="hidden justify-end @2xl:flex" data-todo-when-cell>{bwCell}</div>
         <div className="hidden items-center justify-end @2xl:flex" data-row-who>{whoEl}</div>
@@ -1920,7 +1921,7 @@ export function taskPlace(s: Store, t: Task, me: PersonKey): Place {
 /** (Dec 3) the part of Today a to-do goes under, in words — "Talk to · Philip", "Go to · 119 Park Place", "Do" (the
  *  new to-do's form, and on top of its window) */
 export function placeWords(s: Store, p: Place): string {
-  if (p.part === 'do') return 'Do'
+  if (p.part === 'do') return 'To do'
   if (p.part === 'go') return p.jobId ? `Go to · ${s.jobs[p.jobId]?.name || 'its address'}` : p.where ? `Go to · ${p.where}` : 'Go to'
   const w = p.talk
   if (!w) return 'Talk to'
@@ -1975,7 +1976,7 @@ export function saysMore(detail: string | undefined, title: string): boolean {
 const PART_PICK: { key: string; label: string; hint: string }[] = [
   { key: 'talk', label: 'Talk to', hint: 'Tell, ask or call someone. It goes in their card' },
   { key: 'go', label: 'Go to', hint: 'See, measure or check on site. It goes under its address' },
-  { key: 'do', label: 'Do', hint: 'Anything else' },
+  { key: 'do', label: 'To do', hint: 'Anything else' },
   { key: 'problem', label: 'Problem', hint: 'Something’s wrong. A red line, till it’s fixed' },
 ]
 const PART_CAT: Record<string, Cat> = { talk: 'tell', go: 'see', do: 'do', problem: 'problem' }
@@ -2087,7 +2088,7 @@ function nextDoor(s: Store, gs: Group[]): Group[] {
   })
   return out
 }
-const TGD_LABEL: Record<TgdPart, string> = { talk: 'Talk to', go: 'Go to', do: 'Do' }
+const TGD_LABEL: Record<TgdPart, string> = { talk: 'Talk to', go: 'Go to', do: 'To do' }
 /** the address under a project's name, when it says more ("Brooklyn NY" under 119 Park Place) */
 function addressRest(job: Job): string {
   const a = (job.address || '').trim()
@@ -2219,9 +2220,38 @@ function usePinHandover(ref: React.RefObject<HTMLDivElement | null>, key: string
 /** (Dec 8) a part's name — the same for every part of Today (Start with, Talk to, Go to, Do): its sign, its name, how
  *  many, and its one button on the right (Start the calls, the route) */
 export const PART_HEAD = 'z-[6] mt-1.5 flex h-14 items-center gap-3 bg-[var(--list-bg,var(--color-canvas))] px-4 pt-1 max-sm:px-3'
-/** (Dec 8) a line of Today, wide: what (and where, after it) · when · who — the same columns on every line, Start with's
- *  too, so the days are one column straight down */
-export const LINE_COLS = '@2xl:grid-cols-[minmax(0,1fr)_7.5rem_3.5rem] @2xl:gap-x-[1.125rem]'
+/** (Dec 8) a line of Today, wide: what · where · when · who — the same columns on every line, Start with's too, so the
+ *  projects and the days are each one column straight down. What is as wide as the longest words on Today
+ *  (useTitleCol), never more than about half */
+export const LINE_COLS = '@2xl:grid-cols-[minmax(0,min(var(--tcol,24rem),44%))_minmax(0,1fr)_7.5rem_3.5rem] @2xl:gap-x-[1.125rem]'
+/** (Dec 8) how wide what-to-do is on a wide Today: as wide as nearly all the words on it, measured (one much longer
+ *  than the rest goes on two lines, rather than pushing every project far off), so where they are starts right after
+ *  them on every line */
+let measurer: CanvasRenderingContext2D | null = null
+export function useTitleCol(ref: React.RefObject<HTMLElement | null>) {
+  const last = React.useRef('')
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || typeof document === 'undefined') return
+    const titles = Array.from(el.querySelectorAll<HTMLElement>('[data-board-row] [data-row-title],[data-myday-title]'))
+    const key = titles.map((t) => t.textContent || '').join('\n')
+    if (!titles.length || key === last.current) return
+    last.current = key
+    measurer ||= document.createElement('canvas').getContext('2d')
+    if (!measurer) return
+    const widths: number[] = []
+    for (const t of titles) {
+      const cs = getComputedStyle(t)
+      measurer.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+      widths.push(measurer.measureText(t.textContent || '').width)
+    }
+    widths.sort((a, b) => a - b)
+    const most = widths[Math.floor((widths.length - 1) * 0.85)] || 0
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    const w = `${Math.min(34, Math.max(14, Math.ceil(most / rem + 0.5)))}rem`
+    if (el.style.getPropertyValue('--tcol') !== w) el.style.setProperty('--tcol', w)
+  })
+}
 /** (Dec 8) a part's name in words only — no colored sign: one color on Today (ink), red only for what's late */
 export function PartName({ part, label, count, children }: { part: string; label: string; count?: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -2469,10 +2499,12 @@ function MyDay({ lines, urgent = [], me }: { lines: Line[]; /** (Dec 7) what's u
           {picked.map(({ c: p, why }, i) => (
             <button key={p.key} type="button" onClick={() => { touchedList(); s.open(p.open as Parameters<typeof s.open>[0]) }} className={cn('grid min-h-[2.875rem] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5 text-left transition hover:bg-wash/60 max-sm:px-3.5', LINE_COLS, i > 0 && 'border-t border-line-2')} data-myday-pick={p.key}>
               <span className="min-w-0">
-                <span className="block break-words text-[1rem] leading-[1.4] text-ink @2xl:text-[0.96875rem]">{p.title}{p.where && <span className="text-muted"><span className="text-faint" aria-hidden> · </span>{p.where}</span>}</span>
+                <span className="block break-words text-[1rem] leading-[1.4] text-ink @2xl:text-[0.96875rem]"><span data-myday-title>{p.title}</span>{p.where && <span className="text-muted @2xl:hidden"><span className="text-faint" aria-hidden> · </span>{p.where}</span>}</span>
                 {/* why, in the AI's words */}
                 {why && <span className="mt-0.5 flex min-w-0 items-start gap-1.5 text-[0.8125rem] leading-5 text-[#5d5878]" data-myday-ai-why><Sparkles className="mt-[0.1875rem] h-3 w-3 shrink-0 text-[#6b5bd2]" /><span className="min-w-0">{why}</span></span>}
               </span>
+              {/* wide: where it is, in the same column as on every line under it */}
+              <span className="hidden min-w-0 break-words text-[0.9375rem] leading-[1.4] text-muted @2xl:block" data-myday-where>{p.where}</span>
               <span className={cn('justify-self-end whitespace-nowrap text-right text-[0.875rem] font-medium tnum', p.tone === 'bad' ? 'text-bad-600' : 'text-warn-700')} data-myday-why>{p.why}</span>
             </button>
           ))}
@@ -3227,6 +3259,7 @@ export function MyTasksPage() {
   const wide = useWide()
   const split = wide
   const listEl = React.useRef<HTMLDivElement>(null)
+  useTitleCol(listEl)
   const at = React.useRef(0)
   const [picked0, setPicked] = React.useState<string>('')
   const docked = useStore((x) => x.modals.some((m) => m.dock))

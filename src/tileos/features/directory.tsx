@@ -43,19 +43,27 @@ export function DirectoryPage({ first }: { first: string }) {
   return <ClientsPage />
 }
 
-/** Contacts: the four lists of people outside the company, one page — the one you're on underlined in green (the same
- *  tabs as a project's), the others a tap away. A login with only one of them: no tabs */
+/** Contacts: the four lists of people outside the company, one page — (Dec 8) on top, big and plain to see: one bar
+ *  with the four, the one you're on raised in white, the others a tap away. A login with only one of them: no bar */
 function DirTabs({ on }: { on: DirKey }) {
   const s = useStore()
   const nav = roleDef(s.role).nav
   const lists = (['clients', 'designers', 'subs', 'suppliers'] as DirKey[]).filter((k) => nav.includes(k))
   if (lists.length < 2) return null
   return (
-    <div className="no-scrollbar mb-3 flex items-center gap-7 overflow-x-auto border-b border-line max-sm:mb-2.5 max-sm:gap-5" role="tablist" aria-label="Contacts" data-contacts-tabs>
-      {lists.map((k) => (
-        <button key={k} type="button" role="tab" aria-selected={k === on} onClick={() => s.go({ page: k })}
-          className={cn('-mb-px shrink-0 border-b-2 pb-2 pt-0.5 text-[1rem] font-semibold transition-colors', k === on ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink')} data-contacts-tab={k}>{DIR_META[k].label}</button>
-      ))}
+    <div className="mb-4 flex max-sm:mb-3" data-contacts-bar>
+      <div className="inline-flex gap-1 rounded-[0.9375rem] border border-line bg-wash-2 p-1 max-sm:grid max-sm:w-full max-sm:grid-cols-4" role="tablist" aria-label="Contacts" data-contacts-tabs>
+        {lists.map((k) => {
+          const sel = k === on
+          return (
+            <button key={k} type="button" role="tab" aria-selected={sel} onClick={() => s.go({ page: k })}
+              className={cn('inline-flex h-10 min-w-0 items-center justify-center gap-2 rounded-[0.6875rem] px-4 text-[0.96875rem] font-semibold transition max-sm:px-1 max-sm:text-[0.875rem] [&_svg]:h-[1.0625rem] [&_svg]:w-[1.0625rem]', sel ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(28,27,24,.12),0_0_0_1px_rgba(28,27,24,.05)]' : 'text-ink-2 hover:bg-pure/60 hover:text-ink')} data-contacts-tab={k}>
+              <span className={cn('inline-flex max-sm:hidden', sel ? 'text-brand-700' : 'text-muted')} aria-hidden>{DIR_META[k].icon}</span>
+              <span className="truncate">{DIR_META[k].label}</span>
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }

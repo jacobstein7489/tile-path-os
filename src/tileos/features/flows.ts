@@ -1096,10 +1096,10 @@ export function custPOReceived(id: string) {
 }
 
 /* ================= purchase orders ================= */
-export function createPO(jobId: string, o: { supplier: string; lines: { item: string; qty: string }[]; amount: number; what: string; neededBy: string; replaces?: string; tag?: string; addQty?: number }) {
+export function createPO(jobId: string, o: { supplier: string; lines: { item: string; qty: string }[]; amount: number; what: string; neededBy: string; replaces?: string; tag?: string; addQty?: number; /** (Dec 8) why we're ordering (our end only) */ why?: string }) {
   const id = nextPO()
   S().commit((s) => {
-    s.pos.unshift({ id, jobId, supplier: o.supplier, what: o.what, lines: o.lines, amount: o.amount, step: 1, eta: 'Asked for ' + o.neededBy, note: `Sent today · waiting for ${o.supplier} to confirm`, log: [L(me(), `Sent to ${o.supplier}`)] })
+    s.pos.unshift({ id, jobId, supplier: o.supplier, what: o.what, lines: o.lines, amount: o.amount, step: 1, eta: 'Asked for ' + o.neededBy, note: `Sent today · waiting for ${o.supplier} to confirm`, ...(o.why ? { why: o.why } : {}), log: [L(me(), `Sent to ${o.supplier}${o.why ? ` · why: ${o.why}` : ''}`)] })
     closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'order:' + jobId && t.state !== 'done').map((t) => t.id), `${id} sent to ${o.supplier}`)
     if (jobId === '530') {
       s.mats.forEach((m) => {
@@ -1139,7 +1139,7 @@ export function createPO(jobId: string, o: { supplier: string; lines: { item: st
     }
     /* whoever sent it gets the supplier's yes: it waits on their list and is back on their Today tomorrow */
     newTask(s, { jobId, title: `${id} · get ${o.supplier}’s confirmation`, type: 'Materials', owner: me(), for: [s.role], state: 'waiting', waitingOn: o.supplier, followUp: 'Tomorrow', tone: 'warn', where: `${s.jobs[jobId]?.name || ''} · ${o.what}`, action: { label: 'Mark confirmed', kind: 'po:' + id } })
-    addHist(s, jobId, { who: me(), kind: 'material', title: `${id} sent to ${o.supplier} · ${o.what}`, detail: o.lines.map((l) => `${l.qty} ${l.item}`).join(', ') })
+    addHist(s, jobId, { who: me(), kind: 'material', title: `${id} sent to ${o.supplier} · ${o.what}`, detail: `${o.why ? `Why: ${o.why}. ` : ''}${o.lines.map((l) => `${l.qty} ${l.item}`).join(', ')}` })
   }, `${id} sent to ${o.supplier}`, { sub: `Needed on site ${o.neededBy}.`, to: poTo(id, o.supplier) })
   S().close()
   /* the real app: the PO goes to the supplier by email */
@@ -1258,7 +1258,7 @@ export const billsUs = (p?: PO) => !!p && (p.kind !== 'tile' || p.paidBy === 'us
  * order number goes on it), the PO is our call for the delivery. What comes is checked in against it — all of it, or
  * part (how much of each tile), and whatever didn't come stays open on the same PO until it does. */
 export type TilePOLine = { tag: string; name: string; n: number; unit: string; price?: number }
-export function createTilePO(jobId: string, o: { supplier: string; lines: TilePOLine[]; paidBy: 'us' | 'GC' | 'Owner'; storeRef?: string; neededBy: string; memo?: string; /** more of the same tile, on top of what was ordered */ more?: boolean; /** the shortage it reorders */ shortId?: string; /** one of several POs sent together (tile from two stores) — no pop-up, the window stays */ quiet?: boolean; /** what the last one's pop-up says instead */ says?: string; /** the email's words, as reviewed before it went */ mail?: { subject?: string; message?: string } }) {
+export function createTilePO(jobId: string, o: { supplier: string; lines: TilePOLine[]; paidBy: 'us' | 'GC' | 'Owner'; storeRef?: string; neededBy: string; memo?: string; /** (Dec 8) why we're ordering (our end only) */ why?: string; /** more of the same tile, on top of what was ordered */ more?: boolean; /** the shortage it reorders */ shortId?: string; /** one of several POs sent together (tile from two stores) — no pop-up, the window stays */ quiet?: boolean; /** what the last one's pop-up says instead */ says?: string; /** the email's words, as reviewed before it went */ mail?: { subject?: string; message?: string } }) {
   const id = nextPO()
   const us = o.paidBy === 'us'
   const amount = us ? Math.round(o.lines.reduce((n, l) => n + (l.price || 0) * l.n, 0) * 100) / 100 : 0
@@ -1269,11 +1269,11 @@ export function createTilePO(jobId: string, o: { supplier: string; lines: TilePO
   S().commit((s) => {
     const rooms = s.rooms[jobId] || []
     s.pos.unshift({
-      id, jobId, kind: 'tile', paidBy: o.paidBy, ...(ref ? { storeRef: ref } : {}), ...(o.memo?.trim() ? { memo: o.memo.trim() } : {}), ...(o.more ? { more: true } : {}), ...(short ? { shortId: short.id } : {}),
+      id, jobId, kind: 'tile', paidBy: o.paidBy, ...(ref ? { storeRef: ref } : {}), ...(o.memo?.trim() ? { memo: o.memo.trim() } : {}), ...(o.more ? { more: true } : {}), ...(short ? { shortId: short.id } : {}), ...(o.why ? { why: o.why } : {}),
       supplier: o.supplier, what: `${o.more ? 'More tile' : 'Tile'} · ${tags.join(', ')}`, amount, step: 1, date: NOW, eta: 'Asked for ' + o.neededBy,
       note: `Sent today · waiting for ${o.supplier} to confirm`,
       lines: o.lines.map((l) => ({ item: `${l.tag} ${l.name}`.trim(), qty: `${l.n.toLocaleString('en-US')} ${l.unit}`, n: l.n, unit: l.unit, tag: l.tag, got: 0, ...(us && l.price != null ? { price: l.price } : {}) })),
-      log: [L(me(), `Sent to ${o.supplier}${o.more ? ' · more tile. The project came up short' : ''}${ref ? ` · their order ${ref}` : ''}${us ? '' : ' · the client’s tile. Our call for the delivery'}`)],
+      log: [L(me(), `Sent to ${o.supplier}${o.why ? ` · why: ${o.why}` : o.more ? ' · more tile. The project came up short' : ''}${ref ? ` · their order ${ref}` : ''}${us ? '' : ' · the client’s tile. Our call for the delivery'}`)],
     })
     /* the job's tile store, set by its first tile PO — every tile PO and "Order more tile" after goes there */
     const jj = s.jobs[jobId]
@@ -1303,7 +1303,7 @@ export function createTilePO(jobId: string, o: { supplier: string; lines: TilePO
     closeTasks(s, s.tasks.filter((t) => t.jobId === jobId && t.state !== 'done' && tags.some((g) => (t.action?.kind || '').startsWith(`moretile:${g}:`))).map((t) => t.id), `Ordered on ${id}`)
     /* whoever sent it gets the store's yes: it waits on their list and is back on their Today tomorrow */
     newTask(s, { jobId, title: `${id} · get ${o.supplier}’s confirmation`, type: 'Materials', owner: me(), for: [s.role], state: 'waiting', waitingOn: o.supplier, followUp: 'Tomorrow', tone: 'warn', where: `${s.jobs[jobId]?.name || ''} · tile ${tags.join(', ')}`, action: { label: 'Mark confirmed', kind: 'po:' + id } })
-    addHist(s, jobId, { who: me(), kind: 'material', title: `${id} sent to ${o.supplier} · tile ${tags.join(', ')}`, detail: o.lines.map((l) => `${l.tag} ${l.n} ${l.unit}`).join(', ') + (ref ? ` · their order ${ref}` : ''), ref: { t: 'po', id } })
+    addHist(s, jobId, { who: me(), kind: 'material', title: `${id} sent to ${o.supplier} · tile ${tags.join(', ')}`, detail: (o.why ? `Why: ${o.why}. ` : '') + o.lines.map((l) => `${l.tag} ${l.n} ${l.unit}`).join(', ') + (ref ? ` · their order ${ref}` : ''), ref: { t: 'po', id } })
   }, o.quiet ? undefined : o.says || `${id} sent to ${o.supplier}`, o.quiet ? { undo: false } : { sub: `${o.more ? 'More tile' : 'Tile'} ${tags.join(', ')} · needed on site ${o.neededBy}.`, to: poTo(id, o.supplier) })
   if (!o.quiet) S().close()
   if (mailLive()) void emailPO(id, o.mail || {})
@@ -1482,6 +1482,36 @@ export function setPunch(id: string, status: 'open' | 'working' | 'verify' | 've
     }
     addHist(s, p.jobId, { who: me(), kind: 'field', title: `Punch · ${p.text} · ${({ open: 'reopened', working: 'crew working', verify: 'ready to verify', verified: 'verified' } as any)[status]}` })
   }, allChecked ? 'All the touch-ups are checked' : allDone ? 'All done!' : undefined, allChecked || allDone ? { tone: 'done', sub: allDone ? 'The site manager checks them next.' : undefined } : undefined)
+}
+/** (Dec 8) touch-ups he said are done on his list's page (the link sent on WhatsApp): the office's app picks them up
+ *  — once — the same as his Done in the app: What happened says so, and the site manager gets them to check */
+export function linkTicked() {
+  const s0 = S()
+  if (!['owner', 'pm', 'office', 'site'].includes(s0.role)) return
+  const ps = s0.punch.filter((p) => p.byLink && p.status === 'verify' && !p.byLinkSeen)
+  if (!ps.length) return
+  const who = ps[0].byLinkWho || ps[0].owner
+  const name = (who && PEOPLE[who]?.short) || 'The crew'
+  S().commit((s) => {
+    ps.forEach((p0) => {
+      const p = s.punch.find((x) => x.id === p0.id)
+      if (!p) return
+      p.byLinkSeen = true
+      const by = (p.byLinkWho && PEOPLE[p.byLinkWho]?.short) || 'The crew'
+      if (!s.tasks.some((t) => t.jobId === p.jobId && t.state !== 'done' && /check/i.test(t.title) && /touch-?up/i.test(t.title))) {
+        newTask(s, { jobId: p.jobId, title: `Check the touch-ups at ${s.jobs[p.jobId]?.name || 'the project'}`, type: 'Field', owner: 'yakov', for: ['site'], watch: ['owner'], state: 'now', due: 'Tomorrow', tone: 'info', where: `${by} marked “${p.text}” done on his list`, action: { label: 'Check them', kind: 'tab:touchups' } })
+      }
+      addHist(s, p.jobId, { who: p.byLinkWho || p.owner || me(), kind: 'field', title: `Punch · ${p.text} · ${by} marked it done on his list` })
+    })
+  }, ps.length === 1 ? `${name} marked a touch-up done` : `${name} marked ${ps.length} touch-ups done`, { sub: ps.length === 1 ? `“${ps[0].text}” · the site manager checks it next.` : 'From his list. The site manager checks them next.', undo: false, tone: 'done' })
+}
+let linkWatching = false
+/** (Dec 8) watch for touch-ups ticked on an installer's page: when the app opens, and whenever the touch-ups change */
+export function watchLinkTicks() {
+  if (linkWatching) return
+  linkWatching = true
+  let t: ReturnType<typeof setTimeout> | null = setTimeout(() => { t = null; linkTicked() }, 4000)
+  useStore.subscribe((st, prev) => { if (st.punch !== prev.punch && !t) t = setTimeout(() => { t = null; linkTicked() }, 1200) })
 }
 /** every touch-up still open on a list, checked in one tap (the site manager saw them all) — their to-do closes with
  *  them, the same as ticking the last one */

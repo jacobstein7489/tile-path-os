@@ -24,6 +24,7 @@ import { companySteps, FOLLOW_UPS, BEFORE_TILE_OS } from './steps'
 import { tracksFor, TRACKS, type TrackKey } from './tracks'
 import { isOff } from './active'
 import { ProjectPapers } from './papers'
+import { payNeedsOf } from './payready'
 
 const PRICING: Stage[] = ['request', 'estimating', 'proposal', 'followup']
 const BEFORE_START: Stage[] = ['awarded', 'setup', 'verification', 'ready', 'scheduled']
@@ -465,11 +466,40 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
           </div>
         </Line>
       )}
+      {/* (Dec 8) being worked on: what its pay and bills still need to come out of the daily updates with a price */}
+      <PayBillsLine job={job} />
       {/* (Dec 7) its papers: dropped here, each in as what it is — the estimate and the tile paperwork read by themselves */}
       <Line label="Papers" hint="The estimate, the tile paperwork, the plans" top>
         <ProjectPapers job={job} />
       </Line>
     </div>
+  )
+}
+/** (Dec 8) what a project being worked on still needs before its pay and bills come out of the daily updates with a
+ *  price — each with the one thing to do about it (it used to sit on top of Installer pay and Billing) */
+function PayBillsLine({ job }: { job: Job }) {
+  const s = useStore()
+  const needs = payNeedsOf(s, job)
+  if (!needs.length) return null
+  const est = needs.filter((n) => n.k !== 'po')
+  const po = needs.find((n) => n.k === 'po')
+  return (
+    <Line label="Pay and bills" warn hint="So the daily updates come out with a price" top>
+      <div className="flex min-w-0 flex-col gap-2 sm:pt-2" data-catchup-paybills={needs.map((n) => n.k).join(',')}>
+        {est.length > 0 && (
+          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[0.875rem]">
+            <span className="font-medium text-warn-700">{est.map((n) => n.what).join(' · ')}</span>
+            <span className="text-muted">Drop its estimate in Papers, below</span>
+          </div>
+        )}
+        {po && (
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.875rem]">
+            <span className="font-medium text-warn-700">{po.what}</span>
+            <Button size="sm" onClick={() => s.open(po.open as Parameters<typeof s.open>[0])} data-catchup-make-po>{po.fix}</Button>
+          </div>
+        )}
+      </div>
+    </Line>
   )
 }
 /** (Dec 8) where a running project is up to, room by room: All done in one tap, or open a room and tick its walls and

@@ -18,7 +18,7 @@ import { confirmPO, receivePO, followUpPO, poNext, createPO, matBy, billsUs, can
 import { mailLive, emailPO, emailIPO, cancelWords, emailCancel, supplierEmails } from './mailout'
 import { POFollowUp } from './pofollow'
 import { InstallerAnswer } from './stepwin'
-import { sendDraftIPO, pickInstaller, materialsFromEstimate, bookInstaller, draftIPOLines, setIPOLines } from './flows2'
+import { sendDraftIPO, pickInstaller, materialsFromEstimate, bookInstaller, draftIPOLines, setIPOLines, deleteIPO } from './flows2'
 import { takeoff, qtyLabel, methodOf } from './takeoff'
 import { METHODS } from '@/tileos/data/takeoff'
 import { crewFree } from './upcoming'
@@ -29,6 +29,7 @@ import { WinHead, WinLine, toneCls, WIN_ROUND } from './winhead'
 import { ItemThumb } from './items'
 import { FormHead, FormRow, ProjectField, DAY_OPTIONS, byDay } from './formkit'
 import { CalcHow } from './calc'
+import { WhyPick, whyOk, whyWords, ordersBefore, type Why } from './orderwhy'
 import { PAY_WEEKS, PAY_STATE, PAID_EARLIER, payRow } from './pay'
 import { shiftText, TODAY, isoFromLabel } from '@/tileos/lib/today'
 import { useSort, sortRows, type SortCol } from '@/tileos/components/ui/sort'
@@ -251,6 +252,7 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
         {p.eta && !cancelled && p.step < 3 && <WinLine k="when" label="Coming"><span className={cn('text-[0.9375rem]', p.late ? 'font-medium text-bad-600' : 'text-ink')}>{p.eta}</span></WinLine>}
         <WinLine k="money" label="Total">{bills ? <b className="text-[0.9375rem] font-semibold tnum text-ink" data-po-total>{fmtMoney(p.amount)}</b> : <span className="text-[0.9375rem] text-muted">No prices. The client’s tile</span>}</WinLine>
         {p.storeRef && <WinLine k="ref" label="Their order"><span className="text-[0.9375rem] font-medium text-ink">{p.storeRef}</span></WinLine>}
+        {p.why && <WinLine k="why" label="Why"><span className="text-[0.9375rem] text-ink" data-po-why>{p.why}</span></WinLine>}
         {p.step >= 1 && !cancelled && (
           <WinLine k="mail" label="Email">
             {mailLive() ? <MailedLine mailed={p.mailed} who={p.supplier} onSend={() => emailPO(p.id)} />
@@ -552,23 +554,20 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const ratio = poRatio(s, { jobId: p.jobId, lines, changes: p.changes })
   const total = ratio.total
   const name = PEOPLE[p.crew].name
-  const at = { Draft: 0, Sent: 1, Accepted: 2, Rejected: 2 }[p.status]
-  const steps = [
-    { key: 'draft', label: 'Created', state: (at > 0 ? 'done' : 'current') as any, sub: p.log[0]?.date || 'From scope' },
-    { key: 'sent', label: `Sent to ${PEOPLE[p.crew].short}`, state: (at > 1 ? 'done' : at === 1 ? 'current' : 'future') as any, sub: at >= 1 ? p.log.find((l) => /sent/i.test(l.text))?.date : undefined },
-    { key: 'answer', label: p.status === 'Rejected' ? 'Turned down' : 'Accepted', state: (p.status === 'Rejected' ? 'blocked' : p.status === 'Accepted' ? 'current' : 'future') as any, sub: at === 2 ? p.date : undefined },
-  ]
-  /* the same top as every window: the installer, where it stands, what we pay him */
+  /* the same top as every window: the installer, where it stands, what we pay him. (Dec 8) Where it stands is said once,
+     in Status — no steps drawn over the lines too. Its ··· has Delete this PO */
   const header = (
     <WinHead
       kind={{ icon: <HardHat />, label: 'Installer PO' }}
+      remove={() => deleteIPO(p.id)}
+      removeLabel="Delete this PO"
       place={job?.name || 'Company'}
       onPlace={job ? () => s.open({ t: 'job', id: p.jobId }) : undefined}
       title={`${p.id}${p.rev ? ` · rev ${p.rev}` : ''} · ${name}`}
       sub={job?.address && job.address !== job.name ? job.address : undefined}
       attrs={{ 'data-ipo-win': p.id }}
       lines={<>
-        <WinLine k="crew" label="Installer"><span className="inline-flex min-w-0 items-center gap-2 text-[0.9375rem] font-medium text-ink"><Avatar who={p.crew} size={24} />{name}</span></WinLine>
+        {/* (Dec 8) who he is is in its name (IPO-119 · Philip): not said again */}
         <WinLine k="status" label="Status"><span className={cn('min-w-0 text-[0.9375rem]', toneCls(p.status === 'Accepted' ? 'ok' : p.status === 'Rejected' ? 'late' : p.status === 'Sent' ? 'warn' : 'quiet'))} data-ipo-status>{p.status === 'Accepted' ? `Accepted ${p.date || ''}`.trim() : p.status === 'Sent' ? `Sent · waiting for ${PEOPLE[p.crew].short}’s yes` : p.status === 'Rejected' ? `Turned down${p.reason ? ` · ${p.reason.toLowerCase()}` : ''}` : 'Draft, not sent yet'}</span></WinLine>
         <WinLine k="money" label="What we pay"><span className="text-[0.9375rem]"><b className="font-semibold tnum text-ink" data-ipo-total>{fmtMoney(total)}</b>{smp(' · sample amounts') ? <span className="text-muted">{smp(' · sample amounts')}</span> : null}</span></WinLine>
         {p.status !== 'Draft' && mailLive() && <WinLine k="mail" label="Email"><MailedLine mailed={p.mailed} who={PEOPLE[p.crew].short} onSend={() => emailIPO(p.id)} /></WinLine>}
@@ -601,27 +600,16 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
           {job && <InstallerAnswer ipo={p} job={job} />}
         </>
       )}
-      {!draft && p.status === 'Accepted' && (
-        <>
-          <span className="text-[0.84375rem] text-ok-700">Accepted {p.date} · the installer is confirmed.</span>
-          <Button className="ml-auto" icon={<FilePen />} onClick={() => setDraft(p.lines.map((l) => ({ ...l })))}>Revise the PO</Button>
-        </>
-      )}
-      {p.status === 'Rejected' && (
-        <>
-          <span className="text-[0.84375rem] text-bad-700">Turned down{p.reason ? ` · ${p.reason.toLowerCase()}` : ''}.</span>
-          <Button className="ml-auto" variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId })}>Pick another installer</Button>
-        </>
-      )}
+      {/* (Dec 8) where it stands is said once, in Status — not again next to its button */}
+      {!draft && p.status === 'Accepted' && <Button className="ml-auto" icon={<FilePen />} onClick={() => setDraft(p.lines.map((l) => ({ ...l })))}>Revise the PO</Button>}
+      {p.status === 'Rejected' && <Button className="ml-auto" variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId })}>Pick another installer</Button>}
     </>
   )
   return (
     <Modal level={level} size="lg" onClose={s.close} inlineClose header={header} footer={footer} title={p.id} bodyClass="px-6 pb-5 pt-2 max-sm:px-4">
-      <Path className="mb-6" steps={steps} />
       <IPOSheet p={p} lines={lines} editing={editing} ratio={ratio} onChange={setLines} />
       <IPOPay p={p} total={total} />
-      <div className="mt-6 text-[0.8125rem] font-medium text-muted">Activity</div>
-      <div className="-mx-2 mt-1">{[...p.log].reverse().map((l, i) => <ActivityRow key={i} compact jobId={p.jobId} e={{ date: l.date, who: l.who, kind: 'schedule', title: l.text, ref: { t: 'ipo', id: p.id } }} />)}</div>
+      <IPOHistory p={p} />
     </Modal>
   )
 }
@@ -633,6 +621,8 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
  * draft (or being changed) the work, quantity, rate and lump sums are typed right in the line. On a phone each line
  * stacks: the work, then the numbers, then what we sell it for and the share. */
 const IPO_GRID = 'grid grid-cols-[minmax(0,1fr)_5.25rem_5.25rem_6.25rem_6.75rem_3.75rem_2rem] items-center gap-x-2 max-sm:grid-cols-[1fr_1fr_1fr_2rem]'
+/** (Dec 8) no estimate to set it against: just his lines — the work, how much, his rate, what we pay him */
+const IPO_GRID_PLAIN = 'grid grid-cols-[minmax(0,1fr)_5.25rem_5.25rem_6.25rem_2rem] items-center gap-x-2 max-sm:grid-cols-[1fr_1fr_1fr_2rem]'
 function IPOSheet({ p, lines, editing, ratio, onChange }: { p: IPO; lines: IPOLine[]; editing: boolean; ratio: Ratio; onChange: (ls: IPOLine[]) => void }) {
   const s = useStore()
   const set = (i: number, patch: Partial<IPOLine>) => {
@@ -657,6 +647,9 @@ function IPOSheet({ p, lines, editing, ratio, onChange }: { p: IPO; lines: IPOLi
     return { c, sold, pct: sold ? Math.round((c.amount / sold) * 100) : undefined }
   })
   const tone = !ratio.sold ? 'neutral' : ratio.over ? 'bad' : ratio.pct > ratio.line - 5 ? 'warn' : 'ok'
+  /* (Dec 8) with no estimate yet there's nothing to set it against: no box saying so, no empty columns */
+  const est = !!ratio.sold
+  const G = est ? IPO_GRID : IPO_GRID_PLAIN
   const phoneSub = (sold?: number | null, pct?: number) => (sold ? <span className="col-span-4 text-[0.75rem] text-muted sm:hidden">We sell it for {fmtMoney(sold)}{pct != null ? <> · <span className={pct > ratio.line ? 'font-semibold text-bad-600' : ''}>{pct}%</span></> : null}</span> : null)
   return (
     <div data-ipo-sheet>
@@ -673,15 +666,15 @@ function IPOSheet({ p, lines, editing, ratio, onChange }: { p: IPO; lines: IPOLi
               <span className="absolute -bottom-1 -top-1 w-[0.1875rem] rounded-full bg-ink" style={{ left: `calc(${ratio.line}% - 0.09375rem)` }} title={`The line: ${ratio.line}% of the estimate`} />
             </div>
           </div>
-        ) : <div className="rounded-xl border border-line px-4 py-3 text-[0.84375rem] text-muted">No estimate to compare his PO with yet.</div>}
-        <div className={cn(IPO_GRID, 'mt-4 border-b border-line pb-2 text-[0.75rem] font-medium text-muted max-sm:hidden')}>
-          <span>Work</span><span className="text-right">Qty</span><span className="text-right">His rate</span><span className="text-right">His PO</span><span className="text-right">We sell it for</span><span className="text-right">Share</span><span />
+        ) : null}
+        <div className={cn(G, est && 'mt-4', 'border-b border-line pb-2 text-[0.75rem] font-medium text-muted max-sm:hidden')}>
+          <span>Work</span><span className="text-right">Qty</span><span className="text-right">His rate</span><span className="text-right">His PO</span>{est && <><span className="text-right">We sell it for</span><span className="text-right">Share</span></>}<span />
         </div>
       </div>
       {lines.map((l, i) => {
         const r = ratio.lines[i]
         return (
-          <div key={i} className={cn(IPO_GRID, 'min-h-[3rem] border-b border-line-2 py-2 max-sm:gap-y-1.5')} data-ipo-row={i}>
+          <div key={i} className={cn(G, 'min-h-[3rem] border-b border-line-2 py-2 max-sm:gap-y-1.5')} data-ipo-row={i}>
             <span className="min-w-0 max-sm:col-span-3">
               {editing ? <NumField text value={l.item} onSave={(v) => set(i, { item: String(v) || l.item })} className="w-full text-left" label="Work" /> : <span className="block truncate text-[0.875rem] text-ink">{l.item}</span>}
             </span>
@@ -698,8 +691,8 @@ function IPOSheet({ p, lines, editing, ratio, onChange }: { p: IPO; lines: IPOLi
                 <span className="text-right text-[0.875rem] font-semibold tnum text-ink max-sm:row-start-2">{fmtMoney(l.amount)}</span>
               </>
             )}
-            {money(r?.sold, 'text-ink-2', 'max-sm:hidden')}
-            {share(r?.pct, 'max-sm:hidden')}
+            {est && money(r?.sold, 'text-ink-2', 'max-sm:hidden')}
+            {est && share(r?.pct, 'max-sm:hidden')}
             {editing ? (
               <button aria-label="Take the line off" onClick={() => onChange(lines.filter((_, j) => j !== i))} className="inline-flex h-8 w-8 items-center justify-center justify-self-end rounded-md text-faint hover:bg-wash-2 hover:text-bad-600 max-sm:col-start-4 max-sm:row-start-1"><Trash2 className="h-4 w-4" /></button>
             ) : <span className="max-sm:hidden" />}
@@ -709,37 +702,52 @@ function IPOSheet({ p, lines, editing, ratio, onChange }: { p: IPO; lines: IPOLi
       })}
       {editing && <button onClick={() => onChange([...lines, { item: 'Extra work', qty: 'Lump sum', amount: 0 }])} className="mt-2 inline-flex items-center gap-1.5 rounded-md px-1 py-1.5 text-[0.8125rem] font-semibold text-brand-600 hover:underline"><Plus className="h-4 w-4" />Add a line</button>}
       {cos.map(({ c, sold, pct }) => (
-        <div key={c.co} className={cn(IPO_GRID, 'min-h-[3rem] border-b border-line-2 py-2 max-sm:gap-y-1')} data-ipo-co={c.co}>
+        <div key={c.co} className={cn(G, 'min-h-[3rem] border-b border-line-2 py-2 max-sm:gap-y-1')} data-ipo-co={c.co}>
           <span className="min-w-0 max-sm:col-span-4"><span className="block truncate text-[0.875rem] text-ink">{c.co} · {c.text}</span>{c.status === 'pending' && <span className="block text-[0.75rem] text-muted">Waiting for the client’s yes, not counted yet</span>}</span>
           <span className="text-right text-[0.875rem] tnum text-ink-2 max-sm:text-left">{c.qty}</span>
           <span />
           <span className={cn('text-right text-[0.875rem] tnum', c.status === 'pending' ? 'text-muted' : 'font-semibold text-ink')}>{fmtMoney(c.amount)}</span>
-          {money(sold, 'text-ink-2', 'max-sm:hidden')}
-          {share(pct, 'max-sm:hidden')}
+          {est && money(sold, 'text-ink-2', 'max-sm:hidden')}
+          {est && share(pct, 'max-sm:hidden')}
           <span className="max-sm:hidden" />
-          {phoneSub(sold, pct)}
+          {est && phoneSub(sold, pct)}
         </div>
       ))}
-      {rest > 0 && (
-        <div className={cn(IPO_GRID, 'min-h-[3rem] border-b border-line-2 py-2')} data-ipo-rest>
+      {est && rest > 0 && (
+        <div className={cn(G, 'min-h-[3rem] border-b border-line-2 py-2')} data-ipo-rest>
           <span className="min-w-0 max-sm:col-span-3"><span className="block truncate text-[0.875rem] text-muted">The rest of the estimate</span><span className="block truncate text-[0.75rem] text-faint">Materials and the general lines, not his work</span></span>
           <span className="max-sm:hidden" /><span className="max-sm:hidden" /><span className="max-sm:hidden" />
           {money(rest, 'text-muted', 'max-sm:col-start-4 max-sm:row-start-1')}
           <span className="max-sm:hidden" /><span className="max-sm:hidden" />
         </div>
       )}
-      <div className={cn(IPO_GRID, 'min-h-[3rem] py-2.5 text-[0.9375rem] font-semibold')} data-ipo-total>
+      <div className={cn(G, 'min-h-[3rem] py-2.5 text-[0.9375rem] font-semibold')} data-ipo-total>
         <span className="text-ink max-sm:col-span-2">Total</span>
         <span className="max-sm:hidden" /><span className="max-sm:hidden" />
         <span className="text-right tnum text-ink max-sm:col-span-2">{fmtMoney(ratio.total)}</span>
-        <span className="text-right tnum text-ink-2 max-sm:hidden">{ratio.sold ? fmtMoney(ratio.sold) : ''}</span>
-        <span className={cn('text-right tnum max-sm:hidden', tone === 'bad' ? 'text-bad-600' : 'text-ink')}>{ratio.sold ? `${ratio.pct}%` : ''}</span>
+        {est && <span className="text-right tnum text-ink-2 max-sm:hidden">{fmtMoney(ratio.sold)}</span>}
+        {est && <span className={cn('text-right tnum max-sm:hidden', tone === 'bad' ? 'text-bad-600' : 'text-ink')}>{`${ratio.pct}%`}</span>}
         <span className="max-sm:hidden" />
         {ratio.sold ? <span className="col-span-4 text-[0.75rem] font-normal text-muted sm:hidden">We sell it for {fmtMoney(ratio.sold)} · <span className={tone === 'bad' ? 'font-semibold text-bad-600' : ''}>{ratio.pct}%</span></span> : null}
       </div>
     </div>
   )
 }
+/** (Dec 8) what happened with it, newest first — the last few, the rest a tap away */
+function IPOHistory({ p }: { p: IPO }) {
+  const [all, setAll] = React.useState(false)
+  const log = [...p.log].reverse()
+  if (!log.length) return null
+  const shown = all ? log : log.slice(0, 3)
+  return (
+    <div className="mt-6" data-ipo-history={log.length}>
+      <div className="text-[0.8125rem] font-medium text-muted">History</div>
+      <div className="-mx-2 mt-1">{shown.map((l, i) => <ActivityRow key={i} compact jobId={p.jobId} e={{ date: l.date, who: l.who, kind: 'schedule', title: l.text, ref: { t: 'ipo', id: p.id } }} />)}</div>
+      {log.length > shown.length && <button type="button" onClick={() => setAll(true)} className="mt-1 text-[0.8125rem] font-semibold text-brand-700 hover:underline" data-ipo-history-all>Show all {log.length}</button>}
+    </div>
+  )
+}
+
 /** a number (or a few words) that saves when you leave the box */
 function NumField({ value, onSave, money, text, label, className }: { value: number | string; onSave: (v: number | string) => void; money?: boolean; text?: boolean; label: string; className?: string }) {
   const [v, setV] = React.useState(String(value))
@@ -824,6 +832,10 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, level }:
   }
   const [lines, setLines] = React.useState<DraftLine[]>(fromPrefill)
   const [needed, setNeeded] = React.useState('Thu')
+  /* (Dec 8) why we're ordering: the job's first order says so by itself (the short tile: ran short); another order
+     waits for it */
+  const [whyPicked, setWhy] = React.useState<Why | null>(null)
+  const why = whyPicked ?? (prefill?.addQty ? { key: 'short', note: '' } : job && !prefill?.replaces && ordersBefore(s.pos, job, false) === 0 ? { key: 'first', note: '' } : null)
   const total = lines.reduce((n, l) => n + l.n * l.price, 0)
   const j = s.jobs[job]
   const send = () => {
@@ -833,7 +845,7 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, level }:
     })
     const ids = lines.map((l) => l.itemId)
     const what = prefill?.what || (ids.some((i) => i === 'm-sand' || i === 'm-portland') ? 'Floor prep' : ids.some((i) => i === 'm-board' || i === 'm-wp') ? 'Board and waterproofing' : ids.every((i) => /jolly|trim|edge/.test(i)) ? 'Metal edges' : 'Materials')
-    createPO(job, { supplier: vendor, lines: ls, amount: Math.round(total), what, neededBy: needed, replaces: prefill?.replaces, tag: prefill?.tag, addQty: prefill?.addQty })
+    createPO(job, { supplier: vendor, lines: ls, amount: Math.round(total), what, neededBy: needed, replaces: prefill?.replaces, tag: prefill?.tag, addQty: prefill?.addQty, why: whyWords(why) || undefined })
   }
   /* the supplier: one dropdown, with what each one has for this project */
   const pickVendor2 = (v: string) => {
@@ -864,7 +876,8 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, level }:
         <>
           <span className="text-[0.84375rem] text-muted">{lines.length} lines · <span className="font-medium text-ink">{fmtMoney(total)}</span>{smp(' · sample amounts')}</span>
           <Button className="ml-auto" icon={<Mail />} disabled={!job || !lines.length} onClick={() => s.open({ t: 'email', what: { kind: 'po', draft: { jobId: job, supplier: vendor, lines, neededBy: needed } } })}>What {vendor} gets</Button>
-          <Button variant="primary" icon={<Send />} disabled={!job || !lines.length} onClick={send}>Send PO to {vendor}</Button>
+          {job && lines.length > 0 && !whyOk(why) && <span className="text-[0.84375rem] font-medium text-warn-700" data-order-why-missing>Say why first</span>}
+          <Button variant="primary" icon={<Send />} disabled={!job || !lines.length || !whyOk(why)} onClick={send} data-send-po>Send PO to {vendor}</Button>
         </>
       }
     >
@@ -874,6 +887,10 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, level }:
           <ProjectField value={job} onChange={setJob} keep={(x) => !['request', 'estimating', 'proposal', 'followup'].includes(x.stage)} autoFocus />
         </FormRow>
       )}
+      {/* (Dec 8) why we're ordering — on our end only */}
+      <FormRow label="Why we’re ordering" hint="Kept with the order on our end. The supplier doesn’t see it">
+        <WhyPick value={why} onChange={setWhy} />
+      </FormRow>
       <FormRow label="Supplier" hint={j ? <span className="inline-flex items-center gap-1.5"><Truck className="h-3.5 w-3.5" />Delivered to {j.address}</span> : undefined}>
         <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-2 max-sm:grid-cols-1">
           <SearchSelect label="Supplier" value={vendor} onChange={pickVendor2} search={vendors.length > 8} width={340} options={vendors.map((v) => ({ key: v, label: v, hint: vendorHint(v) }))} />

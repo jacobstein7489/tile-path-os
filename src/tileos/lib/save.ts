@@ -62,7 +62,8 @@ export const REAL: {
   /** the company's file storage: keep a file with a project, and a link to open it */
   files?: { put: (jobId: string, id: string, file: Blob, name: string) => Promise<string>; url: (path: string) => Promise<string>; remove: (path: string) => Promise<void> }
   /** (Dec 8) the link to an installer's touch-ups page, with their photos and videos (no sign-in: the link is the key) */
-  listLink?: (who: string) => Promise<string | null>
+  /** (Dec 8) his list's page: the link, and the list as it's sent (the page shows it) */
+  listLink?: (who: string, list?: import('@/lib/listtypes').SentList) => Promise<string | null>
   /** (Dec 8) Google Maps (the real app, once its key is in): suggestions for an address as it's typed */
   places?: { suggest: (q: string) => Promise<{ ok: true; list: { id: string; text: string; main: string; sub: string }[] } | { ok: false; why: string; detail?: string }> }
   /** QuickBooks (the real app): is it connected, connect it (the admin), and every invoice and payment — the server
