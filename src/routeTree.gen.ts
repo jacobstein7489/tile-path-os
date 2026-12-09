@@ -14,6 +14,7 @@ import { Route as ApiRemindRouteImport } from './routes/api/remind'
 import { Route as ApiTalkRouteImport } from './routes/api/talk'
 import { Route as LTokenRouteImport } from './routes/l/$token'
 import { Route as ApiQuickbooksCallbackRouteImport } from './routes/api/quickbooks/callback'
+import { Route as ApiQuickbooksStartRouteImport } from './routes/api/quickbooks/start'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,6 +41,11 @@ const ApiQuickbooksCallbackRoute = ApiQuickbooksCallbackRouteImport.update({
   path: '/api/quickbooks/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiQuickbooksStartRoute = ApiQuickbooksStartRouteImport.update({
+  id: '/api/quickbooks/start',
+  path: '/api/quickbooks/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -47,6 +53,7 @@ export interface FileRoutesByFullPath {
   '/api/talk': typeof ApiTalkRoute
   '/l/$token': typeof LTokenRoute
   '/api/quickbooks/callback': typeof ApiQuickbooksCallbackRoute
+  '/api/quickbooks/start': typeof ApiQuickbooksStartRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -54,6 +61,7 @@ export interface FileRoutesByTo {
   '/api/talk': typeof ApiTalkRoute
   '/l/$token': typeof LTokenRoute
   '/api/quickbooks/callback': typeof ApiQuickbooksCallbackRoute
+  '/api/quickbooks/start': typeof ApiQuickbooksStartRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,14 +70,25 @@ export interface FileRoutesById {
   '/api/talk': typeof ApiTalkRoute
   '/l/$token': typeof LTokenRoute
   '/api/quickbooks/callback': typeof ApiQuickbooksCallbackRoute
+  '/api/quickbooks/start': typeof ApiQuickbooksStartRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/api/remind' | '/api/talk' | '/l/$token' | '/api/quickbooks/callback'
+    | '/'
+    | '/api/remind'
+    | '/api/talk'
+    | '/l/$token'
+    | '/api/quickbooks/callback'
+    | '/api/quickbooks/start'
   fileRoutesByTo: FileRoutesByTo
   to:
-    '/' | '/api/remind' | '/api/talk' | '/l/$token' | '/api/quickbooks/callback'
+    | '/'
+    | '/api/remind'
+    | '/api/talk'
+    | '/l/$token'
+    | '/api/quickbooks/callback'
+    | '/api/quickbooks/start'
   id:
     | '__root__'
     | '/'
@@ -77,6 +96,7 @@ export interface FileRouteTypes {
     | '/api/talk'
     | '/l/$token'
     | '/api/quickbooks/callback'
+    | '/api/quickbooks/start'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -85,6 +105,7 @@ export interface RootRouteChildren {
   ApiTalkRoute: typeof ApiTalkRoute
   LTokenRoute: typeof LTokenRoute
   ApiQuickbooksCallbackRoute: typeof ApiQuickbooksCallbackRoute
+  ApiQuickbooksStartRoute: typeof ApiQuickbooksStartRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -124,6 +145,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiQuickbooksCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/quickbooks/start': {
+      id: '/api/quickbooks/start'
+      path: '/api/quickbooks/start'
+      fullPath: '/api/quickbooks/start'
+      preLoaderRoute: typeof ApiQuickbooksStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -133,6 +161,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTalkRoute: ApiTalkRoute,
   LTokenRoute: LTokenRoute,
   ApiQuickbooksCallbackRoute: ApiQuickbooksCallbackRoute,
+  ApiQuickbooksStartRoute: ApiQuickbooksStartRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

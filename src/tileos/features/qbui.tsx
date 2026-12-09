@@ -1,7 +1,7 @@
 /* QuickBooks and email on the screens (the real app): where a bill stands in QuickBooks, the Settings → Connections
  * cards, and the line on top of Billing. The preview and the sample projects keep their sample look. */
 import * as React from 'react'
-import { BookOpen, Mail, RefreshCw, ExternalLink, Send, MoreHorizontal, Calendar, MessageCircle, FolderOpen, ChevronDown } from 'lucide-react'
+import { BookOpen, Mail, RefreshCw, ExternalLink, Send, MoreHorizontal, Calendar, MessageCircle, FolderOpen, ChevronDown, Copy } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { REAL, appUrl, PUBLISHED } from '@/tileos/lib/save'
 import { showPop } from '@/tileos/lib/pop'
@@ -11,7 +11,8 @@ import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
 import { fmtMoney } from '@/tileos/data/model'
 import type { MoneyItem } from '@/tileos/data/work'
-import { useQb, pushBill, emailBill, retryUnsent, syncQb, connectQb, disconnectQb, refreshQb, invoicedYet, billTo } from './qbsync'
+import { useQb, pushBill, emailBill, retryUnsent, syncQb, connectQb, disconnectQb, refreshQb, invoicedYet, billTo, qbAdminLink, qbLinkWords } from './qbsync'
+import { openWhatsApp, copyText } from '@/tileos/lib/share'
 
 const ago = (t?: number | string) => {
   if (!t) return ''
@@ -154,6 +155,17 @@ export function QbConnectCard() {
   const [items, setItems] = React.useState<{ id: string; name: string }[] | null>(null)
   const [itemsErr, setItemsErr] = React.useState('')
   React.useEffect(() => { void refreshQb() }, [])
+  /* (Dec 9) a link out to the QuickBooks admin: a look every 10 seconds while it's on screen, so Connected shows the
+     moment they're done — and says so */
+  const waiting = !!qb.link && !qb.connected
+  const wasWaiting = React.useRef(false)
+  React.useEffect(() => {
+    if (waiting) wasWaiting.current = true
+    else if (wasWaiting.current && qb.connected) { wasWaiting.current = false; showPop({ title: 'QuickBooks is connected', sub: `${qb.company || 'Your company'} is connected. Every invoice made here goes there now.` }) }
+    if (!waiting) return
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void refreshQb() }, 10_000)
+    return () => clearInterval(t)
+  }, [waiting, qb.connected, qb.company])
   React.useEffect(() => {
     if (!qb.connected || items || !REAL.qb) return
     void REAL.qb.items().then((r) => (r.ok ? setItems(r.items) : setItemsErr(r.detail || 'Couldn’t read the products from QuickBooks'))).catch(() => setItemsErr('Couldn’t reach QuickBooks'))
@@ -179,7 +191,27 @@ export function QbConnectCard() {
         <p className="text-[0.84375rem] leading-relaxed text-ink-2">Connect once with the QuickBooks admin’s sign-in. You pick the company and click Connect there, and you’re back here.</p>
         {REAL.admin ? (
           onPublished ? (
-            <Button variant="primary" className="self-start" icon={<BookOpen className="h-4 w-4" />} disabled={!!busy} onClick={() => run('connect', connectQb)} data-qb-connect>{busy === 'connect' ? 'Opening QuickBooks…' : 'Connect QuickBooks'}</Button>
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                {/* the link out: sending it is the next thing, so it's the one in blue */}
+                <Button variant={qb.link ? undefined : 'primary'} icon={<BookOpen className="h-4 w-4" />} disabled={!!busy} onClick={() => run('connect', connectQb)} data-qb-connect>{busy === 'connect' ? 'Opening QuickBooks…' : 'Connect QuickBooks'}</Button>
+                {!qb.link && <Button variant="ghost" icon={<Send className="h-4 w-4" />} disabled={!!busy} onClick={() => run('link', qbAdminLink)} data-qb-link-make>{busy === 'link' ? 'Making the link…' : 'Send a link to the QuickBooks admin'}</Button>}
+              </div>
+              {qb.link ? (
+                <div className="flex flex-col gap-2.5 rounded-xl border border-line bg-wash px-4 py-3" data-qb-link>
+                  <span className="text-[0.84375rem] leading-relaxed text-ink-2">
+                    <b className="font-semibold text-ink">A link for the QuickBooks admin.</b> They open it, sign in with their own QuickBooks login, pick Cobblestone and click Connect. It shows Connected here right after.
+                    {qb.linkUntil ? <span className="text-muted"> Works once, until {new Date(qb.linkUntil).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.</span> : null}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="primary" icon={<MessageCircle className="h-3.5 w-3.5" />} onClick={() => openWhatsApp(qbLinkWords(qb.link!))} data-qb-link-wa>Send on WhatsApp</Button>
+                    <Button size="sm" icon={<Copy className="h-3.5 w-3.5" />} onClick={() => void copyText(qbLinkWords(qb.link!))} data-qb-link-copy>Copy the message</Button>
+                  </div>
+                </div>
+              ) : (
+                <span className="text-[0.78125rem] text-muted">Only a QuickBooks admin can connect it. If that’s someone else, send them the link.</span>
+              )}
+            </>
           ) : (
             <>
               <Button variant="primary" className="self-start" icon={<ExternalLink className="h-4 w-4" />} onClick={() => window.open(`${PUBLISHED}/#/settings/qb/connections`, '_blank')}>Open the published app to connect</Button>

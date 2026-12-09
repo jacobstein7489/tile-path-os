@@ -2,7 +2,7 @@ import * as React from 'react'
 import { ShortNames } from './features/shortnames'
 import { cn } from '@/tileos/lib/utils'
 import { CenterPop, showPop } from '@/tileos/lib/pop'
-import { justUpdated } from '@/tileos/lib/device'
+import { justUpdated, freshSame } from '@/tileos/lib/device'
 import { BUILT } from '@/tileos/lib/version'
 import { useStore, homeOf, meOf, type Page } from '@/tileos/store'
 import { ROLES, PEOPLE } from '@/tileos/data/model'
@@ -309,7 +309,11 @@ export default function App() {
   /* the first screen is on: how long opening took is kept (the account menu shows it) */
   React.useEffect(() => { requestAnimationFrame(() => requestAnimationFrame(markScreen)) }, [])
   /* it just moved to a newer version by itself (lib/device): it says so, once */
-  React.useEffect(() => { if (justUpdated()) setTimeout(() => showPop({ title: 'Updated to the newest version', sub: `Version ${BUILT}` }), 400) }, [])
+  React.useEffect(() => {
+    if (justUpdated()) setTimeout(() => showPop({ title: 'Updated to the newest version', sub: `Version ${BUILT}` }), 400)
+    /* (Dec 9) Get the latest version came back on the same one: it was already the newest */
+    else if (freshSame()) setTimeout(() => showPop({ title: 'You have the newest version', sub: `Version ${BUILT}` }), 400)
+  }, [])
   /* (Dec 8) touch-ups an installer ticked on his list's page (the link sent on WhatsApp): the office's app picks them up */
   React.useEffect(() => { void import('@/tileos/features/flows').then((m) => m.watchLinkTicks()).catch(() => { /* the next open */ }) }, [])
   /* (Dec 8) a project whose installer was picked while its crew still said the one before: put right, once */

@@ -13,6 +13,7 @@ import type { RealtimeChannel, User } from '@supabase/supabase-js'
 import { supabase } from '@/integrations/supabase/client'
 import { useStore, DATA_KEYS, freshData, initialData, ensureTiles, ID, signInAs, ME_OF, type Data } from '@/tileos/store'
 import { oneEach, twinsOf, mergeTwins } from '@/tileos/lib/twins'
+import { ownName } from '@/tileos/lib/ownname'
 import { oneJobEach } from '@/tileos/features/joinjobs'
 import { REAL, redate, seedCounters, setSaveStatus, appUrl, OFFLINE_WORDS, PUBLISHED } from '@/tileos/lib/save'
 import { TODAY } from '@/tileos/lib/today'
@@ -340,6 +341,9 @@ function noMadeUpPrices(d: Data): Data | null {
 function onePlace(d: Data, all = true): Data {
   let data: Data | null = null
   let to = new Map<string, string>()
+  /* (Dec 9) the admin's name: Yanky Stein, whatever older copy says otherwise (lib/ownname) — on a full load and on
+     every change that comes in */
+  { const named = ownName(d); if (named) { data = named; d = named } }
   if (all) { const fixed = noMadeUpPrices(d); if (fixed) { data = fixed; d = fixed } }
   /* the same job twice from Asana (its estimate and the job): one project */
   if (all) { try { const one = oneJobEach(d, (REAL.me as any) || 'ys'); if (one) { data = one; d = one } } catch { /* never in the way of the data coming in */ } }
@@ -614,7 +618,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.places = { suggest: (q) => placesSuggest({ data: { q } }), locate: (q, near) => placeLocate({ data: { q, near: near || null } }) }
   /* (Dec 8) an installer's touch-ups page: the published app's address, so it opens on his phone */
   REAL.listLink = async (who, list) => { try { const r = await listLinkFor({ data: { who, list } }); return r.ok ? `${PUBLISHED}/l/${r.token}` : null } catch { return null } }
-  REAL.qb = { status: () => qbStatus(), connect: () => qbConnect(), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }) }
+  REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }) }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }
   /* notifications: this device on or off, and a test */
   REAL.push = { key: () => pushKey(), save: (d) => pushSave({ data: d }), drop: (endpoint) => pushDrop({ data: { endpoint } }), test: () => pushTest() }

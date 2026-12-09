@@ -19,12 +19,12 @@ import { useStore, meOf, NOW, addHist, watchingOf, type Store } from '@/tileos/s
 import { Button, Chip, TextArea } from '@/tileos/components/ui/core'
 import { DatePresets } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
-import { toast } from '@/tileos/lib/pop'
 import { keepFiles } from '@/tileos/lib/files'
 import { PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
 import type { Task } from '@/tileos/data/work'
 import { TODAY, addDays, daysBetween, dayShort, dow, isoFromLabel, labelFromIso, md, workday } from '@/tileos/lib/today'
 import { PhotoButton } from './formkit'
+import { waLink, openWhatsApp, copyText } from '@/tileos/lib/share'
 
 /* ---------------- what it is ---------------- */
 export const isGc = (t: Pick<Task, 'waitingOn'>) => /^(the )?gc$/i.test((t.waitingOn || '').trim())
@@ -144,14 +144,9 @@ export function passOnMessage(s: Pick<Store, 'jobs'>, t: Task, answer: string): 
   return `${j ? `${j.name} · ` : ''}${gcWords(t.title)}\n${answer.trim()}`
 }
 
-/** WhatsApp, open with the message ready — you pick the chat (the GC's group) and send. Its own link: official */
-export const waLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`
-export function openWhatsApp(text: string) {
-  try { window.open(waLink(text), '_blank', 'noopener,noreferrer') } catch { /* a blocked window: Copy is there */ }
-}
-export async function copyText(text: string) {
-  try { await navigator.clipboard.writeText(text); toast('Copied. Paste it where you need it') } catch { toast('Couldn’t copy. Select it and copy') }
-}
+/** WhatsApp, open with the message ready — you pick the chat (the GC's group) and send; and copying words. (Dec 9) They
+ *  live in lib/share now, so any screen can use them; here as before for everything that takes them from here */
+export { waLink, openWhatsApp, copyText }
 
 /* ---------------- what happens ---------------- */
 /** told or reminded the GC: it's off its person's list until the next one */

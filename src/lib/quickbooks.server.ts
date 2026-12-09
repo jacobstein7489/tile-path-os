@@ -128,6 +128,23 @@ export function newState() {
   crypto.getRandomValues(b);
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
+
+/* (Dec 9) Only a QuickBooks admin can connect an app to the company. When the Tile OS admin isn't one, he sends a link
+ * to whoever is: it works for two days, once, and needs no Tile OS sign-in — they sign in to QuickBooks with their own
+ * login, pick the company, click Connect, and a page says it's done. Its one-time word starts with "l" */
+export const LINK = "l";
+export const LINK_MS = 2 * 86400_000;
+export const isLink = (state: string) => state.startsWith(LINK);
+/** the start of the link: this one-time word, still good (the one kept, not past its day) */
+export const stateGood = (c: Pick<Conn, "state" | "state_expires"> | null, state: string) => !!state && !!c?.state && c.state === state && !!c.state_expires && Date.parse(c.state_expires) > Date.now();
+const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] as string);
+/** a small page of its own, for someone who isn't signed in to Tile OS (the one who opened the link) */
+export function qbPage(title: string, text: string, status = 200, good = false) {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Tile OS</title><meta name="robots" content="noindex">
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f6f3ee;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1c1b18;padding:24px;box-sizing:border-box}main{max-width:26rem;width:100%;background:#fcfbf9;border:1px solid #e6e1d8;border-radius:20px;padding:32px 28px;box-sizing:border-box}i{display:flex;width:44px;height:44px;border-radius:50%;align-items:center;justify-content:center;font-style:normal;font-weight:700;font-size:20px;margin-bottom:16px;background:${good ? "#e5f3ea;color:#1f7a45" : "#f7ece4;color:#9a4b1d"}}h1{font-size:21px;line-height:1.3;margin:0 0 8px}p{margin:0;color:#57544c}small{display:block;margin-top:20px;color:#8b877d;font-size:13px}</style></head>
+<body><main><i>${good ? "&#10003;" : "!"}</i><h1>${esc(title)}</h1><p>${esc(text)}</p><small>Cobblestone Tile OS</small></main></body></html>`;
+  return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+}
 export async function authorizeUrl(origin: string, state: string) {
   const q = new URLSearchParams({ client_id: qbKeys().id, response_type: "code", scope: SCOPE, redirect_uri: redirectUri(origin), state });
   return `${(await endpoints()).auth}?${q.toString()}`;

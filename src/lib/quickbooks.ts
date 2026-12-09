@@ -5,7 +5,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { qbConfigured, qbEnv, readConn, writeConn, dropConn, newState, authorizeUrl, revoke, api, query, quote, toBase64, QbError } from "./quickbooks.server";
+import { qbConfigured, qbEnv, readConn, writeConn, dropConn, newState, authorizeUrl, revoke, api, query, quote, toBase64, QbError, LINK, LINK_MS, isLink } from "./quickbooks.server";
 import { send as sendMail, mailConfigured } from "./mail.server";
 
 const roles = async (context: any): Promise<string[]> => {
@@ -14,31 +14,38 @@ const roles = async (context: any): Promise<string[]> => {
 };
 const plain = (e: any) => (e instanceof QbError ? { why: e.why, detail: e.message } : { why: "error", detail: String(e?.message || e).slice(0, 300) });
 
-export type QbStatus = { configured: boolean; connected: boolean; company?: string; env: "sandbox" | "production"; since?: string; mail: boolean; problem?: string };
+export type QbStatus = { configured: boolean; connected: boolean; company?: string; env: "sandbox" | "production"; since?: string; mail: boolean; problem?: string; /** a link made for the QuickBooks admin, still waiting: the link and until when it works (the admin's view only) */ link?: string; linkUntil?: string };
 /** is it set up, is it connected, to which company — and is email set up */
 export const qbStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<QbStatus> => {
     const base = { configured: qbConfigured(), connected: false, env: qbEnv(), mail: mailConfigured() };
-    if (!(await roles(context)).length) return base;
+    const mine = await roles(context);
+    if (!mine.length) return base;
     try {
       const c = await readConn();
-      return { ...base, connected: !!c?.refresh_token, company: c?.company || undefined, since: c?.connected_at || undefined };
+      const waiting = mine.includes("admin") && !c?.refresh_token && !!c?.state && isLink(c.state) && !!c.state_expires && Date.parse(c.state_expires) > Date.now();
+      const link = waiting ? `${c!.origin || new URL(getRequest().url).origin}/api/quickbooks/start?s=${c!.state}` : "";
+      return { ...base, connected: !!c?.refresh_token, company: c?.company || undefined, since: c?.connected_at || undefined, ...(waiting ? { link, linkUntil: c!.state_expires! } : {}) };
     } catch (e: any) {
       return { ...base, problem: e instanceof QbError ? e.why : "error" };
     }
   });
 
-/** the admin connects: a one-time word is kept, and he goes to Intuit to say yes */
+/** the admin connects: a one-time word is kept, and he goes to Intuit to say yes. `link`: he isn't a QuickBooks admin —
+ *  a link for the one who is (it works for two days, once, with no Tile OS sign-in) */
 export const qbConnect = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ ok: true; url: string } | { ok: false; why: string; detail?: string }> => {
+  .validator((d: { link?: boolean }) => ({ link: !!d?.link }))
+  .handler(async ({ data, context }): Promise<{ ok: true; url: string; until?: string } | { ok: false; why: string; detail?: string }> => {
     if (!(await roles(context)).includes("admin")) return { ok: false, why: "denied" };
     if (!qbConfigured()) return { ok: false, why: "nokeys" };
     try {
       const origin = new URL(getRequest().url).origin;
-      const state = newState();
-      await writeConn({ state, state_expires: new Date(Date.now() + 15 * 60_000).toISOString(), origin, connected_by: context.userId });
+      const state = (data.link ? LINK : "") + newState();
+      const until = new Date(Date.now() + (data.link ? LINK_MS : 15 * 60_000)).toISOString();
+      await writeConn({ state, state_expires: until, origin, connected_by: context.userId });
+      if (data.link) return { ok: true, url: `${origin}/api/quickbooks/start?s=${state}`, until };
       return { ok: true, url: await authorizeUrl(origin, state) };
     } catch (e) {
       return { ok: false, ...plain(e) };

@@ -6,7 +6,7 @@ import { Command } from 'cmdk'
 import { RotateCw, Inbox, MessageCircle, CircleCheck, Building2, Building, Boxes, CalendarDays, Workflow, Settings, Bell, Plus, Search, ChevronsUpDown, Table2, PackageCheck, PenTool, Truck, Ellipsis, Smartphone, Repeat, FileText, Package, HardHat, Receipt, ArrowRight, CornerDownLeft, CalendarCheck, ChevronDown, ContactRound, LayoutList, HandCoins, ListTodo, Sparkles, Wrench, MessageCircleQuestion, ArrowLeftRight, PackageX, CalendarPlus, ClipboardList, Wallet, X, LogOut, ListChecks } from 'lucide-react'
 import { REAL, awayFromMe, backToMe, leaveSample } from '@/tileos/lib/save'
 import { BUILT } from '@/tileos/lib/version'
-import { updateReady, watchUpdateReady, updateNow, checkNow } from '@/tileos/lib/device'
+import { updateReady, watchUpdateReady, updateNow, freshStart } from '@/tileos/lib/device'
 import { toast } from '@/tileos/lib/pop'
 import { useNotifyState } from '@/tileos/lib/notify'
 import { notifyHint } from '@/tileos/features/notify'
@@ -266,7 +266,8 @@ function UserMenuItems({ withPages }: { withPages?: boolean }) {
       {/* just the version — tap it to check for a newer one (how fast it opened and the robot's times are in Settings →
           This device) */}
       {/* (Dec 7) said plainly: get the latest — a newer one opens right away */}
-      {BUILT && <MenuItem icon={<RotateCw className="h-4 w-4" />} onSelect={() => { void checkNow().then((r) => { if (r === 'same') toast('You have the latest version', { description: `Version ${BUILT}` }); else if (r === 'error') toast('Couldn’t check · no signal?') }) }} hint={`Version ${BUILT}`} data-version>Get the latest version</MenuItem>}
+      {/* (Dec 9) always a clean start from the server (what clearing the browser's data did, without signing out) */}
+      {BUILT && <MenuItem icon={<RotateCw className="h-4 w-4" />} onSelect={() => { void freshStart().then((r) => { if (r === 'error') toast('Couldn’t reach the server · no signal?') }) }} hint={`Version ${BUILT}`} data-version>Get the latest version</MenuItem>}
     </>
   )
 }

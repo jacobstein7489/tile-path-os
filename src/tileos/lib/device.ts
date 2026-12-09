@@ -182,6 +182,25 @@ async function move(to: string | null, o: { hard?: boolean; reload?: () => void 
 export async function updateNow(reload?: () => void) {
   await move(pending || null, { hard: true, reload })
 }
+/* (Dec 9) "Get the latest version" (the account menu): a clean start from the server every time, whatever the check
+   says. The app's own copy on this device goes (the service worker's files: never the company's data, never the
+   sign-in) and the newest page comes. What clearing the browser's data did by hand, without signing out. With no
+   signal it doesn't (the app couldn't open again until the signal's back) */
+const FRESH = 'tileos-fresh-start'
+export async function freshStart(o: Ask & { reload?: () => void } = {}): Promise<'updating' | 'error'> {
+  let s: { to: string } | null
+  try { s = await serverNewer(o) } catch { return 'error' }
+  try { sessionStorage.setItem(FRESH, o.mine ?? MINE) } catch { /* private window */ }
+  if (s) pending = s.to
+  await move(s?.to || null, { hard: true, reload: o.reload })
+  return 'updating'
+}
+/** opened right after a clean start that came back on this same version: true once ("You have the newest version") */
+export function freshSame(mine = MINE): boolean {
+  let was: string | null = null
+  try { was = sessionStorage.getItem(FRESH); sessionStorage.removeItem(FRESH) } catch { /* fine */ }
+  return was === mine
+}
 /** "is there a newer one?" — Version in the account menu: a newer one opens right away */
 export async function checkNow(o: Ask & { reload?: () => void } = {}): Promise<'same' | 'updating' | 'error'> {
   let s: { to: string } | null

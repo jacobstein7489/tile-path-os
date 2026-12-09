@@ -72,7 +72,8 @@ export const REAL: {
    *  does the talking, the tokens never come to the browser */
   qb?: {
     status: () => Promise<QbStatus>
-    connect: () => Promise<{ ok: true; url: string } | { ok: false; why: string; detail?: string }>
+    /** `link` (Dec 9): a link for the company's QuickBooks admin to connect it — two days, once */
+    connect: (o?: { link?: boolean }) => Promise<{ ok: true; url: string; until?: string } | { ok: false; why: string; detail?: string }>
     disconnect: () => Promise<{ ok: boolean; why?: string }>
     items: () => Promise<{ ok: true; items: { id: string; name: string; type: string }[] } | { ok: false; why: string; detail?: string }>
     push: (inv: InvoiceIn) => Promise<InvoiceOut>

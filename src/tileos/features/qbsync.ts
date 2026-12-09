@@ -15,7 +15,7 @@ import type { InvoiceIn, EstimateIn } from '@/lib/quickbooks'
 import { applyPayment } from './flows'
 
 /* ---------------- where it stands ---------------- */
-export type QbView = { known: boolean; configured: boolean; connected: boolean; company?: string; env?: 'sandbox' | 'production'; since?: string; mail: boolean; problem?: string; pulled?: number }
+export type QbView = { known: boolean; configured: boolean; connected: boolean; company?: string; env?: 'sandbox' | 'production'; since?: string; mail: boolean; problem?: string; pulled?: number; /** a link made for the QuickBooks admin, and until when it works */ link?: string; linkUntil?: string }
 let view: QbView = { known: false, configured: false, connected: false, mail: false }
 const subs = new Set<() => void>()
 function setView(p: Partial<QbView>) { view = { ...view, ...p }; subs.forEach((f) => f()) }
@@ -42,7 +42,7 @@ export async function refreshQb(): Promise<QbView> {
   if (!REAL.qb) return view
   try {
     const st = await REAL.qb.status()
-    setView({ known: true, problem: undefined, company: undefined, since: undefined, ...st })
+    setView({ known: true, problem: undefined, company: undefined, since: undefined, link: undefined, linkUntil: undefined, ...st })
   } catch {
     setView({ known: true, problem: 'offline' })
   }
@@ -455,6 +455,17 @@ export async function connectQb(): Promise<void> {
   if (!r.ok) { showPop({ title: 'Couldn’t start connecting', sub: r.why === 'denied' ? 'Only the admin connects QuickBooks.' : qbWords(r), tone: 'warn' }); return }
   window.location.href = r.url
 }
+/** (Dec 9) only a QuickBooks admin can connect it: a link for the company's QuickBooks admin, who opens it, signs in
+ *  to QuickBooks with their own login, picks the company and clicks Connect. Two days, once. The link, or null (said why) */
+export async function qbAdminLink(): Promise<{ url: string; until?: string } | null> {
+  if (!REAL.qb) return null
+  const r = await REAL.qb.connect({ link: true }).catch(() => ({ ok: false as const, why: 'offline' }))
+  if (!r.ok) { showPop({ title: 'Couldn’t make the link', sub: r.why === 'denied' ? 'Only the admin makes it.' : qbWords(r), tone: 'warn' }); return null }
+  setView({ link: r.url, linkUntil: r.until })
+  return { url: r.url, until: r.until }
+}
+/** what the link says, for WhatsApp or a text */
+export const qbLinkWords = (url: string) => `Hi, can you connect our QuickBooks to Tile OS? Open this link, sign in with your QuickBooks login, pick Cobblestone and click Connect. It takes a minute and works for 2 days:\n${url}`
 export async function disconnectQb(): Promise<void> {
   if (!REAL.qb) return
   const r = await REAL.qb.disconnect().catch(() => ({ ok: false, why: 'offline' }))
