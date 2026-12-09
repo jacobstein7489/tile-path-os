@@ -676,7 +676,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         {/* (Dec 9) one of the three to start with on Today: its number, as on its line, and why (the AI's words) */}
         {first && (
           <p className="mt-2.5 flex items-start gap-2 text-[0.9375rem] leading-snug sm:mt-2" data-win-first={first.n}>
-            <span className="mt-px inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-ink text-[0.6875rem] font-semibold leading-none text-white tnum" aria-hidden>{first.n}</span>
+            <span className="mt-px inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(140deg,#4f6bff,#9b5cff)] text-[0.6875rem] font-semibold leading-none text-white tnum shadow-[0_1px_4px_rgba(110,90,255,.35)]" aria-hidden>{first.n}</span>
             <span className="min-w-0"><span className="font-medium text-ink">Start with this</span>{first.why && <span className="text-muted" data-win-first-why> · {first.why}</span>}</span>
           </p>
         )}

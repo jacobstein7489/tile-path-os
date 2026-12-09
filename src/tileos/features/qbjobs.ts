@@ -114,6 +114,11 @@ export function qbJobsFrom(customers: QbCust[], estimates: QbEst[], invoices: Qb
     if (!lead) return
     const top = topOf(lead)
     const gc = top.id !== lead.id
+    /* (Dec 9) a customer named for its address: its person's name if QuickBooks has it, else nobody yet (never the address
+       again as who pays) */
+    const person = [lead.first, lead.last].filter(Boolean).join(' ')
+    const named = !placeOfCust({ name: lead.name, full: lead.name })
+    const own = lead.company || (named ? lead.name : person)
     const who = (c?: QbCust) => (c ? est.get(c.id) : undefined)
     const paid = (c?: QbCust) => (c ? inv.get(c.id) : undefined)
     const approved = who(contract)?.approved || 0
@@ -128,8 +133,8 @@ export function qbJobsFrom(customers: QbCust[], estimates: QbEst[], invoices: Qb
     const same = (k: string) => !!k && (k === key || (base(k) === base(key) && (!k.includes(' · ') || !key.includes(' · '))))
     const match = jobs.find((j) => same(placeKey(j.name)) || same(placeKey(j.address)))?.id
     out.push({
-      key, name: g.addr, address: lead.addr || g.addr,
-      client: gc ? top.name : owner && !contract ? (owner.who || lead.name) : lead.company || lead.name,
+      key, name: g.addr.replace(/[\s,;:–-]+$/, ''), address: (lead.addr || g.addr).replace(/[\s,;:–-]+$/, ''),
+      client: gc ? top.name : owner && !contract ? (owner.who || person || lead.name) : own,
       clientKind: gc || (lead.company && !owner) ? 'General contractor' : 'Homeowner',
       ...(contract ? { contract } : {}), ...(owner ? { owner } : {}),
       approved, upgrades, pending, invoiced, open, last: [activity(contract), activity(owner?.cust)].sort().pop() || '',
@@ -186,11 +191,11 @@ export function bringQbJobs(list: QbJob[]): { made: string[]; linked: string[] }
       }
       const id = 'q' + Date.now().toString(36) + i
       const top = q.contract || q.owner?.cust
-      const clientId = clientIdOf(q.client, q.clientKind, i, q.clientKind === 'Homeowner' ? top : undefined)
+      const clientId = clientIdOf(q.client || 'Client to confirm', q.clientKind, i, q.clientKind === 'Homeowner' ? top : undefined)
       const ownerCust = q.owner?.cust
       const homeowner: JobContact | undefined = ownerCust ? { name: [ownerCust.first, ownerCust.last].filter(Boolean).join(' ') || q.owner!.who || ownerCust.name, role: 'Homeowner', ...(ownerCust.phone ? { phone: ownerCust.phone } : {}), ...(ownerCust.email ? { email: ownerCust.email } : {}) } : undefined
       const job: Job = {
-        id, name: q.name, client: q.client, clientId, address: q.address || q.name, stage: 'setup', kind: 'install', status: 'info',
+        id, name: q.name, client: q.client || 'Client to confirm', clientId, address: q.address || q.name, stage: 'setup', kind: 'install', status: 'info',
         headline: 'From QuickBooks', issues: [], pm: meOf('owner'), site: meOf('site'),
         next: { text: 'Set where it stands', owner: me, due: 'This week' },
         keyDate: { label: 'Brought in', value: NOW }, swatch: 'bianco', building: 'house', stageDates: { won: NOW },

@@ -68,10 +68,11 @@ export function QbJobsModal({ level }: { level: number }) {
           return (
             <section key={p.key} className="overflow-hidden rounded-xl border border-line bg-white" data-qbjobs-part={p.key}>
               <header className="flex min-w-0 items-center gap-3 bg-wash px-3.5 py-2">
-                {p.key !== 'here' && <input type="checkbox" checked={all} onChange={() => setOn((x) => (all ? x.filter((k) => !keys.includes(k)) : Array.from(new Set([...x, ...keys]))))} aria-label={`All of ${p.label}`} className="h-4 w-4 shrink-0 accent-[#2650cf]" />}
+                {/* (Dec 9) all at once: only the ones going — finished ones and estimates not won are picked one by one */}
+                {p.key === 'going' && <input type="checkbox" checked={all} onChange={() => setOn((x) => (all ? x.filter((k) => !keys.includes(k)) : Array.from(new Set([...x, ...keys]))))} aria-label={`All of ${p.label}`} className="h-4 w-4 shrink-0 accent-[#2650cf]" />}
                 <button type="button" onClick={() => setOpen((x) => (shut ? [...x, p.key] : x.filter((y) => y !== p.key)))} aria-expanded={!shut} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                   <span className="text-[0.875rem] font-semibold text-ink">{p.label}</span>
-                  <span className="text-[0.8125rem] tnum text-muted">{p.key === 'here' ? p.rows.length : `${keys.filter((k) => on.includes(k)).length} of ${p.rows.length}`}</span>
+                  <span className="text-[0.8125rem] tnum text-muted">{p.key === 'going' || keys.some((k) => on.includes(k)) ? `${keys.filter((k) => on.includes(k)).length} of ${p.rows.length}` : p.rows.length}</span>
                   <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 text-faint transition', shut && '-rotate-90')} />
                 </button>
               </header>
@@ -98,7 +99,7 @@ export function QbJobsModal({ level }: { level: number }) {
         })}
         {st.k === 'ok' && list.length > 0 && (
           <div className="sticky bottom-0 -mx-6 -mb-5 flex flex-wrap items-center gap-2 border-t border-line bg-white px-6 py-3 max-sm:-mx-4 max-sm:px-4">
-            <span className="min-w-0 flex-1 text-[0.8125rem] text-muted">Then set each one up: where it stands, who’s on it, the dates</span>
+            <span className="min-w-0 flex-1 text-[0.8125rem] text-muted">The ones going come in. Then: Scopes from QuickBooks</span>
             <Button variant="primary" icon={<Check />} disabled={!pick.length && !here.length} onClick={go} data-qbjobs-bring>{pick.length ? `Bring in ${pick.length}` : 'Link them'}</Button>
           </div>
         )}

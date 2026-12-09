@@ -382,6 +382,12 @@ export const TODAY_SORT: SortCol[] = [{ k: 'project', label: 'Project' }, { k: '
 /** a cell's own button on a computer: tap it to change it right there — the row itself still opens the thing */
 const CELL_BTN = '-mx-2 inline-flex max-w-[calc(100%+1rem)] min-w-0 items-center gap-1.5 rounded-md px-2 py-1 transition hover:bg-wash-2 focus-visible:bg-wash-2 focus-visible:outline-none'
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
+/** (Dec 9) do these words say that place already ("Send the 114 Park Place deposit invoice" says 114 Park Place) */
+export function sayIn(words: string, place: string): boolean {
+  const n = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `
+  const p = n(place).trim()
+  return p.length >= 4 && n(words).includes(` ${p} `)
+}
 /** the card a line is in — its address on top (a line in it doesn't say it again) and whether it's the card's first
  *  line. A sorted list is one card with no address on top: each line says its own */
 const InCard = React.createContext<{ label: string; first: boolean; /** (Dec 7) a person's card: whose card it is (its lines don't show their circle again) */ person?: PersonKey; /** (Dec 8) one thing for a person or a place: its name goes before the words, on the one line — no row of its own */ lead?: string } | null>(null)
@@ -483,8 +489,10 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   /* (Dec 9) what's for every project (Installer pay) doesn't say "All projects" under it either */
   const company = project === 'Company' || project === 'All projects'
   const where = project || ''
-  /* (Nov 27) a list not grouped by project: every line says its project (small, under its words) */
-  const ownWhere = !!where && !company && (flat || where !== card?.label)
+  /* (Nov 27) a list not grouped by project: every line says its project (small, under its words). (Dec 9) Not when its
+     words say it already — the fewer words the better */
+  const saidAlready = typeof title === 'string' && !!where && sayIn(title, where)
+  const ownWhere = !!where && !company && (flat || where !== card?.label) && !saidAlready
   /* the star is yours: on your own list only — not on someone else's you're looking at */
   const ownList = viewer === me && !multi
   /* no tags: the words say what it is. Only a few get a word before them — a problem and something urgent (red: they
@@ -504,7 +512,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   /* (Dec 9) one of the three to start with: its number (1, 2, 3) where its check goes once it's done */
   const firstMark = React.useContext(FirstHere)
   const mark = firstMark && !done ? firstMark : null
-  const markEl = mark ? <span className="absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ink text-[0.6875rem] font-semibold leading-none text-white tnum" title={mark.why ? `Start with this. ${mark.why}` : 'Start with this'} aria-label={`Start with this, number ${mark.n}`} data-row-first={mark.n}>{mark.n}</span> : null
+  const markEl = mark ? <span className="absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-[linear-gradient(140deg,#4f6bff,#9b5cff)] text-[0.6875rem] font-semibold leading-none text-white tnum shadow-[0_1px_4px_rgba(110,90,255,.35)]" title={mark.why ? `Start with this. ${mark.why}` : 'Start with this'} aria-label={`Start with this, number ${mark.n}`} data-row-first={mark.n}>{mark.n}</span> : null
   const dot = isNew0 ? <span className="absolute -left-3 top-[0.6875rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:-left-[0.6875rem]" aria-hidden data-row-dot="new" /> : null
   /* a problem: the line's own left edge in red, top to bottom — clear of its words */
   const edge = red ? <span className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-bad-500" role="img" aria-label="Problem" title="Problem" data-row-problem /> : null
@@ -551,7 +559,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         data-todo-id={rowId}
         data-board-row
         {...(card && !card.first ? { 'data-same-project': '' } : {})}
-        className={cn('group/row relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line-2 px-4 py-3 transition-colors focus-visible:outline-none max-sm:px-3.5', LINE_COLS, '@2xl:items-center @2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line-2 px-4 py-3 transition-colors focus-visible:outline-none max-sm:px-3.5 max-sm:py-2.5', LINE_COLS, '@2xl:items-center @2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {edge}
         <div className={cn('relative min-w-0', (done || mark) && 'pl-8')}>
@@ -559,7 +567,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
           {markEl}
           {dot}
           {/* (Dec 7) done: a line through it, so it reads as done at a glance */}
-          <div className={cn('break-words text-[1rem] leading-[1.4] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')}>
+          <div className={cn('break-words text-[1rem] leading-[1.4] max-sm:text-[0.96875rem] max-sm:leading-[1.35] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')}>
             <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
               {card?.lead && <span className="font-semibold text-ink" data-row-lead>{card.lead}<span className="font-normal text-faint"> · </span></span>}
               {title}
@@ -568,7 +576,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
           {/* where (narrow: under the words) and what's new. (Dec 9) Narrow (a phone): just words — the whole line opens
               the to-do, never its project by a slip of the thumb */}
           {(whereLine || latestEl) && (
-            <div className="mt-1 min-w-0 break-words text-[0.875rem] leading-5 text-muted" data-row-where>
+            <div className="mt-1 min-w-0 break-words text-[0.875rem] leading-5 text-muted max-sm:mt-0.5 max-sm:text-[0.8125rem] max-sm:leading-[1.125rem]" data-row-where>
               <span className="@2xl:hidden">{ownWhere ? <span className="text-muted" data-row-where-words>{where}</span> : null}</span>
               {latestEl && <>{whereLine && <span className="text-faint @2xl:hidden" aria-hidden> · </span>}{latestEl}</>}
             </div>
@@ -2174,7 +2182,7 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
      under the bar on top (its part's name scrolls away there: less pinned, and nothing shows through). (Dec 8) a light
      row inside its part's one box, not a box of its own: one kind of name for a part, one for whose or where */
   return (
-    <header className="sticky top-[calc(var(--app-top,0px)+var(--pin,0px))] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-[#faf8f4] px-4 py-1.5 max-sm:px-3.5 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)] [&_[data-avatar]]:!bg-[#e9e5de] [&_[data-avatar]]:!text-ink-2" data-place-head={place.key} data-card-head data-band data-band-level="2">
+    <header className="sticky top-[calc(var(--app-top,0px)+var(--pin,0px))] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-[#faf8f4] px-4 py-1.5 max-sm:min-h-10 max-sm:px-3.5 max-sm:py-1 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)] [&_[data-avatar]]:!bg-[#e9e5de] [&_[data-avatar]]:!text-ink-2" data-place-head={place.key} data-card-head data-band data-band-level="2">
       {face}
       <div className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug">
         <span className="font-semibold text-ink" data-place-name>{name}</span>
@@ -2270,7 +2278,7 @@ function usePinHandover(ref: React.RefObject<HTMLDivElement | null>, key: string
 }
 /** (Dec 8) a part's name — the same for every part of Today (Start with, Talk to, Go to, Do): its sign, its name, how
  *  many, and its one button on the right (Start the calls, the route) */
-export const PART_HEAD = 'z-[6] mt-1.5 flex h-14 items-center gap-3 bg-[var(--list-bg,var(--color-canvas))] px-4 pt-1 max-sm:px-3'
+export const PART_HEAD = 'z-[6] mt-1.5 flex h-14 items-center gap-3 bg-[var(--list-bg,var(--color-canvas))] px-4 pt-1 max-sm:mt-1 max-sm:h-11 max-sm:px-3 max-sm:pt-0'
 /** (Dec 8) a line of Today, wide: what · where · when · who — the same columns on every line, Start with's too, spread
  *  evenly over the whole line: where it is about halfway, the day after it, who at the end. Nothing glued to the words
  *  with a big empty gap after it — the same look on every list */
@@ -2279,8 +2287,8 @@ export const LINE_COLS = '@2xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_minmax
 export function PartName({ part, label, count, children }: { part: string; label: string; count?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <>
-      <span className={cn('shrink-0 whitespace-nowrap font-display text-[1.1875rem] font-semibold leading-6 tracking-[-0.01em] text-ink', part === 'urgent' && 'text-bad-600')} data-part-name={part}>{label}</span>
-      {count != null && <span className="shrink-0 whitespace-nowrap text-[0.9375rem] font-medium text-muted tnum" data-band-count>{count}</span>}
+      <span className={cn('shrink-0 whitespace-nowrap font-display text-[1.1875rem] font-semibold leading-6 tracking-[-0.01em] text-ink max-sm:text-[1.0625rem]', part === 'urgent' && 'text-bad-600')} data-part-name={part}>{label}</span>
+      {count != null && <span className="shrink-0 whitespace-nowrap text-[0.9375rem] font-medium text-muted tnum max-sm:text-[0.875rem]" data-band-count>{count}</span>}
       {children && <span className="ml-auto flex shrink-0 items-center gap-2">{children}</span>}
     </>
   )
@@ -3214,6 +3222,28 @@ function DayProgress({ done, left }: { done: number; left: number }) {
     </button>
   )
 }
+/** (Dec 9) a phone: Today · Coming · Done, one slim switch — the number beside its name, the picked one a white pill */
+function Segments({ items }: { items: { key: string; label: string; count: number; on: boolean; onClick: () => void }[] }) {
+  return (
+    <div role="tablist" className="grid grid-cols-3 gap-[3px] rounded-[0.8125rem] bg-[#e6e1d7] p-[3px]" data-bubbles data-segments>
+      {items.map((b) => (
+        <button key={b.key} type="button" role="tab" aria-selected={b.on} onClick={b.onClick} data-bubble={b.key}
+          className={cn('flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-[0.625rem] text-[0.875rem] transition-colors', b.on ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(28,27,24,.12),0_0_0_0.5px_rgba(28,27,24,.06)]' : 'text-ink-2 active:bg-black/[.04]')}>
+          <span className="whitespace-nowrap"><span className={cn('display-num font-semibold tnum', b.on ? 'text-brand-700' : 'text-ink')} data-bubble-count>{b.count}</span> <span className="font-medium">{b.label}</span></span>
+        </button>
+      ))}
+    </div>
+  )
+}
+/** (Dec 9) a phone: how the day is going — one thin line, green as far as what's done */
+function DayLine({ done, left }: { done: number; left: number }) {
+  const total = done + left
+  return (
+    <div className="h-1 overflow-hidden rounded-full bg-black/[.07]" role="progressbar" aria-label={`${done} of ${total} done today`} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} data-day-line={`${done}/${total}`}>
+      <div className="h-full rounded-full bg-ok-600 transition-[width] duration-700 ease-out" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
+    </div>
+  )
+}
 /** (Dec 4) what got done today, at the end of Today: the same kind of header as Talk to, Go to and Do, then one box — a
  *  green check on each, its words, where, the time, the newest first. Tap one: its window. More than 8: the newest 8,
  *  and Done has them all */
@@ -3400,8 +3430,15 @@ export function MyTasksPage() {
   }
 
   /* on top: the name, the day, how much is on it (and how much is late — it opens what's late) */
-  /* the same boxes on top as every page (Projects, Estimates, POs…): the number, its name, the picked one soft */
-  const boxes = (
+  /* the same boxes on top as every page (Projects, Estimates, POs…): the number, its name, the picked one soft.
+     (Dec 9) A phone: one slim switch — the picked one a white pill on a soft track */
+  const boxes = small ? (
+    <Segments items={[
+      { key: 'today', label: 'Today', count: n('today'), on: view === 'today', onClick: () => setView('today') },
+      { key: 'coming', label: 'Coming', count: n('coming'), on: view === 'coming', onClick: () => setView('coming') },
+      { key: 'done', label: 'Done', count: doneN, on: view === 'done', onClick: () => setView('done') },
+    ]} />
+  ) : (
     <Bubbles row soft items={[
       { key: 'today', label: 'Today', count: n('today'), icon: <CalendarDays />, color: 'blue', on: view === 'today', onClick: () => setView('today') },
       { key: 'coming', label: 'Coming up', short: 'Coming', count: n('coming'), icon: <CalendarRange />, color: 'indigo', on: view === 'coming', onClick: () => setView('coming') },
@@ -3479,7 +3516,7 @@ export function MyTasksPage() {
       <BoardLook.Provider value={true}>
       <div className="@container flex flex-col pb-3 max-sm:pb-2.5" data-list-scope="mine" data-today-list>
         {/* (Dec 4) how the day is going: done, a bar that fills, to go */}
-        {mineToday && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
+        {mineToday && !small && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
         {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}
         {view === 'done' && !multi && !q && <DoneWeek role={role} person={lists[0].person} job={job} />}
         {/* the names of the columns (tap one to sort by it) — over the boxes' own columns */}
@@ -3541,9 +3578,11 @@ export function MyTasksPage() {
       flatPhone
       sub={subLine}
       top={
-        <div className="flex flex-col gap-3 max-md:gap-2.5" data-today-top>
+        <div className="flex flex-col gap-3 max-md:gap-2" data-today-top>
           <div data-today-switch>{boxes}</div>
           {small && filters}
+          {/* (Dec 9) a phone: how the day is going, one thin line under them — it stays on top */}
+          {small && mineToday && n('today') + doneN > 0 && <DayLine done={doneN} left={n('today')} />}
         </div>
       }
       /* the list in one box, the same as Estimates and Projects: All jobs, Mine and the search on its top line, then

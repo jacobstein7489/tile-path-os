@@ -8,7 +8,7 @@ import { REAL, wantsSampleLook } from './lib/save'
 import { useStore } from './store'
 import { windowsOver, dockBusy } from '@/tileos/lib/dock'
 import { startCloud, startSample, stopCloud, hasCopy, isOffline, allSaved, settle, type CloudProblem } from './lib/cloud'
-import { keepAppOnDevice, lockZoom, watchForNewVersion, onBeforeMove } from './lib/device'
+import { keepAppOnDevice, tidyFreshUrl, lockZoom, watchForNewVersion, onBeforeMove } from './lib/device'
 import { useReading } from './lib/reading'
 import { qbArrived } from './features/qbsync'
 import { SignIn, WaitingRoom, Splash, SetupNeeded, SetPassword, LinkUsed } from './features/signin'
@@ -253,7 +253,7 @@ export default function Boot() {
   const phaseNow = React.useRef<Phase['k']>('loading')
   phaseNow.current = phase.k
   React.useEffect(() => {
-    keepAppOnDevice(); lockZoom()
+    keepAppOnDevice(); lockZoom(); tidyFreshUrl()
     onBeforeMove(settle)
     watchForNewVersion(() => {
       const k = phaseNow.current

@@ -175,7 +175,14 @@ async function move(to: string | null, o: { hard?: boolean; reload?: () => void 
   try { await Promise.race([beforeMove?.(), new Promise((r) => setTimeout(r, 4500))]) } catch { /* it's kept on the device anyway */ }
   if (o.hard || again) try { const regs = (await navigator.serviceWorker?.getRegistrations?.()) || []; await Promise.all(regs.map((r) => r.unregister())) } catch { /* fine */ }
   try { const keys = await caches.keys(); await Promise.all(keys.filter((k) => k.startsWith('tileos-app-')).map((k) => caches.delete(k))) } catch { /* fine */ }
-  ;(o.reload || (() => location.reload()))()
+  /* (Dec 9) a clean start: the page at an address of its own, so no copy anywhere (the phone's, the network's) can hand
+     back the old one — what clearing the browser's data did by hand */
+  const fresh = () => { try { const u = new URL(location.href); u.searchParams.set('_fresh', Date.now().toString(36)); location.replace(u.toString()) } catch { location.reload() } }
+  ;(o.reload || (o.hard || again ? fresh : () => location.reload()))()
+}
+/** (Dec 9) back from a clean start: the address as it was (no "?_fresh=…" left in it) */
+export function tidyFreshUrl() {
+  try { if (/[?&]_fresh=/.test(location.search)) { const u = new URL(location.href); u.searchParams.delete('_fresh'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } } catch { /* fine */ }
 }
 /** move to the new version now (the button): everything kept on the device for the app goes — never the company's
  *  data — and the newest opens from the server */
