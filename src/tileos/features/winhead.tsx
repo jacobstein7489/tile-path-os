@@ -304,6 +304,18 @@ function EditText({ value, onSave, area, placeholder, label, attrs, start, onDon
  *   it is on the right in gray; tap a line to change it. (Dec 2) No colored squares, no amber: red only when it's late
  *   or something's wrong
  *   the notes only when someone wrote one (else just "Add a note") */
+/** (Dec 9, 13:54) the AI's pick, said a little: a small spark in the app's blue — on its line on Today, and before
+ *  "Start with this" in its window */
+export function AiSpark({ className, label = 'Suggested by the AI', ...rest }: { className?: string; label?: string } & Omit<React.SVGProps<SVGSVGElement>, 'ref'>) {
+  const id = 'spark' + React.useId().replace(/[^a-zA-Z0-9]/g, '')
+  return (
+    <svg viewBox="0 0 16 16" {...rest} className={cn('h-3.5 w-3.5 shrink-0', className)} role="img" aria-label={label} data-ai-spark>
+      <title>{label}</title>
+      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#2a5be6" /><stop offset="1" stopColor="#6f9bff" /></linearGradient></defs>
+      <path d="M8 0.5C8.55 4.75 11.25 7.45 15.5 8 11.25 8.55 8.55 11.25 8 15.5 7.45 11.25 4.75 8.55 0.5 8 4.75 7.45 7.45 4.75 8 0.5Z" fill={`url(#${id})`} />
+    </svg>
+  )
+}
 /** the soft gray sheet's white list: lines with a hairline between them */
 export const WIN_CARD = "overflow-hidden rounded-[1rem] bg-[#f3f0ea] [&>*+*]:relative [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:left-4 [&>*+*]:before:right-4 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-[#e6e0d6] [&>*+*]:before:content-['']"
 /** a window's own list of things (projects, things to bring) on white: its lines (WIN_ROW) without their own top line */
@@ -430,11 +442,12 @@ export type WinBand = {
 const BAND_BG: Record<WinBand['tone'], string> = {
   talk: 'bg-[linear-gradient(135deg,#e7eefd_0%,#f3f6fe_100%)]',
   go: 'bg-[linear-gradient(135deg,#e1f1e7_0%,#f1f8f3_100%)]',
-  problem: 'bg-[linear-gradient(135deg,#fce6e2_0%,#fdf2ef_100%)]',
+  /* (Dec 9, 13:54) no rose: a problem's band is the plain one — its word says it, in red */
+  problem: 'bg-[linear-gradient(135deg,#eeeae2_0%,#f5f3ee_100%)]',
   plain: 'bg-[linear-gradient(135deg,#eeeae2_0%,#f5f3ee_100%)]',
 }
 const BAND_TEXT: Record<WinBand['tone'], string> = { talk: 'text-brand-600', go: 'text-[#22844e]', problem: 'text-bad-600', plain: 'text-muted' }
-const BAND_ICON: Record<WinBand['tone'], string> = { talk: 'bg-brand-100 text-brand-700', go: 'bg-[#cbe8d7] text-[#1c6f42]', problem: 'bg-[#f8d4cd] text-bad-700', plain: 'bg-[#e4ded3] text-ink-2' }
+const BAND_ICON: Record<WinBand['tone'], string> = { talk: 'bg-brand-100 text-brand-700', go: 'bg-[#cbe8d7] text-[#1c6f42]', problem: 'bg-[#e4ded3] text-bad-600', plain: 'bg-[#e4ded3] text-ink-2' }
 
 export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions }: {
   /** (Dec 7) who or where it's about, on top — else its kind and its project */
@@ -675,8 +688,9 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         )}
         {/* (Dec 9) one of the three to start with on Today: its number, as on its line, and why (the AI's words) */}
         {first && (
-          <p className="mt-2.5 text-[0.9375rem] leading-snug sm:mt-2" data-win-first={first.n}>
-            <span className="font-medium text-ink">Start with this</span>{first.why && <span className="text-muted" data-win-first-why> · {first.why}</span>}
+          <p className="mt-2.5 flex items-start gap-2 text-[0.9375rem] leading-snug sm:mt-2" data-win-first={first.n}>
+            <AiSpark className="mt-[0.1875rem]" />
+            <span className="min-w-0"><span className="font-medium text-ink">Start with this</span>{first.why && <span className="text-muted" data-win-first-why> · {first.why}</span>}</span>
           </p>
         )}
       </div>

@@ -41,7 +41,7 @@ import { isOff } from './active'
 import { TripButtons, ROW_BTN } from './requests'
 import { markMessageTask } from './messages'
 import { FormHead, FormRow, FormDetails, PILL, ProjectField, ProjectChip, PICK_CHIP, FIELD_BOX, SIDE_BTN } from './formkit'
-import { WinHead, WinLine, ListHead, WhoMenu, WhenPop, WatchPop, CHIP, PROP, PROP_TAP, KindTag, TIMES, clock, WIN_ROW, WIN_ROW_GRID, WinTile, WinRow, WIN_CARD, WIN_LIST_CARD, ROW_COLOR, type WinKind, type WatchPick, type WhenPick, type WhoPick, type WinBand } from './winhead'
+import { WinHead, WinLine, ListHead, WhoMenu, WhenPop, WatchPop, CHIP, PROP, PROP_TAP, KindTag, TIMES, clock, WIN_ROW, WIN_ROW_GRID, WinTile, WinRow, WIN_CARD, WIN_LIST_CARD, ROW_COLOR, type WinKind, type WatchPick, type WhenPick, type WhoPick, type WinBand, AiSpark } from './winhead'
 import { offerNotify } from '@/tileos/lib/notify'
 import { latestOf, markTaskSeen, type Latest } from './latest'
 import { namesOf } from './estpeople'
@@ -512,9 +512,10 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   /* (Dec 9) one of the three to start with: its number (1, 2, 3) where its check goes once it's done */
   const firstMark = React.useContext(FirstHere)
   const mark = firstMark && !done ? firstMark : null
-  /* (Dec 9, 13:23) no mark on the line: the three to start with simply come first — its window says why */
-  void mark
+  /* (Dec 9, 13:23) no number on the line: the three to start with simply come first — its window says why. (13:54) And
+     a little that it's the AI's: a small spark at the end of its line */
   const markEl = null
+  const spark = mark ? <AiSpark data-row-ai={mark.n} /> : null
   const dot = isNew0 ? <span className="absolute -left-3 top-[0.6875rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:-left-[0.6875rem]" aria-hidden data-row-dot="new" /> : null
   /* (Dec 9, 13:23) a problem: one small red dot where its day is — no red edge, no word */
   const edge = null
@@ -550,6 +551,8 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
     /* (Dec 8) the same size and place as Start with's: one column of days down the whole of Today */
     const bw = w ? <span className={cn('whitespace-nowrap text-[0.875rem] tnum', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when>{w}</span> : null
     const bwCell = whenPick && w ? <WhenPop pick={whenPick} trigger={<button type="button" onClick={stop} className="-mx-1 rounded-md px-1 transition hover:bg-black/[.04]" aria-label="When · move it" data-row-when-pick>{bw}</button>} /> : bw
+    /* (Dec 9, 13:54) a problem that's late: its red day says it — no red dot beside it too */
+    const lateRed = !!w && whenTone === 'bad'
     const latestEl = seenOrNew ? <span title={seenOrNew.tip} className={cn('font-medium', seenOrNew.tone === 'new' ? 'text-brand-700' : 'text-warn-700')} data-row-latest={seenOrNew.tone || ''}>{seenOrNew.text}</span> : null
     return (
       <div
@@ -562,7 +565,9 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         data-todo-id={rowId}
         data-board-row
         {...(card && !card.first ? { 'data-same-project': '' } : {})}
-        className={cn('group/row relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 transition-colors focus-visible:outline-none max-sm:px-3.5 max-sm:py-2.5', LINE_COLS, '@2xl:items-center @2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        /* (Dec 9, 13:54) every line one line, the same height — never one line here and two there: where it is follows its
+           words in gray, and a long one fades out at the end (its window has it all) */
+        className={cn('group/row relative grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5 transition-colors focus-visible:outline-none max-sm:px-3.5 max-sm:py-[0.8125rem]', LINE_COLS, '@2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* (Dec 9, 13:23) the hairline between two lines starts where the words do (the first in a box has none) */}
         <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />
@@ -571,34 +576,34 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
           {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {markEl}
           {dot}
-          {/* (Dec 7) done: a line through it, so it reads as done at a glance */}
-          <div className={cn('break-words text-[1rem] leading-[1.4] max-sm:text-[0.96875rem] max-sm:leading-[1.35] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')}>
+          {/* (Dec 7) done: a line through it, so it reads as done at a glance. (Dec 9, 13:54) One line: its words, then
+              where it is and what's new in gray (narrow: a phone) — the whole line opens the to-do */}
+          <div className={cn('overflow-hidden whitespace-nowrap text-[1rem] leading-[1.4] [mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)] max-sm:text-[0.96875rem] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')} data-row-line>
             <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
               {card?.lead && <span className="font-semibold text-ink" data-row-lead>{card.lead}<span className="font-normal text-faint"> · </span></span>}
               {title}
             </span>
+            {(whereLine || latestEl) && (
+              <span className="text-muted" data-row-where>
+                {ownWhere && <span className="@2xl:hidden"><span className="text-faint" aria-hidden> · </span><span data-row-where-words>{where}</span></span>}
+                {latestEl && <><span className="text-faint" aria-hidden> · </span>{latestEl}</>}
+              </span>
+            )}
           </div>
-          {/* where (narrow: under the words) and what's new. (Dec 9) Narrow (a phone): just words — the whole line opens
-              the to-do, never its project by a slip of the thumb */}
-          {(whereLine || latestEl) && (
-            <div className="mt-1 min-w-0 break-words text-[0.875rem] leading-5 text-muted max-sm:mt-0.5 max-sm:text-[0.8125rem] max-sm:leading-[1.125rem]" data-row-where>
-              <span className="@2xl:hidden">{ownWhere ? <span className="text-muted" data-row-where-words>{where}</span> : null}</span>
-              {latestEl && <>{whereLine && <span className="text-faint @2xl:hidden" aria-hidden> · </span>}{latestEl}</>}
-            </div>
-          )}
         </div>
         {/* (Dec 8) wide: where it is, when and who, each in its column — spread evenly over the line, straight down every
             line */}
         {/* (Dec 9) words here too: a click anywhere on the line opens its to-do (its window has the project) */}
-        <div className="hidden min-w-0 break-words text-[0.9375rem] leading-[1.4] text-muted @2xl:block" data-row-project-cell>{ownWhere ? <span data-row-where-words>{where}</span> : null}</div>
-        <div className="hidden items-center justify-start gap-2 @2xl:flex" data-todo-when-cell>{probDot}{bwCell}</div>
+        <div className="hidden min-w-0 overflow-hidden whitespace-nowrap text-[0.9375rem] leading-[1.4] text-muted [mask-image:linear-gradient(90deg,#000_calc(100%-1.5rem),transparent)] @2xl:block" data-row-project-cell>{ownWhere ? <span data-row-where-words>{where}</span> : null}</div>
+        <div className="hidden items-center justify-start gap-2 @2xl:flex" data-todo-when-cell>{spark}{lateRed ? null : probDot}{bwCell}</div>
         <div className="hidden items-center justify-end @2xl:flex" data-row-who>{whoEl}</div>
         {/* narrow (a phone): only what changes what you do, small — a time, or since when it's late. Not "Today" (it's
             Today), and no circles (who's on it: in its window), except on someone else's list or everyone's */}
-        <div className="flex flex-col items-end gap-1 pt-0.5 @2xl:hidden" data-row-narrow-right>
-          {(probDot || (w && !/^today$/i.test(String(w)))) && (
+        <div className="flex items-center gap-2 @2xl:hidden" data-row-narrow-right>
+          {(spark || probDot || (w && !/^today$/i.test(String(w)))) && (
             <span className="inline-flex min-h-5 items-center gap-1.5">
-              {probDot}
+              {spark}
+              {lateRed ? null : probDot}
               {w && !/^today$/i.test(String(w)) && <span className={cn('whitespace-nowrap text-[0.8125rem] tnum', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when data-todo-when-narrow>{w}</span>}
             </span>
           )}
