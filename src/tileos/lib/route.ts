@@ -1,10 +1,12 @@
-/* The day's rounds on the map: each job site found once (OpenStreetMap — no key, nothing to set up) and kept on this
- * phone, the stops put in driving order from where you are (the nearest next, then straightened out), and Google Maps
- * opened through all of them — nobody types an address. */
+/* The day's rounds on the map: each job site found once (Google, once its key is in — else OpenStreetMap, no key) and
+ * kept on this phone, the stops put in driving order from where you are (the nearest next, then straightened out), and
+ * Google Maps opened through all of them — nobody types an address. */
+import { REAL } from './save'
 
 export type Pt = { lat: number; lng: number }
-/* (2: found again near where you are — an address without its town lands on the right street) */
-const KEY = 'tileos-geo2'
+/* (2: found again near where you are — an address without its town lands on the right street; 3: Google finds them,
+   and the ones the free map didn't know are asked again) */
+const KEY = 'tileos-geo3'
 const norm = (a: string) => a.trim().toLowerCase().replace(/\s+/g, ' ')
 
 /* found places, kept on this phone: a point, or 0 for "the map doesn't know it" (not asked again for a week) */
@@ -31,10 +33,25 @@ export async function findPlaces(addresses: string[], onFound: () => void, signa
     if (!r.ok) throw new Error('map')
     return ((await r.json()) as { lat: string; lon: string }[])[0]
   }
+  let free = 0
   for (let i = 0; i < todo.length; i++) {
     if (signal?.aborted) return
-    if (i) await new Promise((r) => setTimeout(r, 1100))
     const a = todo[i]
+    /* (Dec 8, evening) Google first (the real app, its key in): typos and all, no waiting between */
+    const g = REAL.places?.locate
+    if (g) {
+      const r = await g(a, near).catch(() => null)
+      if (signal?.aborted) return
+      if (r && r.ok) {
+        const c = load()
+        c[norm(a)] = r.pt ? r.pt : { miss: Date.now() }
+        save(c)
+        onFound()
+        continue
+      }
+    }
+    /* the free map: one a second, its own rule */
+    if (free++) await new Promise((r) => setTimeout(r, 1100))
     try {
       let hit = near ? await ask(a, true) : undefined
       if (!hit) { if (near) await new Promise((r) => setTimeout(r, 1100)); hit = await ask(a, false) }

@@ -27,7 +27,7 @@ import { qbStatus, qbConnect, qbDisconnect, qbItems, qbPushInvoice, qbSendInvoic
 import { mailStatus, sendTileMail } from '@/lib/mail'
 import { pushKey, pushSave, pushDrop, pushTest } from '@/lib/push'
 import { startQbSync, stopQbSync } from '@/tileos/features/qbsync'
-import { placesSuggest } from '@/lib/places'
+import { placesSuggest, placeLocate } from '@/lib/places'
 import { listLinkFor } from '@/lib/list'
 import type { Member, Role } from '@/tileos/data/model'
 
@@ -611,7 +611,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   setHearer(hearAI)
   REAL.files = files
   /* QuickBooks: invoices and payments go there, payments made there come back. Email: POs to suppliers, invoices */
-  REAL.places = { suggest: (q) => placesSuggest({ data: { q } }) }
+  REAL.places = { suggest: (q) => placesSuggest({ data: { q } }), locate: (q, near) => placeLocate({ data: { q, near: near || null } }) }
   /* (Dec 8) an installer's touch-ups page: the published app's address, so it opens on his phone */
   REAL.listLink = async (who, list) => { try { const r = await listLinkFor({ data: { who, list } }); return r.ok ? `${PUBLISHED}/l/${r.token}` : null } catch { return null } }
   REAL.qb = { status: () => qbStatus(), connect: () => qbConnect(), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }) }
