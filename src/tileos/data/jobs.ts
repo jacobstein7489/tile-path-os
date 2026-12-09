@@ -544,6 +544,8 @@ export function floorsOf(rooms: Room[]) {
 
 /* ---------- progress, always computed from the surfaces ---------- */
 export const surfacePct = (x: Surface) => (x.state === 'done' ? 100 : Math.max(0, Math.min(100, x.pct || 0)))
+/** a wall or floor that gets tile — not the underlayment, waterproofing, metals or drains under and around it */
+export const takesTile = (name: string) => !/underlay|waterproof|membrane|metal|schluter|trim|drain|skim|mud bed|self.?level|prep|saddle|threshold/i.test(name)
 export function roomPct(r: Room) {
   const w = r.surfaces.reduce((n, x) => n + (x.sf || 10), 0)
   if (!w) return 0

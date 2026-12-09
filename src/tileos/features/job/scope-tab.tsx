@@ -485,7 +485,7 @@ export function SurfaceModal({ jobId, room, surface, level, edit: edit0 }: { job
             <span className="text-[0.84375rem] font-semibold tnum text-ink">{lineWord(x, takesTile(x.name)) || 'Not started'}{x.sf && surfacePct(x) > 0 && surfacePct(x) < 100 ? <span className="font-normal text-muted"> · {Math.round((x.sf * surfacePct(x)) / 100)} of {x.sf} SF</span> : null}</span>
           </div>
           {canSet && (
-            <div className="mt-3 grid grid-cols-6 gap-1 rounded-[0.625rem] bg-wash-2 p-1 max-sm:grid-cols-3" role="radiogroup" aria-label="Where it is" data-surface-steps>
+            <div className="mt-3 grid grid-cols-7 gap-1 rounded-[0.625rem] bg-wash-2 p-1 max-sm:grid-cols-4 max-sm:[&>:first-child]:col-span-2" role="radiogroup" aria-label="Where it is" data-surface-steps>
               {WALL_STEPS.map((st) => {
                 const on = stepOf(x) === st.to && !x.later
                 return <button key={st.to} type="button" role="radio" aria-checked={on} title={st.hint} onClick={() => setWallProgress(jobId, room, surface, st.to)} className={cn('h-8 rounded-md text-[0.8125rem] font-semibold transition', on ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(35,34,30,.12)]' : 'text-muted hover:text-ink')} data-surface-step={st.label}>{st.label}</button>

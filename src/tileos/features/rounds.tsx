@@ -1,13 +1,14 @@
 /* Visit the jobs — the admin's rounds: a video from every job site, every work day (David's ask).
  *   Every job site with work going on today, in driving order from where you are. Start opens Google Maps through all
  *   of them — nothing typed. Tap an address: Google Maps to just that one.
- *   At each one: Video (the camera opens), then Send — the phone's own share, so it goes to David on WhatsApp. It's
- *   ticked off, said in the project's history, and the video is kept with the project (Files and photos) — it waits on
- *   the phone until it's up, so going back to Google Maps doesn't lose it.
+ *   At each one: Visit — its video (recorded right there, then the phone's own share, so it goes to David on WhatsApp),
+ *   then where every room is (Prep · Install · Grout · Done) and any issue. It's ticked off, said in the project's
+ *   history, and the video is kept with the project (its Photos, under the day) — it waits on the phone until it's up,
+ *   so going back to Google Maps doesn't lose it.
  *   Skip a stop for today (×), or add a project that isn't on it. The row on Today goes once every stop has its video. */
 import * as React from 'react'
 import { create } from 'zustand'
-import { Navigation, Video, Send, Check, X, Plus, MapPinned, LocateFixed, Car, CalendarX2 } from 'lucide-react'
+import { Navigation, Check, X, Plus, MapPinned, LocateFixed, Car, CalendarX2 } from 'lucide-react'
 import { ListHead, WIN_ROW_GRID, WinTile, tileCls } from './winhead'
 import { useStore, meOf, addHist, clockNow, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
@@ -16,14 +17,11 @@ import { Group } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type Job } from '@/tileos/data/model'
 import { TODAY, dayShort } from '@/tileos/lib/today'
-import { toast } from '@/tileos/lib/pop'
-import { useSmall } from '@/tileos/lib/phone'
 import { REAL } from '@/tileos/lib/save'
 import { keepFiles } from '@/tileos/lib/files'
 import { putLocal, getLocal, delLocal } from '@/tileos/lib/localdb'
 import { placeOf, findPlaces, inOrder, mapsRoute, mapsTo, whereAmI, driveTable, guessTable, bestPath, driveWords, mileWords, type Pt } from '@/tileos/lib/route'
 import { ProjectField } from './formkit'
-import { canRecord } from '@/tileos/lib/reccan'
 
 const S = () => useStore.getState()
 export const roundsOn = (s: Pick<Store, 'rules'>) => !(s.rules.autoOff || []).includes('rounds')
@@ -76,18 +74,21 @@ export function roundsToday(s: Store, me: string) {
   const done = l.filter(wentToday).length
   return { left: l.length - done, done }
 }
+/** been there: ticked off, and said in the project's history — in a change already going on (a room put at a stage, an
+ *  issue logged: one Undo takes both back) */
+export function tickVisit(s: Store, jobId: string, video: boolean) {
+  const j = s.jobs[jobId]
+  if (!j) return
+  const me = meOf(s.role)
+  j.visit = { day: TODAY, by: me, video, time: clockNow() }
+  addHist(s, jobId, { who: me, kind: 'field', title: video ? 'Site visit · video' : 'Site visit' })
+}
 /** been there: ticked off, and said in the project's history */
 export function markVisited(jobId: string, video: boolean) {
-  S().commit((s) => {
-    const j = s.jobs[jobId]
-    if (!j) return
-    const me = meOf(s.role)
-    j.visit = { day: TODAY, by: me, video, time: clockNow() }
-    addHist(s, jobId, { who: me, kind: 'field', title: video ? 'Site visit · video' : 'Site visit' })
-  })
+  S().commit((s) => tickVisit(s, jobId, video))
 }
 /** who's there today and how many — the crew list, else the installer */
-function crewLine(s: Store, j: Job): string {
+export function crewLine(s: Store, j: Job): string {
   const c = j.onSite?.day === TODAY ? j.onSite : j.crewPlan?.day === TODAY ? j.crewPlan : undefined
   if (c) return c.workers ? `${PEOPLE[c.crew]?.short || 'Crew'} · ${c.workers} ${c.workers === 1 ? 'person' : 'people'}` : 'nobody there today'
   const b = s.bookings.find((x) => x.jobId === j.id && x.start <= TODAY && x.end >= TODAY)
@@ -145,23 +146,18 @@ export function ClipsUploader() {
 }
 
 /* ---------------- the window ---------------- */
-const canShare = (f: File) => { try { return !!navigator.canShare?.({ files: [f] }) } catch { return false } }
 
 /** (Dec 7) Your day's job sites: every stop of the day (the crews' sites, and every address with something to see or
  *  do there), each with its to-dos under it — the same window, in driving order, Google Maps through all of them */
 export type DaySites = { jobs: Job[]; below: (jobId: string) => React.ReactNode; /** its to-dos there */ has: (jobId: string) => boolean; /** a crew's site: its video */ round: (jobId: string) => boolean }
 export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const s = useStore()
-  const small = useSmall()
   const me = meOf(s.role)
   usePicks((x) => x.n)
   /* where you are (undefined: still asking the phone), and each place as the map finds it */
   const [here, setHere] = React.useState<Pt | null | undefined>(undefined)
   const [, found] = React.useReducer((n: number) => n + 1, 0)
   const [adding, setAdding] = React.useState(false)
-  const [clips, setClips] = React.useState<Record<string, File>>({})
-  const cam = React.useRef<HTMLInputElement>(null)
-  const forJob = React.useRef('')
   const jobs = day ? day.jobs : roundJobs(s, me)
   const ids = jobs.map((j) => j.id).join()
   const locate = () => { setHere(undefined); void whereAmI().then((p) => setHere(p)) }
@@ -198,25 +194,8 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const legOf = (id: string) => { const i = planned ? planned.ids.indexOf(id) : -1; return i >= 0 ? planned!.legs[i] : undefined }
   const total = planned ? planned.legs.reduce((a, l) => ({ sec: a.sec + l.sec, m: a.m + l.m }), { sec: 0, m: 0 }) : null
   const route = mapsRoute(order.map((x) => x.j.address || x.j.name))
-  /* the camera, for one stop — (Dec 9) recorded in Tile OS, so it's always kept; an older phone: its own camera */
-  const shoot = (jobId: string) => { if (canRecord()) { s.open({ t: 'video', jobId }); return } forJob.current = jobId; const el = cam.current; if (el) { el.value = ''; el.click() } }
-  const took = (f?: File) => { const id = forJob.current; if (f && id) setClips((c) => ({ ...c, [id]: f })) }
-  /* the phone's own share (WhatsApp, to David) — then ticked off and kept with the project. Backing out sends nothing */
-  const send = async (j: Job) => {
-    const f = clips[j.id]
-    if (!f) return
-    const ext = f.name.match(/\.\w+$/)?.[0] || (/quicktime/i.test(f.type) ? '.mov' : '.mp4')
-    const file = new File([f], `${j.name.replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '')}-${TODAY}${ext}`, { type: f.type || 'video/mp4' })
-    if (canShare(file)) {
-      try { await navigator.share({ files: [file], title: j.name, text: `${j.name} · ${dayShort(TODAY)}` }) } catch (e: any) {
-        if (e?.name !== 'AbortError') toast('Couldn’t open sharing. Tap Send again')
-        return
-      }
-    }
-    markVisited(j.id, true)
-    void keepClip(j.id, file)
-    setClips((c) => { const n = { ...c }; delete n[j.id]; return n })
-  }
+  /* (Dec 9) a stop: its visit — the video, where every room is, any issue */
+  const visit = (jobId: string) => s.open({ t: 'visit', jobId })
   const skip = (id: string) => setPicks(me, (p) => ({ skip: [...p.skip, id], add: p.add.filter((k) => k !== id) }))
   const add = (id: string) => { setPicks(me, (p) => ({ skip: p.skip.filter((k) => k !== id), add: [...p.add.filter((k) => k !== id), id] })); setAdding(false) }
   return (
@@ -257,7 +236,6 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
         )}
         {order.map((x, i) => {
           const j = x.j
-          const clip = clips[j.id]
           const line = [j.address, crewLine(s, j)].filter(Boolean).join(' · ')
           const leg = legOf(j.id)
           return (
@@ -275,9 +253,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
                   : x.pt === null ? <div className="mt-0.5 text-[0.75rem] text-warn-700" data-rounds-nomap>Not found on the map · last</div> : null}
               </div>
               <span className="flex shrink-0 items-center gap-1">
-                {day && !day.round(j.id) ? null : clip
-                  ? <Button variant="primary" size="sm" icon={<Send />} onClick={() => void send(j)} data-rounds-send>Send</Button>
-                  : <Button size="sm" icon={<Video />} onClick={() => shoot(j.id)} data-rounds-video>Video</Button>}
+                {day && !day.round(j.id) ? null : <Button size="sm" onClick={() => visit(j.id)} data-rounds-visit>Visit</Button>}
                 <button type="button" aria-label={`Skip ${j.name} today`} title="Not today" onClick={() => skip(j.id)} className="-mr-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-faint transition hover:bg-wash-2 hover:text-ink" data-rounds-skip><X className="h-4 w-4" /></button>
               </span>
             </div>
@@ -290,14 +266,15 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
         {done.length > 0 && (
           <>
             <Group label="Done" count={done.length} tone="ok" />
+            {/* (Dec 9) tap one: its visit again (another video, a room, an issue) */}
             {done.map((j) => (
-              <div key={j.id} className={cn(WIN_ROW_GRID, 'border-b border-line-2 px-6 py-2.5 max-sm:px-4')} data-rounds-done={j.id}>
+              <button key={j.id} type="button" onClick={() => visit(j.id)} className={cn(WIN_ROW_GRID, 'w-full border-b border-line-2 px-6 py-2.5 text-left transition hover:bg-wash max-sm:px-4')} data-rounds-done={j.id}>
                 <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center justify-self-center rounded-full bg-ok-50 text-ok-600"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>
-                <div className="col-span-2 min-w-0">
-                  <div className="break-words text-[0.9375rem] font-semibold text-ink-2">{j.name}</div>
-                  <div className="text-[0.8125rem] text-muted">{j.visit?.video ? 'Video saved' : 'Been there'}</div>
-                </div>
-              </div>
+                <span className="col-span-2 min-w-0">
+                  <span className="block break-words text-[0.9375rem] font-semibold text-ink-2">{j.name}</span>
+                  <span className="block text-[0.8125rem] text-muted">{j.visit?.video ? 'Video saved' : 'Been there'}</span>
+                </span>
+              </button>
             ))}
           </>
         )}
@@ -314,8 +291,6 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
         </div>}
         {jobs.length > 1 && <div className="px-6 pb-3 text-[0.6875rem] text-faint max-sm:px-4">Addresses found with © OpenStreetMap</div>}
       </div>
-      {/* the phone's camera, straight to video */}
-      <input ref={cam} type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => took(e.target.files?.[0] || undefined)} data-rounds-cam />
     </Modal>
   )
 }
