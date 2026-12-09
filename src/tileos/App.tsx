@@ -104,6 +104,7 @@ import { DayCallsModal, DaySitesModal } from './features/myday'
 import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
 import { PartModal } from './features/job/standing'
 import { QbJobsModal } from '@/tileos/features/qbjobsui'
+import { VideoModal } from '@/tileos/features/recorder'
 
 function ModalSwitch({ m, level }: { m: any; level: number }) {
   switch (m.t) {
@@ -150,6 +151,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'moneywin': return <MoneyWinModal jobId={m.jobId} level={level} />
     case 'crewreport': return <CrewReportModal taskId={m.taskId} day={m.day} level={level} />
     case 'qbjobs': return <QbJobsModal level={level} />
+    case 'video': return <VideoModal jobId={m.jobId} from={m.from} level={level} />
     case 'theirline': return <TheirLineModal who={m.who} id={m.id} what={m.what} kind={m.kind} when={m.when} late={m.late} sub={m.sub} open={m.open} jobId={m.jobId} level={level} />
     case 'rounds': return <RoundsModal level={level} />
     case 'daycalls': return <DayCallsModal level={level} />

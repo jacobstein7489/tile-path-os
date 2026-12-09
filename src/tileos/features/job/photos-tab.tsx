@@ -3,7 +3,8 @@
  * it big and flip through the rest. Add more: a phone opens its camera and its photos, a computer its files (or drop
  * them on the page). Each one is kept in the company's storage with the project — never only on the phone it came from. */
 import * as React from 'react'
-import { Camera, Images, Play } from 'lucide-react'
+import { Camera, Images, Play, Video } from 'lucide-react'
+import { canRecord } from '@/tileos/lib/reccan'
 import { useStore } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
 import { ChipTabs } from '@/tileos/components/ui/page'
@@ -100,7 +101,11 @@ export function PhotosTab({ job }: { job: Job }) {
           <div className="text-[1.0625rem] font-semibold text-ink" data-photos-count>{all.length ? counted : 'No photos yet'}</div>
           <div className="text-[0.8125rem] text-muted">{all.length ? 'From the daily updates, the touch-ups and the messages. The newest first' : 'The daily updates’ photos and videos land here, by day and by room'}</div>
         </div>
-        <Button variant="primary" icon={<Camera />} disabled={!!busy} onClick={() => ref.current?.click()} className="max-sm:w-full" data-photos-add>{busy ? `Adding ${busy}…` : 'Add photos and videos'}</Button>
+        {/* (Dec 9) a video of the job, right here: recorded in Tile OS, kept under today whatever its length */}
+        <div className="flex gap-2 max-sm:w-full [&>button]:max-sm:flex-1">
+          {canRecord() && <Button icon={<Video />} onClick={() => s.open({ t: 'video', jobId: job.id })} data-photos-record>Record a video</Button>}
+          <Button variant="primary" icon={<Camera />} disabled={!!busy} onClick={() => ref.current?.click()} data-photos-add>{busy ? `Adding ${busy}…` : canRecord() ? 'Add photos' : 'Add photos and videos'}</Button>
+        </div>
       </div>
       {/* a room at a time (when the pictures say their rooms) */}
       {/* the same chips as every list's (Billing's, a project's) */}

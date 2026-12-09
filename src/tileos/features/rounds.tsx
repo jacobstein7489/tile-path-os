@@ -23,6 +23,7 @@ import { keepFiles } from '@/tileos/lib/files'
 import { putLocal, getLocal, delLocal } from '@/tileos/lib/localdb'
 import { placeOf, findPlaces, inOrder, mapsRoute, mapsTo, whereAmI, driveTable, guessTable, bestPath, driveWords, mileWords, type Pt } from '@/tileos/lib/route'
 import { ProjectField } from './formkit'
+import { canRecord } from '@/tileos/lib/reccan'
 
 const S = () => useStore.getState()
 export const roundsOn = (s: Pick<Store, 'rules'>) => !(s.rules.autoOff || []).includes('rounds')
@@ -82,7 +83,7 @@ export function markVisited(jobId: string, video: boolean) {
     if (!j) return
     const me = meOf(s.role)
     j.visit = { day: TODAY, by: me, video, time: clockNow() }
-    addHist(s, jobId, { who: me, kind: 'field', title: video ? 'Site visit · video sent' : 'Site visit' })
+    addHist(s, jobId, { who: me, kind: 'field', title: video ? 'Site visit · video' : 'Site visit' })
   })
 }
 /** who's there today and how many — the crew list, else the installer */
@@ -96,7 +97,7 @@ function crewLine(s: Store, j: Job): string {
 
 /* ---------------- the videos: each waits on the phone until it's up with the project ---------------- */
 /* a phone that goes into a pocket — or back to Google Maps — stops an upload; the next time the app is open it goes on */
-type Clip = { id: string; jobId: string; name: string; type: string; blob: Blob; tries?: number }
+type Clip = { id: string; jobId: string; name: string; type: string; blob: Blob; tries?: number; /** what it came with: a site visit (or added on the project) */ from?: string }
 const CLIPS = 'tileos-clips'
 const MAX = 50 * 1024 * 1024
 async function clipIds(): Promise<string[]> { try { return (await getLocal<string[]>(CLIPS)) || [] } catch { return [] } }
@@ -105,14 +106,14 @@ async function dropClip(id: string) {
   await putLocal(CLIPS, (await clipIds()).filter((x) => x !== id)).catch(() => undefined)
 }
 /** keep a video with its project — now if it can, else as soon as it can */
-export async function keepClip(jobId: string, f: File) {
-  if (f.size > MAX) return /* too big to keep (over 50 MB) — it still went out on WhatsApp */
-  if (!REAL.files) { void keepFiles(jobId, [f], 'photo', { from: 'Site visit', quiet: true, hist: false }); return }
+export async function keepClip(jobId: string, f: File, from = 'Site visit') {
+  if (f.size > MAX) return /* too big to keep (over 50 MB) — it still went out on WhatsApp. (Dec 9) Recorded in Tile OS it never is */
+  if (!REAL.files) { void keepFiles(jobId, [f], 'photo', { from, quiet: true, hist: false }); return }
   const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
   try {
-    await putLocal(`clip:${id}`, { id, jobId, name: f.name, type: f.type, blob: f } as Clip)
+    await putLocal(`clip:${id}`, { id, jobId, name: f.name, type: f.type, blob: f, from } as Clip)
     await putLocal(CLIPS, [...(await clipIds()), id])
-  } catch { void keepFiles(jobId, [f], 'photo', { from: 'Site visit', quiet: true, stored: true, hist: false }); return }
+  } catch { void keepFiles(jobId, [f], 'photo', { from, quiet: true, stored: true, hist: false }); return }
   void sendClips()
 }
 let sending = false
@@ -124,7 +125,7 @@ export async function sendClips() {
     for (const id of await clipIds()) {
       const c = await getLocal<Clip>(`clip:${id}`).catch(() => undefined)
       if (!c) { await dropClip(id); continue }
-      const { recs } = await keepFiles(c.jobId, [new File([c.blob], c.name, { type: c.type })], 'photo', { from: 'Site visit', quiet: true, stored: true, hist: false })
+      const { recs } = await keepFiles(c.jobId, [new File([c.blob], c.name, { type: c.type })], 'photo', { from: c.from || 'Site visit', quiet: true, stored: true, hist: false })
       if (recs.length || (c.tries || 0) >= 4) await dropClip(id)
       else await putLocal(`clip:${id}`, { ...c, tries: (c.tries || 0) + 1 }).catch(() => undefined)
     }
@@ -197,8 +198,8 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const legOf = (id: string) => { const i = planned ? planned.ids.indexOf(id) : -1; return i >= 0 ? planned!.legs[i] : undefined }
   const total = planned ? planned.legs.reduce((a, l) => ({ sec: a.sec + l.sec, m: a.m + l.m }), { sec: 0, m: 0 }) : null
   const route = mapsRoute(order.map((x) => x.j.address || x.j.name))
-  /* the camera, for one stop */
-  const shoot = (jobId: string) => { forJob.current = jobId; const el = cam.current; if (el) { el.value = ''; el.click() } }
+  /* the camera, for one stop — (Dec 9) recorded in Tile OS, so it's always kept; an older phone: its own camera */
+  const shoot = (jobId: string) => { if (canRecord()) { s.open({ t: 'video', jobId }); return } forJob.current = jobId; const el = cam.current; if (el) { el.value = ''; el.click() } }
   const took = (f?: File) => { const id = forJob.current; if (f && id) setClips((c) => ({ ...c, [id]: f })) }
   /* the phone's own share (WhatsApp, to David) — then ticked off and kept with the project. Backing out sends nothing */
   const send = async (j: Job) => {
@@ -294,7 +295,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
                 <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center justify-self-center rounded-full bg-ok-50 text-ok-600"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>
                 <div className="col-span-2 min-w-0">
                   <div className="break-words text-[0.9375rem] font-semibold text-ink-2">{j.name}</div>
-                  <div className="text-[0.8125rem] text-muted">{j.visit?.video ? 'Video sent' : 'Been there'}</div>
+                  <div className="text-[0.8125rem] text-muted">{j.visit?.video ? 'Video saved' : 'Been there'}</div>
                 </div>
               </div>
             ))}
