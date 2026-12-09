@@ -13,6 +13,7 @@ import { fmtMoney } from '@/tileos/data/model'
 import type { MoneyItem } from '@/tileos/data/work'
 import { useQb, pushBill, emailBill, retryUnsent, syncQb, connectQb, disconnectQb, refreshQb, invoicedYet, billTo, qbAdminLink, qbLinkWords } from './qbsync'
 import { openWhatsApp, copyText } from '@/tileos/lib/share'
+import { QbJobsRow } from './qbjobsui'
 
 const ago = (t?: number | string) => {
   if (!t) return ''
@@ -249,6 +250,8 @@ export function QbConnectCard() {
           </span>
           <Button size="sm" icon={<BookOpen className="h-3.5 w-3.5" />} onClick={() => s.open({ t: 'qbrates' })} data-qb-rates-open>Read them from QuickBooks</Button>
         </div>
+        {/* (Dec 9) QuickBooks' jobs, by address: brought in as projects to set up */}
+        <QbJobsRow />
         <div className="mt-1 overflow-hidden rounded-xl border border-line" data-qb-items>
           <div className="bg-wash px-4 py-2 text-[0.78125rem] font-semibold text-muted">Which QuickBooks product each bill goes on</div>
           {KINDS.map((k) => {

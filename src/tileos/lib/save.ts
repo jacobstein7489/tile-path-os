@@ -10,7 +10,7 @@ import { seedRefs } from '@/tileos/lib/utils'
 import { TODAY, addDays, dow, pickedLabel } from '@/tileos/lib/today'
 import { showPop } from '@/tileos/lib/pop'
 import type { Role, PersonKey } from '@/tileos/data/model'
-import type { QbStatus, InvoiceIn, InvoiceOut, EstimateIn, EstimateOut, QbPaid, QbBilled, QbEst } from '@/lib/quickbooks'
+import type { QbStatus, InvoiceIn, InvoiceOut, EstimateIn, EstimateOut, QbPaid, QbBilled, QbEst, QbCust, QbInv } from '@/lib/quickbooks'
 import type { MailStatus, MailIn } from '@/lib/mail'
 
 export type SaveMode = 'sample' | 'fresh'
@@ -85,6 +85,9 @@ export const REAL: {
     bills?: (since?: string) => Promise<{ ok: true; since: string; vendors: { id: string; name: string }[]; bills: QbPaid[]; invoices?: QbBilled[] } | { ok: false; why: string; detail?: string }>
     /** (Dec 7) every estimate with its lines — the scope of work comes from them. Read only. Optional: an older server doesn't have it */
     estimates?: (since?: string) => Promise<{ ok: true; estimates: QbEst[] } | { ok: false; why: string; detail?: string }>
+    /** (Dec 9) every customer there (a job under a customer), with its address, and what each was invoiced — to bring
+     *  projects in. Read only. Optional: an older server doesn't have it */
+    jobs?: () => Promise<{ ok: true; customers: QbCust[]; invoices: QbInv[] } | { ok: false; why: string; detail?: string }>
   }
   /** email from the app itself (the real app, once it's set up in Lovable): purchase orders to suppliers, a test */
   mail?: {

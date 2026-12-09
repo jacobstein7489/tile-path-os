@@ -447,3 +447,53 @@ export const qbPull = createServerFn({ method: "POST" })
       return { ok: false, ...plain(e) };
     }
   });
+
+/* ---------------- (Dec 9) the jobs in QuickBooks: to bring projects in ----------------
+ * Every customer there (a job under a customer: "Baron Builders:110 Park Place Lot 1.04"), with its address, and what
+ * each was invoiced (three years back). Tile OS puts them together by address — the contract and the homeowner's
+ * upgrades as one project — with the estimates (qbEstimates). Read only: nothing in QuickBooks changes */
+export type QbCust = { id: string; name: string; full: string; parentId?: string; job: boolean; addr?: string; email?: string; phone?: string; first?: string; last?: string; company?: string };
+export type QbInv = { customerId: string; total: number; balance: number; date: string };
+export const qbJobs = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ ok: true; customers: QbCust[]; invoices: QbInv[] } | { ok: false; why: string; detail?: string }> => {
+    if (!(await roles(context)).length) return { ok: false, why: "denied" };
+    /* QuickBooks hands back 1000 at a time */
+    const all = async (entity: string, where = ""): Promise<any[]> => {
+      const out: any[] = [];
+      for (let at = 1; at < 30000; at += 1000) {
+        const r = await query(`SELECT * FROM ${entity}${where ? " WHERE " + where : ""} STARTPOSITION ${at} MAXRESULTS 1000`);
+        const got: any[] = r[entity] || [];
+        out.push(...got);
+        if (got.length < 1000) break;
+      }
+      return out;
+    };
+    const addrOf = (a: any): string => {
+      if (!a) return "";
+      const line = [a.Line1, a.Line2].filter((x: unknown) => typeof x === "string" && x.trim()).join(", ");
+      const place = [a.City, [a.CountrySubDivisionCode, a.PostalCode].filter(Boolean).join(" ")].filter((x: unknown) => typeof x === "string" && x.trim()).join(", ");
+      return [line, place].filter(Boolean).join(", ").replace(/\s+/g, " ").trim().slice(0, 200);
+    };
+    try {
+      const since = new Date(Date.now() - 3 * 365 * 864e5).toISOString().slice(0, 10);
+      const [custs, invs] = await Promise.all([all("Customer", "Active = true"), all("Invoice", `TxnDate >= ${quote(since)}`)]);
+      const customers: QbCust[] = custs.map((c: any) => ({
+        id: String(c.Id),
+        name: String(c.DisplayName || c.CompanyName || [c.GivenName, c.FamilyName].filter(Boolean).join(" ") || "").slice(0, 200),
+        full: String(c.FullyQualifiedName || c.DisplayName || "").slice(0, 400),
+        ...(c.ParentRef?.value ? { parentId: String(c.ParentRef.value) } : {}),
+        job: !!c.Job,
+        ...(addrOf(c.ShipAddr) || addrOf(c.BillAddr) ? { addr: addrOf(c.ShipAddr) || addrOf(c.BillAddr) } : {}),
+        ...(c.PrimaryEmailAddr?.Address ? { email: String(c.PrimaryEmailAddr.Address).slice(0, 300) } : {}),
+        ...(c.PrimaryPhone?.FreeFormNumber || c.Mobile?.FreeFormNumber ? { phone: String(c.PrimaryPhone?.FreeFormNumber || c.Mobile?.FreeFormNumber).slice(0, 40) } : {}),
+        ...(c.GivenName ? { first: String(c.GivenName).slice(0, 80) } : {}),
+        ...(c.FamilyName ? { last: String(c.FamilyName).slice(0, 80) } : {}),
+        ...(c.CompanyName ? { company: String(c.CompanyName).slice(0, 200) } : {}),
+      }));
+      const invoices: QbInv[] = invs.filter((i: any) => i.CustomerRef?.value).map((i: any) => ({ customerId: String(i.CustomerRef.value), total: Number(i.TotalAmt || 0), balance: Number(i.Balance || 0), date: String(i.TxnDate || "") }));
+      return { ok: true, customers, invoices };
+    } catch (e) {
+      return { ok: false, ...plain(e) };
+    }
+  });

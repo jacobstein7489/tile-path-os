@@ -17,6 +17,7 @@ import { allOpenList, missingOf } from './catchup'
 import { standOf } from './projectlist'
 import { PaperDrop, addPapers, usePageDrop } from './papers'
 import { QbScopesButton } from './qbscopeui'
+import { QbJobsButton } from './qbjobsui'
 import { payNeedsOf } from './payready'
 
 /** what's still missing on a project — the basics: the client, the installer, the site manager, the start (its papers
@@ -74,6 +75,8 @@ export function SetupPage() {
       sub="Where it stands, who’s on it, the dates and its papers. Tap one, check it, Save."
       actions={<>
         {/* (Dec 7) every project with no scope yet: from its estimate in QuickBooks (the real app, connected) */}
+        {/* (Dec 9) QuickBooks' jobs, one an address — the ones going come in here to be set up */}
+        <QbJobsButton />
         <QbScopesButton />
         {setN < jobs.length && <Button variant="primary" icon={<ListChecks />} onClick={() => s.open({ t: 'catchup', all: true })} data-setup-go>Go through them one by one</Button>}
       </>}

@@ -291,6 +291,9 @@ export interface Job {
   caughtUp?: string
   /** billed and paid before Tile OS (from QuickBooks) — the progress bills pick up from there */
   before?: { billed: number; paid: number; retainage?: number; changes?: number }
+  /** (Dec 9) who pays it in QuickBooks: the contract's customer, and the homeowner's upgrades (a customer of its own,
+   *  "Gordon 110 Park Place Lot 1.04") — kept when it's brought in from QuickBooks */
+  qb?: { contract?: string; upgrades?: string; homeowner?: string }
   /** who sold it, for this project: each salesperson, their rate (%) and what they've been paid — set from the
    *  client's salespeople the first time one of them is paid on it (until then the project goes by the client's) */
   sales?: SaleShare[]
