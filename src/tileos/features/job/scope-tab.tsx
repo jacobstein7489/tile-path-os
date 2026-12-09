@@ -42,7 +42,7 @@ import { removeLine, lineStarted } from '../scopebuild'
 import { PatternPic, PatternPick, DirPick } from '../patternpic'
 import { TilePicker } from '../tilepick'
 import { QbScopeButton } from '../qbscopeui'
-import { scopeFor } from '../qbauto'
+import { scopeFor, useAutoScope } from '../qbauto'
 
 const SURF_STATUS: Record<string, string> = { done: 'Done', working: 'Working', ready: 'Ready', blocked: 'Blocked', waitmat: 'Waiting on material', hold: 'On hold', notstarted: 'Not started', unknown: 'To check' }
 const IN_FIELD = ['scheduled', 'installation', 'punch', 'closeout', 'complete']
@@ -107,6 +107,9 @@ export function ScopeStart({ job, bare, onAdded }: { job: Job; /** just the butt
   const going = !!reading && !reading.failed
   /* (Dec 9) no scope yet and its estimate is surely in QuickBooks: it's read right now, nothing to download or upload */
   React.useEffect(() => { if (can && !reading) void scopeFor(job.id) }, [job.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* (Dec 9) what QuickBooks said: looking now, or no estimate there for it — said plainly, with what to do */
+  const looking = useAutoScope((x) => !!x.looking[job.id])
+  const none = useAutoScope((x) => !!x.none[job.id])
   if (bare) return (
     <div data-scope-start data-bare>
       {card}
@@ -127,7 +130,8 @@ export function ScopeStart({ job, bare, onAdded }: { job: Job; /** just the butt
     <div className="rounded-xl border border-dashed border-[#d6cfc3] bg-white px-5 py-4 max-sm:px-4" data-scope-start>
       {card}
       <div className="text-[0.9375rem] font-semibold text-ink">No rooms yet</div>
-      <div className="mt-0.5 text-[0.84375rem] text-muted">{can ? 'Upload its estimate or its tile paperwork. The rooms, walls, floors and tiles fill in by themselves. Or build it here, floor by floor.' : 'They come from its estimate. The office adds it.'}</div>
+      {can && (looking || none) && <div className="mt-0.5 text-[0.84375rem] font-medium text-ink-2" data-scope-qb={looking ? 'looking' : 'none'}>{looking ? 'Looking for its estimate in QuickBooks…' : `QuickBooks has no estimate for ${job.name}.`}</div>}
+      <div className="mt-0.5 text-[0.84375rem] text-muted">{!can ? 'They come from its estimate. The office adds it.' : none ? 'Upload it (a PDF or a photo), or find it in QuickBooks under another name (the GC’s). The rooms, walls, floors and tiles fill in by themselves.' : 'Upload its estimate or its tile paperwork. The rooms, walls, floors and tiles fill in by themselves. Or build it here, floor by floor.'}</div>
       {can && (
         <>
           <div className="mt-3">
@@ -485,7 +489,7 @@ export function SurfaceModal({ jobId, room, surface, level, edit: edit0 }: { job
             <span className="text-[0.84375rem] font-semibold tnum text-ink">{lineWord(x, takesTile(x.name)) || 'Not started'}{x.sf && surfacePct(x) > 0 && surfacePct(x) < 100 ? <span className="font-normal text-muted"> · {Math.round((x.sf * surfacePct(x)) / 100)} of {x.sf} SF</span> : null}</span>
           </div>
           {canSet && (
-            <div className="mt-3 grid grid-cols-6 gap-1 rounded-[0.625rem] bg-wash-2 p-1 max-sm:grid-cols-3" role="radiogroup" aria-label="Where it is" data-surface-steps>
+            <div className="mt-3 grid grid-cols-7 gap-1 rounded-[0.625rem] bg-wash-2 p-1 max-sm:grid-cols-4 max-sm:[&>:first-child]:col-span-2" role="radiogroup" aria-label="Where it is" data-surface-steps>
               {WALL_STEPS.map((st) => {
                 const on = stepOf(x) === st.to && !x.later
                 return <button key={st.to} type="button" role="radio" aria-checked={on} title={st.hint} onClick={() => setWallProgress(jobId, room, surface, st.to)} className={cn('h-8 rounded-md text-[0.8125rem] font-semibold transition', on ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(35,34,30,.12)]' : 'text-muted hover:text-ink')} data-surface-step={st.label}>{st.label}</button>

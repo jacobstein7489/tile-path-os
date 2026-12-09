@@ -2,11 +2,15 @@
  * (25% · 50% · 75% · Tiled · Grouted). (Dec 3) It can be put right by hand too — on Progress, or in its window: the same
  * steps, one tap (and Undo). A niche (or anything) can be left for later, from its window. The room and the project's %
  * follow. */
-import { useStore, addHist, meOf, recalc, NOW } from '@/tileos/store'
-import { surfacePct, type Surface } from '@/tileos/data/jobs'
+import { useStore, addHist, meOf, recalc, NOW, type Store } from '@/tileos/store'
+import { surfacePct, takesTile, type Surface } from '@/tileos/data/jobs'
 
 /** the share of a wall or floor once its tile is in — the grout is the rest */
 export const TILED_PCT = 85
+/** (Dec 9) getting it ready for the tile (the floor, the walls, the waterproofing): a little of the way, no tile in yet */
+export const PREP_PCT = 10
+/** under a quarter: still the prep */
+const isPrepPct = (p: number) => p > 0 && p < 25
 export const isTiled = (x: Surface) => x.state === 'done' || !!x.tiledOn || (x.pct || 0) >= TILED_PCT
 export const isGrouted = (x: Surface) => x.state === 'done' || !!x.groutedOn
 /** (Dec 2) where a wall or floor is — it comes from the daily updates, nothing to tick on the scope: Done (grouted),
@@ -18,10 +22,10 @@ export function lineWord(x: Surface, tile = true): string {
   if (isGrouted(x)) return 'Done'
   if (x.later) return 'Later'
   if (isTiled(x)) return 'Tiled'
-  return p > 0 ? `${p}%` : ''
+  return isPrepPct(p) ? 'Prep' : p > 0 ? `${p}%` : ''
 }
 /** the same word for a % a daily update moved it to: 100 Done, 85 and up Tiled, else the % */
-export const pctWord = (p: number) => (p >= 100 ? 'Done' : p >= TILED_PCT ? 'Tiled' : `${Math.max(0, Math.round(p))}%`)
+export const pctWord = (p: number) => (p >= 100 ? 'Done' : p >= TILED_PCT ? 'Tiled' : isPrepPct(p) ? 'Prep' : `${Math.max(0, Math.round(p))}%`)
 /** leave a wall or floor for later (a niche waiting on its shelf) — it doesn't hold the room up. From its window */
 export function setLater(jobId: string, room: string, surface: string, on: boolean) {
   useStore.getState().commit((s) => {
@@ -37,6 +41,7 @@ export function setLater(jobId: string, room: string, surface: string, on: boole
 /** (Dec 3) the steps a wall or floor goes through — the daily update's own — to put it right by hand */
 export const WALL_STEPS: { to: number; label: string; hint?: string }[] = [
   { to: 0, label: 'Not started' },
+  { to: PREP_PCT, label: 'Prep', hint: 'Getting it ready for the tile' },
   { to: 25, label: '25%' },
   { to: 50, label: '50%' },
   { to: 75, label: '75%' },
@@ -48,29 +53,31 @@ export function stepOf(x: Surface): number {
   if (isGrouted(x)) return 100
   if (isTiled(x)) return TILED_PCT
   const p = surfacePct(x)
-  return p >= 75 ? 75 : p >= 50 ? 50 : p >= 25 ? 25 : 0
+  return p >= 75 ? 75 : p >= 50 ? 50 : p >= 25 ? 25 : p > 0 ? PREP_PCT : 0
 }
 /** the word for a step: Not started, 25%, Tiled, Done */
 export const stepWord = (to: number) => (to <= 0 ? 'Not started' : pctWord(to))
+/** a wall or floor put at a step: up to Tiled ticks it, Done grouts it, down takes the ticks off; one that's stopped
+ *  (blocked, on hold, waiting on material) stays stopped — only the % moves */
+function putAt(x: Surface, to: number) {
+  x.pct = to
+  if (to >= TILED_PCT) x.tiledOn ||= NOW
+  else delete x.tiledOn
+  if (to >= 100) { x.state = 'done'; x.groutedOn ||= NOW }
+  else { delete x.groutedOn; if (['done', 'ready', 'notstarted', 'working'].includes(x.state)) x.state = to > 0 ? 'working' : 'ready' }
+  if (to > 0) delete x.later
+}
+const stopped = (x: Surface) => ['blocked', 'waitmat', 'hold'].includes(x.state)
 /** (Dec 7) a whole room at once — bringing a project up to date: every wall and floor in it to the same step (one that's
  *  stopped stays where it is) */
 export function setRoomProgress(jobId: string, room: string, to: number) {
   const st = useStore.getState()
   const r0 = st.rooms[jobId]?.find((r) => r.name === room)
-  const stop = (x: Surface) => ['blocked', 'waitmat', 'hold'].includes(x.state)
-  if (!r0 || !r0.surfaces.some((x) => !stop(x) && stepOf(x) !== to)) return
+  if (!r0 || !r0.surfaces.some((x) => !stopped(x) && stepOf(x) !== to)) return
   st.commit((s) => {
     const r = s.rooms[jobId]?.find((y) => y.name === room)
     if (!r) return
-    r.surfaces.forEach((x) => {
-      if (stop(x) || stepOf(x) === to) return
-      x.pct = to
-      if (to >= TILED_PCT) x.tiledOn ||= NOW
-      else delete x.tiledOn
-      if (to >= 100) { x.state = 'done'; x.groutedOn ||= NOW }
-      else { delete x.groutedOn; if (['done', 'ready', 'notstarted', 'working'].includes(x.state)) x.state = to > 0 ? 'working' : 'ready' }
-      if (to > 0) delete x.later
-    })
+    r.surfaces.forEach((x) => { if (!stopped(x) && stepOf(x) !== to) putAt(x, to) })
     recalc(s, jobId, [room])
     addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${stepWord(to)}`, detail: 'The whole room, put right by hand' })
   }, `${room} · ${stepWord(to)}`, { sub: 'Every wall and floor in it.' })
@@ -85,17 +92,54 @@ export function setWallProgress(jobId: string, room: string, surface: string, to
   st.commit((s) => {
     const x = s.rooms[jobId]?.find((r) => r.name === room)?.surfaces.find((y) => y.name === surface)
     if (!x) return
-    x.pct = to
-    if (to >= TILED_PCT) x.tiledOn ||= NOW
-    else delete x.tiledOn
-    if (to >= 100) { x.state = 'done'; x.groutedOn ||= NOW }
-    else {
-      delete x.groutedOn
-      /* stopped (blocked, on hold, waiting on material) stays stopped — only the % moves */
-      if (['done', 'ready', 'notstarted', 'working'].includes(x.state)) x.state = to > 0 ? 'working' : 'ready'
-    }
-    if (to > 0) delete x.later
+    putAt(x, to)
     recalc(s, jobId, [room])
     addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${surface} · ${stepWord(to)}`, detail: `Put right by hand. It was ${was.toLowerCase()}` })
   }, `${surface} · ${stepWord(to)}`, { sub: `${room}. It was ${was.toLowerCase()}.` })
+}
+
+/* ---------------- (Dec 9) a room in four words: Prep · Install · Grout · Done ---------------- */
+/** where a whole room is, the easy way — set by hand at a site visit */
+export type RoomStage = 'none' | 'prep' | 'install' | 'grout' | 'done'
+export const ROOM_STAGES: { k: Exclude<RoomStage, 'none'>; label: string; hint: string }[] = [
+  { k: 'prep', label: 'Prep', hint: 'Getting it ready: the floor, the walls, the waterproofing' },
+  { k: 'install', label: 'Install', hint: 'The tile is going in' },
+  { k: 'grout', label: 'Grout', hint: 'The tile is in. The grout is left' },
+  { k: 'done', label: 'Done', hint: 'Grouted. Finished' },
+]
+/** where a room is: done once every tiled wall and floor is grouted, grout once all their tile is in, install once tile
+ *  is going in, prep once anything started (the waterproofing, the floor). What's left for later doesn't hold it up */
+export function roomStage(r: { surfaces: Surface[] }): RoomStage {
+  const xs = r.surfaces.filter((x) => !x.later)
+  if (!xs.length) return 'none'
+  const tile = xs.filter((x) => takesTile(x.name))
+  const base = tile.length ? tile : xs
+  if (base.every(isGrouted)) return 'done'
+  if (base.every(isTiled)) return 'grout'
+  if (base.some((x) => isTiled(x) || surfacePct(x) >= 25)) return 'install'
+  if (xs.some((x) => surfacePct(x) > 0)) return 'prep'
+  return 'none'
+}
+/** a whole room put at a stage, by hand: every wall and floor in it moves with it — the tile to its step, what isn't tile
+ *  (the waterproofing, the floor prep) done once the tile goes in. One that's stopped stays stopped */
+export function setRoomStage(jobId: string, room: string, k: Exclude<RoomStage, 'none'>, o: { why?: string; /** more in the same change (the visit ticked off): one Undo */ also?: (s: Store) => void; /** no pop-up: the four words show it (a visit, room after room) */ quiet?: boolean } = {}) {
+  const st = useStore.getState()
+  const r0 = st.rooms[jobId]?.find((r) => r.name === room)
+  const label = ROOM_STAGES.find((x) => x.k === k)?.label || k
+  if (!r0 || roomStage(r0) === k) return
+  const toOf = (x: Surface) => (k === 'prep' ? PREP_PCT : !takesTile(x.name) ? 100 : k === 'install' ? 50 : k === 'grout' ? TILED_PCT : 100)
+  st.commit((s) => {
+    const r = s.rooms[jobId]?.find((y) => y.name === room)
+    if (!r) return
+    r.surfaces.forEach((x) => {
+      if (stopped(x)) return
+      const to = toOf(x)
+      /* already there: as it is (a wall at 75% stays at 75% when the room is put at Install) */
+      const at = k === 'install' && takesTile(x.name) ? !isTiled(x) && surfacePct(x) >= 25 : stepOf(x) === to
+      if (!at) putAt(x, to)
+    })
+    recalc(s, jobId, [room])
+    addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${label}`, detail: o.why || 'At the site visit' })
+    o.also?.(s)
+  }, o.quiet ? undefined : `${room} · ${label}`, { sub: 'Every wall and floor in it.' })
 }

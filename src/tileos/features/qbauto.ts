@@ -11,7 +11,11 @@ import type { Job } from '@/tileos/data/model'
 import { qbEstimatesAll, estimatesFor, needsScope, scopeFromQb, qbScopeReady, type QbEst } from './qbscope'
 
 /** the run going on now: how far it got, the project it's on */
-export const useAutoScope = create<{ running: boolean; done: number; at: number; total: number; name: string }>(() => ({ running: false, done: 0, at: 0, total: 0, name: '' }))
+export const useAutoScope = create<{ running: boolean; done: number; at: number; total: number; name: string
+  /** (Dec 9) a project being looked for in QuickBooks right now — and one QuickBooks has no estimate for (its Scope of
+   *  work says so, plainly) */
+  looking: Record<string, boolean>; none: Record<string, boolean> }>(() => ({ running: false, done: 0, at: 0, total: 0, name: '', looking: {}, none: {} }))
+const mark = (k: 'looking' | 'none', jobId: string, on: boolean) => useAutoScope.setState((x) => ({ [k]: { ...x[k], [jobId]: on } }))
 /* the projects being read right now (the run, or one opened): never twice at once */
 const busy = new Set<string>()
 /* one this device tried and couldn't read: not again for half a day (its estimate may say nothing to read) */
@@ -34,15 +38,18 @@ export async function scopeFor(jobId: string, o: { quiet?: boolean; again?: bool
   const job = s.jobs[jobId]
   if (!job || (s.rooms[jobId] || []).length || (!o.again && triedLately(jobId))) return false
   busy.add(jobId)
+  mark('looking', jobId, true)
   try {
     const r = await qbEstimatesAll()
     if (!r.ok) return false
     const e = sureEstimate(job, r.list)
+    mark('none', jobId, !e)
     if (!e) return false
     markTried(jobId)
     return await scopeFromQb(jobId, e, { quiet: o.quiet })
   } finally {
     busy.delete(jobId)
+    mark('looking', jobId, false)
   }
 }
 

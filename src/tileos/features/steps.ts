@@ -11,7 +11,7 @@
 import { useStore, meOf, newTask, NOW, clockNow, type Store } from '@/tileos/store'
 import { PEOPLE, fmtMoney, type Job, type PersonKey, type Role } from '@/tileos/data/model'
 import { shortNow, type Task } from '@/tileos/data/work'
-import { hasTile, sfFor, type Room } from '@/tileos/data/jobs'
+import { hasTile, sfFor, takesTile, type Room } from '@/tileos/data/jobs'
 import { teamOf, EST_TEAM0 } from '@/tileos/data/estimates'
 import { TODAY, addDays, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
 import { settingStatus } from './setting'
@@ -312,8 +312,8 @@ export function scopeLock(s: Store, jobId: string): { owner: PersonKey; done: bo
   /* the admin can always change it */
   return { owner, done, canEdit: !done || me === owner || s.role === 'owner' }
 }
-/** a wall or floor that gets tile — not the underlayment, waterproofing, metals or drains under and around it */
-export const takesTile = (name: string) => !/underlay|waterproof|membrane|metal|schluter|trim|drain|skim|mud bed|self.?level|prep|saddle|threshold/i.test(name)
+/** a wall or floor that gets tile (it lives with the rooms' data now — the same one everywhere) */
+export { takesTile }
 const defsFor = (s: Store, jobId: string): (StepDef & { only?: boolean })[] => [...companySteps(s), ...(s.jobSteps[jobId] || []).map((d) => ({ ...d, only: true }))]
 
 /** the open task that is this step, if someone already has one */

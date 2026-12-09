@@ -2,7 +2,7 @@
  * The installer crew (or one of us) gets it; the site manager gets a task to check each item once it's fixed. */
 import * as React from 'react'
 import { Sparkles, HardHat, Building2, CalendarDays, CheckCheck, Camera, X, Plus, ChevronDown } from 'lucide-react'
-import { useStore, meOf, NOW, newTask, addHist } from '@/tileos/store'
+import { useStore, meOf, NOW, newTask, addHist, type Store } from '@/tileos/store'
 import { Button, Avatar, TextArea, Field, Chip } from '@/tileos/components/ui/core'
 import { Modal, DatePresets } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -32,29 +32,68 @@ const split = (line: string) => {
 export function openTouchList(st: { tasks: import('@/tileos/data/work').Task[]; punch: import('@/tileos/data/work').PunchItem[] }, jobId: string) {
   return st.tasks.find((t) => t.jobId === jobId && t.state !== 'done' && st.punch.some((p) => p.taskId === t.id && p.status !== 'verified'))
 }
+/** a touch-up: where (the room) and what */
+export type TouchItem = { where: string; text: string }
+/** (Dec 9) touch-ups put on a list that's there, in a change already going on: the items, the to-do's lines, the history */
+function pushTouchups(st: Store, taskId: string, items: TouchItem[], ids: string[], o: { owner?: PersonKey; due?: string }) {
+  const t = st.tasks.find((x) => x.id === taskId)
+  if (!t) return
+  const me = meOf(st.role)
+  items.forEach((it, i) => st.punch.push({ id: ids[i], jobId: t.jobId, text: it.text, where: it.where, owner: o.owner, status: 'open', ...(o.due ? { due: o.due } : {}), taskId }))
+  t.detail = [t.detail, ...items.map((it) => `• ${it.where !== 'To place' ? it.where + ' · ' : ''}${it.text}`)].filter(Boolean).join('\n')
+  ;(t.log ||= []).push({ date: NOW, who: me, text: `${items.length} more touch-up${items.length > 1 ? 's' : ''} logged` })
+  addHist(st, t.jobId, { who: me, kind: 'field', title: `${items.length} more touch-up${items.length > 1 ? 's' : ''} logged`, detail: o.owner ? PEOPLE[o.owner].name : 'Who does them not decided yet' })
+}
 /** more touch-ups on a list that's there: the same to-do, the same person and day as the others on it. Their ids */
-export function addTouchups(taskId: string, texts: string[], o: { owner?: PersonKey; due?: string; quiet?: boolean } = {}): string[] {
+export function addTouchups(taskId: string, texts: (string | TouchItem)[], o: { owner?: PersonKey; due?: string; quiet?: boolean } = {}): string[] {
   const s = useStore.getState()
   const t0 = s.tasks.find((x) => x.id === taskId)
   if (!t0) return []
   const open = s.punch.filter((p) => p.taskId === taskId && p.status !== 'verified')
   const owner = 'owner' in o ? o.owner : open.find((p) => p.owner)?.owner
   const due = o.due || open.find((p) => p.due)?.due
-  const me = meOf(s.role)
-  const items = texts.map((x) => x.trim()).filter(Boolean).map(split)
+  /* a line of words is split into where and what ("Master bath. Caulk the tub"); one that says it already stays as it is */
+  const items = texts.flatMap((x) => (typeof x === 'string' ? (x.trim() ? [split(x.trim())] : []) : x.text.trim() ? [x] : []))
   const stamp = Date.now()
   const ids = items.map((_, i) => `pu${stamp}${i}`)
   if (!items.length) return []
-  s.commit((st) => {
-    items.forEach((it, i) => st.punch.push({ id: ids[i], jobId: t0.jobId, text: it.text, where: it.where, owner, status: 'open', ...(due ? { due } : {}), taskId }))
-    const t = st.tasks.find((x) => x.id === taskId)
-    if (t) {
-      t.detail = [t.detail, ...items.map((it) => `• ${it.where !== 'To place' ? it.where + ' · ' : ''}${it.text}`)].filter(Boolean).join('\n')
-      ;(t.log ||= []).push({ date: NOW, who: me, text: `${items.length} more touch-up${items.length > 1 ? 's' : ''} logged` })
-    }
-    addHist(st, t0.jobId, { who: me, kind: 'field', title: `${items.length} more touch-up${items.length > 1 ? 's' : ''} logged`, detail: owner ? PEOPLE[owner].name : 'Who does them not decided yet' })
-  }, o.quiet ? undefined : `${items.length} touch-up${items.length > 1 ? 's' : ''} added`, o.quiet ? { undo: false } : { sub: 'On the same list.', close: true })
+  s.commit((st) => pushTouchups(st, taskId, items, ids, { owner, due }), o.quiet ? undefined : `${items.length} touch-up${items.length > 1 ? 's' : ''} added`, o.quiet ? { undo: false } : { sub: 'On the same list.', close: true })
   return ids
+}
+/** (Dec 9) a new touch-ups list on a project, in a change already going on: its items, and the to-do that carries them.
+ *  The installer's crew does them and the site manager checks each one; nobody yet: on your own Today to pick who */
+export function newTouchList(st: Store, o: { jobId: string; items: TouchItem[]; ids: string[]; tid: string; owner?: PersonKey; due: string; checker: PersonKey }) {
+  const { jobId, items, ids, tid, owner, due, checker } = o
+  const me = meOf(st.role)
+  items.forEach((it, i) => st.punch.push({ id: ids[i], jobId, text: it.text, where: it.where, owner, status: 'open', due, taskId: tid }))
+  const crewDoes = !!owner && !!PEOPLE[owner]?.crew
+  /* not decided yet: on your own Today — pick who does them, then it goes to them */
+  newTask(st, {
+    id: tid, jobId, title: !owner ? 'Pick who does the touch-ups' : crewDoes ? `Check the touch-ups when ${PEOPLE[owner].short} is done` : `Fix the touch-ups`,
+    type: 'Field', owner: !owner ? me : crewDoes ? checker : owner, for: !owner ? [st.role] : crewDoes ? ['site'] : ['site', 'owner'], state: 'now', due, tone: 'warn',
+    where: `${items.length} item${items.length > 1 ? 's' : ''}${crewDoes ? ` · ${PEOPLE[owner!].name}’s crew` : ''}`,
+    detail: items.map((it) => `• ${it.where !== 'To place' ? it.where + ' · ' : ''}${it.text}`).join('\n'),
+    action: { label: 'Open the list', kind: 'tab:touchups' }, followers: crewDoes || !owner ? [] : [checker],
+    log: [{ date: NOW, who: me, text: `${items.length} touch-up${items.length > 1 ? 's' : ''} logged · due ${due}` }],
+  } as any)
+  addHist(st, jobId, { who: me, kind: 'field', title: `${items.length} touch-up${items.length > 1 ? 's' : ''} logged`, detail: `${owner ? PEOPLE[owner].name : 'Who does them not decided yet'} · due ${due}` })
+}
+/** (Dec 9) touch-ups from somewhere else (a site visit's "Needs a fix"), in a change already going on: on the project's
+ *  open list if there is one (its person, its day) — else a new list, the way + New makes it. Who has them */
+export function putTouchups(st: Store, jobId: string, items: TouchItem[], ids: string[]): { owner?: PersonKey; checker?: PersonKey } {
+  const list = openTouchList(st, jobId)
+  if (list) {
+    const open = st.punch.filter((p) => p.taskId === list.id && p.status !== 'verified')
+    const owner = open.find((p) => p.owner)?.owner
+    pushTouchups(st, list.id, items, ids, { owner, due: open.find((p) => p.due)?.due })
+    return { owner }
+  }
+  const job = st.jobs[jobId]
+  const crew = (job ? installerOf(st, job) || job.crew : undefined) as PersonKey | undefined
+  const owner = crew && PEOPLE[crew] ? crew : undefined
+  const checker = fieldPeople(st, job)[0] || meOf(st.role)
+  newTouchList(st, { jobId, items, ids, tid: 't' + Date.now().toString(36), owner, due: 'Today', checker })
+  return { owner, checker }
 }
 
 type Line = { id: number; text: string; files: File[] }
@@ -117,21 +156,7 @@ export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; 
       await photos()
       return
     }
-    s.commit((st) => {
-      const tid = 't' + stamp.toString(36)
-      items.forEach((it, i) => st.punch.push({ id: ids[i], jobId, text: it.text, where: it.where, owner, status: 'open', due, taskId: tid }))
-      const crewDoes = !!owner && !!PEOPLE[owner]?.crew
-      /* not decided yet: on your own Today — pick who does them, then it goes to them */
-      newTask(st, {
-        id: tid, jobId, title: !owner ? 'Pick who does the touch-ups' : crewDoes ? `Check the touch-ups when ${PEOPLE[owner].short} is done` : `Fix the touch-ups`,
-        type: 'Field', owner: !owner ? me : crewDoes ? checker : owner, for: !owner ? [st.role] : crewDoes ? ['site'] : ['site', 'owner'], state: 'now', due, tone: 'warn',
-        where: `${items.length} item${items.length > 1 ? 's' : ''}${crewDoes ? ` · ${PEOPLE[owner!].name}’s crew` : ''}`,
-        detail: items.map((it) => `• ${it.where !== 'To place' ? it.where + ' · ' : ''}${it.text}`).join('\n'),
-        action: { label: 'Open the list', kind: 'tab:touchups' }, followers: crewDoes || !owner ? [] : [checker],
-        log: [{ date: NOW, who: meOf(st.role), text: `${items.length} touch-up${items.length > 1 ? 's' : ''} logged · due ${due}` }],
-      } as any)
-      addHist(st, jobId, { who: meOf(st.role), kind: 'field', title: `${items.length} touch-up${items.length > 1 ? 's' : ''} logged`, detail: `${owner ? PEOPLE[owner].name : 'Who does them not decided yet'} · due ${due}` })
-    }, `${items.length} touch-up${items.length > 1 ? 's' : ''} logged`, {
+    s.commit((st) => newTouchList(st, { jobId, items, ids, tid: 't' + stamp.toString(36), owner, due, checker }), `${items.length} touch-up${items.length > 1 ? 's' : ''} logged`, {
       sub: !owner ? 'On your Today to pick who does them.' : PEOPLE[owner]?.crew ? `${PEOPLE[owner].name}’s crew does them by ${due === 'Today' ? 'today' : due}; ${PEOPLE[checker].short} checks each one.` : `${PEOPLE[owner].short} has them, due ${due === 'Today' ? 'today' : due}.`,
       to: !owner ? [{ who: me, what: `Pick who does the ${items.length} touch-up${items.length > 1 ? 's' : ''}` }] : PEOPLE[owner]?.crew ? [{ who: owner, what: `${items.length} touch-ups · ${due}` }, { who: checker, what: 'Check them when fixed' }] : [{ who: owner, what: `${items.length} touch-ups · ${due}` }],
       close: true,
