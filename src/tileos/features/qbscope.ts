@@ -3,13 +3,14 @@
  * in one tap (on its Scope of work), or every project's at once (Set up projects): the estimate's lines are read the
  * same way an estimate's pages are, into rooms, walls, floors and square feet. The tiles still come from the tile
  * paperwork. Nothing in QuickBooks changes */
-import { useStore } from '@/tileos/store'
+import { useStore, addHist, meOf, recalc, type Store } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { startReading, stepReading, endReading, failReading } from '@/tileos/lib/reading'
-import type { Job } from '@/tileos/data/model'
+import { fmtMoney, type Job } from '@/tileos/data/model'
+import type { Room } from '@/tileos/data/jobs'
 import type { QbEst } from '@/lib/quickbooks'
 import { askAI, jsonIn, ReadError } from './reader'
-import { ESTIMATE_PROMPT, cleanEstimate, roomsInto } from './bringin'
+import { ESTIMATE_PROMPT, cleanEstimate, mergeEstimates, roomsFrom, type EstRead } from './bringin'
 import { sameJob, streetOf } from './asanalist'
 
 export type { QbEst }
@@ -70,6 +71,29 @@ export function estimatesFor(job: Pick<Job, 'name' | 'address' | 'client'>, list
   return out.sort((a, b) => tier(a) - tier(b) || b.score - a.score || b.e.date.localeCompare(a.e.date))
 }
 
+/** (Dec 9 14:13) every approved estimate of this project in QuickBooks — the contract and every extra since (change
+ *  orders, an area added, the homeowner's upgrades): surely its (its name or its address on it), never a declined one,
+ *  the oldest first (the contract) */
+export function approvedFor(job: Pick<Job, 'name' | 'address' | 'client'>, list: QbEst[]): QbEst[] {
+  return list.filter((e) => estStanding(e) === 'approved' && matchScore(job, e) >= 10).sort((a, b) => a.date.localeCompare(b.date) || Number(a.id) - Number(b.id))
+}
+/** its estimates still waiting for a yes in QuickBooks (Pending): not in its scope until they're approved */
+export function pendingFor(job: Pick<Job, 'name' | 'address' | 'client'>, list: QbEst[]): QbEst[] {
+  return list.filter((e) => estStanding(e) === 'open' && matchScore(job, e) >= 10)
+}
+/** which of its approved estimates still go into its scope: no scope yet, all of them; a scope from QuickBooks already
+ *  (read here, or its estimate read the earlier way: "Its estimate read · 1618" in its history), the ones not read yet;
+ *  a scope made another way (uploaded, by hand), none — it's left as it is. With the ones counted as read already */
+export function qbToRead(s: Pick<Store, 'rooms' | 'hist'>, job: Job, appr: QbEst[]): { todo: QbEst[]; had: string[] } {
+  let had = job.qb?.read
+  if (!had && (s.rooms[job.id] || []).length) {
+    const said = new Set((s.hist[job.id] || []).map((h) => h.title.match(/^Its estimate read · #?(.+)$/)?.[1]?.trim()).filter(Boolean) as string[])
+    had = appr.filter((e) => !!e.doc && said.has(e.doc)).map((e) => e.id)
+    if (!had.length) return { todo: [], had: [] }
+  }
+  return { todo: appr.filter((e) => !(had || []).includes(e.id)), had: had || [] }
+}
+
 const money = (n?: number) => (n == null ? '' : `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`)
 /** the estimate as words, a line each, for the reader: its sections (a line of words only), then each line — what it
  *  is, how many, at what price */
@@ -91,40 +115,77 @@ export const QB_PROMPT = [
   'Here there are no pictures: the estimate comes from QuickBooks, as its lines in words, below. A line of words between == marks is a heading (often the room or the floor the lines under it are for). A line’s quantity is usually its square feet (SF) — or linear feet for a border, a base or a trim, and a count for a niche or a bench. A line can name its room and its surface in its words ("Master Bath - shower walls"). Read the rooms and the surfaces we tile from them.',
 ].join('\n')
 
-/** read a project's estimate from QuickBooks into its scope: its rooms, walls, floors and square feet (when it has
- *  none yet). The bar on top shows it; the pop-up says what went in */
-export async function scopeFromQb(jobId: string, e: QbEst, o: { /** (Dec 9) by itself, in the background: no bar, no pop-up */ quiet?: boolean } = {}): Promise<boolean> {
-  const file = `QuickBooks estimate${e.doc ? ` #${e.doc}` : ''}`
-  if (!o.quiet) startReading('estimate', jobId, file)
-  try {
-    if (!o.quiet) stepReading('estimate', jobId, { phase: 'reading', done: 0, total: 1, pages: 1, per: 1 })
-    const text = await askAI(`${QB_PROMPT}\n\n${estimateText(e)}`, [])
-    const r = cleanEstimate(jsonIn(text))
-    if (!o.quiet) endReading('estimate', jobId)
-    if (!r.rooms.length) { if (!o.quiet) failReading('estimate', jobId, 'No rooms or surfaces on that estimate.'); return false }
-    /* our estimate, from QuickBooks: never the tile paperwork */
-    return roomsInto(jobId, { ...r, kind: 'estimate', number: r.number || e.doc, total: r.total || e.total }, { quiet: o.quiet })
-  } catch (err: any) {
-    if (!o.quiet) failReading('estimate', jobId, err instanceof ReadError ? err.message : 'Couldn’t read that estimate just now · try again.')
-    return false
+/** (Dec 9 14:13) several of a project's estimates read as one: the contract and its extras */
+const allPrompt = (n: number, known: string[]) => [
+  QB_PROMPT,
+  ...(n > 1 ? ['', 'Below are this one project’s approved estimates: the contract first, then the extras approved since (change orders, areas added, the homeowner’s upgrades). Read one scope from them all: every room once (the same room in two estimates is one room, by one name) and every wall or floor once (an extra that adds a wall or a floor adds it; one that only changes the tile of a wall or floor already there doesn’t add it again). In a surface’s note, say the estimate that added it when it isn’t the first ("Extra #1897"). For "number" give the first estimate’s number, for "total" all of them added up.'] : []),
+  ...(known.length ? ['', `Rooms already in this project’s scope: ${known.join(', ')}. A line for one of them goes in that room, by that same name.`] : []),
+].join('\n')
+/** the same room once, a wall or floor once: what's read goes on top of the rooms there, never in place of them. How
+ *  many rooms and walls or floors it added */
+export function mergeRooms(have: Room[], add: Room[]): { rooms: Room[]; rooms0: number; walls: number; touched: string[] } {
+  const k = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const rooms = have.map((r) => ({ ...r, surfaces: [...r.surfaces] }))
+  let rooms0 = 0, walls = 0
+  const touched: string[] = []
+  for (const a of add) {
+    const h = rooms.find((r) => k(r.name) === k(a.name))
+    if (!h) { rooms.push(a); rooms0++; walls += a.surfaces.length; touched.push(a.name); continue }
+    const fresh = a.surfaces.filter((x) => !h.surfaces.some((y) => k(y.name) === k(x.name)))
+    if (fresh.length) { h.surfaces.push(...fresh); walls += fresh.length; touched.push(h.name) }
   }
+  return { rooms, rooms0, walls, touched }
 }
+/** (Dec 9 14:13) a project's scope from its approved estimates in QuickBooks — the contract and every extra, read
+ *  together, put together: the same room once, a wall or floor once; on top of the rooms there (from the estimates read
+ *  before), never in place of them. The ones read are kept with the project (a new one approved later goes on top). The
+ *  bar on top shows it; the pop-up says what went in. True when something went in */
+export async function scopeFromQbAll(jobId: string, ests: QbEst[], o: { quiet?: boolean; /** counted as read already (read the earlier way) */ had?: string[]; /** all its approved ones added up: its contract, when it has none */ total?: number } = {}): Promise<boolean> {
+  if (!ests.length) return false
+  const file = ests.length === 1 ? `QuickBooks estimate${ests[0].doc ? ` #${ests[0].doc}` : ''}` : `${ests.length} estimates in QuickBooks`
+  if (!o.quiet) startReading('estimate', jobId, file)
+  /* a few at a time when they're long (a big contract): each lot read with the rooms the ones before found */
+  const lots: QbEst[][] = []
+  let size = 0
+  for (const e of ests) { const n = estimateText(e).length; if (!lots.length || size + n > 30000) { lots.push([]); size = 0 } lots[lots.length - 1].push(e); size += n }
+  const parts: EstRead[] = []
+  const read: string[] = []
+  let why = ''
+  for (let i = 0; i < lots.length; i++) {
+    if (!o.quiet) stepReading('estimate', jobId, { phase: 'reading', done: i, total: lots.length, pages: ests.length, per: Math.ceil(ests.length / lots.length) })
+    const known = Array.from(new Set([...(useStore.getState().rooms[jobId] || []).map((r) => r.name), ...parts.flatMap((p) => p.rooms.map((r) => r.room))]))
+    try {
+      const text = await askAI(`${allPrompt(lots[i].length, known)}\n\n${lots[i].map(estimateText).join('\n\n')}`, [])
+      parts.push(cleanEstimate(jsonIn(text)))
+      read.push(...lots[i].map((e) => e.id))
+    } catch (err: any) { why = err instanceof ReadError ? err.message : 'Couldn’t read the estimates just now · try again.' }
+  }
+  const got = parts.filter((p) => p.rooms.length)
+  const r = got.length ? mergeEstimates(got) : null
+  if (!o.quiet) { if (r || !why) endReading('estimate', jobId); else failReading('estimate', jobId, why) }
+  if (!read.length) return false
+  const st0 = useStore.getState()
+  const job = st0.jobs[jobId]
+  if (!job) return false
+  const add = r ? roomsFrom({ ...r, kind: 'estimate' }) : []
+  const have = st0.rooms[jobId] || []
+  const m = mergeRooms(have, add)
+  const docs = ests.filter((e) => read.includes(e.id)).map((e) => (!e.doc ? 'one without a number' : /^\d/.test(e.doc) ? `#${e.doc}` : e.doc))
+  const sf = add.reduce((a, x) => a + x.surfaces.reduce((b, y) => b + (y.sf || 0), 0), 0)
+  st0.commit((st) => {
+    const j = st.jobs[jobId]
+    if (!j) return
+    if (m.touched.length) { st.rooms[jobId] = m.rooms; recalc(st, jobId, m.touched) }
+    j.qb = { ...(j.qb || {}), read: Array.from(new Set([...(j.qb?.read || []), ...(o.had || []), ...read])) }
+    if (!j.contract && o.total) j.contract = Math.round(o.total * 100) / 100
+    if ((!j.address || /to confirm/i.test(j.address)) && r?.address) j.address = r.address
+    addHist(st, jobId, { who: meOf(st.role), kind: 'pricing', title: have.length ? `Added from QuickBooks · ${docs.join(', ')}` : `The scope from QuickBooks · ${docs.length === 1 ? 'its estimate' : `${docs.length} estimates`}`, detail: [have.length ? '' : docs.join(', '), m.rooms0 ? `${m.rooms0} ${m.rooms0 === 1 ? 'room' : 'rooms'}` : '', m.walls && (have.length || !m.rooms0) ? `${m.walls} ${m.walls === 1 ? 'wall or floor' : 'walls and floors'}` : '', sf ? `${Math.round(sf).toLocaleString('en-US')} SF` : '', !have.length && o.total ? `total ${fmtMoney(o.total)}` : ''].filter(Boolean).join(' · ') || 'Nothing to tile on them' })
+  }, o.quiet ? undefined : m.touched.length ? `${job.name}: ${have.length ? `${m.rooms0 ? `${m.rooms0} more ${m.rooms0 === 1 ? 'room' : 'rooms'}` : `${m.walls} more ${m.walls === 1 ? 'wall or floor' : 'walls and floors'}`}` : `${m.rooms0} ${m.rooms0 === 1 ? 'room' : 'rooms'}`} from QuickBooks` : `${job.name}: nothing new to tile on ${docs.length === 1 ? 'it' : 'them'}`, { undo: false, ...(!o.quiet && docs.length > 1 ? { sub: `From ${docs.length} estimates: ${docs.join(', ')}.` } : {}) })
+  return m.touched.length > 0
+}
+/** read one estimate picked by hand (From QuickBooks) into its scope — on top of the rooms there */
+export const scopeFromQb = (jobId: string, e: QbEst, o: { quiet?: boolean } = {}) => scopeFromQbAll(jobId, [e], o)
 
 /** a project won (not still being priced, not lost or closed) with no scope yet */
 export const needsScope = (s: Pick<ReturnType<typeof useStore.getState>, 'rooms'>) => (j: Job) => !(s.rooms[j.id] || []).length && !['request', 'estimating', 'proposal', 'followup', 'lost', 'complete'].includes(j.stage)
-/** every project with no scope yet whose estimate is surely in QuickBooks: read one after the other. How many went in */
-export async function scopesFromQb(onEach?: (done: number, total: number, name: string) => void): Promise<{ done: number; tried: number; missing: string[] } | { ok: false; why: string }> {
-  const r = await qbEstimatesAll()
-  if (!r.ok) return { ok: false, why: r.why }
-  const s = useStore.getState()
-  const jobs = Object.values(s.jobs).filter(needsScope(s))
-  const plan = jobs.map((j) => ({ j, best: estimatesFor(j, r.list)[0] }))
-  const todo = plan.filter((x) => x.best && x.best.score >= 10)
-  /* (Dec 9) estimatesFor puts the contract's first, approved before open — and never a rejected one */
-  let done = 0
-  for (let i = 0; i < todo.length; i++) {
-    onEach?.(i, todo.length, todo[i].j.name)
-    if (await scopeFromQb(todo[i].j.id, todo[i].best!.e)) done++
-  }
-  return { done, tried: todo.length, missing: plan.filter((x) => !x.best || x.best.score < 10).map((x) => x.j.name) }
-}
+

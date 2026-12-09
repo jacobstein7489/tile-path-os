@@ -38,9 +38,10 @@ export function QbScopeModal({ jobId, level }: { jobId: string; level: number })
   const tagOf = (e: QbEst) => { const f = found.find((x) => x.e === e); return [f?.upgrades ? 'Upgrades' : '', /^pending$/i.test(e.status || '') ? 'Pending' : ''].filter(Boolean).join(' · ') }
   const words = q.trim().toLowerCase()
   const others = st.k === 'ok' && (all || !mine.length) ? st.list.filter((e) => !mine.includes(e) && estStanding(e) !== 'rejected' && (!words || `${e.customer} ${e.doc || ''} ${gist(e)}`.toLowerCase().includes(words))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40) : []
+  /* (Dec 9) on top of the rooms there: the pop-up says what it added */
   const use = (e: QbEst) => {
     s.close()
-    void scopeFromQb(jobId, e).then((ok) => { if (!ok) showPop({ title: 'Nothing went in', tone: 'warn', sub: 'That estimate has no rooms or walls and floors to read.' }) })
+    void scopeFromQb(jobId, e)
   }
   const row = (e: QbEst, sure?: boolean) => (
     <button key={e.id} type="button" onClick={() => use(e)} className="flex w-full min-w-0 items-start gap-3 border-t border-line-2 px-4 py-3 text-left transition first:border-t-0 hover:bg-wash/60" data-qbscope-est={e.id}>
