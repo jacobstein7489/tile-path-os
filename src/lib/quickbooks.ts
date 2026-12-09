@@ -39,7 +39,7 @@ export const qbConnect = createServerFn({ method: "POST" })
       const origin = new URL(getRequest().url).origin;
       const state = newState();
       await writeConn({ state, state_expires: new Date(Date.now() + 15 * 60_000).toISOString(), origin, connected_by: context.userId });
-      return { ok: true, url: authorizeUrl(origin, state) };
+      return { ok: true, url: await authorizeUrl(origin, state) };
     } catch (e) {
       return { ok: false, ...plain(e) };
     }

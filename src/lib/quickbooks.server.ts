@@ -29,6 +29,44 @@ const apiBase = () => (qbEnv() === "sandbox" ? "https://sandbox-quickbooks.api.i
 /** where Intuit sends the admin back after he says yes — it has to be on the app's list in the Intuit app exactly */
 export const redirectUri = (origin: string) => (process.env["QUICKBOOKS_REDIRECT_URI"] || "").trim() || `${origin.replace(/\/$/, "")}/api/quickbooks/callback`;
 
+/* Intuit's discovery document says where to sign in, where to trade a code for tokens and where to hand a token back.
+ * It's read once a day (Intuit's advice); the addresses above are used whenever it can't be read */
+const DISCOVERY = {
+  production: "https://developer.api.intuit.com/.well-known/openid_configuration",
+  sandbox: "https://developer.api.intuit.com/.well-known/openid_sandbox_configuration",
+};
+export type Endpoints = { auth: string; token: string; revoke: string };
+const KNOWN: Endpoints = { auth: AUTH_URL, token: TOKEN_URL, revoke: REVOKE_URL };
+let found: { at: number; env: string; ep: Endpoints } | null = null;
+/** an address from the document, only when it's Intuit's own (https, on intuit.com) */
+export const intuitUrl = (v: unknown): string => {
+  try {
+    const u = new URL(String(v || ""));
+    return u.protocol === "https:" && /(^|\.)intuit\.com$/i.test(u.hostname) ? u.toString() : "";
+  } catch {
+    return "";
+  }
+};
+export async function endpoints(): Promise<Endpoints> {
+  const env = qbEnv();
+  if (found && found.env === env && Date.now() - found.at < 864e5) return found.ep;
+  try {
+    const res = await fetch(DISCOVERY[env], { headers: { Accept: "application/json" }, ...(typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(5000) } : {}) });
+    if (!res.ok) return KNOWN;
+    const j: any = await res.json().catch(() => ({}));
+    const auth = intuitUrl(j.authorization_endpoint);
+    const token = intuitUrl(j.token_endpoint);
+    if (!auth || !token) return KNOWN;
+    found = { at: Date.now(), env, ep: { auth, token, revoke: intuitUrl(j.revocation_endpoint) || REVOKE_URL } };
+    return found.ep;
+  } catch {
+    return KNOWN;
+  }
+}
+/** Intuit's reference for one call (intuit_tid): written down with every failure, so Intuit can find that call */
+const tidOf = (res: Response) => res.headers.get("intuit_tid") || "";
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export type Conn = {
   id: string;
   realm_id?: string | null;
@@ -64,13 +102,16 @@ const basic = () => {
   return "Basic " + btoa(`${k.id}:${k.secret}`);
 };
 async function tokenCall(body: Record<string, string>) {
-  const res = await fetch(TOKEN_URL, {
+  const res = await fetch((await endpoints()).token, {
     method: "POST",
     headers: { Authorization: basic(), "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
     body: new URLSearchParams(body).toString(),
   });
   const j: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw new QbError(j.error === "invalid_grant" ? "reconnect" : "auth", j.error_description || j.error || `Intuit said ${res.status}`);
+  if (!res.ok) {
+    console.error("QuickBooks sign-in call failed", res.status, j.error || "", `intuit_tid ${tidOf(res) || "none"}`);
+    throw new QbError(j.error === "invalid_grant" ? "reconnect" : "auth", j.error_description || j.error || `Intuit said ${res.status}`);
+  }
   return j as { access_token: string; refresh_token: string; expires_in: number; x_refresh_token_expires_in?: number };
 }
 const expiries = (j: { expires_in: number; x_refresh_token_expires_in?: number }) => {
@@ -87,9 +128,9 @@ export function newState() {
   crypto.getRandomValues(b);
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
-export function authorizeUrl(origin: string, state: string) {
+export async function authorizeUrl(origin: string, state: string) {
   const q = new URLSearchParams({ client_id: qbKeys().id, response_type: "code", scope: SCOPE, redirect_uri: redirectUri(origin), state });
-  return `${AUTH_URL}?${q.toString()}`;
+  return `${(await endpoints()).auth}?${q.toString()}`;
 }
 /** Intuit said yes: trade its code for the company's tokens and keep them (with the company's name) */
 export async function exchangeCode(origin: string, code: string, realmId: string) {
@@ -119,15 +160,31 @@ export async function api(method: "GET" | "POST", path: string, body?: unknown, 
   const url = `${apiBase()}/v3/company/${encodeURIComponent(realm)}${path}?${q.toString()}`;
   const headers: Record<string, string> = { Authorization: `Bearer ${token}`, Accept: o.pdf ? "application/pdf" : "application/json" };
   if (body !== undefined) headers["Content-Type"] = o.contentType || "application/json";
-  const res = await fetch(url, { method, headers, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
-  if (res.status === 401) throw new QbError("reconnect", "QuickBooks needs you to connect it again (Settings → Connections)");
+  const init = { method, headers, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) };
+  let res = await fetch(url, init);
+  /* too many calls at once (QuickBooks did nothing with it), or a hiccup on a read: wait a moment and ask again, twice
+   * at most. A change that failed on QuickBooks' side isn't sent again: it may have gone in */
+  for (let again = 1; again <= 2 && (res.status === 429 || (method === "GET" && res.status >= 500)); again++) {
+    const said = Number(res.headers.get("retry-after") || "");
+    await sleep(said > 0 ? Math.min(said, 10) * 1000 : again * 1500);
+    res = await fetch(url, init);
+  }
+  const failed = (what: string) => console.error("QuickBooks call failed", method, path, res.status, what, `intuit_tid ${tidOf(res) || "none"}`);
+  if (res.status === 401) {
+    failed("not signed in");
+    throw new QbError("reconnect", "QuickBooks needs you to connect it again (Settings → Connections)");
+  }
   if (o.pdf) {
-    if (!res.ok) throw new QbError("api", `QuickBooks said ${res.status}`);
+    if (!res.ok) {
+      failed("pdf");
+      throw new QbError("api", `QuickBooks said ${res.status}`);
+    }
     return new Uint8Array(await res.arrayBuffer());
   }
   const j: any = await res.json().catch(() => ({}));
   if (!res.ok || j.Fault) {
     const e = j.Fault?.Error?.[0];
+    failed(e ? `${e.code || ""} ${e.Message || ""}`.trim() : "");
     throw new QbError(e?.code === "5010" ? "stale" : "api", e ? `${e.Message || "QuickBooks said no"}${e.Detail ? ` · ${e.Detail}` : ""}` : `QuickBooks said ${res.status}`);
   }
   return j;
@@ -141,7 +198,7 @@ export const quote = (v: string) => `'${String(v).replace(/\\/g, "\\\\").replace
 export async function revoke() {
   const c = await readConn().catch(() => null);
   if (!c?.refresh_token) return;
-  await fetch(REVOKE_URL, { method: "POST", headers: { Authorization: basic(), "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ token: c.refresh_token }) }).catch(() => null);
+  await fetch((await endpoints()).revoke, { method: "POST", headers: { Authorization: basic(), "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ token: c.refresh_token }) }).catch(() => null);
 }
 
 /** bytes → base64, in pieces (a big PDF in one go overflows the call stack) */
