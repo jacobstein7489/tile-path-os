@@ -13,7 +13,7 @@ import { ReadingBar } from '@/tileos/features/readcard'
 import { TipProvider, DockedCtx, OverDockCtx } from '@/tileos/components/ui/overlay'
 import { Safe } from '@/tileos/components/ui/safe'
 import { Button } from '@/tileos/components/ui/core'
-import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, CrewWatcher, JobPickModal, NobodyModal, TheirList, NobodyLine, theirToday } from '@/tileos/features/mytasks'
+import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, CrewWatcher, JobPickModal, NobodyModal, TheirList, NobodyLine, theirToday, TheirLineModal } from '@/tileos/features/mytasks'
 import { CaptureModal } from './features/capture'
 import { AskButton } from '@/tileos/features/askbutton'
 import { InboxPage } from '@/tileos/features/inbox'
@@ -148,6 +148,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'orderswin': return <OrdersWinModal jobId={m.jobId} level={level} />
     case 'moneywin': return <MoneyWinModal jobId={m.jobId} level={level} />
     case 'crewreport': return <CrewReportModal taskId={m.taskId} day={m.day} level={level} />
+    case 'theirline': return <TheirLineModal who={m.who} id={m.id} what={m.what} kind={m.kind} when={m.when} late={m.late} sub={m.sub} open={m.open} jobId={m.jobId} level={level} />
     case 'rounds': return <RoundsModal level={level} />
     case 'daycalls': return <DayCallsModal level={level} />
     case 'daysites': return <DaySitesModal level={level} />

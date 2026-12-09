@@ -62,6 +62,9 @@ export interface Rules {
   autoOff?: string[]
   /** an every-day to-do someone skipped for a day ("rounds:ys" → that day): off their Today until the next one */
   skipped?: Record<string, string>
+  /** (Dec 9) an every-day line the admin marked urgent for someone ("yakov|crew" → by whom, that day): on top of their
+   *  Today, in bold, that day — till it's done */
+  hot?: Record<string, { by: string; on: string }>
   /** the crew list for the next work day: from this hour (18 = 6 PM) on the site manager's Today */
   crewAt?: number
   /** an estimate that went out: the follow-up comes this many days later (3 unless he changes it) */

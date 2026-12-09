@@ -396,7 +396,7 @@ const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[
 /** a line on Today: a dot when it's new to you · what to do (a small gray line under it: when, seen, updated) · on a
  *  computer when, who (circles) and its next step, each the same width on every line so they line up down the page;
  *  a phone: when and who in the small line, its button at the end. Every button the same size: a soft pill */
-function TodoRow({ when, whenTone, icon, title, detail, project, projectId, action: own, onClick, done, leaving, owner, also, watch, flag, turn, phoneWhen = true, watchPick, whenPick, whoPick, star, kind, latest, forOthers, remind, rowId }: {
+function TodoRow({ when, whenTone, icon, title, detail, project, projectId, action: own, onClick: onClick0, done, leaving, owner, also, watch, flag, turn, phoneWhen = true, watchPick, whenPick, whoPick, star, kind, latest, forOthers, remind, rowId }: {
   /** the to-do it is (a to-do's line) */
   rowId?: string
   when?: React.ReactNode; whenTone?: 'bad' | 'warn' | 'strong' | 'quiet'; icon?: React.ReactNode; title: React.ReactNode; detail?: React.ReactNode; project?: string
@@ -441,6 +441,11 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
      several lists, whose list it's on), or, waiting, the one it waits on */
   const viewer = React.useContext(Viewer) || me
   const multi = React.useContext(Multi)
+  /* (Dec 9) an every-day line on someone else's Today (the crew list, the daily updates…): tapped, Remind them, Urgent
+     or Open it — not their own window, as if it were yours */
+  const plateX = React.useContext(PlateHere)
+  const theirs = viewer !== me && !!remind && !!plateX && !plateX.t && EVERYDAY.has(plateX.kind) && !done
+  const onClick = theirs ? () => useStore.getState().open({ t: 'theirline', who: viewer, id: hotId(plateX!), what: remind!.what, kind, when: typeof w === 'string' ? w : undefined, late: whenTone === 'bad', sub: typeof detail === 'string' ? detail : undefined, open: remind!.open, jobId: remind!.jobId }) : onClick0
   /* someone else's list (the admin looking): Remind them where it can — never their own button pressed for them */
   const remindBtn = remind && !forOthers && !done ? <Button size="sm" className={TBTN} onClick={() => remindLine(viewer, remind.what, remind.open, remind.jobId)} data-row-act="remind">Remind</Button> : undefined
   const action = !multi && viewer !== me ? forOthers || remindBtn : own
@@ -1251,7 +1256,7 @@ export function staleFollowUp(s: Pick<Store, 'estimates'>, t: Task) {
 const followDue = (t: Task) => t.state === 'waiting' && (isoFromLabel(t.followUp) || '9') <= TODAY
 
 /* ================= what's on someone's plate: one list, used for the page and the sidebar count ================= */
-export type PlateItem = { key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review'; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number }; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean }
+export type PlateItem = { key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review'; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number }; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean; /** (Dec 9) an every-day line someone marked urgent for today: on top, in bold */ hot?: boolean }
 const AHEAD = 21
 /** everything that's mine: tasks, the daily updates I send, the pay week, my meetings, checklist steps that are my turn */
 export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateItem[] {
@@ -1479,7 +1484,7 @@ function plateParts(plate: PlateItem[], view: View, extra: { pinned?: Task[]; ba
   const add = (key: string, label: string, tone: Tone, lines: Line[], more?: Partial<Part>) => { if (lines.length) out.push({ key, label, tone, lines, ...more }) }
   if (view === 'today') {
     const now = plate.filter((x) => isNow(x.b))
-    const urgent = now.filter((x) => !!x.t?.urgent && x.t.state === 'now')
+    const urgent = now.filter((x) => (!!x.t?.urgent && x.t.state === 'now') || !!x.hot)
     const rest = now.filter((x) => !urgent.includes(x))
     const day = rest.filter((x) => x.b !== 'overdue')
     /* (Dec 3) the same words as the ··· menu item that puts it there */
@@ -1584,6 +1589,8 @@ const partsRaw = perData((s: Store, role: Role, person: PersonKey | null, view: 
     /* (Dec 3) Today: a step to go do or to ask someone about stays one line for each project — each goes to its own
        address (Go to) or its own person (Talk to); the rest of the same step on many projects is still one line */
     const plate = collapse(plateNow(s, role, person).filter((x) => inJob(jobOfItem(x))), view === 'today' ? (x) => !!x.job && !!x.v && stepPlace(s, x.job, x.v).part !== 'do' : undefined)
+      /* (Dec 9) an every-day line someone made urgent for today: on top, in bold */
+      .map((x) => (!x.t && EVERYDAY.has(x.kind) && isHot(s, me, hotId(x)) ? { ...x, hot: true } : x))
     const now = view === 'today' ? plate.filter((x) => isNow(x.b)) : []
     /* for everyone: on everyone's list (once — not again if it's already on it) */
     const pinned = view === 'today' ? s.tasks.filter((t) => t.everyone && t.state !== 'done' && inJob(t.jobId) && !quietForMe(t, me) && !now.some((x) => x.t?.id === t.id)) : []
@@ -1773,7 +1780,10 @@ export const everyoneOf = perData((s: Store, view: View, job: string): Everyone 
 /** the number on Today in the menu — the same number the page shows on top, and the same things in the list */
 export const todayCount = (s: Store, role: Role) => countOf(partsOf(s, role, null, 'today', 'all'))
 
-function PlateRow({ x, showOwner, followed, overdue }: { x: PlateItem; showOwner?: boolean; followed?: boolean; overdue?: boolean }) {
+function PlateRow(props: { x: PlateItem; showOwner?: boolean; followed?: boolean; overdue?: boolean }) {
+  return <PlateHere.Provider value={props.x}><PlateRowIn {...props} /></PlateHere.Provider>
+}
+function PlateRowIn({ x, showOwner, followed, overdue }: { x: PlateItem; showOwner?: boolean; followed?: boolean; overdue?: boolean }) {
   if (x.kind === 'todos') return <TodosRow x={x} showOwner={showOwner} overdue={overdue} />
   if (x.kind === 'meet') return <MeetingRow e={x.e!} showOwner={showOwner} />
   if (x.kind === 'daily') return <DailyRow d={x.d!} showOwner={showOwner} />
@@ -2838,7 +2848,8 @@ function WhoPick() {
     <Pop open={open} onOpenChange={setOpen} align="start" width={300} trigger={
       <button type="button" aria-label="Whose list · pick" className={cn('inline-flex h-9 min-w-0 max-w-[18rem] items-center md:shrink-0 gap-2 rounded-[0.625rem] border px-3 text-[0.875rem] max-md:gap-1.5 max-md:px-2.5 transition-colors [&_svg]:h-4 [&_svg]:w-4', words !== 'Mine' ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700' : 'border-[#d9d3c9] bg-white text-ink-2 shadow-xs hover:bg-wash')} data-today-who>
         {/* (a phone: the words alone, so All jobs, Mine, the search and Sort fit one line on a small phone) */}
-        {one && one !== me ? <Avatar who={one} size={20} /> : !one ? <Users className="shrink-0 text-brand-600 max-md:hidden" /> : <UserRound className="shrink-0 text-faint max-md:hidden" />}
+        {/* (Dec 9) their circle too only on a computer: on a phone "Yakov" whole, never "Yak…" */}
+        {one && one !== me ? <span className="contents max-md:hidden"><Avatar who={one} size={20} /></span> : !one ? <Users className="shrink-0 text-brand-600 max-md:hidden" /> : <UserRound className="shrink-0 text-faint max-md:hidden" />}
         <span className="min-w-0 truncate" data-today-who-picked={keys.map((k) => (k === me ? 'me' : k)).join(',')}>{words}</span>
         <ChevronDown className="shrink-0 opacity-50" />
       </button>
@@ -3811,6 +3822,62 @@ export function taskOrigin(t: Task): string {
  *  lost */
 /** a reminder for a line that has none of its own (the crew list, the daily updates, the pickup list…): to its person's
  *  phone (with notifications on) and their Messages; tapped, it opens that thing */
+/* ---------------- (Dec 9) urgent, for an every-day line on someone's Today ----------------
+ * The crew list, the daily updates, visiting the jobs, installer pay aren't to-dos of their own — they come back every
+ * day — so they had no Urgent. Now the admin, looking at someone's list, taps one: Remind them, or Urgent — on top of
+ * their Today, in bold, for that day (sent or done, it's off their Today anyway). They get a note either way */
+/** the every-day lines that can be made urgent for someone */
+const EVERYDAY = new Set(['crew', 'daily', 'dailies', 'rounds', 'pay', 'bill', 'trips'])
+/** which line it is, the same every day it's there: a daily update is "the daily updates", whichever day or project */
+export const hotId = (x: Pick<PlateItem, 'kind' | 'key'>) => (x.kind === 'daily' || x.kind === 'dailies' ? 'daily' : ['crew', 'rounds', 'pay', 'bill'].includes(x.kind) ? x.kind : x.key)
+export const isHot = (s: Pick<Store, 'rules'>, who: string | null | undefined, id: string) => !!who && s.rules.hot?.[`${who}|${id}`]?.on === TODAY
+export function setHot(who: PersonKey, id: string, what: string, on: boolean, open?: { t: string; [k: string]: any }, jobId?: string) {
+  const st = useStore.getState()
+  const me = meOf(st.role)
+  const name = PEOPLE[who]?.short || 'them'
+  st.commit((x) => {
+    /* what's from more than a week ago goes */
+    const m = Object.fromEntries(Object.entries(x.rules.hot || {}).filter(([, v]) => v.on >= addDays(TODAY, -7)))
+    if (on) m[`${who}|${id}`] = { by: me, on: TODAY }
+    else delete m[`${who}|${id}`]
+    x.rules.hot = m
+    if (on && who !== me) x.notices.unshift({ id: 'nu' + Date.now().toString(36), jobId, text: `${PEOPLE[me]?.short || 'Someone'} made it urgent: ${what}`, when: 'Just now', kind: 'field', unread: true, open, for: [who] })
+  }, on ? 'Urgent' : 'Not urgent', { sub: on ? `On top of ${name}’s Today, in bold, today. ${name} got a note.` : `Back with the others on ${name}’s Today.`, undo: false })
+}
+/** the line's item, for its row: which every-day line it is */
+const PlateHere = React.createContext<PlateItem | null>(null)
+/** (Dec 9) an every-day line on someone else's Today: Remind them, make it urgent, or open it */
+export function TheirLineModal({ who, id, what, kind, when, late, sub, open, jobId, level }: { who: PersonKey; id: string; what: string; kind?: string; when?: string; late?: boolean; /** what it's about, in a few words (which projects) */ sub?: string; open?: { t: string; [k: string]: any }; jobId?: string; level: number }) {
+  const s = useStore()
+  const on = isHot(s, who, id)
+  const name = PEOPLE[who]?.short || 'them'
+  return (
+    <Modal
+      level={level}
+      size="md"
+      side
+      onClose={s.close}
+      header={
+        <WinHead
+          kind={{ icon: <ListTodo />, label: kind || 'Every day' }}
+          place={jobId && s.jobs[jobId] ? s.jobs[jobId].name : 'Company'}
+          title={what}
+          sub={sub || undefined}
+          who={who}
+          whoText={PEOPLE[who]?.short || who}
+          state={when || undefined}
+          tone={late ? 'late' : undefined}
+          urgent={{ on, toggle: () => setHot(who, id, what, !on, open, jobId) }}
+          attrs={{ 'data-their-line': id }}
+          actions={<>
+            <WinTile main icon={<BellRing />} onClick={() => { remindLine(who, what, open, jobId); s.close() }} data-their-remind>Remind {name}</WinTile>
+            {open && <WinTile icon={<ArrowRight />} onClick={() => s.swap(open as Parameters<typeof s.swap>[0])} data-their-open>Open it</WinTile>}
+          </>}
+        />
+      }
+    >{null}</Modal>
+  )
+}
 export function remindLine(person: PersonKey, what: string, open?: { t: string; [k: string]: any }, jobId?: string) {
   const st = useStore.getState()
   const me = meOf(st.role)
