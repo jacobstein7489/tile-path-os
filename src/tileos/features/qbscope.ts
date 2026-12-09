@@ -30,20 +30,44 @@ export async function qbEstimatesAll(force = false): Promise<{ ok: true; list: Q
 }
 
 const norm = (t?: string) => (t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+/** (Dec 9) an estimate's standing in QuickBooks: approved (Accepted, or Closed — turned into an invoice), open
+ *  (Pending, or nothing said), or turned down (Rejected: never read, never offered) */
+export function estStanding(e: Pick<QbEst, 'status'>): 'approved' | 'open' | 'rejected' {
+  const st = (e.status || '').trim().toLowerCase()
+  return st === 'rejected' ? 'rejected' : /^(accepted|closed|converted)$/.test(st) ? 'approved' : 'open'
+}
+const lastOf = (customer: string) => norm(customer.split(':').map((x) => x.trim()).filter(Boolean).pop() || '')
+/** (Dec 9) the homeowner's upgrades: billed to a customer named like the contract's with a person's name before it
+ *  ("Baron Builders:Park Place Project:Gordon 110 Park Place Lot 1.04" beside "Baron Builders:110 Park Place Lot
+ *  1.04"), or "upgrade" said in its customer or its note. The ids of those estimates */
+export function upgradesIn(list: QbEst[]): Set<string> {
+  const names = Array.from(new Set(list.map((e) => lastOf(e.customer)))).filter(Boolean)
+  return new Set(list.filter((e) => {
+    if (/upgrade/i.test(`${e.customer} ${e.memo || ''}`)) return true
+    const me = lastOf(e.customer)
+    return names.some((n) => n !== me && me.endsWith(' ' + n))
+  }).map((e) => e.id))
+}
 /** how sure it is that an estimate is this project's: its customer (or a job under a customer, "Hudson Row:118 Park")
  *  names the project or its address (10), its street is the project's (6), its customer is the project's client (3) */
 export function matchScore(job: Pick<Job, 'name' | 'address' | 'client'>, e: QbEst): number {
   const parts = e.customer.split(':').map((x) => x.trim()).filter(Boolean)
   let score = 0
-  if ([job.name, job.address].some((x) => !!x && parts.some((p) => sameJob(p, x) || sameJob(x, p)))) score += 10
+  /* (Dec 9) a person's name before it is still this project ("Gordon 110 Park Place Lot 1.04": the homeowner's) */
+  if ([job.name, job.address].some((x) => !!x && parts.some((p) => sameJob(p, x) || sameJob(x, p) || (norm(x).length >= 6 && norm(p).endsWith(' ' + norm(x)))))) score += 10
   const st = streetOf(job.address) || streetOf(job.name)
   if (st && [e.customer, e.memo || '', ...e.lines.slice(0, 6).map((l) => l.desc)].some((t) => streetOf(t) === st)) score += 6
   if (job.client && parts.some((p) => norm(p) === norm(job.client))) score += 3
   return score
 }
-/** this project's estimates in QuickBooks, the surest and newest first */
-export function estimatesFor(job: Pick<Job, 'name' | 'address' | 'client'>, list: QbEst[]): { e: QbEst; score: number }[] {
-  return list.map((e) => ({ e, score: matchScore(job, e) })).filter((x) => x.score >= 6).sort((a, b) => b.score - a.score || b.e.date.localeCompare(a.e.date))
+/** this project's estimates in QuickBooks: the surest first; of those the contract's before the homeowner's upgrades, an
+ *  approved one before one still open, the newest first. (Dec 9) A rejected one never */
+export function estimatesFor(job: Pick<Job, 'name' | 'address' | 'client'>, list: QbEst[]): { e: QbEst; score: number; upgrades: boolean; open: boolean }[] {
+  const mine = list.filter((e) => estStanding(e) !== 'rejected').map((e) => ({ e, score: matchScore(job, e) })).filter((x) => x.score >= 6)
+  const up = upgradesIn(mine.map((x) => x.e))
+  const out = mine.map((x) => ({ ...x, upgrades: up.has(x.e.id), open: estStanding(x.e) === 'open' }))
+  const tier = (x: (typeof out)[number]) => (x.score >= 10 ? 0 : 4) + (x.upgrades ? 2 : 0) + (x.open ? 1 : 0)
+  return out.sort((a, b) => tier(a) - tier(b) || b.score - a.score || b.e.date.localeCompare(a.e.date))
 }
 
 const money = (n?: number) => (n == null ? '' : `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`)
@@ -96,6 +120,7 @@ export async function scopesFromQb(onEach?: (done: number, total: number, name: 
   const jobs = Object.values(s.jobs).filter(needsScope(s))
   const plan = jobs.map((j) => ({ j, best: estimatesFor(j, r.list)[0] }))
   const todo = plan.filter((x) => x.best && x.best.score >= 10)
+  /* (Dec 9) estimatesFor puts the contract's first, approved before open — and never a rejected one */
   let done = 0
   for (let i = 0; i < todo.length; i++) {
     onEach?.(i, todo.length, todo[i].j.name)

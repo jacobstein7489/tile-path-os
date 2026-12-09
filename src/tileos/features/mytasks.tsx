@@ -64,6 +64,7 @@ import { nextOf, doneWord, isCall, isOrder, afterOf } from './nextstep'
 import { catOf, catOfWords, setTaskCat, setTaskUrgent, CAT_ORDER, CAT_LABEL, CAT_ONE, CAT_HINT, CAT_PICK, type Cat } from './cats'
 import { isIgnored, stepIgnore, reviewedToday } from './ignore'
 import { OrderedPanel, NotYetPanel, cameIn } from './ordered'
+import { useFirsts, type FirstMark } from './firsts'
 import { autoWho } from './autowho'
 import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '@/tileos/components/ui/sort'
 import { talkOf, talkKey, streetOf, type TalkTo, type TgdPart } from './talkgo'
@@ -474,7 +475,8 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   const circles = circlesOf(24)
   /* in a card its address is the card's; a line says its own only when it's another (in the Company card: "3 job
      sites"), and on a sorted list, where every line says its own */
-  const company = project === 'Company'
+  /* (Dec 9) what's for every project (Installer pay) doesn't say "All projects" under it either */
+  const company = project === 'Company' || project === 'All projects'
   const where = project || ''
   /* (Nov 27) a list not grouped by project: every line says its project (small, under its words) */
   const ownWhere = !!where && !company && (flat || where !== card?.label)
@@ -485,14 +487,22 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   const part = React.useContext(PartOf)
   const problem = flag === 'Problem' || kind === 'Problem'
   const urgent = !problem && flag === 'Urgent' && part !== 'urgent'
+  const isNew0 = latest?.tone === 'new'
   /* (Dec 2) no icons on the lines at all — no star, no triangle: the words say what it is, and every line starts in the
      same place. Only what's wrong gets a word before it, in red: a problem, or something urgent outside Urgent. A starred
      one is under Starred (its star is on top of its window) */
-  /* (Dec 3) inside the Problems box it's said by the box — not again before each one */
-  const before = problem ? 'Problem' : urgent ? 'Urgent' : ''
+  /* (Dec 9) no word before it any more ("Problem ·" made lines long and uneven): a problem is a red edge on the line's
+     left, and urgent is in bold, wherever it is */
+  const red = problem && !done
   /* (Dec 3) urgent: in bold, on top under Urgent */
-  const bold = part === 'urgent'
-  const isNew = latest?.tone === 'new'
+  const bold = part === 'urgent' || urgent
+  /* (Dec 9) one of the three to start with: its number (1, 2, 3) where its check goes once it's done */
+  const firstMark = React.useContext(FirstHere)
+  const mark = firstMark && !done ? firstMark : null
+  const markEl = mark ? <span className="absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ink text-[0.6875rem] font-semibold leading-none text-white tnum" title={mark.why ? `Start with this. ${mark.why}` : 'Start with this'} aria-label={`Start with this, number ${mark.n}`} data-row-first={mark.n}>{mark.n}</span> : null
+  const dot = isNew0 ? <span className="absolute -left-3 top-[0.6875rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:-left-[0.6875rem]" aria-hidden data-row-dot="new" /> : null
+  /* a problem: the line's own left edge in red, top to bottom — clear of its words */
+  const edge = red ? <span className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-bad-500" role="img" aria-label="Problem" title="Problem" data-row-problem /> : null
   /* on the line only what matters at a glance: new to you, or not seen yet (on someone else's list) */
   const seenOrNew = latest && (latest.tone === 'new' || latest.tone === 'warn') ? latest : null
   const tip = typeof detail === 'string' && detail ? detail : ''
@@ -538,14 +548,15 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         {...(card && !card.first ? { 'data-same-project': '' } : {})}
         className={cn('group/row relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line-2 px-4 py-3 transition-colors focus-visible:outline-none max-sm:px-3.5', LINE_COLS, '@2xl:items-center @2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
-        <div className={cn('relative min-w-0', done && 'pl-8')}>
+        {edge}
+        <div className={cn('relative min-w-0', (done || mark) && 'pl-8')}>
           {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
-          {isNew && <span className="absolute -left-3 top-[0.6875rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:-left-[0.6875rem]" aria-hidden data-row-dot="new" />}
+          {markEl}
+          {dot}
           {/* (Dec 7) done: a line through it, so it reads as done at a glance */}
           <div className={cn('break-words text-[1rem] leading-[1.4] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')}>
-            <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title>
+            <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
               {card?.lead && <span className="font-semibold text-ink" data-row-lead>{card.lead}<span className="font-normal text-faint"> · </span></span>}
-              {before && !done && <span className="font-semibold text-bad-600" data-row-before={before}>{before}<span className="font-normal text-faint"> · </span></span>}
               {title}
             </span>
           </div>
@@ -591,18 +602,19 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
       className={cn('group/row relative flex min-h-[3rem] items-center gap-3 border-t border-line-2 px-5 py-1 transition-colors focus-visible:outline-none max-sm:gap-2.5 max-sm:px-4 max-sm:py-3', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       data-starred={star?.on && ownList ? '' : undefined}
     >
+      {edge}
       {/* new to you: a blue dot in the margin, like an unread email — the words stay lined up with the address */}
-      <div className={cn('relative min-w-0 flex-1', done && 'pl-8')}>
+      <div className={cn('relative min-w-0 flex-1', (done || mark) && 'pl-8')}>
         {/* (Dec 4) done: a solid green check by its first line (it pops in the moment it's done), its words still
             easy to read — no line through them */}
         {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
+        {markEl}
         {/* (Dec 3) by its first line, in the margin — never against its words */}
-        {isNew && <span className="absolute -left-3 top-[0.6875rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:-left-[0.6875rem]" aria-hidden data-row-dot="new" />}
+        {dot}
         {/* what to do — whole, never cut off (a long one takes a second line); on a computer who's watching sits at the
             end of the same line (tap the circles to add or take someone off), so the line stays one line */}
         <div className="flex min-w-0 items-center gap-3">
-          <div className={cn('min-w-0 flex-1 break-words text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-ink-2' : 'text-ink', bold && !done && 'font-semibold')} data-row-title>
-            {before && !done && <span className="font-medium text-bad-600" data-row-before={before}>{before} · </span>}
+          <div className={cn('min-w-0 flex-1 break-words text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-ink-2' : 'text-ink', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
             {title}
           </div>
           {/* (who's watching: in its window — not on the line) */}
@@ -1083,8 +1095,9 @@ function PayRow() {
       kind="Installer pay"
       onClick={go}
       icon={<HandCoins />}
-      title={`Installer pay · week of ${PAY_WEEKS[0].label.replace(/ /g, '\u00a0')}`}
-      detail={`${off.length ? `${off.length} bill doesn’t match · ` : ''}${open.length} installers · ${fmtMoney(total)} · from the daily updates`}
+      /* (Dec 9) its name only — which week, how many, how much: in its window (and when you point at it) */
+      title="Installer pay"
+      detail={`Week of ${PAY_WEEKS[0].label} · ${off.length ? `${off.length} bill doesn’t match · ` : ''}${open.length} installers · ${fmtMoney(total)} · from the daily updates`}
       project="All projects"
       when="Anytime"
       whenTone="quiet"
@@ -1886,11 +1899,12 @@ const installerPlace = (s: Store, job: Job) => { const c = crewOfJob(s, job); re
  *  meeting → the client; the store's date or paperwork → the store; a problem: where it can be fixed */
 const GO_STEP = /^(walk|level|heights|fixes|sheets|delivered|matin)$/
 function stepPlace(s: Store, job: Job, v: StepView): Place {
+  /* a problem: whoever can fix it — the store, the installer. (Dec 9) Else where that step is done anyway: on site for
+     the site's steps, at the desk for the office's (a deposit not paid isn't fixed by going to the job) */
   if (v.state === 'bad') {
     if (/^(delivered|order|getpaper)$/.test(v.key)) return tileStorePlace(s, job)
     if (/^(matin|materials)$/.test(v.key)) return namePlace('The store')
     if (/^(confirmed|installer)$/.test(v.key)) return installerPlace(s, job)
-    return goPlace(job.id)
   }
   if (GO_STEP.test(v.key)) return goPlace(job.id)
   if (v.key === 'confirmed') return installerPlace(s, job)
@@ -1919,7 +1933,9 @@ export function taskPlace(s: Store, t: Task, me: PersonKey): Place {
     /* to tell or ask: whoever it names — nobody named: Someone (say who in its words) */
     case 'tell': case 'follow': { const w = said(true); return w ? talkPlace(w) : store() || namePlace('Someone') }
     case 'see': case 'meet': return goPlace(job?.id)
-    case 'problem': { const w = said(); return w ? talkPlace(w) : store() || goPlace(job?.id) }
+    /* (Dec 9) a problem nobody's named for, with the money, the price, the schedule or the setup (a deposit not paid):
+       at the desk — going to the job doesn't fix it. One from the site: its address */
+    case 'problem': { const w = said(); return w ? talkPlace(w) : store() || (/^(Money|Pricing|Setup|Changes|Schedule)$/.test(t.type) ? DO_PLACE : goPlace(job?.id)) }
     case 'material': return isRequest(t) ? goPlace(job?.id) : DO_PLACE
     default: {
       /* Do, picked by hand: Do, even when it names someone */
@@ -2031,10 +2047,12 @@ const lineRed = (l: Line) => l.k === 'plate' ? l.x.b === 'overdue' || (l.x.kind 
   : l.k === 'task' ? taskBucket(l.t) === 'overdue' : l.k === 'gc' ? gcState(l.t).tone === 'bad' : l.k === 'wait' ? !!l.v.due && l.v.due < TODAY : false
 /** its time today (no time: after the ones with a time) */
 const lineAt = (l: Line) => (l.k === 'plate' && l.x.time != null && l.x.b !== 'overdue' && l.x.kind !== 'daily' && l.x.kind !== 'dailies' ? l.x.time : 1e6)
-export type Group = { place: Place; lines: Line[]; red: boolean; at: number }
+export type Group = { place: Place; lines: Line[]; red: boolean; at: number; /** (Dec 9) its first one to start with (1, 2, 3), if any */ first?: number }
 /** the three parts: each card's lines (red first, then by the time, then as they came), the cards with something red
- *  first, then the one with the earliest time — on Go to, houses on one street next to each other */
-export function boardOf(s: Store, lines: Line[], me: PersonKey): { part: TgdPart; groups: Group[]; n: number }[] {
+ *  first, then the one with the earliest time — on Go to, houses on one street next to each other. (Dec 9) What to
+ *  start with (`first`: its key → 1, 2, 3) first of all: first in its card, its card first in its part */
+export function boardOf(s: Store, lines: Line[], me: PersonKey, first?: Map<string, number>): { part: TgdPart; groups: Group[]; n: number }[] {
+  const fk = (l: Line) => first?.get(lineKeyOf(l)) ?? 99
   const by = new Map<string, Group>()
   lines.forEach((l) => {
     const p = placeOfLine(s, l, me)
@@ -2045,12 +2063,13 @@ export function boardOf(s: Store, lines: Line[], me: PersonKey): { part: TgdPart
   const groups = Array.from(by.values())
   const touchIds = new Set(s.punch.map((p) => p.taskId).filter(Boolean) as string[])
   groups.forEach((g) => {
-    g.lines = g.lines.map((l, i) => ({ l, i })).sort((a, b) => Number(lineRed(b.l)) - Number(lineRed(a.l)) || lineAt(a.l) - lineAt(b.l) || a.i - b.i).map((x) => x.l)
-    g.lines = foldTodos(g.lines, touchIds)
+    g.lines = g.lines.map((l, i) => ({ l, i })).sort((a, b) => fk(a.l) - fk(b.l) || Number(lineRed(b.l)) - Number(lineRed(a.l)) || lineAt(a.l) - lineAt(b.l) || a.i - b.i).map((x) => x.l)
+    g.lines = foldTodos(g.lines, touchIds, first)
     g.red = g.lines.some(lineRed)
     g.at = Math.min(...g.lines.map(lineAt))
+    g.first = Math.min(...g.lines.map(fk))
   })
-  const rank = (a: Group, b: Group) => Number(b.place.key === 'rounds') - Number(a.place.key === 'rounds') || Number(b.red) - Number(a.red) || a.at - b.at || b.lines.length - a.lines.length
+  const rank = (a: Group, b: Group) => Number(b.place.key === 'rounds') - Number(a.place.key === 'rounds') || (a.first ?? 99) - (b.first ?? 99) || Number(b.red) - Number(a.red) || a.at - b.at || b.lines.length - a.lines.length
   return partOrder(s, me).map((part) => {
     let gs = groups.filter((g) => g.place.part === part).sort(rank)
     if (part === 'go') gs = nextDoor(s, gs)
@@ -2064,9 +2083,9 @@ export const partOrder = (_s: Store, _me: PersonKey): TgdPart[] => ['do', 'talk'
  *  what they are, its list one tap away (tick them there, open any one). What's late or a problem, urgent, or at a set
  *  time stays a line of its own, on top. Two stay two lines */
 const FOLD_AT = 3
-function foldTodos(lines: Line[], touchIds: Set<string>): Line[] {
+function foldTodos(lines: Line[], touchIds: Set<string>, /** (Dec 9) what to start with: never folded in */ first?: Map<string, number>): Line[] {
   const keyOf = (l: Line): string | null => {
-    if (l.k !== 'plate' || l.x.kind !== 'task' || !l.x.t || l.x.starred) return null
+    if (l.k !== 'plate' || l.x.kind !== 'task' || !l.x.t || l.x.starred || first?.has(l.x.key)) return null
     const t = l.x.t
     if (!t.jobId || !plainTodo(t, touchIds) || lineRed(l) || lineAt(l) !== 1e6) return null
     return `${l.x.who || t.owner}|${t.jobId}`
@@ -2158,11 +2177,12 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
 }
 /** the lines of a box — each says its project under its words unless the box is that project's (label) */
 function BoardRows({ lines, me, label, on, showOwner, person, lead }: { lines: Line[]; me: PersonKey; label: string; on?: Record<string, PersonKey[]>; showOwner?: boolean; person?: PersonKey; lead?: string }) {
+  const marks = React.useContext(FirstMarks)
   return (
     <>
       {lines.map((l, i) => (
         <div key={l.key} data-line={l.key}>
-          <InCard.Provider value={{ label, first: i === 0, person, lead }}><LineOn.Provider value={on?.[l.key] || null}><Safe name={`Today line ${l.key}`}><LineRow l={l} me={me} showOwner={showOwner} /></Safe></LineOn.Provider></InCard.Provider>
+          <InCard.Provider value={{ label, first: i === 0, person, lead }}><LineOn.Provider value={on?.[l.key] || null}><FirstHere.Provider value={marks?.get(lineKeyOf(l)) || null}><Safe name={`Today line ${l.key}`}><LineRow l={l} me={me} showOwner={showOwner} /></Safe></FirstHere.Provider></LineOn.Provider></InCard.Provider>
         </div>
       ))}
     </>
@@ -2279,9 +2299,9 @@ function RouteButton({ lines, me }: { lines: Line[]; me: PersonKey }) {
 /** Talk to · Go to · Do, one under the other — the same on a computer and a phone: each part's name, then (Dec 8) one
  *  box for the part, each person or address a light row in it (their circle and name), everything for them under it;
  *  Do: just its lines. A part with nothing in it isn't there */
-function TodaySections({ lines, me, on, showOwner, dayButtons }: { lines: Line[]; me: PersonKey; on?: Record<string, PersonKey[]>; showOwner?: boolean; /** (Dec 8) your own Today: Start the calls, and the route */ dayButtons?: boolean }) {
+function TodaySections({ lines, me, on, showOwner, dayButtons, first }: { lines: Line[]; me: PersonKey; on?: Record<string, PersonKey[]>; showOwner?: boolean; /** (Dec 8) your own Today: Start the calls, and the route */ dayButtons?: boolean; /** (Dec 9) what to start with (its key → 1, 2, 3): first in its box */ first?: Map<string, number> }) {
   const s = useStore()
-  const cols = boardOf(s, lines, me)
+  const cols = boardOf(s, lines, me, first)
     .map((c) => ({ ...c, n: c.groups.reduce((k, g) => k + g.lines.length, 0) }))
     .filter((c) => c.n > 0)
   /* a box that's one project's (an address, its GC, its client): its lines don't say it again */
@@ -2327,7 +2347,9 @@ function TodaySections({ lines, me, on, showOwner, dayButtons }: { lines: Line[]
 export type DayStop = { job: Job; lines: Line[]; round: boolean }
 export type DayPlan = { calls: Group[]; called: string[]; stops: DayStop[]; office: Line[] }
 export function dayPlanOf(s: Store, lines: Line[], me: PersonKey): DayPlan {
-  const cols = boardOf(s, lines, me)
+  /* (Dec 9) in the same order as Today shows them: what to start with first */
+  const marks = Object.entries(useFirsts.getState().map)
+  const cols = boardOf(s, lines, me, marks.length ? new Map(marks.map(([k, m]) => [k, m.n])) : undefined)
   const part = (p: TgdPart) => cols.find((c) => c.part === p)
   const calls = part('talk')?.groups || []
   const called = calledToday(me)
@@ -2412,16 +2434,161 @@ function TimeStrip({ items }: { items: TimeItem[] }) {
     </div>
   )
 }
+/** (Dec 7) what to take care of first: urgent, then what's late (the longer, the sooner), a problem, then what nobody
+ *  has touched in a week or more — the three most pressing on your Today, each with why. (Dec 8) Everything of yours
+ *  on Today is a candidate (scored), for the company's AI to read */
+export type FirstPick = { key: string; title: string; where: string; why: string; tone: 'bad' | 'warn'; score: number; open: { t: string; [k: string]: unknown }
+  /** for the AI: how late, untouched how long, urgent, a problem, a step of a project */
+  late?: number; idle?: number; urgent?: boolean; problem?: boolean; step?: boolean; today?: boolean }
+export function firstCandidates(s: Store, lines: Line[]): FirstPick[] {
+  const out: FirstPick[] = []
+  const lateOf = (x: PlateItem) => (x.b === 'overdue' && x.iso && x.iso < TODAY ? Math.max(1, daysBetween(x.iso, TODAY)) : 0)
+  const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
+  lines.forEach((l) => {
+    /* yours: a line of its own, or one pinned on top (urgent) — not one you only watch or wait on */
+    const pinned = l.k === 'task' && (l.as === 'pinned' || l.as === 'back')
+    if (l.k !== 'plate' && !pinned) return
+    const x: PlateItem = l.k === 'plate' ? l.x : { key: l.t.id, b: taskBucket(l.t), iso: taskIso(l.t), kind: 'task', t: l.t }
+    const late = lateOf(x)
+    if (x.kind === 'task' && x.t) {
+      const t = x.t
+      const last = isoFromLabel(t.log?.[t.log.length - 1]?.date)
+      const idle = last && last < TODAY ? daysBetween(last, TODAY) : 0
+      const problem = catOf(t) === 'problem'
+      /* what someone marked urgent always comes first */
+      const score = (t.urgent ? 1000 : 0) + (late ? 40 + Math.min(late, 30) * 2 : 0) + (problem ? 30 : 0) + (idle >= 7 ? Math.min(idle, 30) : 0)
+      const why = t.urgent ? 'Urgent' : late ? `${days(late)} late` : problem ? 'A problem' : idle >= 7 ? `Untouched ${days(idle)}` : ''
+      out.push({ key: t.id, title: cleanTitle(t.short || t.title, s.jobs[t.jobId]), where: s.jobs[t.jobId]?.name || '', why, tone: t.urgent || late || problem ? 'bad' : 'warn', score, open: { t: 'task', id: t.id }, late, idle, urgent: !!t.urgent, problem, today: x.b === 'today' })
+    } else if (x.kind === 'step' && x.v && x.job) {
+      const bad = x.v.state === 'bad'
+      const score = (late ? 40 + Math.min(late, 30) * 2 : 0) + (bad ? 30 : 0)
+      out.push({ key: `s:${x.job.id}:${x.v.key}`, title: todoOf(x.v), where: x.job.name, why: late ? `${days(late)} late` : bad ? 'A problem' : '', tone: 'bad', score, open: { t: 'step', jobId: x.job.id, k: x.v.key }, late, problem: bad, step: true, today: x.b === 'today' })
+    }
+  })
+  return out.sort((a, b) => b.score - a.score || Number(!!b.today) - Number(!!a.today))
+}
+export function firstPicks(s: Store, lines: Line[]): FirstPick[] {
+  return firstCandidates(s, lines).filter((c) => c.score >= 7).slice(0, 3)
+}
+
+/* ---------------- (Dec 8) what to start with, read by the company's AI ----------------
+ * The AI reads everything of yours on Today — what it is, where, how late, urgent, a problem, untouched — and picks the
+ * three to start with, each with why in a few words (what's at stake). Asked once in a while, not on every change: kept
+ * on this device for the day, asked again when what it picked is done (at most every few minutes, a dozen times a day).
+ * No AI (the preview, or it didn't answer): the same three by the rules, as before.
+ * (Dec 9) no box of its own any more (it said the same lines twice): the three are marked right where they are — 1, 2,
+ * 3 from the top, each first in its own box. Why: in its window */
+type AiPick = { key: string; why: string }
+type AiCache = { picks: AiPick[]; at: number; calls: number }
+const aiKey = (me: string) => `tileos-start-ai:${me}:${TODAY}`
+const readAi = (me: string): AiCache | null => { try { const v = JSON.parse(localStorage.getItem(aiKey(me)) || 'null'); return v && Array.isArray(v.picks) ? v : null } catch { return null } }
+const writeAi = (me: string, v: AiCache) => { try { localStorage.setItem(aiKey(me), JSON.stringify(v)) } catch { /* this device only */ } }
+function aiPrompt(name: string, cands: FirstPick[]): string {
+  const lines = cands.map((c, i) => `${i + 1}. ${JSON.stringify(c.title)}${c.where ? ` · ${c.where}` : ' · the company'} · ${c.step ? 'a step of getting the project ready' : 'a to-do'}${c.urgent ? ' · marked urgent' : ''}${c.problem ? ' · a problem' : ''}${c.late ? ` · ${c.late} ${c.late === 1 ? 'day' : 'days'} late` : c.today ? ' · due today' : ''}${!c.late && c.idle && c.idle >= 7 ? ` · untouched ${c.idle} days` : ''}`)
+  return [
+    `You are Tile OS, the assistant of Cobblestone, a tile installation company. This is ${name}'s list for today.`,
+    'Pick the 3 he should start with, most pressing first. What matters most: anything marked urgent; what is late (the longer, the worse); a problem on a job; what a crew, an install or a delivery is waiting on; money (a deposit, a bill, a payment); a client or a GC who is waiting.',
+    'For each pick, say why in at most 8 plain words: what is at stake, not the date (he sees the date).',
+    'Answer with JSON only, like [{"id":1,"why":"..."}].',
+    '',
+    ...lines,
+  ].join('\n')
+}
+function aiParse(text: string, cands: FirstPick[]): AiPick[] {
+  const m = text.match(/\[[\s\S]*\]/)
+  if (!m) return []
+  try {
+    const arr = JSON.parse(m[0])
+    if (!Array.isArray(arr)) return []
+    const out: AiPick[] = []
+    arr.forEach((x: any) => {
+      const c = cands[Number(x?.id) - 1]
+      const why = String(x?.why || '').replace(/\s+/g, ' ').trim().replace(/\.$/, '')
+      if (c && !out.some((o) => o.key === c.key)) out.push({ key: c.key, why: why.length > 70 ? why.slice(0, 70).replace(/\s+\S*$/, '') : why })
+    })
+    return out.slice(0, 3)
+  } catch { return [] }
+}
+function useAiPicks(me: PersonKey, cands: FirstPick[]): { picks: AiPick[] | null; reading: boolean; ai: boolean } {
+  const ask = REAL.ai
+  const keys = cands.map((c) => c.key)
+  const sig = keys.slice(0, 40).sort().join('|')
+  const [st, setSt] = React.useState<{ picks: AiPick[] | null; reading: boolean }>(() => ({ picks: readAi(me)?.picks || null, reading: false }))
+  React.useEffect(() => {
+    if (!ask || cands.length < 2) return
+    const was = readAi(me)
+    const still = (was?.picks || []).filter((p) => keys.includes(p.key))
+    /* what it picked is still there (or it was just asked): no need to ask again */
+    if (was && (still.length >= Math.min(3, cands.length) || Date.now() - was.at < 5 * 60_000 || was.calls >= 12)) { setSt({ picks: still.length ? still : null, reading: false }); return }
+    let live = true
+    const ctl = new AbortController()
+    setSt((x) => ({ picks: still.length ? still : x.picks, reading: true }))
+    ask(aiPrompt(PEOPLE[me]?.short || 'Yanky', cands.slice(0, 30)), [], ctl.signal, { fast: true })
+      .then((text) => { const picks = aiParse(text, cands); writeAi(me, { picks, at: Date.now(), calls: (was?.calls || 0) + 1 }); if (live) setSt({ picks: picks.length ? picks : null, reading: false }) })
+      .catch(() => { writeAi(me, { picks: still, at: Date.now(), calls: (was?.calls || 0) + 1 }); if (live) setSt({ picks: still.length ? still : null, reading: false }) })
+    return () => { live = false; ctl.abort() }
+  }, [sig, me]) // eslint-disable-line react-hooks/exhaustive-deps
+  const picks = st.picks ? st.picks.filter((p) => keys.includes(p.key)) : null
+  return { picks: picks && picks.length ? picks : null, reading: st.reading, ai: !!ask }
+}
+
+/** a line's key as the picks know it (a to-do's id, a step's "s:job:step") */
+const lineKeyOf = (l: Line) => (l.k === 'plate' ? l.x.key : l.k === 'task' ? l.t.id : l.key)
+/** (Dec 9) one of the three to start with: its number from the top of Today, and why (the AI's words) — on its line */
+const FirstMarks = React.createContext<Map<string, FirstMark> | null>(null)
+const FirstHere = React.createContext<FirstMark | null>(null)
+/** (Dec 9) the rules' three, kept while they're on Today — they don't move about as you work through them (a call noted
+ *  isn't "untouched" any more, but it's still the one you started with). What's urgent always comes in first */
+let rulesKept: { me: string; day: string; keys: string[] } | null = null
+function rulePicks(me: string, cands: FirstPick[]): { key: string; why: string }[] {
+  const has = (k: string) => cands.some((c) => c.key === k)
+  const kept = rulesKept && rulesKept.me === me && rulesKept.day === TODAY ? rulesKept.keys.filter(has) : []
+  const keys = Array.from(new Set([...cands.filter((c) => c.urgent).map((c) => c.key), ...kept, ...cands.filter((c) => c.score >= 7).map((c) => c.key)])).slice(0, 3)
+  rulesKept = { me, day: TODAY, keys }
+  return keys.map((key) => ({ key, why: '' }))
+}
+/** (Dec 9) the three to start with on your own Today: the AI's (what's urgent always first), else the rules' */
+function useFirstPicks(s: Store, me: PersonKey, lines: Line[], on: boolean): { picks: { key: string; why: string }[]; byAi: boolean } {
+  const cands = on ? firstCandidates(s, lines) : []
+  const ai = useAiPicks(me, cands)
+  if (!on) return { picks: [], byAi: false }
+  if (!ai.picks) return { picks: rulePicks(me, cands), byAi: false }
+  const urgent = cands.filter((c) => c.urgent && !ai.picks!.some((p) => p.key === c.key)).slice(0, 1).map((c) => ({ key: c.key, why: '' }))
+  return { picks: [...urgent, ...ai.picks].filter((p) => cands.some((c) => c.key === p.key)).slice(0, 3), byAi: true }
+}
 /** (Dec 3) someone's Today: On everyone's Today and Urgent on top (boxes, as they were), the day's times, then Talk to
  *  · Go to · Do — one list to scroll, the same on anyone's Today (Mine → their name), in a window too */
 function TodayParts({ parts, me, showOwner, className, dayButtons }: { parts: Part[]; me: PersonKey; showOwner?: boolean; className?: string; /** (Dec 8) your own Today: Start the calls, and the route */ dayButtons?: boolean }) {
   const s = useStore()
   const day = parts.find((p) => p.key === 'today')
+  const others = parts.filter((p) => p.key !== 'today').filter((p) => p.lines.length)
+  /* (Dec 9) your own Today: the three to start with (the AI's, else the rules') — marked where they are, never said
+     twice: each first in its box, its box first in its part. 1 is the most pressing, wherever it is on the page */
+  const { picks, byAi } = useFirstPicks(s, me, [...(others.find((p) => p.key === 'urgent')?.lines || []), ...(day?.lines || [])], !!dayButtons)
+  const first = picks.length ? new Map(picks.map((p, i) => [p.key, i + 1])) : undefined
+  const marks = new Map<string, FirstMark>()
+  if (first) {
+    const order: string[] = []
+    others.forEach((p) => cardsOf(p.lines).forEach((c) => c.lines.forEach((l) => order.push(lineKeyOf(l)))))
+    if (day) boardOf(s, day.lines, me, first).forEach((c) => c.groups.forEach((g) => g.lines.forEach((l) => order.push(lineKeyOf(l)))))
+    /* only what's on the page (its numbers close up when one isn't) */
+    picks.filter((p) => order.includes(p.key)).forEach((p) => marks.set(p.key, { n: marks.size + 1, why: p.why }))
+  }
+  /* its window says it too (and why) */
+  const sig = Array.from(marks.entries()).map(([k, m]) => `${k}=${m.n}:${m.why}`).join('|')
+  React.useLayoutEffect(() => {
+    /* a to-do that is a step opens the step's window: that one says it too */
+    const map: Record<string, FirstMark> = {}
+    marks.forEach((m, k) => { map[k] = m; const t = s.tasks.find((x) => x.id === k); if (t?.step && !t.step.startsWith('*:')) map[`s:${t.step}`] = m })
+    useFirsts.setState({ map })
+  }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
+  React.useLayoutEffect(() => () => { useFirsts.setState({ map: {} }) }, [])
   return (
     <BigBands.Provider value={true}>
-      <div className={className} data-today-parts>
+      <FirstMarks.Provider value={marks.size ? marks : null}>
+      <div className={className} data-today-parts {...(dayButtons ? { 'data-first-by': marks.size ? (byAi ? 'ai' : 'rules') : 'none' } : {})}>
         {/* (Dec 8) Urgent, On everyone's Today, Starred: parts like the others — the same name on top, one box */}
-        {parts.filter((p) => p.key !== 'today').filter((p) => p.lines.length).map((p) => (
+        {others.map((p) => (
           <PartOf.Provider key={p.key} value={p.key}>
             <section data-day={p.day || p.key} data-part={p.key}>
               <h2 className={PART_HEAD} data-group-head data-group-tone={p.tone || 'neutral'}><PartName part={p.key} label={p.label} count={p.lines.length} /></h2>
@@ -2431,10 +2598,11 @@ function TodayParts({ parts, me, showOwner, className, dayButtons }: { parts: Pa
         ))}
         {day && (
           <PartOf.Provider value="today">
-            <div data-part="today" data-day={TODAY}><TodaySections lines={day.lines} me={me} on={day.on} showOwner={showOwner} dayButtons={dayButtons} /></div>
+            <div data-part="today" data-day={TODAY}><TodaySections lines={day.lines} me={me} on={day.on} showOwner={showOwner} dayButtons={dayButtons} first={first} /></div>
           </PartOf.Provider>
         )}
       </div>
+      </FirstMarks.Provider>
     </BigBands.Provider>
   )
 }
@@ -2490,8 +2658,9 @@ function Lines({ lines: lines0, me, showOwner, on, byProject }: { lines: Line[];
   const s = useStore()
   /* Today on the page, sorted by a column: its lines in one box (the projects' boxes when it isn't) */
   const boxed = React.useContext(BigBands) && !!byProject
+  const marks = React.useContext(FirstMarks)
   const row = (l: Line, card: { label: string; first: boolean }) => (
-    <InCard.Provider key={l.key} value={card}><LineOn.Provider value={on?.[l.key] || null}><Safe name={`Today line ${l.key}`}><LineRow l={l} me={me} showOwner={showOwner} /></Safe></LineOn.Provider></InCard.Provider>
+    <InCard.Provider key={l.key} value={card}><LineOn.Provider value={on?.[l.key] || null}><FirstHere.Provider value={marks?.get(lineKeyOf(l)) || null}><Safe name={`Today line ${l.key}`}><LineRow l={l} me={me} showOwner={showOwner} /></Safe></FirstHere.Provider></LineOn.Provider></InCard.Provider>
   )
   if (sort || !byProject) {
     /* in the picked order — or each project's lines together — the project said on the first of each run */
@@ -3686,6 +3855,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const [notYetOpen, setNotYetOpen] = React.useState(false)
   /* its person opened it: seen (the list stops saying New / Not seen yet) */
   React.useEffect(() => { markTaskSeen([id]) }, [id])
+  /* (Dec 9) one of the three to start with on Today: it says so on top, and why */
+  const firstMark = useFirsts((x) => x.map[id])
   /* a change from ··· opens in place of the task, with Back to it */
   const [panel, setPanel] = React.useState<null | 'share' | 'answer' | 'wait' | 'history'>(cal ? 'wait' : null)
   /* (Dec 1) the month, for what: waiting on someone, told someone (check they did it), asked, being fixed, not yet */
@@ -3921,6 +4092,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       /* waiting on the GC: what's wrong, in one sentence on top ("The GC wasn't told yet. It was due Nov 24.") */
       stateLabel={gcw ? (toldGc(t) ? 'Remind the GC' : 'Tell the GC') : undefined}
       problem={gcw ? (gcProblem(t) ? <span data-gc-flag>{gcProblem(t)}</span> : undefined) : t.blocks && t.state !== 'done' ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : undefined}
+      first={t.state !== 'done' ? firstMark : undefined}
       moreItems={items}
       /* (Dec 3) urgent — the one way to put it on top of Today (in bold); its kind over its name, tapped to move it */
       urgent={t.state !== 'done' && canMove ? { on: !!t.urgent, toggle: () => setTaskUrgent(t.id, !t.urgent) } : undefined}

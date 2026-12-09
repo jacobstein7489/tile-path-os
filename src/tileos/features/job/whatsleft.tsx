@@ -223,15 +223,17 @@ export function WhatsLeft({ job }: { job: Job }) {
 
 /** one line of a project's To do: what it is on top (whole), who has it (their circle and name) and when under it —
  *  (Dec 4) the same on a computer as on a phone: what, who and when together, read in one look */
-const LINE = 'flex w-full min-w-0 cursor-pointer items-center gap-3 border-t border-line-2 py-2.5 pl-5 pr-4 text-left transition row-hover focus-visible:outline-none max-sm:pl-4 max-sm:pr-3'
+const LINE = 'relative flex w-full min-w-0 cursor-pointer items-center gap-3 border-t border-line-2 py-2.5 pl-5 pr-4 text-left transition row-hover focus-visible:outline-none max-sm:pl-4 max-sm:pr-3'
 export function LeftLine({ r, grouped }: { r: LeftRow; /** (Dec 8) under its person's name: the line doesn't say who again */ grouped?: boolean }) {
   const whenCls = r.late ? 'font-medium text-bad-600' : 'text-muted'
   return (
     <div role="button" tabIndex={0} onClick={r.open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) r.open() }} className={LINE} data-left-row={r.key} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
+      {/* (Dec 9) a problem: the line's left edge in red, the same as on Today — no word before it */}
+      {/problem/i.test(r.kind || '') && <span className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-bad-500" role="img" aria-label="Problem" title="Problem" data-left-problem />}
       <div className="min-w-0 flex-1">
         <span className="flex min-w-0 items-start gap-2">
-          {/* (Dec 2) no icons — the same line as Today's: a problem says so first, in red words */}
-          <span className={cn('min-w-0 break-words text-[0.9375rem] leading-snug', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{/problem/i.test(r.kind || '') && <span className="font-medium text-bad-600" data-left-problem>Problem · </span>}{r.what}</span>
+          {/* (Dec 2) no icons — the same line as Today's */}
+          <span className={cn('min-w-0 break-words text-[0.9375rem] leading-snug', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{r.what}</span>
         </span>
         {/* who has it, and when — under it */}
         {((r.who && !grouped) || r.when) && (

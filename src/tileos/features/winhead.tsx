@@ -436,7 +436,7 @@ const BAND_BG: Record<WinBand['tone'], string> = {
 const BAND_TEXT: Record<WinBand['tone'], string> = { talk: 'text-brand-600', go: 'text-[#22844e]', problem: 'text-bad-600', plain: 'text-muted' }
 const BAND_ICON: Record<WinBand['tone'], string> = { talk: 'bg-brand-100 text-brand-700', go: 'bg-[#cbe8d7] text-[#1c6f42]', problem: 'bg-[#f8d4cd] text-bad-700', plain: 'bg-[#e4ded3] text-ink-2' }
 
-export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions }: {
+export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions }: {
   /** (Dec 7) who or where it's about, on top — else its kind and its project */
   band?: WinBand
   /** (Dec 7) a button of the place it's opened in, beside ··· (the Inbox: Archive) */
@@ -481,6 +481,8 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   where?: React.ReactNode
   /** what's wrong, in a few words */
   problem?: React.ReactNode
+  /** (Dec 9) one of the three to start with on Today: its number (1, 2, 3) and why */
+  first?: { n: number; why?: string }
   /** a ··· menu of its own (a PO's) — or, the usual: */
   more?: React.ReactNode
   /** what's in ··· — with Star it and Delete, last */
@@ -669,6 +671,13 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
           <p className="mt-2.5 flex items-start gap-1.5 text-[0.9375rem] font-medium leading-snug text-bad-600 sm:mt-2" data-win-problem>
             <CircleAlert className="mt-[0.1875rem] h-4 w-4 shrink-0" />
             <span className="min-w-0">{problem}</span>
+          </p>
+        )}
+        {/* (Dec 9) one of the three to start with on Today: its number, as on its line, and why (the AI's words) */}
+        {first && (
+          <p className="mt-2.5 flex items-start gap-2 text-[0.9375rem] leading-snug sm:mt-2" data-win-first={first.n}>
+            <span className="mt-px inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-ink text-[0.6875rem] font-semibold leading-none text-white tnum" aria-hidden>{first.n}</span>
+            <span className="min-w-0"><span className="font-medium text-ink">Start with this</span>{first.why && <span className="text-muted" data-win-first-why> · {first.why}</span>}</span>
           </p>
         )}
       </div>

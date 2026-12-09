@@ -49,6 +49,7 @@ import { SiteChangeForm } from './field'
 import { trackOf, tracksFor, TRACKS, stepShort, softWrap } from './tracks'
 import { WinHead, TILE_KIDS, type WinTone } from './winhead'
 import { Notes } from './notes'
+import { useFirsts } from './firsts'
 
 /* ---------------- words ---------------- */
 /** what the step is, said plainly — the title of its window */
@@ -588,6 +589,8 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
   const top = s.modals.length - 1 === level
   /* the paperwork being read, or what it entered on screen (with Take it back): it stays until that's seen */
   const busy = useReadBusy(jobId)
+  /* (Dec 9) one of the three to start with on Today: it says so on top, and why */
+  const firstMark = useFirsts((x) => x.map[`s:${jobId}:${k}`])
   React.useEffect(() => {
     if (!top || busy || !moved) return
     const t = setTimeout(() => useStore.getState().closeLevel(level), 450)
@@ -624,7 +627,7 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
       onClose={s.close}
       title={title}
       header={<WinHead kind={{ icon: <ListChecks />, label: `Getting ready · ${part}` }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={title} who={h.who} whoText={h.whoText}
-        state={whenWords} tone={isWhen ? h.tone : undefined} status={status} statusTone={h.tone} problem={h.problem}
+        state={whenWords} tone={isWhen ? h.tone : undefined} status={status} statusTone={h.tone} problem={h.problem} first={v.state !== 'done' && v.state !== 'na' ? firstMark : undefined}
         whoLabel={v.state === 'done' ? 'Who did it' : 'Who does it'}
         moreItems={[
           ...(admin ? stepMoreItems(s.stepRecs[job.id]?.[v.key], job, v) : []),

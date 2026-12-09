@@ -8,7 +8,7 @@ import { Modal } from '@/tileos/components/ui/overlay'
 import { Button } from '@/tileos/components/ui/core'
 import { showPop } from '@/tileos/lib/pop'
 import { cn } from '@/tileos/lib/utils'
-import { qbEstimatesAll, estimatesFor, scopeFromQb, scopesFromQb, qbScopeReady, needsScope, type QbEst } from './qbscope'
+import { qbEstimatesAll, estimatesFor, estStanding, scopeFromQb, scopesFromQb, qbScopeReady, needsScope, type QbEst } from './qbscope'
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
 const dayOf = (iso: string) => { const d = new Date(iso + 'T12:00:00'); return isNaN(+d) ? iso : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) }
@@ -31,9 +31,12 @@ export function QbScopeModal({ jobId, level }: { jobId: string; level: number })
   const [q, setQ] = React.useState('')
   React.useEffect(() => { void qbEstimatesAll().then((r) => setSt(r.ok ? { k: 'ok', list: r.list } : { k: 'bad', why: r.why })) }, [])
   if (!job) return null
-  const mine = st.k === 'ok' ? estimatesFor(job, st.list).map((x) => x.e) : []
+  const found = st.k === 'ok' ? estimatesFor(job, st.list) : []
+  const mine = found.map((x) => x.e)
+  /* (Dec 9) a word only where it matters: the homeowner's upgrades, and one not accepted yet in QuickBooks */
+  const tagOf = (e: QbEst) => { const f = found.find((x) => x.e === e); return [f?.upgrades ? 'Upgrades' : '', /^pending$/i.test(e.status || '') ? 'Pending' : ''].filter(Boolean).join(' · ') }
   const words = q.trim().toLowerCase()
-  const others = st.k === 'ok' && (all || !mine.length) ? st.list.filter((e) => !mine.includes(e) && (!words || `${e.customer} ${e.doc || ''} ${gist(e)}`.toLowerCase().includes(words))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40) : []
+  const others = st.k === 'ok' && (all || !mine.length) ? st.list.filter((e) => !mine.includes(e) && estStanding(e) !== 'rejected' && (!words || `${e.customer} ${e.doc || ''} ${gist(e)}`.toLowerCase().includes(words))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40) : []
   const use = (e: QbEst) => {
     s.close()
     void scopeFromQb(jobId, e).then((ok) => { if (!ok) showPop({ title: 'Nothing went in', tone: 'warn', sub: 'That estimate has no rooms or walls and floors to read.' }) })
@@ -42,7 +45,7 @@ export function QbScopeModal({ jobId, level }: { jobId: string; level: number })
     <button key={e.id} type="button" onClick={() => use(e)} className="flex w-full min-w-0 items-start gap-3 border-t border-line-2 px-4 py-3 text-left transition first:border-t-0 hover:bg-wash/60" data-qbscope-est={e.id}>
       <span className="min-w-0 flex-1">
         <span className="block break-words text-[0.9375rem] font-semibold text-ink">{e.doc ? `#${e.doc} · ` : ''}{e.customer}</span>
-        <span className="block break-words text-[0.8125rem] text-muted">{dayOf(e.date)} · {money(e.total)}{gist(e) ? ` · ${gist(e)}` : ''}</span>
+        <span className="block break-words text-[0.8125rem] text-muted">{tagOf(e) && <span className="font-medium text-ink-2" data-qbscope-tag>{tagOf(e)} · </span>}{dayOf(e.date)} · {money(e.total)}{gist(e) ? ` · ${gist(e)}` : ''}</span>
       </span>
       {sure && <span className="shrink-0 pt-0.5 text-[0.8125rem] font-medium text-[#2c8a5b]" data-qbscope-sure><Check className="mr-1 inline h-3.5 w-3.5" strokeWidth={3} />This project</span>}
       <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-faint" />
