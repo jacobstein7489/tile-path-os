@@ -177,7 +177,7 @@ export function Modal({
      in its place); a window opened from inside it opens over the page with Back to it */
   if (docked && host) {
     return createPortal(
-      <div className="flex max-h-full min-h-0 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-white shadow-sheet" data-docked={host.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
+      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-white shadow-sheet" data-docked={host.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
         {card ? cardInside : (
           <>
             <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-1 pt-5">

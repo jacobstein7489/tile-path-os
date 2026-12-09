@@ -12,7 +12,8 @@
 import * as React from 'react'
 import { ArrowUp, MoreHorizontal, PencilLine, Trash2 } from 'lucide-react'
 import { Avatar, Button, TextArea, NO_SUGGEST } from '@/tileos/components/ui/core'
-import { Menu, MenuItem } from '@/tileos/components/ui/overlay'
+import { Menu, MenuItem, WinCtx } from '@/tileos/components/ui/overlay'
+import { createPortal } from 'react-dom'
 import { Mic, addSaid } from '@/tileos/components/ui/mic'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { TODAY, addDays, dow, md, isoFromLabel } from '@/tileos/lib/today'
@@ -145,6 +146,7 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
   onDelete?: (l: NoteLine) => void
 }) {
   const [editing, setEditing] = React.useState<{ i: number; text: string } | null>(null)
+  const win = React.useContext(WinCtx)
   const yesterday = md(addDays(TODAY, -1))
   const today = md(TODAY)
   const chat = React.useRef<HTMLDivElement>(null)
@@ -240,8 +242,11 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
           })}
         </div>
       )}
-      {/* the box: right under the last line — nothing empty between them */}
-      {onAdd && <NoteBox kind={kind} focus={focus} placeholder={placeholder} onAdd={onAdd} />}
+      {/* the box: right under the last line — nothing empty between them. (Dec 8, 18:30) beside Today's list the window is
+          the whole height: the box at its bottom, like any chat */}
+      {onAdd && (win?.docked && win.bottom
+        ? createPortal(<div className="px-[1.375rem] pb-4 pt-1" data-note-box-bottom><NoteBox kind={kind} focus={focus} placeholder={placeholder} onAdd={onAdd} /></div>, win.bottom)
+        : <NoteBox kind={kind} focus={focus} placeholder={placeholder} onAdd={onAdd} />)}
     </div>
   )
 }

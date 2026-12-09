@@ -125,8 +125,9 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, und
           <div onPointerDown={drag} onDoubleClick={reset} role="separator" aria-orientation="vertical" aria-label="Drag to make it wider or narrower" title="Drag to make it wider or narrower" className="group absolute -left-[1rem] bottom-0 top-0 z-[3] flex w-[0.875rem] cursor-col-resize items-center justify-center" data-side-drag>
             <span className="h-12 w-[0.3125rem] rounded-full bg-[#d6cfc4] opacity-0 transition-opacity group-hover:opacity-100" />
           </div>
-          {/* what's open: its own white card, as tall as what's in it (up to the whole height, then it scrolls) */}
-          <div ref={ref} className="relative flex min-h-0 flex-col" data-dock={dock} />
+          {/* what's open: its own white card — (Dec 8) always the whole height, the same size whatever's in it (no gap
+              under it); the box to write a note at its bottom, what's in it scrolls */}
+          <div ref={ref} className="relative flex min-h-0 flex-1 flex-col" data-dock={dock} />
           {/* (Dec 8) under it, the room it leaves: more about it. What's open always gets all the room it needs; this only
               has what's left (too little for it: not shown) */}
           {side && under && <div className="flex min-h-0 flex-1 flex-col [container-type:size] empty:hidden" data-dock-under>{under}</div>}
@@ -222,7 +223,9 @@ export function Page({
                     {toolbar}
                   </div>
                 )}
-                {children}
+                {/* (Dec 8, 18:30) the list in one white box on the soft ground — the same as Today's boxes (white here and
+                    there, not all beige) */}
+                <div className="m-3 overflow-clip rounded-[1rem] border border-line bg-pure shadow-[0_1px_2px_rgba(28,27,24,.03)] max-sm:m-2 [&_[data-band]]:bg-[#faf8f4] [&_[data-band]:first-child]:border-t-0" style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
               </section>
             )}
             {aside}

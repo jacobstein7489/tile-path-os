@@ -189,7 +189,8 @@ export function GamePlanPage() {
     >
       {/* the week and what's ready to book, side by side, filling the screen — nothing to scroll to */}
       <div ref={fill} className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-stretch">
-        <section className={cn('flex min-w-0 flex-col overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-white shadow-card', booking && 'max-md:hidden')}>
+        {/* (Dec 8, 18:30) white, like Today's boxes — not one more beige */}
+        <section className={cn('flex min-w-0 flex-col overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-pure shadow-card', booking && 'max-md:hidden')}>
           {clashes.length > 0 && <div className="flex items-center gap-1.5 border-b border-line-2 px-5 py-2 text-[0.8125rem] font-medium text-bad-600 max-sm:px-3"><TriangleAlert className="h-3.5 w-3.5" />{clashes.map((c) => PEOPLE[c].short).join(', ')} booked in two places</div>}
           {view === 'month'
             ? <MonthGrid anchor={anchor} items={items} clashes={clashes} />
@@ -215,7 +216,7 @@ function ReadyList() {
   const s = useStore()
   const rows = readyRows(s)
   return (
-    <section data-ready-list className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-white shadow-card">
+    <section data-ready-list className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-pure shadow-card">
       <header className="flex h-[3.25rem] shrink-0 items-center gap-2 border-b border-line-2 px-5">
         <h2 className="text-[0.9375rem] font-semibold text-ink">Ready to book</h2>
         <span className="text-[0.8125rem] font-medium tnum text-faint">{rows.length}</span>

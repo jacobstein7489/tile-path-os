@@ -14,6 +14,7 @@ import { nextPO } from '@/tileos/lib/utils'
 import { giveTo } from './estflow'
 import { peopleOn, namesOf, rolesOf, estSteps } from './estpeople'
 import { matBy, matFor } from './flows'
+import { realOwner, siteOf } from './steps'
 import { mailLive, emailIPO, emailCrewList } from './mailout'
 import { showPop } from '@/tileos/lib/pop'
 import { qbLive, pushEstimate } from './qbsync'
@@ -527,10 +528,26 @@ export function setSurfaceSF(jobId: string, room: string, surface: string, sf: n
 /* ================= recurring tasks and the daily crew report ================= */
 /** the crew list: where each crew is and how many people — for today (that morning), or for the next work day (sent
  *  the night before: the plan, which stands as that day's unless that morning's says otherwise) */
-export function sendCrewReport(taskId: string | undefined, rows: { jobId: string; crew: PersonKey; workers: number; note: string }[], day: string = TODAY) {
-  const people = rows.reduce((n, r) => n + r.workers, 0)
+/** (Dec 8, 18:33) why nobody's at a job that's going on — asked on the crew list; the GC hears it from us (the to-do
+ *  "Tell the GC" on the Today of the project's manager and its site manager, the words ready to send). "The GC knows
+ *  already": nothing to tell */
+export const NO_CREW_WHY = [
+  { k: 'material', l: 'Waiting for material', say: 'we’re waiting for material' },
+  { k: 'gc', l: 'Waiting on the GC', say: 'we’re waiting on a few things on your side' },
+  { k: 'site', l: 'Site not ready', say: 'the site isn’t ready for us yet' },
+  { k: 'crew', l: 'Crew on another job', say: 'our crew is on another job' },
+  { k: 'other', l: 'Something else', say: '' },
+  { k: 'knows', l: 'The GC knows already', say: '' },
+] as const
+/** a project that's going on (its crew is there day to day) — nobody there is news for the GC */
+export const goingOn = (j?: { stage: string }) => j?.stage === 'installation'
+export function sendCrewReport(taskId: string | undefined, rows0: { jobId: string; crew: PersonKey; workers: number; note: string; why?: string }[], day: string = TODAY) {
+  const people = rows0.reduce((n, r) => n + r.workers, 0)
   const ahead = day > TODAY
   const when = !ahead ? 'today' : day === addDays(TODAY, 1) ? 'tomorrow' : `on ${dayShort(day)}`
+  /* nobody there, and why: said on the list (and in its email) */
+  const rows = rows0.map((r) => { const w = r.workers === 0 ? NO_CREW_WHY.find((x) => x.k === r.why) : undefined; return w && !r.note && w.k !== 'other' ? { ...r, note: w.l } : r })
+  const tell = rows0.filter((r) => r.workers === 0 && r.why !== 'knows' && goingOn(S().jobs[r.jobId]))
   S().commit((s) => {
     rows.forEach((r) => {
       const b = s.bookings.find((x) => x.jobId === r.jobId && x.crew === r.crew && x.start <= day && x.end >= day) || s.bookings.find((x) => x.jobId === r.jobId && x.crew === r.crew)
@@ -551,7 +568,23 @@ export function sendCrewReport(taskId: string | undefined, rows: { jobId: string
       t.log.push(L(me(), `Sent · ${rows.length} jobs, ${people} people`))
       if (t.repeat) repeatTask(s, t)
     }
-  }, `Sent · ${rows.filter((r) => r.workers > 0).length} projects, ${people} people`, { sub: ahead ? `The office has ${when === 'tomorrow' ? 'tomorrow’s' : `${dayShort(day)}’s`} crews.` : 'The office has it.' })
+    /* (Dec 8, 18:33) a job going on with nobody there: the GC has to hear it from us, before he finds out — on the Today
+       of whoever talks to him, the words to send him ready; whoever tells him taps Told */
+    tell.forEach((r) => {
+      const j = s.jobs[r.jobId]
+      if (!j) return
+      const title = `Tell the GC: no crew at ${j.name} ${when}`
+      if (s.tasks.some((x) => x.state !== 'done' && x.jobId === j.id && x.title === title)) return
+      const gc = j.contacts?.find((c) => /\bgc\b|general contractor|contractor/i.test(c.role || ''))?.name
+      const w = NO_CREW_WHY.find((x) => x.k === r.why)
+      const words = `${gc ? `Hi ${gc.split(' ')[0]}, a heads-up` : 'A heads-up'}: we won’t have a crew at ${j.name} ${when}${w?.say ? `, ${w.say}` : ''}. We’ll let you know as soon as we’re back.`
+      /* the ones who talk to the GC: whoever sent the list, the project's manager and its site manager — on each of their
+         Todays, whoever tells him first taps Told */
+      const us = Array.from(new Set([me(), realOwner(s, (j.pm || 'ys') as PersonKey), siteOf(s, j)])).filter((k) => !!PEOPLE[k])
+      const owner = me()
+      newTask(s, { jobId: j.id, title, type: 'Field', owner, also: us.filter((k) => k !== owner), for: rolesOf(s as any, us.length ? us : [owner]), state: 'now', due: 'Today', tone: 'warn', detail: words, log: [L(me(), `Crew list: nobody at ${j.name} ${when}${w && w.k !== 'other' ? ` · ${w.l.toLowerCase()}` : ''}`)] } as any)
+    })
+  }, `Sent · ${rows.filter((r) => r.workers > 0).length} projects, ${people} people`, { sub: tell.length ? `Next: tell the GC nobody’s at ${tell.length === 1 ? S().jobs[tell[0].jobId]?.name : `${tell.length} projects`} ${when}. It’s on Today, the words ready.` : ahead ? `The office has ${when === 'tomorrow' ? 'tomorrow’s' : `${dayShort(day)}’s`} crews.` : 'The office has it.' })
   /* emailed right away to whoever gets it (Settings → Automations → Crew list) — the real app, with email set up */
   const st = S()
   if (mailLive() && !st.rules.crewMail?.off) {
