@@ -42,6 +42,7 @@ import { removeLine, lineStarted } from '../scopebuild'
 import { PatternPic, PatternPick, DirPick } from '../patternpic'
 import { TilePicker } from '../tilepick'
 import { QbScopeButton } from '../qbscopeui'
+import { scopeFor } from '../qbauto'
 
 const SURF_STATUS: Record<string, string> = { done: 'Done', working: 'Working', ready: 'Ready', blocked: 'Blocked', waitmat: 'Waiting on material', hold: 'On hold', notstarted: 'Not started', unknown: 'To check' }
 const IN_FIELD = ['scheduled', 'installation', 'punch', 'closeout', 'complete']
@@ -104,6 +105,8 @@ export function ScopeStart({ job, bare, onAdded }: { job: Job; /** just the butt
   }
   const card = reading ? <ReadingCard r={reading} onStop={() => stopEstimate(job.id)} onRetry={last.current ? () => read(last.current) : undefined} className="mb-3" /> : null
   const going = !!reading && !reading.failed
+  /* (Dec 9) no scope yet and its estimate is surely in QuickBooks: it's read right now, nothing to download or upload */
+  React.useEffect(() => { if (can && !reading) void scopeFor(job.id) }, [job.id]) // eslint-disable-line react-hooks/exhaustive-deps
   if (bare) return (
     <div data-scope-start data-bare>
       {card}

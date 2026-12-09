@@ -93,19 +93,19 @@ export const QB_PROMPT = [
 
 /** read a project's estimate from QuickBooks into its scope: its rooms, walls, floors and square feet (when it has
  *  none yet). The bar on top shows it; the pop-up says what went in */
-export async function scopeFromQb(jobId: string, e: QbEst): Promise<boolean> {
+export async function scopeFromQb(jobId: string, e: QbEst, o: { /** (Dec 9) by itself, in the background: no bar, no pop-up */ quiet?: boolean } = {}): Promise<boolean> {
   const file = `QuickBooks estimate${e.doc ? ` #${e.doc}` : ''}`
-  startReading('estimate', jobId, file)
+  if (!o.quiet) startReading('estimate', jobId, file)
   try {
-    stepReading('estimate', jobId, { phase: 'reading', done: 0, total: 1, pages: 1, per: 1 })
+    if (!o.quiet) stepReading('estimate', jobId, { phase: 'reading', done: 0, total: 1, pages: 1, per: 1 })
     const text = await askAI(`${QB_PROMPT}\n\n${estimateText(e)}`, [])
     const r = cleanEstimate(jsonIn(text))
-    endReading('estimate', jobId)
-    if (!r.rooms.length) { failReading('estimate', jobId, 'No rooms or surfaces on that estimate.'); return false }
+    if (!o.quiet) endReading('estimate', jobId)
+    if (!r.rooms.length) { if (!o.quiet) failReading('estimate', jobId, 'No rooms or surfaces on that estimate.'); return false }
     /* our estimate, from QuickBooks: never the tile paperwork */
-    return roomsInto(jobId, { ...r, kind: 'estimate', number: r.number || e.doc, total: r.total || e.total })
+    return roomsInto(jobId, { ...r, kind: 'estimate', number: r.number || e.doc, total: r.total || e.total }, { quiet: o.quiet })
   } catch (err: any) {
-    failReading('estimate', jobId, err instanceof ReadError ? err.message : 'Couldn’t read that estimate just now · try again.')
+    if (!o.quiet) failReading('estimate', jobId, err instanceof ReadError ? err.message : 'Couldn’t read that estimate just now · try again.')
     return false
   }
 }

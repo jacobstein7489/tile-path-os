@@ -13,6 +13,7 @@ import type { MoneyItem } from '@/tileos/data/work'
 import { curRev, type Estimate, type EstRev } from '@/tileos/data/estimates'
 import type { InvoiceIn, EstimateIn } from '@/lib/quickbooks'
 import { applyPayment } from './flows'
+import { startAutoScopes, stopAutoScopes } from './qbauto'
 
 /* ---------------- where it stands ---------------- */
 export type QbView = { known: boolean; configured: boolean; connected: boolean; company?: string; env?: 'sandbox' | 'production'; since?: string; mail: boolean; problem?: string; pulled?: number; /** a link made for the QuickBooks admin, and until when it works */ link?: string; linkUntil?: string }
@@ -434,6 +435,8 @@ export async function startQbSync() {
   stopQbSync()
   if (!REAL.qb || typeof document === 'undefined') return
   await refreshQb()
+  /* (Dec 9) and each project's scope of work from its estimate there, by itself */
+  if (view.connected) startAutoScopes()
   const tick = () => { if (document.visibilityState === 'visible' && seesMoney() && view.connected) void syncQb() }
   tick()
   timer = setInterval(tick, 10 * 60_000)
@@ -441,6 +444,7 @@ export async function startQbSync() {
   document.addEventListener('visibilitychange', onVis)
 }
 export function stopQbSync() {
+  stopAutoScopes()
   if (timer) clearInterval(timer)
   timer = null
   if (onVis && typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis)

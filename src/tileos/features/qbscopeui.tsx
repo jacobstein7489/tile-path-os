@@ -8,7 +8,8 @@ import { Modal } from '@/tileos/components/ui/overlay'
 import { Button } from '@/tileos/components/ui/core'
 import { showPop } from '@/tileos/lib/pop'
 import { cn } from '@/tileos/lib/utils'
-import { qbEstimatesAll, estimatesFor, estStanding, scopeFromQb, scopesFromQb, qbScopeReady, needsScope, type QbEst } from './qbscope'
+import { qbEstimatesAll, estimatesFor, estStanding, scopeFromQb, qbScopeReady, needsScope, type QbEst } from './qbscope'
+import { autoScopes, useAutoScope } from './qbauto'
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
 const dayOf = (iso: string) => { const d = new Date(iso + 'T12:00:00'); return isNaN(+d) ? iso : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) }
@@ -83,15 +84,18 @@ export function QbScopeModal({ jobId, level }: { jobId: string; level: number })
 export function QbScopesButton() {
   const s = useStore()
   const [busy, setBusy] = React.useState('')
+  /* (Dec 9) it goes by itself in the background too (qbauto): while it does, this says how far it got */
+  const run = useAutoScope()
   if (!qbScopeReady()) return null
   const none = Object.values(s.jobs).filter(needsScope(s)).length
-  if (!none) return null
+  if (!none && !run.running) return null
   const go = async () => {
     setBusy('Getting the estimates…')
-    const r = await scopesFromQb((i, n, name) => setBusy(`${i + 1} of ${n} · ${name}`))
+    const r = await autoScopes({ say: true, again: true })
     setBusy('')
     if ('ok' in r) { showPop({ title: 'QuickBooks isn’t connected yet', tone: 'warn', sub: 'Settings → QuickBooks → Connect QuickBooks.' }); return }
     showPop({ title: r.done ? `The scope is in for ${r.done} ${r.done === 1 ? 'project' : 'projects'}` : 'No scope went in', tone: r.done ? 'done' : 'warn', sub: r.missing.length ? `${r.missing.length === 1 ? `${r.missing[0]} has` : `${r.missing.length} projects have`} no estimate in QuickBooks with their name. Open one's Scope of work, From QuickBooks, and pick its estimate.` : undefined })
   }
-  return <Button icon={<BookOpen />} disabled={!!busy} onClick={() => void go()} data-qbscopes>{busy || `Scopes from QuickBooks · ${none}`}</Button>
+  const words = run.running ? (run.total ? `Reading ${Math.min(run.at + 1, run.total)} of ${run.total}${run.name ? ` · ${run.name}` : ''}` : 'Getting the estimates…') : busy || `Scopes from QuickBooks · ${none}`
+  return <Button icon={<BookOpen />} disabled={!!busy || run.running} onClick={() => void go()} data-qbscopes data-qbscopes-running={run.running ? '1' : undefined}>{words}</Button>
 }
