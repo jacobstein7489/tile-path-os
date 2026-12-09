@@ -293,7 +293,7 @@ export interface Job {
   before?: { billed: number; paid: number; retainage?: number; changes?: number }
   /** (Dec 9) who pays it in QuickBooks: the contract's customer, and the homeowner's upgrades (a customer of its own,
    *  "Gordon 110 Park Place Lot 1.04") — kept when it's brought in from QuickBooks */
-  qb?: { contract?: string; upgrades?: string; homeowner?: string }
+  qb?: { contract?: string; upgrades?: string; homeowner?: string; /** (Dec 9) its estimates in QuickBooks read into its scope (their ids) — a new one approved later is read on top */ read?: string[] }
   /** who sold it, for this project: each salesperson, their rate (%) and what they've been paid — set from the
    *  client's salespeople the first time one of them is paid on it (until then the project goes by the client's) */
   sales?: SaleShare[]

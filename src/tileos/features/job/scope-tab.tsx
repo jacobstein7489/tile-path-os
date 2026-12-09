@@ -110,6 +110,7 @@ export function ScopeStart({ job, bare, onAdded }: { job: Job; /** just the butt
   /* (Dec 9) what QuickBooks said: looking now, or no estimate there for it — said plainly, with what to do */
   const looking = useAutoScope((x) => !!x.looking[job.id])
   const none = useAutoScope((x) => !!x.none[job.id])
+  const waiting = useAutoScope((x) => !!x.waiting[job.id])
   if (bare) return (
     <div data-scope-start data-bare>
       {card}
@@ -130,7 +131,7 @@ export function ScopeStart({ job, bare, onAdded }: { job: Job; /** just the butt
     <div className="rounded-xl border border-dashed border-[#d6cfc3] bg-white px-5 py-4 max-sm:px-4" data-scope-start>
       {card}
       <div className="text-[0.9375rem] font-semibold text-ink">No rooms yet</div>
-      {can && (looking || none) && <div className="mt-0.5 text-[0.84375rem] font-medium text-ink-2" data-scope-qb={looking ? 'looking' : 'none'}>{looking ? 'Looking for its estimate in QuickBooks…' : `QuickBooks has no estimate for ${job.name}.`}</div>}
+      {can && (looking || none) && <div className="mt-0.5 text-[0.84375rem] font-medium text-ink-2" data-scope-qb={looking ? 'looking' : 'none'}>{looking ? 'Looking for its estimates in QuickBooks…' : waiting ? 'Its estimate in QuickBooks is still waiting for a yes.' : `QuickBooks has no estimate for ${job.name}.`}</div>}
       <div className="mt-0.5 text-[0.84375rem] text-muted">{!can ? 'They come from its estimate. The office adds it.' : none ? 'Upload it (a PDF or a photo), or find it in QuickBooks under another name (the GC’s). The rooms, walls, floors and tiles fill in by themselves.' : 'Upload its estimate or its tile paperwork. The rooms, walls, floors and tiles fill in by themselves. Or build it here, floor by floor.'}</div>
       {can && (
         <>
