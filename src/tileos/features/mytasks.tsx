@@ -549,21 +549,27 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
               {title}
             </span>
           </div>
-          {/* where (narrow: under the words) and what's new */}
+          {/* where (narrow: under the words) and what's new. (Dec 9) Narrow (a phone): just words — the whole line opens
+              the to-do, never its project by a slip of the thumb */}
           {(whereLine || latestEl) && (
             <div className="mt-1 min-w-0 break-words text-[0.875rem] leading-5 text-muted" data-row-where>
-              <span className="@2xl:hidden">{whereLine}</span>
+              <span className="@2xl:hidden">{ownWhere ? <span className="text-muted" data-row-where-words>{where}</span> : null}</span>
               {latestEl && <>{whereLine && <span className="text-faint @2xl:hidden" aria-hidden> · </span>}{latestEl}</>}
             </div>
           )}
         </div>
         {/* (Dec 8) wide: where it is, when and who, each in its column — spread evenly over the line, straight down every
             line */}
-        <div className="hidden min-w-0 break-words text-[0.9375rem] leading-[1.4] text-muted @2xl:block" data-row-project-cell>{whereLine}</div>
+        {/* (Dec 9) words here too: a click anywhere on the line opens its to-do (its window has the project) */}
+        <div className="hidden min-w-0 break-words text-[0.9375rem] leading-[1.4] text-muted @2xl:block" data-row-project-cell>{ownWhere ? <span data-row-where-words>{where}</span> : null}</div>
         <div className="hidden justify-start @2xl:flex" data-todo-when-cell>{bwCell}</div>
         <div className="hidden items-center justify-end @2xl:flex" data-row-who>{whoEl}</div>
-        {/* narrow: when over who, on the right */}
-        <div className="flex flex-col items-end gap-1.5 pt-0.5 @2xl:hidden" data-row-narrow-right>{bwCell}{whoEl}</div>
+        {/* narrow (a phone): only what changes what you do, small — a time, or since when it's late. Not "Today" (it's
+            Today), and no circles (who's on it: in its window), except on someone else's list or everyone's */}
+        <div className="flex flex-col items-end gap-1 pt-0.5 @2xl:hidden" data-row-narrow-right>
+          {w && !/^today$/i.test(String(w)) && <span className={cn('whitespace-nowrap text-[0.8125rem] tnum', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when data-todo-when-narrow>{w}</span>}
+          {multi && !hideWho && circlesOf(18)}
+        </div>
       </div>
     )
   }
@@ -2139,11 +2145,12 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
      under the bar on top (its part's name scrolls away there: less pinned, and nothing shows through). (Dec 8) a light
      row inside its part's one box, not a box of its own: one kind of name for a part, one for whose or where */
   return (
-    <header className="sticky top-[var(--app-top,0px)] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-[#faf8f4] px-4 py-1.5 max-sm:px-3.5 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)] [&_[data-avatar]]:!bg-[#e9e5de] [&_[data-avatar]]:!text-ink-2" data-place-head={place.key} data-card-head data-band data-band-level="2">
+    <header className="sticky top-[calc(var(--app-top,0px)+var(--pin,0px))] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-[#faf8f4] px-4 py-1.5 max-sm:px-3.5 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)] [&_[data-avatar]]:!bg-[#e9e5de] [&_[data-avatar]]:!text-ink-2" data-place-head={place.key} data-card-head data-band data-band-level="2">
       {face}
       <div className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug">
         <span className="font-semibold text-ink" data-place-name>{name}</span>
-        {sub && <span className="text-[0.875rem] text-muted" data-place-sub> · {sub}</span>}
+        {/* (Dec 9) a phone: an address's place is one line, its name only (the way there: Route, or its name) */}
+        {sub && <span className={cn('text-[0.875rem] text-muted', place.jobId && !w && 'max-sm:hidden')} data-place-sub> · {sub}</span>}
       </div>
       <span className="shrink-0 text-[0.8125rem] font-medium tnum text-muted" data-band-count>{n}</span>
     </header>
@@ -2171,9 +2178,10 @@ function leadOf(s: Store, place: Place): string {
   return place.where || ''
 }
 /** how many in a part, in words: "3 people", "2 places", "4" */
+/* (Dec 9) a number only, the same on every part ("To do 12", "Talk to 10", "Go to 6"): one line on a phone, never cut */
 const partWords = (part: TgdPart, groups: Group[], n: number) => {
-  if (part === 'talk') return `${groups.length} ${groups.length === 1 ? 'person' : 'people'}`
-  if (part === 'go') { const k = groups.filter((g) => g.place.key !== 'rounds').length; return k ? `${k} ${k === 1 ? 'place' : 'places'}` : `${n}` }
+  if (part === 'talk') return `${groups.length}`
+  if (part === 'go') { const k = groups.filter((g) => g.place.key !== 'rounds').length; return `${k || n}` }
   return `${n}`
 }
 /** (Dec 7) the part names pinned on top hand over as the list scrolls: the part you're looking at is the last one whose
@@ -2241,8 +2249,8 @@ export const LINE_COLS = '@2xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_minmax
 export function PartName({ part, label, count, children }: { part: string; label: string; count?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <>
-      <span className={cn('font-display text-[1.1875rem] font-semibold leading-6 tracking-[-0.01em] text-ink', part === 'urgent' && 'text-bad-600')} data-part-name={part}>{label}</span>
-      {count != null && <span className="min-w-0 truncate text-[0.9375rem] font-medium text-muted tnum" data-band-count>{count}</span>}
+      <span className={cn('shrink-0 whitespace-nowrap font-display text-[1.1875rem] font-semibold leading-6 tracking-[-0.01em] text-ink', part === 'urgent' && 'text-bad-600')} data-part-name={part}>{label}</span>
+      {count != null && <span className="shrink-0 whitespace-nowrap text-[0.9375rem] font-medium text-muted tnum" data-band-count>{count}</span>}
       {children && <span className="ml-auto flex shrink-0 items-center gap-2">{children}</span>}
     </>
   )
@@ -2271,10 +2279,9 @@ function RouteButton({ lines, me }: { lines: Line[]; me: PersonKey }) {
 /** Talk to · Go to · Do, one under the other — the same on a computer and a phone: each part's name, then (Dec 8) one
  *  box for the part, each person or address a light row in it (their circle and name), everything for them under it;
  *  Do: just its lines. A part with nothing in it isn't there */
-function TodaySections({ lines, me, on, showOwner, dayButtons, skipKeys }: { lines: Line[]; me: PersonKey; on?: Record<string, PersonKey[]>; showOwner?: boolean; /** (Dec 8) your own Today: Start the calls, and the route */ dayButtons?: boolean; /** (Dec 8, 18:30) Start with's: not again under To do */ skipKeys?: string[] }) {
+function TodaySections({ lines, me, on, showOwner, dayButtons }: { lines: Line[]; me: PersonKey; on?: Record<string, PersonKey[]>; showOwner?: boolean; /** (Dec 8) your own Today: Start the calls, and the route */ dayButtons?: boolean }) {
   const s = useStore()
   const cols = boardOf(s, lines, me)
-    .map((c) => (c.part !== 'do' || !skipKeys?.length ? c : { ...c, groups: c.groups.map((g) => ({ ...g, lines: g.lines.filter((l) => !skipKeys.includes(lineKeyOf(l))) })).filter((g) => g.lines.length) }))
     .map((c) => ({ ...c, n: c.groups.reduce((k, g) => k + g.lines.length, 0) }))
     .filter((c) => c.n > 0)
   /* a box that's one project's (an address, its GC, its client): its lines don't say it again */
@@ -2374,148 +2381,6 @@ export function TodayLines({ lines, me, person, label = '', bare }: { lines: Lin
     </PartOf.Provider></BoardLook.Provider></BigBands.Provider></Viewer.Provider>
   )
 }
-/** (Dec 7) what to take care of first: urgent, then what's late (the longer, the sooner), a problem, then what nobody
- *  has touched in a week or more — the three most pressing on your Today, each with why. (Dec 8) Everything of yours
- *  on Today is a candidate (scored), for the company's AI to read */
-export type FirstPick = { key: string; title: string; where: string; why: string; tone: 'bad' | 'warn'; score: number; open: { t: string; [k: string]: unknown }
-  /** for the AI: how late, untouched how long, urgent, a problem, a step of a project */
-  late?: number; idle?: number; urgent?: boolean; problem?: boolean; step?: boolean; today?: boolean }
-export function firstCandidates(s: Store, lines: Line[]): FirstPick[] {
-  const out: FirstPick[] = []
-  const lateOf = (x: PlateItem) => (x.b === 'overdue' && x.iso && x.iso < TODAY ? Math.max(1, daysBetween(x.iso, TODAY)) : 0)
-  const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
-  lines.forEach((l) => {
-    /* yours: a line of its own, or one pinned on top (urgent) — not one you only watch or wait on */
-    const pinned = l.k === 'task' && (l.as === 'pinned' || l.as === 'back')
-    if (l.k !== 'plate' && !pinned) return
-    const x: PlateItem = l.k === 'plate' ? l.x : { key: l.t.id, b: taskBucket(l.t), iso: taskIso(l.t), kind: 'task', t: l.t }
-    const late = lateOf(x)
-    if (x.kind === 'task' && x.t) {
-      const t = x.t
-      const last = isoFromLabel(t.log?.[t.log.length - 1]?.date)
-      const idle = last && last < TODAY ? daysBetween(last, TODAY) : 0
-      const problem = catOf(t) === 'problem'
-      /* what someone marked urgent always comes first */
-      const score = (t.urgent ? 1000 : 0) + (late ? 40 + Math.min(late, 30) * 2 : 0) + (problem ? 30 : 0) + (idle >= 7 ? Math.min(idle, 30) : 0)
-      const why = t.urgent ? 'Urgent' : late ? `${days(late)} late` : problem ? 'A problem' : idle >= 7 ? `Untouched ${days(idle)}` : ''
-      out.push({ key: t.id, title: cleanTitle(t.short || t.title, s.jobs[t.jobId]), where: s.jobs[t.jobId]?.name || '', why, tone: t.urgent || late || problem ? 'bad' : 'warn', score, open: { t: 'task', id: t.id }, late, idle, urgent: !!t.urgent, problem, today: x.b === 'today' })
-    } else if (x.kind === 'step' && x.v && x.job) {
-      const bad = x.v.state === 'bad'
-      const score = (late ? 40 + Math.min(late, 30) * 2 : 0) + (bad ? 30 : 0)
-      out.push({ key: `s:${x.job.id}:${x.v.key}`, title: todoOf(x.v), where: x.job.name, why: late ? `${days(late)} late` : bad ? 'A problem' : '', tone: 'bad', score, open: { t: 'step', jobId: x.job.id, k: x.v.key }, late, problem: bad, step: true, today: x.b === 'today' })
-    }
-  })
-  return out.sort((a, b) => b.score - a.score || Number(!!b.today) - Number(!!a.today))
-}
-export function firstPicks(s: Store, lines: Line[]): FirstPick[] {
-  return firstCandidates(s, lines).filter((c) => c.score >= 7).slice(0, 3)
-}
-
-/* ---------------- (Dec 8) Start with, read by the company's AI ----------------
- * The AI reads everything of yours on Today — what it is, where, how late, urgent, a problem, untouched — and picks the
- * three to start with, each with why in a few words (what's at stake). Asked once in a while, not on every change: kept
- * on this device for the day, asked again when what it picked is done (at most every few minutes, a dozen times a day).
- * No AI (the preview, or it didn't answer): the same three by the rules, as before */
-type AiPick = { key: string; why: string }
-type AiCache = { picks: AiPick[]; at: number; calls: number }
-const aiKey = (me: string) => `tileos-start-ai:${me}:${TODAY}`
-const readAi = (me: string): AiCache | null => { try { const v = JSON.parse(localStorage.getItem(aiKey(me)) || 'null'); return v && Array.isArray(v.picks) ? v : null } catch { return null } }
-const writeAi = (me: string, v: AiCache) => { try { localStorage.setItem(aiKey(me), JSON.stringify(v)) } catch { /* this device only */ } }
-function aiPrompt(name: string, cands: FirstPick[]): string {
-  const lines = cands.map((c, i) => `${i + 1}. ${JSON.stringify(c.title)}${c.where ? ` · ${c.where}` : ' · the company'} · ${c.step ? 'a step of getting the project ready' : 'a to-do'}${c.urgent ? ' · marked urgent' : ''}${c.problem ? ' · a problem' : ''}${c.late ? ` · ${c.late} ${c.late === 1 ? 'day' : 'days'} late` : c.today ? ' · due today' : ''}${!c.late && c.idle && c.idle >= 7 ? ` · untouched ${c.idle} days` : ''}`)
-  return [
-    `You are Tile OS, the assistant of Cobblestone, a tile installation company. This is ${name}'s list for today.`,
-    'Pick the 3 he should start with, most pressing first. What matters most: anything marked urgent; what is late (the longer, the worse); a problem on a job; what a crew, an install or a delivery is waiting on; money (a deposit, a bill, a payment); a client or a GC who is waiting.',
-    'For each pick, say why in at most 8 plain words: what is at stake, not the date (he sees the date).',
-    'Answer with JSON only, like [{"id":1,"why":"..."}].',
-    '',
-    ...lines,
-  ].join('\n')
-}
-function aiParse(text: string, cands: FirstPick[]): AiPick[] {
-  const m = text.match(/\[[\s\S]*\]/)
-  if (!m) return []
-  try {
-    const arr = JSON.parse(m[0])
-    if (!Array.isArray(arr)) return []
-    const out: AiPick[] = []
-    arr.forEach((x: any) => {
-      const c = cands[Number(x?.id) - 1]
-      const why = String(x?.why || '').replace(/\s+/g, ' ').trim().replace(/\.$/, '')
-      if (c && !out.some((o) => o.key === c.key)) out.push({ key: c.key, why: why.length > 70 ? why.slice(0, 70).replace(/\s+\S*$/, '') : why })
-    })
-    return out.slice(0, 3)
-  } catch { return [] }
-}
-function useAiPicks(me: PersonKey, cands: FirstPick[]): { picks: AiPick[] | null; reading: boolean; ai: boolean } {
-  const ask = REAL.ai
-  const keys = cands.map((c) => c.key)
-  const sig = keys.slice(0, 40).sort().join('|')
-  const [st, setSt] = React.useState<{ picks: AiPick[] | null; reading: boolean }>(() => ({ picks: readAi(me)?.picks || null, reading: false }))
-  React.useEffect(() => {
-    if (!ask || cands.length < 2) return
-    const was = readAi(me)
-    const still = (was?.picks || []).filter((p) => keys.includes(p.key))
-    /* what it picked is still there (or it was just asked): no need to ask again */
-    if (was && (still.length >= Math.min(3, cands.length) || Date.now() - was.at < 5 * 60_000 || was.calls >= 12)) { setSt({ picks: still.length ? still : null, reading: false }); return }
-    let live = true
-    const ctl = new AbortController()
-    setSt((x) => ({ picks: still.length ? still : x.picks, reading: true }))
-    ask(aiPrompt(PEOPLE[me]?.short || 'Yanky', cands.slice(0, 30)), [], ctl.signal, { fast: true })
-      .then((text) => { const picks = aiParse(text, cands); writeAi(me, { picks, at: Date.now(), calls: (was?.calls || 0) + 1 }); if (live) setSt({ picks: picks.length ? picks : null, reading: false }) })
-      .catch(() => { writeAi(me, { picks: still, at: Date.now(), calls: (was?.calls || 0) + 1 }); if (live) setSt({ picks: still.length ? still : null, reading: false }) })
-    return () => { live = false; ctl.abort() }
-  }, [sig, me]) // eslint-disable-line react-hooks/exhaustive-deps
-  const picks = st.picks ? st.picks.filter((p) => keys.includes(p.key)) : null
-  return { picks: picks && picks.length ? picks : null, reading: st.reading, ai: !!ask }
-}
-
-/** (Dec 8, 18:30) what Start with shows on your own Today — not said again in the parts under it: each to-do once */
-const useStartKeys = create<{ keys: string[] }>(() => ({ keys: [] }))
-const lineKeyOf = (l: Line) => (l.k === 'plate' ? l.x.key : l.k === 'task' ? l.t.id : l.key)
-/** (Dec 8) on top of your own Today: what to take care of first — three, picked by the company's AI from everything of
- *  yours on Today (each with why, in its words), or by the rules when there's no AI. Its lines are the same as the
- *  list's: what · where, the day in the same column. Tap one: it opens beside the list */
-function MyDay({ lines, urgent = [], me }: { lines: Line[]; /** (Dec 7) what's urgent (on top of Today): first in Start with */ urgent?: Line[]; me: PersonKey }) {
-  const s = useStore()
-  usePicks((x) => x.n)
-  const cands = firstCandidates(s, [...urgent, ...lines])
-  const ai = useAiPicks(me, cands)
-  const rule = cands.filter((c) => c.score >= 7).slice(0, 3)
-  /* the AI's three (urgent always on top), else the rules' */
-  const picked = ai.picks ? [...cands.filter((c) => c.urgent && !ai.picks!.some((p) => p.key === c.key)).slice(0, 1).map((c) => ({ c, why: '' })), ...ai.picks.map((p) => ({ c: cands.find((c) => c.key === p.key)!, why: p.why }))].filter((x) => x.c).slice(0, 3) : rule.map((c) => ({ c, why: '' }))
-  /* (Dec 8, 18:30) what's here isn't said again under it */
-  const pickedKeys = picked.map((x) => x.c.key).join('|')
-  React.useLayoutEffect(() => { if (useStartKeys.getState().keys.join('|') !== pickedKeys) useStartKeys.setState({ keys: pickedKeys ? pickedKeys.split('|') : [] }) }, [pickedKeys])
-  React.useLayoutEffect(() => () => { useStartKeys.setState({ keys: [] }) }, [])
-  if (!picked.length) return null
-  const byAi = !!ai.picks
-  return (
-    <section data-myday data-myday-ai={byAi ? '1' : ai.reading ? 'reading' : '0'}>
-      <h2 className={PART_HEAD} data-myday-head>
-        <PartName part="first" label="Start with" count={ai.reading ? <span className="inline-flex items-center gap-1.5 text-[#6b5bd2]" data-myday-reading><Sparkles className="h-4 w-4 animate-pulse" />Reading your list…</span> : byAi ? <span className="inline-flex items-center gap-1.5" data-myday-by><Sparkles className="h-4 w-4 text-[#6b5bd2]" />Picked by AI from your list</span> : 'the most pressing'} />
-      </h2>
-      {/* the AI's: a fine colored edge — the same box as the rest of Today */}
-      {/* (Dec 8) its soft colored edge always — what's picked first stands apart; the sparkle says when the AI picked them */}
-      <div className="mx-3 rounded-[1rem] bg-[linear-gradient(115deg,#b8c4ff,#d9c6ff_45%,#bcd6ff)] p-px shadow-[0_1px_2px_rgba(28,27,24,.03)] max-sm:mx-2" data-myday-card>
-        <div className="flex flex-col overflow-clip rounded-[0.9375rem] bg-pure" data-myday-first>
-          {picked.map(({ c: p, why }, i) => (
-            /* (Dec 8) the same line as every line under it — the same height, the same columns. Why the AI put it first:
-               when you point at it */
-            <button key={p.key} type="button" title={why || undefined} onClick={() => { touchedList(); s.open(p.open as Parameters<typeof s.open>[0]) }} className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left transition hover:bg-wash/60 max-sm:px-3.5 @2xl:items-center @2xl:py-2.5', LINE_COLS, i > 0 && 'border-t border-line-2')} data-myday-pick={p.key} {...(why ? { 'data-myday-ai-why': why } : {})}>
-              <span className="min-w-0">
-                <span className="block break-words text-[1rem] leading-[1.4] text-ink @2xl:text-[0.96875rem]"><span data-myday-title>{p.title}</span>{p.where && <span className="text-muted @2xl:hidden"><span className="text-faint" aria-hidden> · </span>{p.where}</span>}</span>
-              </span>
-              {/* wide: where it is, in the same column as on every line under it */}
-              <span className="hidden min-w-0 break-words text-[0.9375rem] leading-[1.4] text-muted @2xl:block" data-myday-where>{p.where}</span>
-              <span className={cn('justify-self-end whitespace-nowrap text-right text-[0.875rem] font-medium tnum @2xl:justify-self-start @2xl:text-left', p.tone === 'bad' ? 'text-bad-600' : 'text-warn-700')} data-myday-why>{p.why}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-    </section>
-  )
-}
 /** the day's times, in order, in one slim line over the three parts — "9 AM Walk-through · 12 PM Call Philip · 6 PM
  *  Send the crew list"; tap one: it opens */
 type TimeItem = { key: string; at: number; what: string }
@@ -2551,17 +2416,12 @@ function TimeStrip({ items }: { items: TimeItem[] }) {
  *  · Go to · Do — one list to scroll, the same on anyone's Today (Mine → their name), in a window too */
 function TodayParts({ parts, me, showOwner, className, dayButtons }: { parts: Part[]; me: PersonKey; showOwner?: boolean; className?: string; /** (Dec 8) your own Today: Start the calls, and the route */ dayButtons?: boolean }) {
   const s = useStore()
-  /* (Dec 8, 18:30) your own Today: what Start with shows isn't said again under To do (or Urgent) — a person's or a
-     place's card keeps everything for them, so Go through them and the route still go through it all */
-  const startKeys = useStartKeys((x) => x.keys)
-  const skipKeys = dayButtons && startKeys.length ? startKeys : undefined
-  const skip = (ls: Line[]) => (skipKeys ? ls.filter((l) => !skipKeys.includes(lineKeyOf(l))) : ls)
   const day = parts.find((p) => p.key === 'today')
   return (
     <BigBands.Provider value={true}>
       <div className={className} data-today-parts>
         {/* (Dec 8) Urgent, On everyone's Today, Starred: parts like the others — the same name on top, one box */}
-        {parts.filter((p) => p.key !== 'today').map((p) => (p.key === 'urgent' ? { ...p, lines: skip(p.lines) } : p)).filter((p) => p.lines.length).map((p) => (
+        {parts.filter((p) => p.key !== 'today').filter((p) => p.lines.length).map((p) => (
           <PartOf.Provider key={p.key} value={p.key}>
             <section data-day={p.day || p.key} data-part={p.key}>
               <h2 className={PART_HEAD} data-group-head data-group-tone={p.tone || 'neutral'}><PartName part={p.key} label={p.label} count={p.lines.length} /></h2>
@@ -2571,7 +2431,7 @@ function TodayParts({ parts, me, showOwner, className, dayButtons }: { parts: Pa
         ))}
         {day && (
           <PartOf.Provider value="today">
-            <div data-part="today" data-day={TODAY}><TodaySections lines={day.lines} me={me} on={day.on} showOwner={showOwner} dayButtons={dayButtons} skipKeys={skipKeys} /></div>
+            <div data-part="today" data-day={TODAY}><TodaySections lines={day.lines} me={me} on={day.on} showOwner={showOwner} dayButtons={dayButtons} /></div>
           </PartOf.Provider>
         )}
       </div>
@@ -3071,12 +2931,13 @@ function FindBox() {
   const setOpen = useTodayFind((x) => x.setOpen)
   const small = useSmall()
   if (small) {
-    if (!open) return <button type="button" onClick={() => setOpen(true)} aria-label="Search to-dos" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem] border border-[#d9d3c9] bg-white text-ink-2 shadow-xs" data-today-find-open><Search className="h-[1.125rem] w-[1.125rem]" /></button>
+    /* (Dec 9) as big as the buttons next to it, and it says what it is */
+    if (!open) return <button type="button" onClick={() => setOpen(true)} aria-label="Search to-dos" className="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[0.625rem] border border-[#d9d3c9] bg-white px-2.5 text-[0.9375rem] text-ink-2 shadow-xs" data-today-find-open><Search className="h-[1.125rem] w-[1.125rem] shrink-0" /><span className="truncate">Search</span></button>
     return (
       <div className="flex min-w-0 flex-1 items-center gap-2" data-today-find>
         <label className="relative block min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
-          <input {...NO_SUGGEST} autoFocus value={q} onChange={(e) => set(e.target.value)} placeholder="Search to-dos" aria-label="Search to-dos" className="h-10 w-full rounded-[0.625rem] border border-[#d9d3c9] bg-white pl-9 pr-3 text-ink outline-none placeholder:text-faint focus:border-brand-300 focus:ring-[0.1875rem] focus:ring-brand-50" data-today-find-input />
+          <input {...NO_SUGGEST} autoFocus value={q} onChange={(e) => set(e.target.value)} placeholder="Search to-dos" aria-label="Search to-dos" className="h-10 w-full rounded-[0.625rem] text-[1rem] border border-[#d9d3c9] bg-white pl-9 pr-3 text-ink outline-none placeholder:text-faint focus:border-brand-300 focus:ring-[0.1875rem] focus:ring-brand-50" data-today-find-input />
         </label>
         <button type="button" onClick={() => { set(''); setOpen(false) }} className="shrink-0 px-1 text-[0.9375rem] font-semibold text-brand-700" data-today-find-cancel>Cancel</button>
       </div>
@@ -3098,13 +2959,13 @@ function JobBar({ picked, onClear, sort }: { picked?: Job; onClear: () => void; 
   /* a phone searching: the box across the whole line */
   if (small && finding) return <div className="flex w-full min-w-0 items-center gap-2" data-today-bar><FindBox /></div>
   return (
-    <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:flex-nowrap" data-today-bar>
+    <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:flex-nowrap max-md:flex-nowrap max-md:[&>[data-job-pick]]:h-10 max-md:[&>[data-job-pick]]:flex-1 max-md:[&>[data-job-pick]]:justify-center max-md:[&>[data-job-pick]]:max-w-none max-md:[&>[data-today-who]]:h-10 max-md:[&>[data-today-who]]:flex-1 max-md:[&>[data-today-who]]:justify-center max-md:[&>[data-today-who]]:max-w-none" data-today-bar>
       <JobPickPop picked={picked} />
       {picked && <button type="button" onClick={onClear} aria-label="All jobs" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem] text-muted hover:bg-wash hover:text-ink" data-job-clear><X className="h-4 w-4" /></button>}
       {/* the admin: whose list — his own, or anyone's */}
       {reportOn(s) && <WhoPick />}
 
-      <span className="flex-1" />
+      <span className="flex-1 max-md:hidden" />
       {picked && <button type="button" onClick={() => s.open({ t: 'job', id: picked.id })} className="inline-flex shrink-0 items-center text-[0.875rem] font-semibold text-brand-700 hover:underline" data-job-open>Open the project<ChevronRight className="ml-0.5 h-4 w-4" /></button>}
       {/* a computer: search the to-dos — only what matches stays */}
       <FindBox />
@@ -3439,8 +3300,6 @@ export function MyTasksPage() {
       <div className="@container flex flex-col pb-3 max-sm:pb-2.5" data-list-scope="mine" data-today-list>
         {/* (Dec 4) how the day is going: done, a bar that fills, to go */}
         {mineToday && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
-        {/* (Dec 7) Your day, in order: the calls, the job sites, the office */}
-        {mineToday && !lists[0].person && !picked && <Safe name="Your day"><MyDay lines={shown.find((p) => p.key === 'today')?.lines || []} urgent={shown.find((p) => p.key === 'urgent')?.lines || []} me={me} /></Safe>}
         {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}
         {view === 'done' && !multi && !q && <DoneWeek role={role} person={lists[0].person} job={job} />}
         {/* the names of the columns (tap one to sort by it) — over the boxes' own columns */}
@@ -3498,6 +3357,8 @@ export function MyTasksPage() {
     <Page
       title={title}
       phoneTitle
+      pinTop
+      flatPhone
       sub={subLine}
       top={
         <div className="flex flex-col gap-3 max-md:gap-2.5" data-today-top>
@@ -3510,7 +3371,7 @@ export function MyTasksPage() {
       toolbar={small ? undefined : filters}
     >
       {/* (Dec 7) the parts' pinned names on the list's own paper */}
-      <div style={{ '--list-bg': 'var(--color-white)' } as React.CSSProperties}>{list}</div>
+      <div className="[--list-bg:var(--color-white)] max-md:[--list-bg:transparent]">{list}</div>
     </Page>
   )
 }

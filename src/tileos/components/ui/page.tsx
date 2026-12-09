@@ -140,7 +140,7 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, und
 }
 
 export function Page({
-  title, sub, actions, tabs, tab, onTab, toolbar, children, className, aside, top, bare, phoneTitle,
+  title, sub, actions, tabs, tab, onTab, toolbar, children, className, aside, top, bare, phoneTitle, pinTop, flatPhone,
 }: {
   title: React.ReactNode
   sub?: React.ReactNode
@@ -160,6 +160,12 @@ export function Page({
   bare?: boolean
   /** its name shows on a phone too (Today's "Good afternoon, …") — the bar on top only says which page it is */
   phoneTitle?: boolean
+  /** (Dec 9) a phone: what's on top (Today's boxes and its line of filters) stays in place under the bar on top while
+   *  the list scrolls, as on a computer — what pins in the list pins under it (--pin) */
+  pinTop?: boolean
+  /** (Dec 9) a phone: the list's own cards straight on the page — no sheet around them and no box inside it (Today's
+   *  boxes in a box in a box), the cards the same width as what's on top */
+  flatPhone?: boolean
 }) {
   /* how tall the pinned parts are — the page's head (its name and its bubbles) and the toolbar — so each pins right
      under the one above it, and the column names under both */
@@ -169,8 +175,21 @@ export function Page({
   const [head, setHead] = React.useState(0)
   const [bar, setBar] = React.useState(0)
   /* (Dec 7) a phone: the bubbles on top scroll away with the list (like any iPhone app) — only the bar on top stays,
-     and a list's group names pin right under it, so the screen is the list */
+     and a list's group names pin right under it, so the screen is the list. (Dec 9) Unless the page pins its top
+     (Today): then it stays, and what pins in the list pins under it */
   const ptop = 0
+  const [pin, setPin] = React.useState(0)
+  React.useLayoutEffect(() => {
+    const el = topRef.current
+    if (!pinTop || !el) { setPin(0); return }
+    const phone = window.matchMedia('(max-width: 47.99rem)')
+    const set = () => setPin(phone.matches ? Math.floor(el.getBoundingClientRect().height) : 0)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    phone.addEventListener('change', set)
+    return () => { ro.disconnect(); phone.removeEventListener('change', set) }
+  }, [pinTop, !!top])
   React.useLayoutEffect(() => {
     const el = headRef.current
     if (!el) { setHead(0); return }
@@ -194,7 +213,7 @@ export function Page({
     <div className={cn('min-h-full pb-28 max-lg:pb-24', className)}>
       {/* centered: as wide as a laptop's screen at most — a big monitor gets even margins on both sides, so nothing is
           stretched edge to edge with big gaps in the rows (the top bar lines up with it) */}
-      <div className={cn('mx-auto w-full', PAGE_MAX)} style={{ '--head': head + 'px', '--ptop': ptop + 'px' } as React.CSSProperties} data-page-frame>
+      <div className={cn('mx-auto w-full', PAGE_MAX)} style={{ '--head': head + 'px', '--ptop': ptop + 'px', '--pin': pin + 'px' } as React.CSSProperties} data-page-frame>
         {/* the head stays where it is while the list scrolls under it (on a computer): the page's name, its button,
             the bubbles — and the toolbar right under them */}
         {/* on a phone the head is "contents" there: its bubbles scroll away with the list, only the top bar stays */}
@@ -208,7 +227,7 @@ export function Page({
             </div>
             {actions && <div className="flex shrink-0 flex-wrap items-center gap-2.5 max-md:w-full">{actions}</div>}
           </header>
-          {top && <div ref={topRef} className={cn('pb-3.5 max-md:pb-2.5 max-md:pt-2', PAGE_PX)} data-page-top>{top}</div>}
+          {top && <div ref={topRef} className={cn('pb-3.5 max-md:pb-2.5 max-md:pt-2', pinTop && 'max-md:sticky max-md:top-[var(--app-top,0px)] max-md:z-[14] max-md:bg-canvas max-md:pb-2.5 max-md:pt-2.5 max-md:shadow-[0_1px_0_var(--color-line)]', PAGE_PX)} data-page-top {...(pinTop ? { 'data-page-top-pinned': '' } : {})}>{top}</div>}
         </div>
         <div className={cn('flex flex-col gap-3.5', PAGE_PX)}>
           <div className={cn('flex items-start gap-4', aside && 'max-xl:flex-col max-xl:items-stretch')}>
@@ -216,7 +235,7 @@ export function Page({
               <div className="min-w-0 flex-1">{children}</div>
             ) : (
               /* (Dec 8) the same soft ground as Today's list (not a big white sheet): the bar on top white, as there */
-              <section className="min-w-0 flex-1 overflow-clip rounded-[1.25rem] border border-line bg-[#f6f3ee] shadow-sheet" style={{ '--bar': bar + 'px', '--sheet-bg': '#f6f3ee' } as React.CSSProperties} data-page-sheet>
+              <section className={cn('min-w-0 flex-1 overflow-clip rounded-[1.25rem] border border-line bg-[#f6f3ee] shadow-sheet', flatPhone && 'max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none')} style={{ '--bar': bar + 'px', '--sheet-bg': '#f6f3ee' } as React.CSSProperties} data-page-sheet>
                 {(tabs || toolbar) && (
                   <div ref={barRef} className={cn('md:sticky md:top-[var(--app-top,0px)] lg:top-[calc(var(--app-top,0px)+var(--head,0px))] md:z-[15] flex min-h-[3.25rem] flex-wrap items-center gap-2 border-b border-line bg-white py-2 max-sm:has-[[data-bar-phone-empty]]:hidden', PX, PHONE_BAR)}>
                     {tabs && <ChipTabs value={tab as string} onChange={(k) => onTab?.(k)} items={tabs} />}
@@ -225,7 +244,7 @@ export function Page({
                 )}
                 {/* (Dec 8, 18:30) the list in one white box on the soft ground — the same as Today's boxes (white here and
                     there, not all beige) */}
-                <div className="m-3 overflow-clip rounded-[1rem] border border-line bg-pure shadow-[0_1px_2px_rgba(28,27,24,.03)] max-sm:m-2 [&_[data-band]]:bg-[#faf8f4] [&_[data-band]:first-child]:border-t-0" style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
+                <div className={cn('m-3 overflow-clip rounded-[1rem] border border-line bg-pure shadow-[0_1px_2px_rgba(28,27,24,.03)] max-sm:m-2 [&_[data-band]]:bg-[#faf8f4] [&_[data-band]:first-child]:border-t-0', flatPhone && 'max-md:m-0 max-sm:m-0 max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none max-md:[&_[data-part-box]]:mx-0 max-md:[&_[data-group-box]]:mx-0 max-md:[&_[data-day-progress]]:mx-0 max-md:[&_[data-day-progress]]:w-full max-md:[&_[data-section-head]]:px-3.5')} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
               </section>
             )}
             {aside}
@@ -665,6 +684,9 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
   /* one look on every page: the picked one in its own soft color, never a solid block */
   const soft = true
   const g = phoneGrid(items.length, row, four)
+  /* (Dec 9) a phone, three on one row (Today's): one slim line each, the number beside its name — they stay in place on
+     top. More (Projects', Estimates'): the number over its short name, as before */
+  const inline = !!row && items.length <= 3
   return (
     <div
       className={cn(
@@ -698,6 +720,7 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
                 tall && 'max-sm:row-span-2 max-sm:justify-center',
                 big && 'sm:h-[3.75rem] sm:rounded-[0.9375rem] sm:px-4',
                 row && 'max-sm:items-center max-sm:justify-center max-sm:px-1 max-sm:text-center [@media(max-width:22rem)]:px-0.5',
+                inline && 'max-sm:min-h-[2.75rem] max-sm:flex-row max-sm:py-1',
                 b.on
                   ? soft
                     ? 'text-ink'
@@ -715,7 +738,7 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
               {/* (Today's row has its icon before the number instead — one color mark, not two) */}
               {!row && <span className="pointer-events-none absolute right-2 top-2 h-[0.4375rem] w-[0.4375rem] rounded-full sm:hidden" style={{ background: c.solid }} aria-hidden data-bubble-dot />}
               {/* just the number and the name — nothing else crowds the top of the page */}
-              <span className={cn('min-w-0 flex-1 max-sm:w-full max-sm:flex-none', big && 'sm:flex sm:items-baseline sm:gap-2.5')} data-bubble-text>
+              <span className={cn('min-w-0 flex-1 max-sm:w-full max-sm:flex-none', big && 'sm:flex sm:items-baseline sm:gap-2.5', inline && 'max-sm:flex max-sm:items-baseline max-sm:justify-center max-sm:gap-1.5')} data-bubble-text>
                 {/* a phone (Today's row): the same little color as on a computer — its icon, small, before the number */}
                 {row ? (
                   <span className="flex items-center max-sm:justify-center max-sm:gap-1">
@@ -724,8 +747,8 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
                   </span>
                 ) : <span className={cn('display-num block text-[1.125rem] font-semibold leading-5', b.on ? (soft ? '' : 'text-white') : 'text-ink')} style={b.on && soft ? { color: c.solid } : undefined} data-bubble-count>{b.count}</span>}
                 {row && b.short
-                  ? <><span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:hidden', big && 'sm:text-[0.96875rem] sm:leading-5', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span><span className={cn('mt-0.5 block whitespace-nowrap text-[0.6875rem] font-medium leading-[0.875rem] sm:hidden [@media(max-width:22rem)]:text-[0.625rem]', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.short}</span></>
-                  : <span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:mt-0.5 max-sm:text-[0.71875rem] max-sm:leading-[0.9375rem]', big && 'sm:text-[0.96875rem] sm:leading-5', row ?'max-sm:whitespace-normal max-sm:text-[0.6875rem] max-sm:leading-[0.8125rem] [@media(max-width:22rem)]:text-[0.625rem]' : 'max-sm:whitespace-normal max-sm:break-words', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span>}
+                  ? <><span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:hidden', big && 'sm:text-[0.96875rem] sm:leading-5', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span><span className={cn('block whitespace-nowrap font-medium sm:hidden', inline ? 'text-[0.875rem] leading-5 [@media(max-width:22rem)]:text-[0.8125rem]' : 'mt-0.5 text-[0.6875rem] leading-[0.875rem] [@media(max-width:22rem)]:text-[0.625rem]', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.short}</span></>
+                  : <span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:mt-0.5 max-sm:text-[0.71875rem] max-sm:leading-[0.9375rem]', big && 'sm:text-[0.96875rem] sm:leading-5', inline ? 'max-sm:mt-0 max-sm:whitespace-nowrap max-sm:text-[0.875rem] max-sm:leading-5 [@media(max-width:22rem)]:text-[0.8125rem]' : row ? 'max-sm:whitespace-normal max-sm:text-[0.6875rem] max-sm:leading-[0.8125rem] [@media(max-width:22rem)]:text-[0.625rem]' : 'max-sm:whitespace-normal max-sm:break-words', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span>}
               </span>
             </button>
           </React.Fragment>
