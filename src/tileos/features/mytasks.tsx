@@ -512,10 +512,13 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   /* (Dec 9) one of the three to start with: its number (1, 2, 3) where its check goes once it's done */
   const firstMark = React.useContext(FirstHere)
   const mark = firstMark && !done ? firstMark : null
-  const markEl = mark ? <span className="absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-[linear-gradient(140deg,#4f6bff,#9b5cff)] text-[0.6875rem] font-semibold leading-none text-white tnum shadow-[0_1px_4px_rgba(110,90,255,.35)]" title={mark.why ? `Start with this. ${mark.why}` : 'Start with this'} aria-label={`Start with this, number ${mark.n}`} data-row-first={mark.n}>{mark.n}</span> : null
+  /* (Dec 9, 13:23) no mark on the line: the three to start with simply come first — its window says why */
+  void mark
+  const markEl = null
   const dot = isNew0 ? <span className="absolute -left-3 top-[0.6875rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:-left-[0.6875rem]" aria-hidden data-row-dot="new" /> : null
-  /* a problem: the line's own left edge in red, top to bottom — clear of its words */
-  const edge = red ? <span className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-bad-500" role="img" aria-label="Problem" title="Problem" data-row-problem /> : null
+  /* (Dec 9, 13:23) a problem: one small red dot where its day is — no red edge, no word */
+  const edge = null
+  const probDot = red ? <span className="inline-block h-[0.4375rem] w-[0.4375rem] shrink-0 rounded-full bg-bad-500" role="img" aria-label="Problem" title="Problem" data-row-problem /> : null
   /* on the line only what matters at a glance: new to you, or not seen yet (on someone else's list) */
   const seenOrNew = latest && (latest.tone === 'new' || latest.tone === 'warn') ? latest : null
   const tip = typeof detail === 'string' && detail ? detail : ''
@@ -559,10 +562,12 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         data-todo-id={rowId}
         data-board-row
         {...(card && !card.first ? { 'data-same-project': '' } : {})}
-        className={cn('group/row relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 border-t border-line-2 px-4 py-3 transition-colors focus-visible:outline-none max-sm:px-3.5 max-sm:py-2.5', LINE_COLS, '@2xl:items-center @2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 transition-colors focus-visible:outline-none max-sm:px-3.5 max-sm:py-2.5', LINE_COLS, '@2xl:items-center @2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
+        {/* (Dec 9, 13:23) the hairline between two lines starts where the words do (the first in a box has none) */}
+        <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />
         {edge}
-        <div className={cn('relative min-w-0', (done || mark) && 'pl-8')}>
+        <div className={cn('relative min-w-0', done && 'pl-8')}>
           {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {markEl}
           {dot}
@@ -586,12 +591,17 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
             line */}
         {/* (Dec 9) words here too: a click anywhere on the line opens its to-do (its window has the project) */}
         <div className="hidden min-w-0 break-words text-[0.9375rem] leading-[1.4] text-muted @2xl:block" data-row-project-cell>{ownWhere ? <span data-row-where-words>{where}</span> : null}</div>
-        <div className="hidden justify-start @2xl:flex" data-todo-when-cell>{bwCell}</div>
+        <div className="hidden items-center justify-start gap-2 @2xl:flex" data-todo-when-cell>{probDot}{bwCell}</div>
         <div className="hidden items-center justify-end @2xl:flex" data-row-who>{whoEl}</div>
         {/* narrow (a phone): only what changes what you do, small — a time, or since when it's late. Not "Today" (it's
             Today), and no circles (who's on it: in its window), except on someone else's list or everyone's */}
         <div className="flex flex-col items-end gap-1 pt-0.5 @2xl:hidden" data-row-narrow-right>
-          {w && !/^today$/i.test(String(w)) && <span className={cn('whitespace-nowrap text-[0.8125rem] tnum', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when data-todo-when-narrow>{w}</span>}
+          {(probDot || (w && !/^today$/i.test(String(w)))) && (
+            <span className="inline-flex min-h-5 items-center gap-1.5">
+              {probDot}
+              {w && !/^today$/i.test(String(w)) && <span className={cn('whitespace-nowrap text-[0.8125rem] tnum', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when data-todo-when-narrow>{w}</span>}
+            </span>
+          )}
           {multi && !hideWho && circlesOf(18)}
         </div>
       </div>
@@ -2182,7 +2192,7 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
      under the bar on top (its part's name scrolls away there: less pinned, and nothing shows through). (Dec 8) a light
      row inside its part's one box, not a box of its own: one kind of name for a part, one for whose or where */
   return (
-    <header className="sticky top-[calc(var(--app-top,0px)+var(--pin,0px))] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-[#faf8f4] px-4 py-1.5 max-sm:min-h-10 max-sm:px-3.5 max-sm:py-1 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)] [&_[data-avatar]]:!bg-[#e9e5de] [&_[data-avatar]]:!text-ink-2" data-place-head={place.key} data-card-head data-band data-band-level="2">
+    <header className="sticky top-[calc(var(--app-top,0px)+var(--pin,0px))] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-pure px-4 py-1.5 max-sm:min-h-10 max-sm:px-3.5 max-sm:py-1 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)] [&_[data-avatar]]:!bg-[#e9e5de] [&_[data-avatar]]:!text-ink-2" data-place-head={place.key} data-card-head data-band data-band-level="2">
       {face}
       <div className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug">
         <span className="font-semibold text-ink" data-place-name>{name}</span>
@@ -2305,14 +2315,14 @@ function CallsButton({ groups, me }: { groups: Group[]; me: PersonKey }) {
   const w = toCall[0].place.talk!
   /* (Dec 8) not always a call (a check-in, in person): "Go through them", one person at a time — the same quiet button
      as Go to's Route */
-  return <Button size="sm" icon={<ArrowRight />} onClick={() => s.open({ t: 'daycalls' })} data-myday-start data-myday-calls={`${nCalled}/${groups.length}`}>{nCalled ? `Next: ${talkWho(s, w).name.replace(/^the\s+/i, 'the ')}` : 'Go through them'}</Button>
+  return <Button size="sm" variant="ghost" icon={<ArrowRight />} className="-mr-2 text-brand-700 hover:bg-brand-50" onClick={() => s.open({ t: 'daycalls' })} data-myday-start data-myday-calls={`${nCalled}/${groups.length}`}>{nCalled ? `Next: ${talkWho(s, w).name.replace(/^the\s+/i, 'the ')}` : 'Go through them'}</Button>
 }
 /** (Dec 8) on your own Today, Go to's one button: the job sites in driving order, Google Maps through all of them */
 function RouteButton({ lines, me }: { lines: Line[]; me: PersonKey }) {
   const s = useStore()
   const stops = dayPlanOf(s, lines, me).stops.length
   if (!stops) return null
-  return <Button size="sm" icon={<Navigation />} onClick={() => s.open({ t: 'daysites' })} data-myday-row="sites">{stops === 1 ? 'Directions' : 'Route'}</Button>
+  return <Button size="sm" variant="ghost" icon={<Navigation />} className="-mr-2 text-brand-700 hover:bg-brand-50" onClick={() => s.open({ t: 'daysites' })} data-myday-row="sites">{stops === 1 ? 'Directions' : 'Route'}</Button>
 }
 /** Talk to · Go to · Do, one under the other — the same on a computer and a phone: each part's name, then (Dec 8) one
  *  box for the part, each person or address a light row in it (their circle and name), everything for them under it;
@@ -2346,7 +2356,8 @@ function TodaySections({ lines, me, on, showOwner, dayButtons, first }: { lines:
               const head = g.place.part !== 'do' && g.place.key !== 'rounds' && !single
               const lead = single ? leadOf(s, g.place) : undefined
               return (
-                <div key={g.place.key} className={cn(i > 0 && 'border-t border-line', head ? '[&>div[data-line]:first-of-type_[data-todo]]:border-t-0' : '[&>[data-line]:first-child_[data-todo]]:border-t-0')} data-group-box data-board-group={g.place.key} {...(single ? { 'data-group-single': '' } : {})}>
+                /* (Dec 9, 13:23) one hairline between two, the same as between two lines — a full one only over a name */
+                <div key={g.place.key} className={cn(i > 0 && head && 'border-t border-line-2')} data-group-box data-board-group={g.place.key} {...(single ? { 'data-group-single': '' } : {})}>
                   {head && <PlaceHead place={g.place} n={g.lines.length} />}
                   <BoardRows lines={g.lines} me={me} label={single && g.place.talk ? '' : labelOf(g.place)} lead={lead} on={on} showOwner={showOwner} person={g.place.talk?.kind === 'person' ? g.place.talk.key : undefined} />
                 </div>

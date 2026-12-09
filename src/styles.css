@@ -379,3 +379,10 @@ html { font-size: 16px; }
 .helper-glow { animation: helper-glow 0.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .say-wave > span { animation: say-wave 0.9s ease-in-out infinite; transform-origin: center; }
 @media (prefers-reduced-motion: reduce) { .helper-bob, .helper-bob-fast, .helper-blink, .helper-hop, .helper-glow, .say-wave > span { animation: none; } }
+
+/* (Dec 9, 13:23) Today's lines: the hairline between two starts where the words do — none over the first line in a box,
+   or right under a person's or a place's name */
+[data-board-group]:first-child > [data-line]:first-child > [data-todo] > [data-row-sep],
+:not([data-board-group]) > [data-line]:first-child > [data-todo] > [data-row-sep],
+header + [data-line] > [data-todo] > [data-row-sep],
+:not([data-line]) > [data-todo]:first-child > [data-row-sep] { display: none; }
