@@ -13,7 +13,7 @@ import { EstimatePaper } from '../estpaper'
 import { printNode } from '@/tileos/lib/print'
 import { PEOPLE, fmtMoney, type Job, type PersonKey, type Tone } from '@/tileos/data/model'
 import { tileOf, floorsOf, roomPct } from '@/tileos/data/jobs'
-import { designerOf } from '@/tileos/data/directory'
+import { designerOf, NO_DESIGNER } from '@/tileos/data/directory'
 import { IN_FIELD_STAGES } from '../steps'
 import { readyForCrew, startProject } from '../flows'
 import { installerOf } from '../upcoming'
@@ -36,6 +36,9 @@ import { seesMoney } from './board'
 import { GcLine } from '../gcwait'
 import { mapsTo } from '@/tileos/lib/route'
 import { directionsTo } from '../pin'
+import { tileStoreOf } from '../tiles'
+import { supplierNamed } from '../mailout'
+import { StageLine } from './stageline'
 
 export { floorsOf }
 export type PTab = 'ready' | 'install' | 'punch' | 'money'
@@ -93,7 +96,7 @@ export function ProjectWindow({ id, tab: initial, level }: { id: string; tab?: s
     )
   }
   return (
-    <Modal level={level} size="full" tall onClose={close} title={job.name} inlineClose closeInHead={!level} header={<ProjectHeader job={job} mode="modal" onClose={!level ? close : undefined} onChat={() => st.setView({ t: 'chat' })} onMoney={() => { st.setView(null); st.setTab('billing') }} />} bodyClass="p-0 overflow-hidden">
+    <Modal level={level} size="full" tall onClose={close} title={job.name} inlineClose closeInHead={!level} header={<ProjectHeader job={job} mode="modal" onClose={!level ? close : undefined} onChat={() => st.setView({ t: 'chat' })} onMoney={() => { st.setView(null); st.setTab('billing') }} onTab={(t) => { st.setView(null); st.setTab(t) }} />} bodyClass="p-0 overflow-hidden">
       <ProjectBoard job={job} open={st.open} setOpen={st.setOpen} view={st.view} setView={st.setView} onStep={st.onStep} tab={st.tab} setTab={st.setTab} />
     </Modal>
   )
@@ -105,7 +108,7 @@ export function ProjectPage({ job, tab: initial }: { job: Job; tab?: string }) {
   const pricing = ['request', 'estimating', 'proposal', 'followup'].includes(job.stage)
   return (
     <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white shadow-card">
-      <ProjectHeader job={job} mode="page" pricing={pricing} onChat={() => st.setView({ t: 'chat' })} onMoney={() => { st.setView(null); st.setTab('billing') }} />
+      <ProjectHeader job={job} mode="page" pricing={pricing} onChat={() => st.setView({ t: 'chat' })} onMoney={() => { st.setView(null); st.setTab('billing') }} onTab={(t) => { st.setView(null); st.setTab(t) }} />
       {pricing ? <div className="p-6"><PricingWorkspace job={job} /></div> : (
         <>
           <div className="h-[min(48rem,calc(100dvh-14rem))] min-h-[24rem]"><ProjectBoard job={job} open={st.open} setOpen={st.setOpen} view={st.view} setView={st.setView} onStep={st.onStep} tab={st.tab} setTab={st.setTab} /></div>
@@ -123,88 +126,6 @@ function headStatus(s: Store, job: Job): { tone: Tone; label: string; onClick?: 
   return { tone: st.tone, label: st.label }
 }
 
-/** where the project is, in a few words: the stage, the one thing that matters now (the day it starts, how far the
- *  installing is, the touch-ups left, the money at the end) and under it how far off that is */
-function standsOf(s: Store, job: Job): { kicker: string; big: string; meta: string; late?: boolean; hold?: boolean } {
-  const t = typeOf(job)
-  const b = bookingOf(s, job)
-  const cap = (x: string) => x.replace(/^./, (c) => c.toUpperCase())
-  if (t === 'hold') return { kicker: 'On hold', big: job.hold?.shortage ? 'Waiting for the tile' : job.hold?.reason ? cap(job.hold.reason) : 'On hold', meta: '', hold: true }
-  if (t === 'coming') {
-    const iso = b?.start || s.prep[job.id]?.targetISO
-    if (!iso) return { kicker: 'Getting ready', big: 'No start date yet', meta: '' }
-    const n = daysBetween(TODAY, iso)
-    const away = n > 1 ? `${n} days` : n === 1 ? 'Tomorrow' : n === 0 ? 'Today' : `${-n} ${n === -1 ? 'day' : 'days'} late`
-    return { kicker: b ? 'Crew booked' : 'Getting ready', big: `Starts ${dayShort(iso)}`, meta: away, late: n < 0 && !b }
-  }
-  if (t === 'progress') {
-    const end = b?.end
-    return { kicker: 'Installing', big: `${job.pct ?? 0}% installed`, meta: end ? (end < TODAY ? `Was to end ${dayShort(end)}` : `Ends ${dayShort(end)}`) : job.dates?.finish ? `Ends ${job.dates.finish}` : '', late: !!end && end < TODAY }
-  }
-  if (t === 'touchups' || t === 'repairs') {
-    const big = t === 'repairs' && !s.punch.some((p) => p.jobId === job.id) ? job.scope || 'Repair' : howFar(s, job).text
-    return { kicker: t === 'repairs' ? 'Repair' : 'Touch-ups', big: cap(big), meta: whenOf(s, job).text }
-  }
-  const pic = pictureOf(s, job.id)
-  return { kicker: 'Finished', big: pic.paidPct >= 100 ? 'Paid and closed' : pic.billedPct >= 100 ? 'Waiting to be paid' : 'Bill the rest', meta: seesMoney(s.role) ? `${pic.billedPct}% billed · ${pic.paidPct}% paid` : '' }
-}
-
-/** where the project is, like a parcel's tracking: Approved · Getting ready · Crew scheduled · Installing · Touch-ups ·
- *  Closed — one bar each: green when it's done, blue for the one going on (as far as it's got), gray after. Under
- *  the one going on, where it's at — its problems in red words (the bar stays blue). On a phone: the bars, and the one going on in words under them */
-function StageBar({ job, onChange }: { job: Job; /** tap it: Where it's up to (its status, on hold…) */ onChange?: () => void }) {
-  const s = useStore()
-  const line = lineOf(s, job, tracksFor(s, job))
-  const n = problemsOf(s, job).length
-  const at = line.findIndex((x) => x.state === 'now' || x.state === 'bad')
-  const cur = at >= 0 ? line[at] : undefined
-  const frac = /(\d+) of (\d+) done/.exec(line.find((x) => x.key === 'ready')?.sub || '')
-  const fill = (x: LineStep) => (x.state === 'done' ? 100 : x.state === 'later' ? 0 : x.key === 'install' ? x.link ?? 0 : x.key === 'ready' && frac && +frac[2] ? Math.round((+frac[1] / +frac[2]) * 100) : 50)
-  /* where the one going on is at — the problems counted the same as everywhere else, in red */
-  const sub = (x: LineStep) => {
-    const words = (x.sub || '').split(' · ').filter((w) => !/problem/.test(w))
-    return <>{words.map((w, i) => <React.Fragment key={i}>{i > 0 && ' · '}<span className={cn('whitespace-nowrap', /^Was to end/.test(w) && 'font-medium text-warn-700')}>{w}</span></React.Fragment>)}{n > 0 && <>{words.length ? ' · ' : ''}<b className="whitespace-nowrap font-medium text-bad-600" data-stands-problems={n}>{n} {n === 1 ? 'problem' : 'problems'}</b></>}</>
-  }
-  /* the day the one going on was reached: installing, the day it started */
-  const since = (x: LineStep) => (x.date ? <span data-stage-date>{x.key === 'install' ? 'Started ' : 'Since '}{x.date} · </span> : null)
-  /* slim: a thin bar for each stage, and its name with its day on one line under it — the one going on in bold with
-     how far it's got. Half the height it was, so the project itself has the room */
-  return (
-    <div className={cn('mt-2.5', onChange && '-mx-1.5 cursor-pointer rounded-lg px-1.5 pb-1 pt-0.5 transition hover:bg-wash')} data-project-line
-      {...(onChange ? { role: 'button', tabIndex: 0, title: 'Change where it’s up to', 'aria-label': 'Where it’s up to · change it', onClick: onChange, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChange() } }, 'data-stage-change': '' } : {})}>
-      <ol className="grid grid-cols-6 gap-1.5" aria-label="Where the project is">
-        {line.map((x, i) => {
-          const on = i === at
-          return (
-            <li key={x.key} data-line={x.key} data-state={x.state} aria-current={on ? 'step' : undefined} className="min-w-0">
-              <span className="block h-1 overflow-hidden rounded-full bg-wash-2">
-                {/* green when it's done, blue as far as it's got — a problem is said in red under it, not by the bar */}
-                <span className={cn('block h-full rounded-full', x.state === 'done' ? 'bg-[#3d9a6a]' : 'bg-brand-500')} style={{ width: `${Math.max(fill(x), on ? 8 : 0)}%` }} />
-              </span>
-              <span className={cn('mt-1 flex min-w-0 items-baseline gap-1.5 text-[0.75rem] leading-tight max-sm:hidden', on ? 'flex-wrap gap-y-0.5 text-ink' : x.state === 'done' ? 'text-ink-2' : 'text-faint')}>
-                <span className={cn('shrink-0', on && 'font-semibold')} data-stage-word={on ? '' : undefined}>{x.label}</span>
-                {/* its day — and, for the one going on, how far it's got */}
-                {/* the one going on: said whole (it goes on to a second line rather than end in "…") */}
-                {on ? <span className="min-w-0 text-muted" data-stage-sub>{since(x)}{sub(x)}</span>
-                  : x.date ? <span className="min-w-0 truncate tnum text-faint" data-stage-date>{x.date}</span> : null}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
-      {cur && <div className="mt-1 text-[0.8125rem] leading-snug text-muted sm:hidden"><b className="font-semibold text-ink">{cur.label}</b> · {since(cur)}{sub(cur)}</div>}
-    </div>
-  )
-}
-
-/** the one date that matters, in a few words: "Starts Mon, Nov 30 · 21 days", "Ends Nov 20" */
-function keyDate(s: Store, job: Job): { text: string; late?: boolean } | null {
-  const w = standsOf(s, job)
-  if (w.hold) return null
-  if (/^(Starts|No start)/.test(w.big)) return { text: [w.big, w.meta].filter(Boolean).join(' · '), late: w.late }
-  return w.meta && !/billed|paid/.test(w.meta) ? { text: w.meta, late: w.late } : null
-}
-
 /** the address, only what it says beyond the project's name: "110 Park Pl" named "110 Park PL" says nothing more (not
  *  shown twice); "110 Park Pl, Lakewood NJ" says "Lakewood NJ" */
 export function addressBeyond(name: string, address?: string): string {
@@ -218,16 +139,24 @@ export function addressBeyond(name: string, address?: string): string {
   if (n && norm(a) === n) return ''
   return a
 }
-const META = 'inline-flex min-w-0 max-w-full items-center gap-1.5'
-const META_ICON = 'h-3.5 w-3.5 shrink-0 text-faint'
-/** a thing about the project on its top line: its name in gray, then it ("Client Baron Builders") */
-const FACT = 'inline-flex min-w-0 max-w-full items-baseline gap-1.5 text-left'
-const FACT_NAME = 'shrink-0 text-muted'
-const FACT_VAL = 'min-w-0 break-words font-medium text-ink'
+/** (Dec 10) a thing about the project, clear: its name small in gray, it under ("Tile store" / "Infinity Tiles") — a
+ *  tap opens it. Not there yet: "Not picked yet", in gray (a tap picks it, for whoever can) */
+const FACT = 'group/fact flex min-w-0 flex-col text-left'
+const FACT_NAME = 'block text-[0.75rem] leading-4 text-muted'
+const FACT_VAL = 'mt-0.5 block min-w-0 break-words text-[0.875rem] font-medium leading-5 text-ink max-sm:text-[0.8125rem] max-sm:leading-[1.125rem]'
+const FACT_NONE = 'mt-0.5 block text-[0.875rem] leading-5 text-faint max-sm:text-[0.8125rem] max-sm:leading-[1.125rem]'
+function Fact({ name, value, none = 'Not picked yet', onClick, href, mark, title }: { name: string; value?: React.ReactNode; none?: string; onClick?: () => void; href?: string; mark: string; title?: string }) {
+  const tap = !!(onClick || href)
+  const inner = <><span className={FACT_NAME}>{name}</span>{value ? <span className={cn(FACT_VAL, tap && 'transition-colors group-hover/fact:text-brand-700')}>{value}</span> : <span className={cn(FACT_NONE, tap && 'transition-colors group-hover/fact:text-brand-700')}>{none}</span>}</>
+  const at = { [mark]: '', title }
+  if (href) return <a href={href} target="_blank" rel="noopener noreferrer" className={FACT} {...at}>{inner}</a>
+  if (onClick) return <button type="button" onClick={onClick} className={FACT} {...at}>{inner}</button>
+  return <div className={FACT} {...at}>{inner}</div>
+}
 
 /** the header, the same as an estimate's: the name, the client and the address, the installer; on the right the
  *  conversation, + Add and ···. Under it where it's up to, in words. No money up here — it's in Billing. */
-export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose }: { job: Job; mode: 'modal' | 'page'; pricing?: boolean; onChat?: () => void; /** the contract opens the Billing tab */ onMoney?: () => void; /** (Dec 4) a computer: its ✕ in line with Messages, + Add and ··· — the same height, the same row */ onClose?: () => void }) {
+export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, onTab }: { job: Job; mode: 'modal' | 'page'; pricing?: boolean; onChat?: () => void; /** the contract opens the Billing tab */ onMoney?: () => void; /** (Dec 4) a computer: its ✕ in line with Messages, + Add and ··· — the same height, the same row */ onClose?: () => void; /** (Dec 10) a stage opened on the line: one of the project's tabs (Progress, Billing, To do) */ onTab?: (t: BoardTab) => void }) {
   const s = useStore()
   const role = s.role
   const status = headStatus(s, job)
@@ -255,13 +184,17 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose }: 
   const statusChip = status.onClick
     ? <button onClick={status.onClick} className="min-w-0"><Status tone={status.tone} plain={status.tone !== 'bad'}>{status.label}</Status></button>
     : <Status tone={status.tone} plain={status.tone !== 'bad'} className="min-w-0">{status.label}</Status>
-  /* the one date that matters — installing, it's on the stage line (Started · Ends), not twice */
-  const date = !pricing && job.stage !== 'installation' ? keyDate(s, job) : null
   const hold = !pricing && job.hold
+  /* (Dec 9, 23:39) the tile store and the designer, always said — not there yet: "Not picked yet" (a tap picks it) */
+  const store = tileStoreOf(s, job.id)
+  const storeInfo = store ? supplierNamed(s.suppliers, store) : undefined
+  const pick = canEdit ? () => s.open({ t: 'editproject', id: job.id }) : undefined
+  const contact = job.contacts?.[0]
   return (
-    <div className={cn('relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3', mode === 'modal' && (onClose ? 'max-sm:pr-14' : 'pr-14 max-sm:pr-14'))} data-stands-head>
-      {/* the name — on the right the conversation, + Add (the same window as + New) and ··· */}
-      <div className="flex min-w-0 items-center gap-2.5">
+    <div className="relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3" data-stands-head>
+      {/* the name — on the right the conversation, + Add (the same window as + New) and ···. Room on its right for the
+          window's own ✕ (a phone's is on this line); everything under it goes the whole width */}
+      <div className={cn('flex min-w-0 items-center gap-2.5', mode === 'modal' && (onClose ? 'max-sm:pr-10' : 'pr-10 max-sm:pr-10'))}>
         <h2 className={cn(WIN_TITLE, 'min-w-0 break-words')}>{job.name}</h2>
         {pricing && <span className="min-w-0 shrink-0 max-sm:hidden">{statusChip}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-2">
@@ -277,33 +210,32 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose }: 
           {onClose && <CloseButton onClick={onClose} className="max-sm:hidden" />}
         </span>
       </div>
-      {/* who it's for, who to call, where, who installs it, the designer, the date that matters — each said with its name
-          in gray before it ("Client Baron Builders · Installer Leo · Designer Chaya Stein"), so you see who is who; a tap
-          on one opens it. Nothing cut off: a long one goes on to the next line */}
       {pricing && <div className="mt-1.5 sm:hidden">{statusChip}</div>}
-      <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 text-[0.8125rem] max-sm:gap-x-4" data-project-meta>
-        {hold && <span className="font-medium text-bad-600" data-on-hold>{statusChip}</span>}
-        <button onClick={() => s.open({ t: 'customer', id: job.clientId })} className={cn(FACT, 'group/fact')} title="The client" data-project-client><span className={FACT_NAME}>Client</span><span className={cn(FACT_VAL, 'group-hover/fact:text-brand-700')}>{meta[0]}</span></button>
+      {hold && <div className="mt-2 font-medium text-bad-600" data-on-hold>{statusChip}</div>}
+      {/* (Dec 10) who it's for, who to call, where, who installs it, where the tile comes from, the designer — each one
+          clear: its name small and gray, it under. A tap on one opens it. Nothing cut off: a long one wraps */}
+      <div className="mt-2.5 grid min-w-0 grid-cols-3 gap-x-3 gap-y-2 sm:flex sm:flex-wrap sm:gap-x-9 sm:gap-y-2.5" data-project-meta>
+        <Fact name="Client" value={meta[0]} onClick={() => s.open({ t: 'customer', id: job.clientId })} mark="data-project-client" title="The client" />
         {/* this job's own person to call (the homeowner on a "Private customer" job) — a tap calls them on a phone */}
-        {job.contacts?.[0] && (
-          <span className={FACT} data-job-contact>
-            <span className={FACT_NAME}>{job.contacts[0].role?.trim() || 'Contact'}</span>
-            {canPeople
-              ? <button onClick={() => s.open({ t: 'jobcontact', jobId: job.id, index: 0 })} className={cn(FACT_VAL, 'text-left hover:text-brand-700')} title="Change or take off" data-job-contact-open>{job.contacts[0].name}</button>
-              : <span className={FACT_VAL}>{job.contacts[0].name}</span>}
-            {job.contacts[0].phone && job.contacts[0].phone.replace(/\D/g, '') !== job.contacts[0].name.replace(/\D/g, '') && <a href={`tel:${job.contacts[0].phone.replace(/[^\d+]/g, '')}`} className="shrink-0 tnum text-brand-700 hover:underline">{job.contacts[0].phone}</a>}
-          </span>
+        {contact && (
+          <div className={FACT} data-job-contact>
+            <span className={FACT_NAME}>{contact.role?.trim() || 'Contact'}</span>
+            <span className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2">
+              {canPeople
+                ? <button type="button" onClick={() => s.open({ t: 'jobcontact', jobId: job.id, index: 0 })} className="min-w-0 break-words text-left text-[0.875rem] font-medium leading-5 text-ink hover:text-brand-700 max-sm:text-[0.8125rem]" title="Change or take off" data-job-contact-open>{contact.name}</button>
+                : <span className="min-w-0 break-words text-[0.875rem] font-medium leading-5 text-ink max-sm:text-[0.8125rem]">{contact.name}</span>}
+              {contact.phone && contact.phone.replace(/\D/g, '') !== contact.name.replace(/\D/g, '') && <a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`} className="shrink-0 text-[0.8125rem] tnum text-brand-700 hover:underline">{contact.phone}</a>}
+            </span>
+          </div>
         )}
         {/* (Dec 8) tap it: Google Maps, there */}
-        {meta[1] && <a href={job.address ? mapsTo(job.address) : job.pin ? directionsTo(job) : mapsTo(meta[1])} target="_blank" rel="noopener noreferrer" className={cn(FACT, 'group/fact')} title="Open in Google Maps" data-project-map><span className={FACT_NAME}>Address</span><span className={cn(FACT_VAL, 'underline decoration-[#cfc8bc] underline-offset-[0.1875rem] group-hover/fact:text-brand-700')}>{meta[1]}</span></a>}
-        {!pricing && (crew
-          ? <button onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={cn(FACT, 'group/fact')} title="The installer" data-project-installer><span className={FACT_NAME}>Installer</span><span className={cn(FACT_VAL, 'group-hover/fact:text-brand-700')}>{PEOPLE[crew].short}</span></button>
-          : !['closeout', 'complete'].includes(job.stage) && <span className={FACT} data-project-installer><span className={FACT_NAME}>Installer</span><span className="text-muted">Not picked yet</span></span>)}
-        {designer && <button onClick={() => s.open({ t: 'designer', id: designer.id })} className={cn(FACT, 'group/fact')} title="The designer" data-project-designer><span className={FACT_NAME}>Designer</span><span className={cn(FACT_VAL, 'group-hover/fact:text-brand-700')}>{designer.name}</span></button>}
-        {date && <span className={cn(FACT, date.late ? 'font-medium text-warn-700' : 'text-ink-2')} data-key-date>{date.text}</span>}
+        {meta[1] && <Fact name="Address" value={meta[1]} href={job.address ? mapsTo(job.address) : job.pin ? directionsTo(job) : mapsTo(meta[1])} mark="data-project-map" title="Open in Google Maps" />}
+        {!pricing && (crew || !['closeout', 'complete'].includes(job.stage)) && <Fact name="Installer" value={crew ? PEOPLE[crew].short : undefined} onClick={crew || canPeople ? () => s.open({ t: 'installerwin', jobId: job.id }) : undefined} mark="data-project-installer" title="The installer" />}
+        {!pricing && <Fact name="Tile store" value={store || undefined} onClick={store ? (storeInfo ? () => s.open({ t: 'supplier', id: storeInfo.name }) : canEdit ? () => s.open({ t: 'supplierform', name: store }) : undefined) : pick} mark="data-project-store" title="Where the tile comes from" />}
+        {(designer || !pricing) && <Fact name="Designer" value={designer?.name} none={job.designerId === NO_DESIGNER ? 'None' : 'Not picked yet'} onClick={designer ? () => s.open({ t: 'designer', id: designer.id }) : pick} mark="data-project-designer" title="The designer" />}
       </div>
-      {/* where it is, like a parcel's tracking — six stages, clean */}
-      {!pricing && <StageBar job={job} onChange={setsWhere ? () => s.open({ t: 'catchup', id: job.id }) : undefined} />}
+      {/* where it is, like a parcel's tracking — six stages, each one a tap: what's in it */}
+      {!pricing && <StageLine job={job} onTab={onTab} />}
       {/* what it waits on from the GC — always in sight, until it's done */}
       {!pricing && <GcLine job={job} />}
     </div>

@@ -39,7 +39,7 @@ const matStatus = (p: PO): { tone: Tone; label: string; open: boolean } =>
   /cancelled/i.test(p.note) ? { tone: 'neutral', label: 'Cancelled', open: false }
   : p.late ? { tone: 'bad', label: `Late · ${p.eta}`, open: true }
   : p.step < 3 && p.lines.some((l) => (l.got || 0) > 0) ? { tone: 'warn', label: 'Part came · rest to come', open: true }
-  : { tone: p.step >= 3 ? 'ok' : p.step === 2 ? 'info' : 'warn', label: p.step === 3 ? 'Received' : PO_STEPS[p.step], open: p.step < 3 }
+  : { tone: p.step >= 3 ? 'ok' : p.step === 2 ? 'info' : 'warn', label: p.step === 3 ? 'Received' : p.step === 2 && p.outside ? 'Ordered outside Tile OS' : PO_STEPS[p.step], open: p.step < 3 }
 /** which bubble a PO sits in */
 type POBucket = 'draft' | 'waiting' | 'coming' | 'late' | 'done'
 const bucketOfPO = (r: { kind: 'material'; po: PO } | { kind: 'installer'; po: IPO }): POBucket => {
@@ -227,7 +227,9 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
   /* the client's tile, delivered on our PO: no bill to come — it ends when it's all here */
   const bills = billsUs(p)
   const part = p.lines.some((l) => (l.got || 0) > 0) && p.step < 3
-  const steps = (bills ? ['Sent', 'Confirmed', 'Delivered', 'Bill in', 'Paid'] : ['Sent', 'Confirmed', 'Delivered']).map((label, i) => {
+  /* (Dec 10) one ordered outside Tile OS and logged here: it was ordered, not sent */
+  const first = p.outside ? 'Ordered' : 'Sent'
+  const steps = (bills ? [first, 'Confirmed', 'Delivered', 'Bill in', 'Paid'] : [first, 'Confirmed', 'Delivered']).map((label, i) => {
     const at = p.step - 1
     return { key: label, label, state: (cancelled ? 'future' : i < at ? 'done' : i === at ? (p.late && i === 1 ? 'blocked' : 'current') : 'future') as any, sub: i === 1 && p.step <= 2 ? p.eta : i === 2 && part ? 'Part came' : undefined }
   })
@@ -253,7 +255,8 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
         <WinLine k="money" label="Total">{bills ? <b className="text-[0.9375rem] font-semibold tnum text-ink" data-po-total>{fmtMoney(p.amount)}</b> : <span className="text-[0.9375rem] text-muted">No prices. The client’s tile</span>}</WinLine>
         {p.storeRef && <WinLine k="ref" label="Their order"><span className="text-[0.9375rem] font-medium text-ink">{p.storeRef}</span></WinLine>}
         {p.why && <WinLine k="why" label="Why"><span className="text-[0.9375rem] text-ink" data-po-why>{p.why}</span></WinLine>}
-        {p.step >= 1 && !cancelled && (
+        {p.outside && <WinLine k="mail" label="Email"><span className="text-[0.9375rem] text-muted" data-po-outside>Not sent. Ordered outside Tile OS</span></WinLine>}
+        {p.step >= 1 && !cancelled && !p.outside && (
           <WinLine k="mail" label="Email">
             {mailLive() ? <MailedLine mailed={p.mailed} who={p.supplier} onSend={() => emailPO(p.id)} />
               : <button onClick={() => s.open({ t: 'email', what: { kind: 'po', poId: p.id } })} className="inline-flex items-center gap-1 text-left text-[0.9375rem] font-medium text-brand-700 hover:underline">The email {p.supplier} got</button>}

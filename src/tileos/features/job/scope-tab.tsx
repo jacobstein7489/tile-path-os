@@ -59,7 +59,8 @@ export function tileStatus(s: Pick<Store, 'checks' | 'shortages' | 'rooms'>, job
   const short = shortNow(s.rooms[jobId], jobId, c)
   if (short > 0) return { tone: 'bad', label: `Order is ${short} ${c.unit} short` }
   if (c.received >= c.ordered) return { tone: 'ok', label: 'On site' }
-  if (c.received > 0) return { tone: 'warn', label: `${c.received} of ${c.ordered} ${c.unit} here` }
+  /* (Dec 10) part of it here: and the day the rest comes, when it's known */
+  if (c.received > 0) return { tone: 'warn', label: `${c.received} of ${c.ordered} ${c.unit} here${c.eta && c.eta !== 'TBD' ? ` · rest ${c.eta}` : ''}` }
   return { tone: 'info', label: c.eta && c.eta !== 'TBD' ? `Ordered · due ${c.eta}` : 'Ordered' }
 }
 const usesOf = (rooms: Room[], tag: string) => rooms.flatMap((r) => r.surfaces.filter((x) => hasTile(x, tag)).map((x) => ({ room: r, x })))

@@ -10,7 +10,7 @@ import * as React from 'react'
 import { PrintSheetsButton } from '../roomsheets'
 import { ChevronRight } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
-import { UnderlineTabs } from '@/tileos/components/ui/core'
+import { SegmentTabs } from '@/tileos/components/ui/core'
 import { TileImg, GroutDot } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { type Job } from '@/tileos/data/model'
@@ -185,13 +185,11 @@ export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, s
   const sheet = (body: React.ReactNode) => <div data-side="job" className="w-full px-5 pb-8 pt-4 max-sm:px-3">{body}</div>
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* the project's parts — plain words, no counts on them */}
-      <UnderlineTabs<BoardTab>
+      {/* the project's parts — plain words, no counts on them. (Dec 10) one soft track, the one you're on lifted */}
+      <div className="shrink-0 border-b border-line bg-white px-5 pb-2.5 pt-0.5 max-sm:px-3.5" data-board-tabs>
+      <SegmentTabs<BoardTab>
         value={at}
         onChange={pick}
-        size="lg"
-        phoneGrid
-        className="shrink-0 bg-white px-5 max-sm:px-3.5"
         items={[
           /* what's left on the project — the stage is the bar on top, the rooms are in the scope of work */
           { key: 'stands', label: 'To do', short: 'To do' },
@@ -208,6 +206,7 @@ export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, s
           { key: 'files', label: 'Documents', short: 'Docs' },
         ]}
       />
+      </div>
       {/* every tab scrolls the same way, in the same place — the window doesn't change size from one to the next. (Dec 3)
           Each tab the window's whole width: no empty sides */}
       <div ref={top} data-board-tab={at} className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-wash">

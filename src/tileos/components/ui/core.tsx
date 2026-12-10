@@ -242,6 +242,35 @@ export function UnderlineTabs<T extends string>({ value, onChange, items, classN
   )
 }
 
+/** (Dec 10) a window's main parts (a project's To do · Progress · Photos · Scope of work…): one soft track, the one
+ *  you're on white and lifted a little — like a light switch, the same as the page's switches. A phone: every one in
+ *  view, four across, big enough to tap — never a row to scroll sideways */
+export function SegmentTabs<T extends string>({ value, onChange, items, className }: { value: T; onChange: (v: NoInfer<T>) => void; items: { key: NoInfer<T>; label: string; /** a shorter name on a phone */ short?: string }[]; className?: string }) {
+  return (
+    <div role="tablist" data-tabs-grid className={cn('no-scrollbar inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[0.8125rem] bg-wash-2 p-1 max-sm:grid max-sm:w-full max-sm:grid-cols-4 max-sm:gap-1 max-sm:overflow-visible', className)}>
+      {items.map((it) => {
+        const on = it.key === value
+        return (
+          <button
+            key={it.key}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => onChange(it.key)}
+            data-tab={it.key}
+            className={cn(
+              'inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-[0.5625rem] px-4 text-[0.875rem] font-semibold outline-none max-sm:h-9 transition-[background-color,color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-brand-200 max-sm:min-w-0 max-sm:px-1 max-sm:text-[0.84375rem]',
+              on ? 'bg-pure text-ink shadow-[0_0.0625rem_0.1875rem_rgba(35,34,30,.12),0_0_0_0.0625rem_rgba(35,34,30,.04)]' : 'text-muted hover:bg-white/60 hover:text-ink',
+            )}
+          >
+            {it.short ? <><span className="max-sm:hidden">{it.label}</span><span className="sm:hidden">{it.short}</span></> : it.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export function Segmented<T extends string>({ value, onChange, items, className }: { value: T; onChange: (v: NoInfer<T>) => void; items: { key: NoInfer<T>; label: React.ReactNode; icon?: React.ReactNode }[]; className?: string }) {
   return (
     <div className={cn('inline-flex h-9 items-center rounded-[0.5625rem] border border-line bg-wash-2 p-[0.1875rem]', className)}>

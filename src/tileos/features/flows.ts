@@ -1258,8 +1258,10 @@ export const billsUs = (p?: PO) => !!p && (p.kind !== 'tile' || p.paidBy === 'us
  * order number goes on it), the PO is our call for the delivery. What comes is checked in against it — all of it, or
  * part (how much of each tile), and whatever didn't come stays open on the same PO until it does. */
 export type TilePOLine = { tag: string; name: string; n: number; unit: string; price?: number }
-export function createTilePO(jobId: string, o: { supplier: string; lines: TilePOLine[]; paidBy: 'us' | 'GC' | 'Owner'; storeRef?: string; neededBy: string; memo?: string; /** (Dec 8) why we're ordering — (Dec 9, 22:55) in the email too */ why?: string; /** more of the same tile, on top of what was ordered */ more?: boolean; /** the shortage it reorders */ shortId?: string; /** one of several POs sent together (tile from two stores) — no pop-up, the window stays */ quiet?: boolean; /** what the last one's pop-up says instead */ says?: string; /** the email's words, as reviewed before it went — (Dec 9, 23:13) and who else gets a copy (the contractor's people) */ mail?: { subject?: string; message?: string; cc?: string[] } }) {
+export function createTilePO(jobId: string, o: { supplier: string; lines: TilePOLine[]; paidBy: 'us' | 'GC' | 'Owner'; storeRef?: string; neededBy: string; memo?: string; /** (Dec 8) why we're ordering — (Dec 9, 22:55) in the email too */ why?: string; /** more of the same tile, on top of what was ordered */ more?: boolean; /** the shortage it reorders */ shortId?: string; /** one of several POs sent together (tile from two stores) — no pop-up, the window stays */ quiet?: boolean; /** what the last one's pop-up says instead */ says?: string; /** the email's words, as reviewed before it went — (Dec 9, 23:13) and who else gets a copy (the contractor's people) */ mail?: { subject?: string; message?: string; cc?: string[] }
+  /** (Dec 10) ordered already, outside Tile OS: logged — confirmed, coming on neededBy (the day it comes). Nothing is sent */ outside?: boolean }) {
   const id = nextPO()
+  const out = !!o.outside
   const us = o.paidBy === 'us'
   const amount = us ? Math.round(o.lines.reduce((n, l) => n + (l.price || 0) * l.n, 0) * 100) / 100 : 0
   const tags = o.lines.map((l) => l.tag)
@@ -1270,10 +1272,11 @@ export function createTilePO(jobId: string, o: { supplier: string; lines: TilePO
     const rooms = s.rooms[jobId] || []
     s.pos.unshift({
       id, jobId, kind: 'tile', paidBy: o.paidBy, ...(ref ? { storeRef: ref } : {}), ...(o.memo?.trim() ? { memo: o.memo.trim() } : {}), ...(o.more ? { more: true } : {}), ...(short ? { shortId: short.id } : {}), ...(o.why ? { why: o.why } : {}),
-      supplier: o.supplier, what: `${o.more ? 'More tile' : 'Tile'} · ${tags.join(', ')}`, amount, step: 1, date: NOW, eta: 'Asked for ' + o.neededBy,
-      note: `Sent today · waiting for ${o.supplier} to confirm`,
+      supplier: o.supplier, what: `${o.more ? 'More tile' : 'Tile'} · ${tags.join(', ')}`, amount, date: NOW,
+      /* ordered outside: it's confirmed already — what's left is it coming in */
+      ...(out ? { outside: true, step: 2, eta: o.neededBy, note: `Ordered outside Tile OS · arrives ${o.neededBy}` } : { step: 1, eta: 'Asked for ' + o.neededBy, note: `Sent today · waiting for ${o.supplier} to confirm` }),
       lines: o.lines.map((l) => ({ item: `${l.tag} ${l.name}`.trim(), qty: `${l.n.toLocaleString('en-US')} ${l.unit}`, n: l.n, unit: l.unit, tag: l.tag, got: 0, ...(us && l.price != null ? { price: l.price } : {}) })),
-      log: [L(me(), `Sent to ${o.supplier}${o.why ? ` · why: ${o.why}` : o.more ? ' · more tile. The project came up short' : ''}${ref ? ` · their order ${ref}` : ''}${us ? '' : ' · the client’s tile. Our call for the delivery'}`)],
+      log: [L(me(), `${out ? `Logged · ordered from ${o.supplier} outside Tile OS · arrives ${o.neededBy}` : `Sent to ${o.supplier}`}${o.why ? ` · why: ${o.why}` : o.more ? ' · more tile. The project came up short' : ''}${ref ? ` · their order ${ref}` : ''}${us ? '' : ' · the client’s tile. Our call for the delivery'}`)],
     })
     /* the job's tile store, set by its first tile PO — every tile PO and "Order more tile" after goes there */
     const jj = s.jobs[jobId]
@@ -1301,12 +1304,22 @@ export function createTilePO(jobId: string, o: { supplier: string; lines: TilePO
     /* what asked for this tile — a problem logged on site, a shortage found when it came in — is on this PO now: done;
        the PO itself carries it on (their yes, then it coming in) */
     closeTasks(s, s.tasks.filter((t) => t.jobId === jobId && t.state !== 'done' && tags.some((g) => (t.action?.kind || '').startsWith(`moretile:${g}:`))).map((t) => t.id), `Ordered on ${id}`)
-    /* whoever sent it gets the store's yes: it waits on their list and is back on their Today tomorrow */
-    newTask(s, { jobId, title: `${id} · get ${o.supplier}’s confirmation`, type: 'Materials', owner: me(), for: [s.role], state: 'waiting', waitingOn: o.supplier, followUp: 'Tomorrow', tone: 'warn', where: `${s.jobs[jobId]?.name || ''} · tile ${tags.join(', ')}`, action: { label: 'Mark confirmed', kind: 'po:' + id } })
-    addHist(s, jobId, { who: me(), kind: 'material', title: `${id} sent to ${o.supplier} · tile ${tags.join(', ')}`, detail: (o.why ? `Why: ${o.why}. ` : '') + o.lines.map((l) => `${l.tag} ${l.n} ${l.unit}`).join(', ') + (ref ? ` · their order ${ref}` : ''), ref: { t: 'po', id } })
-  }, o.quiet ? undefined : o.says || `${id} sent to ${o.supplier}`, o.quiet ? { undo: false } : { sub: `${o.more ? 'More tile' : 'Tile'} ${tags.join(', ')} · needed on site ${o.neededBy}.`, to: poTo(id, o.supplier) })
+    if (out) {
+      /* ordered outside: the day it comes is known — the tile's "get the delivery date" step is done, and it's on the
+         Today of whoever takes deliveries that day, to check it in (a project getting ready has its own step for it) */
+      const iso = isoFromLabel(o.neededBy)
+      const r = (s.stepRecs[jobId] ||= {})
+      if (!r.order?.done) r.order = { ...(r.order || {}), done: NOW, by: me(), note: `${id} · delivery ${o.neededBy}` }
+      if (iso) r.delivered = { ...(r.delivered || {}), due: iso }
+      if (!deliveryStepOn(s, jobId, 'delivered')) newTask(s, { jobId, title: `Check in ${id} from ${o.supplier}`, type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: o.neededBy, tone: 'info', where: `${s.jobs[jobId]?.name || ''} · tile ${tags.join(', ')}`, action: { label: 'Check it in', kind: 'po:' + id } })
+    } else {
+      /* whoever sent it gets the store's yes: it waits on their list and is back on their Today tomorrow */
+      newTask(s, { jobId, title: `${id} · get ${o.supplier}’s confirmation`, type: 'Materials', owner: me(), for: [s.role], state: 'waiting', waitingOn: o.supplier, followUp: 'Tomorrow', tone: 'warn', where: `${s.jobs[jobId]?.name || ''} · tile ${tags.join(', ')}`, action: { label: 'Mark confirmed', kind: 'po:' + id } })
+    }
+    addHist(s, jobId, { who: me(), kind: 'material', title: out ? `${id} logged · ordered from ${o.supplier} outside Tile OS · tile ${tags.join(', ')}` : `${id} sent to ${o.supplier} · tile ${tags.join(', ')}`, detail: (o.why ? `Why: ${o.why}. ` : '') + o.lines.map((l) => `${l.tag} ${l.n} ${l.unit}`).join(', ') + (ref ? ` · their order ${ref}` : '') + (out ? ` · arrives ${o.neededBy}` : ''), ref: { t: 'po', id } })
+  }, o.quiet ? undefined : o.says || (out ? `${id} logged · ${o.supplier}` : `${id} sent to ${o.supplier}`), o.quiet ? { undo: false } : out ? { sub: `${o.more ? 'More tile' : 'Tile'} ${tags.join(', ')} · coming ${o.neededBy}. Nothing was sent.`, to: [{ who: matBy(S()), what: `Check in ${id} when it comes · ${o.neededBy}` }] } : { sub: `${o.more ? 'More tile' : 'Tile'} ${tags.join(', ')} · needed on site ${o.neededBy}.`, to: poTo(id, o.supplier) })
   if (!o.quiet) S().close()
-  if (mailLive()) void emailPO(id, o.mail || {})
+  if (mailLive() && !out) void emailPO(id, o.mail || {})
   return id
 }
 /** a shortage reordered on a tile PO: where it is, its task waits on the store, the hold says when */

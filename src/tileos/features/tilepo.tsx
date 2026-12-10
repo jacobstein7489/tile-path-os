@@ -4,10 +4,10 @@
  *     site. It goes to the store by email with its number in the subject.
  *   Part came: how much of each line came — counted on each tile, and the rest stays open on the same PO. */
 import * as React from 'react'
-import { Send, Truck, PackageCheck, Mail, Eye, ChevronLeft, CircleAlert } from 'lucide-react'
+import { Send, Truck, PackageCheck, Mail, Eye, ChevronLeft, CircleAlert, ClipboardCheck } from 'lucide-react'
 import { useStore, NOW, type Store } from '@/tileos/store'
 import { Button, TextInput, TextArea, Segmented } from '@/tileos/components/ui/core'
-import { Modal } from '@/tileos/components/ui/overlay'
+import { Modal, DateField } from '@/tileos/components/ui/overlay'
 import { TileImg } from '@/tileos/components/ui/swatch'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn, peekPO } from '@/tileos/lib/utils'
@@ -21,6 +21,7 @@ import { paperQty } from './steps'
 import { sellsTile } from '@/tileos/data/directory'
 import { mailLive, poWords, poMail, supplierEmails, orderCc, orderPeople } from './mailout'
 import { FormHead, FormRow, ProjectField, DAY_OPTIONS, byDay } from './formkit'
+import { md } from '@/tileos/lib/today'
 import { WhyPick, whyOk, whyWords, ordersBefore, type Why } from './orderwhy'
 
 /** the tile POs on a project that are still open — for one tile, when a tag is given */
@@ -134,6 +135,10 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
   const [whyPicked, setWhy] = React.useState<Why | null>(null)
   const why = whyPicked ?? (!more && job && ordersBefore(s.pos, job, true) === 0 ? { key: 'first', note: '' } : null)
   const [memo, setMemo] = React.useState('')
+  /* (Dec 10) ordered already — by phone, at the store, before Tile OS: logged here, what was ordered and the day it
+     comes. Nothing is sent, nothing to review */
+  const [outside, setOutside] = React.useState(false)
+  const [comes, setComes] = React.useState('')
   const byArea = !!more && order.length > 0
   const picked = byArea
     ? order.map((tag) => lines.find((l) => l.tag === tag)).filter((l): l is Draft => !!l && perTag(l.tag) > 0 && fromHere(l.tag)).map((l) => { const rooms = forRooms(l.tag); return { ...l, n: perTag(l.tag), name: rooms.length ? `${l.name} · ${rooms.join(', ')}` : l.name } })
@@ -164,8 +169,8 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
         <span className="flex min-w-0 items-center gap-2.5">
           <TileImg tile={tileOf(job, tag)} size={30} radius={6} />
           <span className="min-w-0 leading-tight">
-            <span className="block truncate text-[0.875rem] text-ink"><b className="font-semibold">{tag}</b> {l.name}</span>
-            {(where || each) && <span className="block truncate text-[0.75rem] text-muted" data-tile-where>{[where, each ? storeOf(tag) : ''].filter(Boolean).join(' · ')}</span>}
+            <span className="block break-words text-[0.875rem] text-ink"><b className="font-semibold">{tag}</b> {l.name}</span>
+            {(where || each) && <span className="block break-words text-[0.75rem] text-muted" data-tile-where>{[where, each ? storeOf(tag) : ''].filter(Boolean).join(' · ')}</span>}
           </span>
         </span>
         <input inputMode="decimal" aria-label={`How much more ${tag}${room ? ` for ${room}` : ''}`} value={n || ''} onChange={(e) => setN(Math.max(0, Number(e.target.value.replace(/[^0-9.]/g, '')) || 0))} className="h-8 w-full rounded-md border border-line bg-white px-2 text-right text-[0.875rem] tnum text-ink focus:border-brand-300 focus:outline-none" />
@@ -205,6 +210,14 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
       createTilePO(job, { supplier: st, paidBy, storeRef: pays === 'client' && !each ? ref : undefined, neededBy: needed, memo: list.length === 1 ? memo : undefined, more, shortId, why: whyWords(why) || undefined, lines: ls.map(lineOf), mail, quiet: i < list.length - 1, says: list.length > 1 ? `${list.length} POs sent · ${list.map(([x]) => x).join(' and ')}` : undefined })
     })
   }
+  /* ordered already: logged as it is — its own number, coming the day it comes, nothing sent */
+  const logIt = () => {
+    if (!job || !picked.length || !comes) return
+    const list = groups()
+    list.forEach(([st, ls], i) => {
+      createTilePO(job, { supplier: st, paidBy, storeRef: !each ? ref : undefined, neededBy: md(comes), more, shortId, outside: true, lines: ls.map((l) => ({ tag: l.tag, name: l.name, n: l.n, unit: l.unit, ...(pays === 'us' ? { price: l.price } : {}) })), quiet: i < list.length - 1, says: list.length > 1 ? `${list.length} orders logged · ${list.map(([x]) => x).join(' and ')}` : undefined })
+    })
+  }
   return (
     <Modal
       level={level}
@@ -213,7 +226,15 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
       title={j ? `${more ? 'Order more tile' : 'Tile PO'} · ${j.name}` : more ? 'Order more tile' : 'Tile PO'}
       header={<FormHead k={more ? 'moretile' : 'po'} kicker={j ? j.name : undefined} title={more ? 'Order more tile' : 'Tile PO'} />}
       bodyClass="px-6 py-5 max-sm:px-4"
-      footer={rev ? (
+      footer={outside ? (
+        /* ordered already: log it — nothing to review, nothing goes out */
+        <>
+          <span className="text-[0.84375rem] text-muted">{picked.length} {picked.length === 1 ? 'tile' : 'tiles'} · nothing is sent</span>
+          <div className="ml-auto" aria-hidden />
+          {job && picked.length > 0 && !comes && <span className="text-[0.84375rem] font-medium text-warn-700" data-order-comes-missing>Say when it comes</span>}
+          <Button variant="primary" icon={<ClipboardCheck />} disabled={!job || !picked.length || (!each && !store.trim()) || !comes} onClick={logIt} data-log-tile-po>Log it</Button>
+        </>
+      ) : rev ? (
         /* the review: back to change it, or send it as it is */
         <>
           <Button variant="ghost" icon={<ChevronLeft />} onClick={() => setRev(null)} data-tile-po-back>Back</Button>
@@ -236,10 +257,16 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
             <ProjectField value={job} onChange={setJob} keep={(x) => !['request', 'estimating', 'proposal', 'followup'].includes(x.stage)} autoFocus />
           </FormRow>
         )}
-        {/* (Dec 8) why we're ordering. (Dec 9, 22:55) In the email too, so the store knows what to expect */}
-        <FormRow label="Why we’re ordering" hint="It’s in the email too, so the store knows what to expect">
-          <WhyPick value={why} onChange={setWhy} more={more} />
+        {/* (Dec 10) to order it here, or one ordered already (outside Tile OS) to log: what and when it comes */}
+        <FormRow label="This order" hint={outside ? 'Ordered already, outside Tile OS. Log what was ordered and the day it comes. Nothing is sent.' : undefined}>
+          <div data-order-how={outside ? 'logged' : 'send'}><Segmented value={outside ? 'logged' : 'send'} onChange={(v) => { setOutside(v === 'logged'); setRev(null) }} className="max-sm:w-full max-sm:[&>button]:flex-1" items={[{ key: 'send', label: 'Order it' }, { key: 'logged', label: 'Ordered already' }]} /></div>
         </FormRow>
+        {/* (Dec 8) why we're ordering. (Dec 9, 22:55) In the email too, so the store knows what to expect */}
+        {!outside && (
+          <FormRow label="Why we’re ordering" hint="It’s in the email too, so the store knows what to expect">
+            <WhyPick value={why} onChange={setWhy} more={more} />
+          </FormRow>
+        )}
         {!more && (
           <FormRow label="Who pays the store" hint={pays === 'client' ? 'The client bought the tile. This PO is our call for the delivery. No prices on it.' : 'We buy the tile. It has prices, and the store’s bill comes to us.'}>
             <Segmented value={pays} onChange={setPays} className="max-sm:w-full max-sm:[&>button]:flex-1" items={[{ key: 'client', label: 'The client’s tile · deliver it' }, { key: 'us', label: 'We buy it' }]} />
@@ -252,11 +279,13 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
             {jobStores.length === 1 || each || (more && store && jobStores.length)
               ? <div className="flex h-10 min-w-0 items-center rounded-[0.625rem] border border-line bg-wash px-3 text-[0.875rem] font-semibold text-ink" data-store-fixed>{each ? jobStores.join(' · ') : store}</div>
               : <SearchSelect label="Store" value={store} onChange={setStore} search={stores.length > 8} width={340} options={stores.map((v) => ({ key: v, label: v }))} placeholder="Pick the tile store" />}
-            <SearchSelect label="Needed on site by" value={needed} onChange={setNeeded} search={false} width={260} options={days.map((d) => ({ key: d.key, label: byDay(d.label, 'Needed by') }))} plain />
+            {outside
+              ? <DateField label="When it comes" value={comes} onChange={setComes} placeholder="When it comes" data-order-comes={comes} />
+              : <SearchSelect label="Needed on site by" value={needed} onChange={setNeeded} search={false} width={260} options={days.map((d) => ({ key: d.key, label: byDay(d.label, 'Needed by') }))} plain />}
           </div>
         </FormRow>
-        {pays === 'client' && !more && (
-          <FormRow label="Their order number" hint="The client’s order at the store. The store finds it by this. Optional.">
+        {((pays === 'client' && !more) || (outside && !each)) && (
+          <FormRow label="Their order number" hint={outside ? 'The store’s number for it. Optional.' : 'The client’s order at the store. The store finds it by this. Optional.'}>
             <TextInput value={ref} onChange={(e) => setRef(e.target.value)} placeholder="e.g. #BT-22817" aria-label="The store’s order number" className="max-w-[16rem]" data-store-ref />
           </FormRow>
         )}
@@ -296,8 +325,8 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
                 <span className="flex min-w-0 items-center gap-2.5">
                   <TileImg tile={tileOf(job, l.tag)} size={30} radius={6} />
                   <span className="min-w-0 leading-tight">
-                    <span className="block truncate text-[0.875rem] text-ink"><b className="font-semibold">{l.tag}</b> {l.name}</span>
-                    <span className="block truncate text-[0.75rem] text-muted" data-tile-where>{[each ? storeOf(l.tag) : '', where.length ? where.join(', ') : 'Not on a wall or floor yet'].filter(Boolean).join(' · ')}</span>
+                    <span className="block break-words text-[0.875rem] text-ink"><b className="font-semibold">{l.tag}</b> {l.name}</span>
+                    <span className="block break-words text-[0.75rem] text-muted" data-tile-where>{[each ? storeOf(l.tag) : '', where.length ? where.join(', ') : 'Not on a wall or floor yet'].filter(Boolean).join(' · ')}</span>
                   </span>
                 </span>
                 <input inputMode="decimal" aria-label={`How much ${l.tag}`} value={l.n || ''} onChange={(e) => set(i, { n: Math.max(0, Number(e.target.value.replace(/[^0-9.]/g, '')) || 0), on: true })} className="h-8 w-full rounded-md border border-line bg-white px-2 text-right text-[0.875rem] tnum text-ink focus:border-brand-300 focus:outline-none" />
@@ -309,12 +338,12 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
             )
           })}
         </FormRow>
-        {!more && (
+        {!more && !outside && (
           <FormRow label="A line for the store" hint="On the PO and in its email. A gate code, call before, which door.">
             <TextArea rows={2} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="Optional" aria-label="A line for the store" />
           </FormRow>
         )}
-        {mailLive() && <div className="mt-1 flex items-center gap-1.5 text-[0.8125rem] text-muted"><Mail className="h-3.5 w-3.5" />Next you see the email and the PO, the way {store} gets them. Nothing goes out before you send it.</div>}
+        {mailLive() && !outside && <div className="mt-1 flex items-center gap-1.5 text-[0.8125rem] text-muted"><Mail className="h-3.5 w-3.5" />Next you see the email and the PO, the way {store} gets them. Nothing goes out before you send it.</div>}
       </div>
     </Modal>
   )

@@ -6,7 +6,7 @@
  *   What can't start yet, and what's done, aren't on it — just what's left.
  * Tap a line: that one thing in its own window — done there, it closes by itself; it never jumps to another step. */
 import * as React from 'react'
-import { Plus, TriangleAlert } from 'lucide-react'
+import { Plus, TriangleAlert, UserRound } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
 import { Filter } from '@/tileos/components/ui/page'
@@ -168,49 +168,38 @@ export function todoRows(s: Store, job: Job): { rows: LeftRow[]; lead: LeftRow[]
   const rows = [...(nx ? [nx] : []), ...(touchRow && job.stage === 'punch' ? [touchRow] : []), ...rest]
   return { rows, lead: nx ? [nx] : [], inTouch }
 }
-/* Where it stands' To do: by person (you first), one line each — the same as Today: no tick boxes; tap the line and
- * its window has the exact button (Done, He said yes, Received…) — a tick can't say which. + Add at the bottom puts one more on the project —
- * the same choices as + New (a to do, a meeting, a problem, something for the GC…), already for this project. To take one off: its window, ··· */
+/* Where it stands' To do — (Dec 10) one simple list, the most pressing first: what, and its day. No section for each
+ * person (it made a long list): whose it is, in its window — or pick a person on top to see only theirs. The same as
+ * Today: no tick boxes; tap the line and its window has the exact button (Done, He said yes, Received…). + Add at the
+ * bottom puts one more on the project — the same choices as + New, already for this project */
 export function WhatsLeft({ job }: { job: Job }) {
   const s = useStore()
   const { rows, lead } = todoRows(s, job)
   const canAdd = !['crew', 'client', 'accounting'].includes(s.role)
-  /* (Dec 8) one person's together — yours first, then the site manager's, then everyone else's by name; what isn't
-     anyone's yet last. The next big thing stays first, above them. Each person's circle and name once, over their lines */
   const me = meOf(s.role)
-  const byWho = new Map<string, LeftRow[]>()
-  rows.filter((r) => !lead.includes(r)).forEach((r) => { const k = r.who || ''; byWho.set(k, [...(byWho.get(k) || []), r]) })
+  /* the people with something here — you first, the site manager, then by name — to pick one */
   const site = (k: string) => (s.team.find((m) => m.key === k)?.role === 'site' ? 1 : 0)
-  const groups = [...byWho.entries()].sort((a, b) => Number(b[0] === me) - Number(a[0] === me) || Number(!!b[0]) - Number(!!a[0]) || site(b[0]) - site(a[0]) || (PEOPLE[a[0] as PersonKey]?.short || a[0]).localeCompare(PEOPLE[b[0] as PersonKey]?.short || b[0]))
-  /* (Dec 9, 23:21) as simple as Today: each person's name once, over their lines — the lines just say what and when */
-  const split = groups.length > 1 || groups.some(([k]) => !!k)
+  const people = Array.from(new Set(rows.map((r) => r.who).filter(Boolean) as string[]))
+    .sort((a, b) => Number(b === me) - Number(a === me) || site(b) - site(a) || (PEOPLE[a as PersonKey]?.short || a).localeCompare(PEOPLE[b as PersonKey]?.short || b))
+  const [who, setWho] = React.useState<string>('all')
+  const shown = who === 'all' ? rows : rows.filter((r) => (r.who || '') === who)
   return (
     <section data-whats-left className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
-      {/* its name and how many. (Dec 4) No columns over it: each line says who and when right under its words, the same on
-          a computer as on a phone — never far off at the other end of a wide screen */}
       <header className="flex min-h-[3.25rem] min-w-0 items-center gap-3 px-5 py-2 max-sm:px-4" data-left-head>
         <span className="flex min-w-0 items-baseline gap-3">
           <h3 className="text-[1.0625rem] font-semibold text-ink">To do</h3>
-          <span className="text-[0.9375rem] font-medium tnum text-faint" data-left-count>{rows.length}</span>
+          <span className="text-[0.9375rem] font-medium tnum text-faint" data-left-count>{shown.length}</span>
         </span>
+        {/* (Dec 10) whose: everyone's, or one person's */}
+        {people.length > 1 && (
+          <span className="ml-auto" data-left-who>
+            <Filter<string> label="Whose" value={who} onChange={(v) => setWho(v)} allLabel="Everyone" icon={<UserRound />} options={people.map((k) => ({ key: k, label: k === me ? 'You' : PEOPLE[k as PersonKey]?.name || k }))} />
+          </span>
+        )}
       </header>
       <div data-left-rows>
-        {!split ? rows.map((r) => <LeftLine key={r.key} r={r} />) : (
-          <>
-            {lead.map((r) => <LeftLine key={r.key} r={r} />)}
-            {groups.map(([k, rs]) => (
-              <div key={k || 'nobody'} data-left-person={k || 'nobody'}>
-                <div className="flex min-h-[2.5rem] items-center gap-2.5 border-t border-line bg-[#faf8f4] px-5 py-1.5 max-sm:px-4" data-left-person-head>
-                  {k && PEOPLE[k as PersonKey] ? <Avatar who={k as PersonKey} size={24} /> : null}
-                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-semibold text-ink">{!k ? 'Nobody’s yet' : k === me ? 'You' : PEOPLE[k as PersonKey]?.name || k}</span>
-                  <span className="shrink-0 text-[0.8125rem] font-medium tnum text-muted">{rs.length}</span>
-                </div>
-                {rs.map((r) => <LeftLine key={r.key} r={r} grouped />)}
-              </div>
-            ))}
-          </>
-        )}
-        {!rows.length && <div className="border-t border-line-2 px-5 py-6 text-center text-[0.9375rem] text-muted max-sm:px-4" data-left-none>Nothing left to do right now.</div>}
+        {shown.map((r) => <LeftLine key={r.key} r={r} grouped={who !== 'all' || lead.includes(r)} />)}
+        {!shown.length && <div className="border-t border-line-2 px-5 py-6 text-center text-[0.9375rem] text-muted max-sm:px-4" data-left-none>{rows.length ? 'Nothing of theirs here.' : 'Nothing left to do right now.'}</div>}
         {canAdd && (
           <button type="button" onClick={() => s.open({ t: 'new', jobId: job.id })} className="flex min-h-[3rem] w-full items-center gap-3.5 border-t border-line px-4 text-left text-[0.9375rem] font-medium text-brand-700 transition hover:bg-brand-50/50 max-sm:px-3.5" data-left-add>
             <span className="inline-flex h-[1.375rem] w-[1.375rem] items-center justify-center"><Plus className="h-4 w-4" /></span><span className="min-w-0">Add<span className="font-normal text-muted max-sm:hidden"> · a to do, touch-ups, a meeting, a problem, something for the GC</span></span>
