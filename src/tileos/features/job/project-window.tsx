@@ -84,7 +84,13 @@ function useProjectState(job: Job | undefined, initial?: string) {
 /* ================= the window ================= */
 export function ProjectWindow({ id, tab: initial, level }: { id: string; tab?: string; level: number }) {
   const job = useStore((s) => s.jobs[id])
-  const close = useStore((s) => s.close)
+  /* (Dec 10) closed: with what's open beside its To do (it's part of the project's window) */
+  const close = React.useCallback(() => {
+    const st = useStore.getState()
+    const k = st.modals.map((m) => m.t === 'job' && m.id === id).lastIndexOf(true)
+    if (k >= 0 && st.modals.slice(k + 1).every((m) => m.inside)) useStore.setState({ modals: st.modals.slice(0, k) } as any)
+    else st.close()
+  }, [id])
   const pricing = job && ['request', 'estimating', 'proposal', 'followup'].includes(job.stage)
   const st = useProjectState(job, initial)
   if (!job) return null

@@ -637,7 +637,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   const backBtn = (onBack || win?.back) ? <button type="button" onClick={onBack || win?.close} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button> : null
   const closeBtn = win && !win.back && !docked ? <button type="button" onClick={win.close} aria-label="Close" title="Close (Esc)" data-close className={ROUND}><X strokeWidth={2.1} /></button> : null
   /* (Dec 7) beside its list: its ✕ closes it — the list takes the whole width until you open one from it */
-  const shutBtn = win && docked ? <button type="button" onClick={() => { shutDock(); win.close() }} aria-label="Close" title="Close. The list takes the whole width" data-close data-side-close className={ROUND}><X strokeWidth={2.1} /></button> : null
+  const shutBtn = win && docked ? <button type="button" onClick={() => { if (!win.inside) shutDock(); win.close() }} aria-label="Close" title="Close. The list takes the whole width" data-close data-side-close className={ROUND}><X strokeWidth={2.1} /></button> : null
   /* the round buttons on top only when there's Back or ✕ — docked beside its list, ··· and ✕ sit next to the band */
   const bar = !!(backBtn || closeBtn)
   return (

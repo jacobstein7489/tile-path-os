@@ -10,7 +10,7 @@ import { REAL, awayFromMe, backToMe, leaveSample } from '@/tileos/lib/save'
 import { roleDef, seesUpcoming } from '@/tileos/data/model'
 import { Sidebar, TopBar, BottomNav, CommandPalette, DesktopTopBar, AppBadge, UpdatePill } from '@/tileos/components/shell/shell'
 import { ReadingBar } from '@/tileos/features/readcard'
-import { TipProvider, DockedCtx, OverDockCtx } from '@/tileos/components/ui/overlay'
+import { TipProvider, DockedCtx, OverDockCtx, InsideCtx } from '@/tileos/components/ui/overlay'
 import { Safe } from '@/tileos/components/ui/safe'
 import { Button } from '@/tileos/components/ui/core'
 import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, CrewWatcher, JobPickModal, NobodyModal, TheirList, NobodyLine, theirToday, TheirLineModal } from '@/tileos/features/mytasks'
@@ -281,7 +281,7 @@ function ModalHost() {
       {modals.map((m, i) => (
         <Safe key={[i, m.t, m.id || m.jobId || m.taskId || m.matId || '', m.tab || '', m.room || '', m.view || '', m.surface || '', m.tag || ''].join(':')} name={`Window ${m.t}`}>
           {/* (Dec 7) one opened from a list with its window beside it is drawn there (overlay's Modal) */}
-          <DockedCtx.Provider value={!!m.dock}><OverDockCtx.Provider value={i > 0 && modals.slice(0, i).every((x) => x.dock)}><ModalSwitch m={m} level={i} /></OverDockCtx.Provider></DockedCtx.Provider>
+          <DockedCtx.Provider value={!!m.dock}><InsideCtx.Provider value={!!m.inside}><OverDockCtx.Provider value={i > 0 && modals.slice(0, i).every((x) => x.dock)}><ModalSwitch m={m} level={i} /></OverDockCtx.Provider></InsideCtx.Provider></DockedCtx.Provider>
         </Safe>
       ))}
     </>

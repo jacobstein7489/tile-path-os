@@ -183,6 +183,9 @@ export function WhatsLeft({ job }: { job: Job }) {
     .sort((a, b) => Number(b === me) - Number(a === me) || site(b) - site(a) || (PEOPLE[a as PersonKey]?.short || a).localeCompare(PEOPLE[b as PersonKey]?.short || b))
   const [who, setWho] = React.useState<string>('all')
   const shown = who === 'all' ? rows : rows.filter((r) => (r.who || '') === who)
+  /* (Dec 10) a computer: the line whose window is open beside the list, marked — the same as Today */
+  const [picked, setPicked] = React.useState('')
+  const beside = useStore((x) => x.modals.some((m) => m.inside))
   return (
     <section data-whats-left className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
       <header className="flex min-h-[3.25rem] min-w-0 items-center gap-3 px-5 py-2 max-sm:px-4" data-left-head>
@@ -198,7 +201,7 @@ export function WhatsLeft({ job }: { job: Job }) {
         )}
       </header>
       <div data-left-rows>
-        {shown.map((r) => <LeftLine key={r.key} r={r} grouped={who !== 'all' || lead.includes(r)} />)}
+        {shown.map((r) => <LeftLine key={r.key} r={r} grouped={who !== 'all' || lead.includes(r)} on={beside && picked === r.key} onPick={() => setPicked(r.key)} />)}
         {!shown.length && <div className="border-t border-line-2 px-5 py-6 text-center text-[0.9375rem] text-muted max-sm:px-4" data-left-none>{rows.length ? 'Nothing of theirs here.' : 'Nothing left to do right now.'}</div>}
         {canAdd && (
           <button type="button" onClick={() => s.open({ t: 'new', jobId: job.id })} className="flex min-h-[3rem] w-full items-center gap-3.5 border-t border-line px-4 text-left text-[0.9375rem] font-medium text-brand-700 transition hover:bg-brand-50/50 max-sm:px-3.5" data-left-add>
@@ -214,12 +217,13 @@ export function WhatsLeft({ job }: { job: Job }) {
  *  it's late; a problem's small red dot before it). Whose it is: the name over the lines. How long it's been: in its
  *  window. No arrow, no circle — tap the line, it opens */
 const LINE = 'relative grid min-h-12 w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line-2 px-5 py-2.5 text-left transition row-hover focus-visible:outline-none max-sm:px-4'
-export function LeftLine({ r }: { r: LeftRow; /** (Dec 8) under its person's name (the line never says who now) */ grouped?: boolean }) {
+export function LeftLine({ r, on, onPick }: { r: LeftRow; /** (Dec 8) under its person's name (the line never says who now) */ grouped?: boolean; /** its window is open beside the list */ on?: boolean; onPick?: () => void }) {
   const problem = /problem/i.test(r.kind || '')
   /* the day only — "Since Nov 30" is in its window; late says its day in red */
   const when = r.when && !/^since\b/i.test(r.when) ? r.when.replace(/^Was due /, '') : ''
   return (
-    <div role="button" tabIndex={0} onClick={r.open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) r.open() }} className={LINE} data-left-row={r.key} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
+    <div role="button" tabIndex={0} onClick={() => { onPick?.(); r.open() }} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { onPick?.(); r.open() } }}
+      className={cn(LINE, on && '!bg-brand-50 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-[3px] before:bg-brand-600')} data-left-row={r.key} data-left-on={on ? '' : undefined} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
       <span className={cn('min-w-0 break-words text-[0.9375rem] leading-[1.4]', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{r.what}</span>
       <span className="flex shrink-0 items-center justify-end gap-1.5" data-left-when-cell>
         {problem && !r.late && <span className="inline-block h-[0.4375rem] w-[0.4375rem] shrink-0 rounded-full bg-bad-500" role="img" aria-label="Problem" title="Problem" data-left-problem />}

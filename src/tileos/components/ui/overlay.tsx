@@ -11,7 +11,7 @@ import { CloseButton, Chip, Button, WIN_TITLE } from './core'
 import { TODAY, addDays, dow, isoFromLabel, labelFromIso, pickedLabel, dayShort } from '@/tileos/lib/today'
 import { useSmall } from '@/tileos/lib/phone'
 import { popAway } from '@/tileos/lib/pop'
-import { useDockHost, shutDock } from '@/tileos/lib/dock'
+import { useDockHost, useInsideHost, shutDock } from '@/tileos/lib/dock'
 
 /* ---------------- Center popup ---------------- */
 const WIDTHS = {
@@ -28,12 +28,16 @@ export const WinCtx = React.createContext<{ close: () => void; back: boolean; /*
   /** (Dec 7) docked beside its list (a computer's Today, the Inbox): no ✕ — the page is right there */
   docked?: boolean
   /** (Dec 7) the strip at the window's bottom, outside what scrolls: the box to write a note sits there, always in reach */
-  bottom?: HTMLElement | null } | null>(null)
+  bottom?: HTMLElement | null
+  /** (Dec 10) beside a project's To do, inside the project's window (not Today's) */
+  inside?: boolean } | null>(null)
 /** (Dec 7) this window was opened from a list that has its window beside it: drawn there, not over the page */
 export const DockedCtx = React.createContext(false)
 /** (Dec 7) every window under this one is beside its list (part of the page): this one is the first over the page — its
  *  ✕ closes it back to the page, never "Back" */
 export const OverDockCtx = React.createContext(false)
+/** (Dec 10) this window was opened from a project's To do list (a computer): drawn beside it, inside the project */
+export const InsideCtx = React.createContext(false)
 /** pinned list headers inside a window sit at the top of its scrolling area */
 const INSIDE = { '--app-top': '0px', '--bar': '0px', '--head': '0px' } as React.CSSProperties
 
@@ -100,7 +104,11 @@ export function Modal({
   /* a window opened from another window: Back takes you to that one — never closed and opened again. One over a window
      beside its list (Today's, the Inbox's) is over the page: ✕ */
   const overDock = React.useContext(OverDockCtx)
-  const stacked = level > 0 && !overDock
+  /* (Dec 10) beside a project's To do: part of the project's window — its ✕ closes it, never "Back" */
+  const insideAsked = React.useContext(InsideCtx)
+  const inHost = useInsideHost()
+  const inside = insideAsked && !!inHost
+  const stacked = level > 0 && !overDock && !inside
   /* the close button on the head's own line (a phone): asked for, or a form's head (it asks by itself) */
   const formHead = React.isValidElement(header) && !!(header.type as { inlineClose?: boolean })?.inlineClose
   const inline = (!!inlineClose || formHead) && !stacked
@@ -110,7 +118,7 @@ export function Modal({
   /* (Dec 7) opened from a list with its window beside it, while that place is on the screen: drawn there */
   const dockAsked = React.useContext(DockedCtx)
   const host = useDockHost()
-  const docked = dockAsked && !!host && level === 0
+  const docked = (dockAsked && !!host && level === 0) || inside
   /* a window like this opening over the page: the last pop-up goes (it would sit right over its tiles). One beside the
      list (the next to-do, opened by itself after the last one was done) leaves it: it says what just happened, with Undo */
   React.useEffect(() => { if (card && !docked) popAway() }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -156,7 +164,7 @@ export function Modal({
   /* (Dec 1) the new look: its top (its name · the buttons · its facts) and what's under it scroll together; the round
      ··· and ✕ stay on top. (Dec 7) On white, its lists soft and tinted; the box to write a note pinned at the bottom */
   const cardInside = (
-    <WinCtx.Provider value={{ close: onClose, back: stacked, foot: footer, docked, bottom }}>
+    <WinCtx.Provider value={{ close: onClose, back: stacked, foot: footer, docked, bottom, inside }}>
       <div className="scroll-soft flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" style={INSIDE} data-win-scroll>
         <div className="shrink-0">{header}</div>
         {bodyClass !== undefined ? (
@@ -175,9 +183,10 @@ export function Modal({
   )
   /* (Dec 7) beside its list: the same window, in the page — no shade, no ✕ (Done, moved, handed on: the next one opens
      in its place); a window opened from inside it opens over the page with Back to it */
-  if (docked && host) {
+  const dockEl = inside ? inHost : host?.el
+  if (docked && dockEl) {
     return createPortal(
-      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-white shadow-sheet" data-docked={host.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
+      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-white shadow-sheet" data-docked={inside ? 'project' : host?.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
         {card ? cardInside : (
           <>
             <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-1 pt-5">
@@ -186,7 +195,7 @@ export function Modal({
                 {sub && <div className="mt-0.5 text-[0.875rem] text-muted">{sub}</div>}
               </div>
               {/* (Dec 7) its ✕: closed, the list takes the whole width until you open one from it */}
-              <CloseButton onClick={() => { shutDock(); onClose() }} />
+              <CloseButton onClick={() => { if (!inside) shutDock(); onClose() }} />
             </div>
             <div className="scroll-soft min-h-0 flex-1 overflow-y-auto" style={INSIDE}>
               {header && <div className="shrink-0">{header}</div>}
@@ -196,7 +205,7 @@ export function Modal({
           </>
         )}
       </div>,
-      host.el,
+      dockEl,
     )
   }
   return (

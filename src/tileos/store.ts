@@ -21,7 +21,7 @@ import {
 import { nextRef, nextPO } from '@/tileos/lib/utils'
 import { NOW as NOW_T, TODAY as TODAY_T, shiftDeep, shiftText, isoFromLabel, keptLabel, addDays, md, daysBetween, dow, workday } from '@/tileos/lib/today'
 import { sampleHistory } from '@/tileos/data/history'
-import { dockHost, fromTheList, DOCKS } from '@/tileos/lib/dock'
+import { dockHost, fromTheList, DOCKS, insideHost, fromTheInside } from '@/tileos/lib/dock'
 import { mergeTwins as mergeSameTodos, ungluedTitle } from '@/tileos/lib/sametodo'
 import type { StepDef, StepRec } from '@/tileos/features/steps'
 import type { EstTeam } from '@/tileos/data/estimates'
@@ -575,6 +575,12 @@ export const useStore = create<Store>()(
         /* (Dec 7) opened from a list that has its window beside it (a computer's Today, the Inbox): it goes there, in
            place of the one there — nothing over the page */
         if (DOCKS.has(m.t) && dockHost() && fromTheList() && s.modals.every((x) => x.dock)) { s.modals = [{ ...m, dock: true }]; return }
+        /* (Dec 10) opened from a project's To do (a computer): beside its list, inside the project's window — in place
+           of the one there */
+        if (DOCKS.has(m.t) && insideHost() && fromTheInside()) {
+          const k = s.modals.map((x) => x.t === 'job').lastIndexOf(true)
+          if (k >= 0 && s.modals.slice(k + 1).every((x) => x.inside)) { s.modals = [...s.modals.slice(0, k + 1), { ...m, inside: true }]; return }
+        }
         s.modals.push(m)
       }),
     close: () =>
@@ -593,7 +599,7 @@ export const useStore = create<Store>()(
       set((s) => {
         /* one beside its list stays there (a to-do that turns into its step's window) */
         const top = s.modals.pop()
-        s.modals.push(top?.dock ? { ...m, dock: true } : m)
+        s.modals.push(top?.dock ? { ...m, dock: true } : top?.inside ? { ...m, inside: true } : m)
       }),
     setPalette: (v) =>
       set((s) => {

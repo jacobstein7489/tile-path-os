@@ -56,6 +56,28 @@ export function touchedList() {
   setTimeout(() => { fromList = false }, 0)
 }
 export const fromTheList = () => fromList
+
+/* (Dec 10) A project's To do, on a computer: what's opened from its list goes beside it, inside the project's window —
+ * the same as Today, in its own place (Today's stays as it is behind the project). Opened from anywhere else in the
+ * project (its top, its other tabs): over it, as always */
+let inHost: HTMLElement | null = null
+const inSubs = new Set<() => void>()
+export function setInsideHost(el: HTMLElement | null) {
+  if (inHost === el) return
+  inHost = el
+  inSubs.forEach((f) => f())
+}
+export const insideHost = () => inHost
+export function useInsideHost(): HTMLElement | null {
+  return React.useSyncExternalStore((f) => { inSubs.add(f); return () => { inSubs.delete(f) } }, () => inHost, () => null)
+}
+/* a click on the project's To do list: what it opens goes beside it (set while the click runs) */
+let fromInside = false
+export function touchedInside() {
+  fromInside = true
+  setTimeout(() => { fromInside = false }, 0)
+}
+export const fromTheInside = () => fromInside
 /** how many windows are over the page — one beside its list is part of the page, not over it (the pop-ups that wait
  *  for no window to be open, the update that waits for a quiet moment, go by this) */
 export const windowsOver = (modals: readonly object[]) => (modals as { dock?: boolean }[]).filter((m) => !m.dock).length
