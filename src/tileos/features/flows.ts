@@ -56,6 +56,10 @@ export function runTaskAction(t: Task) {
   /* a custom stone curb to measure: its room's finish, where the measurements go in */
   if (kind.startsWith('curb:')) return s.open({ t: 'roomfinish', jobId: t.jobId, room: kind.slice(5) })
   if (kind.startsWith('pay:')) { const [, crew, week] = kind.split(':'); return s.open({ t: 'pay', crew, week }) }
+  /* (Dec 10) over the installer budget: his PO, where the meter is */
+  if (kind.startsWith('budget:')) { const jid = kind.slice(7); const p = [...s.ipos].reverse().find((x) => x.jobId === jid && (x.status === 'Sent' || x.status === 'Accepted')); return p ? s.open({ t: 'ipo', id: p.id }) : s.open({ t: 'job', id: jid, tab: 'billing' }) }
+  /* (Dec 10) an installer's paper runs out: put the new one on file */
+  if (kind.startsWith('subpaper:')) { const [, crew, k] = kind.split(':'); return s.open({ t: 'subpaper', crew, kind: k }) }
   if (kind === 'crewreport') return s.open({ t: 'crewreport', taskId: t.id })
   if (kind === 'upcoming') return s.open({ t: 'readytobook' })
   if (kind.startsWith('ipoaccept:')) return acceptIPO(kind.slice(10), t.id)

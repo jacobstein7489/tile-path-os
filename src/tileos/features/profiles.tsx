@@ -23,6 +23,7 @@ import { TODAY } from '@/tileos/lib/today'
 import { useQb } from './qbsync'
 import { LABOR_LINE } from './poratio'
 import { reachLines, ReachRows } from './reach'
+import { PapersList, papersWord, paperRows } from './subpapers'
 
 const PRICING = ['request', 'estimating', 'proposal', 'followup']
 const shortDate = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -414,7 +415,8 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
         { label: 'Working now', value: now ? s.jobs[now.jobId]?.name : 'Free', sub: now ? `${now.label} · till ${shortDate(now.end)}` : free?.iso === TODAY ? 'Ready for a job' : '', tab: 'schedule' },
         { label: 'Last week’s pay', value: fmtMoney(last ? last.calc.total : 0), sub: last ? PAY_STATE[last.state].label : 'No work last week', tone: last?.state === 'check' ? 'bad' : undefined, tab: 'pay' },
         { label: 'Installer POs', value: ipos.length, sub: openPOs.length ? `${openPOs.length} waiting for him` : `${fmtMoney(ipos.reduce((n, p) => n + poTotal(p), 0))} in all`, tone: openPOs.length ? 'warn' : undefined, tab: 'pos' },
-        { label: 'Paperwork', value: '2 missing', sub: 'Insurance · W-9', tone: 'warn', tab: 'papers' },
+        /* (Dec 10) his papers on file — what needs something first */
+        (() => { const w = papersWord(s, id); const n = paperRows(s, id).filter((r) => r.st.key !== 'ok').length; return { label: 'Paperwork', value: w.tone ? (n === 1 ? '1 to get' : `${n} to get`) : 'All on file', sub: w.tone ? w.text : 'Insurance · comp · W-9', tone: w.tone, tab: 'papers' } })(),
       ]}
       tabs={[
         { key: 'overview', label: 'Now' },
@@ -505,19 +507,7 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
         />
       )}
       {tab === 'prices' && <CrewPrices crew={id} canEdit={['owner', 'pm', 'office'].includes(s.role)} />}
-      {tab === 'papers' && (
-        <div className="flex flex-col gap-3">
-          {[{ name: 'Insurance certificate', sub: 'General liability · we’re listed as additional insured' }, { name: 'W-9', sub: 'For the 1099 at year end' }, { name: 'Workers’ comp', sub: 'Or a signed exemption' }].map((d, i) => (
-            <div key={d.name} className="flex items-center gap-4 rounded-xl border border-line px-4 py-3">
-              <span className={cn('inline-flex h-10 w-10 items-center justify-center rounded-xl', i < 2 ? 'bg-warn-50 text-warn-700' : 'bg-ok-50 text-ok-700')}>{i < 2 ? <ShieldCheck className="h-5 w-5" /> : <Check className="h-5 w-5" />}</span>
-              <Two title={d.name} sub={d.sub} />
-              {i < 2 ? (
-                <span className="ml-auto flex items-center gap-3"><Status tone="warn">Not on file</Status><Button size="sm" onClick={() => toast.success(`Asked ${PEOPLE[id].short} for the ${d.name.toLowerCase()}. It comes back here when he sends it`)}>Ask for it</Button></span>
-              ) : <span className="ml-auto"><Status tone="ok">On file · Jan 2026</Status></span>}
-            </div>
-          ))}
-        </div>
-      )}
+      {tab === 'papers' && <PapersList crew={id} canEdit={['owner', 'pm', 'office', 'accounting'].includes(s.role)} />}
     </Profile>
   )
 }

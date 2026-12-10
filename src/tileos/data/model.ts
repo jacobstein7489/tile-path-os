@@ -243,6 +243,8 @@ export interface Job {
   /** (Dec 9, 22:47) no address yet (new construction): a Google Maps link — and where it is, once known. Directions and
    *  the day's route go right to it */
   pin?: import('@/lib/mappin').Pin
+  /** (Dec 10) the installer's share of the price Accounting was last told about (over the budget): told again only if it climbs higher */
+  budgetSeen?: number
   stage: Stage
   status: Tone
   headline: string

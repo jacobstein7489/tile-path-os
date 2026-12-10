@@ -1,7 +1,7 @@
 /* The directory: clients, designers, subs (our installers), suppliers — and the items we buy and sell.
  * Same page every time: big header, filters on top, one list; every row opens the whole record. */
 import * as React from 'react'
-import { RefreshCw, Plus, X, Upload, Building2, PenTool, HardHat, Truck, Boxes, Hammer, Package, Shapes, FileClock, CircleDollarSign, Hourglass, CalendarCheck, HandCoins, AlarmClock, Archive, MoreHorizontal, ArchiveRestore } from 'lucide-react'
+import { RefreshCw, Plus, X, Upload, Building2, PenTool, HardHat, Truck, Boxes, Hammer, Package, Shapes, FileClock, CircleDollarSign, Hourglass, CalendarCheck, HandCoins, AlarmClock, Archive, MoreHorizontal, ArchiveRestore, ShieldCheck } from 'lucide-react'
 import { toast } from '@/tileos/lib/pop'
 import { useStore } from '@/tileos/store'
 import { Button, Avatar, TextInput, Chip } from '@/tileos/components/ui/core'
@@ -21,6 +21,7 @@ import { MoreReach, cleanReach, reachOk } from './reach'
 import type { Reach } from '@/tileos/data/model'
 import { PhoneInput, EmailInput, isEmail, isPhone } from './reach'
 import { supplierNamed } from './mailout'
+import { papersWord } from './subpapers'
 
 const DONE = ['complete']
 const PRICING = ['request', 'estimating', 'proposal', 'followup']
@@ -247,12 +248,14 @@ export function DesignersPage() {
 export function SubsPage() {
   const s = useStore()
   const [q, setQ] = React.useState('')
-  const [tab, setTab] = React.useState<'all' | 'working' | 'free' | 'pay' | 'off'>('all')
+  const [tab, setTab] = React.useState<'all' | 'working' | 'free' | 'pay' | 'papers' | 'off'>('all')
   const free = crewFree(s)
   const working = (c: PersonKey) => s.bookings.some((b) => b.crew === c && b.start <= TODAY && b.end >= TODAY)
   const freeSoon = (c: PersonKey) => { const f = free.find((y) => y.crew === c); return !!f && f.iso <= addDays(MONDAY, 4) }
   const payOpenFor = (c: PersonKey) => { const r = payRow(s, c, PAY_WEEKS[0]); return !!r && !['approved', 'paid'].includes(r.state) }
-  const inTab = (c: PersonKey) => tab === 'all' || tab === 'off' || (tab === 'working' ? working(c) : tab === 'free' ? freeSoon(c) : payOpenFor(c))
+  /* (Dec 10) his papers need something: one ran out, runs out within a month, or isn't on file */
+  const papersDue = (c: PersonKey) => !!papersWord(s, c).tone
+  const inTab = (c: PersonKey) => tab === 'all' || tab === 'off' || (tab === 'working' ? working(c) : tab === 'free' ? freeSoon(c) : tab === 'papers' ? papersDue(c) : payOpenFor(c))
   const subs = allSubs()
   const live = subs.filter((x) => !isOff(s, 'crew', x.crew))
   const offList = subs.filter((x) => isOff(s, 'crew', x.crew))
@@ -276,6 +279,7 @@ export function SubsPage() {
             { key: 'working', label: 'Working now', count: live.filter((x) => working(x.crew as PersonKey)).length, icon: <Hammer />, color: 'green', on: tab === 'working', onClick: pick('working') },
             { key: 'free', label: 'Free this week', count: live.filter((x) => freeSoon(x.crew as PersonKey)).length, icon: <CalendarCheck />, color: 'blue', on: tab === 'free', onClick: pick('free') },
             { key: 'pay', label: 'Pay to approve', count: live.filter((x) => payOpenFor(x.crew as PersonKey)).length, icon: <HandCoins />, color: 'amber', on: tab === 'pay', onClick: pick('pay') },
+            { key: 'papers', label: 'Papers to get', count: live.filter((x) => papersDue(x.crew as PersonKey)).length, icon: <ShieldCheck />, color: 'rose', on: tab === 'papers', onClick: pick('papers') },
             offBubble(offList.length, tab === 'off', pick('off')),
           ]}
         />
@@ -283,7 +287,7 @@ export function SubsPage() {
       }
       toolbar={
         <>
-          <span className="bar-title mr-2 text-[0.9375rem] font-semibold text-ink">{{ all: 'All installers', working: 'Working now', free: 'Free this week', pay: 'Pay to approve', off: 'Inactive installers' }[tab]} <span className="ml-1 text-[0.8125rem] font-semibold text-faint">{list.length}</span></span>
+          <span className="bar-title mr-2 text-[0.9375rem] font-semibold text-ink">{{ all: 'All installers', working: 'Working now', free: 'Free this week', pay: 'Pay to approve', papers: 'Papers to get', off: 'Inactive installers' }[tab]} <span className="ml-1 text-[0.8125rem] font-semibold text-faint">{list.length}</span></span>
           <ToolbarSearch value={q} onChange={setQ} placeholder="Search installers" />
         </>
       }
@@ -296,6 +300,7 @@ export function SubsPage() {
             <Th w="7.5rem" className="max-lg:hidden" sort={th('free', 'date')}>Free from</Th>
             <Th w="10.5rem" className="max-md:hidden" sort={th('pos', 'num')}>Installer POs</Th>
             <Th w="13rem" className="max-xl:hidden" sort={th('pay', 'num')}>Last week’s pay</Th>
+            <Th w="13.5rem" className="max-lg:hidden">Papers</Th>
             <Th w="3.25rem" />
           </tr>
         </thead>
@@ -321,11 +326,13 @@ export function SubsPage() {
                 <Td className="text-[0.875rem] max-lg:hidden">{f.iso === TODAY ? 'Now' : new Date(f.iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</Td>
                 <Td className="text-[0.875rem] max-md:hidden">{ipos.length ? `${ipos.length} PO${ipos.length > 1 ? 's' : ''}${open ? ` · ${open} open` : ''}` : <span className="text-faint">None</span>}</Td>
                 <Td className="max-xl:hidden">{(() => { const r = payRow(s, crew, PAY_WEEKS[0]); return r ? <span className="inline-flex items-center gap-2 text-[0.875rem]"><span className="font-semibold tnum text-ink">{fmtMoney(r.calc.total)}</span><Status tone={PAY_STATE[r.state].tone}>{r.state === 'check' ? 'Check bill' : r.state === 'ready' ? 'To approve' : PAY_STATE[r.state].label}</Status></span> : <span className="text-[0.875rem] text-faint"></span> })()}</Td>
+                {/* (Dec 10) his papers: what needs something first — red when one ran out */}
+                <Td className="max-lg:hidden">{(() => { const w = papersWord(s, crew); return <span className={cn('text-[0.875rem]', w.tone === 'bad' ? 'font-medium text-bad-600' : w.tone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-sub-papers-word={w.tone || 'ok'}>{w.text}</span> })()}</Td>
                 <Td><ActiveMenu kind="crew" id={crew} name={PEOPLE[crew].name} /></Td>
               </Tr>
             )
           })}
-          {!list.length && <EmptyRow colSpan={6} title={tab === 'off' ? 'No inactive installers' : 'No installers match'} />}
+          {!list.length && <EmptyRow colSpan={7} title={tab === 'off' ? 'No inactive installers' : tab === 'papers' ? 'Everyone’s papers are on file' : 'No installers match'} />}
         </tbody>
       </Table>
     </Page>

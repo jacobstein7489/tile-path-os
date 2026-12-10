@@ -46,6 +46,7 @@ import { QbRatesModal } from '@/tileos/features/qbratesui'
 import { NotifyModal } from '@/tileos/features/notify'
 import { PushOpener } from '@/tileos/features/pushopen'
 import { NewTilePOModal, PartCameModal } from '@/tileos/features/tilepo'
+import { SubPaperModal } from '@/tileos/features/subpapers'
 import { JobPage } from '@/tileos/features/job/workspace'
 import { SurfaceModal, TileModal } from '@/tileos/features/job/scope-tab'
 import { ProjectWindow, RoomModal, ScopeDocModal, FilesModal, HistoryModal, WhatsOpenModal, ScopeWinModal, OrdersWinModal, MoneyWinModal } from '@/tileos/features/job/project-window'
@@ -194,6 +195,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'sub': return <InstallerProfile id={m.id} level={level} />
     case 'supplier': return <SupplierProfile id={m.id} level={level} />
     case 'supplierform': return <SupplierFormModal name={m.name} level={level} />
+    case 'subpaper': return <SubPaperModal crew={m.crew} kind={m.kind} level={level} />
     case 'designerform': return <DesignerFormModal id={m.id} level={level} />
     case 'installerform': return <InstallerFormModal id={m.id} level={level} />
     case 'contact': return <ContactModal clientId={m.clientId} index={m.index} level={level} />
@@ -329,6 +331,8 @@ export default function App() {
   React.useEffect(() => { void import('@/tileos/features/flows').then((m) => m.watchLinkTicks()).catch(() => { /* the next open */ }) }, [])
   /* (Dec 8) a project whose installer was picked while its crew still said the one before: put right, once */
   React.useEffect(() => { const t = setTimeout(() => { void import('@/tileos/features/flows2').then((m) => { m.fixInstallers(); m.watchSpots() }).catch(() => { /* the next open */ }) }, 3000); return () => clearTimeout(t) }, [])
+  /* (Dec 10) a project over the installer budget: Accounting hears, once for each share */
+  React.useEffect(() => { void import('@/tileos/features/budget').then((m) => m.watchBudget()).catch(() => { /* the next open */ }) }, [])
   const role = useStore((s) => s.role)
   const route = useStore((s) => s.route)
   const away = useStore((s) => awayFromMe(s))

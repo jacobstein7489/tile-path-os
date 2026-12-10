@@ -19,6 +19,9 @@ export function designerOf(designers: Designer[], job?: { clientId: string; desi
 }
 
 export interface SubInfo { crew: string; trade: string; region?: string }
+/** (Dec 10) one of an installer's papers on file — his insurance certificate, workers' comp, W-9, or another one named
+ *  on his page: the day it runs out, its file (features/subpapers) */
+export interface SubPaper { kind: string; /** a paper of our own naming ("Lead-safe certificate") */ name?: string; /** the day it runs out (ISO) — none: it doesn't (a W-9) */ expires?: string; /** its file, kept with the company's files */ fileId?: string; /** put on file: when, by whom */ on: string; by: string }
 export const SUBS0: SubInfo[] = [
   { crew: 'walter', trade: 'Tile installation' },
   { crew: 'leo', trade: 'Tile installation' },

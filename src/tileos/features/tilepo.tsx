@@ -21,7 +21,7 @@ import { paperQty } from './steps'
 import { sellsTile } from '@/tileos/data/directory'
 import { mailLive, poWords, poMail, supplierEmails, orderCc, orderPeople } from './mailout'
 import { FormHead, FormRow, ProjectField, DAY_OPTIONS, byDay } from './formkit'
-import { md } from '@/tileos/lib/today'
+import { keptLabel } from '@/tileos/lib/today'
 import { WhyPick, whyOk, whyWords, ordersBefore, type Why } from './orderwhy'
 
 /** the tile POs on a project that are still open — for one tile, when a tag is given */
@@ -215,7 +215,7 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
     if (!job || !picked.length || !comes) return
     const list = groups()
     list.forEach(([st, ls], i) => {
-      createTilePO(job, { supplier: st, paidBy, storeRef: !each ? ref : undefined, neededBy: md(comes), more, shortId, outside: true, lines: ls.map((l) => ({ tag: l.tag, name: l.name, n: l.n, unit: l.unit, ...(pays === 'us' ? { price: l.price } : {}) })), quiet: i < list.length - 1, says: list.length > 1 ? `${list.length} orders logged · ${list.map(([x]) => x).join(' and ')}` : undefined })
+      createTilePO(job, { supplier: st, paidBy, storeRef: !each ? ref : undefined, neededBy: keptLabel(comes), more, shortId, outside: true, lines: ls.map((l) => ({ tag: l.tag, name: l.name, n: l.n, unit: l.unit, ...(pays === 'us' ? { price: l.price } : {}) })), quiet: i < list.length - 1, says: list.length > 1 ? `${list.length} orders logged · ${list.map(([x]) => x).join(' and ')}` : undefined })
     })
   }
   return (
