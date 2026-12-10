@@ -383,6 +383,18 @@ export const TODAY_SORT: SortCol[] = [{ k: 'project', label: 'Project' }, { k: '
 const CELL_BTN = '-mx-2 inline-flex max-w-[calc(100%+1rem)] min-w-0 items-center gap-1.5 rounded-md px-2 py-1 transition hover:bg-wash-2 focus-visible:bg-wash-2 focus-visible:outline-none'
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 /** (Dec 9) do these words say that place already ("Send the 114 Park Place deposit invoice" says 114 Park Place) */
+/** (Dec 9, 19:44) a line's words without its project's name, when it says it ("Send the 114 Park Place deposit invoice"
+ *  → "Send the deposit invoice") — the project has its own column. Nothing when that would leave it broken ("Follow up
+ *  on …") */
+export function dropPlace(words: string, place: string): string | null {
+  const p = place.trim()
+  if (p.length < 4) return null
+  const re = new RegExp(`\\s*(?:[—·-]\\s*)?(?<![\\w])${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:'s|’s)?(?![\\w])\\s*`, 'i')
+  if (!re.test(words)) return null
+  let out = words.replace(re, ' ').replace(/\s+/g, ' ').trim().replace(/^[·—-]\s*/, '').replace(/\s*[·—-]$/, '').trim()
+  if (!out || out.split(' ').length < 2 || /\b(on|at|for|to|with|from|of|in|by|the|a)\s*(?:[·—-]|$)/i.test(out)) return null
+  return out.charAt(0).toUpperCase() + out.slice(1)
+}
 export function sayIn(words: string, place: string): boolean {
   const n = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `
   const p = n(place).trim()
@@ -491,6 +503,9 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   const where = project || ''
   /* (Nov 27) a list not grouped by project: every line says its project (small, under its words). (Dec 9) Not when its
      words say it already — the fewer words the better */
+  /* (Dec 9, 19:44) Today's own list: its project out of its words, into its column — shorter, straight */
+  const cutTitle = board && typeof title === 'string' && !!where && !company ? dropPlace(title, where) : null
+  if (cutTitle) title = cutTitle
   const saidAlready = typeof title === 'string' && !!where && sayIn(title, where)
   const ownWhere = !!where && !company && (flat || where !== card?.label) && !saidAlready
   /* the star is yours: on your own list only — not on someone else's you're looking at */
@@ -575,7 +590,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         {...(card && !card.first ? { 'data-same-project': '' } : {})}
         /* (Dec 9, 13:54) every line one line, the same height — never one line here and two there: where it is follows its
            words in gray, and a long one fades out at the end (its window has it all) */
-        className={cn('group/row relative grid min-h-12 grid-cols-[minmax(0,54%)_minmax(0,1fr)_auto] items-center gap-x-2.5 px-4 py-2.5 transition-colors focus-visible:outline-none max-sm:px-3.5 max-sm:py-[0.8125rem]', LINE_COLS, '@2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid min-h-12 grid-cols-[minmax(0,57%)_minmax(0,1fr)_auto] items-center gap-x-2.5 px-4 py-2.5 transition-colors focus-visible:outline-none max-sm:px-3.5 max-sm:py-[0.8125rem]', LINE_COLS, '@2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* (Dec 9, 13:23) the hairline between two lines starts where the words do (the first in a box has none) */}
         <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />
@@ -586,7 +601,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
           {dot}
           {/* (Dec 7) done: a line through it, so it reads as done at a glance. (Dec 9, 13:54) One line: its words, then
               where it is and what's new in gray (narrow: a phone) — the whole line opens the to-do */}
-          <div className={cn('text-[1rem] leading-[1.4] max-sm:text-[0.96875rem] @2xl:text-[0.96875rem]', leadRow ? 'grid grid-cols-[7.25rem_minmax(0,1fr)] items-center gap-x-2.5 @2xl:block @2xl:overflow-hidden @2xl:whitespace-nowrap @2xl:[mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)]' : cn('overflow-hidden whitespace-nowrap', FADE), done ? 'text-muted' : 'text-ink')} data-row-line>
+          <div className={cn('text-[1rem] leading-[1.4] max-sm:text-[0.9375rem] @2xl:text-[0.96875rem]', leadRow ? 'grid grid-cols-[7.25rem_minmax(0,1fr)] items-center gap-x-2.5 @2xl:block @2xl:overflow-hidden @2xl:whitespace-nowrap @2xl:[mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)]' : cn('overflow-hidden whitespace-nowrap', FADE), done ? 'text-muted' : 'text-ink')} data-row-line>
             {/* narrow: who, in their column */}
             {leadRow && <span className={cn('min-w-0 overflow-hidden whitespace-nowrap font-semibold text-ink @2xl:hidden', FADE)} data-row-lead-narrow>{leadNarrow}</span>}
             <span className={cn(leadRow && cn('min-w-0 overflow-hidden whitespace-nowrap @2xl:inline @2xl:overflow-visible @2xl:[mask-image:none]', FADE))}>
@@ -601,7 +616,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         </div>
         {/* narrow (a phone): where it is and what's new, in gray, in their own column — straight down every line */}
         {whereCell && (
-          <div className="min-w-0 overflow-hidden whitespace-nowrap text-[0.84375rem] leading-[1.6] text-muted [mask-image:linear-gradient(90deg,#000_calc(100%-1.25rem),transparent)] @2xl:hidden" data-row-where>
+          <div className="min-w-0 overflow-hidden whitespace-nowrap text-[0.8125rem] leading-[1.65] text-muted [mask-image:linear-gradient(90deg,#000_calc(100%-1rem),transparent)] @2xl:hidden" data-row-where>
             {ownWhere && <span data-row-where-words>{where}</span>}
             {latestEl && <>{ownWhere && <span className="text-faint" aria-hidden> · </span>}{latestEl}</>}
           </div>

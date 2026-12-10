@@ -5,8 +5,9 @@ import * as React from 'react'
 import { useStore } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 
-/** long enough to need one: more than fits on a phone's line (beside its icon and its time) */
-export const LONG = 24
+/** long enough to need one: more than fits on a phone's line beside its project (Dec 9, 19:44: shorter — one thing,
+ *  a few words, the line never cut) */
+export const LONG = 22
 const tried = new Set<string>()
 /** without the AI: its first sentence or clause, if that's short enough and says something (two words at least) —
  *  else nothing (the line wraps). "Yakov, please call the plumber": who it's for isn't the to-do — "Call the plumber" */
@@ -22,7 +23,7 @@ export function shortFrom(title: string): string | undefined {
 async function aiShort(title: string): Promise<string | undefined> {
   const ai = (REAL as any).ai as undefined | ((p: string, pages: Blob[], signal?: AbortSignal, o?: { fast?: boolean }) => Promise<string>)
   if (!ai) return undefined
-  const prompt = `A to-do on a tile installation company's list. Write it in 2 to 5 words, as a short line on a phone. Keep names, numbers and tile codes. Start with the verb when there is one. Answer with the short line only, no quotes, no period.\n\nTo-do: ${title}`
+  const prompt = `A to-do on a tile installation company's list. Write it in 2 to 4 words, as a short line on a phone. Keep names, numbers and tile codes. Start with the verb when there is one. Answer with the short line only, no quotes, no period.\n\nTo-do: ${title}`
   const out = (await ai(prompt, [], undefined, { fast: true })).trim().replace(/^["“']|["”'.]$/g, '').split('\n')[0].trim()
   return out && out.length <= 40 && out.length < title.length ? out : undefined
 }
