@@ -6,7 +6,8 @@
 import * as React from 'react'
 import * as PO from '@radix-ui/react-popover'
 import { flushSync } from 'react-dom'
-import { Building2, Camera, Check, ChevronDown, ChevronRight, Search, UserPlus, X } from 'lucide-react'
+import { Building2, Camera, Check, ChevronDown, ChevronRight, Play, Search, UserPlus, X } from 'lucide-react'
+import { useFileUrl } from '@/tileos/lib/dropfiles'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar, WIN_TITLE } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -372,6 +373,34 @@ export function WhoWhen({ who, onWho, when, onWhen, whoLabel = 'Who', whenLabel 
 /** (Nov 27) the button beside a form's main one (Add photo, Urgent): the same on every form */
 export const SIDE_BTN = 'inline-flex h-9 items-center gap-2 rounded-[0.5625rem] border border-[#d9d3c9] bg-white px-3.5 text-[0.84375rem] font-semibold text-ink-2 shadow-xs transition hover:border-[#c9c2b7] hover:bg-wash hover:text-ink [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0'
 /** a photo or two with it — the same button on every form ("Add photo"; videos too where they fit) */
+/** (Dec 10) the pictures picked for something not made yet (a to-do, a touch-up): small, each with its ✕ to take it off —
+ *  so you see what's going on it */
+export function PickedThumbs({ files, onRemove, size = 44, className }: { files: File[]; onRemove: (i: number) => void; size?: number; className?: string }) {
+  if (!files.length) return null
+  return (
+    <div className={cn('flex flex-wrap items-center gap-1.5', className)} data-picked-thumbs={files.length}>
+      {files.map((f, i) => <PickedThumb key={i + f.name + f.size} f={f} size={size} onRemove={() => onRemove(i)} />)}
+    </div>
+  )
+}
+function PickedThumb({ f, size, onRemove }: { f: File; size: number; onRemove: () => void }) {
+  const url = useFileUrl(f)
+  return (
+    <span className="relative inline-flex shrink-0 overflow-hidden rounded-lg border border-line-2 bg-wash-2" style={{ width: size, height: size }} title={f.name} data-picked-thumb>
+      {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center bg-ink text-white">{/^video\//.test(f.type) ? <Play className="h-4 w-4" /> : <Camera className="h-4 w-4" />}</span>}
+      <button type="button" onClick={onRemove} aria-label={`Take off ${f.name}`} className="absolute right-0.5 top-0.5 inline-flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded-full bg-black/55 text-white transition hover:bg-black/75" data-picked-remove><X className="h-3 w-3" strokeWidth={2.5} /></button>
+    </span>
+  )
+}
+/** (Dec 10) over a place while a picture is dragged onto it: "Drop it here" — the place shows it takes it */
+export function DropHint({ on, words = 'Drop the pictures here', className }: { on: boolean; words?: string; className?: string }) {
+  if (!on) return null
+  return (
+    <div className={cn('pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-brand-400 bg-brand-50/85 text-[0.9375rem] font-semibold text-brand-700', className)} data-drop-hint>
+      <span className="inline-flex items-center gap-2"><Camera className="h-5 w-5" />{words}</span>
+    </div>
+  )
+}
 export function PhotoButton({ photos, onAdd, label = 'Add photo', video }: { photos: File[]; onAdd: (f: File[]) => void; label?: string; /** a video is fine too */ video?: boolean; /** (gone: one size everywhere) */ big?: boolean }) {
   const ref = React.useRef<HTMLInputElement>(null)
   return (

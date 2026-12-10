@@ -333,6 +333,9 @@ export default function App() {
   React.useEffect(() => { const t = setTimeout(() => { void import('@/tileos/features/flows2').then((m) => { m.fixInstallers(); m.watchSpots() }).catch(() => { /* the next open */ }) }, 3000); return () => clearTimeout(t) }, [])
   /* (Dec 10) a project over the installer budget: Accounting hears, once for each share */
   React.useEffect(() => { void import('@/tileos/features/budget').then((m) => m.watchBudget()).catch(() => { /* the next open */ }) }, [])
+  /* (Dec 10) a project at its touch-ups has one list: a to-do that's work on it goes on the touch-ups. And a picture
+     dropped where it isn't taken never opens over the app */
+  React.useEffect(() => { void import('@/tileos/features/touchfold').then((m) => m.watchTouchFold()).catch(() => { /* the next open */ }); void import('@/tileos/lib/dropfiles').then((m) => m.guardDrops()).catch(() => { /* fine */ }) }, [])
   const role = useStore((s) => s.role)
   const route = useStore((s) => s.route)
   const away = useStore((s) => awayFromMe(s))

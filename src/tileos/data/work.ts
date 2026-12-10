@@ -17,6 +17,8 @@ export interface Task {
   /** its short name for a list line ("Chase the thinset") — made from the words by itself; the whole words are in its window */
   short?: string
   detail?: string
+  /** (Dec 10) its photos and videos (kept with the project's files) — added in its form, its window, dragged or pasted */
+  media?: string[]
   /** who asked for it (a request from the site): they hear when it's on the way and when it's dropped off */
   by?: PersonKey
   /** something needed on site: what, and where the trip is — asked, on the way (dropped off = done) */

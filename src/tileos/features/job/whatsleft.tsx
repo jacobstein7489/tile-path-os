@@ -6,7 +6,7 @@
  *   What can't start yet, and what's done, aren't on it — just what's left.
  * Tap a line: that one thing in its own window — done there, it closes by itself; it never jumps to another step. */
 import * as React from 'react'
-import { Plus, TriangleAlert, UserRound } from 'lucide-react'
+import { Camera, Play, Plus, TriangleAlert, UserRound } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
 import { Filter } from '@/tileos/components/ui/page'
@@ -21,6 +21,12 @@ import { firstName } from './kit'
 import { installerOf } from '../upcoming'
 import { tagOfTask, TOUCH_WORDS } from '../todokinds'
 import { touchNext, touchWindow } from '../touchnext'
+import { atTouchups } from '../touchfold'
+import { addMedia } from '../touchups'
+import { useDrop } from '@/tileos/lib/dropfiles'
+import { showFile } from '@/tileos/lib/files'
+import type { PunchItem } from '@/tileos/data/work'
+import type { FileRec } from '@/tileos/data/jobs'
 
 export type LeftRow = {
   key: string
@@ -201,15 +207,80 @@ export function WhatsLeft({ job }: { job: Job }) {
         )}
       </header>
       <div data-left-rows>
-        {shown.map((r) => <LeftLine key={r.key} r={r} grouped={who !== 'all' || lead.includes(r)} on={beside && picked === r.key} onPick={() => setPicked(r.key)} />)}
+        {shown.map((r) => r.key === 'touchups'
+          ? <TouchBlock key={r.key} r={r} job={job} on={beside && picked === r.key} onPick={() => setPicked(r.key)} />
+          : <LeftLine key={r.key} r={r} grouped={who !== 'all' || lead.includes(r)} on={beside && picked === r.key} onPick={() => setPicked(r.key)} />)}
         {!shown.length && <div className="border-t border-line-2 px-5 py-6 text-center text-[0.9375rem] text-muted max-sm:px-4" data-left-none>{rows.length ? 'Nothing of theirs here.' : 'Nothing left to do right now.'}</div>}
-        {canAdd && (
+        {/* (Dec 10) at its touch-ups: one list — what's added is a touch-up (anything else: the other button) */}
+        {canAdd && atTouchups(job) ? (
+          <div className="flex min-h-[3rem] items-stretch border-t border-line" data-left-add-row>
+            <button type="button" onClick={() => s.open({ t: 'punchnew', jobId: job.id })} className="flex min-w-0 flex-1 items-center gap-3.5 px-4 text-left text-[0.9375rem] font-medium text-brand-700 transition hover:bg-brand-50/50 max-sm:px-3.5" data-left-add="touchups">
+              <span className="inline-flex h-[1.375rem] w-[1.375rem] items-center justify-center"><Plus className="h-4 w-4" /></span><span className="min-w-0">Add touch-ups</span>
+            </button>
+            <button type="button" onClick={() => s.open({ t: 'new', jobId: job.id })} className="shrink-0 px-5 text-[0.875rem] font-medium text-muted transition hover:bg-wash hover:text-ink max-sm:px-4" data-left-add-other>Something else</button>
+          </div>
+        ) : canAdd && (
           <button type="button" onClick={() => s.open({ t: 'new', jobId: job.id })} className="flex min-h-[3rem] w-full items-center gap-3.5 border-t border-line px-4 text-left text-[0.9375rem] font-medium text-brand-700 transition hover:bg-brand-50/50 max-sm:px-3.5" data-left-add>
             <span className="inline-flex h-[1.375rem] w-[1.375rem] items-center justify-center"><Plus className="h-4 w-4" /></span><span className="min-w-0">Add<span className="font-normal text-muted max-sm:hidden"> · a to do, touch-ups, a meeting, a problem, something for the GC</span></span>
           </button>
         )}
       </div>
     </section>
+  )
+}
+
+/** (Dec 10, Jacob: "don't just write Book the return visit · 2 touch-ups — show the picture so I can right away see: we
+ *  have this, we have this") the touch-ups on a project's To do: their next step on top (bold) and its day, then each
+ *  one still open under it — its picture first (tap: big; none yet: tap the square to add one, or drop one on it), its
+ *  words. Tap anywhere else: their window (beside the list on a computer) */
+function TouchBlock({ r, job, on, onPick }: { r: LeftRow; job: Job; on?: boolean; onPick?: () => void }) {
+  const s = useStore()
+  const tn = touchNext(s, job)
+  const items = s.punch.filter((p) => p.jobId === job.id && p.status !== 'verified').sort((a, b) => Number(a.status === 'verify') - Number(b.status === 'verify'))
+  /* the step alone — the touch-ups are right under it, so no "· 2 touch-ups" */
+  const head = !tn ? r.what : tn.step === 'fix' ? `Touch-ups · ${tn.what}` : tn.step === 'check' ? tn.what : tn.button
+  const when = r.when && !/^since\b/i.test(r.when) ? r.when.replace(/^Was due /, '') : ''
+  const go = () => { onPick?.(); r.open() }
+  return (
+    <div role="button" tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go() }}
+      className={cn('relative w-full min-w-0 cursor-pointer border-t border-line-2 text-left transition row-hover focus-visible:outline-none', on && '!bg-brand-50 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-[3px] before:bg-brand-600')}
+      data-left-row={r.key} data-left-on={on ? '' : undefined} data-tone={r.tone} data-who={r.who} data-kind={r.kind} data-left-touch>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-5 pb-2 pt-3 max-sm:px-4">
+        <span className={cn('min-w-0 break-words text-[0.9375rem] leading-[1.4] text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{head}</span>
+        {when && <span className={cn('whitespace-nowrap text-[0.875rem] tnum max-sm:text-[0.8125rem]', r.late ? 'font-medium text-bad-600' : 'text-muted')} data-left-when-phone>{when}</span>}
+      </div>
+      {items.length > 0 && <div className="flex flex-col gap-1.5 px-5 pb-3 max-sm:px-4" data-left-touchups={items.length}>{items.map((p) => <TouchMini key={p.id} p={p} />)}</div>}
+    </div>
+  )
+}
+/** one touch-up under its line: its picture (more than one: how many, in its corner) — or a square to add one — and its
+ *  words; fixed ones say so. A picture dropped on it: on it */
+function TouchMini({ p }: { p: PunchItem }) {
+  const s = useStore()
+  const pick = React.useRef<HTMLInputElement>(null)
+  const media = (p.media || []).map((id) => s.files.find((f) => f.id === id)).filter(Boolean) as FileRec[]
+  const first = media[0]
+  const canAdd = !['client', 'accounting', 'crew'].includes(s.role)
+  const drop = useDrop((f) => void addMedia(p, f), { off: !canAdd })
+  const where = p.where && p.where !== 'To place' ? p.where : ''
+  const video = (f: FileRec) => /^video\//.test(f.type) || /\.(mov|mp4|m4v|webm|3gp)$/i.test(f.name)
+  return (
+    <div className={cn('flex min-w-0 items-center gap-3 rounded-lg', drop.over && 'bg-brand-50 ring-2 ring-brand-400')} {...drop.props} data-left-touchup={p.id}>
+      {first ? (
+        <button type="button" onClick={(e) => { e.stopPropagation(); void showFile(first, media, { cap: p.text, room: where || undefined }) }} aria-label={`See the picture of ${p.text}`} className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-line-2 bg-wash-2" data-left-touch-pic={first.id}>
+          {first.thumb ? <img src={first.thumb} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center bg-ink text-white">{video(first) ? <Play className="h-4 w-4" /> : <Camera className="h-4 w-4" />}</span>}
+          {video(first) && first.thumb && <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white"><Play className="h-4 w-4" /></span>}
+          {media.length > 1 && <span className="absolute bottom-0.5 right-0.5 rounded bg-black/60 px-1 text-[0.6875rem] font-semibold leading-4 text-white tnum" data-left-touch-more>{media.length}</span>}
+        </button>
+      ) : canAdd ? (
+        <>
+          <input ref={pick} type="file" accept="image/*,video/*" multiple className="hidden" aria-label={`Pictures of ${p.text}`} onClick={(e) => e.stopPropagation()} onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; if (l.length) void addMedia(p, l) }} />
+          <button type="button" onClick={(e) => { e.stopPropagation(); pick.current?.click() }} aria-label={`Add a picture of ${p.text}`} title="Add a picture" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#cfc8bc] text-faint transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700" data-left-touch-add><Camera className="h-4 w-4" /></button>
+        </>
+      ) : <span className="h-11 w-11 shrink-0 rounded-lg bg-wash-2" aria-hidden />}
+      <span className="min-w-0 flex-1 break-words text-[0.875rem] leading-snug text-ink-2" data-left-touch-words>{p.text}{where && <span className="text-muted"> · {where}</span>}</span>
+      {p.status === 'verify' && <span className="shrink-0 text-[0.8125rem] font-medium text-brand-700">Fixed · to check</span>}
+    </div>
   )
 }
 

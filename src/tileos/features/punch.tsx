@@ -10,7 +10,8 @@ import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, type PersonKey } from '@/tileos/data/model'
 import { isOff } from './active'
 import { keepFiles } from '@/tileos/lib/files'
-import { FormHead, FormRow, FormDetails, PILL, ProjectField } from './formkit'
+import { FormHead, FormRow, FormDetails, PILL, ProjectField, PickedThumbs, DropHint } from './formkit'
+import { useDrop } from '@/tileos/lib/dropfiles'
 import { installerOf } from './upcoming'
 import { fieldPeople } from './steps-ui'
 
@@ -97,6 +98,26 @@ export function putTouchups(st: Store, jobId: string, items: TouchItem[], ids: s
 }
 
 type Line = { id: number; text: string; files: File[] }
+/** one line of the form: its number, its words, its pictures under them (each with its ✕), the camera to add some —
+ *  a picture dropped on it, or pasted while typing it, goes on it */
+function PunchRow({ n, files, onFiles, onDropFile, onRemove, children }: { n: number; files: File[]; onFiles: (f: File[]) => void; onDropFile: (i: number) => void; onRemove?: () => void; children: React.ReactNode }) {
+  const drop = useDrop(onFiles, { paste: true })
+  return (
+    <div role="listitem" className={cn('relative flex items-start gap-2 border-t border-line-2 py-1.5 pl-3 pr-2 first:border-t-0', drop.over && 'bg-brand-50 ring-2 ring-inset ring-brand-400')} {...drop.props} data-punch-row={n}>
+      <span className="w-5 shrink-0 pt-2.5 text-center text-[0.78125rem] font-semibold tnum text-faint">{n}</span>
+      <div className="min-w-0 flex-1">
+        {children}
+        <PickedThumbs files={files} onRemove={onDropFile} size={40} className="pb-1.5 pt-0.5" />
+      </div>
+      <label className={cn('mt-0.5 inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition', files.length ? 'bg-brand-50 text-brand-600' : 'text-muted hover:bg-wash-2 hover:text-ink')} title="Add photos or a video">
+        <Camera className="h-4 w-4" />
+        {/* (Dec 10) no capture: a phone asks camera or the photos already on it */}
+        <input type="file" accept="image/*,video/*" multiple className="sr-only" aria-label={`Photos for touch-up ${n}`} onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; onFiles(l) }} />
+      </label>
+      {onRemove && <button type="button" aria-label={`Take off touch-up ${n}`} onClick={onRemove} className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-faint hover:bg-wash-2 hover:text-ink"><X className="h-4 w-4" /></button>}
+    </div>
+  )
+}
 export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; /** more for a list that's already there: they join it (its to-do, its window) — not a second list */ into?: string; level: number }) {
   const s = useStore()
   const [jobId, setJobId] = React.useState(jobId0 || '')
@@ -134,7 +155,13 @@ export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; 
     focusNext.current = id
   }
   const removeRow = (id: number) => setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.id !== id) : rs))
-  const addFiles = (id: number, list: FileList | null) => { if (list?.length) setRows((rs) => rs.map((r) => (r.id === id ? { ...r, files: [...r.files, ...Array.from(list)] } : r))) }
+  /* (Dec 10) the files are copied right away: the picker is emptied for the next pick before the line takes them (it
+     used to take them after — and get nothing) */
+  const addFiles = (id: number, list: File[]) => { if (list.length) setRows((rs) => rs.map((r) => (r.id === id ? { ...r, files: [...r.files, ...list] } : r))) }
+  const dropFile = (id: number, i: number) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, files: r.files.filter((_, k) => k !== i) } : r)))
+  /* a picture dropped on the list but not on a line: the last line with words (else the last one) */
+  const lastId = () => { const w = rows.filter((r) => r.text.trim()); return (w[w.length - 1] || rows[rows.length - 1]).id }
+  const listDrop = useDrop((f) => addFiles(lastId(), f))
   const save = async () => {
     const owner = who === 'none' ? undefined : who
     const me = meOf(s.role)
@@ -181,10 +208,10 @@ export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; 
     >
       {!jobId0 && <FormRow label="Project"><ProjectField value={jobId} onChange={setJobId} keep={(j) => !['request', 'estimating', 'proposal', 'followup'].includes(j.stage)} autoFocus /></FormRow>}
       <FormRow label="The touch-ups">
-      <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" role="list" aria-label="The touch-ups">
+      {/* (Dec 10) a picture dragged in — onto its line, or pasted while typing it — goes on that line */}
+      <div className="relative overflow-hidden rounded-[0.875rem] border border-line bg-white" role="list" aria-label="The touch-ups" {...listDrop.props} data-punch-list>
         {rows.map((r, i) => (
-          <div key={r.id} role="listitem" className="flex items-center gap-2 border-t border-line-2 py-1.5 pl-3 pr-2 first:border-t-0">
-            <span className="w-5 shrink-0 text-center text-[0.78125rem] font-semibold tnum text-faint">{i + 1}</span>
+          <PunchRow key={r.id} n={i + 1} files={r.files} onFiles={(f) => addFiles(r.id, f)} onDropFile={(k) => dropFile(r.id, k)} onRemove={rows.length > 1 ? () => removeRow(r.id) : undefined}>
             <input
               ref={(el) => { inputs.current[r.id] = el; if (el && focusNext.current === r.id) { focusNext.current = null; el.focus() } }}
               data-autofocus={i === 0 ? true : undefined}
@@ -193,17 +220,12 @@ export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; 
               onChange={(e) => setText(r.id, e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (r.text.trim()) addRow(r.id) } else if (e.key === 'Backspace' && !r.text && rows.length > 1) { e.preventDefault(); removeRow(r.id); const prev = rows[i - 1]; if (prev) setTimeout(() => inputs.current[prev.id]?.focus(), 20) } }}
               placeholder={i === 0 ? 'Master bath. Caulk around the tub' : 'Next one…'}
-              className="h-9 min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-faint"
+              className="h-9 w-full min-w-0 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-faint max-sm:text-[1rem]"
             />
-            {r.files.length > 0 && <span className="shrink-0 text-[0.78125rem] font-semibold text-brand-700">{r.files.length} {r.files.length === 1 ? 'photo' : 'photos'}</span>}
-            <label className={cn('inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition', r.files.length ? 'bg-brand-50 text-brand-600' : 'text-muted hover:bg-wash-2 hover:text-ink')} title="Add photos or a video">
-              <Camera className="h-4 w-4" />
-              <input type="file" accept="image/*,video/*" multiple capture="environment" className="sr-only" aria-label={`Photos for touch-up ${i + 1}`} onChange={(e) => { addFiles(r.id, e.target.files); e.target.value = '' }} />
-            </label>
-            {rows.length > 1 && <button type="button" aria-label={`Take off touch-up ${i + 1}`} onClick={() => removeRow(r.id)} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-faint hover:bg-wash-2 hover:text-ink"><X className="h-4 w-4" /></button>}
-          </div>
+          </PunchRow>
         ))}
         <button type="button" onClick={() => addRow()} className="flex w-full items-center gap-2 border-t border-line-2 px-3 py-2 text-left text-[0.8125rem] font-semibold text-brand-700 row-hover"><Plus className="h-4 w-4" />Another one</button>
+        <DropHint on={listDrop.over} />
       </div>
       </FormRow>
       {/* (Nov 28) filled in for you, one line under the list: who does them and by when, a tap each to change (who

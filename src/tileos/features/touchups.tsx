@@ -22,11 +22,12 @@ import { FormHead, FormRow, ProjectField, PhotoButton } from './formkit'
 import { fieldPeople, insidePeople } from './steps-ui'
 import { Whose } from './job/whatsleft'
 import { isoFromLabel, labelFromIso, TODAY } from '@/tileos/lib/today'
+import { useDrop } from '@/tileos/lib/dropfiles'
 
 const ORDER: Record<PunchItem['status'], number> = { open: 0, working: 0, verify: 1, verified: 2 }
 
 /** add photos or videos to a touch-up (they're kept with the project, like every photo) */
-async function addMedia(p: PunchItem, list: File[]) {
+export async function addMedia(p: PunchItem, list: File[]) {
   const { recs } = await keepFiles(p.jobId, list, 'photo', { from: 'Touch-up', quiet: true })
   if (!recs.length) return
   useStore.getState().commit((st) => {
@@ -200,6 +201,9 @@ export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: o
   const where = p.where !== 'To place' ? p.where : ''
   const note = p.note && !/^Due /.test(p.note) ? <span className={cn('inline-flex min-w-0 items-center gap-1', waiting ? 'text-warn-700' : 'text-ink-2')}>{waiting && <Hourglass className="h-3.5 w-3.5 shrink-0" />}<span className="min-w-0">{p.note}</span></span> : null
   const canEdit = !['client', 'accounting'].includes(s.role)
+  /* (Dec 10) a picture dragged onto the line (from the computer, WhatsApp, an email): on it */
+  const drop = useDrop((f) => void addMedia(p, f), { off: done || !canEdit })
+  const dropCls = drop.over ? 'relative bg-brand-50 ring-2 ring-inset ring-brand-400' : ''
   /* the crew says it's done; whoever checks (the site manager, the office) — checked, in one tap */
   const crew = s.role === 'crew'
   const canTick = canEdit && !done && !(toCheck && crew)
@@ -285,7 +289,7 @@ export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: o
       ? <WhoMenu pick={whoPick} trigger={<button type="button" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:bg-wash-2 max-sm:h-7 max-sm:w-7" aria-label={`Who does it · ${p.text}`} title={whoName} data-touchup-who-pick>{dot}</button>} />
       : <span className="inline-flex h-8 w-8 items-center justify-center max-sm:h-7 max-sm:w-7" title={whoName}>{dot}</span>
     return (
-      <div data-touchup={p.id} data-touchup-status={p.status} data-touchup-owner={p.owner || 'none'} data-touchup-win className={WIN_LIST_ROW}>
+      <div data-touchup={p.id} data-touchup-status={p.status} data-touchup-owner={p.owner || 'none'} data-touchup-win className={cn(WIN_LIST_ROW, dropCls)} {...drop.props}>
         <div className={WIN_LIST_GRID}>
           {tickBtn(WIN_TICK)}
           {wordsEl}
@@ -307,7 +311,7 @@ export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: o
     )
   }
   return (
-    <div data-touchup={p.id} data-touchup-status={p.status} data-touchup-owner={p.owner || 'none'} className="@container border-t border-line-2 px-5 py-2.5 max-sm:px-4">
+    <div data-touchup={p.id} data-touchup-status={p.status} data-touchup-owner={p.owner || 'none'} className={cn('@container border-t border-line-2 px-5 py-2.5 max-sm:px-4', dropCls)} {...drop.props}>
       <div className="grid min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-3 @3xl:grid-cols-[1.25rem_minmax(0,1fr)_9rem_7.5rem_auto]">
         {tickBtn('relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition before:absolute before:-inset-2.5')}
         {wordsEl}

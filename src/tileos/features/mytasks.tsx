@@ -4,7 +4,7 @@
  * Mine / Everyone switches between your list and the whole team's. */
 import * as React from 'react'
 import { create } from 'zustand'
-import { PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, Star, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
+import { Camera, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, Star, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
 import { Button, Avatar, TextInput, TextArea, Field, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
@@ -40,7 +40,10 @@ import { insidePeople, fieldPeople } from './steps-ui'
 import { isOff } from './active'
 import { TripButtons, ROW_BTN } from './requests'
 import { markMessageTask } from './messages'
-import { FormHead, FormRow, FormDetails, PILL, ProjectField, ProjectChip, PICK_CHIP, FIELD_BOX, SIDE_BTN } from './formkit'
+import { FormHead, FormRow, FormDetails, PILL, ProjectField, ProjectChip, PICK_CHIP, FIELD_BOX, SIDE_BTN, PhotoButton, PickedThumbs, DropHint } from './formkit'
+import { TaskPhotos, TaskDropZone, addTaskMedia, addPunchMedia } from './taskmedia'
+import { atTouchups, addAsTouchup, isTouchWork, touchDoer } from './touchfold'
+import { useDrop } from '@/tileos/lib/dropfiles'
 import { WinHead, WinLine, ListHead, WhoMenu, WhenPop, WatchPop, CHIP, PROP, PROP_TAP, KindTag, TIMES, clock, WIN_ROW, WIN_ROW_GRID, WinTile, WinRow, WIN_CARD, WIN_LIST_CARD, ROW_COLOR, type WinKind, type WatchPick, type WhenPick, type WhoPick, type WinBand, AiSpark } from './winhead'
 import { offerNotify } from '@/tileos/lib/notify'
 import { latestOf, markTaskSeen, type Latest } from './latest'
@@ -4068,6 +4071,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const [showWatch, setShowWatch] = React.useState(false)
   /* Put on hold (in ···): its Status line shows, asking until when */
   const [askHold, setAskHold] = React.useState(false)
+  /* (Dec 10) ··· → Add a photo or video */
+  const photoIn = React.useRef<HTMLInputElement>(null)
   if (!t) return null
   /* (Dec 1) what it's about, when it only says its name again ("Floor to high" under "Floor to high"): not said twice */
   const detail = t.detail && plainWords(t.detail) !== plainWords(t.title) ? t.detail : ''
@@ -4109,6 +4114,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
     admin && t.state !== 'done' && <MenuItem key="all" icon={<Megaphone className="h-4 w-4" />} checked={!!t.everyone} onSelect={() => setEveryone(t.id, !t.everyone)}>On everyone’s Today</MenuItem>,
     /* made as the GC's, but it's ours to do (a call to make): a to-do for its person, today */
     isGcWait(t) && (!theirs || admin) && <MenuItem key="ours" icon={<ListTodo className="h-4 w-4" />} hint="A call or something we do. On their Today, today" onSelect={() => gcToTodo(t.id)} data-gc-to-todo>It’s ours to do, not the GC’s</MenuItem>,
+    /* (Dec 10) a picture on it — the same as a touch-up's ··· (it can be dragged onto the window, or pasted, too) */
+    t.state !== 'done' && s.role !== 'client' && <MenuItem key="photo" icon={<Camera className="h-4 w-4" />} onSelect={() => photoIn.current?.click()} data-task-photo-menu>Add a photo or video</MenuItem>,
     /* (Dec 1) everything that happened to it — here, not a line under the notes */
     log.length > 1 && <MenuItem key="history" icon={<History className="h-4 w-4" />} onSelect={() => setPanel('history')} data-task-history>History</MenuItem>,
   ].filter(Boolean)
@@ -4366,6 +4373,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
           </div>
         </div>
       )}
+      {/* (Dec 10) its pictures — tap one, it opens big */}
+      <TaskPhotos t={t} canAdd={t.state !== 'done' && s.role !== 'client'} />
       {/* only what people wrote — what the app did (Created, Reminded, Moved…) isn't a note — newest first, right here.
           None yet: just "Add a note" (the box opens when it's tapped). The same on a step */}
       {/* (Dec 7) a chat: what people wrote, and what happened to it in small gray lines — the box to write one at the
@@ -4378,7 +4387,9 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   return (
     /* the same size as every window that opens from a list — a task, a step, waiting on the GC */
     <Modal level={level} size="md" side onClose={s.close} header={header} title={t.title}>
-      {body}
+      <input ref={photoIn} type="file" accept="image/*,video/*" multiple className="hidden" aria-label="Pictures for the to-do" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void addTaskMedia(t.id, t.jobId, l) }} data-task-photo-input />
+      {/* (Dec 10) a picture dragged onto it, or pasted while writing in it: on the to-do */}
+      <TaskDropZone t={t} on={t.state !== 'done' && s.role !== 'client'}>{body}</TaskDropZone>
     </Modal>
   )
 }
@@ -4543,6 +4554,9 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
   const [catPicked, setCatPicked] = React.useState<Cat | ''>('')
   const [picked, setPicked] = React.useState(false)
   const [repeat, setRepeat] = React.useState<'' | NonNullable<Task['repeat']>>('')
+  /* (Dec 10) its pictures: Add photo, dragged onto the form, or pasted while typing */
+  const [files, setFiles] = React.useState<File[]>([])
+  const drop = useDrop((f) => setFiles((x) => [...x, ...f]), { paste: true })
   const [at, setAt] = React.useState('4 PM')
   /* its time of day (a one-time to-do): any time, unless it's picked or said ("call the GC at 5") */
   const [time, setTime] = React.useState('')
@@ -4574,16 +4588,30 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
   }
   /* the project: picked, heard in the words, or "for the company" picked on purpose — never left out */
   const projectOk = !!job || jobPicked
+  /* (Dec 10) a project at its touch-ups has one list: work for it ("Tile the basement, main foyer column") goes on the
+     touch-ups — not a to-do. A call, a meeting, a problem, an order… stay to-dos (or pick another part, below) */
+  /* (only yours, or an installer's: given to someone of ours — the site manager — it's a to-do on his list) */
+  const toTouch = !!title.trim() && !!job && atTouchups(s.jobs[job]) && !repeat && !urgent && owners.length === 1 && (owners[0] === me || !!PEOPLE[owners[0]]?.crew) && isTouchWork(s, { id: 'draft', jobId: job, title: title.trim(), owner: owners[0] || me, state: 'now', tone: catPicked === 'problem' ? 'bad' : 'info', type: guessType(title), for: [], log: [], ...(catPicked ? { cat: catPicked } : {}) } as unknown as Task)
+  const touchWho = toTouch ? (PEOPLE[owners[0]]?.crew ? owners[0] : touchDoer(s, job)) : undefined
   const add = () => {
     if (!title.trim() || !projectOk) return
     const j = s.jobs[job]
     const clean = (j && heard ? withoutProject(title.trim(), j) : title.trim()) || title.trim()
+    if (toTouch) {
+      const pid = addAsTouchup(job, clean, touchWho)
+      void addPunchMedia(pid, job, files)
+      s.close()
+      return
+    }
     /* every login it's on — each person's own */
     const fors = Array.from(new Set(owners.flatMap((p) => { const r = s.team.find((m) => m.key === p)?.role; return r ? [r] : ROLE_OF[p] || ['owner'] }))) as Role[]
     /* given to someone else: you follow it — you hear when it's done */
     /* (Dec 3) urgent is urgent — not a problem (it used to come out red, as a problem); a problem is a kind, picked */
     s.addTask({ jobId: job, title: clean, type: guessType(title), owner, also: shared ? owners.slice(1) : undefined, due: repeat ? 'Today' : due, ...(!repeat && time ? { at: time } : {}), for: fors, state: 'now', tone: catPicked === 'problem' ? 'bad' : 'info', urgent: urgent || undefined, ...(catPicked ? { cat: catPicked } : {}), repeat: repeat || undefined, repeatAt: repeat ? at : undefined, where: repeat ? `${REPEAT_LABEL[repeat]} at ${at}` : msg ? 'From a message' : undefined, detail: msg ? `From ${PEOPLE[msg.who]?.name || 'someone'} in the project messages, ${msg.date} ${msg.time}: “${msg.text}”` : undefined, followers: (() => { const f = Array.from(new Set([...(!owners.includes(me) ? [me] : []), ...watchers])).filter((p) => !owners.includes(p)); return f.length ? f : undefined })() })
     if (msg && jobId) markMessageTask(jobId, msg.id)
+    /* its pictures go on it once they're kept (the new to-do is the first on the list) */
+    const nid = useStore.getState().tasks[0]?.id
+    if (files.length && nid) void addTaskMedia(nid, job, files)
     s.close()
     /* set for a time, and it's mine: the phone can say so at that time (once in a while, when it's off) */
     if (!repeat && time && owners.includes(me)) void offerNotify(time)
@@ -4625,11 +4653,15 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
       header={<FormHead k="task" title="To-do" />}
       bodyClass="px-6 py-5 max-sm:px-4"
       footer={<>
+        {/* (Dec 10) a picture on it — or drag it onto the form, or paste it */}
+        <PhotoButton photos={files} onAdd={(l) => setFiles((x) => [...x, ...l])} video />
         {/* urgent: on top of their Today, in red — the same button as the other forms' Add photo */}
-        <button type="button" onClick={() => setUrgent(!urgent)} aria-pressed={urgent} data-task-urgent title="On top of their Today, in red, until it’s done" className={cn(SIDE_BTN, urgent && '!border-bad-200 !bg-bad-50 !text-bad-700 [&>svg]:!text-bad-600')}>
-          <Flag />Urgent
-        </button>
-        <Button variant="primary" className="ml-auto max-sm:flex-1" disabled={!title.trim() || !projectOk} title={!projectOk ? 'Pick the project first' : undefined} onClick={add}>{repeat ? 'Add repeating to-do' : 'Add to-do'}</Button>
+        {!toTouch && (
+          <button type="button" onClick={() => setUrgent(!urgent)} aria-pressed={urgent} data-task-urgent title="On top of their Today, in red, until it’s done" className={cn(SIDE_BTN, urgent && '!border-bad-200 !bg-bad-50 !text-bad-700 [&>svg]:!text-bad-600')}>
+            <Flag />Urgent
+          </button>
+        )}
+        <Button variant="primary" className="ml-auto max-sm:flex-1" disabled={!title.trim() || !projectOk} title={!projectOk ? 'Pick the project first' : undefined} onClick={add} data-task-add>{toTouch ? 'Add to the touch-ups' : repeat ? 'Add repeating to-do' : 'Add to-do'}</Button>
       </>}
     >
       {msg && (
@@ -4638,13 +4670,23 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
           <span className="min-w-0 leading-snug"><b className="font-semibold text-ink">{PEOPLE[msg.who]?.name || 'Someone'}</b> <span className="text-muted">· {msg.time}</span><span className="mt-0.5 block text-ink-2">{msg.text}</span></span>
         </div>
       )}
-      <div className="flex flex-col" data-task-chips>
+      <div className="relative flex flex-col" data-task-chips {...drop.props}>
+        <DropHint on={drop.over} />
         {/* the project first, the same as every form: every to-do is on one — or, picked on purpose, for the company */}
         <FormRow label="Project">
           <ProjectField value={job} onChange={(k) => { setJob(k); setJobPicked(true); setHeard('') }} keep={(j) => projects.includes(j)} company none={jobPicked && !job} />
         </FormRow>
         <FormRow label="What needs to be done?">
           <SuggestInput value={title} onChange={onTitle} onEnter={add} suggestions={common} label="What needs to be done?" placeholder="Call the GC about the drain" listLabel="The usual ones. Tap to pick" className="[&_input]:h-10 [&_input]:text-[0.875rem] max-sm:[&_input]:h-12 max-sm:[&_input]:text-[1rem]" />
+          {/* its pictures, each with its ✕ */}
+          <PickedThumbs files={files} onRemove={(i) => setFiles((x) => x.filter((_, k) => k !== i))} className="mt-2" />
+          {/* (Dec 10) at the project's touch-ups: it goes on that list — who does the others does it */}
+          {toTouch && (
+            <span className="mt-1.5 flex items-start gap-1.5 text-[0.8125rem] leading-snug text-muted" data-task-to-touchups>
+              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600" />
+              <span><b className="font-semibold text-ink-2">{s.jobs[job]?.name}</b> is at its touch-ups: this goes on its touch-up list{touchWho ? ` (${PEOPLE[touchWho]?.short} does it)` : ''}.</span>
+            </span>
+          )}
           {/* (Dec 3) the part of Today it goes under, from its words as they're typed ("Tell Philip…" → Talk to · Philip,
               "Go measure…" → Go to · its address) — a tap to put it under another */}
           {(() => {
@@ -4660,8 +4702,8 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
             )
           })()}
         </FormRow>
-        {/* filled in for you: who does it, the day, the time — one line, each a tap to change */}
-        <FormDetails>
+        {/* filled in for you: who does it, the day, the time — one line, each a tap to change (a touch-up: the list's) */}
+        {!toTouch && <FormDetails>
           <span data-task-who={owners.join(',')}>
             <WhoMenu
               pick={{
@@ -4677,7 +4719,7 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
           </span>
           {!repeat && <SearchSelect label="Time" value={time} near={timeFromNow(TIMES)} options={[{ key: '', label: 'Any time' }, ...TIMES.map((x) => ({ key: x, label: x }))]} onChange={(v) => { setTime(v); setTimePicked(true) }} search={false} width={200} trigger={pill(<Clock3 />, time ? `at ${time}` : 'Any time', { 'data-task-time': time }, 'Time')} />}
           {repeat && <SearchSelect label="At" value={at} options={['8 AM', 'Noon', '4 PM', '6 PM'].map((x) => ({ key: x, label: `at ${x}` }))} onChange={setAt} search={false} width={160} trigger={pill(<Clock3 />, `at ${at}`, {}, 'At')} />}
-        </FormDetails>
+        </FormDetails>}
       </div>
     </Modal>
   )
