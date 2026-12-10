@@ -666,7 +666,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         <h2 className={cn('font-display text-[1.5rem] font-semibold leading-[1.2] tracking-[-0.02em] text-ink sm:text-[1.375rem]', bandEl ? 'mt-5 sm:mt-3' : 'mt-1')} data-win-title>
           {edit ? <EditText value={edit.title} onSave={edit.onTitle} label="What to do" attrs={{ 'data-win-title-edit': '' }} /> : title}
         </h2>
-        {(showPlace || byline || where) && (
+        {(showPlace || where) && (
           /* one line of words that wraps like a sentence — a dot never left alone at the end of a line */
           <p className="mt-2 text-[0.9375rem] font-medium leading-snug text-ink-2 sm:mt-1" data-win-subline>
             {showPlace && <Building2 className="mr-1.5 inline h-4 w-4 align-[-0.1875rem] text-muted" aria-hidden />}
@@ -674,13 +674,13 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
               ? <button type="button" onClick={onPlace} className="inline rounded-sm text-left underline-offset-[0.1875rem] transition hover:text-brand-700 hover:underline" data-win-place data-win-project aria-label="Open the project">{place}</button>
               : <span data-win-place data-win-project>{place}</span>)}
             {where && <>{showPlace && <span className="text-faint" aria-hidden>{'\u00a0· '}</span>}<span className="font-normal text-muted" data-win-where>{where}</span></>}
-            {(showPlace || where) && byline && <span className="text-faint" aria-hidden>{'\u00a0· '}</span>}
-            {byline && <span className="font-normal text-muted" data-win-byline>{byline}</span>}
+            {/* (Dec 9, 19:01) fewer words: who it's from is in its history (···), not under its name */}
           </p>
         )}
         {details}
         {/* what's wrong: one quiet red line under its name — not a red box */}
-        {problem && (
+        {/* (Dec 9, 19:01) with the AI's line under it, that one says it — not two lines */}
+        {problem && !first && (
           <p className="mt-2.5 flex items-start gap-1.5 text-[0.9375rem] font-medium leading-snug text-bad-600 sm:mt-2" data-win-problem>
             <CircleAlert className="mt-[0.1875rem] h-4 w-4 shrink-0" />
             <span className="min-w-0">{problem}</span>
@@ -690,7 +690,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         {first && (
           <p className="mt-2.5 flex items-start gap-2 text-[0.9375rem] leading-snug sm:mt-2" data-win-first={first.n}>
             <AiSpark className="mt-[0.1875rem]" />
-            <span className="min-w-0"><span className="font-medium text-ink">Start with this</span>{first.why && <span className="text-muted" data-win-first-why> · {first.why}</span>}</span>
+            <span className="min-w-0"><span className="font-medium text-ink">Start here</span>{first.why && <span className="text-muted" data-win-first-why> · {first.why}</span>}</span>
           </p>
         )}
       </div>

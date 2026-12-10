@@ -554,6 +554,14 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
     /* (Dec 9, 13:54) a problem that's late: its red day says it — no red dot beside it too */
     const lateRed = !!w && whenTone === 'bad'
     const latestEl = seenOrNew ? <span title={seenOrNew.tip} className={cn('font-medium', seenOrNew.tone === 'new' ? 'text-brand-700' : 'text-warn-700')} data-row-latest={seenOrNew.tone || ''}>{seenOrNew.text}</span> : null
+    /* (Dec 9, 19:01) where it is: its own column on a phone too, straight down every line — never right after the words
+       (in, out, in, out). A line with nowhere to say: its words take that room too */
+    /* (Dec 9, 19:01) someone to talk to, on one line: who in a column of their own (a name, straight down), then what
+       about — on a phone the words take where it is's room (a "The client" says its project instead) */
+    const leadRow = !!card?.lead
+    const leadNarrow = leadRow && /^the\s/i.test(card!.lead!) && ownWhere && typeof where === 'string' ? where : card?.lead
+    const whereCell = !leadRow && !!(ownWhere || latestEl)
+    const FADE = '[mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)]'
     return (
       <div
         role={onClick ? 'button' : undefined}
@@ -567,30 +575,37 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         {...(card && !card.first ? { 'data-same-project': '' } : {})}
         /* (Dec 9, 13:54) every line one line, the same height — never one line here and two there: where it is follows its
            words in gray, and a long one fades out at the end (its window has it all) */
-        className={cn('group/row relative grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5 transition-colors focus-visible:outline-none max-sm:px-3.5 max-sm:py-[0.8125rem]', LINE_COLS, '@2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid min-h-12 grid-cols-[minmax(0,54%)_minmax(0,1fr)_auto] items-center gap-x-2.5 px-4 py-2.5 transition-colors focus-visible:outline-none max-sm:px-3.5 max-sm:py-[0.8125rem]', LINE_COLS, '@2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* (Dec 9, 13:23) the hairline between two lines starts where the words do (the first in a box has none) */}
         <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />
         {edge}
-        <div className={cn('relative min-w-0', done && 'pl-8')}>
+        <div className={cn('relative min-w-0', done && 'pl-8', !whereCell && 'col-span-2 @2xl:col-span-1')} data-row-words>
           {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {markEl}
           {dot}
           {/* (Dec 7) done: a line through it, so it reads as done at a glance. (Dec 9, 13:54) One line: its words, then
               where it is and what's new in gray (narrow: a phone) — the whole line opens the to-do */}
-          <div className={cn('overflow-hidden whitespace-nowrap text-[1rem] leading-[1.4] [mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)] max-sm:text-[0.96875rem] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')} data-row-line>
-            <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
-              {card?.lead && <span className="font-semibold text-ink" data-row-lead>{card.lead}<span className="font-normal text-faint"> · </span></span>}
-              {title}
-            </span>
-            {(whereLine || latestEl) && (
-              <span className="text-muted" data-row-where>
-                {ownWhere && <span className="@2xl:hidden"><span className="text-faint" aria-hidden> · </span><span data-row-where-words>{where}</span></span>}
-                {latestEl && <><span className="text-faint" aria-hidden> · </span>{latestEl}</>}
+          <div className={cn('text-[1rem] leading-[1.4] max-sm:text-[0.96875rem] @2xl:text-[0.96875rem]', leadRow ? 'grid grid-cols-[7.25rem_minmax(0,1fr)] items-center gap-x-2.5 @2xl:block @2xl:overflow-hidden @2xl:whitespace-nowrap @2xl:[mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)]' : cn('overflow-hidden whitespace-nowrap', FADE), done ? 'text-muted' : 'text-ink')} data-row-line>
+            {/* narrow: who, in their column */}
+            {leadRow && <span className={cn('min-w-0 overflow-hidden whitespace-nowrap font-semibold text-ink @2xl:hidden', FADE)} data-row-lead-narrow>{leadNarrow}</span>}
+            <span className={cn(leadRow && cn('min-w-0 overflow-hidden whitespace-nowrap @2xl:inline @2xl:overflow-visible @2xl:[mask-image:none]', FADE))}>
+              <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
+                {card?.lead && <span className="hidden font-semibold text-ink @2xl:inline" data-row-lead>{card.lead}<span className="font-normal text-faint"> · </span></span>}
+                {title}
               </span>
-            )}
+              {/* what's new right after its words (wide; narrow too on a line with someone to talk to) */}
+              {latestEl && <span className={cn(!leadRow && 'hidden @2xl:inline')}><span className="text-faint" aria-hidden> · </span>{latestEl}</span>}
+            </span>
           </div>
         </div>
+        {/* narrow (a phone): where it is and what's new, in gray, in their own column — straight down every line */}
+        {whereCell && (
+          <div className="min-w-0 overflow-hidden whitespace-nowrap text-[0.84375rem] leading-[1.6] text-muted [mask-image:linear-gradient(90deg,#000_calc(100%-1.25rem),transparent)] @2xl:hidden" data-row-where>
+            {ownWhere && <span data-row-where-words>{where}</span>}
+            {latestEl && <>{ownWhere && <span className="text-faint" aria-hidden> · </span>}{latestEl}</>}
+          </div>
+        )}
         {/* (Dec 8) wide: where it is, when and who, each in its column — spread evenly over the line, straight down every
             line */}
         {/* (Dec 9) words here too: a click anywhere on the line opens its to-do (its window has the project) */}
