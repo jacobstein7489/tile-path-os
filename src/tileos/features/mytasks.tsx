@@ -515,7 +515,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   /* (Dec 9, 13:23) no number on the line: the three to start with simply come first — its window says why. (13:54) And
      a little that it's the AI's: a small spark at the end of its line */
   const markEl = null
-  const spark = mark ? <AiSpark data-row-ai={mark.n} /> : null
+  const spark = mark ? <AiSpark data-row-ai={mark.n} label={mark.why ? 'Suggested by the AI' : 'Start here'} /> : null
   const dot = isNew0 ? <span className="absolute -left-3 top-[0.6875rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:-left-[0.6875rem]" aria-hidden data-row-dot="new" /> : null
   /* (Dec 9, 13:23) a problem: one small red dot where its day is — no red edge, no word */
   const edge = null
@@ -610,7 +610,9 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
             line */}
         {/* (Dec 9) words here too: a click anywhere on the line opens its to-do (its window has the project) */}
         <div className="hidden min-w-0 overflow-hidden whitespace-nowrap text-[0.9375rem] leading-[1.4] text-muted [mask-image:linear-gradient(90deg,#000_calc(100%-1.5rem),transparent)] @2xl:block" data-row-project-cell>{ownWhere ? <span data-row-where-words>{where}</span> : null}</div>
-        <div className="hidden items-center justify-start gap-2 @2xl:flex" data-todo-when-cell>{spark}{lateRed ? null : probDot}{bwCell}</div>
+        {/* (Dec 9, 19:01) the spark and the red dot in a little room of their own before the day: the days stay in one
+            straight column */}
+        <div className="hidden items-center justify-start gap-2 @2xl:flex" data-todo-when-cell><span className="flex w-7 shrink-0 items-center justify-end gap-1" aria-hidden={!spark && !(red && !lateRed) ? true : undefined}>{spark}{lateRed ? null : probDot}</span>{bwCell}</div>
         <div className="hidden items-center justify-end @2xl:flex" data-row-who>{whoEl}</div>
         {/* narrow (a phone): only what changes what you do, small — a time, or since when it's late. Not "Today" (it's
             Today), and no circles (who's on it: in its window), except on someone else's list or everyone's */}
