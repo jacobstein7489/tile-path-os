@@ -26,13 +26,18 @@ import { payNeedsOf } from './payready'
 export function setupMissing(s: Store, j: Job): string[] {
   return [...missingOf(s, j), ...payNeedsOf(s, j).map((n) => n.word)]
 }
+/** (Dec 9, 23:28) the two papers every job needs: its scope of work (rooms with their walls and floors) and the tile
+ *  store's paperwork (its tiles) — Set up projects says for each job which is in */
+export function papersOf(s: Pick<Store, 'rooms' | 'tiles'>, j: Job): { scope: boolean; tile: boolean } {
+  return { scope: (s.rooms[j.id] || []).some((r) => r.surfaces.length > 0), tile: Object.keys(s.tiles[j.id] || {}).length > 0 }
+}
 /** how many open projects aren't set up yet — the number next to it in the menu */
 export const setupLeft = (s: Store) => allOpenList(s).filter((j) => !j.caughtUp).length
 /** the menu has it while any open project isn't set up, or one being worked on still needs something for its pay or
  *  bills (the admin) */
-export const setupOn = (s: Store) => (s.role === 'owner' || s.role === 'pm') && (setupLeft(s) > 0 || allOpenList(s).some((j) => payNeedsOf(s, j).length > 0))
+export const setupOn = (s: Store) => (s.role === 'owner' || s.role === 'pm') && (setupLeft(s) > 0 || allOpenList(s).some((j) => payNeedsOf(s, j).length > 0 || !papersOf(s, j).scope || !papersOf(s, j).tile))
 
-const COLS = { '--list': 'minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.5fr) 8.5rem' } as React.CSSProperties
+const COLS = { '--list': 'minmax(0,1.1fr) minmax(0,0.9fr) minmax(0,1.2fr) 7rem 7.5rem 8.5rem' } as React.CSSProperties
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
 
 export function SetupPage() {
@@ -50,6 +55,10 @@ export function SetupPage() {
     const needs = payNeedsOf(s, j)
     const ok = !!j.caughtUp
     const st = standOf(s, j)
+    /* (Dec 9, 23:28) its scope of work and its tile paperwork: in, or missing */
+    const pp = papersOf(s, j)
+    const lack = [...(pp.scope ? [] : ['scope of work']), ...(pp.tile ? [] : ['tile paperwork'])]
+    const paper = (on: boolean, k: string) => <div className="flex min-w-0 items-center text-[0.875rem] max-md:hidden" data-setup-paper={k} data-in={on ? '1' : '0'}>{on ? <span className="inline-flex items-center gap-1 font-medium text-[#2c8a5b]"><Check className="h-3.5 w-3.5" strokeWidth={3} />In</span> : <span className="font-medium text-warn-700">Missing</span>}</div>
     return (
       <div key={j.id} role="button" tabIndex={0} onClick={() => s.open({ t: 'catchup', id: j.id })} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) s.open({ t: 'catchup', id: j.id }) }}
         className={cn('min-h-[3rem] cursor-pointer items-center border-t border-line-2 transition-colors row-hover max-md:flex max-md:gap-3 max-md:py-2.5 md:grid md:gap-x-6 md:py-1.5', PX)} data-subrow data-setup-row={j.id} data-set={ok ? '1' : '0'}>
@@ -57,11 +66,13 @@ export function SetupPage() {
           <span className="min-w-0">
             <span className="block truncate text-[0.9375rem] text-ink" data-setup-name>{j.name}</span>
             {/* a phone: what's missing under the name */}
-            <span className={cn('block truncate text-[0.8125rem] md:hidden', miss.length ? 'font-medium text-warn-700' : 'text-muted')}>{miss.length ? `Missing: ${miss.join(', ')}` : st.text}</span>
+            <span className={cn('block break-words text-[0.8125rem] md:hidden', miss.length || lack.length ? 'font-medium text-warn-700' : 'text-muted')}>{miss.length || lack.length ? `Missing: ${[...miss, ...lack].join(', ')}` : st.text}</span>
           </span>
         </div>
         <div className="min-w-0 truncate text-[0.875rem] text-muted max-md:hidden" data-setup-stand>{st.text}</div>
-        <div className={cn('min-w-0 truncate text-[0.875rem] max-md:hidden', miss.length ? 'font-medium text-warn-700' : 'text-muted')} data-setup-missing={miss.join(',')}>{miss.length ? cap(miss.join(' · ')) : <span className="text-faint"></span>}</div>
+        <div className={cn('min-w-0 break-words text-[0.875rem] leading-snug max-md:hidden', miss.length ? 'font-medium text-warn-700' : 'text-muted')} data-setup-missing={miss.join(',')}>{miss.length ? cap(miss.join(' · ')) : <span className="text-faint"></span>}</div>
+        {paper(pp.scope, 'scope')}
+        {paper(pp.tile, 'tile')}
         <div className="flex shrink-0 items-center justify-end gap-1 text-[0.8125rem]" data-setup-state>
           {ok && needs.length ? <span className="font-semibold text-brand-700" data-setup-fix={needs[0].k}>{needs[0].fix}</span> : ok ? <span className="inline-flex items-center gap-1 font-medium text-[#2c8a5b]"><Check className="h-3.5 w-3.5" strokeWidth={3} />Set up</span> : <span className="font-semibold text-brand-700">Set it up</span>}
           <ChevronRight className="h-4 w-4 text-faint" />
@@ -84,6 +95,8 @@ export function SetupPage() {
         <div className="flex items-center gap-3 text-[0.9375rem]" data-setup-progress>
           <span className="font-semibold text-ink tnum" data-setup-count>{setN} of {jobs.length} set up</span>
           <span className="h-2 w-48 overflow-hidden rounded-full bg-wash-3 max-sm:w-24" aria-hidden><span className="block h-full rounded-full bg-[#2c8a5b] transition-[width]" style={{ width: `${pct}%` }} /></span>
+          {/* (Dec 9, 23:28) the papers: how many have them */}
+          <span className="text-muted tnum max-sm:hidden" data-setup-papers-count>{jobs.filter((j) => papersOf(s, j).scope).length} with a scope · {jobs.filter((j) => papersOf(s, j).tile).length} with tile paperwork</span>
         </div>
       }
     >
@@ -102,7 +115,7 @@ export function SetupPage() {
       <div data-even-list style={COLS} data-setup-list>
         {jobs.length > 0 && (
           <div className={cn(HEAD_ROW, 'px-5 md:grid md:gap-x-6', STICKY_HEAD, 'max-md:hidden')} data-list-head data-subrow>
-            <span>Project</span><span>Where it stands</span><span>Still missing</span><span className="text-right">Set up</span>
+            <span>Project</span><span>Where it stands</span><span>Still missing</span><span>Scope of work</span><span>Tile paperwork</span><span className="text-right">Set up</span>
           </div>
         )}
         {todo.length > 0 && <section><Group label="Not set up yet" count={todo.length} />{todo.map(row)}</section>}
