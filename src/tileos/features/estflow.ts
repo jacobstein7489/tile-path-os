@@ -350,7 +350,7 @@ export function linesForArea(s: Pick<Store, 'rules' | 'items'>, area: string, ke
   })
 }
 
-export interface NewEstimate { name: string; address: string; clientId: string; client: string; due: string; scope: string; docs: string[]; team: EstTeam; areas: { name: string; floor?: string; surfaces: string[] }[]; files?: File[]
+export interface NewEstimate { name: string; address: string; /** (Dec 9, 22:47) no address yet: a Google Maps link */ pin?: import('@/lib/mappin').Pin; clientId: string; client: string; due: string; scope: string; docs: string[]; team: EstTeam; areas: { name: string; floor?: string; surfaces: string[] }[]; files?: File[]
   /** priced on a project we already have — the same job, not a new one */
   onJob?: string
   /** nothing to measure (measured already, or it's simple): it goes straight to whoever prices it */
@@ -369,7 +369,7 @@ export function newEstimate(d: NewEstimate) {
     (s) => {
       if (!on && !s.clients[clientId]) s.clients[clientId] = { id: clientId, name: d.client, kind: 'General contractor', address: d.address || '', phone: '', email: '', notes: '', contacts: [] }
       if (!on) s.jobs[id] = {
-        id, name: d.name, client: d.client, clientId, address: d.address || 'Address to confirm', stage: 'estimating',
+        id, name: d.name, client: d.client, clientId, address: d.address || (d.pin ? '' : 'Address to confirm'), ...(d.pin ? { pin: d.pin } : {}), stage: 'estimating',
         status: missing.length ? 'warn' : 'info', headline: `Takeoff · ${PEOPLE[t.takeoff].short}`,
         issues: missing.map((m) => ({ tone: 'warn' as const, text: `${m} missing` })),
         next: { text: 'Finish the takeoff', owner: t.takeoff, due: 'Today' },

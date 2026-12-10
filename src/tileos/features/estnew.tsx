@@ -18,6 +18,8 @@ import { estSteps, EST_FOLLOW, companyPeople, namesOf } from './estpeople'
 import { FormHead, FormRow, ClientField } from './formkit'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { AddressInput } from '@/tileos/components/ui/address'
+import { placeFrom, placeText, streetName } from '@/lib/mappin'
+import { fixPin } from './pin'
 
 export type PickedArea = { name: string; floor?: string; surfaces: string[] }
 
@@ -201,15 +203,18 @@ export function NewEstimateModal({ level, name: name0, address: address0 }: { le
   const [onJob, setOnJob] = React.useState<string | null>(null)
   const onJobOk = !!onJob
   const input = React.useRef<HTMLInputElement>(null)
-  const ok = !!name.trim() && !!(client || cq.trim() || onJobOk)
+  /* (Dec 9, 22:47) no name typed: the street ("114 Park Place") — the short one, the way every list says it */
+  const finalName = name.trim() || streetName(address)
+  const ok = !!finalName && !!(client || cq.trim() || onJobOk)
   const me = meOf(s.role)
   const people = insidePeople(s)
   const addFiles = (l: File[]) => { const ok2 = l.filter((f) => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png|webp|heic|dwg)$/i.test(f.name)); if (!ok2.length) return; setFiles((p) => [...p, ...ok2]); setDocs((d) => (d.includes('Plans') ? d : [...d, 'Plans'])) }
   const shownDocs = Array.from(new Set([...(files.length ? ['Plans'] : []), ...docs]))
   /* the same job twice? a project we already have with this name or street — price it there */
-  const like = projectLike(s, name, address)
+  const like = projectLike(s, finalName, placeFrom(address).address)
   const on = onJob ? s.jobs[onJob] : undefined
-  const create = () => newEstimate({ name: on ? on.name : name.trim(), address: on ? on.address : address.trim(), clientId: on ? on.clientId : client?.id || 'new', client: on ? on.client : client?.name || cq.trim(), due, scope: scope.trim() || 'Scope to confirm from the plans', docs: shownDocs, team, areas, files, onJob: on?.id, noTakeoff })
+  const place = placeFrom(address)
+  const create = () => { const r = newEstimate({ name: on ? on.name : finalName, address: on ? on.address : place.address, ...(on || !place.pin ? {} : { pin: place.pin }), clientId: on ? on.clientId : client?.id || 'new', client: on ? on.client : client?.name || cq.trim(), due, scope: scope.trim() || 'Scope to confirm from the plans', docs: shownDocs, team, areas, files, onJob: on?.id, noTakeoff }); if (r && !on && place.pin) void fixPin(r.jobId) }
   const tk = PEOPLE[team.takeoff]
   /* the bid is due today unless you say otherwise — the next two weeks of work days */
   const dueOpts = Array.from({ length: 21 }, (_, i) => addDays(TODAY, i)).filter((d, i) => i === 0 || (dow(d) !== 0 && dow(d) !== 6)).slice(0, 11).map((d) => ({ key: md(d), label: `${d === TODAY ? 'Due today · ' : 'Due '}${dayShort(d)}` }))
@@ -227,8 +232,8 @@ export function NewEstimateModal({ level, name: name0, address: address0 }: { le
       <NewProjectKind value="price" onChange={(v) => { if (v === 'won') s.swap({ t: 'newproject', name, address }) }} />
       <FormRow label="Project">
         <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
-          <TextInput data-autofocus aria-label="Project name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name · e.g. Leeds Residence" className="h-10" />
-          <AddressInput aria-label="Address" value={address} onChange={setAddress} placeholder="Address · street, city" className="h-10" />
+          <TextInput data-autofocus aria-label="Project name" value={name} onChange={(e) => setName(e.target.value)} placeholder={streetName(address) || 'Name · e.g. Leeds Residence'} className="h-10" />
+          <AddressInput aria-label="Address" value={address} onChange={setAddress} placeholder="Address, or a Google Maps link" className="h-10" />
         </div>
         {(on || like) && (
           <div data-same-job className={cn('mt-2 flex flex-wrap items-center gap-3 rounded-[0.625rem] border px-3 py-2', on ? 'border-ok-200 bg-ok-50/60' : 'border-brand-100 bg-brand-50/50')}>
@@ -236,7 +241,7 @@ export function NewEstimateModal({ level, name: name0, address: address0 }: { le
             <span className="min-w-0 flex-1 text-[0.8125rem] leading-snug text-ink">
               {on ? <>Priced on <b className="font-semibold">{on.name}</b> · the same job. It says {on.name} everywhere.</> : <><b className="font-semibold">{like!.name}</b> is a project already{like!.address ? ` (${like!.address})` : ''}. Is this estimate for it?</>}
             </span>
-            {on ? <Button size="sm" variant="ghost" onClick={() => setOnJob(null)}>No. A new one</Button> : <Button size="sm" onClick={() => { setOnJob(like!.id); setName(like!.name); setAddress(like!.address) }}>Yes. Price it on {like!.name}</Button>}
+            {on ? <Button size="sm" variant="ghost" onClick={() => setOnJob(null)}>No. A new one</Button> : <Button size="sm" onClick={() => { setOnJob(like!.id); setName(like!.name); setAddress(placeText(like!)) }}>Yes. Price it on {like!.name}</Button>}
           </div>
         )}
       </FormRow>

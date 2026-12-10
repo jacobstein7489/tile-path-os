@@ -20,7 +20,9 @@ import { TODAY, dayShort } from '@/tileos/lib/today'
 import { REAL } from '@/tileos/lib/save'
 import { keepFiles } from '@/tileos/lib/files'
 import { putLocal, getLocal, delLocal } from '@/tileos/lib/localdb'
-import { placeOf, findPlaces, inOrder, mapsRoute, mapsTo, whereAmI, driveTable, guessTable, bestPath, driveWords, mileWords, type Pt } from '@/tileos/lib/route'
+import { placeOf, findPlaces, inOrder, mapsRoute, whereAmI, driveTable, guessTable, bestPath, driveWords, mileWords, type Pt } from '@/tileos/lib/route'
+import { mapsWhere } from '@/lib/mappin'
+import { fixPin, directionsTo, jobPlaceWords } from './pin'
 import { ProjectField } from './formkit'
 
 const S = () => useStore.getState()
@@ -165,11 +167,15 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   /* each address found (near where you are, once the phone says where that is) */
   /* (the map asked about every one: one it couldn't answer goes last, the rest are planned without it) */
   const [searched, setSearched] = React.useState('')
-  React.useEffect(() => { if (here === undefined) return; const ac = new AbortController(); void findPlaces(jobs.map((j) => j.address || '').filter(Boolean), found, ac.signal, here).then(() => { if (!ac.signal.aborted) setSearched(ids) }); return () => ac.abort() }, [ids, here === undefined])
+  /* (Dec 9, 22:47) a job with a Google Maps pin (no address yet) is where its pin is — nothing to look up; a short link
+     not found yet is asked once */
+  const pinPt = (j: Job): Pt | null | undefined => (j.pin && j.pin.lat != null && j.pin.lng != null ? { lat: j.pin.lat, lng: j.pin.lng } : j.pin && !j.address ? null : undefined)
+  React.useEffect(() => { jobs.forEach((j) => { if (j.pin && (j.pin.lat == null || j.pin.lng == null)) void fixPin(j.id) }) }, [ids])
+  React.useEffect(() => { if (here === undefined) return; const ac = new AbortController(); void findPlaces(jobs.filter((j) => pinPt(j) === undefined).map((j) => j.address || '').filter(Boolean), found, ac.signal, here).then(() => { if (!ac.signal.aborted) setSearched(ids) }); return () => ac.abort() }, [ids, here === undefined])
   /* (a stop with to-dos still there stays a stop after its video) */
   const left = jobs.filter((j) => !wentToday(j) || !!day?.has(j.id))
   const done = jobs.filter((j) => !left.includes(j))
-  const stops = left.map((j) => { const pt = j.address ? placeOf(j.address) : null; return { id: j.id, j, pt: pt === undefined && searched === ids ? null : pt } })
+  const stops = left.map((j) => { const pp = pinPt(j); const pt = pp !== undefined ? pp : j.address ? placeOf(j.address) : null; return { id: j.id, j, pt: pt === undefined && searched === ids ? null : pt } })
   const finding = here === undefined || stops.some((x) => x.pt === undefined)
   /* the quickest way, by road: the drive between every two stops (and from where you are), every order tried */
   const known = stops.filter((x) => x.pt) as (typeof stops[number] & { pt: Pt })[]
@@ -193,7 +199,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const order = planned ? [...planned.ids.map((id) => stops.find((x) => x.id === id)!).filter(Boolean), ...stops.filter((x) => !x.pt)] : inOrder(stops, here)
   const legOf = (id: string) => { const i = planned ? planned.ids.indexOf(id) : -1; return i >= 0 ? planned!.legs[i] : undefined }
   const total = planned ? planned.legs.reduce((a, l) => ({ sec: a.sec + l.sec, m: a.m + l.m }), { sec: 0, m: 0 }) : null
-  const route = mapsRoute(order.map((x) => x.j.address || x.j.name))
+  const route = mapsRoute(order.map((x) => mapsWhere(x.j)).filter(Boolean))
   /* (Dec 9) a stop: its visit — the video, where every room is, any issue */
   const visit = (jobId: string) => s.open({ t: 'visit', jobId })
   /* (Dec 9, 21:39) the end of the day: the updates of every job visited today, not sent yet — each to its own people */
@@ -240,7 +246,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
         )}
         {order.map((x, i) => {
           const j = x.j
-          const line = [j.address, crewLine(s, j)].filter(Boolean).join(' · ')
+          const line = [jobPlaceWords(j), crewLine(s, j)].filter(Boolean).join(' · ')
           const leg = legOf(j.id)
           return (
             <React.Fragment key={j.id}>
@@ -251,7 +257,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
               <div className="min-w-0">
                 <div className="break-words text-[0.9375rem] font-semibold text-ink">{j.name}</div>
                 {/* the address: Google Maps to just this one */}
-                <a href={mapsTo(j.address || j.name)} target="_blank" rel="noopener noreferrer" className="block break-words text-[0.8125rem] text-muted hover:text-brand-700" data-rounds-address>{line || 'No address yet'}</a>
+                <a href={directionsTo(j)} target="_blank" rel="noopener noreferrer" className="block break-words text-[0.8125rem] text-muted hover:text-brand-700" data-rounds-address>{line || 'No address yet'}</a>
                 {/* the drive to it: from where you are (the first), else from the stop before */}
                 {leg && leg.sec > 0 ? <div className="mt-0.5 text-[0.75rem] font-medium text-ink-2 tnum" data-rounds-leg>{planned!.road ? '' : '~'}{driveWords(leg.sec)} · {mileWords(leg.m)}{i === 0 && here ? ' from you' : ''}</div>
                   : x.pt === null ? <div className="mt-0.5 text-[0.75rem] text-warn-700" data-rounds-nomap>Not found on the map · last</div> : null}

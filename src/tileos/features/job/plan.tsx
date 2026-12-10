@@ -41,6 +41,8 @@ import { useSaveStatus } from '@/tileos/lib/save'
 import { unreadOf } from '../messages'
 import { allowedFor } from '../newpicker'
 import { AddressInput } from '@/tileos/components/ui/address'
+import { placeText } from '@/lib/mappin'
+import { putPlace, fixPin } from '../pin'
 
 const PRICING = ['request', 'estimating', 'proposal', 'followup']
 const IN_FIELD = ['installation', 'punch', 'closeout', 'complete']
@@ -546,7 +548,7 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
   const s = useStore()
   const j = s.jobs[id]
   const [name, setName] = React.useState(j?.name || '')
-  const [address, setAddress] = React.useState(j?.address || '')
+  const [address, setAddress] = React.useState(j ? placeText(j) : '')
   const [clientId, setClientId] = React.useState(j?.clientId || '')
   const [po, setPo] = React.useState(j?.clientPO || '')
   const [contract, setContract] = React.useState(j?.contract ? String(j.contract) : '')
@@ -587,7 +589,8 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
       }
       const was = x.name
       x.name = name.trim()
-      x.address = address.trim()
+      /* (Dec 9, 22:47) an address, or a Google Maps link (new construction): the job's pin */
+      putPlace(x, address)
       x.clientId = clientId
       x.client = c?.name || x.client
       x.clientPO = po.trim() || undefined
@@ -595,6 +598,7 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
       if (n > 0) x.contract = n
       ;(st.hist[id] ||= []).unshift({ date: md(TODAY), who: meOf(st.role), kind: 'setup', title: 'Project details changed', detail: was !== x.name ? `Was “${was}”` : undefined } as any)
     }, 'Saved', { close: true })
+    void fixPin(id)
   }
   return (
     <Modal
@@ -607,7 +611,7 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
     >
       <div className="flex flex-col gap-4">
         <Field label="Project name"><TextInput data-autofocus value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Address"><AddressInput value={address} onChange={setAddress} placeholder="Street, city" /></Field>
+        <Field label="Address"><AddressInput value={address} onChange={setAddress} placeholder="Street, city · or a Google Maps link" /></Field>
         <Field label="Client">
           <SearchSelect label="Client" value={clientId} onChange={setClientId} options={clients.map((c) => ({ key: c.id, label: c.name, hint: c.kind }))} placeholder="Pick the client" icon={<Building2 />} width={380} search />
         </Field>

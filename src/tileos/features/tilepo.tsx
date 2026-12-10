@@ -19,7 +19,7 @@ import type { PO } from '@/tileos/data/work'
 import { createTilePO, receivePOPart } from './flows'
 import { paperQty } from './steps'
 import { sellsTile } from '@/tileos/data/directory'
-import { mailLive, poWords, poMail, supplierEmails } from './mailout'
+import { mailLive, poWords, poMail, supplierEmails, orderCc, orderPeople } from './mailout'
 import { FormHead, FormRow, ProjectField, DAY_OPTIONS, byDay } from './formkit'
 import { WhyPick, whyOk, whyWords, ordersBefore, type Why } from './orderwhy'
 
@@ -140,6 +140,11 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
     : order.map((tag) => lines.find((l) => l.tag === tag)).filter((l): l is Draft => !!l && l.on && l.n > 0 && fromHere(l.tag))
   /* prices on the window: a tile we buy, on a tile PO — more tile keeps it to what and how much */
   const priced = pays === 'us' && !more
+  /* (Dec 9, 23:13) the contractor's people (the client's — "Baron Builders"): a copy goes to them too, ticked by
+     themselves when the order has no prices (it's their tile); never their billing people by themselves */
+  const people = job ? orderPeople(s, job) : []
+  const [alsoPicked, setAlso] = React.useState<string[] | null>(null)
+  const also = alsoPicked ?? (priced ? [] : people.filter((x) => !x.billing).map((x) => x.email))
   const total = pays === 'us' && !more ? picked.reduce((n, l) => n + l.n * l.price, 0) : 0
   const stores = jobStores.length ? jobStores : Array.from(new Set([...tileStores, store].filter(Boolean)))
   const days = DAY_OPTIONS()
@@ -181,7 +186,7 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
   /* the POs as they'll go out — for the review, before anything is sent (their numbers aren't used up yet) */
   const drafts = (): PO[] => groups().map(([st, ls], k) => ({
     id: peekPO(k), jobId: job, kind: 'tile', paidBy, supplier: st, what: '', step: 1, date: NOW, eta: 'Asked for ' + needed, note: '', log: [],
-    ...(pays === 'client' && !each && ref.trim() ? { storeRef: ref.trim() } : {}), ...(memo.trim() ? { memo: memo.trim() } : {}), ...(more ? { more: true } : {}),
+    ...(pays === 'client' && !each && ref.trim() ? { storeRef: ref.trim() } : {}), ...(memo.trim() ? { memo: memo.trim() } : {}), ...(more ? { more: true } : {}), ...(whyWords(why) ? { why: whyWords(why) } : {}),
     amount: Math.round(ls.reduce((n, l) => n + (pays === 'us' ? l.n * l.price : 0), 0)),
     lines: ls.map((l) => ({ item: `${l.tag} ${l.name}`.trim(), qty: `${l.n.toLocaleString('en-US')} ${l.unit}`, n: l.n, unit: l.unit, tag: l.tag, got: 0, ...(pays === 'us' ? { price: l.price } : {}) })),
   }) as PO)
@@ -196,7 +201,7 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
     list.forEach(([st, ls], i) => {
       const id = peekPO(0)
       /* the words as reviewed — each PO with its own number in them */
-      const mail = rev ? { subject: list.length === 1 ? rev.subject : undefined, message: rev.message.split(first0).join(id) } : undefined
+      const mail = rev ? { subject: list.length === 1 ? rev.subject : undefined, message: rev.message.split(first0).join(id), cc: also } : also.length ? { cc: also } : undefined
       createTilePO(job, { supplier: st, paidBy, storeRef: pays === 'client' && !each ? ref : undefined, neededBy: needed, memo: list.length === 1 ? memo : undefined, more, shortId, why: whyWords(why) || undefined, lines: ls.map(lineOf), mail, quiet: i < list.length - 1, says: list.length > 1 ? `${list.length} POs sent · ${list.map(([x]) => x).join(' and ')}` : undefined })
     })
   }
@@ -224,15 +229,15 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
         </>
       )}
     >
-      {rev && <POReview pos={drafts()} rev={rev} setRev={setRev} />}
+      {rev && <POReview pos={drafts()} rev={rev} setRev={setRev} people={people} also={also} setAlso={setAlso} client={j ? s.clients[j.clientId]?.name || j.client : ''} />}
       <div data-tile-po-form className={rev ? 'hidden' : undefined}>
         {!jobId && (
           <FormRow label="Project">
             <ProjectField value={job} onChange={setJob} keep={(x) => !['request', 'estimating', 'proposal', 'followup'].includes(x.stage)} autoFocus />
           </FormRow>
         )}
-        {/* (Dec 8) why we're ordering — on our end only */}
-        <FormRow label="Why we’re ordering" hint="Kept with the order on our end. The store doesn’t see it">
+        {/* (Dec 8) why we're ordering. (Dec 9, 22:55) In the email too, so the store knows what to expect */}
+        <FormRow label="Why we’re ordering" hint="It’s in the email too, so the store knows what to expect">
           <WhyPick value={why} onChange={setWhy} more={more} />
         </FormRow>
         {!more && (
@@ -317,7 +322,8 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
 
 /** the review before a PO goes out: to whom, the words (type over them), and the PO as the store gets it — the real
  *  email, pictures and all */
-function POReview({ pos, rev, setRev }: { pos: PO[]; rev: { subject: string; message: string }; setRev: (r: { subject: string; message: string }) => void }) {
+function POReview({ pos, rev, setRev, people = [], also = [], setAlso, client }: { pos: PO[]; rev: { subject: string; message: string }; setRev: (r: { subject: string; message: string }) => void
+  /** (Dec 9, 23:13) the contractor's people, and who of them gets a copy */ people?: { email: string; name: string; role?: string; billing: boolean }[]; also?: string[]; setAlso?: (v: string[]) => void; client?: string }) {
   const s = useStore()
   const live = mailLive()
   return (
@@ -330,11 +336,34 @@ function POReview({ pos, rev, setRev }: { pos: PO[]; rev: { subject: string; mes
         return (
           <FormRow key={p.id} label={pos.length > 1 ? `To ${p.supplier} · ${p.id}` : 'To'}>
             <div className={cn('flex min-h-10 items-center rounded-[0.625rem] border px-3 text-[0.9375rem]', to.length ? 'border-line bg-wash text-ink' : 'border-warn-100 bg-warn-50 text-warn-700')} data-review-to>
-              {to.length ? `${p.supplier} · ${to.join(', ')}` : `${p.supplier} has no email in Tile OS. Add it (Suppliers → ${p.supplier}), or call them`}
+              {to.length ? `${p.supplier} · ${to.join(', ')}` : <><span className="min-w-0 flex-1">{p.supplier} has no email in Tile OS yet</span><button type="button" onClick={() => s.open({ t: 'supplierform', name: p.supplier })} className="ml-3 shrink-0 font-semibold text-brand-700 hover:underline" data-review-add-email>Add their email</button></>}
             </div>
           </FormRow>
         )
       })}
+      {/* (Dec 9, 22:55) who's copied: whoever Settings → Email copies on every order, and (23:13) the contractor's people,
+          ticked or not */}
+      <FormRow label="Copy (Cc)" hint={people.length ? `Tick who at ${client || 'the contractor'} gets a copy` : undefined}>
+        <div className="flex flex-col gap-1.5" data-review-cc>
+          {orderCc(s).map((e) => (
+            <div key={e} className="flex min-h-10 items-center gap-2.5 rounded-[0.625rem] border border-line bg-wash px-3 text-[0.9375rem]" data-review-cc-always={e}>
+              <input type="checkbox" checked disabled aria-label={`${e} is always copied`} className="h-4 w-4 accent-[#2650cf]" />
+              <span className="min-w-0 flex-1 truncate text-ink">{e}</span>
+              <span className="shrink-0 text-[0.8125rem] text-muted">Always</span>
+            </div>
+          ))}
+          {people.map((x) => {
+            const on = also.includes(x.email)
+            return (
+              <label key={x.email} className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-[0.625rem] border border-line bg-white px-3 text-[0.9375rem]" data-review-also={x.email}>
+                <input type="checkbox" checked={on} onChange={() => setAlso?.(on ? also.filter((y) => y !== x.email) : [...also, x.email])} className="h-4 w-4 accent-[#2650cf]" />
+                <span className="min-w-0 flex-1 truncate"><span className="font-semibold text-ink">{x.name}</span>{x.role ? <span className="text-muted"> · {x.role}</span> : null}<span className="text-muted"> · {x.email}</span></span>
+              </label>
+            )
+          })}
+          {!orderCc(s).length && !people.length && <div className="flex min-h-10 items-center rounded-[0.625rem] border border-line bg-wash px-3 text-[0.9375rem] text-muted">Nobody. Settings → Email adds who’s copied</div>}
+        </div>
+      </FormRow>
       {pos.length === 1 && (
         <FormRow label="Subject">
           <TextInput value={rev.subject} onChange={(e) => setRev({ ...rev, subject: e.target.value })} aria-label="Subject" data-review-subject />

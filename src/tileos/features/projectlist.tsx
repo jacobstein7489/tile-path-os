@@ -27,6 +27,8 @@ import { allowedFor } from './newpicker'
 import { touchupsWords } from './todokinds'
 import { FormHead, FormRow, DAY_OPTIONS } from './formkit'
 import { AddressInput } from '@/tileos/components/ui/address'
+import { placeFrom, streetName } from '@/lib/mappin'
+import { fixPin } from './pin'
 
 const PRICING: Stage[] = ['request', 'estimating', 'proposal', 'followup']
 export type ProjType = 'hold' | 'coming' | 'progress' | 'touchups' | 'repairs' | 'done'
@@ -504,14 +506,16 @@ export function NewProjectModal({ level, name: name0, address: address0 }: { lev
   const client = CUSTOMERS[clientId]
   const amount = Number(contract.replace(/[^0-9.]/g, '')) || 0
   /* most projects go by their street address — "42 Orchard St" */
-  const finalName = name.trim() || address.split(',')[0].trim()
+  const finalName = name.trim() || streetName(address)
+  /* (Dec 9, 22:47) an address, or a Google Maps link (new construction): the job's pin */
+  const place = placeFrom(address)
   const create = () => {
     const id = 'p' + Date.now().toString(36)
     const iso = start ? isoFromLabel(start) : undefined
     const pct = s.rules.depositPct
     s.commit((st) => {
       st.jobs[id] = {
-        id, name: finalName, client: client.name, clientId, address: address.trim() || client.address, stage: 'setup', kind: 'install',
+        id, name: finalName, client: client.name, clientId, address: place.address || (place.pin ? '' : client.address), ...(place.pin ? { pin: place.pin } : {}), stage: 'setup', kind: 'install',
         status: 'info', headline: 'New project · setup starts', issues: [{ tone: 'warn', text: 'Setup not started' }], pm, site: 'yakov',
         next: { text: 'Build the rooms and surfaces', owner: 'office', due: 'Wed' }, keyDate: { label: 'Won', value: NOW },
         swatch: 'bianco', building: 'house', contract: amount || undefined, stageDates: { won: NOW, setup: NOW },
@@ -535,6 +539,7 @@ export function NewProjectModal({ level, name: name0, address: address0 }: { lev
       ? { sub: 'Its checklist starts with the office building the rooms.', to: [{ who: 'office', what: `Build the rooms · ${finalName}` }, ...(amount ? [{ who: 'accounting' as PersonKey, what: 'Deposit invoice' }] : [])] }
       : { sub: 'What’s done is checked off. Only what’s left is on people’s lists.', to: amount ? [{ who: 'accounting' as PersonKey, what: 'Deposit invoice' }] : undefined })
     s.close()
+    if (place.pin) void fixPin(id)
     setTimeout(() => s.open(under ? { t: 'catchup', id } : { t: 'job', id }), 60)
   }
   const days = DAY_OPTIONS()
@@ -557,8 +562,8 @@ export function NewProjectModal({ level, name: name0, address: address0 }: { lev
       {/* the same boxes as Price it: the project, then the client */}
       <FormRow label="Project">
         <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
-          <TextInput aria-label="Project name" value={name} onChange={(e) => setName(e.target.value)} placeholder={address.split(',')[0].trim() || 'Name · e.g. Leeds Residence'} className="h-10" />
-          <AddressInput aria-label="Address" value={address} onChange={setAddress} placeholder="Address · street, city" className="h-10" />
+          <TextInput aria-label="Project name" value={name} onChange={(e) => setName(e.target.value)} placeholder={streetName(address) || 'Name · e.g. Leeds Residence'} className="h-10" />
+          <AddressInput aria-label="Address" value={address} onChange={setAddress} placeholder="Address, or a Google Maps link" className="h-10" />
         </div>
       </FormRow>
       <FormRow label="Client">

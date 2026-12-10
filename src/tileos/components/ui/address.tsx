@@ -1,9 +1,13 @@
 /* (Dec 8) An address box: typed as before — and, once Google Maps is set up (its key in), Google's addresses under it
- * as it's typed; pick one and it's the real address, the way Google Maps knows it. No key: a plain box */
+ * as it's typed; pick one and it's the real address, the way Google Maps knows it. No key: a plain box.
+ * (Dec 9, 22:47) No address yet (new construction): paste the job's Google Maps link (or its spot, "40.08, -74.21") —
+ * it says so under the box, and directions go right to it */
 import * as React from 'react'
+import { MapPin } from 'lucide-react'
 import { TextInput } from './core'
 import { REAL } from '@/tileos/lib/save'
 import { cn } from '@/tileos/lib/utils'
+import { isPinText, placeFrom } from '@/lib/mappin'
 
 type Hit = { id: string; text: string; main: string; sub: string }
 /* Google Maps isn't set up: stop asking, for as long as the app is open */
@@ -16,7 +20,7 @@ export function AddressInput({ value, onChange, className, ...rest }: Omit<React
   /* only while it's being typed (not what was there, not one just picked) */
   const typed = React.useRef(false)
   React.useEffect(() => {
-    if (!typed.current || off || !REAL.places || value.trim().length < 4) { setHits([]); return }
+    if (!typed.current || off || !REAL.places || value.trim().length < 4 || isPinText(value)) { setHits([]); return }
     let live = true
     const t = setTimeout(async () => {
       try {
@@ -31,6 +35,8 @@ export function AddressInput({ value, onChange, className, ...rest }: Omit<React
   }, [value])
   const pick = (h: Hit) => { typed.current = false; onChange(h.text); setHits([]); setOpen(false) }
   const showing = open && hits.length > 0
+  /* a Google Maps link, or a spot: the job's pin */
+  const pin = isPinText(value) ? placeFrom(value).pin : undefined
   return (
     <div className="relative w-full">
       <TextInput
@@ -60,6 +66,13 @@ export function AddressInput({ value, onChange, className, ...rest }: Omit<React
             </button>
           ))}
           <div className="border-t border-line-2 px-3 py-1 text-right text-[0.6875rem] text-faint">Powered by Google</div>
+        </div>
+      )}
+      {pin && (
+        <div className="mt-1.5 flex items-center gap-1.5 text-[0.8125rem] leading-5 text-ink-2" data-address-pin={pin.lat != null ? 'spot' : 'link'}>
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-brand-600" />
+          <span className="min-w-0">A Google Maps pin. Directions go right to it</span>
+          <a href={pin.url} target="_blank" rel="noopener noreferrer" className="ml-auto shrink-0 font-semibold text-brand-700 hover:underline">Open</a>
         </div>
       )}
     </div>

@@ -31,13 +31,27 @@ function sender(s: Store) {
   const name = PEOPLE[me]?.name || 'Cobblestone Tile'
   return { from: addr ? `${mail.other ? 'Cobblestone Tile' : `${name} · Cobblestone Tile`} <${addr}>` : '', replyTo: addr ? [addr] : [], cc: clean([...(mail.cc || []), ...(mail.ccOther || [])]), name, me, phone: mine?.phone }
 }
-/** a supplier's emails (Suppliers → their page): the main one, then any marked for orders */
+/** (Dec 9, 23:13) a store's name, the part that says which one: "Infinity Tiles", "Infinity Tile LLC" and "Infinity"
+ *  are the same store */
+const coreName = (n: string) => n.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ')
+  .replace(/\b(?:the|tiles?|stone|llc|inc|co|corp|corporation|company|ltd|supply|supplies|group|and)\b/g, ' ').replace(/\s+/g, ' ').trim()
+/** the supplier a name means: the very name, else the one whose name says the same store (only when it's just one) */
+export function supplierNamed<T extends { name: string }>(list: T[] | undefined, name: string): T | undefined {
+  const all = list || []
+  const n = (name || '').trim().toLowerCase()
+  if (!n) return undefined
+  const exact = all.find((x) => x.name.trim().toLowerCase() === n)
+  if (exact) return exact
+  const c = coreName(name)
+  if (!c) return undefined
+  const same = all.filter((x) => coreName(x.name) === c)
+  return same.length === 1 ? same[0] : undefined
+}
+/** a supplier's emails (Suppliers → their page): (Dec 9, 23:13) every one of them — POs go to all */
 export function supplierEmails(s: Pick<Store, 'suppliers'>, name: string): string[] {
-  const sup = (s.suppliers || []).find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase())
+  const sup = supplierNamed(s.suppliers, name)
   if (!sup) return []
-  const more = (sup.more || []).filter((r) => r.kind === 'email')
-  const orders = more.filter((r) => /order|po|purchas|sales/i.test(r.label || '')).map((r) => r.value)
-  return clean([...orders, sup.email, ...(orders.length ? [] : more.map((r) => r.value))]).slice(0, 3)
+  return clean([sup.email, ...(sup.more || []).filter((r) => r.kind === 'email').map((r) => r.value)]).slice(0, 6)
 }
 /** an installer's email (his page under Installers) */
 export function installerEmails(s: Pick<Store, 'team'>, crew: PersonKey): string[] {
@@ -59,11 +73,11 @@ ${total ? `<tr><td colspan="${head.length - 1}" style="text-align:right;padding:
 </table>`
 
 type Pic = { filename: string; content: string; content_id?: string; content_type?: string }
-async function go(m: { to: string[]; subject: string; html: string; text?: string; attachments?: Pic[]; /** a reply: the emails already on its thread */ thread?: string[] }, s: Store): Promise<{ ok: true; from: string; id: string; threaded?: boolean } | { ok: false; why: string }> {
+async function go(m: { to: string[]; subject: string; html: string; text?: string; attachments?: Pic[]; /** a reply: the emails already on its thread */ thread?: string[]; /** (Dec 9, 23:13) copied besides who Settings copies */ cc?: string[] }, s: Store): Promise<{ ok: true; from: string; id: string; threaded?: boolean } | { ok: false; why: string }> {
   if (!REAL.mail) return { ok: false, why: 'Email isn’t set up in the app yet' }
   const who = sender(s)
   if (!who.from) return { ok: false, why: 'No address to send it from. Add one in Settings → Email' }
-  const r = await REAL.mail.send({ from: who.from, to: m.to, cc: who.cc.filter((x) => !m.to.includes(x)), replyTo: who.replyTo, subject: m.subject, html: m.html, text: m.text, ...(m.attachments?.length ? { attachments: m.attachments } : {}), ...(m.thread?.length ? { thread: m.thread } : {}) }).catch(() => ({ ok: false as const, why: 'Couldn’t reach the server' }))
+  const r = await REAL.mail.send({ from: who.from, to: m.to, cc: clean([...who.cc, ...(m.cc || [])]).filter((x) => !m.to.includes(x)), replyTo: who.replyTo, subject: m.subject, html: m.html, text: m.text, ...(m.attachments?.length ? { attachments: m.attachments } : {}), ...(m.thread?.length ? { thread: m.thread } : {}) }).catch(() => ({ ok: false as const, why: 'Couldn’t reach the server' }))
   if (!r.ok) return { ok: false, why: r.why === 'nokey' ? 'Email isn’t set up in Lovable yet (the Resend key)' : r.why }
   return { ok: true, from: r.from, id: r.id, threaded: r.threaded }
 }
@@ -84,6 +98,26 @@ function tilePic(s: Store, jobId: string, tag?: string): Pic | null {
   if (!m || !tag) return null
   return { filename: `${tag}.${m[1].split('/')[1].replace('jpeg', 'jpg')}`, content: m[2], content_id: `tile-${tag.replace(/[^a-z0-9-]/gi, '')}`, content_type: m[1] }
 }
+/** (Dec 9, 22:55) why we're ordering, as the store reads it: "Came broken · 3 boxes cracked" — a first order says
+ *  nothing */
+export const whyForStore = (why?: string) => ((why || '').trim() && !/^first order\b/i.test((why || '').trim()) ? (why || '').trim() : '')
+/** (Dec 9, 23:13) the contractor's people on a job (its client: their contacts and the main email) — a copy of the tile
+ *  order can go to them. Their billing people aren't picked by themselves */
+export function orderPeople(s: Pick<Store, 'jobs' | 'clients'>, jobId: string): { email: string; name: string; role?: string; billing: boolean }[] {
+  const job = s.jobs[jobId]
+  const c = job ? s.clients[job.clientId] : undefined
+  if (!c) return []
+  const billing = (r?: string) => /bill|account|payable|\bap\b|invoice|financ/i.test(r || '')
+  const seen = new Set<string>()
+  return [...(c.contacts || []).map((x) => ({ name: x.name, role: x.role, email: x.email })), ...(c.email ? [{ name: c.name, role: undefined as string | undefined, email: c.email }] : [])].flatMap((x) => {
+    const e = (x.email || '').trim().toLowerCase()
+    if (!EMAIL.test(e) || seen.has(e)) return []
+    seen.add(e)
+    return [{ email: e, name: (x.name || '').trim() || e, ...(x.role ? { role: x.role } : {}), billing: billing(x.role) }]
+  })
+}
+/** (Dec 9, 22:55) who's copied on an order's email (Settings → Email: Everything else, and anyone copied on every email) */
+export function orderCc(s: Store): string[] { return sender(s).cc }
 /** what a PO says to the store — the words of the email (typed over on the review) — before the lines */
 export function poWords(s: Store, p: PO, o: { changed?: boolean; many?: boolean } = {}): { subject: string; message: string } {
   const j = s.jobs[p.jobId]
@@ -124,7 +158,10 @@ export function poMail(s: Store, p: PO, o: { changed?: boolean; subject?: string
 ${rows}
 ${priced ? `<tr><td colspan="${cols - 1}" style="text-align:right;padding:10px 6px;font-weight:700">Total</td><td style="text-align:right;padding:10px 6px;font-weight:700">${esc(money(p.amount))}</td></tr>` : ''}
 </table>`
-  const details = `<p style="margin:0"><b>PO:</b> ${esc(p.id)}<br><b>Project:</b> ${esc(j?.name || '')}<br><b>Deliver to:</b> ${esc(j?.address || '')}${needed ? `<br><b>Needed on site:</b> ${esc(needed)}` : ''}${site ? `<br><b>Site contact:</b> ${esc(site.name)}${sitePhone ? ` · ${esc(sitePhone)}` : ''}` : ''}${p.storeRef ? `<br><b>Your order:</b> ${esc(p.storeRef)}` : ''}</p>`
+  /* (Dec 9, 22:55) why we're ordering, in the email too — so the store knows what to expect (not a first order: that
+     says nothing) */
+  const why = whyForStore(p.why)
+  const details = `<p style="margin:0"><b>PO:</b> ${esc(p.id)}<br><b>Project:</b> ${esc(j?.name || '')}<br><b>Deliver to:</b> ${esc(j?.address || (j?.pin ? j.pin.url : ''))}${needed ? `<br><b>Needed on site:</b> ${esc(needed)}` : ''}${why ? `<br><b>Why:</b> ${esc(why)}` : ''}${site ? `<br><b>Site contact:</b> ${esc(site.name)}${sitePhone ? ` · ${esc(sitePhone)}` : ''}` : ''}${p.storeRef ? `<br><b>Your order:</b> ${esc(p.storeRef)}` : ''}</p>`
   const message = (o.message ?? words.message).trim()
   /* the words first (with the greeting and the sign-off), then the order itself */
   const parts = message.split(/\n\s*\n/)
@@ -136,7 +173,7 @@ ${table}
 ${sign ? paras(sign) : ''}`)
   return { to: supplierEmails(s, p.supplier), subject: (o.subject ?? words.subject).trim() || words.subject, html, attachments: pics }
 }
-export async function emailPO(poId: string, o: { changed?: boolean; quietOk?: boolean; subject?: string; message?: string } = {}): Promise<boolean> {
+export async function emailPO(poId: string, o: { changed?: boolean; quietOk?: boolean; subject?: string; message?: string; /** (Dec 9, 23:13) the contractor's people, copied */ cc?: string[] } = {}): Promise<boolean> {
   if (!mailLive()) return false
   const s = useStore.getState()
   const p = s.pos.find((x) => x.id === poId)
@@ -153,7 +190,8 @@ export async function emailPO(poId: string, o: { changed?: boolean; quietOk?: bo
   /* a change goes on the same email as the order (a reply to it) — the store sees one thread for the PO */
   const reply = !!o.changed && !!p.mailed?.thread?.length
   const subject = reply ? reSubject(p.mailed!.subject || m.subject) : m.subject
-  const r = await go({ to, subject, html: m.html, attachments: m.attachments, ...(reply ? { thread: p.mailed!.thread } : {}) }, s)
+  const also = clean(o.cc || [])
+  const r = await go({ to, subject, html: m.html, attachments: m.attachments, ...(reply ? { thread: p.mailed!.thread } : {}), ...(also.length ? { cc: also } : {}) }, s)
   if (!r.ok) {
     note(`The email didn’t go out · ${r.why}`)
     showPop({ title: `${p.id} saved. The email didn’t go out`, sub: `${r.why}. Try “Email it” on the PO again.`, tone: 'warn' })
@@ -164,7 +202,8 @@ export async function emailPO(poId: string, o: { changed?: boolean; quietOk?: bo
     if (!x) return
     const was = x.mailed
     x.mailed = reply && was ? { ...was, at: new Date().toISOString(), to: to.join(', '), thread: [...(was.thread || []), r.id].filter(Boolean) } : { at: new Date().toISOString(), to: to.join(', '), subject, thread: r.id ? [r.id] : [] }
-    x.log.push({ date: NOW, time: clockNow(), who: who.me, text: `Emailed to ${to.join(', ')}${who.cc.length ? ` · copied ${who.cc.join(', ')}` : ''}` })
+    const copied = clean([...who.cc, ...also]).filter((x) => !to.includes(x))
+    x.log.push({ date: NOW, time: clockNow(), who: who.me, text: `Emailed to ${to.join(', ')}${copied.length ? ` · copied ${copied.join(', ')}` : ''}` })
   })
   if (!o.quietOk) showPop({ title: `${p.id} emailed to ${p.supplier}`, sub: `To ${to.join(', ')}. Their reply comes to ${who.replyTo[0] || 'you'}.` })
   return true

@@ -69,7 +69,9 @@ export const REAL: {
   /** (Dec 8) Google Maps (the real app, once its key is in): suggestions for an address as it's typed */
   places?: { suggest: (q: string) => Promise<{ ok: true; list: { id: string; text: string; main: string; sub: string }[] } | { ok: false; why: string; detail?: string }>
     /** (Dec 8, evening) where an address is (the day's route) — near where you are when that's known */
-    locate?: (q: string, near?: { lat: number; lng: number } | null) => Promise<{ ok: true; pt: { lat: number; lng: number } | null; address?: string } | { ok: false; why: string; detail?: string }> }
+    locate?: (q: string, near?: { lat: number; lng: number } | null) => Promise<{ ok: true; pt: { lat: number; lng: number } | null; address?: string } | { ok: false; why: string; detail?: string }>
+    /** (Dec 9, 22:47) a Google Maps link with no spot in it (a short link): where it points */
+    pin?: (url: string) => Promise<{ ok: true; pt: { lat: number; lng: number } } | { ok: false; why: string; detail?: string }> }
   /** QuickBooks (the real app): is it connected, connect it (the admin), and every invoice and payment — the server
    *  does the talking, the tokens never come to the browser */
   qb?: {

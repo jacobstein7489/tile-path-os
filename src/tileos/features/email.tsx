@@ -12,8 +12,9 @@ import { CUSTOMERS } from '@/tileos/data/jobs'
 import { curRev, revTotal } from '@/tileos/data/estimates'
 import { ItemThumb } from './items'
 import { matBy } from './flows'
+import { whyForStore } from './mailout'
 
-export type PODraft = { jobId: string; supplier: string; lines: { itemId: string; n: number; price: number }[]; neededBy: string; id?: string }
+export type PODraft = { jobId: string; supplier: string; lines: { itemId: string; n: number; price: number }[]; neededBy: string; id?: string; /** (Dec 9, 22:55) why we're ordering — in the email too */ why?: string }
 export type EmailWhat = { kind: 'po'; draft?: PODraft; poId?: string } | { kind: 'invoice'; id: string } | { kind: 'estimate'; id: string }
 
 export function EmailModal({ what, level }: { what: EmailWhat; level: number }) {
@@ -29,7 +30,8 @@ export function EmailModal({ what, level }: { what: EmailWhat; level: number }) 
 
   if (what.kind === 'po') {
     const po = what.poId ? s.pos.find((p) => p.id === what.poId) : undefined
-    const d: PODraft = what.draft || { jobId: po!.jobId, supplier: po!.supplier, neededBy: (po?.eta || '').replace(/^Asked for /, '').replace(/^Was /, ''), id: po?.id, lines: (po?.lines || []).map((l) => ({ itemId: l.itemId || '', n: l.n || 1, price: l.price || 0 })) }
+    const d: PODraft = what.draft || { jobId: po!.jobId, supplier: po!.supplier, neededBy: (po?.eta || '').replace(/^Asked for /, '').replace(/^Was /, ''), id: po?.id, why: po?.why, lines: (po?.lines || []).map((l) => ({ itemId: l.itemId || '', n: l.n || 1, price: l.price || 0 })) }
+    const why = whyForStore(d.why)
     const j = s.jobs[d.jobId]
     const id = d.id || 'PO-new'
     const total = d.lines.reduce((n, l) => n + l.n * l.price, 0)
@@ -41,7 +43,7 @@ export function EmailModal({ what, level }: { what: EmailWhat; level: number }) 
     attach = REAL.cloud ? '' : `${id}.pdf`
     greeting = `Hi ${d.supplier} team,`
     body = REAL.cloud
-      ? <>Here is our purchase order <b>{id}</b> for <b>{j?.name}</b>. Deliver to {j?.address}, needed on site <b>{d.neededBy}</b>. Please reply to confirm it and the delivery date.</>
+      ? <>Here is our purchase order <b>{id}</b> for <b>{j?.name}</b>. Deliver to {j?.address}, needed on site <b>{d.neededBy}</b>. Please reply to confirm it and the delivery date.{why ? <><br /><br /><b>Why:</b> {why}</> : null}</>
       : <>Please confirm <b>{id}</b> for <b>{j?.name}</b>. Deliver to {j?.address}, needed on site <b>{d.neededBy}</b>. One click below tells us. No need to reply.</>
     buttons = REAL.cloud ? null : (
       <>
@@ -58,7 +60,7 @@ export function EmailModal({ what, level }: { what: EmailWhat; level: number }) 
         : po.more ? <>Here is our purchase order <b>{id}</b> for more of the same tile.</>
           : !priced ? <>Please deliver the tile below{po.storeRef ? <> from order <b>{po.storeRef}</b></> : null} · our reference is <b>{id}</b>.</>
             : <>Here is our tile purchase order <b>{id}</b>{po.storeRef ? <> (your order {po.storeRef})</> : null}.</>
-      body = <>{intro} Please reply to confirm it and the delivery date, with {id} in the subject.<br /><br /><b>Project:</b> {j?.name}<br /><b>Deliver to:</b> {j?.address}{d.neededBy ? <><br /><b>Needed on site:</b> {d.neededBy}</> : null}</>
+      body = <>{intro} Please reply to confirm it and the delivery date, with {id} in the subject.<br /><br /><b>Project:</b> {j?.name}<br /><b>Deliver to:</b> {j?.address}{d.neededBy ? <><br /><b>Needed on site:</b> {d.neededBy}</> : null}{why ? <><br /><b>Why:</b> {why}</> : null}</>
       doc = (
         <Doc title={priced ? 'Tile purchase order' : 'Tile delivery'} refNo={id} rows={[['Ship to', j?.address || ''], ['Needed by', d.neededBy], ['Project', j?.name || ''], ...(po.storeRef ? [['Your order', po.storeRef] as [string, string]] : []), ['Contact', `${PEOPLE[matBy(s)]?.name} · site`]]}>
           <div className="divide-y divide-[#e8eaee] border-y border-[#e8eaee]">

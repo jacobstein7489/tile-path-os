@@ -645,22 +645,23 @@ const BC: Record<BubbleColor, { tint: string; solid: string }> = {
   orange: { tint: '#fcefe6', solid: '#c25a1a' },
   cyan: { tint: '#e6f3f8', solid: '#1a7c9c' },
 }
-/** a status group's band, under the boxes (Projects, Estimates): THE band — dark green, its name in paper white, how
- *  many — and on it the status's own little mark in its own color: the very same mark as in its box on top, so you see
- *  which box a section is. Color is only ever that small mark; the band is the same band as on every list. Pinned while
- *  its rows scroll by */
+/** a status group's band, under the boxes (Projects, Estimates): (Dec 9, 22:47 — back by request) in the soft color of
+ *  its own box on top, with that box's mark and its name in that color, and how many — so the list reads with the boxes
+ *  over it, and you see at a glance where one group ends and the next starts (New request violet, Estimating blue…).
+ *  Pinned while its rows scroll by. Today's groups keep their plain names */
 const BAND_TINT: Record<BubbleColor, string> = {
   blue: '#f4f7fd', indigo: '#f6f7fd', violet: '#f8f6fd', green: '#f4faf6', amber: '#fdf8f0', red: '#fdf5f4',
   rose: '#fdf5f8', teal: '#f3f9f8', slate: '#f6f4f1', orange: '#fdf7f2', cyan: '#f2f9fb',
 }
 /** a box's two colors (its soft background, its name's color) — for a box of numbers, not for a band */
 export const bandColorOf = (color: BubbleColor) => ({ bg: BAND_TINT[color], fg: BC[color].solid })
-export function StatusBand({ color, icon: _icon, label, count, sticky = true, attrs }: { color: BubbleColor; icon?: React.ReactNode; label: string; count?: number; sticky?: boolean; attrs?: Record<string, string> }) {
+export function StatusBand({ color, icon, label, count, sticky = true, attrs }: { color: BubbleColor; icon?: React.ReactNode; label: string; count?: number; sticky?: boolean; attrs?: Record<string, string> }) {
+  const c = BC[color] || QUIET
   return (
-    <div className={cn(BAND, PX, sticky && GROUP_STICKY)} data-band data-strong data-band-color={color} {...attrs}>
-      {/* (Dec 2) no colored icon before a group's name — the same plain header as Today's groups */}
-      <span className={BAND_LABEL}>{label}</span>
-      {count !== undefined && <BandCount n={count} />}
+    <div className={cn(BAND, PX, sticky && GROUP_STICKY)} style={{ background: c.tint, borderTopColor: `${c.solid}26` }} data-band data-strong data-band-color={color} {...attrs}>
+      {icon && <span className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center [&_svg]:h-[0.9375rem] [&_svg]:w-[0.9375rem]" style={{ color: c.solid }} aria-hidden data-band-mark>{icon}</span>}
+      <span className={BAND_LABEL} style={{ color: c.solid }}>{label}</span>
+      {count !== undefined && <span className="shrink-0 text-[0.75rem] font-semibold leading-none tnum" style={{ color: c.solid, opacity: 0.7 }} data-band-count>{count}</span>}
     </div>
   )
 }

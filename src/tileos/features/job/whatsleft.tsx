@@ -6,7 +6,7 @@
  *   What can't start yet, and what's done, aren't on it — just what's left.
  * Tap a line: that one thing in its own window — done there, it closes by itself; it never jumps to another step. */
 import * as React from 'react'
-import { ChevronRight, Plus, TriangleAlert } from 'lucide-react'
+import { Plus, TriangleAlert } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
 import { Filter } from '@/tileos/components/ui/page'
@@ -182,8 +182,8 @@ export function WhatsLeft({ job }: { job: Job }) {
   rows.filter((r) => !lead.includes(r)).forEach((r) => { const k = r.who || ''; byWho.set(k, [...(byWho.get(k) || []), r]) })
   const site = (k: string) => (s.team.find((m) => m.key === k)?.role === 'site' ? 1 : 0)
   const groups = [...byWho.entries()].sort((a, b) => Number(b[0] === me) - Number(a[0] === me) || Number(!!b[0]) - Number(!!a[0]) || site(b[0]) - site(a[0]) || (PEOPLE[a[0] as PersonKey]?.short || a[0]).localeCompare(PEOPLE[b[0] as PersonKey]?.short || b[0]))
-  /* just one person (or nobody): no names over the lines — the lines say who */
-  const split = groups.length > 1
+  /* (Dec 9, 23:21) as simple as Today: each person's name once, over their lines — the lines just say what and when */
+  const split = groups.length > 1 || groups.some(([k]) => !!k)
   return (
     <section data-whats-left className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
       {/* its name and how many. (Dec 4) No columns over it: each line says who and when right under its words, the same on
@@ -221,30 +221,21 @@ export function WhatsLeft({ job }: { job: Job }) {
   )
 }
 
-/** one line of a project's To do: what it is on top (whole), who has it (their circle and name) and when under it —
- *  (Dec 4) the same on a computer as on a phone: what, who and when together, read in one look */
-const LINE = 'relative flex w-full min-w-0 cursor-pointer items-center gap-3 border-t border-line-2 py-2.5 pl-5 pr-4 text-left transition row-hover focus-visible:outline-none max-sm:pl-4 max-sm:pr-3'
-export function LeftLine({ r, grouped }: { r: LeftRow; /** (Dec 8) under its person's name: the line doesn't say who again */ grouped?: boolean }) {
-  const whenCls = r.late ? 'font-medium text-bad-600' : 'text-muted'
+/** one line of a project's To do — (Dec 9, 23:21) the same as Today's: what it is, and its day at the right (red when
+ *  it's late; a problem's small red dot before it). Whose it is: the name over the lines. How long it's been: in its
+ *  window. No arrow, no circle — tap the line, it opens */
+const LINE = 'relative grid min-h-12 w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line-2 px-5 py-2.5 text-left transition row-hover focus-visible:outline-none max-sm:px-4'
+export function LeftLine({ r }: { r: LeftRow; /** (Dec 8) under its person's name (the line never says who now) */ grouped?: boolean }) {
+  const problem = /problem/i.test(r.kind || '')
+  /* the day only — "Since Nov 30" is in its window; late says its day in red */
+  const when = r.when && !/^since\b/i.test(r.when) ? r.when.replace(/^Was due /, '') : ''
   return (
     <div role="button" tabIndex={0} onClick={r.open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) r.open() }} className={LINE} data-left-row={r.key} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
-      {/* (Dec 9) a problem: the line's left edge in red, the same as on Today — no word before it */}
-      {/problem/i.test(r.kind || '') && <span className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-bad-500" role="img" aria-label="Problem" title="Problem" data-left-problem />}
-      <div className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-start gap-2">
-          {/* (Dec 2) no icons — the same line as Today's */}
-          <span className={cn('min-w-0 break-words text-[0.9375rem] leading-snug', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{r.what}</span>
-        </span>
-        {/* who has it, and when — under it */}
-        {((r.who && !grouped) || r.when) && (
-          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[0.8125rem]" data-left-sub>
-            {r.who && !grouped && <Whose who={r.who} size={18} />}
-            {r.who && !grouped && r.when && <span className="text-faint" aria-hidden>·</span>}
-            {r.when && <span className={cn('min-w-0 tnum', whenCls)} data-left-when-phone>{r.when}</span>}
-          </span>
-        )}
-      </div>
-      <ChevronRight className="h-4 w-4 shrink-0 text-faint" aria-hidden />
+      <span className={cn('min-w-0 break-words text-[0.9375rem] leading-[1.4]', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{r.what}</span>
+      <span className="flex shrink-0 items-center justify-end gap-1.5" data-left-when-cell>
+        {problem && !r.late && <span className="inline-block h-[0.4375rem] w-[0.4375rem] shrink-0 rounded-full bg-bad-500" role="img" aria-label="Problem" title="Problem" data-left-problem />}
+        {when && <span className={cn('whitespace-nowrap text-[0.875rem] tnum max-sm:text-[0.8125rem]', r.late ? 'font-medium text-bad-600' : 'text-muted')} data-left-when-phone>{when}</span>}
+      </span>
     </div>
   )
 }

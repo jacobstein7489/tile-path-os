@@ -5,6 +5,7 @@
  *   Tiles         — every tile with its picture, where it goes, its grout and joint
  *   People        — the client and their contact, the designer, the installer, our site manager; the dates
  *   Documents     — the latest tile paperwork, the plans, the spec book, photos — open right here */
+import { supplierNamed } from '../mailout'
 import * as React from 'react'
 import { sheetRooms, RoomSheets, coverageOf } from '../roomsheets'
 import { Camera, Check, ChevronDown, ChevronRight, MoveVertical, MoreHorizontal, FileText, Upload, Mic, Paperclip, Package, History, Phone, Mail, CalendarDays, Lock, Printer, Pencil, Plus, Search, MessageCircle, MessageSquareText, HardHat, LayoutGrid, Palette, Trash2, ArrowUpRight, Image as ImageIcon } from 'lucide-react'
@@ -639,7 +640,8 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
   const next = s.events.filter((e) => e.jobId === job.id && e.date >= TODAY).sort((a, b2) => (a.date + a.start).localeCompare(b2.date + b2.start))[0]
   /* the stores on the job: who sends the tile, who our materials come from */
   const storeNames = Array.from(new Set([...Object.values(s.tiles[job.id] || {}).map((t) => t.supplier).filter(Boolean) as string[], ...s.pos.filter((p) => p.jobId === job.id).map((p) => p.supplier)]))
-  const stores = storeNames.map((n) => ({ name: n, info: s.suppliers.find((x) => x.name === n) }))
+  /* (Dec 9, 23:13) "Infinity Tiles" on the tile and "Infinity" on Suppliers: the same store */
+  const stores = storeNames.map((n) => ({ name: n, info: supplierNamed(s.suppliers, n) }))
   /* ours: whoever has something open on this job — what it is, so you know why you'd call */
   const steps = stepsFor(s, job).filter((v) => v.state === 'now' || v.state === 'bad' || v.state === 'wait')
   const tasks = s.tasks.filter((t) => t.jobId === job.id && t.state !== 'done' && !t.step)

@@ -6,6 +6,7 @@
  * To turn it on: a Google Maps Platform key with the Places API (New) on, kept as GOOGLE_MAPS_KEY */
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { ptOfLink, type Pt } from "@/lib/mappin";
 
 export type PlaceHit = { id: string; text: string; main: string; sub: string };
 const keyOf = () => (process.env["GOOGLE_MAPS_KEY"] || process.env["GOOGLE_MAPS_API_KEY"] || "").trim();
@@ -62,6 +63,65 @@ export const placeLocate = createServerFn({ method: "POST" })
       const lat = Number(p?.location?.latitude);
       const lng = Number(p?.location?.longitude);
       return { ok: true, pt: Number.isFinite(lat) && Number.isFinite(lng) && p?.location ? { lat, lng } : null, address: p?.formattedAddress ? String(p.formattedAddress) : undefined };
+    } catch (e: any) {
+      return { ok: false, why: "error", detail: String(e?.message || e).slice(0, 200) };
+    }
+  });
+
+/** (Dec 9, 22:47) a Google Maps link with no spot in it (a short link, maps.app.goo.gl/…): followed to where it goes —
+ *  Google's own addresses only — and the spot read from there. A place's name in it ("…/maps/place/Maple+Ridge/…") is
+ *  found with the Places API when the link has no spot at all */
+const isGoogle = (u: URL) => /^(?:[a-z0-9-]+\.)*google\.[a-z.]+$|^maps\.app\.goo\.gl$|^goo\.gl$|^g\.co$/i.test(u.hostname);
+export const placePin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { url: string }) => ({ url: String(d?.url || "").trim().slice(0, 800) }))
+  .handler(async ({ data }): Promise<{ ok: true; pt: Pt } | { ok: false; why: "bad" | "notfound" | "error"; detail?: string }> => {
+    let u: URL;
+    try { u = new URL(/^https?:\/\//i.test(data.url) ? data.url : `https://${data.url}`); } catch { return { ok: false, why: "bad" }; }
+    if (!/^https?:$/.test(u.protocol) || !isGoogle(u)) return { ok: false, why: "bad" };
+    try {
+      let at = u.toString();
+      for (let i = 0; i < 6; i++) {
+        const pt = ptOfLink(at);
+        if (pt) return { ok: true, pt };
+        const r = await fetch(at, { redirect: "manual", headers: { "User-Agent": "Mozilla/5.0 (compatible; TileOS)", "Accept-Language": "en-US" } });
+        const next = r.headers.get("location");
+        if (next) {
+          const nu = new URL(next, at);
+          if (!isGoogle(nu)) break;
+          at = nu.toString();
+          continue;
+        }
+        /* a page that sends you on with its own words: the map's address in it */
+        if (r.ok) {
+          const html = (await r.text()).slice(0, 300_000);
+          const pt2 = ptOfLink(html.replace(/\\u003d/g, "=").replace(/\\u0026/g, "&"));
+          if (pt2) return { ok: true, pt: pt2 };
+          const canon = /https:\/\/www\.google\.[a-z.]+\/maps\/[^"'\s<>]+/i.exec(html)?.[0];
+          if (canon && canon !== at) { at = canon; continue; }
+        }
+        break;
+      }
+      const pt = ptOfLink(at);
+      if (pt) return { ok: true, pt };
+      /* no spot in it: a place's name, found with the Places API */
+      const key = keyOf();
+      let name = "";
+      try { const fu = new URL(at); name = /\/maps\/place\/([^/@?]+)/.exec(fu.pathname)?.[1] || fu.searchParams.get("q") || fu.searchParams.get("query") || ""; } catch { /* none */ }
+      name = decodeURIComponent(name.replace(/\+/g, " ")).trim();
+      if (name && key) {
+        const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.location" },
+          body: JSON.stringify({ textQuery: name, regionCode: "us" }),
+        });
+        if (r.ok) {
+          const j: any = await r.json();
+          const lat = Number(j?.places?.[0]?.location?.latitude), lng = Number(j?.places?.[0]?.location?.longitude);
+          if (Number.isFinite(lat) && Number.isFinite(lng)) return { ok: true, pt: { lat, lng } };
+        }
+      }
+      return { ok: false, why: "notfound" };
     } catch (e: any) {
       return { ok: false, why: "error", detail: String(e?.message || e).slice(0, 200) };
     }

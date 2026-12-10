@@ -875,7 +875,7 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, level }:
       footer={
         <>
           <span className="text-[0.84375rem] text-muted">{lines.length} lines · <span className="font-medium text-ink">{fmtMoney(total)}</span>{smp(' · sample amounts')}</span>
-          <Button className="ml-auto" icon={<Mail />} disabled={!job || !lines.length} onClick={() => s.open({ t: 'email', what: { kind: 'po', draft: { jobId: job, supplier: vendor, lines, neededBy: needed } } })}>What {vendor} gets</Button>
+          <Button className="ml-auto" icon={<Mail />} disabled={!job || !lines.length} onClick={() => s.open({ t: 'email', what: { kind: 'po', draft: { jobId: job, supplier: vendor, lines, neededBy: needed, why: whyWords(why) || undefined } } })}>What {vendor} gets</Button>
           {job && lines.length > 0 && !whyOk(why) && <span className="text-[0.84375rem] font-medium text-warn-700" data-order-why-missing>Say why first</span>}
           <Button variant="primary" icon={<Send />} disabled={!job || !lines.length || !whyOk(why)} onClick={send} data-send-po>Send PO to {vendor}</Button>
         </>
@@ -887,8 +887,8 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, level }:
           <ProjectField value={job} onChange={setJob} keep={(x) => !['request', 'estimating', 'proposal', 'followup'].includes(x.stage)} autoFocus />
         </FormRow>
       )}
-      {/* (Dec 8) why we're ordering — on our end only */}
-      <FormRow label="Why we’re ordering" hint="Kept with the order on our end. The supplier doesn’t see it">
+      {/* (Dec 8) why we're ordering. (Dec 9, 22:55) In the email too, so the supplier knows what to expect */}
+      <FormRow label="Why we’re ordering" hint="It’s in the email too, so the supplier knows what to expect">
         <WhyPick value={why} onChange={setWhy} />
       </FormRow>
       <FormRow label="Supplier" hint={j ? <span className="inline-flex items-center gap-1.5"><Truck className="h-3.5 w-3.5" />Delivered to {j.address}</span> : undefined}>

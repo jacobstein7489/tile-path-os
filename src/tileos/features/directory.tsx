@@ -1,7 +1,7 @@
 /* The directory: clients, designers, subs (our installers), suppliers — and the items we buy and sell.
  * Same page every time: big header, filters on top, one list; every row opens the whole record. */
 import * as React from 'react'
-import { RefreshCw, Plus, Upload, Building2, PenTool, HardHat, Truck, Boxes, Hammer, Package, Shapes, FileClock, CircleDollarSign, Hourglass, CalendarCheck, HandCoins, AlarmClock, Archive, MoreHorizontal, ArchiveRestore } from 'lucide-react'
+import { RefreshCw, Plus, X, Upload, Building2, PenTool, HardHat, Truck, Boxes, Hammer, Package, Shapes, FileClock, CircleDollarSign, Hourglass, CalendarCheck, HandCoins, AlarmClock, Archive, MoreHorizontal, ArchiveRestore } from 'lucide-react'
 import { toast } from '@/tileos/lib/pop'
 import { useStore } from '@/tileos/store'
 import { Button, Avatar, TextInput, Chip } from '@/tileos/components/ui/core'
@@ -19,7 +19,8 @@ import { PAY_WEEKS, PAY_STATE, payRow } from './pay'
 import { TODAY, MONDAY, addDays } from '@/tileos/lib/today'
 import { MoreReach, cleanReach, reachOk } from './reach'
 import type { Reach } from '@/tileos/data/model'
-import { PhoneInput, EmailInput } from './reach'
+import { PhoneInput, EmailInput, isEmail, isPhone } from './reach'
+import { supplierNamed } from './mailout'
 
 const DONE = ['complete']
 const PRICING = ['request', 'estimating', 'proposal', 'followup']
@@ -532,14 +533,21 @@ function RowBtn({ title, sub, right, onClick }: { title: string; sub?: string; r
 /* ================= a supplier: who they are and who to call ================= */
 export function SupplierFormModal({ name, level }: { name?: string; level: number }) {
   const s = useStore()
-  const cur = name ? s.suppliers.find((x) => x.name === name) : undefined
-  const [f, setF] = React.useState<SupplierInfo>(() => cur ? { ...cur, more: (cur.more || []).map((r) => ({ ...r })) } : { name: '', supplies: '', contact: '', phone: '', email: '', more: [] })
+  /* (Dec 9, 23:13) "Infinity Tiles" on an order finds "Infinity"; a name not on the list yet: a new one, named so */
+  const cur = name ? supplierNamed(s.suppliers, name) : undefined
+  const [f, setF] = React.useState<SupplierInfo>(() => cur ? { ...cur, more: (cur.more || []).map((r) => ({ ...r })) } : { name: name || '', supplies: '', contact: '', phone: '', email: '', more: [] })
   const set = (p: Partial<SupplierInfo>) => setF((v) => ({ ...v, ...p }))
-  const clash = !!f.name.trim() && f.name.trim() !== name && s.suppliers.some((x) => x.name.toLowerCase() === f.name.trim().toLowerCase())
-  const ok = !!f.name.trim() && !clash && reachOk(f.more)
+  /* (Dec 9, 23:13) one list of phones and one of emails — every PO goes to all the emails; no "what it's for" to pick */
+  const [phones, setPhones] = React.useState<string[]>(() => [cur?.phone || '', ...(cur?.more || []).filter((r) => r.kind === 'phone').map((r) => r.value)].filter((x, i) => i === 0 || !!x))
+  const [emails, setEmails] = React.useState<string[]>(() => [cur?.email || '', ...(cur?.more || []).filter((r) => r.kind === 'email').map((r) => r.value)].filter((x, i) => i === 0 || !!x))
+  const clash = !!f.name.trim() && f.name.trim().toLowerCase() !== (cur?.name || '').toLowerCase() && s.suppliers.some((x) => x.name.toLowerCase() === f.name.trim().toLowerCase())
+  const filled = (l: string[]) => Array.from(new Set(l.map((x) => x.trim()).filter(Boolean)))
+  const ok = !!f.name.trim() && !clash && filled(phones).every(isPhone) && filled(emails).every(isEmail)
   const save = () => {
     const kinds = kindsOf(f)
-    const rec: SupplierInfo = { name: f.name.trim(), supplies: kinds.length ? kindsText(kinds) : (f.supplies || '').trim(), kinds, contact: f.contact?.trim() || undefined, phone: f.phone?.trim() || undefined, email: f.email?.trim() || undefined, more: cleanReach(f.more), note: f.note?.trim() || undefined }
+    const ph = filled(phones), em = filled(emails).map((x) => x.toLowerCase())
+    const more = cleanReach([...ph.slice(1).map((value) => ({ kind: 'phone' as const, value, label: 'Phone' })), ...em.slice(1).map((value) => ({ kind: 'email' as const, value, label: 'Orders' }))])
+    const rec: SupplierInfo = { name: f.name.trim(), supplies: kinds.length ? kindsText(kinds) : (f.supplies || '').trim(), kinds, contact: f.contact?.trim() || undefined, phone: ph[0] || undefined, email: em[0] || undefined, more, note: f.note?.trim() || undefined }
     s.commit((x) => {
       if (cur) {
         const i = x.suppliers.findIndex((y) => y.name === cur.name)
@@ -568,14 +576,40 @@ export function SupplierFormModal({ name, level }: { name?: string; level: numbe
             })}
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-          {formField('Who to call', <TextInput aria-label="Contact name" value={f.contact || ''} onChange={(e) => set({ contact: e.target.value })} placeholder="Name of the rep" className="h-10" />)}
-          {formField('Phone', <PhoneInput value={f.phone || ''} onChange={(v) => set({ phone: v })} placeholder="(732) 555-0100" />)}
+        {formField('Who to call', <TextInput aria-label="Contact name" value={f.contact || ''} onChange={(e) => set({ contact: e.target.value })} placeholder="Name of the rep" className="h-10" />)}
+        <div>
+          <div className="mb-1.5 text-[0.8125rem] font-medium text-ink-2">Phone</div>
+          <ListBoxes kind="phone" values={phones} onChange={setPhones} />
         </div>
-        {formField('Email. Where POs go', <EmailInput value={f.email || ''} onChange={(v) => set({ email: v })} placeholder="orders@supplier.com" />)}
-        <MoreBlock value={f.more} onChange={(more) => set({ more })} />
+        <div>
+          <div className="mb-1.5 flex items-baseline justify-between gap-3 text-[0.8125rem] font-medium text-ink-2"><span>Email</span><span className="font-normal text-muted">Every PO goes to all of them</span></div>
+          <ListBoxes kind="email" values={emails} onChange={setEmails} />
+        </div>
       </div>
     </Modal>
+  )
+}
+
+/** (Dec 9, 23:13) a list of boxes, one phone or email each: × takes one off, "Add another" for the next (the same as
+ *  Settings → Email's copies) */
+function ListBoxes({ kind, values, onChange }: { kind: 'phone' | 'email'; values: string[]; onChange: (v: string[]) => void }) {
+  const list = values.length ? values : ['']
+  const last = list[list.length - 1] || ''
+  const put = (i: number, v: string) => onChange(list.map((x, j) => (j === i ? v : x)))
+  return (
+    <div className="flex flex-col gap-2" data-list-boxes={kind}>
+      {list.map((v, i) => (
+        <div key={i} className="flex items-start gap-1.5">
+          {kind === 'phone'
+            ? <PhoneInput className="min-w-0 flex-1" value={v} onChange={(x) => put(i, x)} label={i ? `Phone ${i + 1}` : 'Phone'} placeholder={i ? 'Another phone' : '(732) 555-0100'} />
+            : <EmailInput className="min-w-0 flex-1" value={v} onChange={(x) => put(i, x)} label={i ? `Email ${i + 1}` : 'Email'} placeholder={i ? 'Another email' : 'orders@supplier.com'} />}
+          {list.length > 1 || v.trim()
+            ? <button type="button" aria-label={`Take ${v || `this ${kind}`} off`} onClick={() => { const n = list.filter((_, j) => j !== i); onChange(n.length ? n : ['']) }} className="inline-flex h-10 w-9 shrink-0 items-center justify-center rounded-lg text-faint transition hover:bg-bad-50 hover:text-bad-600"><X className="h-4 w-4" /></button>
+            : <span className="h-10 w-9 shrink-0" aria-hidden />}
+        </div>
+      ))}
+      {last.trim() && <button type="button" onClick={() => onChange([...list, ''])} className="inline-flex h-7 items-center gap-1.5 self-start text-[0.8125rem] font-semibold text-brand-700 hover:underline" data-list-add={kind}><Plus className="h-3.5 w-3.5" />Add another {kind}</button>}
+    </div>
   )
 }
 

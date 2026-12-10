@@ -35,6 +35,7 @@ import { typeOf, howFar, whenOf } from '../projectlist'
 import { seesMoney } from './board'
 import { GcLine } from '../gcwait'
 import { mapsTo } from '@/tileos/lib/route'
+import { directionsTo } from '../pin'
 
 export { floorsOf }
 export type PTab = 'ready' | 'install' | 'punch' | 'money'
@@ -246,7 +247,8 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose }: 
       {['owner', 'pm'].includes(role) && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'job', id: job.id })}>Delete this project…</MenuItem></>}
     </Menu>
   ) : null
-  const meta = [job.client, addressBeyond(job.name, job.address)]
+  /* (Dec 9, 22:47) no address yet, a Google Maps pin: it says so, and opens it */
+  const meta = [job.client, addressBeyond(job.name, job.address) || (!job.address && job.pin ? 'Google Maps pin' : '')]
   const designer = designerOf(s.designers, job)
   /* the job's own person (and the designer): a tap opens them, to change them or take them off */
   const canPeople = !['client', 'crew'].includes(role)
@@ -293,7 +295,7 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose }: 
           </span>
         )}
         {/* (Dec 8) tap it: Google Maps, there */}
-        {meta[1] && <a href={mapsTo(job.address || meta[1])} target="_blank" rel="noopener noreferrer" className={cn(FACT, 'group/fact')} title="Open in Google Maps" data-project-map><span className={FACT_NAME}>Address</span><span className={cn(FACT_VAL, 'underline decoration-[#cfc8bc] underline-offset-[0.1875rem] group-hover/fact:text-brand-700')}>{meta[1]}</span></a>}
+        {meta[1] && <a href={job.address ? mapsTo(job.address) : job.pin ? directionsTo(job) : mapsTo(meta[1])} target="_blank" rel="noopener noreferrer" className={cn(FACT, 'group/fact')} title="Open in Google Maps" data-project-map><span className={FACT_NAME}>Address</span><span className={cn(FACT_VAL, 'underline decoration-[#cfc8bc] underline-offset-[0.1875rem] group-hover/fact:text-brand-700')}>{meta[1]}</span></a>}
         {!pricing && (crew
           ? <button onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={cn(FACT, 'group/fact')} title="The installer" data-project-installer><span className={FACT_NAME}>Installer</span><span className={cn(FACT_VAL, 'group-hover/fact:text-brand-700')}>{PEOPLE[crew].short}</span></button>
           : !['closeout', 'complete'].includes(job.stage) && <span className={FACT} data-project-installer><span className={FACT_NAME}>Installer</span><span className="text-muted">Not picked yet</span></span>)}

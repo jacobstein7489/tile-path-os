@@ -311,7 +311,7 @@ export function AiSpark({ className, label = 'Suggested by the AI', ...rest }: {
   return (
     <svg viewBox="0 0 16 16" {...rest} className={cn('h-3.5 w-3.5 shrink-0', className)} role="img" aria-label={label} data-ai-spark>
       <title>{label}</title>
-      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#2a5be6" /><stop offset="1" stopColor="#6f9bff" /></linearGradient></defs>
+      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#7a45e6" /><stop offset="1" stopColor="#4c7dff" /></linearGradient></defs>
       <path d="M8 0.5C8.55 4.75 11.25 7.45 15.5 8 11.25 8.55 8.55 11.25 8 15.5 7.45 11.25 4.75 8.55 0.5 8 4.75 7.45 7.45 4.75 8 0.5Z" fill={`url(#${id})`} />
     </svg>
   )
@@ -690,7 +690,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         {first && (
           <p className="mt-2.5 flex items-start gap-2 text-[0.9375rem] leading-snug sm:mt-2" data-win-first={first.n}>
             <AiSpark className="mt-[0.1875rem]" />
-            <span className="min-w-0"><span className="font-medium text-ink">Start here</span>{first.why && <span className="text-muted" data-win-first-why> · {first.why}</span>}</span>
+            <span className="min-w-0"><span className="font-medium text-ink">{first.why ? 'Suggested by AI' : 'Start here'}</span>{first.why && <span className="text-muted" data-win-first-why> · {first.why}</span>}</span>
           </p>
         )}
       </div>

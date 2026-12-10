@@ -23,6 +23,7 @@ import { companySteps } from './steps'
 import { readPaperworkFor } from './paperread'
 import { jobsFromCsv, bringList, sameJob, PLACES, type ListJob, type Place } from './asanalist'
 import { AddressInput } from '@/tileos/components/ui/address'
+import { placeFrom } from '@/lib/mappin'
 
 /* ================= reading an estimate ================= */
 export type EstSurface = { name: string; sf?: number; note?: string }
@@ -321,7 +322,7 @@ export function BringInModal({ level }: { level: number }) {
         const stage = c.where === 'installing' ? 'installation' : c.where === 'touchups' ? 'punch' : 'setup'
         const pct = Math.max(0, Math.min(100, Math.round(Number(c.pct.replace(/[^\d.]/g, '')) || 0)))
         const job: Job = {
-          id, name: c.name.trim(), client: nm, clientId, address: c.address.trim() || r.address || '', stage, kind: 'install',
+          id, name: c.name.trim(), client: nm, clientId, address: placeFrom(c.address).address || (placeFrom(c.address).pin ? '' : r.address || ''), ...(placeFrom(c.address).pin ? { pin: placeFrom(c.address).pin } : {}), stage, kind: 'install',
           status: c.hold ? 'bad' : 'info',
           headline: c.hold ? `On hold · ${c.why.trim() || 'brought in on hold'}` : WHERE.find((w) => w.key === c.where)!.label,
           issues: [], pm: 'ys', site: 'yakov',
