@@ -5,7 +5,7 @@ import * as React from 'react'
 import { RefreshCw, Send, Hourglass, CalendarClock, CircleCheckBig, Building2, Layers, TrendingUp } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
-import { Page, Filter, ToolbarSearch, ClearFilters, Table, Th, Tr, Td, EmptyRow, Status, Bubbles } from '@/tileos/components/ui/page'
+import { Page, Filter, ClearFilters, Table, Th, Tr, Td, EmptyRow, Status, Bubbles } from '@/tileos/components/ui/page'
 import { useSort, sortRows, type SortCol } from '@/tileos/components/ui/sort'
 import { cn } from '@/tileos/lib/utils'
 import { fmtMoney, type Tone } from '@/tileos/data/model'
@@ -77,16 +77,18 @@ export function BillingPage() {
         />
       }
       toolbar={
-        tab === 'progress' ? <ProgressToolbar week={week} onWeek={setWeek} /> : tab === 'jobs' ? <span className="bar-title text-[0.9375rem] font-semibold text-ink">Installed, billed and paid · per project</span> : (
+        /* (Dec 10) By project on a phone: its name only, which a phone doesn't show — so no empty line over the list */
+        tab === 'progress' ? <ProgressToolbar week={week} onWeek={setWeek} /> : tab === 'jobs' ? <span className="bar-title text-[0.9375rem] font-semibold text-ink" data-bar-phone-empty>Installed, billed and paid · per project</span> : (
           <>
             <span className="bar-title mr-2 text-[0.9375rem] font-semibold text-ink">{{ progress: '', todo: 'To invoice', waiting: 'Not paid yet', upcoming: 'Coming up', paid: 'Paid', jobs: '' }[tab]} <span className="ml-1 text-[0.8125rem] font-semibold text-faint">{list.length}</span></span>
             <Filter icon={<Layers />} label="Type" value={kind} options={(Object.keys(MONEY_KIND_LABEL) as MoneyKind[]).map((k) => ({ key: k, label: MONEY_KIND_LABEL[k] }))} onChange={setKind} />
             <Filter icon={<Building2 />} label="Project" value={job} options={jobs.map((id) => ({ key: id, label: s.jobs[id].name }))} onChange={setJob} width={260} />
             <ClearFilters show={kind !== 'all' || job !== 'all' || !!q} onClear={() => { setKind('all'); setJob('all'); setQ('') }} />
-            <ToolbarSearch value={q} onChange={setQ} placeholder="Search billing" />
           </>
         )
       }
+      /* a phone: the search on top finds a bill by its number too */
+      find={tab === 'progress' || tab === 'jobs' ? undefined : { value: q, onChange: setQ, placeholder: 'Search billing' }}
     >
       {tab === 'progress' ? (
         <ProgressList week={week} />

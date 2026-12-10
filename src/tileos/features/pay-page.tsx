@@ -100,16 +100,19 @@ export function WeekPicker({ weeks, value, onChange }: { weeks: Pick<WeekTile, '
   }, [open])
   const step = (d: number) => { const j = i + d; if (j >= 0 && j < weeks.length) onChange(weeks[j].key) }
   return (
-    <div className="flex items-center gap-1">
-      <button aria-label="Week before" disabled={i <= 0} onClick={() => step(-1)} className="inline-flex h-9 w-8 items-center justify-center rounded-lg text-ink-2 hover:bg-wash disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button>
+    /* (Dec 10) a phone: the whole line, as tall as the filters */
+    <div className="flex items-center gap-1 max-md:w-full">
+      <button aria-label="Week before" disabled={i <= 0} onClick={() => step(-1)} className="inline-flex h-9 w-8 items-center justify-center rounded-lg text-ink-2 hover:bg-wash disabled:opacity-30 max-md:h-10"><ChevronLeft className="h-4 w-4" /></button>
       <Pop
         open={open}
         onOpenChange={setOpen}
         width={340}
         trigger={
-          <button aria-label="Pick a week" className="inline-flex h-9 min-w-[14.375rem] items-center gap-2 rounded-[0.625rem] border border-line bg-white pl-3 pr-2.5 text-left text-[0.875rem] shadow-xs transition hover:border-[#cdc7bc]">
-            <CalendarDays className="h-4 w-4 shrink-0 text-faint" />
-            <span className="min-w-0 flex-1 truncate font-semibold text-ink">{cur.label}{cur.tag ? <span className="font-normal text-muted"> · {cur.tag}</span> : null}</span>
+          <button aria-label="Pick a week" className="inline-flex h-9 min-w-[14.375rem] items-center gap-2 rounded-[0.625rem] border border-line bg-white pl-3 pr-2.5 text-left text-[0.875rem] shadow-xs transition hover:border-[#cdc7bc] max-md:h-auto max-md:min-h-10 max-md:min-w-0 max-md:flex-1 max-md:border-[#d9d3c9] max-md:py-1.5">
+            {/* (a phone: no mark — the week's whole name has the room, on one line) */}
+            <CalendarDays className="h-4 w-4 shrink-0 text-faint max-sm:hidden" />
+            {/* a narrow phone: it wraps, never cut with "…" */}
+            <span className="min-w-0 flex-1 truncate font-semibold text-ink max-md:whitespace-normal max-md:leading-snug">{cur.label}{cur.tag ? <span className="font-normal text-muted"> · {cur.tag}</span> : null}</span>
             <ChevronDown className="h-4 w-4 shrink-0 text-faint" />
           </button>
         }
@@ -130,7 +133,7 @@ export function WeekPicker({ weeks, value, onChange }: { weeks: Pick<WeekTile, '
           })}
         </div>
       </Pop>
-      <button aria-label="Week after" disabled={i >= weeks.length - 1} onClick={() => step(1)} className="inline-flex h-9 w-8 items-center justify-center rounded-lg text-ink-2 hover:bg-wash disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>
+      <button aria-label="Week after" disabled={i >= weeks.length - 1} onClick={() => step(1)} className="inline-flex h-9 w-8 items-center justify-center rounded-lg text-ink-2 hover:bg-wash disabled:opacity-30 max-md:h-10"><ChevronRight className="h-4 w-4" /></button>
     </div>
   )
 }
@@ -149,7 +152,8 @@ function PayLine({ r, weekKey }: { r: PayRow; weekKey: string }) {
         <Avatar who={r.crew} size={28} />
         <span className="min-w-0">
           <span className="block truncate text-[0.9375rem] text-ink">{PEOPLE[r.crew].name}</span>
-          <span className="block truncate text-[0.78125rem] text-muted">{jobsLabel(s, r)}<span className="lg:hidden"> · {st.label}</span></span>
+          {/* (Dec 10) a phone: the line wraps, never cut with "…" */}
+          <span className="block truncate text-[0.78125rem] text-muted max-lg:whitespace-normal">{jobsLabel(s, r)}<span className="lg:hidden"> · {st.label}</span></span>
         </span>
       </span>
       <span className="text-right text-[0.875rem] tnum text-ink-2 max-lg:hidden">{r.calc.days} {r.calc.days === 1 ? 'day' : 'days'}</span>
@@ -186,7 +190,7 @@ function PaidLine({ r }: { r: PaidRow }) {
         <Avatar who={r.crew} size={28} />
         <span className="min-w-0">
           <span className="block truncate text-[0.9375rem] text-ink">{PEOPLE[r.crew].name}</span>
-          <span className="block truncate text-[0.78125rem] text-muted lg:hidden">{r.jobs.map((j) => s.jobs[j.jobId]?.name || j.jobId).join(' · ')} · Paid {r.paidOn}</span>
+          <span className="block truncate text-[0.78125rem] text-muted lg:hidden max-lg:whitespace-normal">{r.jobs.map((j) => s.jobs[j.jobId]?.name || j.jobId).join(' · ')} · Paid {r.paidOn}</span>
         </span>
       </span>
       <span className="truncate text-[0.875rem] text-ink-2 max-lg:hidden">{r.jobs.map((j) => s.jobs[j.jobId]?.name || j.jobId).join(' · ')}<span className="ml-2 text-[0.78125rem] text-faint">{r.jobs.map((j) => j.ipo).join(' · ')}</span></span>

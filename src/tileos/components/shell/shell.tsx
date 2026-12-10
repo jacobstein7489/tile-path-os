@@ -24,7 +24,7 @@ import { Eraser, Users, Gauge, Undo2, Percent, UserPen, BellRing } from 'lucide-
 import { reportOn } from '@/tileos/features/teamreport'
 import { setupOn, setupLeft } from '@/tileos/features/setup'
 import { Swatch } from '@/tileos/components/ui/swatch'
-import { roleDef, PEOPLE, STAGE_LABEL, PRICING_STAGES } from '@/tileos/data/model'
+import { roleDef, PEOPLE, STAGE_LABEL, PRICING_STAGES, fmtMoney } from '@/tileos/data/model'
 import { CUSTOMERS } from '@/tileos/data/jobs'
 
 /* Plain word matching (every word you type must appear) — no fuzzy letter-skipping, so results never look random. */
@@ -47,7 +47,7 @@ export function NewMenu({ trigger }: { trigger: React.ReactElement; align?: 'sta
   return React.cloneElement(trigger as React.ReactElement<{ onClick?: () => void }>, { onClick: () => open({ t: 'new' }) })
 }
 
-export const NAV: Record<string, { label: string; icon: React.ElementType }> = {
+export const NAV: Record<string, { label: string; icon: React.ElementType; /** (Dec 10) its name in a phone's bar on top, when the whole one doesn't fit there */ phone?: string }> = {
   today: { label: 'Today', icon: CalendarCheck },
   setup: { label: 'Set up projects', icon: ListChecks },
   tasks: { label: 'Today', icon: CalendarCheck },
@@ -58,7 +58,7 @@ export const NAV: Record<string, { label: string; icon: React.ElementType }> = {
   tile: { label: 'Tile', icon: PackageSearch },
   schedule: { label: 'Schedule', icon: CalendarDays },
   estimates: { label: 'Estimates', icon: FileText },
-  pos: { label: 'Purchase orders', icon: PackageCheck },
+  pos: { label: 'Purchase orders', icon: PackageCheck, phone: 'POs' },
   pay: { label: 'Installer pay', icon: HandCoins },
   money: { label: 'Billing', icon: Receipt },
   commissions: { label: 'Commissions', icon: Percent },
@@ -391,13 +391,15 @@ export function TopBar() {
   const go = useStore((s) => s.go)
   const open = useStore((s) => s.open)
   const setPalette = useStore((s) => s.setPalette)
-  const title = NAV[activeNav(route.page)]?.label || ({ flow: 'How it works', settings: 'Settings' } as Record<string, string>)[route.page] || 'Cobblestone'
+  const nav = NAV[activeNav(route.page)]
+  const title = nav?.phone || nav?.label || ({ flow: 'How it works', settings: 'Settings' } as Record<string, string>)[route.page] || 'Cobblestone'
   return (
     <header className="sticky top-[env(safe-area-inset-top,0)] z-20 flex h-14 items-center gap-2 border-b border-line bg-white px-4 lg:hidden" data-phone-top>
       <button onClick={() => go(homeOf(role))} aria-label="Home" className="shrink-0">
         <Logo size={30} />
       </button>
-      <span className="font-display ml-1 min-w-0 flex-1 truncate text-[1.0625rem] font-semibold text-ink">{title}</span>
+      {/* (Dec 10) a small phone: a hair smaller, so the name is whole ("Set up projects") */}
+      <span className="font-display ml-1 min-w-0 flex-1 truncate text-[1.0625rem] font-semibold text-ink max-[24rem]:text-[1rem]">{title}</span>
       {/* Today has its search in the line with All jobs and Mine (it finds everything else too) — not up here as well. The
           Inbox has its own, right under this bar: one search box on the screen, never two */}
       {!['today', 'tasks', 'inbox'].includes(route.page) && (
@@ -437,6 +439,9 @@ export function CommandPalette() {
   const role = useStore((s) => s.role)
   const open = useStore((s) => s.open)
   const go = useStore((s) => s.go)
+  const money = useStore((s) => s.money)
+  const pos = useStore((s) => s.pos)
+  const ipos = useStore((s) => s.ipos)
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -517,6 +522,45 @@ export function CommandPalette() {
                         <span className="inline-flex h-[2.125rem] w-[2.125rem] items-center justify-center rounded-[0.5625rem] bg-wash-2 text-muted"><Building2 className="h-4 w-4" /></span>
                         <span className="flex-1 truncate font-semibold">{c.name}</span>
                         <span className="text-[0.78125rem] text-muted">{c.kind}</span>
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+                )}
+                {/* (Dec 10) a bill or a PO by its number, its project or who it's to — a phone's lists have no search
+                    box of their own (one search on the screen), so this one finds them. Only once something's typed: the
+                    list under the box stays short */}
+                {ask.length >= 2 && roleDef(role).nav.includes('money') && (
+                  <Command.Group heading="Bills">
+                    {money.map((m) => (
+                      <Command.Item key={m.id} value={`${m.ref || ''} ${jobs[m.jobId]?.name || ''} ${m.title} ${jobs[m.jobId]?.client || ''} bill invoice`} onSelect={() => run(() => open({ t: 'money', id: m.id }))} className={item} data-palette-bill={m.id}>
+                        <span className="inline-flex h-[2.125rem] w-[2.125rem] items-center justify-center rounded-[0.5625rem] bg-wash-2 text-muted"><Receipt className="h-4 w-4" /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold">{jobs[m.jobId]?.name}{m.ref ? <span className="font-normal text-muted"> · {m.ref}</span> : null}</span>
+                          <span className="block truncate text-[0.78125rem] text-muted">{m.title}</span>
+                        </span>
+                        {m.amount ? <span className="text-[0.78125rem] font-semibold tnum text-muted">{fmtMoney(m.amount)}</span> : null}
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+                )}
+                {ask.length >= 2 && roleDef(role).nav.includes('pos') && (
+                  <Command.Group heading="POs">
+                    {pos.map((p) => (
+                      <Command.Item key={p.id} value={`${p.id} ${p.supplier} ${p.what} ${jobs[p.jobId]?.name || ''} po purchase order`} onSelect={() => run(() => open({ t: 'po', id: p.id }))} className={item} data-palette-po={p.id}>
+                        <span className="inline-flex h-[2.125rem] w-[2.125rem] items-center justify-center rounded-[0.5625rem] bg-wash-2 text-muted"><Package className="h-4 w-4" /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold">{p.id}<span className="font-normal text-muted"> · {p.supplier}</span></span>
+                          <span className="block truncate text-[0.78125rem] text-muted">{jobs[p.jobId]?.name} · {p.what}</span>
+                        </span>
+                      </Command.Item>
+                    ))}
+                    {ipos.map((p) => (
+                      <Command.Item key={p.id} value={`${p.id} ${PEOPLE[p.crew]?.name || ''} ${jobs[p.jobId]?.name || ''} installer po purchase order`} onSelect={() => run(() => open({ t: 'ipo', id: p.id }))} className={item} data-palette-po={p.id}>
+                        <span className="inline-flex h-[2.125rem] w-[2.125rem] items-center justify-center rounded-[0.5625rem] bg-wash-2 text-muted"><HardHat className="h-4 w-4" /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold">{p.id}<span className="font-normal text-muted"> · {PEOPLE[p.crew]?.name}</span></span>
+                          <span className="block truncate text-[0.78125rem] text-muted">{jobs[p.jobId]?.name} · installer PO</span>
+                        </span>
                       </Command.Item>
                     ))}
                   </Command.Group>

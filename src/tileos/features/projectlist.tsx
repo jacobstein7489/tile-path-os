@@ -7,7 +7,7 @@ import { Plus, Wrench, CircleCheckBig, Building2, HardHat, ClipboardList, Sparkl
 import { useStore, addHist, newTask, NOW, meOf, type Store } from '@/tileos/store'
 import { Button, Avatar, TextInput, Field, Chip, Segmented } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ToolbarSearch, ClearFilters, Group, EmptyState, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, type BubbleColor } from '@/tileos/components/ui/page'
+import { Page, Filter, ClearFilters, Group, EmptyState, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, type BubbleColor } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, STAGE_LABEL, fmtMoney, type Job, type PersonKey, type Stage } from '@/tileos/data/model'
 import { CUSTOMERS } from '@/tileos/data/jobs'
@@ -119,18 +119,16 @@ export function ProjectsPage() {
       }
       toolbar={
         <>
-          <div className="flex w-full flex-wrap items-center gap-2">
-            <Filter icon={<Building2 />} label="Client" value={client} options={clients} onChange={setClient} width={280} />
-            <Filter icon={<HardHat />} label="Installer" value={crew} options={CREWS.map((c) => ({ key: c, label: PEOPLE[c].name }))} onChange={setCrew} />
-            <ClearFilters show={client !== 'all' || crew !== 'all' || att !== 'all' || !!q} onClear={() => { setClient('all'); setCrew('all'); setAtt('all'); setQ('') }} />
-            {/* on a phone the search on top finds a project — the filters fit on one line, nothing slides sideways */}
-            {/* (Dec 8) the touch-ups of a few projects to one person (a repair man for some houses), then his list to send */}
-            {view === 'touchups' && ['owner', 'pm', 'office', 'site'].includes(s.role) && <Button size="sm" icon={<Send />} onClick={() => s.open({ t: 'handtouch' })} data-projects-hand>Give touch-ups to someone</Button>}
-            <ToolbarSearch value={q} onChange={setQ} placeholder="Search projects" className="max-md:hidden" />
-            <SortMenu sort={sorter.sort} set={sorter.set} cols={PROJECT_SORT} className="max-md:ml-auto" />
-          </div>
+          <Filter icon={<Building2 />} label="Client" value={client} options={clients} onChange={setClient} width={280} />
+          <Filter icon={<HardHat />} label="Installer" value={crew} options={CREWS.map((c) => ({ key: c, label: PEOPLE[c].name }))} onChange={setCrew} />
+          <ClearFilters show={client !== 'all' || crew !== 'all' || att !== 'all' || !!q} onClear={() => { setClient('all'); setCrew('all'); setAtt('all'); setQ('') }} />
+          {/* (Dec 8) the touch-ups of a few projects to one person (a repair man for some houses), then his list to send */}
+          {view === 'touchups' && ['owner', 'pm', 'office', 'site'].includes(s.role) && <Button size="sm" icon={<Send />} onClick={() => s.open({ t: 'handtouch' })} className="max-md:h-10 max-md:w-full" data-projects-hand>Give touch-ups to someone</Button>}
         </>
       }
+      /* on a phone the search on top finds a project — the filters and Sort fit on one line */
+      find={{ value: q, onChange: setQ, placeholder: 'Search projects' }}
+      sort={<SortMenu sort={sorter.sort} set={sorter.set} cols={PROJECT_SORT} />}
     >
       <div style={{ '--list': listCols(cols, false), '--list-xl': listCols(cols, true) } as React.CSSProperties} data-even-list>
         {!!list.length && <ListHead cols={cols} sort={sorter.sort} onSort={sorter.toggle} />}

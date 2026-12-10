@@ -197,9 +197,10 @@ export function CommissionsPage() {
         <Table minWidth={640}>
           <thead>
             <tr>
+              {/* (Dec 10) a phone: the client and the button — what was invoiced is in the client's window */}
               <Th className="xl:w-[22rem]">Client</Th>
-              <Th w="9rem" right>Invoiced</Th>
-              <Th w="12rem" right>Salesperson</Th>
+              <Th w="9rem" right className="max-md:hidden">Invoiced</Th>
+              <Th right className="w-[12rem] max-md:w-[6rem]">Salesperson</Th>
             </tr>
           </thead>
           <tbody>
@@ -207,26 +208,27 @@ export function CommissionsPage() {
               const jobs = won(s).filter((j) => j.clientId === id)
               return (
                 <Tr key={id} onClick={() => s.open({ t: 'clientsales', clientId: id })}>
-                  <Td><div className="truncate text-[0.9375rem] text-ink" data-no-sales={id}>{s.clients[id]?.name}</div><div className="truncate text-[0.78125rem] text-muted">{jobs.length} {jobs.length === 1 ? 'project' : 'projects'} · {jobs.slice(0, 3).map((j) => j.name).join(', ')}</div></Td>
-                  <Td right className="tnum">{money(jobs.reduce((n, j) => n + pictureOf(s, j.id).billed, 0))}</Td>
-                  <Td right><span className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-brand-700"><Plus className="h-3.5 w-3.5" />Add a salesperson</span></Td>
+                  <Td><div className="truncate text-[0.9375rem] text-ink max-md:whitespace-normal" data-no-sales={id}>{s.clients[id]?.name}</div><div className="truncate text-[0.78125rem] text-muted max-md:whitespace-normal">{jobs.length} {jobs.length === 1 ? 'project' : 'projects'} · {jobs.slice(0, 3).map((j) => j.name).join(', ')}</div></Td>
+                  <Td right className="tnum max-md:hidden">{money(jobs.reduce((n, j) => n + pictureOf(s, j.id).billed, 0))}</Td>
+                  <Td right><span className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-brand-700"><Plus className="h-3.5 w-3.5" /><span className="max-md:hidden">Add a salesperson</span><span className="md:hidden">Add</span></span></Td>
                 </Tr>
               )
             })}
-            {!none.length && <EmptyRow colSpan={3} title="Every client has a salesperson" />}
+            {!none.length && <EmptyRow colSpan={3} phoneSpan={2} title="Every client has a salesperson" />}
           </tbody>
         </Table>
       ) : (
         <Table minWidth={900}>
           <thead>
             <tr>
+              {/* (Dec 10) a phone: the project and what's owed — what it earned under its name; the rest in its window */}
               <Th className="xl:w-[16rem]">Project</Th>
-              <Th w="8.5rem" right>Invoiced</Th>
+              <Th w="8.5rem" right className="max-md:hidden">Invoiced</Th>
               <Th w="8.5rem" right className="max-lg:hidden">Client paid</Th>
-              <Th w="5rem" right>Rate</Th>
-              <Th w="8rem" right>Earned</Th>
-              <Th w="8rem" right>Paid to them</Th>
-              <Th w="8rem" right>Owed</Th>
+              <Th w="5rem" right className="max-md:hidden">Rate</Th>
+              <Th w="8rem" right className="max-md:hidden">Earned</Th>
+              <Th w="8rem" right className="max-md:hidden">Paid to them</Th>
+              <Th right className="w-[8rem] max-md:w-[6.5rem]">Owed</Th>
             </tr>
           </thead>
           <tbody>
@@ -235,15 +237,15 @@ export function CommissionsPage() {
               const name = list[0]?.person?.name || 'Salesperson'
               return (
                 <React.Fragment key={g}>
-                  <GroupRow label={`${name} · ${money(sum(list, 'owed'))} owed`} count={list.length} colSpan={7} />
+                  <GroupRow label={`${name} · ${money(sum(list, 'owed'))} owed`} count={list.length} colSpan={7} phoneSpan={2} />
                   {list.map((r) => (
                     <Tr key={r.job.id + r.share.who} onClick={() => s.open({ t: 'commission', jobId: r.job.id })}>
-                      <Td><div className="truncate text-[0.9375rem] text-ink" data-comm-row={r.job.id}>{r.job.name}</div><div className="truncate text-[0.8125rem] text-muted">{r.job.client}</div></Td>
-                      <Td right className="tnum">{money(r.invoiced)}</Td>
+                      <Td><div className="truncate text-[0.9375rem] text-ink max-md:whitespace-normal" data-comm-row={r.job.id}>{r.job.name}</div><div className="truncate text-[0.8125rem] text-muted max-md:whitespace-normal">{r.job.client}<span className="md:hidden"> · earned {money(r.earned)}</span></div></Td>
+                      <Td right className="tnum max-md:hidden">{money(r.invoiced)}</Td>
                       <Td right className="tnum text-muted max-lg:hidden">{money(r.clientPaid)}</Td>
-                      <Td right className="tnum">{pct(r.share.rate)}</Td>
-                      <Td right className="tnum text-ink">{money(r.earned)}</Td>
-                      <Td right className="tnum">{money(r.paidOut)}</Td>
+                      <Td right className="tnum max-md:hidden">{pct(r.share.rate)}</Td>
+                      <Td right className="tnum text-ink max-md:hidden">{money(r.earned)}</Td>
+                      <Td right className="tnum max-md:hidden">{money(r.paidOut)}</Td>
                       <Td right className={cn('tnum font-semibold', r.owed > 0.004 ? 'text-warn-700' : 'text-[#2c8a5b]')} >{r.owed > 0.004 ? money(r.owed) : 'Paid up'}</Td>
                     </Tr>
                   ))}
@@ -253,6 +255,7 @@ export function CommissionsPage() {
             {!shown.length && (
               <EmptyRow
                 colSpan={7}
+                phoneSpan={2}
                 title={rows.length ? 'Nothing here' : 'No salesperson on a project yet'}
                 sub={rows.length ? 'Try another filter.' : people.length ? 'Open “Clients with no salesperson” and give each client theirs.' : 'Add your salespeople first, then give each client theirs.'}
                 action={!people.length ? <Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'salespeople' })}>Add a salesperson</Button> : <Button icon={<Plus />} onClick={() => setView('none')}>Clients with no salesperson</Button>}

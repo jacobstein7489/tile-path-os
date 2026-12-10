@@ -12,8 +12,9 @@ import { cn } from '@/tileos/lib/utils'
 import { setDockHost } from '@/tileos/lib/dock'
 import { SearchField, Avatar } from './core'
 import type { Tone, PersonKey } from '@/tileos/data/model'
-import { scrollHere } from './overlay'
+import { scrollHere, useTapOpen } from './overlay'
 import { SortHead, type Sort, type SortCol } from './sort'
+import { usePhone } from '@/tileos/lib/phone'
 
 /** side padding inside a card; rows line up with it */
 export const PX = 'px-5 max-sm:px-4'
@@ -21,9 +22,11 @@ export const PX = 'px-5 max-sm:px-4'
 export const STICKY_HEAD = 'sticky top-[calc(var(--app-top,0px)+var(--bar,0px))] lg:top-[calc(var(--app-top,0px)+var(--head,0px)+var(--bar,0px))] z-[5]'
 /** side padding of the page itself */
 export const PAGE_PX = 'px-7 max-xl:px-6 max-lg:px-5 max-sm:px-3'
-/** a list's toolbar on a phone: the filters and the search wrap onto a second line when they don't fit — nothing
- *  slides sideways. Its name ("All open 13") goes — the colored bubble you picked already says it. */
-const PHONE_BAR = 'max-md:flex-wrap max-md:[&>div]:ml-0 max-md:[&>div]:flex-wrap max-md:[&_.bar-title]:hidden'
+/** a list's toolbar on a phone (Dec 10): one line straight on the page, over the list's card — no white bar, no box
+ *  around the two. The filters wrap onto a second line only when a long name is picked (nothing slides sideways, no
+ *  word is cut); Sort stays at the end of the first line. Its own search is the one on top. Its name ("All open 13")
+ *  goes — the colored bubble you picked already says it. */
+const PHONE_BAR = 'max-md:min-h-0 max-md:items-start max-md:border-b-0 max-md:bg-transparent max-md:px-0 max-md:pb-2.5 max-md:[&_[data-bar-main]>div]:ml-0 max-md:[&_[data-bar-main]>div]:flex-wrap max-md:[&_.bar-title]:hidden'
 
 /** how wide a page gets — in the middle, with even margins on both sides once the screen is wider than a laptop's
  *  (a 1920 screen: about 180px each side). The top bar's search and your name line up with it */
@@ -140,7 +143,7 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, und
 }
 
 export function Page({
-  title, sub, actions, tabs, tab, onTab, toolbar, children, className, aside, top, bare, phoneTitle, pinTop, flatPhone,
+  title, sub, actions, tabs, tab, onTab, toolbar, children, className, aside, top, bare, phoneTitle, pinTop, flatPhone, find, sort,
 }: {
   title: React.ReactNode
   sub?: React.ReactNode
@@ -166,6 +169,12 @@ export function Page({
   /** (Dec 9) a phone: the list's own cards straight on the page — no sheet around them and no box inside it (Today's
    *  boxes in a box in a box), the cards the same width as what's on top */
   flatPhone?: boolean
+  /** (Dec 10) the list's own search — a computer: the box at the end of the bar. A phone has the one search on top
+   *  (it finds these too): one search on the screen, never two, and the filters' line stays one line */
+  find?: { value: string; onChange: (v: string) => void; placeholder: string }
+  /** (Dec 10) the Sort button: last on the bar — on a phone at the end of the filters' first line, never on a line of
+   *  its own */
+  sort?: React.ReactNode
 }) {
   /* how tall the pinned parts are — the page's head (its name and its bubbles) and the toolbar — so each pins right
      under the one above it, and the column names under both */
@@ -208,7 +217,7 @@ export function Page({
     const ro = new ResizeObserver(set)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [!!(tabs || toolbar)])
+  }, [!!(tabs || toolbar || find || sort)])
   return (
     <div className={cn('min-h-full pb-28 max-lg:pb-24', className)}>
       {/* centered: as wide as a laptop's screen at most — a big monitor gets even margins on both sides, so nothing is
@@ -234,17 +243,23 @@ export function Page({
             {bare ? (
               <div className="min-w-0 flex-1">{children}</div>
             ) : (
-              /* (Dec 8) the same soft ground as Today's list (not a big white sheet): the bar on top white, as there */
-              <section className={cn('min-w-0 flex-1 overflow-clip rounded-[1.25rem] border border-line bg-[#f6f3ee] shadow-sheet', flatPhone && 'max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none')} style={{ '--bar': bar + 'px', '--sheet-bg': '#f6f3ee' } as React.CSSProperties} data-page-sheet>
-                {(tabs || toolbar) && (
-                  <div ref={barRef} className={cn('md:sticky md:top-[var(--app-top,0px)] lg:top-[calc(var(--app-top,0px)+var(--head,0px))] md:z-[15] flex min-h-[3.25rem] flex-wrap items-center gap-2 border-b border-line bg-white py-2 max-sm:has-[[data-bar-phone-empty]]:hidden', PX, PHONE_BAR)}>
-                    {tabs && <ChipTabs value={tab as string} onChange={(k) => onTab?.(k)} items={tabs} />}
-                    {toolbar}
+              /* (Dec 8) the same soft ground as Today's list (not a big white sheet): the bar on top white, as there.
+                 (Dec 10) A phone: no ground at all — the filters' line and the list's one white card straight on the
+                 page, as wide as the boxes on top (never a box in a box) */
+              <section className="min-w-0 flex-1 overflow-clip rounded-[1.25rem] border border-line bg-[#f6f3ee] shadow-sheet max-md:overflow-visible max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none" style={{ '--bar': bar + 'px', '--sheet-bg': '#f6f3ee' } as React.CSSProperties} data-page-sheet>
+                {(tabs || toolbar || find || sort) && (
+                  <div ref={barRef} className={cn('md:sticky md:top-[var(--app-top,0px)] lg:top-[calc(var(--app-top,0px)+var(--head,0px))] md:z-[15] flex min-h-[3.25rem] items-center gap-2 border-b border-line bg-white py-2 md:px-5 max-sm:has-[[data-bar-phone-empty]]:hidden', PHONE_BAR, top ? 'max-md:pt-0' : 'max-md:pt-3')} data-page-bar>
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2" data-bar-main>
+                      {tabs && <ChipTabs value={tab as string} onChange={(k) => onTab?.(k)} items={tabs} />}
+                      {toolbar}
+                      {find && <ToolbarSearch value={find.value} onChange={find.onChange} placeholder={find.placeholder} className="max-md:hidden" />}
+                    </div>
+                    {sort && <div className="contents" data-bar-sort>{sort}</div>}
                   </div>
                 )}
                 {/* (Dec 8, 18:30) the list in one white box on the soft ground — the same as Today's boxes (white here and
                     there, not all beige) */}
-                <div className={cn('m-3 overflow-clip rounded-[1rem] border border-line bg-pure shadow-[0_1px_2px_rgba(28,27,24,.03)] max-sm:m-2 [&_[data-band]]:bg-[#faf8f4] [&_[data-band]:first-child]:border-t-0', flatPhone && 'max-md:m-0 max-sm:m-0 max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none max-md:[&_[data-part-box]]:mx-0 max-md:[&_[data-group-box]]:mx-0 max-md:[&_[data-day-progress]]:mx-0 max-md:[&_[data-day-progress]]:w-full max-md:[&_[data-section-head]]:px-3.5')} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
+                <div className={cn('m-3 overflow-clip rounded-[1rem] border border-line bg-pure shadow-[0_1px_2px_rgba(28,27,24,.03)] max-md:m-0 [&_[data-band]]:bg-[#faf8f4] [&_[data-band]:first-child]:border-t-0', flatPhone && 'max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none max-md:[&_[data-part-box]]:mx-0 max-md:[&_[data-group-box]]:mx-0 max-md:[&_[data-day-progress]]:mx-0 max-md:[&_[data-day-progress]]:w-full max-md:[&_[data-section-head]]:px-3.5')} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
               </section>
             )}
             {aside}
@@ -345,19 +360,26 @@ export function Filter<T extends string>({
 }) {
   const cur = options.find((o) => o.key === value)
   const set = value !== dflt
+  /* a phone: it opens on a tap, never when a finger scrolling the page happens to start on it */
+  const tap = useTapOpen()
   return (
-    <DM.Root modal={false}>
-      <DM.Trigger asChild>
+    <DM.Root modal={false} open={tap.open} onOpenChange={tap.onOpenChange}>
+      <DM.Trigger asChild {...tap.trigger}>
+        {/* (Dec 10) a phone: as tall as Today's buttons, and short — its name alone ("Client") while it's All, what's
+            picked alone ("Forest Circle LLC", blue) once it's set; no mark. They share the line evenly, a long name
+            wraps (never cut with "…") */}
         <button
           aria-label={`${label}: ${cur?.label || allLabel}`}
           className={cn(
-            'inline-flex h-9 max-w-[17.5rem] items-center gap-1.5 rounded-[0.625rem] border px-3 text-[0.84375rem] transition-colors [&_svg]:h-4 [&_svg]:w-4',
+            'inline-flex h-9 max-w-[17.5rem] items-center gap-1.5 rounded-[0.625rem] border px-3 text-[0.84375rem] transition-colors [&_svg]:h-4 [&_svg]:w-4 max-md:h-auto max-md:min-h-10 max-md:max-w-full max-md:flex-auto max-md:justify-center max-md:py-1.5 max-md:text-[0.9375rem]',
             set ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-[#d9d3c9] bg-white text-ink-2 shadow-xs hover:bg-wash',
           )}
+          data-filter={label}
+          data-filter-set={set ? '' : undefined}
         >
-          {icon && <span className={cn('shrink-0', set ? 'text-brand-600' : 'text-faint')}>{icon}</span>}
-          <span className={cn(set ? 'text-brand-700/80' : 'text-muted')}>{label}</span>
-          <span className="truncate font-semibold">{cur?.label || allLabel}</span>
+          {icon && <span className={cn('shrink-0 max-md:hidden', set ? 'text-brand-600' : 'text-faint')}>{icon}</span>}
+          <span className={cn(set ? 'text-brand-700/80 max-md:hidden' : 'text-muted max-md:text-ink-2')}>{label}</span>
+          <span className={cn('truncate font-semibold max-md:whitespace-normal max-md:text-left max-md:leading-snug', !set && 'max-md:hidden')}>{cur?.label || allLabel}</span>
           <ChevronDown className="shrink-0 opacity-50" />
         </button>
       </DM.Trigger>
@@ -385,7 +407,7 @@ export function Filter<T extends string>({
 export function ClearFilters({ show, onClear }: { show: boolean; onClear: () => void }) {
   if (!show) return null
   return (
-    <button onClick={onClear} className="inline-flex h-9 items-center gap-1 rounded-[0.625rem] px-2.5 text-[0.84375rem] font-semibold text-brand-600 hover:bg-brand-50">
+    <button onClick={onClear} className="inline-flex h-9 items-center gap-1 rounded-[0.625rem] px-2.5 text-[0.84375rem] font-semibold text-brand-600 hover:bg-brand-50 max-md:h-10 max-md:text-[0.9375rem]" data-filters-clear>
       <X className="h-4 w-4" /> Clear
     </button>
   )
@@ -720,6 +742,7 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
                 /* a phone: a cell of the panel — the number, its name under it, no icon */
                 'max-sm:h-auto max-sm:min-h-[3.375rem] max-sm:min-w-0 max-sm:flex-col max-sm:items-start max-sm:justify-start max-sm:gap-0 max-sm:rounded-none max-sm:border-0 max-sm:px-2.5 max-sm:py-2',
                 tall && 'max-sm:row-span-2 max-sm:justify-center',
+                g.cols >= 4 && !row && '[@media(max-width:24rem)]:px-2',
                 big && 'sm:h-[3.75rem] sm:rounded-[0.9375rem] sm:px-4',
                 row && 'max-sm:items-center max-sm:justify-center max-sm:px-1 max-sm:text-center [@media(max-width:22rem)]:px-0.5',
                 inline && 'max-sm:min-h-[2.75rem] max-sm:flex-row max-sm:py-1',
@@ -750,7 +773,8 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
                 ) : <span className={cn('display-num block text-[1.125rem] font-semibold leading-5', b.on ? (soft ? '' : 'text-white') : 'text-ink')} style={b.on && soft ? { color: c.solid } : undefined} data-bubble-count>{b.count}</span>}
                 {row && b.short
                   ? <><span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:hidden', big && 'sm:text-[0.96875rem] sm:leading-5', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span><span className={cn('block whitespace-nowrap font-medium sm:hidden', inline ? 'text-[0.875rem] leading-5 [@media(max-width:22rem)]:text-[0.8125rem]' : 'mt-0.5 text-[0.6875rem] leading-[0.875rem] [@media(max-width:22rem)]:text-[0.625rem]', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.short}</span></>
-                  : <span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:mt-0.5 max-sm:text-[0.71875rem] max-sm:leading-[0.9375rem]', big && 'sm:text-[0.96875rem] sm:leading-5', inline ? 'max-sm:mt-0 max-sm:whitespace-nowrap max-sm:text-[0.875rem] max-sm:leading-5 [@media(max-width:22rem)]:text-[0.8125rem]' : row ? 'max-sm:whitespace-normal max-sm:text-[0.6875rem] max-sm:leading-[0.8125rem] [@media(max-width:22rem)]:text-[0.625rem]' : 'max-sm:whitespace-normal max-sm:break-words', b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span>}
+                  /* (Dec 10) a small phone, four in a row: a hair smaller, so a word ("Confirmed") is never broken in two */
+                  : <span className={cn('block truncate text-[0.75rem] font-medium leading-4 max-sm:mt-0.5 max-sm:text-[0.71875rem] max-sm:leading-[0.9375rem]', big && 'sm:text-[0.96875rem] sm:leading-5', inline ? 'max-sm:mt-0 max-sm:whitespace-nowrap max-sm:text-[0.875rem] max-sm:leading-5 [@media(max-width:22rem)]:text-[0.8125rem]' : row ? 'max-sm:whitespace-normal max-sm:text-[0.6875rem] max-sm:leading-[0.8125rem] [@media(max-width:22rem)]:text-[0.625rem]' : cn('max-sm:whitespace-normal max-sm:break-words', g.cols >= 4 && '[@media(max-width:24rem)]:text-[0.6875rem]'), b.on ? (soft ? 'text-ink' : 'text-white/90') : 'text-ink-2')}>{b.label}</span>}
               </span>
             </button>
           </React.Fragment>
@@ -843,11 +867,14 @@ export function Td({ children, className, right, colSpan }: { children?: React.R
 /** a group heading inside a table.
  * It spans the columns with a second cell that phones hide, so hidden columns never come back as empty ones. */
 const FIRST = 'pl-5 max-sm:pl-4'
-export function GroupRow({ label, count, colSpan, open = true, onToggle, tone, hint }: { label: string; count?: number; colSpan: number; open?: boolean; onToggle?: () => void; tone?: Tone; hint?: string }) {
+export function GroupRow({ label, count, colSpan, open = true, onToggle, tone, hint, phoneSpan }: { label: string; count?: number; colSpan: number; open?: boolean; onToggle?: () => void; tone?: Tone; hint?: string
+  /** (Dec 10) how many columns a phone shows — the band then goes the whole width there too, not just the first column */
+  phoneSpan?: number }) {
+  const phone = usePhone()
   return (
     <tr>
       {/* THE band, in a table: the same soft beige, dark capitals and count as every list's */}
-      <td className={cn('h-[2.125rem] whitespace-nowrap border-t border-line bg-wash py-0', FIRST)} data-group-tone={tone || 'neutral'} data-band>
+      <td colSpan={phone && phoneSpan ? phoneSpan : undefined} className={cn('h-[2.125rem] whitespace-nowrap border-t border-line bg-wash py-0', FIRST)} data-group-tone={tone || 'neutral'} data-band>
         <button onClick={onToggle} disabled={!onToggle} className="inline-flex items-center gap-2 text-left disabled:cursor-default">
           <span className={BAND_LABEL}>{label}</span>
           {count !== undefined && <BandCount n={count} />}
@@ -858,7 +885,9 @@ export function GroupRow({ label, count, colSpan, open = true, onToggle, tone, h
     </tr>
   )
 }
-export function EmptyRow({ colSpan, title, sub, action }: { colSpan: number; title: string; sub?: string; action?: React.ReactNode }) {
+export function EmptyRow({ colSpan, title, sub, action, phoneSpan }: { colSpan: number; title: string; sub?: string; action?: React.ReactNode
+  /** (Dec 10) how many columns a phone shows, when it's more than one — the words then go the whole width there too */
+  phoneSpan?: number }) {
   return (
     <tr>
       <td colSpan={colSpan} className="px-6 py-16 text-center max-md:hidden">
@@ -866,7 +895,7 @@ export function EmptyRow({ colSpan, title, sub, action }: { colSpan: number; tit
         {sub && <div className="mx-auto mt-1 max-w-sm text-[0.875rem] text-muted">{sub}</div>}
         {action && <div className="mt-4">{action}</div>}
       </td>
-      <td className="px-4 py-12 text-center md:hidden">
+      <td colSpan={phoneSpan} className="px-4 py-12 text-center md:hidden">
         <div className="text-[1rem] font-semibold text-ink">{title}</div>
         {sub && <div className="mx-auto mt-1 max-w-sm text-[0.875rem] text-muted">{sub}</div>}
         {action && <div className="mt-4">{action}</div>}

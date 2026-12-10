@@ -358,9 +358,10 @@ function ReportRow({ r, goal, days, today }: { r: PersonStats; goal: number; day
   return (
     <button onClick={() => s.open({ t: 'report', who: r.who, days })} style={TEAM_WIDE} data-report-person={r.who} data-pct={r.pct ?? ''}
       className={cn('grid min-h-[3rem] w-full items-center gap-x-6 border-t border-line-2 py-2 text-left transition first:border-t-0 row-hover max-lg:flex max-lg:gap-3', REPORT_COLS, EVEN, PX)}>
-      <span className="min-w-0 truncate text-[0.9375rem] text-ink max-lg:flex-1"><span>{PEOPLE[r.who]?.name}</span><span className="text-muted max-sm:hidden"> · {PEOPLE[r.who]?.roleLabel}</span></span>
+      {/* (Dec 10) a phone: the name whole (it wraps if it must, never cut with "…"); "13 of 25" is in their window */}
+      <span className="min-w-0 truncate text-[0.9375rem] text-ink max-lg:flex-1 max-sm:whitespace-normal max-sm:leading-snug"><span>{PEOPLE[r.who]?.name}</span><span className="text-muted max-sm:hidden"> · {PEOPLE[r.who]?.roleLabel}</span></span>
       <span className="shrink-0 text-[0.875rem] tnum" data-report-today={today ?? ''}>{today != null ? <><b className="font-semibold text-ink">{today}</b><span className="text-muted lg:hidden"> today</span></> : null}</span>
-      <span className="truncate tnum max-lg:shrink-0">{r.pct == null ? <span className="text-[0.8125rem] text-faint" data-report-few>Not enough yet</span> : <><b className={cn('text-[0.9375rem] font-semibold', PCT_FG[v.tone])}>{r.pct}%</b><span className="text-[0.8125rem] text-muted"> · {r.onTime} of {r.set}</span></>}</span>
+      <span className="truncate tnum max-lg:shrink-0">{r.pct == null ? <span className="text-[0.8125rem] text-faint" data-report-few>Not enough yet</span> : <><b className={cn('text-[0.9375rem] font-semibold', PCT_FG[v.tone])}>{r.pct}%</b><span className="text-[0.8125rem] text-muted max-sm:hidden"> · {r.onTime} of {r.set}</span></>}</span>
       <span className="text-[0.875rem] text-ink-2 tnum max-lg:hidden">{r.late ? `${one(r.avgLate)} work day${r.avgLate === 1 ? '' : 's'}` : <span className="text-faint"></span>}</span>
       <span className="text-[0.875rem] tnum max-lg:hidden">{r.lateNow ? <span className="font-medium text-bad-600">{r.lateNow} late</span> : <span className="text-faint"></span>}</span>
       <ChevronRight className="h-4 w-4 shrink-0 text-faint" />

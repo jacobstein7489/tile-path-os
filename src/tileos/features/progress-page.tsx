@@ -66,13 +66,15 @@ export function ProgressToolbar({ week, onWeek }: { week: string; onWeek: (k: st
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
       <WeekPicker weeks={tiles} value={week} onChange={onWeek} />
       <Status tone={cur.tone}>{w.current ? 'Running. Bill it Monday' : cur.status}</Status>
-      <span className="ml-auto flex items-center gap-3 text-[0.8125rem] text-muted">
-        <span>
-          {rows.length} {rows.length === 1 ? 'project' : 'projects'} ·{' '}
-          <b className="font-semibold tnum text-ink">{fmtMoney(w.current ? rows.reduce((n, r) => n + r.weekAmount, 0) : toBill.reduce((n, r) => n + billTotal(r), 0))}</b>
-          {w.current ? ' installed so far' : ' to bill'}
+      {/* (Dec 10) a phone: the amount alone beside its status ("3 to bill · $39,120") and the button at the end of that
+          line — one line, nothing wrapping in two */}
+      <span className="ml-auto flex items-center gap-3 text-[0.8125rem] text-muted max-md:ml-0 max-md:flex-1">
+        <span className="whitespace-nowrap">
+          <span className="max-md:hidden">{rows.length} {rows.length === 1 ? 'project' : 'projects'} ·{' '}</span>
+          <b className="font-semibold tnum text-ink max-md:text-[0.9375rem]">{fmtMoney(w.current ? rows.reduce((n, r) => n + r.weekAmount, 0) : toBill.reduce((n, r) => n + billTotal(r), 0))}</b>
+          <span className="max-md:hidden">{w.current ? ' installed so far' : ' to bill'}</span>
         </span>
-        {toBill.length > 1 && <Button size="sm" variant="primary" icon={<Check />} onClick={() => makeAllBills(week)}>Make all {toBill.length} bills</Button>}
+        {toBill.length > 1 && <Button size="sm" variant="primary" icon={<Check />} onClick={() => makeAllBills(week)} className="max-md:ml-auto max-md:h-10">Make all {toBill.length} bills</Button>}
       </span>
     </div>
   )
@@ -121,9 +123,10 @@ function BillLine({ r, only }: { r: WeekBill; only?: boolean }) {
   return (
     <div role="button" aria-label={`${job.name}. Open the week`} tabIndex={0} onClick={open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open() }} className={cn(COLS, 'min-h-[3rem] cursor-pointer border-t border-line-2 bg-white py-1.5 transition-colors first:border-t-0 row-hover', PX)}>
       <span className="min-w-0">
-        <span className="block truncate text-[0.9375rem] text-ink">{job.name}</span>
+        {/* (Dec 10) a phone: both lines wrap — never cut with "…" */}
+        <span className="block truncate text-[0.9375rem] text-ink max-lg:whitespace-normal max-lg:break-words">{job.name}</span>
         {/* the client; how many days and rooms moved go under the week's amount (a phone: here, it has no column) */}
-        <span className="block truncate text-[0.8125rem] text-muted">
+        <span className="block truncate text-[0.8125rem] text-muted max-lg:whitespace-normal">
           {job.client}
           <span className="lg:hidden">{r.days ? ` · ${r.days} ${r.days === 1 ? 'day' : 'days'} · ${rooms} ${rooms === 1 ? 'room' : 'rooms'}` : ' · nothing moved'}</span>
           <span className="lg:hidden"> · {st.label}</span>
@@ -151,7 +154,8 @@ function BillLine({ r, only }: { r: WeekBill; only?: boolean }) {
         ) : r.state === 'running' ? (
           <span className="block text-[0.8125rem] text-muted">Monday</span>
         ) : (
-          <span className="block truncate text-[0.8125rem] text-faint">{nothingWhy(r) || ''}</span>
+          /* a phone: what it is is already on the line under the name ("Already billed") — nothing to say twice */
+          <span className="block truncate text-[0.8125rem] text-faint max-lg:hidden">{nothingWhy(r) || ''}</span>
         )}
       </span>
       <span className="max-lg:hidden"><Status tone={st.tone}>{st.label}</Status></span>

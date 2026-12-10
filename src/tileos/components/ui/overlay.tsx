@@ -316,10 +316,30 @@ export const scrollHere = {
 }
 
 /* ---------------- Menus ---------------- */
+/** (Dec 10) a menu opens when a finger taps it — not the moment a finger touches it, so scrolling a phone's page with a
+ *  finger that starts on a filter, Sort or a ⋯ never opens it by mistake. A mouse still opens it as it's pressed, and
+ *  a tap on it while it's open closes it. */
+export function useTapOpen(open?: boolean, onOpenChange?: (o: boolean) => void) {
+  const [own, setOwn] = React.useState(false)
+  const isOpen = open !== undefined ? open : own
+  const set = React.useCallback((v: boolean) => { if (open === undefined) setOwn(v); onOpenChange?.(v) }, [open, onOpenChange])
+  const finger = React.useRef(false)
+  const was = React.useRef(false)
+  const trigger = {
+    onPointerDown: (e: React.PointerEvent) => {
+      finger.current = e.pointerType !== 'mouse'
+      /* (the menu's own handler then doesn't open it — the tap's click does) */
+      if (finger.current) { was.current = isOpen; e.preventDefault() }
+    },
+    onClick: () => { if (!finger.current) return; finger.current = false; if (!was.current) set(true) },
+  }
+  return { open: isOpen, onOpenChange: set, trigger }
+}
 export function Menu({ trigger, children, align = 'end', width = 248, open, onOpenChange }: { trigger: React.ReactNode; children: React.ReactNode; align?: 'start' | 'end' | 'center'; width?: number; /** open from outside (a window opened for it) */ open?: boolean; onOpenChange?: (o: boolean) => void }) {
+  const tap = useTapOpen(open, onOpenChange)
   return (
-    <DM.Root modal={false} {...(open !== undefined ? { open, onOpenChange } : {})}>
-      <DM.Trigger asChild>{trigger}</DM.Trigger>
+    <DM.Root modal={false} open={tap.open} onOpenChange={tap.onOpenChange}>
+      <DM.Trigger asChild {...tap.trigger}>{trigger}</DM.Trigger>
       <DM.Portal>
         <DM.Content {...scrollHere} align={align} sideOffset={6} collisionPadding={12} className="scroll-soft z-[300] max-h-[min(28.75rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto overscroll-contain rounded-[0.625rem] border border-line bg-pure p-1 shadow-pop animate-pop-in" style={{ width: typeof width === 'number' ? `${width / 16}rem` : width, maxWidth: 'calc(100vw - 24px)' }}>
           {children}

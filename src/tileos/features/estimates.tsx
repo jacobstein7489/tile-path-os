@@ -11,7 +11,7 @@ import { useStore, meOf, type Store } from '@/tileos/store'
 import { Button, Avatar, TextInput, Chip, Field, Segmented, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
 import { RevisionsPanel, diffRevs, type LineDiff } from './revisions'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, Tip, DatePresets } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ToolbarSearch, ClearFilters, Group, Row, Col, Meta, IconTile, EmptyState, Status, Circles, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, type CircleState, type BubbleColor } from '@/tileos/components/ui/page'
+import { Page, Filter, ClearFilters, Group, Row, Col, Meta, IconTile, EmptyState, Status, Circles, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, type CircleState, type BubbleColor } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, PRICING_STAGES, type PersonKey, type Tone } from '@/tileos/data/model'
 import { CUSTOMERS, tileOf, tileLine } from '@/tileos/data/jobs'
@@ -146,15 +146,14 @@ export function EstimatesPage() {
       toolbar={
         <>
           {/* the bubble on top says which ones these are — All open takes you back */}
-          <div className="flex flex-1 flex-wrap items-center gap-2">
-            <Filter icon={<Building2 />} label="Client" value={client} options={clients} onChange={setClient} width={280} />
-            <Filter icon={<UserRound />} label="Who" value={who} options={(insidePeople(s).length ? insidePeople(s) : EST_PEOPLE).map((p) => ({ key: p, label: PEOPLE[p]?.name || p, hint: PEOPLE[p]?.roleLabel }))} onChange={setWho} />
-            <ClearFilters show={client !== 'all' || who !== 'all' || !!q} onClear={() => { setClient('all'); setWho('all'); setQ('') }} />
-            <ToolbarSearch value={q} onChange={setQ} placeholder="Search estimates" />
-            <SortMenu sort={sorter.sort} set={sorter.set} cols={EST_SORT} />
-          </div>
+          <Filter icon={<Building2 />} label="Client" value={client} options={clients} onChange={setClient} width={280} />
+          <Filter icon={<UserRound />} label="Who" value={who} options={(insidePeople(s).length ? insidePeople(s) : EST_PEOPLE).map((p) => ({ key: p, label: PEOPLE[p]?.name || p, hint: PEOPLE[p]?.roleLabel }))} onChange={setWho} />
+          <ClearFilters show={client !== 'all' || who !== 'all' || !!q} onClear={() => { setClient('all'); setWho('all'); setQ('') }} />
         </>
       }
+      /* on a phone the search on top finds an estimate — the filters and Sort fit on one line (the same as Projects) */
+      find={{ value: q, onChange: setQ, placeholder: 'Search estimates' }}
+      sort={<SortMenu sort={sorter.sort} set={sorter.set} cols={EST_SORT} />}
     >
       {/* (Dec 8) a wide screen: the name, whose turn, the date and the amount spread evenly over the line — the name on
           the left edge, the amount on the right one, no big empty gap anywhere */}

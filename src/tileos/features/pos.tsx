@@ -7,7 +7,7 @@ import { Mail, Plus, Send, Truck, Check, Trash2, FilePen, Hourglass, AlarmClock,
 import { useStore, meOf, addHist, NOW } from '@/tileos/store'
 import { Button, Avatar, TextInput, TextArea, Field, Chip, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ToolbarSearch, ClearFilters, Table, Th, Tr, Td, EmptyRow, Status, Path, Bubbles, Row, Col, Meta, IconTile, EmptyState } from '@/tileos/components/ui/page'
+import { Page, Filter, ClearFilters, Table, Th, Tr, Td, EmptyRow, Status, Path, Bubbles, Row, Col, Meta, IconTile, EmptyState } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, fmtMoney, type PersonKey, type Tone } from '@/tileos/data/model'
 import { PO_STEPS, type PO, type POLine } from '@/tileos/data/work'
@@ -115,9 +115,10 @@ export function POsPage() {
           <Filter icon={<Package />} label="Vendor" value={vendor} options={vendors.map((v) => ({ key: v, label: v }))} onChange={setVendor} />
           <Filter icon={<Building2 />} label="Project" value={job} options={jobs.map((id) => ({ key: id, label: s.jobs[id].name }))} onChange={setJob} width={260} />
           <ClearFilters show={type !== 'all' || vendor !== 'all' || job !== 'all' || !!q} onClear={() => { setType('all'); setVendor('all'); setJob('all'); setQ('') }} />
-          <ToolbarSearch value={q} onChange={setQ} placeholder="Search POs" />
         </>
       }
+      /* a phone: the search on top finds a PO by its number too */
+      find={{ value: q, onChange: setQ, placeholder: 'Search POs' }}
     >
       {tab === 'calc' ? (
         <div>

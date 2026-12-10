@@ -7,7 +7,7 @@ import { RefreshCw, Plus, Upload, Package, Hammer, Truck, Check, FileSpreadsheet
 import { useStore } from '@/tileos/store'
 import { Button, Chip, TextInput, Field, OptionCard } from '@/tileos/components/ui/core'
 import { Modal, Tip } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ToolbarSearch, ClearFilters, Table, Th, Tr, Td, EmptyRow, Bubbles, EmptyState, GroupRow, type BubbleColor } from '@/tileos/components/ui/page'
+import { Page, Filter, ClearFilters, Table, Th, Tr, Td, EmptyRow, Bubbles, EmptyState, GroupRow, type BubbleColor } from '@/tileos/components/ui/page'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { readQB, ITEM_GROUPS, type QBRead } from './qbimport'
 import { ProductPic } from '@/tileos/components/ProductPic'
@@ -73,10 +73,11 @@ export function ItemsPage() {
   return (
     <Page
       title="Items"
-      actions={<div className="flex items-center gap-2">
+      actions={<div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:flex-nowrap max-sm:gap-1.5 max-sm:[&>button]:flex-auto max-sm:[&>button]:px-3">
         <Button icon={<Upload />} onClick={() => s.open({ t: 'importitems' })}><span className="max-sm:hidden">Import from QuickBooks</span><span className="sm:hidden">Import</span></Button>
         {canChangeItems(s.role) && <Button icon={<ListChecks />} onClick={() => s.open({ t: 'catalog' })} data-open-catalog><span className="max-sm:hidden">From the list · metals, thinset</span><span className="sm:hidden">From the list</span></Button>}
-        {canChangeItems(s.role) && <Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newitem' })}>Add a material</Button>}
+        {/* (Dec 10) a phone: the three short, on one line and sharing it — none cut at the edge */}
+        {canChangeItems(s.role) && <Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newitem' })}><span className="max-sm:hidden">Add a material</span><span className="sm:hidden">Add</span></Button>}
       </div>}
       top={
         <Bubbles
@@ -97,10 +98,10 @@ export function ItemsPage() {
             {tab === 'material' && <Filter icon={<Layers />} label="Kind" value={cat} options={cats.map((g) => ({ key: g.key, label: g.label }))} onChange={(v) => setCat(v as MatGroup | 'all')} />}
             {tab === 'material' && <Filter icon={<Truck />} label="Supplier" value={vendor} options={vendors.map((v) => ({ key: v, label: v }))} onChange={setVendor} />}
             <ClearFilters show={vendor !== 'all' || !!q || cat !== 'all' || grp !== 'all'} onClear={() => { setVendor('all'); setQ(''); setCat('all'); setGrp('all') }} />
-            <ToolbarSearch value={q} onChange={setQ} placeholder={tab === 'material' ? 'Search brand or product' : 'Search items'} />
           </div>
         </>
       }
+      find={{ value: q, onChange: setQ, placeholder: tab === 'material' ? 'Search brand or product' : 'Search items' }}
     >
       {tab === 'ours' && (
         <Table minWidth={820}>
@@ -119,7 +120,7 @@ export function ItemsPage() {
               if (!rows.length) return null
               return (
                 <React.Fragment key={g}>
-                  {g !== '_' && <GroupRow label={g} count={rows.length} colSpan={5} tone="neutral" />}
+                  {g !== '_' && <GroupRow label={g} count={rows.length} colSpan={5} phoneSpan={3} tone="neutral" />}
                   {rows.map((i) => (
                     <Tr key={i.id} onClick={() => s.open({ t: 'item', id: i.id })}>
                       <Td>
@@ -150,7 +151,8 @@ export function ItemsPage() {
             <tr>
               <Th className="xl:w-[18rem]">Material</Th>
               <Th w="10.5rem" className="max-md:hidden">Supplier</Th>
-              <Th w="8rem" right>We pay</Th>
+              {/* (Dec 10) a phone: just room for "$38 / bag" — the material's name gets the rest */}
+              <Th right className="w-[8rem] max-md:w-[5.75rem]">We pay</Th>
               <Th w="8rem" right className="max-lg:hidden">We charge</Th>
             </tr>
           </thead>
@@ -160,7 +162,7 @@ export function ItemsPage() {
               if (!rows.length) return null
               return (
                 <React.Fragment key={g === '_' ? g : g.key}>
-                  {g !== '_' && <GroupRow label={g.label} count={rows.length} colSpan={4} tone="neutral" />}
+                  {g !== '_' && <GroupRow label={g.label} count={rows.length} colSpan={4} phoneSpan={2} tone="neutral" />}
                   {rows.map((i) => <MatRow key={i.id} i={i} />)}
                 </React.Fragment>
               )
