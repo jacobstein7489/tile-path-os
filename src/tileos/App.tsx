@@ -105,7 +105,8 @@ import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
 import { PartModal } from './features/job/standing'
 import { QbJobsModal } from '@/tileos/features/qbjobsui'
 import { VideoModal } from '@/tileos/features/recorder'
-import { VisitModal, IssueModal, VisitSendModal } from '@/tileos/features/visit'
+import { TileWaitPage } from '@/tileos/features/tilewait'
+import { VisitModal, IssueModal, VisitSendModal, VisitSendAllModal } from '@/tileos/features/visit'
 
 function ModalSwitch({ m, level }: { m: any; level: number }) {
   switch (m.t) {
@@ -156,6 +157,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'visit': return <VisitModal jobId={m.jobId} level={level} />
     case 'issue': return <IssueModal jobId={m.jobId} room={m.room} level={level} />
     case 'visitsend': return <VisitSendModal jobId={m.jobId} level={level} />
+    case 'visitsendall': return <VisitSendAllModal level={level} />
     case 'theirline': return <TheirLineModal who={m.who} id={m.id} what={m.what} kind={m.kind} when={m.when} late={m.late} sub={m.sub} open={m.open} jobId={m.jobId} level={level} />
     case 'rounds': return <RoundsModal level={level} />
     case 'daycalls': return <DayCallsModal level={level} />
@@ -346,6 +348,7 @@ export default function App() {
     case 'estimates': body = <EstimatesPage />; break
     case 'setup': body = <SetupPage />; break
     case 'pos': body = <POsPage />; break
+    case 'tile': body = <TileWaitPage />; break
     case 'pay': body = <PayPage />; break
     case 'commissions': body = <CommissionsPage />; break
     case 'projects': body = <ProjectsPage />; break

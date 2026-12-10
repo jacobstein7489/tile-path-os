@@ -530,7 +530,8 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   /* (Dec 9, 13:23) no number on the line: the three to start with simply come first — its window says why. (13:54) And
      a little that it's the AI's: a small spark at the end of its line */
   const markEl = null
-  const spark = mark ? <AiSpark data-row-ai={mark.n} label={mark.why ? 'Suggested by the AI' : 'Start here'} /> : null
+  /* (Dec 9, 21:39) a little more to see: a bigger spark with a soft glow, and a faint blue wash under the line */
+  const spark = mark ? <AiSpark data-row-ai={mark.n} label={mark.why ? 'Suggested by the AI' : 'Start here'} className="h-4 w-4 drop-shadow-[0_0_5px_rgba(64,120,255,.55)]" /> : null
   const dot = isNew0 ? <span className="absolute -left-3 top-[0.6875rem] h-2 w-2 -translate-y-1/2 rounded-full bg-brand-600 max-sm:-left-[0.6875rem]" aria-hidden data-row-dot="new" /> : null
   /* (Dec 9, 13:23) a problem: one small red dot where its day is — no red edge, no word */
   const edge = null
@@ -590,7 +591,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         {...(card && !card.first ? { 'data-same-project': '' } : {})}
         /* (Dec 9, 13:54) every line one line, the same height — never one line here and two there: where it is follows its
            words in gray, and a long one fades out at the end (its window has it all) */
-        className={cn('group/row relative grid min-h-12 grid-cols-[minmax(0,57%)_minmax(0,1fr)_auto] items-center gap-x-2.5 px-4 py-2.5 transition-colors focus-visible:outline-none max-sm:px-3.5 max-sm:py-[0.8125rem]', LINE_COLS, '@2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid min-h-12 grid-cols-[minmax(0,57%)_minmax(0,1fr)_auto] items-center gap-x-2.5 px-4 py-2.5 transition-colors focus-visible:outline-none max-sm:px-3.5 max-sm:py-[0.8125rem]', LINE_COLS, '@2xl:py-2.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out', spark && 'bg-[linear-gradient(90deg,rgba(47,98,236,.085),rgba(47,98,236,.02)_55%,rgba(47,98,236,0))]')}
       >
         {/* (Dec 9, 13:23) the hairline between two lines starts where the words do (the first in a box has none) */}
         <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />

@@ -26,6 +26,7 @@ import { FormHead, FormRow, PhotoButton } from './formkit'
 import { openTouchList, putTouchups } from './punch'
 import { installerOf } from './upcoming'
 import { visitPeople, mailVisit } from './mailout'
+import { showPop } from '@/tileos/lib/pop'
 
 /* ---------------- an issue on a room ---------------- */
 export type IssueKind = 'piece' | 'fix' | 'other'
@@ -276,6 +277,67 @@ export function VisitSendModal({ jobId, level }: { jobId: string; level: number 
         <p className="text-[0.9375rem] leading-snug text-ink-2" data-visit-says>The video, and where every room is{waiting ? ', and what it’s waiting for' : ''}. From you, with your phone number.</p>
       </FormRow>
       {why && <p className="mt-3 text-[0.9375rem] font-medium text-bad-600" data-visit-send-why>{why}</p>}
+    </Modal>
+  )
+}
+
+/** (Dec 9, 21:39) the end of the day: every job visited today whose update hasn't gone, each to its own people (the
+ *  ones ticked on its own Send the update) — one tap. A job with no one to send to says so */
+export function VisitSendAllModal({ level }: { level: number }) {
+  const s = useStore()
+  const [list] = React.useState(() => Object.values(s.jobs)
+    .filter((j) => j.visit?.day === TODAY && j.visitSent?.day !== TODAY)
+    .map((j) => ({ id: j.id, name: j.name, to: visitPeople(s, j.id).filter((p) => p.on).map((p) => p.email) })))
+  const [on, setOn] = React.useState<Record<string, boolean>>(() => Object.fromEntries(list.map((x) => [x.id, x.to.length > 0])))
+  const [at, setAt] = React.useState(-1)
+  const [why, setWhy] = React.useState<Record<string, string>>({})
+  const pick = list.filter((x) => on[x.id] && x.to.length)
+  const send = async () => {
+    if (at >= 0 || !pick.length) return
+    let n = 0
+    const bad: Record<string, string> = {}
+    for (let i = 0; i < pick.length; i++) {
+      setAt(i)
+      const r = await mailVisit(pick[i].id, pick[i].to, { quiet: true })
+      if (r.ok) n++; else bad[pick[i].id] = r.why
+    }
+    setAt(-1)
+    setWhy(bad)
+    if (!Object.keys(bad).length) { s.close(); showPop({ title: `Sent ${n} ${n === 1 ? 'update' : 'updates'}`, sub: 'Each to its own job’s people, with the link to its video.', tone: 'done' }) }
+  }
+  return (
+    <Modal
+      level={level}
+      size="md"
+      onClose={s.close}
+      title="Send the updates"
+      header={<FormHead k="visitsend" kicker="Today’s visits" title="Send the updates" />}
+      bodyClass="px-6 py-5 max-sm:px-4"
+      footer={<>
+        <div className="ml-auto" aria-hidden />
+        <Button variant="primary" icon={<Send />} disabled={!pick.length || at >= 0} onClick={() => void send()} data-visit-send-all>{at >= 0 ? `Sending ${at + 1} of ${pick.length}…` : pick.length ? `Send ${pick.length}` : 'Send'}</Button>
+      </>}
+    >
+      <FormRow label="Each to its own people">
+        {list.length ? (
+          <div className="grid gap-px overflow-hidden rounded-xl border border-line bg-line-2" data-visit-send-jobs>
+            {list.map((x) => {
+              const can = x.to.length > 0
+              const ticked = can && !!on[x.id]
+              return (
+                <button key={x.id} type="button" role="checkbox" aria-checked={ticked} disabled={!can} onClick={() => setOn((o) => ({ ...o, [x.id]: !ticked }))}
+                  className="flex min-h-12 min-w-0 items-center gap-3 bg-pure px-3.5 py-2 text-left transition enabled:hover:bg-wash" data-visit-send-job={x.id}>
+                  <span className={cn('inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center rounded-full border transition', ticked ? 'border-brand-600 bg-brand-600 text-white' : 'border-line bg-pure')} aria-hidden>{ticked && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block truncate text-[0.9375rem] font-medium text-ink">{x.name}</span>
+                    <span className={cn('block truncate text-[0.8125rem]', why[x.id] ? 'text-bad-600' : 'text-muted')}>{why[x.id] || (can ? `To ${x.to.length} ${x.to.length === 1 ? 'person' : 'people'}` : 'No one on it has an email')}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        ) : <p className="text-[0.9375rem] text-muted">Every visit’s update went out.</p>}
+      </FormRow>
     </Modal>
   )
 }

@@ -339,7 +339,7 @@ export function visitSnap(s: Store, jobId: string): VisitSnap | null {
   return { job: job.name, ...(job.address && job.address !== job.name ? { address: job.address } : {}), dayLabel: md(TODAY), dayWords: dayLongFull(TODAY), rooms, waiting, by: PEOPLE[meOf(s.role)]?.name }
 }
 /** send it: the link to the visit's page (its videos, where every room is), and the same in the email itself */
-export async function mailVisit(jobId: string, to: string[]): Promise<{ ok: true; n: number } | { ok: false; why: string }> {
+export async function mailVisit(jobId: string, to: string[], o: { /** no pop-up: a few sent together say it once */ quiet?: boolean } = {}): Promise<{ ok: true; n: number } | { ok: false; why: string }> {
   const s = useStore.getState()
   const job = s.jobs[jobId]
   const snap = visitSnap(s, jobId)
@@ -366,6 +366,6 @@ ${snap.waiting.length ? `<p style="margin:6px 0 4px;font-weight:600">Waiting for
     const j = st.jobs[jobId]
     if (j) j.visitSent = { day: TODAY, time: clockNow(), n }
     addHist(st, jobId, { who: meOf(st.role), kind: 'field', title: `Site visit sent to ${n} ${n === 1 ? 'person' : 'people'}`, detail: list.join(', ') })
-  }, `Sent to ${n} ${n === 1 ? 'person' : 'people'}`, { undo: false, sub: videos ? 'With the link to the video.' : 'The video goes on its page once it’s up.' })
+  }, o.quiet ? undefined : `Sent to ${n} ${n === 1 ? 'person' : 'people'}`, { undo: false, sub: videos ? 'With the link to the video.' : 'The video goes on its page once it’s up.' })
   return { ok: true, n }
 }

@@ -8,7 +8,7 @@
  *   Skip a stop for today (×), or add a project that isn't on it. The row on Today goes once every stop has its video. */
 import * as React from 'react'
 import { create } from 'zustand'
-import { Navigation, Check, X, Plus, MapPinned, LocateFixed, Car, CalendarX2 } from 'lucide-react'
+import { Navigation, Check, X, Plus, MapPinned, LocateFixed, Car, CalendarX2, Send } from 'lucide-react'
 import { ListHead, WIN_ROW_GRID, WinTile, tileCls } from './winhead'
 import { useStore, meOf, addHist, clockNow, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
@@ -196,6 +196,9 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const route = mapsRoute(order.map((x) => x.j.address || x.j.name))
   /* (Dec 9) a stop: its visit — the video, where every room is, any issue */
   const visit = (jobId: string) => s.open({ t: 'visit', jobId })
+  /* (Dec 9, 21:39) the end of the day: the updates of every job visited today, not sent yet — each to its own people */
+  const unsent = Object.values(s.jobs).filter((j) => wentToday(j) && j.visitSent?.day !== TODAY)
+  const sendAll = !day && unsent.length > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'visitsendall' })} data-rounds-send-all>{`Send the updates · ${unsent.length}`}</WinTile> : null
   const skip = (id: string) => setPicks(me, (p) => ({ skip: [...p.skip, id], add: p.add.filter((k) => k !== id) }))
   const add = (id: string) => { setPicks(me, (p) => ({ skip: p.skip.filter((k) => k !== id), add: [...p.add.filter((k) => k !== id), id] })); setAdding(false) }
   return (
@@ -212,9 +215,10 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
             <a href={route} target="_blank" rel="noopener noreferrer" className={tileCls(true)} data-win-tile="main" data-rounds-start>
               <Navigation /><span>{left.length > 10 ? 'Start in Google Maps · stops 1–10' : 'Start in Google Maps'}</span>
             </a>
+            {sendAll}
             {!day && <WinTile icon={<CalendarX2 />} onClick={() => { skipRounds(me); s.close() }} data-rounds-skip-day>Skip today</WinTile>}
           </>
-        ) : undefined} />}
+        ) : sendAll || undefined} />}
 >
       <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)] [&_.px-6]:px-4" data-rounds>
         {/* the day's drive, before Google Maps opens: how long, how far, from where */}

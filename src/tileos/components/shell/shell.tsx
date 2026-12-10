@@ -3,7 +3,7 @@ import markUrl from '@/tileos/assets/mark.svg'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Command } from 'cmdk'
 
-import { RotateCw, Inbox, MessageCircle, CircleCheck, Building2, Building, Boxes, CalendarDays, Workflow, Settings, Bell, Plus, Search, ChevronsUpDown, Table2, PackageCheck, PenTool, Truck, Ellipsis, Smartphone, Repeat, FileText, Package, HardHat, Receipt, ArrowRight, CornerDownLeft, CalendarCheck, ChevronDown, ContactRound, LayoutList, HandCoins, ListTodo, Sparkles, Wrench, MessageCircleQuestion, ArrowLeftRight, PackageX, CalendarPlus, ClipboardList, Wallet, X, LogOut, ListChecks } from 'lucide-react'
+import { RotateCw, Inbox, MessageCircle, CircleCheck, Building2, Building, Boxes, CalendarDays, Workflow, Settings, Bell, Plus, Search, ChevronsUpDown, Table2, PackageCheck, PenTool, Truck, Ellipsis, Smartphone, Repeat, FileText, Package, HardHat, Receipt, ArrowRight, CornerDownLeft, CalendarCheck, ChevronDown, ContactRound, LayoutList, HandCoins, ListTodo, Sparkles, Wrench, MessageCircleQuestion, ArrowLeftRight, PackageX, CalendarPlus, ClipboardList, Wallet, X, LogOut, ListChecks, PackageSearch } from 'lucide-react'
 import { REAL, awayFromMe, backToMe, leaveSample } from '@/tileos/lib/save'
 import { BUILT } from '@/tileos/lib/version'
 import { updateReady, watchUpdateReady, updateNow, freshStart } from '@/tileos/lib/device'
@@ -54,6 +54,8 @@ export const NAV: Record<string, { label: string; icon: React.ElementType }> = {
   inbox: { label: 'Inbox', icon: MessageCircle },
   projects: { label: 'Projects', icon: Building2 },
   upcoming: { label: 'Schedule', icon: CalendarDays },
+  /* (Dec 9) what we're waiting for, on every job */
+  tile: { label: 'Tile', icon: PackageSearch },
   schedule: { label: 'Schedule', icon: CalendarDays },
   estimates: { label: 'Estimates', icon: FileText },
   pos: { label: 'Purchase orders', icon: PackageCheck },
@@ -80,7 +82,7 @@ export function navKeys(nav: string[]) {
    them (the words say it). The four lists of people outside the company are one entry, Contacts */
 const GROUPS: { label: string; keys: string[] }[] = [
   { label: '', keys: ['today', 'inbox'] },
-  { label: 'Work', keys: ['estimates', 'projects', 'upcoming', 'setup'] },
+  { label: 'Work', keys: ['estimates', 'projects', 'upcoming', 'tile', 'setup'] },
   { label: 'Money', keys: ['pos', 'pay', 'money', 'commissions', 'items'] },
   { label: 'People', keys: ['team', 'contacts'] },
 ]
