@@ -105,7 +105,7 @@ import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
 import { PartModal } from './features/job/standing'
 import { QbJobsModal } from '@/tileos/features/qbjobsui'
 import { VideoModal } from '@/tileos/features/recorder'
-import { VisitModal, IssueModal } from '@/tileos/features/visit'
+import { VisitModal, IssueModal, VisitSendModal } from '@/tileos/features/visit'
 
 function ModalSwitch({ m, level }: { m: any; level: number }) {
   switch (m.t) {
@@ -155,6 +155,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'video': return <VideoModal jobId={m.jobId} from={m.from} level={level} />
     case 'visit': return <VisitModal jobId={m.jobId} level={level} />
     case 'issue': return <IssueModal jobId={m.jobId} room={m.room} level={level} />
+    case 'visitsend': return <VisitSendModal jobId={m.jobId} level={level} />
     case 'theirline': return <TheirLineModal who={m.who} id={m.id} what={m.what} kind={m.kind} when={m.when} late={m.late} sub={m.sub} open={m.open} jobId={m.jobId} level={level} />
     case 'rounds': return <RoundsModal level={level} />
     case 'daycalls': return <DayCallsModal level={level} />

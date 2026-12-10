@@ -3,10 +3,13 @@
  * It comes from the address Settings → Email has for "Everything else" (else the person sending it), copying who it
  * says there; replies go back to that address. When it can't go — no email for them, email not set up — the PO says
  * so on its window, which has "Email it". */
-import { useStore, meOf, clockNow, type Store } from '@/tileos/store'
+import { useStore, meOf, clockNow, addHist, type Store } from '@/tileos/store'
 import { REAL, PUBLISHED } from '@/tileos/lib/save'
 import { showPop } from '@/tileos/lib/pop'
-import { NOW, TOMORROW, md, isoFromLabel } from '@/tileos/lib/today'
+import { NOW, TOMORROW, TODAY, md, isoFromLabel, dayLongFull } from '@/tileos/lib/today'
+import { isVideoFile } from '@/tileos/lib/files'
+import type { VisitSnap } from '@/lib/visittypes'
+import { roomStage, ROOM_STAGES } from './progress'
 import { fmtMoney, PEOPLE, crewInfo, type PersonKey } from '@/tileos/data/model'
 import type { PO } from '@/tileos/data/work'
 import { matBy } from './flows'
@@ -302,4 +305,67 @@ export async function emailCrewList(rows: CrewLine[], day: string, o: { test?: b
   const m = crewMailWords(s, rows, day)
   const r = await go({ to, subject: o.test ? `Test · ${m.subject}` : m.subject, html: m.html, text: m.text }, s)
   return r.ok ? { ok: true, to } : r
+}
+
+/* ---------------- (Dec 9) after a site visit: to the job's people ---------------- */
+/** who on a job can get the visit's email: its people with an email — the project's own, then its client's. The ones
+ *  for the bills aren't ticked at first */
+export function visitPeople(s: Pick<Store, 'jobs' | 'clients'>, jobId: string): { email: string; name: string; role?: string; on: boolean }[] {
+  const job = s.jobs[jobId]
+  if (!job) return []
+  const c = s.clients[job.clientId]
+  const billing = (r?: string) => /bill|account|payable|\bap\b|invoice|financ/i.test(r || '')
+  const all = [
+    ...(job.contacts || []).map((x) => ({ name: x.name, role: x.role, email: x.email })),
+    ...(c?.contacts || []).map((x) => ({ name: x.name, role: x.role, email: x.email })),
+    ...(c?.email ? [{ name: c.name, role: c.kind, email: c.email }] : []),
+  ]
+  const seen = new Set<string>()
+  return all.flatMap((x) => {
+    const e = (x.email || '').trim().toLowerCase()
+    if (!EMAIL.test(e) || seen.has(e)) return []
+    seen.add(e)
+    return [{ email: e, name: (x.name || '').trim() || e, ...(x.role ? { role: x.role } : {}), on: !billing(x.role) }]
+  })
+}
+/** the visit as it goes out: where every room is (the same four words), what it's waiting for */
+export function visitSnap(s: Store, jobId: string): VisitSnap | null {
+  const job = s.jobs[jobId]
+  if (!job) return null
+  const word = (k: string) => ROOM_STAGES.find((x) => x.k === k)?.label || 'Not started'
+  const rooms = (s.rooms[jobId] || []).filter((r) => r.surfaces.length).map((r) => ({ name: r.name, stage: word(roomStage(r)) }))
+  const waiting = s.tasks.filter((t) => t.jobId === jobId && t.state !== 'done' && t.tone === 'bad' && /^Waiting for /i.test(t.title))
+    .map((t) => `${t.where ? `${t.where} · ` : ''}${t.title.replace(/^Waiting for /i, '')}`)
+  return { job: job.name, ...(job.address && job.address !== job.name ? { address: job.address } : {}), dayLabel: md(TODAY), dayWords: dayLongFull(TODAY), rooms, waiting, by: PEOPLE[meOf(s.role)]?.name }
+}
+/** send it: the link to the visit's page (its videos, where every room is), and the same in the email itself */
+export async function mailVisit(jobId: string, to: string[]): Promise<{ ok: true; n: number } | { ok: false; why: string }> {
+  const s = useStore.getState()
+  const job = s.jobs[jobId]
+  const snap = visitSnap(s, jobId)
+  if (!job || !snap) return { ok: false, why: 'No such project' }
+  const list = clean(to)
+  if (!list.length) return { ok: false, why: 'Pick who gets it' }
+  if (!REAL.mail || !REAL.visitLink) return { ok: false, why: 'Email isn’t set up in the app yet' }
+  const link = await REAL.visitLink(jobId, TODAY, snap)
+  if (!link.ok) return link
+  const videos = s.files.filter((f) => f.jobId === jobId && f.from === 'Site visit' && isoFromLabel(f.at) === TODAY && isVideoFile(f)).length || (job.visit?.day === TODAY && job.visit.video ? 1 : 0)
+  const btn = videos ? (videos === 1 ? 'Watch the video' : `Watch the ${videos} videos`) : 'See the visit'
+  const who = sender(s)
+  const html = frame(`<p style="margin:0 0 2px;font-size:20px;font-weight:700;letter-spacing:-.01em">Site visit · ${esc(job.name)}</p>
+<p style="margin:0 0 18px;color:#6f6a60">${esc(snap.dayWords)}${snap.address ? ` · ${esc(snap.address)}` : ''}</p>
+<p style="margin:0 0 20px"><a href="${esc(link.url)}" style="display:inline-block;background:#2650cf;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">${esc(btn)}</a></p>
+${snap.rooms.length ? `<p style="margin:0;font-weight:600">Where every room is</p>${table(['Room', ''], snap.rooms.map((r) => [r.name, r.stage]))}` : ''}
+${snap.waiting.length ? `<p style="margin:6px 0 4px;font-weight:600">Waiting for</p><ul style="margin:0 0 6px;padding-left:20px">${snap.waiting.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+<p style="margin:18px 0 0">${esc(who.name)}${who.phone ? `<br><span style="color:#6f6a60">${esc(who.phone)}</span>` : ''}</p>`)
+  const text = [`Site visit · ${job.name}`, snap.dayWords, '', `${btn}: ${link.url}`, '', ...(snap.rooms.length ? ['Where every room is:', ...snap.rooms.map((r) => `${r.name}: ${r.stage}`), ''] : []), ...(snap.waiting.length ? ['Waiting for:', ...snap.waiting.map((w) => `- ${w}`), ''] : []), who.name].join('\n')
+  const r = await go({ to: list, subject: `Site visit · ${job.name} · ${md(TODAY)}`, html, text }, s)
+  if (!r.ok) return r
+  const n = list.length
+  useStore.getState().commit((st) => {
+    const j = st.jobs[jobId]
+    if (j) j.visitSent = { day: TODAY, time: clockNow(), n }
+    addHist(st, jobId, { who: meOf(st.role), kind: 'field', title: `Site visit sent to ${n} ${n === 1 ? 'person' : 'people'}`, detail: list.join(', ') })
+  }, `Sent to ${n} ${n === 1 ? 'person' : 'people'}`, { undo: false, sub: videos ? 'With the link to the video.' : 'The video goes on its page once it’s up.' })
+  return { ok: true, n }
 }

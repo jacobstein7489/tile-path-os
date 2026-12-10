@@ -30,6 +30,7 @@ import { pushKey, pushSave, pushDrop, pushTest } from '@/lib/push'
 import { startQbSync, stopQbSync } from '@/tileos/features/qbsync'
 import { placesSuggest, placeLocate } from '@/lib/places'
 import { listLinkFor } from '@/lib/list'
+import { visitLinkFor } from '@/lib/visit'
 import type { Member, Role } from '@/tileos/data/model'
 
 /* the generated database types don't know this table yet (Lovable regenerates them after the migration) */
@@ -618,6 +619,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.places = { suggest: (q) => placesSuggest({ data: { q } }), locate: (q, near) => placeLocate({ data: { q, near: near || null } }) }
   /* (Dec 8) an installer's touch-ups page: the published app's address, so it opens on his phone */
   REAL.listLink = async (who, list) => { try { const r = await listLinkFor({ data: { who, list } }); return r.ok ? `${PUBLISHED}/l/${r.token}` : null } catch { return null } }
+  REAL.visitLink = async (jobId, day, snap) => { try { const r = await visitLinkFor({ data: { jobId, day, snap } }); return r.ok ? { ok: true as const, url: `${PUBLISHED}/v/${r.token}` } : { ok: false as const, why: r.why === 'denied' ? 'Only the team can send it' : r.why === 'nokey' ? 'The visit page isn’t set up on the server yet' : 'Couldn’t keep the visit just now · try again' } } catch { return { ok: false as const, why: 'Couldn’t reach the server' } } }
   REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }), jobs: () => qbJobs() }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }
   /* notifications: this device on or off, and a test */
@@ -685,6 +687,7 @@ export function startSample(user: User, opts: { admin: boolean; name: string; ap
   REAL.qb = undefined
   REAL.places = undefined
   REAL.listLink = undefined
+  REAL.visitLink = undefined
   REAL.mail = undefined
   REAL.push = undefined
   stopQbSync()

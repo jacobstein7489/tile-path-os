@@ -5,9 +5,11 @@
  *   And on any room, an issue: waiting for a piece (on whoever orders it, red until it's sorted), a fix (on the project's
  *   touch-ups: the installer's crew fixes it, the site manager checks it), or anything else (on your Today) — a few
  *   words, a photo if you like. A room's open ones show under it; tap one to open it.
- *   Anything done here (a video, a room, an issue) ticks it off on Visit the jobs — no Done to press: close it and go. */
+ *   Anything done here (a video, a room, an issue) ticks it off on Visit the jobs — no Done to press: close it and go.
+ *   (Dec 9, 19:44) Send the update: an email to the job's people — the video (a link to the visit's page), where every
+ *   room is, what it's waiting for. Who gets it: the project's people with an email, ticked (the bills' left off). */
 import * as React from 'react'
-import { Video, Images, PackageSearch, Wrench, TriangleAlert, MapPinned } from 'lucide-react'
+import { Video, Images, PackageSearch, Wrench, TriangleAlert, MapPinned, Send, Check } from 'lucide-react'
 import { useStore, meOf, newTask, addHist, NOW, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button, TextArea } from '@/tileos/components/ui/core'
@@ -23,6 +25,7 @@ import { ListHead, WinTile } from './winhead'
 import { FormHead, FormRow, PhotoButton } from './formkit'
 import { openTouchList, putTouchups } from './punch'
 import { installerOf } from './upcoming'
+import { visitPeople, mailVisit } from './mailout'
 
 /* ---------------- an issue on a room ---------------- */
 export type IssueKind = 'piece' | 'fix' | 'other'
@@ -118,6 +121,7 @@ export function VisitModal({ jobId, level }: { jobId: string; level: number }) {
         /* the video first (blue) — then the ones kept, under today, in its Photos */
         actions={<>
           <WinTile main icon={<Video />} onClick={() => s.open({ t: 'video', jobId })} data-visit-record>{filmed ? 'Another video' : 'Record a video'}</WinTile>
+          <WinTile icon={<Send />} onClick={() => s.open({ t: 'visitsend', jobId })} data-visit-send-open>{job.visitSent?.day === TODAY ? `Sent to ${job.visitSent.n}` : 'Send the update'}</WinTile>
           <WinTile icon={<Images />} onClick={() => s.open({ t: 'job', id: jobId, tab: 'photos' })} data-visit-videos={videos}>{videos ? `${videos} ${videos === 1 ? 'video' : 'videos'} today` : filmed ? 'Video saved' : 'Videos'}</WinTile>
         </>} />}
     >
@@ -210,6 +214,68 @@ export function IssueModal({ jobId, room, level }: { jobId: string; room: string
             placeholder={kind === 'piece' ? 'e.g. the niche shelf' : kind === 'fix' ? 'e.g. 2 hollow tiles by the tub' : 'Say it in a few words'} />
         </FormRow>
       )}
+    </Modal>
+  )
+}
+
+/** (Dec 9, 19:44) the update to the job's people: who gets it (ticked: the project's people with an email), Send */
+export function VisitSendModal({ jobId, level }: { jobId: string; level: number }) {
+  const s = useStore()
+  const job = s.jobs[jobId]
+  const [people] = React.useState(() => visitPeople(s, jobId))
+  const [on, setOn] = React.useState<Record<string, boolean>>(() => Object.fromEntries(people.map((p) => [p.email, p.on])))
+  const [busy, setBusy] = React.useState(false)
+  const [why, setWhy] = React.useState('')
+  const to = people.filter((p) => on[p.email]).map((p) => p.email)
+  const waiting = s.tasks.some((t) => t.jobId === jobId && t.state !== 'done' && t.tone === 'bad' && /^Waiting for /i.test(t.title))
+  const send = async () => {
+    if (!to.length || busy) return
+    setBusy(true); setWhy('')
+    const r = await mailVisit(jobId, to)
+    setBusy(false)
+    if (r.ok) s.close(); else setWhy(r.why)
+  }
+  return (
+    <Modal
+      level={level}
+      size="md"
+      onClose={s.close}
+      title="Send the update"
+      header={<FormHead k="visitsend" kicker={job?.name} title="Send the update" />}
+      bodyClass="px-6 py-5 max-sm:px-4"
+      footer={<>
+        <div className="ml-auto" aria-hidden />
+        <Button variant="primary" icon={<Send />} disabled={!to.length || busy} onClick={() => void send()} data-visit-send>{busy ? 'Sending…' : to.length ? `Send to ${to.length}` : 'Send'}</Button>
+      </>}
+    >
+      <FormRow label="Who gets it">
+        {people.length ? (
+          <div className="grid gap-px overflow-hidden rounded-xl border border-line bg-line-2" data-visit-people>
+            {people.map((p) => {
+              const ticked = !!on[p.email]
+              return (
+                <button key={p.email} type="button" role="checkbox" aria-checked={ticked} onClick={() => setOn((x) => ({ ...x, [p.email]: !ticked }))}
+                  className="flex min-h-12 min-w-0 items-center gap-3 bg-pure px-3.5 py-2 text-left transition hover:bg-wash" data-visit-person={p.email}>
+                  <span className={cn('inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center rounded-full border transition', ticked ? 'border-brand-600 bg-brand-600 text-white' : 'border-line bg-pure')} aria-hidden>{ticked && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block truncate text-[0.9375rem] font-medium text-ink">{p.name}{p.role ? <span className="font-normal text-muted"> · {p.role}</span> : null}</span>
+                    <span className="block truncate text-[0.8125rem] text-muted">{p.email}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-line px-4 py-3 text-[0.9375rem] leading-snug text-muted" data-visit-nopeople>
+            No one on this job has an email yet.
+            <button type="button" onClick={() => s.open({ t: 'job', id: jobId, tab: 'people' })} className="mt-1 block font-semibold text-brand-700">Add them on the project</button>
+          </div>
+        )}
+      </FormRow>
+      <FormRow label="What it says">
+        <p className="text-[0.9375rem] leading-snug text-ink-2" data-visit-says>The video, and where every room is{waiting ? ', and what it’s waiting for' : ''}. From you, with your phone number.</p>
+      </FormRow>
+      {why && <p className="mt-3 text-[0.9375rem] font-medium text-bad-600" data-visit-send-why>{why}</p>}
     </Modal>
   )
 }

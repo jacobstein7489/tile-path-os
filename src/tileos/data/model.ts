@@ -286,6 +286,8 @@ export interface Job {
   touchWho?: string
   /** the admin's rounds: the last day someone went by, and whether a video went out from it */
   visit?: { day: string; by: string; video?: boolean; /** (Dec 4) the time it was ticked off */ time?: string }
+  /** (Dec 9) the visit's email to the job's people: the day, the time, how many it went to */
+  visitSent?: { day: string; time: string; n: number }
   /** brought in (from Asana, or from its estimate) and gone through since — where it stands, the installer, the site
    *  manager, how far, the dates: the day it was brought up to date */
   caughtUp?: string
