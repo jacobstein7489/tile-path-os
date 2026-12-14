@@ -94,6 +94,7 @@ import { watchKeyboard } from '@/tileos/lib/viewport'
 import { noAutofill } from '@/tileos/lib/noautofill'
 import { OfflineBar, PullToRefresh, QuietTyping } from '@/tileos/components/shell/device-ui'
 import { CommissionsPage, CommissionModal, ClientSalesModal, SalesPeopleModal, CommissionRateModal } from '@/tileos/features/commissions'
+import { ReportsPage, JobProfitModal } from '@/tileos/features/reports'
 import { TileInModal } from './features/tilein'
 import { RoomFinishModal } from './features/roomfinish'
 import { QbScopeModal } from './features/qbscopeui'
@@ -182,6 +183,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'newtilepo': return <NewTilePOModal jobId={m.jobId} tags={m.tags} level={level} />
     case 'moretile': return <NewTilePOModal jobId={m.jobId} tags={m.tags} qty={m.qty} units={m.units} shortId={m.shortId} more level={level} />
     case 'commission': return <CommissionModal jobId={m.jobId} level={level} />
+    case 'jobprofit': return <JobProfitModal jobId={m.jobId} level={level} />
     case 'clientsales': return <ClientSalesModal clientId={m.clientId} level={level} />
     case 'salespeople': return <SalesPeopleModal level={level} />
     case 'commrate': return <CommissionRateModal level={level} />
@@ -345,7 +347,7 @@ export default function App() {
   const report = useStore((s) => reportOn(s))
   const navList = roleDef(role).nav
   /* Commissions come with Billing — whoever sees the invoices sees what they earn the salespeople */
-  const allowed: string[] = role === 'crew' ? ['crew'] : [...navList, ...(navList.includes('money') ? ['commissions'] : []), 'tasks', 'inbox', 'flow', 'job', ...(role === 'owner' ? ['settings'] : []), ...(report ? ['team'] : []), ...(role === 'owner' || role === 'pm' ? ['setup'] : []), ...(['clients', 'designers', 'subs', 'suppliers'].some((k) => navList.includes(k)) ? ['directory'] : []), ...(navList.includes('upcoming') ? ['schedule'] : [])]
+  const allowed: string[] = role === 'crew' ? ['crew'] : [...navList, ...(navList.includes('money') ? ['commissions', 'reports'] : []), 'tasks', 'inbox', 'flow', 'job', ...(role === 'owner' ? ['settings'] : []), ...(report ? ['team'] : []), ...(role === 'owner' || role === 'pm' ? ['setup'] : []), ...(['clients', 'designers', 'subs', 'suppliers'].some((k) => navList.includes(k)) ? ['directory'] : []), ...(navList.includes('upcoming') ? ['schedule'] : [])]
   const page: Page = allowed.includes(route.page) ? route.page : homeOf(role).page
 
   let body: React.ReactNode = null
@@ -360,6 +362,7 @@ export default function App() {
     case 'tile': body = <TileWaitPage />; break
     case 'pay': body = <PayPage />; break
     case 'commissions': body = <CommissionsPage />; break
+    case 'reports': body = <ReportsPage />; break
     case 'projects': body = <ProjectsPage />; break
     case 'directory':
     case 'clients':

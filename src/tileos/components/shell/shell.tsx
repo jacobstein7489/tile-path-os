@@ -20,7 +20,7 @@ import { cn } from '@/tileos/lib/utils'
 import { TOPBAR_MAX } from '@/tileos/components/ui/page'
 import { Avatar, Kbd, Button, Count } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuSep, MenuLabel, Pop } from '@/tileos/components/ui/overlay'
-import { Eraser, Users, Gauge, Undo2, Percent, UserPen, BellRing } from 'lucide-react'
+import { Eraser, Users, Gauge, Undo2, Percent, UserPen, BellRing, ChartColumn } from 'lucide-react'
 import { reportOn } from '@/tileos/features/teamreport'
 import { setupOn, setupLeft } from '@/tileos/features/setup'
 import { Swatch } from '@/tileos/components/ui/swatch'
@@ -62,6 +62,8 @@ export const NAV: Record<string, { label: string; icon: React.ElementType; /** (
   pay: { label: 'Installer pay', icon: HandCoins },
   money: { label: 'Billing', icon: Receipt },
   commissions: { label: 'Commissions', icon: Percent },
+  /* (Dec 14) what each project made — and, next, sales and the pipeline */
+  reports: { label: 'Reports', icon: ChartColumn },
   items: { label: 'Items', icon: Boxes },
   directory: { label: 'Clients', icon: ContactRound },
   clients: { label: 'Clients', icon: Building },
@@ -76,14 +78,14 @@ export const NAV: Record<string, { label: string; icon: React.ElementType; /** (
 export function navKeys(nav: string[]) {
   /* the inbox comes with Today — every login that has a Today has an inbox */
   /* Commissions come with Billing */
-  return nav.filter((k) => k !== 'directory').flatMap((k) => (k === 'today' ? ['today', 'inbox'] : k === 'money' ? ['money', 'commissions'] : [k]))
+  return nav.filter((k) => k !== 'directory').flatMap((k) => (k === 'today' ? ['today', 'inbox'] : k === 'money' ? ['money', 'commissions', 'reports'] : [k]))
 }
 /* the menu, short: the day on top, then the work, the money, the people — a thin line between them, no names over
    them (the words say it). The four lists of people outside the company are one entry, Contacts */
 const GROUPS: { label: string; keys: string[] }[] = [
   { label: '', keys: ['today', 'inbox'] },
   { label: 'Work', keys: ['estimates', 'projects', 'upcoming', 'tile', 'setup'] },
-  { label: 'Money', keys: ['pos', 'pay', 'money', 'commissions', 'items'] },
+  { label: 'Money', keys: ['pos', 'pay', 'money', 'commissions', 'reports', 'items'] },
   { label: 'People', keys: ['team', 'contacts'] },
 ]
 /** the four lists behind Contacts, in their order */

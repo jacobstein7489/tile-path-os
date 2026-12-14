@@ -27,7 +27,7 @@ import type { StepDef, StepRec } from '@/tileos/features/steps'
 import type { EstTeam } from '@/tileos/data/estimates'
 import type { AreaPreset, SurfaceDef } from '@/tileos/data/areas'
 
-export type Page = 'today' | 'setup' | 'inbox' | 'upcoming' | 'tile' | 'tasks' | 'projects' | 'clients' | 'schedule' | 'money' | 'flow' | 'settings' | 'job' | 'crew' | 'estimates' | 'pos' | 'items' | 'designers' | 'subs' | 'suppliers' | 'directory' | 'pay' | 'team' | 'commissions'
+export type Page = 'today' | 'setup' | 'inbox' | 'upcoming' | 'tile' | 'tasks' | 'projects' | 'clients' | 'schedule' | 'money' | 'flow' | 'settings' | 'job' | 'crew' | 'estimates' | 'pos' | 'items' | 'designers' | 'subs' | 'suppliers' | 'directory' | 'pay' | 'team' | 'commissions' | 'reports'
 export interface Route { page: Page; id?: string; tab?: string; q?: Record<string, string> }
 export type Modal = { t: string; [k: string]: any }
 
@@ -246,7 +246,7 @@ export function homeOf(r: Role): Route {
 function parseHash(): Route {
   const h = (typeof location !== 'undefined' ? location.hash : '').replace(/^#\/?/, '')
   const [page, id, tab] = h.split('/')
-  const pages: Page[] = ['today', 'upcoming', 'tasks', 'projects', 'clients', 'schedule', 'money', 'flow', 'settings', 'job', 'crew', 'estimates', 'pos', 'items', 'designers', 'subs', 'suppliers', 'directory', 'pay', 'team', 'commissions']
+  const pages: Page[] = ['today', 'upcoming', 'tasks', 'projects', 'clients', 'schedule', 'money', 'flow', 'settings', 'job', 'crew', 'estimates', 'pos', 'items', 'designers', 'subs', 'suppliers', 'directory', 'pay', 'team', 'commissions', 'reports']
   if (pages.includes(page as Page)) return { page: page as Page, id, tab }
   return { page: 'today' }
 }
