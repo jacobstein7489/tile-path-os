@@ -590,6 +590,14 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
     const lead = card?.lead
     /* (Dec 9, 22:47) where: the project's short name ("114 Park Place" — never the whole address) */
     const whereText = ownWhere ? shortWhere(where) : ''
+    /* (Dec 14, Jacob: "one thing a line — super clean, two lines make the eye work") a phone: one line (where it fits:
+       a long one wraps, and its right side goes under it, at the right — never cut). On its right its
+       time (or another day: Coming up), else where it is — and a red dot first when it's late or a problem */
+    const lateNow = pw === 'Late' || whenTone === 'bad'
+    const pwText = typeof pw === 'string' && pw && pw !== 'Late' ? pw : ''
+    /* late: how late (or its day) in red, when that's short ("2 late", "Dec 8"); else a red dot before where */
+    const lateText = lateNow && typeof w === 'string' && w.length <= 10 && !/^today$/i.test(w) ? w : ''
+    const phoneSays = lateText || pwText || whereText
     /* (Dec 9, 22:50) a reference ("PO-1042", "E-1031") stays in one piece when the words take a second line */
     if (typeof title === 'string') title = title.replace(/\b([A-Z]{1,5})-(\d)/g, '$1\u2011$2')
     return (
@@ -606,11 +614,11 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         /* (Dec 9, 22:50) a phone: two lines on every line, the same height — what (the whole of it, never cut: a long one
            takes another line), then where in gray with the day at its right. (Dec 9, 13:54) A computer (a list wider than
            a phone's): one line, what · where · when in columns, straight down the list */
-        className={cn('group/row relative grid min-h-[3.875rem] grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-0.5 px-4 py-2.5 transition-colors focus-visible:outline-none max-sm:px-3.5', '@lg:min-h-12 @lg:grid-cols-[minmax(0,57%)_minmax(0,1fr)_auto] @lg:gap-x-2.5 @lg:gap-y-0', LINE_COLS, onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative flex min-h-12 flex-wrap content-center items-center justify-between gap-x-3 gap-y-0.5 px-4 py-2.5 transition-colors focus-visible:outline-none max-sm:px-3.5', '@lg:grid @lg:min-h-12 @lg:grid-cols-[minmax(0,57%)_minmax(0,1fr)_auto] @lg:gap-x-2.5 @lg:gap-y-0', LINE_COLS, onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* (Dec 9, 13:23) the hairline between two lines starts where the words do (the first in a box has none) */}
         <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />
-        <div className={cn('relative col-span-2 min-w-0 @lg:col-span-1', done && 'pl-8')} data-row-words>
+        <div className={cn('relative min-w-0 flex-[0_1_auto] @lg:col-span-1', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
           {/* (Dec 7) done: a line through it, so it reads as done at a glance */}
@@ -624,14 +632,23 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
           </div>
         </div>
         {/* where it is: a phone, under the words; a computer, its own column — straight down every line */}
-        <div className="min-w-0 break-words text-[0.8125rem] leading-5 text-muted @lg:overflow-hidden @lg:whitespace-nowrap @lg:[mask-image:linear-gradient(90deg,#000_calc(100%-1rem),transparent)] @2xl:text-[0.9375rem] @2xl:leading-[1.4] @2xl:[mask-image:linear-gradient(90deg,#000_calc(100%-1.5rem),transparent)]" data-row-where data-row-project-cell>{whereText ? <span data-row-where-words>{whereText}</span> : null}</div>
+        <div className="min-w-0 break-words text-[0.8125rem] leading-5 text-muted @max-lg:hidden @lg:overflow-hidden @lg:whitespace-nowrap @lg:[mask-image:linear-gradient(90deg,#000_calc(100%-1rem),transparent)] @2xl:text-[0.9375rem] @2xl:leading-[1.4] @2xl:[mask-image:linear-gradient(90deg,#000_calc(100%-1.5rem),transparent)]" data-row-where data-row-project-cell>{whereText ? <span data-row-where-words>{whereText}</span> : null}</div>
         {/* the day: a phone, at the right of the second line; a computer, its column (a problem's red dot in a little room
             before it, so the days stay in one straight column) */}
-        <div className="flex min-w-0 items-center justify-end gap-1.5 @2xl:justify-start" data-todo-when-cell>
+        <div className="flex min-w-0 items-center justify-end gap-1.5 @max-lg:hidden @2xl:justify-start" data-todo-when-cell>
           <span className="flex shrink-0 items-center @2xl:w-[0.4375rem]" aria-hidden={red && !lateRed ? undefined : true}>{lateRed ? null : probDot}</span>
           {todayWord ? <span className="hidden @2xl:contents">{bwCell}</span> : bwCell}
           {whoEl && <span className="ml-auto flex shrink-0 items-center" data-row-who>{whoEl}</span>}
         </div>
+        {/* a phone: the right of the one line — a red dot (late, a problem), then its time or where; who, on Waiting */}
+        {(lateNow || red || phoneSays || whoEl) && (
+          <div className="ml-auto flex shrink-0 items-center justify-end gap-1.5 whitespace-nowrap text-[0.8125rem] leading-5 text-muted @lg:hidden" data-row-phone-right>
+            {/* a problem that's late: its red "2 late" says it — no dot beside it too */}
+            {!lateText && (lateNow || red) && <span className="inline-block h-[0.4375rem] w-[0.4375rem] shrink-0 rounded-full bg-bad-500" role="img" aria-label={red ? 'Problem' : 'Late'} title={red ? 'Problem' : 'Late'} data-row-phone-dot={red ? 'problem' : 'late'} />}
+            {phoneSays && <span className={cn(lateText ? 'font-medium text-bad-600' : pwText && whenTone === 'warn' && 'font-medium text-warn-700')} data-row-phone-says>{phoneSays}</span>}
+            {whoEl && <span className="flex shrink-0 items-center" data-row-who>{whoEl}</span>}
+          </div>
+        )}
       </div>
     )
   }
@@ -2540,7 +2557,7 @@ export function firstPicks(s: Store, lines: Line[]): FirstPick[] {
  * (Dec 9) no box of its own any more (it said the same lines twice): the three are marked right where they are — 1, 2,
  * 3 from the top, each first in its own box. Why: in its window */
 type AiPick = { key: string; why: string }
-type AiCache = { picks: AiPick[]; at: number; calls: number }
+type AiCache = { picks: AiPick[]; at: number; calls: number; /** (Dec 14) it didn't answer: why (credits, nokey…) */ why?: string }
 const aiKey = (me: string) => `tileos-start-ai:${me}:${TODAY}`
 const readAi = (me: string): AiCache | null => { try { const v = JSON.parse(localStorage.getItem(aiKey(me)) || 'null'); return v && Array.isArray(v.picks) ? v : null } catch { return null } }
 const writeAi = (me: string, v: AiCache) => { try { localStorage.setItem(aiKey(me), JSON.stringify(v)) } catch { /* this device only */ } }
@@ -2570,27 +2587,27 @@ function aiParse(text: string, cands: FirstPick[]): AiPick[] {
     return out.slice(0, 3)
   } catch { return [] }
 }
-function useAiPicks(me: PersonKey, cands: FirstPick[]): { picks: AiPick[] | null; reading: boolean; ai: boolean } {
+function useAiPicks(me: PersonKey, cands: FirstPick[]): { picks: AiPick[] | null; reading: boolean; ai: boolean; why?: string } {
   const ask = REAL.ai
   const keys = cands.map((c) => c.key)
   const sig = keys.slice(0, 40).sort().join('|')
-  const [st, setSt] = React.useState<{ picks: AiPick[] | null; reading: boolean }>(() => ({ picks: readAi(me)?.picks || null, reading: false }))
+  const [st, setSt] = React.useState<{ picks: AiPick[] | null; reading: boolean; why?: string }>(() => ({ picks: readAi(me)?.picks || null, reading: false, why: readAi(me)?.why }))
   React.useEffect(() => {
     if (!ask || cands.length < 2) return
     const was = readAi(me)
     const still = (was?.picks || []).filter((p) => keys.includes(p.key))
     /* what it picked is still there (or it was just asked): no need to ask again */
-    if (was && (still.length >= Math.min(3, cands.length) || Date.now() - was.at < 5 * 60_000 || was.calls >= 12)) { setSt({ picks: still.length ? still : null, reading: false }); return }
+    if (was && (still.length >= Math.min(3, cands.length) || Date.now() - was.at < 5 * 60_000 || was.calls >= 12)) { setSt({ picks: still.length ? still : null, reading: false, why: still.length ? undefined : was.why }); return }
     let live = true
     const ctl = new AbortController()
     setSt((x) => ({ picks: still.length ? still : x.picks, reading: true }))
     ask(aiPrompt(PEOPLE[me]?.short || 'Yanky', cands.slice(0, 30)), [], ctl.signal, { fast: true })
-      .then((text) => { const picks = aiParse(text, cands); writeAi(me, { picks, at: Date.now(), calls: (was?.calls || 0) + 1 }); if (live) setSt({ picks: picks.length ? picks : null, reading: false }) })
-      .catch(() => { writeAi(me, { picks: still, at: Date.now(), calls: (was?.calls || 0) + 1 }); if (live) setSt({ picks: still.length ? still : null, reading: false }) })
+      .then((text) => { const picks = aiParse(text, cands); writeAi(me, { picks, at: Date.now(), calls: (was?.calls || 0) + 1, ...(picks.length ? {} : { why: 'unread' }) }); if (live) setSt({ picks: picks.length ? picks : null, reading: false, why: picks.length ? undefined : 'unread' }) })
+      .catch((e: { code?: string }) => { const why = e?.code === 'cancelled' ? undefined : e?.code || 'error'; writeAi(me, { picks: still, at: Date.now(), calls: (was?.calls || 0) + 1, why }); if (live) setSt({ picks: still.length ? still : null, reading: false, why: still.length ? undefined : why }) })
     return () => { live = false; ctl.abort() }
   }, [sig, me]) // eslint-disable-line react-hooks/exhaustive-deps
   const picks = st.picks ? st.picks.filter((p) => keys.includes(p.key)) : null
-  return { picks: picks && picks.length ? picks : null, reading: st.reading, ai: !!ask }
+  return { picks: picks && picks.length ? picks : null, reading: st.reading, ai: !!ask, why: st.why }
 }
 
 /** a line's key as the picks know it (a to-do's id, a step's "s:job:step") */
@@ -2611,11 +2628,11 @@ function rulePicks(me: string, cands: FirstPick[]): { key: string; why: string }
   return keys.map((key) => ({ key, why: '' }))
 }
 /** (Dec 9) the three to start with on your own Today: the AI's (what's urgent always first), else the rules' */
-function useFirstPicks(s: Store, me: PersonKey, lines: Line[], on: boolean): { picks: { key: string; why: string }[]; byAi: boolean } {
+function useFirstPicks(s: Store, me: PersonKey, lines: Line[], on: boolean): { picks: { key: string; why: string }[]; byAi: boolean; aiWhy?: string } {
   const cands = on ? firstCandidates(s, lines) : []
   const ai = useAiPicks(me, cands)
   if (!on) return { picks: [], byAi: false }
-  if (!ai.picks) return { picks: rulePicks(me, cands), byAi: false }
+  if (!ai.picks) return { picks: rulePicks(me, cands), byAi: false, aiWhy: ai.ai && !ai.reading ? ai.why : undefined }
   const urgent = cands.filter((c) => c.urgent && !ai.picks!.some((p) => p.key === c.key)).slice(0, 1).map((c) => ({ key: c.key, why: '' }))
   return { picks: [...urgent, ...ai.picks].filter((p) => cands.some((c) => c.key === p.key)).slice(0, 3), byAi: true }
 }
@@ -2631,7 +2648,7 @@ function TodayParts({ parts, me, showOwner, className, dayButtons, picks: picksO
   /* (Dec 9) your own Today: the three to start with (the AI's, else the rules') — marked where they are, never said
      twice: each first in its box, its box first in its part. 1 is the most pressing, wherever it is on the page.
      (Dec 10) Someone else's Today too: what's suggested for them */
-  const { picks, byAi } = useFirstPicks(s, me, [...(others.find((p) => p.key === 'urgent')?.lines || []), ...(day?.lines || [])], !!dayButtons || !!picksOn)
+  const { picks, byAi, aiWhy } = useFirstPicks(s, me, [...(others.find((p) => p.key === 'urgent')?.lines || []), ...(day?.lines || [])], !!dayButtons || !!picksOn)
   const first = picks.length ? new Map(picks.map((p, i) => [p.key, i + 1])) : undefined
   const marks = new Map<string, FirstMark>()
   if (first) {
@@ -2665,7 +2682,7 @@ function TodayParts({ parts, me, showOwner, className, dayButtons, picks: picksO
     <BigBands.Provider value={true}>
       <FirstMarks.Provider value={null}>
       <div className={className} data-today-parts {...(dayButtons || picksOn ? { 'data-first-by': marks.size ? (byAi ? 'ai' : 'rules') : 'none' } : {})}>
-        {aiLines.length > 0 && <PartOf.Provider value="today"><AiBox lines={aiLines} me={me} byAi={byAi} /></PartOf.Provider>}
+        {aiLines.length > 0 && <PartOf.Provider value="today"><AiBox lines={aiLines} me={me} byAi={byAi} aiWhy={aiWhy} /></PartOf.Provider>}
         {/* (Dec 8) Urgent, On everyone's Today, Starred: parts like the others — the same name on top, one box */}
         {rest.map((p) => (
           <PartOf.Provider key={p.key} value={p.key}>
@@ -2689,14 +2706,19 @@ function TodayParts({ parts, me, showOwner, className, dayButtons, picks: picksO
  *  to, somewhere to go), in the AI's own look: a soft violet, its spark. Each line says its own where (and who, when it's
  *  someone to talk to) — the same lines as below, here only. Why it picked each: in its window */
 const AI_EDGE = 'linear-gradient(120deg,#a78bfa,#8b9cf8 48%,#7fb0ff)'
-function AiBox({ lines, me, byAi }: { lines: Line[]; me: PersonKey; byAi: boolean }) {
+/** (Dec 14) why the AI didn't pick, in a few words — the admin only */
+const AI_OFF: Record<string, string> = { credits: 'AI credits used up', nokey: 'AI isn’t switched on', denied: '', busy: '', unread: 'The AI didn’t answer', error: 'The AI didn’t answer' }
+const AI_OFF_TIP: Record<string, string> = { credits: 'Add credits in Lovable: Settings → Plans & credits. Till then the rules pick: urgent, late, a problem, untouched.', nokey: 'In Lovable, ask: “Turn on Lovable AI for this project.” Till then the rules pick.', unread: 'It answered, but not in a way the app could read. It asks again in a few minutes.', error: 'It asks again in a few minutes. Till then the rules pick: urgent, late, a problem, untouched.' }
+function AiBox({ lines, me, byAi, aiWhy }: { lines: Line[]; me: PersonKey; byAi: boolean; aiWhy?: string }) {
   const s = useStore()
   const label = byAi ? 'Suggested by AI' : 'Start here'
+  const off = !byAi && aiWhy && REAL.admin ? AI_OFF[aiWhy] ?? AI_OFF.error : ''
   return (
     <section data-ai-box data-ai-by={byAi ? 'ai' : 'rules'}>
       <h2 className={cn(PART_HEAD, 'gap-2')} data-ai-head>
         <AiSpark className="h-[1.1875rem] w-[1.1875rem]" label={label} aria-hidden />
         <span className="shrink-0 whitespace-nowrap bg-[linear-gradient(90deg,#6d3fd9,#3a5fe0)] bg-clip-text font-display text-[1.1875rem] font-semibold leading-6 tracking-[-0.01em] text-transparent max-sm:text-[1.0625rem]" data-part-name="ai">{label}</span>
+        {off && <span className="ml-auto min-w-0 text-right font-sans text-[0.8125rem] font-normal leading-snug text-muted" title={AI_OFF_TIP[aiWhy!] || AI_OFF_TIP.error} data-ai-off={aiWhy}>{off}</span>}
       </h2>
       <div
         className="mx-3 overflow-clip rounded-[1rem] border border-transparent shadow-[0_12px_30px_-22px_rgba(97,64,214,.6)] max-sm:mx-2 [&_[data-row-sep]]:bg-[#e7e2fb] [&_.row-hover:hover]:bg-white/60"
