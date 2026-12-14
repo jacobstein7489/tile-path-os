@@ -15,7 +15,7 @@ import { nextRef, nextPO } from '@/tileos/lib/utils'
 import { approveEstimateInAward } from './flows2'
 import { qbLive, pushBill, pushPayment, emailBill, pushEstimate } from './qbsync'
 import { mailLive, emailPO, emailIPO } from './mailout'
-import { stepsFor, siteOf } from './steps'
+import { stepsFor, siteOf, realOwner, isFloor } from './steps'
 import { REAL } from '@/tileos/lib/save'
 import { TODAY, MONDAY, addDays, md, dayShort, workday, shiftISO, shiftText, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
 import { sameWords } from './todokinds'
@@ -870,6 +870,8 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
   let finished = 0
   let media = 0
   const lines: string[] = []
+  /* (Dec 14) the rooms whose floor this update finished: the GC can cover them */
+  const floorsDone: string[] = []
   S().commit((s) => {
     const j = s.jobs[jobId]
     const rooms = s.rooms[jobId] || []
@@ -892,6 +894,7 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
               sf.state = 'done'
               sf.groutedOn ||= NOW
               finished++
+              if (isFloor(sf.name) && !floorsDone.includes(r.room)) floorsDone.push(r.room)
             } else if (['ready', 'notstarted', 'working'].includes(sf.state)) sf.state = 'working'
             moved++
             lines.push(`${r.room} ${sf.name.toLowerCase()} ${from}→${it.to}%`)
@@ -919,9 +922,39 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
     if (d.gc) addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: 'Progress report sent to the GC', detail: `${j?.name} · ${j?.pct ?? 0}% installed · ${media} photos` })
     if (d.blocked) newTask(s, { jobId, title: 'Tomorrow is blocked. Reported in the daily update', type: 'Field', owner: 'ys', for: ['site', 'pm'], state: 'now', due: 'Today', tone: 'bad', where: touched.join(', ') || undefined })
     if (d.shortage) newTask(s, { jobId, title: 'Material short. Reported in the daily update', type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: 'Today', tone: 'warn' })
+    if (floorsDone.length && j) tellCover(s, jobId, floorsDone)
     s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent ${late ? `${md(late)}’s` : 'today’s'} update · ${j?.name}${moved ? ` · ${moved} surfaces moved` : ''}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' }, by: meOf(s.role), entry: entryId })
   }, d.gc ? 'Update sent. The room diaries, the office and the GC have it' : 'Update sent. The room diaries and the office have it')
   return made
+}
+
+/** (Dec 14, Jacob: "a floor done — the contractor gets told he can cover it") A daily update finished a room's floor:
+ *  the GC hears it from us (he never talks to the installer) — "Tell the GC: cover the floor in …" on the Today of the
+ *  project's site manager and its manager, the words ready to send (WhatsApp, or copy); whoever tells him taps Told.
+ *  One a project at a time: another floor done before he's told goes on the same one. Off in Settings → Automations */
+export const COVER_TITLE = 'Tell the GC: cover the floor in '
+export function tellCover(s: Store, jobId: string, rooms: string[]) {
+  if ((s.rules.autoOff || []).includes('cover-floor')) return
+  const j = s.jobs[jobId]
+  if (!j || !rooms.length) return
+  const open = s.tasks.find((x) => x.state !== 'done' && x.jobId === jobId && x.title.startsWith(COVER_TITLE))
+  const all = Array.from(new Set([...(open ? open.title.slice(COVER_TITLE.length).split(', ') : []), ...rooms])).filter(Boolean)
+  const gc = j.contacts?.find((c) => /\bgc\b|general contractor|contractor|super/i.test(c.role || ''))?.name
+  const low = (r: string) => r.toLowerCase()
+  const what = all.length === 1 ? `the ${low(all[0])} floor is` : `the floors in the ${all.slice(0, -1).map(low).join(', ')} and the ${low(all[all.length - 1])} are`
+  const words = `${gc ? `Hi ${gc.split(' ')[0]}` : 'Hi'}, ${what} done at ${j.name}. You can cover ${all.length === 1 ? 'it' : 'them'} now.`
+  const title = COVER_TITLE + all.join(', ')
+  if (open) {
+    open.title = title
+    open.detail = words
+    open.log.push(L(me(), `Daily update: ${rooms.join(', ')} floor done`))
+    return
+  }
+  const site = siteOf(s, j)
+  const pm = realOwner(s, (j.pm || 'ys') as PersonKey)
+  const owner = (PEOPLE[site] ? site : pm) as PersonKey
+  const also = [pm].filter((k) => k !== owner && !!PEOPLE[k]) as PersonKey[]
+  newTask(s, { jobId, title, type: 'Field', owner, ...(also.length ? { also } : {}), for: ['site', 'pm'], state: 'now', due: 'Today', tone: 'warn', detail: words, log: [L(me(), `Daily update: ${rooms.join(', ')} floor done`)] })
 }
 
 /* ---------- old one-screen version (kept for the crew view shortcut) ---------- */

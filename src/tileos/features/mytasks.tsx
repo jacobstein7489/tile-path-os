@@ -4377,8 +4377,9 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
     </div>
   ) : (
     <div className="flex flex-col gap-[1.375rem] sm:gap-3.5 empty:hidden" data-task-body>
-      {/* (Dec 8, 18:33) nobody at a job going on: the words for the GC (on top) ready to send — his WhatsApp group, or copy */}
-      {/^Tell the GC: no crew at /.test(t.title) && t.state !== 'done' && !!t.detail && (
+      {/* (Dec 8, 18:33) nobody at a job going on: the words for the GC (on top) ready to send — his WhatsApp group, or copy.
+          (Dec 14) A floor done, to cover: the same */}
+      {/^Tell the GC: (no crew at |cover the floor in )/.test(t.title) && t.state !== 'done' && !!t.detail && (
         <div className="flex flex-wrap gap-2" data-gc-tell>
           <Button size="sm" icon={<MessageSquare className="h-3.5 w-3.5" />} onClick={() => openWhatsApp(t.detail || '')} data-gc-tell-wa>Send on WhatsApp</Button>
           <Button size="sm" onClick={() => void copyText(t.detail || '')} data-gc-tell-copy>Copy the words</Button>
