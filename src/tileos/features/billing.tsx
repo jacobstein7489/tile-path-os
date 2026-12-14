@@ -2,9 +2,10 @@
  * Bills are made here and go out from QuickBooks. Every row opens its record. */
 import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
-import { RefreshCw, Send, Hourglass, CalendarClock, CircleCheckBig, Building2, Layers, TrendingUp } from 'lucide-react'
+import { Send, Hourglass, CalendarClock, CircleCheckBig, Building2, Layers, TrendingUp } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
+import { QbHeaderStatus } from './qbui'
 import { Page, Filter, ClearFilters, Table, Th, Tr, Td, EmptyRow, Status, Bubbles } from '@/tileos/components/ui/page'
 import { useSort, sortRows, type SortCol } from '@/tileos/components/ui/sort'
 import { cn } from '@/tileos/lib/utils'
@@ -38,7 +39,6 @@ export function BillingPage() {
   const [kind, setKind] = React.useState('all')
   const [job, setJob] = React.useState('all')
   const [q, setQ] = React.useState('')
-  const [synced, setSynced] = React.useState('5 min ago')
   const scoped = s.money.filter((m) => (kind === 'all' || m.kind === kind) && (job === 'all' || m.jobId === job) && (!q || `${m.title} ${s.jobs[m.jobId]?.name} ${m.ref || ''}`.toLowerCase().includes(q.toLowerCase())))
   const by = (st: MoneyItem['state']) => scoped.filter((m) => m.state === st)
   const open = (l: MoneyItem[]) => l.reduce((n, m) => n + (m.amount ? m.amount - (m.paid || 0) : 0), 0)
@@ -61,7 +61,8 @@ export function BillingPage() {
       title="Billing"
       /* a line for every box — the page doesn't jump when you switch */
       sub={sub[tab]}
-      actions={<Button icon={<RefreshCw />} onClick={() => setSynced('just now')}>QuickBooks synced {synced}</Button>}
+      /* (Dec 14) QuickBooks as it really is: connected, when it last looked — tap to look now (nothing in the sample) */
+      actions={<QbHeaderStatus />}
       top={
         <Bubbles
           arrows

@@ -5,7 +5,7 @@
 import * as React from 'react'
 import { Camera, Play, Plus } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { keepFiles, showFile } from '@/tileos/lib/files'
+import { keepMedia, addedWords, showFile } from '@/tileos/lib/files'
 import { useDrop } from '@/tileos/lib/dropfiles'
 import { cn } from '@/tileos/lib/utils'
 import type { FileRec } from '@/tileos/data/jobs'
@@ -18,7 +18,7 @@ const isVideo = (f?: FileRec) => !!f && (/^video\//.test(f.type) || /\.(mov|mp4|
  *  that list, maybe before its pictures are kept) */
 export async function addTaskMedia(taskId: string, jobId: string, files: File[]) {
   if (!files.length) return
-  const { recs } = await keepFiles(jobId, files, 'photo', { from: 'To-do', quiet: true })
+  const recs = await keepMedia(jobId, files, 'To-do')
   if (!recs.length) return
   const ids = recs.map((r) => r.id)
   useStore.getState().commit((st) => {
@@ -26,12 +26,12 @@ export async function addTaskMedia(taskId: string, jobId: string, files: File[])
     if (t) { t.media = [...(t.media || []), ...ids]; return }
     const p = st.punch.find((x) => x.id === `pu-fold-${taskId}`)
     if (p) p.media = [...(p.media || []), ...ids]
-  }, ids.length === 1 ? 'Picture added' : `${ids.length} pictures added`)
+  }, addedWords(recs))
 }
 /** pictures put on a touch-up by its id (the new to-do form, at a project's touch-ups) */
 export async function addPunchMedia(punchId: string, jobId: string, files: File[]) {
   if (!files.length) return
-  const { recs } = await keepFiles(jobId, files, 'photo', { from: 'Touch-up', quiet: true })
+  const recs = await keepMedia(jobId, files, 'Touch-up')
   if (!recs.length) return
   useStore.getState().commit((st) => { const p = st.punch.find((x) => x.id === punchId); if (p) p.media = [...(p.media || []), ...recs.map((r) => r.id)] })
 }

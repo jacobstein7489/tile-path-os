@@ -8,6 +8,7 @@ import * as PO from '@radix-ui/react-popover'
 import { flushSync } from 'react-dom'
 import { Building2, Camera, Check, ChevronDown, ChevronRight, Play, Search, UserPlus, X } from 'lucide-react'
 import { useFileUrl } from '@/tileos/lib/dropfiles'
+import { mediaWords } from '@/tileos/lib/files'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar, WIN_TITLE } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -388,6 +389,7 @@ function PickedThumb({ f, size, onRemove }: { f: File; size: number; onRemove: (
   return (
     <span className="relative inline-flex shrink-0 overflow-hidden rounded-lg border border-line-2 bg-wash-2" style={{ width: size, height: size }} title={f.name} data-picked-thumb>
       {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center bg-ink text-white">{/^video\//.test(f.type) ? <Play className="h-4 w-4" /> : <Camera className="h-4 w-4" />}</span>}
+      {url && /^video\//.test(f.type) && <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white" data-picked-video><Play className="h-4 w-4" /></span>}
       <button type="button" onClick={onRemove} aria-label={`Take off ${f.name}`} className="absolute right-0.5 top-0.5 inline-flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded-full bg-black/55 text-white transition hover:bg-black/75" data-picked-remove><X className="h-3 w-3" strokeWidth={2.5} /></button>
     </span>
   )
@@ -401,13 +403,16 @@ export function DropHint({ on, words = 'Drop the pictures here', className }: { 
     </div>
   )
 }
-export function PhotoButton({ photos, onAdd, label = 'Add photo', video }: { photos: File[]; onAdd: (f: File[]) => void; label?: string; /** a video is fine too */ video?: boolean; /** (gone: one size everywhere) */ big?: boolean }) {
+export function PhotoButton({ photos, onAdd, label, video }: { photos: File[]; onAdd: (f: File[]) => void; label?: string; /** a video is fine too */ video?: boolean; /** (gone: one size everywhere) */ big?: boolean }) {
   const ref = React.useRef<HTMLInputElement>(null)
+  /* (Dec 13) a video is said as a video */
+  const n = photos.length
+  const said = mediaWords(photos)
   return (
     <>
-      <input ref={ref} type="file" accept={video ? 'image/*,video/*' : 'image/*'} multiple className="hidden" aria-label="Photos" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; if (l.length) onAdd(l) }} />
+      <input ref={ref} type="file" accept={video ? 'image/*,video/*' : 'image/*'} multiple className="hidden" aria-label={video ? 'Photos and videos' : 'Photos'} onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; if (l.length) onAdd(l) }} />
       <button type="button" onClick={() => ref.current?.click()} data-photo-button className={SIDE_BTN}>
-        <Camera />{photos.length ? `${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}` : label}
+        <Camera />{n ? said : label || (video ? 'Add photo or video' : 'Add photo')}
       </button>
     </>
   )

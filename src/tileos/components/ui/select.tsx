@@ -134,7 +134,8 @@ export function SearchSelect({
             )}
             {!shown.length && !canCreate && <div className="px-3 py-6 text-center text-[0.84375rem] text-muted">{q ? <>Nothing matches “{q}”.</> : 'Nothing here yet.'}</div>}
             {footer && (
-              <button type="button" onClick={() => { setOpen(false); setQ(''); footer.onClick() }} className="mt-1 flex w-full items-center gap-2.5 rounded-md border-t border-line-2 px-2.5 py-2.5 text-left text-[0.875rem] font-semibold text-brand-700 hover:bg-brand-50">
+              /* (Dec 13) always in sight, however long the list: at its foot */
+              <button type="button" onClick={() => { setOpen(false); setQ(''); footer.onClick() }} className="sticky bottom-0 mt-1 flex w-full items-center gap-2.5 rounded-md border-t border-line-2 bg-white px-2.5 py-2.5 text-left text-[0.875rem] font-semibold text-brand-700 hover:bg-brand-50" data-select-footer>
                 <span className="text-[1rem] leading-none">+</span>{footer.label}
               </button>
             )}

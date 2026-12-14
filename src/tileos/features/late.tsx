@@ -1,4 +1,8 @@
-/* Your day, in the middle of the screen: every time someone signs in, and the first time each day they open Tile OS,
+/* (Dec 14, Jacob: "the pop-up — 10 late, 13 due today — is pointless: you see it on your list. It should pop up what's
+ * important") What pops up by itself is only what's important: urgent, a problem, or late past the company's line (2
+ * work days unless he changes it) — each with why on its line. Each one pops once, and again on the first look of the
+ * day; nothing important, nothing pops. "N late" on Today still opens the whole list (late, due today, no day).
+ * Before: every time someone signs in, and the first time each day they open Tile OS,
  * a window lists what's late on their plate and what's due today, one plain line each (tap one to open it). The admin also
  * sees who on the team to check in on — late past the company's line (2 work days unless he changes it) — and
  * "Remind" sends it to them: it pops up on their screen the next time they look, it’s written on the task, and the
@@ -18,7 +22,8 @@ import { TODAY, TOMORROW, md, labelFromIso, isoFromLabel } from '@/tileos/lib/to
 import { timeLabel } from '@/tileos/data/calendar'
 import { plateOf, taskIso, type PlateItem } from './mytasks'
 import { openStep } from './stepwin'
-import { checkIns, checkInDays, type CheckItem } from './teamreport'
+import { checkIns, checkInDays, workdaysBetween, type CheckItem } from './teamreport'
+import { catOf } from './cats'
 
 const S = () => useStore.getState()
 /** the admin on his own view (not looking through someone else's eyes) */
@@ -89,6 +94,25 @@ const readSeen = (k: string): string[] => { try { return JSON.parse(localStorage
 const quiet = () => { try { return navigator.webdriver && !localStorage.getItem('tileos-late-test') } catch { return false } }
 /** what's due today on one person's plate — tasks, steps and meetings */
 export const dueTodayOf = (s: Store, role: Role): PlateItem[] => plateOf(s, role).filter((x) => x.b === 'today' && (x.kind === 'task' || x.kind === 'step' || x.kind === 'meet'))
+/** what's important on a plate, each with why: urgent, a problem (a step that's stuck too), or late past the company's
+ *  line — the only things that pop up by themselves */
+export type Important = PlateItem & { why: string }
+export function importantOf(s: Store, role: Role): Important[] {
+  const line = checkInDays(s)
+  const had = new Set<string>()
+  const out: Important[] = []
+  ;[...lateOf(s, role), ...dueTodayOf(s, role)].forEach((x) => {
+    if (had.has(x.key) || (x.kind !== 'task' && x.kind !== 'step')) return
+    had.add(x.key)
+    const t = x.kind === 'task' ? x.t : undefined
+    const late = x.b === 'overdue' && x.iso && x.iso < TODAY ? workdaysBetween(x.iso, TODAY) : 0
+    const why = t?.urgent ? 'Urgent' : (t && catOf(t) === 'problem') || (x.kind === 'step' && x.v?.state === 'bad') ? 'A problem' : late >= line ? `${late} days late` : ''
+    if (why) out.push({ ...x, why })
+  })
+  /* urgent first, then a problem, then the latest */
+  const rank = (x: Important) => (x.why === 'Urgent' ? 0 : x.why === 'A problem' ? 1 : 2)
+  return out.sort((a, b) => rank(a) - rank(b) || (a.iso || '').localeCompare(b.iso || ''))
+}
 /** (Dec 7) a to-do of your own with no day and nothing done on it today (made before today, untouched since): it can't
  *  just sit there, it needs a day — the same as the phone says in the morning ("(no day yet)"). Not one that's urgent
  *  (that's today), not "this week" (that has its Friday) */
@@ -127,8 +151,8 @@ export function LateWatcher() {
       try { snoozed = Number(localStorage.getItem(snoozeKey(s)) || 0) } catch { /* fine */ }
       const woke = snoozed > 0 && snoozed <= Date.now()
       if (snoozed > Date.now()) return
-      const mine = [...lateOf(s, s.role), ...noDayOf(s, s.role)]
-      const today = dueTodayOf(s, s.role)
+      /* (Dec 14) only what's important pops up — not the whole list */
+      const mine = importantOf(s, s.role)
       const team = bossView(s) ? checkIns(s) : []
       let signedIn = false
       try { signedIn = sessionStorage.getItem(SIGNED_IN_KEY) === '1'; if (signedIn) sessionStorage.removeItem(SIGNED_IN_KEY) } catch { /* fine */ }
@@ -136,13 +160,13 @@ export function LateWatcher() {
       const d = new Date()
       let middayDone = true
       try { middayDone = localStorage.getItem(middayKey(s)) === TODAY } catch { /* fine */ }
-      const midday = !middayDone && d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() * 60 + d.getMinutes() >= MIDDAY && (mine.length + today.filter((x) => x.kind !== 'meet').length) > 0
+      const midday = !middayDone && d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() * 60 + d.getMinutes() >= MIDDAY && mine.length > 0
       if (midday) {
         try { localStorage.setItem(middayKey(s), TODAY); localStorage.setItem(dayKey(s), TODAY) } catch { /* private window */ }
-        s.open({ t: 'late', auto: true, midday: true })
+        s.open({ t: 'late', auto: true, midday: true, important: true })
         return
       }
-      if (!mine.length && !team.length && !(signedIn && today.length)) return
+      if (!mine.length && !team.length) return
       /* each late thing pops up once — the first look of the day (and every sign-in) shows them all again */
       const keys = mine.map((x) => `${x.key}@${x.iso || ''}`)
       let first = false
@@ -155,8 +179,8 @@ export function LateWatcher() {
         localStorage.setItem(seenKey(s), JSON.stringify(Array.from(new Set([...seen, ...keys])).slice(-400)))
         if (woke) localStorage.removeItem(snoozeKey(s))
       } catch { /* private window */ }
-      if (!signedIn && !woke && !first && !mine.length) return
-      s.open({ t: 'late', auto: true })
+      if (!signedIn && !woke && !first && !fresh.length) return
+      s.open({ t: 'late', auto: true, important: true })
     }
     /* give the screen a moment (what's new pops first), then look; again whenever the person or the screen changes,
        and every minute — a snooze that's up, or something that goes late while the app is open, pops up too */
@@ -195,8 +219,69 @@ function Line({ title, where, day, late, onOpen, attrs }: { title: string; where
   )
 }
 
-export function LateModal({ level, midday }: { level: number; /** (Dec 4) opened by itself at 1 PM: what's still open today */ midday?: boolean }) {
+/** (Dec 14) what popped up by itself: only what's important — what it is, its project under it, why on the right (red).
+ *  The admin: the team's late ones too. Tap one: it opens */
+function ImportantModal({ level, midday }: { level: number; midday?: boolean }) {
   const s = useStore()
+  const mine = importantOf(s, s.role)
+  const team = bossView(s) ? checkIns(s) : []
+  const n = mine.length
+  const goToday = () => { s.close(); s.go({ page: 'today' }) }
+  const where = (x: PlateItem) => jobOf(s, x)?.name || 'Company'
+  const title = n ? `${n} ${n === 1 ? 'needs' : 'need'} you` : team.length ? 'Check in on the team' : 'Nothing important'
+  return (
+    <Modal
+      level={level}
+      size="md"
+      onClose={s.close}
+      title={<span className="inline-flex items-center gap-2.5">{n > 0 && <span className="bell-ring inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bad-50 text-bad-600 ring-1 ring-bad-100"><BellRing className="h-[1.125rem] w-[1.125rem]" /></span>}{title}</span>}
+      sub={n ? (midday ? 'Still open, past 1. Tap one to open it.' : 'Urgent, a problem, or late. Tap one to open it.') : team.length ? 'Remind them. It pops up on their screen.' : undefined}
+      footer={
+        <>
+          <Menu align="start" width={240} trigger={<button className="inline-flex h-9 items-center gap-1.5 rounded-[0.5625rem] px-3 text-[0.84375rem] font-semibold text-ink-2 hover:bg-wash" data-snooze><AlarmClock className="h-4 w-4 text-faint" />Remind me later<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>
+            <MenuLabel>Show this again</MenuLabel>
+            <MenuItem onSelect={() => snoozeDay(15)}>In 15 minutes</MenuItem>
+            <MenuItem onSelect={() => snoozeDay(30)}>In half an hour</MenuItem>
+            <MenuItem onSelect={() => snoozeDay(60)}>In an hour</MenuItem>
+            <MenuItem onSelect={() => snoozeDay('tomorrow')}>Tomorrow morning</MenuItem>
+          </Menu>
+          <Button className="ml-auto" variant="primary" icon={<ArrowRight />} onClick={goToday}>Go to Today</Button>
+        </>
+      }
+    >
+      {n > 0 && (
+        <section data-important>
+          <div className="border-b border-line-2 [&>button:first-child]:border-t-0">{mine.map((x) => <Line key={x.key} title={titleOf(x)} where={where(x)} day={x.why} late onOpen={() => openItem(x)} attrs={{ 'data-important-key': x.key }} />)}</div>
+        </section>
+      )}
+      {team.length > 0 && (
+        <section className={cn(n > 0 && 'mt-5')} data-late-team>
+          <div className={LABEL}>The team · late</div>
+          <div className="border-b border-line-2">
+            {team.map((g) => (
+              <div key={g.who} data-person={g.who} className="border-t border-line-2 pt-2.5">
+                <div className="flex items-center gap-2.5 pb-1">
+                  <Avatar who={g.who} size={26} />
+                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-semibold text-ink">{PEOPLE[g.who]?.name}<span className="font-medium text-bad-600"> · {g.items.length} late</span></span>
+                  <Button size="sm" icon={<BellRing />} onClick={() => remind(g.who, g.items.map((c: CheckItem) => c.x))}>Remind</Button>
+                </div>
+                <div className="pl-[2.25rem] [&>button:first-child]:border-t-0">
+                  {g.items.slice(0, 3).map((c: CheckItem) => <Line key={c.key} title={c.title} where={c.jobName || 'Company'} day={md(c.setFor)} late onOpen={() => openItem(c.x)} attrs={{ 'data-team-late': c.key }} />)}
+                  {g.items.length > 3 && <div className="border-t border-line-2 py-2 text-[0.8125rem] text-muted">and {g.items.length - 3} more</div>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {!n && !team.length && <div className="flex items-center gap-2 rounded-xl bg-ok-50 px-4 py-3 text-[0.875rem] font-medium text-ok-700"><Check className="h-4 w-4" />Nothing important right now.</div>}
+    </Modal>
+  )
+}
+
+export function LateModal({ level, midday, important }: { level: number; /** (Dec 4) opened by itself at 1 PM: what's still open today */ midday?: boolean; /** (Dec 14) popped up by itself: only what's important */ important?: boolean }) {
+  const s = useStore()
+  if (important) return <ImportantModal level={level} midday={midday} />
   const mine = lateOf(s, s.role)
   const today = dueTodayOf(s, s.role)
   const noDay = noDayOf(s, s.role)

@@ -2,15 +2,17 @@
  * in for the Park Place houses. Pick who (or add someone new), tick the projects (each one: all its touch-ups still to
  * fix) or single touch-ups, give them to him: his list opens, to send him on WhatsApp — he says when each will be done */
 import * as React from 'react'
-import { Check, ChevronDown, Minus, Plus } from 'lucide-react'
+import { Check, ChevronDown, Minus } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Avatar, Button, SearchField } from '@/tileos/components/ui/core'
+import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { CREWS, PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
 import type { PunchItem } from '@/tileos/data/work'
 import { isOff } from './active'
 import { handTouchups } from './flows'
+import { installerOf } from './upcoming'
 
 /** the projects with touch-ups still to fix (not fixed yet, not checked), each with them — by name */
 export function openTouchups(s: Store): { job: Job; items: PunchItem[] }[] {
@@ -45,7 +47,9 @@ export function HandTouchupsModal({ who: who0, back, level }: { who?: PersonKey;
   const addNew = () => { known.current = [...people]; s.open({ t: 'installerform' }) }
   const all = openTouchups(s)
   const words = q.trim().toLowerCase()
-  const groups = words ? all.filter((g) => `${g.job.name} ${g.job.client} ${g.job.address}`.toLowerCase().includes(words)) : all
+  /* (Dec 10) with him picked: his projects first (he's their installer, or some of their touch-ups are his) */
+  const his = (g: { job: Job; items: PunchItem[] }) => !!who && (g.items.some((p) => p.owner === who) || installerOf(s, g.job) === who || g.job.crew === who)
+  const groups = (words ? all.filter((g) => `${g.job.name} ${g.job.client} ${g.job.address}`.toLowerCase().includes(words)) : all).map((g, i) => ({ g, i })).sort((a, b) => Number(his(b.g)) - Number(his(a.g)) || a.i - b.i).map((x) => x.g)
   const has = (id: string) => ticked.includes(id)
   const flip = (ids: string[], on: boolean) => setTicked((t) => (on ? Array.from(new Set([...t, ...ids])) : t.filter((x) => !ids.includes(x))))
   const inView = groups.flatMap((g) => g.items.map((p) => p.id))
@@ -68,14 +72,12 @@ export function HandTouchupsModal({ who: who0, back, level }: { who?: PersonKey;
       <div className="flex flex-col gap-5" data-hand>
         <section>
           <div className="pb-2 text-[0.9375rem] font-semibold text-ink">Who does them</div>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Who does them">
-            {people.map((k) => (
-              <button key={k} type="button" role="radio" aria-checked={who === k} onClick={() => setWho(k)} className={cn('inline-flex h-10 items-center gap-2 rounded-full border pl-1.5 pr-3.5 text-[0.9375rem] font-medium transition', who === k ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line bg-pure text-ink-2 hover:bg-wash')} data-hand-who={k}>
-                <Avatar who={k} size={26} />{PEOPLE[k]?.short || k}
-              </button>
-            ))}
-            {/* someone who isn't on the list yet: added as an installer (his phone, for WhatsApp) */}
-            <button type="button" onClick={addNew} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-dashed border-[#c9c2b7] px-3.5 text-[0.9375rem] font-medium text-ink-2 transition hover:bg-wash" data-hand-new><Plus className="h-4 w-4" />Someone new</button>
+          {/* (Dec 10, Jacob: "not a lot of buttons — I should be able to select") one box: tap it, pick him; someone who
+              isn't on the list yet at the bottom of it (added as an installer: his phone, for WhatsApp) */}
+          <div className="max-w-[22rem]" data-hand-who-pick data-hand-who-on={who || ''}>
+            <SearchSelect label="Who does them" value={who || ''} placeholder="Pick who" search searchPlaceholder="Type a name" width={320}
+              options={people.map((k) => ({ key: k, label: PEOPLE[k]?.name || k, hint: 'Installer', lead: <Avatar who={k} size={22} /> }))}
+              onChange={(k) => setWho(k as PersonKey)} footer={{ label: 'Someone new', onClick: addNew }} />
           </div>
         </section>
         <section>

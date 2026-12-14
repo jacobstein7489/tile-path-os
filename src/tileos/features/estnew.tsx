@@ -181,7 +181,7 @@ export function NewProjectKind({ value, onChange }: { value: 'price' | 'won'; on
   return <Segmented value={value} onChange={onChange} className="mb-4 grid w-full grid-cols-2 [&>button]:justify-center" items={[{ key: 'price', label: 'Price it' }, { key: 'won', label: 'Won already' }]} />
 }
 
-export function NewEstimateModal({ level, name: name0, address: address0 }: { level: number; name?: string; address?: string }) {
+export function NewEstimateModal({ level, name: name0, address: address0, est }: { level: number; name?: string; address?: string; /** (Dec 14) opened from Estimates: it says estimate */ est?: boolean }) {
   const s = useStore()
   const [name, setName] = React.useState(name0 || '')
   const [address, setAddress] = React.useState(address0 || '')
@@ -224,10 +224,10 @@ export function NewEstimateModal({ level, name: name0, address: address0 }: { le
       level={level}
       size="md"
       onClose={s.close}
-      title="New project"
-      header={<FormHead k="newreq" />}
+      title={est ? 'New estimate' : 'New project'}
+      header={<FormHead k="newreq" title={est ? 'New estimate' : undefined} />}
       bodyClass="px-6 py-5 max-sm:px-4"
-      footer={<Button variant="primary" className="ml-auto max-sm:flex-1" disabled={!ok} onClick={create} data-create-project>Create project</Button>}
+      footer={<Button variant="primary" className="ml-auto max-sm:flex-1" disabled={!ok} onClick={create} data-create-project>{est ? 'Start the estimate' : 'Create project'}</Button>}
     >
       <NewProjectKind value="price" onChange={(v) => { if (v === 'won') s.swap({ t: 'newproject', name, address }) }} />
       <FormRow label="Project">

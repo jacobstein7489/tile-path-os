@@ -60,6 +60,11 @@ export function itemOfLine(items: Item[], l: Pick<QbPaidLine, 'item' | 'desc'>):
     if (hit) return hit.id
   }
   const text = `${l.item || ''} ${l.desc || ''}`.toLowerCase()
+  /* (Dec 14) its words name one of our work items ("Wall tile install · master bath · 450 SF"): the longest name in them
+     (two words at least — "Installation" alone says nothing) */
+  const tw = words(text)
+  const byName = labor.map((i) => ({ id: i.id, n: words(i.name).trim() })).filter((x) => x.n.includes(' ') && tw.includes(` ${x.n} `)).sort((a, b) => b.n.length - a.n.length)[0]
+  if (byName) return byName.id
   const k = KEYS.find(([re]) => re.test(text))?.[1]
   return k && labor.some((i) => i.id === k) ? k : undefined
 }
@@ -110,15 +115,14 @@ export function readInstallerBills(s: Store, vendors: QbVendor[], bills: QbPaid[
   const crewsOut: CrewFromQb[] = Array.from(by.entries()).map(([crew, bs]) => {
     const vs = Array.from(new Set(bs.map((b) => b.vendorId))).map((id) => ({ id, name: nameOf.get(id) || bs.find((b) => b.vendorId === id)?.vendor || id }))
     /* each piece of work: every line's price for it */
-    const per = new Map<string, number[]>()
+    const raw = new Map<string, number[]>()
     const perCust = new Map<string, { name: string; paid: number }>()
     const perJob = new Map<string, number>()
     bs.forEach((b) => b.lines.forEach((l) => {
       const it = itemOfLine(items, l)
       const r = rateOfLine(l)
       const item = it ? items.find((i) => i.id === it) : undefined
-      /* a price that's off by ten (a total typed as a price) doesn't count */
-      if (item && r && r.rate >= item.cost / 10 && r.rate <= item.cost * 10) per.set(item.id, [...(per.get(item.id) || []), r.rate])
+      if (item && r && r.rate > 0) raw.set(item.id, [...(raw.get(item.id) || []), r.rate])
       /* a PO is what was agreed, not what was paid: its prices count, its amounts don't */
       if (b.kind === 'PO') return
       /* whose job: the QuickBooks customer (charged on its invoices), else one of our projects named in the words */
@@ -126,6 +130,15 @@ export function readInstallerBills(s: Store, vendors: QbVendor[], bills: QbPaid[
       const j = jobOfLine(s, l, b.memo)
       if (j) perJob.set(j, (perJob.get(j) || 0) + l.amount)
     }))
+    /* a price that's off by ten (a total typed as a price) doesn't count: against the standard price — or, (Dec 14) none
+       set (most of the list), the middle of his own for it */
+    const per = new Map<string, number[]>()
+    raw.forEach((rs, id) => {
+      const cost = items.find((i) => i.id === id)?.cost || 0
+      const base = cost > 0 ? cost : mid(rs)
+      const kept = rs.filter((x) => x >= base / 10 && x <= base * 10)
+      if (kept.length) per.set(id, kept)
+    })
     const his = s.rules.crewRates?.[crew] || {}
     const rates = Array.from(per.entries()).map(([itemId, rs]) => {
       const cost = items.find((i) => i.id === itemId)?.cost || 0

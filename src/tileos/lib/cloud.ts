@@ -31,6 +31,8 @@ import { startQbSync, stopQbSync } from '@/tileos/features/qbsync'
 import { placesSuggest, placeLocate, placePin } from '@/lib/places'
 import { listLinkFor } from '@/lib/list'
 import { visitLinkFor } from '@/lib/visit'
+import { filesNoCap } from '@/lib/storage'
+import { upFile } from '@/tileos/lib/upparts'
 import type { Member, Role } from '@/tileos/data/model'
 
 /* the generated database types don't know this table yet (Lovable regenerates them after the migration) */
@@ -749,11 +751,25 @@ async function talkAI(prompt: string, onText: (soFar: string) => void, signal?: 
   return askAI(prompt, [], signal, { fast: true })
 }
 const BUCKET = 'tileos-files'
+/* (Dec 13, Jacob: "How come I can't upload videos") a big file goes up in parts (lib/upparts): how far it is, and on
+   from where it got to when the signal drops. Too big for the bucket: its limit comes off once (from the server) */
+const NET = {
+  url: String(import.meta.env['VITE_SUPABASE_URL'] || ''),
+  key: String(import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] || '') || undefined,
+  token: async () => ((await sb.auth.getSession()).data?.session?.access_token as string | undefined),
+}
+let noCap: Promise<boolean> | null = null
+const takeCapOff = () => (noCap ||= filesNoCap().then((r) => !!r?.ok).catch(() => { noCap = null; return false }))
 const files = {
-  async put(jobId: string, id: string, file: Blob, name: string) {
+  async put(jobId: string, id: string, file: Blob, name: string, onPct?: (pct: number) => void) {
     const path = `${jobId}/${id}-${name.replace(/[^\w.\-]+/g, '_').slice(-80)}`
-    const { error } = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false })
-    if (error) throw new Error(/bucket|not.?found|does not exist/i.test(error.message || '') ? 'files need a one-time setup. In Lovable, type “Apply pending Supabase migrations”.' : error.message)
+    await upFile({
+      net: NET, bucket: BUCKET, path, file, onPct, capOff: takeCapOff,
+      plain: async () => {
+        const { error } = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false })
+        return error ? { status: Number(error.statusCode || error.status) || undefined, message: error.message } : null
+      },
+    })
     return path
   },
   async url(path: string) {

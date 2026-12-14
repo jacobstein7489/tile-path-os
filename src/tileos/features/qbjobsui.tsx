@@ -110,12 +110,14 @@ export function QbJobsModal({ level }: { level: number }) {
 
 /** Settings → QuickBooks: one row for it, like Installer prices */
 export function QbJobsRow() {
+  /* (Dec 14) how many are here from QuickBooks already — so it's plain they came in */
+  const here = useStore((x) => Object.values(x.jobs).filter((j) => j.qb && (j.qb.contract || j.qb.upgrades)).length)
   if (!qbJobsReady()) return null
   return (
     <div className="mt-1 flex items-center gap-3 rounded-xl border border-line px-4 py-3 max-sm:flex-col max-sm:items-start" data-qb-projects>
       <span className="min-w-0 flex-1">
         <span className="block text-[0.875rem] font-semibold text-ink">Projects</span>
-        <span className="block text-[0.8125rem] text-muted">Your jobs in QuickBooks, one an address: the contract and the homeowner’s upgrades together</span>
+        <span className="block text-[0.8125rem] text-muted" data-qb-projects-here={here}>{here ? `${here} here from QuickBooks already. A new job there shows here to bring in.` : 'Your jobs in QuickBooks, one per address (the contract and the homeowner’s upgrades together)'}</span>
       </span>
       <QbJobsButton size="sm" />
     </div>

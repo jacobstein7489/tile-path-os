@@ -144,7 +144,7 @@ function CrewCard({ c, off, onTick }: { c: CrewFromQb; off: Record<string, boole
                 <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded-[0.3125rem] border-[1.5px] text-white', on ? 'border-brand-600 bg-brand-600' : 'border-[#c9c2b7] bg-white', same && 'opacity-40')}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
                 {/* the work in a few words ("Floor tile", not "Floor tile. Set and grout") */}
                 <span className="min-w-0 break-words text-[0.875rem] text-ink" title={it?.name}>{(it?.name || r.itemId).split(/\. | · /)[0]}</span>
-                <span className="text-right text-[0.8125rem] tnum text-muted">{money(r.now)}{r.own ? '' : <span className="block text-[0.6875rem] leading-none text-faint">standard</span>}</span>
+                <span className="text-right text-[0.8125rem] tnum text-muted">{r.now || r.own ? money(r.now) : 'None'}{r.own || !r.now ? '' : <span className="block text-[0.6875rem] leading-none text-faint">standard</span>}</span>
                 <span className="text-right">
                   <span className="block text-[0.875rem] font-semibold tnum text-ink">{money(r.rate)} / {it?.unit || 'SF'}</span>
                   <span className="block text-[0.71875rem] leading-tight text-muted">{same ? 'the same' : `from ${r.n} ${r.n === 1 ? 'line' : 'lines'}`}</span>

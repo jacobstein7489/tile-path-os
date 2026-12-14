@@ -17,7 +17,7 @@ import type { Msg } from '@/tileos/data/messages'
 import type { Notice } from '@/tileos/data/work'
 import { TODAY, isoFromLabel, addDays } from '@/tileos/lib/today'
 import { REAL } from '@/tileos/lib/save'
-import { keepFiles, fileUrl, isImage, sizeLabel } from '@/tileos/lib/files'
+import { keepFiles, fileUrl, isImage, isVideoFile, sizeLabel } from '@/tileos/lib/files'
 import { siteOf } from './steps'
 
 const S = () => useStore.getState()
@@ -250,6 +250,9 @@ function Voice({ m, mine }: { m: Msg; mine: boolean }) {
   )
 }
 
+/** (Dec 13) the words a message of pictures gets by itself ("Photo", "Video", "3 photos") — not shown as its words */
+const AUTO_CAP = /^(Photo|Video|\d+ (?:photos|videos|photos and videos))$/
+const capOf = (n: number, videos: number) => (n === 1 ? (videos ? 'Video' : 'Photo') : videos === n ? `${n} videos` : videos ? `${n} photos and videos` : `${n} photos`)
 /** photos in a bubble: the small pictures; tap one and it opens big */
 function Photos({ m }: { m: Msg }) {
   const s = useStore()
@@ -258,7 +261,8 @@ function Photos({ m }: { m: Msg }) {
     const items = await Promise.all(list.map(async (x, k) => {
       const rec = s.files.find((f) => f.id === x.id)
       const url = (rec && (await fileUrl(rec).catch(() => undefined))) || x.thumb
-      return { id: m.id + k, kind: 'photo' as const, url, cap: m.text && !/^(Photo|\d+ photos)$/.test(m.text) ? m.text : 'Photo', who: m.who, day: m.date }
+      const video = !!rec && isVideoFile(rec)
+      return { id: m.id + k, kind: video ? 'video' as const : 'photo' as const, url, cap: m.text && !AUTO_CAP.test(m.text) ? m.text : video ? 'Video' : 'Photo', who: m.who, day: m.date }
     }))
     s.open({ t: 'media', items, index: i })
   }
@@ -271,8 +275,9 @@ function Photos({ m }: { m: Msg }) {
   return (
     <div className={cn('mt-1 grid gap-1', list.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
       {list.slice(0, 4).map((x, i) => (
-        <button key={x.id} onClick={() => void open(i)} className="relative overflow-hidden rounded-xl bg-black/5">
+        <button key={x.id} onClick={() => void open(i)} className="relative overflow-hidden rounded-xl bg-black/5" data-msg-media={x.id}>
           {x.thumb ? <img src={x.thumb} alt="" className={cn('block object-cover', list.length > 1 ? 'aspect-square w-[7.5rem]' : 'max-h-[16rem] w-[14rem]')} /> : <span className="block aspect-square w-[7.5rem]" />}
+          {(() => { const rec = s.files.find((f) => f.id === x.id); return rec && isVideoFile(rec) ? <span className="absolute inset-0 flex items-center justify-center" data-msg-video><span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white"><Play className="ml-0.5 h-5 w-5" /></span></span> : null })()}
           {i === 3 && list.length > 4 && <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-[1.125rem] font-bold text-white">+{list.length - 4}</span>}
         </button>
       ))}
@@ -299,7 +304,7 @@ function Reacts({ m, jobId, mine }: { m: Msg; jobId: string; mine: boolean }) {
 
 /** what a message says, in a few words — for a reply's quote and the inbox */
 export const msgGist = (m: Pick<Msg, 'text' | 'audio' | 'audioPath' | 'dur' | 'media' | 'photos' | 'file' | 'deleted'>) =>
-  m.deleted ? 'Deleted message' : m.audio || m.audioPath ? `🎤 Voice note${m.dur ? ` · ${fmtDur(m.dur)}` : ''}` : m.file ? `📄 ${m.file.name}` : m.media?.length || m.photos?.length ? `📷 ${m.text && !/^(Photo|\d+ photos)$/.test(m.text) ? m.text : (m.media?.length || 0) > 1 ? `${m.media!.length} photos` : 'Photo'}` : m.text
+  m.deleted ? 'Deleted message' : m.audio || m.audioPath ? `🎤 Voice note${m.dur ? ` · ${fmtDur(m.dur)}` : ''}` : m.file ? `📄 ${m.file.name}` : m.media?.length || m.photos?.length ? `📷 ${m.text && !/^(Photo|Video|\d+ (?:photos|videos|photos and videos))$/.test(m.text) ? m.text : m.text || ((m.media?.length || 0) > 1 ? `${m.media!.length} photos` : 'Photo')}` : m.text
 
 /** take a message back — it says it was deleted, for everyone */
 export function deleteMessage(jobId: string, id: string) {
@@ -407,18 +412,20 @@ export function Thread({ jobId, outside, newFrom }: { jobId: string; outside?: b
   })
   const addPhotos = async (files: File[]) => {
     if (!files.length) return
-    setBusy(files.length === 1 ? 'Sending the photo…' : `Sending ${files.length} photos…`)
-    const kept = await keepFiles(jobId, files, 'photo', { from: 'Message', quiet: true })
-    if (kept.recs.length) postMessage(jobId, text.trim() || (kept.recs.length === 1 ? 'Photo' : `${kept.recs.length} photos`), { ...extra(), media: kept.recs.map((r) => ({ id: r.id, thumb: r.thumb })) })
-    setText('')
-    setReplyTo(null)
-    setBusy(kept.problem ? `The photo didn’t go up · ${kept.problem}` : '')
+    /* (Dec 13) videos too: only what went up is sent (one that didn't says why) */
+    const vids = files.filter((f) => isVideoFile(f)).length
+    setBusy(files.length === 1 ? (vids ? 'Sending the video…' : 'Sending the photo…') : `Sending ${files.length} ${vids === files.length ? 'videos' : vids ? 'photos and videos' : 'photos'}…`)
+    const kept = await keepFiles(jobId, files, 'photo', { from: 'Message', quiet: true, stored: true })
+    if (kept.recs.length) postMessage(jobId, text.trim() || capOf(kept.recs.length, kept.recs.filter((r) => isVideoFile(r)).length), { ...extra(), media: kept.recs.map((r) => ({ id: r.id, thumb: r.thumb })) })
+    if (kept.recs.length) { setText(''); setReplyTo(null) }
+    const miss = kept.failed || []
+    setBusy(kept.problem && miss.length ? `${miss.length > 1 ? `${miss.length} of them` : isVideoFile(miss[0]) ? 'The video' : 'The photo'} didn’t go up · ${kept.problem}` : '')
   }
   /* a PDF, a drawing, a spreadsheet — kept with the project, sent as a card */
   const addDocs = async (files: File[]) => {
     if (!files.length) return
-    const pics = files.filter((f) => isImage(f))
-    const docs = files.filter((f) => !isImage(f))
+    const pics = files.filter((f) => isImage(f) || isVideoFile(f))
+    const docs = files.filter((f) => !isImage(f) && !isVideoFile(f))
     if (pics.length) await addPhotos(pics)
     if (!docs.length) return
     setBusy(docs.length === 1 ? `Sending ${docs[0].name}…` : `Sending ${docs.length} files…`)
@@ -465,7 +472,7 @@ export function Thread({ jobId, outside, newFrom }: { jobId: string; outside?: b
                     {m.deleted ? (
                       <div className={cn('flex items-center gap-1.5 italic', mine ? 'text-white/80' : 'text-muted')}><Ban className="h-3.5 w-3.5" />{mine ? 'You deleted this message' : 'This message was deleted'}</div>
                     ) : m.audio || m.audioPath ? <Voice m={m} mine={mine} /> : m.file ? <FileCard m={m} mine={mine} /> : media ? <Photos m={m} /> : <div className="whitespace-pre-wrap break-words">{m.text}</div>}
-                    {!m.deleted && (media || m.file) && m.text && !/^(Photo|\d+ photos)$/.test(m.text) && m.text !== m.file?.name && <div className="mt-1 whitespace-pre-wrap break-words">{m.text}</div>}
+                    {!m.deleted && (media || m.file) && m.text && !AUTO_CAP.test(m.text) && m.text !== m.file?.name && <div className="mt-1 whitespace-pre-wrap break-words">{m.text}</div>}
                     <div className={cn('mt-0.5 flex items-center justify-end gap-1 text-[0.6875rem] tnum', mine ? 'text-white/75' : 'text-faint')}>
                       {m.became && <span className={cn('mr-1 font-semibold', mine ? 'text-white' : 'text-ok-700')}>made a task ·</span>}
                       {m.time}
@@ -516,7 +523,7 @@ export function Thread({ jobId, outside, newFrom }: { jobId: string; outside?: b
           </div>
         ) : (
           <div className="flex items-end gap-2">
-            <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" aria-label="Photos to send" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; void addPhotos(f) }} />
+            <input ref={fileRef} type="file" accept="image/*,video/*" multiple className="hidden" aria-label="Photos and videos to send" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; void addPhotos(f) }} />
             <input ref={docRef} type="file" multiple className="hidden" aria-label="Files to send" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; void addDocs(f) }} />
             <div className={cn('flex min-w-0 flex-1 items-end rounded-[1.375rem] border pl-1 transition focus-within:border-brand-300', internal ? 'border-warn-200 bg-[#fffaf0]' : 'border-line bg-pure')}>
               <Pop open={emojiOpen} onOpenChange={setEmojiOpen} side="top" align="start" width={360} trigger={<button aria-label="Emoji" className={cn('mb-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:bg-wash hover:text-ink', emojiOpen ? 'text-brand-600' : 'text-muted')}><Smile className="h-5 w-5" /></button>}>
@@ -524,7 +531,7 @@ export function Thread({ jobId, outside, newFrom }: { jobId: string; outside?: b
               </Pop>
               <Tip label="Send a file. A PDF, a drawing"><button onClick={() => docRef.current?.click()} aria-label="Send a file" className="mb-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-wash hover:text-ink"><Paperclip className="h-[1.0625rem] w-[1.0625rem]" /></button></Tip>
               <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } if (e.key === 'Escape' && replyTo) setReplyTo(null) }} rows={1} aria-label="Message" placeholder={outside ? 'Message the Cobblestone team' : internal ? 'Team only. The GC won’t see this' : 'Message'} className="max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-2.5 text-[0.9375rem] leading-tight outline-none placeholder:text-faint" />
-              <Tip label="Send a photo"><button onClick={() => fileRef.current?.click()} aria-label="Send a photo" className="mb-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-wash hover:text-ink"><Camera className="h-[1.125rem] w-[1.125rem]" /></button></Tip>
+              <Tip label="Send a photo or a video"><button onClick={() => fileRef.current?.click()} aria-label="Send a photo or a video" className="mb-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-wash hover:text-ink"><Camera className="h-[1.125rem] w-[1.125rem]" /></button></Tip>
               {!outside && <Tip label={internal ? 'Team only. Tap to send to everyone' : 'Everyone sees it, the GC too. Tap for team only'}><button onClick={() => setInternal(!internal)} aria-pressed={internal} aria-label="Team only" className={cn('mb-1 mr-1 inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[0.75rem] font-semibold transition', internal ? 'bg-warn-500 text-white' : 'text-muted hover:bg-wash')}>{internal ? <Lock className="h-3.5 w-3.5" /> : <Users className="h-3.5 w-3.5" />}<span className="max-sm:hidden">{internal ? 'Team only' : 'Everyone'}</span></button></Tip>}
             </div>
             {text.trim()

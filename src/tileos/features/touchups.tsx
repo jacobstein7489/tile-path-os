@@ -9,7 +9,7 @@ import { Button, Avatar, TextArea, Field } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop } from '@/tileos/components/ui/overlay'
 import { BAND_SUB, BAND_SUB_LABEL, BandCount } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
-import { keepFiles, showFile } from '@/tileos/lib/files'
+import { keepMedia, showFile } from '@/tileos/lib/files'
 import { PEOPLE, CREWS, type PersonKey, type Job } from '@/tileos/data/model'
 import type { FileRec } from '@/tileos/data/jobs'
 import type { PunchItem, Task } from '@/tileos/data/work'
@@ -28,7 +28,8 @@ const ORDER: Record<PunchItem['status'], number> = { open: 0, working: 0, verify
 
 /** add photos or videos to a touch-up (they're kept with the project, like every photo) */
 export async function addMedia(p: PunchItem, list: File[]) {
-  const { recs } = await keepFiles(p.jobId, list, 'photo', { from: 'Touch-up', quiet: true })
+  /* (Dec 13) only what went up: one that didn't says why */
+  const recs = await keepMedia(p.jobId, list, 'Touch-up')
   if (!recs.length) return
   useStore.getState().commit((st) => {
     const x = st.punch.find((y) => y.id === p.id)
@@ -355,7 +356,7 @@ export function NoteModal({ jobId: j0, level }: { jobId?: string; level: number 
       st.notes[jobId] = [{ id: 'note' + Date.now().toString(36), who: me, date: NOW, text: t }, ...(st.notes[jobId] || [])]
       addHist(st, jobId, { who: me, kind: 'field', title: `Note · ${first.length > 90 ? first.slice(0, 88) + '…' : first}`, detail: [t.split('\n').slice(1).join(' ').trim(), files.length ? `${files.length} photo${files.length === 1 ? '' : 's'} or video${files.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || undefined })
     }, 'Note added', { sub: `It’s on ${job.name}’s Latest.` })
-    if (files.length) void keepFiles(jobId, files, 'photo', { from: 'Touch-up', quiet: true })
+    if (files.length) void keepMedia(jobId, files, 'Touch-up')
     s.close()
   }
   return (

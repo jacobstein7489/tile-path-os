@@ -2,6 +2,7 @@
  * the preview keeps them only while the page is open (it has nowhere private to put them).
  * Photos are made smaller before they go up (a phone photo is several MB), and keep a little preview with the record
  * so a page of photos opens at once. */
+import { create } from 'zustand'
 import { useStore, meOf, addHist, NOW } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { toast } from '@/tileos/lib/pop'
@@ -31,14 +32,52 @@ function shrink(f: File, max: number, q = 0.85): Promise<Blob | null> {
   })
 }
 const asDataUrl = (b: Blob) => new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => res(''); r.readAsDataURL(b) })
+/** (Dec 13) a video's first moment, as a small picture — so a video shows what it's of, like a photo does (nothing, if
+ *  this browser can't play it) */
+export function videoFrame(f: Blob, max = 360): Promise<Blob | null> {
+  if (typeof document === 'undefined') return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(f)
+    const v = document.createElement('video')
+    let done = false
+    const end = (b: Blob | null) => { if (done) return; done = true; clearTimeout(t); v.removeAttribute('src'); try { v.load() } catch { /* gone */ } URL.revokeObjectURL(url); resolve(b) }
+    const t = setTimeout(() => end(null), 5000)
+    v.muted = true
+    v.playsInline = true
+    v.preload = 'auto'
+    v.onloadedmetadata = () => { try { v.currentTime = Math.min(0.4, (v.duration || 1) / 4) } catch { end(null) } }
+    v.onseeked = () => {
+      const w = v.videoWidth, h = v.videoHeight
+      if (!w || !h) return end(null)
+      const k = Math.min(1, max / Math.max(w, h))
+      const c = document.createElement('canvas')
+      c.width = Math.max(1, Math.round(w * k))
+      c.height = Math.max(1, Math.round(h * k))
+      const g = c.getContext('2d')
+      if (!g) return end(null)
+      try { g.drawImage(v, 0, 0, c.width, c.height); c.toBlob((b) => end(b), 'image/jpeg', 0.75) } catch { end(null) }
+    }
+    v.onerror = () => end(null)
+    v.src = url
+  })
+}
 
-export type Kept = { recs: FileRec[]; problem?: string }
+/** (Dec 13, Jacob: "How come I can't upload videos") what's going up right now — a video takes a while: the line at the
+ *  foot of the screen says so, how far it is, and to keep the app open */
+export type Sending = { id: string; name: string; size: number; video: boolean; pct?: number; at: number }
+export const useSending = create<{ list: Sending[] }>(() => ({ list: [] }))
+const sendingSet = (fn: (l: Sending[]) => Sending[]) => useSending.setState((x) => ({ list: fn(x.list) }))
+/* closing the page while one is going stops it: the browser asks first */
+if (typeof window !== 'undefined') window.addEventListener('beforeunload', (e) => { if (useSending.getState().list.length) { e.preventDefault(); e.returnValue = '' } })
+
+export type Kept = { recs: FileRec[]; problem?: string; /** (Dec 13) the ones that didn't go up (with stored: not kept) */ failed?: File[] }
 /** keep files with a project; says so in its history. Storage that isn't set up yet doesn't stop the work. */
 export async function keepFiles(jobId: string, list: File[], kind: FileRec['kind'], o: { quiet?: boolean; doc?: string; /** only what made it into storage (a video that didn't go up waits to try again) */ stored?: boolean; /** the history already says it (a site visit's video) */ hist?: boolean
   /** (Dec 7) a photo or a video: the room it's of, and what it came with */ room?: string; from?: string } = {}): Promise<Kept> {
   const s = useStore.getState()
   const me = meOf(s.role)
   const recs: FileRec[] = []
+  const failed: File[] = []
   let problem: string | undefined
   for (const f of list) {
     const id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
@@ -51,10 +90,15 @@ export async function keepFiles(jobId: string, list: File[], kind: FileRec['kind
       if (big) { body = big; name = name.replace(/\.\w+$/, '') + '.jpg' }
       const small = await shrink(f, 360, 0.75)
       if (small) thumb = await asDataUrl(small)
+    } else if (isVideoFile(f)) {
+      /* (Dec 13) a video: its first moment, so it shows what it's of */
+      const fr = await videoFrame(f).catch(() => null)
+      if (fr) thumb = await asDataUrl(fr)
     }
     let path: string | undefined
     if (REAL.files) {
-      try { path = await REAL.files.put(jobId, id, body, name) } catch (e: any) { problem = e?.message || 'Couldn’t keep the file'; if (o.stored) continue }
+      sendingSet((l) => [...l, { id, name, size: body.size, video: isVideoFile(f), at: Date.now() }])
+      try { path = await REAL.files.put(jobId, id, body, name, (pct) => sendingSet((l) => l.map((x) => (x.id === id ? { ...x, pct } : x)))) } catch (e: any) { problem = e?.message || 'Couldn’t keep the file'; failed.push(f); if (o.stored) continue } finally { sendingSet((l) => l.filter((x) => x.id !== id)) }
     } else LOCAL.set(id, URL.createObjectURL(body))
     recs.push({ id, jobId, name, size: body.size, type: body.type || f.type || 'application/octet-stream', kind, ...(path ? { path } : {}), ...(thumb ? { thumb } : {}), ...(o.doc ? { doc: o.doc } : {}), ...(o.room ? { room: o.room } : {}), ...(o.from ? { from: o.from } : {}), by: me, at: NOW })
   }
@@ -63,8 +107,25 @@ export async function keepFiles(jobId: string, list: File[], kind: FileRec['kind
       st.files.push(...recs)
       if (o.hist !== false) addHist(st, jobId, { who: me, kind: kind === 'photo' ? 'field' : 'setup', title: recs.length === 1 ? `${/^video\//i.test(recs[0].type) ? 'Video' : kind === 'photo' ? 'Photo' : 'File'} added · ${recs[0].name}` : `${recs.length} ${kind === 'photo' ? 'photos' : 'files'} added`, detail: recs.map((r) => r.name).join(', ') })
     }, problem || o.quiet ? undefined : recs.length === 1 ? `${recs[0].name} added` : `${recs.length} ${kind === 'photo' ? 'photos' : 'files'} added`)
-  return { recs, problem }
+  return { recs, problem, ...(failed.length ? { failed } : {}) }
 }
+
+/** (Dec 13) photos and videos put on something (a touch-up, a to-do): only what went up is kept — one that didn't
+ *  says so, and why ("The video didn't go up · it's 2.4 GB, more than the app takes") */
+export async function keepMedia(jobId: string, list: File[], from: string): Promise<FileRec[]> {
+  if (!list.length) return []
+  const { recs, problem, failed = [] } = await keepFiles(jobId, list, 'photo', { from, quiet: true, stored: true })
+  if (problem && failed.length) toast.error(`${failed.length > 1 ? `${failed.length} of them` : isVideoFile(failed[0]) ? 'The video' : 'The picture'} didn’t go up · ${problem}`)
+  return recs
+}
+/** (Dec 13) how many, said as what they are: "1 photo", "1 video", "3 photos and videos" */
+export function mediaWords(list: { name: string; type?: string }[]): string {
+  const n = list.length
+  const vids = list.filter((f) => isVideoFile(f)).length
+  return n === 1 ? (vids ? '1 video' : '1 photo') : vids === n ? `${n} videos` : vids ? `${n} photos and videos` : `${n} photos`
+}
+/** what was added, in a word or two: "Video added", "Picture added", "3 added" */
+export const addedWords = (recs: { name: string; type?: string }[]) => (recs.length > 1 ? `${recs.length} added` : isVideoFile(recs[0]) ? 'Video added' : 'Picture added')
 
 /** a link to open a kept file (or nothing, when the preview no longer has it) */
 export async function fileUrl(rec: FileRec): Promise<string | undefined> {

@@ -10,7 +10,7 @@ import { FormHead, FormRow, ProjectField, PhotoButton } from './formkit'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { useSmall } from '@/tileos/lib/phone'
-import { keepFiles } from '@/tileos/lib/files'
+import { keepMedia, mediaWords } from '@/tileos/lib/files'
 import { PEOPLE, type PersonKey, type Role } from '@/tileos/data/model'
 import { tilesOf } from '@/tileos/data/jobs'
 import { companySteps, realOwner } from './steps'
@@ -68,9 +68,9 @@ export function ProblemModal({ jobId: j0, level }: { jobId?: string; level: numb
       newTask(st, { jobId, title, detail, where, type: isTile(kind) ? 'Materials' : 'Field', owner, for: role ? [role] : [s.role], watch: owner === me ? [] : [s.role], state: 'now', due, tone: 'bad', log: [{ date: NOW, who: me, text: 'Logged as a problem' }],
         /* tile broken, wrong or missing: one tap orders it — a PO to the store with that tile and those boxes, then their yes, then it coming in */
         ...(isTile(kind) && tag ? { action: { label: 'Order more tile', kind: `moretile:${tag}:${n}:boxes` } } : {}) })
-      addHist(st, jobId, { who: me, kind: isTile(kind) ? 'material' : 'question', title: `Problem: ${title}`, detail: [note.trim(), photos.length ? `${photos.length} photo${photos.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || undefined })
+      addHist(st, jobId, { who: me, kind: isTile(kind) ? 'material' : 'question', title: `Problem: ${title}`, detail: [note.trim(), photos.length ? mediaWords(photos) : ''].filter(Boolean).join(' · ') || undefined })
     }, 'Problem logged', { sub: `${owner === me ? 'On your desk' : `On ${PEOPLE[owner]?.short}’s desk`}. It stays red on ${job.name} until it’s sorted.` })
-    if (photos.length) void keepFiles(jobId, photos, 'photo', { from: 'Problem', quiet: true })
+    if (photos.length) void keepMedia(jobId, photos, 'Problem')
     s.close()
   }
   return (
@@ -83,7 +83,7 @@ export function ProblemModal({ jobId: j0, level }: { jobId?: string; level: numb
       bodyClass="px-6 py-5 max-sm:px-4"
       footer={<>
         {/* (Nov 27) the same footer as every form: Add photo, then the one button that saves it */}
-        <PhotoButton photos={photos} onAdd={(l) => setPhotos((p) => [...p, ...l])} />
+        <PhotoButton photos={photos} onAdd={(l) => setPhotos((p) => [...p, ...l])} video />
         <div className="ml-auto" aria-hidden />
         <Button variant="primary" disabled={!ok} onClick={save} data-problem-log>Log it</Button>
       </>}

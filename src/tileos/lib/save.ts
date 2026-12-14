@@ -60,7 +60,7 @@ export const REAL: {
   /** the assistant talking: the quick answer, sent on as it's written — onText gets all of it so far, each time more comes */
   talk?: (prompt: string, onText: (soFar: string) => void, signal?: AbortSignal) => Promise<string>
   /** the company's file storage: keep a file with a project, and a link to open it */
-  files?: { put: (jobId: string, id: string, file: Blob, name: string) => Promise<string>; url: (path: string) => Promise<string>; remove: (path: string) => Promise<void> }
+  files?: { put: (jobId: string, id: string, file: Blob, name: string, /** (Dec 13) how far it is, 0–100 */ onPct?: (pct: number) => void) => Promise<string>; url: (path: string) => Promise<string>; remove: (path: string) => Promise<void> }
   /** (Dec 8) the link to an installer's touch-ups page, with their photos and videos (no sign-in: the link is the key) */
   /** (Dec 8) his list's page: the link, and the list as it's sent (the page shows it) */
   listLink?: (who: string, list?: import('@/lib/listtypes').SentList) => Promise<string | null>

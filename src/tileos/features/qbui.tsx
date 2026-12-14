@@ -253,7 +253,7 @@ export function QbConnectCard() {
         {/* (Dec 9) QuickBooks' jobs, by address: brought in as projects to set up */}
         <QbJobsRow />
         <div className="mt-1 overflow-hidden rounded-xl border border-line" data-qb-items>
-          <div className="bg-wash px-4 py-2 text-[0.78125rem] font-semibold text-muted">Which QuickBooks product each bill goes on</div>
+          <div className="bg-wash px-4 py-2 text-[0.78125rem] font-semibold text-muted">Which QuickBooks product each bill goes on<span className="block font-normal">QuickBooks puts every invoice line on a product, and each product goes to its own account. Pick the product, and the account comes with it.</span></div>
           {KINDS.map((k) => {
             const cur = picked[k.k]
             return (

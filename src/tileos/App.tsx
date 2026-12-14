@@ -97,10 +97,11 @@ import { CommissionsPage, CommissionModal, ClientSalesModal, SalesPeopleModal, C
 import { TileInModal } from './features/tilein'
 import { RoomFinishModal } from './features/roomfinish'
 import { QbScopeModal } from './features/qbscopeui'
-import { SendListModal } from './features/sendlist'
+import { SendListModal, SubPageModal } from './features/sendlist'
 import { HandTouchupsModal } from './features/handtouch'
 import { ReviewModal } from './features/review'
 import { RoundsModal, ClipsUploader } from './features/rounds'
+import { SendingBar } from './features/sending'
 import { DayCallsModal, DaySitesModal } from './features/myday'
 import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
 import { PartModal } from './features/job/standing'
@@ -240,7 +241,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'heights': return <HeightsModal jobId={m.jobId} taskId={m.taskId} level={level} />
     case 'followup': return <FollowUpModal jobId={m.jobId} outcome={m.outcome} level={level} />
     case 'award': return <AwardModal jobId={m.jobId} level={level} />
-    case 'newreq': return <NewEstimateModal level={level} name={m.name} address={m.address} />
+    case 'newreq': return <NewEstimateModal level={level} name={m.name} address={m.address} est={m.est} />
     case 'lost': return <LostModal level={level} />
     case 'customer': return <ClientProfile id={m.id} level={level} />
     case 'assign': return <AssignModal jobId={m.jobId} crew={m.crew} start={m.start} level={level} />
@@ -257,11 +258,12 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'myname': return <MyNameModal level={level} />
     case 'jobcontact': return <JobContactModal jobId={m.jobId} index={m.index} level={level} />
     case 'whowhat': return <WhoWhatModal level={level} first={m.first} />
-    case 'late': return <LateModal level={level} midday={!!m.midday} />
+    case 'late': return <LateModal level={level} midday={!!m.midday} important={!!m.important} />
     case 'notify': return <NotifyModal level={level} at={m.at} />
     case 'checkin': return <CheckInModal who={m.who} level={level} />
     case 'report': return <ReportModal who={m.who} days={m.days || 30} level={level} list={<TheirList who={m.who} />} />
     case 'sendlist': return <SendListModal who={m.who} by={m.by} from={m.from} level={level} />
+    case 'subpage': return <SubPageModal who={m.who} link={m.link} level={level} />
     case 'handtouch': return <HandTouchupsModal who={m.who} back={m.back} level={level} />
     case 'review': return <ReviewModal who={m.who} level={level} />
     case 'jobpick': return <JobPickModal level={level} />
@@ -413,6 +415,7 @@ export default function App() {
       <ModalHost />
       <CommandPalette />
       <CenterPop />
+      <SendingBar />
       <PullToRefresh />
       <QuietTyping />
     </TipProvider>

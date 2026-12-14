@@ -47,11 +47,34 @@ export function touchDoer(s: Store, jobId: string): PersonKey | undefined {
   return fromList || (crew && PEOPLE[crew] ? crew : undefined)
 }
 
+/** words as they'd be compared: no case, no marks, no "the" */
+const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(?:the|a|an)\b/g, ' ').replace(/\s+/g, ' ').trim()
+/** (Dec 13, Jacob: "Yakov has separate tasks and touch-ups at some addresses… some things should be combined") — the
+ *  open touch-up on the project that already says what the to-do says ("Regrout the lobby corner" twice, or "Lobby" +
+ *  "Regrout the corner" and "Lobby. Regrout the corner"): one thing, not two */
+export function touchTwin(st: Pick<Store, 'punch'>, t: Pick<Task, 'jobId' | 'title'>) {
+  const w = plain(t.title)
+  if (!w) return undefined
+  return st.punch.find((p) => p.jobId === t.jobId && p.status !== 'verified' && (plain(p.text) === w || (p.where && p.where !== 'To place' && plain(`${p.where} ${p.text}`) === w)))
+}
+
 /** one to-do onto its project's touch-ups, in a change already going on — the touch-up's id (the same on every device:
  *  two of them doing it at once make one, not two) */
 export function foldTask(st: Store, t: Task): string {
   const id = `pu-fold-${t.id}`
   if (st.punch.some((p) => p.id === id)) { st.tasks = st.tasks.filter((x) => x.id !== t.id); return id }
+  /* already on the list in its own words: the to-do joins it (its photos, its day, its note) */
+  const twin = touchTwin(st, t)
+  if (twin) {
+    if (t.media?.length) twin.media = [...new Set([...(twin.media || []), ...t.media])]
+    if (t.due && !twin.due && t.due !== 'Today') twin.due = t.due
+    if (!twin.owner && PEOPLE[t.owner]?.crew) twin.owner = t.owner
+    const notes = (t.log || []).filter((l) => (l as { note?: boolean }).note).map((l) => l.text)
+    if (notes.length && !twin.note) twin.note = notes[notes.length - 1]
+    st.tasks = st.tasks.filter((x) => x.id !== t.id)
+    addHist(st, t.jobId, { who: meOf(st.role), kind: 'field', title: `One touch-up now · ${twin.text}`, detail: 'It was a to-do too, in the same words. Now it’s one' })
+    return twin.id
+  }
   putTouchups(st, t.jobId, [{ where: 'To place', text: t.title }], [id])
   const p = st.punch.find((x) => x.id === id)
   if (p) {

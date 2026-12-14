@@ -2600,12 +2600,14 @@ const FirstMarks = React.createContext<Map<string, FirstMark> | null>(null)
 const FirstHere = React.createContext<FirstMark | null>(null)
 /** (Dec 9) the rules' three, kept while they're on Today — they don't move about as you work through them (a call noted
  *  isn't "untouched" any more, but it's still the one you started with). What's urgent always comes in first */
-let rulesKept: { me: string; day: string; keys: string[] } | null = null
+/* (each person's own: yours and Yakov's both kept, looked at one after the other) */
+const rulesKept = new Map<string, { day: string; keys: string[] }>()
 function rulePicks(me: string, cands: FirstPick[]): { key: string; why: string }[] {
   const has = (k: string) => cands.some((c) => c.key === k)
-  const kept = rulesKept && rulesKept.me === me && rulesKept.day === TODAY ? rulesKept.keys.filter(has) : []
+  const was = rulesKept.get(me)
+  const kept = was && was.day === TODAY ? was.keys.filter(has) : []
   const keys = Array.from(new Set([...cands.filter((c) => c.urgent).map((c) => c.key), ...kept, ...cands.filter((c) => c.score >= 7).map((c) => c.key)])).slice(0, 3)
-  rulesKept = { me, day: TODAY, keys }
+  rulesKept.set(me, { day: TODAY, keys })
   return keys.map((key) => ({ key, why: '' }))
 }
 /** (Dec 9) the three to start with on your own Today: the AI's (what's urgent always first), else the rules' */
@@ -2619,13 +2621,17 @@ function useFirstPicks(s: Store, me: PersonKey, lines: Line[], on: boolean): { p
 }
 /** (Dec 3) someone's Today: On everyone's Today and Urgent on top (boxes, as they were), the day's times, then Talk to
  *  · Go to · Do — one list to scroll, the same on anyone's Today (Mine → their name), in a window too */
-function TodayParts({ parts, me, showOwner, className, dayButtons }: { parts: Part[]; me: PersonKey; showOwner?: boolean; className?: string; /** (Dec 8) your own Today: Start the calls, and the route */ dayButtons?: boolean }) {
+function TodayParts({ parts, me, showOwner, className, dayButtons, picks: picksOn }: { parts: Part[]; me: PersonKey; showOwner?: boolean; className?: string; /** (Dec 8) your own Today: Start the calls, and the route */ dayButtons?: boolean
+  /** (Dec 10, Jacob: "when I go to Yaakov's or any other's list, I want to see what's suggested") the three to start
+   *  with on anyone's Today — one person's, the same box as on your own */
+  picks?: boolean }) {
   const s = useStore()
   const day = parts.find((p) => p.key === 'today')
   const others = parts.filter((p) => p.key !== 'today').filter((p) => p.lines.length)
   /* (Dec 9) your own Today: the three to start with (the AI's, else the rules') — marked where they are, never said
-     twice: each first in its box, its box first in its part. 1 is the most pressing, wherever it is on the page */
-  const { picks, byAi } = useFirstPicks(s, me, [...(others.find((p) => p.key === 'urgent')?.lines || []), ...(day?.lines || [])], !!dayButtons)
+     twice: each first in its box, its box first in its part. 1 is the most pressing, wherever it is on the page.
+     (Dec 10) Someone else's Today too: what's suggested for them */
+  const { picks, byAi } = useFirstPicks(s, me, [...(others.find((p) => p.key === 'urgent')?.lines || []), ...(day?.lines || [])], !!dayButtons || !!picksOn)
   const first = picks.length ? new Map(picks.map((p, i) => [p.key, i + 1])) : undefined
   const marks = new Map<string, FirstMark>()
   if (first) {
@@ -2638,12 +2644,15 @@ function TodayParts({ parts, me, showOwner, className, dayButtons }: { parts: Pa
   /* its window says it too (and why) */
   const sig = Array.from(marks.entries()).map(([k, m]) => `${k}=${m.n}:${m.why}`).join('|')
   React.useLayoutEffect(() => {
+    /* (your own: someone else's picks don't mark your windows) */
+    if (!dayButtons) return
     /* a to-do that is a step opens the step's window: that one says it too */
     const map: Record<string, FirstMark> = {}
     marks.forEach((m, k) => { map[k] = m; const t = s.tasks.find((x) => x.id === k); if (t?.step && !t.step.startsWith('*:')) map[`s:${t.step}`] = m })
     useFirsts.setState({ map })
-  }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
-  React.useLayoutEffect(() => () => { useFirsts.setState({ map: {} }) }, [])
+  }, [sig, !!dayButtons]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* (Mine → Yakov's: yours come off the windows too) */
+  React.useLayoutEffect(() => { if (!dayButtons) return; return () => useFirsts.setState({ map: {} }) }, [!!dayButtons]) // eslint-disable-line react-hooks/exhaustive-deps
   /* (Dec 9, 22:47) the picks come out of their parts: they're in the AI's box on top, over every part — said once */
   const pickedKeys = new Set(marks.keys())
   const byKey = new Map<string, Line>()
@@ -2655,7 +2664,7 @@ function TodayParts({ parts, me, showOwner, className, dayButtons }: { parts: Pa
   return (
     <BigBands.Provider value={true}>
       <FirstMarks.Provider value={null}>
-      <div className={className} data-today-parts {...(dayButtons ? { 'data-first-by': marks.size ? (byAi ? 'ai' : 'rules') : 'none' } : {})}>
+      <div className={className} data-today-parts {...(dayButtons || picksOn ? { 'data-first-by': marks.size ? (byAi ? 'ai' : 'rules') : 'none' } : {})}>
         {aiLines.length > 0 && <PartOf.Provider value="today"><AiBox lines={aiLines} me={me} byAi={byAi} /></PartOf.Provider>}
         {/* (Dec 8) Urgent, On everyone's Today, Starred: parts like the others — the same name on top, one box */}
         {rest.map((p) => (
@@ -2832,7 +2841,7 @@ export function TheirList({ who }: { who: PersonKey }) {
       </div>
       {n ? (
         <div className="px-6 pb-4 max-sm:px-4" data-their-cards>
-          <Viewer.Provider value={who}><TodayParts parts={parts} me={who} className="-mx-3 -mt-3 max-sm:-mx-2 max-sm:-mt-2.5" /></Viewer.Provider>
+          <Viewer.Provider value={who}><TodayParts parts={parts} me={who} picks className="-mx-3 -mt-3 max-sm:-mx-2 max-sm:-mt-2.5" /></Viewer.Provider>
         </div>
       ) : <div className="px-6 pb-4 text-[0.875rem] text-muted max-sm:px-4">Nothing on it today.</div>}
     </section>
@@ -3614,7 +3623,7 @@ export function MyTasksPage() {
             its address; Coming up, Waiting, Done: under the day or the person, each line saying its project */}
         {multi ? lists.map((l) => <PersonList key={l.key} l={l} view={view} job={job} me={meOf(role)} q={q} />)
           /* (Dec 3) Today: Talk to · Go to · Do — sorted by a column, one list */
-          : !flatList ? <TodayParts parts={shown} me={me} dayButtons={mineToday && !lists[0].person && !picked} />
+          : !flatList ? <TodayParts parts={shown} me={me} dayButtons={mineToday && !lists[0].person && !picked} picks={mineToday && !picked} />
             : parts.map((p) => <PartBlock key={p.key} p={p} me={me} showOwner={view === 'waiting'} />)}
         {/* (Dec 4) nothing left, something done: All done — else the usual empty */}
         {n(view) === 0 && !q && (mineToday && doneList.length ? <AllDone n={doneList.length} /> : <EmptyState icon={<Check />} title={view === 'today' && doneN ? 'All done for today' : empty[view].title} sub={view === 'today' && doneN ? 'New work lands here the moment it’s yours.' : empty[view].sub} />)}

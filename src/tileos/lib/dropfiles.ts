@@ -77,10 +77,17 @@ export function guardDrops() {
   window.addEventListener('drop', (e) => { if (files(e)) e.preventDefault() })
 }
 
-/** a picked file as a small picture (while it's being added — before it's kept) */
+/** a picked file as a small picture (while it's being added — before it's kept). (Dec 13) A video: its first moment */
 export function useFileUrl(f?: File): string | undefined {
   const [url, setUrl] = React.useState<string>()
   React.useEffect(() => {
+    if (f && (/^video\//.test(f.type) || VID.test(f.name))) {
+      let u = ''
+      let live = true
+      setUrl(undefined)
+      void import('./files').then((m) => m.videoFrame(f)).then((b) => { if (live && b) { u = URL.createObjectURL(b); setUrl(u) } }).catch(() => { /* no picture of it here */ })
+      return () => { live = false; if (u) URL.revokeObjectURL(u) }
+    }
     if (!f || !/^image\//.test(f.type)) { setUrl(undefined); return }
     const u = URL.createObjectURL(f)
     setUrl(u)

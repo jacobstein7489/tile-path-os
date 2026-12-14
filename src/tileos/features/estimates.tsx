@@ -125,7 +125,8 @@ export function EstimatesPage() {
   return (
     <Page
       title="Estimates"
-      actions={<Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newreq' })}>New project</Button>}
+      /* (Dec 14, Jacob: "I don't see an option to start an estimate") the same window as New project — priced first */
+      actions={<Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newreq', est: true })} data-new-estimate>New estimate</Button>}
       top={
         /* the same as Projects: All open first, picked when the page opens — then each step, then how they ended */
         <Bubbles
@@ -181,7 +182,7 @@ export function EstimatesPage() {
         ))}
         {!shown.length && !lostOld.length && (list.length
           ? <EmptyState title="No estimates here" sub="Try another filter." />
-          : <EmptyState icon={<FileText />} title="No estimates yet" sub="Upload the plans. It goes straight to whoever does the takeoff, and the estimate is built from there." action={<Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newreq' })}>New project</Button>} />)}
+          : <EmptyState icon={<FileText />} title="No estimates yet" sub="Upload the plans. It goes straight to whoever does the takeoff, and the estimate is built from there." action={<Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newreq', est: true })}>New estimate</Button>} />)}
       </div>
     </Page>
   )

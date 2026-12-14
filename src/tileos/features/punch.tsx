@@ -9,7 +9,7 @@ import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, type PersonKey } from '@/tileos/data/model'
 import { isOff } from './active'
-import { keepFiles } from '@/tileos/lib/files'
+import { keepMedia } from '@/tileos/lib/files'
 import { FormHead, FormRow, FormDetails, PILL, ProjectField, PickedThumbs, DropHint } from './formkit'
 import { useDrop } from '@/tileos/lib/dropfiles'
 import { installerOf } from './upcoming'
@@ -172,7 +172,7 @@ export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; 
       /* the photos go with each line, kept with the project's files */
       for (let i = 0; i < items.length; i++) {
         if (!items[i].files.length) continue
-        const { recs } = await keepFiles(jobId, items[i].files, 'photo', { from: 'Touch-up', quiet: true })
+        const recs = await keepMedia(jobId, items[i].files, 'Touch-up')
         if (recs.length) useStore.getState().commit((st) => { const x = st.punch.find((y) => y.id === ids[i]); if (x) x.media = [...(x.media || []), ...recs.map((r) => r.id)] })
       }
     }

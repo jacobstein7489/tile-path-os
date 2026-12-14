@@ -102,7 +102,8 @@ export function crewLine(s: Store, j: Job): string {
 /* a phone that goes into a pocket — or back to Google Maps — stops an upload; the next time the app is open it goes on */
 type Clip = { id: string; jobId: string; name: string; type: string; blob: Blob; tries?: number; /** what it came with: a site visit (or added on the project) */ from?: string }
 const CLIPS = 'tileos-clips'
-const MAX = 50 * 1024 * 1024
+/* (Dec 13) the bucket takes far more than 50 MB now (the app’s own limit): a video picked from the phone up to 1 GB */
+const MAX = 1024 * 1024 * 1024
 async function clipIds(): Promise<string[]> { try { return (await getLocal<string[]>(CLIPS)) || [] } catch { return [] } }
 async function dropClip(id: string) {
   await delLocal(`clip:${id}`).catch(() => undefined)
@@ -110,7 +111,7 @@ async function dropClip(id: string) {
 }
 /** keep a video with its project — now if it can, else as soon as it can */
 export async function keepClip(jobId: string, f: File, from = 'Site visit') {
-  if (f.size > MAX) return /* too big to keep (over 50 MB) — it still went out on WhatsApp. (Dec 9) Recorded in Tile OS it never is */
+  if (f.size > MAX) return /* too big to keep (over 1 GB) — it still went out on WhatsApp. (Dec 9) Recorded in Tile OS it never is */
   if (!REAL.files) { void keepFiles(jobId, [f], 'photo', { from, quiet: true, hist: false }); return }
   const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
   try {

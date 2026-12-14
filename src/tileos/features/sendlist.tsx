@@ -3,7 +3,7 @@
  * words for WhatsApp; he's asked to say when each will be done. For someone on the team: what they still have to do by
  * a day, and what they've done since — in their Inbox, kept up to date. Copy: the same list in words */
 import * as React from 'react'
-import { Check, Copy, Link2, Play, Plus, Send } from 'lucide-react'
+import { Check, Copy, ExternalLink, Link2, Play, Plus, Send, Smartphone } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button } from '@/tileos/components/ui/core'
@@ -13,7 +13,8 @@ import { cn } from '@/tileos/lib/utils'
 import { showPop } from '@/tileos/lib/pop'
 import { REAL } from '@/tileos/lib/save'
 import type { SentList } from '@/lib/listtypes'
-import { showFile, isVideoFile } from '@/tileos/lib/files'
+import { showFile, isVideoFile, fileUrl } from '@/tileos/lib/files'
+import { renderList, type ListJob, type ListMedia } from '@/lib/listpage'
 import type { FileRec } from '@/tileos/data/jobs'
 import { plateOf, didOf, cleanTitle, roleOfPerson, type PlateItem } from './mytasks'
 import { todoOf } from './stepwin'
@@ -313,12 +314,59 @@ function SubListModal({ who, level }: { who: PersonKey; level: number }) {
           </section>
         )}
         {!jobs.length && <div className="flex items-center gap-2 rounded-xl bg-wash px-4 py-3 text-[0.9375rem] text-ok-700"><Check className="h-4 w-4" />Nothing open on {name}’s projects.</div>}
+        {/* (Dec 10, Jacob: "I want to see what it's going to look like on his end") his page, as he sees it */}
+        {jobs.length > 0 && (
+          <button type="button" onClick={() => s.open({ t: 'subpage', who, link: link || undefined })} className="flex min-h-[2.75rem] w-full items-center gap-2.5 rounded-xl border border-line bg-pure px-4 text-left text-[0.9375rem] font-medium text-ink transition hover:bg-wash" data-sendlist-page>
+            <Smartphone className="h-4 w-4 shrink-0 text-muted" />See the page {name} gets<span className="ml-auto text-[0.8125rem] font-normal text-muted">when he taps the link</span>
+          </button>
+        )}
         {/* (Dec 8) more for him: touch-ups from other projects (a few houses' repairs) */}
         {['owner', 'pm', 'office', 'site'].includes(s.role) && (
           <button type="button" onClick={() => s.open({ t: 'handtouch', who, back: true })} className="flex min-h-[2.75rem] w-full items-center gap-2.5 rounded-xl border border-dashed border-[#d2cbc0] px-4 text-left text-[0.9375rem] font-medium text-brand-700 transition hover:bg-brand-50/50" data-sendlist-give>
             <Plus className="h-4 w-4 shrink-0" />Give {name} touch-ups from other projects
           </button>
         )}
+      </div>
+    </Modal>
+  )
+}
+
+/** (Dec 10, Jacob: "I want to see what it's going to look like on his end … what can he do? I want to experiment") the
+ *  page his link opens, as he sees it on his phone — the same page, drawn the same way: each job, what's still open on
+ *  it, each touch-up's photos and videos, and Done on each. Nothing here can be tapped (it's how it looks); in the real
+ *  app, Open his page opens the real one — a Done there counts as his (he can take it back there too). No sign-in for
+ *  him: the link is the key, and it shows only his list */
+export function SubPageModal({ who, link, level }: { who: PersonKey; link?: string; level: number }) {
+  const s = useStore()
+  const jobs = subListOf(s, who)
+  const name = PEOPLE[who]?.short || 'Him'
+  /* the photos and videos at full size where they're kept (else their small picture) */
+  const ids = Array.from(new Set(jobs.flatMap((j) => j.lines.flatMap((l) => l.media || []))))
+  const files = ids.map((id) => s.files.find((f) => f.id === id)).filter(Boolean) as FileRec[]
+  const [urls, setUrls] = React.useState<Record<string, string>>({})
+  React.useEffect(() => {
+    let live = true
+    void Promise.all(files.map(async (f) => [f.id, (await fileUrl(f).catch(() => undefined)) || ''] as const)).then((xs) => { if (live) setUrls(Object.fromEntries(xs.filter(([, u]) => !!u))) })
+    return () => { live = false }
+  }, [ids.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const mediaOf = (list?: string[]): ListMedia[] => (list || []).map((id) => files.find((f) => f.id === id)).filter(Boolean).map((f) => {
+    const url = urls[f!.id]
+    /* a video with only its small picture yet: shown as that picture */
+    return url ? { kind: isVideoFile(f!) ? 'video' as const : 'photo' as const, url } : { kind: 'photo' as const, url: f!.thumb || '' }
+  }).filter((m) => !!m.url)
+  const page: ListJob[] = jobs.map((j) => ({ name: j.name, address: j.address, finish: j.finish, items: j.lines.map((l) => ({ kind: l.kind, id: l.kind === 'touch' ? l.punch : undefined, text: l.what, where: l.where, when: whenWords(l) || undefined, late: l.late || undefined, media: mediaOf(l.media) })) }))
+  const html = renderList({ name, jobs: page, day: md(TODAY) })
+  return (
+    <Modal level={level} size="md" onClose={s.close} title={`The page ${name} gets`} sub={`What he sees when he taps the link. No sign-in. Each Done he taps comes in right away`}
+      footer={<>
+        {link && <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-[0.625rem] border border-[#d9d3c9] bg-white px-4 text-[0.9375rem] font-semibold text-ink-2 shadow-xs transition hover:bg-wash" title="A Done tapped there counts as his. He can take it back there" data-subpage-open><ExternalLink className="h-4 w-4" />Open his page</a>}
+        <Button className="ml-auto" variant="primary" onClick={s.close}>Done</Button>
+      </>}>
+      <div className="flex justify-center" data-subpage={who}>
+        {/* a phone's screen: the page itself, nothing on it taps (it's how it looks) */}
+        <div className="w-full max-w-[24.375rem] overflow-hidden rounded-[2rem] border-[0.5rem] border-[#1f1e1b] bg-[#f4f1ec] shadow-[0_18px_40px_-24px_rgba(0,0,0,.45)]">
+          <iframe title={`${name}’s page`} srcDoc={html} sandbox="allow-same-origin" className="block h-[min(42rem,64vh)] w-full border-0" data-subpage-frame />
+        </div>
       </div>
     </Modal>
   )

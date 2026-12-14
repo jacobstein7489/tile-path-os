@@ -114,7 +114,10 @@ export function Modal({
   const inline = (!!inlineClose || formHead) && !stacked
   /* (Dec 1) the new look: a window whose top is a WinHead — one card on a light gray sheet, its ✕ on its own top */
   const card = React.isValidElement(header) && !!(header.type as { cardLook?: boolean })?.cardLook
-  const fit = fitAsked ?? (!!sideAsked || formHead || card)
+  /* (Dec 14, Jacob: "when you open something from Today it opens full, sometimes half — make it consistent") a phone:
+     a thing opened from a list (a to-do, a step, a meeting, the touch-ups) is the whole sheet, every time, however
+     little is in it — its buttons are on top, under its name; the note box at the foot. A short form still fits */
+  const fit = fitAsked ?? (formHead && !sideAsked && !card)
   /* (Dec 7) opened from a list with its window beside it, while that place is on the screen: drawn there */
   const dockAsked = React.useContext(DockedCtx)
   const host = useDockHost()
