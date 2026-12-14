@@ -497,3 +497,68 @@ export const qbJobs = createServerFn({ method: "POST" })
       return { ok: false, ...plain(e) };
     }
   });
+
+/* ---------------- (Dec 14) Reports: sales and the pipeline ----------------
+ * What was invoiced and paid since a day (two years back, unless asked), every invoice still open however old, every
+ * estimate, and each customer's place (the customer it's under: its builder). Read only: nothing in QuickBooks changes */
+export type QbSaleInv = { id: string; doc?: string; customerId: string; customer: string; date: string; due?: string; total: number; balance: number };
+export type QbSalePay = { id: string; customerId: string; customer: string; date: string; total: number };
+export type QbSaleEst = { id: string; doc?: string; customerId: string; customer: string; date: string; total: number; status?: string };
+export type QbSaleCust = { id: string; name: string; parentId?: string };
+export type QbSales = { since: string; invoices: QbSaleInv[]; payments: QbSalePay[]; estimates: QbSaleEst[]; customers: QbSaleCust[] };
+export const qbSales = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { since?: string }) => ({ since: /^\d{4}-\d{2}-\d{2}$/.test(String(d?.since || "")) ? String(d.since) : "" }))
+  .handler(async ({ data, context }): Promise<({ ok: true } & QbSales) | { ok: false; why: string; detail?: string }> => {
+    if (!(await roles(context)).length) return { ok: false, why: "denied" };
+    const since = data.since || new Date(Date.now() - 2 * 365 * 864e5).toISOString().slice(0, 10);
+    /* QuickBooks hands back 1000 at a time */
+    const all = async (entity: string, where: string): Promise<any[]> => {
+      const out: any[] = [];
+      for (let at = 1; at < 40000; at += 1000) {
+        const r = await query(`SELECT * FROM ${entity} WHERE ${where} STARTPOSITION ${at} MAXRESULTS 1000`);
+        const got: any[] = r[entity] || [];
+        out.push(...got);
+        if (got.length < 1000) break;
+      }
+      return out;
+    };
+    const ref = (x: any) => ({ customerId: String(x.CustomerRef?.value || ""), customer: String(x.CustomerRef?.name || "").slice(0, 300) });
+    try {
+      const [invs, open, pays, ests, custs] = await Promise.all([
+        all("Invoice", `TxnDate >= ${quote(since)}`),
+        /* the ones still open from before then too (an older QuickBooks that can't ask that way: the ones since then) */
+        all("Invoice", `Balance > '0'`).catch(() => [] as any[]),
+        all("Payment", `TxnDate >= ${quote(since)}`),
+        all("Estimate", `TxnDate >= ${quote(since)}`),
+        all("Customer", "Active IN (true, false)"),
+      ]);
+      const seen = new Set<string>();
+      const invoices: QbSaleInv[] = [...invs, ...open].filter((i: any) => i.CustomerRef?.value && !seen.has(String(i.Id)) && seen.add(String(i.Id))).map((i: any) => ({
+        id: String(i.Id),
+        ...(i.DocNumber ? { doc: String(i.DocNumber) } : {}),
+        ...ref(i),
+        date: String(i.TxnDate || ""),
+        ...(i.DueDate ? { due: String(i.DueDate) } : {}),
+        total: Number(i.TotalAmt || 0),
+        balance: Number(i.Balance || 0),
+      }));
+      const payments: QbSalePay[] = pays.filter((p: any) => p.CustomerRef?.value).map((p: any) => ({ id: String(p.Id), ...ref(p), date: String(p.TxnDate || ""), total: Number(p.TotalAmt || 0) }));
+      const estimates: QbSaleEst[] = ests.filter((e: any) => e.CustomerRef?.value).map((e: any) => ({
+        id: String(e.Id),
+        ...(e.DocNumber ? { doc: String(e.DocNumber) } : {}),
+        ...ref(e),
+        date: String(e.TxnDate || ""),
+        total: Number(e.TotalAmt || 0),
+        ...(e.TxnStatus ? { status: String(e.TxnStatus) } : {}),
+      }));
+      const customers: QbSaleCust[] = custs.map((c: any) => ({
+        id: String(c.Id),
+        name: String(c.DisplayName || c.CompanyName || [c.GivenName, c.FamilyName].filter(Boolean).join(" ") || "").slice(0, 200),
+        ...(c.ParentRef?.value ? { parentId: String(c.ParentRef.value) } : {}),
+      }));
+      return { ok: true, since, invoices, payments, estimates, customers };
+    } catch (e) {
+      return { ok: false, ...plain(e) };
+    }
+  });

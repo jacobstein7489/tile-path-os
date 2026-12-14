@@ -94,7 +94,7 @@ import { watchKeyboard } from '@/tileos/lib/viewport'
 import { noAutofill } from '@/tileos/lib/noautofill'
 import { OfflineBar, PullToRefresh, QuietTyping } from '@/tileos/components/shell/device-ui'
 import { CommissionsPage, CommissionModal, ClientSalesModal, SalesPeopleModal, CommissionRateModal } from '@/tileos/features/commissions'
-import { ReportsPage, JobProfitModal } from '@/tileos/features/reports'
+import { ReportsPage, JobProfitModal, BuilderReportModal } from '@/tileos/features/reports'
 import { TileInModal } from './features/tilein'
 import { RoomFinishModal } from './features/roomfinish'
 import { QbScopeModal } from './features/qbscopeui'
@@ -184,6 +184,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'moretile': return <NewTilePOModal jobId={m.jobId} tags={m.tags} qty={m.qty} units={m.units} shortId={m.shortId} more level={level} />
     case 'commission': return <CommissionModal jobId={m.jobId} level={level} />
     case 'jobprofit': return <JobProfitModal jobId={m.jobId} level={level} />
+    case 'builderreport': return <BuilderReportModal builder={m.builder} level={level} />
     case 'clientsales': return <ClientSalesModal clientId={m.clientId} level={level} />
     case 'salespeople': return <SalesPeopleModal level={level} />
     case 'commrate': return <CommissionRateModal level={level} />
