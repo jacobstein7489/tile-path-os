@@ -49,7 +49,7 @@ export function QbJobsModal({ level }: { level: number }) {
     const r = bringQbJobs([...pick, ...here])
     s.close()
     if (r.made.length) s.go({ page: 'setup' })
-    else showPop({ title: 'Nothing new to bring in', sub: here.length ? `${here.length} ${here.length === 1 ? 'is' : 'are'} in Tile OS already. Their QuickBooks customers are kept on them.` : undefined })
+    else showPop({ title: 'Up to date', sub: here.length ? `${here.length} in Tile OS already: what was billed before is read again on each one not billed from Tile OS yet.` : undefined })
   }
   return (
     <Modal level={level} size="md" onClose={s.close} title="Projects from QuickBooks" sub="Your jobs there, one an address: the contract and the homeowner’s upgrades together">
@@ -100,7 +100,7 @@ export function QbJobsModal({ level }: { level: number }) {
         {st.k === 'ok' && list.length > 0 && (
           <div className="sticky bottom-0 -mx-6 -mb-5 flex flex-wrap items-center gap-2 border-t border-line bg-white px-6 py-3 max-sm:-mx-4 max-sm:px-4">
             <span className="min-w-0 flex-1 text-[0.8125rem] text-muted">The ones going come in. Then: Scopes from QuickBooks</span>
-            <Button variant="primary" icon={<Check />} disabled={!pick.length && !here.length} onClick={go} data-qbjobs-bring>{pick.length ? `Bring in ${pick.length}` : 'Link them'}</Button>
+            <Button variant="primary" icon={<Check />} disabled={!pick.length && !here.length} onClick={go} data-qbjobs-bring>{pick.length ? `Bring in ${pick.length}` : 'Update them'}</Button>
           </div>
         )}
       </div>

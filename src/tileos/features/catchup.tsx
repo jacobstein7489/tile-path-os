@@ -152,7 +152,9 @@ function save(jobId: string, d: Draft, msg?: string, opts?: { close?: boolean; s
     if (d.billed.trim() || d.paid.trim() || j.before) {
       const billed = money(d.billed)
       const paid = Math.min(money(d.paid), billed || money(d.paid))
-      if (billed || paid) j.before = { ...(j.before || { changes: 0 }), billed, paid }
+      /* (Dec 14) typed in (not what QuickBooks said): kept as typed — reading QuickBooks again doesn't change it */
+      const typed = billed !== (j.before?.billed || 0) || paid !== (j.before?.paid || 0)
+      if ((billed || paid) && typed) j.before = { ...(j.before || {}), changes: j.before?.changes || 0, billed, paid, fromQb: false }
       else if (j.before && !j.before.retainage && !j.before.changes) delete j.before
     }
     if (BEFORE_START.includes(stage)) {

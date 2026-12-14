@@ -274,12 +274,15 @@ export function pictureOf(s: BD, jobId: string): Picture {
   const worth = worthOf(s, jobId)
   const contract = worth.contract || job?.contract || 0
   const mine = s.money.filter((m) => m.jobId === jobId)
-  const changes = (job?.before?.changes || 0) + mine.filter((m) => m.kind === 'change' && m.step >= 0 && m.amount).reduce((n, m) => n + (m.amount || 0), 0)
+  /* (Dec 14) the homeowner's upgrades billed before Tile OS: in what it came to, billed and paid — never in the
+     contract's progress */
+  const up = job?.before?.upgrades
+  const changes = (job?.before?.changes || 0) + (up?.approved || 0) + mine.filter((m) => m.kind === 'change' && m.step >= 0 && m.amount).reduce((n, m) => n + (m.amount || 0), 0)
   const pending = mine.filter((m) => m.kind === 'change' && m.step < 0).reduce((n, m) => n + (m.amount || m.meta?.estimate || 0), 0)
   const installed = installedOf(s, jobId, worth)
   const sent = mine.filter((m) => ['deposit', 'progress', 'final', 'retainage'].includes(m.kind) && (m.state === 'waiting' || m.state === 'paid') && !!m.amount)
-  const billed = (job?.before?.billed || 0) + sent.reduce((n, m) => n + (m.amount || 0), 0)
-  const paid = (job?.before?.paid || 0) + sent.reduce((n, m) => n + (m.state === 'paid' ? m.amount || 0 : m.paid || 0), 0)
+  const billed = (job?.before?.billed || 0) + (up?.billed || 0) + sent.reduce((n, m) => n + (m.amount || 0), 0)
+  const paid = (job?.before?.paid || 0) + (up?.paid || 0) + sent.reduce((n, m) => n + (m.state === 'paid' ? m.amount || 0 : m.paid || 0), 0)
   const lastBill = mine.filter((m) => m.bill).sort((a, b) => b.bill!.week.localeCompare(a.bill!.week))[0]
   const retainage = lastBill ? lastBill.bill!.held : job?.before?.retainage || 0
   const of = contract + changes

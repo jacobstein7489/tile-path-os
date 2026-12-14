@@ -33,6 +33,8 @@ export type QbJob = {
   invoiced: number
   /** still to be paid on its invoices */
   open: number
+  /** (Dec 14) the same, the contract's and the upgrades' apart */
+  split: { contract: { billed: number; open: number }; upgrades: { billed: number; open: number } }
   /** its newest estimate or invoice */
   last: string
   /** the project here it is already */
@@ -138,6 +140,7 @@ export function qbJobsFrom(customers: QbCust[], estimates: QbEst[], invoices: Qb
       clientKind: gc || (lead.company && !owner) ? 'General contractor' : 'Homeowner',
       ...(contract ? { contract } : {}), ...(owner ? { owner } : {}),
       approved, upgrades, pending, invoiced, open, last: [activity(contract), activity(owner?.cust)].sort().pop() || '',
+      split: { contract: { billed: paid(contract)?.total || 0, open: paid(contract)?.open || 0 }, upgrades: { billed: paid(owner?.cust)?.total || 0, open: paid(owner?.cust)?.open || 0 } },
       ...(match ? { match } : {}), won, finished,
     })
   })
@@ -148,6 +151,19 @@ export function qbJobsFrom(customers: QbCust[], estimates: QbEst[], invoices: Qb
 export const qbJobWords = (j: QbJob) => [j.client, j.approved ? money(j.approved) : '', j.upgrades || j.owner ? `Upgrades${j.upgrades ? ` ${money(j.upgrades)}` : ''}${j.owner?.who ? ` (${j.owner.who})` : ''}` : ''].filter(Boolean).join(' · ')
 /** what's been invoiced: "Invoiced $12,000 · $3,000 open", "Paid in full", "Not invoiced yet" */
 export const qbBillWords = (j: QbJob) => (!j.invoiced ? (j.pending && !j.won ? `Estimate pending ${money(j.pending)}` : 'Not invoiced yet') : j.open >= 1 ? `Invoiced ${money(j.invoiced)} · ${money(j.open)} open` : `Invoiced ${money(j.invoiced)} · paid`)
+
+/** (Dec 14) what was billed before Tile OS, as a project keeps it: the contract's invoices (and what's paid of them);
+ *  the homeowner's upgrades apart — what they came to, billed, paid */
+export function beforeOf(q: QbJob): NonNullable<Job['before']> | undefined {
+  const r2 = (n: number) => Math.round(n * 100) / 100
+  const c = q.split?.contract || { billed: q.invoiced, open: q.open }
+  const u = q.split?.upgrades || { billed: 0, open: 0 }
+  if (!c.billed && !u.billed && !q.upgrades) return undefined
+  return {
+    billed: r2(c.billed), paid: r2(Math.max(0, c.billed - c.open)), fromQb: true,
+    ...(u.billed || q.upgrades ? { upgrades: { approved: r2(q.upgrades || 0), billed: r2(u.billed), paid: r2(Math.max(0, u.billed - u.open)) } } : {}),
+  }
+}
 
 /** read QuickBooks: its customers and invoices, and the estimates (kept a few minutes) */
 export async function loadQbJobs(): Promise<{ ok: true; list: QbJob[] } | { ok: false; why: string; detail?: string }> {
@@ -186,6 +202,13 @@ export function bringQbJobs(list: QbJob[]): { made: string[]; linked: string[] }
       if (q.match && st.jobs[q.match]) {
         const j = st.jobs[q.match]
         j.qb = { ...qb, ...(j.qb || {}) }
+        /* (Dec 14) what was billed before, read again: while nothing's been billed from Tile OS yet (that would be in
+           QuickBooks too) and it came from QuickBooks (typed in by hand stays) */
+        const billedHere = st.money.some((m) => m.jobId === j.id && ['deposit', 'progress', 'final', 'retainage'].includes(m.kind) && (m.state === 'waiting' || m.state === 'paid' || !!(m as { qb?: unknown }).qb))
+        const fromQb = !j.before || j.before.fromQb || (!('retainage' in j.before) && !('changes' in j.before))
+        const b = beforeOf(q)
+        if (!billedHere && fromQb && b) j.before = { ...b, ...(j.before?.retainage ? { retainage: j.before.retainage } : {}) }
+        if (!j.contract && q.approved) j.contract = Math.round(q.approved * 100) / 100
         linked.push(j.id)
         return
       }
@@ -200,8 +223,9 @@ export function bringQbJobs(list: QbJob[]): { made: string[]; linked: string[] }
         next: { text: 'Set where it stands', owner: me, due: 'This week' },
         keyDate: { label: 'Brought in', value: NOW }, swatch: 'bianco', building: 'house', stageDates: { won: NOW },
         ...(q.approved ? { contract: Math.round(q.approved * 100) / 100 } : {}),
-        /* what was billed and paid before: the progress bills pick up from there */
-        ...(q.invoiced ? { before: { billed: Math.round(q.invoiced * 100) / 100, paid: Math.round((q.invoiced - q.open) * 100) / 100 } } : {}),
+        /* what was billed and paid before: the progress bills pick up from there. (Dec 14) The contract's only — the
+           homeowner's upgrades apart, so the contract's progress bills don't take them off */
+        ...(beforeOf(q) ? { before: beforeOf(q)! } : {}),
         ...(homeowner ? { contacts: [homeowner] } : {}),
         qb,
       }

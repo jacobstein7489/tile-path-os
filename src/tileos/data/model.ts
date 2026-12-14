@@ -297,7 +297,14 @@ export interface Job {
    *  manager, how far, the dates: the day it was brought up to date */
   caughtUp?: string
   /** billed and paid before Tile OS (from QuickBooks) — the progress bills pick up from there */
-  before?: { billed: number; paid: number; retainage?: number; changes?: number }
+  before?: {
+    billed: number; paid: number; retainage?: number; changes?: number
+    /** (Dec 14) read from QuickBooks (not typed in): read again while nothing's billed from Tile OS yet */
+    fromQb?: boolean
+    /** (Dec 14) the homeowner's upgrades, billed on their own customer in QuickBooks — not in the contract's billed above
+     *  (the contract's progress bills never take them off) */
+    upgrades?: { approved: number; billed: number; paid: number }
+  }
   /** (Dec 9) who pays it in QuickBooks: the contract's customer, and the homeowner's upgrades (a customer of its own,
    *  "Gordon 110 Park Place Lot 1.04") — kept when it's brought in from QuickBooks */
   qb?: { contract?: string; upgrades?: string; homeowner?: string; /** (Dec 9) its estimates in QuickBooks read into its scope (their ids) — a new one approved later is read on top */ read?: string[] }

@@ -188,7 +188,7 @@ export function MoneyTab({ job }: { job: Job }) {
 
       <div className="flex flex-wrap items-center gap-2 px-1 text-[0.8125rem] text-muted">
         {job.before?.billed || job.before?.paid
-          ? <>Before Tile OS: <b className="font-semibold tnum text-ink-2">{fmtMoney(job.before.billed)}</b> billed · <b className="font-semibold tnum text-ink-2">{fmtMoney(job.before.paid)}</b> paid · counted in.</>
+          ? <span data-billed-before>Before Tile OS: <b className="font-semibold tnum text-ink-2">{fmtMoney(job.before.billed)}</b> billed · <b className="font-semibold tnum text-ink-2">{fmtMoney(job.before.paid)}</b> paid · counted in.{job.before.upgrades?.billed ? <> Upgrades, apart: <b className="font-semibold tnum text-ink-2" data-billed-before-upgrades>{fmtMoney(job.before.upgrades.billed)}</b> billed.</> : null}</span>
           : 'Started before Tile OS?'}
         <button onClick={() => s.open({ t: 'billedbefore', jobId: job.id })} className="font-semibold text-brand-700 hover:underline">{job.before?.billed || job.before?.paid ? 'Change it' : 'Put in what was already billed'}</button>
       </div>
@@ -315,7 +315,7 @@ export function BilledBeforeModal({ jobId, level }: { jobId: string; level: numb
     s.commit(
       (x) => {
         const j = x.jobs[jobId]
-        j.before = { billed: num(billed), paid: Math.min(num(paid), num(billed) || num(paid)), retainage: num(held), changes: j.before?.changes || 0 }
+        j.before = { billed: num(billed), paid: Math.min(num(paid), num(billed) || num(paid)), retainage: num(held), changes: j.before?.changes || 0, ...(j.before?.upgrades ? { upgrades: j.before.upgrades } : {}) }
       },
       `Saved · ${job.name} picks up from ${fmtMoney(num(billed))} billed`,
       { close: true, sub: 'The next progress bill takes it off, so nothing is billed twice.' },
