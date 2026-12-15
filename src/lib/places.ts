@@ -68,6 +68,44 @@ export const placeLocate = createServerFn({ method: "POST" })
     }
   });
 
+/** (Dec 14) where many addresses are, in one go (the Reports map: every job and estimate) — six asked at a time, the
+ *  same way as one. null: Google doesn't know it */
+export const placeLocateMany = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { list: string[]; near?: { lat: number; lng: number } | null }) => ({
+    list: (Array.isArray(d?.list) ? d.list : []).slice(0, 60).map((q) => String(q || "").slice(0, 200)),
+    near: d?.near && Number.isFinite(Number(d.near.lat)) && Number.isFinite(Number(d.near.lng)) ? { lat: Number(d.near.lat), lng: Number(d.near.lng) } : null,
+  }))
+  .handler(async ({ data }): Promise<{ ok: true; pts: ({ lat: number; lng: number } | null)[] } | { ok: false; why: "nokey" | "error"; detail?: string }> => {
+    const key = keyOf();
+    if (!key) return { ok: false, why: "nokey" };
+    const one = async (q: string): Promise<{ lat: number; lng: number } | null> => {
+      if (q.trim().length < 3) return null;
+      const body: Record<string, unknown> = { textQuery: q, regionCode: "us" };
+      if (data.near) body.locationBias = { circle: { center: { latitude: data.near.lat, longitude: data.near.lng }, radius: 50000 } };
+      const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.location" },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 200)}`);
+      const j: any = await r.json();
+      const lat = Number(j?.places?.[0]?.location?.latitude);
+      const lng = Number(j?.places?.[0]?.location?.longitude);
+      return Number.isFinite(lat) && Number.isFinite(lng) && j?.places?.[0]?.location ? { lat, lng } : null;
+    };
+    try {
+      const pts: ({ lat: number; lng: number } | null)[] = new Array(data.list.length).fill(null);
+      let next = 0;
+      await Promise.all(Array.from({ length: Math.min(6, data.list.length) }, async () => {
+        while (next < data.list.length) { const i = next++; pts[i] = await one(data.list[i]); }
+      }));
+      return { ok: true, pts };
+    } catch (e: any) {
+      return { ok: false, why: "error", detail: String(e?.message || e).slice(0, 200) };
+    }
+  });
+
 /** (Dec 9, 22:47) a Google Maps link with no spot in it (a short link, maps.app.goo.gl/…): followed to where it goes —
  *  Google's own addresses only — and the spot read from there. A place's name in it ("…/maps/place/Maple+Ridge/…") is
  *  found with the Places API when the link has no spot at all */

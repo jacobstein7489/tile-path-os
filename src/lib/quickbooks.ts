@@ -504,7 +504,16 @@ export const qbJobs = createServerFn({ method: "POST" })
 export type QbSaleInv = { id: string; doc?: string; customerId: string; customer: string; date: string; due?: string; total: number; balance: number };
 export type QbSalePay = { id: string; customerId: string; customer: string; date: string; total: number };
 export type QbSaleEst = { id: string; doc?: string; customerId: string; customer: string; date: string; total: number; status?: string };
-export type QbSaleCust = { id: string; name: string; parentId?: string };
+export type QbSaleCust = {
+  id: string;
+  name: string;
+  parentId?: string;
+  /** (Dec 14) where it is: its ship-to address (a job's site), else its bill-to — unless that's the same as the
+   *  customer it's under (the builder's office, not the job) — "12 Oak Ln, Lakewood, NJ 08701" */
+  addr?: string;
+  /** its town (the same address's) */
+  city?: string;
+};
 export type QbSales = { since: string; invoices: QbSaleInv[]; payments: QbSalePay[]; estimates: QbSaleEst[]; customers: QbSaleCust[] };
 export const qbSales = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -552,11 +561,24 @@ export const qbSales = createServerFn({ method: "POST" })
         total: Number(e.TotalAmt || 0),
         ...(e.TxnStatus ? { status: String(e.TxnStatus) } : {}),
       }));
-      const customers: QbSaleCust[] = custs.map((c: any) => ({
-        id: String(c.Id),
-        name: String(c.DisplayName || c.CompanyName || [c.GivenName, c.FamilyName].filter(Boolean).join(" ") || "").slice(0, 200),
-        ...(c.ParentRef?.value ? { parentId: String(c.ParentRef.value) } : {}),
-      }));
+      const line = (a: any) => String(a?.Line1 || "").trim();
+      const fmt = (a: any) => (line(a) ? [line(a), String(a?.City || "").trim(), [a?.CountrySubDivisionCode, a?.PostalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ").slice(0, 200) : "");
+      const byId = new Map(custs.map((c: any) => [String(c.Id), c]));
+      const customers: QbSaleCust[] = custs.map((c: any) => {
+        const parent: any = c.ParentRef?.value ? byId.get(String(c.ParentRef.value)) : undefined;
+        /* a job with no ship-to whose bill-to is its builder's: that's the office, not where the job is */
+        const office = !!parent && !line(c.ShipAddr) && line(c.BillAddr).toLowerCase() === line(parent.BillAddr).toLowerCase();
+        const at = line(c.ShipAddr) ? c.ShipAddr : office ? null : c.BillAddr;
+        const addr = at ? fmt(at) : "";
+        const city = at ? String(at.City || "").trim().slice(0, 80) : "";
+        return {
+          id: String(c.Id),
+          name: String(c.DisplayName || c.CompanyName || [c.GivenName, c.FamilyName].filter(Boolean).join(" ") || "").slice(0, 200),
+          ...(c.ParentRef?.value ? { parentId: String(c.ParentRef.value) } : {}),
+          ...(addr ? { addr } : {}),
+          ...(city ? { city } : {}),
+        };
+      });
       return { ok: true, since, invoices, payments, estimates, customers };
     } catch (e) {
       return { ok: false, ...plain(e) };

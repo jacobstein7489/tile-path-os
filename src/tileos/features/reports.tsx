@@ -1,4 +1,4 @@
-/* (Dec 14, Jacob: "reports — financial, sales, pipeline, profit margins… conversions… a full suite") Reports, three
+/* (Dec 14, Jacob: "reports — financial, sales, pipeline, profit margins… conversions… a full suite") Reports, four
  * of them, one switch on top:
  *   Profit — what each project made: what it comes to, what was invoiced (QuickBooks), what it cost (every bill and
  *            check in QuickBooks that says it's for that job: the installers', the materials', the rest), the margin
@@ -6,9 +6,12 @@
  *            line says so. Tap a project: its costs, bill by bill.
  *   Sales — invoiced and paid, month by month; who owes us and how late (QuickBooks' own buckets).
  *   Pipeline — what we quoted and what we won, month by month and by builder; what's out waiting for a yes.
+ *   Map — (Dec 14, evening: "make a map… which region did we touch… routes to drive through and find houses people are
+ *            building… leads") every job and estimate where it is, the towns we work in, the new houses being built
+ *            there (the state's permit list), and a drive through any part of it.
  * Tap a builder: everything with them. Whoever sees Billing sees it. Read only: nothing in QuickBooks changes. */
 import * as React from 'react'
-import { Building2, CircleDollarSign, Clock, FileText, HardHat, Hourglass, Percent, Receipt, RefreshCw, TriangleAlert, Trophy, Wallet } from 'lucide-react'
+import { Building2, CircleDollarSign, Clock, FileText, HardHat, Home, Hourglass, MapPin, Navigation, Percent, Receipt, RefreshCw, TriangleAlert, Trophy, Wallet, X, XCircle } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Button, SegmentTabs } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
@@ -18,6 +21,10 @@ import { REAL } from '@/tileos/lib/save'
 import { TODAY, daysBetween, md } from '@/tileos/lib/today'
 import { useBooks, readBooks, jobsMoney, money, COST_WORD, type JobMoney, type CostKind } from './reportsdata'
 import { useSales, readSales, salesReport, bidsOf, pipeReport, STANDING_WORD, type AgeKey, type Bid, type Month } from './reportsales'
+import { ourSpots, ptOf, middleOf, useNewHouses, readNewHouses, houseSpots, townsOf, KIND_COLOR, KIND_WORD, type Spot, type SpotKind } from './reportmap'
+import { SlippyMap, type MapHandle } from '@/tileos/components/ui/map'
+import { findPlacesMany, inOrder, mapsRoute, miles, type Pt as GeoPt } from '@/tileos/lib/route'
+import { houseAddress } from '@/lib/njhouses'
 
 const WHY: Record<string, string> = {
   notconnected: 'QuickBooks isn’t connected. Settings → QuickBooks → Connect QuickBooks.',
@@ -34,22 +41,22 @@ const OVER = 55
 /** an hour old: read again when the page opens */
 const STALE = 60 * 60_000
 
-type RTab = 'profit' | 'sales' | 'pipeline'
-const TABS: { key: RTab; label: string }[] = [{ key: 'profit', label: 'Profit' }, { key: 'sales', label: 'Sales' }, { key: 'pipeline', label: 'Pipeline' }]
-const isTab = (t?: string): t is RTab => t === 'profit' || t === 'sales' || t === 'pipeline'
+type RTab = 'profit' | 'sales' | 'pipeline' | 'map'
+const TABS: { key: RTab; label: string }[] = [{ key: 'profit', label: 'Profit' }, { key: 'sales', label: 'Sales' }, { key: 'pipeline', label: 'Pipeline' }, { key: 'map', label: 'Map' }]
+const isTab = (t?: string): t is RTab => t === 'profit' || t === 'sales' || t === 'pipeline' || t === 'map'
 
 export function ReportsPage() {
   const s = useStore()
   const [tab, setTab] = React.useState<RTab>(() => (isTab(s.route.tab) ? s.route.tab : 'profit'))
   React.useEffect(() => { if (isTab(s.route.tab)) setTab(s.route.tab) }, [s.route.tab])
-  return tab === 'sales' ? <SalesReport tab={tab} onTab={setTab} /> : tab === 'pipeline' ? <PipelineReport tab={tab} onTab={setTab} /> : <ProfitReport tab={tab} onTab={setTab} />
+  return tab === 'sales' ? <SalesReport tab={tab} onTab={setTab} /> : tab === 'pipeline' ? <PipelineReport tab={tab} onTab={setTab} /> : tab === 'map' ? <MapReport tab={tab} onTab={setTab} /> : <ProfitReport tab={tab} onTab={setTab} />
 }
 
 /** on top, the same on all three: which report, and read QuickBooks again (a phone: its mark only) */
 function Head({ tab, onTab, live, reading, onRead }: { tab: RTab; onTab: (t: RTab) => void; live: boolean; reading: boolean; onRead: () => void }) {
   return (
     <div className="flex items-center gap-2.5 max-md:w-full" data-reports-head>
-      <SegmentTabs<RTab> value={tab} onChange={onTab} items={TABS} className="max-md:flex-1 max-md:[&>button]:flex-1 max-sm:grid-cols-3" />
+      <SegmentTabs<RTab> value={tab} onChange={onTab} items={TABS} className="max-md:flex-1 max-md:[&>button]:flex-1" />
       {live && (
         <Button icon={<RefreshCw className={cn(reading && 'animate-spin')} />} onClick={onRead} disabled={reading} aria-label="Read QuickBooks again" title="Read QuickBooks again" className="max-md:h-11 max-md:w-11 max-md:px-0" data-books-read>
           <span className="max-md:hidden">{reading ? 'Reading QuickBooks…' : 'Read QuickBooks again'}</span>
@@ -446,6 +453,169 @@ function PipelineReport({ tab, onTab }: { tab: RTab; onTab: (t: RTab) => void })
           </tbody>
         </Table>
       )}
+    </Page>
+  )
+}
+
+/* ================= Map ================= */
+/** ten at a time, the way Google Maps takes them: the ones nearest the middle of what's on the screen */
+const DRIVE_MAX = 10
+function MapReport({ tab, onTab }: { tab: RTab; onTab: (t: RTab) => void }) {
+  const s = useStore()
+  const { sales, reading, why } = useSales()
+  const live = !!REAL.qb?.sales
+  useRead(live, sales?.at, readSales)
+  const nh = useNewHouses()
+  const map = React.useRef<MapHandle>(null)
+  const box = React.useRef<HTMLDivElement>(null)
+  /* what's on it: ours and what's waiting, to start; new houses once asked for */
+  const [on, setOn] = React.useState<Set<SpotKind>>(() => new Set<SpotKind>(['won', 'open']))
+  const [picked, setPicked] = React.useState<string | null>(null)
+  const [, bump] = React.useState(0)
+  const spots = React.useMemo(() => ourSpots(s, sales), [s.jobs, s.estimates, sales]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* each place found once (kept on this device), near where we work */
+  const known = spots.map((x) => ptOf(x)).filter((p): p is GeoPt => !!p)
+  const center = middleOf(known)
+  const todo = spots.filter((x) => ptOf(x) === undefined).map((x) => x.address)
+  const todoKey = todo.join('|')
+  React.useEffect(() => {
+    if (!todo.length) return
+    const ac = new AbortController()
+    void findPlacesMany(todo, () => bump((n) => n + 1), ac.signal, center).then(() => { if (!ac.signal.aborted) bump((n) => n + 1) })
+    return () => ac.abort()
+  }, [todoKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const placed = new Map<string, GeoPt>()
+  spots.forEach((x) => { const p = ptOf(x); if (p) placed.set(x.key, p) })
+  const houses = houseSpots(nh.houses, center)
+  houses.forEach((x) => placed.set(x.key, x.pin!))
+  const all = [...spots, ...houses]
+  const towns = townsOf(all, placed)
+  /* new houses: the state's list for the towns we work in (the ten with the most of ours) */
+  const ourTowns = towns.filter((t) => t.won + t.open + t.lost > 0).slice(0, 10).map((t) => t.town)
+  const askHouses = () => { if (ourTowns.length) void readNewHouses(ourTowns) }
+  const flip = (k: SpotKind) => {
+    const next = new Set(on)
+    if (next.has(k)) { if (next.size > 1) next.delete(k) } else next.add(k)
+    setOn(next)
+    if (k === 'new' && next.has('new')) askHouses()
+    setPicked(null)
+  }
+  const shown = all.filter((x) => on.has(x.kind) && placed.has(x.key))
+  const dots = shown.map((x) => ({ id: x.key, ...placed.get(x.key)!, color: KIND_COLOR[x.kind], title: `${x.name} · ${KIND_WORD[x.kind]}` }))
+  const pick = picked ? all.find((x) => x.key === picked) : undefined
+  /* the drive: what's on the screen now (the nearest ten to its middle), in the shortest order */
+  const [inView, setInView] = React.useState<Spot[]>([])
+  const onView = () => {
+    const b = map.current?.bounds()
+    if (!b) return
+    const mid = { lat: (b.n + b.s) / 2, lng: (b.e + b.w) / 2 }
+    const list = shown.filter((x) => { const p = placed.get(x.key)!; return p.lat <= b.n && p.lat >= b.s && p.lng >= b.w && p.lng <= b.e })
+    setInView(list.sort((a, c) => miles(mid, placed.get(a.key)!) - miles(mid, placed.get(c.key)!)).slice(0, DRIVE_MAX))
+  }
+  const shownKey = shown.map((x) => x.key).join()
+  React.useEffect(() => { onView() }, [shownKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const drive = () => {
+    const stops = inOrder(inView.map((x) => ({ id: x.key, x, pt: placed.get(x.key)! })))
+    const where = (x: Spot) => (x.kind === 'new' && (!x.house?.street || x.house.near)) || !x.address.includes(',') ? `${placed.get(x.key)!.lat.toFixed(6)},${placed.get(x.key)!.lng.toFixed(6)}` : x.address
+    window.open(mapsRoute(stops.map((st) => where(st.x))), '_blank', 'noopener')
+  }
+  const directions = (x: Spot) => window.open(mapsRoute([x.kind === 'new' && (!x.house?.street || x.house.near) ? `${placed.get(x.key)!.lat},${placed.get(x.key)!.lng}` : x.address]), '_blank', 'noopener')
+  const openIt = (x: Spot) => {
+    if (x.kind === 'new') { s.open({ t: 'newreq', est: true, address: x.address }); return }
+    if (x.estimateId) s.open({ t: 'estimate', id: x.estimateId })
+    else if (x.jobId) s.open({ t: 'job', id: x.jobId })
+    else s.open({ t: 'builderreport', builder: x.builder })
+  }
+  const count = (k: SpotKind) => all.filter((x) => x.kind === k).length
+  const finding = todo.length > 0
+  const housesWord = nh.reading ? 'Reading the state’s permit list…'
+    : nh.why === 'notlive' ? 'New houses come from the state’s permit list in the real app.'
+    : nh.why ? 'The state’s permit list didn’t answer just now. Try again later.'
+    /* the state has them, the parcel map couldn't place them: said, not a quiet zero */
+    : nh.at && (nh.found || 0) > 0 && !houses.length ? `The state lists ${nh.found} new ${nh.found === 1 ? 'house' : 'houses'} in these towns, but they couldn’t be put on the map.`
+    : nh.missed ? 'Some lots couldn’t be found on the state’s map.' : ''
+  return (
+    <Page
+      title="Reports"
+      sub={sales ? `Where we work · from QuickBooks, read ${clock(sales.at)}` : 'Where we work'}
+      actions={<Head tab={tab} onTab={onTab} live={live} reading={reading} onRead={() => void readSales()} />}
+      top={
+        <Bubbles
+          items={[
+            { key: 'won', label: 'Ours', count: count('won'), icon: <MapPin />, color: 'blue', on: on.has('won'), onClick: () => flip('won') },
+            { key: 'open', label: 'Waiting for a yes', count: count('open'), icon: <Clock />, color: 'amber', on: on.has('open'), onClick: () => flip('open') },
+            { key: 'lost', label: 'Didn’t get', count: count('lost'), icon: <XCircle />, color: 'slate', on: on.has('lost'), onClick: () => flip('lost') },
+            { key: 'new', label: 'Being built', count: nh.at || houses.length ? houses.length : '—', icon: <Home />, color: 'teal', on: on.has('new'), onClick: () => flip('new'), gapBefore: true },
+          ]}
+        />
+      }
+    >
+      {(why || (!live && !sales)) && <WhyNote why={why} have={!!sales} own="Till then, Tile OS’s own projects." />}
+      <div ref={box} className="relative border-b border-line-2" data-map-box>
+        <SlippyMap ref={map} dots={dots} picked={picked} onPick={setPicked} fitKey={`${on.has('new') ? 'n' : ''}${spots.length > 0 ? 1 : 0}${placed.size > 0 ? 1 : 0}`} onView={onView} className="h-[min(64vh,40rem)] max-md:h-[56vh]">
+          <div className="flex flex-col items-start gap-2">
+            {!!inView.length && (
+              <button type="button" onClick={drive} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line bg-white px-3 text-[0.8125rem] font-semibold text-ink shadow-[0_2px_8px_-4px_rgba(35,34,30,.3)] hover:bg-wash" data-map-drive={inView.length}>
+                <Navigation className="h-3.5 w-3.5 text-brand-600" />Drive by {inView.length === 1 ? 'this one' : `these ${inView.length}`}
+              </button>
+            )}
+            {(finding || (on.has('new') && housesWord)) && (
+              <span className="rounded-lg bg-white/90 px-2.5 py-1 text-[0.75rem] text-muted shadow-[0_1px_4px_-2px_rgba(35,34,30,.3)]" data-map-status title={nh.detail || ''}>
+                {on.has('new') && housesWord ? housesWord : `Finding ${todo.length} ${todo.length === 1 ? 'address' : 'addresses'}…`}
+              </span>
+            )}
+          </div>
+        </SlippyMap>
+        {pick && (
+          <div className="absolute inset-x-3 bottom-3 z-[6] rounded-2xl border border-line bg-white p-4 shadow-[0_12px_32px_-16px_rgba(35,34,30,.45)] md:right-auto md:w-[24rem]" data-map-card={pick.kind}>
+            <button type="button" aria-label="Close" onClick={() => setPicked(null)} className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-wash"><X className="h-4 w-4" /></button>
+            <div className="pr-8">
+              <div className="break-words text-[1rem] font-semibold leading-snug text-ink">{pick.name}</div>
+              <div className="mt-0.5 break-words text-[0.8125rem] text-muted">
+                {pick.house
+                  ? [pick.town, `Block ${pick.house.block} Lot ${pick.house.lot}${pick.house.near ? ' · around here' : ''}`].join(' · ')
+                  : [pick.builder, pick.town].filter(Boolean).join(' · ')}
+              </div>
+            </div>
+            <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-line-2 pt-3 text-[0.875rem]">
+              <span className="inline-flex items-center gap-1.5 text-ink-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: KIND_COLOR[pick.kind] }} />{KIND_WORD[pick.kind]}{pick.date ? <span className="text-muted"> · {pick.kind === 'new' ? 'permit' : pick.kind === 'won' && !pick.estimateId && pick.key.startsWith('i') ? 'billed' : 'sent'} {dayWord(pick.date)}</span> : null}</span>
+              {!!pick.amount && <span className="tnum font-semibold text-ink">{money(pick.amount)}</span>}
+            </div>
+            {pick.house?.sqft || pick.house?.units ? <div className="mt-1 text-[0.8125rem] text-muted">{[pick.house.sqft ? `${pick.house.sqft.toLocaleString('en-US')} sq ft` : '', pick.house.units && pick.house.units > 1 ? `${pick.house.units} homes` : ''].filter(Boolean).join(' · ')}{pick.amount ? ' · the cost the builder gave the town' : ''}</div> : null}
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Button variant="outline" icon={<Navigation />} onClick={() => directions(pick)} data-map-directions>Directions</Button>
+              <Button icon={pick.kind === 'new' ? <FileText /> : undefined} onClick={() => openIt(pick)} data-map-open>{pick.kind === 'new' ? 'Start an estimate' : 'Open'}</Button>
+            </div>
+          </div>
+        )}
+      </div>
+      <Table minWidth={760}>
+        <thead>
+          <tr>
+            <Th className="xl:w-[16rem]">Town</Th>
+            <Th w="7rem" right>Ours</Th>
+            <Th w="9rem" right className="max-md:hidden">Won</Th>
+            <Th w="9rem" right className="max-md:hidden">Waiting for a yes</Th>
+            <Th w="8rem" right className="max-lg:hidden">Being built</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {reading && !sales && <GroupRow label="Reading QuickBooks…" colSpan={5} phoneSpan={2} />}
+          {towns.map((t) => (
+            <Tr key={t.key} onClick={() => { if (t.pts.length) { map.current?.fit(t.pts); setPicked(null); box.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) } }}>
+              <Td>
+                <div className="break-words text-[0.9375rem] text-ink" data-town-row={t.town}>{t.town}</div>
+                <div className="break-words text-[0.8125rem] text-muted">{[t.open ? `${t.open} waiting` : '', t.houses ? `${t.houses} being built` : '', !t.pts.length ? 'Not on the map yet' : ''].filter(Boolean).join(' · ') || (t.lost ? `${t.lost} we didn’t get` : '')}</div>
+              </Td>
+              <Td right className="tnum font-semibold text-ink"><span data-town-ours={t.won}>{t.won || ''}</span></Td>
+              <Td right className="tnum text-ink max-md:hidden">{t.wonAmt >= 1 ? money(t.wonAmt) : ''}</Td>
+              <Td right className="tnum text-ink-2 max-md:hidden">{t.open ? `${t.open} · ${money(t.openAmt)}` : ''}</Td>
+              <Td right className="tnum text-ink-2 max-lg:hidden">{t.houses || ''}</Td>
+            </Tr>
+          ))}
+          {!towns.length && !(reading && !sales) && <EmptyRow colSpan={5} phoneSpan={2} title="No town yet" sub={live ? 'Once the jobs’ addresses are found, the towns show here.' : 'Connect QuickBooks to see every job and estimate on the map.'} />}
+        </tbody>
+      </Table>
     </Page>
   )
 }

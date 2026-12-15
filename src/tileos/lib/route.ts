@@ -63,6 +63,36 @@ export async function findPlaces(addresses: string[], onFound: () => void, signa
   }
 }
 
+/** (Dec 14) many addresses at once (the Reports map: every job and estimate): Google, sixty a question, two questions
+ *  at a time — kept here like the rest, so each is asked once on this device. Google not there (the sample, no key, or
+ *  it said no): the free map, one a second, as before. `onFound` says how many more were answered */
+export async function findPlacesMany(addresses: string[], onFound: (n: number) => void, signal?: AbortSignal, near?: Pt | null): Promise<void> {
+  const todo = Array.from(new Set(addresses.filter((a) => a.trim() && placeOf(a) === undefined)))
+  if (!todo.length) return
+  const many = REAL.places?.locateMany
+  const parts: string[][] = []
+  for (let i = 0; i < todo.length; i += 60) parts.push(todo.slice(i, i + 60))
+  let next = 0
+  let failed = false
+  if (many) {
+    await Promise.all([0, 1].map(async () => {
+      while (next < parts.length && !failed) {
+        if (signal?.aborted) return
+        const part = parts[next++]
+        const r = await many(part, near).catch(() => null)
+        if (signal?.aborted) return
+        if (!r || !r.ok) { failed = true; return }
+        const c = load()
+        part.forEach((a, i) => { c[norm(a)] = r.pts[i] || { miss: Date.now() } })
+        save(c)
+        onFound(part.length)
+      }
+    }))
+  }
+  if (signal?.aborted || (many && !failed)) return
+  await findPlaces(todo.filter((a) => placeOf(a) === undefined), () => onFound(1), signal, near)
+}
+
 /** the drive between every two points — seconds and meters, by road (OSRM's public router, no key). null: it couldn't
  *  be reached (then the miles as the crow flies stand in) */
 export async function driveTable(pts: Pt[], signal?: AbortSignal): Promise<{ sec: number[][]; m: number[][] } | null> {
