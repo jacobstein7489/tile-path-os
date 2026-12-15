@@ -184,7 +184,13 @@ export const crewStart = (s: Store, jobId: string, day: string): number => {
   return last?.workers ?? 0
 }
 /** the crew list's lines, as the window and the email start them */
-export const crewLines = (s: Store, day: string) => crewsOn(s, day).map((c) => ({ jobId: c.jobId, crew: c.crew as PersonKey, workers: crewStart(s, c.jobId, day), note: '', why: undefined as string | undefined }))
+export const crewLines = (s: Store, day: string) => {
+  /* (Dec 15) sent already for that day: it opens as it was sent (a project he added, his notes, why nobody's there),
+     with any project in progress since then after it */
+  const kept = (s.rules.crewSent?.[day]?.rows || []).filter((r) => s.jobs[r.jobId])
+  const was = kept.map((r) => ({ jobId: r.jobId, crew: r.crew as PersonKey, workers: r.workers, note: r.note || '', why: r.why as string | undefined }))
+  return [...was, ...crewsOn(s, day).filter((c) => !kept.some((r) => r.jobId === c.jobId)).map((c) => ({ jobId: c.jobId, crew: c.crew as PersonKey, workers: crewStart(s, c.jobId, day), note: '', why: undefined as string | undefined }))]
+}
 export const crewsToday = (s: Store) => workingOn(s, TODAY_ISO)
 /** in for that day: every project on it has its people — sent the night before, or that morning */
 export const crewSentFor = (s: Store, day: string) => { const l = crewsOn(s, day); return l.length > 0 && l.every((c) => { const j = s.jobs[c.jobId]; return j?.onSite?.day === day || j?.crewPlan?.day === day }) }

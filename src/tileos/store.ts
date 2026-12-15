@@ -76,6 +76,9 @@ export interface Rules {
   autoWho?: Record<string, PersonKey>
   /** the crew list, emailed when it's sent: to these people (none set: everyone on the team but estimating), or off */
   crewMail?: { off?: boolean; to?: PersonKey[]; /** (Dec 8) more addresses — anyone's, not only the team's */ extra?: string[] }
+  /** (Dec 15) each day's crew list as it was sent (the last two weeks): that morning's email is the same, word for word,
+   *  and Schedule → Crews shows it */
+  crewSent?: Record<string, import('./lib/crewmail').CrewSent>
   /** (Dec 8) the standard saddles were put on the items (once: taken off after, they stay off) */
   saddlesIn?: boolean
   /** who does each estimate step by default — new estimates start with these people */

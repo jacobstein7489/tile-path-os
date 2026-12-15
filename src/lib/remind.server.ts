@@ -17,7 +17,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { newVapidKeys, sendPush, type VapidKeys, type PushTarget } from "./webpush";
 import { mailConfigured, send } from "./mail.server";
-import { crewMailCompose, faceColors, type CrewLine } from "@/tileos/lib/crewmail";
+import { crewMailCompose, faceColors, morningCrew, type CrewLine, type CrewSent } from "@/tileos/lib/crewmail";
 import { PEOPLE } from "@/tileos/data/model";
 
 const db = () => supabaseAdmin as any;
@@ -320,7 +320,7 @@ const touchedOn = (t: Task, person: string, day: string) => (t.log || []).some((
 
 /* ---------------- the crew list: at its time, to whoever sends it ---------------- */
 type CrewJob = { stage?: string; hold?: unknown; kind?: string; onSite?: { day?: string }; crewPlan?: { day?: string } };
-export type CrewRules = { crewAt?: number; autoOff?: string[]; autoWho?: Record<string, string>; /** (Dec 4) work days late before the admin checks in */ checkInDays?: number };
+export type CrewRules = { crewAt?: number; autoOff?: string[]; autoWho?: Record<string, string>; /** (Dec 4) work days late before the admin checks in */ checkInDays?: number; /** (Dec 15) each day's crew list as it was sent */ crewSent?: Record<string, CrewSent> };
 const DAY_NAME = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 /** the next work day after this one (Friday, Saturday, Sunday: Monday) */
 const nextWorkDay = (iso: string) => { let d = addDays(iso, 1); while (dow(d) === 0 || dow(d) === 6) d = addDays(d, 1); return d; };
@@ -366,20 +366,30 @@ export async function crewMorningMail(tz = "America/New_York"): Promise<{ sent: 
   const rules: any = await rulesNow().catch(() => ({}));
   if ((rules.autoOff || []).includes("crew-morning") || rules.crewMail?.off) return { sent: false, why: "turned off" };
   const rows = await records(["jobs", "team", "punch"]);
-  const jobs: Record<string, any> = Object.fromEntries(rows.filter((r) => r.collection === "jobs").map((r) => [r.id, r.data]));
+  let jobs: Record<string, any> = Object.fromEntries(rows.filter((r) => r.collection === "jobs").map((r) => [r.id, r.data]));
   const team: TeamRec[] = rows.filter((r) => r.collection === "team").map((r) => ({ ...(r.data as Omit<TeamRec, "key">), key: String(r.data?.key || r.id) }));
-  const punch = rows.filter((r) => r.collection === "punch").map((r) => r.data);
-  /* today's list sent this morning: everyone has it already */
-  const live = Object.entries(jobs).filter(([, j]) => j && j.stage === "installation" && !j.hold && j.kind !== "repair");
-  if (live.some(([, j]) => j.onSite?.day === now.day)) return { sent: false, why: "today’s went out this morning" };
-  /* the evening's list for today: each project in progress with its people — the same lines the email had then */
-  const lines: CrewLine[] = [];
+  let punch: any[] = rows.filter((r) => r.collection === "punch").map((r) => r.data);
+  let lines: CrewLine[] = [];
   let by = "";
-  for (const [id, j] of live) {
-    const at: Plan | null = j.crewPlan?.day === now.day ? j.crewPlan : null;
-    if (!at) continue;
-    lines.push({ jobId: id, crew: String(at.crew || ""), workers: Number(at.workers) || 0, note: "" });
-    by = by || String(at.by || "");
+  /* (Dec 15) the list as it was sent for today, kept then: the same lines, in the same order, with his notes, and the
+     same touch-ups and holds around them — word for word what went out the evening before */
+  const kept = morningCrew(rules.crewSent, now.day);
+  if (kept === "sentThisMorning") return { sent: false, why: "today’s went out this morning" };
+  if (kept) {
+    lines = kept.rows.map((r) => ({ jobId: String(r.jobId), crew: String(r.crew || ""), workers: Number(r.workers) || 0, note: String(r.note || "") }));
+    jobs = kept.jobs || {};
+    punch = Array.isArray(kept.punch) ? kept.punch : [];
+    by = String(kept.by || "");
+  } else {
+    /* a list sent before they were kept: rebuilt from each project's plan for today — every project that was on it (one
+       he added too, whatever it's at) */
+    if (Object.values(jobs).some((j: any) => j?.onSite?.day === now.day)) return { sent: false, why: "today’s went out this morning" };
+    for (const [id, j] of Object.entries(jobs)) {
+      const at: Plan | null = j?.crewPlan?.day === now.day ? j.crewPlan : null;
+      if (!at) continue;
+      lines.push({ jobId: id, crew: String(at.crew || ""), workers: Number(at.workers) || 0, note: "" });
+      by = by || String(at.by || "");
+    }
   }
   if (!lines.length) return { sent: false, why: "no list for today" };
   /* a person's name, the way the app says it: from the team (the real people), else the built-in name */

@@ -4,6 +4,7 @@
  *     booked is there too, under its installer, from where its days left off.
  *   Month: the whole month, Sunday to Saturday (like Google Calendar), with the same bars as the week (Dec 7): what's
  *     booked, waiting for his OK, planned, and a job being worked on with no days booked, from where its days left off.
+ *   Crews (Dec 15): the crew list that was sent — today's and the next work day's, the same as its email.
  *   Beside it, the projects ready to book — one line each; tap one to pick the installer.
  * One installer is one name: the same man twice on the team ("Leo", and "LEO" from a vendor list) is one row, one
  * color. On a phone the same week and month; what's ready to book is its own tab. */
@@ -21,8 +22,9 @@ import { addDays } from './schedule'
 import { TODAY, MONDAY, addDays as addDaysT, isoFromLabel } from '@/tileos/lib/today'
 import { isOff } from './active'
 import { usePhone } from '@/tileos/lib/phone'
+import { CrewsView } from './crewsview'
 
-type View = 'week' | '2weeks' | 'month'
+type View = 'week' | '2weeks' | 'month' | 'crews'
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', o)
 const dow = (iso: string) => new Date(iso + 'T12:00:00').getDay()
 /** Saturday or Sunday — shaded a little on the calendar */
@@ -141,7 +143,7 @@ const sub = (it: Item) => (it.hold ? `On hold · ${it.hold}` : it.kind === 'tobo
 type Focus = 'all' | 'working' | 'free' | 'tobook' | 'hold'
 export function GamePlanPage() {
   const s = useStore()
-  const [viewRaw, setViewRaw] = React.useState<View>(() => { try { const v = localStorage.getItem('gp-view') as View; return v === 'month' ? 'month' : 'week' } catch { return 'week' } })
+  const [viewRaw, setViewRaw] = React.useState<View>(() => { try { const v = localStorage.getItem('gp-view') as View; return v === 'month' || v === 'crews' ? v : 'week' } catch { return 'week' } })
   const [anchor, setAnchor] = React.useState(TODAY)
   /* a phone: Week · Month · To book — the list of what's ready to book is its own tab there */
   const phone = usePhone()
@@ -164,7 +166,7 @@ export function GamePlanPage() {
   const clashes = crews.filter((c) => lanesOf(items.filter((b) => b.crew === c && b.end >= TODAY && b.kind !== 'ongoing')).length > 1)
   const days = view === 'month' ? [] : Array.from({ length: 7 }, (_, i) => addDays(sundayOf(anchor), i))
   /* (Dec 7) Today only when what's showing isn't today's week or month (pressed there, it did nothing) */
-  const showsToday = view === 'month' ? anchor.slice(0, 7) === TODAY.slice(0, 7) : days.includes(TODAY)
+  const showsToday = view === 'crews' || (view === 'month' ? anchor.slice(0, 7) === TODAY.slice(0, 7) : days.includes(TODAY))
   const range = view === 'month' ? fmt(anchor.slice(0, 7) + '-01', { month: 'long', year: 'numeric' }) : `${fmt(days[0], { month: 'short', day: 'numeric' })} – ${fmt(days[days.length - 1], { month: days[0].slice(5, 7) === days[days.length - 1].slice(5, 7) ? undefined : 'short', day: 'numeric' })}`
   return (
     <Page
@@ -172,7 +174,8 @@ export function GamePlanPage() {
       bare
       actions={
         <div className="flex w-full flex-wrap items-center gap-2" data-sched-bar>
-          <div className="flex items-center rounded-[0.625rem] border border-line bg-white">
+          {/* (Dec 15) Crews: the list that was sent — today's and the next work day's (no weeks to go through) */}
+          <div className={cn('flex items-center rounded-[0.625rem] border border-line bg-white', view === 'crews' && 'hidden')}>
             <button aria-label="Back" onClick={() => shift(-1)} className="inline-flex h-9 w-9 items-center justify-center rounded-l-[0.625rem] text-ink-2 hover:bg-wash max-md:h-11 max-md:w-11"><ChevronLeft className="h-4 w-4" /></button>
             <span className="inline-flex h-9 min-w-[8.5rem] items-center justify-center border-x border-line px-3 text-[0.875rem] font-semibold text-ink max-md:h-11">{range}</span>
             <button aria-label="Forward" onClick={() => shift(1)} className="inline-flex h-9 w-9 items-center justify-center rounded-r-[0.625rem] text-ink-2 hover:bg-wash max-md:h-11 max-md:w-11"><ChevronRight className="h-4 w-4" /></button>
@@ -181,8 +184,8 @@ export function GamePlanPage() {
           <span className="contents" data-sched-view>
           {phone
             /* a phone: Week · Month · To book as one control, the width of the screen */
-            ? <Segmented value={booking ? 'book' : view} onChange={(k) => { if (k === 'book') setBooking(true); else { setBooking(false); setView(k as View) } }} className="h-11 w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:whitespace-nowrap" items={[{ key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }, { key: 'book', label: <span className="inline-flex items-center gap-1.5">To book{toBook > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[0.6875rem] font-bold leading-4 text-white tnum">{toBook}</span>}</span> }]} />
-            : <Segmented value={view} onChange={setView} className="ml-auto h-9 [&>button]:whitespace-nowrap" items={[{ key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }]} />}
+            ? <Segmented value={booking ? 'book' : view} onChange={(k) => { if (k === 'book') setBooking(true); else { setBooking(false); setView(k as View) } }} className="h-11 w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:whitespace-nowrap" items={[{ key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }, { key: 'crews', label: 'Crews' }, { key: 'book', label: <span className="inline-flex items-center gap-1.5">To book{toBook > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[0.6875rem] font-bold leading-4 text-white tnum">{toBook}</span>}</span> }]} />
+            : <Segmented value={view} onChange={setView} className="ml-auto h-9 [&>button]:whitespace-nowrap" items={[{ key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }, { key: 'crews', label: 'Crews' }]} />}
           </span>
         </div>
       }
@@ -191,8 +194,10 @@ export function GamePlanPage() {
       <div ref={fill} className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-stretch">
         {/* (Dec 8, 18:30) white, like Today's boxes — not one more beige */}
         <section className={cn('flex min-w-0 flex-col overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-pure shadow-card', booking && 'max-md:hidden')}>
-          {clashes.length > 0 && <div className="flex items-center gap-1.5 border-b border-line-2 px-5 py-2 text-[0.8125rem] font-medium text-bad-600 max-sm:px-3"><TriangleAlert className="h-3.5 w-3.5" />{clashes.map((c) => PEOPLE[c].short).join(', ')} booked in two places</div>}
-          {view === 'month'
+          {clashes.length > 0 && view !== 'crews' && <div className="flex items-center gap-1.5 border-b border-line-2 px-5 py-2 text-[0.8125rem] font-medium text-bad-600 max-sm:px-3"><TriangleAlert className="h-3.5 w-3.5" />{clashes.map((c) => PEOPLE[c].short).join(', ')} booked in two places</div>}
+          {view === 'crews'
+            ? <CrewsView />
+            : view === 'month'
             ? <MonthGrid anchor={anchor} items={items} clashes={clashes} />
             : <div className="flex min-h-0 flex-1 flex-col"><CrewRows days={days} items={items} crews={crews} clashes={clashes} /></div>}
         </section>

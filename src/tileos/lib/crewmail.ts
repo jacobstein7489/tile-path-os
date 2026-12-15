@@ -5,9 +5,59 @@
  * there, Touch-ups still open, On hold) with how many, and one line a project — the installer's circle in his own
  * colors, the project in bold, who and where under it, how many people on the right. */
 
-export type CrewLine = { jobId: string; crew: string; workers: number; note: string }
-type JobLite = { name?: string; address?: string; stage?: string; hold?: { shortage?: unknown; reason?: string; since?: string; until?: string } | null | false }
-type PunchLite = { jobId: string; text: string; status: string; owner?: string }
+export type CrewLine = { jobId: string; crew: string; workers: number; note: string; /** (Dec 15) nobody there: why (kept with the list, so changing it starts from it) */ why?: string }
+export type JobLite = { name?: string; address?: string; stage?: string; hold?: { shortage?: unknown; reason?: string; since?: string; until?: string } | null | false | true }
+export type PunchLite = { jobId: string; text: string; status: string; owner?: string }
+
+/** (Dec 15, Jacob: "Yakov sent out a list yesterday… the email at 7 a.m. had different things") The crew list sent for a
+ *  day, kept as it went out: its lines in order (the notes too), and what the email showed around them — the projects'
+ *  names and places, the touch-ups still open, what's on hold, as they were then. That morning's email is this, word
+ *  for word (it used to be rebuilt from the projects that morning: a project he'd added, his notes, a project he took
+ *  off when he sent it again — those came out different). The app shows it too (Schedule → Crews). Sent again for the
+ *  same day: this one replaces it */
+export type CrewSent = {
+  day: string
+  /** the day and the time it was sent ("2026-12-14", "6:12 PM") */
+  on: string
+  time: string
+  /** who sent it, and their name then */
+  by: string
+  byName?: string
+  rows: CrewLine[]
+  jobs: Record<string, JobLite>
+  punch: PunchLite[]
+}
+const liteJob = (j: JobLite): JobLite => {
+  const h = j.hold
+  const hold = h && typeof h === 'object' ? { ...(h.shortage ? { shortage: true } : {}), ...(h.reason ? { reason: String(h.reason) } : {}), ...(h.since ? { since: String(h.since) } : {}), ...(h.until ? { until: String(h.until) } : {}) } : h ? true : undefined
+  return { ...(j.name ? { name: j.name } : {}), ...(j.address ? { address: j.address } : {}), ...(j.stage ? { stage: j.stage } : {}), ...(hold ? { hold } : {}) }
+}
+/** what the email needs around its lines, out of every project: the lines' own, the touch-ups still open, what's on hold */
+export function crewSnap(jobs: Record<string, JobLite | undefined>, punch: PunchLite[], rows: CrewLine[]): { jobs: Record<string, JobLite>; punch: PunchLite[] } {
+  const keep: Record<string, JobLite> = {}
+  const open = punch.filter((p) => p.status !== 'verified')
+  rows.forEach((r) => { const j = jobs[r.jobId]; if (j) keep[r.jobId] = liteJob(j) })
+  Object.entries(jobs).forEach(([id, j]) => {
+    if (!j) return
+    if ((j.stage === 'punch' && !j.hold && open.some((p) => p.jobId === id)) || (j.hold && !['complete', 'closeout'].includes(j.stage || ''))) keep[id] = liteJob(j)
+  })
+  return { jobs: keep, punch: open.filter((p) => keep[p.jobId]).map((p) => ({ jobId: p.jobId, text: p.text, status: p.status, ...(p.owner ? { owner: p.owner } : {}) })) }
+}
+/** the lists kept: the last two weeks' (older ones go) */
+export function keepSent(all: Record<string, CrewSent> | undefined, x: CrewSent, today: string): Record<string, CrewSent> {
+  const from = new Date(today + 'T12:00:00Z')
+  from.setUTCDate(from.getUTCDate() - 14)
+  const cut = from.toISOString().slice(0, 10)
+  const list: [string, CrewSent][] = [...Object.entries(all || {}).filter(([d]) => d >= cut && d !== x.day), [x.day, x]]
+  return Object.fromEntries(list.sort((a, b) => a[0].localeCompare(b[0])))
+}
+/** that morning's email: the list sent for that day the evening before, as it went out. Sent that same morning:
+ *  everyone has it already. None kept (a list sent before Dec 15): null — the server rebuilds it the old way */
+export function morningCrew(sent: Record<string, CrewSent> | undefined, day: string): CrewSent | 'sentThisMorning' | null {
+  const x = sent?.[day]
+  if (!x || !Array.isArray(x.rows) || !x.rows.length) return null
+  return x.on === day ? 'sentThisMorning' : x
+}
 /** a person's circle: their initials and their two colors (as in the app) */
 export type MailFace = { initials: string; bg: string; fg: string }
 export type CrewMailData = {
@@ -46,7 +96,7 @@ const initialsOf = (name: string) => name.replace(/[^A-Za-z ]/g, ' ').split(/\s+
 /** "Crews for Tue, Nov 24": each project with its crew (the crew's circle, who and where, how many), who's nowhere that
  *  day, the touch-ups still open and what's on hold. That morning's (morning: true): "Crews today · …", and it says it's
  *  last night's list */
-export function crewMailCompose(d: CrewMailData, rows: CrewLine[], day: string, o: { morning?: boolean } = {}): { subject: string; html: string; text: string } {
+export function crewMailCompose(d: CrewMailData, rows: CrewLine[], day: string, o: { morning?: boolean; /** (Dec 15) in the app (Schedule → Crews): the white sheet alone — no logo, no page around it */ inApp?: boolean } = {}): { subject: string; html: string; text: string } {
   const on = rows.filter((r) => r.workers > 0)
   const off = rows.filter((r) => !(r.workers > 0))
   const people = on.reduce((n, r) => n + r.workers, 0)
@@ -64,7 +114,7 @@ export function crewMailCompose(d: CrewMailData, rows: CrewLine[], day: string, 
   const jobs = Object.entries(d.jobs).filter((x): x is [string, JobLite] => !!x[1])
   const tu = jobs.filter(([, j]) => j.stage === 'punch' && !j.hold).map(([id, j]) => ({ j, open: d.punch.filter((p) => p.jobId === id && p.status !== 'verified') })).filter((x) => x.open.length).sort((a, b) => (a.j.name || '').localeCompare(b.j.name || ''))
   const held = jobs.map(([, j]) => j).filter((j) => j.hold && !['complete', 'closeout'].includes(j.stage || '')).sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-  const whyHeld = (j: JobLite) => { const h = j.hold || undefined; return [h?.shortage ? 'Waiting for the tile' : h?.reason || 'On hold', h?.since ? `since ${h.since}` : '', h?.until ? `until ${h.until}` : ''].filter(Boolean).join(' · ') }
+  const whyHeld = (j: JobLite) => { const h = j.hold && typeof j.hold === 'object' ? j.hold : undefined; return [h?.shortage ? 'Waiting for the tile' : h?.reason || 'On hold', h?.since ? `since ${h.since}` : '', h?.until ? `until ${h.until}` : ''].filter(Boolean).join(' · ') }
   const sum = [`${on.length} ${on.length === 1 ? 'job' : 'jobs'}`, `${people} ${people === 1 ? 'person' : 'people'}`, tu.length ? `${tu.length} with touch-ups` : '', held.length ? `${held.length} on hold` : '', `from ${d.by}`].filter(Boolean).join(' · ')
   const title = o.morning ? `Where the crews are today, ${dayWords}` : `Where the crews are ${dayWords}`
   const again = o.morning ? 'Last night’s list, again this morning.' : ''
@@ -93,6 +143,13 @@ export function crewMailCompose(d: CrewMailData, rows: CrewLine[], day: string, 
     return line({ who: owner, title: j.name || 'A project', under: open.map((p) => `• ${p.text}${p.status === 'verify' ? ' (fixed, to check)' : ''}${p.owner ? ` · ${d.shortOf(p.owner) || ''}` : ''}`), right: `${open.length} to fix`, first: i === 0 })
   }).join('\n') : ''
   const heldHtml = held.length ? band('On hold', held.length) + held.map((j, i) => line({ title: j.name || 'A project', under: [whyHeld(j)], right: 'On hold', rightColor: C.warn, first: i === 0 })).join('\n') : ''
+  const sheet = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse">
+${onSite}
+${nobody}
+${tuHtml}
+${heldHtml}
+</table>`
+  if (o.inApp) return { subject, html: `<div style="font:15px/1.5 ${FONT};color:${C.ink}">${sheet}</div>`, text: '' }
   const html = `<div style="background:${C.canvas};padding:24px 12px;font:15px/1.5 ${FONT};color:${C.ink}">
 <div style="max-width:640px;margin:0 auto">
 <img src="${d.site}/logo-email.png" width="120" alt="Cobblestone Tile Installation" style="display:block;width:120px;height:auto;border:0;margin:0 0 16px 4px">
@@ -101,12 +158,7 @@ export function crewMailCompose(d: CrewMailData, rows: CrewLine[], day: string, 
 <div style="font:700 20px/26px ${FONT};letter-spacing:-0.01em;color:${C.ink}">${esc(title)}</div>
 <div style="margin-top:4px;font:14px/20px ${FONT};color:${C.muted}">${esc(sum)}</div>${again ? `\n<div style="margin-top:2px;font:13px/18px ${FONT};color:${C.faint}">${esc(again)}</div>` : ''}
 </div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse">
-${onSite}
-${nobody}
-${tuHtml}
-${heldHtml}
-</table>
+${sheet}
 </div>
 <p style="margin:14px 4px 0;font:12px/16px ${FONT};color:${C.faint}">Cobblestone Tile Installation</p>
 </div>

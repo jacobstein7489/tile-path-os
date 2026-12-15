@@ -19,6 +19,7 @@ import { mailLive, emailIPO, emailCrewList } from './mailout'
 import { showPop } from '@/tileos/lib/pop'
 import { qbLive, pushEstimate } from './qbsync'
 import { shiftText, labelFromIso, workday, addDays, dayShort, TODAY } from '@/tileos/lib/today'
+import { crewSnap, keepSent } from '@/tileos/lib/crewmail'
 
 const S = () => useStore.getState()
 const me = () => meOf(S().role)
@@ -559,6 +560,17 @@ export function sendCrewReport(taskId: string | undefined, rows0: { jobId: strin
       const who = PEOPLE[r.crew]?.name || 'the crew'
       addHist(s, r.jobId, { who: me(), kind: 'field', title: ahead ? (r.workers ? `Crew for ${dayShort(day)} · ${who}, ${r.workers} ${r.workers === 1 ? 'person' : 'people'}` : `Crew for ${dayShort(day)} · nobody there`) : r.workers ? `Crew report · ${who}, ${r.workers} ${r.workers === 1 ? 'person' : 'people'} on site` : 'Crew report · nobody on site today', detail: r.note || undefined })
     })
+    /* (Dec 15) sent again for the same day: a project taken off this time is off that day's list (it stayed on before,
+       and came back in that morning's email) */
+    Object.values(s.jobs).forEach((j) => {
+      if (rows.some((r) => r.jobId === j.id)) return
+      if (ahead && j.crewPlan?.day === day) delete j.crewPlan
+      if (!ahead && j.onSite?.day === day) delete j.onSite
+    })
+    /* (Dec 15) the list as it goes out, kept: that morning's email is this, word for word — and Schedule → Crews shows it */
+    const lines = rows.map((r) => ({ jobId: r.jobId, crew: r.crew, workers: r.workers, note: r.note || '', ...(r.why ? { why: r.why } : {}) }))
+    const snap = crewSnap(s.jobs, s.punch, lines)
+    s.rules.crewSent = keepSent(s.rules.crewSent, { day, on: TODAY, time: clockNow(), by: me(), byName: PEOPLE[me()]?.name, rows: lines, ...snap }, TODAY)
     const on = rows.filter((r) => r.workers > 0)
     s.notices.unshift({ id: 'cr' + Date.now(), text: `Crews ${when}, from ${PEOPLE[me()].short}: ${on.map((r) => `${s.jobs[r.jobId]?.name} ${r.workers}`).join(' · ') || 'nobody on site'} · ${people} people`, when: 'Just now', kind: 'field', unread: true, by: me() })
     const t = taskId ? s.tasks.find((x) => x.id === taskId) : s.tasks.find((x) => x.action?.kind === 'crewreport' && x.state === 'now')
