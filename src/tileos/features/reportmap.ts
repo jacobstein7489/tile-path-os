@@ -8,6 +8,7 @@ import type { Store } from '@/tileos/store'
 import { placeOf, miles, type Pt } from '@/tileos/lib/route'
 import { townKey, houseAddress, type NjHouse } from '@/lib/njhouses'
 import { bidsOf, placesOf, type Sales, type Standing } from './reportsales'
+import { getLocal, putLocal } from '@/tileos/lib/localdb'
 
 export type SpotKind = Standing | 'new'
 /** one place on the map */
@@ -138,12 +139,24 @@ export function middleOf(pts: Pt[]): Pt | null {
 /* ================= new houses being built: the state's list, kept a day on this device ================= */
 type HousesState = { houses: NjHouse[]; towns: string[]; at?: number; reading: boolean; why?: string; detail?: string; found?: number; missed?: string }
 const HKEY = 'tileos-newhouses'
-const keptHouses = (): Partial<HousesState> => { try { const v = JSON.parse(localStorage.getItem(HKEY) || 'null'); return v && Array.isArray(v.houses) ? v : {} } catch { return {} } }
-export const useNewHouses = create<HousesState>(() => ({ houses: [], towns: [], reading: false, ...(typeof localStorage !== 'undefined' ? keptHouses() : {}) }))
+export const useNewHouses = create<HousesState>(() => ({ houses: [], towns: [], reading: false }))
+let loadingH: Promise<void> | null = null
+/** what was read last, from this device — once */
+export function loadNewHouses(): Promise<void> {
+  return (loadingH ||= (async () => {
+    try {
+      const v = await getLocal<Partial<HousesState>>(HKEY)
+      if (v && Array.isArray(v.houses) && !useNewHouses.getState().at) useNewHouses.setState(v)
+    } catch { /* fine: read again */ }
+    try { localStorage.removeItem(HKEY) } catch { /* fine */ }
+  })())
+}
+/* asked for other towns while reading: read for those once it's done */
+let next: string[] | null = null
 /** read the state's list for these towns (a day old, or other towns: read again) */
 export async function readNewHouses(towns: string[], force = false): Promise<void> {
   const st = useNewHouses.getState()
-  if (st.reading) return
+  if (st.reading) { next = towns; return }
   const same = towns.length === st.towns.length && towns.every((t) => st.towns.includes(t))
   if (!force && same && st.at && Date.now() - st.at < 24 * 3600_000) return
   const read = REAL.newHouses
@@ -151,13 +164,14 @@ export async function readNewHouses(towns: string[], force = false): Promise<voi
   useNewHouses.setState({ reading: true, why: undefined, detail: undefined })
   try {
     const r = await read(towns)
-    if (!r.ok) { useNewHouses.setState({ reading: false, why: r.why, detail: r.detail }); return }
-    const next = { houses: r.houses, towns, at: Date.now(), found: r.found, missed: r.missed }
-    useNewHouses.setState({ ...next, reading: false })
-    try { localStorage.setItem(HKEY, JSON.stringify(next)) } catch { /* too big to keep: read again next time */ }
+    if (!r.ok) { next = null; useNewHouses.setState({ reading: false, why: r.why, detail: r.detail }); return }
+    const got = { houses: r.houses, towns, at: Date.now(), found: r.found, missed: r.missed }
+    useNewHouses.setState({ ...got, reading: false })
+    void putLocal(HKEY, got).catch(() => { /* not kept: read again next time */ })
   } catch {
     useNewHouses.setState({ reading: false, why: 'offline' })
   }
+  if (next) { const t = next; next = null; await readNewHouses(t) }
 }
 /** new houses as places on the map: only the ones near where we work (40 miles — a town of the same name elsewhere
  *  stays off) */

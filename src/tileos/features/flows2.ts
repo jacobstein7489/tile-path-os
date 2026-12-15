@@ -19,7 +19,7 @@ import { mailLive, emailIPO, emailCrewList } from './mailout'
 import { showPop } from '@/tileos/lib/pop'
 import { qbLive, pushEstimate } from './qbsync'
 import { shiftText, labelFromIso, workday, addDays, dayShort, TODAY } from '@/tileos/lib/today'
-import { crewSnap, keepSent } from '@/tileos/lib/crewmail'
+import { crewSnap, slimSent } from '@/tileos/lib/crewmail'
 
 const S = () => useStore.getState()
 const me = () => meOf(S().role)
@@ -567,10 +567,11 @@ export function sendCrewReport(taskId: string | undefined, rows0: { jobId: strin
       if (ahead && j.crewPlan?.day === day) delete j.crewPlan
       if (!ahead && j.onSite?.day === day) delete j.onSite
     })
-    /* (Dec 15) the list as it goes out, kept: that morning's email is this, word for word — and Schedule → Crews shows it */
+    /* (Dec 15) the list as it goes out, kept — each day its own, for good: that morning's email is this, word for word,
+       and the Schedule shows it, day by day */
     const lines = rows.map((r) => ({ jobId: r.jobId, crew: r.crew, workers: r.workers, note: r.note || '', ...(r.why ? { why: r.why } : {}) }))
     const snap = crewSnap(s.jobs, s.punch, lines)
-    s.rules.crewSent = keepSent(s.rules.crewSent, { day, on: TODAY, time: clockNow(), by: me(), byName: PEOPLE[me()]?.name, rows: lines, ...snap }, TODAY)
+    keepCrewDay(s, { day, on: TODAY, time: clockNow(), by: me(), byName: PEOPLE[me()]?.name, rows: lines, ...snap })
     const on = rows.filter((r) => r.workers > 0)
     s.notices.unshift({ id: 'cr' + Date.now(), text: `Crews ${when}, from ${PEOPLE[me()].short}: ${on.map((r) => `${s.jobs[r.jobId]?.name} ${r.workers}`).join(' · ') || 'nobody on site'} · ${people} people`, when: 'Just now', kind: 'field', unread: true, by: me() })
     const t = taskId ? s.tasks.find((x) => x.id === taskId) : s.tasks.find((x) => x.action?.kind === 'crewreport' && x.state === 'now')
@@ -605,6 +606,33 @@ export function sendCrewReport(taskId: string | undefined, rows0: { jobId: strin
       else showPop({ title: 'Sent. The email didn’t go out', sub: `${r.why}.`, tone: 'warn' })
     })
   }
+}
+
+/** (Dec 15) a day's crew list kept: its own record (the first day's lists, kept in the settings, moved over); the days
+ *  gone by keep just their lines */
+function keepCrewDay(s: Store, x: import('@/tileos/lib/crewmail').CrewSent) {
+  const days = (s.crewDays ||= {})
+  const old = s.rules.crewSent
+  if (old) { Object.entries(old).forEach(([d, v]) => { if (!days[d]) days[d] = v }); delete s.rules.crewSent }
+  days[x.day] = x
+  Object.keys(days).forEach((d) => { if (d < TODAY && days[d].punch?.length) days[d] = slimSent(days[d]) })
+}
+/** (Dec 15, Jacob: "what if I want to modify it?") a day gone by, fixed: who was where, how many — the record only
+ *  (nothing is emailed, no project's crew changes) */
+export function fixCrewDay(day: string, rows: { jobId: string; crew: string; workers: number; note?: string; why?: string; name?: string }[], sent?: { by?: string; on?: string; time?: string }) {
+  S().commit((s) => {
+    const was = s.crewDays?.[day] || s.rules.crewSent?.[day]
+    const lines = rows.map((r) => ({ jobId: r.jobId, crew: r.crew, workers: r.workers, note: r.note || '', ...(r.why ? { why: r.why } : {}), ...(r.name ? { name: r.name } : {}) }))
+    const names = Object.fromEntries(lines.map((r) => [r.jobId, s.jobs[r.jobId]]).filter((e) => !!e[1]).map(([id, j]: any) => [id, { name: j.name, ...(j.address ? { address: j.address } : {}), ...(j.stage ? { stage: j.stage } : {}) }]))
+    /* who sent it and when stays (one sent before the lists were kept: as its history says); nothing sent: added */
+    const base = was || (sent?.by ? { day, on: sent.on || day, time: sent.time || '', by: sent.by, byName: PEOPLE[sent.by as PersonKey]?.name } : { day, on: TODAY, time: clockNow(), by: me(), byName: PEOPLE[me()]?.name, added: true })
+    keepCrewDay(s, { ...base, day, rows: lines, jobs: { ...(was?.jobs || {}), ...names }, punch: was?.punch || [], fixed: { by: me(), on: TODAY, time: clockNow() } })
+    lines.forEach((r) => {
+      const before = was?.rows.find((x) => x.jobId === r.jobId)
+      if (before && before.workers === r.workers && before.crew === r.crew) return
+      addHist(s, r.jobId, { who: me(), kind: 'field', title: `Crew for ${dayShort(day)} fixed · ${PEOPLE[r.crew as PersonKey]?.name || 'the crew'}, ${r.workers} ${r.workers === 1 ? 'person' : 'people'}`, ...(before ? { from: `${before.workers}` } : {}) })
+    })
+  }, `Crews for ${dayShort(day)} fixed`, { sub: 'Only the record. Nothing was emailed.' })
 }
 
 export function estFollowUp(estId: string, o: { how: string; outcome: string; next: string }) {

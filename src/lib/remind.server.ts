@@ -365,7 +365,9 @@ export async function crewMorningMail(tz = "America/New_York"): Promise<{ sent: 
   if (was) return { sent: false, why: "already sent" };
   const rules: any = await rulesNow().catch(() => ({}));
   if ((rules.autoOff || []).includes("crew-morning") || rules.crewMail?.off) return { sent: false, why: "turned off" };
-  const rows = await records(["jobs", "team", "punch"]);
+  const rows = await records(["jobs", "team", "punch", "crewDays"]);
+  /* (Dec 15) each day's list, kept as it was sent (the first day's: in the settings) */
+  const days: Record<string, CrewSent> = { ...(rules.crewSent || {}), ...Object.fromEntries(rows.filter((r) => r.collection === "crewDays").map((r) => [r.id, r.data as CrewSent])) };
   let jobs: Record<string, any> = Object.fromEntries(rows.filter((r) => r.collection === "jobs").map((r) => [r.id, r.data]));
   const team: TeamRec[] = rows.filter((r) => r.collection === "team").map((r) => ({ ...(r.data as Omit<TeamRec, "key">), key: String(r.data?.key || r.id) }));
   let punch: any[] = rows.filter((r) => r.collection === "punch").map((r) => r.data);
@@ -373,7 +375,7 @@ export async function crewMorningMail(tz = "America/New_York"): Promise<{ sent: 
   let by = "";
   /* (Dec 15) the list as it was sent for today, kept then: the same lines, in the same order, with his notes, and the
      same touch-ups and holds around them — word for word what went out the evening before */
-  const kept = morningCrew(rules.crewSent, now.day);
+  const kept = morningCrew(days, now.day);
   if (kept === "sentThisMorning") return { sent: false, why: "today’s went out this morning" };
   if (kept) {
     lines = kept.rows.map((r) => ({ jobId: String(r.jobId), crew: String(r.crew || ""), workers: Number(r.workers) || 0, note: String(r.note || "") }));

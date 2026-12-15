@@ -8,6 +8,7 @@ import { REAL, wantsSampleLook } from './lib/save'
 import { useStore } from './store'
 import { windowsOver, dockBusy } from '@/tileos/lib/dock'
 import { startCloud, startSample, stopCloud, hasCopy, isOffline, allSaved, settle, type CloudProblem } from './lib/cloud'
+import { delLocal } from './lib/localdb'
 import { keepAppOnDevice, tidyFreshUrl, lockZoom, watchForNewVersion, onBeforeMove } from './lib/device'
 import { useReading } from './lib/reading'
 import { qbArrived } from './features/qbsync'
@@ -153,6 +154,9 @@ export default function Boot() {
     started.current = null
     hold.current = null
     try { localStorage.removeItem(IDLE_KEY); sessionStorage.removeItem('tileos-sample-look') } catch { /* fine */ }
+    /* (Dec 15) what was read from QuickBooks (Profit, the win rate, Leads): not left on this device for whoever signs in
+       next — read again at the next sign-in */
+    await Promise.race([Promise.all(['tileos-books', 'tileos-sales', 'tileos-newhouses'].map((k) => delLocal(k).catch(() => undefined))), new Promise((r) => setTimeout(r, 800))])
     await supabase.auth.signOut()
     location.hash = ''
     location.reload()

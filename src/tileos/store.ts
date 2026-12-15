@@ -27,7 +27,7 @@ import type { StepDef, StepRec } from '@/tileos/features/steps'
 import type { EstTeam } from '@/tileos/data/estimates'
 import type { AreaPreset, SurfaceDef } from '@/tileos/data/areas'
 
-export type Page = 'today' | 'setup' | 'inbox' | 'upcoming' | 'tile' | 'tasks' | 'projects' | 'clients' | 'schedule' | 'money' | 'flow' | 'settings' | 'job' | 'crew' | 'estimates' | 'pos' | 'items' | 'designers' | 'subs' | 'suppliers' | 'directory' | 'pay' | 'team' | 'commissions' | 'reports'
+export type Page = 'today' | 'setup' | 'inbox' | 'upcoming' | 'tile' | 'tasks' | 'projects' | 'clients' | 'schedule' | 'money' | 'flow' | 'settings' | 'job' | 'crew' | 'estimates' | 'pos' | 'items' | 'designers' | 'subs' | 'suppliers' | 'directory' | 'pay' | 'team' | 'commissions' | 'reports' | 'profit' | 'leads'
 export interface Route { page: Page; id?: string; tab?: string; q?: Record<string, string> }
 export type Modal = { t: string; [k: string]: any }
 
@@ -176,6 +176,9 @@ export interface Data {
   /** (Dec 1) what someone put off their own Today without doing it — "<person>|step:<project>:<step>",
    *  "<person>|ci:<thing>" → the day. It stays on the project; it's only off that person's list */
   ignored: Record<string, { day: string }>
+  /** (Dec 15, Jacob: "I want to see yesterday's, the day before — every day where we had people — and modify it") each
+   *  day's crew list as it was sent (or fixed after), by its day: who was where, how many people. Kept for good */
+  crewDays: Record<string, import('./lib/crewmail').CrewSent>
 }
 
 interface UI {
@@ -249,7 +252,7 @@ export function homeOf(r: Role): Route {
 function parseHash(): Route {
   const h = (typeof location !== 'undefined' ? location.hash : '').replace(/^#\/?/, '')
   const [page, id, tab] = h.split('/')
-  const pages: Page[] = ['today', 'upcoming', 'tasks', 'projects', 'clients', 'schedule', 'money', 'flow', 'settings', 'job', 'crew', 'estimates', 'pos', 'items', 'designers', 'subs', 'suppliers', 'directory', 'pay', 'team', 'commissions', 'reports']
+  const pages: Page[] = ['today', 'upcoming', 'tasks', 'projects', 'clients', 'schedule', 'money', 'flow', 'settings', 'job', 'crew', 'estimates', 'pos', 'items', 'designers', 'subs', 'suppliers', 'directory', 'pay', 'team', 'commissions', 'reports', 'profit', 'leads']
   if (pages.includes(page as Page)) return { page: page as Page, id, tab }
   return { page: 'today' }
 }
@@ -339,6 +342,7 @@ export function initialData(): Data {
     inactive: [],
     seen: clone(SEEN0),
     ignored: {},
+    crewDays: {},
   } as Data)
   ensureTiles(d)
   /* the last four weeks of finished work — so the team report has something to show (sample only) */
@@ -465,7 +469,7 @@ function healPunchDays(s: Data) {
     if (d) p.due = d
   })
 }
-export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored']
+export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays']
 /** a clean start for testing: no projects, estimates, tasks or clients — the team, logins, items and settings stay */
 export function freshData(keep: Data): Data {
   const d = initialData()

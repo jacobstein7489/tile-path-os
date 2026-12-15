@@ -5,7 +5,7 @@
  * there, Touch-ups still open, On hold) with how many, and one line a project — the installer's circle in his own
  * colors, the project in bold, who and where under it, how many people on the right. */
 
-export type CrewLine = { jobId: string; crew: string; workers: number; note: string; /** (Dec 15) nobody there: why (kept with the list, so changing it starts from it) */ why?: string }
+export type CrewLine = { jobId: string; crew: string; workers: number; note: string; /** (Dec 15) nobody there: why (kept with the list, so changing it starts from it) */ why?: string; /** the crew's name, when he's no longer on the team */ name?: string }
 export type JobLite = { name?: string; address?: string; stage?: string; hold?: { shortage?: unknown; reason?: string; since?: string; until?: string } | null | false | true }
 export type PunchLite = { jobId: string; text: string; status: string; owner?: string }
 
@@ -13,8 +13,8 @@ export type PunchLite = { jobId: string; text: string; status: string; owner?: s
  *  day, kept as it went out: its lines in order (the notes too), and what the email showed around them — the projects'
  *  names and places, the touch-ups still open, what's on hold, as they were then. That morning's email is this, word
  *  for word (it used to be rebuilt from the projects that morning: a project he'd added, his notes, a project he took
- *  off when he sent it again — those came out different). The app shows it too (Schedule → Crews). Sent again for the
- *  same day: this one replaces it */
+ *  off when he sent it again — those came out different). The app shows it too (Schedule: tap the day). Sent again for
+ *  the same day: this one replaces it */
 export type CrewSent = {
   day: string
   /** the day and the time it was sent ("2026-12-14", "6:12 PM") */
@@ -26,6 +26,14 @@ export type CrewSent = {
   rows: CrewLine[]
   jobs: Record<string, JobLite>
   punch: PunchLite[]
+  /** (Dec 15) fixed after the day (the record only — nothing emailed): who and when */
+  fixed?: { by: string; on: string; time: string }
+  /** (Dec 15) nothing was sent that day: put in after it, for the record */
+  added?: boolean
+}
+/** a day gone by: just its lines and its projects' names and places (the email's extras aren't needed again) */
+export function slimSent(x: CrewSent): CrewSent {
+  return { ...x, jobs: Object.fromEntries(x.rows.map((r) => [r.jobId, x.jobs?.[r.jobId]]).filter((e): e is [string, JobLite] => !!e[1])), punch: [] }
 }
 const liteJob = (j: JobLite): JobLite => {
   const h = j.hold
@@ -42,14 +50,6 @@ export function crewSnap(jobs: Record<string, JobLite | undefined>, punch: Punch
     if ((j.stage === 'punch' && !j.hold && open.some((p) => p.jobId === id)) || (j.hold && !['complete', 'closeout'].includes(j.stage || ''))) keep[id] = liteJob(j)
   })
   return { jobs: keep, punch: open.filter((p) => keep[p.jobId]).map((p) => ({ jobId: p.jobId, text: p.text, status: p.status, ...(p.owner ? { owner: p.owner } : {}) })) }
-}
-/** the lists kept: the last two weeks' (older ones go) */
-export function keepSent(all: Record<string, CrewSent> | undefined, x: CrewSent, today: string): Record<string, CrewSent> {
-  const from = new Date(today + 'T12:00:00Z')
-  from.setUTCDate(from.getUTCDate() - 14)
-  const cut = from.toISOString().slice(0, 10)
-  const list: [string, CrewSent][] = [...Object.entries(all || {}).filter(([d]) => d >= cut && d !== x.day), [x.day, x]]
-  return Object.fromEntries(list.sort((a, b) => a[0].localeCompare(b[0])))
 }
 /** that morning's email: the list sent for that day the evening before, as it went out. Sent that same morning:
  *  everyone has it already. None kept (a list sent before Dec 15): null — the server rebuilds it the old way */
@@ -96,7 +96,7 @@ const initialsOf = (name: string) => name.replace(/[^A-Za-z ]/g, ' ').split(/\s+
 /** "Crews for Tue, Nov 24": each project with its crew (the crew's circle, who and where, how many), who's nowhere that
  *  day, the touch-ups still open and what's on hold. That morning's (morning: true): "Crews today · …", and it says it's
  *  last night's list */
-export function crewMailCompose(d: CrewMailData, rows: CrewLine[], day: string, o: { morning?: boolean; /** (Dec 15) in the app (Schedule → Crews): the white sheet alone — no logo, no page around it */ inApp?: boolean } = {}): { subject: string; html: string; text: string } {
+export function crewMailCompose(d: CrewMailData, rows: CrewLine[], day: string, o: { morning?: boolean } = {}): { subject: string; html: string; text: string } {
   const on = rows.filter((r) => r.workers > 0)
   const off = rows.filter((r) => !(r.workers > 0))
   const people = on.reduce((n, r) => n + r.workers, 0)
@@ -149,7 +149,6 @@ ${nobody}
 ${tuHtml}
 ${heldHtml}
 </table>`
-  if (o.inApp) return { subject, html: `<div style="font:15px/1.5 ${FONT};color:${C.ink}">${sheet}</div>`, text: '' }
   const html = `<div style="background:${C.canvas};padding:24px 12px;font:15px/1.5 ${FONT};color:${C.ink}">
 <div style="max-width:640px;margin:0 auto">
 <img src="${d.site}/logo-email.png" width="120" alt="Cobblestone Tile Installation" style="display:block;width:120px;height:auto;border:0;margin:0 0 16px 4px">

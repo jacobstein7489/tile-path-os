@@ -51,7 +51,7 @@ type Shape = 'map' | 'list' | 'one' | 'keys'
 const KEY = 'k:'
 const SHAPE: Partial<Record<keyof Data, Shape>> = {
   jobs: 'map', clients: 'map', tiles: 'map', pricing: 'map', hist: 'map', rooms: 'map', diary: 'map', prep: 'map', notes: 'map', pay: 'map',
-  messages: 'map', stepRecs: 'map', jobSteps: 'map', seen: 'map', ignored: 'map',
+  messages: 'map', stepRecs: 'map', jobSteps: 'map', seen: 'map', ignored: 'map', crewDays: 'map',
   tasks: 'list', money: 'list', pos: 'list', mats: 'list', checks: 'list', bookings: 'list', notices: 'list', punch: 'list', ipos: 'list', files: 'list',
   items: 'list', estimates: 'list', designers: 'list', suppliers: 'list', events: 'list', team: 'list', shortages: 'list', trash: 'list',
   ready: 'one', lost: 'one', rules: 'keys', access: 'keys', inactive: 'one',
@@ -619,7 +619,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   setHearer(hearAI)
   REAL.files = files
   /* QuickBooks: invoices and payments go there, payments made there come back. Email: POs to suppliers, invoices */
-  REAL.places = { suggest: (q) => placesSuggest({ data: { q } }), locate: (q, near) => placeLocate({ data: { q, near: near || null } }), pin: (url) => placePin({ data: { url } }), locateMany: (list, near) => placeLocateMany({ data: { list, near: near || null } }) }
+  REAL.places = { suggest: (q) => placesSuggest({ data: { q } }), locate: (q, near) => placeLocate({ data: { q, near: near || null } }), pin: (url) => placePin({ data: { url } }), locateMany: (list, near, box) => placeLocateMany({ data: { list, near: near || null, box: box || null } }) }
   REAL.newHouses = (towns, since) => njNewHouses({ data: { towns, since } })
   /* (Dec 8) an installer's touch-ups page: the published app's address, so it opens on his phone */
   REAL.listLink = async (who, list) => { try { const r = await listLinkFor({ data: { who, list } }); return r.ok ? `${PUBLISHED}/l/${r.token}` : null } catch { return null } }

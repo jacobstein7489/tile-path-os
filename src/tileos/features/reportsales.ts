@@ -10,13 +10,24 @@ import { TODAY, addDays, daysBetween, isoFromLabel } from '@/tileos/lib/today'
 import type { Store } from '@/tileos/store'
 import type { QbSales, QbSaleInv, QbSaleEst } from '@/lib/quickbooks'
 import { estAmount } from '@/tileos/data/estimates'
+import { getLocal, putLocal } from '@/tileos/lib/localdb'
 
 export type Sales = QbSales & { at: number }
 type SalesState = { sales?: Sales; reading: boolean; why?: string }
 
+/* (Dec 15) kept on this device in its database, like the bills: opens with what was read last */
 const KEY = 'tileos-sales'
-const kept = (): Sales | undefined => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v && Array.isArray(v.invoices) && Array.isArray(v.estimates) ? v : undefined } catch { return undefined } }
-export const useSales = create<SalesState>(() => ({ sales: typeof localStorage !== 'undefined' ? kept() : undefined, reading: false }))
+export const useSales = create<SalesState>(() => ({ reading: false }))
+let loading: Promise<void> | null = null
+export function loadSales(): Promise<void> {
+  return (loading ||= (async () => {
+    try {
+      const v = await getLocal<Sales>(KEY)
+      if (v && Array.isArray(v.invoices) && Array.isArray(v.estimates) && !useSales.getState().sales) useSales.setState({ sales: v })
+    } catch { /* no database here: read from QuickBooks */ }
+    try { localStorage.removeItem(KEY) } catch { /* fine */ }
+  })())
+}
 
 /** read QuickBooks: two years of invoices, payments and estimates, every invoice still open, and the customers */
 export async function readSales(): Promise<void> {
@@ -29,7 +40,7 @@ export async function readSales(): Promise<void> {
     if (!r.ok) { useSales.setState({ reading: false, why: r.why }); return }
     const sales: Sales = { since: r.since, invoices: r.invoices, payments: r.payments, estimates: r.estimates, customers: r.customers, at: Date.now() }
     useSales.setState({ reading: false, sales })
-    try { localStorage.setItem(KEY, JSON.stringify(sales)) } catch { /* too big to keep here: read again next time */ }
+    void putLocal(KEY, sales).catch(() => { /* not kept: read again next time */ })
   } catch {
     useSales.setState({ reading: false, why: 'offline' })
   }

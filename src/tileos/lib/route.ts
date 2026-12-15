@@ -11,8 +11,16 @@ const norm = (a: string) => a.trim().toLowerCase().replace(/\s+/g, ' ')
 
 /* found places, kept on this phone: a point, or 0 for "the map doesn't know it" (not asked again for a week) */
 type Hit = Pt | { miss: number }
-function load(): Record<string, Hit> { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {} } catch { return {} } }
-function save(c: Record<string, Hit>) { try { localStorage.setItem(KEY, JSON.stringify(c)) } catch { /* private window: found again next time */ } }
+/* (Dec 15) read once and kept in memory: the Leads map asks where each of hundreds of places is, every time it draws
+   (read from storage each time, that was most of its slowness). Another tab finding one: read again */
+let mem: Record<string, Hit> | null = null
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) mem = null })
+function load(): Record<string, Hit> {
+  if (mem) return mem
+  try { mem = JSON.parse(localStorage.getItem(KEY) || '{}') || {} } catch { mem = {} }
+  return mem!
+}
+function save(c: Record<string, Hit>) { mem = c; try { localStorage.setItem(KEY, JSON.stringify(c)) } catch { /* private window: found again next time */ } }
 
 /** where an address is, if it's been found — undefined: not looked up yet; null: the map doesn't know it */
 export function placeOf(address: string): Pt | null | undefined {
@@ -66,7 +74,7 @@ export async function findPlaces(addresses: string[], onFound: () => void, signa
 /** (Dec 14) many addresses at once (the Reports map: every job and estimate): Google, sixty a question, two questions
  *  at a time — kept here like the rest, so each is asked once on this device. Google not there (the sample, no key, or
  *  it said no): the free map, one a second, as before. `onFound` says how many more were answered */
-export async function findPlacesMany(addresses: string[], onFound: (n: number) => void, signal?: AbortSignal, near?: Pt | null): Promise<void> {
+export async function findPlacesMany(addresses: string[], onFound: (n: number) => void, signal?: AbortSignal, near?: Pt | null, /** (Dec 15) only inside this box */ box?: { s: number; w: number; n: number; e: number } | null): Promise<void> {
   const todo = Array.from(new Set(addresses.filter((a) => a.trim() && placeOf(a) === undefined)))
   if (!todo.length) return
   const many = REAL.places?.locateMany
@@ -79,18 +87,29 @@ export async function findPlacesMany(addresses: string[], onFound: (n: number) =
       while (next < parts.length && !failed) {
         if (signal?.aborted) return
         const part = parts[next++]
-        const r = await many(part, near).catch(() => null)
+        const r = await many(part, near, box).catch(() => null)
+        /* (Dec 15) kept even when the page has moved on: each address is asked once, never paid for twice */
+        if (r && r.ok) {
+          const c = load()
+          part.forEach((a, i) => { c[norm(a)] = r.pts[i] || { miss: Date.now() } })
+          save(c)
+        }
         if (signal?.aborted) return
         if (!r || !r.ok) { failed = true; return }
-        const c = load()
-        part.forEach((a, i) => { c[norm(a)] = r.pts[i] || { miss: Date.now() } })
-        save(c)
         onFound(part.length)
       }
     }))
   }
   if (signal?.aborted || (many && !failed)) return
   await findPlaces(todo.filter((a) => placeOf(a) === undefined), () => onFound(1), signal, near)
+}
+
+/** (Dec 15) forget where these are (found in the wrong place, before lookups kept to where we work): asked again */
+export function forgetPlaces(addresses: string[]): void {
+  if (!addresses.length) return
+  const c = load()
+  addresses.forEach((a) => { delete c[norm(a)] })
+  save(c)
 }
 
 /** the drive between every two points — seconds and meters, by road (OSRM's public router, no key). null: it couldn't

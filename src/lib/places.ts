@@ -72,17 +72,25 @@ export const placeLocate = createServerFn({ method: "POST" })
  *  same way as one. null: Google doesn't know it */
 export const placeLocateMany = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { list: string[]; near?: { lat: number; lng: number } | null }) => ({
-    list: (Array.isArray(d?.list) ? d.list : []).slice(0, 60).map((q) => String(q || "").slice(0, 200)),
-    near: d?.near && Number.isFinite(Number(d.near.lat)) && Number.isFinite(Number(d.near.lng)) ? { lat: Number(d.near.lat), lng: Number(d.near.lng) } : null,
-  }))
+  .validator((d: { list: string[]; near?: { lat: number; lng: number } | null; box?: { s: number; w: number; n: number; e: number } | null }) => {
+    const b = d?.box;
+    const ok = (v: unknown) => Number.isFinite(Number(v));
+    return {
+      list: (Array.isArray(d?.list) ? d.list : []).slice(0, 60).map((q) => String(q || "").slice(0, 200)),
+      near: d?.near && ok(d.near.lat) && ok(d.near.lng) ? { lat: Number(d.near.lat), lng: Number(d.near.lng) } : null,
+      /* (Dec 15) only inside this box (where we work): an address that isn't there comes back as not found, never a
+         place with the same name in another state */
+      box: b && ok(b.s) && ok(b.w) && ok(b.n) && ok(b.e) && Number(b.s) < Number(b.n) && Number(b.w) < Number(b.e) ? { s: Number(b.s), w: Number(b.w), n: Number(b.n), e: Number(b.e) } : null,
+    };
+  })
   .handler(async ({ data }): Promise<{ ok: true; pts: ({ lat: number; lng: number } | null)[] } | { ok: false; why: "nokey" | "error"; detail?: string }> => {
     const key = keyOf();
     if (!key) return { ok: false, why: "nokey" };
     const one = async (q: string): Promise<{ lat: number; lng: number } | null> => {
       if (q.trim().length < 3) return null;
       const body: Record<string, unknown> = { textQuery: q, regionCode: "us" };
-      if (data.near) body.locationBias = { circle: { center: { latitude: data.near.lat, longitude: data.near.lng }, radius: 50000 } };
+      if (data.box) body.locationRestriction = { rectangle: { low: { latitude: data.box.s, longitude: data.box.w }, high: { latitude: data.box.n, longitude: data.box.e } } };
+      else if (data.near) body.locationBias = { circle: { center: { latitude: data.near.lat, longitude: data.near.lng }, radius: 50000 } };
       const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.location" },

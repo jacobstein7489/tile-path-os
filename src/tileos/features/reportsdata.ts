@@ -1,14 +1,15 @@
 /* (Dec 14, Jacob: "a good way of pulling in the bills… reports, financial reports, sales, pipeline — a full suite for
  * profit margins") What every project cost and what it made, from QuickBooks: every bill and check — each line says
  * which job it's for — the installers', the materials', the rest; next to what was invoiced, and next to what Tile OS
- * has (where the two don't agree, it says so). Read only: nothing in QuickBooks changes. Read when the page opens, kept
- * on this device till it's read again (one tap) */
+ * has (where the two don't agree, it says so). Read only: nothing in QuickBooks changes. Kept on this device; read
+ * again in the background when it's more than half a day old, or with one tap */
 import { create } from 'zustand'
 import { REAL } from '@/tileos/lib/save'
 import type { Store } from '@/tileos/store'
 import type { QbPaid, QbBilled } from '@/lib/quickbooks'
 import { crewOfVendor, jobOfLine } from './qbrates'
 import { pictureOf } from './progressbill'
+import { getLocal, putLocal } from '@/tileos/lib/localdb'
 
 export type CostKind = 'installer' | 'materials' | 'other'
 export const COST_WORD: Record<CostKind, string> = { installer: 'Installers', materials: 'Materials', other: 'Other' }
@@ -42,9 +43,22 @@ export type JobMoney = {
 export type Books = { since: string; at: number; vendors: { id: string; name: string }[]; bills: QbPaid[]; invoices: (QbBilled & { balance?: number })[] }
 type BooksState = { books?: Books; reading: boolean; why?: string }
 
+/* (Dec 15, Jacob: "every time I open it, it's very slow") kept on this device in its database (three years of bills
+   didn't fit where it was kept before, so it was read from QuickBooks every time): it opens with what was read last,
+   and reads again in the background when that's more than half a day old */
 const KEY = 'tileos-books'
-const kept = (): Books | undefined => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v && v.bills ? v : undefined } catch { return undefined } }
-export const useBooks = create<BooksState>(() => ({ books: typeof localStorage !== 'undefined' ? kept() : undefined, reading: false }))
+export const useBooks = create<BooksState>(() => ({ reading: false }))
+let loading: Promise<void> | null = null
+/** what was read last, from this device — once */
+export function loadBooks(): Promise<void> {
+  return (loading ||= (async () => {
+    try {
+      const v = await getLocal<Books>(KEY)
+      if (v?.bills && !useBooks.getState().books) useBooks.setState({ books: v })
+    } catch { /* no database here: read from QuickBooks */ }
+    try { localStorage.removeItem(KEY) } catch { /* fine */ }
+  })())
+}
 
 /** read QuickBooks: every bill, check and PO, and the invoices — three years back */
 export async function readBooks(): Promise<void> {
@@ -58,7 +72,7 @@ export async function readBooks(): Promise<void> {
     if (!r.ok) { useBooks.setState({ reading: false, why: r.why }); return }
     const books: Books = { since: r.since, at: Date.now(), vendors: r.vendors, bills: r.bills, invoices: (r.invoices || []) as Books['invoices'] }
     useBooks.setState({ reading: false, books })
-    try { localStorage.setItem(KEY, JSON.stringify(books)) } catch { /* too big to keep here: read again next time */ }
+    void putLocal(KEY, books).catch(() => { /* not kept: read again next time */ })
   } catch {
     useBooks.setState({ reading: false, why: 'offline' })
   }

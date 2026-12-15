@@ -2,7 +2,7 @@
  * pins close together show as one round count (tap it: closer). Drag to move; pinch, the wheel, a double tap or + −
  * to zoom. No library: the streets are pictures in a grid, the pins are buttons. */
 import * as React from 'react'
-import { Minus, Plus, Maximize2 } from 'lucide-react'
+import { Minus, Plus, Maximize2, LocateFixed } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
 
 export type LatLng = { lat: number; lng: number }
@@ -13,6 +13,8 @@ export type MapHandle = {
   fit: (pts: LatLng[]) => void
   /** what's on the screen now: its corners */
   bounds: () => { n: number; s: number; e: number; w: number } | null
+  /** (Dec 15) go to this spot, this close */
+  show: (v: MapView) => void
 }
 
 const T = 256
@@ -54,8 +56,14 @@ type Props = {
   children?: React.ReactNode
   /** it moved or zoomed (read what's on the screen with bounds()) */
   onView?: () => void
+  /** (Dec 15) where you are: a blue dot (not a pin) */
+  me?: LatLng | null
+  /** the button to go to where you are */
+  onLocate?: () => void
+  /** where it opens, when it isn't all the pins */
+  start?: MapView | null
 }
-export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({ dots, picked, onPick, fitKey, className, children, onView }, ref) {
+export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({ dots, picked, onPick, fitKey, className, children, onView, me, onLocate, start }, ref) {
   const box = React.useRef<HTMLDivElement>(null)
   const [size, setSize] = React.useState({ w: 0, h: 0 })
   const [view, setView] = React.useState<MapView | null>(null)
@@ -75,7 +83,7 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
   }, [])
   /* opens on all the pins (and again when what's on it changes) */
   const ready = size.w > 0 && size.h > 0
-  React.useEffect(() => { if (ready) setView(fitView(dots, size.w, size.h)) }, [fitKey, ready]) // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { if (ready) setView(start || fitView(dots, size.w, size.h)) }, [fitKey, ready]) // eslint-disable-line react-hooks/exhaustive-deps
   const toGeo = (px: number, py: number, v: MapView) => { const c = project(v.lat, v.lng, v.z); return unproject(c.x + px - size.w / 2, c.y + py - size.h / 2, v.z) }
   /** zoom to z, the spot under (px, py) staying put */
   const zoomAt = (v: MapView, z: number, px: number, py: number): MapView => {
@@ -86,6 +94,7 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
   }
   React.useImperativeHandle(ref, () => ({
     fit: (pts) => { if (size.w && size.h) setView(fitView(pts, size.w, size.h, 56)) },
+    show: (v) => setView({ ...v, z: clamp(v.z, MINZ, MAXZ) }),
     bounds: () => {
       const v = viewRef.current
       if (!v || !size.w) return null
@@ -208,6 +217,7 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
       onDoubleClick={(e) => { const v = viewRef.current; if (!v) return; const p = local(e); setView(zoomAt(v, v.z + 1, p.x, p.y)) }}
       data-map
       data-map-z={view ? view.z.toFixed(2) : ''}
+      data-map-at={view ? `${view.lat.toFixed(4)},${view.lng.toFixed(4)}` : ''}
     >
       {/* the streets, in quiet grays (one filter for all of them) */}
       <div className="pointer-events-none absolute inset-0 [filter:saturate(0.12)_contrast(0.94)_brightness(1.05)]" aria-hidden>
@@ -248,11 +258,20 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
           </button>
         )
       })}
+      {/* where you are: a blue dot with a soft ring */}
+      {me && view && ready && (() => {
+        const c = project(view.lat, view.lng, view.z)
+        const p = project(me.lat, me.lng, view.z)
+        const x = p.x - c.x + size.w / 2, y = p.y - c.y + size.h / 2
+        if (x < -20 || y < -20 || x > size.w + 20 || y > size.h + 20) return null
+        return <span className="pointer-events-none absolute z-[1] h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-[#1a73e8] shadow-[0_0_0_6px_rgba(26,115,232,.18),0_1px_3px_rgba(0,0,0,.35)]" style={{ left: x, top: y }} aria-label="You are here" data-map-me />
+      })()}
       {children && <div className="pointer-events-none absolute left-3 top-3 z-[5] [&>*]:pointer-events-auto">{children}</div>}
       <div className="absolute right-3 top-3 z-[5] flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-[0_2px_8px_-4px_rgba(35,34,30,.3)]" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         <button type="button" aria-label="Closer" onClick={(e) => { e.stopPropagation(); step(1) }} className="flex h-9 w-9 items-center justify-center text-ink-2 hover:bg-wash"><Plus className="h-4 w-4" /></button>
         <button type="button" aria-label="Farther" onClick={(e) => { e.stopPropagation(); step(-1) }} className="flex h-9 w-9 items-center justify-center border-t border-line-2 text-ink-2 hover:bg-wash"><Minus className="h-4 w-4" /></button>
         <button type="button" aria-label="See them all" onClick={(e) => { e.stopPropagation(); if (size.w) setView(fitView(dots, size.w, size.h)) }} className="flex h-9 w-9 items-center justify-center border-t border-line-2 text-ink-2 hover:bg-wash" data-map-fit><Maximize2 className="h-3.5 w-3.5" /></button>
+        {onLocate && <button type="button" aria-label="Where I am" onClick={(e) => { e.stopPropagation(); onLocate() }} className="flex h-9 w-9 items-center justify-center border-t border-line-2 text-[#1a73e8] hover:bg-wash" data-map-locate><LocateFixed className="h-4 w-4" /></button>}
       </div>
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()} className="absolute bottom-0 right-0 z-[5] rounded-tl-md bg-white/85 px-1.5 py-0.5 text-[0.625rem] text-muted">© OpenStreetMap</a>
     </div>

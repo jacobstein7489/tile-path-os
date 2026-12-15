@@ -73,7 +73,7 @@ export const REAL: {
     /** (Dec 9, 22:47) a Google Maps link with no spot in it (a short link): where it points */
     pin?: (url: string) => Promise<{ ok: true; pt: { lat: number; lng: number } } | { ok: false; why: string; detail?: string }>
     /** (Dec 14) where many addresses are, in one go (the Reports map) — up to 60 */
-    locateMany?: (list: string[], near?: { lat: number; lng: number } | null) => Promise<{ ok: true; pts: ({ lat: number; lng: number } | null)[] } | { ok: false; why: string; detail?: string }> }
+    locateMany?: (list: string[], near?: { lat: number; lng: number } | null, box?: { s: number; w: number; n: number; e: number } | null) => Promise<{ ok: true; pts: ({ lat: number; lng: number } | null)[] } | { ok: false; why: string; detail?: string }> }
   /** (Dec 14) new houses being built in these New Jersey towns (the state's permit list and parcel map) */
   newHouses?: (towns: string[], since?: string) => Promise<{ ok: true; houses: import('@/lib/njhouses').NjHouse[]; found: number; missed?: string } | { ok: false; why: string; detail?: string }>
   /** QuickBooks (the real app): is it connected, connect it (the admin), and every invoice and payment — the server

@@ -20,7 +20,7 @@ import { cn } from '@/tileos/lib/utils'
 import { TOPBAR_MAX } from '@/tileos/components/ui/page'
 import { Avatar, Kbd, Button, Count } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuSep, MenuLabel, Pop } from '@/tileos/components/ui/overlay'
-import { Eraser, Users, Gauge, Undo2, Percent, UserPen, BellRing, ChartColumn } from 'lucide-react'
+import { Eraser, Users, Gauge, Undo2, Percent, UserPen, BellRing, ChartColumn, MapPinned } from 'lucide-react'
 import { reportOn } from '@/tileos/features/teamreport'
 import { setupOn, setupLeft } from '@/tileos/features/setup'
 import { Swatch } from '@/tileos/components/ui/swatch'
@@ -62,8 +62,11 @@ export const NAV: Record<string, { label: string; icon: React.ElementType; /** (
   pay: { label: 'Installer pay', icon: HandCoins },
   money: { label: 'Billing', icon: Receipt },
   commissions: { label: 'Commissions', icon: Percent },
-  /* (Dec 14) what each project made — and, next, sales and the pipeline */
-  reports: { label: 'Reports', icon: ChartColumn },
+  /* (Dec 15, Jacob: "the modules were splitting things up not properly") Leads (the map) with Estimates and
+     Commissions, under Sales; Profit (what each project made, billed and paid, who owes us) under Money */
+  leads: { label: 'Leads', icon: MapPinned },
+  profit: { label: 'Profit', icon: ChartColumn },
+  reports: { label: 'Profit', icon: ChartColumn },
   items: { label: 'Items', icon: Boxes },
   directory: { label: 'Clients', icon: ContactRound },
   clients: { label: 'Clients', icon: Building },
@@ -77,15 +80,22 @@ export const NAV: Record<string, { label: string; icon: React.ElementType; /** (
 /** what a role sees in the menu, in menu order */
 export function navKeys(nav: string[]) {
   /* the inbox comes with Today — every login that has a Today has an inbox */
-  /* Commissions come with Billing */
-  return nav.filter((k) => k !== 'directory').flatMap((k) => (k === 'today' ? ['today', 'inbox'] : k === 'money' ? ['money', 'commissions', 'reports'] : [k]))
+  /* (Dec 15) whoever has Billing has Profit beside it, and Leads and Commissions beside Estimates (no Estimates: with
+     Profit) */
+  const money = nav.includes('money')
+  const est = nav.includes('estimates')
+  return nav.filter((k) => k !== 'directory').flatMap((k) => (k === 'today' ? ['today', 'inbox']
+    : k === 'estimates' ? (money ? ['estimates', 'leads', 'commissions'] : ['estimates'])
+    : k === 'money' ? (est ? ['money', 'profit'] : ['money', 'profit', 'commissions'])
+    : [k]))
 }
 /* the menu, short: the day on top, then the work, the money, the people — a thin line between them, no names over
    them (the words say it). The four lists of people outside the company are one entry, Contacts */
 const GROUPS: { label: string; keys: string[] }[] = [
   { label: '', keys: ['today', 'inbox'] },
-  { label: 'Work', keys: ['estimates', 'projects', 'upcoming', 'tile', 'setup'] },
-  { label: 'Money', keys: ['pos', 'pay', 'money', 'commissions', 'reports', 'items'] },
+  { label: 'Sales', keys: ['estimates', 'leads', 'commissions'] },
+  { label: 'Work', keys: ['projects', 'upcoming', 'tile', 'setup'] },
+  { label: 'Money', keys: ['pos', 'pay', 'money', 'profit', 'items'] },
   { label: 'People', keys: ['team', 'contacts'] },
 ]
 /** the four lists behind Contacts, in their order */

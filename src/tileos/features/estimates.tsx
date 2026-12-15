@@ -6,14 +6,15 @@
  * already says where it stands. */
 import { smp, REAL } from '@/tileos/lib/save'
 import * as React from 'react'
-import { Mail, Plus, Trash2, Send, Check, X, Inbox, FileText, ChevronDown, FileClock, FileCheck2, FileX2, CalendarDays, Building2, UserRound, Ruler, ClipboardCheck, BadgeCheck, Undo2, MessageSquarePlus, Sparkles, StickyNote, ArrowRight, Upload, Printer, MoreHorizontal, Layers, Receipt, Users, History, GitCompareArrows, Loader2, ChevronRight } from 'lucide-react'
+import { Mail, Percent, Plus, Trash2, Send, Check, X, Inbox, FileText, ChevronDown, FileClock, FileCheck2, FileX2, CalendarDays, Building2, UserRound, Ruler, ClipboardCheck, BadgeCheck, Undo2, MessageSquarePlus, Sparkles, StickyNote, ArrowRight, Upload, Printer, MoreHorizontal, Layers, Receipt, Users, History, GitCompareArrows, Loader2, ChevronRight } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
+import { useWinRate } from './winrate'
 import { Button, Avatar, TextInput, Chip, Field, Segmented, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
 import { RevisionsPanel, diffRevs, type LineDiff } from './revisions'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, Tip, DatePresets } from '@/tileos/components/ui/overlay'
 import { Page, Filter, ClearFilters, Group, Row, Col, Meta, IconTile, EmptyState, Status, Circles, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, type CircleState, type BubbleColor } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
-import { PEOPLE, fmtMoney, PRICING_STAGES, type PersonKey, type Tone } from '@/tileos/data/model'
+import { PEOPLE, fmtMoney, PRICING_STAGES, roleDef, type PersonKey, type Tone } from '@/tileos/data/model'
 import { CUSTOMERS, tileOf, tileLine } from '@/tileos/data/jobs'
 import { EST_STATUS, EST_STEP, STEP_ORDER, curRev, revTotal, estAmount, teamOf, bucketOf, turnOf, holderOf, insideOf, openNotes, type Estimate, type EstLine, type EstBucket, type EstNote, type EstTeam } from '@/tileos/data/estimates'
 import { FLOORS, sortAreas, guessSurfaces, isOutside } from '@/tileos/data/areas'
@@ -126,7 +127,12 @@ export function EstimatesPage() {
     <Page
       title="Estimates"
       /* (Dec 14, Jacob: "I don't see an option to start an estimate") the same window as New project — priced first */
-      actions={<Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newreq', est: true })} data-new-estimate>New estimate</Button>}
+      actions={<>
+        {/* (Dec 15) how often we win: quoted and won, by builder, what's waiting — QuickBooks' last 12 months (whoever sees
+            the money) */}
+        {roleDef(s.role).nav.includes('money') && <WinRateButton />}
+        <Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newreq', est: true })} data-new-estimate>New estimate</Button>
+      </>}
       top={
         /* the same as Projects: All open first, picked when the page opens — then each step, then how they ended */
         <Bubbles
@@ -1215,4 +1221,11 @@ function SameJob({ e, onDone }: { e: Estimate; onDone: () => void }) {
       {from && <p className="mt-3 text-[0.78125rem] text-muted">“{from.name}” goes away. It was the same job.</p>}
     </div>
   )
+}
+
+/** (Dec 15) the win rate, one tap: its window (on the button, what was read last) */
+function WinRateButton() {
+  const s = useStore()
+  const rate = useWinRate()
+  return <Button icon={<Percent />} onClick={() => s.open({ t: 'winrate' })} data-win-rate-open>{rate != null ? `Win rate · ${rate}%` : 'Win rate'}</Button>
 }

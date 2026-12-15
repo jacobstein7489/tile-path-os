@@ -187,7 +187,7 @@ export const crewStart = (s: Store, jobId: string, day: string): number => {
 export const crewLines = (s: Store, day: string) => {
   /* (Dec 15) sent already for that day: it opens as it was sent (a project he added, his notes, why nobody's there),
      with any project in progress since then after it */
-  const kept = (s.rules.crewSent?.[day]?.rows || []).filter((r) => s.jobs[r.jobId])
+  const kept = (s.crewDays?.[day]?.rows || s.rules.crewSent?.[day]?.rows || []).filter((r) => s.jobs[r.jobId])
   const was = kept.map((r) => ({ jobId: r.jobId, crew: r.crew as PersonKey, workers: r.workers, note: r.note || '', why: r.why as string | undefined }))
   return [...was, ...crewsOn(s, day).filter((c) => !kept.some((r) => r.jobId === c.jobId)).map((c) => ({ jobId: c.jobId, crew: c.crew as PersonKey, workers: crewStart(s, c.jobId, day), note: '', why: undefined as string | undefined }))]
 }
