@@ -84,6 +84,10 @@ export interface Task {
   /** someone who isn't doing it took the next step on it (reminded its person): it's off their Today until that day (ISO,
    *  by person) — and back then if it still isn't done */
   quiet?: Partial<Record<PersonKey, string>>
+  /** (Dec 16, Jacob: "if the floor needs to be fixed, it doesn't have to be there a whole day… he has to meet a person
+   *  and go through it") go over on site: off Today, it waits on its house — back when you're there (the house picked
+   *  on Today, or the phone at it) and on the day of a meeting there, everything waiting there together */
+  goOver?: boolean
   /** urgent: on top of its person's Today, in red, until it's done */
   urgent?: boolean
   /** (Dec 3) what kind of thing it is — put by hand (its window, the new to-do form); none: what its words say. See

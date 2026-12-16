@@ -4,7 +4,7 @@
  * Mine / Everyone switches between your list and the whole team's. */
 import * as React from 'react'
 import { create } from 'zustand'
-import { Camera, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, Star, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
+import { Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, Star, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
 import { Button, Avatar, TextInput, TextArea, Field, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
@@ -26,7 +26,7 @@ import { payOpen, PAY_WEEKS } from './pay'
 import { billsToMake, billTotal, billingOn, LAST_WEEK } from './progressbill'
 import { LinkedPO, poOfTask } from './linkedpo'
 import { POFollowUp, canEmailFollow } from './pofollow'
-import { followersOf, toggleFollow, toggleAlso, setEveryone, removeTask, editTask, canEditTask, canRemoveTask, setTaskTime, clearTaskWhen, putBack, editTaskNote, deleteTaskNote } from './taskshare'
+import { followersOf, toggleFollow, toggleAlso, setEveryone, setGoOver, removeTask, editTask, canEditTask, canRemoveTask, setTaskTime, clearTaskWhen, putBack, editTaskNote, deleteTaskNote } from './taskshare'
 import { Notes, eventWords } from './notes'
 import { stepTodos, stepsFor, isGettingReady, realOwner, siteOf, emptySpot, toggleStepFollow, setStepDue, setStepOwner, BEFORE_TILE_OS, type StepView } from './steps'
 import { StepButton } from './steps-ui'
@@ -1354,6 +1354,8 @@ function MeetingRow({ e, showOwner }: { e: CalEvent; showOwner?: boolean }) {
   const act = e.date === TODAY && !over && where
     ? <Button size="sm" className={TBTN} onClick={() => window.open(!e.where && job ? directionsTo(job) : mapsTo(where), '_blank', 'noopener')} data-row-act="directions">Directions</Button>
     : <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'event', id: e.id, notes: true })} data-row-act="notes">Add notes</Button>
+  /* (Dec 16) what waits at its house to go over on site, of the people in it: said on its line — those come right after it */
+  const goOver = job ? s.tasks.filter((t) => t.goOver && t.state === 'now' && t.jobId === job.id && (e.people.includes(t.owner) || (t.also || []).some((p) => e.people.includes(p)))).length : 0
   return (
     <TodoRow
       kind={e.kind === 'walkthrough' ? 'Walkthrough' : 'Meeting'}
@@ -1368,7 +1370,7 @@ function MeetingRow({ e, showOwner }: { e: CalEvent; showOwner?: boolean }) {
       /* Who: everyone from us who's in it — you and Yakov, not just you */
       owner={e.people[0]}
       also={e.people.slice(1)}
-      when={hourLabel(e.start)}
+      when={goOver && e.date === TODAY ? `${timeLabel(e.start)} · ${goOver} to go over` : hourLabel(e.start)}
       whenTone="strong"
       action={act}
       forOthers={act}
@@ -1437,7 +1439,16 @@ export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateI
     if (!set) { set = new Set(stepsFor(s, j).filter((v) => v.state === 'done' || v.state === 'na').map((v) => v.key)); doneSteps.set(jobId, set) }
     return set.has(key)
   }
+  /* (Dec 16) the houses with a meeting of yours today (its first one's time): what waits there to go over comes with it */
+  const meetHere = new Map<string, number>()
+  s.events.forEach((e) => { if (!e.done && e.date === TODAY && e.jobId && (!me || e.people.includes(me))) meetHere.set(e.jobId, Math.min(meetHere.get(e.jobId) ?? 1e6, e.start)) })
   s.tasks.filter((t) => isMine(t, role, me) && t.state === 'now' && !t.paused && (!t.everyone || !me || t.owner === me) && !stepDone(t)).forEach((t) => {
+    /* (Dec 16) go over on site: off Today (aside) — on the day of a meeting there, at the meeting's time, with it */
+    if (t.goOver) {
+      const at = meetHere.get(t.jobId)
+      out.push(at != null ? { key: t.id, b: 'today', iso: TODAY, time: at, kind: 'task', t, who: realOwner(s, t.owner), starred: taskStarred(s, t, me) } : { key: t.id, b: 'aside', time: null, kind: 'task', t, who: realOwner(s, t.owner) })
+      return
+    }
     /* a hand-off (a takeoff, a review) is yours the moment it lands — it's on Today, with its due date */
     const b0 = taskBucket(t)
     const b = t.action?.kind?.startsWith('estimate:') && (b0 === 'tomorrow' || b0 === 'week' || b0 === 'later') ? 'today' : b0
@@ -1605,7 +1616,7 @@ function sortLines(s: Store, lines: Line[], sort: Sort): Line[] {
   return sortRows(lines, sort, { project: proj, todo: words, who: whoOf, when: day })
 }
 /** a task with no day on it — on Today, under "No day set", so nothing gets lost */
-const undatedTask = (x: PlateItem) => x.kind === 'task' && !!x.t && x.t.state === 'now' && !isNow(x.b) && !taskIso(x.t) && !/this week/i.test(x.t.due || '')
+const undatedTask = (x: PlateItem) => x.kind === 'task' && !!x.t && x.t.state === 'now' && !x.t.goOver && !isNow(x.b) && !taskIso(x.t) && !/this week/i.test(x.t.due || '')
 const dayHead = (iso: string) => (iso === TODAY ? 'Today' : iso === TOMORROW ? 'Tomorrow' : dayShort(iso))
 const doneDay = (t: Task) => t.doneOn || (t.doneAt === 'Just now' || t.doneAt === 'Today' ? TODAY : isoFromLabel(t.doneAt) || '')
 
@@ -1640,7 +1651,9 @@ function plateParts(plate: PlateItem[], view: View, extra: { pinned?: Task[]; ba
     add('week', 'This week', 'info', anyDay.map(asLine))
     Array.from(new Set(dated.map((x) => x.iso!))).sort().forEach((d) => add(d, dayHead(d), 'info', dated.filter((x) => x.iso === d).map(asLine), { day: d }))
     add('nodate', 'No date', 'neutral', later.filter((x) => x.b !== 'aside' && !x.iso).map(asLine))
-    add('aside', 'Set aside', 'neutral', later.filter((x) => x.b === 'aside').map(asLine))
+    /* (Dec 16) what waits on its house to go over on site — each says its house */
+    add('onsite', 'Go over on site', 'neutral', later.filter((x) => x.b === 'aside' && !!x.t?.goOver).map(asLine))
+    add('aside', 'Set aside', 'neutral', later.filter((x) => x.b === 'aside' && !x.t?.goOver).map(asLine))
   }
   return out
 }
@@ -1795,7 +1808,8 @@ function dayParts(s: Store, role: Role, person: PersonKey | null, view: 'today' 
   {
     /* (Dec 3) Today: a step to go do or to ask someone about stays one line for each project — each goes to its own
        address (Go to) or its own person (Talk to); the rest of the same step on many projects is still one line */
-    const plate = collapse(plateNow(s, role, person).filter((x) => inJob(jobOfItem(x))), view === 'today' ? (x) => !!x.job && !!x.v && stepPlace(s, x.job, x.v).part !== 'do' : undefined)
+    /* (Dec 16) one house picked (or the phone at it): what waits there to go over on site is on its Today */
+    const plate = collapse(plateNow(s, role, person).filter((x) => inJob(jobOfItem(x))).map((x) => (job !== 'all' && x.b === 'aside' && !!x.t?.goOver ? { ...x, b: 'today' as const, iso: TODAY } : x)), view === 'today' ? (x) => !!x.job && !!x.v && stepPlace(s, x.job, x.v).part !== 'do' : undefined)
       /* (Dec 9) an every-day line someone made urgent for today: on top, in bold */
       .map((x) => (!x.t && EVERYDAY.has(x.kind) && isHot(s, me, hotId(x)) ? { ...x, hot: true } : x))
     const now = view === 'today' ? plate.filter((x) => isNow(x.b)) : []
@@ -1807,7 +1821,7 @@ function dayParts(s: Store, role: Role, person: PersonKey | null, view: 'today' 
        due today or late and not done: on your Today, in their card, with Remind. Reminded: off till tomorrow. Done:
        it's in your Inbox. Not what a check-in already has (the admin's "Check in with…") */
     const checked = new Set(now.flatMap((x) => (x.kind === 'checkin' ? x.ci?.items.map((c) => c.x.t?.id || '') || [] : [])))
-    const watch = view === 'today' && me ? s.tasks.filter((t) => t.state === 'now' && !t.everyone && !!t.owner && t.owner !== me && !(t.also || []).includes(me) && followersOf(t).includes(me) && inJob(t.jobId) && isNow(taskBucket(t)) && !quietForMe(t, me) && !checked.has(t.id) && !now.some((x) => x.t?.id === t.id) && !dupOfStep(s, t)) : []
+    const watch = view === 'today' && me ? s.tasks.filter((t) => t.state === 'now' && !t.goOver && !t.everyone && !!t.owner && t.owner !== me && !(t.also || []).includes(me) && followersOf(t).includes(me) && inJob(t.jobId) && isNow(taskBucket(t)) && !quietForMe(t, me) && !checked.has(t.id) && !now.some((x) => x.t?.id === t.id) && !dupOfStep(s, t)) : []
     /* (Dec 8) what's in someone else's court — what you watch of theirs, a check-in on them, their daily updates not
        sent — isn't line by line on your Today: one line for each of them, "Review Yaakov’s to-dos" (how many are on
        their Today, how many late). Tap it: their list, to look over. Looked over: off your Today till tomorrow */
@@ -2010,6 +2024,8 @@ function PlateRowIn({ x, showOwner, followed, overdue }: { x: PlateItem; showOwn
   if (x.kind === 'bill') return <BillRow />
   const late = overdue ? { text: lateBy(x.iso), tone: 'bad' as const } : undefined
   if (x.kind === 'step') return <StepRowToday job={x.job!} v={x.v!} showOwner={showOwner} when={late} flag={x.v?.state === 'bad' ? 'Problem' : undefined} />
+  /* (Dec 16) go over on site: with a meeting there today, at it; the house picked, it says so; under Later, its house is enough */
+  if (x.t?.goOver) return <TaskRow t={x.t} showOwner={showOwner} followed={followed} when={x.time != null ? { text: `At the ${timeLabel(x.time)} meeting`, tone: 'strong' } : { text: x.b === 'today' ? 'Go over on site' : '', tone: 'quiet' }} />
   const tm = x.time != null ? { text: hourLabel(x.time), tone: 'strong' as const } : undefined
   return <TaskRow t={x.t!} showOwner={showOwner} followed={followed} when={late || tm} />
 }
@@ -2978,7 +2994,7 @@ function PartBlock({ p, me, showOwner, lateLink = true, byProject }: { p: Part; 
         </div>
       )}
       {/* (Dec 16) Later's Up next: Today's own list, carried on — the same lines, in its order */}
-      {p.key === 'next' ? <OneRows lines={p.lines} me={me} showOwner={showOwner} /> : <Lines lines={p.lines} me={me} day={p.day} showOwner={showOwner} on={p.on} byProject={byProject} />}
+      {p.key === 'next' || p.key === 'onsite' ? <OneRows lines={p.lines} me={me} showOwner={showOwner} /> : <Lines lines={p.lines} me={me} day={p.day} showOwner={showOwner} on={p.on} byProject={byProject} />}
     </section>
     </PartOf.Provider>
   )
@@ -4275,7 +4291,9 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const notesOnly = log.filter(isNote)
   const when =
     /* (Dec 1) on the When line: just the day — Today, Tomorrow, Dec 4 — late says so */
-    t.state === 'now' ? { text: b === 'overdue' ? (/late/i.test(t.due || '') ? t.due! : `Was due ${t.due}`) : b === 'today' ? 'Today' : t.due ? t.due : 'No date', cls: b === 'overdue' ? 'text-bad-700' : b === 'today' ? 'text-warn-700' : 'text-ink-2' }
+    /* (Dec 16) waiting on its house: when you're there, or the day of a meeting there */
+    t.state === 'now' && t.goOver ? { text: `Go over on site${job ? ` · at ${job.name}` : ''}`, cls: 'text-ink-2' }
+    : t.state === 'now' ? { text: b === 'overdue' ? (/late/i.test(t.due || '') ? t.due! : `Was due ${t.due}`) : b === 'today' ? 'Today' : t.due ? t.due : 'No date', cls: b === 'overdue' ? 'text-bad-700' : b === 'today' ? 'text-warn-700' : 'text-ink-2' }
       : t.state === 'waiting' ? { text: `${waitWords(t)} · back ${t.followUp}`, cls: 'text-warn-700' }
         : t.state === 'later' ? { text: t.hold ? holdWords(t.laterUntil) : `Set aside · back ${t.laterUntil}`, cls: holdUp(t) ? 'text-warn-700' : 'text-ink-2' }
           : { text: `Done${t.doneAt ? ` ${t.doneAt}` : ''}`, cls: 'text-[#2c8a5b]' }
@@ -4289,6 +4307,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
     /* (Dec 1) meet about it (on site, at the office): the meeting form, this project and its words filled in — it waits
        till that day */
     t.state !== 'done' && !!job && (!theirs || admin) && <MenuItem key="meet" icon={<CalendarPlus className="h-4 w-4" />} hint="It comes back the day of the meeting" onSelect={() => meetAbout(t)} data-task-meet>Set up a meeting</MenuItem>,
+    /* (Dec 16) no meeting yet: it waits on its house — back when you're there, or the day of a meeting there */
+    t.state === 'now' && !!job && (!theirs || admin) && <MenuItem key="goover" icon={<MapPin className="h-4 w-4" />} checked={!!t.goOver} hint={t.goOver ? 'Tap to put it back on Today' : 'Off Today. Back when you’re there, or the day of a meeting there'} onSelect={() => setGoOver(t.id, !t.goOver)} data-task-goover>Go over on site</MenuItem>,
     /* details: none shown until there are some — added from here */
     canEditTask(t, meOf(s.role), s.role === 'owner' || s.role === 'pm') && !detail && !s.punch.some((p) => p.taskId === t.id) && t.state !== 'done' && <MenuItem key="details" icon={<PencilLine className="h-4 w-4" />} onSelect={() => setAddDetails(true)} data-add-details>Add details</MenuItem>,
     /* two can have it — whoever gets to it first */

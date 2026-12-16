@@ -74,6 +74,29 @@ export function setEveryone(id: string, on: boolean) {
   )
 }
 
+/** (Dec 16) go over on site: off Today, it waits on its house (no day of its own: its visit or a meeting there is its
+ *  day) — back when you're there, and on the day of a meeting there with everything else waiting there. Off: back on
+ *  Today */
+export function setGoOver(id: string, on: boolean) {
+  const t0 = S().tasks.find((x) => x.id === id)
+  const where = t0 ? S().jobs[t0.jobId]?.name : undefined
+  S().commit(
+    (s) => {
+      const t = s.tasks.find((x) => x.id === id)
+      if (!t) return
+      if (on) {
+        t.goOver = true
+        delete t.due
+        delete t.at
+        delete t.dueTone
+      } else delete t.goOver
+      t.log.push({ date: NOW, time: clockNow(), who: meOf(s.role), text: on ? `Go over on site${where ? ` · ${where}` : ''}` : 'Back on Today' })
+    },
+    on ? `Go over on site${where ? ` · ${where}` : ''}` : 'Back on Today',
+    { sub: on ? 'Off Today. It comes back when you’re there, or the day of a meeting there.' : undefined },
+  )
+}
+
 /** the time of day it's for ("9:00 AM") — none: any time that day. It goes on its line on Today, in time order */
 export function setTaskTime(id: string, at?: string) {
   S().commit((s) => {
