@@ -8,7 +8,7 @@
 import { supplierNamed } from '../mailout'
 import * as React from 'react'
 import { sheetRooms, RoomSheets, coverageOf } from '../roomsheets'
-import { Camera, Check, ChevronDown, ChevronRight, MoveVertical, MoreHorizontal, FileText, Upload, Mic, Paperclip, Package, History, Phone, Mail, CalendarDays, Lock, Printer, Pencil, Plus, Search, MessageCircle, MessageSquareText, HardHat, LayoutGrid, Palette, Trash2, ArrowUpRight, Image as ImageIcon } from 'lucide-react'
+import { Camera, Check, ChevronDown, ChevronRight, Layers, MoveVertical, MoreHorizontal, FileText, Upload, Mic, Paperclip, Package, History, Phone, Mail, CalendarDays, Lock, Printer, Pencil, Plus, Search, MessageCircle, MessageSquareText, HardHat, LayoutGrid, Palette, Trash2, ArrowUpRight, Image as ImageIcon } from 'lucide-react'
 import { useStore, meOf, addHist, type Store } from '@/tileos/store'
 import { Avatar, Segmented } from '@/tileos/components/ui/core'
 import { TileImg, GroutDot } from '@/tileos/components/ui/swatch'
@@ -40,8 +40,8 @@ import { SearchSelect } from '@/tileos/components/ui/select'
 import { designerOf, NO_DESIGNER } from '@/tileos/data/directory'
 import { setJobDesigner, addDesignerNamed, removeJobContact, removeClientContact, onlyClientsOwn } from '../jobcontacts'
 import { edgeWords, parseMetal, finishOf, profileOf, edgeKind, EPOXY_EDGE } from '@/tileos/data/catalog'
-import { laidWords } from '../tiles'
-import { RoomFinishLine } from '../roomfinish'
+import { laidWords, splitLayout } from '../tiles'
+import { RoomFacts } from '../roomfinish'
 import { roomQuestions, surfaceLeft, askedOf } from '../scopeqs'
 import { AskedLines } from './scopequestions'
 import { isWall } from '../heights'
@@ -151,6 +151,7 @@ function ScopeMore({ job, canEdit, canChange, onPaper }: { job: Job; canEdit: bo
     <>
       <Menu align="end" width={260} trigger={<Button className={BAR_SEG} icon={<MoreHorizontal />} aria-label="More for the scope" data-scope-more>More</Button>}>
         {canEdit && <MenuItem icon={<Upload className="h-4 w-4" />} onSelect={onPaper}>Tile paperwork</MenuItem>}
+        {canEdit && (s.rooms[job.id] || []).length > 1 && <MenuItem icon={<Layers className="h-4 w-4" />} onSelect={() => s.open({ t: 'floors', jobId: job.id })} data-scope-floors-menu>Which floor each room is on</MenuItem>}
         <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={() => pr.print('scope')}>Print the scope of work</MenuItem>
         <MenuItem icon={<Printer className="h-4 w-4" />} onSelect={() => pr.print('sheets')} hint={pr.n ? `${pr.n} room${pr.n === 1 ? '' : 's'}. One in each` : 'Once the tile is in'}>Print the room sheets</MenuItem>
         {canChange && canEdit && <MenuItem icon={<Plus className="h-4 w-4" />} onSelect={() => s.open({ t: 'sitechange', jobId: job.id })}>Change order</MenuItem>}
@@ -242,6 +243,8 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
             {small && !canEdit && canChange && <Button className={BAR_SEG} icon={<Plus />} onClick={() => s.open({ t: 'sitechange', jobId: job.id })} data-new-change>Change order</Button>}
             {small && <ScopeMore job={job} canEdit={canEdit} canChange={canChange} onPaper={picker.pick} />}
             {!small && canEdit && <Button className={BAR_SEG} icon={<Upload />} onClick={picker.pick} data-scope-paper>Tile paperwork</Button>}
+            {/* (Dec 16) which floor each room is on, many at once */}
+            {!small && canEdit && rooms.length > 1 && <Button className={BAR_SEG} icon={<Layers />} onClick={() => s.open({ t: 'floors', jobId: job.id })} data-scope-floors>Floors</Button>}
             {!small && <PrintMenu job={job} />}
             {!small && canChange && <Button className={BAR_SEG} icon={<Plus />} onClick={() => s.open({ t: 'sitechange', jobId: job.id })} data-new-change>Change order</Button>}
           </BarGroup>
@@ -352,6 +355,32 @@ function tileWordsOf(jobId: string, x: Surface): { words: React.ReactNode; tile?
     : x.tile || ''
   return { words, tile: tiles[0], grout: g }
 }
+/** (Dec 16) a wall or floor's things, each in its own place: how high (a wall), how it's laid (the pattern, which way,
+ *  where it starts), the edge (a wall's metal or 45°; a floor's: flush, a saddle) — and what's still to decide about
+ *  each, said there; what goes under the tile and its note, under the row */
+type CellV = { text: string; todo?: boolean }
+function cellsOf(x: Surface, left: string[]): { high: CellV; laid: CellV; edge: CellV; under: string } {
+  const has = (k: string) => left.some((l) => l.startsWith(k))
+  const wall = isWall(x.name)
+  const l = splitLayout(x.layout)
+  const laid = [laidWords(x) || l.pattern, l.start].filter(Boolean).join(' · ')
+  const top = /metal edge on top/i.test(x.height || '')
+  const edge = wall ? [edgeShort(x.edge) || (top ? 'Metal' : ''), top ? 'on top' : ''].filter(Boolean).join(', ') : x.edge || ''
+  return {
+    high: wall ? (x.height ? { text: heightWordsOf(x.height) } : has('how high') ? { text: 'To decide', todo: true } : { text: '' }) : { text: '' },
+    laid: laid ? (has('which way') ? { text: `${laid} · which way?`, todo: true } : { text: laid }) : has('how it') ? { text: 'To decide', todo: true } : { text: '' },
+    edge: edge ? { text: edge } : wall && has('which edge') ? { text: 'To decide', todo: true } : { text: '' },
+    under: [x.prep ? `Under the tile: ${x.prep}` : '', x.notes || ''].filter(Boolean).join(' · '),
+  }
+}
+/** one thing in its column: its words, "To decide" in amber, a dash when there's nothing (a floor has no height) */
+function Cell({ c, k, wall = true }: { c: CellV; k: string; wall?: boolean }) {
+  return <span className={cn('min-w-0 break-words text-[0.8125rem] leading-snug', c.todo ? 'font-medium text-warn-700' : 'text-ink-2')} data-surface-cell={k} {...(c.todo ? { 'data-surface-left': k } : {})}>{c.text || <span className="text-faint">{wall ? '—' : ''}</span>}</span>
+}
+/** a computer: each thing in its own column — the picture, the wall or floor, the tile, the grout, how high, how it's
+ *  laid, the edge, (installing: where it is) the square feet */
+const SURF_COLS = 'lg:grid-cols-[2.5rem_minmax(0,1.1fr)_minmax(0,1.35fr)_minmax(0,0.95fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_4rem]'
+const SURF_COLS_FIELD = 'lg:grid-cols-[2.5rem_minmax(0,1.05fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,0.95fr)_minmax(0,0.85fr)_minmax(0,0.95fr)_6.75rem_4rem]'
 /** a computer: what it is and what we're doing | its tile and grout | its square feet. A phone: one under the other */
 const LINE_GRID = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.35fr)_minmax(0,1fr)_4.5rem] lg:items-center lg:gap-x-5 lg:min-h-[3.75rem]'
 /** installing: the same, with where it is (its bar and the word, from the daily updates) before the square feet — the
@@ -409,13 +438,23 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
         <button type="button" onClick={() => s.open({ t: 'room', jobId: job.id, room: room.name })} aria-label={`Open ${room.name}`} title="Open the room: its daily log and photos" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-faint transition hover:bg-white hover:text-ink" data-room-open-window><ArrowUpRight className="h-4 w-4" /></button>
         {canEdit ? <RoomMenu jobId={job.id} room={room} onLines={() => onTicking(true)} onDetail={() => onAdding(true)} /> : <span className="w-6 shrink-0" aria-hidden />}
       </div>
-      {/* each wall and floor in plain words — tap it to change it; installing: where it is, from the daily updates */}
+      {/* (Dec 16, Jacob: "display it very nicely across the screen with sections for each thing, not within, like,
+          underneath") the room opened: how it finishes, each in its own place under its name; then its walls and floors
+          — a computer: each thing in its own column (the tile, the grout, how high, how it's laid, the edge, the square
+          feet) under the columns' names; a phone: each thing on its own line with its name. What's still to decide is in
+          its own place, in amber. Its details (1 niche, a saddle) under them. Tap a wall or floor to change it */}
       {open && (
       <div data-room-body>
+        {!only && <RoomFacts jobId={job.id} room={room} canEdit={canEdit} />}
+        {room.surfaces.length > 0 && (
+          <div className={cn('hidden border-t border-line-2 px-5 py-1.5 text-[0.75rem] font-medium text-muted first:border-t-0 lg:grid lg:items-end lg:gap-x-4 lg:pr-[4.25rem]', inField ? SURF_COLS_FIELD : SURF_COLS)} data-scope-cols aria-hidden>
+            <span /><span>Wall or floor</span><span>Tile</span><span>Grout</span><span>How high</span><span>Laid</span><span>Edge</span>{inField && <span className="text-right">Where it is</span>}<span className="text-right">SF</span>
+          </div>
+        )}
         {room.surfaces.filter((x) => !only || only(x.name)).map((x) => {
           const takes = takesTile(x.name)
-          const walls = isWall(x.name) && x.walls ? x.walls.replace(/^The /, '') : ''
-          const doing = doingOf(x)
+          const wall = isWall(x.name)
+          const walls = wall && x.walls ? x.walls.replace(/^The /, '') : ''
           const { words, tile, grout } = tileWordsOf(job.id, x)
           const stopped = ['blocked', 'waitmat', 'hold'].includes(x.state)
           const sf = x.sf ? `${x.sf.toLocaleString('en-US')} SF` : ''
@@ -423,49 +462,60 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
           const word = inField && !stopped ? lineWord(x, takes) : ''
           const openLine = () => s.open({ t: 'surface', jobId: job.id, room: room.name, surface: x.name })
           const left = qn ? surfaceLeft(job.id, x) : []
+          const c = cellsOf(x, left)
+          const tileWords = words || (takes ? <span className="font-medium text-warn-700" data-surface-notile-word>{canEdit ? 'Pick its tile' : 'No tile yet'}</span> : <span className="text-faint">Not tiled</span>)
+          const groutWords = grout ? `${GROUTS[grout]?.name || grout}${x.joint ? ` · ${x.joint}` : ''}` : ''
+          const status = stopped && inField ? <span className="text-[0.8125rem] font-medium text-bad-600" data-surface-status>Stopped</span> : word ? <>{word !== 'Later' && <ProgBar pct={surfacePct(x)} className="w-12" />}<span className={cn(PROG_WORD, 'w-[2.75rem]', word === 'Later' && 'font-normal text-muted')}>{word}</span></> : null
+          /* a phone: each thing on its own line, with its name — only what it has (or still has to decide) */
+          const phoneRows: [string, React.ReactNode, boolean?][] = [
+            ['Tile', tileWords],
+            ['Grout', groutWords],
+            ['How high', c.high.text, c.high.todo],
+            ['Laid', c.laid.text, c.laid.todo],
+            ['Edge', c.edge.text, c.edge.todo],
+            ['Under it', x.prep || ''],
+            ['Note', x.notes || ''],
+          ]
           return (
             <div key={x.name} role="button" tabIndex={0} onClick={openLine} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openLine() }} data-surface-line={x.name}
-              className={cn('flex w-full min-w-0 cursor-pointer flex-wrap items-start gap-x-3 gap-y-2 border-t border-line-2 px-5 py-2.5 text-left transition row-hover first:border-t-0 max-sm:px-3 lg:flex-nowrap lg:pr-[4.25rem]', inField ? LINE_GRID_FIELD : LINE_GRID)}>
-              {/* its tile's picture */}
-              {tile ? <TileImg tile={tile} size={PIC_LG} radius={6} className="max-lg:hidden" /> : <span className={cn('h-10 w-10 shrink-0 rounded-md max-lg:hidden', takes ? 'border border-dashed border-[#cfc8bc] bg-wash' : 'bg-wash-2')} />}
-              {tile ? <TileImg tile={tile} size={PIC_SM} radius={8} className="lg:hidden" />
-                : takes ? <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#cfc8bc] bg-wash text-[0.6875rem] font-semibold leading-tight text-muted lg:hidden" data-surface-notile>No tile</span>
-                  : <span className="h-14 w-14 shrink-0 rounded-lg bg-wash-2 lg:hidden" />}
-              {/* what it is, and what we're doing on it — in words */}
-              <span className="min-w-0 flex-1 lg:flex-none">
-                <span className="flex min-w-0 items-baseline gap-3">
-                  <span className="min-w-0 flex-1 text-[0.9375rem] font-semibold leading-[1.375rem] text-ink" data-surface-name>{x.name}{walls && <span className="font-normal text-muted" data-surface-where> · {walls}</span>}</span>
-                  {/* a phone: at the end of its name — installing, where it is (stopped: in red); otherwise its square feet */}
-                  <span className={cn('shrink-0 text-[0.8125rem] tnum lg:hidden', stopped && inField ? 'font-medium text-bad-600' : word ? (word === 'Later' ? 'text-muted' : 'font-medium text-ink-2') : 'text-muted')} data-surface-right>{stopped && inField ? 'Stopped' : word || sf}</span>
+              className="w-full min-w-0 cursor-pointer border-t border-line-2 px-5 py-2.5 text-left transition row-hover first:border-t-0 max-sm:px-3 lg:pr-[4.25rem]">
+              {/* a computer: each thing in its own column */}
+              <div className={cn('hidden lg:grid lg:items-center lg:gap-x-4', inField ? SURF_COLS_FIELD : SURF_COLS)}>
+                {tile ? <TileImg tile={tile} size={PIC_LG} radius={6} /> : <span className={cn('h-10 w-10 shrink-0 rounded-md', takes ? 'border border-dashed border-[#cfc8bc] bg-wash' : 'bg-wash-2')} />}
+                <span className="min-w-0 break-words text-[0.9375rem] font-semibold leading-snug text-ink" data-surface-name>{x.name}{walls && <span className="block text-[0.8125rem] font-normal text-muted" data-surface-where>{walls}</span>}</span>
+                <span className="min-w-0 break-words text-[0.875rem] leading-snug text-ink-2" data-surface-tile>{tileWords}</span>
+                <span className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] leading-snug text-ink-2" data-surface-grout>{grout ? <><GroutDot grout={grout} size={10} /><span className="min-w-0 break-words">{groutWords}</span></> : <span className="text-faint">—</span>}</span>
+                <Cell c={c.high} wall={wall} k="high" />
+                <Cell c={c.laid} k="laid" />
+                <Cell c={c.edge} k="edge" />
+                {inField && <span className="flex min-h-9 items-center justify-end gap-2" data-line-status={stopped ? 'Stopped' : word}>{status}</span>}
+                <span className="text-right text-[0.875rem] tnum text-ink-2" data-surface-sf>{sf}</span>
+                {c.under && <span className="col-start-2 col-end-[-1] mt-0.5 break-words text-[0.8125rem] leading-snug text-muted" data-surface-under>{c.under}</span>}
+              </div>
+              {/* a phone: its picture; its name (and its square feet, or where it is); then each thing on its own line */}
+              <div className="flex min-w-0 gap-3 lg:hidden">
+                {tile ? <TileImg tile={tile} size={PIC_SM} radius={8} />
+                  : takes ? <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#cfc8bc] bg-wash text-[0.6875rem] font-semibold leading-tight text-muted" data-surface-notile>No tile</span>
+                    : <span className="h-14 w-14 shrink-0 rounded-lg bg-wash-2" />}
+                <span className="min-w-0 flex-1">
+                  <span className="flex min-w-0 items-baseline gap-3">
+                    <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-semibold leading-snug text-ink">{x.name}{walls && <span className="font-normal text-muted"> · {walls}</span>}</span>
+                    <span className={cn('shrink-0 text-[0.8125rem] tnum', stopped && inField ? 'font-medium text-bad-600' : word ? (word === 'Later' ? 'text-muted' : 'font-medium text-ink-2') : 'text-muted')} data-surface-right>{stopped && inField ? 'Stopped' : word || sf}</span>
+                  </span>
+                  <span className="mt-1 grid grid-cols-[4.25rem_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 text-[0.84375rem] leading-snug" data-surface-phone>
+                    {phoneRows.filter(([, v]) => !!v).map(([label, v, todo]) => (
+                      <React.Fragment key={label}>
+                        <span className="text-[0.78125rem] leading-[1.3rem] text-muted">{label}</span>
+                        <span className={cn('min-w-0 break-words', todo ? 'font-medium text-warn-700' : label === 'Note' ? 'text-muted' : 'text-ink-2')} {...(todo ? { 'data-surface-left': label } : {})}>{v}</span>
+                      </React.Fragment>
+                    ))}
+                  </span>
                 </span>
-                {/* (Dec 8) a phone: its tile and grout right under its name — the first thing looked up */}
-                <span className="mt-0.5 block text-[0.875rem] leading-snug text-ink-2 lg:hidden" data-surface-tile-phone>{words || (takes ? <span className="font-medium text-warn-700">{canEdit ? 'Pick its tile' : 'No tile yet'}</span> : '')}{grout ? <span className="text-muted"> · {GROUTS[grout]?.name || grout} grout</span> : ''}</span>
-                <span className="block text-[0.875rem] leading-snug text-muted lg:text-ink-2" data-surface-under>{doing || (!takes ? 'Not tiled' : '')}</span>
-                {/* what isn't said yet about it — right on its line */}
-                {left.length > 0 && <span className="block text-[0.8125rem] font-medium leading-snug text-warn-700" data-surface-left>To decide: {left.join(', ')}</span>}
-              </span>
-              {/* a computer: its tile, and the grout under it */}
-              <span className="min-w-0 max-lg:hidden" data-surface-tile>
-                <span className="block text-[0.875rem] leading-snug text-ink-2">{words || (takes ? <span className="font-medium text-warn-700">{canEdit ? 'Pick its tile' : 'No tile yet'}</span> : <span className="text-faint">Not tiled</span>)}</span>
-                {grout && <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.8125rem] text-muted" data-surface-grout><GroutDot grout={grout} size={10} /><span className="min-w-0 truncate">{GROUTS[grout]?.name || grout} grout</span></span>}
-              </span>
-              {/* a computer, installing: where it is — its bar and the word (from the daily updates); stopped in red */}
-              {inField && (
-                <span className="flex min-h-9 items-center justify-end gap-2.5 max-lg:hidden" data-line-status={stopped ? 'Stopped' : word}>
-                  {stopped
-                    ? <span className="text-[0.8125rem] font-medium text-bad-600" data-surface-status>Stopped</span>
-                    : word ? <>{word !== 'Later' && <ProgBar pct={surfacePct(x)} className="w-14" />}<span className={cn(PROG_WORD, 'w-[2.75rem]', word === 'Later' && 'font-normal text-muted')}>{word}</span></> : null}
-                </span>
-              )}
-              <span className="text-right max-lg:hidden">
-                <span className="block text-[0.875rem] tnum text-ink-2" data-surface-sf>{sf}</span>
-              </span>
+              </div>
             </div>
           )
         })}
         {!room.surfaces.length && <div className="border-t border-line-2 px-5 py-3 text-[0.875rem] text-muted first:border-t-0 max-sm:px-3" data-room-empty>No tile installation</div>}
-        {/* how the room finishes: the floor's height, the door, the jambs, the shower curb */}
-        {!only && <RoomFinishLine jobId={job.id} room={room} canEdit={canEdit} />}
         {/* (Dec 8) what's asked of someone outside about this room, still waiting on the answer */}
         {!only && <AskedLines jobId={job.id} room={room.name} />}
         <RoomNotes job={job} room={room} canEdit={canEdit} adding={adding} onAdding={onAdding} />
@@ -517,15 +567,19 @@ function RoomNotes({ job, room, canEdit, adding, onAdding }: { job: Job; room: R
       className="my-0.5 h-8 w-full min-w-0 rounded-lg border border-brand-300 bg-white px-2.5 text-[0.875rem] text-ink outline-none ring-2 ring-brand-100"
     />
   )
+  /* (Dec 16) its own section, its name on the left — one detail a line */
   return (
-    <ul data-room-details={room.name} className="m-0 flex min-w-0 list-none flex-col border-t border-line-2 px-5 py-2 pl-[4.75rem] first:border-t-0 max-sm:px-3 max-sm:pl-[4.25rem]">
-      {at.map((i, k) => <li key={i} className="min-w-0">{editing === k ? box(k) : (
-        <button type="button" disabled={!canEdit} onClick={() => { setEditing(k); setText(all[i]) }} title={canEdit ? 'Tap to change' : undefined} data-room-detail className="flex w-full min-w-0 items-baseline gap-2 py-0.5 text-left text-[0.8125rem] leading-5 text-muted enabled:hover:text-brand-700">
-          <span className="shrink-0 text-faint">•</span><span className="min-w-0">{all[i]}</span>
-        </button>
-      )}</li>)}
-      {adding && <li className="min-w-0">{box(null)}</li>}
-    </ul>
+    <div data-room-details={room.name} className="flex min-w-0 gap-2.5 border-t border-line-2 px-5 py-2 first:border-t-0 max-sm:px-3 lg:gap-4 lg:pl-[4.75rem]">
+      <span className="w-[4.25rem] shrink-0 pt-[0.1875rem] text-[0.75rem] text-muted">Details</span>
+      <ul className="m-0 flex min-w-0 flex-1 list-none flex-col p-0">
+        {at.map((i, k) => <li key={i} className="min-w-0">{editing === k ? box(k) : (
+          <button type="button" disabled={!canEdit} onClick={() => { setEditing(k); setText(all[i]) }} title={canEdit ? 'Tap to change' : undefined} data-room-detail className="flex w-full min-w-0 py-0.5 text-left text-[0.875rem] leading-5 text-ink-2 enabled:hover:text-brand-700">
+            <span className="min-w-0 break-words">{all[i]}</span>
+          </button>
+        )}</li>)}
+        {adding && <li className="min-w-0">{box(null)}</li>}
+      </ul>
+    </div>
   )
 }
 
@@ -747,13 +801,16 @@ function DocsPart({ job, open, onStep }: { job: Job; open: (v: BoardView) => voi
     if (!list.length) return
     setBusy(true)
     /* (loaded when it's needed: the papers' reading isn't part of opening a project) */
-    const { kindOfPaper, fileInto } = await import('../papers')
+    const { kindOfPaper, fileInto, addPapers } = await import('../papers')
     const photos = list.filter((f) => f.type.startsWith('image/') && !kindOfPaper(f.name))
     const other = list.filter((f) => !photos.includes(f))
     if (photos.length) await keepFiles(job.id, photos, 'photo')
     /* (Dec 7) each paper as what its name says — the same as on Set up projects: an estimate read for its rooms, the tile
-       paperwork for its tiles, the plans and the rest kept */
-    for (const f of other) { const k = kindOfPaper(f.name); if (k) await fileInto(job.id, f, k); else await keepFiles(job.id, [f], 'other') }
+       paperwork for its tiles, the plans and the rest kept. (Dec 16, Jacob: "I uploaded the estimate… nothing showed
+       up") a PDF whose name doesn't say: asked, one tap (an estimate kept as a plain file was never read) */
+    const ask: File[] = []
+    for (const f of other) { const k = kindOfPaper(f.name); if (k) await fileInto(job.id, f, k); else if (/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) ask.push(f); else await keepFiles(job.id, [f], 'other') }
+    if (ask.length) addPapers(ask, job.id)
     setBusy(false)
   }
   /* the latest of each kind first: the tile paperwork, the plans, the spec book — then the rest */

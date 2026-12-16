@@ -4,15 +4,15 @@
  *   (Dec 15, 22:33: "a little confusing… you uncheck certain things… certain things turn brown… some have numbers, some
  *   have just dots… the list on the side… a my location, or maybe a search") One kind at a time, picked on top like
  *   every page's boxes: the new houses being built near us (the state's permit list: a permit, no certificate yet), the
- *   estimates waiting for a yes, our jobs, the ones we didn't get — its pins its own color; a number is that many in one
- *   spot (tap it: closer). No list beside it. Search: one of ours or a new house by its street, or any address on
+ *   estimates waiting for a yes, our jobs, the ones we didn't get — its pins its own color. (Dec 16) Every place its own
+ *   dot, never a number; a few in the very same spot: one dot, its card steps through them. No list beside it. Search: one of ours or a new house by its street, or any address on
  *   Google Maps. Where I am: the blue button.
  *   Only our area: where we work is where Tile OS's projects are (their addresses are Google's); an address from
  *   QuickBooks is looked up only inside it — one with no town that matched a street in another state stays off.
  *   Tap a pin: what it is, Directions; a new house: Start an estimate, its address filled in.
  *   Drive by these: what's on the screen, nearest the middle first, in Google Maps. */
 import * as React from 'react'
-import { Clock, FileText, Home, LocateFixed, MapPin, Navigation, Search, X, XCircle } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Clock, FileText, Home, LocateFixed, MapPin, Navigation, Search, X, XCircle } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
 import { Page, Bubbles } from '@/tileos/components/ui/page'
@@ -133,6 +133,11 @@ export function LeadsPage() {
   const shown = all.filter((x) => x.kind === kind)
   const dots = shown.map((x) => ({ id: x.key, ...placed.get(x.key)!, color: KIND_COLOR[x.kind], title: `${x.name} · ${KIND_WORD[x.kind]}` }))
   const pick = picked ? all.find((x) => x.key === picked) : undefined
+  /* (Dec 16) places in the very same spot (lots on one block, homes on one lot): one dot — its card steps through them */
+  const pickAt = pick ? placed.get(pick.key) : undefined
+  const sameSpot = pick && pickAt ? all.filter((x) => x.kind === pick.kind && (() => { const p = placed.get(x.key)!; return Math.abs(p.lat - pickAt.lat) < 1e-5 && Math.abs(p.lng - pickAt.lng) < 1e-5 })()) : []
+  const sameAt = pick ? sameSpot.findIndex((x) => x.key === pick.key) : -1
+  const stepSame = (d: number) => { const n = sameSpot.length; if (n > 1) setPicked(sameSpot[(sameAt + d + n) % n].key) }
   /* what's on the screen now, nearest its middle first — Drive by these */
   const [inView, setInView] = React.useState<Spot[]>([])
   const onView = () => {
@@ -281,6 +286,13 @@ export function LeadsPage() {
                   {pick.house ? [pick.town, `Block ${pick.house.block} Lot ${pick.house.lot}${pick.house.near ? ' · around here' : ''}`].join(' · ') : [pick.builder, pick.town].filter(Boolean).join(' · ')}
                 </div>
               </div>
+              {sameSpot.length > 1 && (
+                <div className="mt-2.5 flex items-center justify-between rounded-lg bg-wash px-1 text-[0.8125rem] text-ink-2" data-map-same={sameSpot.length}>
+                  <button type="button" aria-label="The one before" onClick={() => stepSame(-1)} className="flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-white" data-map-same-prev><ChevronLeft className="h-4 w-4" /></button>
+                  <span className="tnum">{sameAt + 1} of {sameSpot.length} in this spot</span>
+                  <button type="button" aria-label="The next one" onClick={() => stepSame(1)} className="flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-white" data-map-same-next><ChevronRight className="h-4 w-4" /></button>
+                </div>
+              )}
               <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-line-2 pt-3 text-[0.875rem]">
                 <span className="inline-flex items-center gap-1.5 text-ink-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: KIND_COLOR[pick.kind] }} />{KIND_WORD[pick.kind]}{pick.date ? <span className="text-muted"> · {pick.kind === 'new' ? 'permit' : pick.kind === 'won' && pick.key.startsWith('i') ? 'billed' : 'sent'} {dayWord(pick.date)}</span> : null}</span>
                 {!!pick.amount && <span className="tnum font-semibold text-ink">{money(pick.amount)}</span>}

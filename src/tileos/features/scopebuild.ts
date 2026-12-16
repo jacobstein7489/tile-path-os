@@ -52,6 +52,14 @@ export function setRoom(jobId: string, room: string, p: { floor?: string | null;
     if (p.note !== undefined) { const t = (p.note || '').trim(); if (t) r.note = t; else delete r.note }
   }, p.floor !== undefined ? `${room} · ${floorName(p.floor || undefined) || 'no floor'}` : undefined)
 }
+/** (Dec 16) many rooms on one floor at once — one change, one Undo */
+export function setRooms(jobId: string, rooms: string[], floor: string | null) {
+  const f = floorName(floor || undefined)
+  S().commit((s) => {
+    ;(s.rooms[jobId] || []).forEach((r) => { if (!rooms.includes(r.name)) return; if (f) r.floor = f; else delete r.floor })
+    addHist(s, jobId, { who: me(), kind: 'setup', title: `${rooms.length === 1 ? rooms[0] : `${rooms.length} rooms`} · ${f || 'no floor'}`, detail: rooms.length > 1 ? rooms.join(', ') : undefined })
+  }, `${rooms.length === 1 ? rooms[0] : `${rooms.length} rooms`} · ${f || 'no floor'}`)
+}
 /** take a room off the scope — only while nothing on it has been started */
 export function removeRoom(jobId: string, room: string) {
   const r0 = S().rooms[jobId]?.find((x) => x.name === room)

@@ -9,17 +9,17 @@ import { Plus, Check, Layers, MoreHorizontal, Trash2 } from 'lucide-react'
 import { Button, TextInput } from '@/tileos/components/ui/core'
 import { useStore } from '@/tileos/store'
 import { scopeLock } from './steps'
-import { Pop } from '@/tileos/components/ui/overlay'
+import { Pop, Modal } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { toast } from '@/tileos/lib/pop'
-import type { Room, Surface } from '@/tileos/data/jobs'
+import { floorsOf, type Room, type Surface } from '@/tileos/data/jobs'
 import { FLOORS, isOutside, guessSurfaces } from '@/tileos/data/areas'
 import { addSurface } from './flows'
 import { setSurfaceSF } from './flows2'
 import { companyAreas, surfaceOf, addCompanyArea } from './estflow'
 import { SurfaceAdd } from './estnew'
-import { addArea, setRoom, removeRoom, addLine, removeLine, keyOfLine, isWallOrFloor, wallFloorKeys, scopeNameOf, roomStarted, lineStarted } from './scopebuild'
+import { addArea, setRoom, setRooms, removeRoom, addLine, removeLine, keyOfLine, isWallOrFloor, wallFloorKeys, scopeNameOf, roomStarted, lineStarted } from './scopebuild'
 
 /** a wall or floor as a small chip — tap it to put in or fix its square feet */
 export function SFChip({ jobId, room, x }: { jobId: string; room: string; x: Surface }) {
@@ -131,15 +131,25 @@ export function RoomMenu({ jobId, room, onLines, onDetail }: { jobId: string; ro
   const [note, setNote] = React.useState(room.note || '')
   React.useEffect(() => { if (open) setNote(room.note || '') }, [open])
   const started = roomStarted(room)
+  const s = useStore()
+  const many = (s.rooms[jobId] || []).length > 1
+  /* (Dec 16, Jacob: "you can say which floor it is, make it a little more clear and clean") its floor first, one tap;
+     then its walls and floors, a detail, the note next to its name; taking it off last */
+  const row = '-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-lg px-1 py-1.5 text-left text-[0.875rem] font-semibold text-ink hover:bg-wash'
   return (
     <Pop open={open} onOpenChange={setOpen} align="end" width={320} trigger={<button type="button" aria-label={`${room.name}. Floor and details`} data-room-menu={room.name} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-faint transition hover:bg-white hover:text-ink"><MoreHorizontal className="h-4 w-4" /></button>}>
-      {onDetail && <button type="button" onClick={() => { setOpen(false); onDetail() }} data-room-detail-menu className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-lg px-1 py-1.5 text-left text-[0.875rem] font-semibold text-ink hover:bg-wash"><Plus className="h-4 w-4 text-muted" />A detail<span className="ml-auto text-[0.75rem] font-normal text-muted">1 niche, a saddle…</span></button>}
-      {onLines && <button type="button" onClick={() => { setOpen(false); onLines() }} data-room-lines-menu className="-mx-1 mb-3 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-lg px-1 py-1.5 text-left text-[0.875rem] font-semibold text-ink hover:bg-wash"><Plus className="h-4 w-4 text-muted" />Walls and floors<span className="ml-auto text-[0.75rem] font-normal text-muted">{room.surfaces.length}</span></button>}
-      <div className="text-[0.78125rem] font-semibold text-muted">Floor</div>
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {['', ...FLOORS].map((f) => <button key={f || 'none'} type="button" onClick={() => setRoom(jobId, room.name, { floor: f || null })} data-floor-pick={f || 'none'} className={cn('inline-flex h-7 items-center rounded-full border px-2.5 text-[0.78125rem] font-semibold', (room.floor || '') === f ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-2 hover:border-[#c6bfb4]')}>{f || 'No floor'}</button>)}
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[0.78125rem] font-semibold text-muted">Which floor</span>
+        {many && <button type="button" onClick={() => { setOpen(false); s.open({ t: 'floors', jobId }) }} className="text-[0.78125rem] font-semibold text-brand-700 hover:underline" data-room-floors-many>Many rooms at once</button>}
       </div>
-      <div className="mt-3 text-[0.78125rem] font-semibold text-muted">Next to the room on the paper</div>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {[...FLOORS, ''].map((f) => <button key={f || 'none'} type="button" onClick={() => setRoom(jobId, room.name, { floor: f || null })} data-floor-pick={f || 'none'} className={cn('inline-flex h-8 items-center rounded-full border px-3 text-[0.8125rem] font-semibold', (room.floor || '') === f ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-2 hover:border-[#c6bfb4]')}>{f || 'None'}</button>)}
+      </div>
+      <div className="mt-3 border-t border-line-2 pt-2">
+        {onLines && <button type="button" onClick={() => { setOpen(false); onLines() }} data-room-lines-menu className={row}><Layers className="h-4 w-4 text-muted" />Its walls and floors<span className="ml-auto text-[0.75rem] font-normal text-muted">{room.surfaces.length}</span></button>}
+        {onDetail && <button type="button" onClick={() => { setOpen(false); onDetail() }} data-room-detail-menu className={row}><Plus className="h-4 w-4 text-muted" />Add a detail<span className="ml-auto text-[0.75rem] font-normal text-muted">1 niche, a saddle…</span></button>}
+      </div>
+      <div className="mt-2 border-t border-line-2 pt-2.5 text-[0.78125rem] font-semibold text-muted">Note next to its name</div>
       <form className="mt-1.5 flex gap-2" onSubmit={(x) => { x.preventDefault(); setRoom(jobId, room.name, { note }); setOpen(false) }}>
         <TextInput value={note} onChange={(x) => setNote(x.target.value)} placeholder="e.g. 9 ft ceiling; tiled to 4 ft" className="h-8 text-[0.8125rem]" />
         <Button size="sm" type="submit">Save</Button>
@@ -148,6 +158,62 @@ export function RoomMenu({ jobId, room, onLines, onDetail }: { jobId: string; ro
         ? <div className="mt-3 text-[0.78125rem] text-muted">The crew started here. It stays on the scope.</div>
         : <button type="button" onClick={() => { setOpen(false); removeRoom(jobId, room.name) }} data-room-remove className="mt-3 inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-bad-600 hover:text-bad-700"><Trash2 className="h-3.5 w-3.5" />Take {room.name} off</button>}
     </Pop>
+  )
+}
+
+/** (Dec 16, Jacob: "you want to be able to check off multiple sections and say, oh, these are floor 1, oh, these are floor
+ *  2") which floor each room is on, many at once: tick the rooms, tap the floor — they move there, the ticks clear for
+ *  the next ones. Each floor's rooms under it, the way the scope shows them */
+export function FloorsModal({ jobId, level }: { jobId: string; level: number }) {
+  const s = useStore()
+  const rooms = s.rooms[jobId] || []
+  const [on, setOn] = React.useState<string[]>([])
+  const groups = floorsOf(rooms)
+  const flip = (n: string) => setOn((x) => (x.includes(n) ? x.filter((y) => y !== n) : [...x, n]))
+  const put = (f: string) => {
+    if (!on.length) return
+    setRooms(jobId, on, f || null)
+    setOn([])
+  }
+  return (
+    <Modal
+      level={level}
+      size="md"
+      onClose={s.close}
+      title="Which floor each room is on"
+      sub={on.length ? `${on.length} ticked. Tap their floor` : 'Tick the rooms, then tap their floor'}
+      footer={
+        <div className="flex w-full min-w-0 flex-col gap-2" data-floors-put>
+          <span className="text-[0.8125rem] text-muted">{on.length ? `Put the ${on.length === 1 ? 'room' : `${on.length} rooms`} on:` : 'Tick rooms first'}</span>
+          <span className="flex flex-wrap gap-1.5">
+            {[...FLOORS, ''].map((f) => <button key={f || 'none'} type="button" disabled={!on.length} onClick={() => put(f)} data-floors-to={f || 'none'} className="inline-flex h-10 items-center rounded-full border border-line bg-white px-4 text-[0.875rem] font-semibold text-ink transition enabled:hover:border-brand-400 enabled:hover:bg-brand-50 disabled:opacity-45">{f || 'No floor'}</button>)}
+          </span>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3" data-floors>
+        {groups.map((g) => (
+          <div key={g.floor}>
+            <div className="mb-1 flex items-center justify-between text-[0.8125rem] font-semibold text-muted">
+              <span>{g.floor === 'Rooms' ? 'No floor yet' : g.floor}</span>
+              <button type="button" onClick={() => { const names = g.rooms.map((r) => r.name); const all = names.every((n) => on.includes(n)); setOn((x) => (all ? x.filter((y) => !names.includes(y)) : Array.from(new Set([...x, ...names])))) }} className="text-[0.78125rem] font-semibold text-brand-700 hover:underline" data-floors-all={g.floor}>{g.rooms.every((r) => on.includes(r.name)) ? 'None of these' : 'All of these'}</button>
+            </div>
+            <div className="overflow-hidden rounded-xl border border-line bg-white">
+              {g.rooms.map((r) => {
+                const ticked = on.includes(r.name)
+                return (
+                  <button key={r.name} type="button" onClick={() => flip(r.name)} aria-pressed={ticked} className={cn('flex min-h-12 w-full min-w-0 items-center gap-3 border-t border-line-2 px-3.5 text-left first:border-t-0 transition', ticked ? 'bg-brand-50' : 'hover:bg-wash')} data-floors-room={r.name}>
+                    <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-md border', ticked ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#c9c1b4] bg-white')}>{ticked && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
+                    <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium text-ink">{r.name}</span>
+                    <span className="shrink-0 text-[0.8125rem] text-muted">{r.surfaces.length} {r.surfaces.length === 1 ? 'wall or floor' : 'walls and floors'}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Modal>
   )
 }
 

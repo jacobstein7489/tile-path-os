@@ -178,31 +178,20 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
       tiles.push({ key: `${tz}/${tx}/${ty}`, src: `https://tile.openstreetmap.org/${tz}/${((tx % n) + n) % n}/${ty}.png`, left: (tx * T - c.x) * sc + size.w / 2, top: (ty * T - c.y) * sc + size.h / 2, px: T * sc })
     }
   }
-  /* the pins: close ones (under 40 px apart, zoomed out) as one count */
-  type Shown = { key: string; x: number; y: number; dots: MapDot[] }
+  /* the pins: (Dec 16, Jacob: "some of them have a number, some of them just an orange circle") every place its own dot,
+     always — never a count. The one that's open on top */
+  type Shown = { key: string; x: number; y: number; d: MapDot }
   const shown: Shown[] = []
   if (view && ready) {
     const c = project(view.lat, view.lng, view.z)
-    const cells = new Map<string, Shown>()
-    const CELL = view.z >= 16 ? 0 : 40
     for (const d of dots) {
       const p = project(d.lat, d.lng, view.z)
       const x = p.x - c.x + size.w / 2
       const y = p.y - c.y + size.h / 2
       if (x < -40 || y < -40 || x > size.w + 40 || y > size.h + 40) continue
-      const k = CELL && d.id !== picked ? `${Math.floor(p.x / CELL)}:${Math.floor(p.y / CELL)}` : `d:${d.id}`
-      const g = cells.get(k)
-      if (g) { g.dots.push(d); g.x += x; g.y += y } else cells.set(k, { key: k, x, y, dots: [d] })
+      shown.push({ key: d.id, x, y, d })
     }
-    cells.forEach((g) => { g.x /= g.dots.length; g.y /= g.dots.length; shown.push(g) })
-    shown.sort((a, b) => (a.dots.some((d) => d.id === picked) ? 1 : 0) - (b.dots.some((d) => d.id === picked) ? 1 : 0) || a.y - b.y)
-  }
-  const openGroup = (g: Shown) => {
-    const v = viewRef.current
-    if (!v) return
-    const same = g.dots.every((d) => Math.abs(d.lat - g.dots[0].lat) < 1e-5 && Math.abs(d.lng - g.dots[0].lng) < 1e-5)
-    if (same || v.z >= 15.5) { setView(zoomAt(v, v.z + 2, g.x, g.y)); return }
-    setView(fitView(g.dots, size.w, size.h, 64))
+    shown.sort((a, b) => (a.d.id === picked ? 1 : 0) - (b.d.id === picked ? 1 : 0) || a.y - b.y)
   }
 
   return (
@@ -223,38 +212,20 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
       <div className="pointer-events-none absolute inset-0 [filter:saturate(0.12)_contrast(0.94)_brightness(1.05)]" aria-hidden>
         {tiles.map((t) => <img key={t.key} src={t.src} alt="" draggable={false} decoding="async" className="absolute max-w-none" style={{ left: t.left, top: t.top, width: t.px + 0.5, height: t.px + 0.5 }} />)}
       </div>
-      {shown.map((g) => {
-        if (g.dots.length === 1) {
-          const d = g.dots[0]
-          const on = d.id === picked
-          return (
-            <button
-              key={g.key}
-              type="button"
-              title={d.title}
-              aria-label={d.title}
-              onClick={(e) => { e.stopPropagation(); if (!dragging.current) onPick(on ? null : d.id) }}
-              className="absolute z-[2] flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center outline-none"
-              style={{ left: g.x, top: g.y, zIndex: on ? 4 : 2 }}
-              data-map-dot={d.id}
-            >
-              <span className={cn('block rounded-full border-2 border-white shadow-[0_1px_3px_rgba(35,34,30,.45)] transition-transform', on ? 'h-[1.125rem] w-[1.125rem] ring-2 ring-ink' : 'h-3.5 w-3.5')} style={{ background: d.color }} />
-            </button>
-          )
-        }
-        const colors = Array.from(new Set(g.dots.map((d) => d.color)))
-        const big = g.dots.length >= 100 ? 'h-11 min-w-11 text-[0.75rem]' : g.dots.length >= 10 ? 'h-9 min-w-9 text-[0.75rem]' : 'h-7 min-w-7 text-[0.6875rem]'
+      {shown.map(({ key, x, y, d }) => {
+        const on = d.id === picked
         return (
           <button
-            key={g.key}
+            key={key}
             type="button"
-            aria-label={`${g.dots.length} here: closer`}
-            onClick={(e) => { e.stopPropagation(); if (!dragging.current) openGroup(g) }}
-            className={cn('absolute z-[3] flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white px-1.5 font-semibold tabular-nums text-white shadow-[0_1px_4px_rgba(35,34,30,.4)] outline-none', big)}
-            style={{ left: g.x, top: g.y, background: colors.length === 1 ? colors[0] : '#3d3a33' }}
-            data-map-group={g.dots.length}
+            title={d.title}
+            aria-label={d.title}
+            onClick={(e) => { e.stopPropagation(); if (!dragging.current) onPick(on ? null : d.id) }}
+            className="absolute z-[2] flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center outline-none"
+            style={{ left: x, top: y, zIndex: on ? 4 : 2 }}
+            data-map-dot={d.id}
           >
-            {g.dots.length}
+            <span className={cn('block rounded-full border-2 border-white shadow-[0_1px_3px_rgba(35,34,30,.45)] transition-transform', on ? 'h-[1.125rem] w-[1.125rem] ring-2 ring-ink' : 'h-3.5 w-3.5')} style={{ background: d.color }} />
           </button>
         )
       })}

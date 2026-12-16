@@ -195,9 +195,9 @@ const usePending = create<{ list: Pending[] }>(() => ({ list: [] }))
 let pid = 0
 /** papers dropped on Set up projects: each to the project its name says (or it asks), and as what it is — the window to
  *  look them over opens */
-export function addPapers(files: File[]) {
+export function addPapers(files: File[], /** (Dec 16) added on a project: theirs, whatever their names say */ jobId?: string) {
   const s = useStore.getState()
-  const fresh: Pending[] = files.map((file) => ({ id: `pp${++pid}`, file, jobId: projectOfPaper(s, file.name)?.id || '', kind: kindOfPaper(file.name) || '' }))
+  const fresh: Pending[] = files.map((file) => ({ id: `pp${++pid}`, file, jobId: jobId || projectOfPaper(s, file.name)?.id || '', kind: kindOfPaper(file.name) || '' }))
   usePending.setState((x) => ({ list: [...x.list, ...fresh] }))
   if (!s.modals.some((m) => m.t === 'papers')) s.open({ t: 'papers' })
 }

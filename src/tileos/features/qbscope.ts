@@ -12,6 +12,7 @@ import type { QbEst } from '@/lib/quickbooks'
 import { askAI, jsonIn, ReadError } from './reader'
 import { ESTIMATE_PROMPT, cleanEstimate, mergeEstimates, roomsFrom, type EstRead } from './bringin'
 import { sameJob, streetOf } from './asanalist'
+import { mergeRooms, mergedWords } from './roommerge'
 
 export type { QbEst }
 /* every estimate, kept for a few minutes (one call for a whole list of projects) */
@@ -121,21 +122,7 @@ const allPrompt = (n: number, known: string[]) => [
   ...(n > 1 ? ['', 'Below are this one project’s approved estimates: the contract first, then the extras approved since (change orders, areas added, the homeowner’s upgrades). Read one scope from them all: every room once (the same room in two estimates is one room, by one name) and every wall or floor once (an extra that adds a wall or a floor adds it; one that only changes the tile of a wall or floor already there doesn’t add it again). In a surface’s note, say the estimate that added it when it isn’t the first ("Extra #1897"). For "number" give the first estimate’s number, for "total" all of them added up.'] : []),
   ...(known.length ? ['', `Rooms already in this project’s scope: ${known.join(', ')}. A line for one of them goes in that room, by that same name.`] : []),
 ].join('\n')
-/** the same room once, a wall or floor once: what's read goes on top of the rooms there, never in place of them. How
- *  many rooms and walls or floors it added */
-export function mergeRooms(have: Room[], add: Room[]): { rooms: Room[]; rooms0: number; walls: number; touched: string[] } {
-  const k = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-  const rooms = have.map((r) => ({ ...r, surfaces: [...r.surfaces] }))
-  let rooms0 = 0, walls = 0
-  const touched: string[] = []
-  for (const a of add) {
-    const h = rooms.find((r) => k(r.name) === k(a.name))
-    if (!h) { rooms.push(a); rooms0++; walls += a.surfaces.length; touched.push(a.name); continue }
-    const fresh = a.surfaces.filter((x) => !h.surfaces.some((y) => k(y.name) === k(x.name)))
-    if (fresh.length) { h.surfaces.push(...fresh); walls += fresh.length; touched.push(h.name) }
-  }
-  return { rooms, rooms0, walls, touched }
-}
+export { mergeRooms } from './roommerge'
 /** (Dec 9 14:13) a project's scope from its approved estimates in QuickBooks — the contract and every extra, read
  *  together, put together: the same room once, a wall or floor once; on top of the rooms there (from the estimates read
  *  before), never in place of them. The ones read are kept with the project (a new one approved later goes on top). The
@@ -179,8 +166,8 @@ export async function scopeFromQbAll(jobId: string, ests: QbEst[], o: { quiet?: 
     j.qb = { ...(j.qb || {}), read: Array.from(new Set([...(j.qb?.read || []), ...(o.had || []), ...read])) }
     if (!j.contract && o.total) j.contract = Math.round(o.total * 100) / 100
     if ((!j.address || /to confirm/i.test(j.address)) && r?.address) j.address = r.address
-    addHist(st, jobId, { who: meOf(st.role), kind: 'pricing', title: have.length ? `Added from QuickBooks · ${docs.join(', ')}` : `The scope from QuickBooks · ${docs.length === 1 ? 'its estimate' : `${docs.length} estimates`}`, detail: [have.length ? '' : docs.join(', '), m.rooms0 ? `${m.rooms0} ${m.rooms0 === 1 ? 'room' : 'rooms'}` : '', m.walls && (have.length || !m.rooms0) ? `${m.walls} ${m.walls === 1 ? 'wall or floor' : 'walls and floors'}` : '', sf ? `${Math.round(sf).toLocaleString('en-US')} SF` : '', !have.length && o.total ? `total ${fmtMoney(o.total)}` : ''].filter(Boolean).join(' · ') || 'Nothing to tile on them' })
-  }, o.quiet ? undefined : m.touched.length ? `${job.name}: ${have.length ? `${m.rooms0 ? `${m.rooms0} more ${m.rooms0 === 1 ? 'room' : 'rooms'}` : `${m.walls} more ${m.walls === 1 ? 'wall or floor' : 'walls and floors'}`}` : `${m.rooms0} ${m.rooms0 === 1 ? 'room' : 'rooms'}`} from QuickBooks` : `${job.name}: nothing new to tile on ${docs.length === 1 ? 'it' : 'them'}`, { undo: false, ...(!o.quiet && docs.length > 1 ? { sub: `From ${docs.length} estimates: ${docs.join(', ')}.` } : {}) })
+    addHist(st, jobId, { who: meOf(st.role), kind: 'pricing', title: have.length ? `Added from QuickBooks · ${docs.join(', ')}` : `The scope from QuickBooks · ${docs.length === 1 ? 'its estimate' : `${docs.length} estimates`}`, detail: (have.length ? mergedWords(m) : [docs.join(', '), m.rooms0 ? `${m.rooms0} ${m.rooms0 === 1 ? 'room' : 'rooms'}` : '', sf ? `${Math.round(sf).toLocaleString('en-US')} SF` : '', o.total ? `total ${fmtMoney(o.total)}` : ''].filter(Boolean).join(' · ')) || 'Nothing to tile on them' })
+  }, o.quiet ? undefined : m.touched.length ? `${job.name}: ${have.length ? mergedWords(m) : `${m.rooms0} ${m.rooms0 === 1 ? 'room' : 'rooms'}`} from QuickBooks` : `${job.name}: nothing new to tile on ${docs.length === 1 ? 'it' : 'them'}`, { undo: false, ...(!o.quiet && docs.length > 1 ? { sub: `From ${docs.length} estimates: ${docs.join(', ')}.` } : {}) })
   return m.touched.length > 0
 }
 /** read one estimate picked by hand (From QuickBooks) into its scope — on top of the rooms there */

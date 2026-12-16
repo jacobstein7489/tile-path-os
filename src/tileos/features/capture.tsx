@@ -8,7 +8,7 @@
  * The AI is the company's own (Lovable AI, on the server). Where it isn't on, the words are split into lines by
  * themselves — the same box to check, just less clever. */
 import * as React from 'react'
-import { ArrowLeftRight, ArrowUp, AudioLines, Building2, CalendarDays, Camera, Check, ChevronDown, ExternalLink, HardHat, HelpCircle, ListTodo, Mic, Plus, Ruler, Sparkles, StickyNote, TriangleAlert, Truck, UserRound, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, ArrowUp, AudioLines, Building2, CalendarDays, Camera, Check, ChevronDown, ExternalLink, HardHat, HelpCircle, ListTodo, Mic, Play, Plus, Ruler, Sparkles, StickyNote, TriangleAlert, Truck, UserRound, X, type LucideIcon } from 'lucide-react'
 import { useStore, meOf, NOW, newTask, addHist, clockNow, type Store } from '@/tileos/store'
 import { Avatar, Button, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
@@ -31,6 +31,7 @@ import { needByFor, startOf } from './gcwait'
 import { stepsFor } from './steps'
 import { setTaskTime } from './taskshare'
 import { pagesOf } from './reader'
+import { isVideoFile, videoFrames, videoFrame, keepMedia, mediaWords } from '@/tileos/lib/files'
 import { parseTime, timeLabel } from '@/tileos/data/calendar'
 
 /* ---------------- the kinds of things ---------------- */
@@ -118,7 +119,7 @@ export function greeting(s: Store, jobId?: string): string {
 
 /** the conversation so far, the way the AI reads it */
 type Said = { who: 'bot' | 'me'; text: string; items?: { title: string }[]; acts?: unknown[]; state?: string; thinking?: boolean }
-function talkPrompt(s: Store, history: Said[], text: string, aboutJob: string, pics = 0): string {
+function talkPrompt(s: Store, history: Said[], text: string, aboutJob: string, pics = 0, /** (Dec 16) videos among them: a few moments of each */ vids = 0): string {
   const me = meOf(s.role)
   const name = PEOPLE[me]?.name || 'The boss'
   const team = insidePeople(s)
@@ -161,6 +162,7 @@ What ${name} just said:
 ${text.trim()}
 """
 ${pics ? `\nThey sent ${pics === 1 ? 'a picture' : `${pics} pictures`} with it (a photo, a screenshot or a page of paperwork). They come with this message. Look at ${pics === 1 ? 'it' : 'them'}: answer from what you see, and make to-dos from ${pics === 1 ? 'it' : 'them'} if that's what they ask.\n` : ''}
+${vids ? `${vids === 1 ? 'One of them is a video' : `${vids} of them are videos`} they took: the pictures from ${vids === 1 ? 'it are a few moments of it' : 'them are a few moments of each'}, in order. Read them as one thing happening; the video itself goes on what you make.\n` : ''}
 
 Answer with JSON only, nothing before or after it:
 {"reply":"","items":[{"kind":"task","title":"…","project":"…","newProject":"","who":"…","also":[],"when":"…","time":"…","urgent":false,"note":"…","for":""}],"actions":[{"do":"done","id":"…"}]}
@@ -299,17 +301,18 @@ const TYPE: Partial<Record<CapKind, TaskType>> = { problem: 'Field', question: '
 /** each one the way its kind works: a problem is red on the project; the GC's waits on the GC, back on the list to
  *  follow up; a touch-up goes on the project's touch-ups; something to bring goes on whoever brings it — everything
  *  someone else does, you follow */
-export function addCaptured(items: CapItem[]) {
+export function addCaptured(items: CapItem[]): { t: 'task' | 'punch'; id: string; jobId: string }[] {
   const s = useStore.getState()
   const me = meOf(s.role)
-  if (!items.length) return
+  const made: { t: 'task' | 'punch'; id: string; jobId: string }[] = []
+  if (!items.length) return made
   s.commit((st) => {
     /* the touch-ups said together for a project: its punch list — one line in its history */
     const punchBy: Record<string, string[]> = {}
     /* a place that isn't a project yet, and they said yes to adding it: it's a project now (Getting ready — the
        office fills in the rest); everything said about it goes on it */
-    const made: Record<string, string> = {}
-    items.forEach((it) => { if (!it.jobId && it.place && it.makePlace !== false) { const k = it.place.toLowerCase(); made[k] ||= addPlace(st, it.place, me); it.jobId = made[k] } })
+    const placed: Record<string, string> = {}
+    items.forEach((it) => { if (!it.jobId && it.place && it.makePlace !== false) { const k = it.place.toLowerCase(); placed[k] ||= addPlace(st, it.place, me); it.jobId = placed[k] } })
     items.forEach((it, i) => {
       const j = it.jobId ? st.jobs[it.jobId] : undefined
       const owner = it.who
@@ -329,19 +332,39 @@ export function addCaptured(items: CapItem[]) {
       }
       if (it.kind === 'touchup' && j) {
         const crew = (j.crew as PersonKey | undefined) || owner
-        st.punch.push({ id: 'pu' + Date.now().toString(36) + i, jobId: j.id, text: it.title, where: '', owner: crew, status: 'open', note: it.note })
+        const pid = 'pu' + Date.now().toString(36) + i
+        st.punch.push({ id: pid, jobId: j.id, text: it.title, where: '', owner: crew, status: 'open', note: it.note })
+        made.push({ t: 'punch', id: pid, jobId: j.id })
         ;(punchBy[j.id] ||= []).push(it.title)
         return
       }
-      if (it.kind === 'problem') { newTask(st, { ...base, tone: 'bad' }); if (j) addHist(st, j.id, { who: me, kind: 'field', title: `Problem: ${it.title}` }); return }
+      const mk = (p: Partial<Task> & { jobId: string; title: string }) => { const t = newTask(st, p); made.push({ t: 'task', id: t.id, jobId: t.jobId }) }
+      if (it.kind === 'problem') { mk({ ...base, tone: 'bad' }); if (j) addHist(st, j.id, { who: me, kind: 'field', title: `Problem: ${it.title}` }); return }
       /* the GC's: he hears about it today (the message is written), it's needed by the day we start, and someone waiting
          for it (an installer) gets the answer written too — features/gcwait */
-      if (it.kind === 'gc') { newTask(st, { ...base, due: undefined, state: 'waiting', waitingOn: 'GC', followUp: it.when || 'Today', needBy: needByFor(st, j), forWho: it.forWho || personIn(it.title, crewsOf(st)), tone: 'warn' }); if (j) addHist(st, j.id, { who: me, kind: 'field', title: `For the GC: ${it.title}` }); return }
-      if (it.kind === 'bring') { newTask(st, { ...base, title: j ? `Bring to ${j.name}: ${it.title.replace(/^(bring|pick up)\s+/i, '')}` : it.title, tone: 'warn', req: { what: it.title.replace(/^(bring|pick up)\s+/i, ''), trip: 'asked' } }); return }
-      newTask(st, base)
+      if (it.kind === 'gc') { mk({ ...base, due: undefined, state: 'waiting', waitingOn: 'GC', followUp: it.when || 'Today', needBy: needByFor(st, j), forWho: it.forWho || personIn(it.title, crewsOf(st)), tone: 'warn' }); if (j) addHist(st, j.id, { who: me, kind: 'field', title: `For the GC: ${it.title}` }); return }
+      if (it.kind === 'bring') { mk({ ...base, title: j ? `Bring to ${j.name}: ${it.title.replace(/^(bring|pick up)\s+/i, '')}` : it.title, tone: 'warn', req: { what: it.title.replace(/^(bring|pick up)\s+/i, ''), trip: 'asked' } }); return }
+      mk(base)
     })
     Object.entries(punchBy).forEach(([jid, lines]) => addHist(st, jid, { who: me, kind: 'field', title: lines.length === 1 ? `Touch-up: ${lines[0]}` : `Punch list: ${lines.length} touch-ups · ${lines.join('; ')}`.slice(0, 220) }))
   }, `${items.length === 1 ? '1 thing' : `${items.length} things`} added`, { tone: 'done', sub: items.some((x) => x.who !== me) ? 'Each is on its person’s Today. You’re watching what’s someone else’s.' : 'They’re on your Today.' })
+  return made
+}
+/** (Dec 16, Jacob: "I want to upload a video to create a task from it") the photos and videos sent with what it made go
+ *  on it — kept once for each project, on each to-do or touch-up made from them */
+export async function keepSentOn(made: { t: 'task' | 'punch'; id: string; jobId: string }[], files: File[]) {
+  if (!made.length || !files.length) return
+  for (const jobId of Array.from(new Set(made.map((m) => m.jobId)))) {
+    const recs = await keepMedia(jobId || 'company', files, 'To-do')
+    if (!recs.length) continue
+    const ids = recs.map((r) => r.id)
+    useStore.getState().commit((st) => {
+      made.filter((m) => m.jobId === jobId).forEach((m) => {
+        const x = m.t === 'task' ? st.tasks.find((y) => y.id === m.id) : st.punch.find((y) => y.id === m.id)
+        if (x) x.media = [...(x.media || []), ...ids]
+      })
+    }, mediaWords(files) + (made.length > 1 ? ` on the ${made.length}` : ' on it'), { undo: false })
+  }
 }
 
 /** a place said that isn't a project yet ("15 Blinky"): made a project — Getting ready, its client to fill in */
@@ -360,7 +383,7 @@ function addPlace(st: Store, name: string, me: PersonKey): string {
 }
 
 /* ---------------- the conversation ---------------- */
-type Turn = { id: string; who: 'bot' | 'me'; text: string; /** pictures sent with it (shown small) */ pics?: string[]; items?: CapItem[]; acts?: CapAction[]; state?: 'ask' | 'done' | 'dropped'; thinking?: boolean; plain?: boolean }
+type Turn = { id: string; who: 'bot' | 'me'; text: string; /** pictures sent with it (shown small) */ pics?: string[]; /** (Dec 16) which of them are videos */ vids?: boolean[]; /** the photos and videos themselves, kept on what's made from it */ media?: File[]; items?: CapItem[]; acts?: CapAction[]; state?: 'ask' | 'done' | 'dropped'; thinking?: boolean; plain?: boolean }
 const NEEDS_JOB: CapKind[] = ['problem', 'touchup', 'bring', 'gc']
 /* photos picked on + New (its camera): handed over here, added the moment the window opens — a phone only lets a
    photo be picked straight from a tap, so the picking happens there */
@@ -374,7 +397,8 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
   const [text, setText] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   /* photos and files to send with the next message (+), like ChatGPT — each a picture the AI looks at */
-  const [pics, setPics] = React.useState<{ id: string; url: string; blob: Blob }[]>([])
+  /* (Dec 16) a video: its first moment shows, a few moments go to the AI, the video itself is kept on what's made */
+  const [pics, setPics] = React.useState<{ id: string; url: string; blob: Blob; more?: Blob[]; file?: File; video?: boolean }[]>([])
   const [adding, setAdding] = React.useState(false)
   const fileIn = React.useRef<HTMLInputElement>(null)
   /* the project being talked about: the one it was opened on, then the last one named */
@@ -392,14 +416,29 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
   const sendAfter = React.useRef(false)
   const now = React.useRef({ text, hearing: mic.hearing, turns, busy, pics })
   now.current = { text, hearing: mic.hearing, turns, busy, pics }
-  /* + : photos (the camera on a phone), screenshots, a PDF's pages — up to 6 */
+  /* + : photos (the camera on a phone), videos, screenshots, a PDF's pages — up to 6. (Dec 16) A photo or a video is
+     kept on what's made from it; a video's moments are what the AI looks at */
   const addFiles = async (files: File[]) => {
     if (!files.length) return
     setAdding(true)
-    try {
-      const blobs = await pagesOf(files, Math.max(0, 6 - now.current.pics.length))
-      setPics((ps) => [...ps, ...blobs.map((b) => ({ id: newId(), url: URL.createObjectURL(b), blob: b }))].slice(0, 6))
-    } catch { /* a file it can't open: left out */ }
+    for (const f of files) {
+      if (now.current.pics.length >= 6) break
+      try {
+        if (isVideoFile(f)) {
+          const frames = await videoFrames(f)
+          const first = frames[0] || (await videoFrame(f).catch(() => null))
+          const pic = { id: newId(), url: first ? URL.createObjectURL(first) : '', blob: first || f, more: frames.slice(1), file: f, video: true }
+          setPics((ps) => [...ps, pic].slice(0, 6))
+          now.current.pics = [...now.current.pics, pic]
+          continue
+        }
+        const blobs = await pagesOf([f], Math.max(0, 6 - now.current.pics.length))
+        const photo = /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|gif)$/i.test(f.name)
+        const add = blobs.map((b) => ({ id: newId(), url: URL.createObjectURL(b), blob: b, ...(photo ? { file: f } : {}) }))
+        setPics((ps) => [...ps, ...add].slice(0, 6))
+        now.current.pics = [...now.current.pics, ...add]
+      } catch { /* a file it can't open: left out */ }
+    }
     setAdding(false)
     box.current?.focus()
   }
@@ -445,7 +484,10 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
     setText('')
     setPics([])
     const history: Said[] = now.current.turns
-    const mine: Turn = { id: newId(), who: 'me', text: said, ...(sent.length ? { pics: sent.map((p) => p.url) } : {}) }
+    const media = sent.map((p) => p.file).filter((f): f is File => !!f)
+    const mine: Turn = { id: newId(), who: 'me', text: said, ...(sent.length ? { pics: sent.map((p) => p.url), vids: sent.map((p) => !!p.video) } : {}), ...(media.length ? { media } : {}) }
+    /* (what the AI looks at: the pictures, and a video's moments) */
+    const looks = sent.flatMap((p) => (p.video ? (p.blob instanceof File ? [] : [p.blob, ...(p.more || [])]) : [p.blob])).slice(0, 10)
     const think: Turn = { id: newId(), who: 'bot', text: '', thinking: true }
     setTurns((ts) => [...ts, mine, think])
     setBusy(true)
@@ -457,7 +499,7 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
     let why = ''
     if (REAL.talk || REAL.ai) {
       abort.current = new AbortController()
-      const prompt = talkPrompt(st, history, said, about.current, sent.length)
+      const prompt = talkPrompt(st, history, said, about.current, looks.length, sent.filter((p) => p.video).length)
       const t0 = performance.now()
       let first = 0
       /* the answer shows as it's written — the first words right away */
@@ -469,7 +511,7 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
       }
       try {
         /* with pictures: the AI that looks at them; words only: the one that answers as it writes */
-        const raw = sent.length && REAL.ai ? await REAL.ai(prompt, sent.map((p) => p.blob), abort.current.signal, { fast: true }) : REAL.talk ? await REAL.talk(prompt, soFar, abort.current.signal) : await REAL.ai!(prompt, [], abort.current.signal, { fast: true })
+        const raw = looks.length && REAL.ai ? await REAL.ai(prompt, looks, abort.current.signal, { fast: true }) : REAL.talk ? await REAL.talk(prompt, soFar, abort.current.signal) : await REAL.ai!(prompt, [], abort.current.signal, { fast: true })
         const done = performance.now() - t0
         noteAnswered(first || done, done)
         reply = answerIn(raw)
@@ -491,7 +533,7 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
     const named = items.find((x) => x.jobId)?.jobId || (acts[0] && st.tasks.find((t) => t.id === acts[0].taskId)?.jobId)
     if (named) about.current = named
     const ask2 = items.length > 0 || acts.length > 0
-    setTurns((ts) => ts.map((t) => (t.id === think.id ? { ...t, thinking: false, text: reply || (ask2 ? 'Here’s what I’ll do · OK?' : 'Got it.'), items, acts, plain, state: ask2 ? 'ask' : undefined } : t)))
+    setTurns((ts) => ts.map((t) => (t.id === think.id ? { ...t, thinking: false, text: reply || (ask2 ? 'Here’s what I’ll do · OK?' : 'Got it.'), items, acts, plain, state: ask2 ? 'ask' : undefined, ...(media.length ? { media } : {}) } : t)))
     setBusy(false)
   }
   const talk = () => {
@@ -510,7 +552,8 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
   const yes = (t: Turn) => {
     const items = t.items || []
     const acts = t.acts || []
-    if (items.length) addCaptured(items)
+    if (items.length) { const made = addCaptured(items); if (t.media?.length) void keepSentOn(made, t.media) }
+    else if (acts.length && t.media?.length) void keepSentOn(acts.map((a) => useStore.getState().tasks.find((x) => x.id === a.taskId)).filter((x): x is Task => !!x).map((x) => ({ t: 'task' as const, id: x.id, jobId: x.jobId })), t.media)
     if (acts.length) doActions(acts)
     setTurns((ts) => [...ts.map((x) => (x.id === t.id ? { ...x, state: 'done' as const } : x)), { id: newId(), who: 'bot' as const, text: 'Done. Anything else?' }])
   }
@@ -550,7 +593,8 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
               <div className="flex gap-2 overflow-x-auto px-3 pt-3" data-capture-pics>
                 {pics.map((p) => (
                   <span key={p.id} className="relative shrink-0">
-                    <img src={p.url} alt="" className="h-16 w-16 rounded-xl border border-line object-cover" />
+                    {p.url ? <img src={p.url} alt="" className="h-16 w-16 rounded-xl border border-line object-cover" /> : <span className="block h-16 w-16 rounded-xl border border-line bg-ink" />}
+                    {p.video && <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/25 text-white" data-capture-video><Play className="h-5 w-5" fill="currentColor" /></span>}
                     <button type="button" onClick={() => setPics((ps) => ps.filter((x) => x.id !== p.id))} aria-label="Take it off" className="absolute -right-1.5 -top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-ink text-white ring-2 ring-white"><X className="h-3 w-3" strokeWidth={3} /></button>
                   </span>
                 ))}
@@ -570,7 +614,7 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
               className="min-h-11 w-full resize-none rounded-t-[1.5rem] bg-transparent px-4 pb-0.5 pt-[0.6875rem] text-[1rem] leading-6 text-ink placeholder:text-faint focus:outline-none"
               data-capture-text
             />
-            <input ref={fileIn} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; void addFiles(fs) }} data-capture-file />
+            <input ref={fileIn} type="file" accept="image/*,video/*,application/pdf" multiple hidden onChange={(e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; void addFiles(fs) }} data-capture-file />
             <div className="flex min-h-[3.25rem] items-center gap-2 px-1.5 pb-1.5">
               {mic.on ? (
                 <>
@@ -603,7 +647,7 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
     >
       <div className="space-y-3 [&>div]:[contain:layout_paint]" data-capture-chat>
         {turns.map((t) => t.who === 'me'
-          ? <Mine key={t.id} text={t.text} pics={t.pics} />
+          ? <Mine key={t.id} text={t.text} pics={t.pics} vids={t.vids} />
           : (
             <div key={t.id} className="space-y-2" data-capture-bot>
               <div className="flex items-start gap-2">
@@ -623,10 +667,10 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
 
 /** what it offers to do: the new things and the changes, to check — nothing happens before the yes */
 /** what you said, on the right — drawn once (a long talk scrolls lighter) */
-const Mine = React.memo(function Mine({ text, pics }: { text: string; pics?: string[] }) {
+const Mine = React.memo(function Mine({ text, pics, vids }: { text: string; pics?: string[]; vids?: boolean[] }) {
   return (
     <div className="flex flex-col items-end gap-1.5" data-capture-mine>
-      {pics && pics.length > 0 && <div className="flex max-w-[85%] flex-wrap justify-end gap-1.5">{pics.map((u, i) => <img key={i} src={u} alt="" className="h-24 w-24 rounded-xl border border-line object-cover" />)}</div>}
+      {pics && pics.length > 0 && <div className="flex max-w-[85%] flex-wrap justify-end gap-1.5">{pics.map((u, i) => <span key={i} className="relative">{u ? <img src={u} alt="" className="h-24 w-24 rounded-xl border border-line object-cover" /> : <span className="block h-24 w-24 rounded-xl border border-line bg-ink" />}{vids?.[i] && <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/25 text-white"><Play className="h-6 w-6" fill="currentColor" /></span>}</span>)}</div>}
       <p className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-tr-md bg-brand-600 px-4 py-2.5 text-[0.9375rem] leading-relaxed text-white">{text}</p>
     </div>
   )
@@ -785,9 +829,9 @@ export function SayItBar({ jobId, onOpen, big }: { jobId?: string; onOpen?: () =
         <span className="mt-1 block text-[0.875rem] text-muted">“Need 4 bags of grout at 114 Park”</span>
       </span>
       {/* a photo: picked right here (a phone wants the tap), then it opens with the photo in it */}
-      <label onClick={(e) => e.stopPropagation()} className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-pure text-ink-2 shadow-xs transition hover:border-[#d1cbc0] hover:text-ink" title="Take a photo" aria-label="Take a photo" data-say-photo>
+      <label onClick={(e) => e.stopPropagation()} className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-pure text-ink-2 shadow-xs transition hover:border-[#d1cbc0] hover:text-ink" title="A photo or a video" aria-label="A photo or a video" data-say-photo>
         <Camera className="h-5 w-5" />
-        <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) { handPhotos(f); open() } }} />
+        <input type="file" accept="image/*,video/*" multiple className="sr-only" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) { handPhotos(f); open() } }} />
       </label>
       <button type="button" onClick={(e) => { e.stopPropagation(); open(true) }} aria-label="Talk" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-[0_8px_18px_-10px_rgba(38,80,207,.9)] transition hover:bg-brand-700 max-sm:h-11 max-sm:w-11" data-say-mic>
         <Mic className="h-[1.375rem] w-[1.375rem]" />

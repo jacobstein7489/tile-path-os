@@ -111,6 +111,40 @@ export function setRoomFinish(jobId: string, roomName: string, patch: Partial<Ro
     : { close: true })
 }
 
+/** (Dec 16, Jacob: "how it finishes… a little messy… sections for each thing") how a room finishes, each in its own
+ *  place: the floor's height, at the door, the door jambs, the shower curb — what isn't said yet, "To decide" */
+export function finishFacts(r: Room): { k: string; label: string; text: string; todo?: boolean }[] {
+  const f = r.finish || {}
+  const door = doorOf(r), curb = curbOf(r)
+  const out: { k: string; label: string; text: string; todo?: boolean }[] = []
+  if (floorTiled(r)) {
+    out.push({ k: 'height', label: 'Floor height', text: f.height || STD_HEIGHT })
+    out.push(door ? { k: 'door', label: 'At the door', text: door === 'saddle' ? 'Saddle' : 'Flush with the wood' } : { k: 'door', label: 'At the door', text: 'To decide', todo: true })
+    out.push(f.jambs ? { k: 'jambs', label: 'Door jambs', text: f.jambs === 'extended' ? 'Extended' : 'Standard' } : { k: 'jambs', label: 'Door jambs', text: 'To decide', todo: true })
+  }
+  if (hasShower(r)) out.push(curb ? { k: 'curb', label: 'Shower curb', text: curb === 'stone' ? `Custom stone${f.curbSize ? `, ${f.curbSize}` : ', to measure'}` : curb === 'saddle' ? 'Standard saddle' : 'Tiled' } : { k: 'curb', label: 'Shower curb', text: 'To decide', todo: true })
+  return out
+}
+/** the room's finish, right under its name when it's open: each thing in its own place (a computer: across, lined up
+ *  with its walls and floors; a phone: two to a row) — tap it to change it. What isn't said yet only shows to whoever
+ *  can say it */
+export function RoomFacts({ jobId, room, canEdit }: { jobId: string; room: Room; canEdit: boolean }) {
+  const s = useStore()
+  if (!asksFinish(room)) return null
+  const facts = finishFacts(room).filter((f) => !f.todo || canEdit)
+  if (!facts.length) return null
+  const cells = facts.map((f) => (
+    <span key={f.k} className="min-w-0" data-room-fact={f.k}>
+      <span className="block text-[0.75rem] leading-snug text-muted">{f.label}</span>
+      <span className={cn('block break-words text-[0.875rem] leading-snug', f.todo ? 'font-medium text-warn-700' : 'text-ink')} {...(f.todo ? { 'data-room-finish-left': f.k } : {})}>{f.text}</span>
+    </span>
+  ))
+  const cls = 'grid w-full min-w-0 grid-cols-2 gap-x-4 gap-y-2 border-t border-line-2 px-5 py-2.5 text-left first:border-t-0 max-sm:px-3 sm:grid-cols-4 lg:pl-[4.75rem] lg:pr-[4.25rem]'
+  return canEdit
+    ? <button type="button" onClick={() => s.open({ t: 'roomfinish', jobId, room: room.name })} className={cn(cls, 'transition row-hover')} data-room-finish={room.name} aria-label={`How ${room.name} finishes`}><span className="contents" data-room-finish-words>{cells}</span></button>
+    : <div className={cls} data-room-finish={room.name}><span className="contents" data-room-finish-words>{cells}</span></div>
+}
+
 /** the room's finish, one line under its walls and floors — tap it to change it */
 export function RoomFinishLine({ jobId, room, canEdit }: { jobId: string; room: Room; canEdit: boolean }) {
   const s = useStore()

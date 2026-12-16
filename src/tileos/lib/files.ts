@@ -62,6 +62,39 @@ export function videoFrame(f: Blob, max = 360): Promise<Blob | null> {
   })
 }
 
+/** (Dec 16, Jacob: "I want to upload a video to create a task from it") a few moments of a video as pictures — for the
+ *  AI to look at (it reads pictures, not videos): a little in, the middle, near the end. None, if this browser can't
+ *  play it */
+export function videoFrames(f: Blob, at: number[] = [0.12, 0.5, 0.88], max = 1024): Promise<Blob[]> {
+  if (typeof document === 'undefined') return Promise.resolve([])
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(f)
+    const v = document.createElement('video')
+    const out: Blob[] = []
+    let done = false
+    let i = 0
+    const end = () => { if (done) return; done = true; clearTimeout(t); v.removeAttribute('src'); try { v.load() } catch { /* gone */ } URL.revokeObjectURL(url); resolve(out) }
+    const t = setTimeout(end, 9000)
+    const next = () => { if (i >= at.length) return end(); try { v.currentTime = Math.max(0.05, Math.min((v.duration || 1) - 0.05, (v.duration || 1) * at[i])) } catch { end() } }
+    v.muted = true
+    v.playsInline = true
+    v.preload = 'auto'
+    v.onloadedmetadata = next
+    v.onseeked = () => {
+      const w = v.videoWidth, h = v.videoHeight
+      if (!w || !h) return end()
+      const k = Math.min(1, max / Math.max(w, h))
+      const c = document.createElement('canvas')
+      c.width = Math.max(1, Math.round(w * k))
+      c.height = Math.max(1, Math.round(h * k))
+      const g = c.getContext('2d')
+      if (!g) return end()
+      try { g.drawImage(v, 0, 0, c.width, c.height); c.toBlob((b) => { if (b) out.push(b); i++; next() }, 'image/jpeg', 0.8) } catch { end() }
+    }
+    v.onerror = end
+    v.src = url
+  })
+}
 /** (Dec 13, Jacob: "How come I can't upload videos") what's going up right now — a video takes a while: the line at the
  *  foot of the screen says so, how far it is, and to keep the app open */
 export type Sending = { id: string; name: string; size: number; video: boolean; pct?: number; at: number }

@@ -8,7 +8,8 @@
 import * as React from 'react'
 import { create } from 'zustand'
 import { Upload, FileText, Loader2, X, Plus, CircleAlert, Check, ChevronDown, PauseCircle, Sparkles, ArrowRight, Table2 } from 'lucide-react'
-import { useStore, addHist, meOf, NOW } from '@/tileos/store'
+import { useStore, addHist, meOf, NOW, recalc } from '@/tileos/store'
+import { mergeRooms, mergedWords, knownScope } from './roommerge'
 import { Button, TextInput, Segmented } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -50,7 +51,7 @@ export const ESTIMATE_PROMPT = [
   '- number: the estimate or proposal number; date: its date; total: the grand total of OUR estimate, as a number without $ (0 for tile paperwork)',
   '- rooms: every room or area, in the order of the estimate, with floor = the level it is on when the estimate groups rooms by floor ("1st Floor", "2nd Floor", "Basement"), else "".',
   '  For each room, every surface we tile, with its square feet (sf). Name it plainly: "Floor", "Walls", "Shower floor", "Shower walls", "Tub walls", "Backsplash", "Base", "Niche", "Accent wall", "Wainscot", "Fireplace", "Stairs", "Bench", "Curb", or the estimate’s own words when they are clear.',
-  '  Room sheets: each tile on a room’s page has a small label saying where it goes in that room (FLOOR, ALL WALLS, SHOWER FLOOR, SHOWER WALLS, VANITY + TOILET WALL, BORDER…). Each place is a surface; a label naming two places is two ("FLOOR + REMAINING WALLS" is Floor and Walls). Room sheets have no square feet: sf 0.',
+  '  Room sheets: each tile on a room’s page has a small label saying where it goes in that room (FLOOR, ALL WALLS, SHOWER FLOOR, SHOWER WALLS, VANITY + TOILET WALL, BORDER…). Each place is a surface; a label naming two places is two ("FLOOR + REMAINING WALLS" is Floor and Walls). Room sheets often have no square feet: then sf 0; when a page does give a wall’s or floor’s square feet (or its area), use them.',
   '  Leave out lines that are not a surface (setting materials, demolition, waterproofing alone, delivery, permits, disposal), if one matters for the job, say it in the room’s note in a few words ("Waterproofing included").',
   '  note on a room: how it is tiled when the estimate says · "Fully tiled to the ceiling", "Half tiled to 4 ft", "Wet walls only".',
   '  note on a surface: only what is special about the work on it, in a few words, if anything. Never the tile’s name, size, finish or grout (the tiles are read on their own).',
@@ -115,7 +116,7 @@ export function mergeEstimates(parts: EstRead[]): EstRead {
   }
 }
 /** read one estimate: its pages as pictures, 8 at a time, put together (the pages already opened, when they were) */
-export async function readEstimate(files: File[], signal?: AbortSignal, onStep?: (s: ReadStep) => void, opened?: Blob[]): Promise<EstRead> {
+export async function readEstimate(files: File[], signal?: AbortSignal, onStep?: (s: ReadStep) => void, opened?: Blob[], /** (Dec 16) the project's rooms there now: a line for one comes back under its name */ known = ''): Promise<EstRead> {
   const pages = opened || (await pagesOf(files, 16, onStep))
   if (!pages.length) throw new ReadError('nopages', 'That isn’t a PDF or a picture we can read.')
   const parts: EstRead[] = []
@@ -123,7 +124,7 @@ export async function readEstimate(files: File[], signal?: AbortSignal, onStep?:
     onStep?.({ phase: 'reading', done: i / 8, total: Math.ceil(pages.length / 8), pages: pages.length, per: 8 })
     const chunk = pages.slice(i, i + 8)
     const which = pages.length > 8 ? `\n\nThese are pages ${i + 1}–${i + chunk.length} of ${pages.length}.` : ''
-    const text = await askAI(ESTIMATE_PROMPT + which, chunk, signal)
+    const text = await askAI(ESTIMATE_PROMPT + known + which, chunk, signal)
     if (signal?.aborted) throw new ReadError('cancelled', 'Stopped.')
     parts.push(cleanEstimate(jsonIn(text)))
   }
@@ -201,16 +202,21 @@ export function roomsInto(jobId: string, r: EstRead, o: { quiet?: boolean } = {}
   const had = (st0.rooms[jobId] || []).length > 0
   const paper = r.kind === 'paperwork'
   const n = `${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'}`
+  /* (Dec 16) an estimate onto rooms there already (read from the tile paperwork, say): it fills them in — the square feet
+     they don't have, the rooms and walls and floors they're missing. Nothing there is changed */
+  const m = had && !paper ? mergeRooms(st0.rooms[jobId] || [], rooms) : null
+  const added = m ? mergedWords(m) : ''
   st0.commit((st) => {
     const j = st.jobs[jobId]
     if (!j) return
     if (!(st.rooms[jobId] || []).length && rooms.length) st.rooms[jobId] = rooms
+    else if (m && m.touched.length) { st.rooms[jobId] = m.rooms; recalc(st, jobId, m.touched) }
     if (!paper && !j.contract && r.total) j.contract = r.total
     if ((!j.address || /to confirm/i.test(j.address)) && r.address) j.address = r.address
     addHist(st, jobId, paper
       ? { who: me, kind: 'setup', title: 'Rooms read from the tile paperwork', detail: n }
-      : { who: me, kind: 'pricing', title: `Its estimate read${r.number ? ` · ${r.number}` : ''}`, detail: [r.total ? `total ${fmtMoney(r.total)}` : '', n, sfOf(r) ? `${Math.round(sfOf(r)).toLocaleString('en-US')} SF` : ''].filter(Boolean).join(' · ') })
-  }, o.quiet ? undefined : had ? `${job.name}: the estimate is kept. Its rooms stay as they were` : `${job.name}: ${n} from ${paper ? 'the tile paperwork' : 'its estimate'}`, { undo: false, ...(!o.quiet && !had && r.tiles ? { sub: 'Its tiles are being read now. They fill in by themselves.' } : {}) })
+      : { who: me, kind: 'pricing', title: `Its estimate read${r.number ? ` · ${r.number}` : ''}`, detail: [r.total ? `total ${fmtMoney(r.total)}` : '', m ? added || 'nothing new for the scope' : n, !m && sfOf(r) ? `${Math.round(sfOf(r)).toLocaleString('en-US')} SF` : ''].filter(Boolean).join(' · ') })
+  }, o.quiet ? undefined : m ? (added ? `${job.name}: ${added} from its estimate` : `${job.name}: the estimate is kept. The scope had all of it`) : had ? `${job.name}: the paperwork is kept. Its rooms stay as they were` : `${job.name}: ${n} from ${paper ? 'the tile paperwork' : 'its estimate'}`, { undo: false, ...(!o.quiet && !had && r.tiles ? { sub: 'Its tiles are being read now. They fill in by themselves.' } : {}) })
   return !had && rooms.length > 0
 }
 
@@ -224,7 +230,7 @@ export async function estimateInto(jobId: string, file: File, o: { /** kept with
   try {
     const step = (st: ReadStep) => { if (!c.signal.aborted) stepReading('estimate', jobId, st) }
     pages = await pagesOf([file], MAX_PAGES, step)
-    r = await readEstimate([file], c.signal, step, pages.slice(0, 16))
+    r = await readEstimate([file], c.signal, step, pages.slice(0, 16), knownScope(useStore.getState().rooms[jobId] || []))
   } catch (e: any) {
     if (estCtl[jobId] === c) { delete estCtl[jobId]; c.signal.aborted ? endReading('estimate', jobId) : failReading('estimate', jobId, e instanceof ReadError ? e.message : 'Couldn’t read the estimate just now · try again.') }
     throw e

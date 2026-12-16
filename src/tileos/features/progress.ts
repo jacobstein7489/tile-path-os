@@ -82,6 +82,33 @@ export function setRoomProgress(jobId: string, room: string, to: number) {
     addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${stepWord(to)}`, detail: 'The whole room, put right by hand' })
   }, `${room} · ${stepWord(to)}`, { sub: 'Every wall and floor in it.' })
 }
+/** (Dec 16, Jacob: "part of progress should be prepping, like skim coat, wire… I want to block that we did prepping today
+ *  for all these") prep done today on many walls and floors at once: each not started yet goes to Prep (one further
+ *  along stays where it is); what was done (skim coat, wire lath…) is said in each room's history, and kept on a wall or
+ *  floor that doesn't say its prep yet. One change, one Undo */
+export const PREP_KINDS = ['Skim coat', 'Wire lath', 'Mud bed', 'Waterproofing', 'Leveling', 'Backer board', 'Membrane']
+export function logPrep(jobId: string, picks: { room: string; surface: string }[], kinds: string[], note = '') {
+  const st = useStore.getState()
+  if (!picks.length) return
+  const what = [kinds.join(', ').toLowerCase(), note.trim()].filter(Boolean).join(' · ')
+  const rooms = Array.from(new Set(picks.map((p) => p.room)))
+  let moved = 0
+  st.commit((s) => {
+    rooms.forEach((room) => {
+      const r = s.rooms[jobId]?.find((y) => y.name === room)
+      if (!r) return
+      const names = picks.filter((p) => p.room === room).map((p) => p.surface)
+      r.surfaces.forEach((x) => {
+        if (!names.includes(x.name)) return
+        if (!stopped(x) && stepOf(x) === 0) { putAt(x, PREP_PCT); moved++ }
+        if (!x.prep && kinds.length) x.prep = kinds.join(', ')
+      })
+      addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · Prep today${what ? ` · ${what}` : ''}`, detail: names.join(', ') })
+    })
+    recalc(s, jobId, rooms)
+  }, `Prep today · ${picks.length} ${picks.length === 1 ? 'wall or floor' : 'walls and floors'}`, { sub: `${rooms.length === 1 ? rooms[0] : `${rooms.length} rooms`}${what ? `. ${what.charAt(0).toUpperCase()}${what.slice(1)}` : ''}.` })
+  return moved
+}
 /** (Dec 3) put a wall or floor at a step by hand — what the crew's update said can be put right. Down from Tiled or Done
  *  takes the tick off; up to Tiled ticks it; the room and the project's % follow. Undo puts it back */
 export function setWallProgress(jobId: string, room: string, surface: string, to: number) {

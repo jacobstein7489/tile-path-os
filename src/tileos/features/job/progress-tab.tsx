@@ -7,7 +7,7 @@
  *              started · 25% · 50% · 75% · Tiled · Done — one tap, with Undo. The crew's daily update moves them too.
  * One bar everywhere: thin, one green, how far it is now — the word next to it, in one straight column down the page. */
 import * as React from 'react'
-import { ChevronLeft, ChevronRight, ChevronDown, ClipboardList, TriangleAlert, Clock3 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronDown, ClipboardList, Paintbrush, TriangleAlert, Clock3 } from 'lucide-react'
 import { useStore, NOW } from '@/tileos/store'
 import { Button, Avatar } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
@@ -20,7 +20,7 @@ import { TODAY, addDays, md } from '@/tileos/lib/today'
 import { MediaTile } from '../field'
 import { IN_FIELD_STAGES, takesTile } from '../steps'
 import { pctWord, lineWord, isGrouted, setLater, setWallProgress, setRoomProgress, stepOf, WALL_STEPS } from '../progress'
-import { FloorBand, PAPER, SHEET, ROOM_NAME, ProgBar, PROG_WORD, BAR_HERO, BarGroup } from './kit'
+import { FloorBand, PAPER, SHEET, ROOM_NAME, ProgBar, PROG_WORD, BAR_HERO, BAR_SEG, BarGroup } from './kit'
 import type { BoardView } from './board'
 
 /** the photos shown for a day before "+N" */
@@ -81,6 +81,8 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
         {sends && (
           <BarGroup hero className="ml-auto max-sm:ml-0">
             <Button className={BAR_HERO} icon={<ClipboardList />} onClick={() => s.open({ t: 'daily', jobId: job.id })} data-progress-send>Daily update</Button>
+            {/* (Dec 16) prep done today on many walls and floors at once: skim coat, wire lath… */}
+            {canSet && rooms.length > 0 && <Button className={BAR_SEG} icon={<Paintbrush />} onClick={() => s.open({ t: 'prep', jobId: job.id })} data-progress-prep>Prep today</Button>}
           </BarGroup>
         )}
       </div>
