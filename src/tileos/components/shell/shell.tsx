@@ -413,8 +413,8 @@ export function TopBar() {
       {/* (Dec 10) a small phone: a hair smaller, so the name is whole ("Set up projects") */}
       <span className="font-display ml-1 min-w-0 flex-1 truncate text-[1.0625rem] font-semibold text-ink max-[24rem]:text-[1rem]">{title}</span>
       {/* Today has its search in the line with All jobs and Mine (it finds everything else too) — not up here as well. The
-          Inbox has its own, right under this bar: one search box on the screen, never two */}
-      {!['today', 'tasks', 'inbox'].includes(route.page) && (
+          Inbox has its own, right under this bar; (Dec 15) Leads, on its map: one search box on the screen, never two */}
+      {!['today', 'tasks', 'inbox', 'leads'].includes(route.page) && (
         <button onClick={() => setPalette(true)} aria-label="Search" data-phone-search className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line bg-pure px-3 text-[0.875rem] font-medium text-ink-2 hover:border-[#bdb6aa]">
           <Search className="h-4 w-4" />
           Search
