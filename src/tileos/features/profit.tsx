@@ -294,7 +294,7 @@ export function JobProfitModal({ jobId, level }: { jobId: string; level: number 
   const { rows, looseLines, loose } = jobsMoney(s, books)
   const r = rows.find((x) => x.jobId === jobId)
   const job = jobId ? s.jobs[jobId] : undefined
-  const lines = jobId ? r?.lines || [] : looseLines.sort((a, b) => b.amount - a.amount).slice(0, 200)
+  const lines = jobId ? r?.lines || [] : [...looseLines].sort((a, b) => b.amount - a.amount).slice(0, 200)
   const kinds: CostKind[] = ['installer', 'materials', 'other']
   const line = (label: string, value: string, tone?: string, attr?: string) => (
     <div className="flex items-baseline justify-between gap-4 border-t border-line-2 py-2.5 first:border-t-0" {...(attr ? { [attr]: '' } : {})}>

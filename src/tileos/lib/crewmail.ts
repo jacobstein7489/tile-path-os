@@ -30,10 +30,15 @@ export type CrewSent = {
   fixed?: { by: string; on: string; time: string }
   /** (Dec 15) nothing was sent that day: put in after it, for the record */
   added?: boolean
+  /** (Dec 15) what the list moved by itself (back on, started, on hold), and how each was before: sent again for the
+   *  same day without it, it goes back */
+  moves?: KeptMove[]
 }
+export type KeptMove = { jobId: string; move: 'back' | 'start' | 'hold'; why?: string; was?: Record<string, any> }
 /** a day gone by: just its lines and its projects' names and places (the email's extras aren't needed again) */
 export function slimSent(x: CrewSent): CrewSent {
-  return { ...x, jobs: Object.fromEntries(x.rows.map((r) => [r.jobId, x.jobs?.[r.jobId]]).filter((e): e is [string, JobLite] => !!e[1])), punch: [] }
+  const { moves: _moves, ...y } = x
+  return { ...y, jobs: Object.fromEntries(x.rows.map((r) => [r.jobId, x.jobs?.[r.jobId]]).filter((e): e is [string, JobLite] => !!e[1])), punch: [] }
 }
 const liteJob = (j: JobLite): JobLite => {
   const h = j.hold
@@ -98,7 +103,9 @@ const initialsOf = (name: string) => name.replace(/[^A-Za-z ]/g, ' ').split(/\s+
  *  last night's list */
 export function crewMailCompose(d: CrewMailData, rows: CrewLine[], day: string, o: { morning?: boolean } = {}): { subject: string; html: string; text: string } {
   const on = rows.filter((r) => r.workers > 0)
-  const off = rows.filter((r) => !(r.workers > 0))
+  /* (Dec 15) nobody there and on hold (the crew list put it there): under On hold, with why and since — not twice */
+  const heldNow = (r: CrewLine) => { const j = d.jobs[r.jobId]; return !!j?.hold && !['complete', 'closeout'].includes(j.stage || '') }
+  const off = rows.filter((r) => !(r.workers > 0) && !heldNow(r))
   const people = on.reduce((n, r) => n + r.workers, 0)
   const dt = new Date(day + 'T12:00:00')
   const dayWords = dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })

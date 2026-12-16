@@ -2,7 +2,7 @@
  * tile selection, recurring tasks and the daily crew report. Every step logs itself with a link to its record. */
 import { SURFACES, SCOPE_NAME, floorName } from '@/tileos/data/areas'
 import { useStore, addHist, newTask, closeTasks, NOW, meOf, repeatTask, clockNow, toTrash, type Store } from '@/tileos/store'
-import type { PersonKey, Role } from '@/tileos/data/model'
+import type { PersonKey, Role, Job } from '@/tileos/data/model'
 import { fmtMoney, PEOPLE, PRICING_STAGES } from '@/tileos/data/model'
 import type { Room } from '@/tileos/data/jobs'
 import { tileOf, hasTile, sfFor } from '@/tileos/data/jobs'
@@ -13,13 +13,13 @@ import type { POLine } from '@/tileos/data/work'
 import { nextPO } from '@/tileos/lib/utils'
 import { giveTo } from './estflow'
 import { peopleOn, namesOf, rolesOf, estSteps } from './estpeople'
-import { matBy, matFor } from './flows'
+import { matBy, matFor, startJob } from './flows'
 import { realOwner, siteOf } from './steps'
 import { mailLive, emailIPO, emailCrewList } from './mailout'
 import { showPop } from '@/tileos/lib/pop'
 import { qbLive, pushEstimate } from './qbsync'
 import { shiftText, labelFromIso, workday, addDays, dayShort, TODAY } from '@/tileos/lib/today'
-import { crewSnap, slimSent } from '@/tileos/lib/crewmail'
+import { crewSnap, slimSent, type KeptMove } from '@/tileos/lib/crewmail'
 
 const S = () => useStore.getState()
 const me = () => meOf(S().role)
@@ -542,14 +542,94 @@ export const NO_CREW_WHY = [
 ] as const
 /** a project that's going on (its crew is there day to day) — nobody there is news for the GC */
 export const goingOn = (j?: { stage: string }) => j?.stage === 'installation'
+/** (Dec 15) nobody there, and why — the ones that put a project on hold till the crew's back */
+const HOLD_WHY: Record<string, string> = { material: 'Waiting for material', gc: 'Waiting on the GC', site: 'Site not ready' }
+/** a hold the crew list put on: why, as the list says it (it opens with it picked) */
+export const holdWhyKey = (reason?: string) => Object.keys(HOLD_WHY).find((k) => HOLD_WHY[k] === reason)
+/** (Dec 15, Jacob: "we're having guys tomorrow, so automatically this project goes from on hold back to touch-ups or in
+ *  progress… instead of having to manually") what the crew list does to each project, by itself — nobody goes through
+ *  them by hand: people there, it's back on (off hold); one getting ready starts (In progress); nobody there for the
+ *  material, the GC or the site, it's on hold and why (off the daily lists till the crew's back) */
+export type CrewMove = { jobId: string; move: 'back' | 'start' | 'hold'; why?: string }
+export function crewMoves(s: Pick<Store, 'jobs'>, rows: { jobId: string; workers: number; why?: string }[]): CrewMove[] {
+  const out: CrewMove[] = []
+  rows.forEach((r) => {
+    const j = s.jobs[r.jobId]
+    if (!j || PRICING_STAGES.includes(j.stage) || ['closeout', 'complete'].includes(j.stage)) return
+    if (r.workers > 0) {
+      if (j.hold) out.push({ jobId: j.id, move: 'back', why: j.hold.reason })
+      if (['awarded', 'setup', 'verification', 'ready', 'scheduled'].includes(j.stage)) out.push({ jobId: j.id, move: 'start' })
+    } else if (r.why && HOLD_WHY[r.why] && !j.hold && ['installation', 'punch'].includes(j.stage)) out.push({ jobId: j.id, move: 'hold', why: HOLD_WHY[r.why] })
+  })
+  return out
+}
+/** a copy that's plain data (not the store's draft) */
+const plain = <T,>(x: T): T => (x === undefined || x === null ? x : JSON.parse(JSON.stringify(x)))
+/** what a move changes, kept — to put it back */
+function moveWas(s: Store, j: Job, move: CrewMove['move']): Record<string, any> {
+  if (move === 'back') return { hold: plain(j.hold) }
+  if (move === 'hold') return {}
+  const bk = s.bookings.find((x) => x.jobId === j.id && x.label !== 'Return visit')
+  return {
+    job: { stage: j.stage, crew: j.crew ?? null, workers: j.workers ?? null, pct: j.pct ?? null, stageDates: plain(j.stageDates) ?? null, keyDate: plain(j.keyDate) ?? null, next: plain(j.next) ?? null },
+    prep: plain(s.prep[j.id]) ?? null,
+    booking: plain(bk) ?? null,
+    ready: plain(s.ready.filter((x) => x.jobId === j.id)),
+    closed: s.tasks.filter((t) => t.jobId === j.id && t.type === 'Schedule' && t.state !== 'done').map((t) => ({ id: t.id, state: t.state })),
+  }
+}
+/** a move put back (sent again for the same day without it): the project as it was, its history line gone */
+function undoMove(s: Store, m: KeptMove, day: string) {
+  const j = s.jobs[m.jobId]
+  if (!j) return
+  const w = m.was || {}
+  if (m.move === 'hold' && j.hold?.crew) delete j.hold
+  if (m.move === 'back' && !j.hold && w.hold) j.hold = w.hold
+  if (m.move === 'start' && w.job) {
+    Object.entries(w.job as Record<string, any>).forEach(([k, v]) => { if (v === null) delete (j as any)[k]; else (j as any)[k] = v })
+    if (w.prep) s.prep[j.id] = w.prep; else delete s.prep[j.id]
+    if (w.booking) { const i = s.bookings.findIndex((b) => b.id === w.booking.id); if (i >= 0) s.bookings[i] = w.booking }
+    else if (w.bookingId) s.bookings = s.bookings.filter((b) => b.id !== w.bookingId)
+    ;(w.ready || []).forEach((r: any) => { if (!s.ready.some((x) => x.jobId === r.jobId)) s.ready.push(r) })
+    ;(w.closed || []).forEach((c: { id: string; state: any }) => {
+      const t = s.tasks.find((x) => x.id === c.id)
+      if (!t || t.state !== 'done') return
+      t.state = c.state
+      delete t.doneAt; delete t.doneOn
+      if (t.log?.[t.log.length - 1]?.text === 'Started') t.log.pop()
+    })
+  }
+  s.hist[j.id] = (s.hist[j.id] || []).filter((h) => !(h.ref?.t === 'crewday' && h.ref.day === day && h.ref.move === m.move))
+}
+const movesWords = (m: CrewMove[]) => {
+  const n = (k: CrewMove['move']) => new Set(m.filter((x) => x.move === k).map((x) => x.jobId)).size
+  const say = (k: number, one: string, many: string) => (k ? `${k} ${k === 1 ? one : many}` : '')
+  return [say(n('back'), 'project back on', 'projects back on'), say(n('start'), 'started', 'started'), say(n('hold'), 'on hold', 'on hold')].filter(Boolean).join(', ')
+}
 export function sendCrewReport(taskId: string | undefined, rows0: { jobId: string; crew: PersonKey; workers: number; note: string; why?: string }[], day: string = TODAY) {
   const people = rows0.reduce((n, r) => n + r.workers, 0)
   const ahead = day > TODAY
   const when = !ahead ? 'today' : day === addDays(TODAY, 1) ? 'tomorrow' : `on ${dayShort(day)}`
   /* nobody there, and why: said on the list (and in its email) */
   const rows = rows0.map((r) => { const w = r.workers === 0 ? NO_CREW_WHY.find((x) => x.k === r.why) : undefined; return w && !r.note && w.k !== 'other' ? { ...r, note: w.l } : r })
-  const tell = rows0.filter((r) => r.workers === 0 && r.why !== 'knows' && goingOn(S().jobs[r.jobId]))
+  /* (Dec 15) sent again for the same day: what the list before it moved, and this one doesn't, goes back — the moves
+     are worked out on the projects as they'd be then */
+  const prior = S().crewDays?.[day]?.moves || []
+  const stays = (m: KeptMove) => { const r = rows0.find((x) => x.jobId === m.jobId); return m.move === 'hold' ? !!r && r.workers === 0 && HOLD_WHY[r.why || ''] === m.why : !!r && r.workers > 0 }
+  const undo = prior.filter((m) => !stays(m))
+  const view: Record<string, Job> = { ...S().jobs }
+  undo.forEach((m) => {
+    const j = view[m.jobId]
+    if (!j) return
+    if (m.move === 'start') view[m.jobId] = { ...j, ...Object.fromEntries(Object.entries(m.was?.job || {}).map(([k, v]) => [k, v === null ? undefined : v])) } as Job
+    else if (m.move === 'back') view[m.jobId] = { ...j, hold: m.was?.hold }
+    else { const { hold: _h, ...x } = j; view[m.jobId] = x as Job }
+  })
+  /* nobody there at one going on: the GC's told — not again while it's on hold for it (told then) */
+  const tell = rows0.filter((r) => r.workers === 0 && r.why !== 'knows' && goingOn(view[r.jobId]) && !view[r.jobId]?.hold)
+  const moves = crewMoves({ jobs: view }, rows0)
   S().commit((s) => {
+    undo.forEach((m) => undoMove(s, m, day))
     rows.forEach((r) => {
       const b = s.bookings.find((x) => x.jobId === r.jobId && x.crew === r.crew && x.start <= day && x.end >= day) || s.bookings.find((x) => x.jobId === r.jobId && x.crew === r.crew)
       if (b && r.workers > 0) b.workers = r.workers
@@ -559,6 +639,26 @@ export function sendCrewReport(taskId: string | undefined, rows0: { jobId: strin
       if (j) { if (ahead) j.crewPlan = at; else j.onSite = at }
       const who = PEOPLE[r.crew]?.name || 'the crew'
       addHist(s, r.jobId, { who: me(), kind: 'field', title: ahead ? (r.workers ? `Crew for ${dayShort(day)} · ${who}, ${r.workers} ${r.workers === 1 ? 'person' : 'people'}` : `Crew for ${dayShort(day)} · nobody there`) : r.workers ? `Crew report · ${who}, ${r.workers} ${r.workers === 1 ? 'person' : 'people'} on site` : 'Crew report · nobody on site today', detail: r.note || undefined })
+    })
+    /* (Dec 15) the projects move by themselves: back on, started, on hold — said in each one's history (tap it: that
+       day's crew list); kept with the day, to put back if it's sent again without it */
+    const when1 = ahead ? dayShort(day) : 'today'
+    const kept: KeptMove[] = prior.filter(stays)
+    moves.forEach((m) => {
+      const j = s.jobs[m.jobId]
+      const r = rows.find((x) => x.jobId === m.jobId)
+      if (!j || !r) return
+      const was = moveWas(s, j, m.move)
+      const ref = { t: 'crewday', day, move: m.move }
+      if (m.move === 'back') { delete j.hold; addHist(s, j.id, { who: me(), kind: 'schedule', title: `Back on · the crew’s there ${when1}`, detail: `Was on hold: ${m.why}. From the crew list`, ref }) }
+      if (m.move === 'start') {
+        const had = s.bookings.some((x) => x.jobId === j.id && x.label !== 'Return visit')
+        startJob(s, j.id, r.crew, day)
+        if (!had) was.bookingId = s.bookings.find((x) => x.jobId === j.id && x.label !== 'Return visit')?.id
+        addHist(s, j.id, { who: me(), kind: 'schedule', title: `Started · ${PEOPLE[r.crew]?.name || 'the crew'} ${when1}`, detail: 'In progress, from the crew list', ref })
+      }
+      if (m.move === 'hold') { j.hold = { reason: m.why!, since: NOW, by: me(), crew: true }; addHist(s, j.id, { who: me(), kind: 'schedule', title: `On hold · ${m.why!.toLowerCase()}`, detail: `Nobody there ${when1}. From the crew list; the crew back, it’s back on`, ref }) }
+      kept.push({ ...m, was })
     })
     /* (Dec 15) sent again for the same day: a project taken off this time is off that day's list (it stayed on before,
        and came back in that morning's email) */
@@ -571,7 +671,7 @@ export function sendCrewReport(taskId: string | undefined, rows0: { jobId: strin
        and the Schedule shows it, day by day */
     const lines = rows.map((r) => ({ jobId: r.jobId, crew: r.crew, workers: r.workers, note: r.note || '', ...(r.why ? { why: r.why } : {}) }))
     const snap = crewSnap(s.jobs, s.punch, lines)
-    keepCrewDay(s, { day, on: TODAY, time: clockNow(), by: me(), byName: PEOPLE[me()]?.name, rows: lines, ...snap })
+    keepCrewDay(s, { day, on: TODAY, time: clockNow(), by: me(), byName: PEOPLE[me()]?.name, rows: lines, ...snap, ...(kept.length ? { moves: kept } : {}) })
     const on = rows.filter((r) => r.workers > 0)
     s.notices.unshift({ id: 'cr' + Date.now(), text: `Crews ${when}, from ${PEOPLE[me()].short}: ${on.map((r) => `${s.jobs[r.jobId]?.name} ${r.workers}`).join(' · ') || 'nobody on site'} · ${people} people`, when: 'Just now', kind: 'field', unread: true, by: me() })
     const t = taskId ? s.tasks.find((x) => x.id === taskId) : s.tasks.find((x) => x.action?.kind === 'crewreport' && x.state === 'now')
@@ -597,7 +697,7 @@ export function sendCrewReport(taskId: string | undefined, rows0: { jobId: strin
       const owner = me()
       newTask(s, { jobId: j.id, title, type: 'Field', owner, also: us.filter((k) => k !== owner), for: rolesOf(s as any, us.length ? us : [owner]), state: 'now', due: 'Today', tone: 'warn', detail: words, log: [L(me(), `Crew list: nobody at ${j.name} ${when}${w && w.k !== 'other' ? ` · ${w.l.toLowerCase()}` : ''}`)] } as any)
     })
-  }, `Sent · ${rows.filter((r) => r.workers > 0).length} projects, ${people} people`, { sub: tell.length ? `Next: tell the GC nobody’s at ${tell.length === 1 ? S().jobs[tell[0].jobId]?.name : `${tell.length} projects`} ${when}. It’s on Today, the words ready.` : ahead ? `The office has ${when === 'tomorrow' ? 'tomorrow’s' : `${dayShort(day)}’s`} crews.` : 'The office has it.' })
+  }, `Sent · ${rows.filter((r) => r.workers > 0).length} projects, ${people} people`, { sub: [moves.length ? `${movesWords(moves)[0].toUpperCase()}${movesWords(moves).slice(1)}.` : '', tell.length ? `Next: tell the GC nobody’s at ${tell.length === 1 ? S().jobs[tell[0].jobId]?.name : `${tell.length} projects`} ${when}. It’s on Today, the words ready.` : ahead ? `The office has ${when === 'tomorrow' ? 'tomorrow’s' : `${dayShort(day)}’s`} crews.` : 'The office has it.'].filter(Boolean).join(' ') })
   /* emailed right away to whoever gets it (Settings → Automations → Crew list) — the real app, with email set up */
   const st = S()
   if (mailLive() && !st.rules.crewMail?.off) {

@@ -279,7 +279,7 @@ export interface Job {
   kind?: 'install' | 'repair'
   stageDates?: Record<string, string>
   /** stopped while something is missing (tile, the GC, the site) — the project shows On hold */
-  hold?: { reason: string; since: string; by: PersonKey; shortage?: string; /** on hold until this day ("Nov 30") — that day it's on Today to check in */ until?: string }
+  hold?: { reason: string; since: string; by: PersonKey; shortage?: string; /** on hold until this day ("Nov 30") — that day it's on Today to check in */ until?: string; /** (Dec 15) put on hold by the crew list (nobody there): it stays on the crew list, and people there put it back on */ crew?: boolean }
   /** the morning crew report: who was on site, how many people, the day it was said */
   onSite?: { day: string; crew: string; workers: number; by: string; /** (Dec 4) the day it was sent and the time */ on?: string; time?: string }
   /** the crew list sent the night before for the next work day — that day's crew, until that morning's says otherwise */

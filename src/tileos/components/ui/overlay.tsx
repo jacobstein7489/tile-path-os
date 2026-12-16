@@ -72,6 +72,15 @@ function useWinStack(level: number, size: keyof typeof WIDTHS, sideAsked?: boole
     noShade: !!below && smallWin(below),
   }
 }
+/** (Dec 15) something that slides sideways itself (a row of pictures, a table wider than the phone), a box to type in, a
+ *  drawing: sliding right there is for it, not to close the window */
+function slidesItself(el: Element | null, stop: Element): boolean {
+  for (let x = el; x && x !== stop; x = x.parentElement) {
+    if (x.matches?.('input, textarea, select, [contenteditable="true"], canvas, svg[data-drawing], [data-no-swipe], [data-swipe], [role="slider"]')) return true
+    if (x instanceof HTMLElement && x.scrollWidth > x.clientWidth + 2) { const o = getComputedStyle(x).overflowX; if (o === 'auto' || o === 'scroll') return true }
+  }
+  return false
+}
 export function Modal({
   level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked, closeInHead,
 }: {
@@ -131,30 +140,51 @@ export function Modal({
   /* (Dec 1) every window in the middle of the screen, as tall as what's in it — the same wherever it's opened from
      (Today, a project, a list) — never a panel or a card off to the right */
   const side = false as boolean
-  /* a phone: pull the window down by its top to close it — like any app */
+  /* a phone: pull the window down by its top to close it — or (Dec 15, Jacob: "I want to be able to slide right, like
+     all the other apps") slide it to the right, from anywhere on it: it follows the finger, and goes (back to the window
+     it was opened from, if there's one). Not where something slides sideways itself — a row of pictures, a box to type
+     in, a drawing */
   const sheet = React.useRef<HTMLDivElement | null>(null)
-  const drag = React.useRef<{ y0: number; dy: number } | null>(null)
+  const drag = React.useRef<{ x0: number; y0: number; t0: number; dx: number; dy: number; top: boolean; side: boolean; mode?: 'down' | 'right' | 'none' } | null>(null)
   const onTouchStart = (e: React.TouchEvent) => {
     const el = sheet.current
-    if (!el || !window.matchMedia('(max-width: 639.98px)').matches) return
-    const top = el.getBoundingClientRect().top
-    if (e.touches[0].clientY - top > 72) return
-    drag.current = { y0: e.touches[0].clientY, dy: 0 }
+    if (!el || e.touches.length !== 1 || !window.matchMedia('(max-width: 639.98px)').matches) return
+    const t = e.touches[0]
+    const top = t.clientY - el.getBoundingClientRect().top <= 72
+    drag.current = { x0: t.clientX, y0: t.clientY, t0: Date.now(), dx: 0, dy: 0, top, side: !slidesItself(e.target as Element | null, el) }
   }
   const onTouchMove = (e: React.TouchEvent) => {
     const d = drag.current
     const el = sheet.current
-    if (!d || !el) return
-    d.dy = Math.max(0, e.touches[0].clientY - d.y0)
+    if (!d || !el || d.mode === 'none') return
+    const t = e.touches[0]
+    const dx = t.clientX - d.x0
+    const dy = t.clientY - d.y0
+    if (!d.mode) {
+      if (d.side && dx > 10 && dx > Math.abs(dy) * 1.4) d.mode = 'right'
+      else if (d.top && dy > 8 && dy > Math.abs(dx)) d.mode = 'down'
+      else if (Math.abs(dy) > 10 || Math.abs(dx) > 10) { d.mode = 'none'; return }
+      else return
+    }
     el.style.transition = 'none'
-    el.style.transform = d.dy ? `translateY(${d.dy}px)` : ''
+    if (d.mode === 'right') { d.dx = Math.max(0, dx); el.style.transform = d.dx ? `translateX(${d.dx}px)` : '' }
+    else { d.dy = Math.max(0, dy); el.style.transform = d.dy ? `translateY(${d.dy}px)` : '' }
   }
   const onTouchEnd = () => {
     const d = drag.current
     const el = sheet.current
     drag.current = null
-    if (!d || !el) return
-    if (d.dy > 90) { onClose(); return }
+    if (!d || !el || !d.mode || d.mode === 'none') return
+    const fast = (d.mode === 'right' ? d.dx : d.dy) / Math.max(1, Date.now() - d.t0) > 0.6
+    /* closed — and if the window's still there after (another one took its place), it's back where it was */
+    const closeIt = () => { onClose(); window.setTimeout(() => { if (el.isConnected) { el.style.transition = ''; el.style.transform = '' } }, 250) }
+    if (d.mode === 'down' && (d.dy > 90 || (fast && d.dy > 30))) { closeIt(); return }
+    if (d.mode === 'right' && (d.dx > el.offsetWidth * 0.3 || (fast && d.dx > 40))) {
+      el.style.transition = 'transform 160ms ease-out'
+      el.style.transform = `translateX(${el.offsetWidth}px)`
+      window.setTimeout(closeIt, 150)
+      return
+    }
     el.style.transition = 'transform 180ms ease-out'
     el.style.transform = ''
   }

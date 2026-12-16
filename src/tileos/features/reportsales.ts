@@ -172,9 +172,9 @@ export function bidsOf(s: Pick<Store, 'estimates' | 'jobs'>, sales: Sales | unde
   if (sales) {
     const pl = placesOf(sales)
     const invs = new Map<string, string[]>()
-    sales.invoices.forEach((i) => invs.set(i.customerId, [...(invs.get(i.customerId) || []), i.date]))
+    sales.invoices.forEach((i) => { const l = invs.get(i.customerId); if (l) l.push(i.date); else invs.set(i.customerId, [i.date]) })
     const groups = new Map<string, QbSaleEst[]>()
-    sales.estimates.forEach((e) => groups.set(e.customerId, [...(groups.get(e.customerId) || []), e]))
+    sales.estimates.forEach((e) => { const l = groups.get(e.customerId); if (l) l.push(e); else groups.set(e.customerId, [e]) })
     /* Tile OS's word on them: an estimate it sent (QuickBooks' id on it) lost or won; a project of that customer won */
     const lostHere = new Set<string>()
     const wonHere = new Set<string>()
@@ -262,7 +262,7 @@ export function pipeReport(bids: Bid[], today = TODAY): PipeReport {
   const waiting = bids.filter((b) => b.standing === 'open' && b.last >= since).sort((a, b) => b.amount - a.amount)
   const isWaiting = new Set(waiting)
   const by = new Map<string, Bid[]>()
-  ;[...year, ...waiting.filter((b) => !inYear.has(b))].forEach((b) => by.set(b.builder, [...(by.get(b.builder) || []), b]))
+  ;[...year, ...waiting.filter((b) => !inYear.has(b))].forEach((b) => { const l = by.get(b.builder); if (l) l.push(b); else by.set(b.builder, [b]) })
   const rows: BuilderBids[] = [...by.entries()].map(([builder, list]) => {
     const mine = list.filter((b) => inYear.has(b))
     const won = mine.filter((b) => b.standing === 'won')

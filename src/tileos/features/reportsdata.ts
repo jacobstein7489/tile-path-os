@@ -102,8 +102,17 @@ export function custMap(s: Pick<Store, 'jobs'>): Map<string, string> {
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100
+type MoneyOut = { rows: JobMoney[]; loose: Record<CostKind, number> & { total: number }; looseLines: CostLine[] }
+/* (Dec 15) figured once for the same data — Profit and a project's window opened from it share it */
+let lastMoney: { s: Store; books?: Books; out: MoneyOut } | null = null
 /** every project's money, from QuickBooks' books (none: Tile OS's own) — and what isn't on any project */
-export function jobsMoney(s: Store, books?: Books): { rows: JobMoney[]; loose: Record<CostKind, number> & { total: number }; looseLines: CostLine[] } {
+export function jobsMoney(s: Store, books?: Books): MoneyOut {
+  if (lastMoney && lastMoney.s === s && lastMoney.books === books) return lastMoney.out
+  const out = figureMoney(s, books)
+  lastMoney = { s, books, out }
+  return out
+}
+function figureMoney(s: Store, books?: Books): MoneyOut {
   const cust = custMap(s)
   const byJob = new Map<string, CostLine[]>()
   const pos = new Map<string, number>()
@@ -118,7 +127,7 @@ export function jobsMoney(s: Store, books?: Books): { rows: JobMoney[]; loose: R
         return
       }
       const line: CostLine = { id: `${b.id}:${i}`, kind: kindOfVendor(s, b.vendorId, b.vendor, l.account), vendor: b.vendor, amount: l.amount, date: b.date, desc: (l.desc || l.item || l.account || '').slice(0, 140), doc: b.kind === 'Bill' ? 'Bill' : 'Check' }
-      if (jobId) byJob.set(jobId, [...(byJob.get(jobId) || []), line])
+      if (jobId) { const ls = byJob.get(jobId); if (ls) ls.push(line); else byJob.set(jobId, [line]) }
       else looseLines.push(line)
     })
   })

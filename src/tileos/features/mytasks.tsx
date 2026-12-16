@@ -17,7 +17,7 @@ import { Safe } from '@/tileos/components/ui/safe'
 import { TODAY_LABEL } from '@/tileos/data/jobs'
 import { REPEAT_LABEL, type Task, type TaskType } from '@/tileos/data/work'
 import { runTaskAction, setPunchOwner, checkAllPunch } from './flows'
-import { sendCrewReport, NO_CREW_WHY, goingOn } from './flows2'
+import { sendCrewReport, NO_CREW_WHY, goingOn, holdWhyKey } from './flows2'
 import { ActivityRow } from './activity'
 import { agendaFor, eventWhen } from './agenda'
 import { timeLabel, rangeLabel, parseTime, dayLabel, type CalEvent } from '@/tileos/data/calendar'
@@ -161,10 +161,13 @@ export const nextWorkDay = (iso: string) => workday(addDays(iso, 1))
 export const crewDay = () => (crewEvening() ? nextWorkDay(TODAY_ISO) : TODAY_ISO)
 /** in progress: the same projects Projects counts there (being installed, not on hold, not a repair) */
 export const inProgressJob = (j: Job) => j.stage === 'installation' && !j.hold && j.kind !== 'repair'
+/** (Dec 15) put on hold by the crew list (nobody there, for the material, the GC, the site): still on it, so the crew
+ *  back is one tap — and it's back on */
+export const crewHeld = (j: Job) => !!j.hold?.crew && (j.stage === 'installation' || j.stage === 'punch') && j.kind !== 'repair'
 /** the crew list: every project in progress, whatever its calendar says (working today, most likely working tomorrow).
  *  The touch-ups and what's on hold go along in the email, with nothing to fill in; another project can be added */
 export const crewsOn = (s: Store, day: string): { jobId: string; crew: string; booked: boolean }[] =>
-  Object.values(s.jobs).filter(inProgressJob).map((j) => {
+  Object.values(s.jobs).filter((j) => inProgressJob(j) || crewHeld(j)).map((j) => {
     const bk = s.bookings.filter((b) => b.jobId === j.id && b.label !== 'Return visit')
     const that = bk.find((b) => b.start <= day && b.end >= day)
     const last = [...bk].sort((a, b) => b.start.localeCompare(a.start))[0]
@@ -190,7 +193,7 @@ export const crewLines = (s: Store, day: string) => {
      with any project in progress since then after it */
   const kept = (s.crewDays?.[day]?.rows || s.rules.crewSent?.[day]?.rows || []).filter((r) => s.jobs[r.jobId])
   const was = kept.map((r) => ({ jobId: r.jobId, crew: r.crew as PersonKey, workers: r.workers, note: r.note || '', why: r.why as string | undefined }))
-  return [...was, ...crewsOn(s, day).filter((c) => !kept.some((r) => r.jobId === c.jobId)).map((c) => ({ jobId: c.jobId, crew: c.crew as PersonKey, workers: crewStart(s, c.jobId, day), note: '', why: undefined as string | undefined }))]
+  return [...was, ...crewsOn(s, day).filter((c) => !kept.some((r) => r.jobId === c.jobId)).map((c) => ({ jobId: c.jobId, crew: c.crew as PersonKey, workers: crewStart(s, c.jobId, day), note: '', why: (s.jobs[c.jobId]?.hold?.crew ? holdWhyKey(s.jobs[c.jobId].hold!.reason) : undefined) as string | undefined }))]
 }
 export const crewsToday = (s: Store) => workingOn(s, TODAY_ISO)
 /** in for that day: every project on it has its people — sent the night before, or that morning */
@@ -4881,7 +4884,7 @@ export function CrewReportModal({ taskId, level, day: day0 }: { taskId?: string;
                     <MenuLabel>Who’s there</MenuLabel>
                     {crews.map((c) => <MenuItem key={c} icon={<Avatar who={c} size={20} />} checked={c === r.crew} onSelect={() => set(i, { crew: c })} data-crew-pick={c}>{PEOPLE[c].name}</MenuItem>)}
                   </Menu>
-                  {r.workers === 0 ? <span data-crew-nobody> · {today ? 'Nobody there today' : 'Nobody there'}</span> : null}
+                  {r.workers === 0 ? <span data-crew-nobody> · {j?.hold ? 'On hold' : today ? 'Nobody there today' : 'Nobody there'}</span> : null}
                   {/* (Dec 8, 18:33) a job going on with nobody there: why — the GC hears it from us (on everyone's Today) */}
                   {r.workers === 0 && goingOn(j) && (
                     <> · <Menu align="start" width={260} trigger={<button type="button" className={cn('inline-flex items-center gap-0.5 rounded-sm font-medium underline-offset-[0.1875rem] hover:underline', r.why ? 'text-ink-2' : 'text-warn-700')} aria-label={`Why nobody’s there · ${j?.name || ''}`} data-crew-why={r.jobId}>{NO_CREW_WHY.find((w) => w.k === r.why)?.l || 'Why? The GC gets told'}<ChevronDown className="h-3.5 w-3.5 opacity-60" /></button>}>

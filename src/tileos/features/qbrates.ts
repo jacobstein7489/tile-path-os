@@ -80,14 +80,27 @@ export function rateOfLine(l: QbPaidLine): { qty: number; rate: number } | undef
 
 /** the project a line is for: its QuickBooks customer ("Park Place Development:114 Park Place"), else the project's name in
  *  its words or the bill's memo */
+/* (Dec 15, Jacob: "the profit page… takes like 10 seconds to open") each project's words to look for, figured once for
+   the projects as they are — not again for every bill line (three years of bills × every project, every time) — and
+   each line's words looked up once */
+const keysOf = new WeakMap<object, { id: string; k: string }[]>()
+const foundOf = new WeakMap<object, Map<string, string | undefined>>()
 export function jobOfLine(s: Pick<Store, 'jobs'>, l: Pick<QbPaidLine, 'customer' | 'desc'>, memo?: string) {
-  const jobs = Object.values(s.jobs)
-  const keys = (j: { name: string; address?: string }) => [j.name, (j.address || '').split(',')[0]].map((k) => words(k).trim()).filter((k) => k.length >= 4)
+  let ks = keysOf.get(s.jobs)
+  if (!ks) {
+    const all: { id: string; k: string }[] = []
+    Object.values(s.jobs).forEach((j) => [j.name, (j.address || '').split(',')[0]].map((k) => words(k).trim()).filter((k) => k.length >= 4).forEach((k) => all.push({ id: j.id, k: ` ${k} ` })))
+    keysOf.set(s.jobs, (ks = all))
+  }
+  let seen = foundOf.get(s.jobs)
+  if (!seen) foundOf.set(s.jobs, (seen = new Map()))
   const find = (text?: string) => {
     if (!text) return undefined
+    if (seen!.has(text)) return seen!.get(text)
     const t = words(text)
     let best: { id: string; n: number } | undefined
-    jobs.forEach((j) => keys(j).forEach((k) => { if (t.includes(` ${k} `) && (!best || k.length > best.n)) best = { id: j.id, n: k.length } }))
+    for (const x of ks!) if (t.includes(x.k) && (!best || x.k.length > best.n)) best = { id: x.id, n: x.k.length }
+    seen!.set(text, best?.id)
     return best?.id
   }
   const parts = (l.customer || '').split(':')

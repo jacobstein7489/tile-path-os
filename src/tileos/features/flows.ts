@@ -2029,28 +2029,34 @@ export function startProject(jobId: string) {
   const crew = (picked && picked !== 'tbd' ? picked : undefined) || (s0.bookings.find((b) => b.jobId === jobId && b.label !== 'Return visit')?.crew as PersonKey | undefined) || j0.crew
   /* nobody picked yet: Start opens the booking — pick him there, then it starts */
   if (!crew) { s0.open({ t: 'book', jobId }); return }
-  const startIso = workday(TODAY)
-  const end = addBusinessDays(startIso, 5)
   S().commit((s) => {
-    const j = s.jobs[jobId]
-    const b = s.bookings.find((x) => x.jobId === jobId && x.label !== 'Return visit')
-    if (!b) s.bookings.push({ id: 'bk' + Date.now(), crew, jobId, start: startIso, end, label: (s.ready.find((r) => r.jobId === jobId)?.areas || []).slice(0, 2).join(' · ') || 'Starting areas', workers: j.workers || 2, status: 'on' })
-    else {
-      if (b.start > startIso) b.start = startIso
-      if (b.end < end) b.end = end
-      b.crew = crew
-      b.status = 'on'
-    }
-    s.ready = s.ready.filter((r) => r.jobId !== jobId)
-    j.stage = 'installation'
-    j.crew = crew
-    j.workers = j.workers || 2
-    j.pct = j.pct ?? 0
-    j.stageDates = { ...(j.stageDates || {}), scheduled: j.stageDates?.scheduled || NOW, installation: NOW }
-    j.keyDate = { label: 'Started', value: NOW }
-    j.next = { text: 'Daily updates', owner: 'ys', due: 'Every day' }
-    s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew, started: NOW, target: `Started ${NOW}`, confirmed: 'yes' }
-    closeTasks(s, s.tasks.filter((t) => t.jobId === jobId && t.type === 'Schedule' && t.state !== 'done').map((t) => t.id), 'Started')
+    startJob(s, jobId, crew, workday(TODAY))
     addHist(s, jobId, { who: me(), kind: 'schedule', title: `Started · ${PEOPLE[crew].name} is on site`, detail: 'Moved to In progress on the game plan' })
   }, `${j0.name} started`, { sub: 'It’s In progress. The daily update shows up on the site manager’s Today from now on.', to: [{ who: crew as PersonKey, what: 'On site' }, { who: 'yakov', what: 'Daily update every day' }] })
+}
+/** (Dec 15) a project starting, its crew on it from that day: booked on the schedule, In progress, the daily updates
+ *  begin, its scheduling to-dos done. Start, and the crew list sending a crew to one that's getting ready, both do this */
+export function startJob(s: Store, jobId: string, crew: PersonKey, startIso: string) {
+  const j = s.jobs[jobId]
+  if (!j) return
+  const end = addBusinessDays(startIso, 5)
+  const on = startIso > TODAY ? labelFromIso(startIso) : NOW
+  const b = s.bookings.find((x) => x.jobId === jobId && x.label !== 'Return visit')
+  if (!b) s.bookings.push({ id: 'bk' + Date.now() + jobId, crew, jobId, start: startIso, end, label: (s.ready.find((r) => r.jobId === jobId)?.areas || []).slice(0, 2).join(' · ') || 'Starting areas', workers: j.workers || 2, status: 'on' })
+  else {
+    if (b.start > startIso) b.start = startIso
+    if (b.end < end) b.end = end
+    b.crew = crew
+    b.status = 'on'
+  }
+  s.ready = s.ready.filter((r) => r.jobId !== jobId)
+  j.stage = 'installation'
+  j.crew = crew
+  j.workers = j.workers || 2
+  j.pct = j.pct ?? 0
+  j.stageDates = { ...(j.stageDates || {}), scheduled: j.stageDates?.scheduled || on, installation: on }
+  j.keyDate = { label: 'Started', value: on }
+  j.next = { text: 'Daily updates', owner: 'ys', due: 'Every day' }
+  s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew, started: on, target: `Started ${on}`, confirmed: 'yes' }
+  closeTasks(s, s.tasks.filter((t) => t.jobId === jobId && t.type === 'Schedule' && t.state !== 'done').map((t) => t.id), 'Started')
 }
