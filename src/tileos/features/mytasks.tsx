@@ -74,6 +74,7 @@ import { autoWho } from './autowho'
 import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '@/tileos/components/ui/sort'
 import { talkOf, talkKey, streetOf, type TalkTo, type TgdPart } from './talkgo'
 import { tileStoreOf } from './tiles'
+import { useAtJobCheck, AtJobLine } from './atjob'
 
 const TODAY_ISO = TODAY
 const TYPES: TaskType[] = ['Pricing', 'Setup', 'Materials', 'Field', 'Changes', 'Schedule', 'Money']
@@ -3232,7 +3233,7 @@ export function findIn(s: Store, parts: Part[], q: string): Part[] {
 }
 /** the search, in the same line as All jobs and Mine — a computer's a box at the end of the line; a phone's a button
  *  there that opens the box across the line (Cancel closes it). Nothing on the list matches: Search everything */
-function FindBox() {
+function FindBox({ compact }: { /** (Dec 15) a phone with a job picked: just the magnifier, so the job's name shows whole */ compact?: boolean }) {
   const q = useTodayFind((x) => x.q)
   const set = useTodayFind((x) => x.set)
   const open = useTodayFind((x) => x.open)
@@ -3240,6 +3241,7 @@ function FindBox() {
   const small = useSmall()
   if (small) {
     /* (Dec 9) as big as the buttons next to it, and it says what it is */
+    if (!open && compact) return <button type="button" onClick={() => setOpen(true)} aria-label="Search to-dos" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.625rem] border border-[#d9d3c9] bg-white text-ink-2 shadow-xs" data-today-find-open><Search className="h-[1.125rem] w-[1.125rem]" /></button>
     if (!open) return <button type="button" onClick={() => setOpen(true)} aria-label="Search to-dos" className="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[0.625rem] border border-[#d9d3c9] bg-white px-2.5 text-[0.9375rem] text-ink-2 shadow-xs" data-today-find-open><Search className="h-[1.125rem] w-[1.125rem] shrink-0" /><span className="truncate">Search</span></button>
     return (
       <div className="flex min-w-0 flex-1 items-center gap-2" data-today-find>
@@ -3274,9 +3276,10 @@ function JobBar({ picked, onClear, sort }: { picked?: Job; onClear: () => void; 
       {reportOn(s) && <WhoPick />}
 
       <span className="flex-1 max-md:hidden" />
-      {picked && <button type="button" onClick={() => s.open({ t: 'job', id: picked.id })} className="inline-flex shrink-0 items-center text-[0.875rem] font-semibold text-brand-700 hover:underline" data-job-open>Open the project<ChevronRight className="ml-0.5 h-4 w-4" /></button>}
+      {/* (a phone: not in this line — the job's name shows whole; its things open from the list) */}
+      {picked && <button type="button" onClick={() => s.open({ t: 'job', id: picked.id })} className="inline-flex shrink-0 items-center text-[0.875rem] font-semibold text-brand-700 hover:underline max-sm:hidden" data-job-open>Open the project<ChevronRight className="ml-0.5 h-4 w-4" /></button>}
       {/* a computer: search the to-dos — only what matches stays */}
-      <FindBox />
+      <FindBox compact={!!picked} />
       {sort}
     </div>
   )
@@ -3495,6 +3498,8 @@ export function MyTasksPage() {
   const [view, setView] = React.useState<'today' | 'coming' | 'waiting' | 'done'>(t0 === 'tomorrow' || t0 === 'later' || t0 === 'coming' || t0 === 'waiting' ? 'coming' : t0 === 'done' ? 'done' : 'today')
   const job0 = useTodayJob((x) => x.job)
   const setJob = useTodayJob((x) => x.set)
+  /* (Dec 15) a phone at one of our projects: just its things (said on top) */
+  useAtJobCheck(role, () => useTodayJob.getState().job, setJob)
   const picked = job0 !== 'all' ? s.jobs[job0] : undefined
   const job = picked ? picked.id : 'all'
   /* whose lists: yours — or, for the admin, the people ticked (each one's list, as on their own phone; several as one) */
@@ -3635,6 +3640,8 @@ export function MyTasksPage() {
       <FlatCols.Provider value={flatList}>
       <BoardLook.Provider value={true}>
       <div className="@container flex flex-col pb-3 max-sm:pb-2.5" data-list-scope="mine" data-today-list>
+        {/* (Dec 15) at a project: you're there, just its things — Show everything */}
+        {view === 'today' && !multi && <AtJobLine job={job} onAll={() => setJob('all')} className={cn('pb-1 pt-2', PX)} />}
         {/* (Dec 4) how the day is going: done, a bar that fills, to go */}
         {mineToday && !small && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
         {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}

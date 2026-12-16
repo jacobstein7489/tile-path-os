@@ -19,6 +19,8 @@ import { PaperDrop, addPapers, usePageDrop } from './papers'
 import { QbScopesButton } from './qbscopeui'
 import { QbJobsButton } from './qbjobsui'
 import { payNeedsOf } from './payready'
+import { AddressesButton, noSpotN } from './addresses'
+import { hasSpot } from './pin'
 
 /** what's still missing on a project — the basics: the client, the installer, the site manager, the start (its papers
  *  aren't asked for here). (Dec 8) And being worked on: what its pay and bills need to come out of the daily updates
@@ -35,7 +37,7 @@ export function papersOf(s: Pick<Store, 'rooms' | 'tiles'>, j: Job): { scope: bo
 export const setupLeft = (s: Store) => allOpenList(s).filter((j) => !j.caughtUp).length
 /** the menu has it while any open project isn't set up, or one being worked on still needs something for its pay or
  *  bills (the admin) */
-export const setupOn = (s: Store) => (s.role === 'owner' || s.role === 'pm') && (setupLeft(s) > 0 || allOpenList(s).some((j) => payNeedsOf(s, j).length > 0 || !papersOf(s, j).scope || !papersOf(s, j).tile))
+export const setupOn = (s: Store) => (s.role === 'owner' || s.role === 'pm') && (setupLeft(s) > 0 || allOpenList(s).some((j) => payNeedsOf(s, j).length > 0 || !papersOf(s, j).scope || !papersOf(s, j).tile) || noSpotN(s) > 0)
 
 const COLS = { '--list': 'minmax(0,1.1fr) minmax(0,0.9fr) minmax(0,1.2fr) 7rem 7.5rem 8.5rem' } as React.CSSProperties
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
@@ -74,7 +76,8 @@ export function SetupPage() {
         {paper(pp.scope, 'scope')}
         {paper(pp.tile, 'tile')}
         <div className="flex shrink-0 items-center justify-end gap-1 text-[0.8125rem]" data-setup-state>
-          {ok && needs.length ? <span className="font-semibold text-brand-700" data-setup-fix={needs[0].k}>{needs[0].fix}</span> : ok ? <span className="inline-flex items-center gap-1 font-medium text-[#2c8a5b]"><Check className="h-3.5 w-3.5" strokeWidth={3} />Set up</span> : <span className="font-semibold text-brand-700">Set it up</span>}
+          {/* (Dec 15) set up, but not on Google Maps yet: that's what's left on it */}
+          {ok && !hasSpot(j) ? <span className="font-semibold text-brand-700" data-setup-fix="address">Add its address</span> : ok && needs.length ? <span className="font-semibold text-brand-700" data-setup-fix={needs[0].k}>{needs[0].fix}</span> : ok ? <span className="inline-flex items-center gap-1 font-medium text-[#2c8a5b]"><Check className="h-3.5 w-3.5" strokeWidth={3} />Set up</span> : <span className="font-semibold text-brand-700">Set it up</span>}
           <ChevronRight className="h-4 w-4 text-faint" />
         </div>
       </div>
@@ -89,6 +92,8 @@ export function SetupPage() {
         {/* (Dec 9) QuickBooks' jobs, one an address — the ones going come in here to be set up */}
         <QbJobsButton />
         <QbScopesButton />
+        {/* (Dec 15) every project's address from Google Maps */}
+        <AddressesButton />
         {setN < jobs.length && <Button variant="primary" icon={<ListChecks />} onClick={() => s.open({ t: 'catchup', all: true })} data-setup-go>Go through them one by one</Button>}
       </>}
       top={

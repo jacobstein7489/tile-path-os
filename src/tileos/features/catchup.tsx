@@ -25,6 +25,9 @@ import { tracksFor, TRACKS, type TrackKey } from './tracks'
 import { isOff } from './active'
 import { ProjectPapers } from './papers'
 import { payNeedsOf } from './payready'
+import { AddressInput } from '@/tileos/components/ui/address'
+import { placeText, type Pin } from '@/lib/mappin'
+import { hasSpot, putPlace } from './pin'
 
 const PRICING: Stage[] = ['request', 'estimating', 'proposal', 'followup']
 const BEFORE_START: Stage[] = ['awarded', 'setup', 'verification', 'ready', 'scheduled']
@@ -81,7 +84,8 @@ const PARTS: { key: TrackKey; label: string }[] = TRACKS.filter((t) => t.key !==
 /** ready for the crew = every one of them is done */
 const READY_PARTS: TrackKey[] = PARTS.map((p) => p.key)
 type Draft = { clientId: string; where: Where; parts: TrackKey[]; crew: string; site: string; pct: string; start: string; finish: string; hold: boolean; why: string; /** on hold until this day (iso) */ until: string
-  /** (Dec 8) what's been billed and paid on it before Tile OS — the next progress bill only bills what's new */ billed: string; paid: string }
+  /** (Dec 8) what's been billed and paid on it before Tile OS — the next progress bill only bills what's new */ billed: string; paid: string
+  /** (Dec 15) its address — picked from Google's, where it is (spot) */ address: string; spot: Pin | null }
 function draftOf(s: Store, j: Job): Draft {
   const done = tracksFor(s, j).filter((t) => t.state === 'done').map((t) => t.key)
   const where: Where = j.stage === 'installation' ? 'installing' : j.stage === 'punch' ? 'touchups' : ['closeout', 'complete'].includes(j.stage) ? 'done' : READY_PARTS.every((k) => done.includes(k)) ? 'ready' : 'new'
@@ -90,7 +94,7 @@ function draftOf(s: Store, j: Job): Draft {
   /* a brought-in project's site manager only when Asana named one — otherwise it was a stand-in, so it's asked */
   const site = !broughtIn(s, j) || j.caughtUp || /Site manager:/.test(brought(s, j)?.detail || '') ? j.site || '' : ''
   const crew = j.crew || (prep?.installer && prep.installer !== 'tbd' ? String(prep.installer) : '')
-  return { clientId: clientSet(s, j) ? j.clientId : '', where, parts: done, crew, site, pct: j.pct ? String(j.pct) : '', start: startIso || '', finish: isoFromLabel(j.dates?.finish) || '', hold: !!j.hold, why: j.hold?.reason || '', until: isoFromLabel(j.hold?.until) || '', billed: j.before?.billed ? String(j.before.billed) : '', paid: j.before?.paid ? String(j.before.paid) : '' }
+  return { clientId: clientSet(s, j) ? j.clientId : '', where, parts: done, crew, site, pct: j.pct ? String(j.pct) : '', start: startIso || '', finish: isoFromLabel(j.dates?.finish) || '', hold: !!j.hold, why: j.hold?.reason || '', until: isoFromLabel(j.hold?.until) || '', billed: j.before?.billed ? String(j.before.billed) : '', paid: j.before?.paid ? String(j.before.paid) : '', address: placeText(j), spot: hasSpot(j) ? j.pin! : null }
 }
 /** the link back to the job in Asana — from its history */
 const asanaOf = (s: Store, j: Job) => (s.hist[j.id] || []).map((h) => h.detail?.match(/https:\/\/app\.asana\.com\/[^\s—]+/)?.[0]).find(Boolean)
@@ -115,6 +119,8 @@ function save(jobId: string, d: Draft, msg?: string, opts?: { close?: boolean; s
     /* whose it is */
     const c = d.clientId ? st.clients[d.clientId] || CUSTOMERS[d.clientId] : undefined
     if (c && c.id !== j.clientId) { j.clientId = c.id; j.client = c.name }
+    /* (Dec 15) where it is: the address, from Google's */
+    if (d.address.trim() !== placeText(j).trim() || (d.spot && !hasSpot(j))) putPlace(j, d.address, d.spot)
     const stage: Stage = d.where === 'installing' ? 'installation' : d.where === 'touchups' ? 'punch' : d.where === 'done' ? 'complete' : BEFORE_START.includes(j.stage) ? j.stage : 'setup'
     j.stage = stage
     /* what's done already: everything once the crew started; while it's getting ready, what was tapped — its main
@@ -212,6 +218,8 @@ export function missingOf(s: Store, j: Job): string[] {
   if (!d.crew && (d.where === 'installing' || d.where === 'touchups' || d.where === 'ready')) out.push('installer')
   if (!d.site && d.where !== 'done') out.push('site manager')
   if (!d.start && d.where !== 'done') out.push(d.where === 'new' || d.where === 'ready' ? 'planned start' : 'start date')
+  /* (Dec 15) its address from Google: the map, the day's route, "you're at this job" */
+  if (!d.spot && d.where !== 'done') out.push('Google address')
   return out
 }
 
@@ -226,7 +234,8 @@ export function CatchUpModal({ level, id: one, all }: { level: number; id?: stri
   const [drafts, setDrafts] = React.useState<Record<string, Draft>>({})
   const job = cur ? s.jobs[cur] : one ? s.jobs[one] : undefined
   const d = job ? drafts[job.id] || draftOf(s, job) : undefined
-  const set = (p: Partial<Draft>) => { if (job && d) setDrafts((x) => ({ ...x, [job.id]: { ...d, ...p } })) }
+  /* (from what's there now — a spot found a moment after the address was picked lands on it) */
+  const set = (p: Partial<Draft>) => { if (job && d) setDrafts((x) => ({ ...x, [job.id]: { ...(x[job.id] || d), ...p } })) }
   if (one) {
     if (!job || !d) return null
     return (
@@ -391,6 +400,10 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
           width={380}
           className="w-full"
         />
+      </Line>
+      {/* (Dec 15) where it is: the address picked from Google's (one typed before: Google's match, Use it) */}
+      <Line label="Address" warn={!d.spot} hint={d.spot ? undefined : 'Not on Google Maps yet'} top>
+        <AddressInput value={d.address} onChange={(v) => set({ address: v })} spot={d.spot} onSpot={(p) => set({ spot: p })} confirm placeholder="Start typing, pick Google’s · or a Google Maps link" aria-label="Address" data-catchup-address />
       </Line>
       {/* where it stands — On hold is one of them (why, right under it); picking where it is takes it off hold */}
       <Line label="Where it stands" hint={hold ? `It was: ${whereWord(d.where)}` : undefined} top={hold}>

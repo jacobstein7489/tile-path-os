@@ -41,8 +41,8 @@ import { useSaveStatus } from '@/tileos/lib/save'
 import { unreadOf } from '../messages'
 import { allowedFor } from '../newpicker'
 import { AddressInput } from '@/tileos/components/ui/address'
-import { placeText } from '@/lib/mappin'
-import { putPlace, fixPin } from '../pin'
+import { placeText, type Pin } from '@/lib/mappin'
+import { putPlace, fixPin, hasSpot } from '../pin'
 
 const PRICING = ['request', 'estimating', 'proposal', 'followup']
 const IN_FIELD = ['installation', 'punch', 'closeout', 'complete']
@@ -549,6 +549,8 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
   const j = s.jobs[id]
   const [name, setName] = React.useState(j?.name || '')
   const [address, setAddress] = React.useState(j ? placeText(j) : '')
+  /* (Dec 15) where it is: picked from Google's (or Google's match used) */
+  const [spot, setSpot] = React.useState<Pin | null>(j && hasSpot(j) ? j.pin! : null)
   const [clientId, setClientId] = React.useState(j?.clientId || '')
   const [po, setPo] = React.useState(j?.clientPO || '')
   const [contract, setContract] = React.useState(j?.contract ? String(j.contract) : '')
@@ -590,7 +592,7 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
       const was = x.name
       x.name = name.trim()
       /* (Dec 9, 22:47) an address, or a Google Maps link (new construction): the job's pin */
-      putPlace(x, address)
+      putPlace(x, address, spot)
       x.clientId = clientId
       x.client = c?.name || x.client
       x.clientPO = po.trim() || undefined
@@ -611,7 +613,7 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
     >
       <div className="flex flex-col gap-4">
         <Field label="Project name"><TextInput data-autofocus value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Address"><AddressInput value={address} onChange={setAddress} placeholder="Street, city · or a Google Maps link" /></Field>
+        <Field label="Address"><AddressInput value={address} onChange={setAddress} spot={spot} onSpot={setSpot} confirm placeholder="Street, city · or a Google Maps link" data-project-address /></Field>
         <Field label="Client">
           <SearchSelect label="Client" value={clientId} onChange={setClientId} options={clients.map((c) => ({ key: c.id, label: c.name, hint: c.kind }))} placeholder="Pick the client" icon={<Building2 />} width={380} search />
         </Field>

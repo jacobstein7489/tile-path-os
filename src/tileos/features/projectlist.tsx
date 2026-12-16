@@ -27,7 +27,7 @@ import { allowedFor } from './newpicker'
 import { touchupsWords } from './todokinds'
 import { FormHead, FormRow, DAY_OPTIONS } from './formkit'
 import { AddressInput } from '@/tileos/components/ui/address'
-import { placeFrom, streetName } from '@/lib/mappin'
+import { placeFrom, streetName, type Pin } from '@/lib/mappin'
 import { fixPin } from './pin'
 
 const PRICING: Stage[] = ['request', 'estimating', 'proposal', 'followup']
@@ -496,6 +496,8 @@ export function NewProjectModal({ level, name: name0, address: address0 }: { lev
   const [clientId, setClientId] = React.useState('')
   const [name, setName] = React.useState(name0 || '')
   const [address, setAddress] = React.useState(address0 || '')
+  /* (Dec 15) picked from Google's: where it is */
+  const [spot, setSpot] = React.useState<Pin | null>(null)
   const [contract, setContract] = React.useState('')
   const [start, setStart] = React.useState('')
   const [pm, setPm] = React.useState<PersonKey>('ys')
@@ -513,7 +515,7 @@ export function NewProjectModal({ level, name: name0, address: address0 }: { lev
     const pct = s.rules.depositPct
     s.commit((st) => {
       st.jobs[id] = {
-        id, name: finalName, client: client.name, clientId, address: place.address || (place.pin ? '' : client.address), ...(place.pin ? { pin: place.pin } : {}), stage: 'setup', kind: 'install',
+        id, name: finalName, client: client.name, clientId, address: place.address || (place.pin ? '' : client.address), ...(place.pin ? { pin: place.pin } : spot && place.address ? { pin: spot } : {}), stage: 'setup', kind: 'install',
         status: 'info', headline: 'New project · setup starts', issues: [{ tone: 'warn', text: 'Setup not started' }], pm, site: 'yakov',
         next: { text: 'Build the rooms and surfaces', owner: 'office', due: 'Wed' }, keyDate: { label: 'Won', value: NOW },
         swatch: 'bianco', building: 'house', contract: amount || undefined, stageDates: { won: NOW, setup: NOW },
@@ -561,7 +563,7 @@ export function NewProjectModal({ level, name: name0, address: address0 }: { lev
       <FormRow label="Project">
         <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
           <TextInput aria-label="Project name" value={name} onChange={(e) => setName(e.target.value)} placeholder={streetName(address) || 'Name · e.g. Leeds Residence'} className="h-10" />
-          <AddressInput aria-label="Address" value={address} onChange={setAddress} placeholder="Address, or a Google Maps link" className="h-10" />
+          <AddressInput aria-label="Address" value={address} onChange={setAddress} spot={spot} onSpot={setSpot} placeholder="Address, or a Google Maps link" className="h-10" />
         </div>
       </FormRow>
       <FormRow label="Client">

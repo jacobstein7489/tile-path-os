@@ -18,7 +18,7 @@ import { estSteps, EST_FOLLOW, companyPeople, namesOf } from './estpeople'
 import { FormHead, FormRow, ClientField } from './formkit'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { AddressInput } from '@/tileos/components/ui/address'
-import { placeFrom, placeText, streetName } from '@/lib/mappin'
+import { placeFrom, placeText, streetName, type Pin } from '@/lib/mappin'
 import { fixPin } from './pin'
 
 export type PickedArea = { name: string; floor?: string; surfaces: string[] }
@@ -185,6 +185,8 @@ export function NewEstimateModal({ level, name: name0, address: address0, est }:
   const s = useStore()
   const [name, setName] = React.useState(name0 || '')
   const [address, setAddress] = React.useState(address0 || '')
+  /* (Dec 15) picked from Google's: where it is */
+  const [spot, setSpot] = React.useState<Pin | null>(null)
   const [cq, setCq] = React.useState('')
   const [client, setClient] = React.useState<{ id: string; name: string } | null>(null)
   /* an estimate is due right away unless you say otherwise */
@@ -214,7 +216,7 @@ export function NewEstimateModal({ level, name: name0, address: address0, est }:
   const like = projectLike(s, finalName, placeFrom(address).address)
   const on = onJob ? s.jobs[onJob] : undefined
   const place = placeFrom(address)
-  const create = () => { const r = newEstimate({ name: on ? on.name : finalName, address: on ? on.address : place.address, ...(on || !place.pin ? {} : { pin: place.pin }), clientId: on ? on.clientId : client?.id || 'new', client: on ? on.client : client?.name || cq.trim(), due, scope: scope.trim() || 'Scope to confirm from the plans', docs: shownDocs, team, areas, files, onJob: on?.id, noTakeoff }); if (r && !on && place.pin) void fixPin(r.jobId) }
+  const create = () => { const r = newEstimate({ name: on ? on.name : finalName, address: on ? on.address : place.address, ...(on ? {} : place.pin ? { pin: place.pin } : spot ? { pin: spot } : {}), clientId: on ? on.clientId : client?.id || 'new', client: on ? on.client : client?.name || cq.trim(), due, scope: scope.trim() || 'Scope to confirm from the plans', docs: shownDocs, team, areas, files, onJob: on?.id, noTakeoff }); if (r && !on && place.pin) void fixPin(r.jobId) }
   const tk = PEOPLE[team.takeoff]
   /* the bid is due today unless you say otherwise — the next two weeks of work days */
   const dueOpts = Array.from({ length: 21 }, (_, i) => addDays(TODAY, i)).filter((d, i) => i === 0 || (dow(d) !== 0 && dow(d) !== 6)).slice(0, 11).map((d) => ({ key: md(d), label: `${d === TODAY ? 'Due today · ' : 'Due '}${dayShort(d)}` }))
@@ -233,7 +235,7 @@ export function NewEstimateModal({ level, name: name0, address: address0, est }:
       <FormRow label="Project">
         <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
           <TextInput data-autofocus aria-label="Project name" value={name} onChange={(e) => setName(e.target.value)} placeholder={streetName(address) || 'Name · e.g. Leeds Residence'} className="h-10" />
-          <AddressInput aria-label="Address" value={address} onChange={setAddress} placeholder="Address, or a Google Maps link" className="h-10" />
+          <AddressInput aria-label="Address" value={address} onChange={setAddress} spot={spot} onSpot={setSpot} placeholder="Address, or a Google Maps link" className="h-10" />
         </div>
         {(on || like) && (
           <div data-same-job className={cn('mt-2 flex flex-wrap items-center gap-3 rounded-[0.625rem] border px-3 py-2', on ? 'border-ok-200 bg-ok-50/60' : 'border-brand-100 bg-brand-50/50')}>
