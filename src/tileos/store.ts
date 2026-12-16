@@ -437,6 +437,39 @@ function sameTodos(s: Data): { keep: string; gone: string; title: string }[] {
   })
   return r.merged
 }
+/** (Dec 16, Jacob's screenshots: four "Notify GC no crew tomorrow" from Dec 14 still on Yakov's Today two days later) a
+ *  heads-up about a day with no crew is no use once that day is over: it closes by itself, and its history says so. The
+ *  day it's about is the one its words name (today, tomorrow, a weekday), counted from the day it was due, else made */
+const NO_CREW = /\bno crew\b|\bnobody (at|on site|there)\b|\bno one (at|on site|there)\b/i
+/** …only a heads-up to someone outside (tell, notify, let know… the GC, the client): a problem about a crew not showing
+ *  up stays open */
+const HEADS_UP = /\b(tell|notify|let\b[\w\s]*\bknow|inform|heads[- ]?up|update)\b/i
+const TO_THEM = /\b(gc|g\.c\.|contractor|builder|super|client|customer|homeowner|owner)\b/i
+const WEEKDAY_RE = /\b(sunday|sun|monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat)\b/
+const WEEKDAY_OF: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 }
+export function noCrewDay(t: Pick<Task, 'title' | 'due' | 'log'>): string | undefined {
+  if (!NO_CREW.test(t.title) || !HEADS_UP.test(t.title) || !TO_THEM.test(t.title)) return undefined
+  const made = t.log?.[0]?.date && MD_RE.test(t.log[0].date) ? isoFromLabel(t.log[0].date) : undefined
+  const base = isoFromLabel(t.due || '') || made
+  if (!base) return undefined
+  const w = t.title.toLowerCase()
+  if (/\b(tomorrow|tmrw|tom)\b/.test(w)) return addDays(base, 1)
+  const m = w.match(WEEKDAY_RE)
+  if (m) { const want = WEEKDAY_OF[m[1].slice(0, 3)]; let d = base; for (let i = 0; i < 7 && dow(d) !== want; i++) d = addDays(d, 1); return d }
+  return base
+}
+function closeStaleNoCrew(s: Data) {
+  s.tasks.forEach((t) => {
+    if (t.state === 'done' || t.repeat || t.step) return
+    const day = noCrewDay(t)
+    if (!day || day >= TODAY_T) return
+    t.state = 'done'
+    t.doneOn = day
+    t.doneAt = md(day)
+    t.result = 'Not needed: that day is over'
+    ;(t.log ||= []).push({ date: md(TODAY_T), who: 'system', text: 'Closed by itself · that day is over' } as any)
+  })
+}
 /** (Dec 8) the standard saddles (Standard and Hollywood, the usual sizes) on the company's items — once: what's taken
  *  off or changed after that stays the company's own */
 function addSaddles(s: Data) {
@@ -632,6 +665,7 @@ export const useStore = create<Store>()(
         syncPct(s)
         starsToUrgent(s)
         sameTodos(s)
+        closeStaleNoCrew(s)
         moveLogins(s.team)
         s.tasks = s.tasks.filter((x) => !(x.state === 'later' && x.laterUntil === 'When setup is ready' && /^Review the .+ setup$/.test(x.title)))
         s.past = []
