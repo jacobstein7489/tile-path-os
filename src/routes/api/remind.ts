@@ -4,14 +4,19 @@ import { createFileRoute } from "@tanstack/react-router";
 
 const run = async () => {
   const { remindNow, crewMorningMail } = await import("@/lib/remind.server");
-  /* last night's crew list again at 7 AM, by itself — whether or not anyone has the app on a phone */
-  const crewMail = await crewMorningMail().catch((e) => ({ sent: false, why: String((e as Error)?.message || e).slice(0, 200) }));
+  /* (Dec 16) the phones first: what's due right now never waits on the morning's crew list email */
+  let res: Record<string, unknown>;
+  let failed = false;
   try {
-    return Response.json({ ...(await remindNow()), crewMail });
+    res = await remindNow();
   } catch (e) {
     console.error("remind failed", e);
-    return Response.json({ ok: false, why: String((e as Error)?.message || e).slice(0, 200) }, { status: 500 });
+    res = { ok: false, why: String((e as Error)?.message || e).slice(0, 200) };
+    failed = true;
   }
+  /* last night's crew list again at 7 AM, by itself — whether or not anyone has the app on a phone */
+  const crewMail = await crewMorningMail().catch((e) => ({ sent: false, why: String((e as Error)?.message || e).slice(0, 200) }));
+  return Response.json({ ...res, crewMail }, failed ? { status: 500 } : undefined);
 };
 
 export const Route = createFileRoute("/api/remind")({

@@ -113,6 +113,12 @@ export function importantOf(s: Store, role: Role): Important[] {
   const rank = (x: Important) => (x.why === 'Urgent' ? 0 : x.why === 'A problem' ? 1 : 2)
   return out.sort((a, b) => rank(a) - rank(b) || (a.iso || '').localeCompare(b.iso || ''))
 }
+/** (Dec 16, Jacob: the 1 PM one "makes no sense ... like a whole long book. It's not effective") at 1 PM: only what's
+ *  urgent and not touched yet today by whoever has it — the same as the phone says. Nothing like that: nothing at 1 */
+export function middayOf(s: Store, role: Role): Important[] {
+  const me = meOf(role)
+  return importantOf(s, role).filter((x) => x.why === 'Urgent' && !!x.t && !(x.t.log || []).some((l) => l?.who === me && l.date === NOW && !/^Created\b/.test(l.text || '')))
+}
 /** (Dec 7) a to-do of your own with no day and nothing done on it today (made before today, untouched since): it can't
  *  just sit there, it needs a day — the same as the phone says in the morning ("(no day yet)"). Not one that's urgent
  *  (that's today), not "this week" (that has its Friday) */
@@ -156,11 +162,11 @@ export function LateWatcher() {
       const team = bossView(s) ? checkIns(s) : []
       let signedIn = false
       try { signedIn = sessionStorage.getItem(SIGNED_IN_KEY) === '1'; if (signedIn) sessionStorage.removeItem(SIGNED_IN_KEY) } catch { /* fine */ }
-      /* (Dec 4) 1 PM on a work day, once: what's still open today (and late) — the same as the phone says */
+      /* (Dec 4) 1 PM on a work day, once — (Dec 16) only what's urgent and not touched yet today, the same as the phone */
       const d = new Date()
       let middayDone = true
       try { middayDone = localStorage.getItem(middayKey(s)) === TODAY } catch { /* fine */ }
-      const midday = !middayDone && d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() * 60 + d.getMinutes() >= MIDDAY && mine.length > 0
+      const midday = !middayDone && d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() * 60 + d.getMinutes() >= MIDDAY && middayOf(s, s.role).length > 0
       if (midday) {
         try { localStorage.setItem(middayKey(s), TODAY); localStorage.setItem(dayKey(s), TODAY) } catch { /* private window */ }
         s.open({ t: 'late', auto: true, midday: true, important: true })
@@ -223,19 +229,22 @@ function Line({ title, where, day, late, onOpen, attrs }: { title: string; where
  *  The admin: the team's late ones too. Tap one: it opens */
 function ImportantModal({ level, midday }: { level: number; midday?: boolean }) {
   const s = useStore()
-  const mine = importantOf(s, s.role)
-  const team = bossView(s) ? checkIns(s) : []
+  /* (Dec 16) at 1 PM: only what's urgent and not touched yet today, nobody else's */
+  const mine = midday ? middayOf(s, s.role) : importantOf(s, s.role)
+  const team = bossView(s) && !midday ? checkIns(s) : []
   const n = mine.length
   const goToday = () => { s.close(); s.go({ page: 'today' }) }
   const where = (x: PlateItem) => jobOf(s, x)?.name || 'Company'
-  const title = n ? `${n} ${n === 1 ? 'needs' : 'need'} you` : team.length ? 'Check in on the team' : 'Nothing important'
+  const title = midday && n ? (n === 1 ? 'Urgent, still open' : `${n} urgent, still open`) : n ? `${n} ${n === 1 ? 'needs' : 'need'} you` : team.length ? 'Check in on the team' : 'Nothing important'
   return (
     <Modal
       level={level}
       size="md"
+      /* (Dec 16) a phone: as tall as what's in it, not a whole screen for one line */
+      fit
       onClose={s.close}
       title={<span className="inline-flex items-center gap-2.5">{n > 0 && <span className="bell-ring inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bad-50 text-bad-600 ring-1 ring-bad-100"><BellRing className="h-[1.125rem] w-[1.125rem]" /></span>}{title}</span>}
-      sub={n ? (midday ? 'Still open, past 1. Tap one to open it.' : 'Urgent, a problem, or late. Tap one to open it.') : team.length ? 'Remind them. It pops up on their screen.' : undefined}
+      sub={n ? (midday ? `Not touched yet today. Tap ${n === 1 ? 'it' : 'one'} to open it.` : 'Urgent, a problem, or late. Tap one to open it.') : team.length ? 'Remind them. It pops up on their screen.' : undefined}
       footer={
         <>
           <Menu align="start" width={240} trigger={<button className="inline-flex h-9 items-center gap-1.5 rounded-[0.5625rem] px-3 text-[0.84375rem] font-semibold text-ink-2 hover:bg-wash" data-snooze><AlarmClock className="h-4 w-4 text-faint" />Remind me later<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>

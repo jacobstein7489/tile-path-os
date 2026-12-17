@@ -6,7 +6,7 @@
  *     the day before: pick a day), so nothing just sits there — and to the admin and whoever watches it, what's not
  *     being handled on someone else's list (late the company's line of work days, moved twice, or no day and nothing
  *     done on it that many work days)
- *   - at 1 PM on a work day, once: what's still open today that its person hasn't touched today
+ *   - at 1 PM on a work day, once: only what's urgent and still not touched today (Dec 16: never the day's list)
  *   - everything that lands in someone's Inbox, right away (an update for them or for everyone, not their own)
  *   - right away: someone reminded you
  *   - the crew list at its time (6 PM unless it was changed), to whoever sends it, until it's sent
@@ -44,8 +44,9 @@ export type PushMessage = { title: string; body: string; tag: string; open?: { t
    *  each (public/sw.js): its kind, and its own line there */
   group?: string; line?: string };
 
-/** send to some devices; a device that's gone (404/410) is taken off the list */
-export async function sendTo(devices: Device[], m: PushMessage): Promise<number> {
+/** send to some devices; a device that's gone (404/410) is taken off the list. (Dec 16) `fails` counts the tries
+ *  that may work a minute later (the push service busy, the network down for a moment) */
+export async function sendTo(devices: Device[], m: PushMessage, fails?: { n: number }): Promise<number> {
   const keys = await vapidKeys();
   let n = 0;
   for (const d of devices) {
@@ -53,9 +54,10 @@ export async function sendTo(devices: Device[], m: PushMessage): Promise<number>
       const st = await sendPush(d, m, keys, SUBJECT);
       if (st === 404 || st === 410) await db().from("tileos_push").delete().eq("endpoint", d.endpoint);
       else if (st >= 200 && st < 300) { n++; await db().from("tileos_push").update({ last_sent: new Date().toISOString() }).eq("endpoint", d.endpoint); }
-      else console.error("push said", st, d.endpoint.slice(0, 60));
+      else { console.error("push said", st, d.endpoint.slice(0, 60)); if (fails && (st === 429 || st >= 500)) fails.n++; }
     } catch (e) {
       console.error("push failed", e);
+      if (fails) fails.n++;
     }
   }
   return n;
@@ -65,9 +67,17 @@ export async function sendTo(devices: Device[], m: PushMessage): Promise<number>
 const pad = (n: number) => String(n).padStart(2, "0");
 const addDays = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const dow = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay();
+/* (Dec 16) one clock per time zone, made once: every minute the check reads the day of every to-do, so making a new
+   one each time was most of its work */
+const FMT = new Map<string, Intl.DateTimeFormat>();
+const fmtIn = (tz: string) => {
+  let f = FMT.get(tz);
+  if (!f) { f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); FMT.set(tz, f); }
+  return f;
+};
 /** the day and the minute of the day it is (or was, for a time) where they are */
 export function localAt(tz: string, at: Date = new Date()): { day: string; min: number } {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(fmtIn(tz).formatToParts(at).map((x) => [x.type, x.value]));
   return { day: `${p.year}-${p.month}-${p.day}`, min: (Number(p.hour) % 24) * 60 + Number(p.minute) };
 }
 const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -178,11 +188,15 @@ export function bornAt(id: string): number | undefined {
   return v > 1.6e12 && v < 4.2e12 ? v : undefined;
 }
 /** every thing for this person at this minute (in their time zone), each with the tag it's sent under once */
-export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], jobName: (id?: string) => string, now: { day: string; min: number }, more: { notices?: Rec<Notice>[]; nameOf?: (k: string) => string; nowMs?: number; /** each one's login (the admin gets the team's late things in the morning) */ roleOf?: (k: string) => string | undefined; /** (Dec 4) work days late before something counts as not being handled (Settings → Company rules; 2) */ line?: number; /** (Dec 4) the reminders turned off (Settings → Automations) */ quiet?: boolean } = {}): PushMessage[] {
+export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], jobName: (id?: string) => string, now: { day: string; min: number }, more: { notices?: Rec<Notice>[]; nameOf?: (k: string) => string; nowMs?: number; /** each one's login (the admin gets the team's late things in the morning) */ roleOf?: (k: string) => string | undefined; /** (Dec 4) work days late before something counts as not being handled (Settings → Company rules; 2) */ line?: number; /** (Dec 4) the reminders turned off (Settings → Automations) */ quiet?: boolean;
+  /** (Dec 16) only one part: what's due right now (a to-do at its time, a meeting soon, someone reminding you, an
+   *  update), or only the day's short summaries (the morning's, 1 PM's). Both when it isn't said */
+  part?: "timed" | "digest" } = {}): PushMessage[] {
   const out: PushMessage[] = [];
   const mine = (t: Task) => t.state === "now" && !t.hold && !t.paused && (t.owner === person || !!t.also?.includes(person));
   const where = (id?: string) => { const n = jobName(id); return n ? ` · ${n}` : ""; };
   const nowMs = more.nowMs ?? Date.now();
+  if (more.part !== "digest") {
   for (const { data: t, saved } of tasks) {
     /* (Dec 8) waiting on someone, back at a time ("in an hour"): then too */
     const back = t.state === "waiting" && !!t.at && !t.hold && !t.paused && (t.owner === person || !!t.also?.includes(person));
@@ -223,20 +237,22 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
     if (!when || nowMs - when > 20 * 60e3 || when - nowMs > 5 * 60e3) continue;
     out.push({ ...sayNotice(n.text), tag: `n:${person}:${n.id}`, open: n.open?.t ? { ...n.open } : { t: "inbox" } });
   }
+  }
+  if (more.part === "timed") return out;
   /* (Dec 4) the reminders for what isn't moving — every work day, each once:
        7:30 (until 11)  each person: what's late, and what has no day with nothing done on it since the day before
                         ("still open from before": it needs a day)
                         the admin and whoever watches it: what's not being handled on someone else's list
-       1 PM (until 3)   each person: what's still open today that they haven't touched today */
+       1 PM (until 3)   (Dec 16) each person: only what's urgent and not touched yet today */
   const workDay = dow(now.day) >= 1 && dow(now.day) <= 5;
   const line = more.line && more.line > 0 ? more.line : 2;
-  /* (Dec 8) a few of them by name, never a long list (the rest are one tap away) */
-  const titles = (ts: Task[], n = 2) => ts.slice(0, n).map((t) => t.title).join(" · ") + (ts.length > n ? ` · and ${ts.length - n} more` : "");
   if (workDay && !more.quiet && now.min >= 450 && now.min < 660) {
-    /* the oldest first: what's been waiting longest is what matters most */
+    /* the oldest first: what's been waiting longest is what matters most. (Dec 16) Theirs first, then the rest of the
+       work: it was every to-do in the company, for every person, every minute of the morning */
     const olds = tasks
+      .filter(({ data: t }) => mine(t) && t.owner === person && !t.step)
       .map(({ data: t, saved }) => ({ t, day: dueDay(t.due, saved) || "9999", sat: sittingFor(t, saved, now.day) }))
-      .filter(({ t, day, sat }) => mine(t) && t.owner === person && !t.step && (day < now.day || sat >= SITTING))
+      .filter(({ day, sat }) => day < now.day || sat >= SITTING)
       .sort((a, b) => a.day.localeCompare(b.day));
     const old = olds.map((x) => x.t);
     /* (Dec 7) one with no day says so: it needs a day */
@@ -290,14 +306,16 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
     }
   }
   if (workDay && !more.quiet && now.min >= 780 && now.min < 900) {
-    /* still open today (or from before), not set for a time (that has its own "Due now"), and not touched today by
-       the one who has it */
-    const open = tasks
-      .map(({ data: t, saved }) => ({ t, day: t.urgent ? now.day : dueDay(t.due, saved) }))
-      .filter(({ t, day }) => mine(t) && !t.step && !!day && day <= now.day && minOf(t.at || t.repeatAt) == null && !touchedOn(t, person, now.day))
-      .sort((a, b) => Number(!!b.t.urgent) - Number(!!a.t.urgent) || (a.day || "").localeCompare(b.day || ""))
-      .map((x) => x.t);
-    if (open.length) out.push({ title: open.length === 1 ? "Still open today" : `${open.length} still open today`, body: open.length === 1 ? `${open[0].title}${where(open[0].jobId)}` : titles(open), tag: `m:${person}:${now.day}`, open: open.length === 1 ? { t: "task", id: open[0].id } : { t: "today" } });
+    /* (Dec 16, Jacob: "every day at 1 PM ... like a whole long book. It's not effective") not the day's list again —
+       Today has it. Only what's urgent and still not touched today by the one who has it (not one set for a time:
+       that has its own "Due now"), by name. Nothing urgent waiting: nothing comes */
+    const urgent = tasks
+      .map(({ data: t }) => t)
+      .filter((t) => mine(t) && !t.step && !!t.urgent && minOf(t.at || t.repeatAt) == null && !touchedOn(t, person, now.day));
+    if (urgent.length) {
+      const first = `${urgent[0].title}${where(urgent[0].jobId)}`;
+      out.push({ title: urgent.length === 1 ? "Urgent, still open" : `${urgent.length} urgent, still open`, body: urgent.length === 1 ? first : `${first} · and ${urgent.length - 1} more`, tag: `m:${person}:${now.day}`, open: urgent.length === 1 ? { t: "task", id: urgent[0].id } : { t: "today" } });
+    }
   }
   return out;
 }
@@ -530,19 +548,32 @@ async function records(collections: string[]): Promise<{ collection: string; id:
   }
   return out.filter((r) => r.data && !Array.isArray(r.data) && !String(r.id).startsWith("__"));
 }
+/** (Dec 16) one collection's records saved in the last few minutes (a record's time is set by the database each
+ *  time it's saved) */
+async function recentRecords(collection: string, minutes: number): Promise<{ collection: string; id: string; data: any; updated_at: string }[]> {
+  const since = new Date(Date.now() - minutes * 60e3).toISOString();
+  const { data, error } = await db().from("tileos_records").select("collection,id,data,updated_at").eq("collection", collection).gte("updated_at", since).order("updated_at", { ascending: false }).limit(1000);
+  if (error) throw new Error(error.message);
+  return ((data || []) as any[]).filter((r) => r.data && !Array.isArray(r.data) && !String(r.id).startsWith("__"));
+}
 /** the every-minute check ran just now (kept as one row) — a test notification says whether it's running */
 const TICK = "tick";
+/** (Dec 16) and got all the way through (sent everything due) */
+const TICK_DONE = "tick:done";
 export async function lastTick(): Promise<string | null> {
   const { data } = await db().from("tileos_push_sent").select("sent_at").eq("tag", TICK).maybeSingle();
   return (data?.sent_at as string) || null;
 }
-export async function remindNow(): Promise<{ ok: boolean; sent: number; due: number; devices: number; why?: string }> {
+export async function remindNow(): Promise<{ ok: boolean; sent: number; due: number; devices: number; why?: string; failed?: number }> {
   await db().from("tileos_push_sent").upsert({ tag: TICK, sent_at: new Date().toISOString() }, { onConflict: "tag" }).then(() => undefined, () => undefined);
   const { data: devs, error } = await db().from("tileos_push").select("endpoint, p256dh, auth, user_id, person, tz");
   if (error) return { ok: false, sent: 0, due: 0, devices: 0, why: error.message };
   const devices = (devs || []) as Device[];
   if (!devices.length) return { ok: true, sent: 0, due: 0, devices: 0 };
-  const rows = await records(["tasks", "events", "jobs", "notices", "team", "bookings"]);
+  const rows = await records(["tasks", "events", "jobs", "team", "bookings"]);
+  /* (Dec 16) the Inbox's updates: only the last hour's. Only a new one goes to a phone, and reading every update ever
+     made, every minute, was most of the check */
+  const noticeRows = await recentRecords("notices", 60).catch((e) => { console.error("remind: updates", e); return [] as typeof rows; });
   const jobs = new Map(rows.filter((r) => r.collection === "jobs").map((r) => [r.id, r.data?.name as string]));
   const jobName = (id?: string) => (id && jobs.get(id)) || "";
   /* a person's first name, the way the app says it ("Jacob reminded you") */
@@ -564,42 +595,82 @@ export async function remindNow(): Promise<{ ok: boolean; sent: number; due: num
     need.forEach((id) => diaryDays.set(id, new Set()));
     ((data || []) as { id: string; data: any }[]).forEach((r) => { if (Array.isArray(r.data)) diaryDays.set(r.id, new Set(r.data.map((e: { date?: string }) => String(e?.date || "")))); });
   };
+  const sentFor = (id: string, md: string) => !!diaryDays.get(id)?.has(md);
   const nowMs = Date.now();
+  /* (Dec 16) the open to-dos only (what's done never reminds anyone), each with the day it was saved — once for each
+     time zone, not once for each person */
+  const taskRows = rows.filter((r) => r.collection === "tasks" && r.data?.state !== "done");
+  const tasksIn = new Map<string, Rec<Task>[]>();
+  const tasksAt = (tz: string) => {
+    let l = tasksIn.get(tz);
+    if (!l) { l = taskRows.map((r) => ({ data: r.data as Task, saved: localAt(tz, new Date(r.updated_at)).day })); tasksIn.set(tz, l); }
+    return l;
+  };
+  const meetings = rows.filter((r) => r.collection === "events").map((r) => r.data as Meeting);
+  const notices = noticeRows.map((r) => ({ data: r.data as Notice, saved: "", at: Date.parse(r.updated_at) }));
   const byPerson = new Map<string, Device[]>();
   devices.forEach((d) => byPerson.set(d.person, [...(byPerson.get(d.person) || []), d]));
-  let sent = 0, due = 0;
-  for (const [person, ds] of byPerson) {
+  const people = [...byPerson.entries()].map(([person, ds]) => {
     const tz = ds.find((d) => d.tz)?.tz || "America/New_York";
-    const now = localAt(tz);
-    const tasks = rows.filter((r) => r.collection === "tasks").map((r) => ({ data: r.data as Task, saved: localAt(tz, new Date(r.updated_at)).day }));
-    const meetings = rows.filter((r) => r.collection === "events").map((r) => r.data as Meeting);
-    const notices = rows.filter((r) => r.collection === "notices").map((r) => ({ data: r.data as Notice, saved: "", at: Date.parse(r.updated_at) }));
-    const list = dueFor(person, tasks, meetings, jobName, now, { notices, nameOf, nowMs, roleOf, line: Number(rules.checkInDays) || 2, quiet: (rules.autoOff || []).includes("late") });
-    const crew = crewDue(person, now, { rules, jobs: jobList, roleOf });
-    if (crew) list.push(crew);
-    /* (Dec 7) the morning after: what wasn't sent (the last work day's daily updates, today's crew list) */
-    if (now.min >= 450 && now.min < 660 && dow(now.day) >= 1 && dow(now.day) <= 5) {
-      await loadDiary(workingJobs(prevWorkDay(now.day), jobMap, bookings)).catch(() => undefined);
-      list.push(...missedFor(person, now, { rules, jobs: jobMap, bookings, roleOf, nameOf, sent: (id, md) => !!diaryDays.get(id)?.has(md), people: [...roles.keys()] }));
-    }
-    /* (the updates are read only in the 5 PM window, and only the jobs being worked) */
-    if (now.min >= DAILY_AT && now.min - DAILY_AT <= 120) {
-      await loadDiary(workingJobs(now.day, jobMap, bookings)).catch(() => undefined);
-      const daily = dailyDueFor(person, now, { rules, jobs: jobMap, bookings, roleOf, sent: (id, md) => !!diaryDays.get(id)?.has(md) });
-      if (daily) list.push(daily);
-    }
-    if (!list.length) continue;
+    return { person, ds, tz, now: localAt(tz) };
+  });
+  let sent = 0, due = 0, failed = 0;
+  /** each thing once: kept as sent first (two checks at once never send it twice), then sent */
+  const deliver = async (ds: Device[], list: PushMessage[]) => {
+    if (!list.length) return;
     const { data: done } = await db().from("tileos_push_sent").select("tag").in("tag", list.map((m) => m.tag));
     const already = new Set((done || []).map((x: { tag: string }) => x.tag));
     for (const m of list.filter((x) => !already.has(x.tag))) {
       due++;
-      /* kept first: two checks at once never send it twice */
       const { error: e2 } = await db().from("tileos_push_sent").insert({ tag: m.tag });
       if (e2) continue;
-      sent += await sendTo(ds, m);
+      const fails = { n: 0 };
+      const n = await sendTo(ds, m, fails);
+      sent += n;
+      /* (Dec 16) it reached none of their phones, and might a minute from now (the push service was busy): it's tried
+         again then, while it's still its time, never lost */
+      if (!n && fails.n) await db().from("tileos_push_sent").delete().eq("tag", m.tag).then(() => undefined, () => undefined);
+    }
+  };
+  /* (Dec 16, Yakov's 9 AM reminder never came) first, for everyone: what's due right now — a to-do at its time, a
+     meeting soon, someone reminding you, an update, the crew list, the daily updates at 5. Quick, and never held up by
+     the morning's summaries (they read every to-do), nor by one person's trouble */
+  for (const p of people) {
+    try {
+      const list = dueFor(p.person, tasksAt(p.tz), meetings, jobName, p.now, { notices, nameOf, nowMs, roleOf, part: "timed" });
+      const crew = crewDue(p.person, p.now, { rules, jobs: jobList, roleOf });
+      if (crew) list.push(crew);
+      /* (the updates are read only in the 5 PM window, and only the jobs being worked) */
+      if (p.now.min >= DAILY_AT && p.now.min - DAILY_AT <= 120) {
+        await loadDiary(workingJobs(p.now.day, jobMap, bookings)).catch(() => undefined);
+        const daily = dailyDueFor(p.person, p.now, { rules, jobs: jobMap, bookings, roleOf, sent: sentFor });
+        if (daily) list.push(daily);
+      }
+      await deliver(p.ds, list);
+    } catch (e) {
+      failed++;
+      console.error("remind: what's due now, for", p.person, e);
+    }
+  }
+  /* then the day's short summaries: the morning's (what's still open from before, what wasn't sent) and 1 PM's —
+     each person on their own */
+  for (const p of people) {
+    try {
+      const list = dueFor(p.person, tasksAt(p.tz), meetings, jobName, p.now, { nameOf, nowMs, roleOf, line: Number(rules.checkInDays) || 2, quiet: (rules.autoOff || []).includes("late"), part: "digest" });
+      /* (Dec 7) the morning after: what wasn't sent (the last work day's daily updates, today's crew list) */
+      if (p.now.min >= 450 && p.now.min < 660 && dow(p.now.day) >= 1 && dow(p.now.day) <= 5) {
+        await loadDiary(workingJobs(prevWorkDay(p.now.day), jobMap, bookings)).catch(() => undefined);
+        list.push(...missedFor(p.person, p.now, { rules, jobs: jobMap, bookings, roleOf, nameOf, sent: sentFor, people: [...roles.keys()] }));
+      }
+      await deliver(p.ds, list);
+    } catch (e) {
+      failed++;
+      console.error("remind: the day's summaries, for", p.person, e);
     }
   }
   /* what was sent more than three days ago isn't needed to know anymore */
   await db().from("tileos_push_sent").delete().lt("sent_at", new Date(Date.now() - 3 * 864e5).toISOString());
-  return { ok: true, sent, due, devices: devices.length };
+  /* (Dec 16) the check got all the way through just now (the first row says it started) */
+  await db().from("tileos_push_sent").upsert({ tag: TICK_DONE, sent_at: new Date().toISOString() }, { onConflict: "tag" }).then(() => undefined, () => undefined);
+  return { ok: true, sent, due, devices: devices.length, ...(failed ? { failed } : {}) };
 }
