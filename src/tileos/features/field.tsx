@@ -17,7 +17,7 @@ import { Bar, MiniSteps } from '@/tileos/components/ui/progress'
 import { cn, TONE } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, personOf, type Job, type PersonKey } from '@/tileos/data/model'
 import { SURF_LABEL, SURF_TONE, surfacePct, jobPct, roomPct, floorsOf, type Room, type Surface, tileOf, tilesOf, tileLine } from '@/tileos/data/jobs'
-import { TILED_PCT, lineWord, pctWord } from './progress'
+import { TILED_PCT, PREP_PCT, lineWord, pctWord } from './progress'
 import { takesTile } from './steps'
 import { GREEN, ProgBar, PROG_WORD, PAPER, FloorBand, ROOM_BAND, ROOM_GRAY, ROOM_NAME } from './job/kit'
 import type { Media } from '@/tileos/data/field'
@@ -275,14 +275,17 @@ async function keepDailyMedia(jobId: string, entryId: string, ups: { rn: string;
 /* (Dec 2) The same page as the Scope of work — floor by floor (the green bands), room by room (the gray bands), each wall
  * and floor with its tile's picture and its tile — so the crew sees the job the way it's drawn everywhere else. On each
  * line: where it is (the small bar and the word — tap the word to type any other %), and how far it got today in one
- * tap: 25% · 50% · 75% · Tiled (the tile's in, the grout left) · Grouted (done). What's passed already keeps its place,
+ * tap. (Dec 18, Jacob: "I don't see an option prep… a separate button for tiled, a separate button for grouted. It's a
+ * little complicated") Four, in the words the crew uses: Prep · Half · Tiled (the tile's in, the grout left) · Grouted
+ * (done). Any other %: tap the word. What's passed already keeps its place,
  * empty, so they stand in straight columns down the page. A finished wall or floor just says Done; a finished room is
  * its band. A photo goes with its room (Photo, on its band). Then anything to flag, a note — Send. */
-/** the taps on a line: how far it got today. A tile's last two are its own words — Tiled, Grouted; what isn't tile (the
- *  waterproofing, a saddle): Done */
-const CHOICES = [25, 50, 75, TILED_PCT, 100]
-const CHOICE_W: Record<number, string> = { 25: 'w-[3.25rem]', 50: 'w-[3.25rem]', 75: 'w-[3.25rem]', [TILED_PCT]: 'w-[3.75rem]', 100: 'w-[4.75rem]' }
-const choiceWord = (v: number, tile: boolean) => (v >= 100 ? (tile ? 'Grouted' : 'Done') : v === TILED_PCT ? 'Tiled' : `${v}%`)
+/** the taps on a line: how far it got today — Prep, Half, Tiled, Grouted. What isn't tile (the waterproofing, the
+ *  board, a saddle) is the prep itself: Half · Done */
+const HALF = 50
+const CHOICES = [PREP_PCT, HALF, TILED_PCT, 100]
+const CHOICE_W: Record<number, string> = { [PREP_PCT]: 'w-[3.5rem]', [HALF]: 'w-[3.5rem]', [TILED_PCT]: 'w-[3.75rem]', 100: 'w-[4.75rem]' }
+const choiceWord = (v: number, tile: boolean) => (v >= 100 ? (tile ? 'Grouted' : 'Done') : v === TILED_PCT ? 'Tiled' : v === PREP_PCT ? 'Prep' : v === HALF ? 'Half' : `${v}%`)
 /** where it gets today, in the scope's own words — what isn't tile has no Tiled */
 const toWord = (v: number, tile: boolean) => (tile ? pctWord(v) : v >= 100 ? 'Done' : `${v}%`)
 /** the word for where a wall or floor is — tap it to type the exact % (more than it was, up to 100) */
@@ -314,7 +317,7 @@ function ExactPct({ cur, to, onSet, name, label, className }: { cur: number; to?
 const keyOf = (room: string, sf: string) => room + '::' + sf
 /** the status column and the taps column — the same width on every line and on the room's band, so everything lines up */
 const D_STATUS = 'flex w-[7.5rem] shrink-0 items-center justify-end gap-2.5'
-const D_TAPS = 'flex w-[19.5rem] shrink-0 items-center justify-end gap-1.5'
+const D_TAPS = 'flex w-[16.75rem] shrink-0 items-center justify-end gap-1.5'
 
 /** one wall or floor in the daily update: its tile's picture, its name and tile — where it is — how far it got today */
 function DailyLine({ jobId, room, sf, t, onSet }: { jobId: string; room: string; sf: Surface; t?: number; onSet: (v: number | null) => void }) {
@@ -347,8 +350,8 @@ function DailyLine({ jobId, room, sf, t, onSet }: { jobId: string; room: string;
         {stopped ? <span className="text-right text-[0.8125rem] font-medium text-bad-600" data-daily-stopped>Don’t start · {sf.pending ? `${sf.pending.co} pending` : sf.reason || SURF_LABEL[sf.state]}</span>
           : done ? null
           : CHOICES.map((v) => {
-              /* what isn't tile has no Tiled; a step already passed — its place stays, empty */
-              if ((v === TILED_PCT && !takes) || (v < 100 && v <= cur)) return <span key={v} className={cn('h-9 shrink-0 max-md:flex-1', CHOICE_W[v])} aria-hidden />
+              /* what isn't tile has no Prep or Tiled (it is the prep); a step already passed — its place stays, empty */
+              if (((v === TILED_PCT || v === PREP_PCT) && !takes) || (v < 100 && v <= cur)) return <span key={v} className={cn('h-9 shrink-0 max-md:flex-1', CHOICE_W[v])} aria-hidden />
               const on = t === v
               return (
                 <button key={v} type="button" onClick={() => onSet(on ? null : v)} aria-pressed={on}
