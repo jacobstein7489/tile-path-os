@@ -183,7 +183,8 @@ export function editTask(id: string, patch: { title?: string; detail?: string; /
   S().commit((s) => {
     const t = s.tasks.find((x) => x.id === id)
     if (!t) return
-    if (patch.title != null && patch.title.trim() && patch.title.trim() !== t.title) { t.title = patch.title.trim(); delete t.short }
+    /* (Dec 18) new words: read again — its line and its button */
+    if (patch.title != null && patch.title.trim() && patch.title.trim() !== t.title) { t.title = patch.title.trim(); delete t.short; delete t.act }
     if (patch.check != null && patch.check.trim() && patch.check.trim() !== t.check) t.check = patch.check.trim()
     if (patch.detail != null) { const d = patch.detail.trim(); if (d) t.detail = d; else delete t.detail }
   }, undefined, { undo: false })

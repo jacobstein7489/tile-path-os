@@ -313,10 +313,11 @@ export function SearchField({ value, onChange, placeholder, className, autoFocus
 }
 
 /* ---------------- Choice chips ---------------- */
-export function Chip({ on, onClick, children, className, tone, icon }: { on?: boolean; onClick?: () => void; children: React.ReactNode; className?: string; tone?: Tone; icon?: React.ReactNode }) {
+export function Chip({ on, onClick, children, className, tone, icon, ...rest }: { on?: boolean; onClick?: () => void; children: React.ReactNode; className?: string; tone?: Tone; icon?: React.ReactNode; /** (Dec 18) its data-… marks */ [k: `data-${string}`]: string | boolean | undefined }) {
   return (
     <button
       type="button"
+      {...rest}
       onClick={onClick}
       className={cn(
         'inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-[0.5rem] border px-2.5 text-[0.84375rem] font-medium transition max-md:h-10 max-md:px-3',

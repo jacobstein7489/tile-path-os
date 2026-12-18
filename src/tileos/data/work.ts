@@ -16,6 +16,9 @@ export interface Task {
   title: string
   /** its short name for a list line ("Chase the thinset") — made from the words by itself; the whole words are in its window */
   short?: string
+  /** (Dec 18) what its button does, as the company's AI read its words: Done — or, when it's really an order of tile or
+   *  materials from a store, Order (the PO; making it is doing it). Not read yet: Done */
+  act?: 'done' | 'order'
   detail?: string
   /** (Dec 10) its photos and videos (kept with the project's files) — added in its form, its window, dragged or pasted */
   media?: string[]

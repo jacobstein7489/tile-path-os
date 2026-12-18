@@ -79,24 +79,25 @@ export const TITLE: Record<string, string> = {
 /** what to do, said the way you'd say it — the line on Today and on the project */
 export const TODO: Record<string, string> = {
   estimate: 'Add the estimate',
-  getpaper: 'Get the tile paperwork from the store',
+  /* (Dec 18) each one fits one line on a phone, beside its button ("if a task has more than one line, it's over") */
+  getpaper: 'Get the tile paperwork',
   rooms: 'Enter the tile paperwork',
-  qty: 'Check the quantities on the paperwork',
+  qty: 'Check the quantities',
   design: 'Set up the design meeting',
-  change: 'Confirm the scope. Same as the estimate, or what changed',
+  change: 'Confirm the scope',
   tile: 'Pick the tile and grout',
   layouts: 'Set the layouts',
   heights: 'Site check',
-  fixes: 'Get what the site check found fixed',
-  sheets: 'Print and hang the room sheets',
-  level: 'Measure the floors. High and low',
+  fixes: 'Get the fixes done',
+  sheets: 'Hang the room sheets',
+  level: 'Measure the floors',
   setup: 'Decide the underlayment',
-  installer: 'Pick the installer and send his PO',
-  walk: 'Walk-through with the installer',
-  confirmed: 'Get the installer to accept',
+  installer: 'Pick the installer',
+  walk: 'Installer walk-through',
+  confirmed: 'Get the installer’s OK',
   materials: 'Order our materials',
   matin: 'Did our materials come?',
-  order: 'Get the tile delivery date',
+  order: 'Get the delivery date',
   delivered: 'Receive the tile',
   deposit: 'Invoice the deposit',
 }
@@ -125,10 +126,10 @@ export const WHAT: Record<string, string> = {
   deposit: 'Invoice it in QuickBooks, then mark it here. A missing deposit is a warning, not a stop.',
 }
 export const todoOf = (v: StepView) =>
-  v.key === 'fixes' && v.state === 'now' ? 'Check the fixes again on site'
-  : v.key === 'qty' && v.state === 'wait' ? 'Did the new tile paperwork come?'
+  v.key === 'fixes' && v.state === 'now' ? 'Check the fixes again'
+  : v.key === 'qty' && v.state === 'wait' ? 'New tile paperwork in?'
   : v.key === 'deposit' && v.state === 'wait' ? 'Deposit payment'
-    : v.key === 'qty' && v.state === 'bad' ? 'Send the revised quantities'
+    : v.key === 'qty' && v.state === 'bad' ? 'Send the new quantities'
       : v.key === 'confirmed' && v.state !== 'later' && v.due && v.due <= TODAY ? 'Did the installer say yes?'
         : v.state === 'now' && v.due && v.due <= TODAY && /^Asked /.test(v.note || '') ? `Follow up · ${v.short.toLowerCase()}`
           : v.named ? v.label : TODO[v.key] || v.label

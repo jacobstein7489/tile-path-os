@@ -27,6 +27,7 @@ import { useDrop } from '@/tileos/lib/dropfiles'
 import { showFile } from '@/tileos/lib/files'
 import type { PunchItem } from '@/tileos/data/work'
 import type { FileRec } from '@/tileos/data/jobs'
+import { lineWords } from '../shortnames'
 
 export type LeftRow = {
   key: string
@@ -141,7 +142,7 @@ export function leftRows(s: Store, job: Job, who: PersonKey | 'all' = 'all'): Le
     const day = waiting ? t.followUp || t.due : t.due
     const iso = taskIso(day)
     const late = !waiting && (iso ? iso < TODAY : /late/i.test(day || ''))
-    rows.push({ key: t.id, kind: tagOfTask(s, t), what: t.title, who: t.owner as PersonKey, iso: iso || (late ? TODAY : undefined), when: iso ? (late ? `Was due ${labelFromIso(iso)}` : labelFromIso(iso)) : day || sinceWords(sinceTask(t.log)), late, tone: t.tone === 'bad' ? 'bad' : waiting ? 'wait' : 'now', open: openTask(t.id), done: doneTask(t.id) })
+    rows.push({ key: t.id, kind: tagOfTask(s, t), what: t.short || t.title, who: t.owner as PersonKey, iso: iso || (late ? TODAY : undefined), when: iso ? (late ? `Was due ${labelFromIso(iso)}` : labelFromIso(iso)) : day || sinceWords(sinceTask(t.log)), late, tone: t.tone === 'bad' ? 'bad' : waiting ? 'wait' : 'now', open: openTask(t.id), done: doneTask(t.id) })
   })
   const mine = (r: LeftRow) => (who === 'all' ? true : r.who === who)
   /* a problem first; then by the day (what has none after); what waits on someone outside sorts by its day too */
@@ -246,7 +247,7 @@ function TouchBlock({ r, job, on, onPick }: { r: LeftRow; job: Job; on?: boolean
       className={cn('relative w-full min-w-0 cursor-pointer border-t border-line-2 text-left transition row-hover focus-visible:outline-none', on && '!bg-brand-50 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-[3px] before:bg-brand-600')}
       data-left-row={r.key} data-left-on={on ? '' : undefined} data-tone={r.tone} data-who={r.who} data-kind={r.kind} data-left-touch>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-5 pb-2 pt-3 max-sm:px-4">
-        <span className={cn('min-w-0 break-words text-[0.9375rem] leading-[1.4] text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{head}</span>
+        <span className={cn('max-h-[1.3125rem] min-w-0 overflow-hidden break-words text-[0.9375rem] leading-[1.3125rem] text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{head}</span>
         {when && <span className={cn('whitespace-nowrap text-[0.875rem] tnum max-sm:text-[0.8125rem]', r.late ? 'font-medium text-bad-600' : 'text-muted')} data-left-when-phone>{when}</span>}
       </div>
       {items.length > 0 && <div className="flex flex-col gap-1.5 px-5 pb-3 max-sm:px-4" data-left-touchups={items.length}>{items.map((p) => <TouchMini key={p.id} p={p} />)}</div>}
@@ -295,7 +296,9 @@ export function LeftLine({ r, on, onPick }: { r: LeftRow; /** (Dec 8) under its 
   return (
     <div role="button" tabIndex={0} onClick={() => { onPick?.(); r.open() }} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { onPick?.(); r.open() } }}
       className={cn(LINE, on && '!bg-brand-50 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-[3px] before:bg-brand-600')} data-left-row={r.key} data-left-on={on ? '' : undefined} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
-      <span className={cn('min-w-0 break-words text-[0.9375rem] leading-[1.4]', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{r.what}</span>
+      {/* (Dec 18) one line, the same as Today's: a long one, its first sentence — what doesn't fit is left off at a
+          whole word (its window has all of it) */}
+      <span className={cn('max-h-[1.3125rem] min-w-0 overflow-hidden break-words text-[0.9375rem] leading-[1.3125rem]', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{lineWords(r.what)}</span>
       <span className="flex shrink-0 items-center justify-end gap-1.5" data-left-when-cell>
         {problem && !r.late && <span className="inline-block h-[0.4375rem] w-[0.4375rem] shrink-0 rounded-full bg-bad-500" role="img" aria-label="Problem" title="Problem" data-left-problem />}
         {when && <span className={cn('whitespace-nowrap text-[0.875rem] tnum max-sm:text-[0.8125rem]', r.late ? 'font-medium text-bad-600' : 'text-muted')} data-left-when-phone>{when}</span>}

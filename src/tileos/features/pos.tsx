@@ -813,7 +813,7 @@ function IPOPay({ p, total }: { p: IPO; total: number }) {
 
 /* ================= a new PO, priced from our items ================= */
 type DraftLine = { itemId: string; n: number; price: number }
-export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, level }: { jobId?: string; prefill?: any; fromEstimate?: boolean; fromTakeoff?: boolean; level: number }) {
+export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask, level }: { jobId?: string; prefill?: any; fromEstimate?: boolean; fromTakeoff?: boolean; /** (Dec 18) opened from a to-do's Order: sent, the to-do is done */ fromTask?: string; level: number }) {
   const s = useStore()
   const [job, setJob] = React.useState(jobId || '')
   const groups = job ? materialsFromEstimate(s, job) : []
@@ -850,6 +850,8 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, level }:
     const ids = lines.map((l) => l.itemId)
     const what = prefill?.what || (ids.some((i) => i === 'm-sand' || i === 'm-portland') ? 'Floor prep' : ids.some((i) => i === 'm-board' || i === 'm-wp') ? 'Board and waterproofing' : ids.every((i) => /jolly|trim|edge/.test(i)) ? 'Metal edges' : 'Materials')
     createPO(job, { supplier: vendor, lines: ls, amount: Math.round(total), what, neededBy: needed, replaces: prefill?.replaces, tag: prefill?.tag, addQty: prefill?.addQty, why: whyWords(why) || undefined })
+    /* (Dec 18) the to-do it was made from is done: the PO itself is followed from here (Receive, Chase it) */
+    if (fromTask) { const st = useStore.getState(); if (st.tasks.some((x) => x.id === fromTask && x.state !== 'done')) st.completeTask(fromTask, `Ordered from ${vendor}`) }
   }
   /* the supplier: one dropdown, with what each one has for this project */
   const pickVendor2 = (v: string) => {

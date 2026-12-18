@@ -4,7 +4,7 @@
  * Mine / Everyone switches between your list and the whole team's. */
 import * as React from 'react'
 import { create } from 'zustand'
-import { Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, Star, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
+import { Flame, Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, Star, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
 import { Button, Avatar, TextInput, TextArea, Field, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
@@ -25,6 +25,7 @@ import { payDue } from './pay-page'
 import { payOpen, PAY_WEEKS } from './pay'
 import { billsToMake, billTotal, billingOn, LAST_WEEK } from './progressbill'
 import { LinkedPO, poOfTask } from './linkedpo'
+import { lineWords as oneLineWords, handMade } from './shortnames'
 import { POFollowUp, canEmailFollow } from './pofollow'
 import { followersOf, toggleFollow, toggleAlso, setEveryone, setGoOver, removeTask, editTask, canEditTask, canRemoveTask, setTaskTime, clearTaskWhen, putBack, editTaskNote, deleteTaskNote } from './taskshare'
 import { Notes, eventWords } from './notes'
@@ -75,6 +76,8 @@ import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '
 import { talkOf, talkKey, streetOf, type TalkTo, type TgdPart } from './talkgo'
 import { tileStoreOf } from './tiles'
 import { useAtJobCheck, AtJobLine } from './atjob'
+/** (Dec 18) who makes a PO — the same as + New's Purchase order (not the site manager, not the crew) */
+const canOrder = (role: Role) => (['owner', 'pm', 'office', 'estimator', 'materials'] as Role[]).includes(role)
 
 const TODAY_ISO = TODAY
 const TYPES: TaskType[] = ['Pricing', 'Setup', 'Materials', 'Field', 'Changes', 'Schedule', 'Money']
@@ -588,25 +591,22 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
     ) : whenEl
   ) : null
   if (one) {
-    /* (Dec 16) the day, in words that say something: late → "Due Dec 14" in red (a date alone doesn't say what it
-       is); "Today" on Today says nothing */
-    const wText = typeof w === 'string' ? (/^today$/i.test(w) ? '' : whenTone === 'bad' && /^[A-Z][a-z]{2} \d{1,2}$/.test(w) ? `Due ${w}` : w) : w
+    /* (Dec 18, Jacob: "if a task has more than one line, it's over… Installer pay is beautiful. One line.") One line:
+       its words (a short line — the whole words are in its window), then, small, what fits after them: its day when
+       it says something (late, in red: "Due Dec 14"; a time: "4:00 PM"), whose it is when it isn't yours, its
+       project. What doesn't fit is left off whole — never half a word, never a second line */
+    /* late: one short red word, Late — the day it was due is in its window */
+    const wText = typeof w === 'string' ? (/^today$/i.test(w) ? '' : whenTone === 'bad' && /^([A-Z][a-z]{2} \d{1,2}|was due\b.*|\d+ (work )?days? late|yesterday)$/i.test(w) ? 'Late' : w) : w
     const whereText = ownWhere ? shortWhere(where) : ''
-    const subBits: React.ReactNode[] = []
-    /* (as on Dec 9) the project is words, not a link: a tap anywhere on the line opens the to-do, never the project by
-       mistake — its window has the way into the project */
-    if (whereText) subBits.push(<span data-row-where-words>{whereText}</span>)
-    if (wText) subBits.push(<span className={cn('tnum', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : '')} data-todo-when>{wText}</span>)
-    if (seenOrNew) subBits.push(<span title={seenOrNew.tip} className={cn('font-medium', seenOrNew.tone === 'new' ? 'text-brand-700' : 'text-warn-700')} data-row-latest={seenOrNew.tone || ''}>{seenOrNew.text}</span>)
     /* whose it is, when it isn't only the list's own person's: the one it waits on (the GC, Alex), the one who does it
        (what you gave them), the other one on it — one circle */
     const ot: Turn = turn || { keys: sharers.length ? sharers : [viewer] }
     const others = (ot.keys || []).filter((p) => p !== viewer)
-    /* (a small circle first on the line under the words — a column of its own took the words' room on a phone) */
     const face = others.length ? <Avatar who={others[0]} size={18} /> : !ot.keys?.length && ot.name ? <NameDot name={ot.name} size={18} /> : null
-    if (face) subBits.unshift(<span className="inline-flex shrink-0 items-center" data-row-who data-row-doer={others[0] || ''} data-row-turn-name={others.length ? undefined : ot.name}>{face}</span>)
-    /* a reference ("PO-1042") stays in one piece when the words take a second line */
-    if (typeof title === 'string') title = title.replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2')
+    /* its words: one line — a long one, its first sentence until the AI's short line is in; what doesn't fit of it is
+       left off at a whole word */
+    if (typeof title === 'string') title = oneLineWords(title).replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2')
+    const META = 'whitespace-nowrap text-[0.8125rem] leading-[1.35rem]'
     return (
       <div
         role={onClick ? 'button' : undefined}
@@ -617,24 +617,24 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         data-todo
         data-todo-id={rowId}
         data-one-row
-        className={cn('group/row relative flex min-h-[3.75rem] items-center gap-2.5 px-4 py-2.5 transition-colors focus-visible:outline-none max-sm:gap-2 max-sm:px-3.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative flex min-h-[3.25rem] items-center gap-2.5 px-4 py-2 transition-colors focus-visible:outline-none max-sm:gap-2 max-sm:px-3.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />
         <div className={cn('relative min-w-0 flex-1', done && 'pl-8')} data-row-words>
-          {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
+          {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
-          {/* what to do — the whole of it, never cut (a long one takes another line) */}
-          <div className={cn('break-words text-[0.9375rem] leading-[1.35] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')} data-row-line>
-            <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>
+          {/* one line: its words, then what fits after them. Each part shows whole or not at all — one that doesn't fit
+              goes to a second line nobody sees */}
+          <div className={cn('flex h-[1.35rem] flex-wrap items-baseline gap-x-2 overflow-hidden text-[0.9375rem] leading-[1.35rem] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')} data-row-line data-row-sub>
+            {/* a problem: its words in red (red is only for what's wrong or late) */}
+            <span className={cn('min-w-0', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold', red && 'text-bad-600')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>
+            {wText && <span className={cn(META, 'tnum', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when>{wText}</span>}
+            {face && <span className="inline-flex shrink-0 items-center self-center" title={others.length ? PEOPLE[others[0]]?.name : ot.name} data-row-who data-row-doer={others[0] || ''} data-row-turn-name={others.length ? undefined : ot.name}>{face}</span>}
+            {/* (as on Dec 9) the project is words, not a link: a tap anywhere on the line opens the to-do */}
+            {whereText && <span className={cn(META, 'text-muted')} data-row-where-words>{whereText}</span>}
+            {red && !done && <span className="sr-only" data-row-problem>Problem</span>}
           </div>
-          {/* under it: where it is · when (red only late) · what's new — a problem: a small red dot first */}
-          {(subBits.length > 0 || (red && !done)) && (
-            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 break-words text-[0.8125rem] leading-5 text-muted" data-row-sub>
-              {red && !done && <span className="inline-block h-[0.4375rem] w-[0.4375rem] shrink-0 rounded-full bg-bad-500" role="img" aria-label="Problem" title="Problem" data-row-problem />}
-              {subBits.map((b, i) => <React.Fragment key={i}>{i > 0 && !(i === 1 && face) && <span className="text-faint" aria-hidden>·</span>}{b}</React.Fragment>)}
-            </div>
-          )}
         </div>
         {/* its one button: the real next step, in its own word — the same width on every line, so they line up; always
             there (a computer too — not only when pointed at) */}
@@ -667,8 +667,9 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
     /* late: how late (or its day) in red, when that's short ("2 late", "Dec 8"); else a red dot before where */
     const lateText = lateNow && typeof w === 'string' && w.length <= 10 && !/^today$/i.test(w) ? w : ''
     const phoneSays = lateText || pwText || whereText
-    /* (Dec 9, 22:50) a reference ("PO-1042", "E-1031") stays in one piece when the words take a second line */
-    if (typeof title === 'string') title = title.replace(/\b([A-Z]{1,5})-(\d)/g, '$1\u2011$2')
+    /* (Dec 9, 22:50) a reference ("PO-1042", "E-1031") stays in one piece. (Dec 18) One line: a long one, its first
+       sentence, and what doesn't fit of it is left off at a whole word */
+    if (typeof title === 'string') title = oneLineWords(title).replace(/\b([A-Z]{1,5})-(\d)/g, '$1\u2011$2')
     return (
       <div
         role={onClick ? 'button' : undefined}
@@ -683,7 +684,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         /* (Dec 9, 22:50) a phone: two lines on every line, the same height — what (the whole of it, never cut: a long one
            takes another line), then where in gray with the day at its right. (Dec 9, 13:54) A computer (a list wider than
            a phone's): one line, what · where · when in columns, straight down the list */
-        className={cn('group/row relative flex min-h-12 flex-wrap content-center items-center justify-between gap-x-3 gap-y-0.5 px-4 py-2.5 transition-colors focus-visible:outline-none max-sm:px-3.5', '@lg:grid @lg:min-h-12 @lg:grid-cols-[minmax(0,57%)_minmax(0,1fr)_auto] @lg:gap-x-2.5 @lg:gap-y-0', LINE_COLS, onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative flex min-h-12 content-center items-center justify-between gap-x-3 gap-y-0.5 px-4 py-2.5 transition-colors focus-visible:outline-none max-sm:px-3.5', '@lg:grid @lg:min-h-12 @lg:grid-cols-[minmax(0,57%)_minmax(0,1fr)_auto] @lg:gap-x-2.5 @lg:gap-y-0', LINE_COLS, onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* (Dec 9, 13:23) the hairline between two lines starts where the words do (the first in a box has none) */}
         <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />
@@ -691,7 +692,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
           {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
           {/* (Dec 7) done: a line through it, so it reads as done at a glance */}
-          <div className={cn('break-words text-[0.9375rem] leading-[1.4] @lg:overflow-hidden @lg:whitespace-nowrap @lg:[mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')} data-row-line>
+          <div className={cn('max-h-[1.3125rem] overflow-hidden break-words text-[0.9375rem] leading-[1.3125rem] @lg:max-h-none @lg:whitespace-nowrap @lg:[mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')} data-row-line>
             <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
               {lead && <span className="font-semibold text-ink" data-row-lead>{lead}<span className="font-normal text-faint"> · </span></span>}
               {title}
@@ -751,8 +752,9 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         {/* what to do — whole, never cut off (a long one takes a second line); on a computer who's watching sits at the
             end of the same line (tap the circles to add or take someone off), so the line stays one line */}
         <div className="flex min-w-0 items-center gap-3">
-          <div className={cn('min-w-0 flex-1 break-words text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-ink-2' : 'text-ink', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
-            {title}
+          {/* (Dec 18) one line: a long one, its first sentence — what doesn't fit is left off at a whole word */}
+          <div className={cn('max-h-[1.375rem] min-w-0 flex-1 overflow-hidden break-words text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-ink-2' : 'text-ink', bold && !done && 'font-semibold', red && !done && 'text-bad-600')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
+            {typeof title === 'string' ? oneLineWords(title) : title}
           </div>
           {/* (who's watching: in its window — not on the line) */}
         </div>
@@ -885,29 +887,29 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
   const tn0 = touch.length && job && !done ? touchNext(s, job) : null
   const tn = tn0 && tn0.task?.id === t.id ? tn0 : null
   const touchWords = !touch.length ? '' : tn && tn.step !== 'fix' ? tn.what : noOne ? `Pick who does ${noOne === 1 ? 'it' : 'them'} · ${noOne} ${noOne === 1 ? 'touch-up' : 'touch-ups'}` : touchupsWords(touch)
-  /* its next step, in its own word: a call → Called (what did they say?), an order → Ordered (who brings it, when —
-     then it waits for it), waiting → Follow up, someone else's → Remind them; anything else → the word for doing it */
+  /* (Dec 18, Jacob: "I don't need this order tab. I need a done tab… It shouldn't be like those stupid steps.") Its
+     button: what the app itself does next for it (send the crew list, chase the PO, remind the GC…), waiting → Follow
+     up, someone else's → Remind them. Anything someone made: Done — one tap, it's done. Only a real order of tile or
+     materials (the AI read it so) is Order: the PO, and making it is doing it */
   /* one tap is one: a quick second tap on the same spot never does it twice */
   const once = React.useRef(false)
-  const rowPlan = !theirs && !touch.length && !act && !stepTask ? planOf(t) : undefined
+  const doneTap = () => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id), 220) }
+  const orderAct = t.state === 'now' && t.act === 'order' && handMade(t) && !touch.length && canOrder(s.role)
   const rowAct =
         /* done: nothing to press (its window has Reopen) — so a second tap right after Done can't undo it */
         done ? undefined
         /* someone else's: remind them (pinned for everyone: only the admin reminds its person — for the rest it's to know) */
         : theirs ? (t.state === 'now' && !isRequest(t) && (!t.everyone || admin) ? <Button size="sm" className={TBTN} onClick={() => remindTask(t)} data-row-act="remind">Remind</Button> : undefined)
           /* (Dec 1) its day came to check (did Philip do it · is it fixed): done in one tap — not yet: its window */
-          : follow && !t.coming && !isGcWait(t) && (waitKindOf(t) === 'check' || waitKindOf(t) === 'fix') ? <Button size="sm" className={TBTN} onClick={() => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id, waitKindOf(t) === 'fix' ? 'Fixed' : undefined), 220) }} data-row-act="checked">{waitKindOf(t) === 'fix' ? 'Fixed' : 'Done'}</Button>
+          : follow && !t.coming && !isGcWait(t) && (waitKindOf(t) === 'check' || waitKindOf(t) === 'fix') ? <Button size="sm" className={TBTN} onClick={doneTap} data-row-act="checked">Done</Button>
           /* its day came: ordered and on its way → Came in?; waiting on someone → Follow up */
           : follow ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'task', id: t.id, follow: true })} data-row-act={t.coming ? 'came' : 'follow'}>{t.coming ? 'Came in?' : isGcWait(t) ? askLabel(t) : 'Follow up'}</Button>
           : stepTask ? undefined
           : act && lineAction(t.action!.label) ? <Button size="sm" className={TBTN} onClick={() => runTaskAction(t)} data-row-act="own">{lineAction(t.action!.label)}</Button>
             : isRequest(t) && t.state === 'now' ? (t.owner === me0 ? <TripButtons t={t} onDone={() => setLeaving(true)} /> : undefined)
-            /* (Dec 1) something comes after it (Told Philip, Asked, Being fixed): when to check, right from the line */
-            : rowPlan ? <NextButton t={t} plan={rowPlan} row onCalendar={() => s.open({ t: 'task', id: t.id, cal: rowPlan.k })} />
-            /* a call: Called (Texted…) is done, one tap — the same as any to-do's button */
-            : t.state === 'now' && isCallTask(t) ? <Button size="sm" className={TBTN} onClick={() => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id), 220) }} data-row-act="call">{callWordOf(t.title)}</Button>
-            : orderLike(t) ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'task', id: t.id, ordered: true })} data-row-act="ordered">{orderWord(t)}</Button>
-            : t.state === 'now' && !touch.length ? <Button size="sm" className={TBTN} onClick={() => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id, crewLike(t) ? 'Booked' : undefined), 220) }} data-row-act="done">{crewLike(t) && doneWordOf(t.title) === 'Done' ? 'Booked' : doneWordOf(t.title)}</Button>
+            /* a real order (the AI read it so): Order — the PO, for its project; sent, the to-do is done */
+            : orderAct ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'newpo', jobId: t.jobId && s.jobs[t.jobId] ? t.jobId : undefined, fromTask: t.id })} data-row-act="order">Order</Button>
+            : t.state === 'now' && !touch.length ? <Button size="sm" className={TBTN} onClick={doneTap} data-row-act="done">Done</Button>
               /* touch-ups: their next step, right on the line — pick who (the same Who as everywhere), book the return
                  visit (its short window), check them (the list) */
               : touch.length ? (
@@ -4246,7 +4248,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   /* (Dec 9) one of the three to start with on Today: it says so on top, and why */
   const firstMark = useFirsts((x) => x.map[id])
   /* a change from ··· opens in place of the task, with Back to it */
-  const [panel, setPanel] = React.useState<null | 'share' | 'answer' | 'wait' | 'history'>(cal ? 'wait' : null)
+  const [panel, setPanel] = React.useState<null | 'share' | 'answer' | 'wait' | 'history' | 'who' | 'watch'>(cal ? 'wait' : null)
   /* (Dec 1) the month, for what: waiting on someone, told someone (check they did it), asked, being fixed, not yet */
   const [calFor, setCalFor] = React.useState<CalFor>(cal || 'wait')
   const [laterOpen, setLaterOpen] = React.useState(false)
@@ -4299,7 +4301,15 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
           : { text: `Done${t.doneAt ? ` ${t.doneAt}` : ''}`, cls: 'text-[#2c8a5b]' }
   /* everything you can do is right there: who, when, watching on top; its words tapped to change them; the bin to
      delete it; the buttons at the bottom. ··· keeps only the two rare ones */
+  /* (Dec 18, Jacob: "who does it, when, watching, urgent, write a note, 3 dots on top, million options. It can't be
+     that way.") On the window: its words, Done, Later, its day, a note. Who does it shows only when it isn't just
+     yours; who's watching only when someone is; urgent only when it is. The rest is in ··· */
+  const justMine = t.owner === meOf(s.role) && !t.also?.length && t.state !== 'done'
+  const watchers0 = followersOf(t)
   const items: React.ReactNode[] = [
+    t.state !== 'done' && (!theirs || admin) && <MenuItem key="urgent" icon={<Flame className="h-4 w-4" />} checked={!!t.urgent} hint={t.urgent ? 'On top of Today, in bold. Tap to take it off' : 'On top of Today, in bold'} onSelect={() => setTaskUrgent(t.id, !t.urgent)} data-task-urgent-menu>Urgent</MenuItem>,
+    justMine && (!theirs || admin) && <MenuItem key="who" icon={<UserRound className="h-4 w-4" />} onSelect={() => setPanel('who')} data-task-who-menu>Who does it</MenuItem>,
+    t.state !== 'done' && !watchers0.length && <MenuItem key="watch" icon={<Eye className="h-4 w-4" />} onSelect={() => setPanel('watch')} data-task-watch-menu>Watching</MenuItem>,
     /* who's watching and its status: lines only when they say something — added from here */
     /* (Dec 1) its buttons say what comes next by themselves; waiting on someone for anything else is here */
     t.state === 'now' && (!theirs || admin) && !isRequest(t) && !s.punch.some((p) => p.taskId === t.id) && <MenuItem key="wait" icon={<Hourglass className="h-4 w-4" />} hint="Off your list till the day it comes back" onSelect={() => openCal('wait')} data-task-wait-menu>Waiting on someone</MenuItem>,
@@ -4313,7 +4323,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
     canEditTask(t, meOf(s.role), s.role === 'owner' || s.role === 'pm') && !detail && !s.punch.some((p) => p.taskId === t.id) && t.state !== 'done' && <MenuItem key="details" icon={<PencilLine className="h-4 w-4" />} onSelect={() => setAddDetails(true)} data-add-details>Add details</MenuItem>,
     /* two can have it — whoever gets to it first */
     /* the admin shares it right in Who ("More than one can do it"); whoever has it, here */
-    !admin && (t.owner === me || !!t.also?.includes(me)) && t.state !== 'done' && <MenuItem key="share" icon={<Users className="h-4 w-4" />} onSelect={() => setPanel('share')}>Share it. Whoever gets to it first</MenuItem>,
+    !admin && !justMine && (t.owner === me || !!t.also?.includes(me)) && t.state !== 'done' && <MenuItem key="share" icon={<Users className="h-4 w-4" />} onSelect={() => setPanel('share')}>Share it. Whoever gets to it first</MenuItem>,
     admin && t.state !== 'done' && <MenuItem key="all" icon={<Megaphone className="h-4 w-4" />} checked={!!t.everyone} onSelect={() => setEveryone(t.id, !t.everyone)}>On everyone’s Today</MenuItem>,
     /* made as the GC's, but it's ours to do (a call to make): a to-do for its person, today */
     isGcWait(t) && (!theirs || admin) && <MenuItem key="ours" icon={<ListTodo className="h-4 w-4" />} hint="A call or something we do. On their Today, today" onSelect={() => gcToTodo(t.id)} data-gc-to-todo>It’s ours to do, not the GC’s</MenuItem>,
@@ -4364,11 +4374,10 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const tnWin = touch.length && job && t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role) ? touchNext(s, job) : null
   const touchStep = tnWin && tnWin.step !== 'add' && tnWin.open.some((p) => p.taskId === t.id) ? tnWin : null
   const about = touch.length ? '' : (isRequest(t) ? (detail || '').replace(/(^|\s*·\s*)[^·]*\basked for it\s*$/i, '') : detail || '').trim()
-  /* (Dec 1) what comes after its button (told someone, asked, being fixed) — and, waiting, what it waits for */
-  const plan = !theirs && !touch.length && !hasAction ? planOf(t) : undefined
+  /* (Dec 18) no chain of steps after its button any more (Told → when to check, Ordered → how it comes → Came in?):
+     Done is done. Waiting on someone is still in ··· when it's needed */
   const wk = t.state === 'waiting' ? waitKindOf(t) : undefined
   const due0 = isoFromLabel(t.due)
-  const canTomorrow = t.state === 'now' && !isRequest(t) && !plan && !isCallTask(t) && !touch.length && (!due0 || due0 <= TODAY)
   /* (Dec 1) what can be done next: big tiles right under its name, the main one first (blue) — two or three, never a row
      of small buttons at the bottom. Something opened in its place (a month, its history): none — the round button on
      top goes back */
@@ -4377,22 +4386,17 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const linkedPo = poRef?.t === 'po' ? s.pos.find((x) => x.id === poRef.id && !/cancelled/i.test(x.note)) : undefined
   /* not today: tomorrow, one tap (its day can be anything on When) — a to-do on today or late, not a problem */
   /* (Dec 8) not now: later — in an hour, two or three, tomorrow, another day */
-  const tomorrowTile = t.state === 'now' && !isRequest(t) && !touch.length && plan?.k !== 'fix' && (!due0 || due0 <= TODAY)
+  const tomorrowTile = t.state === 'now' && !isRequest(t) && !touch.length && (!due0 || due0 <= TODAY)
     ? <BackMenu key="later" label="Back on your Today" open={laterOpen} onOpenChange={setLaterOpen} trigger={<T icon={<Clock3 />} menu data-task-tomorrow data-task-later>Later</T>} hours={(n) => { backIn(t.id, n); s.close() }} onPick={(iso) => { s.setTaskDue(t.id, pickedLabel(iso)); s.close() }} onCalendar={() => openCal('move')} /> : null
+  const orderWin = t.state === 'now' && t.act === 'order' && handMade(t) && !touch.length && canOrder(s.role)
   const mainTile = hasAction ? (
     <T main icon={<ArrowRight />} onClick={() => runTaskAction(t)} data-task-action>{t.action!.label}</T>
   ) : isRequest(t) && t.owner === meOf(s.role) ? <TripButtons t={t} size="tile" onDone={() => s.close()} />
-    /* (Dec 1) something comes after it (Told Philip, Asked, Being fixed): when to check — then it waits */
-    : plan ? <NextButton t={t} plan={plan} tile onCalendar={() => openCal(plan.k)} onDone={() => s.close()} />
-    /* a call: Called (Texted…) — one tap, it's done */
-    : isCallTask(t) && t.state === 'now' ? <T main icon={<Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done data-call-done>{callWordOf(t.title)}</T>
-    /* an order: Ordered asks how it gets there and the day — then it's followed until it's there */
-    : orderLike(t) ? (
-      <Pop open={orderOpen} onOpenChange={setOrderOpen} side="bottom" align="start" width={400} sheet className="max-sm:px-4 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] max-sm:pt-3" trigger={<T main icon={<Check />} menu data-task-done data-order-done>{orderWord(t)}</T>}>
-        <OrderedPanel t={t} onDone={() => { setOrderOpen(false); s.close() }} />
-      </Pop>
-    )
-    : <T main icon={isRequest(t) ? <Truck /> : <Check />} onClick={() => { s.completeTask(t.id, wk === 'fix' ? 'Fixed' : crewLike(t) ? 'Booked' : undefined); s.close() }} data-task-done>{isRequest(t) ? 'Dropped off' : t.state === 'now' ? (crewLike(t) && doneWordOf(t.title) === 'Done' ? 'Booked' : doneWordOf(t.title)) : wk === 'fix' ? 'Fixed' : wk === 'answer' ? 'Got the answer' : 'Done'}</T>
+    /* (Dec 18) a real order of tile or materials (the AI read it so): Order — the PO for its project; sent, it's done.
+       Done is beside it (ordered some other way) */
+    : orderWin ? <T main icon={<FileText />} onClick={() => s.open({ t: 'newpo', jobId: t.jobId && s.jobs[t.jobId] ? t.jobId : undefined, fromTask: t.id })} data-task-order>Order</T>
+    /* anything else: Done — one tap, it's done */
+    : <T main icon={isRequest(t) ? <Truck /> : <Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done>{isRequest(t) ? 'Dropped off' : 'Done'}</T>
   const tiles: React.ReactNode = panel ? undefined : t.state === 'done' ? (
     (!theirs || admin) ? <T icon={<RotateCcw />} onClick={() => s.reopenTask(t.id)} data-reopen-task>Reopen</T> : undefined
   ) : touchStep ? (
@@ -4437,22 +4441,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
         <BackMenu label="Still waiting. It comes back" open={waitOpen} onOpenChange={setWaitOpen} trigger={<T icon={<Hourglass />} menu data-followed-up>Still waiting</T>} hours={(n) => { backIn(t.id, n, 'Still waiting'); s.close() }} onPick={(iso) => { followedUp(t.id, iso); s.close() }} onCalendar={() => openCal('still')} />
       ) : t.state !== 'now' ? (
         <T icon={<RotateCcw />} onClick={() => s.reopenTask(t.id)} data-back-on-list>Back on my list</T>
-      ) : plan?.k === 'fix' ? (
-        /* a problem: fixed already — done, one tap; or meet on site about it (being fixed is the main one) */
-        <>
-          <T icon={<Check />} onClick={() => { s.completeTask(t.id, 'Fixed'); s.close() }} data-fixed>Fixed</T>
-          {!!job && <T icon={<CalendarPlus />} onClick={() => meetAbout(t)} data-meet-site>Meet on site</T>}
-        </>
-      ) : plan?.k === 'see' ? null
-      : crewLike(t) && t.jobId && s.jobs[t.jobId] ? (
-        /* (Dec 3) a crew to book: the booking (who, which days), one tap — then Booked */
-        <T icon={<CalendarDays />} onClick={() => s.open({ t: 'book', jobId: t.jobId })} data-task-book>Book it</T>
-      ) : plan?.k === 'answer' ? (
-        /* asked: the answer's in already — done, one tap */
-        <T icon={<MessageSquareReply />} onClick={() => { s.completeTask(t.id); s.close() }} data-got-answer>Got the answer</T>
-      ) : (plan || isCallTask(t)) && !isRequest(t) ? (
-        /* a call, telling someone: couldn't reach them — back tomorrow, one tap */
-        <T icon={<PhoneMissed />} onClick={() => noAnswer(t.id)} data-call-noanswer>No answer</T>
+      ) : orderWin ? (
+        <T icon={<Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done>Done</T>
       ) : null}
       {tomorrowTile}
     </>
@@ -4471,13 +4461,14 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       remove={removable ? () => { removeTask(t.id); s.closeLevel(level) } : undefined}
       /* who does it: just their circle — more than one can do it, each one's circle (the name shows when you point at
          it, and is said to a screen reader) — the same circles as everywhere, no names written out */
-      who={t.also?.length ? undefined : t.owner}
-      whoText={t.also?.length
+      /* (Dec 18) only when it isn't just yours: whose it is (just yours: ··· → Who does it) */
+      who={justMine || t.also?.length ? undefined : t.owner}
+      whoText={justMine ? undefined : t.also?.length
         ? <span className="inline-flex flex-wrap items-center gap-1.5" data-task-owner>{[t.owner, ...t.also].map((p) => <Avatar key={p} who={p} size={24} />)}<span className="sr-only">{[t.owner, ...t.also].map((p) => (p === me ? 'You' : PEOPLE[p]?.short || p)).join(' or ')}</span></span>
         : <span className="sr-only" data-task-owner>{t.owner === me ? 'You' : owner}</span>}
       whoLabel={t.state === 'done' ? 'Who did it' : 'Who does it'}
       /* who's watching: anyone can watch it; who does it (and the admin) adds others */
-      watch={t.state !== 'done' ? { people, me, current: followersOf(t), onToggle: (p) => toggleFollow(t.id, p, true), anyone: !theirs || admin, doers: [t.owner, ...(t.also || [])] } : undefined}
+      watch={t.state !== 'done' && watchers0.length ? { people, me, current: followersOf(t), onToggle: (p) => toggleFollow(t.id, p, true), anyone: !theirs || admin, doers: [t.owner, ...(t.also || [])] } : undefined}
       state={whenWords ? <span data-task-when>{whenWords}</span> : undefined}
       tone={gw ? (gw.tone === 'bad' ? 'late' : gw.tone) : t.state === 'now' ? (b === 'overdue' ? 'late' : b === 'today' ? 'warn' : undefined) : (t.state === 'waiting' && followDue(t)) || holdUp(t) ? 'warn' : undefined}
       status={status}
@@ -4491,7 +4482,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       first={t.state !== 'done' ? firstMark : undefined}
       moreItems={items}
       /* (Dec 3) urgent — the one way to put it on top of Today (in bold); its kind over its name, tapped to move it */
-      urgent={t.state !== 'done' && canMove ? { on: !!t.urgent, toggle: () => setTaskUrgent(t.id, !t.urgent) } : undefined}
+      urgent={t.state !== 'done' && canMove && t.urgent ? { on: !!t.urgent, toggle: () => setTaskUrgent(t.id, !t.urgent) } : undefined}
       cat={(() => { const pl = taskPlace(s, t, t.owner || me); const pr = catOf(t) === 'problem'; return { label: `${pr ? 'Problem · ' : ''}${placeWords(s, pl)}`, current: partPickOf(catOf(t), pl), options: partOptions(t.jobId), onPick: canMove && t.state !== 'done' && !gcw && !touch.length && !isRequest(t) ? (k: string) => setTaskCat(t.id, PART_CAT[k]) : undefined } })()}
       /* (Dec 7) who or where it's about, on top: the person and Call, the place and Directions */
       band={bandOf(s, taskPlace(s, t, t.owner || me), job, catOf(t) === 'problem')}
@@ -4502,7 +4493,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       onBack={panel ? () => setPanel(null) : undefined}
       /* the admin gives it to someone else — or takes it over — right here; its day moves the same way. (Dec 7) Whoever
          it's for hands it on the same way: one window, the same on everyone's screen */
-      whoPick={canMove && t.state !== 'done' ? { people, me, current: t.owner, onPick: (p) => s.reassignTask(t.id, p), also: t.also, onAlso: (p) => toggleAlso(t.id, p, true) } : undefined}
+      whoPick={!justMine && canMove && t.state !== 'done' ? { people, me, current: t.owner, onPick: (p) => s.reassignTask(t.id, p), also: t.also, onAlso: (p) => toggleAlso(t.id, p, true) } : undefined}
       /* waiting on the GC: the day he's told or reminded, under it the day he has to have it done by — each tapped to
          move it */
       afterWhen={gcw ? (() => {
@@ -4526,12 +4517,12 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   ) : panel === 'wait' ? (
     /* the day it comes back, on the month: for what it was opened for */
     <div className={PANEL}>
-      <BackPanel title={calFor === 'move' ? 'Back on your Today' : calFor === 'wait' ? (t.state === 'waiting' ? 'Still waiting. It comes back' : 'It comes back to you') : calFor === 'still' ? 'Still waiting. It comes back' : planAsk(calFor === 'again' ? { k: 'again' } : plan || { k: 'again' })}
+      <BackPanel title={calFor === 'move' ? 'Back on your Today' : calFor === 'wait' ? (t.state === 'waiting' ? 'Still waiting. It comes back' : 'It comes back to you') : calFor === 'still' ? 'Still waiting. It comes back' : planAsk({ k: 'again' })}
         onPick={(iso) => {
           setPanel(null)
           if (calFor === 'move') s.setTaskDue(t.id, pickedLabel(iso))
           else if (calFor === 'again') nextThen(t.id, { k: 'again' }, iso)
-          else if ((calFor === 'check' || calFor === 'answer' || calFor === 'fix') && plan && plan.k !== 'see') nextThen(t.id, plan, iso)
+          else if (calFor === 'check' || calFor === 'answer' || calFor === 'fix') nextThen(t.id, { k: 'again' }, iso)
           else if (t.state === 'waiting') followedUp(t.id, iso)
           else s.waitTask(t.id, '', pickedLabel(iso))
           s.close()
@@ -4539,6 +4530,28 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
     </div>
   ) : panel === 'history' ? (
     <div className={PANEL}><TaskHistory t={t} me={me} /></div>
+  ) : panel === 'who' ? (
+    /* (Dec 18) ··· → Who does it: hand it to someone (it leaves your Today), or someone else can do it too */
+    <div className={PANEL} data-task-panel="who">
+      <div className="text-[0.9375rem] font-semibold text-ink">Who does it</div>
+      <div className="mb-3 mt-0.5 text-[0.8125rem] text-muted">Tap someone to give it to them. It goes on their Today.</div>
+      <div className="flex flex-wrap gap-1.5">
+        {[...people].sort((a, b) => Number(b === me) - Number(a === me)).map((p) => <Chip key={p} on={t.owner === p} onClick={() => { if (p !== t.owner) s.reassignTask(t.id, p); else setPanel(null) }} className="h-9 px-3" icon={<Avatar who={p} size={20} />} data-who-chip={p}>{p === me ? 'Me' : PEOPLE[p]?.short || p}</Chip>)}
+      </div>
+      <div className="mb-2 mt-4 text-[0.8125rem] font-medium text-ink-2">Someone else can do it too</div>
+      <div className="flex flex-wrap gap-1.5">
+        {people.filter((p) => p !== t.owner).map((p) => <Chip key={p} on={(t.also || []).includes(p)} onClick={() => toggleAlso(t.id, p)} className="h-9 px-3" icon={<Avatar who={p} size={20} />} data-also-chip={p}>{p === me ? 'Me' : PEOPLE[p]?.short || p}</Chip>)}
+      </div>
+    </div>
+  ) : panel === 'watch' ? (
+    /* (Dec 18) ··· → Watching: who hears when it moves */
+    <div className={PANEL} data-task-panel="watch">
+      <div className="text-[0.9375rem] font-semibold text-ink">Watching</div>
+      <div className="mb-3 mt-0.5 text-[0.8125rem] text-muted">They hear when it moves, and see it if it isn’t done on its day.</div>
+      <div className="flex flex-wrap gap-1.5">
+        {people.filter((p) => p !== t.owner && !(t.also || []).includes(p)).sort((a, b) => Number(b === me) - Number(a === me)).map((p) => <Chip key={p} on={followersOf(t).includes(p)} onClick={() => toggleFollow(t.id, p, true)} className="h-9 px-3" icon={<Avatar who={p} size={20} />} data-watch-chip={p}>{p === me ? 'Me' : PEOPLE[p]?.short || p}</Chip>)}
+      </div>
+    </div>
   ) : panel === 'share' ? (
     <div className={PANEL} data-task-panel="share">
       <div className="text-[0.9375rem] font-semibold text-ink">Who else can do it</div>
