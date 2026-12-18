@@ -872,6 +872,10 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
   const lines: string[] = []
   /* (Dec 14) the rooms whose floor this update finished: the GC can cover them */
   const floorsDone: string[] = []
+  /* (Dec 7) a missed day's, sent late: dated that day (it's that day's on the room diaries, and it's sent) */
+  const late = d.day && d.day !== TODAY ? d.day : undefined
+  /* (Dec 18) and the walls and floors it finished are tiled and grouted that day, not the day it was typed */
+  const onDay = late ? md(late) : NOW
   S().commit((s) => {
     const j = s.jobs[jobId]
     const rooms = s.rooms[jobId] || []
@@ -888,11 +892,11 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
             sf.pct = it.to
             /* (Dec 2) the same marks the scope shows: the tile's in (Tiled, 85%), then the grout (Done) — and once the crew
                is on it, it isn't left for later any more */
-            if (it.to >= TILED_PCT) sf.tiledOn ||= NOW
+            if (it.to >= TILED_PCT) sf.tiledOn ||= onDay
             delete sf.later
             if (it.to >= 100) {
               sf.state = 'done'
-              sf.groutedOn ||= NOW
+              sf.groutedOn ||= onDay
               finished++
               if (isFloor(sf.name) && !floorsDone.includes(r.room)) floorsDone.push(r.room)
             } else if (['ready', 'notstarted', 'working'].includes(sf.state)) sf.state = 'working'
@@ -911,8 +915,6 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
     const issues = [d.blocked ? 'Something is blocking tomorrow' : '', d.shortage ? 'Short on material' : '', d.change ? 'Change asked on site' : ''].filter(Boolean)
     const entryId = 'd' + Date.now()
     made = entryId
-    /* (Dec 7) a missed day's, sent late: dated that day (it's that day's on the room diaries, and it's sent) */
-    const late = d.day && d.day !== TODAY ? d.day : undefined
     s.diary[jobId].unshift({ id: entryId, date: late ? md(late) : NOW, day: dayShort(late || TODAY), who: d.who, workers: d.workers, rooms: entryRooms, issues, tomorrow: d.tomorrow, gc: d.gc, note: d.note, time: clockNow(), by: meOf(s.role) })
     addHist(s, jobId, {
       who: d.who, kind: 'field',

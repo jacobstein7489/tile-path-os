@@ -363,8 +363,22 @@ function DailyLine({ jobId, room, sf, t, onSet }: { jobId: string; room: string;
   )
 }
 
-export function DailyModal({ jobId, room: startRoom, level, day }: { jobId: string; room?: string; level: number; /** (Dec 7) a day that was missed: its update, sent late — it says that day */ day?: string }) {
+/** (Dec 18, Jacob: "log progress for Blinky for the last 2 days, but I want to record it each day") the days an update
+ *  can be for: today, and the week before it (not Saturdays). A past day's is that day's, sent late */
+const DAILY_DAYS = () => {
+  const out: { key: string; label: string }[] = []
+  for (let d = TODAY; out.length < 7; d = addDays(d, -1)) {
+    if (dow(d) === 6) continue
+    out.push({ key: d, label: d === TODAY ? `Today · ${dayShort(d)}` : d === addDays(TODAY, -1) ? `Yesterday · ${dayShort(d)}` : dayShort(d) })
+  }
+  return out
+}
+
+export function DailyModal({ jobId, room: startRoom, level, day: askedDay }: { jobId: string; room?: string; level: number; /** (Dec 7) a day that was missed: its update, sent late — it says that day */ day?: string }) {
   const s = useStore()
+  /* (Dec 18) the day it's for: today, or one picked from the week before */
+  const [day, setDay] = React.useState(askedDay || TODAY)
+  const past = day !== TODAY
   const job = s.jobs[jobId]
   const rooms = s.rooms[jobId] || []
   const firstActive = rooms.find((r) => r.surfaces.some((x) => x.state === 'working'))?.name || rooms[0]?.name || ''
@@ -387,7 +401,7 @@ export function DailyModal({ jobId, room: startRoom, level, day }: { jobId: stri
   const fileOf = React.useRef<Record<string, File>>({})
   if (!job) return null
   /* the update is the crew's work, whoever types it — that's what their weekly pay is worked out from */
-  const who: PersonKey = job.crew || (s.bookings.find((b) => b.jobId === jobId && b.start <= TODAY && b.end >= TODAY)?.crew as PersonKey) || (s.role === 'crew' ? 'philip' : 'ys')
+  const who: PersonKey = job.crew || (s.bookings.find((b) => b.jobId === jobId && b.start <= day && b.end >= day)?.crew as PersonKey) || (s.role === 'crew' ? 'philip' : 'ys')
   const moved = Object.keys(targets).length
   const mediaCount = Object.values(media).reduce((n, l) => n + l.length, 0)
 
@@ -406,7 +420,7 @@ export function DailyModal({ jobId, room: startRoom, level, day }: { jobId: stri
     const names = Array.from(new Set([...Object.keys(targets).map((k) => k.split('::')[0]), ...Object.keys(media).filter((k) => media[k].length), ...Object.keys(notes).filter((k) => notes[k]?.trim())]))
     const ups = Object.entries(media).flatMap(([rn, list]) => list.filter((m) => fileOf.current[m.id]).map((m) => ({ rn, id: m.id, f: fileOf.current[m.id] })))
     const entryId = sendDailyUpdate(jobId, {
-      who, workers: job.workers, gc, blocked, shortage, change, tomorrow, note: note.trim() || undefined, day: day && day !== TODAY ? day : undefined,
+      who, workers: job.workers, gc, blocked, shortage, change, tomorrow, note: note.trim() || undefined, day: past ? day : undefined,
       rooms: names.map((name) => ({
         room: name,
         items: Object.entries(targets).filter(([k]) => k.startsWith(name + '::')).map(([k, v]) => ({ surface: k.split('::')[1], to: v })),
@@ -444,7 +458,7 @@ export function DailyModal({ jobId, room: startRoom, level, day }: { jobId: stri
       tall
       onClose={s.close}
       title="Daily update"
-      sub={`${job.name} · ${crewName} · ${dayShort(day || TODAY)}${day && day !== TODAY ? ' · sent late' : ''}`}
+      sub={`${job.name} · ${crewName} · ${dayShort(day)}${past ? ' · sent late' : ''}`}
       bodyClass="px-7 pb-6 pt-3 max-sm:px-4"
       footerClass="px-7"
       footer={
@@ -460,6 +474,11 @@ export function DailyModal({ jobId, room: startRoom, level, day }: { jobId: stri
     >
       <input ref={fileRef} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => { if (noRooms) addFiles(e.target.files); else addFilesTo(e.target.files); e.target.value = '' }} />
       <div className="mx-auto flex w-full max-w-[52rem] flex-col gap-5" data-daily-page>
+        {/* (Dec 18) the day it's for: today unless another is picked */}
+        <div className="flex items-center gap-3" data-daily-day={day}>
+          <span className="text-[0.9375rem] font-semibold text-ink">Day</span>
+          <SearchSelect label="Day" value={day} onChange={setDay} options={DAILY_DAYS()} search={false} width={260} />
+        </div>
         {/* the whole job: where it was this morning, and where it gets with what's marked */}
         <div className="flex items-center gap-4" data-daily-total={projected}>
           <span className="flex shrink-0 items-baseline gap-2 tnum">
@@ -472,10 +491,10 @@ export function DailyModal({ jobId, room: startRoom, level, day }: { jobId: stri
         {noRooms ? (
           <div className="flex flex-col gap-3" data-daily-norooms>
             <div>
-              <div className="text-[1rem] font-semibold text-ink">What got done today?</div>
+              <div className="text-[1rem] font-semibold text-ink">{past ? `What got done ${dayShort(day)}?` : 'What got done today?'}</div>
               <div className="mt-0.5 text-[0.84375rem] text-muted">No rooms on this project yet. Say it in a few words. Photos help.</div>
             </div>
-            <TextArea value={notes[room] || ''} onChange={(e) => setNotes((p) => ({ ...p, [room]: e.target.value }))} placeholder="e.g. Prepped the master bath walls, set the shower pan" aria-label="What got done today" />
+            <TextArea value={notes[room] || ''} onChange={(e) => setNotes((p) => ({ ...p, [room]: e.target.value }))} placeholder="e.g. Prepped the master bath walls, set the shower pan" aria-label={past ? 'What got done that day' : 'What got done today'} />
             <div><Button size="sm" icon={<ImagePlus className="h-4 w-4" />} onClick={() => fileRef.current?.click()}>Photos</Button></div>
             {(media[room] || []).length > 0 && (
               <div className="grid grid-cols-6 gap-2 max-md:grid-cols-4 max-sm:grid-cols-3">
@@ -537,7 +556,7 @@ export function DailyModal({ jobId, room: startRoom, level, day }: { jobId: stri
         {s.role !== 'crew' && (
           <button type="button" role="switch" aria-checked={gc} onClick={() => setGc((v) => !v)} className="flex items-center gap-3 text-left" data-daily-gc>
             <span className={cn('inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition', gc ? 'bg-brand-600' : 'bg-[#D5DBE4]')}><span className={cn('h-5 w-5 rounded-full bg-white shadow transition', gc && 'translate-x-5')} /></span>
-            <span className="min-w-0 text-[0.875rem] text-ink-2">Also send {job.client} a progress report: today’s progress and photos</span>
+            <span className="min-w-0 text-[0.875rem] text-ink-2">Also send {job.client} a progress report: {past ? `${md(day)}’s` : 'today’s'} progress and photos</span>
           </button>
         )}
       </div>
