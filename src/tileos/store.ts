@@ -990,3 +990,14 @@ if (typeof window !== 'undefined') {
     useStore.setState({ route: parseHash(), modals: [] } as any)
   })
 }
+
+/** (Dec 21, Jacob's Today: four "Tell the GC: no crew today" from Dec 18 still up three days later) the heads-ups whose
+ *  day is over close for good: a commit, so it's saved and gone on every phone — on top of opening, each time the
+ *  newest comes down from the database (that copy never went through the opening's clean-up) and every few minutes,
+ *  for a day that ends while the app is open */
+export function closeStaleNow() {
+  const st = useStore.getState()
+  const over = (t: Task) => t.state !== 'done' && !t.repeat && !t.step && (noCrewDay(t) || '9999-12-31') < TODAY_T
+  if (!st.tasks.some(over)) return
+  st.commit((s) => { closeStaleNoCrew(s as unknown as Data) })
+}

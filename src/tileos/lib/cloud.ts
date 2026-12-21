@@ -11,7 +11,7 @@
  */
 import type { RealtimeChannel, User } from '@supabase/supabase-js'
 import { supabase } from '@/integrations/supabase/client'
-import { useStore, DATA_KEYS, freshData, initialData, ensureTiles, ID, signInAs, ME_OF, type Data } from '@/tileos/store'
+import { useStore, DATA_KEYS, freshData, initialData, ensureTiles, ID, signInAs, ME_OF, closeStaleNow, type Data } from '@/tileos/store'
 import { oneEach, twinsOf, mergeTwins } from '@/tileos/lib/twins'
 import { ownName } from '@/tileos/lib/ownname'
 import { oneJobEach } from '@/tileos/features/joinjobs'
@@ -299,6 +299,7 @@ function applyInbox() {
   ensureTiles(next as any)
   useStore.setState(next as any)
   keepCopy()
+  closeStaleNow()
 }
 
 /* ---------------- no signal: a copy on this device ---------------- */
@@ -380,6 +381,7 @@ export function reconnect(): Promise<boolean> {
       ensureTiles(merged as any)
       synced = db
       useStore.setState(merged as any)
+      closeStaleNow()
       lastLook = Date.now()
       if (offline) setSaveStatus({ problem: undefined })
       if (!channel) channel = sb.channel('tileos-records').on('postgres_changes', { event: '*', schema: 'public', table: TABLE }, receive).subscribe()
@@ -436,6 +438,7 @@ function catchUp() {
       const was = offline
       offline = false
       useStore.setState(data as any)
+      closeStaleNow()
       lastLook = Date.now()
       setSaveStatus({ saving: false, problem: undefined })
       if (was) showPop({ title: 'Back online', sub: 'Everything is up to date.' })
@@ -477,6 +480,7 @@ export async function refreshNow(): Promise<'ok' | 'offline' | 'none'> {
 const onOnline = () => { if (!catching) void reconnect() }
 const onLook = () => { if (!catching && document.visibilityState === 'visible' && Date.now() - lastLook > 60_000) void reconnect() }
 let retry: ReturnType<typeof setInterval> | null = null
+let tidyTimer: ReturnType<typeof setInterval> | null = null
 
 /* ---------------- the sample never lives in the company's data ---------------- */
 /* The preview's sample projects (115 Park, 118 Park…) have fixed ids no real record can have — real ones are made
@@ -647,6 +651,10 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   document.addEventListener('visibilitychange', onLook)
   if (retry) clearInterval(retry)
   retry = setInterval(() => { if (offline && !catching) void reconnect() }, 30_000)
+  /* (Dec 21) what's over closes and goes up: now, and every 10 minutes (a day ends while the app is open) */
+  closeStaleNow()
+  if (tidyTimer) clearInterval(tidyTimer)
+  tidyTimer = setInterval(closeStaleNow, 10 * 60_000)
   if (quick) catchUp()
   return { ok: true, member, from: rows ? 'database' : 'device' }
 }
@@ -664,6 +672,7 @@ export function stopCloud() {
   window.removeEventListener('online', onOnline)
   document.removeEventListener('visibilitychange', onLook)
   if (retry) { clearInterval(retry); retry = null }
+  if (tidyTimer) { clearInterval(tidyTimer); tidyTimer = null }
 }
 
 /* ---------------- the admin's sample projects: try everything, nothing saved ---------------- */
