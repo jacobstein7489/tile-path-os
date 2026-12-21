@@ -102,7 +102,6 @@ import { AddressesModal } from '@/tileos/features/addresses'
 import { TileInModal } from './features/tilein'
 import { RoomFinishModal } from './features/roomfinish'
 import { FloorsModal } from './features/roomedit'
-import { PrepModal } from './features/prepday'
 import { QbScopeModal } from './features/qbscopeui'
 import { SendListModal, SubPageModal } from './features/sendlist'
 import { HandTouchupsModal } from './features/handtouch'
@@ -243,7 +242,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'surface': return <SurfaceModal jobId={m.jobId} room={m.room} surface={m.surface} edit={!!m.edit} level={level} />
     case 'roomfinish': return <RoomFinishModal jobId={m.jobId} room={m.room} level={level} />
     case 'floors': return <FloorsModal jobId={m.jobId} level={level} />
-    case 'prep': return <PrepModal jobId={m.jobId} level={level} />
     case 'qbscope': return <QbScopeModal jobId={m.jobId} level={level} />
     case 'tile': return <TileModal jobId={m.jobId} tag={m.tag} room={m.room} surface={m.surface} level={level} />
     case 'daily': return <DailyModal jobId={m.jobId} room={m.room} day={m.day} level={level} />

@@ -1,26 +1,27 @@
-/* A project's progress (Dec 3) — three things, one under the other, nothing that opens another window:
+/* A project's progress (Dec 3) — three things, one under the other, nothing that opens another window. (Dec 21, Jacob:
+ * "the first thing when you see progress, you should see overall, not Wednesday, December 16th") Where it's up to first:
  *   on top     how far the whole job is: one line, a thin bar, and the Daily update button
- *   the day    the daily updates one day at a time (‹ ›, the newest first): who was there, the note, what's flagged, what
- *              moved that day (each wall or floor, how much, where it got) and the photos
- *   the rooms  floor by floor (the soft green bands), every room one line with how far it is. Tap a room: its walls and
- *              floors open right there, under it. Tap a wall or floor's word (25%, Tiled…): put it right by hand — Not
- *              started · 25% · 50% · 75% · Tiled · Done — one tap, with Undo. The crew's daily update moves them too.
+ *   the rooms  floor by floor (the soft green bands), every room with its walls and floors open under it, each one's
+ *              word: Not started · Prep · Half · Tiled · Done. Tap a room's line to close it. Tap a wall or floor's word:
+ *              put it right by hand, one tap, with Undo. The crew's daily update moves them too.
+ *   the days   under it, the daily updates one day at a time (‹ ›, the newest first): who was there, the note, what's
+ *              flagged, what moved that day and the photos
  * One bar everywhere: thin, one green, how far it is now — the word next to it, in one straight column down the page. */
 import * as React from 'react'
-import { ChevronLeft, ChevronRight, ChevronDown, ClipboardList, Paintbrush, TriangleAlert, Clock3 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronDown, ClipboardList, TriangleAlert, Clock3 } from 'lucide-react'
 import { useStore, NOW } from '@/tileos/store'
 import { Button, Avatar } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
 import { TileImg } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type Job } from '@/tileos/data/model'
-import { roomPct, floorsOf, tileOf, type Room, type Surface } from '@/tileos/data/jobs'
+import { roomPct, floorsOf, tileOf, countedOf, isPrepLine, type Room, type Surface } from '@/tileos/data/jobs'
 import type { DiaryEntry, DiaryItem } from '@/tileos/data/field'
-import { TODAY, addDays, md } from '@/tileos/lib/today'
+import { TODAY, addDays, md, isoFromLabel } from '@/tileos/lib/today'
 import { MediaTile } from '../field'
 import { IN_FIELD_STAGES, takesTile } from '../steps'
 import { pctWord, lineWord, isGrouted, setLater, setWallProgress, setRoomProgress, stepOf, WALL_STEPS } from '../progress'
-import { FloorBand, PAPER, SHEET, ROOM_NAME, ProgBar, PROG_WORD, BAR_HERO, BAR_SEG, BarGroup } from './kit'
+import { FloorBand, PAPER, SHEET, ROOM_NAME, ProgBar, PROG_WORD, BAR_HERO, BarGroup } from './kit'
 import type { BoardView } from './board'
 
 /** the photos shown for a day before "+N" */
@@ -33,7 +34,7 @@ export const hasProgress = (s: { diary: Record<string, DiaryEntry[] | undefined>
 type Moved = { items: DiaryItem[]; notes: string[] }
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 /** the right side of every line, rooms and walls alike — the bar, then the word (a wall's: a tap to change it) */
-const BAR = 'w-24 max-sm:w-14'
+const BAR = 'w-24 max-sm:w-12'
 const WORD = cn(PROG_WORD, 'w-[6rem] whitespace-nowrap')
 /** a wall or floor that's stopped (blocked, on hold, waiting on material) */
 const stopped = (x: Surface) => ['blocked', 'waitmat', 'hold'].includes(x.state)
@@ -42,7 +43,8 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
   const s = useStore()
   const rooms = (s.rooms[job.id] || []).filter((r) => r.surfaces.length)
   const diary = s.diary[job.id] || []
-  const all = rooms.flatMap((r) => r.surfaces)
+  /* (Dec 21) the walls and floors — not the prep lines under them (their Prep says it) */
+  const all = rooms.flatMap((r) => countedOf(r.surfaces))
   const done = all.filter((x) => x.state === 'done').length
   const pct = job.pct ?? 0
   const inField = IN_FIELD_STAGES.includes(job.stage)
@@ -54,6 +56,9 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
   const dayOf = (e: DiaryEntry) => (e.date === NOW || e.date === md(TODAY) ? 'Today' : e.date === yest ? 'Yesterday' : e.day || e.date)
   const days: { label: string; entries: DiaryEntry[] }[] = []
   diary.forEach((e) => { const l = dayOf(e); const g = days.find((x) => x.label === l); if (g) g.entries.push(e); else days.push({ label: l, entries: [e] }) })
+  /* (Dec 21) a missed day sent late goes in its own place: the newest day first, whenever each was sent */
+  const isoOfDay = (g: { entries: DiaryEntry[] }) => isoFromLabel(g.entries[0]?.date) || TODAY
+  days.sort((a, b) => (isoOfDay(a) < isoOfDay(b) ? 1 : isoOfDay(a) > isoOfDay(b) ? -1 : 0))
   const [at, setAt] = React.useState(0)
   const i = Math.min(at, Math.max(0, days.length - 1))
   const day = days[i]
@@ -64,10 +69,12 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
   const issues = (day?.entries || []).flatMap((e) => e.issues || [])
   const next = Array.from(new Set((day?.entries || []).flatMap((e) => e.tomorrow || [])))
   const movedN = [...moved.values()].reduce((n, m) => n + m.items.length, 0)
-  /* the rooms opened by hand — each one a tap; Open all opens every one */
-  const [open, setOpen] = React.useState<string[]>([])
+  /* (Dec 21) every room open: where each wall and floor is up to, at a glance. A tap on a room's line closes it */
+  const [shut, setShut] = React.useState<string[]>([])
+  const open = rooms.map((r) => r.name).filter((n) => !shut.includes(n))
   const allOpen = rooms.length > 0 && rooms.every((r) => open.includes(r.name))
-  const toggle = (n: string) => setOpen((o) => (o.includes(n) ? o.filter((x) => x !== n) : [...o, n]))
+  const toggle = (n: string) => setShut((o) => (o.includes(n) ? o.filter((x) => x !== n) : [...o, n]))
+  const setOpen = (names: string[]) => setShut(rooms.map((r) => r.name).filter((n) => !names.includes(n)))
   return (
     <div className="flex flex-col gap-4" data-progress-tab>
       {/* how far the whole job is — one line, a thin bar; the daily update on the right */}
@@ -80,14 +87,31 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
         <span className="text-[0.8125rem] text-muted tnum max-sm:basis-full">{all.length ? `${done} of ${all.length} walls and floors done` : 'No rooms on the scope yet'}</span>
         {sends && (
           <BarGroup hero className="ml-auto max-sm:ml-0">
+            {/* (Dec 21, Jacob: "We don't need a million options for prep. It's prep") prep is on each floor in the daily
+                update, no window of its own */}
             <Button className={BAR_HERO} icon={<ClipboardList />} onClick={() => s.open({ t: 'daily', jobId: job.id })} data-progress-send>Daily update</Button>
-            {/* (Dec 16) prep done today on many walls and floors at once: skim coat, wire lath… */}
-            {canSet && rooms.length > 0 && <Button className={BAR_SEG} icon={<Paintbrush />} onClick={() => s.open({ t: 'prep', jobId: job.id })} data-progress-prep>Prep today</Button>}
           </BarGroup>
         )}
       </div>
 
+      {/* every room, floor by floor: how far each one is — tap one for its walls and floors */}
+      {rooms.length > 0 && (
+        <div className={PAPER} data-progress-list>
+          <div className="flex min-h-10 items-center gap-3 border-b border-line-2 bg-white px-5 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-3" data-progress-head>
+            <span>Where it’s up to</span>
+            {rooms.length > 1 && <button type="button" onClick={() => setOpen(allOpen ? [] : rooms.map((r) => r.name))} className="rounded-md px-1.5 py-0.5 text-[0.8125rem] font-semibold text-brand-700 hover:bg-brand-50" data-progress-openall={allOpen ? 'open' : 'closed'}>{allOpen ? 'Close all' : 'Open all'}</button>}
+            {canSet && <span className="ml-auto text-[0.78125rem] font-normal text-muted max-md:hidden">Tap a wall or floor’s % to put it right</span>}
+          </div>
+          {groups.map((g) => (
+            <section key={g.floor} data-floor={g.floor}>
+              {floors && <FloorBand floor={g.floor} rooms={g.rooms.length} />}
+              {g.rooms.map((r, k) => <ProgressRoom key={r.name} job={job} r={r} first={k === 0 && !floors} open={open.includes(r.name)} onToggle={() => toggle(r.name)} canSet={canSet} />)}
+            </section>
+          ))}
+        </div>
+      )}
       {/* the daily updates, one day at a time — the newest first; ‹ for the day before */}
+      {days.length > 0 && <div className="-mb-2 px-1 text-[0.8125rem] font-semibold text-ink-2" data-progress-days-head>Daily updates</div>}
       <section className={SHEET} data-progress-days>
         {day ? (
           <>
@@ -140,22 +164,6 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
         )}
       </section>
 
-      {/* every room, floor by floor: how far each one is — tap one for its walls and floors */}
-      {rooms.length > 0 && (
-        <div className={PAPER} data-progress-list>
-          <div className="flex min-h-10 items-center gap-3 border-b border-line-2 bg-white px-5 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-3" data-progress-head>
-            <span>Every room</span>
-            {rooms.length > 1 && <button type="button" onClick={() => setOpen(allOpen ? [] : rooms.map((r) => r.name))} className="rounded-md px-1.5 py-0.5 text-[0.8125rem] font-semibold text-brand-700 hover:bg-brand-50" data-progress-openall={allOpen ? 'open' : 'closed'}>{allOpen ? 'Close all' : 'Open all'}</button>}
-            {canSet && <span className="ml-auto text-[0.78125rem] font-normal text-muted max-md:hidden">Tap a wall or floor’s % to put it right</span>}
-          </div>
-          {groups.map((g) => (
-            <section key={g.floor} data-floor={g.floor}>
-              {floors && <FloorBand floor={g.floor} rooms={g.rooms.length} />}
-              {g.rooms.map((r, k) => <ProgressRoom key={r.name} job={job} r={r} first={k === 0 && !floors} open={open.includes(r.name)} onToggle={() => toggle(r.name)} canSet={canSet} />)}
-            </section>
-          ))}
-        </div>
-      )}
     </div>
   )
 }
@@ -165,9 +173,12 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
 export function movedOn(entries: DiaryEntry[], rooms: Room[]): Map<string, Moved> {
   const moved = new Map<string, Moved>()
   entries.forEach((e) => e.rooms.forEach((r) => {
-    const key = rooms.find((x) => same(x.name, r.room))?.name || r.room
+    const rm = rooms.find((x) => same(x.name, r.room))
+    const key = rm?.name || r.room
     const m = moved.get(key) || { items: [], notes: [] }
+    /* (Dec 21) a prep line its floor's Prep finished isn't a line of its own: the floor says Prep */
     r.items.forEach((it) => {
+      if (rm && isPrepLine(it.surface) && rm.surfaces.some((x) => !isPrepLine(x.name))) return
       const k = m.items.findIndex((x) => same(x.surface, it.surface))
       if (k >= 0) m.items[k] = { surface: it.surface, from: Math.min(m.items[k].from, it.from), to: Math.max(m.items[k].to, it.to) }
       else m.items.push({ ...it })
@@ -204,8 +215,8 @@ export function MovedLine({ jobId, room, it, className }: { jobId: string; room?
       {tile ? <TileImg tile={tile} size={24} radius={4} /> : <span className="h-6 w-6 shrink-0 rounded-[4px] bg-wash-2" aria-hidden />}
       <span className="min-w-0 flex-1 break-words text-[0.9375rem] text-ink">{it.surface}</span>
       <span className="shrink-0 text-right text-[0.8125rem] font-medium tnum text-forest-600" title={`${it.from}% → ${pctWord(it.to)}`}>+{gain}%</span>
-      <ProgBar pct={it.to} className={BAR} />
-      <span className={WORD}>{pctWord(it.to)}</span>
+      <ProgBar pct={it.to} className={cn(BAR, 'max-sm:hidden')} />
+      <span className={cn(WORD, 'max-sm:w-[4.5rem]')}>{pctWord(it.to)}</span>
     </div>
   )
 }
@@ -239,7 +250,7 @@ function ProgressRoom({ job, r, first, open, onToggle, canSet }: { job: Job; r: 
       </div>
       {open && (
         <div className="bg-white" data-progress-walls={r.name}>
-          {r.surfaces.map((x) => <WallLine key={x.name} job={job} r={r} x={x} canSet={canSet} />)}
+          {countedOf(r.surfaces).map((x) => <WallLine key={x.name} job={job} r={r} x={x} canSet={canSet} />)}
         </div>
       )}
     </div>
@@ -256,10 +267,11 @@ function WallLine({ job, r, x, canSet }: { job: Job; r: Room; x: Surface; canSet
   const cur = stepOf(x)
   const wordCls = cn(WORD, stop ? 'font-medium text-bad-600' : word === 'Not started' || word === 'Later' ? 'font-normal text-muted' : '')
   return (
-    <div className="flex min-h-[2.75rem] min-w-0 items-center gap-3 border-t border-line-2 py-1 pl-12 pr-5 max-sm:pl-9 max-sm:pr-3" data-progress-wall={x.name} data-progress-word={word}>
+    /* (Dec 21) on a phone: no bar on a wall or floor (its word says it), so its name has the room for it */
+    <div className="flex min-h-[2.75rem] min-w-0 items-center gap-3 border-t border-line-2 py-1 pl-12 pr-5 max-sm:pl-10 max-sm:pr-3" data-progress-wall={x.name} data-progress-word={word}>
       {tile ? <TileImg tile={tile} size={24} radius={4} /> : <span className="h-6 w-6 shrink-0 rounded-[4px] bg-wash-2" aria-hidden />}
       <span className="min-w-0 flex-1 break-words text-[0.9375rem] text-ink" title={stop && x.reason ? x.reason : undefined}>{x.name}</span>
-      {word === 'Later' ? <span className={cn(BAR, 'inline-flex shrink-0 items-center justify-end text-faint')} aria-hidden><Clock3 className="h-3.5 w-3.5" /></span> : <ProgBar pct={p} className={BAR} />}
+      {word === 'Later' ? <span className={cn(BAR, 'inline-flex shrink-0 items-center justify-end text-faint max-sm:hidden')} aria-hidden><Clock3 className="h-3.5 w-3.5" /></span> : <ProgBar pct={p} className={cn(BAR, 'max-sm:hidden')} />}
       {canSet ? (
         <Menu align="end" width={230} trigger={
           <button type="button" aria-label={`${x.name}: where it is, ${word}. Change it`} className={cn(wordCls, 'inline-flex h-8 items-center justify-end gap-1 rounded-lg pr-1 transition hover:bg-wash-2 hover:text-ink data-[state=open]:bg-wash-2')} data-progress-set={x.name}>

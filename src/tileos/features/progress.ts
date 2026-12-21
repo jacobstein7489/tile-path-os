@@ -3,7 +3,9 @@
  * steps, one tap (and Undo). A niche (or anything) can be left for later, from its window. The room and the project's %
  * follow. */
 import { useStore, addHist, meOf, recalc, NOW, type Store } from '@/tileos/store'
-import { surfacePct, takesTile, type Surface } from '@/tileos/data/jobs'
+import { surfacePct, takesTile, isPrepLine, type Surface } from '@/tileos/data/jobs'
+import type { DiaryEntry } from '@/tileos/data/field'
+import { TODAY, isoFromLabel } from '@/tileos/lib/today'
 
 /** the share of a wall or floor once its tile is in — the grout is the rest */
 export const TILED_PCT = 85
@@ -12,6 +14,33 @@ export const PREP_PCT = 10
 /** under a quarter: still the prep */
 const isPrepPct = (p: number) => p > 0 && p < 25
 export const isTiled = (x: Surface) => x.state === 'done' || !!x.tiledOn || (x.pct || 0) >= TILED_PCT
+/** (Dec 21, Jacob: "We don't need a million options for prep. It's prep… by walls, there's no really prep, unless by
+ *  bathrooms, there's waterproofing… by floors, they put like a skim coat") the prep on the scope as its own line (the
+ *  waterproofing, a skim coat, the leveling) isn't a line in the daily update or on Progress: it's the Prep on its floor
+ *  or shower wall */
+export { isPrepLine }
+/** where Prep comes before the tile: a floor, and a bathroom's or a shower's walls (the waterproofing). Other walls get
+ *  the tile right away */
+export const prepFits = (room: string, surface: string) => /floor/i.test(surface) || /bath|shower|tub|steam/i.test(`${room} ${surface}`)
+/** the prep lines a wall or floor's Prep (or its tile) finishes: a floor's skim coat, leveling, mud bed, underlayment; a
+ *  wet wall's waterproofing, membrane, board */
+const FLOOR_PREP = /underlay|skim|mud ?bed|self.?level|levell?ing|ditra/i
+const WALL_PREP = /waterproof|membrane|kerdi|red ?guard|hydro ?ban|backer|cement ?board|lath/i
+export const prepOf = (line: string, surface: string) =>
+  isPrepLine(line) && (FLOOR_PREP.test(line) ? /floor/i.test(surface) : WALL_PREP.test(line) ? !/floor/i.test(surface) || /shower/i.test(surface) : true)
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+/** (Dec 21, Jacob: "I'm trying to put now an update on a different day, and it's not giving me the option") where a wall
+ *  or floor was at the start of a past day: what that day's updates and the later ones moved it from — that day's
+ *  buttons start there, not from where it is now */
+export function startOfDay(diary: DiaryEntry[] | undefined, room: string, surface: string, now: number, dayIso: string): number {
+  let base = now
+  for (const e of diary || []) {
+    const iso = isoFromLabel(e.date) || TODAY
+    if (iso < dayIso) continue
+    for (const r of e.rooms) if (sameName(r.room, room)) for (const it of r.items) if (sameName(it.surface, surface)) base = Math.min(base, it.from)
+  }
+  return base
+}
 export const isGrouted = (x: Surface) => x.state === 'done' || !!x.groutedOn
 /** (Dec 2) where a wall or floor is — it comes from the daily updates, nothing to tick on the scope: Done (grouted),
  *  Tiled (the tile's in, the grout left), 40%, Later (left for later) — nothing when it hasn't started */
@@ -22,10 +51,10 @@ export function lineWord(x: Surface, tile = true): string {
   if (isGrouted(x)) return 'Done'
   if (x.later) return 'Later'
   if (isTiled(x)) return 'Tiled'
-  return isPrepPct(p) ? 'Prep' : p > 0 ? `${p}%` : ''
+  return isPrepPct(p) ? 'Prep' : p === 50 ? 'Half' : p > 0 ? `${p}%` : ''
 }
-/** the same word for a % a daily update moved it to: 100 Done, 85 and up Tiled, else the % */
-export const pctWord = (p: number) => (p >= 100 ? 'Done' : p >= TILED_PCT ? 'Tiled' : isPrepPct(p) ? 'Prep' : `${Math.max(0, Math.round(p))}%`)
+/** the same word for a % a daily update moved it to: 100 Done, 85 and up Tiled, 50 Half, else the % */
+export const pctWord = (p: number) => (p >= 100 ? 'Done' : p >= TILED_PCT ? 'Tiled' : isPrepPct(p) ? 'Prep' : p === 50 ? 'Half' : `${Math.max(0, Math.round(p))}%`)
 /** leave a wall or floor for later (a niche waiting on its shelf) — it doesn't hold the room up. From its window */
 export function setLater(jobId: string, room: string, surface: string, on: boolean) {
   useStore.getState().commit((s) => {
@@ -38,15 +67,15 @@ export function setLater(jobId: string, room: string, surface: string, on: boole
   }, on ? 'Left for later' : 'Not for later any more')
 }
 
-/** (Dec 3) the steps a wall or floor goes through — the daily update's own — to put it right by hand */
+/** (Dec 3) the steps a wall or floor goes through — the daily update's own — to put it right by hand. (Dec 21, Jacob:
+ *  "it's very complicated… half, tiled, whatever") the same few words everywhere: Not started · Prep · Half · Tiled ·
+ *  Grouted */
 export const WALL_STEPS: { to: number; label: string; hint?: string }[] = [
   { to: 0, label: 'Not started' },
   { to: PREP_PCT, label: 'Prep', hint: 'Getting it ready for the tile' },
-  { to: 25, label: '25%' },
-  { to: 50, label: '50%' },
-  { to: 75, label: '75%' },
+  { to: 50, label: 'Half', hint: 'Half the tile is in' },
   { to: TILED_PCT, label: 'Tiled', hint: 'The tile’s in. The grout is left' },
-  { to: 100, label: 'Done', hint: 'Grouted' },
+  { to: 100, label: 'Grouted', hint: 'Done' },
 ]
 /** the step it's at now — its % down to the step under it */
 export function stepOf(x: Surface): number {
@@ -73,41 +102,16 @@ const stopped = (x: Surface) => ['blocked', 'waitmat', 'hold'].includes(x.state)
 export function setRoomProgress(jobId: string, room: string, to: number) {
   const st = useStore.getState()
   const r0 = st.rooms[jobId]?.find((r) => r.name === room)
-  if (!r0 || !r0.surfaces.some((x) => !stopped(x) && stepOf(x) !== to)) return
+  /* (Dec 21) the prep lines under its walls and floors: done once the room's past Not started */
+  const toOf = (r: { surfaces: Surface[] }, x: Surface) => (isPrepLine(x.name) && r.surfaces.some((y) => !isPrepLine(y.name)) ? (to >= PREP_PCT ? 100 : 0) : to)
+  if (!r0 || !r0.surfaces.some((x) => !stopped(x) && stepOf(x) !== toOf(r0, x))) return
   st.commit((s) => {
     const r = s.rooms[jobId]?.find((y) => y.name === room)
     if (!r) return
-    r.surfaces.forEach((x) => { if (!stopped(x) && stepOf(x) !== to) putAt(x, to) })
+    r.surfaces.forEach((x) => { const t = toOf(r, x); if (!stopped(x) && stepOf(x) !== t) putAt(x, t) })
     recalc(s, jobId, [room])
     addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${stepWord(to)}`, detail: 'The whole room, put right by hand' })
   }, `${room} · ${stepWord(to)}`, { sub: 'Every wall and floor in it.' })
-}
-/** (Dec 16, Jacob: "part of progress should be prepping, like skim coat, wire… I want to block that we did prepping today
- *  for all these") prep done today on many walls and floors at once: each not started yet goes to Prep (one further
- *  along stays where it is); what was done (skim coat, wire lath…) is said in each room's history, and kept on a wall or
- *  floor that doesn't say its prep yet. One change, one Undo */
-export const PREP_KINDS = ['Skim coat', 'Wire lath', 'Mud bed', 'Waterproofing', 'Leveling', 'Backer board', 'Membrane']
-export function logPrep(jobId: string, picks: { room: string; surface: string }[], kinds: string[], note = '') {
-  const st = useStore.getState()
-  if (!picks.length) return
-  const what = [kinds.join(', ').toLowerCase(), note.trim()].filter(Boolean).join(' · ')
-  const rooms = Array.from(new Set(picks.map((p) => p.room)))
-  let moved = 0
-  st.commit((s) => {
-    rooms.forEach((room) => {
-      const r = s.rooms[jobId]?.find((y) => y.name === room)
-      if (!r) return
-      const names = picks.filter((p) => p.room === room).map((p) => p.surface)
-      r.surfaces.forEach((x) => {
-        if (!names.includes(x.name)) return
-        if (!stopped(x) && stepOf(x) === 0) { putAt(x, PREP_PCT); moved++ }
-        if (!x.prep && kinds.length) x.prep = kinds.join(', ')
-      })
-      addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · Prep today${what ? ` · ${what}` : ''}`, detail: names.join(', ') })
-    })
-    recalc(s, jobId, rooms)
-  }, `Prep today · ${picks.length} ${picks.length === 1 ? 'wall or floor' : 'walls and floors'}`, { sub: `${rooms.length === 1 ? rooms[0] : `${rooms.length} rooms`}${what ? `. ${what.charAt(0).toUpperCase()}${what.slice(1)}` : ''}.` })
-  return moved
 }
 /** (Dec 3) put a wall or floor at a step by hand — what the crew's update said can be put right. Down from Tiled or Done
  *  takes the tick off; up to Tiled ticks it; the room and the project's % follow. Undo puts it back */
@@ -117,9 +121,12 @@ export function setWallProgress(jobId: string, room: string, surface: string, to
   if (!x0 || stepOf(x0) === to) return
   const was = stepWord(stepOf(x0))
   st.commit((s) => {
-    const x = s.rooms[jobId]?.find((r) => r.name === room)?.surfaces.find((y) => y.name === surface)
-    if (!x) return
+    const r = s.rooms[jobId]?.find((y) => y.name === room)
+    const x = r?.surfaces.find((y) => y.name === surface)
+    if (!r || !x) return
     putAt(x, to)
+    /* (Dec 21) its Prep (or more) finishes the prep lines under it: a floor's skim coat, a shower wall's waterproofing */
+    if (to >= PREP_PCT && !isPrepLine(surface)) r.surfaces.forEach((y) => { if (prepOf(y.name, surface) && !stopped(y) && surfacePct(y) < 100) putAt(y, 100) })
     recalc(s, jobId, [room])
     addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${surface} · ${stepWord(to)}`, detail: `Put right by hand. It was ${was.toLowerCase()}` })
   }, `${surface} · ${stepWord(to)}`, { sub: `${room}. It was ${was.toLowerCase()}.` })

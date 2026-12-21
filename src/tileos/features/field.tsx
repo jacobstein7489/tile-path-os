@@ -16,8 +16,8 @@ import { Swatch, TileImg } from '@/tileos/components/ui/swatch'
 import { Bar, MiniSteps } from '@/tileos/components/ui/progress'
 import { cn, TONE } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, personOf, type Job, type PersonKey } from '@/tileos/data/model'
-import { SURF_LABEL, SURF_TONE, surfacePct, jobPct, roomPct, floorsOf, type Room, type Surface, tileOf, tilesOf, tileLine } from '@/tileos/data/jobs'
-import { TILED_PCT, PREP_PCT, lineWord, pctWord } from './progress'
+import { SURF_LABEL, SURF_TONE, surfacePct, jobPct, roomPct, floorsOf, countedOf, type Room, type Surface, tileOf, tilesOf, tileLine } from '@/tileos/data/jobs'
+import { TILED_PCT, PREP_PCT, lineWord, pctWord, prepFits, startOfDay } from './progress'
 import { takesTile } from './steps'
 import { GREEN, ProgBar, PROG_WORD, PAPER, FloorBand, ROOM_BAND, ROOM_GRAY, ROOM_NAME } from './job/kit'
 import type { Media } from '@/tileos/data/field'
@@ -287,7 +287,7 @@ const CHOICES = [PREP_PCT, HALF, TILED_PCT, 100]
 const CHOICE_W: Record<number, string> = { [PREP_PCT]: 'w-[3.5rem]', [HALF]: 'w-[3.5rem]', [TILED_PCT]: 'w-[3.75rem]', 100: 'w-[4.75rem]' }
 const choiceWord = (v: number, tile: boolean) => (v >= 100 ? (tile ? 'Grouted' : 'Done') : v === TILED_PCT ? 'Tiled' : v === PREP_PCT ? 'Prep' : v === HALF ? 'Half' : `${v}%`)
 /** where it gets today, in the scope's own words — what isn't tile has no Tiled */
-const toWord = (v: number, tile: boolean) => (tile ? pctWord(v) : v >= 100 ? 'Done' : `${v}%`)
+const toWord = (v: number, tile: boolean) => (tile ? (v >= 100 ? 'Grouted' : pctWord(v)) : v >= 100 ? 'Done' : `${v}%`)
 /** the word for where a wall or floor is — tap it to type the exact % (more than it was, up to 100) */
 function ExactPct({ cur, to, onSet, name, label, className }: { cur: number; to?: number; onSet: (v: number | null) => void; name: string; label: React.ReactNode; className?: string }) {
   const [open, setOpen] = React.useState(false)
@@ -316,18 +316,21 @@ function ExactPct({ cur, to, onSet, name, label, className }: { cur: number; to?
 }
 const keyOf = (room: string, sf: string) => room + '::' + sf
 /** the status column and the taps column — the same width on every line and on the room's band, so everything lines up */
-const D_STATUS = 'flex w-[7.5rem] shrink-0 items-center justify-end gap-2.5'
+const D_STATUS = 'flex w-[9.5rem] shrink-0 items-center justify-end gap-2.5'
 const D_TAPS = 'flex w-[16.75rem] shrink-0 items-center justify-end gap-1.5'
 
-/** one wall or floor in the daily update: its tile's picture, its name and tile — where it is — how far it got today */
-function DailyLine({ jobId, room, sf, t, onSet }: { jobId: string; room: string; sf: Surface; t?: number; onSet: (v: number | null) => void }) {
-  const cur = surfacePct(sf)
+/** one wall or floor in the daily update: its tile's picture, its name and tile — where it is — how far it got today.
+ *  (Dec 21) A past day's starts where it was that morning (base), not where it is now */
+function DailyLine({ jobId, room, sf, base, t, onSet }: { jobId: string; room: string; sf: Surface; base: number; t?: number; onSet: (v: number | null) => void }) {
+  const cur = base
   const takes = takesTile(sf.name)
+  /* (Dec 21) Prep: a floor, a bathroom's or a shower's walls — other walls get the tile right away */
+  const prep = takes && prepFits(room, sf.name)
   const tile = tileOf(jobId, sf.tile)
   const stopped = ['blocked', 'hold', 'waitmat', 'unknown'].includes(sf.state)
-  const done = sf.state === 'done'
-  /* where it is in a word — not started yet: 0% (the same as its room) */
-  const word = t !== undefined ? toWord(t, takes) : lineWord(sf, takes) || '0%'
+  const done = cur >= 100
+  /* where it is, in a word: Not started · Prep · Half · Tiled · Done */
+  const word = t !== undefined ? toWord(t, takes) : cur === surfacePct(sf) ? lineWord(sf, takes) || 'Not started' : cur > 0 ? toWord(cur, takes) : 'Not started'
   return (
     <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-2 px-4 py-2.5 transition-colors max-sm:px-3 md:flex-nowrap', t !== undefined && 'bg-[#f3f6f4]')} data-daily-line={`${room} · ${sf.name}`} data-daily-to={t} {...(done ? { 'data-daily-done': sf.name } : {})}>
       {tile ? <TileImg tile={tile} size={40} radius={5} /> : <span className={cn('h-10 w-10 shrink-0 rounded-[5px]', takes ? 'border border-dashed border-[#cfc8bc] bg-wash' : 'bg-wash-2')} aria-hidden />}
@@ -341,7 +344,7 @@ function DailyLine({ jobId, room, sf, t, onSet }: { jobId: string; room: string;
           <>
             <ProgBar pct={t ?? cur} from={t !== undefined ? cur : undefined} className="w-14 max-md:hidden" />
             {done ? <span className={cn(PROG_WORD, 'w-[2.75rem] font-normal text-muted')}>Done</span>
-              : <ExactPct cur={cur} to={t} name={sf.name} onSet={onSet} label={word} className={cn(PROG_WORD, 'w-[2.75rem]', t !== undefined ? 'font-semibold text-ink' : !cur && 'font-normal text-muted')} />}
+              : <ExactPct cur={cur} to={t} name={sf.name} onSet={onSet} label={word} className={cn(PROG_WORD, 'w-[4.75rem]', t !== undefined ? 'font-semibold text-ink' : !cur && 'font-normal text-muted')} />}
           </>
         )}
       </span>
@@ -350,8 +353,9 @@ function DailyLine({ jobId, room, sf, t, onSet }: { jobId: string; room: string;
         {stopped ? <span className="text-right text-[0.8125rem] font-medium text-bad-600" data-daily-stopped>Don’t start · {sf.pending ? `${sf.pending.co} pending` : sf.reason || SURF_LABEL[sf.state]}</span>
           : done ? null
           : CHOICES.map((v) => {
-              /* what isn't tile has no Prep or Tiled (it is the prep); a step already passed — its place stays, empty */
-              if (((v === TILED_PCT || v === PREP_PCT) && !takes) || (v < 100 && v <= cur)) return <span key={v} className={cn('h-9 shrink-0 max-md:flex-1', CHOICE_W[v])} aria-hidden />
+              /* Prep only where it comes first (a floor, a wet wall); what isn't tile (a saddle, the metal) is just Done; a
+                 step already passed — its place stays, empty */
+              if ((v === PREP_PCT && !prep) || (v !== 100 && !takes) || (v < 100 && v <= cur)) return <span key={v} className={cn('h-9 shrink-0 max-md:flex-1', CHOICE_W[v])} aria-hidden />
               const on = t === v
               return (
                 <button key={v} type="button" onClick={() => onSet(on ? null : v)} aria-pressed={on}
@@ -408,8 +412,15 @@ export function DailyModal({ jobId, room: startRoom, level, day: askedDay }: { j
   const moved = Object.keys(targets).length
   const mediaCount = Object.values(media).reduce((n, l) => n + l.length, 0)
 
+  /* (Dec 21) a past day: where each wall and floor was that morning — its buttons start there */
+  const dayIso = day
+  const baseOf = (rn: string, x: Surface) => (past ? startOfDay(s.diary[jobId], rn, x.name, surfacePct(x), dayIso) : surfacePct(x))
+  /* (Dec 21, Jacob: "It's prep") the prep on the scope as its own line (waterproofing, a skim coat) isn't a line here:
+     it's done with the Prep on its floor or wall */
+  const linesOf = (rm: Room) => countedOf(rm.surfaces)
   /* what the project looks like after today */
-  const after = rooms.map((rm) => ({ ...rm, surfaces: rm.surfaces.map((x) => (targets[keyOf(rm.name, x.name)] !== undefined ? { ...x, pct: targets[keyOf(rm.name, x.name)], state: targets[keyOf(rm.name, x.name)] >= 100 ? ('done' as const) : ('working' as const) } : x)) }))
+  /* (never lower than where a later day already got it) */
+  const after = rooms.map((rm) => ({ ...rm, surfaces: rm.surfaces.map((x) => (targets[keyOf(rm.name, x.name)] !== undefined ? { ...x, pct: Math.max(surfacePct(x), targets[keyOf(rm.name, x.name)]), state: Math.max(surfacePct(x), targets[keyOf(rm.name, x.name)]) >= 100 ? ('done' as const) : ('working' as const) } : x)) }))
   const before = job.pct ?? 0
   const projected = rooms.some((rm) => rm.surfaces.some((x) => x.sf)) ? jobPct(after) : before
 
@@ -480,7 +491,8 @@ export function DailyModal({ jobId, room: startRoom, level, day: askedDay }: { j
         {/* (Dec 18) the day it's for: today unless another is picked */}
         <div className="flex items-center gap-3" data-daily-day={day}>
           <span className="text-[0.9375rem] font-semibold text-ink">Day</span>
-          <SearchSelect label="Day" value={day} onChange={setDay} options={DAILY_DAYS()} search={false} width={260} />
+          {/* another day: its own marks (where it was that morning is where they start) */}
+          <SearchSelect label="Day" value={day} onChange={(v) => { setDay(v); setTargets({}) }} options={DAILY_DAYS()} search={false} width={260} />
         </div>
         {/* the whole job: where it was this morning, and where it gets with what's marked */}
         <div className="flex items-center gap-4" data-daily-total={projected}>
@@ -512,7 +524,7 @@ export function DailyModal({ jobId, room: startRoom, level, day: askedDay }: { j
                 <section key={g.floor} data-floor={g.floor} className="[&+&]:border-t [&+&]:border-line">
                   {floors && <FloorBand floor={g.floor} rooms={g.rooms.length} />}
                   {g.rooms.map((rm, k) => {
-                    const finished = rm.surfaces.every((x) => x.state === 'done')
+                    const finished = linesOf(rm).every((x) => baseOf(rm.name, x) >= 100)
                     const aft = after.find((x) => x.name === rm.name) || rm
                     const p0 = roomPct(rm)
                     const p1 = roomPct(aft)
@@ -531,7 +543,7 @@ export function DailyModal({ jobId, room: startRoom, level, day: askedDay }: { j
                           </span>
                         </div>
                         {/* a finished room is its band — its walls and floors only while there's something left */}
-                        {!finished && rm.surfaces.map((sf) => <DailyLine key={sf.name} jobId={jobId} room={rm.name} sf={sf} t={targets[keyOf(rm.name, sf.name)]} onSet={(v) => setFor(rm.name, sf, v)} />)}
+                        {!finished && linesOf(rm).map((sf) => <DailyLine key={sf.name} jobId={jobId} room={rm.name} sf={sf} base={baseOf(rm.name, sf)} t={targets[keyOf(rm.name, sf.name)]} onSet={(v) => setFor(rm.name, sf, v)} />)}
                         {pics.length > 0 && (
                           <div className="grid grid-cols-6 gap-2 border-t border-line-2 px-4 py-2.5 max-md:grid-cols-4 max-sm:grid-cols-3 max-sm:px-3" data-daily-room-photos={rm.name}>
                             {pics.map((m) => <MediaTile key={m.id} m={m} onRemove={() => setMedia((p) => ({ ...p, [rm.name]: (p[rm.name] || []).filter((x) => x.id !== m.id) }))} />)}

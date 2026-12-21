@@ -546,15 +546,24 @@ export function floorsOf(rooms: Room[]) {
 export const surfacePct = (x: Surface) => (x.state === 'done' ? 100 : Math.max(0, Math.min(100, x.pct || 0)))
 /** a wall or floor that gets tile — not the underlayment, waterproofing, metals or drains under and around it */
 export const takesTile = (name: string) => !/underlay|waterproof|membrane|metal|schluter|trim|drain|skim|mud bed|self.?level|prep|saddle|threshold/i.test(name)
+/** (Dec 21, Jacob: "We don't need a million options for prep. It's prep") the prep on the scope as its own line (the
+ *  waterproofing, a skim coat, the leveling) — not a wall or floor of its own: it's the Prep on its floor or wall. A tile
+ *  line that says waterproof ("Tile niche. Frame, waterproof and tile") is still tile */
+export const isPrepLine = (name: string) =>
+  /underlay|waterproof|membrane|skim|mud ?bed|self.?level|levell?ing|\bprep\b|backer|cement ?board|wire ?lath|\blath\b|primer|ditra|kerdi|red ?guard|hydro ?ban/i.test(name) && !/\btiles?\b|niche/i.test(name)
+/** what a room's % counts and Progress shows: its walls and floors, not the prep lines under them (the same area — it
+ *  doesn't count twice). A room of prep alone: those */
+export const countedOf = <T extends { name: string }>(xs: T[]): T[] => { const t = xs.filter((x) => !isPrepLine(x.name)); return t.length ? t : xs }
 export function roomPct(r: Room) {
-  const w = r.surfaces.reduce((n, x) => n + (x.sf || 10), 0)
+  const xs = countedOf(r.surfaces)
+  const w = xs.reduce((n, x) => n + (x.sf || 10), 0)
   if (!w) return 0
-  return Math.round((r.surfaces.reduce((n, x) => n + ((x.sf || 10) * surfacePct(x)) / 100, 0) / w) * 100)
+  return Math.round((xs.reduce((n, x) => n + ((x.sf || 10) * surfacePct(x)) / 100, 0) / w) * 100)
 }
 export function jobPct(rooms: Room[]) {
-  const w = rooms.reduce((n, r) => n + r.surfaces.reduce((m, x) => m + (x.sf || 10), 0), 0)
+  const w = rooms.reduce((n, r) => n + countedOf(r.surfaces).reduce((m, x) => m + (x.sf || 10), 0), 0)
   if (!w) return 0
-  return Math.round((rooms.reduce((n, r) => n + r.surfaces.reduce((m, x) => m + ((x.sf || 10) * surfacePct(x)) / 100, 0), 0) / w) * 100)
+  return Math.round((rooms.reduce((n, r) => n + countedOf(r.surfaces).reduce((m, x) => m + ((x.sf || 10) * surfacePct(x)) / 100, 0), 0) / w) * 100)
 }
 export const hasSF = (rooms: Room[] = []) => rooms.some((r) => r.surfaces.some((x) => x.sf))
 

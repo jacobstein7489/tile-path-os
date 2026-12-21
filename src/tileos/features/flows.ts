@@ -19,7 +19,7 @@ import { stepsFor, siteOf, realOwner, isFloor } from './steps'
 import { REAL } from '@/tileos/lib/save'
 import { TODAY, MONDAY, addDays, md, dayShort, workday, shiftISO, shiftText, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
 import { sameWords } from './todokinds'
-import { TILED_PCT } from './progress'
+import { TILED_PCT, PREP_PCT, isPrepLine, prepOf, startOfDay } from './progress'
 
 const S = () => useStore.getState()
 const me = () => meOf(S().role)
@@ -880,6 +880,21 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
     const j = s.jobs[jobId]
     const rooms = s.rooms[jobId] || []
     const touched: string[] = []
+    const diary = s.diary[jobId] || []
+    /* (Dec 21) a day before a later one already went in: that later day's update starts where this one got to, so
+       nothing is counted twice (an empty move comes off it) */
+    const laterFrom = (room: string, surface: string, to: number) => {
+      if (!late) return
+      for (const e of diary) {
+        if ((isoFromLabel(e.date) || TODAY) <= late) continue
+        for (const r of e.rooms) {
+          if (r.room.trim().toLowerCase() !== room.trim().toLowerCase()) continue
+          r.items = r.items.map((x) => (x.surface.trim().toLowerCase() === surface.trim().toLowerCase() && x.from < to ? { ...x, from: Math.min(to, x.to) } : x)).filter((x) => x.to > x.from)
+        }
+      }
+    }
+    /* a day's date, to say which of two came first ("Dec 16" before "Dec 17") */
+    const before = (a?: string, b?: string) => !!a && !!b && (isoFromLabel(a) || '') < (isoFromLabel(b) || '')
     const entryRooms = d.rooms
       .map((r) => {
         const room = rooms.find((x) => x.name === r.room)
@@ -887,24 +902,42 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
           .map((it) => {
             const sf = room?.surfaces.find((x) => x.name === it.surface)
             if (!sf) return null
-            const from = surfacePct(sf)
+            /* (Dec 21) a past day starts where it was that morning, not where it is now */
+            const now0 = surfacePct(sf)
+            const from = late ? startOfDay(diary, r.room, sf.name, now0, late) : now0
             if (it.to <= from) return null
-            sf.pct = it.to
+            /* never lower than where a later day already got it */
+            sf.pct = Math.max(now0, it.to)
             /* (Dec 2) the same marks the scope shows: the tile's in (Tiled, 85%), then the grout (Done) — and once the crew
-               is on it, it isn't left for later any more */
-            if (it.to >= TILED_PCT) sf.tiledOn ||= onDay
+               is on it, it isn't left for later any more. (Dec 21) A past day's mark is that day's, even if a later
+               update said it first */
+            if (it.to >= TILED_PCT && (!sf.tiledOn || before(onDay, sf.tiledOn))) sf.tiledOn = onDay
             delete sf.later
             if (it.to >= 100) {
+              if (sf.state !== 'done') finished++
               sf.state = 'done'
-              sf.groutedOn ||= onDay
-              finished++
+              if (!sf.groutedOn || before(onDay, sf.groutedOn)) sf.groutedOn = onDay
               if (isFloor(sf.name) && !floorsDone.includes(r.room)) floorsDone.push(r.room)
             } else if (['ready', 'notstarted', 'working'].includes(sf.state)) sf.state = 'working'
+            laterFrom(r.room, sf.name, it.to)
             moved++
             lines.push(`${r.room} ${sf.name.toLowerCase()} ${from}→${it.to}%`)
             return { surface: sf.name, from, to: it.to }
           })
           .filter(Boolean) as { surface: string; from: number; to: number }[]
+        /* (Dec 21, Jacob: "It's prep") the room's prep lines — the waterproofing, the skim coat — are done with the prep
+           (or the tile) of the floor or wall they're under; they aren't lines of their own in the update */
+        if (room) {
+          items.filter((x) => x.to >= PREP_PCT && !isPrepLine(x.surface)).forEach((x) => {
+            room.surfaces.filter((y) => prepOf(y.name, x.surface) && y.state !== 'done' && !items.some((z) => z.surface === y.name)).forEach((y) => {
+              const yf = surfacePct(y)
+              y.pct = 100
+              y.state = 'done'
+              items.push({ surface: y.name, from: yf, to: 100 })
+              moved++
+            })
+          })
+        }
         if (items.length) touched.push(r.room)
         media += r.media.length
         return { room: r.room, items, media: r.media, note: r.note }
