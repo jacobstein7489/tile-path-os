@@ -1,0 +1,483 @@
+/* (Dec 21) The daily update, the new way. Jacob: "the way today's update moved from 50 to 85… I think there's better
+ * ways to do it… we can make it even more premium", then "go for it… I want to test it today with a camera".
+ *   Where it's up to   every wall and floor, floor by floor, one list: its name and its word (Started · Half tiled ·
+ *                      Mostly tiled · Tiled · Grouted), and a bar: tap where it's up to. The long part is the tile (up to
+ *                      Tiled), the short piece at its end is the grout. What today added shows in light green
+ *   Today's update     written for you in words ("Tiled the kitchen floor. Half of the powder room floor."), each area that
+ *                      moved with its own photo (the camera opens), a note, Send. What the office gets is what you see
+ *   The updates        each day the same card: its words, each area's photo, word and bar
+ * Nothing goes anywhere until Send: today's taps and photos wait on this phone (the Progress page and the update share
+ * them). */
+import * as React from 'react'
+import { create } from 'zustand'
+import { Camera, ImagePlus, ChevronLeft, Send, TriangleAlert, Check } from 'lucide-react'
+import { useStore, NOW } from '@/tileos/store'
+import { Button, Avatar, TextInput, TextArea } from '@/tileos/components/ui/core'
+import { Modal, Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
+import { SearchSelect } from '@/tileos/components/ui/select'
+import { cn } from '@/tileos/lib/utils'
+import { toast } from '@/tileos/lib/pop'
+import { keepFiles } from '@/tileos/lib/files'
+import { PEOPLE, personOf, type Job, type PersonKey } from '@/tileos/data/model'
+import { surfacePct, floorsOf, countedOf, jobPct, takesTile, isPrepLine, type Room, type Surface } from '@/tileos/data/jobs'
+import type { DiaryEntry, DiaryItem, Media } from '@/tileos/data/field'
+import { TODAY, addDays, dow, dayShort, md, isoFromLabel } from '@/tileos/lib/today'
+import { TILED_PCT, PREP_PCT, prepFits, startOfDay, setWallProgress, setRoomProgress, setLater, isGrouted, stepOf, WALL_STEPS } from '../progress'
+import { sendDailyUpdate } from '../flows'
+import { MediaTile } from '../field'
+
+/* ---------------- the colors: Cobblestone's green, and a fresh green for today ---------------- */
+const BASE = '#335a4a'
+const FRESH = '#4a9a6c'
+const FRESH_TEXT = '#2f7a52'
+const TRACK = '#e9e4dc'
+
+/* ---------------- the words ---------------- */
+/** a wall or floor's word: where it's up to */
+export function wordOf(p: number, takes = true, prep = true): string {
+  if (!takes) return p >= 100 ? 'Done' : p > 0 ? 'Started' : ''
+  return p >= 100 ? 'Grouted' : p >= TILED_PCT ? 'Tiled' : p >= 55 ? 'Mostly tiled' : p >= 50 ? 'Half tiled' : p === PREP_PCT && prep ? 'Prep done' : p > 0 ? 'Started' : ''
+}
+/** "Kitchen" and "Floor": "Kitchen floor" ("Shower wall A" stays as it is; "TV wall" keeps its TV) */
+export function areaName(room: string, surface: string): string {
+  const r = room.trim()
+  const x = surface.trim()
+  if (!r || x.toLowerCase().startsWith(r.toLowerCase())) return x
+  return `${r} ${/^[A-Z][a-z]/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x}`
+}
+/* the everyday words in a room's name: small in a sentence. A name stays as it is ("the Pesach kitchen floor") */
+const COMMON = new Set('kitchen kitchens bath baths bathroom bathrooms master primary guest kids girls boys hall hallway powder room rooms foyer entry entrance side mud mudroom laundry pantry butler’s butler\'s butlers basement floor floors wall walls shower showers tub backsplash niche lobby unit stairs stair landing porch deck closet dining living family great bedroom bed main steam gym office den playroom garage utility half full upstairs downstairs first second third en suite ensuite vanity area corridor patio terrace bar wet sunroom front back rear lower upper level wing attic bonus study library nursery top bottom left right accent feature fireplace surround hearth step steps riser risers tread treads base board baseboard border tile tiles pan bench curb ceiling countertop counter island threshold saddle and of the at in'.split(' '))
+export const inSentence = (name: string) => name.split(/\s+/).map((w) => (COMMON.has(w.toLowerCase()) ? w.toLowerCase() : w)).join(' ')
+/** the day's update in a person's words: "Tiled the kitchen floor and the pantry floor. Half of the powder room floor." */
+export function summaryOf(items: { name: string; to: number; takes?: boolean; prep?: boolean }[]): string {
+  const G: [string, string[]][] = [['Grouted', []], ['Tiled', []], ['Most of', []], ['Half of', []], ['Started', []], ['Prep done on', []], ['Finished', []]]
+  items.forEach((it) => {
+    const k = it.takes === false ? (it.to >= 100 ? 6 : 4) : it.to >= 100 ? 0 : it.to >= TILED_PCT ? 1 : it.to >= 55 ? 2 : it.to >= 50 ? 3 : it.to === PREP_PCT && it.prep !== false ? 5 : 4
+    G[k][1].push('the ' + inSentence(it.name))
+  })
+  const join = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
+  return G.filter((g) => g[1].length).map((g) => `${g[0]} ${join(g[1])}.`).join(' ')
+}
+
+/* ---------------- the walls and floors ---------------- */
+export type Area = { key: string; room: string; surface: string; name: string; base: number; takes: boolean; prep: boolean; stopped: boolean; later: boolean; why?: string; sf: Surface }
+const keyOf = (room: string, surface: string) => room + '::' + surface
+/** floor by floor, every wall and floor (not the prep lines: their floor's Prep says it) — where each was that morning */
+export function areasOf(rooms: Room[], diary: DiaryEntry[] | undefined, day: string) {
+  return floorsOf(rooms.filter((r) => r.surfaces.length)).map((g) => ({
+    floor: g.floor,
+    rooms: g.rooms,
+    areas: g.rooms.flatMap((r) => countedOf(r.surfaces).map((x): Area => {
+      const now = surfacePct(x)
+      return { key: keyOf(r.name, x.name), room: r.name, surface: x.name, name: areaName(r.name, x.name), base: day === TODAY ? now : startOfDay(diary, r.name, x.name, now, day), takes: takesTile(x.name), prep: prepFits(r.name, x.name), stopped: ['blocked', 'waitmat', 'hold'].includes(x.state), later: !!x.later, why: x.reason, sf: x }
+    })),
+  }))
+}
+
+/* ---------------- today's taps and photos, until Send ---------------- */
+type Draft = { day: string; marks: Record<string, number>; photos: Record<string, Media[]> }
+export const useDrafts = create<Record<string, Draft>>(() => ({}))
+const fileOf: Record<string, File> = {}
+const draftOf = (jobId: string, day: string): Draft => { const d = useDrafts.getState()[jobId]; return d && d.day === day ? d : { day, marks: {}, photos: {} } }
+const putDraft = (jobId: string, day: string, f: (d: Draft) => Draft) => useDrafts.setState((all) => ({ ...all, [jobId]: f(draftOf(jobId, day)) }))
+export function setMark(jobId: string, day: string, key: string, to: number | null) {
+  putDraft(jobId, day, (d) => { const marks = { ...d.marks }; if (to === null) delete marks[key]; else marks[key] = to; return { ...d, marks } })
+}
+export function addPhotos(jobId: string, day: string, key: string, files: FileList | File[]) {
+  const list = Array.from(files)
+  if (!list.length) return
+  const added: Media[] = list.map((f, k) => { const id = 'u' + Date.now().toString(36) + k; fileOf[id] = f; return { id, kind: f.type.startsWith('video') ? 'video' : 'photo', url: URL.createObjectURL(f), cap: f.name.replace(/\.[^.]+$/, '') } })
+  putDraft(jobId, day, (d) => ({ ...d, photos: { ...d.photos, [key]: [...(d.photos[key] || []), ...added] } }))
+}
+export function dropPhoto(jobId: string, day: string, key: string, id: string) {
+  putDraft(jobId, day, (d) => ({ ...d, photos: { ...d.photos, [key]: (d.photos[key] || []).filter((m) => m.id !== id) } }))
+}
+/* (replace, not merge: a merge would keep it) */
+export const clearDraft = (jobId: string) => useDrafts.setState((all) => { const n = { ...all }; delete n[jobId]; return n }, true)
+const NONE: Record<string, never> = {}
+/** this project's draft for that day (another day's isn't this one's) */
+export function useDraft(jobId: string, day: string): { marks: Record<string, number>; photos: Record<string, Media[]> } {
+  const d = useDrafts((all) => all[jobId])
+  return d && d.day === day ? d : { marks: NONE, photos: NONE }
+}
+/** what moved: every wall and floor marked past where it was */
+export const movesOf = (areas: Area[], marks: Record<string, number>) => areas.filter((a) => marks[a.key] !== undefined && marks[a.key] > a.base).map((a) => ({ ...a, from: a.base, to: marks[a.key] }))
+
+/* ---------------- the bar: tap where it's up to ---------------- */
+function TapBar({ a, to, onSet, disabled }: { a: Area; to?: number; onSet: (v: number | null) => void; disabled?: boolean }) {
+  const v = to ?? a.base
+  const set = (x: number) => onSet(x <= a.base ? null : x)
+  const snap = (f: number, max: number) => { const x = Math.round((f * max) / 5) * 5; return x < 5 ? 0 : Math.min(max, x) }
+  const at = (e: React.MouseEvent<HTMLButtonElement>, max: number) => { const b = e.currentTarget.getBoundingClientRect(); return snap(Math.max(0, Math.min(1, (e.clientX - b.left) / Math.max(1, b.width))), max) }
+  const key = (e: React.KeyboardEvent, max: number) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); set(Math.min(max, v + 5)) }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); set(Math.max(a.base, v - 5)) }
+  }
+  const said = `${a.name}: ${wordOf(v, a.takes, a.prep) || 'not started'}, ${v}%`
+  const bar = 'absolute top-[0.6875rem] h-2 rounded-full'
+  if (!a.takes) {
+    const W = (x: number) => `${Math.max(0, Math.min(100, x))}%`
+    return (
+      <button type="button" disabled={disabled} role="slider" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v} aria-label={`${said}. Tap where it’s up to`}
+        onClick={(e) => { const x = at(e, 100); set(x >= 95 ? 100 : x) }} onKeyDown={(e) => key(e, 100)} className="relative block h-[1.875rem] w-full cursor-pointer disabled:cursor-default" data-mark-tile>
+        <span className={cn(bar, 'inset-x-0')} style={{ background: TRACK }} />
+        {Math.min(a.base, v) > 0 && <span className={cn(bar, 'left-0')} style={{ width: W(Math.min(a.base, v)), background: BASE }} />}
+        {v > a.base && <span className={bar} style={{ left: W(a.base), width: W(v - a.base), background: FRESH }} />}
+      </button>
+    )
+  }
+  const T = (x: number) => (Math.max(0, Math.min(x, TILED_PCT)) / TILED_PCT) * 100
+  const grout = v >= 100
+  return (
+    <span className="flex items-center gap-1" data-mark-bars>
+      <button type="button" disabled={disabled} role="slider" aria-valuemin={0} aria-valuemax={TILED_PCT} aria-valuenow={Math.min(v, TILED_PCT)} aria-label={`${said}. Tap where the tile is up to`}
+        onClick={(e) => set(at(e, TILED_PCT))} onKeyDown={(e) => key(e, TILED_PCT)} className="relative block h-[1.875rem] min-w-0 flex-[85] cursor-pointer disabled:cursor-default" data-mark-tile>
+        <span className={cn(bar, 'inset-x-0')} style={{ background: TRACK }} />
+        {T(Math.min(a.base, v)) > 0 && <span className={cn(bar, 'left-0')} style={{ width: `${T(Math.min(a.base, v))}%`, background: BASE }} />}
+        {T(v) > T(a.base) && <span className={bar} style={{ left: `${T(a.base)}%`, width: `${T(v) - T(a.base)}%`, background: FRESH }} />}
+      </button>
+      <button type="button" disabled={disabled} aria-pressed={grout} aria-label={`${a.name}: grout${grout ? ', done' : ''}`} onClick={() => set(grout ? Math.max(a.base, TILED_PCT) : 100)}
+        className="flex h-[1.875rem] min-w-0 flex-[15] cursor-pointer items-center disabled:cursor-default" data-mark-grout>
+        <span className="block h-2 w-full rounded-full" style={{ background: grout ? (a.base >= 100 ? BASE : FRESH) : TRACK }} />
+      </button>
+    </span>
+  )
+}
+
+/** one wall or floor: its name and its word, the bar to tap. On a computer in one line; on a phone the bar under it */
+function MarkRow({ a, to, onSet, disabled, line, fix, jobId, room }: { a: Area; to?: number; onSet: (v: number | null) => void; disabled?: boolean; line: boolean; fix?: boolean; jobId: string; /** the room's first wall or floor, in a room of more than one: its menu sets the whole room too (bringing a project up to date) */ room?: boolean }) {
+  const v = to ?? a.base
+  const moved = to !== undefined && to > a.base
+  const word = a.stopped ? 'Stopped' : wordOf(v, a.takes, a.prep) || (a.later ? 'Later' : 'Not started')
+  const wordCls = cn('text-[0.9375rem]', a.stopped ? 'font-medium text-bad-600' : moved ? 'font-bold' : word === 'Later' || word === 'Not started' ? 'text-muted' : 'font-medium text-ink-2')
+  const wordEl = fix && !a.stopped ? (
+    /* put it right by hand (Undo is there): any step, even back down */
+    <Menu align="end" width={230} trigger={
+      <button type="button" aria-label={`${a.name}: ${word || 'not started'}. Put it right`} className={cn(wordCls, 'min-h-6 rounded-md px-1 text-right transition hover:bg-wash-2')} style={moved ? { color: FRESH_TEXT } : undefined} data-progress-set={a.surface} data-mark-word={word} {...(room ? { 'data-progress-room-set': a.room } : {})}>{word}</button>
+    }>
+      <MenuLabel>{a.name} · where it is</MenuLabel>
+      {WALL_STEPS.map((st) => <MenuItem key={st.to} checked={stepOf(a.sf) === st.to && !a.sf.later} hint={st.hint} onSelect={() => setWallProgress(jobId, a.room, a.surface, st.to)} data-progress-step={st.label}>{st.label}</MenuItem>)}
+      {a.takes && !isGrouted(a.sf) && <>
+        <MenuSep />
+        <MenuItem onSelect={() => setLater(jobId, a.room, a.surface, !a.sf.later)} hint={a.sf.later ? undefined : 'It doesn’t hold the room up'} data-progress-later>{a.sf.later ? 'Not for later any more' : 'Leave it for later'}</MenuItem>
+      </>}
+      {room && <>
+        <MenuSep />
+        <MenuLabel>The whole {inSentence(a.room)}</MenuLabel>
+        {WALL_STEPS.map((st) => <MenuItem key={'r' + st.to} hint={st.hint} onSelect={() => setRoomProgress(jobId, a.room, st.to)} data-progress-room-step={st.label}>{st.label}</MenuItem>)}
+      </>}
+    </Menu>
+  ) : <span className={wordCls} style={moved ? { color: FRESH_TEXT } : undefined} title={a.stopped ? a.why : undefined} data-mark-word={word}>{word}</span>
+  return (
+    <div className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 pb-1 pt-2.5 [grid-template-areas:"n_w"_"b_b"] sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_7.5rem] sm:items-center sm:gap-x-5 sm:px-5 sm:py-1 sm:[grid-template-areas:"n_b_w"]', line && 'border-t border-line-2')}
+      data-mark-row={a.name} data-mark-to={to ?? ''} data-mark-base={a.base}>
+      <span className="min-w-0 break-words text-[0.9375rem] text-ink [grid-area:n]">{a.name}</span>
+      <span className="text-right [grid-area:w]">{wordEl}</span>
+      <span className="min-w-0 [grid-area:b]"><TapBar a={a} to={to} onSet={onSet} disabled={disabled || a.stopped} /></span>
+    </div>
+  )
+}
+
+/** floor by floor: every wall and floor, where it's up to — tap the bar (on the Progress page and in the update alike) */
+export function MarkList({ job, day, canMark, fix }: { job: Job; day: string; canMark: boolean; fix?: boolean }) {
+  const s = useStore()
+  const d = useDraft(job.id, day)
+  const rooms = (s.rooms[job.id] || []).filter((r) => r.surfaces.length)
+  const groups = areasOf(rooms, s.diary[job.id], day)
+  const floors = groups.length > 1 || (!!groups[0] && groups[0].floor !== 'Rooms')
+  if (!groups.length) return <div className="rounded-[1.25rem] bg-pure px-5 py-4 text-[0.9375rem] text-muted" data-mark-none>No walls or floors on this project yet.</div>
+  return (
+    <div className="flex flex-col gap-4" data-mark-list>
+      {groups.map((g) => {
+        const after = g.rooms.map((r) => ({ ...r, surfaces: r.surfaces.map((x) => { const m = d.marks[keyOf(r.name, x.name)]; const p = m === undefined ? surfacePct(x) : Math.max(surfacePct(x), m); return m === undefined ? x : { ...x, pct: p, state: p >= 100 ? ('done' as const) : x.state === 'done' ? x.state : ('working' as const) } }) }))
+        return (
+          <section key={g.floor} className="flex flex-col gap-2" data-mark-floor={g.floor}>
+            {floors && <div className="flex items-baseline justify-between px-1.5 text-[0.875rem] font-semibold text-ink-2"><span>{g.floor}</span><span className="tnum" data-mark-floor-pct>{jobPct(after)}%</span></div>}
+            <div className="overflow-hidden rounded-[1.25rem] bg-pure shadow-[0_1px_2px_rgba(31,30,27,.05)]">
+              {g.areas.map((a, i) => <MarkRow key={a.key} a={a} to={d.marks[a.key]} line={i > 0} disabled={!canMark} fix={fix} jobId={job.id} room={g.areas.findIndex((x) => x.room === a.room) === i && g.areas.filter((x) => x.room === a.room).length > 1} onSet={(v) => setMark(job.id, day, a.key, v)} />)}
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+/* ---------------- one area in an update: its photo, its name and word, a slim bar ---------------- */
+function SlimBar({ from, to }: { from: number; to: number }) {
+  return (
+    <span className="relative mt-2 block h-1.5 rounded-full" style={{ background: TRACK }} aria-hidden data-slim={`${from}-${to}`}>
+      {Math.min(from, to) > 0 && <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.min(from, to)}%`, background: BASE }} />}
+      {to > from && <span className="absolute inset-y-0 rounded-full" style={{ left: `${from}%`, width: `${Math.max(2, to - from)}%`, background: FRESH }} />}
+    </span>
+  )
+}
+function AreaLine({ name, word, from, to, photo, attr }: { name: string; word: string; from: number; to: number; photo: React.ReactNode; attr: Record<string, string> }) {
+  return (
+    <div className="flex items-center gap-3 pt-3" {...attr}>
+      {photo}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-2 text-[0.9375rem]"><span className="min-w-0 break-words text-ink">{name}</span><span className="shrink-0 font-semibold text-ink">{word}</span></div>
+        <SlimBar from={from} to={to} />
+      </div>
+    </div>
+  )
+}
+const SLOT = 'h-[3.75rem] w-[3.75rem] shrink-0 !aspect-square rounded-[0.875rem]'
+
+/* ---------------- today's update: what the office gets ---------------- */
+/** the crew it's about: the project's, else the crew booked that day */
+const crewOf = (s: ReturnType<typeof useStore.getState>, job: Job, day: string): PersonKey => job.crew || (s.bookings.find((b) => b.jobId === job.id && b.start <= day && b.end >= day)?.crew as PersonKey) || (s.role === 'crew' ? 'philip' : 'ys')
+/** (Dec 7) a daily update's photos and videos, kept for real: each goes up to the company's storage with the project, and
+ *  the update points at the kept file — never only a link on the phone it was taken on */
+async function keepDailyMedia(jobId: string, entryId: string, ups: { rn: string; id: string; f: File }[], noRooms: boolean) {
+  for (const u of ups) {
+    const kept = await keepFiles(jobId, [u.f], 'photo', { quiet: true, hist: false, stored: true, from: 'Daily update', ...(noRooms ? {} : { room: u.rn }) }).catch(() => undefined)
+    const rec = kept?.recs[0]
+    if (!rec) { toast.error(`A ${/^video\//i.test(u.f.type) ? 'video' : 'photo'} from the daily update didn’t go up${kept?.problem ? ` · ${kept.problem}` : ''}`); continue }
+    useStore.getState().commit((st) => {
+      const mm = (st.diary[jobId] || []).find((e) => e.id === entryId)?.rooms.find((r) => r.room === u.rn)?.media.find((x) => x.id === u.id)
+      if (!mm) return
+      mm.fileId = rec.id
+      if (mm.url?.startsWith('blob:')) delete mm.url
+    }, undefined, { undo: false })
+  }
+}
+
+export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: string; onSent: () => void; /** the day, to pick right here (no rooms: there's no step before this one) */ dayPick?: React.ReactNode }) {
+  const s = useStore()
+  const d = useDraft(job.id, day)
+  const past = day !== TODAY
+  const rooms = (s.rooms[job.id] || []).filter((r) => r.surfaces.length)
+  const noRooms = !rooms.length
+  const areas = areasOf(rooms, s.diary[job.id], day).flatMap((g) => g.areas)
+  const moves = movesOf(areas, d.marks)
+  /* what's in the update: what moved, then any other wall or floor with a photo */
+  const shown = [...moves, ...areas.filter((a) => !moves.some((m) => m.key === a.key) && (d.photos[a.key] || []).length).map((a) => ({ ...a, from: a.base, to: a.base }))]
+  const loose = d.photos['*'] || []
+  const [note, setNote] = React.useState('')
+  const [done, setDone] = React.useState('')
+  const [gc, setGc] = React.useState(false)
+  const [blocked, setBlocked] = React.useState(false)
+  const [shortage, setShortage] = React.useState(false)
+  const [change, setChange] = React.useState(false)
+  const cam = React.useRef<HTMLInputElement>(null)
+  const lib = React.useRef<HTMLInputElement>(null)
+  const camFor = React.useRef('*')
+  const who = crewOf(s, job, day)
+  const crewName = personOf(who)?.short || PEOPLE[who]?.short || 'The crew'
+  const summary = summaryOf(moves)
+  const shoot = (key: string) => { camFor.current = key; cam.current?.click() }
+  const send = () => {
+    const byRoom = new Map<string, { room: string; items: { surface: string; to: number }[]; media: Media[]; note?: string }>()
+    const roomOf = (room: string) => { let r = byRoom.get(room); if (!r) { r = { room, items: [], media: [] }; byRoom.set(room, r) } return r }
+    moves.forEach((m) => roomOf(m.room).items.push({ surface: m.surface, to: m.to }))
+    Object.entries(d.photos).forEach(([k, list]) => { if (k === '*' || !list.length) return; const [room, surface] = k.split('::'); roomOf(room).media.push(...list.map((m) => ({ ...m, surface }))) })
+    const home = moves[0]?.room || rooms[0]?.name || 'The job'
+    if (loose.length) roomOf(home).media.push(...loose)
+    if (noRooms && done.trim()) roomOf(home).note = done.trim()
+    const ups = [...byRoom.values()].flatMap((r) => r.media.filter((m) => fileOf[m.id]).map((m) => ({ rn: r.room, id: m.id, f: fileOf[m.id] })))
+    const entryId = sendDailyUpdate(job.id, { who, workers: job.workers, gc, blocked, shortage, change, tomorrow: [], note: note.trim() || undefined, day: past ? day : undefined, rooms: [...byRoom.values()] })
+    if (entryId && ups.length) void keepDailyMedia(job.id, entryId, ups, noRooms)
+    clearDraft(job.id)
+    onSent()
+    if (change) setTimeout(() => useStore.getState().open({ t: 'sitechange', jobId: job.id }), 80)
+  }
+  const chip = 'inline-flex h-9 items-center rounded-full bg-pure px-3.5 text-[0.875rem] font-semibold text-ink shadow-[0_1px_2px_rgba(31,30,27,.06)]'
+  const flag = (on: boolean, set: (v: boolean) => void, label: string, attr: string) => (
+    <button type="button" onClick={() => set(!on)} aria-pressed={on} className={cn('inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[0.84375rem] font-semibold transition', on ? 'bg-warn-50 text-warn-800 ring-1 ring-warn-300' : 'bg-pure text-ink-2 shadow-[0_1px_2px_rgba(31,30,27,.06)] hover:bg-wash')} {...{ [attr]: '' }}>
+      {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}{label}
+    </button>
+  )
+  const slot = (key: string, name: string) => {
+    const pics = d.photos[key] || []
+    const last = pics[pics.length - 1]
+    return last ? (
+      <span className="relative shrink-0" data-review-photo={name}>
+        <MediaTile m={last} className={SLOT} onClick={() => shoot(key)} onRemove={() => dropPhoto(job.id, day, key, last.id)} />
+        {pics.length > 1 && <span className="pointer-events-none absolute bottom-1 left-1 rounded-full bg-black/55 px-1.5 text-[0.6875rem] font-semibold text-white">{pics.length}</span>}
+      </span>
+    ) : (
+      <button type="button" onClick={() => shoot(key)} aria-label={`Take a photo of the ${inSentence(name)}`} className={cn(SLOT, 'flex flex-col items-center justify-center gap-0.5 border-[1.5px] border-dashed border-[#b9b2a6] text-[0.6875rem] font-semibold text-ink-2 transition hover:bg-wash')} data-review-shoot={name}>
+        <Camera className="h-5 w-5" />Photo
+      </button>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-4" data-review>
+      <input ref={cam} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { if (e.target.files) addPhotos(job.id, day, camFor.current, e.target.files); e.target.value = '' }} data-review-camera />
+      <input ref={lib} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => { if (e.target.files) addPhotos(job.id, day, '*', e.target.files); e.target.value = '' }} data-review-library />
+      <div className="flex flex-wrap gap-2" data-review-chips>
+        {dayPick || <span className={chip} data-review-day>{past ? `${dayShort(day)} · sent late` : `Today, ${md(TODAY)}`}</span>}
+        <span className={chip}>{crewName}{job.workers && job.workers > 1 ? ` · ${job.workers} people` : ''}</span>
+      </div>
+      {noRooms ? (
+        <section className="rounded-[1.25rem] bg-pure p-4 shadow-[0_1px_2px_rgba(31,30,27,.05)]" data-daily-norooms>
+          <div className="text-[1rem] font-semibold text-ink">{past ? `What got done ${dayShort(day)}?` : 'What got done today?'}</div>
+          <TextArea className="mt-2" value={done} onChange={(e) => setDone(e.target.value)} placeholder="e.g. Prepped the master bath walls, set the shower pan" aria-label="What got done" data-review-done />
+        </section>
+      ) : (
+        <article className="rounded-[1.25rem] bg-pure p-4 shadow-[0_1px_2px_rgba(31,30,27,.05)] sm:p-5" data-review-card>
+          <p className={cn('text-[1.0625rem] leading-relaxed', summary ? 'text-ink' : 'text-muted')} data-review-summary>{summary || 'Nothing marked yet. It still counts: the crew was there.'}</p>
+          {summary && <p className="mt-1 text-[0.8125rem] text-muted">Written for you from what you marked.</p>}
+          {shown.map((a) => <AreaLine key={a.key} name={a.name} word={wordOf(a.to, a.takes, a.prep)} from={a.from} to={a.to} photo={slot(a.key, a.name)} attr={{ 'data-review-area': a.name }} />)}
+        </article>
+      )}
+      {/* photos for the whole day: from the camera, or the ones already on the phone */}
+      <div className="flex flex-wrap items-center gap-2" data-review-more>
+        {loose.map((m) => <MediaTile key={m.id} m={m} className={SLOT} onRemove={() => dropPhoto(job.id, day, '*', m.id)} />)}
+        <button type="button" onClick={() => shoot('*')} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-pure px-3.5 text-[0.875rem] font-semibold text-ink-2 shadow-[0_1px_2px_rgba(31,30,27,.06)] hover:bg-wash" data-review-shoot-any><Camera className="h-4 w-4" />Photo</button>
+        <button type="button" onClick={() => lib.current?.click()} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-pure px-3.5 text-[0.875rem] font-semibold text-ink-2 shadow-[0_1px_2px_rgba(31,30,27,.06)] hover:bg-wash" data-review-pick><ImagePlus className="h-4 w-4" />From the phone</button>
+      </div>
+      <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="A note for the office (optional)" aria-label="A note for the office" className="h-12 rounded-full" data-review-note />
+      <div className="flex flex-wrap gap-1.5" data-daily-flags>
+        {flag(blocked, setBlocked, 'Something blocks tomorrow', 'data-flag-blocked')}
+        {flag(shortage, setShortage, 'Short on material', 'data-flag-short')}
+        {flag(change, setChange, 'Client asked for a change', 'data-flag-change')}
+      </div>
+      {s.role !== 'crew' && (
+        <button type="button" role="switch" aria-checked={gc} onClick={() => setGc((v) => !v)} className="flex items-center gap-3 text-left" data-daily-gc>
+          <span className={cn('inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition', gc ? 'bg-forest-700' : 'bg-[#D5D0C6]')}><span className={cn('h-5 w-5 rounded-full bg-white shadow transition', gc && 'translate-x-5')} /></span>
+          <span className="min-w-0 text-[0.9375rem] text-ink-2">Also send {job.client} this update</span>
+        </button>
+      )}
+      <button type="button" onClick={send} className="inline-flex h-14 items-center justify-center gap-2 rounded-2xl bg-forest-700 text-[1.0625rem] font-semibold text-white transition hover:bg-forest-800" data-daily-send-update><Send className="h-[1.125rem] w-[1.125rem]" />Send update</button>
+      <p className="-mt-1 text-center text-[0.875rem] text-muted">The office gets it, and it’s kept in {job.name}’s updates.</p>
+    </div>
+  )
+}
+
+/* ---------------- the update's window (from Today, or Daily update on the project) ---------------- */
+/** (Dec 18) the days an update can be for: today, and the week before it (not Saturdays). A past day's is sent late */
+const DAYS = () => {
+  const out: { key: string; label: string }[] = []
+  for (let d = TODAY; out.length < 7; d = addDays(d, -1)) {
+    if (dow(d) === 6) continue
+    out.push({ key: d, label: d === TODAY ? `Today · ${dayShort(d)}` : d === addDays(TODAY, -1) ? `Yesterday · ${dayShort(d)}` : dayShort(d) })
+  }
+  return out
+}
+export function DailyModal({ jobId, level, day: askedDay, review }: { jobId: string; room?: string; level: number; day?: string; /** opened from the Progress page's Send update: what was tapped there, to send */ review?: boolean }) {
+  const s = useStore()
+  const job = s.jobs[jobId]
+  const [day, setDay] = React.useState(askedDay || TODAY)
+  const hasRooms = (s.rooms[jobId] || []).some((r) => r.surfaces.length)
+  const [step, setStep] = React.useState<'mark' | 'review'>(review || !hasRooms ? 'review' : 'mark')
+  /* opened at where it's up to (from Today): Back goes there. From the Progress page's Send update: its own Back, on top */
+  const [marked] = React.useState(!review && hasRooms)
+  const d = useDraft(jobId, day)
+  if (!job) return null
+  const past = day !== TODAY
+  const areas = areasOf((s.rooms[jobId] || []).filter((r) => r.surfaces.length), s.diary[jobId], day).flatMap((g) => g.areas)
+  const n = movesOf(areas, d.marks).length
+  const dayPick = <SearchSelect label="Day" value={day} onChange={(v) => setDay(v)} options={DAYS()} search={false} width={260} />
+  return (
+    <Modal level={level} size="lg" tall onClose={s.close}
+      title={step === 'mark' ? 'Daily update' : past ? `${dayShort(day)}’s update` : 'Today’s update'}
+      sub={`${job.name} · ${dayShort(day)}${past ? ' · sent late' : ''}`}
+      bodyClass="px-7 pb-6 pt-3 max-sm:px-4" footerClass="px-7"
+      footer={step === 'mark' ? (
+        <>
+          <span className="min-w-0 text-[0.9375rem] text-muted" data-daily-sum>{n ? <><b className="text-ink">{n}</b> changed</> : 'Tap where each one is up to'}</span>
+          <Button className="ml-auto" variant="primary" onClick={() => setStep('review')} data-daily-next>Next</Button>
+        </>
+      ) : marked ? <Button variant="ghost" icon={<ChevronLeft />} onClick={() => setStep('mark')} data-daily-back>Back</Button> : undefined}
+    >
+      <div className="mx-auto flex w-full max-w-[52rem] flex-col gap-4" data-daily-page data-daily-step={step}>
+        {step === 'mark' ? (
+          <>
+            {/* the day it's for: today unless another is picked (another day starts where it was that morning) */}
+            <div className="flex items-center gap-3" data-daily-day={day}>
+              <span className="text-[0.9375rem] font-semibold text-ink">Day</span>
+              {dayPick}
+            </div>
+            <p className="-mt-1 px-1 text-[0.875rem] text-muted">Tap the bar where it’s up to. The short piece at the end is the grout. <span className="font-semibold" style={{ color: FRESH_TEXT }}>What changed {past ? 'that day' : 'today'} shows in light green.</span></p>
+            <MarkList job={job} day={day} canMark />
+          </>
+        ) : <ReviewPanel job={job} day={day} onSent={() => s.close()} dayPick={!review && !hasRooms ? <span className="contents" data-daily-day={day}>{dayPick}</span> : undefined} />}
+      </div>
+    </Modal>
+  )
+}
+
+/* ---------------- the updates: each one the card the office got ---------------- */
+type Moved = { items: DiaryItem[]; notes: string[] }
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+/** what moved on one day, room by room — the update's rooms matched to the scope's (any case); two updates the same day:
+ *  each wall or floor once, from the lowest it was to the highest it got */
+export function movedOn(entries: DiaryEntry[], rooms: Room[]): Map<string, Moved> {
+  const moved = new Map<string, Moved>()
+  entries.forEach((e) => e.rooms.forEach((r) => {
+    const rm = rooms.find((x) => same(x.name, r.room))
+    const key = rm?.name || r.room
+    const m = moved.get(key) || { items: [], notes: [] }
+    /* (Dec 21) a prep line its floor's Prep finished isn't a line of its own: the floor says Prep */
+    r.items.forEach((it) => {
+      if (rm && isPrepLine(it.surface) && rm.surfaces.some((x) => !isPrepLine(x.name))) return
+      const k = m.items.findIndex((x) => same(x.surface, it.surface))
+      if (k >= 0) m.items[k] = { surface: it.surface, from: Math.min(m.items[k].from, it.from), to: Math.max(m.items[k].to, it.to) }
+      else m.items.push({ ...it })
+    })
+    if (r.note) m.notes.push(r.note)
+    if (m.items.length || m.notes.length) moved.set(key, m)
+  }))
+  return moved
+}
+/** one day's update, as the office got it: who, the words, each area's photo, word and bar; the day's note and flags */
+export function UpdateCard({ job, label, entries, flat }: { job: Job; label: string; entries: DiaryEntry[]; /** inside another window (the Inbox): no card of its own, no day on top (the window says it) */ flat?: boolean }) {
+  const s = useStore()
+  const rooms = s.rooms[job.id] || []
+  const moved = movedOn(entries, rooms)
+  const items = [...moved.entries()].flatMap(([room, m]) => m.items.map((it) => ({ room, surface: it.surface, name: areaName(room, it.surface), from: it.from, to: it.to, takes: takesTile(it.surface), prep: prepFits(room, it.surface) })))
+  const notes = [...moved.values()].flatMap((m) => m.notes)
+  const media = entries.flatMap((e) => e.rooms.flatMap((r) => (r.media || []).map((m) => ({ ...m, room: r.room, day: e.day, who: e.who }))))
+  const of = (it: { room: string; surface: string }) => media.filter((m) => same(m.room, it.room) && !!m.surface && same(m.surface, it.surface))
+  const rest = media.filter((m) => !items.some((it) => same(m.room, it.room) && !!m.surface && same(m.surface!, it.surface)))
+  const look = (m: (typeof media)[number]) => s.open({ t: 'media', items: media, index: media.indexOf(m) })
+  const issues = entries.flatMap((e) => e.issues || [])
+  const summary = summaryOf(items)
+  return (
+    <article className={flat ? 'px-5 pb-4 pt-1 max-sm:px-4' : 'rounded-[1.25rem] bg-pure p-4 shadow-[0_1px_2px_rgba(31,30,27,.05)] sm:p-5'} data-update-card={label}>
+      <div className={cn('flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1', flat && 'hidden')}>
+        <span className="font-display text-[1.0625rem] font-semibold text-ink" data-update-day>{label}</span>
+        <span className="flex flex-wrap items-center gap-x-1.5 text-[0.875rem] text-muted">
+          {entries.map((e, k) => (
+            <span key={e.id} className="inline-flex items-center gap-1.5">
+              {k > 0 && <span aria-hidden>·</span>}
+              <Avatar who={e.who} size={18} />
+              <span>{PEOPLE[e.who]?.short || 'The crew'}{e.workers && e.workers > 1 ? ` · ${e.workers} people` : ''}</span>
+            </span>
+          ))}
+          {entries.some((e) => e.gc) && <span>· sent to the GC</span>}
+        </span>
+      </div>
+      {summary && <p className="mt-2 text-[1rem] leading-relaxed text-ink" data-update-summary>{summary}</p>}
+      {[...entries.filter((e) => e.note).map((e) => e.note!), ...notes].map((x, k) => <p key={k} className="mt-2 text-[0.9375rem] leading-relaxed text-ink-2" data-update-note>{x}</p>)}
+      {issues.map((x) => <p key={x} className="mt-2 flex items-start gap-1.5 text-[0.875rem] font-medium text-bad-600"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />{x}</p>)}
+      {items.map((it) => {
+        const pics = of(it)
+        return (
+          <AreaLine key={it.room + it.surface} name={it.name} word={wordOf(it.to, it.takes, it.prep)} from={it.from} to={it.to} attr={{ 'data-update-area': it.name }}
+            photo={pics.length ? (
+              <span className="relative shrink-0"><MediaTile m={pics[0]} className={SLOT} onClick={() => look(pics[0])} />{pics.length > 1 && <span className="pointer-events-none absolute bottom-1 left-1 rounded-full bg-black/55 px-1.5 text-[0.6875rem] font-semibold text-white">{pics.length}</span>}</span>
+            ) : <span className={cn(SLOT, 'flex items-center justify-center border-[1.5px] border-line text-center text-[0.6875rem] leading-tight text-muted')}>No photo</span>} />
+        )
+      })}
+      {rest.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2" data-update-photos>
+          {rest.slice(0, 8).map((m) => <MediaTile key={m.id} m={m} className={SLOT} onClick={() => look(m)} />)}
+          {rest.length > 8 && <span className={cn(SLOT, 'flex items-center justify-center bg-wash text-[0.875rem] font-semibold text-ink-2')}>+{rest.length - 8}</span>}
+        </div>
+      )}
+      {!summary && !rest.length && !notes.length && !entries.some((e) => e.note) && !issues.length && <p className="mt-2 text-[0.9375rem] text-muted">The crew was there. Nothing marked.</p>}
+    </article>
+  )
+}
+/** a project's updates, a day at a time (two updates on one day: one card), the newest first */
+export function updateDays(diary: DiaryEntry[]): { label: string; entries: DiaryEntry[]; iso: string }[] {
+  const yest = md(addDays(TODAY, -1))
+  const dayOf = (e: DiaryEntry) => (e.date === NOW || e.date === md(TODAY) ? 'Today' : e.date === yest ? 'Yesterday' : e.day || e.date)
+  const out: { label: string; entries: DiaryEntry[]; iso: string }[] = []
+  diary.forEach((e) => { const l = dayOf(e); const g = out.find((x) => x.label === l); if (g) g.entries.push(e); else out.push({ label: l, entries: [e], iso: isoFromLabel(e.date) || TODAY }) })
+  return out.sort((a, b) => (a.iso < b.iso ? 1 : a.iso > b.iso ? -1 : 0))
+}

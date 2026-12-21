@@ -26,7 +26,7 @@ import { Thread, msgGist, lastAt, ConvoHead, ProjectFace, noticeTime, noticeDay 
 import { useWide } from '@/tileos/lib/phone'
 import { listDockProps, setDockHost, touchedList } from '@/tileos/lib/dock'
 import { dayLongFull } from '@/tileos/lib/today'
-import { movedOn, MovedLine, DayPhotos } from './job/progress-tab'
+import { UpdateCard } from './job/update'
 import { ProgBar, PROG_WORD, ROOM_BAND, ROOM_GRAY, ROOM_NAME, BAR_BTN } from './job/kit'
 import { Avatar as Face0 } from '@/tileos/components/ui/core'
 import markUrl from '@/tileos/assets/mark.svg'
@@ -680,39 +680,15 @@ function DailyBody({ n, v, jobId }: { n: Notice; v: NoticeRead; jobId: string })
   const on = (e: DiaryEntry) => e.date === md(day) || (day === TODAY && e.date === NOW)
   const e = (n.entry && diary.find((x) => x.id === n.entry)) || diary.find((x) => on(x) && (!v.who || x.who === v.who)) || diary.find(on)
   if (!e) return <div className="px-5 py-4 text-[1.0625rem] font-semibold leading-snug text-ink" data-update-text>{v.extra ? `${v.extra}.` : 'The crew sent the daily update.'}</div>
-  const rooms = s.rooms[jobId] || []
-  const moved = movedOn([e], rooms)
-  const media = e.rooms.flatMap((r) => (r.media || []).map((m) => ({ ...m, room: r.room, day: e.day })))
   const job = s.jobs[jobId]
+  /* (Dec 21) the same card the crew saw when they sent it: the words, each area's photo, word and bar */
   return (
     <div data-update-daily={e.id}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5">
         <span className="min-w-0 flex-1 text-[0.9375rem] text-ink-2 max-sm:basis-full">{e.workers && e.workers > 1 ? `${e.workers} people on site` : 'On site'}{e.gc ? ' · sent to the GC' : ''}</span>
         <span className="flex shrink-0 items-center gap-2.5 max-sm:w-full"><ProgBar pct={job?.pct ?? 0} className="w-20 max-sm:min-w-0 max-sm:flex-1" /><span className={cn(PROG_WORD, 'text-ink')}>{job?.pct ?? 0}% installed</span></span>
       </div>
-      {[...moved.entries()].map(([name, m]) => {
-        const r = rooms.find((x) => x.name === name)
-        const p = r ? roomPct(r) : 0
-        return (
-          <div key={name} className="border-t border-line" data-update-room={name}>
-            <div className={cn(ROOM_BAND, 'min-h-9 gap-3 px-5 py-1')} style={{ background: ROOM_GRAY }}>
-              <b className={cn(ROOM_NAME, 'min-w-0 flex-1 break-words')}>{name}</b>
-              {/* the same columns as the walls and floors under it */}
-              {r && <><ProgBar pct={p} className="w-24 max-sm:w-14" /><span className={cn(PROG_WORD, 'w-[6rem] whitespace-nowrap')}>{p >= 100 ? 'Done' : `${p}%`}</span></>}
-            </div>
-            {m.items.map((it) => <MovedLine key={it.surface} jobId={jobId} room={r} it={it} />)}
-            {m.notes.map((x, k) => <div key={k} className="border-t border-line-2 px-5 py-2 text-[0.875rem] text-muted">{x}</div>)}
-          </div>
-        )
-      })}
-      {(e.note || (e.issues || []).length > 0 || media.length > 0) && (
-        <div className="flex flex-col gap-2 border-t border-line px-5 py-3.5">
-          {e.note && <p className="text-[0.9375rem] leading-relaxed text-ink-2">{e.note}</p>}
-          {(e.issues || []).map((x) => <span key={x} className="inline-flex items-start gap-1.5 text-[0.875rem] font-medium text-bad-600"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />{x}</span>)}
-          {media.length > 0 && <DayPhotos media={media} />}
-        </div>
-      )}
-      {!moved.size && !e.note && !media.length && <div className="border-t border-line-2 px-5 py-3 text-[0.875rem] text-muted">Nothing marked. The crew was there.</div>}
+      {job && <UpdateCard job={job} label={e.day || e.date} entries={[e]} flat />}
     </div>
   )
 }
