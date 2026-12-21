@@ -289,6 +289,9 @@ const WaitView = React.createContext(false)
 /** (Dec 16) Today as one list: every line the same — its words, whole; under them where and when; then whose circle
  *  when it isn't only the list's own person's, and its one button. Nothing cut off, on a phone or a computer */
 const OneLook = React.createContext(false)
+/** (Dec 21, Jacob: "the system should know what to be worked on first") Today's first line, as a card on top: Next, and
+ *  why it's first */
+const HeroHere = React.createContext<{ why: string } | null>(null)
 /** the one button on a row (requests.tsx keeps it, for the On my way / Dropped off pair too) */
 const TBTN = ROW_BTN
 /** Today's columns on a computer — the same kind of list as Estimates and Projects: one line a thing, straight columns,
@@ -472,6 +475,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   const card = React.useContext(InCard)
   const flat = React.useContext(FlatCols)
   const one = React.useContext(OneLook)
+  const hero = React.useContext(HeroHere)
   const board = React.useContext(BoardLook)
   const me = meOf(useStore((x) => x.role))
   const w = when === 'Anytime' ? '' : when
@@ -592,8 +596,30 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
     const face = others.length ? <Avatar who={others[0]} size={18} /> : !ot.keys?.length && ot.name ? <NameDot name={ot.name} size={18} /> : null
     /* its words: one line — a long one, its first sentence until the AI's short line is in; what doesn't fit of it is
        left off at a whole word */
+    /* (Dec 21) Today's first line: a card on top — Next, its words whole, why it's first, and its button, big */
+    if (hero) {
+      const hw = whenTone === 'bad' ? (typeof w === 'string' && /\d+ (work )?days? late/i.test(w) ? w : 'Late') : typeof w === 'string' && w && !/^today$/i.test(w) ? w : 'Today'
+      return (
+        <div role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined}
+          onClick={onClick ? (e) => { if ((e.currentTarget as HTMLElement).contains(e.target as Node)) onClick() } : undefined}
+          onKeyDown={onClick ? (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onClick() } : undefined}
+          data-todo data-todo-id={rowId} data-today-next
+          className={cn('relative rounded-[1.375rem] bg-pure p-5 shadow-[0_1px_2px_rgba(31,30,27,.05),0_12px_28px_rgba(31,30,27,.07)] max-sm:p-4', onClick && 'cursor-pointer', leaving && 'row-out')}>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[0.875rem] font-semibold text-forest-700">Next</span>
+            <span className={cn('text-[0.875rem] font-semibold tnum', whenTone === 'bad' ? 'text-bad-600' : 'text-muted')} data-todo-when>{hw}</span>
+          </div>
+          {where && !company && <div className="mt-2 text-[0.9375rem] text-muted" data-row-where-words>{where}</div>}
+          <h2 className={cn('font-display text-[1.375rem] font-semibold leading-snug tracking-[-0.01em]', where && !company ? 'mt-0.5' : 'mt-2', red ? 'text-bad-600' : 'text-ink')} data-row-title>{title}</h2>
+          {hero.why && <p className="mt-2 text-[0.9375rem] leading-snug text-muted" data-today-why>{hero.why}</p>}
+          {action && <div onClick={stop} className="mt-4 flex [&>*]:w-full [&>*]:max-w-none [&_button]:max-w-none [&_button]:h-12 [&_button]:w-full [&_button]:rounded-[0.875rem] [&_button]:border-0 [&_button]:bg-forest-700 [&_button]:text-[1rem] [&_button]:font-semibold [&_button]:text-white [&_button:hover]:bg-forest-800 [&_svg]:hidden" data-todo-next data-today-next-act>{action}</div>}
+        </div>
+      )
+    }
     if (typeof title === 'string') title = oneLineWords(title).replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2')
     const META = 'whitespace-nowrap text-[0.8125rem] leading-[1.35rem]'
+    /* (Dec 21, Jacob: "the addresses… go in and out based on how long the word is… 100% clean, consistent") straight
+       columns: the project, its words, when — a computer, its button too. A phone: tap the line, its window has them */
     return (
       <div
         role={onClick ? 'button' : undefined}
@@ -604,28 +630,25 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         data-todo
         data-todo-id={rowId}
         data-one-row
-        className={cn('group/row relative flex min-h-[3.25rem] items-center gap-2.5 px-4 py-2 transition-colors focus-visible:outline-none max-sm:gap-2 max-sm:px-3.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid min-h-[3.25rem] grid-cols-[5.75rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 transition-colors focus-visible:outline-none sm:grid-cols-[9rem_minmax(0,1fr)_5.5rem_7.25rem] max-sm:px-3.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />
-        <div className={cn('relative min-w-0 flex-1', done && 'pl-8')} data-row-words>
+        <span className="min-w-0 break-words text-[0.875rem] leading-tight text-muted" data-row-where-words>{whereText}</span>
+        <div className={cn('relative min-w-0', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
-          {/* one line: its words, then what fits after them. Each part shows whole or not at all — one that doesn't fit
-              goes to a second line nobody sees */}
+          {/* one line: its words, whole — what doesn't fit goes to a second line nobody sees */}
           <div className={cn('flex h-[1.35rem] flex-wrap items-baseline gap-x-2 overflow-hidden text-[0.9375rem] leading-[1.35rem] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')} data-row-line data-row-sub>
             {/* a problem: its words in red (red is only for what's wrong or late) */}
             <span className={cn('min-w-0', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold', red && 'text-bad-600')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>
-            {wText && <span className={cn(META, 'tnum', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when>{wText}</span>}
             {face && <span className="inline-flex shrink-0 items-center self-center" title={others.length ? PEOPLE[others[0]]?.name : ot.name} data-row-who data-row-doer={others[0] || ''} data-row-turn-name={others.length ? undefined : ot.name}>{face}</span>}
-            {/* (as on Dec 9) the project is words, not a link: a tap anywhere on the line opens the to-do */}
-            {whereText && <span className={cn(META, 'text-muted')} data-row-where-words>{whereText}</span>}
             {red && !done && <span className="sr-only" data-row-problem>Problem</span>}
           </div>
         </div>
-        {/* its one button: the real next step, in its own word — the same width on every line, so they line up; always
-            there (a computer too — not only when pointed at) */}
-        {action && <div className={cn(NEXT_CLS, 'w-[6.5rem] sm:w-[7.25rem] [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div>}
+        <span className={cn(META, 'text-right tnum', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when>{wText}</span>
+        {/* a computer: its one button, the same width on every line. A phone: in its window */}
+        {action ? <div className={cn(NEXT_CLS, 'w-[7.25rem] max-sm:hidden [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div> : <span className="max-sm:hidden" aria-hidden />}
       </div>
     )
   }
@@ -1017,7 +1040,7 @@ function TodosRow({ x, showOwner, overdue }: { x: PlateItem; showOwner?: boolean
       /* one thing — a checklist: how many first, then what they are, lighter, so you read them right here (and how many
          are done, once some are) */
       /* (Dec 8) one short line like every other — "3 to-dos"; what they are when you point at it, and in its window */
-      title={<span data-todos-words title={items.join(' · ')}><span className="text-ink" data-todos-count>{items.length} {items.length === 1 ? 'to-do' : 'to-dos'}</span>{done > 0 && <span className="text-faint"> · {done} done</span>}</span>}
+      title={x.house ? `${items.length} things to do there` : <span data-todos-words title={items.join(' · ')}><span className="text-ink" data-todos-count>{items.length} {items.length === 1 ? 'to-do' : 'to-dos'}</span>{done > 0 && <span className="text-faint"> · {done} done</span>}</span>}
       detail={ts.map((t) => t.title).join(' · ')}
       owner={who}
       project={job?.name || 'Company'}
@@ -1379,7 +1402,7 @@ export function staleFollowUp(s: Pick<Store, 'estimates'>, t: Task) {
 const followDue = (t: Task) => t.state === 'waiting' && (isoFromLabel(t.followUp) || '9') <= TODAY
 
 /* ================= what's on someone's plate: one list, used for the page and the sidebar count ================= */
-export type PlateItem = { key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review'; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number }; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean; /** (Dec 9) an every-day line someone marked urgent for today: on top, in bold */ hot?: boolean }
+export type PlateItem = { /** (Dec 21) the to-dos done at one house, one line: go once, do them all */ house?: boolean; key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review'; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number }; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean; /** (Dec 9) an every-day line someone marked urgent for today: on top, in bold */ hot?: boolean }
 const AHEAD = 21
 /** everything that's mine: tasks, the daily updates I send, the pay week, my meetings, checklist steps that are my turn */
 export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateItem[] {
@@ -1488,7 +1511,11 @@ export function collapse(items: PlateItem[], /** a step that stays its own line 
   const dailies = new Map<string, PlateItem[]>()
   const trips = new Map<string, PlateItem[]>()
   const steps = new Map<string, PlateItem[]>()
+  const houses = new Map<string, PlateItem[]>()
   const add = (m: Map<string, PlateItem[]>, k: string, x: PlateItem) => m.set(k, [...(m.get(k) || []), x])
+  /* (Dec 21) done at the house itself: a touch-up, a height to check, the tile to count */
+  const st0 = useStore.getState()
+  const atHouse = (x: PlateItem) => !!x.t && !!x.t.jobId && !!st0.jobs[x.t.jobId] && taskPlace(st0, x.t, (x.who || x.t.owner) as PersonKey).part === 'go'
   /* a project's list of touch-ups is one line; a to-do about them said in words, same person, goes inside it */
   const touchLines = new Set(items.filter((x) => x.kind === 'task' && x.t && x.t.state === 'now' && touchIds.has(x.t.id)).map((x) => `${x.who || x.t!.owner}|${x.t!.jobId}`))
   items.forEach((x) => {
@@ -1501,6 +1528,9 @@ export function collapse(items: PlateItem[], /** a step that stays its own line 
     if (x.kind === 'task' && x.t && isRequest(x.t) && x.t.state === 'now' && !x.t.urgent) return add(trips, `${x.who || x.t.owner}|${isNow(x.b) ? 'now' : x.b}`, x)
     /* the same step on many projects — a problem stays its own line */
     if (x.kind === 'step' && x.v && x.job && x.v.state !== 'bad' && !keep?.(x)) return add(steps, `${x.who || x.v.owner}|${x.v.key}|${isNow(x.b) ? 'now' : x.b}`, x)
+    /* (Dec 21, Jacob: "things that I just need to go down to the job and get done… check the height here and check if
+       we have enough tile here") what's done at one house, the same person's: one line — go once, do them all */
+    if (x.kind === 'task' && x.t && x.t.state === 'now' && !x.t.urgent && !x.t.goOver && !x.t.everyone && atHouse(x)) return add(houses, `${x.who || x.t.owner}|${x.t.jobId}|${isNow(x.b) ? 'now' : x.b}`, x)
     /* plain to-dos: each its own line — the project's band keeps them together, and every to-do opens the same window
        (who, when, status, who's watching, notes); folded into one "5 to-dos" line they opened a different one */
     out.push(x)
@@ -1520,6 +1550,11 @@ export function collapse(items: PlateItem[], /** a step that stays its own line 
     if (xs.length < 2) return out.push(...xs)
     const f = first(xs)
     out.push({ key: 'steps:' + k, b: f.b, iso: f.iso, time: null, kind: 'steps', who: f.who, vs: xs.map((x) => ({ job: x.job!, v: x.v! })) })
+  })
+  houses.forEach((xs, k) => {
+    if (xs.length < 2) return out.push(...xs)
+    const f = first(xs)
+    out.push({ key: 'house:' + k, b: f.b, iso: f.iso, time: null, kind: 'todos', who: f.who, ts: xs.map((x) => x.t!), house: true })
   })
   return sortPlate(out)
 }
@@ -2825,11 +2860,58 @@ function TodayParts({ parts, me, showOwner, className, dayButtons, picks: picksO
   const firsts = Array.from(marks.entries()).sort((a, b) => a[1].n - b[1].n).map(([k]) => all.find((l) => lineKeyOf(l) === k)).filter((l): l is Line => !!l && !fixedFirst(l))
   const placed = new Set([...top, ...firsts].map((l) => l.key))
   const lines = [...top, ...firsts, ...all.filter((l) => !placed.has(l.key))]
+  /* (Dec 21, Jacob: "how do I know which one to focus on first? I have to use my own imagination") someone's own Today:
+     the first one is a card on top — Next, and why it's first. Then the rest, in their order */
+  const head = dayButtons || picksOn ? headOf(lines, me) : undefined
+  const rest = head ? lines.filter((l) => l !== head) : lines
+  const why = head ? whyFirst(s, head, marks.get(lineKeyOf(head))?.why) : ''
   return (
     <div className={className} data-today-parts data-today-one {...(dayButtons || picksOn ? { 'data-first-by': marks.size ? (byAi ? 'ai' : 'rules') : 'none' } : {})}>
-      <OneList lines={lines} me={me} showOwner={showOwner} />
+      {head && (
+        <HeroHere.Provider value={{ why }}>
+          <OneLook.Provider value={true}><PartOf.Provider value="today">
+            <div data-line={head.key} data-line-first data-today-head>
+              <InCard.Provider value={{ label: '', first: true }}><LineOn.Provider value={null}><FirstHere.Provider value={null}><Safe name={`Today line ${head.key}`}><LineRow l={head} me={me} showOwner={showOwner} /></Safe></FirstHere.Provider></LineOn.Provider></InCard.Provider>
+            </div>
+          </PartOf.Provider></OneLook.Provider>
+        </HeroHere.Provider>
+      )}
+      {head && rest.length > 0 && <div className="px-1.5 pb-2 pt-5 text-[0.875rem] font-semibold text-muted" data-today-then>Then</div>}
+      {rest.length > 0 && <OneList lines={rest} me={me} showOwner={showOwner} />}
+      {head && rest.length > 0 && <p className="px-1.5 pt-2.5 text-[0.875rem] leading-snug text-muted" data-today-order>The order: what’s urgent or set for a time, then what holds up a crew, what’s late, what someone is waiting on, then the rest.</p>}
     </div>
   )
+}
+/** (Dec 21) the one to do next: the first that's yours to do (not one you only watch, not someone else's on everyone's
+ *  Today) — something at a time only when its time is near (an hour before, up to two after); else the first line */
+function headOf(lines: Line[], me: PersonKey): Line | undefined {
+  const d = new Date()
+  const now = d.getHours() * 60 + d.getMinutes()
+  const mine = (l: Line) => !(l.k === 'task' && (l.as === 'watch' || (l.as === 'pinned' && l.t.owner !== me)))
+  const soon = (l: Line) => { const at = lineAt(l); return at >= 1e6 || (at - now <= 60 && now - at <= 120) }
+  return lines.find((l) => mine(l) && soon(l)) || lines[0]
+}
+/** (Dec 21) why the first one is first, in a few plain words — the AI's own when it picked it */
+function whyFirst(s: Store, l: Line, ai?: string): string {
+  if (ai) return ai
+  if (urgentLine(l)) return 'First because you made it urgent.'
+  if (l.k === 'task' && l.as === 'pinned') return 'First because it’s on everyone’s Today.'
+  if (l.k === 'plate' && l.x.kind === 'crew') return 'First because the crews need it for tomorrow.'
+  const at = lineAt(l)
+  if (at < 1e6) return `First because it’s set for ${timeLabel(at)}.`
+  if (l.k === 'plate' && [l.x.t, ...(l.x.ts || [])].some((t) => !!t && t.picked === TODAY)) return 'First because you put it on today.'
+  const late = daysLate(l)
+  const lateWords = late === 1 ? 'a day late' : `${late} days late`
+  const job = projectKeyOf(l)
+  const today = workingOn(s, TODAY).find((c) => c.jobId === job)
+  const next = today ? undefined : workingOn(s, nextWorkDay(TODAY)).find((c) => c.jobId === job)
+  const c = today || next
+  const crew = c ? `${PEOPLE[c.crew as PersonKey]?.short ? `${PEOPLE[c.crew as PersonKey].short}’s crew` : 'the crew'} is there ${today ? 'today' : nextWorkDay(TODAY) === TOMORROW ? 'tomorrow' : dayLongFull(nextWorkDay(TODAY)).split(',')[0]}` : ''
+  if (late && crew) return `First because it’s ${lateWords}, and ${crew}.`
+  if (crew) return `First because ${crew}.`
+  if (late) return `First because it’s ${lateWords}.`
+  if (l.k === 'plate' && (l.x.kind === 'daily' || l.x.kind === 'dailies')) return 'First because it’s due by 5 PM.'
+  return 'First because it’s due today.'
 }
 /** (Dec 16) the lines of a one-list, in a box: every line the same (its words, where · when, whose circle, its button) */
 function OneList({ lines, me, showOwner }: { lines: Line[]; me: PersonKey; showOwner?: boolean }) {
