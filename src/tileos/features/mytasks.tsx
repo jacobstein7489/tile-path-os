@@ -604,15 +604,15 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
           onClick={onClick ? (e) => { if ((e.currentTarget as HTMLElement).contains(e.target as Node)) onClick() } : undefined}
           onKeyDown={onClick ? (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onClick() } : undefined}
           data-todo data-todo-id={rowId} data-today-next
-          className={cn('relative rounded-[1.375rem] bg-pure p-5 shadow-[0_1px_2px_rgba(31,30,27,.05),0_12px_28px_rgba(31,30,27,.07)] max-sm:p-4', onClick && 'cursor-pointer', leaving && 'row-out')}>
+          className={cn('relative rounded-[1.25rem] bg-pure p-4 shadow-[0_1px_2px_rgba(31,30,27,.05),0_8px_20px_rgba(31,30,27,.06)]', onClick && 'cursor-pointer', leaving && 'row-out')}>
           <div className="flex items-center justify-between gap-3">
             <span className="text-[0.875rem] font-semibold text-forest-700">Next</span>
             <span className={cn('text-[0.875rem] font-semibold tnum', whenTone === 'bad' ? 'text-bad-600' : 'text-muted')} data-todo-when>{hw}</span>
           </div>
-          {where && !company && <div className="mt-2 text-[0.9375rem] text-muted" data-row-where-words>{where}</div>}
-          <h2 className={cn('font-display text-[1.375rem] font-semibold leading-snug tracking-[-0.01em]', where && !company ? 'mt-0.5' : 'mt-2', red ? 'text-bad-600' : 'text-ink')} data-row-title>{title}</h2>
-          {hero.why && <p className="mt-2 text-[0.9375rem] leading-snug text-muted" data-today-why>{hero.why}</p>}
-          {action && <div onClick={stop} className="mt-4 flex [&>*]:w-full [&>*]:max-w-none [&_button]:max-w-none [&_button]:h-12 [&_button]:w-full [&_button]:rounded-[0.875rem] [&_button]:border-0 [&_button]:bg-forest-700 [&_button]:text-[1rem] [&_button]:font-semibold [&_button]:text-white [&_button:hover]:bg-forest-800 [&_svg]:hidden" data-todo-next data-today-next-act>{action}</div>}
+          {where && !company && <div className="mt-1.5 text-[0.9375rem] text-ink-2" data-row-where-words>{where}</div>}
+          <h2 className={cn('text-[1.0625rem] font-semibold leading-snug', where && !company ? 'mt-0.5' : 'mt-1.5', red ? 'text-bad-600' : 'text-ink')} data-row-title>{title}</h2>
+          {hero.why && <p className="mt-1 text-[0.875rem] leading-snug text-muted" data-today-why>{hero.why}</p>}
+          {action && <div onClick={stop} className="mt-3 flex [&>*]:w-full [&>*]:max-w-none [&_button]:max-w-none [&_button]:h-11 [&_button]:w-full [&_button]:rounded-[0.75rem] [&_button]:border-0 [&_button]:bg-forest-700 [&_button]:text-[0.9375rem] [&_button]:font-semibold [&_button]:text-white [&_button:hover]:bg-forest-800 [&_svg]:hidden" data-todo-next data-today-next-act>{action}</div>}
         </div>
       )
     }
@@ -630,16 +630,16 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         data-todo
         data-todo-id={rowId}
         data-one-row
-        className={cn('group/row relative grid min-h-[3.25rem] grid-cols-[5.75rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 transition-colors focus-visible:outline-none sm:grid-cols-[9rem_minmax(0,1fr)_5.5rem_7.25rem] max-sm:px-3.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid min-h-[3.25rem] grid-cols-[5.75rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 transition-colors focus-visible:outline-none sm:grid-cols-[9rem_minmax(0,32rem)_4rem_7.25rem] sm:justify-start sm:gap-x-4 max-sm:px-3.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />
-        <span className="min-w-0 break-words text-[0.875rem] leading-tight text-muted" data-row-where-words>{whereText}</span>
+        <span className="min-w-0 break-words text-[0.9375rem] leading-tight text-ink-2" data-row-where-words>{whereText}</span>
         <div className={cn('relative min-w-0', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
           {/* one line: its words, whole — what doesn't fit goes to a second line nobody sees */}
-          <div className={cn('flex h-[1.35rem] flex-wrap items-baseline gap-x-2 overflow-hidden text-[0.9375rem] leading-[1.35rem] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')} data-row-line data-row-sub>
+          <div className={cn('flex h-[1.35rem] flex-wrap items-baseline gap-x-2 overflow-hidden text-[0.9375rem] leading-[1.35rem]', done ? 'text-muted' : 'text-ink')} data-row-line data-row-sub>
             {/* a problem: its words in red (red is only for what's wrong or late) */}
             <span className={cn('min-w-0', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold', red && 'text-bad-600')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>
             {face && <span className="inline-flex shrink-0 items-center self-center" title={others.length ? PEOPLE[others[0]]?.name : ot.name} data-row-who data-row-doer={others[0] || ''} data-row-turn-name={others.length ? undefined : ot.name}>{face}</span>}
@@ -648,7 +648,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         </div>
         <span className={cn(META, 'text-right tnum', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when>{wText}</span>
         {/* a computer: its one button, the same width on every line. A phone: in its window */}
-        {action ? <div className={cn(NEXT_CLS, 'w-[7.25rem] max-sm:hidden [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div> : <span className="max-sm:hidden" aria-hidden />}
+        {action ? <div className={cn(NEXT_CLS, 'w-[7.25rem] transition-opacity max-sm:hidden sm:opacity-0 sm:group-hover/row:opacity-100 sm:group-focus-within/row:opacity-100 [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div> : <span className="max-sm:hidden" aria-hidden />}
       </div>
     )
   }
@@ -2865,9 +2865,25 @@ function TodayParts({ parts, me, showOwner, className, dayButtons, picks: picksO
   const head = dayButtons || picksOn ? headOf(lines, me) : undefined
   const rest = head ? lines.filter((l) => l !== head) : lines
   const why = head ? whyFirst(s, head, marks.get(lineKeyOf(head))?.why) : ''
+  /* (Dec 21, Jacob: "huge… Next… I don't think this is the right way") a computer: no card — Next over its line, and
+     its window (open beside the list) says why */
+  const wide = useWide()
+  const headKey = head ? lineKeyOf(head) : ''
+  React.useLayoutEffect(() => {
+    if (!dayButtons || !headKey) return
+    const st = useFirsts.getState().map
+    if (st[headKey]?.next && st[headKey]?.why === why) return
+    useFirsts.setState({ map: { ...st, [headKey]: { n: 0, why, next: true } } })
+  }, [headKey, why, !!dayButtons]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className={className} data-today-parts data-today-one {...(dayButtons || picksOn ? { 'data-first-by': marks.size ? (byAi ? 'ai' : 'rules') : 'none' } : {})}>
-      {head && (
+      {head && wide && (
+        <>
+          <div className="px-1.5 pb-2 text-[0.875rem] font-semibold text-forest-700" data-today-next-label>Next</div>
+          <OneList lines={[head]} me={me} showOwner={showOwner} />
+        </>
+      )}
+      {head && !wide && (
         <HeroHere.Provider value={{ why }}>
           <OneLook.Provider value={true}><PartOf.Provider value="today">
             <div data-line={head.key} data-line-first data-today-head>
@@ -3922,7 +3938,7 @@ export function MyTasksPage() {
         side={docked}
       >
         {/* the one opened beside the list: marked on it */}
-        {picked1 && <style>{`[data-split-list] ${picked1}{background:var(--color-brand-50)!important}[data-split-list] ${picked1}::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--color-brand-600)}`}</style>}
+        {picked1 && <style>{`[data-split-list] ${picked1}{background:var(--color-forest-50)!important}[data-split-list] ${picked1}::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--color-forest-700)}[data-split-list] ${picked1} [data-todo-next]{opacity:1}`}</style>}
         {list}
       </SplitPage>
     )
