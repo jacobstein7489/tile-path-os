@@ -121,6 +121,7 @@ export function clearTaskWhen(id: string) {
     if (!t) return
     delete t.due
     delete t.at
+    delete t.picked
     t.dueTone = 'neutral'
     t.log.push({ date: NOW, time: clockNow(), who: meOf(s.role), text: 'No day set' })
   }, 'No day set', { sub: 'It stays on Today, under No day set, until it gets one.' })

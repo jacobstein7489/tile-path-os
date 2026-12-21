@@ -449,7 +449,7 @@ const BAND_BG: Record<WinBand['tone'], string> = {
 const BAND_TEXT: Record<WinBand['tone'], string> = { talk: 'text-brand-600', go: 'text-[#22844e]', problem: 'text-bad-600', plain: 'text-muted' }
 const BAND_ICON: Record<WinBand['tone'], string> = { talk: 'bg-brand-100 text-brand-700', go: 'bg-[#cbe8d7] text-[#1c6f42]', problem: 'bg-[#e4ded3] text-bad-600', plain: 'bg-[#e4ded3] text-ink-2' }
 
-export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions }: {
+export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions, notice }: {
   /** (Dec 7) who or where it's about, on top — else its kind and its project */
   band?: WinBand
   /** (Dec 7) a button of the place it's opened in, beside ··· (the Inbox: Archive) */
@@ -496,6 +496,8 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   problem?: React.ReactNode
   /** (Dec 9) one of the three to start with on Today: its number (1, 2, 3) and why */
   first?: { n: number; why?: string }
+  /** (Dec 21) where it stands, said once, with the one thing to do about it (Next on Today: Do it today) */
+  notice?: { text: string; action?: { label: string; onClick: () => void; attr?: string } }
   /** a ··· menu of its own (a PO's) — or, the usual: */
   more?: React.ReactNode
   /** what's in ··· — with Star it and Delete, last */
@@ -685,6 +687,12 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
             <CircleAlert className="mt-[0.1875rem] h-4 w-4 shrink-0" />
             <span className="min-w-0">{problem}</span>
           </p>
+        )}
+        {notice && !first && (
+          <div className="mt-3.5 flex items-center gap-3 rounded-[0.875rem] bg-wash py-2.5 pl-3.5 pr-2.5 sm:mt-3" data-win-notice>
+            <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug text-ink-2">{notice.text}</span>
+            {notice.action && <button type="button" onClick={notice.action.onClick} className="inline-flex h-10 shrink-0 items-center rounded-full bg-pure px-4 text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.08),0_0_0_1px_rgba(28,27,24,.06)] transition hover:shadow-[0_2px_6px_rgba(28,27,24,.12),0_0_0_1px_rgba(28,27,24,.08)] sm:h-9 sm:px-3.5 sm:text-[0.875rem]" {...(notice.action.attr ? { [notice.action.attr]: '' } : {})}>{notice.action.label}</button>}
+          </div>
         )}
         {/* (Dec 9) one of the three to start with on Today: its number, as on its line, and why (the AI's words) */}
         {first && (

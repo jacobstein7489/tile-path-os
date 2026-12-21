@@ -788,8 +788,12 @@ export const useStore = create<Store>()(
         if (t.state === 'now' && was && was < TODAY_T) { t.rolls = (t.rolls || 0) + 1; t.lateFrom ||= was }
         t.due = due
         t.dueTone = due === 'Today' ? 'warn' : 'neutral'
+        /* (Dec 21) a day picked by hand: that day it's on Today for sure, even when Today is full */
+        const iso = isoFromLabel(due)
+        if (iso) t.picked = iso
+        else delete t.picked
         ;(t.log ||= []).push({ date: NOW, who: meOf(s.role), text: `Due ${due}` })
-      }, `Due ${due}`),
+      }, isoFromLabel(due) === TODAY_T ? 'On your Today' : `Due ${due}`, isoFromLabel(due) && isoFromLabel(due)! > TODAY_T ? { sub: 'That day it’s on your Today.' } : undefined),
     noteTask: (id, text, as) =>
       get().commit((s) => {
         const t = s.tasks.find((x) => x.id === id)

@@ -93,6 +93,8 @@ export interface Task {
   goOver?: boolean
   /** urgent: on top of its person's Today, in red, until it's done */
   urgent?: boolean
+  /** (Dec 21) the day someone picked for it by hand (ISO): that day it's on Today for sure, even when Today is full */
+  picked?: string
   /** (Dec 3) what kind of thing it is — put by hand (its window, the new to-do form); none: what its words say. See
    *  features/cats */
   cat?: Cat

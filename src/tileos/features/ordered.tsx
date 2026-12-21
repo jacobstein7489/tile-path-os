@@ -5,14 +5,15 @@
  *                          whoever ordered it hears when it's on the way and when it's there
  *   bought, it's there     done */
 import * as React from 'react'
-import { Truck, UserRound, PackageCheck, Check } from 'lucide-react'
+import { Truck, UserRound, PackageCheck, Check, ChevronLeft } from 'lucide-react'
 import { useStore, newTask, addHist, meOf, NOW, clockNow } from '@/tileos/store'
 import { Button, Avatar } from '@/tileos/components/ui/core'
 import { DatePresets } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
-import { PEOPLE, type PersonKey } from '@/tileos/data/model'
+import { openWhatsAppTo } from '@/tileos/lib/share'
+import { PEOPLE, crewInfo, type PersonKey } from '@/tileos/data/model'
 import type { Task } from '@/tileos/data/work'
-import { TODAY, isoFromLabel, labelFromIso, addDays, dow } from '@/tileos/lib/today'
+import { TODAY, isoFromLabel, labelFromIso, addDays, dow, dayShort } from '@/tileos/lib/today'
 import { insidePeople } from './steps-ui'
 import { nextOf, whatOf } from './nextstep'
 
@@ -100,6 +101,85 @@ export function NotYetPanel({ t, onDone }: { t: Task; onDone: () => void }) {
       <div className="mt-3"><DatePresets value={day} onPick={setDay} presets={daysAhead(1)} /></div>
       <div className="mt-5 flex justify-end">
         <Button variant="primary" className="max-sm:h-12 max-sm:flex-1 max-sm:text-[1rem]" onClick={() => { notYet(t.id, day); onDone() }} data-not-yet-save>Save</Button>
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- (Dec 21) ordered already: when it's coming, and everyone knows ----------------
+ * Jacob: "the installer needs to know when it's coming… I should have an option ordered already, and when it's coming…
+ * so everybody can be updated". Ordered some other way (a call, the store's site): the day it comes. Then it waits for
+ * it (that day it's back on Today: Came in?), the project's history and its site manager have it, and the installer
+ * gets it on WhatsApp, in his own chat, the words ready */
+/** the project's installer: picked for it, else the crew booked on it */
+export function crewOfJob(s: Pick<ReturnType<typeof useStore.getState>, 'prep' | 'bookings'>, jobId: string): PersonKey | undefined {
+  const p = s.prep[jobId]?.installer
+  if (p && p !== 'tbd') return p as PersonKey
+  return (s.bookings.find((b) => b.jobId === jobId)?.crew as PersonKey) || undefined
+}
+/** their phone: on the team (Settings → Team, the Installers page), else the crew's own details */
+export const phoneOf = (s: Pick<ReturnType<typeof useStore.getState>, 'team'>, who: PersonKey) => s.team.find((m) => m.key === who)?.phone || crewInfo[who]?.phone
+/** "Wed, Dec 23" — today and tomorrow said as words */
+const dayWords = (iso: string) => (iso === TODAY ? 'today' : iso === addDays(TODAY, 1) ? `tomorrow, ${dayShort(iso)}` : dayShort(iso))
+/** what the installer gets: "Hi Philip. 4 Blinky: more tiles for powder room, coming Wed, Dec 23." */
+export function comingWords(t: Pick<Task, 'title' | 'jobId'>, jobName: string | undefined, who: PersonKey, iso: string): string {
+  const what = whatOf(t.title)
+  const it = jobName ? what.charAt(0).toLowerCase() + what.slice(1) : what
+  return `Hi ${PEOPLE[who]?.short || ''}. ${jobName ? `${jobName}: ` : ''}${it.replace(/[.\s]+$/, '')}, coming ${dayWords(iso)}.`.replace(/^Hi \. /, '')
+}
+/** ordered already: it waits for it, the day it comes */
+export function markComing(id: string, day: string, told?: PersonKey) {
+  const S = useStore.getState()
+  const t = S.tasks.find((x) => x.id === id)
+  if (!t) return
+  const me = meOf(S.role)
+  const from = storeOf(t) || 'The store'
+  const what = whatOf(t.title)
+  const job = S.jobs[t.jobId]
+  const toldWho = told ? PEOPLE[told]?.short || 'The installer' : ''
+  S.commit((st) => {
+    const x = st.tasks.find((y) => y.id === id)
+    if (!x) return
+    x.state = 'waiting'
+    x.waitingOn = from
+    x.followUp = day
+    x.coming = true
+    ;(x.log ||= []).push({ date: NOW, time: clockNow(), who: me, text: `Ordered · comes ${day}${told ? ` · told ${toldWho}` : ''}` })
+    if (!x.jobId) return
+    addHist(st, x.jobId, { who: me, kind: 'material', title: `Ordered · ${what}`, detail: `Comes ${onDay(day)}${told ? `. ${toldWho} was told` : ''}` })
+    /* the project's site manager hears it too */
+    const site = (job?.site as PersonKey | undefined) || (st.team.find((m) => m.role === 'site' && m.status !== 'off')?.key as PersonKey | undefined)
+    if (site && site !== me) st.notices.unshift({ id: 'no' + Date.now().toString(36), jobId: x.jobId, text: `${what} for ${job?.name || 'the project'} comes ${onDay(day)}`, when: 'Just now', kind: 'material', unread: true, for: [site] })
+  }, `Ordered. It comes ${onDay(day)}`, { tone: 'wait', sub: told ? `${toldWho} gets it on WhatsApp. That day it’s back on your Today, to check it came.` : 'That day it’s back on your Today, to check it came.' })
+}
+/** the window's Ordered already: the day it comes; the installer's message, as he gets it; Save and tell him */
+export function ComingPanel({ t, onDone, onBack }: { t: Task; onDone: () => void; onBack: () => void }) {
+  const s = useStore()
+  const job = s.jobs[t.jobId]
+  const crew = job ? crewOfJob(s, job.id) : undefined
+  const [day, setDay] = React.useState('')
+  const iso = isoFromLabel(day)
+  const words = crew && iso ? comingWords(t, job?.name, crew, iso) : ''
+  const save = () => {
+    if (!iso) return
+    markComing(t.id, day, crew)
+    if (crew) openWhatsAppTo(phoneOf(s, crew), words)
+    onDone()
+  }
+  return (
+    <div data-coming-panel>
+      <div className="text-[0.9375rem] font-semibold text-ink">When is it coming?</div>
+      <div className="mb-3 mt-0.5 text-[0.8125rem] text-muted">That day it’s back on your Today, to check it came.</div>
+      <DatePresets value={day} onPick={setDay} presets={daysAhead()} />
+      {crew && iso && (
+        <div className="mt-4 rounded-xl bg-wash px-3.5 py-3" data-coming-tell={crew}>
+          <div className="text-[0.8125rem] font-medium text-muted">{PEOPLE[crew]?.short || 'The installer'} gets this on WhatsApp</div>
+          <p className="mt-1 text-[0.9375rem] leading-snug text-ink" data-coming-words>{words}</p>
+        </div>
+      )}
+      <div className="mt-5 flex items-center gap-3">
+        <Button variant="ghost" icon={<ChevronLeft />} onClick={onBack} data-coming-back>Back</Button>
+        <Button className="ml-auto max-sm:h-12 max-sm:flex-1 max-sm:text-[1rem]" variant="primary" disabled={!iso} onClick={save} data-coming-save>{crew ? `Save and tell ${PEOPLE[crew]?.short || 'the installer'}` : 'Save'}</Button>
       </div>
     </div>
   )

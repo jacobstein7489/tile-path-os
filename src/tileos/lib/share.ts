@@ -7,6 +7,16 @@ export const waLink = (text: string) => `https://wa.me/?text=${encodeURIComponen
 export function openWhatsApp(text: string) {
   try { window.open(waLink(text), '_blank', 'noopener,noreferrer') } catch { /* a blocked window: Copy is there */ }
 }
+/** (Dec 21) the person's own chat, the message ready (WhatsApp's own link). A US number without its 1 gets it. No
+ *  number: WhatsApp asks which chat */
+export const waLinkTo = (phone: string | undefined, text: string) => {
+  const d = (phone || '').replace(/\D/g, '')
+  const n = d.length === 10 ? '1' + d : d
+  return n.length >= 11 ? `https://wa.me/${n}?text=${encodeURIComponent(text)}` : waLink(text)
+}
+export function openWhatsAppTo(phone: string | undefined, text: string) {
+  try { window.open(waLinkTo(phone, text), '_blank', 'noopener,noreferrer') } catch { /* a blocked window */ }
+}
 export async function copyText(text: string) {
   try { await navigator.clipboard.writeText(text); toast('Copied. Paste it where you need it') } catch { toast('Couldn’t copy. Select it and copy') }
 }

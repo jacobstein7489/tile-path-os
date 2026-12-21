@@ -69,7 +69,7 @@ import { touchNext } from './touchnext'
 import { nextOf, doneWord, isCall, isOrder, afterOf } from './nextstep'
 import { catOf, catOfWords, setTaskCat, setTaskUrgent, CAT_ORDER, CAT_LABEL, CAT_ONE, CAT_HINT, CAT_PICK, type Cat } from './cats'
 import { isIgnored, stepIgnore, reviewedToday } from './ignore'
-import { OrderedPanel, NotYetPanel, cameIn } from './ordered'
+import { OrderedPanel, NotYetPanel, cameIn, ComingPanel } from './ordered'
 import { useFirsts, type FirstMark } from './firsts'
 import { autoWho } from './autowho'
 import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '@/tileos/components/ui/sort'
@@ -208,23 +208,10 @@ export const crewWhen = (day: string) => (day === TODAY_ISO ? 'today' : day === 
 
 export function dailyDue(s: Store, role: Role): DailyItem[] {
   if (role !== 'site' || (s.rules.autoOff || []).includes('daily-update')) return []
-  const working = (iso: string) => workingOn(s, iso)
   const sent = (jobId: string, iso: string) => (s.diary[jobId] || []).some((d) => d.date === md(iso) || (iso === TODAY_ISO && d.date === NOW))
-  /* (Dec 7) every work day that was missed stays, in red, until its own update is sent (late, for that day) — the last
-     week's work days; a job that never had an update, only its last work day's (nothing piles up from before) */
-  const days: string[] = []
-  for (let d = addDays(TODAY_ISO, -1); days.length < 5; d = addDays(d, -1)) if (![0, 6].includes(new Date(d + 'T12:00:00').getDay())) days.push(d)
-  const firstOf = (jobId: string) => (s.diary[jobId] || []).map((e) => isoFromLabel(e.date)).filter((x): x is string => !!x).sort()[0]
-  const late: DailyItem[] = []
-  days.forEach((day, i) => working(day).forEach((b) => {
-    if (b.start > day || sent(b.jobId, day)) return
-    const first = firstOf(b.jobId)
-    if (i > 0 && (!first || day <= first)) return
-    late.push({ kind: 'daily', jobId: b.jobId, crew: b.crew as PersonKey, workers: b.workers, missed: day })
-  }))
-  late.sort((a, b) => (a.missed || '').localeCompare(b.missed || ''))
-  const today = working(TODAY_ISO).filter((b) => !sent(b.jobId, TODAY_ISO)).map((b) => ({ kind: 'daily' as const, jobId: b.jobId, crew: b.crew as PersonKey, workers: b.workers }))
-  return [...late, ...today]
+  /* (Dec 21, Jacob: "If I didn't send, I didn't send. Next.") Only today's. A day that went by without its update is
+     over: it isn't on anyone's Today, late or not (it can still be sent for that day from the update's Day) */
+  return workingOn(s, TODAY_ISO).filter((b) => !sent(b.jobId, TODAY_ISO)).map((b) => ({ kind: 'daily' as const, jobId: b.jobId, crew: b.crew as PersonKey, workers: b.workers }))
 }
 /* a project named in what was typed or said (its own small module: the papers dropped on Set up projects use it too) */
 export { projectIn }
@@ -1762,6 +1749,8 @@ function tierOf(l: Line, crewJobs: Set<string>): number {
   /* the day's updates: due by the end of the day — never ahead of what holds a crew up */
   if (l.k === 'plate' && (l.x.kind === 'daily' || l.x.kind === 'dailies')) return red ? 4 : 5
   if (lineAt(l) < 1e6) return 2
+  /* (Dec 21) today picked for it by hand (When → Today, Do it today, Later → a day that's come): on Today for sure */
+  if (l.k === 'plate' && [l.x.t, ...(l.x.ts || [])].some((t) => !!t && t.state === 'now' && t.picked === TODAY)) return 2
   const today = l.k === 'plate' && l.x.b === 'today'
   if ((red || today) && crewJobs.has(projectKeyOf(l))) return 3
   if (red) return 4
@@ -1793,7 +1782,7 @@ const partsRaw = perData((s: Store, role: Role, person: PersonKey | null, view: 
   /* (Dec 16) Later: what's next after Today (in its order), then tomorrow, then day by day after it */
   if (view === 'coming') {
     const next = upNextOf(s, role, person, job)
-    return [...(next.length ? [{ key: 'next', label: 'Up next', tone: 'info', lines: next } as Part] : []), ...partsRaw(s, role, person, 'tomorrow', job), ...partsRaw(s, role, person, 'later', job)]
+    return [...(next.length ? [{ key: 'next', label: 'Next on Today', tone: 'info', lines: next } as Part] : []), ...partsRaw(s, role, person, 'tomorrow', job), ...partsRaw(s, role, person, 'later', job)]
   }
   /* (Dec 16) Today: one list, the most pressing first, up to TODAY_MAX */
   if (view === 'today') {
@@ -2995,6 +2984,8 @@ function PartBlock({ p, me, showOwner, lateLink = true, byProject }: { p: Part; 
           <BandCount n={p.lines.length} sub />
         </div>
       )}
+      {/* (Dec 21) what didn't fit on Today: says when it comes */}
+      {p.key === 'next' && <p className="px-5 pb-1 pt-2 text-[0.875rem] leading-snug text-muted max-sm:px-4" data-next-says>Today is full. Each one moves onto Today when you finish one there.</p>}
       {/* (Dec 16) Later's Up next: Today's own list, carried on — the same lines, in its order */}
       {p.key === 'next' || p.key === 'onsite' ? <OneRows lines={p.lines} me={me} showOwner={showOwner} /> : <Lines lines={p.lines} me={me} day={p.day} showOwner={showOwner} on={p.on} byProject={byProject} />}
     </section>
@@ -4248,7 +4239,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   /* (Dec 9) one of the three to start with on Today: it says so on top, and why */
   const firstMark = useFirsts((x) => x.map[id])
   /* a change from ··· opens in place of the task, with Back to it */
-  const [panel, setPanel] = React.useState<null | 'share' | 'answer' | 'wait' | 'history' | 'who' | 'watch'>(cal ? 'wait' : null)
+  const [panel, setPanel] = React.useState<null | 'share' | 'answer' | 'wait' | 'history' | 'who' | 'watch' | 'ordered'>(cal ? 'wait' : null)
   /* (Dec 1) the month, for what: waiting on someone, told someone (check they did it), asked, being fixed, not yet */
   const [calFor, setCalFor] = React.useState<CalFor>(cal || 'wait')
   const [laterOpen, setLaterOpen] = React.useState(false)
@@ -4389,6 +4380,9 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const tomorrowTile = t.state === 'now' && !isRequest(t) && !touch.length && (!due0 || due0 <= TODAY)
     ? <BackMenu key="later" label="Back on your Today" open={laterOpen} onOpenChange={setLaterOpen} trigger={<T icon={<Clock3 />} menu data-task-tomorrow data-task-later>Later</T>} hours={(n) => { backIn(t.id, n); s.close() }} onPick={(iso) => { s.setTaskDue(t.id, pickedLabel(iso)); s.close() }} onCalendar={() => openCal('move')} /> : null
   const orderWin = t.state === 'now' && t.act === 'order' && handMade(t) && !touch.length && canOrder(s.role)
+  /* (Dec 21) yours and due, but Today is full: next on Today. It says when it comes on, and Do it today puts it there */
+  const nextAt = !theirs && t.state === 'now' && !touch.length ? upNextOf(s, s.role, null, 'all').findIndex((l) => l.k === 'plate' && [l.x.t?.id, ...(l.x.ts || []).map((y) => y.id)].includes(t.id)) : -1
+  const notice = nextAt >= 0 && !panel ? { text: `Today is full. This comes on when you finish ${nextAt === 0 ? 'one' : nextAt + 1} of today’s.`, action: { label: 'Do it today', onClick: () => { s.setTaskDue(t.id, 'Today'); s.close() }, attr: 'data-task-do-today' } } : undefined
   const mainTile = hasAction ? (
     <T main icon={<ArrowRight />} onClick={() => runTaskAction(t)} data-task-action>{t.action!.label}</T>
   ) : isRequest(t) && t.owner === meOf(s.role) ? <TripButtons t={t} size="tile" onDone={() => s.close()} />
@@ -4442,7 +4436,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       ) : t.state !== 'now' ? (
         <T icon={<RotateCcw />} onClick={() => s.reopenTask(t.id)} data-back-on-list>Back on my list</T>
       ) : orderWin ? (
-        <T icon={<Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done>Done</T>
+        /* (Dec 21) ordered some other way: when it's coming (the installer is told) */
+        <T icon={<PackageCheck />} onClick={() => setPanel('ordered')} data-task-ordered>Ordered already</T>
       ) : null}
       {tomorrowTile}
     </>
@@ -4480,6 +4475,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       stateLabel={gcw ? (toldGc(t) ? 'Remind the GC' : 'Tell the GC') : undefined}
       problem={gcw ? (gcProblem(t) ? <span data-gc-flag>{gcProblem(t)}</span> : undefined) : t.blocks && t.state !== 'done' ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : undefined}
       first={t.state !== 'done' ? firstMark : undefined}
+      notice={notice}
       moreItems={items}
       /* (Dec 3) urgent — the one way to put it on top of Today (in bold); its kind over its name, tapped to move it */
       urgent={t.state !== 'done' && canMove && t.urgent ? { on: !!t.urgent, toggle: () => setTaskUrgent(t.id, !t.urgent) } : undefined}
@@ -4528,6 +4524,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
           s.close()
         }} />
     </div>
+  ) : panel === 'ordered' ? (
+    <div className={PANEL}><ComingPanel t={t} onDone={() => s.close()} onBack={() => setPanel(null)} /></div>
   ) : panel === 'history' ? (
     <div className={PANEL}><TaskHistory t={t} me={me} /></div>
   ) : panel === 'who' ? (
@@ -4824,7 +4822,9 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
     const fors = Array.from(new Set(owners.flatMap((p) => { const r = s.team.find((m) => m.key === p)?.role; return r ? [r] : ROLE_OF[p] || ['owner'] }))) as Role[]
     /* given to someone else: you follow it — you hear when it's done */
     /* (Dec 3) urgent is urgent — not a problem (it used to come out red, as a problem); a problem is a kind, picked */
-    s.addTask({ jobId: job, title: clean, type: guessType(title), owner, also: shared ? owners.slice(1) : undefined, due: repeat ? 'Today' : due, ...(!repeat && time ? { at: time } : {}), for: fors, state: 'now', tone: catPicked === 'problem' ? 'bad' : 'info', urgent: urgent || undefined, ...(catPicked ? { cat: catPicked } : {}), repeat: repeat || undefined, repeatAt: repeat ? at : undefined, where: repeat ? `${REPEAT_LABEL[repeat]} at ${at}` : msg ? 'From a message' : undefined, detail: msg ? `From ${PEOPLE[msg.who]?.name || 'someone'} in the project messages, ${msg.date} ${msg.time}: “${msg.text}”` : undefined, followers: (() => { const f = Array.from(new Set([...(!owners.includes(me) ? [me] : []), ...watchers])).filter((p) => !owners.includes(p)); return f.length ? f : undefined })() })
+    s.addTask({ jobId: job, title: clean, type: guessType(title), owner, also: shared ? owners.slice(1) : undefined, due: repeat ? 'Today' : due, ...(!repeat && time ? { at: time } : {}),
+      /* (Dec 21) the day it's made for: that day it's on Today for sure, even when Today is full */
+      ...(!repeat && isoFromLabel(due) ? { picked: isoFromLabel(due) } : {}), for: fors, state: 'now', tone: catPicked === 'problem' ? 'bad' : 'info', urgent: urgent || undefined, ...(catPicked ? { cat: catPicked } : {}), repeat: repeat || undefined, repeatAt: repeat ? at : undefined, where: repeat ? `${REPEAT_LABEL[repeat]} at ${at}` : msg ? 'From a message' : undefined, detail: msg ? `From ${PEOPLE[msg.who]?.name || 'someone'} in the project messages, ${msg.date} ${msg.time}: “${msg.text}”` : undefined, followers: (() => { const f = Array.from(new Set([...(!owners.includes(me) ? [me] : []), ...watchers])).filter((p) => !owners.includes(p)); return f.length ? f : undefined })() })
     if (msg && jobId) markMessageTask(jobId, msg.id)
     /* its pictures go on it once they're kept (the new to-do is the first on the list) */
     const nid = useStore.getState().tasks[0]?.id
