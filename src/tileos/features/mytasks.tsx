@@ -4,7 +4,7 @@
  * Mine / Everyone switches between your list and the whole team's. */
 import * as React from 'react'
 import { create } from 'zustand'
-import { Flame, Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, Star, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
+import { Flame, Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, Star, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MessageCircle, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
 import { Button, Avatar, TextInput, TextArea, Field, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
@@ -34,6 +34,7 @@ import { StepButton } from './steps-ui'
 import { todoOf, remindStep } from './stepwin'
 import { TODAY, TOMORROW, dayShort, dayLongFull, isoFromLabel, labelFromIso, addDays, md, workday, dow, daysBetween, pickedLabel } from '@/tileos/lib/today'
 import { REAL, awayFromMe, PUBLISHED } from '@/tileos/lib/save'
+import { openWhatsAppTo } from '@/tileos/lib/share'
 import { crewMailPeople, crewMailWords, crewMailTo, supplierNamed } from './mailout'
 import { checkIns, checkInDays, reportOn, handledOf, workdaysBetween, type CheckItem } from './teamreport'
 import { SuggestInput } from '@/tileos/components/ui/suggest'
@@ -1020,7 +1021,7 @@ function TodosRow({ x, showOwner, overdue }: { x: PlateItem; showOwner?: boolean
       /* one thing — a checklist: how many first, then what they are, lighter, so you read them right here (and how many
          are done, once some are) */
       /* (Dec 8) one short line like every other — "3 to-dos"; what they are when you point at it, and in its window */
-      title={x.house ? `${items.length} to-dos` : <span data-todos-words title={items.join(' · ')}><span className="text-ink" data-todos-count>{items.length} {items.length === 1 ? 'to-do' : 'to-dos'}</span>{done > 0 && <span className="text-faint"> · {done} done</span>}</span>}
+      title={x.house ? `${items.length} ${ts.every((t) => catOf(t) === 'see') ? 'to check' : 'to-dos'}` : <span data-todos-words title={items.join(' · ')}><span className="text-ink" data-todos-count>{items.length} {items.length === 1 ? 'to-do' : 'to-dos'}</span>{done > 0 && <span className="text-faint"> · {done} done</span>}</span>}
       detail={ts.map((t) => t.title).join(' · ')}
       owner={who}
       project={job?.name || 'Company'}
@@ -1030,6 +1031,99 @@ function TodosRow({ x, showOwner, overdue }: { x: PlateItem; showOwner?: boolean
       whenTone={late ? 'bad' : 'quiet'}
       action={<Button size="sm" className={TBTN} onClick={open} data-todos-open>Open list</Button>}
       remind={{ what: `${ts.map((t) => t.title.replace(/\.$/, '')).join(' · ')}${job ? ` · ${job.name}` : ''}`, open: { t: 'todos', jobId: job?.id, who }, jobId: job?.id }}
+    />
+  )
+}
+
+/** (Dec 21, Jacob: "these two things, the stall bench, should be combined") two to-dos that are the same work become
+ *  one: one line in their own words (the AI writes it when it's on; else both, the words they share once), both their
+ *  details and notes, the earlier day. Undo puts them back */
+export async function putTogether(keepId: string, otherId: string) {
+  const s0 = useStore.getState()
+  const a = s0.tasks.find((x) => x.id === keepId)
+  const b = s0.tasks.find((x) => x.id === otherId)
+  if (!a || !b) return
+  /* "Stall bench master" + "Stall bench guest bathroom" → "Stall bench master & guest bathroom" */
+  const wa = a.title.trim().replace(/\.$/, '').split(/\s+/)
+  const wb = b.title.trim().replace(/\.$/, '').split(/\s+/)
+  let n = 0
+  while (n < wa.length && n < wb.length && wa[n].toLowerCase() === wb[n].toLowerCase()) n++
+  let title = n > 0 && n < wb.length ? `${wa.join(' ')} & ${wb.slice(n).join(' ')}` : `${wa.join(' ')} & ${wb.join(' ').charAt(0).toLowerCase()}${wb.join(' ').slice(1)}`
+  const ai = (REAL as any).ai as undefined | ((p: string, pages: Blob[], signal?: AbortSignal, o?: { fast?: boolean }) => Promise<string>)
+  if (ai) {
+    try {
+      const r = await ai(`Two to-dos of a tile installation company are really the same work. Write them as one to-do: one short line, in their own words, at most 60 letters. Answer with the line only.\n1. ${a.title}\n2. ${b.title}`, [], undefined, { fast: true })
+      const line = String(r || '').split('\n')[0].trim().replace(/^["“']|["”'.]$/g, '').trim()
+      if (line && line.length <= 80) title = line
+    } catch { /* both their words */ }
+  }
+  useStore.getState().commit((s) => {
+    const x = s.tasks.find((y) => y.id === keepId)
+    const y = s.tasks.find((z) => z.id === otherId)
+    if (!x || !y) return
+    const was = y.title
+    x.title = title
+    delete x.short
+    delete x.aiv
+    if (x.ai) delete x.ai.same
+    const bits = Array.from(new Set([x.detail, y.detail].filter((d): d is string => !!d)))
+    if (bits.length) x.detail = bits.join(' · ')
+    const dayOf = (t: Task) => isoFromLabel(t.due) || '9999'
+    if (dayOf(y) < dayOf(x)) x.due = y.due
+    if (y.urgent) x.urgent = true
+    if (y.followers?.length) x.followers = Array.from(new Set([...(x.followers || []), ...y.followers]))
+    if (y.media?.length) x.media = [...(x.media || []), ...y.media]
+    ;(x.log ||= []).push(...(y.log || []).filter((l) => isNote(l)), { date: NOW, time: clockNow(), who: meOf(s.role), text: `Put together with “${was}”` })
+    s.tasks = s.tasks.filter((z) => z.id !== otherId)
+  }, 'Put together', { sub: title })
+}
+/** (Dec 21) what's on one line for one person: "2 to ask", "2 to check on" (someone else is doing them) */
+export const asksWords = (ts: Task[]) => { const k = ts.map((t) => catOf(t)); return `${ts.length} ${k.every((c) => c === 'follow') ? 'to check on' : k.every((c) => c !== 'follow') ? 'to ask' : 'to go over'}` }
+/** (Dec 21) who a line of things to ask is for, short: "Philip", "Designer", "Baron Builders" */
+export function talkName(s: Store, w: TalkTo): string {
+  const n = talkWho(s, w).name.replace(/^the\s+/i, '')
+  return w.kind === 'person' ? PEOPLE[w.key]?.short || n : n.charAt(0).toUpperCase() + n.slice(1)
+}
+/** the one message: "Hi Donna, about 4 Blinky:" and each thing to ask, numbered (one thing: on the same line) */
+export function asksMessage(s: Store, ts: Task[], w?: TalkTo): string {
+  /* "Hi Philip", "Hi Donna" — a company or a role: just "Hi" */
+  const name = w ? talkName(s, w) : ''
+  const greet = !w ? '' : w.kind === 'person' ? PEOPLE[w.key]?.short || '' : w.kind === 'name' && !/^the\s/i.test(w.name) && !s.suppliers.some((x) => x.name.toLowerCase() === w.name.toLowerCase()) ? w.name.split(' ')[0] : w.kind === 'client' && !/^the client$/i.test(name) ? name.split(' ')[0] : ''
+  const jobs = Array.from(new Set(ts.map((t) => t.jobId).filter((j) => !!s.jobs[j])))
+  const one = jobs.length <= 1
+  const job = one ? s.jobs[jobs[0]] : undefined
+  const items = ts.map((t) => {
+    const x = (t.ai?.say || cleanTitle(t.title, s.jobs[t.jobId])).trim().replace(/\s+/g, ' ')
+    return one || !s.jobs[t.jobId] ? x : `${s.jobs[t.jobId].name}: ${x}`
+  })
+  const hi = greet ? `Hi ${greet}` : 'Hi'
+  const about = job ? `, about ${job.name}:` : ','
+  return items.length === 1 ? `${hi}${about} ${items[0]}` : `${hi}${about}\n${items.map((x, i) => `${i + 1}. ${x}`).join('\n')}`
+}
+
+/** (Dec 21, Jacob: "a question for the designer… just a quick phone call or a message") what to ask one person, one
+ *  line: who, how many — tap it: them all, one message with all of it */
+function AsksRow({ x, overdue }: { x: PlateItem; overdue?: boolean }) {
+  const s = useStore()
+  const ts = x.ts || []
+  const who = (x.who || ts[0]?.owner) as PersonKey
+  const p = ts[0] ? taskPlace(s, ts[0], who) : undefined
+  const name = p?.talk ? talkName(s, p.talk) : 'Someone'
+  const open = () => s.open({ t: 'asks', who, ids: ts.map((t) => t.id) })
+  const late = overdue ? lateBy(x.iso) : ''
+  return (
+    <TodoRow
+      kind="Ask"
+      icon={<MessageCircle />}
+      onClick={open}
+      title={asksWords(ts)}
+      detail={ts.map((t) => t.title).join(' · ')}
+      owner={who}
+      project={name}
+      when={late || (x.b === 'today' ? undefined : x.iso ? md(x.iso) : 'Anytime')}
+      whenTone={late ? 'bad' : 'quiet'}
+      action={<Button size="sm" className={TBTN} onClick={open} data-asks-open>Open</Button>}
+      rowId={x.key}
     />
   )
 }
@@ -1186,7 +1280,8 @@ function CrewRow() {
       icon={<HardHat />}
       when={missedIt ? 'Not sent' : hourLabel(at)}
       whenTone={missedIt ? 'bad' : 'strong'}
-      title={`Send ${whose} crew list`}
+      /* (Dec 21) short enough for a phone's line: tomorrow's is just "the crew list" (its time says when) */
+      title={whose === 'tomorrow’s' ? 'Send the crew list' : `Send ${whose} crew list`}
       detail={`${n} ${n === 1 ? 'project' : 'projects'}. How many people on each`}
       project={n ? projectsWord(s, crewsOn(s, day).map((c) => c.jobId)) : 'Company'}
       action={<Button size="sm" className={TBTN} onClick={go} data-crew-row>Send</Button>}
@@ -1308,7 +1403,7 @@ const teamPlateNow = (() => {
 })()
 
 /** a note someone wrote — not a line the app wrote when something happened (Created, Reminded, Moved, Done…) */
-const APP_DID = /^(\d+ (more )?touch-ups? logged|My part’s done|Still waiting|No answer|Being fixed · |Not yet · |Waiting · |Asked · |Followed up · |Reached out · |Followed up|Created|Marked done$|Ordered\b|Bought\b|Reminded |Told |Needed by |No date it’s needed by|Moved to |Checked in with |Done\b|Reopened|Back to needs action|Back on |Handed (from|to) |Waiting on |Not here yet|Pinned to|Unpinned from|Repeats|Set up to repeat|Due |Emailed to |Sent (to|back to) |Asked for |Brought in from|Accepted|Logged as a problem|Set aside|Taken over|Took it over|Followed up$|Shared with|Gave the touch-ups to |Crew list: |Now for |Time: |No set time$)|(follows it( now)?|stopped following|is watching it( now)?|stopped watching| can do it too| taken off it)$/
+const APP_DID = /^(Put together with |\d+ (more )?touch-ups? logged|My part’s done|Still waiting|No answer|Being fixed · |Not yet · |Waiting · |Asked · |Followed up · |Reached out · |Followed up|Created|Marked done$|Ordered\b|Bought\b|Reminded |Told |Needed by |No date it’s needed by|Moved to |Checked in with |Done\b|Reopened|Back to needs action|Back on |Handed (from|to) |Waiting on |Not here yet|Pinned to|Unpinned from|Repeats|Set up to repeat|Due |Emailed to |Sent (to|back to) |Asked for |Brought in from|Accepted|Logged as a problem|Set aside|Taken over|Took it over|Followed up$|Shared with|Gave the touch-ups to |Crew list: |Now for |Time: |No set time$)|(follows it( now)?|stopped following|is watching it( now)?|stopped watching| can do it too| taken off it)$/
 export const isNote = (l: { who: string; text: string; note?: boolean }) => !!l.note || (l.who !== 'system' && !APP_DID.test(l.text))
 
 /** the billing person's week: last week's progress, ready to bill (it works like installer pay) */
@@ -1384,7 +1479,7 @@ export function staleFollowUp(s: Pick<Store, 'estimates'>, t: Task) {
 const followDue = (t: Task) => t.state === 'waiting' && (isoFromLabel(t.followUp) || '9') <= TODAY
 
 /* ================= what's on someone's plate: one list, used for the page and the sidebar count ================= */
-export type PlateItem = { /** (Dec 21) the to-dos done at one house, one line: go once, do them all */ house?: boolean; key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review'; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number }; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean; /** (Dec 9) an every-day line someone marked urgent for today: on top, in bold */ hot?: boolean }
+export type PlateItem = { /** (Dec 21) the to-dos done at one house, one line: go once, do them all */ house?: boolean; key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review' | 'asks'; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number }; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean; /** (Dec 9) an every-day line someone marked urgent for today: on top, in bold */ hot?: boolean }
 const AHEAD = 21
 /** everything that's mine: tasks, the daily updates I send, the pay week, my meetings, checklist steps that are my turn */
 export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateItem[] {
@@ -1494,6 +1589,7 @@ export function collapse(items: PlateItem[], /** a step that stays its own line 
   const trips = new Map<string, PlateItem[]>()
   const steps = new Map<string, PlateItem[]>()
   const houses = new Map<string, PlateItem[]>()
+  const asks = new Map<string, PlateItem[]>()
   const add = (m: Map<string, PlateItem[]>, k: string, x: PlateItem) => m.set(k, [...(m.get(k) || []), x])
   /* (Dec 21) done at the house itself: a touch-up, a height to check, the tile to count */
   const st0 = useStore.getState()
@@ -1513,6 +1609,13 @@ export function collapse(items: PlateItem[], /** a step that stays its own line 
     /* (Dec 21, Jacob: "things that I just need to go down to the job and get done… check the height here and check if
        we have enough tile here") what's done at one house, the same person's: one line — go once, do them all */
     if (x.kind === 'task' && x.t && x.t.state === 'now' && !x.t.urgent && !x.t.goOver && !x.t.everyone && atHouse(x)) return add(houses, `${x.who || x.t.owner}|${x.t.jobId}|${isNow(x.b) ? 'now' : x.b}`, x)
+    /* (Dec 21, Jacob: "a question for the designer… just a quick phone call or a message") what to ask or check on with
+       one person, the same person's: one line — one call, or one message with all of it. A role ("the designer"): one
+       project's (two projects can have two designers) */
+    if (x.kind === 'task' && x.t && x.t.state === 'now' && !x.t.urgent && !x.t.everyone && !isGcWait(x.t)) {
+      const p = taskPlace(st0, x.t, (x.who || x.t.owner) as PersonKey)
+      if (p.part === 'talk' && p.talk && !(p.talk.kind === 'name' && /^someone$/i.test(p.talk.name))) return add(asks, `${x.who || x.t.owner}|${p.key}${p.talk.kind === 'name' && /^the\s/i.test(p.talk.name) ? `|${x.t.jobId}` : ''}|${isNow(x.b) ? 'now' : x.b}`, x)
+    }
     /* plain to-dos: each its own line — the project's band keeps them together, and every to-do opens the same window
        (who, when, status, who's watching, notes); folded into one "5 to-dos" line they opened a different one */
     out.push(x)
@@ -1537,6 +1640,11 @@ export function collapse(items: PlateItem[], /** a step that stays its own line 
     if (xs.length < 2) return out.push(...xs)
     const f = first(xs)
     out.push({ key: 'house:' + k, b: f.b, iso: f.iso, time: null, kind: 'todos', who: f.who, ts: xs.map((x) => x.t!), house: true })
+  })
+  asks.forEach((xs, k) => {
+    if (xs.length < 2) return out.push(...xs)
+    const f = first(xs)
+    out.push({ key: 'asks:' + k, b: f.b, iso: f.iso, time: null, kind: 'asks', who: f.who, ts: xs.map((x) => x.t!) })
   })
   return sortPlate(out)
 }
@@ -1787,7 +1895,10 @@ export function splitDay(s: Store, lines: Line[], max = TODAY_MAX): { today: Lin
   ranked.sort((a, b) => a.tier - b.tier || a.at - b.at || b.late - a.late || a.i - b.i)
   const today: Line[] = []
   const next: Line[] = []
-  ranked.forEach((r) => (r.tier <= 2 || today.length < max ? today : next).push(r.l))
+  /* (Dec 21, Jacob: "it says today, why is it for later?") what's due today or late is on Today, always — grouped
+     (one line a job to go to, one a person to ask), so it stays short. Only what has no day, what you watch, and the
+     reviews wait under Later when Today has more than its 8 */
+  ranked.forEach((r) => (r.tier <= 5 || today.length < max ? today : next).push(r.l))
   return { today, next }
 }
 /** someone's day split once for each change of the data */
@@ -2019,6 +2130,7 @@ function PlateRow(props: { x: PlateItem; showOwner?: boolean; followed?: boolean
 }
 function PlateRowIn({ x, showOwner, followed, overdue }: { x: PlateItem; showOwner?: boolean; followed?: boolean; overdue?: boolean }) {
   if (x.kind === 'todos') return <TodosRow x={x} showOwner={showOwner} overdue={overdue} />
+  if (x.kind === 'asks') return <AsksRow x={x} overdue={overdue} />
   if (x.kind === 'meet') return <MeetingRow e={x.e!} showOwner={showOwner} />
   if (x.kind === 'daily') return <DailyRow d={x.d!} showOwner={showOwner} />
   if (x.kind === 'dailies') return <DailiesRow x={x} showOwner={showOwner} />
@@ -2177,7 +2289,8 @@ export function taskPlace(s: Store, t: Task, me: PersonKey): Place {
   }
   switch (k) {
     /* to tell or ask: whoever it names — nobody named: Someone (say who in its words) */
-    case 'tell': case 'follow': { const w = said(true); return w ? talkPlace(w) : store() || namePlace('Someone') }
+    /* (Dec 21) nobody named in its words: who the AI read it's for ("the designer", "the framer") */
+    case 'tell': case 'follow': { const w = said(true); return w ? talkPlace(w) : t.ai?.who ? waitPlace(s, t.ai.who, job) : store() || namePlace('Someone') }
     case 'see': case 'meet': return goPlace(job?.id)
     /* (Dec 9) a problem nobody's named for, with the money, the price, the schedule or the setup (a deposit not paid):
        at the desk — going to the job doesn't fix it. One from the site: its address */
@@ -2629,6 +2742,7 @@ export function lineTitle(s: Store, l: Line): string {
     if (x.kind === 'checkin') return x.ci ? `Check in with ${PEOPLE[x.ci.who]?.short || 'them'}` : 'Check in'
     if (x.kind === 'review') return `Review ${PEOPLE[x.who!]?.short || 'their'}’s to-dos`
     if (x.kind === 'todos') return `${x.ts?.length || 0} to-dos`
+    if (x.kind === 'asks') return asksWords(x.ts || [])
     return ({ crew: 'Send the crew list', rounds: 'Visit the jobs', pay: 'Installer pay', bill: 'Progress billing', daily: 'Daily update', dailies: 'Daily updates', trips: 'What to bring to the jobs' } as Record<string, string>)[x.kind] || ''
   } catch { return '' }
 }
@@ -2905,8 +3019,10 @@ function whyFirst(s: Store, l: Line, ai?: string): string {
   if (late && crew) return `${lateWords} · ${crew}`
   if (crew) return crew
   if (late) return lateWords.charAt(0).toUpperCase() + lateWords.slice(1)
+  if (lineRed(l)) return 'A problem on the job'
   if (l.k === 'plate' && (l.x.kind === 'daily' || l.x.kind === 'dailies')) return 'Due by 5 PM'
-  return 'Due today'
+  /* due today, nothing more to say: just Next */
+  return ''
 }
 /** (Dec 16) the lines of a one-list, in a box: every line the same (its words, where · when, whose circle, its button) */
 function OneList({ lines, me, showOwner }: { lines: Line[]; me: PersonKey; showOwner?: boolean }) {
@@ -4459,7 +4575,20 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const orderWin = t.state === 'now' && t.act === 'order' && handMade(t) && !touch.length && canOrder(s.role)
   /* (Dec 21) yours and due, but Today is full: next on Today. It says when it comes on, and Do it today puts it there */
   const nextAt = !theirs && t.state === 'now' && !touch.length ? upNextOf(s, s.role, null, 'all').findIndex((l) => l.k === 'plate' && [l.x.t?.id, ...(l.x.ts || []).map((y) => y.id)].includes(t.id)) : -1
+  /* (Dec 21, Jacob: "these two things… should be combined… the system should be smart") the AI read it as the same
+     work as another open one: put them together, one tap */
+  const twin = t.ai?.same && t.state !== 'done' && !panel ? s.tasks.find((x) => x.id === t.ai!.same && x.state !== 'done') : undefined
+  const twinNotice = twin ? { text: `Looks like the same as “${cleanTitle(twin.short || twin.title, job)}”.`, action: { label: 'Put together', onClick: () => { void putTogether(t.id, twin.id) }, attr: 'data-task-merge' } } : undefined
+  /* (Dec 21, Jacob: "it gotta show somewhere when it was created, the time and the day… super simple") */
+  const madeLog = (t.log || []).find((l) => /^Created/.test(l.text))
+  const madeIso = madeLog ? isoFromLabel(madeLog.date) : undefined
+  const created = madeLog ? `Created ${madeIso ? dayShort(madeIso) : madeLog.date}${madeLog.time ? ` at ${madeLog.time}` : ''}${PEOPLE[madeLog.who as PersonKey] ? ` by ${madeLog.who === me ? 'you' : PEOPLE[madeLog.who as PersonKey].short}` : ''}` : undefined
   const notice = nextAt >= 0 && !panel ? { text: `Today is full. It moves onto Today when you finish ${nextAt + 1} more.`, action: { label: 'Do it today', onClick: () => { s.setTaskDue(t.id, 'Today'); s.close() }, attr: 'data-task-do-today' } } : undefined
+  /* (Dec 21, Jacob: "a question for the designer… just a quick phone call or a message") something to ask someone:
+     WhatsApp first, the message written for them (Call is on top, by their name) */
+  /* (a heads-up for the GC has its own words ready, WhatsApp and Copy, in its window) */
+  const askPlace = t.state === 'now' && !theirs && !gcw && !touch.length && !hasAction && !/^Tell the GC:/i.test(t.title) && catOf(t) === 'tell' ? taskPlace(s, t, t.owner || me) : undefined
+  const askTile = askPlace?.talk ? <T main icon={<MessageCircle />} onClick={() => openWhatsAppTo(phoneOf(s, askPlace.talk!), asksMessage(s, [t], askPlace.talk))} title={asksMessage(s, [t], askPlace.talk)} data-task-whatsapp>WhatsApp</T> : null
   const mainTile = hasAction ? (
     <T main icon={<ArrowRight />} onClick={() => runTaskAction(t)} data-task-action>{t.action!.label}</T>
   ) : isRequest(t) && t.owner === meOf(s.role) ? <TripButtons t={t} size="tile" onDone={() => s.close()} />
@@ -4467,7 +4596,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
        Done is beside it (ordered some other way) */
     : orderWin ? <T main icon={<FileText />} onClick={() => s.open({ t: 'newpo', jobId: t.jobId && s.jobs[t.jobId] ? t.jobId : undefined, fromTask: t.id })} data-task-order>Order</T>
     /* anything else: Done — one tap, it's done */
-    : <T main icon={isRequest(t) ? <Truck /> : <Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done>{isRequest(t) ? 'Dropped off' : 'Done'}</T>
+    : <T main={!askTile} icon={isRequest(t) ? <Truck /> : <Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done>{isRequest(t) ? 'Dropped off' : 'Done'}</T>
   const tiles: React.ReactNode = panel ? undefined : t.state === 'done' ? (
     (!theirs || admin) ? <T icon={<RotateCcw />} onClick={() => s.reopenTask(t.id)} data-reopen-task>Reopen</T> : undefined
   ) : touchStep ? (
@@ -4500,6 +4629,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
     </>
   ) : (
     <>
+      {askTile}
       {mainTile}
       {t.state === 'waiting' && linkedPo && canEmailFollow() ? (
         /* waiting on the store for a PO: follow up by email, right here — on the order's own email */
@@ -4552,7 +4682,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       stateLabel={gcw ? (toldGc(t) ? 'Remind the GC' : 'Tell the GC') : undefined}
       problem={gcw ? (gcProblem(t) ? <span data-gc-flag>{gcProblem(t)}</span> : undefined) : t.blocks && t.state !== 'done' ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : undefined}
       first={t.state !== 'done' ? firstMark : undefined}
-      notice={notice}
+      notice={twinNotice || notice}
+      created={panel ? undefined : created}
       moreItems={items}
       /* (Dec 3) urgent — the one way to put it on top of Today (in bold); its kind over its name, tapped to move it */
       urgent={t.state !== 'done' && canMove && t.urgent ? { on: !!t.urgent, toggle: () => setTaskUrgent(t.id, !t.urgent) } : undefined}

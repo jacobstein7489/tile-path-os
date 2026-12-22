@@ -19,6 +19,13 @@ export interface Task {
   /** (Dec 18) what its button does, as the company's AI read its words: Done — or, when it's really an order of tile or
    *  materials from a store, Order (the PO; making it is doing it). Not read yet: Done */
   act?: 'done' | 'order'
+  /** (Dec 21, Jacob: "he has to go down to the job and check… a question for the designer… the framer has to come fix
+   *  it… these two should be combined… the system should be smart and figure this out") how the company's AI read it:
+   *  what kind it is (go check at the job, ask someone, someone else is on it, book a crew, materials, office work), who
+   *  to ask, the open to-do it's the same as, and the message to send them — read again when its words change */
+  ai?: { kind?: Cat; who?: string; same?: string; say?: string }
+  /** which reading it had: read again when the reading gets better */
+  aiv?: number
   detail?: string
   /** (Dec 10) its photos and videos (kept with the project's files) — added in its form, its window, dragged or pasted */
   media?: string[]

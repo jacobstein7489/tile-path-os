@@ -447,7 +447,10 @@ const BAND_BG: Record<WinBand['tone'], string> = { talk: '', go: '', problem: ''
 const BAND_TEXT: Record<WinBand['tone'], string> = { talk: 'text-muted', go: 'text-muted', problem: 'text-bad-600', plain: 'text-muted' }
 const BAND_ICON: Record<WinBand['tone'], string> = { talk: 'bg-[#ece7df] text-ink-2', go: 'bg-[#ece7df] text-ink-2', problem: 'bg-[#ece7df] text-bad-600', plain: 'bg-[#ece7df] text-ink-2' }
 
-export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions, notice }: {
+export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions, notice, created }: {
+  /** (Dec 21, Jacob: "it gotta show somewhere when it was created, the time and the day… keep it super simple") one
+   *  small gray line under its facts: "Created Mon, Dec 21 at 3:40 PM by Yakov" */
+  created?: string
   /** (Dec 7) who or where it's about, on top — else its kind and its project */
   band?: WinBand
   /** (Dec 7) a button of the place it's opened in, beside ··· (the Inbox: Archive) */
@@ -724,6 +727,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
       {/* lines of its own (a PO, a bill): each with its name on the left */}
       {lines && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-5 sm:mt-3.5')} data-win-lines>{lines}</div>}
       {list.length > 0 && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-5 sm:mt-3.5')} data-win-own-lines>{list}</div>}
+      {created && <p className={cn(WIN_SIDE, 'mt-3 px-0.5 text-[0.8125rem] leading-snug text-muted')} data-win-created>{created}</p>}
     </div>
   )
 }

@@ -67,6 +67,8 @@ export function catOf(t: Task): Cat {
   if (t.state === 'waiting') return 'follow'
   if (t.cat && t.cat !== 'meet') return t.cat
   if (isRequest(t)) return 'material'
+  /* (Dec 21) what the company's AI read it to be (check at the job, ask someone, someone else is on it…) — by hand wins */
+  if (t.ai?.kind) return t.ai.kind
   return catOfWords(t.title, t.type)
 }
 

@@ -118,7 +118,7 @@ export function TodosModal({ jobId, who, level }: { jobId: string; who: PersonKe
 }
 
 /** one to-do in the window: tick · its words (tap: change them) · who (tap the circle) · its day (tap: move it) · ··· */
-function TodoLine({ t, last }: { t: Task; last: boolean }) {
+export function TodoLine({ t, last }: { t: Task; last: boolean }) {
   const s = useStore()
   const me = meOf(s.role)
   const d = dayOf(t)

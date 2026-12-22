@@ -9,7 +9,7 @@
 import * as React from 'react'
 import { useStore } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
-import type { Task } from '@/tileos/data/work'
+import type { Task, Cat } from '@/tileos/data/work'
 
 /** what fits one line on a phone, beside its button — longer words get a short line */
 export const LINE = 24
@@ -54,31 +54,53 @@ export const lineWords = (title: string) => ((title || '').length <= LINE ? titl
  *  from the site, the GC's): those have their own button */
 export const handMade = (t: Task) => !t.step && !t.action && !t.req && !/^(the )?gc$/i.test((t.waitingOn || '').trim())
 
-type Read = { short?: string; act: 'done' | 'order' }
-/** the company's AI reads a few at once: its line and its button, for each */
-async function aiRead(list: { t: Task; place: string }[]): Promise<Map<string, Read> | undefined> {
+type Read = { short?: string; act: 'done' | 'order'; kind?: Cat; who?: string; same?: string; say?: string }
+/** (Dec 21) the reading gets better: every open to-do is read again once (its kind, who, the same as another) */
+export const AIV = 2
+const KINDS: Cat[] = ['see', 'tell', 'follow', 'crew', 'material', 'do']
+/** the company's AI reads a few at once: its line, its button, what kind it is, who to ask, the same as another, and
+ *  what to send them */
+async function aiRead(list: { t: Task; place: string }[], others: { t: Task; place: string }[]): Promise<Map<string, Read> | undefined> {
   const ai = (REAL as any).ai as undefined | ((p: string, pages: Blob[], signal?: AbortSignal, o?: { fast?: boolean }) => Promise<string>)
   if (!ai) return undefined
   const clean = (x: string) => x.replace(/[\n\r|]+/g, ' ').trim()
+  const last = (t: Task) => [...(t.log || [])].reverse().find((l) => l.who !== 'system' && !/^(Created|Moved|Set for|Handed|Marked|Back on)/i.test(l.text))?.text
+  const row = ({ t, place }: { t: Task; place: string }) => `${t.id} | ${clean(place || 'Company')} | ${clean(t.title)}${t.detail && t.detail.length <= 160 ? ` (${clean(t.detail)})` : ''}${last(t) && last(t)!.length <= 160 ? ` [last note: ${clean(last(t)!)}]` : ''}`
   const prompt = [
-    'You read the to-do list of Cobblestone, a tile installation company in New Jersey. Its people: the office, a site manager, installers (Philip, Manuel…). Its customers are GCs and homeowners. It orders tile and setting materials (thinset, grout, drains, trim) from stores with purchase orders.',
+    'You read the to-do list of Cobblestone, a tile installation company in New Jersey. Its people: the office, a site manager who goes to the jobs, installers (Philip, Manuel…). Its customers are GCs and homeowners; a designer picks the tile with the client. It orders tile and setting materials (thinset, grout, drains, trim) from stores with purchase orders.',
     'For each to-do below, answer one line of JSON, in the same order, and nothing else:',
-    '{"id":"<its id>","line":"<the short line>","act":"done"}',
-    `line: the to-do as one line on a phone: at most ${LINE} letters, 2 to 5 words. Start with the verb when there is one. Keep people's names, numbers and tile codes. Leave out the project's name (it shows beside it). Use "&" for "and" if it helps it fit. No period.`,
+    '{"id":"<its id>","line":"<the short line>","act":"done","kind":"see","who":"","same":"","say":""}',
+    `line: the to-do as one line on a phone: at most ${LINE} letters. Use its own words, in its own order: only leave words out, never change a word for another one (keep "figure out", never make it "find"). Keep people's names, numbers and tile codes. Leave out the project's name (it shows beside it). No period.`,
     'act: "order" only when the to-do itself is to buy or order tile or materials from a store or supplier (a purchase order). Everything else is "done": telling, asking, calling or texting someone, scheduling or booking installers, checking, measuring, fixing, picking up or dropping off, paying, meeting, sending a picture. When unsure: "done".',
+    'kind, what it really takes: "see" = go to the job and check, look, measure, inspect someone\'s work, see if the job is ready; "tell" = ask or tell someone something (a question for the designer, the GC, the client, an installer, a store): a call or a message; "follow" = someone else has to do it now (the framer fixes the floor, the plumber moves a drain) and it only needs checking on; "crew" = book installers, a return visit, touch-ups; "material" = order, buy, pick up or bring tile or materials; "do" = anything else, at the desk. Read the last note too: it can change what it takes now.',
+    'who: for "tell" and "follow" only: who, as short as it can be: the name when the words have one (Donna, Philip, Hoffman), else the role (the designer, the GC, the framer, the client, the plumber). Else "".',
+    'same: when this to-do is really the same work as another one on the same project (in the list below or in the other open to-dos), that one\'s id. Else "".',
+    'say: for "tell" only: the message to send them, short and friendly, in plain words, a question when it is one ("Which trim for the foyer tile?"). Else "".',
     '',
     'To-dos (id | project | words):',
-    ...list.map(({ t, place }) => `${t.id} | ${clean(place || 'Company')} | ${clean(t.title)}${t.detail && t.detail.length <= 160 ? ` (${clean(t.detail)})` : ''}`),
+    ...list.map(row),
+    ...(others.length ? ['', 'The other open to-dos on these projects (for "same" only):', ...others.map(row)] : []),
   ].join('\n')
   const text = await ai(prompt, [], undefined, { fast: true })
   const ids = new Set(list.map((x) => x.t.id))
+  const known = new Set([...list, ...others].map((x) => x.t.id))
   const out = new Map<string, Read>()
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/^["“']|["”']$/g, '').trim() : '')
   for (const m of text.matchAll(/\{[^{}]*\}/g)) {
     let j: any
     try { j = JSON.parse(m[0]) } catch { continue }
     if (!j || typeof j.id !== 'string' || !ids.has(j.id)) continue
-    const line = typeof j.line === 'string' ? j.line.trim().replace(/^["“']|["”'.]$/g, '').trim() : ''
-    out.set(j.id, { short: line ? fitLine(line, 34) : undefined, act: j.act === 'order' ? 'order' : 'done' })
+    const line = str(j.line).replace(/\.$/, '')
+    const kind = KINDS.includes(j.kind) ? (j.kind as Cat) : undefined
+    const same = str(j.same)
+    out.set(j.id, {
+      short: line ? fitLine(line, 34) : undefined,
+      act: j.act === 'order' ? 'order' : 'done',
+      kind,
+      who: kind === 'tell' || kind === 'follow' ? str(j.who).slice(0, 40) || undefined : undefined,
+      same: same && same !== j.id && known.has(same) ? same : undefined,
+      say: kind === 'tell' ? str(j.say).slice(0, 200) || undefined : undefined,
+    })
   }
   return out.size ? out : undefined
 }
@@ -87,14 +109,18 @@ export function ShortNames() {
   const busy = React.useRef(false)
   React.useEffect(() => {
     if (busy.current) return
-    const need = tasks.filter((t) => t.state !== 'done' && !t.act && handMade(t) && !tried.has(t.id + t.title)).slice(0, 10)
+    const need = tasks.filter((t) => t.state !== 'done' && ((t.aiv || 0) < AIV || !t.act) && handMade(t) && !tried.has(t.id + t.title)).slice(0, 10)
     if (!need.length) return
     need.forEach((t) => tried.add(t.id + t.title))
     busy.current = true
     const jobs = useStore.getState().jobs
     void (async () => {
       let read: Map<string, Read> | undefined
-      try { read = await aiRead(need.map((t) => ({ t, place: jobs[t.jobId]?.name || '' }))) } catch { read = undefined }
+      /* the other open to-dos on the same projects: to see when two are really the same */
+      const ids = new Set(need.map((t) => t.id))
+      const jobsOf = new Set(need.map((t) => t.jobId).filter(Boolean))
+      const others = tasks.filter((t) => !ids.has(t.id) && t.state !== 'done' && jobsOf.has(t.jobId) && handMade(t)).slice(0, 40)
+      try { read = await aiRead(need.map((t) => ({ t, place: jobs[t.jobId]?.name || '' })), others.map((t) => ({ t, place: jobs[t.jobId]?.name || '' }))) } catch { read = undefined }
       busy.current = false
       if (!read) return
       useStore.getState().commit((st) => {
@@ -105,6 +131,11 @@ export function ShortNames() {
           if (!x || !r || x.title !== t0.title) return
           x.act = r.act
           if (r.short && r.short.length < x.title.length) x.short = r.short
+          else delete x.short
+          const ai = { ...(r.kind ? { kind: r.kind } : {}), ...(r.who ? { who: r.who } : {}), ...(r.same ? { same: r.same } : {}), ...(r.say ? { say: r.say } : {}) }
+          if (Object.keys(ai).length) x.ai = ai
+          else delete x.ai
+          x.aiv = AIV
         })
       }, undefined, { undo: false })
     })()
