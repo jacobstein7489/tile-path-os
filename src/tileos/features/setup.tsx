@@ -26,6 +26,8 @@ import { hasSpot } from './pin'
  *  aren't asked for here). (Dec 8) And being worked on: what its pay and bills need to come out of the daily updates
  *  with a price — its square feet, his PO prices, a price to bill (said here, not on top of Installer pay and Billing) */
 export function setupMissing(s: Store, j: Job): string[] {
+  /* (Dec 21) a job that needs only its address: only that */
+  if (j.addressOnly) return missingOf(s, j)
   return [...missingOf(s, j), ...payNeedsOf(s, j).map((n) => n.word)]
 }
 /** (Dec 9, 23:28) the two papers every job needs: its scope of work (rooms with their walls and floors) and the tile
@@ -37,7 +39,7 @@ export function papersOf(s: Pick<Store, 'rooms' | 'tiles'>, j: Job): { scope: bo
 export const setupLeft = (s: Store) => allOpenList(s).filter((j) => !j.caughtUp).length
 /** the menu has it while any open project isn't set up, or one being worked on still needs something for its pay or
  *  bills (the admin) */
-export const setupOn = (s: Store) => (s.role === 'owner' || s.role === 'pm') && (setupLeft(s) > 0 || allOpenList(s).some((j) => payNeedsOf(s, j).length > 0 || !papersOf(s, j).scope || !papersOf(s, j).tile) || noSpotN(s) > 0)
+export const setupOn = (s: Store) => (s.role === 'owner' || s.role === 'pm') && (setupLeft(s) > 0 || allOpenList(s).some((j) => !j.addressOnly && (payNeedsOf(s, j).length > 0 || !papersOf(s, j).scope || !papersOf(s, j).tile)) || noSpotN(s) > 0)
 
 const COLS = { '--list': 'minmax(0,1.1fr) minmax(0,0.9fr) minmax(0,1.2fr) 7rem 7.5rem 8.5rem' } as React.CSSProperties
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
@@ -54,13 +56,13 @@ export function SetupPage() {
   const row = (j: Job) => {
     const miss = setupMissing(s, j)
     /* (Dec 8) set up, but its pay or bills still need something: that's what's left to do on it */
-    const needs = payNeedsOf(s, j)
+    const needs = j.addressOnly ? [] : payNeedsOf(s, j)
     const ok = !!j.caughtUp
     const st = standOf(s, j)
     /* (Dec 9, 23:28) its scope of work and its tile paperwork: in, or missing */
     const pp = papersOf(s, j)
-    const lack = [...(pp.scope ? [] : ['scope of work']), ...(pp.tile ? [] : ['tile paperwork'])]
-    const paper = (on: boolean, k: string) => <div className="flex min-w-0 items-center text-[0.875rem] max-md:hidden" data-setup-paper={k} data-in={on ? '1' : '0'}>{on ? <span className="inline-flex items-center gap-1 font-medium text-[#2c8a5b]"><Check className="h-3.5 w-3.5" strokeWidth={3} />In</span> : <span className="font-medium text-warn-700">Missing</span>}</div>
+    const lack = j.addressOnly ? [] : [...(pp.scope ? [] : ['scope of work']), ...(pp.tile ? [] : ['tile paperwork'])]
+    const paper = (on: boolean, k: string) => <div className="flex min-w-0 items-center text-[0.875rem] max-md:hidden" data-setup-paper={k} data-in={on ? '1' : '0'}>{on ? <span className="inline-flex items-center gap-1 font-medium text-[#2c8a5b]"><Check className="h-3.5 w-3.5" strokeWidth={3} />In</span> : j.addressOnly ? <span className="text-faint" data-setup-not-needed>Not needed</span> : <span className="font-medium text-warn-700">Missing</span>}</div>
     return (
       <div key={j.id} role="button" tabIndex={0} onClick={() => s.open({ t: 'catchup', id: j.id })} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) s.open({ t: 'catchup', id: j.id }) }}
         className={cn('min-h-[3rem] cursor-pointer items-center border-t border-line-2 transition-colors row-hover max-md:flex max-md:gap-3 max-md:py-2.5 md:grid md:gap-x-6 md:py-1.5', PX)} data-subrow data-setup-row={j.id} data-set={ok ? '1' : '0'}>

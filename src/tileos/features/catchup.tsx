@@ -85,7 +85,8 @@ const PARTS: { key: TrackKey; label: string }[] = TRACKS.filter((t) => t.key !==
 const READY_PARTS: TrackKey[] = PARTS.map((p) => p.key)
 type Draft = { clientId: string; where: Where; parts: TrackKey[]; crew: string; site: string; pct: string; start: string; finish: string; hold: boolean; why: string; /** on hold until this day (iso) */ until: string
   /** (Dec 8) what's been billed and paid on it before Tile OS — the next progress bill only bills what's new */ billed: string; paid: string
-  /** (Dec 15) its address — picked from Google's, where it is (spot) */ address: string; spot: Pin | null }
+  /** (Dec 15) its address — picked from Google's, where it is (spot) */ address: string; spot: Pin | null
+  /** (Dec 21) it needs only its address */ light: boolean }
 function draftOf(s: Store, j: Job): Draft {
   const done = tracksFor(s, j).filter((t) => t.state === 'done').map((t) => t.key)
   const where: Where = j.stage === 'installation' ? 'installing' : j.stage === 'punch' ? 'touchups' : ['closeout', 'complete'].includes(j.stage) ? 'done' : READY_PARTS.every((k) => done.includes(k)) ? 'ready' : 'new'
@@ -94,7 +95,7 @@ function draftOf(s: Store, j: Job): Draft {
   /* a brought-in project's site manager only when Asana named one — otherwise it was a stand-in, so it's asked */
   const site = !broughtIn(s, j) || j.caughtUp || /Site manager:/.test(brought(s, j)?.detail || '') ? j.site || '' : ''
   const crew = j.crew || (prep?.installer && prep.installer !== 'tbd' ? String(prep.installer) : '')
-  return { clientId: clientSet(s, j) ? j.clientId : '', where, parts: done, crew, site, pct: j.pct ? String(j.pct) : '', start: startIso || '', finish: isoFromLabel(j.dates?.finish) || '', hold: !!j.hold, why: j.hold?.reason || '', until: isoFromLabel(j.hold?.until) || '', billed: j.before?.billed ? String(j.before.billed) : '', paid: j.before?.paid ? String(j.before.paid) : '', address: placeText(j), spot: hasSpot(j) ? j.pin! : null }
+  return { clientId: clientSet(s, j) ? j.clientId : '', where, parts: done, crew, site, pct: j.pct ? String(j.pct) : '', start: startIso || '', finish: isoFromLabel(j.dates?.finish) || '', hold: !!j.hold, why: j.hold?.reason || '', until: isoFromLabel(j.hold?.until) || '', billed: j.before?.billed ? String(j.before.billed) : '', paid: j.before?.paid ? String(j.before.paid) : '', address: placeText(j), spot: hasSpot(j) ? j.pin! : null , light: !!j.addressOnly }
 }
 /** the link back to the job in Asana — from its history */
 const asanaOf = (s: Store, j: Job) => (s.hist[j.id] || []).map((h) => h.detail?.match(/https:\/\/app\.asana\.com\/[^\s—]+/)?.[0]).find(Boolean)
@@ -116,6 +117,15 @@ function save(jobId: string, d: Draft, msg?: string, opts?: { close?: boolean; s
   st0.commit((st) => {
     const j = st.jobs[jobId]
     if (!j) return
+    /* (Dec 21) only the address: that, and it's set up — nothing else asked or changed */
+    if (d.light) {
+      if (d.address.trim() !== placeText(j).trim() || (d.spot && !hasSpot(j))) putPlace(j, d.address, d.spot)
+      j.addressOnly = true
+      j.caughtUp = NOW
+      addHist(st, jobId, { who: me, kind: 'setup', title: 'Set up · only the address', detail: d.address || placeText(j) })
+      return
+    }
+    delete j.addressOnly
     /* whose it is */
     const c = d.clientId ? st.clients[d.clientId] || CUSTOMERS[d.clientId] : undefined
     if (c && c.id !== j.clientId) { j.clientId = c.id; j.client = c.name }
@@ -214,6 +224,8 @@ function clientNamed(name: string): string | undefined {
 export function missingOf(s: Store, j: Job): string[] {
   const d = draftOf(s, j)
   const out: string[] = []
+  /* (Dec 21) a job that needs only its address: only that */
+  if (j.addressOnly) return d.spot ? [] : ['Google address']
   if (!d.clientId) out.push('client')
   if (!d.crew && (d.where === 'installing' || d.where === 'touchups' || d.where === 'ready')) out.push('installer')
   if (!d.site && d.where !== 'done') out.push('site manager')
@@ -386,6 +398,18 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
   const clients = Object.values(s.clients).filter((c) => !TO_CONFIRM.test(c.name)).sort((a, b) => a.name.localeCompare(b.name))
   return (
     <div className="flex flex-col gap-3.5" data-catchup={job.id}>
+      {/* (Dec 21, Jacob: "certain jobs, I don't need the estimate. I don't need anything… the address is important")
+          what this job needs: everything, or only its address */}
+      <Line label="Needs" hint={d.light ? 'Only the address. Nothing else is asked for this job' : undefined}>
+        <span className="inline-flex gap-1 rounded-[0.75rem] bg-wash p-1" role="radiogroup" aria-label="What this job needs" data-catchup-needs={d.light ? 'address' : 'all'}>
+          {([[false, 'Everything'], [true, 'Only the address']] as const).map(([v, label]) => (
+            <button key={label} type="button" role="radio" aria-checked={d.light === v} onClick={() => set({ light: v })}
+              className={cn('h-9 rounded-[0.5625rem] px-3.5 text-[0.9375rem] font-semibold transition', d.light === v ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(31,30,27,.1)]' : 'text-ink-2 hover:text-ink')}
+              data-catchup-need={v ? 'address' : 'all'}>{label}</button>
+          ))}
+        </span>
+      </Line>
+      {!d.light && <>
       <Line label="Client" warn={!d.clientId} hint={d.clientId ? undefined : 'Not set yet'}>
         <SearchSelect
           label="Client"
@@ -401,10 +425,12 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
           className="w-full"
         />
       </Line>
+      </>}
       {/* (Dec 15) where it is: the address picked from Google's (one typed before: Google's match, Use it) */}
       <Line label="Address" warn={!d.spot} hint={d.spot ? undefined : 'Not on Google Maps yet'} top>
         <AddressInput value={d.address} onChange={(v) => set({ address: v })} spot={d.spot} onSpot={(p) => set({ spot: p })} confirm placeholder="Start typing, pick Google’s · or a Google Maps link" aria-label="Address" data-catchup-address />
       </Line>
+      {!d.light && <>
       {/* where it stands — On hold is one of them (why, right under it); picking where it is takes it off hold */}
       <Line label="Where it stands" hint={hold ? `It was: ${whereWord(d.where)}` : undefined} top={hold}>
         <span className="flex min-w-0 flex-col gap-2" data-catchup-where={hold ? 'hold' : d.where}>
@@ -487,6 +513,7 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
       <Line label="Papers" hint="The estimate, the tile paperwork, the plans" top>
         <ProjectPapers job={job} />
       </Line>
+      </>}
     </div>
   )
 }

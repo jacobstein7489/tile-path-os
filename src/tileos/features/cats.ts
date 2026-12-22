@@ -35,7 +35,7 @@ export const CAT_HINT: Record<Cat, string> = {
   do: 'You just do it',
 }
 /** (Dec 3) the part of Today each kind goes under — Talk to, Go to, Do (a problem: a red line wherever its words put it) */
-export const CAT_PART: Record<Cat, string> = { tell: 'Talk to', follow: 'Talk to', see: 'Go to', meet: 'Go to', crew: 'Do', material: 'Do', do: 'Do', problem: 'Problems' }
+export const CAT_PART: Record<Cat, string> = { tell: 'Follow-up', follow: 'Follow-up', see: 'Site visit', meet: 'Site visit', crew: 'Task', material: 'Task', do: 'Task', problem: 'Problems' }
 /** the ones a to-do can be put in by hand (a meeting is made as a meeting) */
 export const CAT_PICK: Cat[] = ['tell', 'follow', 'see', 'crew', 'material', 'problem', 'do']
 

@@ -296,6 +296,9 @@ export interface Job {
   /** brought in (from Asana, or from its estimate) and gone through since — where it stands, the installer, the site
    *  manager, how far, the dates: the day it was brought up to date */
   caughtUp?: string
+  /** (Dec 21, Jacob: "certain jobs, I don't need the estimate. I don't need anything… the address is important") this
+   *  job needs only its address: nothing else is asked for it on Set up projects (no estimate, papers, prices…) */
+  addressOnly?: boolean
   /** billed and paid before Tile OS (from QuickBooks) — the progress bills pick up from there */
   before?: {
     billed: number; paid: number; retainage?: number; changes?: number

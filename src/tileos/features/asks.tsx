@@ -31,7 +31,7 @@ export function AsksModal({ who, ids, level }: { who: PersonKey; ids: string[]; 
     <Modal level={level} size="md" side onClose={s.close} title={`${name} · ${title}`}
       header={
         <WinHead
-          kind={{ icon: <MessageCircle />, label: 'Ask' }}
+          kind={{ icon: <MessageCircle />, label: 'Follow-up' }}
           band={bandOf(s, place, job, false)}
           place={job ? job.name : 'Company'}
           onPlace={job ? () => s.open({ t: 'job', id: job.id }) : undefined}

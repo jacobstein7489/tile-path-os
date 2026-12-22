@@ -1021,7 +1021,7 @@ function TodosRow({ x, showOwner, overdue }: { x: PlateItem; showOwner?: boolean
       /* one thing — a checklist: how many first, then what they are, lighter, so you read them right here (and how many
          are done, once some are) */
       /* (Dec 8) one short line like every other — "3 to-dos"; what they are when you point at it, and in its window */
-      title={x.house ? `${items.length} ${ts.every((t) => catOf(t) === 'see') ? 'to check' : 'to-dos'}` : <span data-todos-words title={items.join(' · ')}><span className="text-ink" data-todos-count>{items.length} {items.length === 1 ? 'to-do' : 'to-dos'}</span>{done > 0 && <span className="text-faint"> · {done} done</span>}</span>}
+      title={x.house ? `${items.length} ${ts.every((t) => catOf(t) === 'see') ? 'things to check' : 'to-dos'}` : <span data-todos-words title={items.join(' · ')}><span className="text-ink" data-todos-count>{items.length} {items.length === 1 ? 'to-do' : 'to-dos'}</span>{done > 0 && <span className="text-faint"> · {done} done</span>}</span>}
       detail={ts.map((t) => t.title).join(' · ')}
       owner={who}
       project={job?.name || 'Company'}
@@ -1073,12 +1073,12 @@ export async function putTogether(keepId: string, otherId: string) {
     if (y.urgent) x.urgent = true
     if (y.followers?.length) x.followers = Array.from(new Set([...(x.followers || []), ...y.followers]))
     if (y.media?.length) x.media = [...(x.media || []), ...y.media]
-    ;(x.log ||= []).push(...(y.log || []).filter((l) => isNote(l)), { date: NOW, time: clockNow(), who: meOf(s.role), text: `Put together with “${was}”` })
+    ;(x.log ||= []).push(...(y.log || []).filter((l) => isNote(l)), { date: NOW, time: clockNow(), who: meOf(s.role), text: `Merged with “${was}”` })
     s.tasks = s.tasks.filter((z) => z.id !== otherId)
-  }, 'Put together', { sub: title })
+  }, 'Merged', { sub: title })
 }
 /** (Dec 21) what's on one line for one person: "2 to ask", "2 to check on" (someone else is doing them) */
-export const asksWords = (ts: Task[]) => { const k = ts.map((t) => catOf(t)); return `${ts.length} ${k.every((c) => c === 'follow') ? 'to check on' : k.every((c) => c !== 'follow') ? 'to ask' : 'to go over'}` }
+export const asksWords = (ts: Task[]) => { const n = ts.length; return ts.every((t) => catOf(t) === 'tell') ? `${n} ${n === 1 ? 'question' : 'questions'}` : `${n} ${n === 1 ? 'follow-up' : 'follow-ups'}` }
 /** (Dec 21) who a line of things to ask is for, short: "Philip", "Designer", "Baron Builders" */
 export function talkName(s: Store, w: TalkTo): string {
   const n = talkWho(s, w).name.replace(/^the\s+/i, '')
@@ -1403,7 +1403,7 @@ const teamPlateNow = (() => {
 })()
 
 /** a note someone wrote — not a line the app wrote when something happened (Created, Reminded, Moved, Done…) */
-const APP_DID = /^(Put together with |\d+ (more )?touch-ups? logged|My part’s done|Still waiting|No answer|Being fixed · |Not yet · |Waiting · |Asked · |Followed up · |Reached out · |Followed up|Created|Marked done$|Ordered\b|Bought\b|Reminded |Told |Needed by |No date it’s needed by|Moved to |Checked in with |Done\b|Reopened|Back to needs action|Back on |Handed (from|to) |Waiting on |Not here yet|Pinned to|Unpinned from|Repeats|Set up to repeat|Due |Emailed to |Sent (to|back to) |Asked for |Brought in from|Accepted|Logged as a problem|Set aside|Taken over|Took it over|Followed up$|Shared with|Gave the touch-ups to |Crew list: |Now for |Time: |No set time$)|(follows it( now)?|stopped following|is watching it( now)?|stopped watching| can do it too| taken off it)$/
+const APP_DID = /^(Merged with |\d+ (more )?touch-ups? logged|My part’s done|Still waiting|No answer|Being fixed · |Not yet · |Waiting · |Asked · |Followed up · |Reached out · |Followed up|Created|Marked done$|Ordered\b|Bought\b|Reminded |Told |Needed by |No date it’s needed by|Moved to |Checked in with |Done\b|Reopened|Back to needs action|Back on |Handed (from|to) |Waiting on |Not here yet|Pinned to|Unpinned from|Repeats|Set up to repeat|Due |Emailed to |Sent (to|back to) |Asked for |Brought in from|Accepted|Logged as a problem|Set aside|Taken over|Took it over|Followed up$|Shared with|Gave the touch-ups to |Crew list: |Now for |Time: |No set time$)|(follows it( now)?|stopped following|is watching it( now)?|stopped watching| can do it too| taken off it)$/
 export const isNote = (l: { who: string; text: string; note?: boolean }) => !!l.note || (l.who !== 'system' && !APP_DID.test(l.text))
 
 /** the billing person's week: last week's progress, ready to bill (it works like installer pay) */
@@ -2307,14 +2307,15 @@ export function taskPlace(s: Store, t: Task, me: PersonKey): Place {
 /** (Dec 3) the part of Today a to-do goes under, in words — "Talk to · Philip", "Go to · 119 Park Place", "Do" (the
  *  new to-do's form, and on top of its window) */
 export function placeWords(s: Store, p: Place): string {
-  if (p.part === 'do') return 'To do'
-  if (p.part === 'go') return p.jobId ? `Go to · ${s.jobs[p.jobId]?.name || 'its address'}` : p.where ? `Go to · ${p.where}` : 'Go to'
+  /* (Dec 21, 21:28, Jacob: "you use weird names… super, super simple") Task, Site visit, Follow-up */
+  if (p.part === 'do') return 'Task'
+  if (p.part === 'go') return p.jobId ? `Site visit · ${s.jobs[p.jobId]?.name || 'its address'}` : p.where ? `Site visit · ${p.where}` : 'Site visit'
   const w = p.talk
-  if (!w) return 'Talk to'
-  if (w.kind === 'person') return `Talk to · ${PEOPLE[w.key]?.short || w.key}`
-  if (w.kind === 'gc') return 'Talk to · the GC'
-  if (w.kind === 'client') return 'Talk to · the client'
-  return `Talk to · ${w.name === 'Someone' ? 'someone' : w.name.replace(/^The /, 'the ')}`
+  if (!w) return 'Follow-up'
+  if (w.kind === 'person') return `Follow-up · ${PEOPLE[w.key]?.short || w.key}`
+  if (w.kind === 'gc') return 'Follow-up · the GC'
+  if (w.kind === 'client') return 'Follow-up · the client'
+  return `Follow-up · ${w.name === 'Someone' ? 'someone' : w.name.replace(/^The /, 'the ')}`
 }
 /** (Dec 7) a phone number to call someone a to-do is with: one of ours (the team, an installer), the GC or the client
  *  of its job, a store — none known: no Call */
@@ -2339,14 +2340,14 @@ export function bandOf(s: Store, p: Place, job: Job | undefined, problem: boolea
           : w.name
     const face = w.kind === 'person' ? <Avatar who={w.key} size={48} /> : <NameDot name={name} size={48} />
     const phone = phoneOf(s, w)
-    return { ...(pr || { tone: 'talk', label: 'Talk to' }), name, face, action: phone ? { label: 'Call', href: telOf(phone), icon: <Phone />, attr: 'data-win-call' } : undefined }
+    return { ...(pr || { tone: 'talk', label: 'Follow-up' }), name, face, action: phone ? { label: 'Call', href: telOf(phone), icon: <Phone />, attr: 'data-win-call' } : undefined }
   }
   if (p.part === 'go') {
     const j = p.jobId ? s.jobs[p.jobId] : undefined
     const href = j ? directionsTo(j) : p.where ? mapsTo(p.where) : ''
-    return { ...(pr || { tone: 'go', label: 'Go to' }), name: j?.name || p.where, icon: <Building2 />, hasPlace: !!j && j.id === job?.id, action: href ? { label: 'Directions', href, icon: <Navigation />, attr: 'data-win-directions' } : undefined }
+    return { ...(pr || { tone: 'go', label: 'Site visit' }), name: j?.name || p.where, icon: <Building2 />, hasPlace: !!j && j.id === job?.id, action: href ? { label: 'Directions', href, icon: <Navigation />, attr: 'data-win-directions' } : undefined }
   }
-  return { ...(pr || { tone: 'plain', label: 'To do' }), name: job?.name, icon: problem ? <TriangleAlert /> : <ListTodo />, hasPlace: !!job }
+  return { ...(pr || { tone: 'plain', label: 'Task' }), name: job?.name, icon: problem ? <TriangleAlert /> : <ListTodo />, hasPlace: !!job }
 }
 /** (Dec 7) a to-do's words under its name only when they say something new — not its name again in other words
  *  ("Review Jose (Jersey) pricing…" under "Review Jose's pricing…") */
@@ -2360,10 +2361,10 @@ export function saysMore(detail: string | undefined, title: string): boolean {
 }
 /** what a to-do can be put under by hand: the three parts, or a problem (a red line, wherever its words put it) */
 const PART_PICK: { key: string; label: string; hint: string }[] = [
-  { key: 'talk', label: 'Talk to', hint: 'Tell, ask or call someone. It goes in their card' },
-  { key: 'go', label: 'Go to', hint: 'See, measure or check on site. It goes under its address' },
-  { key: 'do', label: 'To do', hint: 'Anything else' },
-  { key: 'problem', label: 'Problem', hint: 'Something’s wrong. A red line, till it’s fixed' },
+  { key: 'go', label: 'Site visit', hint: 'Go to the job: check, measure, see if it’s ready' },
+  { key: 'talk', label: 'Follow-up', hint: 'A call or a message: a question, or checking on someone' },
+  { key: 'do', label: 'Task', hint: 'Anything else' },
+  { key: 'problem', label: 'Problem', hint: 'Something’s wrong. Red until it’s fixed' },
 ]
 const PART_CAT: Record<string, Cat> = { talk: 'tell', go: 'see', do: 'do', problem: 'problem' }
 /** the pick a to-do is on now (Go to only with a project: it needs an address) */
@@ -2476,7 +2477,7 @@ function nextDoor(s: Store, gs: Group[]): Group[] {
   })
   return out
 }
-const TGD_LABEL: Record<TgdPart, string> = { talk: 'Talk to', go: 'Go to', do: 'To do' }
+const TGD_LABEL: Record<TgdPart, string> = { talk: 'Follow-up', go: 'Site visit', do: 'Task' }
 /** the address under a project's name, when it says more ("Brooklyn NY" under 119 Park Place) */
 function addressRest(job: Job): string {
   const a = (job.address || '').trim()
@@ -4578,7 +4579,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   /* (Dec 21, Jacob: "these two things… should be combined… the system should be smart") the AI read it as the same
      work as another open one: put them together, one tap */
   const twin = t.ai?.same && t.state !== 'done' && !panel ? s.tasks.find((x) => x.id === t.ai!.same && x.state !== 'done') : undefined
-  const twinNotice = twin ? { text: `Looks like the same as “${cleanTitle(twin.short || twin.title, job)}”.`, action: { label: 'Put together', onClick: () => { void putTogether(t.id, twin.id) }, attr: 'data-task-merge' } } : undefined
+  const twinNotice = twin ? { text: `Same as “${cleanTitle(twin.short || twin.title, job)}”`, action: { label: 'Merge', onClick: () => { void putTogether(t.id, twin.id) }, attr: 'data-task-merge' } } : undefined
   /* (Dec 21, Jacob: "it gotta show somewhere when it was created, the time and the day… super simple") */
   const madeLog = (t.log || []).find((l) => /^Created/.test(l.text))
   const madeIso = madeLog ? isoFromLabel(madeLog.date) : undefined
@@ -4589,6 +4590,15 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   /* (a heads-up for the GC has its own words ready, WhatsApp and Copy, in its window) */
   const askPlace = t.state === 'now' && !theirs && !gcw && !touch.length && !hasAction && !/^Tell the GC:/i.test(t.title) && catOf(t) === 'tell' ? taskPlace(s, t, t.owner || me) : undefined
   const askTile = askPlace?.talk ? <T main icon={<MessageCircle />} onClick={() => openWhatsAppTo(phoneOf(s, askPlace.talk!), asksMessage(s, [t], askPlace.talk))} title={asksMessage(s, [t], askPlace.talk)} data-task-whatsapp>WhatsApp</T> : null
+  /* (Dec 21, 21:28, Jacob: "the options… based on the task… based off the description") the buttons by what it really
+     takes: a site visit — Done, or a Problem found; someone else doing it — Done, Remind them; booking a crew —
+     Schedule; a question — WhatsApp (above); an order — Order, Ordered already (below); anything else — Done */
+  const kindNow = t.state === 'now' && !theirs && !gcw && !touch.length && !hasAction && !isRequest(t) ? catOf(t) : undefined
+  const problemTile = kindNow === 'see' ? <T icon={<TriangleAlert />} onClick={() => setTaskCat(t.id, 'problem')} title="Something’s wrong: red until it’s fixed" data-task-problem>Problem</T> : null
+  const remindAt = kindNow === 'follow' ? taskPlace(s, t, t.owner || me) : undefined
+  const remindWords = remindAt?.talk ? asksMessage(s, [{ ...t, ai: { ...(t.ai || {}), say: `Any update on “${cleanTitle(t.short || t.title, job)}”?` } }], remindAt.talk) : ''
+  const remindTile = remindAt?.talk ? <T icon={<BellRing />} onClick={() => openWhatsAppTo(phoneOf(s, remindAt.talk!), remindWords)} title={remindWords} data-task-remind-them>Remind</T> : null
+  const crewTile = kindNow === 'crew' && job ? <T main icon={<CalendarDays />} onClick={() => s.open({ t: 'assign', jobId: job.id })} data-task-schedule>Schedule</T> : null
   const mainTile = hasAction ? (
     <T main icon={<ArrowRight />} onClick={() => runTaskAction(t)} data-task-action>{t.action!.label}</T>
   ) : isRequest(t) && t.owner === meOf(s.role) ? <TripButtons t={t} size="tile" onDone={() => s.close()} />
@@ -4596,7 +4606,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
        Done is beside it (ordered some other way) */
     : orderWin ? <T main icon={<FileText />} onClick={() => s.open({ t: 'newpo', jobId: t.jobId && s.jobs[t.jobId] ? t.jobId : undefined, fromTask: t.id })} data-task-order>Order</T>
     /* anything else: Done — one tap, it's done */
-    : <T main={!askTile} icon={isRequest(t) ? <Truck /> : <Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done>{isRequest(t) ? 'Dropped off' : 'Done'}</T>
+    : <T main={!askTile && !crewTile} icon={isRequest(t) ? <Truck /> : <Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done>{isRequest(t) ? 'Dropped off' : 'Done'}</T>
   const tiles: React.ReactNode = panel ? undefined : t.state === 'done' ? (
     (!theirs || admin) ? <T icon={<RotateCcw />} onClick={() => s.reopenTask(t.id)} data-reopen-task>Reopen</T> : undefined
   ) : touchStep ? (
@@ -4630,7 +4640,10 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   ) : (
     <>
       {askTile}
+      {crewTile}
       {mainTile}
+      {problemTile}
+      {remindTile}
       {t.state === 'waiting' && linkedPo && canEmailFollow() ? (
         /* waiting on the store for a PO: follow up by email, right here — on the order's own email */
         <POFollowUp po={linkedPo} tile onSent={() => s.closeLevel(level)} />
