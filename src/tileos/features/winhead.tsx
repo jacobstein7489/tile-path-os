@@ -316,6 +316,8 @@ export function AiSpark({ className, label = 'Suggested by the AI', ...rest }: {
     </svg>
   )
 }
+/** (Dec 21, 22:33) the AI's words: its violet-to-blue, the same as its spark (Next, on Today and in its window) */
+export const AI_WORD = 'bg-[linear-gradient(90deg,#6d3fd9,#3a5fe0)] bg-clip-text text-transparent'
 /** the soft gray sheet's white list: lines with a hairline between them */
 export const WIN_CARD = "overflow-hidden rounded-[1rem] bg-[#f3f0ea] [&>*+*]:relative [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:left-4 [&>*+*]:before:right-4 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-[#e6e0d6] [&>*+*]:before:content-['']"
 /** a window's own list of things (projects, things to bring) on white: its lines (WIN_ROW) without their own top line */
@@ -384,11 +386,11 @@ export const WinRow = React.forwardRef<HTMLButtonElement, RowProps>(function Win
 type TileProps = { icon?: React.ReactNode; /** the main thing to do: blue */ main?: boolean; /** it opens a short list (its small arrow) */ menu?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>
 /** a big tile under the window's name — what can be done next: its icon over its word; the main one blue */
 /** a tile's look (a link can wear it too: Start in Google Maps) */
-export const tileCls = (main?: boolean) => cn('flex min-h-[3.25rem] min-w-0 flex-row items-center justify-center gap-2 rounded-[0.875rem] px-3.5 py-2 text-center text-[1rem] font-semibold leading-tight transition disabled:pointer-events-none disabled:opacity-50 [&>svg]:h-[1.125rem] [&>svg]:w-[1.125rem] [&>svg]:shrink-0 [&>svg]:[stroke-width:2.2]',
+export const tileCls = (main?: boolean) => cn('flex min-h-[3.25rem] min-w-0 flex-row items-center justify-center gap-1.5 rounded-[0.875rem] px-2 py-2 text-center text-[0.9375rem] font-semibold leading-tight transition disabled:pointer-events-none disabled:opacity-50 [&>svg]:h-[1.125rem] [&>svg]:w-[1.125rem] [&>svg]:shrink-0 [&>svg]:[stroke-width:2.2]',
   /* (Dec 21, 19:42, Jacob: "the detail page… looks pretty similar to the way it used to… we can make it even nicer")
      buttons, not big blocks: the icon beside the word, side by side — a phone big enough for a thumb, a computer one
      row of normal buttons. The main one green, the others a soft fill */
-  'sm:min-h-10 sm:rounded-[0.75rem] sm:px-3 sm:py-1.5 sm:text-[0.9375rem] sm:[&>svg]:h-[1.0625rem] sm:[&>svg]:w-[1.0625rem]',
+  'sm:min-h-10 sm:gap-2 sm:rounded-[0.75rem] sm:px-3 sm:py-1.5 sm:text-[0.9375rem] sm:[&>svg]:h-[1.0625rem] sm:[&>svg]:w-[1.0625rem]',
   main ? 'bg-forest-700 text-white shadow-[0_1px_2px_rgba(31,30,27,.14)] hover:bg-forest-800 active:bg-forest-900'
     : 'bg-wash text-ink hover:bg-wash-2 active:bg-wash-3 [&>svg]:text-ink-2')
 export const WinTile = React.forwardRef<HTMLButtonElement, TileProps>(function WinTile({ icon, main, menu, children, className, ...rest }, ref) {
@@ -403,8 +405,9 @@ export const WinTile = React.forwardRef<HTMLButtonElement, TileProps>(function W
 /** the tiles, side by side, each as wide as the next — one alone is a wide button (its icon beside its word) */
 export function WinTiles({ children, className }: { children: React.ReactNode; className?: string }) {
   if (!React.Children.toArray(children).length) return null
-  /* a phone: two side by side (one alone, the whole width); three: the main one the whole width, the other two under it */
-  return <div className={cn('grid grid-cols-2 gap-2.5 pt-5 empty:hidden [&>*:only-child]:col-span-2 [&:has(>:nth-child(3))>:first-child]:col-span-2 sm:flex sm:flex-wrap sm:gap-2 sm:pt-4 sm:[&>*]:min-w-[7.5rem] sm:[&>*]:flex-none sm:[&>*]:px-4', WIN_SIDE, className)} data-win-actions>{children}</div>
+  /* (Dec 21, 22:33, Jacob: "look at the buttons. One is like 3 buttons across, one is like 1, 2, and then underneath
+     it") one row on every window, each button as wide as the next — one, two or three, the main one first */
+  return <div className={cn('grid auto-cols-fr grid-flow-col gap-2 pt-5 empty:hidden sm:pt-4', WIN_SIDE, className)} data-win-actions>{children}</div>
 }
 /** (Dec 1) buttons made the old way (a step's work, a window's bottom bar) drawn as the tiles: each as wide as the next,
  *  its icon over its word, the main one (blue) first; a few words that go with them on a line of their own, under them */
@@ -413,12 +416,15 @@ export const TILE_KIDS = cn(
   /* a few small choices that go with them (a PO's days): a row of their own under the tiles */
   '[&>div:not([data-step-foot])]:order-last [&>div:not([data-step-foot])]:flex [&>div:not([data-step-foot])]:basis-full [&>div:not([data-step-foot])]:flex-wrap [&>div:not([data-step-foot])]:justify-center',
   '[&>span]:order-last [&>span]:basis-full [&>span]:px-1 [&>span]:text-center [&>span]:text-[0.8125rem] [&>span]:font-normal [&>span]:text-muted',
-  '[&>button]:m-0 [&>button]:flex [&>button]:h-auto [&>button]:min-h-[3.25rem] [&>button]:min-w-0 [&>button]:flex-1 [&>button]:basis-[calc(50%-0.3125rem)] [&>button]:flex-row [&>button]:items-center [&>button]:justify-center [&>button]:gap-2 [&>button]:whitespace-normal [&>button]:rounded-[0.875rem] [&>button]:border-0 [&>button]:bg-wash [&>button]:px-3.5 [&>button]:py-2 [&>button]:text-center [&>button]:text-[1rem] [&>button]:font-semibold [&>button]:leading-tight [&>button]:text-ink [&>button]:shadow-none [&>button:hover]:bg-wash-2',
-  'max-sm:[&:has(>button:nth-of-type(3))>button[data-variant=primary]]:basis-full',
+  '[&>button]:m-0 [&>button]:flex [&>button]:h-auto [&>button]:min-h-[3.25rem] [&>button]:min-w-0 [&>button]:flex-1 [&>button]:basis-[calc(50%-0.3125rem)] [&>button]:flex-row [&>button]:items-center [&>button]:justify-center [&>button]:gap-1.5 [&>button]:whitespace-normal [&>button]:rounded-[0.875rem] [&>button]:border-0 [&>button]:bg-wash [&>button]:px-2 [&>button]:py-2 [&>button]:text-center [&>button]:text-[0.9375rem] [&>button]:font-semibold [&>button]:leading-tight [&>button]:text-ink [&>button]:shadow-none [&>button:hover]:bg-wash-2',
+  /* (Dec 21, 22:33, Jacob: "one is like 3 buttons across, one is like 1, 2, and then underneath it") up to three: one
+     row, each as wide as the next — the same as a to-do's buttons (four and more: two a row) */
+  'max-sm:[&:not(:has(>button:nth-of-type(4)))>button]:basis-0',
+  'max-sm:[&:has(>button:nth-of-type(4))>button[data-variant=primary]]:basis-full',
   '[&>button>svg:first-child]:h-[1.125rem] [&>button>svg:first-child]:w-[1.125rem] [&>button>svg:first-child]:shrink-0 [&>button>svg:not(:first-child)]:hidden',
   '[&>button[data-variant=primary]]:order-first [&>button[data-variant=primary]]:bg-forest-700 [&>button[data-variant=primary]]:bg-none [&>button[data-variant=primary]]:text-white [&>button[data-variant=primary]]:shadow-[0_1px_2px_rgba(31,30,27,.14)] [&>button[data-variant=primary]:hover]:bg-forest-800 [&>button[data-variant=primary]:disabled]:bg-forest-200 [&>button[data-variant=primary]:disabled]:shadow-none',
   /* (Dec 4) a computer: the same row of normal buttons as the tiles */
-  'sm:gap-2.5 sm:[&>button]:min-h-10 sm:[&>button]:basis-0 sm:[&>button]:gap-2 sm:[&>button]:rounded-[0.75rem] sm:[&>button]:px-3 sm:[&>button]:py-1.5 sm:[&>button]:text-[0.9375rem] sm:[&>button>svg:first-child]:h-[1.0625rem] sm:[&>button>svg:first-child]:w-[1.0625rem]',
+  'gap-2 sm:[&>button]:min-h-10 sm:[&>button]:basis-0 sm:[&>button]:gap-2 sm:[&>button]:rounded-[0.75rem] sm:[&>button]:px-3 sm:[&>button]:py-1.5 sm:[&>button]:text-[0.9375rem] sm:[&>button>svg:first-child]:h-[1.0625rem] sm:[&>button>svg:first-child]:w-[1.0625rem]',
 )
 /** the round white buttons on top: Back, the star, ···, ✕ — the same size as every window's ✕ (a window's own ···
  *  wears it too) */
@@ -633,8 +639,10 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         {b.name && (b.hasPlace && onPlace
           ? <button type="button" onClick={onPlace} className="min-w-0 break-words rounded-sm text-left text-[0.9375rem] font-medium text-ink-2 underline-offset-[0.1875rem] transition hover:text-ink hover:underline" aria-label={`${typeof b.name === 'string' ? b.name : 'The project'}. Open the project`} data-win-band-name data-win-band-place>{b.name}</button>
           : <span className="min-w-0 break-words text-[0.9375rem] font-medium text-ink-2" data-win-band-name>{b.name}</span>)}
-        {b.name && <span className="text-faint" aria-hidden>·</span>}
-        {labelEl}
+        {/* (Dec 21, 22:33) a phone, with Directions or Call beside it: its kind on a line of its own — never a dot left
+            alone at the end of a line */}
+        {b.name && <span className={cn('text-faint', b.action && 'max-sm:hidden')} aria-hidden>·</span>}
+        {b.action ? <span className="max-sm:basis-full">{labelEl}</span> : labelEl}
       </div>
       {b.action && (
         <a href={b.action.href} target={/^https?:/.test(b.action.href) ? '_blank' : undefined} rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
@@ -694,26 +702,26 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         {details}
         {/* what's wrong: one quiet red line under its name — not a red box */}
         {/* (Dec 9, 19:01) with the AI's line under it, that one says it — not two lines */}
-        {problem && !first && (
+        {problem && !first?.next && (
           <p className="mt-2.5 flex items-start gap-1.5 text-[0.9375rem] font-medium leading-snug text-bad-600 sm:mt-2" data-win-problem>
             <CircleAlert className="mt-[0.1875rem] h-4 w-4 shrink-0" />
             <span className="min-w-0">{problem}</span>
           </p>
         )}
-        {notice && !first && (
+        {notice && (
           <div className="mt-3.5 flex items-center gap-3 rounded-[0.875rem] bg-wash py-2.5 pl-3.5 pr-2.5 sm:mt-3" data-win-notice>
             <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug text-ink-2">{notice.text}</span>
             {notice.action && <button type="button" onClick={notice.action.onClick} className="inline-flex h-10 shrink-0 items-center rounded-full bg-pure px-4 text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.08),0_0_0_1px_rgba(28,27,24,.06)] transition hover:shadow-[0_2px_6px_rgba(28,27,24,.12),0_0_0_1px_rgba(28,27,24,.08)] sm:h-9 sm:px-3.5 sm:text-[0.875rem]" {...(notice.action.attr ? { [notice.action.attr]: '' } : {})}>{notice.action.label}</button>}
           </div>
         )}
         {/* (Dec 9) one of the three to start with on Today: its number, as on its line, and why (the AI's words) */}
-        {first && (
-          /* (Dec 21, 19:42) Next: a small green tag, then why in a few plain words ("3 days late") */
-          <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.9375rem] leading-snug sm:mt-2.5" data-win-first={first.n}>
-            {first.next
-              ? <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-forest-50 px-2.5 text-[0.8125rem] font-semibold text-forest-700" data-win-next>Next</span>
-              : <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-ink">{<AiSpark />}{first.why ? 'Suggested by AI' : 'Start here'}</span>}
-            {first.why && <span className="min-w-0 text-ink-2" data-win-first-why>{first.why}</span>}
+        {first?.next && (
+          /* (Dec 21, 22:33, Jacob: "some of them says suggested by AI, some not… next… a little more visible") one AI
+             line, only on the one to do next — the same as over its line on Today: the spark, Next, why */
+          <p className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.9375rem] leading-snug sm:mt-2.5" data-win-first={first.n}>
+            <AiSpark className="h-4 w-4" label="" aria-hidden />
+            <span className={cn(AI_WORD, 'shrink-0 font-semibold')} data-win-next>Next</span>
+            {first.why && <><span className="text-faint" aria-hidden>·</span><span className="min-w-0 text-ink-2" data-win-first-why>{first.why}</span></>}
           </p>
         )}
       </div>

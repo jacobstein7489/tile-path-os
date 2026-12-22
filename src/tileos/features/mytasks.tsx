@@ -46,7 +46,7 @@ import { FormHead, FormRow, FormDetails, PILL, ProjectField, ProjectChip, PICK_C
 import { TaskPhotos, TaskDropZone, addTaskMedia, addPunchMedia } from './taskmedia'
 import { atTouchups, addAsTouchup, isTouchWork, touchDoer } from './touchfold'
 import { useDrop } from '@/tileos/lib/dropfiles'
-import { WinHead, WinLine, ListHead, WhoMenu, WhenPop, WatchPop, CHIP, PROP, PROP_TAP, KindTag, TIMES, clock, WIN_ROW, WIN_ROW_GRID, WinTile, WinRow, WIN_CARD, WIN_LIST_CARD, ROW_COLOR, type WinKind, type WatchPick, type WhenPick, type WhoPick, type WinBand, AiSpark } from './winhead'
+import { WinHead, WinLine, ListHead, WhoMenu, WhenPop, WatchPop, CHIP, PROP, PROP_TAP, KindTag, TIMES, clock, WIN_ROW, WIN_ROW_GRID, WinTile, WinRow, WIN_CARD, WIN_LIST_CARD, ROW_COLOR, type WinKind, type WatchPick, type WhenPick, type WhoPick, type WinBand, AiSpark, AI_WORD } from './winhead'
 import { offerNotify } from '@/tileos/lib/notify'
 import { latestOf, markTaskSeen, type Latest } from './latest'
 import { namesOf } from './estpeople'
@@ -285,6 +285,8 @@ export const cleanTitle = (title: string, jobName?: string | Job) => {
 const WhoCol = React.createContext(false)
 /** grouped by project: the project is the group's name — the rows don't say it again */
 const InJob = React.createContext(false)
+/** (Dec 21, 22:33) the most a computer's line shows of a to-do's whole words — longer, its short line */
+const LONG_LINE = 44
 /** whose list is on the page — yours, or the person the admin picked: what's theirs needs no circle */
 const Viewer = React.createContext<PersonKey | null>(null)
 /** several people's lists at once: every row has its person's circle */
@@ -443,9 +445,12 @@ const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[
 /** a line on Today: a dot when it's new to you · what to do (a small gray line under it: when, seen, updated) · on a
  *  computer when, who (circles) and its next step, each the same width on every line so they line up down the page;
  *  a phone: when and who in the small line, its button at the end. Every button the same size: a soft pill */
-function TodoRow({ when, whenTone, icon, title, detail, project, projectId, action: own, onClick: onClick0, done, leaving, owner, also, watch, flag, turn, phoneWhen = true, watchPick, whenPick, whoPick, star, kind, latest, forOthers, remind, rowId }: {
+function TodoRow({ when, whenTone, icon, title, long, detail, project, projectId, action: own, onClick: onClick0, done, leaving, owner, also, watch, flag, turn, phoneWhen = true, watchPick, whenPick, whoPick, star, kind, latest, forOthers, remind, rowId }: {
   /** the to-do it is (a to-do's line) */
   rowId?: string
+  /** (Dec 21, 22:33) its whole words, when the line shows a short one: a computer has the room (the same words as its
+   *  window), a phone keeps the short line */
+  long?: string
   when?: React.ReactNode; whenTone?: 'bad' | 'warn' | 'strong' | 'quiet'; icon?: React.ReactNode; title: React.ReactNode; detail?: React.ReactNode; project?: string
   /** its next step, as a button: Called, Ordered, Send, Remind… (none: the line itself opens it) */
   action?: React.ReactNode; onClick?: () => void; done?: boolean; leaving?: boolean; owner?: PersonKey
@@ -483,6 +488,10 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   const one = React.useContext(OneLook)
   const board = React.useContext(BoardLook)
   const me = meOf(useStore((x) => x.role))
+  /* (Dec 21, 22:33, Jacob: "Check if all done" on the line, "Check if all done and if paid" in its window) a computer:
+     the whole words when they fit the line — a phone, the short line */
+  const small = useSmall()
+  if (one && long && !small && long.length <= LONG_LINE) title = long
   const w = when === 'Anytime' ? '' : when
   const whenCls = whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : whenTone === 'strong' ? 'text-ink-2' : 'text-muted'
   /* whose turn: whoever does it (a line that doesn't say — a meeting, the crew list — is the list's own person's; on
@@ -593,8 +602,13 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
        it says something (late, in red: "Due Dec 14"; a time: "4:00 PM"), whose it is when it isn't yours, its
        project. What doesn't fit is left off whole — never half a word, never a second line */
     /* late: one short red word, Late — the day it was due is in its window */
-    const wText = typeof w === 'string' ? (/^today$/i.test(w) ? '' : whenTone === 'bad' && /^([A-Z][a-z]{2} \d{1,2}|was due\b.*|\d+ (work )?days? late|yesterday)$/i.test(w) ? 'Late' : w) : w
-    const whereText = ownWhere ? shortWhere(where) : ''
+    const wText0 = typeof w === 'string' ? (/^today$/i.test(w) ? '' : whenTone === 'bad' && /^([A-Z][a-z]{2} \d{1,2}|was due\b.*|\d+ (work )?days? late|yesterday)$/i.test(w) ? 'Late' : w) : w
+    /* (Dec 21, 22:33, Jacob: "It's not symmetrical. Certain places it says late, certain not. Certain places it has an
+       address, certain places not.") every line the same: where (its project, how many, or General — no project's),
+       its words, when (Late, a time, else Today) */
+    const fillWhen = !wText0 && part === 'today' && !done
+    const wText = fillWhen ? 'Today' : wText0
+    const whereText = ownWhere || (saidAlready && !company) ? shortWhere(where) : 'General'
     /* whose it is, when it isn't only the list's own person's: the one it waits on (the GC, Alex), the one who does it
        (what you gave them), the other one on it — one circle */
     const ot: Turn = turn || { keys: sharers.length ? sharers : [viewer] }
@@ -620,7 +634,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-3 right-0 top-0 h-px bg-line-2 sm:left-4" aria-hidden data-row-sep />
-        <span className="min-w-0 break-words text-[0.9375rem] leading-tight text-ink-2" data-row-where-words>{whereText}</span>
+        <span className={cn('min-w-0 break-words text-[0.9375rem] leading-tight', whereText === 'General' && !ownWhere ? 'text-muted' : 'text-ink-2')} data-row-where-words {...(whereText === 'General' && !ownWhere ? { 'data-where-general': '' } : {})}>{whereText}</span>
         <div className={cn('relative min-w-0', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
@@ -634,7 +648,7 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         </div>
         {/* when (late, a time); a computer: pointed at, its one button in the same place (the words get the room) */}
         <div className="relative flex min-w-0 items-center justify-end self-stretch" data-row-end>
-          <span className={cn(META, 'text-right tnum transition-opacity', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when>{wText}</span>
+          <span className={cn(META, 'text-right tnum transition-opacity', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', fillWhen ? 'text-muted' : whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(fillWhen ? { 'data-when-fill': '' } : {})}>{wText}</span>
           {action && <div className={cn(NEXT_CLS, 'absolute inset-y-0 right-0 w-[7.25rem] transition-opacity max-sm:hidden sm:opacity-0 sm:group-hover/row:opacity-100 sm:group-focus-within/row:opacity-100 [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div>}
         </div>
       </div>
@@ -927,6 +941,7 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
       onClick={() => s.open({ t: 'task', id: t.id })}
       icon={t.everyone ? <Megaphone /> : t.repeat ? <Repeat /> : React.createElement(lineIcon(t, tagOfTask(s, t)))}
       title={touch.length ? <TouchWords lead={touchWords} items={touch} /> : waitTitle(t) || cleanTitle(t.short || t.title, job)}
+      long={!touch.length && !waitTitle(t) && t.short && t.short !== t.title ? oneLineWords(cleanTitle(t.title, job)) : undefined}
       detail={detail}
       owner={t.owner}
       also={done ? undefined : t.also}
@@ -2359,7 +2374,7 @@ export function bandOf(s: Store, p: Place, job: Job | undefined, problem: boolea
     const href = j ? directionsTo(j) : p.where ? mapsTo(p.where) : ''
     return { ...(pr || { tone: 'go', label: 'Site visit' }), name: j?.name || p.where, icon: <Building2 />, hasPlace: !!j && j.id === job?.id, action: href ? { label: 'Directions', href, icon: <Navigation />, attr: 'data-win-directions' } : undefined }
   }
-  return { ...(pr || { tone: 'plain', label: 'Task' }), name: job?.name, icon: problem ? <TriangleAlert /> : <ListTodo />, hasPlace: !!job }
+  return { ...(pr || { tone: 'plain', label: 'Task' }), name: job?.name || 'General', icon: problem ? <TriangleAlert /> : <ListTodo />, hasPlace: !!job }
 }
 /** (Dec 7) a to-do's words under its name only when they say something new — not its name again in other words
  *  ("Review Jose (Jersey) pricing…" under "Review Jose's pricing…") */
@@ -2988,18 +3003,20 @@ function TodayParts({ parts, me, showOwner, className, dayButtons, picks: picksO
     <div className={className} data-today-parts data-today-one {...(dayButtons || picksOn ? { 'data-first-by': marks.size ? (byAi ? 'ai' : 'rules') : 'none' } : {})}>
       {/* (Dec 21, Jacob: "one task is big, one is small… not premium to work off") Next: a small label over its line —
           the same line as every other one. A phone says why on the label (a computer: its window beside the list) */}
+      {/* (Dec 21, 22:33, Jacob: "next… should be a little more visible, like suggested by AI… keep it simple") the AI's
+          spark and Next, why beside it — on a phone and a computer — over its line, in a box with the AI's soft edge */}
       {head && (
         <>
-          <div className="flex min-w-0 items-baseline gap-1.5 px-1.5 pb-2 text-[0.875rem] leading-snug" data-today-next-label>
-            <span className="shrink-0 font-semibold text-forest-700">Next</span>
-            {!wide && why && <span className="min-w-0 text-muted" data-today-why><span aria-hidden>· </span>{why}</span>}
+          <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-2 pt-1 text-[0.875rem] leading-snug max-sm:px-3" data-today-next-label>
+            <AiSpark className="h-4 w-4" label="" aria-hidden />
+            <span className={cn(AI_WORD, 'shrink-0 font-semibold')}>Next</span>
+            {why && <span className="min-w-0 text-ink-2" data-today-why><span className="text-faint" aria-hidden>· </span>{why}</span>}
           </div>
-          <div data-today-head><OneList lines={[head]} me={me} showOwner={showOwner} /></div>
+          <div data-today-head><OneList lines={[head]} me={me} showOwner={showOwner} ai /></div>
         </>
       )}
       {head && rest.length > 0 && <div className="h-4" aria-hidden />}
       {rest.length > 0 && <OneList lines={rest} me={me} showOwner={showOwner} />}
-      {head && rest.length > 0 && <p className="px-1.5 pt-2.5 text-[0.875rem] leading-snug text-muted" data-today-order>Order: urgent, set times, what crews need, late, what people are waiting on, then the rest.</p>}
     </div>
   )
 }
@@ -3042,9 +3059,9 @@ function whyFirst(s: Store, l: Line, ai?: string): string {
   return ''
 }
 /** (Dec 16) the lines of a one-list, in a box: every line the same (its words, where · when, whose circle, its button) */
-function OneList({ lines, me, showOwner }: { lines: Line[]; me: PersonKey; showOwner?: boolean }) {
+function OneList({ lines, me, showOwner, ai }: { lines: Line[]; me: PersonKey; showOwner?: boolean; /** (Dec 21, 22:33) the AI's pick: its soft violet edge */ ai?: boolean }) {
   return (
-    <section className={cn(GROUP_BOX, 'mt-0')} data-group-box data-one-list={lines.length}>
+    <section className={cn(GROUP_BOX, 'mt-0', ai && AI_BOX)} data-group-box data-one-list={lines.length} {...(ai ? { 'data-ai-edge': '' } : {})}>
       <OneRows lines={lines} me={me} showOwner={showOwner} />
     </section>
   )
@@ -3062,6 +3079,8 @@ function OneRows({ lines, me, showOwner }: { lines: Line[]; me: PersonKey; showO
     </OneLook.Provider>
   )
 }
+/** (Dec 21, 22:33) the box of the AI's pick (Next): a soft violet edge and a faint glow — the rest of the box as every box */
+const AI_BOX = 'border-transparent shadow-[0_10px_26px_-18px_rgba(97,64,214,.5)] [background:linear-gradient(var(--color-pure),var(--color-pure))_padding-box,linear-gradient(120deg,#c9b8fb,#aab6f8_50%,#a4c6fb)_border-box]'
 /** (Dec 9, 22:47) what to start with, on top of the whole of Today — one box over every part (a to-do, someone to talk
  *  to, somewhere to go), in the AI's own look: a soft violet, its spark. Each line says its own where (and who, when it's
  *  someone to talk to) — the same lines as below, here only. Why it picked each: in its window */
@@ -4050,7 +4069,7 @@ export function MyTasksPage() {
         side={docked}
       >
         {/* the one opened beside the list: marked on it */}
-        {picked1 && <style>{`[data-split-list] ${picked1}{background:var(--color-forest-50)!important}[data-split-list] ${picked1}::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--color-forest-700)}[data-split-list] ${picked1} [data-todo-next]{opacity:1}[data-split-list] ${picked1} [data-row-end]:has([data-todo-next]) [data-todo-when]{opacity:0}`}</style>}
+        {picked1 && <style>{`[data-split-list] ${picked1}{background:#efece6!important}[data-split-list] ${picked1}::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--color-forest-700)}[data-split-list] ${picked1} [data-todo-next]{opacity:1}[data-split-list] ${picked1} [data-row-end]:has([data-todo-next]) [data-todo-when]{opacity:0}`}</style>}
         {list}
       </SplitPage>
     )
@@ -4673,7 +4692,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
         <T icon={<RotateCcw />} onClick={() => s.reopenTask(t.id)} data-back-on-list>Back on my list</T>
       ) : orderWin ? (
         /* (Dec 21) ordered some other way: when it's coming (the installer is told) */
-        <T icon={<PackageCheck />} onClick={() => setPanel('ordered')} data-task-ordered>Ordered already</T>
+        <T icon={<PackageCheck />} onClick={() => setPanel('ordered')} title="Ordered already, some other way: when it’s coming" data-task-ordered>Ordered</T>
       ) : null}
       {tomorrowTile}
     </>

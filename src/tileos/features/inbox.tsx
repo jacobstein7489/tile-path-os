@@ -337,9 +337,10 @@ function Line({ face, a, b, c, tag, when, unread, count, on, onOpen, onArchive, 
 }) {
   return (
     <RightMenu items={items}>
-      <div className={cn('group relative border-b border-line-2', on && 'before:absolute before:bottom-2 before:left-0 before:top-2 before:z-[1] before:w-[3px] before:rounded-[3px] before:bg-brand-600')} {...mark}>
+      {/* (Dec 21, 22:33) open: the same mark as Today's open line (row-on) — one look in every list */}
+      <div className="group relative border-b border-line-2" {...mark}>
         <Swipe onArchive={onArchive}>
-          <button type="button" onClick={onOpen} className={cn('flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors max-sm:gap-3 max-sm:px-4', on ? 'bg-brand-50' : 'row-hover')} data-inbox-line>
+          <button type="button" onClick={onOpen} className={cn('flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors max-sm:gap-3 max-sm:px-4', on ? 'row-on' : 'row-hover')} data-inbox-line>
             {face}
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-2.5">

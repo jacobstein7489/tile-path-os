@@ -782,7 +782,8 @@ const FootSlot = React.createContext<HTMLElement | null>(null)
 const Actions = ({ children }: { children: React.ReactNode }) => {
   const slot = React.useContext(FootSlot)
   /* (Dec 1) in a step's own window: its tiles, under the step's name */
-  if (slot) return createPortal(<div className={cn(TILE_KIDS, 'basis-full')} data-step-actions>{children}</div>, slot)
+  /* (Dec 21, 22:33) its buttons in the same one row as Tomorrow beside them — the same as every window's */
+  if (slot) return createPortal(<div className={cn(TILE_KIDS, 'contents')} data-step-actions>{children}</div>, slot)
   return <div className={cn(ACTS, 'mt-5')} data-step-actions>{children}</div>
 }
 const Good = ({ children }: { children: React.ReactNode }) => <div className="mt-4 flex items-center gap-2 rounded-xl bg-ok-50 px-4 py-3 text-[0.875rem] font-medium text-ok-700"><Check className="h-4 w-4" />{children}</div>
