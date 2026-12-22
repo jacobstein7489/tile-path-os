@@ -632,8 +632,14 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
       )}
     </div>
   ) : null
-  const backBtn = (onBack || win?.back) ? <button type="button" onClick={onBack || win?.close} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button> : null
-  const closeBtn = win && !win.back && !docked ? <button type="button" onClick={win.close} aria-label="Close" title="Close (Esc)" data-close className={ROUND}><X strokeWidth={2.1} /></button> : null
+  const backBtn = (onBack || win?.back) ? <button type="button" onClick={onBack || (() => (window.matchMedia('(max-width: 639.98px)').matches && win?.slide ? win.slide() : win?.close()))} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button> : null
+  /* (Dec 21, Jacob: "remove the little thingy on top… make an arrow to the left instead") a computer: its ✕, on the
+     right. A phone: the window is a page — the same button is its back arrow, on the left, and slides it away */
+  const closeBtn = win && !win.back && !docked ? (
+    <button type="button" onClick={() => (window.matchMedia('(max-width: 639.98px)').matches && win.slide ? win.slide() : win.close())} aria-label="Close" title="Close (Esc)" data-close className={cn(ROUND, 'max-sm:order-first')}>
+      <X strokeWidth={2.1} className="max-sm:hidden" /><ChevronLeft className="!h-5 !w-5 sm:hidden" />
+    </button>
+  ) : null
   /* (Dec 7) beside its list: its ✕ closes it — the list takes the whole width until you open one from it */
   const shutBtn = win && docked ? <button type="button" onClick={() => { if (!win.inside) shutDock(); win.close() }} aria-label="Close" title="Close. The list takes the whole width" data-close data-side-close className={ROUND}><X strokeWidth={2.1} /></button> : null
   /* the round buttons on top only when there's Back or ✕ — docked beside its list, ··· and ✕ sit next to the band */
@@ -641,13 +647,13 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   return (
     <div className="relative isolate" data-win-head {...attrs}>
       {bar && (
-        <div className="sticky top-0 z-20 flex items-center gap-2 bg-white px-[1.375rem] pb-2 pt-3.5 max-sm:px-4 max-sm:pt-4" data-win-bar>
+        <div className="sticky top-0 z-20 flex items-center gap-2 bg-white px-[1.375rem] pb-2 pt-3.5 max-sm:px-4 max-sm:pt-[max(1rem,env(safe-area-inset-top,0px))]" data-win-bar>
           {backBtn}
           <span className="ml-auto flex items-center gap-2">
             {topActions}
             {menu}
-            {closeBtn}
           </span>
+          {closeBtn}
         </div>
       )}
       <div className={cn('px-[1.375rem] text-left max-sm:px-4', bar ? 'pt-1.5' : 'pt-5 sm:pt-3.5')} data-win-hero>

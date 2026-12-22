@@ -25,6 +25,8 @@ const WIDTHS = {
 /** (Dec 1) the window a WinHead sits in: its ✕ (or Back, opened from another window) is drawn by the WinHead itself, on
  *  the left of its round buttons */
 export const WinCtx = React.createContext<{ close: () => void; back: boolean; /** its buttons made the old way: drawn as its tiles */ foot?: React.ReactNode
+  /** (Dec 21) a phone: the page slides away to the right, then closes (its back arrow) */
+  slide?: () => void
   /** (Dec 7) docked beside its list (a computer's Today, the Inbox): no ✕ — the page is right there */
   docked?: boolean
   /** (Dec 7) the strip at the window's bottom, outside what scrolls: the box to write a note sits there, always in reach */
@@ -127,6 +129,11 @@ export function Modal({
      a thing opened from a list (a to-do, a step, a meeting, the touch-ups) is the whole sheet, every time, however
      little is in it — its buttons are on top, under its name; the note box at the foot. A short form still fits */
   const fit = fitAsked ?? (formHead && !sideAsked && !card)
+  /* (Dec 21, Jacob: "remove the little thingy on top… make an arrow to the left instead… otherwise it looks like you have
+     to scroll down from the top") a phone: whatever is opened (a to-do, a project, a list) is a page — the whole screen,
+     in from the right, a back arrow on its top left; slide right goes back too. Only a short form (+ New) is still a
+     sheet from the bottom, with its ✕ */
+  const page = !fit
   /* (Dec 7) opened from a list with its window beside it, while that place is on the screen: drawn there */
   const dockAsked = React.useContext(DockedCtx)
   const host = useDockHost()
@@ -150,7 +157,8 @@ export function Modal({
     const el = sheet.current
     if (!el || e.touches.length !== 1 || !window.matchMedia('(max-width: 639.98px)').matches) return
     const t = e.touches[0]
-    const top = t.clientY - el.getBoundingClientRect().top <= 72
+    /* (Dec 21) a thing opened from a list is a page (its back arrow on top): it slides right, never down */
+    const top = !page && t.clientY - el.getBoundingClientRect().top <= 72
     drag.current = { x0: t.clientX, y0: t.clientY, t0: Date.now(), dx: 0, dy: 0, top, side: !slidesItself(e.target as Element | null, el) }
   }
   const onTouchMove = (e: React.TouchEvent) => {
@@ -188,6 +196,20 @@ export function Modal({
     el.style.transition = 'transform 180ms ease-out'
     el.style.transform = ''
   }
+  /* (Dec 21, Jacob: "make an arrow to the left… otherwise it looks like you have to scroll down from the top") a phone:
+     its back arrow slides the page away to the right, the way it came in, then it's closed */
+  const slide = () => {
+    const el = sheet.current
+    if (!el || !window.matchMedia('(max-width: 639.98px)').matches) { onClose(); return }
+    el.style.transition = 'transform 210ms cubic-bezier(.4,0,.9,.6)'
+    el.style.transform = 'translateX(100%)'
+    window.setTimeout(() => { onClose(); window.setTimeout(() => { if (el.isConnected) { el.style.transition = ''; el.style.transform = '' } }, 250) }, 190)
+  }
+  /* a page's back arrow, on a phone (round, the same on every page) */
+  const pageBack = (
+    <button type="button" onClick={slide} aria-label={stacked ? 'Back' : 'Close'} title="Back" {...(stacked ? { 'data-back': '' } : { 'data-close': '' })} data-page-back
+      className="pointer-events-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-wash text-[#55524b] transition hover:bg-wash-2 hover:text-ink active:bg-wash-3 [&>svg]:h-5 [&>svg]:w-5"><ChevronLeft /></button>
+  )
   const back = <button type="button" onClick={onClose} aria-label="Back" data-back className="-ml-1.5 inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full pl-1 pr-3 text-[0.875rem] font-semibold text-ink-2 transition hover:bg-wash-2 hover:text-ink"><ChevronLeft className="h-[1.125rem] w-[1.125rem]" />Back</button>
   /* a phone shows the window's name on its top bar only once the window's own header has scrolled away — never the
      name twice on the screen */
@@ -197,7 +219,7 @@ export function Modal({
   /* (Dec 1) the new look: its top (its name · the buttons · its facts) and what's under it scroll together; the round
      ··· and ✕ stay on top. (Dec 7) On white, its lists soft and tinted; the box to write a note pinned at the bottom */
   const cardInside = (
-    <WinCtx.Provider value={{ close: onClose, back: stacked, foot: footer, docked, bottom, inside }}>
+    <WinCtx.Provider value={{ close: onClose, slide: docked ? undefined : slide, back: stacked, foot: footer, docked, bottom, inside }}>
       <div className="scroll-soft flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" style={INSIDE} data-win-scroll>
         <div className="shrink-0">{header}</div>
         {bodyClass !== undefined ? (
@@ -279,7 +301,7 @@ export function Modal({
             }}
             className={cn(
               'pointer-events-auto relative flex max-h-[92vh] flex-col overflow-hidden rounded-[1.25rem] bg-white shadow-modal outline-none animate-modal-in max-sm:max-h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)] max-sm:rounded-b-none',
-              card && 'rounded-[1.625rem] bg-white max-sm:rounded-t-[1.625rem]',
+              card && 'rounded-[1.625rem] bg-white',
               /* the whole sheet on a phone, however little is in it (not one that fits what's in it) */
               (tall || !fit) && size !== 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
               !tall && !fit && size === 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
@@ -288,6 +310,9 @@ export function Modal({
                  a + New form (its head the form's) the same width as the window it makes — nothing far apart */
               (card || formHead) && (size === 'sm' || size === 'md') ? 'w-[min(30rem,94vw)]' : WIDTHS[size],
               'max-sm:w-full',
+              /* (Dec 21, Jacob: "remove the… little thingy… make an arrow to the left instead") a phone: a thing opened from
+                 a list is a page — the whole screen, in from the right, its back arrow on top; it slides back right */
+              page && 'max-sm:h-full max-sm:max-h-none max-sm:rounded-none max-sm:shadow-none max-sm:animate-page-in',
               side && (tall
                 ? 'sm:h-full sm:max-h-none sm:w-[min(36rem,100vw)] sm:rounded-none sm:border-l sm:border-line sm:shadow-side sm:animate-panel-in'
                 : 'sm:max-h-[calc(100dvh-1.5rem)] sm:w-[min(36rem,calc(100vw-1.5rem))] sm:border sm:border-line sm:shadow-side sm:animate-panel-in'),
@@ -295,8 +320,6 @@ export function Modal({
               className,
             )}
           >
-            {/* a phone: the handle on top says it slides down to close */}
-            <span className="pointer-events-none absolute left-1/2 top-1.5 z-30 h-1 w-9 -translate-x-1/2 rounded-full bg-[#d9d4cb] sm:hidden" aria-hidden data-grabber />
             {card ? <><Dialog.Title className="sr-only">{typeof title === 'string' ? title : 'Details'}</Dialog.Title>{cardInside}</> : header ? (
               <>
                 {/* big headers scroll away with the content on phones; the way out stays put — on a computer the × in the
@@ -306,26 +329,27 @@ export function Modal({
                     <CloseButton onClick={onClose} />
                   </div>
                 )}
-                <div className={cn('hidden shrink-0 items-center gap-3 bg-white pb-1 pl-4 pr-3 pt-2.5 max-sm:flex', tall && size === 'full' && 'pt-[max(0.5rem,env(safe-area-inset-top,0px))]', inline && 'max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-20 max-sm:transition-colors', inline && !past && 'max-sm:pointer-events-none max-sm:bg-transparent', inline && past && 'max-sm:shadow-[0_1px_0_rgba(20,26,36,.08)]')} data-phone-bar>
-                  {stacked && back}
-                  <span className={cn('min-w-0 flex-1 truncate text-[0.9375rem] font-semibold text-ink transition-opacity duration-150', !past && 'opacity-0')} aria-hidden={!past} data-phone-bar-title>{(tall || inline) && typeof title === 'string' ? title : ''}</span>
-                  {!stacked && <CloseButton onClick={onClose} className={inline ? 'pointer-events-auto' : undefined} />}
+                <div className={cn('hidden shrink-0 items-center gap-3 bg-white pb-1 pl-4 pr-3 pt-2.5 max-sm:flex', (page || (tall && size === 'full')) && 'pt-[max(0.625rem,env(safe-area-inset-top,0px))]', inline && !page && 'max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-20 max-sm:transition-colors', inline && !page && !past && 'max-sm:pointer-events-none max-sm:bg-transparent', past && 'max-sm:shadow-[0_1px_0_rgba(20,26,36,.08)]')} data-phone-bar>
+                  {page ? pageBack : stacked && back}
+                  <span className={cn('min-w-0 flex-1 truncate text-[0.9375rem] font-semibold text-ink transition-opacity duration-150', !past && 'opacity-0')} aria-hidden={!past} data-phone-bar-title>{(tall || inline || page) && typeof title === 'string' ? title : ''}</span>
+                  {!stacked && !page && <CloseButton onClick={onClose} className={inline ? 'pointer-events-auto' : undefined} />}
                 </div>
                 <Dialog.Title className="sr-only">{typeof title === 'string' ? title : 'Details'}</Dialog.Title>
-                <div className="scroll-soft flex min-h-0 flex-1 flex-col max-sm:overflow-y-auto" style={INSIDE} onScroll={tall || inline ? onScroll : undefined}>
+                <div className="scroll-soft flex min-h-0 flex-1 flex-col max-sm:overflow-y-auto" style={INSIDE} onScroll={tall || inline || page ? onScroll : undefined}>
                   <div className="shrink-0" ref={headRef}>{header}</div>
                   <div className={cn('scroll-soft min-h-0 flex-1 overflow-y-auto max-sm:flex-none max-sm:overflow-visible', bodyClass ?? 'px-6 py-5 max-sm:px-4 max-sm:py-5', !footer && 'max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom,0))]')}>{children}</div>
                 </div>
               </>
             ) : (
               <>
-                {stacked && <div className="shrink-0 px-6 pt-3.5 max-sm:px-4 max-sm:pt-2.5">{back}</div>}
-                <div className={cn('flex shrink-0 items-start justify-between gap-4 px-6 pb-1 pt-5 max-sm:px-4 max-sm:pb-0 max-sm:pt-4', stacked && 'pt-1.5 max-sm:pt-1.5')}>
+                {page && <div className="hidden shrink-0 px-4 pb-1 pt-[max(0.625rem,env(safe-area-inset-top,0px))] max-sm:block" data-phone-bar>{pageBack}</div>}
+                {stacked && <div className={cn('shrink-0 px-6 pt-3.5 max-sm:px-4 max-sm:pt-2.5', page && 'max-sm:hidden')}>{back}</div>}
+                <div className={cn('flex shrink-0 items-start justify-between gap-4 px-6 pb-1 pt-5 max-sm:px-4 max-sm:pb-0 max-sm:pt-4', stacked && 'pt-1.5 max-sm:pt-1.5', page && 'max-sm:pt-2')}>
                   <div className="min-w-0 pt-0.5">
                     <Dialog.Title className={WIN_TITLE}>{title}</Dialog.Title>
                     {sub && <div className="mt-0.5 text-[0.875rem] text-muted max-sm:text-[0.84375rem]">{sub}</div>}
                   </div>
-                  {!stacked && <CloseButton onClick={onClose} />}
+                  {!stacked && <CloseButton onClick={onClose} className={page ? 'max-sm:hidden' : undefined} />}
                 </div>
                 <div className={cn('scroll-soft min-h-0 flex-1 overflow-y-auto', bodyClass ?? 'px-6 pb-5 pt-4 max-sm:px-4 max-sm:pb-5 max-sm:pt-4', !footer && 'max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom,0))]')} style={INSIDE}>{children}</div>
               </>

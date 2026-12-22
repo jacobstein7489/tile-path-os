@@ -10,7 +10,7 @@
  * them). */
 import * as React from 'react'
 import { create } from 'zustand'
-import { Camera, ImagePlus, ChevronLeft, Send, TriangleAlert, Check } from 'lucide-react'
+import { Camera, ImagePlus, ChevronLeft, ChevronDown, Send, TriangleAlert, Check } from 'lucide-react'
 import { useStore, NOW } from '@/tileos/store'
 import { Button, Avatar, TextInput, TextArea } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
@@ -19,7 +19,8 @@ import { cn } from '@/tileos/lib/utils'
 import { toast } from '@/tileos/lib/pop'
 import { keepFiles } from '@/tileos/lib/files'
 import { PEOPLE, personOf, type Job, type PersonKey } from '@/tileos/data/model'
-import { surfacePct, floorsOf, countedOf, jobPct, takesTile, isPrepLine, type Room, type Surface } from '@/tileos/data/jobs'
+import { surfacePct, floorsOf, countedOf, jobPct, roomPct, takesTile, isPrepLine, type Room, type Surface } from '@/tileos/data/jobs'
+import { PAPER, FloorBand, ROOM_BAND, ROOM_GRAY, ROOM_NAME } from './kit'
 import type { DiaryEntry, DiaryItem, Media } from '@/tileos/data/field'
 import { TODAY, addDays, dow, dayShort, md, isoFromLabel } from '@/tileos/lib/today'
 import { TILED_PCT, PREP_PCT, prepFits, startOfDay, setWallProgress, setRoomProgress, setLater, isGrouted, stepOf, WALL_STEPS } from '../progress'
@@ -145,7 +146,7 @@ function TapBar({ a, to, onSet, disabled }: { a: Area; to?: number; onSet: (v: n
 }
 
 /** one wall or floor: its name and its word, the bar to tap. On a computer in one line; on a phone the bar under it */
-function MarkRow({ a, to, onSet, disabled, line, fix, jobId, room }: { a: Area; to?: number; onSet: (v: number | null) => void; disabled?: boolean; line: boolean; fix?: boolean; jobId: string; /** the room's first wall or floor, in a room of more than one: its menu sets the whole room too (bringing a project up to date) */ room?: boolean }) {
+function MarkRow({ a, to, onSet, disabled, line, fix, jobId, room, label }: { a: Area; to?: number; onSet: (v: number | null) => void; disabled?: boolean; line: boolean; fix?: boolean; jobId: string; /** the room's first wall or floor, in a room of more than one: its menu sets the whole room too (bringing a project up to date) */ room?: boolean; /** what it says (under its room: the wall or floor's own name) */ label?: string }) {
   const v = to ?? a.base
   const moved = to !== undefined && to > a.base
   const word = a.stopped ? 'Stopped' : wordOf(v, a.takes, a.prep) || (a.later ? 'Later' : 'Not started')
@@ -169,36 +170,56 @@ function MarkRow({ a, to, onSet, disabled, line, fix, jobId, room }: { a: Area; 
     </Menu>
   ) : <span className={wordCls} style={moved ? { color: FRESH_TEXT } : undefined} title={a.stopped ? a.why : undefined} data-mark-word={word}>{word}</span>
   return (
-    <div className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 pb-1 pt-2.5 [grid-template-areas:"n_w"_"b_b"] sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_7.5rem] sm:items-center sm:gap-x-5 sm:px-5 sm:py-1 sm:[grid-template-areas:"n_b_w"]', line && 'border-t border-line-2')}
+    <div className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-3 pb-1 pt-2.5 [grid-template-areas:"n_w"_"b_b"] sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_7.5rem] sm:items-center sm:gap-x-5 sm:px-5 sm:py-1 sm:[grid-template-areas:"n_b_w"]', line && 'border-t border-line-2')}
       data-mark-row={a.name} data-mark-to={to ?? ''} data-mark-base={a.base}>
-      <span className="min-w-0 break-words text-[0.9375rem] text-ink [grid-area:n]">{a.name}</span>
+      <span className="min-w-0 break-words text-[0.9375rem] text-ink [grid-area:n]">{label || a.name}</span>
       <span className="text-right [grid-area:w]">{wordEl}</span>
       <span className="min-w-0 [grid-area:b]"><TapBar a={a} to={to} onSet={onSet} disabled={disabled || a.stopped} /></span>
     </div>
   )
 }
 
-/** floor by floor: every wall and floor, where it's up to — tap the bar (on the Progress page and in the update alike) */
+/** (Dec 21, Jacob: "why didn't you make it based on the areas… it's not the way the scope of work looks like") floor by
+ *  floor, room by room — the Scope of work's own bands — every wall and floor, where it's up to: tap its bar. A room
+ *  that's all done is its band alone (Done), in its place, until it's opened */
 export function MarkList({ job, day, canMark, fix }: { job: Job; day: string; canMark: boolean; fix?: boolean }) {
   const s = useStore()
   const d = useDraft(job.id, day)
   const rooms = (s.rooms[job.id] || []).filter((r) => r.surfaces.length)
   const groups = areasOf(rooms, s.diary[job.id], day)
   const floors = groups.length > 1 || (!!groups[0] && groups[0].floor !== 'Rooms')
-  if (!groups.length) return <div className="rounded-[1.25rem] bg-pure px-5 py-4 text-[0.9375rem] text-muted" data-mark-none>No walls or floors on this project yet.</div>
+  const [opened, setOpened] = React.useState<string[]>([])
+  if (!groups.length) return <div className="rounded-[0.875rem] border border-line bg-white px-5 py-4 text-[0.9375rem] text-muted" data-mark-none>No walls or floors on this project yet.</div>
   return (
-    <div className="flex flex-col gap-4" data-mark-list>
-      {groups.map((g) => {
-        const after = g.rooms.map((r) => ({ ...r, surfaces: r.surfaces.map((x) => { const m = d.marks[keyOf(r.name, x.name)]; const p = m === undefined ? surfacePct(x) : Math.max(surfacePct(x), m); return m === undefined ? x : { ...x, pct: p, state: p >= 100 ? ('done' as const) : x.state === 'done' ? x.state : ('working' as const) } }) }))
-        return (
-          <section key={g.floor} className="flex flex-col gap-2" data-mark-floor={g.floor}>
-            {floors && <div className="flex items-baseline justify-between px-1.5 text-[0.875rem] font-semibold text-ink-2"><span>{g.floor}</span><span className="tnum" data-mark-floor-pct>{jobPct(after)}%</span></div>}
-            <div className="overflow-hidden rounded-[1.25rem] bg-pure shadow-[0_1px_2px_rgba(31,30,27,.05)]">
-              {g.areas.map((a, i) => <MarkRow key={a.key} a={a} to={d.marks[a.key]} line={i > 0} disabled={!canMark} fix={fix} jobId={job.id} room={g.areas.findIndex((x) => x.room === a.room) === i && g.areas.filter((x) => x.room === a.room).length > 1} onSet={(v) => setMark(job.id, day, a.key, v)} />)}
-            </div>
-          </section>
-        )
-      })}
+    <div className={PAPER} data-mark-list>
+      {groups.map((g) => (
+        <section key={g.floor} data-mark-floor={g.floor}>
+          {floors && <FloorBand floor={g.floor} rooms={g.rooms.length} />}
+          {g.rooms.map((r) => {
+            const areas = g.areas.filter((a) => a.room === r.name)
+            const val = (a: Area) => d.marks[a.key] ?? a.base
+            const done = areas.length > 0 && areas.every((a) => val(a) >= 100)
+            const moved = areas.some((a) => d.marks[a.key] !== undefined && d.marks[a.key] > a.base)
+            const open = !done || moved || opened.includes(r.name)
+            const after = { ...r, surfaces: r.surfaces.map((x) => { const m = d.marks[keyOf(r.name, x.name)]; const p = m === undefined ? surfacePct(x) : Math.max(surfacePct(x), m); return m === undefined ? x : { ...x, pct: p, state: p >= 100 ? ('done' as const) : x.state === 'done' ? x.state : ('working' as const) } }) }
+            const pct = roomPct(after)
+            const band = (
+              <>
+                <b className={cn(ROOM_NAME, 'min-w-0 flex-1 break-words text-left')}>{r.name}</b>
+                <span className={cn('shrink-0 text-[0.8125rem] font-semibold tnum', done ? 'text-forest-700' : 'text-ink-2')} data-mark-room-pct>{done ? 'Done' : `${pct}%`}</span>
+              </>
+            )
+            return (
+              <div key={r.name} data-mark-room={r.name} {...(done ? { 'data-mark-room-done': '' } : {})}>
+                {done && !moved
+                  ? <button type="button" onClick={() => setOpened((o) => (o.includes(r.name) ? o.filter((x) => x !== r.name) : [...o, r.name]))} aria-expanded={open} className={cn(ROOM_BAND, 'w-full border-t border-line-2 px-5 py-1.5 transition-colors hover:brightness-[0.985] max-sm:px-3')} style={{ background: ROOM_GRAY }} data-mark-room-band>{band}</button>
+                  : <div className={cn(ROOM_BAND, 'border-t border-line-2 px-5 py-1.5 max-sm:px-3')} style={{ background: ROOM_GRAY }} data-mark-room-band>{band}</div>}
+                {open && areas.map((a, i) => <MarkRow key={a.key} a={a} label={a.surface} to={d.marks[a.key]} line={i > 0} disabled={!canMark} fix={fix} jobId={job.id} room={i === 0 && areas.length > 1} onSet={(v) => setMark(job.id, day, a.key, v)} />)}
+              </div>
+            )
+          })}
+        </section>
+      ))}
     </div>
   )
 }
@@ -349,6 +370,7 @@ export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: stri
 
 /* ---------------- the update's window (from Today, or Daily update on the project) ---------------- */
 /** (Dec 18) the days an update can be for: today, and the week before it (not Saturdays). A past day's is sent late */
+export const updateDayOptions = () => DAYS()
 const DAYS = () => {
   const out: { key: string; label: string }[] = []
   for (let d = TODAY; out.length < 7; d = addDays(d, -1)) {
@@ -366,7 +388,18 @@ export function DailyModal({ jobId, level, day: askedDay, review }: { jobId: str
   /* opened at where it's up to (from Today): Back goes there. From the Progress page's Send update: its own Back, on top */
   const [marked] = React.useState(!review && hasRooms)
   const d = useDraft(jobId, day)
-  if (!job) return null
+  /* (Dec 21, Jacob: "it's all process, next… complicated") a project with rooms: its update is done on its Progress
+     (tap where it's up to, Send update) — this window takes you there, on the day asked for */
+  const there = !review && hasRooms
+  React.useEffect(() => {
+    if (!there) return
+    /* the day asked for (a day not sent yet, from Today): Progress shows that day — what was tapped for another one goes */
+    if ((useDrafts.getState()[jobId]?.day || TODAY) !== day) useDrafts.setState((all) => ({ ...all, [jobId]: { day, marks: {}, photos: {} } }))
+    const st = useStore.getState()
+    st.close()
+    setTimeout(() => useStore.getState().open({ t: 'job', id: jobId, tab: 'progress' }), 0)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!job || there) return null
   const past = day !== TODAY
   const areas = areasOf((s.rooms[jobId] || []).filter((r) => r.surfaces.length), s.diary[jobId], day).flatMap((g) => g.areas)
   const n = movesOf(areas, d.marks).length
@@ -424,7 +457,7 @@ export function movedOn(entries: DiaryEntry[], rooms: Room[]): Map<string, Moved
   return moved
 }
 /** one day's update, as the office got it: who, the words, each area's photo, word and bar; the day's note and flags */
-export function UpdateCard({ job, label, entries, flat }: { job: Job; label: string; entries: DiaryEntry[]; /** inside another window (the Inbox): no card of its own, no day on top (the window says it) */ flat?: boolean }) {
+export function UpdateCard({ job, label, entries, flat, bare }: { job: Job; label: string; entries: DiaryEntry[]; /** inside another window (the Inbox): no card of its own, no day on top (the window says it) */ flat?: boolean; /** opened under its day's line: the words are on the line already */ bare?: boolean }) {
   const s = useStore()
   const rooms = s.rooms[job.id] || []
   const moved = movedOn(entries, rooms)
@@ -451,7 +484,7 @@ export function UpdateCard({ job, label, entries, flat }: { job: Job; label: str
           {entries.some((e) => e.gc) && <span>· sent to the GC</span>}
         </span>
       </div>
-      {summary && <p className="mt-2 text-[1rem] leading-relaxed text-ink" data-update-summary>{summary}</p>}
+      {summary && !bare && <p className="mt-2 text-[1rem] leading-relaxed text-ink" data-update-summary>{summary}</p>}
       {[...entries.filter((e) => e.note).map((e) => e.note!), ...notes].map((x, k) => <p key={k} className="mt-2 text-[0.9375rem] leading-relaxed text-ink-2" data-update-note>{x}</p>)}
       {issues.map((x) => <p key={x} className="mt-2 flex items-start gap-1.5 text-[0.875rem] font-medium text-bad-600"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />{x}</p>)}
       {items.map((it) => {
@@ -471,6 +504,25 @@ export function UpdateCard({ job, label, entries, flat }: { job: Job; label: str
       )}
       {!summary && !rest.length && !notes.length && !entries.some((e) => e.note) && !issues.length && <p className="mt-2 text-[0.9375rem] text-muted">The crew was there. Nothing marked.</p>}
     </article>
+  )
+}
+/** (Dec 21, Jacob: "you have to scroll down a million times every day") one day's update, one line: the day, its
+ *  words, how many photos — tap it, the rest opens under it */
+export function UpdateLine({ job, label, entries, open, onToggle }: { job: Job; label: string; entries: DiaryEntry[]; open: boolean; onToggle: () => void }) {
+  const s = useStore()
+  const moved = movedOn(entries, s.rooms[job.id] || [])
+  const items = [...moved.entries()].flatMap(([room, m]) => m.items.map((it) => ({ name: areaName(room, it.surface), to: it.to, takes: takesTile(it.surface), prep: prepFits(room, it.surface) })))
+  const pics = entries.reduce((n, e) => n + e.rooms.reduce((k, r) => k + (r.media || []).length, 0), 0)
+  const words = summaryOf(items) || entries.find((e) => e.note)?.note || [...moved.values()].flatMap((m) => m.notes)[0] || 'The crew was there. Nothing marked.'
+  return (
+    <div className="border-t border-line-2 first:border-t-0" data-update-line={label}>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-[#f7f5f1] max-sm:px-3" data-update-line-head>
+        <span className="w-[6.5rem] shrink-0 text-[0.9375rem] font-semibold text-ink max-sm:w-[5.25rem]">{label}</span>
+        <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug text-ink-2" data-update-line-words>{words}</span>
+        <span className="flex shrink-0 items-center gap-1.5 text-[0.8125rem] text-muted tnum">{pics ? `${pics} ${pics === 1 ? 'photo' : 'photos'}` : ''}<ChevronDown className={cn('h-4 w-4 text-faint transition-transform', open && 'rotate-180')} /></span>
+      </button>
+      {open && <UpdateCard job={job} label={label} entries={entries} flat bare />}
+    </div>
   )
 }
 /** a project's updates, a day at a time (two updates on one day: one card), the newest first */

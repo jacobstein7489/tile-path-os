@@ -291,7 +291,6 @@ const WaitView = React.createContext(false)
 const OneLook = React.createContext(false)
 /** (Dec 21, Jacob: "the system should know what to be worked on first") Today's first line, as a card on top: Next, and
  *  why it's first */
-const HeroHere = React.createContext<{ why: string } | null>(null)
 /** the one button on a row (requests.tsx keeps it, for the On my way / Dropped off pair too) */
 const TBTN = ROW_BTN
 /** Today's columns on a computer — the same kind of list as Estimates and Projects: one line a thing, straight columns,
@@ -475,7 +474,6 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
   const card = React.useContext(InCard)
   const flat = React.useContext(FlatCols)
   const one = React.useContext(OneLook)
-  const hero = React.useContext(HeroHere)
   const board = React.useContext(BoardLook)
   const me = meOf(useStore((x) => x.role))
   const w = when === 'Anytime' ? '' : when
@@ -596,26 +594,6 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
     const face = others.length ? <Avatar who={others[0]} size={18} /> : !ot.keys?.length && ot.name ? <NameDot name={ot.name} size={18} /> : null
     /* its words: one line — a long one, its first sentence until the AI's short line is in; what doesn't fit of it is
        left off at a whole word */
-    /* (Dec 21) Today's first line: a card on top — Next, its words whole, why it's first, and its button, big */
-    if (hero) {
-      const hw = whenTone === 'bad' ? (typeof w === 'string' && /\d+ (work )?days? late/i.test(w) ? w : 'Late') : typeof w === 'string' && w && !/^today$/i.test(w) ? w : 'Today'
-      return (
-        <div role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined}
-          onClick={onClick ? (e) => { if ((e.currentTarget as HTMLElement).contains(e.target as Node)) onClick() } : undefined}
-          onKeyDown={onClick ? (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onClick() } : undefined}
-          data-todo data-todo-id={rowId} data-today-next
-          className={cn('relative rounded-[1.25rem] bg-pure p-4 shadow-[0_1px_2px_rgba(31,30,27,.05),0_8px_20px_rgba(31,30,27,.06)]', onClick && 'cursor-pointer', leaving && 'row-out')}>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[0.875rem] font-semibold text-forest-700">Next</span>
-            <span className={cn('text-[0.875rem] font-semibold tnum', whenTone === 'bad' ? 'text-bad-600' : 'text-muted')} data-todo-when>{hw}</span>
-          </div>
-          {where && !company && <div className="mt-1.5 text-[0.9375rem] text-ink-2" data-row-where-words>{where}</div>}
-          <h2 className={cn('text-[1.0625rem] font-semibold leading-snug', where && !company ? 'mt-0.5' : 'mt-1.5', red ? 'text-bad-600' : 'text-ink')} data-row-title>{title}</h2>
-          {hero.why && <p className="mt-1 text-[0.875rem] leading-snug text-muted" data-today-why>{hero.why}</p>}
-          {action && <div onClick={stop} className="mt-3 flex [&>*]:w-full [&>*]:max-w-none [&_button]:max-w-none [&_button]:h-11 [&_button]:w-full [&_button]:rounded-[0.75rem] [&_button]:border-0 [&_button]:bg-forest-700 [&_button]:text-[0.9375rem] [&_button]:font-semibold [&_button]:text-white [&_button:hover]:bg-forest-800 [&_svg]:hidden" data-todo-next data-today-next-act>{action}</div>}
-        </div>
-      )
-    }
     if (typeof title === 'string') title = oneLineWords(title).replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2')
     const META = 'whitespace-nowrap text-[0.8125rem] leading-[1.35rem]'
     /* (Dec 21, Jacob: "the addresses… go in and out based on how long the word is… 100% clean, consistent") straight
@@ -630,23 +608,23 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         data-todo
         data-todo-id={rowId}
         data-one-row
-        className={cn('group/row relative grid min-h-[3.25rem] grid-cols-[5.75rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 transition-colors focus-visible:outline-none sm:grid-cols-[9rem_minmax(0,32rem)_4rem_7.25rem] sm:justify-start sm:gap-x-4 max-sm:px-3.5', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid min-h-[3.625rem] grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-x-2.5 px-3.5 py-2 transition-colors focus-visible:outline-none sm:min-h-[3.25rem] sm:grid-cols-[9rem_minmax(0,32rem)_4rem_7.25rem] sm:justify-start sm:gap-x-4 sm:px-4', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
-        <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />
-        <span className="min-w-0 break-words text-[0.9375rem] leading-tight text-ink-2" data-row-where-words>{whereText}</span>
+        <span className="pointer-events-none absolute left-3.5 right-0 top-0 h-px bg-line-2 sm:left-4" aria-hidden data-row-sep />
+        <span className="min-w-0 break-words text-[0.875rem] leading-tight text-ink-2 sm:text-[0.9375rem]" data-row-where-words>{whereText}</span>
         <div className={cn('relative min-w-0', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
           {/* one line: its words, whole — what doesn't fit goes to a second line nobody sees */}
-          <div className={cn('flex h-[1.35rem] flex-wrap items-baseline gap-x-2 overflow-hidden text-[0.9375rem] leading-[1.35rem]', done ? 'text-muted' : 'text-ink')} data-row-line data-row-sub>
+          <div className={cn('flex h-[1.45rem] flex-wrap items-baseline gap-x-2 overflow-hidden text-[1rem] leading-[1.45rem] sm:h-[1.35rem] sm:text-[0.9375rem] sm:leading-[1.35rem]', done ? 'text-muted' : 'text-ink')} data-row-line data-row-sub>
             {/* a problem: its words in red (red is only for what's wrong or late) */}
             <span className={cn('min-w-0', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold', red && 'text-bad-600')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>
             {face && <span className="inline-flex shrink-0 items-center self-center" title={others.length ? PEOPLE[others[0]]?.name : ot.name} data-row-who data-row-doer={others[0] || ''} data-row-turn-name={others.length ? undefined : ot.name}>{face}</span>}
             {red && !done && <span className="sr-only" data-row-problem>Problem</span>}
           </div>
         </div>
-        <span className={cn(META, 'text-right tnum', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when>{wText}</span>
+        <span className={cn(META, 'text-right tnum max-sm:text-[0.875rem]', whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when>{wText}</span>
         {/* a computer: its one button, the same width on every line. A phone: in its window */}
         {action ? <div className={cn(NEXT_CLS, 'w-[7.25rem] transition-opacity max-sm:hidden sm:opacity-0 sm:group-hover/row:opacity-100 sm:group-focus-within/row:opacity-100 [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div> : <span className="max-sm:hidden" aria-hidden />}
       </div>
@@ -1168,9 +1146,11 @@ function ReviewRow({ x }: { x: PlateItem }) {
     <TodoRow
       rowId={x.key}
       onClick={() => s.open({ t: 'review', who })}
-      title={`Review ${name}’s to-dos`}
-      project={`${lines.length} on ${name}’s Today`}
+      /* (Dec 21) one line on a phone too: whose (in the project's column), what, how many late */
+      title={`Review ${lines.length} ${lines.length === 1 ? 'to-do' : 'to-dos'}`}
+      project={name}
       owner={who}
+      turn={{ keys: [] }}
       when={late ? `${late} late` : undefined}
       whenTone="bad"
     />
@@ -2877,20 +2857,16 @@ function TodayParts({ parts, me, showOwner, className, dayButtons, picks: picksO
   }, [headKey, why, !!dayButtons]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className={className} data-today-parts data-today-one {...(dayButtons || picksOn ? { 'data-first-by': marks.size ? (byAi ? 'ai' : 'rules') : 'none' } : {})}>
-      {head && wide && (
+      {/* (Dec 21, Jacob: "one task is big, one is small… not premium to work off") Next: a small label over its line —
+          the same line as every other one. A phone says why on the label (a computer: its window beside the list) */}
+      {head && (
         <>
-          <div className="px-1.5 pb-2 text-[0.875rem] font-semibold text-forest-700" data-today-next-label>Next</div>
-          <OneList lines={[head]} me={me} showOwner={showOwner} />
+          <div className="flex min-w-0 items-baseline gap-1.5 px-1.5 pb-2 text-[0.875rem] leading-snug" data-today-next-label>
+            <span className="shrink-0 font-semibold text-forest-700">Next</span>
+            {!wide && why && <span className="min-w-0 text-muted" data-today-why>{/^First because /.test(why) ? why.replace(/^First because /, 'because ').replace(/\.$/, '') : `· ${why}`}</span>}
+          </div>
+          <div data-today-head><OneList lines={[head]} me={me} showOwner={showOwner} /></div>
         </>
-      )}
-      {head && !wide && (
-        <HeroHere.Provider value={{ why }}>
-          <OneLook.Provider value={true}><PartOf.Provider value="today">
-            <div data-line={head.key} data-line-first data-today-head>
-              <InCard.Provider value={{ label: '', first: true }}><LineOn.Provider value={null}><FirstHere.Provider value={null}><Safe name={`Today line ${head.key}`}><LineRow l={head} me={me} showOwner={showOwner} /></Safe></FirstHere.Provider></LineOn.Provider></InCard.Provider>
-            </div>
-          </PartOf.Provider></OneLook.Provider>
-        </HeroHere.Provider>
       )}
       {head && rest.length > 0 && <div className="px-1.5 pb-2 pt-5 text-[0.875rem] font-semibold text-muted" data-today-then>Then</div>}
       {rest.length > 0 && <OneList lines={rest} me={me} showOwner={showOwner} />}

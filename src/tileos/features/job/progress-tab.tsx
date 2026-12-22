@@ -15,12 +15,13 @@ import { cn } from '@/tileos/lib/utils'
 import type { Job } from '@/tileos/data/model'
 import { tileOf, countedOf, type Room } from '@/tileos/data/jobs'
 import type { DiaryEntry, DiaryItem } from '@/tileos/data/field'
-import { TODAY } from '@/tileos/lib/today'
+import { TODAY, dayShort } from '@/tileos/lib/today'
 import { MediaTile } from '../field'
 import { IN_FIELD_STAGES } from '../steps'
 import { pctWord } from '../progress'
 import { ProgBar, PROG_WORD, BAR_HERO, BarGroup } from './kit'
-import { MarkList, UpdateCard, updateDays, useDraft, areasOf, movesOf, movedOn } from './update'
+import { MarkList, UpdateLine, updateDays, useDraft, useDrafts, updateDayOptions, areasOf, movesOf, movedOn } from './update'
+import { SearchSelect } from '@/tileos/components/ui/select'
 import type { BoardView } from './board'
 
 /** the photos shown for a day before "+N" */
@@ -48,9 +49,13 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
   const canSet = inField && ['owner', 'pm', 'office', 'site'].includes(s.role)
   const days = updateDays(diary)
   const [more, setMore] = React.useState(false)
-  /* (Dec 21) today's taps, not sent yet: how many, and Send update */
-  const d = useDraft(job.id, TODAY)
-  const n = movesOf(areasOf(rooms, diary, TODAY).flatMap((g) => g.areas), d.marks).length
+  const [openDay, setOpenDay] = React.useState('')
+  /* (Dec 21, Jacob: "it's all process, next… a little complicated") the update is done right here: tap where it's up
+     to, then Send update. The day it's for: today, or one of the week before (it starts where it was that morning) */
+  const day = useDrafts((all) => all[job.id]?.day) || TODAY
+  const pickDay = (v: string) => useDrafts.setState((all) => ({ ...all, [job.id]: { day: v, marks: {}, photos: {} } }))
+  const d = useDraft(job.id, day)
+  const n = movesOf(areasOf(rooms, diary, day).flatMap((g) => g.areas), d.marks).length
   /* a phone: one at a time — where it's up to, or the updates. A computer: side by side */
   const [view, setView] = React.useState<'list' | 'updates'>('list')
   const tab = (k: 'list' | 'updates', label: string) => (
@@ -58,40 +63,44 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
   )
   return (
     <div className="flex flex-col gap-4" data-progress-tab>
-      {/* how far the whole job is — the number, a bar; the daily update on the right */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[1.25rem] bg-pure px-5 py-4 shadow-[0_1px_2px_rgba(31,30,27,.05)] max-sm:px-4" data-progress-rooms>
+      {/* how far the whole job is — the number, a bar */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[0.875rem] border border-line bg-white px-5 py-3.5 max-sm:px-4" data-progress-rooms>
         <span className="flex shrink-0 items-baseline gap-1.5">
-          <span className="font-display text-[1.75rem] font-semibold leading-none tracking-[-0.02em] tnum text-ink" data-progress-pct>{pct}%</span>
+          <span className="font-display text-[1.5rem] font-semibold leading-none tracking-[-0.02em] tnum text-ink" data-progress-pct>{pct}%</span>
           <span className="text-[0.9375rem] text-ink-2">installed</span>
         </span>
         <ProgBar pct={pct} className="h-2 min-w-[6rem] flex-1" />
-        <span className="text-[0.8125rem] text-muted tnum max-sm:hidden">{all.length ? `${done} of ${all.length} done` : 'No rooms on the scope yet'}</span>
-        {sends && (
-          <BarGroup hero className="max-sm:w-full">
-            <Button className={BAR_HERO} icon={<ClipboardList />} onClick={() => s.open({ t: 'daily', jobId: job.id })} data-progress-send>Daily update</Button>
-          </BarGroup>
-        )}
+        <span className="text-[0.875rem] text-muted tnum max-sm:hidden">{all.length ? `${done} of ${all.length} done` : 'No rooms on the scope yet'}</span>
       </div>
       <div role="tablist" aria-label="Progress" className="flex gap-0.5 rounded-[0.875rem] bg-[#e4dfd6] p-1 lg:hidden" data-progress-views>
         {tab('list', 'Where it’s up to')}
         {tab('updates', days.length ? `Updates · ${days.length}` : 'Updates')}
       </div>
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-7">
-        <div className={cn('flex flex-col gap-3', view !== 'list' && 'max-lg:hidden')} data-progress-list>
-          {sends && rooms.length > 0 && <p className="px-1.5 text-[0.875rem] leading-snug text-muted">Tap the bar where it’s up to. The short piece at the end is the grout. <span className="font-semibold text-[#2f7a52]">What changed today shows in light green.</span></p>}
-          <MarkList job={job} day={TODAY} canMark={sends} fix={canSet} />
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6">
+        <div className={cn('flex flex-col gap-2.5', view !== 'list' && 'max-lg:hidden')} data-progress-list>
+          {sends && rooms.length > 0 && (
+            /* the day it's for, then how: a phone, one under the other; a computer, side by side */
+            <div className="flex flex-col gap-2 px-1 sm:flex-row sm:items-center sm:gap-4" data-progress-how>
+              <span className="flex shrink-0 items-center gap-2 sm:order-2" data-daily-day={day}><span className="text-[0.875rem] text-muted">For</span><span className="w-[13.75rem]"><SearchSelect label="Day" value={day} onChange={pickDay} options={updateDayOptions()} search={false} width={240} /></span></span>
+              <span className="min-w-0 flex-1 text-[0.875rem] leading-snug text-muted sm:order-1">Tap the bar where it’s up to. The short piece at the end is the grout. <span className="font-semibold text-[#2f7a52]">What changed shows in light green.</span></span>
+            </div>
+          )}
+          <MarkList job={job} day={day} canMark={sends} fix={canSet} />
         </div>
-        <div className={cn('flex flex-col gap-3', view !== 'updates' && 'max-lg:hidden')} data-progress-days>
-          <h2 className="px-1.5 font-display text-[1.0625rem] font-semibold text-ink max-lg:hidden" data-progress-days-head>Daily updates</h2>
-          {days.length ? (more ? days : days.slice(0, 7)).map((g) => <UpdateCard key={g.label} job={job} label={g.label} entries={g.entries} />)
-            : <div className="rounded-[1.25rem] bg-pure px-5 py-4 text-[0.9375rem] text-muted" data-progress-none>{inField ? 'No daily update yet. Each one shows here, the way the office gets it.' : 'They start the first day on site.'}</div>}
-          {days.length > 7 && !more && <button type="button" onClick={() => setMore(true)} className="self-center rounded-full px-4 py-2 text-[0.9375rem] font-semibold text-ink-2 hover:bg-wash" data-progress-older>Older updates</button>}
+        <div className={cn('flex flex-col gap-2.5', view !== 'updates' && 'max-lg:hidden')} data-progress-days>
+          <h2 className="px-1 text-[0.9375rem] font-semibold text-ink max-lg:hidden" data-progress-days-head>Daily updates</h2>
+          {days.length ? (
+            <div className="overflow-clip rounded-[0.875rem] border border-line bg-white" data-progress-day-lines>
+              {(more ? days : days.slice(0, 10)).map((g) => <UpdateLine key={g.label} job={job} label={g.label} entries={g.entries} open={openDay === g.label} onToggle={() => setOpenDay(openDay === g.label ? '' : g.label)} />)}
+            </div>
+          ) : <div className="rounded-[0.875rem] border border-line bg-white px-5 py-4 text-[0.9375rem] text-muted" data-progress-none>{inField ? 'No daily update yet. Each day shows here in one line.' : 'They start the first day on site.'}</div>}
+          {days.length > 10 && !more && <button type="button" onClick={() => setMore(true)} className="self-center rounded-full px-4 py-2 text-[0.9375rem] font-semibold text-ink-2 hover:bg-wash" data-progress-older>Older updates</button>}
         </div>
       </div>
       {sends && n > 0 && (
         <div className="sticky bottom-3 z-10 flex items-center gap-3 rounded-[1.125rem] bg-pure/95 py-2.5 pl-5 pr-2.5 shadow-[0_1px_2px_rgba(31,30,27,.08),0_10px_28px_rgba(31,30,27,.16)] backdrop-blur" data-progress-sendbar>
-          <span className="min-w-0 flex-1 text-[0.9375rem] text-muted"><b className="text-ink">{n}</b> changed today</span>
-          <button type="button" onClick={() => s.open({ t: 'daily', jobId: job.id, review: true })} className="h-12 shrink-0 rounded-[0.875rem] bg-forest-700 px-5 text-[1rem] font-semibold text-white transition hover:bg-forest-800" data-progress-sendbar-go>Send update</button>
+          <span className="min-w-0 flex-1 text-[0.9375rem] text-muted"><b className="text-ink">{n}</b> changed {day === TODAY ? 'today' : `for ${dayShort(day)}`}</span>
+          <button type="button" onClick={() => s.open({ t: 'daily', jobId: job.id, review: true, day })} className="h-12 shrink-0 rounded-[0.875rem] bg-forest-700 px-5 text-[1rem] font-semibold text-white transition hover:bg-forest-800" data-progress-sendbar-go>Send update</button>
         </div>
       )}
     </div>

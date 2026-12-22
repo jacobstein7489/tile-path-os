@@ -200,7 +200,7 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
     <div className="relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3" data-stands-head>
       {/* the name — on the right the conversation, + Add (the same window as + New) and ···. Room on its right for the
           window's own ✕ (a phone's is on this line); everything under it goes the whole width */}
-      <div className={cn('flex min-w-0 items-center gap-2.5', mode === 'modal' && (onClose ? 'max-sm:pr-10' : 'pr-10 max-sm:pr-10'))}>
+      <div className={cn('flex min-w-0 items-center gap-2.5', mode === 'modal' && !onClose && 'pr-10 max-sm:pr-0')}>
         <h2 className={cn(WIN_TITLE, 'min-w-0 break-words')}>{job.name}</h2>
         {pricing && <span className="min-w-0 shrink-0 max-sm:hidden">{statusChip}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-2">
