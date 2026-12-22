@@ -326,7 +326,7 @@ export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: stri
   }
   return (
     <div className="flex flex-col gap-4" data-review>
-      <input ref={cam} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { if (e.target.files) addPhotos(job.id, day, camFor.current, e.target.files); e.target.value = '' }} data-review-camera />
+      <input ref={cam} type="file" accept="image/*,video/*" capture="environment" className="hidden" onChange={(e) => { if (e.target.files) addPhotos(job.id, day, camFor.current, e.target.files); e.target.value = '' }} data-review-camera />
       <input ref={lib} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => { if (e.target.files) addPhotos(job.id, day, '*', e.target.files); e.target.value = '' }} data-review-library />
       <div className="flex flex-wrap gap-2" data-review-chips>
         {dayPick || <span className={chip} data-review-day>{past ? `${dayShort(day)} · sent late` : `Today, ${md(TODAY)}`}</span>}

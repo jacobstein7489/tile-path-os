@@ -155,6 +155,12 @@ export function touchupsOn(s: Store, iso: string): { jobId: string; crew: string
 export const CREW_EVENING = 18
 /** the hour the next work day's crew list comes up (Settings → Automations → Crew list; 6 PM unless it's changed) */
 export const crewHour = (s: Pick<Store, 'rules'> = useStore.getState()) => s.rules.crewAt ?? CREW_EVENING
+/** the hour now (a test can set it) */
+export const hourNow = () => {
+  let h = new Date().getHours()
+  try { const t = localStorage.getItem('tileos-test-hour'); if (t != null && t !== '') h = Number(t) } catch { /* fine */ }
+  return h
+}
 export const crewEvening = () => {
   let h = new Date().getHours()
   try { const t = localStorage.getItem('tileos-test-hour'); if (t != null && t !== '') h = Number(t) } catch { /* fine */ }
@@ -538,7 +544,8 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
      come first), a meeting (its words don't always say it's one) and something for everyone */
   const part = React.useContext(PartOf)
   const problem = flag === 'Problem' || kind === 'Problem'
-  const urgent = !problem && flag === 'Urgent' && part !== 'urgent'
+  /* (Dec 21) an every-day line that's urgent (the crew list, every day): in bold too */
+  const urgent = !problem && (flag === 'Urgent' || !!plateX?.hot) && part !== 'urgent'
   const isNew0 = latest?.tone === 'new'
   /* (Dec 2) no icons on the lines at all — no star, no triangle: the words say what it is, and every line starts in the
      same place. Only what's wrong gets a word before it, in red: a problem, or something urgent outside Urgent. A starred
@@ -1282,6 +1289,7 @@ function CrewRow() {
       whenTone={missedIt ? 'bad' : 'strong'}
       /* (Dec 21) short enough for a phone's line: tomorrow's is just "the crew list" (its time says when) */
       title={whose === 'tomorrow’s' ? 'Send the crew list' : `Send ${whose} crew list`}
+      rowId="crew"
       detail={`${n} ${n === 1 ? 'project' : 'projects'}. How many people on each`}
       project={n ? projectsWord(s, crewsOn(s, day).map((c) => c.jobId)) : 'Company'}
       action={<Button size="sm" className={TBTN} onClick={go} data-crew-row>Send</Button>}
@@ -1300,6 +1308,7 @@ function RoundsRow() {
       onClick={go}
       icon={<MapPinned />}
       title="Visit the jobs"
+      rowId="rounds"
       detail="Google Maps through all of them, a video from each"
       project={`${r.left + r.done} job ${r.left + r.done === 1 ? 'site' : 'sites'}`}
       when={r.done ? `${r.done} of ${r.left + r.done} done` : 'Anytime'}
@@ -1491,9 +1500,9 @@ export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateI
      admin picked for it — Settings → Automations). Nothing in the morning: that morning the same list is emailed again by
      itself (the server, at 7 AM) — nobody has anything to do */
   const crewTo = autoWho(s, 'crew-morning')
-  if ((crewTo ? me === crewTo : role === 'site') && crewReportOn(s) && crewEvening()) { const day = crewDay(); if (crewsOn(s, day).length && !crewSentFor(s, day)) out.push({ key: 'crew', b: 'today', iso: TODAY, time: crewHour(s) * 60, kind: 'crew', who: me || realOwner(s, meOf('site')) }) }
+  if ((crewTo ? me === crewTo : role === 'site') && crewReportOn(s) && crewEvening()) { const day = crewDay(); if (crewsOn(s, day).length && !crewSentFor(s, day)) out.push({ key: 'crew', b: 'today', iso: TODAY, time: crewHour(s) * 60, kind: 'crew', who: me || realOwner(s, meOf('site')), hot: true }) }
   /* (Dec 7) today's crew list wasn't sent last night: it's there in the morning, in red, until it's sent */
-  else if ((crewTo ? me === crewTo : role === 'site') && crewReportOn(s) && ![0, 6].includes(new Date(TODAY + 'T12:00:00').getDay()) && crewsOn(s, TODAY).length && !crewSentFor(s, TODAY)) out.push({ key: 'crew', b: 'overdue', iso: TODAY, time: null, kind: 'crew', who: me || realOwner(s, meOf('site')) })
+  else if ((crewTo ? me === crewTo : role === 'site') && crewReportOn(s) && ![0, 6].includes(new Date(TODAY + 'T12:00:00').getDay()) && crewsOn(s, TODAY).length && !crewSentFor(s, TODAY)) out.push({ key: 'crew', b: 'overdue', iso: TODAY, time: null, kind: 'crew', who: me || realOwner(s, meOf('site')), hot: true })
   /* (Dec 7) the admin: what the site manager didn't send (the daily updates of the days before) — on his Today in red,
      under the site manager, with Remind */
   if ((role === 'owner' || role === 'pm') && me === meOf(role)) {
@@ -1868,6 +1877,9 @@ function tierOf(l: Line, crewJobs: Set<string>): number {
   if (urgentLine(l)) return 0
   if (l.k === 'task' && l.as === 'pinned') return 1
   if (l.k === 'plate' && l.x.kind === 'crew') return 1
+  /* (Dec 21, 21:40, Jacob: "I need to update daily updates… all the jobs that we have people working should pop up…
+     make me the route where to head first") the day's visits, with their updates: near the top, in the morning */
+  if (l.k === 'plate' && l.x.kind === 'rounds') return hourNow() < 13 ? 1 : 5
   if (l.k === 'plate' && l.x.kind === 'review') return 7
   if (l.k === 'task' && l.as === 'watch') return 6
   const red = lineRed(l)
@@ -2997,13 +3009,17 @@ function headOf(lines: Line[], me: PersonKey): Line | undefined {
   const d = new Date()
   const now = d.getHours() * 60 + d.getMinutes()
   const mine = (l: Line) => !(l.k === 'task' && (l.as === 'watch' || (l.as === 'pinned' && l.t.owner !== me)))
-  const soon = (l: Line) => { const at = lineAt(l); return at >= 1e6 || (at - now <= 60 && now - at <= 120) }
+  /* (what's urgent — the crew list too — is next whatever its time) */
+  const soon = (l: Line) => { const at = lineAt(l); return urgentLine(l) || at >= 1e6 || (at - now <= 60 && now - at <= 120) }
   return lines.find((l) => mine(l) && soon(l)) || lines[0]
 }
 /** (Dec 21) why the first one is first, in a few plain words — the AI's own when it picked it */
 function whyFirst(s: Store, l: Line, ai?: string): string {
   /* (Dec 21, 19:42, Jacob: "next because it's 3 days late… sounds a little stupid… use normal words") a short fact */
   if (ai) return ai.replace(/^(first )?because\s+/i, '').replace(/\.$/, '').replace(/^./, (c) => c.toUpperCase())
+  /* (Dec 21, 21:40, Jacob: "the first thing every day in Yakov's… urgent, send the crew list… it should stand out") */
+  if (l.k === 'plate' && l.x.kind === 'crew') return l.x.b === 'overdue' ? 'Not sent last night' : 'The crews need it for tomorrow'
+  if (l.k === 'plate' && l.x.kind === 'rounds') return 'Today’s daily updates'
   if (urgentLine(l)) return 'Urgent'
   if (l.k === 'task' && l.as === 'pinned') return 'On everyone’s Today'
   if (l.k === 'plate' && l.x.kind === 'crew') return 'The crews need it for tomorrow'

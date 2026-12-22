@@ -16,7 +16,7 @@ import { Button, btnClass } from '@/tileos/components/ui/core'
 import { Group } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type Job } from '@/tileos/data/model'
-import { TODAY, dayShort } from '@/tileos/lib/today'
+import { TODAY, dayShort, isoFromLabel } from '@/tileos/lib/today'
 import { REAL } from '@/tileos/lib/save'
 import { keepFiles } from '@/tileos/lib/files'
 import { putLocal, getLocal, delLocal } from '@/tileos/lib/localdb'
@@ -70,10 +70,14 @@ export function roundJobs(s: Store, me: string): Job[] {
   return [...base, ...more]
 }
 export const wentToday = (j: Job) => j.visit?.day === TODAY
+/** (Dec 21) today's daily update is in for it (sent by anyone) */
+export const updatedToday = (s: Pick<Store, 'diary'>, j: Job) => (s.diary[j.id] || []).some((e) => (isoFromLabel(e.date) || '') === TODAY)
+/** a stop that's done for today: been there, or its daily update is in */
+export const stopDone = (s: Pick<Store, 'diary'>, j: Job) => wentToday(j) || updatedToday(s, j)
 /** how far the day's rounds are: stops still to go, and done */
 export function roundsToday(s: Store, me: string) {
   const l = roundJobs(s, me)
-  const done = l.filter(wentToday).length
+  const done = l.filter((j) => stopDone(s, j)).length
   return { left: l.length - done, done }
 }
 /** been there: ticked off, and said in the project's history — in a change already going on (a room put at a stage, an
@@ -174,7 +178,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   React.useEffect(() => { jobs.forEach((j) => { if (j.pin && (j.pin.lat == null || j.pin.lng == null)) void fixPin(j.id) }) }, [ids])
   React.useEffect(() => { if (here === undefined) return; const ac = new AbortController(); void findPlaces(jobs.filter((j) => pinPt(j) === undefined).map((j) => j.address || '').filter(Boolean), found, ac.signal, here).then(() => { if (!ac.signal.aborted) setSearched(ids) }); return () => ac.abort() }, [ids, here === undefined])
   /* (a stop with to-dos still there stays a stop after its video) */
-  const left = jobs.filter((j) => !wentToday(j) || !!day?.has(j.id))
+  const left = jobs.filter((j) => !stopDone(s, j) || !!day?.has(j.id))
   const done = jobs.filter((j) => !left.includes(j))
   const stops = left.map((j) => { const pp = pinPt(j); const pt = pp !== undefined ? pp : j.address ? placeOf(j.address) : null; return { id: j.id, j, pt: pt === undefined && searched === ids ? null : pt } })
   const finding = here === undefined || stops.some((x) => x.pt === undefined)
@@ -203,6 +207,10 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const route = mapsRoute(order.map((x) => mapsWhere(x.j)).filter(Boolean))
   /* (Dec 9) a stop: its visit — the video, where every room is, any issue */
   const visit = (jobId: string) => s.open({ t: 'visit', jobId })
+  /* (Dec 21, 21:40, Jacob: "as I head to a job… I take pictures, videos… certain jobs is already all done, just doing
+     some touch-ups") a stop: its daily update — where each wall and floor is up to, a photo or a video of each, Send;
+     a job in touch-ups: its touch-ups */
+  const update = (j: Job) => (j.stage === 'punch' ? s.open({ t: 'touchups', jobId: j.id }) : s.open({ t: 'daily', jobId: j.id }))
   /* (Dec 9, 21:39) the end of the day: the updates of every job visited today, not sent yet — each to its own people */
   const unsent = Object.values(s.jobs).filter((j) => wentToday(j) && j.visitSent?.day !== TODAY)
   const sendAll = !day && unsent.length > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'visitsendall' })} data-rounds-send-all>{`Send the updates · ${unsent.length}`}</WinTile> : null
@@ -264,7 +272,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
                   : x.pt === null ? <div className="mt-0.5 text-[0.75rem] text-warn-700" data-rounds-nomap>Not found on the map · last</div> : null}
               </div>
               <span className="flex shrink-0 items-center gap-1">
-                {day && !day.round(j.id) ? null : <Button size="sm" onClick={() => visit(j.id)} data-rounds-visit>Visit</Button>}
+                {day && !day.round(j.id) ? null : <Button size="sm" onClick={() => update(j)} data-rounds-visit data-rounds-update={j.stage === 'punch' ? 'touchups' : 'daily'}>{j.stage === 'punch' ? 'Touch-ups' : 'Update'}</Button>}
                 <button type="button" aria-label={`Skip ${j.name} today`} title="Not today" onClick={() => skip(j.id)} className="-mr-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-faint transition hover:bg-wash-2 hover:text-ink" data-rounds-skip><X className="h-4 w-4" /></button>
               </span>
             </div>
@@ -279,11 +287,11 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
             <Group label="Done" count={done.length} tone="ok" />
             {/* (Dec 9) tap one: its visit again (another video, a room, an issue) */}
             {done.map((j) => (
-              <button key={j.id} type="button" onClick={() => visit(j.id)} className={cn(WIN_ROW_GRID, 'w-full border-b border-line-2 px-6 py-2.5 text-left transition hover:bg-wash max-sm:px-4')} data-rounds-done={j.id}>
+              <button key={j.id} type="button" onClick={() => (updatedToday(s, j) ? s.open({ t: 'job', id: j.id, tab: 'progress' }) : visit(j.id))} className={cn(WIN_ROW_GRID, 'w-full border-b border-line-2 px-6 py-2.5 text-left transition hover:bg-wash max-sm:px-4')} data-rounds-done={j.id}>
                 <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center justify-self-center rounded-full bg-ok-50 text-ok-600"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>
                 <span className="col-span-2 min-w-0">
                   <span className="block break-words text-[0.9375rem] font-semibold text-ink-2">{j.name}</span>
-                  <span className="block text-[0.8125rem] text-muted">{j.visit?.video ? 'Video saved' : 'Been there'}</span>
+                  <span className="block text-[0.8125rem] text-muted">{updatedToday(s, j) ? 'Update sent' : j.visit?.video ? 'Video saved' : 'Been there'}</span>
                 </span>
               </button>
             ))}
