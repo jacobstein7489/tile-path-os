@@ -62,11 +62,11 @@ export function NotifyModal({ level, at }: { level: number; /** opened right aft
     setBusy('on'); setWhy('')
     const r = await turnOn()
     setBusy('')
-    if (r.ok) { setShown(null); toast('Notifications are on', { description: `What’s due comes to ${where}, even with the app closed.` }); return }
+    if (r.ok) { setShown(null); toast('Notifications are on', { description: `You get what’s due on ${where}, even with the app closed.` }); return }
     if (r.why === 'blocked' || r.why === 'homescreen' || r.why === 'old' || r.why === 'unsupported' || r.why === 'preview') setShown(r.why as NotifyState)
     else setWhy(NOTIFY_WHY[r.why] || NOTIFY_WHY.error)
   }
-  const off = async () => { setBusy('off'); await turnOff(); setBusy(''); toast('Notifications are off', { description: `Nothing comes to ${where}. Today still has it all.` }) }
+  const off = async () => { setBusy('off'); await turnOff(); setBusy(''); toast('Notifications are off', { description: `Nothing goes to ${where}. Today still has everything.` }) }
   const test = async () => {
     setBusy('test'); setWhy('')
     const r = await sendTest()
@@ -111,7 +111,7 @@ export function NotifyModal({ level, at }: { level: number; /** opened right aft
       </>
     )
   } else if (view === 'off') {
-    sub = at ? `So your ${at} to-do reaches ${where}, even with the app closed.` : `What’s due comes to ${where}, even with the app closed.`
+    sub = at ? `So your ${at} to-do reaches ${where}, even with the app closed.` : `You get what’s due on ${where}, even with the app closed.`
     body = list
     footer = (
       <>

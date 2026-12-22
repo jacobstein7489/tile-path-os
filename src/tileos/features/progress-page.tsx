@@ -334,12 +334,12 @@ export function ProgressModal({ jobId, week: wk, level }: { jobId: string; week?
               </div>
             )}
             <div className="mt-3 flex items-baseline justify-between border-t border-line pt-2.5">
-              <span className="text-[0.875rem] font-bold text-ink">{own ? 'This bill' : 'This bill comes to'}</span>
+              <span className="text-[0.875rem] font-bold text-ink">This bill</span>
               <span className="text-[1.125rem] font-bold tnum text-ink">{fmtMoney(own ? own.amount || 0 : canBill || r.state === 'tobill' ? total : 0)}</span>
             </div>
           </section>
           <div className="rounded-2xl bg-wash p-4">
-            <div className="flex items-center gap-2 text-[0.84375rem] font-bold text-ink"><ClipboardList className="h-4 w-4 text-muted" />Where it comes from</div>
+            <div className="flex items-center gap-2 text-[0.84375rem] font-bold text-ink"><ClipboardList className="h-4 w-4 text-muted" />How it’s figured</div>
             <div className="mt-1.5 text-[0.8125rem] leading-snug text-ink-2">The site manager’s daily updates. How far each wall and floor moved · times what each one is worth on {est ? `the approved estimate (${est.id})` : 'the contract'}.</div>
             {rooms.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">

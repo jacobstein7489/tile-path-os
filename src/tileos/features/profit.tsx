@@ -104,7 +104,7 @@ export function ProfitPage() {
       top={
         <Bubbles
           items={[
-            { key: 'made', label: 'Made so far', count: books ? `${money(made)}${base > 0 ? ` · ${Math.round((made / base) * 100)}%` : ''}` : '—', icon: <CircleDollarSign />, color: 'green', on: view === 'made', onClick: () => setView('made') },
+            { key: 'made', label: 'Profit so far', count: books ? `${money(made)}${base > 0 ? ` · ${Math.round((made / base) * 100)}%` : ''}` : '—', icon: <CircleDollarSign />, color: 'green', on: view === 'made', onClick: () => setView('made') },
             { key: 'losing', label: 'Losing money', count: books ? low.length : '—', icon: <TriangleAlert />, color: 'red', on: view === 'losing', onClick: pick('losing') },
             { key: 'differs', label: 'QuickBooks differs', count: books ? diffs.length : '—', icon: <Building2 />, color: 'slate', on: view === 'differs', onClick: pick('differs') },
             { key: 'billed', label: 'Billed · 12 months', count: r ? money(r.billed) : '—', icon: <Receipt />, color: 'blue', on: view === 'billed', onClick: () => setView('billed'), gapBefore: true },
@@ -121,12 +121,12 @@ export function ProfitPage() {
             <tr>
               {/* a phone: the project and what it made — the rest in its window */}
               <Th className="xl:w-[18rem]">Project</Th>
-              <Th w="8.5rem" right className="max-md:hidden">Comes to</Th>
+              <Th w="8.5rem" right className="max-md:hidden">Contract</Th>
               <Th w="8.5rem" right className="max-md:hidden">Invoiced</Th>
               <Th w="8.5rem" right className="max-lg:hidden">Installers</Th>
               <Th w="8.5rem" right className="max-lg:hidden">Materials</Th>
               <Th w="8rem" right className="max-md:hidden">Cost</Th>
-              <Th right className="w-[9rem] max-md:w-[7rem]">Made</Th>
+              <Th right className="w-[9rem] max-md:w-[7rem]">Profit</Th>
             </tr>
           </thead>
           <tbody>
@@ -303,15 +303,15 @@ export function JobProfitModal({ jobId, level }: { jobId: string; level: number 
     </div>
   )
   return (
-    <Modal level={level} size="md" onClose={s.close} title={job ? job.name : 'Not on a project'} sub={job ? job.client : 'Bills and checks in QuickBooks that don’t say which job. Put the job on them in QuickBooks and they come to it.'}>
+    <Modal level={level} size="md" onClose={s.close} title={job ? job.name : 'Not on a project'} sub={job ? job.client : 'Bills and checks in QuickBooks with no job on them. Add the job in QuickBooks and they show up there.'}>
       <div className="flex flex-col gap-4" data-profit-window={jobId || 'loose'}>
         {r && (
           <div className="rounded-xl border border-line bg-white px-4 py-1">
-            {r.worth > 0 && line('Comes to', money(r.worth))}
+            {r.worth > 0 && line('Contract', money(r.worth))}
             {line(r.invoiced == null ? 'Billed (Tile OS)' : 'Invoiced in QuickBooks', money(r.invoiced ?? r.billedHere))}
-            {r.open != null && r.open >= 1 && line('Still to be paid', money(r.open), 'text-warn-700')}
+            {r.open != null && r.open >= 1 && line('Balance due', money(r.open), 'text-warn-700')}
             {line('Cost so far', money(r.cost.total))}
-            {r.margin != null ? line('Made so far', `${money(r.margin)}${r.marginPct != null ? ` · ${r.marginPct}%` : ''}`, r.margin < 0 ? 'text-bad-600' : 'text-[#2c8a5b]', 'data-profit-window-made') : line('Made so far', 'Link it to QuickBooks to see', 'text-muted')}
+            {r.margin != null ? line('Profit so far', `${money(r.margin)}${r.marginPct != null ? ` · ${r.marginPct}%` : ''}`, r.margin < 0 ? 'text-bad-600' : 'text-[#2c8a5b]', 'data-profit-window-made') : line('Profit so far', 'Link it to QuickBooks to see', 'text-muted')}
             {r.installerPct != null && line('Installers’ share', `${r.installerPct}%`, r.installerPct > OVER ? 'text-bad-600' : undefined)}
             {r.pos > 0 && line('Installer POs in QuickBooks', money(r.pos))}
           </div>

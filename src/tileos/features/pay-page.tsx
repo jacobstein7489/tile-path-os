@@ -13,8 +13,10 @@ import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
 import { PAY_WEEKS, THIS_WEEK, PAY_STATE, payRows, payRow, poBalance, mismatchWhy, approvePay, askAboutPay, undoPay, payOpen, paidWeeks, type PayRow, type PaidRow, type PayLine as PayItem } from './pay'
 import { wordOf, areaName } from './job/update'
 import { MediaTile } from './field'
-import { prepFits, PREP_PCT, TILED_PCT } from './progress'
-import { takesTile } from '@/tileos/data/jobs'
+import { prepFits, startOfDay } from './progress'
+import { isoFromLabel, TODAY } from '@/tileos/lib/today'
+import { addDaysIso } from '@/tileos/data/calendar'
+import { takesTile, countedOf, surfacePct } from '@/tileos/data/jobs'
 
 const jobsLabel = (s: Store, r: PayRow) => (r.calc.jobs.length === 1 ? s.jobs[r.calc.jobs[0]]?.name : r.calc.jobs.length ? `${r.calc.jobs.length} projects` : '')
 type Tone = 'info' | 'warn' | 'bad' | 'ok' | 'neutral'
@@ -327,7 +329,7 @@ export function PayModal({ crew, week: wk, level }: { crew: PersonKey; week?: st
             </button>
           )
         })}
-        <p className="px-1 text-[0.875rem] leading-snug text-muted" data-pay-rule>Each wall and floor is paid by its square feet × the rate on his PO: prep is {PREP_PCT}% of it, tiling {TILED_PCT - PREP_PCT}%, grout {100 - TILED_PCT}%. From the daily updates, day by day.</p>
+        <p className="px-1 text-[0.875rem] leading-snug text-muted" data-pay-rule>A room is 100% when everything in it is done: prep, tile and grout, on the floor and every wall. He’s paid for the square feet done, at the rates on his PO.</p>
         <PayDays row={row} />
         <div className="flex items-center justify-between gap-3 rounded-[0.875rem] bg-[#f4f1eb] px-4 py-3 text-[1rem] font-semibold text-ink" data-pay-total>
           <span>What we owe {name} for the week</span>
@@ -337,7 +339,9 @@ export function PayModal({ crew, week: wk, level }: { crew: PersonKey; week?: st
     </Modal>
   )
 }
-/** (Dec 21) day by day, the way the daily updates came in: each wall and floor in words, that day's photo of it */
+/** (Dec 21) day by day, the way the daily updates came in. (19:42, Jacob: "we look at the whole job as 100%… prep,
+ *  install, and everything, the whole bathroom… floor, walls, whatever it is") each room that moved: how far the whole
+ *  room got (floor and walls together), what was done in it, what that's worth on his PO, that day's photo */
 function PayDays({ row }: { row: PayRow }) {
   const s = useStore()
   const same = (a?: string, b?: string) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
@@ -349,6 +353,16 @@ function PayDays({ row }: { row: PayRow }) {
   })
   const many = row.calc.jobs.length > 1
   if (!days.length) return <div className="rounded-[0.875rem] border border-line bg-white px-4 py-3.5 text-[0.9375rem] text-muted" data-pay-none>No daily update with his work this week yet.</div>
+  /* how far the whole room was on a morning: every floor and wall in it, by its square feet */
+  const roomAt = (jobId: string, room: string, iso: string): number | null => {
+    const r = s.rooms[jobId]?.find((x) => same(x.name, room))
+    if (!r) return null
+    const xs = countedOf(r.surfaces)
+    const w = xs.reduce((n, x) => n + (x.sf || 10), 0)
+    if (!w) return null
+    return Math.round(xs.reduce((n, x) => n + ((x.sf || 10) * startOfDay(s.diary[jobId], r.name, x.name, surfacePct(x), iso)) / 100, 0) / w * 100)
+  }
+  const low = (w: string) => w.charAt(0).toLowerCase() + w.slice(1)
   return (
     <div className="flex flex-col gap-3" data-pay-days>
       {days.map((d) => {
@@ -358,6 +372,8 @@ function PayDays({ row }: { row: PayRow }) {
         const media = es.flatMap((x) => x.rooms.flatMap((r) => (r.media || []).map((m) => ({ ...m, room: r.room, day: x.day, who: x.who }))))
         const notes = es.map((x) => x.note).filter(Boolean)
         const sum = d.lines.reduce((n, l) => n + (l.amount || 0), 0)
+        const iso = isoFromLabel(d.date) || TODAY
+        const rooms = Array.from(new Set(d.lines.map((l) => l.room)))
         return (
           <section key={d.date + d.jobId} className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-pay-day={d.date}>
             <div className="flex items-baseline gap-3 bg-[#f4f1eb] px-4 py-2.5">
@@ -365,25 +381,37 @@ function PayDays({ row }: { row: PayRow }) {
               <span className="min-w-0 flex-1 truncate text-[0.875rem] text-muted">{many ? s.jobs[d.jobId]?.name : 'Daily update'}{e?.workers ? ` · ${e.workers} on site` : ''}</span>
               <span className="shrink-0 text-[0.9375rem] font-semibold tnum text-ink">{fmtMoney(sum)}</span>
             </div>
-            {d.lines.map((l) => {
-              const x = s.rooms[l.jobId]?.find((r) => r.name === l.room)?.surfaces.find((y) => y.name === l.surface)
-              const takes = takesTile(l.surface)
-              const prep = prepFits(l.room, l.surface)
-              const fromW = wordOf(l.from, takes, prep) || 'Not started'
-              const toW = wordOf(l.to, takes, prep) || `${l.to}%`
-              const pics = media.filter((m) => same(m.room, l.room) && !!m.surface && same(m.surface, l.surface))
-              const name = areaName(l.room, l.surface)
-              const how = l.sf != null && l.rate != null && x?.sf ? `${l.to - l.from}% of its ${x.sf} SF = ${l.sf} SF × $${l.rate}` : l.how
+            {rooms.map((room) => {
+              const ls = d.lines.filter((l) => l.room === room)
+              const amount = ls.reduce((n, l) => n + (l.amount || 0), 0)
+              const priced = ls.some((l) => l.amount != null)
+              const pics = media.filter((m) => same(m.room, room))
+              const from = roomAt(d.jobId, room, iso)
+              const to = roomAt(d.jobId, room, addDaysIso(iso, 1))
               return (
-                <div key={l.room + l.surface} className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 border-t border-line-2 px-4 py-2.5" data-pay-line={name}>
+                <div key={room} className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-start gap-3 border-t border-line-2 px-4 py-3" data-pay-room={room}>
                   {pics.length
                     ? <MediaTile m={pics[0]} className="h-12 w-12 !aspect-square rounded-[0.625rem]" onClick={() => s.open({ t: 'media', items: media, index: media.indexOf(pics[0]) })} />
                     : <span className="flex h-12 w-12 items-center justify-center rounded-[0.625rem] border-[1.5px] border-dashed border-line text-center text-[0.625rem] leading-tight text-muted" data-pay-nophoto>No photo</span>}
                   <div className="min-w-0">
-                    <div className="break-words text-[0.9375rem] leading-snug text-ink"><span data-pay-area>{name}</span><span className="text-faint" aria-hidden>{'\u00a0· '}</span><span className="font-medium" data-pay-moved>{fromW === toW ? `${toW}, ${l.from}% → ${l.to}%` : `${fromW} → ${toW}`}</span></div>
-                    <div className={cn('mt-0.5 text-[0.8125rem] leading-snug tnum', l.amount == null ? 'font-medium text-warn-700' : 'text-muted')} data-pay-how>{how}</div>
+                    <div className="text-[0.9375rem] font-semibold leading-snug text-ink">{room}</div>
+                    {from != null && to != null && <div className="text-[0.875rem] leading-snug text-ink-2 tnum" data-pay-room-pct={`${from}→${to}`}>{from}% → {to}% of the room</div>}
+                    {ls.map((l) => {
+                      const x = s.rooms[l.jobId]?.find((r) => same(r.name, l.room))?.surfaces.find((y) => same(y.name, l.surface))
+                      const takes = takesTile(l.surface)
+                      const prep = prepFits(l.room, l.surface)
+                      const fromW = wordOf(l.from, takes, prep) || 'Not started'
+                      const toW = wordOf(l.to, takes, prep) || `${l.to}%`
+                      const moved = fromW === toW ? `${low(toW)}, ${l.from}% → ${l.to}%` : `${low(fromW)} → ${low(toW)}`
+                      const how = l.sf != null && l.rate != null ? `${l.sf} SF × $${l.rate}` : l.how
+                      return (
+                        <div key={l.surface} className="mt-1 text-[0.8125rem] leading-snug text-muted" data-pay-line={areaName(l.room, l.surface)}>
+                          <span className="text-ink-2" data-pay-area>{x?.name || l.surface}</span>: <span data-pay-moved>{moved}</span><span className="text-faint" aria-hidden>{'\u00a0· '}</span><span className={cn('tnum', l.amount == null && 'font-medium text-warn-700')} data-pay-how>{how}</span>
+                        </div>
+                      )
+                    })}
                   </div>
-                  <span className="text-right text-[0.9375rem] font-semibold tnum text-ink" data-pay-amount>{l.amount == null ? '' : fmtMoney(l.amount)}</span>
+                  <span className="text-right text-[0.9375rem] font-semibold tnum text-ink" data-pay-amount>{priced ? fmtMoney(amount) : ''}</span>
                 </div>
               )
             })}

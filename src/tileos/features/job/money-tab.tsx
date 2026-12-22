@@ -122,7 +122,7 @@ export function MoneyTab({ job }: { job: Job }) {
 
       {/* one list, like Estimates: the column names, then Bills and Contract, each under its own band */}
       <section className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-money-list>
-        <div className={HEAD}><span>What</span><span>Where it is</span><span className="text-right">Date</span><span className="text-right">Amount</span></div>
+        <div className={HEAD}><span>What</span><span>Status</span><span className="text-right">Date</span><span className="text-right">Amount</span></div>
         <div data-bills>
           <Group label="Bills" count={bills.length} />
           {bills.map((m) => {
@@ -286,7 +286,7 @@ function InstallerSheet({ job }: { job: Job }) {
           </>
         ) : <div className="text-[0.84375rem] text-muted">No estimate in the system to compare his PO with.</div>}
       </div>
-      <div className={cn(HEAD_ROW, IPO_COLS, 'px-5 max-sm:hidden')}><span>Work</span><span className="text-right">We sell it for</span><span className="text-right">His PO</span><span className="text-right">Share</span></div>
+      <div className={cn(HEAD_ROW, IPO_COLS, 'px-5 max-sm:hidden')}><span>Work</span><span className="text-right">Our price</span><span className="text-right">His PO</span><span className="text-right">His share</span></div>
       {ipo.lines.map((l, i) => row('l' + i, l.item, r.lines[i]?.sold || null, l.amount, r.lines[i]?.pct, l.qty))}
       {cos.map((x) => row(x.c.co, `${x.c.co} · ${x.c.text}`, x.sold || null, x.c.amount, x.pct, x.c.status === 'pending' ? 'Waiting for the client’s yes, not counted yet' : x.c.qty))}
       {r.sold > 0 && rest > 0 && row('rest', 'The rest of the estimate', rest, null, undefined, 'Materials and the general lines, not his work')}

@@ -242,7 +242,7 @@ export function QtyModal({ jobId, tag, level }: { jobId: string; tag: string; le
             <div className={cn(row, 'bg-wash')}><span className="flex-1 text-[0.9375rem] font-semibold text-ink">Needed</span><span className="text-[1.0625rem] font-bold tnum text-ink" data-qty-need>{need.toLocaleString('en-US')} {unit}</span></div>
           </div>
           {none.length > 0 && <div className="mt-2 text-[0.8125rem] font-medium text-warn-700" data-qty-none>{none.length} {none.length === 1 ? 'wall or floor has' : 'walls and floors have'} no square feet yet, so what’s needed is low. Tap {none.length === 1 ? 'it' : 'each one'} to put them in.</div>}
-          {moved && <div className="mt-2 text-[0.8125rem] text-muted" data-qty-moved>When their order went in, the walls and floors came to {sfWords(c!.measured)}. They’re {sfWords(live)} now, and that’s what it goes by.</div>}
+          {moved && <div className="mt-2 text-[0.8125rem] text-muted" data-qty-moved>When their order went in, the walls and floors measured {sfWords(c!.measured)}. They’re {sfWords(live)} now, and that’s what it uses.</div>}
         </section>
         {/* their order and the difference */}
         <section className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">

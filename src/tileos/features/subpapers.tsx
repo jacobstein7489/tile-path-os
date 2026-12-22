@@ -115,7 +115,7 @@ export function PapersList({ crew, canEdit }: { crew: PersonKey; canEdit: boolea
       </div>
       <div className="flex flex-wrap items-center gap-3">
         {canEdit && <Button size="sm" variant="ghost" icon={<Plus />} onClick={() => s.open({ t: 'subpaper', crew, kind: 'x' + Date.now().toString(36) })} data-paper-add>Another paper</Button>}
-        <span className="ml-auto text-[0.8125rem] text-muted">A reminder comes to Accounting a month before one runs out.</span>
+        <span className="ml-auto text-[0.8125rem] text-muted">Accounting gets a reminder a month before one runs out.</span>
       </div>
     </div>
   )
@@ -160,7 +160,7 @@ export function SubPaperModal({ crew, kind, level }: { crew: PersonKey; kind: st
           </div>
         </FormRow>
         {runs && (
-          <FormRow label="Runs out" hint="A reminder comes to Accounting a month before.">
+          <FormRow label="Runs out" hint="Accounting gets a reminder a month before.">
             <DateField label="Runs out" value={expires} onChange={setExpires} placeholder="The day it runs out" data-paper-expires={expires} />
           </FormRow>
         )}

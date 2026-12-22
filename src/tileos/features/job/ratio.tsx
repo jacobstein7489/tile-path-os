@@ -33,7 +33,7 @@ export function RatioBlock({ ipo, className }: { ipo: IPO; className?: string })
   const r = poRatio(s, ipo)
   const who = PEOPLE[ipo.crew]?.short || 'His'
   if (!r.total) return <div className={cn('text-[0.875rem] font-semibold text-ink-2', className)}>{who}’s PO has no prices on it yet. Open it and put his prices in, then it’s compared with our estimate.</div>
-  if (!r.sold) return <div className={cn('text-[0.875rem] text-muted', className)}>{who}’s PO comes to <b className="font-semibold text-ink">{fmtMoney(r.total)}</b>. There’s no estimate to compare it with yet.</div>
+  if (!r.sold) return <div className={cn('text-[0.875rem] text-muted', className)}>{who}’s PO is <b className="font-semibold text-ink">{fmtMoney(r.total)}</b>. There’s no estimate to compare it with yet.</div>
   const tone = toneOf(r)
   const left = Math.round((r.sold * r.line) / 100) - r.total
   return (

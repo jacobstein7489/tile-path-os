@@ -1649,7 +1649,7 @@ function Setup({ job, v }: { job: Job; v: StepView }) {
           </div>
         ))}
       </Block>
-      <div className="mt-3 text-[0.84375rem] text-muted">{toOrder.length ? <>That comes to <b className="font-semibold text-ink">{toOrder.length} materials</b> to order, about {fmtMoney(total)} · {PEOPLE[matBy(s)]?.short} gets the order.</> : 'Nothing new to order for it.'}</div>
+      <div className="mt-3 text-[0.84375rem] text-muted">{toOrder.length ? <><b className="font-semibold text-ink">{toOrder.length} materials</b> to order, about {fmtMoney(total)} · {PEOPLE[matBy(s)]?.short} gets the order.</> : 'Nothing new to order for it.'}</div>
       <Actions><Button variant="primary" icon={<Check />} onClick={() => confirmSetting(job.id, choice)}>{v.state === 'done' ? 'Save the changes' : 'Confirm the setup'}</Button></Actions>
     </div>
   )

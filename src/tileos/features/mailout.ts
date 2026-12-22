@@ -205,7 +205,7 @@ export async function emailPO(poId: string, o: { changed?: boolean; quietOk?: bo
     const copied = clean([...who.cc, ...also]).filter((x) => !to.includes(x))
     x.log.push({ date: NOW, time: clockNow(), who: who.me, text: `Emailed to ${to.join(', ')}${copied.length ? ` · copied ${copied.join(', ')}` : ''}` })
   })
-  if (!o.quietOk) showPop({ title: `${p.id} emailed to ${p.supplier}`, sub: `To ${to.join(', ')}. Their reply comes to ${who.replyTo[0] || 'you'}.` })
+  if (!o.quietOk) showPop({ title: `${p.id} emailed to ${p.supplier}`, sub: `To ${to.join(', ')}. Replies go to ${who.replyTo[0] || 'you'}.` })
   return true
 }
 /* ---------------- on the order's own email: a follow-up, the cancel ---------------- */
@@ -255,7 +255,7 @@ export async function emailCancel(poId: string, words: { subject?: string; messa
   if (!p) return false
   const r = await poReply(poId, words.message, 'cancel')
   if (!r.ok) { showPop({ title: `${p.id} cancelled. The email didn’t go out`, sub: `${r.why}. Call ${p.supplier}.`, tone: 'warn' }); return false }
-  showPop({ title: `${p.id} cancelled`, sub: `${p.supplier} got it on the order’s own email. Their reply comes to you.` })
+  showPop({ title: `${p.id} cancelled`, sub: `${p.supplier} got it on the order’s own email. Replies go to you.` })
   return true
 }
 /** follow up by email, on the order's own email — the to-do comes back tomorrow if they still don't answer */
@@ -307,7 +307,7 @@ ${table(['Work', 'Qty', 'Amount'], [...rows, ...cos], ['Total', money(total)])}
     return false
   }
   useStore.setState((st: any) => { const x = st.ipos.find((y: any) => y.id === ipoId); if (x) { x.mailed = { at: new Date().toISOString(), to: to.join(', ') }; x.log.push({ date: NOW, who: who.me, text: `Emailed to ${to.join(', ')}` }) } })
-  if (!o.quietOk) showPop({ title: `${p.id} emailed to ${first}`, sub: `To ${to.join(', ')}. His reply comes to ${who.replyTo[0] || 'you'}.` })
+  if (!o.quietOk) showPop({ title: `${p.id} emailed to ${first}`, sub: `To ${to.join(', ')}. Replies go to ${who.replyTo[0] || 'you'}.` })
   return true
 }
 
