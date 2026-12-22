@@ -623,7 +623,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   setHearer(hearAI)
   REAL.files = files
   /* QuickBooks: invoices and payments go there, payments made there come back. Email: POs to suppliers, invoices */
-  REAL.places = { suggest: (q) => placesSuggest({ data: { q } }), locate: (q, near) => placeLocate({ data: { q, near: near || null } }), pin: (url) => placePin({ data: { url } }), locateMany: (list, near, box) => placeLocateMany({ data: { list, near: near || null, box: box || null } }) }
+  REAL.places = { suggest: (q, near) => placesSuggest({ data: { q, near: near || null } }), locate: (q, near) => placeLocate({ data: { q, near: near || null } }), pin: (url) => placePin({ data: { url } }), locateMany: (list, near, box) => placeLocateMany({ data: { list, near: near || null, box: box || null } }) }
   REAL.newHouses = (towns, since) => njNewHouses({ data: { towns, since } })
   /* (Dec 8) an installer's touch-ups page: the published app's address, so it opens on his phone */
   REAL.listLink = async (who, list) => { try { const r = await listLinkFor({ data: { who, list } }); return r.ok ? `${PUBLISHED}/l/${r.token}` : null } catch { return null } }

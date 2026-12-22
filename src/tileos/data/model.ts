@@ -299,6 +299,9 @@ export interface Job {
   /** (Dec 21, Jacob: "certain jobs, I don't need the estimate. I don't need anything… the address is important") this
    *  job needs only its address: nothing else is asked for it on Set up projects (no estimate, papers, prices…) */
   addressOnly?: boolean
+  /** (Dec 21, 23:05, Jacob: "You gotta be able to ignore certain projects") nothing to set up on this one: off Set up
+   *  projects (under Ignored there, to bring back) */
+  noSetup?: boolean
   /** billed and paid before Tile OS (from QuickBooks) — the progress bills pick up from there */
   before?: {
     billed: number; paid: number; retainage?: number; changes?: number

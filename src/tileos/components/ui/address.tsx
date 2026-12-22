@@ -8,7 +8,7 @@ import { TextInput } from './core'
 import { REAL } from '@/tileos/lib/save'
 import { cn } from '@/tileos/lib/utils'
 import { isPinText, placeFrom, type Pin } from '@/lib/mappin'
-import { googleMatch, googlePin } from '@/tileos/features/pin'
+import { googleMatch, googlePin, nearHere } from '@/tileos/features/pin'
 
 type Hit = { id: string; text: string; main: string; sub: string }
 /* Google Maps isn't set up: stop asking, for as long as the app is open */
@@ -34,7 +34,7 @@ export function AddressInput({ value, onChange, className, spot, onSpot, confirm
     let live = true
     const t = setTimeout(async () => {
       try {
-        const r = await REAL.places!.suggest(value)
+        const r = await REAL.places!.suggest(value, await nearHere())
         if (!live) return
         if (!r.ok) { if (r.why === 'nokey') off = true; setHits([]); return }
         setHits(r.list)
@@ -48,13 +48,13 @@ export function AddressInput({ value, onChange, className, spot, onSpot, confirm
     onChange(h.text)
     setHits([]); setOpen(false)
     /* (Dec 15) where it is: asked once, kept with the address */
-    if (onSpot) void googleMatch(h.text).then((m) => { if (m) cb.current.onSpot?.(googlePin(h.text, { lat: m.pin.lat!, lng: m.pin.lng! }, h.id)) })
+    if (onSpot) void nearHere().then((n) => googleMatch(h.text, n)).then((m) => { if (m) cb.current.onSpot?.(googlePin(h.text, { lat: m.pin.lat!, lng: m.pin.lng! }, h.id)) })
   }
   /* (Dec 15) typed before, not picked: what Google makes of it (after a moment; not while it's being typed) */
   React.useEffect(() => {
     if (!confirm || located || typed.current || value.trim().length < 6 || isPinText(value)) { setMatch(null); return }
     let live = true
-    const t = setTimeout(() => { void googleMatch(value).then((m) => { if (live) setMatch(m ? { for: value, ...m } : 'none') }) }, 300)
+    const t = setTimeout(() => { void nearHere().then((n) => googleMatch(value, n)).then((m) => { if (live) setMatch(m ? { for: value, ...m } : 'none') }) }, 300)
     return () => { live = false; clearTimeout(t) }
   }, [confirm, located, value])
   const showing = open && hits.length > 0

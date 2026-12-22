@@ -10,7 +10,7 @@
  * find him, however many there are). The same form, for one project, is the office's say on where it's up to — from
  * the project's ··· menu, without going through its steps one by one. */
 import * as React from 'react'
-import { Building2, CalendarCheck, Check, ChevronLeft, ChevronRight, CircleCheckBig, ClipboardList, ExternalLink, HardHat, Pause, Plus, Sparkles, UserRound } from 'lucide-react'
+import { Building2, CalendarCheck, Check, ChevronLeft, ChevronRight, CircleCheckBig, ClipboardList, ExternalLink, HardHat, Pause, Plus, Sparkles, UserRound, EyeOff } from 'lucide-react'
 import { useStore, addHist, meOf, NOW, newTask, closeTasks, type Store } from '@/tileos/store'
 import { Avatar, Button, TextInput, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Group } from '@/tileos/components/ui/page'
@@ -52,6 +52,23 @@ export function broughtOpenList(s: Store): Job[] {
 /** every open project — the ones nobody went through yet first */
 export function allOpenList(s: Store): Job[] {
   return Object.values(s.jobs).filter(isOpen).sort((a, b) => Number(!!a.caughtUp) - Number(!!b.caughtUp) || rank(a) - rank(b) || a.name.localeCompare(b.name))
+}
+/** (Dec 21, 23:05) Set up projects' list: every open project but the ones ignored there */
+export const setupJobs = (s: Store): Job[] => allOpenList(s).filter((j) => !j.noSetup)
+/** …and the ones ignored (to bring back) */
+export const setupIgnored = (s: Store): Job[] => allOpenList(s).filter((j) => !!j.noSetup)
+/** (Dec 21, 23:05, Jacob: "You gotta be able to ignore certain projects") off Set up projects — or back on it */
+export function ignoreSetup(jobId: string, on: boolean) {
+  const st0 = useStore.getState()
+  const me = meOf(st0.role)
+  const name = st0.jobs[jobId]?.name || 'It'
+  st0.commit((st) => {
+    const j = st.jobs[jobId]
+    if (!j) return
+    if (on) j.noSetup = true
+    else delete j.noSetup
+    addHist(st, jobId, { who: me, kind: 'setup', title: on ? 'Ignored on Set up projects' : 'Back on Set up projects' })
+  }, on ? `${name}: ignored` : `${name}: back on the list`, { sub: on ? 'It’s off Set up projects' : undefined })
 }
 /** the stand-in client a job came in with when Asana didn't say whose it was */
 const TO_CONFIRM = /^client to confirm$/i
@@ -239,7 +256,7 @@ export function missingOf(s: Store, j: Job): string[] {
 export function CatchUpModal({ level, id: one, all }: { level: number; id?: string; all?: boolean }) {
   const s = useStore()
   /* the list as it was when it opened — saving one doesn't shuffle the rest */
-  const [ids] = React.useState(() => (one ? [one] : (all ? allOpenList : broughtOpenList)(useStore.getState()).map((j) => j.id)))
+  const [ids] = React.useState(() => (one ? [one] : (all ? setupJobs : broughtOpenList)(useStore.getState()).map((j) => j.id)))
   /* the project open in the form — none: the list */
   const [cur, setCur] = React.useState<string | null>(null)
   /* each project's answers, kept while you go back and forth */
@@ -257,7 +274,12 @@ export function CatchUpModal({ level, id: one, all }: { level: number; id?: stri
         onClose={s.close}
         title="Where it’s up to"
         sub={job.name}
-        footer={<><div className="ml-auto" aria-hidden /><Button className="max-sm:flex-1" variant="primary" icon={<Check />} onClick={() => save(job.id, d, 'Saved', { close: true })} data-catchup-save>Save</Button></>}
+        footer={<>
+          {/* (Dec 21, 23:05) nothing to set up on this one: Ignore — off Set up projects */}
+          {!job.noSetup && <Button className="max-sm:flex-1" icon={<EyeOff />} onClick={() => { ignoreSetup(job.id, true); s.close() }} data-catchup-ignore>Ignore</Button>}
+          <div className="ml-auto max-sm:hidden" aria-hidden />
+          <Button className="max-sm:flex-1" variant="primary" icon={<Check />} onClick={() => save(job.id, d, 'Saved', { close: true })} data-catchup-save>Save</Button>
+        </>}
         bodyClass="px-6 py-5 max-sm:px-4"
       >
         <CatchUpForm job={job} d={d} set={set} />

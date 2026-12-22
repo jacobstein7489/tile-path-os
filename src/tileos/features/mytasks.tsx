@@ -1427,7 +1427,7 @@ const teamPlateNow = (() => {
 })()
 
 /** a note someone wrote — not a line the app wrote when something happened (Created, Reminded, Moved, Done…) */
-const APP_DID = /^(Merged with |\d+ (more )?touch-ups? logged|My part’s done|Still waiting|No answer|Being fixed · |Not yet · |Waiting · |Asked · |Followed up · |Reached out · |Followed up|Created|Marked done$|Ordered\b|Bought\b|Reminded |Told |Needed by |No date it’s needed by|Moved to |Checked in with |Done\b|Reopened|Back to needs action|Back on |Handed (from|to) |Waiting on |Not here yet|Pinned to|Unpinned from|Repeats|Set up to repeat|Due |Emailed to |Sent (to|back to) |Asked for |Brought in from|Accepted|Logged as a problem|Set aside|Taken over|Took it over|Followed up$|Shared with|Gave the touch-ups to |Crew list: |Now for |Time: |No set time$)|(follows it( now)?|stopped following|is watching it( now)?|stopped watching| can do it too| taken off it)$/
+const APP_DID = /^(Merged with |\d+ (more )?touch-ups? logged|My part’s done|Still waiting|No answer|Being fixed · |Not yet · |Waiting · |Asked · |Followed up · |Reached out · |Followed up|Created|Marked done$|Ordered\b|Bought\b|Reminded |Told |Needed by |No date it’s needed by|Moved to |Checked in with |Done\b|Reopened|Back to needs action|Back on |Handed (from|to) |Waiting on |Not here yet|Pinned to|Unpinned from|Repeats|Set up to repeat|Due |Emailed to |Sent (to|back to) |Asked for |Brought in from|Accepted|Logged as a problem|Set aside|Taken over|Took it over|Followed up$|Shared with|Gave the touch-ups to |Crew list: |Now for |Time: |No set time$|Urgent$|Not urgent|Marked as a problem|Go over on site|On hold until|Meeting set|Been there|No day set|Return visit booked|Dropped off|On the way$|On the job)|(follows it( now)?|stopped following|is watching it( now)?|stopped watching| can do it too| taken off it)$/
 export const isNote = (l: { who: string; text: string; note?: boolean }) => !!l.note || (l.who !== 'system' && !APP_DID.test(l.text))
 
 /** the billing person's week: last week's progress, ready to bill (it works like installer pay) */
@@ -3502,8 +3502,11 @@ function JobPickPop({ picked }: { picked?: Job }) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   const hit = (j: Job) => { const k = `${j.name} ${j.client} ${j.address}`.toLowerCase(); return words.every((w) => k.includes(w)) }
   const yours = open ? Object.values(s.jobs).filter((j) => mine.has(j.id) && hit(j)).sort(byJobName) : []
-  /* typed: any other job that matches — an estimate, a finished one — the first few */
-  const others = open && words.length ? Object.values(s.jobs).filter((j) => !mine.has(j.id) && hit(j)).sort(byJobName) : []
+  /* typed: any other job that matches — an estimate, a finished one — the first few. (Dec 21, 23:05, Jacob: "I added a
+     new project, 1628 Shelton… today, it's not showing up") nothing typed: every other open project too, the newest
+     first — a project with nothing on your list yet is still there to pick */
+  const others = !open ? [] : words.length ? Object.values(s.jobs).filter((j) => !mine.has(j.id) && hit(j)).sort(byJobName)
+    : Object.values(s.jobs).filter((j) => !mine.has(j.id) && !PRICING_STAGES.includes(j.stage) && j.stage !== 'complete').sort(byJobName)
   const SHOW = 8
   const pick = (id: string) => { set(id); setOpen(false); setQ('') }
   const dot = (on: boolean) => <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-full border', on ? 'border-brand-600 bg-brand-600' : 'border-[#c9ced6] bg-white')}>{on && <span className="h-[0.4375rem] w-[0.4375rem] rounded-full bg-white" />}</span>
@@ -3536,7 +3539,7 @@ function JobPickPop({ picked }: { picked?: Job }) {
           </button>
         )}
         {yours.length > 0 && <section data-pick-yours>{head(words.length ? 'On your list' : 'With something on your list')}{yours.map((j) => row(j, mine.get(j.id)))}</section>}
-        {others.length > 0 && <section data-pick-rest>{head('Other jobs')}{others.slice(0, SHOW).map((j) => row(j))}{others.length > SHOW && <div className="px-2 py-1.5 text-[0.8125rem] text-muted">{others.length - SHOW} more. Type more of the name</div>}</section>}
+        {others.length > 0 && <section data-pick-rest>{head(words.length ? 'Other jobs' : 'Every other project')}{(words.length ? others.slice(0, SHOW) : others).map((j) => row(j))}{words.length > 0 && others.length > SHOW && <div className="px-2 py-1.5 text-[0.8125rem] text-muted">{others.length - SHOW} more. Type more of the name</div>}</section>}
         {words.length > 0 && !yours.length && !others.length && <div className="px-2 py-3 text-[0.875rem] text-muted">No job matches “{q.trim()}”.</div>}
       </div>
     </Pop>
@@ -4527,7 +4530,6 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const justMine = t.owner === meOf(s.role) && !t.also?.length && t.state !== 'done'
   const watchers0 = followersOf(t)
   const items: React.ReactNode[] = [
-    t.state !== 'done' && (!theirs || admin) && <MenuItem key="urgent" icon={<Flame className="h-4 w-4" />} checked={!!t.urgent} hint={t.urgent ? 'On top of Today, in bold. Tap to take it off' : 'On top of Today, in bold'} onSelect={() => setTaskUrgent(t.id, !t.urgent)} data-task-urgent-menu>Urgent</MenuItem>,
     justMine && (!theirs || admin) && <MenuItem key="who" icon={<UserRound className="h-4 w-4" />} onSelect={() => setPanel('who')} data-task-who-menu>Who does it</MenuItem>,
     t.state !== 'done' && !watchers0.length && <MenuItem key="watch" icon={<Eye className="h-4 w-4" />} onSelect={() => setPanel('watch')} data-task-watch-menu>Watching</MenuItem>,
     /* who's watching and its status: lines only when they say something — added from here */
@@ -4734,7 +4736,9 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       created={panel ? undefined : created}
       moreItems={items}
       /* (Dec 3) urgent — the one way to put it on top of Today (in bold); its kind over its name, tapped to move it */
-      urgent={t.state !== 'done' && canMove && t.urgent ? { on: !!t.urgent, toggle: () => setTaskUrgent(t.id, !t.urgent) } : undefined}
+      /* (Dec 21, 23:05, Jacob: "Where's the urgent button? Did you remove it?") a switch on every to-do you can
+         change, under When — one tap: on top of Today, in bold */
+      urgent={t.state !== 'done' && canMove ? { on: !!t.urgent, toggle: () => setTaskUrgent(t.id, !t.urgent) } : undefined}
       cat={(() => { const pl = taskPlace(s, t, t.owner || me); const pr = catOf(t) === 'problem'; return { label: `${pr ? 'Problem · ' : ''}${placeWords(s, pl)}`, current: partPickOf(catOf(t), pl), options: partOptions(t.jobId), onPick: canMove && t.state !== 'done' && !gcw && !touch.length && !isRequest(t) ? (k: string) => setTaskCat(t.id, PART_CAT[k]) : undefined } })()}
       /* (Dec 7) who or where it's about, on top: the person and Call, the place and Directions */
       band={bandOf(s, taskPlace(s, t, t.owner || me), job, catOf(t) === 'problem')}

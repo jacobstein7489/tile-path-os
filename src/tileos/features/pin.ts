@@ -28,6 +28,27 @@ export const spotOf = (j: { pin?: Pin }): Pt | null => (hasSpot(j) ? { lat: j.pi
 export function googlePin(address: string, pt: Pt, placeId?: string): Pin {
   return { url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}${placeId ? `&query_place_id=${encodeURIComponent(placeId)}` : ''}`, lat: pt.lat, lng: pt.lng }
 }
+/** (Dec 21, 23:05) where addresses are looked for first: where you are, when the phone already lets the app know it
+ *  (it never asks for it here) — else the middle of the company's job sites — else central New Jersey */
+const NJ_MIDDLE: Pt = { lat: 40.06, lng: -74.4 }
+export function homeArea(): Pt {
+  const pts = Object.values(useStore.getState().jobs).map(spotOf).filter((p): p is Pt => !!p)
+  if (!pts.length) return NJ_MIDDLE
+  const mid = (a: number[]) => { const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)] }
+  return { lat: mid(pts.map((p) => p.lat)), lng: mid(pts.map((p) => p.lng)) }
+}
+let hereKept: { pt: Pt; at: number } | null = null
+export async function nearHere(): Promise<Pt> {
+  if (hereKept && Date.now() - hereKept.at < 10 * 60_000) return hereKept.pt
+  try {
+    const st = await (navigator as any).permissions?.query({ name: 'geolocation' })
+    if (st?.state === 'granted') {
+      const pt = await new Promise<Pt | null>((res) => navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lng: p.coords.longitude }), () => res(null), { enableHighAccuracy: false, timeout: 4000, maximumAge: 10 * 60_000 }))
+      if (pt) { hereKept = { pt, at: Date.now() }; return pt }
+    }
+  } catch { /* no location here: the company's area */ }
+  return homeArea()
+}
 /** Google's address for what was typed, and where it is — asked once a session (a box opened again doesn't ask again).
  *  Not set up, offline, or Google doesn't know it: null */
 const matches = new Map<string, Promise<{ address: string; pin: Pin } | null>>()

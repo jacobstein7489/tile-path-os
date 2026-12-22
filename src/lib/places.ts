@@ -13,7 +13,12 @@ const keyOf = () => (process.env["GOOGLE_MAPS_KEY"] || process.env["GOOGLE_MAPS_
 
 export const placesSuggest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { q: string }) => ({ q: String(d?.q || "").slice(0, 200) }))
+  /* (Dec 21, 23:05, Jacob: "when I add an address, why doesn't it look for local addresses? It goes to Texas… I'm in
+     New Jersey") near where you are (or the company's jobs) first */
+  .validator((d: { q: string; near?: { lat: number; lng: number } | null }) => ({
+    q: String(d?.q || "").slice(0, 200),
+    near: d?.near && Number.isFinite(Number(d.near.lat)) && Number.isFinite(Number(d.near.lng)) ? { lat: Number(d.near.lat), lng: Number(d.near.lng) } : null,
+  }))
   .handler(async ({ data }): Promise<{ ok: true; list: PlaceHit[] } | { ok: false; why: "nokey" | "error"; detail?: string }> => {
     const key = keyOf();
     if (!key) return { ok: false, why: "nokey" };
@@ -22,7 +27,7 @@ export const placesSuggest = createServerFn({ method: "POST" })
       const r = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key },
-        body: JSON.stringify({ input: data.q, includedRegionCodes: ["us"] }),
+        body: JSON.stringify({ input: data.q, includedRegionCodes: ["us"], ...(data.near ? { locationBias: { circle: { center: { latitude: data.near.lat, longitude: data.near.lng }, radius: 50000 } }, origin: { latitude: data.near.lat, longitude: data.near.lng } } : {}) }),
       });
       if (!r.ok) return { ok: false, why: "error", detail: `${r.status} ${(await r.text()).slice(0, 200)}` };
       const j: any = await r.json();
