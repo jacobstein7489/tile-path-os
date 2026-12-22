@@ -15,7 +15,7 @@ import { cn } from '@/tileos/lib/utils'
 import type { Job } from '@/tileos/data/model'
 import { tileOf, countedOf, type Room } from '@/tileos/data/jobs'
 import type { DiaryEntry, DiaryItem } from '@/tileos/data/field'
-import { TODAY, dayShort } from '@/tileos/lib/today'
+import { TODAY, dayShort, isoFromLabel } from '@/tileos/lib/today'
 import { MediaTile } from '../field'
 import { IN_FIELD_STAGES } from '../steps'
 import { pctWord } from '../progress'
@@ -34,6 +34,8 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 /** the right side of every line, rooms and walls alike — the bar, then the word (a wall's: a tap to change it) */
 const BAR = 'w-24 max-sm:w-12'
 const WORD = cn(PROG_WORD, 'w-[6rem] whitespace-nowrap')
+
+const areas0 = (rooms: Room[], diary: DiaryEntry[], day: string) => areasOf(rooms, diary, day).flatMap((g) => g.areas)
 
 export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }) {
   const s = useStore()
@@ -55,7 +57,11 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
   const day = useDrafts((all) => all[job.id]?.day) || TODAY
   const pickDay = (v: string) => useDrafts.setState((all) => ({ ...all, [job.id]: { day: v, marks: {}, photos: {} } }))
   const d = useDraft(job.id, day)
-  const n = movesOf(areasOf(rooms, diary, day).flatMap((g) => g.areas), d.marks).length
+  const n = movesOf(areas0(rooms, diary, day), d.marks).length
+  /* (Dec 22, Jacob: "I want to start going to the jobs… snapping videos") at a job where nothing moved: Send update
+     still there (a phone), for the photos and videos alone — until today's update is in */
+  const sentToday = diary.some((e) => (isoFromLabel(e.date) || '') === TODAY)
+  const bare = !n && day === TODAY && !sentToday && rooms.length > 0
   /* a phone: one at a time — where it's up to, or the updates. A computer: side by side */
   const [view, setView] = React.useState<'list' | 'updates'>('list')
   const tab = (k: 'list' | 'updates', label: string) => (
@@ -97,9 +103,9 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
           {days.length > 10 && !more && <button type="button" onClick={() => setMore(true)} className="self-center rounded-full px-4 py-2 text-[0.9375rem] font-semibold text-ink-2 hover:bg-wash" data-progress-older>Older updates</button>}
         </div>
       </div>
-      {sends && n > 0 && (
-        <div className="sticky bottom-3 z-10 flex items-center gap-3 rounded-[1.125rem] bg-pure/95 py-2.5 pl-5 pr-2.5 shadow-[0_1px_2px_rgba(31,30,27,.08),0_10px_28px_rgba(31,30,27,.16)] backdrop-blur" data-progress-sendbar>
-          <span className="min-w-0 flex-1 text-[0.9375rem] text-muted"><b className="text-ink">{n}</b> changed {day === TODAY ? 'today' : `for ${dayShort(day)}`}</span>
+      {sends && (n > 0 || bare) && (
+        <div className={cn('sticky bottom-3 z-10 flex items-center gap-3 rounded-[1.125rem] bg-pure/95 py-2.5 pl-5 pr-2.5 shadow-[0_1px_2px_rgba(31,30,27,.08),0_10px_28px_rgba(31,30,27,.16)] backdrop-blur', !n && 'sm:hidden')} data-progress-sendbar {...(n ? {} : { 'data-progress-sendbar-bare': '' })}>
+          <span className="min-w-0 flex-1 text-[0.9375rem] text-muted">{n ? <><b className="text-ink">{n}</b> changed {day === TODAY ? 'today' : `for ${dayShort(day)}`}</> : 'Nothing changed? Send photos or videos'}</span>
           <button type="button" onClick={() => s.open({ t: 'daily', jobId: job.id, review: true, day })} className="h-12 shrink-0 rounded-[0.875rem] bg-forest-700 px-5 text-[1rem] font-semibold text-white transition hover:bg-forest-800" data-progress-sendbar-go>Send update</button>
         </div>
       )}
