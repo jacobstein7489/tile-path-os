@@ -517,7 +517,7 @@ export function UpdateLine({ job, label, entries, open, onToggle }: { job: Job; 
   return (
     <div className="border-t border-line-2 first:border-t-0" data-update-line={label}>
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-[#f7f5f1] max-sm:px-3" data-update-line-head>
-        <span className="w-[6.5rem] shrink-0 text-[0.9375rem] font-semibold text-ink max-sm:w-[5.25rem]">{label}</span>
+        <span className="w-[6.5rem] shrink-0 text-[0.9375rem] font-semibold text-ink max-sm:w-[6rem]">{label}</span>
         <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug text-ink-2" data-update-line-words>{words}</span>
         <span className="flex shrink-0 items-center gap-1.5 text-[0.8125rem] text-muted tnum">{pics ? `${pics} ${pics === 1 ? 'photo' : 'photos'}` : ''}<ChevronDown className={cn('h-4 w-4 text-faint transition-transform', open && 'rotate-180')} /></span>
       </button>

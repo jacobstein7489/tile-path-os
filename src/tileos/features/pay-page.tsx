@@ -2,7 +2,7 @@
  * Each week is the site manager's daily updates × the rates on the installer's PO; his bill sits next to it. */
 import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
-import { HandCoins, ArrowRight, Check, HardHat, MessageCircleQuestion, Undo2, TriangleAlert, ClipboardList, ChevronRight, ChevronLeft, ChevronDown, CircleCheckBig, FileText, CalendarDays } from 'lucide-react'
+import { HandCoins, ArrowRight, Check, HardHat, MessageCircleQuestion, Undo2, TriangleAlert, ChevronRight, ChevronLeft, ChevronDown, CircleCheckBig, FileText, CalendarDays } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar, Button, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Pop } from '@/tileos/components/ui/overlay'
@@ -10,8 +10,11 @@ import { ListHead, WIN_ROW_GRID } from './winhead'
 import { Page, Status, Row, Col, Meta, PX, STICKY_HEAD, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
-import { PAY_WEEKS, THIS_WEEK, PAY_STATE, payRows, payRow, payGrid, poBalance, mismatchWhy, approvePay, askAboutPay, undoPay, weekDays, payOpen, paidWeeks, type PayRow, type PaidRow } from './pay'
-import { openRoom } from './field'
+import { PAY_WEEKS, THIS_WEEK, PAY_STATE, payRows, payRow, poBalance, mismatchWhy, approvePay, askAboutPay, undoPay, payOpen, paidWeeks, type PayRow, type PaidRow, type PayLine as PayItem } from './pay'
+import { wordOf, areaName } from './job/update'
+import { MediaTile } from './field'
+import { prepFits, PREP_PCT, TILED_PCT } from './progress'
+import { takesTile } from '@/tileos/data/jobs'
 
 const jobsLabel = (s: Store, r: PayRow) => (r.calc.jobs.length === 1 ? s.jobs[r.calc.jobs[0]]?.name : r.calc.jobs.length ? `${r.calc.jobs.length} projects` : '')
 type Tone = 'info' | 'warn' | 'bad' | 'ok' | 'neutral'
@@ -244,8 +247,6 @@ export function PayModal({ crew, week: wk, level }: { crew: PersonKey; week?: st
   const row = payRow(s, crew, week)
   if (!row) return null
   const name = PEOPLE[crew].short
-  const grid = payGrid(row)
-  const days = weekDays(week)
   const why = mismatchWhy(row)
   const pos = row.calc.jobs.map((j) => poBalance(s, crew, j, week)).filter((x): x is NonNullable<typeof x> => !!x)
   const st = PAY_STATE[row.state]
@@ -300,83 +301,105 @@ export function PayModal({ crew, week: wk, level }: { crew: PersonKey; week?: st
       </>
     )
   return (
-    <Modal level={level} size="xl" onClose={s.close} header={header} footer={footer} title={`${PEOPLE[crew].name} · ${week.label}`} bodyClass="px-7 py-4 max-sm:px-4">
-      <div className="grid grid-cols-[minmax(0,1fr)_18.75rem] items-start gap-6 max-lg:grid-cols-1">
-        {/* every wall and floor he moved, day by day */}
-        <div className="min-w-0 overflow-hidden rounded-2xl border border-line">
-          <div className="grid grid-cols-[minmax(0,1fr)_repeat(6,3.25rem)_4.375rem_5.25rem] items-center border-b border-line bg-wash px-4 py-1.5 text-[0.75rem] font-semibold text-muted max-md:grid-cols-[minmax(0,1fr)_5.25rem]">
-            <span>Room · surface</span>
-            {days.map((d) => <span key={d.date} className="text-center leading-tight max-md:hidden"><span className="block">{d.head}</span><span className="block font-medium text-faint">{d.num}</span></span>)}
-            <span className="text-right max-md:hidden">SF</span>
-            <span className="text-right">Amount</span>
-          </div>
-          {grid.map((g, gi) => (
-            <div key={g.jobId + g.room} className={cn(gi > 0 && 'border-t border-line')}>
-              <button onClick={() => openRoom(g.jobId, g.room, 'log')} className="group flex w-full items-center gap-3 px-4 pb-0.5 pt-2 text-left">
-                <span className="min-w-0 flex-1 truncate text-[0.875rem] font-bold text-ink group-hover:text-brand-700">
-                  {g.room}{many && <span className="ml-2 text-[0.78125rem] font-medium text-muted">{s.jobs[g.jobId]?.name}</span>}
-                  <ChevronRight className="ml-0.5 inline h-3.5 w-3.5 text-faint opacity-0 transition group-hover:opacity-100" />
-                </span>
-                {g.bill != null && Math.abs(g.bill - g.amount) > 5 && <span className="shrink-0 rounded-full bg-bad-50 px-2 py-0.5 text-[0.75rem] font-semibold text-bad-700">He billed {fmtMoney(g.bill)}</span>}
-                <span className="w-[5.25rem] shrink-0 text-right text-[0.875rem] font-semibold tnum text-ink">{fmtMoney(g.amount)}</span>
-              </button>
-              {g.surfaces.map((x) => (
-                <div key={x.surface} className="grid grid-cols-[minmax(0,1fr)_repeat(6,3.25rem)_4.375rem_5.25rem] items-center px-4 py-1 text-[0.84375rem] max-md:grid-cols-[minmax(0,1fr)_5.25rem]">
-                  <span className="flex min-w-0 items-baseline gap-2 pl-3 max-md:flex-col max-md:gap-0">
-                    <span className="truncate text-ink-2">{x.surface}</span>
-                    <span className="shrink-0 truncate text-[0.75rem] text-muted">{x.from}% → {x.to}%{x.lump ? ` · ${x.how.split(' · ')[0]}, lump sum` : x.rate ? ` · $${x.rate}/SF` : ''}</span>
-                  </span>
-                  {days.map((d) => (
-                    <span key={d.date} className="flex justify-center max-md:hidden">
-                      {x.byDay[d.date] ? <span className="inline-flex h-6 min-w-[2.5rem] items-center justify-center rounded-md bg-brand-50 px-1 text-[0.75rem] font-semibold tnum text-brand-700">+{x.byDay[d.date]}%</span> : <span className="h-1 w-1 rounded-full bg-line" />}
-                    </span>
-                  ))}
-                  <span className="text-right tnum text-ink-2 max-md:hidden">{x.sf != null ? Math.round(x.sf) : ''}</span>
-                  <span className="text-right tnum text-ink">{fmtMoney(x.amount)}</span>
-                </div>
-              ))}
-              <div className="h-1" />
-            </div>
-          ))}
-          <div className="flex items-center justify-between border-t border-line bg-wash px-4 py-2.5 text-[0.875rem] font-bold text-ink">
-            <span>What we owe {name} for the week</span>
-            <span className="tnum">{fmtMoney(row.calc.total)}</span>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-4">
-          {pos.map((p) => {
-            const pct = (n: number) => `${Math.max(0, Math.min(100, (n / p.total) * 100))}%`
-            return (
-              <button key={p.ipo.id} onClick={() => s.open({ t: 'ipo', id: p.ipo.id })} className="rounded-2xl border border-line bg-white p-4 text-left transition hover:border-brand-200 hover:shadow-xs">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-[0.875rem] font-bold text-ink">On his PO</span>
-                  <span className="text-[0.78125rem] font-semibold text-muted">{p.ipo.id}</span>
-                </div>
-                <div className="truncate text-[0.78125rem] text-muted">{s.jobs[p.ipo.jobId]?.name}</div>
-                <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-wash-2">
-                  <span className="bg-ok-500" style={{ width: pct(p.before) }} />
-                  <span className="bg-brand-500" style={{ width: pct(p.now) }} />
-                </div>
-                <dl className="mt-3 flex flex-col gap-1.5 text-[0.84375rem]">
-                  <Line label="PO total" value={fmtMoney(p.total)} />
-                  <Line label={`Paid before${p.weeks && !p.earlier ? ` · ${p.weeks} ${p.weeks === 1 ? 'week' : 'weeks'}` : ''}`} value={fmtMoney(p.before)} dot="bg-ok-500" />
-                  <Line label="This week" value={fmtMoney(p.now)} dot="bg-brand-500" />
-                  <Line label="Left on the PO" value={fmtMoney(p.left)} strong bad={p.left < 0} />
-                </dl>
-              </button>
-            )
-          })}
-          <div className="rounded-2xl bg-wash p-4">
-            <div className="flex items-center gap-2 text-[0.84375rem] font-bold text-ink"><ClipboardList className="h-4 w-4 text-muted" />Where it comes from</div>
-            <div className="mt-1.5 text-[0.8125rem] leading-snug text-ink-2">Yakov’s daily updates. How far each wall and floor moved, with photos · times the rates on {name}’s PO.</div>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {grid.map((g) => <button key={g.jobId + g.room} onClick={() => openRoom(g.jobId, g.room, 'log')} className="rounded-full border border-line bg-white px-2.5 py-1 text-[0.78125rem] font-medium text-ink-2 hover:border-brand-200 hover:text-brand-700">{g.room}</button>)}
-            </div>
-          </div>
+    <Modal level={level} size="lg" onClose={s.close} header={header} footer={footer} title={`${PEOPLE[crew].name} · ${week.label}`} bodyClass="px-7 py-4 max-sm:px-4">
+      {/* (Dec 21, Jacob: "it should be more clear… where it's coming from, like a huge list at the side. You should be
+          able to see as you go through it") one column: his PO's money on top; then day by day, each wall and floor in
+          words (what happened, how much of it, × his rate) with that day's photo; what we owe at the bottom */}
+      <div className="flex flex-col gap-4" data-pay-body>
+        {pos.map((p) => {
+          const pct = (n: number) => `${Math.max(0, Math.min(100, (n / (p.total || 1)) * 100))}%`
+          return (
+            <button key={p.ipo.id} type="button" onClick={() => s.open({ t: 'ipo', id: p.ipo.id })} className="rounded-[0.875rem] border border-line bg-white px-4 py-3.5 text-left transition hover:border-[#d6cfc3]" data-pay-po={p.ipo.id}>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-[0.9375rem] font-semibold text-ink">His PO · {p.ipo.id}</span>
+                <span className="min-w-0 truncate text-[0.875rem] text-muted">{s.jobs[p.ipo.jobId]?.name}</span>
+              </div>
+              <div className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-[#ebe6dd]" aria-hidden>
+                <span className="bg-forest-700" style={{ width: pct(p.before) }} />
+                <span className="bg-[#8dbb9c]" style={{ width: pct(p.now) }} />
+              </div>
+              <dl className="mt-3 grid grid-cols-4 gap-x-4 gap-y-2.5 max-sm:grid-cols-2">
+                <PoFig k="PO" v={fmtMoney(p.total)} />
+                <PoFig k={`Paid before${p.weeks && !p.earlier ? ` · ${p.weeks} ${p.weeks === 1 ? 'week' : 'weeks'}` : ''}`} v={fmtMoney(p.before)} dot="bg-forest-700" />
+                <PoFig k="This week" v={fmtMoney(p.now)} dot="bg-[#8dbb9c]" />
+                <PoFig k="Left on the PO" v={fmtMoney(p.left)} bad={p.left < 0} />
+              </dl>
+            </button>
+          )
+        })}
+        <p className="px-1 text-[0.875rem] leading-snug text-muted" data-pay-rule>Each wall and floor is paid by its square feet × the rate on his PO: prep is {PREP_PCT}% of it, tiling {TILED_PCT - PREP_PCT}%, grout {100 - TILED_PCT}%. From the daily updates, day by day.</p>
+        <PayDays row={row} />
+        <div className="flex items-center justify-between gap-3 rounded-[0.875rem] bg-[#f4f1eb] px-4 py-3 text-[1rem] font-semibold text-ink" data-pay-total>
+          <span>What we owe {name} for the week</span>
+          <span className="tnum">{fmtMoney(row.calc.total)}</span>
         </div>
       </div>
     </Modal>
+  )
+}
+/** (Dec 21) day by day, the way the daily updates came in: each wall and floor in words, that day's photo of it */
+function PayDays({ row }: { row: PayRow }) {
+  const s = useStore()
+  const same = (a?: string, b?: string) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
+  const days: { date: string; jobId: string; lines: PayItem[] }[] = []
+  row.calc.lines.forEach((l) => {
+    let d = days.find((x) => x.date === l.date && x.jobId === l.jobId)
+    if (!d) { d = { date: l.date, jobId: l.jobId, lines: [] }; days.push(d) }
+    d.lines.push(l)
+  })
+  const many = row.calc.jobs.length > 1
+  if (!days.length) return <div className="rounded-[0.875rem] border border-line bg-white px-4 py-3.5 text-[0.9375rem] text-muted" data-pay-none>No daily update with his work this week yet.</div>
+  return (
+    <div className="flex flex-col gap-3" data-pay-days>
+      {days.map((d) => {
+        /* that day's update (two sent the same day: both) */
+        const es = (s.diary[d.jobId] || []).filter((x) => x.date === d.date && x.who === row.crew)
+        const e = es[0]
+        const media = es.flatMap((x) => x.rooms.flatMap((r) => (r.media || []).map((m) => ({ ...m, room: r.room, day: x.day, who: x.who }))))
+        const notes = es.map((x) => x.note).filter(Boolean)
+        const sum = d.lines.reduce((n, l) => n + (l.amount || 0), 0)
+        return (
+          <section key={d.date + d.jobId} className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-pay-day={d.date}>
+            <div className="flex items-baseline gap-3 bg-[#f4f1eb] px-4 py-2.5">
+              <span className="shrink-0 text-[0.9375rem] font-semibold text-ink">{e?.day || d.date}</span>
+              <span className="min-w-0 flex-1 truncate text-[0.875rem] text-muted">{many ? s.jobs[d.jobId]?.name : 'Daily update'}{e?.workers ? ` · ${e.workers} on site` : ''}</span>
+              <span className="shrink-0 text-[0.9375rem] font-semibold tnum text-ink">{fmtMoney(sum)}</span>
+            </div>
+            {d.lines.map((l) => {
+              const x = s.rooms[l.jobId]?.find((r) => r.name === l.room)?.surfaces.find((y) => y.name === l.surface)
+              const takes = takesTile(l.surface)
+              const prep = prepFits(l.room, l.surface)
+              const fromW = wordOf(l.from, takes, prep) || 'Not started'
+              const toW = wordOf(l.to, takes, prep) || `${l.to}%`
+              const pics = media.filter((m) => same(m.room, l.room) && !!m.surface && same(m.surface, l.surface))
+              const name = areaName(l.room, l.surface)
+              const how = l.sf != null && l.rate != null && x?.sf ? `${l.to - l.from}% of its ${x.sf} SF = ${l.sf} SF × $${l.rate}` : l.how
+              return (
+                <div key={l.room + l.surface} className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 border-t border-line-2 px-4 py-2.5" data-pay-line={name}>
+                  {pics.length
+                    ? <MediaTile m={pics[0]} className="h-12 w-12 !aspect-square rounded-[0.625rem]" onClick={() => s.open({ t: 'media', items: media, index: media.indexOf(pics[0]) })} />
+                    : <span className="flex h-12 w-12 items-center justify-center rounded-[0.625rem] border-[1.5px] border-dashed border-line text-center text-[0.625rem] leading-tight text-muted" data-pay-nophoto>No photo</span>}
+                  <div className="min-w-0">
+                    <div className="break-words text-[0.9375rem] leading-snug text-ink"><span data-pay-area>{name}</span><span className="text-faint" aria-hidden>{'\u00a0· '}</span><span className="font-medium" data-pay-moved>{fromW === toW ? `${toW}, ${l.from}% → ${l.to}%` : `${fromW} → ${toW}`}</span></div>
+                    <div className={cn('mt-0.5 text-[0.8125rem] leading-snug tnum', l.amount == null ? 'font-medium text-warn-700' : 'text-muted')} data-pay-how>{how}</div>
+                  </div>
+                  <span className="text-right text-[0.9375rem] font-semibold tnum text-ink" data-pay-amount>{l.amount == null ? '' : fmtMoney(l.amount)}</span>
+                </div>
+              )
+            })}
+            {notes.length > 0 && <p className="border-t border-line-2 px-4 py-2.5 text-[0.875rem] leading-snug text-ink-2" data-pay-note>{notes.join(' ')}</p>}
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+function PoFig({ k, v, dot, bad }: { k: string; v: string; dot?: string; bad?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <dt className="flex items-center gap-1.5 truncate text-[0.8125rem] text-muted">{dot && <span className={cn('h-2 w-2 shrink-0 rounded-full', dot)} />}{k}</dt>
+      <dd className={cn('text-[1rem] font-semibold tnum', bad ? 'text-bad-600' : 'text-ink')}>{v}</dd>
+    </div>
   )
 }
 function Figure({ label, value, sub, bad }: { label: string; value: string; sub?: string; bad?: boolean }) {
@@ -385,14 +408,6 @@ function Figure({ label, value, sub, bad }: { label: string; value: string; sub?
       <div className="text-[0.75rem] font-semibold text-muted">{label}</div>
       <div className={cn('text-[1.5rem] font-bold leading-tight tnum', bad ? 'text-bad-600' : 'text-ink')}>{value}</div>
       {sub && <div className="truncate text-[0.75rem] text-muted">{sub}</div>}
-    </div>
-  )
-}
-function Line({ label, value, dot, strong, bad }: { label: string; value: string; dot?: string; strong?: boolean; bad?: boolean }) {
-  return (
-    <div className={cn('flex items-center justify-between gap-3', strong && 'border-t border-line-2 pt-1.5')}>
-      <dt className="inline-flex items-center gap-2 text-muted">{dot && <span className={cn('h-2 w-2 rounded-full', dot)} />}{label}</dt>
-      <dd className={cn('tnum', strong ? 'font-bold text-ink' : 'font-medium text-ink-2', bad && 'text-bad-600')}>{value}</dd>
     </div>
   )
 }

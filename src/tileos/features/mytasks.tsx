@@ -608,11 +608,11 @@ function TodoRow({ when, whenTone, icon, title, detail, project, projectId, acti
         data-todo
         data-todo-id={rowId}
         data-one-row
-        className={cn('group/row relative grid min-h-[3.625rem] grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-x-2.5 px-3.5 py-2 transition-colors focus-visible:outline-none sm:min-h-[3.25rem] sm:grid-cols-[9rem_minmax(0,32rem)_4rem_7.25rem] sm:justify-start sm:gap-x-4 sm:px-4', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid min-h-[3.625rem] grid-cols-[5.25rem_minmax(0,1fr)_auto] items-center gap-x-2 px-3.5 py-2 transition-colors focus-visible:outline-none sm:min-h-[3.25rem] sm:grid-cols-[9rem_minmax(0,32rem)_4rem_7.25rem] sm:justify-start sm:gap-x-4 sm:px-4', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-3.5 right-0 top-0 h-px bg-line-2 sm:left-4" aria-hidden data-row-sep />
-        <span className="min-w-0 break-words text-[0.875rem] leading-tight text-ink-2 sm:text-[0.9375rem]" data-row-where-words>{whereText}</span>
+        <span className="min-w-0 break-words text-[0.8125rem] leading-tight text-ink-2 sm:text-[0.9375rem]" data-row-where-words>{whereText}</span>
         <div className={cn('relative min-w-0', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
