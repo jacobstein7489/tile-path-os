@@ -56,6 +56,7 @@ import { projectIn, plainWords as words } from '@/tileos/lib/projectin'
 import { mapsTo } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
 import { directionsTo } from './pin'
+import { JobStrip, AlsoHere } from './jobstrip'
 import { roundsToday, roundsOn, roundsSkipped, skipRounds, roundJobs, wentToday, skippedToday, usePicks } from './rounds'
 import { calledToday, useCalled } from './daycalls'
 import { sellsTile } from '@/tileos/data/directory'
@@ -445,12 +446,14 @@ const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[
 /** a line on Today: a dot when it's new to you · what to do (a small gray line under it: when, seen, updated) · on a
  *  computer when, who (circles) and its next step, each the same width on every line so they line up down the page;
  *  a phone: when and who in the small line, its button at the end. Every button the same size: a soft pill */
-function TodoRow({ when, whenTone, icon, title, long, detail, project, projectId, action: own, onClick: onClick0, done, leaving, owner, also, watch, flag, turn, phoneWhen = true, watchPick, whenPick, whoPick, star, kind, latest, forOthers, remind, rowId }: {
+function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project, projectId, action: own, onClick: onClick0, done, leaving, owner, also, watch, flag, turn, phoneWhen = true, watchPick, whenPick, whoPick, star, kind, latest, forOthers, remind, rowId }: {
   /** the to-do it is (a to-do's line) */
   rowId?: string
   /** (Dec 21, 22:33) its whole words, when the line shows a short one: a computer has the room (the same words as its
    *  window), a phone keeps the short line */
   long?: string
+  /** (Dec 22) no project: who it's about ("Moishe", "Donna Dee") — said where the project would be, instead of General */
+  aboutWho?: string
   when?: React.ReactNode; whenTone?: 'bad' | 'warn' | 'strong' | 'quiet'; icon?: React.ReactNode; title: React.ReactNode; detail?: React.ReactNode; project?: string
   /** its next step, as a button: Called, Ordered, Send, Remind… (none: the line itself opens it) */
   action?: React.ReactNode; onClick?: () => void; done?: boolean; leaving?: boolean; owner?: PersonKey
@@ -603,12 +606,13 @@ function TodoRow({ when, whenTone, icon, title, long, detail, project, projectId
        project. What doesn't fit is left off whole — never half a word, never a second line */
     /* late: one short red word, Late — the day it was due is in its window */
     const wText0 = typeof w === 'string' ? (/^today$/i.test(w) ? '' : whenTone === 'bad' && /^([A-Z][a-z]{2} \d{1,2}|was due\b.*|\d+ (work )?days? late|yesterday)$/i.test(w) ? 'Late' : w) : w
-    /* (Dec 21, 22:33, Jacob: "It's not symmetrical. Certain places it says late, certain not. Certain places it has an
-       address, certain places not.") every line the same: where (its project, how many, or General — no project's),
-       its words, when (Late, a time, else Today) */
-    const fillWhen = !wText0 && part === 'today' && !done
-    const wText = fillWhen ? 'Today' : wText0
-    const whereText = ownWhere || (saidAlready && !company) ? shortWhere(where) : 'General'
+    /* (Dec 21, 22:33, Jacob: "Certain places it has an address, certain places not") every line says where: its
+       project, how many, who it's about, or General. (Dec 22, Jacob: "it says late, today. Do we need this really?")
+       on its right only what needs you: Urgent and Late, in red, or a time — "Today" on Today says nothing */
+    const hot = urgent && !done
+    const fillWhen = false
+    const wText = hot ? 'Urgent' : wText0
+    const whereText = ownWhere || (saidAlready && !company) ? shortWhere(where) : aboutWho || 'General'
     /* whose it is, when it isn't only the list's own person's: the one it waits on (the GC, Alex), the one who does it
        (what you gave them), the other one on it — one circle */
     const ot: Turn = turn || { keys: sharers.length ? sharers : [viewer] }
@@ -634,7 +638,7 @@ function TodoRow({ when, whenTone, icon, title, long, detail, project, projectId
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-3 right-0 top-0 h-px bg-line-2 sm:left-4" aria-hidden data-row-sep />
-        <span className={cn('min-w-0 break-words text-[0.9375rem] leading-tight', whereText === 'General' && !ownWhere ? 'text-muted' : 'text-ink-2')} data-row-where-words {...(whereText === 'General' && !ownWhere ? { 'data-where-general': '' } : {})}>{whereText}</span>
+        <span className={cn('min-w-0 break-words text-[0.9375rem] leading-tight', whereText === 'General' && !ownWhere ? 'text-muted' : 'text-ink-2')} data-row-where-words {...(whereText === 'General' && !ownWhere ? { 'data-where-general': '' } : !ownWhere && aboutWho ? { 'data-where-who': '' } : {})}>{whereText}</span>
         <div className={cn('relative min-w-0', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
@@ -648,7 +652,7 @@ function TodoRow({ when, whenTone, icon, title, long, detail, project, projectId
         </div>
         {/* when (late, a time); a computer: pointed at, its one button in the same place (the words get the room) */}
         <div className="relative flex min-w-0 items-center justify-end self-stretch" data-row-end>
-          <span className={cn(META, 'text-right tnum transition-opacity', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', fillWhen ? 'text-muted' : whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(fillWhen ? { 'data-when-fill': '' } : {})}>{wText}</span>
+          <span className={cn(META, 'text-right tnum transition-opacity', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', hot || whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(fillWhen ? { 'data-when-fill': '' } : {})} {...(hot ? { 'data-when-urgent': '' } : {})}>{wText}</span>
           {action && <div className={cn(NEXT_CLS, 'absolute inset-y-0 right-0 w-[7.25rem] transition-opacity max-sm:hidden sm:opacity-0 sm:group-hover/row:opacity-100 sm:group-focus-within/row:opacity-100 [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div>}
         </div>
       </div>
@@ -942,6 +946,7 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
       icon={t.everyone ? <Megaphone /> : t.repeat ? <Repeat /> : React.createElement(lineIcon(t, tagOfTask(s, t)))}
       title={touch.length ? <TouchWords lead={touchWords} items={touch} /> : waitTitle(t) || cleanTitle(t.short || t.title, job)}
       long={!touch.length && !waitTitle(t) && t.short && t.short !== t.title ? oneLineWords(cleanTitle(t.title, job)) : undefined}
+      aboutWho={!job ? (() => { const pl = taskPlace(s, t, t.owner || me0); const n = pl.talk ? talkName(s, pl.talk) : ''; return n && !/^(someone|somebody|they|them|the [a-z]+)$/i.test(n.trim()) ? n : undefined })() : undefined}
       detail={detail}
       owner={t.owner}
       also={done ? undefined : t.also}
@@ -2979,14 +2984,14 @@ function TodayParts({ parts, me, showOwner, className, dayButtons, picks: picksO
   }, [sig, !!dayButtons]) // eslint-disable-line react-hooks/exhaustive-deps
   /* (Mine → Yakov's: yours come off the windows too) */
   React.useLayoutEffect(() => { if (!dayButtons) return; return () => useFirsts.setState({ map: {} }) }, [!!dayButtons]) // eslint-disable-line react-hooks/exhaustive-deps
-  /* the order: what keeps its place on top, then the three to start with, then the rest */
-  const top = all.filter(fixedFirst)
-  const firsts = Array.from(marks.entries()).sort((a, b) => a[1].n - b[1].n).map(([k]) => all.find((l) => lineKeyOf(l) === k)).filter((l): l is Line => !!l && !fixedFirst(l))
-  const placed = new Set([...top, ...firsts].map((l) => l.key))
-  const lines = [...top, ...firsts, ...all.filter((l) => !placed.has(l.key))]
+  /* (Dec 22, Jacob: "What's the order that you made this? What's the order that goes under?") one order, the one it
+     says: Next — the AI's pick, unless something urgent, the crew list or a time that's now comes first — then urgent,
+     set times, what the crews need, late, what people are waiting on, the rest (splitDay's order, as it is) */
+  const lines = all
+  const aiPick = byAi ? Array.from(marks.entries()).sort((a, b) => a[1].n - b[1].n).map(([k]) => all.find((l) => lineKeyOf(l) === k)).find((l): l is Line => !!l) : undefined
   /* (Dec 21, Jacob: "how do I know which one to focus on first? I have to use my own imagination") someone's own Today:
      the first one is a card on top — Next, and why it's first. Then the rest, in their order */
-  const head = dayButtons || picksOn ? headOf(lines, me) : undefined
+  const head = dayButtons || picksOn ? headOf(lines, me, aiPick) : undefined
   const rest = head ? lines.filter((l) => l !== head) : lines
   const why = head ? whyFirst(s, head, marks.get(lineKeyOf(head))?.why) : ''
   /* (Dec 21, Jacob: "huge… Next… I don't think this is the right way") a computer: no card — Next over its line, and
@@ -3022,13 +3027,18 @@ function TodayParts({ parts, me, showOwner, className, dayButtons, picks: picksO
 }
 /** (Dec 21) the one to do next: the first that's yours to do (not one you only watch, not someone else's on everyone's
  *  Today) — something at a time only when its time is near (an hour before, up to two after); else the first line */
-function headOf(lines: Line[], me: PersonKey): Line | undefined {
+function headOf(lines: Line[], me: PersonKey, pick?: Line): Line | undefined {
   const d = new Date()
   const now = d.getHours() * 60 + d.getMinutes()
   const mine = (l: Line) => !(l.k === 'task' && (l.as === 'watch' || (l.as === 'pinned' && l.t.owner !== me)))
   /* (what's urgent — the crew list too — is next whatever its time) */
   const soon = (l: Line) => { const at = lineAt(l); return urgentLine(l) || at >= 1e6 || (at - now <= 60 && now - at <= 120) }
-  return lines.find((l) => mine(l) && soon(l)) || lines[0]
+  const first = lines.find((l) => mine(l) && soon(l)) || lines[0]
+  /* (Dec 22) the AI's pick is next unless what's first can't wait: urgent, the crew list or the day's visits, everyone's,
+     or a time that's now */
+  const mustFirst = (l?: Line) => !!l && (urgentLine(l) || lineAt(l) < 1e6 || (l.k === 'plate' && (l.x.kind === 'crew' || l.x.kind === 'rounds')) || (l.k === 'task' && l.as === 'pinned'))
+  if (pick && mine(pick) && !mustFirst(first)) return pick
+  return first
 }
 /** (Dec 21) why the first one is first, in a few plain words — the AI's own when it picked it */
 function whyFirst(s: Store, l: Line, ai?: string): string {
@@ -4021,7 +4031,7 @@ export function MyTasksPage() {
       <BoardLook.Provider value={true}>
       <div className="@container flex flex-col pb-3 max-sm:pb-2.5" data-list-scope="mine" data-today-list>
         {/* (Dec 15) at a project: you're there, just its things — Show everything */}
-        {view === 'today' && !multi && <AtJobLine job={job} onAll={() => setJob('all')} className={cn('pb-1 pt-2', PX)} />}
+        {view === 'today' && !multi && <AtJobLine job={job} onAll={() => setJob('all')} className="px-3 pb-1 pt-2 max-sm:px-0" />}
         {/* (Dec 4) how the day is going: done, a bar that fills, to go */}
         {mineToday && !small && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
         {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}
@@ -4740,8 +4750,11 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
          change, under When — one tap: on top of Today, in bold */
       urgent={t.state !== 'done' && canMove ? { on: !!t.urgent, toggle: () => setTaskUrgent(t.id, !t.urgent) } : undefined}
       cat={(() => { const pl = taskPlace(s, t, t.owner || me); const pr = catOf(t) === 'problem'; return { label: `${pr ? 'Problem · ' : ''}${placeWords(s, pl)}`, current: partPickOf(catOf(t), pl), options: partOptions(t.jobId), onPick: canMove && t.state !== 'done' && !gcw && !touch.length && !isRequest(t) ? (k: string) => setTaskCat(t.id, PART_CAT[k]) : undefined } })()}
-      /* (Dec 7) who or where it's about, on top: the person and Call, the place and Directions */
-      band={bandOf(s, taskPlace(s, t, t.owner || me), job, catOf(t) === 'problem')}
+      /* (Dec 7) who or where it's about, on top: the person and Call, the place and Directions. (Dec 22) Its job in the
+         strip on top (with Directions): the band under it says its kind — and the person, when it's someone to ask */
+      band={(() => { const b0 = bandOf(s, taskPlace(s, t, t.owner || me), job, catOf(t) === 'problem'); return job && (b0.tone !== 'talk') ? { ...b0, name: undefined, face: undefined, action: undefined, hasPlace: true } : b0 })()}
+      strip={job ? <JobStrip job={job} onOpen={() => s.open({ t: 'job', id: job.id })} /> : undefined}
+      after={job && t.state !== 'done' && !panel ? <AlsoHere t={t} job={job} words={(x) => cleanTitle(x.short || x.title, job)} isLate={(x) => taskBucket(x) === 'overdue'} /> : undefined}
       /* (Dec 7) opened from the Inbox: Archive, right here (the Inbox puts it away and opens the next) */
       topActions={inbox ? <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('tileos-inbox-archive', { detail: inbox }))} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-wash px-3.5 text-[0.875rem] font-semibold text-ink transition hover:bg-wash-2 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:text-ink-2" data-task-archive><Archive />Archive</button> : undefined}
       attrs={theirs && t.state !== 'done' ? { 'data-theirs-task': '' } : undefined}

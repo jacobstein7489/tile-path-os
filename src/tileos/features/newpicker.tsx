@@ -76,7 +76,7 @@ export const allowedFor = (role: Role, key: string) => !FOR[key] || FOR[key].inc
 
 type Pick = { k: string; l: string; h: string; i: React.ElementType; m: (jobId?: string) => M; job?: boolean }
 
-/** what this login picks on + New, on this device — the shortcuts are the ones used most */
+/** what this login picks on + New, on this device (kept for later: what's used most) */
 const USE_KEY = (role: Role) => `tileos-new-use:${role}`
 function usedOf(role: Role): Record<string, number> { try { return JSON.parse(localStorage.getItem(USE_KEY(role)) || '{}') || {} } catch { return {} } }
 function noteUse(role: Role, k: string) { try { const u = usedOf(role); u[k] = (u[k] || 0) + 1; localStorage.setItem(USE_KEY(role), JSON.stringify(u)) } catch { /* fine */ } }
@@ -205,21 +205,18 @@ export function NewPickerModal({ level, jobId: given }: { level: number; jobId?:
   /* (one color: no colored dots before the parts' names) */
   const dot = (_p: Part) => null
   /* (Nov 26, evening) + is one way in: say it, type it or take a photo — it works out what it is and follows it
-     through. Under it four shortcuts — what you add most (it learns: what you pick goes first), like Maps' — and More
-     for everything else. Too many shortcuts aren't shortcuts */
+     through. (Dec 22) No shortcuts under it any more: Pick it yourself has every kind, in its groups */
   const [all, setAll] = React.useState(false)
   const every = [...groups.flatMap((x) => x.list), ...starts]
-  const used = usedOf(role)
-  const shortcuts = [...every].sort((a, b) => (used[b.k] || 0) - (used[a.k] || 0) || rank(a.k) - rank(b.k)).slice(0, 4)
   const pick = (x: Pick) => { noteUse(role, x.k); go(x) }
   return (
     <Modal
       level={level}
       size="md"
-      /* a phone: as tall as what's in it — the shortcuts right there, not a tall empty sheet */
+      /* a phone: as tall as what's in it — not a tall empty sheet */
       fit
       onClose={s.close}
-      title={all ? 'Everything you can add' : 'What’s going on?'}
+      title={all ? 'Pick what to add' : 'What’s going on?'}
       /* the project you're on goes with it — each form asks for one otherwise */
       sub={job ? <span className="flex flex-wrap items-center gap-x-2">For {job.name}<button type="button" onClick={() => setJobId('')} className="font-semibold text-brand-700 hover:underline" data-new-unpick>Not for this project</button></span> : undefined}
     >
@@ -241,17 +238,15 @@ export function NewPickerModal({ level, jobId: given }: { level: number; jobId?:
         </>
       ) : (
         <>
-          {/* the one way in: say it, type it, or a photo */}
+          {/* (Dec 22, Jacob: "when you press new, now that the system calculates what type of task it is, do you really
+              need all the options, or it's just one option and the system gives you the options?") one way in: say it,
+              type it, or a photo — it works out what it is (a to-do, a problem, something to bring, a meeting,
+              touch-ups) and asks only what that needs. Picking it yourself is one quiet line under it */}
           <SayItBar jobId={jobId || undefined} big />
-          {shortcuts.length > 0 && (
-            <section className="mt-5 max-sm:mt-4" data-new-group="shortcuts">
-              <div className={head}>Shortcuts</div>
-              <div className="grid grid-cols-4 gap-2">{shortcuts.map((y) => <Choice key={y.k} x={y} onClick={() => pick(y)} />)}</div>
-            </section>
-          )}
-          {every.length > shortcuts.length && (
-            <button type="button" onClick={() => setAll(true)} className="mt-3 flex min-h-11 w-full items-center gap-2 rounded-xl px-1 text-left text-[0.9375rem] font-medium text-ink-2 transition hover:text-ink" data-new-more>
-              <span className="flex-1">More</span><span className="text-[0.875rem] text-muted tnum">{every.length - shortcuts.length}</span><ChevronRight className="h-4 w-4 text-faint" />
+          <p className="mt-3 px-1 text-[0.875rem] leading-snug text-muted" data-new-says>It works out what it is: a to-do, a problem, something to bring, a meeting or touch-ups. Then it asks only what that needs.</p>
+          {every.length > 0 && (
+            <button type="button" onClick={() => setAll(true)} className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-xl px-1 text-left text-[0.9375rem] font-medium text-ink-2 transition hover:text-ink" data-new-more>
+              <span className="flex-1">Pick it yourself</span><ChevronRight className="h-4 w-4 text-faint" />
             </button>
           )}
         </>

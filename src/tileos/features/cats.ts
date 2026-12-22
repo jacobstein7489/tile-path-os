@@ -93,5 +93,5 @@ export function setTaskUrgent(id: string, on: boolean) {
     if (on) x.urgent = true
     else delete x.urgent
     ;(x.log ||= []).push({ date: NOW, time: clockNow(), who: meOf(s.role), text: on ? 'Urgent' : 'Not urgent any more' })
-  }, on ? 'Urgent' : 'Not urgent', { sub: on ? 'On top of Today, in bold, till it’s done.' : 'Back with the others of its kind.' })
+  }, on ? 'Urgent' : 'Not urgent', { sub: on ? 'On top of Today, in red, till it’s done.' : 'Back in its place on Today.' })
 }

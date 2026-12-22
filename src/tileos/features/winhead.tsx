@@ -453,7 +453,11 @@ const BAND_BG: Record<WinBand['tone'], string> = { talk: '', go: '', problem: ''
 const BAND_TEXT: Record<WinBand['tone'], string> = { talk: 'text-muted', go: 'text-muted', problem: 'text-bad-600', plain: 'text-muted' }
 const BAND_ICON: Record<WinBand['tone'], string> = { talk: 'bg-[#ece7df] text-ink-2', go: 'bg-[#ece7df] text-ink-2', problem: 'bg-[#ece7df] text-bad-600', plain: 'bg-[#ece7df] text-ink-2' }
 
-export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions, notice, created }: {
+export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions, notice, created, strip, after }: {
+  /** (Dec 22) its job on top: its photo, where it stands, Directions (JobStrip) — the place isn't said again under it */
+  strip?: React.ReactNode
+  /** (Dec 22) under its facts: what else is open at the same job (AlsoHere) */
+  after?: React.ReactNode
   /** (Dec 21, Jacob: "it gotta show somewhere when it was created, the time and the day… keep it super simple") one
    *  small gray line under its facts: "Created Mon, Dec 21 at 3:40 PM by Yakov" */
   created?: string
@@ -601,9 +605,9 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
             {!watch.current.length && <span className="sr-only">Add someone</span>}</span>} />
       } />
     ) : null,
-    /* (Dec 7) urgent: a switch on the list — on: on top of its person's Today, in bold */
+    /* (Dec 7) urgent: a switch on the list — on: on top of its person's Today, in red (Dec 22) */
     urgent ? (
-      <button key="urgent" type="button" role="switch" aria-checked={urgent.on} onClick={urgent.toggle} title={urgent.on ? 'Urgent: on top of Today, in bold. Tap to take it off' : 'Make it urgent: on top of Today, in bold'} className={cn(PROP_LINE, 'transition-colors hover:bg-black/[.025]')} data-win-line="urgent" data-win-urgent={urgent.on ? '1' : '0'}>
+      <button key="urgent" type="button" role="switch" aria-checked={urgent.on} onClick={urgent.toggle} title={urgent.on ? 'Urgent: on top of Today, in red. Tap to take it off' : 'Make it urgent: on top of Today, in red'} className={cn(PROP_LINE, 'transition-colors hover:bg-black/[.025]')} data-win-line="urgent" data-win-urgent={urgent.on ? '1' : '0'}>
         <span className={PROP_NAME}>Urgent</span>
         <span className={cn('min-w-0 flex-1 text-[1rem] font-semibold', urgent.on ? 'text-bad-600' : 'text-faint')}>{urgent.on ? 'On top of Today' : ''}</span>
         <span className={cn('relative inline-flex h-7 w-[2.875rem] shrink-0 rounded-full transition-colors', urgent.on ? 'bg-bad-600' : 'bg-[#dcd5c9]')} aria-hidden><span className={cn('absolute top-[0.1875rem] h-[1.375rem] w-[1.375rem] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,.2)] transition-all', urgent.on ? 'left-[1.3125rem]' : 'left-[0.1875rem]')} /></span>
@@ -622,7 +626,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   /* a band that would only say its name again (no one, no place, nothing to pick): none — never the same words twice */
   const same = (x: string, y: React.ReactNode) => typeof y === 'string' && x.trim().toLowerCase() === y.trim().toLowerCase()
   const b = b0 && !b0.name && !b0.face && !b0.action && !(cat?.onPick && cat.options?.length) && same(b0.label, title) ? undefined : b0
-  const showPlace = hasPlace && !b?.hasPlace
+  const showPlace = hasPlace && !b?.hasPlace && !strip
   /* (Dec 21, 19:42) its kind, quiet, beside its project: "West County · To do" — tapped, it goes in another kind */
   const kindCls = cn('text-[0.9375rem]', b?.tone === 'problem' ? 'font-medium text-bad-600' : 'text-muted')
   const labelEl = b ? (cat?.onPick && cat.options?.length ? (
@@ -677,7 +681,18 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
       )}
       <div className={cn('px-[1.375rem] text-left max-sm:px-4', bar ? 'pt-1.5' : 'pt-5 sm:pt-3.5')} data-win-hero>
         {kind && <span className="sr-only" data-win-kind>{kind.label}</span>}
-        {(bandEl || (!bar && (menu || topActions))) && (
+        {strip ? (
+          /* (Dec 22) its job first — ··· and ✕ beside it — then its kind (and who it's about), small, over its name */
+          <>
+            <div className="flex items-start gap-2.5" data-win-band-row>
+              <div className="min-w-0 flex-1">{strip}</div>
+              {!bar && topActions}
+              {!bar && menu}
+              {!bar && shutBtn}
+            </div>
+            {bandEl && <div className="mt-3.5 flex" data-win-kind-row>{bandEl}</div>}
+          </>
+        ) : (bandEl || (!bar && (menu || topActions))) && (
           <div className="flex items-center gap-2.5" data-win-band-row>
             {bandEl || <span className="flex-1" />}
             {!bar && topActions}
@@ -735,6 +750,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
       {/* lines of its own (a PO, a bill): each with its name on the left */}
       {lines && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-5 sm:mt-3.5')} data-win-lines>{lines}</div>}
       {list.length > 0 && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-5 sm:mt-3.5')} data-win-own-lines>{list}</div>}
+      {after && <div className={WIN_SIDE}>{after}</div>}
       {created && <p className={cn(WIN_SIDE, 'mt-3 px-0.5 text-[0.8125rem] leading-snug text-muted')} data-win-created>{created}</p>}
     </div>
   )

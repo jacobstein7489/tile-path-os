@@ -23,6 +23,8 @@ import { putLocal, getLocal, delLocal } from '@/tileos/lib/localdb'
 import { placeOf, findPlaces, inOrder, mapsRoute, whereAmI, driveTable, guessTable, bestPath, driveWords, mileWords, type Pt } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
 import { fixPin, directionsTo, jobPlaceWords } from './pin'
+import { catOf } from './cats'
+import { showPop } from '@/tileos/lib/pop'
 import { ProjectField } from './formkit'
 
 const S = () => useStore.getState()
@@ -62,10 +64,32 @@ export function skipRounds(me: string, skip = true) {
 }
 /** (Dec 7) the stops taken off today (×): Your day's job sites leave them out too */
 export const skippedToday = (me: string) => readPicks(me).skip
+/** (Dec 22, Jacob: "he doesn't always send out the list, and I need to go visit certain jobs… how do I add it to my
+ *  list to go visit? Like 14 Cannon and touch-ups") the jobs where you have something to see today — a site visit or
+ *  touch-ups to look at, due today, late or with no day: on the route too, crew or no crew */
+export function toSeeJobs(s: Store, me: string): Job[] {
+  const ids = new Set<string>()
+  s.tasks.forEach((t) => {
+    if (t.state !== 'now' || !t.jobId || !s.jobs[t.jobId]) return
+    if (t.owner !== me && !((t.also || []) as string[]).includes(me)) return
+    const due = isoFromLabel(t.due)
+    if (!t.urgent && due && due > TODAY) return
+    const touch = s.punch.some((x) => x.taskId === t.id && x.status !== 'verified')
+    if (!touch && catOf(t) !== 'see') return
+    ids.add(t.jobId)
+  })
+  return Array.from(ids).map((id) => s.jobs[id]).filter((j) => !!j && !['complete', 'closeout'].includes(j.stage) && !j.lostReason)
+}
+/** (Dec 22) a project put on today's visits by hand (the project's ··· → Visit today) — on this phone, for today */
+export function addToRounds(me: string, jobId: string) {
+  setPicks(me, (p) => ({ skip: p.skip.filter((k) => k !== jobId), add: [...p.add.filter((k) => k !== jobId), jobId] }))
+  if (roundsSkipped(S(), me)) skipRounds(me, false)
+  showPop({ title: `${S().jobs[jobId]?.name || 'It'}: on Visit the jobs`, sub: 'It’s a stop on today’s route, on your Today.', tone: 'ok' })
+}
 /** today's stops: those, less any skipped, with any added */
 export function roundJobs(s: Store, me: string): Job[] {
   const p = readPicks(me)
-  const base = siteJobs(s).filter((j) => !p.skip.includes(j.id))
+  const base = Array.from(new Set([...siteJobs(s), ...toSeeJobs(s, me)])).filter((j) => !p.skip.includes(j.id))
   const more = p.add.map((id) => s.jobs[id]).filter((j): j is Job => !!j && !base.includes(j))
   return [...base, ...more]
 }

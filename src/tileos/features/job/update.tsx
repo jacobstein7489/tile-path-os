@@ -25,6 +25,7 @@ import type { DiaryEntry, DiaryItem, Media } from '@/tileos/data/field'
 import { TODAY, addDays, dow, dayShort, md, isoFromLabel } from '@/tileos/lib/today'
 import { TILED_PCT, PREP_PCT, prepFits, startOfDay, setWallProgress, setRoomProgress, setLater, isGrouted, stepOf, WALL_STEPS } from '../progress'
 import { sendDailyUpdate } from '../flows'
+import { IN_FIELD_STAGES } from '../steps'
 import { MediaTile } from '../field'
 
 /* ---------------- the colors: Cobblestone's green, and a fresh green for today ---------------- */
@@ -390,7 +391,9 @@ export function DailyModal({ jobId, level, day: askedDay, review }: { jobId: str
   const d = useDraft(jobId, day)
   /* (Dec 21, Jacob: "it's all process, next… complicated") a project with rooms: its update is done on its Progress
      (tap where it's up to, Send update) — this window takes you there, on the day asked for */
-  const there = !review && hasRooms
+  /* (Dec 22) a project not started yet (crew booked, on hold before its first day) has no Progress yet: its first update
+     is marked right here — sent, the project is In progress and has its Progress from then on */
+  const there = !review && hasRooms && !!job && (IN_FIELD_STAGES.includes(job.stage) || !!s.diary[jobId]?.length)
   React.useEffect(() => {
     if (!there) return
     /* the day asked for (a day not sent yet, from Today): Progress shows that day — what was tapped for another one goes */

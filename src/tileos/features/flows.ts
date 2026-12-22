@@ -955,6 +955,26 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
       detail: [lines.join(' · '), d.tomorrow.length ? 'Tomorrow: ' + d.tomorrow.join(', ') : '', d.note || ''].filter(Boolean).join(' · '),
     })
     if (d.gc) addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: 'Progress report sent to the GC', detail: `${j?.name} · ${j?.pct ?? 0}% installed · ${media} photos` })
+    /* (Dec 22, Jacob: "How does it move from on hold to in progress? I constantly have to come and update and remember…
+       At what point does it go into touch-ups?") the project moves by itself with its updates — work logged on it: off
+       hold, and in progress if it was still getting ready; every floor and wall at 100%: touch-ups. Each said in its
+       history (where it can be put back by hand) */
+    if (j && moved && !late) {
+      const by = meOf(s.role)
+      if (j.hold) {
+        const why = j.hold.reason
+        delete j.hold
+        addHist(s, jobId, { who: by, kind: 'schedule', title: 'Back on · work logged today', detail: `Was on hold: ${why}. From the daily update` })
+      }
+      if (['awarded', 'setup', 'verification', 'ready', 'scheduled'].includes(j.stage)) {
+        j.stage = 'installation'
+        addHist(s, jobId, { who: by, kind: 'schedule', title: 'In progress · the first work logged', detail: 'From the daily update' })
+      }
+      if (j.stage === 'installation' && (j.pct ?? 0) >= 100) {
+        j.stage = 'punch'
+        addHist(s, jobId, { who: by, kind: 'schedule', title: 'Touch-ups · every floor and wall is done', detail: 'From the daily update. What’s left goes on its touch-ups list' })
+      }
+    }
     if (d.blocked) newTask(s, { jobId, title: 'Tomorrow is blocked. Reported in the daily update', type: 'Field', owner: 'ys', for: ['site', 'pm'], state: 'now', due: 'Today', tone: 'bad', where: touched.join(', ') || undefined })
     if (d.shortage) newTask(s, { jobId, title: 'Material short. Reported in the daily update', type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: 'Today', tone: 'warn' })
     if (floorsDone.length && j) tellCover(s, jobId, floorsDone)
