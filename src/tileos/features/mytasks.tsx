@@ -610,6 +610,9 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
        project, how many, who it's about, or General. (Dec 22, Jacob: "it says late, today. Do we need this really?")
        on its right only what needs you: Urgent and Late, in red, or a time — "Today" on Today says nothing */
     const hot = urgent && !done
+    /* (Dec 23, Jacob: "I don't like the late on the phone… the least words, the better") a phone: no word — a late line
+       gets a thin red line at its start; the top of the page says how many once ("3 late") */
+    const lateMark = !hot && !done && whenTone === 'bad'
     const fillWhen = false
     const wText = hot ? 'Urgent' : wText0
     const whereText = ownWhere || (saidAlready && !company) ? shortWhere(where) : aboutWho || 'General'
@@ -638,6 +641,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-3 right-0 top-0 h-px bg-line-2 sm:left-4" aria-hidden data-row-sep />
+        {lateMark && <span className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[3px] rounded-r-full bg-bad-500 sm:hidden" role="img" aria-label="Late" data-row-late-mark />}
         <span className={cn('min-w-0 break-words text-[0.9375rem] leading-tight', whereText === 'General' && !ownWhere ? 'text-muted' : 'text-ink-2')} data-row-where-words {...(whereText === 'General' && !ownWhere ? { 'data-where-general': '' } : !ownWhere && aboutWho ? { 'data-where-who': '' } : {})}>{whereText}</span>
         <div className={cn('relative min-w-0', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
@@ -652,7 +656,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
         </div>
         {/* when (late, a time); a computer: pointed at, its one button in the same place (the words get the room) */}
         <div className="relative flex min-w-0 items-center justify-end self-stretch" data-row-end>
-          <span className={cn(META, 'text-right tnum transition-opacity', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', hot || whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(fillWhen ? { 'data-when-fill': '' } : {})} {...(hot ? { 'data-when-urgent': '' } : {})}>{wText}</span>
+          <span className={cn(META, 'text-right tnum transition-opacity', lateMark && 'max-sm:hidden', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', hot || whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(fillWhen ? { 'data-when-fill': '' } : {})} {...(hot ? { 'data-when-urgent': '' } : {})}>{wText}</span>
           {action && <div className={cn(NEXT_CLS, 'absolute inset-y-0 right-0 w-[7.25rem] transition-opacity max-sm:hidden sm:opacity-0 sm:group-hover/row:opacity-100 sm:group-focus-within/row:opacity-100 [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div>}
         </div>
       </div>
@@ -680,8 +684,8 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
        time (or another day: Coming up), else where it is — and a red dot first when it's late or a problem */
     const lateNow = pw === 'Late' || whenTone === 'bad'
     const pwText = typeof pw === 'string' && pw && pw !== 'Late' ? pw : ''
-    /* late: how late (or its day) in red, when that's short ("2 late", "Dec 8"); else a red dot before where */
-    const lateText = lateNow && typeof w === 'string' && w.length <= 10 && !/^today$/i.test(w) ? w : ''
+    /* (Dec 23, Jacob: "the least words") a phone: late says no word — a thin red line at the line's start */
+    const lateText = ''
     const phoneSays = lateText || pwText || whereText
     /* (Dec 9, 22:50) a reference ("PO-1042", "E-1031") stays in one piece. (Dec 18) One line: a long one, its first
        sentence, and what doesn't fit of it is left off at a whole word */
@@ -704,6 +708,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
       >
         {/* (Dec 9, 13:23) the hairline between two lines starts where the words do (the first in a box has none) */}
         <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />
+        {lateNow && !done && <span className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[3px] rounded-r-full bg-bad-500 @lg:hidden" role="img" aria-label="Late" data-row-late-mark />}
         <div className={cn('relative min-w-0 flex-[0_1_auto] @lg:col-span-1', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
@@ -730,7 +735,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
         {(lateNow || red || phoneSays || whoEl) && (
           <div className="ml-auto flex shrink-0 items-center justify-end gap-1.5 whitespace-nowrap text-[0.8125rem] leading-5 text-muted @lg:hidden" data-row-phone-right>
             {/* a problem that's late: its red "2 late" says it — no dot beside it too */}
-            {!lateText && (lateNow || red) && <span className="inline-block h-[0.4375rem] w-[0.4375rem] shrink-0 rounded-full bg-bad-500" role="img" aria-label={red ? 'Problem' : 'Late'} title={red ? 'Problem' : 'Late'} data-row-phone-dot={red ? 'problem' : 'late'} />}
+            {red && <span className="inline-block h-[0.4375rem] w-[0.4375rem] shrink-0 rounded-full bg-bad-500" role="img" aria-label="Problem" title="Problem" data-row-phone-dot="problem" />}
             {phoneSays && <span className={cn(lateText ? 'font-medium text-bad-600' : pwText && whenTone === 'warn' && 'font-medium text-warn-700')} data-row-phone-says>{phoneSays}</span>}
             {whoEl && <span className="flex shrink-0 items-center" data-row-who>{whoEl}</span>}
           </div>

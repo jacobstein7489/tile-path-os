@@ -70,6 +70,8 @@ export const REAL: {
   waMedia?: (a: { notice: string; phone: string; n: number; id?: string; url?: string; type?: string }) => Promise<{ ok: true; path: string; type: string; audio?: string } | { ok: false; why: string }>
   waHear?: (audio: string, type: string) => Promise<string>
   waSetup?: () => Promise<{ ok: true; url: string; key: boolean; signed: boolean } | { ok: false; why: string }>
+  /** (Dec 23) the Telnyx side done by Tile OS: the profile with its address, every WhatsApp number linked to it */
+  waConnect?: () => Promise<{ ok: true; numbers: { phone: string; name?: string; state: string; linked: boolean }[]; profile: string } | { ok: false; why: string }>
   /** (Dec 8) Google Maps (the real app, once its key is in): suggestions for an address as it's typed */
   places?: { suggest: (q: string, near?: { lat: number; lng: number } | null) => Promise<{ ok: true; list: { id: string; text: string; main: string; sub: string }[] } | { ok: false; why: string; detail?: string }>
     /** (Dec 8, evening) where an address is (the day's route) — near where you are when that's known */

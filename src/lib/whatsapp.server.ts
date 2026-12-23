@@ -51,7 +51,9 @@ export async function takeWhatsApp(request: Request): Promise<Response> {
   let ev: any;
   try { ev = JSON.parse(body); } catch { return new Response("Bad JSON", { status: 400 }); }
   const d = ev?.data || {};
-  const type = String(d.event_type || "");
+  /* (Dec 23) "message.received" — or the same with a "whatsapp." in front, the way a WhatsApp Business Account's own
+     webhook may name it */
+  const type = String(d.event_type || "").replace(/^whatsapp\./, "");
   /* only what someone sent in (and, with the number still on the phone's WhatsApp Business app, what was answered
      from the phone): delivery reports and the rest are nothing to keep */
   if (type !== "message.received" && type !== "message.echo") return Response.json({ ok: true, kept: false });
