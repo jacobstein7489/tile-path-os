@@ -25,7 +25,6 @@ import { mapsWhere } from '@/lib/mappin'
 import { fixPin, directionsTo, jobPlaceWords } from './pin'
 import { catOf } from './cats'
 import { showPop } from '@/tileos/lib/pop'
-import { ProjectField } from './formkit'
 
 const S = () => useStore.getState()
 export const roundsOn = (s: Pick<Store, 'rules'>) => !(s.rules.autoOff || []).includes('rounds')
@@ -178,6 +177,40 @@ export function ClipsUploader() {
 
 /* ---------------- the window ---------------- */
 
+/** the open jobs not on today's route, by where they stand — in progress first: tap to add one, or all of a group */
+const OTHER_GROUPS: { label: string; stages: string[] }[] = [
+  { label: 'In progress', stages: ['installation'] },
+  { label: 'Touch-ups', stages: ['punch'] },
+  { label: 'Getting ready', stages: ['awarded', 'setup', 'verification', 'ready', 'scheduled'] },
+]
+function OtherJobs({ on, add }: { on: Job[]; add: (ids: string[]) => void }) {
+  const s = useStore()
+  const groups = OTHER_GROUPS.map((g) => ({ ...g, jobs: Object.values(s.jobs).filter((j) => g.stages.includes(j.stage) && !on.some((x) => x.id === j.id) && !(j as { closed?: boolean }).closed).sort((a, b) => a.name.localeCompare(b.name)) })).filter((g) => g.jobs.length)
+  if (!groups.length) return null
+  return (
+    <div className="border-t border-line-2 pb-2" data-rounds-others>
+      <div className="px-6 pb-1 pt-4 text-[0.9375rem] font-semibold text-ink max-sm:px-4">Add a job</div>
+      {groups.map((g) => (
+        <div key={g.label} data-rounds-other-group={g.label}>
+          <div className="flex items-center gap-3 px-6 pb-1 pt-3 max-sm:px-4">
+            <span className="min-w-0 flex-1 text-[0.8125rem] font-semibold text-muted">{g.label} · {g.jobs.length}</span>
+            {g.jobs.length > 1 && <button type="button" onClick={() => add(g.jobs.map((j) => j.id))} className="inline-flex h-9 items-center rounded-full px-3 text-[0.84375rem] font-semibold text-brand-700 hover:bg-brand-50" data-rounds-add-all={g.label}>Add all {g.jobs.length}</button>}
+          </div>
+          {g.jobs.map((j) => (
+            <button key={j.id} type="button" onClick={() => add([j.id])} className="row-hover relative flex min-h-[3.25rem] w-full items-center gap-3 border-t border-line-2 px-6 py-2 text-left max-sm:px-4" data-rounds-other={j.id}>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[0.9375rem] font-medium text-ink">{j.name}</span>
+                {jobPlaceWords(j) && <span className="block truncate text-[0.8125rem] text-muted">{jobPlaceWords(j)}</span>}
+              </span>
+              <span className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-wash px-3 text-[0.84375rem] font-semibold text-ink-2" aria-hidden><Plus className="h-4 w-4" />Add</span>
+            </button>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** (Dec 7) Your day's job sites: every stop of the day (the crews' sites, and every address with something to see or
  *  do there), each with its to-dos under it — the same window, in driving order, Google Maps through all of them */
 export type DaySites = { jobs: Job[]; below: (jobId: string) => React.ReactNode; /** its to-dos there */ has: (jobId: string) => boolean; /** a crew's site: its video */ round: (jobId: string) => boolean }
@@ -188,7 +221,6 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   /* where you are (undefined: still asking the phone), and each place as the map finds it */
   const [here, setHere] = React.useState<Pt | null | undefined>(undefined)
   const [, found] = React.useReducer((n: number) => n + 1, 0)
-  const [adding, setAdding] = React.useState(false)
   const jobs = day ? day.jobs : roundJobs(s, me)
   const ids = jobs.map((j) => j.id).join()
   const locate = () => { setHere(undefined); void whereAmI().then((p) => setHere(p)) }
@@ -239,7 +271,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const unsent = Object.values(s.jobs).filter((j) => wentToday(j) && j.visitSent?.day !== TODAY)
   const sendAll = !day && unsent.length > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'visitsendall' })} data-rounds-send-all>{`Send the updates · ${unsent.length}`}</WinTile> : null
   const skip = (id: string) => setPicks(me, (p) => ({ skip: [...p.skip, id], add: p.add.filter((k) => k !== id) }))
-  const add = (id: string) => { setPicks(me, (p) => ({ skip: p.skip.filter((k) => k !== id), add: [...p.add.filter((k) => k !== id), id] })); setAdding(false) }
+  const add = (ids: string[]) => setPicks(me, (p) => ({ skip: p.skip.filter((k) => !ids.includes(k)), add: [...p.add.filter((k) => !ids.includes(k)), ...ids] }))
   return (
     <Modal
       level={level}
@@ -321,17 +353,9 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
             ))}
           </>
         )}
-        {/* a job that isn't on it — for today (Your day's stops are Today's own) */}
-        {!day && <div className="px-6 py-3 max-sm:px-4">
-          {adding ? (
-            <div className="flex flex-col gap-2">
-              <ProjectField value="" onChange={(id) => { if (id) add(id) }} keep={(x) => !jobs.some((j) => j.id === x.id) && !['request', 'estimating', 'proposal', 'followup'].includes(x.stage)} autoFocus />
-              <button type="button" onClick={() => setAdding(false)} className="self-start text-[0.84375rem] font-semibold text-muted">Cancel</button>
-            </div>
-          ) : (
-            <button type="button" onClick={() => setAdding(true)} className="inline-flex h-10 items-center gap-1.5 text-[0.875rem] font-semibold text-brand-700" data-rounds-add><Plus className="h-4 w-4" />Another project</button>
-          )}
-        </div>}
+        {/* (Dec 23, Jacob: "why only 2? And if you want to add, you have to type. You want to be able to go through all
+            the jobs and select. Should be easy") every other open job, by where it stands: tap one, it's a stop */}
+        {!day && <OtherJobs on={jobs} add={add} />}
         {jobs.length > 1 && <div className="px-6 pb-3 text-[0.6875rem] text-faint max-sm:px-4">Addresses found with © OpenStreetMap</div>}
       </div>
     </Modal>
