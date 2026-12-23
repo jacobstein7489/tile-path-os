@@ -98,6 +98,7 @@ import { CommissionsPage, CommissionModal, ClientSalesModal, SalesPeopleModal, C
 import { ProfitPage, JobProfitModal, BuilderReportModal } from '@/tileos/features/profit'
 import { LeadsPage } from '@/tileos/features/leads'
 import { LeadModal, LeadNewModal, LeadImportModal, LeadGoalModal } from '@/tileos/features/leadlist'
+import { GlanceModal } from '@/tileos/features/projglance'
 import { WinRateModal } from '@/tileos/features/winrate'
 import { CrewDayModal } from '@/tileos/features/crewday'
 import { AddressesModal } from '@/tileos/features/addresses'
@@ -289,6 +290,8 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'addperson': return <AddPersonModal level={level} />
     /* (Dec 22) Leads: one lead, a new one, bringing them in, the week's goal */
     case 'lead': return <LeadModal id={m.id} level={level} />
+    /* (Dec 23) a project at a glance: where it is, what's wrong, what's next — Open for all of it */
+    case 'glance': return <GlanceModal id={m.id} level={level} />
     case 'leadnew': return <LeadNewModal level={level} />
     case 'leadimport': return <LeadImportModal level={level} clients={m.clients} />
     case 'leadgoal': return <LeadGoalModal level={level} />

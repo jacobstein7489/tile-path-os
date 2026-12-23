@@ -30,7 +30,7 @@ function startOf(s: Store, job: Job): { iso?: string; label?: string } {
 }
 
 /** what a stage is at, in a few words — under its name on the bar */
-function bitsOf(s: Store, job: Job, x: LineStep, tracks: TrackView[], problems: number): Bit[] {
+export function bitsOf(s: Store, job: Job, x: LineStep, tracks: TrackView[], problems: number): Bit[] {
   const money = seesMoney(s.role)
   switch (x.key) {
     case 'approved': return x.date ? [{ t: x.date }] : []

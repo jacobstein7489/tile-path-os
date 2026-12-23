@@ -29,6 +29,8 @@ import { FormHead, FormRow, DAY_OPTIONS } from './formkit'
 import { AddressInput } from '@/tileos/components/ui/address'
 import { placeFrom, streetName, type Pin } from '@/lib/mappin'
 import { fixPin } from './pin'
+import { ProjectTile, ProgBar, ProbCount, progOf, GlanceSide, type Prog } from './projglance'
+import { touchedList } from '@/tileos/lib/dock'
 
 const PRICING: Stage[] = ['request', 'estimating', 'proposal', 'followup']
 export type ProjType = 'hold' | 'coming' | 'progress' | 'touchups' | 'repairs' | 'done'
@@ -86,7 +88,7 @@ export function ProjectsPage() {
      waits on: worked out once for this screen (the sort used to ask for the problems hundreds of times) */
   /* kept while what they're worked out from stays the same (a new message or a notice doesn't change them) */
   const info = React.useMemo(() => new Map<string, Info>(), [s.jobs, s.tasks, s.bookings, s.prep, s.stepRecs, s.jobSteps, s.rules, s.events, s.punch, s.ipos, s.pos, s.checks, s.mats, s.rooms, s.diary, s.money, s.team, s.estimates, s.files, s.tiles, s.ready, s.shortages, s.pricing, s.role])
-  const of = (j: Job): Info => { let x = info.get(j.id); if (!x) { x = { probs: problemsOf(s, j), stand: standOf(s, j), when: whenOf(s, j), waits: waitingOn(s, j), who: waitWho(s, j) }; info.set(j.id, x) } return x }
+  const of = (j: Job): Info => { let x = info.get(j.id); if (!x) { x = { probs: problemsOf(s, j), stand: standOf(s, j), when: whenOf(s, j), waits: waitingOn(s, j), who: waitWho(s, j), prog: progOf(s, j) }; info.set(j.id, x) } return x }
   /* a date column only when a project on the list has a date — and the problems and waiting-on columns, each only when
      a project on the list has one */
   const when = list.some((j) => !!of(j).when.text)
@@ -99,6 +101,11 @@ export function ProjectsPage() {
   /* sorted by a column (tap its name; a phone: Sort) — inside each group */
   const sorter = useSort('projects')
   const shown = sortRows(list, sorter.sort, { name: (j) => j.name, client: (j) => j.client, stands: (j) => of(j).stand.text, problems: (j) => of(j).probs.length || '', waiting: (j) => of(j).who[0] || '', date: (j) => dateKeyOf(s, j) })
+  /* (Dec 23) a computer: the project you tapped, at a glance beside the list (the first one until you tap one) — a
+     phone, or a computer too narrow for it: its small window, a page */
+  const [picked, setPicked] = React.useState<string | undefined>(undefined)
+  const side = picked && shown.some((j) => j.id === picked) ? picked : shown[0]?.id
+  const tap = (id: string) => { if (window.matchMedia('(min-width: 80rem)').matches) { touchedList(); setPicked(id) } else s.open({ t: 'glance', id }) }
   const n = (k: ProjType) => won.filter((j) => typeOf(j) === k).length
   const pick = (k: View) => () => setView(view === k ? 'active' : k)
   const clients = Array.from(new Set(won.map((j) => j.clientId))).map((id) => ({ key: id, label: CUSTOMERS[id]?.name || won.find((j) => j.clientId === id)!.client }))
@@ -134,9 +141,11 @@ export function ProjectsPage() {
       /* on a phone the search on top finds a project — the filters and Sort fit on one line */
       find={{ value: q, onChange: setQ, placeholder: 'Search projects' }}
       sort={<SortMenu sort={sorter.sort} set={sorter.set} cols={PROJECT_SORT} />}
+      aside={<GlanceSide id={side} />}
     >
-      <div style={{ '--list': listCols(cols, false), '--list-xl': listCols(cols, true) } as React.CSSProperties} data-even-list>
-        {!!list.length && <ListHead cols={cols} sort={sorter.sort} onSort={sorter.toggle} />}
+      {/* (Dec 23, Jacob: "the least words, the better") no column names: each line says it by itself — its picture, a bar,
+          a red count, its day */}
+      <div style={{ '--colhead': '0px' } as React.CSSProperties} data-project-list>
         {view === 'active'
           ? PROJ_TYPES.filter((t) => t.key !== 'done').map((t) => {
               const rows = shown.filter((j) => typeOf(j) === t.key)
@@ -144,11 +153,11 @@ export function ProjectsPage() {
               return (
                 <section key={t.key} data-project-group={t.key}>
                   <GroupHead k={t.key} label={t.label} n={rows.length} />
-                  {rows.map((j) => <ProjectRow key={j.id} j={j} cols={cols} x={of(j)} />)}
+                  {rows.map((j) => <ProjectRow key={j.id} j={j} x={of(j)} on={j.id === side} onTap={tap} />)}
                 </section>
               )
             })
-          : shown.map((j) => <ProjectRow key={j.id} j={j} cols={cols} x={of(j)} />)}
+          : shown.map((j) => <ProjectRow key={j.id} j={j} x={of(j)} on={j.id === side} onTap={tap} />)}
         {!list.length && <EmptyState icon={<Building2 />} title="No projects here" sub={view === 'repairs' ? 'Repair jobs and callbacks land here.' : 'Try another filter.'} action={view === 'repairs' && allowedFor(s.role, 'newrepair') ? <Button icon={<Wrench />} onClick={() => s.open({ t: 'newrepair' })}>New repair</Button> : undefined} />}
       </div>
     </Page>
@@ -157,7 +166,7 @@ export function ProjectsPage() {
 
 const TYPE_TONE: Record<ProjType, 'info' | 'ok' | 'warn' | 'vio' | 'neutral' | 'bad'> = { hold: 'bad', coming: 'vio', progress: 'ok', touchups: 'warn', repairs: 'vio', done: 'neutral' }
 /** each group's color and mark: the same as its box on top */
-const TYPE_COLOR: Record<ProjType, BubbleColor> = { hold: 'slate', coming: 'violet', progress: 'green', touchups: 'amber', repairs: 'rose', done: 'teal' }
+export const TYPE_COLOR: Record<ProjType, BubbleColor> = { hold: 'slate', coming: 'violet', progress: 'green', touchups: 'amber', repairs: 'rose', done: 'teal' }
 const TYPE_ICON: Record<ProjType, React.ReactNode> = { hold: <PauseCircle />, coming: <ClipboardList />, progress: <HardHat />, touchups: <Sparkles />, repairs: <Wrench />, done: <CircleCheckBig /> }
 /** All open: each group's name in the color of its box on top, with its mark and how many — it stays on top while its
  *  projects scroll by (under the column names on a computer), so you always see which group you're in */
@@ -354,58 +363,56 @@ export function nowOf(s: Store, j: Job, probs: ReturnType<typeof problemsOf> = p
   return { text: step, who: v.owner }
 }
 
-type Info = { probs: ReturnType<typeof problemsOf>; stand: ReturnType<typeof standOf>; when: ReturnType<typeof whenOf>; waits: string[]; who: string[] }
-/** one project's line — what it shows worked out once by the page (each line no longer works it all out again) */
-function ProjectRow({ j, cols, x }: { j: Job; cols: Cols; x: Info }) {
+type Info = { probs: ReturnType<typeof problemsOf>; stand: ReturnType<typeof standOf>; when: ReturnType<typeof whenOf>; waits: string[]; who: string[]; prog: Prog }
+/** one project's line — what it shows worked out once by the page (each line no longer works it all out again).
+ *  (Dec 23, v19) its picture, its name, how far it is as a bar (its group's color, a short number), who's on it, its
+ *  problems (a red count), what it waits on, its day — every one in the same place on every line, no column names */
+const ROW_COLS = 'md:grid md:grid-cols-[2.25rem_minmax(0,1.15fr)_minmax(10rem,1fr)_1.75rem_3.5rem_minmax(0,6.5rem)_5.25rem] md:items-center md:gap-x-4'
+function ProjectRow({ j, x, on, onTap }: { j: Job; x: Info; on?: boolean; onTap: (id: string) => void }) {
   const probs = x.probs
   const st = x.stand
   const w = x.when
-  const open = () => useStore.getState().open({ t: 'job', id: j.id })
-  const date = (cls: string, text: string) => <span className={cn(cls, 'whitespace-nowrap tnum', w.late ? 'font-medium text-warn-700' : 'text-muted')} title={w.late ? 'The start date passed' : undefined} data-when>{text}</span>
-  /* its flags: the problems counted (pointing at it lists them), and what it's waiting on (pointing at it says on what) */
-  const waits = x.waits
+  const open = () => onTap(j.id)
   const wait = whoFlag(x.who)
   const probTitle = probs.length ? probs.map((p) => p.text).join('\n') : undefined
-  const waitTitle = waits.length ? `Waiting on: ${waits.join(' · ')}` : undefined
+  const waitTitle = x.waits.length ? `Waiting on: ${x.waits.join(' · ')}` : undefined
+  /* no bar to show (on hold, no touch-ups yet): what it is, in a few quiet words */
+  const bar = x.prog.text || x.prog.parts ? <ProgBar p={x.prog} /> : <span className="min-w-0 truncate text-[0.8125rem] text-muted [text-overflow:clip]" data-stand={st.text}>{st.text}</span>
+  const date = (cls: string, text: string) => <span className={cn(cls, 'whitespace-nowrap tnum', w.late ? 'font-medium text-warn-700' : 'text-muted')} title={w.late ? 'The start date passed' : undefined} data-when>{text}</span>
   return (
     <div
       role="button"
       tabIndex={0}
       data-project={j.id}
       data-problem-row={probs.length ? '' : undefined}
-      data-subrow
+      aria-current={on ? 'true' : undefined}
       onClick={open}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open() }}
-      className={cn(ROW_H, 'cursor-pointer border-t border-line-2 py-1.5 pl-5 pr-5 transition-colors row-hover max-md:px-4 max-md:py-2.5', COLS)}
+      className={cn('relative cursor-pointer border-t border-line-2 py-2 pl-4 pr-5 transition-colors row-hover max-md:flex max-md:items-center max-md:gap-3 max-md:px-3.5 max-md:py-3', ROW_COLS, on && 'xl:row-on')}
     >
-      {/* a computer: one line, each thing in its column */}
-      <div className="flex min-w-0 items-center gap-2 max-md:hidden">
-        {/* the name the same as every list's — Today's size and weight; the client next to it gray */}
-        <span className="min-w-0 break-words text-[0.9375rem] text-ink" data-project-name>{j.name}</span>
+      <span className="max-md:hidden"><ProjectTile job={j} size={36} /></span>
+      <span className="md:hidden"><ProjectTile job={j} size={44} /></span>
+      {/* a computer: one line, each thing in its place */}
+      <div className="flex min-w-0 items-baseline gap-2 max-md:hidden">
+        <span className="min-w-0 truncate text-[0.9375rem] font-medium text-ink [text-overflow:clip]" data-project-name>{j.name}</span>
         {j.kind === 'repair' && <span className="shrink-0 text-[0.8125rem] text-muted">Repair</span>}
       </div>
-      <span className="min-w-0 break-words text-[0.875rem] text-muted max-xl:hidden">{j.client}</span>
-      {/* where it stands: whoever is on it (their circle, in the same place on every row), then how far along it is */}
-      <div className="flex min-w-0 items-center gap-2.5 text-[0.875rem] max-md:hidden" data-now>
-        <span className="flex w-6 shrink-0 justify-center" data-stand-crew={st.crew || ''}>{st.crew && <Avatar who={st.crew} size={24} />}</span>
-        <span className={cn('min-w-0 break-words', st.quiet ? 'text-muted' : 'text-ink-2')} data-stand={st.text}>{st.text}</span>
-      </div>
-      {/* its problems, then who it waits on — each its own column, its name on top */}
-      {cols.probs && <div className="flex min-w-0 items-center max-md:hidden" data-flags="problems">{probs.length > 0 && <FlagChip tone="bad" title={probTitle} mark={{ 'data-problems': probs.length }}>{probWords(probs.length)}</FlagChip>}</div>}
-      {cols.wait && <div className="flex min-w-0 items-center max-md:hidden" data-flags="waiting">{wait && <FlagChip tone="warn" title={waitTitle} mark={{ 'data-waiting-on': waits.length }}>{wait}</FlagChip>}</div>}
-      {cols.when && (w.text ? date('text-right text-[0.875rem] max-md:hidden', w.text) : <span className="text-right text-[0.875rem] text-faint max-md:hidden" data-when></span>)}
-      {/* a phone: like Today — every row the same two lines: the name (and its date on the right), and under it where it
-          stands (its problems in red); the same weight, nothing wrapping */}
-      <div className="hidden min-w-0 max-md:block">
+      <div className="min-w-0 max-md:hidden" data-now>{bar}</div>
+      <span className="flex justify-center max-md:hidden" data-stand-crew={st.crew || ''}>{st.crew && <Avatar who={st.crew} size={26} />}</span>
+      <span className="flex max-md:hidden" data-flags="problems"><ProbCount n={probs.length} /></span>
+      <span className="flex min-w-0 max-md:hidden" data-flags="waiting">{wait && <span className="inline-flex h-6 min-w-0 items-center rounded-full bg-warn-50 px-2.5 text-[0.78125rem] font-semibold text-warn-700 shadow-[inset_0_0_0_1px_var(--color-warn-100)]" title={waitTitle} data-waiting-on={x.waits.length}><span className="truncate [text-overflow:clip]">{wait}</span></span>}</span>
+      {w.text ? date('text-right text-[0.875rem] max-md:hidden', w.text) : <span className="text-right max-md:hidden" data-when />}
+      {/* a phone: its name and day on top, its bar, who's on it and its problems under them */}
+      <div className="min-w-0 flex-1 md:hidden">
         <div className="flex min-w-0 items-baseline gap-3">
-          <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-[1.375rem] text-ink" data-project-name>{j.name}</span>
+          <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium leading-[1.375rem] text-ink [text-overflow:clip]" data-project-name>{j.name}</span>
           {!!w.text && date('shrink-0 text-[0.8125rem]', whenShort(w.text))}
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.875rem] leading-5" data-now>
-          {st.crew && <Avatar who={st.crew} size={20} />}
-          <span className={cn('min-w-0 break-words', st.quiet ? 'text-muted' : 'text-ink-2')} data-stand={st.text}>{st.text}</span>
-          {probs.length > 0 && <span className="font-medium text-bad-600" data-problems={probs.length} title={probTitle}>· {probWords(probs.length)}</span>}
-          {wait && <span className="font-medium text-warn-700" data-waiting-on={waits.length} title={waitTitle}>· Waiting on {wait.replace(/^The /, 'the ')}</span>}
+        <div className="mt-1.5 flex min-w-0 items-center gap-2.5" data-now>
+          <div className="min-w-0 flex-1">{bar}</div>
+          {st.crew && <Avatar who={st.crew} size={22} />}
+          <ProbCount n={probs.length} />
+          {wait && <span className="text-[0.8125rem] font-semibold text-warn-700" data-waiting-on={x.waits.length} title={waitTitle}>{wait}</span>}
         </div>
       </div>
     </div>

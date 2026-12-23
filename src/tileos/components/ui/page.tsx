@@ -473,7 +473,8 @@ export const bandStyle = (_tone?: Tone): React.CSSProperties => ({})
 export const bandLabel = (_tone?: Tone) => BAND_LABEL
 /** a group's band stays on top while its rows scroll by — under the column names on a computer, under the boxes on top
  *  on a phone — so you always see which group you're in (Projects, Estimates, Today: the same) */
-export const GROUP_STICKY = 'sticky z-[4] top-[calc(var(--app-top,0px)+var(--ptop,0px))] md:top-[calc(var(--app-top,0px)+var(--bar,0px)+2.5rem)] lg:top-[calc(var(--app-top,0px)+var(--head,0px)+var(--bar,0px)+2.5rem)]'
+/* (under the column names — a list without them says --colhead: 0px) */
+export const GROUP_STICKY = 'sticky z-[4] top-[calc(var(--app-top,0px)+var(--ptop,0px))] md:top-[calc(var(--app-top,0px)+var(--bar,0px)+var(--colhead,2.5rem))] lg:top-[calc(var(--app-top,0px)+var(--head,0px)+var(--bar,0px)+var(--colhead,2.5rem))]'
 export function Group({ label, count, tone, open = true, onToggle, right, strong, sticky }: { label: string; count?: number; tone?: Tone; open?: boolean; onToggle?: () => void; hint?: React.ReactNode; right?: React.ReactNode; strong?: boolean; /** stays on top while its rows scroll by */ sticky?: boolean }) {
   return (
     <div className={cn(BAND, PX, sticky && GROUP_STICKY)} data-group-tone={tone || 'neutral'} data-band data-strong={strong || undefined}>
@@ -655,7 +656,7 @@ export function EmptyState({ title, sub, action, icon }: { title: string; sub?: 
  * Calm: white tiles, every little icon the same quiet gray (red only for a problem), and the one you're on in the app's
  * one blue. On a phone they're one white panel with thin lines between them — every one in sight, every row filled. */
 export type BubbleColor = 'blue' | 'violet' | 'green' | 'amber' | 'red' | 'rose' | 'teal' | 'slate' | 'orange' | 'cyan' | 'indigo'
-const BC: Record<BubbleColor, { tint: string; solid: string }> = {
+export const BC: Record<BubbleColor, { tint: string; solid: string }> = {
   blue: { tint: '#eaf0fc', solid: '#2650cf' },
   indigo: { tint: '#eeeffc', solid: '#4b4fc6' },
   violet: { tint: '#f1eefb', solid: '#6b55c9' },

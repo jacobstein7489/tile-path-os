@@ -12,11 +12,11 @@ import { useFileSrc } from '@/tileos/lib/mediasrc'
 import { directionsTo } from './pin'
 
 /** the job's newest photo (or video) from its daily updates */
-function newestMedia(s: ReturnType<typeof useStore.getState>, jobId: string): Media | undefined {
+export function newestMedia(s: ReturnType<typeof useStore.getState>, jobId: string): Media | undefined {
   for (const e of s.diary[jobId] || []) for (const r of e.rooms || []) { const m = (r.media || []).find((x) => x.kind !== 'video') || (r.media || [])[0]; if (m) return m }
   return undefined
 }
-function Thumb({ m }: { m: Media }) {
+export function Thumb({ m }: { m: Media }) {
   const rec = useStore((s) => (m.fileId ? s.files.find((f) => f.id === m.fileId) : undefined))
   const kept = useFileSrc(rec)
   const url = rec ? kept : m.url

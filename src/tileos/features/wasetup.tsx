@@ -74,7 +74,11 @@ export function WhatsAppCard() {
                 {con && con !== 'busy' && (con.ok ? (
                   <div className="flex flex-col gap-1" data-wa-connected>
                     {con.numbers.map((n) => (
-                      <div key={n.phone} className={n.linked ? 'inline-flex items-center gap-1.5 font-semibold text-ok-700' : 'text-bad-700'}>{n.linked ? <Check className="h-4 w-4" /> : null}{readable(n.phone)}{n.linked ? ' is connected' : ' didn’t connect. Press Connect again.'}</div>
+                      <div key={n.phone} className="flex flex-col">
+                        <span className={n.linked ? 'inline-flex items-center gap-1.5 font-semibold text-ok-700' : 'text-bad-700'}>{n.linked ? <Check className="h-4 w-4" /> : null}{readable(n.phone)}{n.linked ? ' is connected' : ' didn’t connect. Press Connect again.'}</span>
+                        {/* (Dec 23) the number kept on the phone's app: WhatsApp still finishing its side — say so, plainly */}
+                        {n.linked && /pending|onboarding|sync/.test(n.state) && <span className="text-[0.875rem] text-muted" data-wa-finishing>WhatsApp is still finishing its side. Try a message in a few minutes.</span>}
+                      </div>
                     ))}
                   </div>
                 ) : (
