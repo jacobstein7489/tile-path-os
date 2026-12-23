@@ -324,7 +324,7 @@ export function ProgressModal({ jobId, week: wk, level }: { jobId: string; week?
                         const on = coIds.includes(c.id)
                         return (
                           <label key={c.id} className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1 text-[0.84375rem] hover:bg-wash', !canBillCOs(r) && 'pointer-events-none opacity-50')}>
-                            <input type="checkbox" checked={on} onChange={() => setCoIds((xs) => (on ? xs.filter((x) => x !== c.id) : [...xs, c.id]))} className="mt-0.5 h-4 w-4 shrink-0 accent-[#2650cf]" />
+                            <input type="checkbox" checked={on} onChange={() => setCoIds((xs) => (on ? xs.filter((x) => x !== c.id) : [...xs, c.id]))} className="mt-0.5 h-4 w-4 shrink-0 accent-[#2c4a3e]" />
                             <span className="min-w-0 flex-1 leading-snug text-ink-2">{c.title}{/final/i.test(`${c.action} ${c.note}`) ? <span className="block text-[0.75rem] text-muted">Was set to go on the final bill</span> : null}</span>
                             <span className="shrink-0 font-semibold tnum text-ink">+{fmtMoney(c.amount || 0)}</span>
                           </label>

@@ -69,7 +69,7 @@ export function QbJobsModal({ level }: { level: number }) {
             <section key={p.key} className="overflow-hidden rounded-xl border border-line bg-white" data-qbjobs-part={p.key}>
               <header className="flex min-w-0 items-center gap-3 bg-wash px-3.5 py-2">
                 {/* (Dec 9) all at once: only the ones going — finished ones and estimates not won are picked one by one */}
-                {p.key === 'going' && <input type="checkbox" checked={all} onChange={() => setOn((x) => (all ? x.filter((k) => !keys.includes(k)) : Array.from(new Set([...x, ...keys]))))} aria-label={`All of ${p.label}`} className="h-4 w-4 shrink-0 accent-[#2650cf]" />}
+                {p.key === 'going' && <input type="checkbox" checked={all} onChange={() => setOn((x) => (all ? x.filter((k) => !keys.includes(k)) : Array.from(new Set([...x, ...keys]))))} aria-label={`All of ${p.label}`} className="h-4 w-4 shrink-0 accent-[#2c4a3e]" />}
                 <button type="button" onClick={() => setOpen((x) => (shut ? [...x, p.key] : x.filter((y) => y !== p.key)))} aria-expanded={!shut} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                   <span className="text-[0.875rem] font-semibold text-ink">{p.label}</span>
                   <span className="text-[0.8125rem] tnum text-muted">{p.key === 'going' || keys.some((k) => on.includes(k)) ? `${keys.filter((k) => on.includes(k)).length} of ${p.rows.length}` : p.rows.length}</span>
@@ -89,7 +89,7 @@ export function QbJobsModal({ level }: { level: number }) {
                   ? <div key={j.key} className="flex min-w-0 items-start gap-3 border-t border-line-2 px-3.5 py-2.5" data-qbjob={j.key} data-qbjob-match={j.match}>{row}<span className="shrink-0 pt-0.5 text-[0.8125rem] text-muted">{s.jobs[j.match!]?.name}</span></div>
                   : (
                     <label key={j.key} className="flex min-w-0 cursor-pointer items-start gap-3 border-t border-line-2 px-3.5 py-2.5 hover:bg-wash" data-qbjob={j.key}>
-                      <input type="checkbox" checked={on.includes(j.key)} onChange={() => toggle(j.key)} className="mt-1 h-4 w-4 shrink-0 accent-[#2650cf]" />
+                      <input type="checkbox" checked={on.includes(j.key)} onChange={() => toggle(j.key)} className="mt-1 h-4 w-4 shrink-0 accent-[#2c4a3e]" />
                       {row}
                     </label>
                   )

@@ -494,7 +494,7 @@ function AsanaList() {
         return (
           <section key={g.key} className="overflow-hidden rounded-xl border border-line bg-white" data-asana-group={g.key}>
             <header className="flex min-w-0 items-center gap-3 bg-wash px-3 py-2">
-              <input type="checkbox" checked={all} onChange={() => setOn(all ? on.filter((k) => !keys.includes(k)) : Array.from(new Set([...on, ...keys])))} aria-label={`All of ${g.label}`} className="h-4 w-4 shrink-0 accent-[#2650cf]" />
+              <input type="checkbox" checked={all} onChange={() => setOn(all ? on.filter((k) => !keys.includes(k)) : Array.from(new Set([...on, ...keys])))} aria-label={`All of ${g.label}`} className="h-4 w-4 shrink-0 accent-[#2c4a3e]" />
               <button type="button" onClick={() => setShut(closed ? shut.filter((x) => x !== g.key) : [...shut, g.key])} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                 <span className="min-w-0 truncate text-[0.875rem] font-semibold text-ink">{g.label}</span>
                 <span className="shrink-0 text-[0.8125rem] tnum text-muted">{keys.filter((k) => on.includes(k)).length} of {keys.length}</span>
@@ -504,7 +504,7 @@ function AsanaList() {
             </header>
             {!closed && g.rows.map((j) => (
               <label key={j.key} className="flex cursor-pointer items-center gap-3 border-t border-line-2 px-3 py-2 text-[0.84375rem] hover:bg-wash" data-asana-job={j.key}>
-                <input type="checkbox" checked={on.includes(j.key)} onChange={() => toggle(j.key)} className="h-4 w-4 shrink-0 accent-[#2650cf]" />
+                <input type="checkbox" checked={on.includes(j.key)} onChange={() => toggle(j.key)} className="h-4 w-4 shrink-0 accent-[#2c4a3e]" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-ink">{j.name}</span>
                   <span className="block truncate text-[0.75rem] text-muted">{[j.client || 'Client to confirm', j.priceOut && g.on === 'Estimates' ? 'price-out' : '', crewWord(j), j.start ? `starts ${j.start.slice(5).replace('-', '/')}` : ''].filter(Boolean).join(' · ')}</span>

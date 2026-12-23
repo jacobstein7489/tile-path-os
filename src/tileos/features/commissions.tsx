@@ -442,7 +442,7 @@ export function CommissionRateModal({ level }: { level: number }) {
           </div>
         </Field>
         <label className="flex items-start gap-2.5 text-[0.875rem] text-ink-2">
-          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#2650cf]" />
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#2c4a3e]" />
           <span>Also change it on the projects that are set up already (the ones on {pct(now)})</span>
         </label>
       </div>

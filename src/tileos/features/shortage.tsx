@@ -176,7 +176,7 @@ export function ShortageModal({ id, level }: { id: string; level: number }) {
           <React.Fragment key={st.key}>
             {i > 0 && <span className={cn('mt-[1.3125rem] h-[0.1875rem] flex-1 rounded-full', steps[i - 1].state === 'done' ? 'bg-ok-500' : 'bg-line')} />}
             <li className="flex w-[6.5rem] shrink-0 flex-col items-center text-center max-sm:w-[4.625rem]">
-              <span className={cn('inline-flex h-11 w-11 items-center justify-center rounded-full', st.state === 'done' ? 'bg-ok-500 text-white' : st.state === 'now' ? 'bg-white text-brand-600 ring-[0.1875rem] ring-brand-600 shadow-[0_0_0_0.375rem_rgba(38,80,207,.12)]' : 'bg-wash-2 text-faint')}>
+              <span className={cn('inline-flex h-11 w-11 items-center justify-center rounded-full', st.state === 'done' ? 'bg-ok-500 text-white' : st.state === 'now' ? 'bg-white text-brand-600 ring-[0.1875rem] ring-brand-600 shadow-[0_0_0_0.375rem_rgba(44,74,62,.12)]' : 'bg-wash-2 text-faint')}>
                 {st.state === 'done' ? <Check className="h-5 w-5" strokeWidth={3} /> : <st.icon className="h-5 w-5" />}
               </span>
               <span className={cn('mt-2 text-[0.84375rem] font-bold', st.state === 'now' ? 'text-brand-700' : st.state === 'done' ? 'text-ink' : 'text-muted')}>{st.label}</span>

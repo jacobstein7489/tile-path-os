@@ -37,7 +37,7 @@ export function AskButton() {
       {...(scrolling ? { 'data-ask-away': '' } : {})}
       /* (Nov 26) a phone too: bottom right, just over the bar at the bottom — always there, like on a computer */
       className={cn(
-        'fixed bottom-6 right-6 z-30 inline-flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-[0_0.75rem_1.75rem_-0.625rem_rgba(38,80,207,.55),0_0_0_0.0625rem_rgba(38,80,207,.14)] transition hover:-translate-y-0.5 hover:shadow-[0_1rem_2rem_-0.625rem_rgba(38,80,207,.6),0_0_0_0.0625rem_rgba(38,80,207,.2)] active:scale-95 max-lg:bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] max-lg:right-4 max-lg:h-14 max-lg:w-14 max-lg:duration-300',
+        'fixed bottom-6 right-6 z-30 inline-flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-[0_0.75rem_1.75rem_-0.625rem_rgba(44,74,62,.55),0_0_0_0.0625rem_rgba(44,74,62,.14)] transition hover:-translate-y-0.5 hover:shadow-[0_1rem_2rem_-0.625rem_rgba(44,74,62,.6),0_0_0_0.0625rem_rgba(44,74,62,.2)] active:scale-95 max-lg:bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] max-lg:right-4 max-lg:h-14 max-lg:w-14 max-lg:duration-300',
         scrolling && 'max-lg:pointer-events-none max-lg:translate-y-6 max-lg:opacity-0',
         /* (Dec 15) Leads: the map is the screen — it would sit on a pin's buttons and on Where I am (it's in + there) */
         page === 'leads' && 'hidden',

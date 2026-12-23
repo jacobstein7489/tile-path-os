@@ -185,7 +185,7 @@ export function Sidebar() {
       <div className="shrink-0 px-3">
         <NewMenu
           trigger={
-            <button aria-label="New" className="flex h-10 w-full items-center justify-center gap-2 rounded-[0.625rem] bg-brand-600 px-3 text-[0.9375rem] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_1px_2px_rgba(38,80,207,.28)] transition-colors hover:bg-brand-700">
+            <button aria-label="New" className="flex h-10 w-full items-center justify-center gap-2 rounded-[0.625rem] bg-brand-600 px-3 text-[0.9375rem] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_1px_2px_rgba(44,74,62,.28)] transition-colors hover:bg-brand-700">
               <Plus className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.4} />
               New
             </button>
@@ -294,7 +294,7 @@ export function UpdatePill() {
   if (!on) return null
   return (
     <button type="button" onClick={() => { setGoing(true); void updateNow() }} disabled={going} data-update-pill
-      className="fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+4.25rem)] z-[45] inline-flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-brand-600 px-4 py-2.5 text-[0.9375rem] font-semibold text-white shadow-[0_0.5rem_1.5rem_-0.5rem_rgba(38,80,207,.6)] lg:top-4">
+      className="fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+4.25rem)] z-[45] inline-flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-brand-600 px-4 py-2.5 text-[0.9375rem] font-semibold text-white shadow-[0_0.5rem_1.5rem_-0.5rem_rgba(44,74,62,.6)] lg:top-4">
       <RotateCw className={going ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
       {going ? 'Updating…' : 'New version. Tap to update'}
     </button>
@@ -317,7 +317,7 @@ export function phoneNav(navIn: string[], role?: string) {
 function PhonePlus() {
   return (
     <div className="flex flex-1 items-center justify-center">
-      <NewMenu trigger={<button aria-label="New" data-phone-plus className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.16),0_0.375rem_1rem_rgba(38,80,207,.38)] transition active:scale-95"><Plus className="h-6 w-6" strokeWidth={2.4} /></button>} />
+      <NewMenu trigger={<button aria-label="New" data-phone-plus className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.16),0_0.375rem_1rem_rgba(44,74,62,.38)] transition active:scale-95"><Plus className="h-6 w-6" strokeWidth={2.4} /></button>} />
     </div>
   )
 }
@@ -349,7 +349,7 @@ export function BottomNav() {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom,0)] backdrop-blur-md lg:hidden" aria-label="Main" data-phone-tabs>
       <div ref={row} className="relative mx-auto flex h-[3.875rem] max-w-[35rem] items-stretch px-1.5">
-        {bub && <span aria-hidden className={cn('pointer-events-none absolute bottom-[0.3125rem] top-[0.3125rem] left-0 rounded-[1.125rem] bg-brand-50 shadow-[inset_0_0_0_1px_rgba(38,80,207,.08)]', bub.moved && 'transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.8,.2,1)]')} style={{ transform: `translateX(${bub.x + 4}px)`, width: Math.max(0, bub.w - 8) }} data-phone-bubble />}
+        {bub && <span aria-hidden className={cn('pointer-events-none absolute bottom-[0.3125rem] top-[0.3125rem] left-0 rounded-[1.125rem] bg-brand-50 shadow-[inset_0_0_0_1px_rgba(44,74,62,.08)]', bub.moved && 'transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.8,.2,1)]')} style={{ transform: `translateX(${bub.x + 4}px)`, width: Math.max(0, bub.w - 8) }} data-phone-bubble />}
         {bar.map((k, i) => {
           const on = active === k
           const Icon = NAV[k].icon

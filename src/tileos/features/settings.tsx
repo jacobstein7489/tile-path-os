@@ -836,7 +836,7 @@ function EstimateDefaults() {
 }
 
 /* ================= the statuses: one set of words, every page ================= */
-const DOT: Record<string, string> = { blue: '#2650cf', indigo: '#444ce7', violet: '#6938ef', green: '#079455', amber: '#dc6803', red: '#d92d20', rose: '#e31b54', teal: '#0e9384', slate: '#5a6372', orange: '#e04f16', cyan: '#088ab2' }
+const DOT: Record<string, string> = { blue: '#2c4a3e', indigo: '#444ce7', violet: '#6938ef', green: '#079455', amber: '#dc6803', red: '#d92d20', rose: '#e31b54', teal: '#0e9384', slate: '#5a6372', orange: '#e04f16', cyan: '#088ab2' }
 function StatusesTab() {
   return (
     <div className="grid grid-cols-2 gap-4 max-xl:grid-cols-1">

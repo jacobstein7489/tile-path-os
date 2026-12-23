@@ -61,7 +61,7 @@ export function PatternPic({ pattern, w = 30, className, on }: { pattern: string
   const p = patternOf(pattern)
   if (!isPattern(p)) return null
   const d = rects(p)
-  const stroke = on ? '#2650cf' : '#9d9588'
+  const stroke = on ? '#2c4a3e' : '#9d9588'
   const fill = on ? '#eef2fc' : '#fff'
   const sw = 0.9
   return (
@@ -73,9 +73,9 @@ export function PatternPic({ pattern, w = 30, className, on }: { pattern: string
           {d.r?.map(([x, y, a, b], i) => <rect key={i} x={x} y={y} width={a} height={b} fill={fill} stroke={stroke} strokeWidth={sw} />)}
           {d.poly?.map((pts, i) => <polygon key={i} points={pts} fill={fill} stroke={stroke} strokeWidth={sw} />)}
         </g>
-        {d.drain && <><path d={`M3 3 L${W / 2 - 2} ${H / 2 - 1.5} M${W - 3} 3 L${W / 2 + 2} ${H / 2 - 1.5} M3 ${H - 3} L${W / 2 - 2} ${H / 2 + 1.5} M${W - 3} ${H - 3} L${W / 2 + 2} ${H / 2 + 1.5}`} stroke="#2650cf" strokeWidth="1.1" /><circle cx={W / 2} cy={H / 2} r="2.2" fill="#2650cf" /></>}
+        {d.drain && <><path d={`M3 3 L${W / 2 - 2} ${H / 2 - 1.5} M${W - 3} 3 L${W / 2 + 2} ${H / 2 - 1.5} M3 ${H - 3} L${W / 2 - 2} ${H / 2 + 1.5} M${W - 3} ${H - 3} L${W / 2 + 2} ${H / 2 + 1.5}`} stroke="#2c4a3e" strokeWidth="1.1" /><circle cx={W / 2} cy={H / 2} r="2.2" fill="#2c4a3e" /></>}
       </g>
-      <rect x="0.45" y="0.45" width={W - 0.9} height={H - 0.9} rx="2.5" fill="none" stroke={on ? '#2650cf' : '#cfc8bc'} strokeWidth="0.9" />
+      <rect x="0.45" y="0.45" width={W - 0.9} height={H - 0.9} rx="2.5" fill="none" stroke={on ? '#2c4a3e' : '#cfc8bc'} strokeWidth="0.9" />
     </svg>
   )
 }

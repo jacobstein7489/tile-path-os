@@ -113,7 +113,7 @@ export function SetupPage() {
       }
     >
       {dragging && (
-        <div className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center bg-[rgba(38,80,207,.08)] p-6" data-page-drop>
+        <div className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center bg-[rgba(44,74,62,.08)] p-6" data-page-drop>
           <div className="rounded-[1.25rem] border-[1.5px] border-dashed border-brand-400 bg-pure px-8 py-6 text-center shadow-[0_1.5rem_4rem_-1.5rem_rgba(16,24,40,.35)]">
             <div className="text-[1.125rem] font-semibold text-ink">Let go to add the papers</div>
             <div className="mt-1 text-[0.875rem] text-muted">Each one goes to the project its name says</div>

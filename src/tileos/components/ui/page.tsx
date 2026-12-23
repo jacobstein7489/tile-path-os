@@ -559,7 +559,7 @@ export function ProgressRing({ pct, size = 40, tone = 'info', label }: { pct: nu
   const sw = size >= 44 ? 4 : 3.5
   const r = (size - sw) / 2
   const c = 2 * Math.PI * r
-  const color = { info: '#2650cf', ok: '#2e9e62', warn: '#dd8c16', bad: '#d9493b', vio: '#7462d8', neutral: '#9aa1ad' }[tone]
+  const color = { info: '#2c4a3e', ok: '#2e9e62', warn: '#dd8c16', bad: '#d9493b', vio: '#7462d8', neutral: '#9aa1ad' }[tone]
   return (
     <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
@@ -628,7 +628,7 @@ export function FlowSteps({ steps, at, onPick, className }: { steps: string[]; a
         <React.Fragment key={label}>
           {i > 0 && <span className={cn('h-[0.125rem] w-8 rounded-full max-sm:w-4', at >= i ? 'bg-ok-500' : 'bg-line')} />}
           <button type="button" disabled={!onPick || i > at} onClick={() => onPick?.(i)} className="inline-flex items-center gap-2 text-[0.84375rem] font-semibold disabled:cursor-default">
-            <span className={cn('inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.78125rem] font-bold', at > i ? 'bg-ok-500 text-white' : at === i ? 'bg-brand-600 text-white shadow-[0_0_0_0.25rem_rgba(38,80,207,.12)]' : 'bg-wash-2 text-muted')}>
+            <span className={cn('inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.78125rem] font-bold', at > i ? 'bg-ok-500 text-white' : at === i ? 'bg-brand-600 text-white shadow-[0_0_0_0.25rem_rgba(44,74,62,.12)]' : 'bg-wash-2 text-muted')}>
               {at > i ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}
             </span>
             <span className={cn(at === i ? 'text-ink' : 'text-muted', at !== i && 'max-sm:hidden')}>{label}</span>
@@ -655,7 +655,7 @@ export function EmptyState({ title, sub, action, icon }: { title: string; sub?: 
  * one blue. On a phone they're one white panel with thin lines between them — every one in sight, every row filled. */
 export type BubbleColor = 'blue' | 'violet' | 'green' | 'amber' | 'red' | 'rose' | 'teal' | 'slate' | 'orange' | 'cyan' | 'indigo'
 const BC: Record<BubbleColor, { tint: string; solid: string }> = {
-  blue: { tint: '#eaf0fc', solid: '#2650cf' },
+  blue: { tint: '#eaf0fc', solid: '#2c4a3e' },
   indigo: { tint: '#eeeffc', solid: '#4b4fc6' },
   violet: { tint: '#f1eefb', solid: '#6b55c9' },
   green: { tint: '#e9f5ee', solid: '#23854f' },
@@ -749,7 +749,7 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
                 b.on
                   ? soft
                     ? 'text-ink'
-                    : 'border-transparent bg-[#2650cf] text-white shadow-[0_10px_22px_-14px_#2650cf] max-sm:shadow-none'
+                    : 'border-transparent bg-[#2c4a3e] text-white shadow-[0_10px_22px_-14px_#2c4a3e] max-sm:shadow-none'
                   : 'border-line bg-white enabled:hover:border-[#cdc7bc]',
               )}
               /* the picked one on a list page: its own soft color */
@@ -807,7 +807,7 @@ export function FlowStrip({ groups }: { groups: { label: string; color: string; 
                     disabled={!st.onClick}
                     className={cn(
                       'flex min-w-0 flex-col rounded-xl border px-3 py-2.5 text-left transition disabled:cursor-default',
-                      st.on ? 'border-brand-600 bg-brand-50 shadow-[0_0_0_0.1875rem_rgba(38,80,207,.12)]' : 'border-line bg-white enabled:hover:-translate-y-px enabled:hover:border-brand-300 enabled:hover:shadow-lift',
+                      st.on ? 'border-brand-600 bg-brand-50 shadow-[0_0_0_0.1875rem_rgba(44,74,62,.12)]' : 'border-line bg-white enabled:hover:-translate-y-px enabled:hover:border-brand-300 enabled:hover:shadow-lift',
                     )}
                   >
                     <span className={cn('display-num text-[1.375rem] font-semibold leading-7', st.count ? (st.tone === 'bad' ? 'text-bad-600' : st.on ? 'text-brand-700' : 'text-ink') : 'text-[#d9d3c9]')}>{st.count || '–'}</span>
@@ -993,7 +993,7 @@ export function Path({ steps, className, at, label, compact }: { steps: { key: s
                 className={cn(
                   'flex h-8 w-8 items-center justify-center rounded-full text-[0.8125rem] font-bold transition',
                   st.state === 'done' && 'bg-ok-500 text-white shadow-[0_0.125rem_0.375rem_-0.0625rem_rgba(18,183,106,.45)]',
-                  st.state === 'current' && 'bg-white text-brand-600 ring-[0.1875rem] ring-brand-600 shadow-[0_0_0_0.3125rem_rgba(38,80,207,.12)]',
+                  st.state === 'current' && 'bg-white text-brand-600 ring-[0.1875rem] ring-brand-600 shadow-[0_0_0_0.3125rem_rgba(44,74,62,.12)]',
                   st.state === 'blocked' && 'bg-bad-500 text-white shadow-[0_0.125rem_0.375rem_-0.0625rem_rgba(240,68,56,.45)]',
                   st.state === 'future' && 'bg-white text-faint ring-2 ring-[#e5e0d7]',
                   st.onClick && 'group-hover:scale-105',
@@ -1028,7 +1028,7 @@ export type CircleStep = { key: string; label: string; sub?: string; state: Circ
   link?: number }
 export type CircleGroup = { key: string; label?: string; sub?: string; subTone?: 'bad'; onLabel?: () => void; steps: CircleStep[] }
 /* blue is "your turn" (and where the project is) — someone else's open step is a dark ring: to do */
-const C_ARC: Record<CircleState, string> = { done: '#2c8a5b', now: '#2650cf', wait: '#d98c0b', bad: '#d7342a', later: '#cfc8bd', todo: '#3f4654' }
+const C_ARC: Record<CircleState, string> = { done: '#2c8a5b', now: '#2c4a3e', wait: '#d98c0b', bad: '#d7342a', later: '#cfc8bd', todo: '#3f4654' }
 const C_SUB: Record<CircleState, string> = { done: 'text-muted', now: 'text-brand-700', wait: 'text-warn-700', bad: 'font-semibold text-bad-600', later: 'text-faint', todo: 'text-ink-2' }
 
 /** the line between two circles: green as far as the work has got, gray after it. Between steps that are simply done
@@ -1057,7 +1057,7 @@ const linkAfter = (steps: CircleStep[], i: number) => {
 /** one circle, always whole: green and full with a check when done, red with ! for a problem, else a full ring in the
  *  step's color — blue your turn, dark someone else's, amber waiting on someone outside, light gray not yet. Never a
  *  part of a ring (it reads as a circle cut off); how far a part has got is said in words beside it. */
-const C_RING: Record<CircleState, string> = { done: '#2c8a5b', now: '#2650cf', wait: '#d98c0b', bad: '#d7342a', later: '#d9d3c9', todo: '#3f4654' }
+const C_RING: Record<CircleState, string> = { done: '#2c8a5b', now: '#2c4a3e', wait: '#d98c0b', bad: '#d7342a', later: '#d9d3c9', todo: '#3f4654' }
 export function Circle({ st, size = 36, on, solid }: { st: CircleStep; size?: number; on?: boolean; /** "where it's up to": filled blue, breathing */ solid?: boolean }) {
   const w = size >= 34 ? 3 : 2.5
   const r = (size - w) / 2
@@ -1072,7 +1072,7 @@ export function Circle({ st, size = 36, on, solid }: { st: CircleStep; size?: nu
   const filled = st.state === 'done' || st.state === 'bad' || (!!solid && st.state === 'now')
   const txt = size >= 34 ? 'text-[0.6875rem]' : 'text-[0.625rem]'
   return (
-    <span className={cn('relative inline-flex shrink-0 items-center justify-center rounded-full transition-shadow', on && 'shadow-[0_0_0_0.25rem_rgba(38,80,207,.16)]', solid && st.state === 'now' && 'animate-pulse-ring')} style={{ width: size, height: size }}>
+    <span className={cn('relative inline-flex shrink-0 items-center justify-center rounded-full transition-shadow', on && 'shadow-[0_0_0_0.25rem_rgba(44,74,62,.16)]', solid && st.state === 'now' && 'animate-pulse-ring')} style={{ width: size, height: size }}>
       <svg width={size} height={size} aria-hidden>
         <circle cx={size / 2} cy={size / 2} r={filled ? size / 2 : r} fill={filled ? C_ARC[st.state] : '#fff'} stroke={filled ? 'none' : C_RING[st.state]} strokeWidth={w} />
       </svg>

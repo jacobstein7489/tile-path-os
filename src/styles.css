@@ -56,17 +56,18 @@
   --color-forest-800: #243d33;
   --color-forest-900: #1c3028;
 
-  /* cobalt glaze */
-  --color-brand-50: #eef2fc;
-  --color-brand-100: #dde5f9;
-  --color-brand-200: #c0cef3;
-  --color-brand-300: #95abe9;
-  --color-brand-400: #6a88e0;
-  --color-brand-500: #4067da;
-  --color-brand-600: #2650cf;
-  --color-brand-700: #1f42ad;
-  --color-brand-800: #1b378b;
-  --color-brand-900: #152a66;
+  /* (Dec 22, the redesign) one color to press: Cobblestone's green, not cobalt — every main button, link and picked
+     thing. (The AI keeps its violet; red, amber and the bright green of Done keep their meaning) */
+  --color-brand-50: #ebf1ed;
+  --color-brand-100: #d8e5dd;
+  --color-brand-200: #b6cdbf;
+  --color-brand-300: #8aac9a;
+  --color-brand-400: #5d8a75;
+  --color-brand-500: #3f6b58;
+  --color-brand-600: #2c4a3e;
+  --color-brand-700: #243f34;
+  --color-brand-800: #1c3229;
+  --color-brand-900: #15261f;
 
   --color-ok-50: #ecf6f0;
   --color-ok-100: #d4ecdd;

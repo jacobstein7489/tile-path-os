@@ -87,7 +87,7 @@ const whereWord = (w: Where) => WHERE.find((x) => x.key === w)!.label
 /** where it stands, each with its own mark — the same marks and colors as the bubbles on Projects */
 const WHERE_MARK: Record<Where, { icon: React.ReactNode; tint: string; solid: string }> = {
   new: { icon: <ClipboardList />, tint: '#f1eefb', solid: '#6b55c9' },
-  ready: { icon: <CalendarCheck />, tint: '#eaf0fc', solid: '#2650cf' },
+  ready: { icon: <CalendarCheck />, tint: '#eaf0fc', solid: '#2c4a3e' },
   installing: { icon: <HardHat />, tint: '#e9f5ee', solid: '#23854f' },
   touchups: { icon: <Sparkles />, tint: '#fbf2e2', solid: '#b06a0c' },
   done: { icon: <CircleCheckBig />, tint: '#f1efea', solid: '#646a74' },

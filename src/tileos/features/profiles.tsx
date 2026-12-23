@@ -200,7 +200,7 @@ export function ClientProfile({ id, level }: { id: string; level: number }) {
   return (
     <Profile
       level={level}
-      lead={<Initials name={c.name} color="#2650cf" />}
+      lead={<Initials name={c.name} color="#2c4a3e" />}
       kind={`Client · ${c.kind}`}
       name={c.name}
       onEdit={() => s.open({ t: 'newclient', id })}

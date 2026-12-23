@@ -146,7 +146,7 @@ export function WhoWhatModal({ level, first }: { level: number; first?: boolean 
       sub={first && s.rules.whoSet ? 'The steps nobody had yet · I filled them in (the ones with a ✨). Check it and save.' : first ? 'Filled in the way you described it. Check it and save. Change any of it later in Settings.' : 'Every new estimate and every project follows this. One project can still be changed from its own step.'}
       footer={
         <>
-          <label className="inline-flex cursor-pointer items-center gap-2 text-[0.84375rem] text-ink-2"><input type="checkbox" checked={also} onChange={(e) => setAlso(e.target.checked)} className="h-4 w-4 accent-[#2650cf]" />Also on the estimates in progress</label>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-[0.84375rem] text-ink-2"><input type="checkbox" checked={also} onChange={(e) => setAlso(e.target.checked)} className="h-4 w-4 accent-[#2c4a3e]" />Also on the estimates in progress</label>
           <Button className="ml-auto" variant="ghost" onClick={s.close}>{first ? 'Later' : 'Cancel'}</Button>
           <Button variant="primary" icon={<Check />} onClick={() => saveWhoWhat(team, owners, also)}>Save</Button>
         </>
