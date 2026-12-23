@@ -61,6 +61,27 @@ export function summaryOf(items: { name: string; to: number; takes?: boolean; pr
   return G.filter((g) => g[1].length).map((g) => `${g[0]} ${join(g[1])}.`).join(' ')
 }
 
+/** (Dec 22, Jacob: "It's like a whole long thing, daily updates… it's ridiculous") a day's update on its one line:
+ *  short — three or more the same: how many ("Tiled 9 floors"). Every name is in the update when it's opened */
+export function shortSummaryOf(items: { name: string; to: number; takes?: boolean; prep?: boolean }[]): string {
+  const G: [string, string[]][] = [['Grouted', []], ['Tiled', []], ['Most of', []], ['Half of', []], ['Started', []], ['Prep done on', []], ['Finished', []]]
+  items.forEach((it) => {
+    const k = it.takes === false ? (it.to >= 100 ? 6 : 4) : it.to >= 100 ? 0 : it.to >= TILED_PCT ? 1 : it.to >= 55 ? 2 : it.to >= 50 ? 3 : it.to === PREP_PCT && it.prep !== false ? 5 : 4
+    G[k][1].push(it.name)
+  })
+  const kind = (names: string[]) => {
+    const floor = names.filter((n) => /\bfloors?$/i.test(n)).length
+    const wall = names.filter((n) => /\bwalls?\b|backsplash/i.test(n)).length
+    return floor === names.length ? 'floors' : wall === names.length ? 'walls' : floor + wall === names.length ? 'walls and floors' : 'areas'
+  }
+  const join = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
+  const said = G.filter((g) => g[1].length).map((g) => (g[1].length >= 3 ? `${g[0]} ${g[1].length} ${kind(g[1])}.` : `${g[0]} ${join(g[1].map((n) => 'the ' + inSentence(n)))}.`))
+  /* what fits one short line (about 90 letters), whole sentences; the rest: how many more */
+  const kept: string[] = []
+  for (const x of said) { if (kept.length && [...kept, x].join(' ').length > 90) break; kept.push(x) }
+  return kept.length < said.length ? `${kept.join(' ')} And ${said.length - kept.length} more.` : kept.join(' ')
+}
+
 /* ---------------- the walls and floors ---------------- */
 export type Area = { key: string; room: string; surface: string; name: string; base: number; takes: boolean; prep: boolean; stopped: boolean; later: boolean; why?: string; sf: Surface }
 const keyOf = (room: string, surface: string) => room + '::' + surface
@@ -516,7 +537,7 @@ export function UpdateLine({ job, label, entries, open, onToggle }: { job: Job; 
   const moved = movedOn(entries, s.rooms[job.id] || [])
   const items = [...moved.entries()].flatMap(([room, m]) => m.items.map((it) => ({ name: areaName(room, it.surface), to: it.to, takes: takesTile(it.surface), prep: prepFits(room, it.surface) })))
   const pics = entries.reduce((n, e) => n + e.rooms.reduce((k, r) => k + (r.media || []).length, 0), 0)
-  const words = summaryOf(items) || entries.find((e) => e.note)?.note || [...moved.values()].flatMap((m) => m.notes)[0] || 'The crew was there. Nothing marked.'
+  const words = shortSummaryOf(items) || entries.find((e) => e.note)?.note || [...moved.values()].flatMap((m) => m.notes)[0] || 'The crew was there. Nothing marked.'
   return (
     <div className="border-t border-line-2 first:border-t-0" data-update-line={label}>
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-[#f7f5f1] max-sm:px-3" data-update-line-head>

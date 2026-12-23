@@ -815,29 +815,46 @@ function CapRow({ it, me, team, onChange, onRemove }: { it: CapItem; me: PersonK
   )
 }
 
+/** (Dec 22, Jacob: "it says what's going on, say it or type it. It doesn't have where to type. You have to press on it
+ *  in order to type. Make it a little clearer") + New's box: a real field, ready to type in (a computer: the cursor's in
+ *  it), the camera and the mic beside it — Enter or the arrow sends it, and it works out what it is */
+function SayItBox({ jobId, onOpen }: { jobId?: string; onOpen?: () => void }) {
+  const s = useStore()
+  const [t, setT] = React.useState('')
+  const box = React.useRef<HTMLTextAreaElement>(null)
+  /* a computer: ready to type. A phone: no keyboard over the window till the box is tapped */
+  React.useEffect(() => { if (!window.matchMedia?.('(pointer: coarse)').matches) box.current?.focus() }, [])
+  /* + New gives way to it (Back isn't needed to get to it) */
+  const go = (listen?: boolean) => { const v = t.trim(); onOpen?.(); s.swap({ t: 'capture', jobId, ...(listen ? { listen: true } : v ? { ask: v } : {}) }) }
+  return (
+    <div className="rounded-2xl border border-brand-200 bg-pure p-3 shadow-[0_1px_2px_rgba(31,30,27,.05)] transition focus-within:border-brand-400 focus-within:shadow-[0_0_0_3px_rgba(44,74,62,.10)] max-sm:p-2.5" data-say-it="big">
+      <div className="flex min-w-0 items-start gap-3">
+        <Helper size={40} mood="idle" />
+        <textarea ref={box} value={t} onChange={(e) => setT(e.target.value)} rows={2}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (t.trim()) go() } }}
+          placeholder="Type what’s going on. Like: Need 4 bags of grout at 114 Park"
+          aria-label="Type what’s going on"
+          className="min-h-[3.25rem] min-w-0 flex-1 resize-none bg-transparent pt-2 text-[1.0625rem] leading-snug text-ink outline-none placeholder:text-faint" data-say-type />
+      </div>
+      <div className="mt-1.5 flex items-center justify-end gap-2">
+        {/* a photo or a video: picked right here, then it opens with it in */}
+        <label className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-pure text-ink-2 transition hover:border-[#d1cbc0] hover:text-ink" title="A photo or a video" aria-label="A photo or a video" data-say-photo>
+          <Camera className="h-5 w-5" />
+          <input type="file" accept="image/*,video/*" multiple className="sr-only" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) { handPhotos(f); go() } }} />
+        </label>
+        {t.trim()
+          ? <button type="button" onClick={() => go()} aria-label="Send" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white transition hover:bg-brand-700 active:scale-95" data-say-send><ArrowUp className="h-5 w-5" /></button>
+          : <button type="button" onClick={() => go(true)} aria-label="Talk" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white transition hover:bg-brand-700 active:scale-95" data-say-mic><Mic className="h-5 w-5" /></button>}
+      </div>
+    </div>
+  )
+}
 /** the way in, on top of + New: the robot, what to do, the camera and the mic — say it, type it, or take a photo; it
  *  works out what it is (a need on site, a problem, an order…) and follows it through */
 export function SayItBar({ jobId, onOpen, big }: { jobId?: string; onOpen?: () => void; /** + New's own: the one big way in */ big?: boolean }) {
   const s = useStore()
   const open = (listen?: boolean) => { onOpen?.(); s.open({ t: 'capture', jobId, listen }) }
-  if (big) return (
-    <div role="button" tabIndex={0} onClick={() => open()} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open() }}
-      className="group flex min-w-0 cursor-pointer items-center gap-3.5 rounded-2xl border border-brand-100 bg-gradient-to-r from-[#f3f6fe] to-white px-4 py-4 transition hover:border-brand-200 max-sm:gap-3 max-sm:px-3.5 max-sm:py-3.5" data-say-it="big">
-      <Helper size={56} mood="idle" />
-      <span className="min-w-0 flex-1 leading-tight">
-        <span className="block text-[1.125rem] font-semibold text-ink max-sm:text-[1.0625rem]">Say it or type it</span>
-        <span className="mt-1 block text-[0.875rem] text-muted">“Need 4 bags of grout at 114 Park”</span>
-      </span>
-      {/* a photo: picked right here (a phone wants the tap), then it opens with the photo in it */}
-      <label onClick={(e) => e.stopPropagation()} className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-pure text-ink-2 shadow-xs transition hover:border-[#d1cbc0] hover:text-ink" title="A photo or a video" aria-label="A photo or a video" data-say-photo>
-        <Camera className="h-5 w-5" />
-        <input type="file" accept="image/*,video/*" multiple className="sr-only" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) { handPhotos(f); open() } }} />
-      </label>
-      <button type="button" onClick={(e) => { e.stopPropagation(); open(true) }} aria-label="Talk" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-[0_8px_18px_-10px_rgba(38,80,207,.9)] transition hover:bg-brand-700 max-sm:h-11 max-sm:w-11" data-say-mic>
-        <Mic className="h-[1.375rem] w-[1.375rem]" />
-      </button>
-    </div>
-  )
+  if (big) return <SayItBox jobId={jobId} onOpen={onOpen} />
   return (
     <div role="button" tabIndex={0} onClick={() => open()} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open() }}
       className="group flex min-w-0 cursor-pointer items-center gap-3.5 rounded-2xl border border-brand-100 bg-gradient-to-r from-[#f3f6fe] to-white px-4 py-3.5 transition hover:border-brand-200 max-sm:gap-3 max-sm:px-3.5 max-sm:py-2" data-say-it>

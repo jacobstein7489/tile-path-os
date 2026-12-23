@@ -239,7 +239,7 @@ function nextGcAsk(t: Pick<Task, 'needBy' | 'promised'>, from = TODAY_T): string
 }
 
 const ME: Record<Role, PersonKey> = {
-  owner: 'ys', pm: 'ys', site: 'yakov', office: 'office', takeoff: 'takeoff', estimator: 'estimator', materials: 'materials', accounting: 'accounting', crew: 'philip', client: 'gcpp',
+  owner: 'ys', pm: 'ys', site: 'yakov', office: 'office', takeoff: 'takeoff', estimator: 'estimator', sales: 'office', materials: 'materials', accounting: 'accounting', crew: 'philip', client: 'gcpp',
 }
 export const meOf = (r: Role) => ME[r]
 
@@ -410,7 +410,9 @@ function starsToUrgent(s: Data) {
 function syncPct(s: Data) {
   for (const [id, rs] of Object.entries(s.rooms || {})) {
     const j = s.jobs[id]
-    if (!j || j.stage !== 'installation' || !rs || !hasSF(rs)) continue
+    /* (Dec 22, Jacob: "4 Blinky says 0 installed… I selected already that I tiled certain areas") a project's % is its
+       walls and floors, with or without their square feet (each without its square feet counts the same) */
+    if (!j || !['installation', 'punch'].includes(j.stage) || !rs || !rs.some((r) => r.surfaces.length)) continue
     const p = jobPct(rs)
     if (j.pct !== p) j.pct = p
   }
@@ -887,14 +889,12 @@ export function moveStage(s: Data, jobId: string, stage: Stage) {
 }
 export const L = (who: PersonKey, text: string): LogLine => ({ date: NOW, time: clockNow(), who, text })
 /* recompute room and project progress after surfaces change */
-export function recalc(s: Data, jobId: string, touched?: string[]) {
+export function recalc(s: Data, jobId: string, _touched?: string[]) {
   const rs = s.rooms[jobId]
   if (!rs) return
-  const full = hasSF(rs)
-  rs.forEach((r) => {
-    if (full || !touched || touched.includes(r.name)) r.pct = roomPct(r)
-  })
-  if (s.jobs[jobId] && full) s.jobs[jobId].pct = jobPct(rs)
+  rs.forEach((r) => { r.pct = roomPct(r) })
+  /* (Dec 22) with or without square feet: the walls and floors say how far it is (Progress's bars and its % agree) */
+  if (s.jobs[jobId] && rs.some((r) => r.surfaces.length)) s.jobs[jobId].pct = jobPct(rs)
 }
 export { nextRef, nextPO, fmtMoney }
 

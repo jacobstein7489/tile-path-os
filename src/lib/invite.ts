@@ -9,7 +9,8 @@ import { send as sendMail, mailConfigured, esc } from "./mail.server";
 type Ask = { email: string; name: string; role: string; redirectTo?: string; /** who the invite comes from (Settings → Email), when email is set up */ from?: string };
 export type Sent = { ok: true; already?: boolean; resent?: boolean; sentAt?: string } | { ok: false; why: string };
 export type Linked = { ok: true; link: string; already?: boolean } | { ok: false; why: string };
-const ROLES = new Set(["admin", "pm", "office_coordinator", "estimator", "site_manager", "accounting", "installer", "viewer"]);
+/* (Dec 22) "sales": the Sales manager login (leads, estimates, clients) */
+const ROLES = new Set(["admin", "pm", "office_coordinator", "estimator", "sales", "site_manager", "accounting", "installer", "viewer"]);
 
 const check = (d: Ask) => {
   const email = String(d?.email || "").trim().toLowerCase();

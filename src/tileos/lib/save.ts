@@ -115,6 +115,8 @@ export const REAL: {
     test: () => Promise<{ ok: true; sent: number; ticking?: boolean } | { ok: false; why: string }>
   }
 } = { cloud: false, admin: true, home: 'owner' }
+/* the checks (dev only) look at what the real app shows */
+if (import.meta.env.DEV && typeof window !== 'undefined') (window as any).__REAL = REAL
 /** what the app says with no signal */
 export const OFFLINE_WORDS = 'No signal. What you do is kept on this phone and goes up by itself when you’re back online'
 /** the signed-in person, when they're on the team */

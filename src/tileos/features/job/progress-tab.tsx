@@ -13,12 +13,12 @@ import { Button } from '@/tileos/components/ui/core'
 import { TileImg } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import type { Job } from '@/tileos/data/model'
-import { tileOf, countedOf, type Room } from '@/tileos/data/jobs'
+import { tileOf, countedOf, surfacePct, jobPct, type Room } from '@/tileos/data/jobs'
 import type { DiaryEntry, DiaryItem } from '@/tileos/data/field'
 import { TODAY, dayShort, isoFromLabel } from '@/tileos/lib/today'
 import { MediaTile } from '../field'
 import { IN_FIELD_STAGES } from '../steps'
-import { pctWord } from '../progress'
+import { pctWord, TILED_PCT } from '../progress'
 import { ProgBar, PROG_WORD, BAR_HERO, BarGroup } from './kit'
 import { MarkList, UpdateLine, updateDays, useDraft, useDrafts, updateDayOptions, areasOf, movesOf, movedOn } from './update'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -44,7 +44,10 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
   /* (Dec 21) the walls and floors — not the prep lines under them (their Prep says it) */
   const all = rooms.flatMap((r) => countedOf(r.surfaces))
   const done = all.filter((x) => x.state === 'done').length
-  const pct = job.pct ?? 0
+  /* (Dec 22) tiled, grout still to do: said as tiled — "0 of 21 done" beside floors all tiled read as nothing done */
+  const tiled = all.filter((x) => surfacePct(x) >= TILED_PCT).length
+  /* (Dec 22) its walls and floors as they are now — never a number saved before they moved */
+  const pct = rooms.length ? jobPct(rooms) : job.pct ?? 0
   const inField = IN_FIELD_STAGES.includes(job.stage)
   const sends = inField && ['owner', 'pm', 'office', 'site', 'crew'].includes(s.role)
   /* who can put a wall right by hand: whoever runs the job on site and in the office */
@@ -76,7 +79,7 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
           <span className="text-[0.9375rem] text-ink-2">installed</span>
         </span>
         <ProgBar pct={pct} className="h-2 min-w-[6rem] flex-1" />
-        <span className="text-[0.875rem] text-muted tnum max-sm:hidden">{all.length ? `${done} of ${all.length} done` : 'No rooms on the scope yet'}</span>
+        <span className="text-[0.875rem] text-muted tnum max-sm:hidden">{!all.length ? 'No rooms on the scope yet' : tiled > done ? `${tiled} of ${all.length} tiled${done ? ` · ${done} grouted` : ''}` : `${done} of ${all.length} done`}</span>
       </div>
       <div role="tablist" aria-label="Progress" className="flex gap-0.5 rounded-[0.875rem] bg-[#e4dfd6] p-1 lg:hidden" data-progress-views>
         {tab('list', 'Where it’s up to')}

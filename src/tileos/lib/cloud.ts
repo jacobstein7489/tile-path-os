@@ -34,7 +34,7 @@ import { listLinkFor } from '@/lib/list'
 import { visitLinkFor } from '@/lib/visit'
 import { filesNoCap } from '@/lib/storage'
 import { upFile } from '@/tileos/lib/upparts'
-import type { Member, Role } from '@/tileos/data/model'
+import { untakenSpot, type Member, type Role } from '@/tileos/data/model'
 
 /* the generated database types don't know this table yet (Lovable regenerates them after the migration) */
 const sb = supabase as any
@@ -343,9 +343,18 @@ function noMadeUpPrices(d: Data): Data | null {
   if (!made.length) return null
   return { ...d, ipos: d.ipos.map((p) => (made.includes(p) ? { ...p, lines: p.lines.map((l) => ({ ...l, amount: 0 })) } : p)) }
 }
+/** (Dec 22, Jacob: "who keeps on creating these users… Materials, Estimator, Back office… I didn't create them… why
+ *  these users keep on popping back") the built-in login spots from the very first start that nobody ever took aren't
+ *  people: off the team on every load (and so out of the database on the next save). Their open to-dos go to whoever
+ *  does that work (features/flows2 fixSpots → steps.realOwner) */
+function noSpots(d: Data): Data | null {
+  if (!(d.team || []).some(untakenSpot)) return null
+  return { ...d, team: d.team.filter((m) => !untakenSpot(m)) }
+}
 function onePlace(d: Data, all = true): Data {
   let data: Data | null = null
   let to = new Map<string, string>()
+  { const ns = noSpots(d); if (ns) { data = ns; d = ns } }
   /* (Dec 9) the admin's name: Yanky Stein, whatever older copy says otherwise (lib/ownname) — on a full load and on
      every change that comes in */
   { const named = ownName(d); if (named) { data = named; d = named } }
@@ -795,8 +804,8 @@ const files = {
 }
 
 /* ---------------- who's signed in: their place on the team ---------------- */
-const ROLE_OF: Record<string, Role> = { admin: 'owner', gm: 'owner', pm: 'pm', sales: 'office', estimator: 'estimator', site_manager: 'site', office_coordinator: 'office', accounting: 'accounting', installer: 'crew', viewer: 'office' }
-export const APP_ROLE: Record<Role, string> = { owner: 'admin', pm: 'pm', office: 'office_coordinator', takeoff: 'estimator', estimator: 'estimator', site: 'site_manager', materials: 'office_coordinator', accounting: 'accounting', crew: 'installer', client: 'viewer' }
+const ROLE_OF: Record<string, Role> = { admin: 'owner', gm: 'owner', pm: 'pm', sales: 'sales', estimator: 'estimator', site_manager: 'site', office_coordinator: 'office', accounting: 'accounting', installer: 'crew', viewer: 'office' }
+export const APP_ROLE: Record<Role, string> = { owner: 'admin', pm: 'pm', office: 'office_coordinator', takeoff: 'estimator', estimator: 'estimator', sales: 'sales', site: 'site_manager', materials: 'office_coordinator', accounting: 'accounting', crew: 'installer', client: 'viewer' }
 function linkMember(user: User, opts: { admin: boolean; name: string; appRoles: string[] }): Member {
   const s = useStore.getState()
   const email = (user.email || '').toLowerCase()

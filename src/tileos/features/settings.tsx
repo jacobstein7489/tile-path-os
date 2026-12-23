@@ -11,7 +11,7 @@ import { DEPOSIT_WAY, type DepositWay } from './progressbill'
 import { Modal, Menu, MenuItem, MenuLabel, MenuCheck, MenuSep } from '@/tileos/components/ui/overlay'
 import { Page, Card, HEAD_ROW } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
-import { ROLES, PEOPLE, CREWS, ACCESS_PAGES, LOGIN_TYPES, type Role, type PersonKey } from '@/tileos/data/model'
+import { ROLES, PEOPLE, CREWS, ACCESS_PAGES, LOGIN_TYPES, untakenSpot, type Role, type PersonKey } from '@/tileos/data/model'
 import { MAT_RULES0, MAT_RULE_ROWS } from '@/tileos/data/takeoff'
 import { CUSTOMERS } from '@/tileos/data/jobs'
 import { addMember, updateMember, setAccess, resetAccess, removeMember } from './team'
@@ -30,6 +30,7 @@ import { WHAT as STEP_WHAT } from './stepwin'
 import { TestDataTab } from './testdata'
 import { PracticeTab } from './practice'
 import { REAL, type WaitingPerson, appUrl, lookAtSample } from '@/tileos/lib/save'
+import { SearchSelect } from '@/tileos/components/ui/select'
 import { QbConnectCard, EmailCard } from './qbui'
 import { TODAY } from '@/tileos/lib/today'
 import { BUILT } from '@/tileos/lib/version'
@@ -225,7 +226,8 @@ function TeamTab() {
       {REAL.people && REAL.admin && <WaitingToJoin />}
       <Card pad={false}>
         <div>
-          {s.team.filter((m) => m.role !== 'crew').map((m) => <MemberRow key={m.key} k={m.key} />)}
+          {/* (Dec 22) only people: the built-in spots nobody took ("Back office", "Materials") aren't shown — or kept */}
+          {s.team.filter((m) => m.role !== 'crew' && !(REAL.cloud && untakenSpot(m))).map((m) => <MemberRow key={m.key} k={m.key} />)}
         </div>
       </Card>
       <button onClick={() => s.go({ page: 'subs' })} className="flex items-center gap-3 rounded-[0.875rem] border border-line bg-white px-5 py-3 text-left text-[0.84375rem] text-muted transition hover:border-[#d1cbc0] hover:text-ink">
@@ -339,9 +341,10 @@ function MemberRow({ k }: { k: PersonKey }) {
           {admin ? (
             <span className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-brand-50 px-2.5 text-[0.8125rem] font-semibold text-brand-700"><ShieldCheck className="h-4 w-4" />Admin</span>
           ) : (
-            <Menu align="end" width={300} trigger={<button className="inline-flex h-8 max-w-[9.375rem] shrink-0 items-center gap-1.5 truncate rounded-lg border border-line px-2.5 text-[0.8125rem] font-semibold text-ink-2 hover:bg-wash max-sm:max-w-[6.5rem] max-sm:px-2 max-sm:text-[0.75rem]">{short(m.role)}</button>}>
+            <Menu align="end" width={300} trigger={<button className="inline-flex h-8 max-w-[9.375rem] shrink-0 items-center gap-1.5 truncate rounded-lg border border-line px-2.5 text-[0.8125rem] font-semibold text-ink-2 hover:bg-wash max-sm:max-w-[6.5rem] max-sm:px-2 max-sm:text-[0.75rem]">{m.title || short(m.role)}</button>}>
               <MenuLabel>Login type. Decides what they see</MenuLabel>
-              {LOGINS.filter((r) => r.key !== 'owner').map((r) => <MenuItem key={r.key} checked={m.role === r.key} hint={r.sees} onSelect={() => updateMember(k, { role: r.key }, `${PEOPLE[k].name} is now ${short(r.key)}`)}>{short(r.key)}</MenuItem>)}
+              {LOGINS.filter((r) => r.key !== 'owner').map((r) => <MenuItem key={r.key} checked={!m.title && m.role === r.key} hint={r.sees} onSelect={() => updateMember(k, { role: r.key, title: undefined, pages: undefined }, `${PEOPLE[k].name} is now ${short(r.key)}`)}>{short(r.key)}</MenuItem>)}
+              {m.title && <MenuItem checked hint={`Sees: ${ACCESS_PAGES.filter((pg) => (m.pages || []).includes(pg.key)).map((pg) => pg.label).join(', ')}`}>{m.title}</MenuItem>}
             </Menu>
           )}
           {!admin && !m.uid && m.role !== 'client'
@@ -480,9 +483,14 @@ export function AddPersonModal({ level }: { level: number }) {
   const [last, setLast] = React.useState('')
   const [email, setEmail] = React.useState('')
   const [phone, setPhone] = React.useState('')
-  const [role, setRole] = React.useState<Role>('office')
+  /* (Dec 22, Jacob: "maybe we should have a custom option also when it comes to logins") Custom: its own name and the
+     pages it sees — it changes things the way the office does */
+  const [pick, setPick] = React.useState<Role | 'custom'>('office')
+  const role: Role = pick === 'custom' ? 'office' : pick
+  const [title, setTitle] = React.useState('')
+  const [pages, setPages] = React.useState<string[]>(['today'])
   const [client, setClient] = React.useState('')
-  const ok = first.trim() && /\S+@\S+\.\S+/.test(email) && (role !== 'client' || !!client)
+  const ok = first.trim() && /\S+@\S+\.\S+/.test(email) && (role !== 'client' || !!client) && (pick !== 'custom' || (!!title.trim() && pages.length > 0))
   const [busy, setBusy] = React.useState(false)
   const [failed, setFailed] = React.useState('')
   /* the email is someone's on the team already — said, and nothing is added */
@@ -498,7 +506,7 @@ export function AddPersonModal({ level }: { level: number }) {
     setBusy(true); setFailed(''); setTaken('')
     try {
       const r = REAL.invite && role !== 'client' ? await REAL.invite({ email: email.trim(), name: `${first.trim()} ${last.trim()}`.trim(), role }) : null
-      addMember({ first: first.trim(), last: last.trim() || undefined, email: email.trim(), phone: phone.trim() || undefined, role, clientId: role === 'client' ? client : undefined, ...(r ? { invited: TODAY } : {}) })
+      addMember({ first: first.trim(), last: last.trim() || undefined, email: email.trim(), phone: phone.trim() || undefined, role, clientId: role === 'client' ? client : undefined, ...(pick === 'custom' ? { title: title.trim(), pages } : {}), ...(r ? { invited: TODAY } : {}) })
       if (r) setSent(r); else s.close()
     } catch (e: any) { setFailed(e?.message || 'Couldn’t send it') } finally { setBusy(false) }
   }
@@ -511,9 +519,10 @@ export function AddPersonModal({ level }: { level: number }) {
       sub="They get an email, pick a password, and see only what their login allows."
       footer={
         <>
-          <Button variant="ghost" icon={<Eye />} onClick={() => s.setRole(role)}>See what a {short(role)} login sees</Button>
+          {/* (a phone: the back arrow and the one button; a custom login is seen once it's added) */}
+          {pick !== 'custom' && <Button variant="ghost" icon={<Eye />} className="max-sm:hidden" onClick={() => s.setRole(role)}>See what they see</Button>}
           {(taken || failed) && <span className="text-[0.8125rem] font-medium text-bad-600" data-email-taken={taken ? '' : undefined}>{taken || failed}</span>}
-          <Button className="ml-auto" variant="ghost" onClick={s.close}>{sent ? 'Close' : 'Cancel'}</Button>
+          <Button className="ml-auto max-sm:hidden" variant="ghost" onClick={s.close}>{sent ? 'Close' : 'Cancel'}</Button>
           {sent ? <Button variant="primary" icon={<Check />} onClick={s.close}>Done</Button> : <Button variant="primary" icon={<Mail />} disabled={!ok || busy} onClick={add}>{busy ? 'Sending…' : REAL.invite ? 'Send the invite' : 'Add them'}</Button>}
         </>
       }
@@ -524,26 +533,31 @@ export function AddPersonModal({ level }: { level: number }) {
         <Field label="Email. They sign in with it"><TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" /></Field>
         <Field label="Phone (optional)"><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
       </div>
+      {/* (Dec 22, Jacob: "add a person GC, and then you have a huge list with a million boxes to select. It makes no
+          sense") one dropdown for the login type, what it sees in one line under it; a GC's company: type to find it */}
       <Field label="Login type" className="mt-5">
-        <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
-          {LOGINS.filter((r) => r.key !== 'owner').map((r) => (
-            <button key={r.key} onClick={() => setRole(r.key)} className={cn('rounded-xl border px-3.5 py-2.5 text-left transition', role === r.key ? 'border-brand-600 bg-brand-50 ring-2 ring-brand-100' : 'border-line hover:border-brand-200')}>
-              <span className="block text-[0.875rem] font-semibold text-ink">{short(r.key)}</span>
-              <span className="block text-[0.78125rem] leading-snug text-muted">{r.sees}</span>
-            </button>
-          ))}
-        </div>
+        <SearchSelect value={pick} onChange={(v) => setPick(v as Role | 'custom')} search={false} width={420} label="Login type"
+          options={[...LOGINS.filter((r) => r.key !== 'owner').map((r) => ({ key: r.key, label: short(r.key), hint: r.sees })), { key: 'custom', label: 'Custom', hint: 'Its own name. You pick the pages it sees' }]} />
       </Field>
-      {role === 'client' && (
+      {pick === 'client' && (
         <Field label="Which company" className="mt-4">
-          <div className="flex flex-wrap gap-2">
-            {Object.values(CUSTOMERS).map((c) => <Chip key={c.id} on={client === c.id} onClick={() => setClient(c.id)} className="h-9">{c.name}</Chip>)}
-          </div>
+          <SearchSelect value={client} onChange={setClient} search width={420} label="Which company" placeholder="Type the company’s name" searchPlaceholder="Type the company’s name"
+            options={Object.values(CUSTOMERS).map((c) => ({ key: c.id, label: c.name, group: Object.values(s.jobs).some((j) => j.client === c.name) ? 'With projects' : 'Other companies' })).sort((a, b) => (a.group === b.group ? a.label.localeCompare(b.label) : a.group === 'With projects' ? -1 : 1))} />
         </Field>
       )}
-      {role === 'client' ? (
+      {pick === 'custom' && (
+        <>
+          <Field label="Its name" className="mt-4"><TextInput value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Like: Bookkeeper, Sales assistant" data-custom-title /></Field>
+          <Field label="The pages it sees" className="mt-4">
+            <div className="flex flex-wrap gap-1.5" data-custom-pages>
+              {ACCESS_PAGES.map((pg) => { const on = pages.includes(pg.key); return <button key={pg.key} type="button" aria-pressed={on} onClick={() => setPages((x) => (on ? x.filter((k) => k !== pg.key) : [...x, pg.key]))} className={cn('inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[0.84375rem] font-semibold transition', on ? 'bg-brand-600 text-white' : 'bg-pure text-ink-2 ring-1 ring-line hover:bg-wash')} data-custom-page={pg.key}>{on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}{pg.label}</button> })}
+            </div>
+          </Field>
+        </>
+      )}
+      {pick === 'client' ? (
         <div className="mt-4 rounded-xl bg-wash px-3.5 py-3 text-[0.8125rem] text-ink-2">They’ll see only their company’s projects: progress, photos, what needs their OK, their invoices and the messages. Never costs, pay or team-only notes.</div>
-      ) : (
+      ) : pick !== 'custom' && (
       <div className="mt-4 rounded-xl bg-wash px-3.5 py-3">
         <div className="text-[0.78125rem] font-semibold text-muted">They’ll see</div>
         <div className="mt-1.5 flex flex-wrap gap-1.5">

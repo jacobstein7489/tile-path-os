@@ -1,7 +1,7 @@
 /* Core types and constants for Cobblestone Tile OS (mockup data layer).
  * The same shapes map onto Supabase tables when this moves into the real app. */
 
-export type Role = 'owner' | 'pm' | 'office' | 'takeoff' | 'estimator' | 'site' | 'materials' | 'accounting' | 'crew' | 'client'
+export type Role = 'owner' | 'pm' | 'office' | 'takeoff' | 'estimator' | 'sales' | 'site' | 'materials' | 'accounting' | 'crew' | 'client'
 
 export type Stage =
   | 'request' | 'estimating' | 'proposal' | 'followup'
@@ -126,6 +126,9 @@ export const ROLES: RoleDef[] = [
   { key: 'office', label: 'Office', person: 'office', greetName: 'team', sees: 'Requests, follow-ups, project setup, documents, materials and deliveries', nav: ['today', 'estimates', 'projects', 'upcoming', 'tile', 'pos', 'items', 'clients', 'designers', 'subs', 'suppliers'] },
   { key: 'takeoff', label: 'Takeoff estimator', person: 'takeoff', greetName: 'team', sees: 'The first pass on every estimate. Quantities from the plans', nav: ['today', 'estimates', 'items'] },
   { key: 'estimator', label: 'Estimator', person: 'estimator', greetName: 'team', sees: 'Takeoffs from the plans, reviews, revisions and changes', nav: ['today', 'estimates', 'projects', 'items', 'clients', 'designers'] },
+  /* (Dec 22, Jacob: "I want to give someone access, like hire someone to lead. Sales manager. I see we don't have that
+     option") leads, estimates and the clients — no projects' money, no pay */
+  { key: 'sales', label: 'Sales manager', person: 'office', greetName: 'team', sees: 'Leads, estimates and following up with clients', nav: ['today', 'leads', 'estimates', 'clients', 'designers'] },
   { key: 'site', label: 'Site manager', person: 'yakov', greetName: 'Yakov', sees: 'Walkthroughs, field issues, daily updates, the daily crew report', nav: ['today', 'projects', 'upcoming', 'tile', 'subs'] },
   { key: 'materials', label: 'Materials', person: 'materials', greetName: 'team', sees: 'Tile quantities, deliveries, our POs', nav: ['today', 'projects', 'upcoming', 'tile', 'pos', 'items', 'suppliers'] },
   { key: 'accounting', label: 'Accounting', person: 'accounting', greetName: 'team', sees: 'Billing, purchase orders and installer pay', nav: ['money', 'today', 'pos', 'pay'] },
@@ -134,7 +137,7 @@ export const ROLES: RoleDef[] = [
 ]
 /** the login types people get: five inside, plus the installers' phones and the GC's portal.
  *  Project manager folds into Admin, Takeoff into Estimator, Materials into Office — their work follows. */
-export const LOGIN_TYPES: Role[] = ['owner', 'office', 'estimator', 'site', 'accounting', 'crew', 'client']
+export const LOGIN_TYPES: Role[] = ['owner', 'office', 'estimator', 'sales', 'site', 'accounting', 'crew', 'client']
 const MERGED: Partial<Record<Role, Role>> = { pm: 'owner', takeoff: 'estimator', materials: 'office' }
 /** the login type a role's work shows up for */
 export const loginOf = (r: Role): Role => MERGED[r] || r
@@ -152,6 +155,7 @@ export const roleDef = (r: Role) => {
 export const ACCESS_PAGES: { key: string; label: string; group: string }[] = [
   { key: 'today', label: 'Today', group: '' },
   { key: 'estimates', label: 'Estimates', group: 'Work' },
+  { key: 'leads', label: 'Leads', group: 'Work' },
   { key: 'projects', label: 'Projects', group: 'Work' },
   { key: 'upcoming', label: 'Schedule', group: 'Work' },
   { key: 'pos', label: 'Purchase orders', group: 'Money' },
@@ -166,7 +170,7 @@ export const ACCESS_PAGES: { key: string; label: string; group: string }[] = [
 /** the people who sign in — the admin adds them, names them and picks their login */
 /** another way to reach someone — a cell besides the office line, a billing email — with what it's for */
 export interface Reach { kind: 'phone' | 'email'; value: string; label?: string }
-export interface Member { key: PersonKey; first: string; last?: string; email?: string; phone?: string; /** more phones and emails */ more?: Reach[]; role: Role; status: 'active' | 'invited' | 'off'; /** GC · Client logins: whose projects they see */ clientId?: string; /** the real app: the sign-in this person uses */ uid?: string; /** installers: what they do and where they work */ trade?: string; region?: string; /** the day the admin sent them the invite */ invited?: string }
+export interface Member { key: PersonKey; first: string; /** (Dec 22) a custom login: its own name ("Bookkeeper") and the pages it sees — the login type underneath decides what it may change */ title?: string; pages?: string[]; last?: string; email?: string; phone?: string; /** more phones and emails */ more?: Reach[]; role: Role; status: 'active' | 'invited' | 'off'; /** GC · Client logins: whose projects they see */ clientId?: string; /** the real app: the sign-in this person uses */ uid?: string; /** installers: what they do and where they work */ trade?: string; region?: string; /** the day the admin sent them the invite */ invited?: string }
 export const TEAM0: Member[] = [
   { key: 'ys', first: 'Yaakov', last: 'Stein', role: 'owner', status: 'active' },
   { key: 'yakov', first: 'Yakov', role: 'site', status: 'active' },
@@ -177,6 +181,10 @@ export const TEAM0: Member[] = [
   { key: 'accounting', first: 'Accounting', role: 'accounting', status: 'active' },
   { key: 'gcpp', first: 'GC super', last: '(Park Place)', role: 'client', status: 'active', clientId: 'parkplace' },
 ]
+/** (Dec 22) a built-in login spot from the very first start that nobody ever took ("Back office", "Materials"): not a
+ *  person — the real app drops it from the team (lib/cloud noSpots) and never lists it */
+const SPOT_NAMES: Record<string, string> = { office: 'Back office', takeoff: 'Takeoff estimator', estimator: 'Estimator', materials: 'Materials', accounting: 'Accounting', gcpp: 'GC super' }
+export const untakenSpot = (m: Pick<Member, 'key' | 'uid' | 'email' | 'first'>) => !!SPOT_NAMES[m.key] && !m.uid && !(m.email || '').trim() && (m.first || '').trim() === SPOT_NAMES[m.key]
 const AV: [string, string][] = [['bg-[#dde5f9]', 'text-[#1f42ad]'], ['bg-[#d6efea]', 'text-[#0d6b61]'], ['bg-[#e8e3f9]', 'text-[#5536ad]'], ['bg-[#f9e0ee]', 'text-[#9b1f63]'], ['bg-[#f9e8d6]', 'text-[#8c4609]'], ['bg-[#d8efe2]', 'text-[#1b6a40]'], ['bg-wash-2', 'text-[#46505f]'], ['bg-[#d8edf5]', 'text-[#0b5f80]']]
 /* installers added on the Installers page are team members with the installer role — they join the crews */
 const BASE_CREWS = [...CREWS]

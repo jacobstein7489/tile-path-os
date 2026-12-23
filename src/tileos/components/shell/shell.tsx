@@ -110,7 +110,9 @@ function useNav(): string[] {
   const report = useStore((s) => reportOn(s))
   /* for now: Set up projects, for the admin, while any open project isn't set up */
   const setup = useStore((s) => setupOn(s))
-  const nav0 = roleDef(role).nav
+  /* (Dec 22) a custom login (its own name and pages, Settings → Team): the pages picked for it */
+  const own = useStore((s) => (REAL.me ? s.team.find((m) => m.key === REAL.me)?.pages : undefined))
+  const nav0 = own?.length ? own : roleDef(role).nav
   const nav = setup ? ['setup', ...nav0] : nav0
   return report ? [...nav, 'team'] : nav
 }
