@@ -611,7 +611,8 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
        on its right only what needs you: Urgent and Late, in red, or a time — "Today" on Today says nothing */
     const hot = urgent && !done
     /* (Dec 23, Jacob: "I don't like the late on the phone… the least words, the better") a phone: no word — a late line
-       gets a thin red line at its start; the top of the page says how many once ("3 late") */
+       gets a thin red line at its start; the top of the page says how many once ("3 late"). A computer keeps Late in its
+       column (Dec 21: every line says when, the same way) */
     const lateMark = !hot && !done && whenTone === 'bad'
     const fillWhen = false
     const wText = hot ? 'Urgent' : wText0
@@ -3738,6 +3739,29 @@ function DayProgress({ done, left }: { done: number; left: number }) {
     </button>
   )
 }
+/** (Dec 23, v20) a computer: how the day is going, a ring at the end of the page's name — green as far as what's done,
+ *  how many done and how many to go beside it. Tap it: what's done, at the end of the list */
+function DayRing({ done, left }: { done: number; left: number }) {
+  const total = done + left
+  const pct = total ? done / total : 0
+  const all = !left && done > 0
+  const R = 19, C = 2 * Math.PI * R
+  const toDone = () => { window.dispatchEvent(new Event('tileos-open-done')); setTimeout(() => document.querySelector('[data-done-today]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60) }
+  return (
+    <button type="button" onClick={done ? toDone : undefined} disabled={!done} aria-label={`${done} of ${total} done today`}
+      className="flex items-center gap-3 rounded-full py-1 pl-1 pr-3 text-left transition hover:bg-black/[.035] disabled:cursor-default disabled:hover:bg-transparent"
+      data-day-progress={`${done}/${total}`} data-day-ring>
+      <svg width="46" height="46" viewBox="0 0 46 46" className="shrink-0 -rotate-90" aria-hidden>
+        <circle cx="23" cy="23" r={R} fill="none" stroke="var(--color-wash-3)" strokeWidth="5" />
+        <circle cx="23" cy="23" r={R} fill="none" stroke="var(--color-ok-600)" strokeWidth="5" strokeLinecap={done ? 'round' : 'butt'} strokeDasharray={`${C * pct} ${C}`} className="transition-[stroke-dasharray] duration-700 ease-out" data-progress-fill data-pct={Math.round(pct * 1000) / 10} />
+      </svg>
+      <span className="leading-tight">
+        <span className={cn('block text-[0.9375rem] font-semibold tnum', done ? 'text-ink' : 'text-muted')} data-progress-done>{all ? `All ${done} done` : `${done} done`}</span>
+        <span className="block text-[0.8125rem] text-muted tnum" data-progress-left>{left ? `${left} to go` : 'Nothing left'}</span>
+      </span>
+    </button>
+  )
+}
 /** (Dec 9) a phone: Today · Later · Done in one slim row — (Dec 23, v19) the same strip of tiles as every page's boxes:
  *  thin joints between them, the picked one in its soft color with a line of its color along its bottom */
 const SEG_COLOR: Record<string, { tint: string; solid: string }> = { today: { tint: '#eaf0fc', solid: '#2650cf' }, coming: { tint: '#eeeffc', solid: '#4b4fc6' }, done: { tint: '#e9f5ee', solid: '#23854f' } }
@@ -4044,7 +4068,7 @@ export function MyTasksPage() {
         {/* (Dec 15) at a project: you're there, just its things — Show everything */}
         {view === 'today' && !multi && <AtJobLine job={job} onAll={() => setJob('all')} className="px-3 pb-1 pt-2 max-sm:px-0" />}
         {/* (Dec 4) how the day is going: done, a bar that fills, to go */}
-        {mineToday && !small && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
+        {mineToday && !small && !split && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
         {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}
         {view === 'done' && !multi && !q && <DoneWeek role={role} person={lists[0].person} job={job} />}
         {/* the names of the columns (tap one to sort by it) — over the boxes' own columns */}
@@ -4084,6 +4108,7 @@ export function MyTasksPage() {
       <SplitPage
         title={title}
         sub={subLine}
+        headEnd={mineToday && n('today') + doneN > 0 ? <DayRing done={doneN} left={n('today')} /> : undefined}
         dock="today"
         /* (Dec 7) the same boxes, the same size, as on every other page */
         top={<div data-today-switch>{boxes}</div>}
@@ -4093,7 +4118,7 @@ export function MyTasksPage() {
         side={docked}
       >
         {/* the one opened beside the list: marked on it */}
-        {picked1 && <style>{`[data-split-list] ${picked1}{background:#efece6!important}[data-split-list] ${picked1}::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--color-forest-700)}[data-split-list] ${picked1} [data-todo-next]{opacity:1}[data-split-list] ${picked1} [data-row-end]:has([data-todo-next]) [data-todo-when]{opacity:0}`}</style>}
+        {picked1 && <style>{`[data-split-list] ${picked1}{background:#efece6!important}[data-split-list] ${picked1}::before{content:'';position:absolute;z-index:1;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--color-forest-700)}[data-split-list] ${picked1} [data-todo-next]{opacity:1}[data-split-list] ${picked1} [data-row-end]:has([data-todo-next]) [data-todo-when]{opacity:0}`}</style>}
         {list}
       </SplitPage>
     )

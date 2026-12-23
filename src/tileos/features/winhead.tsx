@@ -671,7 +671,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   return (
     <div className="relative isolate" data-win-head {...attrs}>
       {bar && (
-        <div className="sticky top-0 z-20 flex items-center gap-2 bg-white px-[1.375rem] pb-2 pt-3.5 max-sm:px-4 max-sm:pt-[max(1rem,env(safe-area-inset-top,0px))]" data-win-bar>
+        <div className={cn('sticky top-0 z-20 flex items-center gap-2 px-[1.375rem] pb-2 pt-3.5 max-sm:px-4 max-sm:pt-[max(1rem,env(safe-area-inset-top,0px))]', strip ? 'bg-wash' : 'bg-white')} data-win-bar>
           {backBtn}
           <span className="ml-auto flex items-center gap-2">
             {topActions}
@@ -680,19 +680,24 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
           {closeBtn}
         </div>
       )}
-      <div className={cn('px-[1.375rem] text-left max-sm:px-4', bar ? 'pt-1.5' : 'pt-5 sm:pt-3.5')} data-win-hero>
+      {strip && (
+        /* (Dec 23, v20, Jacob: "where it opens up the details… there's no redesign there") its project on top, on a soft
+           band of its own — the head of the window, like a project's on Projects: its picture, its name, how far,
+           Directions (and ··· and ✕ beside it, docked). The thing to do under it, on the window's paper */
+        <div className={cn('border-b border-line-2 bg-wash px-[1.375rem] pb-4 max-sm:px-4', bar ? 'pt-1.5' : 'pt-4')} data-win-strip-band>
+          <div className="flex items-center gap-2.5" data-win-band-row>
+            <div className="min-w-0 flex-1">{strip}</div>
+            {!bar && topActions}
+            {!bar && menu}
+            {!bar && shutBtn}
+          </div>
+        </div>
+      )}
+      <div className={cn('px-[1.375rem] text-left max-sm:px-4', strip ? 'pt-4' : bar ? 'pt-1.5' : 'pt-5 sm:pt-3.5')} data-win-hero>
         {kind && <span className="sr-only" data-win-kind>{kind.label}</span>}
         {strip ? (
-          /* (Dec 22) its job first — ··· and ✕ beside it — then its kind (and who it's about), small, over its name */
-          <>
-            <div className="flex items-start gap-2.5" data-win-band-row>
-              <div className="min-w-0 flex-1">{strip}</div>
-              {!bar && topActions}
-              {!bar && menu}
-              {!bar && shutBtn}
-            </div>
-            {bandEl && <div className="mt-3.5 flex" data-win-kind-row>{bandEl}</div>}
-          </>
+          /* its kind (and who it's about), small, over its name */
+          bandEl && <div className="flex" data-win-kind-row>{bandEl}</div>
         ) : (bandEl || (!bar && (menu || topActions))) && (
           <div className="flex items-center gap-2.5" data-win-band-row>
             {bandEl || <span className="flex-1" />}

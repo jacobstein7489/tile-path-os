@@ -43,9 +43,11 @@ export const TOPBAR_MAX = 'max-w-none'
 const SIDE_KEY = 'tileos-side-width'
 const SIDE_MIN = 0.3, SIDE_MAX = 0.62, SIDE_DEFAULT = 0.42
 const sideWidth0 = () => { try { const v = Number(localStorage.getItem(SIDE_KEY)); return v >= SIDE_MIN && v <= SIDE_MAX ? v : SIDE_DEFAULT } catch { return SIDE_DEFAULT } }
-export function SplitPage({ title, sub, top, toolbar, children, dock, empty, under, listProps, listRef, side = true }: {
+export function SplitPage({ title, sub, headEnd, top, toolbar, children, dock, empty, under, listProps, listRef, side = true }: {
   title: React.ReactNode
   sub?: React.ReactNode
+  /** (Dec 23) at the end of the page's name, on its right: how the day is going (Today's ring) */
+  headEnd?: React.ReactNode
   /** over the list: its boxes (Today, Coming up, Done) */
   top?: React.ReactNode
   /** the list's own top line: its filters and search */
@@ -106,17 +108,22 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, und
   }, [dock])
   return (
     <div className={cn('flex w-full flex-col pb-3 pt-6', PAGE_PX)} style={{ height: 'calc(100dvh - var(--app-top, 0px) - var(--sheet-top, 0px))' }} data-page-frame data-split={dock}>
-      <div ref={grid} className="grid min-h-0 flex-1 gap-[1.125rem]" style={{ gridTemplateColumns: two ? `minmax(0,1fr) ${Math.round(frac * 1000) / 10}%` : 'minmax(0,1fr)' }} data-split-cols={side ? 'two' : 'one'}>
+      {/* (Dec 23, Jacob: "the sidebar pops up on top of the top bar, like Today, Later") the page's name and its boxes
+          across the whole width, as on Projects; under them the list and what's open beside it, their tops in one line */}
+      <div className={cn('flex shrink-0 flex-col gap-3', !two && 'max-w-[78rem]')} data-split-head>
+        <header className="flex items-end gap-6 pb-1">
+          <div className="min-w-0 flex-1">
+            <h1 className="font-display text-[2rem] font-bold leading-[1.06] tracking-[-0.025em] text-ink" data-page-title>{title}</h1>
+            {sub && <div className="mt-1.5 text-[0.9375rem] leading-snug text-muted">{sub}</div>}
+          </div>
+          {headEnd && <div className="shrink-0 self-center" data-page-head-end>{headEnd}</div>}
+        </header>
+        {top && <div className="shrink-0" data-page-top>{top}</div>}
+      </div>
+      <div ref={grid} className="mt-3 grid min-h-0 flex-1 gap-[1.125rem]" style={{ gridTemplateColumns: two ? `minmax(0,1fr) ${Math.round(frac * 1000) / 10}%` : 'minmax(0,1fr)' }} data-split-cols={side ? 'two' : 'one'}>
         {/* (Dec 8) nothing open beside it, on a wide screen: the list no wider than it reads well — the room on its right is
             where a thing opens */}
         <div className={cn('flex min-h-0 min-w-0 flex-col gap-3', !two && 'max-w-[78rem]')} data-split-main>
-          <header className="flex shrink-0 items-end gap-6 pb-1">
-            <div className="min-w-0">
-              <h1 className="font-display text-[2rem] font-bold leading-[1.06] tracking-[-0.025em] text-ink" data-page-title>{title}</h1>
-              {sub && <div className="mt-1.5 text-[0.9375rem] leading-snug text-muted">{sub}</div>}
-            </div>
-          </header>
-          {top && <div className="shrink-0" data-page-top>{top}</div>}
           <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-[#f6f3ee] shadow-sheet" data-split-list-box>
             {toolbar && <div className={cn('flex min-h-[3.5rem] shrink-0 flex-wrap items-center gap-2 border-b border-line-2 bg-white py-2', PX)} data-split-bar>{toolbar}</div>}
             {/* the list scrolls here: what's pinned in it pins to its top */}

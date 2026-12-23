@@ -33,6 +33,10 @@ import { setTaskTime } from './taskshare'
 import { pagesOf } from './reader'
 import { isVideoFile, videoFrames, videoFrame, keepMedia, mediaWords } from '@/tileos/lib/files'
 import { parseTime, timeLabel } from '@/tileos/data/calendar'
+import { noticeTime, noticeDay } from './messages'
+import { whoByPhone } from './wain'
+import { waWords } from './wachat'
+import { tileOf, tilesOn } from '@/tileos/data/jobs'
 
 /* ---------------- the kinds of things ---------------- */
 export type CapKind = 'task' | 'problem' | 'question' | 'gc' | 'touchup' | 'bring' | 'change' | 'measure' | 'meeting'
@@ -119,6 +123,38 @@ export function greeting(s: Store, jobId?: string): string {
 
 /** the conversation so far, the way the AI reads it */
 type Said = { who: 'bot' | 'me'; text: string; items?: { title: string }[]; acts?: unknown[]; state?: string; thinking?: boolean }
+/** (Dec 23, Jacob: "find me a message… what's the story with this? Is it done?") the WhatsApp messages to the office,
+ *  the newest first (80): when, who, what was said (a voice note in words), what it made */
+function messagesFor(s: Store): string {
+  const list = s.notices.filter((n) => n.wa).map((n) => ({ n, t: noticeTime(n, 0) })).sort((a, b) => b.t - a.t).slice(0, 80)
+  if (!list.length) return '(none yet)'
+  const clock = (m?: number) => (m === undefined ? '' : ` ${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'AM' : 'PM'}`)
+  return list.map(({ n }) => {
+    const d = noticeDay(n)
+    const who = n.wa!.echo ? 'Us (the office, answering)' : whoByPhone(s, n.wa!.from, n.wa!.name).name
+    const made = (n.wa!.made || []).map((id) => s.tasks.find((t) => t.id === id)).filter(Boolean).map((t) => `${t!.title} (${t!.state === 'done' ? 'done' : 'open'})`)
+    return `- ${md(d.iso)}${clock(d.min)} · ${who}: ${waWords(n).replace(/\s+/g, ' ').slice(0, 280)}${made.length ? ` · made: ${made.join('; ')}` : ''}`
+  }).join('\n')
+}
+/** (Dec 23, Jacob: "What tile goes for Blinky wall? That should come from the paperwork") the projects named in what
+ *  was said (or the one being talked about): each room, its walls and floors, the tile on each (its tag, name, size),
+ *  the grout, how high, the pattern */
+function scopeFor(s: Store, text: string, aboutJob: string): string {
+  const said = text.toLowerCase()
+  const named = projectsFor(s).filter((j) => j.id === aboutJob || said.includes(j.name.toLowerCase()) || j.name.toLowerCase().split(/\s+/).some((w) => w.length >= 4 && !/^\d+$/.test(w) && new RegExp(`\\b${w.replace(/[^a-z0-9]/g, '')}\\b`).test(said)))
+  /* the one being talked about first, then a name said whole ("114 Park Place"), then a word of one ("Park") */
+  const rank = (j: { id: string; name: string }) => (j.id === aboutJob ? 0 : said.includes(j.name.toLowerCase()) ? 1 : 2)
+  return [...named].sort((a, b) => rank(a) - rank(b)).slice(0, 3).map((j) => {
+    const rs = s.rooms[j.id] || []
+    if (!rs.length) return `${j.name}: no scope in the app yet`
+    return `${j.name}:\n` + rs.map((r) => `  ${r.name}: ` + r.surfaces.map((x) => {
+      const tiles = tilesOn(x).map((tg) => tileOf(j.id, tg)).filter(Boolean).map((t) => `${t!.tag} ${t!.name}${t!.size ? ` ${t!.size}` : ''}`)
+      const what = tiles.length ? tiles.join(' + ') : x.tile || 'tile not picked yet'
+      const more = [x.grout ? `grout ${x.grout}` : '', x.height ? `how high: ${x.height}` : '', x.layout ? `laid: ${x.layout}` : ''].filter(Boolean).join(', ')
+      return `${x.name}: ${what}${more ? ` (${more})` : ''}`
+    }).join('; ')).join('\n')
+  }).join('\n')
+}
 function talkPrompt(s: Store, history: Said[], text: string, aboutJob: string, pics = 0, /** (Dec 16) videos among them: a few moments of each */ vids = 0): string {
   const me = meOf(s.role)
   const name = PEOPLE[me]?.name || 'The boss'
@@ -154,6 +190,9 @@ The kinds of new things:
 What's going on now, in the app:
 ${nowFor(s)}
 
+WhatsApp messages to the office's number (the newest first):
+${messagesFor(s)}
+${(() => { const sc = scopeFor(s, text, aboutJob); return sc ? `\nThe scope of the projects named (room: each wall and floor, its tile):\n${sc}\n` : '' })()}
 The conversation so far:
 ${talk || '(it just started. You said hello)'}
 ${about ? `\nThe project being talked about: ${about}.\n` : ''}

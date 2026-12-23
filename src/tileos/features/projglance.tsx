@@ -17,30 +17,14 @@ import { PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
 import { TODAY, isoFromLabel, md } from '@/tileos/lib/today'
 import { tracksFor, lineOf, problemsOf, type LineStep } from './tracks'
 import { bitsOf } from './job/stageline'
-import { newestMedia, Thumb } from './jobstrip'
+import { newestMedia, Thumb, ProjectTile } from './jobstrip'
 import { typeOf, TYPE_COLOR, whenOf } from './projectlist'
 import { installerOf } from './upcoming'
 import { pictureOf } from './progressbill'
 import { directionsTo } from './pin'
 import { IN_FIELD_STAGES } from './steps'
 
-/** a project's tile: its newest photo — or its initials ("GT", or the house number "114") */
-export function initialsOf(name: string): string {
-  const w = name.trim().split(/\s+/).filter(Boolean)
-  if (!w.length) return '·'
-  if (/^\d/.test(w[0])) return w[0].replace(/[^\d]/g, '').slice(0, 4) || w[0].slice(0, 2)
-  return ((w[0][0] || '') + (w[1]?.[0] || '')).toUpperCase()
-}
-export function ProjectTile({ job, size = 40 }: { job: Job; size?: number }) {
-  const m = useStore((s) => newestMedia(s, job.id))
-  const txt = initialsOf(job.name)
-  return (
-    <span className="flex shrink-0 items-center justify-center overflow-hidden rounded-[0.75rem] bg-[#edebe6] font-display font-bold tracking-[-0.02em] text-[#514e48] shadow-[inset_0_0_0_1px_rgba(31,28,22,.05)]"
-      style={{ width: size, height: size, fontSize: Math.round(size * (txt.length > 2 ? 0.3 : 0.36)) }} data-project-tile={m ? 'photo' : 'initials'} aria-hidden>
-      {m ? <Thumb m={m} /> : txt}
-    </span>
-  )
-}
+export { initialsOf, ProjectTile } from './jobstrip'
 
 /** how far a project is, for its bar: getting ready — its steps (a bar in parts); installing — how much is in;
  *  touch-ups — how many are fixed; finished — how much is paid. Its group's color. A short number, no words */
