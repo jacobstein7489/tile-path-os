@@ -57,6 +57,31 @@ export function addLeads(list: Omit<Lead, 'id' | 'log' | 'made' | 'step'>[], msg
     list.forEach((x) => { st.leads.push({ ...x, id: nid(), step: 'reach', made: TODAY, log: [{ date: TODAY, who: me, what: 'Added' }] }) })
   }, msg || (list.length === 1 ? `${list[0].name} is on Leads` : `${list.length} leads added`))
 }
+/** (Dec 23, Jacob's voice note on WhatsApp: "I want to price something… a job in Lakewood… let me know when you can stop
+ *  by" — and nothing happened) someone asking for a price on WhatsApp: on Leads with their number and what they said,
+ *  and a Call back on Today (whose Today: the one going through the messages, the admin). The same number already a
+ *  lead: their new words go on it, and the call back is today */
+export function leadFromMessage(x: { name: string; phone?: string; place?: string; what?: string; words: string }): { lead: string; task: string } | undefined {
+  let out: { lead: string; task: string } | undefined
+  const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
+  S().commit((st) => {
+    if (!st.leads) (st as any).leads = []
+    const me = meOf(st.role)
+    const had = x.phone && ten(x.phone).length === 10 ? st.leads.find((l) => ten(l.phone) === ten(x.phone) && !['won', 'no'].includes(l.step)) : undefined
+    const client = x.phone ? Object.values(st.clients || {}).find((c: any) => ten(c?.phone) === ten(x.phone) || (c?.contacts || []).some((k: any) => ten(k?.phone) === ten(x.phone))) as any : undefined
+    const l: Lead = had || { id: nid(), name: x.name, phone: x.phone, address: x.place || undefined, kind: client ? 'client' : 'new', clientId: client?.id, step: 'reach', owner: me, source: 'WhatsApp', made: TODAY, log: [] }
+    if (!had) st.leads.push(l)
+    if (!l.address && x.place) l.address = x.place
+    l.note = [l.note, x.what ? `${x.what.replace(/\.$/, '')}.` : '', `“${x.words.trim().slice(0, 400)}”`].filter(Boolean).join(' ').slice(0, 900)
+    l.log.push({ date: TODAY, who: me, what: had ? 'Wrote again on WhatsApp' : 'Came in on WhatsApp' })
+    if (l.taskId) closeTasks(st, [l.taskId], 'Followed up')
+    const t = newTask(st, { jobId: '', title: `Call back ${l.name}${x.what ? `: ${x.what.replace(/\.$/, '')}` : ''}`.slice(0, 90), detail: x.words.trim().slice(0, 600), type: 'Pricing', owner: l.owner || me, for: ['owner'], due: 'Today', lead: l.id } as any)
+    l.taskId = t.id
+    l.next = TODAY
+    out = { lead: l.id, task: t.id }
+  }, `${x.name} is on Leads`, { undo: false })
+  return out
+}
 export function answerLead(id: string, key: string) {
   const a = ANSWERS.find((x) => x.key === key)
   if (!a) return
@@ -93,7 +118,7 @@ export function LeadGoal() {
   const goal = s.rules.leadGoal || 0
   const done = reachedThisWeek(s.leads || [])
   return (
-    <button type="button" onClick={() => s.open({ t: 'leadgoal' })} className="flex min-w-0 items-center gap-3 rounded-[0.875rem] border border-line bg-white px-4 py-2.5 text-left transition hover:border-[#caccca]" data-leads-goal={`${done}/${goal}`}>
+    <button type="button" onClick={() => s.open({ t: 'leadgoal' })} className="flex min-w-0 items-center gap-3 rounded-[0.875rem] border border-line bg-white px-4 py-2.5 text-left transition hover:border-[#d1cbc0]" data-leads-goal={`${done}/${goal}`}>
       <span className="shrink-0 text-[0.9375rem] font-semibold text-ink">This week</span>
       {goal ? <>
         <span className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-wash-2" aria-hidden><span className="absolute inset-y-0 left-0 rounded-full bg-ok-600" style={{ width: `${Math.min(100, (done / goal) * 100)}%` }} /></span>
@@ -180,7 +205,7 @@ export function LeadModal({ id, level }: { id: string; level: number }) {
         </div>
         {/* (Dec 23) the cycle: its estimate — where it is, one tap to it; or Start one (the lead follows it from then on) */}
         {l.jobId && s.jobs[l.jobId] ? (
-          <button type="button" onClick={() => s.open({ t: 'job', id: l.jobId! })} className="flex min-h-12 items-center gap-3 rounded-xl border border-line bg-white px-4 py-2 text-left hover:border-[#caccca]" data-lead-job={l.jobId}>
+          <button type="button" onClick={() => s.open({ t: 'job', id: l.jobId! })} className="flex min-h-12 items-center gap-3 rounded-xl border border-line bg-white px-4 py-2 text-left hover:border-[#d1cbc0]" data-lead-job={l.jobId}>
             <FileText className="h-[1.125rem] w-[1.125rem] shrink-0 text-muted" />
             <span className="min-w-0 flex-1"><span className="block truncate text-[0.9375rem] font-medium text-ink">{s.jobs[l.jobId].name}</span><span className="block text-[0.8125rem] text-muted">{STAGE_LABEL[s.jobs[l.jobId].stage] || s.jobs[l.jobId].stage}</span></span>
             <span className="text-[0.875rem] font-semibold text-brand-700">Open</span>
@@ -242,7 +267,7 @@ export function LeadImportModal({ level, clients: asClients }: { level: number; 
   const n = tab === 'list' ? rows.length : picked.length
   return (
     <Modal level={level} size="md" onClose={s.close} title="Bring in leads" footer={<Button className="ml-auto" variant="primary" disabled={!n} onClick={go} data-leads-import-go>{n ? `Add ${n}` : 'Add'}</Button>}>
-      <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-[#e0e2e0] p-1" role="tablist">
+      <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-[#e6e1d7] p-1" role="tablist">
         {(['list', 'clients'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('h-9 rounded-lg text-[0.9375rem] font-semibold', tab === k ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(0,0,0,.08)]' : 'text-ink-2')}>{k === 'list' ? 'A list' : 'Our clients'}</button>)}
       </div>
       {tab === 'list' ? (
@@ -253,8 +278,8 @@ export function LeadImportModal({ level, clients: asClients }: { level: number; 
       ) : (
         <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-line bg-white" data-leads-clients>
           {all.length ? all.map((c) => { const on = picked.includes(c.id); return (
-            <button key={c.id} type="button" onClick={() => setPicked((x) => (on ? x.filter((k) => k !== c.id) : [...x, c.id]))} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left first:border-t-0 hover:bg-[#f3f6f4]" aria-pressed={on}>
-              <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2', on ? 'border-forest-700 bg-forest-700 text-white' : 'border-[#c7cac7]')}>{on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
+            <button key={c.id} type="button" onClick={() => setPicked((x) => (on ? x.filter((k) => k !== c.id) : [...x, c.id]))} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left first:border-t-0 hover:bg-[#f7f5f1]" aria-pressed={on}>
+              <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2', on ? 'border-forest-700 bg-forest-700 text-white' : 'border-[#cfc8bc]')}>{on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
               <span className="min-w-0 flex-1 truncate text-[0.9375rem] text-ink">{c.name}</span>
             </button>) }) : <div className="px-4 py-6 text-center text-[0.9375rem] text-muted">Every client is on Leads already.</div>}
         </div>

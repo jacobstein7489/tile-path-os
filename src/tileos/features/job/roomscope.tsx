@@ -45,7 +45,7 @@ export function RoomScope({ jobId, innerRef }: { jobId: string; innerRef: React.
               const tags = Array.from(new Set(room.surfaces.flatMap((x) => tilesOn(x))))
               return (
                 <section key={room.name} style={{ breakInside: 'avoid' }} data-room-scope-room={room.name}>
-                  <div className="rounded-[0.375rem] px-3 py-[0.4375rem] text-[0.875rem] font-bold" style={{ background: '#eef1ee', color: DOC_GREEN, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
+                  <div className="rounded-[0.375rem] px-3 py-[0.4375rem] text-[0.875rem] font-bold" style={{ background: '#efece6', color: DOC_GREEN, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
                     {room.name}{room.note ? <span className="uppercase"> · {room.note}</span> : null}
                   </div>
                   <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-x-6 px-3 max-sm:grid-cols-1 max-sm:gap-y-3">

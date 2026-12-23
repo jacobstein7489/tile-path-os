@@ -103,7 +103,7 @@ function SheetPhoto({ tile, max }: { tile?: Tile; max: number }) {
   const w = k < 1 ? Math.min(W, Math.round(max / k)) : max
   const h = k < 1 ? Math.round(w * k) : max
   if (!tile || (!tile.photo && !tile.swatch))
-    return <div className="flex items-center justify-center border border-[#c4c9c6] text-[0.6875rem] font-bold uppercase tracking-[0.02em] text-[#777]" style={{ width: W, height: Math.min(max, 170) }} data-no-photo>Photo not provided</div>
+    return <div className="flex items-center justify-center border border-[#cbc7bf] text-[0.6875rem] font-bold uppercase tracking-[0.02em] text-[#777]" style={{ width: W, height: Math.min(max, 170) }} data-no-photo>Photo not provided</div>
   return (
     <div className="flex justify-center" style={{ width: W }}>
       <div className="overflow-hidden" style={{ width: w, height: h }}>

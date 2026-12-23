@@ -117,16 +117,16 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, und
             </div>
           </header>
           {top && <div className="shrink-0" data-page-top>{top}</div>}
-          <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-[#f1f4f2] shadow-sheet" data-split-list-box>
+          <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-[#f6f3ee] shadow-sheet" data-split-list-box>
             {toolbar && <div className={cn('flex min-h-[3.5rem] shrink-0 flex-wrap items-center gap-2 border-b border-line-2 bg-white py-2', PX)} data-split-bar>{toolbar}</div>}
             {/* the list scrolls here: what's pinned in it pins to its top */}
-            <div ref={listRef} className="scroll-soft @container min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4" style={{ '--app-top': '0px', '--ptop': '0px', '--bar': '0px', '--head': '0px', '--list-bg': '#f1f4f2' } as React.CSSProperties} {...listProps} data-split-list>{children}</div>
+            <div ref={listRef} className="scroll-soft @container min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4" style={{ '--app-top': '0px', '--ptop': '0px', '--bar': '0px', '--head': '0px', '--list-bg': '#f6f3ee' } as React.CSSProperties} {...listProps} data-split-list>{children}</div>
           </section>
         </div>
         {/* beside the list: what you opened from it — its edge dragged for its width; nothing open: it steps aside */}
         <aside className={cn('relative min-h-0 min-w-0 flex-col', two ? 'flex' : 'hidden')} data-side>
           <div onPointerDown={drag} onDoubleClick={reset} role="separator" aria-orientation="vertical" aria-label="Drag to make it wider or narrower" title="Drag to make it wider or narrower" className="group absolute -left-[1rem] bottom-0 top-0 z-[3] flex w-[0.875rem] cursor-col-resize items-center justify-center" data-side-drag>
-            <span className="h-12 w-[0.3125rem] rounded-full bg-[#ced1ce] opacity-0 transition-opacity group-hover:opacity-100" />
+            <span className="h-12 w-[0.3125rem] rounded-full bg-[#d6cfc3] opacity-0 transition-opacity group-hover:opacity-100" />
           </div>
           {/* what's open: its own white card — (Dec 8) always the whole height, the same size whatever's in it (no gap
               under it); the box to write a note at its bottom, what's in it scrolls */}
@@ -135,7 +135,7 @@ export function SplitPage({ title, sub, top, toolbar, children, dock, empty, und
               has what's left (too little for it: not shown) */}
           {side && under && <div className="flex min-h-0 flex-1 flex-col [container-type:size] empty:hidden" data-dock-under>{under}</div>}
           {/* nothing open (a wide screen): a quiet word where it opens */}
-          {!side && (empty || <div className="absolute inset-x-0 top-0 flex min-h-[9rem] flex-col items-center justify-center rounded-[1.25rem] border border-dashed border-[#d2d4d2] px-6 text-center" data-dock-empty><span className="text-[0.9375rem] font-medium text-ink-2">Nothing open</span><span className="mt-1 text-[0.875rem] text-muted">Tap anything on the list. It opens here.</span></div>)}
+          {!side && (empty || <div className="absolute inset-x-0 top-0 flex min-h-[9rem] flex-col items-center justify-center rounded-[1.25rem] border border-dashed border-[#d9d3c8] px-6 text-center" data-dock-empty><span className="text-[0.9375rem] font-medium text-ink-2">Nothing open</span><span className="mt-1 text-[0.875rem] text-muted">Tap anything on the list. It opens here.</span></div>)}
         </aside>
       </div>
     </div>
@@ -227,7 +227,7 @@ export function Page({
         {/* the head stays where it is while the list scrolls under it (on a computer): the page's name, its button,
             the bubbles — and the toolbar right under them */}
         {/* on a phone the head is "contents" there: its bubbles scroll away with the list, only the top bar stays */}
-        <div ref={headRef} className="bg-canvas max-md:contents lg:sticky lg:top-[var(--app-top,0px)] lg:z-[16] lg:rounded-t-[1.125rem] lg:bg-white" data-page-head>
+        <div ref={headRef} className="bg-canvas max-md:contents lg:sticky lg:top-[var(--app-top,0px)] lg:z-[16]" data-page-head>
           {/* on a phone the bar on top already says which page this is — so no title here, only the line under it
               (when there is one: Today's "1 overdue" opens what's late) and the page's button */}
           <header className={cn('flex min-h-[3.75rem] items-end justify-between gap-6 pb-4 pt-6 max-lg:min-h-0 max-lg:pt-4 max-md:flex-col max-md:items-start max-md:gap-2.5 max-sm:pb-3 max-sm:pt-3', !actions && !sub && !phoneTitle && 'max-sm:hidden', PAGE_PX)}>
@@ -249,7 +249,7 @@ export function Page({
                  page, as wide as the boxes on top (never a box in a box) */
               <section className="min-w-0 flex-1 overflow-clip max-md:overflow-visible" style={{ '--bar': bar + 'px', '--sheet-bg': 'var(--color-white)' } as React.CSSProperties} data-page-sheet>
                 {(tabs || toolbar || find || sort) && (
-                  <div ref={barRef} className={cn('md:sticky md:top-[var(--app-top,0px)] lg:top-[calc(var(--app-top,0px)+var(--head,0px))] md:z-[15] flex min-h-[3.25rem] items-center gap-2 bg-white pb-3 pt-0.5 max-md:bg-transparent max-sm:has-[[data-bar-phone-empty]]:hidden', PHONE_BAR, top ? 'max-md:pt-0' : 'max-md:pt-3')} data-page-bar>
+                  <div ref={barRef} className={cn('md:sticky md:top-[var(--app-top,0px)] lg:top-[calc(var(--app-top,0px)+var(--head,0px))] md:z-[15] flex min-h-[3.25rem] items-center gap-2 bg-canvas pb-3 pt-0.5 max-md:bg-transparent max-sm:has-[[data-bar-phone-empty]]:hidden', PHONE_BAR, top ? 'max-md:pt-0' : 'max-md:pt-3')} data-page-bar>
                     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2" data-bar-main>
                       {tabs && <ChipTabs value={tab as string} onChange={(k) => onTab?.(k)} items={tabs} />}
                       {toolbar}
@@ -260,7 +260,7 @@ export function Page({
                 )}
                 {/* (Dec 8, 18:30) the list in one white box on the soft ground — the same as Today's boxes (white here and
                     there, not all beige) */}
-                <div className={cn('overflow-clip rounded-[0.875rem] border border-line bg-pure max-md:m-0 [&_[data-band]]:bg-[#f6f9f7] [&_[data-band]:first-child]:border-t-0', flatPhone && 'max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none max-md:[&_[data-part-box]]:mx-0 max-md:[&_[data-group-box]]:mx-0 max-md:[&_[data-day-progress]]:mx-0 max-md:[&_[data-day-progress]]:w-full max-md:[&_[data-section-head]]:px-3.5')} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
+                <div className={cn('overflow-clip rounded-[0.875rem] border border-line bg-pure max-md:m-0 [&_[data-band]]:bg-[#faf8f4] [&_[data-band]:first-child]:border-t-0', flatPhone && 'max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none max-md:[&_[data-part-box]]:mx-0 max-md:[&_[data-group-box]]:mx-0 max-md:[&_[data-day-progress]]:mx-0 max-md:[&_[data-day-progress]]:w-full max-md:[&_[data-section-head]]:px-3.5')} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
               </section>
             )}
             {aside}
@@ -294,7 +294,7 @@ export function useFill<T extends HTMLElement>(pad = 28, from = 1280) {
 /** a white card with an optional bold title */
 export function Card({ title, count, right, sub, children, className, pad = true, id }: { title?: React.ReactNode; count?: number | string; right?: React.ReactNode; sub?: React.ReactNode; children?: React.ReactNode; className?: string; pad?: boolean; id?: string }) {
   return (
-    <section id={id} className={cn('min-w-0 overflow-clip rounded-[1rem] border border-[#e5e7e5] bg-white shadow-card', className)}>
+    <section id={id} className={cn('min-w-0 overflow-clip rounded-[1rem] border border-[#ebe6dd] bg-white shadow-card', className)}>
       {title && (
         <div className={cn('flex items-start justify-between gap-3 pb-3 pt-4', PX)}>
           <div className="min-w-0">
@@ -331,7 +331,7 @@ export function ChipTabs<T extends string>({ value, onChange, items }: { value: 
             onClick={() => onChange(it.key)}
             className={cn(
               'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[0.5625rem] border px-3.5 text-[0.84375rem] font-semibold transition-colors',
-              on ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#caccca] hover:text-ink',
+              on ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#d1cbc0] hover:text-ink',
             )}
           >
             {it.label}
@@ -374,7 +374,7 @@ export function Filter<T extends string>({
           className={cn(
             /* (Dec 23, v19) a light pill: white, a thin joint around it — set, it turns cobalt-soft */
             'inline-flex h-9 max-w-[17.5rem] items-center gap-1.5 rounded-full border px-3.5 text-[0.84375rem] transition-colors [&_svg]:h-4 [&_svg]:w-4 max-md:h-auto max-md:min-h-10 max-md:max-w-full max-md:flex-auto max-md:justify-center max-md:py-1.5 max-md:text-[0.9375rem]',
-            set ? 'border-brand-200 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#c8cbc9] hover:bg-[#f8faf8]',
+            set ? 'border-brand-200 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#cfc9be] hover:bg-[#cdc7bc]',
           )}
           data-filter={label}
           data-filter-set={set ? '' : undefined}
@@ -466,7 +466,7 @@ export function BandCount({ n, green }: { n: number; /** (a group inside a group
  *  or where groups come one after another (Billing): those are the soft band */
 /* (Dec 3) soft: a light sage band, its name in Cobblestone's dark green — still the scope's green, without the dark block
    against the light rows */
-export const BAND_GREEN = 'flex min-h-[2.125rem] items-center gap-2 border-t border-[#d9e2db] bg-[#e6ece7] text-forest-700'
+export const BAND_GREEN = 'flex min-h-[2.125rem] items-center gap-2 border-t border-[#d9e2db] bg-[#eceae5] text-forest-700'
 export const BAND_GREEN_LABEL = 'min-w-0 break-words text-[0.78125rem] font-bold uppercase leading-5 tracking-[0.08em] text-forest-700'
 /** (every band is the one band now — these stay for the lists written with them) */
 export const BAND_STRONG = BAND
@@ -666,7 +666,7 @@ export const BC: Record<BubbleColor, { tint: string; solid: string }> = {
   red: { tint: '#fbecea', solid: '#c03a2d' },
   rose: { tint: '#fbecf1', solid: '#b83a5e' },
   teal: { tint: '#e7f4f2', solid: '#1a8073' },
-  slate: { tint: '#e9ebe9', solid: '#4a5464' },
+  slate: { tint: '#eeeae3', solid: '#4a5464' },
   orange: { tint: '#fcefe6', solid: '#c25a1a' },
   cyan: { tint: '#e6f3f8', solid: '#1a7c9c' },
 }
@@ -675,8 +675,8 @@ export const BC: Record<BubbleColor, { tint: string; solid: string }> = {
  *  over it, and you see at a glance where one group ends and the next starts (New request violet, Estimating blue…).
  *  Pinned while its rows scroll by. Today's groups keep their plain names */
 const BAND_TINT: Record<BubbleColor, string> = {
-  blue: '#f4f7fd', indigo: '#f6f7fd', violet: '#f8f6fd', green: '#f4faf6', amber: '#fdf8f0', red: '#fdf5f4',
-  rose: '#fdf5f8', teal: '#f3f9f8', slate: '#f2f5f3', orange: '#fdf7f2', cyan: '#f2f9fb',
+  blue: '#f4f7fd', indigo: '#f6f7fd', violet: '#f8f6fd', green: '#fbf8f3', amber: '#fdf8f0', red: '#fdf5f4',
+  rose: '#fdf5f8', teal: '#f3f9f8', slate: '#f6f4f1', orange: '#fdf7f2', cyan: '#f2f9fb',
 }
 /** a box's two colors (its soft background, its name's color) — for a box of numbers, not for a band */
 export const bandColorOf = (color: BubbleColor) => ({ bg: BAND_TINT[color], fg: BC[color].solid })
@@ -693,7 +693,7 @@ export function StatusBand({ color, icon, label, count, sticky = true, attrs }: 
 }
 /** a little color, not a lot: each status its own soft color — its icon on a computer, a small dot on a phone, and the
  *  picked one in its own soft shade */
-const QUIET = { tint: '#edf0ee', solid: '#646a74' }
+const QUIET = { tint: '#f1efea', solid: '#646a74' }
 export type Bubble = { key: string; label: string; /** its name on a phone, where they're all on one row ("Waiting") */ short?: string; count: React.ReactNode; sub?: React.ReactNode; subBad?: boolean; icon: React.ReactNode; color: BubbleColor; on?: boolean; onClick?: () => void; gapBefore?: boolean; plainBefore?: boolean }
 /** a phone's panel: up to four in a row (Today's five too); six go three by two; with five or seven the first ("All")
  *  is twice as tall, so the rest fill two even rows — never a row left part empty */
@@ -757,7 +757,7 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
                   ? soft
                     ? 'text-ink'
                     : 'border-transparent bg-[#2650cf] text-white shadow-[0_10px_22px_-14px_#2650cf] max-sm:shadow-none'
-                  : 'bg-white enabled:hover:bg-[#f8faf8]',
+                  : 'bg-white enabled:hover:bg-[#cdc7bc]',
               )}
               /* the picked one on a list page: its own soft color */
               /* the picked one: its soft color, a line of its color along its bottom */
@@ -818,7 +818,7 @@ export function FlowStrip({ groups }: { groups: { label: string; color: string; 
                       st.on ? 'border-brand-600 bg-brand-50 shadow-[0_0_0_0.1875rem_rgba(38,80,207,.12)]' : 'border-line bg-white enabled:hover:-translate-y-px enabled:hover:border-brand-300 enabled:hover:shadow-lift',
                     )}
                   >
-                    <span className={cn('display-num text-[1.375rem] font-semibold leading-7', st.count ? (st.tone === 'bad' ? 'text-bad-600' : st.on ? 'text-brand-700' : 'text-ink') : 'text-[#d2d5d2]')}>{st.count || '–'}</span>
+                    <span className={cn('display-num text-[1.375rem] font-semibold leading-7', st.count ? (st.tone === 'bad' ? 'text-bad-600' : st.on ? 'text-brand-700' : 'text-ink') : 'text-[#d9d3c9]')}>{st.count || '–'}</span>
                     <span className={cn('truncate text-[0.78125rem] font-semibold', st.on ? 'text-brand-700' : 'text-muted')}>{st.label}</span>
                     {st.sub && <span className="truncate text-[0.71875rem] text-faint">{st.sub}</span>}
                   </button>
@@ -965,8 +965,8 @@ export function Path({ steps, className, at, label, compact }: { steps: { key: s
         const on = at === st.key
         return (
           <li key={st.key} className="flex min-w-0 flex-1 items-center">
-            <button onClick={st.onClick} disabled={!st.onClick} aria-label={st.aria} aria-current={on ? 'step' : undefined} className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left disabled:cursor-default', on ? 'bg-wash ring-1 ring-[#e3e5e3]' : st.onClick && 'hover:bg-wash/70')}>
-              <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.75rem] font-bold', st.state === 'done' && 'bg-ok-500 text-white', st.state === 'current' && 'bg-white text-brand-600 ring-[0.1875rem] ring-brand-600', st.state === 'blocked' && 'bg-bad-500 text-white', st.state === 'future' && 'bg-white text-faint ring-2 ring-[#dfe1df]')}>
+            <button onClick={st.onClick} disabled={!st.onClick} aria-label={st.aria} aria-current={on ? 'step' : undefined} className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left disabled:cursor-default', on ? 'bg-wash ring-1 ring-[#e9e4db]' : st.onClick && 'hover:bg-wash/70')}>
+              <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.75rem] font-bold', st.state === 'done' && 'bg-ok-500 text-white', st.state === 'current' && 'bg-white text-brand-600 ring-[0.1875rem] ring-brand-600', st.state === 'blocked' && 'bg-bad-500 text-white', st.state === 'future' && 'bg-white text-faint ring-2 ring-[#e5e0d7]')}>
                 {st.state === 'done' ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : st.state === 'current' ? <span className="h-2 w-2 rounded-full bg-brand-600" /> : st.state === 'blocked' ? '!' : n}
               </span>
               <span className="min-w-0 leading-tight">
@@ -1003,7 +1003,7 @@ export function Path({ steps, className, at, label, compact }: { steps: { key: s
                   st.state === 'done' && 'bg-ok-500 text-white shadow-[0_0.125rem_0.375rem_-0.0625rem_rgba(18,183,106,.45)]',
                   st.state === 'current' && 'bg-white text-brand-600 ring-[0.1875rem] ring-brand-600 shadow-[0_0_0_0.3125rem_rgba(38,80,207,.12)]',
                   st.state === 'blocked' && 'bg-bad-500 text-white shadow-[0_0.125rem_0.375rem_-0.0625rem_rgba(240,68,56,.45)]',
-                  st.state === 'future' && 'bg-white text-faint ring-2 ring-[#dfe1df]',
+                  st.state === 'future' && 'bg-white text-faint ring-2 ring-[#e5e0d7]',
                   st.onClick && 'group-hover:scale-105',
                 )}
               >
@@ -1036,7 +1036,7 @@ export type CircleStep = { key: string; label: string; sub?: string; state: Circ
   link?: number }
 export type CircleGroup = { key: string; label?: string; sub?: string; subTone?: 'bad'; onLabel?: () => void; steps: CircleStep[] }
 /* blue is "your turn" (and where the project is) — someone else's open step is a dark ring: to do */
-const C_ARC: Record<CircleState, string> = { done: '#2c8a5b', now: '#2650cf', wait: '#d98c0b', bad: '#d7342a', later: '#c7cac7', todo: '#3f4654' }
+const C_ARC: Record<CircleState, string> = { done: '#2c8a5b', now: '#2650cf', wait: '#d98c0b', bad: '#d7342a', later: '#cfc8bc', todo: '#3f4654' }
 const C_SUB: Record<CircleState, string> = { done: 'text-muted', now: 'text-brand-700', wait: 'text-warn-700', bad: 'font-semibold text-bad-600', later: 'text-faint', todo: 'text-ink-2' }
 
 /** the line between two circles: green as far as the work has got, gray after it. Between steps that are simply done
@@ -1065,15 +1065,15 @@ const linkAfter = (steps: CircleStep[], i: number) => {
 /** one circle, always whole: green and full with a check when done, red with ! for a problem, else a full ring in the
  *  step's color — blue your turn, dark someone else's, amber waiting on someone outside, light gray not yet. Never a
  *  part of a ring (it reads as a circle cut off); how far a part has got is said in words beside it. */
-const C_RING: Record<CircleState, string> = { done: '#2c8a5b', now: '#2650cf', wait: '#d98c0b', bad: '#d7342a', later: '#d2d5d2', todo: '#3f4654' }
+const C_RING: Record<CircleState, string> = { done: '#2c8a5b', now: '#2650cf', wait: '#d98c0b', bad: '#d7342a', later: '#d9d3c9', todo: '#3f4654' }
 export function Circle({ st, size = 36, on, solid }: { st: CircleStep; size?: number; on?: boolean; /** "where it's up to": filled blue, breathing */ solid?: boolean }) {
   const w = size >= 34 ? 3 : 2.5
   const r = (size - w) / 2
   if (st.lock) {
     return (
       <span className="relative inline-flex shrink-0 items-center justify-center rounded-full" style={{ width: size, height: size }} data-lock>
-        <svg width={size} height={size} aria-hidden><circle cx={size / 2} cy={size / 2} r={r} fill="#f6f9f7" stroke="#b3b7b4" strokeWidth={1.6} strokeDasharray="3.2 3" /></svg>
-        <Lock className="absolute h-3.5 w-3.5 text-[#828683]" strokeWidth={2.4} />
+        <svg width={size} height={size} aria-hidden><circle cx={size / 2} cy={size / 2} r={r} fill="#faf8f4" stroke="#bdb5a8" strokeWidth={1.6} strokeDasharray="3.2 3" /></svg>
+        <Lock className="absolute h-3.5 w-3.5 text-[#8b8478]" strokeWidth={2.4} />
       </span>
     )
   }
@@ -1117,7 +1117,7 @@ export function Circles({ groups, at, onPick, layout = 'below', size, label, cla
                 <span className="min-w-0 leading-tight max-sm:hidden">
                   <span className={cn('block truncate text-[0.8125rem] font-semibold', here ? 'text-[0.875rem] font-bold text-brand-700' : on && onPick ? 'text-brand-700' : st.state === 'later' ? 'text-muted' : 'text-ink')}>{st.label}</span>
                   {(st.sub || here || st.who) && (
-                    <span className={cn('flex max-w-[12rem] items-center gap-1 text-[0.71875rem]', here ? 'font-semibold text-brand-700' : st.lock ? 'text-[#828683]' : C_SUB[st.state])} data-who={st.who}>
+                    <span className={cn('flex max-w-[12rem] items-center gap-1 text-[0.71875rem]', here ? 'font-semibold text-brand-700' : st.lock ? 'text-[#8b8478]' : C_SUB[st.state])} data-who={st.who}>
                       {st.who && <Avatar who={st.who} size={16} />}
                       <span className="truncate">{here ? ['Now', st.sub].filter(Boolean).join(' · ') : st.sub}</span>
                     </span>

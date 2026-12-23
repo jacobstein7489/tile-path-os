@@ -28,6 +28,7 @@ import { listDockProps, setDockHost, touchedList } from '@/tileos/lib/dock'
 import { dayLongFull } from '@/tileos/lib/today'
 import { UpdateCard } from './job/update'
 import { ProgBar, PROG_WORD, ROOM_BAND, ROOM_GRAY, ROOM_NAME, BAR_BTN } from './job/kit'
+import { waChats, WaThread, WaFace, waWords, readChat, unreadChat, archiveChat, type WaChat } from './wachat'
 import { Avatar as Face0 } from '@/tileos/components/ui/core'
 import markUrl from '@/tileos/assets/mark.svg'
 
@@ -264,7 +265,7 @@ export function markUnread(key: string, jobId?: string) {
 const FACE = 40
 function Face({ jobId, name, size = FACE }: { jobId?: string; name?: string; size?: number }) {
   if (jobId && name) return <ProjectFace id={jobId} name={name} size={size} />
-  return <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#e7ece8]" style={{ width: size, height: size }} aria-hidden data-face="company"><img src={markUrl} alt="" style={{ width: size * 0.5, height: size * 0.5, objectFit: 'contain' }} /></span>
+  return <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#edeae5]" style={{ width: size, height: size }} aria-hidden data-face="company"><img src={markUrl} alt="" style={{ width: size * 0.5, height: size * 0.5, objectFit: 'contain' }} /></span>
 }
 /** who it's from: one of ours — their circle; from no one of ours (a delivery, the crews, a reminder): the project's
  *  face, or the company's mark — never a little picture of a truck or a bell (Dec 3) */
@@ -395,7 +396,9 @@ export function InboxPage() {
      update by its words or its project. It looks in what's archived too */
   const words = q.trim().toLowerCase()
   const all = conversations(s, !!words)
-  const updates = words ? noticesFor(s, me) : updatesFor(s)
+  /* (Dec 23) WhatsApp: one chat per phone number (not a line for each message) */
+  const updates = (words ? noticesFor(s, me) : updatesFor(s)).filter((n) => !n.wa)
+  const chats = waChats(s, !!words).filter((c) => !words || `${c.name} ${c.phone} ${c.items.map(waWords).join(' ')}`.toLowerCase().includes(words))
   const hit = (c: Convo) => {
     if (!words) return { ok: true }
     if (`${c.name} ${c.sub || ''}`.toLowerCase().includes(words)) return { ok: true }
@@ -403,10 +406,11 @@ export function InboxPage() {
     return m ? { ok: true, said: `${m.who === me ? 'You' : PEOPLE[m.who]?.short || ''}: ${m.text}` } : { ok: false }
   }
   const updHit = (n: Notice) => !words || `${n.text} ${n.jobId ? s.jobs[n.jobId]?.name || '' : ''}`.toLowerCase().includes(words)
-  type Row = { k: 'c'; key: string; c: Convo; t: number } | { k: 'u'; key: string; n: Notice; t: number }
+  type Row = { k: 'c'; key: string; c: Convo; t: number } | { k: 'u'; key: string; n: Notice; t: number } | { k: 'w'; key: string; w: WaChat; t: number }
   const rows: Row[] = [
     ...all.map((c) => ({ c, h: hit(c) })).filter((x) => x.h.ok).map((x): Row => ({ k: 'c', key: 'c' + x.c.key, c: x.h.said ? { ...x.c, preview: x.h.said } : x.c, t: x.c.rank })),
     ...updates.map((n, k): Row => ({ k: 'u', key: 'u' + n.id, n, t: noticeTime(n, k) })).filter((r) => r.k === 'u' && updHit(r.n)),
+    ...chats.map((c): Row => ({ k: 'w', key: 'w' + c.key, w: c, t: c.t })),
   ].sort((a, b) => b.t - a.t)
   const rowsRef = React.useRef(rows)
   rowsRef.current = rows
@@ -418,7 +422,11 @@ export function InboxPage() {
   const pickedUpd = open?.startsWith('u') ? open.slice(1) : null
   const cur = picked ? conversations(s, true).find((c) => c.key === picked) || fresh(picked) : null
   const upd = pickedUpd ? s.notices.find((n) => n.id === pickedUpd) : undefined
-  const side = !!upd || !!cur
+  const pickedWa = open?.startsWith('w') ? open.slice(1) : null
+  const wa = pickedWa ? waChats(s, true).find((c) => c.key === pickedWa) : undefined
+  /* a new message in the chat that's open: read */
+  React.useEffect(() => { if (wa && wa.unread) readChat(wa) }, [wa?.key, wa?.unread]) // eslint-disable-line react-hooks/exhaustive-deps
+  const side = !!upd || !!cur || !!wa
   const startable = Object.values(s.jobs).filter((j) => (j.stage as string) !== 'lost').sort((a, b) => a.name.localeCompare(b.name))
   /* where you left off, taken before it's marked read — the "New" line goes there */
   const [from, setFrom] = React.useState<Record<string, { n: number }>>({})
@@ -441,7 +449,12 @@ export function InboxPage() {
     if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any)
     setOpen('u' + n.id)
   }
-  const unreadN = all.filter((c) => !c.away).reduce((n, c) => n + c.unread, 0) + updatesFor(s).filter((n) => n.unread).length
+  const openWa = (c: WaChat) => {
+    if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any)
+    setOpen('w' + c.key)
+    readChat(c)
+  }
+  const unreadN = all.filter((c) => !c.away).reduce((n, c) => n + c.unread, 0) + updatesFor(s).filter((n) => n.unread && !n.wa).length + waChats(s).reduce((n, c) => n + c.unread, 0)
   const readAll = () => { readUpdate(); all.filter((c) => c.unread).forEach((c) => markRead(c.key, c.jobId)) }
   /* archived: it goes — on a computer the next one opens (going through the inbox one by one); a phone goes back to
      the list */
@@ -449,13 +462,14 @@ export function InboxPage() {
     const i = rows.findIndex((x) => x.key === r.key)
     const next = rows[i + 1] || rows[i - 1]
     if (r.k === 'c') putAway(r.c.key, r.c.jobId, true)
+    else if (r.k === 'w') archiveChat(r.w, true)
     else archiveUpdate(r.n.id, true)
     if (open === r.key) {
       const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
-      if (wide && next && next.key !== r.key) { touchedList(); if (next.k === 'c') openConvo(next.c); else openUpd(next.n) } else { setOpen(null); if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any) }
+      if (wide && next && next.key !== r.key) { touchedList(); if (next.k === 'c') openConvo(next.c); else if (next.k === 'w') openWa(next.w); else openUpd(next.n) } else { setOpen(null); if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any) }
     }
   }
-  const archivedTag = (r: Row) => (r.k === 'c' ? r.c.away : updAway(s, r.n.id, me)) ? 'Archived' : undefined
+  const archivedTag = (r: Row) => (r.k === 'c' ? r.c.away : r.k === 'w' ? r.w.away : updAway(s, r.n.id, me)) ? 'Archived' : undefined
   /* (Dec 7) Archive pressed on the to-do opened beside the list: it goes, the next one opens */
   const archiveRef = React.useRef(archive)
   archiveRef.current = archive
@@ -481,6 +495,19 @@ export function InboxPage() {
             c.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => markRead(c.key, c.jobId) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => markUnread(c.key, c.jobId) },
             c.away ? null : { icon: <Archive className="h-4 w-4" />, label: 'Archive', onSelect: () => archive(r) },
             c.jobId ? { icon: <Building2 className="h-4 w-4" />, label: 'Open the project', onSelect: () => s.open({ t: 'job', id: c.jobId! }) } : null,
+          ]} />
+      )
+    }
+    if (r.k === 'w') {
+      /* (Dec 23) a WhatsApp chat: who, and the last thing said (ours: You:) */
+      const c = r.w
+      const lastWords = `${c.last.wa?.echo ? 'You: ' : ''}${waWords(c.last)}`
+      return (
+        <Line face={<WaFace c={c} size={FACE} />} a={c.name} b={lastWords} c="" tag={archivedTag(r)} when={whenOf(c.last)} unread={c.unread > 0} count={c.unread} on={open === r.key}
+          onOpen={() => openWa(c)} onArchive={c.away ? undefined : () => archive(r)} mark={{ 'data-wa-chat': c.key }}
+          items={[
+            c.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => readChat(c) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => unreadChat(c) },
+            c.away ? null : { icon: <Archive className="h-4 w-4" />, label: 'Archive', onSelect: () => archive(r) },
           ]} />
       )
     }
@@ -552,7 +579,9 @@ export function InboxPage() {
         {/* the conversation — or the update picked; (Dec 7) a to-do it's about: the to-do itself, docked here */}
         <div className={cn('relative flex min-h-0 min-w-0 flex-col', !side && 'max-lg:hidden')}>
           <div ref={dockRef} className={cn('absolute inset-0 z-[2] flex min-h-0 flex-col bg-white', !openTask && 'hidden')} data-dock="inbox" />
-          {openTask ? null : upd ? (
+          {openTask ? null : wa ? (
+            <WaThread c={wa} onBack={() => setOpen(null)} onArchive={openRow && !archivedTag(openRow) ? () => archive(openRow) : undefined} />
+          ) : upd ? (
             <UpdateView n={upd} onBack={() => setOpen(null)} onArchive={openRow && !archivedTag(openRow) ? () => archive(openRow) : undefined} />
           ) : cur ? (
             <>

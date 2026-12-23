@@ -141,7 +141,7 @@ export function TodoLine({ t, last }: { t: Task; last: boolean }) {
     <div className={WIN_LIST_GRID}>
       {/* its tick — a bigger spot to tap than it looks */}
       <button type="button" onClick={() => (isDone ? untick(t.id) : tick(t.id, last))} aria-label={isDone ? `Not done · ${t.title}` : `Done · ${t.title}`} title={isDone ? 'Ticked by mistake? Tap: not done' : undefined}
-        className={cn(WIN_TICK, isDone ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#c8cac8] hover:border-brand-500 hover:bg-brand-50')} data-todos-tick>
+        className={cn(WIN_TICK, isDone ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#cfc9be] hover:border-brand-500 hover:bg-brand-50')} data-todos-tick>
         {isDone && <Check className="h-3 w-3" strokeWidth={3} />}
       </button>
       {/* its words, whole — tap them to change them right here */}

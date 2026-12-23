@@ -24,14 +24,21 @@ export function whoByPhone(s: ReturnType<typeof S>, phone?: string, said?: strin
   }
   return { name: said?.trim() || shown(phone) }
 }
-const pending = (n: Notice) => !!n.wa && !n.wa.done && !n.wa.echo
+/** (Dec 23) taken by another screen: this one leaves it alone (that one writes what it made) */
+const others = new Set<string>()
+const pending = (n: Notice) => !!n.wa && !n.wa.done && !n.wa.echo && !others.has(n.id)
 let busy = false
 async function goThrough() {
   if (busy || !REAL.cloud || !REAL.admin || !S().notices.some(pending)) return
   busy = true
   try {
     for (const n of S().notices.filter(pending).slice(0, 6)) {
-      /* taken first: another of the admin's devices never does it again */
+      /* (Dec 23, Jacob's test: one message, the same to-do three times — three screens open) taken on the server first:
+         only one screen gets it; the others leave it to that one */
+      const mine = REAL.waClaim ? await REAL.waClaim(n.id).catch(() => null) : true
+      /* (the server not reached: tried again the next time) */
+      if (mine === null) continue
+      if (!mine) { others.add(n.id); continue }
       S().commit((s) => { const x = s.notices.find((y) => y.id === n.id); if (x?.wa) x.wa.done = true }, undefined, { undo: false })
       const wa = n.wa!
       const who = whoByPhone(S(), wa.from, wa.name)
@@ -45,7 +52,7 @@ async function goThrough() {
         if (r.audio && REAL.waHear) { const t = (await REAL.waHear(r.audio, r.type).catch(() => '')).trim(); if (t) words = words ? `${words} ${t}` : t }
       }
       let made: { t: 'task' | 'punch'; id: string; jobId: string }[] = []
-      if (words) { try { const { captureAuto } = await import('./capture'); made = await captureAuto(words, who.name) } catch { /* left as a message to read */ } }
+      if (words) { try { const { captureAuto } = await import('./capture'); made = await captureAuto(words, who.name, { phone: shown(wa.from), known: !!who.key }) } catch { /* left as a message to read */ } }
       S().commit((s) => {
         const x = s.notices.find((y) => y.id === n.id)
         if (!x || !x.wa) return

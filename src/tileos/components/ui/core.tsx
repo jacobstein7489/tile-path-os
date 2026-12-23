@@ -24,7 +24,7 @@ const BTN_V: Record<BtnVariant, string> = {
   danger: 'bg-white text-bad-600 border border-bad-100 hover:bg-bad-50',
   success: 'bg-ok-600 text-white shadow-btn hover:bg-ok-700',
   soft: 'bg-brand-50 text-brand-700 hover:bg-brand-100',
-  outline: 'bg-white text-ink border border-[#d2d5d2] shadow-xs hover:border-brand-300 hover:text-brand-700 disabled:text-faint disabled:border-line',
+  outline: 'bg-white text-ink border border-[#d9d3c9] shadow-xs hover:border-brand-300 hover:text-brand-700 disabled:text-faint disabled:border-line',
   link: 'text-brand-600 hover:text-brand-700 px-0 h-auto',
 }
 /* on a phone every button is bigger — easy to hit with a thumb, on the go */
@@ -156,7 +156,7 @@ export function PersonLine({ who, sub, size = 32 }: { who: PersonKey; sub?: Reac
 /* ---------------- Card ---------------- */
 export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('rounded-[1rem] border border-[#e5e7e5] bg-white shadow-card', className)} {...rest}>
+    <div className={cn('rounded-[1rem] border border-[#ebe6dd] bg-white shadow-card', className)} {...rest}>
       {children}
     </div>
   )
@@ -294,7 +294,7 @@ export function Segmented<T extends string>({ value, onChange, items, className 
 /* ---------------- Search field ---------------- */
 export function SearchField({ value, onChange, placeholder, className, autoFocus }: { value: string; onChange: (v: string) => void; placeholder: string; className?: string; autoFocus?: boolean }) {
   return (
-    <label className={cn('relative flex h-9 items-center rounded-[0.5625rem] border border-[#d2d5d2] bg-white transition focus-within:border-brand-300 focus-within:ring-[0.1875rem] focus-within:ring-brand-100', className)}>
+    <label className={cn('relative flex h-9 items-center rounded-[0.5625rem] border border-[#d9d3c9] bg-white transition focus-within:border-brand-300 focus-within:ring-[0.1875rem] focus-within:ring-brand-100', className)}>
       <Search className="pointer-events-none absolute left-3 h-4 w-4 text-faint" />
       <input
         autoFocus={autoFocus}
@@ -321,7 +321,7 @@ export function Chip({ on, onClick, children, className, tone, icon, ...rest }: 
       onClick={onClick}
       className={cn(
         'inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-[0.5rem] border px-2.5 text-[0.84375rem] font-medium transition max-md:h-10 max-md:px-3',
-        on ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#caccca] hover:bg-wash',
+        on ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#d1cbc0] hover:bg-wash',
         tone && !on && TONE[tone].text,
         className,
       )}
@@ -431,7 +431,7 @@ export function KpiTile({ icon, tone, label, value, sub, onClick, valueTone }: {
   return (
     <button
       onClick={onClick}
-      className="group relative flex w-full items-start gap-4 rounded-[0.875rem] border border-line bg-white p-5 text-left transition hover:border-[#caccca] max-sm:gap-3 max-sm:p-4"
+      className="group relative flex w-full items-start gap-4 rounded-[0.875rem] border border-line bg-white p-5 text-left transition hover:border-[#d1cbc0] max-sm:gap-3 max-sm:p-4"
     >
       <span className="min-w-0 flex-1">
         <span className="block text-[0.875rem] font-medium text-ink-2 max-sm:text-[0.8125rem]">{label}</span>

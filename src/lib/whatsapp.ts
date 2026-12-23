@@ -50,3 +50,18 @@ export const waMedia = createServerFn({ method: "POST" })
     const audio = got.type.startsWith("audio/") && got.bytes.length < 8_000_000 ? Buffer.from(got.bytes).toString("base64") : undefined;
     return { ok: true, path, type: got.type, audio };
   });
+
+/** (Dec 23, Jacob's test: one message, three "Bring to 4 Blinky: thinset" — three screens open, each read it) the one
+ *  screen that reads a new message: it takes it here first, and only one gets it */
+export const waClaim = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { notice: string }) => {
+    const notice = String(d?.notice || "");
+    if (!/^wa\.[\w.-]{1,90}$/.test(notice)) throw new Error("Bad message");
+    return { notice };
+  })
+  .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
+    if (!(await roles(context)).includes("admin")) return { ok: false };
+    const { claimNotice } = await import("./whatsapp.server");
+    return { ok: await claimNotice(data.notice).catch(() => false) };
+  });

@@ -16,7 +16,7 @@ import { installerOf } from './upcoming'
 import { fieldPeople } from './steps-ui'
 
 /** a small rounded picker — the same as on a new task */
-const CHIP = 'h-8 w-auto max-w-[16.25rem] gap-1.5 rounded-full border-[#d2d5d2] pl-2.5 pr-2.5 text-[0.8125rem] font-medium text-ink-2 [&>span:nth-child(2)]:flex-initial'
+const CHIP = 'h-8 w-auto max-w-[16.25rem] gap-1.5 rounded-full border-[#d9d3c9] pl-2.5 pr-2.5 text-[0.8125rem] font-medium text-ink-2 [&>span:nth-child(2)]:flex-initial'
 /** "Master bath — caulk the tub" → where + what; plain lines go to "To place" */
 /* a room's words: "Master bath. Caulk the tub" is the master bath's (a sentence that starts some other way isn't) */
 const ROOMISH = /\b(bath|bathroom|kitchen|lobby|foyer|laundry|mudroom|powder|hall|hallway|closet|shower|entry|entrance|basement|stairs?|bedroom|master|guest|pantry|dining|living|office|garage|porch|balcony|terrace|corridor|vestibule|elevator|bath\s*\d+)\b/i
@@ -232,8 +232,8 @@ export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; 
           checks them: the project's site manager — changed in the list itself, if ever) */}
       {/* joining the project's list: its person and day are the list's — nothing to pick */}
       {!list && <FormDetails>
-        <SearchSelect label="Who does them" value={who} onChange={(k) => setWho(k as PersonKey | 'none')} options={[{ key: 'none', label: 'Not decided yet', hint: 'On your Today to pick', lead: <span className="inline-flex h-[1.375rem] w-[1.375rem] rounded-full border border-dashed border-[#b4b8b5]" /> }, ...CREWS.filter((c) => !isOff(s, 'crew', c)).sort((a, b) => Number(b === crew0) - Number(a === crew0)).map((c) => ({ key: c, label: PEOPLE[c].name, hint: c === crew0 ? 'The installer on this project' : 'Installer', lead: <Avatar who={c} size={22} /> })), ...checkers.map((p) => ({ key: p, label: PEOPLE[p].name, hint: PEOPLE[p].roleLabel, lead: <Avatar who={p} size={22} /> }))]} width={280}
-          trigger={<button type="button" aria-label="Who does them" className={PILL} data-punch-who>{who === 'none' ? <><span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 rounded-full border border-dashed border-[#b4b8b5]" /><span>Who does them</span></> : <><Avatar who={who} size={22} /><span className="sr-only">{PEOPLE[who]?.name}</span></>}</button>} />
+        <SearchSelect label="Who does them" value={who} onChange={(k) => setWho(k as PersonKey | 'none')} options={[{ key: 'none', label: 'Not decided yet', hint: 'On your Today to pick', lead: <span className="inline-flex h-[1.375rem] w-[1.375rem] rounded-full border border-dashed border-[#bdb6aa]" /> }, ...CREWS.filter((c) => !isOff(s, 'crew', c)).sort((a, b) => Number(b === crew0) - Number(a === crew0)).map((c) => ({ key: c, label: PEOPLE[c].name, hint: c === crew0 ? 'The installer on this project' : 'Installer', lead: <Avatar who={c} size={22} /> })), ...checkers.map((p) => ({ key: p, label: PEOPLE[p].name, hint: PEOPLE[p].roleLabel, lead: <Avatar who={p} size={22} /> }))]} width={280}
+          trigger={<button type="button" aria-label="Who does them" className={PILL} data-punch-who>{who === 'none' ? <><span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 rounded-full border border-dashed border-[#bdb6aa]" /><span>Who does them</span></> : <><Avatar who={who} size={22} /><span className="sr-only">{PEOPLE[who]?.name}</span></>}</button>} />
         <SearchSelect label="Done by" value={due} onChange={setDue} options={['Today', 'Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon', 'In 2 weeks'].map((d) => ({ key: d, label: `By ${d === 'Today' || d === 'Tomorrow' ? d.toLowerCase() : d}` }))} search={false} width={220}
           trigger={<button type="button" aria-label="Done by" className={PILL} data-punch-due><CalendarDays /><span>By {due === 'Today' || due === 'Tomorrow' ? due.toLowerCase() : due}</span></button>} />
       </FormDetails>}

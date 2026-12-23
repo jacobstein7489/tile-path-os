@@ -38,7 +38,7 @@ function Tile({ p, onClick }: { p: Pic; onClick: () => void }) {
   const src = useFileSrc(p.rec)
   const url = p.rec ? src : p.m?.url
   return (
-    <button type="button" onClick={onClick} className="group relative block aspect-square w-full overflow-hidden rounded-[0.75rem] bg-[#dee0de] text-left outline-none transition focus-visible:ring-2 focus-visible:ring-brand-500" aria-label={[p.room, p.from, p.kind === 'video' ? 'video' : 'photo'].filter(Boolean).join(' · ')} data-pic={p.kind} data-pic-room={p.room || ''}>
+    <button type="button" onClick={onClick} className="group relative block aspect-square w-full overflow-hidden rounded-[0.75rem] bg-[#e4dfd6] text-left outline-none transition focus-visible:ring-2 focus-visible:ring-brand-500" aria-label={[p.room, p.from, p.kind === 'video' ? 'video' : 'photo'].filter(Boolean).join(' · ')} data-pic={p.kind} data-pic-room={p.room || ''}>
       {url
         ? p.kind === 'video'
           ? <video src={url.startsWith('data:') ? url : `${url}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
@@ -126,7 +126,7 @@ export function PhotosTab({ job }: { job: Job }) {
         </section>
       ))}
       {!all.length && (
-        <button type="button" onClick={() => ref.current?.click()} className="flex flex-col items-center justify-center gap-2 rounded-[1rem] border-[1.5px] border-dashed border-[#d0d3d0] bg-[#f6f9f7] px-6 py-12 text-center transition-colors hover:border-brand-300" data-photos-empty>
+        <button type="button" onClick={() => ref.current?.click()} className="flex flex-col items-center justify-center gap-2 rounded-[1rem] border-[1.5px] border-dashed border-[#d8d1c5] bg-[#faf8f4] px-6 py-12 text-center transition-colors hover:border-brand-300" data-photos-empty>
           <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-pure text-brand-600 shadow-[0_1px_2px_rgba(0,0,0,.07)]"><Images className="h-[1.375rem] w-[1.375rem]" /></span>
           <span className="text-[0.9375rem] font-semibold text-ink">Add the first ones</span>
           <span className="max-w-[26rem] text-[0.8125rem] text-muted">On a phone: the camera or its photos. On a computer: pick them, or drop them here.</span>

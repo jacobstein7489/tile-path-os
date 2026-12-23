@@ -75,6 +75,18 @@ export async function takeWhatsApp(request: Request): Promise<Response> {
   return Response.json({ ok: true, kept: true });
 }
 
+/** (Dec 23) a new message taken by one screen: kept as taken, only if nobody took it (or went through it) first — the
+ *  row is changed only if it's still the way it was read, so two screens at once: one gets it */
+export async function claimNotice(id: string): Promise<boolean> {
+  const { data: row } = await db().from("tileos_records").select("data, updated_at").eq("collection", "notices").eq("id", id).maybeSingle();
+  const wa = (row as any)?.data?.wa;
+  if (!row || !wa || wa.done || wa.claimed) return false;
+  const now = new Date().toISOString();
+  const { data: upd, error } = await db().from("tileos_records").update({ data: { ...(row as any).data, wa: { ...wa, claimed: now } }, updated_at: now })
+    .eq("collection", "notices").eq("id", id).eq("updated_at", (row as any).updated_at).select("id");
+  return !error && !!upd?.length;
+}
+
 /** a message's photo, video or voice note, fetched from Telnyx with the company's key and kept in its files */
 export async function fetchMedia(phone: string, m: { id?: string; url?: string; type?: string }): Promise<{ bytes: Uint8Array; type: string } | null> {
   const key = process.env["TELNYX_API_KEY"];

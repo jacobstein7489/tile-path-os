@@ -69,6 +69,8 @@ export const REAL: {
   /** (Dec 22) WhatsApp in: a message's photo, video or voice note fetched and kept; a voice note in words; the webhook address */
   waMedia?: (a: { notice: string; phone: string; n: number; id?: string; url?: string; type?: string }) => Promise<{ ok: true; path: string; type: string; audio?: string } | { ok: false; why: string }>
   waHear?: (audio: string, type: string) => Promise<string>
+  /** (Dec 23) a new WhatsApp message taken by this screen — false: another one has it */
+  waClaim?: (notice: string) => Promise<boolean>
   waSetup?: () => Promise<{ ok: true; url: string; key: boolean; signed: boolean } | { ok: false; why: string }>
   /** (Dec 23) the Telnyx side done by Tile OS: the profile with its address, every WhatsApp number linked to it */
   waConnect?: () => Promise<{ ok: true; numbers: { phone: string; name?: string; state: string; linked: boolean }[]; profile: string } | { ok: false; why: string }>

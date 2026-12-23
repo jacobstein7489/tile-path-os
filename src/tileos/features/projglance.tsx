@@ -35,7 +35,7 @@ export function ProjectTile({ job, size = 40 }: { job: Job; size?: number }) {
   const m = useStore((s) => newestMedia(s, job.id))
   const txt = initialsOf(job.name)
   return (
-    <span className="flex shrink-0 items-center justify-center overflow-hidden rounded-[0.75rem] bg-[#e9ece9] font-display font-bold tracking-[-0.02em] text-[#4a504c] shadow-[inset_0_0_0_1px_rgba(20,30,24,.05)]"
+    <span className="flex shrink-0 items-center justify-center overflow-hidden rounded-[0.75rem] bg-[#edebe6] font-display font-bold tracking-[-0.02em] text-[#514e48] shadow-[inset_0_0_0_1px_rgba(31,28,22,.05)]"
       style={{ width: size, height: size, fontSize: Math.round(size * (txt.length > 2 ? 0.3 : 0.36)) }} data-project-tile={m ? 'photo' : 'initials'} aria-hidden>
       {m ? <Thumb m={m} /> : txt}
     </span>
@@ -68,10 +68,10 @@ export function ProgBar({ p, className }: { p: Prog; className?: string }) {
     <span className={cn('flex min-w-0 items-center gap-2.5', className)} data-prog={p.pct}>
       {p.parts ? (
         <span className="flex h-1.5 min-w-0 flex-1 gap-[3px]" aria-hidden>
-          {Array.from({ length: p.parts.n }, (_, i) => <span key={i} className="h-full min-w-0 flex-1 rounded-full" style={{ background: i < p.parts!.done ? p.color : '#e3e6e3' }} />)}
+          {Array.from({ length: p.parts.n }, (_, i) => <span key={i} className="h-full min-w-0 flex-1 rounded-full" style={{ background: i < p.parts!.done ? p.color : '#e7e5e0' }} />)}
         </span>
       ) : (
-        <span className="relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#e3e6e3]" aria-hidden>
+        <span className="relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#e7e5e0]" aria-hidden>
           <span className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-500" style={{ width: `${p.pct}%`, background: p.color }} />
         </span>
       )}
@@ -108,9 +108,9 @@ function Journey({ job }: { job: Job }) {
         return (
           <li key={x.key} className="relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3" data-glance-stage={x.key} data-state={x.state}>
             {/* the line down to the next one: green as far as it's done */}
-            {!last && <span className={cn('absolute left-[0.6875rem] top-6 h-[calc(100%-1.25rem)] w-0.5 rounded-full', done ? 'bg-[#3d9a6a]' : 'bg-[#e3e6e3]')} aria-hidden />}
+            {!last && <span className={cn('absolute left-[0.6875rem] top-6 h-[calc(100%-1.25rem)] w-0.5 rounded-full', done ? 'bg-[#3d9a6a]' : 'bg-[#e7e5e0]')} aria-hidden />}
             <span className={cn('relative z-[1] mt-0.5 flex h-6 w-6 items-center justify-center rounded-full',
-              done ? 'bg-[#3d9a6a] text-white' : on ? (x.state === 'bad' ? 'bg-white shadow-[inset_0_0_0_2px_var(--color-bad-500)]' : 'bg-white shadow-[inset_0_0_0_2px_var(--color-brand-600)]') : 'bg-white shadow-[inset_0_0_0_1.5px_#d3d7d3]')} aria-hidden>
+              done ? 'bg-[#3d9a6a] text-white' : on ? (x.state === 'bad' ? 'bg-white shadow-[inset_0_0_0_2px_var(--color-bad-500)]' : 'bg-white shadow-[inset_0_0_0_2px_var(--color-brand-600)]') : 'bg-white shadow-[inset_0_0_0_1.5px_#d9d5cd]')} aria-hidden>
               {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : on ? <span className={cn('h-2.5 w-2.5 rounded-full', x.state === 'bad' ? 'bg-bad-500' : 'bg-brand-600')} /> : null}
             </span>
             <div className={cn('min-w-0 pb-4', last && 'pb-0')}>

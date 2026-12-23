@@ -32,7 +32,7 @@ import { placesSuggest, placeLocate, placePin, placeLocateMany } from '@/lib/pla
 import { njNewHouses } from '@/lib/newhouses'
 import { listLinkFor } from '@/lib/list'
 import { visitLinkFor } from '@/lib/visit'
-import { waConnect, waMedia, waSetup } from '@/lib/whatsapp'
+import { waClaim, waConnect, waMedia, waSetup } from '@/lib/whatsapp'
 import { filesNoCap } from '@/lib/storage'
 import { upFile } from '@/tileos/lib/upparts'
 import { untakenSpot, type Member, type Role } from '@/tileos/data/model'
@@ -643,6 +643,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.waHear = (audio, type) => hearAI(audio, '', undefined, { type })
   REAL.waSetup = async () => (await waSetup({ data: { base: PUBLISHED } })) as any
   REAL.waConnect = async () => (await waConnect({ data: { base: PUBLISHED } })) as any
+  REAL.waClaim = async (notice) => !!(await waClaim({ data: { notice } }))?.ok
   REAL.visitLink = async (jobId, day, snap) => { try { const r = await visitLinkFor({ data: { jobId, day, snap } }); return r.ok ? { ok: true as const, url: `${PUBLISHED}/v/${r.token}` } : { ok: false as const, why: r.why === 'denied' ? 'Only the team can send it' : r.why === 'nokey' ? 'The visit page isn’t set up on the server yet' : 'Couldn’t keep the visit just now · try again' } } catch { return { ok: false as const, why: 'Couldn’t reach the server' } } }
   REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }), jobs: () => qbJobs(), sales: (since) => qbSales({ data: { since } }) }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }

@@ -285,7 +285,7 @@ export function ClientProfile({ id, level }: { id: string; level: number }) {
               <button onClick={() => s.open({ t: 'contact', clientId: id, index: i })} aria-label={`Change ${p.name || p.role}`} className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-lg text-faint transition hover:bg-wash hover:text-ink"><Pencil className="h-4 w-4" /></button>
             </div>
           ))}
-          <button onClick={() => s.open({ t: 'contact', clientId: id })} data-add-contact className="flex min-h-[7rem] items-center justify-center gap-2 rounded-xl border border-dashed border-line text-[0.875rem] font-semibold text-ink-2 transition hover:border-[#caccca] hover:bg-wash hover:text-ink">
+          <button onClick={() => s.open({ t: 'contact', clientId: id })} data-add-contact className="flex min-h-[7rem] items-center justify-center gap-2 rounded-xl border border-dashed border-line text-[0.875rem] font-semibold text-ink-2 transition hover:border-[#d1cbc0] hover:bg-wash hover:text-ink">
             <UserPlus className="h-4 w-4" />Add a person
           </button>
         </div>

@@ -352,13 +352,35 @@ export function addCaptured(items: CapItem[]): { t: 'task' | 'punch'; id: string
 }
 /** (Dec 22) words that came in by themselves (a WhatsApp message): what they ask for, made right away — the same as
  *  saying it on + New and tapping OK (one Undo takes it back). Nothing asked for: nothing made */
-export async function captureAuto(text: string, from: string): Promise<{ t: 'task' | 'punch'; id: string; jobId: string }[]> {
+export async function captureAuto(text: string, from: string, more: { phone?: string; known?: boolean } = {}): Promise<{ t: 'task' | 'punch'; id: string; jobId: string }[]> {
   const st = useStore.getState()
   if (!REAL.ai && !REAL.talk) return []
-  const prompt = talkPrompt(st, [], `${text}\n\n(This came in on WhatsApp from ${from}. Make only what it asks for; a hello or a thank-you makes nothing.)`, '')
+  const who = `${from}${more.phone && !from.includes(more.phone) ? ` (${more.phone})` : ''}`
+  /* (Dec 23, Jacob's voice note: "I want to price something… a job in Lakewood… let me know when you can stop by" — it
+     made nothing: the place isn't a project, and the AI asks before adding one) nobody's there to answer a question: it
+     makes what it needs. Someone asking for a price on a job that isn't a project: a lead, with a call back */
+  const note = `\n\n(This came in on WhatsApp from ${who}${more.known ? '' : ', someone who isn\u2019t on our team'}. Nobody can be asked about it now: never answer with a question, make what it needs. Make only what it asks for; a hello or a thank-you makes nothing. Someone asking us to price, measure or come look at a job that isn\u2019t one of the projects above is a new lead: put it in "lead" in your JSON, like "lead":{"name":"their name if they said it, else empty","place":"the town or address they said","what":"what they want in a few words, like: Price a bathroom in Lakewood"}, and make no item for it.)`
+  const prompt = talkPrompt(st, [], `${text}${note}`, '')
   const raw = REAL.ai ? await REAL.ai(prompt, [], undefined, { fast: true }) : await REAL.talk!(prompt, () => {}, undefined)
   const items = parseItems(st, raw)
-  return items.length ? addCaptured(items) : []
+  const made = items.length ? addCaptured(items) : []
+  const lead = leadIn(raw)
+  if (lead) {
+    const { leadFromMessage } = await import('./leadlist')
+    const r = leadFromMessage({ name: lead.name || from, phone: more.phone, place: lead.place, what: lead.what, words: text })
+    if (r) made.push({ t: 'task', id: r.task, jobId: '' })
+  }
+  return made
+}
+/** the lead the AI saw in a WhatsApp message, if any */
+function leadIn(raw: string): { name?: string; place?: string; what: string } | null {
+  try {
+    const j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
+    const l = j && j.lead
+    if (!l || typeof l !== 'object' || !String(l.what || '').trim()) return null
+    const str = (v: unknown, n: number) => String(v || '').trim().slice(0, n) || undefined
+    return { name: str(l.name, 60), place: str(l.place, 80), what: String(l.what).trim().slice(0, 80) }
+  } catch { return null }
 }
 /** (Dec 16, Jacob: "I want to upload a video to create a task from it") the photos and videos sent with what it made go
  *  on it — kept once for each project, on each to-do or touch-up made from them */
@@ -700,7 +722,7 @@ function Offer({ t, me, team, onItem, onDropItem, onDropAct, onYes, onNo }: { t:
   if (t.state !== 'ask') {
     const what = [...punch.map(([jid, xs]) => `Punch list for ${s.jobs[jid]?.name || 'the project'} (${xs.length})`), ...rest.map((x) => x.title), ...acts.map((a) => `${ACT_WORDS[a.do](a)}: ${s.tasks.find((y) => y.id === a.taskId)?.title || ''}`)]
     return (
-      <div className={cn('ml-9 rounded-2xl border px-4 py-2.5 text-[0.84375rem]', t.state === 'done' ? 'border-[#cfe8d9] bg-[#f3faf6] text-[#1f6b43]' : 'border-line bg-wash text-muted')} data-capture-offer={t.state}>
+      <div className={cn('ml-9 rounded-2xl border px-4 py-2.5 text-[0.84375rem]', t.state === 'done' ? 'border-[#cfe8d9] bg-[#faf8f2] text-[#1f6b43]' : 'border-line bg-wash text-muted')} data-capture-offer={t.state}>
         <span className="flex items-center gap-1.5 font-semibold">{t.state === 'done' ? <><Check className="h-4 w-4" /> Done</> : 'Left out'}</span>
         <span className="mt-0.5 block leading-snug">{what.join(' · ')}</span>
       </div>
@@ -848,7 +870,7 @@ function SayItBox({ jobId, onOpen }: { jobId?: string; onOpen?: () => void }) {
       </div>
       <div className="mt-1.5 flex items-center justify-end gap-2">
         {/* a photo or a video: picked right here, then it opens with it in */}
-        <label className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-pure text-ink-2 transition hover:border-[#caccca] hover:text-ink" title="A photo or a video" aria-label="A photo or a video" data-say-photo>
+        <label className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-pure text-ink-2 transition hover:border-[#d1cbc0] hover:text-ink" title="A photo or a video" aria-label="A photo or a video" data-say-photo>
           <Camera className="h-5 w-5" />
           <input type="file" accept="image/*,video/*" multiple className="sr-only" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) { handPhotos(f); go() } }} />
         </label>

@@ -101,7 +101,18 @@ const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 /** (Dec 2) the day a notice is about, and the minute of the day when its id was made with the clock. Its words say the
  *  day — "Just now" (saved, it becomes the day it was saved: "Nov 24"), "Yesterday", "Sun", "Oct 12" — and a weekday is
  *  the one gone by, never the next. The clock in its id only gives the time of day (a test's "today" isn't the clock's) */
+/** (Dec 23) a WhatsApp message: the time it came in (its line kept saying "Just now", so days later it was still
+ *  Today) — never later than the app's today */
+function waDay(n: Notice): { iso: string; min: number; sec: number } | null {
+  const t = n.wa?.at ? Date.parse(n.wa.at) : NaN
+  if (isNaN(t)) return null
+  const d = new Date(t)
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return iso > TODAY ? { iso: TODAY, min: d.getHours() * 60 + d.getMinutes(), sec: d.getSeconds() } : { iso, min: d.getHours() * 60 + d.getMinutes(), sec: d.getSeconds() }
+}
 export function noticeDay(n: Notice): { iso: string; min?: number } {
+  const wad = waDay(n)
+  if (wad) return { iso: wad.iso, min: wad.min }
   const ts = n.id.match(/(\d{13})/)
   const min = ts ? (() => { const d = new Date(Number(ts[1])); return d.getHours() * 60 + d.getMinutes() })() : undefined
   const w = n.when.trim().toLowerCase()
@@ -119,6 +130,8 @@ export function noticeDay(n: Notice): { iso: string; min?: number } {
   return { iso: back || TODAY, min }
 }
 export function noticeTime(n: Notice, k: number): number {
+  const wad = waDay(n)
+  if (wad) return dayMs(wad.iso) + wad.min * 60_000 + wad.sec * 1000
   const w = n.when.trim().toLowerCase()
   const ago = w.match(/^(\d+)\s*(m|min|h|hr)s?\s+ago$/)
   if (ago && !/\d{13}/.test(n.id)) return nowMs() - Number(ago[1]) * (ago[2].startsWith('h') ? 3_600_000 : 60_000)
@@ -242,7 +255,7 @@ function Voice({ m, mine }: { m: Msg; mine: boolean }) {
         {playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
       </button>
       <span className="flex h-7 flex-1 items-center gap-[0.125rem]" aria-hidden>
-        {bars.map((b, i) => <span key={i} className={cn('w-[0.1875rem] shrink-0 rounded-full transition-colors', i / bars.length < pos ? (mine ? 'bg-white' : 'bg-brand-600') : mine ? 'bg-white/40' : 'bg-[#c2c4c2]')} style={{ height: `${Math.round(b * 100)}%` }} />)}
+        {bars.map((b, i) => <span key={i} className={cn('w-[0.1875rem] shrink-0 rounded-full transition-colors', i / bars.length < pos ? (mine ? 'bg-white' : 'bg-brand-600') : mine ? 'bg-white/40' : 'bg-[#c9c3b8]')} style={{ height: `${Math.round(b * 100)}%` }} />)}
       </span>
       <span className={cn('shrink-0 text-[0.75rem] tnum', mine ? 'text-white/85' : 'text-muted')}>{fmtDur(playing || at ? at : m.dur || 0)}</span>
       <audio ref={a} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setPos(0); setAt(0) }} onTimeUpdate={(e) => { const el = e.currentTarget; setAt(el.currentTime); setPos(el.duration && isFinite(el.duration) ? el.currentTime / el.duration : m.dur ? el.currentTime / m.dur : 0) }} />

@@ -88,7 +88,7 @@ export function RoomsTab({ job, room: r0, view: v0, surface: s0, noRail }: { job
   const pickRoom = (i: number) => setRi(i)
 
   return (
-    <Card className={cn('grid overflow-hidden', noRail ? 'min-h-0 grid-cols-1 rounded-[0.875rem] border-[#e5e7e5] shadow-none' : 'min-h-[40rem] grid-cols-[16.25rem_minmax(0,1fr)] max-xl:min-h-0 max-xl:grid-cols-1')}>
+    <Card className={cn('grid overflow-hidden', noRail ? 'min-h-0 grid-cols-1 rounded-[0.875rem] border-[#ebe6dd] shadow-none' : 'min-h-[40rem] grid-cols-[16.25rem_minmax(0,1fr)] max-xl:min-h-0 max-xl:grid-cols-1')}>
       {/* rooms rail (wide screens) */}
       {!noRail && <div className="flex min-w-0 flex-col border-r border-line max-xl:hidden">
         <div className="flex items-center justify-between px-5 pb-3 pt-5">
@@ -562,7 +562,7 @@ export function EdgeArt({ edge }: { edge: string }) {
       ) : e.includes('saddle') ? (
         <>
           <rect x="6" y="30" width="22" height="12" fill="#fff" stroke="#AEB7C4" />
-          <path d="M28 30H42L46 34V42H28Z" fill="#ebedeb" stroke="#B8AA90" />
+          <path d="M28 30H42L46 34V42H28Z" fill="#e9e4dc" stroke="#B8AA90" />
           <rect x="46" y="34" width="14" height="8" fill="#D9C2A0" />
         </>
       ) : (

@@ -231,7 +231,7 @@ function TeamTab() {
           {s.team.filter((m) => m.role !== 'crew' && !(REAL.cloud && untakenSpot(m))).map((m) => <MemberRow key={m.key} k={m.key} />)}
         </div>
       </Card>
-      <button onClick={() => s.go({ page: 'subs' })} className="flex items-center gap-3 rounded-[0.875rem] border border-line bg-white px-5 py-3 text-left text-[0.84375rem] text-muted transition hover:border-[#caccca] hover:text-ink">
+      <button onClick={() => s.go({ page: 'subs' })} className="flex items-center gap-3 rounded-[0.875rem] border border-line bg-white px-5 py-3 text-left text-[0.84375rem] text-muted transition hover:border-[#d1cbc0] hover:text-ink">
         <HardHat className="h-4 w-4 shrink-0 text-faint" /><span className="min-w-0 flex-1">The installers and their crews are on their own page · <b className="font-semibold text-ink-2">Installers</b></span><ChevronRight className="h-4 w-4 shrink-0 text-faint" />
       </button>
     </div>
@@ -417,7 +417,7 @@ export function InviteModal({ k, level }: { k: PersonKey; level: number }) {
       <div className="grid grid-cols-[minmax(0,1fr)_13rem] gap-3 max-sm:grid-cols-1">
         <Field label="Their email. They sign up with it"><TextInput data-autofocus aria-label="Their email" value={email} onChange={(e) => { setEmail(e.target.value); if (!touched) setMsg(msg0(e.target.value.trim())) }} placeholder="name@cobblestonenj.com" className="h-10" /></Field>
         <Field label="What they’ll see">
-          <Menu align="end" width={300} trigger={<button className="flex h-10 w-full items-center justify-between rounded-[0.625rem] border border-line bg-white px-3 text-[0.875rem] text-ink hover:border-[#c6c8c6]">{short(role)}<ChevronRight className="h-4 w-4 rotate-90 text-faint" /></button>}>
+          <Menu align="end" width={300} trigger={<button className="flex h-10 w-full items-center justify-between rounded-[0.625rem] border border-line bg-white px-3 text-[0.875rem] text-ink hover:border-[#cdc7bc]">{short(role)}<ChevronRight className="h-4 w-4 rotate-90 text-faint" /></button>}>
             <MenuLabel>Login type. Decides what they see</MenuLabel>
             {INSIDE.filter((r) => r.key !== 'owner').map((r) => <MenuItem key={r.key} checked={role === r.key} hint={r.sees} onSelect={() => setRole(r.key)}>{short(r.key)}</MenuItem>)}
           </Menu>
@@ -605,7 +605,7 @@ function FlowRow({ n, last, name, what, starts, then, who, more, off, ...rest }:
     <div className={cn('grid min-h-[2.875rem] grid-cols-[1.25rem_minmax(0,1fr)_auto_2rem] items-center gap-x-3 border-t border-line-2 px-4 py-2', off && 'bg-wash')} title={[`Starts ${starts}`, `Then ${then}`].join(' · ')} {...rest}>
       <span className={cn('inline-flex h-5 w-5 items-center justify-center rounded-full text-[0.6875rem] font-semibold tnum', off ? 'bg-wash text-faint' : 'bg-[#e9edf9] text-brand-700')}>{n}</span>
       <span className="min-w-0">
-        <span className={cn('block break-words text-[0.875rem] font-medium leading-snug', off ? 'text-faint line-through decoration-[#c7cac7]' : 'text-ink')}>{name}</span>
+        <span className={cn('block break-words text-[0.875rem] font-medium leading-snug', off ? 'text-faint line-through decoration-[#cfc8bc]' : 'text-ink')}>{name}</span>
         {what && <span className="mt-0.5 block break-words text-[0.78125rem] leading-snug text-muted" data-step-what>{what}</span>}
       </span>
       <span className="min-w-0">{who}</span>
@@ -621,7 +621,7 @@ function PeoplePick({ value, onChange, label }: { value: PersonKey[]; onChange: 
   const people = insidePeople(s)
   return (
     <Menu align="end" width={270} trigger={
-      <button type="button" aria-label={`Who does ${label}`} className="inline-flex min-h-8 w-[13rem] min-w-0 items-center gap-2 rounded-[1rem] border border-line bg-white py-1 pl-1 pr-2.5 text-[0.8125rem] font-medium text-ink hover:border-[#c6c8c6] hover:bg-wash max-sm:w-[10.5rem]" data-people-pick={value.join(',')}>
+      <button type="button" aria-label={`Who does ${label}`} className="inline-flex min-h-8 w-[13rem] min-w-0 items-center gap-2 rounded-[1rem] border border-line bg-white py-1 pl-1 pr-2.5 text-[0.8125rem] font-medium text-ink hover:border-[#cdc7bc] hover:bg-wash max-sm:w-[10.5rem]" data-people-pick={value.join(',')}>
         <span className="flex shrink-0 -space-x-1.5">{value.slice(0, 3).map((p) => <Avatar key={p} who={p} size={22} ring={value.length > 1} />)}</span>
         <span className="min-w-0 flex-1 break-words text-left leading-tight">{namesOf(value, null, value.length === 1)}</span>
         <ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />
@@ -742,7 +742,7 @@ function OwnerPick({ value, onChange, label, matRule }: { value: PersonKey | 'ma
   const s = useStore()
   const who = value === 'matBy' ? (s.rules.matBy || 'yakov') : realOwner(s, value)
   return (
-    <Menu align="end" width={260} trigger={<button type="button" aria-label={`Who does ${label}`} className="inline-flex min-h-8 w-[13rem] min-w-0 items-center gap-2 rounded-[1rem] border border-line bg-white py-1 pl-1 pr-2.5 text-[0.8125rem] font-medium text-ink hover:border-[#c6c8c6] hover:bg-wash max-sm:w-[10.5rem]"><Avatar who={who as PersonKey} size={22} /><span className="min-w-0 flex-1 break-words text-left leading-tight">{value === 'matBy' ? 'Who orders materials' : PEOPLE[who as PersonKey]?.name}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>}>
+    <Menu align="end" width={260} trigger={<button type="button" aria-label={`Who does ${label}`} className="inline-flex min-h-8 w-[13rem] min-w-0 items-center gap-2 rounded-[1rem] border border-line bg-white py-1 pl-1 pr-2.5 text-[0.8125rem] font-medium text-ink hover:border-[#cdc7bc] hover:bg-wash max-sm:w-[10.5rem]"><Avatar who={who as PersonKey} size={22} /><span className="min-w-0 flex-1 break-words text-left leading-tight">{value === 'matBy' ? 'Who orders materials' : PEOPLE[who as PersonKey]?.name}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>}>
       <MenuLabel>Who has “{label}”</MenuLabel>
       {matRule && <MenuItem checked={value === 'matBy'} onSelect={() => onChange('matBy')} hint="Company rules → who orders our materials">Whoever orders materials</MenuItem>}
       {insidePeople(s).map((p) => <MenuItem key={p} icon={<Avatar who={p} size={20} />} checked={value === p} hint={PEOPLE[p].roleLabel} onSelect={() => onChange(p)}>{PEOPLE[p].name}</MenuItem>)}
@@ -919,7 +919,7 @@ function AccessTab() {
                           aria-pressed={on || locked}
                           disabled={locked}
                           onClick={() => setAccess(r.key, p.key, !on)}
-                          className={cn('inline-flex h-7 w-7 items-center justify-center rounded-lg border-2 transition', on || locked ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#d2d5d2] bg-white text-transparent hover:border-brand-400', locked && 'cursor-default opacity-60')}
+                          className={cn('inline-flex h-7 w-7 items-center justify-center rounded-lg border-2 transition', on || locked ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#d9d3c9] bg-white text-transparent hover:border-brand-400', locked && 'cursor-default opacity-60')}
                         >
                           <Check className="h-4 w-4" strokeWidth={3} />
                         </button>

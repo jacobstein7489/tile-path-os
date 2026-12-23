@@ -82,7 +82,7 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
         <ProgBar pct={pct} className="h-2 min-w-[6rem] flex-1" />
         <span className="text-[0.875rem] text-muted tnum max-sm:hidden">{!all.length ? 'No rooms on the scope yet' : tiled > done ? `${tiled} of ${all.length} tiled${done ? ` · ${done} grouted` : ''}` : `${done} of ${all.length} done`}</span>
       </div>
-      <div role="tablist" aria-label="Progress" className="flex gap-0.5 rounded-[0.875rem] bg-[#dee0de] p-1 lg:hidden" data-progress-views>
+      <div role="tablist" aria-label="Progress" className="flex gap-0.5 rounded-[0.875rem] bg-[#e4dfd6] p-1 lg:hidden" data-progress-views>
         {tab('list', 'Where it’s up to')}
         {tab('updates', days.length ? `Updates · ${days.length}` : 'Updates')}
       </div>

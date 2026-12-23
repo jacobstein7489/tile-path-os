@@ -100,7 +100,7 @@ function NoteBox({ kind, focus, placeholder, onAdd }: { kind: string; focus?: bo
   const ready = !!text.trim()
   return (
     <div className="mt-3 sm:mt-2.5" data-note-box data-note-open>
-      <div className="flex h-[3.25rem] items-center gap-1.5 rounded-full border border-[#dfe2df] bg-[#eef1ef] pl-[1.125rem] pr-1.5 transition-colors focus-within:border-brand-300 focus-within:bg-pure sm:h-10 sm:pl-4">
+      <div className="flex h-[3.25rem] items-center gap-1.5 rounded-full border border-[#e6e0d6] bg-[#f3f0ea] pl-[1.125rem] pr-1.5 transition-colors focus-within:border-brand-300 focus-within:bg-pure sm:h-10 sm:pl-4">
         <input
           {...NO_SUGGEST}
           value={text}
@@ -109,11 +109,11 @@ function NoteBox({ kind, focus, placeholder, onAdd }: { kind: string; focus?: bo
           autoFocus={!!focus}
           placeholder={placeholder || 'Write a note'}
           aria-label={placeholder || 'Write a note'}
-          className="h-full min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none placeholder:text-[#9fa4a0] sm:text-[0.96875rem]"
+          className="h-full min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none placeholder:text-[#a6a299] sm:text-[0.96875rem]"
           {...{ [`data-${kind}-note`]: '' }}
         />
         <Mic size="sm" bare onText={(t) => setText((v) => addSaid(v, t))} />
-        <button type="button" onClick={add} disabled={!ready} aria-label="Add the note" title="Add the note" className={cn('inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8', ready ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-[#d5d8d5] text-white')} data-note-add>
+        <button type="button" onClick={add} disabled={!ready} aria-label="Add the note" title="Add the note" className={cn('inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8', ready ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-[#ddd6cb] text-white')} data-note-add>
           <ArrowUp className="h-[1.0625rem] w-[1.0625rem]" strokeWidth={2.6} />
         </button>
       </div>

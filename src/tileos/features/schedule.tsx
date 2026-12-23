@@ -276,7 +276,7 @@ function OtherDay({ value, on, onPick, field }: { value: string; on: boolean; on
   const [open, setOpen] = React.useState(false)
   return (
     <Pop open={open} onOpenChange={setOpen} sheet width={392} trigger={
-      <button type="button" className={cn(field ? 'flex h-10 w-full items-center gap-2 rounded-[0.625rem] border border-line bg-white px-3 text-left text-[0.875rem] text-ink transition hover:border-[#c6c8c6] [&>svg]:text-faint' : 'inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-[0.84375rem] font-semibold transition', !field && (!on ? 'border-line bg-white text-ink-2 hover:bg-wash' : 'border-brand-500 bg-brand-50 text-brand-700'))} data-start-other aria-label="The day it starts. Any day, one that passed too">
+      <button type="button" className={cn(field ? 'flex h-10 w-full items-center gap-2 rounded-[0.625rem] border border-line bg-white px-3 text-left text-[0.875rem] text-ink transition hover:border-[#cdc7bc] [&>svg]:text-faint' : 'inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-[0.84375rem] font-semibold transition', !field && (!on ? 'border-line bg-white text-ink-2 hover:bg-wash' : 'border-brand-500 bg-brand-50 text-brand-700'))} data-start-other aria-label="The day it starts. Any day, one that passed too">
         <CalendarDays className="h-4 w-4" />
         {!on ? 'Another day' : `${value < TODAY ? 'Started ' : ''}${isoLabel(value)}`}
       </button>
@@ -400,7 +400,7 @@ export function AssignModal({ jobId: initialJob, crew: initialCrew, start: initi
         )}
         <BookRow label="">
           <button type="button" role="checkbox" aria-checked={confirm} onClick={() => setConfirm((v) => !v)} className="flex items-center gap-2.5 text-left text-[0.875rem] text-ink-2" data-assign-confirm>
-            <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[0.375rem] border-2', confirm ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#c1c4c1]')}>{confirm && <Check className="h-3 w-3" strokeWidth={3} />}</span>
+            <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[0.375rem] border-2', confirm ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#c9c2b7]')}>{confirm && <Check className="h-3 w-3" strokeWidth={3} />}</span>
             Wait for {crew ? PEOPLE[crew as PersonKey].short : 'the crew'}’s OK first
           </button>
         </BookRow>

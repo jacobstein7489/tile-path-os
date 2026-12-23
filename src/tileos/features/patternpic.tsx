@@ -75,7 +75,7 @@ export function PatternPic({ pattern, w = 30, className, on }: { pattern: string
         </g>
         {d.drain && <><path d={`M3 3 L${W / 2 - 2} ${H / 2 - 1.5} M${W - 3} 3 L${W / 2 + 2} ${H / 2 - 1.5} M3 ${H - 3} L${W / 2 - 2} ${H / 2 + 1.5} M${W - 3} ${H - 3} L${W / 2 + 2} ${H / 2 + 1.5}`} stroke="#2650cf" strokeWidth="1.1" /><circle cx={W / 2} cy={H / 2} r="2.2" fill="#2650cf" /></>}
       </g>
-      <rect x="0.45" y="0.45" width={W - 0.9} height={H - 0.9} rx="2.5" fill="none" stroke={on ? '#2650cf' : '#c7cac7'} strokeWidth="0.9" />
+      <rect x="0.45" y="0.45" width={W - 0.9} height={H - 0.9} rx="2.5" fill="none" stroke={on ? '#2650cf' : '#cfc8bc'} strokeWidth="0.9" />
     </svg>
   )
 }
@@ -91,7 +91,7 @@ export function PatternPick({ value, onChange, drain, dir }: { value: string; on
       {[...list, ...extra].map((p) => {
         const on = cur === p
         return (
-          <button key={p} type="button" role="radio" aria-checked={on} onClick={() => onChange(on ? '' : p)} data-pattern={p} className={cn('flex min-w-0 flex-col items-center gap-1 rounded-lg border px-1 pb-1.5 pt-2 transition', on ? 'border-brand-500 bg-brand-50' : 'border-line bg-white hover:border-[#c0c3c1]')}>
+          <button key={p} type="button" role="radio" aria-checked={on} onClick={() => onChange(on ? '' : p)} data-pattern={p} className={cn('flex min-w-0 flex-col items-center gap-1 rounded-lg border px-1 pb-1.5 pt-2 transition', on ? 'border-brand-500 bg-brand-50' : 'border-line bg-white hover:border-[#c9c1b4]')}>
             <PatternPic pattern={p === 'Stacked' && dir === 'vertical' ? 'Vertical stack' : p} w={40} on={on} />
             <span className={cn('max-w-full break-words text-center text-[0.75rem] leading-tight', on ? 'font-semibold text-brand-700' : 'font-medium text-ink-2')}>{patternWord(p)}</span>
           </button>
@@ -107,7 +107,7 @@ export function DirPick({ value, onChange }: { value: Dir | ''; onChange: (v: Di
     <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Which way it runs" data-dir-pick>
       {DIRS.map((d) => {
         const on = value === d.key
-        return <button key={d.key} type="button" role="radio" aria-checked={on} onClick={() => onChange(on ? '' : d.key)} data-dir={d.key} className={cn('inline-flex h-9 items-center rounded-full border px-4 text-[0.84375rem] font-medium transition', on ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#c0c3c1]')}>{d.label}</button>
+        return <button key={d.key} type="button" role="radio" aria-checked={on} onClick={() => onChange(on ? '' : d.key)} data-dir={d.key} className={cn('inline-flex h-9 items-center rounded-full border px-4 text-[0.84375rem] font-medium transition', on ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#c9c1b4]')}>{d.label}</button>
       })}
     </div>
   )

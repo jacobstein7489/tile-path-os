@@ -126,7 +126,7 @@ export function NewClientModal({ level, id: editId }: { level: number; id?: stri
       <FormRow label="Card on file">
         {was?.card ? <div className="flex min-h-10 items-center gap-2 text-[0.84375rem] text-ink-2"><Lock className="h-4 w-4 text-ok-600" />{was.card.status === 'on-file' ? `${was.card.brand || 'Card'} ···· ${was.card.last4 || ''}` : `Link sent ${was.card.sent || ''}. Waiting for them to add it`}</div> :
         <button type="button" role="checkbox" aria-checked={card} onClick={() => setCard(!card)} className="flex w-full items-start gap-3 rounded-[0.625rem] px-1 py-2 text-left">
-          <span className={cn('mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[0.375rem] border-2', card ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#c1c4c1]')}>{card && <Check className="h-3 w-3" strokeWidth={3.4} />}</span>
+          <span className={cn('mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[0.375rem] border-2', card ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#c9c2b7]')}>{card && <Check className="h-3 w-3" strokeWidth={3.4} />}</span>
           <span className="min-w-0">
             <span className="flex items-center gap-1.5 text-[0.875rem] font-semibold text-ink"><Lock className="h-4 w-4 text-ok-600" />Send them a secure link to add a card</span>
             <span className="mt-0.5 block text-[0.78125rem] leading-snug text-muted">On QuickBooks Payments’ own page. Nobody here sees the number; we keep only “Visa ···· 4242”.</span>

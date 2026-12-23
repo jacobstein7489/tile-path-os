@@ -25,30 +25,30 @@
   --font-display: "Archivo", "Inter", ui-sans-serif, system-ui, sans-serif;
 
   /* stone: the ground the page sits on */
-  --color-canvas: #eef1ee;
+  --color-canvas: #edeae4;
   /* (Dec 1) the light gray sheet a window's white lists sit on */
-  --color-sheet: #f4f6f4;
+  --color-sheet: #e9e7e2;
   /* porcelain: every sheet, list and window */
-  --color-white: #ffffff;
-  --color-surface: #ffffff;
-  --color-pure: #ffffff;
+  --color-white: #f9f8f5;
+  --color-surface: #f9f8f5;
+  --color-pure: #fcfbf9;
   /* the side menu: on the stone, no line of its own */
-  --color-side: #eef1ee;
-  --color-ink: #171b17;
-  --color-ink-2: #3c413d;
-  --color-muted: #696d69;
-  --color-faint: #9c9f9c;
+  --color-side: #f2efea;
+  --color-ink: #23221e;
+  --color-ink-2: #44413a;
+  --color-muted: #6a665b;
+  --color-faint: #9a958b;
   /* grout: lines and joints */
-  --color-line: #e0e3e0;
-  --color-line-2: #ebedeb;
+  --color-line: #e0dad0;
+  --color-line-2: #e9e4dc;
   /* a step and two steps under white: a soft fill, what's under the pointer */
-  --color-wash: #f4f6f4;
-  --color-wash-2: #edf0ed;
+  --color-wash: #f1ede7;
+  --color-wash-2: #ebe5dc;
   /* a third step: the track of a bar, a quiet pill */
-  --color-wash-3: #dcdfdc;
+  --color-wash-3: #ddd5c8;
 
   /* Cobblestone's dark green — the frame: the side menu and every section's band */
-  --color-forest-50: #eaf0ec;
+  --color-forest-50: #f1eee9;
   --color-forest-100: #d7e3dc;
   --color-forest-200: #b3c9bd;
   --color-forest-300: #86a898;
@@ -108,7 +108,7 @@
   --radius-2xl: 0.875rem;
 
   --shadow-xs: 0 1px 2px rgba(20, 26, 36, 0.05);
-  --shadow-card: 0 1px 2px rgba(20, 30, 24, 0.04), 0 8px 24px -18px rgba(20, 30, 24, 0.16);
+  --shadow-card: 0 1px 2px rgba(31, 28, 22, 0.04), 0 8px 24px -18px rgba(31, 28, 22, 0.16);
   --shadow-lift: 0 1px 2px rgba(20, 26, 36, 0.05), 0 8px 20px -12px rgba(20, 26, 36, 0.18);
   --shadow-panel: 0 1px 2px rgba(20, 26, 36, 0.04), 0 2px 8px -2px rgba(20, 26, 36, 0.06);
   --shadow-sheet: 0 1px 2px rgba(20, 26, 36, 0.04);
@@ -208,9 +208,9 @@ button:disabled { cursor: not-allowed; }
 .display-num { font-family: var(--font-display); font-stretch: 104%; font-variant-numeric: tabular-nums; font-feature-settings: normal; }
 .h-tight { letter-spacing: -0.016em; }
 /* calm scrollbars */
-.scroll-soft { scrollbar-width: thin; scrollbar-color: #c8cbc9 transparent; }
+.scroll-soft { scrollbar-width: thin; scrollbar-color: #cfc9be transparent; }
 .scroll-soft::-webkit-scrollbar { width: 10px; height: 10px; }
-.scroll-soft::-webkit-scrollbar-thumb { background: #cfd2d0; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+.scroll-soft::-webkit-scrollbar-thumb { background: #d2ccc1; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 .scroll-soft::-webkit-scrollbar-track { background: transparent; }
 .focus-ring:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
 .check-pop { animation: check-pop 260ms cubic-bezier(0.16, 1, 0.3, 1); }
@@ -376,8 +376,8 @@ html { font-size: 16px; }
    (Dec 21, 22:33, Jacob: "the whole line gets highlighted green… as you scroll through… darkish… estimates or
    projects, it's different… weird") one look in every list: pointed at, a faint warm gray; open (beside the list), the
    same gray a step darker, a thin dark green mark on its left */
-.row-hover:hover, .row-hover:focus-visible { background-color: #f6f8f6; outline: none; }
-.row-on { position: relative; background-color: #eef1ee !important; }
+.row-hover:hover, .row-hover:focus-visible { background-color: #f7f5f1; outline: none; }
+.row-on { position: relative; background-color: #efece6 !important; }
 .row-on::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--color-forest-700); }
 @media (hover: none) { .row-hover:hover { box-shadow: none; } .row-hover:active { background-color: rgba(17, 19, 24, 0.04); } }
 
@@ -402,6 +402,5 @@ html { font-size: 16px; }
 header + [data-line] > [data-todo] > [data-row-sep],
 :not([data-line]) > [data-todo]:first-child > [data-row-sep] { display: none; }
 
-/* (Dec 23, v19) a computer: the page is a white sheet with a little stone above it — what fills the screen's height
-   leaves that room */
-@media (min-width: 1024px) { :root { --sheet-top: 0.625rem; } }
+/* (Dec 23, v20) no white sheet any more: the page is on the warm stone, its lists and boxes in paper white on it
+   (Jacob: "too white… the other way around was nicer") */

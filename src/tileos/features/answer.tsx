@@ -8,7 +8,7 @@ import { cn } from '@/tileos/lib/utils'
 import type { Answer } from './ready'
 
 const OPTS: [Answer, string][] = [['yes', 'Yes'], ['no', 'No'], ['na', 'N/A']]
-const ON: Record<Answer, string> = { yes: 'bg-[#2c8a5b] text-white shadow-[0_0.0625rem_0.125rem_rgba(16,24,40,.12)]', no: 'bg-bad-500 text-white shadow-[0_0.0625rem_0.125rem_rgba(16,24,40,.12)]', na: 'bg-[#848884] text-white' }
+const ON: Record<Answer, string> = { yes: 'bg-[#2c8a5b] text-white shadow-[0_0.0625rem_0.125rem_rgba(16,24,40,.12)]', no: 'bg-bad-500 text-white shadow-[0_0.0625rem_0.125rem_rgba(16,24,40,.12)]', na: 'bg-[#8b867d] text-white' }
 
 export function AnswerPick({ value, onPick, q, disabled, locked, className }: {
   value?: Answer
@@ -80,7 +80,7 @@ export function NoNote({ value, onSave, autoFocus, placeholder = 'What’s wrong
 export type SiteVal = 'yes' | 'some' | 'no' | 'na'
 const SITE_OPTS: [SiteVal, string][] = [['yes', 'Yes'], ['some', 'Some'], ['no', 'No'], ['na', 'N/A']]
 const SITE_ON: Record<SiteVal, string> = { ...ON, some: 'bg-[#d98c0b] text-white shadow-[0_0.0625rem_0.125rem_rgba(16,24,40,.12)]' }
-const SITE_DOT: Record<SiteVal, string> = { yes: 'bg-[#2c8a5b]', some: 'bg-[#d98c0b]', no: 'bg-bad-500', na: 'bg-[#848884]' }
+const SITE_DOT: Record<SiteVal, string> = { yes: 'bg-[#2c8a5b]', some: 'bg-[#d98c0b]', no: 'bg-bad-500', na: 'bg-[#8b867d]' }
 /** the answer, picked from a drop-down: it shows the answer (or Pick), the choices open under it — every row the same */
 export function SitePick({ value, onPick, q, byRoom, disabled, className }: { value?: SiteVal; onPick: (a: SiteVal | null) => void; q: string; /** "Some" only where it's looked at room by room */ byRoom?: boolean; disabled?: boolean; className?: string }) {
   const opts = SITE_OPTS.filter(([a]) => a !== 'some' || byRoom)
@@ -88,7 +88,7 @@ export function SitePick({ value, onPick, q, byRoom, disabled, className }: { va
   const button = (
     <button type="button" disabled={disabled} aria-label={`${q} ${value ? label : 'not answered'}`} data-site-pick={value || ''}
       className={cn('inline-flex h-10 w-[7.25rem] shrink-0 items-center gap-2 rounded-[0.625rem] border bg-white px-3 text-left text-[0.9375rem] font-semibold transition disabled:opacity-60',
-        value ? 'border-line text-ink' : 'border-[#c8cac8] text-muted', 'enabled:hover:border-[#b4b8b5]', className)}>
+        value ? 'border-line text-ink' : 'border-[#cfc9be] text-muted', 'enabled:hover:border-[#bdb6aa]', className)}>
       {value && <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', SITE_DOT[value])} aria-hidden />}
       <span className="min-w-0 flex-1">{label}</span>
       <ChevronDown className="h-4 w-4 shrink-0 text-faint" aria-hidden />
