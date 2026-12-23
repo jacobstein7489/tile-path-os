@@ -418,8 +418,7 @@ function syncPct(s: Data) {
     /* (Dec 22, Jacob: "4 Blinky says 0 installed… I selected already that I tiled certain areas") a project's % is its
        walls and floors, with or without their square feet (each without its square feet counts the same) */
     if (!j || !['installation', 'punch'].includes(j.stage) || !rs || !rs.some((r) => r.surfaces.length)) continue
-    const p = jobPct(rs)
-    if (j.pct !== p) j.pct = p
+    setPctFromRooms(j, rs)
   }
 }
 /** (Dec 7) the same to-do twice is one (lib/sametodo): looked over when the data comes in and each time a to-do is
@@ -899,7 +898,15 @@ export function recalc(s: Data, jobId: string, _touched?: string[]) {
   if (!rs) return
   rs.forEach((r) => { r.pct = roomPct(r) })
   /* (Dec 22) with or without square feet: the walls and floors say how far it is (Progress's bars and its % agree) */
-  if (s.jobs[jobId] && rs.some((r) => r.surfaces.length)) s.jobs[jobId].pct = jobPct(rs)
+  if (s.jobs[jobId] && rs.some((r) => r.surfaces.length)) setPctFromRooms(s.jobs[jobId], rs)
+}
+/** (Dec 23) a project's % from its walls and floors — except walls and floors without their square feet with nothing
+ *  ticked off yet: then the % typed in (the catch-up form) stays, until the first one is ticked off */
+function setPctFromRooms(j: Job, rs: Room[]) {
+  const p = jobPct(rs)
+  if (!hasSF(rs) && p === 0 && j.pctFrom !== 'rooms') return
+  if (j.pct !== p) j.pct = p
+  if (j.pctFrom !== 'rooms') j.pctFrom = 'rooms'
 }
 export { nextRef, nextPO, fmtMoney }
 

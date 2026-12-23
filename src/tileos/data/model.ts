@@ -259,6 +259,8 @@ export interface Job {
   issues: Issue[]
   next: { text: string; owner: PersonKey; due?: string; dueTone?: Tone }
   pct?: number
+  /** (Dec 23) its % came from its walls and floors ticked off (not typed in) */
+  pctFrom?: 'rooms'
   crew?: PersonKey
   workers?: number
   pm?: PersonKey

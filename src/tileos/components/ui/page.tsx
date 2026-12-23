@@ -170,8 +170,9 @@ export function Page({
    *  boxes in a box in a box), the cards the same width as what's on top */
   flatPhone?: boolean
   /** (Dec 10) the list's own search — a computer: the box at the end of the bar. A phone has the one search on top
-   *  (it finds these too): one search on the screen, never two, and the filters' line stays one line */
-  find?: { value: string; onChange: (v: string) => void; placeholder: string }
+   *  (it finds projects, estimates and POs): one search on the screen, never two, and the filters' line stays one
+   *  line. What it can't find (items, materials, builders) keeps its own box on a phone (phone: true) */
+  find?: { value: string; onChange: (v: string) => void; placeholder: string; /** (Dec 23) on a phone too: what the search on top can't find (items, materials, builders) */ phone?: boolean }
   /** (Dec 10) the Sort button: last on the bar — on a phone at the end of the filters' first line, never on a line of
    *  its own */
   sort?: React.ReactNode
@@ -252,7 +253,7 @@ export function Page({
                     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2" data-bar-main>
                       {tabs && <ChipTabs value={tab as string} onChange={(k) => onTab?.(k)} items={tabs} />}
                       {toolbar}
-                      {find && <ToolbarSearch value={find.value} onChange={find.onChange} placeholder={find.placeholder} className="max-md:hidden" />}
+                      {find && <ToolbarSearch value={find.value} onChange={find.onChange} placeholder={find.placeholder} className={find.phone ? undefined : 'max-md:hidden'} />}
                     </div>
                     {sort && <div className="contents" data-bar-sort>{sort}</div>}
                   </div>

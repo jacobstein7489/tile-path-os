@@ -119,7 +119,7 @@ export function minOf(t?: string): number | null {
 const clock = (min: number) => `${((Math.floor(min / 60) + 11) % 12) + 1}${min % 60 ? ":" + pad(min % 60) : ""} ${min >= 720 ? "PM" : "AM"}`;
 
 /* ---------------- what's due for one person, now ---------------- */
-type Task = { id: string; jobId?: string; title: string; owner: string; also?: string[]; state: string; due?: string; at?: string; /** (Dec 8) waiting: the day it's checked again, and what's asked then */ followUp?: string; check?: string; repeatAt?: string; step?: string; hold?: boolean; paused?: boolean; urgent?: boolean; nudge?: { by: string; at: string; day?: string }; log?: { date: string; time?: string; text: string; who?: string }[];
+type Task = { id: string; jobId?: string; title: string; /** (Dec 23) to go over at the next visit or meeting there: no day on purpose */ goOver?: boolean; owner: string; also?: string[]; state: string; due?: string; at?: string; /** (Dec 8) waiting: the day it's checked again, and what's asked then */ followUp?: string; check?: string; repeatAt?: string; step?: string; hold?: boolean; paused?: boolean; urgent?: boolean; nudge?: { by: string; at: string; day?: string }; log?: { date: string; time?: string; text: string; who?: string }[];
   /** (Dec 4) who's watching it (whoever gave it or asked for it is too), how late it went before it was moved, how often it was moved after that, and when the admin last checked in on it */
   followers?: string[]; unwatched?: string[]; givenBy?: string; by?: string; lateFrom?: string; rolls?: number; checkIn?: { by: string; day: string } };
 const MON_NAME = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -250,7 +250,7 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
     /* the oldest first: what's been waiting longest is what matters most. (Dec 16) Theirs first, then the rest of the
        work: it was every to-do in the company, for every person, every minute of the morning */
     const olds = tasks
-      .filter(({ data: t }) => mine(t) && t.owner === person && !t.step)
+      .filter(({ data: t }) => mine(t) && t.owner === person && !t.step && !t.goOver)
       .map(({ data: t, saved }) => ({ t, day: dueDay(t.due, saved) || "9999", sat: sittingFor(t, saved, now.day) }))
       .filter(({ day, sat }) => day < now.day || sat >= SITTING)
       .sort((a, b) => a.day.localeCompare(b.day));
@@ -265,7 +265,7 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
     const admin = role === "owner" || role === "pm";
     const why = new Map<Task, string>();
     for (const { data: t, saved } of tasks) {
-      if (t.state !== "now" || t.hold || t.paused || t.step || !t.owner || t.owner === person || t.also?.includes(person)) continue;
+      if (t.state !== "now" || t.hold || t.paused || t.step || t.goOver || !t.owner || t.owner === person || t.also?.includes(person)) continue;
       const r = more.roleOf?.(t.owner);
       if (!r || r === "crew" || r === "client") continue;
       if (!admin && !watchersOf(t).includes(person)) continue;

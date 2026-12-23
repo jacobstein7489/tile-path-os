@@ -63,8 +63,9 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
   const n = movesOf(areas0(rooms, diary, day), d.marks).length
   /* (Dec 22, Jacob: "I want to start going to the jobs… snapping videos") at a job where nothing moved: Send update
      still there (a phone), for the photos and videos alone — until today's update is in */
-  const sentToday = diary.some((e) => (isoFromLabel(e.date) || '') === TODAY)
-  const bare = !n && day === TODAY && !sentToday && rooms.length > 0
+  /* (Dec 23) any day not sent yet, on a phone or a computer: photos, a note or "short on material" alone go too */
+  const sentThatDay = diary.some((e) => (isoFromLabel(e.date) || '') === day)
+  const bare = !n && !sentThatDay && rooms.length > 0
   /* a phone: one at a time — where it's up to, or the updates. A computer: side by side */
   const [view, setView] = React.useState<'list' | 'updates'>('list')
   const tab = (k: 'list' | 'updates', label: string) => (
@@ -107,8 +108,8 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
         </div>
       </div>
       {sends && (n > 0 || bare) && (
-        <div className={cn('sticky bottom-3 z-10 flex items-center gap-3 rounded-[1.125rem] bg-pure/95 py-2.5 pl-5 pr-2.5 shadow-[0_1px_2px_rgba(31,30,27,.08),0_10px_28px_rgba(31,30,27,.16)] backdrop-blur', !n && 'sm:hidden')} data-progress-sendbar {...(n ? {} : { 'data-progress-sendbar-bare': '' })}>
-          <span className="min-w-0 flex-1 text-[0.9375rem] text-muted">{n ? <><b className="text-ink">{n}</b> changed {day === TODAY ? 'today' : `for ${dayShort(day)}`}</> : 'Nothing changed? Send photos or videos'}</span>
+        <div className={cn('sticky bottom-3 z-10 flex items-center gap-3 rounded-[1.125rem] bg-pure/95 py-2.5 pl-5 pr-2.5 shadow-[0_1px_2px_rgba(31,30,27,.08),0_10px_28px_rgba(31,30,27,.16)] backdrop-blur')} data-progress-sendbar {...(n ? {} : { 'data-progress-sendbar-bare': '' })}>
+          <span className="min-w-0 flex-1 text-[0.9375rem] text-muted">{n ? <><b className="text-ink">{n}</b> changed {day === TODAY ? 'today' : `for ${dayShort(day)}`}</> : 'Nothing marked. Send photos or a note'}</span>
           <button type="button" onClick={() => s.open({ t: 'daily', jobId: job.id, review: true, day })} className="h-12 shrink-0 rounded-[0.875rem] bg-brand-600 px-5 text-[1rem] font-semibold text-white transition hover:bg-brand-700" data-progress-sendbar-go>Send update</button>
         </div>
       )}

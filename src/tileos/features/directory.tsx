@@ -457,7 +457,7 @@ export function ItemsPage() {
           <ClearFilters show={vendor !== 'all' || !!q} onClear={() => { setVendor('all'); setQ('') }} />
         </>
       }
-      find={{ value: q, onChange: setQ, placeholder: 'Search items' }}
+      find={{ value: q, onChange: setQ, placeholder: 'Search items', phone: true }}
     >
       <Table minWidth={860}>
         <thead>

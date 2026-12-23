@@ -101,7 +101,7 @@ export function ItemsPage() {
           </div>
         </>
       }
-      find={{ value: q, onChange: setQ, placeholder: tab === 'material' ? 'Search brand or product' : 'Search items' }}
+      find={{ value: q, onChange: setQ, placeholder: tab === 'material' ? 'Search brand or product' : 'Search items', phone: true }}
     >
       {tab === 'ours' && (
         <Table minWidth={820}>

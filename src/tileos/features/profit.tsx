@@ -95,7 +95,7 @@ export function ProfitPage() {
     <Page
       title="Profit"
       sub={at ? `From QuickBooks · read ${clock(at)}` : 'From QuickBooks'}
-      find={{ value: q, onChange: setQ, placeholder: byJob ? 'Search projects' : 'Search builders' }}
+      find={{ value: q, onChange: setQ, placeholder: byJob ? 'Search projects' : 'Search builders', phone: !byJob }}
       actions={(liveB || liveS) && (
         <Button icon={<RefreshCw className={cn((readingB || readingS) && 'animate-spin')} />} onClick={() => { void readBooks(); void readSales() }} disabled={readingB || readingS} aria-label="Read QuickBooks again" title="Read QuickBooks again" className="max-md:h-11" data-books-read>
           {readingB || readingS ? 'Reading QuickBooks…' : 'Read QuickBooks again'}

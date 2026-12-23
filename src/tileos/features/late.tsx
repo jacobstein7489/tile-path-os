@@ -124,7 +124,7 @@ export function middayOf(s: Store, role: Role): Important[] {
  *  (that's today), not "this week" (that has its Friday) */
 export const noDayOf = (s: Store, role: Role): PlateItem[] => {
   const me = meOf(role)
-  return plateOf(s, role).filter((x) => x.kind === 'task' && !!x.t && x.t.state === 'now' && x.t.owner === me && !x.t.urgent && !x.t.step && !taskIso(x.t) && !/this week/i.test(x.t.due || '') && !(x.t.log || []).some((l) => l.date === NOW))
+  return plateOf(s, role).filter((x) => x.kind === 'task' && !!x.t && x.t.state === 'now' && x.t.owner === me && !x.t.urgent && !x.t.step && !x.t.goOver && !taskIso(x.t) && !/this week/i.test(x.t.due || '') && !(x.t.log || []).some((l) => l.date === NOW))
 }
 /** (Dec 7) a day for one that had none: today or tomorrow — it's on that day's Today */
 export function giveDay(x: PlateItem, iso: string) {

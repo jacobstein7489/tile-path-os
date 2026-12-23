@@ -18,7 +18,7 @@ import { Modal, DateField } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, type Customer, type Job, type PersonKey, type Stage } from '@/tileos/data/model'
-import { CUSTOMERS, hasSF, jobPct, roomPct, surfacePct } from '@/tileos/data/jobs'
+import { CUSTOMERS, hasSF, jobPct, roomPct, surfacePct, type Room } from '@/tileos/data/jobs'
 import { labelFromIso, isoFromLabel, TODAY } from '@/tileos/lib/today'
 import { companySteps, FOLLOW_UPS, BEFORE_TILE_OS } from './steps'
 import { tracksFor, TRACKS, type TrackKey } from './tracks'
@@ -42,6 +42,8 @@ export const needsCatchUp = (s: Pick<Store, 'hist'>, j: Job) => !j.caughtUp && i
 /** the busiest first: in progress, touch-ups, then getting ready */
 const rank = (j: Job) => (j.stage === 'installation' ? 0 : j.stage === 'punch' ? 1 : 2)
 /** the ones to go through */
+/** (Dec 23) how far it is comes from its walls and floors: they have their square feet, or one is ticked off */
+const fromRooms = (rs: Room[]) => rs.some((r) => r.surfaces.length) && (hasSF(rs) || jobPct(rs) > 0)
 export function catchUpList(s: Store): Job[] {
   return Object.values(s.jobs).filter((j) => needsCatchUp(s, j)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
 }
@@ -179,7 +181,7 @@ function save(jobId: string, d: Draft, msg?: string, opts?: { close?: boolean; s
     prep.installer = crew || 'tbd'
     if (d.site) j.site = d.site as PersonKey
     /* how far, the dates */
-    if (stage === 'installation') j.pct = Math.max(0, Math.min(100, Math.round(Number(d.pct) || 0)))
+    if (stage === 'installation' && !fromRooms(st.rooms[jobId] || [])) { j.pct = Math.max(0, Math.min(100, Math.round(Number(d.pct) || 0))); delete j.pctFrom }
     /* (Dec 8) what was billed and paid before: counted in, so billing goes on from here — never the months already billed */
     const money = (v: string) => Math.max(0, Math.round(Number(String(v).replace(/[^\d.]/g, '')) || 0))
     if (d.billed.trim() || d.paid.trim() || j.before) {
@@ -188,7 +190,12 @@ function save(jobId: string, d: Draft, msg?: string, opts?: { close?: boolean; s
       /* (Dec 14) typed in (not what QuickBooks said): kept as typed — reading QuickBooks again doesn't change it */
       const typed = billed !== (j.before?.billed || 0) || paid !== (j.before?.paid || 0)
       if ((billed || paid) && typed) j.before = { ...(j.before || {}), changes: j.before?.changes || 0, billed, paid, fromQb: false }
-      else if (j.before && !j.before.retainage && !j.before.changes) delete j.before
+      /* (Dec 23) both cleared to 0: what was billed and paid before goes (what else it has stays). Left as they were:
+         nothing changes — it was thrown away, and the next bill started from $0 */
+      else if (!billed && !paid && j.before) {
+        if (!j.before.retainage && !j.before.changes && !(j.before as { upgrades?: number }).upgrades) delete j.before
+        else j.before = { ...j.before, billed: 0, paid: 0 }
+      }
     }
     if (BEFORE_START.includes(stage)) {
       if (d.start) { prep.targetISO = d.start; prep.target = labelFromIso(d.start) } else { delete prep.targetISO; prep.target = 'TBD' }
@@ -498,10 +505,11 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
         </span>
       </Line>
       {d.where === 'installing' && (
-        <Line label="How far" top={hasSF(s.rooms[job.id] || [])}>
+        <Line label="How far" top={fromRooms(s.rooms[job.id] || [])}>
           {/* (Dec 7) its scope is in, with its square feet: how far it is comes from the walls and floors ticked off — no number
-              to type. No scope yet: a number for now */}
-          {hasSF(s.rooms[job.id] || []) ? (
+              to type. No scope yet: a number for now. (Dec 23) Walls and floors without square feet: the same once one is
+              ticked off; until then the number typed (and it stays) */}
+          {fromRooms(s.rooms[job.id] || []) ? (
             <span className="flex min-w-0 flex-col gap-2">
               <span className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-ink" data-catchup-pct-scope={jobPct(s.rooms[job.id] || [])}>
                 <span><b className="font-semibold tnum">{jobPct(s.rooms[job.id] || [])}%</b><span className="text-muted"> · from what’s ticked off below</span></span>
