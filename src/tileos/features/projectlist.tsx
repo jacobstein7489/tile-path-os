@@ -82,18 +82,23 @@ export function ProjectsPage() {
     (!q || `${j.name} ${j.client} ${j.address} ${j.headline}`.toLowerCase().includes(q.toLowerCase()))
   const inView = (j: Job) => (view === 'active' ? typeOf(j) !== 'done' : typeOf(j) === view)
   const list = won.filter(match).filter(inView)
+  /* (Dec 22, Jacob: "projects on the phone… very slow") each project's problems, where it stands, its day and what it
+     waits on: worked out once for this screen (the sort used to ask for the problems hundreds of times) */
+  /* kept while what they're worked out from stays the same (a new message or a notice doesn't change them) */
+  const info = React.useMemo(() => new Map<string, Info>(), [s.jobs, s.tasks, s.bookings, s.prep, s.stepRecs, s.jobSteps, s.rules, s.events, s.punch, s.ipos, s.pos, s.checks, s.mats, s.rooms, s.diary, s.money, s.team, s.estimates, s.files, s.tiles, s.ready, s.shortages, s.pricing, s.role])
+  const of = (j: Job): Info => { let x = info.get(j.id); if (!x) { x = { probs: problemsOf(s, j), stand: standOf(s, j), when: whenOf(s, j), waits: waitingOn(s, j), who: waitWho(s, j) }; info.set(j.id, x) } return x }
   /* a date column only when a project on the list has a date — and the problems and waiting-on columns, each only when
      a project on the list has one */
-  const when = list.some((j) => !!whenOf(s, j).text)
-  const cols: Cols = { when, probs: list.some((j) => problemsOf(s, j).length > 0), wait: list.some((j) => waitWho(s, j).length > 0) }
+  const when = list.some((j) => !!of(j).when.text)
+  const cols: Cols = { when, probs: list.some((j) => of(j).probs.length > 0), wait: list.some((j) => of(j).who.length > 0) }
   /* in each group: the ones with a problem first, then yours, then by the day they start */
   const me = meOf(s.role)
-  const rank = (j: Job) => (problemsOf(s, j).length ? 0 : 1)
+  const rank = (j: Job) => (of(j).probs.length ? 0 : 1)
   const startOf = (j: Job) => bookingOf(s, j)?.start || s.prep[j.id]?.targetISO || '9999'
   list.sort((a, b) => PROJ_TYPES.findIndex((t) => t.key === typeOf(a)) - PROJ_TYPES.findIndex((t) => t.key === typeOf(b)) || rank(a) - rank(b) || (typeOf(a) === 'coming' ? startOf(a).localeCompare(startOf(b)) : 0) || TONE_ORDER[a.status] - TONE_ORDER[b.status])
   /* sorted by a column (tap its name; a phone: Sort) — inside each group */
   const sorter = useSort('projects')
-  const shown = sortRows(list, sorter.sort, { name: (j) => j.name, client: (j) => j.client, stands: (j) => standOf(s, j).text, problems: (j) => problemsOf(s, j).length || '', waiting: (j) => waitWho(s, j)[0] || '', date: (j) => dateKeyOf(s, j) })
+  const shown = sortRows(list, sorter.sort, { name: (j) => j.name, client: (j) => j.client, stands: (j) => of(j).stand.text, problems: (j) => of(j).probs.length || '', waiting: (j) => of(j).who[0] || '', date: (j) => dateKeyOf(s, j) })
   const n = (k: ProjType) => won.filter((j) => typeOf(j) === k).length
   const pick = (k: View) => () => setView(view === k ? 'active' : k)
   const clients = Array.from(new Set(won.map((j) => j.clientId))).map((id) => ({ key: id, label: CUSTOMERS[id]?.name || won.find((j) => j.clientId === id)!.client }))
@@ -139,11 +144,11 @@ export function ProjectsPage() {
               return (
                 <section key={t.key} data-project-group={t.key}>
                   <GroupHead k={t.key} label={t.label} n={rows.length} />
-                  {rows.map((j) => <ProjectRow key={j.id} j={j} cols={cols} />)}
+                  {rows.map((j) => <ProjectRow key={j.id} j={j} cols={cols} x={of(j)} />)}
                 </section>
               )
             })
-          : shown.map((j) => <ProjectRow key={j.id} j={j} cols={cols} />)}
+          : shown.map((j) => <ProjectRow key={j.id} j={j} cols={cols} x={of(j)} />)}
         {!list.length && <EmptyState icon={<Building2 />} title="No projects here" sub={view === 'repairs' ? 'Repair jobs and callbacks land here.' : 'Try another filter.'} action={view === 'repairs' && allowedFor(s.role, 'newrepair') ? <Button icon={<Wrench />} onClick={() => s.open({ t: 'newrepair' })}>New repair</Button> : undefined} />}
       </div>
     </Page>
@@ -349,16 +354,17 @@ export function nowOf(s: Store, j: Job, probs: ReturnType<typeof problemsOf> = p
   return { text: step, who: v.owner }
 }
 
-function ProjectRow({ j, cols }: { j: Job; cols: Cols }) {
-  const s = useStore()
-  const probs = problemsOf(s, j)
-  const st = standOf(s, j)
-  const w = whenOf(s, j)
-  const open = () => s.open({ t: 'job', id: j.id })
+type Info = { probs: ReturnType<typeof problemsOf>; stand: ReturnType<typeof standOf>; when: ReturnType<typeof whenOf>; waits: string[]; who: string[] }
+/** one project's line — what it shows worked out once by the page (each line no longer works it all out again) */
+function ProjectRow({ j, cols, x }: { j: Job; cols: Cols; x: Info }) {
+  const probs = x.probs
+  const st = x.stand
+  const w = x.when
+  const open = () => useStore.getState().open({ t: 'job', id: j.id })
   const date = (cls: string, text: string) => <span className={cn(cls, 'whitespace-nowrap tnum', w.late ? 'font-medium text-warn-700' : 'text-muted')} title={w.late ? 'The start date passed' : undefined} data-when>{text}</span>
   /* its flags: the problems counted (pointing at it lists them), and what it's waiting on (pointing at it says on what) */
-  const waits = waitingOn(s, j)
-  const wait = whoFlag(waitWho(s, j))
+  const waits = x.waits
+  const wait = whoFlag(x.who)
   const probTitle = probs.length ? probs.map((p) => p.text).join('\n') : undefined
   const waitTitle = waits.length ? `Waiting on: ${waits.join(' · ')}` : undefined
   return (

@@ -32,6 +32,7 @@ import { placesSuggest, placeLocate, placePin, placeLocateMany } from '@/lib/pla
 import { njNewHouses } from '@/lib/newhouses'
 import { listLinkFor } from '@/lib/list'
 import { visitLinkFor } from '@/lib/visit'
+import { waMedia, waSetup } from '@/lib/whatsapp'
 import { filesNoCap } from '@/lib/storage'
 import { upFile } from '@/tileos/lib/upparts'
 import { untakenSpot, type Member, type Role } from '@/tileos/data/model'
@@ -54,7 +55,7 @@ const SHAPE: Partial<Record<keyof Data, Shape>> = {
   messages: 'map', stepRecs: 'map', jobSteps: 'map', seen: 'map', ignored: 'map', crewDays: 'map',
   tasks: 'list', money: 'list', pos: 'list', mats: 'list', checks: 'list', bookings: 'list', notices: 'list', punch: 'list', ipos: 'list', files: 'list',
   items: 'list', estimates: 'list', designers: 'list', suppliers: 'list', events: 'list', team: 'list', shortages: 'list', trash: 'list',
-  ready: 'one', lost: 'one', rules: 'keys', access: 'keys', inactive: 'one',
+  ready: 'one', lost: 'one', rules: 'keys', access: 'keys', inactive: 'one', leads: 'list',
 }
 const shapeOf = (k: string): Shape => (SHAPE as any)[k] || 'one'
 export function idOf(k: string, el: any): string {
@@ -636,6 +637,11 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.newHouses = (towns, since) => njNewHouses({ data: { towns, since } })
   /* (Dec 8) an installer's touch-ups page: the published app's address, so it opens on his phone */
   REAL.listLink = async (who, list) => { try { const r = await listLinkFor({ data: { who, list } }); return r.ok ? `${PUBLISHED}/l/${r.token}` : null } catch { return null } }
+  /* (Dec 22) WhatsApp in: a message's media fetched and kept (a voice note comes back to be written down); the webhook
+     address for Settings */
+  REAL.waMedia = async (a) => (await waMedia({ data: a })) as any
+  REAL.waHear = (audio, type) => hearAI(audio, '', undefined, { type })
+  REAL.waSetup = async () => (await waSetup({ data: { base: PUBLISHED } })) as any
   REAL.visitLink = async (jobId, day, snap) => { try { const r = await visitLinkFor({ data: { jobId, day, snap } }); return r.ok ? { ok: true as const, url: `${PUBLISHED}/v/${r.token}` } : { ok: false as const, why: r.why === 'denied' ? 'Only the team can send it' : r.why === 'nokey' ? 'The visit page isn’t set up on the server yet' : 'Couldn’t keep the visit just now · try again' } } catch { return { ok: false as const, why: 'Couldn’t reach the server' } } }
   REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }), jobs: () => qbJobs(), sales: (since) => qbSales({ data: { since } }) }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }

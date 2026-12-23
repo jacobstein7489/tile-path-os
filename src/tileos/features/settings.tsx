@@ -31,6 +31,7 @@ import { TestDataTab } from './testdata'
 import { PracticeTab } from './practice'
 import { REAL, type WaitingPerson, appUrl, lookAtSample } from '@/tileos/lib/save'
 import { SearchSelect } from '@/tileos/components/ui/select'
+import { WhatsAppCard } from './wasetup'
 import { QbConnectCard, EmailCard } from './qbui'
 import { TODAY } from '@/tileos/lib/today'
 import { BUILT } from '@/tileos/lib/version'
@@ -61,7 +62,7 @@ const SECTIONS: { group: string; items: { key: Section; label: string; about: st
     { key: 'numbers', label: 'Material numbers', about: 'What each material covers. Every material list is worked out from these.', icon: Calculator },
     { key: 'commission', label: 'Commission', about: 'The rate and the salespeople. Only the owner sees this.', icon: Percent },
     { key: 'email', label: 'Email', about: 'Who each kind of email comes from, and who gets a copy.', icon: Mail },
-    { key: 'connections', label: 'QuickBooks', about: 'Invoices, estimates and payments go to QuickBooks by themselves.', icon: Plug },
+    { key: 'connections', label: 'QuickBooks and WhatsApp', about: 'Invoices, estimates and payments go to QuickBooks by themselves. WhatsApp messages land in the Inbox.', icon: Plug },
   ] },
   /* one company, its own real work: no practice projects, no samples, and nothing that wipes everything out */
   { group: 'Tools', items: [
@@ -119,7 +120,7 @@ export function SettingsPage() {
           {tab === 'rules' && <RulesTab />}
           {tab === 'numbers' && <NumbersTab />}
           {tab === 'commission' && <CommissionTab />}
-          {tab === 'connections' && <ConnectionsTab />}
+          {tab === 'connections' && <div className="flex flex-col gap-4"><ConnectionsTab /><WhatsAppCard /></div>}
           {tab === 'email' && <EmailTab />}
           {tab === 'practice' && <div className="flex flex-col gap-6"><PracticeTab />{!REAL.cloud && !REAL.sampleView && <div id="settings-testdata"><TestDataTab /></div>}</div>}
           {tab === 'bringin' && <BringInTab />}

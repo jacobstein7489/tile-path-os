@@ -98,6 +98,7 @@ import { OfflineBar, PullToRefresh, QuietTyping } from '@/tileos/components/shel
 import { CommissionsPage, CommissionModal, ClientSalesModal, SalesPeopleModal, CommissionRateModal } from '@/tileos/features/commissions'
 import { ProfitPage, JobProfitModal, BuilderReportModal } from '@/tileos/features/profit'
 import { LeadsPage } from '@/tileos/features/leads'
+import { LeadModal, LeadNewModal, LeadImportModal, LeadGoalModal } from '@/tileos/features/leadlist'
 import { WinRateModal } from '@/tileos/features/winrate'
 import { CrewDayModal } from '@/tileos/features/crewday'
 import { AddressesModal } from '@/tileos/features/addresses'
@@ -140,6 +141,8 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
       const t = useStore.getState().tasks.find((x) => x.id === m.id)
       const [jobId, k] = (t?.step || '').split(':')
       if (t && jobId && jobId !== '*' && k && useStore.getState().jobs[jobId]) return <StepModal jobId={jobId} k={k} level={level} />
+      /* (Dec 22) a lead's follow-up opens the lead: call them, what they said (that sets the next one) */
+      if (t?.lead && t.state !== 'done' && (useStore.getState().leads || []).some((x) => x.id === t.lead)) return <LeadModal id={t.lead} level={level} />
       return <TaskModal id={m.id} level={level} call={!!m.call} ordered={!!m.ordered} follow={!!m.follow} cal={m.cal} reply={m.reply} inbox={m.inbox} />
     }
     case 'step': return <StepModal jobId={m.jobId} k={m.k} level={level} />
@@ -285,6 +288,11 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'nobodylist': return <NobodyModal level={level} />
     case 'editproject': return <EditProjectModal id={m.id} level={level} />
     case 'addperson': return <AddPersonModal level={level} />
+    /* (Dec 22) Leads: one lead, a new one, bringing them in, the week's goal */
+    case 'lead': return <LeadModal id={m.id} level={level} />
+    case 'leadnew': return <LeadNewModal level={level} />
+    case 'leadimport': return <LeadImportModal level={level} clients={m.clients} />
+    case 'leadgoal': return <LeadGoalModal level={level} />
     case 'buildrooms': return <BuildRoomsModal jobId={m.jobId} level={level} />
     default: return null
   }
@@ -350,6 +358,8 @@ export default function App() {
   React.useEffect(() => { const t = setTimeout(() => { void import('@/tileos/features/flows2').then((m) => { m.fixInstallers(); m.watchSpots() }).catch(() => { /* the next open */ }) }, 3000); return () => clearTimeout(t) }, [])
   /* (Dec 10) a project over the installer budget: Accounting hears, once for each share */
   React.useEffect(() => { void import('@/tileos/features/budget').then((m) => m.watchBudget()).catch(() => { /* the next open */ }) }, [])
+  /* (Dec 22) WhatsApp in: each message that came to the company's number, gone through once by the admin's app */
+  React.useEffect(() => { void import('@/tileos/features/wain').then((m) => m.watchWhatsApp()).catch(() => { /* the next open */ }) }, [])
   /* (Dec 10) a project at its touch-ups has one list: a to-do that's work on it goes on the touch-ups. And a picture
      dropped where it isn't taken never opens over the app */
   React.useEffect(() => { void import('@/tileos/features/touchfold').then((m) => m.watchTouchFold()).catch(() => { /* the next open */ }); void import('@/tileos/lib/dropfiles').then((m) => m.guardDrops()).catch(() => { /* fine */ }) }, [])
@@ -358,7 +368,9 @@ export default function App() {
   const away = useStore((s) => awayFromMe(s))
   /* the team report: the admin, on his own view */
   const report = useStore((s) => reportOn(s))
-  const navList = roleDef(role).nav
+  /* (Dec 22) a custom login: its own pages (Settings → Team) */
+  const ownPages = useStore((s) => (REAL.me ? s.team.find((x) => x.key === REAL.me)?.pages : undefined))
+  const navList = ownPages?.length ? ownPages : roleDef(role).nav
   /* Commissions come with Billing — whoever sees the invoices sees what they earn the salespeople */
   const allowed: string[] = role === 'crew' ? ['crew'] : [...navList, ...(navList.includes('money') ? ['commissions', 'reports', 'profit', 'leads'] : []), 'tasks', 'inbox', 'flow', 'job', ...(role === 'owner' ? ['settings'] : []), ...(report ? ['team'] : []), ...(role === 'owner' || role === 'pm' ? ['setup'] : []), ...(['clients', 'designers', 'subs', 'suppliers'].some((k) => navList.includes(k)) ? ['directory'] : []), ...(navList.includes('upcoming') ? ['schedule'] : [])]
   const page: Page = allowed.includes(route.page) ? route.page : homeOf(role).page

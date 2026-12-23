@@ -317,8 +317,20 @@ export { takesTile }
 const defsFor = (s: Store, jobId: string): (StepDef & { only?: boolean })[] => [...companySteps(s), ...(s.jobSteps[jobId] || []).map((d) => ({ ...d, only: true }))]
 
 /** the open task that is this step, if someone already has one */
+/* (Dec 22, Jacob: "It's very slow") every project's every step asked for its to-do by going through all the to-dos —
+   the slowest thing on Today and Projects by far. Now the open to-dos are looked up by their step, the list made once
+   for each version of the to-dos (a change makes a new list; inside a change being made, it still goes through them) */
+const BY_STEP = new WeakMap<Task[], Map<string, Task>>()
 export function taskForStep(s: Pick<Store, 'tasks'>, jobId: string, key: string): Task | undefined {
-  return s.tasks.find((t) => t.step === `${jobId}:${key}` && (t.state === 'now' || t.state === 'waiting'))
+  const all = s.tasks
+  if (!Object.isFrozen(all)) return all.find((t) => t.step === `${jobId}:${key}` && (t.state === 'now' || t.state === 'waiting'))
+  let ix = BY_STEP.get(all)
+  if (!ix) {
+    ix = new Map()
+    for (const t of all) if (t.step && (t.state === 'now' || t.state === 'waiting') && !ix.has(t.step)) ix.set(t.step, t)
+    BY_STEP.set(all, ix)
+  }
+  return ix.get(`${jobId}:${key}`)
 }
 
 /** one tile: how much the paperwork has against what its walls and floors need, with the extra for cuts */

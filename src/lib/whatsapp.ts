@@ -1,0 +1,39 @@
+/* (Dec 22) WhatsApp, from the app: the webhook address for the admin (with its secret code) and whether the keys are
+ * in, and a message's photo, video or voice note fetched and kept in the company's files (a voice note comes back for
+ * the AI to write down too). Only someone on the team; the address and the code only for the admin. */
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+const roles = async (context: any): Promise<string[]> => ((await context.supabase.from("user_roles").select("role").eq("user_id", context.userId)).data || []).map((r: { role: string }) => r.role);
+
+export const waSetup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { base: string }) => ({ base: typeof d?.base === "string" && /^https:\/\/[\w.-]+(:\d+)?$/.test(d.base) ? d.base : "" }))
+  .handler(async ({ data, context }): Promise<{ ok: true; url: string; key: boolean; signed: boolean } | { ok: false; why: string }> => {
+    if (!(await roles(context)).includes("admin")) return { ok: false, why: "Only the admin" };
+    const { hookCode } = await import("./whatsapp.server");
+    const code = hookCode();
+    if (!code || !data.base) return { ok: false, why: "The app’s server key isn’t set up in Lovable Cloud yet" };
+    return { ok: true, url: `${data.base}/api/whatsapp?k=${code}`, key: !!process.env["TELNYX_API_KEY"], signed: !!process.env["TELNYX_PUBLIC_KEY"] };
+  });
+
+export const waMedia = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { notice: string; phone: string; n: number; id?: string; url?: string; type?: string }) => {
+    const notice = String(d?.notice || "");
+    if (!/^wa\.[\w.-]{1,90}$/.test(notice)) throw new Error("Bad message");
+    return { notice, phone: String(d?.phone || "").replace(/[^\d+]/g, "").slice(0, 20), n: Math.max(0, Math.min(9, Number(d?.n) || 0)), id: d?.id ? String(d.id).slice(0, 200) : undefined, url: d?.url ? String(d.url).slice(0, 600) : undefined, type: d?.type ? String(d.type).slice(0, 80) : undefined };
+  })
+  .handler(async ({ data, context }): Promise<{ ok: true; path: string; type: string; audio?: string } | { ok: false; why: string }> => {
+    if (!(await roles(context)).length) return { ok: false, why: "denied" };
+    const { fetchMedia } = await import("./whatsapp.server");
+    const got = await fetchMedia(data.phone, data).catch(() => null);
+    if (!got) return { ok: false, why: process.env["TELNYX_API_KEY"] ? "Telnyx didn’t give it" : "The Telnyx key isn’t in Lovable yet" };
+    const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "m4a", "application/pdf": "pdf" } as Record<string, string>)[got.type] || "bin";
+    const path = `wa/${data.notice}/${data.n}.${ext}`;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await (supabaseAdmin as any).storage.from("tileos-files").upload(path, got.bytes, { upsert: true, contentType: got.type });
+    if (error) return { ok: false, why: "Couldn’t keep it" };
+    const audio = got.type.startsWith("audio/") && got.bytes.length < 8_000_000 ? Buffer.from(got.bytes).toString("base64") : undefined;
+    return { ok: true, path, type: got.type, audio };
+  });

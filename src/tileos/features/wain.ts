@@ -1,0 +1,66 @@
+/* (Dec 22) WhatsApp in, in the office's app. Each message that came to the company's WhatsApp number (an Inbox line the
+ * server kept, lib/whatsapp.server) is gone through once, by the admin's app: who it's from (the number of someone on
+ * the team, an installer or a client — else the number), its photos, videos and voice note kept with the company's
+ * files, a voice note written down, and what it asks for made by the AI — the same as saying it on + New and tapping OK
+ * (one Undo takes it back). The line in the Inbox says who and what, and how many to-dos it made. */
+import { useStore } from '@/tileos/store'
+import { REAL } from '@/tileos/lib/save'
+import { PEOPLE, crewInfo, type PersonKey } from '@/tileos/data/model'
+import type { Notice } from '@/tileos/data/work'
+
+const S = () => useStore.getState()
+const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
+const shown = (p?: string) => { const d = ten(p); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p || 'Someone' }
+/** who a phone number is: someone on the team, an installer, a client's contact — else the number itself */
+export function whoByPhone(s: ReturnType<typeof S>, phone?: string, said?: string): { key?: PersonKey; name: string } {
+  const d = ten(phone)
+  if (d) {
+    const m = s.team.find((x) => ten(x.phone) === d || (x.more || []).some((r) => r.kind === 'phone' && ten(r.value) === d))
+    if (m) return { key: m.key, name: PEOPLE[m.key]?.name || m.first }
+    const c = Object.entries(crewInfo).find(([, x]) => ten(x.phone) === d || (x.more || []).some((r) => r.kind === 'phone' && ten(r.value) === d))
+    if (c) return { key: c[0] as PersonKey, name: PEOPLE[c[0] as PersonKey]?.name || c[0] }
+    const cl = Object.values(s.clients || {}).find((x: any) => ten(x?.phone) === d || (x?.contacts || []).some((k: any) => ten(k?.phone) === d)) as any
+    if (cl) return { name: cl.name }
+  }
+  return { name: said?.trim() || shown(phone) }
+}
+const pending = (n: Notice) => !!n.wa && !n.wa.done && !n.wa.echo
+let busy = false
+async function goThrough() {
+  if (busy || !REAL.cloud || !REAL.admin || !S().notices.some(pending)) return
+  busy = true
+  try {
+    for (const n of S().notices.filter(pending).slice(0, 6)) {
+      /* taken first: another of the admin's devices never does it again */
+      S().commit((s) => { const x = s.notices.find((y) => y.id === n.id); if (x?.wa) x.wa.done = true }, undefined, { undo: false })
+      const wa = n.wa!
+      const who = whoByPhone(S(), wa.from, wa.name)
+      let words = (wa.body || '').trim()
+      const kept: string[] = []
+      for (const [i, m] of (wa.media || []).entries()) {
+        const r = REAL.waMedia ? await REAL.waMedia({ notice: n.id, phone: wa.to || wa.from, n: i, id: m.id, url: m.url, type: m.type }).catch(() => null) : null
+        if (!r || !r.ok) continue
+        kept.push(r.path)
+        /* a voice note: in words */
+        if (r.audio && REAL.waHear) { const t = (await REAL.waHear(r.audio, r.type).catch(() => '')).trim(); if (t) words = words ? `${words} ${t}` : t }
+      }
+      let made: { t: 'task' | 'punch'; id: string; jobId: string }[] = []
+      if (words) { try { const { captureAuto } = await import('./capture'); made = await captureAuto(words, who.name) } catch { /* left as a message to read */ } }
+      S().commit((s) => {
+        const x = s.notices.find((y) => y.id === n.id)
+        if (!x || !x.wa) return
+        x.text = `${who.name}: ${words || x.text}${made.length ? ` · ${made.length === 1 ? '1 to-do' : `${made.length} to-dos`} made` : ''}`
+        if (who.key) x.by = who.key
+        if (made[0]?.jobId) x.jobId = made[0].jobId
+        x.wa = { ...x.wa, done: true, kept, heard: words !== (wa.body || '').trim() ? words : undefined, made: made.map((m) => m.id) }
+      }, undefined, { undo: false })
+    }
+  } finally { busy = false }
+}
+let watching = false
+export function watchWhatsApp() {
+  if (watching) return
+  watching = true
+  let t: ReturnType<typeof setTimeout> | null = setTimeout(() => { t = null; void goThrough() }, 5000)
+  useStore.subscribe((st, prev) => { if (st.notices !== prev.notices && !t) t = setTimeout(() => { t = null; void goThrough() }, 1500) })
+}

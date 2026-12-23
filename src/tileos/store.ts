@@ -32,6 +32,8 @@ export interface Route { page: Page; id?: string; tab?: string; q?: Record<strin
 export type Modal = { t: string; [k: string]: any }
 
 export interface Rules {
+  /** (Dec 22) Leads: how many to reach each week (0: no goal) */
+  leadGoal?: number
   /** commissions: the company's rate (%) on what's invoiced (4 unless it's changed), and its salespeople */
   commission?: { rate?: number; people?: SalesPerson[] }
   depositRule: 'warn' | 'block'
@@ -179,6 +181,8 @@ export interface Data {
   /** (Dec 15, Jacob: "I want to see yesterday's, the day before — every day where we had people — and modify it") each
    *  day's crew list as it was sent (or fixed after), by its day: who was where, how many people. Kept for good */
   crewDays: Record<string, import('./lib/crewmail').CrewSent>
+  /** (Dec 22) Leads: who to reach, who was reached and what they said */
+  leads: import('./data/leads').Lead[]
 }
 
 interface UI {
@@ -343,6 +347,7 @@ export function initialData(): Data {
     seen: clone(SEEN0),
     ignored: {},
     crewDays: {},
+    leads: [],
   } as Data)
   ensureTiles(d)
   /* the last four weeks of finished work — so the team report has something to show (sample only) */
@@ -504,7 +509,7 @@ function healPunchDays(s: Data) {
     if (d) p.due = d
   })
 }
-export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays']
+export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads']
 /** a clean start for testing: no projects, estimates, tasks or clients — the team, logins, items and settings stay */
 export function freshData(keep: Data): Data {
   const d = initialData()

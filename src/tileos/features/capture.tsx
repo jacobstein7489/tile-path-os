@@ -350,6 +350,16 @@ export function addCaptured(items: CapItem[]): { t: 'task' | 'punch'; id: string
   }, `${items.length === 1 ? '1 thing' : `${items.length} things`} added`, { tone: 'done', sub: items.some((x) => x.who !== me) ? 'Each is on its person’s Today. You’re watching what’s someone else’s.' : 'They’re on your Today.' })
   return made
 }
+/** (Dec 22) words that came in by themselves (a WhatsApp message): what they ask for, made right away — the same as
+ *  saying it on + New and tapping OK (one Undo takes it back). Nothing asked for: nothing made */
+export async function captureAuto(text: string, from: string): Promise<{ t: 'task' | 'punch'; id: string; jobId: string }[]> {
+  const st = useStore.getState()
+  if (!REAL.ai && !REAL.talk) return []
+  const prompt = talkPrompt(st, [], `${text}\n\n(This came in on WhatsApp from ${from}. Make only what it asks for; a hello or a thank-you makes nothing.)`, '')
+  const raw = REAL.ai ? await REAL.ai(prompt, [], undefined, { fast: true }) : await REAL.talk!(prompt, () => {}, undefined)
+  const items = parseItems(st, raw)
+  return items.length ? addCaptured(items) : []
+}
 /** (Dec 16, Jacob: "I want to upload a video to create a task from it") the photos and videos sent with what it made go
  *  on it — kept once for each project, on each to-do or touch-up made from them */
 export async function keepSentOn(made: { t: 'task' | 'punch'; id: string; jobId: string }[], files: File[]) {

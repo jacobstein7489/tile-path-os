@@ -24,6 +24,9 @@ import { money } from './reportsdata'
 import { ourSpots, ptOf, middleOf, useNewHouses, loadNewHouses, readNewHouses, houseSpots, townsOf, KIND_COLOR, KIND_WORD, type Spot, type SpotKind } from './reportmap'
 import { useSalesRead, WhyNote, dayWord } from './profit'
 import { googleMatch } from './pin'
+import { LeadsList } from './leadlist'
+import { useSmall } from '@/tileos/lib/phone'
+import { List as ListIcon } from 'lucide-react'
 
 /** farther than this from where we work (miles): not ours to show (Tile OS's own projects always are) */
 const FAR = 75
@@ -58,7 +61,17 @@ function useMapFill<T extends HTMLElement>() {
   return ref
 }
 
+/** (Dec 22, Jacob: "Leads as a list too… not just a map") the list first; the map one tap away — the last one picked
+ *  stays, on this device */
+const VIEW_KEY = 'tileos-leads-view'
 export function LeadsPage() {
+  const [view, setView] = React.useState<'list' | 'map'>(() => { try { return localStorage.getItem(VIEW_KEY) === 'map' ? 'map' : 'list' } catch { return 'list' } })
+  const pick = (v: 'list' | 'map') => { setView(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* private window */ } }
+  return view === 'map' ? <LeadsMap onList={() => pick('list')} /> : <LeadsList onMap={() => pick('map')} />
+}
+function LeadsMap({ onList }: { onList: () => void }) {
+  /* a phone: List is on the map (no row of its own over it) */
+  const small = useSmall()
   const s = useStore()
   const { sales, why } = useSales()
   const live = !!REAL.qb?.sales
@@ -204,6 +217,7 @@ export function LeadsPage() {
     <Page
       title="Leads"
       sub="New houses being built near us, and our jobs"
+      actions={small ? undefined : <Button size="sm" icon={<ListIcon />} onClick={onList} data-leads-list-btn>List</Button>}
       bare
       className="pb-0 max-lg:pb-0"
       top={
@@ -252,6 +266,8 @@ export function LeadsPage() {
             </div>
           </SlippyMap>
           {/* (Dec 15) where I am: a button you can't miss, bottom right — like any map */}
+          {/* (Dec 22) a phone: back to the list, on the map itself (the map keeps the whole screen) */}
+          {!pick && !found && <button type="button" onClick={onList} className="absolute bottom-7 left-3 z-[6] flex h-11 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[0.9375rem] font-semibold text-ink shadow-[0_2px_8px_rgba(0,0,0,.12)] sm:hidden" data-leads-list-btn><ListIcon className="h-4 w-4" />List</button>}
           {!pick && !found && (
             <button type="button" onClick={() => locate(true)} aria-label="Where I am" className="absolute bottom-7 right-3 z-[6] flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-[#1a73e8] shadow-[0_2px_8px_-4px_rgba(35,34,30,.35)] hover:bg-wash" data-map-locate>
               <LocateFixed className="h-5 w-5" />

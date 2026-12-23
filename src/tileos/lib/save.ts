@@ -66,6 +66,10 @@ export const REAL: {
   listLink?: (who: string, list?: import('@/lib/listtypes').SentList) => Promise<string | null>
   /** (Dec 9) a site visit's page: its link (the visit as it's sent is kept for it) — or why there's none */
   visitLink?: (jobId: string, day: string, snap: import('@/lib/visittypes').VisitSnap) => Promise<{ ok: true; url: string } | { ok: false; why: string }>
+  /** (Dec 22) WhatsApp in: a message's photo, video or voice note fetched and kept; a voice note in words; the webhook address */
+  waMedia?: (a: { notice: string; phone: string; n: number; id?: string; url?: string; type?: string }) => Promise<{ ok: true; path: string; type: string; audio?: string } | { ok: false; why: string }>
+  waHear?: (audio: string, type: string) => Promise<string>
+  waSetup?: () => Promise<{ ok: true; url: string; key: boolean; signed: boolean } | { ok: false; why: string }>
   /** (Dec 8) Google Maps (the real app, once its key is in): suggestions for an address as it's typed */
   places?: { suggest: (q: string, near?: { lat: number; lng: number } | null) => Promise<{ ok: true; list: { id: string; text: string; main: string; sub: string }[] } | { ok: false; why: string; detail?: string }>
     /** (Dec 8, evening) where an address is (the day's route) — near where you are when that's known */

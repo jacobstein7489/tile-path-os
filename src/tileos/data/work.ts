@@ -13,6 +13,8 @@ export type Cat = 'problem' | 'meet' | 'tell' | 'follow' | 'see' | 'crew' | 'mat
 export interface Task {
   id: string
   jobId: string
+  /** (Dec 22) a lead's follow-up: the lead (Leads) */
+  lead?: string
   title: string
   /** its short name for a list line ("Chase the thinset") — made from the words by itself; the whole words are in its window */
   short?: string
@@ -673,7 +675,10 @@ export interface Notice { id: string; jobId?: string; text: string; when: string
   /** (Dec 2) who it came from — the inbox never tells you what you did yourself */
   by?: PersonKey
   /** (Dec 2) a daily update's notice: the update itself (its diary entry), so the inbox shows what got done */
-  entry?: string }
+  entry?: string
+  /** (Dec 22) a WhatsApp message that came in (lib/whatsapp.server): its number, words, kind and media — gone through
+   *  once by the admin's app (features/wain): kept, heard, the to-dos it made */
+  wa?: { from: string; to?: string; name?: string; body?: string; type?: string; media?: { id?: string; url?: string; type: string }[]; at?: string; echo?: boolean; done?: boolean; kept?: string[]; heard?: string; made?: string[] } }
 export const NOTICES0: Notice[] = [
   { id: 'n1', jobId: '119', text: 'Metal Works Inc.: 2 JOLLY profiles ship tomorrow', when: '1h ago', kind: 'material', unread: true, open: { t: 'po', id: 'PO-1041' } },
   { id: 'n2', jobId: '2385', text: 'CO-002 approved · ballroom epoxy upgrade', when: '10:05 AM', kind: 'change', unread: true, open: { t: 'job', id: '2385', tab: 'money' } },

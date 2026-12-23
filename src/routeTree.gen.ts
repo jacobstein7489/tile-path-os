@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiRemindRouteImport } from './routes/api/remind'
 import { Route as ApiTalkRouteImport } from './routes/api/talk'
+import { Route as ApiWhatsappRouteImport } from './routes/api/whatsapp'
 import { Route as LTokenRouteImport } from './routes/l/$token'
 import { Route as VTokenRouteImport } from './routes/v/$token'
 import { Route as ApiQuickbooksCallbackRouteImport } from './routes/api/quickbooks/callback'
@@ -30,6 +31,11 @@ const ApiRemindRoute = ApiRemindRouteImport.update({
 const ApiTalkRoute = ApiTalkRouteImport.update({
   id: '/api/talk',
   path: '/api/talk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWhatsappRoute = ApiWhatsappRouteImport.update({
+  id: '/api/whatsapp',
+  path: '/api/whatsapp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LTokenRoute = LTokenRouteImport.update({
@@ -57,6 +63,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/remind': typeof ApiRemindRoute
   '/api/talk': typeof ApiTalkRoute
+  '/api/whatsapp': typeof ApiWhatsappRoute
   '/l/$token': typeof LTokenRoute
   '/v/$token': typeof VTokenRoute
   '/api/quickbooks/callback': typeof ApiQuickbooksCallbackRoute
@@ -66,6 +73,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/remind': typeof ApiRemindRoute
   '/api/talk': typeof ApiTalkRoute
+  '/api/whatsapp': typeof ApiWhatsappRoute
   '/l/$token': typeof LTokenRoute
   '/v/$token': typeof VTokenRoute
   '/api/quickbooks/callback': typeof ApiQuickbooksCallbackRoute
@@ -76,6 +84,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/api/remind': typeof ApiRemindRoute
   '/api/talk': typeof ApiTalkRoute
+  '/api/whatsapp': typeof ApiWhatsappRoute
   '/l/$token': typeof LTokenRoute
   '/v/$token': typeof VTokenRoute
   '/api/quickbooks/callback': typeof ApiQuickbooksCallbackRoute
@@ -87,6 +96,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/remind'
     | '/api/talk'
+    | '/api/whatsapp'
     | '/l/$token'
     | '/v/$token'
     | '/api/quickbooks/callback'
@@ -96,6 +106,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/remind'
     | '/api/talk'
+    | '/api/whatsapp'
     | '/l/$token'
     | '/v/$token'
     | '/api/quickbooks/callback'
@@ -105,6 +116,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/remind'
     | '/api/talk'
+    | '/api/whatsapp'
     | '/l/$token'
     | '/v/$token'
     | '/api/quickbooks/callback'
@@ -115,6 +127,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiRemindRoute: typeof ApiRemindRoute
   ApiTalkRoute: typeof ApiTalkRoute
+  ApiWhatsappRoute: typeof ApiWhatsappRoute
   LTokenRoute: typeof LTokenRoute
   VTokenRoute: typeof VTokenRoute
   ApiQuickbooksCallbackRoute: typeof ApiQuickbooksCallbackRoute
@@ -142,6 +155,13 @@ declare module '@tanstack/react-router' {
       path: '/api/talk'
       fullPath: '/api/talk'
       preLoaderRoute: typeof ApiTalkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/whatsapp': {
+      id: '/api/whatsapp'
+      path: '/api/whatsapp'
+      fullPath: '/api/whatsapp'
+      preLoaderRoute: typeof ApiWhatsappRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/l/$token': {
@@ -179,6 +199,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiRemindRoute: ApiRemindRoute,
   ApiTalkRoute: ApiTalkRoute,
+  ApiWhatsappRoute: ApiWhatsappRoute,
   LTokenRoute: LTokenRoute,
   VTokenRoute: VTokenRoute,
   ApiQuickbooksCallbackRoute: ApiQuickbooksCallbackRoute,
