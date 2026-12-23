@@ -259,7 +259,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'heights': return <HeightsModal jobId={m.jobId} taskId={m.taskId} level={level} />
     case 'followup': return <FollowUpModal jobId={m.jobId} outcome={m.outcome} level={level} />
     case 'award': return <AwardModal jobId={m.jobId} level={level} />
-    case 'newreq': return <NewEstimateModal level={level} name={m.name} address={m.address} est={m.est} />
+    case 'newreq': return <NewEstimateModal level={level} name={m.name} address={m.address} est={m.est} lead={m.lead} />
     case 'lost': return <LostModal level={level} />
     case 'customer': return <ClientProfile id={m.id} level={level} />
     case 'assign': return <AssignModal jobId={m.jobId} crew={m.crew} start={m.start} level={level} />

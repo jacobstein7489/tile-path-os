@@ -181,7 +181,20 @@ export function NewProjectKind({ value, onChange }: { value: 'price' | 'won'; on
   return <Segmented value={value} onChange={onChange} className="mb-4 grid w-full grid-cols-2 [&>button]:justify-center" items={[{ key: 'price', label: 'Price it' }, { key: 'won', label: 'Won already' }]} />
 }
 
-export function NewEstimateModal({ level, name: name0, address: address0, est }: { level: number; name?: string; address?: string; /** (Dec 14) opened from Estimates: it says estimate */ est?: boolean }) {
+/** (Dec 23) a lead that wanted a price: its estimate — the lead goes where the estimate goes from now on */
+function linkLead(id: string, jobId: string) {
+  useStore.getState().commit((st) => {
+    const l = (st.leads || []).find((x) => x.id === id)
+    if (!l) return
+    l.jobId = jobId
+    l.step = 'price'
+    l.log.push({ date: TODAY, who: meOf(st.role), what: 'Estimate started' })
+    if (l.taskId) { const t = st.tasks.find((x) => x.id === l.taskId); if (t && t.state !== 'done') t.state = 'done' }
+    l.taskId = undefined
+    l.next = undefined
+  }, undefined, { undo: false })
+}
+export function NewEstimateModal({ level, name: name0, address: address0, est, lead }: { level: number; name?: string; address?: string; /** (Dec 14) opened from Estimates: it says estimate */ est?: boolean; /** (Dec 23) started from a lead: the lead follows this estimate */ lead?: string }) {
   const s = useStore()
   const [name, setName] = React.useState(name0 || '')
   const [address, setAddress] = React.useState(address0 || '')
@@ -216,7 +229,7 @@ export function NewEstimateModal({ level, name: name0, address: address0, est }:
   const like = projectLike(s, finalName, placeFrom(address).address)
   const on = onJob ? s.jobs[onJob] : undefined
   const place = placeFrom(address)
-  const create = () => { const r = newEstimate({ name: on ? on.name : finalName, address: on ? on.address : place.address, ...(on ? {} : place.pin ? { pin: place.pin } : spot ? { pin: spot } : {}), clientId: on ? on.clientId : client?.id || 'new', client: on ? on.client : client?.name || cq.trim(), due, scope: scope.trim() || 'Scope to confirm from the plans', docs: shownDocs, team, areas, files, onJob: on?.id, noTakeoff }); if (r && !on && place.pin) void fixPin(r.jobId) }
+  const create = () => { const r = newEstimate({ name: on ? on.name : finalName, address: on ? on.address : place.address, ...(on ? {} : place.pin ? { pin: place.pin } : spot ? { pin: spot } : {}), clientId: on ? on.clientId : client?.id || 'new', client: on ? on.client : client?.name || cq.trim(), due, scope: scope.trim() || 'Scope to confirm from the plans', docs: shownDocs, team, areas, files, onJob: on?.id, noTakeoff }); if (r && !on && place.pin) void fixPin(r.jobId); if (r && lead) linkLead(lead, r.jobId) }
   const tk = PEOPLE[team.takeoff]
   /* the bid is due today unless you say otherwise — the next two weeks of work days */
   const dueOpts = Array.from({ length: 21 }, (_, i) => addDays(TODAY, i)).filter((d, i) => i === 0 || (dow(d) !== 0 && dow(d) !== 6)).slice(0, 11).map((d) => ({ key: md(d), label: `${d === TODAY ? 'Due today · ' : 'Due '}${dayShort(d)}` }))

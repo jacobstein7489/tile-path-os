@@ -4,7 +4,7 @@
  * to follow up (that's a to-do on their Today). Every time they're reached: what they said, in its history. */
 import type { PersonKey } from './model'
 
-export type LeadStep = 'reach' | 'reached' | 'talking' | 'price' | 'won' | 'no'
+export type LeadStep = 'reach' | 'reached' | 'talking' | 'price' | 'sent' | 'won' | 'no'
 export interface LeadLog { date: string; who: PersonKey; what: string }
 export interface Lead {
   id: string
@@ -12,6 +12,11 @@ export interface Lead {
   company?: string
   phone?: string
   email?: string
+  /** (Dec 23) where — a house, an office */
+  address?: string
+  /** (Dec 23) its estimate once they want a price: the project in Tile OS — from then on the lead goes where the
+   *  estimate goes (pricing, sent, won, lost) */
+  jobId?: string
   /** one of our clients already (reaching out again), or someone new */
   kind: 'client' | 'new'
   clientId?: string
@@ -28,14 +33,25 @@ export interface Lead {
   /** when it was added (yyyy-mm-dd) */
   made: string
 }
-export const LEAD_STEPS: { key: LeadStep; label: string }[] = [
+/** (Dec 23, Jacob: "the whole CRM part… for the whole cycle") the cycle, start to end: reach them, they answer, a talk
+ *  (a meeting, plans), they want a price (its estimate), the estimate is out, won — or not now */
+export const LEAD_STEPS: { key: LeadStep; label: string; short?: string }[] = [
   { key: 'reach', label: 'To reach' },
-  { key: 'reached', label: 'Reached out' },
+  { key: 'reached', label: 'Reached out', short: 'Reached' },
   { key: 'talking', label: 'Talking' },
-  { key: 'price', label: 'Price request' },
+  { key: 'price', label: 'Pricing' },
+  { key: 'sent', label: 'Estimate sent', short: 'Sent' },
   { key: 'won', label: 'Won' },
   { key: 'no', label: 'Not now' },
 ]
+/** a lead with its estimate: where the estimate is */
+export function stepFromStage(stage?: string): LeadStep | null {
+  if (!stage) return null
+  if (['request', 'estimating'].includes(stage)) return 'price'
+  if (['proposal', 'followup'].includes(stage)) return 'sent'
+  if (stage === 'lost') return 'no'
+  return 'won'
+}
 export const stepLabel = (k: LeadStep) => LEAD_STEPS.find((x) => x.key === k)?.label || k
 /** what they said when reached — one tap each */
 export const ANSWERS: { key: string; label: string; step: LeadStep; days?: number }[] = [

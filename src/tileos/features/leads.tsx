@@ -24,9 +24,11 @@ import { money } from './reportsdata'
 import { ourSpots, ptOf, middleOf, useNewHouses, loadNewHouses, readNewHouses, houseSpots, townsOf, KIND_COLOR, KIND_WORD, type Spot, type SpotKind } from './reportmap'
 import { useSalesRead, WhyNote, dayWord } from './profit'
 import { googleMatch } from './pin'
-import { LeadsList } from './leadlist'
+import { LeadsListPane, LeadBoxes, LeadGoal, leadsWords } from './leadlist'
+import type { LeadStep } from '@/tileos/data/leads'
 import { useSmall } from '@/tileos/lib/phone'
-import { List as ListIcon } from 'lucide-react'
+import { List as ListIcon, Upload, Plus } from 'lucide-react'
+import { cn } from '@/tileos/lib/utils'
 
 /** farther than this from where we work (miles): not ours to show (Tile OS's own projects always are) */
 const FAR = 75
@@ -61,17 +63,49 @@ function useMapFill<T extends HTMLElement>() {
   return ref
 }
 
-/** (Dec 22, Jacob: "Leads as a list too… not just a map") the list first; the map one tap away — the last one picked
- *  stays, on this device */
+/** (Dec 23, Jacob: "you tap on map, it replaces the whole thing, and then you have a list… not so easy. Did you build
+ *  out the whole CRM part… for the whole cycle") one page: the cycle on top (a box a step), this week's goal, and the
+ *  leads with the map beside them on a computer; a phone: List or Map under the same top. The last one picked stays */
 const VIEW_KEY = 'tileos-leads-view'
 export function LeadsPage() {
+  const s = useStore()
+  const small = useSmall()
+  const [split, setSplit] = React.useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
+  React.useEffect(() => { const m = window.matchMedia('(min-width: 1024px)'); const f = () => setSplit(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  const [step, setStep] = React.useState<LeadStep | 'open'>('open')
   const [view, setView] = React.useState<'list' | 'map'>(() => { try { return localStorage.getItem(VIEW_KEY) === 'map' ? 'map' : 'list' } catch { return 'list' } })
   const pick = (v: 'list' | 'map') => { setView(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* private window */ } }
-  return view === 'map' ? <LeadsMap onList={() => pick('list')} /> : <LeadsList onMap={() => pick('map')} />
+  return (
+    <Page
+      title="Leads"
+      sub={leadsWords(s)}
+      bare
+      className={!split && view === 'map' ? 'pb-0 max-lg:pb-0' : undefined}
+      actions={<>
+        <Button size="sm" icon={<Upload />} onClick={() => s.open({ t: 'leadimport' })} data-leads-import>{small ? 'Bring in' : 'Bring in leads'}</Button>
+        <Button size="sm" variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'leadnew' })} data-leads-add>Add a lead</Button>
+      </>}
+      /* a phone on the map: the map gets the screen (the steps are the list's — back on List) */
+      top={!split && view === 'map' ? undefined : <div className="flex flex-col gap-3"><LeadBoxes step={step} setStep={setStep} /><LeadGoal /></div>}
+    >
+      {split ? (
+        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start gap-4" data-leads-split>
+          <LeadsListPane step={step} />
+          <LeadsMapPane />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-2 gap-1 self-start rounded-xl bg-[#e6e1d7] p-1" role="tablist" data-leads-views>
+            {(['list', 'map'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => pick(k)} className={cn('flex h-9 min-w-[6.5rem] items-center justify-center gap-1.5 rounded-lg px-4 text-[0.9375rem] font-semibold', view === k ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(0,0,0,.08)]' : 'text-ink-2')} data-leads-view={k}>{k === 'list' ? <ListIcon className="h-4 w-4" /> : <MapPin className="h-4 w-4" />}{k === 'list' ? 'List' : 'Map'}</button>)}
+          </div>
+          {view === 'map' ? <LeadsMapPane /> : <LeadsListPane step={step} />}
+        </div>
+      )}
+    </Page>
+  )
 }
-function LeadsMap({ onList }: { onList: () => void }) {
-  /* a phone: List is on the map (no row of its own over it) */
-  const small = useSmall()
+/** the map: the new houses being built, the estimates waiting, ours, the ones we didn't get — one kind at a time */
+function LeadsMapPane() {
   const s = useStore()
   const { sales, why } = useSales()
   const live = !!REAL.qb?.sales
@@ -143,6 +177,8 @@ function LeadsMap({ onList }: { onList: () => void }) {
   const pickKind = (k: SpotKind) => { setKind(k); setPicked(null) }
   /* (Dec 15) it opens where you are (in our area) — not on all the pins once they're found */
   const meView = me && (miles(me, home) <= FAR || !spots.some((x) => x.jobId)) ? { ...me, z: 12 } : null
+  /* (Dec 23) where you are came after the map was up: it goes there once (unless something's picked) */
+  React.useEffect(() => { if (meView && !picked) map.current?.show(meView) }, [!!meView]) // eslint-disable-line react-hooks/exhaustive-deps
   const shown = all.filter((x) => x.kind === kind)
   const dots = shown.map((x) => ({ id: x.key, ...placed.get(x.key)!, color: KIND_COLOR[x.kind], title: `${x.name} · ${KIND_WORD[x.kind]}` }))
   const pick = picked ? all.find((x) => x.key === picked) : undefined
@@ -214,23 +250,12 @@ function LeadsMap({ onList }: { onList: () => void }) {
     : nh.missed ? 'Some lots couldn’t be found on the state’s map.' : ''
   const driveN = Math.min(inView.length, DRIVE_MAX)
   return (
-    <Page
-      title="Leads"
-      sub="New houses being built near us, and our jobs"
-      actions={small ? undefined : <Button size="sm" icon={<ListIcon />} onClick={onList} data-leads-list-btn>List</Button>}
-      bare
-      className="pb-0 max-lg:pb-0"
-      top={
-        <Bubbles
-          items={[
-            { key: 'new', label: 'Being built', count: nh.at || houses.length ? count('new') : '—', icon: <Home />, color: 'teal', on: kind === 'new', onClick: () => pickKind('new') },
-            { key: 'open', label: 'Waiting for a yes', short: 'Waiting', count: count('open'), icon: <Clock />, color: 'amber', on: kind === 'open', onClick: () => pickKind('open') },
-            { key: 'won', label: 'Ours', count: count('won'), icon: <MapPin />, color: 'blue', on: kind === 'won', onClick: () => pickKind('won') },
-            { key: 'lost', label: 'Didn’t get', count: count('lost'), icon: <XCircle />, color: 'slate', on: kind === 'lost', onClick: () => pickKind('lost') },
-          ]}
-        />
-      }
-    >
+    <div className="flex min-w-0 flex-col gap-2" data-leads-map-pane>
+      <div className="no-scrollbar flex gap-1.5 overflow-x-auto" role="tablist" data-leads-kinds>
+        {([['new', 'Being built', nh.at || houses.length ? count('new') : '—'], ['open', 'Waiting for a yes', count('open')], ['won', 'Ours', count('won')], ['lost', 'Didn’t get', count('lost')]] as const).map(([k, label, n]) => (
+          <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => pickKind(k as SpotKind)} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[0.875rem] font-semibold transition', kind === k ? 'bg-ink text-white' : 'bg-white text-ink-2 ring-1 ring-line hover:bg-wash')} data-leads-kind={k}>{label}<span className={cn('tnum', kind === k ? 'text-white/70' : 'text-muted')}>{n}</span></button>
+        ))}
+      </div>
       {why && !sales && <WhyNote why={why} have={false} own="Till then, Tile OS’s own projects." />}
       <div ref={fill} className="flex min-h-0" data-leads={kind}>
         <section className="relative min-h-0 flex-1 overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-pure shadow-card" data-map-box>
@@ -266,8 +291,6 @@ function LeadsMap({ onList }: { onList: () => void }) {
             </div>
           </SlippyMap>
           {/* (Dec 15) where I am: a button you can't miss, bottom right — like any map */}
-          {/* (Dec 22) a phone: back to the list, on the map itself (the map keeps the whole screen) */}
-          {!pick && !found && <button type="button" onClick={onList} className="absolute bottom-7 left-3 z-[6] flex h-11 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[0.9375rem] font-semibold text-ink shadow-[0_2px_8px_rgba(0,0,0,.12)] sm:hidden" data-leads-list-btn><ListIcon className="h-4 w-4" />List</button>}
           {!pick && !found && (
             <button type="button" onClick={() => locate(true)} aria-label="Where I am" className="absolute bottom-7 right-3 z-[6] flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-[#1a73e8] shadow-[0_2px_8px_-4px_rgba(35,34,30,.35)] hover:bg-wash" data-map-locate>
               <LocateFixed className="h-5 w-5" />
@@ -322,6 +345,6 @@ function LeadsMap({ onList }: { onList: () => void }) {
           )}
         </section>
       </div>
-    </Page>
+    </div>
   )
 }
