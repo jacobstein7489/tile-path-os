@@ -242,7 +242,7 @@ function Voice({ m, mine }: { m: Msg; mine: boolean }) {
         {playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
       </button>
       <span className="flex h-7 flex-1 items-center gap-[0.125rem]" aria-hidden>
-        {bars.map((b, i) => <span key={i} className={cn('w-[0.1875rem] shrink-0 rounded-full transition-colors', i / bars.length < pos ? (mine ? 'bg-white' : 'bg-brand-600') : mine ? 'bg-white/40' : 'bg-[#c9c3b8]')} style={{ height: `${Math.round(b * 100)}%` }} />)}
+        {bars.map((b, i) => <span key={i} className={cn('w-[0.1875rem] shrink-0 rounded-full transition-colors', i / bars.length < pos ? (mine ? 'bg-white' : 'bg-brand-600') : mine ? 'bg-white/40' : 'bg-[#c2c4c2]')} style={{ height: `${Math.round(b * 100)}%` }} />)}
       </span>
       <span className={cn('shrink-0 text-[0.75rem] tnum', mine ? 'text-white/85' : 'text-muted')}>{fmtDur(playing || at ? at : m.dur || 0)}</span>
       <audio ref={a} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setPos(0); setAt(0) }} onTimeUpdate={(e) => { const el = e.currentTarget; setAt(el.currentTime); setPos(el.duration && isFinite(el.duration) ? el.currentTime / el.duration : m.dur ? el.currentTime / m.dur : 0) }} />

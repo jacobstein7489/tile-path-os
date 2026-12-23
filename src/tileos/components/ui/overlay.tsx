@@ -208,7 +208,7 @@ export function Modal({
   /* a page's back arrow, on a phone (round, the same on every page) */
   const pageBack = (
     <button type="button" onClick={slide} aria-label={stacked ? 'Back' : 'Close'} title="Back" {...(stacked ? { 'data-back': '' } : { 'data-close': '' })} data-page-back
-      className="pointer-events-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-wash text-[#55524b] transition hover:bg-wash-2 hover:text-ink active:bg-wash-3 [&>svg]:h-5 [&>svg]:w-5"><ChevronLeft /></button>
+      className="pointer-events-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-wash text-[#4f5450] transition hover:bg-wash-2 hover:text-ink active:bg-wash-3 [&>svg]:h-5 [&>svg]:w-5"><ChevronLeft /></button>
   )
   const back = <button type="button" onClick={onClose} aria-label="Back" data-back className="-ml-1.5 inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full pl-1 pr-3 text-[0.875rem] font-semibold text-ink-2 transition hover:bg-wash-2 hover:text-ink"><ChevronLeft className="h-[1.125rem] w-[1.125rem]" />Back</button>
   /* a phone shows the window's name on its top bar only once the window's own header has scrolled away — never the
@@ -226,7 +226,7 @@ export function Modal({
           /* a window whose body was laid out on its own card (its own padding, its own full-width lines): one soft card,
              the same as the rest */
           <div className="shrink-0 px-[1.375rem] pb-4 pt-4 max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] max-sm:pt-5" data-win-body>
-            <div className={cn('overflow-hidden rounded-[1rem] bg-[#f3f0ea]', bodyClass)}>{children}</div>
+            <div className={cn('overflow-hidden rounded-[1rem] bg-[#eef1ef]', bodyClass)}>{children}</div>
           </div>
         ) : <div className="shrink-0 px-[1.375rem] pb-4 pt-4 empty:hidden max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] max-sm:pt-5" data-win-body>{children}</div>}
         {/* nothing under its lists: its bottom edge, the same as one */}
@@ -456,7 +456,7 @@ export function Pop({ trigger, children, align = 'start', side = 'bottom', width
         <Dialog.Content aria-describedby={undefined} onEscapeKeyDown={onEscape ? () => onEscape() : undefined} onOpenAutoFocus={(e) => e.preventDefault()}
           className={cn('fixed inset-x-0 bottom-0 z-[301] max-h-[90dvh] overflow-y-auto rounded-t-[1.25rem] bg-pure pb-[env(safe-area-inset-bottom,0px)] shadow-modal outline-none animate-modal-in', className)} data-pop-sheet>
           <Dialog.Title className="sr-only">Pick</Dialog.Title>
-          <span className="mx-auto mt-1.5 block h-1 w-9 rounded-full bg-[#d9d4cb]" aria-hidden />
+          <span className="mx-auto mt-1.5 block h-1 w-9 rounded-full bg-[#d3d5d3]" aria-hidden />
           {children}
         </Dialog.Content>
       </Dialog.Portal>
@@ -511,7 +511,7 @@ export function MonthCal({ value, onPick, min = TODAY, className, big }: { value
             <button key={iso} type="button" disabled={past && !on} onClick={() => onPick(iso)} aria-pressed={on} aria-label={iso} data-cal-day={iso}
               className={cn('mx-auto inline-flex items-center justify-center rounded-full tnum transition', big ? 'aspect-square w-full max-w-12 text-[1.0625rem]' : 'h-9 w-9 text-[0.875rem] max-sm:text-[0.9375rem]',
                 on ? 'bg-brand-600 font-semibold text-white shadow-[0_0.375rem_0.875rem_-0.5rem_rgba(38,80,207,.9)]'
-                  : past ? 'text-[#cbc6bd]'
+                  : past ? 'text-[#c5c7c5]'
                     : iso === TODAY ? 'font-semibold text-brand-700 ring-1 ring-inset ring-brand-300 hover:bg-brand-50'
                       : 'text-ink hover:bg-wash-2')}>
               {+iso.slice(8)}
@@ -531,7 +531,7 @@ export function DateField({ value, onChange, onClear, min, label, placeholder = 
   return (
     <Pop open={open} onOpenChange={setOpen} sheet width={392} align="start" trigger={
       <button type="button" aria-label={label} data-value={value || ''} {...rest}
-        className={cn('flex h-11 w-full min-w-0 items-center gap-2.5 rounded-[0.625rem] border border-line bg-white px-3 text-left text-[0.9375rem] text-ink transition hover:border-[#cdc7bc] focus-visible:border-brand-300 focus-visible:outline-none', open && 'border-brand-300 ring-[0.1875rem] ring-brand-50', className)}>
+        className={cn('flex h-11 w-full min-w-0 items-center gap-2.5 rounded-[0.625rem] border border-line bg-white px-3 text-left text-[0.9375rem] text-ink transition hover:border-[#c6c8c6] focus-visible:border-brand-300 focus-visible:outline-none', open && 'border-brand-300 ring-[0.1875rem] ring-brand-50', className)}>
         <CalendarDays className="h-[1.125rem] w-[1.125rem] shrink-0 text-faint" />
         <span className={cn('min-w-0 flex-1 truncate', !value && 'text-faint')}>{words || placeholder}</span>
       </button>

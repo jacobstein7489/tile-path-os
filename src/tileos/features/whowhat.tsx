@@ -119,7 +119,7 @@ export function WhoWhatModal({ level, first }: { level: number; first?: boolean 
     const shown = cur === 'matBy' ? matBy(s) : cur
     return (
       <Menu align="end" width={290} trigger={
-        <button aria-label={`${label} · ${PEOPLE[shown]?.name || 'nobody'}`} className={cn('inline-flex h-9 min-w-[12.5rem] items-center gap-2 rounded-full border bg-white py-1 pl-1 pr-3 text-[0.84375rem] font-semibold text-ink transition hover:border-[#cdc7bc] max-sm:min-w-0', start.filled.has(k) ? 'border-brand-300' : 'border-line')}>
+        <button aria-label={`${label} · ${PEOPLE[shown]?.name || 'nobody'}`} className={cn('inline-flex h-9 min-w-[12.5rem] items-center gap-2 rounded-full border bg-white py-1 pl-1 pr-3 text-[0.84375rem] font-semibold text-ink transition hover:border-[#c6c8c6] max-sm:min-w-0', start.filled.has(k) ? 'border-brand-300' : 'border-line')}>
           <Avatar who={shown} size={26} /><span className="min-w-0 flex-1 truncate text-left">{PEOPLE[shown]?.name || 'Pick someone'}{cur === 'matBy' ? <span className="font-normal text-muted"> · whoever orders</span> : null}</span>
           {start.filled.has(k) && <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-500" />}
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />

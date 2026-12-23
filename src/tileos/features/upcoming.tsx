@@ -251,7 +251,7 @@ export function StepDot({ cell, label, caption = true }: { cell: Cell; label: st
             cell.state === 'bad' && 'bg-bad-500 text-white shadow-[0_0.1875rem_0.5rem_-0.125rem_rgba(240,68,56,.55)]',
             cell.state === 'wait' && 'bg-brand-50 text-brand-600 ring-2 ring-inset ring-brand-200',
             cell.state === 'part' && 'bg-warn-50 text-warn-700 ring-2 ring-inset ring-warn-300',
-            cell.state === 'no' && 'border-2 border-dashed border-[#d9d3c9] bg-white group-hover/dot:border-brand-400',
+            cell.state === 'no' && 'border-2 border-dashed border-[#d2d5d2] bg-white group-hover/dot:border-brand-400',
             cell.state === 'na' && 'text-faint',
           )}
         >

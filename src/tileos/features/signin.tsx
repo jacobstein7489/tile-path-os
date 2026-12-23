@@ -26,7 +26,7 @@ function Sheet({ children }: { children: React.ReactNode }) {
     <main className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,#ffffff_0%,#f4f1eb_60%)] px-5 py-12">
       <div className="w-full max-w-[400px]">
         <Mark />
-        <div className="rounded-[18px] border border-[#ebe6dd] bg-white p-7 shadow-[0_1px_2px_rgba(34,55,43,.04),0_12px_32px_-12px_rgba(34,55,43,.18)]">{children}</div>
+        <div className="rounded-[18px] border border-[#e5e7e5] bg-white p-7 shadow-[0_1px_2px_rgba(34,55,43,.04),0_12px_32px_-12px_rgba(34,55,43,.18)]">{children}</div>
         <div className="mt-5 text-center text-[12px] text-faint">Cobblestone Tile Installation</div>
       </div>
     </main>

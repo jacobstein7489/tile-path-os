@@ -3,46 +3,49 @@
 @source "./routes";
 
 
+/* the two faces, served with the app (no outside font service: it shows the same on every phone, even offline) */
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900; src: url("./tileos/assets/fonts/inter-latin-opsz-normal.woff2") format("woff2-variations"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900; src: url("./tileos/assets/fonts/inter-latin-ext-opsz-normal.woff2") format("woff2-variations"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Archivo"; font-style: normal; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%; src: url("./tileos/assets/fonts/archivo-latin-standard-normal.woff2") format("woff2-variations"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Archivo"; font-style: normal; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%; src: url("./tileos/assets/fonts/archivo-latin-ext-standard-normal.woff2") format("woff2-variations"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+
 /*
- * Cobblestone Tile OS — design tokens (v18, "paper, ink and one green") — ONE look on every screen:
- *   Paper   every sheet, list line and window is soft paper on a slightly deeper ground — no bright white page.
- *           `bg-white` IS the paper (--color-white below), so a new sheet can't come out glaring.
- *   White   true white (--color-pure, `bg-pure`) is only for what you press or type in: buttons, fields, the boxes of
- *           numbers on top of a page, menus. A button or field written with `bg-white` gets it by itself (see the rule
- *           under the tokens).
- *   Green   Cobblestone's dark green (--color-forest) has one job: every section's band in every list — one band,
- *           the same everywhere. (Not the side menu as well: one strong color, one job.)
- *   Blue    cobalt, for the one thing to press and for links.
- *   Status  colors only ever mean something: red = a problem or late, amber = waiting, green = done.
- * Headlines and big numbers are set in Archivo, a sturdy grotesk with a little width; everything else is Inter.
+ * Cobblestone Tile OS — design tokens (v19, "porcelain", Dec 23) — ONE look on every screen:
+ *   Stone      the ground: the side menu and the edge around the page — a light stone gray with a breath of
+ *              Cobblestone's green (never beige).
+ *   Porcelain  the page itself is one white sheet on the stone (a computer); lists, windows and the boxes on top are
+ *              porcelain white. `bg-white` is white.
+ *   Grout      every line and joint is the same thin gray, so the page reads like tile set on a straight grid.
+ *   Cobalt     the glaze blue: the one thing to press, links, where you are.
+ *   Status     colors only ever mean something: red = a problem or late, amber = waiting, green = done.
+ * Headlines and big numbers are set in Archivo, a sturdy grotesk set a little wide; everything else is Inter.
  */
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "Archivo", "Inter", ui-sans-serif, system-ui, sans-serif;
 
-  /* (Dec 3) softer — less glare: a deeper warm page, paper a step off white, ink a touch softer than black. Still
-     light and warm (beige fills, never gray) */
-  --color-canvas: #edeae4;
+  /* stone: the ground the page sits on */
+  --color-canvas: #eef1ee;
   /* (Dec 1) the light gray sheet a window's white lists sit on */
-  --color-sheet: #e9e7e2;
-  /* paper: `bg-white` everywhere is this */
-  --color-white: #f9f8f5;
-  --color-surface: #f9f8f5;
-  /* the whitest thing on screen: what you press or type in — still not glaring */
-  --color-pure: #fcfbf9;
-  /* the side menu: a step under the ground — quiet, so the lists' green headers are the one strong color */
-  --color-side: #f2efea;
-  --color-ink: #23221e;
-  --color-ink-2: #44413a;
-  --color-muted: #6a665b;
-  --color-faint: #9a958b;
-  --color-line: #e0dad0;
-  --color-line-2: #e9e4dc;
-  /* a step and two steps darker than the paper: a soft fill, what's under the pointer */
-  --color-wash: #f1ede7;
-  --color-wash-2: #ebe5dc;
+  --color-sheet: #f4f6f4;
+  /* porcelain: every sheet, list and window */
+  --color-white: #ffffff;
+  --color-surface: #ffffff;
+  --color-pure: #ffffff;
+  /* the side menu: on the stone, no line of its own */
+  --color-side: #eef1ee;
+  --color-ink: #171b17;
+  --color-ink-2: #3c413d;
+  --color-muted: #696d69;
+  --color-faint: #9c9f9c;
+  /* grout: lines and joints */
+  --color-line: #e0e3e0;
+  --color-line-2: #ebedeb;
+  /* a step and two steps under white: a soft fill, what's under the pointer */
+  --color-wash: #f4f6f4;
+  --color-wash-2: #edf0ed;
   /* a third step: the track of a bar, a quiet pill */
-  --color-wash-3: #ddd5c8;
+  --color-wash-3: #dcdfdc;
 
   /* Cobblestone's dark green — the frame: the side menu and every section's band */
   --color-forest-50: #eaf0ec;
@@ -105,7 +108,7 @@
   --radius-2xl: 0.875rem;
 
   --shadow-xs: 0 1px 2px rgba(20, 26, 36, 0.05);
-  --shadow-card: 0 1px 2px rgba(43, 36, 24, 0.04), 0 8px 24px -18px rgba(43, 36, 24, 0.16);
+  --shadow-card: 0 1px 2px rgba(20, 30, 24, 0.04), 0 8px 24px -18px rgba(20, 30, 24, 0.16);
   --shadow-lift: 0 1px 2px rgba(20, 26, 36, 0.05), 0 8px 20px -12px rgba(20, 26, 36, 0.18);
   --shadow-panel: 0 1px 2px rgba(20, 26, 36, 0.04), 0 2px 8px -2px rgba(20, 26, 36, 0.06);
   --shadow-sheet: 0 1px 2px rgba(20, 26, 36, 0.04);
@@ -205,9 +208,9 @@ button:disabled { cursor: not-allowed; }
 .display-num { font-family: var(--font-display); font-stretch: 104%; font-variant-numeric: tabular-nums; font-feature-settings: normal; }
 .h-tight { letter-spacing: -0.016em; }
 /* calm scrollbars */
-.scroll-soft { scrollbar-width: thin; scrollbar-color: #cfc9be transparent; }
+.scroll-soft { scrollbar-width: thin; scrollbar-color: #c8cbc9 transparent; }
 .scroll-soft::-webkit-scrollbar { width: 10px; height: 10px; }
-.scroll-soft::-webkit-scrollbar-thumb { background: #d2ccc1; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+.scroll-soft::-webkit-scrollbar-thumb { background: #cfd2d0; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 .scroll-soft::-webkit-scrollbar-track { background: transparent; }
 .focus-ring:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
 .check-pop { animation: check-pop 260ms cubic-bezier(0.16, 1, 0.3, 1); }
@@ -324,9 +327,9 @@ html { font-size: 16px; }
 /* (Dec 8) the menu on the left: a little wider on a big screen */
 :root { --menu-w: 15rem; }
 @media (min-width: 1680px) { :root { --menu-w: 16.5rem; } }
-/* pinned list headers sit right under the app's top bar */
-:root { --app-top: 3.5rem; --inbox-bottom: 0px; }
-@media (max-width: 1023.98px) { :root { --app-top: calc(3.5rem + env(safe-area-inset-top, 0px)); --inbox-bottom: calc(4.375rem + env(safe-area-inset-bottom, 0px)); } }
+/* pinned list headers sit right under the app's top bar — (Dec 23) a computer has none: the page starts at the top */
+:root { --app-top: 0px; --inbox-bottom: 0px; }
+@media (max-width: 1023.98px) { :root { --app-top: calc(3.5rem + env(safe-area-inset-top, 0px)); --inbox-bottom: calc(4.875rem + env(safe-area-inset-bottom, 0px)); } }
 /* a phone: a step up too — the lists read like an iPhone app's (15px), not small print */
 @media (max-width: 639.98px) { html { font-size: 17px; } }
 /* a computer: (Dec 3) only a small step up on a big screen — it read too big on a wide monitor (19-22px). Wider
@@ -373,8 +376,8 @@ html { font-size: 16px; }
    (Dec 21, 22:33, Jacob: "the whole line gets highlighted green… as you scroll through… darkish… estimates or
    projects, it's different… weird") one look in every list: pointed at, a faint warm gray; open (beside the list), the
    same gray a step darker, a thin dark green mark on its left */
-.row-hover:hover, .row-hover:focus-visible { background-color: #f7f5f1; outline: none; }
-.row-on { position: relative; background-color: #efece6 !important; }
+.row-hover:hover, .row-hover:focus-visible { background-color: #f6f8f6; outline: none; }
+.row-on { position: relative; background-color: #eef1ee !important; }
 .row-on::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--color-forest-700); }
 @media (hover: none) { .row-hover:hover { box-shadow: none; } .row-hover:active { background-color: rgba(17, 19, 24, 0.04); } }
 
@@ -398,3 +401,7 @@ html { font-size: 16px; }
 :not([data-board-group]) > [data-line]:first-child > [data-todo] > [data-row-sep],
 header + [data-line] > [data-todo] > [data-row-sep],
 :not([data-line]) > [data-todo]:first-child > [data-row-sep] { display: none; }
+
+/* (Dec 23, v19) a computer: the page is a white sheet with a little stone above it — what fills the screen's height
+   leaves that room */
+@media (min-width: 1024px) { :root { --sheet-top: 0.625rem; } }

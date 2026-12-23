@@ -112,7 +112,7 @@ export function QbHeaderStatus() {
   if (!qb.connected)
     return (
       <button onClick={() => s.go({ page: 'settings', id: 'qb', tab: 'connections' })} className="inline-flex items-center gap-2 text-[0.84375rem] text-muted hover:text-ink" data-qb-head="off">
-        <span className="h-2 w-2 rounded-full bg-[#c9c2b7]" />QuickBooks isn’t connected<span className="font-semibold text-brand-600">· Connect</span>
+        <span className="h-2 w-2 rounded-full bg-[#c1c4c1]" />QuickBooks isn’t connected<span className="font-semibold text-brand-600">· Connect</span>
       </button>
     )
   return (
@@ -134,7 +134,7 @@ const KINDS = [
 function Status({ tone, children }: { tone: 'ok' | 'off' | 'bad'; children: React.ReactNode }) {
   return (
     <span className={cn('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[0.78125rem] font-semibold', tone === 'ok' ? 'bg-ok-50 text-ok-700' : tone === 'bad' ? 'bg-bad-50 text-bad-700' : 'bg-wash-2 text-muted')}>
-      <span className={cn('h-1.5 w-1.5 rounded-full', tone === 'ok' ? 'bg-ok-500' : tone === 'bad' ? 'bg-bad-500' : 'bg-[#c9c2b7]')} />{children}
+      <span className={cn('h-1.5 w-1.5 rounded-full', tone === 'ok' ? 'bg-ok-500' : tone === 'bad' ? 'bg-bad-500' : 'bg-[#c1c4c1]')} />{children}
     </span>
   )
 }

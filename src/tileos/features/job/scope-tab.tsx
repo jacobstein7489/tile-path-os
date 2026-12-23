@@ -129,7 +129,7 @@ export function ScopeStart({ job, bare, onAdded }: { job: Job; /** just the butt
   )
   if (going) return <div data-scope-start>{card}</div>
   return (
-    <div className="rounded-xl border border-dashed border-[#d6cfc3] bg-white px-5 py-4 max-sm:px-4" data-scope-start>
+    <div className="rounded-xl border border-dashed border-[#ced1ce] bg-white px-5 py-4 max-sm:px-4" data-scope-start>
       {card}
       <div className="text-[0.9375rem] font-semibold text-ink">No rooms yet</div>
       {can && (looking || none) && <div className="mt-0.5 text-[0.84375rem] font-medium text-ink-2" data-scope-qb={looking ? 'looking' : 'none'}>{looking ? 'Looking for its estimates in QuickBooks…' : waiting ? 'Its estimate in QuickBooks is still waiting for a yes.' : `QuickBooks has no estimate for ${job.name}.`}</div>}
@@ -324,7 +324,7 @@ function ScopeLine({ job, room, x, inField }: { job: Job; room: Room; x: Surface
     <button onClick={() => s.open({ t: 'surface', jobId: job.id, room: room.name, surface: x.name })} aria-label={`${room.name} · ${x.name}`} className="grid min-h-[2.5rem] w-full grid-cols-[minmax(7rem,11rem)_minmax(0,1fr)_5.5rem] items-center gap-4 border-t border-line-2 px-5 py-1 text-left transition first:border-t-0 row-hover max-sm:grid-cols-[minmax(0,1fr)_4.5rem] max-sm:gap-x-3 max-sm:px-4">
       <span className="min-w-0 text-[0.875rem] font-semibold text-ink max-sm:col-span-1">{x.name}</span>
       <span className="flex min-w-0 items-center gap-2.5 max-sm:col-span-2 max-sm:row-start-2">
-        {t ? <TileImg tile={t} size={22} radius={5} /> : <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 rounded-md border border-dashed border-[#d1cbc0]" />}
+        {t ? <TileImg tile={t} size={22} radius={5} /> : <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 rounded-md border border-dashed border-[#caccca]" />}
         <span className="min-w-0">
           <span className="block truncate text-[0.84375rem] text-ink-2">{t ? <><b className="font-semibold tnum text-ink">{t.tag}</b> {t.name}{t.size ? <span className="text-muted"> · {t.size}</span> : null}</> : takesTile(x.name) ? <span className="text-muted">No tile yet</span> : <span className="text-muted">Not tiled. Goes under the tile</span>}</span>
           {problem
@@ -617,7 +617,7 @@ function SurfaceSummary({ jobId, room, x, kind, onPick }: { jobId: string; room:
   return (
     <div data-surface-summary={room}>
       <div className="flex min-w-0 items-center gap-4 rounded-[0.875rem] border border-line bg-pure p-3.5" data-surface-tile-card>
-        {t ? <TileImg tile={t} size={64} radius={10} /> : <span className="h-16 w-16 shrink-0 rounded-[10px] border border-dashed border-[#cfc8bc] bg-wash" aria-hidden />}
+        {t ? <TileImg tile={t} size={64} radius={10} /> : <span className="h-16 w-16 shrink-0 rounded-[10px] border border-dashed border-[#c7cac7] bg-wash" aria-hidden />}
         <div className="min-w-0 flex-1">
           {t ? (
             <>
@@ -716,7 +716,7 @@ export function TileModal({ jobId, tag, room, surface, level }: { jobId: string;
         <div className="flex flex-col items-center gap-2">
           <button onClick={() => fileRef.current?.click()} aria-label="Add a photo" className="group relative overflow-hidden rounded-[1rem]">
             {t.photo || t.swatch ? <TileImg tile={t} size={136} radius={16} /> : (
-              <span className="flex h-[8.5rem] w-[8.5rem] flex-col items-center justify-center gap-2 rounded-[1rem] border border-dashed border-[#d1cbc0] bg-wash text-center transition group-hover:border-brand-300 group-hover:bg-brand-50/40">
+              <span className="flex h-[8.5rem] w-[8.5rem] flex-col items-center justify-center gap-2 rounded-[1rem] border border-dashed border-[#caccca] bg-wash text-center transition group-hover:border-brand-300 group-hover:bg-brand-50/40">
                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-brand-600 shadow-card"><ImagePlus className="h-5 w-5" /></span>
                 <span className="text-[0.84375rem] font-semibold text-ink">{busy ? 'Reading…' : 'Add a photo'}</span>
               </span>

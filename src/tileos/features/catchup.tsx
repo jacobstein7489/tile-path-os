@@ -90,7 +90,7 @@ const WHERE_MARK: Record<Where, { icon: React.ReactNode; tint: string; solid: st
   ready: { icon: <CalendarCheck />, tint: '#eaf0fc', solid: '#2650cf' },
   installing: { icon: <HardHat />, tint: '#e9f5ee', solid: '#23854f' },
   touchups: { icon: <Sparkles />, tint: '#fbf2e2', solid: '#b06a0c' },
-  done: { icon: <CircleCheckBig />, tint: '#f1efea', solid: '#646a74' },
+  done: { icon: <CircleCheckBig />, tint: '#edf0ee', solid: '#646a74' },
 }
 const whereLead = (w: Where) => <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md [&_svg]:h-3.5 [&_svg]:w-3.5" style={{ background: WHERE_MARK[w].tint, color: WHERE_MARK[w].solid }}>{WHERE_MARK[w].icon}</span>
 /** on hold is one of where it stands — the same box (what it was at stays under it, for when it's taken off hold) */
@@ -313,7 +313,7 @@ export function CatchUpModal({ level, id: one, all }: { level: number; id?: stri
       const ok = isSet(j)
       return (
         <button key={j.id} type="button" onClick={() => setCur(j.id)} data-catchup-row={j.id} data-set={ok ? '1' : '0'} className="flex min-h-[3.25rem] w-full items-center gap-3 border-t border-line-2 px-6 py-2 text-left transition row-hover max-sm:px-4">
-          <span className={cn('inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full', ok ? 'bg-[#e6f4ec] text-[#2c8a5b]' : 'border-2 border-[#d9d3c9]')}>{ok && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
+          <span className={cn('inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full', ok ? 'bg-[#e6f4ec] text-[#2c8a5b]' : 'border-2 border-[#d2d5d2]')}>{ok && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[0.9375rem] font-semibold text-ink">{j.name}</span>
             <span className={cn('block truncate text-[0.8125rem]', miss.length ? (ok ? 'text-muted' : 'font-medium text-[#8f5207]') : 'text-muted')}>
@@ -398,7 +398,7 @@ function TouchupsLine({ job }: { job: Job }) {
       <div className="flex min-w-0 flex-col gap-1.5" data-catchup-touchups={open.length}>
         {open.length > 0 && (
           <ul className="flex min-w-0 flex-col gap-0.5 text-[0.875rem] text-ink-2">
-            {open.slice(0, 6).map((p) => <li key={p.id} className="flex min-w-0 items-start gap-2"><span className="mt-[0.4375rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#cfc9be]" /><span className="min-w-0 break-words">{p.text}</span></li>)}
+            {open.slice(0, 6).map((p) => <li key={p.id} className="flex min-w-0 items-start gap-2"><span className="mt-[0.4375rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#c8cac8]" /><span className="min-w-0 break-words">{p.text}</span></li>)}
             {open.length > 6 && <li className="pl-3.5 text-muted">and {open.length - 6} more</li>}
           </ul>
         )}
@@ -599,7 +599,7 @@ function WhereAt({ job }: { job: Job }) {
                   const on = surfacePct(x) >= 100
                   return (
                     <button key={x.name} type="button" onClick={() => mark(r.name, [x.name], !on)} aria-pressed={on} className="flex min-h-10 w-full items-center gap-2.5 rounded-md px-1 text-left text-[0.9375rem] text-ink transition hover:bg-wash" data-catchup-surface={x.name}>
-                      <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full', on ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#cfc9be]')}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
+                      <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full', on ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#c8cac8]')}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
                       <span className="min-w-0 flex-1 break-words">{x.name}</span>
                       {x.sf ? <span className="shrink-0 text-[0.8125rem] tnum text-muted">{x.sf} SF</span> : null}
                     </button>

@@ -105,7 +105,7 @@ export function ScopeAreaAdder({ jobId, onAdded }: { jobId: string; onAdded?: (r
   const canEdit = useStore((s) => scopeLock(s, jobId).canEdit)
   if (!canEdit) return null
   return (
-    <div className="rounded-[0.875rem] border border-dashed border-[#d6cfc3] bg-white/70 px-4 py-3" data-area-adder>
+    <div className="rounded-[0.875rem] border border-dashed border-[#ced1ce] bg-white/70 px-4 py-3" data-area-adder>
       <div className="mb-2 flex flex-wrap items-center gap-x-2 text-[0.8125rem] font-semibold text-ink"><Layers className="h-4 w-4 text-muted" />Add a room<span className="font-normal text-muted">· it comes with its usual walls and floors</span></div>
       <AreaPicker jobId={jobId} onAdded={onAdded} />
     </div>
@@ -143,7 +143,7 @@ export function RoomMenu({ jobId, room, onLines, onDetail }: { jobId: string; ro
         {many && <button type="button" onClick={() => { setOpen(false); s.open({ t: 'floors', jobId }) }} className="text-[0.78125rem] font-semibold text-brand-700 hover:underline" data-room-floors-many>Many rooms at once</button>}
       </div>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {[...FLOORS, ''].map((f) => <button key={f || 'none'} type="button" onClick={() => setRoom(jobId, room.name, { floor: f || null })} data-floor-pick={f || 'none'} className={cn('inline-flex h-8 items-center rounded-full border px-3 text-[0.8125rem] font-semibold', (room.floor || '') === f ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-2 hover:border-[#c6bfb4]')}>{f || 'None'}</button>)}
+        {[...FLOORS, ''].map((f) => <button key={f || 'none'} type="button" onClick={() => setRoom(jobId, room.name, { floor: f || null })} data-floor-pick={f || 'none'} className={cn('inline-flex h-8 items-center rounded-full border px-3 text-[0.8125rem] font-semibold', (room.floor || '') === f ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-2 hover:border-[#bec1be]')}>{f || 'None'}</button>)}
       </div>
       <div className="mt-3 border-t border-line-2 pt-2">
         {onLines && <button type="button" onClick={() => { setOpen(false); onLines() }} data-room-lines-menu className={row}><Layers className="h-4 w-4 text-muted" />Its walls and floors<span className="ml-auto text-[0.75rem] font-normal text-muted">{room.surfaces.length}</span></button>}
@@ -203,7 +203,7 @@ export function FloorsModal({ jobId, level }: { jobId: string; level: number }) 
                 const ticked = on.includes(r.name)
                 return (
                   <button key={r.name} type="button" onClick={() => flip(r.name)} aria-pressed={ticked} className={cn('flex min-h-12 w-full min-w-0 items-center gap-3 border-t border-line-2 px-3.5 text-left first:border-t-0 transition', ticked ? 'bg-brand-50' : 'hover:bg-wash')} data-floors-room={r.name}>
-                    <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-md border', ticked ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#c9c1b4] bg-white')}>{ticked && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
+                    <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-md border', ticked ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#c0c3c1] bg-white')}>{ticked && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
                     <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium text-ink">{r.name}</span>
                     <span className="shrink-0 text-[0.8125rem] text-muted">{r.surfaces.length} {r.surfaces.length === 1 ? 'wall or floor' : 'walls and floors'}</span>
                   </button>

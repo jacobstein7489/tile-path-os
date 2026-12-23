@@ -81,7 +81,7 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
         <ProgBar pct={pct} className="h-2 min-w-[6rem] flex-1" />
         <span className="text-[0.875rem] text-muted tnum max-sm:hidden">{!all.length ? 'No rooms on the scope yet' : tiled > done ? `${tiled} of ${all.length} tiled${done ? ` · ${done} grouted` : ''}` : `${done} of ${all.length} done`}</span>
       </div>
-      <div role="tablist" aria-label="Progress" className="flex gap-0.5 rounded-[0.875rem] bg-[#e4dfd6] p-1 lg:hidden" data-progress-views>
+      <div role="tablist" aria-label="Progress" className="flex gap-0.5 rounded-[0.875rem] bg-[#dee0de] p-1 lg:hidden" data-progress-views>
         {tab('list', 'Where it’s up to')}
         {tab('updates', days.length ? `Updates · ${days.length}` : 'Updates')}
       </div>
@@ -109,7 +109,7 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
       {sends && (n > 0 || bare) && (
         <div className={cn('sticky bottom-3 z-10 flex items-center gap-3 rounded-[1.125rem] bg-pure/95 py-2.5 pl-5 pr-2.5 shadow-[0_1px_2px_rgba(31,30,27,.08),0_10px_28px_rgba(31,30,27,.16)] backdrop-blur', !n && 'sm:hidden')} data-progress-sendbar {...(n ? {} : { 'data-progress-sendbar-bare': '' })}>
           <span className="min-w-0 flex-1 text-[0.9375rem] text-muted">{n ? <><b className="text-ink">{n}</b> changed {day === TODAY ? 'today' : `for ${dayShort(day)}`}</> : 'Nothing changed? Send photos or videos'}</span>
-          <button type="button" onClick={() => s.open({ t: 'daily', jobId: job.id, review: true, day })} className="h-12 shrink-0 rounded-[0.875rem] bg-forest-700 px-5 text-[1rem] font-semibold text-white transition hover:bg-forest-800" data-progress-sendbar-go>Send update</button>
+          <button type="button" onClick={() => s.open({ t: 'daily', jobId: job.id, review: true, day })} className="h-12 shrink-0 rounded-[0.875rem] bg-brand-600 px-5 text-[1rem] font-semibold text-white transition hover:bg-brand-700" data-progress-sendbar-go>Send update</button>
         </div>
       )}
     </div>

@@ -399,7 +399,7 @@ export function BringInModal({ level }: { level: number }) {
             onClick={() => input.current?.click()}
             role="button"
             tabIndex={0}
-            className={cn('flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed transition max-sm:flex-wrap', cards.length ? 'px-4 py-3' : 'px-5 py-8', over ? 'border-brand-400 bg-brand-50/60' : 'border-[#d8d2c8] bg-wash hover:border-brand-300')}
+            className={cn('flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed transition max-sm:flex-wrap', cards.length ? 'px-4 py-3' : 'px-5 py-8', over ? 'border-brand-400 bg-brand-50/60' : 'border-[#d1d4d1] bg-wash hover:border-brand-300')}
             data-bringin-drop
           >
             <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600 shadow-xs"><Upload className="h-5 w-5" /></span>
@@ -455,7 +455,7 @@ function AsanaList() {
         onClick={() => input.current?.click()}
         role="button"
         tabIndex={0}
-        className={cn('flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed px-5 py-7 transition max-sm:flex-wrap', over ? 'border-brand-400 bg-brand-50/60' : 'border-[#d8d2c8] bg-wash hover:border-brand-300')}
+        className={cn('flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed px-5 py-7 transition max-sm:flex-wrap', over ? 'border-brand-400 bg-brand-50/60' : 'border-[#d1d4d1] bg-wash hover:border-brand-300')}
         data-asana-drop
       >
         <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600 shadow-xs"><Table2 className="h-5 w-5" /></span>

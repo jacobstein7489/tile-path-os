@@ -276,7 +276,7 @@ function TouchMini({ p }: { p: PunchItem }) {
       ) : canAdd ? (
         <>
           <input ref={pick} type="file" accept="image/*,video/*" multiple className="hidden" aria-label={`Pictures of ${p.text}`} onClick={(e) => e.stopPropagation()} onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; if (l.length) void addMedia(p, l) }} />
-          <button type="button" onClick={(e) => { e.stopPropagation(); pick.current?.click() }} aria-label={`Add a picture of ${p.text}`} title="Add a picture" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#cfc8bc] text-faint transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700" data-left-touch-add><Camera className="h-4 w-4" /></button>
+          <button type="button" onClick={(e) => { e.stopPropagation(); pick.current?.click() }} aria-label={`Add a picture of ${p.text}`} title="Add a picture" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#c7cac7] text-faint transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700" data-left-touch-add><Camera className="h-4 w-4" /></button>
         </>
       ) : <span className="h-11 w-11 shrink-0 rounded-lg bg-wash-2" aria-hidden />}
       <span className="min-w-0 flex-1 break-words text-[0.875rem] leading-snug text-ink-2" data-left-touch-words>{p.text}{where && <span className="text-muted"> · {where}</span>}</span>

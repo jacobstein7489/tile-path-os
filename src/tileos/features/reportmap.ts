@@ -33,7 +33,7 @@ export type Spot = {
 }
 /** the pins' colors: ours in the app's blue, what's waiting in amber, what we didn't get in a quiet gray (context),
  *  new houses in teal — checked apart for color-blind eyes on the map's gray */
-export const KIND_COLOR: Record<SpotKind, string> = { won: '#2650cf', open: '#b06a0c', lost: '#9a958b', new: '#0d8a78' }
+export const KIND_COLOR: Record<SpotKind, string> = { won: '#2650cf', open: '#b06a0c', lost: '#939793', new: '#0d8a78' }
 export const KIND_WORD: Record<SpotKind, string> = { won: 'Ours', open: 'Waiting for a yes', lost: 'Didn’t get', new: 'Being built' }
 
 /** the town in an address: "12 Oak Ln, Lakewood, NJ 08701" → "Lakewood" ("" when it doesn't say) */

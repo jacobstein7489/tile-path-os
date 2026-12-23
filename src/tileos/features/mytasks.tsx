@@ -442,7 +442,7 @@ const BoardLook = React.createContext(false)
  *  line's project in a column of its own, one line each — never over its words */
 const FlatCols = React.createContext(false)
 /** a line's button: a white pill with a fine line around it (white is what you press), the same size on every line */
-const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[&_button]:h-9 [&_button]:w-full [&_button]:rounded-full [&_button]:border [&_button]:border-line [&_button]:bg-pure [&_button]:px-2 [&_button]:text-[0.8125rem] [&_button]:font-semibold [&_button]:text-ink [&_button]:shadow-none [&_button:hover]:border-[#bdb6aa] [&_button:hover]:bg-pure max-sm:[&_button]:h-8 max-sm:[&_button]:text-[0.8125rem]'
+const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[&_button]:h-9 [&_button]:w-full [&_button]:rounded-full [&_button]:border [&_button]:border-line [&_button]:bg-pure [&_button]:px-2 [&_button]:text-[0.8125rem] [&_button]:font-semibold [&_button]:text-ink [&_button]:shadow-none [&_button:hover]:border-[#b4b8b5] [&_button:hover]:bg-pure max-sm:[&_button]:h-8 max-sm:[&_button]:text-[0.8125rem]'
 /** a line on Today: a dot when it's new to you · what to do (a small gray line under it: when, seen, updated) · on a
  *  computer when, who (circles) and its next step, each the same width on every line so they line up down the page;
  *  a phone: when and who in the small line, its button at the end. Every button the same size: a soft pill */
@@ -645,7 +645,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
           {/* one line: its words, whole — what doesn't fit goes to a second line nobody sees */}
           <div className={cn('flex h-[1.35rem] flex-wrap items-baseline gap-x-2 overflow-hidden text-[0.9375rem] leading-[1.35rem]', done ? 'text-muted' : 'text-ink')} data-row-line data-row-sub>
             {/* a problem: its words in red (red is only for what's wrong or late) */}
-            <span className={cn('min-w-0', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold', red && 'text-bad-600')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>
+            <span className={cn('min-w-0', done && 'line-through decoration-[#a1a5a1] decoration-1', bold && !done && 'font-semibold', red && 'text-bad-600')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>
             {face && <span className="inline-flex shrink-0 items-center self-center" title={others.length ? PEOPLE[others[0]]?.name : ot.name} data-row-who data-row-doer={others[0] || ''} data-row-turn-name={others.length ? undefined : ot.name}>{face}</span>}
             {red && !done && <span className="sr-only" data-row-problem>Problem</span>}
           </div>
@@ -709,7 +709,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
           {dot}
           {/* (Dec 7) done: a line through it, so it reads as done at a glance */}
           <div className={cn('max-h-[1.3125rem] overflow-hidden break-words text-[0.9375rem] leading-[1.3125rem] @lg:max-h-none @lg:whitespace-nowrap @lg:[mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')} data-row-line>
-            <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
+            <span className={cn(done && 'line-through decoration-[#a1a5a1] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
               {lead && <span className="font-semibold text-ink" data-row-lead>{lead}<span className="font-normal text-faint"> · </span></span>}
               {title}
             </span>
@@ -2546,7 +2546,7 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
     const job = jobOf(place.jobId)
     if (job) {
       const rest = addressRest(job)
-      face = <span className="inline-flex h-[1.625rem] w-[1.625rem] shrink-0 items-center justify-center rounded-full bg-[#e9e5de] text-ink-2 [&>svg]:h-[0.875rem] [&>svg]:w-[0.875rem]" aria-hidden><Building2 /></span>
+      face = <span className="inline-flex h-[1.625rem] w-[1.625rem] shrink-0 items-center justify-center rounded-full bg-[#e4e6e4] text-ink-2 [&>svg]:h-[0.875rem] [&>svg]:w-[0.875rem]" aria-hidden><Building2 /></span>
       name = <button type="button" onClick={() => s.open({ t: 'job', id: job.id })} className="rounded-sm text-left underline-offset-[0.1875rem] hover:underline" data-place-open={job.id}>{job.name}</button>
       sub = rest ? <a href={directionsTo(job)} target="_blank" rel="noopener noreferrer" title="Directions" className="rounded-sm underline-offset-[0.1875rem] hover:text-ink hover:underline" data-place-map>{rest}</a> : null
     }
@@ -2558,7 +2558,7 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
      under the bar on top (its part's name scrolls away there: less pinned, and nothing shows through). (Dec 8) a light
      row inside its part's one box, not a box of its own: one kind of name for a part, one for whose or where */
   return (
-    <header className="sticky top-[calc(var(--app-top,0px)+var(--pin,0px))] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-pure px-4 py-1.5 max-sm:min-h-10 max-sm:px-3.5 max-sm:py-1 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)] [&_[data-avatar]]:!bg-[#e9e5de] [&_[data-avatar]]:!text-ink-2" data-place-head={place.key} data-card-head data-band data-band-level="2">
+    <header className="sticky top-[calc(var(--app-top,0px)+var(--pin,0px))] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-pure px-4 py-1.5 max-sm:min-h-10 max-sm:px-3.5 max-sm:py-1 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)] [&_[data-avatar]]:!bg-[#e4e6e4] [&_[data-avatar]]:!text-ink-2" data-place-head={place.key} data-card-head data-band data-band-level="2">
       {face}
       <div className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug">
         <span className="font-semibold text-ink" data-place-name>{name}</span>
@@ -2824,7 +2824,7 @@ function TimeStrip({ items }: { items: TimeItem[] }) {
   return (
     <div className="mx-3 mt-3 flex flex-wrap items-center gap-2 max-sm:mx-2 max-sm:mt-2.5" data-time-strip>
       {items.map((it) => (
-        <button key={it.key} type="button" onClick={() => open(it.key)} className="inline-flex min-h-9 max-w-full items-baseline gap-2 rounded-full border border-[#dcd4c7] bg-white px-3.5 py-1.5 text-left transition hover:border-[#bdb6aa]" data-time-item={it.key}>
+        <button key={it.key} type="button" onClick={() => open(it.key)} className="inline-flex min-h-9 max-w-full items-baseline gap-2 rounded-full border border-[#d3d6d4] bg-white px-3.5 py-1.5 text-left transition hover:border-[#b4b8b5]" data-time-item={it.key}>
           <span className="shrink-0 text-[0.8125rem] font-semibold tnum text-ink">{hourLabel(it.at)}</span>
           <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2">{it.what}</span>
         </button>
@@ -3360,7 +3360,7 @@ function WhoPick() {
   const row = (on: boolean) => cn('flex min-h-10 w-full items-center gap-3 rounded-lg px-2 text-left text-[0.9375rem] text-ink transition hover:bg-wash', on && !many && 'bg-brand-50/60 font-medium hover:bg-brand-50')
   return (
     <Pop open={open} onOpenChange={setOpen} align="start" width={300} trigger={
-      <button type="button" aria-label="Whose list · pick" className={cn('inline-flex h-9 min-w-0 max-w-[18rem] items-center md:shrink-0 gap-2 rounded-[0.625rem] border px-3 text-[0.875rem] max-md:gap-1.5 max-md:px-2.5 transition-colors [&_svg]:h-4 [&_svg]:w-4', words !== 'Mine' ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700' : 'border-[#d9d3c9] bg-white text-ink-2 shadow-xs hover:bg-wash')} data-today-who>
+      <button type="button" aria-label="Whose list · pick" className={cn('inline-flex h-9 min-w-0 max-w-[18rem] items-center md:shrink-0 gap-2 rounded-full border px-3.5 text-[0.875rem] max-md:gap-1.5 max-md:px-2.5 transition-colors [&_svg]:h-4 [&_svg]:w-4', words !== 'Mine' ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#c8cbc9] hover:bg-[#f8faf8]')} data-today-who>
         {/* (a phone: the words alone, so All jobs, Mine, the search and Sort fit one line on a small phone) */}
         {/* (Dec 9) their circle too only on a computer: on a phone "Yakov" whole, never "Yak…" */}
         {one && one !== me ? <span className="contents max-md:hidden"><Avatar who={one} size={20} /></span> : !one ? <Users className="shrink-0 text-brand-600 max-md:hidden" /> : <UserRound className="shrink-0 text-faint max-md:hidden" />}
@@ -3387,7 +3387,7 @@ function WhoPick() {
         )}
         {all.length > 2 && (
           <button type="button" role="switch" aria-checked={many} onClick={flip} className="mt-1 flex min-h-10 w-full items-center gap-3 rounded-lg border-t border-line-2 px-2 pt-1 text-left text-[0.875rem] text-ink-2 transition hover:bg-wash" data-who-many>
-            <span className={cn('relative inline-flex h-[1.125rem] w-8 shrink-0 rounded-full transition-colors', many ? 'bg-brand-600' : 'bg-[#d5d0c7]')}><span className={cn('absolute top-0.5 h-[0.875rem] w-[0.875rem] rounded-full bg-white shadow-sm transition-all', many ? 'left-[0.9375rem]' : 'left-0.5')} /></span>
+            <span className={cn('relative inline-flex h-[1.125rem] w-8 shrink-0 rounded-full transition-colors', many ? 'bg-brand-600' : 'bg-[#cfd1cf]')}><span className={cn('absolute top-0.5 h-[0.875rem] w-[0.875rem] rounded-full bg-white shadow-sm transition-all', many ? 'left-[0.9375rem]' : 'left-0.5')} /></span>
             <span className="min-w-0 flex-1">More than one list</span>
           </button>
         )}
@@ -3532,7 +3532,7 @@ function JobPickPop({ picked }: { picked?: Job }) {
   return (
     <Pop open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQ('') }} align="start" width={320} trigger={
       <button type="button" aria-label={picked ? `Job: ${picked.name} · pick another` : 'Pick a job'}
-        className={cn('inline-flex h-9 min-w-0 max-w-[22rem] items-center md:shrink-0 gap-2 rounded-[0.625rem] border px-3 text-[0.875rem] max-md:gap-1.5 max-md:px-2.5 transition-colors [&_svg]:h-4 [&_svg]:w-4', picked ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700' : 'border-[#d9d3c9] bg-white text-ink-2 shadow-xs hover:bg-wash')} data-job-pick>
+        className={cn('inline-flex h-9 min-w-0 max-w-[22rem] items-center md:shrink-0 gap-2 rounded-full border px-3.5 text-[0.875rem] max-md:gap-1.5 max-md:px-2.5 transition-colors [&_svg]:h-4 [&_svg]:w-4', picked ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#c8cbc9] hover:bg-[#f8faf8]')} data-job-pick>
         <Building2 className={cn('shrink-0 max-md:hidden', picked ? 'text-brand-600' : 'text-faint')} />
         <span className="min-w-0 truncate" data-job-picked={picked?.id || 'all'}>{picked ? picked.name : 'All jobs'}</span>
         <ChevronDown className="shrink-0 opacity-50" />
@@ -3629,13 +3629,13 @@ function FindBox({ compact }: { /** (Dec 15) a phone with a job picked: just the
   const small = useSmall()
   if (small) {
     /* (Dec 9) as big as the buttons next to it, and it says what it is */
-    if (!open && compact) return <button type="button" onClick={() => setOpen(true)} aria-label="Search to-dos" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.625rem] border border-[#d9d3c9] bg-white text-ink-2 shadow-xs" data-today-find-open><Search className="h-[1.125rem] w-[1.125rem]" /></button>
-    if (!open) return <button type="button" onClick={() => setOpen(true)} aria-label="Search to-dos" className="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[0.625rem] border border-[#d9d3c9] bg-white px-2.5 text-[0.9375rem] text-ink-2 shadow-xs" data-today-find-open><Search className="h-[1.125rem] w-[1.125rem] shrink-0" /><span className="truncate">Search</span></button>
+    if (!open && compact) return <button type="button" onClick={() => setOpen(true)} aria-label="Search to-dos" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-white text-ink-2" data-today-find-open><Search className="h-[1.125rem] w-[1.125rem]" /></button>
+    if (!open) return <button type="button" onClick={() => setOpen(true)} aria-label="Search to-dos" className="inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-white px-2.5 text-[0.9375rem] text-ink-2" data-today-find-open><Search className="h-[1.125rem] w-[1.125rem] shrink-0" /><span className="truncate">Search</span></button>
     return (
       <div className="flex min-w-0 flex-1 items-center gap-2" data-today-find>
         <label className="relative block min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
-          <input {...NO_SUGGEST} autoFocus value={q} onChange={(e) => set(e.target.value)} placeholder="Search to-dos" aria-label="Search to-dos" className="h-10 w-full rounded-[0.625rem] text-[1rem] border border-[#d9d3c9] bg-white pl-9 pr-3 text-ink outline-none placeholder:text-faint focus:border-brand-300 focus:ring-[0.1875rem] focus:ring-brand-50" data-today-find-input />
+          <input {...NO_SUGGEST} autoFocus value={q} onChange={(e) => set(e.target.value)} placeholder="Search to-dos" aria-label="Search to-dos" className="h-10 w-full rounded-full text-[1rem] border border-line bg-white pl-9 pr-3 text-ink outline-none placeholder:text-faint focus:border-brand-300 focus:ring-[0.1875rem] focus:ring-brand-50" data-today-find-input />
         </label>
         <button type="button" onClick={() => { set(''); setOpen(false) }} className="shrink-0 px-1 text-[0.9375rem] font-semibold text-brand-700" data-today-find-cancel>Cancel</button>
       </div>
@@ -3644,7 +3644,7 @@ function FindBox({ compact }: { /** (Dec 15) a phone with a job picked: just the
   return (
     <label className="relative block w-[15.5rem] min-w-[10.5rem] max-[90rem]:w-[12rem]" data-today-find>
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
-      <input {...NO_SUGGEST} value={q} onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') set('') }} placeholder="Search to-dos" aria-label="Search to-dos" className="h-9 w-full rounded-[0.625rem] border border-[#d9d3c9] bg-white pl-9 pr-8 text-[0.875rem] text-ink outline-none transition placeholder:text-faint focus:border-brand-300 focus:ring-[0.1875rem] focus:ring-brand-50" data-today-find-input />
+      <input {...NO_SUGGEST} value={q} onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') set('') }} placeholder="Search to-dos" aria-label="Search to-dos" className="h-9 w-full rounded-full border border-line bg-white pl-9 pr-8 text-[0.875rem] text-ink outline-none transition placeholder:text-faint focus:border-brand-300 focus:ring-[0.1875rem] focus:ring-brand-50" data-today-find-input />
       {q && <button type="button" onClick={() => set('')} aria-label="Clear the search" className="absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-wash hover:text-ink" data-today-find-clear><X className="h-3.5 w-3.5" /></button>}
     </label>
   )
@@ -3697,7 +3697,7 @@ function DoneWeek({ role, person, job }: { role: Role; person: PersonKey | null;
   const total = counts.reduce((a, b) => a + b, 0)
   const max = Math.max(1, ...counts)
   return (
-    <div className="mx-3 my-3 flex items-end gap-7 rounded-xl border border-[#dcd4c7] bg-white px-5 py-4 max-sm:mx-2 max-sm:gap-4 max-sm:px-4" data-done-week={total}>
+    <div className="mx-3 my-3 flex items-end gap-7 rounded-xl border border-[#d3d6d4] bg-white px-5 py-4 max-sm:mx-2 max-sm:gap-4 max-sm:px-4" data-done-week={total}>
       <div className="shrink-0 pb-0.5">
         <div className="font-display text-[2rem] font-semibold leading-none tnum text-ink">{total}</div>
         <div className="mt-1.5 text-[0.8125rem] text-muted">done this week</div>
@@ -3706,7 +3706,7 @@ function DoneWeek({ role, person, job }: { role: Role; person: PersonKey | null;
         {days.map((d, i) => (
           <div key={d} className="flex min-w-0 flex-1 flex-col items-center gap-1" data-done-day={d} data-done-n={counts[i]}>
             <span className="text-[0.6875rem] font-semibold leading-none tnum text-ink-2">{counts[i] || ''}</span>
-            <span className="block w-full max-w-[2.25rem] rounded-[4px]" style={{ height: `${Math.max(4, (counts[i] / max) * 40)}px`, background: d === TODAY ? 'var(--color-ok-600)' : counts[i] ? 'var(--color-ok-300)' : '#e3ddd3' }} />
+            <span className="block w-full max-w-[2.25rem] rounded-[4px]" style={{ height: `${Math.max(4, (counts[i] / max) * 40)}px`, background: d === TODAY ? 'var(--color-ok-600)' : counts[i] ? 'var(--color-ok-300)' : '#dcdfdc' }} />
             <span className={cn('text-[0.6875rem] leading-none', d === TODAY ? 'font-semibold text-ink' : 'text-muted')}>{d === TODAY ? 'Today' : dayShort(d).split(',')[0]}</span>
           </div>
         ))}
@@ -3733,16 +3733,22 @@ function DayProgress({ done, left }: { done: number; left: number }) {
     </button>
   )
 }
-/** (Dec 9) a phone: Today · Coming · Done, one slim switch — the number beside its name, the picked one a white pill */
+/** (Dec 9) a phone: Today · Later · Done in one slim row — (Dec 23, v19) the same strip of tiles as every page's boxes:
+ *  thin joints between them, the picked one in its soft color with a line of its color along its bottom */
+const SEG_COLOR: Record<string, { tint: string; solid: string }> = { today: { tint: '#eaf0fc', solid: '#2650cf' }, coming: { tint: '#eeeffc', solid: '#4b4fc6' }, done: { tint: '#e9f5ee', solid: '#23854f' } }
 function Segments({ items }: { items: { key: string; label: string; count: number; on: boolean; onClick: () => void }[] }) {
   return (
-    <div role="tablist" className="grid grid-cols-3 gap-[3px] rounded-[0.8125rem] bg-[#e6e1d7] p-[3px]" data-bubbles data-segments>
-      {items.map((b) => (
-        <button key={b.key} type="button" role="tab" aria-selected={b.on} onClick={b.onClick} data-bubble={b.key}
-          className={cn('flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-[0.625rem] text-[0.875rem] transition-colors', b.on ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(28,27,24,.12),0_0_0_0.5px_rgba(28,27,24,.06)]' : 'text-ink-2 active:bg-black/[.04]')}>
-          <span className="whitespace-nowrap"><span className={cn('display-num font-semibold tnum', b.on ? 'text-brand-700' : 'text-ink')} data-bubble-count>{b.count}</span> <span className="font-medium">{b.label}</span></span>
-        </button>
-      ))}
+    <div role="tablist" className="grid grid-cols-3 gap-px overflow-hidden rounded-[0.875rem] border border-line bg-line" data-bubbles data-segments>
+      {items.map((b) => {
+        const c = SEG_COLOR[b.key] || SEG_COLOR.today
+        return (
+          <button key={b.key} type="button" role="tab" aria-selected={b.on} onClick={b.onClick} data-bubble={b.key}
+            className={cn('flex h-11 min-w-0 items-center justify-center gap-1.5 bg-white text-[0.9375rem] transition-colors', b.on ? 'text-ink' : 'text-ink-2 active:bg-wash')}
+            style={b.on ? { background: c.tint, boxShadow: `inset 0 -2px 0 ${c.solid}` } : undefined}>
+            <span className="whitespace-nowrap"><span className={cn('display-num text-[1.0625rem] font-bold tnum', b.on ? '' : 'text-ink')} style={b.on ? { color: c.solid } : undefined} data-bubble-count>{b.count}</span> <span className="font-medium">{b.label}</span></span>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -4082,7 +4088,7 @@ export function MyTasksPage() {
         side={docked}
       >
         {/* the one opened beside the list: marked on it */}
-        {picked1 && <style>{`[data-split-list] ${picked1}{background:#efece6!important}[data-split-list] ${picked1}::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--color-forest-700)}[data-split-list] ${picked1} [data-todo-next]{opacity:1}[data-split-list] ${picked1} [data-row-end]:has([data-todo-next]) [data-todo-when]{opacity:0}`}</style>}
+        {picked1 && <style>{`[data-split-list] ${picked1}{background:#eef1ee!important}[data-split-list] ${picked1}::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--color-forest-700)}[data-split-list] ${picked1} [data-todo-next]{opacity:1}[data-split-list] ${picked1} [data-row-end]:has([data-todo-next]) [data-todo-when]{opacity:0}`}</style>}
         {list}
       </SplitPage>
     )
@@ -4319,7 +4325,7 @@ function AddTouchup({ taskId }: { taskId: string }) {
   )
   return (
     <div className="flex min-h-11 items-center gap-2.5 border-t border-line-2 px-6 py-1 max-sm:px-4 sm:min-h-9 sm:py-0.5" data-touchup-adding>
-      <span className="h-5 w-5 shrink-0 rounded-full border-[0.09375rem] border-[#cfc9be]" aria-hidden />
+      <span className="h-5 w-5 shrink-0 rounded-full border-[0.09375rem] border-[#c8cac8]" aria-hidden />
       <input autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-label="A touch-up" placeholder="Master bath. Caulk around the tub"
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setText(''); setOn(false) } }}
         onBlur={() => { add(); setOn(false) }}
@@ -4854,7 +4860,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       {/* touch-ups: the checklist itself, on white — tick them right here, change their words, add photos */}
       {touch.length > 0 && (
         <div data-task-touchups>
-          {(sameWho || sameDay) && <div className="flex items-center gap-2 px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8a867e]" data-touchups-same>{sameWho && <><Avatar who={openTouch[0].owner!} size={18} /><span className="text-ink-2">{openTouch[0].owner === me ? 'You' : PEOPLE[openTouch[0].owner!]?.short} fixes {openTouch.length === 1 ? 'it' : 'them'}</span></>}{sameWho && sameDay && openTouch[0].due && <span aria-hidden>·</span>}{sameDay && openTouch[0].due && <span>{punchDueWords(openTouch[0])}</span>}</div>}
+          {(sameWho || sameDay) && <div className="flex items-center gap-2 px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#848884]" data-touchups-same>{sameWho && <><Avatar who={openTouch[0].owner!} size={18} /><span className="text-ink-2">{openTouch[0].owner === me ? 'You' : PEOPLE[openTouch[0].owner!]?.short} fixes {openTouch.length === 1 ? 'it' : 'them'}</span></>}{sameWho && sameDay && openTouch[0].due && <span aria-hidden>·</span>}{sameDay && openTouch[0].due && <span>{punchDueWords(openTouch[0])}</span>}</div>}
           <div className={WIN_LIST_CARD}>
             {touch.map((p) => <TouchupLine key={p.id} p={p} win same={sameWho && sameDay ? { who: true, day: true } : sameWho ? { who: true } : sameDay ? { day: true } : undefined} />)}
             {t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role) && <AddTouchup taskId={t.id} />}

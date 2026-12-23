@@ -11,6 +11,7 @@ import { toast } from '@/tileos/lib/pop'
 import { useNotifyState } from '@/tileos/lib/notify'
 import { notifyHint } from '@/tileos/features/notify'
 import { Helper } from '@/tileos/features/helper'
+import { AskIcon } from '@/tileos/features/askbutton'
 import { useStore, meOf, type Page, homeOf } from '@/tileos/store'
 import { todayCount } from '@/tileos/features/mytasks'
 import { payOpen } from '@/tileos/features/pay'
@@ -150,8 +151,8 @@ export function Sidebar() {
   const badge = useBadges()
   const active = activeNav(route.page)
 
-  /* quiet, a step under the page's ground: ink words, the one you're on a white pill with its mark in the brand blue, and
-     what's under the pointer plain to see (it lifts to paper). (Dec 8) Tried in Cobblestone green: back to this */
+  /* (Dec 23, v19) on the stone, beside the page: ink words; the one you're on a white tile with its mark in cobalt;
+     what's under the pointer lifts a little toward white. (Dec 8) Tried in Cobblestone green: the light menu stays */
   const Item = ({ k, label, icon: Icon, n }: { k: string; label: string; icon: React.ElementType; n?: number }) => {
     const on = active === k
     return (
@@ -162,10 +163,10 @@ export function Sidebar() {
         className={cn(
           /* easy to read and to hit: a bit bigger than the page's small print (a short screen keeps them snug) */
           'group flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[0.5rem] px-2.5 text-[0.9375rem] transition-colors [@media(max-height:47.5rem)]:h-8 [@media(max-height:47.5rem)]:text-[0.875rem]',
-          on ? 'bg-pure font-semibold text-ink shadow-xs' : 'font-medium text-ink-2 hover:bg-wash-2 hover:text-ink',
+          on ? 'bg-white font-semibold text-ink shadow-[0_1px_2px_rgba(20,30,24,.07),0_0_0_1px_rgba(20,30,24,.05)]' : 'font-medium text-ink-2 hover:bg-white/60 hover:text-ink',
         )}
       >
-        <Icon className={cn('h-[1.125rem] w-[1.125rem] shrink-0', on ? 'text-brand-600' : 'text-[#7b766b] group-hover:text-ink-2')} strokeWidth={1.9} />
+                <Icon className={cn('h-[1.125rem] w-[1.125rem] shrink-0', on ? 'text-brand-600' : 'text-muted group-hover:text-ink-2')} strokeWidth={1.9} />
         <span className="flex-1 truncate text-left">{label}</span>
         {/* how many: what's due today in a small blue pill, what's new in the inbox in red; the rest a plain number */}
         {!!n && (k === 'inbox' || k === 'today'
@@ -175,16 +176,21 @@ export function Sidebar() {
     )
   }
 
+  const setPalette = useStore((s) => s.setPalette)
+  useStore((s) => s.team)
+  const me = meOf(role)
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 flex w-[var(--menu-w)] flex-col border-r border-line bg-side max-lg:hidden" data-side-menu>
-      <button onClick={() => go(homeOf(role))} className="flex shrink-0 items-center gap-2.5 px-4 pb-4 pt-[1.125rem] text-left">
+    /* (Dec 23, v19) the menu on the stone, no line of its own; on top + New and the search (there's no bar over the page
+       any more — the page starts at the top), at the bottom the helper and you */
+    <aside className="fixed inset-y-0 left-0 z-30 flex w-[var(--menu-w)] flex-col bg-canvas max-lg:hidden" data-side-menu>
+      <button onClick={() => go(homeOf(role))} className="flex shrink-0 items-center gap-2.5 px-4 pb-3.5 pt-4 text-left">
         <Logo size={28} />
         <span className="min-w-0 leading-[1.1]">
-          <span className="font-display block truncate text-[1rem] font-semibold tracking-[-0.01em] text-ink">Cobblestone</span>
+          <span className="font-display block truncate text-[1rem] font-bold tracking-[-0.01em] text-ink">Cobblestone</span>
           <span className="mt-0.5 block truncate text-[0.75rem] font-medium text-muted">Tile OS</span>
         </span>
       </button>
-      <div className="shrink-0 px-3">
+      <div className="flex shrink-0 flex-col gap-2 px-3">
         <NewMenu
           trigger={
             <button aria-label="New" className="flex h-10 w-full items-center justify-center gap-2 rounded-[0.625rem] bg-brand-600 px-3 text-[0.9375rem] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_1px_2px_rgba(38,80,207,.28)] transition-colors hover:bg-brand-700">
@@ -193,8 +199,13 @@ export function Sidebar() {
             </button>
           }
         />
+        <button onClick={() => setPalette(true)} data-side-search className="flex h-9 w-full items-center gap-2 rounded-[0.625rem] bg-white px-2.5 text-[0.875rem] text-faint shadow-[0_0_0_1px_rgba(20,30,24,.07)] transition hover:text-muted">
+          <Search className="h-4 w-4" />
+          <span className="flex-1 truncate text-left">Search</span>
+          <Kbd>⌘K</Kbd>
+        </button>
       </div>
-      <nav className="scroll-soft mt-4 flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3" aria-label="Main">
+      <nav className="scroll-soft mt-3.5 flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3" aria-label="Main">
         {GROUPS.map((g) => {
           const keys = g.keys.filter((k) => keysFor.includes(k))
           if (!keys.length) return null
@@ -207,12 +218,35 @@ export function Sidebar() {
           )
         })}
       </nav>
+      <div className="flex shrink-0 flex-col gap-1 border-t border-line px-3 pb-3 pt-2.5">
+        <AskIcon row />
+        <Menu
+          align="start"
+          width={270}
+          trigger={
+            <button data-account-menu className="flex h-12 w-full items-center gap-2.5 rounded-[0.625rem] px-2 text-left transition hover:bg-white">
+              <Avatar who={me} size={30} />
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block truncate text-[0.875rem] font-semibold text-ink">{PEOPLE[me].name}</span>
+                <span className="block truncate text-[0.75rem] text-muted">{roleDef(role).label}</span>
+              </span>
+              <ChevronsUpDown className="h-4 w-4 shrink-0 text-faint" />
+            </button>
+          }
+        >
+          <UserMenuItems />
+        </Menu>
+      </div>
     </aside>
   )
 }
 
 /** desktop: search across everything, notifications and who you are, above every page */
 export function DesktopTopBar() {
+  /* (Dec 23, v19) gone: the search and you are in the side menu, so the page starts at the very top */
+  return null
+}
+function OldDesktopTopBar() {
   const role = useStore((s) => s.role)
   /* a name changed (yours, from the menu) shows right away */
   useStore((s) => s.team)
@@ -222,7 +256,7 @@ export function DesktopTopBar() {
     <header className="sticky top-0 z-20 h-14 bg-canvas px-7 max-xl:px-6 max-lg:hidden">
       {/* the same width as the page under it, so the search and your name line up with the page's edges */}
       <div className={cn('mx-auto flex h-full w-full items-center gap-4', TOPBAR_MAX)} data-top-bar>
-        <button onClick={() => setPalette(true)} className="flex h-9 w-[25rem] max-w-[48%] items-center gap-2.5 rounded-[0.5625rem] border border-line bg-white px-3 text-[0.84375rem] text-faint shadow-xs transition hover:border-[#cdc7bc] hover:text-muted">
+        <button onClick={() => setPalette(true)} className="flex h-9 w-[25rem] max-w-[48%] items-center gap-2.5 rounded-[0.5625rem] border border-line bg-white px-3 text-[0.84375rem] text-faint shadow-xs transition hover:border-[#c6c8c6] hover:text-muted">
           <Search className="h-4 w-4" />
           <span className="flex-1 truncate text-left">Search projects, tasks, POs…</span>
           <Kbd>⌘K</Kbd>
@@ -232,7 +266,7 @@ export function DesktopTopBar() {
             align="end"
             width={270}
             trigger={
-              <button data-account-menu className="flex items-center gap-2.5 rounded-[0.625rem] border border-line bg-white py-[0.1875rem] pl-[0.1875rem] pr-2.5 shadow-xs transition hover:border-[#cdc7bc]">
+              <button data-account-menu className="flex items-center gap-2.5 rounded-[0.625rem] border border-line bg-white py-[0.1875rem] pl-[0.1875rem] pr-2.5 shadow-xs transition hover:border-[#c6c8c6]">
                 <Avatar who={me} size={28} />
                 <span className="min-w-0 text-left leading-tight">
                   <span className="block truncate text-[0.84375rem] font-semibold text-ink">{PEOPLE[me].name}</span>
@@ -349,8 +383,9 @@ export function BottomNav() {
     return () => window.removeEventListener('resize', place)
   }, [active, bar.join(), moreOn])
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom,0)] backdrop-blur-md lg:hidden" aria-label="Main" data-phone-tabs>
-      <div ref={row} className="relative mx-auto flex h-[3.875rem] max-w-[35rem] items-stretch px-1.5">
+    /* (Dec 23, v19) the bar floats: a white tile with round corners a little above the bottom edge, the list going under it */
+    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] lg:hidden" aria-label="Main" data-phone-tabs>
+      <div ref={row} className="pointer-events-auto relative mx-auto flex h-[3.875rem] max-w-[35rem] items-stretch rounded-[1.375rem] bg-white/95 px-1.5 shadow-[0_0_0_1px_rgba(20,30,24,.07),0_12px_30px_-14px_rgba(20,30,24,.4)] backdrop-blur-xl backdrop-saturate-150">
         {bub && <span aria-hidden className={cn('pointer-events-none absolute bottom-[0.3125rem] top-[0.3125rem] left-0 rounded-[1.125rem] bg-brand-50 shadow-[inset_0_0_0_1px_rgba(38,80,207,.08)]', bub.moved && 'transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.8,.2,1)]')} style={{ transform: `translateX(${bub.x + 4}px)`, width: Math.max(0, bub.w - 8) }} data-phone-bubble />}
         {bar.map((k, i) => {
           const on = active === k
@@ -408,20 +443,19 @@ export function TopBar() {
   const nav = NAV[activeNav(route.page)]
   const title = nav?.phone || nav?.label || ({ flow: 'How it works', settings: 'Settings' } as Record<string, string>)[route.page] || 'Cobblestone'
   return (
-    <header className="sticky top-[env(safe-area-inset-top,0)] z-20 flex h-14 items-center gap-2 border-b border-line bg-white px-4 lg:hidden" data-phone-top>
-      <button onClick={() => go(homeOf(role))} aria-label="Home" className="shrink-0">
-        <Logo size={30} />
-      </button>
+    /* (Dec 23, v19) the page's name big on the left, on the stone; the helper and you on the right (no round button
+       floating over the list any more) */
+    <header className="sticky top-[env(safe-area-inset-top,0)] z-20 flex h-14 items-center gap-2 border-b border-line bg-canvas/92 px-4 backdrop-blur-xl backdrop-saturate-150 lg:hidden" data-phone-top>
       {/* (Dec 10) a small phone: a hair smaller, so the name is whole ("Set up projects") */}
-      <span className="font-display ml-1 min-w-0 flex-1 truncate text-[1.0625rem] font-semibold text-ink max-[24rem]:text-[1rem]">{title}</span>
+      <button onClick={() => go(homeOf(role))} aria-label="Home" className="font-display min-w-0 flex-1 truncate text-left text-[1.3125rem] font-bold tracking-[-0.015em] text-ink max-[24rem]:text-[1.1875rem]" data-phone-title>{title}</button>
       {/* Today has its search in the line with All jobs and Mine (it finds everything else too) — not up here as well. The
           Inbox has its own, right under this bar; (Dec 15) Leads, on its map: one search box on the screen, never two */}
       {!['today', 'tasks', 'inbox', 'leads'].includes(route.page) && (
-        <button onClick={() => setPalette(true)} aria-label="Search" data-phone-search className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line bg-pure px-3 text-[0.875rem] font-medium text-ink-2 hover:border-[#bdb6aa]">
-          <Search className="h-4 w-4" />
-          Search
+                <button onClick={() => setPalette(true)} aria-label="Search" data-phone-search className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-ink-2 shadow-[0_0_0_1px_rgba(20,30,24,.08)]">
+          <Search className="h-[1.125rem] w-[1.125rem]" />
         </button>
       )}
+      <AskIcon />
       <Menu
         align="end"
         width={260}

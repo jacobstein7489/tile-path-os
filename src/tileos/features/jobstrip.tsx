@@ -34,9 +34,9 @@ export function JobStrip({ job, onOpen }: { job: Job; onOpen: () => void }) {
   const href = directionsTo(job)
   return (
     /* a narrow window (docked beside Today): Directions is its arrow alone, so the words are never cut */
-    <div className="@container flex min-w-0 items-center gap-3 rounded-[1rem] bg-wash/80 p-2 pr-2.5" data-job-strip={job.id}>
+    <div className="@container flex min-w-0 items-center gap-3 rounded-[1rem] border border-line bg-white p-2 pr-2.5" data-job-strip={job.id}>
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-[0.75rem] text-left" aria-label={`${job.name}. Open the project`} data-win-place data-win-project>
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[0.75rem] bg-wash-2" data-job-strip-photo={m ? '1' : '0'}>
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[0.75rem] bg-wash" data-job-strip-photo={m ? '1' : '0'}>
           {m ? <Thumb m={m} /> : <Building2 className="h-5 w-5 text-ink-2" />}
         </span>
         <span className="min-w-0 flex-1 leading-snug">

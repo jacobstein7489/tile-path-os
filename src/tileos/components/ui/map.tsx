@@ -197,7 +197,7 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
   return (
     <div
       ref={box}
-      className={cn('relative touch-none select-none overflow-hidden bg-[#eeece7]', className)}
+      className={cn('relative touch-none select-none overflow-hidden bg-[#eaedeb]', className)}
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}

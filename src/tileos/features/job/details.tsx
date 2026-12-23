@@ -481,7 +481,7 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
               className="w-full min-w-0 cursor-pointer border-t border-line-2 px-5 py-2.5 text-left transition row-hover first:border-t-0 max-sm:px-3 lg:pr-[4.25rem]">
               {/* a computer: each thing in its own column */}
               <div className={cn('hidden lg:grid lg:items-center lg:gap-x-4', inField ? SURF_COLS_FIELD : SURF_COLS)}>
-                {tile ? <TileImg tile={tile} size={PIC_LG} radius={6} /> : <span className={cn('h-10 w-10 shrink-0 rounded-md', takes ? 'border border-dashed border-[#cfc8bc] bg-wash' : 'bg-wash-2')} />}
+                {tile ? <TileImg tile={tile} size={PIC_LG} radius={6} /> : <span className={cn('h-10 w-10 shrink-0 rounded-md', takes ? 'border border-dashed border-[#c7cac7] bg-wash' : 'bg-wash-2')} />}
                 <span className="min-w-0 break-words text-[0.9375rem] font-semibold leading-snug text-ink" data-surface-name>{x.name}{walls && <span className="block text-[0.8125rem] font-normal text-muted" data-surface-where>{walls}</span>}</span>
                 <span className="min-w-0 break-words text-[0.875rem] leading-snug text-ink-2" data-surface-tile>{tileWords}</span>
                 <span className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] leading-snug text-ink-2" data-surface-grout>{grout ? <><GroutDot grout={grout} size={10} /><span className="min-w-0 break-words">{groutWords}</span></> : <span className="text-faint">—</span>}</span>
@@ -495,7 +495,7 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
               {/* a phone: its picture; its name (and its square feet, or where it is); then each thing on its own line */}
               <div className="flex min-w-0 gap-3 lg:hidden">
                 {tile ? <TileImg tile={tile} size={PIC_SM} radius={8} />
-                  : takes ? <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#cfc8bc] bg-wash text-[0.6875rem] font-semibold leading-tight text-muted" data-surface-notile>No tile</span>
+                  : takes ? <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#c7cac7] bg-wash text-[0.6875rem] font-semibold leading-tight text-muted" data-surface-notile>No tile</span>
                     : <span className="h-14 w-14 shrink-0 rounded-lg bg-wash-2" />}
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-baseline gap-3">
@@ -748,7 +748,7 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
           : canContacts && (
             /* no designer on it: picked right here, like the installer */
             <div data-person="Designer" data-job-designer="none" data-subrow className={PERSON_ROW}>
-              <span className="flex min-w-0 flex-1 items-center gap-3"><span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-dashed border-[#d1cbc0] text-faint"><Palette className="h-3.5 w-3.5" /></span><span className="truncate text-[0.9375rem] text-muted">No designer<span className="md:hidden"> yet</span></span></span>
+              <span className="flex min-w-0 flex-1 items-center gap-3"><span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-dashed border-[#caccca] text-faint"><Palette className="h-3.5 w-3.5" /></span><span className="truncate text-[0.9375rem] text-muted">No designer<span className="md:hidden"> yet</span></span></span>
               <span className="text-[0.875rem] text-muted max-md:hidden">Designer</span>
               <span className="max-md:hidden"><DesignerPick job={job} trigger={<button className={cn(LINK, '-ml-1.5 text-[0.875rem]')} data-designer-pick>Pick the designer</button>} /></span>
               <span className="flex justify-end md:hidden"><DesignerPick job={job} trigger={<button className={LINK} data-designer-pick>Pick</button>} /></span>
@@ -758,7 +758,7 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
           ? <Contact who={crew} name={PEOPLE[crew]?.name || crew} role="Installer" r={crewReach} sub={<InstallerPO job={job} />} onName={() => s.open({ t: 'installerwin', jobId: job.id })} />
           : (
             <div data-person="Installer" data-subrow className={PERSON_ROW}>
-              <span className="flex min-w-0 flex-1 items-center gap-3"><span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-dashed border-[#d1cbc0] text-faint"><HardHat className="h-3.5 w-3.5" /></span><span className="truncate text-[0.9375rem] text-muted">Not picked yet<span className="md:hidden"> · installer</span></span></span>
+              <span className="flex min-w-0 flex-1 items-center gap-3"><span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-dashed border-[#caccca] text-faint"><HardHat className="h-3.5 w-3.5" /></span><span className="truncate text-[0.9375rem] text-muted">Not picked yet<span className="md:hidden"> · installer</span></span></span>
               <span className="text-[0.875rem] text-muted max-md:hidden">Installer</span>
               <span className="max-md:hidden"><button onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={cn(LINK, '-ml-1.5 text-[0.875rem]')}>Pick the installer</button></span>
               <span className="flex justify-end md:hidden"><button onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={LINK}>Pick</button></span>
@@ -867,7 +867,7 @@ function DocsPart({ job, open, onStep }: { job: Job; open: (v: BoardView) => voi
           </button>
         ))}
       </div>
-      {n === 0 && <button onClick={() => add.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#d6cfc3] py-3 text-[0.8125rem] font-medium text-muted hover:border-brand-300 hover:text-brand-700"><Paperclip className="h-4 w-4" />Photos and other files</button>}
+      {n === 0 && <button onClick={() => add.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#ced1ce] py-3 text-[0.8125rem] font-medium text-muted hover:border-brand-300 hover:text-brand-700"><Paperclip className="h-4 w-4" />Photos and other files</button>}
       <div className="-mx-2">
         {[...top, ...rest].filter((f) => !named.has(f.id)).map((f) => (
           <button key={f.id} onClick={() => open({ t: 'file', id: f.id })} title={f.name} className={row}>

@@ -48,7 +48,7 @@ export function EmailModal({ what, level }: { what: EmailWhat; level: number }) 
     buttons = REAL.cloud ? null : (
       <>
         <span className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#2650cf] px-4 text-[0.875rem] font-semibold text-white"><Check className="h-4 w-4" />Confirm the order</span>
-        <span className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#d9d3c9] bg-white px-4 text-[0.875rem] font-semibold text-[#394150]">Can’t make the date</span>
+        <span className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#d2d5d2] bg-white px-4 text-[0.875rem] font-semibold text-[#394150]">Can’t make the date</span>
       </>
     )
     /* a tile PO: the tiles and how much — no prices on the client's tile, and their order number on it */
@@ -146,7 +146,7 @@ export function EmailModal({ what, level }: { what: EmailWhat; level: number }) 
     buttons = REAL.cloud ? null : (
       <>
         <span className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#2650cf] px-4 text-[0.875rem] font-semibold text-white"><Check className="h-4 w-4" />Approve</span>
-        <span className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#d9d3c9] bg-white px-4 text-[0.875rem] font-semibold text-[#394150]">Ask for changes</span>
+        <span className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#d2d5d2] bg-white px-4 text-[0.875rem] font-semibold text-[#394150]">Ask for changes</span>
       </>
     )
     doc = (

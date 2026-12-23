@@ -39,7 +39,7 @@ export function TrackDot({ state, mine, lead }: { state: StepState; mine?: boole
   if (state === 'now') return <span className={cn(box, 'border-2 border-[#3f4654] bg-white')}><span className="h-[0.3125rem] w-[0.3125rem] rounded-full bg-[#3f4654]" /></span>
   if (state === 'wait') return <span className={cn(box, 'border-2 border-[#d98c0b] bg-white text-[#d98c0b]')}><Hourglass className="h-2 w-2" strokeWidth={3} /></span>
   if (state === 'na') return <span className={cn(box, 'bg-wash-2 text-faint')}><Minus className="h-2.5 w-2.5" strokeWidth={3} /></span>
-  return <span className={cn(box, 'border-[0.09375rem] border-dashed border-[#bfb8ad] bg-white text-[#a39b8e]')}><Lock className="h-2 w-2" strokeWidth={3} /></span>
+  return <span className={cn(box, 'border-[0.09375rem] border-dashed border-[#b6bab7] bg-white text-[#a39b8e]')}><Lock className="h-2 w-2" strokeWidth={3} /></span>
 }
 export const DOT_LABEL: Record<StepState, string> = { done: 'text-ink-2', now: 'font-semibold text-ink', bad: 'font-semibold text-bad-600', wait: 'font-medium text-warn-700', later: 'text-muted', na: 'text-faint line-through' }
 
@@ -49,10 +49,10 @@ export function StepIcon({ state, size = 26 }: { state: StepState; size?: number
   const ic = size >= 26 ? 'h-3.5 w-3.5' : size > 16 ? 'h-3 w-3' : 'h-2.5 w-2.5'
   if (state === 'done') return <span style={box} className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#2c4a3e] text-white"><Check className={ic} strokeWidth={3.2} /></span>
   if (state === 'bad') return <span style={{ ...box, fontSize: Math.round(size * 0.58) }} className="inline-flex shrink-0 items-center justify-center rounded-full bg-bad-500 font-black leading-none text-white">!</span>
-  if (state === 'wait') return <span style={box} className="inline-flex shrink-0 items-center justify-center rounded-full bg-white text-[#7a8494] ring-[0.09375rem] ring-inset ring-[#c6bfb4]"><Clock3 className={ic} strokeWidth={2.4} /></span>
+  if (state === 'wait') return <span style={box} className="inline-flex shrink-0 items-center justify-center rounded-full bg-white text-[#7a8494] ring-[0.09375rem] ring-inset ring-[#bec1be]"><Clock3 className={ic} strokeWidth={2.4} /></span>
   if (state === 'now') return <span style={box} className="inline-flex shrink-0 items-center justify-center rounded-full bg-white ring-2 ring-inset ring-ink"><span className={cn('rounded-full bg-ink', size > 16 ? 'h-2 w-2' : 'h-1.5 w-1.5')} /></span>
   if (state === 'na') return <span style={box} className="inline-flex shrink-0 items-center justify-center rounded-full bg-wash-2 text-faint"><Minus className={ic} strokeWidth={2.4} /></span>
-  return <span style={box} className="inline-flex shrink-0 rounded-full border-[0.09375rem] border-dashed border-[#c9c2b7] bg-white" />
+  return <span style={box} className="inline-flex shrink-0 rounded-full border-[0.09375rem] border-dashed border-[#c1c4c1] bg-white" />
 }
 
 /** where a step is, in a few words — the same words everywhere */
@@ -91,7 +91,7 @@ export function StepButton({ job, v, size = 'sm' }: { job: Job; v: StepView; siz
   if (!v.action && v.state === 'done') return null
   const primary = v.state === 'now' || v.state === 'bad'
   return (
-    <Button size={size} variant={primary ? 'secondary' : 'ghost'} className={cn(primary && 'border-[#c9c2b7] text-ink')} onClick={(e) => { e.stopPropagation(); s.open({ t: 'step', jobId: job.id, k: v.key }) }}>
+    <Button size={size} variant={primary ? 'secondary' : 'ghost'} className={cn(primary && 'border-[#c1c4c1] text-ink')} onClick={(e) => { e.stopPropagation(); s.open({ t: 'step', jobId: job.id, k: v.key }) }}>
       {v.action?.label || 'Open'}
     </Button>
   )

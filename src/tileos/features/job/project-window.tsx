@@ -114,7 +114,8 @@ export function ProjectPage({ job, tab: initial }: { job: Job; tab?: string }) {
   const st = useProjectState(job, initial)
   const pricing = ['request', 'estimating', 'proposal', 'followup'].includes(job.stage)
   return (
-    <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white shadow-card">
+    /* (Dec 23, v19) a computer: on the page's white sheet itself — its name where every page has its name */
+    <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white shadow-card lg:overflow-visible lg:rounded-none lg:border-0 lg:shadow-none" data-project-page>
       <ProjectHeader job={job} mode="page" pricing={pricing} onChat={() => st.setView({ t: 'chat' })} onMoney={() => { st.setView(null); st.setTab('billing') }} onTab={(t) => { st.setView(null); st.setTab(t) }} />
       {pricing ? <div className="p-6"><PricingWorkspace job={job} /></div> : (
         <>
@@ -200,11 +201,11 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
   const pick = canEdit ? () => s.open({ t: 'editproject', id: job.id }) : undefined
   const contact = job.contacts?.[0]
   return (
-    <div className="relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3" data-stands-head>
+    <div className={cn('relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3', mode === 'page' && 'lg:px-0 lg:pt-0')} data-stands-head>
       {/* the name — on the right the conversation, + Add (the same window as + New) and ···. Room on its right for the
           window's own ✕ (a phone's is on this line); everything under it goes the whole width */}
       <div className={cn('flex min-w-0 items-center gap-2.5', mode === 'modal' && !onClose && 'pr-10 max-sm:pr-0')}>
-        <h2 className={cn(WIN_TITLE, 'min-w-0 break-words')}>{job.name}</h2>
+        <h2 className={cn(mode === 'page' ? 'font-display text-[2rem] font-bold leading-[1.06] tracking-[-0.025em] text-ink max-sm:text-[1.5rem]' : WIN_TITLE, 'min-w-0 break-words')} {...(mode === 'page' ? { 'data-page-title': '' } : {})}>{job.name}</h2>
         {pricing && <span className="min-w-0 shrink-0 max-sm:hidden">{statusChip}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {!pricing && (

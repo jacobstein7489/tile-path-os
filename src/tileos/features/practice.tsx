@@ -234,7 +234,7 @@ export function PracticeTab() {
         <div className="flex flex-wrap items-center gap-3 border-t border-line-2 px-5 py-4 max-sm:px-4">
           <span className="text-[0.875rem] text-ink-2">Start it</span>
           <Menu align="start" width={320} trigger={
-            <button aria-label="Where it starts" className="inline-flex h-9 items-center gap-2 rounded-full border border-line bg-white px-3 text-[0.84375rem] font-semibold text-ink hover:border-[#cdc7bc]">{from === 'start' ? 'Getting ready. Nothing ordered yet' : 'Installing. A crew on it since last Monday'}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>
+            <button aria-label="Where it starts" className="inline-flex h-9 items-center gap-2 rounded-full border border-line bg-white px-3 text-[0.84375rem] font-semibold text-ink hover:border-[#c6c8c6]">{from === 'start' ? 'Getting ready. Nothing ordered yet' : 'Installing. A crew on it since last Monday'}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>
           }>
             <MenuLabel>Where the practice project starts</MenuLabel>
             <MenuItem checked={from === 'start'} onSelect={() => setFrom('start')} hint="Try the installer’s PO, the orders, the tile coming in, then installing">Getting ready. Nothing ordered yet</MenuItem>
@@ -242,7 +242,7 @@ export function PracticeTab() {
           </Menu>
           {from === 'installing' && <span className="text-[0.875rem] text-ink-2">with</span>}
           {from === 'installing' && <Menu align="start" width={240} trigger={
-            <button className="inline-flex h-9 items-center gap-2 rounded-full border border-line bg-white py-1 pl-1 pr-3 text-[0.84375rem] font-semibold text-ink hover:border-[#cdc7bc]"><Avatar who={crew} size={26} />{PEOPLE[crew]?.name}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>
+            <button className="inline-flex h-9 items-center gap-2 rounded-full border border-line bg-white py-1 pl-1 pr-3 text-[0.84375rem] font-semibold text-ink hover:border-[#c6c8c6]"><Avatar who={crew} size={26} />{PEOPLE[crew]?.name}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>
           }>
             <MenuLabel>The installer on the practice project</MenuLabel>
             {crews.map((c) => <MenuItem key={c} icon={<Avatar who={c} size={20} />} checked={crew === c} onSelect={() => setCrew(c)}>{PEOPLE[c]?.name}</MenuItem>)}

@@ -89,7 +89,7 @@ export function StrayLine({ t }: { t: Task }) {
   return (
     <div className={WIN_LIST_ROW} data-task-stray={t.id}>
       <div className={WIN_LIST_GRID}>
-        <button type="button" onClick={() => s.completeTask(t.id)} aria-label={`Done: ${t.title}`} className={cn(WIN_TICK, 'border-[0.09375rem] border-[#cfc9be] text-transparent hover:border-ok-500 hover:text-ok-500')} data-task-stray-done><Check className="h-3 w-3" strokeWidth={3} /></button>
+        <button type="button" onClick={() => s.completeTask(t.id)} aria-label={`Done: ${t.title}`} className={cn(WIN_TICK, 'border-[0.09375rem] border-[#c8cac8] text-transparent hover:border-ok-500 hover:text-ok-500')} data-task-stray-done><Check className="h-3 w-3" strokeWidth={3} /></button>
         <span className="min-w-0 break-words py-0.5 text-[0.9375rem] leading-snug text-ink">{t.title}</span>
         <div className={WIN_CELLS}>
           <span className="flex min-w-0 items-center justify-center max-sm:-ml-1.5 max-sm:gap-1">{t.owner && <span className="inline-flex h-8 w-8 items-center justify-center" title={whoName}><Avatar who={t.owner} size={22} /></span>}<span className="text-[0.8125rem] text-muted sm:hidden">{whoName}</span></span>
@@ -223,7 +223,7 @@ export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: o
   const whoPick: WhoPick = { people, me, current: p.owner, onPick: (k) => setPunchOwner(p.id, k), onNone: () => setPunchOwner(p.id, undefined), noneLabel: 'Not decided yet' }
   const whenPick: WhenPick = { value: p.due || due?.text, onPick: (d) => set({ due: d, note: p.note && /^Due /.test(p.note) ? undefined : p.note }, `Due ${d}`) }
   const whoView = (size = 20) => p.owner ? <Whose who={p.owner} size={size} /> : (
-    <span className="flex min-w-0 items-center gap-2 text-[0.875rem] text-muted" data-whose="none"><span className="inline-flex shrink-0 rounded-full border border-dashed border-[#bdb6aa]" style={{ width: size, height: size }} aria-hidden />Not decided yet</span>
+    <span className="flex min-w-0 items-center gap-2 text-[0.875rem] text-muted" data-whose="none"><span className="inline-flex shrink-0 rounded-full border border-dashed border-[#b4b8b5]" style={{ width: size, height: size }} aria-hidden />Not decided yet</span>
   )
   const who = (size?: number) => open ? <WhoMenu pick={whoPick} trigger={<button type="button" className={CELL} aria-label={`Who does it · ${p.text}`} data-touchup-who-pick>{whoView(size)}</button>} /> : whoView(size)
   const when = (cls?: string) => open && !toCheck
@@ -232,7 +232,7 @@ export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: o
   /* its tick — a bigger spot to tap than it looks */
   const tickBtn = (cls: string) => (
     <button type="button" disabled={!canTick} onClick={tick} aria-label={done ? `Checked · ${p.text}` : `${tickWord} · ${p.text}`} title={done ? 'Checked' : toCheck && crew ? 'Fixed · the site manager checks it' : tickWord}
-      className={cn(cls, done ? 'bg-ok-500 text-white' : toCheck ? 'bg-brand-600 text-white enabled:hover:bg-ok-500' : 'border-[0.09375rem] border-[#cfc9be] enabled:hover:border-brand-500 enabled:hover:bg-brand-50')} data-touchup-tick>
+      className={cn(cls, done ? 'bg-ok-500 text-white' : toCheck ? 'bg-brand-600 text-white enabled:hover:bg-ok-500' : 'border-[0.09375rem] border-[#c8cac8] enabled:hover:border-brand-500 enabled:hover:bg-brand-50')} data-touchup-tick>
       {(done || toCheck) && <Check className="h-3 w-3" strokeWidth={3} />}
     </button>
   )
@@ -284,7 +284,7 @@ export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: o
   /* in a window: one line on the window's own lines (the same as a to-do's list) — tick, words, who (their circle), its
      day, ···; where it is and what it waits on under the words */
   if (win) {
-    const dot = p.owner ? <Avatar who={p.owner} size={22} /> : <span className="inline-flex h-[1.375rem] w-[1.375rem] rounded-full border border-dashed border-[#bdb6aa]" aria-hidden />
+    const dot = p.owner ? <Avatar who={p.owner} size={22} /> : <span className="inline-flex h-[1.375rem] w-[1.375rem] rounded-full border border-dashed border-[#b4b8b5]" aria-hidden />
     const whoName = p.owner ? (p.owner === me ? 'You' : PEOPLE[p.owner]?.short || '') : 'Not decided yet'
     const whoBtn = open
       ? <WhoMenu pick={whoPick} trigger={<button type="button" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:bg-wash-2 max-sm:h-7 max-sm:w-7" aria-label={`Who does it · ${p.text}`} title={whoName} data-touchup-who-pick>{dot}</button>} />

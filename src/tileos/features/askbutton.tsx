@@ -47,3 +47,24 @@ export function AskButton() {
     </button>
   )
 }
+
+/** (Dec 23) the helper in its place — the side menu on a computer, the bar on top on a phone — so it never sits on a
+ *  line of a list (the round button floating in the corner did). The same window opens. */
+export function AskIcon({ row }: { /** the side menu's line: the robot and its words */ row?: boolean }) {
+  const open = useStore((s) => s.open)
+  if (row)
+    return (
+      <button type="button" onClick={() => open({ t: 'capture' })} aria-label="Talk to Tile OS. Ask, or say what’s going on" title="Ask me, or tell me what’s going on" data-ask-button
+        className="group flex h-10 w-full items-center gap-2.5 rounded-[0.625rem] px-2 text-[0.9375rem] font-medium text-ink-2 transition-colors hover:bg-white hover:text-ink">
+        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_0_0_1px_rgba(38,80,207,.14),0_2px_6px_-2px_rgba(38,80,207,.35)]"><Helper size={22} mood="idle" still /></span>
+        <span className="min-w-0 flex-1 truncate text-left">Ask Tile OS</span>
+      </button>
+    )
+  return (
+    <button type="button" onClick={() => open({ t: 'capture' })} aria-label="Talk to Tile OS. Ask, or say what’s going on" data-ask-button
+      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_0_0_1px_rgba(38,80,207,.16),0_2px_8px_-3px_rgba(38,80,207,.45)] transition active:scale-95">
+      <Helper size={28} mood="idle" still />
+    </button>
+  )
+}
+

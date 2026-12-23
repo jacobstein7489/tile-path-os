@@ -15,7 +15,6 @@ import { Safe } from '@/tileos/components/ui/safe'
 import { Button } from '@/tileos/components/ui/core'
 import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, CrewWatcher, JobPickModal, NobodyModal, TheirList, NobodyLine, theirToday, TheirLineModal } from '@/tileos/features/mytasks'
 import { CaptureModal } from './features/capture'
-import { AskButton } from '@/tileos/features/askbutton'
 import { InboxPage } from '@/tileos/features/inbox'
 import { EventModal } from '@/tileos/features/agenda'
 import { ActivityModal } from '@/tileos/features/activity'
@@ -415,7 +414,9 @@ export default function App() {
       ) : (
         <div className="min-h-screen bg-canvas">
           <Sidebar />
-          <div className="lg:pl-[var(--menu-w)]">
+          {/* (Dec 23, v19) a computer: the page is one white sheet on the stone, beside the menu, with a little stone
+              around it */}
+          <div className="lg:pl-[var(--menu-w)] lg:pr-2.5 lg:pt-2.5">
             {REAL.sampleView && <SampleBar />}
             {away && <PreviewBar />}
             <OfflineBar />
@@ -424,16 +425,15 @@ export default function App() {
             {/* (a computer: room under the last line, so the helper's round button never sits on a line's button) */}
             {/* (Dec 8) Today and the Inbox on a computer: the page exactly the screen's height — nothing under it to scroll,
                 so the page never moves (only the list and what's open beside it scroll, each in its own place) */}
-            <main key={page + (route.id || '')} className={cn(!LEGACY.includes(page) && 'pb-[calc(4.375rem+env(safe-area-inset-bottom,0))] lg:pb-24', 'lg:[&:has(>[data-page-frame])]:pb-0 lg:[&:has(>*>[data-page-frame])]:pb-0')}>
+            <main key={page + (route.id || '')} className={cn(!LEGACY.includes(page) && 'pb-[calc(5rem+env(safe-area-inset-bottom,0))] lg:pb-24', 'lg:[&:has(>[data-page-frame])]:pb-0 lg:[&:has(>*>[data-page-frame])]:pb-0', 'lg:min-h-[calc(100dvh-0.625rem)] lg:rounded-t-[1.125rem] lg:bg-white lg:shadow-[0_0_0_1px_rgba(20,30,24,.06),0_1px_3px_rgba(20,30,24,.05),0_12px_32px_-20px_rgba(20,30,24,.18)]')} data-page-sheet-main>
               <Safe name={`Page ${page}`} fallback={<PageTrouble />}>
-                {LEGACY.includes(page) ? <div data-page-frame className="mx-auto w-full max-w-[72rem] px-7 pb-28 pt-6 max-xl:px-6 max-lg:px-6 max-lg:pb-32 max-sm:px-4 max-sm:pt-5">{body}</div> : body}
+                {LEGACY.includes(page) ? <div data-page-frame className="mx-auto w-full max-w-[82rem] px-7 pb-28 pt-6 max-xl:px-6 max-lg:px-6 max-lg:pb-32 max-sm:px-4 max-sm:pt-5">{body}</div> : body}
               </Safe>
             </main>
           </div>
           <BottomNav />
           <UpdatePill />
           <ReadingBar />
-          <AskButton />
           <IncomingWatcher />
           <AppBadge />
           <CrewWatcher />

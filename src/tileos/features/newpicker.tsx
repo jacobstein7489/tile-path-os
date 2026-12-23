@@ -21,7 +21,7 @@ export const TILE_COLORS = {
   orange: { solid: '#d9631e', tint: '#fdf2eb', line: '#f5dac8' },
   red: { solid: '#cf3d2e', tint: '#fdf0ee', line: '#f4d3ce' },
   green: { solid: '#22894f', tint: '#edf7f1', line: '#cde9d8' },
-  slate: { solid: '#5b6575', tint: '#f1eee8', line: '#dfe2e7' },
+  slate: { solid: '#5b6575', tint: '#ecefed', line: '#dfe2e7' },
 } as const
 export type TileColor = keyof typeof TILE_COLORS
 
@@ -160,7 +160,7 @@ function Choice({ x, onClick }: { x: Pick & { c: TileColor }; onClick: () => voi
   const tint = PART_TINT[x.k === 'problem' ? 'bad' : 'office']
   return (
     <button type="button" onClick={onClick} title={x.h} data-new={x.k} data-part={x.k === 'problem' ? 'bad' : partOf(x.k)}
-      className="group flex min-h-[5.75rem] min-w-0 flex-col items-center justify-center gap-2 rounded-xl border border-line bg-pure px-1.5 py-2.5 text-center transition duration-150 hover:-translate-y-px hover:border-[#d6cfc3] hover:shadow-[0_0.5rem_1rem_-0.75rem_rgba(20,26,36,.35)] active:translate-y-0 max-sm:min-h-[4.25rem] max-sm:gap-1 max-sm:py-1.5">
+      className="group flex min-h-[5.75rem] min-w-0 flex-col items-center justify-center gap-2 rounded-xl border border-line bg-pure px-1.5 py-2.5 text-center transition duration-150 hover:-translate-y-px hover:border-[#ced1ce] hover:shadow-[0_0.5rem_1rem_-0.75rem_rgba(20,26,36,.35)] active:translate-y-0 max-sm:min-h-[4.25rem] max-sm:gap-1 max-sm:py-1.5">
       <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl max-sm:h-9 max-sm:w-9" style={{ background: tint.bg, color: tint.fg }}>
         <x.i className="h-[1.375rem] w-[1.375rem] max-sm:h-5 max-sm:w-5" strokeWidth={2} />
       </span>

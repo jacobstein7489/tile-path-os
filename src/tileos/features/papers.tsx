@@ -112,7 +112,7 @@ export function PaperDrop({ onFiles, label = 'Drop the papers here', sub = 'The 
       onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); e.stopPropagation(); setOver(true) } }}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setOver(false); const l = Array.from(e.dataTransfer.files || []); if (l.length) onFiles(l) }}
-      className={cn('flex min-h-[4.25rem] cursor-pointer items-center gap-3.5 rounded-[1rem] border-[1.5px] border-dashed px-4 py-3 text-left outline-none transition-colors focus-visible:border-brand-400', over ? 'border-brand-400 bg-brand-50' : 'border-[#d8d1c5] bg-[#faf8f4] hover:border-brand-300 hover:bg-[#f6f8fe]', className)}
+      className={cn('flex min-h-[4.25rem] cursor-pointer items-center gap-3.5 rounded-[1rem] border-[1.5px] border-dashed px-4 py-3 text-left outline-none transition-colors focus-visible:border-brand-400', over ? 'border-brand-400 bg-brand-50' : 'border-[#d0d3d0] bg-[#f6f9f7] hover:border-brand-300 hover:bg-[#f6f8fe]', className)}
       data-paper-drop
     >
       <input ref={ref} type="file" multiple accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx,.csv" className="hidden" aria-label="Add the papers" onClick={(e) => e.stopPropagation()} onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; if (l.length) onFiles(l) }} data-paper-input />

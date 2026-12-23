@@ -24,7 +24,7 @@ export function openTouchups(s: Store): { job: Job; items: PunchItem[] }[] {
 /** a tick box: all of it, some of it (a dash), none */
 function Box({ on, part }: { on: boolean; part?: boolean }) {
   return (
-    <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] border-[1.5px] text-white', on || part ? 'border-brand-600 bg-brand-600' : 'border-[#c9c2b7] bg-white')} aria-hidden>
+    <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] border-[1.5px] text-white', on || part ? 'border-brand-600 bg-brand-600' : 'border-[#c1c4c1] bg-white')} aria-hidden>
       {on ? <Check className="h-3 w-3" strokeWidth={3} /> : part ? <Minus className="h-3 w-3" strokeWidth={3} /> : null}
     </span>
   )

@@ -198,7 +198,7 @@ function TeamListModal({ who, by: by0, from: from0, level }: { who: PersonKey; b
             <div className="overflow-hidden rounded-xl border border-line bg-pure">
               {byJob(items).map((g) => (
                 <div key={g.job} className="border-t border-line first:border-t-0" data-sendlist-job={g.job}>
-                  <div className="bg-[#faf8f4] px-4 py-1.5 text-[0.875rem] font-semibold text-ink-2">{g.job}</div>
+                  <div className="bg-[#f6f9f7] px-4 py-1.5 text-[0.875rem] font-semibold text-ink-2">{g.job}</div>
                   {g.items.map((x) => (
                     <button key={x.key} type="button" onClick={() => s.open(x.open as Parameters<typeof s.open>[0])} className={row} data-sendlist-item={x.key}>
                       <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug text-ink">{x.title}</span>
@@ -217,7 +217,7 @@ function TeamListModal({ who, by: by0, from: from0, level }: { who: PersonKey; b
               {done.map((d) => (
                 <button key={d.key} type="button" onClick={() => s.open(d.open as Parameters<typeof s.open>[0])} className={row}>
                   <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} />
-                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug"><span className="text-muted line-through decoration-[#b9b3a8]">{d.title}</span>{d.where && d.where !== 'Company' ? <span className="text-faint"> · {d.where}</span> : null}</span>
+                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug"><span className="text-muted line-through decoration-[#b1b5b1]">{d.title}</span>{d.where && d.where !== 'Company' ? <span className="text-faint"> · {d.where}</span> : null}</span>
                   <span className="shrink-0 text-[0.8125rem] text-faint tnum">{d.day === TODAY ? 'Today' : md(d.day)}</span>
                 </button>
               ))}
@@ -276,7 +276,7 @@ function SubListModal({ who, level }: { who: PersonKey; level: number }) {
       <div className="flex flex-col gap-4" data-sendlist={who} data-sendlist-sub>
         {jobs.length > 0 && (
           /* what he gets: the message, the way WhatsApp shows it */
-          <section className="rounded-[1rem] bg-[#efeae2] p-3 sm:p-4" data-sendlist-preview>
+          <section className="rounded-[1rem] bg-[#e9ebe9] p-3 sm:p-4" data-sendlist-preview>
             <div className="ml-auto max-w-[34rem] rounded-[0.75rem] rounded-tr-[0.25rem] bg-[#d9fdd3] p-1.5 shadow-[0_1px_1px_rgba(0,0,0,.08)]">
               {/* the link's card, on top of the message (WhatsApp makes it from the page) */}
               {link && (
@@ -322,7 +322,7 @@ function SubListModal({ who, level }: { who: PersonKey; level: number }) {
         )}
         {/* (Dec 8) more for him: touch-ups from other projects (a few houses' repairs) */}
         {['owner', 'pm', 'office', 'site'].includes(s.role) && (
-          <button type="button" onClick={() => s.open({ t: 'handtouch', who, back: true })} className="flex min-h-[2.75rem] w-full items-center gap-2.5 rounded-xl border border-dashed border-[#d2cbc0] px-4 text-left text-[0.9375rem] font-medium text-brand-700 transition hover:bg-brand-50/50" data-sendlist-give>
+          <button type="button" onClick={() => s.open({ t: 'handtouch', who, back: true })} className="flex min-h-[2.75rem] w-full items-center gap-2.5 rounded-xl border border-dashed border-[#cacdca] px-4 text-left text-[0.9375rem] font-medium text-brand-700 transition hover:bg-brand-50/50" data-sendlist-give>
             <Plus className="h-4 w-4 shrink-0" />Give {name} touch-ups from other projects
           </button>
         )}
@@ -359,12 +359,12 @@ export function SubPageModal({ who, link, level }: { who: PersonKey; link?: stri
   return (
     <Modal level={level} size="md" onClose={s.close} title={`The page ${name} gets`} sub={`What he sees when he taps the link. No sign-in. Each Done he taps comes in right away`}
       footer={<>
-        {link && <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-[0.625rem] border border-[#d9d3c9] bg-white px-4 text-[0.9375rem] font-semibold text-ink-2 shadow-xs transition hover:bg-wash" title="A Done tapped there counts as his. He can take it back there" data-subpage-open><ExternalLink className="h-4 w-4" />Open his page</a>}
+        {link && <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-[0.625rem] border border-[#d2d5d2] bg-white px-4 text-[0.9375rem] font-semibold text-ink-2 shadow-xs transition hover:bg-wash" title="A Done tapped there counts as his. He can take it back there" data-subpage-open><ExternalLink className="h-4 w-4" />Open his page</a>}
         <Button className="ml-auto" variant="primary" onClick={s.close}>Done</Button>
       </>}>
       <div className="flex justify-center" data-subpage={who}>
         {/* a phone's screen: the page itself, nothing on it taps (it's how it looks) */}
-        <div className="w-full max-w-[24.375rem] overflow-hidden rounded-[2rem] border-[0.5rem] border-[#1f1e1b] bg-[#f4f1ec] shadow-[0_18px_40px_-24px_rgba(0,0,0,.45)]">
+        <div className="w-full max-w-[24.375rem] overflow-hidden rounded-[2rem] border-[0.5rem] border-[#1f1e1b] bg-[#f0f2f0] shadow-[0_18px_40px_-24px_rgba(0,0,0,.45)]">
           <iframe title={`${name}’s page`} srcDoc={html} sandbox="allow-same-origin" className="block h-[min(42rem,64vh)] w-full border-0" data-subpage-frame />
         </div>
       </div>

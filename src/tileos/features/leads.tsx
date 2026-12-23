@@ -95,7 +95,7 @@ export function LeadsPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-2 gap-1 self-start rounded-xl bg-[#e6e1d7] p-1" role="tablist" data-leads-views>
+          <div className="grid grid-cols-2 gap-1 self-start rounded-xl bg-[#e0e2e0] p-1" role="tablist" data-leads-views>
             {(['list', 'map'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => pick(k)} className={cn('flex h-9 min-w-[6.5rem] items-center justify-center gap-1.5 rounded-lg px-4 text-[0.9375rem] font-semibold', view === k ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(0,0,0,.08)]' : 'text-ink-2')} data-leads-view={k}>{k === 'list' ? <ListIcon className="h-4 w-4" /> : <MapPin className="h-4 w-4" />}{k === 'list' ? 'List' : 'Map'}</button>)}
           </div>
           {view === 'map' ? <LeadsMapPane /> : <LeadsListPane step={step} />}
@@ -258,7 +258,7 @@ function LeadsMapPane() {
       </div>
       {why && !sales && <WhyNote why={why} have={false} own="Till then, Tile OS’s own projects." />}
       <div ref={fill} className="flex min-h-0" data-leads={kind}>
-        <section className="relative min-h-0 flex-1 overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-pure shadow-card" data-map-box>
+        <section className="relative min-h-0 flex-1 overflow-hidden rounded-[1rem] border border-[#e5e7e5] bg-pure shadow-card" data-map-box>
           <SlippyMap ref={map} dots={dots} picked={picked} onPick={(id) => { setFound(null); setPicked(id) }} me={me} start={meView} fitKey={`${placed.size > 0 ? 1 : 0}`} onView={onViewSoon} className="h-full">
             {/* search: one of ours, a new house — or any address on Google Maps */}
             <div className="relative w-[min(22rem,calc(100vw-6.5rem))] max-md:w-[calc(100vw-6.75rem)]" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} data-leads-search>

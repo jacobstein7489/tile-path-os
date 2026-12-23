@@ -158,10 +158,10 @@ export function DayCallsModal({ level }: { level: number }) {
             {noteable > 0 && (
               <div className="flex flex-col gap-2">
                 <div className="text-[0.875rem] font-semibold text-ink-2">What they said</div>
-                <div className="flex h-[3.25rem] items-center gap-1.5 rounded-full border border-[#e6e0d6] bg-[#f3f0ea] pl-[1.125rem] pr-1.5 transition-colors focus-within:border-brand-300 focus-within:bg-pure">
-                  <input {...NO_SUGGEST} value={said} onChange={(e) => { setSaid(e.target.value); setPut(0) }} onKeyDown={(e) => { if (e.key === 'Enter') add() }} placeholder={noteable > 1 ? 'It goes on each to-do' : 'It goes on the to-do'} aria-label="What they said" className="h-full min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none placeholder:text-[#a6a299] sm:text-[0.96875rem]" data-calls-said />
+                <div className="flex h-[3.25rem] items-center gap-1.5 rounded-full border border-[#dfe2df] bg-[#eef1ef] pl-[1.125rem] pr-1.5 transition-colors focus-within:border-brand-300 focus-within:bg-pure">
+                  <input {...NO_SUGGEST} value={said} onChange={(e) => { setSaid(e.target.value); setPut(0) }} onKeyDown={(e) => { if (e.key === 'Enter') add() }} placeholder={noteable > 1 ? 'It goes on each to-do' : 'It goes on the to-do'} aria-label="What they said" className="h-full min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none placeholder:text-[#9fa4a0] sm:text-[0.96875rem]" data-calls-said />
                   <Mic size="sm" bare onText={(t) => setSaid((v) => addSaid(v, t))} />
-                  <button type="button" onClick={add} disabled={!said.trim()} aria-label="Add it" title="Add it" className={cn('inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center rounded-full transition-colors', said.trim() ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-[#ddd6cb] text-white')} data-calls-add>
+                  <button type="button" onClick={add} disabled={!said.trim()} aria-label="Add it" title="Add it" className={cn('inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center rounded-full transition-colors', said.trim() ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-[#d5d8d5] text-white')} data-calls-add>
                     <ArrowUp className="h-[1.0625rem] w-[1.0625rem]" strokeWidth={2.6} />
                   </button>
                 </div>

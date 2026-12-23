@@ -848,7 +848,7 @@ function SayItBox({ jobId, onOpen }: { jobId?: string; onOpen?: () => void }) {
       </div>
       <div className="mt-1.5 flex items-center justify-end gap-2">
         {/* a photo or a video: picked right here, then it opens with it in */}
-        <label className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-pure text-ink-2 transition hover:border-[#d1cbc0] hover:text-ink" title="A photo or a video" aria-label="A photo or a video" data-say-photo>
+        <label className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-pure text-ink-2 transition hover:border-[#caccca] hover:text-ink" title="A photo or a video" aria-label="A photo or a video" data-say-photo>
           <Camera className="h-5 w-5" />
           <input type="file" accept="image/*,video/*" multiple className="sr-only" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) { handPhotos(f); go() } }} />
         </label>
