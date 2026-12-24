@@ -79,3 +79,37 @@ export async function connectTelnyx(hook: string, key = process.env["TELNYX_API_
   }
   return { ok: true, numbers, profile: PROFILE };
 }
+
+/* (Dec 23, Jacob: "Is this going to send messages directly to the contractors… to the installers?… go for it") step 1:
+ * Tile OS writes, someone taps Send — it goes from the office's WhatsApp number (Telnyx: POST /v2/messages/whatsapp,
+ * {from, to, type: "WHATSAPP", whatsapp_message: {type: "text", text: {body}}}). WhatsApp's rule: words of our own only
+ * within a day of their last message to the office; to write first, an approved form (step 2). */
+export type WaSent = { ok: true; id: string } | { ok: false; why: string; window?: boolean };
+
+let officeNumber: string | undefined;
+/** the office's WhatsApp number on Telnyx (the first one) */
+async function fromNumber(call: Call): Promise<string | undefined> {
+  if (officeNumber) return officeNumber;
+  const r = await call("/whatsapp/phone_numbers?page[size]=50");
+  const n = list(r.json).map((x) => String(x.phone_number || x.phone || "")).find(Boolean);
+  if (n) officeNumber = n;
+  return n;
+}
+const e164 = (p: string) => { const d = p.replace(/\D/g, ""); return d.length === 10 ? `+1${d}` : d.length >= 11 ? `+${d}` : ""; };
+
+export async function sendWhatsApp(to: string, text: string, key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<WaSent> {
+  if (!key) return { ok: false, why: "The Telnyx key isn’t in Lovable yet." };
+  const dest = e164(to);
+  const body = text.trim().slice(0, 4000);
+  if (!dest) return { ok: false, why: "No WhatsApp number for them." };
+  if (!body) return { ok: false, why: "Nothing to send." };
+  const call = caller(key, f);
+  const from = await fromNumber(call);
+  if (!from) return { ok: false, why: "No WhatsApp number in Telnyx yet." };
+  const r = await call("/messages/whatsapp", { method: "POST", body: { from, to: dest, type: "WHATSAPP", whatsapp_message: { type: "text", text: { body, preview_url: false } } } });
+  if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || "") };
+  const raw = JSON.stringify(r.json?.errors || r.json || "");
+  /* Meta's "more than 24 hours" (131047) or Telnyx's word for it */
+  if (/131047|24.?hour|re-?engagement|customer service window|outside.*window/i.test(raw)) return { ok: false, window: true, why: "It’s been more than a day since they wrote to the office, so WhatsApp needs an approved message to write first." };
+  return { ok: false, why: why(r, "Sending") };
+}

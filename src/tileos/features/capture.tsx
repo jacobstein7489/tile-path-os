@@ -14,7 +14,7 @@ import { Avatar, Button, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
-import { PEOPLE, CREWS, STAGE_LABEL, PRICING_STAGES, type Job, type PersonKey, type Role } from '@/tileos/data/model'
+import { PEOPLE, CREWS, STAGE_LABEL, PRICING_STAGES, crewInfo, type Job, type PersonKey, type Role } from '@/tileos/data/model'
 import type { Task, TaskType } from '@/tileos/data/work'
 import { REAL } from '@/tileos/lib/save'
 import { noteAnswered } from '@/tileos/lib/robottime'
@@ -391,18 +391,19 @@ export function addCaptured(items: CapItem[]): { t: 'task' | 'punch'; id: string
 }
 /** (Dec 22) words that came in by themselves (a WhatsApp message): what they ask for, made right away — the same as
  *  saying it on + New and tapping OK (one Undo takes it back). Nothing asked for: nothing made */
-export async function captureAuto(text: string, from: string, more: { phone?: string; known?: boolean } = {}): Promise<{ t: 'task' | 'punch'; id: string; jobId: string }[]> {
+export async function captureAuto(text: string, from: string, more: { phone?: string; known?: boolean; /** (Dec 23) filled: what someone else should hear about it (the installer, the GC), to pass on */ tell?: { to: string; name: string; phone?: string; text: string }[] } = {}): Promise<{ t: 'task' | 'punch'; id: string; jobId: string }[]> {
   const st = useStore.getState()
   if (!REAL.ai && !REAL.talk) return []
   const who = `${from}${more.phone && !from.includes(more.phone) ? ` (${more.phone})` : ''}`
   /* (Dec 23, Jacob's voice note: "I want to price something… a job in Lakewood… let me know when you can stop by" — it
      made nothing: the place isn't a project, and the AI asks before adding one) nobody's there to answer a question: it
      makes what it needs. Someone asking for a price on a job that isn't a project: a lead, with a call back */
-  const note = `\n\n(This came in on WhatsApp from ${who}${more.known ? '' : ', someone who isn\u2019t on our team'}. Nobody can be asked about it now: never answer with a question, make what it needs. Make only what it asks for; a hello or a thank-you makes nothing. Someone asking us to price, measure or come look at a job that isn\u2019t one of the projects above is a new lead: put it in "lead" in your JSON, like "lead":{"name":"their name if they said it, else empty","place":"the town or address they said","what":"what they want in a few words, like: Price a bathroom in Lakewood"}, and make no item for it.)`
+  const note = `\n\n(This came in on WhatsApp from ${who}${more.known ? '' : ', someone who isn\u2019t on our team'}. Nobody can be asked about it now: never answer with a question, make what it needs. Make only what it asks for; a hello or a thank-you makes nothing. Someone asking us to price, measure or come look at a job that isn\u2019t one of the projects above is a new lead: put it in "lead" in your JSON, like "lead":{"name":"their name if they said it, else empty","place":"the town or address they said","what":"what they want in a few words, like: Price a bathroom in Lakewood"}, and make no item for it. The office passes everything between the GC and the installer (they never talk directly): when the installer of a project or its GC really needs to hear something from this message, add "tell" in your JSON, like "tell":[{"to":"installer","project":"4 Blinky","text":"the message to send them, short and friendly, plain words"}] (to: "installer" or "gc"). Nobody needs to hear it: no "tell".)`
   const prompt = talkPrompt(st, [], `${text}${note}`, '')
   const raw = REAL.ai ? await REAL.ai(prompt, [], undefined, { fast: true }) : await REAL.talk!(prompt, () => {}, undefined)
   const items = parseItems(st, raw)
   const made = items.length ? addCaptured(items) : []
+  if (more.tell) more.tell.push(...tellIn(useStore.getState(), raw))
   const lead = leadIn(raw)
   if (lead) {
     const { leadFromMessage } = await import('./leadlist')
@@ -410,6 +411,25 @@ export async function captureAuto(text: string, from: string, more: { phone?: st
     if (r) made.push({ t: 'task', id: r.task, jobId: '' })
   }
   return made
+}
+/** (Dec 23) who else should hear about a WhatsApp message, as the AI wrote it: the project's installer or its GC, with
+ *  their phone (none known: still shown, to copy) */
+function tellIn(s: Store, raw: string): { to: string; name: string; phone?: string; text: string }[] {
+  try {
+    const j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
+    const list = Array.isArray(j?.tell) ? j.tell : []
+    const out: { to: string; name: string; phone?: string; text: string }[] = []
+    for (const x of list.slice(0, 3)) {
+      const text = String(x?.text || '').trim().slice(0, 600)
+      const to = String(x?.to || '').toLowerCase()
+      const pn = String(x?.project || '').toLowerCase().trim()
+      const job = pn ? projectsFor(s).find((p) => p.name.toLowerCase() === pn) || projectsFor(s).find((p) => p.name.toLowerCase().includes(pn) || pn.includes(p.name.toLowerCase())) : undefined
+      if (!text || !job) continue
+      if (to === 'installer' && job.crew) out.push({ to: job.crew, name: PEOPLE[job.crew as PersonKey]?.name || job.crew, phone: crewInfo[job.crew]?.phone || s.team.find((m) => m.key === job.crew)?.phone, text })
+      else if (to === 'gc') { const c = job.contacts?.find((k) => /\bgc\b|general contractor|contractor|super/i.test(k.role || '')); out.push({ to: 'gc', name: c?.name || `The GC at ${job.name}`, phone: c?.phone, text }) }
+    }
+    return out
+  } catch { return [] }
 }
 /** the lead the AI saw in a WhatsApp message, if any */
 function leadIn(raw: string): { name?: string; place?: string; what: string } | null {

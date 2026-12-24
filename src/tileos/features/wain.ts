@@ -52,14 +52,16 @@ async function goThrough() {
         if (r.audio && REAL.waHear) { const t = (await REAL.waHear(r.audio, r.type).catch(() => '')).trim(); if (t) words = words ? `${words} ${t}` : t }
       }
       let made: { t: 'task' | 'punch'; id: string; jobId: string }[] = []
-      if (words) { try { const { captureAuto } = await import('./capture'); made = await captureAuto(words, who.name, { phone: shown(wa.from), known: !!who.key }) } catch { /* left as a message to read */ } }
+      /* (Dec 23) what the installer or the GC should hear about it — to pass on, with one tap */
+      const tell: { to: string; name: string; phone?: string; text: string }[] = []
+      if (words) { try { const { captureAuto } = await import('./capture'); made = await captureAuto(words, who.name, { phone: shown(wa.from), known: !!who.key, tell }) } catch { /* left as a message to read */ } }
       S().commit((s) => {
         const x = s.notices.find((y) => y.id === n.id)
         if (!x || !x.wa) return
         x.text = `${who.name}: ${words || x.text}${made.length ? ` · ${made.length === 1 ? '1 to-do' : `${made.length} to-dos`} made` : ''}`
         if (who.key) x.by = who.key
         if (made[0]?.jobId) x.jobId = made[0].jobId
-        x.wa = { ...x.wa, done: true, kept, heard: words !== (wa.body || '').trim() ? words : undefined, made: made.map((m) => m.id) }
+        x.wa = { ...x.wa, done: true, kept, heard: words !== (wa.body || '').trim() ? words : undefined, made: made.map((m) => m.id), ...(tell.length ? { tell } : {}) }
       }, undefined, { undo: false })
     }
   } finally { busy = false }

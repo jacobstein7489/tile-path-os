@@ -65,3 +65,21 @@ export const waClaim = createServerFn({ method: "POST" })
     const { claimNotice } = await import("./whatsapp.server");
     return { ok: await claimNotice(data.notice).catch(() => false) };
   });
+
+/** (Dec 23, Jacob: "go for it") step 1 of sending: what Tile OS wrote, sent when someone on the team taps Send — from the
+ *  office's WhatsApp number. Not installers, not the accountant */
+const SENDS = ["admin", "gm", "pm", "sales", "estimator", "site_manager", "office_coordinator"];
+export const waSend = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { to: string; text: string }) => {
+    const to = String(d?.to || "").replace(/[^\d+]/g, "").slice(0, 16);
+    const text = String(d?.text || "").trim().slice(0, 4000);
+    if (to.replace(/\D/g, "").length < 10 || !text) throw new Error("Bad message");
+    return { to, text };
+  })
+  .handler(async ({ data, context }) => {
+    const mine = await roles(context);
+    if (!mine.some((r) => SENDS.includes(r))) return { ok: false as const, why: "Only the office can send from the company’s WhatsApp." };
+    const { sendWhatsApp } = await import("./telnyx.server");
+    return sendWhatsApp(data.to, data.text);
+  });
