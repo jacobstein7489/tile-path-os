@@ -4,7 +4,7 @@
  * few things, and a few people). Its problems are counted next to it, in red — red only for a problem. */
 import * as React from 'react'
 import { Plus, Wrench, CircleCheckBig, Building2, HardHat, ClipboardList, Sparkles, PauseCircle, Layers, Hourglass, Send } from 'lucide-react'
-import { useStore, addHist, newTask, NOW, meOf, type Store } from '@/tileos/store'
+import { useStore, addHist, newTask, NOW, meOf, type Store, scrollWas } from '@/tileos/store'
 import { Button, Avatar, TextInput, Field, Chip, Segmented } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Page, Filter, ClearFilters, Group, EmptyState, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, type BubbleColor } from '@/tileos/components/ui/page'
@@ -66,15 +66,21 @@ export function flowOf(j: Job): FlowKey {
 type View = 'active' | ProjType
 const VIEW_LABEL: Record<View, string> = { active: 'All open', hold: 'On hold', coming: 'Getting ready', progress: 'In progress', touchups: 'Touch-ups', repairs: 'Repairs', done: 'Finished' }
 
+/** (Dec 23, Jacob: "how do you go back? There's no way to go back to the list") the list as it was — its tab, its
+ *  filters, the project picked, how far down — for a project page's back link */
+const LIST_WAS: { view?: View; client?: string; crew?: string; att?: 'all' | 'yes'; q?: string; picked?: string } = {}
 export function ProjectsPage() {
   const s = useStore()
   const route = s.route
   const q0 = route.q?.flow as string | undefined
-  const [view, setView] = React.useState<View>(q0 === 'setup' || q0 === 'ready' ? 'coming' : (q0 as View) || 'active')
-  const [client, setClient] = React.useState('all')
-  const [crew, setCrew] = React.useState('all')
-  const [att, setAtt] = React.useState<'all' | 'yes'>(route.q?.attention === '1' ? 'yes' : 'all')
-  const [q, setQ] = React.useState('')
+  /* back from a project: the list as it was, that project picked */
+  const back = route.q?.back === '1'
+  const was = back ? LIST_WAS : {}
+  const [view, setView] = React.useState<View>(was.view || (q0 === 'setup' || q0 === 'ready' ? 'coming' : (q0 as View) || 'active'))
+  const [client, setClient] = React.useState(was.client || 'all')
+  const [crew, setCrew] = React.useState(was.crew || 'all')
+  const [att, setAtt] = React.useState<'all' | 'yes'>(was.att || (route.q?.attention === '1' ? 'yes' : 'all'))
+  const [q, setQ] = React.useState(was.q || '')
   const won = Object.values(s.jobs).filter((j) => !PRICING.includes(j.stage))
   const crewOf = (j: Job) => (j.crew || s.bookings.find((b) => b.jobId === j.id)?.crew || (s.prep[j.id]?.installer !== 'tbd' ? s.prep[j.id]?.installer : undefined)) as PersonKey | undefined
   const match = (j: Job) =>
@@ -103,8 +109,16 @@ export function ProjectsPage() {
   const shown = sortRows(list, sorter.sort, { name: (j) => j.name, client: (j) => j.client, stands: (j) => of(j).stand.text, problems: (j) => of(j).probs.length || '', waiting: (j) => of(j).who[0] || '', date: (j) => dateKeyOf(s, j) })
   /* (Dec 23) a computer: the project you tapped, at a glance beside the list (the first one until you tap one) — a
      phone, or a computer too narrow for it: its small window, a page */
-  const [picked, setPicked] = React.useState<string | undefined>(undefined)
+  const [picked, setPicked] = React.useState<string | undefined>(back ? route.q?.pick || was.picked : undefined)
   const side = picked && shown.some((j) => j.id === picked) ? picked : shown[0]?.id
+  React.useEffect(() => { Object.assign(LIST_WAS, { view, client, crew, att, q, picked }) }, [view, client, crew, att, q, picked])
+  /* how far down it was, on the way back (after the page's own jump to the top) */
+  React.useLayoutEffect(() => {
+    const y = back ? scrollWas('projects') : 0
+    if (!y) return
+    const raf = requestAnimationFrame(() => window.scrollTo(0, y))
+    return () => cancelAnimationFrame(raf)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const tap = (id: string) => { if (window.matchMedia('(min-width: 80rem)').matches) { touchedList(); setPicked(id) } else s.open({ t: 'glance', id }) }
   const n = (k: ProjType) => won.filter((j) => typeOf(j) === k).length
   const pick = (k: View) => () => setView(view === k ? 'active' : k)

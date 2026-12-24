@@ -8,7 +8,7 @@
  * The AI is the company's own (Lovable AI, on the server). Where it isn't on, the words are split into lines by
  * themselves — the same box to check, just less clever. */
 import * as React from 'react'
-import { ArrowLeftRight, ArrowUp, AudioLines, Building2, CalendarDays, Camera, Check, ChevronDown, ExternalLink, HardHat, HelpCircle, ListTodo, Mic, Play, Plus, Ruler, Sparkles, StickyNote, TriangleAlert, Truck, UserRound, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, ArrowUp, AudioLines, Building2, CalendarDays, Camera, Check, ChevronDown, ChevronRight, ExternalLink, HardHat, HelpCircle, ListTodo, Mic, Play, Plus, Ruler, Sparkles, StickyNote, TriangleAlert, Truck, UserRound, X, type LucideIcon } from 'lucide-react'
 import { useStore, meOf, NOW, newTask, addHist, clockNow, type Store } from '@/tileos/store'
 import { Avatar, Button, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
@@ -214,7 +214,7 @@ Rules:
   - "title": short and plain, like a line on a to-do list (at most 70 characters), in their words. Keep numbers and measurements exactly as said.
   - "project": the project key. A number said alone ("110", "114") is the project whose name or address starts with it. None named: the project being talked about, if there is one and it fits; otherwise "". A place that isn't on the list (a new job): "project" is "" and "newProject" is the place as they said it ("15 Blinky"). Then ask in "reply" if you should add it as a new project ("15 Blinky isn't in the app yet. Should I add it as a new project?").
   - "also": the other team keys in it. A meeting: everyone else who's in it. A to-do two of them share (whoever gets to it first): the other one. Otherwise [].
-  - "who": the team key of whoever does it (a meeting: the one talking, if they're in it). A name said: that person. Site work, site problems, touch-ups, measuring, bringing things and following up with the GC: the site manager. Calls, paperwork and orders: the office. Not sure: the one talking.
+  - "who": the team key of whoever does it (a meeting: the one talking, if they're in it). A name said: that person. A name that's the one talking's and, spelled a little differently, someone else's (Yaakov, Yakov): the someone else — nobody gives themselves a to-do by name. Site work, site problems, touch-ups, measuring, bringing things and following up with the GC: the site manager. Calls, paperwork and orders: the office. Not sure: the one talking.
   - "when": "Today", "Tomorrow", a weekday like "Wed", a date like "Nov 18". Only if a day was said, or it's clearly for today. Otherwise "".
   - "time": the time of day, only if one was said, like "10:00 AM". "Morning" or "first thing": "9:00 AM". "Noon" or "lunch": "12:00 PM". "Afternoon": "2:00 PM". "End of the day": "4:00 PM". "Evening" or "tonight": "6:00 PM". None said: "". A time said with no day is for today.
   - "urgent": true only if they said it's urgent or for right now. "note": anything else said about it that matters, short, or "". "for": the key of whoever is waiting for it when it's someone else (an installer who asked), or "".
@@ -328,7 +328,7 @@ export function splitLocally(s: Store, text: string, jobId?: string): CapItem[] 
     const kind = kindOf(t)
     const j = projectIn(t, jobs)
     const jid = j?.id || jobId || ''
-    const who = personIn(t, team) || whoFor(s, kind, jid)
+    const who = personIn(t, team, meOf(s.role)) || whoFor(s, kind, jid)
     const day = DAY_WORDS.find(([re]) => re.test(t.toLowerCase()))?.[1] || ''
     const forWho = kind === 'gc' ? personIn(t, crewsOf(s)) : undefined
     return { id: newId(), kind, title: (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, 120), jobId: jid, who, when: day, forWho }
@@ -386,8 +386,21 @@ export function addCaptured(items: CapItem[]): { t: 'task' | 'punch'; id: string
       mk(base)
     })
     Object.entries(punchBy).forEach(([jid, lines]) => addHist(st, jid, { who: me, kind: 'field', title: lines.length === 1 ? `Touch-up: ${lines[0]}` : `Punch list: ${lines.length} touch-ups · ${lines.join('; ')}`.slice(0, 220) }))
-  }, `${items.length === 1 ? '1 thing' : `${items.length} things`} added`, { tone: 'done', sub: items.some((x) => x.who !== me) ? 'Each is on its person’s Today. You’re watching what’s someone else’s.' : 'They’re on your Today.' })
+  }, `${items.length === 1 ? '1 thing' : `${items.length} things`} added`, { tone: 'done', ...whoseToday(items, me) })
   return made
+}
+/** (Dec 23, Jacob: "I don't see it… Where did it go?") the pop-up after adding says it by name: each person's circle
+ *  and how many went on their Today (or which day) */
+function whoseToday(items: CapItem[], me: PersonKey): { to?: { who: PersonKey; what: string }[]; sub?: string } {
+  const by = new Map<PersonKey, CapItem[]>()
+  items.filter((x) => x.kind !== 'meeting' && x.kind !== 'touchup' && !!PEOPLE[x.who]).forEach((x) => by.set(x.who, [...(by.get(x.who) || []), x]))
+  if (!by.size) return { sub: items.some((x) => x.kind === 'meeting') ? 'On the calendar.' : undefined }
+  const to = Array.from(by.entries()).map(([who, xs]) => {
+    const days = Array.from(new Set(xs.map((x) => (!x.when || /^today$/i.test(x.when) ? 'Today' : x.when))))
+    const n = `${xs.length} ${xs.length === 1 ? 'to-do' : 'to-dos'}`
+    return { who, what: days.length === 1 && days[0] === 'Today' ? `${n}, on ${who === me ? 'your' : `${PEOPLE[who]?.short || 'their'}’s`} Today` : `${n}, ${days.join(' and ')}` }
+  })
+  return { to }
 }
 /** (Dec 22) words that came in by themselves (a WhatsApp message): what they ask for, made right away — the same as
  *  saying it on + New and tapping OK (one Undo takes it back). Nothing asked for: nothing made */
@@ -779,11 +792,32 @@ function Offer({ t, me, team, onItem, onDropItem, onDropAct, onYes, onNo }: { t:
   const inPunch = new Set(punch.flatMap(([, xs]) => xs.map((x) => x.id)))
   const rest = items.filter((x) => !inPunch.has(x.id))
   if (t.state !== 'ask') {
-    const what = [...punch.map(([jid, xs]) => `Punch list for ${s.jobs[jid]?.name || 'the project'} (${xs.length})`), ...rest.map((x) => x.title), ...acts.map((a) => `${ACT_WORDS[a.do](a)}: ${s.tasks.find((y) => y.id === a.taskId)?.title || ''}`)]
+    const done = t.state === 'done'
+    /* (Dec 23, Jacob: "I used the AI… add some tasks for Yaakov. I don't see it… Where did it go?… make it a little
+       cleaner") one line each — whose circle, its words, its project — and under them where it went: whose Today, to
+       look at */
+    const lines: { key: string; who?: PersonKey; text: string; where?: string }[] = [
+      ...punch.map(([jid, xs]) => ({ key: 'p' + jid, who: xs[0].who, text: `Punch list (${xs.length})`, where: s.jobs[jid]?.name })),
+      ...rest.map((x) => ({ key: x.id, who: x.who, text: x.title, where: (x.jobId && s.jobs[x.jobId]?.name) || x.place || undefined })),
+      ...acts.map((a) => { const y = s.tasks.find((z) => z.id === a.taskId); return { key: a.id, text: `${ACT_WORDS[a.do](a)}: ${y?.title || ''}`, where: (y?.jobId && s.jobs[y.jobId]?.name) || undefined } }),
+    ]
+    const others = done ? Array.from(new Set(rest.filter((x) => x.kind !== 'meeting' && x.kind !== 'touchup').map((x) => x.who).filter((p): p is PersonKey => !!p && p !== me && !!PEOPLE[p]))) : []
     return (
-      <div className={cn('ml-9 rounded-2xl border px-4 py-2.5 text-[0.84375rem]', t.state === 'done' ? 'border-[#cfe8d9] bg-[#faf8f2] text-[#1f6b43]' : 'border-line bg-wash text-muted')} data-capture-offer={t.state}>
-        <span className="flex items-center gap-1.5 font-semibold">{t.state === 'done' ? <><Check className="h-4 w-4" /> Done</> : 'Left out'}</span>
-        <span className="mt-0.5 block leading-snug">{what.join(' · ')}</span>
+      <div className={cn('ml-9 rounded-2xl border px-3.5 py-3', done ? 'border-[#cfe8d9] bg-[#f6f9f4]' : 'border-line bg-wash')} data-capture-offer={t.state}>
+        <div className={cn('flex items-center gap-1.5 text-[0.84375rem] font-semibold', done ? 'text-[#1f6b43]' : 'text-muted')}>{done ? <><Check className="h-4 w-4" />{items.length ? 'Added' : 'Done'}</> : 'Left out'}</div>
+        <ul className="mt-2 space-y-1.5" data-capture-done-lines>
+          {lines.map((l) => (
+            <li key={l.key} className={cn('flex items-start gap-2 text-[0.875rem] leading-snug', done ? 'text-ink' : 'text-muted')}>
+              {l.who && PEOPLE[l.who] ? <Avatar who={l.who} size={20} className="mt-px shrink-0" /> : <span className="h-5 w-5 shrink-0" aria-hidden />}
+              <span className="min-w-0 flex-1 break-words">{l.text}{l.where && <span className="text-muted"> · {l.where}</span>}</span>
+            </li>
+          ))}
+        </ul>
+        {others.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-2 pl-7">
+            {others.map((p) => <button key={p} type="button" onClick={() => s.open({ t: 'review', who: p })} className="inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-[0.8125rem] font-semibold text-ink-2 shadow-[0_0_0_1px_rgba(31,28,22,.1)] transition hover:text-ink" data-capture-see={p}>{PEOPLE[p]?.short}’s Today<ChevronRight className="h-3.5 w-3.5 text-faint" /></button>)}
+          </div>
+        )}
       </div>
     )
   }

@@ -30,7 +30,7 @@ export function ReviewModal({ who, level }: { who: PersonKey; level: number }) {
     if (how === 'remind' && items.length) remind(who, items.map((c) => c.x))
     else if (how === 'reviewed' && items.length) recordCheckIn(who, items)
     /* off your Today till tomorrow */
-    useStore.getState().commit((x) => { x.ignored ||= {}; x.ignored[ignoreKey(me, reviewIgnore(who))] = { day: TODAY } }, how === 'reviewed' && !items.length ? `Reviewed ${name}’s to-dos` : undefined, { undo: false, sub: 'Off your Today till tomorrow.' })
+    useStore.getState().commit((x) => { x.ignored ||= {}; x.ignored[ignoreKey(me, reviewIgnore(who))] = { day: TODAY, at: Date.now() } }, how === 'reviewed' && !items.length ? `Reviewed ${name}’s to-dos` : undefined, { undo: false, sub: 'Off your Today until they get something new.' })
     s.close()
   }
   return (

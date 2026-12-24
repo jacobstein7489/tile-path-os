@@ -3,8 +3,10 @@
  * project's parts one tab at a time (job/board): Where it stands · Scope of work · Layouts · Materials · Billing ·
  * People · Documents. The window is the same size on every tab — nothing grows or shrinks as you go. */
 import * as React from 'react'
-import { CalendarDays, Printer, HardHat, Play, ClipboardList, Receipt, ArrowRight, MoreHorizontal, Pencil, Trash2, MessageCircle, Lock, ListChecks, Building2, MapPin, Palette, UserRound, MapPinned } from 'lucide-react'
+import { CalendarDays, Printer, HardHat, Play, ClipboardList, Receipt, ArrowRight, MoreHorizontal, Pencil, Trash2, MessageCircle, Lock, ListChecks, Building2, MapPin, Palette, UserRound, MapPinned, ChevronLeft } from 'lucide-react'
 import { useStore, historyOf, meOf, type Store } from '@/tileos/store'
+import { backFromProject } from './back'
+import { NAV } from '@/tileos/components/shell/shell'
 import { Button, Avatar, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuSep, Pop } from '@/tileos/components/ui/overlay'
 import { addToRounds } from '../rounds'
@@ -110,6 +112,19 @@ export function ProjectWindow({ id, tab: initial, level }: { id: string; tab?: s
 }
 
 /** the same project as a page (Open full page) */
+/** (Dec 23, Jacob: "Once you go to open project, how do you go back? There's no way to go back to the list") a project
+ *  page: back to where you came from — the Projects list as it was (this project picked), Today, the schedule, another
+ *  project */
+function BackLink({ job }: { job: Job }) {
+  const s = useStore()
+  const b = backFromProject(s, job.id, (p) => NAV[p]?.label)
+  /* (a phone, a tablet: the bar on top is the way back — not said twice) */
+  return (
+    <button type="button" onClick={() => s.go(b.to)} className="-ml-1.5 mb-1 inline-flex h-8 items-center gap-0.5 rounded-full pl-1 pr-3 text-[0.875rem] font-semibold text-muted transition hover:bg-wash-2 hover:text-ink max-lg:hidden" data-project-back={b.to.page}>
+      <ChevronLeft className="h-[1.125rem] w-[1.125rem]" />{b.label}
+    </button>
+  )
+}
 export function ProjectPage({ job, tab: initial }: { job: Job; tab?: string }) {
   const st = useProjectState(job, initial)
   const pricing = ['request', 'estimating', 'proposal', 'followup'].includes(job.stage)
@@ -201,7 +216,8 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
   const pick = canEdit ? () => s.open({ t: 'editproject', id: job.id }) : undefined
   const contact = job.contacts?.[0]
   return (
-    <div className={cn('relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3', mode === 'page' && 'lg:px-6 lg:pt-5')} data-stands-head>
+    <div className={cn('relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3', mode === 'page' && 'lg:px-6 lg:pt-3')} data-stands-head>
+      {mode === 'page' && <BackLink job={job} />}
       {/* the name — on the right the conversation, + Add (the same window as + New) and ···. Room on its right for the
           window's own ✕ (a phone's is on this line); everything under it goes the whole width */}
       <div className={cn('flex min-w-0 items-center gap-2.5', mode === 'modal' && !onClose && 'pr-10 max-sm:pr-0')}>

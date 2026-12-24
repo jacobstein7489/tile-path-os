@@ -14,6 +14,12 @@ export const reviewIgnore = (who: string) => `review:${who}`
 export function reviewedToday(s: Pick<Store, 'ignored'>, me: PersonKey | null | undefined, who: string): boolean {
   return !!me && s.ignored?.[ignoreKey(me, reviewIgnore(who))]?.day === TODAY
 }
+/** (Dec 23) when you looked over their list today (ms) — null: not today. One looked over before the time was kept:
+ *  nothing counts as new after it */
+export function reviewedSince(s: Pick<Store, 'ignored'>, me: PersonKey | null | undefined, who: string): number | null {
+  const r = me ? s.ignored?.[ignoreKey(me, reviewIgnore(who))] : undefined
+  return r?.day === TODAY ? (r.at ?? Number.MAX_SAFE_INTEGER) : null
+}
 export function isIgnored(s: Pick<Store, 'ignored'>, me: PersonKey | null | undefined, what: string): boolean {
   return !!me && !!s.ignored?.[ignoreKey(me, what)]
 }

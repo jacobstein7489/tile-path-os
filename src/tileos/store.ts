@@ -177,7 +177,7 @@ export interface Data {
   seen: Record<string, { n: number; away?: number; unread?: boolean }>
   /** (Dec 1) what someone put off their own Today without doing it — "<person>|step:<project>:<step>",
    *  "<person>|ci:<thing>" → the day. It stays on the project; it's only off that person's list */
-  ignored: Record<string, { day: string }>
+  ignored: Record<string, { day: string; /** (Dec 23) when (ms) — a list looked over: what's given after it is new */ at?: number }>
   /** (Dec 15, Jacob: "I want to see yesterday's, the day before — every day where we had people — and modify it") each
    *  day's crew list as it was sent (or fixed after), by its day: who was where, how many people. Kept for good */
   crewDays: Record<string, import('./lib/crewmail').CrewSent>
@@ -557,6 +557,13 @@ const startData = (): Data => (REAL_APP ? freshData(initialData()) : initialData
    way, the entry goes too. A page change while one is open takes the entry's place */
 let winEntry = false
 let navigating = false
+/** (Dec 23, Jacob: "Once you go to open project, how do you go back? There's no way to go back to the list") the page
+ *  before this one — what a project page's back link goes to */
+let fromRoute: Route | null = null
+export const cameFrom = () => fromRoute
+/** how far down each page was when it was left — the way back puts it there again */
+const scrollOf: Record<string, number> = {}
+export const scrollWas = (page: string) => scrollOf[page] || 0
 /* our own Backs (a window closed another way) arrive later, each as a popstate we don't act on. Until they have, the
    history is left alone: putting our entry back, a page change — they wait for them and happen then (done at once,
    a window closed and the next one opened in the same moment, then closed, went one entry too far: off the app) */
@@ -607,6 +614,9 @@ export const useStore = create<Store>()(
       window.scrollTo(0, 0)
     },
     go: (r) => {
+      /* (Dec 23) the page we're leaving: a project page's way back */
+      const was = get().route
+      if (was && (was.page !== r.page || was.id !== r.id)) { fromRoute = { ...was, ...(was.q ? { q: { ...was.q } } : {}) }; scrollOf[was.page] = window.scrollY }
       navigating = true
       set((s) => {
         s.route = r
@@ -858,7 +868,8 @@ export function newTask(s: Data, p: Partial<Task> & { jobId: string; title: stri
   /* its first line says what time it was made, whatever made it */
   if (t.log?.[0] && !t.log[0].time) t.log[0] = { ...t.log[0], time: clockNow() }
   /* made by someone for someone else (a request, a hand-off): given — "Not seen yet" until they open it */
-  const by = t.log?.[0]?.who
+  /* (Dec 23) made through Ask Tile OS: whoever asked for it (by) gave it — "New" for them, the same as a hand-off */
+  const by = t.log?.[0]?.who && t.log[0].who !== 'system' ? t.log[0].who : t.by
   if (by && by !== 'system' && by !== t.owner && !t.given) { t.given = new Date().toISOString(); t.givenBy = by as PersonKey }
   s.tasks.unshift(t)
   return t

@@ -70,7 +70,7 @@ import { tagOfTask, todosOf, touchupsWords, strayTouchups, TOUCH_WORDS, plainTod
 import { touchNext } from './touchnext'
 import { nextOf, doneWord, isCall, isOrder, afterOf } from './nextstep'
 import { catOf, catOfWords, setTaskCat, setTaskUrgent, CAT_ORDER, CAT_LABEL, CAT_ONE, CAT_HINT, CAT_PICK, type Cat } from './cats'
-import { isIgnored, stepIgnore, reviewedToday } from './ignore'
+import { isIgnored, stepIgnore, reviewedToday, reviewedSince } from './ignore'
 import { OrderedPanel, NotYetPanel, cameIn, ComingPanel } from './ordered'
 import { useFirsts, type FirstMark } from './firsts'
 import { autoWho } from './autowho'
@@ -446,6 +446,9 @@ const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[
 /** a line on Today: a dot when it's new to you · what to do (a small gray line under it: when, seen, updated) · on a
  *  computer when, who (circles) and its next step, each the same width on every line so they line up down the page;
  *  a phone: when and who in the small line, its button at the end. Every button the same size: a soft pill */
+/** (Dec 23, 21:38, Jacob: "the urgent, make it a little more visible") Urgent on a line: a small red tag, not only red
+ *  words — the same on a phone and a computer */
+const URGENT_TAG = <span className="inline-flex h-[1.375rem] items-center rounded-full bg-bad-50 px-2.5 text-[0.75rem] font-semibold leading-none text-bad-700 ring-1 ring-inset ring-bad-200" data-urgent-tag>Urgent</span>
 function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project, projectId, action: own, onClick: onClick0, done, leaving, owner, also, watch, flag, turn, phoneWhen = true, watchPick, whenPick, whoPick, star, kind, latest, forOthers, remind, rowId }: {
   /** the to-do it is (a to-do's line) */
   rowId?: string
@@ -454,7 +457,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
   long?: string
   /** (Dec 22) no project: who it's about ("Moishe", "Donna Dee") — said where the project would be, instead of General */
   aboutWho?: string
-  when?: React.ReactNode; whenTone?: 'bad' | 'warn' | 'strong' | 'quiet'; icon?: React.ReactNode; title: React.ReactNode; detail?: React.ReactNode; project?: string
+  when?: React.ReactNode; whenTone?: 'bad' | 'warn' | 'strong' | 'quiet' | 'new'; icon?: React.ReactNode; title: React.ReactNode; detail?: React.ReactNode; project?: string
   /** its next step, as a button: Called, Ordered, Send, Remind… (none: the line itself opens it) */
   action?: React.ReactNode; onClick?: () => void; done?: boolean; leaving?: boolean; owner?: PersonKey
   /** the one project it's about (its card's address opens it) */
@@ -611,8 +614,9 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
        on its right only what needs you: Urgent and Late, in red, or a time — "Today" on Today says nothing */
     const hot = urgent && !done
     /* (Dec 23, Jacob: "I don't like the late on the phone… the least words, the better") a phone: no word — a late line
-       gets a thin red line at its start; the top of the page says how many once ("3 late"). A computer keeps Late in its
-       column (Dec 21: every line says when, the same way) */
+       gets a thin red line at its start; the top of the page says how many once ("3 late"). (Dec 23, 21:35, Jacob: "It
+       still says late for whatever reason. I don't need this") a computer the same: the red line, no word. What says
+       more than Late (a time, "2 late") stays in its column on a computer */
     const lateMark = !hot && !done && whenTone === 'bad'
     const fillWhen = false
     const wText = hot ? 'Urgent' : wText0
@@ -642,7 +646,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-3 right-0 top-0 h-px bg-line-2 sm:left-4" aria-hidden data-row-sep />
-        {lateMark && <span className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[3px] rounded-r-full bg-bad-500 sm:hidden" role="img" aria-label="Late" data-row-late-mark />}
+        {lateMark && <span className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[3px] rounded-r-full bg-bad-500" role="img" aria-label="Late" data-row-late-mark />}
         <span className={cn('min-w-0 break-words text-[0.9375rem] leading-tight', whereText === 'General' && !ownWhere ? 'text-muted' : 'text-ink-2')} data-row-where-words {...(whereText === 'General' && !ownWhere ? { 'data-where-general': '' } : !ownWhere && aboutWho ? { 'data-where-who': '' } : {})}>{whereText}</span>
         <div className={cn('relative min-w-0', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
@@ -657,7 +661,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
         </div>
         {/* when (late, a time); a computer: pointed at, its one button in the same place (the words get the room) */}
         <div className="relative flex min-w-0 items-center justify-end self-stretch" data-row-end>
-          <span className={cn(META, 'text-right tnum transition-opacity', lateMark && 'max-sm:hidden', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', hot || whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(fillWhen ? { 'data-when-fill': '' } : {})} {...(hot ? { 'data-when-urgent': '' } : {})}>{wText}</span>
+          <span className={cn(META, 'text-right tnum transition-opacity', lateMark && (wText === 'Late' ? 'hidden' : 'max-sm:hidden'), action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', hot ? '' : whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'new' ? 'font-medium text-brand-700' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(fillWhen ? { 'data-when-fill': '' } : {})} {...(hot ? { 'data-when-urgent': '' } : {})}>{hot ? URGENT_TAG : wText}</span>
           {action && <div className={cn(NEXT_CLS, 'absolute inset-y-0 right-0 w-[7.25rem] transition-opacity max-sm:hidden sm:opacity-0 sm:group-hover/row:opacity-100 sm:group-focus-within/row:opacity-100 [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div>}
         </div>
       </div>
@@ -1271,6 +1275,8 @@ function ReviewRow({ x }: { x: PlateItem }) {
   /* the same count as its window */
   const lines = reviewLines(s, who)
   const late = lines.filter((l) => l.k === 'plate' && l.x.b === 'overdue').length
+  /* (Dec 23) what was given to them since you last looked: "3 new", in blue — that's why the line is back */
+  const fresh = x.rv.fresh || 0
   return (
     <TodoRow
       rowId={x.key}
@@ -1280,8 +1286,8 @@ function ReviewRow({ x }: { x: PlateItem }) {
       project={name}
       owner={who}
       turn={{ keys: [] }}
-      when={late ? `${late} late` : undefined}
-      whenTone="bad"
+      when={fresh ? `${fresh} new` : late ? `${late} late` : undefined}
+      whenTone={fresh ? 'new' : 'bad'}
     />
   )
 }
@@ -1514,7 +1520,7 @@ export function staleFollowUp(s: Pick<Store, 'estimates'>, t: Task) {
 const followDue = (t: Task) => t.state === 'waiting' && (isoFromLabel(t.followUp) || '9') <= TODAY
 
 /* ================= what's on someone's plate: one list, used for the page and the sidebar count ================= */
-export type PlateItem = { /** (Dec 21) the to-dos done at one house, one line: go once, do them all */ house?: boolean; key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review' | 'asks'; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number }; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean; /** (Dec 9) an every-day line someone marked urgent for today: on top, in bold */ hot?: boolean }
+export type PlateItem = { /** (Dec 21) the to-dos done at one house, one line: go once, do them all */ house?: boolean; key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review' | 'asks'; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number; /** (Dec 23) given to them since you last looked over their list (or today) */ fresh?: number }; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean; /** (Dec 9) an every-day line someone marked urgent for today: on top, in bold */ hot?: boolean }
 const AHEAD = 21
 /** everything that's mine: tasks, the daily updates I send, the pay week, my meetings, checklist steps that are my turn */
 export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateItem[] {
@@ -1906,7 +1912,9 @@ function tierOf(l: Line, crewJobs: Set<string>): number {
   /* (Dec 21, 21:40, Jacob: "I need to update daily updates… all the jobs that we have people working should pop up…
      make me the route where to head first") the day's visits, with their updates: near the top, in the morning */
   if (l.k === 'plate' && l.x.kind === 'rounds') return hourNow() < 13 ? 1 : 5
-  if (l.k === 'plate' && l.x.kind === 'review') return 7
+  /* (Dec 23, Jacob: "I used the AI… add some tasks for Yaakov. I don't see it… on the today list") someone's list with
+     something new you gave them: on Today for sure — not cut off to Later with the other reviews */
+  if (l.k === 'plate' && l.x.kind === 'review') return l.x.rv?.fresh ? 5 : 7
   if (l.k === 'task' && l.as === 'watch') return 6
   const red = lineRed(l)
   /* the day's updates: due by the end of the day — never ahead of what holds a crew up */
@@ -1988,11 +1996,18 @@ function dayParts(s: Store, role: Role, person: PersonKey | null, view: 'today' 
       const theirs = new Set<PersonKey>([...watch.map((t) => t.owner as PersonKey), ...now.map(theirsOf).filter((w): w is PersonKey => !!w)])
       const rv: PlateItem[] = []
       theirs.forEach((who) => {
-        if (!PEOPLE[who] || reviewedToday(s, me, who)) return
+        if (!PEOPLE[who]) return
+        /* (Dec 23, Jacob: "I used the AI to ask Tile OS to add some tasks for Yaakov. I don't see it… Where did it go?")
+           looked over today: off your Today — until someone gives them something new; then the line is back, with how
+           many are new ("3 new") */
+        const since = reviewedSince(s, me, who)
         const their = collapse(plateNow(s, roleOfPerson(s, who), who).filter((x) => isNow(x.b)))
         if (!their.length) return
+        const from = since ?? new Date(`${TODAY}T00:00:00`).getTime()
+        const fresh = s.tasks.filter((t) => t.owner === who && t.state !== 'done' && !!t.given && Date.parse(t.given) > from && their.some((x) => x.t?.id === t.id || x.ts?.some((y) => y.id === t.id))).length
+        if (since != null && !fresh) return
         const late = their.filter((x) => x.b === 'overdue').length
-        rv.push({ key: 'rv:' + who, b: late ? 'overdue' : 'today', iso: TODAY, time: null, kind: 'review', who, rv: { n: their.length, late } })
+        rv.push({ key: 'rv:' + who, b: late && !fresh ? 'overdue' : 'today', iso: TODAY, time: null, kind: 'review', who, rv: { n: their.length, late, fresh } })
       })
       return plateParts([...plate.filter((x) => !theirsOf(x)), ...rv], view, { pinned, back })
     }
@@ -3018,10 +3033,11 @@ function TodayParts({ parts, me, showOwner, className, dayButtons, picks: picksO
           spark and Next, why beside it — on a phone and a computer — over its line, in a box with the AI's soft edge */}
       {head && (
         <>
-          <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-2 pt-1 text-[0.875rem] leading-snug max-sm:px-3" data-today-next-label>
-            <AiSpark className="h-4 w-4" label="" aria-hidden />
-            <span className={cn(AI_WORD, 'shrink-0 font-semibold')}>Next</span>
-            {why && <span className="min-w-0 text-ink-2" data-today-why><span className="text-faint" aria-hidden>· </span>{why}</span>}
+          {/* (Dec 23, 21:38, Jacob: "the AI… make it a little more visible") a hair bigger and bolder, its edge stronger */}
+          <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-2 pt-1 text-[0.9375rem] leading-snug max-sm:px-3" data-today-next-label>
+            <AiSpark className="h-[1.125rem] w-[1.125rem]" label="" aria-hidden />
+            <span className={cn(AI_WORD, 'shrink-0 font-bold')}>Next</span>
+            {why && <span className="min-w-0 text-[0.875rem] text-ink-2" data-today-why><span className="text-faint" aria-hidden>· </span>{why}</span>}
           </div>
           <div data-today-head><OneList lines={[head]} me={me} showOwner={showOwner} ai /></div>
         </>
@@ -3053,7 +3069,8 @@ function whyFirst(s: Store, l: Line, ai?: string): string {
   /* (Dec 21, 21:40, Jacob: "the first thing every day in Yakov's… urgent, send the crew list… it should stand out") */
   if (l.k === 'plate' && l.x.kind === 'crew') return l.x.b === 'overdue' ? 'Not sent last night' : 'The crews need it for tomorrow'
   if (l.k === 'plate' && l.x.kind === 'rounds') return 'Today’s daily updates'
-  if (urgentLine(l)) return 'Urgent'
+  /* (Dec 23) urgent: its line has the red tag — not said twice */
+  if (urgentLine(l)) return ''
   if (l.k === 'task' && l.as === 'pinned') return 'On everyone’s Today'
   if (l.k === 'plate' && l.x.kind === 'crew') return 'The crews need it for tomorrow'
   const at = lineAt(l)
@@ -3096,7 +3113,7 @@ function OneRows({ lines, me, showOwner }: { lines: Line[]; me: PersonKey; showO
   )
 }
 /** (Dec 21, 22:33) the box of the AI's pick (Next): a soft violet edge and a faint glow — the rest of the box as every box */
-const AI_BOX = 'border-transparent shadow-[0_10px_26px_-18px_rgba(97,64,214,.5)] [background:linear-gradient(var(--color-pure),var(--color-pure))_padding-box,linear-gradient(120deg,#c9b8fb,#aab6f8_50%,#a4c6fb)_border-box]'
+const AI_BOX = 'border-[1.5px] border-transparent shadow-[0_0_0_3px_rgba(120,96,240,.07),0_12px_28px_-16px_rgba(97,64,214,.55)] [background:linear-gradient(180deg,#fbfaff,var(--color-pure))_padding-box,linear-gradient(120deg,#a98ff7,#8c9df4_50%,#84b1f6)_border-box]'
 /** (Dec 9, 22:47) what to start with, on top of the whole of Today — one box over every part (a to-do, someone to talk
  *  to, somewhere to go), in the AI's own look: a soft violet, its spark. Each line says its own where (and who, when it's
  *  someone to talk to) — the same lines as below, here only. Why it picked each: in its window */
@@ -5025,14 +5042,15 @@ const DAY_NAME: Record<string, string> = { Mon: 'Monday', Tue: 'Tuesday', Wed: '
 /** a person named in what was typed — "Yaakov measure…" → Yaakov (a whole word, first name or full name) */
 /* "Yaakov", "Yakov" — the same name spelled two ways: doubled letters count once */
 const oneEach = (t: string) => words(t).replace(/([a-z])\1+/g, '$1')
-export function personIn(text: string, people: PersonKey[]): PersonKey | undefined {
+export function personIn(text: string, people: PersonKey[], /** (Dec 23) the one talking: a name that's theirs and, spelled a little differently, someone else's ("Yaakov", "Yakov") is the someone else — nobody gives themselves a to-do by name */ me?: PersonKey): PersonKey | undefined {
   const t = oneEach(text)
-  return people.find((p) => {
-    const n = PEOPLE[p]
-    /* the name they go by, or their whole name — "Back office" is a name only as both words */
-    const names = [n?.short, n?.name].filter((x): x is string => !!x && x.trim().length >= 3)
-    return names.some((x) => t.includes(` ${oneEach(x).trim()} `))
-  })
+  const names = (p: PersonKey) => [PEOPLE[p]?.short, PEOPLE[p]?.name].filter((x): x is string => !!x && x.trim().length >= 3)
+  /* the name they go by, or their whole name — "Back office" is a name only as both words */
+  const said = (p: PersonKey) => names(p).some((x) => t.includes(` ${oneEach(x).trim()} `))
+  const found = people.find(said)
+  /* (a letter said twice is one: "Yaakov" and "Yakov" read the same) */
+  if (!me || found !== me) return found
+  return people.find((p) => p !== me && said(p)) || found
 }
 /* a time said in the words: "at 5", "at 4:30pm", "5pm", "by 3 PM" — "at 5" alone (or before today / tomorrow…) is the
    afternoon, as everywhere; a number that's part of an address ("at 119 Park") is not a time */
