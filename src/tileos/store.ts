@@ -640,6 +640,9 @@ export const useStore = create<Store>()(
         if (DOCKS.has(m.t) && insideHost() && fromTheInside()) {
           const k = s.modals.map((x) => x.t === 'job').lastIndexOf(true)
           if (k >= 0 && s.modals.slice(k + 1).every((x) => x.inside)) { s.modals = [...s.modals.slice(0, k + 1), { ...m, inside: true }]; return }
+          /* (Dec 24, Jacob: "once you go to the project, the to-do… opens up another page… hard to navigate") the project's
+             own page: beside its list, in the page — never a window over it */
+          if (k < 0 && s.route.page === 'job' && s.modals.every((x) => x.inside)) { s.modals = [{ ...m, inside: true }]; return }
         }
         s.modals.push(m)
       }),

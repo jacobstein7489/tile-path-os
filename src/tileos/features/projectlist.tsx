@@ -29,7 +29,7 @@ import { FormHead, FormRow, DAY_OPTIONS } from './formkit'
 import { AddressInput } from '@/tileos/components/ui/address'
 import { placeFrom, streetName, type Pin } from '@/lib/mappin'
 import { fixPin } from './pin'
-import { ProjectTile, ProgBar, ProbCount, progOf, GlanceSide, type Prog } from './projglance'
+import { GlanceSide } from './projglance'
 import { touchedList } from '@/tileos/lib/dock'
 
 const PRICING: Stage[] = ['request', 'estimating', 'proposal', 'followup']
@@ -94,7 +94,7 @@ export function ProjectsPage() {
      waits on: worked out once for this screen (the sort used to ask for the problems hundreds of times) */
   /* kept while what they're worked out from stays the same (a new message or a notice doesn't change them) */
   const info = React.useMemo(() => new Map<string, Info>(), [s.jobs, s.tasks, s.bookings, s.prep, s.stepRecs, s.jobSteps, s.rules, s.events, s.punch, s.ipos, s.pos, s.checks, s.mats, s.rooms, s.diary, s.money, s.team, s.estimates, s.files, s.tiles, s.ready, s.shortages, s.pricing, s.role])
-  const of = (j: Job): Info => { let x = info.get(j.id); if (!x) { x = { probs: problemsOf(s, j), stand: standOf(s, j), when: whenOf(s, j), waits: waitingOn(s, j), who: waitWho(s, j), prog: progOf(s, j) }; info.set(j.id, x) } return x }
+  const of = (j: Job): Info => { let x = info.get(j.id); if (!x) { x = { probs: problemsOf(s, j), stand: standOf(s, j), when: whenOf(s, j), waits: waitingOn(s, j), who: waitWho(s, j), now: nowOf(s, j, []) }; info.set(j.id, x) } return x }
   /* a date column only when a project on the list has a date — and the problems and waiting-on columns, each only when
      a project on the list has one */
   const when = list.some((j) => !!of(j).when.text)
@@ -119,7 +119,10 @@ export function ProjectsPage() {
     const raf = requestAnimationFrame(() => window.scrollTo(0, y))
     return () => cancelAnimationFrame(raf)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const tap = (id: string) => { if (window.matchMedia('(min-width: 80rem)').matches) { touchedList(); setPicked(id) } else s.open({ t: 'glance', id }) }
+  /* (Dec 24, Jacob: "it pops up like a side thing, and then you have to press open project. Is this how we want it?")
+     a computer with room for it: the project at a glance beside the list — its to-dos worked right there. A phone (or a
+     computer too narrow for it): straight into the project, one tap */
+  const tap = (id: string) => { if (window.matchMedia('(min-width: 80rem)').matches) { touchedList(); setPicked(id) } else s.go({ page: 'job', id }) }
   const n = (k: ProjType) => won.filter((j) => typeOf(j) === k).length
   const pick = (k: View) => () => setView(view === k ? 'active' : k)
   const clients = Array.from(new Set(won.map((j) => j.clientId))).map((id) => ({ key: id, label: CUSTOMERS[id]?.name || won.find((j) => j.clientId === id)!.client }))
@@ -314,15 +317,6 @@ export function waitWho(s: Store, j: Job): string[] {
 }
 /** its column's few words: the first one, and how many more ("The GC", "Best Tile +1") */
 const whoFlag = (who: string[]) => (!who.length ? '' : `${who[0]}${who.length > 1 ? ` +${who.length - 1}` : ''}`)
-/** a flag in its place: the problems in red, what it waits on in amber — a soft chip, the same size on every row */
-function FlagChip({ tone, title, children, mark }: { tone: 'bad' | 'warn'; title?: string; children: React.ReactNode; mark: Record<string, string | number> }) {
-  return (
-    <span title={title} className={cn('inline-flex h-6 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[0.78125rem] font-semibold', tone === 'bad' ? 'bg-bad-50 text-bad-700 shadow-[inset_0_0_0_1px_var(--color-bad-100)]' : 'bg-warn-50 text-warn-700 shadow-[inset_0_0_0_1px_var(--color-warn-100)]')} {...mark}>
-      {tone === 'bad' ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-bad-500" aria-hidden /> : <Hourglass className="h-3 w-3 shrink-0" aria-hidden />}
-      {children}
-    </span>
-  )
-}
 /** what a project is waiting on, in a few words each — its to-dos marked waiting (on the GC, an inspector, another
  *  trade): "stone install", "waterproofing inspection". Never its ordinary to-dos. Only once it's being installed (or
  *  in touch-ups), where "80% installed" alone doesn't say it; getting ready says it with its steps, on hold with why */
@@ -377,21 +371,26 @@ export function nowOf(s: Store, j: Job, probs: ReturnType<typeof problemsOf> = p
   return { text: step, who: v.owner }
 }
 
-type Info = { probs: ReturnType<typeof problemsOf>; stand: ReturnType<typeof standOf>; when: ReturnType<typeof whenOf>; waits: string[]; who: string[]; prog: Prog }
+type Info = { probs: ReturnType<typeof problemsOf>; stand: ReturnType<typeof standOf>; when: ReturnType<typeof whenOf>; waits: string[]; who: string[]; now: NowWords }
 /** one project's line — what it shows worked out once by the page (each line no longer works it all out again).
- *  (Dec 23, v19) its picture, its name, how far it is as a bar (its group's color, a short number), who's on it, its
- *  problems (a red count), what it waits on, its day — every one in the same place on every line, no column names */
-const ROW_COLS = 'md:grid md:grid-cols-[2.25rem_minmax(0,1.15fr)_minmax(10rem,1fr)_1.75rem_3.5rem_minmax(0,6.5rem)_5.25rem] md:items-center md:gap-x-4'
+ *  (Dec 24, Jacob: "all these dots, 4 smaller dots, 6 out of 8, no one knows what… keep it very clean") in words, one
+ *  line: its name, where it stands now (the step that's up, how much is in, the touch-ups left), its problems in red
+ *  words (only when it has some) or who it waits on, whose it is, its day. No bars, no counts out of, no pictures —
+ *  the same height and the same sizes as Today's lines */
+const ROW_COLS = 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.8fr)_1.5rem_5.75rem] md:items-center md:gap-x-5'
 function ProjectRow({ j, x, on, onTap }: { j: Job; x: Info; on?: boolean; onTap: (id: string) => void }) {
   const probs = x.probs
-  const st = x.stand
   const w = x.when
   const open = () => onTap(j.id)
   const wait = whoFlag(x.who)
   const probTitle = probs.length ? probs.map((p) => p.text).join('\n') : undefined
   const waitTitle = x.waits.length ? `Waiting on: ${x.waits.join(' · ')}` : undefined
-  /* no bar to show (on hold, no touch-ups yet): what it is, in a few quiet words */
-  const bar = x.prog.text || x.prog.parts ? <ProgBar p={x.prog} /> : <span className="min-w-0 truncate text-[0.8125rem] text-muted [text-overflow:clip]" data-stand={st.text}>{st.text}</span>
+  const now = x.now
+  const who = now.who && PEOPLE[now.who] ? now.who : undefined
+  /* its flag: its problems (red words) — or, with none, who it waits on (quiet words) */
+  const flag = probs.length
+    ? <span className="text-[0.875rem] font-medium text-bad-700" title={probTitle} data-flags="problems" data-problems={probs.length}>{probWords(probs.length)}</span>
+    : wait ? <span className="text-[0.875rem] text-ink-2" title={waitTitle} data-flags="waiting" data-waiting-on={x.waits.length}>Waiting on {wait.replace(/^The /, 'the ')}</span> : null
   const date = (cls: string, text: string) => <span className={cn(cls, 'whitespace-nowrap tnum', w.late ? 'font-medium text-warn-700' : 'text-muted')} title={w.late ? 'The start date passed' : undefined} data-when>{text}</span>
   return (
     <div
@@ -402,31 +401,26 @@ function ProjectRow({ j, x, on, onTap }: { j: Job; x: Info; on?: boolean; onTap:
       aria-current={on ? 'true' : undefined}
       onClick={open}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open() }}
-      className={cn('relative cursor-pointer border-t border-line-2 py-2 pl-4 pr-5 transition-colors row-hover max-md:flex max-md:items-center max-md:gap-3 max-md:px-3.5 max-md:py-3', ROW_COLS, on && 'xl:row-on')}
+      className={cn('relative min-h-[3.25rem] cursor-pointer border-t border-line-2 px-5 py-2 transition-colors row-hover max-md:block max-md:px-4 max-md:py-3', ROW_COLS, on && 'xl:row-on')}
     >
-      <span className="max-md:hidden"><ProjectTile job={j} size={36} /></span>
-      <span className="md:hidden"><ProjectTile job={j} size={44} /></span>
       {/* a computer: one line, each thing in its place */}
       <div className="flex min-w-0 items-baseline gap-2 max-md:hidden">
-        <span className="min-w-0 truncate text-[0.9375rem] font-medium text-ink [text-overflow:clip]" data-project-name>{j.name}</span>
+        <span className="min-w-0 break-words text-[0.9375rem] font-medium leading-5 text-ink" data-project-name>{j.name}</span>
         {j.kind === 'repair' && <span className="shrink-0 text-[0.8125rem] text-muted">Repair</span>}
       </div>
-      <div className="min-w-0 max-md:hidden" data-now>{bar}</div>
-      <span className="flex justify-center max-md:hidden" data-stand-crew={st.crew || ''}>{st.crew && <Avatar who={st.crew} size={26} />}</span>
-      <span className="flex max-md:hidden" data-flags="problems"><ProbCount n={probs.length} /></span>
-      <span className="flex min-w-0 max-md:hidden" data-flags="waiting">{wait && <span className="inline-flex h-6 min-w-0 items-center rounded-full bg-warn-50 px-2.5 text-[0.78125rem] font-semibold text-warn-700 shadow-[inset_0_0_0_1px_var(--color-warn-100)]" title={waitTitle} data-waiting-on={x.waits.length}><span className="truncate [text-overflow:clip]">{wait}</span></span>}</span>
+      <span className={cn('min-w-0 break-words text-[0.875rem] leading-5 max-md:hidden', now.tone === 'quiet' ? 'text-muted' : 'text-ink-2')} data-now data-stand={now.text}>{now.text}</span>
+      <span className="flex min-w-0 max-md:hidden">{flag}</span>
+      <span className="flex justify-center max-md:hidden" data-stand-crew={who || ''}>{who && <Avatar who={who} size={24} />}</span>
       {w.text ? date('text-right text-[0.875rem] max-md:hidden', w.text) : <span className="text-right max-md:hidden" data-when />}
-      {/* a phone: its name and day on top, its bar, who's on it and its problems under them */}
-      <div className="min-w-0 flex-1 md:hidden">
+      {/* a phone: its name and day on top; where it stands, its flag and whose it is under them */}
+      <div className="min-w-0 md:hidden">
         <div className="flex min-w-0 items-baseline gap-3">
-          <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium leading-[1.375rem] text-ink [text-overflow:clip]" data-project-name>{j.name}</span>
+          <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink" data-project-name>{j.name}</span>
           {!!w.text && date('shrink-0 text-[0.8125rem]', whenShort(w.text))}
         </div>
-        <div className="mt-1.5 flex min-w-0 items-center gap-2.5" data-now>
-          <div className="min-w-0 flex-1">{bar}</div>
-          {st.crew && <Avatar who={st.crew} size={22} />}
-          <ProbCount n={probs.length} />
-          {wait && <span className="text-[0.8125rem] font-semibold text-warn-700" data-waiting-on={x.waits.length} title={waitTitle}>{wait}</span>}
+        <div className="mt-0.5 flex min-w-0 items-center gap-2.5" data-now>
+          <span className={cn('min-w-0 flex-1 break-words text-[0.8125rem] leading-[1.125rem]', now.tone === 'quiet' ? 'text-muted' : 'text-ink-2')}>{now.text}{probs.length > 0 && <span className="font-medium text-bad-700"> · {probWords(probs.length)}</span>}</span>
+          {who && <Avatar who={who} size={22} />}
         </div>
       </div>
     </div>

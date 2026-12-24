@@ -11,7 +11,7 @@ import * as React from 'react'
 export type DockHost = {
   el: HTMLElement
   /** whose dock it is: Today's, the Inbox's */
-  ctx: 'today' | 'inbox'
+  ctx: 'today' | 'inbox' | 'projects'
 }
 let host: DockHost | null = null
 const subs = new Set<() => void>()

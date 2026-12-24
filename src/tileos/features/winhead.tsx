@@ -21,7 +21,7 @@ import { isoFromLabel, pickedLabel, dayShort } from '@/tileos/lib/today'
 import { cn } from '@/tileos/lib/utils'
 import { TILE_CHIP, TILE_CHIP_TAP } from '@/tileos/components/ui/chip'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
-import { shutDock } from '@/tileos/lib/dock'
+import { shutDock, dockHost } from '@/tileos/lib/dock'
 
 export type WinTone = 'late' | 'warn' | 'ok' | 'quiet'
 
@@ -665,7 +665,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
     </button>
   ) : null
   /* (Dec 7) beside its list: its ✕ closes it — the list takes the whole width until you open one from it */
-  const shutBtn = win && docked ? <button type="button" onClick={() => { if (!win.inside) shutDock(); win.close() }} aria-label="Close" title="Close. The list takes the whole width" data-close data-side-close className={ROUND}><X strokeWidth={2.1} /></button> : null
+  const shutBtn = win && docked ? <button type="button" onClick={() => { if (!win.inside && dockHost()?.ctx !== 'projects') shutDock(); win.close() }} aria-label="Close" title="Close. The list takes the whole width" data-close data-side-close className={ROUND}><X strokeWidth={2.1} /></button> : null
   /* the round buttons on top only when there's Back or ✕ — docked beside its list, ··· and ✕ sit next to the band */
   const bar = !!(backBtn || closeBtn)
   return (

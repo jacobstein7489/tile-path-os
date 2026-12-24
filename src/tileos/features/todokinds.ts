@@ -51,7 +51,8 @@ export function touchupsWords(items: { status: string }[], noun?: boolean): stri
   const toCheck = items.filter((p) => p.status === 'verify').length
   const word = noun ? ` ${n === 1 ? 'touch-up' : 'touch-ups'}` : ''
   if (!fixed) return `${n}${word} to fix`
-  if (fixed < n) return `${fixed} of ${n}${word} fixed`
+  /* (Dec 24, Jacob: "6 out of 8, no one knows what… means") what's left, in words */
+  if (fixed < n) return noun ? `${n - fixed} ${n - fixed === 1 ? 'touch-up' : 'touch-ups'} left` : `${n - fixed} left to fix`
   return toCheck ? `All fixed · ${toCheck} to check` : n === 1 ? `Done` : `All ${n}${word} done`
 }
 /** a touch-ups to-do said in words ("Touch-ups at 114 — check them when Leo is done") — no list of its own */

@@ -1,78 +1,28 @@
 /* (Dec 23, Jacob: "You left everything, the UI, the UX, the same… I'm looking at the projects… even nicer") Projects,
- * new — fewer words, more you see:
- *   · each project, one clean line: its picture (its newest photo from the daily updates, or its initials on a tile),
- *     its name, how far it is as a bar in its group's color (getting ready: its steps; installing: how much is in;
- *     touch-ups: how many are fixed), who's on it, its problems (red), its day
- *   · a tap: its small window (his own rule: "one small window on that item and what happens next, never the whole
- *     project or a busy page") — where it is, top to bottom like a parcel's tracking, what's wrong, what's next, and
- *     Open for the whole project. A computer: beside the list, nothing over it. A phone: a page. */
+ * new — fewer words, more you see. (Dec 24, Jacob: "the sidebar is good when you go on projects, but it should be a
+ * little better… once you go to the project, the to-do, there's no way of editing from the outside")
+ *   · each project, one clean line in words (features/projectlist)
+ *   · a click (a computer): beside the list, the project at a glance — its name (a click opens it), its buttons, its
+ *     To do (the same lines as the project's own: a click opens that one right here, in this place — Done, Later, who,
+ *     a note — and ✕ is back to the project), a line to add a to-do, and where it is, top to bottom like a parcel's
+ *     tracking. A phone: straight into the project */
 import * as React from 'react'
 import { ArrowUpRight, Check, Navigation, Plus, Camera } from 'lucide-react'
-import { useStore, meOf, type Store } from '@/tileos/store'
+import { useStore, type Store } from '@/tileos/store'
 import { Avatar, Button } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
-import { BC } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
-import { TODAY, isoFromLabel, md } from '@/tileos/lib/today'
 import { tracksFor, lineOf, problemsOf, type LineStep } from './tracks'
 import { bitsOf } from './job/stageline'
-import { newestMedia, Thumb, ProjectTile } from './jobstrip'
-import { typeOf, TYPE_COLOR, whenOf } from './projectlist'
+import { whenOf } from './projectlist'
 import { installerOf } from './upcoming'
-import { pictureOf } from './progressbill'
 import { directionsTo } from './pin'
 import { IN_FIELD_STAGES } from './steps'
+import { todoRows, LeftLine, AddTodoLine, type LeftRow } from './job/whatsleft'
+import { setDockHost, touchedList } from '@/tileos/lib/dock'
 
 export { initialsOf, ProjectTile } from './jobstrip'
-
-/** how far a project is, for its bar: getting ready — its steps (a bar in parts); installing — how much is in;
- *  touch-ups — how many are fixed; finished — how much is paid. Its group's color. A short number, no words */
-export type Prog = { pct: number; parts?: { n: number; done: number }; text: string; color: string }
-export function progOf(s: Store, j: Job): Prog {
-  const t = typeOf(j)
-  const color = BC[TYPE_COLOR[t]].solid
-  if (t === 'coming') {
-    const tr = tracksFor(s, j)
-    const done = tr.filter((x) => x.state === 'done').length
-    return { pct: tr.length ? Math.round((done / tr.length) * 100) : 0, parts: tr.length ? { n: tr.length, done } : undefined, text: tr.length ? `${done}/${tr.length}` : '', color }
-  }
-  if (t === 'progress') { const p = Math.max(0, Math.min(100, Math.round(j.pct ?? 0))); return { pct: p, text: `${p}%`, color } }
-  if (t === 'touchups' || t === 'repairs') {
-    const all = s.punch.filter((p) => p.jobId === j.id)
-    const fixed = all.filter((p) => p.status === 'verify' || p.status === 'verified').length
-    return { pct: all.length ? Math.round((fixed / all.length) * 100) : 0, parts: all.length && all.length <= 12 ? { n: all.length, done: fixed } : undefined, text: all.length ? `${fixed}/${all.length}` : '', color }
-  }
-  if (t === 'hold') return { pct: 0, text: '', color }
-  const pic = pictureOf(s, j.id)
-  return { pct: pic.paidPct, text: pic.paidPct >= 100 ? 'Paid' : `${pic.paidPct}%`, color }
-}
-export function ProgBar({ p, className }: { p: Prog; className?: string }) {
-  return (
-    <span className={cn('flex min-w-0 items-center gap-2.5', className)} data-prog={p.pct}>
-      {p.parts ? (
-        <span className="flex h-1.5 min-w-0 flex-1 gap-[3px]" aria-hidden>
-          {Array.from({ length: p.parts.n }, (_, i) => <span key={i} className="h-full min-w-0 flex-1 rounded-full" style={{ background: i < p.parts!.done ? p.color : '#e7e5e0' }} />)}
-        </span>
-      ) : (
-        <span className="relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#e7e5e0]" aria-hidden>
-          <span className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-500" style={{ width: `${p.pct}%`, background: p.color }} />
-        </span>
-      )}
-      <span className="w-[2.375rem] shrink-0 text-right text-[0.8125rem] font-semibold tnum text-ink-2" data-prog-text>{p.text}</span>
-    </span>
-  )
-}
-
-/** its problems, counted — a red dot and the number (the window lists them) */
-export function ProbCount({ n }: { n: number }) {
-  if (!n) return null
-  return (
-    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-bad-50 px-2 text-[0.8125rem] font-semibold tnum text-bad-700 shadow-[inset_0_0_0_1px_var(--color-bad-100)]" title={`${n} ${n === 1 ? 'problem' : 'problems'}`} data-problems={n}>
-      <span className="h-1.5 w-1.5 rounded-full bg-bad-500" aria-hidden />{n}
-    </span>
-  )
-}
 
 /* ---------------- its small window ---------------- */
 
@@ -112,22 +62,38 @@ function Journey({ job }: { job: Job }) {
   )
 }
 
-const H = 'mb-2 text-[0.8125rem] font-semibold text-muted'
+const H = 'mb-2.5 text-[0.8125rem] font-semibold text-muted'
 
-/** the project at a glance: where it is, what's wrong, what's next, who's on it — and Open for all of it */
-export function ProjectGlance({ id, head, onClose }: { id: string; /** its own name on top (beside the list; a window has it in its head) */ head?: boolean; onClose?: () => void }) {
+/** the project's To do, here: the same lines as on the project (a problem first, then by its day) — a click opens that
+ *  one in this place (a computer) — and a line to add one */
+function GlanceTodo({ job, docks }: { job: Job; docks?: boolean }) {
+  const s = useStore()
+  const { rows } = todoRows(s, job)
+  const canAdd = !['crew', 'client', 'accounting'].includes(s.role)
+  /* opened from here: in this place, beside the list (Done there, it closes back to the project) */
+  const here = (r: LeftRow): LeftRow => ({ ...r, open: () => { if (docks) touchedList(); r.open() } })
+  return (
+    <section className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-glance-todo>
+      <header className="flex min-h-[3rem] items-center gap-3 px-4 py-2">
+        <h3 className="text-[1rem] font-semibold text-ink">To do</h3>
+        <span className="text-[0.9375rem] font-medium tnum text-faint" data-glance-todo-count>{rows.length}</span>
+      </header>
+      <div data-left-rows>
+        {rows.map((r) => <LeftLine key={r.key} r={here(r)} tight />)}
+        {!rows.length && <div className="border-t border-line-2 px-4 py-5 text-[0.9375rem] text-muted" data-left-none>Nothing left to do right now.</div>}
+      </div>
+      {canAdd && <AddTodoLine job={job} tight />}
+    </section>
+  )
+}
+
+/** the project at a glance: its name (a click opens it), its buttons, its To do, where it is, who's on it */
+export function ProjectGlance({ id, head, onClose, docks }: { id: string; /** its own name on top (beside the list; a window has it in its head) */ head?: boolean; onClose?: () => void; /** what's opened from it goes in its place */ docks?: boolean }) {
   const s = useStore()
   const job = s.jobs[id]
   if (!job) return null
-  const me = meOf(s.role)
-  const probs = problemsOf(s, job)
   const crew = installerOf(s, job) as PersonKey | undefined
   const people = Array.from(new Set([crew, job.site, job.pm].filter((p): p is PersonKey => !!p && !!PEOPLE[p as PersonKey])))
-  const todos = s.tasks
-    .filter((t) => t.jobId === id && t.state !== 'done' && !t.repeat && !t.paused && t.tone !== 'bad')
-    .map((t) => ({ t, iso: isoFromLabel(t.due || t.followUp || '') || '9999' }))
-    .sort((a, b) => a.iso.localeCompare(b.iso))
-    .slice(0, 4)
   const open = () => { onClose?.(); setTimeout(() => s.go({ page: 'job', id }), 0) }
   const inField = IN_FIELD_STAGES.includes(job.stage) && job.stage !== 'complete' && job.stage !== 'closeout'
   const href = directionsTo(job)
@@ -135,66 +101,58 @@ export function ProjectGlance({ id, head, onClose }: { id: string; /** its own n
   return (
     <div className="flex min-w-0 flex-col gap-5" data-glance={id}>
       {head && (
-        <div className="flex min-w-0 items-center gap-3.5">
-          <ProjectTile job={job} size={52} />
-          <div className="min-w-0 flex-1">
-            <h2 className="font-display text-[1.375rem] font-bold leading-tight tracking-[-0.02em] text-ink" data-glance-name>{job.name}</h2>
-            <div className="truncate text-[0.875rem] text-muted [text-overflow:clip]">{job.client}</div>
+        <div className="min-w-0">
+          <button type="button" onClick={open} className="text-left font-display text-[1.375rem] font-bold leading-tight tracking-[-0.02em] text-ink decoration-[#cfc8bc] decoration-2 underline-offset-4 hover:underline" data-glance-name>{job.name}</button>
+          <div className="mt-0.5 text-[0.875rem] leading-5 text-muted">
+            {job.client}
+            {w.text && <><span aria-hidden> · </span><span className={cn('tnum', w.late && 'font-medium text-warn-700')} data-glance-when>{w.text}</span></>}
           </div>
         </div>
       )}
-      {/* its buttons: the whole project, and what's done most from here */}
-      {/* the same size, in straight rows: the whole project on top, then what's done most from here */}
-      <div className="grid grid-cols-2 gap-2 [&>button]:h-11 [&>button]:w-full [&>button]:justify-center" data-glance-buttons>
-        <Button variant="primary" icon={<ArrowUpRight />} onClick={open} className="col-span-2" data-glance-open>Open project</Button>
-        {inField && <Button icon={<Camera />} onClick={() => s.open({ t: 'daily', jobId: job.id })} className={cn(!href && 'col-span-2')} data-glance-update>Update</Button>}
-        {href && <Button icon={<Navigation />} onClick={() => window.open(href, '_blank', 'noopener')} className={cn(!inField && 'col-span-2')} data-glance-go>Directions</Button>}
+      {/* its buttons, one row: the whole project, and what's done most from here */}
+      <div className="flex min-w-0 gap-2 [&>button]:h-10" data-glance-buttons>
+        <Button variant="primary" icon={<ArrowUpRight />} onClick={open} className="min-w-0 flex-1 justify-center" data-glance-open>Open project</Button>
+        {inField && <Button icon={<Camera />} onClick={() => s.open({ t: 'daily', jobId: job.id })} data-glance-update>Update</Button>}
+        {href && <Button icon={<Navigation />} onClick={() => window.open(href, '_blank', 'noopener')} aria-label="Directions" title="Directions" className="w-10 justify-center px-0" data-glance-go />}
       </div>
-      <Journey job={job} />
-      {probs.length > 0 && (
-        <section data-glance-problems>
-          <div className={cn(H, 'text-bad-700')}>{probs.length === 1 ? 'A problem' : `${probs.length} problems`}</div>
-          <div className="overflow-hidden rounded-[0.875rem] border border-bad-100 bg-bad-50/60">
-            {probs.slice(0, 4).map((p, i) => (
-              <button key={i} type="button" onClick={() => p.task ? s.open({ t: 'task', id: p.task }) : undefined} className={cn('flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[0.875rem] text-ink transition hover:bg-bad-50', i > 0 && 'border-t border-bad-100')}>
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-bad-500" aria-hidden />
-                <span className="min-w-0 flex-1 break-words leading-5">{p.text}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-      <section data-glance-next>
-        <div className={H}>Next</div>
-        {todos.length ? (
-          <div className="overflow-hidden rounded-[0.875rem] border border-line">
-            {todos.map(({ t, iso }, i) => (
-              <button key={t.id} type="button" onClick={() => s.open({ t: 'task', id: t.id })} className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-wash', i > 0 && 'border-t border-line-2')} data-glance-todo={t.id}>
-                <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink">{t.title.replace(/\.$/, '')}</span>
-                {t.owner && t.owner !== me && PEOPLE[t.owner as PersonKey] ? <Avatar who={t.owner as PersonKey} size={22} /> : <span />}
-                <span className={cn('w-12 text-right text-[0.8125rem] tnum', iso < TODAY ? 'font-medium text-bad-600' : 'text-muted')}>{iso === '9999' ? '' : iso === TODAY ? 'Today' : md(iso)}</span>
-              </button>
-            ))}
-          </div>
-        ) : <div className="text-[0.875rem] text-muted">Nothing open.</div>}
-        <button type="button" onClick={() => s.open({ t: 'new', jobId: id })} className="mt-2 inline-flex items-center gap-1.5 text-[0.875rem] font-semibold text-brand-700 hover:text-brand-800" data-glance-add><Plus className="h-4 w-4" />Add</button>
+      <GlanceTodo job={job} docks={docks} />
+      <section data-glance-where>
+        <div className={H}>Where it is</div>
+        <Journey job={job} />
       </section>
-      {(people.length > 0 || w.text) && (
-        <section className="flex items-center gap-3" data-glance-people>
-          <div className="flex -space-x-1.5">{people.map((p) => <span key={p} className="rounded-full ring-2 ring-white" title={PEOPLE[p].name}><Avatar who={p} size={28} /></span>)}</div>
-          {w.text && <span className={cn('ml-auto text-[0.875rem] tnum', w.late ? 'font-medium text-warn-700' : 'text-muted')}>{w.text}</span>}
+      {people.length > 0 && (
+        <section data-glance-people>
+          <div className={H}>On it</div>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {people.map((p) => <span key={p} className="inline-flex items-center gap-2 text-[0.875rem] text-ink-2"><Avatar who={p} size={24} />{PEOPLE[p].short}</span>)}
+          </div>
         </section>
       )}
     </div>
   )
 }
 
-/** a computer: beside the list, the picked project at a glance — it stays in sight while the list scrolls */
+/** a computer: beside the list, the picked project at a glance — it stays in sight while the list scrolls. A to-do
+ *  opened from it opens here, in its place: its ✕ is back to the project. Another project picked, or the page left:
+ *  it goes */
 export function GlanceSide({ id }: { id?: string }) {
+  const docked = useStore((x) => x.modals.some((m) => m.dock))
+  const host = React.useCallback((el: HTMLDivElement | null) => {
+    if (!el) { setDockHost(null); return }
+    if (window.matchMedia('(min-width: 80rem)').matches) setDockHost({ el, ctx: 'projects' })
+  }, [])
+  const drop = () => { const st = useStore.getState(); if (st.modals.some((m) => m.dock)) useStore.setState({ modals: st.modals.filter((m) => !m.dock) } as any) }
+  React.useEffect(() => drop, [])
+  React.useEffect(() => { drop() }, [id])
   if (!id) return null
   return (
-    <aside className="sticky top-[calc(var(--app-top,0px)+var(--head,0px)+0.75rem)] hidden max-h-[calc(100dvh-var(--head,0px)-2rem)] w-[24rem] shrink-0 overflow-y-auto rounded-[1.125rem] border border-line bg-white p-5 scroll-soft xl:block" data-glance-side>
-      <ProjectGlance id={id} head />
+    <aside className={cn('sticky top-[calc(var(--app-top,0px)+var(--head,0px)+0.75rem)] hidden w-[26rem] shrink-0 flex-col xl:flex', docked ? 'h-[calc(100dvh-var(--head,0px)-2rem)]' : 'max-h-[calc(100dvh-var(--head,0px)-2rem)]')} data-glance-side={id}>
+      <div ref={host} className={cn('min-h-0 flex-1 flex-col', docked ? 'flex' : 'hidden')} data-dock="projects" />
+      {!docked && (
+        <div className="scroll-soft min-h-0 overflow-y-auto rounded-[1.125rem] border border-line bg-white p-5">
+          <ProjectGlance id={id} head docks />
+        </div>
+      )}
     </aside>
   )
 }

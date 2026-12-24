@@ -619,6 +619,8 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
        gets a thin red line at its start; the top of the page says how many once ("3 late"). (Dec 23, 21:35, Jacob: "It
        still says late for whatever reason. I don't need this") a computer the same: the red line, no word. What says
        more than Late (a time, "2 late") stays in its column on a computer */
+    /* (Dec 24, Jacob: "all these red lines, I don't like. It's too much for the eye") no mark on a late line either: the
+       top of the page says how many once ("23 late"); its window says the day it was due. A late time stays, in gray */
     const lateMark = !hot && !done && whenTone === 'bad'
     const fillWhen = false
     const wText = hot ? 'Urgent' : wText0
@@ -648,7 +650,6 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-3 right-0 top-0 h-px bg-line-2 sm:left-4" aria-hidden data-row-sep />
-        {lateMark && <span className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[3px] rounded-r-full bg-bad-500" role="img" aria-label="Late" data-row-late-mark />}
         <span className={cn('min-w-0 break-words text-[0.9375rem] leading-tight', whereText === 'General' && !ownWhere ? 'text-muted' : 'text-ink-2')} data-row-where-words {...(whereText === 'General' && !ownWhere ? { 'data-where-general': '' } : !ownWhere && aboutWho ? { 'data-where-who': '' } : {})}>{whereText}</span>
         <div className={cn('relative min-w-0', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
@@ -663,7 +664,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
         </div>
         {/* when (late, a time); a computer: pointed at, its one button in the same place (the words get the room) */}
         <div className="relative flex min-w-0 items-center justify-end self-stretch" data-row-end>
-          <span className={cn(META, 'text-right tnum transition-opacity', lateMark && (wText === 'Late' ? 'hidden' : 'max-sm:hidden'), action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', hot ? '' : whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'new' ? 'font-medium text-brand-700' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(fillWhen ? { 'data-when-fill': '' } : {})} {...(hot ? { 'data-when-urgent': '' } : {})}>{hot ? URGENT_TAG : wText}</span>
+          <span className={cn(META, 'text-right tnum transition-opacity', lateMark && wText === 'Late' && 'hidden', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', hot ? '' : lateMark ? 'text-muted' : whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'new' ? 'font-medium text-brand-700' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(fillWhen ? { 'data-when-fill': '' } : {})} {...(hot ? { 'data-when-urgent': '' } : {})}>{hot ? URGENT_TAG : wText}</span>
           {action && <div className={cn(NEXT_CLS, 'absolute inset-y-0 right-0 w-[7.25rem] transition-opacity max-sm:hidden sm:opacity-0 sm:group-hover/row:opacity-100 sm:group-focus-within/row:opacity-100 [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div>}
         </div>
       </div>
@@ -715,7 +716,6 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
       >
         {/* (Dec 9, 13:23) the hairline between two lines starts where the words do (the first in a box has none) */}
         <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2 max-sm:left-3.5" aria-hidden data-row-sep />
-        {lateNow && !done && <span className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[3px] rounded-r-full bg-bad-500 @lg:hidden" role="img" aria-label="Late" data-row-late-mark />}
         <div className={cn('relative min-w-0 flex-[0_1_auto] @lg:col-span-1', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-px inline-flex h-5 w-5 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}

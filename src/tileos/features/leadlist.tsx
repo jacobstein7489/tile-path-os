@@ -326,12 +326,12 @@ function LeadRow({ l, byStep }: { l: Lead; byStep: boolean }) {
   const s = useStore()
   const k = stepOf(s, l)
   const late = !!l.next && l.next < TODAY && OPEN(k)
-  /* (Dec 23, Jacob: "It still says late… I don't need this") late: a thin red line at its start, no word */
+  /* (Dec 23, Jacob: "It still says late… I don't need this"; Dec 24: "all these red lines, I don't like") late: nothing
+     on the line — it's first in its step; its window says when */
   const when = OPEN(k) && l.next && !late ? (l.next === TODAY ? 'Today' : labelFromIso(l.next)) : ''
   const np = (l.projects || []).length
   return (
     <button type="button" onClick={() => s.open({ t: 'lead', id: l.id })} className={cn('row-hover relative grid min-h-[3.25rem] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line-2 px-4 py-2 text-left sm:px-5', byStep ? 'sm:grid-cols-[minmax(0,1fr)_6.5rem_5.5rem_1.75rem]' : 'sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem_1.75rem]')} data-lead={l.id} {...(late ? { 'data-lead-late': '' } : {})}>
-      {late && <span className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[3px] rounded-r-full bg-bad-500" role="img" aria-label="Late" data-lead-late-mark />}
       {/* the name whole; its company too where there's room (a narrow list: in its window) */}
       <span className="min-w-0 truncate text-[0.9375rem] text-ink [text-overflow:clip]"><span className="font-medium">{l.name}</span>{l.company && l.company !== l.name && <span className="hidden text-muted @[34rem]:inline"> · {l.company}</span>}{l.kind === 'client' && <span className="hidden text-muted @[34rem]:inline"> · our client</span>}</span>
       {/* by step: its projects in that column; one step picked: the step (the same as its group would say) */}

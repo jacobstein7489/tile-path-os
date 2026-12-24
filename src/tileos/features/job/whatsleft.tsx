@@ -220,13 +220,33 @@ export function WhatsLeft({ job }: { job: Job }) {
             </button>
             <button type="button" onClick={() => s.open({ t: 'new', jobId: job.id })} className="shrink-0 px-5 text-[0.875rem] font-medium text-muted transition hover:bg-wash hover:text-ink max-sm:px-4" data-left-add-other>Something else</button>
           </div>
-        ) : canAdd && (
-          <button type="button" onClick={() => s.open({ t: 'new', jobId: job.id })} className="flex min-h-[3rem] w-full items-center gap-3.5 border-t border-line px-4 text-left text-[0.9375rem] font-medium text-brand-700 transition hover:bg-brand-50/50 max-sm:px-3.5" data-left-add>
-            <span className="inline-flex h-[1.375rem] w-[1.375rem] items-center justify-center"><Plus className="h-4 w-4" /></span><span className="min-w-0">Add<span className="font-normal text-muted max-sm:hidden"> · a to do, touch-ups, a meeting, a problem, something for the GC</span></span>
-          </button>
-        )}
+        ) : canAdd && <AddTodoLine job={job} />}
       </div>
     </section>
+  )
+}
+
+/** (Dec 24, Jacob: "keep it simple… anytime where you could put in the information, you should have an option to add")
+ *  the line under a project's To do: type a to-do and Enter — it's on the project, yours (a click on it: who, when,
+ *  urgent). Something else (a meeting, touch-ups, a problem, something for the GC): + New, for this project */
+export function AddTodoLine({ job, tight }: { job: Job; tight?: boolean }) {
+  const s = useStore()
+  const [text, setText] = React.useState('')
+  const add = () => {
+    const t = text.trim()
+    if (!t) return
+    s.addTask({ jobId: job.id, title: t.replace(/^./, (c) => c.toUpperCase()), type: 'Setup', for: [s.role], due: 'Today', state: 'now', tone: 'info' })
+    setText('')
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); add() }} className={cn('flex min-h-[3.25rem] items-center gap-3 border-t border-line', tight ? 'pl-4 pr-2' : 'pl-5 pr-3 max-sm:pl-4')} data-left-add>
+      <Plus className="h-4 w-4 shrink-0 text-brand-700" aria-hidden />
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a to-do" aria-label="Add a to-do" enterKeyHint="done"
+        className="h-10 min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ink placeholder:font-medium placeholder:text-brand-700 focus:outline-none focus:placeholder:font-normal focus:placeholder:text-faint" data-left-add-input />
+      {text.trim()
+        ? <button type="submit" className="h-9 shrink-0 rounded-lg bg-brand-600 px-3.5 text-[0.875rem] font-semibold text-white transition hover:bg-brand-700" data-left-add-save>Add</button>
+        : <button type="button" onClick={() => s.open({ t: 'new', jobId: job.id })} className="h-9 shrink-0 rounded-lg px-3 text-[0.875rem] font-medium text-muted transition hover:bg-wash hover:text-ink" data-left-add-other>Something else</button>}
+    </form>
   )
 }
 
@@ -288,19 +308,20 @@ function TouchMini({ p }: { p: PunchItem }) {
 /** one line of a project's To do — (Dec 9, 23:21) the same as Today's: what it is, and its day at the right (red when
  *  it's late; a problem's small red dot before it). Whose it is: the name over the lines. How long it's been: in its
  *  window. No arrow, no circle — tap the line, it opens */
-const LINE = 'relative grid min-h-12 w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line-2 px-5 py-2.5 text-left transition row-hover focus-visible:outline-none max-sm:px-4'
-export function LeftLine({ r, on, onPick }: { r: LeftRow; /** (Dec 8) under its person's name (the line never says who now) */ grouped?: boolean; /** its window is open beside the list */ on?: boolean; onPick?: () => void }) {
+const LINE = 'relative grid min-h-[3.25rem] w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line-2 px-5 py-2.5 text-left transition row-hover focus-visible:outline-none max-sm:px-4'
+export function LeftLine({ r, on, onPick, tight }: { r: LeftRow; /** (Dec 8) under its person's name (the line never says who now) */ grouped?: boolean; /** its window is open beside the list */ on?: boolean; onPick?: () => void; /** in a narrow panel (Projects, beside the list) */ tight?: boolean }) {
   const problem = /problem/i.test(r.kind || '')
   /* the day only — "Since Nov 30" is in its window; late says its day in red */
   const when = r.when && !/^since\b/i.test(r.when) ? r.when.replace(/^Was due /, '') : ''
   return (
     <div role="button" tabIndex={0} onClick={() => { onPick?.(); r.open() }} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { onPick?.(); r.open() } }}
-      className={cn(LINE, on && '!bg-brand-50 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-[3px] before:bg-brand-600')} data-left-row={r.key} data-left-on={on ? '' : undefined} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
+      className={cn(LINE, tight && '!px-4', on && '!bg-brand-50 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-[3px] before:bg-brand-600')} data-left-row={r.key} data-left-on={on ? '' : undefined} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
       {/* (Dec 18) one line, the same as Today's: a long one, its first sentence — what doesn't fit is left off at a
           whole word (its window has all of it) */}
       <span className={cn('max-h-[1.3125rem] min-w-0 overflow-hidden break-words text-[0.9375rem] leading-[1.3125rem]', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{lineWords(r.what)}</span>
       <span className="flex shrink-0 items-center justify-end gap-1.5" data-left-when-cell>
-        {problem && !r.late && <span className="inline-block h-[0.4375rem] w-[0.4375rem] shrink-0 rounded-full bg-bad-500" role="img" aria-label="Problem" title="Problem" data-left-problem />}
+        {/* (Dec 24, Jacob: "all these dots… no one knows what… means") a problem says so, in a word */}
+        {problem && !r.late && <span className="whitespace-nowrap text-[0.8125rem] font-medium text-bad-700" data-left-problem>Problem</span>}
         {when && <span className={cn('whitespace-nowrap text-[0.875rem] tnum max-sm:text-[0.8125rem]', r.late ? 'font-medium text-bad-600' : 'text-muted')} data-left-when-phone>{when}</span>}
       </span>
     </div>

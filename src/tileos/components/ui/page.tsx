@@ -689,9 +689,10 @@ const BAND_TINT: Record<BubbleColor, string> = {
 export const bandColorOf = (color: BubbleColor) => ({ bg: BAND_TINT[color], fg: BC[color].solid })
 export function StatusBand({ color, icon, label, count, sticky = true, attrs }: { color: BubbleColor; icon?: React.ReactNode; label: string; count?: number; sticky?: boolean; attrs?: Record<string, string> }) {
   const c = BC[color] || QUIET
-  /* (Dec 9, 23:39) just a touch of color: the faintest tint of its box's color, its mark in that color, its name dark */
+  /* (Dec 9, 23:39) just a touch of color: its mark in its box's color, its name dark. (Dec 24, Jacob: "keep everything
+     consistent… very, very clean") the same quiet band as every other list's — no tint of its own */
   return (
-    <div className={cn(BAND, PX, sticky && GROUP_STICKY)} style={{ background: BAND_TINT[color] || c.tint, borderTopColor: `${c.solid}1f` }} data-band data-strong data-band-color={color} {...attrs}>
+    <div className={cn(BAND, PX, sticky && GROUP_STICKY)} data-band data-strong data-band-color={color} {...attrs}>
       {icon && <span className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center [&_svg]:h-[0.9375rem] [&_svg]:w-[0.9375rem]" style={{ color: c.solid }} aria-hidden data-band-mark>{icon}</span>}
       <span className={BAND_LABEL}>{label}</span>
       {count !== undefined && <BandCount n={count} />}

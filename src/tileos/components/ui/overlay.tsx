@@ -250,7 +250,7 @@ export function Modal({
                 {sub && <div className="mt-0.5 text-[0.875rem] text-muted">{sub}</div>}
               </div>
               {/* (Dec 7) its ✕: closed, the list takes the whole width until you open one from it */}
-              <CloseButton onClick={() => { if (!inside) shutDock(); onClose() }} />
+              <CloseButton onClick={() => { if (!inside && host?.ctx !== 'projects') shutDock(); onClose() }} />
             </div>
             <div className="scroll-soft min-h-0 flex-1 overflow-y-auto" style={INSIDE}>
               {header && <div className="shrink-0">{header}</div>}

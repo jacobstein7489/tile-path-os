@@ -37,7 +37,9 @@ export function bitsOf(s: Store, job: Job, x: LineStep, tracks: TrackView[], pro
     case 'ready': {
       if (x.state === 'done') return [{ t: x.date ? `Done ${x.date}` : 'Done' }]
       const done = tracks.filter((t) => t.state === 'done').length
-      return [{ t: `${done} of ${tracks.length} done` }, ...(problems ? [{ t: `${problems} ${problems === 1 ? 'problem' : 'problems'}`, tone: 'bad' as const }] : [])]
+      /* (Dec 24, Jacob: "0 out of 7… no one knows what the hell those means") what's left, in words */
+      const left = tracks.length - done
+      return [{ t: left ? `${left} ${left === 1 ? 'step' : 'steps'} left` : 'All done' }, ...(problems ? [{ t: `${problems} ${problems === 1 ? 'problem' : 'problems'}`, tone: 'bad' as const }] : [])]
     }
     case 'crew': {
       if (x.state === 'later') return [{ t: 'After getting ready' }]
