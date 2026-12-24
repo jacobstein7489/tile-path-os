@@ -14,7 +14,7 @@ import { ChevronLeft, ChevronRight, CalendarDays, Plus, TriangleAlert, PauseCirc
 import { useStore, type Store } from '@/tileos/store'
 import { Avatar, Button, Segmented } from '@/tileos/components/ui/core'
 import { Tip, Pop, Modal } from '@/tileos/components/ui/overlay'
-import { Page, Card, Bubbles, useFill } from '@/tileos/components/ui/page'
+import { Page, Card, Bubbles } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, CREW_BLOCK, type PersonKey, type Job } from '@/tileos/data/model'
 import { addBusinessDays } from './flows'
@@ -162,7 +162,6 @@ export function GamePlanPage() {
   const items = itemsOf(s).map((it) => (it.crew ? { ...it, crew: one(it.crew) } : it))
   const crews = Array.from(new Set(CREWS.map((c) => one(c)!)))
   const toBook = readyRows(s).length
-  const fill = useFill<HTMLDivElement>()
   /* two bookings at once (a job in progress with no days booked doesn't count: his crews can be on more than one) */
   const clashes = crews.filter((c) => lanesOf(items.filter((b) => b.crew === c && b.end >= TODAY && b.kind !== 'ongoing')).length > 1)
   const days = view === 'month' ? [] : Array.from({ length: 7 }, (_, i) => addDays(sundayOf(anchor), i))
@@ -191,7 +190,9 @@ export function GamePlanPage() {
       }
     >
       {/* the week and what's ready to book, side by side, filling the screen — nothing to scroll to */}
-      <div ref={fill} className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-stretch">
+      {/* (Dec 24, Jacob: "schedule. You have huge gaps in between") each box as tall as what's in it — never stretched to
+          the bottom of the screen */}
+      <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
         {/* (Dec 8, 18:30) white, like Today's boxes — not one more beige */}
         <section className={cn('flex min-w-0 flex-col overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-pure shadow-card', booking && 'max-md:hidden')}>
           {clashes.length > 0 && <div className="flex items-center gap-1.5 border-b border-line-2 px-5 py-2 text-[0.8125rem] font-medium text-bad-600 max-sm:px-3"><TriangleAlert className="h-3.5 w-3.5" />{clashes.map((c) => PEOPLE[c].short).join(', ')} booked in two places</div>}

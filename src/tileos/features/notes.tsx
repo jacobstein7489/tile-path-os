@@ -100,7 +100,7 @@ function NoteBox({ kind, focus, placeholder, onAdd }: { kind: string; focus?: bo
   const ready = !!text.trim()
   return (
     <div className="mt-3 sm:mt-2.5" data-note-box data-note-open>
-      <div className="flex h-[3.25rem] items-center gap-1.5 rounded-full border border-[#e6e0d6] bg-[#f3f0ea] pl-[1.125rem] pr-1.5 transition-colors focus-within:border-brand-300 focus-within:bg-pure sm:h-10 sm:pl-4">
+      <div className="flex h-[3.25rem] items-center gap-1.5 rounded-[0.875rem] border border-line bg-pure pl-4 pr-1.5 transition-colors focus-within:border-brand-300 focus-within:ring-2 focus-within:ring-brand-100 sm:h-11 sm:pl-3.5">
         <input
           {...NO_SUGGEST}
           value={text}
@@ -180,64 +180,62 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
   const dayOf = (d: string) => (d === today ? 'Today' : d === yesterday ? 'Yesterday' : d)
   if (!lines.length && !onAdd) return null
   let lastDay = ''
-  /* the day's column: wide enough for "Yesterday" */
-  const ROW = 'grid grid-cols-[4.25rem_minmax(0,1fr)] gap-x-3 max-sm:grid-cols-[4rem_minmax(0,1fr)]'
+  /* (Dec 24, Jacob: "the detail sidebar… not nice, not modern, not clean") a clean feed: a day's name over its lines;
+     a note — its person's circle, their name and its time, the words under them (no bubbles); what happened to it — a
+     quiet line with a small dot */
   return (
     <div className={className} {...{ [`data-${kind}-notes`]: '' }}>
       {lines.length > 0 && (
         <div ref={chat} className="flex flex-col" {...{ [`data-${kind}-log`]: '' }} data-chat>
           {folded > 0 && (
-            <div className={cn(ROW, 'mb-1.5')}>
-              <span />
-              <button type="button" onClick={() => setEvery(true)} className="justify-self-start rounded-md py-1 text-[0.875rem] font-semibold text-brand-700 transition hover:underline" data-chat-earlier={folded}>Show {folded} earlier</button>
-            </div>
+            <button type="button" onClick={() => setEvery(true)} className="mb-1.5 self-start rounded-md py-1 text-[0.875rem] font-semibold text-brand-700 transition hover:underline" data-chat-earlier={folded}>Show {folded} earlier</button>
           )}
           {lines.map((l, i) => {
             const day = l.date && l.date !== lastDay ? dayOf(l.date) : ''
             if (l.date) lastDay = l.date
             const mine = l.who === me
             const known = !!PEOPLE[l.who as PersonKey]
-            /* a new day: a little room over it */
-            const gap = day && i > 0 ? 'mt-2.5 sm:mt-2' : ''
-            const dayCell = <span className={cn('text-[0.8125rem] font-medium leading-5 text-faint tnum', !l.sys && 'pt-2.5 sm:pt-2')} {...(day ? { 'data-chat-day': '' } : {})}>{day}</span>
+            const dayEl = day ? <div className={cn('mb-1 text-[0.75rem] font-medium text-faint tnum', i > 0 ? 'mt-3' : '')} data-chat-day>{day}</div> : null
             if (l.sys) return (
-              <div key={i} className={cn(ROW, 'items-baseline py-[0.1875rem]', gap)} title={l.time || undefined} data-chat-event>
-                {dayCell}
-                <span className="min-w-0 break-words text-[0.875rem] leading-[1.45] text-ink-2 sm:text-[0.84375rem]" data-chat-event-words>{eventWords(l, me, owner)}</span>
-              </div>
-            )
-            return (
-              <div key={i} className={cn(ROW, 'py-1', gap)} data-chat-note={mine ? 'mine' : l.who}>
-                {dayCell}
-                <div className={cn('flex min-w-0 items-start gap-2.5 sm:[&_[data-avatar]]:!h-[1.625rem] sm:[&_[data-avatar]]:!w-[1.625rem] [&>[data-avatar]]:mt-1', mine && 'justify-end')}>
-                  {!mine && (known ? <Avatar who={l.who as PersonKey} size={30} /> : <span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.6875rem] font-semibold text-muted">OS</span>)}
-                  {/* (Dec 8) your own: ··· to change it or take it off */}
-                  {mine && (onEdit || onDelete) && editing?.i !== i && (
-                    <Menu align="end" width={180} trigger={<button type="button" aria-label="This note" className="mt-1.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-faint transition hover:bg-black/[.05] hover:text-ink" data-note-more><MoreHorizontal className="h-4 w-4" /></button>}>
-                      {onEdit && <MenuItem icon={<PencilLine className="h-4 w-4" />} onSelect={() => setEditing({ i, text: l.text })} data-note-edit>Edit</MenuItem>}
-                      {onDelete && <MenuItem icon={<Trash2 className="h-4 w-4" />} danger onSelect={() => onDelete(l)} data-note-delete>Delete</MenuItem>}
-                    </Menu>
-                  )}
-                  {editing?.i === i ? (
-                    <div className="flex w-full max-w-[88%] flex-col gap-2" data-note-editing>
-                      <TextArea value={editing.text} onChange={(e) => setEditing({ i, text: e.target.value })} autoFocus rows={2} aria-label="Change the note" className="min-h-[4.5rem] text-[0.9375rem]" />
-                      <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-                        <Button size="sm" variant="primary" disabled={!editing.text.trim()} onClick={() => { onEdit?.(l, editing.text); setEditing(null) }} data-note-save>Save</Button>
-                      </div>
-                    </div>
-                  ) : (
-                  <div className={cn('flex min-w-0 max-w-[88%] flex-col', mine && 'items-end')}>
-                    <div className={cn('max-w-full whitespace-pre-wrap break-words px-3.5 py-2.5 text-[0.96875rem] leading-[1.45] sm:px-3 sm:py-2 sm:text-[0.9375rem] sm:leading-[1.4]', mine ? 'rounded-[1.125rem_1.125rem_0.375rem_1.125rem] bg-brand-50 text-[#13265e]' : 'rounded-[1.125rem_1.125rem_1.125rem_0.375rem] bg-wash text-ink')} data-note-words>{l.text}</div>
-                    {/* who wrote it (not you) and its time — its day is on the left, never said again here */}
-                    {(() => {
-                      const said = [mine ? '' : PEOPLE[l.who as PersonKey]?.short || (l.who === 'system' ? 'Tile OS' : l.who), l.time || '', (l as NoteLine & { edited?: boolean }).edited ? 'edited' : ''].filter(Boolean).join(' · ')
-                      return said ? <div className={cn('mt-1 px-1 text-[0.78125rem] text-faint tnum sm:mt-0.5', mine && 'text-right')} data-note-by>{said}</div> : null
-                    })()}
-                  </div>
-                  )}
+              <React.Fragment key={i}>
+                {dayEl}
+                <div className="flex items-baseline gap-2.5 py-[0.3125rem]" title={l.time || undefined} data-chat-event>
+                  <span className="relative top-[-0.0625rem] mx-[0.5625rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#d3ccc0]" aria-hidden />
+                  <span className="min-w-0 break-words text-[0.875rem] leading-[1.45] text-muted" data-chat-event-words>{eventWords(l, me, owner)}</span>
                 </div>
-              </div>
+              </React.Fragment>
+            )
+            const name = mine ? 'You' : PEOPLE[l.who as PersonKey]?.short || (l.who === 'system' ? 'Tile OS' : l.who)
+            const by = [name, l.time || '', (l as NoteLine & { edited?: boolean }).edited ? 'edited' : ''].filter(Boolean)
+            return (
+              <React.Fragment key={i}>
+                {dayEl}
+                <div className="flex min-w-0 gap-2.5 py-1.5" data-chat-note={mine ? 'mine' : l.who}>
+                  {known ? <Avatar who={l.who as PersonKey} size={24} /> : <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.625rem] font-semibold text-muted">OS</span>}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] leading-6" data-note-by>
+                      <span className="font-semibold text-ink-2">{by[0]}</span>
+                      {by.slice(1).map((w) => <span key={w} className="text-faint tnum">{w}</span>)}
+                      {/* (Dec 8) your own: ··· to change it or take it off */}
+                      {mine && (onEdit || onDelete) && editing?.i !== i && (
+                        <Menu align="end" width={180} trigger={<button type="button" aria-label="This note" className="ml-auto inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-faint transition hover:bg-black/[.05] hover:text-ink" data-note-more><MoreHorizontal className="h-4 w-4" /></button>}>
+                          {onEdit && <MenuItem icon={<PencilLine className="h-4 w-4" />} onSelect={() => setEditing({ i, text: l.text })} data-note-edit>Edit</MenuItem>}
+                          {onDelete && <MenuItem icon={<Trash2 className="h-4 w-4" />} danger onSelect={() => onDelete(l)} data-note-delete>Delete</MenuItem>}
+                        </Menu>
+                      )}
+                    </div>
+                    {editing?.i === i ? (
+                      <div className="mt-1 flex w-full flex-col gap-2" data-note-editing>
+                        <TextArea value={editing.text} onChange={(e) => setEditing({ i, text: e.target.value })} autoFocus rows={2} aria-label="Change the note" className="min-h-[4.5rem] text-[0.9375rem]" />
+                        <div className="flex justify-end gap-2">
+                          <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+                          <Button size="sm" variant="primary" disabled={!editing.text.trim()} onClick={() => { onEdit?.(l, editing.text); setEditing(null) }} data-note-save>Save</Button>
+                        </div>
+                      </div>
+                    ) : <div className="whitespace-pre-wrap break-words text-[0.96875rem] leading-[1.45] text-ink sm:text-[0.9375rem]" data-note-words>{l.text}</div>}
+                  </div>
+                </div>
+              </React.Fragment>
             )
           })}
         </div>

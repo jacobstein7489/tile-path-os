@@ -519,7 +519,7 @@ export function SurfaceModal({ jobId, room, surface, level, edit: edit0 }: { job
             onChange={setGrout}
             emptyLabel="Not picked yet"
             options={Object.entries(GROUTS).map(([k, g]) => ({ key: k, label: g.name, hint: g.product, lead: <GroutDot grout={k} size={16} /> }))}
-            onCreate={(name) => setGrout(addGrout(name))}
+            onCreate={(name) => setGrout(addGrout(name))} addLabel="Add a new grout"
             createLabel={(q) => `Add “${q}” as a grout color`}
             search
             searchPlaceholder="Type a color…"

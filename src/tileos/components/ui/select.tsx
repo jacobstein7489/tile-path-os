@@ -9,7 +9,7 @@ import { cn } from '@/tileos/lib/utils'
 export type SelectOption = { key: string; label: string; hint?: string; group?: string; lead?: React.ReactNode }
 
 export function SearchSelect({
-  value, options, onChange, placeholder = 'Pick one', searchPlaceholder = 'Type to search…', className, width = 360, autoOpen, emptyLabel, icon, search, label, onCreate, createLabel, footer, plain, trigger, near,
+  value, options, onChange, placeholder = 'Pick one', searchPlaceholder = 'Type to search…', className, width = 360, autoOpen, emptyLabel, icon, search, label, onCreate, createLabel, footer, addLabel, plain, trigger, near,
 }: {
   value: string
   /** nothing picked yet: the list opens at this one (a list of times: the next one from now) */
@@ -33,6 +33,9 @@ export function SearchSelect({
   createLabel?: (text: string) => string
   /** one more thing at the bottom of the list, always there — "Add a new tile" */
   footer?: { label: string; onClick: () => void }
+  /** (Dec 24, Jacob: "anytime where you could put in the information, you should have an option to add") with
+   *  onCreate: a line always at the foot — "Add a new designer" — that turns into a box for the name, right here */
+  addLabel?: string
   /** the closed field shows just the name, not its hint — for small rounded pickers */
   plain?: boolean
   /** a button of your own instead of the field ("+ Item") — the same searchable list opens from it */
@@ -42,6 +45,9 @@ export function SearchSelect({
   const [open, setOpen] = React.useState(!!autoOpen)
   const [q, setQ] = React.useState('')
   const [hi, setHi] = React.useState(0)
+  /* adding a new one, its name typed right in the list */
+  const [adding, setAdding] = React.useState<string | null>(null)
+  const addNew = () => { const v = (adding || '').trim(); if (!v || !onCreate) return; onCreate(v); setAdding(null); setOpen(false); setQ('') }
   const cur = options.find((o) => o.key === value)
   const words = q.toLowerCase().trim().split(/\s+/).filter(Boolean)
   const shown = (emptyLabel ? [{ key: '', label: emptyLabel }, ...options] : options).filter((o) => !words.length || words.every((w) => `${o.label} ${o.hint || ''}`.toLowerCase().includes(w)))
@@ -66,7 +72,7 @@ export function SearchSelect({
     return () => window.clearTimeout(t)
   }, [open])
   return (
-    <PO.Root open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQ('') }}>
+    <PO.Root open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setQ(''); setAdding(null) } }}>
       <PO.Trigger asChild>
         {/* (Nov 27) the same box as every answer on a form: 40px on a computer, 48px on a phone */}
         {trigger || <button type="button" aria-label={label} className={cn('flex h-10 w-full items-center gap-2 rounded-[0.625rem] border border-line bg-white px-3 text-left text-[0.875rem] transition hover:border-[#cdc7bc]', !/(^|\s)h-/.test(className || '') && 'max-sm:h-12 max-sm:gap-2.5 max-sm:rounded-xl max-sm:px-3.5 max-sm:text-[1rem]', open && 'border-brand-300 ring-[0.1875rem] ring-brand-50', className)}>
@@ -133,6 +139,17 @@ export function SearchSelect({
               </button>
             )}
             {!shown.length && !canCreate && <div className="px-3 py-6 text-center text-[0.84375rem] text-muted">{q ? <>Nothing matches “{q}”.</> : 'Nothing here yet.'}</div>}
+            {addLabel && onCreate && !canCreate && (adding === null ? (
+              <button type="button" onClick={() => setAdding(q.trim())} className="sticky bottom-0 mt-1 flex w-full items-center gap-2.5 rounded-md border-t border-line-2 bg-white px-2.5 py-2.5 text-left text-[0.875rem] font-semibold text-brand-700 hover:bg-brand-50" data-select-add>
+                <span className="text-[1rem] leading-none">+</span>{addLabel}
+              </button>
+            ) : (
+              <form onSubmit={(e) => { e.preventDefault(); addNew() }} className="sticky bottom-0 mt-1 flex items-center gap-2 border-t border-line-2 bg-white px-1.5 pb-0.5 pt-2" data-select-add-form>
+                <input autoFocus value={adding} onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); addNew() } if (e.key === 'Escape') setAdding(null) }} placeholder="The name" aria-label={addLabel}
+                  className="h-9 min-w-0 flex-1 rounded-md border border-brand-300 bg-white px-2.5 text-[0.875rem] text-ink outline-none ring-2 ring-brand-100" data-select-add-input />
+                <button type="submit" disabled={!adding.trim()} className="h-9 shrink-0 rounded-md bg-brand-600 px-3 text-[0.875rem] font-semibold text-white transition hover:bg-brand-700 disabled:opacity-40" data-select-add-save>Add</button>
+              </form>
+            ))}
             {footer && (
               /* (Dec 13) always in sight, however long the list: at its foot */
               <button type="button" onClick={() => { setOpen(false); setQ(''); footer.onClick() }} className="sticky bottom-0 mt-1 flex w-full items-center gap-2.5 rounded-md border-t border-line-2 bg-white px-2.5 py-2.5 text-left text-[0.875rem] font-semibold text-brand-700 hover:bg-brand-50" data-select-footer>

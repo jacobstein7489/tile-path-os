@@ -1,7 +1,7 @@
 /* The v8 flows: estimates → projects, the installer PO loop, materials from the estimate,
  * tile selection, recurring tasks and the daily crew report. Every step logs itself with a link to its record. */
 import { SURFACES, SCOPE_NAME, floorName } from '@/tileos/data/areas'
-import { useStore, addHist, newTask, closeTasks, NOW, meOf, repeatTask, clockNow, toTrash, type Store } from '@/tileos/store'
+import { useStore, addHist, newTask, closeTasks, NOW, meOf, repeatTask, clockNow, toTrash, LOAD_HEALS, type Store } from '@/tileos/store'
 import type { PersonKey, Role, Job } from '@/tileos/data/model'
 import { fmtMoney, PEOPLE, PRICING_STAGES } from '@/tileos/data/model'
 import type { Room } from '@/tileos/data/jobs'
@@ -167,7 +167,31 @@ export function detailInto(r: Room, key: string) {
   })
 }
 const SURF_KEY = (label?: string) => SURFACES.find((x) => x.label.toLowerCase() === (label || '').toLowerCase())?.key
-export function roomsFromEstimate(e: Estimate, items: { id: string; surface?: string; type?: string }[]): Room[] {
+/** (Dec 24, Jacob: "12 Blinky… why isn't the regular floor and walls there? I didn't see it in the scope of work
+ *  whatsoever") a line that doesn't say which surface it tiles (an estimate brought in from QuickBooks: "Lg Floor Tile
+ *  Install", "Wall Tile Install", "Shower Floor") — its surface from its item's name. Never a floor or a wall dropped */
+export function surfaceFromItemName(name?: string): string | undefined {
+  const n = (name || '').toLowerCase()
+  if (!n) return undefined
+  if (/underlay|mud|self.?lev|waterproof|membrane|strata|ditra|skim|metal|saddle|drain|demo|cover|mobiliz|ship|design|fee|deposit|discount|repair|upcharge/.test(n)) return undefined
+  if (/shower ?floor|shower pan/.test(n)) return 'Shower floor'
+  if (/backsplash|splash/.test(n)) return 'Backsplash'
+  if (/\bbase\b/.test(n)) return 'Base'
+  if (/ceiling/.test(n)) return 'Ceiling'
+  if (/niche/.test(n)) return 'Niche'
+  if (/bench/.test(n)) return 'Bench'
+  if (/knee ?wall/.test(n)) return 'Knee wall'
+  if (/tub apron/.test(n)) return 'Tub apron'
+  if (/riser/.test(n)) return 'Risers'
+  if (/\bsteps?\b|stair/.test(n)) return 'Steps'
+  if (/border/.test(n)) return 'Border'
+  if (/window/.test(n)) return 'Window'
+  if (/floor/.test(n)) return 'Floor'
+  if (/wall|\btub\b/.test(n)) return 'Walls'
+  if (/tile/.test(n)) return 'Tile'
+  return undefined
+}
+export function roomsFromEstimate(e: Estimate, items: { id: string; name?: string; surface?: string; type?: string }[]): Room[] {
   const rooms: Room[] = []
   const later: { area: string; key: string }[] = []
   /* each room on the floor it's on in the estimate, with the note next to it on the paper */
@@ -176,7 +200,8 @@ export function roomsFromEstimate(e: Estimate, items: { id: string; surface?: st
     const it = items.find((i) => i.id === l.itemId)
     const key = SURF_KEY(l.surface)
     if (key && NOT_TILE[key]) { later.push({ area: l.area, key }); return }
-    const named = l.surface && it?.type === 'labor' && it.id !== 'i-wp' && it.id !== 'i-prep' && it.id !== 'i-edge' ? l.surface : it?.surface
+    const named = l.surface && it?.type === 'labor' && it.id !== 'i-wp' && it.id !== 'i-prep' && it.id !== 'i-edge' ? l.surface
+      : it?.surface || (it && it.type !== 'material' ? surfaceFromItemName(it.name) : !it ? surfaceFromItemName(l.desc) : undefined)
     /* the same names as a scope built by hand: Floor, Walls, Niche — not "Floor tile", "Tile niche" */
     const surface = named && key && SCOPE_NAME[key] && named === l.surface ? SCOPE_NAME[key] : named
     if (!surface) return
@@ -193,6 +218,28 @@ export function roomsFromEstimate(e: Estimate, items: { id: string; surface?: st
   later.forEach(({ area, key }) => { const r = rooms.find((x) => x.name === area); if (r) detailInto(r, key) })
   return rooms
 }
+/** (Dec 24) a project whose approved estimate had floors and walls its scope never got (lines with no surface label,
+ *  brought in from QuickBooks): they're added — once a project, so one taken off on purpose stays off */
+function addDroppedSurfaces(s: any) {
+  if (!s.rules) return
+  const done: string[] = (s.rules.surfacesBack ||= [])
+  ;(s.estimates || []).forEach((e: Estimate) => {
+    if (e.status !== 'approved' || done.includes(e.jobId) || !s.jobs?.[e.jobId]) return
+    done.push(e.jobId)
+    const r = e.revs.find((x) => x.status === 'approved') || curRev(e)
+    if (!r) return
+    const want = roomsFromEstimate({ ...e, revs: [r] }, s.items || [])
+    const have: Room[] = (s.rooms[e.jobId] ||= [])
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+    want.forEach((w) => {
+      const room = have.find((x) => same(x.name, w.name))
+      if (!room) { if (have.length === 0) have.push(w); return }
+      w.surfaces.forEach((x) => { if (!room.surfaces.some((y) => same(y.name, x.name))) room.surfaces.push(x) })
+    })
+  })
+}
+LOAD_HEALS.push(addDroppedSurfaces)
+
 /** called from the award: the estimate is approved and its scope carries over */
 export function approveEstimateInAward(s: any, jobId: string, revN?: number) {
   const e: Estimate | undefined = s.estimates.find((x: Estimate) => x.jobId === jobId)

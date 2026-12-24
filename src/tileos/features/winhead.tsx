@@ -339,20 +339,21 @@ const AsChip = React.createContext<false | true | 'prop'>(false)
 const factTone = (tone?: WinTone) => (tone === 'late' ? 'text-bad-600' : tone === 'ok' ? 'text-[#2c8a5b]' : 'text-ink')
 /** the facts' name column: the same width on every line, a phone a little narrower */
 const PROP_NAME = 'w-[8.5rem] shrink-0 text-[0.9375rem] font-normal text-muted max-sm:w-[7.25rem] sm:w-[7.5rem] sm:text-[0.875rem]'
-const PROP_LINE = 'relative flex min-h-[3.5rem] w-full items-center gap-3 px-4 py-2 text-left leading-snug sm:min-h-9 sm:py-0.5'
+const PROP_LINE = 'relative flex min-h-13 w-full items-center gap-3 rounded-[0.625rem] px-2 py-1.5 text-left leading-snug sm:min-h-10 sm:py-1'
 const chipTone = (tone?: WinTone) => (tone === 'late' ? 'font-medium text-bad-600' : tone === 'warn' ? 'text-warn-700' : 'text-ink-2')
 /** one line of the white list: its name, what it is on the right in gray — tapped, it opens (its arrow) */
 export const WinRow = React.forwardRef<HTMLButtonElement, RowProps>(function WinRow({ k, icon: _icon, color: _color, label, value, tone, tap, className, ...rest }, ref) {
   const chip = React.useContext(AsChip)
-  if (chip === 'prop') {
+  /* (Dec 24, Jacob: "make sure everything is perfectly symmetrical… consistent") a window's own lines (a meeting's who,
+     with, when, where; a PO's) look the same as a to-do's: its name on the left, what it is beside it */
+  if (chip === 'prop' || !chip) {
     const pbody = (
       <>
         <span className={PROP_NAME} data-win-label={k}>{label}</span>
         <span className={cn('flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-[1rem] font-medium sm:text-[0.9375rem]', factTone(tone))} data-win-value={k}>{value}</span>
-        {tap && <ChevronRight className="h-[1.125rem] w-[1.125rem] shrink-0 text-faint" aria-hidden />}
       </>
     )
-    if (tap) return <button ref={ref} type="button" className={cn(PROP_LINE, 'transition-colors hover:bg-black/[.025] focus-visible:bg-black/[.035] focus-visible:outline-none active:bg-black/[.04]', className)} data-win-line={k} {...rest}>{pbody}</button>
+    if (tap) return <button ref={ref} type="button" className={cn(PROP_LINE, 'transition-colors hover:bg-black/[.035] focus-visible:bg-black/[.045] focus-visible:outline-none active:bg-black/[.05]', className)} data-win-line={k} {...rest}>{pbody}</button>
     const { title: ptitle, ...pattrs } = rest as Record<string, unknown>
     return <div className={cn(PROP_LINE, className)} data-win-line={k} title={ptitle as string | undefined} {...Object.fromEntries(Object.entries(pattrs).filter(([a]) => a.startsWith('data-') || a.startsWith('aria-')))}>{pbody}</div>
   }
@@ -408,7 +409,8 @@ export function WinTiles({ children, className }: { children: React.ReactNode; c
   if (!React.Children.toArray(children).length) return null
   /* (Dec 21, 22:33, Jacob: "look at the buttons. One is like 3 buttons across, one is like 1, 2, and then underneath
      it") one row on every window, each button as wide as the next — one, two or three, the main one first */
-  return <div className={cn('grid auto-cols-fr grid-flow-col gap-2 pt-5 empty:hidden sm:pt-4', WIN_SIDE, className)} data-win-actions>{children}</div>
+  /* (Dec 24) a computer: as wide as the widest of them, side by side on the left — not one slab across the window */
+  return <div className={cn('grid auto-cols-fr grid-flow-col gap-2 pt-5 empty:hidden sm:w-fit sm:auto-cols-[minmax(8.5rem,1fr)] sm:pt-4', WIN_SIDE, className)} data-win-actions>{children}</div>
 }
 /** (Dec 1) buttons made the old way (a step's work, a window's bottom bar) drawn as the tiles: each as wide as the next,
  *  its icon over its word, the main one (blue) first; a few words that go with them on a line of their own, under them */
@@ -671,7 +673,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   return (
     <div className="relative isolate" data-win-head {...attrs}>
       {bar && (
-        <div className={cn('sticky top-0 z-20 flex items-center gap-2 px-[1.375rem] pb-2 pt-3.5 max-sm:px-4 max-sm:pt-[max(1rem,env(safe-area-inset-top,0px))]', strip ? 'bg-wash' : 'bg-white')} data-win-bar>
+        <div className={cn('sticky top-0 z-20 flex items-center gap-2 bg-white px-[1.375rem] pb-2 pt-3.5 max-sm:px-4 max-sm:pt-[max(1rem,env(safe-area-inset-top,0px))]')} data-win-bar>
           {backBtn}
           <span className="ml-auto flex items-center gap-2">
             {topActions}
@@ -684,7 +686,9 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         /* (Dec 23, v20, Jacob: "where it opens up the details… there's no redesign there") its project on top, on a soft
            band of its own — the head of the window, like a project's on Projects: its picture, its name, how far,
            Directions (and ··· and ✕ beside it, docked). The thing to do under it, on the window's paper */
-        <div className={cn('border-b border-line-2 bg-wash px-[1.375rem] pb-4 max-sm:px-4', bar ? 'pt-1.5' : 'pt-4')} data-win-strip-band>
+        /* (Dec 24, Jacob: "the detail sidebar… not nice, not modern, not clean… redo it completely") a slim white top: the
+           project's name and where it stands on the left, its round buttons on the right, a hairline under it */
+        <div className={cn('border-b border-line-2 bg-white px-[1.375rem] pb-3 max-sm:px-4', bar ? 'pt-1' : 'pt-3')} data-win-strip-band>
           <div className="flex items-center gap-2.5" data-win-band-row>
             <div className="min-w-0 flex-1">{strip}</div>
             {!bar && topActions}
@@ -724,8 +728,8 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         {/* what's wrong: one quiet red line under its name — not a red box */}
         {/* (Dec 9, 19:01) with the AI's line under it, that one says it — not two lines */}
         {problem && !first?.next && (
-          <p className="mt-2.5 flex items-start gap-1.5 text-[0.9375rem] font-medium leading-snug text-bad-600 sm:mt-2" data-win-problem>
-            <CircleAlert className="mt-[0.1875rem] h-4 w-4 shrink-0" />
+          <p className="mt-2.5 flex items-start gap-1.5 text-[0.9375rem] leading-snug text-ink-2 sm:mt-2" data-win-problem>
+            <CircleAlert className="mt-[0.1875rem] h-4 w-4 shrink-0 text-bad-600" />
             <span className="min-w-0">{problem}</span>
           </p>
         )}
@@ -744,10 +748,10 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         : win?.foot ? <div className={cn(TILE_KIDS, WIN_SIDE, 'pt-5 sm:pt-3.5')} data-win-actions data-modal-footer>{win.foot}</div> : null}
       {/* who, when, where it stands, watching, urgent: one soft list, the names on the left */}
       {/* (Dec 21, 19:42) a clean list, the same on a phone and a computer: a hairline between the lines, no gray block */}
-      {facts.length > 0 && <AsChip.Provider value="prop"><div className={cn(WIN_SIDE, "mt-5 border-y border-line-2 [&>*+*]:relative [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:left-0 [&>*+*]:before:right-0 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-line-2 [&>*+*]:before:content-[''] [&>*]:px-0.5 [&_[data-avatar]]:!h-7 [&_[data-avatar]]:!w-7 sm:[&_[data-avatar]]:!h-6 sm:[&_[data-avatar]]:!w-6")} data-win-facts data-win-who data-win-props>{facts}</div></AsChip.Provider>}
+      {facts.length > 0 && <AsChip.Provider value="prop"><div className="mx-2 mt-4 flex flex-col sm:mx-[0.875rem] sm:mt-3 [&_[data-avatar]]:!h-7 [&_[data-avatar]]:!w-7 sm:[&_[data-avatar]]:!h-6 sm:[&_[data-avatar]]:!w-6" data-win-facts data-win-who data-win-props>{facts}</div></AsChip.Provider>}
       {/* lines of its own (a PO, a bill): each with its name on the left */}
-      {lines && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-5 sm:mt-3.5')} data-win-lines>{lines}</div>}
-      {list.length > 0 && <div className={cn(WIN_CARD, WIN_SIDE, 'mt-5 sm:mt-3.5')} data-win-own-lines>{list}</div>}
+      {lines && <div className="mx-2 mt-4 flex flex-col sm:mx-[0.875rem] sm:mt-3 [&_[data-avatar]]:!h-7 [&_[data-avatar]]:!w-7 sm:[&_[data-avatar]]:!h-6 sm:[&_[data-avatar]]:!w-6" data-win-lines>{lines}</div>}
+      {list.length > 0 && <div className="mx-2 mt-4 flex flex-col sm:mx-[0.875rem] sm:mt-3 [&_[data-avatar]]:!h-7 [&_[data-avatar]]:!w-7 sm:[&_[data-avatar]]:!h-6 sm:[&_[data-avatar]]:!w-6" data-win-own-lines>{list}</div>}
       {after && <div className={WIN_SIDE}>{after}</div>}
       {created && <p className={cn(WIN_SIDE, 'mt-3 px-0.5 text-[0.8125rem] leading-snug text-muted')} data-win-created>{created}</p>}
     </div>

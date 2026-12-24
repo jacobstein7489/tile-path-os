@@ -28,6 +28,7 @@ import { showFile } from '@/tileos/lib/files'
 import type { PunchItem } from '@/tileos/data/work'
 import type { FileRec } from '@/tileos/data/jobs'
 import { lineWords } from '../shortnames'
+import { FitLine } from '@/tileos/components/ui/fit'
 
 export type LeftRow = {
   key: string
@@ -318,7 +319,7 @@ export function LeftLine({ r, on, onPick, tight }: { r: LeftRow; /** (Dec 8) und
       className={cn(LINE, tight && '!px-4', on && '!bg-brand-50 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-[3px] before:bg-brand-600')} data-left-row={r.key} data-left-on={on ? '' : undefined} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
       {/* (Dec 18) one line, the same as Today's: a long one, its first sentence — what doesn't fit is left off at a
           whole word (its window has all of it) */}
-      <span className={cn('max-h-[1.3125rem] min-w-0 overflow-hidden break-words text-[0.9375rem] leading-[1.3125rem]', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{lineWords(r.what)}</span>
+      <FitLine text={lineWords(r.what)} className={cn('text-[0.9375rem] leading-[1.3125rem]', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})} />
       <span className="flex shrink-0 items-center justify-end gap-1.5" data-left-when-cell>
         {/* (Dec 24, Jacob: "all these dots… no one knows what… means") a problem says so, in a word */}
         {problem && !r.late && <span className="whitespace-nowrap text-[0.8125rem] font-medium text-bad-700" data-left-problem>Problem</span>}

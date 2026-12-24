@@ -487,6 +487,8 @@ function addSaddles(s: Data) {
   s.items = [...s.items, ...SADDLES.filter((x) => !s.items.some((i) => i.id === x.id))]
   if (s.rules) s.rules.saddlesIn = true
 }
+/** fixes the data gets once it's in, registered by the parts that know how (so the store needs no import of them) */
+export const LOAD_HEALS: ((s: Data) => void)[] = []
 /** (Dec 24, Jacob: "switch it to 17 square feet per sheet. Because it's not 18, it's due to waste") the lath's number,
  *  once: 18 (the old standard) becomes 17. A number the company set itself stays */
 function lathAt17(s: Data) {
@@ -693,6 +695,7 @@ export const useStore = create<Store>()(
         retireMats(s)
         addSaddles(s)
         lathAt17(s)
+        LOAD_HEALS.forEach((f) => { try { f(s) } catch { /* a fix that can't run leaves the data as it was */ } })
         syncPct(s)
         starsToUrgent(s)
         sameTodos(s)

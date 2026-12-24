@@ -30,6 +30,7 @@ import { AddressInput } from '@/tileos/components/ui/address'
 import { placeFrom, streetName, type Pin } from '@/lib/mappin'
 import { fixPin } from './pin'
 import { GlanceSide } from './projglance'
+import { FitLine } from '@/tileos/components/ui/fit'
 import { touchedList } from '@/tileos/lib/dock'
 
 const PRICING: Stage[] = ['request', 'estimating', 'proposal', 'followup']
@@ -405,10 +406,11 @@ function ProjectRow({ j, x, on, onTap }: { j: Job; x: Info; on?: boolean; onTap:
     >
       {/* a computer: one line, each thing in its place */}
       <div className="flex min-w-0 items-baseline gap-2 max-md:hidden">
-        <span className="min-w-0 break-words text-[0.9375rem] font-medium leading-5 text-ink" data-project-name>{j.name}</span>
+        <FitLine text={j.name} className="shrink text-[0.9375rem] font-medium leading-5 text-ink" data-project-name />
         {j.kind === 'repair' && <span className="shrink-0 text-[0.8125rem] text-muted">Repair</span>}
       </div>
-      <span className={cn('min-w-0 break-words text-[0.875rem] leading-5 max-md:hidden', now.tone === 'quiet' ? 'text-muted' : 'text-ink-2')} data-now data-stand={now.text}>{now.text}</span>
+      {/* (Dec 24, Jacob: "nothing should be in two lines") one line each, whole words */}
+      <FitLine text={now.text} className={cn('text-[0.875rem] leading-5 max-md:hidden', now.tone === 'quiet' ? 'text-muted' : 'text-ink-2')} data-now data-stand={now.text} />
       <span className="flex min-w-0 max-md:hidden">{flag}</span>
       <span className="flex justify-center max-md:hidden" data-stand-crew={who || ''}>{who && <Avatar who={who} size={24} />}</span>
       {w.text ? date('text-right text-[0.875rem] max-md:hidden', w.text) : <span className="text-right max-md:hidden" data-when />}

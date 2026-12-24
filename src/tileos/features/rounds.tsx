@@ -25,6 +25,7 @@ import { mapsWhere } from '@/lib/mappin'
 import { fixPin, directionsTo, jobPlaceWords } from './pin'
 import { catOf } from './cats'
 import { showPop } from '@/tileos/lib/pop'
+import { FitLine } from '@/tileos/components/ui/fit'
 
 const S = () => useStore.getState()
 export const roundsOn = (s: Pick<Store, 'rules'>) => !(s.rules.autoOff || []).includes('rounds')
@@ -183,7 +184,7 @@ const OTHER_GROUPS: { label: string; stages: string[] }[] = [
   { label: 'Touch-ups', stages: ['punch'] },
   { label: 'Getting ready', stages: ['awarded', 'setup', 'verification', 'ready', 'scheduled'] },
 ]
-function OtherJobs({ on, add }: { on: Job[]; add: (ids: string[]) => void }) {
+export function OtherJobs({ on, add }: { on: Job[]; add: (ids: string[]) => void }) {
   const s = useStore()
   const groups = OTHER_GROUPS.map((g) => ({ ...g, jobs: Object.values(s.jobs).filter((j) => g.stages.includes(j.stage) && !on.some((x) => x.id === j.id) && !(j as { closed?: boolean }).closed).sort((a, b) => a.name.localeCompare(b.name)) })).filter((g) => g.jobs.length)
   if (!groups.length) return null
@@ -199,8 +200,8 @@ function OtherJobs({ on, add }: { on: Job[]; add: (ids: string[]) => void }) {
           {g.jobs.map((j) => (
             <button key={j.id} type="button" onClick={() => add([j.id])} className="row-hover relative flex min-h-[3.25rem] w-full items-center gap-3 border-t border-line-2 px-6 py-2 text-left max-sm:px-4" data-rounds-other={j.id}>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[0.9375rem] font-medium text-ink">{j.name}</span>
-                {jobPlaceWords(j) && <span className="block truncate text-[0.8125rem] text-muted">{jobPlaceWords(j)}</span>}
+                <FitLine text={j.name} className="text-[0.9375rem] font-medium text-ink" />
+                {jobPlaceWords(j) && <FitLine text={jobPlaceWords(j)} className="text-[0.8125rem] text-muted" />}
               </span>
               <span className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-wash px-3 text-[0.84375rem] font-semibold text-ink-2" aria-hidden><Plus className="h-4 w-4" />Add</span>
             </button>

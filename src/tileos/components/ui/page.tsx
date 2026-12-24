@@ -111,9 +111,9 @@ export function SplitPage({ title, sub, headEnd, top, toolbar, children, dock, e
       {/* (Dec 23, Jacob: "the sidebar pops up on top of the top bar, like Today, Later") the page's name and its boxes
           across the whole width, as on Projects; under them the list and what's open beside it, their tops in one line */}
       <div className={cn('flex shrink-0 flex-col gap-3', !two && 'max-w-[78rem]')} data-split-head>
-        <header className="flex items-end gap-6 pb-1">
+        <header className="flex items-start gap-6 pb-1">
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-[2rem] font-bold leading-[1.06] tracking-[-0.025em] text-ink" data-page-title>{title}</h1>
+            <h1 className="font-display text-[2rem] font-bold leading-10 tracking-[-0.025em] text-ink" data-page-title>{title}</h1>
             {sub && <div className="mt-1.5 text-[0.9375rem] leading-snug text-muted">{sub}</div>}
           </div>
           {headEnd && <div className="shrink-0 self-center" data-page-head-end>{headEnd}</div>}
@@ -237,9 +237,9 @@ export function Page({
         <div ref={headRef} className="bg-canvas max-md:contents lg:sticky lg:top-[var(--app-top,0px)] lg:z-[16]" data-page-head>
           {/* on a phone the bar on top already says which page this is — so no title here, only the line under it
               (when there is one: Today's "1 overdue" opens what's late) and the page's button */}
-          <header className={cn('flex min-h-[3.75rem] items-end justify-between gap-6 pb-4 pt-6 max-lg:min-h-0 max-lg:pt-4 max-md:flex-col max-md:items-start max-md:gap-2.5 max-sm:pb-3 max-sm:pt-3', !actions && !sub && !phoneTitle && 'max-sm:hidden', PAGE_PX)}>
+          <header className={cn('flex min-h-[3.75rem] items-start justify-between gap-6 pb-4 pt-6 max-lg:min-h-0 max-lg:pt-4 max-md:flex-col max-md:items-start max-md:gap-2.5 max-sm:pb-3 max-sm:pt-3', !actions && !sub && !phoneTitle && 'max-sm:hidden', PAGE_PX)}>
             <div className={cn('min-w-0', !sub && !phoneTitle && 'max-sm:hidden')}>
-              <h1 className={cn('font-display text-[2rem] font-bold leading-[1.06] tracking-[-0.025em] text-ink', phoneTitle ? 'max-sm:text-[1.5rem]' : 'max-sm:hidden')} data-page-title>{title}</h1>
+              <h1 className={cn('font-display text-[2rem] font-bold leading-10 tracking-[-0.025em] text-ink', phoneTitle ? 'max-sm:text-[1.5rem] max-sm:leading-8' : 'max-sm:hidden')} data-page-title>{title}</h1>
               {sub && <div className="mt-1 max-w-[51.25rem] text-[0.84375rem] leading-snug text-muted max-sm:mt-0">{sub}</div>}
             </div>
             {actions && <div className="flex shrink-0 flex-wrap items-center gap-2.5 max-md:w-full">{actions}</div>}

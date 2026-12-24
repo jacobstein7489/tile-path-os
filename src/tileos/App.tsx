@@ -81,6 +81,7 @@ import { WhoWhatModal } from '@/tileos/features/whowhat'
 import { LateModal, LateWatcher } from '@/tileos/features/late'
 import { CheckInModal, TeamReportPage, ReportModal, reportOn } from '@/tileos/features/teamreport'
 import { EditProjectModal } from '@/tileos/features/job/plan'
+import { DuplicateModal } from '@/tileos/features/job/duplicate'
 import { StepModal } from '@/tileos/features/stepwin'
 import { BilledBeforeModal } from '@/tileos/features/job/money-tab'
 import { GamePlanPage, ReadyToBookModal } from '@/tileos/features/gameplan'
@@ -289,6 +290,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'jobpick': return <JobPickModal level={level} />
     case 'nobodylist': return <NobodyModal level={level} />
     case 'editproject': return <EditProjectModal id={m.id} level={level} />
+    case 'dupproject': return <DuplicateModal id={m.id} level={level} />
     case 'addperson': return <AddPersonModal level={level} />
     /* (Dec 22) Leads: one lead, a new one, bringing them in, the week's goal */
     case 'lead': return <LeadModal id={m.id} level={level} />

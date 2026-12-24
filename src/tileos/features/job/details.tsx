@@ -674,14 +674,14 @@ function Contact({ initials, who, name, role, r, sub, onName, onMessage, tone, n
 }
 const MORE_BTN = 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-faint transition hover:bg-wash hover:text-ink'
 /** the designer on this job, picked right on its line: from Designers, none, or a new one typed in */
-function DesignerPick({ job, trigger }: { job: Job; trigger: React.ReactNode }) {
+export function DesignerPick({ job, trigger }: { job: Job; trigger: React.ReactNode }) {
   const s = useStore()
   const cur = designerOf(s.designers, job)
   return (
     <SearchSelect label="Designer" value={cur?.id || ''} trigger={trigger} width={340} search emptyLabel="No designer"
       options={s.designers.map((d) => ({ key: d.id, label: d.name, hint: d.contact && d.contact !== d.name ? d.contact : undefined }))}
       onChange={(id) => setJobDesigner(job.id, id || NO_DESIGNER)}
-      onCreate={(t) => t.trim() && setJobDesigner(job.id, addDesignerNamed(t))} createLabel={(t) => `Add “${t}” as a new designer`} />
+      onCreate={(t) => t.trim() && setJobDesigner(job.id, addDesignerNamed(t))} createLabel={(t) => `Add “${t}” as a new designer`} addLabel="Add a new designer" />
   )
 }
 /** the installer's PO, under his name — where it is, what it comes to against our estimate (for whoever sees money),

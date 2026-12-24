@@ -445,7 +445,7 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
           value={d.clientId}
           options={clients.map((c) => ({ key: c.id, label: c.name, hint: c.kind }))}
           onChange={(id) => set({ clientId: id })}
-          onCreate={(t) => { const id = clientNamed(t); if (id) set({ clientId: id }) }}
+          onCreate={(t) => { const id = clientNamed(t); if (id) set({ clientId: id }) }} addLabel="Add a new client"
           createLabel={(t) => `Add “${t}” as a new client`}
           placeholder="Pick the client"
           icon={<Building2 />}

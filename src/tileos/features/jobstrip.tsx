@@ -52,11 +52,12 @@ export function JobStrip({ job, onOpen }: { job: Job; onOpen: () => void }) {
     /* (Dec 23, v20) no box around it: its picture as on Projects (the newest photo, else its initials), its name, where
        it stands and how far — the window's head. A narrow window (docked beside Today): Directions is its arrow alone */
     <div className="@container flex min-w-0 items-center gap-3" data-job-strip={job.id}>
+      {/* (Dec 24, Jacob: "not modern, not clean") its name and where it stands, in words — no picture, no box */}
       <button type="button" onClick={onOpen} className="group flex min-w-0 flex-1 items-center gap-3 rounded-[0.875rem] text-left" aria-label={`${job.name}. Open the project`} data-win-place data-win-project>
-        <span className="contents" data-job-strip-photo={photo ? '1' : '0'}><ProjectTile job={job} size={46} className="bg-pure shadow-[0_1px_2px_rgba(31,28,22,.06),inset_0_0_0_1px_rgba(31,28,22,.06)]" /></span>
+        <span className="hidden" data-job-strip-photo={photo ? '1' : '0'} />
         <span className="min-w-0 flex-1 leading-snug">
-          <span className="block break-words text-[1.0625rem] font-semibold tracking-[-0.01em] text-ink decoration-[1.5px] underline-offset-[0.1875rem] group-hover:underline sm:text-[1rem]" data-job-strip-name>{job.name}</span>
-          <span className="mt-1 flex min-w-0 items-center gap-2 text-[0.8125rem] text-muted">
+          <span className="block break-words text-[1rem] font-semibold tracking-[-0.01em] text-ink decoration-[1.5px] underline-offset-[0.1875rem] group-hover:underline" data-job-strip-name>{job.name}</span>
+          <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[0.8125rem] text-muted">
             <span className={cn('shrink-0 whitespace-nowrap', job.hold && 'font-medium text-bad-600')} data-job-strip-stand>{standWords(job)}</span>
             {going && !job.hold && (
               <>
@@ -69,7 +70,7 @@ export function JobStrip({ job, onOpen }: { job: Job; onOpen: () => void }) {
       </button>
       {href && (
         <a href={href} target={/^https?:/.test(href) ? '_blank' : undefined} rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-pure px-3.5 text-[0.875rem] font-semibold text-ink @max-sm:w-10 @max-sm:justify-center @max-sm:px-0 max-sm:h-11 max-sm:w-11 max-sm:justify-center max-sm:px-0 shadow-[0_1px_2px_rgba(31,28,22,.08),0_0_0_1px_rgba(31,28,22,.07)] transition hover:shadow-[0_2px_6px_rgba(31,28,22,.12),0_0_0_1px_rgba(31,28,22,.08)] [&_svg]:h-4 [&_svg]:w-4"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-wash px-3.5 text-[0.875rem] font-semibold text-ink-2 transition hover:bg-wash-2 hover:text-ink active:bg-wash-3 @max-sm:w-9 @max-sm:justify-center @max-sm:px-0 max-sm:h-11 max-sm:w-11 max-sm:justify-center max-sm:px-0 [&_svg]:h-4 [&_svg]:w-4"
           aria-label="Directions" title="Directions" data-win-directions data-win-band-act><Navigation /><span className="max-sm:hidden @max-sm:hidden">Directions</span></a>
       )}
     </div>

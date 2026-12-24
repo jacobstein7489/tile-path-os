@@ -621,14 +621,14 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
         <Field label="Designer">
           <div data-edit-designer={designer || 'none'}>
             <SearchSelect label="Designer" value={designer} onChange={setDesigner} options={designers} emptyLabel="No designer" placeholder="Pick the designer" icon={<Palette />} width={380} search
-              onCreate={(t) => t.trim() && setDesigner('new:' + t.trim())} createLabel={(t) => `Add “${t}” as a new designer`} />
+              onCreate={(t) => t.trim() && setDesigner('new:' + t.trim())} createLabel={(t) => `Add “${t}” as a new designer`} addLabel="Add a new designer" />
           </div>
         </Field>
         {/* the tile store: where the tile comes from */}
         <Field label="Tile store">
           <div data-edit-store={store || 'none'}>
             <SearchSelect label="Tile store" value={store} onChange={setStore} options={stores.map((v) => ({ key: v, label: v }))} placeholder="Pick the store" icon={<Truck />} width={380} search
-              searchPlaceholder="Type a store · e.g. Infinity Tile" onCreate={(t) => t.trim() && setStore(t.trim())} createLabel={(t) => `Use “${t}”`} />
+              searchPlaceholder="Type a store · e.g. Infinity Tile" onCreate={(t) => t.trim() && setStore(t.trim())} createLabel={(t) => `Use “${t}”`} addLabel="Add a new tile store" />
           </div>
         </Field>
         <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">

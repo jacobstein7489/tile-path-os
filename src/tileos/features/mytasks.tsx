@@ -16,7 +16,7 @@ import { PRICING_STAGES, PEOPLE, CREWS, fmtMoney, loginOf, crewWords, crewInfo, 
 import { Safe } from '@/tileos/components/ui/safe'
 import { TODAY_LABEL } from '@/tileos/data/jobs'
 import { REPEAT_LABEL, type Task, type TaskType } from '@/tileos/data/work'
-import { runTaskAction, setPunchOwner, checkAllPunch } from './flows'
+import { runTaskAction, setPunchOwner, checkAllPunch, setPunch, addPunch } from './flows'
 import { sendCrewReport, NO_CREW_WHY, goingOn, holdWhyKey } from './flows2'
 import { ActivityRow } from './activity'
 import { agendaFor, eventWhen } from './agenda'
@@ -26,6 +26,7 @@ import { payOpen, PAY_WEEKS } from './pay'
 import { billsToMake, billTotal, billingOn, LAST_WEEK } from './progressbill'
 import { LinkedPO, poOfTask } from './linkedpo'
 import { lineWords as oneLineWords, handMade, fitLine } from './shortnames'
+import { FitLine } from '@/tileos/components/ui/fit'
 import { POFollowUp, canEmailFollow } from './pofollow'
 import { followersOf, toggleFollow, toggleAlso, setEveryone, setGoOver, removeTask, editTask, canEditTask, canRemoveTask, setTaskTime, clearTaskWhen, putBack, editTaskNote, deleteTaskNote } from './taskshare'
 import { Notes, eventWords } from './notes'
@@ -57,7 +58,7 @@ import { mapsTo } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
 import { directionsTo } from './pin'
 import { JobStrip, AlsoHere } from './jobstrip'
-import { roundsToday, roundsOn, roundsSkipped, skipRounds, roundJobs, wentToday, skippedToday, usePicks } from './rounds'
+import { roundsToday, roundsOn, roundsSkipped, skipRounds, roundJobs, wentToday, skippedToday, usePicks, OtherJobs } from './rounds'
 import { calledToday, useCalled } from './daycalls'
 import { sellsTile } from '@/tileos/data/directory'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
@@ -646,18 +647,24 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
         data-todo
         data-todo-id={rowId}
         data-one-row
-        className={cn('group/row relative grid min-h-[3.5rem] grid-cols-[5.75rem_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-2 transition-colors focus-visible:outline-none sm:min-h-[3.25rem] sm:grid-cols-[9rem_minmax(0,40rem)_7.25rem] sm:justify-start sm:gap-x-4 sm:px-4', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid min-h-[3.5rem] grid-cols-[5.75rem_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-2 transition-colors focus-visible:outline-none sm:min-h-[3.25rem] sm:grid-cols-[10.5rem_minmax(0,40rem)_7.25rem] sm:justify-start sm:gap-x-4 sm:px-4', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-3 right-0 top-0 h-px bg-line-2 sm:left-4" aria-hidden data-row-sep />
-        <span className={cn('min-w-0 break-words text-[0.9375rem] leading-tight', whereText === 'General' && !ownWhere ? 'text-muted' : 'text-ink-2')} data-row-where-words {...(whereText === 'General' && !ownWhere ? { 'data-where-general': '' } : !ownWhere && aboutWho ? { 'data-where-who': '' } : {})}>{whereText}</span>
+        <FitLine text={String(whereText || '')} className={cn('text-[0.9375rem] leading-tight', whereText === 'General' && !ownWhere ? 'text-muted' : 'text-ink-2')} data-row-where-words {...(whereText === 'General' && !ownWhere ? { 'data-where-general': '' } : !ownWhere && aboutWho ? { 'data-where-who': '' } : {})} />
         <div className={cn('relative min-w-0', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
           {/* one line: its words, whole — what doesn't fit goes to a second line nobody sees */}
-          <div className={cn('flex h-[1.35rem] flex-wrap items-baseline gap-x-2 overflow-hidden text-[0.9375rem] leading-[1.35rem]', done ? 'text-muted' : 'text-ink')} data-row-line data-row-sub>
-            {/* a problem: its words in red (red is only for what's wrong or late) */}
-            <span className={cn('min-w-0', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold', red && 'text-bad-600')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>
+          {/* (Dec 24, Jacob: "nothing should be in two lines… not even based on how long the actual word is") one line:
+              the words that fit its real width, whole words, never ending on "for the" */}
+          <div className={cn('flex h-[1.35rem] items-center gap-x-2 overflow-hidden text-[0.9375rem] leading-[1.35rem]', done ? 'text-muted' : 'text-ink')} data-row-line data-row-sub>
+            {/* (Dec 24, Jacob: "all these red lines, I don't like. It's too much for the eye") a problem: a small red word
+                before it — its words stay ink */}
+            {red && !done && <span className="shrink-0 self-center text-[0.75rem] font-semibold text-bad-700" aria-hidden data-row-problem-tag>Problem</span>}
+            {typeof title === 'string'
+              ? <FitLine text={title} className={cn('shrink', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})} />
+              : <span className={cn('min-w-0', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>}
             {face && <span className="inline-flex shrink-0 items-center self-center" title={others.length ? PEOPLE[others[0]]?.name : ot.name} data-row-who data-row-doer={others[0] || ''} data-row-turn-name={others.length ? undefined : ot.name}>{face}</span>}
             {red && !done && <span className="sr-only" data-row-problem>Problem</span>}
           </div>
@@ -781,9 +788,10 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
             end of the same line (tap the circles to add or take someone off), so the line stays one line */}
         <div className="flex min-w-0 items-center gap-3">
           {/* (Dec 18) one line: a long one, its first sentence — what doesn't fit is left off at a whole word */}
-          <div className={cn('max-h-[1.375rem] min-w-0 flex-1 overflow-hidden break-words text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-ink-2' : 'text-ink', bold && !done && 'font-semibold', red && !done && 'text-bad-600')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
-            {typeof title === 'string' ? oneLineWords(title) : title}
-          </div>
+          {red && !done && <span className="shrink-0 text-[0.75rem] font-semibold text-bad-700" aria-hidden data-row-problem-tag>Problem</span>}
+          {typeof title === 'string'
+            ? <FitLine as="div" text={oneLineWords(title)} className={cn('flex-1 text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-ink-2' : 'text-ink', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})} />
+            : <div className={cn('max-h-[1.375rem] min-w-0 flex-1 overflow-hidden break-words text-[0.9375rem] leading-[1.375rem] max-sm:text-[1rem]', done ? 'text-ink-2' : 'text-ink', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</div>}
           {/* (who's watching: in its window — not on the line) */}
         </div>
         {/* (Nov 27) its project, when the list isn't grouped by it: small and gray under its words, in line with them —
@@ -5317,6 +5325,33 @@ export function CrewWatcher() {
  * First thing every work day it pops up on the site manager's phone: every project that should have a crew today,
  * with the installer and how many people were there last time filled in. He changes what's different — fewer people,
  * nobody there (0), a crew somewhere else (Another project) — and taps Send. It goes to the office. */
+/** a job's touch-ups on the crew list: each one still open — a tap on its circle: fixed (to be checked); a line to add one */
+function CrewTouchups({ jobId }: { jobId: string }) {
+  const s = useStore()
+  const open = s.punch.filter((p) => p.jobId === jobId && (p.status === 'open' || p.status === 'working'))
+  const [text, setText] = React.useState('')
+  const [adding, setAdding] = React.useState(false)
+  const add = () => { const t = text.trim(); if (!t) return; addPunch(jobId, t.replace(/^./, (c) => c.toUpperCase()), ''); setText('') }
+  return (
+    <div className="mt-1.5 flex flex-col" data-crew-touchups={jobId}>
+      {open.map((p) => (
+        <div key={p.id} className="flex min-h-8 items-center gap-2.5" data-crew-touchup={p.id}>
+          <button type="button" onClick={() => setPunch(p.id, 'verify')} aria-label={`Fixed · ${p.text}`} title="Fixed. The site manager checks it" className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#cfc8bc] text-transparent transition hover:border-ok-600 hover:text-ok-600" data-crew-touchup-fixed><Check className="h-3 w-3" strokeWidth={3} /></button>
+          <FitLine text={p.where && p.where !== 'To place' ? `${p.text} · ${p.where}` : p.text} className="min-w-0 flex-1 text-[0.875rem] text-ink-2" data-crew-touchup-words />
+        </div>
+      ))}
+      {adding ? (
+        <form onSubmit={(e) => { e.preventDefault(); add() }} className="mt-1 flex items-center gap-2" data-crew-touchup-add-form>
+          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (!text.trim()) setAdding(false) }} placeholder="What to touch up" aria-label="Add a touch-up" className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 text-[0.875rem] text-ink outline-none focus:border-brand-300 focus:ring-2 focus:ring-brand-100" data-crew-touchup-input />
+          <button type="submit" disabled={!text.trim()} className="h-9 shrink-0 rounded-lg bg-brand-600 px-3 text-[0.8125rem] font-semibold text-white disabled:opacity-40" data-crew-touchup-save>Add</button>
+        </form>
+      ) : (
+        <button type="button" onClick={() => setAdding(true)} className="mt-0.5 inline-flex h-8 items-center gap-1.5 self-start text-[0.8125rem] font-semibold text-brand-700" data-crew-touchup-add><Plus className="h-3.5 w-3.5" />Add a touch-up</button>
+      )}
+    </div>
+  )
+}
+
 export function CrewReportModal({ taskId, level, day: day0 }: { taskId?: string; level: number; day?: string }) {
   const s = useStore()
   const small = useSmall()
@@ -5344,11 +5379,15 @@ export function CrewReportModal({ taskId, level, day: day0 }: { taskId?: string;
   const on = rows.filter((r) => r.workers > 0).length
   const set = (i: number, p: Partial<(typeof rows)[number]>) => setRows((x) => x.map((r, k) => (k === i ? { ...r, ...p } : r)))
   const crews = CREWS.filter((c) => PEOPLE[c])
-  const add = (jobId: string) => {
-    const j = s.jobs[jobId]
-    if (!j || rows.some((r) => r.jobId === jobId)) { setAdding(false); setAddJob(''); return }
-    const inst = s.prep[jobId]?.installer
-    setRows((x) => [...x, { jobId, crew: (((inst && inst !== 'tbd' ? inst : undefined) || j.crew || crews[0]) as PersonKey), workers: crewStart(s, jobId, day), note: '', why: undefined }])
+  const add = (jobId: string) => addMany([jobId])
+  /* (Dec 24, Jacob: "make it the same way… the daily update progress, it's easy to add more jobs") one job, or a whole
+     group of them, from the list under it */
+  const addMany = (ids: string[]) => {
+    setRows((x) => [...x, ...ids.filter((id) => s.jobs[id] && !x.some((r) => r.jobId === id)).map((jobId) => {
+      const j = s.jobs[jobId]
+      const inst = s.prep[jobId]?.installer
+      return { jobId, crew: (((inst && inst !== 'tbd' ? inst : undefined) || j.crew || crews[0]) as PersonKey), workers: crewStart(s, jobId, day), note: '', why: undefined }
+    })])
     setAdding(false); setAddJob('')
   }
   return (
@@ -5398,7 +5437,7 @@ export function CrewReportModal({ taskId, level, day: day0 }: { taskId?: string;
                   {r.workers === 0 ? <span data-crew-nobody> · {j?.hold ? 'On hold' : today ? 'Nobody there today' : 'Nobody there'}</span> : null}
                   {/* (Dec 8, 18:33) a job going on with nobody there: why — the GC hears it from us (on everyone's Today) */}
                   {r.workers === 0 && goingOn(j) && (
-                    <> · <Menu align="start" width={260} trigger={<button type="button" className={cn('inline-flex items-center gap-0.5 rounded-sm font-medium underline-offset-[0.1875rem] hover:underline', r.why ? 'text-ink-2' : 'text-warn-700')} aria-label={`Why nobody’s there · ${j?.name || ''}`} data-crew-why={r.jobId}>{NO_CREW_WHY.find((w) => w.k === r.why)?.l || 'Why? The GC gets told'}<ChevronDown className="h-3.5 w-3.5 opacity-60" /></button>}>
+                    <><br /><Menu align="start" width={260} trigger={<button type="button" className={cn('inline-flex items-center gap-0.5 rounded-sm font-medium underline-offset-[0.1875rem] hover:underline', r.why ? 'text-ink-2' : 'text-warn-700')} aria-label={`Why nobody’s there · ${j?.name || ''}`} data-crew-why={r.jobId}>{NO_CREW_WHY.find((w) => w.k === r.why)?.l || 'Why? The GC gets told'}<ChevronDown className="h-3.5 w-3.5 opacity-60" /></button>}>
                       <MenuLabel>Why nobody’s there</MenuLabel>
                       {NO_CREW_WHY.map((w) => <MenuItem key={w.k} checked={r.why === w.k} onSelect={() => set(i, { why: w.k })} data-crew-why-pick={w.k}>{w.l}</MenuItem>)}
                     </Menu></>
@@ -5407,22 +5446,17 @@ export function CrewReportModal({ taskId, level, day: day0 }: { taskId?: string;
                 {r.note && <div className="break-words text-[0.78125rem] leading-snug text-muted" data-crew-note>{r.note}</div>}
               </div>
               <div className={cn(small && 'col-start-2 mt-2 w-full')}><Stepper big={small} value={r.workers} onChange={(n) => set(i, { workers: n })} min={0} max={30} suffix={small ? (r.workers === 1 ? 'person' : 'people') : undefined} /></div>
+              {/* (Dec 24, Jacob: "all the outstanding things… he should have an option to edit it instead of having to go
+                  into each project") its touch-ups, the same as on the list that goes out: fixed in one tap, one added —
+                  the whole width under the project and its number */}
+              <div className={cn('col-start-2 min-w-0', !small && 'col-span-2')}><CrewTouchups jobId={r.jobId} /></div>
               </div>
             </div>
           )
         })}
         {!rows.length && !adding && <div className="px-6 py-8 text-center text-[0.875rem] text-muted max-sm:px-4">No project has a crew {today ? 'today' : crewWhen(day) === 'tomorrow' ? 'tomorrow' : `on ${crewWhen(day)}`}.</div>}
-        {/* a crew on a project that isn't here */}
-        <div className="border-t border-line-2 px-6 py-2 max-sm:px-4">
-          {adding ? (
-            <div className="flex flex-col gap-2">
-              <ProjectField value={addJob} onChange={(id) => { if (id) add(id); else setAddJob('') }} keep={(x) => !['request', 'estimating', 'proposal', 'followup', 'complete'].includes(x.stage) && !rows.some((r) => r.jobId === x.id)} />
-              <button type="button" onClick={() => setAdding(false)} className="self-start text-[0.84375rem] font-semibold text-muted">Cancel</button>
-            </div>
-          ) : (
-            <button type="button" onClick={() => setAdding(true)} className="grid h-10 grid-cols-[1rem_auto] items-center gap-x-2.5 text-[0.875rem] font-semibold text-brand-700" data-crew-add><Plus className="h-4 w-4 justify-self-center" />Another project</button>
-          )}
-        </div>
+        {/* (Dec 24) a crew on a project that isn't here: the other jobs, by where they're at — + Add, or Add all */}
+        <OtherJobs on={rows.map((r) => s.jobs[r.jobId]).filter(Boolean)} add={addMany} />
       </div>
       )}
     </Modal>

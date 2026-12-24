@@ -3,8 +3,12 @@
  * project's parts one tab at a time (job/board): Where it stands · Scope of work · Layouts · Materials · Billing ·
  * People · Documents. The window is the same size on every tab — nothing grows or shrinks as you go. */
 import * as React from 'react'
-import { CalendarDays, Printer, HardHat, Play, ClipboardList, Receipt, ArrowRight, MoreHorizontal, Pencil, Trash2, MessageCircle, Lock, ListChecks, Building2, MapPin, Palette, UserRound, MapPinned, ChevronLeft } from 'lucide-react'
-import { useStore, historyOf, meOf, type Store } from '@/tileos/store'
+import { Copy, CalendarDays, Printer, HardHat, Play, ClipboardList, Receipt, ArrowRight, MoreHorizontal, Pencil, Trash2, MessageCircle, Lock, ListChecks, Building2, MapPin, Palette, UserRound, MapPinned, ChevronLeft } from 'lucide-react'
+import { useStore, historyOf, meOf, addHist, type Store } from '@/tileos/store'
+import { SearchSelect } from '@/tileos/components/ui/select'
+import { sellsTile } from '@/tileos/data/directory'
+import { DesignerPick } from './details'
+import { FitLine } from '@/tileos/components/ui/fit'
 import { backFromProject } from './back'
 import { NAV } from '@/tileos/components/shell/shell'
 import { Button, Avatar, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
@@ -170,11 +174,33 @@ const FACT_VAL = 'mt-0.5 block min-w-0 break-words text-[0.875rem] font-medium l
 const FACT_NONE = 'mt-0.5 block text-[0.875rem] leading-5 text-faint max-sm:text-[0.8125rem] max-sm:leading-[1.125rem]'
 function Fact({ name, value, none = 'Not picked yet', onClick, href, mark, title }: { name: string; value?: React.ReactNode; none?: string; onClick?: () => void; href?: string; mark: string; title?: string }) {
   const tap = !!(onClick || href)
-  const inner = <><span className={FACT_NAME}>{name}</span>{value ? <span className={cn(FACT_VAL, tap && 'transition-colors group-hover/fact:text-brand-700')}>{value}</span> : <span className={cn(FACT_NONE, tap && 'transition-colors group-hover/fact:text-brand-700')}>{none}</span>}</>
+  /* (Dec 24, Jacob: "if there's an address, make sure it's on one line") one line, whole words */
+  const inner = <><span className={FACT_NAME}>{name}</span>{value ? (typeof value === 'string' ? <FitLine text={value} className={cn(FACT_VAL, 'max-w-[18rem]', tap && 'transition-colors group-hover/fact:text-brand-700')} /> : <span className={cn(FACT_VAL, tap && 'transition-colors group-hover/fact:text-brand-700')}>{value}</span>) : <span className={cn(FACT_NONE, tap && 'transition-colors group-hover/fact:text-brand-700')}>{none}</span>}</>
   const at = { [mark]: '', title }
   if (href) return <a href={href} target="_blank" rel="noopener noreferrer" className={FACT} {...at}>{inner}</a>
   if (onClick) return <button type="button" onClick={onClick} className={FACT} {...at}>{inner}</button>
   return <div className={FACT} {...at}>{inner}</div>
+}
+
+/** (Dec 24) the job's tile store, picked right on its line: from the stores, or a new one typed in */
+function StorePick({ job, trigger }: { job: Job; trigger: React.ReactNode }) {
+  const s = useStore()
+  const active = s.suppliers.filter((x) => !s.inactive.includes('supplier:' + x.name))
+  const stores = Array.from(new Set([...active.filter((x) => sellsTile(x)), ...active.filter((x) => !sellsTile(x))].map((x) => x.name)))
+  const set = (name: string) => {
+    const n = name.trim()
+    if (!n) return
+    s.commit((st) => {
+      const x = st.jobs[job.id]
+      if (!x) return
+      x.tileStore = n
+      addHist(st, job.id, { who: meOf(st.role), kind: 'material', title: `Tile from ${n}` })
+    }, `Tile from ${n}`)
+  }
+  return (
+    <SearchSelect label="Tile store" value="" trigger={trigger} width={320} search options={stores.map((v) => ({ key: v, label: v }))} onChange={set}
+      searchPlaceholder="Type a store" onCreate={set} createLabel={(t) => `Use “${t}”`} addLabel="Add a new tile store" />
+  )
 }
 
 /** the header, the same as an estimate's: the name, the client and the address, the installer; on the right the
@@ -197,6 +223,8 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
       {/* (Dec 22, Jacob: "how do I add it to my list to go visit?") a stop on today's route */}
       {['owner', 'pm', 'site'].includes(role) && <MenuItem icon={<MapPinned className="h-4 w-4" />} onSelect={() => addToRounds(me, job.id)} data-project-visit-today>Visit today</MenuItem>}
       {canEdit && <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={() => s.open({ t: 'editproject', id: job.id })}>Change the project’s details</MenuItem>}
+      {/* (Dec 24, Jacob: "I want to duplicate the project") the same client, designer, tile store and scope of work */}
+      {canEdit && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => s.open({ t: 'dupproject', id: job.id })} data-project-duplicate>Duplicate this project</MenuItem>}
       {/* the same project twice (an estimate brought in, and the project): one of them, joined into the other */}
       {['owner', 'pm'].includes(role) && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'job', id: job.id })}>Delete this project…</MenuItem></>}
     </Menu>
@@ -257,8 +285,14 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
         {/* (Dec 8) tap it: Google Maps, there */}
         {meta[1] && <Fact name="Address" value={meta[1]} href={job.address ? mapsTo(job.address) : job.pin ? directionsTo(job) : mapsTo(meta[1])} mark="data-project-map" title="Open in Google Maps" />}
         {!pricing && (crew || !['closeout', 'complete'].includes(job.stage)) && <Fact name="Installer" value={crew ? PEOPLE[crew].short : undefined} onClick={crew || canPeople ? () => s.open({ t: 'installerwin', jobId: job.id }) : undefined} mark="data-project-installer" title="The installer" />}
-        {!pricing && <Fact name="Tile store" value={store || undefined} onClick={store ? (storeInfo ? () => s.open({ t: 'supplier', id: storeInfo.name }) : canEdit ? () => s.open({ t: 'supplierform', name: store }) : undefined) : pick} mark="data-project-store" title="Where the tile comes from" />}
-        {(designer || !pricing) && <Fact name="Designer" value={designer?.name} none={job.designerId === NO_DESIGNER ? 'None' : 'Not picked yet'} onClick={designer ? () => s.open({ t: 'designer', id: designer.id }) : pick} mark="data-project-designer" title="The designer" />}
+        {/* (Dec 24, Jacob: "if I'm by the job and I'm trying to add a new designer, I shouldn't have to go to contacts and
+            add and come back") not picked yet: picked right here — from the list, or a new one typed in */}
+        {!pricing && (store || !canEdit
+          ? <Fact name="Tile store" value={store || undefined} onClick={store ? (storeInfo ? () => s.open({ t: 'supplier', id: storeInfo.name }) : canEdit ? () => s.open({ t: 'supplierform', name: store }) : undefined) : pick} mark="data-project-store" title="Where the tile comes from" />
+          : <StorePick job={job} trigger={<button type="button" className={FACT} data-project-store title="Where the tile comes from"><span className={FACT_NAME}>Tile store</span><span className={cn(FACT_NONE, 'transition-colors group-hover/fact:text-brand-700')}>Not picked yet</span></button>} />)}
+        {(designer || !pricing) && (designer || !canEdit
+          ? <Fact name="Designer" value={designer?.name} none={job.designerId === NO_DESIGNER ? 'None' : 'Not picked yet'} onClick={designer ? () => s.open({ t: 'designer', id: designer.id }) : pick} mark="data-project-designer" title="The designer" />
+          : <DesignerPick job={job} trigger={<button type="button" className={FACT} data-project-designer title="The designer"><span className={FACT_NAME}>Designer</span><span className={cn(FACT_NONE, 'transition-colors group-hover/fact:text-brand-700')}>{job.designerId === NO_DESIGNER ? 'None' : 'Not picked yet'}</span></button>} />)}
       </div>
       {/* where it is, like a parcel's tracking — six stages, each one a tap: what's in it */}
       {!pricing && <StageLine job={job} onTab={onTab} />}

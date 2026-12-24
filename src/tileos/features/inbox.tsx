@@ -12,7 +12,8 @@
  * top of what's open): it goes, Undo brings it back, and a search still finds it. On a phone the list and what's open
  * are two screens; on a computer they sit side by side. */
 import * as React from 'react'
-import { Building2, Search, MoreHorizontal, Mail, MailOpen, MessageSquarePlus, CheckCheck, ChevronLeft, ArrowUpRight, Archive, FileText, CalendarDays, TriangleAlert } from 'lucide-react'
+import { FitLine } from '@/tileos/components/ui/fit'
+import { Activity, Building2, Search, MoreHorizontal, Mail, MailOpen, MessageSquarePlus, CheckCheck, ChevronLeft, ArrowUpRight, Archive, FileText, CalendarDays, TriangleAlert } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { Avatar, Button } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuLabel, MenuSep, RightMenu } from '@/tileos/components/ui/overlay'
@@ -203,7 +204,12 @@ export function archiveUpdate(id: string, on: boolean) {
 export function unreadUpdate(id: string) {
   useStore.getState().commit((x) => { const n = x.notices.find((y) => y.id === id); if (n) n.unread = true })
 }
-export const updatesUnread = (s: St) => updatesFor(s).filter((n) => n.unread).length
+/** (Dec 24, Jacob: "the inbox… is it going to be combined of actions throughout the software or only external
+ *  messages… every time there's an update, I get 1 million, my inbox fills up like crazy") people talking to you —
+ *  what someone wrote you (a note, a reminder, a list, a WhatsApp) — never what the app records (done, delivered, the
+ *  crew list sent, the daily update, a change order): those are one line, Updates, and they don't add to the number */
+export const isTalk = (n: Notice) => !!n.wa || /^Note from |^\S+ (reminded you|sent you a list|needs you to pick up)\b|^[A-Z][\w'’]*: /.test(n.text)
+export const updatesUnread = (s: St) => updatesFor(s).filter((n) => n.unread && isTalk(n)).length
 export const inboxUnread = (s: St) => conversations(s).reduce((n, c) => n + c.unread, 0) + updatesUnread(s)
 /** an update seen — or all of them */
 export function readUpdate(id?: string) {
@@ -341,21 +347,24 @@ function Line({ face, a, b, c, tag, when, unread, count, on, onOpen, onArchive, 
       {/* (Dec 21, 22:33) open: the same mark as Today's open line (row-on) — one look in every list */}
       <div className="group relative border-b border-line-2" {...mark}>
         <Swipe onArchive={onArchive}>
-          <button type="button" onClick={onOpen} className={cn('flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors max-sm:gap-3 max-sm:px-4', on ? 'row-on' : 'row-hover')} data-inbox-line>
+          {/* (Dec 24, Jacob: "nothing should be in two lines") two lines, each one line: who and the project, then what
+              they said — whole words, never wrapping */}
+          <button type="button" onClick={onOpen} className={cn('flex w-full items-center gap-3.5 px-5 py-3 text-left transition-colors max-sm:gap-3 max-sm:px-4', on ? 'row-on' : 'row-hover')} data-inbox-line>
             {face}
             <span className="min-w-0 flex-1">
-              <span className="flex items-baseline gap-2.5">
-                <span className={cn('min-w-0 flex-1 break-words text-[0.96875rem] leading-snug text-ink', unread ? 'font-bold' : 'font-semibold')} data-inbox-title>{a}{tag && <span className="ml-1.5 text-[0.75rem] font-medium text-muted">{tag}</span>}</span>
-                <span className={cn('shrink-0 whitespace-nowrap text-[0.8125rem] tnum transition-opacity', onArchive && 'lg:group-hover:opacity-0', unread ? 'font-semibold text-brand-700' : 'text-muted')} data-inbox-when>{when}</span>
+              <span className="flex min-w-0 items-baseline gap-1.5">
+                <FitLine text={a} className={cn('shrink text-[0.9375rem] leading-6 text-ink', unread ? 'font-bold' : 'font-semibold')} data-inbox-title />
+                {tag && <span className="shrink-0 text-[0.75rem] font-medium text-muted">{tag}</span>}
+                {b && <FitLine text={`· ${b}`} className={cn('shrink text-[0.875rem] leading-6', unread ? 'text-ink-2' : 'text-muted')} data-inbox-text />}
+                <span className={cn('ml-auto shrink-0 whitespace-nowrap pl-2 text-[0.8125rem] tnum transition-opacity', onArchive && 'lg:group-hover:opacity-0', unread ? 'font-semibold text-brand-700' : 'text-muted')} data-inbox-when>{when}</span>
               </span>
-              {(b || count || unread) && (
-                <span className="mt-0.5 flex items-start gap-2">
-                  <span className={cn('min-w-0 flex-1 break-words text-[0.9375rem] leading-snug', unread ? 'text-ink' : 'text-ink-2')} data-inbox-text>{b}</span>
-                  {count ? <span className="mt-px inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[0.71875rem] font-bold tnum text-white">{count}</span>
-                    : unread ? <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-brand-600" aria-label="New" /> : null}
+              {(c || count || unread) && (
+                <span className="mt-0.5 flex min-w-0 items-center gap-2">
+                  {c ? <FitLine text={c} className="flex-1 text-[0.875rem] leading-5 text-muted" data-inbox-more /> : <span className="flex-1" />}
+                  {count ? <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[0.71875rem] font-bold tnum text-white">{count}</span>
+                    : unread ? <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-brand-600" aria-label="New" /> : null}
                 </span>
               )}
-              {c && <span className="mt-0.5 block break-words text-[0.875rem] leading-snug text-muted" data-inbox-more>{c}</span>}
             </span>
           </button>
         </Swipe>
@@ -397,7 +406,9 @@ export function InboxPage() {
   const words = q.trim().toLowerCase()
   const all = conversations(s, !!words)
   /* (Dec 23) WhatsApp: one chat per phone number (not a line for each message) */
-  const updates = (words ? noticesFor(s, me) : updatesFor(s)).filter((n) => !n.wa)
+  /* people talking to you are lines of their own; what the app records is one line, Updates (a search finds both) */
+  const updates = (words ? noticesFor(s, me) : updatesFor(s)).filter((n) => !n.wa && (words ? true : isTalk(n)))
+  const records = updatesFor(s).filter((n) => !n.wa && !isTalk(n))
   const chats = waChats(s, !!words).filter((c) => !words || `${c.name} ${c.phone} ${c.items.map(waWords).join(' ')}`.toLowerCase().includes(words))
   const hit = (c: Convo) => {
     if (!words) return { ok: true }
@@ -426,7 +437,7 @@ export function InboxPage() {
   const wa = pickedWa ? waChats(s, true).find((c) => c.key === pickedWa) : undefined
   /* a new message in the chat that's open: read */
   React.useEffect(() => { if (wa && wa.unread) readChat(wa) }, [wa?.key, wa?.unread]) // eslint-disable-line react-hooks/exhaustive-deps
-  const side = !!upd || !!cur || !!wa
+  const side = !!upd || !!cur || !!wa || open === 'digest'
   const startable = Object.values(s.jobs).filter((j) => (j.stage as string) !== 'lost').sort((a, b) => a.name.localeCompare(b.name))
   /* where you left off, taken before it's marked read — the "New" line goes there */
   const [from, setFrom] = React.useState<Record<string, { n: number }>>({})
@@ -454,8 +465,12 @@ export function InboxPage() {
     setOpen('w' + c.key)
     readChat(c)
   }
-  const unreadN = all.filter((c) => !c.away).reduce((n, c) => n + c.unread, 0) + updatesFor(s).filter((n) => n.unread && !n.wa).length + waChats(s).reduce((n, c) => n + c.unread, 0)
+  const unreadN = all.filter((c) => !c.away).reduce((n, c) => n + c.unread, 0) + updatesFor(s).filter((n) => n.unread && !n.wa && isTalk(n)).length + waChats(s).reduce((n, c) => n + c.unread, 0)
   const readAll = () => { readUpdate(); all.filter((c) => c.unread).forEach((c) => markRead(c.key, c.jobId)) }
+  const openUpdates = () => {
+    if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any)
+    setOpen('digest')
+  }
   /* archived: it goes — on a computer the next one opens (going through the inbox one by one); a phone goes back to
      the list */
   const archive = (r: Row) => {
@@ -487,7 +502,8 @@ export function InboxPage() {
       const cut = c.preview.indexOf(': ')
       const writer = cut > 0 ? c.preview.slice(0, cut) : ''
       const gist = cut > 0 ? c.preview.slice(cut + 2) : c.preview
-      const a = c.unread > 1 ? `${c.unread} new messages` : writer ? `${writer} sent a message` : c.name
+      /* (Dec 24) who wrote — the number of new ones is its count */
+      const a = writer && writer !== 'You' ? writer : writer === 'You' ? 'You' : c.name
       return (
         <Line face={<WhoFace who={c.who} jobId={c.jobId} name={c.name} />} a={a} b={a === c.name ? gist : c.name} c={a === c.name || !gist ? '' : `“${gist}”`} tag={archivedTag(r)} when={c.when} unread={c.unread > 0} count={c.unread} on={open === r.key}
           onOpen={() => openConvo(c)} onArchive={c.away ? undefined : () => archive(r)} mark={{ 'data-convo': c.key }}
@@ -527,13 +543,16 @@ export function InboxPage() {
   }
   return (
     /* (Dec 7) the whole width of the screen: the list on the left, what's opened from it on the right */
-    <div className="flex w-full min-h-0 flex-col px-7 pb-5 pt-5 max-xl:px-6 max-lg:px-0 max-lg:pb-0 max-lg:pt-0" style={{ height: 'calc(100dvh - var(--app-top, 0px) - var(--inbox-bottom, 0px))' }} data-inbox-frame>
+    <div className="flex w-full min-h-0 flex-col px-7 pb-3 pt-6 max-xl:px-6 max-lg:px-0 max-lg:pb-0 max-lg:pt-0" style={{ height: 'calc(100dvh - var(--app-top, 0px) - var(--inbox-bottom, 0px))' }} data-inbox-frame>
+      {/* (Dec 24, Jacob: "keep everything consistent… the whole screen") its name where every page has it */}
+      <header className="flex shrink-0 items-start gap-6 pb-4 max-lg:hidden" data-inbox-head>
+        <h1 className="font-display text-[2rem] font-bold leading-10 tracking-[-0.025em] text-ink" data-page-title>Inbox</h1>
+      </header>
       <div className={cn('grid min-h-0 flex-1 overflow-hidden rounded-[1.25rem] border border-line bg-white shadow-card max-lg:rounded-none max-lg:border-0 max-lg:shadow-none', 'grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(22rem,0.85fr)_minmax(0,1.15fr)]')}>
         {/* the inbox: everything, one list */}
         <div className={cn('flex min-h-0 min-w-0 flex-col border-r border-line-2 max-lg:border-r-0', side && 'max-lg:hidden')}>
           <div className="flex items-center gap-2 border-b border-line-2 px-4 py-3">
-            <h1 className="font-display text-[1.25rem] font-semibold text-ink max-lg:hidden">Inbox</h1>
-            <label className="relative ml-auto flex min-w-0 flex-1 items-center lg:max-w-[11.5rem]">
+            <label className="relative flex min-w-0 flex-1 items-center">
               <Search className="pointer-events-none absolute left-2.5 h-4 w-4 text-faint" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search the inbox" title="Finds archived ones too" className="h-9 w-full rounded-full border border-line bg-wash pl-8 pr-3 text-[0.875rem] text-ink outline-none placeholder:text-faint focus:border-brand-300 focus:bg-white" data-inbox-search />
             </label>
@@ -562,6 +581,17 @@ export function InboxPage() {
             </div>
           )}
           <div className="scroll-soft min-h-0 flex-1 overflow-y-auto" {...listDockProps} data-inbox-list>
+            {/* what the app recorded (done, delivered, the crew list, the daily updates): one line, on top */}
+            {!words && records.length > 0 && (
+              <button type="button" onClick={openUpdates} aria-pressed={open === 'digest'} className={cn('flex min-h-[3.25rem] w-full items-center gap-3 border-b border-line-2 px-4 py-2 text-left transition-colors', open === 'digest' ? 'bg-brand-50' : 'hover:bg-wash')} data-inbox-updates={records.length}>
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-wash-2 text-ink-2"><Activity className="h-[1.125rem] w-[1.125rem]" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[0.9375rem] font-semibold text-ink">Updates</span>
+                  <span className="block truncate text-[0.8125rem] text-muted [text-overflow:clip]">What happened on your projects</span>
+                </span>
+                <span className="shrink-0 text-[0.8125rem] tnum text-muted">{records.length}</span>
+              </button>
+            )}
             {rows.map((r, ri) => {
               /* a day's heading over its first line */
               const g = dayGroup(r.t)
@@ -571,7 +601,7 @@ export function InboxPage() {
             {!rows.length && (
               <div className="px-6 py-14 text-center" data-inbox-empty>
                 <div className="text-[0.9375rem] font-semibold text-ink">{words ? 'Nothing matches' : 'All caught up'}</div>
-                <div className="mx-auto mt-1 max-w-[17rem] text-[0.8125rem] leading-snug text-muted">{words ? 'Not here, and not in what’s archived.' : 'Messages and what your team does land here. What you have to do is on Today.'}</div>
+                <div className="mx-auto mt-1 max-w-[17rem] text-[0.8125rem] leading-snug text-muted">{words ? 'Not here, and not in what’s archived.' : 'Messages to you land here. What you have to do is on Today.'}</div>
               </div>
             )}
           </div>
@@ -579,7 +609,9 @@ export function InboxPage() {
         {/* the conversation — or the update picked; (Dec 7) a to-do it's about: the to-do itself, docked here */}
         <div className={cn('relative flex min-h-0 min-w-0 flex-col', !side && 'max-lg:hidden')}>
           <div ref={dockRef} className={cn('absolute inset-0 z-[2] flex min-h-0 flex-col bg-white', !openTask && 'hidden')} data-dock="inbox" />
-          {openTask ? null : wa ? (
+          {openTask ? null : open === 'digest' ? (
+            <UpdatesView list={records} onBack={() => setOpen(null)} onPick={openUpd} />
+          ) : wa ? (
             <WaThread c={wa} onBack={() => setOpen(null)} onArchive={openRow && !archivedTag(openRow) ? () => archive(openRow) : undefined} />
           ) : upd ? (
             <UpdateView n={upd} onBack={() => setOpen(null)} onArchive={openRow && !archivedTag(openRow) ? () => archive(openRow) : undefined} />
@@ -599,10 +631,46 @@ export function InboxPage() {
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center" data-inbox-pick>
               <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-brand-50 text-brand-600"><MessageSquarePlus className="h-7 w-7" /></span>
               <div className="text-[1.0625rem] font-semibold text-ink">Pick one</div>
-              <div className="max-w-[19rem] text-[0.875rem] leading-snug text-muted">Your conversations, and what your team did that you’d want to know. What you have to do is on Today.</div>
+              <div className="max-w-[19rem] text-[0.875rem] leading-snug text-muted">Messages to you. What happened on your projects is under Updates. What you have to do is on Today.</div>
             </div>
           )}
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** (Dec 24) what the app recorded, on the right: newest first, by day, each line its project and what happened — a tap
+ *  opens it. Nothing to answer here */
+function UpdatesView({ list, onBack, onPick }: { list: Notice[]; onBack: () => void; onPick: (n: Notice) => void }) {
+  const s = useStore()
+  const rows = list.map((n, k) => ({ n, t: noticeTime(n, k) })).sort((a, b) => b.t - a.t)
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-updates-view>
+      <div className="flex min-h-[3.75rem] shrink-0 items-center gap-2.5 border-b border-line-2 bg-white px-4 py-2.5 max-sm:px-3" data-panelbar>
+        <button onClick={onBack} aria-label="Back to the inbox" className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-lg pl-1 pr-2 text-[0.84375rem] font-semibold text-brand-700 transition hover:bg-brand-50 lg:hidden"><ChevronLeft className="h-4 w-4" />Inbox</button>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[1rem] font-semibold leading-snug text-ink">Updates</span>
+          <span className="block text-[0.8125rem] leading-snug text-muted">What happened on your projects. Nothing to answer</span>
+        </span>
+      </div>
+      <div className="scroll-soft min-h-0 flex-1 overflow-y-auto">
+        {rows.map(({ n, t }, i) => {
+          const g = dayGroup(t)
+          const job = n.jobId ? s.jobs[n.jobId] : undefined
+          const v = readNotice(n, job?.name)
+          const head = i === 0 || dayGroup(rows[i - 1].t) !== g ? <div className="sticky top-0 z-[1] border-b border-line-2 bg-white/95 px-5 pb-1.5 pt-2.5 text-[0.75rem] font-semibold text-muted backdrop-blur max-sm:px-4" data-updates-day={g}>{g}</div> : null
+          return (
+            <React.Fragment key={n.id}>
+              {head}
+              <button type="button" onClick={() => onPick(n)} className="grid min-h-[3.25rem] w-full grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-x-4 border-b border-line-2 px-5 py-2 text-left transition-colors hover:bg-wash max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:px-4" data-updates-line={n.id}>
+                <span className="min-w-0 truncate text-[0.875rem] text-ink-2 [text-overflow:clip] max-sm:hidden">{job?.name || 'Cobblestone'}</span>
+                <span className="min-w-0 truncate text-[0.9375rem] text-ink [text-overflow:clip]">{summaryOf(n, v)}</span>
+                <span className="shrink-0 text-[0.8125rem] tnum text-muted">{whenOf(n)}</span>
+              </button>
+            </React.Fragment>
+          )
+        })}
       </div>
     </div>
   )

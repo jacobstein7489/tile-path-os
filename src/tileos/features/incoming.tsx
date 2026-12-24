@@ -15,7 +15,7 @@ import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { REAL } from '@/tileos/lib/save'
 import { cn } from '@/tileos/lib/utils'
 import type { Task, Notice } from '@/tileos/data/work'
-import { updatesFor, readNotice, summaryOf, readUpdate } from './inbox'
+import { updatesFor, readNotice, summaryOf, readUpdate, isTalk } from './inbox'
 import { TODAY, TOMORROW, labelFromIso, isoFromLabel, dow, md } from '@/tileos/lib/today'
 import { isGcWait, toldGc, askLabel } from './gcwait'
 import { timeLabel, parseTime, type CalEvent } from '@/tileos/data/calendar'
@@ -56,7 +56,9 @@ const bornOf = (id: string): number | undefined => {
   const v = b36 ? parseInt(b36[1], 36) : NaN
   return v > 1.6e12 && v < 4.2e12 ? v : undefined
 }
-const updatesNow = (s: Store) => updatesFor(s).filter((n) => n.unread && Date.now() - (bornOf(n.id) ?? 0) < 864e5)
+/* (Dec 24, Jacob: "every time there's an update, I get 1 million") only what someone wrote you, or gave you, pops up —
+   not what the app records (done, delivered, the crew list, the daily update) */
+const updatesNow = (s: Store) => updatesFor(s).filter((n) => n.unread && (isTalk(n) || /^(Urgent|New) from /.test(n.text)) && Date.now() - (bornOf(n.id) ?? 0) < 864e5)
 const updInitKey = (s: Store) => `tileos-seen-upd:${REAL.email || 'preview'}:${meOf(s.role)}`
 /** meetings someone else put me in, or moved */
 const meetingsNow = (s: Store) => { const me = meOf(s.role); return s.events.filter((e) => e.people.includes(me) && e.by && e.by !== me && e.date >= TODAY) }
