@@ -25,7 +25,7 @@ import { payDue } from './pay-page'
 import { payOpen, PAY_WEEKS } from './pay'
 import { billsToMake, billTotal, billingOn, LAST_WEEK } from './progressbill'
 import { LinkedPO, poOfTask } from './linkedpo'
-import { lineWords as oneLineWords, handMade } from './shortnames'
+import { lineWords as oneLineWords, handMade, fitLine } from './shortnames'
 import { POFollowUp, canEmailFollow } from './pofollow'
 import { followersOf, toggleFollow, toggleAlso, setEveryone, setGoOver, removeTask, editTask, canEditTask, canRemoveTask, setTaskTime, clearTaskWhen, putBack, editTaskNote, deleteTaskNote } from './taskshare'
 import { Notes, eventWords } from './notes'
@@ -3739,29 +3739,6 @@ function DayProgress({ done, left }: { done: number; left: number }) {
     </button>
   )
 }
-/** (Dec 23, v20) a computer: how the day is going, a ring at the end of the page's name — green as far as what's done,
- *  how many done and how many to go beside it. Tap it: what's done, at the end of the list */
-function DayRing({ done, left }: { done: number; left: number }) {
-  const total = done + left
-  const pct = total ? done / total : 0
-  const all = !left && done > 0
-  const R = 19, C = 2 * Math.PI * R
-  const toDone = () => { window.dispatchEvent(new Event('tileos-open-done')); setTimeout(() => document.querySelector('[data-done-today]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60) }
-  return (
-    <button type="button" onClick={done ? toDone : undefined} disabled={!done} aria-label={`${done} of ${total} done today`}
-      className="flex items-center gap-3 rounded-full py-1 pl-1 pr-3 text-left transition hover:bg-black/[.035] disabled:cursor-default disabled:hover:bg-transparent"
-      data-day-progress={`${done}/${total}`} data-day-ring>
-      <svg width="46" height="46" viewBox="0 0 46 46" className="shrink-0 -rotate-90" aria-hidden>
-        <circle cx="23" cy="23" r={R} fill="none" stroke="var(--color-wash-3)" strokeWidth="5" />
-        <circle cx="23" cy="23" r={R} fill="none" stroke="var(--color-ok-600)" strokeWidth="5" strokeLinecap={done ? 'round' : 'butt'} strokeDasharray={`${C * pct} ${C}`} className="transition-[stroke-dasharray] duration-700 ease-out" data-progress-fill data-pct={Math.round(pct * 1000) / 10} />
-      </svg>
-      <span className="leading-tight">
-        <span className={cn('block text-[0.9375rem] font-semibold tnum', done ? 'text-ink' : 'text-muted')} data-progress-done>{all ? `All ${done} done` : `${done} done`}</span>
-        <span className="block text-[0.8125rem] text-muted tnum" data-progress-left>{left ? `${left} to go` : 'Nothing left'}</span>
-      </span>
-    </button>
-  )
-}
 /** (Dec 9) a phone: Today · Later · Done in one slim row — (Dec 23, v19) the same strip of tiles as every page's boxes:
  *  thin joints between them, the picked one in its soft color with a line of its color along its bottom */
 const SEG_COLOR: Record<string, { tint: string; solid: string }> = { today: { tint: '#eaf0fc', solid: '#2650cf' }, coming: { tint: '#eeeffc', solid: '#4b4fc6' }, done: { tint: '#e9f5ee', solid: '#23854f' } }
@@ -4068,7 +4045,8 @@ export function MyTasksPage() {
         {/* (Dec 15) at a project: you're there, just its things — Show everything */}
         {view === 'today' && !multi && <AtJobLine job={job} onAll={() => setJob('all')} className="px-3 pb-1 pt-2 max-sm:px-0" />}
         {/* (Dec 4) how the day is going: done, a bar that fills, to go */}
-        {mineToday && !small && !split && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
+        {/* (Dec 23, Jacob: "I like the idea 0 done, 19 to go. Just put it in Today, not all the way on top somewhere") in the list, on top of it */}
+      {mineToday && !small && n('today') + doneN > 0 && <DayProgress done={doneN} left={n('today')} />}
         {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}
         {view === 'done' && !multi && !q && <DoneWeek role={role} person={lists[0].person} job={job} />}
         {/* the names of the columns (tap one to sort by it) — over the boxes' own columns */}
@@ -4108,7 +4086,8 @@ export function MyTasksPage() {
       <SplitPage
         title={title}
         sub={subLine}
-        headEnd={mineToday && n('today') + doneN > 0 ? <DayRing done={doneN} left={n('today')} /> : undefined}
+        /* (Dec 23, Jacob: "0 done, 19 to go. The top right, does it belong there?… put it in Today") not up there: in the
+           list, on top of it */
         dock="today"
         /* (Dec 7) the same boxes, the same size, as on every other page */
         top={<div data-today-switch>{boxes}</div>}
@@ -4746,16 +4725,22 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
     </>
   )
 
+  /* (Dec 23) one line under its title at most: what the AI wrote; not read yet: where it is, else the first words of its
+     details (whole words) */
+  const oneLine = t.gist || (t.where && t.where.trim() !== job?.name && !touch.length ? t.where.trim() : '') || (about && saysMore(about, t.title) ? fitLine(about, 90) : '')
   const header = (
     <WinHead
       kind={taskKind(t)}
       place={job ? job.name : 'Company'}
       onPlace={job ? () => s.open({ t: 'job', id: job.id }) : undefined}
-      where={t.where && t.where.trim() !== job?.name && !touch.length ? t.where : undefined}
-      title={waitTitle(t) || (touchStep?.task?.id === t.id ? touchStep.what : cleanTitle(t.title, job))}
-      sub={about && saysMore(about, t.title) ? <span data-task-detail>{about}</span> : undefined}
+      /* (Dec 23, Jacob: "you have to read too much words… the system should rewrite the message… in short… the same
+         thing double… too many sections") its title as the AI wrote it, in a few clear words — and one line under it at
+         most: what else it takes. Not read yet: where it is, else the first words of its details. The words as they
+         were typed are there to change (tap them) */
+      title={waitTitle(t) || (touchStep?.task?.id === t.id ? touchStep.what : cleanTitle(t.head || t.title, job))}
+      sub={oneLine ? <span data-task-detail>{oneLine}</span> : undefined}
       byline={bylineOf(t, me)}
-      edit={editable && !touch.length ? { title: waitTitle(t) || t.title, sub: detailShown, onTitle: (v) => editTask(t.id, waitTitle(t) ? { check: v } : { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
+      edit={editable && !touch.length ? { title: waitTitle(t) || t.title, sub: detailShown, shownTitle: !waitTitle(t) && t.head ? cleanTitle(t.head, job) : undefined, shownSub: oneLine && oneLine !== detailShown ? oneLine : undefined, onTitle: (v) => editTask(t.id, waitTitle(t) ? { check: v } : { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
       remove={removable ? () => { removeTask(t.id); s.closeLevel(level) } : undefined}
       /* who does it: just their circle — more than one can do it, each one's circle (the name shows when you point at
          it, and is said to a screen reader) — the same circles as everywhere, no names written out */
@@ -4777,7 +4762,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       /* waiting on the GC: what's wrong, in one sentence on top ("The GC wasn't told yet. It was due Nov 24.") */
       stateLabel={gcw ? (toldGc(t) ? 'Remind the GC' : 'Tell the GC') : undefined}
       problem={gcw ? (gcProblem(t) ? <span data-gc-flag>{gcProblem(t)}</span> : undefined) : t.blocks && t.state !== 'done' ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : undefined}
-      first={t.state !== 'done' ? firstMark : undefined}
+      /* (Dec 23) Next is said on Today's list — not again in its window */
       notice={twinNotice || notice}
       created={panel ? undefined : created}
       moreItems={items}
@@ -4790,7 +4775,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
          strip on top (with Directions): the band under it says its kind — and the person, when it's someone to ask */
       band={(() => { const b0 = bandOf(s, taskPlace(s, t, t.owner || me), job, catOf(t) === 'problem'); return job && (b0.tone !== 'talk') ? { ...b0, name: undefined, face: undefined, action: undefined, hasPlace: true } : b0 })()}
       strip={job ? <JobStrip job={job} onOpen={() => s.open({ t: 'job', id: job.id })} /> : undefined}
-      after={job && t.state !== 'done' && !panel ? <AlsoHere t={t} job={job} words={(x) => cleanTitle(x.short || x.title, job)} isLate={(x) => taskBucket(x) === 'overdue'} /> : undefined}
+      /* (Dec 23, Jacob: "too many sections… when you open up a task, also this, also that") what else is open at its
+         project isn't in its window: the project (on top) has it */
       /* (Dec 7) opened from the Inbox: Archive, right here (the Inbox puts it away and opens the next) */
       topActions={inbox ? <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('tileos-inbox-archive', { detail: inbox }))} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-wash px-3.5 text-[0.875rem] font-semibold text-ink transition hover:bg-wash-2 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:text-ink-2" data-task-archive><Archive />Archive</button> : undefined}
       attrs={theirs && t.state !== 'done' ? { 'data-theirs-task': '' } : undefined}

@@ -18,6 +18,12 @@ export interface Task {
   title: string
   /** its short name for a list line ("Chase the thinset") — made from the words by itself; the whole words are in its window */
   short?: string
+  /** (Dec 23, Jacob: "you have to read too much words… the system should rewrite the message that you put in… in short")
+   *  its window's title: what has to be done, in a few clear words, as the company's AI wrote it — the words as they
+   *  were typed stay (tap the title: they're there to change) */
+  head?: string
+  /** (Dec 23) under it, one line at most: what else it takes (the place, a date, what's missing) — never the title again */
+  gist?: string
   /** (Dec 18) what its button does, as the company's AI read its words: Done — or, when it's really an order of tile or
    *  materials from a store, Order (the PO; making it is doing it). Not read yet: Done */
   act?: 'done' | 'order'

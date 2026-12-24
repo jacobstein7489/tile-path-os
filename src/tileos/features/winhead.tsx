@@ -271,7 +271,7 @@ export function WatchPop({ pick, trigger, align = 'start', title = 'Who’s watc
 
 /** words you can change right where they are: tap them, type, Enter (or tap away) keeps it — Esc puts it back. The
  *  same letters as when it's not being changed: nothing jumps */
-function EditText({ value, onSave, area, placeholder, label, attrs, start, onDone, center }: { value: string; onSave: (v: string) => void; area?: boolean; placeholder?: string; label: string; attrs?: Record<string, string>; /** open, to type in right away */ start?: boolean; /** typing's over */ onDone?: () => void; /** in the middle (a window's name) */ center?: boolean }) {
+function EditText({ value, shown, onSave, area, placeholder, label, attrs, start, onDone, center }: { value: string; /** (Dec 23) what shows until it's tapped (the AI's few words) — tapped: the words as they are, to change */ shown?: React.ReactNode; onSave: (v: string) => void; area?: boolean; placeholder?: string; label: string; attrs?: Record<string, string>; /** open, to type in right away */ start?: boolean; /** typing's over */ onDone?: () => void; /** in the middle (a window's name) */ center?: boolean }) {
   const [on, setOn0] = React.useState(!!start)
   const setOn = (x: boolean) => { setOn0(x); if (!x) onDone?.() }
   const [v, setV] = React.useState(value)
@@ -287,7 +287,7 @@ function EditText({ value, onSave, area, placeholder, label, attrs, start, onDon
   if (on) return <textarea ref={ref} autoFocus value={v} rows={1} onChange={(e) => setV(area ? e.target.value : e.target.value.replace(/\n/g, ' '))} onBlur={keep} onKeyDown={keys} onFocus={(e) => { const n = e.target.value.length; e.target.setSelectionRange(n, n) }} placeholder={placeholder} aria-label={label} className={box} data-editing data-keep-size={area ? undefined : ''} />
   return (
     <button type="button" onClick={() => setOn(true)} title="Tap to change it" aria-label={`${label} · change it`} className={cn('-mx-2 -my-1 block w-[calc(100%+1rem)] cursor-text rounded-lg border border-transparent px-2 py-1 transition hover:bg-black/[.035] focus-visible:bg-black/[.035] focus-visible:outline-none', center ? 'text-center' : 'text-left')} {...attrs}>
-      {value || <span className="text-faint">{placeholder}</span>}
+      {shown || value || <span className="text-faint">{placeholder}</span>}
     </button>
   )
 }
@@ -478,7 +478,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   /** (Dec 1) who it's from, quietly, after its project: "From Yakov, Nov 30" (not when it's your own) */
   byline?: React.ReactNode
   /** its words can be changed right here: tap the thing to do, or what it's about (nothing yet: "Add details") */
-  edit?: { title: string; sub?: string; onTitle: (v: string) => void; onSub: (v: string) => void; /** none yet: its box only when asked for (··· → Add details) — no empty "Add details" line */ subOpen?: boolean; onSubDone?: () => void }
+  edit?: { title: string; sub?: string; /** (Dec 23) what shows until tapped: the title and the one line the AI wrote */ shownTitle?: string; shownSub?: React.ReactNode; onTitle: (v: string) => void; onSub: (v: string) => void; /** none yet: its box only when asked for (··· → Add details) — no empty "Add details" line */ subOpen?: boolean; onSubDone?: () => void }
   /** take it off altogether — last in ···, in red (Undo in the pop-up) */
   remove?: () => void
   /** what taking it off is called ("Cancel the meeting") — Delete unless it says */
@@ -568,9 +568,9 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
     </Menu>
   ) : more
   const hasPlace = !!place && place !== 'Company'
-  const details = edit ? ((edit.sub || edit.subOpen) && (
+  const details = edit ? ((edit.sub || edit.subOpen || edit.shownSub) && (
     <div className="mt-3 text-[0.96875rem] leading-relaxed text-ink-2 sm:mt-2 sm:text-[0.9375rem] sm:leading-normal" data-win-sub>
-      <EditText value={edit.sub || ''} onSave={edit.onSub} area label="Details" placeholder="Details" start={!edit.sub && edit.subOpen} onDone={edit.onSubDone} attrs={{ 'data-win-sub-edit': '', ...(edit.sub ? { 'data-task-detail': '' } : {}) }} />
+      <EditText value={edit.sub || ''} shown={edit.shownSub} onSave={edit.onSub} area label="Details" placeholder="Details" start={!edit.sub && edit.subOpen} onDone={edit.onSubDone} attrs={{ 'data-win-sub-edit': '', ...(edit.sub ? { 'data-task-detail': '' } : {}) }} />
     </div>
   )) : sub && <p className="mt-3 text-[0.96875rem] leading-relaxed text-ink-2 sm:mt-2 sm:text-[0.9375rem] sm:leading-normal" data-win-sub>{sub}</p>
   /* (Dec 3) who does it, as a chip: just their circle (a person is their circle — their name for a screen reader) */
@@ -708,7 +708,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         )}
         {/* the thing to do, big */}
         <h2 className={cn('font-display text-[1.5rem] font-semibold leading-[1.2] tracking-[-0.02em] text-ink sm:text-[1.375rem]', bandEl ? 'mt-2.5 sm:mt-2' : 'mt-1')} data-win-title>
-          {edit ? <EditText value={edit.title} onSave={edit.onTitle} label="What to do" attrs={{ 'data-win-title-edit': '' }} /> : title}
+          {edit ? <EditText value={edit.title} shown={edit.shownTitle} onSave={edit.onTitle} label="What to do" attrs={{ 'data-win-title-edit': '' }} /> : title}
         </h2>
         {(showPlace || where) && (
           /* one line of words that wraps like a sentence — a dot never left alone at the end of a line */
@@ -735,16 +735,8 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
             {notice.action && <button type="button" onClick={notice.action.onClick} className="inline-flex h-10 shrink-0 items-center rounded-full bg-pure px-4 text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.08),0_0_0_1px_rgba(28,27,24,.06)] transition hover:shadow-[0_2px_6px_rgba(28,27,24,.12),0_0_0_1px_rgba(28,27,24,.08)] sm:h-9 sm:px-3.5 sm:text-[0.875rem]" {...(notice.action.attr ? { [notice.action.attr]: '' } : {})}>{notice.action.label}</button>}
           </div>
         )}
-        {/* (Dec 9) one of the three to start with on Today: its number, as on its line, and why (the AI's words) */}
-        {first?.next && (
-          /* (Dec 21, 22:33, Jacob: "some of them says suggested by AI, some not… next… a little more visible") one AI
-             line, only on the one to do next — the same as over its line on Today: the spark, Next, why */
-          <p className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.9375rem] leading-snug sm:mt-2.5" data-win-first={first.n}>
-            <AiSpark className="h-4 w-4" label="" aria-hidden />
-            <span className={cn(AI_WORD, 'shrink-0 font-semibold')} data-win-next>Next</span>
-            {first.why && <><span className="text-faint" aria-hidden>·</span><span className="min-w-0 text-ink-2" data-win-first-why>{first.why}</span></>}
-          </p>
-        )}
+        {/* (Dec 23, Jacob: "you're seeing the same thing double… too many sections") Next is said over its line on Today —
+            not again in its window */}
       </div>
       {/* what can be done next: right under its name — the main one blue */}
       {actions ? <WinTiles>{actions}</WinTiles>

@@ -54,9 +54,10 @@ export const lineWords = (title: string) => ((title || '').length <= LINE ? titl
  *  from the site, the GC's): those have their own button */
 export const handMade = (t: Task) => !t.step && !t.action && !t.req && !/^(the )?gc$/i.test((t.waitingOn || '').trim())
 
-type Read = { short?: string; act: 'done' | 'order'; kind?: Cat; who?: string; same?: string; say?: string }
-/** (Dec 21) the reading gets better: every open to-do is read again once (its kind, who, the same as another) */
-export const AIV = 2
+type Read = { short?: string; head?: string; gist?: string; act: 'done' | 'order'; kind?: Cat; who?: string; same?: string; say?: string }
+/** (Dec 21) the reading gets better: every open to-do is read again once (its kind, who, the same as another). (Dec 23)
+ *  Its window's few words too: read again once */
+export const AIV = 3
 const KINDS: Cat[] = ['see', 'tell', 'follow', 'crew', 'material', 'do']
 /** the company's AI reads a few at once: its line, its button, what kind it is, who to ask, the same as another, and
  *  what to send them */
@@ -65,14 +66,16 @@ async function aiRead(list: { t: Task; place: string }[], others: { t: Task; pla
   if (!ai) return undefined
   const clean = (x: string) => x.replace(/[\n\r|]+/g, ' ').trim()
   const last = (t: Task) => [...(t.log || [])].reverse().find((l) => l.who !== 'system' && !/^(Created|Moved|Set for|Handed|Marked|Back on)/i.test(l.text))?.text
-  const row = ({ t, place }: { t: Task; place: string }) => `${t.id} | ${clean(place || 'Company')} | ${clean(t.title)}${t.detail && t.detail.length <= 160 ? ` (${clean(t.detail)})` : ''}${last(t) && last(t)!.length <= 160 ? ` [last note: ${clean(last(t)!)}]` : ''}`
+  const row = ({ t, place }: { t: Task; place: string }) => `${t.id} | ${clean(place || 'Company')} | ${clean(t.title)}${t.detail ? ` (${clean(t.detail).slice(0, 400)})` : ''}${t.where && t.where.trim() !== place ? ` {where: ${clean(t.where).slice(0, 80)}}` : ''}${last(t) && last(t)!.length <= 160 ? ` [last note: ${clean(last(t)!)}]` : ''}`
   const prompt = [
     'You read the to-do list of Cobblestone, a tile installation company in New Jersey. Its people: the office, a site manager who goes to the jobs, installers (Philip, Manuel…). Its customers are GCs and homeowners; a designer picks the tile with the client. It orders tile and setting materials (thinset, grout, drains, trim) from stores with purchase orders.',
     'For each to-do below, answer one line of JSON, in the same order, and nothing else:',
-    '{"id":"<its id>","line":"<the short line>","act":"done","kind":"see","who":"","same":"","say":""}',
+    '{"id":"<its id>","line":"<the short line>","title":"<its title>","note":"","act":"done","kind":"see","who":"","same":"","say":""}',
     `line: the to-do as one line on a phone: at most ${LINE} letters. Use its own words, in its own order: only leave words out, never change a word for another one (keep "figure out", never make it "find"). Keep people's names, numbers and tile codes. Leave out the project's name (it shows beside it). No period.`,
     'act: "order" only when the to-do itself is to buy or order tile or materials from a store or supplier (a purchase order). Everything else is "done": telling, asking, calling or texting someone, scheduling or booking installers, checking, measuring, fixing, picking up or dropping off, paying, meeting, sending a picture. When unsure: "done".',
     'kind, what it really takes: "see" = go to the job and check, look, measure, inspect someone\'s work, see if the job is ready; "tell" = ask or tell someone something (a question for the designer, the GC, the client, an installer, a store): a call or a message; "follow" = someone else has to do it now (the framer fixes the floor, the plumber moves a drain) and it only needs checking on; "crew" = book installers, a return visit, touch-ups; "material" = order, buy, pick up or bring tile or materials; "do" = anything else, at the desk. Read the last note too: it can change what it takes now.',
+    'title: the title of its window: what has to be done, in a few clear words (at most 50 letters), the best words for it, said once. Keep names, numbers and tile codes. A capital first letter, no period, no project name.',
+    'note: anything else it takes to do it that the title doesn\'t say (the room or wall, a date, a size, what\'s missing), in at most 70 letters, plain words. Never the title again, never the project\'s name. Nothing more to say: "".',
     'who: for "tell" and "follow" only: who, as short as it can be: the name when the words have one (Donna, Philip, Hoffman), else the role (the designer, the GC, the framer, the client, the plumber). Else "".',
     'same: when this to-do is really the same work as another one on the same project (in the list below or in the other open to-dos), that one\'s id. Else "".',
     'say: for "tell" only: the message to send them, short and friendly, in plain words, a question when it is one ("Which trim for the foyer tile?"). Else "".',
@@ -91,10 +94,14 @@ async function aiRead(list: { t: Task; place: string }[], others: { t: Task; pla
     try { j = JSON.parse(m[0]) } catch { continue }
     if (!j || typeof j.id !== 'string' || !ids.has(j.id)) continue
     const line = str(j.line).replace(/\.$/, '')
+    const head = str(j.title).replace(/\.$/, '').slice(0, 70)
+    const note = str(j.note).replace(/\s+/g, ' ').slice(0, 110)
     const kind = KINDS.includes(j.kind) ? (j.kind as Cat) : undefined
     const same = str(j.same)
     out.set(j.id, {
       short: line ? fitLine(line, 34) : undefined,
+      head: head || undefined,
+      gist: note && note.toLowerCase() !== head.toLowerCase() ? note : undefined,
       act: j.act === 'order' ? 'order' : 'done',
       kind,
       who: kind === 'tell' || kind === 'follow' ? str(j.who).slice(0, 40) || undefined : undefined,
@@ -132,6 +139,10 @@ export function ShortNames() {
           x.act = r.act
           if (r.short && r.short.length < x.title.length) x.short = r.short
           else delete x.short
+          if (r.head) x.head = r.head
+          else delete x.head
+          if (r.gist) x.gist = r.gist
+          else delete x.gist
           const ai = { ...(r.kind ? { kind: r.kind } : {}), ...(r.who ? { who: r.who } : {}), ...(r.same ? { same: r.same } : {}), ...(r.say ? { say: r.say } : {}) }
           if (Object.keys(ai).length) x.ai = ai
           else delete x.ai
