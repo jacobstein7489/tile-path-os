@@ -98,7 +98,7 @@ import { OfflineBar, PullToRefresh, QuietTyping } from '@/tileos/components/shel
 import { CommissionsPage, CommissionModal, ClientSalesModal, SalesPeopleModal, CommissionRateModal } from '@/tileos/features/commissions'
 import { ProfitPage, JobProfitModal, BuilderReportModal } from '@/tileos/features/profit'
 import { LeadsPage } from '@/tileos/features/leads'
-import { LeadModal, LeadNewModal, LeadImportModal, LeadGoalModal } from '@/tileos/features/leadlist'
+import { LeadModal, LeadNewModal, LeadImportModal, LeadGoalModal, LeadPickModal } from '@/tileos/features/leadlist'
 import { GlanceModal } from '@/tileos/features/projglance'
 import { WinRateModal } from '@/tileos/features/winrate'
 import { CrewDayModal } from '@/tileos/features/crewday'
@@ -297,6 +297,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'leadnew': return <LeadNewModal level={level} />
     case 'leadimport': return <LeadImportModal level={level} clients={m.clients} />
     case 'leadgoal': return <LeadGoalModal level={level} />
+    case 'leadpick': return <LeadPickModal level={level} address={m.address} pin={m.pin} />
     case 'buildrooms': return <BuildRoomsModal jobId={m.jobId} level={level} />
     default: return null
   }

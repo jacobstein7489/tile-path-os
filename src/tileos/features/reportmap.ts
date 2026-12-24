@@ -10,7 +10,7 @@ import { townKey, houseAddress, type NjHouse } from '@/lib/njhouses'
 import { bidsOf, placesOf, type Sales, type Standing } from './reportsales'
 import { getLocal, putLocal } from '@/tileos/lib/localdb'
 
-export type SpotKind = Standing | 'new'
+export type SpotKind = Standing | 'new' | 'lead'
 /** one place on the map */
 export type Spot = {
   key: string
@@ -30,11 +30,15 @@ export type Spot = {
   /** an estimate in Tile OS */
   estimateId?: string
   house?: NjHouse
+  /** (Dec 23) one of a lead's projects: whose, and where it's up to */
+  leadId?: string
+  projId?: string
+  leadStep?: string
 }
 /** the pins' colors: ours in the app's blue, what's waiting in amber, what we didn't get in a quiet gray (context),
  *  new houses in teal — checked apart for color-blind eyes on the map's gray */
-export const KIND_COLOR: Record<SpotKind, string> = { won: '#2650cf', open: '#b06a0c', lost: '#9a958b', new: '#0d8a78' }
-export const KIND_WORD: Record<SpotKind, string> = { won: 'Ours', open: 'Waiting for a yes', lost: 'Didn’t get', new: 'Being built' }
+export const KIND_COLOR: Record<SpotKind, string> = { won: '#2650cf', open: '#b06a0c', lost: '#9a958b', new: '#0d8a78', lead: '#6b4fd0' }
+export const KIND_WORD: Record<SpotKind, string> = { won: 'Ours', open: 'Waiting for a yes', lost: 'Didn’t get', new: 'Being built', lead: 'A lead’s project' }
 
 /** the town in an address: "12 Oak Ln, Lakewood, NJ 08701" → "Lakewood" ("" when it doesn't say) */
 export function townOf(address: string): string {

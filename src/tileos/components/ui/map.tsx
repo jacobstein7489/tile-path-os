@@ -1,4 +1,6 @@
 /* (Dec 14) A map: the streets (OpenStreetMap's, credited in the corner) in quiet grays, so the pins are what you see;
+ * (Dec 23, Jacob: "the map… is disgusting. It's an ugly looking map") with the company's CARTO key (Settings): CARTO's
+ * clean map, sharp on a phone's screen (its tiles drawn twice as fine);
  * pins close together show as one round count (tap it: closer). Drag to move; pinch, the wheel, a double tap or + −
  * to zoom. No library: the streets are pictures in a grid, the pins are buttons. */
 import * as React from 'react'
@@ -46,6 +48,8 @@ export function fitView(pts: LatLng[], w: number, h: number, pad = 44): MapView 
 
 type Props = {
   dots: MapDot[]
+  /** (Dec 23) CARTO's key: its clean map */
+  cartoKey?: string
   /** the pin that's open: drawn bigger, on top */
   picked?: string | null
   onPick: (id: string | null) => void
@@ -63,7 +67,7 @@ type Props = {
   /** where it opens, when it isn't all the pins */
   start?: MapView | null
 }
-export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({ dots, picked, onPick, fitKey, className, children, onView, me, onLocate, start }, ref) {
+export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({ dots, picked, onPick, fitKey, className, children, onView, me, onLocate, start, cartoKey }, ref) {
   const box = React.useRef<HTMLDivElement>(null)
   const [size, setSize] = React.useState({ w: 0, h: 0 })
   const [view, setView] = React.useState<MapView | null>(null)
@@ -167,6 +171,8 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
 
   /* the streets: pictures at the nearest whole zoom, stretched a little between them */
   const tiles: { key: string; src: string; left: number; top: number; px: number }[] = []
+  /* a sharp screen (a phone's): CARTO's tiles drawn twice as fine */
+  const fine = typeof window !== 'undefined' && (window.devicePixelRatio || 1) > 1.4
   if (view && ready) {
     const tz = clamp(Math.round(view.z), MINZ, MAXZ)
     const sc = 2 ** (view.z - tz)
@@ -175,7 +181,8 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
     const x0 = Math.floor((c.x - size.w / 2 / sc) / T), x1 = Math.floor((c.x + size.w / 2 / sc) / T)
     const y0 = Math.max(0, Math.floor((c.y - size.h / 2 / sc) / T)), y1 = Math.min(n - 1, Math.floor((c.y + size.h / 2 / sc) / T))
     for (let tx = x0; tx <= x1; tx++) for (let ty = y0; ty <= y1; ty++) {
-      tiles.push({ key: `${tz}/${tx}/${ty}`, src: `https://tile.openstreetmap.org/${tz}/${((tx % n) + n) % n}/${ty}.png`, left: (tx * T - c.x) * sc + size.w / 2, top: (ty * T - c.y) * sc + size.h / 2, px: T * sc })
+      const wx = ((tx % n) + n) % n
+      tiles.push({ key: `${tz}/${tx}/${ty}`, src: cartoKey ? `https://basemaps.cartocdn.com/rastertiles/voyager/${tz}/${wx}/${ty}${fine ? '@2x' : ''}.png?key=${encodeURIComponent(cartoKey)}` : `https://tile.openstreetmap.org/${tz}/${wx}/${ty}.png`, left: (tx * T - c.x) * sc + size.w / 2, top: (ty * T - c.y) * sc + size.h / 2, px: T * sc })
     }
   }
   /* the pins: (Dec 16, Jacob: "some of them have a number, some of them just an orange circle") every place its own dot,
@@ -209,8 +216,9 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
       data-map-at={view ? `${view.lat.toFixed(4)},${view.lng.toFixed(4)}` : ''}
     >
       {/* the streets, in quiet grays (one filter for all of them) */}
-      <div className="pointer-events-none absolute inset-0 [filter:saturate(0.12)_contrast(0.94)_brightness(1.05)]" aria-hidden>
-        {tiles.map((t) => <img key={t.key} src={t.src} alt="" draggable={false} decoding="async" className="absolute max-w-none" style={{ left: t.left, top: t.top, width: t.px + 0.5, height: t.px + 0.5 }} />)}
+      {/* CARTO's: its own soft colors, as it comes (a fine tile that doesn't come: the plain one) */}
+      <div className={cn('pointer-events-none absolute inset-0', !cartoKey && '[filter:saturate(0.12)_contrast(0.94)_brightness(1.05)]')} aria-hidden data-map-tiles={cartoKey ? 'carto' : 'osm'}>
+        {tiles.map((t) => <img key={t.key} src={t.src} alt="" draggable={false} decoding="async" className="absolute max-w-none" style={{ left: t.left, top: t.top, width: t.px + 0.5, height: t.px + 0.5 }} onError={(e) => { const im = e.currentTarget; if (im.src.includes('@2x')) im.src = im.src.replace('@2x', '') }} />)}
       </div>
       {shown.map(({ key, x, y, d }) => {
         const on = d.id === picked
@@ -244,7 +252,11 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
         <button type="button" aria-label="See them all" onClick={(e) => { e.stopPropagation(); if (size.w) setView(fitView(dots, size.w, size.h)) }} className="flex h-9 w-9 items-center justify-center border-t border-line-2 text-ink-2 hover:bg-wash" data-map-fit><Maximize2 className="h-3.5 w-3.5" /></button>
         {onLocate && <button type="button" aria-label="Where I am" onClick={(e) => { e.stopPropagation(); onLocate() }} className="flex h-9 w-9 items-center justify-center border-t border-line-2 text-[#1a73e8] hover:bg-wash" data-map-locate><LocateFixed className="h-4 w-4" /></button>}
       </div>
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()} className="absolute bottom-0 right-0 z-[5] rounded-tl-md bg-white/85 px-1.5 py-0.5 text-[0.625rem] text-muted">© OpenStreetMap</a>
+      {cartoKey ? (
+        <span className="absolute bottom-0 right-0 z-[5] rounded-tl-md bg-white/85 px-1.5 py-0.5 text-[0.625rem] text-muted" onPointerDown={(e) => e.stopPropagation()}>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors, © <a href="https://carto.com/attribution" target="_blank" rel="noreferrer">CARTO</a></span>
+      ) : (
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()} className="absolute bottom-0 right-0 z-[5] rounded-tl-md bg-white/85 px-1.5 py-0.5 text-[0.625rem] text-muted">© OpenStreetMap</a>
+      )}
     </div>
   )
 })

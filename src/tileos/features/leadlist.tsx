@@ -2,35 +2,69 @@
  * reaching out to so many existing and new customers; who to contact, who was contacted and what they said — for David
  * and a sales manager too.) One list, one line each: who, where it's up to, the next follow-up, who has it. Tap one: its
  * window — call or email them, what they said (one tap: it's in its history and the next follow-up is set, a to-do on
- * its owner's Today), and Start an estimate when they want a price. On top: this week's goal and how far it is. */
+ * its owner's Today), and Start an estimate when they want a price.
+ *   (Dec 23, 21:35, Jacob: "3 calls a week new / 1 visit a week existing/new / 3 follow ups existing potential leads…
+ *   You don't have like a pipeline… It still says late… I don't need this"; 21:37: "add multiple projects… which project
+ *   you drive around… which project belongs to who") On top: this week's three goals, each counted from one tap on a
+ *   lead (Called, Visited — a call to someone never reached before is a new call, after that a follow-up). Under them
+ *   the pipeline: the steps in order, how many leads at each and what their estimates come to; the list by step. A lead
+ *   has its projects (job sites), each where it is and where it's up to — pins on the map. Late is a thin red line. */
 import * as React from 'react'
-import { Phone, Mail, Plus, Upload, Users, Target, Check, Send, X, FileText } from 'lucide-react'
+import { Phone, Mail, Plus, Upload, Users, Check, X, FileText, Footprints, PhoneOutgoing, MapPin, Navigation, MoreHorizontal, Trash2, FileUp, ChevronDown } from 'lucide-react'
 import { useStore, meOf, newTask, closeTasks, NOW, type Store } from '@/tileos/store'
 import { Button, Avatar, TextInput, TextArea } from '@/tileos/components/ui/core'
-import { Modal } from '@/tileos/components/ui/overlay'
-import { Page, Bubbles } from '@/tileos/components/ui/page'
+import { Modal, Menu, MenuItem } from '@/tileos/components/ui/overlay'
+import { BC, type BubbleColor } from '@/tileos/components/ui/page'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { TODAY, addDays, md, dow, labelFromIso, daysBetween } from '@/tileos/lib/today'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
-import { LEAD_STEPS, ANSWERS, stepLabel, stepFromStage, type Lead, type LeadStep } from '@/tileos/data/leads'
+import { LEAD_STEPS, ANSWERS, PROJ_STEPS, GOALS0, stepLabel, projStepLabel, stepFromStage, type Lead, type LeadStep, type LeadProject, type ProjStep, type LeadGoals } from '@/tileos/data/leads'
 import { STAGE_LABEL } from '@/tileos/data/model'
+import { curRev, revTotal } from '@/tileos/data/estimates'
+import { mapsRoute } from '@/tileos/lib/route'
 import { insidePeople } from './steps-ui'
 
 const S = () => useStore.getState()
-const nid = () => 'ld' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
+const nid = (p = 'ld') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
 const monday = (iso: string) => addDays(iso, -((dow(iso) + 6) % 7))
+/** an answer or a touch already in its history: they were reached before */
+const REACHED = /^(Reached|Interested|Call back|No answer|Wants a price|Not now|Called|Visited|Followed up)/
 /** this week's reaching out: a lead reached (any answer) since Monday, once each */
 export function reachedThisWeek(leads: Lead[]): number {
   const from = monday(TODAY)
-  return leads.filter((l) => l.log.some((g) => g.date >= from && /^(Reached|Interested|Call back|No answer|Wants a price|Not now)/.test(g.what))).length
+  return leads.filter((l) => l.log.some((g) => g.date >= from && REACHED.test(g.what))).length
 }
+/** (Dec 23) this week's goals, each person's own: new calls, visits, follow-ups — counted from their calls and visits */
+export function weekDone(leads: Lead[], who: PersonKey): LeadGoals {
+  const from = monday(TODAY)
+  const out: LeadGoals = { calls: 0, visits: 0, follows: 0 }
+  leads.forEach((l) => l.log.forEach((g) => {
+    if (g.date < from || g.date > TODAY || g.who !== who || !g.kind) return
+    if (g.kind === 'visit') out.visits++
+    else if (g.first) out.calls++
+    else out.follows++
+  }))
+  return out
+}
+export const goalsOf = (s: Pick<Store, 'rules'>, who: PersonKey): LeadGoals => ({ ...GOALS0, ...(s.rules.leadGoals?.[who] || {}) })
 /** (Dec 23) where a lead is: its estimate's place once it has one (pricing, sent, won, lost), else its own */
 export function stepOf(s: Pick<Store, 'jobs'>, l: Lead): LeadStep {
   const j = l.jobId ? s.jobs[l.jobId] : undefined
   return (j && stepFromStage(j.stage)) || l.step
 }
 const OPEN = (k: LeadStep) => k !== 'won' && k !== 'no'
+/** (Dec 23) what a lead comes to: its estimate's total (the project's contract once it's ours) */
+export function leadWorth(s: Pick<Store, 'jobs' | 'estimates'>, l: Lead): number {
+  const ids = [l.jobId, ...(l.projects || []).map((p) => p.jobId)].filter((x): x is string => !!x)
+  return Array.from(new Set(ids)).reduce((n, id) => {
+    const est = s.estimates.find((e) => e.jobId === id)
+    const v = est ? revTotal(curRev(est)) : 0
+    return n + (v || s.jobs[id]?.contract || 0)
+  }, 0)
+}
+/** "$84k", "$1.2M" — a pipeline's money, short */
+export const kMoney = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `$${Math.round(n / 1e3)}k` : `$${Math.round(n)}`)
 /** what the page says on top, in words: how many to reach, talking, estimates out */
 export function leadsWords(s: Pick<Store, 'jobs' | 'leads'>): string {
   const ls = s.leads || []
@@ -49,13 +83,25 @@ function followUp(st: Store, l: Lead, day?: string) {
   const t = newTask(st, { jobId: '', title: `Follow up with ${l.name}${l.company && l.company !== l.name ? ` (${l.company})` : ''}`, type: 'Pricing', owner: who, for: ['owner'], due: day <= TODAY ? 'Today' : labelFromIso(day), lead: l.id } as any)
   l.taskId = t.id
 }
-export function addLeads(list: Omit<Lead, 'id' | 'log' | 'made' | 'step'>[], msg?: string) {
+type NewLead = Omit<Lead, 'id' | 'log' | 'made' | 'step' | 'projects'> & { projects?: (string | { address: string; pin?: { lat: number; lng: number } })[] }
+const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
+const same = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
+/** on Leads already: the same phone, or the same name (and company) */
+const already = (ls: Lead[], x: { name: string; company?: string; phone?: string }) => ls.some((l) => (ten(x.phone).length === 10 && ten(l.phone) === ten(x.phone)) || (same(l.name, x.name) && (!x.company || !l.company || same(l.company, x.company))))
+export function addLeads(list: NewLead[], msg?: string) {
   if (!list.length) return
+  let added = 0
+  const fresh = list.filter((x, i) => !already(S().leads || [], x) && !list.slice(0, i).some((y) => same(y.name, x.name) && same(y.company || '', x.company || '')))
+  const had = list.length - fresh.length
   S().commit((st) => {
     if (!st.leads) (st as any).leads = []
     const me = meOf(st.role)
-    list.forEach((x) => { st.leads.push({ ...x, id: nid(), step: 'reach', made: TODAY, log: [{ date: TODAY, who: me, what: 'Added' }] }) })
-  }, msg || (list.length === 1 ? `${list[0].name} is on Leads` : `${list.length} leads added`))
+    fresh.forEach((x) => {
+      const projects: LeadProject[] = (x.projects || []).map((a) => (typeof a === 'string' ? { address: a.trim() } : { ...a, address: a.address.trim() })).filter((a) => !!a.address).map((a) => ({ id: nid('lp'), ...a, step: 'new' as const, by: me, made: TODAY }))
+      st.leads.push({ ...x, projects: projects.length ? projects : undefined, id: nid(), step: 'reach', made: TODAY, log: [{ date: TODAY, who: me, what: 'Added' }] } as Lead)
+      added++
+    })
+  }, msg || (added === 1 ? `${fresh[0].name} is on Leads` : `${added} leads added`), had ? { sub: `${had} ${had === 1 ? 'was' : 'were'} on Leads already.` } : undefined)
 }
 /** (Dec 23, Jacob's voice note on WhatsApp: "I want to price something… a job in Lakewood… let me know when you can stop
  *  by" — and nothing happened) someone asking for a price on WhatsApp: on Leads with their number and what they said,
@@ -63,7 +109,6 @@ export function addLeads(list: Omit<Lead, 'id' | 'log' | 'made' | 'step'>[], msg
  *  lead: their new words go on it, and the call back is today */
 export function leadFromMessage(x: { name: string; phone?: string; place?: string; what?: string; words: string }): { lead: string; task: string } | undefined {
   let out: { lead: string; task: string } | undefined
-  const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
   S().commit((st) => {
     if (!st.leads) (st as any).leads = []
     const me = meOf(st.role)
@@ -72,6 +117,8 @@ export function leadFromMessage(x: { name: string; phone?: string; place?: strin
     const l: Lead = had || { id: nid(), name: x.name, phone: x.phone, address: x.place || undefined, kind: client ? 'client' : 'new', clientId: client?.id, step: 'reach', owner: me, source: 'WhatsApp', made: TODAY, log: [] }
     if (!had) st.leads.push(l)
     if (!l.address && x.place) l.address = x.place
+    /* (Dec 23) the place they asked about: one of its projects */
+    if (x.place && !(l.projects || []).some((p) => same(p.address, x.place))) (l.projects ||= []).push({ id: nid('lp'), address: x.place, step: 'new', by: me, made: TODAY, note: x.what })
     l.note = [l.note, x.what ? `${x.what.replace(/\.$/, '')}.` : '', `“${x.words.trim().slice(0, 400)}”`].filter(Boolean).join(' ').slice(0, 900)
     l.log.push({ date: TODAY, who: me, what: had ? 'Wrote again on WhatsApp' : 'Came in on WhatsApp' })
     if (l.taskId) closeTasks(st, [l.taskId], 'Followed up')
@@ -82,14 +129,43 @@ export function leadFromMessage(x: { name: string; phone?: string; place?: strin
   }, `${x.name} is on Leads`, { undo: false })
   return out
 }
+/** the week's count after one more, in words: "1 of 3 new calls this week" */
+function goalWords(kind: keyof LeadGoals): string {
+  const s = S()
+  const me = meOf(s.role)
+  const d = weekDone(s.leads || [], me)[kind] + 1
+  const g = goalsOf(s, me)[kind]
+  const word = kind === 'calls' ? 'new calls' : kind === 'visits' ? (g === 1 ? 'visit' : 'visits') : 'follow-ups'
+  return g ? `${d} of ${g} ${word} this week.` : ''
+}
+/** (Dec 23) a call or a visit, one tap: in its history, and what this week's goals count. A call to someone never
+ *  reached before is a new call; after that, a follow-up */
+export function touchLead(id: string, kind: 'call' | 'visit') {
+  const l0 = (S().leads || []).find((x) => x.id === id)
+  if (!l0) return
+  const first = !l0.log.some((g) => !!g.kind || REACHED.test(g.what))
+  const goal: keyof LeadGoals = kind === 'visit' ? 'visits' : first ? 'calls' : 'follows'
+  S().commit((st) => {
+    const l = st.leads.find((x) => x.id === id)
+    if (!l) return
+    l.log.push({ date: TODAY, who: meOf(st.role), what: kind === 'visit' ? 'Visited' : first ? 'Called' : 'Followed up', kind, first })
+    if (l.step === 'reach') l.step = 'reached'
+    /* nothing set after today: the next follow-up, so it isn't forgotten */
+    if (!l.next || l.next <= TODAY) followUp(st, l, addDays(TODAY, kind === 'visit' ? 7 : 3))
+  }, kind === 'visit' ? 'Visit saved' : 'Call saved', { sub: goalWords(goal) || undefined, tone: 'done' })
+}
 export function answerLead(id: string, key: string) {
   const a = ANSWERS.find((x) => x.key === key)
   if (!a) return
   S().commit((st) => {
     const l = st.leads.find((x) => x.id === id)
     if (!l) return
+    const me = meOf(st.role)
     l.step = a.step
-    l.log.push({ date: TODAY, who: meOf(st.role), what: a.label })
+    /* (Dec 23) said right after a call or a visit just saved: its answer; else the answer is the call */
+    const last = l.log[l.log.length - 1]
+    if (last && last.kind && last.date === TODAY && last.who === me && !/ · /.test(last.what)) last.what = `${last.what} · ${a.label}`
+    else { const first = !l.log.some((g) => !!g.kind || REACHED.test(g.what)); l.log.push({ date: TODAY, who: me, what: a.label, kind: 'call', first }) }
     followUp(st, l, a.days ? addDays(TODAY, a.days) : undefined)
   }, a.label, { sub: a.days ? `Follow up ${labelFromIso(addDays(TODAY, a.days))}. It’s on ${((n?: string) => (n ? `${n}’s` : 'their'))(PEOPLE[S().leads.find((x) => x.id === id)?.owner || meOf(S().role)]?.short)} Today then.` : undefined })
 }
@@ -102,39 +178,118 @@ function setLead(id: string, patch: Partial<Lead>, msg = 'Saved', logWhat?: stri
     if ('next' in patch || 'owner' in patch) followUp(st, l, l.next)
   }, msg, { undo: false })
 }
+/** (Dec 23) a project of a lead's: added, changed, taken off */
+export function addProject(leadId: string, p: { address: string; name?: string; pin?: { lat: number; lng: number }; note?: string }) {
+  const a = p.address.trim()
+  if (!a) return
+  S().commit((st) => {
+    const l = st.leads.find((x) => x.id === leadId)
+    if (!l) return
+    ;(l.projects ||= []).push({ id: nid('lp'), address: a, name: p.name?.trim() || undefined, pin: p.pin, note: p.note, step: 'new', by: meOf(st.role), made: TODAY })
+    l.log.push({ date: TODAY, who: meOf(st.role), what: `Project added · ${p.name?.trim() || a}` })
+  }, `Project added to ${S().leads.find((x) => x.id === leadId)?.name || 'the lead'}`, { tone: 'done' })
+}
+export function setProject(leadId: string, pid: string, patch: Partial<LeadProject>, msg?: string) {
+  S().commit((st) => {
+    const p = st.leads.find((x) => x.id === leadId)?.projects?.find((y) => y.id === pid)
+    if (p) Object.assign(p, patch)
+  }, msg, { undo: false })
+}
+export function removeProject(leadId: string, pid: string) {
+  S().commit((st) => {
+    const l = st.leads.find((x) => x.id === leadId)
+    if (l?.projects) l.projects = l.projects.filter((y) => y.id !== pid)
+  }, 'Project taken off', { undo: true })
+}
 
-/** (Dec 23) the boxes on top of Leads: the cycle, one box a step — tap one to see just those (again: all open) */
-export function LeadBoxes({ step, setStep }: { step: LeadStep | 'open'; setStep: (k: LeadStep | 'open') => void }) {
+/** the pipeline's steps, in order, each its own color (Not now off to the side) */
+const PIPE: { key: LeadStep; color: BubbleColor }[] = [
+  { key: 'reach', color: 'indigo' }, { key: 'reached', color: 'blue' }, { key: 'talking', color: 'teal' },
+  { key: 'price', color: 'amber' }, { key: 'sent', color: 'violet' }, { key: 'won', color: 'green' }, { key: 'no', color: 'slate' },
+]
+/** (Dec 23, Jacob: "You don't have like a pipeline") the cycle on top: one step after the next, how many leads at each and
+ *  what their estimates come to — tap one to see just those (again: all open) */
+export function LeadPipeline({ step, setStep }: { step: LeadStep | 'open'; setStep: (k: LeadStep | 'open') => void }) {
   const s = useStore()
   const ls = s.leads || []
-  const n = (k: LeadStep) => ls.filter((l) => stepOf(s, l) === k).length
-  const ICON: Record<LeadStep, React.ReactNode> = { reach: <Users />, reached: <Phone />, talking: <Mail />, price: <Target />, sent: <Send />, won: <Check />, no: <X /> }
-  const COLOR: Record<LeadStep, string> = { reach: 'indigo', reached: 'blue', talking: 'teal', price: 'amber', sent: 'violet', won: 'green', no: 'slate' }
-  return <Bubbles items={LEAD_STEPS.map((x) => ({ key: x.key, label: x.label, short: x.short, count: n(x.key), icon: ICON[x.key], color: COLOR[x.key] as any, on: step === x.key, onClick: () => setStep(step === x.key ? 'open' : x.key) }))} />
-}
-/** this week's goal: how many reached of how many */
-export function LeadGoal() {
-  const s = useStore()
-  const goal = s.rules.leadGoal || 0
-  const done = reachedThisWeek(s.leads || [])
   return (
-    <button type="button" onClick={() => s.open({ t: 'leadgoal' })} className="flex min-w-0 items-center gap-3 rounded-[0.875rem] border border-line bg-white px-4 py-2.5 text-left transition hover:border-[#d1cbc0]" data-leads-goal={`${done}/${goal}`}>
-      <span className="shrink-0 text-[0.9375rem] font-semibold text-ink">This week</span>
-      {goal ? <>
-        <span className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-wash-2" aria-hidden><span className="absolute inset-y-0 left-0 rounded-full bg-ok-600" style={{ width: `${Math.min(100, (done / goal) * 100)}%` }} /></span>
-        <span className="shrink-0 text-[0.9375rem] tnum text-ink-2"><b className="text-ink">{done}</b> of {goal} reached</span>
-      </> : <span className="min-w-0 flex-1 text-[0.9375rem] text-muted">{done ? `${done} reached. ` : ''}Set a goal: how many to reach each week</span>}
-    </button>
+    <div className="no-scrollbar flex items-stretch overflow-x-auto rounded-[0.875rem] border border-line bg-pure" role="tablist" data-lead-pipeline data-bubbles>
+      {PIPE.map((x, i) => {
+        const list = ls.filter((l) => stepOf(s, l) === x.key)
+        const worth = list.reduce((n, l) => n + leadWorth(s, l), 0)
+        const on = step === x.key
+        const c = BC[x.color]
+        const label = LEAD_STEPS.find((y) => y.key === x.key)!.label
+        return (
+          <React.Fragment key={x.key}>
+            {/* one step to the next: a thin arrow between them; Not now, out of the flow: a plain line */}
+            {i > 0 && (x.key === 'no'
+              ? <span className="w-px shrink-0 bg-line" aria-hidden />
+              : <svg className="h-auto w-[0.625rem] shrink-0 self-stretch text-[#d9d2c6]" viewBox="0 0 10 56" preserveAspectRatio="none" aria-hidden><path d="M0.5 0 L9.5 28 L0.5 56" fill="none" stroke="currentColor" strokeWidth="1.25" vectorEffect="non-scaling-stroke" /></svg>)}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => setStep(on ? 'open' : x.key)}
+              className={cn('relative flex min-w-[7.5rem] flex-1 basis-0 flex-col justify-center px-3.5 py-2.5 text-left transition-colors max-sm:min-w-[6.5rem] max-sm:px-3', !on && 'hover:bg-wash/70', x.key === 'no' && 'max-w-[8.5rem]')}
+              style={on ? { background: c.tint, boxShadow: `inset 0 -2px 0 ${c.solid}` } : undefined}
+              data-bubble={x.key}
+            >
+              <span className="flex items-baseline gap-2 whitespace-nowrap">
+                <span className={cn('display-num text-[1.375rem] font-bold leading-6 max-sm:text-[1.1875rem]', x.key === 'no' && !on ? 'text-muted' : 'text-ink')} style={on ? { color: c.solid } : undefined} data-bubble-count>{list.length}</span>
+                {worth > 0 && <span className="text-[0.8125rem] font-semibold tnum text-ink-2" data-pipe-worth>{kMoney(worth)}</span>}
+              </span>
+              <span className="mt-0.5 whitespace-nowrap text-[0.75rem] font-medium leading-4 text-ink-2">{label}</span>
+            </button>
+          </React.Fragment>
+        )
+      })}
+    </div>
   )
 }
-/** the list: one line each — who, where it's up to, the next follow-up, who has it */
+/** (Dec 23, Jacob's goals: "3 calls a week new / 1 visit a week existing/new / 3 follow ups existing potential leads")
+ *  this week's three goals, each with how far it is — yours */
+export function LeadGoalsBar() {
+  const s = useStore()
+  const me = meOf(s.role)
+  const goals = goalsOf(s, me)
+  const done = weekDone(s.leads || [], me)
+  const items: [keyof LeadGoals, string][] = [['calls', 'New calls'], ['visits', 'Visits'], ['follows', 'Follow-ups']]
+  const sum = (o: LeadGoals) => o.calls + o.visits + o.follows
+  return (
+    <section className="flex items-center gap-5 rounded-[0.875rem] border border-line bg-pure px-4 py-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-2.5 max-sm:px-3.5" data-lead-goals data-leads-goal={`${sum(done)}/${sum(goals)}`}>
+      <div className="flex shrink-0 items-baseline justify-between gap-3 sm:w-[7rem] sm:flex-col sm:items-start sm:gap-0.5">
+        <span className="text-[0.9375rem] font-semibold leading-5 text-ink">This week</span>
+        <button type="button" onClick={() => s.open({ t: 'leadgoal' })} className="text-[0.8125rem] font-medium text-brand-700 hover:underline" data-leads-goal-edit>Change goals</button>
+      </div>
+      <div className="grid min-w-0 flex-1 grid-cols-3 gap-5 max-sm:gap-3">
+        {items.map(([k, label]) => {
+          const n = done[k]
+          const g = goals[k]
+          const met = g > 0 && n >= g
+          return (
+            <div key={k} className="min-w-0" data-goal={k} data-goal-n={`${n}/${g}`}>
+              <div className="flex items-baseline justify-between gap-2 max-sm:flex-col max-sm:gap-0">
+                <span className="text-[0.8125rem] font-medium leading-5 text-ink-2">{label}</span>
+                <span className="whitespace-nowrap text-[0.875rem] leading-5 tnum"><b className={cn('font-semibold', met ? 'text-ok-700' : 'text-ink')}>{n}</b><span className="text-muted"> of {g}</span>{met && <Check className="ml-1 inline h-3.5 w-3.5 text-ok-600" strokeWidth={3} aria-label="Done" />}</span>
+              </div>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-wash-2" aria-hidden>
+                <div className={cn('h-full rounded-full transition-[width] duration-500', met ? 'bg-ok-600' : 'bg-brand-600')} style={{ width: `${g ? Math.min(100, (n / g) * 100) : 0}%` }} />
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+/** the list: one line each — who, its projects, the next follow-up, who has it. All open: by step, in the pipeline's
+ *  order (each step's name, how many, what they come to) */
 export function LeadsListPane({ step }: { step: LeadStep | 'open' }) {
   const s = useStore()
   const leads = s.leads || []
-  const shown = leads.filter((l) => { const k = stepOf(s, l); return step === 'open' ? OPEN(k) : k === step })
-    .sort((a, b) => (a.next || '9999').localeCompare(b.next || '9999') || a.name.localeCompare(b.name))
   if (!leads.length) return (
-    <div className="rounded-[1rem] border border-line bg-white px-6 py-10 text-center" data-leads-empty>
+    <div className="rounded-[1rem] border border-line bg-pure px-6 py-10 text-center" data-leads-empty>
       <div className="text-[1.0625rem] font-semibold text-ink">No leads yet</div>
       <div className="mt-1 text-[0.9375rem] text-muted">Bring in the list you have, add our clients to reach again, or add one.</div>
       <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -144,50 +299,89 @@ export function LeadsListPane({ step }: { step: LeadStep | 'open' }) {
       </div>
     </div>
   )
+  /* late first (its follow-up gone by), then by the day to follow up, then the rest by name */
+  const order = (a: Lead, b: Lead) => (a.next || '9999').localeCompare(b.next || '9999') || a.name.localeCompare(b.name)
+  const groups = (step === 'open' ? PIPE.filter((x) => OPEN(x.key)).map((x) => x.key) : [step])
+    .map((k) => ({ k, list: leads.filter((l) => stepOf(s, l) === k).sort(order) }))
+    .filter((g) => g.list.length || step !== 'open')
+  const byStep = step === 'open'
   return (
-    <div className="@container overflow-hidden rounded-[1rem] border border-line bg-white" data-leads-list>
-      {!shown.length ? <div className="px-6 py-8 text-center text-[0.9375rem] text-muted">Nothing here.</div> : shown.map((l) => {
-        const k = stepOf(s, l)
-        const late = !!l.next && l.next < TODAY && OPEN(k)
-        const when = OPEN(k) && l.next ? (l.next === TODAY ? 'Today' : late ? 'Late' : labelFromIso(l.next)) : ''
-        return (
-          <button key={l.id} type="button" onClick={() => s.open({ t: 'lead', id: l.id })} className="row-hover relative grid min-h-[3.25rem] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line-2 px-4 py-2 text-left first:border-t-0 sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem_1.75rem] sm:px-5" data-lead={l.id}>
-            {/* the name whole; its company too where there's room (a narrow list: in its window) */}
-            <span className="min-w-0 truncate text-[0.9375rem] text-ink [text-overflow:clip]"><span className="font-medium">{l.name}</span>{l.company && l.company !== l.name && <span className="hidden text-muted @[38rem]:inline"> · {l.company}</span>}{l.kind === 'client' && <span className="hidden text-muted @[38rem]:inline"> · our client</span>}</span>
-            <span className="truncate text-[0.875rem] text-ink-2 max-sm:hidden" data-lead-step>{stepLabel(k)}</span>
-            <span className={cn('text-right text-[0.8125rem] tnum', late ? 'font-medium text-bad-600' : 'text-muted')} data-lead-when>{when}</span>
-            <span className="flex justify-end max-sm:hidden">{l.owner && <Avatar who={l.owner} size={24} />}</span>
-          </button>
-        )
-      })}
+    <div className="@container overflow-hidden rounded-[1rem] border border-line bg-pure" data-leads-list>
+      {groups.every((g) => !g.list.length) ? <div className="px-6 py-8 text-center text-[0.9375rem] text-muted">Nothing here.</div> : groups.map((g) => (
+        <section key={g.k} data-lead-group={g.k}>
+          {byStep && (
+            <div className="flex items-baseline gap-2 border-t border-line-2 bg-wash/60 px-4 py-1.5 first:border-t-0 sm:px-5" data-lead-group-head>
+              <span className="text-[0.8125rem] font-semibold text-ink-2">{stepLabel(g.k)}</span>
+              <span className="text-[0.8125rem] font-semibold tnum text-faint">{g.list.length}</span>
+              {(() => { const w = g.list.reduce((n, l) => n + leadWorth(s, l), 0); return w ? <span className="ml-auto text-[0.8125rem] tnum text-muted">{kMoney(w)}</span> : null })()}
+            </div>
+          )}
+          {g.list.map((l) => <LeadRow key={l.id} l={l} byStep={byStep} />)}
+        </section>
+      ))}
     </div>
   )
 }
+function LeadRow({ l, byStep }: { l: Lead; byStep: boolean }) {
+  const s = useStore()
+  const k = stepOf(s, l)
+  const late = !!l.next && l.next < TODAY && OPEN(k)
+  /* (Dec 23, Jacob: "It still says late… I don't need this") late: a thin red line at its start, no word */
+  const when = OPEN(k) && l.next && !late ? (l.next === TODAY ? 'Today' : labelFromIso(l.next)) : ''
+  const np = (l.projects || []).length
+  return (
+    <button type="button" onClick={() => s.open({ t: 'lead', id: l.id })} className={cn('row-hover relative grid min-h-[3.25rem] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line-2 px-4 py-2 text-left sm:px-5', byStep ? 'sm:grid-cols-[minmax(0,1fr)_6.5rem_5.5rem_1.75rem]' : 'sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem_1.75rem]')} data-lead={l.id} {...(late ? { 'data-lead-late': '' } : {})}>
+      {late && <span className="pointer-events-none absolute bottom-2.5 left-0 top-2.5 w-[3px] rounded-r-full bg-bad-500" role="img" aria-label="Late" data-lead-late-mark />}
+      {/* the name whole; its company too where there's room (a narrow list: in its window) */}
+      <span className="min-w-0 truncate text-[0.9375rem] text-ink [text-overflow:clip]"><span className="font-medium">{l.name}</span>{l.company && l.company !== l.name && <span className="hidden text-muted @[38rem]:inline"> · {l.company}</span>}{l.kind === 'client' && <span className="hidden text-muted @[38rem]:inline"> · our client</span>}</span>
+      {/* by step: its projects in that column; one step picked: the step (the same as its group would say) */}
+      {byStep
+        ? <span className="truncate text-[0.8125rem] text-muted [text-overflow:clip] max-sm:hidden" data-lead-projects={np}>{np ? `${np} ${np === 1 ? 'project' : 'projects'}` : ''}</span>
+        : <span className="truncate text-[0.875rem] text-ink-2 max-sm:hidden" data-lead-step>{stepLabel(k)}</span>}
+      <span className="text-right text-[0.8125rem] tnum text-muted" data-lead-when>{when}</span>
+      <span className="flex justify-end max-sm:hidden">{l.owner && PEOPLE[l.owner] && <Avatar who={l.owner} size={24} />}</span>
+    </button>
+  )
+}
 
-/** one lead: call or email, what they said, where it's up to, who has it, its history */
+/** one lead: call or email, a call or a visit (one tap — this week's goals count them), what they said, its projects,
+ *  where it's up to, who has it, its history */
 export function LeadModal({ id, level }: { id: string; level: number }) {
   const s = useStore()
   const l = (s.leads || []).find((x) => x.id === id)
   const [note, setNote] = React.useState('')
   if (!l) return null
   const people = insidePeople(s)
+  const open = OPEN(stepOf(s, l))
   return (
-    <Modal level={level} size="md" onClose={s.close} title={l.name} sub={[l.company && l.company !== l.name ? l.company : '', l.kind === 'client' ? 'Our client' : 'New', l.source || ''].filter(Boolean).join(' · ')}>
+    <Modal level={level} size="md" onClose={s.close} title={l.name} sub={[l.company && l.company !== l.name ? l.company : '', l.kind === 'client' ? 'Our client' : 'New', l.phone || '', l.source || ''].filter(Boolean).join(' · ')}>
       <div className="flex flex-col gap-4" data-lead-window={l.id}>
         <div className="grid grid-cols-2 gap-2">
           {l.phone ? <a href={`tel:${l.phone}`} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand-600 text-[1rem] font-semibold text-white"><Phone className="h-[1.125rem] w-[1.125rem]" />Call</a> : <span className="inline-flex h-12 items-center justify-center rounded-xl bg-wash text-[0.9375rem] text-muted">No phone</span>}
           {l.email ? <a href={`mailto:${l.email}`} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-wash-2 text-[1rem] font-semibold text-ink"><Mail className="h-[1.125rem] w-[1.125rem]" />Email</a> : <span className="inline-flex h-12 items-center justify-center rounded-xl bg-wash text-[0.9375rem] text-muted">No email</span>}
         </div>
-        {/* what they said: one tap — in its history, where it's up to, the next follow-up */}
-        {OPEN(stepOf(s, l)) && (
+        {/* (Dec 23) a call or a visit: one tap — in its history, and this week's goals count it */}
+        {open && (
           <div>
-            <div className="mb-2 text-[0.875rem] font-semibold text-ink">What did they say?</div>
-            <div className="grid grid-cols-3 gap-2 max-sm:grid-cols-2" data-lead-answers>
-              {ANSWERS.map((a) => <button key={a.key} type="button" onClick={() => answerLead(l.id, a.key)} className="h-11 rounded-xl bg-pure px-2 text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.06),0_0_0_1px_rgba(28,27,24,.08)] transition hover:bg-wash" data-lead-answer={a.key}>{a.label}</button>)}
+            <div className="mb-2 text-[0.875rem] font-semibold text-ink">Reached them?</div>
+            <div className="grid grid-cols-2 gap-2" data-lead-touch>
+              <button type="button" onClick={() => touchLead(l.id, 'call')} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-pure text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.06),0_0_0_1px_rgba(28,27,24,.08)] transition hover:bg-wash" data-lead-touch-call><PhoneOutgoing className="h-4 w-4 text-muted" />Called</button>
+              <button type="button" onClick={() => touchLead(l.id, 'visit')} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-pure text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.06),0_0_0_1px_rgba(28,27,24,.08)] transition hover:bg-wash" data-lead-touch-visit><Footprints className="h-4 w-4 text-muted" />Visited</button>
             </div>
           </div>
         )}
-        <div className="divide-y divide-line-2 rounded-xl border border-line bg-white">
+        {/* what they said: one tap — in its history, where it's up to, the next follow-up */}
+        {open && (
+          <div>
+            <div className="mb-2 text-[0.875rem] font-semibold text-ink">What did they say?</div>
+            {/* (Dec 23) small, in one row (two on a phone) — the window stays short */}
+            <div className="flex flex-wrap gap-2" data-lead-answers>
+              {ANSWERS.map((a) => <button key={a.key} type="button" onClick={() => answerLead(l.id, a.key)} className="h-10 rounded-full bg-pure px-4 text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.06),0_0_0_1px_rgba(28,27,24,.08)] transition hover:bg-wash" data-lead-answer={a.key}>{a.label}</button>)}
+            </div>
+          </div>
+        )}
+        <LeadProjects l={l} />
+        <div className="divide-y divide-line-2 rounded-xl border border-line bg-pure">
           <div className="flex items-center gap-3 px-4 py-2.5">
             <span className="w-24 shrink-0 text-[0.9375rem] text-muted">Where</span>
             {l.jobId && s.jobs[l.jobId] ? <span className="text-[0.9375rem] text-ink" data-lead-where>{stepLabel(stepOf(s, l))} <span className="text-muted">· goes with its estimate</span></span>
@@ -205,12 +399,13 @@ export function LeadModal({ id, level }: { id: string; level: number }) {
         </div>
         {/* (Dec 23) the cycle: its estimate — where it is, one tap to it; or Start one (the lead follows it from then on) */}
         {l.jobId && s.jobs[l.jobId] ? (
-          <button type="button" onClick={() => s.open({ t: 'job', id: l.jobId! })} className="flex min-h-12 items-center gap-3 rounded-xl border border-line bg-white px-4 py-2 text-left hover:border-[#d1cbc0]" data-lead-job={l.jobId}>
+          <button type="button" onClick={() => s.open({ t: 'job', id: l.jobId! })} className="flex min-h-12 items-center gap-3 rounded-xl border border-line bg-pure px-4 py-2 text-left hover:border-[#d1cbc0]" data-lead-job={l.jobId}>
             <FileText className="h-[1.125rem] w-[1.125rem] shrink-0 text-muted" />
             <span className="min-w-0 flex-1"><span className="block truncate text-[0.9375rem] font-medium text-ink">{s.jobs[l.jobId].name}</span><span className="block text-[0.8125rem] text-muted">{STAGE_LABEL[s.jobs[l.jobId].stage] || s.jobs[l.jobId].stage}</span></span>
             <span className="text-[0.875rem] font-semibold text-brand-700">Open</span>
           </button>
-        ) : ['talking', 'price'].includes(stepOf(s, l)) && <Button variant="primary" icon={<FileText />} onClick={() => s.swap({ t: 'newreq', name: l.company || l.name, address: l.address || '', est: true, lead: l.id })} data-lead-estimate>Start an estimate</Button>}
+        ) : ['talking', 'price'].includes(stepOf(s, l)) && <Button variant="primary" icon={<FileText />} onClick={() => s.swap({ t: 'newreq', name: l.company || l.name, address: l.projects?.[0]?.address || l.address || '', est: true, lead: l.id })} data-lead-estimate>Start an estimate</Button>}
+        {l.note && <p className="whitespace-pre-line rounded-xl bg-wash px-4 py-3 text-[0.9375rem] leading-snug text-ink-2" data-lead-note-text>{l.note}</p>}
         <div className="flex gap-2">
           <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="A note (what they said, when to call)" className="h-11 flex-1" data-lead-note />
           <Button disabled={!note.trim()} onClick={() => { setLead(l.id, {}, 'Note added', note.trim()); setNote('') }}>Add</Button>
@@ -228,13 +423,95 @@ export function LeadModal({ id, level }: { id: string; level: number }) {
     </Modal>
   )
 }
+/** (Dec 23, Jacob: "add multiple projects… which project you drive around… which project belongs to who") a lead's
+ *  projects: each where it is, where it's up to, Directions; add one by its address or corner */
+function LeadProjects({ l }: { l: Lead }) {
+  const s = useStore()
+  const [adding, setAdding] = React.useState(false)
+  const [addr, setAddr] = React.useState('')
+  const [name, setName] = React.useState('')
+  const ps = l.projects || []
+  const add = () => { if (!addr.trim()) return; addProject(l.id, { address: addr, name }); setAddr(''); setName(''); setAdding(false) }
+  return (
+    <div data-lead-projects-box>
+      <div className="mb-2 flex items-baseline gap-2">
+        <span className="text-[0.875rem] font-semibold text-ink">Projects</span>
+        {ps.length > 0 && <span className="text-[0.8125rem] font-semibold tnum text-faint">{ps.length}</span>}
+      </div>
+      <div className="divide-y divide-line-2 rounded-xl border border-line bg-pure">
+        {ps.map((p) => (
+          <div key={p.id} className="flex min-h-12 items-start gap-3 px-4 py-2.5" data-lead-project={p.id}>
+            <MapPin className="mt-[0.1875rem] h-4 w-4 shrink-0 text-faint" />
+            <span className="min-w-0 flex-1 pt-px">
+              <span className="block break-words text-[0.9375rem] leading-snug text-ink">{p.name || p.address}</span>
+              {(p.name || p.note) && <span className="block break-words text-[0.8125rem] leading-snug text-muted">{[p.name ? p.address : '', p.note].filter(Boolean).join(' · ')}</span>}
+            </span>
+            {/* where it's up to: a small tag to tap (its words have the room, on a phone too) */}
+            <SearchSelect value={p.step} onChange={(v) => setProject(l.id, p.id, { step: v as ProjStep }, projStepLabel(v as ProjStep))} search={false} width={200} label="Where it’s up to" options={PROJ_STEPS.map((x) => ({ key: x.key, label: x.label }))}
+              trigger={<button type="button" aria-label="Where it’s up to" className="-my-0.5 inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-wash px-2.5 text-[0.8125rem] font-semibold text-ink-2 transition hover:bg-wash-2" data-lead-project-step>{projStepLabel(p.step)}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>} />
+            <Menu align="end" width={210} trigger={<button type="button" aria-label="More" className="-my-1 -mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-wash" data-lead-project-more><MoreHorizontal className="h-4 w-4" /></button>}>
+              <MenuItem icon={<Navigation className="h-4 w-4" />} onSelect={() => window.open(mapsRoute([p.pin ? `${p.pin.lat},${p.pin.lng}` : p.address]), '_blank', 'noopener')}>Directions</MenuItem>
+              {!p.jobId && <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={() => s.swap({ t: 'newreq', name: l.company || l.name, address: p.address, est: true, lead: l.id })}>Start an estimate</MenuItem>}
+              <MenuItem icon={<Trash2 className="h-4 w-4" />} onSelect={() => removeProject(l.id, p.id)} data-lead-project-remove>Take it off</MenuItem>
+            </Menu>
+          </div>
+        ))}
+        {adding ? (
+          <div className="flex flex-col gap-2 px-3 py-3" data-lead-project-form>
+            <TextInput data-autofocus value={addr} onChange={(e) => setAddr(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add() }} placeholder="Address or corner (Park Ave & Norwood, Long Branch)" aria-label="Address" data-lead-project-address />
+            <div className="flex gap-2">
+              <TextInput value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add() }} placeholder="Its name, if it has one" aria-label="Name" className="flex-1" />
+              <Button variant="ghost" onClick={() => { setAdding(false); setAddr(''); setName('') }}>Cancel</Button>
+              <Button variant="primary" disabled={!addr.trim()} onClick={add} data-lead-project-add>Add</Button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setAdding(true)} className="flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left text-[0.9375rem] font-medium text-brand-700 hover:bg-wash/60" data-lead-project-new><Plus className="h-4 w-4" />Add a project</button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** (Dec 23, Jacob: "which project you drive around… which project belongs to who") a place on the map — a new house
+ *  being built, an address found — into a lead's projects: pick whose (the builder, the GC), a new lead, or "Don't know
+ *  yet" (a lead to find out who's building it) */
+export function LeadPickModal({ level, address, pin }: { level: number; address: string; pin?: { lat: number; lng: number } }) {
+  const s = useStore()
+  const [q, setQ] = React.useState('')
+  const ql = q.trim().toLowerCase()
+  const ls = (s.leads || []).filter((l) => OPEN(stepOf(s, l)))
+  const hits = (ql ? ls.filter((l) => `${l.name} ${l.company || ''}`.toLowerCase().includes(ql)) : ls).slice(0, 40)
+  const exact = ls.some((l) => same(l.name, q) || same(l.company, q))
+  const short = address.split(',')[0]
+  const pick = (id: string) => { s.close(); addProject(id, { address, pin }) }
+  const fresh = (name: string, note?: string) => { s.close(); addLeads([{ name, kind: 'new', owner: meOf(s.role), source: 'Seen driving by', note, projects: [{ address, pin }] }]) }
+  return (
+    <Modal level={level} size="sm" onClose={s.close} title="Whose project is it?" sub={address}>
+      <TextInput data-autofocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="The builder or GC" aria-label="The builder or GC" data-lead-pick-q />
+      <div className="mt-2 max-h-[45vh] overflow-y-auto rounded-xl border border-line bg-pure" data-lead-pick-list>
+        {q.trim() && !exact && (
+          <button type="button" onClick={() => fresh(q.trim())} className="flex min-h-11 w-full items-center gap-2 border-b border-line-2 px-4 py-2 text-left text-[0.9375rem] font-medium text-brand-700 hover:bg-wash/60" data-lead-pick-new><Plus className="h-4 w-4" />New lead: {q.trim()}</button>
+        )}
+        {hits.map((l) => (
+          <button key={l.id} type="button" onClick={() => pick(l.id)} className="flex min-h-11 w-full items-center gap-3 border-b border-line-2 px-4 py-2 text-left last:border-b-0 hover:bg-wash/60" data-lead-pick={l.id}>
+            <span className="min-w-0 flex-1 break-words text-[0.9375rem] text-ink"><span className="font-medium">{l.name}</span>{l.company && l.company !== l.name && <span className="text-muted"> · {l.company}</span>}</span>
+            {(l.projects || []).length > 0 && <span className="shrink-0 text-[0.8125rem] text-muted">{l.projects!.length} {l.projects!.length === 1 ? 'project' : 'projects'}</span>}
+          </button>
+        ))}
+        {!hits.length && !q.trim() && <div className="px-4 py-5 text-center text-[0.9375rem] text-muted">No leads yet. Type the builder’s name.</div>}
+      </div>
+      <button type="button" onClick={() => fresh(`Builder at ${short}`, 'Find out who’s building it.')} className="mt-2 w-full rounded-xl px-4 py-2.5 text-center text-[0.875rem] font-medium text-ink-2 hover:bg-wash" data-lead-pick-unknown>Don’t know yet</button>
+    </Modal>
+  )
+}
 
 /** one lead, by hand */
 export function LeadNewModal({ level }: { level: number }) {
   const s = useStore()
   const [f, setF] = React.useState({ name: '', company: '', phone: '', email: '', address: '', note: '', kind: 'new' as 'new' | 'client' })
   const ok = !!f.name.trim()
-  const add = () => { if (!ok) return; addLeads([{ name: f.name.trim(), company: f.company.trim() || undefined, phone: f.phone.trim() || undefined, email: f.email.trim() || undefined, address: f.address.trim() || undefined, note: f.note.trim() || undefined, kind: f.kind, owner: meOf(s.role) }]); s.close() }
+  const add = () => { if (!ok) return; addLeads([{ name: f.name.trim(), company: f.company.trim() || undefined, phone: f.phone.trim() || undefined, email: f.email.trim() || undefined, note: f.note.trim() || undefined, kind: f.kind, owner: meOf(s.role), projects: f.address.trim() ? [f.address.trim()] : undefined }]); s.close() }
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }))
   return (
     <Modal level={level} size="md" onClose={s.close} title="Add a lead" footer={<Button className="ml-auto" variant="primary" disabled={!ok} onClick={add} data-lead-save>Add</Button>}>
@@ -243,26 +520,40 @@ export function LeadNewModal({ level }: { level: number }) {
         <TextInput value={f.company} onChange={set('company')} placeholder="Company" aria-label="Company" />
         <TextInput value={f.phone} onChange={set('phone')} placeholder="Phone" aria-label="Phone" />
         <TextInput value={f.email} onChange={set('email')} placeholder="Email" aria-label="Email" />
-        <TextInput value={f.address} onChange={set('address')} placeholder="Address (if there is one)" aria-label="Address" className="col-span-2 max-sm:col-span-1" />
+        <TextInput value={f.address} onChange={set('address')} placeholder="A project's address or corner (if there is one)" aria-label="Project address" className="col-span-2 max-sm:col-span-1" />
       </div>
       <TextArea value={f.note} onChange={set('note')} placeholder="A note" className="mt-3" rows={2} />
     </Modal>
   )
 }
 
-/** bring in the leads we have: paste the list (one a line — name, phone, email, company, any order, or a spreadsheet's
- *  rows), or our clients to reach again */
+/** bring in the leads we have: paste the list or pick a file (a spreadsheet saved as CSV, with or without a row of
+ *  column names — Name, Company, Phone, Email, Projects, Note, Owner), or our clients to reach again */
 export function LeadImportModal({ level, clients: asClients }: { level: number; clients?: boolean }) {
   const s = useStore()
   const [text, setText] = React.useState('')
+  const [file, setFile] = React.useState('')
   const [picked, setPicked] = React.useState<string[]>([])
   const [tab, setTab] = React.useState<'list' | 'clients'>(asClients ? 'clients' : 'list')
+  const fileRef = React.useRef<HTMLInputElement>(null)
   const rows = parseLeads(text)
   const all = Object.values(s.clients || {}).filter((c) => !(s.leads || []).some((l) => l.clientId === c.id)).sort((a, b) => a.name.localeCompare(b.name))
+  const team = insidePeople(s)
+  const ownerOf = (name?: string): PersonKey | undefined => {
+    if (!name) return undefined
+    const n = name.trim().toLowerCase()
+    const m = s.team.find((t) => `${t.first || ''} ${t.last || ''}`.trim().toLowerCase() === n || (t.first || '').toLowerCase() === n.split(' ')[0])
+    if (m && team.includes(m.key as PersonKey)) return m.key as PersonKey
+    return team.find((p) => (PEOPLE[p]?.name || '').toLowerCase() === n)
+  }
   const go = () => {
-    if (tab === 'list') addLeads(rows.map((r) => ({ ...r, kind: 'new' as const, owner: meOf(s.role), source: 'The list we had' })))
+    if (tab === 'list') addLeads(rows.map((r) => ({ name: r.name, company: r.company, phone: r.phone, email: r.email, note: r.note, projects: r.projects, kind: 'new' as const, owner: ownerOf(r.owner) || meOf(s.role), source: r.source || 'The list we had' })))
     else addLeads(all.filter((c) => picked.includes(c.id)).map((c) => ({ name: c.name, company: c.name, phone: (c as any).phone, email: (c as any).email, kind: 'client' as const, clientId: c.id, owner: meOf(s.role), source: 'Our client' })))
     s.close()
+  }
+  const readFile = (f?: File) => {
+    if (!f) return
+    void f.text().then((t) => { setText(t); setFile(f.name) })
   }
   const n = tab === 'list' ? rows.length : picked.length
   return (
@@ -272,11 +563,13 @@ export function LeadImportModal({ level, clients: asClients }: { level: number; 
       </div>
       {tab === 'list' ? (
         <>
-          <TextArea value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder={'Paste the list, one a line. Like:\nDavid Klein, 732-555-0101, david@kleinbuild.com, Klein Builders'} data-leads-paste />
-          <div className="mt-2 text-[0.875rem] text-muted">{rows.length ? `${rows.length} to add: ${rows.slice(0, 3).map((r) => r.name).join(', ')}${rows.length > 3 ? ` and ${rows.length - 3} more` : ''}` : 'Names, phones, emails and companies, in any order. A spreadsheet’s rows pasted work too.'}</div>
+          <input ref={fileRef} type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" className="hidden" onChange={(e) => readFile(e.target.files?.[0])} data-leads-file />
+          <Button icon={<FileUp />} onClick={() => fileRef.current?.click()} className="mb-2 w-full justify-center" data-leads-file-pick>{file ? file : 'Pick a file (CSV)'}</Button>
+          <TextArea value={text} onChange={(e) => { setText(e.target.value); setFile('') }} rows={7} placeholder={'Or paste the list, one a line. Like:\nDavid Klein, 732-555-0101, david@kleinbuild.com, Klein Builders'} data-leads-paste />
+          <div className="mt-2 text-[0.875rem] text-muted" data-leads-import-says>{rows.length ? `${rows.length} to add: ${rows.slice(0, 3).map((r) => r.name).join(', ')}${rows.length > 3 ? ` and ${rows.length - 3} more` : ''}${rows.some((r) => r.projects?.length) ? ` · ${rows.reduce((k, r) => k + (r.projects?.length || 0), 0)} projects` : ''}` : 'Names, phones, emails and companies, in any order. A spreadsheet’s rows pasted work too.'}</div>
         </>
       ) : (
-        <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-line bg-white" data-leads-clients>
+        <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-line bg-pure" data-leads-clients>
           {all.length ? all.map((c) => { const on = picked.includes(c.id); return (
             <button key={c.id} type="button" onClick={() => setPicked((x) => (on ? x.filter((k) => k !== c.id) : [...x, c.id]))} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left first:border-t-0 hover:bg-[#f7f5f1]" aria-pressed={on}>
               <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2', on ? 'border-forest-700 bg-forest-700 text-white' : 'border-[#cfc8bc]')}>{on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
@@ -287,10 +580,62 @@ export function LeadImportModal({ level, clients: asClients }: { level: number; 
     </Modal>
   )
 }
-/** a pasted list into leads: each line one; its phone, its email, the rest its name (and company, after a comma) */
-type Pasted = { name: string; company?: string; phone?: string; email?: string }
+/** a pasted list (or a CSV file) into leads. With a row of column names (Name, Company, Phone, Email, Projects, Note,
+ *  Owner, Source): each by its column — Projects can be several, split by ";". Without: each line one — its phone, its
+ *  email, the rest its name (and company, after a comma) */
+type Pasted = { name: string; company?: string; phone?: string; email?: string; note?: string; projects?: string[]; owner?: string; source?: string }
+/** one line of a CSV: cells split by commas (tabs, semicolons), "quoted, ones" kept whole */
+function cellsOf(line: string, sep: string): string[] {
+  const out: string[] = []
+  let cur = ''
+  let q = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (q) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++ }
+      else if (ch === '"') q = false
+      else cur += ch
+    } else if (ch === '"' && !cur.trim()) { q = true; cur = '' }
+    else if (ch === sep) { out.push(cur.trim()); cur = '' }
+    else cur += ch
+  }
+  out.push(cur.trim())
+  return out
+}
+/** the lines of a CSV — a quoted cell can go over a line break */
+function linesOf(text: string): string[] {
+  const out: string[] = []
+  let cur = ''
+  let q = false
+  for (const ch of text.replace(/\r\n?/g, '\n')) {
+    if (ch === '"') q = !q
+    if (ch === '\n' && !q) { out.push(cur); cur = '' } else cur += ch
+  }
+  if (cur) out.push(cur)
+  return out
+}
+const COLS: [keyof Pasted, RegExp][] = [['name', /^(name|contact|lead|who)$/i], ['company', /^(company|business|builder|gc)$/i], ['phone', /^(phone|cell|mobile|tel|number)$/i], ['email', /^(e-?mail)$/i], ['projects', /^(projects?|address(es)?|sites?|where)$/i], ['note', /^(notes?|what|comments?)$/i], ['owner', /^(owner|who has it|assignee|sales ?person)$/i], ['source', /^(source|from)$/i]]
 export function parseLeads(text: string): Pasted[] {
-  return text.split(/\r?\n/).map((line): Pasted | null => {
+  const lines = linesOf(text).filter((l) => l.trim())
+  if (!lines.length) return []
+  const sep = lines[0].includes('\t') ? '\t' : lines[0].includes(',') ? ',' : lines[0].includes(';') ? ';' : ','
+  /* a row of column names: each by its column */
+  const head = cellsOf(lines[0], sep)
+  const at = COLS.map(([k, re]) => [k, head.findIndex((h) => re.test(h.trim()))] as const)
+  /* a real table (a spreadsheet's file): its rows as many cells as its names — else a list typed or pasted, read line
+     by line */
+  const even = lines.slice(1).filter((l) => cellsOf(l, sep).length === head.length).length
+  if (at.find(([k]) => k === 'name')![1] >= 0 && at.filter(([, i]) => i >= 0).length >= 2 && lines.length > 1 && even >= Math.ceil((lines.length - 1) / 2)) {
+    return lines.slice(1).map((line): Pasted | null => {
+      const c = cellsOf(line, sep)
+      const v = (k: keyof Pasted) => { const i = at.find(([x]) => x === k)![1]; return i >= 0 ? (c[i] || '').trim() || undefined : undefined }
+      const name = v('name') || v('company')
+      if (!name) return null
+      const projects = (v('projects') || '').split(/\s*[;|]\s*|\n/).map((p) => p.trim()).filter(Boolean)
+      return { name, company: v('company') && v('company') !== name ? v('company') : undefined, phone: v('phone'), email: v('email'), note: v('note'), owner: v('owner'), source: v('source'), projects: projects.length ? projects : undefined }
+    }).filter((x): x is Pasted => !!x)
+  }
+  return lines.map((line): Pasted | null => {
     const cells = line.split(/\t|,|;/).map((c) => c.trim()).filter(Boolean)
     if (!cells.length) return null
     const email = cells.find((c) => /\S+@\S+\.\S+/.test(c))
@@ -302,16 +647,33 @@ export function parseLeads(text: string): Pasted[] {
     return { name, company: words[1], phone, email }
   }).filter((x): x is Pasted => !!x && !!x.name)
 }
-/** this week's goal: how many to reach each week */
+/** (Dec 23) this week's goals: new calls, visits, follow-ups — yours */
 export function LeadGoalModal({ level }: { level: number }) {
   const s = useStore()
-  const [n, setN] = React.useState(String(s.rules.leadGoal || 10))
-  const save = () => { const v = Math.max(0, Math.min(500, parseInt(n, 10) || 0)); s.commit((st) => { st.rules.leadGoal = v }, v ? `Goal: reach ${v} a week` : 'No goal', { undo: false }); s.close() }
+  const me = meOf(s.role)
+  const g0 = goalsOf(s, me)
+  const [g, setG] = React.useState({ calls: String(g0.calls), visits: String(g0.visits), follows: String(g0.follows) })
+  const num = (v: string) => Math.max(0, Math.min(200, parseInt(v, 10) || 0))
+  const save = () => {
+    const v: LeadGoals = { calls: num(g.calls), visits: num(g.visits), follows: num(g.follows) }
+    s.commit((st) => { st.rules.leadGoals = { ...(st.rules.leadGoals || {}), [me]: v } }, 'Goals saved', { undo: false, sub: `${v.calls} new calls, ${v.visits} ${v.visits === 1 ? 'visit' : 'visits'}, ${v.follows} follow-ups a week.` })
+    s.close()
+  }
+  const row = (k: keyof typeof g, label: string, sub: string) => (
+    <label className="flex items-center gap-3 px-4 py-3">
+      <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-medium text-ink">{label}</span><span className="block text-[0.8125rem] text-muted">{sub}</span></span>
+      <TextInput type="number" inputMode="numeric" value={g[k]} onChange={(e) => setG((x) => ({ ...x, [k]: e.target.value }))} aria-label={label} className="h-11 w-20 text-center text-[1.0625rem]" data-lead-goal={k} />
+    </label>
+  )
   return (
-    <Modal level={level} size="sm" onClose={s.close} title="Reach how many a week?" footer={<Button className="ml-auto" variant="primary" onClick={save} data-lead-goal-save>Save</Button>}>
-      <TextInput type="number" inputMode="numeric" value={n} onChange={(e) => setN(e.target.value)} aria-label="How many a week" className="h-12 text-[1.25rem]" data-lead-goal />
-      <div className="mt-2 text-[0.875rem] text-muted">Clients we work with and new ones. Everyone reached counts, whatever they said.</div>
+    <Modal level={level} size="sm" onClose={s.close} title="Your goals each week" footer={<Button className="ml-auto" variant="primary" onClick={save} data-lead-goal-save>Save</Button>}>
+      <div className="divide-y divide-line-2 rounded-xl border border-line bg-pure">
+        {row('calls', 'New calls', 'Someone never reached before')}
+        {row('visits', 'Visits', 'A client we work with, or someone new')}
+        {row('follows', 'Follow-ups', 'Leads already reached')}
+      </div>
+      <div className="mt-2 text-[0.8125rem] text-muted">On a lead: Called or Visited. A call to someone never reached before is a new call; after that, a follow-up.</div>
     </Modal>
   )
 }
-export const _keep = { daysBetween, NOW }
+export const _keep = { daysBetween, NOW, X }

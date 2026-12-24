@@ -21,13 +21,14 @@ import { SlippyMap, type MapHandle } from '@/tileos/components/ui/map'
 import { findPlacesMany, forgetPlaces, placeOf, inOrder, mapsRoute, miles, whereAmI, type Pt } from '@/tileos/lib/route'
 import { useSales } from './reportsales'
 import { money } from './reportsdata'
-import { ourSpots, ptOf, middleOf, useNewHouses, loadNewHouses, readNewHouses, houseSpots, townsOf, KIND_COLOR, KIND_WORD, type Spot, type SpotKind } from './reportmap'
+import { ourSpots, ptOf, middleOf, useNewHouses, loadNewHouses, readNewHouses, houseSpots, townsOf, townOf, KIND_COLOR, KIND_WORD, type Spot, type SpotKind } from './reportmap'
 import { useSalesRead, WhyNote, dayWord } from './profit'
 import { googleMatch } from './pin'
-import { LeadsListPane, LeadBoxes, LeadGoal, leadsWords } from './leadlist'
-import type { LeadStep } from '@/tileos/data/leads'
+import { LeadsListPane, LeadPipeline, LeadGoalsBar, leadsWords } from './leadlist'
+import { projStepLabel, type LeadStep } from '@/tileos/data/leads'
+import type { Store } from '@/tileos/store'
 import { useSmall } from '@/tileos/lib/phone'
-import { List as ListIcon, Upload, Plus } from 'lucide-react'
+import { List as ListIcon, Upload, Plus, UserPlus } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
 
 /** farther than this from where we work (miles): not ours to show (Tile OS's own projects always are) */
@@ -86,10 +87,10 @@ export function LeadsPage() {
         <Button size="sm" variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'leadnew' })} data-leads-add>Add a lead</Button>
       </>}
       /* a phone on the map: the map gets the screen (the steps are the list's — back on List) */
-      top={!split && view === 'map' ? undefined : <div className="flex flex-col gap-3"><LeadBoxes step={step} setStep={setStep} /><LeadGoal /></div>}
+      top={!split && view === 'map' ? undefined : <div className="flex flex-col gap-3"><LeadGoalsBar /><LeadPipeline step={step} setStep={setStep} /></div>}
     >
       {split ? (
-        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start gap-4" data-leads-split>
+        <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-start gap-4" data-leads-split>
           <LeadsListPane step={step} />
           <LeadsMapPane />
         </div>
@@ -104,7 +105,15 @@ export function LeadsPage() {
     </Page>
   )
 }
-/** the map: the new houses being built, the estimates waiting, ours, the ones we didn't get — one kind at a time */
+/** (Dec 23, Jacob: "which project you drive around… which project belongs to who") the leads' projects, each a pin —
+ *  whose it is and where it's up to on its card */
+function leadSpots(s: Pick<Store, 'leads'>): Spot[] {
+  return (s.leads || []).filter((l) => l.step !== 'no').flatMap((l) => (l.projects || []).filter((p) => p.step !== 'no').map((p): Spot => ({
+    key: `lp:${l.id}:${p.id}`, kind: 'lead', name: p.name || p.address.split(',')[0], builder: l.company || l.name, town: townOf(p.address), address: p.address, pin: p.pin, leadId: l.id, projId: p.id, leadStep: projStepLabel(p.step),
+  })))
+}
+/** the map: the leads' projects, the new houses being built, the estimates waiting, ours, the ones we didn't get — one
+ *  kind at a time */
 function LeadsMapPane() {
   const s = useStore()
   const { sales, why } = useSales()
@@ -117,10 +126,11 @@ function LeadsMapPane() {
   /* where you are: asked once (the phone asks you to allow it) */
   const [me, setMe] = React.useState<Pt | null>(null)
   /* (Dec 15) one kind at a time — the new houses first */
-  const [kind, setKind] = React.useState<SpotKind>('new')
+  /* (Dec 23) the leads' projects first, when there are any */
+  const [kind, setKind] = React.useState<SpotKind>(() => ((useStore.getState().leads || []).some((l) => (l.projects || []).length) ? 'lead' : 'new'))
   const [picked, setPicked] = React.useState<string | null>(null)
   const [, bump] = React.useState(0)
-  const spots = React.useMemo(() => ourSpots(s, sales), [s.jobs, s.estimates, sales]) // eslint-disable-line react-hooks/exhaustive-deps
+  const spots = React.useMemo(() => [...ourSpots(s, sales), ...leadSpots(s)], [s.jobs, s.estimates, sales, s.leads]) // eslint-disable-line react-hooks/exhaustive-deps
   /* where we work: the middle of Tile OS's projects; else where you are; else central New Jersey */
   const home = middleOf(spots.filter((x) => x.jobId).map(ptOf).filter(isPt)) || me || NJ
   const homeKey = `${home.lat.toFixed(2)},${home.lng.toFixed(2)}`
@@ -211,6 +221,7 @@ function LeadsMapPane() {
     window.open(mapsRoute(stops.map((st) => where(st.x))), '_blank', 'noopener')
   }
   const openIt = (x: Spot) => {
+    if (x.kind === 'lead' && x.leadId) { s.open({ t: 'lead', id: x.leadId }); return }
     if (x.kind === 'new') { s.open({ t: 'newreq', est: true, address: x.address }); return }
     if (x.estimateId) s.open({ t: 'estimate', id: x.estimateId })
     else if (x.jobId) s.open({ t: 'job', id: x.jobId })
@@ -252,14 +263,14 @@ function LeadsMapPane() {
   return (
     <div className="flex min-w-0 flex-col gap-2" data-leads-map-pane>
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto" role="tablist" data-leads-kinds>
-        {([['new', 'Being built', nh.at || houses.length ? count('new') : '—'], ['open', 'Waiting for a yes', count('open')], ['won', 'Ours', count('won')], ['lost', 'Didn’t get', count('lost')]] as const).map(([k, label, n]) => (
-          <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => pickKind(k as SpotKind)} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[0.875rem] font-semibold transition', kind === k ? 'bg-ink text-white' : 'bg-white text-ink-2 ring-1 ring-line hover:bg-wash')} data-leads-kind={k}>{label}<span className={cn('tnum', kind === k ? 'text-white/70' : 'text-muted')}>{n}</span></button>
+        {([['lead', 'Leads', count('lead')], ['new', 'Being built', nh.at || houses.length ? count('new') : '—'], ['open', 'Waiting for a yes', count('open')], ['won', 'Ours', count('won')], ['lost', 'Didn’t get', count('lost')]] as const).map(([k, label, n]) => (
+          <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => pickKind(k as SpotKind)} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[0.84375rem] font-semibold transition', kind === k ? 'bg-ink text-white' : 'bg-white text-ink-2 ring-1 ring-line hover:bg-wash')} data-leads-kind={k}>{label}<span className={cn('tnum', kind === k ? 'text-white/70' : 'text-muted')}>{n}</span></button>
         ))}
       </div>
       {why && !sales && <WhyNote why={why} have={false} own="Till then, Tile OS’s own projects." />}
       <div ref={fill} className="flex min-h-0" data-leads={kind}>
         <section className="relative min-h-0 flex-1 overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-pure shadow-card" data-map-box>
-          <SlippyMap ref={map} dots={dots} picked={picked} onPick={(id) => { setFound(null); setPicked(id) }} me={me} start={meView} fitKey={`${placed.size > 0 ? 1 : 0}`} onView={onViewSoon} className="h-full">
+          <SlippyMap ref={map} cartoKey={s.rules.mapKey} dots={dots} picked={picked} onPick={(id) => { setFound(null); setPicked(id) }} me={me} start={meView} fitKey={`${placed.size > 0 ? 1 : 0}`} onView={onViewSoon} className="h-full">
             {/* search: one of ours, a new house — or any address on Google Maps */}
             <div className="relative w-[min(22rem,calc(100vw-6.5rem))] max-md:w-[calc(100vw-6.75rem)]" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} data-leads-search>
               <div className="flex h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 shadow-[0_2px_8px_-4px_rgba(35,34,30,.3)]">
@@ -313,6 +324,8 @@ function LeadsMapPane() {
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Button variant="outline" icon={<Navigation />} onClick={() => window.open(mapsRoute([found.address]), '_blank', 'noopener')} data-map-directions>Directions</Button>
                 <Button icon={<FileText />} onClick={() => s.open({ t: 'newreq', est: true, address: found.address })} data-map-open>Start an estimate</Button>
+                {/* (Dec 23) a project seen driving by: whose it is */}
+                <Button icon={<UserPlus />} onClick={() => s.open({ t: 'leadpick', address: found.address, pin: found.pt })} className="col-span-2" data-map-to-lead>Add to a lead</Button>
               </div>
             </div>
           )}
@@ -333,13 +346,15 @@ function LeadsMapPane() {
                 </div>
               )}
               <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-line-2 pt-3 text-[0.875rem]">
-                <span className="inline-flex items-center gap-1.5 text-ink-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: KIND_COLOR[pick.kind] }} />{KIND_WORD[pick.kind]}{pick.date ? <span className="text-muted"> · {pick.kind === 'new' ? 'permit' : pick.kind === 'won' && pick.key.startsWith('i') ? 'billed' : 'sent'} {dayWord(pick.date)}</span> : null}</span>
+                <span className="inline-flex items-center gap-1.5 text-ink-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: KIND_COLOR[pick.kind] }} />{pick.kind === 'lead' ? pick.leadStep : KIND_WORD[pick.kind]}{pick.date ? <span className="text-muted"> · {pick.kind === 'new' ? 'permit' : pick.kind === 'won' && pick.key.startsWith('i') ? 'billed' : 'sent'} {dayWord(pick.date)}</span> : null}</span>
                 {!!pick.amount && <span className="tnum font-semibold text-ink">{money(pick.amount)}</span>}
               </div>
               {pick.house?.sqft || pick.house?.units ? <div className="mt-1 text-[0.8125rem] text-muted">{[pick.house.sqft ? `${pick.house.sqft.toLocaleString('en-US')} sq ft` : '', pick.house.units && pick.house.units > 1 ? `${pick.house.units} homes` : ''].filter(Boolean).join(' · ')}{pick.amount ? ' · the cost the builder gave the town' : ''}</div> : null}
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Button variant="outline" icon={<Navigation />} onClick={() => window.open(mapsRoute([where(pick)]), '_blank', 'noopener')} data-map-directions>Directions</Button>
-                <Button icon={pick.kind === 'new' ? <FileText /> : undefined} onClick={() => openIt(pick)} data-map-open>{pick.kind === 'new' ? 'Start an estimate' : 'Open'}</Button>
+                <Button icon={pick.kind === 'new' ? <FileText /> : undefined} onClick={() => openIt(pick)} data-map-open>{pick.kind === 'new' ? 'Start an estimate' : pick.kind === 'lead' ? 'Open the lead' : 'Open'}</Button>
+                {/* (Dec 23) a new house being built: whose project it is */}
+                {pick.kind === 'new' && <Button icon={<UserPlus />} onClick={() => s.open({ t: 'leadpick', address: where(pick).includes(',') ? pick.address : `${pick.name}, ${pick.town}`, pin: placed.get(pick.key) })} className="col-span-2" data-map-to-lead>Add to a lead</Button>}
               </div>
             </div>
           )}

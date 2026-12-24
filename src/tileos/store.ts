@@ -32,8 +32,12 @@ export interface Route { page: Page; id?: string; tab?: string; q?: Record<strin
 export type Modal = { t: string; [k: string]: any }
 
 export interface Rules {
-  /** (Dec 22) Leads: how many to reach each week (0: no goal) */
+  /** (Dec 22) Leads: how many to reach each week (0: no goal) — (Dec 23) before the three goals below */
   leadGoal?: number
+  /** (Dec 23, Jacob's "3 calls a week new / 1 visit a week existing/new / 3 follow ups") each person's goals a week */
+  leadGoals?: Partial<Record<string, { calls: number; visits: number; follows: number }>>
+  /** (Dec 23, Jacob: "the map… is disgusting") a clean map: CARTO's, with the company's key (it comes by email) */
+  mapKey?: string
   /** commissions: the company's rate (%) on what's invoiced (4 unless it's changed), and its salespeople */
   commission?: { rate?: number; people?: SalesPerson[] }
   depositRule: 'warn' | 'block'

@@ -1,7 +1,7 @@
 /* Settings — the admin's room: the team and their logins, what each login sees, and the rules the system runs on. */
 import * as React from 'react'
 import { useNotifyState, type NotifyState } from '@/tileos/lib/notify'
-import { ArrowUp, ArrowDown, Percent, Upload, ShieldCheck, Users, HardHat, Plug, CheckCircle2, Mail, MessageCircle, FolderOpen, BookOpen, UserPlus, Calculator, RotateCcw, Pencil, Check, Smartphone, LogIn, Calendar, Eye, EyeOff, ListChecks, Plus, Trash2, CornerDownRight, Layers, X, FlaskConical, ChevronRight, ChevronDown, MoreHorizontal, Send, Copy, Link2 } from 'lucide-react'
+import { ArrowUp, ArrowDown, Percent, Upload, ShieldCheck, Users, HardHat, Plug, CheckCircle2, Mail, MessageCircle, FolderOpen, BookOpen, UserPlus, Calculator, RotateCcw, Pencil, Check, Smartphone, LogIn, Calendar, Eye, EyeOff, ListChecks, Plus, Trash2, CornerDownRight, Layers, X, FlaskConical, ChevronRight, ChevronDown, MoreHorizontal, Send, Copy, Link2, Map as MapIcon } from 'lucide-react'
 import { salesPeople, rateOf, pct } from './commissions'
 import { toast } from '@/tileos/lib/pop'
 import { useStore, signInAs, type Rules } from '@/tileos/store'
@@ -62,7 +62,7 @@ const SECTIONS: { group: string; items: { key: Section; label: string; about: st
     { key: 'numbers', label: 'Material numbers', about: 'What each material covers. Every material list is worked out from these.', icon: Calculator },
     { key: 'commission', label: 'Commission', about: 'The rate and the salespeople. Only the owner sees this.', icon: Percent },
     { key: 'email', label: 'Email', about: 'Who each kind of email comes from, and who gets a copy.', icon: Mail },
-    { key: 'connections', label: 'QuickBooks and WhatsApp', about: 'Invoices, estimates and payments go to QuickBooks by themselves. WhatsApp messages land in the Inbox.', icon: Plug },
+    { key: 'connections', label: 'QuickBooks, WhatsApp and maps', about: 'Invoices, estimates and payments go to QuickBooks by themselves. WhatsApp messages land in the Inbox. A clean map for Leads.', icon: Plug },
   ] },
   /* one company, its own real work: no practice projects, no samples, and nothing that wipes everything out */
   { group: 'Tools', items: [
@@ -1019,13 +1019,38 @@ function NumbersTab() {
 
 function ConnectionsTab() {
   /* the real app: QuickBooks for real — connected or not, and exactly what's missing */
-  if (REAL.cloud && REAL.qb) return <div className="flex flex-col gap-4" data-connections><QbConnectCard /></div>
+  if (REAL.cloud && REAL.qb) return <div className="flex flex-col gap-4" data-connections><QbConnectCard /><MapKeyCard /></div>
   return (
+    <div className="flex flex-col gap-4">
     <Card pad={false} data-connections>
       <div className="flex items-center gap-3 px-5 py-4 max-sm:px-4">
         <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-wash-2 text-ink-2"><BookOpen className="h-5 w-5" /></span>
         <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">QuickBooks Online</span><span className="block text-[0.8125rem] text-muted">Invoices, estimates and payments. It connects in the real app.</span></span>
         <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.84375rem] font-semibold text-ok-600"><CheckCircle2 className="h-4 w-4" />Connected</span>
+      </div>
+    </Card>
+    <MapKeyCard />
+    </div>
+  )
+}
+/** (Dec 23, Jacob: "the map… is disgusting. It's an ugly looking map") a clean map: CARTO's — free for us, with a key
+ *  that comes by email. Pasted here, every map in Tile OS uses it */
+function MapKeyCard() {
+  const s = useStore()
+  const saved = s.rules.mapKey || ''
+  const [v, setV] = React.useState(saved)
+  React.useEffect(() => setV(saved), [saved])
+  const save = () => { const t = v.trim(); if (t === saved) return; s.commit((st) => { st.rules.mapKey = t || undefined }, t ? 'The clean map is on' : 'Back to the plain map', { undo: false }) }
+  return (
+    <Card pad={false} data-map-key>
+      <div className="flex items-center gap-3 px-5 py-4 max-sm:px-4">
+        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-wash-2 text-ink-2"><MapIcon className="h-5 w-5" /></span>
+        <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">A clean map</span><span className="block text-[0.8125rem] text-muted">{saved ? 'On. The maps in Tile OS are CARTO’s.' : 'CARTO’s map, free for us. Its key comes by email from carto.com/basemaps/apikey.'}</span></span>
+        {saved && <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.84375rem] font-semibold text-ok-600"><CheckCircle2 className="h-4 w-4" />On</span>}
+      </div>
+      <div className="flex gap-2 border-t border-line-2 px-5 py-3 max-sm:px-4">
+        <TextInput value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') save() }} placeholder="Paste the key" aria-label="CARTO key" className="min-w-0 flex-1" data-map-key-input />
+        <Button onClick={save} disabled={v.trim() === saved} data-map-key-save>Save</Button>
       </div>
     </Card>
   )
