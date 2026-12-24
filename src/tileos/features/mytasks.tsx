@@ -71,6 +71,8 @@ import { touchNext } from './touchnext'
 import { nextOf, doneWord, isCall, isOrder, afterOf } from './nextstep'
 import { catOf, catOfWords, setTaskCat, setTaskUrgent, CAT_ORDER, CAT_LABEL, CAT_ONE, CAT_HINT, CAT_PICK, type Cat } from './cats'
 import { isIgnored, stepIgnore, reviewedToday, reviewedSince } from './ignore'
+import { apptKey, type Appt } from '@/tileos/lib/appts'
+import { noAnswers } from './didit'
 import { OrderedPanel, NotYetPanel, cameIn, ComingPanel } from './ordered'
 import { useFirsts, type FirstMark } from './firsts'
 import { autoWho } from './autowho'
@@ -1291,6 +1293,26 @@ function ReviewRow({ x }: { x: PlateItem }) {
     />
   )
 }
+/** (Dec 23) "No answer: Measure the master bath" — whose it is (their circle), its project, its time in red; tap it: it */
+function NoAnswerRow({ x }: { x: PlateItem }) {
+  const s = useStore()
+  const a = x.na
+  if (!a) return null
+  const who = a.people[0] as PersonKey
+  return (
+    <TodoRow
+      rowId={x.key}
+      onClick={() => s.open(a.kind === 'event' ? { t: 'event', id: a.id } : { t: 'task', id: a.id })}
+      title={`No answer: ${a.title}`}
+      project={a.jobId ? s.jobs[a.jobId]?.name : undefined}
+      projectId={a.jobId}
+      owner={who}
+      turn={{ keys: [who] }}
+      when={timeLabel(a.start)}
+      whenTone="bad"
+    />
+  )
+}
 /** (Dec 8) someone's Today, as they see it — what's urgent, then the day (what's late first): the lines of "Review
  *  Yaakov's to-dos" and its count */
 export function reviewLines(s: Store, who: PersonKey): Line[] {
@@ -1520,7 +1542,7 @@ export function staleFollowUp(s: Pick<Store, 'estimates'>, t: Task) {
 const followDue = (t: Task) => t.state === 'waiting' && (isoFromLabel(t.followUp) || '9') <= TODAY
 
 /* ================= what's on someone's plate: one list, used for the page and the sidebar count ================= */
-export type PlateItem = { /** (Dec 21) the to-dos done at one house, one line: go once, do them all */ house?: boolean; key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review' | 'asks'; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number; /** (Dec 23) given to them since you last looked over their list (or today) */ fresh?: number }; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean; /** (Dec 9) an every-day line someone marked urgent for today: on top, in bold */ hot?: boolean }
+export type PlateItem = { /** (Dec 21) the to-dos done at one house, one line: go once, do them all */ house?: boolean; key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review' | 'asks' | 'noanswer'; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number; /** (Dec 23) given to them since you last looked over their list (or today) */ fresh?: number }; /** (Dec 23) something of someone else's set for a time, over an hour ago, nobody said if it happened (features/didit) */ na?: Appt; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean; /** (Dec 9) an every-day line someone marked urgent for today: on top, in bold */ hot?: boolean }
 const AHEAD = 21
 /** everything that's mine: tasks, the daily updates I send, the pay week, my meetings, checklist steps that are my turn */
 export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateItem[] {
@@ -1558,6 +1580,10 @@ export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateI
   if ((billTo ? me === billTo : role === 'accounting') && billingOn(s) && billsToMake(s).length) out.push({ key: 'bill', b: 'today', iso: TODAY, time: null, kind: 'bill', who: me || meOf('accounting') })
   /* the admin's: who on the team to check in on — late past the company's line: one line a person */
   if (person === undefined && reportOn(s)) checkIns(s).forEach((g) => out.push({ key: 'ci:' + g.who, b: 'today', iso: TODAY, time: null, kind: 'checkin', ci: g, who: meOf(role) }))
+  /* (Dec 23, Jacob: "Yaakov was supposed to measure it, and he forgot. If I wouldn't have reminded him, he would have
+     forgot") what nobody answered "Did it happen?" for, an hour after: on the admin's Today (and whoever set it), with
+     whose it is */
+  if (person === undefined) noAnswers(s, me || meOf(role)).forEach((a) => out.push({ key: 'na:' + apptKey(a), b: 'today', iso: TODAY, time: a.start, kind: 'noanswer', na: a, who: me || meOf(role) }))
   /* a step's task whose step already happened (the paperwork came in another way) isn't anyone's to do */
   const doneSteps = new Map<string, Set<string>>()
   const stepDone = (t: Task) => {
@@ -1739,7 +1765,7 @@ export type Line =
 /** a part of a list, with its name — Overdue, Today, For everyone… (a day's part has its day: the now line goes in it) */
 export type Part = { key: string; label: string; tone: Tone; lines: Line[]; day?: string; lateLink?: boolean; /** several people's lists as one: whose list(s) each line is on, by its key */ on?: Record<string, PersonKey[]> }
 export const countOf = (parts: Part[]) => parts.reduce((n, p) => n + p.lines.length, 0)
-const jobOfItem = (x: PlateItem) => x.t?.jobId || x.d?.jobId || x.job?.id || x.e?.jobId || x.ds?.[0]?.jobId || x.vs?.[0]?.job.id || x.ts?.[0]?.jobId
+const jobOfItem = (x: PlateItem) => x.t?.jobId || x.d?.jobId || x.job?.id || x.e?.jobId || x.ds?.[0]?.jobId || x.vs?.[0]?.job.id || x.ts?.[0]?.jobId || x.na?.jobId
 const asLine = (x: PlateItem): Line => ({ k: 'plate', key: x.key, x })
 /** a line's project, words, person and day — what Today sorts by */
 /** a line's Project words — the same as the line shows ("2 job sites", "All projects", "114 Park Place") */
@@ -2185,6 +2211,7 @@ function PlateRowIn({ x, showOwner, followed, overdue }: { x: PlateItem; showOwn
   if (x.kind === 'todos') return <TodosRow x={x} showOwner={showOwner} overdue={overdue} />
   if (x.kind === 'asks') return <AsksRow x={x} overdue={overdue} />
   if (x.kind === 'meet') return <MeetingRow e={x.e!} showOwner={showOwner} />
+  if (x.kind === 'noanswer') return <NoAnswerRow x={x} />
   if (x.kind === 'daily') return <DailyRow d={x.d!} showOwner={showOwner} />
   if (x.kind === 'dailies') return <DailiesRow x={x} showOwner={showOwner} />
   if (x.kind === 'trips') return <TripsRow x={x} showOwner={showOwner} />
@@ -3072,6 +3099,8 @@ function whyFirst(s: Store, l: Line, ai?: string): string {
   /* (Dec 23) urgent: its line has the red tag — not said twice */
   if (urgentLine(l)) return ''
   if (l.k === 'task' && l.as === 'pinned') return 'On everyone’s Today'
+  /* (Dec 23) someone's thing at a time, nobody said if it happened */
+  if (l.k === 'plate' && l.x.kind === 'noanswer' && l.x.na) return `${PEOPLE[l.x.na.people[0] as PersonKey]?.short || 'They'} didn’t say if it happened`
   if (l.k === 'plate' && l.x.kind === 'crew') return 'The crews need it for tomorrow'
   const at = lineAt(l)
   if (at < 1e6) return `At ${timeLabel(at)}`

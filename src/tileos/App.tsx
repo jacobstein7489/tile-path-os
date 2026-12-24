@@ -76,6 +76,7 @@ import { CrewView } from '@/tileos/features/crew'
 import { PayPage, PayModal, PayWeekModal } from '@/tileos/features/pay-page'
 import { ProgressModal } from '@/tileos/features/progress-page'
 import { IncomingWatcher, IncomingModal } from '@/tileos/features/incoming'
+import { DidItModal } from '@/tileos/features/didit'
 import { WhoWhatModal } from '@/tileos/features/whowhat'
 import { LateModal, LateWatcher } from '@/tileos/features/late'
 import { CheckInModal, TeamReportPage, ReportModal, reportOn } from '@/tileos/features/teamreport'
@@ -233,6 +234,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'payweek': return <PayWeekModal level={level} />
     case 'progress': return <ProgressModal jobId={m.jobId} week={m.week} level={level} />
     case 'incoming': return <IncomingModal keys={m.keys} level={level} />
+    case 'didit': return <DidItModal k={m.k} level={level} />
     case 'estsend': return <EstSendModal id={m.id} sent={m.sent} level={level} />
     case 'estchanges': return <EstChangesModal id={m.id} level={level} />
     case 'estfollow': return <EstFollowModal id={m.id} level={level} />

@@ -5,6 +5,8 @@ import * as React from 'react'
 import { useStore } from '@/tileos/store'
 import { keepOn, clearOld } from '@/tileos/lib/notify'
 import { markSeen } from './incoming'
+import { myChecks, nowMin } from './didit'
+import { apptKey } from '@/tileos/lib/appts'
 
 type Open = { t: string; id?: string; seen?: string; [k: string]: any }
 
@@ -15,7 +17,8 @@ export function openFromPush(o: Open) {
   const { seen: _seen, ...m } = o
   const go = (tries = 0) => {
     const s = useStore.getState()
-    const there = m.t === 'task' ? s.tasks.some((t) => t.id === m.id) : m.t === 'event' ? s.events.some((e) => e.id === m.id) : true
+    /* (Dec 23) "Did it happen?": once the thing is in (and still not done) */
+    const there = m.t === 'task' ? s.tasks.some((t) => t.id === m.id) : m.t === 'event' ? s.events.some((e) => e.id === m.id) : m.t === 'didit' ? myChecks(s, nowMin(), true).some((a) => apptKey(a) === m.k) : true
     if (!there && tries < 30) { setTimeout(() => go(tries + 1), 300); return }
     s.closeAll()
     if (!there || m.t === 'today') { s.go({ page: 'today' }); return }

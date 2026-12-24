@@ -26,6 +26,8 @@ import { useNotifyState } from '@/tileos/lib/notify'
 import { markTaskSeen, noteForMe } from './latest'
 import { stepTodos, type StepView } from './steps'
 import { openStep } from './stepwin'
+import { myChecks } from './didit'
+import { apptKey, apptOfEvent } from '@/tileos/lib/appts'
 import type { Job } from '@/tileos/data/model'
 
 const keyOf = (s: Store) => `tileos-seen:${REAL.email || 'preview'}:${meOf(s.role)}`
@@ -98,7 +100,8 @@ export function dueNow(s: Store, now = nowMin()) {
     .filter((t) => (t.owner === me || !!t.also?.includes(me)) && t.state === 'now' && !t.hold && !t.paused)
     .map((t) => ({ t, iso: taskIso(t), min: parseTime(t.at || t.repeatAt) }))
     .filter((x): x is { t: Task; iso: string; min: number } => x.iso === TODAY && x.min != null && x.min <= now && !setAfter(x.t, x.min))
-  const meets = s.events.filter((e) => e.people.includes(me) && !e.done && e.date === TODAY && now >= e.start - 15 && now <= e.start)
+  /* (Dec 23, lib/appts) a visit, somewhere to go: an hour before, to get there */
+  const meets = s.events.filter((e) => e.people.includes(me) && !e.done && e.date === TODAY && now >= e.start - (apptOfEvent(e)?.site ? 60 : 15) && now <= e.start)
   const crew = crewNow(s)
   const daily = dailyNow(s)
   return { tasks, meets, crew, daily, keys: [...tasks.map((x) => dueTag(x.t.id, x.iso, x.min)), ...meets.map(soonTag), ...(crew ? [crewTag(crew.day)] : []), ...(daily ? [dailyTag(TODAY)] : [])] }
@@ -138,8 +141,12 @@ export function IncomingWatcher() {
       const later = readLater(s)
       const due = dueNow(s).keys.filter((x) => !((later[x] || 0) > Date.now()))
       const fresh = [...now, ...due].filter((x) => !seen!.includes(x))
-      if (!fresh.length || windowsOver(s.modals)) return
-      s.open({ t: 'incoming', keys: fresh })
+      if (windowsOver(s.modals)) return
+      if (fresh.length) { s.open({ t: 'incoming', keys: fresh }); return }
+      /* (Dec 23, Jacob: "did you do this already? Pop up") something of mine whose time is over, not marked done:
+         "Did it happen?" — one at a time (features/didit) */
+      const ask = myChecks(s)[0]
+      if (ask) s.open({ t: 'didit', k: apptKey(ask) })
     }
     check()
     /* the clock: a to-do's time comes, a meeting is 15 minutes away, a "later" is up */
