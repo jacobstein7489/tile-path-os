@@ -492,6 +492,12 @@ export interface PO { id: string; jobId: string; supplier: string; what: string;
   kind?: 'tile'
   /** (Dec 8) why we ordered it — our end only, never sent to the store: "First order", "Came broken · 3 boxes cracked" */
   why?: string
+  /** (Dec 24, Jacob: "Require approval before sending an order") waiting for approval: who asked, who approves — and
+   *  approved (when, by whom) or not (why) */
+  approval?: { asked: string; by: string; to: string[]; ok?: { at: string; by: string }; no?: string }
+  /** (Dec 24, Jacob: "Generate a clean supplier order organized by job address") one order to the supplier for several
+   *  jobs: each job its own PO, all of them in one email (and one approval) */
+  batch?: string
   /** who pays the store: us (it has prices and a bill), or the client — then the PO is the delivery, with no prices */
   paidBy?: 'us' | 'GC' | 'Owner'
   /** the store's own order number for it (the client's order at the store) */

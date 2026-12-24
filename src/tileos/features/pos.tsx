@@ -14,7 +14,8 @@ import { PO_STEPS, type PO, type POLine } from '@/tileos/data/work'
 import type { IPO, IPOLine } from '@/tileos/data/field'
 import { ipoTotal, poRatio, crewQuotes, bestQuote, soldOf, LABOR_LINE, type Ratio } from './poratio'
 import { allSubs, kindsOf } from '@/tileos/data/directory'
-import { confirmPO, receivePO, followUpPO, poNext, createPO, matBy, billsUs, cancelPO } from './flows'
+import { confirmPO, receivePO, followUpPO, poNext, createPO, createPOs, matBy, billsUs, cancelPO, approvePO, declinePO, poApprovers, poNeedsApproval, sameOrders } from './flows'
+import { FitLine } from '@/tileos/components/ui/fit'
 import { mailLive, emailPO, emailIPO, cancelWords, emailCancel, supplierEmails } from './mailout'
 import { POFollowUp } from './pofollow'
 import { InstallerAnswer } from './stepwin'
@@ -37,6 +38,9 @@ import { useSort, sortRows, type SortCol } from '@/tileos/components/ui/sort'
 type Row = { kind: 'material'; po: PO } | { kind: 'installer'; po: IPO }
 const matStatus = (p: PO): { tone: Tone; label: string; open: boolean } =>
   /cancelled/i.test(p.note) ? { tone: 'neutral', label: 'Cancelled', open: false }
+  /* (Dec 24) waiting for approval, or not approved */
+  : p.approval && !p.approval.ok && !p.approval.no ? { tone: 'warn', label: 'Waiting for approval', open: true }
+  : p.approval?.no ? { tone: 'neutral', label: 'Not approved', open: false }
   : p.late ? { tone: 'bad', label: `Late · ${p.eta}`, open: true }
   : p.step < 3 && p.lines.some((l) => (l.got || 0) > 0) ? { tone: 'warn', label: 'Part came · rest to come', open: true }
   : { tone: p.step >= 3 ? 'ok' : p.step === 2 ? 'info' : 'warn', label: p.step === 3 ? 'Received' : p.step === 2 && p.outside ? 'Ordered outside Tile OS' : PO_STEPS[p.step], open: p.step < 3 }
@@ -44,7 +48,7 @@ const matStatus = (p: PO): { tone: Tone; label: string; open: boolean } =>
 type POBucket = 'draft' | 'waiting' | 'coming' | 'late' | 'done'
 const bucketOfPO = (r: { kind: 'material'; po: PO } | { kind: 'installer'; po: IPO }): POBucket => {
   if (r.kind === 'installer') return r.po.status === 'Draft' ? 'draft' : r.po.status === 'Sent' ? 'waiting' : 'done'
-  if (/cancelled/i.test(r.po.note)) return 'done'
+  if (/cancelled/i.test(r.po.note) || r.po.approval?.no) return 'done'
   if (r.po.late) return 'late'
   return r.po.step >= 3 ? 'done' : r.po.step === 1 ? 'waiting' : r.po.step === 2 ? 'coming' : 'draft'
 }
@@ -92,7 +96,7 @@ export function POsPage() {
     <Page
       title="Purchase orders"
       sub={tab === 'calc' ? `${fmtMoney(calcTotal)} to order` : undefined}
-      actions={<><Button icon={<Plus />} onClick={() => s.open({ t: 'newtilepo' })} data-new-tile-po>Tile PO</Button><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newpo' })}>New PO</Button></>}
+      actions={<><Button icon={<Layers />} onClick={() => s.open({ t: 'supplierorder' })} data-supplier-order-open>Supplier order</Button><Button icon={<Plus />} onClick={() => s.open({ t: 'newtilepo' })} data-new-tile-po>Tile PO</Button><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newpo' })}>New PO</Button></>}
       top={
         /* the same as Projects and Estimates: All open first, picked when the page opens */
         <Bubbles
@@ -219,7 +223,11 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
   const [edit, setEdit] = React.useState<POLine[] | null>(null)
   /* cancelling it: the email to the store, looked at (and typed over) before anything goes */
   const [cxl, setCxl] = React.useState<null | { subject: string; message: string }>(null)
+  /* (Dec 24) not approved: why, typed before it goes back */
+  const [no, setNo] = React.useState<string | null>(null)
   if (!p) return null
+  const waiting = !!p.approval && !p.approval.ok && !p.approval.no
+  const approver = poApprovers(s).includes(meOf(s.role))
   const canChange = (p.step === 1 || p.step === 2) && allowedFor(s.role, 'po') && p.kind !== 'tile'
   const editTotal = edit ? edit.reduce((n, l) => n + (l.price || 0) * (l.n || 0), 0) : 0
   const job = s.jobs[p.jobId]
@@ -256,6 +264,14 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
         <WinLine k="money" label="Total">{bills ? <b className="text-[0.9375rem] font-semibold tnum text-ink" data-po-total>{fmtMoney(p.amount)}</b> : <span className="text-[0.9375rem] text-muted">No prices. The client’s tile</span>}</WinLine>
         {p.storeRef && <WinLine k="ref" label="Their order"><span className="text-[0.9375rem] font-medium text-ink">{p.storeRef}</span></WinLine>}
         {p.why && <WinLine k="why" label="Why"><span className="text-[0.9375rem] text-ink" data-po-why>{p.why}</span></WinLine>}
+        {p.batch && (() => { const mates = s.pos.filter((x) => x.batch === p.batch && x.id !== p.id); return mates.length ? <WinLine k="batch" label="One order"><span className="text-[0.9375rem] text-ink" data-po-batch>With {mates.map((x) => `${x.id} (${s.jobs[x.jobId]?.name || ''})`).join(', ')}</span></WinLine> : null })()}
+        {p.approval && (
+          <WinLine k="approval" label="Approval">
+            <span className="text-[0.9375rem] text-ink" data-po-approval={p.approval.ok ? 'ok' : p.approval.no ? 'no' : 'waiting'}>
+              {p.approval.ok ? `Approved by ${PEOPLE[p.approval.ok.by as PersonKey]?.short || p.approval.ok.by}` : p.approval.no ? `Not approved · ${p.approval.no}` : `Asked by ${PEOPLE[p.approval.by as PersonKey]?.short || p.approval.by} · ${p.approval.to.map((x) => PEOPLE[x as PersonKey]?.short || x).join(' or ')} approves`}
+            </span>
+          </WinLine>
+        )}
         {p.outside && <WinLine k="mail" label="Email"><span className="text-[0.9375rem] text-muted" data-po-outside>Not sent. Ordered outside Tile OS</span></WinLine>}
         {p.step >= 1 && !cancelled && !p.outside && (
           <WinLine k="mail" label="Email">
@@ -276,7 +292,22 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
     s.closeLevel(level)
   }
   const followable = !cancelled && (p.step === 1 || (p.step === 2 && p.late)) && mailLive() && allowedFor(s.role, 'po')
-  const footer = cancelled ? <span className="text-[0.84375rem] text-muted">Cancelled. Kept for the record.</span> : cxl ? (
+  const footer = cancelled ? <span className="text-[0.84375rem] text-muted">Cancelled. Kept for the record.</span> : waiting ? (
+    /* (Dec 24, Jacob: "Require approval before sending an order") whoever approves: Approve and send, or not (why) */
+    approver ? (no != null ? (
+      <>
+        <Button variant="ghost" icon={<ArrowLeft />} onClick={() => setNo(null)}>Back</Button>
+        <input autoFocus value={no} onChange={(e) => setNo(e.target.value)} placeholder="Why not, in a few words" aria-label="Why it’s not approved" className="h-10 min-w-0 flex-1 rounded-[0.625rem] border border-line bg-pure px-3 text-[0.9375rem] outline-none focus:border-brand-300" data-po-no-why />
+        <Button variant="danger" onClick={() => { declinePO(p.id, no); setNo(null) }} data-po-no-send>Send it back</Button>
+      </>
+    ) : (
+      <>
+        <Button variant="ghost" icon={<XCircle />} onClick={() => setNo('')} data-po-no>Not approved</Button>
+        <div className="ml-auto" aria-hidden />
+        <Button variant="primary" icon={<Send />} onClick={() => approvePO(p.id)} data-po-approve>{p.batch && s.pos.filter((x) => x.batch === p.batch && x.approval && !x.approval.ok && !x.approval.no).length > 1 ? `Approve all ${s.pos.filter((x) => x.batch === p.batch && x.approval && !x.approval.ok && !x.approval.no).length} and send` : `Approve and send to ${p.supplier}`}</Button>
+      </>
+    )) : <span className="text-[0.84375rem] text-muted" data-po-waiting>Waiting for {p.approval!.to.map((x) => PEOPLE[x as PersonKey]?.short || x).join(' or ')} to approve it.</span>
+  ) : cxl ? (
     <>
       <Button variant="ghost" icon={<ArrowLeft />} onClick={() => setCxl(null)}>Back</Button>
       <div className="ml-auto" aria-hidden />
@@ -853,6 +884,13 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask
   const why = whyPicked ?? (prefill?.addQty ? { key: 'short', note: '' } : job && !prefill?.replaces && ordersBefore(s.pos, job, false) === 0 ? { key: 'first', note: '' } : null)
   const total = lines.reduce((n, l) => n + l.n * l.price, 0)
   const j = s.jobs[job]
+  /* (Dec 24, Jacob: "Prevent duplicate orders") the same items on an order still open with this supplier: said, and
+     ordered again only when ticked */
+  const dupes = job ? sameOrders(s, job, vendor, lines.map((l) => l.itemId)) : []
+  const [again, setAgain] = React.useState(false)
+  /* (Dec 24) anyone but whoever approves: it goes to them first */
+  const ask = poNeedsApproval(s)
+  const approverNames = poApprovers(s).map((p) => PEOPLE[p]?.short || p).join(' or ')
   const send = () => {
     const ls = lines.map((l) => {
       const it = s.items.find((i) => i.id === l.itemId)!
@@ -894,7 +932,7 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask
           <span className="text-[0.84375rem] text-muted">{lines.length} lines · <span className="font-medium text-ink">{fmtMoney(total)}</span>{smp(' · sample amounts')}</span>
           <Button className="ml-auto" icon={<Mail />} disabled={!job || !lines.length} onClick={() => s.open({ t: 'email', what: { kind: 'po', draft: { jobId: job, supplier: vendor, lines, neededBy: needed, why: whyWords(why) || undefined } } })}>What {vendor} gets</Button>
           {job && lines.length > 0 && !whyOk(why) && <span className="text-[0.84375rem] font-medium text-warn-700" data-order-why-missing>Say why first</span>}
-          <Button variant="primary" icon={<Send />} disabled={!job || !lines.length || !whyOk(why)} onClick={send} data-send-po>Send PO to {vendor}</Button>
+          <Button variant="primary" icon={<Send />} disabled={!job || !lines.length || !whyOk(why) || (dupes.length > 0 && !again)} onClick={send} data-send-po data-po-ask={ask ? '1' : undefined}>{ask ? `Ask ${approverNames} to approve` : `Send PO to ${vendor}`}</Button>
         </>
       }
     >
@@ -914,6 +952,13 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask
           <SearchSelect label="Needed on site by" value={needed} onChange={setNeeded} search={false} width={260} options={days.map((d) => ({ key: d.key, label: byDay(d.label, 'Needed by') }))} plain />
         </div>
       </FormRow>
+      {dupes.length > 0 && (
+        <div className="mb-4 rounded-[0.75rem] bg-warn-50 px-4 py-3 text-[0.875rem] leading-snug text-ink-2" data-po-dupes={dupes.map((d) => d.po.id).join(',')}>
+          <div className="font-semibold text-ink">Already on an order from {vendor}</div>
+          {dupes.map((d) => <div key={d.po.id} className="mt-0.5">{d.po.id}: {d.items.map((i) => (s.items.find((x) => x.id === i)?.name || i).split(' ·')[0]).join(', ')} · {d.po.step === 0 ? 'waiting for approval' : d.po.lines.some((l) => (l.got || 0) > 0) ? 'part came' : 'not here yet'}</div>)}
+          <label className="mt-2 flex items-center gap-2 font-medium text-ink"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} className="h-4 w-4 accent-brand-600" data-po-again />Order them again anyway</label>
+        </div>
+      )}
       <FormRow label="What to order" hint={useTake && j ? <SetupLine jobId={j.id} /> : 'Priced from QuickBooks. What you last paid is filled in.'}>
         <div className="grid grid-cols-[minmax(0,1fr)_5.625rem_6.25rem_6.25rem_2rem] border-b border-line pb-2 pt-2.5 text-[0.78125rem] font-medium text-muted max-sm:hidden">
           <span>Item</span><span className="text-right">Qty</span><span className="text-right">Price</span><span className="text-right">Amount</span><span />
@@ -942,6 +987,87 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask
           <ItemPicker types={['material']} label="Add an item" onPick={(it) => setLines((L) => [...L, { itemId: it.id, n: 1, price: it.cost }])} />
         </div>
       </FormRow>
+    </Modal>
+  )
+}
+
+/** (Dec 24, Jacob: "Generate a clean supplier order organized by job address… Prevent duplicate orders… Require approval
+ *  before sending an order") one order to a supplier: every project still missing something they sell, each under its
+ *  address with its lines (amounts changed right here, a project left out with its tick) — one email to the supplier, or
+ *  one approval first. Only what's still missing: what's on an order already (or waiting for approval) isn't here */
+export function SupplierOrderModal({ level }: { level: number }) {
+  const s = useStore()
+  const vendors = s.suppliers.filter((x) => !s.inactive.includes('supplier:' + x.name) && !(kindsOf(x).length && kindsOf(x).every((k) => k === 'tile'))).map((x) => x.name)
+  const vendorOf = (id: string) => s.items.find((i) => i.id === id)?.vendor || 'Infinity'
+  const open = Object.values(s.jobs).filter((j) => !['request', 'estimating', 'proposal', 'followup', 'complete'].includes(j.stage) && !(j as { closed?: boolean }).closed)
+  const needs = (v: string) => open.map((j) => {
+    const t = takeoff(s, j.id)
+    return { j, lines: t.lines.filter((l) => l.toOrder > 0 && vendorOf(l.itemId) === v).map((l) => ({ itemId: l.itemId, n: l.toOrder, price: s.items.find((i) => i.id === l.itemId)?.cost || 0 })) }
+  }).filter((x) => x.lines.length > 0)
+  const first = vendors.find((v) => needs(v).length) || vendors[0] || 'Infinity'
+  const [vendor, setVendor] = React.useState(first)
+  const [needed, setNeeded] = React.useState('Thu')
+  const [off, setOff] = React.useState<string[]>([])
+  const [qty, setQty] = React.useState<Record<string, number>>({})
+  const list = needs(vendor)
+  const on = list.filter((x) => !off.includes(x.j.id))
+  const n = (jobId: string, l: { itemId: string; n: number }) => qty[`${jobId}|${l.itemId}`] ?? l.n
+  const total = on.reduce((t, x) => t + x.lines.reduce((m, l) => m + n(x.j.id, l) * l.price, 0), 0)
+  const ask = poNeedsApproval(s)
+  const approverNames = poApprovers(s).map((p) => PEOPLE[p]?.short || p).join(' or ')
+  const days = DAY_OPTIONS()
+  if (!days.some((d) => d.key === needed)) days.unshift({ key: needed, label: needed })
+  const send = () => {
+    createPOs(vendor, needed, on.map((x) => {
+      const lines = x.lines.filter((l) => n(x.j.id, l) > 0).map((l) => {
+        const it = s.items.find((i) => i.id === l.itemId)!
+        const k = n(x.j.id, l)
+        return { item: it.name, qty: `${k} ${it.unit}${k === 1 || it.unit === 'LS' ? '' : 's'}`, itemId: it.id, n: k, price: l.price }
+      })
+      const ids = lines.map((l) => l.itemId)
+      const what = ids.some((i) => /sand|portland|mesh|felt/.test(i)) ? 'Floor prep and setting materials' : ids.every((i) => /jolly|trim|edge/.test(i)) ? 'Metal edges' : 'Setting materials'
+      return { jobId: x.j.id, lines, amount: Math.round(lines.reduce((m, l) => m + l.n * l.price, 0)), what, why: ordersBefore(s.pos, x.j.id, false) === 0 ? 'First order' : undefined }
+    }).filter((x) => x.lines.length > 0))
+  }
+  return (
+    <Modal level={level} size="lg" onClose={s.close} title={`One order to ${vendor}`} sub="Every job that still needs something from them, each under its address"
+      footer={<>
+        <span className="text-[0.84375rem] text-muted" data-supplier-order-sum>{on.length} {on.length === 1 ? 'job' : 'jobs'} · <span className="font-medium text-ink">{fmtMoney(total)}</span></span>
+        <Button variant="primary" className="ml-auto" icon={<Send />} disabled={!on.length} onClick={send} data-supplier-order-send>{ask ? `Ask ${approverNames} to approve` : `Send one order to ${vendor}`}</Button>
+      </>}
+    >
+      <div className="flex flex-col gap-4" data-supplier-order={vendor}>
+        <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-2 max-sm:grid-cols-1">
+          <SearchSelect label="Supplier" value={vendor} onChange={(v) => { setVendor(v); setOff([]); setQty({}) }} search={vendors.length > 8} width={340} options={vendors.map((v) => ({ key: v, label: v, hint: needs(v).length ? `${needs(v).length} ${needs(v).length === 1 ? 'job' : 'jobs'} need something` : undefined }))} />
+          <SearchSelect label="Needed on site by" value={needed} onChange={setNeeded} search={false} width={260} options={days.map((d) => ({ key: d.key, label: byDay(d.label, 'Needed by') }))} plain />
+        </div>
+        {!list.length && <p className="rounded-[0.75rem] bg-wash px-4 py-6 text-center text-[0.9375rem] text-muted" data-supplier-order-none>Nothing missing from {vendor}. What the jobs need is ordered already.</p>}
+        {list.map((x) => {
+          const inn = !off.includes(x.j.id)
+          return (
+            <div key={x.j.id} className={cn('overflow-hidden rounded-[0.875rem] border border-line bg-pure', !inn && 'opacity-60')} data-supplier-order-job={x.j.id}>
+              <label className="flex cursor-pointer items-center gap-3 border-b border-line-2 bg-white px-4 py-2.5">
+                <input type="checkbox" checked={inn} onChange={(e) => setOff((o) => (e.target.checked ? o.filter((y) => y !== x.j.id) : [...o, x.j.id]))} className="h-4 w-4 shrink-0 accent-brand-600" aria-label={`Order for ${x.j.name}`} />
+                <span className="min-w-0 flex-1">
+                  <FitLine text={x.j.address || x.j.name} className="text-[0.9375rem] font-semibold text-ink" data-supplier-order-address />
+                  <FitLine text={`${x.j.name} · ${x.lines.length} ${x.lines.length === 1 ? 'item' : 'items'}`} className="text-[0.8125rem] text-muted" />
+                </span>
+              </label>
+              {inn && x.lines.map((l) => {
+                const it = s.items.find((i) => i.id === l.itemId)
+                return (
+                  <div key={l.itemId} className="flex min-h-11 items-center gap-3 border-b border-line-2 px-4 py-1.5 last:border-0" data-supplier-order-line={l.itemId}>
+                    <ItemThumb item={it} size={26} />
+                    <FitLine text={it?.name || l.itemId} className="min-w-0 flex-1 text-[0.875rem] text-ink" />
+                    <span className="w-20 shrink-0 text-right"><Num value={n(x.j.id, l)} onChange={(k) => setQty((q) => ({ ...q, [`${x.j.id}|${l.itemId}`]: Math.max(0, k) }))} label={`How many · ${it?.name || ''} · ${x.j.name}`} /></span>
+                    <span className="w-16 shrink-0 text-[0.8125rem] text-muted">{it ? qtyLabel(n(x.j.id, l), it.unit).replace(/^[\d,]+\s*/, '') : ''}</span>
+                  </div>
+                )
+              })}
+            </div>
+          )
+        })}
+      </div>
     </Modal>
   )
 }

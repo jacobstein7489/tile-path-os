@@ -10,7 +10,7 @@ import { roleDef, PEOPLE, fmtMoney, TEAM0, ROLES, ACCESS, applyTeam, moveLogins,
 import { JOBS0, PRICING0, ROOMS, LOST0, CUSTOMERS, CUSTOMERS0, TILES, JOB_TILES, GROUTS, historyFor, roomPct, jobPct, hasSF, type Pricing, type Room, type HistEntry, type Tile, type Grout, type FileRec } from '@/tileos/data/jobs'
 import { DIARY0, IPOS0, type DiaryEntry, type IPO } from '@/tileos/data/field'
 import { PREP0, NOTES0, type Prep, type Note } from '@/tileos/data/upcoming'
-import { ITEMS0, RETIRED_MATS, SADDLES, type Item } from '@/tileos/data/items'
+import { ITEMS0, RETIRED_MATS, SADDLES, CATALOG_DEC24, type Item } from '@/tileos/data/items'
 import { QB_ITEMS, QB_SURFACE_ITEMS } from '@/tileos/data/qbitems'
 import { PRICING_ESTIMATES, approvedEstimates, type Estimate } from '@/tileos/data/estimates'
 import { DESIGNERS0, SUPPLIERS0, type Designer, type SupplierInfo } from '@/tileos/data/directory'
@@ -490,6 +490,18 @@ function addSaddles(s: Data) {
   s.items = [...s.items, ...SADDLES.filter((x) => !s.items.some((i) => i.id === x.id))]
   if (s.rules) s.rules.saddlesIn = true
 }
+/** (Dec 24, Jacob's catalog: "Laticrete 253 White and Grey, 254 White, Hydro Ban XP and 9235…") the materials
+ *  Cobblestone buys, on the company's items — once: one taken off after stays off; the 254 white gets its name */
+function addCatalog24(s: Data) {
+  if (!s.items?.length || (s.rules as any)?.catalog24) return
+  const off = new Set((s.inactive || []).filter((k) => k.startsWith('item:')).map((k) => k.slice(5)))
+  s.items = [...s.items, ...ITEMS0.filter((x) => CATALOG_DEC24.includes(x.id) && !off.has(x.id) && !s.items.some((i) => i.id === x.id))]
+  const named = (id: string, was: string, now: string) => { const x = s.items.find((i) => i.id === id); if (x && x.name === was) x.name = now }
+  named('m-white', 'White thinset for glass and marble · 50 lb', 'Laticrete 254 · white · 50 lb')
+  named('m-membrane', 'Uncoupling membrane · roll', 'DITRA · roll')
+  named('m-wp', 'Waterproofing · pail', 'Hydro Ban · 5 gal')
+  if (s.rules) (s.rules as any).catalog24 = true
+}
 /** fixes the data gets once it's in, registered by the parts that know how (so the store needs no import of them) */
 export const LOAD_HEALS: ((s: Data) => void)[] = []
 /** (Dec 24, Jacob: "switch it to 17 square feet per sheet. Because it's not 18, it's due to waste") the lath's number,
@@ -698,6 +710,7 @@ export const useStore = create<Store>()(
         retireMats(s)
         addSaddles(s)
         lathAt17(s)
+        addCatalog24(s)
         LOAD_HEALS.forEach((f) => { try { f(s) } catch { /* a fix that can't run leaves the data as it was */ } })
         syncPct(s)
         starsToUrgent(s)

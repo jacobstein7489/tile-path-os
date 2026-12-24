@@ -2026,6 +2026,7 @@ const GROUP_EMPTY: Record<Group, string> = {
   'Waterproofing': 'No wet walls on this job',
   'Thinset and grout': 'No walls or floors with square feet yet',
   'Metal edges': 'No metal edges on this job',
+  'Protection': 'No floors to cover',
 }
 function Materials({ job, v }: { job: Job; v: StepView }) {
   const s = useStore()

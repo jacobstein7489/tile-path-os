@@ -40,7 +40,7 @@ import { DeleteModal } from '@/tileos/features/cleanup-ui'
 import { NewEstimateModal } from '@/tileos/features/estnew'
 import { NewAutomationModal, AutomationModal } from '@/tileos/features/automations'
 import { PunchNewModal } from '@/tileos/features/punch'
-import { POsPage, MaterialPOModal, IPOModal, NewPOModal, BookInstallerModal } from '@/tileos/features/pos'
+import { POsPage, MaterialPOModal, SupplierOrderModal, IPOModal, NewPOModal, BookInstallerModal } from '@/tileos/features/pos'
 import { QbRatesModal } from '@/tileos/features/qbratesui'
 import { NotifyModal } from '@/tileos/features/notify'
 import { PushOpener } from '@/tileos/features/pushopen'
@@ -190,6 +190,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
       return mm?.meta ? <ChangeApproveModal id={m.id} level={level} /> : <MoneyModal id={m.id} level={level} />
     }
     case 'po': return <MaterialPOModal id={m.id} level={level} />
+    case 'supplierorder': return <SupplierOrderModal level={level} />
     case 'ipo': return <IPOModal id={m.id} level={level} />
     case 'book': return <BookInstallerModal jobId={m.jobId} crew={m.crew} level={level} />
     case 'qbrates': return <QbRatesModal level={level} crew={m.crew} />

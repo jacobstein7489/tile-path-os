@@ -336,8 +336,13 @@ function Line({ l, jobId, open, onToggle, waste, canEdit }: { l: TakeLine; jobId
             </span>
           )}
         </span>
-        <span className="flex min-w-0 items-center justify-end">
-          {l.toOrder > 0 ? <Word className="text-ink">To order {l.toOrder.toLocaleString('en-US')}</Word> : l.onSite >= l.need ? <Word tone="ok">On site</Word> : <Word>Coming</Word>}
+        {/* (Dec 24, Jacob: "Track required, ordered, delivered and outstanding") where it's at, in numbers: what's
+            ordered, what came, what's still to come, what's still to order */}
+        <span className="flex min-w-0 flex-col items-end leading-tight" data-mat-at={l.itemId}>
+          {l.toOrder > 0 ? <Word className="text-ink">To order {l.toOrder.toLocaleString('en-US')}</Word> : l.onSite >= l.need ? <Word tone="ok">All here</Word> : l.onSite > 0 ? <Word>{l.need - l.onSite} to come</Word> : <Word>Ordered</Word>}
+          {(l.have > 0 || l.onSite > 0) && !(l.toOrder === 0 && l.onSite >= l.need) && (
+            <span className="mt-0.5 whitespace-nowrap text-[0.71875rem] text-muted tnum" data-mat-counts>{[l.have > 0 ? `${num(l.have)} ordered` : '', l.onSite > 0 ? `${num(l.onSite)} came` : ''].filter(Boolean).join(' · ')}</span>
+          )}
         </span>
         <span className="flex justify-end max-sm:hidden">
           {canEdit && (

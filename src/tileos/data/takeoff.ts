@@ -26,6 +26,15 @@ export const METHODS: Record<MethodKey, { label: string; short: string; kinds: S
 export const OLD_WALL: Partial<Record<MethodKey, MethodKey>> = { cbuwp: 'wpwall', foam: 'wpwall', cbu: 'drywall', skim: 'drywall' }
 
 export interface MatRules {
+  /** (Dec 24, Jacob's rates) SF of mud bed a cubic yard of sand; SF a bundle of wire mesh; SF a roll of black felt
+   *  paper; SF a bag of thinset on floors and on walls; SF a roll of floor protection paper; SF a roll of its tape */
+  sandYd: number
+  meshBundle: number
+  felt: number
+  thinFloor: number
+  thinWall: number
+  protect: number
+  protectTape: number
   thinSmall: number
   thinMed: number
   thinLarge: number
@@ -55,6 +64,7 @@ export interface MatRules {
 }
 
 export const MAT_RULES0: MatRules = {
+  sandYd: 300, meshBundle: 130, felt: 240, thinFloor: 60, thinWall: 36, protect: 240, protectTape: 400,
   thinSmall: 95, thinMed: 70, thinLarge: 40, thinBond: 60,
   mudIn: 1.5, panIn: 2, sand: 15, portland: 1.5, mesh: 17,
   slu: 25, primer: 300, roll: 150, board: 15, wp: 100, foam: 32, skim: 60,
@@ -64,13 +74,14 @@ export const MAT_RULES0: MatRules = {
 
 /** the numbers as they show in Settings */
 export const MAT_RULE_ROWS: { group: string; rows: { key: keyof MatRules; label: string; unit: string; step: number; min: number; max: number }[] }[] = [
+  /* (Dec 24, Jacob: "Floor thinset: 1 bag per 60–65 SF. Wall thinset: 1 bag per 36 SF") by floor and wall, not by the
+     tile's size (the numbers by size stay kept, unused) */
   {
     group: 'Thinset · 50 lb bag',
     rows: [
-      { key: 'thinSmall', label: 'Small tile · subway, mosaic', unit: 'SF a bag', step: 5, min: 30, max: 200 },
-      { key: 'thinMed', label: 'Tile up to 15″', unit: 'SF a bag', step: 5, min: 30, max: 150 },
-      { key: 'thinLarge', label: 'Large format, back-buttered', unit: 'SF a bag', step: 5, min: 20, max: 120 },
-      { key: 'thinBond', label: 'Setting a membrane', unit: 'SF a bag', step: 5, min: 20, max: 150 },
+      { key: 'thinFloor', label: 'Floors', unit: 'SF a bag', step: 1, min: 20, max: 150 },
+      { key: 'thinWall', label: 'Walls', unit: 'SF a bag', step: 1, min: 15, max: 150 },
+      { key: 'thinBond', label: 'Setting an uncoupling mat', unit: 'SF a bag', step: 5, min: 20, max: 150 },
     ],
   },
   {
@@ -79,14 +90,17 @@ export const MAT_RULE_ROWS: { group: string; rows: { key: keyof MatRules; label:
       { key: 'groutBag', label: 'Grout bag', unit: 'lb a bag. Worked out from each tile’s size and joint', step: 1, min: 5, max: 50 },
     ],
   },
+  /* (Dec 24, Jacob: "Sand: 1 cubic yard per 300 SF of mud-bed flooring. Wire mesh: 1 bundle per 130–135 SF. Black felt
+     paper: 1 roll per 240 SF… Portland calculations still need confirmation") */
   {
-    group: 'Mud. Sand and Portland',
+    group: 'Mud bed',
     rows: [
-      { key: 'mudIn', label: 'Floor mud bed', unit: 'inches', step: 0.25, min: 0.75, max: 4 },
-      { key: 'panIn', label: 'Shower pan, average', unit: 'inches', step: 0.25, min: 1, max: 4 },
-      { key: 'sand', label: 'Sand per 100 SF, each inch', unit: 'bags · 50 lb', step: 1, min: 5, max: 40 },
-      { key: 'portland', label: 'Portland per 100 SF, each inch', unit: 'bags · 94 lb', step: 0.25, min: 0.5, max: 6 },
-      { key: 'mesh', label: 'Wire mesh lath in the mud bed', unit: 'SF a sheet, with the waste. Nothing added', step: 1, min: 8, max: 40 },
+      { key: 'sandYd', label: 'Sand', unit: 'SF of mud bed a cubic yard', step: 10, min: 100, max: 600 },
+      { key: 'meshBundle', label: 'Wire mesh', unit: 'SF a bundle', step: 1, min: 50, max: 300 },
+      { key: 'felt', label: 'Black felt paper', unit: 'SF a roll', step: 10, min: 50, max: 600 },
+      { key: 'portland', label: 'Portland cement · to confirm', unit: 'bags · 94 lb per 100 SF, each inch deep', step: 0.25, min: 0.5, max: 6 },
+      { key: 'mudIn', label: 'Floor mud bed', unit: 'inches deep', step: 0.25, min: 0.75, max: 4 },
+      { key: 'panIn', label: 'Shower pan, average', unit: 'inches deep', step: 0.25, min: 1, max: 4 },
     ],
   },
   {
@@ -98,6 +112,14 @@ export const MAT_RULE_ROWS: { group: string; rows: { key: keyof MatRules; label:
       { key: 'wp', label: 'Liquid waterproofing, 2 coats', unit: 'SF a pail', step: 5, min: 30, max: 250 },
     ],
   },
+  /* (Dec 24, Jacob: "Floor protection paper: 1 roll per 240 SF. Tape: 1 roll per 400 SF") */
+  {
+    group: 'Floor protection',
+    rows: [
+      { key: 'protect', label: 'Floor protection paper', unit: 'SF a roll', step: 10, min: 50, max: 1000 },
+      { key: 'protectTape', label: 'Tape', unit: 'SF a roll', step: 10, min: 50, max: 2000 },
+    ],
+  },
   {
     group: 'Leveling clips. Tile 24″ and up',
     rows: [
@@ -107,6 +129,6 @@ export const MAT_RULE_ROWS: { group: string; rows: { key: keyof MatRules; label:
   },
   {
     group: 'Extra',
-    rows: [{ key: 'waste', label: 'Added to every material (not the lath)', unit: '%', step: 1, min: 0, max: 30 }],
+    rows: [{ key: 'waste', label: 'Added to grout, Portland, self-leveler, primer, membranes and waterproofing', unit: '%. Your rates above are used as they are', step: 1, min: 0, max: 30 }],
   },
 ]

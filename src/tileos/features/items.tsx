@@ -202,7 +202,7 @@ function setItem(id: string, p: Partial<Item>) {
   useStore.getState().commit((st) => { const it = st.items.find((x) => x.id === id); if (it) Object.assign(it, p) }, 'Saved', { undo: false })
 }
 /** the takeoff orders these by itself — changed, never deleted */
-const TAKEOFF_IDS = new Set(['m-sand', 'm-portland', 'm-mesh', 'm-slu', 'm-primer', 'm-membrane', 'm-liner', 'm-wp', 'm-thinset', 'm-grout', 'm-clips', 'm-jolly', 'm-trim', 'm-edge'])
+const TAKEOFF_IDS = new Set(['m-sand', 'm-sandyd', 'm-portland', 'm-mesh', 'm-meshb', 'm-felt', 'm-slu', 'm-primer', 'm-membrane', 'm-liner', 'm-wp', 'm-thinset', 'm-grout', 'm-clips', 'm-jolly', 'm-trim', 'm-edge', 'm-protect', 'm-ptape'])
 /** delete an item: off Tile OS (one from QuickBooks stays there, and doesn't come back with the next import). POs and
  *  estimates that have it keep it */
 export function deleteItem(id: string) {
@@ -216,6 +216,15 @@ export function deleteItem(id: string) {
 }
 /** what a takeoff material covers — the company's own number (Settings → Material numbers), changed right here */
 const COVERS: Partial<Record<string, { key: keyof MatRules; unit: string }>> = {
+  /* (Dec 24, Jacob's rates) */
+  'm-sandyd': { key: 'sandYd', unit: 'SF of mud bed a cubic yard' },
+  'm-meshb': { key: 'meshBundle', unit: 'SF a bundle' },
+  'm-felt': { key: 'felt', unit: 'SF a roll' },
+  'm-protect': { key: 'protect', unit: 'SF a roll' },
+  'm-ptape': { key: 'protectTape', unit: 'SF a roll' },
+  'm-hbxp': { key: 'wp', unit: 'SF a pail' },
+  'm-9235': { key: 'wp', unit: 'SF a kit' },
+  'm-strata': { key: 'roll', unit: 'SF a roll' },
   'm-mesh': { key: 'mesh', unit: 'SF a sheet' },
   'm-slu': { key: 'slu', unit: 'SF a bag' },
   'm-primer': { key: 'primer', unit: 'SF a gallon' },
@@ -225,7 +234,7 @@ const COVERS: Partial<Record<string, { key: keyof MatRules; unit: string }>> = {
   'm-portland': { key: 'portland', unit: 'bags, 100 SF an inch deep' },
   'm-clips': { key: 'clipsBag', unit: 'clips a bag' },
 }
-const COVERS_WORDS: Partial<Record<string, string>> = { 'm-thinset': 'By the tile’s size', 'm-grout': 'By the tile and its joint' }
+const COVERS_WORDS: Partial<Record<string, string>> = { 'm-thinset': 'Floors and walls · Settings, Numbers', 'm-253g': 'Floors and walls · Settings, Numbers', 'm-253w': 'Floors and walls · Settings, Numbers', 'm-white': 'Floors and walls · Settings, Numbers', 'm-grout': 'By the tile and its joint' }
 /** a number on a line, changed right there: a tap, type, Enter (or tap away) */
 function NumEdit({ value, words, can, label, onSave, mark, money }: { value: number; words: (n: number) => React.ReactNode; can?: boolean; label: string; onSave: (n: number) => void; mark: string; money?: boolean }) {
   const [on, setOn] = React.useState(false)

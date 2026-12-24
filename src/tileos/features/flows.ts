@@ -14,7 +14,7 @@ import type { Media } from '@/tileos/data/field'
 import { nextRef, nextPO } from '@/tileos/lib/utils'
 import { approveEstimateInAward } from './flows2'
 import { qbLive, pushBill, pushPayment, emailBill, pushEstimate } from './qbsync'
-import { mailLive, emailPO, emailIPO } from './mailout'
+import { mailLive, emailPO, emailIPO, emailBatch } from './mailout'
 import { stepsFor, siteOf, realOwner, isFloor } from './steps'
 import { REAL } from '@/tileos/lib/save'
 import { TODAY, MONDAY, addDays, md, dayShort, workday, shiftISO, shiftText, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
@@ -1188,9 +1188,36 @@ export function custPOReceived(id: string) {
 }
 
 /* ================= purchase orders ================= */
+/** (Dec 24, Jacob: "Require approval before sending an order") who approves the company's orders (Settings → Rules):
+ *  the admin unless it says. Someone who approves sends their own order right away — anyone else's waits for them */
+export function poApprovers(s: Pick<Store, 'rules'>): PersonKey[] {
+  const a = (s.rules as { poApproval?: { on?: boolean; by?: PersonKey[] } }).poApproval
+  if (a && a.on === false) return []
+  return a?.by?.length ? a.by : [meOf('owner')]
+}
+export const poNeedsApproval = (s: Pick<Store, 'rules' | 'role'>) => { const a = poApprovers(s); return a.length > 0 && !a.includes(meOf(s.role)) }
+/** (Dec 24, Jacob: "Prevent duplicate orders") the project's orders still open with the same supplier that already have
+ *  some of these items (sent, waiting for approval, or partly here) */
+export function sameOrders(s: Pick<Store, 'pos'>, jobId: string, supplier: string, itemIds: string[]): { po: PO; items: string[] }[] {
+  return s.pos.filter((p) => p.jobId === jobId && p.supplier === supplier && p.kind !== 'tile' && !/cancel/i.test(p.note) && p.step < 3 && (p.step >= 1 || (!!p.approval && !p.approval.no)))
+    .map((p) => ({ po: p, items: Array.from(new Set(p.lines.filter((l) => l.itemId && itemIds.includes(l.itemId) && (l.got || 0) < (l.n || 0)).map((l) => l.itemId!))) }))
+    .filter((x) => x.items.length > 0)
+}
+const roleOfPerson = (s: Store, p: PersonKey): Role => (s.team.find((m) => m.key === p)?.role as Role) || 'owner'
 export function createPO(jobId: string, o: { supplier: string; lines: { item: string; qty: string }[]; amount: number; what: string; neededBy: string; replaces?: string; tag?: string; addQty?: number; /** (Dec 8) why we're ordering (our end only) */ why?: string }) {
   const id = nextPO()
+  /* (Dec 24) anyone but whoever approves: it waits for them — nothing goes to the supplier yet */
+  const ask = poNeedsApproval(S())
+  const to = poApprovers(S())
+  const toNames = to.map((p) => PEOPLE[p]?.short || p).join(' or ')
   S().commit((s) => {
+    if (ask) {
+      s.pos.unshift({ id, jobId, supplier: o.supplier, what: o.what, lines: o.lines, amount: o.amount, step: 0, eta: 'Asked for ' + o.neededBy, note: `Waiting for ${toNames} to approve`, approval: { asked: NOW, by: me(), to }, ...(o.why ? { why: o.why } : {}), log: [L(me(), `Asked ${toNames} to approve${o.why ? ` · why: ${o.why}` : ''}`)] })
+      to.forEach((a) => newTask(s, { jobId, title: `Approve ${id} · ${o.supplier} · ${fmtMoney(o.amount)}`, type: 'Materials', owner: a, for: [roleOfPerson(s, a)], state: 'now', due: 'Today', tone: 'warn', where: `${s.jobs[jobId]?.name || ''} · ${o.what}`, givenBy: me(), action: { label: 'Look it over', kind: 'po:' + id } }))
+      closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'order:' + jobId && t.state !== 'done').map((t) => t.id), `${id} waiting for approval`)
+      addHist(s, jobId, { who: me(), kind: 'material', title: `${id} waiting for approval · ${o.supplier} · ${o.what}`, detail: `${o.why ? `Why: ${o.why}. ` : ''}${o.lines.map((l) => `${l.qty} ${l.item}`).join(', ')}` })
+      return
+    }
     s.pos.unshift({ id, jobId, supplier: o.supplier, what: o.what, lines: o.lines, amount: o.amount, step: 1, eta: 'Asked for ' + o.neededBy, note: `Sent today · waiting for ${o.supplier} to confirm`, ...(o.why ? { why: o.why } : {}), log: [L(me(), `Sent to ${o.supplier}${o.why ? ` · why: ${o.why}` : ''}`)] })
     closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'order:' + jobId && t.state !== 'done').map((t) => t.id), `${id} sent to ${o.supplier}`)
     if (jobId === '530') {
@@ -1232,11 +1259,75 @@ export function createPO(jobId: string, o: { supplier: string; lines: { item: st
     /* whoever sent it gets the supplier's yes: it waits on their list and is back on their Today tomorrow */
     newTask(s, { jobId, title: `${id} · get ${o.supplier}’s confirmation`, type: 'Materials', owner: me(), for: [s.role], state: 'waiting', waitingOn: o.supplier, followUp: 'Tomorrow', tone: 'warn', where: `${s.jobs[jobId]?.name || ''} · ${o.what}`, action: { label: 'Mark confirmed', kind: 'po:' + id } })
     addHist(s, jobId, { who: me(), kind: 'material', title: `${id} sent to ${o.supplier} · ${o.what}`, detail: `${o.why ? `Why: ${o.why}. ` : ''}${o.lines.map((l) => `${l.qty} ${l.item}`).join(', ')}` })
-  }, `${id} sent to ${o.supplier}`, { sub: `Needed on site ${o.neededBy}.`, to: poTo(id, o.supplier) })
+  }, ask ? `${id} is waiting for ${toNames} to approve` : `${id} sent to ${o.supplier}`, ask ? { sub: `It goes to ${o.supplier} once it’s approved.` } : { sub: `Needed on site ${o.neededBy}.`, to: poTo(id, o.supplier) })
   S().close()
   /* the real app: the PO goes to the supplier by email */
-  if (mailLive()) void emailPO(id)
+  if (mailLive() && !ask) void emailPO(id)
   return id
+}
+/** (Dec 24) approved: it goes to the supplier now — the same as one sent right away. One order for several jobs: all of
+ *  them, in its one email */
+export function approvePO(id: string) {
+  const p0 = S().pos.find((x) => x.id === id)
+  if (!p0 || !p0.approval || p0.approval.ok || p0.step >= 1) return
+  const ids = p0.batch ? S().pos.filter((x) => x.batch === p0.batch && x.approval && !x.approval.ok && !x.approval.no && !/cancel/i.test(x.note)).map((x) => x.id) : [id]
+  S().commit((s) => {
+    ids.forEach((pid) => {
+      const p = s.pos.find((x) => x.id === pid)!
+      p.approval!.ok = { at: NOW, by: me() }
+      p.step = 1
+      p.note = `Sent today · waiting for ${p.supplier} to confirm`
+      p.log.push(L(me(), `Approved · sent to ${p.supplier}`))
+      addHist(s, p.jobId, { who: me(), kind: 'material', title: `${pid} approved · sent to ${p.supplier}`, ref: { t: 'po', id: pid } })
+    })
+    closeTasks(s, s.tasks.filter((t) => t.state !== 'done' && ids.some((pid) => t.action?.kind === 'po:' + pid) && /^Approve /.test(t.title)).map((t) => t.id), 'Approved')
+    const by = p0.approval!.by as PersonKey
+    newTask(s, { jobId: p0.jobId, title: ids.length > 1 ? `Get ${p0.supplier}’s confirmation · ${ids.length} jobs` : `${id} · get ${p0.supplier}’s confirmation`, type: 'Materials', owner: by, for: [roleOfPerson(s, by)], state: 'waiting', waitingOn: p0.supplier, followUp: 'Tomorrow', tone: 'warn', where: ids.length > 1 ? `${ids.length} jobs · ${ids.join(', ')}` : `${s.jobs[p0.jobId]?.name || ''} · ${p0.what}`, action: { label: 'Mark confirmed', kind: 'po:' + ids[0] } })
+  }, ids.length > 1 ? `Approved. One order for ${ids.length} jobs sent to ${p0.supplier}` : `${id} approved and sent to ${p0.supplier}`, ids.length > 1 ? undefined : { to: poTo(id, p0.supplier) })
+  if (mailLive()) void (p0.batch ? emailBatch(p0.batch) : emailPO(id))
+}
+/** (Dec 24, Jacob: "Generate a clean supplier order organized by job address") one order to a supplier for several
+ *  projects: each project its own PO (its address, its delivery, its materials counted), all of them in one email — or
+ *  waiting for one approval */
+export function createPOs(supplier: string, neededBy: string, list: { jobId: string; lines: { item: string; qty: string; itemId?: string; n?: number; price?: number }[]; amount: number; what: string; why?: string }[]): string[] {
+  if (!list.length) return []
+  const batch = 'B' + Date.now().toString(36)
+  const ask = poNeedsApproval(S())
+  const to = poApprovers(S())
+  const toNames = to.map((p) => PEOPLE[p]?.short || p).join(' or ')
+  const ids = list.map(() => nextPO())
+  const total = list.reduce((n, o) => n + o.amount, 0)
+  S().commit((s) => {
+    list.forEach((o, i) => {
+      const id = ids[i]
+      s.pos.unshift({ id, jobId: o.jobId, supplier, what: o.what, lines: o.lines, amount: o.amount, step: ask ? 0 : 1, eta: 'Asked for ' + neededBy, note: ask ? `Waiting for ${toNames} to approve` : `Sent today · waiting for ${supplier} to confirm`, batch, ...(ask ? { approval: { asked: NOW, by: me(), to } } : {}), ...(o.why ? { why: o.why } : {}), log: [L(me(), ask ? `Asked ${toNames} to approve · one order to ${supplier} for ${list.length} jobs` : `Sent to ${supplier} · one order for ${list.length} jobs`)] })
+      closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'order:' + o.jobId && t.state !== 'done').map((t) => t.id), ask ? `${id} waiting for approval` : `${id} sent to ${supplier}`)
+      addHist(s, o.jobId, { who: me(), kind: 'material', title: ask ? `${id} waiting for approval · ${supplier} · ${o.what}` : `${id} sent to ${supplier} · ${o.what}`, detail: `One order to ${supplier} for ${list.length} jobs. ${o.lines.map((l) => `${l.qty} ${l.item}`).join(', ')}` })
+    })
+    const where = `${list.length} jobs · ${ids.join(', ')}`
+    if (ask) to.forEach((a) => newTask(s, { jobId: list[0].jobId, title: `Approve the order to ${supplier} · ${list.length} jobs · ${fmtMoney(total)}`, type: 'Materials', owner: a, for: [roleOfPerson(s, a)], state: 'now', due: 'Today', tone: 'warn', where, givenBy: me(), action: { label: 'Look it over', kind: 'po:' + ids[0] } }))
+    else newTask(s, { jobId: list[0].jobId, title: `Get ${supplier}’s confirmation · ${list.length} jobs`, type: 'Materials', owner: me(), for: [s.role], state: 'waiting', waitingOn: supplier, followUp: 'Tomorrow', tone: 'warn', where, action: { label: 'Mark confirmed', kind: 'po:' + ids[0] } })
+  }, ask ? `One order to ${supplier} is waiting for ${toNames} to approve` : `One order sent to ${supplier}`, { sub: `${list.length} jobs, each under its address.` })
+  S().close()
+  if (!ask && mailLive()) void emailBatch(batch)
+  return ids
+}
+/** (Dec 24) not approved: it stays for the record; whoever asked hears why */
+export function declinePO(id: string, why: string) {
+  const p0 = S().pos.find((x) => x.id === id)
+  if (!p0 || !p0.approval || p0.approval.ok) return
+  S().commit((s) => {
+    const p = s.pos.find((x) => x.id === id)!
+    p.approval!.no = why.trim() || 'Not approved'
+    p.note = `Not approved${why.trim() ? ` · ${why.trim()}` : ''}`
+    p.log.push(L(me(), p.note))
+    closeTasks(s, s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === 'po:' + id).map((t) => t.id), 'Not approved')
+    /* one order for several jobs: all of them */
+    if (p.batch) s.pos.forEach((x) => { if (x.batch === p.batch && x.id !== p.id && x.approval && !x.approval.ok && !x.approval.no) { x.approval.no = p.approval!.no; x.note = p.note; x.log.push(L(me(), p.note)); closeTasks(s, s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === 'po:' + x.id).map((t) => t.id), 'Not approved') } })
+    const by = p.approval!.by as PersonKey
+    if (by !== me()) newTask(s, { jobId: p.jobId, title: `${id} not approved${why.trim() ? `: ${why.trim()}` : ''}`, type: 'Materials', owner: by, for: [roleOfPerson(s, by)], state: 'now', due: 'Today', tone: 'warn', givenBy: me(), action: { label: 'Open it', kind: 'po:' + id } })
+    addHist(s, p.jobId, { who: me(), kind: 'material', title: `${id} not approved`, detail: why.trim() || undefined, ref: { t: 'po', id } })
+  }, `${id} not approved`, { sub: 'It stays on the list, for the record.' })
 }
 /** a PO called off: it stays for the record, marked Cancelled; the tile on it isn't counted as ordered any more, and
  *  its to-dos (the store's yes) are done */

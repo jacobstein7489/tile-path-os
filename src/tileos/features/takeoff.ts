@@ -8,19 +8,37 @@ import { METHODS, MAT_RULES0, OLD_WALL, type MatRules, type MethodKey, type Surf
 import { parseMetal, metalItem } from '@/tileos/data/catalog'
 import { isMetal } from './tiles'
 
-export type Group = 'Floor prep' | 'Waterproofing' | 'Thinset and grout' | 'Metal edges'
-export const GROUPS: Group[] = ['Floor prep', 'Waterproofing', 'Thinset and grout', 'Metal edges']
+export type Group = 'Floor prep' | 'Waterproofing' | 'Thinset and grout' | 'Metal edges' | 'Protection'
+export const GROUPS: Group[] = ['Floor prep', 'Waterproofing', 'Thinset and grout', 'Metal edges', 'Protection']
 const GROUP_OF: Record<string, Group> = {
-  'm-sand': 'Floor prep', 'm-portland': 'Floor prep', 'm-mesh': 'Floor prep', 'm-slu': 'Floor prep', 'm-primer': 'Floor prep', 'm-membrane': 'Floor prep', 'm-liner': 'Floor prep',
-  'm-wp': 'Waterproofing', 'm-board': 'Waterproofing', 'm-screws': 'Waterproofing', 'm-tape': 'Waterproofing', 'm-foam': 'Waterproofing', 'm-skim': 'Waterproofing',
-  'm-thinset': 'Thinset and grout', 'm-grout': 'Thinset and grout', 'm-clips': 'Thinset and grout',
+  'm-sandyd': 'Floor prep', 'm-sand': 'Floor prep', 'm-portland': 'Floor prep', 'm-meshb': 'Floor prep', 'm-mesh': 'Floor prep', 'm-felt': 'Floor prep', 'm-slu': 'Floor prep', 'm-primer': 'Floor prep', 'm-membrane': 'Floor prep', 'm-strata': 'Floor prep', 'm-liner': 'Floor prep',
+  'm-hbxp': 'Waterproofing', 'm-wp': 'Waterproofing', 'm-9235': 'Waterproofing', 'm-fabric': 'Waterproofing', 'm-fracture': 'Waterproofing', 'm-board': 'Waterproofing', 'm-screws': 'Waterproofing', 'm-tape': 'Waterproofing', 'm-foam': 'Waterproofing', 'm-skim': 'Waterproofing',
+  'm-253g': 'Thinset and grout', 'm-253w': 'Thinset and grout', 'm-white': 'Thinset and grout', 'm-thinset': 'Thinset and grout', 'm-grout': 'Thinset and grout', 'm-clips': 'Thinset and grout', 'm-spacers': 'Thinset and grout',
   'm-jolly': 'Metal edges', 'm-trim': 'Metal edges', 'm-edge': 'Metal edges',
+  'm-protect': 'Protection', 'm-ptape': 'Protection',
 }
-/** the same material under another name on an older PO */
-const ALIAS: Record<string, string> = { 'm-versa': 'm-thinset' }
-/** counted as is — no extra added. (Dec 24, Jacob: "switch it to 17 square feet per sheet. Because it's not 18, it's
- *  due to waste") the lath's number has its waste in it */
-export const EXACT = new Set(['m-liner', 'm-jolly', 'm-trim', 'm-edge', 'm-mesh'])
+/** (Dec 24, Jacob: "Laticrete 253 White and Grey, 254 White… Hydro Ban XP and 9235… STRATA_MAT and DITRA") what each
+ *  kind of material is: the company picks the product it uses (Settings → Numbers); an order of any product of the same
+ *  kind counts for it — so switching products never orders it twice */
+export type MatRole = 'thinset' | 'wp' | 'uncoupling'
+export const ROLE: Record<string, MatRole> = {
+  'm-253g': 'thinset', 'm-253w': 'thinset', 'm-white': 'thinset', 'm-thinset': 'thinset', 'm-versa': 'thinset', 'm-ultraflex': 'thinset', 'm-kerabond': 'thinset', 'm-ardex': 'thinset',
+  'm-hbxp': 'wp', 'm-wp': 'wp', 'm-redgard': 'wp', 'm-9235': 'wp',
+  'm-membrane': 'uncoupling', 'm-strata': 'uncoupling',
+}
+export const PICK0: Record<MatRole, string> = { thinset: 'm-253g', wp: 'm-hbxp', uncoupling: 'm-membrane' }
+export const ROLE_LABEL: Record<MatRole, string> = { thinset: 'Thinset', wp: 'Waterproofing', uncoupling: 'Uncoupling mat' }
+/** the product the company uses for each kind — one it has on its items */
+export function picksOf(s: Partial<Pick<Store, 'rules' | 'items'>>): Record<MatRole, string> {
+  const p = { ...PICK0, ...((s.rules as { matPick?: Partial<Record<MatRole, string>> } | undefined)?.matPick || {}) }
+  const has = (id: string) => !s.items || s.items.some((i) => i.id === id)
+  const old: Record<MatRole, string> = { thinset: 'm-thinset', wp: 'm-wp', uncoupling: 'm-membrane' }
+  ;(Object.keys(p) as MatRole[]).forEach((k) => { if (!has(p[k])) p[k] = has(PICK0[k]) ? PICK0[k] : old[k] })
+  return p
+}
+/** counted as is — no extra added. (Dec 24, Jacob's rates: they're what's really used — the thinset, the sand, the wire
+ *  mesh, the felt paper, the protection paper and its tape) */
+export const EXACT = new Set(['m-liner', 'm-jolly', 'm-trim', 'm-edge', 'm-mesh', 'm-meshb', 'm-sandyd', 'm-felt', 'm-protect', 'm-ptape', ...Object.keys(ROLE).filter((k) => ROLE[k] === 'thinset')])
 
 /* ---------------- reading a surface ---------------- */
 export function kindOf(x: Surface): SurfKind {
@@ -102,8 +120,14 @@ export interface Use { room: string; surface: string; sf: number; raw: number; n
 export interface TakeLine { itemId: string; group: Group; raw: number; need: number; have: number; onSite: number; toOrder: number; uses: Use[]; refs: string[]; manual?: boolean; edited?: number }
 export interface Takeoff { lines: TakeLine[]; skipped: { room: string; surface: string; why: string }[]; sf: number; counted: number; total: number; rules: MatRules; off: string[] }
 
-export function takeoff(s: Pick<Store, 'rooms' | 'pos' | 'mats' | 'rules'> & Partial<Pick<Store, 'prep'>>, jobId: string): Takeoff {
+export function takeoff(s: Pick<Store, 'rooms' | 'pos' | 'mats' | 'rules'> & Partial<Pick<Store, 'prep' | 'items'>>, jobId: string): Takeoff {
   const R: MatRules = { ...MAT_RULES0, ...(s.rules?.mat || {}) }
+  const P = picksOf(s)
+  /* (Dec 24) a project that already ordered sand by the bag, or wire mesh by the sheet: it stays that way (never ordered
+     twice in two units) */
+  const live = s.pos.filter((p) => p.jobId === jobId && !/cancel/i.test(p.note))
+  const ordered = (id: string) => live.some((p) => p.lines.some((l) => l.itemId === id)) || s.mats.some((m) => m.jobId === jobId && m.itemId === id)
+  const sandBags = ordered('m-sand') && !ordered('m-sandyd'), meshSheets = ordered('m-mesh') && !ordered('m-meshb')
   const w = 1 + R.waste / 100
   const rooms = s.rooms[jobId] || []
   const acc: Record<string, { raw: number; uses: Use[] }> = {}
@@ -134,9 +158,10 @@ export function takeoff(s: Pick<Store, 'rooms' | 'pos' | 'mats' | 'rules'> & Par
       {
         const size = x.tile ? tileOf(jobId, x.tile)?.size || '' : '12 × 24'
         const which = x.tile ? `${size} tile` : 'tile not picked yet, counted as 12 × 24'
-        /* thinset for the tile, by tile size */
-        const cov = big <= 8 ? R.thinSmall : big <= 15 ? R.thinMed : R.thinLarge
-        add('m-thinset', x.sf / cov, { ...base, note: `${x.sf} SF of ${which} ÷ ${cov} SF a bag` })
+        /* (Dec 24, Jacob: "Floor thinset: 1 bag per 60–65 SF. Wall thinset: 1 bag per 36 SF") thinset by floor or wall */
+        const cov = k === 'wall' ? R.thinWall : R.thinFloor
+        add(P.thinset, x.sf / cov, { ...base, note: `${x.sf} SF of ${k === 'wall' ? 'wall' : 'floor'} ÷ ${cov} SF a bag` })
+        void which
         /* grout from the joint: width × tile thickness × joint length */
         const [J, jl] = joint(x, k)
         const T = big >= 16 ? 0.375 : big >= 6 ? 0.3125 : 0.25
@@ -147,9 +172,15 @@ export function takeoff(s: Pick<Store, 'rooms' | 'pos' | 'mats' | 'rules'> & Par
       /* what's under it */
       if (m === 'mud' || m === 'mudpan') {
         const inch = m === 'mud' ? R.mudIn : R.panIn
-        add('m-sand', (x.sf / 100) * inch * R.sand, { ...base, note: `${x.sf} SF × ${inch}″ of mud × ${R.sand} bags per 100 SF an inch` })
-        add('m-portland', (x.sf / 100) * inch * R.portland, { ...base, note: `${x.sf} SF × ${inch}″ of mud × ${R.portland} bags per 100 SF an inch` })
-        if (m === 'mud') add('m-mesh', x.sf / (R.mesh || 17), { ...base, note: `${x.sf} SF ÷ ${R.mesh || 17} SF a sheet of lath` })
+        /* (Dec 24, Jacob) sand by the cubic yard: 1 for every 300 SF of mud bed */
+        if (sandBags) add('m-sand', (x.sf / 100) * inch * R.sand, { ...base, note: `${x.sf} SF × ${inch}″ of mud × ${R.sand} bags per 100 SF an inch (this project orders sand by the bag)` })
+        else add('m-sandyd', x.sf / (R.sandYd || 300), { ...base, note: `${x.sf} SF of mud bed ÷ ${R.sandYd || 300} SF a cubic yard` })
+        add('m-portland', (x.sf / 100) * inch * R.portland, { ...base, note: `${x.sf} SF × ${inch}″ of mud × ${R.portland} bags per 100 SF an inch (to confirm)` })
+        if (m === 'mud') {
+          if (meshSheets) add('m-mesh', x.sf / (R.mesh || 17), { ...base, note: `${x.sf} SF ÷ ${R.mesh || 17} SF a sheet (this project orders it by the sheet)` })
+          else add('m-meshb', x.sf / (R.meshBundle || 130), { ...base, note: `${x.sf} SF ÷ ${R.meshBundle || 130} SF a bundle` })
+          add('m-felt', x.sf / (R.felt || 240), { ...base, note: `${x.sf} SF ÷ ${R.felt || 240} SF a roll, under the mud bed` })
+        }
         if (m === 'mudpan') add('m-liner', 1, { ...base, note: 'One liner for the shower' })
       }
       if (m === 'slu') {
@@ -157,18 +188,23 @@ export function takeoff(s: Pick<Store, 'rooms' | 'pos' | 'mats' | 'rules'> & Par
         add('m-primer', x.sf / R.primer, { ...base, note: `${x.sf} SF ÷ ${R.primer} SF a gallon` })
       }
       if (m === 'membrane') {
-        add('m-membrane', x.sf / R.roll, { ...base, note: `${x.sf} SF ÷ ${R.roll} SF a roll` })
-        add('m-thinset', x.sf / R.thinBond, { ...base, note: `Setting the membrane · ${x.sf} SF ÷ ${R.thinBond} SF a bag` })
+        add(P.uncoupling, x.sf / R.roll, { ...base, note: `${x.sf} SF ÷ ${R.roll} SF a roll` })
+        add(P.thinset, x.sf / R.thinBond, { ...base, note: `Setting the mat · ${x.sf} SF ÷ ${R.thinBond} SF a bag` })
       }
       if (m === 'cbuwp' || m === 'cbu') {
         const sheets = x.sf / R.board
         add('m-board', sheets, { ...base, note: `${x.sf} SF ÷ ${R.board} SF a sheet` })
         add('m-screws', sheets / (R.screwsBox || 12), { ...base, note: `A box for every ${R.screwsBox || 12} sheets` })
         add('m-tape', x.sf / (R.tapeRoll || 300), { ...base, note: `A roll for every ${R.tapeRoll || 300} SF` })
-        if (m === 'cbuwp') add('m-wp', x.sf / R.wp, { ...base, note: `${x.sf} SF ÷ ${R.wp} SF a pail, 2 coats` })
+        if (m === 'cbuwp') add(P.wp, x.sf / R.wp, { ...base, note: `${x.sf} SF ÷ ${R.wp} SF a pail, 2 coats` })
       }
       /* a wet wall: waterproofing on it, 2 coats */
-      if (m === 'wpwall') add('m-wp', x.sf / R.wp, { ...base, note: `${x.sf} SF ÷ ${R.wp} SF a pail, 2 coats` })
+      if (m === 'wpwall') add(P.wp, x.sf / R.wp, { ...base, note: `${x.sf} SF ÷ ${R.wp} SF a pail, 2 coats` })
+      /* (Dec 24, Jacob: "Floor protection paper: 1 roll per 240 SF. Tape: 1 roll per 400 SF") every floor but the shower's */
+      if (k === 'floor') {
+        add('m-protect', x.sf / (R.protect || 240), { ...base, note: `${x.sf} SF ÷ ${R.protect || 240} SF a roll` })
+        add('m-ptape', x.sf / (R.protectTape || 400), { ...base, note: `${x.sf} SF ÷ ${R.protectTape || 400} SF a roll` })
+      }
       if (m === 'foam') add('m-foam', x.sf / R.foam, { ...base, note: `${x.sf} SF ÷ ${R.foam} SF a sheet` })
       if (m === 'skim') add('m-skim', x.sf / R.skim, { ...base, note: `${x.sf} SF ÷ ${R.skim} SF a bag` })
       /* large format gets leveling clips */
@@ -183,18 +219,22 @@ export function takeoff(s: Pick<Store, 'rooms' | 'pos' | 'mats' | 'rules'> & Par
 
   /* what we already have: our POs, then delivery records without a PO */
   const cover: Record<string, { have: number; onSite: number; refs: string[] }> = {}
+  /* an order of another product of the same kind (another thinset, an older waterproofing): it counts for this one */
   const put = (id0: string, have: number, onSite: number, ref: string) => {
-    const id = ALIAS[id0] || id0
+    const r = ROLE[id0]
+    const id = acc[id0] || !r || !acc[P[r]] ? id0 : P[r]
     const c = (cover[id] ||= { have: 0, onSite: 0, refs: [] })
     c.have += have
     c.onSite += onSite
     if (!c.refs.includes(ref)) c.refs.push(ref)
   }
-  s.pos.filter((p) => p.jobId === jobId && p.step >= 1 && !/cancel/i.test(p.note)).forEach((p) => {
+  /* (Dec 24) a PO waiting for approval counts as ordered too — it never gets ordered twice while it waits */
+  s.pos.filter((p) => p.jobId === jobId && (p.step >= 1 || !!(p as { approval?: { no?: string } }).approval && !(p as { approval?: { no?: string } }).approval!.no) && !/cancel/i.test(p.note)).forEach((p) => {
     const got = p.note.match(/(\d+) of (\d+) received/)
     p.lines.forEach((l) => {
       if (!l.itemId || !l.n) return
-      const here = p.step >= 3 ? l.n : got ? Math.min(l.n, Number(got[1])) : 0
+      /* (Dec 24) a part delivery: what each line says came */
+      const here = p.step >= 3 ? l.n : l.got != null ? Math.min(l.n, l.got) : got ? Math.min(l.n, Number(got[1])) : 0
       put(l.itemId, l.n, here, p.id)
     })
   })

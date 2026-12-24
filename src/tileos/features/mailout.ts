@@ -173,6 +173,57 @@ ${table}
 ${sign ? paras(sign) : ''}`)
   return { to: supplierEmails(s, p.supplier), subject: (o.subject ?? words.subject).trim() || words.subject, html, attachments: pics }
 }
+/** (Dec 24, Jacob: "Generate a clean supplier order organized by job address") one email to the supplier for several
+ *  jobs: each job under its address — its PO number, the project, when it's needed, its lines and their total */
+export function batchMail(s: Store, ps: PO[]) {
+  const who = sender(s)
+  const sup = ps[0].supplier
+  const needed = neededOn(ps[0])
+  const cell = 'padding:7px 6px;border-bottom:1px solid #ece8e1;vertical-align:middle'
+  const head = (h: string, right?: boolean) => `<th style="text-align:${right ? 'right' : 'left'};padding:7px 6px;border-bottom:1px solid #d9d3c9;color:#5b5f68;font-weight:600">${esc(h)}</th>`
+  const blocks = ps.map((p) => {
+    const j = s.jobs[p.jobId]
+    const rows = p.lines.map((l) => `<tr><td style="${cell}">${esc(l.item)}</td><td style="${cell};text-align:right;white-space:nowrap">${esc(l.qty)}</td><td style="${cell};text-align:right">${l.price != null ? esc(money(l.price)) : ''}</td><td style="${cell};text-align:right">${l.price != null && l.n != null ? esc(money(l.price * l.n)) : ''}</td></tr>`).join('\n')
+    return `<div style="margin:22px 0 0;padding-top:14px;border-top:2px solid #e4dfd6">
+<p style="margin:0;font-size:16px;font-weight:700">${esc(j?.address || j?.name || '')}</p>
+<p style="margin:2px 0 0;color:#5b5f68">${esc(p.id)} · ${esc(j?.name || '')}${needed ? ` · needed on site ${esc(needed)}` : ''}</p>
+<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:10px 0 0;font-size:14px"><tr>${head('Item')}${head('Qty', true)}${head('Price', true)}${head('Amount', true)}</tr>
+${rows}
+<tr><td colspan="3" style="text-align:right;padding:8px 6px;font-weight:700">${esc(p.id)} total</td><td style="text-align:right;padding:8px 6px;font-weight:700">${esc(money(p.amount))}</td></tr></table></div>`
+  }).join('\n')
+  const total = ps.reduce((n, p) => n + p.amount, 0)
+  const html = frame(`${paras(`Hi ${sup} team,\n\nHere is our order for ${ps.length} jobs. Each job has its own PO number and its own delivery address, below.\nPlease reply to confirm it and the delivery dates.`)}
+${blocks}
+<p style="margin:18px 0 0;font-size:15px;font-weight:700">All ${ps.length} jobs: ${esc(money(total))}</p>
+${paras(`Thank you,\n${who.name}\nCobblestone Tile`)}`)
+  const subject = `Order for ${ps.length} jobs · ${ps.map((p) => p.id).join(', ')}${needed ? ` · needed ${needed}` : ''}`
+  return { to: supplierEmails(s, sup), subject, html }
+}
+export async function emailBatch(batch: string): Promise<boolean> {
+  if (!mailLive()) return false
+  const s = useStore.getState()
+  const ps = s.pos.filter((p) => p.batch === batch && p.step >= 1 && !/cancel/i.test(p.note))
+  if (!ps.length) return false
+  const m = batchMail(s, ps)
+  const note = (text: string) => useStore.setState((st: any) => { st.pos.forEach((x: any) => { if (x.batch === batch) x.log.push({ date: NOW, who: 'system', text }) }) })
+  if (!m.to.length) {
+    note(`Not emailed · ${ps[0].supplier} has no email`)
+    showPop({ title: 'The order is saved, not emailed', sub: `${ps[0].supplier} has no email in Tile OS. Add it (Suppliers → ${ps[0].supplier}).`, tone: 'warn' })
+    return false
+  }
+  const r = await go({ to: m.to, subject: m.subject, html: m.html }, s)
+  if (!r.ok) { note(`The email didn’t go out · ${r.why}`); showPop({ title: 'The order is saved. The email didn’t go out', sub: `${r.why}.`, tone: 'warn' }); return false }
+  const who = sender(s)
+  useStore.setState((st: any) => {
+    st.pos.forEach((x: any) => {
+      if (x.batch !== batch || x.step < 1) return
+      x.mailed = { at: new Date().toISOString(), to: m.to.join(', '), subject: m.subject, thread: r.id ? [r.id] : [] }
+      x.log.push({ date: NOW, time: clockNow(), who: who.me, text: `Emailed to ${m.to.join(', ')} · one order for ${ps.length} jobs` })
+    })
+  })
+  showPop({ title: `One order emailed to ${ps[0].supplier}`, sub: `${ps.length} jobs, each under its address. To ${m.to.join(', ')}.` })
+  return true
+}
 export async function emailPO(poId: string, o: { changed?: boolean; quietOk?: boolean; subject?: string; message?: string; /** (Dec 9, 23:13) the contractor's people, copied */ cc?: string[] } = {}): Promise<boolean> {
   if (!mailLive()) return false
   const s = useStore.getState()

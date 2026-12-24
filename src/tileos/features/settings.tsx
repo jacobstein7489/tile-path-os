@@ -13,6 +13,8 @@ import { Page, Card, HEAD_ROW } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { ROLES, PEOPLE, CREWS, ACCESS_PAGES, LOGIN_TYPES, untakenSpot, type Role, type PersonKey } from '@/tileos/data/model'
 import { MAT_RULES0, MAT_RULE_ROWS } from '@/tileos/data/takeoff'
+import { picksOf, ROLE, ROLE_LABEL, type MatRole } from './takeoff'
+import { poApprovers } from './flows'
 import { CUSTOMERS } from '@/tileos/data/jobs'
 import { addMember, updateMember, setAccess, resetAccess, removeMember } from './team'
 import { companySteps, addCompanyStep, removeCompanyStep, setCompanyStepOwner, setCompanyStepOff, renameCompanyStep, moveCompanyStep, BUILT_IN, type StepDef } from './steps'
@@ -30,7 +32,7 @@ import { WHAT as STEP_WHAT } from './stepwin'
 import { TestDataTab } from './testdata'
 import { PracticeTab } from './practice'
 import { REAL, type WaitingPerson, appUrl, lookAtSample } from '@/tileos/lib/save'
-import { SearchSelect } from '@/tileos/components/ui/select'
+import { SearchSelect, MultiSelect } from '@/tileos/components/ui/select'
 import { WhatsAppCard } from './wasetup'
 import { QbConnectCard, EmailCard } from './qbui'
 import { TODAY } from '@/tileos/lib/today'
@@ -951,6 +953,20 @@ function RulesTab() {
         <Rule title="Who orders our materials" sub="Gets the calculated order when setup is done, sends it, and takes the deliveries.">
           <Segmented value={r.matBy === 'materials' ? 'office' : ((r.matBy || 'yakov') as string)} onChange={(v) => set((x) => (x.matBy = v as PersonKey))} items={[{ key: 'yakov', label: 'Site manager' }, { key: 'office', label: 'Office' }]} />
         </Rule>
+        {/* (Dec 24, Jacob: "Require approval before sending an order") */}
+        {(() => {
+          const a = (r as { poApproval?: { on?: boolean; by?: PersonKey[] } }).poApproval
+          const on = a?.on !== false
+          const by = poApprovers(s)
+          return (
+            <Rule title="Orders need approval" sub={on ? `Before an order goes to a supplier, ${by.map((p) => PEOPLE[p]?.short || p).join(' or ')} approves it. Their own orders go right away.` : 'Orders go to the supplier the moment they’re made.'}>
+              <div className="flex flex-wrap items-center gap-2" data-po-approval-rule>
+                <Segmented value={on ? 'on' : 'off'} onChange={(v) => set((x) => { (x as any).poApproval = { ...((x as any).poApproval || {}), on: v === 'on' } })} items={[{ key: 'on', label: 'On' }, { key: 'off', label: 'Off' }]} />
+                {on && <MultiSelect values={by} onChange={(keys) => keys.length && set((x) => { (x as any).poApproval = { ...((x as any).poApproval || {}), on: true, by: keys } })} label="Who approves" options={insidePeople(s).map((p) => ({ key: p, label: PEOPLE[p]?.name || p }))} width={300} />}
+              </div>
+            </Rule>
+          )
+        })()}
         <Rule title="Deposit not received before the start" sub="What happens when a crew is booked and the deposit isn’t in.">
           <Segmented value={r.depositRule} onChange={(v) => set((x) => (x.depositRule = v))} items={[{ key: 'warn', label: 'Warn + remind' }, { key: 'block', label: 'Block the start' }]} />
         </Rule>
@@ -995,8 +1011,24 @@ function RulesTab() {
 function NumbersTab() {
   const s = useStore()
   const r = s.rules
+  /* (Dec 24, Jacob: "Laticrete 253 White and Grey… Hydro Ban XP and 9235… STRATA_MAT and DITRA") the product the
+     materials are worked out in, for each kind */
+  const picks = picksOf(s)
+  const pickRow = (k: MatRole) => {
+    const opts = s.items.filter((i) => ROLE[i.id] === k && !s.inactive.includes('item:' + i.id))
+    return (
+      <div key={k} className="grid grid-cols-[9.5rem_minmax(0,1fr)] items-center gap-3 border-b border-line-2 py-2.5 last:border-0 max-sm:grid-cols-1 max-sm:gap-1.5" data-mat-pick={k}>
+        <div className="whitespace-nowrap text-[0.84375rem] font-medium leading-snug text-ink">{ROLE_LABEL[k]}</div>
+        <SearchSelect value={picks[k]} onChange={(v) => s.commit((st) => { (st.rules as any).matPick = { ...((st.rules as any).matPick || {}), [k]: v } }, `${ROLE_LABEL[k]}: ${s.items.find((i) => i.id === v)?.name || v}`)} width={300} label={ROLE_LABEL[k]} options={opts.map((i) => ({ key: i.id, label: i.name }))} />
+      </div>
+    )
+  }
   return (
     <Card pad={false}>
+      <div className="border-b border-line-2 px-6 pb-4 pt-5 max-sm:px-4" data-mat-picks>
+        <div className="mb-1 text-[0.75rem] font-semibold text-muted">The products we use</div>
+        {(['thinset', 'wp', 'uncoupling'] as MatRole[]).map(pickRow)}
+      </div>
       <div className="grid grid-cols-2 gap-x-10 gap-y-5 px-6 pb-6 pt-5 max-md:grid-cols-1 max-sm:px-4">
         {MAT_RULE_ROWS.map((g) => (
           <div key={g.group} className="min-w-0">
