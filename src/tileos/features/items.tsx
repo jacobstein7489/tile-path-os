@@ -3,10 +3,10 @@
  * Products come in from QuickBooks or a supplier's price list; prices are samples. */
 import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
-import { RefreshCw, Plus, Upload, Package, Hammer, Truck, Check, FileSpreadsheet, Sparkles, Camera, Layers, Grid3x3, Droplets, ScrollText, PanelTop, Shovel, Ruler, Wrench, SprayCan, CircleDollarSign, HardHat, AlertTriangle, Pencil, Trash2, ListChecks } from 'lucide-react'
+import { MoreHorizontal, RefreshCw, Plus, Upload, Package, Hammer, Truck, Check, FileSpreadsheet, Sparkles, Camera, Layers, Grid3x3, Droplets, ScrollText, PanelTop, Shovel, Ruler, Wrench, SprayCan, CircleDollarSign, HardHat, AlertTriangle, Pencil, Trash2, ListChecks } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Button, Chip, TextInput, Field, OptionCard } from '@/tileos/components/ui/core'
-import { Modal, Tip } from '@/tileos/components/ui/overlay'
+import { Modal, Tip, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
 import { Page, Filter, ClearFilters, Table, Th, Tr, Td, EmptyRow, Bubbles, EmptyState, GroupRow, type BubbleColor } from '@/tileos/components/ui/page'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { readQB, ITEM_GROUPS, type QBRead } from './qbimport'
@@ -14,6 +14,7 @@ import { ProductPic } from '@/tileos/components/ProductPic'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney } from '@/tileos/data/model'
 import { MAT_CAT, MAT_GROUPS, matGroupOf, ITEM_TYPE_LABEL, type Item, type MatCat, type MatGroup, type PicKind } from '@/tileos/data/items'
+import { MAT_RULES0, type MatRules } from '@/tileos/data/takeoff'
 
 /** the picture for any item — materials by their package, labor by a hammer */
 export function ItemThumb({ item, size = 44, className }: { item?: Item; size?: number; className?: string }) {
@@ -50,26 +51,33 @@ export function ItemsPage() {
   const s = useStore()
   const ours = s.items.filter((i) => i.id.startsWith('qb-'))
   const [tab, setTab] = React.useState<Tab>(ours.length ? 'ours' : 'material')
-  const [cat, setCat] = React.useState<MatGroup | 'all'>('all')
-  const [grp, setGrp] = React.useState('all')
+  /* (Dec 24, Jacob: "separate them by categories. Right now it's like scrolling through") one kind at a time */
+  const [cat0, setCat] = React.useState<MatCat | 'all'>('all')
+  const [grp0, setGrp] = React.useState('all')
   const [need, setNeed] = React.useState<'all' | 'price' | 'rate'>('all')
   const [vendor, setVendor] = React.useState('all')
   const [q, setQ] = React.useState('')
   const mats = s.items.filter((i) => i.type === 'material' && !i.id.startsWith('qb-'))
+  const catKeys = (Object.keys(MAT_CAT) as MatCat[]).filter((c) => mats.some((i) => (i.cat || 'supplies') === c))
+  const cat = (cat0 !== 'all' && catKeys.includes(cat0) ? cat0 : catKeys.length ? catKeys[0] : 'all') as MatCat | 'all'
+  const grpKeys = ITEM_GROUPS.filter((g) => ours.some((i) => (i.group || 'Tile install') === g))
+  const grp = (grp0 !== 'all' && grpKeys.includes(grp0) ? grp0 : grpKeys.length ? grpKeys[0] : 'all') as string
   const labor = s.items.filter((i) => i.type !== 'material' && i.id !== 'o-room' && !i.id.startsWith('qb-'))
   const vendors = Array.from(new Set(mats.map((i) => i.vendor).filter(Boolean))) as string[]
   const match = (i: Item) => (!q || `${i.name} ${i.desc || ''} ${i.brand || ''} ${i.product || ''} ${i.qb}`.toLowerCase().includes(q.toLowerCase())) && (vendor === 'all' || i.vendor === vendor)
   /* in the list's own order: thinset before grout, inside each of the four */
   const order = (Object.keys(MAT_CAT) as MatCat[])
-  const shownMats = mats.filter((i) => (cat === 'all' || matGroupOf(i.cat).key === cat) && match(i)).sort((a, b) => order.indexOf(a.cat || 'supplies') - order.indexOf(b.cat || 'supplies'))
+  /* a search looks through every kind */
+  const shownMats = mats.filter((i) => (q ? true : cat === 'all' || (i.cat || 'supplies') === cat) && match(i)).sort((a, b) => order.indexOf(a.cat || 'supplies') - order.indexOf(b.cat || 'supplies'))
   const shownLabor = labor.filter(match)
   const noPrice = ours.filter((i) => !i.price)
   const noRate = ours.filter((i) => i.type === 'labor' && !i.cost)
-  const shownOurs = ours.filter((i) => match(i) && (grp === 'all' || (i.group || 'Tile install') === grp) && (need === 'all' || (need === 'price' ? !i.price : i.type === 'labor' && !i.cost)))
+  const shownOurs = ours.filter((i) => match(i) && (q || need !== 'all' || grp === 'all' || (i.group || 'Tile install') === grp) && (need === 'all' || (need === 'price' ? !i.price : i.type === 'labor' && !i.cost)))
   const groups = ITEM_GROUPS.filter((g) => ours.some((i) => (i.group || 'Tile install') === g))
   const cats = MAT_GROUPS.filter((g) => mats.some((i) => matGroupOf(i.cat).key === g.key))
-  const title = tab === 'ours' ? (need === 'price' ? 'No price yet' : need === 'rate' ? 'No installer rate yet' : grp === 'all' ? 'Your items' : grp) : tab === 'material' ? (cat === 'all' ? 'Materials' : MAT_GROUPS.find((g) => g.key === cat)?.label || 'Materials') : 'Labor rates'
+  const title = tab === 'ours' ? (need === 'price' ? 'No price yet' : need === 'rate' ? 'No installer rate yet' : q ? 'Your items' : grp === 'all' ? 'Your items' : grp) : tab === 'material' ? (q || cat === 'all' ? 'Materials' : MAT_CAT[cat].label) : 'Labor rates'
   const count = tab === 'ours' ? shownOurs.length : tab === 'material' ? shownMats.length : shownLabor.length
+  const can = canChangeItems(s.role)
   return (
     <Page
       title="Items"
@@ -90,15 +98,15 @@ export function ItemsPage() {
           ]}
         />
       }
+      /* (Dec 24, Jacob: "separate them by categories") one kind at a time — the kinds on top, one tap each */
+      tabs={tab === 'material' && !q ? catKeys.map((c) => ({ key: c, label: MAT_CAT[c].label, count: mats.filter((i) => (i.cat || 'supplies') === c).length }))
+        : tab === 'ours' && need === 'all' && !q ? grpKeys.map((g) => ({ key: g, label: g, count: ours.filter((i) => (i.group || 'Tile install') === g).length })) : undefined}
+      tab={tab === 'material' ? cat : grp}
+      onTab={(k: string) => (tab === 'material' ? setCat(k as MatCat) : setGrp(k))}
       toolbar={
         <>
-          <span className="bar-title mr-2 flex-1 text-[0.9375rem] font-semibold text-ink">{title} <span className="ml-1 text-[0.8125rem] font-semibold text-faint">{count}</span></span>
-          <div className="flex shrink-0 items-center gap-2 max-md:w-full max-md:flex-wrap">
-            {tab === 'ours' && <Filter icon={<Layers />} label="Group" value={grp} options={groups.map((g) => ({ key: g, label: g }))} onChange={setGrp} />}
-            {tab === 'material' && <Filter icon={<Layers />} label="Kind" value={cat} options={cats.map((g) => ({ key: g.key, label: g.label }))} onChange={(v) => setCat(v as MatGroup | 'all')} />}
-            {tab === 'material' && <Filter icon={<Truck />} label="Supplier" value={vendor} options={vendors.map((v) => ({ key: v, label: v }))} onChange={setVendor} />}
-            <ClearFilters show={vendor !== 'all' || !!q || cat !== 'all' || grp !== 'all'} onClear={() => { setVendor('all'); setQ(''); setCat('all'); setGrp('all') }} />
-          </div>
+          {(q || need !== 'all' || tab === 'labor') && <span className="bar-title mr-2 flex-1 text-[0.9375rem] font-semibold text-ink">{title} <span className="ml-1 text-[0.8125rem] font-semibold text-faint">{count}</span></span>}
+          <ClearFilters show={vendor !== 'all' || !!q} onClear={() => { setVendor('all'); setQ('') }} />
         </>
       }
       find={{ value: q, onChange: setQ, placeholder: tab === 'material' ? 'Search brand or product' : 'Search items', phone: true }}
@@ -112,36 +120,29 @@ export function ItemsPage() {
               <Th w="8rem" right>We charge</Th>
               <Th w="10.5rem" right className="max-md:hidden">We pay the installer</Th>
               <Th w="7rem" right className="max-lg:hidden">Margin</Th>
+              <Th w="3rem" />
             </tr>
           </thead>
           <tbody>
-            {(grp === 'all' && need === 'all' && !q ? groups : ['_']).map((g) => {
-              const rows = g === '_' ? shownOurs : shownOurs.filter((i) => (i.group || 'Tile install') === g)
-              if (!rows.length) return null
-              return (
-                <React.Fragment key={g}>
-                  {g !== '_' && <GroupRow label={g} count={rows.length} colSpan={5} phoneSpan={3} tone="neutral" />}
-                  {rows.map((i) => (
-                    <Tr key={i.id} onClick={() => s.open({ t: 'item', id: i.id })}>
-                      <Td>
-                        <div className="flex min-w-0 items-center gap-3">
-                          <ItemThumb item={i} size={40} />
-                          <div className="min-w-0">
-                            <div className="break-words text-[0.9375rem] text-ink">{i.name}</div>
-                            <div className="break-words text-[0.8125rem] text-muted">{i.desc || ITEM_TYPE_LABEL[i.type]}</div>
-                          </div>
-                        </div>
-                      </Td>
-                      <Td className="text-[0.875rem] text-ink-2">{i.unit}</Td>
-                      <Td right className={cn('tnum', i.price ? 'text-ink' : 'text-warn-700')}>{i.price ? price(i.price) : 'Priced per job'}</Td>
-                      <Td right className={cn('tnum max-md:hidden', i.cost ? 'text-ink-2' : 'text-faint')}>{i.cost ? price(i.cost) : i.type === 'labor' ? 'Not set' : ''}</Td>
-                      <Td right className="tnum text-muted max-lg:hidden">{i.cost && i.price ? `${Math.round(((i.price - i.cost) / i.price) * 100)}%` : ''}</Td>
-                    </Tr>
-                  ))}
-                </React.Fragment>
-              )
-            })}
-            {!shownOurs.length && <EmptyRow colSpan={5} title="No items match" sub="Try another group or clear the search." />}
+            {shownOurs.map((i) => (
+              <Tr key={i.id} onClick={() => s.open({ t: 'item', id: i.id })} data-item={i.id}>
+                <Td>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <ItemThumb item={i} size={36} />
+                    <div className="min-w-0">
+                      <div className="break-words text-[0.9375rem] text-ink">{i.name}</div>
+                      <div className="break-words text-[0.8125rem] text-muted">{i.desc || ITEM_TYPE_LABEL[i.type]}</div>
+                    </div>
+                  </div>
+                </Td>
+                <Td className="text-[0.875rem] text-ink-2">{i.unit}</Td>
+                <Td right><MoneyEdit value={i.price} empty="Priced per job" can={can} label={`What we charge · ${i.name}`} onSave={(n) => setItem(i.id, { price: n })} mark="price" /></Td>
+                <Td right className="max-md:hidden">{i.type === 'labor' || i.cost ? <MoneyEdit value={i.cost} empty="Not set" can={can} label={`What we pay the installer · ${i.name}`} onSave={(n) => setItem(i.id, { cost: n })} mark="cost" /> : null}</Td>
+                <Td right className="tnum text-muted max-lg:hidden">{i.cost && i.price ? `${Math.round(((i.price - i.cost) / i.price) * 100)}%` : ''}</Td>
+                <Td right>{can && <ItemMenu i={i} />}</Td>
+              </Tr>
+            ))}
+            {!shownOurs.length && <EmptyRow colSpan={6} title="No items match" sub="Try another group or clear the search." />}
           </tbody>
         </Table>
       )}
@@ -150,24 +151,17 @@ export function ItemsPage() {
           <thead>
             <tr>
               <Th className="xl:w-[18rem]">Material</Th>
-              <Th w="10.5rem" className="max-md:hidden">Supplier</Th>
-              {/* (Dec 10) a phone: just room for "$38 / bag" — the material's name gets the rest */}
+              <Th w="10rem" className="max-md:hidden">Supplier</Th>
+              {/* (Dec 24, Jacob: "write how much each thing… set the amounts for each item") what it covers, the
+                  takeoff's own numbers — changed right here */}
+              <Th w="12rem" className="max-lg:hidden">Covers</Th>
               <Th right className="w-[8rem] max-md:w-[5.75rem]">We pay</Th>
-              <Th w="8rem" right className="max-lg:hidden">We charge</Th>
+              <Th w="3rem" />
             </tr>
           </thead>
           <tbody>
-            {(cat === 'all' && !q && vendor === 'all' ? cats : ['_' as const]).map((g) => {
-              const rows = g === '_' ? shownMats : shownMats.filter((i) => matGroupOf(i.cat).key === g.key)
-              if (!rows.length) return null
-              return (
-                <React.Fragment key={g === '_' ? g : g.key}>
-                  {g !== '_' && <GroupRow label={g.label} count={rows.length} colSpan={4} phoneSpan={2} tone="neutral" />}
-                  {rows.map((i) => <MatRow key={i.id} i={i} />)}
-                </React.Fragment>
-              )
-            })}
-            {!shownMats.length && <EmptyRow colSpan={4} title="No materials match" sub="Try another kind or clear the search." />}
+            {shownMats.map((i) => <MatRow key={i.id} i={i} can={can} />)}
+            {!shownMats.length && <EmptyRow colSpan={5} title="No materials match" sub="Try another kind or clear the search." />}
           </tbody>
         </Table>
       )}
@@ -203,25 +197,95 @@ export function ItemsPage() {
   )
 }
 
-/** one material on the list — its picture right there, so you see it as you scroll */
-function MatRow({ i }: { i: Item }) {
+/** change an item's numbers (or anything about it) right from its line */
+function setItem(id: string, p: Partial<Item>) {
+  useStore.getState().commit((st) => { const it = st.items.find((x) => x.id === id); if (it) Object.assign(it, p) }, 'Saved', { undo: false })
+}
+/** the takeoff orders these by itself — changed, never deleted */
+const TAKEOFF_IDS = new Set(['m-sand', 'm-portland', 'm-mesh', 'm-slu', 'm-primer', 'm-membrane', 'm-liner', 'm-wp', 'm-thinset', 'm-grout', 'm-clips', 'm-jolly', 'm-trim', 'm-edge'])
+/** delete an item: off Tile OS (one from QuickBooks stays there, and doesn't come back with the next import). POs and
+ *  estimates that have it keep it */
+export function deleteItem(id: string) {
+  const st0 = useStore.getState()
+  const it = st0.items.find((x) => x.id === id)
+  if (!it) return
+  st0.commit((st) => {
+    st.items = st.items.filter((x) => x.id !== id)
+    if (id.startsWith('qb-') && !st.inactive.includes('item:' + id)) st.inactive.push('item:' + id)
+  }, `${it.name} deleted`, { sub: id.startsWith('qb-') ? 'Off Tile OS. It stays in QuickBooks.' : 'POs and estimates that have it keep it.' })
+}
+/** what a takeoff material covers — the company's own number (Settings → Material numbers), changed right here */
+const COVERS: Partial<Record<string, { key: keyof MatRules; unit: string }>> = {
+  'm-mesh': { key: 'mesh', unit: 'SF a sheet' },
+  'm-slu': { key: 'slu', unit: 'SF a bag' },
+  'm-primer': { key: 'primer', unit: 'SF a gallon' },
+  'm-membrane': { key: 'roll', unit: 'SF a roll' },
+  'm-wp': { key: 'wp', unit: 'SF a pail' },
+  'm-sand': { key: 'sand', unit: 'bags, 100 SF an inch deep' },
+  'm-portland': { key: 'portland', unit: 'bags, 100 SF an inch deep' },
+  'm-clips': { key: 'clipsBag', unit: 'clips a bag' },
+}
+const COVERS_WORDS: Partial<Record<string, string>> = { 'm-thinset': 'By the tile’s size', 'm-grout': 'By the tile and its joint' }
+/** a number on a line, changed right there: a tap, type, Enter (or tap away) */
+function NumEdit({ value, words, can, label, onSave, mark, money }: { value: number; words: (n: number) => React.ReactNode; can?: boolean; label: string; onSave: (n: number) => void; mark: string; money?: boolean }) {
+  const [on, setOn] = React.useState(false)
+  const [v, setV] = React.useState(String(value || ''))
+  React.useEffect(() => setV(String(value || '')), [value])
+  const save = () => { setOn(false); const n = Math.round((Number(v.replace(/[^0-9.]/g, '')) || 0) * 100) / 100; if (n !== value) onSave(n) }
+  if (!can) return <span className="tnum text-ink-2">{words(value)}</span>
+  return on ? (
+    <span className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      {money && <span className="text-[0.875rem] text-muted">$</span>}
+      <input autoFocus aria-label={label} inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { setV(String(value || '')); setOn(false) } }}
+        className="h-8 w-[5.5rem] rounded-md border border-brand-300 bg-white px-2 text-right text-[0.875rem] tnum text-ink outline-none ring-2 ring-brand-100" data-num-edit={mark} />
+    </span>
+  ) : (
+    <button type="button" onClick={(e) => { e.stopPropagation(); setOn(true) }} title="Tap to change" className="-mx-1.5 rounded-md px-1.5 py-1 text-[0.875rem] tnum text-ink transition hover:bg-wash-2" data-num={mark}>{words(value)}</button>
+  )
+}
+function MoneyEdit({ value, empty, can, label, onSave, mark, unit }: { value: number; empty: string; can?: boolean; label: string; onSave: (n: number) => void; mark: string; unit?: string }) {
+  return <NumEdit value={value} can={can} label={label} onSave={onSave} mark={mark} money words={(n) => (n ? <>{price(n)}{unit && <span className="text-[0.75rem] text-muted"> / {unit}</span>}</> : <span className="text-faint">{empty}</span>)} />
+}
+/** an item's menu on its line: everything about it, or delete it (Undo on the note that says so) */
+function ItemMenu({ i }: { i: Item }) {
   const s = useStore()
-  /* what it is in plain words on top; the brand and product under it, with how it comes */
-  const how = [[i.brand, i.product].filter(Boolean).join(' '), i.pack || i.unit, i.usedFor ? 'the takeoff orders it' : i.id.startsWith('m-own-') ? 'added by hand' : ''].filter(Boolean).join(' · ')
+  const locked = TAKEOFF_IDS.has(i.id)
   return (
-    <Tr onClick={() => s.open({ t: 'item', id: i.id })}>
+    <span onClick={(e) => e.stopPropagation()} className="inline-flex">
+      <Menu align="end" width={260} trigger={<button type="button" aria-label={`More for ${i.name}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-faint transition hover:bg-wash hover:text-ink" data-item-more={i.id}><MoreHorizontal className="h-4 w-4" /></button>}>
+        <MenuItem icon={<Pencil />} onSelect={() => s.open({ t: 'item', id: i.id })}>Change it</MenuItem>
+        {locked ? <MenuLabel>The takeoff orders it. It can’t be deleted</MenuLabel>
+          : <MenuItem danger icon={<Trash2 />} onSelect={() => deleteItem(i.id)} data-item-delete>Delete</MenuItem>}
+      </Menu>
+    </span>
+  )
+}
+
+/** one material on the list — its picture, what it is and how it comes, its supplier, what it covers (the takeoff's
+ *  number, changed right there), what we pay (changed right there), its menu */
+function MatRow({ i, can }: { i: Item; can?: boolean }) {
+  const s = useStore()
+  const how = [[i.brand, i.product].filter(Boolean).join(' '), i.pack || i.unit].filter(Boolean).join(' · ')
+  const cov = COVERS[i.id]
+  const rules = { ...MAT_RULES0, ...(s.rules?.mat || {}) }
+  return (
+    <Tr onClick={() => s.open({ t: 'item', id: i.id })} data-item={i.id}>
       <Td className="py-1.5">
         <div className="flex min-w-0 items-center gap-3">
-          <ItemThumb item={i} size={52} />
+          <ItemThumb item={i} size={40} />
           <div className="min-w-0">
             <div className="break-words text-[0.9375rem] text-ink">{i.name}</div>
             <div className="break-words text-[0.8125rem] text-muted">{how}<span className="md:hidden">{i.vendor ? ` · ${i.vendor}` : ''}</span></div>
           </div>
         </div>
       </Td>
-      <Td className="break-words text-ink-2 max-md:hidden">{i.vendor || ''}</Td>
-      <Td right className="tnum text-ink">{price(i.cost)}<span className="text-[0.75rem] text-muted"> / {i.unit}</span></Td>
-      <Td right className="tnum text-ink-2 max-lg:hidden">{i.price ? price(i.price) : ''}</Td>
+      <Td className="break-words text-[0.875rem] text-ink-2 max-md:hidden">{i.vendor || ''}</Td>
+      <Td className="max-lg:hidden">
+        {cov ? <NumEdit value={rules[cov.key]} can={can} label={`What ${i.name} covers`} mark="covers" words={(n) => <>{n} <span className="text-muted">{cov.unit}</span></>} onSave={(n) => s.commit((st) => { st.rules.mat[cov.key] = n }, 'Saved', { undo: false, sub: 'Every project’s materials are worked out with it.' })} />
+          : <span className="text-[0.875rem] text-muted">{COVERS_WORDS[i.id] || ''}</span>}
+      </Td>
+      <Td right><MoneyEdit value={i.cost} empty="No price" can={can} label={`What we pay · ${i.name}`} onSave={(n) => setItem(i.id, { cost: n })} mark="cost" unit={i.unit} /></Td>
+      <Td right>{can && <ItemMenu i={i} />}</Td>
     </Tr>
   )
 }
@@ -493,7 +557,8 @@ export function ImportItemsModal({ level }: { level: number }) {
     }
     fr.readAsText(f)
   }
-  const changes = read ? read.rows.filter((r) => r.status !== 'same') : []
+  /* an item deleted here doesn't come back with the next import */
+  const changes = read ? read.rows.filter((r) => r.status !== 'same' && !s.inactive.includes('item:' + r.item.id)) : []
   const doImport = () => {
     if (!read) return
     const chosen = changes.filter((r) => take.includes(r.item.id))

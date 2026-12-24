@@ -38,7 +38,8 @@ const TRACK = '#e9e4db'
 /** a wall or floor's word: where it's up to */
 export function wordOf(p: number, takes = true, prep = true): string {
   if (!takes) return p >= 100 ? 'Done' : p > 0 ? 'Started' : ''
-  return p >= 100 ? 'Grouted' : p >= TILED_PCT ? 'Tiled' : p >= 55 ? 'Mostly tiled' : p >= 50 ? 'Half tiled' : p === PREP_PCT && prep ? 'Prep done' : p > 0 ? 'Started' : ''
+  /* (Dec 24, Jacob: "grout, half tile, done… very complicated") the four words of its steps */
+  return p >= 100 ? 'Done' : p >= TILED_PCT ? 'Tiled' : p >= 50 ? 'Half' : p > 0 ? 'Started' : ''
 }
 /** "Kitchen" and "Floor": "Kitchen floor" ("Shower wall A" stays as it is; "TV wall" keeps its TV) */
 export function areaName(room: string, surface: string): string {
@@ -178,16 +179,12 @@ function MarkRow({ a, to, onSet, disabled, line, fix, jobId, room, label }: { a:
     <Menu align="end" width={230} trigger={
       <button type="button" aria-label={`${a.name}: ${word || 'not started'}. Put it right`} className={cn(wordCls, 'min-h-6 rounded-md px-1 text-right transition hover:bg-wash-2')} style={moved ? { color: FRESH_TEXT } : undefined} data-progress-set={a.surface} data-mark-word={word} {...(room ? { 'data-progress-room-set': a.room } : {})}>{word}</button>
     }>
-      <MenuLabel>{a.name} · where it is</MenuLabel>
+      <MenuLabel>{a.name}</MenuLabel>
       {WALL_STEPS.map((st) => <MenuItem key={st.to} checked={stepOf(a.sf) === st.to && !a.sf.later} hint={st.hint} onSelect={() => setWallProgress(jobId, a.room, a.surface, st.to)} data-progress-step={st.label}>{st.label}</MenuItem>)}
-      {a.takes && !isGrouted(a.sf) && <>
-        <MenuSep />
-        <MenuItem onSelect={() => setLater(jobId, a.room, a.surface, !a.sf.later)} hint={a.sf.later ? undefined : 'It doesn’t hold the room up'} data-progress-later>{a.sf.later ? 'Not for later any more' : 'Leave it for later'}</MenuItem>
-      </>}
+      {/* (Dec 24, Jacob: "an option always to apply to multiple things") the whole room, in one tap */}
       {room && <>
         <MenuSep />
-        <MenuLabel>The whole {inSentence(a.room)}</MenuLabel>
-        {WALL_STEPS.map((st) => <MenuItem key={'r' + st.to} hint={st.hint} onSelect={() => setRoomProgress(jobId, a.room, st.to)} data-progress-room-step={st.label}>{st.label}</MenuItem>)}
+        <MenuItem onSelect={() => setRoomProgress(jobId, a.room, 100)} data-progress-room-step="Done">The whole {inSentence(a.room)} done</MenuItem>
       </>}
     </Menu>
   ) : <span className={wordCls} style={moved ? { color: FRESH_TEXT } : undefined} title={a.stopped ? a.why : undefined} data-mark-word={word}>{word}</span>
@@ -229,6 +226,8 @@ export function MarkList({ job, day, canMark, fix }: { job: Job; day: string; ca
               <>
                 <b className={cn(ROOM_NAME, 'min-w-0 flex-1 break-words text-left')}>{r.name}</b>
                 <span className={cn('shrink-0 text-[0.8125rem] font-semibold tnum', done ? 'text-forest-700' : 'text-ink-2')} data-mark-room-pct>{done ? 'Done' : `${pct}%`}</span>
+                {/* (Dec 24, Jacob: "you shouldn't have to go through each area") the whole room done, one tap */}
+                {fix && !done && <button type="button" onClick={() => setRoomProgress(job.id, r.name, 100)} className="-my-1 -mr-2 shrink-0 rounded-md px-2 py-1 text-[0.8125rem] font-semibold text-brand-700 transition hover:bg-brand-50" data-mark-room-done-all={r.name}>All done</button>}
               </>
             )
             return (

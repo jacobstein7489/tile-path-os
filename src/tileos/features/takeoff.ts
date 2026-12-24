@@ -4,22 +4,23 @@
  * or on site comes from our POs and delivery records, so "to order" is only what's really missing. */
 import type { Store } from '@/tileos/store'
 import { type Surface, tileOf } from '@/tileos/data/jobs'
-import { METHODS, MAT_RULES0, type MatRules, type MethodKey, type SurfKind } from '@/tileos/data/takeoff'
+import { METHODS, MAT_RULES0, OLD_WALL, type MatRules, type MethodKey, type SurfKind } from '@/tileos/data/takeoff'
 import { parseMetal, metalItem } from '@/tileos/data/catalog'
 import { isMetal } from './tiles'
 
-export type Group = 'Floor prep' | 'Walls and waterproofing' | 'Thinset and grout' | 'Metal edges'
-export const GROUPS: Group[] = ['Floor prep', 'Walls and waterproofing', 'Thinset and grout', 'Metal edges']
+export type Group = 'Floor prep' | 'Waterproofing' | 'Thinset and grout' | 'Metal edges'
+export const GROUPS: Group[] = ['Floor prep', 'Waterproofing', 'Thinset and grout', 'Metal edges']
 const GROUP_OF: Record<string, Group> = {
-  'm-sand': 'Floor prep', 'm-portland': 'Floor prep', 'm-slu': 'Floor prep', 'm-primer': 'Floor prep', 'm-membrane': 'Floor prep', 'm-liner': 'Floor prep',
-  'm-board': 'Walls and waterproofing', 'm-screws': 'Walls and waterproofing', 'm-tape': 'Walls and waterproofing', 'm-wp': 'Walls and waterproofing', 'm-foam': 'Walls and waterproofing', 'm-skim': 'Walls and waterproofing',
+  'm-sand': 'Floor prep', 'm-portland': 'Floor prep', 'm-mesh': 'Floor prep', 'm-slu': 'Floor prep', 'm-primer': 'Floor prep', 'm-membrane': 'Floor prep', 'm-liner': 'Floor prep',
+  'm-wp': 'Waterproofing', 'm-board': 'Waterproofing', 'm-screws': 'Waterproofing', 'm-tape': 'Waterproofing', 'm-foam': 'Waterproofing', 'm-skim': 'Waterproofing',
   'm-thinset': 'Thinset and grout', 'm-grout': 'Thinset and grout', 'm-clips': 'Thinset and grout',
   'm-jolly': 'Metal edges', 'm-trim': 'Metal edges', 'm-edge': 'Metal edges',
 }
 /** the same material under another name on an older PO */
 const ALIAS: Record<string, string> = { 'm-versa': 'm-thinset' }
-/** counted as is — no extra added */
-const EXACT = new Set(['m-liner', 'm-jolly', 'm-trim', 'm-edge'])
+/** counted as is — no extra added. (Dec 24, Jacob: "switch it to 17 square feet per sheet. Because it's not 18, it's
+ *  due to waste") the lath's number has its waste in it */
+export const EXACT = new Set(['m-liner', 'm-jolly', 'm-trim', 'm-edge', 'm-mesh'])
 
 /* ---------------- reading a surface ---------------- */
 export function kindOf(x: Surface): SurfKind {
@@ -29,7 +30,7 @@ export function kindOf(x: Surface): SurfKind {
   return 'wall'
 }
 function fromPrep(prep: string, k: SurfKind): MethodKey | undefined {
-  if (/waterproof/i.test(prep)) return k === 'wall' ? 'cbuwp' : undefined
+  if (/waterproof/i.test(prep)) return k === 'wall' ? 'wpwall' : undefined
   if (/cement board/i.test(prep)) return 'cbu'
   if (/uncoupling/i.test(prep)) return 'membrane'
   if (/mud/i.test(prep)) return k === 'shower-floor' ? 'mudpan' : 'mud'
@@ -43,12 +44,17 @@ export function suggestMethod(room: string, x: Surface): MethodKey {
   const k = kindOf(x)
   if (k === 'shower-floor') return 'mudpan'
   if (k === 'floor') return /bath|powder|laundry/i.test(room) && !/curb/i.test(x.name) ? 'mud' : 'slab'
-  return /shower|tub|niche/i.test(x.name) ? 'cbuwp' : 'drywall'
+  /* a wet wall (the shower's, the tub's, a niche): waterproofing. Every other wall: thinset */
+  return isWet(x.name) ? 'wpwall' : 'drywall'
 }
+/** a wall that gets wet: the shower's, the tub's, a niche, a steam room */
+export const isWet = (name: string) => /shower|tub|niche|steam|wet/i.test(name)
 export function methodOf(room: string, x: Surface): { key: MethodKey; auto: boolean } {
-  if (x.method && METHODS[x.method as MethodKey]) return { key: x.method as MethodKey, auto: false }
+  /* a wall set on an old choice (board, foam, skim): the nearest one now */
+  const now = (k: MethodKey) => OLD_WALL[k] || k
+  if (x.method && METHODS[x.method as MethodKey]) return { key: now(x.method as MethodKey), auto: false }
   const p = x.prep ? fromPrep(x.prep, kindOf(x)) : undefined
-  if (p) return { key: p, auto: false }
+  if (p) return { key: now(p), auto: false }
   return { key: suggestMethod(room, x), auto: true }
 }
 export const methodsFor = (x: Surface) => (Object.keys(METHODS) as MethodKey[]).filter((k) => METHODS[k].kinds.includes(kindOf(x)))
@@ -116,34 +122,34 @@ export function takeoff(s: Pick<Store, 'rooms' | 'pos' | 'mats' | 'rules'> & Par
       total++
       if (!x.sf) { skipped.push({ room: r.name, surface: x.name, why: 'No square feet yet' }); continue }
       if (x.state === 'unknown' && /tile not confirmed/i.test(x.reason || '')) { skipped.push({ room: r.name, surface: x.name, why: 'Tile not confirmed yet' }); continue }
-      /* what's under the tile goes by the square feet and how it's set — it's counted before the tile is picked;
-         the thinset and the grout go by the tile, so they wait for it */
-      if (!x.tile) skipped.push({ room: r.name, surface: x.name, why: 'Thinset and grout. After its tile is picked' })
+      /* (Dec 24, Jacob: "not counted yet… why is it not counted?") everything is counted from the square feet right
+         away — a wall or floor whose tile isn't picked yet: its thinset and grout as for a 12×24 tile, until it is */
       counted++
       sf += x.sf
       const k = kindOf(x)
       const m = methodOf(r.name, x).key
       const base = { room: r.name, surface: x.name, sf: x.sf }
-      const [L, W] = x.tile ? dims(jobId, x.tile) : [12, 12]
+      const [L, W] = x.tile ? dims(jobId, x.tile) : [12, 24]
       const big = Math.max(L, W)
-      if (x.tile) {
-        const size = tileOf(jobId, x.tile)?.size || ''
+      {
+        const size = x.tile ? tileOf(jobId, x.tile)?.size || '' : '12 × 24'
+        const which = x.tile ? `${size} tile` : 'tile not picked yet, counted as 12 × 24'
         /* thinset for the tile, by tile size */
         const cov = big <= 8 ? R.thinSmall : big <= 15 ? R.thinMed : R.thinLarge
-        add('m-thinset', x.sf / cov, { ...base, note: `${x.sf} SF of ${size} tile ÷ ${cov} SF a bag` })
+        add('m-thinset', x.sf / cov, { ...base, note: `${x.sf} SF of ${which} ÷ ${cov} SF a bag` })
         /* grout from the joint: width × tile thickness × joint length */
         const [J, jl] = joint(x, k)
         const T = big >= 16 ? 0.375 : big >= 6 ? 0.3125 : 0.25
         /* 12 ≈ grout weight per cubic inch × 144, with the mixing loss the grout makers' charts include */
         const lb = x.sf * ((L + W) / (L * W)) * J * T * 12
-        add('m-grout', lb / (R.groutBag || 25), { ...base, note: `${size} tile with a ${jl} joint → ${lb < 10 ? lb.toFixed(1) : Math.round(lb)} lb · ${R.groutBag || 25} lb a bag` })
+        add('m-grout', lb / (R.groutBag || 25), { ...base, note: `${x.tile ? `${size} tile` : 'Tile not picked yet, 12 × 24'} with a ${jl} joint → ${lb < 10 ? lb.toFixed(1) : Math.round(lb)} lb · ${R.groutBag || 25} lb a bag` })
       }
       /* what's under it */
       if (m === 'mud' || m === 'mudpan') {
         const inch = m === 'mud' ? R.mudIn : R.panIn
         add('m-sand', (x.sf / 100) * inch * R.sand, { ...base, note: `${x.sf} SF × ${inch}″ of mud × ${R.sand} bags per 100 SF an inch` })
         add('m-portland', (x.sf / 100) * inch * R.portland, { ...base, note: `${x.sf} SF × ${inch}″ of mud × ${R.portland} bags per 100 SF an inch` })
-        if (m === 'mud') add('m-mesh', x.sf / (R.mesh || 18), { ...base, note: `${x.sf} SF ÷ ${R.mesh || 18} SF a sheet of mesh` })
+        if (m === 'mud') add('m-mesh', x.sf / (R.mesh || 17), { ...base, note: `${x.sf} SF ÷ ${R.mesh || 17} SF a sheet of lath` })
         if (m === 'mudpan') add('m-liner', 1, { ...base, note: 'One liner for the shower' })
       }
       if (m === 'slu') {
@@ -161,6 +167,8 @@ export function takeoff(s: Pick<Store, 'rooms' | 'pos' | 'mats' | 'rules'> & Par
         add('m-tape', x.sf / (R.tapeRoll || 300), { ...base, note: `A roll for every ${R.tapeRoll || 300} SF` })
         if (m === 'cbuwp') add('m-wp', x.sf / R.wp, { ...base, note: `${x.sf} SF ÷ ${R.wp} SF a pail, 2 coats` })
       }
+      /* a wet wall: waterproofing on it, 2 coats */
+      if (m === 'wpwall') add('m-wp', x.sf / R.wp, { ...base, note: `${x.sf} SF ÷ ${R.wp} SF a pail, 2 coats` })
       if (m === 'foam') add('m-foam', x.sf / R.foam, { ...base, note: `${x.sf} SF ÷ ${R.foam} SF a sheet` })
       if (m === 'skim') add('m-skim', x.sf / R.skim, { ...base, note: `${x.sf} SF ÷ ${R.skim} SF a bag` })
       /* large format gets leveling clips */

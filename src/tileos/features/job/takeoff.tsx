@@ -20,7 +20,8 @@ import { needNow, orderShort } from '@/tileos/data/work'
 import { tilesOf, tileOf, hasTile, sfFor, GROUTS, floorsOf, type Room } from '@/tileos/data/jobs'
 import { sellsTile } from '@/tileos/data/directory'
 import type { Job } from '@/tileos/data/model'
-import { takeoff, qtyLabel, GROUPS, type TakeLine } from '../takeoff'
+import { takeoff, qtyLabel, GROUPS, EXACT, kindOf, methodOf, type TakeLine } from '../takeoff'
+import { METHODS, type MethodKey } from '@/tileos/data/takeoff'
 import { tileStatus } from './scope-tab'
 import { useSaveStatus } from '@/tileos/lib/save'
 import { Word, PaperBar, FloorBand, PAPER, PAPER_ROW, ROOM_BAND, ROOM_GRAY, ROOM_NAME, PIC_LG, PIC_SM, BAR_SEG, BAR_HERO, BarGroup } from './kit'
@@ -40,7 +41,7 @@ const TGRID = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_17rem_1rem] item
 /* one slim line a material — the same 40px as the tile's and the scope's */
 const ROWPAD = 'min-h-[2.5rem] border-t border-line-2 px-5 py-1 max-sm:min-h-12 max-sm:px-3 max-sm:py-2'
 const num = (n?: number) => (n ? n.toLocaleString('en-US') : '')
-const EXACT = new Set(['m-liner', 'm-jolly', 'm-trim', 'm-edge'])
+
 
 /* ---------------- tile ---------------- */
 /* (Dec 2) The tile, each tile once — room by room is the Scope of work's (what goes where); here it's what has to come
@@ -182,12 +183,12 @@ export function MaterialsNeed({ job, onScope, simple, orders, orderOnTop, lead }
   return (
     <>
       {/* the bar on top — the same as the tile's and the scope's: the switch on the left, its buttons on the right */}
-      <PaperBar lead={<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">{lead}<span className="text-[0.8125rem] text-muted max-sm:hidden" data-mat-says>What we order: floor prep, waterproofing, thinset and grout, metal edges</span></span>} mark="data-mat-bar">
+      <PaperBar lead={<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">{lead}</span>}>
         {/* (Dec 3) in one capsule: ordering in the green, then adding a material */}
         {!simple && (
           <BarGroup hero={miss.length > 0 && !orderOnTop ? true : canEdit} mark="data-mat-tools">
             {miss.length > 0 && !orderOnTop
-              ? <Button className={BAR_HERO} icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id, fromTakeoff: true })} data-mat-order>Order what’s missing · {miss.length}</Button>
+              ? <Button className={BAR_HERO} icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id, fromTakeoff: true })} data-mat-order>Order {miss.length} {miss.length === 1 ? 'material' : 'materials'}</Button>
               : canEdit && <Button className={BAR_HERO} icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id })} data-mat-newpo>New PO</Button>}
             {canEdit && <AddMaterial jobId={job.id} />}
           </BarGroup>
@@ -201,6 +202,7 @@ export function MaterialsNeed({ job, onScope, simple, orders, orderOnTop, lead }
           </div>
         ) : (
           <div>
+            <HowSet jobId={job.id} canEdit={canEdit} />
             <div className={cn(HEAD_ROW, QGRID, 'sticky top-0 z-[6] px-5 max-lg:hidden')} data-mat-cols><span>Material</span><span>Where it goes</span><span className="text-right">We need</span><span className="text-right">Where it’s at</span><span /></div>
             {GROUPS.map((g) => {
               const ls = t.lines.filter((l) => l.group === g)
@@ -226,10 +228,11 @@ export function MaterialsNeed({ job, onScope, simple, orders, orderOnTop, lead }
             })}
           </div>
         )}
+        {/* (Dec 24, Jacob: "not counted yet… too much wording") only a wall or floor with no square feet yet, by name */}
         {t.skipped.length > 0 && t.counted > 0 && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line-2 bg-wash px-5 py-2.5 text-[0.8125rem] text-ink-2 max-sm:px-3">
-            <span className="font-semibold text-ink">Not counted yet</span>
-            <span className="min-w-0 flex-1">{t.skipped.slice(0, 4).map((k) => `${k.room} ${k.surface.toLowerCase()} · ${k.why.toLowerCase()}`).join(' · ')}{t.skipped.length > 4 ? ` and ${t.skipped.length - 4} more` : ''}</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line-2 bg-wash px-5 py-2.5 text-[0.875rem] text-ink-2 max-sm:px-3" data-mat-skipped>
+            <span className="font-semibold text-ink">No square feet yet</span>
+            <span className="min-w-0 flex-1">{t.skipped.slice(0, 3).map((k) => `${roomWords(k.room)} ${k.surface.toLowerCase()}`).join(', ')}{t.skipped.length > 3 ? ` and ${t.skipped.length - 3} more` : ''}</span>
             <button onClick={onScope} className="font-semibold text-ink underline-offset-2 hover:underline">Scope of work</button>
           </div>
         )}
@@ -237,6 +240,33 @@ export function MaterialsNeed({ job, onScope, simple, orders, orderOnTop, lead }
     </>
   )
 }
+/** (Dec 24, Jacob: "have on the top… simplify this process") how the floors and walls are set, in one line on top of
+ *  the materials — "Mud bed on 4 floors, self-leveler on 1 · 2 wet walls" — and Change: every floor at once, or one
+ *  by one, and which walls are wet */
+function HowSet({ jobId, canEdit }: { jobId: string; canEdit?: boolean }) {
+  const s = useStore()
+  const flat = (s.rooms[jobId] || []).flatMap((r) => r.surfaces.filter((x) => x.sf).map((x) => ({ k: kindOf(x), m: methodOf(r.name, x).key })))
+  if (!flat.length) return null
+  const floors = flat.filter((f) => f.k === 'floor')
+  const by = new Map<MethodKey, number>()
+  floors.forEach((f) => by.set(f.m, (by.get(f.m) || 0) + 1))
+  const parts = Array.from(by.entries()).sort((a, b) => b[1] - a[1]).map(([m, n], i) => {
+    const w = m === 'slab' ? 'no underlayment' : METHODS[m].short.toLowerCase()
+    return `${i === 0 ? w.replace(/^./, (c) => c.toUpperCase()) : w} on ${n}${i === 0 ? ` ${n === 1 ? 'floor' : 'floors'}` : ''}`
+  })
+  const pans = flat.filter((f) => f.k === 'shower-floor').length
+  const wet = flat.filter((f) => f.k === 'wall' && f.m === 'wpwall').length
+  const walls = flat.filter((f) => f.k === 'wall').length
+  const words = [parts.join(', '), pans ? `${pans} shower ${pans === 1 ? 'pan' : 'pans'}` : '', walls ? (wet ? `${wet} wet ${wet === 1 ? 'wall' : 'walls'} with waterproofing` : 'No wet walls') : ''].filter(Boolean)
+  return (
+    <div className="flex min-h-[3.25rem] flex-wrap items-center gap-x-4 gap-y-1 border-b border-line-2 bg-white px-5 py-2 max-sm:px-3" data-mat-howset>
+      <span className="text-[0.875rem] font-semibold text-ink">How it’s set</span>
+      <span className="min-w-0 flex-1 text-[0.875rem] text-ink-2" data-mat-howset-words>{words.join(' · ')}</span>
+      {canEdit && <Button size="sm" onClick={() => s.open({ t: 'setting', jobId })} data-mat-howset-change>Change</Button>}
+    </div>
+  )
+}
+
 /** a kind of material (Setting, Grout, Waterproofing…) in the same gray band as a room's on the tile and the scope —
  *  its name in bold capitals, how many next to it; it stays under the column names while its lines go by */
 function MatBand({ label, n }: { label: string; n?: number }) {

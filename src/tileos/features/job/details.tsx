@@ -184,6 +184,11 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
   const groups = floorsOf(shown.map((r) => r.room))
   const floors = groups.length > 1 || (groups[0] && groups[0].floor !== 'Rooms')
   const toggleRoom = (name: string) => { const list = opened === 'all' ? rooms.map((r) => r.room.name) : opened; keepOpen(list.includes(name) ? list.filter((n) => n !== name) : [...list, name]) }
+  /* a room's chip on top: it opens, and the list goes to it (under the bar on top) */
+  const jumpTo = (name: string) => {
+    if (!isOpen(name)) toggleRoom(name)
+    requestAnimationFrame(() => requestAnimationFrame(() => { const el = Array.from(document.querySelectorAll('[data-room]')).find((e) => e.getAttribute('data-room') === name); el?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }))
+  }
   /* the room whose walls and floors are being ticked, and the room a note is being added to (both from its ···) */
   const [lines, setLines] = React.useState<string | null>(null)
   const [adding, setAdding] = React.useState<string | null>(null)
@@ -249,6 +254,18 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
             {!small && canChange && <Button className={BAR_SEG} icon={<Plus />} onClick={() => s.open({ t: 'sitechange', jobId: job.id })} data-new-change>Change order</Button>}
           </BarGroup>
         </PaperBar>
+        {/* (Dec 24, Jacob: "have on the top maybe area sections which shows throughout the screen") every room, one tap
+            away: it opens, and the list goes to it. It stays on top while the rooms scroll */}
+        {rooms.length >= 3 && !hits && (
+          <div className="no-scrollbar -mx-1 mt-2.5 flex gap-1.5 overflow-x-auto px-1 pb-0.5" data-scope-rooms>
+            {rooms.map((r) => (
+              <button key={r.room.name} type="button" onClick={() => jumpTo(r.room.name)} aria-pressed={isOpen(r.room.name)}
+                className={cn('inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[0.8125rem] font-medium transition', isOpen(r.room.name) ? 'border-brand-200 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:bg-wash')} data-scope-room-chip={r.room.name}>
+                {roomCase(r.room.name)}{r.sf > 0 && <span className={cn('tnum', isOpen(r.room.name) ? 'text-brand-600' : 'text-muted')}>{r.sf.toLocaleString('en-US')} SF</span>}
+              </button>
+            ))}
+          </div>
+        )}
         </div>
       )}
       {canEdit && picker.input}
@@ -367,15 +384,19 @@ function cellsOf(x: Surface, left: string[]): { high: CellV; laid: CellV; edge: 
   const top = /metal edge on top/i.test(x.height || '')
   const edge = wall ? [edgeShort(x.edge) || (top ? 'Metal' : ''), top ? 'on top' : ''].filter(Boolean).join(', ') : x.edge || ''
   return {
-    high: wall ? (x.height ? { text: heightWordsOf(x.height) } : has('how high') ? { text: 'To decide', todo: true } : { text: '' }) : { text: '' },
-    laid: laid ? (has('which way') ? { text: `${laid} · which way?`, todo: true } : { text: laid }) : has('how it') ? { text: 'To decide', todo: true } : { text: '' },
-    edge: edge ? { text: edge } : wall && has('which edge') ? { text: 'To decide', todo: true } : { text: '' },
+    /* (Dec 24, Jacob: "too much wording… we have to simplify this") what's still to decide is a quiet dash here — the
+       room's line says how many, the wall's window says what */
+    high: wall ? (x.height ? { text: heightWordsOf(x.height) } : has('how high') ? { text: '', todo: true } : { text: '' }) : { text: '' },
+    laid: laid ? (has('which way') ? { text: laid, todo: true } : { text: laid }) : has('how it') ? { text: '', todo: true } : { text: '' },
+    edge: edge ? { text: edge } : wall && has('which edge') ? { text: '', todo: true } : { text: '' },
     under: [x.prep ? `Under the tile: ${x.prep}` : '', x.notes || ''].filter(Boolean).join(' · '),
   }
 }
+/** a room's name the way it reads — "POWDER ROOM #1" → "Powder Room #1" (a name already in mixed case stays) */
+const roomCase = (n: string) => (/[a-z]/.test(n) ? n : n.toLowerCase().replace(/(^|[\s/(-])([a-z])/g, (_, a: string, c: string) => a + c.toUpperCase()))
 /** one thing in its column: its words, "To decide" in amber, a dash when there's nothing (a floor has no height) */
 function Cell({ c, k, wall = true }: { c: CellV; k: string; wall?: boolean }) {
-  return <span className={cn('min-w-0 break-words text-[0.8125rem] leading-snug', c.todo ? 'font-medium text-warn-700' : 'text-ink-2')} data-surface-cell={k} {...(c.todo ? { 'data-surface-left': k } : {})}>{c.text || <span className="text-faint">{wall ? '—' : ''}</span>}</span>
+  return <span className={cn('min-w-0 break-words text-[0.8125rem] leading-snug', 'text-ink-2')} data-surface-cell={k} {...(c.todo ? { 'data-surface-left': k, title: 'To decide' } : {})}>{c.text || <span className="text-faint">{wall ? '—' : ''}</span>}</span>
 }
 /** a computer: each thing in its own column — the picture, the wall or floor, the tile, the grout, how high, how it's
  *  laid, the edge, (installing: where it is) the square feet */
@@ -409,11 +430,12 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
   const problem = w.text && /bad-|warn-/.test(w.cls) ? w : null
   const laterWord = later.length ? `${later.length} for later` : ''
   const showProgress = inField && !problem && (pctNow > 0 || !!laterWord)
-  const said = problem || (!inField && w.text ? w : null)
+  /* (Dec 24, Jacob: "too much wording") a real problem says itself (red); what's left to decide is its count */
+  const said = problem && /bad-/.test(problem.cls) ? problem : null
   /* (Dec 7) what this room doesn't say yet — on its line, so it shows closed too */
   const qn = ['punch', 'closeout', 'complete'].includes(job.stage) || s.role === 'client' ? 0 : roomQuestions(job.id, room).length + askedOf(s, job.id, room.name).length
   return (
-    <div data-room={room.name} data-room-state={view.state} data-room-open={open ? '' : undefined} className={cn(!first && 'border-t border-line')}>
+    <div data-room={room.name} data-room-state={view.state} data-room-open={open ? '' : undefined} className={cn('scroll-mt-[calc(var(--scope-bar,0px)+0.5rem)]', !first && 'border-t border-line')}>
       {/* the room's line: its name in capitals and its short note — then how far it is (a small bar and the word) and its
           square feet. Tap it to open (or close) its walls and floors; ↗ opens the room itself */}
       <div className={cn('flex min-h-11 min-w-0 items-center pr-2 transition-colors max-sm:pr-1', open ? 'sticky top-0 z-[5] md:top-[var(--scope-bar,0px)]' : 'hover:bg-wash')} style={{ background: open ? ROOM_GRAY : undefined }} data-room-band>
@@ -463,16 +485,16 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
           const openLine = () => s.open({ t: 'surface', jobId: job.id, room: room.name, surface: x.name })
           const left = qn ? surfaceLeft(job.id, x) : []
           const c = cellsOf(x, left)
-          const tileWords = words || (takes ? <span className="font-medium text-warn-700" data-surface-notile-word>{canEdit ? 'Pick its tile' : 'No tile yet'}</span> : <span className="text-faint">Not tiled</span>)
+          const tileWords = words || (takes ? <span className="text-muted" data-surface-notile-word>Not picked</span> : <span className="text-faint">Not tiled</span>)
           const groutWords = grout ? `${GROUTS[grout]?.name || grout}${x.joint ? ` · ${x.joint}` : ''}` : ''
           const status = stopped && inField ? <span className="text-[0.8125rem] font-medium text-bad-600" data-surface-status>Stopped</span> : word ? <>{word !== 'Later' && <ProgBar pct={surfacePct(x)} className="w-12" />}<span className={cn(PROG_WORD, 'w-[2.75rem]', word === 'Later' && 'font-normal text-muted')}>{word}</span></> : null
           /* a phone: each thing on its own line, with its name — only what it has (or still has to decide) */
           const phoneRows: [string, React.ReactNode, boolean?][] = [
             ['Tile', tileWords],
             ['Grout', groutWords],
-            ['How high', c.high.text, c.high.todo],
-            ['Laid', c.laid.text, c.laid.todo],
-            ['Edge', c.edge.text, c.edge.todo],
+            ['How high', c.high.text],
+            ['Laid', c.laid.text],
+            ['Edge', c.edge.text],
             ['Under it', x.prep || ''],
             ['Note', x.notes || ''],
           ]
@@ -506,7 +528,7 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
                     {phoneRows.filter(([, v]) => !!v).map(([label, v, todo]) => (
                       <React.Fragment key={label}>
                         <span className="text-[0.78125rem] leading-[1.3rem] text-muted">{label}</span>
-                        <span className={cn('min-w-0 break-words', todo ? 'font-medium text-warn-700' : label === 'Note' ? 'text-muted' : 'text-ink-2')} {...(todo ? { 'data-surface-left': label } : {})}>{v}</span>
+                        <span className={cn('min-w-0 break-words', label === 'Note' ? 'text-muted' : 'text-ink-2')} {...(todo ? { 'data-surface-left': label } : {})}>{v}</span>
                       </React.Fragment>
                     ))}
                   </span>

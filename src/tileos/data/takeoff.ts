@@ -3,20 +3,27 @@
  * so the math matches how its crews really use material. */
 
 export type SurfKind = 'floor' | 'wall' | 'shower-floor'
-export type MethodKey = 'slab' | 'mud' | 'slu' | 'membrane' | 'mudpan' | 'cbuwp' | 'cbu' | 'foam' | 'drywall' | 'skim'
+export type MethodKey = 'slab' | 'mud' | 'slu' | 'membrane' | 'mudpan' | 'cbuwp' | 'cbu' | 'foam' | 'drywall' | 'wpwall' | 'skim'
 
+/* (Dec 24, Jacob: "underlayment I need only for floors. You don't have to include that for walls. But the walls we
+   need thinset usually. And waterproofing for… wet walls") a floor: its underlayment (or none). A wall: thinset — and a
+   wet wall waterproofing too. A shower floor: the mud pan. The old wall choices (board, foam, skim) aren't offered —
+   a wall set on one before reads as the nearest (lib: methodOf) */
 export const METHODS: Record<MethodKey, { label: string; short: string; kinds: SurfKind[]; layers: string }> = {
-  slab: { label: 'Thinset on the slab', short: 'On the slab', kinds: ['floor'], layers: 'Thinset straight on the concrete' },
-  mud: { label: 'Mud bed with wire mesh', short: 'Mud bed + mesh', kinds: ['floor'], layers: 'Wire mesh, sand and Portland, then thinset' },
+  mud: { label: 'Mud bed', short: 'Mud bed', kinds: ['floor'], layers: 'Wire mesh, sand and Portland, then thinset' },
   slu: { label: 'Self-leveler', short: 'Self-leveler', kinds: ['floor'], layers: 'Primer and self-leveler, then thinset' },
-  membrane: { label: 'Uncoupling mat · Strata_Mat or Ditra', short: 'Uncoupling mat', kinds: ['floor'], layers: 'Mat set in thinset, then thinset' },
-  mudpan: { label: 'Mud pan and liner', short: 'Mud pan', kinds: ['shower-floor'], layers: 'Liner, then sloped sand and Portland' },
-  cbuwp: { label: 'Cement board and waterproofing', short: 'Board + waterproofing', kinds: ['wall'], layers: 'Cement board, taped, liquid waterproofing' },
-  cbu: { label: 'Cement board', short: 'Cement board', kinds: ['wall'], layers: 'Cement board, taped' },
-  foam: { label: 'Foam board', short: 'Foam board', kinds: ['wall'], layers: 'Waterproof foam board, seams banded' },
-  drywall: { label: 'On the wall (dry area)', short: 'On the wall', kinds: ['wall'], layers: 'Thinset straight on the wall' },
-  skim: { label: 'Skim coat, then tile', short: 'Skim coat', kinds: ['wall'], layers: 'Skim coat for mosaic or subway' },
+  membrane: { label: 'Uncoupling mat', short: 'Uncoupling mat', kinds: ['floor'], layers: 'Strata_Mat or Ditra, set in thinset' },
+  slab: { label: 'No underlayment', short: 'None', kinds: ['floor'], layers: 'Thinset straight on the floor' },
+  mudpan: { label: 'Mud pan', short: 'Mud pan', kinds: ['shower-floor'], layers: 'Liner, then sloped sand and Portland' },
+  drywall: { label: 'Thinset', short: 'Thinset', kinds: ['wall'], layers: 'Thinset straight on the wall' },
+  wpwall: { label: 'Waterproofing', short: 'Waterproofing', kinds: ['wall'], layers: 'Liquid waterproofing, 2 coats, then thinset' },
+  cbuwp: { label: 'Waterproofing', short: 'Waterproofing', kinds: [], layers: 'Liquid waterproofing, 2 coats, then thinset' },
+  cbu: { label: 'Thinset', short: 'Thinset', kinds: [], layers: 'Thinset straight on the wall' },
+  foam: { label: 'Waterproofing', short: 'Waterproofing', kinds: [], layers: 'Liquid waterproofing, 2 coats, then thinset' },
+  skim: { label: 'Thinset', short: 'Thinset', kinds: [], layers: 'Thinset straight on the wall' },
 }
+/** a wall set on an old choice: the nearest one now (board and waterproofing, foam: waterproofing; board, skim: thinset) */
+export const OLD_WALL: Partial<Record<MethodKey, MethodKey>> = { cbuwp: 'wpwall', foam: 'wpwall', cbu: 'drywall', skim: 'drywall' }
 
 export interface MatRules {
   thinSmall: number
@@ -49,7 +56,7 @@ export interface MatRules {
 
 export const MAT_RULES0: MatRules = {
   thinSmall: 95, thinMed: 70, thinLarge: 40, thinBond: 60,
-  mudIn: 1.5, panIn: 2, sand: 15, portland: 1.5, mesh: 18,
+  mudIn: 1.5, panIn: 2, sand: 15, portland: 1.5, mesh: 17,
   slu: 25, primer: 300, roll: 150, board: 15, wp: 100, foam: 32, skim: 60,
   groutBag: 25, screwsBox: 12, tapeRoll: 300, clipsTile: 3, clipsBag: 250,
   waste: 10,
@@ -79,7 +86,7 @@ export const MAT_RULE_ROWS: { group: string; rows: { key: keyof MatRules; label:
       { key: 'panIn', label: 'Shower pan, average', unit: 'inches', step: 0.25, min: 1, max: 4 },
       { key: 'sand', label: 'Sand per 100 SF, each inch', unit: 'bags · 50 lb', step: 1, min: 5, max: 40 },
       { key: 'portland', label: 'Portland per 100 SF, each inch', unit: 'bags · 94 lb', step: 0.25, min: 0.5, max: 6 },
-      { key: 'mesh', label: 'Wire mesh in the mud bed', unit: 'SF a sheet', step: 1, min: 8, max: 40 },
+      { key: 'mesh', label: 'Wire mesh lath in the mud bed', unit: 'SF a sheet, with the waste. Nothing added', step: 1, min: 8, max: 40 },
     ],
   },
   {
@@ -92,16 +99,6 @@ export const MAT_RULE_ROWS: { group: string; rows: { key: keyof MatRules; label:
     ],
   },
   {
-    group: 'Walls. Board and skim',
-    rows: [
-      { key: 'board', label: 'Cement board 3×5', unit: 'SF a sheet', step: 1, min: 8, max: 32 },
-      { key: 'screwsBox', label: 'Board screws', unit: 'sheets a box', step: 1, min: 4, max: 40 },
-      { key: 'tapeRoll', label: 'Mesh tape', unit: 'SF of board a roll', step: 25, min: 50, max: 1000 },
-      { key: 'foam', label: 'Foam board', unit: 'SF a sheet', step: 1, min: 8, max: 40 },
-      { key: 'skim', label: 'Skim coat', unit: 'SF a bag', step: 5, min: 20, max: 150 },
-    ],
-  },
-  {
     group: 'Leveling clips. Tile 24″ and up',
     rows: [
       { key: 'clipsTile', label: 'Clips a tile', unit: 'clips', step: 1, min: 1, max: 8 },
@@ -110,6 +107,6 @@ export const MAT_RULE_ROWS: { group: string; rows: { key: keyof MatRules; label:
   },
   {
     group: 'Extra',
-    rows: [{ key: 'waste', label: 'Added to every material', unit: '%', step: 1, min: 0, max: 30 }],
+    rows: [{ key: 'waste', label: 'Added to every material (not the lath)', unit: '%', step: 1, min: 0, max: 30 }],
   },
 ]

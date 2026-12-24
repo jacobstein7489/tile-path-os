@@ -18,7 +18,7 @@ import type { DiaryEntry, DiaryItem } from '@/tileos/data/field'
 import { TODAY, dayShort, isoFromLabel } from '@/tileos/lib/today'
 import { MediaTile } from '../field'
 import { IN_FIELD_STAGES } from '../steps'
-import { pctWord, TILED_PCT } from '../progress'
+import { pctWord, TILED_PCT, setJobProgress } from '../progress'
 import { ProgBar, PROG_WORD, BAR_HERO, BarGroup } from './kit'
 import { MarkList, UpdateLine, updateDays, useDraft, useDrafts, updateDayOptions, areasOf, movesOf, movedOn } from './update'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -80,7 +80,9 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
           <span className="text-[0.9375rem] text-ink-2">installed</span>
         </span>
         <ProgBar pct={pct} className="h-2 min-w-[6rem] flex-1" />
-        <span className="text-[0.875rem] text-muted tnum max-sm:hidden">{!all.length ? 'No rooms on the scope yet' : tiled > done ? `${tiled} of ${all.length} tiled${done ? ` · ${done} grouted` : ''}` : `${done} of ${all.length} done`}</span>
+        {/* (Dec 24, Jacob: "6 out of 8, no one knows what… means") what's left, in words — and everything done, one tap */}
+        <span className="text-[0.875rem] text-muted tnum max-sm:hidden" data-progress-left>{!all.length ? 'No rooms on the scope yet' : done >= all.length ? 'All done' : `${all.length - done} ${all.length - done === 1 ? 'wall or floor' : 'walls and floors'} to go`}</span>
+        {canSet && all.length > 0 && done < all.length && <Button size="sm" onClick={() => setJobProgress(job.id, 100)} data-progress-all-done>All done</Button>}
       </div>
       <div role="tablist" aria-label="Progress" className="flex gap-0.5 rounded-[0.875rem] bg-[#e4dfd6] p-1 lg:hidden" data-progress-views>
         {tab('list', 'Where it’s up to')}
@@ -92,7 +94,7 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
             /* the day it's for, then how: a phone, one under the other; a computer, side by side */
             <div className="flex flex-col gap-2 px-1 sm:flex-row sm:items-center sm:gap-4" data-progress-how>
               <span className="flex shrink-0 items-center gap-2 sm:order-2" data-daily-day={day}><span className="text-[0.875rem] text-muted">For</span><span className="w-[13.75rem]"><SearchSelect label="Day" value={day} onChange={pickDay} options={updateDayOptions()} search={false} width={240} /></span></span>
-              <span className="min-w-0 flex-1 text-[0.875rem] leading-snug text-muted sm:order-1">Tap the bar where it’s up to. The short piece at the end is the grout. <span className="font-semibold text-[#2f7a52]">What changed shows in light green.</span></span>
+              <span className="min-w-0 flex-1 text-[0.875rem] leading-snug text-muted sm:order-1">Tap where it’s up to. The last piece is the grout.</span>
             </div>
           )}
           <MarkList job={job} day={day} canMark={sends} fix={canSet} />

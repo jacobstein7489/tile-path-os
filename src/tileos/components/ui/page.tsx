@@ -26,7 +26,7 @@ export const PAGE_PX = 'px-7 max-xl:px-6 max-lg:px-5 max-sm:px-3'
  *  around the two. The filters wrap onto a second line only when a long name is picked (nothing slides sideways, no
  *  word is cut); Sort stays at the end of the first line. Its own search is the one on top. Its name ("All open 13")
  *  goes — the colored bubble you picked already says it. */
-const PHONE_BAR = 'max-md:min-h-0 max-md:items-start max-md:border-b-0 max-md:bg-transparent max-md:px-0 max-md:pb-2.5 max-md:[&_[data-bar-main]>div]:ml-0 max-md:[&_[data-bar-main]>div]:flex-wrap max-md:[&_.bar-title]:hidden'
+const PHONE_BAR = 'max-md:min-h-0 max-md:items-start max-md:border-b-0 max-md:bg-transparent max-md:px-0 max-md:pb-2.5 max-md:[&_[data-bar-main]>div]:ml-0 max-md:[&_[data-bar-main]>div:not([role=tablist])]:flex-wrap max-md:[&_.bar-title]:hidden'
 
 /** how wide a page gets — in the middle, with even margins on both sides once the screen is wider than a laptop's
  *  (a 1920 screen: about 180px each side). The top bar's search and your name line up with it */
@@ -327,7 +327,8 @@ export function CountPill({ children, tone = 'info' }: { children: React.ReactNo
 /** tabs as chips — the one you're on is blue */
 export function ChipTabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { key: T; label: string; count?: number; tone?: Tone }[] }) {
   return (
-    <div className="no-scrollbar flex max-w-full items-center gap-1.5 overflow-x-auto max-sm:flex-wrap max-sm:overflow-visible" role="tablist">
+    /* (Dec 24) one row, everywhere — a phone slides it sideways rather than stacking rows of them */
+    <div className="no-scrollbar flex max-w-full items-center gap-1.5 overflow-x-auto" role="tablist">
       {items.map((it) => {
         const on = it.key === value
         return (

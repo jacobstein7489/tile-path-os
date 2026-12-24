@@ -487,6 +487,13 @@ function addSaddles(s: Data) {
   s.items = [...s.items, ...SADDLES.filter((x) => !s.items.some((i) => i.id === x.id))]
   if (s.rules) s.rules.saddlesIn = true
 }
+/** (Dec 24, Jacob: "switch it to 17 square feet per sheet. Because it's not 18, it's due to waste") the lath's number,
+ *  once: 18 (the old standard) becomes 17. A number the company set itself stays */
+function lathAt17(s: Data) {
+  if (!s.rules?.mat || (s.rules as any).lath17) return
+  if (s.rules.mat.mesh === 18) s.rules.mat.mesh = 17
+  ;(s.rules as any).lath17 = true
+}
 /** the prefab shower pieces (niches, benches, curbs, trays, drains) were never bought: off the items, unless something uses one */
 function retireMats(s: Data) {
   if (!s.items?.some((i) => RETIRED_MATS.includes(i.id))) return
@@ -685,6 +692,7 @@ export const useStore = create<Store>()(
         healPunchDays(s)
         retireMats(s)
         addSaddles(s)
+        lathAt17(s)
         syncPct(s)
         starsToUrgent(s)
         sameTodos(s)

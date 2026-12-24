@@ -29,7 +29,7 @@ import { insidePeople, StepIcon } from './steps-ui'
 import { starredBy, toggleStepStar } from './star'
 import { patchTile, setTileOn, readPhoto, refKey } from './tiles'
 import { methodOf, suggestMethod, methodsFor, takeoff, materialStatus, qtyLabel, GROUPS, type Group } from './takeoff'
-import { confirmSetting } from './setting'
+import { confirmSetting, SetupPicker, choiceOf, type Choice } from './setting'
 import { isWall } from './heights'
 import { floorTiled, doorOf, STD_HEIGHT } from './roomfinish'
 import { installerOf, crewFree } from './upcoming'
@@ -119,7 +119,7 @@ export const WHAT: Record<string, string> = {
   installer: 'Pick who installs it and send him his PO. The meter shows it against the estimate.',
   walk: 'Walk the job with the installer before he starts. Not every job needs it.',
   confirmed: 'He accepts the PO and the dates. Until he does, it comes back on the list to call him.',
-  materials: 'What we order ourselves (floor prep, waterproofing, thinset and grout, metal edges), worked out from the setup and the square feet.',
+  materials: 'Floor prep, waterproofing, thinset and grout, worked out from the square feet.',
   matin: 'On the day it’s due, it’s on the list of whoever ordered it: did it come?',
   order: 'Find out when the store delivers the tile, and who checks it in.',
   delivered: 'Count the boxes when it comes.',
@@ -1615,43 +1615,22 @@ function Installer({ job }: { job: Job }) {
 }
 
 /* ================= 5 · what every floor and wall is set on ================= */
+/* (Dec 24, Jacob: "you have to go through each and everything… underlayment I need only for floors") the same as its
+   window: all the floors at once (or one by one), and which walls are wet */
 function Setup({ job, v }: { job: Job; v: StepView }) {
   const s = useStore()
-  const rooms = (s.rooms[job.id] || []).map((r) => ({ ...r, surfaces: r.surfaces.filter((x) => x.sf) })).filter((r) => r.surfaces.length)
-  const [choice, setChoice] = React.useState<Record<string, MethodKey>>(() => {
-    const c: Record<string, MethodKey> = {}
-    rooms.forEach((r) => r.surfaces.forEach((x) => { c[`${r.name}|${x.name}`] = methodOf(r.name, x).key }))
-    return c
-  })
-  if (!rooms.length) return <Block title="What each floor and wall is set on"><Quiet>The rooms need square feet first. The setup and our materials go by them.</Quiet></Block>
+  const [choice, setChoice] = React.useState<Choice>(() => choiceOf(s.rooms[job.id] || []))
+  const has = (s.rooms[job.id] || []).some((r) => r.surfaces.some((x) => x.sf))
+  if (!has) return <Block title="How the floors and walls are set"><Quiet>The rooms need square feet first. The setup and our materials go by them.</Quiet></Block>
   const patched = (s.rooms[job.id] || []).map((r) => ({ ...r, surfaces: r.surfaces.map((x) => (choice[`${r.name}|${x.name}`] ? { ...x, method: choice[`${r.name}|${x.name}`] } : x)) }))
   const t = takeoff({ ...s, rooms: { ...s.rooms, [job.id]: patched } }, job.id)
   const toOrder = t.lines.filter((l) => l.toOrder > 0)
   const total = toOrder.reduce((n, l) => n + l.toOrder * (s.items.find((i) => i.id === l.itemId)?.cost || 0), 0)
   return (
     <div>
-      <Block title="What each floor and wall is set on" right={<span className="inline-flex items-center gap-1"><Sparkles className="h-3.5 w-3.5 text-brand-500" />suggested</span>}>
-        {rooms.map((r) => (
-          <div key={r.name} className="border-t border-line-2 first:border-t-0">
-            <div className="px-4 pt-2.5 text-[0.75rem] font-semibold text-muted">{r.name}</div>
-            {r.surfaces.map((x) => {
-              const k = `${r.name}|${x.name}`
-              const sug = suggestMethod(r.name, x)
-              return (
-                <div key={x.name} className="flex items-center gap-3 px-4 py-1.5 last:pb-2.5">
-                  <span className="min-w-0 flex-1 break-words text-[0.84375rem] text-ink">{x.name} <span className="text-muted">· {x.sf} SF</span></span>
-                  <Menu align="end" width={300} trigger={<button className="inline-flex h-9 min-w-[11rem] items-center justify-between gap-2 rounded-[0.5625rem] border border-line bg-white px-3 text-[0.8125rem] font-semibold text-ink-2 hover:bg-wash max-sm:min-w-0"><span className="inline-flex items-center gap-1.5 truncate">{choice[k] === sug && <Sparkles className="h-3 w-3 text-brand-500" />}{METHODS[choice[k]]?.short}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>}>
-                    <MenuLabel>{r.name} · {x.name}</MenuLabel>
-                    {methodsFor(x).map((m) => <MenuItem key={m} checked={choice[k] === m} hint={METHODS[m].layers} icon={m === sug ? <Sparkles className="h-4 w-4 text-brand-500" /> : undefined} onSelect={() => setChoice({ ...choice, [k]: m })}>{METHODS[m].label}</MenuItem>)}
-                  </Menu>
-                </div>
-              )
-            })}
-          </div>
-        ))}
-      </Block>
-      <div className="mt-3 text-[0.84375rem] text-muted">{toOrder.length ? <><b className="font-semibold text-ink">{toOrder.length} materials</b> to order, about {fmtMoney(total)} · {PEOPLE[matBy(s)]?.short} gets the order.</> : 'Nothing new to order for it.'}</div>
-      <Actions><Button variant="primary" icon={<Check />} onClick={() => confirmSetting(job.id, choice)}>{v.state === 'done' ? 'Save the changes' : 'Confirm the setup'}</Button></Actions>
+      <SetupPicker jobId={job.id} choice={choice} setChoice={setChoice} />
+      <div className="mt-4 text-[0.875rem] text-muted">{toOrder.length ? <><b className="font-semibold text-ink">{toOrder.length} materials</b> to order, about {fmtMoney(total)} · {PEOPLE[matBy(s)]?.short} gets the order.</> : 'Nothing new to order.'}</div>
+      <Actions><Button variant="primary" icon={<Check />} onClick={() => confirmSetting(job.id, choice)} data-setup-confirm>{v.state === 'done' ? 'Save the changes' : 'Confirm the setup'}</Button></Actions>
     </div>
   )
 }
@@ -2044,8 +2023,8 @@ function FloorLevels({ job, v }: { job: Job; v: StepView }) {
 /* ================= 9 · our materials — by what they're for, worked out from the setup and the square feet ================= */
 const GROUP_EMPTY: Record<Group, string> = {
   'Floor prep': 'Nothing under the floors. They go on the slab',
-  'Walls and waterproofing': 'Nothing on the walls before the tile',
-  'Thinset and grout': 'After the tile is picked. Thinset and grout go by the tile',
+  'Waterproofing': 'No wet walls on this job',
+  'Thinset and grout': 'No walls or floors with square feet yet',
   'Metal edges': 'No metal edges on this job',
 }
 function Materials({ job, v }: { job: Job; v: StepView }) {

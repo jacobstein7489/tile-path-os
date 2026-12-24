@@ -70,19 +70,20 @@ export function setLater(jobId: string, room: string, surface: string, on: boole
 /** (Dec 3) the steps a wall or floor goes through — the daily update's own — to put it right by hand. (Dec 21, Jacob:
  *  "it's very complicated… half, tiled, whatever") the same few words everywhere: Not started · Prep · Half · Tiled ·
  *  Grouted */
+/* (Dec 24, Jacob: "very complicated, the options… a million options there. Grout, half tile, done… you can simplify
+   this") four: not started, half, tiled (the grout left), done */
 export const WALL_STEPS: { to: number; label: string; hint?: string }[] = [
   { to: 0, label: 'Not started' },
-  { to: PREP_PCT, label: 'Prep', hint: 'Getting it ready for the tile' },
-  { to: 50, label: 'Half', hint: 'Half the tile is in' },
-  { to: TILED_PCT, label: 'Tiled', hint: 'The tile’s in. The grout is left' },
-  { to: 100, label: 'Grouted', hint: 'Done' },
+  { to: 50, label: 'Half' },
+  { to: TILED_PCT, label: 'Tiled', hint: 'The grout is left' },
+  { to: 100, label: 'Done' },
 ]
 /** the step it's at now — its % down to the step under it */
 export function stepOf(x: Surface): number {
   if (isGrouted(x)) return 100
   if (isTiled(x)) return TILED_PCT
   const p = surfacePct(x)
-  return p >= 75 ? 75 : p >= 50 ? 50 : p >= 25 ? 25 : p > 0 ? PREP_PCT : 0
+  return p >= 25 ? 50 : p > 0 ? PREP_PCT : 0
 }
 /** the word for a step: Not started, 25%, Tiled, Done */
 export const stepWord = (to: number) => (to <= 0 ? 'Not started' : pctWord(to))
@@ -112,6 +113,24 @@ export function setRoomProgress(jobId: string, room: string, to: number) {
     recalc(s, jobId, [room])
     addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${stepWord(to)}`, detail: 'The whole room, put right by hand' })
   }, `${room} · ${stepWord(to)}`, { sub: 'Every wall and floor in it.' })
+}
+/** (Dec 24, Jacob: "you want to have an option always to apply to multiple things… let's say I want to do everything
+ *  done") every room at once — one change, one Undo */
+export function setJobProgress(jobId: string, to: number) {
+  const st = useStore.getState()
+  const rooms0 = st.rooms[jobId] || []
+  const toOf = (r: { surfaces: Surface[] }, x: Surface) => (isPrepLine(x.name) && r.surfaces.some((y) => !isPrepLine(y.name)) ? (to >= PREP_PCT ? 100 : 0) : to)
+  if (!rooms0.some((r) => r.surfaces.some((x) => !stopped(x) && stepOf(x) !== toOf(r, x)))) return
+  st.commit((s) => {
+    const moved: string[] = []
+    ;(s.rooms[jobId] || []).forEach((r) => {
+      let any = false
+      r.surfaces.forEach((x) => { const t = toOf(r, x); if (!stopped(x) && stepOf(x) !== t) { putAt(x, t); any = true } })
+      if (any) moved.push(r.name)
+    })
+    recalc(s, jobId, moved)
+    addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `Every room · ${stepWord(to)}`, detail: 'The whole job, put right by hand' })
+  }, `Every room · ${stepWord(to)}`, { sub: 'Every wall and floor on the job.' })
 }
 /** (Dec 3) put a wall or floor at a step by hand — what the crew's update said can be put right. Down from Tiled or Done
  *  takes the tick off; up to Tiled ticks it; the room and the project's % follow. Undo puts it back */

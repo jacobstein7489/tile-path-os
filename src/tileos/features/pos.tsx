@@ -835,6 +835,17 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask
     return []
   }
   const [lines, setLines] = React.useState<DraftLine[]>(fromPrefill)
+  /* (Dec 24) the setup changed while this is open (Change how it's set): the lines worked out again — unless they were
+     changed here by hand */
+  const auto = useTake ? (byVendor.find((g) => g.vendor === vendor) || byVendor[0])?.lines || [] : null
+  const autoSig = auto ? JSON.stringify(auto) : ''
+  const lastAuto = React.useRef(autoSig)
+  React.useEffect(() => {
+    if (!auto || autoSig === lastAuto.current) return
+    const was = lastAuto.current
+    lastAuto.current = autoSig
+    setLines((L) => (JSON.stringify(L) === was ? auto : L))
+  }, [autoSig]) // eslint-disable-line react-hooks/exhaustive-deps
   const [needed, setNeeded] = React.useState('Thu')
   /* (Dec 8) why we're ordering: the job's first order says so by itself (the short tile: ran short); another order
      waits for it */
@@ -856,7 +867,7 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask
   /* the supplier: one dropdown, with what each one has for this project */
   const pickVendor2 = (v: string) => {
     setVendor(v)
-    if (useTake) { const t = byVendor.find((x) => x.vendor === v); setLines(t ? t.lines : []); return }
+    if (useTake) { const t = byVendor.find((x) => x.vendor === v); lastAuto.current = JSON.stringify(t ? t.lines : []); setLines(t ? t.lines : []); return }
     const g = groups.find((x) => x.vendor === v)
     if (g) setLines(g.lines.map((l) => ({ itemId: l.itemId!, n: l.n || 1, price: l.price || 0 })))
   }
@@ -942,9 +953,9 @@ function SetupLine({ jobId }: { jobId: string }) {
   const guessed = rows.filter((r) => r.m.auto).length
   return (
     <span data-setup-line>
-      Worked out from the setup and the square feet. Only what’s still missing.{' '}
-      {guessed > 0 && <span className="font-medium text-warn-700">{guessed} {guessed === 1 ? 'wall or floor’s' : 'walls or floors’'} setup is a guess.{' '}</span>}
-      <button type="button" onClick={() => s.open({ t: 'setting', jobId })} className="font-semibold text-brand-700 hover:underline">Change the setup</button>
+      From the square feet and how the floors and walls are set. Only what’s still missing.{' '}
+      {guessed > 0 && <span className="font-medium text-warn-700">{guessed} not confirmed yet.{' '}</span>}
+      <button type="button" onClick={() => s.open({ t: 'setting', jobId })} className="font-semibold text-brand-700 hover:underline">Change how it’s set</button>
     </span>
   )
 }
@@ -958,9 +969,9 @@ export function SetupPanel({ jobId }: { jobId: string }) {
   return (
     <div className="overflow-hidden rounded-[0.75rem] border border-line">
       <div className="flex flex-wrap items-center gap-2 border-b border-line-2 bg-wash px-4 py-2.5">
-        <span className="text-[0.84375rem] font-semibold text-ink">The setup. What goes under the tile</span>
-        {guessed > 0 && <span className="text-[0.78125rem] text-warn-700">{guessed} suggested, not confirmed</span>}
-        <Button size="xs" className="ml-auto" onClick={() => s.open({ t: 'setting', jobId })}>Change the setup</Button>
+        <span className="text-[0.84375rem] font-semibold text-ink">How the floors and walls are set</span>
+        {guessed > 0 && <span className="text-[0.78125rem] text-warn-700">{guessed} not confirmed yet</span>}
+        <Button size="xs" className="ml-auto" onClick={() => s.open({ t: 'setting', jobId })}>Change</Button>
       </div>
       <div className="grid grid-cols-2 gap-x-6 px-4 py-1.5 max-md:grid-cols-1">
         {rows.map((r) => (
