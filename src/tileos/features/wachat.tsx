@@ -16,6 +16,8 @@ import { REAL } from '@/tileos/lib/save'
 import { copyText, openWhatsAppTo } from '@/tileos/lib/share'
 import { toast } from '@/tileos/lib/pop'
 import { AiSpark } from './winhead'
+import { formOf, formWords } from '@/lib/waforms'
+import { loadForms, useFormReady } from './waforms-ui'
 
 export type WaChat = { key: string; phone: string; name: string; who?: PersonKey; items: Notice[]; last: Notice; unread: number; t: number; away: boolean }
 
@@ -111,6 +113,38 @@ export async function sendFromOffice(phone: string, text: string): Promise<{ ok:
   }, undefined, { undo: false })
   return { ok: true }
 }
+/** (Dec 24) step 2: more than a day since they wrote — the approved "Write first" message goes now (their first name,
+ *  the project), and the answer waits on the server: it goes the moment they reply. In the chat: the approved message,
+ *  then the answer, "Goes when they reply" */
+export async function writeFirst(phone: string, name: string, project: string, text: string): Promise<{ ok: boolean; why?: string; id?: string }> {
+  const st = useStore.getState()
+  const f = formOf('reply')
+  if (!REAL.waSendForm || !f) return { ok: false, why: 'Sending from Tile OS works once it’s published.' }
+  const first = (name || '').trim().split(/\s+/)[0] || 'there'
+  const params = [/^\(?\d/.test(first) ? 'there' : first, project || 'your project']
+  const me = meOf(st.role)
+  const by = PEOPLE[me]?.short || 'The office'
+  const qid = `wa.q.${Date.now().toString(36)}`
+  const r = await REAL.waSendForm(phone, 'reply', params, { id: qid, text, name: by, by: me }).catch(() => ({ ok: false as const, why: 'Couldn’t reach WhatsApp. Try again.' }))
+  if (!r.ok) return { ok: false, why: r.why }
+  const words = formWords(f, params)
+  const t0 = Date.now()
+  st.commit((x) => {
+    x.notices.unshift({ id: qid, text: `${by}: ${text}`, when: 'Just now', kind: 'field', unread: false, wa: { from: `+1${ten(phone)}`, to: '', body: text, type: 'text', at: new Date(t0 + 1).toISOString(), echo: true, done: true, by: me, waiting: true } } as Notice)
+    x.notices.unshift({ id: `wa.out.${t0}`, text: `${by}: ${words}`, when: 'Just now', kind: 'field', unread: false, wa: { from: `+1${ten(phone)}`, to: '', body: words, type: 'text', at: new Date(t0).toISOString(), echo: true, done: true, by: me, form: 'reply' } } as Notice)
+  }, undefined, { undo: false })
+  return { ok: true, id: qid }
+}
+/** the project a chat is about: the newest message read as being about one, what it made, or their job now */
+export function chatProject(s: Store, items: Notice[], who?: PersonKey): string {
+  const n = [...items].reverse().find((x) => x.jobId && s.jobs[x.jobId])
+  if (n) return s.jobs[n.jobId!].name
+  const t = [...items].reverse().flatMap((x) => x.wa?.made || []).map((id) => s.tasks.find((y) => y.id === id)).find((y) => !!y?.jobId && !!s.jobs[y.jobId])
+  if (t) return s.jobs[t.jobId!].name
+  if (who) { const j = Object.values(s.jobs).find((y) => (y.crew === who || (y as { site?: string }).site === who) && ['installation', 'touchups'].includes(y.stage)); if (j) return j.name }
+  return ''
+}
+
 /** what the office would answer, as the company's AI writes it: short, friendly, plain words — from the chat and what
  *  Tile OS knows about their projects */
 export async function draftAnswer(s: Store, c: WaChat): Promise<string> {
@@ -175,15 +209,17 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
               {sep && <div className="my-3 flex justify-center"><span className="rounded-full bg-white/90 px-3 py-1 text-[0.75rem] font-semibold text-muted shadow-sm">{dayWord(d.iso)}</span></div>}
               <div className={cn('mt-2 flex', ours ? 'justify-end' : 'justify-start')} data-wa-msg={n.id} data-wa-side={ours ? 'ours' : 'theirs'}>
                 <div className={cn('flex min-w-0 max-w-[80%] flex-col', ours ? 'items-end' : 'items-start')}>
-                  <div className={cn('rounded-2xl px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.08)]', ours ? 'rounded-br-md bg-brand-600 text-white' : 'rounded-bl-md bg-white text-ink', n.unread && !ours && 'ring-2 ring-brand-200')}>
+                  <div className={cn('rounded-2xl px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.08)]', ours ? (n.wa?.waiting ? 'rounded-br-md border border-dashed border-brand-300 bg-brand-50 text-ink' : 'rounded-br-md bg-brand-600 text-white') : 'rounded-bl-md bg-white text-ink', n.unread && !ours && 'ring-2 ring-brand-200')} data-wa-waiting={n.wa?.waiting ? '1' : undefined}>
                     {(voice || pics > 0) && (
                       <div className={cn('mb-0.5 inline-flex items-center gap-1 text-[0.75rem] font-semibold', ours ? 'text-white/80' : 'text-muted')} data-wa-kind={voice ? 'voice' : 'media'}>
                         {voice ? <><Mic className="h-3.5 w-3.5" />Voice note</> : /video/.test(kind) ? <><Video className="h-3.5 w-3.5" />{pics > 1 ? `${pics} videos` : 'A video'}</> : <><ImageIcon className="h-3.5 w-3.5" />{pics > 1 ? `${pics} photos` : 'A photo'}</>}
                       </div>
                     )}
+                    {n.wa?.form && <div className="mb-0.5 text-[0.75rem] font-semibold text-white/80" data-wa-form-msg>Approved message</div>}
                     <div className="whitespace-pre-wrap break-words" data-wa-words>{waWords(n)}</div>
-                    <div className={cn('mt-0.5 text-right text-[0.6875rem] tnum', ours ? 'text-white/75' : 'text-faint')}>{clock(d.min)}</div>
+                    <div className={cn('mt-0.5 text-right text-[0.6875rem] tnum', n.wa?.waiting ? 'text-brand-700' : ours ? 'text-white/75' : 'text-faint')} data-wa-time>{n.wa?.waiting ? 'Goes when they reply' : clock(d.min)}</div>
                   </div>
+                  {n.wa?.failed && <div className="mt-1 text-[0.75rem] text-bad-600" data-wa-failed>Didn’t go: {n.wa.failed}</div>}
                   {(n.wa?.tell || []).map((x, i) => <TellCard key={i} n={n} i={i} x={x} />)}
                   {/* what it made: tap one, it opens */}
                   {made.map((t) => (
@@ -216,6 +252,8 @@ function WaReply({ c }: { c: WaChat }) {
   const [busy, setBusy] = React.useState<'' | 'draft' | 'send'>('')
   const [why, setWhy] = React.useState('')
   const open = canWrite(s, c.phone)
+  const ready = useFormReady('reply')
+  React.useEffect(() => { if (!open) void loadForms() }, [open])
   const write = async () => {
     setBusy('draft')
     const d = await draftAnswer(useStore.getState(), c).catch(() => '')
@@ -235,9 +273,18 @@ function WaReply({ c }: { c: WaChat }) {
     setBusy('')
     if (r.ok) { setText(''); drafts.delete(c.key); setWhy(''); toast(`Sent to ${c.name}`) } else setWhy(r.why || 'Couldn’t send. Try again.')
   }
+  /* (Dec 24) more than a day: the approved message first, the answer right after they reply */
+  const sendFirst = async () => {
+    const t = text.trim()
+    if (!t) return
+    setBusy('send')
+    const r = await writeFirst(c.phone, c.name, chatProject(useStore.getState(), c.items, c.who), t)
+    setBusy('')
+    if (r.ok) { setText(''); drafts.delete(c.key); setWhy(''); toast(`Sent to ${c.name}`, { description: 'Your message goes when they reply.' }) } else setWhy(r.why || 'Couldn’t send. Try again.')
+  }
   return (
     <div className="shrink-0 border-t border-line-2 bg-white px-3 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-2.5" data-wa-reply={open ? 'open' : 'closed'}>
-      {!open && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-closed>They last wrote more than a day ago. WhatsApp lets the office write first only with an approved message. For now: copy it, or open WhatsApp with it.</p>}
+      {!open && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-closed>{ready ? 'More than a day since they wrote. Send: an approved message goes first, then yours the moment they reply.' : 'More than a day since they wrote. Until Meta approves Tile OS’s messages (Settings, Connections, WhatsApp): copy it, or open WhatsApp with it.'}</p>}
       {why && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-bad-600" data-wa-why>{why}</p>}
       <div className="flex items-end gap-2">
         <textarea value={busy === 'draft' ? '' : text} rows={2} placeholder={busy === 'draft' ? 'Writing an answer' : 'Write an answer'} disabled={busy === 'draft'}
@@ -246,6 +293,8 @@ function WaReply({ c }: { c: WaChat }) {
         {ai && <button type="button" onClick={write} disabled={!!busy} aria-label="Write it for me" title="Write it for me" className={cn(BTN, 'w-11 bg-wash px-0 text-ink hover:bg-wash-2')} data-wa-draft><AiSpark className="h-5 w-5" label="" /></button>}
         {open
           ? <button type="button" onClick={send} disabled={!text.trim() || !!busy} className={cn(BTN, 'bg-brand-600 text-white hover:bg-brand-700')} data-wa-send><Send />Send</button>
+          : ready
+          ? <button type="button" onClick={sendFirst} disabled={!text.trim() || !!busy} className={cn(BTN, 'bg-brand-600 text-white hover:bg-brand-700')} data-wa-send-first><Send />Send</button>
           : (
             <>
               <button type="button" onClick={() => copyText(text)} disabled={!text.trim()} className={cn(BTN, 'bg-wash text-ink hover:bg-wash-2 max-sm:w-11 max-sm:px-0')} aria-label="Copy" data-wa-copy><Copy /><span className="max-sm:hidden">Copy</span></button>
@@ -265,6 +314,20 @@ function TellCard({ n, i, x }: { n: Notice; i: number; x: NonNullable<NonNullabl
   const [busy, setBusy] = React.useState(false)
   const [why, setWhy] = React.useState('')
   const open = !!x.phone && canWrite(s, x.phone)
+  const ready = useFormReady('reply')
+  React.useEffect(() => { if (!open) void loadForms() }, [open])
+  /* (Dec 24) sent after an approved message: it goes once they reply */
+  const waiting = !!x.q && !!s.notices.find((m) => m.id === x.q)?.wa?.waiting
+  const sendFirst = async () => {
+    if (!x.phone) return
+    setBusy(true)
+    const r = await writeFirst(x.phone, x.name, n.jobId && s.jobs[n.jobId] ? s.jobs[n.jobId].name : '', x.text)
+    setBusy(false)
+    if (r.ok) {
+      useStore.getState().commit((st) => { const y = st.notices.find((z) => z.id === n.id)?.wa?.tell?.[i]; if (y) { y.sent = new Date().toISOString(); y.q = r.id } }, undefined, { undo: false })
+      toast(`Sent to ${x.name}`, { description: 'Your message goes when they reply.' })
+    } else setWhy(r.why || 'Couldn’t send. Try again.')
+  }
   const send = async () => {
     if (!x.phone) return
     setBusy(true)
@@ -277,13 +340,13 @@ function TellCard({ n, i, x }: { n: Notice; i: number; x: NonNullable<NonNullabl
   }
   return (
     <div className="mt-1.5 w-full max-w-[22rem] rounded-2xl bg-white px-3 py-2.5 text-left shadow-[0_0_0_1px_rgba(31,28,22,.07),0_1px_2px_rgba(31,28,22,.06)]" data-wa-tell={x.to} data-wa-tell-sent={x.sent ? '1' : '0'}>
-      <div className="text-[0.75rem] font-semibold text-muted">{x.sent ? `Sent to ${x.name}` : `For ${x.name}`}</div>
+      <div className="text-[0.75rem] font-semibold text-muted">{waiting ? `Goes to ${x.name} when they reply` : x.sent ? `Sent to ${x.name}` : `For ${x.name}`}</div>
       <div className="mt-0.5 whitespace-pre-wrap break-words text-[0.9375rem] leading-snug text-ink" data-wa-tell-text>{x.text}</div>
       {why && <div className="mt-1 text-[0.8125rem] text-bad-600">{why}</div>}
       {!x.sent && (
         <div className="mt-2 flex gap-2">
-          {open
-            ? <button type="button" onClick={send} disabled={busy} className={cn(BTN, 'h-9 bg-brand-600 px-3.5 text-[0.875rem] text-white hover:bg-brand-700')} data-wa-tell-send><Send />Send to {x.name.split(' ')[0]}</button>
+          {open || (ready && x.phone)
+            ? <button type="button" onClick={open ? send : sendFirst} disabled={busy} className={cn(BTN, 'h-9 bg-brand-600 px-3.5 text-[0.875rem] text-white hover:bg-brand-700')} data-wa-tell-send><Send />Send to {x.name.split(' ')[0]}</button>
             : (
               <>
                 <button type="button" onClick={() => copyText(x.text)} className={cn(BTN, 'h-9 bg-wash px-3.5 text-[0.875rem] text-ink hover:bg-wash-2')} data-wa-tell-copy><Copy />Copy</button>

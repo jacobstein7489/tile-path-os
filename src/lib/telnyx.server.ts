@@ -5,6 +5,8 @@
  * paste in Telnyx. Telnyx's API: /v2/messaging_profiles, /v2/whatsapp/phone_numbers (…/{number}/profile: profile_id,
  * "Messaging profile ID for inbound messages"), /v2/whatsapp/business_accounts/{id}/settings. */
 
+import { WA_FORMS, WA_LANG, formOf, blank, type WaFormState } from "./waforms";
+
 export type WaNumber = { phone: string; name?: string; state: string; linked: boolean };
 export type WaConnect = { ok: true; numbers: WaNumber[]; profile: string } | { ok: false; why: string };
 
@@ -111,5 +113,87 @@ export async function sendWhatsApp(to: string, text: string, key = process.env["
   const raw = JSON.stringify(r.json?.errors || r.json || "");
   /* Meta's "more than 24 hours" (131047) or Telnyx's word for it */
   if (/131047|24.?hour|re-?engagement|customer service window|outside.*window/i.test(raw)) return { ok: false, window: true, why: "It’s been more than a day since they wrote to the office, so WhatsApp needs an approved message to write first." };
+  return { ok: false, why: why(r, "Sending") };
+}
+
+/* (Dec 24) step 2: the approved messages (lib/waforms). Telnyx's API: GET /v2/whatsapp/message_templates (each one's
+ * name, language, status, rejection_reason), POST it (waba_id, name, category, language, components: a BODY with its
+ * words and an example for each blank), PATCH /v2/whatsapp/message_templates/{id} (new words: Meta looks again), and
+ * a template message: POST /v2/messages/whatsapp, whatsapp_message {type: "template", template: {name, language:
+ * {policy: "deterministic", code}, components: [{type: "body", parameters: [{type: "text", text}]}]}}. */
+
+const stateOf = (t: any): WaFormState["status"] => {
+  const v = String(t?.status || "").toUpperCase();
+  return v === "APPROVED" ? "approved" : v === "PENDING" || v === "IN_APPEAL" || v === "PENDING_DELETION" ? "pending" : v === "REJECTED" || v === "DISABLED" ? "rejected" : v === "PAUSED" ? "paused" : v ? "other" : "none";
+};
+
+async function templates(call: Call): Promise<{ ok: true; list: any[] } | { ok: false; why: string }> {
+  const r = await call(`/whatsapp/message_templates?page[size]=250`);
+  if (r.status >= 400) return { ok: false, why: why(r, "Reading the approved messages") };
+  return { ok: true, list: list(r.json) };
+}
+
+/** ours, the way Meta has them now */
+export async function formsNow(key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<{ ok: true; forms: WaFormState[] } | { ok: false; why: string }> {
+  if (!key) return { ok: false, why: "The Telnyx key isn’t in Lovable yet." };
+  const got = await templates(caller(key, f));
+  if (!got.ok) return got;
+  const forms = WA_FORMS.map((w) => {
+    const t = got.list.find((x) => String(x?.name) === w.name && (!x?.language || String(x.language) === WA_LANG));
+    const status = t ? stateOf(t) : "none";
+    const reason = t ? String(t.rejection_reason || "").trim() : "";
+    return { key: w.key, name: w.name, status, ...(status === "rejected" && reason && reason.toUpperCase() !== "NONE" ? { why: reason.slice(0, 160) } : {}) };
+  });
+  return { ok: true, forms };
+}
+
+/** send ours to Meta: the ones not there yet; one turned down whose words changed since, again with the new words */
+export async function submitForms(key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<{ ok: true; forms: WaFormState[] } | { ok: false; why: string }> {
+  if (!key) return { ok: false, why: "The Telnyx key isn’t in Lovable yet." };
+  const call = caller(key, f);
+  const got = await templates(call);
+  if (!got.ok) return got;
+  const accts = await call(`/whatsapp/business_accounts?page[size]=50`);
+  if (accts.status >= 400) return { ok: false, why: why(accts, "Reading the WhatsApp Business Account") };
+  const acct = list(accts.json)[0];
+  /* Meta's WABA ID first (waba_id); Telnyx's own id for it if Telnyx asks for that one */
+  const ids = [String(acct?.waba_id || ""), String(acct?.id || "")].filter(Boolean);
+  if (!ids.length) return { ok: false, why: "No WhatsApp Business Account in Telnyx yet. Do step 2 first." };
+  const body = (w: (typeof WA_FORMS)[number]) => [{ type: "BODY", text: w.text, example: { body_text: [w.example] } }];
+  for (const w of WA_FORMS) {
+    const have = got.list.find((x) => String(x?.name) === w.name && (!x?.language || String(x.language) === WA_LANG));
+    if (have) {
+      const words = String((Array.isArray(have.components) ? have.components : []).find((c: any) => String(c?.type).toUpperCase() === "BODY")?.text || "");
+      if (stateOf(have) === "rejected" && words !== w.text && have.id) {
+        const up = await call(`/whatsapp/message_templates/${encodeURIComponent(String(have.id))}`, { method: "PATCH", body: { components: body(w) } });
+        if (up.status >= 400) return { ok: false, why: why(up, `Sending “${w.label}” again`) };
+      }
+      continue;
+    }
+    let made = await call(`/whatsapp/message_templates`, { method: "POST", body: { waba_id: ids[0], name: w.name, category: "UTILITY", language: WA_LANG, components: body(w) } });
+    if (made.status >= 400 && ids[1] && /waba|business.?account|not.?found/i.test(JSON.stringify(made.json || ""))) {
+      made = await call(`/whatsapp/message_templates`, { method: "POST", body: { waba_id: ids[1], name: w.name, category: "UTILITY", language: WA_LANG, components: body(w) } });
+    }
+    if (made.status >= 400) return { ok: false, why: why(made, `Sending “${w.label}”`) };
+  }
+  return formsNow(key, f);
+}
+
+/** one approved message, its blanks filled in, from the office's number */
+export async function sendForm(to: string, formKey: string, params: string[], key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<WaSent> {
+  if (!key) return { ok: false, why: "The Telnyx key isn’t in Lovable yet." };
+  const w = formOf(formKey);
+  if (!w) return { ok: false, why: "No such message." };
+  const dest = e164(to);
+  if (!dest) return { ok: false, why: "No WhatsApp number for them." };
+  const blanks = (w.text.match(/\{\{\d+\}\}/g) || []).length;
+  const vals = Array.from({ length: blanks }, (_, i) => blank(params[i] || "") || "-");
+  const call = caller(key, f);
+  const from = await fromNumber(call);
+  if (!from) return { ok: false, why: "No WhatsApp number in Telnyx yet." };
+  const r = await call("/messages/whatsapp", { method: "POST", body: { from, to: dest, whatsapp_message: { type: "template", template: { name: w.name, language: { policy: "deterministic", code: WA_LANG }, components: [{ type: "body", parameters: vals.map((text) => ({ type: "text", text })) }] } } } });
+  if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || "") };
+  const raw = JSON.stringify(r.json?.errors || r.json || "");
+  if (/132001|template.*(does not exist|not found)|not approved|132015|paused/i.test(raw)) return { ok: false, why: `Meta hasn’t approved “${w.label}” yet.` };
   return { ok: false, why: why(r, "Sending") };
 }

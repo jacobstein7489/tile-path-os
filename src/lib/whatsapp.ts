@@ -83,3 +83,40 @@ export const waSend = createServerFn({ method: "POST" })
     const { sendWhatsApp } = await import("./telnyx.server");
     return sendWhatsApp(data.to, data.text);
   });
+
+/** (Dec 24) step 2: the approved messages at Meta — how each one stands (anyone on the team); sent to Meta (the admin) */
+export const waForms = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { submit?: boolean }) => ({ submit: d?.submit === true }))
+  .handler(async ({ data, context }) => {
+    const mine = await roles(context);
+    if (!mine.length) return { ok: false as const, why: "denied" };
+    if (data.submit && !mine.includes("admin")) return { ok: false as const, why: "Only the admin" };
+    const t = await import("./telnyx.server");
+    return (data.submit ? t.submitForms() : t.formsNow()).catch((e: any) => ({ ok: false as const, why: `Couldn’t reach Telnyx (${String(e?.message || e).slice(0, 80)})` }));
+  });
+
+/** (Dec 24) an approved message from the office's number — and, if there is one, the answer that goes once they reply
+ *  (kept on the server: it goes even if nobody has Tile OS open then) */
+export const waSendForm = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { to: string; form: string; params: string[]; then?: { id: string; text: string; name?: string; by?: string } }) => {
+    const to = String(d?.to || "").replace(/[^\d+]/g, "").slice(0, 16);
+    const form = String(d?.form || "").replace(/[^a-z]/g, "").slice(0, 20);
+    const params = (Array.isArray(d?.params) ? d.params : []).slice(0, 6).map((p) => String(p ?? "").slice(0, 120));
+    if (to.replace(/\D/g, "").length < 10 || !form) throw new Error("Bad message");
+    const then = d?.then && typeof d.then.text === "string" && d.then.text.trim() && /^wa\.[\w.-]{1,90}$/.test(String(d.then.id || ""))
+      ? { id: String(d.then.id), text: d.then.text.trim().slice(0, 4000), name: String(d.then.name || "").slice(0, 40), by: String(d.then.by || "").replace(/[^\w-]/g, "").slice(0, 24) } : undefined;
+    return { to, form, params, then };
+  })
+  .handler(async ({ data, context }) => {
+    const mine = await roles(context);
+    if (!mine.some((r) => SENDS.includes(r))) return { ok: false as const, why: "Only the office can send from the company’s WhatsApp." };
+    const { sendForm } = await import("./telnyx.server");
+    const r = await sendForm(data.to, data.form, data.params);
+    if (r.ok && data.then) {
+      const { queueAfterReply } = await import("./whatsapp.server");
+      await queueAfterReply(data.to, data.then).catch(() => undefined);
+    }
+    return r;
+  });

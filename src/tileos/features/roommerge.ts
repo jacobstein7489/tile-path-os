@@ -20,19 +20,25 @@ export type Merged = {
   /** the rooms something changed in */
   touched: string[]
 }
-export function mergeRooms(have: Room[], add: Room[]): Merged {
+/** (Dec 24, Jacob: "I uploaded the wrong estimate… how do I delete the whole thing?") what a paper puts in, marked with
+ *  it: its rooms, its walls and floors, the square feet it gave — so taking the paper out takes out just that */
+export function markFrom(rooms: Room[], src: string): Room[] {
+  return rooms.map((r) => ({ ...r, src, surfaces: r.surfaces.map((x) => ({ ...x, src, ...(x.sf ? { sfSrc: src } : {}) })) }))
+}
+
+export function mergeRooms(have: Room[], add: Room[], /** (Dec 24) the paper it comes from: what it puts in is marked */ src?: string): Merged {
   const rooms: Room[] = have.map((r) => ({ ...r, surfaces: r.surfaces.map((x) => ({ ...x })) }))
   let rooms0 = 0, walls = 0, filled = 0, sf = 0
   const touched = new Set<string>()
   for (const a of add) {
     const h = rooms.find((r) => nameKey(r.name) === nameKey(a.name))
-    if (!h) { rooms.push({ ...a, surfaces: a.surfaces.map((x) => ({ ...x })) }); rooms0++; walls += a.surfaces.length; touched.add(a.name); continue }
+    if (!h) { rooms.push(src ? markFrom([a], src)[0] : { ...a, surfaces: a.surfaces.map((x) => ({ ...x })) }); rooms0++; walls += a.surfaces.length; touched.add(a.name); continue }
     if (!h.floor && a.floor) { h.floor = a.floor; touched.add(h.name) }
     if (!h.note && a.note) { h.note = a.note; touched.add(h.name) }
     for (const x of a.surfaces) {
       const y = h.surfaces.find((z) => nameKey(z.name) === nameKey(x.name))
-      if (!y) { h.surfaces.push({ ...x }); walls++; touched.add(h.name); continue }
-      if (!y.sf && x.sf) { y.sf = x.sf; filled++; sf += x.sf; touched.add(h.name) }
+      if (!y) { h.surfaces.push(src ? { ...x, src, ...(x.sf ? { sfSrc: src } : {}) } : { ...x }); walls++; touched.add(h.name); continue }
+      if (!y.sf && x.sf) { y.sf = x.sf; if (src) y.sfSrc = src; filled++; sf += x.sf; touched.add(h.name) }
       if (!y.notes && x.notes) y.notes = x.notes
     }
   }

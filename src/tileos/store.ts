@@ -32,6 +32,9 @@ export interface Route { page: Page; id?: string; tab?: string; q?: Record<strin
 export type Modal = { t: string; [k: string]: any }
 
 export interface Rules {
+  /** (Dec 24) WhatsApp's automatic messages (lib/waforms): each one on or off — off till turned on, and only once Meta
+   *  approved it */
+  wa?: import('@/lib/waforms').WaAuto
   /** (Dec 22) Leads: how many to reach each week (0: no goal) — (Dec 23) before the three goals below */
   leadGoal?: number
   /** (Dec 23, Jacob's "3 calls a week new / 1 visit a week existing/new / 3 follow ups") each person's goals a week */

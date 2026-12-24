@@ -360,7 +360,8 @@ function Line({ face, a, b, c, tag, when, unread, count, on, onOpen, onArchive, 
               </span>
               {(c || count || unread) && (
                 <span className="mt-0.5 flex min-w-0 items-center gap-2">
-                  {c ? <FitLine text={c} className="flex-1 text-[0.875rem] leading-5 text-muted" data-inbox-more /> : <span className="flex-1" />}
+                  {/* what they said, plain like a phone's messages list: no quote marks (cut short, one would be left open) */}
+                  {c ? <FitLine text={c.replace(/^“([\s\S]*)”$/, '$1')} className="flex-1 text-[0.875rem] leading-5 text-muted" data-inbox-more /> : <span className="flex-1" />}
                   {count ? <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[0.71875rem] font-bold tnum text-white">{count}</span>
                     : unread ? <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-brand-600" aria-label="New" /> : null}
                 </span>

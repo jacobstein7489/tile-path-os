@@ -16,7 +16,10 @@ const run = async () => {
   }
   /* last night's crew list again at 7 AM, by itself — whether or not anyone has the app on a phone */
   const crewMail = await crewMorningMail().catch((e) => ({ sent: false, why: String((e as Error)?.message || e).slice(0, 200) }));
-  return Response.json({ ...res, crewMail }, failed ? { status: 500 } : undefined);
+  /* (Dec 24) WhatsApp's automatic messages, each one only if it's turned on (lib/waauto) */
+  const { waAutoNow } = await import("@/lib/waauto.server");
+  const whatsapp = await waAutoNow().catch((e) => ({ sent: 0, why: String((e as Error)?.message || e).slice(0, 200) }));
+  return Response.json({ ...res, crewMail, whatsapp }, failed ? { status: 500 } : undefined);
 };
 
 export const Route = createFileRoute("/api/remind")({

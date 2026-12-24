@@ -9,7 +9,7 @@ import * as React from 'react'
 import { create } from 'zustand'
 import { Upload, FileText, Loader2, X, Plus, CircleAlert, Check, ChevronDown, PauseCircle, Sparkles, ArrowRight, Table2 } from 'lucide-react'
 import { useStore, addHist, meOf, NOW, recalc } from '@/tileos/store'
-import { mergeRooms, mergedWords, knownScope } from './roommerge'
+import { mergeRooms, mergedWords, knownScope, markFrom } from './roommerge'
 import { Button, TextInput, Segmented } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -25,6 +25,9 @@ import { readPaperworkFor } from './paperread'
 import { jobsFromCsv, bringList, sameJob, PLACES, type ListJob, type Place } from './asanalist'
 import { AddressInput } from '@/tileos/components/ui/address'
 import { placeFrom } from '@/lib/mappin'
+
+/** (Dec 24) a paper's mark: on its file, and on what it puts in the scope */
+export const paperMark = () => 'paper:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
 
 /* ================= reading an estimate ================= */
 export type EstSurface = { name: string; sf?: number; note?: string }
@@ -193,18 +196,19 @@ const estCtl: Record<string, AbortController> = {}
 export function stopEstimate(jobId: string) { estCtl[jobId]?.abort(); endReading('estimate', jobId) }
 /** what was read goes into the project: its rooms, walls and floors (when it has none yet), our total (from our
  *  estimate, never from the tile paperwork), its address — and a line in its history. True when the rooms went in */
-export function roomsInto(jobId: string, r: EstRead, o: { quiet?: boolean } = {}): boolean {
+export function roomsInto(jobId: string, r: EstRead, o: { quiet?: boolean; /** (Dec 24) the paper's mark (its file has it): what it puts in can be taken out */ src?: string } = {}): boolean {
   const st0 = useStore.getState()
   const job = st0.jobs[jobId]
   if (!job) return false
   const me = meOf(st0.role)
-  const rooms = roomsFrom(r)
+  const rooms0 = roomsFrom(r)
+  const rooms = o.src && r.kind !== 'paperwork' ? markFrom(rooms0, o.src) : rooms0
   const had = (st0.rooms[jobId] || []).length > 0
   const paper = r.kind === 'paperwork'
   const n = `${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'}`
   /* (Dec 16) an estimate onto rooms there already (read from the tile paperwork, say): it fills them in — the square feet
      they don't have, the rooms and walls and floors they're missing. Nothing there is changed */
-  const m = had && !paper ? mergeRooms(st0.rooms[jobId] || [], rooms) : null
+  const m = had && !paper ? mergeRooms(st0.rooms[jobId] || [], rooms0, o.src) : null
   const added = m ? mergedWords(m) : ''
   st0.commit((st) => {
     const j = st.jobs[jobId]
@@ -220,7 +224,8 @@ export function roomsInto(jobId: string, r: EstRead, o: { quiet?: boolean } = {}
   return !had && rooms.length > 0
 }
 
-export async function estimateInto(jobId: string, file: File, o: { /** kept with the project already, as its estimate (dropped while setting it up) */ kept?: boolean } = {}): Promise<void> {
+export async function estimateInto(jobId: string, file: File, o: { /** kept with the project already, as its estimate (dropped while setting it up) */ kept?: boolean; /** (Dec 24) its mark, on its file and on what it puts in */ src?: string } = {}): Promise<void> {
+  const src = o.src || paperMark()
   estCtl[jobId]?.abort()
   const c = (estCtl[jobId] = new AbortController())
   startReading('estimate', jobId, file.name)
@@ -238,9 +243,9 @@ export async function estimateInto(jobId: string, file: File, o: { /** kept with
   if (estCtl[jobId] === c) delete estCtl[jobId]
   endReading('estimate', jobId)
   if (c.signal.aborted) return
-  const into = roomsInto(jobId, r)
+  const into = roomsInto(jobId, r, { src })
   /* our estimate stays with the project as its estimate; the tile paperwork is kept as the tile paperwork (below) */
-  if (r.kind !== 'paperwork' && !o.kept) await keepFiles(jobId, [file], 'other', { quiet: true, doc: 'Estimate' }).catch(() => undefined)
+  if (r.kind !== 'paperwork' && !o.kept) await keepFiles(jobId, [file], 'other', { quiet: true, doc: 'Estimate', src }).catch(() => undefined)
   /* it names the tiles too (room sheets, a finish schedule): the same file is read for them right away — their
      pictures, grout, edges — onto the rooms it just made. One upload, all of it */
   const job = useStore.getState().jobs[jobId]
@@ -341,7 +346,9 @@ export function BringInModal({ level }: { level: number }) {
         }
         st.jobs[id] = job
         /* the rooms from the estimate; installed already: its walls and floors as far as it is */
-        st.rooms[id] = stage === 'punch' ? rooms.map((x) => ({ ...x, pct: 100, surfaces: x.surfaces.map((y) => ({ ...y, state: 'done' as const, pct: 100 })) })) : rooms
+        /* (Dec 24) marked with its estimate: taking the estimate out takes them out */
+        const marked = c.read?.kind !== 'paperwork' ? markFrom(rooms, 'paper:' + c.id) : rooms
+        st.rooms[id] = stage === 'punch' ? marked.map((x) => ({ ...x, pct: 100, surfaces: x.surfaces.map((y) => ({ ...y, state: 'done' as const, pct: 100 })) })) : marked
         st.prep[id] = { target: 'TBD', meeting: { text: 'TBD' }, installer: c.crew && (stage === 'installation' || stage === 'punch') ? c.crew : 'tbd', confirmed: c.crew ? 'yes' : 'no', paperwork: c.paper.length ? 'yes' : 'no', po: 'no', material: 'no', deposit: 'na' } as any
         /* already under way: what came before is checked off — only what's left lands on people's lists */
         const open = OPEN_AT[c.where]
@@ -363,7 +370,7 @@ export function BringInModal({ level }: { level: number }) {
     /* the estimate stays with its project; the tile paperwork is read and entered, one project after another — and a
        file that was the tile paperwork itself (room sheets dropped in for the rooms) is read for its tiles too */
     void (async () => {
-      for (const { card, id } of made) if (card.read?.kind !== 'paperwork') await keepFiles(id, [card.file], 'other', { quiet: true, doc: 'Estimate' }).catch(() => undefined)
+      for (const { card, id } of made) if (card.read?.kind !== 'paperwork') await keepFiles(id, [card.file], 'other', { quiet: true, doc: 'Estimate', src: 'paper:' + card.id }).catch(() => undefined)
       for (const { card, id } of made) {
         const job = useStore.getState().jobs[id]
         if (job && card.paper.length) await readPaperworkFor(job, card.read?.kind === 'paperwork' ? [card.file, ...card.paper] : card.paper).catch(() => undefined)

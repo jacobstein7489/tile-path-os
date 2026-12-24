@@ -399,7 +399,9 @@ export interface Tile {
  *  (`path`); the preview keeps it only while the page is open. */
 export interface FileRec { id: string; jobId: string; name: string; size: number; type: string; kind: 'paperwork' | 'plans' | 'photo' | 'other'; path?: string; by: PersonKey; at: string; /** a small picture of a photo, kept with the record so lists load fast */ thumb?: string; /** what AI found when it read it */ read?: string; /** which of the estimate's documents it is — "Plans", "Spec book", "Finish schedule" */ doc?: string
   /** (Dec 7) a photo or a video: the room it's of (a daily update's), and what it came with ("Daily update", "Touch-up") */
-  room?: string; from?: string }
+  room?: string; from?: string
+  /** (Dec 24) an estimate read into the scope: the mark on what it put in (rooms, walls and floors, square feet) */
+  src?: string }
 
 /** the sample projects' tiles. A real project's tiles live with the project (the store's tiles, by project) */
 export const TILES: Record<string, Tile> = {
@@ -495,8 +497,14 @@ export interface Surface {
   pctBefore?: number
   /** a change asked on site that is waiting for approval */
   pending?: { co: string; label: string; from: string; to: string }
+  /** (Dec 24, Jacob: "I uploaded the wrong estimate… how do I delete the whole thing?") the paper it came from (an
+   *  estimate read into the scope) — and the paper its square feet came from; typed in by hand: neither */
+  src?: string
+  sfSrc?: string
 }
 export interface Room { name: string; pct: number; surfaces: Surface[]; floor?: string; note?: string
+  /** (Dec 24) the paper that put the room in (an estimate read into the scope) */
+  src?: string
   /** its detail lines on the scope of work ("Wet walls: fully tiled", "1 niche", "Saddle — white quartz") — written by
    *  someone; until then they come from what the project knows (features/roomdetails) */
   details?: string[]

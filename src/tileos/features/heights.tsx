@@ -51,7 +51,7 @@ export function measureHeights(jobId: string, taskId: string | undefined, rows: 
         if (!x) return
         x.measured = { inches: r.inches, date: NOW, was: r.was }
         x.height = `${r.inches}″`
-        if (r.newSF) x.sf = r.newSF
+        if (r.newSF) { x.sf = r.newSF; delete x.sfSrc }
         if (x.state === 'unknown') { x.state = 'ready'; x.reason = undefined }
         x.decided = [...(x.decided || []), `Height ${ftIn(r.inches)} measured on site ${NOW}${r.inches !== r.was ? `. The estimate had ${ftIn(r.was)}` : ''}`]
       })

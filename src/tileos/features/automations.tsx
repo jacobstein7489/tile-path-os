@@ -89,9 +89,9 @@ export function removeRepeating(id: string) {
 const peopleOf = (s: Store): PersonKey[] => { const ps = insidePeople(s); const b = meOf('owner'); return [b, ...ps.filter((p) => p !== b)].filter((p) => PEOPLE[p]) }
 const roleOf = (s: Store, p: PersonKey): Role[] => { const r = s.team.find((m) => m.key === p)?.role; return r ? [r] : ['owner'] }
 
-function Switch({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
+export function Switch({ on, onClick, label, disabled }: { on: boolean; onClick: () => void; label: string; disabled?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onClick} className={cn('relative h-5 w-9 shrink-0 rounded-full transition', on ? 'bg-ok-500' : 'bg-[#d0d5dc]')}>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onClick} disabled={disabled} className={cn('relative h-5 w-9 shrink-0 rounded-full transition disabled:opacity-40', on ? 'bg-ok-500' : 'bg-[#d0d5dc]')}>
       <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all', on ? 'left-[1.125rem]' : 'left-0.5')} />
     </button>
   )

@@ -11,6 +11,7 @@ import { toast } from '@/tileos/lib/pop'
 import { useStore } from '@/tileos/store'
 import { PEOPLE, CREWS, crewInfo, type PersonKey } from '@/tileos/data/model'
 import { insidePeople } from './steps-ui'
+import { WaFormsSection } from './waforms-ui'
 
 /** (Dec 23, Jacob: "Could we work on WhatsApp connection? I want to start testing it") try it before the number is
  *  connected: a message typed here goes the same way one from WhatsApp does — on the Inbox from that person, and the
@@ -99,6 +100,7 @@ export function WhatsAppCard() {
           </ol>
         )}
       </div>
+      {REAL.cloud && <WaFormsSection />}
       {REAL.cloud && REAL.admin && <TryIt />}
     </Card></div>
   )

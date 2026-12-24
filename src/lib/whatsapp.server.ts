@@ -72,7 +72,48 @@ export async function takeWhatsApp(request: Request): Promise<Response> {
   };
   const { error } = await db().from("tileos_records").upsert(row, { onConflict: "collection,id" });
   if (error) { console.error("whatsapp not kept", error); return new Response("Not kept", { status: 500 }); }
+  /* (Dec 24) they wrote: what the office left to go once they replied, goes now */
+  if (!echo && from) await sendQueued(from).catch((e) => console.error("whatsapp: the waiting answer", e));
   return Response.json({ ok: true, kept: true });
+}
+
+/* (Dec 24) step 2: an answer that waits for them to reply (the office wrote first with an approved message). Kept on
+ * the server, one row for each phone number ("waQueue"); taken when they write — the row is deleted first, so two
+ * messages at once never send it twice — and sent from the office's number. Its line in the chat (the id the office's
+ * screen gave it, "goes when they reply") becomes the sent message. */
+type Queued = { id: string; text: string; name?: string; by?: string };
+const ten = (p: string) => String(p || "").replace(/\D/g, "").slice(-10);
+
+export async function queueAfterReply(phone: string, item: Queued): Promise<void> {
+  const id = ten(phone);
+  if (id.length !== 10) return;
+  const { data: row } = await db().from("tileos_records").select("data").eq("collection", "waQueue").eq("id", id).maybeSingle();
+  const items: Queued[] = Array.isArray((row as any)?.data?.items) ? (row as any).data.items : [];
+  const now = new Date().toISOString();
+  await db().from("tileos_records").upsert({ collection: "waQueue", id, client_id: "whatsapp-out", updated_at: now, data: { id, items: [...items.filter((x) => x.id !== item.id), item].slice(-5) } }, { onConflict: "collection,id" });
+}
+
+export async function sendQueued(phone: string): Promise<number> {
+  const id = ten(phone);
+  if (id.length !== 10) return 0;
+  const { data: row } = await db().from("tileos_records").select("data").eq("collection", "waQueue").eq("id", id).maybeSingle();
+  const items: Queued[] = Array.isArray((row as any)?.data?.items) ? (row as any).data.items : [];
+  if (!items.length) return 0;
+  const { data: took } = await db().from("tileos_records").delete().eq("collection", "waQueue").eq("id", id).select("id");
+  if (!took?.length) return 0;
+  const { sendWhatsApp } = await import("./telnyx.server");
+  let n = 0;
+  for (const it of items) {
+    const r = await sendWhatsApp(phone, it.text).catch((e: any) => ({ ok: false as const, why: String(e?.message || e).slice(0, 120) }));
+    if (r.ok) n++;
+    const at = new Date().toISOString();
+    await db().from("tileos_records").upsert({
+      collection: "notices", id: it.id, client_id: "whatsapp-out", updated_at: at,
+      data: { id: it.id, text: `${it.name || "The office"}: ${it.text}`, when: "Just now", kind: "field", unread: false,
+        wa: { from: `+1${id}`, to: "", body: it.text, type: "text", at, echo: true, done: true, by: it.by || undefined, ...(r.ok ? {} : { failed: (r as { why?: string }).why || "It didn’t go" }) } },
+    }, { onConflict: "collection,id" });
+  }
+  return n;
 }
 
 /** (Dec 23) a new message taken by one screen: kept as taken, only if nobody took it (or went through it) first — the

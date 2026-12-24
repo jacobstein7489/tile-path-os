@@ -106,7 +106,7 @@ if (typeof window !== 'undefined') window.addEventListener('beforeunload', (e) =
 export type Kept = { recs: FileRec[]; problem?: string; /** (Dec 13) the ones that didn't go up (with stored: not kept) */ failed?: File[] }
 /** keep files with a project; says so in its history. Storage that isn't set up yet doesn't stop the work. */
 export async function keepFiles(jobId: string, list: File[], kind: FileRec['kind'], o: { quiet?: boolean; doc?: string; /** only what made it into storage (a video that didn't go up waits to try again) */ stored?: boolean; /** the history already says it (a site visit's video) */ hist?: boolean
-  /** (Dec 7) a photo or a video: the room it's of, and what it came with */ room?: string; from?: string } = {}): Promise<Kept> {
+  /** (Dec 7) a photo or a video: the room it's of, and what it came with */ room?: string; from?: string; /** (Dec 24) an estimate read into the scope: its mark */ src?: string } = {}): Promise<Kept> {
   const s = useStore.getState()
   const me = meOf(s.role)
   const recs: FileRec[] = []
@@ -133,7 +133,7 @@ export async function keepFiles(jobId: string, list: File[], kind: FileRec['kind
       sendingSet((l) => [...l, { id, name, size: body.size, video: isVideoFile(f), at: Date.now() }])
       try { path = await REAL.files.put(jobId, id, body, name, (pct) => sendingSet((l) => l.map((x) => (x.id === id ? { ...x, pct } : x)))) } catch (e: any) { problem = e?.message || 'Couldn’t keep the file'; failed.push(f); if (o.stored) continue } finally { sendingSet((l) => l.filter((x) => x.id !== id)) }
     } else LOCAL.set(id, URL.createObjectURL(body))
-    recs.push({ id, jobId, name, size: body.size, type: body.type || f.type || 'application/octet-stream', kind, ...(path ? { path } : {}), ...(thumb ? { thumb } : {}), ...(o.doc ? { doc: o.doc } : {}), ...(o.room ? { room: o.room } : {}), ...(o.from ? { from: o.from } : {}), by: me, at: NOW })
+    recs.push({ id, jobId, name, size: body.size, type: body.type || f.type || 'application/octet-stream', kind, ...(path ? { path } : {}), ...(thumb ? { thumb } : {}), ...(o.doc ? { doc: o.doc } : {}), ...(o.src ? { src: o.src } : {}), ...(o.room ? { room: o.room } : {}), ...(o.from ? { from: o.from } : {}), by: me, at: NOW })
   }
   if (recs.length)
     s.commit((st) => {

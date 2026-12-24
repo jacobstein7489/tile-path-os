@@ -569,6 +569,8 @@ export function setSurfaceSF(jobId: string, room: string, surface: string, sf: n
     if (!x) return
     const was = x.sf
     x.sf = sf || undefined
+    /* (Dec 24) typed in: the square feet are this project's own now, not the estimate's */
+    delete x.sfSrc
     addHist(s, jobId, { who: me(), kind: 'setup', title: `${room} · ${surface.toLowerCase()} · ${sf} SF`, from: was ? `${was} SF` : undefined, to: `${sf} SF` })
   }, `${room} · ${surface}: ${sf} SF · materials updated`)
 }

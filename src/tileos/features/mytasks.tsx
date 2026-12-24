@@ -4835,6 +4835,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       topActions={inbox ? <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('tileos-inbox-archive', { detail: inbox }))} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-wash px-3.5 text-[0.875rem] font-semibold text-ink transition hover:bg-wash-2 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:text-ink-2" data-task-archive><Archive />Archive</button> : undefined}
       attrs={theirs && t.state !== 'done' ? { 'data-theirs-task': '' } : undefined}
       actions={tiles}
+      /* (Dec 24) your own to-do: the circle before its name finishes it (Done, one tap) */
+      check={!panel && t.state === 'now' && !theirs && !gcw && !touchStep && !isRequest(t) ? { onClick: () => { s.completeTask(t.id); s.close() }, label: 'Done' } : undefined}
       onBack={panel ? () => setPanel(null) : undefined}
       /* the admin gives it to someone else — or takes it over — right here; its day moves the same way. (Dec 7) Whoever
          it's for hands it on the same way: one window, the same on everyone's screen */

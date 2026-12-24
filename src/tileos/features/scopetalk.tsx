@@ -293,7 +293,7 @@ export function applyChanges(jobId: string, list: Checked[]) {
           const v = c.value
           if (c.field === 'tile') { x.tile = v ? tileIn(st as Store, jobId, v)?.tag || x.tile : ''; if (x.tile && x.state === 'unknown' && /tile not (confirmed|picked)/i.test(x.reason || '')) { x.state = 'ready'; x.reason = undefined } }
           else if (c.field === 'grout') { const g = v ? groutIn(v) : ''; if (g) x.grout = g; else delete x.grout }
-          else if (c.field === 'sf') { if (!v.trim()) delete x.sf; else { const n = Math.round(Number(v.replace(/[^\d.]/g, ''))); if (n > 0) x.sf = n } }
+          else if (c.field === 'sf') { delete x.sfSrc; if (!v.trim()) delete x.sf; else { const n = Math.round(Number(v.replace(/[^\d.]/g, ''))); if (n > 0) x.sf = n } }
           else if (c.field === 'dir') { const d = dirIn(v); if (d) x.dir = d; else if (d === '') delete x.dir }
           else if (c.field === 'edge') { const e = edgeIn(v); if (e.value) { x.edge = e.value; keepMetal(st, x.edge) } else delete x.edge }
           else if (c.field === 'layout') { if (v) x.layout = layoutIn(v); else delete x.layout }

@@ -570,7 +570,7 @@ export function missedFor(person: string, now: { day: string; min: number }, ctx
 }
 
 /** the company's settings: the old whole copy, then each setting saved on its own on top (as the app reads them) */
-async function rulesNow(): Promise<CrewRules> {
+export async function rulesNow(): Promise<CrewRules> {
   const { data } = await db().from("tileos_records").select("id,data").eq("collection", "rules");
   const rows = (data || []) as { id: string; data: any }[];
   const all = rows.find((r) => r.id === "__all")?.data;
@@ -584,7 +584,7 @@ async function rulesNow(): Promise<CrewRules> {
 }
 
 /* ---------------- the every-minute check ---------------- */
-async function records(collections: string[]): Promise<{ collection: string; id: string; data: any; updated_at: string }[]> {
+export async function records(collections: string[]): Promise<{ collection: string; id: string; data: any; updated_at: string }[]> {
   const out: any[] = [];
   for (let from = 0; from < 50000; from += 1000) {
     const { data, error } = await db().from("tileos_records").select("collection,id,data,updated_at").in("collection", collections).order("collection").order("id").range(from, from + 999);

@@ -2,7 +2,7 @@
  * latest photo from the daily updates, its name, where it stands and how far, and Directions — tap it: the project.
  * Under the facts, what else is open for you at the same job, one line each (tap one: it opens in its place). */
 import * as React from 'react'
-import { Building2, Navigation } from 'lucide-react'
+import { Building2, ChevronRight, Navigation } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { cn } from '@/tileos/lib/utils'
 import { STAGE_LABEL, type Job } from '@/tileos/data/model'
@@ -10,6 +10,8 @@ import type { Media } from '@/tileos/data/field'
 import type { Task } from '@/tileos/data/work'
 import { useFileSrc } from '@/tileos/lib/mediasrc'
 import { directionsTo } from './pin'
+import { FitLine } from '@/tileos/components/ui/fit'
+import { WIN_ROUND } from './winhead'
 
 /** the job's newest photo (or video) from its daily updates */
 export function newestMedia(s: ReturnType<typeof useStore.getState>, jobId: string): Media | undefined {
@@ -51,27 +53,21 @@ export function JobStrip({ job, onOpen }: { job: Job; onOpen: () => void }) {
   return (
     /* (Dec 23, v20) no box around it: its picture as on Projects (the newest photo, else its initials), its name, where
        it stands and how far — the window's head. A narrow window (docked beside Today): Directions is its arrow alone */
-    <div className="@container flex min-w-0 items-center gap-3" data-job-strip={job.id}>
-      {/* (Dec 24, Jacob: "not modern, not clean") its name and where it stands, in words — no picture, no box */}
-      <button type="button" onClick={onOpen} className="group flex min-w-0 flex-1 items-center gap-3 rounded-[0.875rem] text-left" aria-label={`${job.name}. Open the project`} data-win-place data-win-project>
+    <div className="@container flex min-w-0 items-center gap-1" data-job-strip={job.id}>
+      {/* (Dec 24, Jacob: "the detail sidebar… not modern, not clean… redo it completely") one quiet line on top: the
+          project (tap it: it opens) and where it stands — the icons beside it, no picture, no bar */}
+      <button type="button" onClick={onOpen} className="group flex min-w-0 flex-1 items-center gap-1.5 rounded-[0.625rem] py-1 text-left" aria-label={`${job.name}. Open the project`} data-win-place data-win-project>
         <span className="hidden" data-job-strip-photo={photo ? '1' : '0'} />
-        <span className="min-w-0 flex-1 leading-snug">
-          <span className="block break-words text-[1rem] font-semibold tracking-[-0.01em] text-ink decoration-[1.5px] underline-offset-[0.1875rem] group-hover:underline" data-job-strip-name>{job.name}</span>
-          <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[0.8125rem] text-muted">
-            <span className={cn('shrink-0 whitespace-nowrap', job.hold && 'font-medium text-bad-600')} data-job-strip-stand>{standWords(job)}</span>
-            {going && !job.hold && (
-              <>
-                <span className="h-1.5 w-16 min-w-0 shrink overflow-hidden rounded-full bg-wash-3 max-sm:w-12" aria-hidden><span className="block h-full rounded-full bg-[#2c8a5b]" style={{ width: `${pct}%` }} /></span>
-                <span className="shrink-0 font-medium text-ink-2 tnum" data-job-strip-pct>{pct}%</span>
-              </>
-            )}
-          </span>
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5 whitespace-nowrap leading-6">
+          <FitLine text={job.name} className="shrink text-[0.9375rem] font-semibold text-ink decoration-[1.5px] underline-offset-[0.1875rem] group-hover:underline" data-job-strip-name />
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 self-center text-faint" aria-hidden />
+          <span className={cn('shrink-0 text-[0.8125rem] text-muted', job.hold && 'font-medium text-bad-600')} data-job-strip-stand>{standWords(job)}</span>
+          {going && !job.hold && <span className="shrink-0 text-[0.8125rem] text-muted tnum" data-job-strip-pct>{pct}%</span>}
         </span>
       </button>
       {href && (
         <a href={href} target={/^https?:/.test(href) ? '_blank' : undefined} rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-wash px-3.5 text-[0.875rem] font-semibold text-ink-2 transition hover:bg-wash-2 hover:text-ink active:bg-wash-3 @max-sm:w-9 @max-sm:justify-center @max-sm:px-0 max-sm:h-11 max-sm:w-11 max-sm:justify-center max-sm:px-0 [&_svg]:h-4 [&_svg]:w-4"
-          aria-label="Directions" title="Directions" data-win-directions data-win-band-act><Navigation /><span className="max-sm:hidden @max-sm:hidden">Directions</span></a>
+          className={WIN_ROUND} aria-label="Directions" title="Directions" data-win-directions data-win-band-act><Navigation /></a>
       )}
     </div>
   )

@@ -431,7 +431,9 @@ export const TILE_KIDS = cn(
 )
 /** the round white buttons on top: Back, the star, ···, ✕ — the same size as every window's ✕ (a window's own ···
  *  wears it too) */
-export const WIN_ROUND = cn(ROUND_BTN, 'bg-wash text-[#55524b] hover:bg-wash-2 hover:text-ink active:bg-wash-3')
+/* (Dec 24, Jacob: "the detail sidebar… not modern, not clean") icon buttons, not filled circles: the icon alone, a soft
+   square under it when pointed at */
+export const WIN_ROUND = cn(ROUND_BTN, 'rounded-[0.625rem] text-ink-2 hover:bg-wash hover:text-ink active:bg-wash-2 max-sm:h-11 max-sm:w-11 max-sm:[&>svg]:h-5 max-sm:[&>svg]:w-5')
 const ROUND = WIN_ROUND
 
 /** (Dec 7) on top of a window: who or where it's about — a Talk to: the person (their circle, Call); a Go to: the place
@@ -456,7 +458,7 @@ const BAND_BG: Record<WinBand['tone'], string> = { talk: '', go: '', problem: ''
 const BAND_TEXT: Record<WinBand['tone'], string> = { talk: 'text-muted', go: 'text-muted', problem: 'text-bad-600', plain: 'text-muted' }
 const BAND_ICON: Record<WinBand['tone'], string> = { talk: 'bg-[#ece7df] text-ink-2', go: 'bg-[#ece7df] text-ink-2', problem: 'bg-[#ece7df] text-bad-600', plain: 'bg-[#ece7df] text-ink-2' }
 
-export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions, notice, created, strip, after }: {
+export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions, notice, created, strip, after , check}: {
   /** (Dec 22) its job on top: its photo, where it stands, Directions (JobStrip) — the place isn't said again under it */
   strip?: React.ReactNode
   /** (Dec 22) under its facts: what else is open at the same job (AlsoHere) */
@@ -544,6 +546,8 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   actions?: React.ReactNode
   /** (Dec 1) something opened in its place (a month to pick from, its history): the round button on top goes back */
   onBack?: () => void
+  /** (Dec 24) a to-do of your own: the circle before its name finishes it */
+  check?: { onClick: () => void; label: string }
 }) {
   const win = React.useContext(WinCtx)
   /* who does it: their circle (the name only for a screen reader and when pointed at); anything more than the name
@@ -631,9 +635,10 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   const b = b0 && !b0.name && !b0.face && !b0.action && !(cat?.onPick && cat.options?.length) && same(b0.label, title) ? undefined : b0
   const showPlace = hasPlace && !b?.hasPlace && !strip
   /* (Dec 21, 19:42) its kind, quiet, beside its project: "West County · To do" — tapped, it goes in another kind */
-  const kindCls = cn('text-[0.9375rem]', b?.tone === 'problem' ? 'font-medium text-bad-600' : 'text-muted')
+  /* (Dec 24) its kind: a small tag — soft red for a problem, soft gray for the rest */
+  const kindCls = cn('inline-flex h-6 items-center rounded-full px-2.5 text-[0.8125rem] font-semibold leading-none', b?.tone === 'problem' ? 'bg-bad-50 text-bad-700' : 'bg-wash text-ink-2')
   const labelEl = b ? (cat?.onPick && cat.options?.length ? (
-    <Menu align="start" width={290} trigger={<button type="button" className={cn('-mx-1 inline-flex items-center gap-0.5 rounded-md px-1 transition hover:bg-black/[.05]', kindCls)} aria-label={`${b.label}. Put it in another kind`} data-win-cat={cat.current || cat.label}>{b.label}<ChevronDown className="h-3.5 w-3.5 opacity-70" strokeWidth={2.4} /></button>}>
+    <Menu align="start" width={290} trigger={<button type="button" className={cn('gap-0.5 pr-2 transition hover:brightness-[.97]', kindCls)} aria-label={`${b.label}. Put it in another kind`} data-win-cat={cat.current || cat.label}>{b.label}<ChevronDown className="h-3.5 w-3.5 opacity-70" strokeWidth={2.4} /></button>}>
       {cat.options.map((o) => <MenuItem key={o.key} checked={o.key === cat.current} hint={o.hint} onSelect={() => cat.onPick!(o.key)} data-win-cat-pick={o.key}>{o.label}</MenuItem>)}
     </Menu>
   ) : <span className={cn('inline-block', kindCls)} data-win-cat={cat?.current || b.label}>{b.label}</span>) : null
@@ -669,7 +674,10 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   /* (Dec 7) beside its list: its ✕ closes it — the list takes the whole width until you open one from it */
   const shutBtn = win && docked ? <button type="button" onClick={() => { if (!win.inside && dockHost()?.ctx !== 'projects') shutDock(); win.close() }} aria-label="Close" title="Close. The list takes the whole width" data-close data-side-close className={ROUND}><X strokeWidth={2.1} /></button> : null
   /* the round buttons on top only when there's Back or ✕ — docked beside its list, ··· and ✕ sit next to the band */
-  const bar = !!(backBtn || closeBtn)
+  /* (Dec 24) with its project on top: one row — Back (a phone), the project, its buttons, ✕ — not a row of buttons
+     over a row with the project */
+  const oneRow = !!strip && !!(backBtn || closeBtn)
+  const bar = !!(backBtn || closeBtn) && !oneRow
   return (
     <div className="relative isolate" data-win-head {...attrs}>
       {bar && (
@@ -688,12 +696,15 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
            Directions (and ··· and ✕ beside it, docked). The thing to do under it, on the window's paper */
         /* (Dec 24, Jacob: "the detail sidebar… not nice, not modern, not clean… redo it completely") a slim white top: the
            project's name and where it stands on the left, its round buttons on the right, a hairline under it */
-        <div className={cn('border-b border-line-2 bg-white px-[1.375rem] pb-3 max-sm:px-4', bar ? 'pt-1' : 'pt-3')} data-win-strip-band>
-          <div className="flex items-center gap-2.5" data-win-band-row>
+        <div className={cn('border-b border-line-2 bg-white pb-2 pl-[1.375rem] pr-3 pt-2 max-sm:pl-4 max-sm:pr-2', oneRow && 'sticky top-0 z-20 max-sm:pl-1.5 max-sm:pt-[max(0.5rem,env(safe-area-inset-top,0px))]')} data-win-strip-band {...(oneRow ? { 'data-win-bar': '' } : {})}>
+          <div className="flex items-center gap-1" data-win-band-row>
+            {oneRow && backBtn}
             <div className="min-w-0 flex-1">{strip}</div>
-            {!bar && topActions}
-            {!bar && menu}
-            {!bar && shutBtn}
+            {topActions}
+            {menu}
+            {!oneRow && shutBtn}
+            {/* ✕ on the right; a phone: its back arrow, first (max-sm:order-first) */}
+            {oneRow && closeBtn}
           </div>
         </div>
       )}
@@ -710,10 +721,20 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
             {!bar && shutBtn}
           </div>
         )}
-        {/* the thing to do, big */}
-        <h2 className={cn('font-display text-[1.5rem] font-semibold leading-[1.2] tracking-[-0.02em] text-ink sm:text-[1.375rem]', bandEl ? 'mt-2.5 sm:mt-2' : 'mt-1')} data-win-title>
-          {edit ? <EditText value={edit.title} shown={edit.shownTitle} onSave={edit.onTitle} label="What to do" attrs={{ 'data-win-title-edit': '' }} /> : title}
-        </h2>
+        {/* the thing to do, big — (Dec 24) a to-do: the circle before it finishes it, one tap */}
+        <div className={cn('flex items-start gap-3', bandEl ? 'mt-3 sm:mt-2.5' : 'mt-1')}>
+          {check && (
+            <button type="button" onClick={check.onClick} aria-label={check.label} title={check.label}
+              className="group/ck mt-[0.1875rem] inline-flex h-[1.625rem] w-[1.625rem] shrink-0 items-center justify-center rounded-full border-2 border-[#c9c2b6] text-transparent transition hover:border-ok-600 hover:bg-ok-50 hover:text-ok-600 max-sm:mt-1 sm:h-6 sm:w-6" data-win-check>
+              <Check className="h-3.5 w-3.5" strokeWidth={3} />
+            </button>
+          )}
+          <h2 className="min-w-0 flex-1 font-display text-[1.375rem] font-semibold leading-[1.25] tracking-[-0.015em] text-ink sm:text-[1.25rem]" data-win-title>
+            {edit ? <EditText value={edit.title} shown={edit.shownTitle} onSave={edit.onTitle} label="What to do" attrs={{ 'data-win-title-edit': '' }} /> : title}
+          </h2>
+        </div>
+        {/* (Dec 24) with the circle before its name: what's under the name lines up with the name */}
+        <div className={cn(check && 'pl-[2.375rem] sm:pl-9')} data-win-under-title>
         {(showPlace || where) && (
           /* one line of words that wraps like a sentence — a dot never left alone at the end of a line */
           <p className="mt-2 text-[0.9375rem] font-medium leading-snug text-ink-2 sm:mt-1" data-win-subline>
@@ -739,6 +760,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
             {notice.action && <button type="button" onClick={notice.action.onClick} className="inline-flex h-10 shrink-0 items-center rounded-full bg-pure px-4 text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.08),0_0_0_1px_rgba(28,27,24,.06)] transition hover:shadow-[0_2px_6px_rgba(28,27,24,.12),0_0_0_1px_rgba(28,27,24,.08)] sm:h-9 sm:px-3.5 sm:text-[0.875rem]" {...(notice.action.attr ? { [notice.action.attr]: '' } : {})}>{notice.action.label}</button>}
           </div>
         )}
+        </div>
         {/* (Dec 23, Jacob: "you're seeing the same thing double… too many sections") Next is said over its line on Today —
             not again in its window */}
       </div>

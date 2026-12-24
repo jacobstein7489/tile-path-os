@@ -9,9 +9,10 @@
  * goes one paper at a time, by itself: the bar on top of every screen shows it, and the project says what came of it. */
 import * as React from 'react'
 import { create } from 'zustand'
-import { Check, FileText, Upload, X, CircleAlert, Loader2 } from 'lucide-react'
+import { Check, FileText, Upload, X, CircleAlert, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
-import { Modal } from '@/tileos/components/ui/overlay'
+import { Modal, Menu, MenuItem } from '@/tileos/components/ui/overlay'
+import { removeProjectFile } from './job/takeout'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { keepFiles, sizeLabel, showFile } from '@/tileos/lib/files'
@@ -19,7 +20,7 @@ import { showPop } from '@/tileos/lib/pop'
 import { useReading } from '@/tileos/lib/reading'
 import type { Job } from '@/tileos/data/model'
 import type { FileRec } from '@/tileos/data/jobs'
-import { estimateInto, bringInFiles } from './bringin'
+import { estimateInto, bringInFiles, paperMark } from './bringin'
 import { readPaperworkFor } from './paperread'
 import { projectIn } from '@/tileos/lib/projectin'
 import { ListHead, WinTile, WIN_LIST_CARD } from './winhead'
@@ -63,9 +64,11 @@ export async function fileInto(jobId: string, file: File, kind: PaperKind): Prom
   const job = useStore.getState().jobs[jobId]
   if (!job) return { read: false }
   if (kind === 'estimate') {
-    await keepFiles(jobId, [file], 'other', { quiet: true, doc: 'Estimate' }).catch(() => undefined)
+    /* (Dec 24) its mark: on the file and on what it puts in the scope — removed, it takes that out with it */
+    const src = paperMark()
+    await keepFiles(jobId, [file], 'other', { quiet: true, doc: 'Estimate', src }).catch(() => undefined)
     if (!READABLE(file)) return { read: false }
-    void inTurn(() => estimateInto(jobId, file, { kept: true }).catch(() => undefined))
+    void inTurn(() => estimateInto(jobId, file, { kept: true, src }).catch(() => undefined))
     return { read: true }
   }
   if (kind === 'paperwork') {
@@ -170,7 +173,8 @@ export function ProjectPapers({ job }: { job: Job }) {
           {papers.slice(-8).reverse().map((f) => {
             const r = reading(f.what)
             return (
-              <button key={f.id} type="button" onClick={() => void showFile(f)} className="flex min-h-12 w-full min-w-0 items-center gap-3 py-2 text-left transition-colors hover:bg-black/[.02]" data-paper={f.what} title={f.name}>
+              <div key={f.id} className="flex min-w-0 items-center gap-1" data-paper-row={f.id}>
+              <button type="button" onClick={() => void showFile(f)} className="flex min-h-12 w-full min-w-0 flex-1 items-center gap-3 py-2 text-left transition-colors hover:bg-black/[.02]" data-paper={f.what} title={f.name}>
                 <FileText className="h-[1.125rem] w-[1.125rem] shrink-0 text-muted" />
                 <span className="min-w-0 flex-1 leading-tight">
                   <span className="block text-[0.9375rem] font-medium text-ink">{f.what}{!r && cameOf(f.what) && <span className="font-normal text-muted"> · {cameOf(f.what)}</span>}</span>
@@ -181,6 +185,13 @@ export function ProjectPapers({ job }: { job: Job }) {
                   : <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.8125rem] font-medium text-brand-700"><Loader2 className="h-3.5 w-3.5 animate-spin" />Reading</span>)
                   : <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} />}
               </button>
+              {/* (Dec 24, Jacob: "I uploaded the wrong estimate… how do I delete the whole thing?") */}
+              {!r && (
+                <Menu align="end" width={220} trigger={<button type="button" aria-label={`More · ${f.name}`} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-faint transition hover:bg-wash hover:text-ink" data-paper-more><MoreHorizontal className="h-4 w-4" /></button>}>
+                  <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => removeProjectFile(useStore.getState(), f)} data-paper-remove>{f.what === 'Estimate' ? 'Remove this estimate' : 'Remove'}</MenuItem>
+                </Menu>
+              )}
+              </div>
             )
           })}
         </div>
