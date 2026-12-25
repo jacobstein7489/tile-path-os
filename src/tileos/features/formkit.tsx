@@ -33,8 +33,8 @@ export function FormHead({ k, kicker, title, right }: { k: string; kicker?: Reac
     <div className="px-6 pb-1 pt-5 pr-16 max-sm:px-4 max-sm:pr-16 max-sm:pt-3.5 [[data-stacked]_&]:pt-1.5 [[data-stacked]_&]:!pr-6 max-sm:[[data-stacked]_&]:!pr-4" data-form-head={k}>
       <div className="flex items-center gap-3">
         <div className="min-w-0">
-          {/* (Dec 4) a computer: the same size as the name on the window it makes */}
-          <h2 className={cn(WIN_TITLE, 'break-words sm:text-[1.25rem] sm:leading-[1.25] sm:tracking-[-0.012em]')}>{typeof name === 'string' ? name.charAt(0).toUpperCase() + name.slice(1) : name}</h2>
+          {/* (Dec 25) the same size as every window's name */}
+          <h2 className={cn(WIN_TITLE, 'break-words')}>{typeof name === 'string' ? name.charAt(0).toUpperCase() + name.slice(1) : name}</h2>
           {kicker && <div className="mt-0.5 break-words text-[0.875rem] text-muted" data-form-for>{kicker}</div>}
         </div>
         {right && <span className="ml-auto shrink-0">{right}</span>}
