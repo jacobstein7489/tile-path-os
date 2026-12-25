@@ -31,6 +31,13 @@ export async function qbEstimatesAll(force = false): Promise<{ ok: true; list: Q
   }
 }
 
+/** (Dec 25) an estimate just went into QuickBooks: the list is read again (Estimates shows QuickBooks' copy) */
+export const QB_EST_CHANGED = 'tileos:qb-estimates'
+export function qbEstimatesChanged() {
+  cache = null
+  try { window.dispatchEvent(new Event(QB_EST_CHANGED)) } catch { /* no window */ }
+}
+
 const norm = (t?: string) => (t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 /** (Dec 9) an estimate's standing in QuickBooks: approved (Accepted, or Closed — turned into an invoice), open
  *  (Pending, or nothing said), or turned down (Rejected: never read, never offered) */

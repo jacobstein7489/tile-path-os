@@ -105,6 +105,7 @@ import { LeadsPage } from '@/tileos/features/leads'
 import { LeadModal, LeadNewModal, LeadImportModal, LeadGoalModal, LeadPickModal } from '@/tileos/features/leadlist'
 import { GlanceModal } from '@/tileos/features/projglance'
 import { WinRateModal } from '@/tileos/features/winrate'
+import { QbEstWindow } from '@/tileos/features/qbestlist'
 import { CrewDayModal } from '@/tileos/features/crewday'
 import { AddressesModal } from '@/tileos/features/addresses'
 import { TileInModal } from './features/tilein'
@@ -203,6 +204,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'jobprofit': return <JobProfitModal jobId={m.jobId} level={level} />
     case 'builderreport': return <BuilderReportModal builder={m.builder} level={level} />
     case 'winrate': return <WinRateModal level={level} />
+    case 'qbest': return <QbEstWindow id={m.id} level={level} />
     case 'addresses': return <AddressesModal level={level} />
     case 'crewday': return <CrewDayModal day={m.day} level={level} />
     case 'clientsales': return <ClientSalesModal clientId={m.clientId} level={level} />

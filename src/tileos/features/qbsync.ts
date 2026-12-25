@@ -14,6 +14,7 @@ import { curRev, type Estimate, type EstRev } from '@/tileos/data/estimates'
 import type { InvoiceIn, EstimateIn } from '@/lib/quickbooks'
 import { applyPayment } from './flows'
 import { startAutoScopes, stopAutoScopes } from './qbauto'
+import { qbEstimatesChanged } from './qbscope'
 
 /* ---------------- where it stands ---------------- */
 export type QbView = { known: boolean; configured: boolean; connected: boolean; company?: string; env?: 'sandbox' | 'production'; since?: string; mail: boolean; problem?: string; pulled?: number; /** a link made for the QuickBooks admin, and until when it works */ link?: string; linkUntil?: string }
@@ -271,6 +272,7 @@ export async function pushEstimate(estId: string, o: { email?: boolean; accepted
   const fresh = !e.qb?.id
   useStore.setState((st: any) => { const x = st.estimates.find((y: Estimate) => y.id === estId); const c = st.clients[st.jobs[e.jobId]?.clientId || '']; if (c && r.customerId && c.qbId !== r.customerId) c.qbId = r.customerId; if (x) x.qb = { ...(x.qb || {}), id: r.id, sync: r.sync, doc: r.doc, customerId: r.customerId, at: new Date().toISOString(), error: undefined } })
   note(o.accepted ? 'Marked accepted in QuickBooks' : fresh ? `In QuickBooks as estimate ${r.doc ? '#' + r.doc : ''}` : `Updated in QuickBooks${rev.n > 1 ? ` · revision ${rev.n}` : ''}`)
+  qbEstimatesChanged()
   if (!o.email) return true
   /* the email: from the estimates address (else the person sending it), with QuickBooks' PDF */
   const to = estimateTo(s, e)
