@@ -12,6 +12,7 @@
  *   Tap a pin: what it is, Directions; a new house: Start an estimate, its address filled in.
  *   Drive by these: what's on the screen, nearest the middle first, in Google Maps. */
 import * as React from 'react'
+import { PageMore } from '@/tileos/components/ui/pagemore'
 import { ChevronLeft, ChevronRight, Clock, FileText, Home, LocateFixed, MapPin, Navigation, Search, X, XCircle } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
@@ -83,8 +84,8 @@ export function LeadsPage() {
       bare
       className={!split && view === 'map' ? 'pb-0 max-lg:pb-0' : undefined}
       actions={<>
-        <Button size="sm" icon={<Upload />} onClick={() => s.open({ t: 'leadimport' })} data-leads-import>{small ? 'Bring in' : 'Bring in leads'}</Button>
-        <Button size="sm" variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'leadnew' })} data-leads-add>Add a lead</Button>
+        <Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'leadnew' })} data-leads-add>Add a lead</Button>
+        <PageMore label="More for leads" items={[{ label: 'Bring in leads', hint: 'A list you have', icon: <Upload className="h-4 w-4" />, onSelect: () => s.open({ t: 'leadimport' }), mark: 'data-leads-import' }]} />
       </>}
       /* a phone on the map: the map gets the screen (the steps are the list's — back on List) */
       top={!split && view === 'map' ? undefined : <div className="flex flex-col gap-3"><LeadGoalsBar /><LeadPipeline step={step} setStep={setStep} /></div>}

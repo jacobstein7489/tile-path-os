@@ -7,7 +7,8 @@
  * rooms, the tile paperwork for its tiles (papers.tsx). "Go through them one by one" does them in a row. Once every one
  * is set up, the page leaves the menu by itself. */
 import * as React from 'react'
-import { Check, ChevronRight, ListChecks, Upload } from 'lucide-react'
+import { PageMore } from '@/tileos/components/ui/pagemore'
+import { Check, ChevronRight, ListChecks, Upload, MapPin } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
 import { Page, EmptyState, HEAD_ROW, STICKY_HEAD } from '@/tileos/components/ui/page'
@@ -52,6 +53,8 @@ const ROW_GRID = 'md:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_13
 
 export function SetupPage() {
   const s = useStore()
+  /* how many projects have no address from Google Maps yet */
+  const addrN = noSpotN(s)
   const jobs = setupJobs(s)
   const ignored = setupIgnored(s)
   const setN = jobs.filter((j) => j.caughtUp).length
@@ -98,12 +101,11 @@ export function SetupPage() {
         {/* (Dec 9) QuickBooks' jobs, one an address — the ones going come in here to be set up */}
         <QbJobsButton />
         <QbScopesButton />
-        {/* (Dec 15) every project's address from Google Maps */}
-        <AddressesButton />
-        {/* (Dec 7) the papers for any of the projects — or dropped anywhere on the page */}
-        <Button icon={<Upload />} onClick={() => pickRef.current?.click()} data-setup-add-papers>Add papers</Button>
-        <input ref={pickRef} type="file" multiple hidden onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) addPapers(f) }} data-setup-pick />
         {setN < jobs.length && <Button variant="primary" icon={<ListChecks />} onClick={() => s.open({ t: 'catchup', all: true })} data-setup-go>Go through them</Button>}
+        {/* (Dec 24) the rest under ···: every project's address from Google Maps; the papers for any of them (or dropped
+            anywhere on the page) */}
+        <PageMore label="More for setting up" items={[addrN > 0 && { label: `Addresses · ${addrN}`, hint: 'From Google Maps', icon: <MapPin className="h-4 w-4" />, onSelect: () => s.open({ t: 'addresses' }), mark: 'data-setup-addresses', markValue: String(addrN) }, { label: 'Add papers', hint: 'Estimates, tile paperwork, plans', icon: <Upload className="h-4 w-4" />, onSelect: () => pickRef.current?.click(), mark: 'data-setup-add-papers' }]} />
+        <input ref={pickRef} type="file" multiple hidden onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) addPapers(f) }} data-setup-pick />
       </>}
       top={
         <div className="flex items-center gap-3 text-[0.9375rem]" data-setup-progress>

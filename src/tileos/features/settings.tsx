@@ -336,8 +336,9 @@ function MemberRow({ k }: { k: PersonKey }) {
     <div className={cn('flex items-center gap-3 border-b border-line-2 px-6 py-2.5 last:border-0 max-sm:gap-2.5 max-sm:px-4', m.status === 'off' && 'opacity-50')} data-member={k}>
       <Avatar who={k} size={34} />
       <button onClick={edit} className="group min-w-0 flex-1 text-left">
-        <span className="flex min-w-0 items-center gap-2 truncate text-[0.875rem] font-semibold text-ink"><span className="truncate">{PEOPLE[k].name}</span><Pencil className="h-3.5 w-3.5 text-faint opacity-0 transition group-hover:opacity-100" /></span>
-        <span className="block truncate text-[0.78125rem] text-muted">{m.email || 'No email yet. Click to add'}{extra ? ` · +${extra} ${extra === 1 ? 'phone or email' : 'phones and emails'}` : ''}{sentNotIn ? <span className="text-warn-700"> · invite went out {dayOf(st!.invited || st!.made) || m.invited} · not opened yet</span> : inAt ? ` · last signed in ${dayOf(inAt)}` : m.uid ? '' : m.invited && standings && !st ? <span className="text-warn-700"> · invited {m.invited} · no account yet, send it again</span> : ''}</span>
+        {/* (Dec 24, Jacob: "never cut") whole words: a long name or email goes on to a second line, never "…" */}
+        <span className="flex min-w-0 items-center gap-2 text-[0.875rem] font-semibold text-ink"><span className="min-w-0 break-words">{PEOPLE[k].name}</span><Pencil className="h-3.5 w-3.5 shrink-0 text-faint opacity-0 transition group-hover:opacity-100" /></span>
+        <span className="block min-w-0 break-words text-[0.78125rem] text-muted">{m.email || 'No email yet'}{extra ? ` · +${extra} ${extra === 1 ? 'phone or email' : 'phones and emails'}` : ''}{sentNotIn ? <span className="text-warn-700"> · invite went out {dayOf(st!.invited || st!.made) || m.invited} · not opened yet</span> : inAt ? ` · last signed in ${dayOf(inAt)}` : m.uid ? '' : m.invited && standings && !st ? <span className="text-warn-700"> · invited {m.invited} · no account yet, send it again</span> : ''}</span>
       </button>
       {(
         <>

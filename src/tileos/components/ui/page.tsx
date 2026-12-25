@@ -700,7 +700,7 @@ export function StatusBand({ color, icon, label, count, sticky = true, attrs }: 
      consistent… very, very clean") the same quiet band as every other list's — no tint of its own */
   return (
     <div className={cn(BAND, PX, sticky && GROUP_STICKY)} data-band data-strong data-band-color={color} {...attrs}>
-      {icon && <span className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center [&_svg]:h-[0.9375rem] [&_svg]:w-[0.9375rem]" style={{ color: c.solid }} aria-hidden data-band-mark>{icon}</span>}
+      {icon && <span className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center text-faint [&_svg]:h-[0.9375rem] [&_svg]:w-[0.9375rem]" aria-hidden data-band-mark data-band-hue={c.solid}>{icon}</span>}
       <span className={BAND_LABEL}>{label}</span>
       {count !== undefined && <BandCount n={count} />}
     </div>
@@ -785,7 +785,7 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
               </span>
               {/* a phone: a small dot of its color in the corner — a little color, and the name keeps its whole width */}
               {/* (Today's row has its icon before the number instead — one color mark, not two) */}
-              {!row && <span className="pointer-events-none absolute right-2 top-2 h-[0.4375rem] w-[0.4375rem] rounded-full sm:hidden" style={{ background: c.solid }} aria-hidden data-bubble-dot />}
+              {/* (Dec 24, Jacob: "too many colors") a phone: no colored dot in the corner — the picked one has its color */}
               {/* just the number and the name — nothing else crowds the top of the page */}
               <span className={cn('min-w-0 flex-1 max-sm:w-full max-sm:flex-none', big && 'sm:flex sm:items-baseline sm:gap-2.5', inline && 'max-sm:flex max-sm:items-baseline max-sm:justify-center max-sm:gap-1.5')} data-bubble-text>
                 {/* a phone (Today's row): the same little color as on a computer — its icon, small, before the number */}

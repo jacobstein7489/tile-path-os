@@ -6,6 +6,7 @@
  * already says where it stands. */
 import { smp, REAL } from '@/tileos/lib/save'
 import * as React from 'react'
+import { PageMore } from '@/tileos/components/ui/pagemore'
 import { Mail, Percent, Plus, Trash2, Send, Check, X, Inbox, FileText, ChevronDown, FileClock, FileCheck2, FileX2, CalendarDays, Building2, UserRound, Ruler, ClipboardCheck, BadgeCheck, Undo2, MessageSquarePlus, Sparkles, StickyNote, ArrowRight, Upload, Printer, MoreHorizontal, Layers, Receipt, Users, History, GitCompareArrows, Loader2, ChevronRight } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { useWinRate } from './winrate'
@@ -100,6 +101,9 @@ const EST_SORT: SortCol[] = [{ k: 'name', label: 'Estimate' }, { k: 'who', label
 type EstView = 'open' | EstCat
 export function EstimatesPage() {
   const s = useStore()
+  /* (Dec 24) the win rate, in the page's ··· — its number in its words */
+  const winRate = useWinRate()
+  const winRateLabel = winRate != null ? `Win rate · ${winRate}%` : 'Win rate'
   const q0 = s.route.q?.status as string | undefined
   const [view, setView] = React.useState<EstView>((q0 as EstView) || 'open')
   const [client, setClient] = React.useState('all')
@@ -130,8 +134,9 @@ export function EstimatesPage() {
       actions={<>
         {/* (Dec 15) how often we win: quoted and won, by builder, what's waiting — QuickBooks' last 12 months (whoever sees
             the money) */}
-        {roleDef(s.role).nav.includes('money') && <WinRateButton />}
         <Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newreq', est: true })} data-new-estimate>New estimate</Button>
+        {/* (Dec 24) the win rate: in Reports, and one tap away here */}
+        <PageMore label="More for estimates" items={[roleDef(s.role).nav.includes('money') && { label: winRateLabel, hint: 'Quoted and won, by builder', icon: <Percent className="h-4 w-4" />, onSelect: () => s.open({ t: 'winrate' }), mark: 'data-win-rate-open' }]} />
       </>}
       top={
         /* the same as Projects: All open first, picked when the page opens — then each step, then how they ended */

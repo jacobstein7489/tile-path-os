@@ -149,7 +149,7 @@ function ScopeMore({ job, canEdit, canChange, onPaper, allOpen, onAll }: { job: 
   const pr = usePrint(job)
   return (
     <>
-      <Menu align="end" width={280} trigger={<Button size="sm" icon={<MoreHorizontal />} aria-label="More for the scope" className="w-9 shrink-0 rounded-full px-0 max-md:h-10 max-md:!w-10" data-scope-more />}>
+      <Menu align="end" width={280} trigger={<Button size="sm" icon={<MoreHorizontal />} aria-label="More for the scope" className="w-9 shrink-0 rounded-full px-0 max-md:h-10 max-md:!w-10 max-md:rounded-full max-md:px-0" data-scope-more />}>
         {onAll && <MenuItem icon={<ChevronDown className="h-4 w-4" />} onSelect={onAll} data-scope-openall={allOpen ? 'open' : 'closed'}>{allOpen ? 'Close every room' : 'Open every room'}</MenuItem>}
         {canEdit && <MenuItem icon={<Upload className="h-4 w-4" />} onSelect={onPaper} data-scope-paper>Tile paperwork</MenuItem>}
         {canEdit && (s.rooms[job.id] || []).length > 1 && <MenuItem icon={<Layers className="h-4 w-4" />} onSelect={() => s.open({ t: 'floors', jobId: job.id })} data-scope-floors data-scope-floors-menu>Which floor each room is on</MenuItem>}

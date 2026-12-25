@@ -1,6 +1,7 @@
 /* The directory: clients, designers, subs (our installers), suppliers — and the items we buy and sell.
  * Same page every time: big header, filters on top, one list; every row opens the whole record. */
 import * as React from 'react'
+import { PageMore } from '@/tileos/components/ui/pagemore'
 import { RefreshCw, Plus, X, Upload, Building2, PenTool, HardHat, Truck, Boxes, Hammer, Package, Shapes, FileClock, CircleDollarSign, Hourglass, CalendarCheck, HandCoins, AlarmClock, Archive, MoreHorizontal, ArchiveRestore, ShieldCheck } from 'lucide-react'
 import { toast } from '@/tileos/lib/pop'
 import { useStore } from '@/tileos/store'
@@ -116,7 +117,7 @@ export function ClientsPage() {
   return (
     <Page
       title="Contacts"
-      actions={<><Button icon={<Upload />} onClick={() => s.open({ t: 'importclients' })} data-import-clients data-import="client">Import</Button><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newclient' })}>New client</Button></>}
+      actions={<><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newclient' })}>New client</Button><PageMore label="More" items={[{ label: 'Import', hint: 'From a spreadsheet', icon: <Upload className="h-4 w-4" />, onSelect: () => s.open({ t: 'importclients' }), mark: 'data-import-clients' }]} /></>}
       top={
         <>
         <DirTabs on="clients" />
@@ -192,7 +193,7 @@ export function DesignersPage() {
   return (
     <Page
       title="Contacts"
-      actions={<><Button icon={<Upload />} onClick={() => s.open({ t: 'import', kind: 'designer' })} data-import="designer">Import</Button><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'designerform' })}>New designer</Button></>}
+      actions={<><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'designerform' })}>New designer</Button><PageMore label="More" items={[{ label: 'Import', hint: 'From a spreadsheet', icon: <Upload className="h-4 w-4" />, onSelect: () => s.open({ t: 'import', kind: 'designer' }), mark: 'data-import' }]} /></>}
       top={
         <>
         <DirTabs on="designers" />
@@ -270,7 +271,7 @@ export function SubsPage() {
   return (
     <Page
       title="Contacts"
-      actions={<><Button icon={<Upload />} onClick={() => s.open({ t: 'import', kind: 'installer' })} data-import="installer">Import</Button><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'installerform' })}>New installer</Button></>}
+      actions={<><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'installerform' })}>New installer</Button><PageMore label="More" items={[{ label: 'Import', hint: 'From a spreadsheet', icon: <Upload className="h-4 w-4" />, onSelect: () => s.open({ t: 'import', kind: 'installer' }), mark: 'data-import' }]} /></>}
       top={
         <>
         <DirTabs on="subs" />
@@ -356,7 +357,7 @@ export function SuppliersPage() {
   return (
     <Page
       title="Contacts"
-      actions={<><Button icon={<Upload />} onClick={() => s.open({ t: 'import', kind: 'supplier' })} data-import="supplier">Import</Button><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'supplierform' })}>New supplier</Button></>}
+      actions={<><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'supplierform' })}>New supplier</Button><PageMore label="More" items={[{ label: 'Import', hint: 'From a spreadsheet', icon: <Upload className="h-4 w-4" />, onSelect: () => s.open({ t: 'import', kind: 'supplier' }), mark: 'data-import' }]} /></>}
       top={
         <>
         <DirTabs on="suppliers" />

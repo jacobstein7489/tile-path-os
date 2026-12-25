@@ -3,6 +3,7 @@
  * Products come in from QuickBooks or a supplier's price list; prices are samples. */
 import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
+import { PageMore } from '@/tileos/components/ui/pagemore'
 import { MoreHorizontal, RefreshCw, Plus, Upload, Package, Hammer, Truck, Check, FileSpreadsheet, Sparkles, Camera, Layers, Grid3x3, Droplets, ScrollText, PanelTop, Shovel, Ruler, Wrench, SprayCan, CircleDollarSign, HardHat, AlertTriangle, Pencil, Trash2, ListChecks } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Button, Chip, TextInput, Field, OptionCard } from '@/tileos/components/ui/core'
@@ -81,12 +82,10 @@ export function ItemsPage() {
   return (
     <Page
       title="Items"
-      actions={<div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:flex-nowrap max-sm:gap-1.5 max-sm:[&>button]:flex-auto max-sm:[&>button]:px-3">
-        <Button icon={<Upload />} onClick={() => s.open({ t: 'importitems' })}><span className="max-sm:hidden">Import from QuickBooks</span><span className="sm:hidden">Import</span></Button>
-        {canChangeItems(s.role) && <Button icon={<ListChecks />} onClick={() => s.open({ t: 'catalog' })} data-open-catalog><span className="max-sm:hidden">From the list · metals, thinset</span><span className="sm:hidden">From the list</span></Button>}
-        {/* (Dec 10) a phone: the three short, on one line and sharing it — none cut at the edge */}
-        {canChangeItems(s.role) && <Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newitem' })}><span className="max-sm:hidden">Add a material</span><span className="sm:hidden">Add</span></Button>}
-      </div>}
+      actions={<>
+        {canChangeItems(s.role) && <Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newitem' })} data-new-item>Add a material</Button>}
+        <PageMore label="More for items" items={[{ label: 'Import from QuickBooks', icon: <Upload className="h-4 w-4" />, onSelect: () => s.open({ t: 'importitems' }), mark: 'data-import-items' }, canChangeItems(s.role) && { label: 'From the list', hint: 'Metals, thinset and more, ready to add', icon: <ListChecks className="h-4 w-4" />, onSelect: () => s.open({ t: 'catalog' }), mark: 'data-open-catalog' }]} />
+      </>}
       top={
         <Bubbles
           items={[

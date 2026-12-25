@@ -2,6 +2,7 @@
  * Each line carries the item and what we pay for it, so the Items page knows our prices by vendor. */
 import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
+import { PageMore } from '@/tileos/components/ui/pagemore'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { Mail, Plus, Send, Truck, Check, Trash2, FilePen, Hourglass, AlarmClock, PackageCheck, Layers, Package, HardHat, Building2, ArrowLeft, MapPin, CalendarCheck, Calculator, MoreHorizontal, XCircle } from 'lucide-react'
 import { useStore, meOf, addHist, NOW } from '@/tileos/store'
@@ -96,7 +97,7 @@ export function POsPage() {
     <Page
       title="Purchase orders"
       sub={tab === 'calc' ? `${fmtMoney(calcTotal)} to order` : undefined}
-      actions={<><Button icon={<Layers />} onClick={() => s.open({ t: 'supplierorder' })} data-supplier-order-open>Supplier order</Button><Button icon={<Plus />} onClick={() => s.open({ t: 'newtilepo' })} data-new-tile-po>Tile PO</Button><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newpo' })}>New PO</Button></>}
+      actions={<><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newpo' })} data-new-po>New PO</Button><PageMore label="More for purchase orders" items={[{ label: 'Tile PO', icon: <Plus className="h-4 w-4" />, onSelect: () => s.open({ t: 'newtilepo' }), mark: 'data-new-tile-po' }, { label: 'One order to a supplier', hint: 'Every job that needs something from them', icon: <Layers className="h-4 w-4" />, onSelect: () => s.open({ t: 'supplierorder' }), mark: 'data-supplier-order-open' }]} /></>}
       top={
         /* the same as Projects and Estimates: All open first, picked when the page opens */
         <Bubbles
