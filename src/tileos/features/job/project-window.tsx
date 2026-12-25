@@ -166,42 +166,9 @@ export function addressBeyond(name: string, address?: string): string {
   if (n && norm(a) === n) return ''
   return a
 }
-/** (Dec 10) a thing about the project, clear: its name small in gray, it under ("Tile store" / "Infinity Tiles") — a
- *  tap opens it. Not there yet: "Not picked yet", in gray (a tap picks it, for whoever can) */
-const FACT = 'group/fact flex min-w-0 flex-col text-left'
-const FACT_NAME = 'block text-[0.75rem] leading-4 text-muted'
-const FACT_VAL = 'mt-0.5 block min-w-0 break-words text-[0.875rem] font-medium leading-5 text-ink max-sm:text-[0.8125rem] max-sm:leading-[1.125rem]'
-const FACT_NONE = 'mt-0.5 block text-[0.875rem] leading-5 text-faint max-sm:text-[0.8125rem] max-sm:leading-[1.125rem]'
-function Fact({ name, value, none = 'Not picked yet', onClick, href, mark, title }: { name: string; value?: React.ReactNode; none?: string; onClick?: () => void; href?: string; mark: string; title?: string }) {
-  const tap = !!(onClick || href)
-  /* (Dec 24, Jacob: "if there's an address, make sure it's on one line") one line, whole words */
-  const inner = <><span className={FACT_NAME}>{name}</span>{value ? (typeof value === 'string' ? <FitLine text={value} className={cn(FACT_VAL, 'max-w-[18rem]', tap && 'transition-colors group-hover/fact:text-brand-700')} /> : <span className={cn(FACT_VAL, tap && 'transition-colors group-hover/fact:text-brand-700')}>{value}</span>) : <span className={cn(FACT_NONE, tap && 'transition-colors group-hover/fact:text-brand-700')}>{none}</span>}</>
-  const at = { [mark]: '', title }
-  if (href) return <a href={href} target="_blank" rel="noopener noreferrer" className={FACT} {...at}>{inner}</a>
-  if (onClick) return <button type="button" onClick={onClick} className={FACT} {...at}>{inner}</button>
-  return <div className={FACT} {...at}>{inner}</div>
-}
-
-/** (Dec 24) the job's tile store, picked right on its line: from the stores, or a new one typed in */
-function StorePick({ job, trigger }: { job: Job; trigger: React.ReactNode }) {
-  const s = useStore()
-  const active = s.suppliers.filter((x) => !s.inactive.includes('supplier:' + x.name))
-  const stores = Array.from(new Set([...active.filter((x) => sellsTile(x)), ...active.filter((x) => !sellsTile(x))].map((x) => x.name)))
-  const set = (name: string) => {
-    const n = name.trim()
-    if (!n) return
-    s.commit((st) => {
-      const x = st.jobs[job.id]
-      if (!x) return
-      x.tileStore = n
-      addHist(st, job.id, { who: meOf(st.role), kind: 'material', title: `Tile from ${n}` })
-    }, `Tile from ${n}`)
-  }
-  return (
-    <SearchSelect label="Tile store" value="" trigger={trigger} width={320} search options={stores.map((v) => ({ key: v, label: v }))} onChange={set}
-      searchPlaceholder="Type a store" onCreate={set} createLabel={(t) => `Use “${t}”`} addLabel="Add a new tile store" />
-  )
-}
+/** (Dec 24) the line under the project's name: each part a tap, on one line of its own (never cut, never two lines) */
+const META = 'inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md text-[0.9375rem] text-ink-2 transition-colors hover:text-brand-700 max-sm:text-[0.875rem]'
+const META_ICON = 'h-4 w-4 shrink-0 text-faint'
 
 /** the header, the same as an estimate's: the name, the client and the address, the installer; on the right the
  *  conversation, + Add and ···. Under it where it's up to, in words. No money up here — it's in Billing. */
@@ -209,7 +176,6 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
   const s = useStore()
   const role = s.role
   const status = headStatus(s, job)
-  const crew = installerOf(s, job) || (job.crew as PersonKey | undefined)
   const me = meOf(role)
   const msgs = s.messages[job.id] || []
   const unread = msgs.slice(s.seen?.[`${job.id}|${me}`]?.n || 0).filter((m) => m.who !== me).length
@@ -231,18 +197,10 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
   ) : null
   /* (Dec 9, 22:47) no address yet, a Google Maps pin: it says so, and opens it */
   const meta = [job.client, addressBeyond(job.name, job.address) || (!job.address && job.pin ? 'Google Maps pin' : '')]
-  const designer = designerOf(s.designers, job)
-  /* the job's own person (and the designer): a tap opens them, to change them or take them off */
-  const canPeople = !['client', 'crew'].includes(role)
   const statusChip = status.onClick
     ? <button onClick={status.onClick} className="min-w-0"><Status tone={status.tone} plain={status.tone !== 'bad'}>{status.label}</Status></button>
     : <Status tone={status.tone} plain={status.tone !== 'bad'} className="min-w-0">{status.label}</Status>
   const hold = !pricing && job.hold
-  /* (Dec 9, 23:39) the tile store and the designer, always said — not there yet: "Not picked yet" (a tap picks it) */
-  const store = tileStoreOf(s, job.id)
-  const storeInfo = store ? supplierNamed(s.suppliers, store) : undefined
-  const pick = canEdit ? () => s.open({ t: 'editproject', id: job.id }) : undefined
-  const contact = job.contacts?.[0]
   return (
     <div className={cn('relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3', mode === 'page' && 'lg:px-6 lg:pt-3')} data-stands-head>
       {mode === 'page' && <BackLink job={job} />}
@@ -266,33 +224,12 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
       </div>
       {pricing && <div className="mt-1.5 sm:hidden">{statusChip}</div>}
       {hold && <div className="mt-2 font-medium text-bad-600" data-on-hold>{statusChip}</div>}
-      {/* (Dec 10) who it's for, who to call, where, who installs it, where the tile comes from, the designer — each one
-          clear: its name small and gray, it under. A tap on one opens it. Nothing cut off: a long one wraps */}
-      <div className="mt-2.5 grid min-w-0 grid-cols-3 gap-x-3 gap-y-2 sm:flex sm:flex-wrap sm:gap-x-9 sm:gap-y-2.5" data-project-meta>
-        <Fact name="Client" value={meta[0]} onClick={() => s.open({ t: 'customer', id: job.clientId })} mark="data-project-client" title="The client" />
-        {/* this job's own person to call (the homeowner on a "Private customer" job) — a tap calls them on a phone */}
-        {contact && (
-          <div className={FACT} data-job-contact>
-            <span className={FACT_NAME}>{contact.role?.trim() || 'Contact'}</span>
-            <span className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2">
-              {canPeople
-                ? <button type="button" onClick={() => s.open({ t: 'jobcontact', jobId: job.id, index: 0 })} className="min-w-0 break-words text-left text-[0.875rem] font-medium leading-5 text-ink hover:text-brand-700 max-sm:text-[0.8125rem]" title="Change or take off" data-job-contact-open>{contact.name}</button>
-                : <span className="min-w-0 break-words text-[0.875rem] font-medium leading-5 text-ink max-sm:text-[0.8125rem]">{contact.name}</span>}
-              {contact.phone && contact.phone.replace(/\D/g, '') !== contact.name.replace(/\D/g, '') && <a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`} className="shrink-0 text-[0.8125rem] tnum text-brand-700 hover:underline">{contact.phone}</a>}
-            </span>
-          </div>
-        )}
-        {/* (Dec 8) tap it: Google Maps, there */}
-        {meta[1] && <Fact name="Address" value={meta[1]} href={job.address ? mapsTo(job.address) : job.pin ? directionsTo(job) : mapsTo(meta[1])} mark="data-project-map" title="Open in Google Maps" />}
-        {!pricing && (crew || !['closeout', 'complete'].includes(job.stage)) && <Fact name="Installer" value={crew ? PEOPLE[crew].short : undefined} onClick={crew || canPeople ? () => s.open({ t: 'installerwin', jobId: job.id }) : undefined} mark="data-project-installer" title="The installer" />}
-        {/* (Dec 24, Jacob: "if I'm by the job and I'm trying to add a new designer, I shouldn't have to go to contacts and
-            add and come back") not picked yet: picked right here — from the list, or a new one typed in */}
-        {!pricing && (store || !canEdit
-          ? <Fact name="Tile store" value={store || undefined} onClick={store ? (storeInfo ? () => s.open({ t: 'supplier', id: storeInfo.name }) : canEdit ? () => s.open({ t: 'supplierform', name: store }) : undefined) : pick} mark="data-project-store" title="Where the tile comes from" />
-          : <StorePick job={job} trigger={<button type="button" className={FACT} data-project-store title="Where the tile comes from"><span className={FACT_NAME}>Tile store</span><span className={cn(FACT_NONE, 'transition-colors group-hover/fact:text-brand-700')}>Not picked yet</span></button>} />)}
-        {(designer || !pricing) && (designer || !canEdit
-          ? <Fact name="Designer" value={designer?.name} none={job.designerId === NO_DESIGNER ? 'None' : 'Not picked yet'} onClick={designer ? () => s.open({ t: 'designer', id: designer.id }) : pick} mark="data-project-designer" title="The designer" />
-          : <DesignerPick job={job} trigger={<button type="button" className={FACT} data-project-designer title="The designer"><span className={FACT_NAME}>Designer</span><span className={cn(FACT_NONE, 'transition-colors group-hover/fact:text-brand-700')}>{job.designerId === NO_DESIGNER ? 'None' : 'Not picked yet'}</span></button>} />)}
+      {/* (Dec 24, Jacob: "the top part, too many words") under the name, one line: who it's for and where (a tap: the
+          client; Google Maps). Who installs it, the tile store, the designer, who to call: People — the installer is
+          on the line with where it's up to */}
+      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0.5" data-project-meta>
+        <button type="button" onClick={() => s.open({ t: 'customer', id: job.clientId })} className={META} title="The client" data-project-client><UserRound className={META_ICON} /><FitLine text={job.client} className="min-w-0" /></button>
+        {meta[1] && <a href={job.address ? mapsTo(job.address) : job.pin ? directionsTo(job) : mapsTo(meta[1])} target="_blank" rel="noopener noreferrer" className={META} title="Open in Google Maps" data-project-map><MapPin className={META_ICON} /><FitLine text={meta[1]} className="min-w-0" /></a>}
       </div>
       {/* where it is, like a parcel's tracking — six stages, each one a tap: what's in it */}
       {!pricing && <StageLine job={job} onTab={onTab} />}

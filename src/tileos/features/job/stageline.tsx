@@ -5,7 +5,7 @@
 import * as React from 'react'
 import { useStore, type Store } from '@/tileos/store'
 import { Pop } from '@/tileos/components/ui/overlay'
-import { Button } from '@/tileos/components/ui/core'
+import { Button, Avatar } from '@/tileos/components/ui/core'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, type Job, type PersonKey } from '@/tileos/data/model'
 import { md, dayShort, daysBetween, TODAY } from '@/tileos/lib/today'
@@ -104,9 +104,18 @@ export function StageLine({ job, onTab }: { job: Job; /** a tab of the project (
   /* the phone's line: the one going on — and, getting ready, the day it starts (its problems last) */
   const start = own(line.find((x) => x.key === 'install')!)
   const curBits = !cur ? [] : cur.key === 'ready' ? [...own(cur), ...start] : cur.key === 'crew' ? [...own(cur), ...start, ...prob] : bits(cur)
+  /* who installs it: their circle and name (a tap: the installer); none yet, while it's still to be done: a tap picks one */
+  const crew = (installerOf(s, job) || job.crew) as PersonKey | undefined
+  const canPeople = !['client', 'crew'].includes(s.role)
+  const closed = ['closeout', 'complete'].includes(job.stage)
+  const crewChip = crew && PEOPLE[crew]
+    ? <button type="button" onClick={() => s.open({ t: 'installerwin', jobId: job.id })} title="The installer" className="-my-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-[0.875rem] font-medium text-ink-2 transition-colors hover:bg-wash-2 max-sm:p-0.5" data-project-installer aria-label={`The installer · ${PEOPLE[crew].short}`}><Avatar who={crew} size={22} /><span className="max-sm:hidden">{PEOPLE[crew].short}</span></button>
+    : !closed && canPeople
+      ? <button type="button" onClick={() => s.open({ t: 'installerwin', jobId: job.id })} title="Pick the installer" className="-my-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-[0.875rem] text-muted transition-colors hover:bg-wash-2 hover:text-brand-700 max-sm:p-0.5" data-project-installer="none" aria-label="Pick the installer"><span className="inline-flex h-[1.375rem] w-[1.375rem] rounded-full border border-dashed border-[#bdb6aa]" aria-hidden /><span className="max-sm:hidden">No installer</span></button>
+      : null
   return (
-    <div className="mt-2.5" data-project-line>
-      <ol className="-mx-2 grid grid-cols-6 gap-1 max-sm:mx-0 max-sm:gap-1.5" aria-label="Where the project is">
+    <div className="mt-3" data-project-line>
+      <ol className="grid grid-cols-6 gap-1.5" aria-label="Where the project is">
         {line.map((x, i) => {
           const on = i === at
           const b = bits(x)
@@ -114,15 +123,12 @@ export function StageLine({ job, onTab }: { job: Job; /** a tab of the project (
             <li key={x.key} className="min-w-0" data-stage-key={x.key} data-state={x.state} aria-current={on ? 'step' : undefined}>
               <Pop open={open === x.key} onOpenChange={(v) => setOpen(v ? x.key : null)} sheet width={x.key === 'ready' ? 360 : 340} align={i > 3 ? 'end' : 'start'}
                 trigger={
-                  <button type="button" aria-label={`${x.label}${b.length ? ` · ${b.map((y) => y.t).join(' · ')}` : ''}`} data-stage-open={x.key}
-                    className={cn('group/stage block w-full min-w-0 rounded-[0.625rem] px-2 pb-1 pt-1.5 text-left outline-none transition-colors hover:bg-wash focus-visible:ring-2 focus-visible:ring-brand-200 max-sm:px-0 max-sm:py-2.5 max-sm:hover:bg-transparent', open === x.key && 'bg-wash max-sm:bg-transparent')}>
-                    <span className="block h-1.5 overflow-hidden rounded-full bg-wash-2">
+                  <button type="button" aria-label={`${x.label}${b.length ? ` · ${b.map((y) => y.t).join(' · ')}` : ''}`} title={`${x.label}${b.length ? ` · ${b.map((y) => y.t).join(' · ')}` : ''}`} data-stage-open={x.key}
+                    className="group/stage block w-full min-w-0 rounded-full py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-200 max-sm:py-2.5">
+                    <span className={cn('block h-1.5 overflow-hidden rounded-full bg-wash-2 transition-colors group-hover/stage:bg-wash-3', open === x.key && 'bg-wash-3')}>
                       {/* green when it's done, blue as far as it's got — a problem is said in red under it, not by the bar */}
                       <span className={cn('block h-full rounded-full transition-[width] duration-500', x.state === 'done' ? DONE_BAR : 'bg-brand-500')} style={{ width: `${Math.max(fillOf(x, tracks), on ? 8 : 0)}%` }} />
                     </span>
-                    {/* its name, and what it's at under it — said whole (a long one goes on to a second line, never "…") */}
-                    <span className={cn('mt-1.5 block text-[0.8125rem] leading-4 max-sm:hidden', on ? 'font-semibold text-ink' : x.state === 'done' ? 'font-medium text-ink-2' : 'font-medium text-faint')} data-stage-word={on ? '' : undefined}>{x.label}</span>
-                    <span className={cn('mt-1 block min-h-4 text-[0.75rem] leading-4 tnum max-sm:hidden', on ? 'text-ink-2' : x.state === 'later' && x.key !== 'install' ? 'text-faint' : 'text-muted')} data-stage-sub>{b.length ? <Bits bits={b} /> : null}</span>
                   </button>
                 }>
                 <StageCard job={job} x={x} tracks={tracks} problems={problems} current={on} close={() => setOpen(null)} onTab={onTab} />
@@ -131,11 +137,16 @@ export function StageLine({ job, onTab }: { job: Job; /** a tab of the project (
           )
         })}
       </ol>
-      {/* a phone: the one going on, in words — a tap opens it too */}
-      {cur && (
-        <button type="button" onClick={() => setOpen(cur.key)} className="mt-0.5 block w-full text-left text-[0.8125rem] leading-snug text-muted sm:hidden" data-stage-phone>
-          <b className="font-semibold text-ink">{cur.label}</b>{curBits.length ? '\u00a0· ' : ''}<Bits bits={curBits} />
-        </button>
+      {/* (Dec 24) the one going on, in words — a tap opens it too; who installs it at the end of the line */}
+      {(cur || crewChip) && (
+        <div className="flex min-w-0 items-center gap-3">
+          {cur ? (
+            <button type="button" onClick={() => setOpen(cur.key)} className="min-w-0 flex-1 text-left text-[0.875rem] leading-snug text-muted max-sm:text-[0.8125rem]" data-stage-phone data-stage-now>
+              <b className="font-semibold text-ink">{cur.label}</b>{curBits.length ? '\u00a0· ' : ''}<Bits bits={curBits} />
+            </button>
+          ) : <span className="flex-1" />}
+          {crewChip}
+        </div>
       )}
     </div>
   )

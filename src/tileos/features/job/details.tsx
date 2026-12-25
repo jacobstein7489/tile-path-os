@@ -37,10 +37,10 @@ import { useSmall } from '@/tileos/lib/phone'
 import { Button } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
-import { designerOf, NO_DESIGNER } from '@/tileos/data/directory'
+import { designerOf, NO_DESIGNER, sellsTile } from '@/tileos/data/directory'
 import { setJobDesigner, addDesignerNamed, removeJobContact, removeClientContact, onlyClientsOwn } from '../jobcontacts'
 import { edgeWords, parseMetal, finishOf, profileOf, edgeKind, EPOXY_EDGE } from '@/tileos/data/catalog'
-import { laidWords, splitLayout } from '../tiles'
+import { laidWords, splitLayout, tileStoreOf } from '../tiles'
 import { RoomFacts } from '../roomfinish'
 import { roomQuestions, surfaceLeft, askedOf } from '../scopeqs'
 import { AskedLines } from './scopequestions'
@@ -674,6 +674,27 @@ function Contact({ initials, who, name, role, r, sub, onName, onMessage, tone, n
 }
 const MORE_BTN = 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-faint transition hover:bg-wash hover:text-ink'
 /** the designer on this job, picked right on its line: from Designers, none, or a new one typed in */
+/** (Dec 24) the job's tile store, picked right on its line: from the stores, or a new one typed in */
+export function StorePick({ job, trigger }: { job: Job; trigger: React.ReactNode }) {
+  const s = useStore()
+  const active = s.suppliers.filter((x) => !s.inactive.includes('supplier:' + x.name))
+  const stores = Array.from(new Set([...active.filter((x) => sellsTile(x)), ...active.filter((x) => !sellsTile(x))].map((x) => x.name)))
+  const set = (name: string) => {
+    const n = name.trim()
+    if (!n) return
+    s.commit((st) => {
+      const x = st.jobs[job.id]
+      if (!x) return
+      x.tileStore = n
+      addHist(st, job.id, { who: meOf(st.role), kind: 'material', title: `Tile from ${n}` })
+    }, `Tile from ${n}`)
+  }
+  return (
+    <SearchSelect label="Tile store" value="" trigger={trigger} width={320} search options={stores.map((v) => ({ key: v, label: v }))} onChange={set}
+      searchPlaceholder="Type a store" onCreate={set} createLabel={(t) => `Use “${t}”`} addLabel="Add a new tile store" />
+  )
+}
+
 export function DesignerPick({ job, trigger }: { job: Job; trigger: React.ReactNode }) {
   const s = useStore()
   const cur = designerOf(s.designers, job)
@@ -715,7 +736,9 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
   const finish = job.dates?.finish || (b ? labelFromIso(b.end) : undefined)
   const next = s.events.filter((e) => e.jobId === job.id && e.date >= TODAY).sort((a, b2) => (a.date + a.start).localeCompare(b2.date + b2.start))[0]
   /* the stores on the job: who sends the tile, who our materials come from */
-  const storeNames = Array.from(new Set([...Object.values(s.tiles[job.id] || {}).map((t) => t.supplier).filter(Boolean) as string[], ...s.pos.filter((p) => p.jobId === job.id).map((p) => p.supplier)]))
+  /* (Dec 24) the job's tile store first — it was on top of the project; picked right here when there's none yet */
+  const picked = tileStoreOf(s, job.id)
+  const storeNames = Array.from(new Set([...(picked ? [picked] : []), ...Object.values(s.tiles[job.id] || {}).map((t) => t.supplier).filter(Boolean) as string[], ...s.pos.filter((p) => p.jobId === job.id).map((p) => p.supplier)]))
   /* (Dec 9, 23:13) "Infinity Tiles" on the tile and "Infinity" on Suppliers: the same store */
   const stores = storeNames.map((n) => ({ name: n, info: supplierNamed(s.suppliers, n) }))
   /* ours: whoever has something open on this job — what it is, so you know why you'd call */
@@ -786,7 +809,16 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
               <span className="flex justify-end md:hidden"><button onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={LINK}>Pick</button></span>
             </div>
           )}
-        {stores.map((x) => <Contact key={x.name} initials={initialsOf(x.name)} tone="bg-[#f6ecdc] text-[#7a4a0c]" name={x.name} role="Supplier" r={x.info || {}} sub={x.info?.supplies} />)}
+        {!picked && canContacts && (
+          <div data-person="Tile store" data-job-store="none" data-subrow className={PERSON_ROW}>
+            <span className="flex min-w-0 flex-1 items-center gap-3"><span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-dashed border-[#d1cbc0] text-faint"><Package className="h-3.5 w-3.5" /></span><span className="truncate text-[0.9375rem] text-muted">No tile store<span className="md:hidden"> yet</span></span></span>
+            <span className="text-[0.875rem] text-muted max-md:hidden">Tile store</span>
+            <span className="max-md:hidden"><StorePick job={job} trigger={<button className={cn(LINK, '-ml-1.5 text-[0.875rem]')} data-store-pick>Pick the tile store</button>} /></span>
+            <span className="flex justify-end md:hidden"><StorePick job={job} trigger={<button className={LINK} data-store-pick>Pick</button>} /></span>
+          </div>
+        )}
+        {stores.map((x) => <Contact key={x.name} mark={x.name === picked ? 'data-job-store' : undefined} initials={initialsOf(x.name)} tone="bg-[#f6ecdc] text-[#7a4a0c]" name={x.name} role={x.name === picked ? 'Tile store' : 'Supplier'} r={x.info || {}} sub={x.info?.supplies}
+          menu={x.name === picked && canContacts ? <StorePick job={job} trigger={<button aria-label="Change the tile store" title="Change the tile store" className={MORE_BTN} data-store-change><Pencil className="h-4 w-4" /></button>} /> : undefined} />)}
         {ours.map((p) => {
           const mine = steps.filter((v) => v.owner === p)
           const theirs = tasks.filter((t) => t.owner === p)

@@ -772,8 +772,9 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
               /* the picked one: its soft color, a line of its color along its bottom */
               style={b.on && soft ? { background: c.tint, boxShadow: `inset 0 -2px 0 ${c.solid}` } : undefined}
             >
-              {/* its icon small in the corner — the same on every page, however many there are */}
-              <span className="flex shrink-0 items-center justify-center max-sm:hidden sm:absolute sm:right-2 sm:top-2 sm:h-5 sm:w-5 sm:rounded-[0.3125rem] sm:[&_svg]:h-3 sm:[&_svg]:w-3" style={b.on ? (soft ? { background: '#fff', color: c.solid } : { background: 'rgba(255,255,255,.16)', color: '#fff' }) : { background: c.tint, color: c.solid }}>
+              {/* its icon small in the corner — the same on every page, however many there are. (Dec 24, Jacob: "too many
+                  colors") a quiet gray mark, no colored square; the picked one's in its color */}
+              <span className="flex shrink-0 items-center justify-center max-sm:hidden sm:absolute sm:right-2.5 sm:top-2.5 sm:h-4 sm:w-4 sm:[&_svg]:h-[0.875rem] sm:[&_svg]:w-[0.875rem]" style={b.on ? (soft ? { color: c.solid } : { color: '#fff' }) : { color: '#b5afa4' }} data-bubble-icon>
                 {b.icon}
               </span>
               {/* a phone: a small dot of its color in the corner — a little color, and the name keeps its whole width */}
