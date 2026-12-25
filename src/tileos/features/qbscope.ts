@@ -31,6 +31,8 @@ export async function qbEstimatesAll(force = false): Promise<{ ok: true; list: Q
   }
 }
 
+/** the list as last read, while it's fresh (a page opens straight on it) */
+export const qbEstimatesCached = (): QbEst[] | null => (cache && Date.now() - cache.at < 10 * 60e3 ? cache.list : null)
 /** (Dec 25) an estimate just went into QuickBooks: the list is read again (Estimates shows QuickBooks' copy) */
 export const QB_EST_CHANGED = 'tileos:qb-estimates'
 export function qbEstimatesChanged() {

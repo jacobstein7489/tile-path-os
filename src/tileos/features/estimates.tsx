@@ -13,22 +13,23 @@ import { useWinRate } from './winrate'
 import { Button, Avatar, TextInput, Chip, Field, Segmented, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
 import { RevisionsPanel, diffRevs, type LineDiff } from './revisions'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, Tip, DatePresets } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ClearFilters, Group, Row, Col, Meta, IconTile, EmptyState, Status, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, type CircleState, type BubbleColor } from '@/tileos/components/ui/page'
+import { Page, Filter, ClearFilters, Group, Row, Col, Meta, IconTile, EmptyState, Status, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, BC, type CircleState, type BubbleColor } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
-import { PEOPLE, fmtMoney, PRICING_STAGES, roleDef, type PersonKey, type Tone } from '@/tileos/data/model'
+import { PEOPLE, fmtMoney, PRICING_STAGES, roleDef, type Job, type PersonKey, type Tone } from '@/tileos/data/model'
 import { CUSTOMERS, tileOf, tileLine } from '@/tileos/data/jobs'
 import { EST_STATUS, EST_STEP, STEP_ORDER, curRev, revTotal, estAmount, teamOf, bucketOf, turnOf, holderOf, insideOf, openNotes, type Estimate, type EstLine, type EstBucket, type EstNote, type EstTeam } from '@/tileos/data/estimates'
 import { FLOORS, sortAreas, guessSurfaces, isOutside } from '@/tileos/data/areas'
-import { qbLive } from './qbsync'
-import { useQbEstimates, qbCat, qbName, qbListed, type QbCat } from './qbestlist'
-import type { QbEst } from './qbscope'
+import { qbLive, qbWords } from './qbsync'
+import { useQbEstimates, qbCat, qbDay, type QbList } from './qbestlist'
+import { useSales, loadSales, readSales, bidsOf, WAIT_DAYS, type Sales, type Bid } from './reportsales'
+import { matchScore, type QbEst } from './qbscope'
 import { printNode } from '@/tileos/lib/print'
 import { EstimatePaper, paperGroups, paperText } from './estpaper'
 import { DocPanel, PanelBar } from './docview'
 import { TeamSlots, SurfaceAdd } from './estnew'
 import { ITEM_TYPE_LABEL } from '@/tileos/data/items'
 import { estEditLines, newLine, estSend, estRevise, estLost, estFollowUp } from './flows2'
-import { TODAY, md, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
+import { TODAY, md, isoFromLabel, labelFromIso, addDays } from '@/tileos/lib/today'
 import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '@/tileos/components/ui/sort'
 import { peopleOn, turnOn, namesOf, stepLabel, estSteps, stepAfter, setEstimatePeople } from './estpeople'
 import { setEstimateDue, estStartTakeoff, estHandOff, estSendBack, estAddNote, estToggleNote, estRemoveNote, aiDraftFor, applyAiDraft, plansUploaded, docUploaded, estAddArea, estAddSurface, estSetArea, estRemoveArea, setEstTeam, companyAreas, companySurfaces, addCompanyArea, surfaceOf, EST_PEOPLE, sameJobCandidates, moveEstimateTo, TEAM_KEYS, TEAM_LABEL } from './estflow'
@@ -103,7 +104,207 @@ const EST_COLOR: Record<string, BubbleColor> = { request: 'violet', estimating: 
 const EST_SORT: SortCol[] = [{ k: 'name', label: 'Estimate' }, { k: 'who', label: 'Who' }, { k: 'date', label: 'Date', kind: 'date' }, { k: 'amount', label: 'Amount', kind: 'num' }]
 
 type EstView = 'open' | EstCat
+/* (Dec 25, 13:28, Jacob: "where are the estimates?… duplicate of everything… it should come in nicely, like in
+   QuickBooks") QuickBooks connected: QuickBooks' own list. Not connected: Tile OS's own, as before */
 export function EstimatesPage() {
+  const qb = useQbEstimates()
+  return qb.state === 'ok' || qb.state === 'loading' ? <QbEstimatesPage qb={qb} /> : <OwnEstimatesPage qb={qb} />
+}
+
+/* ================= QuickBooks connected: Estimates is QuickBooks' list =================
+ * Every estimate once, the way QuickBooks lists them — the last twelve months (where QuickBooks' own list starts), the
+ * newest first: Job · Customer · No. · Date · Status · Amount, its status in QuickBooks' own words (Pending, Accepted,
+ * Closed, Rejected). Tile OS's own only while QuickBooks has nothing for it: a request still being priced (on top, with
+ * whose turn it is), or one on its way to QuickBooks — or QuickBooks didn't take it (in red). One brought in from Asana
+ * is never listed beside QuickBooks' for the same job. One list, no sections: the boxes on top filter, and each line
+ * starts with its box's little icon (the same as Projects). */
+type QLine = {
+  key: string
+  cat: EstCat
+  name: string
+  of: string
+  no: string
+  /** its day, to put it in order (a request: the day it's due) */
+  day: string
+  dayText: string
+  late?: boolean
+  amount: number
+  status: string
+  bad?: boolean
+  who?: PersonKey[]
+  /** a request still being priced: on top */
+  top?: boolean
+  /** its newest estimate's number, for the same day: the higher first */
+  rank?: number
+  /** a job in QuickBooks: its estimates, the newest first */
+  bid?: Bid
+  ours?: Estimate
+}
+type QView = 'all' | EstCat
+/** Job · Customer (the builder it's under) · No. · Date · Status · Amount — (Dec 25, 14:11, Jacob: "everything needs to
+ *  be straight. There's no in and out") each in its own straight column; a screen under 1280 wide, without the customer (the job keeps one line) */
+const QL_GRID = 'md:grid md:grid-cols-[minmax(0,1fr)_7rem_7rem_10.5rem_7.5rem] md:items-center md:gap-x-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_7rem_7rem_10.5rem_7.5rem]'
+const QL_SORT: SortCol[] = [{ k: 'name', label: 'Job' }, { k: 'of', label: 'Customer' }, { k: 'no', label: 'No.' }, { k: 'day', label: 'Date', kind: 'date' }, { k: 'status', label: 'Status' }, { k: 'amount', label: 'Amount', kind: 'num' }]
+const PRICING_C: EstCat[] = ['request', 'estimating', 'revision']
+
+function QbEstimatesPage({ qb }: { qb: QbList }) {
+  const s = useStore()
+  const winRate = useWinRate()
+  const winRateLabel = winRate != null ? `Win rate · ${winRate}%` : 'Win rate'
+  const q0 = s.route.q?.status as string | undefined
+  const [view, setView] = React.useState<QView>(q0 && q0 in CAT ? (q0 as EstCat) : 'all')
+  const [client, setClient] = React.useState('all')
+  const [q, setQ] = React.useState('')
+  const sorter = useSort('estimates-qb')
+  const me = meOf(s.role)
+  /* QuickBooks' estimates with their customers (the builder a job is under) and its invoices (a job invoiced after its
+     estimate was won) — the same read as Reports' win rate; until that's in, the estimates alone */
+  const { sales } = useSales()
+  React.useEffect(() => { void loadSales().then(() => { const sa = useSales.getState().sales; if (!sa || Date.now() - sa.at > 10 * 60e3) void readSales() }) }, [])
+  const lines = React.useMemo(() => {
+    const pool: QbEst[] = qb.list.length ? qb.list : (sales?.estimates || []).map((x) => ({ ...x, lines: [] }))
+    const qbIds = new Set(pool.map((x) => x.id))
+    const forJob = new Map<string, QbEst[]>()
+    const qbFor = (j: Job) => { let m = forJob.get(j.id); if (!m) { m = pool.filter((x) => matchScore(j, x) >= 10); forJob.set(j.id, m) } return m }
+    /* the day its current version started (a request, a revision) — not known for one brought in from Asana */
+    const begun = (e: Estimate) => (e.log.some((x) => /^Brought in/i.test(x.text)) ? '' : isoFromLabel(curRev(e)?.date) || '')
+    /* QuickBooks already has it: an estimate for its job, made on or after the day it started */
+    const covered = (e: Estimate) => { const j = s.jobs[e.jobId]; const m = j ? qbFor(j) : []; if (!m.length) return false; const b = begun(e); return !b || m.some((x) => x.date >= b) }
+    const sentDay = (e: Estimate) => isoFromLabel([...e.revs].reverse().find((r) => r.sentOn)?.sentOn) || ''
+    const ours = s.estimates.filter((e) => s.jobs[e.jobId]).filter((e) => {
+      const c = catOf(e)
+      if (PRICING_C.includes(c)) return !covered(e)
+      /* out: only while QuickBooks doesn't have it — put in since it was last read, sent today on its way, or refused */
+      if (e.qb?.id) return !qbIds.has(e.qb.id)
+      if (e.qb?.error) return true
+      return sentDay(e) === TODAY && !covered(e)
+    })
+    const out: QLine[] = ours.map((e) => {
+      const j = s.jobs[e.jobId]
+      const c = catOf(e)
+      const pricing = PRICING_C.includes(c)
+      const bad = !pricing && !!e.qb?.error && !e.qb?.id
+      const due = e.due ? isoFromLabel(e.due.replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+/i, '')) || '' : ''
+      const sd = sentDay(e)
+      return {
+        key: 't' + e.id, cat: c, name: j.name, of: CUSTOMERS[j.clientId]?.name || j.client, no: '',
+        day: pricing ? due : sd, dayText: pricing ? (e.due ? `Due ${e.due}` : '') : qbDay(sd), late: pricing && !!due && due <= TODAY,
+        amount: insideOf(e) ? revTotal(curRev(e)) : estAmount(e),
+        status: bad ? 'Not in QuickBooks' : pricing ? CAT[c].label : c === 'sent' ? 'Pending' : CAT[c].label,
+        bad, who: pricing ? turnOn(s, e) : undefined, top: pricing, ours: e,
+      }
+    })
+    /* (Dec 25, 13:42, Jacob's screen: "1001 1st Avenue" three times, "100 Airport road" twice) one line per job — its
+       estimates in QuickBooks (revisions, options) are one bid, the same as the win rate: won (approved in QuickBooks,
+       or the job invoiced after it), lost (turned down), or waiting — no answer for six months: not chased */
+    const src: Sales = sales || { since: '', invoices: [], payments: [], estimates: pool, customers: [], at: 0 }
+    const yearAgo = addDays(TODAY, -365)
+    const waitFrom = addDays(TODAY, -WAIT_DAYS)
+    bidsOf(s, src, { qbOnly: true }).forEach((b) => {
+      if (b.last < yearAgo || !b.docs.length) return
+      const stale = b.standing === 'open' && b.last < waitFrom
+      const cat: EstCat = b.standing === 'won' ? 'approved' : b.standing === 'lost' || stale ? 'lost' : 'sent'
+      const newest = b.docs[0]
+      out.push({
+        key: 'q' + b.key.replace(/^q/, ''), cat, name: b.job, of: b.builder !== b.job ? b.builder : '',
+        no: b.docs.length > 1 ? `${b.docs.length} estimates` : newest.doc ? `#${newest.doc}` : '',
+        day: b.last, dayText: qbDay(b.last), amount: b.amount, rank: Number(newest.doc) || 0,
+        status: b.standing === 'won' ? 'Approved' : b.standing === 'lost' ? 'Lost' : stale ? 'No answer' : 'Pending', bid: b,
+      })
+    })
+    /* the requests still being priced on top (the soonest due first), then the newest first */
+    return out.sort((a, b) => (a.top === b.top ? 0 : a.top ? -1 : 1) || (a.top ? (a.day || '9999').localeCompare(b.day || '9999') : b.day.localeCompare(a.day) || (b.rank || 0) - (a.rank || 0) || a.name.localeCompare(b.name)))
+  }, [qb.list, sales, s.estimates, s.jobs, s.pricing, s.team, s.rules])
+  const n = (c: EstCat) => lines.filter((l) => l.cat === c).length
+  const pick = (v: QView) => () => setView(view === v ? 'all' : v)
+  const customers = Array.from(new Set(lines.map((l) => l.of).filter(Boolean))).sort((a, b) => a.localeCompare(b)).map((x) => ({ key: x, label: x }))
+  const shown = sortRows(
+    lines.filter((l) => (view === 'all' || l.cat === view) && (client === 'all' || l.of === client) && (!q || `${l.name} ${l.of} ${l.no} ${(l.bid?.docs || []).map((d) => `#${d.doc || ''}`).join(' ')}`.toLowerCase().includes(q.toLowerCase()))),
+    sorter.sort,
+    { name: (l) => l.name, of: (l) => l.of, no: (l) => Number(l.no.replace(/\D/g, '')) || undefined, day: (l) => l.day || undefined, status: (l) => l.status, amount: (l) => l.amount || undefined },
+  )
+  /* a job: its approved estimate first when it was won, else the newest — the others one pick away in the window */
+  const open = (l: QLine) => {
+    if (l.bid) { const b = l.bid; const first = (b.standing === 'won' && b.docs.find((d) => qbCat(d) === 'approved')) || b.docs[0]; s.open({ t: 'qbest', id: first.id, ids: b.docs.map((d) => d.id) }) }
+    else if (l.ours) s.open({ t: 'estimate', id: l.ours.id })
+  }
+  return (
+    <Page
+      title="Estimates"
+      actions={<>
+        <Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newreq', est: true })} data-new-estimate>New estimate</Button>
+        <PageMore label="More for estimates" items={[roleDef(s.role).nav.includes('money') && { label: winRateLabel, hint: 'Quoted and won, by builder', icon: <Percent className="h-4 w-4" />, onSelect: () => s.open({ t: 'winrate' }), mark: 'data-win-rate-open' }, { label: 'Read QuickBooks again', hint: 'It reads by itself every few minutes', icon: <RefreshCw className="h-4 w-4" />, onSelect: qb.refresh, mark: 'data-qb-est-refresh' }]} />
+      </>}
+      top={
+        <Bubbles
+          arrows
+          row
+          soft
+          items={[
+            { key: 'all', label: 'All', count: lines.length, icon: <Layers />, color: 'indigo', on: view === 'all', onClick: () => setView('all') },
+            { key: 'request', label: CAT.request.label, count: n('request'), icon: CAT.request.icon, color: EST_COLOR.request, on: view === 'request', onClick: pick('request'), gapBefore: true },
+            { key: 'estimating', label: CAT.estimating.label, count: n('estimating'), icon: CAT.estimating.icon, color: EST_COLOR.estimating, on: view === 'estimating', onClick: pick('estimating') },
+            { key: 'sent', label: CAT.sent.label, count: n('sent'), icon: CAT.sent.icon, color: EST_COLOR.sent, on: view === 'sent', onClick: pick('sent') },
+            { key: 'revision', label: CAT.revision.label, count: n('revision'), icon: CAT.revision.icon, color: EST_COLOR.revision, on: view === 'revision', onClick: pick('revision') },
+            { key: 'approved', label: CAT.approved.label, count: n('approved'), icon: CAT.approved.icon, color: EST_COLOR.approved, on: view === 'approved', onClick: pick('approved'), gapBefore: true },
+            { key: 'lost', label: CAT.lost.label, count: n('lost'), icon: CAT.lost.icon, color: EST_COLOR.lost, on: view === 'lost', onClick: pick('lost'), plainBefore: true },
+          ]}
+        />
+      }
+      toolbar={
+        <>
+          <Filter icon={<Building2 />} label="Customer" value={client} options={customers} onChange={setClient} width={300} />
+          <ClearFilters show={client !== 'all' || !!q} onClear={() => { setClient('all'); setQ('') }} />
+        </>
+      }
+      find={{ value: q, onChange: setQ, placeholder: 'Search estimates' }}
+      sort={<SortMenu sort={sorter.sort} set={sorter.set} cols={QL_SORT} />}
+    >
+      <div data-qb-list>
+        {shown.length > 0 && (
+          <div className={cn(HEAD_ROW, 'px-5', QL_GRID, STICKY_HEAD, 'max-md:hidden')} data-list-head>
+            <span><SortHead k="name" sort={sorter.sort} onSort={sorter.toggle}>Job</SortHead></span>
+            <span className="max-xl:hidden"><SortHead k="of" sort={sorter.sort} onSort={sorter.toggle}>Customer</SortHead></span>
+            <span><SortHead k="no" sort={sorter.sort} onSort={sorter.toggle} kind="num">No.</SortHead></span>
+            <span><SortHead k="day" sort={sorter.sort} onSort={sorter.toggle} kind="date">Date</SortHead></span>
+            <span><SortHead k="status" sort={sorter.sort} onSort={sorter.toggle}>Status</SortHead></span>
+            <span className="text-right"><SortHead k="amount" sort={sorter.sort} onSort={sorter.toggle} right kind="num">Amount</SortHead></span>
+          </div>
+        )}
+        {qb.state === 'loading' && !qb.list.length && <div className="border-b border-line-2 px-5 py-3 text-[0.875rem] text-muted max-md:px-4" data-qb-reading>Reading QuickBooks</div>}
+        {shown.map((l) => <QLineRow key={l.key} l={l} me={me} onOpen={() => open(l)} />)}
+        {!shown.length && qb.state === 'ok' && (lines.length
+          ? <EmptyState title="No estimates here" sub="Try another filter." />
+          : <EmptyState icon={<FileText />} title="No estimates in QuickBooks yet" sub="Estimates from the last 12 months show here by themselves." />)}
+      </div>
+    </Page>
+  )
+}
+
+/** one estimate: its box's little icon, the job, whose, its number, its day, where it stands, what it comes to. A
+ *  phone: the job and the amount, then whose · its number · its day, and where it stands */
+function QLineRow({ l, me, onOpen }: { l: QLine; me: PersonKey; onOpen: () => void }) {
+  const mark = <span className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center [&_svg]:h-4 [&_svg]:w-4" style={{ color: BC[EST_COLOR[l.cat]].solid }} title={CAT[l.cat].label} aria-label={CAT[l.cat].label} data-row-mark={l.cat}>{CAT[l.cat].icon}</span>
+  const who = l.who?.length ? <span className="flex shrink-0 -space-x-1.5">{l.who.slice(0, 2).map((p) => <Avatar key={p} who={p} size={20} ring={(l.who?.length || 0) > 1} />)}</span> : null
+  const money = l.amount ? fmtMoney(l.amount) : ''
+  const status = <span className={cn('min-w-0 whitespace-nowrap', l.bad ? 'font-medium text-bad-600' : 'text-ink-2')} data-ql-status>{l.status}</span>
+  return (
+    <button type="button" onClick={onOpen} className={cn(ROW_H, 'block w-full cursor-pointer border-t border-line-2 px-5 py-2 text-left transition-colors row-hover first:border-t-0 focus-visible:outline-none max-md:px-4 max-md:py-3', QL_GRID)} data-ql={l.key} data-ql-cat={l.cat} data-ql-from={l.bid ? 'qb' : 'tileos'} title={l.who?.length ? `${CAT[l.cat].label} · ${namesOf(l.who, me)}` : undefined}>
+      <span className="flex min-w-0 items-center gap-2.5 max-md:hidden">{mark}<span className="min-w-0 break-words text-[0.9375rem] font-medium leading-5 text-ink" data-ql-name>{l.name}</span></span>
+      <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2 max-xl:hidden" data-ql-of>{l.of}</span>
+      <span className="text-[0.875rem] tnum text-muted max-md:hidden" data-ql-no>{l.no}</span>
+      <span className={cn('whitespace-nowrap text-[0.875rem] max-md:hidden', l.late ? 'font-medium text-warn-700' : 'text-muted')} data-ql-day>{l.dayText}</span>
+      <span className="flex min-w-0 items-center gap-2 text-[0.875rem] max-md:hidden">{who}{status}</span>
+      <span className="text-right text-[0.9375rem] font-medium tnum text-ink max-md:hidden" data-ql-amount>{money}</span>
+      <span className="hidden min-w-0 max-md:block">
+        <span className="flex min-w-0 items-start gap-2.5">{mark}<span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink">{l.name}</span><span className="shrink-0 text-[0.9375rem] font-medium leading-[1.375rem] tnum text-ink">{money}</span></span>
+        <span className="mt-0.5 flex min-w-0 items-center gap-2 pl-7 text-[0.8125rem] leading-[1.125rem]"><span className="min-w-0 flex-1 break-words text-muted">{[l.of, l.no, l.dayText].filter(Boolean).join(' · ')}</span>{who}<span className="shrink-0">{status}</span></span>
+      </span>
+    </button>
+  )
+}
+
+function OwnEstimatesPage({ qb }: { qb: QbList }) {
   const s = useStore()
   /* (Dec 24) the win rate, in the page's ··· — its number in its words */
   const winRate = useWinRate()
@@ -113,20 +314,7 @@ export function EstimatesPage() {
   const [client, setClient] = React.useState('all')
   const [who, setWho] = React.useState('all')
   const [q, setQ] = React.useState('')
-  const all = s.estimates.filter((e) => s.jobs[e.jobId])
-  /* (Dec 25, Jacob: "all estimates to come into the system from QuickBooks… should mirror QuickBooks") QuickBooks
-     connected: once an estimate is out, QuickBooks' copy is the one listed — waiting for a yes (Pending approval),
-     approved, lost — read from QuickBooks by itself. Tile OS's own: only the ones still being priced */
-  const qb = useQbEstimates()
-  const live = qb.state === 'ok'
-  /* once it's out, Tile OS's own copy is listed only while QuickBooks doesn't have it: on its way there (sent today,
-     or put in since QuickBooks was last read), or QuickBooks didn't take it (the line says so) — nothing disappears */
-  const qbIds = new Set(qb.list.map((x) => x.id))
-  const notInQb = (e: Estimate) => (e.qb?.id ? !qbIds.has(e.qb.id) : !!e.qb?.error || isoFromLabel([...e.revs].reverse().find((r) => r.sentOn)?.sentOn) === TODAY)
-  const list = live ? all.filter((e) => !QB_C.includes(catOf(e)) || notInQb(e)) : all
-  const qbRows = live ? qb.list.filter((e) => qbListed(e) && (!q || `${e.doc || ''} ${e.customer}`.toLowerCase().includes(q.toLowerCase()))) : []
-  const qbOf = (c: QbCat) => qbRows.filter((e) => qbCat(e) === c).sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id))
-  const countOf = (c: EstCat) => list.filter((e) => catOf(e) === c).length + (live && QB_C.includes(c) ? qbOf(c as QbCat).length : 0)
+  const list = s.estimates.filter((e) => s.jobs[e.jobId])
   const turn = (e: Estimate) => turnOn(s, e)
   const match = (e: Estimate) => {
     const j = s.jobs[e.jobId]
@@ -134,9 +322,8 @@ export function EstimatesPage() {
   }
   const of = (c: EstCat) => list.filter((e) => catOf(e) === c)
   const open = list.filter((e) => OPEN_C.includes(catOf(e)) && match(e))
-  const qbShown = live && QB_C.includes(view as EstCat) ? qbOf(view as QbCat) : []
   const shown = view === 'open' ? open : list.filter((e) => catOf(e) === view && match(e)).sort((a, b) => b.id.localeCompare(a.id))
-  const lostOld = view === 'lost' && !live ? s.lost.filter((l) => !shown.some((e) => s.jobs[e.jobId]?.name === l.name) && (!q || l.name.toLowerCase().includes(q.toLowerCase()))) : []
+  const lostOld = view === 'lost' ? s.lost.filter((l) => !shown.some((e) => s.jobs[e.jobId]?.name === l.name) && (!q || l.name.toLowerCase().includes(q.toLowerCase()))) : []
   const pipeline = of('sent').reduce((n, e) => n + estAmount(e), 0)
   const clients = Array.from(new Set(list.map((e) => s.jobs[e.jobId].clientId))).map((id) => ({ key: id, label: CUSTOMERS[id]?.name || s.jobs[list.find((e) => s.jobs[e.jobId].clientId === id)!.jobId].client }))
   const pick = (v: EstView) => () => setView(view === v ? 'open' : v)
@@ -154,7 +341,7 @@ export function EstimatesPage() {
             the money) */}
         <Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newreq', est: true })} data-new-estimate>New estimate</Button>
         {/* (Dec 24) the win rate: in Reports, and one tap away here */}
-        <PageMore label="More for estimates" items={[roleDef(s.role).nav.includes('money') && { label: winRateLabel, hint: 'Quoted and won, by builder', icon: <Percent className="h-4 w-4" />, onSelect: () => s.open({ t: 'winrate' }), mark: 'data-win-rate-open' }, live && { label: 'Read QuickBooks again', hint: 'Its estimates come in by themselves every few minutes', icon: <RefreshCw className="h-4 w-4" />, onSelect: qb.refresh, mark: 'data-qb-est-refresh' }]} />
+        <PageMore label="More for estimates" items={[roleDef(s.role).nav.includes('money') && { label: winRateLabel, hint: 'Quoted and won, by builder', icon: <Percent className="h-4 w-4" />, onSelect: () => s.open({ t: 'winrate' }), mark: 'data-win-rate-open' }]} />
       </>}
       top={
         /* the same as Projects: All open first, picked when the page opens — then each step, then how they ended */
@@ -163,13 +350,13 @@ export function EstimatesPage() {
           row
           soft
           items={[
-            { key: 'open', label: 'All open', count: list.filter((e) => OPEN_C.includes(catOf(e))).length + (live ? qbOf('sent').length : 0), icon: <Layers />, color: 'indigo', on: view === 'open', onClick: () => setView('open') },
-            { key: 'request', label: CAT.request.label, count: countOf('request'), icon: CAT.request.icon, color: 'violet', on: view === 'request', onClick: pick('request'), gapBefore: true },
-            { key: 'estimating', label: CAT.estimating.label, count: countOf('estimating'), icon: CAT.estimating.icon, color: 'blue', on: view === 'estimating', onClick: pick('estimating') },
-            { key: 'sent', label: CAT.sent.label, count: countOf('sent'), icon: CAT.sent.icon, color: 'cyan', on: view === 'sent', onClick: pick('sent') },
-            { key: 'revision', label: CAT.revision.label, count: countOf('revision'), icon: CAT.revision.icon, color: 'amber', on: view === 'revision', onClick: pick('revision') },
-            { key: 'approved', label: CAT.approved.label, count: countOf('approved'), icon: CAT.approved.icon, color: 'green', on: view === 'approved', onClick: pick('approved'), gapBefore: true },
-            { key: 'lost', label: CAT.lost.label, count: countOf('lost') + (live ? 0 : s.lost.length), icon: CAT.lost.icon, color: 'slate', on: view === 'lost', onClick: pick('lost'), plainBefore: true },
+            { key: 'open', label: 'All open', count: list.filter((e) => OPEN_C.includes(catOf(e))).length, icon: <Layers />, color: 'indigo', on: view === 'open', onClick: () => setView('open') },
+            { key: 'request', label: CAT.request.label, count: of('request').length, icon: CAT.request.icon, color: 'violet', on: view === 'request', onClick: pick('request'), gapBefore: true },
+            { key: 'estimating', label: CAT.estimating.label, count: of('estimating').length, icon: CAT.estimating.icon, color: 'blue', on: view === 'estimating', onClick: pick('estimating') },
+            { key: 'sent', label: CAT.sent.label, count: of('sent').length, icon: CAT.sent.icon, color: 'cyan', on: view === 'sent', onClick: pick('sent') },
+            { key: 'revision', label: CAT.revision.label, count: of('revision').length, icon: CAT.revision.icon, color: 'amber', on: view === 'revision', onClick: pick('revision') },
+            { key: 'approved', label: CAT.approved.label, count: of('approved').length, icon: CAT.approved.icon, color: 'green', on: view === 'approved', onClick: pick('approved'), gapBefore: true },
+            { key: 'lost', label: CAT.lost.label, count: of('lost').length + s.lost.length, icon: CAT.lost.icon, color: 'slate', on: view === 'lost', onClick: pick('lost'), plainBefore: true },
           ]}
         />
       }
@@ -188,22 +375,16 @@ export function EstimatesPage() {
       {/* (Dec 8) a wide screen: the name, whose turn, the date and the amount spread evenly over the line — the name on
           the left edge, the amount on the right one, no big empty gap anywhere */}
       <div style={{ '--list': 'minmax(0,1.6fr) minmax(0,1fr) 6.5rem', '--list-lg': 'minmax(0,1.5fr) minmax(0,1fr) minmax(0,0.8fr) minmax(0,0.6fr)' } as React.CSSProperties} data-even-list>
-        {(shown.length > 0 || lostOld.length > 0 || qbShown.length > 0 || (view === 'open' && live && qbOf('sent').length > 0)) && <EstHead sort={sorter.sort} onSort={sorter.toggle} />}
+        {/* (Dec 25) QuickBooks is connected but didn't answer: said, with why — so nobody wonders where its estimates went */}
+        {qb.state === 'error' && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-2 bg-[#fdf5f4] px-5 py-3 text-[0.875rem] max-md:px-4" data-qb-trouble={qb.why || ''}>
+            <span className="min-w-0 flex-1 text-ink-2"><b className="font-semibold text-bad-600">QuickBooks didn’t answer.</b> {qbWords({ why: qb.why || 'error', detail: qb.detail })}. These are Tile OS’s own estimates.</span>
+            <Button size="sm" onClick={qb.refresh} data-qb-try>Try again</Button>
+          </div>
+        )}
+        {(shown.length > 0 || lostOld.length > 0) && <EstHead sort={sorter.sort} onSort={sorter.toggle} />}
         {view === 'open' &&
           (['request', 'estimating', 'sent', 'revision'] as EstCat[]).map((k) => {
-            /* (Dec 25) waiting for a yes: QuickBooks' own, once it's connected */
-            if (k === 'sent' && live) {
-              const rows = qbOf('sent')
-              const ours = sortBy(open.filter((e) => catOf(e) === k))
-              if (!rows.length && !ours.length) return null
-              return (
-                <section key={k} data-est-group={k} data-from-qb>
-                  <StatusBand color={EST_COLOR[k]} icon={CAT[k].icon} label={CAT[k].label} count={rows.length + ours.length} attrs={{ 'data-group-tone': CAT[k].tone, 'data-group-head': k }} />
-                  {ours.map((e) => <EstRow key={e.id} e={e} />)}
-                  {rows.map((e) => <QbRow key={e.id} e={e} />)}
-                </section>
-              )
-            }
             const rows = sortBy(open.filter((e) => catOf(e) === k).sort((a, b) => STEP_RANK(a) - STEP_RANK(b)))
             if (!rows.length) return null
             return (
@@ -214,7 +395,6 @@ export function EstimatesPage() {
             )
           })}
         {view !== 'open' && sortBy(shown).map((e) => <EstRow key={e.id} e={e} />)}
-        {qbShown.map((e) => <QbRow key={e.id} e={e} />)}
         {lostOld.map((l) => (
           <div key={l.name} title={l.reason} data-subrow className={cn(ROW_H, 'border-t border-line-2 py-1.5 pl-5 pr-5 opacity-70 max-md:px-4', EST_COLS)}>
             <div className="min-w-0 truncate text-[0.90625rem] font-medium text-ink">{l.name}</div>
@@ -223,7 +403,7 @@ export function EstimatesPage() {
             <div className="text-right text-faint max-md:hidden"></div>
           </div>
         ))}
-        {!shown.length && !lostOld.length && !qbShown.length && !(view === 'open' && live && qbOf('sent').length) && (list.length
+        {!shown.length && !lostOld.length && (list.length
           ? <EmptyState title="No estimates here" sub="Try another filter." />
           : <EmptyState icon={<FileText />} title="No estimates yet" sub="Upload the plans. It goes straight to whoever does the takeoff, and the estimate is built from there." action={<Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newreq', est: true })}>New estimate</Button>} />)}
       </div>
@@ -249,30 +429,6 @@ function EstHead({ sort, onSort }: { sort: Sort; onSort: (k: string) => void }) 
   )
 }
 
-/** (Dec 25) one estimate from QuickBooks: its job and number · whose it is · its date · what it comes to. A tap: Tile
- *  OS's own copy when it was sent from here (its revisions, its notes), else QuickBooks' lines, read only */
-function QbRow({ e }: { e: QbEst }) {
-  const s = useStore()
-  const nm = qbName(e)
-  const ours = s.estimates.find((x) => x.qb?.id === e.id)
-  const title = <>{nm.name}{e.doc ? <span className="text-muted"> · #{e.doc}</span> : null}</>
-  const date = e.date ? md(e.date) : ''
-  const money = fmtMoney(e.total)
-  return (
-    <button type="button" onClick={() => (ours ? s.open({ t: 'estimate', id: ours.id }) : s.open({ t: 'qbest', id: e.id }))}
-      className={cn(ROW_H, 'w-full cursor-pointer border-t border-line-2 py-1.5 pl-5 pr-5 text-left transition-colors row-hover focus-visible:outline-none max-md:px-4 max-md:py-2.5', EST_COLS)} data-subrow data-qb-row={e.id} data-qb-cat={qbCat(e)}>
-      <div className="min-w-0 break-words text-[0.9375rem] text-ink max-md:hidden">{title}</div>
-      <div className="min-w-0 break-words text-[0.8125rem] text-muted max-md:hidden">{nm.of}</div>
-      <div className="text-[0.8125rem] text-muted max-lg:hidden">{date}</div>
-      <div className="text-right text-[0.8125rem] font-medium tnum text-ink max-md:hidden">{money}</div>
-      {/* a phone: two short lines, the same as the others */}
-      <div className="hidden min-w-0 max-md:block">
-        <div className="flex min-w-0 items-start gap-3"><span className="min-w-0 flex-1 break-words text-[0.9375rem] text-ink">{title}</span><span className="shrink-0 text-[0.8125rem] font-medium tnum text-ink">{money}</span></div>
-        <div className="mt-1 flex min-w-0 items-center gap-2"><span className="min-w-0 break-words text-[0.8125rem] text-muted">{nm.of}</span><span className="ml-auto shrink-0 text-[0.75rem] text-muted">{date}</span></div>
-      </div>
-    </button>
-  )
-}
 
 function EstRow({ e }: { e: Estimate }) {
   const s = useStore()

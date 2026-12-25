@@ -204,7 +204,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'jobprofit': return <JobProfitModal jobId={m.jobId} level={level} />
     case 'builderreport': return <BuilderReportModal builder={m.builder} level={level} />
     case 'winrate': return <WinRateModal level={level} />
-    case 'qbest': return <QbEstWindow id={m.id} level={level} />
+    case 'qbest': return <QbEstWindow id={m.id} ids={m.ids} level={level} />
     case 'addresses': return <AddressesModal level={level} />
     case 'crewday': return <CrewDayModal day={m.day} level={level} />
     case 'clientsales': return <ClientSalesModal clientId={m.clientId} level={level} />

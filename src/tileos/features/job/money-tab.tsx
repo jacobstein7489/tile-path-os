@@ -15,6 +15,7 @@ import { InstallerPOCard } from '../field'
 import { Section, Empty, Strip } from './kit'
 import { HEAD_ROW, Group, BAND, BAND_LABEL } from '@/tileos/components/ui/page'
 import { curRev, revTotal } from '@/tileos/data/estimates'
+import { useQbEstimates, qbOfJob, qbWord, qbCat, qbDay, QbMark } from '../qbestlist'
 import { poRatio } from '../poratio'
 import type { IPO } from '@/tileos/data/field'
 
@@ -97,13 +98,17 @@ export function MoneyTab({ job }: { job: Job }) {
   const b = billingOf(job)
   const bills = s.money.filter((m) => m.jobId === job.id && m.kind !== 'change')
   const cos = s.money.filter((m) => m.jobId === job.id && m.kind === 'change')
-  const ests = s.estimates.filter((e) => e.jobId === job.id)
+  /* (Dec 25, Jacob: "once you go into the job, you don't have the estimate") QuickBooks connected: its estimates in
+     QuickBooks are the contract's lines (Tile OS's own copies aren't listed beside them) */
+  const qb = useQbEstimates()
+  const qbEsts = qb.state === 'ok' ? qbOfJob(job, qb.list) : []
+  const ests = qbEsts.length ? [] : s.estimates.filter((e) => e.jobId === job.id)
   const before = job.before?.changes || 0
   const canChange = s.role !== 'accounting'
   const contract = b.contract + b.changes
   const pct = contract ? Math.min(100, Math.round((b.billed / contract) * 100)) : 0
   const paidPct = contract ? Math.min(100, Math.round((b.paid / contract) * 100)) : 0
-  const anyContract = ests.length > 0 || cos.length > 0 || before > 0
+  const anyContract = ests.length > 0 || qbEsts.length > 0 || cos.length > 0 || before > 0
   return (
     <div className="flex flex-col gap-4" data-billing-tab>
       {/* the one line, a slim bar under it — and the one thing to do */}
@@ -154,6 +159,14 @@ export function MoneyTab({ job }: { job: Job }) {
               </button>
             )
           })}
+          {[...qbEsts].reverse().map((e) => (
+            <button key={e.id} onClick={() => s.open({ t: 'qbest', id: e.id, ids: qbEsts.map((x) => x.id) })} className={LINE} data-qb-est-line={e.id}>
+              <span className={cn(NAME, 'flex items-center gap-2')}><QbMark cat={qbCat(e)} /><span className="min-w-0 truncate">Estimate{e.doc ? ` #${e.doc}` : ''}</span></span>
+              <span className={cn(MID, 'text-ink-2')}><span className="truncate">{qbWord(e)}</span></span>
+              <span className={DATE}>{qbDay(e.date)}</span>
+              <span className={AMT}>{fmtMoney(e.total)}</span>
+            </button>
+          ))}
           {cos.map((m) => {
             const sent = [...(m.log || [])].reverse().find((l) => /\bsent\b/i.test(l.text))?.date
             return (
