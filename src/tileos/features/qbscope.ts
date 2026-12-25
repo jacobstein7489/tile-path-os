@@ -13,6 +13,7 @@ import { askAI, jsonIn, ReadError } from './reader'
 import { ESTIMATE_PROMPT, cleanEstimate, mergeEstimates, roomsFrom, type EstRead } from './bringin'
 import { sameJob, streetOf } from './asanalist'
 import { mergeRooms, mergedWords } from './roommerge'
+import { getLocal, putLocal, delLocal } from '@/tileos/lib/localdb'
 
 export type { QbEst }
 /* every estimate, kept for a few minutes (one call for a whole list of projects) */
@@ -23,20 +24,38 @@ export async function qbEstimatesAll(force = false): Promise<{ ok: true; list: Q
   if (!force && cache && Date.now() - cache.at < 10 * 60e3) return { ok: true, list: cache.list }
   try {
     const r = await REAL.qb.estimates()
-    if (!r.ok) return r
+    if (!r.ok) {
+      /* QuickBooks was disconnected: what was kept goes too */
+      if (r.why === 'notconnected') { cache = null; void delLocal(EST_KEY).catch(() => undefined) }
+      return r
+    }
     cache = { at: Date.now(), list: r.estimates }
+    void putLocal(EST_KEY, r.estimates).catch(() => { /* not kept: read again next time */ })
     return { ok: true, list: r.estimates }
   } catch {
     return { ok: false, why: 'offline' }
   }
 }
 
-/** the list as last read, while it's fresh (a page opens straight on it) */
-export const qbEstimatesCached = (): QbEst[] | null => (cache && Date.now() - cache.at < 10 * 60e3 ? cache.list : null)
+/** the list as last read (a page opens straight on it, and reads QuickBooks behind it) */
+export const qbEstimatesCached = (): QbEst[] | null => cache?.list || null
+/* (Dec 25, 15:09, Jacob: "it takes pretty long to open up") kept on this device, like the sales: the first time it's
+   opened it shows what was read last, right away, while QuickBooks is read again */
+const EST_KEY = 'tileos-qb-estimates'
+export async function qbEstimatesKept(): Promise<QbEst[] | null> {
+  if (cache) return cache.list
+  try {
+    const v = await getLocal<QbEst[]>(EST_KEY)
+    if (cache) return (cache as { list: QbEst[] }).list
+    if (!Array.isArray(v) || !v.length) return null
+    cache = { at: 0, list: v }
+    return v
+  } catch { return null }
+}
 /** (Dec 25) an estimate just went into QuickBooks: the list is read again (Estimates shows QuickBooks' copy) */
 export const QB_EST_CHANGED = 'tileos:qb-estimates'
 export function qbEstimatesChanged() {
-  cache = null
+  if (cache) cache.at = 0
   try { window.dispatchEvent(new Event(QB_EST_CHANGED)) } catch { /* no window */ }
 }
 

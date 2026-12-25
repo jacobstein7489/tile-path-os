@@ -215,7 +215,8 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
         no: b.docs.length > 1 ? `${b.docs.length} estimates` : newest.doc ? `#${newest.doc}` : '',
         day: b.last, dayText: qbDay(b.last), amount: b.amount, rank: Number(newest.doc) || 0,
         status: own === 'revision' ? 'Revision needed' : cat === 'approved' ? 'Approved' : cat === 'lost' ? (stale ? 'No answer' : 'Lost') : 'Pending', bid: b,
-        stand: { cid: b.key.replace(/^q/, ''), newest, qb: nq === 'approved' ? 'approved' : nq === 'lost' ? 'lost' : 'sent', own },
+        /* only one still pending can be moved, and only to Revision needed: the rest is QuickBooks' to say */
+        ...(b.standing === 'open' && nq === 'sent' ? { stand: { cid: b.key.replace(/^q/, ''), newest, qb: 'sent' as StandCat, own } } : {}),
       })
     })
     /* the requests still being priced on top (the soonest due first), then the newest first */

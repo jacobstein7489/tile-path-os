@@ -156,7 +156,7 @@ export default function Boot() {
     try { localStorage.removeItem(IDLE_KEY); sessionStorage.removeItem('tileos-sample-look') } catch { /* fine */ }
     /* (Dec 15) what was read from QuickBooks (Profit, the win rate, Leads): not left on this device for whoever signs in
        next — read again at the next sign-in */
-    await Promise.race([Promise.all(['tileos-books', 'tileos-sales', 'tileos-newhouses'].map((k) => delLocal(k).catch(() => undefined))), new Promise((r) => setTimeout(r, 800))])
+    await Promise.race([Promise.all(['tileos-books', 'tileos-sales', 'tileos-qb-estimates', 'tileos-newhouses'].map((k) => delLocal(k).catch(() => undefined))), new Promise((r) => setTimeout(r, 800))])
     await supabase.auth.signOut()
     location.hash = ''
     location.reload()

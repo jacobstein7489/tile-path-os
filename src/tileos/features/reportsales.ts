@@ -191,8 +191,12 @@ const said = (e: Pick<QbSaleEst, 'status'>): 'yes' | 'no' | 'open' => {
  *  still the one it was, standing where it stood */
 export function standOf(s: { qbStand?: Store['qbStand'] }, cid: string, newest?: Pick<QbSaleEst, 'id' | 'status'>): Store['qbStand'][string] | undefined {
   const x = s.qbStand?.[cid]
-  return x && newest && x.newest === newest.id && x.was === (newest.status || '') ? x : undefined
+  /* only a revision needed, on one still pending: approved and lost are QuickBooks' to say */
+  return x && x.cat === 'revision' && newest && said(newest) === 'open' && x.newest === newest.id && x.was === (newest.status || '') ? x : undefined
 }
+/** what a job is filed under: its QuickBooks customer — an estimate made out to a builder that has jobs of its own under
+ *  it is a job by itself (two of them aren't revisions of each other) */
+export const standKey = (pl: ReturnType<typeof placesOf> | null, cid: string, estId: string) => (pl?.hasJobs(cid) ? `${cid}|${estId}` : cid)
 /** every bid: QuickBooks' estimates, one per job (its customer); and what's out from Tile OS that QuickBooks doesn't
  *  have yet. Tile OS knows best about its own: an estimate it lost, or a project it won (linked to that customer) */
 export function bidsOf(s: Pick<Store, 'estimates' | 'jobs'> & { qbStand?: Store['qbStand'] }, sales: Sales | undefined, o: { qbOnly?: boolean } = {}): Bid[] {
@@ -203,7 +207,7 @@ export function bidsOf(s: Pick<Store, 'estimates' | 'jobs'> & { qbStand?: Store[
     const invs = new Map<string, string[]>()
     sales.invoices.forEach((i) => { const l = invs.get(i.customerId); if (l) l.push(i.date); else invs.set(i.customerId, [i.date]) })
     const groups = new Map<string, QbSaleEst[]>()
-    sales.estimates.forEach((e) => { const l = groups.get(e.customerId); if (l) l.push(e); else groups.set(e.customerId, [e]) })
+    sales.estimates.forEach((e) => { const k = standKey(pl, e.customerId, e.id); const l = groups.get(k); if (l) l.push(e); else groups.set(k, [e]) })
     /* Tile OS's word on them: an estimate it sent (QuickBooks' id on it) lost or won; a project of that customer won */
     const lostHere = new Set<string>()
     const wonHere = new Set<string>()
@@ -219,7 +223,8 @@ export function bidsOf(s: Pick<Store, 'estimates' | 'jobs'> & { qbStand?: Store[
       if (j.qb?.contract) wonJobs.add(j.qb.contract)
       if (j.qb?.upgrades) wonJobs.add(j.qb.upgrades)
     })
-    groups.forEach((list, cid) => {
+    groups.forEach((list, key) => {
+      const cid = list[0].customerId
       const docs = [...list].sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id))
       const first = docs[docs.length - 1]
       const last = docs[0]
@@ -245,9 +250,8 @@ export function bidsOf(s: Pick<Store, 'estimates' | 'jobs'> & { qbStand?: Store[
       }
       /* (Dec 25) where it really stands, set in Tile OS (QuickBooks doesn't know a revision is asked for, or a yes on
          the phone): it counts — until QuickBooks has news */
-      const own = standOf(s, cid, last)
-      if (own) standing = own.cat === 'approved' ? 'won' : own.cat === 'lost' ? 'lost' : 'open'
-      out.push({ key: 'q' + cid, builder: pl.builder(cid, first.customer), job: pl.job(cid, first.customer), date: first.date, last: last.date, amount: r2(amount), standing, ...(wonOn ? { wonOn } : {}), docs, ...(own ? { own: own.cat } : {}) })
+      const own = standing === 'open' ? standOf(s, key, last) : undefined
+      out.push({ key: 'q' + key, builder: pl.builder(cid, first.customer), job: pl.job(cid, first.customer), date: first.date, last: last.date, amount: r2(amount), standing, ...(wonOn ? { wonOn } : {}), docs, ...(own ? { own: own.cat } : {}) })
     })
   }
   /* out from Tile OS and not in QuickBooks (sent before QuickBooks was connected, or brought in): waiting for a yes */

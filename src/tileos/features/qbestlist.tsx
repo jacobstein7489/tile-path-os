@@ -16,10 +16,10 @@ import { Button } from '@/tileos/components/ui/core'
 import { BC, type BubbleColor } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { md, addDays, TODAY } from '@/tileos/lib/today'
-import { qbEstimatesAll, qbEstimatesCached, estStanding, matchScore, type QbEst, QB_EST_CHANGED } from './qbscope'
+import { qbEstimatesAll, qbEstimatesCached, qbEstimatesKept, estStanding, matchScore, type QbEst, QB_EST_CHANGED } from './qbscope'
 import type { QbEstLine } from '@/lib/quickbooks'
 import { qbLive } from './qbsync'
-import { useSales, placesOf, standOf } from './reportsales'
+import { useSales, placesOf, standOf, standKey } from './reportsales'
 
 export type QbCat = 'sent' | 'approved' | 'lost'
 /** where it stands in QuickBooks, in the Estimates page's boxes: Pending approval, Approved (Accepted or Closed), Lost */
@@ -81,6 +81,9 @@ export function useQbEstimates(): QbList {
     return true
   }, [])
   React.useEffect(() => {
+    /* what this device read last, right away — QuickBooks' answer takes its place the moment it's in */
+    let gone = false
+    void qbEstimatesKept().then((l) => { if (!gone && l && REAL.qb?.estimates) setSt((x) => (x.state === 'ok' && x.list.length ? x : { state: 'ok', list: l })) })
     /* the real app connects a moment after it opens: wait for it (half a minute at most) */
     let tries = 0
     let wait: ReturnType<typeof setInterval> | null = null
@@ -88,7 +91,7 @@ export function useQbEstimates(): QbList {
     const again = setInterval(() => load(true), 5 * 60e3)
     const changed = () => { load(true) }
     window.addEventListener(QB_EST_CHANGED, changed)
-    return () => { if (wait) clearInterval(wait); clearInterval(again); window.removeEventListener(QB_EST_CHANGED, changed) }
+    return () => { gone = true; if (wait) clearInterval(wait); clearInterval(again); window.removeEventListener(QB_EST_CHANGED, changed) }
   }, [load])
   return { ...st, refresh: () => { load(true) } }
 }
@@ -128,12 +131,14 @@ export function setStand(cid: string, cat: StandCat | null, newest: Pick<QbEst, 
  *  QuickBooks says, marked, and back to it in one tap. It holds until QuickBooks has news */
 export function StandPick({ cid, job, newest, qb, own, children, align = 'start' }: { cid: string; job: string; newest: Pick<QbEst, 'id' | 'status'>; /** where QuickBooks puts it */ qb: StandCat; own?: StandCat; children: React.ReactElement; align?: 'start' | 'end' }) {
   const s = useStore()
-  if (!['owner', 'pm', 'office', 'estimator'].includes(s.role)) return children
+  /* (Dec 25, 15:09, Jacob: "Approved. I don't think you should allow this") Approved and Lost are QuickBooks' to say;
+     here only what QuickBooks has no word for: still pending, but a revision is needed */
+  if (qb !== 'sent' || !['owner', 'pm', 'office', 'estimator'].includes(s.role)) return children
   const now = own || qb
   return (
     <Menu align={align} width={290} trigger={children}>
       <MenuLabel>Where it stands</MenuLabel>
-      {(['sent', 'revision', 'approved', 'lost'] as StandCat[]).map((c) => (
+      {(['sent', 'revision'] as StandCat[]).map((c) => (
         <MenuItem key={c} icon={<span className="inline-flex h-4 w-4 items-center justify-center [&_svg]:h-4 [&_svg]:w-4" style={{ color: BC[STAND_MARK[c].color].solid }}>{STAND_MARK[c].icon}</span>} checked={now === c} hint={c === qb ? 'What QuickBooks says' : undefined} onSelect={() => setStand(cid, c === qb ? null : c, newest, job)} data-stand-option={c}>{STAND_WORD[c]}</MenuItem>
       ))}
     </Menu>
@@ -157,7 +162,7 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
      tap one to see it, and back */
   const [listing, setListing] = React.useState(!!startAll && (ids?.length || 0) > 1)
   const [all, setAll] = React.useState<QbEst[] | null | undefined>(() => qbEstimatesCached() || undefined)
-  React.useEffect(() => { void qbEstimatesAll(false).then((r) => setAll(r.ok ? r.list : null)) }, [])
+  React.useEffect(() => { void qbEstimatesAll(false).then((r) => setAll((x) => (r.ok ? r.list : x || null))) }, [])
   const e = all === undefined ? undefined : all?.find((x) => x.id === cur) || null
   const sib = (ids || []).map((x) => all?.find((y) => y.id === x)).filter((x): x is QbEst => !!x)
   const many = sib.length > 1
@@ -170,15 +175,17 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
   /* where the job stands: QuickBooks' word for its newest estimate — or where it was moved to here */
   const newest = sib[0] || e || undefined
   const qbStandCat: StandCat = newest ? (qbCat(newest) === 'approved' ? 'approved' : qbCat(newest) === 'lost' ? 'lost' : 'sent') : 'sent'
-  const own = newest ? standOf(s, newest.customerId, newest)?.cat : undefined
+  const standId = newest ? standKey(pl, newest.customerId, newest.id) : ''
+  const own = newest ? standOf(s, standId, newest)?.cat : undefined
+  const canMove = qbStandCat === 'sent' && ['owner', 'pm', 'office', 'estimator'].includes(s.role)
   const standNow: StandCat = own || qbStandCat
   const standFact = newest ? (
     <div>
       <dt className={FACT_NAME}>Where it stands</dt>
       <dd className="m-0 min-w-0">
-        <StandPick cid={newest.customerId} job={nm.name} newest={newest} qb={qbStandCat} own={own}>
+        <StandPick cid={standId} job={nm.name} newest={newest} qb={qbStandCat} own={own}>
           <button type="button" className={cn(FACT_VAL, 'rounded-md transition-colors hover:text-brand-700')} aria-label={`${STAND_WORD[standNow]} · move it`} data-stand={standNow}>
-            <StandMark cat={standNow} /><span>{STAND_WORD[standNow]}</span><ChevronDown className="h-3.5 w-3.5 text-faint" />
+            <StandMark cat={standNow} /><span>{STAND_WORD[standNow]}</span>{canMove && <ChevronDown className="h-3.5 w-3.5 text-faint" />}
           </button>
         </StandPick>
       </dd>
