@@ -32,7 +32,7 @@ const CSS = `
   .l:first-of-type { border-top: 0; } .l small { display: block; color: #6f6a60; font-size: 14px; } .l b { white-space: nowrap; font-weight: 600; }
   .btn { display: block; width: 100%; min-height: 52px; border: 0; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
   .yes { background: #2650cf; color: #fff; }
-  details { margin-top: 10px; } summary { list-style: none; display: flex; align-items: center; justify-content: center; background: #ebe5da; color: #23221e; } summary::-webkit-details-marker { display: none; }
+  details { margin-top: 10px; } summary.btn { list-style: none; display: flex; align-items: center; justify-content: center; background: #ebe5da; color: #23221e; } summary::-webkit-details-marker { display: none; }
   details[open] summary { display: none; }
   fieldset { border: 0; margin: 0; padding: 0; } legend { padding: 0; font-size: 17px; font-weight: 600; }
   label.r { display: flex; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid #efeae2; } label.r:first-of-type { border-top: 0; } input[type=radio] { width: 20px; height: 20px; accent-color: #2650cf; }

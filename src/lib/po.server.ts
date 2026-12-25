@@ -29,7 +29,7 @@ const day = (iso?: string) => { const d = new Date(iso && iso.length === 10 ? is
 /** what he sees — from the PO, never what the customer pays */
 export function poView(p: any, job: any, rooms: any, prep: any, who: any): PoPage {
   const lines = [...(p.lines || []), ...(p.changes || []).filter((c: any) => c.status !== "pending").map((c: any) => ({ item: c.text, qty: c.qty, amount: c.amount }))]
-    .map((l: any) => ({ item: String(l.item || "Work"), qty: [l.qty, l.rate ? `$${l.rate} each` : ""].filter(Boolean).join(" · "), amount: Number(l.amount) || 0 }));
+    .map((l: any) => ({ item: String(l.item || "Work"), qty: [l.qty, l.rate ? `$${l.rate} ${/\b(SF|LF)\b/.test(String(l.qty)) ? `per ${/\bLF\b/.test(String(l.qty)) ? "LF" : "SF"}` : "each"}` : ""].filter(Boolean).join(" · "), amount: Number(l.amount) || 0 }));
   const rev = Number(p.rev) || 1;
   const a = p.answer && Number(p.answer.rev) === rev ? p.answer : null;
   const answer = p.status === "Accepted" ? { ok: true, day: day(a?.at) || p.date } : p.status === "Rejected" ? { ok: false, reason: p.reason, day: p.date } : a ? { ok: !!a.ok, reason: a.reason, day: day(a.at) } : undefined;
