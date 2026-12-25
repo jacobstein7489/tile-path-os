@@ -131,7 +131,7 @@ export function setStand(cid: string, cat: StandCat | null, newest: Pick<QbEst, 
 /** (Dec 25, 14:52, Jacob: "90 Bayard is under pending… technically there's still revision needed… I gotta be able to
  *  move things") where the job stands, one tap to move it: Pending approval, Revision needed, Approved, Lost — what
  *  QuickBooks says, marked, and back to it in one tap. It holds until QuickBooks has news */
-export function StandPick({ cid, job, newest, qb, own, ids, children, align = 'start' }: { cid: string; job: string; newest: Pick<QbEst, 'id' | 'status'>; /** where QuickBooks puts it */ qb: StandCat; own?: StandCat; /** its estimates still pending, to mark lost */ ids?: string[]; children: React.ReactElement; align?: 'start' | 'end' }) {
+export function StandPick({ client, cid, job, newest, qb, own, ids, children, align = 'start' }: { /** the builder it's under */ client?: string; cid: string; job: string; newest: Pick<QbEst, 'id' | 'status'>; /** where QuickBooks puts it */ qb: StandCat; own?: StandCat; /** its estimates still pending, to mark lost */ ids?: string[]; children: React.ReactElement; align?: 'start' | 'end' }) {
   const s = useStore()
   /* (Dec 25, 15:09, Jacob: "Approved. I don't think you should allow this") Approved and Lost are QuickBooks' to say;
      here only what QuickBooks has no word for: still pending, but a revision is needed */
@@ -143,7 +143,7 @@ export function StandPick({ cid, job, newest, qb, own, ids, children, align = 's
       {(['sent', 'revision'] as StandCat[]).map((c) => (
         <MenuItem key={c} icon={<span className="inline-flex h-4 w-4 items-center justify-center [&_svg]:h-4 [&_svg]:w-4" style={{ color: BC[STAND_MARK[c].color].solid }}>{STAND_MARK[c].icon}</span>} checked={now === c} hint={c === qb ? 'What QuickBooks says' : undefined} onSelect={() => setStand(cid, c === qb ? null : c, newest, job)} data-stand-option={c}>{STAND_WORD[c]}</MenuItem>
       ))}
-      {ids && ids.length > 0 && <><MenuSep /><MenuItem icon={<FileX2 className="h-4 w-4" />} hint="In QuickBooks too" onSelect={() => s.open({ t: 'qblost', ids, job })} data-stand-lost>We lost it</MenuItem></>}
+      {ids && ids.length > 0 && <><MenuSep /><MenuItem icon={<FileCheck2 className="h-4 w-4" />} hint="In QuickBooks too" onSelect={() => s.open({ t: 'qbwon', ids, job, client })} data-stand-won>We got it</MenuItem><MenuItem icon={<FileX2 className="h-4 w-4" />} hint="In QuickBooks too" onSelect={() => s.open({ t: 'qblost', ids, job })} data-stand-lost>We lost it</MenuItem></>}
     </Menu>
   )
 }
@@ -271,7 +271,7 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
   /* a job's estimates: what's approved in all, and what's still waiting */
   const sumOf = (c: QbCat) => sib.filter((x) => qbCat(x) === c).reduce((n, x) => n + x.total, 0)
   const revise = canMove && e && newest && (showList || e.id === newest.id)
-    ? <Button icon={standNow === 'revision' ? <Check /> : <Undo2 />} onClick={() => setStand(standId, standNow === 'revision' ? null : 'revision', newest, nm.name)} className="max-sm:w-full" data-qb-est-revise>{standNow === 'revision' ? 'Revision done' : 'Needs a revision'}</Button>
+    ? <Button icon={standNow === 'revision' ? <Check /> : <Undo2 />} onClick={() => setStand(standId, standNow === 'revision' ? null : 'revision', newest, nm.name)} className="max-sm:w-full max-sm:px-2 [&_svg]:shrink-0" data-qb-est-revise>{standNow === 'revision' ? 'Revision done' : 'Needs a revision'}</Button>
     : null
   const office = ['owner', 'pm', 'office', 'estimator'].includes(s.role)
   const pend = showList ? sib.filter((x) => qbCat(x) === 'sent') : e && qbCat(e) === 'sent' ? [e] : []
@@ -279,6 +279,11 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
   const lose = !office ? null
     : pend.length ? <Button icon={<FileX2 />} onClick={() => s.open({ t: 'qblost', ids: pend.map((x) => x.id), job: nm.name })} className="max-sm:w-full" data-qb-est-lost>We lost it</Button>
       : lost.length ? <Button onClick={() => s.open({ t: 'qblost', ids: lost.map((x) => x.id), job: nm.name, back: true })} className="max-sm:w-full" data-qb-est-unlost>Not lost</Button> : null
+  /* (16:29) they said yes: one tap starts the job. Accepted there already but no project here: the same */
+  const got = !office ? null
+    : pend.length ? { ids: pend.map((x) => x.id), word: 'We got it' }
+      : !job && e && qbCat(e) === 'approved' ? { ids: (showList ? sib : [e]).filter((x) => qbCat(x) === 'approved').map((x) => x.id), word: 'Start the project' } : null
+  const win = !got ? null : <Button variant="primary" icon={<Check />} onClick={() => { if (ours && s.jobs[ours.jobId] && ['request', 'estimating', 'proposal', 'followup'].includes(s.jobs[ours.jobId].stage)) s.open({ t: 'award', jobId: ours.jobId }); else s.open({ t: 'qbwon', ids: got.ids, job: nm.name, client: nm.of }) }} className="max-sm:w-full" data-qb-est-won>{got.word}</Button>
   /* how many, with the item's unit: "111 SF" */
   const qtyOf = (l: QbEstLine) => { const u = s.items.find((i) => i.qb === l.item || i.name === l.item)?.unit; return !l.qty || (l.qty === 1 && (!u || u === 'LS' || u === 'EA')) ? '' : `${l.qty.toLocaleString('en-US')}${u && u !== 'LS' ? ` ${u}` : ''}` }
   return (
@@ -289,17 +294,19 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
       title={showList || !e ? nm.name : `Estimate${e.doc ? ` #${e.doc}` : ''}`}
       inlineClose
       fit
-      footer={showList ? (job || revise || lose ? (
+      footer={showList ? (job || revise || lose || win ? (
         <div className="flex w-full justify-end gap-2 max-sm:flex-col max-sm:items-stretch">
           {(lose || revise) && <span className="flex gap-2 max-sm:w-full max-sm:[&>*]:min-w-0 max-sm:[&>*]:flex-1">{lose}{revise}</span>}
           {job && <Button onClick={() => { s.closeAll(); s.go({ page: 'job', id: job.id }) }} className="max-sm:w-full" data-qb-est-job>Open the project</Button>}
+          {win}
         </div>
       ) : undefined) : e ? (
         <div className="flex w-full flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
           {(lose || revise) && <span className="flex gap-2 max-sm:w-full max-sm:[&>*]:min-w-0 max-sm:[&>*]:flex-1">{lose}{revise}</span>}
           {ours && <Button onClick={() => s.open({ t: 'estimate', id: ours.id })} className="max-sm:w-full" data-qb-est-ours>Open in Tile OS</Button>}
           {job && <Button onClick={() => { s.closeAll(); s.go({ page: 'job', id: job.id }) }} className="max-sm:w-full" data-qb-est-job>Open the project</Button>}
-          <a href={qbLink(e)} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-brand-600 px-5 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-brand-700 max-sm:w-full" data-qb-est-open><ExternalLink className="h-4 w-4" />Open in QuickBooks</a>
+          <a href={qbLink(e)} target="_blank" rel="noopener noreferrer" className={cn('inline-flex h-10 items-center justify-center gap-2 rounded-[0.625rem] px-4 text-[0.875rem] font-semibold transition-colors max-sm:w-full', win ? 'bg-[#ece5db] text-ink hover:brightness-95' : 'bg-brand-600 text-white hover:bg-brand-700')} data-qb-est-open><ExternalLink className="h-4 w-4" />Open in QuickBooks</a>
+          {win}
         </div>
       ) : undefined}
     >

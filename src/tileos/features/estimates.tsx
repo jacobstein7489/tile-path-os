@@ -301,7 +301,7 @@ function QLineRow({ l, me, onOpen }: { l: QLine; me: PersonKey; onOpen: () => vo
      tap to move it */
   const status = l.stand ? (
     <span className="inline-flex min-w-0" data-stand-cell onClick={(ev) => ev.stopPropagation()}>
-      <StandPick ids={(l.bid?.docs || []).filter((d) => qbCat(d) === 'sent').map((d) => d.id)} cid={l.stand.cid} job={l.name} newest={l.stand.newest} qb={l.stand.qb} own={l.stand.own}>
+      <StandPick ids={(l.bid?.docs || []).filter((d) => qbCat(d) === 'sent').map((d) => d.id)} client={l.of} cid={l.stand.cid} job={l.name} newest={l.stand.newest} qb={l.stand.qb} own={l.stand.own}>
         <button type="button" className="-mx-1.5 inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors hover:bg-wash-2" aria-label={`${l.status} · move it`} data-stand-open={l.key}>{word}<ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>
       </StandPick>
     </span>

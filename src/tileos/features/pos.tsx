@@ -17,12 +17,15 @@ import { ipoTotal, poRatio, crewQuotes, bestQuote, soldOf, LABOR_LINE, type Rati
 import { allSubs, kindsOf } from '@/tileos/data/directory'
 import { confirmPO, receivePO, followUpPO, poNext, createPO, createPOs, matBy, billsUs, cancelPO, approvePO, declinePO, poApprovers, poNeedsApproval, sameOrders } from './flows'
 import { FitLine } from '@/tileos/components/ui/fit'
-import { mailLive, emailPO, cancelWords, emailCancel, supplierEmails } from './mailout'
+import { mailLive, emailPO, cancelWords, emailCancel, supplierEmails, installerEmails } from './mailout'
 import { POFollowUp } from './pofollow'
 import { InstallerAnswer } from './stepwin'
 import { sendDraftIPO, pickInstaller, materialsFromEstimate, bookInstaller, draftIPOLines, setIPOLines, deleteIPO, crewRate } from './flows2'
 import { poFromEstimates } from './poest'
 import { useQbEstimates } from './qbestlist'
+import { qbEstimatesCached, pendingFor } from './qbscope'
+import { phoneOf } from './ordered'
+import { PhoneInput, isPhone } from './reach'
 import { takeoff, qtyLabel, methodOf } from './takeoff'
 import { stepsFor, isGettingReady } from './steps'
 import { METHODS } from '@/tileos/data/takeoff'
@@ -458,6 +461,7 @@ export function BookInstallerModal({ jobId, crew: first, level }: { jobId: strin
   /* what was changed on his PO before it goes: amounts typed, lines taken off this time */
   const [typed, setTyped] = React.useState<Record<string, number>>({})
   const [out, setOut] = React.useState<string[]>([])
+  const [num, setNum] = React.useState('')
   if (!job) return null
   const free = crewFree(s)
   const quotes = crewQuotes(s, jobId, free.map((f) => f.crew))
@@ -470,7 +474,14 @@ export function BookInstallerModal({ jobId, crew: first, level }: { jobId: strin
   const total = lines.reduce((n, l) => n + l.amount, 0)
   const empty = lines.filter((l) => !l.amount).length
   const pct = sold ? Math.round((total / sold) * 100) : undefined
-  const send = (go: boolean) => { if (crew && bookInstaller(jobId, crew, { send: go, lines })) s.close() }
+  /* (16:29, "how does the system know their number?") his number is on his page; not there yet: asked here once, and kept */
+  const saved = crew ? phoneOf(s, crew) : ''
+  const mailed = crew ? installerEmails(s, crew).length > 0 : false
+  const asking = !!crew && !saved
+  /* the job's estimate is still pending in QuickBooks: no yes yet, and nothing to make the PO from */
+  const waits = !est && qbEstimatesCached() ? pendingFor(job, qbEstimatesCached()!) : []
+  const keepNum = () => { if (crew && asking && isPhone(num)) s.commit((st) => { const m = st.team.find((x) => x.key === crew); if (m) m.phone = num.trim(); else st.team.push({ key: crew, first: PEOPLE[crew].name, phone: num.trim(), role: 'crew', status: 'active' }) }, undefined, { undo: false }) }
+  const send = (go: boolean) => { keepNum(); if (crew && bookInstaller(jobId, crew, { send: go, lines })) s.close() }
   const never = (key: string, on: boolean, name: string) => s.commit((st) => { st.rules.noPay = { ...(st.rules.noPay || {}), [key]: on } }, on ? `${name}: never on a PO` : `${name}: back on POs`)
   const freeWord = (iso: string) => (iso === TODAY ? 'Free now' : `Free ${new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`)
   return (
@@ -478,9 +489,15 @@ export function BookInstallerModal({ jobId, crew: first, level }: { jobId: strin
       <div className="flex w-full items-center gap-2 max-sm:flex-wrap">
         <span className="mr-auto min-w-0 text-[0.875rem] text-muted max-sm:-order-1 max-sm:w-full" data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet</span> : pct != null ? <span className={pct > line ? 'font-medium text-bad-600' : ''}>{pct}% of the {fmtMoney(sold)} estimate{pct > line ? ` · over ${line}%` : ''}</span> : null}</span>
         <Button onClick={() => send(false)} disabled={!lines.length} className="max-sm:w-full">Save for later</Button>
-        <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0} onClick={() => send(true)} className="max-sm:w-full" data-book-send>Send to {PEOPLE[crew].short} · {fmtMoney(total)}</Button>
+        <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || (asking && (num.trim() ? !isPhone(num) : !mailed))} onClick={() => send(true)} className="max-sm:w-full" data-book-send>Send to {PEOPLE[crew].short} · {fmtMoney(total)}</Button>
       </div>
     ) : undefined}>
+      {waits.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[0.875rem] bg-warn-50 px-4 py-3" data-book-pending>
+          <span className="min-w-0 text-[0.9375rem] text-ink">{waits.length === 1 ? `Estimate${waits[0].doc ? ` #${waits[0].doc}` : ''} is` : 'Its estimates are'} still pending in QuickBooks.</span>
+          <Button onClick={() => s.swap({ t: 'qbwon', ids: waits.map((x) => x.id), job: job.name, client: job.client })} data-book-got>We got it</Button>
+        </div>
+      )}
       <div className="grid grid-cols-[20rem_minmax(0,1fr)] items-start gap-6 max-md:grid-cols-1">
         <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-book-list>
           {quotes.map((q) => {
@@ -516,6 +533,13 @@ export function BookInstallerModal({ jobId, crew: first, level }: { jobId: strin
               {!lines.length && <div className="px-5 py-6 text-[0.9375rem] text-muted">Nothing to pay for yet. The approved estimate or the scope of work fills it in.</div>}
               <div className="flex justify-between border-t border-line bg-wash px-5 py-3 text-[1rem] font-semibold text-ink"><span>Total</span><span className="tnum" data-book-total>{fmtMoney(total)}</span></div>
             </div>
+            {asking && (
+              <div className="mt-4" data-book-phone>
+                <div className="mb-1.5 text-[0.875rem] font-medium text-ink-2">{PEOPLE[crew].short}’s WhatsApp number</div>
+                <PhoneInput value={num} onChange={setNum} label={`${PEOPLE[crew].short}’s WhatsApp number`} className="max-w-[18rem]" />
+                <div className="mt-1.5 text-[0.8125rem] text-muted">Saved for next time.</div>
+              </div>
+            )}
             {est && (est.off.length > 0 || out.length > 0) && (
               <div className="mt-3 text-[0.875rem] text-muted" data-book-off>Not on it: {est.off.map((o) => <button key={o.key} type="button" className="mr-2 underline underline-offset-2 hover:text-ink" title="Put it back on POs" onClick={() => never(o.key, false, o.name)}>{o.name}</button>)}{out.length > 0 && <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => setOut([])}>Put back what you took off</button>}</div>
             )}

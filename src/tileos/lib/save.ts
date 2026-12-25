@@ -109,7 +109,7 @@ export const REAL: {
     bills?: (since?: string) => Promise<{ ok: true; since: string; vendors: { id: string; name: string }[]; bills: QbPaid[]; invoices?: QbBilled[] } | { ok: false; why: string; detail?: string }>
     /** (Dec 7) every estimate with its lines — the scope of work comes from them. Read only. Optional: an older server doesn't have it */
     /** (Dec 25) an estimate marked lost in QuickBooks, or back to pending */
-    markEstimate?: (id: string, lost: boolean) => Promise<{ ok: true; status: string } | { ok: false; why: string; detail?: string }>
+    markEstimate?: (id: string, lost: boolean, /** accepted: we got it */ got?: boolean) => Promise<{ ok: true; status: string } | { ok: false; why: string; detail?: string }>
     estimates?: (since?: string) => Promise<{ ok: true; estimates: QbEst[] } | { ok: false; why: string; detail?: string }>
     /** (Dec 9) every customer there (a job under a customer), with its address, and what each was invoiced — to bring
      *  projects in. Read only. Optional: an older server doesn't have it */

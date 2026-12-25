@@ -84,7 +84,8 @@ export function upgradesIn(list: QbEst[]): Set<string> {
 }
 /** how sure it is that an estimate is this project's: its customer (or a job under a customer, "Hudson Row:118 Park")
  *  names the project or its address (10), its street is the project's (6), its customer is the project's client (3) */
-export function matchScore(job: Pick<Job, 'name' | 'address' | 'client'>, e: QbEst): number {
+export function matchScore(job: Pick<Job, 'name' | 'address' | 'client'> & { qb?: Job['qb'] }, e: QbEst): number {
+  if (job.qb?.ids?.includes(e.id)) return 100
   const parts = e.customer.split(':').map((x) => x.trim()).filter(Boolean)
   let score = 0
   /* (Dec 9) a person's name before it is still this project ("Gordon 110 Park Place Lot 1.04": the homeowner's) */
@@ -107,11 +108,11 @@ export function estimatesFor(job: Pick<Job, 'name' | 'address' | 'client'>, list
 /** (Dec 9 14:13) every approved estimate of this project in QuickBooks — the contract and every extra since (change
  *  orders, an area added, the homeowner's upgrades): surely its (its name or its address on it), never a declined one,
  *  the oldest first (the contract) */
-export function approvedFor(job: Pick<Job, 'name' | 'address' | 'client'>, list: QbEst[]): QbEst[] {
+export function approvedFor(job: Pick<Job, 'name' | 'address' | 'client'> & { qb?: Job['qb'] }, list: QbEst[]): QbEst[] {
   return list.filter((e) => estStanding(e) === 'approved' && matchScore(job, e) >= 10).sort((a, b) => a.date.localeCompare(b.date) || Number(a.id) - Number(b.id))
 }
 /** its estimates still waiting for a yes in QuickBooks (Pending): not in its scope until they're approved */
-export function pendingFor(job: Pick<Job, 'name' | 'address' | 'client'>, list: QbEst[]): QbEst[] {
+export function pendingFor(job: Pick<Job, 'name' | 'address' | 'client'> & { qb?: Job['qb'] }, list: QbEst[]): QbEst[] {
   return list.filter((e) => estStanding(e) === 'open' && matchScore(job, e) >= 10)
 }
 /** which of its approved estimates still go into its scope: no scope yet, all of them; a scope from QuickBooks already
