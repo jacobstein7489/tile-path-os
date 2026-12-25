@@ -23,25 +23,19 @@ import { CUSTOMERS } from '@/tileos/data/jobs'
 import { isOff } from './active'
 import { scrollHere, Modal } from '@/tileos/components/ui/overlay'
 
-/** the top of the form: the kind's icon in its color, the project, and what it is */
+/** the top of the form: what it is, and the project it's for under it — (Dec 25, Jacob: "too many colors") the same as
+ *  every window's top: no colored icon, no small word over the name */
 export function FormHead({ k, kicker, title, right }: { k: string; kicker?: React.ReactNode; title?: React.ReactNode; right?: React.ReactNode }) {
   const kind = KIND[k]
-  /* the same soft color as on + New: the app's one blue — a problem red */
-  const c = PART_TINT[k === 'problem' ? 'bad' : 'office']
-  const I = kind?.i
-  /* (Nov 27) every form's top the same two lines: "New" (or the project it's on) over what it is — "New client" is
-     "New" over "Client" */
   const name = title ?? kind?.l
-  const bare = !kicker && typeof name === 'string' && /^New\s+\S/.test(name) ? name.replace(/^New\s+/, '') : undefined
   return (
     /* (Nov 27) on a phone the close button sits on this line too (the same as every window), not on a row of its own */
     <div className="px-6 pb-1 pt-5 pr-16 max-sm:px-4 max-sm:pr-16 max-sm:pt-3.5 [[data-stacked]_&]:pt-1.5 [[data-stacked]_&]:!pr-6 max-sm:[[data-stacked]_&]:!pr-4" data-form-head={k}>
       <div className="flex items-center gap-3">
-        {I && <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem]" style={{ background: c.bg, color: c.fg }}><I className="h-[1.125rem] w-[1.125rem]" /></span>}
         <div className="min-w-0">
-          <div className="truncate text-[0.8125rem] font-medium text-muted">{kicker || 'New'}</div>
           {/* (Dec 4) a computer: the same size as the name on the window it makes */}
-          <h2 className={cn(WIN_TITLE, 'break-words sm:text-[1.25rem] sm:leading-[1.25] sm:tracking-[-0.012em]')}>{bare ? bare.charAt(0).toUpperCase() + bare.slice(1) : name}</h2>
+          <h2 className={cn(WIN_TITLE, 'break-words sm:text-[1.25rem] sm:leading-[1.25] sm:tracking-[-0.012em]')}>{typeof name === 'string' ? name.charAt(0).toUpperCase() + name.slice(1) : name}</h2>
+          {kicker && <div className="mt-0.5 break-words text-[0.875rem] text-muted" data-form-for>{kicker}</div>}
         </div>
         {right && <span className="ml-auto shrink-0">{right}</span>}
       </div>
@@ -171,7 +165,7 @@ export function ProjectField({ value, onChange, keep, placeholder = 'Type the pr
       <PO.Portal>
         <PO.Content {...scrollHere} align="start" sideOffset={6} collisionPadding={12} onOpenAutoFocus={(e) => e.preventDefault()} onInteractOutside={(e) => { if (input.current?.contains(e.target as Node)) e.preventDefault() }}
           className="z-[320] w-[var(--radix-popover-trigger-width)] min-w-[18rem] overflow-hidden rounded-[0.75rem] border border-line bg-white p-1 shadow-pop outline-none animate-pop-in" role="listbox" aria-label="Projects">
-          {!words.length && <div className="px-2.5 pb-1 pt-1.5 text-[0.71875rem] font-semibold uppercase tracking-[0.05em] text-faint">On the go, or type to find another</div>}
+          {!words.length && <div className="px-2.5 pb-1 pt-1.5 text-[0.8125rem] font-semibold text-muted">On the go, or type to find another</div>}
           {shown.map((j, i) => (
             <button key={j.id} type="button" role="option" aria-selected={j.id === value} onMouseEnter={() => setHi(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(j.id)} className={cn('flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left', i === hi ? 'bg-wash-2' : '')}>
               <span className="min-w-0 flex-1">

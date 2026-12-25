@@ -29,8 +29,7 @@ export function MyNameModal({ level }: { level: number }) {
       sub="How the team sees you. On tasks, notes and the schedule."
       footer={
         <>
-          <Button className="ml-auto" variant="ghost" onClick={s.close}>Cancel</Button>
-          <Button variant="primary" icon={<Check />} disabled={!ok} onClick={save} data-my-name-save>Save</Button>
+          <Button className="ml-auto" variant="primary" icon={<Check />} disabled={!ok} onClick={save} data-my-name-save>Save</Button>
         </>
       }
     >

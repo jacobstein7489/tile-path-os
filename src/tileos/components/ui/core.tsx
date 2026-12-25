@@ -380,8 +380,11 @@ const sayInto = (onChange: ((e: any) => void) | undefined, was: unknown, t: stri
 /** no browser or phone suggestions popping up over what you type — the autofill list, the predictions bar (a field
  *  that needs them, the sign-in email and password, says so itself) */
 export const NO_SUGGEST = { autoComplete: 'off', autoCorrect: 'off', spellCheck: false } as const
+/** (Dec 25) the same box as every answer on a form (FIELD_BOX): 40px on a computer, 48px on a phone */
 export function TextInput({ mic, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { mic?: boolean }) {
-  const box = <input {...NO_SUGGEST} {...props} className={cn('h-9 w-full rounded-[0.5625rem] border border-line bg-white px-3 text-[0.875rem] text-ink placeholder:text-faint focus:border-brand-300 focus:outline-none focus:ring-[0.1875rem] focus:ring-brand-50', mic && canListen() && 'pr-11', props.className)} />
+  /* a box given its own height (a small one in a line) keeps it on a phone too */
+  const own = /(^|\s)h-/.test(props.className || '')
+  const box = <input {...NO_SUGGEST} {...props} className={cn('h-10 w-full rounded-[0.625rem] border border-line bg-white px-3 text-[0.875rem] text-ink placeholder:text-faint', !own && 'max-sm:h-12 max-sm:rounded-xl max-sm:px-3.5', 'focus:border-brand-300 focus:outline-none focus:ring-[0.1875rem] focus:ring-brand-50', mic && canListen() && 'pr-11', props.className)} />
   if (!mic || !canListen() || props.disabled || props.readOnly) return box
   return <span className="relative block w-full">{box}<Mic size="sm" onText={(t) => sayInto(props.onChange, props.value, t)} className="absolute right-1 top-1/2 -translate-y-1/2 [&_button]:h-7 [&_button]:w-7 [&_button]:border-transparent" /></span>
 }

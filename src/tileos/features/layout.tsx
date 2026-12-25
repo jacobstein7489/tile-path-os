@@ -299,7 +299,7 @@ export function LayoutsList({ job, action }: { job: Job; action?: React.ReactNod
       </div>
       {rooms.map((r) => (
         <section key={r.name}>
-          <h4 className="mb-1.5 text-[0.8125rem] font-bold uppercase tracking-[0.04em] text-ink" data-layouts-list-room>{r.name}</h4>
+          <h4 className="mb-1.5 text-[0.875rem] font-semibold text-ink" data-layouts-list-room>{r.name}</h4>
           <div className="overflow-hidden rounded-[0.75rem] border border-line bg-white">
             {r.rows.map((x) => {
               const tile = tileOf(job.id, x.tile)

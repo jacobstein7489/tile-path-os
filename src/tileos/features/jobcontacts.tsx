@@ -111,8 +111,7 @@ export function JobContactModal({ jobId, index, level }: { jobId: string; index?
       footer={
         <>
           {cur && <Button variant="ghost" icon={<Trash2 />} onClick={remove} data-contact-remove>Take off</Button>}
-          <Button className="ml-auto" variant="ghost" onClick={s.close}>Cancel</Button>
-          <Button variant="primary" icon={<Check />} disabled={!ok} onClick={save} data-contact-save>Save</Button>
+          <Button className="ml-auto" variant="primary" icon={<Check />} disabled={!ok} onClick={save} data-contact-save>Save</Button>
         </>
       }
     >

@@ -211,7 +211,7 @@ export function MultiSelect({ values, options, onChange, placeholder = 'Pick', c
             {shown.map((o, i) => {
               const on = values.includes(o.key)
               /* a list by area: each room's name once, over its walls and floors */
-              const head = o.group && o.group !== shown[i - 1]?.group ? <div key={'g:' + o.group} className="px-2.5 pb-1 pt-2.5 text-[0.71875rem] font-bold uppercase tracking-[0.04em] text-muted first:pt-1" data-option-group>{o.group}</div> : null
+              const head = o.group && o.group !== shown[i - 1]?.group ? <div key={'g:' + o.group} className="px-2.5 pb-1 pt-2.5 text-[0.8125rem] font-semibold text-muted first:pt-1" data-option-group>{o.group}</div> : null
               return (
                 <React.Fragment key={o.key}>
                 {head}

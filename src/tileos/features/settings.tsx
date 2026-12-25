@@ -526,8 +526,8 @@ export function AddPersonModal({ level }: { level: number }) {
           {/* (a phone: the back arrow and the one button; a custom login is seen once it's added) */}
           {pick !== 'custom' && <Button variant="ghost" icon={<Eye />} className="max-sm:hidden" onClick={() => s.setRole(role)}>See what they see</Button>}
           {(taken || failed) && <span className="text-[0.8125rem] font-medium text-bad-600" data-email-taken={taken ? '' : undefined}>{taken || failed}</span>}
-          <Button className="ml-auto max-sm:hidden" variant="ghost" onClick={s.close}>{sent ? 'Close' : 'Cancel'}</Button>
-          {sent ? <Button variant="primary" icon={<Check />} onClick={s.close}>Done</Button> : <Button variant="primary" icon={<Mail />} disabled={!ok || busy} onClick={add}>{busy ? 'Sending…' : REAL.invite ? 'Send the invite' : 'Add them'}</Button>}
+          {/* (Dec 25) no Cancel: the ✕ closes it, the same as every window */}
+          {sent ? <Button className="ml-auto" variant="primary" icon={<Check />} onClick={s.close}>Done</Button> : <Button className="ml-auto" variant="primary" icon={<Mail />} disabled={!ok || busy} onClick={add}>{busy ? 'Sending…' : REAL.invite ? 'Send the invite' : 'Add them'}</Button>}
         </>
       }
     >

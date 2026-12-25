@@ -214,9 +214,7 @@ export function RoomFinishModal({ jobId, room: roomName, level }: { jobId: strin
       sub="How it finishes"
       footer={
         <>
-          <div className="ml-auto" aria-hidden />
-          <Button variant="ghost" onClick={s.close}>Cancel</Button>
-          <Button variant="primary" onClick={save} disabled={!canMeasure} data-finish-save>Save</Button>
+          <Button className="ml-auto" variant="primary" onClick={save} disabled={!canMeasure} data-finish-save>Save</Button>
         </>
       }
     >

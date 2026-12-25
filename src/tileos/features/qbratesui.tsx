@@ -63,7 +63,6 @@ export function QbRatesModal({ level, crew: only }: { level: number; /** one ins
       header={<ListHead kind={{ icon: <BookOpen />, label: 'QuickBooks' }} title={only ? `${PEOPLE[only]?.short || 'His'} prices from QuickBooks` : 'Installer prices from QuickBooks'} sub={sub} attrs={{ 'data-qbrates-head': '' }} />}
       footer={
         <>
-          <Button variant="ghost" onClick={s.close}>Cancel</Button>
           <Button className="ml-auto max-sm:flex-1" variant="primary" icon={<Check />} disabled={!read || (!picks.length && !usual.length)} onClick={save} data-qbrates-save>{picks.length ? `Save ${picks.length} ${picks.length === 1 ? 'price' : 'prices'}` : 'Save'}</Button>
         </>
       }

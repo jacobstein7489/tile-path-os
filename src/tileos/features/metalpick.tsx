@@ -12,7 +12,7 @@ import {
 const CHIP = 'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[0.8125rem] font-medium transition'
 const ON = 'border-brand-500 bg-brand-50 text-brand-700'
 const OFF = 'border-line bg-white text-ink-2 hover:border-[#d1cbc0] hover:bg-wash'
-const LBL = 'mb-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.05em] text-muted'
+const LBL = 'mb-1.5 text-[0.8125rem] font-semibold text-muted'
 
 /** the finish's color, as a little round sample */
 export function FinishDot({ finish, size = 14 }: { finish?: string; size?: number }) {

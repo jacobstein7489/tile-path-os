@@ -386,7 +386,7 @@ export function ReportModal({ who, days, level, list }: { who: PersonKey; days: 
       {list}
       {late.length ? (
         <section data-report-items>
-          <div className="flex items-baseline gap-2 pb-1.5 text-[0.71875rem] font-semibold uppercase tracking-[0.07em] text-[#4c5361]">Late<span className="font-medium text-faint">{late.length}</span></div>
+          <div className="flex items-baseline gap-2 pb-1.5 text-[0.8125rem] font-semibold text-muted">Late<span className="font-medium text-faint">{late.length}</span></div>
           <div className="border-b border-line-2">
             {late.map((j) => (
               <button key={j.key} onClick={() => (j.go.kind === 'step' ? openStep(j.go.jobId, j.go.k) : s.open({ t: 'task', id: j.go.id }))} className="flex min-h-[2.75rem] w-full min-w-0 items-center gap-3 border-t border-line-2 py-2 text-left transition row-hover">

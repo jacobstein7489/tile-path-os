@@ -520,7 +520,7 @@ export function LeadNewModal({ level }: { level: number }) {
         <TextInput value={f.company} onChange={set('company')} placeholder="Company" aria-label="Company" />
         <TextInput value={f.phone} onChange={set('phone')} placeholder="Phone" aria-label="Phone" />
         <TextInput value={f.email} onChange={set('email')} placeholder="Email" aria-label="Email" />
-        <TextInput value={f.address} onChange={set('address')} placeholder="A project's address or corner (if there is one)" aria-label="Project address" className="col-span-2 max-sm:col-span-1" />
+        <TextInput value={f.address} onChange={set('address')} placeholder="The project's address (optional)" aria-label="Project address" className="col-span-2 max-sm:col-span-1" />
       </div>
       <TextArea value={f.note} onChange={set('note')} placeholder="A note" className="mt-3" rows={2} />
     </Modal>

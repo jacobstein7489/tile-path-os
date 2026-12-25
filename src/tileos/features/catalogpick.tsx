@@ -50,7 +50,7 @@ export function CatalogModal({ level }: { level: number }) {
         <div className="mt-4 flex flex-col gap-4">
           {groups.map((g) => (
             <div key={g}>
-              <div className="mb-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.05em] text-muted">{MAT_CAT[g]?.label || g}</div>
+              <div className="mb-1.5 text-[0.8125rem] font-semibold text-muted">{MAT_CAT[g]?.label || g}</div>
               <div className="overflow-hidden rounded-[0.75rem] border border-line">
                 {SETTING_CATALOG.filter((c) => c.cat === g).map((c) => {
                   const already = have(c)

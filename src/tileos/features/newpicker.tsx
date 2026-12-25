@@ -161,8 +161,9 @@ function Choice({ x, onClick }: { x: Pick & { c: TileColor }; onClick: () => voi
   return (
     <button type="button" onClick={onClick} title={x.h} data-new={x.k} data-part={x.k === 'problem' ? 'bad' : partOf(x.k)}
       className="group flex min-h-[5.75rem] min-w-0 flex-col items-center justify-center gap-2 rounded-xl border border-line bg-pure px-1.5 py-2.5 text-center transition duration-150 hover:-translate-y-px hover:border-[#d6cfc3] hover:shadow-[0_0.5rem_1rem_-0.75rem_rgba(20,26,36,.35)] active:translate-y-0 max-sm:min-h-[4.25rem] max-sm:gap-1 max-sm:py-1.5">
-      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl max-sm:h-9 max-sm:w-9" style={{ background: tint.bg, color: tint.fg }}>
-        <x.i className="h-[1.375rem] w-[1.375rem] max-sm:h-5 max-sm:w-5" strokeWidth={2} />
+      {/* (Dec 25, Jacob: "too many colors") its icon plain, the same gray as the list's — no colored square; a problem red */}
+      <span className={cn('inline-flex h-10 w-10 shrink-0 items-center justify-center max-sm:h-9 max-sm:w-9', x.k === 'problem' ? 'text-bad-600' : 'text-ink-2')} data-new-icon>
+        <x.i className="h-[1.375rem] w-[1.375rem] max-sm:h-5 max-sm:w-5" strokeWidth={1.9} />
       </span>
       <span className="text-[0.84375rem] font-semibold leading-tight text-ink max-sm:text-[0.8125rem]"><span className={cn(SHORT[x.k] && 'max-sm:hidden')}>{x.l}</span>{SHORT[x.k] && <span className="sm:hidden">{SHORT[x.k]}</span>}</span>
     </button>
