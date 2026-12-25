@@ -15,7 +15,8 @@ import { giveTo } from './estflow'
 import { peopleOn, namesOf, rolesOf, estSteps } from './estpeople'
 import { matBy, matFor, startJob } from './flows'
 import { realOwner, siteOf } from './steps'
-import { mailLive, emailIPO, emailCrewList } from './mailout'
+import { mailLive, emailCrewList } from './mailout'
+import { REAL } from '@/tileos/lib/save'
 import { showPop } from '@/tileos/lib/pop'
 import { qbLive, pushEstimate } from './qbsync'
 import { shiftText, labelFromIso, workday, addDays, dayShort, TODAY } from '@/tileos/lib/today'
@@ -430,11 +431,13 @@ export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean
     s.ipos.push({ id, jobId, crew, status: o.send ? 'Sent' : 'Draft', date: NOW, lines, changes: [], log: [L(me(), o.send ? `Created from the project scope and sent to ${PEOPLE[crew].name}` : `Drafted for ${PEOPLE[crew].name} from the project scope`), ...(o.note ? [L(me(), o.note)] : [])] })
     if (o.send) newTask(s, { jobId, title: `${PEOPLE[crew].name} to accept ${id} · ${s.jobs[jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: PEOPLE[crew].name, followUp: 'Tomorrow', tone: 'info', where: id, action: { label: 'Open PO', kind: 'ipo:' + id } })
     addHist(s, jobId, { who: me(), kind: 'schedule', title: o.send ? `${id} sent to ${PEOPLE[crew].name} · ${fmtMoney(total)}` : `${id} drafted for ${PEOPLE[crew].name}`, detail: 'Installer PO from the project scope', ref: { t: 'ipo', id } })
-  }, o.send ? `PO sent to ${PEOPLE[crew].name}` : `Draft PO saved for ${PEOPLE[crew].name}`, o.send ? { sub: 'When he answers, record it on the PO. He accepted or turned it down.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] } : undefined)
+  }, o.send ? `PO sent to ${PEOPLE[crew].name}` : `Draft PO saved for ${PEOPLE[crew].name}`, o.send ? { sub: 'His answer shows on the PO.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] } : undefined)
   /* the real app: his PO goes to him by email */
-  if (o.send && id && mailLive()) void emailIPO(id)
+  if (o.send && id) deliver(id)
   return id
 }
+/** the real app: his PO goes to him, on WhatsApp and by email, with the link he answers on */
+const deliver = (id: string) => { if (REAL.cloud) void import('./posend').then((m) => m.deliverIPO(id)) }
 export function sendDraftIPO(ipoId: string) {
   const p0 = S().ipos.find((p) => p.id === ipoId)
   if (!p0) return
@@ -445,8 +448,8 @@ export function sendDraftIPO(ipoId: string) {
     p.log.push(L(me(), `Approved and sent to ${PEOPLE[p.crew].name}`))
     newTask(s, { jobId: p.jobId, title: `${PEOPLE[p.crew].name} to accept ${p.id} · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: PEOPLE[p.crew].name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
     addHist(s, p.jobId, { who: me(), kind: 'schedule', title: `${p.id} sent to ${PEOPLE[p.crew].name} · ${fmtMoney(p.lines.reduce((n, l) => n + l.amount, 0))}`, ref: { t: 'ipo', id: p.id } })
-  }, `${p0.id} sent to ${PEOPLE[p0.crew].name}`, { close: true, sub: 'When he answers, record it on the PO. He accepted or turned it down.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: p0.crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] })
-  if (mailLive()) void emailIPO(ipoId)
+  }, `${p0.id} sent to ${PEOPLE[p0.crew].name}`, { close: true, sub: 'His answer shows on the PO.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: p0.crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] })
+  deliver(ipoId)
 }
 /** (Dec 8) an installer's PO taken off altogether — from its window's ··· (Undo puts it back). The to-do waiting for his
  *  yes goes with it; the project's What happened says so. Who's on the job stays: he's still the installer, with no PO
@@ -485,7 +488,7 @@ export function setIPOLines(ipoId: string, lines: IPOLine[], o: { revise?: boole
     newTask(s, { jobId: p.jobId, title: `${PEOPLE[p.crew].name} to accept ${p.id} revision ${rev} · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: PEOPLE[p.crew].name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
     addHist(s, p.jobId, { who: me(), kind: 'schedule', title: `${p.id} revised · revision ${rev} sent to ${PEOPLE[p.crew].name}`, detail: `${fmtMoney(before)} → ${fmtMoney(after)}`, ref: { t: 'ipo', id: p.id } })
   }, o.revise ? `Revision ${rev} sent to ${PEOPLE[p0.crew].short}` : undefined, o.revise ? { sub: `${fmtMoney(before)} → ${fmtMoney(after)}. When he OKs it, record it on the PO.` } : undefined)
-  if (o.revise && mailLive()) void emailIPO(ipoId)
+  if (o.revise) deliver(ipoId)
 }
 export function answerIPO(ipoId: string, ok: boolean, reason?: string, o: { fromCrew?: boolean } = {}) {
   const p0 = S().ipos.find((p) => p.id === ipoId)

@@ -17,7 +17,7 @@ import { ipoTotal, poRatio, crewQuotes, bestQuote, soldOf, LABOR_LINE, type Rati
 import { allSubs, kindsOf } from '@/tileos/data/directory'
 import { confirmPO, receivePO, followUpPO, poNext, createPO, createPOs, matBy, billsUs, cancelPO, approvePO, declinePO, poApprovers, poNeedsApproval, sameOrders } from './flows'
 import { FitLine } from '@/tileos/components/ui/fit'
-import { mailLive, emailPO, emailIPO, cancelWords, emailCancel, supplierEmails } from './mailout'
+import { mailLive, emailPO, cancelWords, emailCancel, supplierEmails } from './mailout'
 import { POFollowUp } from './pofollow'
 import { InstallerAnswer } from './stepwin'
 import { sendDraftIPO, pickInstaller, materialsFromEstimate, bookInstaller, draftIPOLines, setIPOLines, deleteIPO } from './flows2'
@@ -607,7 +607,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
         {/* (Dec 8) who he is is in its name (IPO-119 · Philip): not said again */}
         <WinLine k="status" label="Status"><span className={cn('min-w-0 text-[0.9375rem]', toneCls(p.status === 'Accepted' ? 'ok' : p.status === 'Rejected' ? 'late' : p.status === 'Sent' ? 'warn' : 'quiet'))} data-ipo-status>{p.status === 'Accepted' ? `Accepted ${p.date || ''}`.trim() : p.status === 'Sent' ? `Sent · waiting for ${PEOPLE[p.crew].short}’s yes` : p.status === 'Rejected' ? `Turned down${p.reason ? ` · ${p.reason.toLowerCase()}` : ''}` : 'Draft, not sent yet'}</span></WinLine>
         <WinLine k="money" label="What we pay"><span className="text-[0.9375rem]"><b className="font-semibold tnum text-ink" data-ipo-total>{fmtMoney(total)}</b>{smp(' · sample amounts') ? <span className="text-muted">{smp(' · sample amounts')}</span> : null}</span></WinLine>
-        {p.status !== 'Draft' && mailLive() && <WinLine k="mail" label="Email"><MailedLine mailed={p.mailed} who={PEOPLE[p.crew].short} onSend={() => emailIPO(p.id)} /></WinLine>}
+        {p.status !== 'Draft' && mailLive() && <WinLine k="mail" label="Email"><MailedLine mailed={p.mailed} who={PEOPLE[p.crew].short} onSend={() => import('./posend').then((m) => m.deliverIPO(p.id)).then(() => true)} /></WinLine>}
       </>}
     />
   )

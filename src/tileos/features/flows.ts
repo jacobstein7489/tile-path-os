@@ -14,7 +14,7 @@ import type { Media } from '@/tileos/data/field'
 import { nextRef, nextPO } from '@/tileos/lib/utils'
 import { approveEstimateInAward } from './flows2'
 import { qbLive, pushBill, pushPayment, emailBill, pushEstimate } from './qbsync'
-import { mailLive, emailPO, emailIPO, emailBatch } from './mailout'
+import { mailLive, emailPO, emailBatch } from './mailout'
 import { stepsFor, siteOf, realOwner, isFloor } from './steps'
 import { REAL } from '@/tileos/lib/save'
 import { TODAY, MONDAY, addDays, md, dayShort, workday, shiftISO, shiftText, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
@@ -2088,7 +2088,7 @@ export function sendIPO(jobId: string) {
     addHist(s, jobId, { who: me(), kind: 'schedule', title: `Installer PO ${id} sent to ${PEOPLE[crew].name}`, detail: lines.map((l) => `${l.item} · ${l.qty}`).join(' · ') })
   }, `Installer PO sent to ${PEOPLE[crew].name}. It comes back when he accepts`)
   const sent = S().ipos.find((p) => p.jobId === jobId && p.crew === crew && p.status === 'Sent')
-  if (mailLive() && sent) void emailIPO(sent.id)
+  if (REAL.cloud && sent) { const id = sent.id; void import('./posend').then((m) => m.deliverIPO(id)) }
 }
 export function acceptIPO(ipoId: string, taskId?: string) {
   const ipo0 = S().ipos.find((p) => p.id === ipoId)

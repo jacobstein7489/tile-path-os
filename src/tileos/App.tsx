@@ -367,7 +367,7 @@ export default function App() {
     else if (freshSame()) setTimeout(() => showPop({ title: 'You have the newest version', sub: `Version ${BUILT}` }), 400)
   }, [])
   /* (Dec 8) touch-ups an installer ticked on his list's page (the link sent on WhatsApp): the office's app picks them up */
-  React.useEffect(() => { void import('@/tileos/features/flows').then((m) => m.watchLinkTicks()).catch(() => { /* the next open */ }) }, [])
+  React.useEffect(() => { void import('@/tileos/features/flows').then((m) => m.watchLinkTicks()).catch(() => { /* the next open */ }); void import('@/tileos/features/posend').then((m) => m.watchPoAnswers()).catch(() => { /* the next open */ }) }, [])
   /* (Dec 8) a project whose installer was picked while its crew still said the one before: put right, once */
   React.useEffect(() => { const t = setTimeout(() => { void import('@/tileos/features/flows2').then((m) => { m.fixInstallers(); m.watchSpots() }).catch(() => { /* the next open */ }) }, 3000); return () => clearTimeout(t) }, [])
   /* (Dec 10) a project over the installer budget: Accounting hears, once for each share */

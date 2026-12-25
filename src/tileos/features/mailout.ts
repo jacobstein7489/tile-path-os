@@ -330,7 +330,7 @@ export async function emailFollow(poId: string, message: string): Promise<boolea
 }
 
 /* ---------------- an installer's PO to him ---------------- */
-export async function emailIPO(ipoId: string, o: { quietOk?: boolean } = {}): Promise<boolean> {
+export async function emailIPO(ipoId: string, o: { quietOk?: boolean; /** his own page, where he answers */ link?: string } = {}): Promise<boolean> {
   if (!mailLive()) return false
   const s = useStore.getState()
   const p = s.ipos.find((x) => x.id === ipoId)
@@ -350,7 +350,8 @@ export async function emailIPO(ipoId: string, o: { quietOk?: boolean } = {}): Pr
   const total = p.lines.reduce((n, l) => n + l.amount, 0) + p.changes.filter((c) => c.status !== 'pending').reduce((n, c) => n + c.amount, 0)
   const first = PEOPLE[p.crew]?.short || name.split(' ')[0]
   const html = frame(`<p>Hi ${esc(first)},</p>
-<p>${p.rev ? `Here is <b>revision ${p.rev}</b> of your PO <b>${esc(p.id)}</b>. It replaces the one before.` : `Here is your PO <b>${esc(p.id)}</b>.`} Please reply to accept it, or tell us what doesn’t work.</p>
+<p>${p.rev ? `Here is <b>revision ${p.rev}</b> of your PO <b>${esc(p.id)}</b>. It replaces the one before.` : `Here is your PO <b>${esc(p.id)}</b>.`} ${o.link ? 'Open it to accept, or to tell us why not.' : 'Please reply to accept it, or tell us what doesn’t work.'}</p>
+${o.link ? `<p><a href="${esc(o.link)}" style="display:inline-block;background:#2650cf;color:#fff;text-decoration:none;font-weight:600;border-radius:12px;padding:12px 20px">Open your PO</a></p>` : ''}
 <p style="margin:0"><b>Job site:</b> ${esc(siteOf(j))}</p>
 ${table(['Work', 'Qty', 'Amount'], [...rows, ...cos], ['Total', money(total)])}
 <p>Thank you,<br>${esc(who.name)}<br>Cobblestone Tile</p>`)

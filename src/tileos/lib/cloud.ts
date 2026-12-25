@@ -31,6 +31,7 @@ import { startQbSync, stopQbSync } from '@/tileos/features/qbsync'
 import { placesSuggest, placeLocate, placePin, placeLocateMany } from '@/lib/places'
 import { njNewHouses } from '@/lib/newhouses'
 import { listLinkFor } from '@/lib/list'
+import { poLinkFor } from '@/lib/po'
 import { visitLinkFor } from '@/lib/visit'
 import { waClaim, waConnect, waMedia, waSend, waSetup, waForms, waSendForm } from '@/lib/whatsapp'
 import { filesNoCap } from '@/lib/storage'
@@ -636,6 +637,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.places = { suggest: (q, near) => placesSuggest({ data: { q, near: near || null } }), locate: (q, near) => placeLocate({ data: { q, near: near || null } }), pin: (url) => placePin({ data: { url } }), locateMany: (list, near, box) => placeLocateMany({ data: { list, near: near || null, box: box || null } }) }
   REAL.newHouses = (towns, since) => njNewHouses({ data: { towns, since } })
   /* (Dec 8) an installer's touch-ups page: the published app's address, so it opens on his phone */
+  REAL.poLink = async (id, crew) => { try { const r = await poLinkFor({ data: { id, crew } }); return r.ok ? `${PUBLISHED}/p/${r.token}` : null } catch { return null } }
   REAL.listLink = async (who, list) => { try { const r = await listLinkFor({ data: { who, list } }); return r.ok ? `${PUBLISHED}/l/${r.token}` : null } catch { return null } }
   /* (Dec 22) WhatsApp in: a message's media fetched and kept (a voice note comes back to be written down); the webhook
      address for Settings */
@@ -720,6 +722,7 @@ export function startSample(user: User, opts: { admin: boolean; name: string; ap
   REAL.qb = undefined
   REAL.places = undefined
   REAL.listLink = undefined
+  REAL.poLink = undefined
   REAL.visitLink = undefined
   REAL.mail = undefined
   REAL.push = undefined

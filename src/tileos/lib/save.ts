@@ -63,6 +63,8 @@ export const REAL: {
   files?: { put: (jobId: string, id: string, file: Blob, name: string, /** (Dec 13) how far it is, 0–100 */ onPct?: (pct: number) => void) => Promise<string>; url: (path: string) => Promise<string>; remove: (path: string) => Promise<void> }
   /** (Dec 8) the link to an installer's touch-ups page, with their photos and videos (no sign-in: the link is the key) */
   /** (Dec 8) his list's page: the link, and the list as it's sent (the page shows it) */
+  /** (Dec 25) the link to an installer's own PO page, where he answers */
+  poLink?: (id: string, crew: string) => Promise<string | null>
   listLink?: (who: string, list?: import('@/lib/listtypes').SentList) => Promise<string | null>
   /** (Dec 9) a site visit's page: its link (the visit as it's sent is kept for it) — or why there's none */
   visitLink?: (jobId: string, day: string, snap: import('@/lib/visittypes').VisitSnap) => Promise<{ ok: true; url: string } | { ok: false; why: string }>
