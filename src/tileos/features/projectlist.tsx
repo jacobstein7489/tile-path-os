@@ -7,7 +7,7 @@ import { Plus, Wrench, CircleCheckBig, Building2, HardHat, ClipboardList, Sparkl
 import { useStore, addHist, newTask, NOW, meOf, type Store, scrollWas } from '@/tileos/store'
 import { Button, Avatar, TextInput, Field, Chip, Segmented } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ClearFilters, Group, EmptyState, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, type BubbleColor } from '@/tileos/components/ui/page'
+import { Page, Filter, ClearFilters, Group, EmptyState, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, BC, type BubbleColor } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, STAGE_LABEL, fmtMoney, type Job, type PersonKey, type Stage } from '@/tileos/data/model'
 import { CUSTOMERS } from '@/tileos/data/jobs'
@@ -104,7 +104,8 @@ export function ProjectsPage() {
   const me = meOf(s.role)
   const rank = (j: Job) => (of(j).probs.length ? 0 : 1)
   const startOf = (j: Job) => bookingOf(s, j)?.start || s.prep[j.id]?.targetISO || '9999'
-  list.sort((a, b) => PROJ_TYPES.findIndex((t) => t.key === typeOf(a)) - PROJ_TYPES.findIndex((t) => t.key === typeOf(b)) || rank(a) - rank(b) || (typeOf(a) === 'coming' ? startOf(a).localeCompare(startOf(b)) : 0) || TONE_ORDER[a.status] - TONE_ORDER[b.status])
+  /* (Dec 25, Jacob: "a bar on top, and then a million sections") one list, in the order of the boxes on top */
+  list.sort((a, b) => BOX_ORDER.indexOf(typeOf(a)) - BOX_ORDER.indexOf(typeOf(b)) || rank(a) - rank(b) || (typeOf(a) === 'coming' ? startOf(a).localeCompare(startOf(b)) : 0) || TONE_ORDER[a.status] - TONE_ORDER[b.status])
   /* sorted by a column (tap its name; a phone: Sort) — inside each group */
   const sorter = useSort('projects')
   const shown = sortRows(list, sorter.sort, { name: (j) => j.name, client: (j) => j.client, stands: (j) => of(j).stand.text, problems: (j) => of(j).probs.length || '', waiting: (j) => of(j).who[0] || '', date: (j) => dateKeyOf(s, j) })
@@ -165,24 +166,16 @@ export function ProjectsPage() {
       {/* (Dec 23, Jacob: "the least words, the better") no column names: each line says it by itself — its picture, a bar,
           a red count, its day */}
       <div style={{ '--colhead': '0px' } as React.CSSProperties} data-project-list>
-        {view === 'active'
-          ? PROJ_TYPES.filter((t) => t.key !== 'done').map((t) => {
-              const rows = shown.filter((j) => typeOf(j) === t.key)
-              if (!rows.length) return null
-              return (
-                <section key={t.key} data-project-group={t.key}>
-                  <GroupHead k={t.key} label={t.label} n={rows.length} />
-                  {rows.map((j) => <ProjectRow key={j.id} j={j} x={of(j)} on={j.id === side} onTap={tap} />)}
-                </section>
-              )
-            })
-          : shown.map((j) => <ProjectRow key={j.id} j={j} x={of(j)} on={j.id === side} onTap={tap} />)}
+        {/* each line has its box's little icon — no sections: the boxes on top already split them */}
+        {shown.map((j) => <ProjectRow key={j.id} j={j} x={of(j)} on={j.id === side} onTap={tap} />)}
         {!list.length && <EmptyState icon={<Building2 />} title="No projects here" sub={view === 'repairs' ? 'Repair jobs and callbacks land here.' : 'Try another filter.'} action={view === 'repairs' && allowedFor(s.role, 'newrepair') ? <Button icon={<Wrench />} onClick={() => s.open({ t: 'newrepair' })}>New repair</Button> : undefined} />}
       </div>
     </Page>
   )
 }
 
+/** the boxes on top, left to right — the list goes in the same order */
+const BOX_ORDER: ProjType[] = ['coming', 'progress', 'hold', 'touchups', 'repairs', 'done']
 const TYPE_TONE: Record<ProjType, 'info' | 'ok' | 'warn' | 'vio' | 'neutral' | 'bad'> = { hold: 'bad', coming: 'vio', progress: 'ok', touchups: 'warn', repairs: 'vio', done: 'neutral' }
 /** each group's color and mark: the same as its box on top */
 export const TYPE_COLOR: Record<ProjType, BubbleColor> = { hold: 'slate', coming: 'violet', progress: 'green', touchups: 'amber', repairs: 'rose', done: 'teal' }
@@ -394,6 +387,8 @@ function ProjectRow({ j, x, on, onTap }: { j: Job; x: Info; on?: boolean; onTap:
     ? <span className="text-[0.875rem] font-medium text-bad-700" title={probTitle} data-flags="problems" data-problems={probs.length}>{probWords(probs.length)}</span>
     : wait ? <span className="text-[0.875rem] text-ink-2" title={waitTitle} data-flags="waiting" data-waiting-on={x.waits.length}>Waiting on {wait.replace(/^The /, 'the ')}</span> : null
   const date = (cls: string, text: string) => <span className={cn(cls, 'whitespace-nowrap tnum', w.late ? 'font-medium text-warn-700' : 'text-muted')} title={w.late ? 'The start date passed' : undefined} data-when>{text}</span>
+  const t = typeOf(j)
+  const mark = <span className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center self-center [&_svg]:h-4 [&_svg]:w-4" style={{ color: BC[TYPE_COLOR[t]].solid }} title={PROJ_TYPES.find((x) => x.key === t)?.label} aria-label={PROJ_TYPES.find((x) => x.key === t)?.label} data-row-mark={t}>{TYPE_ICON[t]}</span>
   return (
     <div
       role="button"
@@ -406,7 +401,8 @@ function ProjectRow({ j, x, on, onTap }: { j: Job; x: Info; on?: boolean; onTap:
       className={cn('relative min-h-[3.25rem] cursor-pointer border-t border-line-2 px-5 py-2 transition-colors row-hover max-md:block max-md:px-4 max-md:py-3', ROW_COLS, on && 'xl:row-on')}
     >
       {/* a computer: one line, each thing in its place */}
-      <div className="flex min-w-0 items-baseline gap-2 max-md:hidden">
+      <div className="flex min-w-0 items-baseline gap-2.5 max-md:hidden">
+        {mark}
         <FitLine text={j.name} className="shrink text-[0.9375rem] font-medium leading-5 text-ink" data-project-name />
         {j.kind === 'repair' && <span className="shrink-0 text-[0.8125rem] text-muted">Repair</span>}
       </div>
@@ -417,11 +413,12 @@ function ProjectRow({ j, x, on, onTap }: { j: Job; x: Info; on?: boolean; onTap:
       {w.text ? date('text-right text-[0.875rem] max-md:hidden', w.text) : <span className="text-right max-md:hidden" data-when />}
       {/* a phone: its name and day on top; where it stands, its flag and whose it is under them */}
       <div className="min-w-0 md:hidden">
-        <div className="flex min-w-0 items-baseline gap-3">
+        <div className="flex min-w-0 items-baseline gap-2.5">
+          {mark}
           <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink" data-project-name>{j.name}</span>
           {!!w.text && date('shrink-0 text-[0.8125rem]', whenShort(w.text))}
         </div>
-        <div className="mt-0.5 flex min-w-0 items-center gap-2.5" data-now>
+        <div className="mt-0.5 flex min-w-0 items-center gap-2.5 pl-7" data-now>
           <span className={cn('min-w-0 flex-1 break-words text-[0.8125rem] leading-[1.125rem]', now.tone === 'quiet' ? 'text-muted' : 'text-ink-2')}>{now.text}{probs.length > 0 && <span className="font-medium text-bad-700"> · {probWords(probs.length)}</span>}</span>
           {who && <Avatar who={who} size={22} />}
         </div>
