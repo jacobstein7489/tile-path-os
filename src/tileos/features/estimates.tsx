@@ -13,7 +13,7 @@ import { useWinRate } from './winrate'
 import { Button, Avatar, TextInput, Chip, Field, Segmented, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
 import { RevisionsPanel, diffRevs, type LineDiff } from './revisions'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, Tip, DatePresets } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ClearFilters, Group, Row, Col, Meta, IconTile, EmptyState, Status, Circles, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, type CircleState, type BubbleColor } from '@/tileos/components/ui/page'
+import { Page, Filter, ClearFilters, Group, Row, Col, Meta, IconTile, EmptyState, Status, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, type CircleState, type BubbleColor } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, PRICING_STAGES, roleDef, type PersonKey, type Tone } from '@/tileos/data/model'
 import { CUSTOMERS, tileOf, tileLine } from '@/tileos/data/jobs'
@@ -408,7 +408,6 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
       {/* the name, where it stands, the total and the buttons */}
       <div className="flex min-w-0 items-center gap-2.5">
         <h2 className={cn(WIN_TITLE, 'min-w-0 break-words')}>{j.name}</h2>
-        <Status tone={CAT[catOf(e)].tone} className="min-w-0 shrink-0 max-sm:hidden">{CAT[catOf(e)].label}{inside ? ` · ${stepLabel(s, b)}` : ''}</Status>
         <span className="whitespace-nowrap text-[0.8125rem] tnum text-muted max-md:hidden">{e.id}</span>
         {e.revs.length > 1 && <RevPick e={e} shown={shown} onPick={(n) => { setRevN(n === cur.n ? null : n); setPanel(null) }} onCompare={() => setPanel({ t: 'revs' })} />}
         <span className="ml-auto flex shrink-0 items-center gap-2">
@@ -429,25 +428,44 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
           {!level && <CloseButton onClick={s.close} className="max-sm:hidden" />}
         </span>
       </div>
-      {/* who it's for, where, when it's due */}
-      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[0.8125rem] text-muted max-sm:flex-col max-sm:items-start max-sm:gap-0 sm:[&>*+*]:before:mr-1.5 sm:[&>*+*]:before:content-['·']">
-          <button onClick={() => s.open({ t: 'customer', id: j.clientId })} className="truncate text-ink-2 hover:text-brand-700">{j.client}</button>
-          <span className="truncate">{j.address}</span>
-          {['request', 'estimating', 'revision'].includes(st) && <span className="inline-flex items-center gap-1">Due <DueEdit id={e.id} due={e.due} /></span>}
-          {inside && turn && ['owner', 'pm', 'office'].includes(s.role) && (
-            <Menu align="start" width={280} trigger={<button type="button" className="-mx-1 inline-flex items-center gap-1.5 rounded-full px-1 py-0.5 text-ink-2 transition hover:bg-wash-2" aria-label="Who's on it now · change it" data-est-who={turn}><Avatar who={turn} size={18} /><span>{stepLabel(s, b)}: {namesOf(turns, null, true)}</span><ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>
-              <MenuLabel>{stepLabel(s, b)} · who does it</MenuLabel>
-              {[me, ...insidePeople(s).filter((p) => p !== me)].map((p) => <MenuItem key={p} icon={<Avatar who={p} size={20} plain />} checked={turns.includes(p)} hint={p === me ? undefined : PEOPLE[p]?.roleLabel} onSelect={() => setEstimatePeople(e.id, b, [p])} data-est-who-option={p}>{p === me ? 'Me' : PEOPLE[p]?.name}</MenuItem>)}
-              {b === 'takeoff' && <><MenuSep /><MenuItem icon={<Ruler className="h-4 w-4" />} hint="Measured already, or nothing to measure" onSelect={() => estHandOff(e.id)} data-est-skip-takeoff>No measuring. On to pricing</MenuItem></>}
-            </Menu>
-          )}
-          {st === 'sent' && sent && <span>Sent {sent.sentOn}</span>}
-          {st === 'approved' && e.approvedOn && <span>Approved {e.approvedOn}</span>}
-          <span className="sm:hidden">{shown.lines.length ? fmtMoney(total) : ''}</span>
-        </span>
-      </div>
-      <Circles layout="beside" markNow className="mt-3" groups={[{ key: 'path', steps: path }]} label="Where the estimate is" />
+      {/* (Dec 25, Jacob: "it opens up like a progress bar… if I want to see the estimate") the same top as a project's:
+          its facts, each with its name — then one thin bar for where it is and who has it, and the estimate itself under */}
+      <dl className={EST_FACTS} data-est-facts>
+        <div>
+          <dt className={FACT_NAME}>Customer</dt>
+          <dd className="m-0 min-w-0"><button type="button" onClick={() => s.open({ t: 'customer', id: j.clientId })} className={cn(FACT_VAL, 'whitespace-normal break-words transition-colors hover:text-brand-700')} data-est-client>{j.client}</button></dd>
+        </div>
+        {!!j.address && !j.address.toLowerCase().startsWith(j.name.toLowerCase()) && (
+          <div>
+            <dt className={FACT_NAME}>Address</dt>
+            <dd className="m-0 min-w-0"><span className={cn(FACT_VAL, 'whitespace-normal break-words')}>{j.address}</span></dd>
+          </div>
+        )}
+        {['request', 'estimating', 'revision'].includes(st) && (
+          <div>
+            <dt className={FACT_NAME}>Due</dt>
+            <dd className="m-0 min-w-0"><span className={FACT_VAL}><DueEdit id={e.id} due={e.due} /></span></dd>
+          </div>
+        )}
+        {st === 'sent' && sent && <div><dt className={FACT_NAME}>Sent</dt><dd className="m-0 min-w-0"><span className={FACT_VAL}>{sent.sentOn}</span></dd></div>}
+        {st === 'approved' && e.approvedOn && <div><dt className={FACT_NAME}>Approved</dt><dd className="m-0 min-w-0"><span className={FACT_VAL}>{e.approvedOn}</span></dd></div>}
+        {shown.lines.length > 0 && <div className="sm:hidden"><dt className={FACT_NAME}>Amount</dt><dd className="m-0 min-w-0"><span className={cn(FACT_VAL, 'tnum font-semibold')}>{fmtMoney(total)}</span></dd></div>}
+      </dl>
+      <EstBar steps={path} now={`${CAT[catOf(e)].label}${inside ? ` · ${stepLabel(s, b)}` : ''}`} words={
+        <>
+          {inside && turn ? (
+            ['owner', 'pm', 'office'].includes(s.role) ? (
+              <Menu align="start" width={280} trigger={<button type="button" className="-mx-1 inline-flex items-center gap-1 rounded-full px-1 py-0.5 text-ink-2 transition hover:bg-wash-2" aria-label="Who's on it now · change it" data-est-who={turn}><span>with {namesOf(turns, null, true)}</span><ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>
+                <MenuLabel>{stepLabel(s, b)} · who does it</MenuLabel>
+                {[me, ...insidePeople(s).filter((p) => p !== me)].map((p) => <MenuItem key={p} icon={<Avatar who={p} size={20} plain />} checked={turns.includes(p)} hint={p === me ? undefined : PEOPLE[p]?.roleLabel} onSelect={() => setEstimatePeople(e.id, b, [p])} data-est-who-option={p}>{p === me ? 'Me' : PEOPLE[p]?.name}</MenuItem>)}
+                {b === 'takeoff' && <><MenuSep /><MenuItem icon={<Ruler className="h-4 w-4" />} hint="Measured already, or nothing to measure" onSelect={() => estHandOff(e.id)} data-est-skip-takeoff>No measuring. On to pricing</MenuItem></>}
+              </Menu>
+            ) : <span>with {namesOf(turns, null, true)}</span>
+          ) : st === 'request' && turn ? <span>with {namesOf(turns, null, true)}</span> : null}
+          {inside && e.since ? <span>since {e.since}</span> : null}
+          {st === 'sent' ? <span>{namesOf(on('follow'))} {on('follow').length > 1 ? 'follow' : 'follows'} up {e.followUp || 'Thu'}</span> : null}
+        </>
+      } />
     </div>
   )
 
@@ -507,12 +525,22 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
           </Menu>
         </>
       )}
-      {st === 'approved' && (
-        <>
-          <span className="text-[0.84375rem] text-muted">Approved {e.approvedOn}. Its rooms and quantities are in the project’s scope.</span>
-          <Button className="ml-auto" variant="primary" onClick={() => { s.close(); s.open({ t: 'job', id: e.jobId }) }}>Open the project</Button>
-        </>
-      )}
+      {/* (Dec 25, Jacob: "create the estimate… create the invoice") approved: its deposit invoice, one tap from here
+          (QuickBooks gets it when it's sent) — and its project */}
+      {st === 'approved' && (() => {
+        const dep = s.money.find((m) => m.jobId === e.jobId && m.kind === 'deposit')
+        const bills = !['site', 'crew', 'client'].includes(s.role)
+        const toMake = !!dep && dep.step === 0 && dep.state !== 'paid' && bills
+        const depWords = !dep ? '' : dep.state === 'paid' ? 'Deposit paid' : dep.step >= 1 ? `Deposit invoiced${dep.ref ? ` ${dep.ref}` : ''}, not paid yet` : `Deposit ${fmtMoney(dep.amount || 0)} to invoice`
+        return (
+          <>
+            <span className="min-w-0 text-[0.84375rem] text-muted max-sm:hidden" data-est-deposit>{depWords || `Approved ${e.approvedOn}. Its rooms are in the project’s scope.`}</span>
+            <Button className="ml-auto" variant={toMake ? undefined : 'primary'} onClick={() => { s.close(); s.open({ t: 'job', id: e.jobId }) }} data-est-open-project>Open the project</Button>
+            {toMake && <Button variant="primary" icon={<Receipt />} onClick={() => s.open({ t: 'money', id: dep!.id })} data-est-invoice>Make the deposit invoice</Button>}
+            {!!dep && dep.step >= 1 && dep.state !== 'paid' && bills && <Button onClick={() => s.open({ t: 'money', id: dep.id })} data-est-invoice-open>The invoice</Button>}
+          </>
+        )
+      })()}
       {st === 'lost' && <span className="text-[0.84375rem] text-muted">Marked lost and kept here for the record.</span>}
     </>
   )
@@ -908,6 +936,36 @@ export function AiPlansModal({ estId, level }: { estId: string; level: number })
 }
 
 /** the bid's due date — tap it to move it */
+/* (Dec 25) an estimate's top, the same as a project's: its facts with their names (a phone: one row each, the name in a
+   column on the left) */
+const EST_FACTS = 'mt-2.5 flex min-w-0 flex-wrap gap-x-10 gap-y-2 max-sm:grid max-sm:grid-cols-[4.75rem_minmax(0,1fr)] max-sm:items-baseline max-sm:gap-x-3 max-sm:gap-y-1.5 [&>div]:min-w-0 max-sm:[&>div]:contents'
+const FACT_NAME = 'block text-[0.75rem] leading-4 text-muted max-sm:text-[0.8125rem] max-sm:leading-6'
+const FACT_VAL = 'mt-0.5 inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap text-left text-[0.9375rem] leading-6 text-ink max-sm:mt-0'
+type BarStep = { key: string; label: string; state: CircleState; sub?: string; who?: PersonKey }
+/** where an estimate is: one thin bar a step (green: done; blue: the one it's at; red: lost), and that step in words
+ *  under it — who has it and since when. Each step's name, who and when on a hover */
+function EstBar({ steps, now, words }: { steps: BarStep[]; /** where it is, in words (its status) */ now?: string; words?: React.ReactNode }) {
+  const cur = steps.find((x) => x.state === 'now' || x.state === 'bad') || steps[steps.length - 1]
+  const tip = (x: BarStep) => [x.label, x.who ? PEOPLE[x.who]?.short : '', x.sub].filter(Boolean).join(' · ')
+  return (
+    <div className="mt-3" data-est-bar>
+      <ol className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }} aria-label="Where the estimate is">
+        {steps.map((x) => (
+          <li key={x.key} className="min-w-0 py-1.5" title={tip(x)} aria-label={tip(x)} aria-current={x === cur ? 'step' : undefined} data-est-step={x.key} data-state={x.state}>
+            <span className="block h-1.5 overflow-hidden rounded-full bg-wash-2">
+              <span className={cn('block h-full rounded-full', x.state === 'done' ? 'bg-[#3d9a6a]' : x.state === 'bad' ? 'bg-bad-500' : 'bg-brand-500')} style={{ width: x.state === 'done' || x.state === 'bad' ? '100%' : x.state === 'now' ? '45%' : '0%' }} />
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[0.875rem] leading-snug text-muted max-sm:text-[0.8125rem] [&>*+*]:before:mr-1.5 [&>*+*]:before:content-['·']" data-est-now>
+        <b className="font-semibold text-ink">{now || cur.label}</b>
+        {words}
+      </div>
+    </div>
+  )
+}
+
 function DueEdit({ id, due }: { id: string; due?: string }) {
   const [open, setOpen] = React.useState(false)
   const late = !!due && (isoFromLabel(due) || '9') < TODAY

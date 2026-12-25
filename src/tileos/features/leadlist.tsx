@@ -10,7 +10,7 @@
  *   the pipeline: the steps in order, how many leads at each and what their estimates come to; the list by step. A lead
  *   has its projects (job sites), each where it is and where it's up to — pins on the map. Late is a thin red line. */
 import * as React from 'react'
-import { Phone, Mail, Plus, Upload, Users, Check, X, FileText, Footprints, PhoneOutgoing, MapPin, Navigation, MoreHorizontal, Trash2, FileUp, ChevronDown } from 'lucide-react'
+import { Phone, Mail, Plus, Upload, Users, Check, X, FileText, Footprints, PhoneOutgoing, MapPin, Navigation, MoreHorizontal, Trash2, FileUp, ChevronDown, MessageCircle, Calculator, Send, CircleCheckBig, PauseCircle } from 'lucide-react'
 import { useStore, meOf, newTask, closeTasks, NOW, type Store } from '@/tileos/store'
 import { Button, Avatar, TextInput, TextArea } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem } from '@/tileos/components/ui/overlay'
@@ -203,9 +203,9 @@ export function removeProject(leadId: string, pid: string) {
 }
 
 /** the pipeline's steps, in order, each its own color (Not now off to the side) */
-const PIPE: { key: LeadStep; color: BubbleColor }[] = [
-  { key: 'reach', color: 'indigo' }, { key: 'reached', color: 'blue' }, { key: 'talking', color: 'teal' },
-  { key: 'price', color: 'amber' }, { key: 'sent', color: 'violet' }, { key: 'won', color: 'green' }, { key: 'no', color: 'slate' },
+const PIPE: { key: LeadStep; color: BubbleColor; icon: React.ReactNode }[] = [
+  { key: 'reach', color: 'indigo', icon: <PhoneOutgoing /> }, { key: 'reached', color: 'blue', icon: <MessageCircle /> }, { key: 'talking', color: 'teal', icon: <Users /> },
+  { key: 'price', color: 'amber', icon: <Calculator /> }, { key: 'sent', color: 'violet', icon: <Send /> }, { key: 'won', color: 'green', icon: <CircleCheckBig /> }, { key: 'no', color: 'slate', icon: <PauseCircle /> },
 ]
 /** (Dec 23, Jacob: "You don't have like a pipeline") the cycle on top: one step after the next, how many leads at each and
  *  what their estimates come to — tap one to see just those (again: all open) */
@@ -213,7 +213,9 @@ export function LeadPipeline({ step, setStep }: { step: LeadStep | 'open'; setSt
   const s = useStore()
   const ls = s.leads || []
   return (
-    <div className="no-scrollbar flex items-stretch overflow-x-auto rounded-[0.875rem] border border-line bg-pure" role="tablist" data-lead-pipeline data-bubbles>
+    /* (Dec 25, the audit) the same strip of boxes as every page's — thin joints, each step's little color on its icon (no
+       arrows); Not now, out of the flow, a wider joint before it */
+    <div className="no-scrollbar flex items-stretch gap-px overflow-x-auto rounded-[0.875rem] border border-line bg-line" role="tablist" data-lead-pipeline data-bubbles>
       {PIPE.map((x, i) => {
         const list = ls.filter((l) => stepOf(s, l) === x.key)
         const worth = list.reduce((n, l) => n + leadWorth(s, l), 0)
@@ -222,19 +224,16 @@ export function LeadPipeline({ step, setStep }: { step: LeadStep | 'open'; setSt
         const label = LEAD_STEPS.find((y) => y.key === x.key)!.label
         return (
           <React.Fragment key={x.key}>
-            {/* one step to the next: a thin arrow between them; Not now, out of the flow: a plain line */}
-            {i > 0 && (x.key === 'no'
-              ? <span className="w-px shrink-0 bg-line" aria-hidden />
-              : <svg className="h-auto w-[0.625rem] shrink-0 self-stretch text-[#d9d2c6]" viewBox="0 0 10 56" preserveAspectRatio="none" aria-hidden><path d="M0.5 0 L9.5 28 L0.5 56" fill="none" stroke="currentColor" strokeWidth="1.25" vectorEffect="non-scaling-stroke" /></svg>)}
             <button
               type="button"
               role="tab"
               aria-selected={on}
               onClick={() => setStep(on ? 'open' : x.key)}
-              className={cn('relative flex min-w-[7.5rem] flex-1 basis-0 flex-col justify-center px-3.5 py-2.5 text-left transition-colors max-sm:min-w-[6.5rem] max-sm:px-3', !on && 'hover:bg-wash/70', x.key === 'no' && 'max-w-[8.5rem]')}
+              className={cn('relative flex min-h-[3.5rem] min-w-[7.5rem] flex-1 basis-0 flex-col justify-center bg-white px-3 py-2 text-left transition-colors max-sm:min-w-[6.5rem] max-sm:px-2.5', !on && 'hover:bg-[#cdc7bc]', x.key === 'no' && i > 0 && 'sm:ml-[0.1875rem]')}
               style={on ? { background: c.tint, boxShadow: `inset 0 -2px 0 ${c.solid}` } : undefined}
               data-bubble={x.key}
             >
+              <span className="absolute right-2.5 top-2.5 flex h-4 w-4 items-center justify-center max-sm:hidden [&_svg]:h-[0.875rem] [&_svg]:w-[0.875rem]" style={{ color: c.solid, opacity: on ? 1 : 0.85 }} aria-hidden>{x.icon}</span>
               <span className="flex items-baseline gap-2 whitespace-nowrap">
                 <span className={cn('display-num text-[1.375rem] font-bold leading-6 max-sm:text-[1.1875rem]', x.key === 'no' && !on ? 'text-muted' : 'text-ink')} style={on ? { color: c.solid } : undefined} data-bubble-count>{list.length}</span>
                 {worth > 0 && <span className="text-[0.8125rem] font-semibold tnum text-ink-2" data-pipe-worth>{kMoney(worth)}</span>}
@@ -332,12 +331,16 @@ function LeadRow({ l, byStep }: { l: Lead; byStep: boolean }) {
   const np = (l.projects || []).length
   return (
     <button type="button" onClick={() => s.open({ t: 'lead', id: l.id })} className={cn('row-hover relative grid min-h-[3.25rem] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line-2 px-4 py-2 text-left sm:px-5', byStep ? 'sm:grid-cols-[minmax(0,1fr)_6.5rem_5.5rem_1.75rem]' : 'sm:grid-cols-[minmax(0,1fr)_7.5rem_5.5rem_1.75rem]')} data-lead={l.id} {...(late ? { 'data-lead-late': '' } : {})}>
-      {/* the name whole; its company too where there's room (a narrow list: in its window) */}
-      <span className="min-w-0 truncate text-[0.9375rem] text-ink [text-overflow:clip]"><span className="font-medium">{l.name}</span>{l.company && l.company !== l.name && <span className="hidden text-muted @[34rem]:inline"> · {l.company}</span>}{l.kind === 'client' && <span className="hidden text-muted @[34rem]:inline"> · our client</span>}</span>
+      {/* (Dec 25, Jacob: "these little icons… it's cut off, some of them") the name whole, and under it its company — each
+          one wraps if it must, never cut off in the middle of a word */}
+      <span className="min-w-0 py-0.5" data-lead-name>
+        <span className="block break-words text-[0.9375rem] font-medium leading-snug text-ink">{l.name}</span>
+        {((l.company && l.company !== l.name) || l.kind === 'client') && <span className="block break-words text-[0.8125rem] leading-snug text-muted">{[l.company && l.company !== l.name ? l.company : '', l.kind === 'client' ? 'our client' : ''].filter(Boolean).join(' · ')}</span>}
+      </span>
       {/* by step: its projects in that column; one step picked: the step (the same as its group would say) */}
       {byStep
-        ? <span className="truncate text-[0.8125rem] text-muted [text-overflow:clip] max-sm:hidden" data-lead-projects={np}>{np ? `${np} ${np === 1 ? 'project' : 'projects'}` : ''}</span>
-        : <span className="truncate text-[0.875rem] text-ink-2 max-sm:hidden" data-lead-step>{stepLabel(k)}</span>}
+        ? <span className="whitespace-nowrap text-[0.8125rem] text-muted max-sm:hidden" data-lead-projects={np}>{np ? `${np} ${np === 1 ? 'project' : 'projects'}` : ''}</span>
+        : <span className="whitespace-nowrap text-[0.875rem] text-ink-2 max-sm:hidden" data-lead-step>{stepLabel(k)}</span>}
       <span className="text-right text-[0.8125rem] tnum text-muted" data-lead-when>{when}</span>
       <span className="flex justify-end max-sm:hidden">{l.owner && PEOPLE[l.owner] && <Avatar who={l.owner} size={24} />}</span>
     </button>

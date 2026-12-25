@@ -16,6 +16,7 @@ import { takeoff } from '../takeoff'
 import { Button, BAR_MAIN } from '@/tileos/components/ui/core'
 import { ShoppingCart } from 'lucide-react'
 import { Section, Empty, Word } from './kit'
+import { stepsFor, isGettingReady } from '../steps'
 
 /** where a materials PO is, in plain words */
 const poWord = (step: number, eta?: string) =>
@@ -34,7 +35,11 @@ function MatTabs({ job, part, setPart }: { job: Job; part: MatPart; setPart: (p:
   const matOrder = t.lines.filter((l) => l.toOrder > 0).length
   const matHere = t.lines.filter((l) => l.toOrder <= 0 && l.onSite >= l.need).length
   const tileWords = !tiles.length ? '' : tileShort ? `${tileShort} short` : `${tileHere} of ${tiles.length} here`
-  const ourWords = !t.lines.length ? '' : matOrder ? `${matOrder} to order` : `${matHere} of ${t.lines.length} here`
+  /* (Dec 25, Jacob: "going into tile material to order… should be on to do") ordering is a to-do (Order materials), once
+     it can be ordered: until the underlayment and the site check are done, no "to order" here either — one story */
+  const mstep = isGettingReady(job) ? stepsFor(s, job).find((x) => x.key === 'materials') : undefined
+  const notYet = !!mstep && mstep.state !== 'done' && !!mstep.waitsFor
+  const ourWords = !t.lines.length || notYet ? '' : matOrder ? `${matOrder} to order` : `${matHere} of ${t.lines.length} here`
   /* a phone: the short name and its count on one line — one slim switch, like a computer's */
   const tab = (k: MatPart, label: string, short: string, words: string, bad?: boolean) => (
     <button key={k} type="button" role="tab" aria-selected={part === k} onClick={() => setPart(k)} data-mat-tab={k} className={cn('inline-flex h-full min-w-0 flex-1 items-center justify-center gap-2 rounded-[0.4375rem] px-3 text-[0.84375rem] font-semibold transition max-sm:gap-1.5 max-sm:px-2 sm:flex-none sm:px-3.5', part === k ? 'bg-white text-ink shadow-[0_0.0625rem_0.125rem_rgba(17,19,24,.12)]' : 'text-muted hover:text-ink-2')}>
