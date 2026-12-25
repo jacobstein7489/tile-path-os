@@ -19,6 +19,7 @@ import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { TODAY, addDays, dow, md, isoFromLabel } from '@/tileos/lib/today'
 import { cn } from '@/tileos/lib/utils'
 import { FitLine } from '@/tileos/components/ui/fit'
+import { WIN_CARD_A, WIN_SEP } from './winhead'
 
 export type NoteLine = { date: string; who: string; text: string; time?: string; note?: boolean }
 
@@ -188,16 +189,18 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
     <div className={className} {...{ [`data-${kind}-notes`]: '' }}>
       {lines.length > 0 && (
         <div ref={chat} className="flex flex-col" {...{ [`data-${kind}-log`]: '' }} data-chat>
-          <div className="mb-1 flex items-center gap-3" data-chat-head>
+          <div className="mb-1.5 flex items-center gap-3 px-1.5" data-chat-head>
             <span className="text-[0.8125rem] font-semibold text-muted">Activity</span>
             {folded > 0 && <button type="button" onClick={() => setEvery(true)} className="ml-auto rounded-md py-1 text-[0.8125rem] font-semibold text-brand-700 transition hover:underline" data-chat-earlier={folded}>Show {folded} earlier</button>}
           </div>
+          {/* (Dec 24, direction A) its own white card, a hairline between the lines */}
+          <div className={cn('flex flex-col px-4 py-1', WIN_CARD_A, WIN_SEP, '[&>*+*]:before:left-0 [&>*+*]:before:right-0')} data-chat-card>
           {lines.map((l, i) => {
             const mine = l.who === me
             const known = !!PEOPLE[l.who as PersonKey]
             const when = <span className="shrink-0 pt-px text-[0.75rem] text-faint tnum" title={[l.date, l.time].filter(Boolean).join(' ')} data-chat-when>{whenOf(l)}</span>
             if (l.sys) return (
-              <div key={i} className="grid grid-cols-[1.375rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 py-[0.3125rem]" title={l.time || undefined} data-chat-event>
+              <div key={i} className="grid grid-cols-[1.375rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 py-2.5" title={l.time || undefined} data-chat-event>
                 <span className="relative top-[-0.0625rem] h-1.5 w-1.5 justify-self-center rounded-full bg-[#d3ccc0]" aria-hidden />
                 <FitLine text={eventWords(l, me, owner)} className="text-[0.875rem] leading-[1.45] text-muted" data-chat-event-words />
                 {when}
@@ -206,7 +209,7 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
             const name = mine ? 'You' : PEOPLE[l.who as PersonKey]?.short || (l.who === 'system' ? 'Tile OS' : l.who)
             const edited = (l as NoteLine & { edited?: boolean }).edited
             return (
-              <div key={i} className="grid grid-cols-[1.375rem_minmax(0,1fr)_auto] items-start gap-x-2.5 py-1.5" data-chat-note={mine ? 'mine' : l.who}>
+              <div key={i} className="grid grid-cols-[1.375rem_minmax(0,1fr)_auto] items-start gap-x-2.5 py-2.5" data-chat-note={mine ? 'mine' : l.who}>
                 {known ? <Avatar who={l.who as PersonKey} size={22} /> : <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.5625rem] font-semibold text-muted">OS</span>}
                 {editing?.i === i ? (
                   <div className="col-span-2 flex w-full flex-col gap-2" data-note-editing>
@@ -237,6 +240,7 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
               </div>
             )
           })}
+          </div>
         </div>
       )}
       {/* the box: right under the last line — nothing empty between them. (Dec 8, 18:30) beside Today's list the window is

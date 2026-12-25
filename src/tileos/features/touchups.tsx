@@ -148,7 +148,7 @@ export function TouchupsModal({ jobId, level }: { jobId: string; level: number }
     >
       <div className="flex flex-col gap-[1.375rem] sm:gap-3.5">
         {strays.length > 0 && <div className={WIN_LIST_CARD} data-task-strays>{strays.map((t) => <StrayLine key={t.id} t={t} />)}</div>}
-        <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)] [&_.px-6]:px-4" data-touchups-list><TouchupsList job={job} win /></div>
+        <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)] [&_.px-6]:px-4" data-touchups-list><TouchupsList job={job} win /></div>
       </div>
       {/* who logged them, and when — one quiet line, the same as on every to-do */}
       {tn?.by && tn.on && (

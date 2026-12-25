@@ -127,11 +127,11 @@ export function VisitModal({ jobId, level }: { jobId: string; level: number }) {
         </>} />}
     >
       {rooms.length ? (
-        <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)]" data-visit-rooms={jobId}>
+        <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]" data-visit-rooms={jobId}>
           {rooms.map((r, i) => <RoomLine key={r.name} jobId={jobId} r={r} first={i === 0} issues={openIn(s, jobId, r.name)} />)}
         </div>
       ) : (
-        <div className="rounded-[1.125rem] bg-pure px-5 py-5 text-[0.9375rem] leading-snug text-muted shadow-[0_1px_2px_rgba(0,0,0,.04)] max-sm:px-4" data-visit-norooms>
+        <div className="rounded-[1.125rem] bg-pure px-5 py-5 text-[0.9375rem] leading-snug text-muted shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)] max-sm:px-4" data-visit-norooms>
           No rooms on it yet. They come from its estimate in QuickBooks.
           <button type="button" onClick={() => s.open({ t: 'job', id: jobId, tab: 'scope' })} className="mt-1 block font-semibold text-brand-700" data-visit-scope>Its scope of work</button>
         </div>

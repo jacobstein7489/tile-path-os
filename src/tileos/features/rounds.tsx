@@ -292,7 +292,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
           </>
         ) : sendAll || undefined} />}
 >
-      <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(0,0,0,.04)] [&_.px-6]:px-4" data-rounds>
+      <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)] [&_.px-6]:px-4" data-rounds>
         {/* the day's drive, before Google Maps opens: how long, how far, from where */}
         {left.length > 0 && (
           <div className="flex items-start gap-3 border-b border-line-2 bg-wash px-6 py-3.5 max-sm:px-4" data-rounds-plan>

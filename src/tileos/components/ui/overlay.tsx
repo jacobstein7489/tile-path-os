@@ -225,10 +225,10 @@ export function Modal({
         {bodyClass !== undefined ? (
           /* a window whose body was laid out on its own card (its own padding, its own full-width lines): one soft card,
              the same as the rest */
-          <div className="shrink-0 px-[1.375rem] pb-4 pt-4 max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] max-sm:pt-5" data-win-body>
-            <div className={cn('overflow-hidden rounded-[1rem] bg-[#f3f0ea]', bodyClass)}>{children}</div>
+          <div className="shrink-0 px-3 pb-4 pt-3 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pt-2.5" data-win-body>
+            <div className={cn('overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]', bodyClass)}>{children}</div>
           </div>
-        ) : <div className="shrink-0 px-[1.375rem] pb-4 pt-4 empty:hidden max-sm:px-4 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] max-sm:pt-5" data-win-body>{children}</div>}
+        ) : <div className="shrink-0 px-3 pb-4 pt-3 empty:hidden max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pt-2.5" data-win-body>{children}</div>}
         {/* nothing under its lists: its bottom edge, the same as one */}
         <div className="h-5 shrink-0 max-sm:h-[calc(1.5rem+env(safe-area-inset-bottom,0px))] [:not(:empty)+&]:hidden" aria-hidden />
       </div>
@@ -241,7 +241,7 @@ export function Modal({
   const dockEl = inside ? inHost : host?.el
   if (docked && dockEl) {
     return createPortal(
-      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-white shadow-sheet" data-docked={inside ? 'project' : host?.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
+      <div className={cn('flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line shadow-sheet', card ? 'bg-[#f0ece6]' : 'bg-white')} data-docked={inside ? 'project' : host?.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
         {card ? cardInside : (
           <>
             <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-1 pt-5">
@@ -301,7 +301,7 @@ export function Modal({
             }}
             className={cn(
               'pointer-events-auto relative flex max-h-[92vh] flex-col overflow-hidden rounded-[1.25rem] bg-white shadow-modal outline-none animate-modal-in max-sm:max-h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)] max-sm:rounded-b-none',
-              card && 'rounded-[1.625rem] bg-white',
+              card && 'rounded-[1.625rem] bg-[#f0ece6]',
               /* the whole sheet on a phone, however little is in it (not one that fits what's in it) */
               (tall || !fit) && size !== 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
               !tall && !fit && size === 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',

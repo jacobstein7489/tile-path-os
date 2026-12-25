@@ -260,10 +260,14 @@ function StepStatus({ job, v, me, mine, admin, onSite, take, goTo }: { job: Job;
  * A finished step stays on its part's line with a ✓ — it's the record of who did it and when — and opening it shows
  * what it produced, each thing one tap from where it lives: the paperwork itself, what was entered, the numbers checked,
  * the delivery date, what came in, the installer and his PO, our POs, the layouts, the site check's answers. */
+/** (Dec 24, direction A) in the step's own window its work is already on a white card: what came of it is that card's
+ *  lines — a small name over them, a hairline between — not a box in a box */
+const FlatResult = React.createContext(false)
 function ResultRow({ icon, title, sub, right, tone, onClick }: { icon?: React.ReactNode; title: React.ReactNode; sub?: React.ReactNode; right?: React.ReactNode; tone?: 'bad' | 'ok' | 'warn'; onClick?: () => void }) {
   const Tag = onClick ? 'button' : 'div'
+  const flat = React.useContext(FlatResult)
   return (
-    <Tag {...(onClick ? { type: 'button' as const, onClick } : {})} className={cn('flex min-h-[2.75rem] w-full min-w-0 items-center gap-3 border-t border-line-2 px-3.5 py-2 text-left first:border-t-0', onClick && 'row-hover')}>
+    <Tag {...(onClick ? { type: 'button' as const, onClick } : {})} className={cn('flex min-h-[2.75rem] w-full min-w-0 items-center gap-3 border-t border-line-2 py-2 text-left first:border-t-0', flat ? 'rounded-none px-0' : 'px-3.5', onClick && 'row-hover')}>
       {icon && <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-wash-2 text-ink-2 [&_svg]:h-3.5 [&_svg]:w-3.5">{icon}</span>}
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block break-words text-[0.875rem] font-medium text-ink">{title}</span>
@@ -276,6 +280,13 @@ function ResultRow({ icon, title, sub, right, tone, onClick }: { icon?: React.Re
 }
 function ResultBox({ title, children, empty }: { title: string; children?: React.ReactNode; empty?: string }) {
   const has = React.Children.toArray(children).filter(Boolean).length > 0
+  const inWin = !!React.useContext(StepHost)
+  if (inWin) return (
+    <section className="-my-1" data-step-result>
+      <header className="pb-1 text-[0.8125rem] font-semibold text-muted">{title}</header>
+      <FlatResult.Provider value>{has ? children : <div className="py-2 text-[0.875rem] text-muted">{empty || 'Nothing kept with it.'}</div>}</FlatResult.Provider>
+    </section>
+  )
   return (
     <section className="overflow-hidden rounded-xl border border-line bg-white" data-step-result>
       <header className="border-b border-line-2 bg-wash px-3.5 py-2 text-[0.75rem] font-semibold text-muted">{title}</header>
@@ -320,7 +331,7 @@ function StepResult({ job, v }: { job: Job; v: StepView }) {
         <ResultBox title="On the paperwork against what we need" empty="No tile to check.">
           {tiles.map((t) => {
             const r = qtyRow(s, job.id, t)
-            const word = r.have == null ? 'Not on the paperwork' : r.need == null ? `${r.have} ${unitWord(r.unit, r.have)}` : r.short > 0 ? `${r.short} ${unitWord(r.unit, r.short)} short` : 'Enough'
+            const word = r.have == null ? 'Not listed' : r.need == null ? `${r.have} ${unitWord(r.unit, r.have)}` : r.short > 0 ? `${r.short} ${unitWord(r.unit, r.short)} short` : 'Enough'
             return <ResultRow key={t.tag} icon={<Ruler />} title={<><b className="font-semibold">{t.tag}</b> {t.name}</>} sub={r.need != null ? `${r.have != null ? `Has ${r.have} · ` : ''}we need ${r.need} ${unitWord(r.unit, r.need)} with the extra for cuts` : undefined} right={word} tone={r.short > 0 ? 'bad' : r.have != null ? 'ok' : undefined} />
           })}
         </ResultBox>
@@ -657,7 +668,7 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
       <div ref={body} className="min-w-0" data-step-view={v.key}>
         <div className="flex flex-col gap-[1.375rem] sm:gap-3.5" data-step-open={v.key}>
           {/* (Dec 1) its work on white, under the white list (its buttons are the tiles on top) — nothing to show: nothing */}
-          <div className="rounded-[1.125rem] bg-pure px-4 py-4 sm:py-3 shadow-[0_1px_2px_rgba(0,0,0,.04)] has-[>[data-step-work]:empty]:hidden">
+          <div className="rounded-[1.125rem] bg-pure px-4 py-4 shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)] has-[>[data-step-work]:empty]:hidden sm:py-3">
             <div className="min-w-0 empty:hidden" data-step-work>
               <FootSlot.Provider value={theirs ? null : slot}>
                 <StepHost.Provider value={{ close: s.close }}><StepPanel job={job} v={v} roomy bare goTo={(key) => s.swap({ t: 'step', jobId, k: key })} /></StepHost.Provider>

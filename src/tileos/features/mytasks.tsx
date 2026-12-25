@@ -4858,7 +4858,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   )
 
   /* (Dec 1) on the light gray sheet: what opens in its place (a month, its history) and the lists sit on white */
-  const PANEL = 'rounded-[1.125rem] bg-pure px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,.04)]'
+  const PANEL = 'rounded-[1.125rem] bg-pure px-4 py-4 shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]'
   const body = panel === 'answer' ? (
     <div className={PANEL}><GcAnswer t={t} onDone={() => s.close()} onBack={() => setPanel(null)} /></div>
   ) : panel === 'wait' ? (
@@ -4919,7 +4919,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
           <Button size="sm" onClick={() => void copyText(t.detail || '')} data-gc-tell-copy>Copy the words</Button>
         </div>
       )}
-      {t.state === 'done' && t.result && <p className="flex items-start gap-2.5 rounded-[1.125rem] bg-pure px-4 py-3 text-[0.9375rem] leading-relaxed text-ink shadow-[0_1px_2px_rgba(0,0,0,.04)]" data-task-result><Check className="mt-1 h-4 w-4 shrink-0 text-[#2c8a5b]" />{t.result}</p>}
+      {t.state === 'done' && t.result && <p className="flex items-start gap-2.5 rounded-[1.125rem] bg-pure px-4 py-3 text-[0.9375rem] leading-relaxed text-ink shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]" data-task-result><Check className="mt-1 h-4 w-4 shrink-0 text-[#2c8a5b]" />{t.result}</p>}
       {gcw && !theirs && <GcMessageBox t={t} />}
       {/* a to-do about a PO shows the PO itself: what was ordered, from whom — and Open the PO */}
       {poOfTask(t) && <div data-task-po><LinkedPO t={t} /></div>}
