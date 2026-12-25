@@ -57,7 +57,7 @@ export function CatalogModal({ level }: { level: number }) {
                   const picked = on.includes(c.id)
                   return (
                     <label key={c.id} data-catalog-item={c.id} className={cn('flex min-h-12 cursor-pointer items-center gap-3 border-t border-line-2 px-3.5 py-2 first:border-t-0', already && 'cursor-default opacity-60')}>
-                      <input type="checkbox" disabled={already} checked={already || picked} onChange={() => setOn((l) => (picked ? l.filter((x) => x !== c.id) : [...l, c.id]))} className="h-4 w-4 shrink-0 accent-[#2650cf]" />
+                      <input type="checkbox" disabled={already} checked={already || picked} onChange={() => setOn((l) => (picked ? l.filter((x) => x !== c.id) : [...l, c.id]))} className="h-4 w-4 shrink-0 accent-[#0071e3]" />
                       <span className="inline-block h-3.5 w-3.5 shrink-0 rounded-[0.25rem]" style={{ background: c.tint }} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[0.875rem] font-semibold text-ink">{c.name}</span>

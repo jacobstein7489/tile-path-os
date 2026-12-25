@@ -32,7 +32,7 @@ import { MediaTile } from '../field'
 const BASE = '#335a4a'
 const FRESH = '#4a9a6c'
 const FRESH_TEXT = '#2f7a52'
-const TRACK = '#e9e4db'
+const TRACK = '#e4e4e8'
 
 /* ---------------- the words ---------------- */
 /** a wall or floor's word: where it's up to */
@@ -340,7 +340,7 @@ export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: stri
         {pics.length > 1 && <span className="pointer-events-none absolute bottom-1 left-1 rounded-full bg-black/55 px-1.5 text-[0.6875rem] font-semibold text-white">{pics.length}</span>}
       </span>
     ) : (
-      <button type="button" onClick={() => shoot(key)} aria-label={`Take a photo of the ${inSentence(name)}`} className={cn(SLOT, 'flex flex-col items-center justify-center gap-0.5 border-[1.5px] border-dashed border-[#b9b2a6] text-[0.6875rem] font-semibold text-ink-2 transition hover:bg-wash')} data-review-shoot={name}>
+      <button type="button" onClick={() => shoot(key)} aria-label={`Take a photo of the ${inSentence(name)}`} className={cn(SLOT, 'flex flex-col items-center justify-center gap-0.5 border-[1.5px] border-dashed border-[#b3b3b8] text-[0.6875rem] font-semibold text-ink-2 transition hover:bg-wash')} data-review-shoot={name}>
         <Camera className="h-5 w-5" />Photo
       </button>
     )
@@ -379,7 +379,7 @@ export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: stri
       </div>
       {s.role !== 'crew' && (
         <button type="button" role="switch" aria-checked={gc} onClick={() => setGc((v) => !v)} className="flex items-center gap-3 text-left" data-daily-gc>
-          <span className={cn('inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition', gc ? 'bg-forest-700' : 'bg-[#d5d0c7]')}><span className={cn('h-5 w-5 rounded-full bg-white shadow transition', gc && 'translate-x-5')} /></span>
+          <span className={cn('inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition', gc ? 'bg-forest-700' : 'bg-[#d0d0d4]')}><span className={cn('h-5 w-5 rounded-full bg-white shadow transition', gc && 'translate-x-5')} /></span>
           <span className="min-w-0 text-[0.9375rem] text-ink-2">Also send {job.client} this update</span>
         </button>
       )}
@@ -539,7 +539,7 @@ export function UpdateLine({ job, label, entries, open, onToggle }: { job: Job; 
   const words = shortSummaryOf(items) || entries.find((e) => e.note)?.note || [...moved.values()].flatMap((m) => m.notes)[0] || 'The crew was there. Nothing marked.'
   return (
     <div className="border-t border-line-2 first:border-t-0" data-update-line={label}>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-[#f7f5f1] max-sm:px-3" data-update-line-head>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-[#f5f5f7] max-sm:px-3" data-update-line-head>
         <span className="w-[6.5rem] shrink-0 text-[0.9375rem] font-semibold text-ink max-sm:w-[6rem]">{label}</span>
         <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug text-ink-2" data-update-line-words>{words}</span>
         <span className="flex shrink-0 items-center gap-1.5 text-[0.8125rem] text-muted tnum">{pics ? `${pics} ${pics === 1 ? 'photo' : 'photos'}` : ''}<ChevronDown className={cn('h-4 w-4 text-faint transition-transform', open && 'rotate-180')} /></span>

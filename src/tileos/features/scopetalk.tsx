@@ -464,7 +464,7 @@ export function ScopeTalkModal({ jobId, room, level }: { jobId: string; room?: s
             {mic()}
             <div className="relative min-w-0 flex-1">
               <TextArea mic={false} rows={1} value={words} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void look() } }} placeholder={v.on ? 'Listening… tap the mic when you’re done' : ask ? 'Answer it. Talk or type' : 'Anything else? Talk or type'} className="min-h-11 pr-12 text-[0.9375rem]" data-talk-words />
-              <button type="button" onClick={() => void look()} disabled={!words.trim() || busy} aria-label="Send" className="absolute bottom-1.5 right-1.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-white transition enabled:hover:bg-brand-700 disabled:bg-[#d9d3c8]" data-talk-send><ArrowUp className="h-4 w-4" /></button>
+              <button type="button" onClick={() => void look()} disabled={!words.trim() || busy} aria-label="Send" className="absolute bottom-1.5 right-1.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-white transition enabled:hover:bg-brand-700 disabled:bg-[#d3d3d7]" data-talk-send><ArrowUp className="h-4 w-4" /></button>
             </div>
           </div>
           {v.on && v.hearing && <div className="-mt-2 text-[0.875rem] text-muted">{v.hearing}</div>}

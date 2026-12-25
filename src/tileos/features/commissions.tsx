@@ -248,7 +248,7 @@ export function CommissionsPage() {
                       <Td right className="tnum max-md:hidden">{pct(r.share.rate)}</Td>
                       <Td right className="tnum text-ink max-md:hidden">{money(r.earned)}</Td>
                       <Td right className="tnum max-md:hidden">{money(r.paidOut)}</Td>
-                      <Td right className={cn('tnum font-semibold', r.owed > 0.004 ? 'text-warn-700' : 'text-[#2c8a5b]')} >{r.owed > 0.004 ? money(r.owed) : 'Paid up'}</Td>
+                      <Td right className={cn('tnum font-semibold', r.owed > 0.004 ? 'text-warn-700' : 'text-[#248a3d]')} >{r.owed > 0.004 ? money(r.owed) : 'Paid up'}</Td>
                     </Tr>
                   ))}
                 </React.Fragment>
@@ -365,7 +365,7 @@ function ShareCard({ r, locked }: { r: CommRow; /** the rate is the client's —
       <div className="grid grid-cols-3 gap-2 px-4 py-3 text-center max-sm:gap-1">
         <div><div className="text-[0.75rem] text-muted">Earned</div><div className="text-[1rem] font-semibold tnum text-ink">{money(r.earned)}</div></div>
         <div><div className="text-[0.75rem] text-muted">Paid to them</div><div className="text-[1rem] font-semibold tnum text-ink">{money(r.paidOut)}</div></div>
-        <div><div className="text-[0.75rem] text-muted">Owed</div><div className={cn('text-[1rem] font-semibold tnum', r.owed > 0.004 ? 'text-warn-700' : 'text-[#2c8a5b]')} data-share-owed>{r.owed > 0.004 ? money(r.owed) : 'Paid up'}</div></div>
+        <div><div className="text-[0.75rem] text-muted">Owed</div><div className={cn('text-[1rem] font-semibold tnum', r.owed > 0.004 ? 'text-warn-700' : 'text-[#248a3d]')} data-share-owed>{r.owed > 0.004 ? money(r.owed) : 'Paid up'}</div></div>
       </div>
       {paid.length > 0 && (
         <div className="border-t border-line-2 px-4 py-1">
@@ -444,7 +444,7 @@ export function CommissionRateModal({ level }: { level: number }) {
           </div>
         </Field>
         <label className="flex items-start gap-2.5 text-[0.875rem] text-ink-2">
-          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#2650cf]" />
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#0071e3]" />
           <span>Also change it on the projects that are set up already (the ones on {pct(now)})</span>
         </label>
       </div>

@@ -406,7 +406,7 @@ export function BringInModal({ level }: { level: number }) {
             onClick={() => input.current?.click()}
             role="button"
             tabIndex={0}
-            className={cn('flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed transition max-sm:flex-wrap', cards.length ? 'px-4 py-3' : 'px-5 py-8', over ? 'border-brand-400 bg-brand-50/60' : 'border-[#d8d2c8] bg-wash hover:border-brand-300')}
+            className={cn('flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed transition max-sm:flex-wrap', cards.length ? 'px-4 py-3' : 'px-5 py-8', over ? 'border-brand-400 bg-brand-50/60' : 'border-[#d3d3d7] bg-wash hover:border-brand-300')}
             data-bringin-drop
           >
             <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600 shadow-xs"><Upload className="h-5 w-5" /></span>
@@ -462,7 +462,7 @@ function AsanaList() {
         onClick={() => input.current?.click()}
         role="button"
         tabIndex={0}
-        className={cn('flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed px-5 py-7 transition max-sm:flex-wrap', over ? 'border-brand-400 bg-brand-50/60' : 'border-[#d8d2c8] bg-wash hover:border-brand-300')}
+        className={cn('flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed px-5 py-7 transition max-sm:flex-wrap', over ? 'border-brand-400 bg-brand-50/60' : 'border-[#d3d3d7] bg-wash hover:border-brand-300')}
         data-asana-drop
       >
         <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600 shadow-xs"><Table2 className="h-5 w-5" /></span>
@@ -501,7 +501,7 @@ function AsanaList() {
         return (
           <section key={g.key} className="overflow-hidden rounded-xl border border-line bg-white" data-asana-group={g.key}>
             <header className="flex min-w-0 items-center gap-3 bg-wash px-3 py-2">
-              <input type="checkbox" checked={all} onChange={() => setOn(all ? on.filter((k) => !keys.includes(k)) : Array.from(new Set([...on, ...keys])))} aria-label={`All of ${g.label}`} className="h-4 w-4 shrink-0 accent-[#2650cf]" />
+              <input type="checkbox" checked={all} onChange={() => setOn(all ? on.filter((k) => !keys.includes(k)) : Array.from(new Set([...on, ...keys])))} aria-label={`All of ${g.label}`} className="h-4 w-4 shrink-0 accent-[#0071e3]" />
               <button type="button" onClick={() => setShut(closed ? shut.filter((x) => x !== g.key) : [...shut, g.key])} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                 <span className="min-w-0 truncate text-[0.875rem] font-semibold text-ink">{g.label}</span>
                 <span className="shrink-0 text-[0.8125rem] tnum text-muted">{keys.filter((k) => on.includes(k)).length} of {keys.length}</span>
@@ -511,7 +511,7 @@ function AsanaList() {
             </header>
             {!closed && g.rows.map((j) => (
               <label key={j.key} className="flex cursor-pointer items-center gap-3 border-t border-line-2 px-3 py-2 text-[0.84375rem] hover:bg-wash" data-asana-job={j.key}>
-                <input type="checkbox" checked={on.includes(j.key)} onChange={() => toggle(j.key)} className="h-4 w-4 shrink-0 accent-[#2650cf]" />
+                <input type="checkbox" checked={on.includes(j.key)} onChange={() => toggle(j.key)} className="h-4 w-4 shrink-0 accent-[#0071e3]" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-ink">{j.name}</span>
                   <span className="block truncate text-[0.75rem] text-muted">{[j.client || 'Client to confirm', j.priceOut && g.on === 'Estimates' ? 'price-out' : '', crewWord(j), j.start ? `starts ${j.start.slice(5).replace('-', '/')}` : ''].filter(Boolean).join(' · ')}</span>
@@ -584,7 +584,7 @@ function EstCard({ c }: { c: Card }) {
           {had ? (
             /* the project's already in (from Asana): the rooms go there */
             <div className="flex flex-wrap items-center gap-2 rounded-lg bg-[#eef6f1] px-3 py-2.5 text-[0.84375rem]" data-est-goes-into>
-              <Check className="h-4 w-4 shrink-0 text-[#2c8a5b]" />
+              <Check className="h-4 w-4 shrink-0 text-[#248a3d]" />
               <span className="min-w-0 flex-1 text-ink-2">For <b className="font-semibold text-ink">{had.name}</b> · already in Tile OS. {(s.rooms[had.id] || []).length ? 'It has rooms already · they stay; the estimate is kept with it.' : 'The rooms go there.'}</span>
               <button type="button" onClick={() => set({ into: '' })} className="text-[0.8125rem] font-semibold text-muted hover:text-ink" data-est-new-instead>A new project instead</button>
             </div>
@@ -597,7 +597,7 @@ function EstCard({ c }: { c: Card }) {
                   <TextInput value={c.name} onChange={(e) => set({ name: e.target.value })} aria-label="Project name" data-est-name />
                 </label>
                 <label className="min-w-0">
-                  <span className="mb-1 flex items-baseline justify-between gap-2 text-[0.75rem] font-semibold text-muted"><span>Client</span>{c.client.trim() ? <span className={cn('font-medium', known ? 'text-[#2c8a5b]' : 'text-brand-700')}>{known ? 'Already a client' : 'New client'}</span> : <span className="font-medium text-warn-700">Type the client</span>}</span>
+                  <span className="mb-1 flex items-baseline justify-between gap-2 text-[0.75rem] font-semibold text-muted"><span>Client</span>{c.client.trim() ? <span className={cn('font-medium', known ? 'text-[#248a3d]' : 'text-brand-700')}>{known ? 'Already a client' : 'New client'}</span> : <span className="font-medium text-warn-700">Type the client</span>}</span>
                   <TextInput value={c.client} onChange={(e) => set({ client: e.target.value })} aria-label="Client" data-est-client />
                 </label>
                 <label className="min-w-0">

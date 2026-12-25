@@ -165,7 +165,7 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
     const setN = (v: number) => setPer((P) => ({ ...P, [k]: v }))
     return (
       <label key={k} data-tile-line={tag} data-tile-area={room} className={cn('grid grid-cols-[1.5rem_minmax(0,1fr)_5rem_6rem] items-center gap-2 border-b border-line-2 py-2 max-sm:grid-cols-[1.5rem_minmax(0,1fr)_5rem]', !n && 'opacity-70')}>
-        <input type="checkbox" checked={n > 0} onChange={(e) => setN(e.target.checked ? n || 1 : 0)} aria-label={`More ${tag}${room ? ` for ${room}` : ''}`} className="h-4 w-4 accent-[#2650cf]" />
+        <input type="checkbox" checked={n > 0} onChange={(e) => setN(e.target.checked ? n || 1 : 0)} aria-label={`More ${tag}${room ? ` for ${room}` : ''}`} className="h-4 w-4 accent-[#0071e3]" />
         <span className="flex min-w-0 items-center gap-2.5">
           <TileImg tile={tileOf(job, tag)} size={30} radius={6} />
           <span className="min-w-0 leading-tight">
@@ -245,7 +245,6 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
         <>
           <span className="text-[0.84375rem] text-muted">{picked.length} {picked.length === 1 ? 'tile' : 'tiles'}{priced ? <> · <span className="font-medium text-ink">{fmtMoney(total)}</span></> : more ? ` · a PO number of its own` : ' · no prices. The client’s tile'}</span>
           <div className="ml-auto" aria-hidden />
-          {job && picked.length > 0 && !whyOk(why) && <span className="text-[0.84375rem] font-medium text-warn-700" data-order-why-missing>Say why first</span>}
           <Button variant="primary" icon={<Eye />} disabled={!job || !picked.length || (!each && !store.trim()) || !whyOk(why)} onClick={review} data-review-tile-po>Review it</Button>
         </>
       )}
@@ -321,7 +320,7 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
             const where = areas.groups.flatMap((g) => g.rooms).filter((r) => r.tiles.some((x) => x.tag === tag)).map((r) => r.room)
             return (
               <label key={l.tag} data-tile-line={l.tag} className={cn('grid items-center gap-2 border-b border-line-2 py-2 max-sm:grid-cols-[1.5rem_minmax(0,1fr)_5rem]', priced ? 'grid-cols-[1.5rem_minmax(0,1fr)_5rem_6rem_6rem]' : 'grid-cols-[1.5rem_minmax(0,1fr)_5rem_6rem]', !l.on && 'opacity-60')}>
-                <input type="checkbox" checked={l.on} onChange={(e) => set(i, { on: e.target.checked })} aria-label={`Put ${l.tag} on the PO`} className="h-4 w-4 accent-[#2650cf]" />
+                <input type="checkbox" checked={l.on} onChange={(e) => set(i, { on: e.target.checked })} aria-label={`Put ${l.tag} on the PO`} className="h-4 w-4 accent-[#0071e3]" />
                 <span className="flex min-w-0 items-center gap-2.5">
                   <TileImg tile={tileOf(job, l.tag)} size={30} radius={6} />
                   <span className="min-w-0 leading-tight">
@@ -376,7 +375,7 @@ function POReview({ pos, rev, setRev, people = [], also = [], setAlso, client }:
         <div className="flex flex-col gap-1.5" data-review-cc>
           {orderCc(s).map((e) => (
             <div key={e} className="flex min-h-10 items-center gap-2.5 rounded-[0.625rem] border border-line bg-wash px-3 text-[0.9375rem]" data-review-cc-always={e}>
-              <input type="checkbox" checked disabled aria-label={`${e} is always copied`} className="h-4 w-4 accent-[#2650cf]" />
+              <input type="checkbox" checked disabled aria-label={`${e} is always copied`} className="h-4 w-4 accent-[#0071e3]" />
               <span className="min-w-0 flex-1 truncate text-ink">{e}</span>
               <span className="shrink-0 text-[0.8125rem] text-muted">Always</span>
             </div>
@@ -385,7 +384,7 @@ function POReview({ pos, rev, setRev, people = [], also = [], setAlso, client }:
             const on = also.includes(x.email)
             return (
               <label key={x.email} className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-[0.625rem] border border-line bg-white px-3 text-[0.9375rem]" data-review-also={x.email}>
-                <input type="checkbox" checked={on} onChange={() => setAlso?.(on ? also.filter((y) => y !== x.email) : [...also, x.email])} className="h-4 w-4 accent-[#2650cf]" />
+                <input type="checkbox" checked={on} onChange={() => setAlso?.(on ? also.filter((y) => y !== x.email) : [...also, x.email])} className="h-4 w-4 accent-[#0071e3]" />
                 <span className="min-w-0 flex-1 truncate"><span className="font-semibold text-ink">{x.name}</span>{x.role ? <span className="text-muted"> · {x.role}</span> : null}<span className="text-muted"> · {x.email}</span></span>
               </label>
             )

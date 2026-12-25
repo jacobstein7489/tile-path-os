@@ -331,7 +331,7 @@ async function cutOut(page: Blob, box: [number, number, number, number]): Promis
   const g = c.getContext('2d')!
   g.drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height)
   bmp.close?.()
-  let color = '#e9e5de'
+  let color = '#e5e5e9'
   try {
     const d = g.getImageData(0, 0, c.width, c.height).data
     let r = 0, gg = 0, b = 0, n = 0

@@ -140,7 +140,7 @@ function CrewCard({ c, off, onTick }: { c: CrewFromQb; off: Record<string, boole
             const on = !same && !off[k]
             return (
               <button key={r.itemId} type="button" role="checkbox" aria-checked={on} disabled={same} onClick={() => onTick(k)} className="grid min-h-[2.75rem] w-full grid-cols-[1.5rem_minmax(0,1fr)_5.5rem_7.5rem] items-center gap-x-3 border-t border-line-2 px-4 py-1.5 text-left transition enabled:hover:bg-wash/60 max-sm:grid-cols-[1.25rem_minmax(0,1fr)_3.75rem_6.25rem] max-sm:gap-x-2.5" data-qbrates-rate={r.itemId}>
-                <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded-[0.3125rem] border-[1.5px] text-white', on ? 'border-brand-600 bg-brand-600' : 'border-[#c9c2b7] bg-white', same && 'opacity-40')}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
+                <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded-[0.3125rem] border-[1.5px] text-white', on ? 'border-brand-600 bg-brand-600' : 'border-[#c3c3c7] bg-white', same && 'opacity-40')}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
                 {/* the work in a few words ("Floor tile", not "Floor tile. Set and grout") */}
                 <span className="min-w-0 break-words text-[0.875rem] text-ink" title={it?.name}>{(it?.name || r.itemId).split(/\. | · /)[0]}</span>
                 <span className="text-right text-[0.8125rem] tnum text-muted">{r.now || r.own ? money(r.now) : 'None'}{r.own || !r.now ? '' : <span className="block text-[0.6875rem] leading-none text-faint">standard</span>}</span>

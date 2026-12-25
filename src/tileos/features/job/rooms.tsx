@@ -88,7 +88,7 @@ export function RoomsTab({ job, room: r0, view: v0, surface: s0, noRail }: { job
   const pickRoom = (i: number) => setRi(i)
 
   return (
-    <Card className={cn('grid overflow-hidden', noRail ? 'min-h-0 grid-cols-1 rounded-[0.875rem] border-[#ebe6dd] shadow-none' : 'min-h-[40rem] grid-cols-[16.25rem_minmax(0,1fr)] max-xl:min-h-0 max-xl:grid-cols-1')}>
+    <Card className={cn('grid overflow-hidden', noRail ? 'min-h-0 grid-cols-1 rounded-[0.875rem] border-[#e6e6ea] shadow-none' : 'min-h-[40rem] grid-cols-[16.25rem_minmax(0,1fr)] max-xl:min-h-0 max-xl:grid-cols-1')}>
       {/* rooms rail (wide screens) */}
       {!noRail && <div className="flex min-w-0 flex-col border-r border-line max-xl:hidden">
         <div className="flex items-center justify-between px-5 pb-3 pt-5">
@@ -490,22 +490,22 @@ export function LayoutArt({ layout }: { layout: string }) {
     body = (
       <>
         {Array.from({ length: 5 }).map((_, r) => Array.from({ length: 7 }).map((_, c) => <rect key={r + '-' + c} x={4 + c * 10.3} y={4 + r * 10.4} width={10.3} height={10.4} fill="#fff" stroke={stroke} />))}
-        <circle cx="40" cy="30" r="4" fill="#1F5CF0" />
-        <path d="M10 8L34 26M70 8L46 26M10 52L34 34M70 52L46 34" stroke="#1F5CF0" strokeWidth="1.4" markerEnd="" />
+        <circle cx="40" cy="30" r="4" fill="#0071e3" />
+        <path d="M10 8L34 26M70 8L46 26M10 52L34 34M70 52L46 34" stroke="#0071e3" strokeWidth="1.4" markerEnd="" />
       </>
     )
   } else if (l.includes('niche') || l.includes('mitered')) {
     body = (
       <>
         {Array.from({ length: 4 }).map((_, r) => Array.from({ length: 3 }).map((_, c) => <rect key={r + '-' + c} x={4 + c * 24} y={4 + r * 13} width={24} height={13} fill="#fff" stroke={stroke} />))}
-        <rect x="24" y="18" width="32" height="22" fill="#EEF3FF" stroke="#1F5CF0" strokeWidth="1.6" />
+        <rect x="24" y="18" width="32" height="22" fill="#EEF3FF" stroke="#0071e3" strokeWidth="1.6" />
       </>
     )
   } else {
     body = (
       <>
         {Array.from({ length: 3 }).map((_, r) => Array.from({ length: 4 }).map((_, c) => <rect key={r + '-' + c} x={4 + c * 18} y={4 + r * 17.4} width={18} height={17.4} fill="#fff" stroke={stroke} />))}
-        <path d="M40 4V56M4 30H76" stroke="#1F5CF0" strokeWidth="1.2" strokeDasharray="3 2" />
+        <path d="M40 4V56M4 30H76" stroke="#0071e3" strokeWidth="1.2" strokeDasharray="3 2" />
       </>
     )
   }
@@ -527,8 +527,8 @@ export function HeightArt({ height }: { height: string }) {
       <rect x="12" y="6" width="56" height="50" fill="#fff" stroke="#AEB7C4" />
       <rect x="12" y={top} width="56" height={56 - top} fill="#E9EEF8" />
       {Array.from({ length: 6 }).map((_, i) => (top + i * 7 < 56 ? <path key={i} d={`M12 ${top + i * 7}H68`} stroke="#C9D3E2" strokeWidth=".8" /> : null))}
-      <path d={`M8 ${top}H72`} stroke="#1F5CF0" strokeWidth="1.6" />
-      <path d={`M74 56V${top}`} stroke="#1F5CF0" strokeWidth="1" markerEnd="" />
+      <path d={`M8 ${top}H72`} stroke="#0071e3" strokeWidth="1.6" />
+      <path d={`M74 56V${top}`} stroke="#0071e3" strokeWidth="1" markerEnd="" />
     </svg>
   )
 }
@@ -557,19 +557,19 @@ export function EdgeArt({ edge }: { edge: string }) {
       ) : e.includes('miter') ? (
         <>
           <path d="M10 10H40L54 24V52H24L10 38Z" fill="#fff" stroke="#AEB7C4" />
-          <path d="M40 10L24 52" stroke="#1F5CF0" strokeWidth="1.4" />
+          <path d="M40 10L24 52" stroke="#0071e3" strokeWidth="1.4" />
         </>
       ) : e.includes('saddle') ? (
         <>
           <rect x="6" y="30" width="22" height="12" fill="#fff" stroke="#AEB7C4" />
-          <path d="M28 30H42L46 34V42H28Z" fill="#e9e4dc" stroke="#B8AA90" />
+          <path d="M28 30H42L46 34V42H28Z" fill="#e4e4e8" stroke="#B8AA90" />
           <rect x="46" y="34" width="14" height="8" fill="#D9C2A0" />
         </>
       ) : (
         <>
           <rect x="6" y="28" width="26" height="12" fill="#fff" stroke="#AEB7C4" />
           <rect x="32" y="28" width="26" height="12" fill="#E7DCCB" stroke="#C3B49B" />
-          <path d="M32 24V44" stroke="#1F5CF0" strokeWidth="1.2" strokeDasharray="2 2" />
+          <path d="M32 24V44" stroke="#0071e3" strokeWidth="1.2" strokeDasharray="2 2" />
         </>
       )}
     </svg>

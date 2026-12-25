@@ -78,7 +78,7 @@ const AMT = 'shrink-0 text-right text-[0.875rem] font-semibold tnum text-ink max
 /** where a bill is, in a word or two — the invoice, and how far it got */
 function billWhere(m: MoneyItem): { text: string; cls: string } {
   const ref = m.ref ? (m.ref.startsWith('#') ? m.ref : `#${m.ref}`) : ''
-  if (m.state === 'paid') return { text: [ref, 'Paid'].filter(Boolean).join(' · '), cls: 'font-medium text-[#2c8a5b]' }
+  if (m.state === 'paid') return { text: [ref, 'Paid'].filter(Boolean).join(' · '), cls: 'font-medium text-[#248a3d]' }
   if (m.paid) return { text: [ref, `${fmtMoney(m.paid)} paid`].filter(Boolean).join(' · '), cls: 'text-ink-2' }
   const steps = MONEY_STEPS[m.kind]
   if (m.step < 0 || m.state === 'upcoming') return { text: m.due || 'Later', cls: 'text-muted' }
@@ -159,7 +159,7 @@ export function MoneyTab({ job }: { job: Job }) {
             return (
               <button key={m.id} onClick={() => s.open({ t: 'money', id: m.id })} className={LINE} data-co-line={m.id}>
                 <span className={NAME}>{m.title}</span>
-                <span className={cn(MID, m.step < 0 ? 'font-medium text-warn-700' : m.state === 'paid' ? 'font-medium text-[#2c8a5b]' : 'text-ink-2')}><span className="truncate">{m.state === 'paid' ? 'Paid' : m.step < 0 ? 'Waiting for the client’s yes' : m.state === 'waiting' ? 'Billed' : 'Approved'}</span></span>
+                <span className={cn(MID, m.step < 0 ? 'font-medium text-warn-700' : m.state === 'paid' ? 'font-medium text-[#248a3d]' : 'text-ink-2')}><span className="truncate">{m.state === 'paid' ? 'Paid' : m.step < 0 ? 'Waiting for the client’s yes' : m.state === 'waiting' ? 'Billed' : 'Approved'}</span></span>
                 <span className={DATE}>{m.state === 'paid' && m.date ? `Paid ${m.date}` : sent ? `Sent ${sent}` : ''}</span>
                 <span className={AMT}>{fmtMoney(m.amount || m.meta?.estimate || 0)}</span>
               </button>
@@ -280,7 +280,7 @@ function InstallerSheet({ job }: { job: Job }) {
           <>
             <div className="text-[0.9375rem] text-ink-2">His PO is <b className={cn('font-semibold tnum', tone === 'bad' ? 'text-bad-600' : 'text-ink')}>{r.pct}%</b> of the estimate<span className="text-faint"> · </span><span className="tnum">{fmtMoney(r.total)}</span> of <span className="tnum">{fmtMoney(r.sold)}</span><span className="text-faint"> · </span>keep it under {r.line}%</div>
             <div className="relative mt-2 h-1.5 max-w-[32rem] rounded-full bg-wash-3">
-              <div className={cn('h-full rounded-full', tone === 'bad' ? 'bg-bad-500' : tone === 'warn' ? 'bg-warn-500' : 'bg-[#2c8a5b]')} style={{ width: `${Math.min(100, Math.max(2, r.pct))}%` }} />
+              <div className={cn('h-full rounded-full', tone === 'bad' ? 'bg-bad-500' : tone === 'warn' ? 'bg-warn-500' : 'bg-[#248a3d]')} style={{ width: `${Math.min(100, Math.max(2, r.pct))}%` }} />
               <span className="absolute -bottom-1 -top-1 w-[0.1875rem] rounded-full bg-ink" style={{ left: `calc(${r.line}% - 0.09375rem)` }} title={`The line: ${r.line}% of the estimate`} />
             </div>
           </>

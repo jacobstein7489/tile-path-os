@@ -204,7 +204,7 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
   return (
     <div
       ref={box}
-      className={cn('relative touch-none select-none overflow-hidden bg-[#eeece7]', className)}
+      className={cn('relative touch-none select-none overflow-hidden bg-[#ececee]', className)}
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
@@ -233,7 +233,7 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
             style={{ left: x, top: y, zIndex: on ? 4 : 2 }}
             data-map-dot={d.id}
           >
-            <span className={cn('block rounded-full border-2 border-white shadow-[0_1px_3px_rgba(35,34,30,.45)] transition-transform', on ? 'h-[1.125rem] w-[1.125rem] ring-2 ring-ink' : 'h-3.5 w-3.5')} style={{ background: d.color }} />
+            <span className={cn('block rounded-full border-2 border-white shadow-[0_1px_3px_rgba(0,0,0,.45)] transition-transform', on ? 'h-[1.125rem] w-[1.125rem] ring-2 ring-ink' : 'h-3.5 w-3.5')} style={{ background: d.color }} />
           </button>
         )
       })}
@@ -243,14 +243,14 @@ export const SlippyMap = React.forwardRef<MapHandle, Props>(function SlippyMap({
         const p = project(me.lat, me.lng, view.z)
         const x = p.x - c.x + size.w / 2, y = p.y - c.y + size.h / 2
         if (x < -20 || y < -20 || x > size.w + 20 || y > size.h + 20) return null
-        return <span className="pointer-events-none absolute z-[1] h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-[#1a73e8] shadow-[0_0_0_6px_rgba(26,115,232,.18),0_1px_3px_rgba(0,0,0,.35)]" style={{ left: x, top: y }} aria-label="You are here" data-map-me />
+        return <span className="pointer-events-none absolute z-[1] h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-[#0071e3] shadow-[0_0_0_6px_rgba(26,115,232,.18),0_1px_3px_rgba(0,0,0,.35)]" style={{ left: x, top: y }} aria-label="You are here" data-map-me />
       })()}
       {children && <div className="pointer-events-none absolute left-3 top-3 z-[5] [&>*]:pointer-events-auto">{children}</div>}
-      <div className="absolute right-3 top-3 z-[5] flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-[0_2px_8px_-4px_rgba(35,34,30,.3)]" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <div className="absolute right-3 top-3 z-[5] flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-[0_2px_8px_-4px_rgba(0,0,0,.3)]" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         <button type="button" aria-label="Closer" onClick={(e) => { e.stopPropagation(); step(1) }} className="flex h-9 w-9 items-center justify-center text-ink-2 hover:bg-wash"><Plus className="h-4 w-4" /></button>
         <button type="button" aria-label="Farther" onClick={(e) => { e.stopPropagation(); step(-1) }} className="flex h-9 w-9 items-center justify-center border-t border-line-2 text-ink-2 hover:bg-wash"><Minus className="h-4 w-4" /></button>
         <button type="button" aria-label="See them all" onClick={(e) => { e.stopPropagation(); if (size.w) setView(fitView(dots, size.w, size.h)) }} className="flex h-9 w-9 items-center justify-center border-t border-line-2 text-ink-2 hover:bg-wash" data-map-fit><Maximize2 className="h-3.5 w-3.5" /></button>
-        {onLocate && <button type="button" aria-label="Where I am" onClick={(e) => { e.stopPropagation(); onLocate() }} className="flex h-9 w-9 items-center justify-center border-t border-line-2 text-[#1a73e8] hover:bg-wash" data-map-locate><LocateFixed className="h-4 w-4" /></button>}
+        {onLocate && <button type="button" aria-label="Where I am" onClick={(e) => { e.stopPropagation(); onLocate() }} className="flex h-9 w-9 items-center justify-center border-t border-line-2 text-[#0071e3] hover:bg-wash" data-map-locate><LocateFixed className="h-4 w-4" /></button>}
       </div>
       {cartoKey ? (
         <span className="absolute bottom-0 right-0 z-[5] rounded-tl-md bg-white/85 px-1.5 py-0.5 text-[0.625rem] text-muted" onPointerDown={(e) => e.stopPropagation()}>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors, © <a href="https://carto.com/attribution" target="_blank" rel="noreferrer">CARTO</a></span>

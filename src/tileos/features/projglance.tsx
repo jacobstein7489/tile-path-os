@@ -42,9 +42,9 @@ function Journey({ job }: { job: Job }) {
         return (
           <li key={x.key} className="relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3" data-glance-stage={x.key} data-state={x.state}>
             {/* the line down to the next one: green as far as it's done */}
-            {!last && <span className={cn('absolute left-[0.6875rem] top-6 h-[calc(100%-1.25rem)] w-0.5 rounded-full', done ? 'bg-[#3d9a6a]' : 'bg-[#e7e5e0]')} aria-hidden />}
+            {!last && <span className={cn('absolute left-[0.6875rem] top-6 h-[calc(100%-1.25rem)] w-0.5 rounded-full', done ? 'bg-[#34c759]' : 'bg-[#e5e5e9]')} aria-hidden />}
             <span className={cn('relative z-[1] mt-0.5 flex h-6 w-6 items-center justify-center rounded-full',
-              done ? 'bg-[#3d9a6a] text-white' : on ? (x.state === 'bad' ? 'bg-white shadow-[inset_0_0_0_2px_var(--color-bad-500)]' : 'bg-white shadow-[inset_0_0_0_2px_var(--color-brand-600)]') : 'bg-white shadow-[inset_0_0_0_1.5px_#d9d5cd]')} aria-hidden>
+              done ? 'bg-[#34c759] text-white' : on ? (x.state === 'bad' ? 'bg-white shadow-[inset_0_0_0_2px_var(--color-bad-500)]' : 'bg-white shadow-[inset_0_0_0_2px_var(--color-brand-600)]') : 'bg-white shadow-[inset_0_0_0_1.5px_#d5d5d9]')} aria-hidden>
               {done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : on ? <span className={cn('h-2.5 w-2.5 rounded-full', x.state === 'bad' ? 'bg-bad-500' : 'bg-brand-600')} /> : null}
             </span>
             <div className={cn('min-w-0 pb-4', last && 'pb-0')}>
@@ -102,7 +102,7 @@ export function ProjectGlance({ id, head, onClose, docks }: { id: string; /** it
     <div className="flex min-w-0 flex-col gap-5" data-glance={id}>
       {head && (
         <div className="min-w-0">
-          <button type="button" onClick={open} className="text-left font-display text-[1.375rem] font-bold leading-tight tracking-[-0.02em] text-ink decoration-[#cfc8bc] decoration-2 underline-offset-4 hover:underline" data-glance-name>{job.name}</button>
+          <button type="button" onClick={open} className="text-left font-display text-[1.375rem] font-bold leading-tight tracking-[-0.02em] text-ink decoration-[#c9c9cd] decoration-2 underline-offset-4 hover:underline" data-glance-name>{job.name}</button>
           <div className="mt-0.5 text-[0.875rem] leading-5 text-muted">
             {job.client}
             {w.text && <><span aria-hidden> · </span><span className={cn('tnum', w.late && 'font-medium text-warn-700')} data-glance-when>{w.text}</span></>}

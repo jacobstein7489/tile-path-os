@@ -15,29 +15,29 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   iconRight?: React.ReactNode
   full?: boolean
 }
-/* (Dec 1) a button is a small tile: its corners eased like a tile's edge, one solid color, no outline. The one to press
-   is the dark one (ink, a faint sheen on top, like a glaze); any other is the soft grout-colored one beside it */
+/* (Dec 25, Jacob: "if Apple would have to create such a software") Apple's buttons: a capsule; the one to press solid
+   blue, flat; any other a soft gray capsule beside it */
 const BTN_V: Record<BtnVariant, string> = {
-  primary: 'bg-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_1px_2px_rgba(38,80,207,.28)] hover:bg-brand-700 active:bg-brand-800 disabled:bg-brand-200 disabled:text-white disabled:shadow-none',
-  secondary: 'bg-wash-2 text-ink hover:bg-wash-3 active:bg-[#d8cfc1] disabled:text-faint disabled:hover:bg-wash-2',
+  primary: 'bg-brand-600 text-white hover:bg-[#0077ed] active:bg-brand-700 disabled:bg-brand-200 disabled:text-white',
+  secondary: 'bg-[#e8e8ed] text-ink hover:bg-[#dedee3] active:bg-[#d2d2d7] disabled:text-faint disabled:hover:bg-[#e8e8ed]',
   ghost: 'text-ink-2 hover:bg-wash-2 disabled:text-faint',
   danger: 'bg-white text-bad-600 border border-bad-100 hover:bg-bad-50',
   success: 'bg-ok-600 text-white shadow-btn hover:bg-ok-700',
   soft: 'bg-brand-50 text-brand-700 hover:bg-brand-100',
-  outline: 'bg-white text-ink border border-[#d9d3c9] shadow-xs hover:border-brand-300 hover:text-brand-700 disabled:text-faint disabled:border-line',
+  outline: 'bg-white text-ink border border-[#d2d2d7] hover:border-brand-300 hover:text-brand-700 disabled:text-faint disabled:border-line',
   link: 'text-brand-600 hover:text-brand-700 px-0 h-auto',
 }
 /* on a phone every button is bigger — easy to hit with a thumb, on the go */
 const BTN_S: Record<BtnSize, string> = {
-  lg: 'h-11 px-4 text-[0.9375rem] rounded-xl gap-2 max-md:h-12 max-md:text-[1rem]',
-  md: 'h-10 px-4 text-[0.875rem] rounded-[0.625rem] gap-2 max-md:h-12 max-md:rounded-xl max-md:px-4 max-md:text-[0.9375rem]',
-  sm: 'h-8 px-3 text-[0.8125rem] rounded-lg gap-1.5 max-md:h-10 max-md:rounded-[0.625rem] max-md:px-3.5 max-md:text-[0.875rem]',
-  xs: 'h-7 px-2.5 text-[0.78125rem] rounded-[0.4375rem] gap-1.5 max-md:h-9 max-md:px-3 max-md:text-[0.8125rem]',
+  lg: 'h-11 px-5 text-[0.9375rem] rounded-full gap-2 max-md:h-12 max-md:text-[1rem]',
+  md: 'h-10 px-4 text-[0.875rem] rounded-full gap-2 max-md:h-12 max-md:rounded-full max-md:px-5 max-md:text-[0.9375rem]',
+  sm: 'h-8 px-3.5 text-[0.8125rem] rounded-full gap-1.5 max-md:h-10 max-md:rounded-full max-md:px-4 max-md:text-[0.875rem]',
+  xs: 'h-7 px-3 text-[0.78125rem] rounded-full gap-1.5 max-md:h-9 max-md:px-3.5 max-md:text-[0.8125rem]',
 }
 /** (Dec 25, Jacob: "is everything the same size, symmetrical?") the buttons on a bar — a page's top, a project's tab:
  *  one size and one shape everywhere. A pill 36px tall on a computer, 44px on a phone; ··· a circle as tall */
 export const BAR_MAIN = 'h-9 gap-1.5 rounded-full px-4 text-[0.875rem] max-md:h-11 max-md:rounded-full max-md:px-5 max-md:text-[0.9375rem]'
-export const BAR_ROUND = 'h-9 w-9 shrink-0 gap-0 rounded-full border-transparent bg-wash-2 px-0 text-ink shadow-none hover:bg-wash-3 max-md:h-11 max-md:w-11 max-md:rounded-full max-md:px-0 [&>svg]:!h-[1.125rem] [&>svg]:!w-[1.125rem] [&>svg]:text-ink-2'
+export const BAR_ROUND = 'h-9 w-9 shrink-0 gap-0 rounded-full border-transparent bg-[#e8e8ed] px-0 text-ink shadow-none hover:bg-[#dedee3] max-md:h-11 max-md:w-11 max-md:rounded-full max-md:px-0 [&>svg]:!h-[1.125rem] [&>svg]:!w-[1.125rem] [&>svg]:text-ink-2'
 /** a link that looks like a button — one that leaves the app (Google Maps) has to be a real link on a phone */
 export const btnClass = (variant: BtnVariant = 'secondary', size: BtnSize = 'md') => cn('inline-flex shrink-0 items-center justify-center whitespace-nowrap font-semibold transition-colors duration-150 select-none [&_svg]:h-4 [&_svg]:w-4', BTN_S[size], BTN_V[variant])
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
@@ -160,7 +160,7 @@ export function PersonLine({ who, sub, size = 32 }: { who: PersonKey; sub?: Reac
 /* ---------------- Card ---------------- */
 export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('rounded-[1rem] border border-[#ebe6dd] bg-white shadow-card', className)} {...rest}>
+    <div className={cn('rounded-[1rem] border border-[#e6e6ea] bg-white shadow-card', className)} {...rest}>
       {children}
     </div>
   )
@@ -264,7 +264,7 @@ export function SegmentTabs<T extends string>({ value, onChange, items, classNam
             data-tab={it.key}
             className={cn(
               'inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-[0.5625rem] px-4 text-[0.875rem] font-semibold outline-none max-sm:h-9 transition-[background-color,color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-brand-200 max-sm:min-w-0 max-sm:px-1 max-sm:text-[0.84375rem]',
-              on ? 'bg-pure text-ink shadow-[0_0.0625rem_0.1875rem_rgba(35,34,30,.12),0_0_0_0.0625rem_rgba(35,34,30,.04)]' : 'text-muted hover:bg-white/60 hover:text-ink',
+              on ? 'bg-pure text-ink shadow-[0_0.0625rem_0.1875rem_rgba(0,0,0,.12),0_0_0_0.0625rem_rgba(0,0,0,.04)]' : 'text-muted hover:bg-white/60 hover:text-ink',
             )}
           >
             {it.short ? <><span className="max-sm:hidden">{it.label}</span><span className="sm:hidden">{it.short}</span></> : it.label}
@@ -298,7 +298,7 @@ export function Segmented<T extends string>({ value, onChange, items, className 
 /* ---------------- Search field ---------------- */
 export function SearchField({ value, onChange, placeholder, className, autoFocus }: { value: string; onChange: (v: string) => void; placeholder: string; className?: string; autoFocus?: boolean }) {
   return (
-    <label className={cn('relative flex h-9 items-center rounded-[0.5625rem] border border-[#d9d3c9] bg-white transition focus-within:border-brand-300 focus-within:ring-[0.1875rem] focus-within:ring-brand-100', className)}>
+    <label className={cn('relative flex h-9 items-center rounded-[0.5625rem] border border-[#d4d4d8] bg-white transition focus-within:border-brand-300 focus-within:ring-[0.1875rem] focus-within:ring-brand-100', className)}>
       <Search className="pointer-events-none absolute left-3 h-4 w-4 text-faint" />
       <input
         autoFocus={autoFocus}
@@ -325,7 +325,7 @@ export function Chip({ on, onClick, children, className, tone, icon, ...rest }: 
       onClick={onClick}
       className={cn(
         'inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-[0.5rem] border px-2.5 text-[0.84375rem] font-medium transition max-md:h-10 max-md:px-3',
-        on ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#d1cbc0] hover:bg-wash',
+        on ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#cbcbcf] hover:bg-wash',
         tone && !on && TONE[tone].text,
         className,
       )}
@@ -438,7 +438,7 @@ export function KpiTile({ icon, tone, label, value, sub, onClick, valueTone }: {
   return (
     <button
       onClick={onClick}
-      className="group relative flex w-full items-start gap-4 rounded-[0.875rem] border border-line bg-white p-5 text-left transition hover:border-[#d1cbc0] max-sm:gap-3 max-sm:p-4"
+      className="group relative flex w-full items-start gap-4 rounded-[0.875rem] border border-line bg-white p-5 text-left transition hover:border-[#cbcbcf] max-sm:gap-3 max-sm:p-4"
     >
       <span className="min-w-0 flex-1">
         <span className="block text-[0.875rem] font-medium text-ink-2 max-sm:text-[0.8125rem]">{label}</span>

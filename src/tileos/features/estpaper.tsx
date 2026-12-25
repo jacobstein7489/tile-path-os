@@ -12,7 +12,7 @@ import { TODAY } from '@/tileos/lib/today'
 import { DocHead, DocFoot, docLine } from './docpaper'
 
 const GREEN = '#2c4a3e'
-const GRAY = '#efece5'
+const GRAY = '#ececee'
 
 /** "Floor tile 24X48 (T-03 Porcelain)", "Tile niche", or the item's own name */
 export function paperText(l: EstLine, itemName?: string, jobId?: string) {

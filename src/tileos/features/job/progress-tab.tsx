@@ -69,7 +69,7 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
   /* a phone: one at a time — where it's up to, or the updates. A computer: side by side */
   const [view, setView] = React.useState<'list' | 'updates'>('list')
   const tab = (k: 'list' | 'updates', label: string) => (
-    <button type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cn('h-9 min-w-0 rounded-[0.5625rem] px-2 text-[0.875rem] font-semibold transition-[background-color,color,box-shadow] duration-150', view === k ? 'bg-pure text-ink shadow-[0_0.0625rem_0.1875rem_rgba(35,34,30,.12),0_0_0_0.0625rem_rgba(35,34,30,.04)]' : 'text-muted hover:bg-white/60 hover:text-ink')} data-progress-view={k}>{label}</button>
+    <button type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cn('h-9 min-w-0 rounded-[0.5625rem] px-2 text-[0.875rem] font-semibold transition-[background-color,color,box-shadow] duration-150', view === k ? 'bg-pure text-ink shadow-[0_0.0625rem_0.1875rem_rgba(0,0,0,.12),0_0_0_0.0625rem_rgba(0,0,0,.04)]' : 'text-muted hover:bg-white/60 hover:text-ink')} data-progress-view={k}>{label}</button>
   )
   return (
     <div className="flex flex-col gap-4" data-progress-tab>

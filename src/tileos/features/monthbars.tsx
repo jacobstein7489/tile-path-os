@@ -7,8 +7,8 @@ import type { Month } from './reportsales'
 /* ================= a month by month chart: two bars a month ================= */
 /* (the dataviz way: one blue, two steps — the whole in the light one, what came of it in the strong one — checked as an
    ordered pair on this white; thin bars from one baseline, a hairline grid, the numbers on hover and in "Numbers") */
-const LIGHT = '#95abe9'
-const STRONG = '#2650cf'
+const LIGHT = '#80bbf9'
+const STRONG = '#0071e3'
 const short = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : n >= 1e3 ? `$${Math.round(n / 1e3)}K` : `$${Math.round(n)}`)
 function niceStep(raw: number) {
   const p = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1))))
@@ -69,7 +69,7 @@ export function MonthBars({ points, aName, bName, cName, label }: { points: BarP
                   the box around it) */}
               {tip && (
                 <div
-                  className="pointer-events-none absolute top-1 z-[6] min-w-[9.5rem] rounded-lg border border-line bg-white px-3 py-2 shadow-[0_8px_24px_-12px_rgba(35,34,30,.35)]"
+                  className="pointer-events-none absolute top-1 z-[6] min-w-[9.5rem] rounded-lg border border-line bg-white px-3 py-2 shadow-[0_8px_24px_-12px_rgba(0,0,0,.35)]"
                   style={at! < points.length / 2 ? { left: `calc(${((at! + 1) / points.length) * 100}% + 0.25rem)` } : { right: `calc(${((points.length - at!) / points.length) * 100}% + 0.25rem)` }}
                   data-chart-tip
                 >

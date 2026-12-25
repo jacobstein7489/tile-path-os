@@ -31,7 +31,7 @@ export const toast = Object.assign((msg: string, o?: Opts) => showPop({ title: m
 if (typeof window !== 'undefined') (window as any).__pop = usePop
 
 /* the confetti for the done moment: pieces flung out in every direction, a few falling further */
-const COLORS = ['#12b76a', '#2650cf', '#f0b429', '#e05d4b', '#7a5af8', '#0ba5ec']
+const COLORS = ['#12b76a', '#0071e3', '#f0b429', '#e05d4b', '#7a5af8', '#0ba5ec']
 /* a fan over the check — up and out to the sides, then a little fall — so none of it lands on the words under it */
 const CONFETTI = Array.from({ length: 24 }, (_, i) => {
   const a = Math.PI * (1.04 + (i / 23) * 0.92) + ((i % 3) - 1) * 0.06

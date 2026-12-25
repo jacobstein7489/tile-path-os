@@ -79,7 +79,7 @@ export function SortMenu({ sort, set, cols, className, usual = 'The usual order'
       trigger={
         /* one small square (a phone's bar has room for little more): blue when the list is sorted */
         /* (Dec 10) the filters' border and height (a phone: 40px, as tall as they are) */
-        <button type="button" aria-label={cur ? `Sorted by ${cur.label}` : 'Sort'} title={cur ? `Sorted by ${cur.label}` : 'Sort'} className={cn('inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem] border bg-white transition hover:bg-wash max-md:h-10 max-md:w-10', cur ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-[#d9d3c9] text-ink-2 shadow-xs', className)} data-sort-menu={cur ? cur.k : ''}>
+        <button type="button" aria-label={cur ? `Sorted by ${cur.label}` : 'Sort'} title={cur ? `Sorted by ${cur.label}` : 'Sort'} className={cn('inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem] border bg-white transition hover:bg-wash max-md:h-10 max-md:w-10', cur ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-[#d4d4d8] text-ink-2 shadow-xs', className)} data-sort-menu={cur ? cur.k : ''}>
           <ArrowUpDown className="h-[1.125rem] w-[1.125rem]" />
         </button>
       }

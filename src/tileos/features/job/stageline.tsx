@@ -20,7 +20,7 @@ import { seesMoney, type BoardTab } from './board'
 type Bit = { t: string; tone?: 'bad' | 'warn' }
 const noDay = (d?: string) => (d || '').replace(/^[A-Z][a-z]{2},\s*/, '')
 /** green when it's done — the same green as everywhere a thing is done */
-const DONE_BAR = 'bg-[#3d9a6a]'
+const DONE_BAR = 'bg-[#34c759]'
 
 /** the day the crew starts (or was to), and how far off it is */
 function startOf(s: Store, job: Job): { iso?: string; label?: string } {
@@ -113,7 +113,7 @@ export function StageLine({ job, onTab }: { job: Job; /** a tab of the project (
   const crewChip = crew && PEOPLE[crew]
     ? <button type="button" onClick={() => s.open({ t: 'installerwin', jobId: job.id })} title="The installer" className="-my-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-[0.875rem] font-medium text-ink-2 transition-colors hover:bg-wash-2 max-sm:p-0.5" data-project-installer aria-label={`The installer · ${PEOPLE[crew].short}`}><Avatar who={crew} size={22} /><span className="max-sm:hidden">{PEOPLE[crew].short}</span></button>
     : !closed && canPeople
-      ? <button type="button" onClick={() => s.open({ t: 'installerwin', jobId: job.id })} title="Pick the installer" className="-my-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-[0.875rem] text-muted transition-colors hover:bg-wash-2 hover:text-brand-700 max-sm:p-0.5" data-project-installer="none" aria-label="Pick the installer"><span className="inline-flex h-[1.375rem] w-[1.375rem] rounded-full border border-dashed border-[#bdb6aa]" aria-hidden /><span className="max-sm:hidden">No installer</span></button>
+      ? <button type="button" onClick={() => s.open({ t: 'installerwin', jobId: job.id })} title="Pick the installer" className="-my-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-[0.875rem] text-muted transition-colors hover:bg-wash-2 hover:text-brand-700 max-sm:p-0.5" data-project-installer="none" aria-label="Pick the installer"><span className="inline-flex h-[1.375rem] w-[1.375rem] rounded-full border border-dashed border-[#b7b7bc]" aria-hidden /><span className="max-sm:hidden">No installer</span></button>
       : null
   return (
     <div className="mt-3" data-project-line>

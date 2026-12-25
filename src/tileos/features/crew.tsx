@@ -34,7 +34,7 @@ export function comingWords(s: Store, job: Job, me: PersonKey): { text: string; 
   return { text: `Getting ready · ${tracks.length - open} of ${tracks.length} parts done`, tone: 'muted' }
 }
 const COMING_TONE = { ok: 'text-ok-700', warn: 'text-warn-700', info: 'text-brand-700', muted: 'text-muted' }
-const COMING_DOT = { ok: 'bg-ok-500', warn: 'bg-warn-500', info: 'bg-brand-500', muted: 'bg-[#c9c2b7]' }
+const COMING_DOT = { ok: 'bg-ok-500', warn: 'bg-warn-500', info: 'bg-brand-500', muted: 'bg-[#c3c3c7]' }
 /** his next jobs: every one he has a PO on that isn't on today and isn't finished — a PO still waiting for his yes
  *  has the button for it */
 function ComingUp({ me, today }: { me: PersonKey; today: string[] }) {

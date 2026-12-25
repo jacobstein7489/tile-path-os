@@ -141,7 +141,7 @@ export function TodoLine({ t, last }: { t: Task; last: boolean }) {
     <div className={WIN_LIST_GRID}>
       {/* its tick — a bigger spot to tap than it looks */}
       <button type="button" onClick={() => (isDone ? untick(t.id) : tick(t.id, last))} aria-label={isDone ? `Not done · ${t.title}` : `Done · ${t.title}`} title={isDone ? 'Ticked by mistake? Tap: not done' : undefined}
-        className={cn(WIN_TICK, isDone ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#cfc9be] hover:border-brand-500 hover:bg-brand-50')} data-todos-tick>
+        className={cn(WIN_TICK, isDone ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#c9c9cd] hover:border-brand-500 hover:bg-brand-50')} data-todos-tick>
         {isDone && <Check className="h-3 w-3" strokeWidth={3} />}
       </button>
       {/* its words, whole — tap them to change them right here */}
@@ -159,7 +159,7 @@ export function TodoLine({ t, last }: { t: Task; last: boolean }) {
       <div className={WIN_CELLS}>
         {isDone ? <span /> : <span className="flex min-w-0 items-center justify-center max-sm:-ml-1.5 max-sm:gap-1" data-todos-who-cell>{whoBtn}<span className="text-[0.8125rem] text-muted sm:hidden">{PEOPLE[t.owner]?.short}</span></span>}
         {isDone
-          ? <span className="text-right text-[0.8125rem] font-medium text-[#2c8a5b]">Done</span>
+          ? <span className="text-right text-[0.8125rem] font-medium text-[#248a3d]">Done</span>
           : <span className="flex min-w-0 items-center justify-end max-sm:justify-start" data-todos-when-cell><span className="text-[0.8125rem] text-faint sm:hidden" aria-hidden>·</span>{whenBtn('-mr-2 max-sm:mr-0')}</span>}
       </div>
       <Menu align="end" width={240} trigger={<button type="button" aria-label={`More for ${t.title}`} className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center justify-self-end rounded-lg text-faint transition hover:bg-wash-2 hover:text-ink max-sm:h-7', WIN_MORE)} data-todos-more><MoreHorizontal className="h-4 w-4" /></button>}>

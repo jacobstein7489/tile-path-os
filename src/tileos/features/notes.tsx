@@ -111,11 +111,11 @@ function NoteBox({ kind, focus, placeholder, onAdd }: { kind: string; focus?: bo
           autoFocus={!!focus}
           placeholder={placeholder || 'Write a note'}
           aria-label={placeholder || 'Write a note'}
-          className="h-full min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none placeholder:text-[#a6a299] sm:text-[0.96875rem]"
+          className="h-full min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none placeholder:text-[#a2a2a7] sm:text-[0.96875rem]"
           {...{ [`data-${kind}-note`]: '' }}
         />
         <Mic size="sm" bare onText={(t) => setText((v) => addSaid(v, t))} />
-        <button type="button" onClick={add} disabled={!ready} aria-label="Add the note" title="Add the note" className={cn('inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8', ready ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-[#ddd6cb] text-white')} data-note-add>
+        <button type="button" onClick={add} disabled={!ready} aria-label="Add the note" title="Add the note" className={cn('inline-flex h-[2.375rem] w-[2.375rem] shrink-0 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8', ready ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-[#d7d7db] text-white')} data-note-add>
           <ArrowUp className="h-[1.0625rem] w-[1.0625rem]" strokeWidth={2.6} />
         </button>
       </div>
@@ -201,7 +201,7 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
             const when = <span className="shrink-0 pt-px text-[0.75rem] text-faint tnum" title={[l.date, l.time].filter(Boolean).join(' ')} data-chat-when>{whenOf(l)}</span>
             if (l.sys) return (
               <div key={i} className="grid grid-cols-[1.375rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 py-2.5" title={l.time || undefined} data-chat-event>
-                <span className="relative top-[-0.0625rem] h-1.5 w-1.5 justify-self-center rounded-full bg-[#d3ccc0]" aria-hidden />
+                <span className="relative top-[-0.0625rem] h-1.5 w-1.5 justify-self-center rounded-full bg-[#cdcdd1]" aria-hidden />
                 <FitLine text={eventWords(l, me, owner)} className="text-[0.875rem] leading-[1.45] text-muted" data-chat-event-words />
                 {when}
               </div>

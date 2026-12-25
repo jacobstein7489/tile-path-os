@@ -162,7 +162,7 @@ export function DocPanel({ jobId, doc, fileId, onBack, back, rename }: { jobId: 
       <div className="relative min-h-0 flex-1">
         {!rec ? (
           <div className="flex h-full items-center justify-center p-6">
-            <button onClick={() => input.current?.click()} disabled={busy} className={cn('flex w-full max-w-[26rem] flex-col items-center gap-3 rounded-2xl border-2 border-dashed bg-white px-6 py-10 text-center transition', over ? 'border-brand-500 bg-brand-50' : 'border-[#d6cfc3] hover:border-brand-300')}>
+            <button onClick={() => input.current?.click()} disabled={busy} className={cn('flex w-full max-w-[26rem] flex-col items-center gap-3 rounded-2xl border-2 border-dashed bg-white px-6 py-10 text-center transition', over ? 'border-brand-500 bg-brand-50' : 'border-[#d0d0d4] hover:border-brand-300')}>
               <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">{busy ? <Loader2 className="h-6 w-6 animate-spin" /> : <FileText className="h-6 w-6" />}</span>
               <span className="text-[1rem] font-semibold text-ink">{busy ? 'Adding it…' : meta?.status === 'missing' ? `The ${word} isn’t in yet` : `No file for the ${word} yet`}</span>
               <span className="text-[0.84375rem] text-muted">{meta?.status === 'in' && meta.note ? `Marked as in (${meta.note}). ` : ''}Drop the PDF here, or tap to pick it. It opens right here after.</span>

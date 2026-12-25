@@ -10,45 +10,44 @@
 @font-face { font-family: "Archivo"; font-style: normal; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%; src: url("./tileos/assets/fonts/archivo-latin-ext-standard-normal.woff2") format("woff2-variations"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
 
 /*
- * Cobblestone Tile OS — design tokens (v19, "porcelain", Dec 23) — ONE look on every screen:
- *   Stone      the ground: the side menu and the edge around the page — a light stone gray with a breath of
- *              Cobblestone's green (never beige).
- *   Porcelain  the page itself is one white sheet on the stone (a computer); lists, windows and the boxes on top are
- *              porcelain white. `bg-white` is white.
- *   Grout      every line and joint is the same thin gray, so the page reads like tile set on a straight grid.
- *   Cobalt     the glaze blue: the one thing to press, links, where you are.
- *   Status     colors only ever mean something: red = a problem or late, amber = waiting, green = done.
- * Headlines and big numbers are set in Archivo, a sturdy grotesk set a little wide; everything else is Inter.
+ * Cobblestone Tile OS — design tokens (v20, Dec 25, Jacob: "if Apple would have to create such a software"). The look
+ * of Apple's own apps, on every screen:
+ *   The font   San Francisco, the Mac's and the iPhone's own (Roboto on Android, Segoe on Windows; Inter is the
+ *              fallback served with the app).
+ *   Ground     a cool light gray (Apple's #F5F5F7) the white cards sit on — never beige.
+ *   Cards      pure white, softly rounded, a hairline around them.
+ *   Ink        Apple's near-black and its grays.
+ *   Blue       Apple's blue: the one thing to press, links, where you are.
+ *   Status     colors only ever mean something: red = a problem or late, orange = waiting, green = done.
  */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: "Archivo", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
-  /* stone: the ground the page sits on */
-  --color-canvas: #edeae4;
-  /* (Dec 1) the light gray sheet a window's white lists sit on */
-  --color-sheet: #e9e7e2;
-  /* porcelain: every sheet, list and window */
-  --color-white: #f9f8f5;
-  --color-surface: #f9f8f5;
-  --color-pure: #fcfbf9;
-  /* the side menu: on the stone, no line of its own */
-  --color-side: #f2efea;
-  --color-ink: #23221e;
-  --color-ink-2: #44413a;
-  --color-muted: #6a665b;
-  --color-faint: #9a958b;
-  /* grout: lines and joints */
-  --color-line: #e0dad0;
-  --color-line-2: #e9e4dc;
-  /* a step and two steps under white: a soft fill, what's under the pointer */
-  --color-wash: #f1ede7;
-  --color-wash-2: #ebe5dc;
-  /* a third step: the track of a bar, a quiet pill */
-  --color-wash-3: #ddd5c8;
+  /* the ground the cards sit on */
+  --color-canvas: #f5f5f7;
+  /* the light gray a window's white lists sit on */
+  --color-sheet: #f2f2f5;
+  /* every card, list and window: white */
+  --color-white: #ffffff;
+  --color-surface: #ffffff;
+  --color-pure: #ffffff;
+  /* the side menu */
+  --color-side: #f5f5f7;
+  --color-ink: #1d1d1f;
+  --color-ink-2: #3a3a3c;
+  --color-muted: #6e6e73;
+  --color-faint: #a1a1a6;
+  /* hairlines */
+  --color-line: #e3e3e8;
+  --color-line-2: #ececf0;
+  /* fills: what's under the pointer, a soft button, the track of a bar */
+  --color-wash: #f5f5f7;
+  --color-wash-2: #ececf0;
+  --color-wash-3: #dcdce1;
 
-  /* Cobblestone's dark green — the frame: the side menu and every section's band */
-  --color-forest-50: #f1eee9;
+  /* Cobblestone's dark green — its printed papers (the estimate, the scope of work) */
+  --color-forest-50: #eef3f0;
   --color-forest-100: #d7e3dc;
   --color-forest-200: #b3c9bd;
   --color-forest-300: #86a898;
@@ -59,56 +58,56 @@
   --color-forest-800: #243d33;
   --color-forest-900: #1c3028;
 
-  /* cobalt glaze */
-  --color-brand-50: #eef2fc;
-  --color-brand-100: #dde5f9;
-  --color-brand-200: #c0cef3;
-  --color-brand-300: #95abe9;
-  --color-brand-400: #6a88e0;
-  --color-brand-500: #4067da;
-  --color-brand-600: #2650cf;
-  --color-brand-700: #1f42ad;
-  --color-brand-800: #1b378b;
-  --color-brand-900: #152a66;
+  /* Apple's blue */
+  --color-brand-50: #eef5fe;
+  --color-brand-100: #d6e8fd;
+  --color-brand-200: #b3d4fc;
+  --color-brand-300: #80bbf9;
+  --color-brand-400: #4da0f6;
+  --color-brand-500: #1a84ee;
+  --color-brand-600: #0071e3;
+  --color-brand-700: #0062c4;
+  --color-brand-800: #00519f;
+  --color-brand-900: #003e7a;
 
-  --color-ok-50: #ecf6f0;
-  --color-ok-100: #d4ecdd;
-  --color-ok-300: #8dcba6;
-  --color-ok-500: #2e9e62;
-  --color-ok-600: #23854f;
-  --color-ok-700: #1b6a40;
+  --color-ok-50: #eaf8ee;
+  --color-ok-100: #d3f1db;
+  --color-ok-300: #8ad9a1;
+  --color-ok-500: #30b455;
+  --color-ok-600: #248a3d;
+  --color-ok-700: #1e6f32;
 
-  --color-warn-50: #fcf5e8;
-  --color-warn-100: #f8e7c4;
-  --color-warn-300: #edc371;
-  --color-warn-500: #dd8c16;
-  --color-warn-600: #be720c;
-  --color-warn-700: #965808;
+  --color-warn-50: #fff6e9;
+  --color-warn-100: #ffe8c4;
+  --color-warn-300: #ffc66e;
+  --color-warn-500: #f59000;
+  --color-warn-600: #c76f00;
+  --color-warn-700: #9a5600;
 
-  --color-bad-50: #fcf0ee;
-  --color-bad-100: #f8dad5;
-  --color-bad-200: #f2c0b8;
-  --color-bad-300: #eba096;
-  --color-bad-500: #d9493b;
-  --color-bad-600: #c03a2d;
-  --color-bad-700: #9e2f24;
+  --color-bad-50: #fff1f0;
+  --color-bad-100: #ffdedb;
+  --color-bad-200: #ffc4bf;
+  --color-bad-300: #ff9d95;
+  --color-bad-500: #ff3b30;
+  --color-bad-600: #d70015;
+  --color-bad-700: #b0000f;
 
-  --color-vio-50: #f3f1fc;
-  --color-vio-100: #e6e2f9;
-  --color-vio-500: #7462d8;
-  --color-vio-600: #604fc4;
+  --color-vio-50: #f4f0fd;
+  --color-vio-100: #e8e0fa;
+  --color-vio-500: #8e5bd9;
+  --color-vio-600: #7a44c9;
 
-  --color-teal-50: #ecf7f5;
-  --color-teal-100: #cfebe6;
-  --color-teal-500: #23998b;
-  --color-teal-600: #1a8073;
+  --color-teal-50: #e9f7f9;
+  --color-teal-100: #cdeef2;
+  --color-teal-500: #1ea3b8;
+  --color-teal-600: #128093;
 
-  --radius-xl: 0.625rem;
+  --radius-xl: 0.75rem;
   --radius-card: 1rem;
-  --radius-2xl: 0.875rem;
+  --radius-2xl: 1rem;
 
-  --shadow-xs: 0 1px 2px rgba(20, 26, 36, 0.05);
-  --shadow-card: 0 1px 2px rgba(31, 28, 22, 0.04), 0 8px 24px -18px rgba(31, 28, 22, 0.16);
+  --shadow-xs: 0 1px 2px rgba(0,0,0, 0.05);
+  --shadow-card: 0 1px 2px rgba(0,0,0, 0.04), 0 4px 14px -6px rgba(0,0,0, 0.06);
   --shadow-lift: 0 1px 2px rgba(20, 26, 36, 0.05), 0 8px 20px -12px rgba(20, 26, 36, 0.18);
   --shadow-panel: 0 1px 2px rgba(20, 26, 36, 0.04), 0 2px 8px -2px rgba(20, 26, 36, 0.06);
   --shadow-sheet: 0 1px 2px rgba(20, 26, 36, 0.04);
@@ -158,9 +157,9 @@
   to { opacity: 1; transform: none; }
 }
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgba(38, 80, 207, 0.35); }
-  70% { box-shadow: 0 0 0 9px rgba(38, 80, 207, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(38, 80, 207, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(0,113,227, 0.35); }
+  70% { box-shadow: 0 0 0 9px rgba(0,113,227, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(0,113,227, 0); }
 }
 @keyframes check-pop {
   0% { transform: scale(0.6); }
@@ -184,7 +183,6 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: "cv11", "ss01", "ss03";
   font-optical-sizing: auto;
   text-rendering: optimizeLegibility;
 }
@@ -204,13 +202,13 @@ button:disabled { cursor: not-allowed; }
 .tnum { font-variant-numeric: tabular-nums; }
 .h-display { letter-spacing: -0.028em; }
 /* the display face: Archivo with a little width — page titles, window titles and big numbers */
-.font-display { font-family: var(--font-display); font-stretch: 108%; font-feature-settings: normal; }
-.display-num { font-family: var(--font-display); font-stretch: 104%; font-variant-numeric: tabular-nums; font-feature-settings: normal; }
+.font-display { font-family: var(--font-display); font-feature-settings: normal; }
+.display-num { font-family: var(--font-display); font-variant-numeric: tabular-nums; font-feature-settings: normal; }
 .h-tight { letter-spacing: -0.016em; }
 /* calm scrollbars */
-.scroll-soft { scrollbar-width: thin; scrollbar-color: #cfc9be transparent; }
+.scroll-soft { scrollbar-width: thin; scrollbar-color: #c7c7cc transparent; }
 .scroll-soft::-webkit-scrollbar { width: 10px; height: 10px; }
-.scroll-soft::-webkit-scrollbar-thumb { background: #d2ccc1; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+.scroll-soft::-webkit-scrollbar-thumb { background: #cdcdd2; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 .scroll-soft::-webkit-scrollbar-track { background: transparent; }
 .focus-ring:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
 .check-pop { animation: check-pop 260ms cubic-bezier(0.16, 1, 0.3, 1); }
@@ -252,7 +250,7 @@ button:disabled { cursor: not-allowed; }
 /* answered on a checklist: the answer lands, the row flashes green, then folds away */
 @keyframes answer-pop { 0% { transform: scale(0.86) } 60% { transform: scale(1.08) } 100% { transform: scale(1) } }
 .answer-on { animation: answer-pop 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
-@keyframes row-fresh { 0% { background: rgba(44, 138, 91, 0.16) } 100% { background: transparent } }
+@keyframes row-fresh { 0% { background: rgba(52, 199, 89, 0.16) } 100% { background: transparent } }
 .row-fresh { animation: row-fresh 1.4s ease-out both; }
 /* waiting: the hourglass turns, a soft ring breathes */
 @keyframes wait-turn { 0%, 35% { transform: rotate(0deg) } 50%, 85% { transform: rotate(180deg) } 100% { transform: rotate(360deg) } }
@@ -376,9 +374,9 @@ html { font-size: 15px; }
    (Dec 21, 22:33, Jacob: "the whole line gets highlighted green… as you scroll through… darkish… estimates or
    projects, it's different… weird") one look in every list: pointed at, a faint warm gray; open (beside the list), the
    same gray a step darker, a thin dark green mark on its left */
-.row-hover:hover, .row-hover:focus-visible { background-color: #f7f5f1; outline: none; }
-.row-on { position: relative; background-color: #efece6 !important; }
-.row-on::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--color-forest-700); }
+.row-hover:hover, .row-hover:focus-visible { background-color: #f5f5f7; outline: none; }
+.row-on { position: relative; background-color: var(--color-brand-50) !important; }
+.row-on::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--color-brand-600); }
 @media (hover: none) { .row-hover:hover { box-shadow: none; } .row-hover:active { background-color: rgba(17, 19, 24, 0.04); } }
 
 /* the little ghost who listens (Say it): it floats and blinks while it waits; the sound moves while it listens */

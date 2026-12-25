@@ -35,16 +35,16 @@ export function Helper({ size = 48, mood = 'idle', className, still }: { size?: 
         {/* its shadow, a little below — it floats */}
         <ellipse cx="32" cy="61" rx="13" ry="2" fill="#2b2a33" opacity="0.1" />
         {/* the light on top — it pulses while it listens */}
-        <path d="M32 13.5V8.6" stroke="#8aa3d8" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M32 13.5V8.6" stroke="#80bbf9" strokeWidth="1.6" strokeLinecap="round" />
         <circle cx="32" cy="7.2" r="2.7" fill={`url(#${id}-light)`} stroke="#d99a0e" strokeWidth="0.9" className={mood === 'listening' ? 'helper-glow' : undefined} />
         {/* arms, then the body */}
-        <rect x="19.5" y="47.5" width="5" height="8.5" rx="2.5" fill={`url(#${id}-body)`} stroke="#b9c3dc" strokeWidth="1" transform={`rotate(${arm} 22 48.5)`} />
-        <rect x="39.5" y="47.5" width="5" height="8.5" rx="2.5" fill={`url(#${id}-body)`} stroke="#b9c3dc" strokeWidth="1" transform={`rotate(${-arm} 42 48.5)`} />
-        <rect x="23" y="45" width="18" height="13" rx="5.5" fill={`url(#${id}-body)`} stroke="#b9c3dc" strokeWidth="1.1" />
+        <rect x="19.5" y="47.5" width="5" height="8.5" rx="2.5" fill={`url(#${id}-body)`} stroke="#b3d4fc" strokeWidth="1" transform={`rotate(${arm} 22 48.5)`} />
+        <rect x="39.5" y="47.5" width="5" height="8.5" rx="2.5" fill={`url(#${id}-body)`} stroke="#b3d4fc" strokeWidth="1" transform={`rotate(${-arm} 42 48.5)`} />
+        <rect x="23" y="45" width="18" height="13" rx="5.5" fill={`url(#${id}-body)`} stroke="#b3d4fc" strokeWidth="1.1" />
         <circle cx="32" cy="51.5" r="2.1" fill="#4f82ff" />
         {/* ears */}
-        <rect x="10.4" y="25.5" width="4.4" height="9" rx="2" fill="#c7d4f6" stroke="#8aa3d8" strokeWidth="1" />
-        <rect x="49.2" y="25.5" width="4.4" height="9" rx="2" fill="#c7d4f6" stroke="#8aa3d8" strokeWidth="1" />
+        <rect x="10.4" y="25.5" width="4.4" height="9" rx="2" fill="#c7d4f6" stroke="#80bbf9" strokeWidth="1" />
+        <rect x="49.2" y="25.5" width="4.4" height="9" rx="2" fill="#c7d4f6" stroke="#80bbf9" strokeWidth="1" />
         {/* the head: one of our tiles, with a shine — and its screen */}
         <rect x="13.5" y="13" width="37" height="33" rx="10" fill={`url(#${id}-head)`} stroke="#2448b8" strokeWidth="1.1" />
         <path d="M18.5 17.6c2-1.6 4.4-2.4 7.4-2.4" fill="none" stroke="#ffffff" strokeOpacity="0.75" strokeWidth="2" strokeLinecap="round" />

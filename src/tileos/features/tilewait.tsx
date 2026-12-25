@@ -79,7 +79,7 @@ export function TileWaitPage() {
     >
       <div className="flex flex-col gap-3 pb-6" data-tilewait>
         {shown.length ? shown.map((w) => (
-          <section key={w.job.id} className="overflow-hidden rounded-[1rem] border border-line bg-pure shadow-[0_1px_2px_rgba(28,27,24,.03)]" data-tilewait-job={w.job.id}>
+          <section key={w.job.id} className="overflow-hidden rounded-[1rem] border border-line bg-pure shadow-[0_1px_2px_rgba(0,0,0,.03)]" data-tilewait-job={w.job.id}>
             <button type="button" onClick={() => s.open({ t: 'job', id: w.job.id, tab: 'materials' })} className="flex w-full min-w-0 items-baseline gap-3 border-b border-line-2 bg-wash px-4 py-2.5 text-left transition hover:bg-wash-2" data-tilewait-head>
               <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold text-ink">{w.job.name}</span>
               {w.start && <span className="shrink-0 text-[0.8125rem] text-muted">Starts {dayShort(w.start)}</span>}

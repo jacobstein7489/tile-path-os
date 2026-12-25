@@ -293,7 +293,7 @@ export function IncomingModal({ keys, level }: { keys: string[]; level: number }
             <button type="button" onClick={r.open} title={r.why} className="group flex min-h-14 w-full items-center gap-3 px-6 py-2.5 text-left transition hover:bg-wash/70 max-sm:px-4" data-incoming-row {...(r.urgent ? { 'data-incoming-urgent': '' } : {})}>
               {r.who && !r.problem && r.tone !== 'bad'
                 ? <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center"><Avatar who={r.who} size={28} /></span>
-                : <span className={cn('inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full [&_svg]:h-4 [&_svg]:w-4', r.tone === 'bad' || r.problem ? 'bg-bad-50 text-bad-600' : 'bg-wash-2 text-[#8a8478]')} aria-hidden>{r.icon}</span>}
+                : <span className={cn('inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full [&_svg]:h-4 [&_svg]:w-4', r.tone === 'bad' || r.problem ? 'bg-bad-50 text-bad-600' : 'bg-wash-2 text-[#848489]')} aria-hidden>{r.icon}</span>}
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink max-sm:text-[1rem]" data-incoming-title>{r.title}</span>
                 {(r.job || r.urgent) && <span className="block break-words text-[0.8125rem] leading-5 text-muted">{r.urgent && <span className="font-medium text-bad-600">Urgent{r.job ? ' · ' : ''}</span>}{r.job}</span>}

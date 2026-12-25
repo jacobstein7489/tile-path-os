@@ -53,7 +53,7 @@ export function TaskPhotos({ t, canAdd }: { t: Task; canAdd: boolean }) {
       {canAdd && (
         <>
           <input ref={pick} type="file" accept="image/*,video/*" multiple className="hidden" aria-label="Add pictures" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void addTaskMedia(t.id, t.jobId, l) }} />
-          <button type="button" onClick={() => pick.current?.click()} aria-label="Add a picture" title="Add a picture" className="inline-flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-xl border border-dashed border-[#cfc8bc] text-muted transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 max-sm:h-16 max-sm:w-16" data-task-photo-add><Plus className="h-5 w-5" /></button>
+          <button type="button" onClick={() => pick.current?.click()} aria-label="Add a picture" title="Add a picture" className="inline-flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-xl border border-dashed border-[#c9c9cd] text-muted transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 max-sm:h-16 max-sm:w-16" data-task-photo-add><Plus className="h-5 w-5" /></button>
         </>
       )}
     </div>

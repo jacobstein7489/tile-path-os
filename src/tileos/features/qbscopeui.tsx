@@ -49,7 +49,7 @@ export function QbScopeModal({ jobId, level }: { jobId: string; level: number })
         <span className="block break-words text-[0.9375rem] font-semibold text-ink">{e.doc ? `#${e.doc} · ` : ''}{e.customer}</span>
         <span className="block break-words text-[0.8125rem] text-muted">{tagOf(e) && <span className="font-medium text-ink-2" data-qbscope-tag>{tagOf(e)} · </span>}{dayOf(e.date)} · {money(e.total)}{gist(e) ? ` · ${gist(e)}` : ''}</span>
       </span>
-      {sure && <span className="shrink-0 pt-0.5 text-[0.8125rem] font-medium text-[#2c8a5b]" data-qbscope-sure><Check className="mr-1 inline h-3.5 w-3.5" strokeWidth={3} />This project</span>}
+      {sure && <span className="shrink-0 pt-0.5 text-[0.8125rem] font-medium text-[#248a3d]" data-qbscope-sure><Check className="mr-1 inline h-3.5 w-3.5" strokeWidth={3} />This project</span>}
       <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-faint" />
     </button>
   )

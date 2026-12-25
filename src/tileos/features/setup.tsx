@@ -86,7 +86,7 @@ export function SetupPage() {
           {/* pointed at: Ignore — nothing to set up on this one */}
           <button type="button" onClick={(e) => { e.stopPropagation(); ignoreSetup(j.id, true) }} className="rounded-full px-2.5 py-1 font-semibold text-muted opacity-0 transition hover:bg-wash hover:text-ink focus-visible:opacity-100 group-hover/row:opacity-100 max-md:hidden" title="Nothing to set up on this one. Off the list (Undo in the pop-up)" data-setup-ignore={j.id}>Ignore</button>
           {/* (a phone: the line is the button — only a set-up one says so, with its check) */}
-          <span className={cn('inline-flex items-center gap-1 whitespace-nowrap', left.k === 'set' ? 'font-medium text-[#2c8a5b]' : 'font-semibold text-ink max-md:hidden')} data-setup-fix={left.k}>{left.k === 'set' && <Check className="h-3.5 w-3.5" strokeWidth={3} />}<span className={left.k === 'set' ? 'max-md:hidden' : undefined}>{left.text}</span></span>
+          <span className={cn('inline-flex items-center gap-1 whitespace-nowrap', left.k === 'set' ? 'font-medium text-[#248a3d]' : 'font-semibold text-ink max-md:hidden')} data-setup-fix={left.k}>{left.k === 'set' && <Check className="h-3.5 w-3.5" strokeWidth={3} />}<span className={left.k === 'set' ? 'max-md:hidden' : undefined}>{left.text}</span></span>
           <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
         </div>
       </div>
@@ -110,12 +110,12 @@ export function SetupPage() {
       top={
         <div className="flex items-center gap-3 text-[0.9375rem]" data-setup-progress>
           <span className="font-semibold text-ink tnum" data-setup-count>{setN} of {jobs.length} set up</span>
-          <span className="h-2 w-48 overflow-hidden rounded-full bg-wash-3 max-sm:w-24" aria-hidden><span className="block h-full rounded-full bg-[#2c8a5b] transition-[width]" style={{ width: `${pct}%` }} /></span>
+          <span className="h-2 w-48 overflow-hidden rounded-full bg-wash-3 max-sm:w-24" aria-hidden><span className="block h-full rounded-full bg-[#248a3d] transition-[width]" style={{ width: `${pct}%` }} /></span>
         </div>
       }
     >
       {dragging && (
-        <div className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center bg-[rgba(38,80,207,.08)] p-6" data-page-drop>
+        <div className="pointer-events-none fixed inset-0 z-[90] flex items-center justify-center bg-[rgba(0,113,227,.08)] p-6" data-page-drop>
           <div className="rounded-[1.25rem] border-[1.5px] border-dashed border-brand-400 bg-pure px-8 py-6 text-center shadow-[0_1.5rem_4rem_-1.5rem_rgba(16,24,40,.35)]">
             <div className="text-[1.125rem] font-semibold text-ink">Let go to add the papers</div>
             <div className="mt-1 text-[0.875rem] text-muted">Each one goes to the project its name says</div>

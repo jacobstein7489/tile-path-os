@@ -255,7 +255,7 @@ function Voice({ m, mine }: { m: Msg; mine: boolean }) {
         {playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
       </button>
       <span className="flex h-7 flex-1 items-center gap-[0.125rem]" aria-hidden>
-        {bars.map((b, i) => <span key={i} className={cn('w-[0.1875rem] shrink-0 rounded-full transition-colors', i / bars.length < pos ? (mine ? 'bg-white' : 'bg-brand-600') : mine ? 'bg-white/40' : 'bg-[#c9c3b8]')} style={{ height: `${Math.round(b * 100)}%` }} />)}
+        {bars.map((b, i) => <span key={i} className={cn('w-[0.1875rem] shrink-0 rounded-full transition-colors', i / bars.length < pos ? (mine ? 'bg-white' : 'bg-brand-600') : mine ? 'bg-white/40' : 'bg-[#c3c3c7]')} style={{ height: `${Math.round(b * 100)}%` }} />)}
       </span>
       <span className={cn('shrink-0 text-[0.75rem] tnum', mine ? 'text-white/85' : 'text-muted')}>{fmtDur(playing || at ? at : m.dur || 0)}</span>
       <audio ref={a} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setPos(0); setAt(0) }} onTimeUpdate={(e) => { const el = e.currentTarget; setAt(el.currentTime); setPos(el.duration && isFinite(el.duration) ? el.currentTime / el.duration : m.dur ? el.currentTime / m.dur : 0) }} />
@@ -478,7 +478,7 @@ export function Thread({ jobId, outside, newFrom }: { jobId: string; outside?: b
               <div data-msg={m.id} className={cn('group flex items-end gap-2 rounded-xl transition-colors duration-700', mine && 'flex-row-reverse', sameAsBefore ? 'mt-0.5' : 'mt-2.5', flash === m.id && 'bg-brand-100/70')}>
                 {!mine && <span className="w-[1.875rem] shrink-0">{!sameAsBefore && <Avatar who={m.who} size={30} />}</span>}
                 <div className={cn('flex min-w-0 max-w-[78%] flex-col', mine ? 'items-end' : 'items-start')}>
-                  <div className={cn('relative rounded-2xl px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.08)]', mine ? 'rounded-br-md bg-brand-600 text-white' : m.internal ? 'rounded-bl-md bg-[#fff6e0] text-ink ring-1 ring-warn-100' : 'rounded-bl-md bg-white text-ink')}>
+                  <div className={cn('relative rounded-2xl px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(0,0,0,.08)]', mine ? 'rounded-br-md bg-brand-600 text-white' : m.internal ? 'rounded-bl-md bg-[#fff6e0] text-ink ring-1 ring-warn-100' : 'rounded-bl-md bg-white text-ink')}>
                     {!mine && !sameAsBefore && <div className={cn('mb-0.5 text-[0.75rem] font-semibold', toneOf(m.who))}>{PEOPLE[m.who]?.name || 'Someone'}{ext ? ' · GC' : ''}{m.wa ? <span className="font-normal text-muted"> · via WhatsApp</span> : ''}</div>}
                     {m.internal && !m.deleted && <div className={cn('mb-0.5 inline-flex items-center gap-1 text-[0.71875rem] font-semibold', mine ? 'text-white/80' : 'text-warn-700')}><Lock className="h-3 w-3" />Team only</div>}
                     {m.reply && !m.deleted && <Quote r={m.reply} mine={mine} onJump={() => jump(m.reply!.id)} />}
@@ -570,7 +570,7 @@ function ReactPop({ m, jobId, mine }: { m: Msg; jobId: string; mine: boolean }) 
 }
 
 /* ---------------- the top of a conversation: the same in the inbox and on the project ---------------- */
-const FACES: [string, string][] = [['bg-[#dde5f9]', 'text-[#1f42ad]'], ['bg-[#fde3d7]', 'text-[#a8431c]'], ['bg-[#d8f0e2]', 'text-[#1d6b43]'], ['bg-[#ece2fb]', 'text-[#6034a8]'], ['bg-[#fdf0c9]', 'text-[#8a5a00]'], ['bg-[#d6eef3]', 'text-[#0d6475]'], ['bg-[#fbdbe7]', 'text-[#9b2459]']]
+const FACES: [string, string][] = [['bg-[#d6e8fd]', 'text-[#0062c4]'], ['bg-[#fde3d7]', 'text-[#a8431c]'], ['bg-[#d8f0e2]', 'text-[#1d6b43]'], ['bg-[#ece2fb]', 'text-[#6034a8]'], ['bg-[#fdf0c9]', 'text-[#8a5a00]'], ['bg-[#d6eef3]', 'text-[#0d6475]'], ['bg-[#fbdbe7]', 'text-[#9b2459]']]
 /** a project's face: the first letters of its words (not the house number — "119 Park Place" is PP), a colour of its own */
 export function ProjectFace({ id, name, size = 48 }: { id: string; name: string; size?: number }) {
   const words = name.replace(/[^A-Za-z ]/g, ' ').split(/\s+/).filter(Boolean)

@@ -200,7 +200,7 @@ export function VideoModal({ jobId, level, from = 'Site visit' }: { jobId: strin
         )}
         {phase === 'saved' && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center" data-recorder-saved={saved.length}>
-            <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-[#2c8a5b]"><Check className="h-7 w-7" strokeWidth={3} /></span>
+            <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-[#248a3d]"><Check className="h-7 w-7" strokeWidth={3} /></span>
             <div className="text-[1.125rem] font-semibold">Saved with {job?.name || 'the job'}</div>
             <div className="text-[0.875rem] text-white/70">{[sec ? clock(sec) : '', saved.length > 1 ? `${saved.length} parts` : '', mb(total)].filter(Boolean).join(' · ')}</div>
           </div>

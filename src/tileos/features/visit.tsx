@@ -155,7 +155,7 @@ function RoomLine({ jobId, r, first, issues }: { jobId: string; r: Room; first: 
           const on = now === st.k
           return (
             <button key={st.k} type="button" role="radio" aria-checked={on} title={st.hint} onClick={() => { if (!on) setRoomStage(jobId, r.name, st.k, { also: been(jobId), quiet: true }) }}
-              className={cn('h-9 rounded-[0.5625rem] text-[0.875rem] font-semibold transition max-sm:h-10 max-sm:text-[0.9375rem]', on ? cn('bg-pure shadow-[0_1px_2px_rgba(35,34,30,.12)]', st.k === 'done' ? 'text-ok-700' : 'text-ink') : 'text-muted hover:text-ink')}
+              className={cn('h-9 rounded-[0.5625rem] text-[0.875rem] font-semibold transition max-sm:h-10 max-sm:text-[0.9375rem]', on ? cn('bg-pure shadow-[0_1px_2px_rgba(0,0,0,.12)]', st.k === 'done' ? 'text-ok-700' : 'text-ink') : 'text-muted hover:text-ink')}
               data-visit-stage={st.k}>{st.label}</button>
           )
         })}

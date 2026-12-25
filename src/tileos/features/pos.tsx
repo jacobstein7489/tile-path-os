@@ -22,6 +22,7 @@ import { POFollowUp } from './pofollow'
 import { InstallerAnswer } from './stepwin'
 import { sendDraftIPO, pickInstaller, materialsFromEstimate, bookInstaller, draftIPOLines, setIPOLines, deleteIPO } from './flows2'
 import { takeoff, qtyLabel, methodOf } from './takeoff'
+import { stepsFor, isGettingReady } from './steps'
 import { METHODS } from '@/tileos/data/takeoff'
 import { crewFree } from './upcoming'
 import { ActivityRow } from './activity'
@@ -79,9 +80,13 @@ export function POsPage() {
   const th = (k: string, kind?: SortCol['kind']) => ({ k, on: so.sort, onSort: so.toggle, kind })
   const nB = (b: POBucket) => scoped.filter((r) => bucketOfPO(r) === b).length
   const pick = (b: POBucket | 'calc') => () => setTab(tab === b ? 'open' : b)
-  /* what each project still needs, worked out from its scope — waiting for someone to send the PO */
+  /* what each project still needs, worked out from its scope — waiting for someone to send the PO. (Dec 25, Jacob: "pops
+     up 1 million jobs to order. Certain jobs are already done. Why does it pop up?") Only a project getting ready whose
+     materials are due to be ordered now — its underlayment and site check done, its order not out yet. One that's
+     being installed, in touch-ups or done had its materials long ago; more of something is a "ran short" order from it */
   const calc = Object.values(s.jobs)
-    .filter((j) => !['request', 'estimating', 'proposal', 'followup', 'closeout', 'complete'].includes(j.stage) && (job === 'all' || j.id === job))
+    .filter((j) => isGettingReady(j) && (job === 'all' || j.id === job))
+    .filter((j) => { const st = stepsFor(s, j).find((x) => x.key === 'materials'); return !!st && (st.state === 'now' || st.state === 'bad') })
     .map((j) => {
       const t = takeoff(s, j.id)
       const miss = t.lines.filter((l) => l.toOrder > 0)
@@ -103,13 +108,12 @@ export function POsPage() {
         <Bubbles
           arrows
           items={[
-            { key: 'open', label: 'All open', count: scoped.filter((r) => bucketOfPO(r) !== 'done').length, icon: <Layers />, color: 'indigo', on: tab === 'open', onClick: () => setTab('open') },
-            { key: 'calc', label: 'To order', count: calc.length, sub: calcTotal ? fmtMoney(calcTotal) : undefined, icon: <Calculator />, color: 'cyan', on: tab === 'calc', onClick: pick('calc'), gapBefore: true },
-            { key: 'draft', label: 'Draft', count: nB('draft'), icon: <FilePen />, color: 'violet', on: tab === 'draft', onClick: pick('draft') },
-            { key: 'waiting', label: 'Sent', count: nB('waiting'), icon: <Hourglass />, color: 'amber', on: tab === 'waiting', onClick: pick('waiting') },
-            { key: 'coming', label: 'Confirmed', count: nB('coming'), icon: <Truck />, color: 'blue', on: tab === 'coming', onClick: pick('coming') },
+            /* (Dec 25, Jacob: "1 million buttons and colors and words") four: what's open, what's still to order, what's
+               late, what came. Draft, sent, confirmed: each PO's own status, on its line */
+            { key: 'open', label: 'Open', count: scoped.filter((r) => bucketOfPO(r) !== 'done').length, icon: <Layers />, color: 'indigo', on: tab === 'open', onClick: () => setTab('open') },
+            { key: 'calc', label: 'To order', count: calc.length, icon: <Calculator />, color: 'cyan', on: tab === 'calc', onClick: pick('calc') },
+            { key: 'late', label: 'Late', count: nB('late'), icon: <AlarmClock />, color: 'red', on: tab === 'late', onClick: pick('late') },
             { key: 'done', label: 'Received', count: nB('done'), icon: <PackageCheck />, color: 'green', on: tab === 'done', onClick: pick('done') },
-            { key: 'late', label: 'Late', count: nB('late'), icon: <AlarmClock />, color: 'red', on: tab === 'late', onClick: pick('late'), gapBefore: true },
           ]}
         />
       }
@@ -131,19 +135,16 @@ export function POsPage() {
             <Row
               key={j.id}
               onClick={() => s.open({ t: 'newpo', jobId: j.id, fromTakeoff: true })}
-              lead={<IconTile icon={<Calculator />} tone="info" />}
               title={j.name}
-              meta={<><Meta icon={<Building2 />} className="shrink-0">{j.client}</Meta><Meta>{miss.length} materials from {t.sf.toLocaleString('en-US')} SF of scope</Meta></>}
+              /* (Dec 25) in words: what it needs — no row of pictures */
+              meta={<><Meta className="shrink-0">{j.client}</Meta><Meta>{(() => { const names = miss.map((l) => (s.items.find((i) => i.id === l.itemId)?.name || '').split(/ ·|,/)[0]).filter(Boolean); return names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ') })()}</Meta></>}
             >
-              <Col w={230} className="max-lg:hidden">
-                <span className="flex items-center -space-x-2">{miss.slice(0, 6).map((l) => <span key={l.itemId} className="rounded-xl bg-white ring-2 ring-white"><ItemThumb item={s.items.find((i) => i.id === l.itemId)} size={36} /></span>)}</span>
-              </Col>
-              <Col w={110} right className="max-md:hidden"><span className="text-[0.90625rem] font-bold tnum text-ink">{fmtMoney(total)}</span></Col>
-              <Col w={140} className="max-xl:hidden"><span className="inline-flex items-center gap-2 text-[0.8125rem] text-ink-2"><Avatar who={matBy(s)} size={22} />{PEOPLE[matBy(s)].short} orders</span></Col>
-              <Col w={150} right className="max-md:hidden"><Button size="sm" variant="primary" onClick={(e) => { e.stopPropagation(); s.open({ t: 'newpo', jobId: j.id, fromTakeoff: true }) }}>Review and send</Button></Col>
+              <Col w={110} right className="max-md:hidden"><span className="text-[0.90625rem] font-semibold tnum text-ink">{total ? fmtMoney(total) : ''}</span></Col>
+              <Col w={44} className="max-xl:hidden"><Avatar who={matBy(s)} size={24} /></Col>
+              <Col w={110} right className="max-md:hidden"><Button size="sm" variant="primary" onClick={(e) => { e.stopPropagation(); s.open({ t: 'newpo', jobId: j.id, fromTakeoff: true }) }} data-calc-order>Order</Button></Col>
             </Row>
           ))}
-          {!calc.length && <EmptyState icon={<Calculator />} title="Everything worked out is ordered" sub="When a project’s scope or underlayment changes, what it needs shows up here." />}
+          {!calc.length && <EmptyState icon={<Calculator />} title="Nothing to order right now" sub="A project getting ready shows here once its underlayment and site check are done." />}
         </div>
       ) : (
       <Table minWidth={860}>
@@ -932,8 +933,7 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask
         <>
           <span className="text-[0.84375rem] text-muted">{lines.length} lines · <span className="font-medium text-ink">{fmtMoney(total)}</span>{smp(' · sample amounts')}</span>
           <Button className="ml-auto" icon={<Mail />} disabled={!job || !lines.length} onClick={() => s.open({ t: 'email', what: { kind: 'po', draft: { jobId: job, supplier: vendor, lines, neededBy: needed, why: whyWords(why) || undefined } } })}>What {vendor} gets</Button>
-          {job && lines.length > 0 && !whyOk(why) && <span className="text-[0.84375rem] font-medium text-warn-700" data-order-why-missing>Say why first</span>}
-          <Button variant="primary" icon={<Send />} disabled={!job || !lines.length || !whyOk(why) || (dupes.length > 0 && !again)} onClick={send} data-send-po data-po-ask={ask ? '1' : undefined}>{ask ? `Ask ${approverNames} to approve` : `Send PO to ${vendor}`}</Button>
+          <Button variant="primary" icon={<Send />} disabled={!job || !lines.length || !whyOk(why) || (dupes.length > 0 && !again)} title={job && lines.length && !whyOk(why) ? 'Pick why we’re ordering first' : undefined} onClick={send} data-send-po data-po-ask={ask ? '1' : undefined}>{ask ? `Ask ${approverNames} to approve` : `Send PO to ${vendor}`}</Button>
         </>
       }
     >
@@ -944,7 +944,7 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask
         </FormRow>
       )}
       {/* (Dec 8) why we're ordering. (Dec 9, 22:55) In the email too, so the supplier knows what to expect */}
-      <FormRow label="Why we’re ordering" hint="It’s in the email too, so the supplier knows what to expect">
+      <FormRow label="Why we’re ordering">
         <WhyPick value={why} onChange={setWhy} />
       </FormRow>
       <FormRow label="Supplier" hint={j ? <span className="inline-flex items-center gap-1.5"><Truck className="h-3.5 w-3.5" />Delivered to {j.address}</span> : undefined}>
@@ -1080,9 +1080,9 @@ function SetupLine({ jobId }: { jobId: string }) {
   const guessed = rows.filter((r) => r.m.auto).length
   return (
     <span data-setup-line>
-      From the square feet and how the floors and walls are set. Only what’s still missing.{' '}
-      {guessed > 0 && <span className="font-medium text-warn-700">{guessed} not confirmed yet.{' '}</span>}
-      <button type="button" onClick={() => s.open({ t: 'setting', jobId })} className="font-semibold text-brand-700 hover:underline">Change how it’s set</button>
+      {/* (Dec 25) a few words: where it comes from, what's still a guess, and where to change it */}
+      Worked out from the scope{guessed > 0 ? <> · <span className="font-medium text-warn-700">{guessed} {guessed === 1 ? 'setup' : 'setups'} to confirm</span></> : null} ·{' '}
+      <button type="button" onClick={() => s.open({ t: 'setting', jobId })} className="font-semibold text-brand-700 hover:underline">Change</button>
     </span>
   )
 }

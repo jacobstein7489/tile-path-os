@@ -194,7 +194,7 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
         </span>
         {onArchive && <Button className="h-9 rounded-full px-3.5 max-sm:w-10 max-sm:px-0" icon={<Archive />} onClick={onArchive} aria-label="Archive" data-wa-archive><span className="max-sm:hidden">Archive</span></Button>}
       </div>
-      <div className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-[#f3f0ea] px-4 py-3 max-sm:px-3" data-wa-messages>
+      <div className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-[#f0f0f2] px-4 py-3 max-sm:px-3" data-wa-messages>
         {c.items.map((n) => {
           const d = noticeDay(n)
           const sep = d.iso !== lastDay
@@ -209,7 +209,7 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
               {sep && <div className="my-3 flex justify-center"><span className="rounded-full bg-white/90 px-3 py-1 text-[0.75rem] font-semibold text-muted shadow-sm">{dayWord(d.iso)}</span></div>}
               <div className={cn('mt-2 flex', ours ? 'justify-end' : 'justify-start')} data-wa-msg={n.id} data-wa-side={ours ? 'ours' : 'theirs'}>
                 <div className={cn('flex min-w-0 max-w-[80%] flex-col', ours ? 'items-end' : 'items-start')}>
-                  <div className={cn('rounded-2xl px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.08)]', ours ? (n.wa?.waiting ? 'rounded-br-md border border-dashed border-brand-300 bg-brand-50 text-ink' : 'rounded-br-md bg-brand-600 text-white') : 'rounded-bl-md bg-white text-ink', n.unread && !ours && 'ring-2 ring-brand-200')} data-wa-waiting={n.wa?.waiting ? '1' : undefined}>
+                  <div className={cn('rounded-2xl px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(0,0,0,.08)]', ours ? (n.wa?.waiting ? 'rounded-br-md border border-dashed border-brand-300 bg-brand-50 text-ink' : 'rounded-br-md bg-brand-600 text-white') : 'rounded-bl-md bg-white text-ink', n.unread && !ours && 'ring-2 ring-brand-200')} data-wa-waiting={n.wa?.waiting ? '1' : undefined}>
                     {(voice || pics > 0) && (
                       <div className={cn('mb-0.5 inline-flex items-center gap-1 text-[0.75rem] font-semibold', ours ? 'text-white/80' : 'text-muted')} data-wa-kind={voice ? 'voice' : 'media'}>
                         {voice ? <><Mic className="h-3.5 w-3.5" />Voice note</> : /video/.test(kind) ? <><Video className="h-3.5 w-3.5" />{pics > 1 ? `${pics} videos` : 'A video'}</> : <><ImageIcon className="h-3.5 w-3.5" />{pics > 1 ? `${pics} photos` : 'A photo'}</>}
@@ -224,7 +224,7 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
                   {/* what it made: tap one, it opens */}
                   {made.map((t) => (
                     <button key={t.id} type="button" onClick={t.open}
-                      className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-left text-[0.8125rem] font-medium text-ok-700 shadow-[0_0_0_1px_rgba(31,28,22,.07)] transition hover:bg-ok-50" data-wa-made={t.id}>
+                      className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-left text-[0.8125rem] font-medium text-ok-700 shadow-[0_0_0_1px_rgba(0,0,0,.07)] transition hover:bg-ok-50" data-wa-made={t.id}>
                       <ListChecks className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">{t.title}{t.jobId && s.jobs[t.jobId] ? <span className="font-normal text-muted"> · {s.jobs[t.jobId].name}</span> : ''}</span>
                     </button>
                   ))}
@@ -339,7 +339,7 @@ function TellCard({ n, i, x }: { n: Notice; i: number; x: NonNullable<NonNullabl
     } else setWhy(r.why || 'Couldn’t send. Try again.')
   }
   return (
-    <div className="mt-1.5 w-full max-w-[22rem] rounded-2xl bg-white px-3 py-2.5 text-left shadow-[0_0_0_1px_rgba(31,28,22,.07),0_1px_2px_rgba(31,28,22,.06)]" data-wa-tell={x.to} data-wa-tell-sent={x.sent ? '1' : '0'}>
+    <div className="mt-1.5 w-full max-w-[22rem] rounded-2xl bg-white px-3 py-2.5 text-left shadow-[0_0_0_1px_rgba(0,0,0,.07),0_1px_2px_rgba(0,0,0,.06)]" data-wa-tell={x.to} data-wa-tell-sent={x.sent ? '1' : '0'}>
       <div className="text-[0.75rem] font-semibold text-muted">{waiting ? `Goes to ${x.name} when they reply` : x.sent ? `Sent to ${x.name}` : `For ${x.name}`}</div>
       <div className="mt-0.5 whitespace-pre-wrap break-words text-[0.9375rem] leading-snug text-ink" data-wa-tell-text>{x.text}</div>
       {why && <div className="mt-1 text-[0.8125rem] text-bad-600">{why}</div>}

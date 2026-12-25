@@ -138,7 +138,7 @@ export function TileInModal({ jobId: jobId0, tag, part, level }: { jobId?: strin
                   )}
                   {/* what that is, and is it enough */}
                   {l.r.boxes > 0 && (
-                    <div className={cn('mt-2 text-[0.84375rem] font-medium', l.missingBox ? 'text-warn-700' : short ? 'text-bad-600' : enough ? 'text-[#1f6b45]' : 'text-ink-2')} data-tilein-says={l.g}>
+                    <div className={cn('mt-2 text-[0.84375rem] font-medium', l.missingBox ? 'text-warn-700' : short ? 'text-bad-600' : enough ? 'text-[#1e6f32]' : 'text-ink-2')} data-tilein-says={l.g}>
                       {l.missingBox ? 'How much is in a box? It’s on the box.'
                         : `${l.unit === 'SF' ? `= ${fmt(l.now)} SF` : `${l.r.boxes} boxes`}${coming ? ` · ${fmt(coming)} ${l.unit} still to come` : ''}${short ? ` · ${fmt(short)} ${l.unit} short of what its walls and floors need` : enough ? ' · enough for its walls and floors' : ''}`}
                     </div>

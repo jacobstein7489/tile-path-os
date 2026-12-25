@@ -119,7 +119,7 @@ export function WhoWhatModal({ level, first }: { level: number; first?: boolean 
     const shown = cur === 'matBy' ? matBy(s) : cur
     return (
       <Menu align="end" width={290} trigger={
-        <button aria-label={`${label} · ${PEOPLE[shown]?.name || 'nobody'}`} className={cn('inline-flex h-9 min-w-[12.5rem] items-center gap-2 rounded-full border bg-white py-1 pl-1 pr-3 text-[0.84375rem] font-semibold text-ink transition hover:border-[#cdc7bc] max-sm:min-w-0', start.filled.has(k) ? 'border-brand-300' : 'border-line')}>
+        <button aria-label={`${label} · ${PEOPLE[shown]?.name || 'nobody'}`} className={cn('inline-flex h-9 min-w-[12.5rem] items-center gap-2 rounded-full border bg-white py-1 pl-1 pr-3 text-[0.84375rem] font-semibold text-ink transition hover:border-[#c7c7cb] max-sm:min-w-0', start.filled.has(k) ? 'border-brand-300' : 'border-line')}>
           <Avatar who={shown} size={26} /><span className="min-w-0 flex-1 truncate text-left">{PEOPLE[shown]?.name || 'Pick someone'}{cur === 'matBy' ? <span className="font-normal text-muted"> · whoever orders</span> : null}</span>
           {start.filled.has(k) && <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-500" />}
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />
@@ -146,7 +146,7 @@ export function WhoWhatModal({ level, first }: { level: number; first?: boolean 
       sub={first && s.rules.whoSet ? 'The steps nobody had yet · I filled them in (the ones with a ✨). Check it and save.' : first ? 'Filled in the way you described it. Check it and save. Change any of it later in Settings.' : 'Every new estimate and every project follows this. One project can still be changed from its own step.'}
       footer={
         <>
-          <label className="inline-flex cursor-pointer items-center gap-2 text-[0.84375rem] text-ink-2"><input type="checkbox" checked={also} onChange={(e) => setAlso(e.target.checked)} className="h-4 w-4 accent-[#2650cf]" />Also on the estimates in progress</label>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-[0.84375rem] text-ink-2"><input type="checkbox" checked={also} onChange={(e) => setAlso(e.target.checked)} className="h-4 w-4 accent-[#0071e3]" />Also on the estimates in progress</label>
           <Button className="ml-auto" variant="ghost" onClick={s.close}>{first ? 'Later' : 'Cancel'}</Button>
           <Button variant="primary" icon={<Check />} onClick={() => saveWhoWhat(team, owners, also)}>Save</Button>
         </>
