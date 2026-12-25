@@ -26,6 +26,8 @@ import { useQbEstimates } from './qbestlist'
 import { qbEstimatesCached, pendingFor } from './qbscope'
 import { phoneOf } from './ordered'
 import { PhoneInput, isPhone } from './reach'
+import { pushIPO, vendorChoices } from './qbpo'
+import { useQb } from './qbsync'
 import { takeoff, qtyLabel, methodOf } from './takeoff'
 import { stepsFor, isGettingReady } from './steps'
 import { METHODS } from '@/tileos/data/takeoff'
@@ -554,6 +556,7 @@ const BOOK_GRID = 'grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_6rem_2.25rem] ite
 
 export function IPOModal({ id, level }: { id: string; level: number }) {
   const s = useStore()
+  const qb = useQb()
   const p = s.ipos.find((x) => x.id === id)
   /* changing a PO he already has: the lines are worked on here, then go to him as a new revision */
   const [draft, setDraft] = React.useState<IPOLine[] | null>(null)
@@ -579,9 +582,10 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
       attrs={{ 'data-ipo-win': p.id }}
       lines={<>
         {/* (Dec 8) who he is is in its name (IPO-119 · Philip): not said again */}
-        <WinLine k="status" label="Status"><span className={cn('min-w-0 text-[0.9375rem]', toneCls(p.status === 'Accepted' ? 'ok' : p.status === 'Rejected' ? 'late' : p.status === 'Sent' ? 'warn' : 'quiet'))} data-ipo-status>{p.status === 'Accepted' ? `Accepted ${p.date || ''}`.trim() : p.status === 'Sent' ? `Sent · waiting for ${PEOPLE[p.crew].short}’s yes` : p.status === 'Rejected' ? `Turned down${p.reason ? ` · ${p.reason.toLowerCase()}` : ''}` : 'Draft, not sent yet'}</span></WinLine>
+        <WinLine k="status" label="Status">{p.status === 'Sent' && p.missed ? <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5" data-ipo-missed><span className="text-[0.9375rem] font-medium text-warn-700">It didn’t reach {PEOPLE[p.crew].short}: {p.missed}</span><Button size="sm" onClick={() => void import('./posend').then((m) => m.deliverIPO(p.id))}>Send again</Button></span> : <span className={cn('min-w-0 text-[0.9375rem]', toneCls(p.status === 'Accepted' ? 'ok' : p.status === 'Rejected' ? 'late' : p.status === 'Sent' ? 'warn' : 'quiet'))} data-ipo-status>{p.status === 'Accepted' ? `Accepted ${p.date || ''}`.trim() : p.status === 'Sent' ? `Sent · waiting for ${PEOPLE[p.crew].short}’s yes` : p.status === 'Rejected' ? `Turned down${p.reason ? ` · ${p.reason.toLowerCase()}` : ''}` : 'Draft, not sent yet'}</span>}</WinLine>
         <WinLine k="money" label="What we pay"><span className="text-[0.9375rem]"><b className="font-semibold tnum text-ink" data-ipo-total>{fmtMoney(total)}</b>{smp(' · sample amounts') ? <span className="text-muted">{smp(' · sample amounts')}</span> : null}</span></WinLine>
         {p.status !== 'Draft' && mailLive() && <WinLine k="mail" label="Email"><MailedLine mailed={p.mailed} who={PEOPLE[p.crew].short} onSend={() => import('./posend').then((m) => m.deliverIPO(p.id)).then(() => true)} /></WinLine>}
+        {p.status !== 'Draft' && (qb.connected || p.qb) && <WinLine k="qb" label="QuickBooks"><IPOQb p={p} /></WinLine>}
       </>}
     />
   )
@@ -631,6 +635,26 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
  * (red past the line). Then the change orders, the rest of the estimate (not his work) and the total. While it's a
  * draft (or being changed) the work, quantity, rate and lump sums are typed right in the line. On a phone each line
  * stacks: the work, then the numbers, then what we sell it for and the share. */
+/** its copy in QuickBooks: there, with its number — or not yet, why, and what to do about it */
+function IPOQb({ p }: { p: IPO }) {
+  const s = useStore()
+  const [busy, setBusy] = React.useState(false)
+  const again = () => { setBusy(true); void pushIPO(p.id, { say: true }).finally(() => setBusy(false)) }
+  if (p.qb?.id && !p.qb.error) return <a href={`https://app.qbo.intuit.com/app/purchaseorder?txnId=${encodeURIComponent(p.qb.id)}`} target="_blank" rel="noopener noreferrer" className="text-[0.9375rem] text-ink underline-offset-2 hover:underline" data-ipo-qb="in">{p.qb.closed ? 'Closed' : p.qb.doc || 'It’s there'}</a>
+  if (p.qb?.error === 'novendor') return (
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2" data-ipo-qb="who">
+      {vendorChoices.length
+        ? <span className="min-w-[14rem] flex-1"><SearchSelect label={`Which vendor is ${PEOPLE[p.crew].short}?`} value="" onChange={(v) => { if (!v) return; s.commit((st) => { st.rules.qbVendors = { ...(st.rules.qbVendors || {}), [v]: p.crew } }, undefined, { undo: false }); again() }} options={vendorChoices.map((v) => ({ key: v.id, label: v.name }))} placeholder={`Which vendor is ${PEOPLE[p.crew].short}?`} /></span>
+        : <Button size="sm" disabled={busy} onClick={again}>{busy ? 'Looking' : `Pick ${PEOPLE[p.crew].short} in QuickBooks`}</Button>}
+    </span>
+  )
+  return (
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.9375rem]" data-ipo-qb="out">
+      <span className={p.qb?.error ? 'font-medium text-warn-700' : 'text-muted'}>{busy ? 'Going in' : p.qb?.error ? `Not there yet. ${p.qb.error}` : 'Not there yet'}</span>
+      {!busy && p.status !== 'Rejected' && <Button size="sm" onClick={again} data-ipo-qb-again>{p.qb?.error ? 'Try again' : 'Put it in'}</Button>}
+    </span>
+  )
+}
 const IPO_GRID = 'grid grid-cols-[minmax(0,1fr)_5.25rem_5.25rem_6.25rem_6.75rem_3.75rem_2rem] items-center gap-x-2 max-sm:grid-cols-[1fr_1fr_1fr_2rem]'
 /** (Dec 8) no estimate to set it against: just his lines — the work, how much, his rate, what we pay him */
 const IPO_GRID_PLAIN = 'grid grid-cols-[minmax(0,1fr)_5.25rem_5.25rem_6.25rem_2rem] items-center gap-x-2 max-sm:grid-cols-[1fr_1fr_1fr_2rem]'

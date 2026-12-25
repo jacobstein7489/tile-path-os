@@ -20,6 +20,7 @@ import { qbEstimatesAll, qbEstimatesCached, qbEstimatesKept, qbEstimateMarked, q
 import type { QbEstLine } from '@/lib/quickbooks'
 import { qbLive, qbWords } from './qbsync'
 import { DocHead } from './docpaper'
+import { tell, lostId } from './qbnews'
 import { showPop } from '@/tileos/lib/pop'
 import { useSales, placesOf, standOf, standKey } from './reportsales'
 
@@ -220,6 +221,7 @@ export function QbLostModal({ ids, job, back, level }: { ids: string[]; job: str
       const r = await REAL.qb.markEstimate(id, !back).catch(() => ({ ok: false as const, why: 'offline', detail: undefined }))
       if (!r.ok) { setBusy(false); setBad(qbWords(r)); qbEstimatesChanged(); return }
       qbEstimateMarked(id, r.status)
+      if (!back) s.commit((st) => tell(st, lostId(id), `We lost ${job}`, { by: meOf(st.role), kind: 'pricing' }), undefined, { undo: false })
       /* Reports' win rate too */
       const sa = useSales.getState().sales
       if (sa) useSales.setState({ sales: { ...sa, estimates: sa.estimates.map((x) => (x.id === id ? { ...x, status: r.status } : x)) } })

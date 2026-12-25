@@ -1,7 +1,8 @@
 /* (Dec 25, Jacob: "How do we send it? What's their options once they get it?") an installer's PO goes to him by itself
  * once it's reviewed and sent: on WhatsApp (from the office's number) and by email, each with the link to his own page
  * — the work, his pay, Accept, or no with why. His answer comes back onto the PO here. */
-import { useStore } from '@/tileos/store'
+import { useStore, meOf } from '@/tileos/store'
+import { tell } from './qbnews'
 import { REAL } from '@/tileos/lib/save'
 import { NOW } from '@/tileos/lib/today'
 import { showPop } from '@/tileos/lib/pop'
@@ -37,7 +38,7 @@ export async function deliverIPO(ipoId: string): Promise<void> {
   if (mailLive() && installerEmails(s, p.crew).length) { if (await emailIPO(p.id, { quietOk: true, link: link || undefined })) did.push('email') }
   else if (!installerEmails(s, p.crew).length) bad.push('no email')
   const said = did.length ? `Sent to ${first} by ${did.join(' and ')}${later ? '. On WhatsApp it opens once he replies' : ''}` : `Not sent to ${first}: ${bad.join(', ')}`
-  useStore.setState((st: any) => { const x = st.ipos.find((y: any) => y.id === ipoId); if (x) x.log.push({ date: NOW, who: 'system', text: said }) })
+  useStore.setState((st: any) => { const x = st.ipos.find((y: any) => y.id === ipoId); if (x) { x.log.push({ date: NOW, who: 'system', text: said }); x.missed = did.length ? undefined : bad.join(', ') || 'not sent' } if (x && did.length) tell(st, `ipo-${ipoId}-${x.rev || 1}-sent`, `${first} got his PO · ${job}`, { jobId: p.jobId, by: meOf(st.role) }) })
   showPop(did.length
     ? { title: `${p.id} sent to ${first} by ${did.join(' and ')}`, sub: later ? 'He hasn’t written to the office today, so WhatsApp asks him to reply first. The PO goes the moment he does.' : 'His answer shows here by itself.' }
     : { title: `${p.id} didn’t reach ${first}`, sub: `${bad.join('. ')}. Add his number or email on his page, then send it again.`, tone: 'warn' })

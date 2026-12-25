@@ -81,16 +81,21 @@ export async function autoScopes(o: { say?: boolean; again?: boolean } = {}): Pr
 /* the background: a little after the app opens, then every hour — the admin's app, QuickBooks connected */
 let timer: ReturnType<typeof setInterval> | null = null
 let first: ReturnType<typeof setTimeout> | null = null
+let news: ReturnType<typeof setInterval> | null = null
 export function startAutoScopes() {
   stopAutoScopes()
   if (typeof window === 'undefined' || !qbScopeReady()) return
   const go = () => { if (admin() && document.visibilityState === 'visible') void autoScopes() }
   first = setTimeout(go, Number((globalThis as { __autoScopeMs?: number }).__autoScopeMs) || 20_000)
   timer = setInterval(go, 60 * 60_000)
+  /* (Dec 25) and every ten minutes, what changed in QuickBooks (qbnews) */
+  news = setInterval(() => { if (document.visibilityState === 'visible' && ['owner', 'pm', 'office', 'estimator'].includes(useStore.getState().role)) void qbEstimatesAll(true) }, 10 * 60_000)
 }
 export function stopAutoScopes() {
   if (first) clearTimeout(first)
   if (timer) clearInterval(timer)
+  if (news) clearInterval(news)
+  news = null
   first = null
   timer = null
 }

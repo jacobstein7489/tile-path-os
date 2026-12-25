@@ -1,5 +1,6 @@
 /* The v8 flows: estimates → projects, the installer PO loop, materials from the estimate,
  * tile selection, recurring tasks and the daily crew report. Every step logs itself with a link to its record. */
+import { tell } from './qbnews'
 import { SURFACES, SCOPE_NAME, floorName } from '@/tileos/data/areas'
 import { useStore, addHist, newTask, closeTasks, NOW, meOf, repeatTask, clockNow, toTrash, LOAD_HEALS, type Store } from '@/tileos/store'
 import type { PersonKey, Role, Job } from '@/tileos/data/model'
@@ -441,7 +442,11 @@ export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean
   return id
 }
 /** the real app: his PO goes to him, on WhatsApp and by email, with the link he answers on */
-const deliver = (id: string) => { if (REAL.cloud) void import('./posend').then((m) => m.deliverIPO(id)) }
+const deliver = (id: string) => {
+  if (REAL.cloud) void import('./posend').then((m) => m.deliverIPO(id))
+  /* and its copy into QuickBooks */
+  void import('./qbpo').then((m) => m.pushIPO(id))
+}
 export function sendDraftIPO(ipoId: string) {
   const p0 = S().ipos.find((p) => p.id === ipoId)
   if (!p0) return
@@ -469,6 +474,7 @@ export function deleteIPO(ipoId: string) {
     toTrash(s, { id: ipoId, kind: 'ipo', title: `${ipoId} · ${PEOPLE[p0.crew]?.name || 'the installer'}`, jobId: p0.jobId, by: me(), data: JSON.parse(JSON.stringify(p0)) })
     if (s.jobs[p0.jobId]) addHist(s, p0.jobId, { who: me(), kind: 'schedule', title: `${ipoId} deleted · ${PEOPLE[p0.crew]?.name || 'the installer'}`, detail: 'The installer’s PO was taken off' })
   }, `${ipoId} deleted`, { close: true, sub: `${PEOPLE[p0.crew]?.name || 'The installer'}’s PO${at ? ` at ${at}` : ''}` })
+  if (p0.qb?.id && p0.status !== 'Rejected') void import('./qbpo').then((m) => m.closeIPO(p0))
 }
 /** change the lines of an installer's PO. A draft simply changes; a PO he already has goes to him again as a new
  *  revision, and he accepts it again. */
@@ -505,9 +511,12 @@ export function answerIPO(ipoId: string, ok: boolean, reason?: string, o: { from
     p.log.push(L(p.crew, ok ? 'Accepted' : `Rejected${reason ? ' · ' + reason : ''}`))
     if (ok) { syncInstaller(s, p.jobId, p.crew); s.prep[p.jobId] = { ...(s.prep[p.jobId] || {}), installer: p.crew } }
     closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'ipo:' + ipoId || t.action?.kind === 'ipoaccept:' + ipoId).map((t) => t.id), ok ? 'Accepted' : 'Rejected')
+    tell(s, `ipo-${ipoId}-${p.rev || 1}-${ok ? 'yes' : 'no'}`, `${PEOPLE[p.crew].short} ${ok ? 'accepted his PO' : 'can’t take the job'} · ${s.jobs[p.jobId]?.name}`, { jobId: p.jobId })
     if (!ok) newTask(s, { jobId: p.jobId, title: `${PEOPLE[p.crew].name} turned down ${s.jobs[p.jobId]?.name}. Pick another installer`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'now', due: 'Today', dueTone: 'warn', tone: 'warn', where: reason || p.id, action: { label: 'Open game plan', kind: 'upcoming' } })
     addHist(s, p.jobId, { who: p.crew, kind: 'schedule', title: `${PEOPLE[p.crew].name} ${ok ? 'accepted' : 'turned down'} ${p.id}`, detail: reason, ref: { t: 'ipo', id: p.id } })
   }, o.fromCrew ? (ok ? `You said yes to ${p0.id}` : `You turned down ${p0.id}`) : ok ? `${PEOPLE[p0.crew].name} accepted ${p0.id}` : `${PEOPLE[p0.crew].name} turned it down`, o.fromCrew ? { close: true, sub: ok ? 'The office books your days once it’s ready. They show here.' : 'The office knows.' } : ok ? { close: true, sub: 'Next: put him on the calendar from the Schedule.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: p0.crew, label: 'Accepted', state: 'done' }, { label: 'On the calendar', state: 'now' }] } : { close: true, sub: 'Pick another installer. It’s on your Today.' })
+  /* turned down: closed in QuickBooks too */
+  if (!ok) void import('./qbpo').then((m) => m.pushIPO(ipoId))
 }
 
 /* ================= materials, priced from our items ================= */

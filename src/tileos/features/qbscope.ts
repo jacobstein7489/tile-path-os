@@ -29,7 +29,10 @@ export async function qbEstimatesAll(force = false): Promise<{ ok: true; list: Q
       if (r.why === 'notconnected') { cache = null; void delLocal(EST_KEY).catch(() => undefined) }
       return r
     }
+    /* (Dec 25) what changed there since it was read last: told to everyone */
+    const before = (await qbEstimatesKept()) || []
     cache = { at: Date.now(), list: r.estimates }
+    if (before.length) void import('./qbnews').then((m) => m.qbNews(before, r.estimates)).catch(() => undefined)
     void putLocal(EST_KEY, r.estimates).catch(() => { /* not kept: read again next time */ })
     return { ok: true, list: r.estimates }
   } catch {
@@ -54,7 +57,7 @@ export async function qbEstimatesKept(): Promise<QbEst[] | null> {
 }
 /** an estimate's status, as QuickBooks just took it: on the list at once */
 export function qbEstimateMarked(id: string, status: string) {
-  if (cache) cache = { ...cache, list: cache.list.map((e) => (e.id === id ? { ...e, status } : e)) }
+  if (cache) { cache = { ...cache, list: cache.list.map((e) => (e.id === id ? { ...e, status } : e)) }; void putLocal(EST_KEY, cache.list).catch(() => undefined) }
 }
 /** (Dec 25) an estimate just went into QuickBooks: the list is read again (Estimates shows QuickBooks' copy) */
 export const QB_EST_CHANGED = 'tileos:qb-estimates'

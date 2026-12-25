@@ -12,11 +12,12 @@ import { Button, Field, TextInput } from '@/tileos/components/ui/core'
 import { AddressInput } from '@/tileos/components/ui/address'
 import { cn } from '@/tileos/lib/utils'
 import { showPop } from '@/tileos/lib/pop'
-import { qbEstimatesCached, qbEstimateMarked, qbEstimatesChanged, estStanding, type QbEst } from './qbscope'
-import { qbJobOf, qbDay, qbWhat } from './qbestlist'
-import { useSales } from './reportsales'
+import { qbEstimatesKept, qbEstimatesCached, qbEstimateMarked, qbEstimatesChanged, estStanding, type QbEst } from './qbscope'
+import { qbJobOf, qbDay, qbWhat, qbName } from './qbestlist'
+import { useSales, placesOf } from './reportsales'
 import { qbWords } from './qbsync'
 import { scopeFor } from './qbauto'
+import { tell, gotId } from './qbnews'
 
 const BEFORE = ['request', 'estimating', 'proposal', 'followup', 'lost']
 const same = (a?: string, b?: string) => !!a && !!b && a.toLowerCase().replace(/[^a-z0-9]+/g, '') === b.toLowerCase().replace(/[^a-z0-9]+/g, '')
@@ -61,8 +62,19 @@ export function projectFromQb(ests: QbEst[], o: { name: string; address: string;
     /* its estimates, by number: found again even under a builder's name with no address on them */
     j.qb = { ...(j.qb || {}), ids: Array.from(new Set([...(j.qb?.ids || []), ...ests.map((e) => e.id)])) }
     addHist(s, id, { who: me, kind: 'pricing', title: `We got it · ${fmtMoney(total)}`, detail: nos ? `Estimate ${nos}, accepted in QuickBooks` : 'Accepted in QuickBooks' })
+    /* everyone knows, once; the to-do to start it is done */
+    ests.forEach((e, i) => { if (!i) tell(s, gotId(e.id), `We got ${j!.name}`, { jobId: id, by: me }); else if (!s.notices.some((n) => n.id === gotId(e.id))) s.notices.push({ id: gotId(e.id), jobId: id, text: `We got ${j!.name}`, by: me, for: [], when: 'Just now', kind: 'money', unread: false }) })
+    s.tasks.forEach((t) => { if (t.state !== 'done' && ests.some((e) => t.action?.kind === `qbwon:${e.id}`)) { t.state = 'done'; t.doneAt = 'Just now'; t.log.push({ date: NOW, who: me, text: 'We got it' }) } })
   }, undefined, { undo: false })
   return id
+}
+/** its to-do ("Start 88 Cedar Lane"): the same window */
+export async function openWon(estId: string) {
+  const e = ((await qbEstimatesKept()) || []).find((x) => x.id === estId)
+  if (!e) { showPop({ title: 'QuickBooks doesn’t have this estimate anymore', tone: 'warn' }); return }
+  const sales = useSales.getState().sales
+  const nm = sales ? { name: placesOf(sales).job(e.customerId, e.customer), of: placesOf(sales).builder(e.customerId, e.customer) } : qbName(e)
+  useStore.getState().open({ t: 'qbwon', ids: [estId], job: nm.name, client: nm.of })
 }
 
 export function QbWonModal({ ids, job, client, level }: { ids: string[]; job: string; client?: string; level: number }) {

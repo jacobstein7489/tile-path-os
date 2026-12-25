@@ -39,6 +39,8 @@ export function runTaskAction(t: Task) {
   const s = S()
   const kind = t.action?.kind || ''
   if (kind.startsWith('money:')) return s.open({ t: 'money', id: kind.slice(6) })
+  /* (Dec 25) accepted in QuickBooks, not a project yet */
+  if (kind.startsWith('qbwon:')) { const id = kind.slice(6); void import('./qbwon').then((m) => m.openWon(id)); return }
   if (kind.startsWith('po:')) return s.open({ t: 'po', id: kind.slice(3) })
   if (kind === 'crew-confirm') return confirmCrew(t.id)
   if (kind.startsWith('co:')) return s.open({ t: 'coapprove', id: kind.slice(3) })
@@ -2061,6 +2063,7 @@ export function acceptIPOChange(ipoId: string, co: string, taskId?: string) {
     if (taskId) closeTasks(s, [taskId], 'Accepted')
     addHist(s, ipo.jobId, { who: ipo.crew, kind: 'change', title: `${PEOPLE[ipo.crew].name} accepted the PO change · ${co}`, detail: `${ch.text} · ${ch.qty}` })
   }, `${co} accepted. The installer PO is up to date`)
+  void import('./qbpo').then((m) => m.pushIPO(ipoId))
   S().close()
 }
 
