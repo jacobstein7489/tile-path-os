@@ -226,7 +226,7 @@ function ProjectFacts({ job, pricing, onMoney }: { job: Job; pricing?: boolean; 
       {est && (
         <div className="min-w-0">
           <dt className={FACT_NAME}>Estimate</dt>
-          <dd className="m-0 flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <dd className="m-0 flex min-w-0 flex-wrap items-center gap-x-2">
             <button type="button" onClick={() => s.open({ t: 'qbest', id: est.id, ids: mine.map((x) => x.id) })} className={cn(FACT_VAL, FACT_TAP)} title="Open the estimate" data-project-estimate={est.id}><QbMark cat={qbCat(est)} />{est.doc ? `#${est.doc}` : qbWord(est)} · <span className="tnum">{fmtMoney(est.total)}</span></button>
             {mine.length > 1 && (onMoney ? <button type="button" onClick={onMoney} className="mt-0.5 text-[0.875rem] leading-6 text-muted transition-colors hover:text-brand-700 max-sm:mt-0" data-project-estimates-more>and {mine.length - 1} more</button> : <span className="mt-0.5 text-[0.875rem] leading-6 text-muted max-sm:mt-0">and {mine.length - 1} more</span>)}
           </dd>

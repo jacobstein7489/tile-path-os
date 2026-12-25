@@ -141,10 +141,10 @@ type QLine = {
   ours?: Estimate
 }
 type QView = 'all' | EstCat
-/** Job (the builder it's under, when QuickBooks files it under one) · No. · Date · Status · Amount — QuickBooks'
- *  customers are the jobs themselves, so no column of its own for a builder that's mostly not there */
-const QL_GRID = 'md:grid md:grid-cols-[minmax(0,1fr)_7rem_7rem_10.5rem_7.5rem] md:items-center md:gap-x-5'
-const QL_SORT: SortCol[] = [{ k: 'name', label: 'Job' }, { k: 'no', label: 'No.' }, { k: 'day', label: 'Date', kind: 'date' }, { k: 'status', label: 'Status' }, { k: 'amount', label: 'Amount', kind: 'num' }]
+/** Job · Customer (the builder it's under) · No. · Date · Status · Amount — (Dec 25, 14:11, Jacob: "everything needs to
+ *  be straight. There's no in and out") each in its own straight column; a screen under 1280 wide, without the customer (the job keeps one line) */
+const QL_GRID = 'md:grid md:grid-cols-[minmax(0,1fr)_7rem_7rem_10.5rem_7.5rem] md:items-center md:gap-x-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_7rem_7rem_10.5rem_7.5rem]'
+const QL_SORT: SortCol[] = [{ k: 'name', label: 'Job' }, { k: 'of', label: 'Customer' }, { k: 'no', label: 'No.' }, { k: 'day', label: 'Date', kind: 'date' }, { k: 'status', label: 'Status' }, { k: 'amount', label: 'Amount', kind: 'num' }]
 const PRICING_C: EstCat[] = ['request', 'estimating', 'revision']
 
 function QbEstimatesPage({ qb }: { qb: QbList }) {
@@ -264,6 +264,7 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
         {shown.length > 0 && (
           <div className={cn(HEAD_ROW, 'px-5', QL_GRID, STICKY_HEAD, 'max-md:hidden')} data-list-head>
             <span><SortHead k="name" sort={sorter.sort} onSort={sorter.toggle}>Job</SortHead></span>
+            <span className="max-xl:hidden"><SortHead k="of" sort={sorter.sort} onSort={sorter.toggle}>Customer</SortHead></span>
             <span><SortHead k="no" sort={sorter.sort} onSort={sorter.toggle} kind="num">No.</SortHead></span>
             <span><SortHead k="day" sort={sorter.sort} onSort={sorter.toggle} kind="date">Date</SortHead></span>
             <span><SortHead k="status" sort={sorter.sort} onSort={sorter.toggle}>Status</SortHead></span>
@@ -289,7 +290,8 @@ function QLineRow({ l, me, onOpen }: { l: QLine; me: PersonKey; onOpen: () => vo
   const status = <span className={cn('min-w-0 whitespace-nowrap', l.bad ? 'font-medium text-bad-600' : 'text-ink-2')} data-ql-status>{l.status}</span>
   return (
     <button type="button" onClick={onOpen} className={cn(ROW_H, 'block w-full cursor-pointer border-t border-line-2 px-5 py-2 text-left transition-colors row-hover first:border-t-0 focus-visible:outline-none max-md:px-4 max-md:py-3', QL_GRID)} data-ql={l.key} data-ql-cat={l.cat} data-ql-from={l.bid ? 'qb' : 'tileos'} title={l.who?.length ? `${CAT[l.cat].label} · ${namesOf(l.who, me)}` : undefined}>
-      <span className="flex min-w-0 items-center gap-2.5 max-md:hidden">{mark}<span className="min-w-0 break-words leading-5"><span className="text-[0.9375rem] font-medium text-ink" data-ql-name>{l.name}</span>{l.of && <span className="text-[0.875rem] text-muted" data-ql-of> · {l.of}</span>}</span></span>
+      <span className="flex min-w-0 items-center gap-2.5 max-md:hidden">{mark}<span className="min-w-0 break-words text-[0.9375rem] font-medium leading-5 text-ink" data-ql-name>{l.name}</span></span>
+      <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2 max-xl:hidden" data-ql-of>{l.of}</span>
       <span className="text-[0.875rem] tnum text-muted max-md:hidden" data-ql-no>{l.no}</span>
       <span className={cn('whitespace-nowrap text-[0.875rem] max-md:hidden', l.late ? 'font-medium text-warn-700' : 'text-muted')} data-ql-day>{l.dayText}</span>
       <span className="flex min-w-0 items-center gap-2 text-[0.875rem] max-md:hidden">{who}{status}</span>
