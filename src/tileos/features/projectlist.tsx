@@ -123,7 +123,9 @@ export function ProjectsPage() {
   /* (Dec 24, Jacob: "it pops up like a side thing, and then you have to press open project. Is this how we want it?")
      a computer with room for it: the project at a glance beside the list — its to-dos worked right there. A phone (or a
      computer too narrow for it): straight into the project, one tap */
-  const tap = (id: string) => { if (window.matchMedia('(min-width: 80rem)').matches) { touchedList(); setPicked(id) } else s.go({ page: 'job', id }) }
+  /* (Dec 24, 22:05, Jacob: "you open project… should it open up regularly, or should you have to press an open project?")
+     one tap: the project. Its back arrow comes back here, to this one */
+  const tap = (id: string) => { setPicked(id); Object.assign(LIST_WAS, { picked: id }); s.go({ page: 'job', id }) }
   const n = (k: ProjType) => won.filter((j) => typeOf(j) === k).length
   const pick = (k: View) => () => setView(view === k ? 'active' : k)
   const clients = Array.from(new Set(won.map((j) => j.clientId))).map((id) => ({ key: id, label: CUSTOMERS[id]?.name || won.find((j) => j.clientId === id)!.client }))
@@ -159,7 +161,6 @@ export function ProjectsPage() {
       /* on a phone the search on top finds a project — the filters and Sort fit on one line */
       find={{ value: q, onChange: setQ, placeholder: 'Search projects' }}
       sort={<SortMenu sort={sorter.sort} set={sorter.set} cols={PROJECT_SORT} />}
-      aside={<GlanceSide id={side} />}
     >
       {/* (Dec 23, Jacob: "the least words, the better") no column names: each line says it by itself — its picture, a bar,
           a red count, its day */}

@@ -104,7 +104,7 @@ const ADD: (Pick & { c: TileColor; g: Group })[] = [
   { k: 'task', l: 'To-do', h: 'Something someone has to do', i: ListTodo, c: 'blue', g: 'office', m: (j) => ({ t: 'newtask', jobId: j }) },
   { k: 'note', l: 'Note', h: 'A call, a decision. Anything to remember', i: StickyNote, c: 'amber', g: 'office', job: true, m: (j) => ({ t: 'note', jobId: j! }) },
   { k: 'meeting', l: 'Meeting', h: 'A meeting or a walkthrough. A day, a time, who’s in it', i: CalendarPlus, c: 'indigo', g: 'office', m: (j) => ({ t: 'record', type: 'meeting', jobId: j }) },
-  { k: 'po', l: 'Purchase order', h: 'Materials from a supplier', i: FileText, c: 'cyan', g: 'office', m: (j) => ({ t: 'newpo', jobId: j }) },
+  { k: 'po', l: 'Order materials', h: 'A PO to the supplier, emailed from Tile OS', i: FileText, c: 'cyan', g: 'office', m: (j) => ({ t: 'newpo', jobId: j }) },
   { k: 'change', l: 'Change order', h: 'The client wants something different. Height, tile, layout, extra work', i: ArrowLeftRight, c: 'violet', g: 'office', m: (j) => ({ t: 'record', type: 'change', jobId: j }) },
   { k: 'decision', l: 'Decision made', h: 'The designer, GC or client answered', i: Gavel, c: 'slate', g: 'office', m: (j) => ({ t: 'record', type: 'decision', jobId: j }) },
   { k: 'call', l: 'Call or follow-up', h: 'Spoke with someone, or no answer', i: Phone, c: 'green', g: 'office', m: (j) => ({ t: 'record', type: 'call', jobId: j }) },
@@ -209,6 +209,8 @@ export function NewPickerModal({ level, jobId: given }: { level: number; jobId?:
   const [all, setAll] = React.useState(false)
   const every = [...groups.flatMap((x) => x.list), ...starts]
   const pick = (x: Pick) => { noteUse(role, x.k); go(x) }
+  /* the ones added most, in this order, where this login may add them */
+  const quick = ['task', 'po', 'moretile', 'problem'].map((k) => ADD.find((x) => x.k === k)).filter((x): x is (typeof ADD)[number] => !!x && ok(x))
   return (
     <Modal
       level={level}
@@ -244,9 +246,22 @@ export function NewPickerModal({ level, jobId: given }: { level: number; jobId?:
               touch-ups) and asks only what that needs. Picking it yourself is one quiet line under it */}
           <SayItBar jobId={jobId || undefined} big />
           <p className="mt-3 px-1 text-[0.875rem] leading-snug text-muted" data-new-says>It works out what it is: a to-do, a problem, something to bring, a meeting or touch-ups. Then it asks only what that needs.</p>
+          {/* (Dec 24, 22:05, Jacob: "ordering material… you have to go to tile and materials… that makes no sense") what's
+              added most, one tap each — an order of materials or tile right here; everything else under them */}
+          {quick.length > 0 && (
+            <div className="mt-3 overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]" data-new-quick>
+              {quick.map((x) => (
+                <button key={x.k} type="button" onClick={() => pick(x)} className="flex min-h-12 w-full items-center gap-3 border-t border-line-2 px-4 text-left text-[0.9375rem] font-medium text-ink transition first:border-t-0 hover:bg-wash/60" data-new-quick-pick={x.k}>
+                  <x.i className="h-[1.125rem] w-[1.125rem] shrink-0 text-ink-2" strokeWidth={2} />
+                  <span className="min-w-0 flex-1">{x.l}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+                </button>
+              ))}
+            </div>
+          )}
           {every.length > 0 && (
-            <button type="button" onClick={() => setAll(true)} className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-xl px-1 text-left text-[0.9375rem] font-medium text-ink-2 transition hover:text-ink" data-new-more>
-              <span className="flex-1">Pick it yourself</span><ChevronRight className="h-4 w-4 text-faint" />
+            <button type="button" onClick={() => setAll(true)} className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-xl px-4 text-left text-[0.9375rem] font-medium text-ink-2 transition hover:text-ink" data-new-more>
+              <span className="flex-1">Everything else</span><ChevronRight className="h-4 w-4 text-faint" />
             </button>
           )}
         </>

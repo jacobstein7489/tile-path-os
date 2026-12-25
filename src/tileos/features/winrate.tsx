@@ -6,6 +6,7 @@ import * as React from 'react'
 import { useStore } from '@/tileos/store'
 import { SegmentTabs } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
+import { Page } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { REAL } from '@/tileos/lib/save'
 import { TODAY, daysBetween } from '@/tileos/lib/today'
@@ -22,7 +23,20 @@ export function useWinRate(): number | null {
   return React.useMemo(() => (sales ? pipeReport(bidsOf(s, sales)).rate : null), [sales, s.estimates, s.jobs]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/** (Dec 24) the win rate in Reports: the same as its window, on the page */
+export function WinRatePage() {
+  return <Page title="Win rate" sub="The last 12 months, from QuickBooks" bare><WinRateBody /></Page>
+}
 export function WinRateModal({ level }: { level: number }) {
+  const s = useStore()
+  const { sales } = useSales()
+  return (
+    <Modal level={level} size="lg" onClose={s.close} title="Win rate" sub={sales ? `The last 12 months, from QuickBooks · read ${clock(sales.at)}` : 'The last 12 months, from QuickBooks'}>
+      <WinRateBody />
+    </Modal>
+  )
+}
+function WinRateBody() {
   const s = useStore()
   const { sales, reading, why } = useSales()
   const live = !!REAL.qb?.sales
@@ -39,7 +53,6 @@ export function WinRateModal({ level }: { level: number }) {
     </div>
   )
   return (
-    <Modal level={level} size="lg" onClose={s.close} title="Win rate" sub={sales ? `The last 12 months, from QuickBooks · read ${clock(sales.at)}` : 'The last 12 months, from QuickBooks'}>
       <div className="flex flex-col gap-4" data-win-window>
         {!sales && <div className="rounded-xl bg-wash px-4 py-3 text-[0.9375rem] text-ink-2">{reading ? 'Reading QuickBooks…' : WHY[why || 'notconnected'] || 'QuickBooks isn’t read yet.'}</div>}
         <div className="grid grid-cols-4 gap-2.5 max-md:grid-cols-2">
@@ -81,6 +94,5 @@ export function WinRateModal({ level }: { level: number }) {
           )}
         </div>
       </div>
-    </Modal>
   )
 }

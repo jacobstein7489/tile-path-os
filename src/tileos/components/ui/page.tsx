@@ -33,6 +33,8 @@ const PHONE_BAR = 'max-md:min-h-0 max-md:items-start max-md:border-b-0 max-md:bg
 /** (Dec 8) a list page is at most this wide — a big monitor gets even margins on both sides, so the columns aren't
  *  stretched edge to edge with big gaps between them (Today, in two, uses the whole width) */
 export const PAGE_MAX = 'max-w-[82rem]'
+/** (Dec 24) a page shown inside Reports: the name on top is Reports, and the reports' tabs go under it */
+export const ReportsTabs = React.createContext<React.ReactNode>(null)
 export const TOPBAR_MAX = 'max-w-none'
 
 /** (Dec 7) a page in two, on a computer: its list on the left (its boxes on top of it, its toolbar, the list scrolling
@@ -191,6 +193,9 @@ export function Page({
   const topRef = React.useRef<HTMLDivElement>(null)
   const [head, setHead] = React.useState(0)
   const [bar, setBar] = React.useState(0)
+  /* (Dec 24) inside Reports: one name for all of them, and their tabs under it */
+  const reportTabs = React.useContext(ReportsTabs)
+  const inReports = reportTabs !== null
   /* (Dec 7) a phone: the bubbles on top scroll away with the list (like any iPhone app) — only the bar on top stays,
      and a list's group names pin right under it, so the screen is the list. (Dec 9) Unless the page pins its top
      (Today): then it stays, and what pins in the list pins under it */
@@ -239,11 +244,12 @@ export function Page({
               (when there is one: Today's "1 overdue" opens what's late) and the page's button */}
           <header className={cn('flex min-h-[3.75rem] items-start justify-between gap-6 pb-4 pt-6 max-lg:min-h-0 max-lg:pt-4 max-md:flex-col max-md:items-start max-md:gap-2.5 max-sm:pb-3 max-sm:pt-3', !actions && !sub && !phoneTitle && 'max-sm:hidden', PAGE_PX)}>
             <div className={cn('min-w-0', !sub && !phoneTitle && 'max-sm:hidden')}>
-              <h1 className={cn('font-display text-[2rem] font-bold leading-10 tracking-[-0.025em] text-ink', phoneTitle ? 'max-sm:text-[1.5rem] max-sm:leading-8' : 'max-sm:hidden')} data-page-title>{title}</h1>
+              <h1 className={cn('font-display text-[2rem] font-bold leading-10 tracking-[-0.025em] text-ink', phoneTitle ? 'max-sm:text-[1.5rem] max-sm:leading-8' : 'max-sm:hidden')} data-page-title>{inReports ? 'Reports' : title}</h1>
               {sub && <div className="mt-1 max-w-[51.25rem] text-[0.84375rem] leading-snug text-muted max-sm:mt-0">{sub}</div>}
             </div>
             {actions && <div className="flex shrink-0 flex-wrap items-center gap-2.5 max-md:w-full">{actions}</div>}
           </header>
+          {inReports && reportTabs && <div className={cn('-mt-1 pb-3', PAGE_PX)} data-reports-tabs>{reportTabs}</div>}
           {top && <div ref={topRef} className={cn('pb-3.5 max-md:pb-2.5 max-md:pt-2', pinTop && 'max-md:sticky max-md:top-[var(--app-top,0px)] max-md:z-[14] max-md:bg-canvas/90 max-md:pb-2.5 max-md:pt-2.5 max-md:shadow-[0_1px_0_var(--color-line)] max-md:backdrop-blur-xl max-md:backdrop-saturate-150', PAGE_PX)} data-page-top {...(pinTop ? { 'data-page-top-pinned': '' } : {})}>{top}</div>}
         </div>
         <div className={cn('flex flex-col gap-3.5', PAGE_PX)}>

@@ -185,10 +185,11 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
   const setsWhere = ['owner', 'pm', 'office'].includes(role)
   const more = (canEdit || ['owner', 'pm'].includes(role)) ? (
     <Menu align="end" width={280} trigger={<Button size="sm" aria-label="More for this project" icon={<MoreHorizontal />} className="max-sm:h-9 max-sm:w-9 max-sm:rounded-full max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:shadow-none md:h-9 md:w-9 md:rounded-full md:px-0" />}>
-      {setsWhere && <MenuItem icon={<ListChecks className="h-4 w-4" />} onSelect={() => s.open({ t: 'catchup', id: job.id })}>Update where it’s up to</MenuItem>}
+      {/* (Dec 24, 22:05, Jacob: "change the project details, update where it's up to… why can't we have edit?") one Edit:
+          its details, and where it's up to, in one window */}
+      {(canEdit || setsWhere) && <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={() => s.open({ t: 'editproject', id: job.id })} data-project-edit>Edit project</MenuItem>}
       {/* (Dec 22, Jacob: "how do I add it to my list to go visit?") a stop on today's route */}
       {['owner', 'pm', 'site'].includes(role) && <MenuItem icon={<MapPinned className="h-4 w-4" />} onSelect={() => addToRounds(me, job.id)} data-project-visit-today>Visit today</MenuItem>}
-      {canEdit && <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={() => s.open({ t: 'editproject', id: job.id })}>Change the project’s details</MenuItem>}
       {/* (Dec 24, Jacob: "I want to duplicate the project") the same client, designer, tile store and scope of work */}
       {canEdit && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => s.open({ t: 'dupproject', id: job.id })} data-project-duplicate>Duplicate this project</MenuItem>}
       {/* the same project twice (an estimate brought in, and the project): one of them, joined into the other */}

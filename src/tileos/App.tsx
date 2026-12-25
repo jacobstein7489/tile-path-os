@@ -98,7 +98,8 @@ import { watchKeyboard } from '@/tileos/lib/viewport'
 import { noAutofill } from '@/tileos/lib/noautofill'
 import { OfflineBar, PullToRefresh, QuietTyping } from '@/tileos/components/shell/device-ui'
 import { CommissionsPage, CommissionModal, ClientSalesModal, SalesPeopleModal, CommissionRateModal } from '@/tileos/features/commissions'
-import { ProfitPage, JobProfitModal, BuilderReportModal } from '@/tileos/features/profit'
+import { JobProfitModal, BuilderReportModal } from '@/tileos/features/profit'
+import { ReportsPage } from '@/tileos/features/reports'
 import { LeadsPage } from '@/tileos/features/leads'
 import { LeadModal, LeadNewModal, LeadImportModal, LeadGoalModal, LeadPickModal } from '@/tileos/features/leadlist'
 import { GlanceModal } from '@/tileos/features/projglance'
@@ -382,7 +383,7 @@ export default function App() {
   const ownPages = useStore((s) => (REAL.me ? s.team.find((x) => x.key === REAL.me)?.pages : undefined))
   const navList = ownPages?.length ? ownPages : roleDef(role).nav
   /* Commissions come with Billing — whoever sees the invoices sees what they earn the salespeople */
-  const allowed: string[] = role === 'crew' ? ['crew'] : [...navList, ...(navList.includes('money') ? ['commissions', 'reports', 'profit', 'leads'] : []), 'tasks', 'inbox', 'flow', 'job', ...(role === 'owner' ? ['settings'] : []), ...(report ? ['team'] : []), ...(role === 'owner' || role === 'pm' ? ['setup'] : []), ...(['clients', 'designers', 'subs', 'suppliers'].some((k) => navList.includes(k)) ? ['directory'] : []), ...(navList.includes('upcoming') ? ['schedule'] : [])]
+  const allowed: string[] = role === 'crew' ? ['crew'] : [...navList, ...(navList.includes('money') ? ['commissions', 'reports', 'profit', 'leads'] : []), 'tasks', 'inbox', 'flow', 'job', ...(role === 'owner' ? ['settings'] : []), ...(report ? ['team', 'profit'] : []), ...(role === 'owner' || role === 'pm' ? ['setup'] : []), ...(['clients', 'designers', 'subs', 'suppliers'].some((k) => navList.includes(k)) ? ['directory'] : []), ...(navList.includes('upcoming') ? ['schedule'] : [])]
   const page: Page = allowed.includes(route.page) ? route.page : homeOf(role).page
 
   let body: React.ReactNode = null
@@ -396,10 +397,10 @@ export default function App() {
     case 'pos': body = <POsPage />; break
     case 'tile': body = <TileWaitPage />; break
     case 'pay': body = <PayPage />; break
-    case 'commissions': body = <CommissionsPage />; break
-    /* (Dec 15) Reports is Profit now (an old link still comes here); the map is Leads */
+    /* (Dec 24) Reports: Profit, the team report, Commissions and the win rate, as its tabs (old links come here too) */
+    case 'commissions':
     case 'reports':
-    case 'profit': body = <ProfitPage />; break
+    case 'profit': body = <ReportsPage todayOf={theirToday} after={<NobodyLine />} />; break
     case 'leads': body = <LeadsPage />; break
     case 'projects': body = <ProjectsPage />; break
     case 'directory':
@@ -413,7 +414,7 @@ export default function App() {
     case 'flow': body = <FlowPage />; break
     case 'settings': body = <SettingsPage />; break
     case 'job': body = <JobPage />; break
-    case 'team': body = <TeamReportPage todayOf={theirToday} after={<NobodyLine />} />; break
+    case 'team': body = <ReportsPage todayOf={theirToday} after={<NobodyLine />} />; break
   }
 
   return (

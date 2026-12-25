@@ -67,8 +67,9 @@ export const NAV: Record<string, { label: string; icon: React.ElementType; /** (
   /* (Dec 15, Jacob: "the modules were splitting things up not properly") Leads (the map) with Estimates and
      Commissions, under Sales; Profit (what each project made, billed and paid, who owes us) under Money */
   leads: { label: 'Leads', icon: MapPinned },
-  profit: { label: 'Profit', icon: ChartColumn },
-  reports: { label: 'Profit', icon: ChartColumn },
+  /* (Dec 24, Jacob: "why profit? call it reports… team reports should go in there") one page, its reports in it */
+  profit: { label: 'Reports', icon: ChartColumn },
+  reports: { label: 'Reports', icon: ChartColumn },
   items: { label: 'Items', icon: Boxes },
   directory: { label: 'Clients', icon: ContactRound },
   clients: { label: 'Clients', icon: Building },
@@ -86,19 +87,22 @@ export function navKeys(nav: string[]) {
      Profit) */
   const money = nav.includes('money')
   const est = nav.includes('estimates')
+  /* (Dec 24) Commissions and the team report are reports now: in Reports, not menu entries of their own */
   return nav.filter((k) => k !== 'directory').flatMap((k) => (k === 'today' ? ['today', 'inbox']
-    : k === 'estimates' ? (money ? ['estimates', 'leads', 'commissions'] : ['estimates'])
-    : k === 'money' ? (est ? ['money', 'profit'] : ['money', 'profit', 'commissions'])
+    : k === 'estimates' ? (money ? ['estimates', 'leads'] : ['estimates'])
+    : k === 'money' ? ['money', 'profit']
     : [k]))
 }
 /* the menu, short: the day on top, then the work, the money, the people — a thin line between them, no names over
    them (the words say it). The four lists of people outside the company are one entry, Contacts */
+/* (Dec 24, Jacob: "the sidebar, all in the order, what should be first, what should be next") by how often it's used:
+   the day, the work, the sales, the money — then the reports, the items and the people we work with */
 const GROUPS: { label: string; keys: string[] }[] = [
   { label: '', keys: ['today', 'inbox'] },
-  { label: 'Sales', keys: ['estimates', 'leads', 'commissions'] },
-  { label: 'Work', keys: ['projects', 'upcoming', 'tile', 'setup'] },
-  { label: 'Money', keys: ['pos', 'pay', 'money', 'profit', 'items'] },
-  { label: 'People', keys: ['team', 'contacts'] },
+  { label: 'Work', keys: ['projects', 'setup', 'upcoming', 'tile'] },
+  { label: 'Sales', keys: ['estimates', 'leads'] },
+  { label: 'Money', keys: ['pos', 'money', 'pay'] },
+  { label: 'More', keys: ['profit', 'items', 'contacts'] },
 ]
 /** the four lists behind Contacts, in their order */
 export const CONTACT_PAGES = ['clients', 'designers', 'subs', 'suppliers']
@@ -116,7 +120,8 @@ function useNav(): string[] {
   const own = useStore((s) => (REAL.me ? s.team.find((m) => m.key === REAL.me)?.pages : undefined))
   const nav0 = own?.length ? own : roleDef(role).nav
   const nav = setup ? ['setup', ...nav0] : nav0
-  return report ? [...nav, 'team'] : nav
+  /* (Dec 24) the team report is in Reports: whoever has it and not Billing still gets Reports for it */
+  return report && !nav.includes('money') ? [...nav, 'profit'] : nav
 }
 export const activeNav = (page: string) => (page === 'job' ? 'projects' : page === 'tasks' ? 'today' : page === 'directory' || CONTACT_PAGES.includes(page) ? 'contacts' : page === 'schedule' ? 'upcoming' : page)
 

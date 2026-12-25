@@ -28,6 +28,7 @@ import { openStep, todoOf } from '../stepwin'
 import { installerOf } from '../upcoming'
 import { matBy } from '../flows'
 import { materialStatus } from '../takeoff'
+import { projectStatus } from '../statuses'
 import { poRatio } from '../poratio'
 import { CAT, catOf } from '../estimates'
 import { billingOf } from './money-tab'
@@ -548,6 +549,8 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
   const s = useStore()
   const j = s.jobs[id]
   const [name, setName] = React.useState(j?.name || '')
+  /* where it's up to, in the same words as the project's line */
+  const whereWords = j ? projectStatus(s, j).label : ''
   const [address, setAddress] = React.useState(j ? placeText(j) : '')
   /* (Dec 15) where it is: picked from Google's (or Google's match used) */
   const [spot, setSpot] = React.useState<Pin | null>(j && hasSpot(j) ? j.pin! : null)
@@ -607,11 +610,18 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
       level={level}
       size="md"
       onClose={s.close}
-      title="Project details"
+      title="Edit project"
       sub={j.name}
       footer={<><div className="ml-auto" aria-hidden /><Button variant="primary" icon={<Check />} disabled={!ok} onClick={save}>Save</Button></>}
     >
       <div className="flex flex-col gap-4">
+        {/* (Dec 24) where it's up to: here too — one window for the project, one tap to change it */}
+        {['owner', 'pm', 'office'].includes(s.role) && !['request', 'estimating', 'proposal', 'followup'].includes(j.stage) && (
+          <button type="button" onClick={() => s.open({ t: 'catchup', id: j.id })} className="flex min-h-12 w-full items-center gap-3 rounded-[0.875rem] bg-wash px-4 text-left transition hover:bg-wash-2" data-edit-where>
+            <span className="min-w-0 flex-1 leading-snug"><span className="block text-[0.8125rem] text-muted">Where it’s up to</span><span className="block text-[0.9375rem] font-medium text-ink">{whereWords}</span></span>
+            <span className="shrink-0 text-[0.875rem] font-semibold text-brand-700">Update</span>
+          </button>
+        )}
         <Field label="Project name"><TextInput data-autofocus value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Address"><AddressInput value={address} onChange={setAddress} spot={spot} onSpot={setSpot} confirm placeholder="Street, city · or a Google Maps link" data-project-address /></Field>
         <Field label="Client">
