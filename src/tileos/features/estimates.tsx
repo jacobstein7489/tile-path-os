@@ -618,18 +618,27 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
     return { key: p.key, label: p.label, state: cs, sub, center: String(i + 1), who: whoOf(p.key, s0 === 'done') }
   })
 
+  /* (Dec 25, 14:30, Jacob: "I don't like the way it looks. The whole top… can we make something nicer here?") the top
+     the same way everywhere — a project's, QuickBooks' estimate: its name, then its facts, each with its name over it:
+     Customer · Address · Status · With · Due · Amount. No bar across: where it is, one tap on Status opens its steps (who
+     did each, and when). Its number is in ··· */
+  const statusWord = st === 'request' ? CAT.request.label : inside ? `${st === 'revision' ? 'Revision · ' : ''}${stepLabel(s, b)}` : CAT[catOf(e)].label
+  const canPick = inside && !!turn && ['owner', 'pm', 'office'].includes(s.role)
+  const withWho = (inside || st === 'request') && turns.length ? (
+    <span className="inline-flex min-w-0 items-center gap-1.5"><span className="flex shrink-0 -space-x-1.5">{turns.slice(0, 2).map((p) => <Avatar key={p} who={p} size={20} ring={turns.length > 1} />)}</span><span className="min-w-0 truncate">{namesOf(turns, null, true)}</span></span>
+  ) : null
   const header = (
-    <div className={cn('border-b border-line px-5 pb-3 pt-3 max-sm:px-4 max-sm:pr-14', level ? 'pr-14' : undefined)}>
-      {/* the name, where it stands, the total and the buttons */}
+    <div className="border-b border-line pb-4 pt-3" data-est-top>
+      {/* (Jacob: "everything needs to be straight") the name and the facts start where the estimate under them starts */}
+      <div className={cn('mx-auto w-full max-w-[72rem] px-6 max-sm:px-4 max-sm:pr-14', level ? 'pr-14' : undefined)}>
       <div className="flex min-w-0 items-center gap-2.5">
         <h2 className={cn(WIN_TITLE, 'min-w-0 break-words')}>{j.name}</h2>
-        <span className="whitespace-nowrap text-[0.8125rem] tnum text-muted max-md:hidden">{e.id}</span>
         {e.revs.length > 1 && <RevPick e={e} shown={shown} onPick={(n) => { setRevN(n === cur.n ? null : n); setPanel(null) }} onCompare={() => setPanel({ t: 'revs' })} />}
         <span className="ml-auto flex shrink-0 items-center gap-2">
-          <span className="text-[0.8125rem] text-muted max-sm:hidden"><b className="text-[0.9375rem] font-semibold tnum text-ink">{shown.lines.length ? fmtMoney(total) : ''}</b> {st === 'approved' ? 'approved' : shown.status === 'draft' ? 'draft' : 'total'}{smp('x') ? ' · sample' : ''}</span>
           {shown.lines.length > 0 && <Button size="sm" icon={<FileText />} aria-pressed={panel?.t === 'paper'} onClick={() => setPanel(panel?.t === 'paper' ? null : { t: 'paper' })} className="md:h-9 md:rounded-full md:px-3.5"><span className="max-sm:hidden">Scope of work</span></Button>}
           {['owner', 'pm', 'office', 'estimator'].includes(s.role) && (
             <Menu align="end" width={250} trigger={<Button size="sm" aria-label="More for this estimate" icon={<MoreHorizontal />} className="md:h-9 md:w-9 md:rounded-full md:px-0" />}>
+              <MenuLabel>Estimate {e.id}</MenuLabel>
               <MenuItem icon={<History className="h-4 w-4" />} onSelect={() => setPanel({ t: 'log' })}>What happened</MenuItem>
               {/* the client said yes before it went through every step here (or while it's being revised): make it a project */}
               {['estimating', 'revision'].includes(st) && ['owner', 'pm', 'office'].includes(s.role) && <MenuItem icon={<Check className="h-4 w-4 text-ok-600" />} hint="It becomes a project. Pick the revision they approved" onSelect={() => s.open({ t: 'award', jobId: e.jobId })}>The client approved it</MenuItem>}
@@ -643,8 +652,6 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
           {!level && <CloseButton onClick={s.close} className="max-sm:hidden" />}
         </span>
       </div>
-      {/* (Dec 25, Jacob: "it opens up like a progress bar… if I want to see the estimate") the same top as a project's:
-          its facts, each with its name — then one thin bar for where it is and who has it, and the estimate itself under */}
       <dl className={EST_FACTS} data-est-facts>
         <div>
           <dt className={FACT_NAME}>Customer</dt>
@@ -656,6 +663,33 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
             <dd className="m-0 min-w-0"><span className={cn(FACT_VAL, 'whitespace-normal break-words')}>{j.address}</span></dd>
           </div>
         )}
+        <div>
+          <dt className={FACT_NAME}>Status</dt>
+          <dd className="m-0 min-w-0">
+            <EstPath steps={path} trigger={
+              <button type="button" className={cn(FACT_VAL, 'rounded-md transition-colors hover:text-brand-700')} aria-label={`${statusWord} · see every step`} data-est-status={b}>
+                <span className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center [&_svg]:h-4 [&_svg]:w-4" style={{ color: BC[EST_COLOR[catOf(e)]].solid }} aria-hidden>{CAT[catOf(e)].icon}</span>
+                <span data-est-now>{statusWord}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-faint" />
+              </button>
+            } />
+          </dd>
+        </div>
+        {withWho && (
+          <div>
+            <dt className={FACT_NAME}>With</dt>
+            <dd className="m-0 min-w-0">
+              {canPick ? (
+                <Menu align="start" width={280} trigger={<button type="button" className={cn(FACT_VAL, 'rounded-md transition-colors hover:text-brand-700')} aria-label="Who's on it now · change it" data-est-who={turn}>{withWho}<ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>}>
+                  <MenuLabel>{stepLabel(s, b)} · who does it</MenuLabel>
+                  {[me, ...insidePeople(s).filter((p) => p !== me)].map((p) => <MenuItem key={p} icon={<Avatar who={p} size={20} plain />} checked={turns.includes(p)} hint={p === me ? undefined : PEOPLE[p]?.roleLabel} onSelect={() => setEstimatePeople(e.id, b, [p])} data-est-who-option={p}>{p === me ? 'Me' : PEOPLE[p]?.name}</MenuItem>)}
+                  {b === 'takeoff' && <><MenuSep /><MenuItem icon={<Ruler className="h-4 w-4" />} hint="Measured already, or nothing to measure" onSelect={() => estHandOff(e.id)} data-est-skip-takeoff>No measuring. On to pricing</MenuItem></>}
+                </Menu>
+              ) : <span className={FACT_VAL} data-est-who={turn || ''}>{withWho}</span>}
+            </dd>
+          </div>
+        )}
+        {st === 'sent' && on('follow').length > 0 && <div><dt className={FACT_NAME}>Follow-up</dt><dd className="m-0 min-w-0"><span className={FACT_VAL}>{namesOf(on('follow'), null, true)} · {e.followUp || 'Thu'}</span></dd></div>}
         {['request', 'estimating', 'revision'].includes(st) && (
           <div>
             <dt className={FACT_NAME}>Due</dt>
@@ -664,23 +698,9 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
         )}
         {st === 'sent' && sent && <div><dt className={FACT_NAME}>Sent</dt><dd className="m-0 min-w-0"><span className={FACT_VAL}>{sent.sentOn}</span></dd></div>}
         {st === 'approved' && e.approvedOn && <div><dt className={FACT_NAME}>Approved</dt><dd className="m-0 min-w-0"><span className={FACT_VAL}>{e.approvedOn}</span></dd></div>}
-        {shown.lines.length > 0 && <div className="sm:hidden"><dt className={FACT_NAME}>Amount</dt><dd className="m-0 min-w-0"><span className={cn(FACT_VAL, 'tnum font-semibold')}>{fmtMoney(total)}</span></dd></div>}
+        {shown.lines.length > 0 && <div><dt className={FACT_NAME}>Amount</dt><dd className="m-0 min-w-0"><span className={cn(FACT_VAL, 'gap-1.5')} data-est-amount><b className="font-semibold tnum">{fmtMoney(total)}</b>{shown.status === 'draft' ? <span className="text-muted">draft</span> : null}</span></dd></div>}
       </dl>
-      <EstBar steps={path} now={`${CAT[catOf(e)].label}${inside ? ` · ${stepLabel(s, b)}` : ''}`} words={
-        <>
-          {inside && turn ? (
-            ['owner', 'pm', 'office'].includes(s.role) ? (
-              <Menu align="start" width={280} trigger={<button type="button" className="-mx-1 inline-flex items-center gap-1 rounded-full px-1 py-0.5 text-ink-2 transition hover:bg-wash-2" aria-label="Who's on it now · change it" data-est-who={turn}><span>with {namesOf(turns, null, true)}</span><ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>
-                <MenuLabel>{stepLabel(s, b)} · who does it</MenuLabel>
-                {[me, ...insidePeople(s).filter((p) => p !== me)].map((p) => <MenuItem key={p} icon={<Avatar who={p} size={20} plain />} checked={turns.includes(p)} hint={p === me ? undefined : PEOPLE[p]?.roleLabel} onSelect={() => setEstimatePeople(e.id, b, [p])} data-est-who-option={p}>{p === me ? 'Me' : PEOPLE[p]?.name}</MenuItem>)}
-                {b === 'takeoff' && <><MenuSep /><MenuItem icon={<Ruler className="h-4 w-4" />} hint="Measured already, or nothing to measure" onSelect={() => estHandOff(e.id)} data-est-skip-takeoff>No measuring. On to pricing</MenuItem></>}
-              </Menu>
-            ) : <span>with {namesOf(turns, null, true)}</span>
-          ) : st === 'request' && turn ? <span>with {namesOf(turns, null, true)}</span> : null}
-          {inside && e.since ? <span>since {e.since}</span> : null}
-          {st === 'sent' ? <span>{namesOf(on('follow'))} {on('follow').length > 1 ? 'follow' : 'follows'} up {e.followUp || 'Thu'}</span> : null}
-        </>
-      } />
+      </div>
     </div>
   )
 
@@ -1153,12 +1173,37 @@ export function AiPlansModal({ estId, level }: { estId: string; level: number })
 /** the bid's due date — tap it to move it */
 /* (Dec 25) an estimate's top, the same as a project's: its facts with their names (a phone: one row each, the name in a
    column on the left) */
-const EST_FACTS = 'mt-2.5 flex min-w-0 flex-wrap gap-x-10 gap-y-2 max-sm:grid max-sm:grid-cols-[4.75rem_minmax(0,1fr)] max-sm:items-baseline max-sm:gap-x-3 max-sm:gap-y-1.5 [&>div]:min-w-0 max-sm:[&>div]:contents'
+const EST_FACTS = 'mt-2.5 flex min-w-0 flex-wrap gap-x-8 gap-y-2 max-sm:grid max-sm:grid-cols-[4.75rem_minmax(0,1fr)] max-sm:items-baseline max-sm:gap-x-3 max-sm:gap-y-1.5 [&>div]:min-w-0 max-sm:[&>div]:contents'
 const FACT_NAME = 'block text-[0.75rem] leading-4 text-muted max-sm:text-[0.8125rem] max-sm:leading-6'
 const FACT_VAL = 'mt-0.5 inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap text-left text-[0.9375rem] leading-6 text-ink max-sm:mt-0'
 type BarStep = { key: string; label: string; state: CircleState; sub?: string; who?: PersonKey }
 /** where an estimate is: one thin bar a step (green: done; blue: the one it's at; red: lost), and that step in words
  *  under it — who has it and since when. Each step's name, who and when on a hover */
+/** (Dec 25) where the estimate is, every step, one tap away from its Status: done (with the day and who did it), the
+ *  one it's on, what's left — a short list, not a bar across the window */
+function EstPath({ steps, trigger }: { steps: BarStep[]; trigger: React.ReactElement }) {
+  const [open, setOpen] = React.useState(false)
+  return (
+    <Pop open={open} onOpenChange={setOpen} align="start" width={340} trigger={trigger}>
+      <div className="p-1.5" data-est-path>
+        <div className="px-2.5 pb-1 pt-1.5 text-[0.75rem] font-semibold text-muted">Every step</div>
+        <ol className="m-0 list-none p-0">
+          {steps.map((x) => (
+            <li key={x.key} className="flex min-h-10 items-center gap-3 rounded-lg px-2.5 py-1.5" data-est-step={x.key} data-state={x.state} aria-current={x.state === 'now' || x.state === 'bad' ? 'step' : undefined}>
+              <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full', x.state === 'done' ? 'bg-[#e6f3ec] text-[#23854f]' : x.state === 'now' ? 'bg-brand-50 text-brand-700' : x.state === 'bad' ? 'bg-[#fbecea] text-bad-600' : 'bg-wash-2 text-faint')} aria-hidden>
+                {x.state === 'done' ? <Check className="h-3 w-3" strokeWidth={3} /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
+              </span>
+              <span className={cn('min-w-0 flex-1 break-words text-[0.9375rem]', x.state === 'later' ? 'text-muted' : 'text-ink', (x.state === 'now' || x.state === 'bad') && 'font-semibold')}>{x.label}</span>
+              {x.who && x.state !== 'later' ? <Avatar who={x.who} size={20} /> : null}
+              <span className="w-[5.5rem] shrink-0 text-right text-[0.8125rem] text-muted">{x.sub || ''}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </Pop>
+  )
+}
+
 function EstBar({ steps, now, words }: { steps: BarStep[]; /** where it is, in words (its status) */ now?: string; words?: React.ReactNode }) {
   const cur = steps.find((x) => x.state === 'now' || x.state === 'bad') || steps[steps.length - 1]
   /* approved is the end of the road: done, all of it green */
