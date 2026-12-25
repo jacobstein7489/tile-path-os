@@ -13,7 +13,7 @@ import { tilesOf } from '@/tileos/data/jobs'
 import { TileOrders, MaterialsNeed } from './takeoff'
 import { tileStatus } from './scope-tab'
 import { takeoff } from '../takeoff'
-import { Button } from '@/tileos/components/ui/core'
+import { Button, BAR_MAIN } from '@/tileos/components/ui/core'
 import { ShoppingCart } from 'lucide-react'
 import { Section, Empty, Word } from './kit'
 
@@ -103,7 +103,7 @@ function MaterialsStrip({ job }: { job: Job }) {
           <div className="mt-2 h-1.5 max-w-[32rem] overflow-hidden rounded-full bg-wash-3" title={`${pct}% on site`}><div className="h-full rounded-full bg-[#2c8a5b]" style={{ width: `${Math.max(here ? 3 : 0, pct)}%` }} /></div>
           <div className="mt-1.5 text-[0.75rem] text-muted">Tile {tileHere} of {tiles.length} here · our materials {matHere} of {t.lines.length} here</div>
         </div>
-        {matOrder > 0 && <Button variant="primary" className="max-sm:w-full" icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id, fromTakeoff: true })}>Order what’s missing · {matOrder}</Button>}
+        {matOrder > 0 && <Button variant="primary" className={cn(BAR_MAIN, 'max-sm:w-full')} icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id, fromTakeoff: true })}>Order what’s missing · {matOrder}</Button>}
       </div>
     </section>
   )

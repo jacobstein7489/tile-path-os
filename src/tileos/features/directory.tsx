@@ -56,14 +56,15 @@ function DirTabs({ on }: { on: DirKey }) {
   return (
     <div className="mb-4 flex max-sm:mb-3" data-contacts-bar>
       {/* (Dec 10) a phone: each as wide as its name needs, the rest shared — "Designers" whole, never "Design…" */}
-      <div className="inline-flex gap-1 rounded-[0.9375rem] border border-line bg-wash-2 p-1 max-sm:flex max-sm:w-full" role="tablist" aria-label="Contacts" data-contacts-tabs>
+      {/* (Dec 25) the same switch as a project's tabs and the Reports': one soft track, the one you're on lifted — words
+          only, the same size */}
+      <div className="inline-flex max-w-full items-center gap-0.5 rounded-[0.8125rem] bg-wash-2 p-1 max-sm:flex max-sm:w-full max-sm:gap-1" role="tablist" aria-label="Contacts" data-contacts-tabs>
         {lists.map((k) => {
           const sel = k === on
           return (
             <button key={k} type="button" role="tab" aria-selected={sel} onClick={() => s.go({ page: k })}
-              className={cn('inline-flex h-10 min-w-0 items-center justify-center gap-2 rounded-[0.6875rem] px-4 text-[0.96875rem] font-semibold transition max-sm:flex-auto max-sm:px-1.5 max-sm:text-[0.875rem] [&_svg]:h-[1.0625rem] [&_svg]:w-[1.0625rem]', sel ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(28,27,24,.12),0_0_0_1px_rgba(28,27,24,.05)]' : 'text-ink-2 hover:bg-pure/60 hover:text-ink')} data-contacts-tab={k}>
-              <span className={cn('inline-flex max-sm:hidden', sel ? 'text-brand-700' : 'text-muted')} aria-hidden>{DIR_META[k].icon}</span>
-              <span className="truncate">{DIR_META[k].label}</span>
+              className={cn('inline-flex h-8 min-w-0 shrink-0 items-center justify-center whitespace-nowrap rounded-[0.5625rem] px-4 text-[0.875rem] font-semibold transition-[background-color,color,box-shadow] duration-150 max-sm:h-9 max-sm:flex-auto max-sm:px-1.5', sel ? 'bg-pure text-ink shadow-[0_0.0625rem_0.1875rem_rgba(35,34,30,.12),0_0_0_0.0625rem_rgba(35,34,30,.04)]' : 'text-muted hover:bg-white/60 hover:text-ink')} data-contacts-tab={k}>
+              {DIR_META[k].label}
             </button>
           )
         })}

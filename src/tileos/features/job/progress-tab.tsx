@@ -9,7 +9,7 @@
 import * as React from 'react'
 import { ClipboardList } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { Button } from '@/tileos/components/ui/core'
+import { Button, BAR_MAIN } from '@/tileos/components/ui/core'
 import { TileImg } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import type { Job } from '@/tileos/data/model'
@@ -19,7 +19,7 @@ import { TODAY, dayShort, isoFromLabel } from '@/tileos/lib/today'
 import { MediaTile } from '../field'
 import { IN_FIELD_STAGES } from '../steps'
 import { pctWord, TILED_PCT, setJobProgress } from '../progress'
-import { ProgBar, PROG_WORD, BAR_HERO, BarGroup } from './kit'
+import { ProgBar, PROG_WORD } from './kit'
 import { MarkList, UpdateLine, updateDays, useDraft, useDrafts, updateDayOptions, areasOf, movesOf, movedOn } from './update'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import type { BoardView } from './board'
@@ -69,7 +69,7 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
   /* a phone: one at a time — where it's up to, or the updates. A computer: side by side */
   const [view, setView] = React.useState<'list' | 'updates'>('list')
   const tab = (k: 'list' | 'updates', label: string) => (
-    <button type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cn('h-10 flex-1 rounded-[0.6875rem] text-[0.9375rem] font-semibold transition', view === k ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(31,30,27,.08)]' : 'text-ink-2')} data-progress-view={k}>{label}</button>
+    <button type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cn('h-9 min-w-0 rounded-[0.5625rem] px-2 text-[0.875rem] font-semibold transition-[background-color,color,box-shadow] duration-150', view === k ? 'bg-pure text-ink shadow-[0_0.0625rem_0.1875rem_rgba(35,34,30,.12),0_0_0_0.0625rem_rgba(35,34,30,.04)]' : 'text-muted hover:bg-white/60 hover:text-ink')} data-progress-view={k}>{label}</button>
   )
   return (
     <div className="flex flex-col gap-4" data-progress-tab>
@@ -82,9 +82,9 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
         <ProgBar pct={pct} className="h-2 min-w-[6rem] flex-1" />
         {/* (Dec 24, Jacob: "6 out of 8, no one knows what… means") what's left, in words — and everything done, one tap */}
         <span className="text-[0.875rem] text-muted tnum max-sm:hidden" data-progress-left>{!all.length ? 'No rooms on the scope yet' : done >= all.length ? 'All done' : `${all.length - done} ${all.length - done === 1 ? 'wall or floor' : 'walls and floors'} to go`}</span>
-        {canSet && all.length > 0 && done < all.length && <Button size="sm" onClick={() => setJobProgress(job.id, 100)} data-progress-all-done>All done</Button>}
+        {canSet && all.length > 0 && done < all.length && <Button className={BAR_MAIN} onClick={() => setJobProgress(job.id, 100)} data-progress-all-done>All done</Button>}
       </div>
-      <div role="tablist" aria-label="Progress" className="flex gap-0.5 rounded-[0.875rem] bg-[#e4dfd6] p-1 lg:hidden" data-progress-views>
+      <div role="tablist" aria-label="Progress" className="grid grid-cols-2 gap-1 rounded-[0.8125rem] bg-wash-2 p-1 lg:hidden" data-progress-views>
         {tab('list', 'Where it’s up to')}
         {tab('updates', days.length ? `Updates · ${days.length}` : 'Updates')}
       </div>

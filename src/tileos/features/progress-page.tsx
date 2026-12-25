@@ -4,7 +4,7 @@
 import * as React from 'react'
 import { Check, ChevronRight, Building2, ClipboardList, Receipt, Undo2, FileText, Info, TriangleAlert } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
-import { Button, WIN_TITLE } from '@/tileos/components/ui/core'
+import { Button, WIN_TITLE, BAR_MAIN } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Status, PX, STICKY_HEAD, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
@@ -74,7 +74,7 @@ export function ProgressToolbar({ week, onWeek }: { week: string; onWeek: (k: st
           <b className="font-semibold tnum text-ink max-md:text-[0.9375rem]">{fmtMoney(w.current ? rows.reduce((n, r) => n + r.weekAmount, 0) : toBill.reduce((n, r) => n + billTotal(r), 0))}</b>
           <span className="max-md:hidden">{w.current ? ' installed so far' : ' to bill'}</span>
         </span>
-        {toBill.length > 1 && <Button size="sm" variant="primary" icon={<Check />} onClick={() => makeAllBills(week)} className="max-md:ml-auto max-md:h-10">Make all {toBill.length} bills</Button>}
+        {toBill.length > 1 && <Button variant="primary" icon={<Check />} onClick={() => makeAllBills(week)} className={cn(BAR_MAIN, 'max-md:ml-auto')}>Make all {toBill.length} bills</Button>}
       </span>
     </div>
   )

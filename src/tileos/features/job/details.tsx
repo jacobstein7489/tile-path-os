@@ -31,10 +31,11 @@ import { TODO, todoOf } from '../stepwin'
 import type { BoardView } from './board'
 import { ScopeDoc } from './scopedoc'
 import { RoomScope, plainLines } from './roomscope'
-import { firstName, PaperBar, FloorBand, PAPER, PAPER_ROW, ROOM_BAND, ROOM_GRAY, ROOM_NAME, PIC_LG, PIC_SM, ProgBar, PROG_WORD, BAR_SEG, BAR_HERO, BarGroup } from './kit'
+import { firstName, PaperBar, BarSum, FloorBand, PAPER, PAPER_ROW, ROOM_BAND, ROOM_GRAY, ROOM_NAME, PIC_LG, PIC_SM, ProgBar, PROG_WORD, BAR_SEG } from './kit'
 import { printNode } from '@/tileos/lib/print'
 import { useSmall } from '@/tileos/lib/phone'
-import { Button } from '@/tileos/components/ui/core'
+import { Button, BAR_MAIN, BAR_ROUND } from '@/tileos/components/ui/core'
+import { PageMore } from '@/tileos/components/ui/pagemore'
 import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { designerOf, NO_DESIGNER, sellsTile } from '@/tileos/data/directory'
@@ -149,7 +150,7 @@ function ScopeMore({ job, canEdit, canChange, onPaper, allOpen, onAll }: { job: 
   const pr = usePrint(job)
   return (
     <>
-      <Menu align="end" width={280} trigger={<Button size="sm" icon={<MoreHorizontal />} aria-label="More for the scope" className="w-9 shrink-0 rounded-full px-0 max-md:h-10 max-md:!w-10 max-md:rounded-full max-md:px-0" data-scope-more />}>
+      <Menu align="end" width={280} trigger={<Button icon={<MoreHorizontal />} aria-label="More for the scope" className={BAR_ROUND} data-scope-more />}>
         {onAll && <MenuItem icon={<ChevronDown className="h-4 w-4" />} onSelect={onAll} data-scope-openall={allOpen ? 'open' : 'closed'}>{allOpen ? 'Close every room' : 'Open every room'}</MenuItem>}
         {canEdit && <MenuItem icon={<Upload className="h-4 w-4" />} onSelect={onPaper} data-scope-paper>Tile paperwork</MenuItem>}
         {canEdit && (s.rooms[job.id] || []).length > 1 && <MenuItem icon={<Layers className="h-4 w-4" />} onSelect={() => s.open({ t: 'floors', jobId: job.id })} data-scope-floors data-scope-floors-menu>Which floor each room is on</MenuItem>}
@@ -234,7 +235,7 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
         >
           {/* one main button (say what changed: it shows the changes to OK first); everything else under ··· */}
           <span className="flex items-center gap-2 max-sm:w-full">
-            {canEdit && <Button size="sm" variant="primary" icon={<Mic />} onClick={() => s.open({ t: 'scopetalk', jobId: job.id })} className="rounded-full max-md:h-10 max-sm:flex-1" data-scope-talk>Change by talking</Button>}
+            {canEdit && <Button variant="primary" icon={<Mic />} onClick={() => s.open({ t: 'scopetalk', jobId: job.id })} className={cn(BAR_MAIN, 'max-sm:flex-1')} data-scope-talk>Change by talking</Button>}
             <ScopeMore job={job} canEdit={canEdit} canChange={canChange} onPaper={picker.pick} allOpen={allOpen} onAll={rooms.length > 1 && !hits ? () => keepOpen(allOpen ? [] : 'all') : undefined} />
           </span>
         </PaperBar>
@@ -734,13 +735,15 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
   const chat = () => open({ t: 'chat' })
   /* whoever isn't the client or the crew can add who to call on this job */
   const canContacts = !['client', 'crew'].includes(s.role)
+  /* how many are on it: the client, their people, the job's own, the designer, the installer, the stores, ours */
+  const peopleN = 1 + (client?.contacts || []).filter((c) => !onlyClientsOwn(c, client)).length + (job.contacts || []).length + (designer ? 1 : 0) + (crew ? 1 : 0) + stores.length + ours.length
   return (
     <section data-detail="people" className="px-5 pb-8 pt-4 max-sm:px-3">
-      <header className="mb-3 flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        <h3 className="text-[1rem] font-semibold text-ink">People</h3>
-        {/* someone to call on this job — the homeowner, the designer, the super */}
-        {canContacts && <span className="ml-auto"><Button size="sm" icon={<Plus />} onClick={() => s.open({ t: 'jobcontact', jobId: job.id })} data-person="add" data-add-job-contact>Add a person</Button></span>}
-      </header>
+      {/* (Dec 25) the same bar as every tab's: how many, and the one main button — someone to call on this job (the
+          homeowner, the designer, the super) */}
+      <PaperBar mark="data-people-bar" lead={<BarSum n={peopleN} one="person" many="people" />}>
+        {canContacts && <Button variant="primary" className={BAR_MAIN} icon={<Plus />} onClick={() => s.open({ t: 'jobcontact', jobId: job.id })} data-person="add" data-add-job-contact>Add a person</Button>}
+      </PaperBar>
       {/* one list: the client and their people, the designer, the installer, the stores, then ours — what each one is
           says it, no headings between them. Its columns lined up, the way every list is */}
       <div className="overflow-clip rounded-[0.875rem] border border-line bg-white" data-contacts>
@@ -886,55 +889,63 @@ function DocsPart({ job, open, onStep }: { job: Job; open: (v: BoardView) => voi
   const namedKinds = ['paperwork', 'plans', 'spec', 'finish']
   const named = new Set([...files.filter((f) => f.kind === 'paperwork').map((f) => f.id), ...NAMED.flatMap(([d]) => filesOfDoc(files, job.id, d).map((f) => f.id)), ...asked.flatMap((d) => filesOfDoc(files, job.id, d.name).map((f) => f.id))])
   const kindWord = (f: (typeof files)[number]) => (f.kind === 'paperwork' ? 'Tile paperwork' : f.doc || (f.kind === 'plans' ? 'Plans' : 'File'))
+  /* (Dec 25) the same bar as every tab's: how many files (and what's missing, in amber), the one main button, ··· */
+  const missing = papers.filter((d) => !d.here && /^missing/.test(d.sub)).length
+  const others = [...top, ...rest].filter((f) => !named.has(f.id))
+  const sampleRows = files.length < 3 ? sample.filter((d) => !namedKinds.includes(d.kind)).slice(0, 4 - files.length) : []
+  /* what's on the list: the papers by name, the other files */
+  const docsN = papers.length + others.length + sampleRows.length
+  const ROW = 'flex min-h-[3.25rem] w-full min-w-0 items-center gap-3 border-t border-line-2 px-5 py-2 text-left transition row-hover first:border-t-0 max-sm:px-4'
+  const ICON = 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-wash text-muted'
+  const NAME = 'block min-w-0 break-words text-[0.9375rem] leading-snug text-ink'
+  const SUB = 'block min-w-0 break-words text-[0.8125rem] leading-snug text-muted'
   return (
-    <Part
-      id="docs"
-      title="Documents"
-      right={<>{n > 0 && <button onClick={() => open({ t: 'files' })} className={LINK}>All {n}</button>}<button onClick={() => add.current?.click()} disabled={busy} className={LINK}><Upload className="h-3.5 w-3.5" />{busy ? 'Adding…' : 'Add'}</button></>}
-    >
+    <section data-detail="docs" className="px-5 pb-8 pt-4 max-sm:px-3">
       <input ref={add} type="file" multiple className="hidden" aria-label="Add files · Documents" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; void upload(f) }} />
-      <div className="-mx-2 mb-1.5 border-b border-line-2 pb-1.5" data-papers>
-        {papers.map((d) => (
-          <button key={d.name} onClick={d.go} data-paper={d.name} data-here={d.here || undefined} className={row}>
-            <span className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md', d.here ? 'bg-brand-50 text-brand-600' : 'border border-dashed border-warn-300 bg-[#fffaf0] text-warn-700')}>{d.here ? <FileText className="h-4 w-4" /> : <Upload className="h-3.5 w-3.5" />}</span>
-            <span className="min-w-0 flex-1 leading-tight">
-              <span className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] font-semibold text-ink"><span className="truncate">{d.name}</span>{d.here && <Check className="h-3.5 w-3.5 shrink-0 text-ok-600" strokeWidth={3} />}</span>
-              <span className={cn('block truncate text-[0.71875rem]', d.here ? 'text-muted' : 'font-medium text-warn-700')}>{d.sub}</span>
+      <PaperBar mark="data-docs-bar" lead={<BarSum n={docsN} one="document" many="documents" none="No documents yet" rest={missing ? <span className="font-medium text-warn-700"> · {missing} missing</span> : undefined} />}>
+        <Button variant="primary" className={BAR_MAIN} icon={<Upload />} disabled={busy} onClick={() => add.current?.click()} data-docs-add>{busy ? 'Adding…' : 'Add a file'}</Button>
+        <PageMore label="More for the documents" items={[n > 0 && { label: `Every file · ${n}`, icon: <Paperclip className="h-4 w-4" />, onSelect: () => open({ t: 'files' }), mark: 'data-docs-all' }, { label: 'What happened', icon: <History className="h-4 w-4" />, onSelect: () => open({ t: 'log' }), mark: 'data-docs-log' }]} />
+      </PaperBar>
+      <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-docs-list>
+        {/* the papers the job has by name — here (tap: open it) or missing (tap: add it) */}
+        <div data-papers>
+          {papers.map((d) => (
+            <button key={d.name} onClick={d.go} data-paper={d.name} data-here={d.here || undefined} className={ROW}>
+              <span className={ICON}>{d.here ? <FileText className="h-[1.125rem] w-[1.125rem]" /> : <Upload className="h-4 w-4" />}</span>
+              <span className="min-w-0 flex-1">
+                <span className={NAME}>{d.name}</span>
+                <span className={cn(SUB, !d.here && /^missing/.test(d.sub) && 'font-medium text-warn-700')}>{d.sub.replace(/^missing\b/, 'Missing')}</span>
+              </span>
+              {d.here && <ChevronRight className="h-4 w-4 shrink-0 text-faint" />}
+            </button>
+          ))}
+        </div>
+        {others.map((f) => (
+          <button key={f.id} onClick={() => open({ t: 'file', id: f.id })} title={f.name} className={ROW}>
+            {f.thumb ? <img src={f.thumb} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" /> : <span className={cn(ICON, 'text-[0.625rem] font-bold uppercase')}>{(f.name.split('.').pop() || f.kind).slice(0, 4)}</span>}
+            <span className="min-w-0 flex-1">
+              <span className={NAME}>{f.name}</span>
+              <span className={SUB}>{kindWord(f)} · {f.at}</span>
             </span>
-            {d.here && <ChevronRight className="h-4 w-4 shrink-0 text-faint" />}
           </button>
         ))}
-      </div>
-      {n === 0 && <button onClick={() => add.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#d6cfc3] py-3 text-[0.8125rem] font-medium text-muted hover:border-brand-300 hover:text-brand-700"><Paperclip className="h-4 w-4" />Photos and other files</button>}
-      <div className="-mx-2">
-        {[...top, ...rest].filter((f) => !named.has(f.id)).map((f) => (
-          <button key={f.id} onClick={() => open({ t: 'file', id: f.id })} title={f.name} className={row}>
-            {f.thumb ? <img src={f.thumb} alt="" className="h-8 w-8 shrink-0 rounded-md object-cover" /> : <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-wash text-[0.5625rem] font-bold uppercase text-muted">{(f.name.split('.').pop() || f.kind).slice(0, 4)}</span>}
-            <span className="min-w-0 flex-1 leading-tight">
-              <span className="block truncate text-[0.8125rem] font-medium text-ink">{f.name}</span>
-              <span className="block truncate text-[0.71875rem] text-muted">{kindWord(f)} · {f.at}</span>
-            </span>
-          </button>
-        ))}
-        {files.length < 3 && sample.filter((d) => !namedKinds.includes(d.kind)).slice(0, 4 - files.length).map((d) => (
-          <button key={d.name} onClick={() => open({ t: 'files' })} title={d.name} className={row}>
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-wash text-muted"><FileText className="h-4 w-4" /></span>
-            <span className="min-w-0 flex-1 leading-tight">
-              <span className="block truncate text-[0.8125rem] font-medium text-ink">{d.name}</span>
-              <span className="block truncate text-[0.71875rem] text-muted">{d.rev} · {d.date}</span>
+        {sampleRows.map((d) => (
+          <button key={d.name} onClick={() => open({ t: 'files' })} title={d.name} className={ROW}>
+            <span className={ICON}><FileText className="h-[1.125rem] w-[1.125rem]" /></span>
+            <span className="min-w-0 flex-1">
+              <span className={NAME}>{d.name}</span>
+              <span className={SUB}>{d.rev} · {d.date}</span>
             </span>
           </button>
         ))}
         {photos.length > 0 && (
-          <button onClick={() => open({ t: 'files' })} className={row}>
-            <span className="flex shrink-0 -space-x-2">{photos.slice(-3).map((p) => p.thumb ? <img key={p.id} src={p.thumb} alt="" className="h-8 w-8 rounded-md object-cover ring-2 ring-white" /> : <span key={p.id} className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-wash ring-2 ring-white"><ImageIcon className="h-3.5 w-3.5 text-faint" /></span>)}</span>
-            <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium text-ink">{photos.length} {photos.length === 1 ? 'photo' : 'photos'}</span>
+          <button onClick={() => open({ t: 'files' })} className={ROW}>
+            <span className="flex shrink-0 -space-x-2">{photos.slice(-3).map((p) => p.thumb ? <img key={p.id} src={p.thumb} alt="" className="h-9 w-9 rounded-lg object-cover ring-2 ring-white" /> : <span key={p.id} className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-wash ring-2 ring-white"><ImageIcon className="h-4 w-4 text-faint" /></span>)}</span>
+            <span className={cn(NAME, 'flex-1')}>{photos.length} {photos.length === 1 ? 'photo' : 'photos'}</span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
           </button>
         )}
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-1 gap-y-1 border-t border-line-2 pt-2">
-        <button onClick={() => open({ t: 'log' })} className={LINK}><History className="h-3.5 w-3.5" />What happened</button>
-      </div>
-    </Part>
+    </section>
   )
 }

@@ -34,6 +34,10 @@ const BTN_S: Record<BtnSize, string> = {
   sm: 'h-8 px-3 text-[0.8125rem] rounded-lg gap-1.5 max-md:h-10 max-md:rounded-[0.625rem] max-md:px-3.5 max-md:text-[0.875rem]',
   xs: 'h-7 px-2.5 text-[0.78125rem] rounded-[0.4375rem] gap-1.5 max-md:h-9 max-md:px-3 max-md:text-[0.8125rem]',
 }
+/** (Dec 25, Jacob: "is everything the same size, symmetrical?") the buttons on a bar — a page's top, a project's tab:
+ *  one size and one shape everywhere. A pill 36px tall on a computer, 44px on a phone; ··· a circle as tall */
+export const BAR_MAIN = 'h-9 gap-1.5 rounded-full px-4 text-[0.875rem] max-md:h-11 max-md:rounded-full max-md:px-5 max-md:text-[0.9375rem]'
+export const BAR_ROUND = 'h-9 w-9 shrink-0 gap-0 rounded-full border-transparent bg-wash-2 px-0 text-ink shadow-none hover:bg-wash-3 max-md:h-11 max-md:w-11 max-md:rounded-full max-md:px-0 [&>svg]:!h-[1.125rem] [&>svg]:!w-[1.125rem] [&>svg]:text-ink-2'
 /** a link that looks like a button — one that leaves the app (Google Maps) has to be a real link on a phone */
 export const btnClass = (variant: BtnVariant = 'secondary', size: BtnSize = 'md') => cn('inline-flex shrink-0 items-center justify-center whitespace-nowrap font-semibold transition-colors duration-150 select-none [&_svg]:h-4 [&_svg]:w-4', BTN_S[size], BTN_V[variant])
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(

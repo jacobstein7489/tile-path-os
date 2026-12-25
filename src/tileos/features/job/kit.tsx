@@ -70,13 +70,25 @@ export const PAPER_ROW = 'min-h-[3.5rem] border-t border-line-2 px-5 py-2.5 max-
 export const ROOM_BAND = 'flex min-h-9 min-w-0 items-center gap-2.5 text-[0.8125rem] text-ink'
 /** its gray, on the screen (the printed papers keep their own) — (Dec 3) a step lighter, so it sits quietly */
 export const ROOM_GRAY = 'var(--color-wash)'
-export const ROOM_NAME = 'font-bold uppercase tracking-[0.02em]'
+/** (Dec 25) a room's name as it's written ("Master Bath") — the same as on the Scope of work, never in capitals */
+export const ROOM_NAME = 'text-[0.875rem] font-semibold'
 /** the picture on a line: small on a computer, big on a phone */
 export const PIC_LG = 40
 export const PIC_SM = 56
 
-/** the slim bar over a paper list: what it is (or the switch) on the left, its buttons on the right — a phone: the
- *  buttons two by two under it, each as wide as its half */
+/** (Dec 25, Jacob: "every single page, every single button") the left of a tab's bar: how much there is, in the same
+ *  words and size on every tab ("2 rooms · 675 SF", "8 to do", "3 photos"). The tab already says its name — it's never
+ *  said again under it */
+export const BAR_SUM = 'min-w-0 text-[0.9375rem] leading-snug text-muted'
+export function BarSum({ n, one, many, none, rest, mark, countMark }: { n: number; one: string; many: string; /** said instead when there are none ("No photos yet") */ none?: string; rest?: React.ReactNode; mark?: string; /** the number's own mark (for the checks) */ countMark?: string }) {
+  return (
+    <span className={BAR_SUM} data-bar-sum {...(mark ? { [mark]: '' } : {})}>
+      {n === 0 && none ? <b className="font-semibold text-ink">{none}</b> : <><b className="font-semibold text-ink"><span className="tnum" {...(countMark ? { [countMark]: '' } : {})}>{n}</span> {n === 1 ? one : many}</b>{rest}</>}
+    </span>
+  )
+}
+/** the slim bar on top of every tab: what it is (or the switch) on the left, its one main button and its round ones
+ *  (···, +) on the right — a phone: the main button the whole width under it */
 export function PaperBar({ lead, search, children, className, mark, buttonsMark }: { lead?: React.ReactNode; /** (Dec 2) its search box, after what it is (a phone: the whole width) */ search?: React.ReactNode; children?: React.ReactNode; className?: string; /** its mark for the checks */ mark?: string; buttonsMark?: string }) {
   return (
     <div className={cn('mb-3 flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-2', className)} {...(mark ? { [mark]: '' } : {})}>
@@ -84,7 +96,8 @@ export function PaperBar({ lead, search, children, className, mark, buttonsMark 
       {search && <span className="min-w-0 max-sm:w-full">{search}</span>}
       {children && (
         /* a phone: two to a row, every one whole (nothing cut off) — the page puts the rare ones in its ··· */
-        <span className="ml-auto flex shrink-0 items-center gap-2 max-sm:ml-0 max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>*]:w-full max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 max-sm:[&_button]:h-10" {...(buttonsMark ? { [buttonsMark]: '' } : {})}>
+        /* (Dec 25) the one main button and its round neighbors (···, +) — a phone: the main one the whole width */
+        <span className="ml-auto flex shrink-0 items-center gap-2 max-sm:ml-0 max-sm:w-full max-sm:[&>button[data-variant=primary]]:flex-1" data-tab-bar-buttons {...(buttonsMark ? { [buttonsMark]: '' } : {})}>
           {children}
         </span>
       )}
@@ -98,7 +111,7 @@ export function FloorBand({ floor, rooms }: { floor: string; rooms: number }) {
   return (
     <div className={cn(BAND_GREEN, 'w-full px-5 first:border-t-0 max-sm:px-3')} data-floor-band data-band>
       <span className={cn(BAND_GREEN_LABEL, 'flex-1')}>{floor}</span>
-      <span className="shrink-0 text-[0.78125rem] font-semibold text-forest-500">{rooms} {rooms === 1 ? 'room' : 'rooms'}</span>
+      <span className="shrink-0 text-[0.8125rem] text-muted">{rooms} {rooms === 1 ? 'room' : 'rooms'}</span>
     </div>
   )
 }
@@ -130,7 +143,7 @@ export const Empty = ({ children, className }: { children: React.ReactNode; clas
 export const Group = ({ label, count, right, tone }: { label: React.ReactNode; count?: number; right?: React.ReactNode; tone?: 'bad' }) => (
   <div className={cn(BAND_GREEN, 'px-5 max-sm:px-4')} data-band data-group-tone={tone || undefined}>
     <span className={BAND_GREEN_LABEL}>{label}</span>{count != null && <BandCount n={count} green />}
-    {right != null && <span className="ml-auto shrink-0 text-[0.8125rem] font-semibold tnum text-forest-600 [&_button]:text-forest-600 [&_button:hover]:text-forest-800">{right}</span>}
+    {right != null && <span className="ml-auto shrink-0 text-[0.8125rem] font-semibold tnum text-ink-2 [&_button]:text-brand-700 [&_button:hover]:text-brand-800">{right}</span>}
   </div>
 )
 /** the few numbers on top of a tab — big, plain, the same everywhere */

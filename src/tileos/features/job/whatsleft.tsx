@@ -17,7 +17,7 @@ import { stepsFor, markStep, type StepView } from '../steps'
 import { TITLE, todoOf } from '../stepwin'
 import { tracksFor, issuesOf, problemsOf, leadWords, phaseOf, bookingOf, type TrackView } from '../tracks'
 import { readyForCrew, startProject } from '../flows'
-import { firstName } from './kit'
+import { firstName, PaperBar, BarSum } from './kit'
 import { installerOf } from '../upcoming'
 import { tagOfTask, TOUCH_WORDS } from '../todokinds'
 import { touchNext, touchWindow } from '../touchnext'
@@ -195,19 +195,17 @@ export function WhatsLeft({ job }: { job: Job }) {
   const [picked, setPicked] = React.useState('')
   const beside = useStore((x) => x.modals.some((m) => m.inside))
   return (
-    <section data-whats-left className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
-      <header className="flex min-h-[3.25rem] min-w-0 items-center gap-3 px-5 py-2 max-sm:px-4" data-left-head>
-        <span className="flex min-w-0 items-baseline gap-3">
-          <h3 className="text-[1.0625rem] font-semibold text-ink">To do</h3>
-          <span className="text-[0.9375rem] font-medium tnum text-faint" data-left-count>{shown.length}</span>
+    <div className="flex min-w-0 flex-col">
+    {/* (Dec 25) the same bar as every tab's: how many (the tab already says "To do"), and whose — everyone's, or one
+        person's */}
+    <PaperBar mark="data-left-head" lead={<BarSum n={shown.length} one="to do" many="to do" none="Nothing to do" countMark="data-left-count" />}>
+      {people.length > 1 && (
+        <span data-left-who>
+          <Filter<string> label="Whose" value={who} onChange={(v) => setWho(v)} allLabel="Everyone" icon={<UserRound />} options={people.map((k) => ({ key: k, label: k === me ? 'You' : PEOPLE[k as PersonKey]?.name || k }))} />
         </span>
-        {/* (Dec 10) whose: everyone's, or one person's */}
-        {people.length > 1 && (
-          <span className="ml-auto" data-left-who>
-            <Filter<string> label="Whose" value={who} onChange={(v) => setWho(v)} allLabel="Everyone" icon={<UserRound />} options={people.map((k) => ({ key: k, label: k === me ? 'You' : PEOPLE[k as PersonKey]?.name || k }))} />
-          </span>
-        )}
-      </header>
+      )}
+    </PaperBar>
+    <section data-whats-left className="overflow-hidden rounded-[0.875rem] border border-line bg-white [&_[data-left-rows]>*:first-child]:border-t-0">
       <div data-left-rows>
         {shown.map((r) => r.key === 'touchups'
           ? <TouchBlock key={r.key} r={r} job={job} on={beside && picked === r.key} onPick={() => setPicked(r.key)} />
@@ -224,6 +222,7 @@ export function WhatsLeft({ job }: { job: Job }) {
         ) : canAdd && <AddTodoLine job={job} />}
       </div>
     </section>
+    </div>
   )
 }
 

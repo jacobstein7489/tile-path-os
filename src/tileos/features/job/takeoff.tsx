@@ -8,7 +8,8 @@ import * as React from 'react'
 import { ChevronDown, ShoppingCart, SlidersHorizontal, Calculator, Ruler, Plus, MoreHorizontal, Pencil, Trash2, RotateCcw, Search, Truck, Upload, PackagePlus } from 'lucide-react'
 import { logTileOrder } from '../flows2'
 import { useStore, addHist, meOf } from '@/tileos/store'
-import { Button, TextInput } from '@/tileos/components/ui/core'
+import { Button, TextInput, BAR_MAIN, BAR_ROUND } from '@/tileos/components/ui/core'
+import { PageMore } from '@/tileos/components/ui/pagemore'
 import { Menu, MenuItem, Pop } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { ItemThumb } from '../items'
@@ -24,7 +25,7 @@ import { takeoff, qtyLabel, GROUPS, EXACT, kindOf, methodOf, type TakeLine } fro
 import { METHODS, type MethodKey } from '@/tileos/data/takeoff'
 import { tileStatus } from './scope-tab'
 import { useSaveStatus } from '@/tileos/lib/save'
-import { Word, PaperBar, FloorBand, PAPER, PAPER_ROW, ROOM_BAND, ROOM_GRAY, ROOM_NAME, PIC_LG, PIC_SM, BAR_SEG, BAR_HERO, BarGroup } from './kit'
+import { Word, PaperBar, FloorBand, PAPER, PAPER_ROW, ROOM_BAND, ROOM_GRAY, ROOM_NAME, PIC_LG, PIC_SM } from './kit'
 import { openTilePOs } from '../tilepo'
 import { tileStoreOf } from '../tiles'
 import { scopeLock } from '../steps'
@@ -67,22 +68,17 @@ export function TileOrders({ job, onScope, simple, lead }: { job: Job; onScope: 
     <>
       {/* the bar on top — the same as the scope's: the switch on the left; a search, Order more tile and Tile came in on
           the right. (The tile store is one of the project's details: ··· → Change the project's details) */}
-      <PaperBar lead={lead} mark="data-tile-bar">
-        {(all.length > 0 || !simple) && <>
-          {all.length > 6 && (
-            <label className="relative block w-[12rem] max-sm:order-last max-sm:w-[11rem]">
+      <PaperBar lead={lead} mark="data-tile-bar" search={all.length > 6 ? (
+            <label className="relative block w-[12rem] max-sm:w-full">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tiles" aria-label="Search tiles" data-tile-search className="h-9 w-full rounded-full border border-line bg-white pl-8 pr-3 text-[0.8125rem] text-ink outline-none transition placeholder:text-faint focus:border-brand-400 focus:ring-2 focus:ring-brand-100 max-md:h-11" />
             </label>
-          )}
-          {/* (Dec 3) in one capsule, the same as the scope's: more tile from the store (a tile PO for the extra, with a
-              number to follow) in the green, and the tile came (count the boxes) */}
-          {all.length > 0 && (
-            <BarGroup hero mark="data-tile-tools">
-              <Button className={BAR_HERO} icon={<PackagePlus />} onClick={() => s.open({ t: 'moretile', jobId: job.id })} data-tile-more>Order more tile</Button>
-              <Button className={BAR_SEG} icon={<Truck />} onClick={() => s.open({ t: 'receivetile', jobId: job.id })} data-tile-in>Tile came in</Button>
-            </BarGroup>
-          )}
+          ) : undefined}>
+        {/* (Dec 25) one main button — more tile from the store (a tile PO for the extra, with a number to follow) — and
+            the tile that came under ··· (count the boxes) */}
+        {all.length > 0 && <>
+          <Button variant="primary" className={BAR_MAIN} icon={<PackagePlus />} onClick={() => s.open({ t: 'moretile', jobId: job.id })} data-tile-more>Order more tile</Button>
+          <PageMore label="More for the tile" items={[{ label: 'Tile came in', hint: 'Count the boxes', icon: <Truck className="h-4 w-4" />, onSelect: () => s.open({ t: 'receivetile', jobId: job.id }), mark: 'data-tile-in' }]} />
         </>}
       </PaperBar>
       <div className={PAPER} data-tile-list>
@@ -184,15 +180,13 @@ export function MaterialsNeed({ job, onScope, simple, orders, orderOnTop, lead }
     <>
       {/* the bar on top — the same as the tile's and the scope's: the switch on the left, its buttons on the right */}
       <PaperBar lead={<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">{lead}</span>}>
-        {/* (Dec 3) in one capsule: ordering in the green, then adding a material */}
-        {!simple && (
-          <BarGroup hero={miss.length > 0 && !orderOnTop ? true : canEdit} mark="data-mat-tools">
-            {miss.length > 0 && !orderOnTop
-              ? <Button className={BAR_HERO} icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id, fromTakeoff: true })} data-mat-order>Order {miss.length} {miss.length === 1 ? 'material' : 'materials'}</Button>
-              : canEdit && <Button className={BAR_HERO} icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id })} data-mat-newpo>New PO</Button>}
-            {canEdit && <AddMaterial jobId={job.id} />}
-          </BarGroup>
-        )}
+        {/* (Dec 25) one main button — ordering — and + for a material the takeoff didn't work out */}
+        {!simple && <>
+          {miss.length > 0 && !orderOnTop
+            ? <Button variant="primary" className={BAR_MAIN} icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id, fromTakeoff: true })} data-mat-order>Order {miss.length} {miss.length === 1 ? 'material' : 'materials'}</Button>
+            : canEdit && <Button variant="primary" className={BAR_MAIN} icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id })} data-mat-newpo>New PO</Button>}
+          {canEdit && <AddMaterial jobId={job.id} />}
+        </>}
       </PaperBar>
       <div className={PAPER} data-mat-list>
         {!t.counted && !shownCount ? (
@@ -369,7 +363,7 @@ function AddMaterial({ jobId }: { jobId: string }) {
   const n = Math.round(Number(qty.replace(/[^0-9.]/g, '')) || 0)
   const add = () => { if (!itemId || !n) return; addMat(jobId, itemId, n, note.trim() || undefined); setItemId(''); setQty(''); setNote(''); setOpen(false) }
   return (
-    <Pop open={open} onOpenChange={setOpen} align="end" width={400} trigger={<Button className={BAR_SEG} icon={<Plus />}>Add a material</Button>}>
+    <Pop open={open} onOpenChange={setOpen} align="end" width={400} trigger={<Button className={BAR_ROUND} icon={<Plus />} aria-label="Add a material" title="Add a material" data-mat-add />}>
       <div className="text-[0.875rem] font-semibold text-ink">Add a material</div>
       <div className="mt-0.5 text-[0.78125rem] text-muted">Something the takeoff didn’t work out. It goes on the list and on the next order.</div>
       <div className="mt-3">

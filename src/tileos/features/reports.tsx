@@ -4,7 +4,7 @@
  * the same page it was, under the one name */
 import * as React from 'react'
 import { useStore, type Store } from '@/tileos/store'
-import { UnderlineTabs } from '@/tileos/components/ui/core'
+import { SegmentTabs } from '@/tileos/components/ui/core'
 import { ReportsTabs } from '@/tileos/components/ui/page'
 import type { PersonKey } from '@/tileos/data/model'
 import { ProfitPage } from './profit'
@@ -27,7 +27,9 @@ export function ReportsPage({ todayOf, after }: { todayOf?: (s: Store, p: Person
   ]
   const first = (route.page === 'team' ? 'team' : route.page === 'commissions' ? 'commissions' : (route.q?.report as ReportTab)) || items[0]?.key || 'profit'
   const [tab, setTab] = React.useState<ReportTab>(items.some((x) => x.key === first) ? first : items[0]?.key || 'profit')
-  const tabs = items.length > 1 ? <UnderlineTabs<ReportTab> value={tab} onChange={setTab} items={items} size="md" className="border-b-0" /> : null
+  /* (Dec 25) the same switch as a project's tabs — one soft track, the one you're on lifted (a phone: all of them in
+     view, never a row to slide sideways) */
+  const tabs = items.length > 1 ? <SegmentTabs<ReportTab> value={tab} onChange={setTab} items={items} className={items.length < 4 ? (items.length === 2 ? 'max-sm:grid-cols-2' : 'max-sm:grid-cols-3') : undefined} /> : null
   return (
     <ReportsTabs.Provider value={tabs}>
       <div data-reports={tab}>

@@ -6,7 +6,9 @@ import * as React from 'react'
 import { Camera, Images, Play, Video } from 'lucide-react'
 import { canRecord } from '@/tileos/lib/reccan'
 import { useStore } from '@/tileos/store'
-import { Button } from '@/tileos/components/ui/core'
+import { Button, BAR_MAIN } from '@/tileos/components/ui/core'
+import { PageMore } from '@/tileos/components/ui/pagemore'
+import { PaperBar, BAR_SUM } from './kit'
 import { ChipTabs } from '@/tileos/components/ui/page'
 import { toast } from '@/tileos/lib/pop'
 import { Swatch } from '@/tileos/components/ui/swatch'
@@ -85,7 +87,6 @@ export function PhotosTab({ job }: { job: Job }) {
   const days: { iso: string; label: string; pics: Pic[] }[] = []
   list.forEach((p) => { const d = days.find((x) => x.label === p.day); if (d) d.pics.push(p); else days.push({ iso: p.iso, label: p.day, pics: [p] }) })
   const videos = all.filter((p) => p.kind === 'video').length
-  const counted = `${all.length - videos} ${all.length - videos === 1 ? 'photo' : 'photos'}${videos ? ` · ${videos} ${videos === 1 ? 'video' : 'videos'}` : ''}`
   return (
     <div
       className={cn('flex flex-col gap-4 rounded-[1rem] transition-colors', over && 'bg-brand-50/60 outline outline-2 outline-dashed outline-brand-300')}
@@ -95,18 +96,18 @@ export function PhotosTab({ job }: { job: Job }) {
       data-photos-tab={all.length}
     >
       <input ref={ref} type="file" accept="image/*,video/*" multiple className="hidden" aria-label="Add photos and videos" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void add(l) }} data-photos-input />
-      {/* how many, and Add */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[1.0625rem] font-semibold text-ink" data-photos-count>{all.length ? counted : 'No photos yet'}</div>
-          <div className="text-[0.8125rem] text-muted">{all.length ? 'From the daily updates, the touch-ups and the messages. The newest first' : 'The daily updates’ photos and videos land here, by day and by room'}</div>
-        </div>
-        {/* (Dec 9) a video of the job, right here: recorded in Tile OS, kept under today whatever its length */}
-        <div className="flex gap-2 max-sm:w-full [&>button]:max-sm:flex-1">
-          {canRecord() && <Button icon={<Video />} onClick={() => s.open({ t: 'video', jobId: job.id })} data-photos-record>Record a video</Button>}
-          <Button variant="primary" icon={<Camera />} disabled={!!busy} onClick={() => ref.current?.click()} data-photos-add>{busy ? `Adding ${busy}…` : canRecord() ? 'Add photos' : 'Add photos and videos'}</Button>
-        </div>
-      </div>
+      {/* (Dec 25) the same bar as every tab's: how many (the tab already says "Photos"), the one main button, and ···
+          for a video of the job (recorded in Tile OS, kept under today whatever its length) */}
+      <PaperBar className="mb-0" mark="data-photos-bar" lead={
+        <span className={BAR_SUM} data-photos-count>
+          {!all.length ? <b className="font-semibold text-ink">No photos yet</b>
+            : all.length === videos ? <b className="font-semibold tnum text-ink">{videos} {videos === 1 ? 'video' : 'videos'}</b>
+              : <><b className="font-semibold tnum text-ink">{all.length - videos} {all.length - videos === 1 ? 'photo' : 'photos'}</b>{videos > 0 && <span className="tnum"> · {videos} {videos === 1 ? 'video' : 'videos'}</span>}</>}
+        </span>
+      }>
+        <Button variant="primary" className={BAR_MAIN} icon={<Camera />} disabled={!!busy} onClick={() => ref.current?.click()} data-photos-add>{busy ? `Adding ${busy}…` : canRecord() ? 'Add photos' : 'Add photos and videos'}</Button>
+        {canRecord() && <PageMore label="More for the photos" items={[{ label: 'Record a video', icon: <Video className="h-4 w-4" />, onSelect: () => s.open({ t: 'video', jobId: job.id }), mark: 'data-photos-record' }]} />}
+      </PaperBar>
       {/* a room at a time (when the pictures say their rooms) */}
       {/* the same chips as every list's (Billing's, a project's) */}
       {rooms.length > 1 && (
@@ -129,7 +130,7 @@ export function PhotosTab({ job }: { job: Job }) {
         <button type="button" onClick={() => ref.current?.click()} className="flex flex-col items-center justify-center gap-2 rounded-[1rem] border-[1.5px] border-dashed border-[#d8d1c5] bg-[#faf8f4] px-6 py-12 text-center transition-colors hover:border-brand-300" data-photos-empty>
           <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-pure text-brand-600 shadow-[0_1px_2px_rgba(0,0,0,.07)]"><Images className="h-[1.375rem] w-[1.375rem]" /></span>
           <span className="text-[0.9375rem] font-semibold text-ink">Add the first ones</span>
-          <span className="max-w-[26rem] text-[0.8125rem] text-muted">On a phone: the camera or its photos. On a computer: pick them, or drop them here.</span>
+          <span className="max-w-[26rem] text-[0.8125rem] text-muted">Or drop them here. The daily updates’ photos come in by themselves.</span>
         </button>
       )}
       {room && !list.length && <div className="py-6 text-center text-[0.875rem] text-muted">No photos of {room} yet.</div>}

@@ -201,7 +201,8 @@ export function NewPickerModal({ level, jobId: given }: { level: number; jobId?:
   const starts = given ? [] : STARTS.filter((x) => ok(x) && x.k !== 'bringin' && x.k !== 'newreq')
   /* each form asks for the project itself (typed) if it isn't picked here */
   const go = (x: Pick) => s.swap(x.m(jobId || undefined))
-  const head = 'mb-2 flex items-center gap-2 text-[0.75rem] font-bold uppercase tracking-[0.06em] text-muted max-sm:mb-1.5 max-sm:text-[0.6875rem]'
+  /* (Dec 25) the same caption as everywhere (a window's Activity, the scope's floors): plain words, no capitals */
+  const head = 'mb-2 flex items-center gap-2 px-0.5 text-[0.8125rem] font-semibold text-muted max-sm:mb-1.5'
   /* (one color: no colored dots before the parts' names) */
   const dot = (_p: Part) => null
   /* (Nov 26, evening) + is one way in: say it, type it or take a photo — it works out what it is and follows it

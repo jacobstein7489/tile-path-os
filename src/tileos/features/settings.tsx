@@ -5,7 +5,7 @@ import { ArrowUp, ArrowDown, Percent, Upload, ShieldCheck, Users, HardHat, Plug,
 import { salesPeople, rateOf, pct } from './commissions'
 import { toast } from '@/tileos/lib/pop'
 import { useStore, signInAs, type Rules } from '@/tileos/store'
-import { CardHeader, Button, Segmented, Chip, Avatar, Pill, Stepper as NumStepper, IconCircle, TextInput, TextArea, Field, UnderlineTabs } from '@/tileos/components/ui/core'
+import { CardHeader, Button, Segmented, Chip, Avatar, Pill, Stepper as NumStepper, IconCircle, TextInput, TextArea, Field, UnderlineTabs, BAR_MAIN } from '@/tileos/components/ui/core'
 import { LABOR_LINE } from './poratio'
 import { DEPOSIT_WAY, type DepositWay } from './progressbill'
 import { Modal, Menu, MenuItem, MenuLabel, MenuCheck, MenuSep } from '@/tileos/components/ui/overlay'
@@ -83,9 +83,9 @@ export function SettingsPage() {
   React.useEffect(() => { if (s.route.tab) setTab(sectionOf(s.route.tab as string)) }, [s.route.tab])
   const cur = SECTIONS.flatMap((g) => g.items).find((x) => x.key === tab)!
   /* the one button each part has, next to its name */
-  const action = tab === 'team' ? <Button size="sm" variant="primary" icon={<UserPlus className="h-4 w-4" />} onClick={() => s.open({ t: 'addperson' })}>Add a person</Button>
-    : tab === 'autos' ? <Button size="sm" variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newauto' })}>New reminder</Button>
-    : tab === 'numbers' ? <Button size="sm" variant="ghost" icon={<RotateCcw className="h-4 w-4" />} onClick={() => s.commit((st) => { st.rules.mat = { ...MAT_RULES0 } }, 'Material numbers back to standard', { undo: false })}>Standard numbers</Button>
+  const action = tab === 'team' ? <Button variant="primary" className={BAR_MAIN} icon={<UserPlus className="h-4 w-4" />} onClick={() => s.open({ t: 'addperson' })}>Add a person</Button>
+    : tab === 'autos' ? <Button variant="primary" className={BAR_MAIN} icon={<Plus />} onClick={() => s.open({ t: 'newauto' })}>New reminder</Button>
+    : tab === 'numbers' ? <Button className={BAR_MAIN} icon={<RotateCcw className="h-4 w-4" />} onClick={() => s.commit((st) => { st.rules.mat = { ...MAT_RULES0 } }, 'Material numbers back to standard', { undo: false })}>Standard numbers</Button>
     : null
   return (
     <Page title="Settings" bare>
@@ -93,7 +93,7 @@ export function SettingsPage() {
         <nav aria-label="Settings" className="sticky top-[calc(var(--app-top,0px)+var(--head,0px)+0.5rem)] flex flex-col gap-5 max-lg:top-[var(--app-top,0px)] max-lg:z-[14] max-lg:-mx-1 max-lg:flex-row max-lg:gap-1.5 max-lg:overflow-x-auto max-lg:bg-canvas max-lg:px-1 max-lg:py-2 max-lg:[scrollbar-width:none]">
           {SECTIONS.map((g) => (
             <div key={g.group} className={cn('flex flex-col max-lg:contents', g.group === 'Tools' && 'border-t border-line pt-4')}>
-              <div className="px-3 pb-1.5 text-[0.71875rem] font-semibold uppercase tracking-[0.06em] text-faint max-lg:hidden">{g.group}</div>
+              <div className="px-3 pb-1.5 text-[0.8125rem] font-semibold text-muted max-lg:hidden">{g.group}</div>
               {g.items.map((it) => {
                 const on = tab === it.key
                 return (

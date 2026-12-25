@@ -2,7 +2,7 @@ import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
 import { ArrowRight, Receipt, Package, HardHat, TrendingUp, CheckCircle2, Plus } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { Card, CardHeader, Button, Pill, Avatar, IconCircle, TextInput } from '@/tileos/components/ui/core'
+import { Card, CardHeader, Button, Pill, Avatar, IconCircle, TextInput, BAR_MAIN } from '@/tileos/components/ui/core'
 import { MiniSteps, StackBar } from '@/tileos/components/ui/progress'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
@@ -116,7 +116,7 @@ export function MoneyTab({ job }: { job: Job }) {
             </div>
             <div className="mt-1.5 text-[0.75rem] text-muted">{b.retainage ? <>{fmtMoney(b.retainage)} held back ({s.rules.retainage}%) until the end · </> : null}QuickBooks sends the bills</div>
           </div>
-          {b.toBill > 0 && <Button variant="primary" className="max-sm:w-full" onClick={() => s.open({ t: 'progress', jobId: job.id, week: LAST_WEEK.key })}>Bill {fmtMoney(b.toBill)} now</Button>}
+          {b.toBill > 0 && <Button variant="primary" className={cn(BAR_MAIN, 'max-sm:w-full')} onClick={() => s.open({ t: 'progress', jobId: job.id, week: LAST_WEEK.key })}>Bill {fmtMoney(b.toBill)} now</Button>}
         </div>
       </section>
 

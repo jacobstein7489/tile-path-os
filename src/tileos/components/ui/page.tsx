@@ -247,7 +247,9 @@ export function Page({
               <h1 className={cn('font-display text-[2rem] font-bold leading-10 tracking-[-0.025em] text-ink', phoneTitle ? 'max-sm:text-[1.5rem] max-sm:leading-8' : 'max-sm:hidden')} data-page-title>{inReports ? 'Reports' : title}</h1>
               {sub && <div className="mt-1 max-w-[51.25rem] text-[0.84375rem] leading-snug text-muted max-sm:mt-0">{sub}</div>}
             </div>
-            {actions && <div className="flex shrink-0 flex-wrap items-center gap-2.5 max-md:w-full">{actions}</div>}
+            {/* (Dec 25) its buttons the same size and shape as every bar's (BAR_MAIN): pills 36px tall, ··· a circle; a phone:
+                44px, the main one the whole width beside its ··· */}
+            {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 max-md:w-full [&>button]:rounded-full md:[&>button]:h-9 max-md:[&>button]:h-11 max-md:[&>button[data-variant=primary]]:flex-1" data-page-actions>{actions}</div>}
           </header>
           {inReports && reportTabs && <div className={cn('-mt-1 pb-3', PAGE_PX)} data-reports-tabs>{reportTabs}</div>}
           {top && <div ref={topRef} className={cn('pb-3.5 max-md:pb-2.5 max-md:pt-2', pinTop && 'max-md:sticky max-md:top-[var(--app-top,0px)] max-md:z-[14] max-md:bg-canvas/90 max-md:pb-2.5 max-md:pt-2.5 max-md:shadow-[0_1px_0_var(--color-line)] max-md:backdrop-blur-xl max-md:backdrop-saturate-150', PAGE_PX)} data-page-top {...(pinTop ? { 'data-page-top-pinned': '' } : {})}>{top}</div>}
@@ -344,7 +346,7 @@ export function ChipTabs<T extends string>({ value, onChange, items }: { value: 
             aria-selected={on}
             onClick={() => onChange(it.key)}
             className={cn(
-              'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[0.5625rem] border px-3.5 text-[0.84375rem] font-semibold transition-colors',
+              'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[0.84375rem] font-semibold transition-colors',
               on ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#d1cbc0] hover:text-ink',
             )}
           >
@@ -473,15 +475,16 @@ export const BAND_SUB_LABEL = 'min-w-0 truncate text-[0.8125rem] font-semibold l
 export const BAND_LINK = 'text-muted transition hover:text-ink'
 /** how many in a group, after its name */
 export function BandCount({ n, green }: { n: number; /** (a group inside a group — the same gray now) */ sub?: boolean; /** on the green band */ green?: boolean }) {
-  return <span className={cn('shrink-0 text-[0.75rem] font-semibold leading-none tnum', green ? 'text-forest-500' : 'text-muted')} data-band-count>{n}</span>
+  return <span className={cn('shrink-0 text-[0.75rem] font-semibold leading-none tnum', green ? 'text-muted' : 'text-muted')} data-band-count>{n}</span>
 }
 /** (Nov 26) the green band — only where a project's sheet is read like a document, a few sections each with a lot under
  *  it: a scope of work's floors, the tile and materials, the progress. Never on a list of records (Projects, Estimates)
  *  or where groups come one after another (Billing): those are the soft band */
 /* (Dec 3) soft: a light sage band, its name in Cobblestone's dark green — still the scope's green, without the dark block
    against the light rows */
-export const BAND_GREEN = 'flex min-h-[2.125rem] items-center gap-2 border-t border-[#d9e2db] bg-[#eceae5] text-forest-700'
-export const BAND_GREEN_LABEL = 'min-w-0 break-words text-[0.78125rem] font-bold uppercase leading-5 tracking-[0.08em] text-forest-700'
+/* (Dec 25, Jacob: "every page consistent") the one band here too — a floor's name as written, no capitals, no green */
+export const BAND_GREEN = BAND
+export const BAND_GREEN_LABEL = 'min-w-0 break-words text-[0.875rem] font-semibold leading-5 text-ink'
 /** (every band is the one band now — these stay for the lists written with them) */
 export const BAND_STRONG = BAND
 export const bandStyle = (_tone?: Tone): React.CSSProperties => ({})
@@ -742,7 +745,8 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
       data-phone-cols={g.cols}
     >
       {items.map((b, i) => {
-        const c = BC[b.color] || QUIET
+        /* (Dec 25) the picked one the same soft blue on every page — a status's own color stays with its lines */
+        const c = b.on ? BC.blue : QUIET
         const tall = i === 0 && g.tall
         /* every bubble always shows, even at 0 — they're the shape of the page, and the same every day */
         return (

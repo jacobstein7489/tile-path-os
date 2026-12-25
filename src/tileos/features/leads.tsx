@@ -265,7 +265,7 @@ function LeadsMapPane() {
     <div className="flex min-w-0 flex-col gap-2" data-leads-map-pane>
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto" role="tablist" data-leads-kinds>
         {([['lead', 'Leads', count('lead')], ['new', 'Being built', nh.at || houses.length ? count('new') : '—'], ['open', 'Waiting for a yes', count('open')], ['won', 'Ours', count('won')], ['lost', 'Didn’t get', count('lost')]] as const).map(([k, label, n]) => (
-          <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => pickKind(k as SpotKind)} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[0.84375rem] font-semibold transition', kind === k ? 'bg-ink text-white' : 'bg-white text-ink-2 ring-1 ring-line hover:bg-wash')} data-leads-kind={k}>{label}<span className={cn('tnum', kind === k ? 'text-white/70' : 'text-muted')}>{n}</span></button>
+          <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => pickKind(k as SpotKind)} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[0.84375rem] font-semibold transition-colors', kind === k ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#d1cbc0] hover:text-ink')} data-leads-kind={k}>{label}<span className={cn('text-[0.78125rem] font-semibold tnum', kind === k ? 'text-brand-600' : 'text-faint')}>{n}</span></button>
         ))}
       </div>
       {why && !sales && <WhyNote why={why} have={false} own="Till then, Tile OS’s own projects." />}
