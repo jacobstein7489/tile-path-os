@@ -18,7 +18,8 @@ import { Status } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { EstimatePaper } from '../estpaper'
 import { printNode } from '@/tileos/lib/print'
-import { PEOPLE, fmtMoney, type Job, type PersonKey, type Tone } from '@/tileos/data/model'
+import { PEOPLE, fmtMoney, roleDef, type Job, type PersonKey, type Tone } from '@/tileos/data/model'
+import { useQbEstimates, qbOfJob, qbCat, qbWord, QbMark } from '../qbestlist'
 import { tileOf, floorsOf, roomPct } from '@/tileos/data/jobs'
 import { designerOf, NO_DESIGNER } from '@/tileos/data/directory'
 import { IN_FIELD_STAGES } from '../steps'
@@ -184,8 +185,15 @@ const FACT_NAME = 'block text-[0.75rem] leading-4 text-muted max-sm:text-[0.8125
 const FACT_VAL = 'mt-0.5 inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap text-left text-[0.9375rem] leading-6 text-ink max-sm:mt-0'
 const FACT_TAP = 'rounded-md transition-colors hover:text-brand-700'
 /** (Dec 25) the four facts under a project's name, each with its name: Customer · Address · Installer · Dates */
-function ProjectFacts({ job, pricing }: { job: Job; pricing?: boolean }) {
+function ProjectFacts({ job, pricing, onMoney }: { job: Job; pricing?: boolean; onMoney?: () => void }) {
   const s = useStore()
+  /* (Dec 25, Jacob: "once you go into the job, you don't have the estimate") its estimate in QuickBooks: the contract
+     (the newest approved), else the newest — a tap opens it, the way QuickBooks shows it, the others one pick away.
+     More than one: all of them are in Billing too */
+  const qb = useQbEstimates()
+  const seesMoney = roleDef(s.role).nav.includes('money')
+  const mine = seesMoney && qb.state === 'ok' ? qbOfJob(job, qb.list) : []
+  const est = (!pricing ? mine.find((e) => qbCat(e) === 'approved') : undefined) || mine[0]
   const crew = (installerOf(s, job) || job.crew) as PersonKey | undefined
   const canPeople = !['client', 'crew'].includes(s.role)
   const closed = ['closeout', 'complete'].includes(job.stage)
@@ -212,6 +220,15 @@ function ProjectFacts({ job, pricing }: { job: Job; pricing?: boolean }) {
               : !closed && canPeople
                 ? <button type="button" onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={cn(FACT_VAL, FACT_TAP, 'text-muted')} title="Pick the installer" data-project-installer="none">Not picked</button>
                 : <span className={cn(FACT_VAL, 'text-muted')} data-project-installer="none">Not picked</span>}
+          </dd>
+        </div>
+      )}
+      {est && (
+        <div className="min-w-0">
+          <dt className={FACT_NAME}>Estimate</dt>
+          <dd className="m-0 flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <button type="button" onClick={() => s.open({ t: 'qbest', id: est.id, ids: mine.map((x) => x.id) })} className={cn(FACT_VAL, FACT_TAP)} title="Open the estimate" data-project-estimate={est.id}><QbMark cat={qbCat(est)} />{est.doc ? `#${est.doc}` : qbWord(est)} · <span className="tnum">{fmtMoney(est.total)}</span></button>
+            {mine.length > 1 && (onMoney ? <button type="button" onClick={onMoney} className="mt-0.5 text-[0.875rem] leading-6 text-muted transition-colors hover:text-brand-700 max-sm:mt-0" data-project-estimates-more>and {mine.length - 1} more</button> : <span className="mt-0.5 text-[0.875rem] leading-6 text-muted max-sm:mt-0">and {mine.length - 1} more</span>)}
           </dd>
         </div>
       )}
@@ -286,7 +303,7 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
       {/* (Dec 25, Jacob: "who the installer is… are you kidding me?") under the name, four facts, each with its name over
           it — Customer, Address, Installer, Dates — so nothing is a guess. Each one a tap: the customer, Google Maps,
           the installer, the days */}
-      <ProjectFacts job={job} pricing={pricing} />
+      <ProjectFacts job={job} pricing={pricing} onMoney={onMoney} />
       {/* where it is, like a parcel's tracking — six stages, each one a tap: what's in it */}
       {!pricing && <StageLine job={job} onTab={onTab} />}
       {/* what it waits on from the GC — always in sight, until it's done */}

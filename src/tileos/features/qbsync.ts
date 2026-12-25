@@ -28,8 +28,8 @@ export function useQb(): QbView {
 export const qbLive = () => !!REAL.qb && REAL.cloud && view.connected
 
 const WORDS: Record<string, string> = {
-  notconnected: 'QuickBooks isn’t connected · Settings → Connections',
-  reconnect: 'QuickBooks has to be connected again · Settings → Connections',
+  notconnected: 'QuickBooks isn’t connected · Settings → QuickBooks, WhatsApp and maps',
+  reconnect: 'QuickBooks has to be connected again · Settings → QuickBooks, WhatsApp and maps',
   auth: 'QuickBooks didn’t accept the app’s keys. Check them in Lovable (Settings → Secrets)',
   denied: 'Only the team can do this',
   notable: 'One step is left in Lovable: type “Apply pending Supabase migrations” in its chat',

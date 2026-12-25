@@ -187,7 +187,7 @@ const said = (e: Pick<QbSaleEst, 'status'>): 'yes' | 'no' | 'open' => {
 }
 /** every bid: QuickBooks' estimates, one per job (its customer); and what's out from Tile OS that QuickBooks doesn't
  *  have yet. Tile OS knows best about its own: an estimate it lost, or a project it won (linked to that customer) */
-export function bidsOf(s: Pick<Store, 'estimates' | 'jobs'>, sales: Sales | undefined): Bid[] {
+export function bidsOf(s: Pick<Store, 'estimates' | 'jobs'>, sales: Sales | undefined, o: { qbOnly?: boolean } = {}): Bid[] {
   const out: Bid[] = []
   const inQb = new Set((sales?.estimates || []).map((e) => e.id))
   if (sales) {
@@ -239,7 +239,7 @@ export function bidsOf(s: Pick<Store, 'estimates' | 'jobs'>, sales: Sales | unde
     })
   }
   /* out from Tile OS and not in QuickBooks (sent before QuickBooks was connected, or brought in): waiting for a yes */
-  s.estimates.forEach((e) => {
+  if (!o.qbOnly) s.estimates.forEach((e) => {
     if (e.status !== 'sent' && e.status !== 'revision') return
     if (e.qb?.id && inQb.has(e.qb.id)) return
     const j = s.jobs[e.jobId]
