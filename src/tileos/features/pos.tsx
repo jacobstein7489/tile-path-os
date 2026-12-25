@@ -4,7 +4,7 @@ import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
 import { PageMore } from '@/tileos/components/ui/pagemore'
 import { SearchSelect } from '@/tileos/components/ui/select'
-import { Mail, Plus, Send, Truck, Check, Trash2, FilePen, Hourglass, AlarmClock, PackageCheck, Layers, Package, HardHat, Building2, ArrowLeft, MapPin, CalendarCheck, Calculator, MoreHorizontal, XCircle } from 'lucide-react'
+import { Mail, Plus, Send, Truck, Check, Trash2, FilePen, Hourglass, AlarmClock, PackageCheck, Layers, Package, HardHat, Building2, ArrowLeft, MapPin, CalendarCheck, Calculator, MoreHorizontal, XCircle, X } from 'lucide-react'
 import { useStore, meOf, addHist, NOW } from '@/tileos/store'
 import { Button, Avatar, TextInput, TextArea, Field, Chip, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets } from '@/tileos/components/ui/overlay'
@@ -20,7 +20,9 @@ import { FitLine } from '@/tileos/components/ui/fit'
 import { mailLive, emailPO, cancelWords, emailCancel, supplierEmails } from './mailout'
 import { POFollowUp } from './pofollow'
 import { InstallerAnswer } from './stepwin'
-import { sendDraftIPO, pickInstaller, materialsFromEstimate, bookInstaller, draftIPOLines, setIPOLines, deleteIPO } from './flows2'
+import { sendDraftIPO, pickInstaller, materialsFromEstimate, bookInstaller, draftIPOLines, setIPOLines, deleteIPO, crewRate } from './flows2'
+import { poFromEstimates } from './poest'
+import { useQbEstimates } from './qbestlist'
 import { takeoff, qtyLabel, methodOf } from './takeoff'
 import { stepsFor, isGettingReady } from './steps'
 import { METHODS } from '@/tileos/data/takeoff'
@@ -445,138 +447,86 @@ function POLines({ lines, total, priced = true }: { lines: POLine[]; total: numb
 
 /* ================= an installer PO ================= */
 /* ================= book the installer: pick him, look over his PO, send it ================= */
+/* (Dec 25, 15:51, Jacob: "I can see right away the prices, and I can select, okay, I want this guy, and boom, it goes
+ * out, right? But not always I want to go with the cheapest") one screen: every installer with his price and when he's
+ * free, the PO of the one picked beside them, Send. Nothing is picked for you */
 export function BookInstallerModal({ jobId, crew: first, level }: { jobId: string; crew?: PersonKey; level: number }) {
   const s = useStore()
   const job = s.jobs[jobId]
+  useQbEstimates()
   const [crew, setCrew] = React.useState<PersonKey | undefined>(first)
-  const [step, setStep] = React.useState<1 | 2>(first ? 2 : 1)
-  const [note, setNote] = React.useState('')
+  /* what was changed on his PO before it goes: amounts typed, lines taken off this time */
+  const [typed, setTyped] = React.useState<Record<string, number>>({})
+  const [out, setOut] = React.useState<string[]>([])
   if (!job) return null
   const free = crewFree(s)
-  /* his PO at his own prices, once he's picked */
-  const lines = draftIPOLines(s, jobId, crew)
+  const quotes = crewQuotes(s, jobId, free.map((f) => f.crew))
+  const best = bestQuote(quotes)
+  const { sold } = soldOf(s, jobId)
+  const line = s.rules.laborPct || LABOR_LINE
+  const keyOf = (l: IPOLine) => l.itemId || `d:${l.item.toLowerCase().slice(0, 60)}`
+  const est = poFromEstimates(s, jobId, (id) => crewRate(s, crew, id))
+  const lines = draftIPOLines(s, jobId, crew).filter((l) => !out.includes(keyOf(l))).map((l) => { const t = typed[`${crew}|${keyOf(l)}`]; return t == null ? l : { ...l, amount: t, rate: l.n ? Math.round((t / l.n) * 100) / 100 : undefined } })
   const total = lines.reduce((n, l) => n + l.amount, 0)
-  const send = (go: boolean) => {
-    if (!crew) return
-    const id = bookInstaller(jobId, crew, { send: go, note: note.trim() || undefined })
-    if (id) s.close()
-  }
-  const header = (
-    <div className="border-b border-line px-7 pb-5 pt-6 pr-16 max-sm:px-4">
-      <div className="text-[0.8125rem] font-medium text-muted">{job.name} · {job.client}</div>
-      <h2 className={cn(WIN_TITLE, 'mt-0.5')}>Book the installer</h2>
-      <div className="mt-4 flex items-center gap-2">
-        {[{ n: 1, label: 'Pick the installer' }, { n: 2, label: 'Check his PO and send it' }].map((x, i) => (
-          <React.Fragment key={x.n}>
-            {i > 0 && <span className={cn('h-[0.125rem] w-10 rounded-full', step > 1 ? 'bg-ok-500' : 'bg-line')} />}
-            <button onClick={() => (x.n === 1 || crew) && setStep(x.n as 1 | 2)} className="inline-flex items-center gap-2 text-[0.84375rem] font-semibold">
-              <span className={cn('inline-flex h-7 w-7 items-center justify-center rounded-full text-[0.78125rem] font-bold', step > x.n ? 'bg-ok-500 text-white' : step === x.n ? 'bg-brand-600 text-white' : 'bg-wash-2 text-muted')}>{step > x.n ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : x.n}</span>
-              <span className={step === x.n ? 'text-ink' : 'text-muted'}>{x.label}</span>
-            </button>
-          </React.Fragment>
-        ))}
-      </div>
-    </div>
-  )
-  const footer = step === 1 ? (
-    <span className="text-[0.84375rem] text-muted">His PO is made from the project’s rooms and square feet. You’ll see it before it goes.</span>
-  ) : (
-    <>
-      <Button variant="ghost" icon={<ArrowLeft />} onClick={() => setStep(1)}>Back</Button>
-      <Button className="ml-auto" onClick={() => send(false)}>Save as draft</Button>
-      <Button variant="primary" icon={<Send />} onClick={() => send(true)}>Send PO to {crew ? PEOPLE[crew].short : ''}</Button>
-    </>
-  )
+  const empty = lines.filter((l) => !l.amount).length
+  const pct = sold ? Math.round((total / sold) * 100) : undefined
+  const send = (go: boolean) => { if (crew && bookInstaller(jobId, crew, { send: go, lines })) s.close() }
+  const never = (key: string, on: boolean, name: string) => s.commit((st) => { st.rules.noPay = { ...(st.rules.noPay || {}), [key]: on } }, on ? `${name}: never on a PO` : `${name}: back on POs`)
+  const freeWord = (iso: string) => (iso === TODAY ? 'Free now' : `Free ${new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`)
   return (
-    <Modal level={level} size="lg" onClose={s.close} header={header} footer={footer} title="Book the installer" bodyClass="px-7 py-6 max-sm:px-4">
-      {step === 1 && (() => {
-        /* each installer with his price for this project (his own prices × its square feet) and its share of what the
-           customer pays: the lowest first, the lowest within the budget marked, over the budget in red */
-        const quotes = crewQuotes(s, jobId, free.map((f) => f.crew))
-        const best = bestQuote(quotes)
-        const { sold } = soldOf(s, jobId)
-        const line = s.rules.laborPct || LABOR_LINE
-        const order = quotes.map((q) => free.find((f) => f.crew === q.crew)!).filter(Boolean)
-        return (
-        <>
-        {sold > 0 && <div className="mb-3 text-[0.84375rem] text-muted" data-book-budget>Budget: up to {line}% of {fmtMoney(sold)} · <b className="font-semibold text-ink-2">{fmtMoney(Math.round((sold * line) / 100))}</b></div>}
-        <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-          {order.map((f) => {
-            const now = s.bookings.find((b) => b.crew === f.crew && b.start <= TODAY && b.end >= TODAY)
-            const sub = allSubs().find((x) => x.crew === f.crew)?.region
-            const q = quotes.find((x) => x.crew === f.crew)!
+    <Modal level={level} size="xl" onClose={s.close} title={`Pick the installer · ${job.name}`} inlineClose footer={crew ? (
+      <div className="flex w-full items-center gap-2 max-sm:flex-wrap">
+        <span className="mr-auto min-w-0 text-[0.875rem] text-muted max-sm:-order-1 max-sm:w-full" data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet</span> : pct != null ? <span className={pct > line ? 'font-medium text-bad-600' : ''}>{pct}% of the {fmtMoney(sold)} estimate{pct > line ? ` · over ${line}%` : ''}</span> : null}</span>
+        <Button onClick={() => send(false)} disabled={!lines.length} className="max-sm:w-full">Save for later</Button>
+        <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0} onClick={() => send(true)} className="max-sm:w-full" data-book-send>Send to {PEOPLE[crew].short} · {fmtMoney(total)}</Button>
+      </div>
+    ) : undefined}>
+      <div className="grid grid-cols-[20rem_minmax(0,1fr)] items-start gap-6 max-md:grid-cols-1">
+        <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-book-list>
+          {quotes.map((q) => {
+            const f = free.find((x) => x.crew === q.crew)!
             return (
-              <button
-                key={f.crew}
-                data-book-quote={f.crew}
-                onClick={() => { setCrew(f.crew); setStep(2) }}
-                className={cn('flex items-center gap-3.5 rounded-2xl border p-3.5 text-left transition hover:-translate-y-0.5 hover:shadow-lift', crew === f.crew ? 'border-brand-600 bg-brand-50 ring-2 ring-brand-100' : 'border-line bg-white hover:border-brand-300')}
-              >
-                <Avatar who={f.crew} size={44} />
-                <span className="min-w-0 flex-1">
-                  <span className="flex min-w-0 items-center gap-2"><span className="truncate text-[0.96875rem] font-semibold text-ink">{PEOPLE[f.crew].name}</span>{q === best && quotes.length > 1 && <span className="shrink-0 rounded-full bg-ok-50 px-2 py-0.5 text-[0.71875rem] font-semibold text-ok-700" data-book-best>Lowest</span>}</span>
-                  <span className="mt-0.5 block truncate text-[0.8125rem] text-muted"><span className={f.iso === TODAY ? 'font-medium text-ok-700' : undefined}>{f.iso === TODAY ? 'Free now' : `Free from ${new Date(f.iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}</span> · {now ? `On ${s.jobs[now.jobId]?.name}` : 'Not on a job'}{sub ? ` · ${sub}` : ''}</span>
-                </span>
-                <span className="shrink-0 text-right">
-                  <span className="block text-[0.9375rem] font-semibold tnum text-ink">{q.total ? fmtMoney(q.total) : '–'}</span>
-                  {q.pct != null && <span className={cn('block text-[0.78125rem] tnum', q.over ? 'font-semibold text-bad-600' : q.near ? 'font-medium text-warn-700' : 'text-muted')}>{q.pct}%{q.over ? ' · over' : ''}</span>}
-                </span>
+              <button key={q.crew} type="button" aria-pressed={crew === q.crew} onClick={() => setCrew(crew === q.crew ? undefined : q.crew)} data-book-quote={q.crew} className={cn('flex w-full items-center gap-3 border-t border-line-2 px-4 py-3 text-left transition-colors first:border-t-0', /* a phone: the one picked, then his PO right under him; a tap on him brings the others back */ crew && crew !== q.crew && 'max-md:hidden', crew === q.crew && 'max-md:border-t-0', crew === q.crew ? 'bg-brand-50' : 'hover:bg-wash')}>
+                <Avatar who={q.crew} size={32} />
+                <span className="min-w-0 flex-1"><span className="block break-words text-[0.9375rem] font-medium text-ink">{PEOPLE[q.crew].name}</span><span className="block text-[0.8125rem] text-muted">{freeWord(f.iso)}{q === best && quotes.length > 1 ? ' · lowest' : ''}</span></span>
+                <span className="shrink-0 text-right"><span className="block text-[0.9375rem] font-semibold tnum text-ink">{q.total ? fmtMoney(q.total) : 'No prices'}</span>{q.pct != null && <span className={cn('block text-[0.8125rem] tnum', q.over ? 'font-medium text-bad-600' : 'text-muted')}>{q.pct}%</span>}</span>
               </button>
             )
           })}
         </div>
-        </>
-        )
-      })()}
-      {step === 2 && crew && (
-        <div>
-          {(() => {
-            const f = free.find((x) => x.crew === crew)
-            const want = s.prep[jobId]?.targetISO
-            if (!f || !want || f.iso <= want) return null
-            const busy = s.bookings.filter((b) => b.crew === crew && b.end >= want).sort((a, b) => b.end.localeCompare(a.end))[0]
-            const d = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-            return (
-              <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-warn-100 bg-warn-50 px-4 py-3 text-[0.84375rem] text-ink-2">
-                <CalendarCheck className="mt-0.5 h-4 w-4 shrink-0 text-warn-700" />
-                <span><b className="font-semibold text-warn-700">{PEOPLE[crew].short} is busy until {d(busy?.end || f.iso)}</b>{busy ? ` on ${s.jobs[busy.jobId]?.name}` : ''} · {job.name} wants to start {d(want)}. It shows as a clash on the Schedule until one of them moves.</span>
-              </div>
-            )
-          })()}
-          <div className="flex items-center gap-4 rounded-2xl border border-line bg-wash p-4">
-            <Avatar who={crew} size={48} />
-            <div className="min-w-0 flex-1">
-              <div className="text-[0.8125rem] font-medium text-muted">New installer PO</div>
-              <div className="truncate text-[1.125rem] font-bold text-ink">{PEOPLE[crew].name} · {job.name}</div>
-              <div className="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] text-muted"><MapPin className="h-3.5 w-3.5" />{job.address}</div>
+        {!crew ? <div className="py-10 text-center text-[0.9375rem] text-muted max-md:hidden">Pick an installer to see his PO.</div> : (
+          <div className="min-w-0">
+            <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-book-po>
+              <div className={cn(BOOK_GRID, 'h-10 bg-wash text-[0.8125rem] font-semibold text-ink-2 max-sm:hidden')}><span>Work</span><span className="text-right">Qty</span><span className="text-right">Rate</span><span className="text-right">Pay</span><span /></div>
+              {lines.map((l) => {
+                const k = keyOf(l)
+                return (
+                  <div key={`${crew}|${k}`} className={cn(BOOK_GRID, 'min-h-12 border-t border-line-2 py-1.5 text-[0.9375rem] max-sm:grid-cols-[minmax(0,1fr)_6rem_2.25rem]')} data-book-line={k}>
+                    <span className="min-w-0 break-words text-ink">{l.item}<span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${fmtMoney(l.rate, { cents: l.rate % 1 !== 0 })}` : ''}</span></span>
+                    <span className="text-right tnum text-ink-2 max-sm:hidden">{l.qty}</span>
+                    <span className="text-right tnum text-ink-2 max-sm:hidden">{l.rate ? fmtMoney(l.rate, { cents: l.rate % 1 !== 0 }) : ''}</span>
+                    <input inputMode="decimal" aria-label={`Pay for ${l.item}`} defaultValue={l.amount || ''} placeholder="Price" onBlur={(ev) => { const n = Number(ev.target.value.replace(/[^\d.]/g, '')); if (isFinite(n) && n !== l.amount) setTyped((t) => ({ ...t, [`${crew}|${k}`]: Math.round(n) })) }} className={cn('h-9 w-full rounded-lg border bg-white px-2 text-right tnum text-ink outline-none focus:border-brand-600', l.amount ? 'border-transparent hover:border-line' : 'border-[#e2b96f]')} />
+                    <Menu align="end" width={260} trigger={<button type="button" aria-label={`Take ${l.item} off`} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-faint hover:bg-wash hover:text-ink"><X className="h-4 w-4" /></button>}>
+                      <MenuItem onSelect={() => setOut((o) => [...o, k])}>Take it off this PO</MenuItem>
+                      <MenuItem onSelect={() => never(k, true, l.item)} data-book-never>Never pay installers for this</MenuItem>
+                    </Menu>
+                  </div>
+                )
+              })}
+              {!lines.length && <div className="px-5 py-6 text-[0.9375rem] text-muted">Nothing to pay for yet. The approved estimate or the scope of work fills it in.</div>}
+              <div className="flex justify-between border-t border-line bg-wash px-5 py-3 text-[1rem] font-semibold text-ink"><span>Total</span><span className="tnum" data-book-total>{fmtMoney(total)}</span></div>
             </div>
-            <div className="text-right">
-              <div className="text-[1.5rem] font-bold tnum text-ink">{fmtMoney(total)}</div>
-              <div className="text-[0.75rem] text-faint">What we pay him{smp(' · sample')}</div>
-            </div>
+            {est && (est.off.length > 0 || out.length > 0) && (
+              <div className="mt-3 text-[0.875rem] text-muted" data-book-off>Not on it: {est.off.map((o) => <button key={o.key} type="button" className="mr-2 underline underline-offset-2 hover:text-ink" title="Put it back on POs" onClick={() => never(o.key, false, o.name)}>{o.name}</button>)}{out.length > 0 && <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => setOut([])}>Put back what you took off</button>}</div>
+            )}
+            {est && est.look.length > 0 && <div className="mt-2 text-[0.875rem] font-medium text-warn-700" data-book-look>The estimate has a discount: {est.look.join(', ')}. Check the lines.</div>}
           </div>
-          <div className="mt-5 grid grid-cols-[minmax(0,1fr)_6.875rem_5.625rem_6.875rem] border-b border-line pb-2 text-[0.78125rem] font-semibold text-muted max-sm:grid-cols-[minmax(0,1fr)_6rem]">
-            <span>Work · from the project scope</span><span className="text-right">Qty</span><span className="text-right max-sm:hidden">Rate</span><span className="text-right max-sm:hidden">Amount</span>
-          </div>
-          {lines.map((l, i) => (
-            <div key={i} className="grid grid-cols-[minmax(0,1fr)_6.875rem_5.625rem_6.875rem] items-center border-b border-line-2 py-2.5 text-[0.875rem] max-sm:grid-cols-[minmax(0,1fr)_6rem]">
-              <span className="truncate text-ink">{l.item}</span>
-              <span className="text-right tnum text-ink-2">{l.qty}</span>
-              <span className="text-right tnum text-ink-2 max-sm:hidden">{l.rate ? fmtMoney(l.rate, { cents: l.rate % 1 !== 0 }) : 'Lump sum'}</span>
-              <span className="text-right font-semibold tnum text-ink max-sm:hidden">{fmtMoney(l.amount)}</span>
-            </div>
-          ))}
-          <div className="flex items-center justify-between py-3 text-[0.9375rem] font-bold text-ink"><span>Total</span><span className="tnum">{fmtMoney(total)}</span></div>
-          <Field label="Note to the installer (optional)" className="mt-2"><TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Start with the floors; walls wait for the heights" /></Field>
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-brand-50 px-4 py-3 text-[0.84375rem] text-brand-800">
-            <CalendarCheck className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>Goes to {PEOPLE[crew].short}’s phone · shows in <b>Purchase orders</b> and on the project</span>
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </Modal>
   )
 }
+const BOOK_GRID = 'grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_6rem_2.25rem] items-center gap-x-3 pl-5 pr-2'
 
 export function IPOModal({ id, level }: { id: string; level: number }) {
   const s = useStore()

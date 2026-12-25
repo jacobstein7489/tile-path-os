@@ -1714,7 +1714,7 @@ function Installer({ job }: { job: Job }) {
     <div className="flex flex-col gap-4">
       {ipo?.status === 'Rejected' && <div className="text-[0.9375rem] font-medium text-bad-600">{PEOPLE[ipo.crew].short} turned it down{ipo.reason ? ` · ${ipo.reason.toLowerCase()}` : ''}. Pick someone else.</div>}
       {/* the project has its square feet: each installer with his price for it, the lowest first — tap one: his PO */}
-      <InstallerChoice job={job} onPick={(c) => pickInstaller(job.id, c)} free={free} />
+      <InstallerChoice job={job} onPick={(c) => s.open({ t: 'book', jobId: job.id, crew: c })} free={free} />
       {/* (rare) a job already going, or done on a handshake: he's on it without a PO here — quiet, under the list */}
       {ipo?.status !== 'Rejected' && (
         <Menu align="start" width={260} trigger={<button type="button" className="self-start text-[0.875rem] font-medium text-muted underline-offset-2 hover:text-ink hover:underline" data-installer-no-po>Already on it without a PO?</button>}>

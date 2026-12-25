@@ -17,6 +17,7 @@ import { matBy, matFor, startJob } from './flows'
 import { realOwner, siteOf } from './steps'
 import { mailLive, emailCrewList } from './mailout'
 import { REAL } from '@/tileos/lib/save'
+import { poFromEstimates } from './poest'
 import { showPop } from '@/tileos/lib/pop'
 import { qbLive, pushEstimate } from './qbsync'
 import { shiftText, labelFromIso, workday, addDays, dayShort, TODAY } from '@/tileos/lib/today'
@@ -277,6 +278,9 @@ export function crewRate(s: { rules: { crewRates?: Record<string, Record<string,
 }
 export function draftIPOLines(s: any, jobId: string, crew?: string): IPOLine[] {
   const rooms: Room[] = s.rooms[jobId] || []
+  /* the approved estimate in QuickBooks, line by line, at his prices — else the scope's square feet */
+  const est = poFromEstimates(s, jobId, (id) => crewRate(s, crew, id))
+  if (est?.lines.length) return est.lines
   const items = s.items as { id: string; name: string; cost: number; unit: string }[]
   const byItem: Record<string, number> = {}
   /* each surface pays what its estimate item pays the installer; the sample's surfaces fall back to the standard items */
@@ -417,7 +421,7 @@ export function putOnNoPO(jobId: string, crew: PersonKey) {
 }
 /** book the installer: his PO (lines from the project scope) is created and sent to him in one step.
  *  It shows in Purchase orders and on the project; he accepts or turns it down. */
-export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean; note?: string } = { send: true }) {
+export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean; note?: string; /** the lines as they were looked over */ lines?: IPOLine[] } = { send: true }) {
   const j0 = S().jobs[jobId]
   if (!j0) return ''
   let id = ''
@@ -426,7 +430,7 @@ export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean
     s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew }
     s.ipos = s.ipos.filter((p) => !(p.jobId === jobId && ['Draft', 'Rejected'].includes(p.status)))
     id = nextPO()
-    const lines = draftIPOLines(s, jobId, crew)
+    const lines = o.lines || draftIPOLines(s, jobId, crew)
     const total = lines.reduce((n, l) => n + l.amount, 0)
     s.ipos.push({ id, jobId, crew, status: o.send ? 'Sent' : 'Draft', date: NOW, lines, changes: [], log: [L(me(), o.send ? `Created from the project scope and sent to ${PEOPLE[crew].name}` : `Drafted for ${PEOPLE[crew].name} from the project scope`), ...(o.note ? [L(me(), o.note)] : [])] })
     if (o.send) newTask(s, { jobId, title: `${PEOPLE[crew].name} to accept ${id} · ${s.jobs[jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: PEOPLE[crew].name, followUp: 'Tomorrow', tone: 'info', where: id, action: { label: 'Open PO', kind: 'ipo:' + id } })

@@ -107,6 +107,8 @@ export interface Rules {
   /** each installer's own prices for the work (his page → Prices): installer → item → his rate. An item he has no
    *  price for is paid at the item's standard rate (Items). His PO is drafted with these. */
   crewRates?: Record<string, Record<string, number>>
+  /** (Dec 25) work installers aren't paid for (an item, or a line's words): never on a PO */
+  noPay?: Record<string, boolean>
   /** (Dec 10) each installer's papers on file — insurance, workers' comp, W-9 — with the day each runs out */
   subPapers?: Record<string, import('./data/directory').SubPaper[]>
   /** what we pay the installer should stay under this share of the estimate — the line on the PO meter (50 = half) */

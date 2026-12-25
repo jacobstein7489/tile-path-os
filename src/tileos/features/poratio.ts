@@ -6,6 +6,7 @@ import type { IPO } from '@/tileos/data/field'
 import { curRev, revTotal, type EstRev } from '@/tileos/data/estimates'
 import { worthOf, worthKey } from './progressbill'
 import { surfaceItem, draftIPOLines } from './flows2'
+import { approvedFor, qbEstimatesCached } from './qbscope'
 import type { PersonKey } from '@/tileos/data/model'
 
 export const ipoTotal = (p: IPO) => p.lines.reduce((n, l) => n + l.amount, 0) + p.changes.filter((c) => c.status !== 'pending').reduce((n, c) => n + c.amount, 0)
@@ -24,7 +25,8 @@ export type Ratio = { total: number; sold: number; pct: number; line: number; ov
  *  yes to (his PO grows with the same changes) */
 export function soldOf(s: Store, jobId: string): { estimate: number; changes: number; sold: number } {
   const rev = soldRev(s, jobId)
-  const estimate = revTotal(rev) || s.jobs[jobId]?.contract || 0
+  const job = s.jobs[jobId]
+  const estimate = revTotal(rev) || job?.contract || (job ? approvedFor(job, qbEstimatesCached() || []).reduce((n, e) => n + e.total, 0) : 0)
   const changes = (s.money || []).filter((m) => m.jobId === jobId && m.kind === 'change' && m.step >= 0).reduce((n, m) => n + (m.amount || m.meta?.estimate || 0), 0)
   return { estimate, changes, sold: estimate ? estimate + changes : 0 }
 }
