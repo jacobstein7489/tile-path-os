@@ -32,6 +32,7 @@ import { IN_FIELD_STAGES, stepsFor, takesTile } from '../steps'
 import { lineWord } from '../progress'
 import { ProgBar, PROG_WORD } from './kit'
 import { tracksFor } from '../tracks'
+import { OverviewTab } from './overview-tab'
 import { ProgressTab, hasProgress } from './progress-tab'
 import { PhotosTab } from './photos-tab'
 
@@ -110,6 +111,9 @@ function RoomOpen({ job, name, tab, surface, back }: { job: Job; name: string; t
 }
 
 
+/** a part's name, on a phone's ‹ Overview bar */
+const TAB_NAME: Partial<Record<BoardTab, string>> = { stands: 'To do', progress: 'Progress', photos: 'Photos', scope: 'Scope of work', materials: 'Tile & materials', billing: 'Billing', people: 'People', files: 'Documents' }
+
 /* ---------------- something opened on the project, with Back on top ---------------- */
 const FULL: string[] = ['chat', 'file', 'doc']
 function InPlace({ job, view, back, setView }: { job: Job; view: NonNullable<BoardView>; back: () => void; setView: (v: BoardView) => void }) {
@@ -143,8 +147,9 @@ function InPlace({ job, view, back, setView }: { job: Job; view: NonNullable<Boa
 /* ---------------- the body: what's going on now on the left, the job on the right ---------------- */
 /** the project's parts, one at a time, each the full width: Where it stands (what's next, getting ready, the open
  *  issues) · Scope of work · Tiles · People · Documents. It opens on Where it stands. */
-export type BoardTab = 'stands' | 'progress' | 'photos' | 'materials' | 'billing' | 'layouts' | JobTab
+export type BoardTab = 'overview' | 'stands' | 'progress' | 'photos' | 'materials' | 'billing' | 'layouts' | JobTab
 const LINK_TAB: Record<string, BoardTab> = {
+  overview: 'overview', todo: 'stands', stands: 'stands',
   scope: 'scope', rooms: 'scope', walls: 'scope', layouts: 'scope', tiles: 'materials', materials: 'materials', orders: 'materials', pos: 'materials', deliveries: 'materials',
   money: 'billing', billing: 'billing', estimate: 'billing', people: 'people', files: 'files', docs: 'files', documents: 'files',
   /* the daily updates and how far it is */
@@ -155,11 +160,12 @@ const LINK_TAB: Record<string, BoardTab> = {
 /** who sees the money — billing is its own tab, never on top of the work */
 export const seesMoney = (role: string) => !['site', 'crew', 'client'].includes(role)
 export const tabFromLink = (tab?: string, role: string = useStore.getState().role): BoardTab => {
-  const t = (tab && LINK_TAB[tab]) || 'stands'
+  /* (Dec 25) a project opens on its Overview — everything at a glance; a link to one of its steps opens To do */
+  const t = (tab && LINK_TAB[tab]) || (tab ? 'stands' : 'overview')
   return t === 'billing' && !seesMoney(role) ? 'stands' : t
 }
 
-export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, setTab }: {
+export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, setTab, flow }: {
   job: Job
   /** the track (and its step) open on Where it stands */
   open: OpenTrack
@@ -170,12 +176,16 @@ export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, s
   onStep?: (k: string) => void
   tab: BoardTab
   setTab: (t: BoardTab) => void
+  /** (Dec 25) the project as a page: its tabs and what's in them flow down the page (it scrolls like any page, the tabs
+   *  stay in sight on top) — not a box with its own scroll inside the page */
+  flow?: boolean
 }) {
   const s = useStore()
   const top = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => { top.current?.scrollTo?.({ top: 0 }) }, [view, tab])
   if (view) {
     const full = FULL.includes(view.t)
+    if (flow) return <div className={cn('min-w-0 overflow-hidden rounded-2xl bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.04)]', full && 'flex h-[calc(100dvh-12rem)] min-h-[28rem] flex-col')} data-board-main><InPlace job={job} view={view} back={() => setView(null)} setView={setView} /></div>
     return <div className={cn('h-full min-h-0 min-w-0 bg-wash', full ? 'flex flex-col max-lg:h-[78dvh]' : 'scroll-soft overflow-y-auto')} data-board-main><InPlace job={job} view={view} back={() => setView(null)} setView={setView} /></div>
   }
   const money = seesMoney(s.role)
@@ -184,15 +194,22 @@ export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, s
   /* the layouts are on the scope of work now (its Layouts button) */
   const at: BoardTab = (tab === 'billing' && !money) || (tab === 'progress' && !progress) ? 'stands' : tab === 'layouts' ? 'scope' : tab
   const pick = (t: BoardTab) => { setTab(t); if (t !== 'stands') setOpen(null) }
-  const sheet = (body: React.ReactNode) => <div data-side="job" className="w-full px-5 pb-8 pt-4 max-sm:px-3">{body}</div>
+  const sheet = (body: React.ReactNode) => <div data-side="job" className={flow ? 'w-full pb-8 pt-1' : 'w-full px-5 pb-8 pt-4 max-sm:px-3'}>{body}</div>
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {/* the project's parts — plain words, no counts on them. (Dec 10) one soft track, the one you're on lifted */}
-      <div className="shrink-0 border-b border-line bg-white px-5 pb-2.5 pt-0.5 max-sm:px-3.5" data-board-tabs>
+    <div className={flow ? 'flex min-w-0 flex-col' : 'flex h-full min-h-0 flex-col'}>
+      {/* the project's parts — plain words, no counts on them. (Dec 10) one soft track, the one you're on lifted. (Dec 25)
+          As a page: they stay in sight on top while the page scrolls */}
+      {/* (Dec 25, Jacob: "instead of having like a drop down or like a flow") a phone, as a page: no rows of tabs — the
+          Overview is the way in (each card opens its part) and the part fills the screen, its name big on top; the bar
+          above says ‹ the project, back to the Overview */}
+      {flow && at !== 'overview' && <h2 className="font-display mb-3 mt-2 text-[1.75rem] font-bold leading-9 tracking-[-0.02em] text-ink sm:hidden" data-board-part={at}>{TAB_NAME[at] || ''}</h2>}
+      <div className={flow ? 'sticky top-[var(--app-top,0px)] z-[12] -mx-2 bg-canvas/90 px-2 py-3 backdrop-blur-xl backdrop-saturate-150 max-sm:hidden' : 'shrink-0 border-b border-line bg-white px-5 pb-2.5 pt-0.5 max-sm:px-3.5'} data-board-tabs>
       <SegmentTabs<BoardTab>
         value={at}
         onChange={pick}
         items={[
+          /* (Dec 25) everything at a glance — what a project opens on */
+          { key: 'overview', label: 'Overview' },
           /* what's left on the project — the stage is the bar on top, the rooms are in the scope of work */
           { key: 'stands', label: 'To do', short: 'To do' },
           /* how far it is, room by room, and the daily updates day by day */
@@ -213,12 +230,13 @@ export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, s
           Each tab the window's whole width: no empty sides */}
       {at === 'stands' ? (
         /* (Dec 10) a computer: what's opened from the To do list opens beside it, in the project — the same as Today */
-        <StandsSplit top={top}>
-          <div data-side="stands" className="w-full px-5 pb-8 pt-4 max-sm:px-3"><Stands job={job} open={open} setOpen={setOpen} onStep={onStep || (() => {})} setView={setView} /></div>
+        <StandsSplit top={top} flow={flow}>
+          <div data-side="stands" className={flow ? 'w-full pb-8 pt-1' : 'w-full px-5 pb-8 pt-4 max-sm:px-3'}><Stands job={job} open={open} setOpen={setOpen} onStep={onStep || (() => {})} setView={setView} /></div>
         </StandsSplit>
       ) : (
-      <div ref={top} data-board-tab={at} className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-wash">
-        {at === 'progress' ? sheet(<ProgressTab job={job} open={setView} />)
+      <div ref={top} data-board-tab={at} className={flow ? 'min-w-0' : 'scroll-soft min-h-0 flex-1 overflow-y-auto bg-wash'}>
+        {at === 'overview' ? sheet(<OverviewTab job={job} onTab={pick} />)
+          : at === 'progress' ? sheet(<ProgressTab job={job} open={setView} />)
           : at === 'photos' ? sheet(<PhotosTab job={job} />)
           : at === 'materials' ? sheet(<MaterialsTab job={job} onScope={() => setTab('scope')} />)
             : at === 'billing' ? sheet(<MoneyTab job={job} />)
@@ -232,7 +250,7 @@ export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, s
 /** (Dec 10) the project's To do on a computer: its list, and what's opened from it beside it — the to-do's own window,
  *  in the project (not over it in the middle of the screen). Closed (its ✕, Done): the list takes the whole width. A
  *  phone: over it, as always */
-function StandsSplit({ top, children }: { top: React.RefObject<HTMLDivElement | null>; children: React.ReactNode }) {
+function StandsSplit({ top, children, flow }: { top: React.RefObject<HTMLDivElement | null>; children: React.ReactNode; flow?: boolean }) {
   const wide = useMedia('(min-width: 1024px)')
   const open = useStore((x) => x.modals.some((m) => m.inside))
   const host = React.useRef<HTMLDivElement>(null)
@@ -246,6 +264,17 @@ function StandsSplit({ top, children }: { top: React.RefObject<HTMLDivElement | 
       if (st.modals.some((m) => m.inside)) useStore.setState({ modals: st.modals.filter((m) => !m.inside) } as any)
     }
   }, [wide])
+  if (flow) return (
+    /* (Dec 25) as a page: the list flows down the page; what's opened from it stays in sight beside it */
+    <div className="flex min-w-0 items-start gap-4" data-board-split={open ? 'two' : 'one'}>
+      <div ref={top} data-board-tab="stands" className="min-w-0 flex-1" onClickCapture={wide ? touchedInside : undefined}>{children}</div>
+      {wide && (
+        <aside className={cn('sticky top-[calc(var(--app-top,0px)+4.25rem)] h-[calc(100dvh-var(--app-top,0px)-5.5rem)] min-h-[24rem] w-[min(46%,40rem)] shrink-0 flex-col pb-4 pt-1', open ? 'flex' : 'hidden')} data-board-side>
+          <div ref={host} className="flex min-h-0 flex-1 flex-col" data-dock="project" />
+        </aside>
+      )}
+    </div>
+  )
   return (
     <div className="flex min-h-0 flex-1 bg-wash" data-board-split={open ? 'two' : 'one'}>
       <div ref={top} data-board-tab="stands" className="scroll-soft min-h-0 min-w-0 flex-1 overflow-y-auto" onClickCapture={wide ? touchedInside : undefined}>{children}</div>

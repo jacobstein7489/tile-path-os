@@ -10,3 +10,13 @@ export function backFromProject(s: Pick<Store, 'jobs'>, jobId: string, labelOf: 
   }
   return { label: from.page === 'job' ? s.jobs[from.id || '']?.name || 'Back' : labelOf(from.page) || 'Back', to: from }
 }
+
+/* (Dec 25, Jacob: "instead of having like a drop down or like a flow") a phone opens a project's parts from its Overview
+ * (tap a card, the part fills the screen) — its way back is the Overview: the step before (history), the way a phone's
+ * own Back goes there too; reached some other way (a link to the part), the Overview opens */
+let fromOverview: string | null = null
+export const openedFromOverview = (jobId: string | null) => { fromOverview = jobId }
+export function backToOverview(jobId: string, go: (r: Route) => void) {
+  if (fromOverview === jobId && typeof history !== 'undefined' && history.length > 1) { fromOverview = null; history.back(); return }
+  go({ page: 'job', id: jobId })
+}

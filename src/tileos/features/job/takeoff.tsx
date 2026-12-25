@@ -125,6 +125,10 @@ function TileLine({ job, tag, xs, room, simple, first }: { job: Job; tag: string
   const also = others.length ? `also used in ${others.join(', ')}` : ''
   /* (Dec 2) each tile once: where it goes — each room, and its walls and floors ("Powder Room: floor, accent wall") */
   const byRoom = !room && xs.length ? Array.from(new Set(uses.map((u) => u.room))).map((rn) => `${roomWords(rn)}: ${uses.filter((u) => u.room === rn).map((u) => u.x.name.toLowerCase()).join(', ')}`).join(' · ') : ''
+  /* (Dec 25, Jacob: "a huge thing with 1 million words") a phone, under the tile's name: only the rooms — "Kitchen,
+     Master Bath, Powder Room and 1 more" (each wall and floor is on the tile's own page) */
+  const roomNames = Array.from(new Set(uses.map((u) => roomWords(u.room))))
+  const roomsShort = roomNames.length > 3 ? `${roomNames.slice(0, 3).join(', ')} and ${roomNames.length - 3} more` : roomNames.join(', ')
   const sfShown = room ? sfHere : sfAll
   /* what can be done with it — the office orders and settles; the site manager checks deliveries in */
   const acts: { label: string; run: () => void }[] = []
@@ -147,7 +151,7 @@ function TileLine({ job, tag, xs, room, simple, first }: { job: Job; tag: string
         <span className="min-w-0 leading-snug">
           <span className="block truncate text-[0.9375rem] text-ink max-lg:whitespace-normal max-lg:break-words"><b className="font-semibold tnum">{tag}</b> {t?.name || 'Tile'}{t?.size && <span className="whitespace-nowrap text-muted"> · {t.size}</span>}</span>
           {/* a smaller screen: where in the room and its square feet, under it */}
-          <span className="block truncate text-[0.8125rem] text-muted lg:hidden max-lg:whitespace-normal max-lg:break-words">{[byRoom || xs.map((x) => x.name).join(' · '), sfShown ? `${sfShown.toLocaleString('en-US')} SF` : '', also].filter(Boolean).join(' · ') || (xs.length ? '' : 'Not on a wall or floor yet')}</span>
+          <span className="block truncate text-[0.8125rem] text-muted lg:hidden max-lg:whitespace-normal max-lg:break-words">{[(!room && xs.length ? roomsShort : '') || xs.map((x) => x.name).join(' · '), sfShown ? `${sfShown.toLocaleString('en-US')} SF` : '', also].filter(Boolean).join(' · ') || (xs.length ? '' : 'Not on a wall or floor yet')}</span>
         </span>
       </button>
       <span className="min-w-0 break-words text-[0.875rem] leading-snug text-ink-2 max-lg:hidden" data-tile-where>{byRoom || (xs.length ? xs.map((x) => x.name).join(' · ') : <span className="text-faint"></span>)}{also && <span className="text-muted" data-tile-also> · {also}</span>}</span>
