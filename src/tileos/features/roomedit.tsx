@@ -5,7 +5,7 @@
  * A room is added the same way as on an estimate: pick the floor, then the room from the company's list (or type
  * one) — it comes with its usual walls and floors. */
 import * as React from 'react'
-import { Plus, Check, Layers, MoreHorizontal, Trash2 } from 'lucide-react'
+import { Plus, Check, Layers, MoreHorizontal, Trash2, ArrowUpRight } from 'lucide-react'
 import { Button, TextInput } from '@/tileos/components/ui/core'
 import { useStore } from '@/tileos/store'
 import { scopeLock } from './steps'
@@ -126,7 +126,7 @@ export function AddRoomButton({ jobId, label = 'Add a room', className, size = '
 }
 
 /** a room's ···: which floor it's on, the note next to it on the paper, take it off */
-export function RoomMenu({ jobId, room, onLines, onDetail }: { jobId: string; room: Room; /** its walls and floors, ticked under the room (a phone has no pointing — it's here) */ onLines?: () => void; /** one more detail line under the room */ onDetail?: () => void }) {
+export function RoomMenu({ jobId, room, onLines, onDetail, onOpen }: { jobId: string; room: Room; /** its walls and floors, ticked under the room (a phone has no pointing — it's here) */ onLines?: () => void; /** one more detail line under the room */ onDetail?: () => void; /** (Dec 24) the room's own window: its daily log and photos */ onOpen?: () => void }) {
   const [open, setOpen] = React.useState(false)
   const [note, setNote] = React.useState(room.note || '')
   React.useEffect(() => { if (open) setNote(room.note || '') }, [open])
@@ -146,6 +146,7 @@ export function RoomMenu({ jobId, room, onLines, onDetail }: { jobId: string; ro
         {[...FLOORS, ''].map((f) => <button key={f || 'none'} type="button" onClick={() => setRoom(jobId, room.name, { floor: f || null })} data-floor-pick={f || 'none'} className={cn('inline-flex h-8 items-center rounded-full border px-3 text-[0.8125rem] font-semibold', (room.floor || '') === f ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-2 hover:border-[#c6bfb4]')}>{f || 'None'}</button>)}
       </div>
       <div className="mt-3 border-t border-line-2 pt-2">
+        {onOpen && <button type="button" onClick={() => { setOpen(false); onOpen() }} data-room-open-window className={row}><ArrowUpRight className="h-4 w-4 text-muted" />Open the room<span className="ml-auto text-[0.75rem] font-normal text-muted">Its log and photos</span></button>}
         {onLines && <button type="button" onClick={() => { setOpen(false); onLines() }} data-room-lines-menu className={row}><Layers className="h-4 w-4 text-muted" />Its walls and floors<span className="ml-auto text-[0.75rem] font-normal text-muted">{room.surfaces.length}</span></button>}
         {onDetail && <button type="button" onClick={() => { setOpen(false); onDetail() }} data-room-detail-menu className={row}><Plus className="h-4 w-4 text-muted" />Add a detail<span className="ml-auto text-[0.75rem] font-normal text-muted">1 niche, a saddle…</span></button>}
       </div>

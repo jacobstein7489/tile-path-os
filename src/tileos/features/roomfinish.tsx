@@ -153,14 +153,15 @@ export function RoomFinishLine({ jobId, room, canEdit }: { jobId: string; room: 
   const left = canEdit ? finishLeft(room) : []
   if (!words.length && !left.length) return null
   return (
-    <button type="button" onClick={() => s.open({ t: 'roomfinish', jobId, room: room.name })} className="flex w-full min-w-0 items-start gap-x-3 border-t border-line-2 px-5 py-2.5 text-left transition row-hover max-sm:px-3 lg:gap-x-5" data-room-finish={room.name}>
+    <button type="button" onClick={() => s.open({ t: 'roomfinish', jobId, room: room.name })} className="flex w-full min-w-0 items-start gap-x-3 border-t border-line-2 py-3 pl-4 pr-3 text-left transition row-hover max-sm:pl-3" data-room-finish={room.name}>
       {/* the same place as a wall or floor's picture, so the words line up with theirs */}
-      <span className="w-14 shrink-0 lg:w-10" aria-hidden />
+      <span className="w-11 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className="block text-[0.9375rem] font-semibold leading-[1.375rem] text-ink">How it finishes</span>
+        <span className="block text-[0.9375rem] font-semibold leading-snug text-ink">How it finishes</span>
         <span className="block break-words text-[0.875rem] leading-snug text-ink-2" data-room-finish-words>
-          {words.join(' · ')}
-          {left.length > 0 && <span className="font-medium text-warn-700" data-room-finish-left>{words.length ? ' · ' : ''}To decide: {left.join(', ')}</span>}
+          {words.length ? words.join(' · ') : <span className="text-muted">Nothing said yet</span>}
+          {/* (Dec 24, Jacob: "too much wording") what's left to decide: a small amber dot, its words when pointed at */}
+          {left.length > 0 && <span className="ml-2 inline-block h-1.5 w-1.5 rounded-full bg-warn-500 align-middle" title={`To decide: ${left.join(', ')}`} aria-label={`To decide: ${left.join(', ')}`} data-room-finish-left={left.join(',')} />}
         </span>
       </span>
     </button>
