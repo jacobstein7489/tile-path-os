@@ -208,7 +208,7 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
       {/* the name — on the right the conversation, + Add (the same window as + New) and ···. Room on its right for the
           window's own ✕ (a phone's is on this line); everything under it goes the whole width */}
       <div className={cn('flex min-w-0 items-center gap-2.5', mode === 'modal' && !onClose && 'pr-10 max-sm:pr-0')}>
-        <h2 className={cn(mode === 'page' ? 'font-display text-[2rem] font-bold leading-[1.06] tracking-[-0.025em] text-ink max-sm:text-[1.5rem]' : WIN_TITLE, 'min-w-0 break-words')} {...(mode === 'page' ? { 'data-page-title': '' } : {})}>{job.name}</h2>
+        <h2 className={cn(mode === 'page' ? 'font-display text-[2rem] font-bold leading-[1.06] tracking-[-0.025em] text-ink max-sm:text-[1.375rem] max-sm:leading-[1.15]' : WIN_TITLE, 'min-w-0 break-words')} {...(mode === 'page' ? { 'data-page-title': '' } : {})}>{job.name}</h2>
         {pricing && <span className="min-w-0 shrink-0 max-sm:hidden">{statusChip}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {!pricing && (

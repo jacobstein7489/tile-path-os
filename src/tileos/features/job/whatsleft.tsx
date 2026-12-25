@@ -198,13 +198,17 @@ export function WhatsLeft({ job }: { job: Job }) {
     <div className="flex min-w-0 flex-col">
     {/* (Dec 25) the same bar as every tab's: how many (the tab already says "To do"), and whose — everyone's, or one
         person's */}
-    <PaperBar mark="data-left-head" lead={<BarSum n={shown.length} one="to do" many="to do" none="Nothing to do" countMark="data-left-count" />}>
-      {people.length > 1 && (
-        <span data-left-who>
-          <Filter<string> label="Whose" value={who} onChange={(v) => setWho(v)} allLabel="Everyone" icon={<UserRound />} options={people.map((k) => ({ key: k, label: k === me ? 'You' : PEOPLE[k as PersonKey]?.name || k }))} />
-        </span>
-      )}
-    </PaperBar>
+    <PaperBar mark="data-left-head" lead={
+      /* (Dec 25) whose, right beside how many — on a phone too (the way a page's filters sit on its left) */
+      <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <BarSum n={shown.length} one="to do" many="to do" none="Nothing to do" countMark="data-left-count" />
+        {people.length > 1 && (
+          <span data-left-who>
+            <Filter<string> label="Whose" value={who} onChange={(v) => setWho(v)} allLabel="Everyone" icon={<UserRound />} options={people.map((k) => ({ key: k, label: k === me ? 'You' : PEOPLE[k as PersonKey]?.name || k }))} />
+          </span>
+        )}
+      </span>
+    } />
     <section data-whats-left className="overflow-hidden rounded-[0.875rem] border border-line bg-white [&_[data-left-rows]>*:first-child]:border-t-0">
       <div data-left-rows>
         {shown.map((r) => r.key === 'touchups'
