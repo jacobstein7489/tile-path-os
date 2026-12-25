@@ -9,7 +9,7 @@ import { SearchSelect } from '@/tileos/components/ui/select'
 import { sellsTile } from '@/tileos/data/directory'
 import { DesignerPick } from './details'
 import { FitLine } from '@/tileos/components/ui/fit'
-import { backFromProject, openedFromOverview } from './back'
+import { backFromProject } from './back'
 import { NAV } from '@/tileos/components/shell/shell'
 import { Button, Avatar, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuSep, Pop } from '@/tileos/components/ui/overlay'
@@ -130,55 +130,16 @@ function BackLink({ job }: { job: Job }) {
   )
 }
 export function ProjectPage({ job, tab: initial }: { job: Job; tab?: string }) {
-  const go = useStore((x) => x.go)
   const st = useProjectState(job, initial)
   const pricing = ['request', 'estimating', 'proposal', 'followup'].includes(job.stage)
-  /* (Dec 25) the part that's open is in the page's address (#/job/118/materials): Back — a phone's own too — goes to
-     the part before (the Overview), a link opens its part, even with the page already open */
-  const overviewY = React.useRef(0)
-  React.useEffect(() => {
-    const t = tabFromLink(initial)
-    if (t === st.tab && !initial?.startsWith('step:')) return
-    st.setView(initial?.startsWith('step:') ? null : viewFromTab(initial))
-    st.setTab(t)
-    st.setOpen(openFromTab(job, initial))
-    /* back on the Overview: where it was scrolled to (once it's there again) */
-    if (t === 'overview') restoreY.current = overviewY.current
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initial])
-  const restoreY = React.useRef<number | null>(null)
-  React.useEffect(() => {
-    if (st.tab !== 'overview' || restoreY.current == null) return
-    const y = restoreY.current
-    restoreY.current = null
-    window.scrollTo(0, y)
-  }, [st.tab])
-  React.useEffect(() => () => openedFromOverview(null), [])
-  const toTab = (t: BoardTab) => {
-    if (st.tab === 'overview' && t !== 'overview') { overviewY.current = window.scrollY; openedFromOverview(job.id) } else openedFromOverview(null)
-    st.setView(null)
-    st.setTab(t)
-    if (t !== 'stands') st.setOpen(null)
-    go({ page: 'job', id: job.id, ...(t === 'overview' ? {} : { tab: t }) })
-  }
-  /* a step to do (the header's "Waiting on…", a missing paper): To do, that step open */
-  const onStep = (k: string) => {
-    if (st.tab === 'overview') { overviewY.current = window.scrollY; openedFromOverview(job.id) }
-    st.onStep(k)
-    go({ page: 'job', id: job.id, tab: 'stands' })
-  }
-  /* a phone: a part fills the screen — its name big on top, the bar's ‹ back to the Overview (the project's top is the
-     Overview's) */
-  const part = !pricing && st.tab !== 'overview' && !st.view
   return (
-    /* (Dec 25, Jacob: "the project page still looks the same") a page like any other: its name big on top, its facts and
-       where it is, its tabs — and what's in them flows down the page in white cards (no box with its own scroll) */
-    <div className="min-w-0" data-project-page>
-      <div className={cn(part && 'max-sm:hidden')}>
-        <ProjectHeader job={job} mode="page" pricing={pricing} onChat={() => st.setView({ t: 'chat' })} onMoney={() => toTab('billing')} onTab={toTab} />
-      </div>
-      {pricing ? <div className="mt-4 rounded-2xl bg-white p-6 shadow-[0_0_0_1px_rgba(0,0,0,0.05)]"><PricingWorkspace job={job} /></div> : (
-        <ProjectBoard job={job} open={st.open} setOpen={st.setOpen} view={st.view} setView={st.setView} onStep={onStep} tab={st.tab} setTab={toTab} flow />
+    /* (Dec 23, v20) its own paper box on the stone, its name big at the top of it */
+    <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white shadow-card" data-project-page>
+      <ProjectHeader job={job} mode="page" pricing={pricing} onChat={() => st.setView({ t: 'chat' })} onMoney={() => { st.setView(null); st.setTab('billing') }} onTab={(t) => { st.setView(null); st.setTab(t) }} />
+      {pricing ? <div className="p-6"><PricingWorkspace job={job} /></div> : (
+        <>
+          <div className="h-[min(48rem,calc(100dvh-14rem))] min-h-[24rem]"><ProjectBoard job={job} open={st.open} setOpen={st.setOpen} view={st.view} setView={st.setView} onStep={st.onStep} tab={st.tab} setTab={st.setTab} /></div>
+        </>
       )}
     </div>
   )
@@ -300,7 +261,7 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
     : <Status tone={status.tone} plain={status.tone !== 'bad'} className="min-w-0">{status.label}</Status>
   const hold = !pricing && job.hold
   return (
-    <div className={cn('relative', mode === 'page' ? 'pb-1 pt-0' : 'bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3')} data-stands-head>
+    <div className={cn('relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3', mode === 'page' && 'lg:px-6 lg:pt-3')} data-stands-head>
       {mode === 'page' && <BackLink job={job} />}
       {/* the name — on the right the conversation, + Add (the same window as + New) and ···. Room on its right for the
           window's own ✕ (a phone's is on this line); everything under it goes the whole width */}

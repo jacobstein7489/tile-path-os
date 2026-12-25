@@ -43,13 +43,6 @@ function setPicks(me: string, f: (p: Picks) => Picks) {
 }
 /** where the crews are today: the crew list sent last night (or this morning) — the jobs with people there. No list
  *  for today yet: the jobs with a crew booked today */
-/** (Dec 25) how to turn the location on — the phone's own steps (an iPhone's, an Android's); a computer: its browser */
-function locHelp(): string {
-  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
-  if (/iPhone|iPad|iPod/.test(ua)) return 'Location is off. Settings → Privacy & Security → Location Services → Safari Websites → While Using the App.'
-  if (/Android/.test(ua)) return 'Location is off. Chrome → ⋮ → Settings → Site settings → Location.'
-  return 'Location is off in this browser.'
-}
 export function siteJobs(s: Store, day = TODAY): Job[] {
   const all = Object.values(s.jobs).filter((j) => !j.hold)
   const said = (j: Job) => (j.onSite?.day === day ? j.onSite : j.crewPlan?.day === day ? j.crewPlan : undefined)
@@ -231,9 +224,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const [, found] = React.useReducer((n: number) => n + 1, 0)
   const jobs = day ? day.jobs : roundJobs(s, me)
   const ids = jobs.map((j) => j.id).join()
-  /* (Dec 25) asked for it and still no location: how to turn it on — a phone only, its own steps */
-  const [asked, setAsked] = React.useState(false)
-  const locate = () => { setAsked(true); setHere(undefined); void whereAmI().then((p) => setHere(p)) }
+  const locate = () => { setHere(undefined); void whereAmI().then((p) => setHere(p)) }
   React.useEffect(() => { let on = true; void whereAmI().then((p) => { if (on) setHere(p) }); return () => { on = false } }, [])
   /* each address found (near where you are, once the phone says where that is) */
   /* (the map asked about every one: one it couldn't answer goes last, the rest are planned without it) */
@@ -313,9 +304,9 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
               <div className="mt-0.5 text-[0.8125rem] leading-snug text-muted" data-rounds-from>
                 {here === undefined ? 'Finding where you are…'
                   : here ? <>{finding || (known.length && !planned) ? 'From where you are' : known.length >= 2 ? 'The quickest order, from where you are' : 'From where you are'}{planned && !planned.road ? ' · a guess, the road map didn’t answer' : ''}</>
-                    : <>From the first stop{asked && <span className="block" data-rounds-locate-help>{locHelp()}</span>}</>}
+                    : <>Your location is off, so it starts at the first stop. To turn it on: the phone’s <b className="font-medium text-ink-2">Settings → Privacy & Security → Location Services → Safari Websites → While Using</b>.</>}
               </div>
-              {here === null && <button type="button" onClick={locate} className="mt-1.5 inline-flex items-center gap-1.5 text-[0.84375rem] font-semibold text-brand-700" data-rounds-locate><LocateFixed className="h-4 w-4" />Use my location</button>}
+              {here === null && <button type="button" onClick={locate} className="mt-1.5 inline-flex items-center gap-1.5 text-[0.84375rem] font-semibold text-brand-700" data-rounds-locate><LocateFixed className="h-4 w-4" />Try my location again</button>}
             </div>
           </div>
         )}

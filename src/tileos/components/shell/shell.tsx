@@ -13,7 +13,7 @@ import { notifyHint } from '@/tileos/features/notify'
 import { Helper } from '@/tileos/features/helper'
 import { AskIcon } from '@/tileos/features/askbutton'
 import { useStore, meOf, type Page, homeOf } from '@/tileos/store'
-import { backFromProject, backToOverview } from '@/tileos/features/job/back'
+import { backFromProject } from '@/tileos/features/job/back'
 import { todayCount } from '@/tileos/features/mytasks'
 import { payOpen } from '@/tileos/features/pay'
 import { inboxUnread } from '@/tileos/features/inbox'
@@ -665,26 +665,14 @@ export function CommandPalette() {
   )
 }
 
-/** (Dec 23) a phone's bar on a project's page: back to where you came from — (Dec 25) in one of its parts (To do, Tile &
- *  materials…), back to the project's Overview, "‹ 118 Park" */
+/** (Dec 23) a phone's bar on a project's page: back to where you came from */
 function PhoneBack({ jobId }: { jobId: string }) {
   const s = useStore()
   const b = backFromProject(s, jobId, (p) => NAV[p]?.label)
-  const job = s.jobs[jobId]
-  const part = !!s.route.tab && s.route.tab !== 'overview' && !!job && !['request', 'estimating', 'proposal', 'followup'].includes(job.stage)
-  const cls = 'font-display -ml-1.5 inline-flex min-w-0 flex-1 items-center gap-0.5 text-left text-[1.3125rem] font-bold tracking-[-0.015em] text-ink max-[24rem]:text-[1.1875rem]'
   return (
-    <>
-      {part && (
-        <button type="button" onClick={() => backToOverview(jobId, s.go)} aria-label={`Back to ${job.name}`} className={cn(cls, 'sm:hidden')} data-phone-part-back>
-          <ChevronLeft className="h-6 w-6 shrink-0 text-ink-2" strokeWidth={2.4} />
-          <span className="min-w-0 truncate">{job.name}</span>
-        </button>
-      )}
-      <button type="button" onClick={() => s.go(b.to)} aria-label={`Back to ${b.label}`} className={cn(cls, part && 'max-sm:hidden')} data-phone-title data-phone-back={b.to.page}>
-        <ChevronLeft className="h-6 w-6 shrink-0 text-ink-2" strokeWidth={2.4} />
-        <span className="min-w-0 truncate">{b.label}</span>
-      </button>
-    </>
+    <button type="button" onClick={() => s.go(b.to)} aria-label={`Back to ${b.label}`} className="font-display -ml-1.5 inline-flex min-w-0 flex-1 items-center gap-0.5 text-left text-[1.3125rem] font-bold tracking-[-0.015em] text-ink max-[24rem]:text-[1.1875rem]" data-phone-title data-phone-back={b.to.page}>
+      <ChevronLeft className="h-6 w-6 shrink-0 text-ink-2" strokeWidth={2.4} />
+      <span className="min-w-0 truncate">{b.label}</span>
+    </button>
   )
 }
