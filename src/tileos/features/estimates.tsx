@@ -946,6 +946,8 @@ type BarStep = { key: string; label: string; state: CircleState; sub?: string; w
  *  under it — who has it and since when. Each step's name, who and when on a hover */
 function EstBar({ steps, now, words }: { steps: BarStep[]; /** where it is, in words (its status) */ now?: string; words?: React.ReactNode }) {
   const cur = steps.find((x) => x.state === 'now' || x.state === 'bad') || steps[steps.length - 1]
+  /* approved is the end of the road: done, all of it green */
+  const done = (x: BarStep) => x.state === 'done' || (x.key === 'approved' && x.state === 'now')
   const tip = (x: BarStep) => [x.label, x.who ? PEOPLE[x.who]?.short : '', x.sub].filter(Boolean).join(' · ')
   return (
     <div className="mt-3" data-est-bar>
@@ -953,7 +955,7 @@ function EstBar({ steps, now, words }: { steps: BarStep[]; /** where it is, in w
         {steps.map((x) => (
           <li key={x.key} className="min-w-0 py-1.5" title={tip(x)} aria-label={tip(x)} aria-current={x === cur ? 'step' : undefined} data-est-step={x.key} data-state={x.state}>
             <span className="block h-1.5 overflow-hidden rounded-full bg-wash-2">
-              <span className={cn('block h-full rounded-full', x.state === 'done' ? 'bg-[#3d9a6a]' : x.state === 'bad' ? 'bg-bad-500' : 'bg-brand-500')} style={{ width: x.state === 'done' || x.state === 'bad' ? '100%' : x.state === 'now' ? '45%' : '0%' }} />
+              <span className={cn('block h-full rounded-full', done(x) ? 'bg-[#3d9a6a]' : x.state === 'bad' ? 'bg-bad-500' : 'bg-brand-500')} style={{ width: done(x) || x.state === 'bad' ? '100%' : x.state === 'now' ? '45%' : '0%' }} />
             </span>
           </li>
         ))}
