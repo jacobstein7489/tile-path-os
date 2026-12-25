@@ -5,6 +5,7 @@
 import { useStore, addHist, meOf } from '@/tileos/store'
 import { GROUTS, JOINTS, hasTile, type Tile, type Surface, type Grout } from '@/tileos/data/jobs'
 import { sameTile, type ReadTile, type ReadRoom } from './reader'
+import { TODAY, md } from '@/tileos/lib/today'
 import { METHODS, type MethodKey } from '@/tileos/data/takeoff'
 import type { Item } from '@/tileos/data/items'
 import { parseMetal, metalItem, metalText } from '@/tileos/data/catalog'
@@ -168,6 +169,8 @@ export function applyRead(jobId: string, picks: ReadTile[], o: { file?: string; 
   const matched = new Set(picks.flatMap((p) => p.goesOn.filter((l) => known.has(l)))).size
   /* the tag each tile from the paperwork got, in the paperwork's order */
   const tags: string[] = []
+  /* (Dec 24) a number newer paperwork changed: what it was, and what it is now */
+  const revised: string[] = []
   S().commit(
     (s) => {
       const mine = (s.tiles[jobId] ||= {})
@@ -187,12 +190,17 @@ export function applyRead(jobId: string, picks: ReadTile[], o: { file?: string; 
         taken.add(tag)
         tags[i] = tag
         const base: Tile = same ? { ...same } : { tag, name: p.name, size: '', finish: '', maker: '', supplier: '', suppliedBy: 'GC', sku: '' }
+        const was = same?.paper
+        const unit = p.unit || 'SF'
+        const changed = !!(p.qty && was && (was.qty !== p.qty || was.unit !== unit))
+        if (changed && was) revised.push(`${tag} ${was.qty.toLocaleString('en-US')} → ${p.qty!.toLocaleString('en-US')} ${unit === 'boxes' ? 'boxes' : 'SF'}`)
         const t: Tile = {
           ...base,
           name: p.name || base.name,
           ...(p.size ? { size: p.size } : {}), ...(p.finish ? { finish: p.finish } : {}), ...(p.maker ? { maker: p.maker } : {}), ...(p.supplier ? { supplier: p.supplier } : {}),
           ...(p.grout ? { grout: groutKeyFor(s, p.grout) } : {}), ...(p.joint ? { joint: jointOf(p.joint) } : {}), ...(p.boxSF ? { boxSF: p.boxSF } : {}),
-          ...(p.qty ? { paper: { qty: p.qty, unit: p.unit || 'SF' } } : {}), ...(p.note && !base.note ? { note: p.note } : {}),
+          ...(p.qty ? { paper: { qty: p.qty, unit } } : {}), ...(p.note && !base.note ? { note: p.note } : {}),
+          ...(changed && was ? { revs: [...(base.revs || []), { qty: was.qty, unit: was.unit, at: md(TODAY), ...(o.file ? { file: o.file } : {}) }] } : {}),
           ...(p.trim ? { trim: true } : {}),
           /* its picture from the paperwork — unless someone put one on it already */
           ...(p.pic && !base.photo ? { photo: p.pic, color: p.picColor } : {}),
@@ -237,6 +245,7 @@ export function applyRead(jobId: string, picks: ReadTile[], o: { file?: string; 
       const jj = s.jobs[jobId]
       if (jj && !jj.tileStore && stores.length === 1) jj.tileStore = stores[0]
       addHist(s, jobId, { who: me(), kind: 'setup', title: `Read from the tile paperwork${o.file ? ` · ${o.file}` : ''}`, detail: `${picks.length} tile${picks.length === 1 ? '' : 's'} (${added} new) · ${placed} wall${placed === 1 ? '' : 's'} and floors matched` })
+      if (revised.length) addHist(s, jobId, { who: me(), kind: 'material', title: 'Tile paperwork revised', detail: revised.join(' · ') })
     },
     `Read from the paperwork · ${picks.length} tile${picks.length === 1 ? '' : 's'}`,
     { sub: `${matched} wall${matched === 1 ? '' : 's'} and floors matched. Check where each one goes.` },

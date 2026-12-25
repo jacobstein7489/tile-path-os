@@ -391,6 +391,8 @@ export interface Tile {
   note?: string
   /** how much the tile paperwork (the client's or the store's) has of it — checked against what we need */
   paper?: { qty: number; unit: 'SF' | 'boxes' }
+  /** (Dec 24) what the paperwork said before — each time newer paperwork changed it: what it was, when, which file */
+  revs?: { qty: number; unit: 'SF' | 'boxes'; at: string; file?: string }[]
   /** a trim piece — a wall cap, a jolly, a pencil liner, a bullnose: it goes on with the walls' own tile, counted by the
    *  piece, never by the square foot */
   trim?: boolean

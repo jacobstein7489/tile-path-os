@@ -23,11 +23,11 @@ import { GROUTS, JOINTS, byTag, tilesOf, hasTile, sfFor, type Tile, type Surface
 import { METHODS, type MethodKey } from '@/tileos/data/takeoff'
 import { timeLabel } from '@/tileos/data/calendar'
 import { TODAY, labelFromIso, isoFromLabel } from '@/tileos/lib/today'
-import { mailLive, emailText } from './mailout'
-import { realOwner, stepsFor, stepCounts, markStep, reopenStep, skipStep, setStepOwner, setStepDue, noteStep, removeJobStep, toggleStepFollow, markTileOrdered, checkInTile, sendRevisedQty, setSiteAnswer, finishSiteCheck, siteFloorsLeft, siteFixed, siteRecheck, siteRooms, siteQuestions, siteProblem, waitOnStep, stopWaiting, tileNotYet, materialsCame, materialsLate, estimatorFor, takesTile, scopeLock, SITE_CHECKS, PHASES, BEFORE_TILE_OS, isTileProblem, type StepView, setFloorLevel, fracIn, floorRooms, isFloor, sendFloorProblems, setLaser, LASER_AT, LEVEL_OK, LEVEL_PREP } from './steps'
+import { mailLive, emailText, emailQuantities, supplierEmails, type QtyLine } from './mailout'
+import { realOwner, stepsFor, stepCounts, markStep, reopenStep, skipStep, setStepOwner, setStepDue, noteStep, removeJobStep, toggleStepFollow, markTileOrdered, checkInTile, sendRevisedQty, markQtySent, setSiteAnswer, finishSiteCheck, siteFloorsLeft, siteFixed, siteRecheck, siteRooms, siteQuestions, siteProblem, waitOnStep, stopWaiting, tileNotYet, materialsCame, materialsLate, estimatorFor, takesTile, scopeLock, SITE_CHECKS, PHASES, BEFORE_TILE_OS, isTileProblem, type StepView, setFloorLevel, fracIn, floorRooms, isFloor, sendFloorProblems, setLaser, LASER_AT, LEVEL_OK, LEVEL_PREP } from './steps'
 import { insidePeople, StepIcon } from './steps-ui'
 import { starredBy, toggleStepStar } from './star'
-import { patchTile, setTileOn, readPhoto, refKey } from './tiles'
+import { patchTile, setTileOn, readPhoto, refKey, tileStoreOf } from './tiles'
 import { methodOf, suggestMethod, methodsFor, takeoff, materialStatus, qtyLabel, GROUPS, type Group } from './takeoff'
 import { confirmSetting, SetupPicker, choiceOf, type Choice } from './setting'
 import { isWall } from './heights'
@@ -332,7 +332,9 @@ function StepResult({ job, v }: { job: Job; v: StepView }) {
           {tiles.map((t) => {
             const r = qtyRow(s, job.id, t)
             const word = r.have == null ? 'Not listed' : r.need == null ? `${r.have} ${unitWord(r.unit, r.have)}` : r.short > 0 ? `${r.short} ${unitWord(r.unit, r.short)} short` : 'Enough'
-            return <ResultRow key={t.tag} icon={<Ruler />} title={<><b className="font-semibold">{t.tag}</b> {t.name}</>} sub={r.need != null ? `${r.have != null ? `Has ${r.have} · ` : ''}we need ${r.need} ${unitWord(r.unit, r.need)} with the extra for cuts` : undefined} right={word} tone={r.short > 0 ? 'bad' : r.have != null ? 'ok' : undefined} />
+            /* (Dec 24) newer paperwork changed it: what it was */
+            const was = t.revs?.length ? t.revs[t.revs.length - 1] : undefined
+            return <ResultRow key={t.tag} icon={<Ruler />} title={<><b className="font-semibold">{t.tag}</b> {t.name}</>} sub={r.need != null ? `${r.have != null ? `Has ${r.have} · ` : ''}we need ${r.need} ${unitWord(r.unit, r.need)} with the extra for cuts${was ? ` · revised, was ${was.qty.toLocaleString('en-US')}` : ''}` : undefined} right={word} tone={r.short > 0 ? 'bad' : r.have != null ? 'ok' : undefined} />
           })}
         </ResultBox>
       )
@@ -774,6 +776,17 @@ function OpenRow({ onClick, className, children, ...rest }: React.HTMLAttributes
   return <div role="button" tabIndex={0} {...rest} onClick={onClick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } }} className={cn('cursor-pointer', className)}>{children}</div>
 }
 function Block({ title, right, children, className }: { title: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  /* (Dec 24, direction A) in the step's own window its work is on a white card already: the card's lines */
+  const inWin = !!React.useContext(StepHost)
+  if (inWin) return (
+    <section className={cn('-mx-4', className)} data-step-block>
+      <header className="flex min-h-7 items-center gap-3 px-4 pb-1">
+        <h4 className="text-[0.8125rem] font-semibold text-muted">{title}</h4>
+        {right && <span className="ml-auto flex min-w-0 items-center gap-2 text-[0.78125rem] text-muted">{right}</span>}
+      </header>
+      <div className="border-t border-line-2">{children}</div>
+    </section>
+  )
   return (
     <section className={cn('overflow-hidden rounded-xl border border-line', className)}>
       <header className="flex min-h-10 items-center gap-3 border-b border-line-2 bg-wash px-4 py-2 sm:min-h-9 sm:py-1.5">
@@ -903,6 +916,86 @@ export function qtyRow(s: Store, jobId: string, t: Tile): QtyRow {
   return { t, on, sf, unit, need, have, short }
 }
 const unitWord = (u: 'SF' | 'boxes', n?: number) => (u === 'boxes' ? (n === 1 ? 'box' : 'boxes') : 'SF')
+/** (Dec 24) our quantities, for the tile store: each wall and floor that gets tile — its room, its tile when it has one
+ *  already, its square feet, and with the extra for cuts (the company's own, Settings) */
+export function ourAreas(s: Store, jobId: string): QtyLine[] {
+  const tiles = s.tiles[jobId] || {}
+  return (s.rooms[jobId] || []).flatMap((r) => r.surfaces.filter((x) => takesTile(x.name) && (x.sf || 0) > 0).map((x) => {
+    const t = x.tile ? tiles[x.tile] : undefined
+    return { room: r.name, surface: x.name, ...(x.tile ? { tile: t ? `${t.tag} ${t.name}`.trim() : x.tile } : {}), sf: Math.round(x.sf || 0), withExtra: Math.ceil((x.sf || 0) * (1 + wasteOf(s, x) / 100)) }
+  }))
+}
+
+/** (Dec 24, Jacob: "the tile store… waits for our quantities… with the click of a button") our numbers, to the store:
+ *  each tile, how much — then one button. It goes from Tile OS with the spreadsheet attached; each tile remembers what
+ *  we sent, and their paperwork is checked against it when it comes */
+function SendOurQty({ job }: { job: Job }) {
+  const s = useStore()
+  const lines = ourAreas(s, job.id)
+  const store = tileStoreOf(s, job.id)
+  const emails = store ? supplierEmails(s, store) : []
+  const sent = s.stepRecs[job.id]?.getpaper?.sent
+  const me = PEOPLE[meOf(s.role)]
+  const [open, setOpen] = React.useState(false)
+  const [to, setTo] = React.useState(emails.join(', '))
+  const [text, setText] = React.useState(() => ['Hi,', '', `Here are our tile quantities for ${job.name}${job.address && job.address !== job.name ? ` (${job.address})` : ''}, wall by wall and floor by floor. They include the extra for cuts. The spreadsheet is attached.`, '', 'Please send us your paperwork when it’s ready.', '', 'Thanks,', me?.name || 'Cobblestone'].join('\n'))
+  const [busy, setBusy] = React.useState(false)
+  const direct = mailLive()
+  if (!lines.length) return null
+  const total = lines.reduce((n, l) => n + l.withExtra, 0)
+  const done = () => { markQtySent(job.id, { to: to.trim(), store: store || undefined, areas: lines }); setOpen(false) }
+  const send = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const r = await emailQuantities(job.id, { to, message: text, lines })
+      if (!r.ok) { toast.error(r.why); return }
+      done()
+    } finally { setBusy(false) }
+  }
+  const copy = async () => {
+    const table = [...lines.map((l) => `${l.room} · ${l.surface}${l.tile ? ` (${l.tile})` : ''}: ${l.withExtra.toLocaleString('en-US')} SF`), `Total: ${total.toLocaleString('en-US')} SF`].join('\n')
+    try { await navigator.clipboard.writeText(`${text}\n\n${table}`); toast('Copied. Paste it into your email') } catch { toast('Couldn’t copy. Select the text and copy it') }
+  }
+  return (
+    <Block title="Our quantities" right={sent ? `Sent to ${sent.to} ${sent.at}` : 'with the extra for cuts'}>
+      <div data-our-qty>
+        {lines.map((l) => (
+          <div key={`${l.room}|${l.surface}`} className="flex min-w-0 items-center gap-3 border-t border-line-2 px-4 py-2.5 first:border-t-0" data-our-qty-line={`${l.room} · ${l.surface}`}>
+            <span className="min-w-0 flex-1 leading-snug">
+              <span className="block break-words text-[0.875rem] font-medium text-ink">{l.room} · {l.surface}</span>
+              {l.tile && <span className="block break-words text-[0.78125rem] text-muted">{l.tile}</span>}
+            </span>
+            <span className="shrink-0 text-right text-[0.875rem] font-semibold tnum text-ink">{l.withExtra.toLocaleString('en-US')} SF</span>
+          </div>
+        ))}
+        <div className="flex items-center gap-3 border-t border-line-2 px-4 py-2.5 text-[0.875rem]" data-our-qty-total>
+          <span className="flex-1 font-semibold text-ink">Total</span>
+          <span className="shrink-0 font-semibold tnum text-ink">{total.toLocaleString('en-US')} SF</span>
+        </div>
+      </div>
+      {!open ? (
+        <div className="flex justify-end border-t border-line-2 px-4 py-3">
+          <Button variant={sent ? undefined : 'primary'} icon={<Send />} onClick={() => setOpen(true)} data-our-qty-open>{sent ? 'Send them again' : store ? `Send to ${store}` : 'Send to the tile store'}</Button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3 border-t border-line-2 px-4 py-3" data-our-qty-send>
+          <Field label="To"><TextInput value={to} onChange={(e) => setTo(e.target.value)} placeholder={store ? `${store}’s email` : 'The tile store’s email'} data-our-qty-to /></Field>
+          <Field label="Message"><TextArea rows={7} value={text} onChange={(e) => setText(e.target.value)} /></Field>
+          <div className="text-[0.8125rem] text-muted">The table goes in the email, and the spreadsheet with it.</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+            <span className="ml-auto" />
+            <Button icon={<Copy />} onClick={copy}>Copy</Button>
+            {direct
+              ? <Button variant="primary" icon={<Send />} disabled={busy || !/@/.test(to)} onClick={send} data-our-qty-go>{busy ? 'Sending…' : 'Send'}</Button>
+              : <Button variant="primary" icon={<Check />} onClick={done} data-our-qty-mark>Mark it sent</Button>}
+          </div>
+        </div>
+      )}
+    </Block>
+  )
+}
 const PAPER_OK = (f: File) => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name)
 
 /** 1 · someone gets the paperwork from the store and puts it here */
@@ -918,9 +1011,11 @@ function GetPaper({ job, v }: { job: Job; v: StepView }) {
     setBusy(true)
     try { await keepFiles(job.id, files, 'paperwork') } finally { setBusy(false) }
   }
-  /* whoever enters the paperwork: upload it here and it's read and entered right away — tiles, walls and floors */
+  /* whoever enters the paperwork: upload it here and it's read and entered right away — tiles, walls and floors. (Dec 24)
+     The store waits for our numbers: they go first, in one go */
   if (scopeLock(s, job.id).canEdit) return (
     <div className="flex flex-col gap-4">
+      {!kept.length && <SendOurQty job={job} />}
       <PaperRead job={job} />
       {v.state !== 'done' && !kept.length && (
         <Actions>
@@ -1077,6 +1172,7 @@ function Quantities({ job, v }: { job: Job; v: StepView }) {
   /* no tile entered from the paperwork yet: it goes in right here — no going back a step */
   if (!rows.length) return (
     <div className="flex flex-col gap-4">
+      {scopeLock(s, job.id).canEdit && <SendOurQty job={job} />}
       {scopeLock(s, job.id).canEdit && <PaperRead job={job} />}
       <Block title="Each tile"><Quiet>No tile from the paperwork on the walls and floors yet{scopeLock(s, job.id).canEdit ? '. Upload it above and AI reads it' : ''}. Then each tile shows what the paperwork has against what we need.</Quiet></Block>
     </div>
@@ -1115,6 +1211,9 @@ function TileQty({ job, r }: { job: Job; r: QtyRow }) {
     if (paper?.qty === r.have && unit === r.unit) return
     patchTile(job.id, r.t.tag, { paper: paper || (unit !== r.unit ? { qty: r.have || 0, unit } : undefined) })
   }
+  /* (Dec 24) our numbers for its walls and floors went to the store: the day */
+  const sentRec = s.stepRecs[job.id]?.getpaper?.sent
+  const sentAt = sentRec && r.on.some((f) => sentRec.areas.some((a) => a.room === f.room && a.surface === f.x.name)) ? sentRec.at : ''
   const tone: Tone = !r.on.length ? 'neutral' : r.have == null ? 'neutral' : r.need == null ? 'neutral' : r.short ? 'bad' : 'ok'
   const word = !r.on.length ? 'Where?' : r.have == null ? 'Enter it' : r.need == null ? '' : r.short ? `${r.short.toLocaleString('en-US')} short` : 'Enough'
   return (
@@ -1126,18 +1225,20 @@ function TileQty({ job, r }: { job: Job; r: QtyRow }) {
           <MultiSelect values={vals} options={opts} label={`Where ${r.t.tag} goes`} placeholder="Where does it go?" width={360} className="mt-1 min-h-8 py-1 text-[0.8125rem]" onChange={(keys) => setTileOn(job.id, r.t.tag, keys.map((k) => { const [room, surface] = k.split('|'); return { room, surface } }))} summary={(p) => (p.length > 2 ? `${p[0].label} and ${p.length - 1} more` : p.map((o) => o.label).join(', '))} />
         </div>
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <TextInput inputMode="decimal" aria-label={`${r.t.tag} on the paperwork`} value={qty} placeholder="" onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, ''))} onBlur={() => save()} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} className="h-9 w-[4.75rem] text-right tnum" />
         <Menu align="end" width={190} trigger={<button className="inline-flex h-9 items-center gap-1 rounded-[0.5625rem] border border-line bg-white px-2 text-[0.8125rem] font-medium text-ink-2 hover:bg-wash">{unitWord(r.unit)}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>}>
           <MenuLabel>The paperwork counts it in</MenuLabel>
           <MenuItem checked={r.unit === 'SF'} onSelect={() => save('SF')}>Square feet</MenuItem>
           <MenuItem checked={r.unit === 'boxes'} onSelect={() => save('boxes')}>Boxes</MenuItem>
         </Menu>
+        {/* (Dec 24) newer paperwork changed it: what it was — every change, in the tile's history */}
+        {r.t.revs?.length ? <span className="basis-full text-[0.75rem] leading-tight text-muted" title={r.t.revs.map((v) => `Was ${v.qty.toLocaleString('en-US')} ${unitWord(v.unit, v.qty)} · changed ${v.at}${v.file ? ` by ${v.file}` : ''}`).join('\n')} data-qty-revised={r.t.tag}>Revised · was {r.t.revs[r.t.revs.length - 1].qty.toLocaleString('en-US')} {unitWord(r.t.revs[r.t.revs.length - 1].unit, r.t.revs[r.t.revs.length - 1].qty)}</span> : null}
       </div>
       <div className="text-right leading-tight max-md:text-left">
         {r.unit === 'boxes' && !r.t.boxSF && r.on.length > 0
           ? <label className="inline-flex items-center gap-1 text-[0.75rem] text-muted"><TextInput inputMode="decimal" aria-label="SF in a box" value={box} placeholder="SF" onChange={(e) => setBox(e.target.value.replace(/[^\d.]/g, ''))} onBlur={() => Number(box) > 0 && patchTile(job.id, r.t.tag, { boxSF: Number(box) })} className="h-8 w-[3.5rem] text-right tnum" />in a box</label>
-          : <><span className="block text-[0.84375rem] font-semibold tnum text-ink-2">{r.need != null ? `${r.need.toLocaleString('en-US')} ${unitWord(r.unit, r.need)}` : ''}</span><span className="block text-[0.71875rem] text-faint">we need</span></>}
+          : <><span className="block text-[0.84375rem] font-semibold tnum text-ink-2">{r.need != null ? `${r.need.toLocaleString('en-US')} ${unitWord(r.unit, r.need)}` : ''}</span><span className="block text-[0.71875rem] text-faint">{sentAt ? `we need · sent ${sentAt}` : 'we need'}</span></>}
       </div>
       <div className="text-right"><Status tone={tone}>{word}</Status></div>
     </div>

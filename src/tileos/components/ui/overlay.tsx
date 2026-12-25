@@ -225,10 +225,10 @@ export function Modal({
         {bodyClass !== undefined ? (
           /* a window whose body was laid out on its own card (its own padding, its own full-width lines): one soft card,
              the same as the rest */
-          <div className="shrink-0 px-3 pb-4 pt-3 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pt-2.5" data-win-body>
+          <div className="shrink-0 px-3 pb-4 pt-3 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>
             <div className={cn('overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]', bodyClass)}>{children}</div>
           </div>
-        ) : <div className="shrink-0 px-3 pb-4 pt-3 empty:hidden max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pt-2.5" data-win-body>{children}</div>}
+        ) : <div className="shrink-0 px-3 pb-4 pt-3 empty:hidden max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>{children}</div>}
         {/* nothing under its lists: its bottom edge, the same as one */}
         <div className="h-5 shrink-0 max-sm:h-[calc(1.5rem+env(safe-area-inset-bottom,0px))] [:not(:empty)+&]:hidden" aria-hidden />
       </div>

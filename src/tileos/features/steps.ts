@@ -13,7 +13,7 @@ import { PEOPLE, fmtMoney, type Job, type PersonKey, type Role } from '@/tileos/
 import { shortNow, type Task } from '@/tileos/data/work'
 import { hasTile, sfFor, takesTile, type Room } from '@/tileos/data/jobs'
 import { teamOf, EST_TEAM0 } from '@/tileos/data/estimates'
-import { TODAY, addDays, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
+import { TODAY, addDays, isoFromLabel, labelFromIso, md } from '@/tileos/lib/today'
 import { settingStatus } from './setting'
 import { materialStatus } from './takeoff'
 import { installerOf } from './upcoming'
@@ -81,6 +81,8 @@ export interface StepRec {
   no?: { note?: string; by: PersonKey; at: string }
   /** revised quantities sent back on the paperwork — waiting for the new one */
   qty?: { at: string; to: string; text: string }
+  /** (Dec 24) our quantities sent to the tile store: each wall and floor with its square feet (the extra for cuts in) */
+  sent?: { at: string; to: string; areas: { room: string; surface: string; sf: number }[] }
   /** waiting on someone outside (the store, the installer…) — back on the owner's Today on that day */
   wait?: { on: string; back: string; at: string }
   /** what changed from the estimate, found at the meeting or on the site walk */
@@ -798,6 +800,24 @@ export function sendRevisedQty(jobId: string, o: { to: string; text: string }) {
     st.tasks.forEach((x) => { if ((x.step === `${jobId}:rooms` || x.step === `${jobId}:qty`) && x.state === 'now') { x.state = 'waiting'; x.waitingOn = o.to || 'the client'; x.followUp = labelFromIso(addDays(TODAY, 2)); x.log.push({ date: NOW, who: me(), text: 'Revised quantities sent' }) } })
     ;(st.hist[jobId] ||= []).unshift({ date: NOW, who: me(), kind: 'material', title: 'Revised quantities sent on the tile paperwork', detail: `${o.to ? `To ${o.to} · ` : ''}${o.text.split('\n').filter((l) => /^[-•]/.test(l.trim())).join(' ').slice(0, 220)}` } as any)
   }, 'Revised quantities sent', { tone: 'wait', sub: `It waits for the new paperwork · back on ${PEOPLE[owner]?.short || 'your'}’s list in 2 days if it doesn’t come.`, close: true })
+}
+
+/** (Dec 24) our quantities went to the tile store: kept on the paperwork step (what, when, to whom) — and the step waits
+ *  on the store for its paperwork, back on the list in two days if it hasn't come */
+export function markQtySent(jobId: string, o: { to: string; store?: string; areas: { room: string; surface: string; withExtra: number }[] }) {
+  const s = S()
+  const j = s.jobs[jobId]
+  if (!j) return
+  const who = o.store || o.to || 'the tile store'
+  const total = o.areas.reduce((n, a) => n + a.withExtra, 0)
+  const open = stepsFor(s, j).find((v) => v.key === 'getpaper')?.state !== 'done'
+  s.commit((st) => {
+    const r = ((st.stepRecs[jobId] ||= {}).getpaper ||= {})
+    /* the day itself ("Nov 25"), not "Today" — it's read again on other days */
+    r.sent = { at: md(TODAY), to: who, areas: o.areas.map((a) => ({ room: a.room, surface: a.surface, sf: a.withExtra })) }
+    if (open) r.wait = { on: who, back: addDays(TODAY, 2), at: NOW }
+    ;(st.hist[jobId] ||= []).unshift({ date: NOW, who: me(), kind: 'material', title: `Our tile quantities sent to ${who}`, detail: `${o.areas.length} ${o.areas.length === 1 ? 'wall or floor' : 'walls and floors'} · ${total.toLocaleString('en-US')} SF with the extra for cuts` } as any)
+  }, `Sent to ${who}`, { sub: open ? `Waiting on their paperwork · back on the list ${labelFromIso(addDays(TODAY, 2))} if it hasn’t come. It’s read and checked against our numbers.` : 'When their paperwork comes, drop it in. It’s read and checked against our numbers.' })
 }
 
 /** waiting on someone outside — the step comes back on its owner's Today that day */

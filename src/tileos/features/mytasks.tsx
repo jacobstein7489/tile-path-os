@@ -4710,6 +4710,9 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
      takes: a site visit — Done, or a Problem found; someone else doing it — Done, Remind them; booking a crew —
      Schedule; a question — WhatsApp (above); an order — Order, Ordered already (below); anything else — Done */
   const kindNow = t.state === 'now' && !theirs && !gcw && !touch.length && !hasAction && !isRequest(t) ? catOf(t) : undefined
+  /* yours, to do now: the circle before its name finishes it — not where its own button finishes it (an order: Order or
+     Ordered; a step of its own: its button) */
+  const circle = !panel && t.state === 'now' && !theirs && !gcw && !touchStep && !isRequest(t) && !hasAction && !orderWin
   const problemTile = kindNow === 'see' ? <T icon={<TriangleAlert />} onClick={() => setTaskCat(t.id, 'problem')} title="Something’s wrong: red until it’s fixed" data-task-problem>Problem</T> : null
   const remindAt = kindNow === 'follow' ? taskPlace(s, t, t.owner || me) : undefined
   const remindWords = remindAt?.talk ? asksMessage(s, [{ ...t, ai: { ...(t.ai || {}), say: `Any update on “${cleanTitle(t.short || t.title, job)}”?` } }], remindAt.talk) : ''
@@ -4721,7 +4724,9 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
     /* (Dec 18) a real order of tile or materials (the AI read it so): Order — the PO for its project; sent, it's done.
        Done is beside it (ordered some other way) */
     : orderWin ? <T main icon={<FileText />} onClick={() => s.open({ t: 'newpo', jobId: t.jobId && s.jobs[t.jobId] ? t.jobId : undefined, fromTask: t.id })} data-task-order>Order</T>
-    /* anything else: Done — one tap, it's done */
+    /* anything else: Done — one tap, it's done. (Dec 24, 21:59, Jacob: "why do you have a checkbox for done and then a
+       separate word done?") the circle before its name is that one tap — no Done button beside it */
+    : circle ? null
     : <T main={!askTile && !crewTile} icon={isRequest(t) ? <Truck /> : <Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done>{isRequest(t) ? 'Dropped off' : 'Done'}</T>
   const tiles: React.ReactNode = panel ? undefined : t.state === 'done' ? (
     (!theirs || admin) ? <T icon={<RotateCcw />} onClick={() => s.reopenTask(t.id)} data-reopen-task>Reopen</T> : undefined
@@ -4836,7 +4841,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       attrs={theirs && t.state !== 'done' ? { 'data-theirs-task': '' } : undefined}
       actions={tiles}
       /* (Dec 24) your own to-do: the circle before its name finishes it (Done, one tap) */
-      check={!panel && t.state === 'now' && !theirs && !gcw && !touchStep && !isRequest(t) ? { onClick: () => { s.completeTask(t.id); s.close() }, label: 'Done' } : undefined}
+      check={circle ? { onClick: () => { s.completeTask(t.id); s.close() }, label: 'Done', mark: 'data-task-done' } : undefined}
       onBack={panel ? () => setPanel(null) : undefined}
       /* the admin gives it to someone else — or takes it over — right here; its day moves the same way. (Dec 7) Whoever
          it's for hands it on the same way: one window, the same on everyone's screen */

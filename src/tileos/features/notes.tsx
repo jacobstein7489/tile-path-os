@@ -189,7 +189,7 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
     <div className={className} {...{ [`data-${kind}-notes`]: '' }}>
       {lines.length > 0 && (
         <div ref={chat} className="flex flex-col" {...{ [`data-${kind}-log`]: '' }} data-chat>
-          <div className="mb-1.5 flex items-center gap-3 px-1.5" data-chat-head>
+          <div className="mb-1.5 flex items-center gap-3 px-4" data-chat-head>
             <span className="text-[0.8125rem] font-semibold text-muted">Activity</span>
             {folded > 0 && <button type="button" onClick={() => setEvery(true)} className="ml-auto rounded-md py-1 text-[0.8125rem] font-semibold text-brand-700 transition hover:underline" data-chat-earlier={folded}>Show {folded} earlier</button>}
           </div>

@@ -370,6 +370,35 @@ export async function emailText(o: { to: string; subject: string; text: string }
   return go({ to, subject: o.subject, html, text: o.text }, useStore.getState())
 }
 
+/* ---------------- our tile quantities, to the tile store (Dec 24) ---------------- */
+/** one wall or floor: its room, its name, its tile when it has one, its square feet measured and with the extra for cuts */
+export type QtyLine = { room: string; surface: string; tile?: string; sf: number; withExtra: number }
+/** the spreadsheet that goes with it: one line a wall or floor, a total at the end — opens in Excel */
+export function qtyCsv(job: { name: string; address?: string }, lines: QtyLine[]): string {
+  const cell = (v: unknown) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
+  const rows = [['Room', 'Wall or floor', 'Tile', 'SF', 'SF with the extra for cuts'], ...lines.map((l) => [l.room, l.surface, l.tile || '', l.sf, l.withExtra]), ['Total', '', '', lines.reduce((n, l) => n + l.sf, 0), lines.reduce((n, l) => n + l.withExtra, 0)]]
+  return '\ufeff' + [[`${job.name}${job.address ? ` · ${job.address}` : ''}`], [], ...rows].map((r) => r.map(cell).join(',')).join('\r\n')
+}
+export async function emailQuantities(jobId: string, o: { to: string; message: string; lines: QtyLine[] }): Promise<{ ok: true; from: string } | { ok: false; why: string }> {
+  const s = useStore.getState()
+  const j = s.jobs[jobId]
+  const to = clean(o.to.split(/[,;\s]+/))
+  if (!to.length || !j) return { ok: false, why: 'That isn’t an email address' }
+  const th = 'text-align:left;padding:8px 10px;border-bottom:1px solid #e0dad0;font-size:13px;color:#6a665b;font-weight:600'
+  const td = 'padding:8px 10px;border-bottom:1px solid #ece7df;font-size:14px;vertical-align:top'
+  const total = o.lines.reduce((n, l) => n + l.withExtra, 0)
+  const table = `<table style="border-collapse:collapse;width:100%;margin:6px 0 14px"><tr><th style="${th}">Room</th><th style="${th}">Wall or floor</th><th style="${th}">Tile</th><th style="${th};text-align:right">SF with the extra for cuts</th></tr>${o.lines.map((l) => `<tr><td style="${td}">${esc(l.room)}</td><td style="${td}">${esc(l.surface)}</td><td style="${td};color:#44413a">${esc(l.tile || '')}</td><td style="${td};text-align:right;white-space:nowrap"><b>${l.withExtra.toLocaleString('en-US')}</b></td></tr>`).join('')}<tr><td style="${td};font-weight:600" colspan="3">Total</td><td style="${td};text-align:right;font-weight:600">${total.toLocaleString('en-US')}</td></tr></table>`
+  const words = o.message.split(/\n{2,}/).map((para) => `<p>${esc(para).replace(/\n/g, '<br>')}</p>`)
+  /* the table goes after the first lines (the greeting and what it is), before the thanks */
+  const html = frame([...words.slice(0, 2), table, ...words.slice(2)].join('\n'))
+  const csv = qtyCsv(j, o.lines)
+  const bytes = new TextEncoder().encode(csv)
+  let bin = ''
+  bytes.forEach((b) => { bin += String.fromCharCode(b) })
+  const file = `${j.name.replace(/[^\w .-]+/g, '').trim() || 'Project'} tile quantities.csv`
+  return go({ to, subject: `${j.name} · our tile quantities`, html, text: o.message, attachments: [{ filename: file, content: btoa(bin), content_type: 'text/csv' }] }, s)
+}
+
 /* ---------------- the crew list: where every crew works that day — to the office, when the site manager sends it ---------------- */
 export type CrewLine = { jobId: string; crew: PersonKey; workers: number; note: string }
 const NOT_TO = ['estimator', 'takeoff', 'crew', 'client']
