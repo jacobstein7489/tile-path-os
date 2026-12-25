@@ -20,7 +20,7 @@ import { CUSTOMERS, tileOf, tileLine } from '@/tileos/data/jobs'
 import { EST_STATUS, EST_STEP, STEP_ORDER, curRev, revTotal, estAmount, teamOf, bucketOf, turnOf, holderOf, insideOf, openNotes, type Estimate, type EstLine, type EstBucket, type EstNote, type EstTeam } from '@/tileos/data/estimates'
 import { FLOORS, sortAreas, guessSurfaces, isOutside } from '@/tileos/data/areas'
 import { qbLive, qbWords } from './qbsync'
-import { useQbEstimates, qbCat, qbDay, type QbList } from './qbestlist'
+import { useQbEstimates, qbCat, qbDay, StandPick, type QbList, type StandCat } from './qbestlist'
 import { useSales, loadSales, readSales, bidsOf, WAIT_DAYS, type Sales, type Bid } from './reportsales'
 import { matchScore, type QbEst } from './qbscope'
 import { printNode } from '@/tileos/lib/print'
@@ -139,6 +139,8 @@ type QLine = {
   /** a job in QuickBooks: its estimates, the newest first */
   bid?: Bid
   ours?: Estimate
+  /** a job in QuickBooks: where it stands, to move it (its customer, its newest estimate, QuickBooks' word, Tile OS's) */
+  stand?: { cid: string; newest: { id: string; status?: string }; qb: StandCat; own?: StandCat }
 }
 type QView = 'all' | EstCat
 /** Job · Customer (the builder it's under) · No. · Date · Status · Amount — (Dec 25, 14:11, Jacob: "everything needs to
@@ -202,19 +204,23 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
     const waitFrom = addDays(TODAY, -WAIT_DAYS)
     bidsOf(s, src, { qbOnly: true }).forEach((b) => {
       if (b.last < yearAgo || !b.docs.length) return
-      const stale = b.standing === 'open' && b.last < waitFrom
-      const cat: EstCat = b.standing === 'won' ? 'approved' : b.standing === 'lost' || stale ? 'lost' : 'sent'
       const newest = b.docs[0]
+      /* (Dec 25) moved here (a revision asked for, a yes on the phone): it stands there until QuickBooks has news */
+      const own = b.own
+      const stale = !own && b.standing === 'open' && b.last < waitFrom
+      const cat: EstCat = own ? (own === 'sent' ? 'sent' : own) : b.standing === 'won' ? 'approved' : b.standing === 'lost' || stale ? 'lost' : 'sent'
+      const nq = qbCat(newest)
       out.push({
         key: 'q' + b.key.replace(/^q/, ''), cat, name: b.job, of: b.builder !== b.job ? b.builder : '',
         no: b.docs.length > 1 ? `${b.docs.length} estimates` : newest.doc ? `#${newest.doc}` : '',
         day: b.last, dayText: qbDay(b.last), amount: b.amount, rank: Number(newest.doc) || 0,
-        status: b.standing === 'won' ? 'Approved' : b.standing === 'lost' ? 'Lost' : stale ? 'No answer' : 'Pending', bid: b,
+        status: own === 'revision' ? 'Revision needed' : cat === 'approved' ? 'Approved' : cat === 'lost' ? (stale ? 'No answer' : 'Lost') : 'Pending', bid: b,
+        stand: { cid: b.key.replace(/^q/, ''), newest, qb: nq === 'approved' ? 'approved' : nq === 'lost' ? 'lost' : 'sent', own },
       })
     })
     /* the requests still being priced on top (the soonest due first), then the newest first */
     return out.sort((a, b) => (a.top === b.top ? 0 : a.top ? -1 : 1) || (a.top ? (a.day || '9999').localeCompare(b.day || '9999') : b.day.localeCompare(a.day) || (b.rank || 0) - (a.rank || 0) || a.name.localeCompare(b.name)))
-  }, [qb.list, sales, s.estimates, s.jobs, s.pricing, s.team, s.rules])
+  }, [qb.list, sales, s.estimates, s.jobs, s.pricing, s.team, s.rules, s.qbStand])
   const n = (c: EstCat) => lines.filter((l) => l.cat === c).length
   const pick = (v: QView) => () => setView(view === v ? 'all' : v)
   const customers = Array.from(new Set(lines.map((l) => l.of).filter(Boolean))).sort((a, b) => a.localeCompare(b)).map((x) => ({ key: x, label: x }))
@@ -223,9 +229,9 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
     sorter.sort,
     { name: (l) => l.name, of: (l) => l.of, no: (l) => Number(l.no.replace(/\D/g, '')) || undefined, day: (l) => l.day || undefined, status: (l) => l.status, amount: (l) => l.amount || undefined },
   )
-  /* a job: its approved estimate first when it was won, else the newest — the others one pick away in the window */
+  /* a job: one estimate opens on itself; more than one, on the list of them (each by itself) */
   const open = (l: QLine) => {
-    if (l.bid) { const b = l.bid; const first = (b.standing === 'won' && b.docs.find((d) => qbCat(d) === 'approved')) || b.docs[0]; s.open({ t: 'qbest', id: first.id, ids: b.docs.map((d) => d.id) }) }
+    if (l.bid) { const b = l.bid; const first = (b.standing === 'won' && b.docs.find((d) => qbCat(d) === 'approved')) || b.docs[0]; s.open({ t: 'qbest', id: first.id, ids: b.docs.map((d) => d.id), all: b.docs.length > 1 }) }
     else if (l.ours) s.open({ t: 'estimate', id: l.ours.id })
   }
   return (
@@ -263,7 +269,7 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
       <div data-qb-list>
         {shown.length > 0 && (
           <div className={cn(HEAD_ROW, 'px-5', QL_GRID, STICKY_HEAD, 'max-md:hidden')} data-list-head>
-            <span><SortHead k="name" sort={sorter.sort} onSort={sorter.toggle}>Job</SortHead></span>
+            <span className="pl-7"><SortHead k="name" sort={sorter.sort} onSort={sorter.toggle}>Job</SortHead></span>
             <span className="max-xl:hidden"><SortHead k="of" sort={sorter.sort} onSort={sorter.toggle}>Customer</SortHead></span>
             <span><SortHead k="no" sort={sorter.sort} onSort={sorter.toggle} kind="num">No.</SortHead></span>
             <span><SortHead k="day" sort={sorter.sort} onSort={sorter.toggle} kind="date">Date</SortHead></span>
@@ -287,9 +293,18 @@ function QLineRow({ l, me, onOpen }: { l: QLine; me: PersonKey; onOpen: () => vo
   const mark = <span className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center [&_svg]:h-4 [&_svg]:w-4" style={{ color: BC[EST_COLOR[l.cat]].solid }} title={CAT[l.cat].label} aria-label={CAT[l.cat].label} data-row-mark={l.cat}>{CAT[l.cat].icon}</span>
   const who = l.who?.length ? <span className="flex shrink-0 -space-x-1.5">{l.who.slice(0, 2).map((p) => <Avatar key={p} who={p} size={20} ring={(l.who?.length || 0) > 1} />)}</span> : null
   const money = l.amount ? fmtMoney(l.amount) : ''
-  const status = <span className={cn('min-w-0 whitespace-nowrap', l.bad ? 'font-medium text-bad-600' : 'text-ink-2')} data-ql-status>{l.status}</span>
+  const word = <span className={cn('min-w-0 whitespace-nowrap', l.bad ? 'font-medium text-bad-600' : 'text-ink-2')} data-ql-status>{l.status}</span>
+  /* (Dec 25, Jacob: "I gotta be able to go through everything and move things") a job in QuickBooks: its status, one
+     tap to move it */
+  const status = l.stand ? (
+    <span className="inline-flex min-w-0" data-stand-cell onClick={(ev) => ev.stopPropagation()}>
+      <StandPick cid={l.stand.cid} job={l.name} newest={l.stand.newest} qb={l.stand.qb} own={l.stand.own}>
+        <button type="button" className="-mx-1.5 inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors hover:bg-wash-2" aria-label={`${l.status} · move it`} data-stand-open={l.key}>{word}<ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>
+      </StandPick>
+    </span>
+  ) : word
   return (
-    <button type="button" onClick={onOpen} className={cn(ROW_H, 'block w-full cursor-pointer border-t border-line-2 px-5 py-2 text-left transition-colors row-hover first:border-t-0 focus-visible:outline-none max-md:px-4 max-md:py-3', QL_GRID)} data-ql={l.key} data-ql-cat={l.cat} data-ql-from={l.bid ? 'qb' : 'tileos'} title={l.who?.length ? `${CAT[l.cat].label} · ${namesOf(l.who, me)}` : undefined}>
+    <div role="button" tabIndex={0} onClick={(ev) => { if (!(ev.target as HTMLElement).closest('[data-stand-cell]')) onOpen() }} onKeyDown={(ev) => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) onOpen() }} className={cn(ROW_H, 'block w-full cursor-pointer border-t border-line-2 px-5 py-2 text-left transition-colors row-hover first:border-t-0 focus-visible:outline-none max-md:px-4 max-md:py-3', QL_GRID)} data-ql={l.key} data-ql-cat={l.cat} data-ql-from={l.bid ? 'qb' : 'tileos'} title={l.who?.length ? `${CAT[l.cat].label} · ${namesOf(l.who, me)}` : undefined}>
       <span className="flex min-w-0 items-center gap-2.5 max-md:hidden">{mark}<span className="min-w-0 break-words text-[0.9375rem] font-medium leading-5 text-ink" data-ql-name>{l.name}</span></span>
       <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2 max-xl:hidden" data-ql-of>{l.of}</span>
       <span className="text-[0.875rem] tnum text-muted max-md:hidden" data-ql-no>{l.no}</span>
@@ -300,7 +315,7 @@ function QLineRow({ l, me, onOpen }: { l: QLine; me: PersonKey; onOpen: () => vo
         <span className="flex min-w-0 items-start gap-2.5">{mark}<span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink">{l.name}</span><span className="shrink-0 text-[0.9375rem] font-medium leading-[1.375rem] tnum text-ink">{money}</span></span>
         <span className="mt-0.5 flex min-w-0 items-center gap-2 pl-7 text-[0.8125rem] leading-[1.125rem]"><span className="min-w-0 flex-1 break-words text-muted">{[l.of, l.no, l.dayText].filter(Boolean).join(' · ')}</span>{who}<span className="shrink-0">{status}</span></span>
       </span>
-    </button>
+    </div>
   )
 }
 

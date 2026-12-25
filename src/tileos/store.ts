@@ -190,6 +190,19 @@ export interface Data {
   crewDays: Record<string, import('./lib/crewmail').CrewSent>
   /** (Dec 22) Leads: who to reach, who was reached and what they said */
   leads: import('./data/leads').Lead[]
+  /** (Dec 25, Jacob: "QuickBooks doesn't know whether it's pending approval or still revision needed… I gotta be able to
+   *  move things") where a job in QuickBooks really stands, set here, by its QuickBooks customer — until QuickBooks has
+   *  news (a newer estimate for it, or that one accepted or turned down there) */
+  qbStand: Record<string, QbStand>
+}
+export type QbStand = {
+  cat: 'sent' | 'revision' | 'approved' | 'lost'
+  by: PersonKey
+  /** the day it was set */
+  on: string
+  /** QuickBooks' newest estimate for the job then, and where it stood there */
+  newest: string
+  was: string
 }
 
 interface UI {
@@ -355,6 +368,7 @@ export function initialData(): Data {
     ignored: {},
     crewDays: {},
     leads: [],
+    qbStand: {},
   } as Data)
   ensureTiles(d)
   /* the last four weeks of finished work — so the team report has something to show (sample only) */
@@ -536,7 +550,7 @@ function healPunchDays(s: Data) {
     if (d) p.due = d
   })
 }
-export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads']
+export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads', 'qbStand']
 /** a clean start for testing: no projects, estimates, tasks or clients — the team, logins, items and settings stay */
 export function freshData(keep: Data): Data {
   const d = initialData()

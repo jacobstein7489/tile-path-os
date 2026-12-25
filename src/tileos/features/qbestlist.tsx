@@ -7,18 +7,19 @@
  * project's facts, its Billing — like the estimate in QuickBooks: whose, its number, its date, where it stands, its
  * lines, its total. */
 import * as React from 'react'
-import { ExternalLink, FileClock, FileCheck2, FileX2, FileText, ChevronDown } from 'lucide-react'
-import { useStore, type Store } from '@/tileos/store'
+import { ExternalLink, FileClock, FileCheck2, FileX2, FileText, ChevronLeft, ChevronRight, ChevronDown, Undo2 } from 'lucide-react'
+import { useStore, meOf, type Store } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { fmtMoney, type Job } from '@/tileos/data/model'
-import { Modal } from '@/tileos/components/ui/overlay'
+import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
 import { Button } from '@/tileos/components/ui/core'
 import { BC, type BubbleColor } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { md, addDays, TODAY } from '@/tileos/lib/today'
 import { qbEstimatesAll, qbEstimatesCached, estStanding, matchScore, type QbEst, QB_EST_CHANGED } from './qbscope'
+import type { QbEstLine } from '@/lib/quickbooks'
 import { qbLive } from './qbsync'
-import { useSales, placesOf } from './reportsales'
+import { useSales, placesOf, standOf } from './reportsales'
 
 export type QbCat = 'sent' | 'approved' | 'lost'
 /** where it stands in QuickBooks, in the Estimates page's boxes: Pending approval, Approved (Accepted or Closed), Lost */
@@ -92,29 +93,103 @@ export function useQbEstimates(): QbList {
   return { ...st, refresh: () => { load(true) } }
 }
 
+/** money the way QuickBooks writes it, cents and all — less than nothing with its minus first: "-$340.00" */
+const money = (n: number) => (n < 0 ? `-${fmtMoney(-n, { cents: true })}` : fmtMoney(n, { cents: true }))
+/** a room's name as a heading: "LAUNDRY ROOM" → "Laundry room" (written in capitals: in sentence case) */
+const roomName = (t: string) => { const x = t.trim().replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, ''); return x === x.toUpperCase() ? x.charAt(0) + x.slice(1).toLowerCase() : x }
+/** (Dec 25, Jacob's 1764 Kathleen: "LAUNDRY ROOM · - · 1") a room's name written as a line — QuickBooks' "-" item, or
+ *  a line in capitals with no price — is the band over the lines under it, not a line with a dash and a 1 */
+export const isRoomLine = (l: QbEstLine) => !l.amount && !l.rate && !!(l.desc || '').trim() && ((!!l.item && /^[\s\-–—.]+$/.test(l.item)) || (!l.item && /[A-Z]/.test(l.desc) && l.desc === l.desc.toUpperCase()))
+/** what an estimate is for, in a few words: its rooms ("Laundry room · Master shower"), else its first lines */
+export function qbWhat(x: Pick<QbEst, 'lines'>): string {
+  const ls = x.lines.filter((l) => l.amount || l.desc)
+  const rooms = Array.from(new Set([...ls.filter(isRoomLine).map((l) => roomName(l.desc)), ...ls.map((l) => (l.group || '').trim()).filter(Boolean)]))
+  if (rooms.length) return rooms.slice(0, 4).join(' · ') + (rooms.length > 4 ? ` · ${rooms.length - 4} more` : '')
+  const first = ls.filter((l) => !isRoomLine(l)).map((l) => (l.desc || l.item || '').split('\n')[0].trim()).filter(Boolean)
+  return first.slice(0, 2).join(' · ') + (first.length > 2 ? ` · ${first.length - 2} more lines` : '')
+}
+/** where a job can stand: QuickBooks' Pending, Accepted, Rejected say three of them; a revision asked for only Tile OS
+ *  knows */
+export type StandCat = 'sent' | 'revision' | 'approved' | 'lost'
+export const STAND_WORD: Record<StandCat, string> = { sent: 'Pending approval', revision: 'Revision needed', approved: 'Approved', lost: 'Lost' }
+const STAND_MARK: Record<StandCat, { icon: React.ReactNode; color: BubbleColor }> = { sent: QB_MARK.sent, revision: { icon: <Undo2 />, color: 'amber' }, approved: QB_MARK.approved, lost: QB_MARK.lost }
+/** set where a QuickBooks job stands — or, picked the same as QuickBooks says, go back to QuickBooks' word */
+export function setStand(cid: string, cat: StandCat | null, newest: Pick<QbEst, 'id' | 'status'>, job: string) {
+  const s = useStore.getState()
+  const me = meOf(s.role)
+  s.commit((st) => {
+    st.qbStand = st.qbStand || {}
+    if (!cat) delete st.qbStand[cid]
+    else st.qbStand[cid] = { cat, by: me, on: TODAY, newest: newest.id, was: newest.status || '' }
+  }, cat ? `${job}: ${STAND_WORD[cat]}` : `${job}: as QuickBooks says`, { undo: true })
+}
+/** (Dec 25, 14:52, Jacob: "90 Bayard is under pending… technically there's still revision needed… I gotta be able to
+ *  move things") where the job stands, one tap to move it: Pending approval, Revision needed, Approved, Lost — what
+ *  QuickBooks says, marked, and back to it in one tap. It holds until QuickBooks has news */
+export function StandPick({ cid, job, newest, qb, own, children, align = 'start' }: { cid: string; job: string; newest: Pick<QbEst, 'id' | 'status'>; /** where QuickBooks puts it */ qb: StandCat; own?: StandCat; children: React.ReactElement; align?: 'start' | 'end' }) {
+  const s = useStore()
+  if (!['owner', 'pm', 'office', 'estimator'].includes(s.role)) return children
+  const now = own || qb
+  return (
+    <Menu align={align} width={290} trigger={children}>
+      <MenuLabel>Where it stands</MenuLabel>
+      {(['sent', 'revision', 'approved', 'lost'] as StandCat[]).map((c) => (
+        <MenuItem key={c} icon={<span className="inline-flex h-4 w-4 items-center justify-center [&_svg]:h-4 [&_svg]:w-4" style={{ color: BC[STAND_MARK[c].color].solid }}>{STAND_MARK[c].icon}</span>} checked={now === c} hint={c === qb ? 'What QuickBooks says' : undefined} onSelect={() => setStand(cid, c === qb ? null : c, newest, job)} data-stand-option={c}>{STAND_WORD[c]}</MenuItem>
+      ))}
+    </Menu>
+  )
+}
+/** its little icon, in its color, for where a job stands */
+export function StandMark({ cat }: { cat: StandCat }) {
+  return <span className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center [&_svg]:h-4 [&_svg]:w-4" style={{ color: BC[STAND_MARK[cat].color].solid }} aria-hidden data-stand-mark={cat}>{STAND_MARK[cat].icon}</span>
+}
 /* the facts on top, each with its name over it — the same as a project's (Customer, Address, Installer, Dates) */
 const FACT_NAME = 'block text-[0.75rem] leading-4 text-muted max-sm:text-[0.8125rem] max-sm:leading-6'
 const FACT_VAL = 'mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.9375rem] leading-6 text-ink max-sm:mt-0'
 
 /** one QuickBooks estimate, read only, the way QuickBooks shows it: whose it is, its number, its date, where it stands,
  *  its lines and its total — QuickBooks' own page and the project it's for one tap away */
-export function QbEstWindow({ id, ids, level }: { id: string; /** the job's estimates (the newest first), to pick between */ ids?: string[]; level: number }) {
+export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /** the job's estimates (the newest first) */ ids?: string[]; /** open on the list of them (from Estimates) */ all?: boolean; level: number }) {
   const s = useStore()
   const [cur, setCur] = React.useState(id)
+  /* (Dec 25, 14:49, Jacob: "530 Mark says 2 estimates… you have to toggle between both of them to see what each
+     estimate is. Should it open up a little nicer?") a job with more than one: all of them, each by itself, first —
+     tap one to see it, and back */
+  const [listing, setListing] = React.useState(!!startAll && (ids?.length || 0) > 1)
   const [all, setAll] = React.useState<QbEst[] | null | undefined>(() => qbEstimatesCached() || undefined)
   React.useEffect(() => { void qbEstimatesAll(false).then((r) => setAll(r.ok ? r.list : null)) }, [])
   const e = all === undefined ? undefined : all?.find((x) => x.id === cur) || null
   const sib = (ids || []).map((x) => all?.find((y) => y.id === x)).filter((x): x is QbEst => !!x)
+  const many = sib.length > 1
+  const showList = listing && many
   /* whose it is and the job, the way QuickBooks files them (the customer it's under is the builder) */
   const sales = useSales((x) => x.sales)
   const pl = sales ? placesOf(sales) : null
   const nm = e ? (pl ? { name: pl.job(e.customerId, e.customer), of: pl.builder(e.customerId, e.customer) } : qbName(e)) : { name: 'Estimate', of: '' }
   const job = e ? qbJobOf(s, e) : undefined
+  /* where the job stands: QuickBooks' word for its newest estimate — or where it was moved to here */
+  const newest = sib[0] || e || undefined
+  const qbStandCat: StandCat = newest ? (qbCat(newest) === 'approved' ? 'approved' : qbCat(newest) === 'lost' ? 'lost' : 'sent') : 'sent'
+  const own = newest ? standOf(s, newest.customerId, newest)?.cat : undefined
+  const standNow: StandCat = own || qbStandCat
+  const standFact = newest ? (
+    <div>
+      <dt className={FACT_NAME}>Where it stands</dt>
+      <dd className="m-0 min-w-0">
+        <StandPick cid={newest.customerId} job={nm.name} newest={newest} qb={qbStandCat} own={own}>
+          <button type="button" className={cn(FACT_VAL, 'rounded-md transition-colors hover:text-brand-700')} aria-label={`${STAND_WORD[standNow]} · move it`} data-stand={standNow}>
+            <StandMark cat={standNow} /><span>{STAND_WORD[standNow]}</span><ChevronDown className="h-3.5 w-3.5 text-faint" />
+          </button>
+        </StandPick>
+      </dd>
+    </div>
+  ) : null
   const ours = s.estimates.find((x) => x.qb?.id === cur)
   const cat = e ? qbCat(e) : 'sent'
   const lines = (e?.lines || []).filter((l) => l.amount || l.desc)
+  const isRoom = isRoomLine
   /* only the columns QuickBooks has something in */
-  const items = lines.some((l) => l.item)
+  const items = lines.some((l) => l.item && !/^[\s\-–—.]*$/.test(l.item))
   const qtys = lines.some((l) => l.qty || l.rate)
   const cols = ['minmax(0,1fr)', items ? 'minmax(0,0.55fr)' : '', qtys ? '4rem 6rem' : '', '7rem'].filter(Boolean).join(' ')
   /* a line's group (QuickBooks' bundles): its name once, over its lines */
@@ -127,7 +202,11 @@ export function QbEstWindow({ id, ids, level }: { id: string; /** the job's esti
       title={nm.name}
       inlineClose
       fit
-      footer={e ? (
+      footer={showList ? (job ? (
+        <div className="flex w-full justify-end max-sm:flex-col max-sm:items-stretch">
+          <Button onClick={() => { s.closeAll(); s.go({ page: 'job', id: job.id }) }} className="max-sm:w-full" data-qb-est-job>Open the project</Button>
+        </div>
+      ) : undefined) : e ? (
         <div className="flex w-full flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
           {ours && <Button onClick={() => s.open({ t: 'estimate', id: ours.id })} className="max-sm:w-full" data-qb-est-ours>Open in Tile OS</Button>}
           {job && <Button onClick={() => { s.closeAll(); s.go({ page: 'job', id: job.id }) }} className="max-sm:w-full" data-qb-est-job>Open the project</Button>}
@@ -138,32 +217,43 @@ export function QbEstWindow({ id, ids, level }: { id: string; /** the job's esti
       <div className="flex flex-col gap-5 px-6 pb-6 pt-1 max-sm:px-4" data-qb-est={cur}>
         {e === undefined && <div className="py-6 text-[0.9375rem] text-muted">Reading it from QuickBooks</div>}
         {e === null && <div className="py-6 text-[0.9375rem] text-muted">QuickBooks didn’t give this estimate back. It may have been deleted there.</div>}
-        {e && (
+        {e && showList && (
           <>
-            {/* (Dec 25) a job with more than one estimate in QuickBooks (a revision, another option): one at a time, the
-                others one pick away in the place of its number — never the same job listed twice */}
-            <dl className="m-0 flex min-w-0 flex-wrap gap-x-10 gap-y-3 max-sm:grid max-sm:grid-cols-[5.5rem_minmax(0,1fr)] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-2 [&>div]:min-w-0 max-sm:[&>div]:contents" data-qb-est-facts>
+            <dl className="m-0 flex min-w-0 flex-wrap gap-x-10 gap-y-3 max-sm:grid max-sm:grid-cols-[7.5rem_minmax(0,1fr)] max-sm:items-center max-sm:gap-x-3 [&>div]:min-w-0 max-sm:[&>div]:contents" data-qb-est-facts>
               {nm.of && nm.of !== nm.name && <div><dt className={FACT_NAME}>Customer</dt><dd className={cn('m-0', FACT_VAL)}>{nm.of}</dd></div>}
-              {sib.length > 1 ? (
-                <div>
-                  <dt className={cn(FACT_NAME, 'max-sm:col-span-2')}>Estimate</dt>
-                  <dd className="m-0 mt-0.5 min-w-0 max-sm:col-span-2 max-sm:-mt-1">
-                    <label className="relative flex min-w-0 items-center" data-qb-est-pick>
-                      <span className="sr-only">Which estimate</span>
-                      <select value={cur} onChange={(ev) => setCur(ev.target.value)} className="h-9 w-full min-w-0 appearance-none rounded-lg border border-line bg-white pl-3 pr-9 text-[0.9375rem] font-medium tnum text-ink outline-none transition-colors hover:border-[#cfc8bc] focus-visible:border-brand-600">
-                        {sib.map((x) => <option key={x.id} value={x.id}>{[x.doc ? `#${x.doc}` : 'No number', qbDay(x.date), fmtMoney(x.total)].join(' · ')}</option>)}
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-muted" aria-hidden />
-                    </label>
-                  </dd>
-                </div>
-              ) : (
-                <>
-                  <div><dt className={FACT_NAME}>Estimate no.</dt><dd className={cn('m-0 tnum', FACT_VAL)} data-qb-est-no>{e.doc ? `#${e.doc}` : 'No number'}</dd></div>
-                  <div><dt className={FACT_NAME}>Date</dt><dd className={cn('m-0', FACT_VAL)}>{qbDay(e.date)}</dd></div>
-                </>
-              )}
-              <div><dt className={FACT_NAME}>Status</dt><dd className={cn('m-0', FACT_VAL)}><QbMark cat={cat} /><span data-qb-est-state={qbWord(e)}>{qbWord(e)}</span></dd></div>
+              {standFact}
+            </dl>
+            <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-qb-est-list>
+              <div className="flex h-10 items-center bg-wash px-4 text-[0.8125rem] font-semibold text-ink-2">{sib.length} estimates</div>
+              {sib.map((x) => {
+                const what = qbWhat(x)
+                return (
+                  <button key={x.id} type="button" onClick={() => { setCur(x.id); setListing(false) }} className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 border-t border-line-2 px-4 py-3 text-left transition-colors hover:bg-wash max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3" data-qb-est-item={x.id}>
+                    <span className="min-w-0">
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5"><QbMark cat={qbCat(x)} /><span className="text-[0.9375rem] font-semibold tnum text-ink">{x.doc ? `Estimate #${x.doc}` : 'Estimate'}</span><span className="text-[0.875rem] text-muted">{qbDay(x.date)} · {qbWord(x)}</span></span>
+                      {what && <span className="mt-0.5 block break-words pl-[1.625rem] text-[0.875rem] text-muted" data-qb-est-what>{what}</span>}
+                    </span>
+                    <span className="text-right text-[0.9375rem] font-semibold tnum text-ink">{money(x.total)}</span>
+                    <ChevronRight className="h-4 w-4 text-faint max-sm:hidden" aria-hidden />
+                  </button>
+                )
+              })}
+            </div>
+          </>
+        )}
+        {e && !showList && (
+          <>
+            {many && (
+              <button type="button" onClick={() => setListing(true)} className="-mb-2 inline-flex items-center gap-1 self-start rounded-md text-[0.875rem] font-medium text-muted transition-colors hover:text-brand-700" data-qb-est-back>
+                <ChevronLeft className="h-4 w-4" aria-hidden />All {sib.length} estimates
+              </button>
+            )}
+            <dl className="m-0 flex min-w-0 flex-wrap gap-x-10 gap-y-3 max-sm:grid max-sm:grid-cols-[7.5rem_minmax(0,1fr)] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-2 [&>div]:min-w-0 max-sm:[&>div]:contents" data-qb-est-facts>
+              {nm.of && nm.of !== nm.name && <div><dt className={FACT_NAME}>Customer</dt><dd className={cn('m-0', FACT_VAL)}>{nm.of}</dd></div>}
+              <div><dt className={FACT_NAME}>Estimate no.</dt><dd className={cn('m-0 tnum', FACT_VAL)} data-qb-est-no>{e.doc ? `#${e.doc}` : 'No number'}</dd></div>
+              <div><dt className={FACT_NAME}>Date</dt><dd className={cn('m-0', FACT_VAL)}>{qbDay(e.date)}</dd></div>
+              <div><dt className={FACT_NAME}>In QuickBooks</dt><dd className={cn('m-0', FACT_VAL)}><QbMark cat={cat} /><span data-qb-est-state={qbWord(e)}>{qbWord(e)}</span></dd></div>
+              {standFact}
             </dl>
             {/* the lines, the way QuickBooks lists them: Product or service · Description · Qty · Rate · Amount */}
             <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-qb-est-lines>
@@ -177,24 +267,28 @@ export function QbEstWindow({ id, ids, level }: { id: string; /** the job's esti
               {lines.map((l, i) => (
                 <React.Fragment key={i}>
                   {groupAt(i) && <div className="border-t border-line-2 bg-wash px-4 py-2 text-[0.8125rem] font-semibold text-ink-2" data-qb-est-group>{groupAt(i)}</div>}
+                  {isRoom(l) ? (
+                    <div className="border-t border-line-2 bg-wash px-4 py-2 text-[0.875rem] font-semibold text-ink" data-qb-est-room>{roomName(l.desc)}</div>
+                  ) : <>
                   <div className="grid items-baseline gap-x-4 border-t border-line-2 px-4 py-2.5 text-[0.9375rem] max-sm:hidden" style={{ gridTemplateColumns: cols }} data-qb-est-line>
                     <span className="min-w-0 whitespace-pre-line break-words text-ink">{l.desc || l.item}</span>
                     {items && <span className="min-w-0 break-words text-ink-2">{l.desc ? l.item || '' : ''}</span>}
-                    {qtys && <><span className="text-right tnum text-ink-2">{l.qty ? l.qty.toLocaleString('en-US') : ''}</span><span className="text-right tnum text-ink-2">{l.rate ? fmtMoney(l.rate, { cents: true }) : ''}</span></>}
-                    <span className="text-right tnum text-ink">{l.amount ? fmtMoney(l.amount, { cents: true }) : ''}</span>
+                    {qtys && <><span className="text-right tnum text-ink-2">{l.qty ? l.qty.toLocaleString('en-US') : ''}</span><span className="text-right tnum text-ink-2">{l.rate ? money(l.rate) : ''}</span></>}
+                    <span className="text-right tnum text-ink">{l.amount ? money(l.amount) : ''}</span>
                   </div>
                   {/* a phone: what it is, then how many × the rate, and the amount */}
                   <div className="border-t border-line-2 px-4 py-2.5 sm:hidden">
                     <div className="whitespace-pre-line break-words text-[0.9375rem] text-ink">{l.desc || l.item}</div>
                     <div className="mt-0.5 flex items-baseline justify-between gap-3 text-[0.8125rem]">
-                      <span className="text-muted">{[l.desc ? l.item : '', l.qty && l.rate ? `${l.qty.toLocaleString('en-US')} × ${fmtMoney(l.rate, { cents: true })}` : ''].filter(Boolean).join(' · ')}</span>
-                      <span className="tnum text-[0.9375rem] text-ink">{l.amount ? fmtMoney(l.amount, { cents: true }) : ''}</span>
+                      <span className="text-muted">{[l.desc ? l.item : '', l.qty && l.rate ? `${l.qty.toLocaleString('en-US')} × ${money(l.rate)}` : l.qty && l.qty !== 1 ? `${l.qty.toLocaleString('en-US')}` : ''].filter(Boolean).join(' · ')}</span>
+                      <span className="tnum text-[0.9375rem] text-ink">{l.amount ? money(l.amount) : ''}</span>
                     </div>
                   </div>
+                  </>}
                 </React.Fragment>
               ))}
               <div className="flex items-baseline justify-end gap-6 border-t border-line bg-wash px-4 py-3 text-[0.9375rem] font-semibold text-ink">
-                <span>Total</span><span className="tnum text-[1.0625rem]" data-qb-est-total>{fmtMoney(e.total, { cents: true })}</span>
+                <span>Total</span><span className="tnum text-[1.0625rem]" data-qb-est-total>{money(e.total)}</span>
               </div>
             </div>
             {e.memo && (

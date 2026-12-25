@@ -180,14 +180,22 @@ export type Bid = {
   docs: QbSaleEst[]
   /** out now from Tile OS, not in QuickBooks: its estimate there */
   tileos?: string
+  /** where it stands as set in Tile OS (QuickBooks has no news since) */
+  own?: 'sent' | 'revision' | 'approved' | 'lost'
 }
 const said = (e: Pick<QbSaleEst, 'status'>): 'yes' | 'no' | 'open' => {
   const st = (e.status || '').trim().toLowerCase()
   return st === 'rejected' ? 'no' : /^(accepted|closed|converted)$/.test(st) ? 'yes' : 'open'
 }
+/** (Dec 25) where a QuickBooks job stands as set in Tile OS — while QuickBooks has no news: its newest estimate is
+ *  still the one it was, standing where it stood */
+export function standOf(s: { qbStand?: Store['qbStand'] }, cid: string, newest?: Pick<QbSaleEst, 'id' | 'status'>): Store['qbStand'][string] | undefined {
+  const x = s.qbStand?.[cid]
+  return x && newest && x.newest === newest.id && x.was === (newest.status || '') ? x : undefined
+}
 /** every bid: QuickBooks' estimates, one per job (its customer); and what's out from Tile OS that QuickBooks doesn't
  *  have yet. Tile OS knows best about its own: an estimate it lost, or a project it won (linked to that customer) */
-export function bidsOf(s: Pick<Store, 'estimates' | 'jobs'>, sales: Sales | undefined, o: { qbOnly?: boolean } = {}): Bid[] {
+export function bidsOf(s: Pick<Store, 'estimates' | 'jobs'> & { qbStand?: Store['qbStand'] }, sales: Sales | undefined, o: { qbOnly?: boolean } = {}): Bid[] {
   const out: Bid[] = []
   const inQb = new Set((sales?.estimates || []).map((e) => e.id))
   if (sales) {
@@ -235,7 +243,11 @@ export function bidsOf(s: Pick<Store, 'estimates' | 'jobs'>, sales: Sales | unde
         /* the last number sent before the work was invoiced */
         amount = (billed ? docs.find((e) => e.date <= billed) : undefined)?.total ?? last.total
       }
-      out.push({ key: 'q' + cid, builder: pl.builder(cid, first.customer), job: pl.job(cid, first.customer), date: first.date, last: last.date, amount: r2(amount), standing, ...(wonOn ? { wonOn } : {}), docs })
+      /* (Dec 25) where it really stands, set in Tile OS (QuickBooks doesn't know a revision is asked for, or a yes on
+         the phone): it counts — until QuickBooks has news */
+      const own = standOf(s, cid, last)
+      if (own) standing = own.cat === 'approved' ? 'won' : own.cat === 'lost' ? 'lost' : 'open'
+      out.push({ key: 'q' + cid, builder: pl.builder(cid, first.customer), job: pl.job(cid, first.customer), date: first.date, last: last.date, amount: r2(amount), standing, ...(wonOn ? { wonOn } : {}), docs, ...(own ? { own: own.cat } : {}) })
     })
   }
   /* out from Tile OS and not in QuickBooks (sent before QuickBooks was connected, or brought in): waiting for a yes */

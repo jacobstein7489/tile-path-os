@@ -55,7 +55,7 @@ const SHAPE: Partial<Record<keyof Data, Shape>> = {
   messages: 'map', stepRecs: 'map', jobSteps: 'map', seen: 'map', ignored: 'map', crewDays: 'map',
   tasks: 'list', money: 'list', pos: 'list', mats: 'list', checks: 'list', bookings: 'list', notices: 'list', punch: 'list', ipos: 'list', files: 'list',
   items: 'list', estimates: 'list', designers: 'list', suppliers: 'list', events: 'list', team: 'list', shortages: 'list', trash: 'list',
-  ready: 'one', lost: 'one', rules: 'keys', access: 'keys', inactive: 'one', leads: 'list',
+  ready: 'one', lost: 'one', rules: 'keys', access: 'keys', inactive: 'one', leads: 'list', qbStand: 'map',
 }
 const shapeOf = (k: string): Shape => (SHAPE as any)[k] || 'one'
 export function idOf(k: string, el: any): string {
