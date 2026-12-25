@@ -267,7 +267,7 @@ function EstRow({ e }: { e: Estimate }) {
  * itself, with "Back to the estimate" on top — never a window on a window */
 type EstPanel = null | { t: 'doc'; doc: string } | { t: 'paper'; prices?: boolean } | { t: 'revs' } | { t: 'log' } | { t: 'same' }
 const GREEN = '#2c4a3e'
-const GRAY = '#ececee'
+const GRAY = '#eeece7'
 /** scope · qty · unit · rate · amount · (remove) — the same columns on the green bands, the rooms and every line */
 const SHEET_GRID = 'grid grid-cols-[minmax(0,1fr)_5.25rem_2.75rem_6.25rem_6.75rem_2.25rem] items-center'
 
@@ -298,7 +298,7 @@ function EstDocs({ e, onDoc }: { e: Estimate; onDoc: (doc: string) => void }) {
             {busy === d.name ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}<span className="truncate">{d.name} · missing</span>
           </button>
         ) : (
-          <button key={d.name} data-doc={d.name} onClick={() => onDoc(d.name)} title={`Open the ${d.name.toLowerCase()}${d.note ? ` · ${d.note}` : ''}`} className={cn(chip, 'border-line bg-white text-ink hover:border-[#c9c9cd]')}>
+          <button key={d.name} data-doc={d.name} onClick={() => onDoc(d.name)} title={`Open the ${d.name.toLowerCase()}${d.note ? ` · ${d.note}` : ''}`} className={cn(chip, 'border-line bg-white text-ink hover:border-[#cfc8bc]')}>
             <FileText className="h-3.5 w-3.5 text-brand-600" /><span className="truncate">{d.name}</span><Check className="h-3.5 w-3.5 text-ok-600" strokeWidth={3} />
           </button>
         ),
@@ -591,7 +591,7 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
 
   /* the estimate itself, laid out like the scope of work: green bands, grey rooms, plain lines — the numbers you can change look like numbers */
   const sheet = (
-    <div className="overflow-clip rounded-[0.875rem] border border-[#dedee2] bg-white shadow-card" data-sheet>
+    <div className="overflow-clip rounded-[0.875rem] border border-[#e4ded3] bg-white shadow-card" data-sheet>
       {groups.map((g) => (
         <section key={g.floor}>
           <div className={cn(SHEET_GRID, 'sticky top-0 z-[5] px-5 py-1.5 text-[0.75rem] font-semibold tracking-[0.01em] text-white max-sm:flex max-sm:justify-between max-sm:px-3')} style={{ background: GREEN }}>
@@ -608,7 +608,7 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
       {goneAreas.map((a) => room(a, undefined, []))}
       {!groups.length && !goneAreas.length && <div className="px-5 py-8 text-center text-[0.875rem] text-muted">No rooms yet. Add the first one below.</div>}
       {shown.lines.length > 0 && (
-        <div className="border-t border-[#e6e6ea] px-5 pb-5 pt-3 max-sm:px-3">
+        <div className="border-t border-[#ebe6dd] px-5 pb-5 pt-3 max-sm:px-3">
           <dl className="ml-auto w-full max-w-[19rem] text-[0.84375rem]">
             {(['labor', 'material', 'other'] as const).map((t) => sum(t) ? (
               <div key={t} className="flex justify-between py-0.5 text-ink-2"><dt>{t === 'other' ? 'Other' : ITEM_TYPE_LABEL[t]}</dt><dd className="tnum">{fmtMoney(sum(t))}</dd></div>
@@ -724,7 +724,7 @@ function AreaMenu({ e, area }: { e: Estimate; area: string }) {
     <Pop open={open} onOpenChange={setOpen} width={310} trigger={<button type="button" aria-label={`${area}. Floor and details`} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-faint transition hover:bg-wash-2 hover:text-ink"><MoreHorizontal className="h-4 w-4" /></button>}>
       <div className="text-[0.78125rem] font-semibold text-muted">Floor</div>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {['', ...FLOORS].map((f) => <button key={f || 'none'} type="button" onClick={() => estSetArea(e.id, area, { floor: f || null })} className={cn('inline-flex h-7 items-center rounded-full border px-2.5 text-[0.78125rem] font-semibold', (meta?.floor || '') === f ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-2 hover:border-[#c0c0c4]')}>{f || 'No floor'}</button>)}
+        {['', ...FLOORS].map((f) => <button key={f || 'none'} type="button" onClick={() => estSetArea(e.id, area, { floor: f || null })} className={cn('inline-flex h-7 items-center rounded-full border px-2.5 text-[0.78125rem] font-semibold', (meta?.floor || '') === f ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-2 hover:border-[#c6bfb4]')}>{f || 'No floor'}</button>)}
       </div>
       <div className="mt-3 text-[0.78125rem] font-semibold text-muted">Next to the room on the paper</div>
       <form className="mt-1.5 flex gap-2" onSubmit={(x) => { x.preventDefault(); estSetArea(e.id, area, { note }); setOpen(false) }}>
@@ -747,7 +747,7 @@ function AreaAdder({ e }: { e: Estimate }) {
   /* a new one: it goes on this estimate, and on the company's list for the next one */
   const addOwn = (name: string) => { const keys = guessSurfaces(name, presets); addCompanyArea(name, keys); estAddArea(e.id, name, keys, fl(name)) }
   return (
-    <div className="mt-4 rounded-[0.875rem] border border-dashed border-[#d0d0d4] bg-white/70 px-4 py-3" data-area-adder>
+    <div className="mt-4 rounded-[0.875rem] border border-dashed border-[#d6cfc3] bg-white/70 px-4 py-3" data-area-adder>
       <div className="mb-2 flex flex-wrap items-center gap-x-2 text-[0.8125rem] font-semibold text-ink"><Layers className="h-4 w-4 text-muted" />Add an area<span className="font-normal text-muted">· it comes with its usual surfaces</span></div>
       <div className="grid grid-cols-[11rem_minmax(0,22rem)] gap-2 max-sm:grid-cols-1">
         <SearchSelect label="Floor" value={floor} onChange={setFloor} emptyLabel="No floor" options={FLOORS.map((f) => ({ key: f, label: f }))} search={false} width={220} plain />
@@ -778,7 +778,7 @@ function NoteRow({ e, n }: { e: Estimate; n: EstNote }) {
       <button
         aria-label={n.done ? 'Mark not done' : 'Check it off'}
         onClick={() => estToggleNote(e.id, n.id)}
-        className={cn('mt-[0.0625rem] inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] border-2 transition', n.done ? 'border-ok-500 bg-ok-500 text-white' : 'border-[#c3c3c7] bg-white text-transparent hover:border-ok-500 hover:text-ok-500')}
+        className={cn('mt-[0.0625rem] inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] border-2 transition', n.done ? 'border-ok-500 bg-ok-500 text-white' : 'border-[#c9c2b7] bg-white text-transparent hover:border-ok-500 hover:text-ok-500')}
       >
         <Check className="h-3 w-3" strokeWidth={3.4} />
       </button>
@@ -955,7 +955,7 @@ function EstBar({ steps, now, words }: { steps: BarStep[]; /** where it is, in w
         {steps.map((x) => (
           <li key={x.key} className="min-w-0 py-1.5" title={tip(x)} aria-label={tip(x)} aria-current={x === cur ? 'step' : undefined} data-est-step={x.key} data-state={x.state}>
             <span className="block h-1.5 overflow-hidden rounded-full bg-wash-2">
-              <span className={cn('block h-full rounded-full', done(x) ? 'bg-[#34c759]' : x.state === 'bad' ? 'bg-bad-500' : 'bg-brand-500')} style={{ width: done(x) || x.state === 'bad' ? '100%' : x.state === 'now' ? '45%' : '0%' }} />
+              <span className={cn('block h-full rounded-full', done(x) ? 'bg-[#3d9a6a]' : x.state === 'bad' ? 'bg-bad-500' : 'bg-brand-500')} style={{ width: done(x) || x.state === 'bad' ? '100%' : x.state === 'now' ? '45%' : '0%' }} />
             </span>
           </li>
         ))}
@@ -988,7 +988,7 @@ function DueEdit({ id, due }: { id: string; due?: string }) {
 function RemovedRow({ d }: { d: LineDiff }) {
   const a = d.a!
   return (
-    <div className="border-b border-[#ededef] bg-bad-50/40 px-5 py-1.5 max-sm:px-3">
+    <div className="border-b border-[#f1ede6] bg-bad-50/40 px-5 py-1.5 max-sm:px-3">
       <div className={cn(SHEET_GRID, 'max-sm:flex max-sm:items-center max-sm:justify-between')}>
         <div className="min-w-0 pr-3">
           <div className="flex items-center gap-2"><span className="truncate text-[0.875rem] text-bad-700 line-through">{d.name}</span><span className="shrink-0 rounded-full bg-bad-50 px-1.5 text-[0.6875rem] font-semibold text-bad-700 ring-1 ring-bad-100">Removed</span></div>
@@ -1029,7 +1029,7 @@ function LineRow({ e, l, editable, diff }: { e: Estimate; l: EstLine; editable: 
   )
   const unit = it?.unit === 'LS' ? 'EA' : it?.unit
   return (
-    <div className={cn('group border-b border-[#ededef] px-5 py-px last:border-b-0 max-sm:px-3 max-sm:py-2', diff?.kind === 'added' && 'bg-ok-50/40', was && 'bg-warn-50/40')} data-line={l.id}>
+    <div className={cn('group border-b border-[#f1ede6] px-5 py-px last:border-b-0 max-sm:px-3 max-sm:py-2', diff?.kind === 'added' && 'bg-ok-50/40', was && 'bg-warn-50/40')} data-line={l.id}>
       {/* laptops: one row, the columns of the green band */}
       <div className={cn(SHEET_GRID, 'max-sm:hidden')}>
         {name}
@@ -1071,7 +1071,7 @@ function NumIn({ value, onChange, label, money }: { value: number; onChange: (n:
       onChange={(x) => setV(x.target.value)}
       onBlur={() => { setOn(false); if (cancel.current) return; const n = Number(v.replace(/[^0-9.]/g, '')); if (v.trim() !== '' && !isNaN(n) && n !== value) onChange(n) }}
       onKeyDown={(x) => { if (x.key === 'Enter') (x.target as HTMLInputElement).blur(); if (x.key === 'Escape') { cancel.current = true; (x.target as HTMLInputElement).blur() } }}
-      className="h-7 w-full max-w-[5.75rem] rounded-md border border-transparent bg-transparent px-1.5 text-right text-[0.875rem] tnum text-ink transition hover:border-[#dddde1] hover:bg-wash focus:border-brand-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 max-sm:w-[4.75rem] max-sm:border-[#dddde1] max-sm:bg-wash"
+      className="h-7 w-full max-w-[5.75rem] rounded-md border border-transparent bg-transparent px-1.5 text-right text-[0.875rem] tnum text-ink transition hover:border-[#e2dcd2] hover:bg-wash focus:border-brand-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 max-sm:w-[4.75rem] max-sm:border-[#e2dcd2] max-sm:bg-wash"
     />
   )
 }

@@ -158,11 +158,11 @@ export async function pushBill(id: string, o: { email?: boolean; quietOk?: boole
 /* ---------------- the invoice email ---------------- */
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 function invoiceHtml(o: { hello: string; doc: string; job: string; title: string; open: number; link?: string; reminder?: boolean; by: string }) {
-  const pay = o.link ? `<p style="margin:22px 0"><a href="${esc(o.link)}" style="display:inline-block;background:#0071e3;color:#fff;text-decoration:none;font-weight:600;padding:12px 18px;border-radius:10px">Pay ${esc(fmtMoney(o.open, { cents: o.open % 1 !== 0 }))} online</a></p><p style="color:#5b5f68;font-size:14px">By card or bank transfer, through QuickBooks’ secure page.</p>` : ''
+  const pay = o.link ? `<p style="margin:22px 0"><a href="${esc(o.link)}" style="display:inline-block;background:#2650cf;color:#fff;text-decoration:none;font-weight:600;padding:12px 18px;border-radius:10px">Pay ${esc(fmtMoney(o.open, { cents: o.open % 1 !== 0 }))} online</a></p><p style="color:#5b5f68;font-size:14px">By card or bank transfer, through QuickBooks’ secure page.</p>` : ''
   const lead = o.reminder
     ? `A friendly reminder: invoice <b>${esc(o.doc)}</b> for <b>${esc(o.job)}</b> · ${esc(o.title)} · has <b>${esc(fmtMoney(o.open, { cents: o.open % 1 !== 0 }))}</b> open. It’s attached again.`
     : `Attached is invoice <b>${esc(o.doc)}</b> for <b>${esc(o.job)}</b> · ${esc(o.title)}.`
-  return `<div style="font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1d1d1f;max-width:560px">
+  return `<div style="font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1c1b18;max-width:560px">
 <p>${esc(o.hello)}</p>
 <p>${lead}</p>${pay}
 <p>Questions about it? Just reply to this email.</p>
@@ -288,7 +288,7 @@ export async function pushEstimate(estId: string, o: { email?: boolean; accepted
   const c = j ? s.clients[j.clientId] : undefined
   const first = c?.contacts?.find((x) => (x.email || '').toLowerCase() === to[0])?.name?.split(' ')[0]
   const total = rev.lines.reduce((n, l) => n + l.qty * l.rate, 0)
-  const html = `<div style="font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1d1d1f;max-width:560px">
+  const html = `<div style="font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1c1b18;max-width:560px">
 <p>Hello${first ? ` ${esc(first)}` : ''},</p>
 <p>Attached is our estimate <b>${esc(e.id)}</b>${rev.n > 1 ? ` (revision ${rev.n})` : ''} for <b>${esc(j?.name || 'the project')}</b> · ${esc(fmtMoney(total))}.</p>
 <p>Reply to approve it, or tell us what you’d like to change.</p>

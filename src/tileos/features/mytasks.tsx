@@ -445,7 +445,7 @@ const BoardLook = React.createContext(false)
  *  line's project in a column of its own, one line each — never over its words */
 const FlatCols = React.createContext(false)
 /** a line's button: a white pill with a fine line around it (white is what you press), the same size on every line */
-const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[&_button]:h-9 [&_button]:w-full [&_button]:rounded-full [&_button]:border [&_button]:border-line [&_button]:bg-pure [&_button]:px-2 [&_button]:text-[0.8125rem] [&_button]:font-semibold [&_button]:text-ink [&_button]:shadow-none [&_button:hover]:border-[#b7b7bc] [&_button:hover]:bg-pure max-sm:[&_button]:h-8 max-sm:[&_button]:text-[0.8125rem]'
+const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[&_button]:h-9 [&_button]:w-full [&_button]:rounded-full [&_button]:border [&_button]:border-line [&_button]:bg-pure [&_button]:px-2 [&_button]:text-[0.8125rem] [&_button]:font-semibold [&_button]:text-ink [&_button]:shadow-none [&_button:hover]:border-[#bdb6aa] [&_button:hover]:bg-pure max-sm:[&_button]:h-8 max-sm:[&_button]:text-[0.8125rem]'
 /** a line on Today: a dot when it's new to you · what to do (a small gray line under it: when, seen, updated) · on a
  *  computer when, who (circles) and its next step, each the same width on every line so they line up down the page;
  *  a phone: when and who in the small line, its button at the end. Every button the same size: a soft pill */
@@ -663,8 +663,8 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
                 before it — its words stay ink */}
             {red && !done && <span className="shrink-0 self-center text-[0.75rem] font-semibold text-bad-700" aria-hidden data-row-problem-tag>Problem</span>}
             {typeof title === 'string'
-              ? <FitLine text={title} className={cn('shrink', done && 'line-through decoration-[#a3a3a8] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})} />
-              : <span className={cn('min-w-0', done && 'line-through decoration-[#a3a3a8] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>}
+              ? <FitLine text={title} className={cn('shrink', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})} />
+              : <span className={cn('min-w-0', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>}
             {red && !done && <span className="sr-only" data-row-problem>Problem</span>}
           </div>
         </div>
@@ -732,7 +732,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
           {dot}
           {/* (Dec 7) done: a line through it, so it reads as done at a glance */}
           <div className={cn('max-h-[1.3125rem] overflow-hidden break-words text-[0.9375rem] leading-[1.3125rem] @lg:max-h-none @lg:whitespace-nowrap @lg:[mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')} data-row-line>
-            <span className={cn(done && 'line-through decoration-[#a3a3a8] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
+            <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
               {lead && <span className="font-semibold text-ink" data-row-lead>{lead}<span className="font-normal text-faint"> · </span></span>}
               {title}
             </span>
@@ -2606,7 +2606,7 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
     const job = jobOf(place.jobId)
     if (job) {
       const rest = addressRest(job)
-      face = <span className="inline-flex h-[1.625rem] w-[1.625rem] shrink-0 items-center justify-center rounded-full bg-[#e5e5e9] text-ink-2 [&>svg]:h-[0.875rem] [&>svg]:w-[0.875rem]" aria-hidden><Building2 /></span>
+      face = <span className="inline-flex h-[1.625rem] w-[1.625rem] shrink-0 items-center justify-center rounded-full bg-[#e9e5de] text-ink-2 [&>svg]:h-[0.875rem] [&>svg]:w-[0.875rem]" aria-hidden><Building2 /></span>
       name = <button type="button" onClick={() => s.open({ t: 'job', id: job.id })} className="rounded-sm text-left underline-offset-[0.1875rem] hover:underline" data-place-open={job.id}>{job.name}</button>
       sub = rest ? <a href={directionsTo(job)} target="_blank" rel="noopener noreferrer" title="Directions" className="rounded-sm underline-offset-[0.1875rem] hover:text-ink hover:underline" data-place-map>{rest}</a> : null
     }
@@ -2618,7 +2618,7 @@ function PlaceHead({ place, n }: { place: Place; n: number }) {
      under the bar on top (its part's name scrolls away there: less pinned, and nothing shows through). (Dec 8) a light
      row inside its part's one box, not a box of its own: one kind of name for a part, one for whose or where */
   return (
-    <header className="sticky top-[calc(var(--app-top,0px)+var(--pin,0px))] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-pure px-4 py-1.5 max-sm:min-h-10 max-sm:px-3.5 max-sm:py-1 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)] [&_[data-avatar]]:!bg-[#e5e5e9] [&_[data-avatar]]:!text-ink-2" data-place-head={place.key} data-card-head data-band data-band-level="2">
+    <header className="sticky top-[calc(var(--app-top,0px)+var(--pin,0px))] z-[5] flex min-h-[2.875rem] items-center gap-2.5 border-b border-line-2 bg-pure px-4 py-1.5 max-sm:min-h-10 max-sm:px-3.5 max-sm:py-1 sm:top-[calc(var(--app-top,0px)+var(--ptop,0px)+3.5rem)] [&_[data-avatar]]:!bg-[#e9e5de] [&_[data-avatar]]:!text-ink-2" data-place-head={place.key} data-card-head data-band data-band-level="2">
       {face}
       <div className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug">
         <span className="font-semibold text-ink" data-place-name>{name}</span>
@@ -2884,7 +2884,7 @@ function TimeStrip({ items }: { items: TimeItem[] }) {
   return (
     <div className="mx-3 mt-3 flex flex-wrap items-center gap-2 max-sm:mx-2 max-sm:mt-2.5" data-time-strip>
       {items.map((it) => (
-        <button key={it.key} type="button" onClick={() => open(it.key)} className="inline-flex min-h-9 max-w-full items-baseline gap-2 rounded-full border border-[#d5d5d9] bg-white px-3.5 py-1.5 text-left transition hover:border-[#b7b7bc]" data-time-item={it.key}>
+        <button key={it.key} type="button" onClick={() => open(it.key)} className="inline-flex min-h-9 max-w-full items-baseline gap-2 rounded-full border border-[#dcd4c7] bg-white px-3.5 py-1.5 text-left transition hover:border-[#bdb6aa]" data-time-item={it.key}>
           <span className="shrink-0 text-[0.8125rem] font-semibold tnum text-ink">{hourLabel(it.at)}</span>
           <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2">{it.what}</span>
         </button>
@@ -3216,7 +3216,7 @@ function useBandLook() {
 }
 /** (Nov 26) on the page's own list every group is a box of its own: a thin, slightly darker edge around it, its name on
  *  the soft band on top, its lines under it — a little space between one box and the next */
-export const GROUP_BOX = 'mx-3 mt-2.5 overflow-clip rounded-[1rem] border border-line bg-pure shadow-[0_1px_2px_rgba(0,0,0,.03)] max-sm:mx-2'
+export const GROUP_BOX = 'mx-3 mt-2.5 overflow-clip rounded-[1rem] border border-line bg-pure shadow-[0_1px_2px_rgba(28,27,24,.03)] max-sm:mx-2'
 /** one project's lines in the list: its address on top — the soft band, its name in capitals, how many; tap it: the
  *  project — then its lines, a line between each. On the page (Today), the project in a box of its own */
 function ProjectCard({ id, label, n, children }: { id?: string; label: string; n: number; children: React.ReactNode }) {
@@ -3424,7 +3424,7 @@ function WhoPick() {
   const row = (on: boolean) => cn('flex min-h-10 w-full items-center gap-3 rounded-lg px-2 text-left text-[0.9375rem] text-ink transition hover:bg-wash', on && !many && 'bg-brand-50/60 font-medium hover:bg-brand-50')
   return (
     <Pop open={open} onOpenChange={setOpen} align="start" width={300} trigger={
-      <button type="button" aria-label="Whose list · pick" className={cn('inline-flex h-9 min-w-0 max-w-[18rem] items-center md:shrink-0 gap-2 rounded-full border px-3.5 text-[0.875rem] max-md:gap-1.5 max-md:px-2.5 transition-colors [&_svg]:h-4 [&_svg]:w-4', words !== 'Mine' ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#c9c9cd] hover:bg-[#c7c7cb]')} data-today-who>
+      <button type="button" aria-label="Whose list · pick" className={cn('inline-flex h-9 min-w-0 max-w-[18rem] items-center md:shrink-0 gap-2 rounded-full border px-3.5 text-[0.875rem] max-md:gap-1.5 max-md:px-2.5 transition-colors [&_svg]:h-4 [&_svg]:w-4', words !== 'Mine' ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#cfc9be] hover:bg-[#cdc7bc]')} data-today-who>
         {/* (a phone: the words alone, so All jobs, Mine, the search and Sort fit one line on a small phone) */}
         {/* (Dec 9) their circle too only on a computer: on a phone "Yakov" whole, never "Yak…" */}
         {one && one !== me ? <span className="contents max-md:hidden"><Avatar who={one} size={20} /></span> : !one ? <Users className="shrink-0 text-brand-600 max-md:hidden" /> : <UserRound className="shrink-0 text-faint max-md:hidden" />}
@@ -3451,7 +3451,7 @@ function WhoPick() {
         )}
         {all.length > 2 && (
           <button type="button" role="switch" aria-checked={many} onClick={flip} className="mt-1 flex min-h-10 w-full items-center gap-3 rounded-lg border-t border-line-2 px-2 pt-1 text-left text-[0.875rem] text-ink-2 transition hover:bg-wash" data-who-many>
-            <span className={cn('relative inline-flex h-[1.125rem] w-8 shrink-0 rounded-full transition-colors', many ? 'bg-brand-600' : 'bg-[#d0d0d4]')}><span className={cn('absolute top-0.5 h-[0.875rem] w-[0.875rem] rounded-full bg-white shadow-sm transition-all', many ? 'left-[0.9375rem]' : 'left-0.5')} /></span>
+            <span className={cn('relative inline-flex h-[1.125rem] w-8 shrink-0 rounded-full transition-colors', many ? 'bg-brand-600' : 'bg-[#d5d0c7]')}><span className={cn('absolute top-0.5 h-[0.875rem] w-[0.875rem] rounded-full bg-white shadow-sm transition-all', many ? 'left-[0.9375rem]' : 'left-0.5')} /></span>
             <span className="min-w-0 flex-1">More than one list</span>
           </button>
         )}
@@ -3596,7 +3596,7 @@ function JobPickPop({ picked }: { picked?: Job }) {
   return (
     <Pop open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQ('') }} align="start" width={320} trigger={
       <button type="button" aria-label={picked ? `Job: ${picked.name} · pick another` : 'Pick a job'}
-        className={cn('inline-flex h-9 min-w-0 max-w-[22rem] items-center md:shrink-0 gap-2 rounded-full border px-3.5 text-[0.875rem] max-md:gap-1.5 max-md:px-2.5 transition-colors [&_svg]:h-4 [&_svg]:w-4', picked ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#c9c9cd] hover:bg-[#c7c7cb]')} data-job-pick>
+        className={cn('inline-flex h-9 min-w-0 max-w-[22rem] items-center md:shrink-0 gap-2 rounded-full border px-3.5 text-[0.875rem] max-md:gap-1.5 max-md:px-2.5 transition-colors [&_svg]:h-4 [&_svg]:w-4', picked ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#cfc9be] hover:bg-[#cdc7bc]')} data-job-pick>
         <Building2 className={cn('shrink-0 max-md:hidden', picked ? 'text-brand-600' : 'text-faint')} />
         <span className="min-w-0 truncate" data-job-picked={picked?.id || 'all'}>{picked ? picked.name : 'All jobs'}</span>
         <ChevronDown className="shrink-0 opacity-50" />
@@ -3761,7 +3761,7 @@ function DoneWeek({ role, person, job }: { role: Role; person: PersonKey | null;
   const total = counts.reduce((a, b) => a + b, 0)
   const max = Math.max(1, ...counts)
   return (
-    <div className="mx-3 my-3 flex items-end gap-7 rounded-xl border border-[#d5d5d9] bg-white px-5 py-4 max-sm:mx-2 max-sm:gap-4 max-sm:px-4" data-done-week={total}>
+    <div className="mx-3 my-3 flex items-end gap-7 rounded-xl border border-[#dcd4c7] bg-white px-5 py-4 max-sm:mx-2 max-sm:gap-4 max-sm:px-4" data-done-week={total}>
       <div className="shrink-0 pb-0.5">
         <div className="font-display text-[2rem] font-semibold leading-none tnum text-ink">{total}</div>
         <div className="mt-1.5 text-[0.8125rem] text-muted">done this week</div>
@@ -3770,7 +3770,7 @@ function DoneWeek({ role, person, job }: { role: Role; person: PersonKey | null;
         {days.map((d, i) => (
           <div key={d} className="flex min-w-0 flex-1 flex-col items-center gap-1" data-done-day={d} data-done-n={counts[i]}>
             <span className="text-[0.6875rem] font-semibold leading-none tnum text-ink-2">{counts[i] || ''}</span>
-            <span className="block w-full max-w-[2.25rem] rounded-[4px]" style={{ height: `${Math.max(4, (counts[i] / max) * 40)}px`, background: d === TODAY ? 'var(--color-ok-600)' : counts[i] ? 'var(--color-ok-300)' : '#d6d6da' }} />
+            <span className="block w-full max-w-[2.25rem] rounded-[4px]" style={{ height: `${Math.max(4, (counts[i] / max) * 40)}px`, background: d === TODAY ? 'var(--color-ok-600)' : counts[i] ? 'var(--color-ok-300)' : '#ddd5c8' }} />
             <span className={cn('text-[0.6875rem] leading-none', d === TODAY ? 'font-semibold text-ink' : 'text-muted')}>{d === TODAY ? 'Today' : dayShort(d).split(',')[0]}</span>
           </div>
         ))}
@@ -3799,7 +3799,7 @@ function DayProgress({ done, left }: { done: number; left: number }) {
 }
 /** (Dec 9) a phone: Today · Later · Done in one slim row — (Dec 23, v19) the same strip of tiles as every page's boxes:
  *  thin joints between them, the picked one in its soft color with a line of its color along its bottom */
-const SEG_COLOR: Record<string, { tint: string; solid: string }> = { today: { tint: '#eaf3fe', solid: '#0071e3' }, coming: { tint: '#eeeffc', solid: '#4b4fc6' }, done: { tint: '#e8f7ec', solid: '#248a3d' } }
+const SEG_COLOR: Record<string, { tint: string; solid: string }> = { today: { tint: '#eaf0fc', solid: '#2650cf' }, coming: { tint: '#eeeffc', solid: '#4b4fc6' }, done: { tint: '#e9f5ee', solid: '#23854f' } }
 function Segments({ items }: { items: { key: string; label: string; count: number; on: boolean; onClick: () => void }[] }) {
   return (
     <div role="tablist" className="grid grid-cols-3 gap-px overflow-hidden rounded-[0.875rem] border border-line bg-line" data-bubbles data-segments>
@@ -4155,7 +4155,7 @@ export function MyTasksPage() {
         side={docked}
       >
         {/* the one opened beside the list: marked on it */}
-        {picked1 && <style>{`[data-split-list] ${picked1}{background:var(--color-brand-50)!important}[data-split-list] ${picked1}::before{content:'';position:absolute;z-index:1;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--color-brand-600)}[data-split-list] ${picked1} [data-todo-next]{opacity:1}[data-split-list] ${picked1} [data-row-end]:has([data-todo-next]) [data-todo-when]{opacity:0}`}</style>}
+        {picked1 && <style>{`[data-split-list] ${picked1}{background:#efece6!important}[data-split-list] ${picked1}::before{content:'';position:absolute;z-index:1;left:0;top:6px;bottom:6px;width:3px;border-radius:3px;background:var(--color-forest-700)}[data-split-list] ${picked1} [data-todo-next]{opacity:1}[data-split-list] ${picked1} [data-row-end]:has([data-todo-next]) [data-todo-when]{opacity:0}`}</style>}
         {list}
       </SplitPage>
     )
@@ -4163,6 +4163,7 @@ export function MyTasksPage() {
   return (
     <Page
       title={title}
+      phoneTitle
       pinTop
       flatPhone
       sub={subLine}
@@ -4391,7 +4392,7 @@ function AddTouchup({ taskId }: { taskId: string }) {
   )
   return (
     <div className="flex min-h-11 items-center gap-2.5 border-t border-line-2 px-6 py-1 max-sm:px-4 sm:min-h-9 sm:py-0.5" data-touchup-adding>
-      <span className="h-5 w-5 shrink-0 rounded-full border-[0.09375rem] border-[#c9c9cd]" aria-hidden />
+      <span className="h-5 w-5 shrink-0 rounded-full border-[0.09375rem] border-[#cfc9be]" aria-hidden />
       <input autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-label="A touch-up" placeholder="Master bath. Caulk around the tub"
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setText(''); setOn(false) } }}
         onBlur={() => { add(); setOn(false) }}
@@ -4603,7 +4604,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
     : t.state === 'now' ? { text: b === 'overdue' ? (/late/i.test(t.due || '') ? t.due! : `Was due ${t.due}`) : b === 'today' ? 'Today' : t.due ? t.due : 'No date', cls: b === 'overdue' ? 'text-bad-700' : b === 'today' ? 'text-warn-700' : 'text-ink-2' }
       : t.state === 'waiting' ? { text: `${waitWords(t)} · back ${t.followUp}`, cls: 'text-warn-700' }
         : t.state === 'later' ? { text: t.hold ? holdWords(t.laterUntil) : `Set aside · back ${t.laterUntil}`, cls: holdUp(t) ? 'text-warn-700' : 'text-ink-2' }
-          : { text: `Done${t.doneAt ? ` ${t.doneAt}` : ''}`, cls: 'text-[#248a3d]' }
+          : { text: `Done${t.doneAt ? ` ${t.doneAt}` : ''}`, cls: 'text-[#2c8a5b]' }
   /* everything you can do is right there: who, when, watching on top; its words tapped to change them; the bin to
      delete it; the buttons at the bottom. ··· keeps only the two rare ones */
   /* (Dec 18, Jacob: "who does it, when, watching, urgent, write a note, 3 dots on top, million options. It can't be
@@ -4925,7 +4926,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
           <Button size="sm" onClick={() => void copyText(t.detail || '')} data-gc-tell-copy>Copy the words</Button>
         </div>
       )}
-      {t.state === 'done' && t.result && <p className="flex items-start gap-2.5 rounded-[1.125rem] bg-pure px-4 py-3 text-[0.9375rem] leading-relaxed text-ink shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]" data-task-result><Check className="mt-1 h-4 w-4 shrink-0 text-[#248a3d]" />{t.result}</p>}
+      {t.state === 'done' && t.result && <p className="flex items-start gap-2.5 rounded-[1.125rem] bg-pure px-4 py-3 text-[0.9375rem] leading-relaxed text-ink shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]" data-task-result><Check className="mt-1 h-4 w-4 shrink-0 text-[#2c8a5b]" />{t.result}</p>}
       {gcw && !theirs && <GcMessageBox t={t} />}
       {/* a to-do about a PO shows the PO itself: what was ordered, from whom — and Open the PO */}
       {poOfTask(t) && <div data-task-po><LinkedPO t={t} /></div>}
@@ -4938,7 +4939,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       {/* touch-ups: the checklist itself, on white — tick them right here, change their words, add photos */}
       {touch.length > 0 && (
         <div data-task-touchups>
-          {(sameWho || sameDay) && <div className="flex items-center gap-2 px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8e8e93]" data-touchups-same>{sameWho && <><Avatar who={openTouch[0].owner!} size={18} /><span className="text-ink-2">{openTouch[0].owner === me ? 'You' : PEOPLE[openTouch[0].owner!]?.short} fixes {openTouch.length === 1 ? 'it' : 'them'}</span></>}{sameWho && sameDay && openTouch[0].due && <span aria-hidden>·</span>}{sameDay && openTouch[0].due && <span>{punchDueWords(openTouch[0])}</span>}</div>}
+          {(sameWho || sameDay) && <div className="flex items-center gap-2 px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8b867d]" data-touchups-same>{sameWho && <><Avatar who={openTouch[0].owner!} size={18} /><span className="text-ink-2">{openTouch[0].owner === me ? 'You' : PEOPLE[openTouch[0].owner!]?.short} fixes {openTouch.length === 1 ? 'it' : 'them'}</span></>}{sameWho && sameDay && openTouch[0].due && <span aria-hidden>·</span>}{sameDay && openTouch[0].due && <span>{punchDueWords(openTouch[0])}</span>}</div>}
           <div className={WIN_LIST_CARD}>
             {touch.map((p) => <TouchupLine key={p.id} p={p} win same={sameWho && sameDay ? { who: true, day: true } : sameWho ? { who: true } : sameDay ? { day: true } : undefined} />)}
             {t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role) && <AddTouchup taskId={t.id} />}
@@ -5344,7 +5345,7 @@ function CrewTouchups({ jobId }: { jobId: string }) {
     <div className="mt-1.5 flex flex-col" data-crew-touchups={jobId}>
       {open.map((p) => (
         <div key={p.id} className="flex min-h-8 items-center gap-2.5" data-crew-touchup={p.id}>
-          <button type="button" onClick={() => setPunch(p.id, 'verify')} aria-label={`Fixed · ${p.text}`} title="Fixed. The site manager checks it" className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#c9c9cd] text-transparent transition hover:border-ok-600 hover:text-ok-600" data-crew-touchup-fixed><Check className="h-3 w-3" strokeWidth={3} /></button>
+          <button type="button" onClick={() => setPunch(p.id, 'verify')} aria-label={`Fixed · ${p.text}`} title="Fixed. The site manager checks it" className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#cfc8bc] text-transparent transition hover:border-ok-600 hover:text-ok-600" data-crew-touchup-fixed><Check className="h-3 w-3" strokeWidth={3} /></button>
           <FitLine text={p.where && p.where !== 'To place' ? `${p.text} · ${p.where}` : p.text} className="min-w-0 flex-1 text-[0.875rem] text-ink-2" data-crew-touchup-words />
         </div>
       ))}

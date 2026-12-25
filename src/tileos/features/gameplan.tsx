@@ -33,9 +33,9 @@ const isWeekend = (iso: string) => { const d = dow(iso); return d === 0 || d ===
 /** the Sunday a week starts on — like Google Calendar, Sunday to Saturday */
 const sundayOf = (iso: string) => addDays(iso, -dow(iso))
 /* (Dec 8) the weekend: barely shaded — not a brown band down the page */
-const WEEKEND = 'bg-[rgba(0,0,0,.022)]'
+const WEEKEND = 'bg-[rgba(28,27,24,.022)]'
 /* (Dec 8) the month's days from the month before or after: a touch more, still not brown */
-const OUT_DAY = 'bg-[rgba(0,0,0,.04)]'
+const OUT_DAY = 'bg-[rgba(28,27,24,.04)]'
 
 /* ---------------- what's on the calendar ---------------- */
 export type Kind = 'booked' | 'pending' | 'planned' | 'tobook' | 'ongoing'
@@ -109,7 +109,7 @@ function lanesOf<T extends { start: string; end: string }>(items: T[]) {
  *  installer added later gets one of these by his name */
 const SPARE = [CREW_BLOCK.leo, CREW_BLOCK.philip, CREW_BLOCK.walter, CREW_BLOCK.alex, CREW_BLOCK.caesar, CREW_BLOCK.giovanni, CREW_BLOCK.jose]
 export function crewColor(crew?: string) {
-  if (!crew) return { bg: '#eef5fe', bar: '#0071e3', text: '#1f3d8f' }
+  if (!crew) return { bg: '#eef2fc', bar: '#2650cf', text: '#1f3d8f' }
   if (CREW_BLOCK[crew]) return CREW_BLOCK[crew]
   let h = 0
   for (const ch of crew) h = (h * 31 + ch.charCodeAt(0)) >>> 0
@@ -194,7 +194,7 @@ export function GamePlanPage() {
           the bottom of the screen */}
       <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
         {/* (Dec 8, 18:30) white, like Today's boxes — not one more beige */}
-        <section className={cn('flex min-w-0 flex-col overflow-hidden rounded-[1rem] border border-[#e6e6ea] bg-pure shadow-card', booking && 'max-md:hidden')}>
+        <section className={cn('flex min-w-0 flex-col overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-pure shadow-card', booking && 'max-md:hidden')}>
           {clashes.length > 0 && <div className="flex items-center gap-1.5 border-b border-line-2 px-5 py-2 text-[0.8125rem] font-medium text-bad-600 max-sm:px-3"><TriangleAlert className="h-3.5 w-3.5" />{clashes.map((c) => PEOPLE[c].short).join(', ')} booked in two places</div>}
           {view === 'month'
             ? <MonthGrid anchor={anchor} items={items} clashes={clashes} />
@@ -220,7 +220,7 @@ function ReadyList() {
   const s = useStore()
   const rows = readyRows(s)
   return (
-    <section data-ready-list className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1rem] border border-[#e6e6ea] bg-pure shadow-card">
+    <section data-ready-list className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-pure shadow-card">
       <header className="flex h-[3.25rem] shrink-0 items-center gap-2 border-b border-line-2 px-5">
         <h2 className="text-[0.9375rem] font-semibold text-ink">Ready to book</h2>
         <span className="text-[0.8125rem] font-medium tnum text-faint">{rows.length}</span>

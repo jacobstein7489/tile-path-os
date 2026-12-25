@@ -180,8 +180,8 @@ function WhereThingsLive() {
   const go = (page: Page) => s.go({ page })
   const MAIN = [
     { page: 'estimates' as Page, icon: FileText, title: 'Estimates', n: openEst, nLabel: 'open', grad: 'bg-[#f1eefb] text-[#6b55c9]', tint: 'bg-white border-line', what: 'From the plans until the client says yes. AI drafts the takeoff; three people check it; every revision is kept with what changed.', has: ['New request', 'Estimating (takeoff → office review → final review)', 'Pending approval', 'Revision needed'], leaves: 'Client approves → it becomes a project' },
-    { page: 'projects' as Page, icon: Building2, title: 'Projects', n: coming, nLabel: 'getting ready', grad: 'bg-[#eaf3fe] text-[#0071e3]', tint: 'bg-white border-line', what: 'The game plan. Each project’s checklist. Every step has an owner, and when one is done the next person has it on their Today.', has: ['Rooms', 'Tile picks', 'Setup', 'Tile order → delivery', 'Heights', 'Rough-ins', 'Materials', 'Installer', 'Deposit'], leaves: 'All steps done → book the crew' },
-    { page: 'upcoming' as Page, icon: LayoutList, title: 'Schedule', n: new Set(s.bookings.filter((b) => b.start <= TODAY && b.end >= TODAY).map((b) => b.crew)).size, nLabel: 'crews on site today', grad: 'bg-[#e8f7ec] text-[#248a3d]', tint: 'bg-white border-line', what: 'The crew calendar. Who’s working where, what’s ready to book, what’s on hold. Start the job and the daily updates, touch-ups and billing follow.', has: ['Booked', 'Planned', 'Ready to book', 'On hold'], leaves: 'Final bill paid → finished, kept for the record' },
+    { page: 'projects' as Page, icon: Building2, title: 'Projects', n: coming, nLabel: 'getting ready', grad: 'bg-[#eaf0fc] text-[#2650cf]', tint: 'bg-white border-line', what: 'The game plan. Each project’s checklist. Every step has an owner, and when one is done the next person has it on their Today.', has: ['Rooms', 'Tile picks', 'Setup', 'Tile order → delivery', 'Heights', 'Rough-ins', 'Materials', 'Installer', 'Deposit'], leaves: 'All steps done → book the crew' },
+    { page: 'upcoming' as Page, icon: LayoutList, title: 'Schedule', n: new Set(s.bookings.filter((b) => b.start <= TODAY && b.end >= TODAY).map((b) => b.crew)).size, nLabel: 'crews on site today', grad: 'bg-[#e9f5ee] text-[#23854f]', tint: 'bg-white border-line', what: 'The crew calendar. Who’s working where, what’s ready to book, what’s on hold. Start the job and the daily updates, touch-ups and billing follow.', has: ['Booked', 'Planned', 'Ready to book', 'On hold'], leaves: 'Final bill paid → finished, kept for the record' },
   ]
   const SIDE = [
     { page: 'today' as Page, icon: CalendarCheck, title: 'Today', what: 'Only what’s yours. Overdue, today, this week: tasks, checklist steps that are your turn, meetings.' },
@@ -200,7 +200,7 @@ function WhereThingsLive() {
                 <span className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line bg-white text-muted shadow-xs"><ArrowRight className="h-4 w-4" /></span>
               </div>
             )}
-            <button onClick={() => go(m.page)} className={cn('group flex flex-col rounded-[0.875rem] border p-6 text-left transition duration-150 hover:border-[#c7c7cb] max-sm:p-5', m.tint)}>
+            <button onClick={() => go(m.page)} className={cn('group flex flex-col rounded-[0.875rem] border p-6 text-left transition duration-150 hover:border-[#cdc7bc] max-sm:p-5', m.tint)}>
               <div className="flex items-center gap-3.5">
                 <span className={cn('inline-flex h-12 w-12 items-center justify-center rounded-[0.75rem]', m.grad)}><m.icon className="h-6 w-6" /></span>
                 <div className="min-w-0 flex-1">

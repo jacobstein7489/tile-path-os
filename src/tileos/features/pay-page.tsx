@@ -113,7 +113,7 @@ export function WeekPicker({ weeks, value, onChange }: { weeks: Pick<WeekTile, '
         onOpenChange={setOpen}
         width={340}
         trigger={
-          <button aria-label="Pick a week" className="inline-flex h-9 min-w-[14.375rem] items-center gap-2 rounded-[0.625rem] border border-line bg-white pl-3 pr-2.5 text-left text-[0.875rem] shadow-xs transition hover:border-[#c7c7cb] max-md:h-auto max-md:min-h-10 max-md:min-w-0 max-md:flex-1 max-md:border-[#d4d4d8] max-md:py-1.5">
+          <button aria-label="Pick a week" className="inline-flex h-9 min-w-[14.375rem] items-center gap-2 rounded-[0.625rem] border border-line bg-white pl-3 pr-2.5 text-left text-[0.875rem] shadow-xs transition hover:border-[#cdc7bc] max-md:h-auto max-md:min-h-10 max-md:min-w-0 max-md:flex-1 max-md:border-[#d9d3c9] max-md:py-1.5">
             {/* (a phone: no mark — the week's whole name has the room, on one line) */}
             <CalendarDays className="h-4 w-4 shrink-0 text-faint max-sm:hidden" />
             {/* a narrow phone: it wraps, never cut with "…" */}
@@ -311,12 +311,12 @@ export function PayModal({ crew, week: wk, level }: { crew: PersonKey; week?: st
         {pos.map((p) => {
           const pct = (n: number) => `${Math.max(0, Math.min(100, (n / (p.total || 1)) * 100))}%`
           return (
-            <button key={p.ipo.id} type="button" onClick={() => s.open({ t: 'ipo', id: p.ipo.id })} className="rounded-[0.875rem] border border-line bg-white px-4 py-3.5 text-left transition hover:border-[#d0d0d4]" data-pay-po={p.ipo.id}>
+            <button key={p.ipo.id} type="button" onClick={() => s.open({ t: 'ipo', id: p.ipo.id })} className="rounded-[0.875rem] border border-line bg-white px-4 py-3.5 text-left transition hover:border-[#d6cfc3]" data-pay-po={p.ipo.id}>
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-[0.9375rem] font-semibold text-ink">His PO · {p.ipo.id}</span>
                 <span className="min-w-0 truncate text-[0.875rem] text-muted">{s.jobs[p.ipo.jobId]?.name}</span>
               </div>
-              <div className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-[#e6e6ea]" aria-hidden>
+              <div className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-[#ebe6dd]" aria-hidden>
                 <span className="bg-forest-700" style={{ width: pct(p.before) }} />
                 <span className="bg-[#8dbb9c]" style={{ width: pct(p.now) }} />
               </div>
@@ -331,7 +331,7 @@ export function PayModal({ crew, week: wk, level }: { crew: PersonKey; week?: st
         })}
         <p className="px-1 text-[0.875rem] leading-snug text-muted" data-pay-rule>A room is 100% when everything in it is done: prep, tile and grout, on the floor and every wall. He’s paid for the square feet done, at the rates on his PO.</p>
         <PayDays row={row} />
-        <div className="flex items-center justify-between gap-3 rounded-[0.875rem] bg-[#f1f1f3] px-4 py-3 text-[1rem] font-semibold text-ink" data-pay-total>
+        <div className="flex items-center justify-between gap-3 rounded-[0.875rem] bg-[#f4f1eb] px-4 py-3 text-[1rem] font-semibold text-ink" data-pay-total>
           <span>What we owe {name} for the week</span>
           <span className="tnum">{fmtMoney(row.calc.total)}</span>
         </div>
@@ -376,7 +376,7 @@ function PayDays({ row }: { row: PayRow }) {
         const rooms = Array.from(new Set(d.lines.map((l) => l.room)))
         return (
           <section key={d.date + d.jobId} className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-pay-day={d.date}>
-            <div className="flex items-baseline gap-3 bg-[#f1f1f3] px-4 py-2.5">
+            <div className="flex items-baseline gap-3 bg-[#f4f1eb] px-4 py-2.5">
               <span className="shrink-0 text-[0.9375rem] font-semibold text-ink">{e?.day || d.date}</span>
               <span className="min-w-0 flex-1 truncate text-[0.875rem] text-muted">{many ? s.jobs[d.jobId]?.name : 'Daily update'}{e?.workers ? ` · ${e.workers} on site` : ''}</span>
               <span className="shrink-0 text-[0.9375rem] font-semibold tnum text-ink">{fmtMoney(sum)}</span>

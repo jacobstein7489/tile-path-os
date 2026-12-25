@@ -100,7 +100,7 @@ export function AddressInput({ value, onChange, className, spot, onSpot, confirm
       )}
       {/* (Dec 15) picked from Google's: it's on the map */}
       {!pin && located && value.trim() && (
-        <div className="mt-1.5 flex items-center gap-1.5 text-[0.8125rem] leading-5 text-[#1e6f32]" data-address-google="on">
+        <div className="mt-1.5 flex items-center gap-1.5 text-[0.8125rem] leading-5 text-[#1f6b45]" data-address-google="on">
           <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={3} />
           <span className="min-w-0">On Google Maps</span>
           <a href={spot!.url} target="_blank" rel="noopener noreferrer" className="ml-auto shrink-0 font-semibold text-brand-700 hover:underline">Open</a>

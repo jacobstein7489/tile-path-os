@@ -229,7 +229,7 @@ export function LeadPipeline({ step, setStep }: { step: LeadStep | 'open'; setSt
               role="tab"
               aria-selected={on}
               onClick={() => setStep(on ? 'open' : x.key)}
-              className={cn('relative flex min-h-[3.5rem] min-w-[7.5rem] flex-1 basis-0 flex-col justify-center bg-white px-3 py-2 text-left transition-colors max-sm:min-w-[6.5rem] max-sm:px-2.5', !on && 'hover:bg-[#c7c7cb]', x.key === 'no' && i > 0 && 'sm:ml-[0.1875rem]')}
+              className={cn('relative flex min-h-[3.5rem] min-w-[7.5rem] flex-1 basis-0 flex-col justify-center bg-white px-3 py-2 text-left transition-colors max-sm:min-w-[6.5rem] max-sm:px-2.5', !on && 'hover:bg-[#cdc7bc]', x.key === 'no' && i > 0 && 'sm:ml-[0.1875rem]')}
               style={on ? { background: c.tint, boxShadow: `inset 0 -2px 0 ${c.solid}` } : undefined}
               data-bubble={x.key}
             >
@@ -368,8 +368,8 @@ export function LeadModal({ id, level }: { id: string; level: number }) {
           <div>
             <div className="mb-2 text-[0.875rem] font-semibold text-ink">Reached them?</div>
             <div className="grid grid-cols-2 gap-2" data-lead-touch>
-              <button type="button" onClick={() => touchLead(l.id, 'call')} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-pure text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,.06),0_0_0_1px_rgba(0,0,0,.08)] transition hover:bg-wash" data-lead-touch-call><PhoneOutgoing className="h-4 w-4 text-muted" />Called</button>
-              <button type="button" onClick={() => touchLead(l.id, 'visit')} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-pure text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,.06),0_0_0_1px_rgba(0,0,0,.08)] transition hover:bg-wash" data-lead-touch-visit><Footprints className="h-4 w-4 text-muted" />Visited</button>
+              <button type="button" onClick={() => touchLead(l.id, 'call')} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-pure text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.06),0_0_0_1px_rgba(28,27,24,.08)] transition hover:bg-wash" data-lead-touch-call><PhoneOutgoing className="h-4 w-4 text-muted" />Called</button>
+              <button type="button" onClick={() => touchLead(l.id, 'visit')} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-pure text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.06),0_0_0_1px_rgba(28,27,24,.08)] transition hover:bg-wash" data-lead-touch-visit><Footprints className="h-4 w-4 text-muted" />Visited</button>
             </div>
           </div>
         )}
@@ -379,7 +379,7 @@ export function LeadModal({ id, level }: { id: string; level: number }) {
             <div className="mb-2 text-[0.875rem] font-semibold text-ink">What did they say?</div>
             {/* (Dec 23) small, in one row (two on a phone) — the window stays short */}
             <div className="flex flex-wrap gap-2" data-lead-answers>
-              {ANSWERS.map((a) => <button key={a.key} type="button" onClick={() => answerLead(l.id, a.key)} className="h-10 rounded-full bg-pure px-4 text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,.06),0_0_0_1px_rgba(0,0,0,.08)] transition hover:bg-wash" data-lead-answer={a.key}>{a.label}</button>)}
+              {ANSWERS.map((a) => <button key={a.key} type="button" onClick={() => answerLead(l.id, a.key)} className="h-10 rounded-full bg-pure px-4 text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.06),0_0_0_1px_rgba(28,27,24,.08)] transition hover:bg-wash" data-lead-answer={a.key}>{a.label}</button>)}
             </div>
           </div>
         )}
@@ -402,7 +402,7 @@ export function LeadModal({ id, level }: { id: string; level: number }) {
         </div>
         {/* (Dec 23) the cycle: its estimate — where it is, one tap to it; or Start one (the lead follows it from then on) */}
         {l.jobId && s.jobs[l.jobId] ? (
-          <button type="button" onClick={() => s.open({ t: 'job', id: l.jobId! })} className="flex min-h-12 items-center gap-3 rounded-xl border border-line bg-pure px-4 py-2 text-left hover:border-[#cbcbcf]" data-lead-job={l.jobId}>
+          <button type="button" onClick={() => s.open({ t: 'job', id: l.jobId! })} className="flex min-h-12 items-center gap-3 rounded-xl border border-line bg-pure px-4 py-2 text-left hover:border-[#d1cbc0]" data-lead-job={l.jobId}>
             <FileText className="h-[1.125rem] w-[1.125rem] shrink-0 text-muted" />
             <span className="min-w-0 flex-1"><span className="block truncate text-[0.9375rem] font-medium text-ink">{s.jobs[l.jobId].name}</span><span className="block text-[0.8125rem] text-muted">{STAGE_LABEL[s.jobs[l.jobId].stage] || s.jobs[l.jobId].stage}</span></span>
             <span className="text-[0.875rem] font-semibold text-brand-700">Open</span>
@@ -561,7 +561,7 @@ export function LeadImportModal({ level, clients: asClients }: { level: number; 
   const n = tab === 'list' ? rows.length : picked.length
   return (
     <Modal level={level} size="md" onClose={s.close} title="Bring in leads" footer={<Button className="ml-auto" variant="primary" disabled={!n} onClick={go} data-leads-import-go>{n ? `Add ${n}` : 'Add'}</Button>}>
-      <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-[#e1e1e5] p-1" role="tablist">
+      <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-[#e6e1d7] p-1" role="tablist">
         {(['list', 'clients'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('h-9 rounded-lg text-[0.9375rem] font-semibold', tab === k ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(0,0,0,.08)]' : 'text-ink-2')}>{k === 'list' ? 'A list' : 'Our clients'}</button>)}
       </div>
       {tab === 'list' ? (
@@ -574,8 +574,8 @@ export function LeadImportModal({ level, clients: asClients }: { level: number; 
       ) : (
         <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-line bg-pure" data-leads-clients>
           {all.length ? all.map((c) => { const on = picked.includes(c.id); return (
-            <button key={c.id} type="button" onClick={() => setPicked((x) => (on ? x.filter((k) => k !== c.id) : [...x, c.id]))} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left first:border-t-0 hover:bg-[#f5f5f7]" aria-pressed={on}>
-              <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2', on ? 'border-forest-700 bg-forest-700 text-white' : 'border-[#c9c9cd]')}>{on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
+            <button key={c.id} type="button" onClick={() => setPicked((x) => (on ? x.filter((k) => k !== c.id) : [...x, c.id]))} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left first:border-t-0 hover:bg-[#f7f5f1]" aria-pressed={on}>
+              <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2', on ? 'border-forest-700 bg-forest-700 text-white' : 'border-[#cfc8bc]')}>{on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
               <span className="min-w-0 flex-1 truncate text-[0.9375rem] text-ink">{c.name}</span>
             </button>) }) : <div className="px-4 py-6 text-center text-[0.9375rem] text-muted">Every client is on Leads already.</div>}
         </div>

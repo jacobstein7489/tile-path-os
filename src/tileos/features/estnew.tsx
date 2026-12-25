@@ -38,7 +38,7 @@ export function TeamSlots({ team, onChange, now, compact }: { team: EstTeam; onC
         const list = built && team[k] !== base[k] ? [team[k]] : companyPeople(st, d.key)
         const on = now === d.key
         const body = (
-          <span className={cn('flex w-full items-center gap-2.5 rounded-[0.6875rem] border px-2.5 py-2 text-left transition', on ? 'border-brand-300 bg-brand-50' : 'border-line bg-white', onChange && built && 'hover:border-[#c0c0c4]')}>
+          <span className={cn('flex w-full items-center gap-2.5 rounded-[0.6875rem] border px-2.5 py-2 text-left transition', on ? 'border-brand-300 bg-brand-50' : 'border-line bg-white', onChange && built && 'hover:border-[#c6bfb4]')}>
             <span className="flex shrink-0 -space-x-1.5">{list.slice(0, 2).map((p) => <Avatar key={p} who={p} size={28} ring={list.length > 1} />)}</span>
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block text-[0.71875rem] font-semibold text-muted">{i + 1}. {d.label}{on && <span className="ml-1.5 text-brand-700">· now</span>}</span>
@@ -72,7 +72,7 @@ export function SurfaceAdd({ have, onAdd, onRemove, label = 'Surfaces', only, ti
   /* the checklist opens right under the room — one scroll for the whole window, nothing floating on top */
   return (
     <>
-      {!bare && <button type="button" aria-label={label === 'Surfaces' ? 'Pick surfaces' : label} aria-expanded={open} data-surface-add onClick={() => setOpen(!open)} className={cn('inline-flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-[0.78125rem] font-semibold transition', open ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-[#c0c0c4] text-muted hover:border-brand-300 hover:text-brand-700')}><Plus className="h-3.5 w-3.5" />{label}</button>}
+      {!bare && <button type="button" aria-label={label === 'Surfaces' ? 'Pick surfaces' : label} aria-expanded={open} data-surface-add onClick={() => setOpen(!open)} className={cn('inline-flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-[0.78125rem] font-semibold transition', open ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-[#c6bfb4] text-muted hover:border-brand-300 hover:text-brand-700')}><Plus className="h-3.5 w-3.5" />{label}</button>}
       {open && (
         <div className="order-last mt-1 basis-full rounded-xl border border-brand-100 bg-white p-3 shadow-xs">
           <div className="flex items-baseline justify-between gap-2">

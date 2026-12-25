@@ -253,7 +253,7 @@ export function QtyModal({ jobId, tag, level }: { jobId: string; tag: string; le
           </div>
           <div className={cn('rounded-xl px-4 py-3', short ? 'bg-bad-50' : 'bg-[#eef6f1]')}>
             <div className="text-[0.8125rem] text-muted">Difference</div>
-            <div className={cn('text-[1.25rem] font-bold tnum', short ? 'text-bad-600' : 'text-[#248a3d]')} data-qty-gap>{!c ? '' : short ? `${short} ${unit} short` : gap > 0 ? `${gap} ${unit} under` : gap < 0 ? `${-gap} ${unit} to spare` : 'Exactly enough'}</div>
+            <div className={cn('text-[1.25rem] font-bold tnum', short ? 'text-bad-600' : 'text-[#2c8a5b]')} data-qty-gap>{!c ? '' : short ? `${short} ${unit} short` : gap > 0 ? `${gap} ${unit} under` : gap < 0 ? `${-gap} ${unit} to spare` : 'Exactly enough'}</div>
             <div className="text-[0.8125rem] text-muted">{!c ? 'Once their order is in' : short ? `About ${Math.ceil(short / (t?.boxSF || 30))} ${Math.ceil(short / (t?.boxSF || 30)) === 1 ? 'box' : 'boxes'}` : gap > 0 ? 'That’s rounding. The extra for cuts covers it.' : 'Covered, with the extra for cuts'}</div>
           </div>
         </section>

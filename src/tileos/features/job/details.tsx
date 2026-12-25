@@ -420,7 +420,7 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
     <div data-room={room.name} data-room-state={view.state} data-room-open={open ? '' : undefined} className={cn('scroll-mt-[calc(var(--scope-bar,0px)+0.5rem)]', !first && 'border-t border-line-2')}>
       {/* the room's line: its name in capitals and its short note — then how far it is (a small bar and the word) and its
           square feet. Tap it to open (or close) its walls and floors; ↗ opens the room itself */}
-      <div className={cn('flex min-h-[3.25rem] min-w-0 items-center pr-3 transition-colors max-sm:pr-2', open ? 'sticky top-0 z-[5] bg-pure md:top-[var(--scope-bar,0px)]' : 'hover:bg-[#f9f9fb]')} data-room-band>
+      <div className={cn('flex min-h-[3.25rem] min-w-0 items-center pr-3 transition-colors max-sm:pr-2', open ? 'sticky top-0 z-[5] bg-pure md:top-[var(--scope-bar,0px)]' : 'hover:bg-[#faf9f7]')} data-room-band>
         <button type="button" onClick={onToggle} aria-expanded={open} data-room-head className={cn(ROOM_BAND, 'group flex-1 gap-3 py-2 pl-4 pr-2 text-left max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-0.5 max-sm:pl-3')}>
           <ChevronRight className={cn('h-4 w-4 shrink-0 text-[#8a8f98] transition-transform group-hover:text-brand-700', open && 'rotate-90')} aria-hidden />
           {/* a phone: the name and its note wrap rather than end in "…" */}
@@ -502,7 +502,7 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
               className="w-full min-w-0 cursor-pointer border-t border-line-2 py-3 pl-4 pr-3 text-left transition row-hover max-sm:pl-3">
               <div className="flex min-w-0 items-start gap-3">
                 {tile ? <TileImg tile={tile} size={44} radius={8} />
-                  : takes ? <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#c9c9cd] bg-wash text-[0.625rem] font-semibold leading-tight text-muted" data-surface-notile>No tile</span>
+                  : takes ? <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#cfc8bc] bg-wash text-[0.625rem] font-semibold leading-tight text-muted" data-surface-notile>No tile</span>
                     : <span className="h-11 w-11 shrink-0 rounded-lg bg-wash-2" />}
                 <span className="min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(0,0.8fr)_minmax(0,2fr)] lg:gap-x-6">
                   <span className="block min-w-0 break-words text-[0.9375rem] font-semibold leading-snug text-ink" data-surface-name>{x.name}{walls && <span className="block text-[0.8125rem] font-normal text-muted" data-surface-where>{walls}</span>}</span>
@@ -604,7 +604,7 @@ function ChangeOrders({ job }: { job: Job }) {
         <span className="text-[0.8125rem] font-medium tnum text-faint">{list.length}</span>
       </header>
       {list.map((m) => {
-        const words = m.state === 'paid' ? { t: 'Paid', c: 'text-[#248a3d]' } : m.step < 0 ? { t: 'Waiting for the client’s OK', c: 'text-warn-700' } : m.step >= 1 ? { t: 'Billed', c: 'text-ink-2' } : { t: 'Approved', c: 'text-[#248a3d]' }
+        const words = m.state === 'paid' ? { t: 'Paid', c: 'text-[#2c8a5b]' } : m.step < 0 ? { t: 'Waiting for the client’s OK', c: 'text-warn-700' } : m.step >= 1 ? { t: 'Billed', c: 'text-ink-2' } : { t: 'Approved', c: 'text-[#2c8a5b]' }
         const where = m.meta ? [m.meta.room, m.meta.surface].filter(Boolean).join(' · ') : ''
         return (
           <button key={m.id} data-change={m.id} onClick={() => (money ? s.open({ t: 'money', id: m.id }) : undefined)} disabled={!money} title={[m.ref, where, m.meta?.from && m.meta?.to ? `${m.meta.from} → ${m.meta.to}` : ''].filter(Boolean).join(' · ') || undefined} className="flex w-full min-w-0 items-center gap-4 border-t border-line-2 px-5 py-2.5 text-left transition enabled:row-hover max-sm:px-3">
@@ -780,7 +780,7 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
           : canContacts && (
             /* no designer on it: picked right here, like the installer */
             <div data-person="Designer" data-job-designer="none" data-subrow className={PERSON_ROW}>
-              <span className="flex min-w-0 flex-1 items-center gap-3"><span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-dashed border-[#cbcbcf] text-faint"><Palette className="h-3.5 w-3.5" /></span><span className="truncate text-[0.9375rem] text-muted">No designer<span className="md:hidden"> yet</span></span></span>
+              <span className="flex min-w-0 flex-1 items-center gap-3"><span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-dashed border-[#d1cbc0] text-faint"><Palette className="h-3.5 w-3.5" /></span><span className="truncate text-[0.9375rem] text-muted">No designer<span className="md:hidden"> yet</span></span></span>
               <span className="text-[0.875rem] text-muted max-md:hidden">Designer</span>
               <span className="max-md:hidden"><DesignerPick job={job} trigger={<button className={cn(LINK, '-ml-1.5 text-[0.875rem]')} data-designer-pick>Pick the designer</button>} /></span>
               <span className="flex justify-end md:hidden"><DesignerPick job={job} trigger={<button className={LINK} data-designer-pick>Pick</button>} /></span>
@@ -790,7 +790,7 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
           ? <Contact who={crew} name={PEOPLE[crew]?.name || crew} role="Installer" r={crewReach} sub={<InstallerPO job={job} />} onName={() => s.open({ t: 'installerwin', jobId: job.id })} />
           : (
             <div data-person="Installer" data-subrow className={PERSON_ROW}>
-              <span className="flex min-w-0 flex-1 items-center gap-3"><span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-dashed border-[#cbcbcf] text-faint"><HardHat className="h-3.5 w-3.5" /></span><span className="truncate text-[0.9375rem] text-muted">Not picked yet<span className="md:hidden"> · installer</span></span></span>
+              <span className="flex min-w-0 flex-1 items-center gap-3"><span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-dashed border-[#d1cbc0] text-faint"><HardHat className="h-3.5 w-3.5" /></span><span className="truncate text-[0.9375rem] text-muted">Not picked yet<span className="md:hidden"> · installer</span></span></span>
               <span className="text-[0.875rem] text-muted max-md:hidden">Installer</span>
               <span className="max-md:hidden"><button onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={cn(LINK, '-ml-1.5 text-[0.875rem]')}>Pick the installer</button></span>
               <span className="flex justify-end md:hidden"><button onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={LINK}>Pick</button></span>
@@ -798,7 +798,7 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
           )}
         {!picked && canContacts && (
           <div data-person="Tile store" data-job-store="none" data-subrow className={PERSON_ROW}>
-            <span className="flex min-w-0 flex-1 items-center gap-3"><span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-dashed border-[#cbcbcf] text-faint"><Package className="h-3.5 w-3.5" /></span><span className="truncate text-[0.9375rem] text-muted">No tile store<span className="md:hidden"> yet</span></span></span>
+            <span className="flex min-w-0 flex-1 items-center gap-3"><span className="inline-flex h-[1.875rem] w-[1.875rem] shrink-0 items-center justify-center rounded-full border border-dashed border-[#d1cbc0] text-faint"><Package className="h-3.5 w-3.5" /></span><span className="truncate text-[0.9375rem] text-muted">No tile store<span className="md:hidden"> yet</span></span></span>
             <span className="text-[0.875rem] text-muted max-md:hidden">Tile store</span>
             <span className="max-md:hidden"><StorePick job={job} trigger={<button className={cn(LINK, '-ml-1.5 text-[0.875rem]')} data-store-pick>Pick the tile store</button>} /></span>
             <span className="flex justify-end md:hidden"><StorePick job={job} trigger={<button className={LINK} data-store-pick>Pick</button>} /></span>

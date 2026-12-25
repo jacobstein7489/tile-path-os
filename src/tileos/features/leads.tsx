@@ -97,7 +97,7 @@ export function LeadsPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-2 gap-1 self-start rounded-xl bg-[#e1e1e5] p-1" role="tablist" data-leads-views>
+          <div className="grid grid-cols-2 gap-1 self-start rounded-xl bg-[#e6e1d7] p-1" role="tablist" data-leads-views>
             {(['list', 'map'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => pick(k)} className={cn('flex h-9 min-w-[6.5rem] items-center justify-center gap-1.5 rounded-lg px-4 text-[0.9375rem] font-semibold', view === k ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(0,0,0,.08)]' : 'text-ink-2')} data-leads-view={k}>{k === 'list' ? <ListIcon className="h-4 w-4" /> : <MapPin className="h-4 w-4" />}{k === 'list' ? 'List' : 'Map'}</button>)}
           </div>
           {view === 'map' ? <LeadsMapPane /> : <LeadsListPane step={step} />}
@@ -265,22 +265,22 @@ function LeadsMapPane() {
     <div className="flex min-w-0 flex-col gap-2" data-leads-map-pane>
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto" role="tablist" data-leads-kinds>
         {([['lead', 'Leads', count('lead')], ['new', 'Being built', nh.at || houses.length ? count('new') : '—'], ['open', 'Waiting for a yes', count('open')], ['won', 'Ours', count('won')], ['lost', 'Didn’t get', count('lost')]] as const).map(([k, label, n]) => (
-          <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => pickKind(k as SpotKind)} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[0.84375rem] font-semibold transition-colors', kind === k ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#cbcbcf] hover:text-ink')} data-leads-kind={k}>{label}<span className={cn('text-[0.78125rem] font-semibold tnum', kind === k ? 'text-brand-600' : 'text-faint')}>{n}</span></button>
+          <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => pickKind(k as SpotKind)} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[0.84375rem] font-semibold transition-colors', kind === k ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#d1cbc0] hover:text-ink')} data-leads-kind={k}>{label}<span className={cn('text-[0.78125rem] font-semibold tnum', kind === k ? 'text-brand-600' : 'text-faint')}>{n}</span></button>
         ))}
       </div>
       {why && !sales && <WhyNote why={why} have={false} own="Till then, Tile OS’s own projects." />}
       <div ref={fill} className="flex min-h-0" data-leads={kind}>
-        <section className="relative min-h-0 flex-1 overflow-hidden rounded-[1rem] border border-[#e6e6ea] bg-pure shadow-card" data-map-box>
+        <section className="relative min-h-0 flex-1 overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-pure shadow-card" data-map-box>
           <SlippyMap ref={map} cartoKey={s.rules.mapKey} dots={dots} picked={picked} onPick={(id) => { setFound(null); setPicked(id) }} me={me} start={meView} fitKey={`${placed.size > 0 ? 1 : 0}`} onView={onViewSoon} className="h-full">
             {/* search: one of ours, a new house — or any address on Google Maps */}
             <div className="relative w-[min(22rem,calc(100vw-6.5rem))] max-md:w-[calc(100vw-6.75rem)]" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} data-leads-search>
-              <div className="flex h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 shadow-[0_2px_8px_-4px_rgba(0,0,0,.3)]">
+              <div className="flex h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 shadow-[0_2px_8px_-4px_rgba(35,34,30,.3)]">
                 <Search className="h-4 w-4 shrink-0 text-muted" />
                 <input ref={qBox} value={q} onChange={(e) => { setQ(e.target.value); setQOpen(true); setNoFind('') }} onFocus={() => setQOpen(true)} onBlur={() => setTimeout(() => setQOpen(false), 150)} onKeyDown={(e) => { if (e.key === 'Enter') { if (hits[0]) goTo(hits[0]); else void onGoogle() } if (e.key === 'Escape') { setQ(''); setQOpen(false) } }} placeholder="Find an address" aria-label="Find an address" className="min-w-0 flex-1 select-text bg-transparent text-[1rem] text-ink outline-none placeholder:text-faint" data-leads-q />
                 {q && <button type="button" aria-label="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => { setQ(''); setNoFind('') }} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-wash"><X className="h-4 w-4" /></button>}
               </div>
               {qOpen && ql.length >= 2 && (
-                <div className="absolute inset-x-0 top-12 overflow-hidden rounded-xl border border-line bg-white shadow-[0_12px_32px_-16px_rgba(0,0,0,.45)]" data-leads-hits>
+                <div className="absolute inset-x-0 top-12 overflow-hidden rounded-xl border border-line bg-white shadow-[0_12px_32px_-16px_rgba(35,34,30,.45)]" data-leads-hits>
                   {hits.map((x) => (
                     <button key={x.key} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => goTo(x)} className="flex w-full min-w-0 items-center gap-2.5 border-b border-line-2 px-3 py-2.5 text-left last:border-b-0 hover:bg-wash" data-leads-hit={x.key}>
                       <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: KIND_COLOR[x.kind] }} />
@@ -298,25 +298,25 @@ function LeadsMapPane() {
                   )}
                 </div>
               )}
-              {noFind && <div className="mt-1.5 rounded-lg bg-white/95 px-2.5 py-1.5 text-[0.8125rem] text-ink-2 shadow-[0_1px_4px_-2px_rgba(0,0,0,.3)]" data-leads-nofind>Google Maps doesn’t know “{noFind}”.</div>}
-              {status && <div className="mt-1.5 w-fit rounded-lg bg-white/90 px-2.5 py-1 text-[0.75rem] text-muted shadow-[0_1px_4px_-2px_rgba(0,0,0,.3)]" data-map-status title={nh.detail || ''}>{status}</div>}
+              {noFind && <div className="mt-1.5 rounded-lg bg-white/95 px-2.5 py-1.5 text-[0.8125rem] text-ink-2 shadow-[0_1px_4px_-2px_rgba(35,34,30,.3)]" data-leads-nofind>Google Maps doesn’t know “{noFind}”.</div>}
+              {status && <div className="mt-1.5 w-fit rounded-lg bg-white/90 px-2.5 py-1 text-[0.75rem] text-muted shadow-[0_1px_4px_-2px_rgba(35,34,30,.3)]" data-map-status title={nh.detail || ''}>{status}</div>}
             </div>
           </SlippyMap>
           {/* (Dec 15) where I am: a button you can't miss, bottom right — like any map */}
           {!pick && !found && (
-            <button type="button" onClick={() => locate(true)} aria-label="Where I am" className="absolute bottom-7 right-3 z-[6] flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-[#0071e3] shadow-[0_2px_8px_-4px_rgba(0,0,0,.35)] hover:bg-wash" data-map-locate>
+            <button type="button" onClick={() => locate(true)} aria-label="Where I am" className="absolute bottom-7 right-3 z-[6] flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-[#1a73e8] shadow-[0_2px_8px_-4px_rgba(35,34,30,.35)] hover:bg-wash" data-map-locate>
               <LocateFixed className="h-5 w-5" />
             </button>
           )}
           {/* Drive by these: what's on the screen */}
           {!!driveN && !pick && !found && (
-            <button type="button" onClick={drive} className="absolute bottom-3 left-3 z-[6] inline-flex h-11 items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 text-[0.875rem] font-semibold text-ink shadow-[0_2px_8px_-4px_rgba(0,0,0,.3)] hover:bg-wash" data-map-drive={driveN}>
+            <button type="button" onClick={drive} className="absolute bottom-3 left-3 z-[6] inline-flex h-11 items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 text-[0.875rem] font-semibold text-ink shadow-[0_2px_8px_-4px_rgba(35,34,30,.3)] hover:bg-wash" data-map-drive={driveN}>
               <Navigation className="h-4 w-4 text-brand-600" />Drive by {driveN === 1 ? 'this one' : `these ${driveN}`}
             </button>
           )}
           {/* an address found on Google Maps: where it is — directions, or an estimate */}
           {found && !pick && (
-            <div className="absolute inset-x-3 bottom-3 z-[6] rounded-2xl border border-line bg-white p-4 shadow-[0_12px_32px_-16px_rgba(0,0,0,.45)] md:right-auto md:w-[24rem]" data-map-card="found">
+            <div className="absolute inset-x-3 bottom-3 z-[6] rounded-2xl border border-line bg-white p-4 shadow-[0_12px_32px_-16px_rgba(35,34,30,.45)] md:right-auto md:w-[24rem]" data-map-card="found">
               <button type="button" aria-label="Close" onClick={() => setFound(null)} className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-wash"><X className="h-4 w-4" /></button>
               <div className="pr-8">
                 <div className="break-words text-[1rem] font-semibold leading-snug text-ink">{found.address.split(',')[0]}</div>
@@ -331,7 +331,7 @@ function LeadsMapPane() {
             </div>
           )}
           {pick && (
-            <div className="absolute inset-x-3 bottom-3 z-[6] rounded-2xl border border-line bg-white p-4 shadow-[0_12px_32px_-16px_rgba(0,0,0,.45)] md:right-auto md:w-[24rem]" data-map-card={pick.kind}>
+            <div className="absolute inset-x-3 bottom-3 z-[6] rounded-2xl border border-line bg-white p-4 shadow-[0_12px_32px_-16px_rgba(35,34,30,.45)] md:right-auto md:w-[24rem]" data-map-card={pick.kind}>
               <button type="button" aria-label="Close" onClick={() => setPicked(null)} className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-wash"><X className="h-4 w-4" /></button>
               <div className="pr-8">
                 <div className="break-words text-[1rem] font-semibold leading-snug text-ink">{pick.name}</div>

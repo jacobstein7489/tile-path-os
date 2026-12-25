@@ -216,11 +216,11 @@ function StepStatus({ job, v, me, mine, admin, onSite, take, goTo }: { job: Job;
   const due = dueWords(v)
   const open = v.state !== 'done' && v.state !== 'na'
   const what = v.note && (v.state === 'now' || v.state === 'wait' || v.state === 'bad') ? v.note : open ? WHAT[v.key] : undefined
-  const look = v.state === 'done' ? { box: 'border-[#d5e7da] bg-[#f6f6f8]', head: 'text-[#22573c]' }
+  const look = v.state === 'done' ? { box: 'border-[#d5e7da] bg-[#f9f6f1]', head: 'text-[#22573c]' }
     : v.state === 'bad' ? { box: 'border-bad-100 bg-bad-50/60', head: 'text-bad-700' }
       : v.state === 'wait' ? { box: 'border-[#f0dfbd] bg-[#fdf8ee]', head: 'text-warn-700' }
         : v.state === 'now' && mine ? { box: 'border-brand-100 bg-brand-50/60', head: 'text-brand-800' }
-          : v.state === 'later' ? { box: 'border-dashed border-[#d0d0d4] bg-wash', head: 'text-ink-2' }
+          : v.state === 'later' ? { box: 'border-dashed border-[#d6cfc3] bg-wash', head: 'text-ink-2' }
             : { box: 'border-line bg-wash', head: 'text-ink' }
   const head = v.state === 'done' ? (v.note === BEFORE_TILE_OS ? BEFORE_TILE_OS : `Done${v.doneOn ? ` ${v.doneOn}` : ''}${v.doneBy ? ` · ${v.doneBy === me ? 'you' : PEOPLE[v.doneBy]?.short}` : ''}`)
     : v.state === 'na' ? 'Not needed on this project'
@@ -273,7 +273,7 @@ function ResultRow({ icon, title, sub, right, tone, onClick }: { icon?: React.Re
         <span className="block break-words text-[0.875rem] font-medium text-ink">{title}</span>
         {sub && <span className="mt-0.5 block break-words text-[0.78125rem] text-muted">{sub}</span>}
       </span>
-      {right != null && <span className={cn('shrink-0 text-right text-[0.8125rem] tnum', tone === 'bad' ? 'font-semibold text-bad-600' : tone === 'warn' ? 'font-medium text-warn-700' : tone === 'ok' ? 'font-medium text-[#248a3d]' : 'text-ink-2')}>{right}</span>}
+      {right != null && <span className={cn('shrink-0 text-right text-[0.8125rem] tnum', tone === 'bad' ? 'font-semibold text-bad-600' : tone === 'warn' ? 'font-medium text-warn-700' : tone === 'ok' ? 'font-medium text-[#2c8a5b]' : 'text-ink-2')}>{right}</span>}
       {onClick && <ChevronRight className="h-4 w-4 shrink-0 text-faint" />}
     </Tag>
   )
@@ -504,7 +504,7 @@ export function PartPath({ job, list, at, onPick, label }: { job: Job; list: Ste
         data-state={x.state}
         {...(on ? { 'data-on': '' } : {})}
         title={w.full}
-        className={cn('flex min-w-[8.75rem] flex-1 basis-[9.5rem] flex-col rounded-[0.75rem] border px-3 pb-2.5 pt-2.5 text-left transition max-sm:min-w-[7.5rem] max-sm:basis-[8rem] max-sm:px-2.5', on ? 'border-brand-400 bg-brand-50 ring-1 ring-brand-200' : 'border-line bg-white hover:border-[#d0d0d4]')}
+        className={cn('flex min-w-[8.75rem] flex-1 basis-[9.5rem] flex-col rounded-[0.75rem] border px-3 pb-2.5 pt-2.5 text-left transition max-sm:min-w-[7.5rem] max-sm:basis-[8rem] max-sm:px-2.5', on ? 'border-brand-400 bg-brand-50 ring-1 ring-brand-200' : 'border-line bg-white hover:border-[#d6cfc3]')}
       >
         <span className="flex min-w-0 items-start gap-1.5">
           <span className="mt-px shrink-0"><StepIcon state={x.state} size={15} /></span>
@@ -523,7 +523,7 @@ export function PartPath({ job, list, at, onPick, label }: { job: Job; list: Ste
         <div key={g[0].key} className="flex min-w-0 flex-[1_1_100%] flex-wrap items-stretch gap-y-2 rounded-[0.875rem] bg-wash-2 p-1.5" data-step-chain={g.length}>
           {g.map((x, i) => (
             <React.Fragment key={x.key}>
-              {i > 0 && <span className="flex w-5 shrink-0 items-center justify-center text-[#9c9ca1]" aria-hidden><ChevronRight className="h-4 w-4" strokeWidth={2.25} /></span>}
+              {i > 0 && <span className="flex w-5 shrink-0 items-center justify-center text-[#a39b8e]" aria-hidden><ChevronRight className="h-4 w-4" strokeWidth={2.25} /></span>}
               {card(x)}
             </React.Fragment>
           ))}
@@ -559,7 +559,7 @@ export function stepNow(x: StepView, me: PersonKey): { text: string; full: strin
           : x.key === 'qty' ? 'Enough of every tile'
             : note && note.length <= 40 && !/^done$/i.test(note) ? note
               : `Done${x.doneOn ? ` ${x.doneOn}` : ''}`
-    return { text, full: note || text, pct: 100, bar: 'bg-[#248a3d]', tone: 'text-[#2c6b4b]' }
+    return { text, full: note || text, pct: 100, bar: 'bg-[#2c8a5b]', tone: 'text-[#2c6b4b]' }
   }
   if (x.state === 'bad') return { text: cut(note) || 'A problem', full: note, pct: part ?? 100, bar: 'bg-bad-500', tone: 'font-medium text-bad-700' }
   if (x.state === 'wait') {
@@ -1042,7 +1042,7 @@ function GetPaper({ job, v }: { job: Job; v: StepView }) {
         onDragOver={(e) => { e.preventDefault(); setOver(true) }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); void up(Array.from(e.dataTransfer.files || [])) }}
-        className={cn('flex items-center gap-4 rounded-xl border-2 border-dashed px-4 py-4 transition max-sm:flex-wrap', over ? 'border-brand-400 bg-brand-50/60' : 'border-[#d3d3d7] bg-wash')}
+        className={cn('flex items-center gap-4 rounded-xl border-2 border-dashed px-4 py-4 transition max-sm:flex-wrap', over ? 'border-brand-400 bg-brand-50/60' : 'border-[#d8d2c8] bg-wash')}
       >
         <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600 shadow-xs"><Upload className="h-5 w-5" /></span>
         <span className="min-w-0 flex-1">
@@ -1284,7 +1284,7 @@ function RevisedQty({ job, rows, onCancel }: { job: Job; rows: QtyRow[]; onCance
           <Button variant="primary" icon={<Mail className="h-4 w-4" />} disabled={busy || !/@/.test(to)} onClick={sendNow}>{busy ? 'Sending…' : 'Send it'}</Button>
         ) : (
           <>
-            <a href={href} target="_blank" rel="noreferrer" onClick={() => setTimeout(sent, 50)} className="inline-flex h-9 items-center gap-2 rounded-[0.5625rem] border border-[#d4d4d8] bg-white px-3.5 text-[0.84375rem] font-semibold text-ink shadow-xs hover:border-brand-300 hover:text-brand-700"><Mail className="h-4 w-4" />Email it</a>
+            <a href={href} target="_blank" rel="noreferrer" onClick={() => setTimeout(sent, 50)} className="inline-flex h-9 items-center gap-2 rounded-[0.5625rem] border border-[#d9d3c9] bg-white px-3.5 text-[0.84375rem] font-semibold text-ink shadow-xs hover:border-brand-300 hover:text-brand-700"><Mail className="h-4 w-4" />Email it</a>
             <Button variant="primary" icon={<Check />} onClick={sent}>Mark it sent</Button>
           </>
         )}
@@ -1406,7 +1406,7 @@ function Meeting({ job, v }: { job: Job; v: StepView }) {
       <Field label="What day"><DatePresets value={day} onPick={setDay} presets={['Today', 'Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon']} /></Field>
       <div className="grid grid-cols-[10rem_minmax(0,1fr)] gap-3 max-sm:grid-cols-1">
         <Field label="What time">
-          <Menu align="start" width={180} trigger={<button className="inline-flex h-10 w-full items-center justify-between gap-2 rounded-[0.625rem] border border-line bg-white px-3 text-[0.875rem] font-medium text-ink hover:border-[#c7c7cb]"><span className="inline-flex items-center gap-2"><Clock3 className="h-4 w-4 text-faint" />{timeLabel(time)}</span><ChevronDown className="h-4 w-4 text-faint" /></button>}>
+          <Menu align="start" width={180} trigger={<button className="inline-flex h-10 w-full items-center justify-between gap-2 rounded-[0.625rem] border border-line bg-white px-3 text-[0.875rem] font-medium text-ink hover:border-[#cdc7bc]"><span className="inline-flex items-center gap-2"><Clock3 className="h-4 w-4 text-faint" />{timeLabel(time)}</span><ChevronDown className="h-4 w-4 text-faint" /></button>}>
             {TIMES.map((m) => <MenuItem key={m} checked={m === time} onSelect={() => setTime(m)}>{timeLabel(m)}</MenuItem>)}
           </Menu>
         </Field>
@@ -1447,7 +1447,7 @@ function EstimateCheck({ job, v }: { job: Job; v: StepView }) {
       {cos.map((m) => (
         <OpenRow key={m.id} data-co={m.id} onClick={() => s.open({ t: 'money', id: m.id })} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-2.5 text-left first:border-t-0 hover:bg-wash/60">
           <span className="min-w-0 flex-1"><span className="block break-words text-[0.875rem] font-semibold text-ink">{m.title}</span><span className="block break-words text-[0.78125rem] text-muted">{m.meta ? `${m.meta.from} → ${m.meta.to}` : m.note}</span></span>
-          <span className="shrink-0 text-right leading-tight"><span className="block text-[0.8125rem] font-semibold tnum text-ink">{m.amount ? fmtMoney(m.amount) : ''}</span><span className={cn('block text-[0.75rem] font-medium', m.step < 0 ? 'text-warn-700' : 'text-[#248a3d]')}>{coWord(m)}</span></span>
+          <span className="shrink-0 text-right leading-tight"><span className="block text-[0.8125rem] font-semibold tnum text-ink">{m.amount ? fmtMoney(m.amount) : ''}</span><span className={cn('block text-[0.75rem] font-medium', m.step < 0 ? 'text-warn-700' : 'text-[#2c8a5b]')}>{coWord(m)}</span></span>
         </OpenRow>
       ))}
     </Block>
@@ -1467,7 +1467,7 @@ function EstimateCheck({ job, v }: { job: Job; v: StepView }) {
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ok-500 text-white"><Check className="h-4 w-4" strokeWidth={3} /></span>
             <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">Same as the estimate</span><span className="block text-[0.8125rem] leading-snug text-muted">Nothing changed at the meeting. The scope is set</span></span>
           </button>
-          <button data-changed onClick={() => setAdding(true)} className="flex items-start gap-3 rounded-xl border border-line bg-white px-4 py-3.5 text-left transition hover:border-[#c7c7cb] hover:bg-wash/40">
+          <button data-changed onClick={() => setAdding(true)} className="flex items-start gap-3 rounded-xl border border-line bg-white px-4 py-3.5 text-left transition hover:border-[#cdc7bc] hover:bg-wash/40">
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#fbf2e1] text-warn-700"><Plus className="h-4 w-4" strokeWidth={3} /></span>
             <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">Something changed</span><span className="block text-[0.8125rem] leading-snug text-muted">Each one a change order · {est} prices it, the client OKs it{crew ? `, ${PEOPLE[crew]?.short}’s PO` : ''} and the tile follow</span></span>
           </button>
@@ -1513,7 +1513,7 @@ function Confirmed({ job, v }: { job: Job; v: StepView }) {
   if (ipo.status === 'Rejected') return <div className="rounded-xl bg-bad-50 px-4 py-3 text-[0.84375rem] font-medium text-bad-700">{PEOPLE[ipo.crew].short} turned it down{ipo.reason ? ` · ${ipo.reason.toLowerCase()}` : ''}. Pick someone else on “Installer PO”.</div>
   return (
     <div className="flex flex-col gap-4">
-      <OpenRow onClick={() => s.open({ t: 'ipo', id: ipo.id })} className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-left transition hover:border-[#c7c7cb] hover:bg-wash/50">
+      <OpenRow onClick={() => s.open({ t: 'ipo', id: ipo.id })} className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-left transition hover:border-[#cdc7bc] hover:bg-wash/50">
         <Avatar who={ipo.crew} size={38} />
         <span className="min-w-0 flex-1">
           <span className="block text-[0.9375rem] font-semibold text-ink">{PEOPLE[ipo.crew].name}</span>
@@ -1616,7 +1616,7 @@ function InstallerChoice({ job, onPick, free }: { job: Job; onPick: (p: PersonKe
                 <span className="block text-[0.9375rem] font-semibold tnum text-ink">{q.total ? fmtMoney(q.total) : '–'}</span>
                 {q.pct != null && <span className={cn('block text-[0.78125rem] tnum', q.over ? 'font-semibold text-bad-600' : 'text-muted')} data-installer-pct>{q.pct}%{q.over ? ' · over' : ''}</span>}
               </span>
-              <ChevronRight className="-mr-1 h-4 w-4 shrink-0 text-[#c0c0c4]" aria-hidden />
+              <ChevronRight className="-mr-1 h-4 w-4 shrink-0 text-[#c5c0b6]" aria-hidden />
             </button>
           )
         })}
@@ -1646,7 +1646,7 @@ function Installer({ job }: { job: Job }) {
   const picker = (
     <Field label="Who installs it">
       <Menu align="start" width={330} trigger={
-        <button className="flex h-12 w-full items-center gap-3 rounded-[0.625rem] border border-line bg-white px-3 text-left transition hover:border-[#c7c7cb]" aria-label="Pick the installer" data-installer-pick>
+        <button className="flex h-12 w-full items-center gap-3 rounded-[0.625rem] border border-line bg-white px-3 text-left transition hover:border-[#cdc7bc]" aria-label="Pick the installer" data-installer-pick>
           {pick ? <><Avatar who={pick} size={30} /><span className="min-w-0 flex-1 break-words text-[0.9375rem] font-semibold text-ink">{PEOPLE[pick].name} <span className="font-normal text-muted">· {freeWord(free.find((f) => f.crew === pick)?.iso)}</span></span></> : <span className="flex-1 text-[0.9375rem] text-muted">Pick who installs it</span>}
           <ChevronDown className="h-4 w-4 shrink-0 text-faint" />
         </button>
@@ -1694,7 +1694,7 @@ function Installer({ job }: { job: Job }) {
     const said = ipo.status === 'Draft' ? 'Not sent yet' : ipo.status === 'Sent' ? 'Sent. Waiting for him to accept' : `Accepted ${ipo.date}`
     return (
       <div className="flex flex-col gap-3">
-        <OpenRow onClick={() => s.open({ t: 'ipo', id: ipo.id })} className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-left transition hover:border-[#c7c7cb] hover:bg-wash/50">
+        <OpenRow onClick={() => s.open({ t: 'ipo', id: ipo.id })} className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-left transition hover:border-[#cdc7bc] hover:bg-wash/50">
           <Avatar who={ipo.crew} size={38} />
           <span className="min-w-0 flex-1">
             <span className="block text-[0.9375rem] font-semibold text-ink">{PEOPLE[ipo.crew].name}</span>
@@ -1812,7 +1812,7 @@ function Deposit({ job }: { job: Job }) {
   const paid = dep.state === 'paid'
   return (
     <div>
-      <OpenRow onClick={() => s.open({ t: 'money', id: dep.id })} className="flex w-full items-center gap-4 rounded-xl border border-line px-4 py-3 text-left transition hover:border-[#c7c7cb] hover:bg-wash/50">
+      <OpenRow onClick={() => s.open({ t: 'money', id: dep.id })} className="flex w-full items-center gap-4 rounded-xl border border-line px-4 py-3 text-left transition hover:border-[#cdc7bc] hover:bg-wash/50">
         <span className="min-w-0 flex-1">
           <span className="block text-[1.25rem] font-semibold tnum text-ink">{fmtMoney(dep.amount || 0)}</span>
           <span className="block text-[0.8125rem] text-muted">{paid ? `Paid${dep.date ? ` ${dep.date}` : ''}` : dep.step >= 1 ? `Invoice ${dep.ref || ''} sent · ${fmtMoney(left)} open`.replace('  ', ' ') : 'Not invoiced yet'}</span>
@@ -1973,13 +1973,13 @@ function SiteRow({ job, k, can, fixer, mark }: { job: Job; k: string; can: boole
       </div>
       {showRooms && (
         <div className="mt-2.5 flex flex-wrap gap-1.5 sm:mt-2 sm:pl-11" data-site-rooms>
-          <button type="button" disabled={!can} onClick={toggleAll} aria-pressed={all} className={cn(CHIP, all ? 'border-bad-200 bg-bad-50 text-bad-700' : 'border-line bg-white text-ink enabled:hover:border-[#c7c7cb]')} data-site-all>
+          <button type="button" disabled={!can} onClick={toggleAll} aria-pressed={all} className={cn(CHIP, all ? 'border-bad-200 bg-bad-50 text-bad-700' : 'border-line bg-white text-ink enabled:hover:border-[#cdc7bc]')} data-site-all>
             {all && <X className="h-3.5 w-3.5" strokeWidth={3} />}All areas
           </button>
           {rooms.map((r) => {
             const miss = missing.includes(r)
             return (
-              <button key={r} type="button" disabled={!can} data-missing={miss || undefined} onClick={() => toggle(r)} aria-pressed={miss} className={cn(CHIP, miss ? 'border-bad-200 bg-bad-50 text-bad-700' : 'border-line bg-white text-ink-2 enabled:hover:border-[#c7c7cb]')}>
+              <button key={r} type="button" disabled={!can} data-missing={miss || undefined} onClick={() => toggle(r)} aria-pressed={miss} className={cn(CHIP, miss ? 'border-bad-200 bg-bad-50 text-bad-700' : 'border-line bg-white text-ink-2 enabled:hover:border-[#cdc7bc]')}>
                 {miss && <X className="h-3.5 w-3.5" strokeWidth={3} />}{r}
               </button>
             )

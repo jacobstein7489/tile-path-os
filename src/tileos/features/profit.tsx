@@ -288,7 +288,7 @@ export function BuilderReportModal({ builder, level }: { builder: string; level:
               {bids.slice(0, 60).map((b) => (
                 <button key={b.key} type="button" disabled={!b.tileos} onClick={() => b.tileos && s.open({ t: 'estimate', id: b.tileos })} className="flex w-full items-baseline gap-3 border-t border-line-2 px-4 py-2 text-left first:border-t-0 enabled:hover:bg-wash/60" data-builder-bid={b.standing}>
                   <span className="min-w-0 flex-1"><span className="block break-words text-[0.875rem] text-ink">{b.job}</span><span className="block text-[0.75rem] text-muted">{[dayWord(b.date), b.docs.length > 1 ? `${b.docs.length} versions` : '', b.tileos ? 'In Tile OS' : ''].filter(Boolean).join(' · ')}</span></span>
-                  <span className="shrink-0 text-right"><span className="tnum block text-[0.875rem] text-ink">{money(b.amount)}</span><span className={cn('block text-[0.75rem]', b.standing === 'won' ? 'font-semibold text-[#248a3d]' : 'text-muted')}>{STANDING_WORD[b.standing]}</span></span>
+                  <span className="shrink-0 text-right"><span className="tnum block text-[0.875rem] text-ink">{money(b.amount)}</span><span className={cn('block text-[0.75rem]', b.standing === 'won' ? 'font-semibold text-[#2c8a5b]' : 'text-muted')}>{STANDING_WORD[b.standing]}</span></span>
                 </button>
               ))}
             </div>
@@ -325,7 +325,7 @@ export function JobProfitModal({ jobId, level }: { jobId: string; level: number 
             {line(r.invoiced == null ? 'Billed (Tile OS)' : 'Invoiced in QuickBooks', money(r.invoiced ?? r.billedHere))}
             {r.open != null && r.open >= 1 && line('Balance due', money(r.open), 'text-warn-700')}
             {line('Cost so far', money(r.cost.total))}
-            {r.margin != null ? line('Profit so far', `${money(r.margin)}${r.marginPct != null ? ` · ${r.marginPct}%` : ''}`, r.margin < 0 ? 'text-bad-600' : 'text-[#248a3d]', 'data-profit-window-made') : line('Profit so far', 'Link it to QuickBooks to see', 'text-muted')}
+            {r.margin != null ? line('Profit so far', `${money(r.margin)}${r.marginPct != null ? ` · ${r.marginPct}%` : ''}`, r.margin < 0 ? 'text-bad-600' : 'text-[#2c8a5b]', 'data-profit-window-made') : line('Profit so far', 'Link it to QuickBooks to see', 'text-muted')}
             {r.installerPct != null && line('Installers’ share', `${r.installerPct}%`, r.installerPct > OVER ? 'text-bad-600' : undefined)}
             {r.pos > 0 && line('Installer POs in QuickBooks', money(r.pos))}
           </div>

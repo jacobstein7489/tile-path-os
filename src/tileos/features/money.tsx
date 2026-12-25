@@ -198,7 +198,7 @@ export function MoneyModal({ id, level }: { id: string; level: number }) {
       title={m.title}
       attrs={{ 'data-bill-win': m.id }}
       lines={<>
-        <WinLine k="money" label="Amount"><span className="text-[0.9375rem]"><b className="font-semibold tnum text-ink" data-bill-amount>{m.amount ? fmtMoney(m.amount) : ''}</b>{m.paid ? <span className="font-medium text-[#248a3d]"> · {fmtMoney(m.paid)} paid</span> : <span className="text-muted"> · {smp('sample amount') || 'not paid yet'}</span>}</span></WinLine>
+        <WinLine k="money" label="Amount"><span className="text-[0.9375rem]"><b className="font-semibold tnum text-ink" data-bill-amount>{m.amount ? fmtMoney(m.amount) : ''}</b>{m.paid ? <span className="font-medium text-[#2c8a5b]"> · {fmtMoney(m.paid)} paid</span> : <span className="text-muted"> · {smp('sample amount') || 'not paid yet'}</span>}</span></WinLine>
         <WinLine k="status" label="Status"><span className={cn('text-[0.9375rem]', toneCls(m.state === 'paid' ? 'ok' : m.step < 0 ? 'quiet' : undefined))} data-bill-where>{where}</span></WinLine>
         <WinLine k="ref" label="Invoice"><span className={cn('text-[0.9375rem]', m.ref ? 'font-medium text-ink' : 'text-muted')}>{m.ref ? `Invoice ${m.ref}` : 'Not invoiced yet'}</span></WinLine>
         <WinLine k="client" label="Client">

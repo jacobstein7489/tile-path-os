@@ -24,7 +24,7 @@ export function ProgBar({ pct, from, className }: { pct: number; from?: number; 
   const to = Math.max(0, Math.min(100, Math.round(pct || 0)))
   const f = from === undefined ? 0 : Math.max(0, Math.min(to, Math.round(from)))
   return (
-    <span className={cn('relative block h-1.5 shrink-0 overflow-hidden rounded-full bg-[#e0e0e4]', className)} aria-hidden data-prog-bar={to} {...(from !== undefined ? { 'data-prog-from': f } : {})}>
+    <span className={cn('relative block h-1.5 shrink-0 overflow-hidden rounded-full bg-[#e5dfd5]', className)} aria-hidden data-prog-bar={to} {...(from !== undefined ? { 'data-prog-from': f } : {})}>
       {to > 0 && <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.max(to, 3)}%`, background: BAR_GREEN }} />}
       {/* what was there before: a light sage, solid (drawn over the green, so it can't be see-through) */}
       {f > 0 && <span className="absolute inset-y-0 left-0 rounded-l-full" style={{ width: `${f}%`, background: '#a8b3a9' }} />}
@@ -33,7 +33,7 @@ export function ProgBar({ pct, from, className }: { pct: number; from?: number; 
 }
 /** (Dec 2) a button on a tab's top bar (the Scope of work, Tile & materials): a white pill with a fine line — the same as
  *  the search box beside it. No blue and gray blocks side by side; a phone: the same, two to a row */
-export const BAR_BTN = 'h-9 gap-1.5 rounded-full border border-line bg-pure px-3.5 text-[0.84375rem] font-semibold text-ink shadow-none hover:border-[#c9c9cd] hover:bg-wash hover:text-ink active:bg-wash-2 disabled:bg-pure [&_svg]:text-muted max-md:h-10 max-md:rounded-full max-md:px-3.5 max-md:text-[0.875rem]'
+export const BAR_BTN = 'h-9 gap-1.5 rounded-full border border-line bg-pure px-3.5 text-[0.84375rem] font-semibold text-ink shadow-none hover:border-[#cfc8bc] hover:bg-wash hover:text-ink active:bg-wash-2 disabled:bg-pure [&_svg]:text-muted max-md:h-10 max-md:rounded-full max-md:px-3.5 max-md:text-[0.875rem]'
 /** (Dec 3) a tab's buttons together, in one capsule on its top bar (the Scope of work, Tile & materials, Progress): the
  *  one that's that tab's own — Change by talking, the daily update, ordering — first, in Cobblestone's green; the rest
  *  plain, a hairline between them. A phone: the capsule the whole width, its buttons sharing it */
@@ -43,7 +43,7 @@ export function BarGroup({ children, className, mark, hero }: { children: React.
   const items = React.Children.toArray(children).filter(Boolean)
   if (!items.length) return null
   return (
-    <span className={cn('inline-flex h-10 min-w-0 items-center gap-0.5 rounded-full border border-line bg-pure p-1 shadow-[0_1px_2px_rgba(0,0,0,.05)] max-sm:flex max-sm:h-12 max-sm:w-full', className)} data-bar-group {...(mark ? { [mark]: '' } : {})}>
+    <span className={cn('inline-flex h-10 min-w-0 items-center gap-0.5 rounded-full border border-line bg-pure p-1 shadow-[0_1px_2px_rgba(35,34,30,.05)] max-sm:flex max-sm:h-12 max-sm:w-full', className)} data-bar-group {...(mark ? { [mark]: '' } : {})}>
       {items.map((x, i) => (
         <React.Fragment key={i}>
           {/* a hairline between two plain ones (none after the green one: its own color sets it apart) */}

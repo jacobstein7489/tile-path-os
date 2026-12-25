@@ -241,7 +241,7 @@ export function Modal({
   const dockEl = inside ? inHost : host?.el
   if (docked && dockEl) {
     return createPortal(
-      <div className={cn('flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line shadow-sheet', card ? 'bg-[#ececee]' : 'bg-white')} data-docked={inside ? 'project' : host?.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
+      <div className={cn('flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line shadow-sheet', card ? 'bg-[#f0ece6]' : 'bg-white')} data-docked={inside ? 'project' : host?.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
         {card ? cardInside : (
           <>
             <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-1 pt-5">
@@ -301,7 +301,7 @@ export function Modal({
             }}
             className={cn(
               'pointer-events-auto relative flex max-h-[92vh] flex-col overflow-hidden rounded-[1.25rem] bg-white shadow-modal outline-none animate-modal-in max-sm:max-h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)] max-sm:rounded-b-none',
-              card && 'rounded-[1.625rem] bg-[#ececee]',
+              card && 'rounded-[1.625rem] bg-[#f0ece6]',
               /* the whole sheet on a phone, however little is in it (not one that fits what's in it) */
               (tall || !fit) && size !== 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
               !tall && !fit && size === 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
@@ -456,7 +456,7 @@ export function Pop({ trigger, children, align = 'start', side = 'bottom', width
         <Dialog.Content aria-describedby={undefined} onEscapeKeyDown={onEscape ? () => onEscape() : undefined} onOpenAutoFocus={(e) => e.preventDefault()}
           className={cn('fixed inset-x-0 bottom-0 z-[301] max-h-[90dvh] overflow-y-auto rounded-t-[1.25rem] bg-pure pb-[env(safe-area-inset-bottom,0px)] shadow-modal outline-none animate-modal-in', className)} data-pop-sheet>
           <Dialog.Title className="sr-only">Pick</Dialog.Title>
-          <span className="mx-auto mt-1.5 block h-1 w-9 rounded-full bg-[#d4d4d8]" aria-hidden />
+          <span className="mx-auto mt-1.5 block h-1 w-9 rounded-full bg-[#d9d4cb]" aria-hidden />
           {children}
         </Dialog.Content>
       </Dialog.Portal>
@@ -510,8 +510,8 @@ export function MonthCal({ value, onPick, min = TODAY, className, big }: { value
           return (
             <button key={iso} type="button" disabled={past && !on} onClick={() => onPick(iso)} aria-pressed={on} aria-label={iso} data-cal-day={iso}
               className={cn('mx-auto inline-flex items-center justify-center rounded-full tnum transition', big ? 'aspect-square w-full max-w-12 text-[1.0625rem]' : 'h-9 w-9 text-[0.875rem] max-sm:text-[0.9375rem]',
-                on ? 'bg-brand-600 font-semibold text-white shadow-[0_0.375rem_0.875rem_-0.5rem_rgba(0,113,227,.9)]'
-                  : past ? 'text-[#c6c6ca]'
+                on ? 'bg-brand-600 font-semibold text-white shadow-[0_0.375rem_0.875rem_-0.5rem_rgba(38,80,207,.9)]'
+                  : past ? 'text-[#cbc6bd]'
                     : iso === TODAY ? 'font-semibold text-brand-700 ring-1 ring-inset ring-brand-300 hover:bg-brand-50'
                       : 'text-ink hover:bg-wash-2')}>
               {+iso.slice(8)}
@@ -531,7 +531,7 @@ export function DateField({ value, onChange, onClear, min, label, placeholder = 
   return (
     <Pop open={open} onOpenChange={setOpen} sheet width={392} align="start" trigger={
       <button type="button" aria-label={label} data-value={value || ''} {...rest}
-        className={cn('flex h-11 w-full min-w-0 items-center gap-2.5 rounded-[0.625rem] border border-line bg-white px-3 text-left text-[0.9375rem] text-ink transition hover:border-[#c7c7cb] focus-visible:border-brand-300 focus-visible:outline-none', open && 'border-brand-300 ring-[0.1875rem] ring-brand-50', className)}>
+        className={cn('flex h-11 w-full min-w-0 items-center gap-2.5 rounded-[0.625rem] border border-line bg-white px-3 text-left text-[0.9375rem] text-ink transition hover:border-[#cdc7bc] focus-visible:border-brand-300 focus-visible:outline-none', open && 'border-brand-300 ring-[0.1875rem] ring-brand-50', className)}>
         <CalendarDays className="h-[1.125rem] w-[1.125rem] shrink-0 text-faint" />
         <span className={cn('min-w-0 flex-1 truncate', !value && 'text-faint')}>{words || placeholder}</span>
       </button>

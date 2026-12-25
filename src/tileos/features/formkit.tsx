@@ -45,7 +45,7 @@ export function FormHead({ k, kicker, title, right }: { k: string; kicker?: Reac
 
 /** (Nov 27) every answer on every form is the same box: the same height, edge, corners and letters — 40px on a
  *  computer, 48px on a phone. A picked person or project sits in it the same way everywhere */
-export const FIELD_BOX = 'flex h-10 w-full min-w-0 items-center gap-2.5 rounded-[0.625rem] border border-line bg-white px-3 text-left text-[0.875rem] text-ink transition hover:border-[#c7c7cb] focus-visible:border-brand-300 focus-visible:outline-none max-sm:h-12 max-sm:rounded-xl max-sm:px-3.5 max-sm:text-[1rem] [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 [&>svg]:text-faint max-sm:[&>svg]:h-5 max-sm:[&>svg]:w-5'
+export const FIELD_BOX = 'flex h-10 w-full min-w-0 items-center gap-2.5 rounded-[0.625rem] border border-line bg-white px-3 text-left text-[0.875rem] text-ink transition hover:border-[#cdc7bc] focus-visible:border-brand-300 focus-visible:outline-none max-sm:h-12 max-sm:rounded-xl max-sm:px-3.5 max-sm:text-[1rem] [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 [&>svg]:text-faint max-sm:[&>svg]:h-5 max-sm:[&>svg]:w-5'
 
 /** (Nov 28) the rest of a form is filled in for you (who does it, when): one quiet line of small parts under the
  *  answers, each one tap to change — never another row of questions */
@@ -366,7 +366,7 @@ export function WhoWhen({ who, onWho, when, onWhen, whoLabel = 'Who', whenLabel 
 }
 
 /** (Nov 27) the button beside a form's main one (Add photo, Urgent): the same on every form */
-export const SIDE_BTN = 'inline-flex h-9 items-center gap-2 rounded-[0.5625rem] border border-[#d4d4d8] bg-white px-3.5 text-[0.84375rem] font-semibold text-ink-2 shadow-xs transition hover:border-[#c3c3c7] hover:bg-wash hover:text-ink [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0'
+export const SIDE_BTN = 'inline-flex h-9 items-center gap-2 rounded-[0.5625rem] border border-[#d9d3c9] bg-white px-3.5 text-[0.84375rem] font-semibold text-ink-2 shadow-xs transition hover:border-[#c9c2b7] hover:bg-wash hover:text-ink [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0'
 /** a photo or two with it — the same button on every form ("Add photo"; videos too where they fit) */
 /** (Dec 10) the pictures picked for something not made yet (a to-do, a touch-up): small, each with its ✕ to take it off —
  *  so you see what's going on it */

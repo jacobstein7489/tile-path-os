@@ -75,7 +75,7 @@ export function DailiesModal({ who, jobs: only, level }: { who?: PersonKey; /** 
                     : <>{crew}{j?.pct ?? 0}% installed</>}</span>
                 </span>
                 {ok
-                  ? <span className="inline-flex shrink-0 items-center gap-1 text-[0.8125rem] font-semibold text-[#248a3d]"><Check className="h-4 w-4" strokeWidth={2.5} />Sent</span>
+                  ? <span className="inline-flex shrink-0 items-center gap-1 text-[0.8125rem] font-semibold text-[#2c8a5b]"><Check className="h-4 w-4" strokeWidth={2.5} />Sent</span>
                   : theirs
                     /* someone else's: a missed day already says so in red — today's isn't late yet */
                     ? (d.missed ? null : <span className="shrink-0 text-[0.8125rem] text-muted">Not sent yet</span>)
@@ -130,7 +130,7 @@ export function TripsModal({ who, day, level }: { who?: PersonKey; day?: string;
                     </span>
                     <span className="shrink-0 max-sm:col-start-2 max-sm:mt-1.5">
                       {done
-                        ? <span className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-[#248a3d]"><PackageCheck className="h-4 w-4" />Dropped off</span>
+                        ? <span className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-[#2c8a5b]"><PackageCheck className="h-4 w-4" />Dropped off</span>
                         : mine
                           ? <TripButtons t={t} />
                           : <span className="inline-flex items-center gap-1 text-[0.8125rem] text-muted">{t.req?.trip === 'onway' ? <><Truck className="h-4 w-4" />On the way</> : 'Not yet'}</span>}
@@ -180,7 +180,7 @@ export function StepBatchModal({ k, jobs, level }: { k: string; jobs: string[]; 
                   {(off || note) && <span className="block break-words text-[0.8125rem] leading-snug text-muted">{off ? 'Ignored · off your Today' : note}</span>}
                 </span>
                 {done
-                  ? <span className="inline-flex shrink-0 items-center gap-1 text-[0.8125rem] font-semibold text-[#248a3d]"><Check className="h-4 w-4" strokeWidth={2.5} />Done</span>
+                  ? <span className="inline-flex shrink-0 items-center gap-1 text-[0.8125rem] font-semibold text-[#2c8a5b]"><Check className="h-4 w-4" strokeWidth={2.5} />Done</span>
                   : <Button size="sm" className="shrink-0" onClick={(e) => { e.stopPropagation(); go() }} data-batch-open={x.job.id}>{x.v.action?.label ? shortAction(x.v.action.label) : 'Open'}</Button>}
               </div>
             </div>

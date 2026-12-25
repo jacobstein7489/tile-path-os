@@ -173,7 +173,7 @@ function Chips<K extends string>({ list, value, onPick, label, disabled }: { lis
     <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={label}>
       {list.map((o) => {
         const on = value === o.key
-        return <button key={o.key} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onPick(on ? undefined : o.key)} data-finish-pick={`${label}:${o.key}`} className={cn('inline-flex min-h-9 items-center rounded-full border px-4 text-[0.84375rem] font-medium transition disabled:opacity-60', on ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white text-ink-2 enabled:hover:border-[#c2c2c6]')}>{o.label}</button>
+        return <button key={o.key} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onPick(on ? undefined : o.key)} data-finish-pick={`${label}:${o.key}`} className={cn('inline-flex min-h-9 items-center rounded-full border px-4 text-[0.84375rem] font-medium transition disabled:opacity-60', on ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white text-ink-2 enabled:hover:border-[#c9c1b4]')}>{o.label}</button>
       })}
     </div>
   )

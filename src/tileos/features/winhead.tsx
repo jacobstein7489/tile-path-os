@@ -66,7 +66,7 @@ const KIND_TONES: [RegExp, { background: string; color: string }][] = [
   [/meeting|walkthrough|schedule/i, { background: '#eeeffc', color: '#3f46c2' }],
   [/material|tile|\bpo\b|order|delivery/i, { background: '#e7f4f8', color: '#13768f' }],
   [/change|everyone/i, { background: '#f3effd', color: '#6449cc' }],
-  [/billing|pay|invoice|money|check-in|^team$/i, { background: '#e8f7ec', color: '#1b7443' }],
+  [/billing|pay|invoice|money|check-in|^team$/i, { background: '#e6f4ec', color: '#1b7443' }],
 ]
 export const kindTone = (label: string) => KIND_TONES.find(([re]) => re.test(label))?.[1] || { background: '#ebf1fd', color: '#2c53c0' }
 /** what kind of thing a line is — a small tag in its own soft color, the same as its window says on top (To do,
@@ -88,7 +88,7 @@ export const CHIP = cn(TILE_CHIP, TILE_CHIP_TAP, 'group/val h-auto min-h-8 py-1 
 export const PROP = TILE_CHIP
 /** …tapped: it opens (a step darker when pointed at) */
 export const PROP_TAP = TILE_CHIP_TAP
-const propTone = (tone?: WinTone) => (tone === 'late' ? 'text-bad-600 [&>svg]:!text-bad-500' : tone === 'warn' ? 'text-warn-700 [&>svg]:!text-warn-600' : tone === 'ok' ? 'text-[#248a3d] [&>svg]:!text-[#248a3d]' : '')
+const propTone = (tone?: WinTone) => (tone === 'late' ? 'text-bad-600 [&>svg]:!text-bad-500' : tone === 'warn' ? 'text-warn-700 [&>svg]:!text-warn-600' : tone === 'ok' ? 'text-[#2c8a5b] [&>svg]:!text-[#2c8a5b]' : '')
 /** (Dec 2) where a PO or a bill stands, on its line: plain — red only when it's late or wrong */
 export const toneCls = (tone?: WinTone) => cn(tone === 'late' ? 'font-medium text-bad-600' : tone === 'quiet' ? 'text-muted' : 'text-ink')
 
@@ -166,7 +166,7 @@ export function WhoMenu({ pick, trigger }: { pick: WhoPick; trigger: React.React
         {pick.onNone && !many && (
           <button type="button" role="radio" aria-checked={!pick.current} onClick={() => { setOpen(false); if (pick.current) pick.onNone!() }} className={cn('flex min-h-9 w-full items-center gap-3 rounded-lg px-2 py-1 text-left text-[0.9375rem] text-ink transition hover:bg-wash', !pick.current && 'bg-brand-50/60 hover:bg-brand-50')} data-who-option="none">
             <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-full border', !pick.current ? 'border-brand-600 bg-brand-600' : 'border-[#c9ced6] bg-white')}>{!pick.current && <span className="h-[0.4375rem] w-[0.4375rem] rounded-full bg-white" />}</span>
-            <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 rounded-full border border-dashed border-[#b7b7bc]" aria-hidden />
+            <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 rounded-full border border-dashed border-[#bdb6aa]" aria-hidden />
             <span className={cn('min-w-0 flex-1 truncate', !pick.current && 'font-medium')}>{pick.noneLabel || 'Nobody yet'}</span>
           </button>
         )}
@@ -176,7 +176,7 @@ export function WhoMenu({ pick, trigger }: { pick: WhoPick; trigger: React.React
       </div>
       {pick.onAlso && (
         <button type="button" role="switch" aria-checked={many} onClick={flip} className="-mx-1 mt-1.5 flex min-h-10 w-[calc(100%+0.5rem)] shrink-0 items-center gap-3 rounded-lg border-t border-line-2 px-2 pt-1.5 text-left text-[0.875rem] text-ink-2 transition hover:bg-wash" data-who-many>
-          <span className={cn('relative inline-flex h-[1.125rem] w-8 shrink-0 rounded-full transition-colors', many ? 'bg-brand-600' : 'bg-[#d0d0d4]')}><span className={cn('absolute top-0.5 h-[0.875rem] w-[0.875rem] rounded-full bg-white shadow-sm transition-all', many ? 'left-[0.9375rem]' : 'left-0.5')} /></span>
+          <span className={cn('relative inline-flex h-[1.125rem] w-8 shrink-0 rounded-full transition-colors', many ? 'bg-brand-600' : 'bg-[#d5d0c7]')}><span className={cn('absolute top-0.5 h-[0.875rem] w-[0.875rem] rounded-full bg-white shadow-sm transition-all', many ? 'left-[0.9375rem]' : 'left-0.5')} /></span>
           <span className="min-w-0 flex-1">More than one can do it</span>
         </button>
       )}
@@ -324,12 +324,12 @@ export const WIN_CARD = "overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1p
 /** a window's own list of things (projects, things to bring) on white: its lines (WIN_ROW) without their own top line */
 export const WIN_LIST_CARD = cn(WIN_CARD, '[&>*]:border-t-0 [&>*]:px-4 max-sm:[&>*]:px-4 [&>*+*]:before:left-4')
 /** the name over one of a window's white lists (a project's things to bring, the notes) */
-export const WIN_CAP = 'px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8e8e93]'
+export const WIN_CAP = 'px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8b867d]'
 /** the gap at the sides of the white list and the tiles */
 export const WIN_SIDE = 'mx-[1.375rem] max-sm:mx-4'
 /** (Dec 24, Jacob: "not modern, not clean… something totally new" — direction A, picked) a window is white cards on a
  *  soft gray sheet: the to-do and its buttons, its facts, its activity — each its own card */
-export const WIN_SHEET = 'bg-[#ececee]'
+export const WIN_SHEET = 'bg-[#f0ece6]'
 export const WIN_CARD_A = 'rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]'
 /** a card's lines: a hairline between them, inset from the sides */
 export const WIN_SEP = "[&>*+*]:relative [&>*+*]:before:content-[''] [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:left-3 [&>*+*]:before:right-3 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-line-2"
@@ -343,7 +343,7 @@ type RowProps = { k: string; /** (Dec 2: not shown — the name says it) */ icon
 const AsChip = React.createContext<false | true | 'prop'>(false)
 /** (Dec 7) a fact's line in the window's one list: its name on the left (all names in one column), what it is beside
  *  it — red only when it's late, green when it's done */
-const factTone = (tone?: WinTone) => (tone === 'late' ? 'text-bad-600' : tone === 'ok' ? 'text-[#248a3d]' : 'text-ink')
+const factTone = (tone?: WinTone) => (tone === 'late' ? 'text-bad-600' : tone === 'ok' ? 'text-[#2c8a5b]' : 'text-ink')
 /** the facts' name column: the same width on every line, a phone a little narrower */
 const PROP_NAME = 'w-[8.5rem] shrink-0 text-[0.9375rem] font-normal text-muted max-sm:w-[7.25rem] sm:w-[7.5rem] sm:text-[0.875rem]'
 const PROP_LINE = 'relative flex min-h-13 w-full items-center gap-3 rounded-[0.75rem] px-3 py-1.5 text-left leading-snug sm:min-h-10 sm:py-1'
@@ -358,7 +358,7 @@ export const WinRow = React.forwardRef<HTMLButtonElement, RowProps>(function Win
       <>
         <span className={PROP_NAME} data-win-label={k}>{label}</span>
         <span className={cn('flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-left text-[1rem] font-medium sm:text-[0.9375rem]', factTone(tone))} data-win-value={k}>{value}</span>
-        {tap && <ChevronRight className="-mr-0.5 ml-auto h-4 w-4 shrink-0 text-[#bfbfc3]" aria-hidden />}
+        {tap && <ChevronRight className="-mr-0.5 ml-auto h-4 w-4 shrink-0 text-[#c5bfb4]" aria-hidden />}
       </>
     )
     if (tap) return <button ref={ref} type="button" className={cn(PROP_LINE, 'transition-colors hover:bg-black/[.035] focus-visible:bg-black/[.045] focus-visible:outline-none active:bg-black/[.05]', className)} data-win-line={k} {...rest}>{pbody}</button>
@@ -376,7 +376,7 @@ export const WinRow = React.forwardRef<HTMLButtonElement, RowProps>(function Win
       </>
     )
     const ccls = cn('inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full bg-pure px-3 py-1 text-left text-[0.875rem] leading-snug shadow-[0_1px_2px_rgba(0,0,0,.06)]', className)
-    if (tap) return <button ref={ref} type="button" className={cn(ccls, 'transition-colors hover:bg-[#f6f6f8] focus-visible:bg-wash focus-visible:outline-none active:bg-wash')} data-win-line={k} data-win-chip={k} {...rest}>{cbody}</button>
+    if (tap) return <button ref={ref} type="button" className={cn(ccls, 'transition-colors hover:bg-[#f7f6f3] focus-visible:bg-wash focus-visible:outline-none active:bg-wash')} data-win-line={k} data-win-chip={k} {...rest}>{cbody}</button>
     const { title: ctitle, ...cattrs } = rest as Record<string, unknown>
     return <div className={ccls} data-win-line={k} data-win-chip={k} title={ctitle as string | undefined} {...Object.fromEntries(Object.entries(cattrs).filter(([a]) => a.startsWith('data-') || a.startsWith('aria-')))}>{cbody}</div>
   }
@@ -384,11 +384,11 @@ export const WinRow = React.forwardRef<HTMLButtonElement, RowProps>(function Win
     <>
       <span className="shrink-0 text-ink" data-win-label={k}>{label}</span>
       <span className={cn('flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2 gap-y-1 text-right', rowTone(tone))} data-win-value={k}>{value}</span>
-      {tap && <ChevronRight className="-mr-1 h-[1.0625rem] w-[1.0625rem] shrink-0 text-[#c0c0c4]" aria-hidden />}
+      {tap && <ChevronRight className="-mr-1 h-[1.0625rem] w-[1.0625rem] shrink-0 text-[#c5c0b6]" aria-hidden />}
     </>
   )
   const cls = cn('flex min-h-[3.25rem] w-full items-center gap-3 px-4 py-2 text-left text-[1rem] leading-snug sm:min-h-11 sm:py-1.5', className)
-  if (tap) return <button ref={ref} type="button" className={cn(cls, 'transition-colors hover:bg-[#f9f9fb] focus-visible:bg-wash focus-visible:outline-none active:bg-wash')} data-win-line={k} {...rest}>{body}</button>
+  if (tap) return <button ref={ref} type="button" className={cn(cls, 'transition-colors hover:bg-[#faf9f7] focus-visible:bg-wash focus-visible:outline-none active:bg-wash')} data-win-line={k} {...rest}>{body}</button>
   const { title, ...attrs } = rest as Record<string, unknown>
   return <div className={cls} data-win-line={k} title={title as string | undefined} {...Object.fromEntries(Object.entries(attrs).filter(([a]) => a.startsWith('data-') || a.startsWith('aria-')))}>{body}</div>
 })
@@ -401,7 +401,7 @@ export const tileCls = (main?: boolean) => cn('flex min-h-[3.25rem] min-w-0 flex
      row of normal buttons. The main one green, the others a soft fill */
   'sm:min-h-10 sm:gap-2 sm:rounded-[0.75rem] sm:px-3 sm:py-1.5 sm:text-[0.9375rem] sm:[&>svg]:h-[1.0625rem] sm:[&>svg]:w-[1.0625rem]',
   /* (Dec 23, v19) the main one in cobalt, like every button to press in the app (one color for it, everywhere) */
-  main ? 'bg-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_1px_2px_rgba(0,113,227,.28)] hover:bg-brand-700 active:bg-brand-800'
+  main ? 'bg-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_1px_2px_rgba(38,80,207,.28)] hover:bg-brand-700 active:bg-brand-800'
     : 'bg-wash text-ink hover:bg-wash-2 active:bg-wash-3 [&>svg]:text-ink-2')
 export const WinTile = React.forwardRef<HTMLButtonElement, TileProps>(function WinTile({ icon, main, menu, children, className, ...rest }, ref) {
   return (
@@ -461,7 +461,7 @@ export const TILE_KIDS = cn(
   'max-sm:[&:not(:has(>button:nth-of-type(4)))>button]:basis-0',
   'max-sm:[&:has(>button:nth-of-type(4))>button[data-variant=primary]]:basis-full',
   '[&>button>svg:first-child]:h-[1.125rem] [&>button>svg:first-child]:w-[1.125rem] [&>button>svg:first-child]:shrink-0 [&>button>svg:not(:first-child)]:hidden',
-  '[&>button[data-variant=primary]]:order-first [&>button[data-variant=primary]]:bg-brand-600 [&>button[data-variant=primary]]:bg-none [&>button[data-variant=primary]]:text-white [&>button[data-variant=primary]]:shadow-[0_1px_2px_rgba(0,113,227,.28)] [&>button[data-variant=primary]:hover]:bg-brand-700 [&>button[data-variant=primary]:disabled]:bg-brand-200 [&>button[data-variant=primary]:disabled]:shadow-none',
+  '[&>button[data-variant=primary]]:order-first [&>button[data-variant=primary]]:bg-brand-600 [&>button[data-variant=primary]]:bg-none [&>button[data-variant=primary]]:text-white [&>button[data-variant=primary]]:shadow-[0_1px_2px_rgba(38,80,207,.28)] [&>button[data-variant=primary]:hover]:bg-brand-700 [&>button[data-variant=primary]:disabled]:bg-brand-200 [&>button[data-variant=primary]:disabled]:shadow-none',
   /* (Dec 4) a computer: the same row of normal buttons as the tiles */
   'gap-2 sm:[&>button]:min-h-10 sm:[&>button]:basis-0 sm:[&>button]:gap-2 sm:[&>button]:rounded-[0.75rem] sm:[&>button]:px-3 sm:[&>button]:py-1.5 sm:[&>button]:text-[0.9375rem] sm:[&>button>svg:first-child]:h-[1.0625rem] sm:[&>button>svg:first-child]:w-[1.0625rem]',
 )
@@ -492,7 +492,7 @@ export type WinBand = {
    every window: no colored capsule on top — a small gray circle, its kind in gray, its name. Red only for a problem */
 const BAND_BG: Record<WinBand['tone'], string> = { talk: '', go: '', problem: '', plain: '' }
 const BAND_TEXT: Record<WinBand['tone'], string> = { talk: 'text-muted', go: 'text-muted', problem: 'text-bad-600', plain: 'text-muted' }
-const BAND_ICON: Record<WinBand['tone'], string> = { talk: 'bg-[#e7e7eb] text-ink-2', go: 'bg-[#e7e7eb] text-ink-2', problem: 'bg-[#e7e7eb] text-bad-600', plain: 'bg-[#e7e7eb] text-ink-2' }
+const BAND_ICON: Record<WinBand['tone'], string> = { talk: 'bg-[#ece7df] text-ink-2', go: 'bg-[#ece7df] text-ink-2', problem: 'bg-[#ece7df] text-bad-600', plain: 'bg-[#ece7df] text-ink-2' }
 
 export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions, notice, created, strip, after , check}: {
   /** (Dec 22) its job on top: its photo, where it stands, Directions (JobStrip) — the place isn't said again under it */
@@ -644,7 +644,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
       <WatchPop key="watch" pick={watch} align="start" trigger={
         <WinRow k="watch" label="Watching" tap aria-label="Who’s watching. Add or take off" title="Who’s watching" data-watch-add data-win-watch={watch.current.join(',')}
           value={<span className="flex items-center gap-1.5">{watch.current.map((p) => <span key={p} className="inline-flex rounded-full" data-win-watcher={p}><Avatar who={p} size={30} /><span className="sr-only">{p === watch.me ? 'You' : PEOPLE[p]?.short || p}</span></span>)}
-            <span className="inline-flex h-[1.875rem] w-[1.875rem] items-center justify-center rounded-full border-[1.5px] border-dashed border-[#c2c2c6] text-muted sm:h-6 sm:w-6" aria-hidden><Plus className="h-3.5 w-3.5" strokeWidth={2.4} /></span>
+            <span className="inline-flex h-[1.875rem] w-[1.875rem] items-center justify-center rounded-full border-[1.5px] border-dashed border-[#c9c1b4] text-muted sm:h-6 sm:w-6" aria-hidden><Plus className="h-3.5 w-3.5" strokeWidth={2.4} /></span>
             {!watch.current.length && <span className="sr-only">Add someone</span>}</span>} />
       } />
     ) : null,
@@ -653,7 +653,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
       <button key="urgent" type="button" role="switch" aria-checked={urgent.on} onClick={urgent.toggle} title={urgent.on ? 'Urgent: on top of Today, in red. Tap to take it off' : 'Make it urgent: on top of Today, in red'} className={cn(PROP_LINE, 'transition-colors hover:bg-black/[.025]')} data-win-line="urgent" data-win-urgent={urgent.on ? '1' : '0'}>
         <span className={PROP_NAME}>Urgent</span>
         <span className={cn('min-w-0 flex-1 text-[1rem] font-semibold', urgent.on ? 'text-bad-600' : 'text-faint')}>{urgent.on ? 'On top of Today' : ''}</span>
-        <span className={cn('relative inline-flex h-7 w-[2.875rem] shrink-0 rounded-full transition-colors', urgent.on ? 'bg-bad-600' : 'bg-[#d6d6da]')} aria-hidden><span className={cn('absolute top-[0.1875rem] h-[1.375rem] w-[1.375rem] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,.2)] transition-all', urgent.on ? 'left-[1.3125rem]' : 'left-[0.1875rem]')} /></span>
+        <span className={cn('relative inline-flex h-7 w-[2.875rem] shrink-0 rounded-full transition-colors', urgent.on ? 'bg-bad-600' : 'bg-[#dcd5c9]')} aria-hidden><span className={cn('absolute top-[0.1875rem] h-[1.375rem] w-[1.375rem] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,.2)] transition-all', urgent.on ? 'left-[1.3125rem]' : 'left-[0.1875rem]')} /></span>
       </button>
     ) : null,
   ].filter(Boolean)
@@ -694,7 +694,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
       </div>
       {b.action && (
         <a href={b.action.href} target={/^https?:/.test(b.action.href) ? '_blank' : undefined} rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-          className={cn('inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-pure px-4 text-[0.9375rem] font-semibold sm:h-9 sm:px-3.5 sm:text-[0.875rem] shadow-[0_1px_2px_rgba(0,0,0,.08),0_0_0_1px_rgba(0,0,0,.05)] transition hover:shadow-[0_2px_6px_rgba(0,0,0,.12),0_0_0_1px_rgba(0,0,0,.06)] [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]', BAND_TEXT[b.tone])}
+          className={cn('inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-pure px-4 text-[0.9375rem] font-semibold sm:h-9 sm:px-3.5 sm:text-[0.875rem] shadow-[0_1px_2px_rgba(28,27,24,.08),0_0_0_1px_rgba(28,27,24,.05)] transition hover:shadow-[0_2px_6px_rgba(28,27,24,.12),0_0_0_1px_rgba(28,27,24,.06)] [&>svg]:h-[1.0625rem] [&>svg]:w-[1.0625rem]', BAND_TEXT[b.tone])}
           {...(b.action.attr ? { [b.action.attr]: '' } : {})} data-win-band-act>{b.action.icon}{b.action.label}</a>
       )}
     </div>
@@ -763,7 +763,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         <div className={cn('flex items-start gap-3', bandEl ? 'mt-3 sm:mt-2.5' : 'mt-1')}>
           {check && (
             <button type="button" onClick={check.onClick} aria-label={check.label} title={check.label}
-              className="group/ck mt-[0.1875rem] inline-flex h-[1.625rem] w-[1.625rem] shrink-0 items-center justify-center rounded-full border-2 border-[#c3c3c7] text-transparent transition hover:border-ok-600 hover:bg-ok-50 hover:text-ok-600 max-sm:mt-1 sm:h-6 sm:w-6" data-win-check {...(check.mark ? { [check.mark]: '' } : {})}>
+              className="group/ck mt-[0.1875rem] inline-flex h-[1.625rem] w-[1.625rem] shrink-0 items-center justify-center rounded-full border-2 border-[#c9c2b6] text-transparent transition hover:border-ok-600 hover:bg-ok-50 hover:text-ok-600 max-sm:mt-1 sm:h-6 sm:w-6" data-win-check {...(check.mark ? { [check.mark]: '' } : {})}>
               <Check className="h-3.5 w-3.5" strokeWidth={3} />
             </button>
           )}
@@ -795,7 +795,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         {notice && (
           <div className="mt-3.5 flex items-center gap-3 rounded-[0.875rem] bg-wash py-2.5 pl-3.5 pr-2.5 sm:mt-3" data-win-notice>
             <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug text-ink-2">{notice.text}</span>
-            {notice.action && <button type="button" onClick={notice.action.onClick} className="inline-flex h-10 shrink-0 items-center rounded-full bg-pure px-4 text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,.08),0_0_0_1px_rgba(0,0,0,.06)] transition hover:shadow-[0_2px_6px_rgba(0,0,0,.12),0_0_0_1px_rgba(0,0,0,.08)] sm:h-9 sm:px-3.5 sm:text-[0.875rem]" {...(notice.action.attr ? { [notice.action.attr]: '' } : {})}>{notice.action.label}</button>}
+            {notice.action && <button type="button" onClick={notice.action.onClick} className="inline-flex h-10 shrink-0 items-center rounded-full bg-pure px-4 text-[0.9375rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.08),0_0_0_1px_rgba(28,27,24,.06)] transition hover:shadow-[0_2px_6px_rgba(28,27,24,.12),0_0_0_1px_rgba(28,27,24,.08)] sm:h-9 sm:px-3.5 sm:text-[0.875rem]" {...(notice.action.attr ? { [notice.action.attr]: '' } : {})}>{notice.action.label}</button>}
           </div>
         )}
         </div>

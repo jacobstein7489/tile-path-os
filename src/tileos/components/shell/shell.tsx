@@ -172,8 +172,7 @@ export function Sidebar() {
         className={cn(
           /* easy to read and to hit: a bit bigger than the page's small print (a short screen keeps them snug) */
           'group flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[0.5rem] px-2.5 text-[0.9375rem] transition-colors [@media(max-height:47.5rem)]:h-8 [@media(max-height:47.5rem)]:text-[0.875rem]',
-          /* (Dec 25) the Mac's own sidebar: the one you're on a soft gray pill, its icon blue */
-          on ? 'bg-black/[0.07] font-semibold text-ink' : 'font-medium text-ink-2 hover:bg-black/[0.04] hover:text-ink',
+          on ? 'bg-white font-semibold text-ink shadow-[0_1px_2px_rgba(31,28,22,.07),0_0_0_1px_rgba(31,28,22,.05)]' : 'font-medium text-ink-2 hover:bg-white/60 hover:text-ink',
         )}
       >
                 <Icon className={cn('h-[1.125rem] w-[1.125rem] shrink-0', on ? 'text-brand-600' : 'text-muted group-hover:text-ink-2')} strokeWidth={1.9} />
@@ -203,13 +202,13 @@ export function Sidebar() {
       <div className="flex shrink-0 flex-col gap-2 px-3">
         <NewMenu
           trigger={
-            <button aria-label="New" className="flex h-10 w-full items-center justify-center gap-2 rounded-[0.625rem] bg-brand-600 px-3 text-[0.9375rem] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_1px_2px_rgba(0,113,227,.28)] transition-colors hover:bg-brand-700">
+            <button aria-label="New" className="flex h-10 w-full items-center justify-center gap-2 rounded-[0.625rem] bg-brand-600 px-3 text-[0.9375rem] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_1px_2px_rgba(38,80,207,.28)] transition-colors hover:bg-brand-700">
               <Plus className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.4} />
               New
             </button>
           }
         />
-        <button onClick={() => setPalette(true)} data-side-search className="flex h-9 w-full items-center gap-2 rounded-[0.625rem] bg-white px-2.5 text-[0.875rem] text-faint shadow-[0_0_0_1px_rgba(0,0,0,.07)] transition hover:text-muted">
+        <button onClick={() => setPalette(true)} data-side-search className="flex h-9 w-full items-center gap-2 rounded-[0.625rem] bg-white px-2.5 text-[0.875rem] text-faint shadow-[0_0_0_1px_rgba(31,28,22,.07)] transition hover:text-muted">
           <Search className="h-4 w-4" />
           <span className="flex-1 truncate text-left">Search</span>
           <Kbd>⌘K</Kbd>
@@ -267,7 +266,7 @@ function OldDesktopTopBar() {
     <header className="sticky top-0 z-20 h-14 bg-canvas px-7 max-xl:px-6 max-lg:hidden">
       {/* the same width as the page under it, so the search and your name line up with the page's edges */}
       <div className={cn('mx-auto flex h-full w-full items-center gap-4', TOPBAR_MAX)} data-top-bar>
-        <button onClick={() => setPalette(true)} className="flex h-9 w-[25rem] max-w-[48%] items-center gap-2.5 rounded-[0.5625rem] border border-line bg-white px-3 text-[0.84375rem] text-faint shadow-xs transition hover:border-[#c7c7cb] hover:text-muted">
+        <button onClick={() => setPalette(true)} className="flex h-9 w-[25rem] max-w-[48%] items-center gap-2.5 rounded-[0.5625rem] border border-line bg-white px-3 text-[0.84375rem] text-faint shadow-xs transition hover:border-[#cdc7bc] hover:text-muted">
           <Search className="h-4 w-4" />
           <span className="flex-1 truncate text-left">Search projects, tasks, POs…</span>
           <Kbd>⌘K</Kbd>
@@ -277,7 +276,7 @@ function OldDesktopTopBar() {
             align="end"
             width={270}
             trigger={
-              <button data-account-menu className="flex items-center gap-2.5 rounded-[0.625rem] border border-line bg-white py-[0.1875rem] pl-[0.1875rem] pr-2.5 shadow-xs transition hover:border-[#c7c7cb]">
+              <button data-account-menu className="flex items-center gap-2.5 rounded-[0.625rem] border border-line bg-white py-[0.1875rem] pl-[0.1875rem] pr-2.5 shadow-xs transition hover:border-[#cdc7bc]">
                 <Avatar who={me} size={28} />
                 <span className="min-w-0 text-left leading-tight">
                   <span className="block truncate text-[0.84375rem] font-semibold text-ink">{PEOPLE[me].name}</span>
@@ -341,7 +340,7 @@ export function UpdatePill() {
   if (!on) return null
   return (
     <button type="button" onClick={() => { setGoing(true); void updateNow() }} disabled={going} data-update-pill
-      className="fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+4.25rem)] z-[45] inline-flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-brand-600 px-4 py-2.5 text-[0.9375rem] font-semibold text-white shadow-[0_0.5rem_1.5rem_-0.5rem_rgba(0,113,227,.6)] lg:top-4">
+      className="fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+4.25rem)] z-[45] inline-flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-brand-600 px-4 py-2.5 text-[0.9375rem] font-semibold text-white shadow-[0_0.5rem_1.5rem_-0.5rem_rgba(38,80,207,.6)] lg:top-4">
       <RotateCw className={going ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
       {going ? 'Updating…' : 'New version. Tap to update'}
     </button>
@@ -364,7 +363,7 @@ export function phoneNav(navIn: string[], role?: string) {
 function PhonePlus() {
   return (
     <div className="flex flex-1 items-center justify-center">
-      <NewMenu trigger={<button aria-label="New" data-phone-plus className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.16),0_0.375rem_1rem_rgba(0,113,227,.38)] transition active:scale-95"><Plus className="h-6 w-6" strokeWidth={2.4} /></button>} />
+      <NewMenu trigger={<button aria-label="New" data-phone-plus className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.16),0_0.375rem_1rem_rgba(38,80,207,.38)] transition active:scale-95"><Plus className="h-6 w-6" strokeWidth={2.4} /></button>} />
     </div>
   )
 }
@@ -396,8 +395,8 @@ export function BottomNav() {
   return (
     /* (Dec 23, v19) the bar floats: a white tile with round corners a little above the bottom edge, the list going under it */
     <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] lg:hidden" aria-label="Main" data-phone-tabs>
-      <div ref={row} className="pointer-events-auto relative mx-auto flex h-[3.875rem] max-w-[35rem] items-stretch rounded-[1.375rem] bg-white/95 px-1.5 shadow-[0_0_0_1px_rgba(0,0,0,.07),0_12px_30px_-14px_rgba(0,0,0,.4)] backdrop-blur-xl backdrop-saturate-150">
-        {bub && <span aria-hidden className={cn('pointer-events-none absolute bottom-[0.3125rem] top-[0.3125rem] left-0 rounded-[1.125rem] bg-brand-50 shadow-[inset_0_0_0_1px_rgba(0,113,227,.08)]', bub.moved && 'transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.8,.2,1)]')} style={{ transform: `translateX(${bub.x + 4}px)`, width: Math.max(0, bub.w - 8) }} data-phone-bubble />}
+      <div ref={row} className="pointer-events-auto relative mx-auto flex h-[3.875rem] max-w-[35rem] items-stretch rounded-[1.375rem] bg-white/95 px-1.5 shadow-[0_0_0_1px_rgba(31,28,22,.07),0_12px_30px_-14px_rgba(31,28,22,.4)] backdrop-blur-xl backdrop-saturate-150">
+        {bub && <span aria-hidden className={cn('pointer-events-none absolute bottom-[0.3125rem] top-[0.3125rem] left-0 rounded-[1.125rem] bg-brand-50 shadow-[inset_0_0_0_1px_rgba(38,80,207,.08)]', bub.moved && 'transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.8,.2,1)]')} style={{ transform: `translateX(${bub.x + 4}px)`, width: Math.max(0, bub.w - 8) }} data-phone-bubble />}
         {bar.map((k, i) => {
           const on = active === k
           const Icon = NAV[k].icon
@@ -465,7 +464,7 @@ export function TopBar() {
       {/* Today has its search in the line with All jobs and Mine (it finds everything else too) — not up here as well. The
           Inbox has its own, right under this bar; (Dec 15) Leads, on its map: one search box on the screen, never two */}
       {!['today', 'tasks', 'inbox', 'leads'].includes(route.page) && (
-                <button onClick={() => setPalette(true)} aria-label="Search" data-phone-search className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-ink-2 shadow-[0_0_0_1px_rgba(0,0,0,.08)]">
+                <button onClick={() => setPalette(true)} aria-label="Search" data-phone-search className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-ink-2 shadow-[0_0_0_1px_rgba(31,28,22,.08)]">
           <Search className="h-[1.125rem] w-[1.125rem]" />
         </button>
       )}

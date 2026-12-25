@@ -42,15 +42,15 @@ import { tileOf, tilesOn } from '@/tileos/data/jobs'
 export type CapKind = 'task' | 'problem' | 'question' | 'gc' | 'touchup' | 'bring' | 'change' | 'measure' | 'meeting'
 /* (Nov 27) one color throughout: every kind the app's one blue — red only for a problem */
 export const CAP_KINDS: { k: CapKind; label: string; hint: string; icon: LucideIcon; fg: string; bg: string }[] = [
-  { k: 'task', label: 'To do', hint: 'Something one of us does', icon: ListTodo, fg: '#0071e3', bg: '#eaf3fe' },
+  { k: 'task', label: 'To do', hint: 'Something one of us does', icon: ListTodo, fg: '#2650cf', bg: '#eaf0fc' },
   { k: 'problem', label: 'Problem', hint: 'Something wrong. It holds the job up', icon: TriangleAlert, fg: '#c03a2d', bg: '#fbecea' },
-  { k: 'question', label: 'Question', hint: 'To answer, or to ask the client or the designer', icon: HelpCircle, fg: '#0071e3', bg: '#eaf3fe' },
-  { k: 'gc', label: 'The GC’s', hint: 'The GC does it or answers it. We remind him until it’s done', icon: HardHat, fg: '#0071e3', bg: '#eaf3fe' },
-  { k: 'touchup', label: 'Touch-up', hint: 'Fix or finish our own work', icon: Sparkles, fg: '#0071e3', bg: '#eaf3fe' },
-  { k: 'bring', label: 'Bring to the job', hint: 'Material or a tool, picked up and brought', icon: Truck, fg: '#0071e3', bg: '#eaf3fe' },
-  { k: 'change', label: 'Change', hint: 'The designer or the client changed it. Price it, get the OK', icon: ArrowLeftRight, fg: '#0071e3', bg: '#eaf3fe' },
-  { k: 'measure', label: 'Measure', hint: 'Go measure a job', icon: Ruler, fg: '#0071e3', bg: '#eaf3fe' },
-  { k: 'meeting', label: 'Meeting', hint: 'On the calendar of everyone in it', icon: CalendarDays, fg: '#0071e3', bg: '#eaf3fe' },
+  { k: 'question', label: 'Question', hint: 'To answer, or to ask the client or the designer', icon: HelpCircle, fg: '#2650cf', bg: '#eaf0fc' },
+  { k: 'gc', label: 'The GC’s', hint: 'The GC does it or answers it. We remind him until it’s done', icon: HardHat, fg: '#2650cf', bg: '#eaf0fc' },
+  { k: 'touchup', label: 'Touch-up', hint: 'Fix or finish our own work', icon: Sparkles, fg: '#2650cf', bg: '#eaf0fc' },
+  { k: 'bring', label: 'Bring to the job', hint: 'Material or a tool, picked up and brought', icon: Truck, fg: '#2650cf', bg: '#eaf0fc' },
+  { k: 'change', label: 'Change', hint: 'The designer or the client changed it. Price it, get the OK', icon: ArrowLeftRight, fg: '#2650cf', bg: '#eaf0fc' },
+  { k: 'measure', label: 'Measure', hint: 'Go measure a job', icon: Ruler, fg: '#2650cf', bg: '#eaf0fc' },
+  { k: 'meeting', label: 'Meeting', hint: 'On the calendar of everyone in it', icon: CalendarDays, fg: '#2650cf', bg: '#eaf0fc' },
 ]
 const KIND = Object.fromEntries(CAP_KINDS.map((x) => [x.k, x])) as Record<CapKind, (typeof CAP_KINDS)[number]>
 
@@ -725,7 +725,7 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
                   <button type="button" onClick={dropTalking} aria-label="Never mind" data-capture-cancel className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-2 transition hover:bg-wash active:scale-95"><X className="h-5 w-5" /></button>
                   <span className="flex min-w-0 flex-1 items-center justify-center" data-capture-listening><Listening level={mic.metering ? mic.level : undefined} /></span>
                   <button type="button" onClick={doneTalking} aria-label="Done talking, send it" data-capture-done
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-[0_8px_18px_-10px_rgba(0,113,227,.9)] transition hover:bg-brand-700 active:scale-95"><Check className="h-5 w-5" strokeWidth={2.75} /></button>
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-[0_8px_18px_-10px_rgba(38,80,207,.9)] transition hover:bg-brand-700 active:scale-95"><Check className="h-5 w-5" strokeWidth={2.75} /></button>
                 </>
               ) : mic.busy ? (
                 <span className="flex flex-1 items-center justify-center gap-2 text-[0.84375rem] font-semibold text-brand-700" role="status" data-capture-writing><span className="flex gap-1" aria-hidden>{[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500" style={{ animationDelay: `${i * 140}ms` }} />)}</span>Writing it down…</span>
@@ -815,7 +815,7 @@ function Offer({ t, me, team, onItem, onDropItem, onDropAct, onYes, onNo }: { t:
         </ul>
         {others.length > 0 && (
           <div className="mt-2.5 flex flex-wrap gap-2 pl-7">
-            {others.map((p) => <button key={p} type="button" onClick={() => s.open({ t: 'review', who: p })} className="inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-[0.8125rem] font-semibold text-ink-2 shadow-[0_0_0_1px_rgba(0,0,0,.1)] transition hover:text-ink" data-capture-see={p}>{PEOPLE[p]?.short}’s Today<ChevronRight className="h-3.5 w-3.5 text-faint" /></button>)}
+            {others.map((p) => <button key={p} type="button" onClick={() => s.open({ t: 'review', who: p })} className="inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-[0.8125rem] font-semibold text-ink-2 shadow-[0_0_0_1px_rgba(31,28,22,.1)] transition hover:text-ink" data-capture-see={p}>{PEOPLE[p]?.short}’s Today<ChevronRight className="h-3.5 w-3.5 text-faint" /></button>)}
           </div>
         )}
       </div>
@@ -932,7 +932,7 @@ function CapRow({ it, me, team, onChange, onRemove }: { it: CapItem; me: PersonK
       {/* a place that isn't a project yet: add it as one? (yes by default — it's said here, before anything happens) */}
       {!it.jobId && it.place && (
         <label className="mt-2 flex cursor-pointer items-center gap-2.5 rounded-xl bg-[#f6f8fe] px-3 py-2 text-[0.875rem] text-ink" data-capture-place={it.place}>
-          <input type="checkbox" checked={it.makePlace !== false} onChange={(e) => onChange({ makePlace: e.target.checked })} className="h-4 w-4 accent-[#0071e3]" />
+          <input type="checkbox" checked={it.makePlace !== false} onChange={(e) => onChange({ makePlace: e.target.checked })} className="h-4 w-4 accent-[#2650cf]" />
           <span className="min-w-0 flex-1"><b className="font-semibold">{it.place}</b> isn’t in the app yet. Add it as a new project</span>
         </label>
       )}
@@ -963,7 +963,7 @@ function SayItBox({ jobId, onOpen }: { jobId?: string; onOpen?: () => void }) {
       </div>
       <div className="mt-1.5 flex items-center justify-end gap-2">
         {/* a photo or a video: picked right here, then it opens with it in */}
-        <label className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-pure text-ink-2 transition hover:border-[#cbcbcf] hover:text-ink" title="A photo or a video" aria-label="A photo or a video" data-say-photo>
+        <label className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-pure text-ink-2 transition hover:border-[#d1cbc0] hover:text-ink" title="A photo or a video" aria-label="A photo or a video" data-say-photo>
           <Camera className="h-5 w-5" />
           <input type="file" accept="image/*,video/*" multiple className="sr-only" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) { handPhotos(f); go() } }} />
         </label>
@@ -988,7 +988,7 @@ export function SayItBar({ jobId, onOpen, big }: { jobId?: string; onOpen?: () =
         <span className="block text-[1.0625rem] font-semibold text-ink">What’s going on?</span>
         <span className="mt-0.5 block text-[0.875rem] text-muted">Ask me, or tell me what to do</span>
       </span>
-      <button type="button" onClick={(e) => { e.stopPropagation(); open(true) }} aria-label="Talk" className="inline-flex h-11 w-11 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-[0_8px_18px_-10px_rgba(0,113,227,.9)] transition hover:bg-brand-700 active:scale-95" data-say-mic><Mic className="h-5 w-5" /></button>
+      <button type="button" onClick={(e) => { e.stopPropagation(); open(true) }} aria-label="Talk" className="inline-flex h-11 w-11 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-[0_8px_18px_-10px_rgba(38,80,207,.9)] transition hover:bg-brand-700 active:scale-95" data-say-mic><Mic className="h-5 w-5" /></button>
     </div>
   )
 }

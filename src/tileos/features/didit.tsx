@@ -100,7 +100,7 @@ export function DidItModal({ k, level }: { k: string; level: number }) {
       </>}
     >
       <button type="button" onClick={() => { s.close(); openItem(a) }} className="-mx-2 flex w-[calc(100%+1rem)] items-start gap-3 rounded-xl px-2 py-1.5 text-left transition hover:bg-wash/70" data-didit={k}>
-        <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-wash-2 text-[#848489] [&_svg]:h-4 [&_svg]:w-4" aria-hidden>{a.kind === 'event' ? <CalendarDays /> : <ListTodo />}</span>
+        <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-wash-2 text-[#8a8478] [&_svg]:h-4 [&_svg]:w-4" aria-hidden>{a.kind === 'event' ? <CalendarDays /> : <ListTodo />}</span>
         <span className="min-w-0 flex-1">
           <span className="block break-words text-[1rem] font-semibold leading-snug text-ink" data-didit-title>{a.title}</span>
           <span className="block text-[0.875rem] leading-5 text-muted" data-didit-when>{[job, timeLabel(a.start)].filter(Boolean).join(' · ')}</span>

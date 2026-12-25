@@ -24,7 +24,7 @@ const EV: Record<EvKind, { card: string; icon: React.ElementType; label: string 
   report: { card: 'border-vio-500 bg-vio-50 hover:bg-vio-100/70', icon: Repeat, label: 'Report' },
   delivery: { card: 'border-[#0e7490] bg-[#ecfeff] hover:bg-[#cffafe]', icon: Truck, label: 'Delivery' },
   follow: { card: 'border-warn-500 bg-warn-50 hover:bg-warn-100/70', icon: BellRing, label: 'Comes back' },
-  due: { card: 'border-[#d4d4d8] bg-wash hover:bg-wash-2', icon: Flag, label: 'Due' },
+  due: { card: 'border-[#d9d3c9] bg-wash hover:bg-wash-2', icon: Flag, label: 'Due' },
   start: { card: 'border-ok-500 bg-ok-50 hover:bg-ok-100/70', icon: Play, label: 'Starts' },
 }
 const isMineT = (t: Store['tasks'][number], person: PersonKey) => t.owner === person

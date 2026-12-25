@@ -462,7 +462,7 @@ export function ImportModal({ kind, level }: { kind: ImportKind; level: number }
             onDragOver={(e) => { e.preventDefault(); setOver(true) }}
             onDragLeave={() => setOver(false)}
             onDrop={(e) => { e.preventDefault(); setOver(false); void read(e.dataTransfer.files?.[0]) }}
-            className={cn('flex flex-col items-center gap-3 rounded-xl border-2 border-dashed px-6 py-10 text-center transition', over ? 'border-brand-400 bg-brand-50/60' : 'border-[#d3d3d7] bg-wash')}
+            className={cn('flex flex-col items-center gap-3 rounded-xl border-2 border-dashed px-6 py-10 text-center transition', over ? 'border-brand-400 bg-brand-50/60' : 'border-[#d8d2c8] bg-wash')}
           >
             <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-white text-brand-600 shadow-xs"><FileSpreadsheet className="h-6 w-6" /></span>
             <div className="text-[0.96875rem] font-semibold text-ink">{w.drop}</div>
@@ -494,7 +494,7 @@ export function ImportModal({ kind, level }: { kind: ImportKind; level: number }
               const place = [r.city, r.state].filter(Boolean).join(', ')
               return (
                 <label key={r.key} data-import-row={r.name} data-on={on || undefined} className={cn('flex cursor-pointer items-start gap-3 border-b border-line-2 px-3.5 py-2.5 last:border-b-0 row-hover', !on && 'opacity-55')}>
-                  <input type="checkbox" checked={on} onChange={() => flip(r.key)} className="mt-1 h-4 w-4 shrink-0 accent-[#0071e3]" aria-label={`Add ${r.name}`} />
+                  <input type="checkbox" checked={on} onChange={() => flip(r.key)} className="mt-1 h-4 w-4 shrink-0 accent-[#2650cf]" aria-label={`Add ${r.name}`} />
                   <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-wash-2 text-ink-2">{kind === 'client' ? (r.kind === 'Homeowner' ? <User className="h-4 w-4" /> : <Building2 className="h-4 w-4" />) : React.createElement(ICON_OF[kind], { className: 'h-4 w-4' })}</span>
                   <span className="min-w-0 flex-1 leading-snug">
                     <span className="block truncate text-[0.875rem] font-semibold text-ink">{kind === 'client' ? r.name : firmOf(r).firm}{kind !== 'client' && firmOf(r).person ? <span className="font-medium text-muted"> · {firmOf(r).person}</span> : null}{r.here ? <span className="ml-2 text-[0.75rem] font-medium text-muted">already on {w.page}</span> : null}</span>

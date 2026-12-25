@@ -103,7 +103,7 @@ function ReportsHome({ list }: { list: Def[] }) {
               {items.map((r) => {
                 const n = nums[r.key]
                 return (
-                  <button key={r.key} type="button" onClick={() => s.go({ page: 'profit', id: r.key })} className="flex min-h-[4rem] w-full items-center gap-3 border-t border-line-2 px-4 py-3 text-left transition-colors first:border-t-0 hover:bg-[#f5f5f7]" data-report-link={r.key}>
+                  <button key={r.key} type="button" onClick={() => s.go({ page: 'profit', id: r.key })} className="flex min-h-[4rem] w-full items-center gap-3 border-t border-line-2 px-4 py-3 text-left transition-colors first:border-t-0 hover:bg-[#f7f5f1]" data-report-link={r.key}>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[0.9375rem] font-semibold leading-snug text-ink">{r.name}</span>
                       <span className="block text-[0.8125rem] leading-snug text-muted">{r.what}</span>

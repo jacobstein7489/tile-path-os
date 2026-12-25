@@ -55,7 +55,7 @@ export function RowStar({ star }: { star: StarPick }) {
       data-row-star={star.on ? '1' : '0'}
       className={cn(
         'absolute left-0 top-1/2 z-[1] inline-flex h-8 w-5 -translate-y-1/2 items-center justify-center transition max-md:hidden',
-        star.on ? STAR_GOLD : 'text-[#bdbdc2] opacity-0 hover:text-[#87878c] focus-visible:opacity-100 max-md:pointer-events-none md:group-hover/row:opacity-100',
+        star.on ? STAR_GOLD : 'text-[#c4bcae] opacity-0 hover:text-[#8f8679] focus-visible:opacity-100 max-md:pointer-events-none md:group-hover/row:opacity-100',
       )}
     >
       <Star className="h-3.5 w-3.5" fill={star.on ? 'currentColor' : 'none'} strokeWidth={star.on ? 1.5 : 2} />

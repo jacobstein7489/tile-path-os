@@ -271,7 +271,7 @@ export function markUnread(key: string, jobId?: string) {
 const FACE = 40
 function Face({ jobId, name, size = FACE }: { jobId?: string; name?: string; size?: number }) {
   if (jobId && name) return <ProjectFace id={jobId} name={name} size={size} />
-  return <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#eaeaee]" style={{ width: size, height: size }} aria-hidden data-face="company"><img src={markUrl} alt="" style={{ width: size * 0.5, height: size * 0.5, objectFit: 'contain' }} /></span>
+  return <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#edeae5]" style={{ width: size, height: size }} aria-hidden data-face="company"><img src={markUrl} alt="" style={{ width: size * 0.5, height: size * 0.5, objectFit: 'contain' }} /></span>
 }
 /** who it's from: one of ours — their circle; from no one of ours (a delivery, the crews, a reminder): the project's
  *  face, or the company's mark — never a little picture of a truck or a bell (Dec 3) */

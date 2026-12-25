@@ -55,7 +55,7 @@ export function CrewsReportPage() {
     const tus = v.touchups(jobId)
     const bad = problems(jobId)
     return (
-      <button key={jobId} type="button" onClick={() => s.go({ page: 'job', id: jobId })} className="flex w-full items-start gap-3 border-t border-line-2 px-4 py-3 text-left transition-colors first:border-t-0 hover:bg-[#f5f5f7] max-md:px-3.5" data-crews-job={jobId}>
+      <button key={jobId} type="button" onClick={() => s.go({ page: 'job', id: jobId })} className="flex w-full items-start gap-3 border-t border-line-2 px-4 py-3 text-left transition-colors first:border-t-0 hover:bg-[#f7f5f1] max-md:px-3.5" data-crews-job={jobId}>
         <span className="mt-0.5 shrink-0">{o.who ? <Avatar who={o.who as PersonKey} size={26} /> : <span className="block h-[1.625rem] w-[1.625rem]" />}</span>
         <span className="min-w-0 flex-1">
           <span className="block break-words text-[0.9375rem] font-semibold leading-snug text-ink">{siteOf(j)}</span>

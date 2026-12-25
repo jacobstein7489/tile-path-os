@@ -7,7 +7,7 @@ import { PHASES, ALL_STAGES } from '@/tileos/data/model'
 export function Ring({ pct, size = 40, stroke = 4, tone = 'info', label, className }: { pct: number; size?: number; stroke?: number; tone?: Tone; label?: React.ReactNode; className?: string }) {
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
-  const col = { bad: '#EC4848', warn: '#F29A0F', ok: '#22A861', info: '#0071e3', vio: '#7C62F0', neutral: '#C3CAD5' }[tone]
+  const col = { bad: '#EC4848', warn: '#F29A0F', ok: '#22A861', info: '#1F5CF0', vio: '#7C62F0', neutral: '#C3CAD5' }[tone]
   return (
     <span className={cn('relative inline-flex shrink-0 items-center justify-center', className)} style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
@@ -148,7 +148,7 @@ export function MiniSteps({ steps, at, tone = 'info', className, showLabels = tr
               <span
                 className={cn(
                   'relative inline-flex h-[0.625rem] w-[0.625rem] shrink-0 rounded-full',
-                  done ? 'bg-[#2c4a3e]' : cur ? (late ? 'bg-bad-500 ring-4 ring-bad-100' : 'bg-ink ring-4 ring-[#e3e3e7]') : 'border-2 border-[#D5DBE4] bg-white',
+                  done ? 'bg-[#2c4a3e]' : cur ? (late ? 'bg-bad-500 ring-4 ring-bad-100' : 'bg-ink ring-4 ring-[#e8e3da]') : 'border-2 border-[#D5DBE4] bg-white',
                 )}
               />
               {i < steps.length - 1 && <span className={cn('h-[0.125rem] flex-1', i < at ? 'bg-[#2c4a3e]' : 'bg-wash-3')} />}

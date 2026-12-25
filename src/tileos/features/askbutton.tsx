@@ -37,7 +37,7 @@ export function AskButton() {
       {...(scrolling ? { 'data-ask-away': '' } : {})}
       /* (Nov 26) a phone too: bottom right, just over the bar at the bottom — always there, like on a computer */
       className={cn(
-        'fixed bottom-6 right-6 z-30 inline-flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-[0_0.75rem_1.75rem_-0.625rem_rgba(0,113,227,.55),0_0_0_0.0625rem_rgba(0,113,227,.14)] transition hover:-translate-y-0.5 hover:shadow-[0_1rem_2rem_-0.625rem_rgba(0,113,227,.6),0_0_0_0.0625rem_rgba(0,113,227,.2)] active:scale-95 max-lg:bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] max-lg:right-4 max-lg:h-14 max-lg:w-14 max-lg:duration-300',
+        'fixed bottom-6 right-6 z-30 inline-flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-[0_0.75rem_1.75rem_-0.625rem_rgba(38,80,207,.55),0_0_0_0.0625rem_rgba(38,80,207,.14)] transition hover:-translate-y-0.5 hover:shadow-[0_1rem_2rem_-0.625rem_rgba(38,80,207,.6),0_0_0_0.0625rem_rgba(38,80,207,.2)] active:scale-95 max-lg:bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] max-lg:right-4 max-lg:h-14 max-lg:w-14 max-lg:duration-300',
         scrolling && 'max-lg:pointer-events-none max-lg:translate-y-6 max-lg:opacity-0',
         /* (Dec 15) Leads: the map is the screen — it would sit on a pin's buttons and on Where I am (it's in + there) */
         page === 'leads' && 'hidden',
@@ -56,13 +56,13 @@ export function AskIcon({ row }: { /** the side menu's line: the robot and its w
     return (
       <button type="button" onClick={() => open({ t: 'capture' })} aria-label="Talk to Tile OS. Ask, or say what’s going on" title="Ask me, or tell me what’s going on" data-ask-button
         className="group flex h-10 w-full items-center gap-2.5 rounded-[0.625rem] px-2 text-[0.9375rem] font-medium text-ink-2 transition-colors hover:bg-white hover:text-ink">
-        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_0_0_1px_rgba(0,113,227,.14),0_2px_6px_-2px_rgba(0,113,227,.35)]"><Helper size={22} mood="idle" still /></span>
+        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_0_0_1px_rgba(38,80,207,.14),0_2px_6px_-2px_rgba(38,80,207,.35)]"><Helper size={22} mood="idle" still /></span>
         <span className="min-w-0 flex-1 truncate text-left">Ask Tile OS</span>
       </button>
     )
   return (
     <button type="button" onClick={() => open({ t: 'capture' })} aria-label="Talk to Tile OS. Ask, or say what’s going on" data-ask-button
-      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_0_0_1px_rgba(0,113,227,.16),0_2px_8px_-3px_rgba(0,113,227,.45)] transition active:scale-95">
+      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_0_0_1px_rgba(38,80,207,.16),0_2px_8px_-3px_rgba(38,80,207,.45)] transition active:scale-95">
       <Helper size={28} mood="idle" still />
     </button>
   )

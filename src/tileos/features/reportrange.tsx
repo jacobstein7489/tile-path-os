@@ -88,7 +88,7 @@ export function RangePick({ value, onChange, keys, own = true }: { value: Range;
   const dayBtn = (which: 'from' | 'to') => {
     const iso = value.key === 'all' ? '' : value[which]
     return (
-      <button type="button" onClick={() => setEnd(which)} className="flex min-w-0 flex-1 flex-col items-start rounded-[0.625rem] border border-line bg-white px-3 py-1.5 text-left transition hover:border-[#c7c7cb]" data-range-day={which}>
+      <button type="button" onClick={() => setEnd(which)} className="flex min-w-0 flex-1 flex-col items-start rounded-[0.625rem] border border-line bg-white px-3 py-1.5 text-left transition hover:border-[#cdc7bc]" data-range-day={which}>
         <span className="text-[0.75rem] text-muted">{which === 'from' ? 'From' : 'To'}</span>
         <span className={cn('tnum text-[0.9375rem]', iso ? 'text-ink' : 'text-faint')}>{iso ? `${md(iso)}${iso.slice(0, 4) !== TODAY.slice(0, 4) ? `, ${iso.slice(0, 4)}` : ''}` : 'Pick a day'}</span>
       </button>
@@ -97,7 +97,7 @@ export function RangePick({ value, onChange, keys, own = true }: { value: Range;
   return (
     <Pop open={open} onOpenChange={openChange} sheet width={372} align="end" trigger={
       <button type="button" aria-label={`Dates: ${name}${words && value.key !== 'custom' ? `, ${words}` : ''}`}
-        className="inline-flex h-9 min-w-0 items-center gap-2 rounded-full border border-line bg-white px-3.5 text-[0.875rem] text-ink transition-colors hover:border-[#c9c9cd] max-md:h-11 max-md:flex-1 max-md:px-4 max-md:text-[0.9375rem]"
+        className="inline-flex h-9 min-w-0 items-center gap-2 rounded-full border border-line bg-white px-3.5 text-[0.875rem] text-ink transition-colors hover:border-[#cfc9be] max-md:h-11 max-md:flex-1 max-md:px-4 max-md:text-[0.9375rem]"
         data-range={value.key} data-range-from={value.from} data-range-to={value.to}>
         <CalendarDays className="h-4 w-4 shrink-0 text-muted" />
         <span className="font-semibold">{name}</span>

@@ -89,10 +89,10 @@ const whereWord = (w: Where) => WHERE.find((x) => x.key === w)!.label
 /** where it stands, each with its own mark — the same marks and colors as the bubbles on Projects */
 const WHERE_MARK: Record<Where, { icon: React.ReactNode; tint: string; solid: string }> = {
   new: { icon: <ClipboardList />, tint: '#f1eefb', solid: '#6b55c9' },
-  ready: { icon: <CalendarCheck />, tint: '#eaf3fe', solid: '#0071e3' },
-  installing: { icon: <HardHat />, tint: '#e8f7ec', solid: '#248a3d' },
+  ready: { icon: <CalendarCheck />, tint: '#eaf0fc', solid: '#2650cf' },
+  installing: { icon: <HardHat />, tint: '#e9f5ee', solid: '#23854f' },
   touchups: { icon: <Sparkles />, tint: '#fbf2e2', solid: '#b06a0c' },
-  done: { icon: <CircleCheckBig />, tint: '#efeff1', solid: '#646a74' },
+  done: { icon: <CircleCheckBig />, tint: '#f1efea', solid: '#646a74' },
 }
 const whereLead = (w: Where) => <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md [&_svg]:h-3.5 [&_svg]:w-3.5" style={{ background: WHERE_MARK[w].tint, color: WHERE_MARK[w].solid }}>{WHERE_MARK[w].icon}</span>
 /** on hold is one of where it stands — the same box (what it was at stays under it, for when it's taken off hold) */
@@ -308,7 +308,7 @@ export function CatchUpModal({ level, id: one, all }: { level: number; id?: stri
     <div className="flex items-center gap-3 text-[0.8125rem] text-muted" data-catchup-progress>
       <span className="font-semibold text-ink-2">{title}</span>
       <span className="tnum" data-catchup-count>{setN} of {jobs.length} set up</span>
-      <span className="h-1.5 w-28 overflow-hidden rounded-full bg-wash-3 max-sm:w-16" aria-hidden><span className="block h-full rounded-full bg-[#248a3d] transition-[width]" style={{ width: `${pct}%` }} /></span>
+      <span className="h-1.5 w-28 overflow-hidden rounded-full bg-wash-3 max-sm:w-16" aria-hidden><span className="block h-full rounded-full bg-[#2c8a5b] transition-[width]" style={{ width: `${pct}%` }} /></span>
     </div>
   )
   /* ---- the list: what's set up and what isn't ---- */
@@ -320,7 +320,7 @@ export function CatchUpModal({ level, id: one, all }: { level: number; id?: stri
       const ok = isSet(j)
       return (
         <button key={j.id} type="button" onClick={() => setCur(j.id)} data-catchup-row={j.id} data-set={ok ? '1' : '0'} className="flex min-h-[3.25rem] w-full items-center gap-3 border-t border-line-2 px-6 py-2 text-left transition row-hover max-sm:px-4">
-          <span className={cn('inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full', ok ? 'bg-[#e8f7ec] text-[#248a3d]' : 'border-2 border-[#d4d4d8]')}>{ok && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
+          <span className={cn('inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full', ok ? 'bg-[#e6f4ec] text-[#2c8a5b]' : 'border-2 border-[#d9d3c9]')}>{ok && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[0.9375rem] font-semibold text-ink">{j.name}</span>
             <span className={cn('block truncate text-[0.8125rem]', miss.length ? (ok ? 'text-muted' : 'font-medium text-[#8f5207]') : 'text-muted')}>
@@ -405,7 +405,7 @@ function TouchupsLine({ job }: { job: Job }) {
       <div className="flex min-w-0 flex-col gap-1.5" data-catchup-touchups={open.length}>
         {open.length > 0 && (
           <ul className="flex min-w-0 flex-col gap-0.5 text-[0.875rem] text-ink-2">
-            {open.slice(0, 6).map((p) => <li key={p.id} className="flex min-w-0 items-start gap-2"><span className="mt-[0.4375rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#c9c9cd]" /><span className="min-w-0 break-words">{p.text}</span></li>)}
+            {open.slice(0, 6).map((p) => <li key={p.id} className="flex min-w-0 items-start gap-2"><span className="mt-[0.4375rem] h-1.5 w-1.5 shrink-0 rounded-full bg-[#cfc9be]" /><span className="min-w-0 break-words">{p.text}</span></li>)}
             {open.length > 6 && <li className="pl-3.5 text-muted">and {open.length - 6} more</li>}
           </ul>
         )}
@@ -488,7 +488,7 @@ export function CatchUpForm({ job, d, set, inProject }: { job: Job; d: Draft; se
                 /* ready for the crew means design, tile and site are done — taking one off makes it getting ready again */
                 set({ parts, where: d.where === 'ready' && !READY_PARTS.every((k) => parts.includes(k)) ? 'new' : d.where })
               }
-              return <button key={p.key} type="button" aria-pressed={on} onClick={tap} data-catchup-part={p.key} className={cn('inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[0.84375rem] font-semibold transition max-sm:h-11 max-sm:px-3.5', on ? 'border-[#248a3d] bg-[#e8f7ec] text-[#1e6f32]' : 'border-line bg-white text-ink-2 hover:bg-wash')}>{on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}{p.label}</button>
+              return <button key={p.key} type="button" aria-pressed={on} onClick={tap} data-catchup-part={p.key} className={cn('inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[0.84375rem] font-semibold transition max-sm:h-11 max-sm:px-3.5', on ? 'border-[#2c8a5b] bg-[#e6f4ec] text-[#1f6b45]' : 'border-line bg-white text-ink-2 hover:bg-wash')}>{on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}{p.label}</button>
             })}
           </div>
         </Line>
@@ -604,7 +604,7 @@ function WhereAt({ job }: { job: Job }) {
                 <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-semibold leading-snug text-ink">{r.name}</span>
                 <span className={cn('shrink-0 text-[0.8125rem] tnum', pct >= 100 ? 'font-medium text-ok-700' : 'text-muted')}>{pct >= 100 ? 'Done' : `${pct}%`}</span>
               </button>
-              <button type="button" onClick={() => mark(r.name, all, pct < 100)} aria-pressed={pct >= 100} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-semibold transition', pct >= 100 ? 'border-[#248a3d] bg-[#e8f7ec] text-[#1e6f32]' : 'border-line bg-white text-ink-2 hover:bg-wash')} data-catchup-room-done={r.name}>{pct >= 100 && <Check className="h-3.5 w-3.5" strokeWidth={3} />}All done</button>
+              <button type="button" onClick={() => mark(r.name, all, pct < 100)} aria-pressed={pct >= 100} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-semibold transition', pct >= 100 ? 'border-[#2c8a5b] bg-[#e6f4ec] text-[#1f6b45]' : 'border-line bg-white text-ink-2 hover:bg-wash')} data-catchup-room-done={r.name}>{pct >= 100 && <Check className="h-3.5 w-3.5" strokeWidth={3} />}All done</button>
             </div>
             {open === r.name && (
               <div className="pb-2 pl-9 pr-3">
@@ -612,7 +612,7 @@ function WhereAt({ job }: { job: Job }) {
                   const on = surfacePct(x) >= 100
                   return (
                     <button key={x.name} type="button" onClick={() => mark(r.name, [x.name], !on)} aria-pressed={on} className="flex min-h-10 w-full items-center gap-2.5 rounded-md px-1 text-left text-[0.9375rem] text-ink transition hover:bg-wash" data-catchup-surface={x.name}>
-                      <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full', on ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#c9c9cd]')}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
+                      <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full', on ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#cfc9be]')}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
                       <span className="min-w-0 flex-1 break-words">{x.name}</span>
                       {x.sf ? <span className="shrink-0 text-[0.8125rem] tnum text-muted">{x.sf} SF</span> : null}
                     </button>

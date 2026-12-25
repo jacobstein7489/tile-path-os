@@ -36,7 +36,7 @@ export function ProjectTile({ job, size = 40, className }: { job: Job; size?: nu
   const m = useStore((s) => newestMedia(s, job.id))
   const txt = initialsOf(job.name)
   return (
-    <span className={cn('flex shrink-0 items-center justify-center overflow-hidden rounded-[0.75rem] bg-[#ebebed] font-display font-bold tracking-[-0.02em] text-[#514e48] shadow-[inset_0_0_0_1px_rgba(0,0,0,.05)]', className)}
+    <span className={cn('flex shrink-0 items-center justify-center overflow-hidden rounded-[0.75rem] bg-[#edebe6] font-display font-bold tracking-[-0.02em] text-[#514e48] shadow-[inset_0_0_0_1px_rgba(31,28,22,.05)]', className)}
       style={{ width: size, height: size, fontSize: Math.round(size * (txt.length > 2 ? 0.3 : 0.36)) }} data-project-tile={m ? 'photo' : 'initials'} aria-hidden>
       {m ? <Thumb m={m} /> : txt}
     </span>

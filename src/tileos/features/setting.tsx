@@ -94,7 +94,7 @@ export function SetupPicker({ jobId, choice, setChoice }: { jobId: string; choic
                 <button key={f.k} type="button" role="switch" aria-checked={wet} onClick={() => setChoice({ ...choice, [f.k]: wet ? 'drywall' : 'wpwall' })} className={cn(row, 'transition-colors hover:bg-black/[.02]')} data-setup-wall={f.k} data-wet={wet ? '1' : '0'}>
                   {where(f)}
                   <span className={cn('shrink-0 text-[0.875rem]', wet ? 'font-medium text-ink' : 'text-faint')}>Wet wall</span>
-                  <span className={cn('relative inline-flex h-7 w-[2.875rem] shrink-0 rounded-full transition-colors', wet ? 'bg-brand-600' : 'bg-[#d6d6da]')} aria-hidden><span className={cn('absolute top-[0.1875rem] h-[1.375rem] w-[1.375rem] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,.2)] transition-all', wet ? 'left-[1.3125rem]' : 'left-[0.1875rem]')} /></span>
+                  <span className={cn('relative inline-flex h-7 w-[2.875rem] shrink-0 rounded-full transition-colors', wet ? 'bg-brand-600' : 'bg-[#dcd5c9]')} aria-hidden><span className={cn('absolute top-[0.1875rem] h-[1.375rem] w-[1.375rem] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,.2)] transition-all', wet ? 'left-[1.3125rem]' : 'left-[0.1875rem]')} /></span>
                 </button>
               )
             })}

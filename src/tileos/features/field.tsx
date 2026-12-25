@@ -137,7 +137,7 @@ const stateDot = (x: Surface) =>
   x.state === 'done' ? <CheckCircle2 className="h-[1.125rem] w-[1.125rem] shrink-0 fill-[#2c4a3e] text-white" /> :
   ['blocked'].includes(x.state) ? <Ban className="h-[1.125rem] w-[1.125rem] shrink-0 text-bad-500" /> :
   ['hold', 'waitmat', 'unknown'].includes(x.state) ? <PauseCircle className="h-[1.125rem] w-[1.125rem] shrink-0 text-warn-500" /> :
-  surfacePct(x) > 0 ? <Clock3 className="h-[1.125rem] w-[1.125rem] shrink-0 text-ink-2" /> : <Circle className="h-[1.125rem] w-[1.125rem] shrink-0 text-[#c9c9cd]" />
+  surfacePct(x) > 0 ? <Clock3 className="h-[1.125rem] w-[1.125rem] shrink-0 text-ink-2" /> : <Circle className="h-[1.125rem] w-[1.125rem] shrink-0 text-[#cfc8bc]" />
 
 /* ================= the room diary ================= */
 export function roomMedia(diary: { day: string; who: PersonKey; rooms: { room: string; media: Media[] }[] }[] | undefined, room: string): MediaX[] {
@@ -194,7 +194,7 @@ export function RoomDiary({ job, room, log }: { job: Job; room: Room; /** (Dec 3
           {entries.map(({ e, r }, k) => (
             <div key={e.id} className="relative flex gap-4 pb-6 last:pb-0">
               <div className="flex flex-col items-center pt-1">
-                <span className={cn('h-3 w-3 shrink-0 rounded-full ring-4 ring-wash', k === 0 ? 'bg-[#2c4a3e]' : 'bg-[#c3c3c7]')} />
+                <span className={cn('h-3 w-3 shrink-0 rounded-full ring-4 ring-wash', k === 0 ? 'bg-[#2c4a3e]' : 'bg-[#c9c2b7]')} />
                 {k < entries.length - 1 && <span className="mt-1 w-px flex-1 bg-line" />}
               </div>
               <div className="min-w-0 flex-1">
@@ -368,7 +368,7 @@ function useSiteChange({ jobId, room: r0, surface: s0, by: by0 = 'Homeowner', me
   }
   /* short and simple, one column: where, what changes, who asked — then, in a few plain lines, what starting it does
      (the installer's PO and the tile can be left out with their tick) */
-  const tickBox = (on: boolean) => <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] border-2', on ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#c3c3c7] bg-white')}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
+  const tickBox = (on: boolean) => <span className={cn('inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] border-2', on ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#c9c2b7] bg-white')}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
   const body = !job ? null : (
     <div className="flex flex-col gap-5" data-change-form>
       <ChangeRow label="Where">
