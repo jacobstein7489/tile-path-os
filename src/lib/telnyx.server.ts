@@ -88,16 +88,40 @@ export async function connectTelnyx(hook: string, key = process.env["TELNYX_API_
  * within a day of their last message to the office; to write first, an approved form (step 2). */
 export type WaSent = { ok: true; id: string } | { ok: false; why: string; window?: boolean };
 
-let officeNumber: string | undefined;
-/** the office's WhatsApp number on Telnyx (the first one) */
-async function fromNumber(call: Call): Promise<string | undefined> {
-  if (officeNumber) return officeNumber;
-  const r = await call("/whatsapp/phone_numbers?page[size]=50");
-  const n = list(r.json).map((x) => String(x.phone_number || x.phone || "")).find(Boolean);
-  if (n) officeNumber = n;
-  return n;
-}
 const e164 = (p: string) => { const d = p.replace(/\D/g, ""); return d.length === 10 ? `+1${d}` : d.length >= 11 ? `+${d}` : ""; };
+/* (Dec 25, Jacob: "I couldn't send out WhatsApps… Sending: Invalid source number") the office number isn't a Telnyx
+ * number (it's the office's own line, brought to WhatsApp through Telnyx), and for such a number Telnyx wants the
+ * messaging profile named on every send — without it: "Invalid source number". So each send names the number's
+ * profile (the one Connect linked it to, "Tile OS"), and the number in +E.164 */
+type Office = { phone: string; profile?: string; state?: string };
+let office: Office | undefined;
+async function fromNumber(call: Call): Promise<Office | undefined> {
+  if (office) return office;
+  const r = await call("/whatsapp/phone_numbers?page[size]=50");
+  const n = list(r.json).find((x) => x?.phone_number || x?.phone);
+  if (!n) return undefined;
+  const phone = e164(String(n.phone_number || n.phone));
+  if (!phone) return undefined;
+  let profile = String(n.messaging_profile_id || n.profile_id || n.profile?.id || "") || undefined;
+  if (!profile) {
+    const ps = await call(`/messaging_profiles?page[size]=250`);
+    profile = String(list(ps.json).find((p) => String(p?.name || "").trim() === PROFILE)?.id || "") || undefined;
+  }
+  office = { phone, profile, state: String(n.coexistence_state || "").toLowerCase() || undefined };
+  return office;
+}
+/** Telnyx's "Invalid source number": when the number is still being connected on WhatsApp's side, say that instead */
+async function whyNot(call: Call, r: { status: number; json: any }, from: Office): Promise<string> {
+  const raw = JSON.stringify(r.json?.errors || r.json || "");
+  if (/invalid source number|10004|40013|40305|40320/i.test(raw)) {
+    const n = await call(`/whatsapp/phone_numbers/${encodeURIComponent(from.phone)}`).catch(() => null);
+    const st = String(n?.json?.data?.coexistence_state || from.state || "").toLowerCase();
+    if (st && st !== "active") { office = undefined; return `WhatsApp is still connecting the office number (it says ${st.replace(/_/g, " ")}). Sending works once it says active.` }
+    office = undefined;
+    return "Telnyx didn’t take the office number as the sender. Press Connect again in Settings, then try once more.";
+  }
+  return why(r, "Sending");
+}
 
 export async function sendWhatsApp(to: string, text: string, key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<WaSent> {
   if (!key) return { ok: false, why: "The Telnyx key isn’t in Lovable yet." };
@@ -108,12 +132,12 @@ export async function sendWhatsApp(to: string, text: string, key = process.env["
   const call = caller(key, f);
   const from = await fromNumber(call);
   if (!from) return { ok: false, why: "No WhatsApp number in Telnyx yet." };
-  const r = await call("/messages/whatsapp", { method: "POST", body: { from, to: dest, type: "WHATSAPP", whatsapp_message: { type: "text", text: { body, preview_url: false } } } });
+  const r = await call("/messages/whatsapp", { method: "POST", body: { from: from.phone, to: dest, type: "WHATSAPP", ...(from.profile ? { messaging_profile_id: from.profile } : {}), whatsapp_message: { type: "text", text: { body, preview_url: false } } } });
   if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || "") };
   const raw = JSON.stringify(r.json?.errors || r.json || "");
   /* Meta's "more than 24 hours" (131047) or Telnyx's word for it */
   if (/131047|24.?hour|re-?engagement|customer service window|outside.*window/i.test(raw)) return { ok: false, window: true, why: "It’s been more than a day since they wrote to the office, so WhatsApp needs an approved message to write first." };
-  return { ok: false, why: why(r, "Sending") };
+  return { ok: false, why: await whyNot(call, r, from) };
 }
 
 /* (Dec 24) step 2: the approved messages (lib/waforms). Telnyx's API: GET /v2/whatsapp/message_templates (each one's
@@ -191,9 +215,9 @@ export async function sendForm(to: string, formKey: string, params: string[], ke
   const call = caller(key, f);
   const from = await fromNumber(call);
   if (!from) return { ok: false, why: "No WhatsApp number in Telnyx yet." };
-  const r = await call("/messages/whatsapp", { method: "POST", body: { from, to: dest, whatsapp_message: { type: "template", template: { name: w.name, language: { policy: "deterministic", code: WA_LANG }, components: [{ type: "body", parameters: vals.map((text) => ({ type: "text", text })) }] } } } });
+  const r = await call("/messages/whatsapp", { method: "POST", body: { from: from.phone, to: dest, ...(from.profile ? { messaging_profile_id: from.profile } : {}), whatsapp_message: { type: "template", template: { name: w.name, language: { policy: "deterministic", code: WA_LANG }, components: [{ type: "body", parameters: vals.map((text) => ({ type: "text", text })) }] } } } });
   if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || "") };
   const raw = JSON.stringify(r.json?.errors || r.json || "");
   if (/132001|template.*(does not exist|not found)|not approved|132015|paused/i.test(raw)) return { ok: false, why: `Meta hasn’t approved “${w.label}” yet.` };
-  return { ok: false, why: why(r, "Sending") };
+  return { ok: false, why: await whyNot(call, r, from) };
 }
