@@ -161,15 +161,31 @@ function EstTag({ cat }: { cat: StandCat }) {
 /** money without empty cents: $4,600 — and $4,600.50 when there are some */
 const cash = (n: number) => (Math.abs(n * 100 - Math.round(n) * 100) < 0.5 ? (n < 0 ? `-${fmtMoney(-n)}` : fmtMoney(n)) : money(n))
 /** an estimate's lines, by room: a room's name (or QuickBooks' group) heads the lines under it */
-export function qbRooms(x: Pick<QbEst, 'lines'>): { name: string; lines: QbEstLine[] }[] {
-  const out: { name: string; group?: string; lines: QbEstLine[] }[] = []
+/** (Dec 25, 15:30, Jacob: "should we split it up by floor, like the scope of work?") a room's name that's a floor
+ *  ("1ST FLOOR", "Basement"), or starts with one ("2nd floor - hall bath"): the floor, and the room left over */
+const FLOOR_RE = /^((?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|main|ground|lower|upper|attic|top)\s+(?:floor|level)|basement|attic|outside|exterior)\b[\s:,\-–—|]*(.*)$/i
+export function floorIn(name: string): { floor: string; room: string } | null {
+  const m = FLOOR_RE.exec(name.trim())
+  if (!m) return null
+  const up = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+  return { floor: up(m[1].toLowerCase()), room: up(m[2].trim()) }
+}
+export function qbRooms(x: Pick<QbEst, 'lines'>): { name: string; floor?: string; lines: QbEstLine[] }[] {
+  const out: { name: string; group?: string; floor?: string; lines: QbEstLine[] }[] = []
+  let floor: string | undefined
   for (const l of x.lines.filter((y) => y.amount || y.desc)) {
-    if (isRoomLine(l)) { out.push({ name: roomName(l.desc), lines: [] }); continue }
+    if (isRoomLine(l)) {
+      const f = floorIn(roomName(l.desc))
+      if (f) floor = f.floor
+      out.push({ name: f ? f.room : roomName(l.desc), floor, lines: [] })
+      continue
+    }
     const last = out[out.length - 1]
-    if (l.group ? last?.group !== l.group : !last || last.group) out.push({ name: l.group || '', group: l.group, lines: [l] })
+    if (l.group ? last?.group !== l.group : !last || last.group) out.push({ name: l.group || '', group: l.group, floor, lines: [l] })
     else last.lines.push(l)
   }
-  return out
+  /* a floor's own heading with nothing right under it: the floor alone says it */
+  return out.filter((r) => r.name || r.lines.length)
 }
 /* the facts on top, each with its name over it — the same as a project's (Customer, Address, Installer, Dates) */
 /** the company's green: the same as our own estimate and scope of work */
@@ -297,6 +313,7 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
               {!rooms.length && <div className="text-[0.9375rem] text-muted">No lines on it in QuickBooks.</div>}
               {rooms.map((r, i) => (
                 <section key={i} data-qb-est-section>
+                  {r.floor && r.floor !== rooms[i - 1]?.floor && <h2 className="m-0 mb-3 border-b border-line pb-2 font-display text-[1.25rem] font-bold tracking-[-0.01em] text-ink" data-qb-est-floor>{r.floor}</h2>}
                   {r.name && <h3 className="m-0 mb-2 text-[1.0625rem] font-semibold text-ink" data-qb-est-room>{r.name}</h3>}
                   {r.lines.length > 0 && (
                     <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
