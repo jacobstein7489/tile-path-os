@@ -287,6 +287,31 @@ export const qbPushEstimate = createServerFn({ method: "POST" })
     }
   });
 
+/** (Dec 25, 15:36, Jacob: "We lost this, so why should it be here? How do we get rid of this?") an estimate marked lost
+ *  (Rejected) in QuickBooks, or back to Pending. Only its status: read first, and only when it still stands where the
+ *  office saw it — accepted, invoiced or changed since: nothing is written */
+export const qbMarkEstimate = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { id: string; lost: boolean }) => {
+    if (!/^\d{1,20}$/.test(String(d?.id || ""))) throw new Error("Bad estimate");
+    return { id: String(d.id), lost: !!d.lost };
+  })
+  .handler(async ({ data, context }): Promise<{ ok: true; status: string } | { ok: false; why: string; detail?: string }> => {
+    if (!(await roles(context)).length) return { ok: false, why: "denied" };
+    try {
+      const est = (await api("GET", `/estimate/${data.id}`)).Estimate;
+      const now = String(est?.TxnStatus || "Pending");
+      const want = data.lost ? "Rejected" : "Pending";
+      if (now === want) return { ok: true, status: want };
+      if (now !== (data.lost ? "Pending" : "Rejected")) return { ok: false, why: "error", detail: `It’s ${now.toLowerCase()} in QuickBooks now` };
+      const r = (await api("POST", "/estimate", { Id: est.Id, SyncToken: est.SyncToken, sparse: true, CustomerRef: est.CustomerRef, TxnStatus: want })).Estimate;
+      return { ok: true, status: String(r?.TxnStatus || want) };
+    } catch (e) {
+      if (e instanceof QbError && e.why === "stale") return { ok: false, why: "error", detail: "Someone changed it in QuickBooks just now. Look at it again" };
+      return { ok: false, ...plain(e) };
+    }
+  });
+
 /** a payment recorded in Tile OS goes on the invoice in QuickBooks */
 export const qbPayment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

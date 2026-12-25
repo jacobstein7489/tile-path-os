@@ -199,7 +199,8 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
     /* (Dec 25, 13:42, Jacob's screen: "1001 1st Avenue" three times, "100 Airport road" twice) one line per job — its
        estimates in QuickBooks (revisions, options) are one bid, the same as the win rate: won (approved in QuickBooks,
        or the job invoiced after it), lost (turned down), or waiting — no answer for six months: not chased */
-    const src: Sales = sales || { since: '', invoices: [], payments: [], estimates: pool, customers: [], at: 0 }
+    /* where each stands: from the estimates themselves, the freshest read */
+    const src: Sales = sales ? { ...sales, ...(qb.list.length ? { estimates: qb.list } : {}) } : { since: '', invoices: [], payments: [], estimates: pool, customers: [], at: 0 }
     const yearAgo = addDays(TODAY, -365)
     const waitFrom = addDays(TODAY, -WAIT_DAYS)
     bidsOf(s, src, { qbOnly: true }).forEach((b) => {
@@ -226,7 +227,7 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
   const pick = (v: QView) => () => setView(view === v ? 'all' : v)
   const customers = Array.from(new Set(lines.map((l) => l.of).filter(Boolean))).sort((a, b) => a.localeCompare(b)).map((x) => ({ key: x, label: x }))
   const shown = sortRows(
-    lines.filter((l) => (view === 'all' || l.cat === view) && (client === 'all' || l.of === client) && (!q || `${l.name} ${l.of} ${l.no} ${(l.bid?.docs || []).map((d) => `#${d.doc || ''}`).join(' ')}`.toLowerCase().includes(q.toLowerCase()))),
+    lines.filter((l) => (view === 'all' ? l.cat !== 'lost' : l.cat === view) && (client === 'all' || l.of === client) && (!q || `${l.name} ${l.of} ${l.no} ${(l.bid?.docs || []).map((d) => `#${d.doc || ''}`).join(' ')}`.toLowerCase().includes(q.toLowerCase()))),
     sorter.sort,
     { name: (l) => l.name, of: (l) => l.of, no: (l) => Number(l.no.replace(/\D/g, '')) || undefined, day: (l) => l.day || undefined, status: (l) => l.status, amount: (l) => l.amount || undefined },
   )
@@ -248,7 +249,8 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
           row
           soft
           items={[
-            { key: 'all', label: 'All', count: lines.length, icon: <Layers />, color: 'indigo', on: view === 'all', onClick: () => setView('all') },
+            /* (Dec 25, Jacob: "We lost this, so why should it be here?") lost ones are only under Lost */
+            { key: 'all', label: 'Active', count: lines.filter((l) => l.cat !== 'lost').length, icon: <Layers />, color: 'indigo', on: view === 'all', onClick: () => setView('all') },
             { key: 'request', label: CAT.request.label, count: n('request'), icon: CAT.request.icon, color: EST_COLOR.request, on: view === 'request', onClick: pick('request'), gapBefore: true },
             { key: 'estimating', label: CAT.estimating.label, count: n('estimating'), icon: CAT.estimating.icon, color: EST_COLOR.estimating, on: view === 'estimating', onClick: pick('estimating') },
             { key: 'sent', label: CAT.sent.label, count: n('sent'), icon: CAT.sent.icon, color: EST_COLOR.sent, on: view === 'sent', onClick: pick('sent') },
@@ -299,7 +301,7 @@ function QLineRow({ l, me, onOpen }: { l: QLine; me: PersonKey; onOpen: () => vo
      tap to move it */
   const status = l.stand ? (
     <span className="inline-flex min-w-0" data-stand-cell onClick={(ev) => ev.stopPropagation()}>
-      <StandPick cid={l.stand.cid} job={l.name} newest={l.stand.newest} qb={l.stand.qb} own={l.stand.own}>
+      <StandPick ids={(l.bid?.docs || []).filter((d) => qbCat(d) === 'sent').map((d) => d.id)} cid={l.stand.cid} job={l.name} newest={l.stand.newest} qb={l.stand.qb} own={l.stand.own}>
         <button type="button" className="-mx-1.5 inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors hover:bg-wash-2" aria-label={`${l.status} · move it`} data-stand-open={l.key}>{word}<ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>
       </StandPick>
     </span>

@@ -52,6 +52,10 @@ export async function qbEstimatesKept(): Promise<QbEst[] | null> {
     return v
   } catch { return null }
 }
+/** an estimate's status, as QuickBooks just took it: on the list at once */
+export function qbEstimateMarked(id: string, status: string) {
+  if (cache) cache = { ...cache, list: cache.list.map((e) => (e.id === id ? { ...e, status } : e)) }
+}
 /** (Dec 25) an estimate just went into QuickBooks: the list is read again (Estimates shows QuickBooks' copy) */
 export const QB_EST_CHANGED = 'tileos:qb-estimates'
 export function qbEstimatesChanged() {
