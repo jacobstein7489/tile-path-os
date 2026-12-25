@@ -112,15 +112,17 @@ export function crewMailCompose(d: CrewMailData, rows: CrewLine[], day: string, 
   const count = `${on.length} ${on.length === 1 ? 'job' : 'jobs'}, ${people} ${people === 1 ? 'person' : 'people'}`
   const subject = o.morning ? `Crews today, ${dayWords} · ${count}` : `Crews for ${dayWords} · ${count}`
   const crewName = (r: CrewLine) => d.nameOf(r.crew) || 'No installer yet'
-  const jobName = (r: CrewLine) => d.jobs[r.jobId]?.name || 'A project'
-  const addrOf = (r: CrewLine) => { const j = d.jobs[r.jobId]; return j?.address && j.address !== j.name ? j.address : '' }
+  /* (Dec 25, Jacob: "it shows up the name and the actual address… which makes it look horrible") each job once, by its
+     site: its address (no address: its name) — as every email names a job */
+  const siteOfJ = (j?: JobLite) => ((j?.address || '').trim() || j?.name || 'A project')
+  const jobName = (r: CrewLine) => siteOfJ(d.jobs[r.jobId])
   /* by crew: each crew's projects together (A to Z), the crew's circle on each — who's where at a glance */
   const crews = Array.from(new Set(on.map(crewName))).sort((a, b) => a.localeCompare(b))
   const groups = crews.map((c) => { const list = on.filter((r) => crewName(r) === c).sort((a, b) => jobName(a).localeCompare(jobName(b))); return { c, list, n: list.reduce((k, r) => k + r.workers, 0) } })
   /* everyone in the loop: the touch-ups still open, and the jobs on hold: what has to happen on each, and why it waits */
   const jobs = Object.entries(d.jobs).filter((x): x is [string, JobLite] => !!x[1])
-  const tu = jobs.filter(([, j]) => j.stage === 'punch' && !j.hold).map(([id, j]) => ({ j, open: d.punch.filter((p) => p.jobId === id && p.status !== 'verified') })).filter((x) => x.open.length).sort((a, b) => (a.j.name || '').localeCompare(b.j.name || ''))
-  const held = jobs.map(([, j]) => j).filter((j) => j.hold && !['complete', 'closeout'].includes(j.stage || '')).sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+  const tu = jobs.filter(([, j]) => j.stage === 'punch' && !j.hold).map(([id, j]) => ({ j, open: d.punch.filter((p) => p.jobId === id && p.status !== 'verified') })).filter((x) => x.open.length).sort((a, b) => siteOfJ(a.j).localeCompare(siteOfJ(b.j)))
+  const held = jobs.map(([, j]) => j).filter((j) => j.hold && !['complete', 'closeout'].includes(j.stage || '')).sort((a, b) => siteOfJ(a).localeCompare(siteOfJ(b)))
   const whyHeld = (j: JobLite) => { const h = j.hold && typeof j.hold === 'object' ? j.hold : undefined; return [h?.shortage ? 'Waiting for the tile' : h?.reason || 'On hold', h?.since ? `since ${h.since}` : '', h?.until ? `until ${h.until}` : ''].filter(Boolean).join(' · ') }
   const sum = [`${on.length} ${on.length === 1 ? 'job' : 'jobs'}`, `${people} ${people === 1 ? 'person' : 'people'}`, tu.length ? `${tu.length} with touch-ups` : '', held.length ? `${held.length} on hold` : '', `from ${d.by}`].filter(Boolean).join(' · ')
   const title = o.morning ? `Where the crews are today, ${dayWords}` : `Where the crews are ${dayWords}`
@@ -142,14 +144,14 @@ export function crewMailCompose(d: CrewMailData, rows: CrewLine[], day: string, 
 <td align="right" valign="top" style="padding:11px 18px 11px 0;${o2.first ? '' : `border-top:1px solid ${C.line2};`}font:14px/21px ${FONT};color:${o2.rightColor || C.ink2};white-space:nowrap">${esc(o2.right || '')}</td>
 </tr>`
   const ppl = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
-  const onSite = on.length ? band(o.morning ? 'On site today' : 'On site', on.length, ppl(people)) + groups.flatMap((g) => g.list).map((r, i) => line({ who: r.crew, title: jobName(r), under: [[d.shortOf(r.crew) || crewName(r), addrOf(r)].filter(Boolean).join(' · '), r.note], right: ppl(r.workers), first: i === 0 })).join('\n') : ''
+  const onSite = on.length ? band(o.morning ? 'On site today' : 'On site', on.length, ppl(people)) + groups.flatMap((g) => g.list).map((r, i) => line({ who: r.crew, title: jobName(r), under: [d.shortOf(r.crew) || crewName(r), r.note], right: ppl(r.workers), first: i === 0 })).join('\n') : ''
   /* on a project that's going (or about to) with nobody there that day: which, whose, and why */
   const nobody = off.length ? band(`Nobody there ${dayWords}`, off.length) + off.map((r, i) => line({ who: r.crew, title: jobName(r), under: [[d.shortOf(r.crew) || crewName(r), r.note].filter(Boolean).join(' · ')], right: 'Nobody', rightColor: C.muted, first: i === 0 })).join('\n') : ''
   const tuHtml = tu.length ? band('Touch-ups still open', tu.length) + tu.map(({ j, open }, i) => {
     const owner = open.find((p) => p.owner)?.owner
-    return line({ who: owner, title: j.name || 'A project', under: open.map((p) => `• ${p.text}${p.status === 'verify' ? ' (fixed, to check)' : ''}${p.owner ? ` · ${d.shortOf(p.owner) || ''}` : ''}`), right: `${open.length} to fix`, first: i === 0 })
+    return line({ who: owner, title: siteOfJ(j), under: open.map((p) => `• ${p.text}${p.status === 'verify' ? ' (fixed, to check)' : ''}${p.owner ? ` · ${d.shortOf(p.owner) || ''}` : ''}`), right: `${open.length} to fix`, first: i === 0 })
   }).join('\n') : ''
-  const heldHtml = held.length ? band('On hold', held.length) + held.map((j, i) => line({ title: j.name || 'A project', under: [whyHeld(j)], right: 'On hold', rightColor: C.warn, first: i === 0 })).join('\n') : ''
+  const heldHtml = held.length ? band('On hold', held.length) + held.map((j, i) => line({ title: siteOfJ(j), under: [whyHeld(j)], right: 'On hold', rightColor: C.warn, first: i === 0 })).join('\n') : ''
   const sheet = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse">
 ${onSite}
 ${nobody}
@@ -171,11 +173,11 @@ ${sheet}
 </div>`
   const text = [
     title, sum, ...(again ? [again] : []), '',
-    ...groups.flatMap((g) => [`${g.c} · ${g.n}`, ...g.list.map((r) => `   ${jobName(r)}${addrOf(r) ? ` (${addrOf(r)})` : ''} · ${r.workers}${r.note ? ` · ${r.note}` : ''}`)]),
+    ...groups.flatMap((g) => [`${g.c} · ${g.n}`, ...g.list.map((r) => `   ${jobName(r)} · ${r.workers}${r.note ? ` · ${r.note}` : ''}`)]),
     '', `Total: ${people}`,
     ...(off.length ? ['', `Nobody there ${dayWords}`, ...off.map((r) => `   ${jobName(r)} · ${[crewName(r), r.note].filter(Boolean).join(' · ')}`)] : []),
-    ...(tu.length ? ['', 'Touch-ups still open', ...tu.flatMap(({ j, open }) => [`${j.name}`, ...open.map((p) => `   • ${p.text}`)])] : []),
-    ...(held.length ? ['', 'On hold', ...held.map((j) => `   ${j.name} · ${whyHeld(j)}`)] : []),
+    ...(tu.length ? ['', 'Touch-ups still open', ...tu.flatMap(({ j, open }) => [siteOfJ(j), ...open.map((p) => `   • ${p.text}`)])] : []),
+    ...(held.length ? ['', 'On hold', ...held.map((j) => `   ${siteOfJ(j)} · ${whyHeld(j)}`)] : []),
   ].join('\n')
   return { subject, html, text }
 }

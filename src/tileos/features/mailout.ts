@@ -66,6 +66,9 @@ const frame = (inner: string) => `<div style="font:15px/1.55 -apple-system,Segoe
 ${inner}
 <p style="margin:22px 0 0;padding-top:12px;border-top:1px solid #ece7df;font-size:12px;color:#8a857b">Cobblestone Tile Installation</p>
 </div>`
+/** (Dec 25, Jacob: "it shows up the name and the actual address… which makes it look horrible") a job in an email is
+ *  its street address, said once — never our name for it beside it (a vendor needs where to go). No address: its name */
+export const siteOf = (j?: { name: string; address?: string } | null) => (j ? (j.address || '').trim() || j.name : '')
 const table = (head: string[], rows: string[][], total?: [string, string]) => `<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:14px 0;font-size:14px">
 <tr>${head.map((h, i) => `<th style="text-align:${i ? 'right' : 'left'};padding:8px 6px;border-bottom:1px solid #d9d3c9;color:#5b5f68;font-weight:600">${esc(h)}</th>`).join('')}</tr>
 ${rows.map((r) => `<tr>${r.map((c, i) => `<td style="text-align:${i ? 'right' : 'left'};padding:8px 6px;border-bottom:1px solid #ece8e1">${esc(c)}</td>`).join('')}</tr>`).join('\n')}
@@ -131,7 +134,7 @@ export function poWords(s: Store, p: PO, o: { changed?: boolean; many?: boolean 
     : tile && !priced ? `Please deliver the tile below${p.storeRef ? ` from order ${p.storeRef}` : ''}. Our reference is ${p.id}.`
       : `Here is our ${tile ? 'tile ' : ''}purchase order ${p.id}${p.storeRef ? ` (your order ${p.storeRef})` : ''}.`
   const message = `${o.many ? 'Hi,' : `Hi ${p.supplier} team,`}\n\n${intro}\nPlease reply to confirm it and the delivery date, with ${p.id} in the subject.\n\nThank you,\n${who.name}\nCobblestone Tile`
-  const subject = `${p.id}${o.changed ? ' (changed)' : ''}${p.more ? ' · more tile' : tile ? ' · tile' : ''}${p.storeRef ? ` · your order ${p.storeRef}` : ''} · ${j?.name || ''}${needed ? ` · needed ${needed}` : ''}`
+  const subject = `${p.id}${o.changed ? ' (changed)' : ''}${p.more ? ' · more tile' : tile ? ' · tile' : ''}${p.storeRef ? ` · your order ${p.storeRef}` : ''} · ${siteOf(j)}${needed ? ` · needed ${needed}` : ''}`
   return { subject, message }
 }
 /** the whole email for a PO — the words (yours, or the usual ones), where it goes, and each line, a tile with its photo */
@@ -161,7 +164,7 @@ ${priced ? `<tr><td colspan="${cols - 1}" style="text-align:right;padding:10px 6
   /* (Dec 9, 22:55) why we're ordering, in the email too — so the store knows what to expect (not a first order: that
      says nothing) */
   const why = whyForStore(p.why)
-  const details = `<p style="margin:0"><b>PO:</b> ${esc(p.id)}<br><b>Project:</b> ${esc(j?.name || '')}<br><b>Deliver to:</b> ${esc(j?.address || (j?.pin ? j.pin.url : ''))}${needed ? `<br><b>Needed on site:</b> ${esc(needed)}` : ''}${why ? `<br><b>Why:</b> ${esc(why)}` : ''}${site ? `<br><b>Site contact:</b> ${esc(site.name)}${sitePhone ? ` · ${esc(sitePhone)}` : ''}` : ''}${p.storeRef ? `<br><b>Your order:</b> ${esc(p.storeRef)}` : ''}</p>`
+  const details = `<p style="margin:0"><b>PO:</b> ${esc(p.id)}<br><b>Job site:</b> ${esc(j?.address || (j?.pin ? j.pin.url : j?.name || ''))}${needed ? `<br><b>Needed on site:</b> ${esc(needed)}` : ''}${why ? `<br><b>Why:</b> ${esc(why)}` : ''}${site ? `<br><b>Site contact:</b> ${esc(site.name)}${sitePhone ? ` · ${esc(sitePhone)}` : ''}` : ''}${p.storeRef ? `<br><b>Your order:</b> ${esc(p.storeRef)}` : ''}</p>`
   const message = (o.message ?? words.message).trim()
   /* the words first (with the greeting and the sign-off), then the order itself */
   const parts = message.split(/\n\s*\n/)
@@ -185,8 +188,8 @@ export function batchMail(s: Store, ps: PO[]) {
     const j = s.jobs[p.jobId]
     const rows = p.lines.map((l) => `<tr><td style="${cell}">${esc(l.item)}</td><td style="${cell};text-align:right;white-space:nowrap">${esc(l.qty)}</td><td style="${cell};text-align:right">${l.price != null ? esc(money(l.price)) : ''}</td><td style="${cell};text-align:right">${l.price != null && l.n != null ? esc(money(l.price * l.n)) : ''}</td></tr>`).join('\n')
     return `<div style="margin:22px 0 0;padding-top:14px;border-top:2px solid #e4dfd6">
-<p style="margin:0;font-size:16px;font-weight:700">${esc(j?.address || j?.name || '')}</p>
-<p style="margin:2px 0 0;color:#5b5f68">${esc(p.id)} · ${esc(j?.name || '')}${needed ? ` · needed on site ${esc(needed)}` : ''}</p>
+<p style="margin:0;font-size:16px;font-weight:700">${esc(siteOf(j))}</p>
+<p style="margin:2px 0 0;color:#5b5f68">${esc(p.id)}${needed ? ` · needed on site ${esc(needed)}` : ''}</p>
 <table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:10px 0 0;font-size:14px"><tr>${head('Item')}${head('Qty', true)}${head('Price', true)}${head('Amount', true)}</tr>
 ${rows}
 <tr><td colspan="3" style="text-align:right;padding:8px 6px;font-weight:700">${esc(p.id)} total</td><td style="text-align:right;padding:8px 6px;font-weight:700">${esc(money(p.amount))}</td></tr></table></div>`
@@ -271,7 +274,7 @@ export function cancelWords(s: Store, p: PO): { subject: string; message: string
   const who = sender(s)
   return {
     subject: poThreadSubject(s, p),
-    message: `Hi ${p.supplier} team,\n\nPlease cancel our order ${p.id}${p.storeRef ? ` (your order ${p.storeRef})` : ''} for ${j?.name || 'the project'}.\nPlease reply to confirm it’s cancelled.\n\nThank you,\n${who.name}\nCobblestone Tile`,
+    message: `Hi ${p.supplier} team,\n\nPlease cancel our order ${p.id}${p.storeRef ? ` (your order ${p.storeRef})` : ''} for ${siteOf(j) || 'the job'}.\nPlease reply to confirm it’s cancelled.\n\nThank you,\n${who.name}\nCobblestone Tile`,
   }
 }
 /** following up on a PO they haven't confirmed: the words (typed over before it goes) */
@@ -348,10 +351,10 @@ export async function emailIPO(ipoId: string, o: { quietOk?: boolean } = {}): Pr
   const first = PEOPLE[p.crew]?.short || name.split(' ')[0]
   const html = frame(`<p>Hi ${esc(first)},</p>
 <p>${p.rev ? `Here is <b>revision ${p.rev}</b> of your PO <b>${esc(p.id)}</b>. It replaces the one before.` : `Here is your PO <b>${esc(p.id)}</b>.`} Please reply to accept it, or tell us what doesn’t work.</p>
-<p style="margin:0"><b>Project:</b> ${esc(j?.name || '')}<br><b>Address:</b> ${esc(j?.address || '')}</p>
+<p style="margin:0"><b>Job site:</b> ${esc(siteOf(j))}</p>
 ${table(['Work', 'Qty', 'Amount'], [...rows, ...cos], ['Total', money(total)])}
 <p>Thank you,<br>${esc(who.name)}<br>Cobblestone Tile</p>`)
-  const r = await go({ to, subject: `${p.id}${p.rev ? ` revision ${p.rev}` : ''} · ${j?.name || ''} · your PO from Cobblestone Tile`, html }, s)
+  const r = await go({ to, subject: `${p.id}${p.rev ? ` revision ${p.rev}` : ''} · ${siteOf(j)} · your PO from Cobblestone Tile`, html }, s)
   if (!r.ok) {
     note(`The email didn’t go out · ${r.why}`)
     showPop({ title: `Saved. The email to ${first} didn’t go out`, sub: `${r.why}. Try “Email it” on his PO again.`, tone: 'warn' })
@@ -377,7 +380,7 @@ export type QtyLine = { room: string; surface: string; tile?: string; sf: number
 export function qtyCsv(job: { name: string; address?: string }, lines: QtyLine[]): string {
   const cell = (v: unknown) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
   const rows = [['Room', 'Wall or floor', 'Tile', 'SF', 'SF with the extra for cuts'], ...lines.map((l) => [l.room, l.surface, l.tile || '', l.sf, l.withExtra]), ['Total', '', '', lines.reduce((n, l) => n + l.sf, 0), lines.reduce((n, l) => n + l.withExtra, 0)]]
-  return '\ufeff' + [[`${job.name}${job.address ? ` · ${job.address}` : ''}`], [], ...rows].map((r) => r.map(cell).join(',')).join('\r\n')
+  return '\ufeff' + [[siteOf(job)], [], ...rows].map((r) => r.map(cell).join(',')).join('\r\n')
 }
 export async function emailQuantities(jobId: string, o: { to: string; message: string; lines: QtyLine[] }): Promise<{ ok: true; from: string } | { ok: false; why: string }> {
   const s = useStore.getState()
@@ -395,8 +398,8 @@ export async function emailQuantities(jobId: string, o: { to: string; message: s
   const bytes = new TextEncoder().encode(csv)
   let bin = ''
   bytes.forEach((b) => { bin += String.fromCharCode(b) })
-  const file = `${j.name.replace(/[^\w .-]+/g, '').trim() || 'Project'} tile quantities.csv`
-  return go({ to, subject: `${j.name} · our tile quantities`, html, text: o.message, attachments: [{ filename: file, content: btoa(bin), content_type: 'text/csv' }] }, s)
+  const file = `${siteOf(j).replace(/[^\w .-]+/g, '').trim() || 'Job'} tile quantities.csv`
+  return go({ to, subject: `${siteOf(j)} · our tile quantities`, html, text: o.message, attachments: [{ filename: file, content: btoa(bin), content_type: 'text/csv' }] }, s)
 }
 
 /* ---------------- the crew list: where every crew works that day — to the office, when the site manager sends it ---------------- */
@@ -455,7 +458,9 @@ export function visitSnap(s: Store, jobId: string): VisitSnap | null {
   const rooms = (s.rooms[jobId] || []).filter((r) => r.surfaces.length).map((r) => ({ name: r.name, stage: word(roomStage(r)) }))
   const waiting = s.tasks.filter((t) => t.jobId === jobId && t.state !== 'done' && t.tone === 'bad' && /^Waiting for /i.test(t.title))
     .map((t) => `${t.where ? `${t.where} · ` : ''}${t.title.replace(/^Waiting for /i, '')}`)
-  return { job: job.name, ...(job.address && job.address !== job.name ? { address: job.address } : {}), dayLabel: md(TODAY), dayWords: dayLongFull(TODAY), rooms, waiting, by: PEOPLE[meOf(s.role)]?.name }
+  /* (Dec 25, Jacob: "it shows the name and the actual address… which makes it look horrible") the job site once: its
+     address (no address: its name) — never the name with the address again under it */
+  return { job: siteOf(job), dayLabel: md(TODAY), dayWords: dayLongFull(TODAY), rooms, waiting, by: PEOPLE[meOf(s.role)]?.name }
 }
 /** send it: the link to the visit's page (its videos, where every room is), and the same in the email itself */
 export async function mailVisit(jobId: string, to: string[], o: { /** no pop-up: a few sent together say it once */ quiet?: boolean } = {}): Promise<{ ok: true; n: number } | { ok: false; why: string }> {
@@ -471,14 +476,14 @@ export async function mailVisit(jobId: string, to: string[], o: { /** no pop-up:
   const videos = s.files.filter((f) => f.jobId === jobId && f.from === 'Site visit' && isoFromLabel(f.at) === TODAY && isVideoFile(f)).length || (job.visit?.day === TODAY && job.visit.video ? 1 : 0)
   const btn = videos ? (videos === 1 ? 'Watch the video' : `Watch the ${videos} videos`) : 'See the visit'
   const who = sender(s)
-  const html = frame(`<p style="margin:0 0 2px;font-size:20px;font-weight:700;letter-spacing:-.01em">Site visit · ${esc(job.name)}</p>
-<p style="margin:0 0 18px;color:#6f6a60">${esc(snap.dayWords)}${snap.address ? ` · ${esc(snap.address)}` : ''}</p>
+  const html = frame(`<p style="margin:0 0 2px;font-size:20px;font-weight:700;letter-spacing:-.01em">Site visit · ${esc(siteOf(job))}</p>
+<p style="margin:0 0 18px;color:#6f6a60">${esc(snap.dayWords)}</p>
 <p style="margin:0 0 20px"><a href="${esc(link.url)}" style="display:inline-block;background:#2650cf;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">${esc(btn)}</a></p>
 ${snap.rooms.length ? `<p style="margin:0;font-weight:600">Where every room is</p>${table(['Room', ''], snap.rooms.map((r) => [r.name, r.stage]))}` : ''}
 ${snap.waiting.length ? `<p style="margin:6px 0 4px;font-weight:600">Waiting for</p><ul style="margin:0 0 6px;padding-left:20px">${snap.waiting.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
 <p style="margin:18px 0 0">${esc(who.name)}${who.phone ? `<br><span style="color:#6f6a60">${esc(who.phone)}</span>` : ''}</p>`)
   const text = [`Site visit · ${job.name}`, snap.dayWords, '', `${btn}: ${link.url}`, '', ...(snap.rooms.length ? ['Where every room is:', ...snap.rooms.map((r) => `${r.name}: ${r.stage}`), ''] : []), ...(snap.waiting.length ? ['Waiting for:', ...snap.waiting.map((w) => `- ${w}`), ''] : []), who.name].join('\n')
-  const r = await go({ to: list, subject: `Site visit · ${job.name} · ${md(TODAY)}`, html, text }, s)
+  const r = await go({ to: list, subject: `Site visit · ${siteOf(job)} · ${md(TODAY)}`, html, text }, s)
   if (!r.ok) return r
   const n = list.length
   useStore.getState().commit((st) => {

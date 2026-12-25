@@ -6,7 +6,7 @@
  * Rows have a visual anchor (icon tile, progress ring, date leaf or initials), a bold title,
  * one line of details, and a few aligned facts on the right. */
 import * as React from 'react'
-import { ChevronDown, ChevronRight, Check, X, CircleCheck, CircleDashed, CircleAlert, CircleDot, Minus, Lock } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Check, X, CircleCheck, CircleDashed, CircleAlert, CircleDot, Minus, Lock } from 'lucide-react'
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { cn } from '@/tileos/lib/utils'
 import { setDockHost } from '@/tileos/lib/dock'
@@ -32,9 +32,11 @@ const PHONE_BAR = 'max-md:min-h-0 max-md:items-start max-md:border-b-0 max-md:bg
  *  (a 1920 screen: about 180px each side). The top bar's search and your name line up with it */
 /** (Dec 8) a list page is at most this wide — a big monitor gets even margins on both sides, so the columns aren't
  *  stretched edge to edge with big gaps between them (Today, in two, uses the whole width) */
-export const PAGE_MAX = 'max-w-[82rem]'
-/** (Dec 24) a page shown inside Reports: the name on top is Reports, and the reports' tabs go under it */
-export const ReportsTabs = React.createContext<React.ReactNode>(null)
+/** (Dec 25, Jacob: "Projects, Today, it's different size") every page the same width, starting in the same spot —
+ *  Today, the lists, a project — the whole width up to a wide screen, then the same width in the middle */
+export const PAGE_MAX = 'max-w-[96rem]'
+/** (Dec 25) a page inside another — a report inside Reports: ‹ and where it goes back to, over its name */
+export const PageBack = React.createContext<{ label: string; onClick: () => void } | null>(null)
 export const TOPBAR_MAX = 'max-w-none'
 
 /** (Dec 7) a page in two, on a computer: its list on the left (its boxes on top of it, its toolbar, the list scrolling
@@ -109,10 +111,10 @@ export function SplitPage({ title, sub, headEnd, top, toolbar, children, dock, e
     return () => setDockHost(null)
   }, [dock])
   return (
-    <div className={cn('flex w-full flex-col pb-3 pt-6', PAGE_PX)} style={{ height: 'calc(100dvh - var(--app-top, 0px) - var(--sheet-top, 0px))' }} data-page-frame data-split={dock}>
+    <div className={cn('mx-auto flex w-full flex-col pb-3 pt-6', PAGE_MAX, PAGE_PX)} style={{ height: 'calc(100dvh - var(--app-top, 0px) - var(--sheet-top, 0px))' }} data-page-frame data-split={dock}>
       {/* (Dec 23, Jacob: "the sidebar pops up on top of the top bar, like Today, Later") the page's name and its boxes
           across the whole width, as on Projects; under them the list and what's open beside it, their tops in one line */}
-      <div className={cn('flex shrink-0 flex-col gap-3', !two && 'max-w-[78rem]')} data-split-head>
+      <div className="flex shrink-0 flex-col gap-3" data-split-head>
         <header className="flex items-start gap-6 pb-1">
           <div className="min-w-0 flex-1">
             <h1 className="font-display text-[2rem] font-bold leading-10 tracking-[-0.025em] text-ink" data-page-title>{title}</h1>
@@ -193,9 +195,9 @@ export function Page({
   const topRef = React.useRef<HTMLDivElement>(null)
   const [head, setHead] = React.useState(0)
   const [bar, setBar] = React.useState(0)
-  /* (Dec 24) inside Reports: one name for all of them, and their tabs under it */
-  const reportTabs = React.useContext(ReportsTabs)
-  const inReports = reportTabs !== null
+  /* (Dec 25) a report inside Reports: ‹ Reports over its own name (a phone too: its name, under the bar's "Reports") */
+  const back = React.useContext(PageBack)
+  const pt = phoneTitle || !!back
   /* (Dec 7) a phone: the bubbles on top scroll away with the list (like any iPhone app) — only the bar on top stays,
      and a list's group names pin right under it, so the screen is the list. (Dec 9) Unless the page pins its top
      (Today): then it stays, and what pins in the list pins under it */
@@ -242,16 +244,16 @@ export function Page({
         <div ref={headRef} className="bg-canvas max-md:contents lg:sticky lg:top-[var(--app-top,0px)] lg:z-[16]" data-page-head>
           {/* on a phone the bar on top already says which page this is — so no title here, only the line under it
               (when there is one: Today's "1 overdue" opens what's late) and the page's button */}
-          <header className={cn('flex min-h-[3.75rem] items-start justify-between gap-6 pb-4 pt-6 max-lg:min-h-0 max-lg:pt-4 max-md:flex-col max-md:items-start max-md:gap-2.5 max-sm:pb-3 max-sm:pt-3', !actions && !sub && !phoneTitle && 'max-sm:hidden', PAGE_PX)}>
-            <div className={cn('min-w-0', !sub && !phoneTitle && 'max-sm:hidden')}>
-              <h1 className={cn('font-display text-[2rem] font-bold leading-10 tracking-[-0.025em] text-ink', phoneTitle ? 'max-sm:text-[1.5rem] max-sm:leading-8' : 'max-sm:hidden')} data-page-title>{inReports ? 'Reports' : title}</h1>
+          <header className={cn('flex min-h-[3.75rem] items-start justify-between gap-6 pb-4 pt-6 max-lg:min-h-0 max-lg:pt-4 max-md:flex-col max-md:items-start max-md:gap-2.5 max-sm:pb-3 max-sm:pt-3', !actions && !sub && !pt && 'max-sm:hidden', PAGE_PX)}>
+            <div className={cn('min-w-0', !sub && !pt && 'max-sm:hidden')}>
+              {back && <button type="button" onClick={back.onClick} className="-ml-1 mb-0.5 inline-flex h-7 items-center gap-0.5 rounded-md pl-0.5 pr-1.5 text-[0.875rem] font-medium text-brand-600 transition-colors hover:text-brand-700" data-page-back><ChevronLeft className="h-4 w-4" strokeWidth={2.25} />{back.label}</button>}
+              <h1 className={cn('font-display text-[2rem] font-bold leading-10 tracking-[-0.025em] text-ink', pt ? 'max-sm:text-[1.5rem] max-sm:leading-8' : 'max-sm:hidden')} data-page-title>{title}</h1>
               {sub && <div className="mt-1 max-w-[51.25rem] text-[0.84375rem] leading-snug text-muted max-sm:mt-0">{sub}</div>}
             </div>
             {/* (Dec 25) its buttons the same size and shape as every bar's (BAR_MAIN): pills 36px tall, ··· a circle; a phone:
                 44px, the main one the whole width beside its ··· */}
             {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 max-md:w-full [&>button]:rounded-full md:[&>button]:h-9 max-md:[&>button]:h-11 max-md:[&>button[data-variant=primary]]:flex-1" data-page-actions>{actions}</div>}
           </header>
-          {inReports && reportTabs && <div className={cn('-mt-1 pb-3', PAGE_PX)} data-reports-tabs>{reportTabs}</div>}
           {top && <div ref={topRef} className={cn('pb-3.5 max-md:pb-2.5 max-md:pt-2', pinTop && 'max-md:sticky max-md:top-[var(--app-top,0px)] max-md:z-[14] max-md:bg-canvas/90 max-md:pb-2.5 max-md:pt-2.5 max-md:shadow-[0_1px_0_var(--color-line)] max-md:backdrop-blur-xl max-md:backdrop-saturate-150', PAGE_PX)} data-page-top {...(pinTop ? { 'data-page-top-pinned': '' } : {})}>{top}</div>}
         </div>
         <div className={cn('flex flex-col gap-3.5', PAGE_PX)}>
@@ -745,8 +747,9 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
       data-phone-cols={g.cols}
     >
       {items.map((b, i) => {
-        /* (Dec 25) the picked one the same soft blue on every page — a status's own color stays with its lines */
-        const c = b.on ? BC.blue : QUIET
+        /* (Dec 25, Jacob: "you have like a little color, like on the icon. I happen to be liking it. I think it gives a
+           little more clarity") each box keeps its own little color: its icon always, the picked one's tint too */
+        const c = BC[b.color] || QUIET
         const tall = i === 0 && g.tall
         /* every bubble always shows, even at 0 — they're the shape of the page, and the same every day */
         return (
@@ -784,7 +787,7 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
             >
               {/* its icon small in the corner — the same on every page, however many there are. (Dec 24, Jacob: "too many
                   colors") a quiet gray mark, no colored square; the picked one's in its color */}
-              <span className="flex shrink-0 items-center justify-center max-sm:hidden sm:absolute sm:right-2.5 sm:top-2.5 sm:h-4 sm:w-4 sm:[&_svg]:h-[0.875rem] sm:[&_svg]:w-[0.875rem]" style={b.on ? (soft ? { color: c.solid } : { color: '#fff' }) : { color: '#b5afa4' }} data-bubble-icon>
+              <span className="flex shrink-0 items-center justify-center max-sm:hidden sm:absolute sm:right-2.5 sm:top-2.5 sm:h-4 sm:w-4 sm:[&_svg]:h-[0.875rem] sm:[&_svg]:w-[0.875rem]" style={b.on ? (soft ? { color: c.solid } : { color: '#fff' }) : { color: c === QUIET ? '#b5afa4' : c.solid, opacity: 0.85 }} data-bubble-icon>
                 {b.icon}
               </span>
               {/* a phone: a small dot of its color in the corner — a little color, and the name keeps its whole width */}

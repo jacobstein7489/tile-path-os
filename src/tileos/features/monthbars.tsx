@@ -86,7 +86,14 @@ export function MonthBars({ points, aName, bName, cName, label }: { points: BarP
             </div>
             <div className="mt-1.5 grid" style={{ gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))` }} aria-hidden>
               {/* a phone: the month's first letter (J F M A…), so they never touch */}
-              {points.map((p) => <span key={p.key} className="text-center text-[0.6875rem] text-muted"><span className="sm:hidden">{p.label[0]}</span><span className="max-sm:hidden">{p.label}</span></span>)}
+              {/* (Dec 25) more than a year of months (the report's dates): every second or third one's name, and each
+                  January with its year, so they never touch */}
+              {points.map((p, i) => {
+                const every = points.length > 24 ? 3 : points.length > 13 ? 2 : 1
+                const show = every === 1 || (points.length - 1 - i) % every === 0
+                const jan = points.length > 13 && p.label === 'Jan'
+                return <span key={p.key} className="whitespace-nowrap text-center text-[0.6875rem] text-muted">{show || jan ? (jan ? <span>{`’${String(p.year).slice(2)}`}</span> : <><span className="sm:hidden">{p.label[0]}</span><span className="max-sm:hidden">{p.label}</span></>) : null}</span>
+              })}
             </div>
           </div>
         </div>

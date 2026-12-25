@@ -3,10 +3,11 @@
  * out waiting for a yes, the biggest first. One job's estimates are one (its revisions); won = approved in QuickBooks,
  * or the job was invoiced after it; turned down = rejected there (or lost in Tile OS). */
 import * as React from 'react'
+import { CircleCheckBig, Hourglass, Percent, Receipt } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { SegmentTabs } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
-import { Page } from '@/tileos/components/ui/page'
+import { Page, Bubbles } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { REAL } from '@/tileos/lib/save'
 import { TODAY, daysBetween } from '@/tileos/lib/today'
@@ -14,6 +15,7 @@ import { useSales, loadSales, bidsOf, pipeReport, type Bid } from './reportsales
 import { money } from './reportsdata'
 import { MonthBars } from './monthbars'
 import { useSalesRead, dayWord, clock, WHY } from './profit'
+import { useRange, RangePick, MONEY_RANGES, type Range } from './reportrange'
 
 /** the win rate on the button: from what was read last on this device (nothing read: none) */
 export function useWinRate(): number | null {
@@ -23,9 +25,34 @@ export function useWinRate(): number | null {
   return React.useMemo(() => (sales ? pipeReport(bidsOf(s, sales)).rate : null), [sales, s.estimates, s.jobs]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** (Dec 24) the win rate in Reports: the same as its window, on the page */
+/** (Dec 24) the win rate in Reports: the same as its window, on the page. (Dec 25) Its dates on top, and the boxes every
+ *  page has: quoted, won, the rate, waiting for a yes */
 export function WinRatePage() {
-  return <Page title="Win rate" sub="The last 12 months, from QuickBooks" bare><WinRateBody /></Page>
+  const s = useStore()
+  const { sales } = useSales()
+  const [range, setRange] = useRange('winrate', 'last12', MONEY_RANGES)
+  const r = React.useMemo(() => pipeReport(bidsOf(s, sales), TODAY, range), [s.estimates, s.jobs, sales, range.from, range.to]) // eslint-disable-line react-hooks/exhaustive-deps
+  const waitingSum = r.waiting.reduce((n, b) => n + b.amount, 0)
+  return (
+    <Page
+      title="Win rate"
+      sub={sales ? `From QuickBooks · read ${clock(sales.at)}` : 'From QuickBooks'}
+      actions={<RangePick value={range} onChange={setRange} keys={MONEY_RANGES} />}
+      top={
+        <Bubbles
+          items={[
+            { key: 'quoted', label: 'Quoted', count: sales ? money(r.quoted) : '—', icon: <Receipt />, color: 'blue' },
+            { key: 'won', label: `Won · ${r.wonN} of ${r.n}`, count: sales ? money(r.won) : '—', icon: <CircleCheckBig />, color: 'green' },
+            { key: 'rate', label: 'Win rate', count: sales && r.rate != null ? `${r.rate}%` : '—', icon: <Percent />, color: 'indigo' },
+            { key: 'waiting', label: 'Waiting for a yes', count: money(waitingSum), icon: <Hourglass />, color: 'amber' },
+          ]}
+        />
+      }
+      bare
+    >
+      <WinRateBody range={range} stats={false} />
+    </Page>
+  )
 }
 export function WinRateModal({ level }: { level: number }) {
   const s = useStore()
@@ -36,13 +63,13 @@ export function WinRateModal({ level }: { level: number }) {
     </Modal>
   )
 }
-function WinRateBody() {
+function WinRateBody({ range, stats = true }: { range?: Range; /** its own four boxes (the page has them on top) */ stats?: boolean } = {}) {
   const s = useStore()
   const { sales, reading, why } = useSales()
   const live = !!REAL.qb?.sales
   useSalesRead(live)
   const [tab, setTab] = React.useState<'builders' | 'waiting'>('builders')
-  const r = React.useMemo(() => pipeReport(bidsOf(s, sales)), [s.estimates, s.jobs, sales]) // eslint-disable-line react-hooks/exhaustive-deps
+  const r = React.useMemo(() => pipeReport(bidsOf(s, sales), TODAY, range), [s.estimates, s.jobs, sales, range?.from, range?.to]) // eslint-disable-line react-hooks/exhaustive-deps
   const rows = [...r.rows].filter((x) => x.n > 0).sort((a, b) => b.quoted - a.quoted)
   const waitingSum = r.waiting.reduce((n, b) => n + b.amount, 0)
   const openBid = (b: Bid) => (b.tileos ? s.open({ t: 'estimate', id: b.tileos }) : s.open({ t: 'builderreport', builder: b.builder }))
@@ -55,12 +82,12 @@ function WinRateBody() {
   return (
       <div className="flex flex-col gap-4" data-win-window>
         {!sales && <div className="rounded-xl bg-wash px-4 py-3 text-[0.9375rem] text-ink-2">{reading ? 'Reading QuickBooks…' : WHY[why || 'notconnected'] || 'QuickBooks isn’t read yet.'}</div>}
-        <div className="grid grid-cols-4 gap-2.5 max-md:grid-cols-2">
+        {stats && <div className="grid grid-cols-4 gap-2.5 max-md:grid-cols-2">
           {stat('Quoted', sales ? money(r.quoted) : '—', 'quoted')}
           {stat(`Won · ${r.wonN} of ${r.n}`, sales ? money(r.won) : '—', 'won')}
           {stat('Win rate', sales && r.rate != null ? `${r.rate}%` : '—', 'rate')}
           {stat('Waiting for a yes', money(waitingSum), 'waiting')}
-        </div>
+        </div>}
         {sales && (
           <div className="overflow-hidden rounded-xl border border-line bg-pure">
             <MonthBars label="Quoted and won, by the month each estimate went out" points={r.months.map((m) => ({ ...m, a: m.quoted, b: m.won, c: m.open }))} aName="Quoted" bName="Won" cName="No answer yet" />
@@ -76,7 +103,7 @@ function WinRateBody() {
                   <span className="shrink-0 text-right"><span className="tnum block text-[0.9375rem] font-semibold text-ink" data-win-rate={Math.round((x.wonN / x.n) * 100)}>{Math.round((x.wonN / x.n) * 100)}%</span><span className="tnum block text-[0.75rem] text-muted">{x.won >= 1 ? `${money(x.won)} won` : 'none won'}</span></span>
                 </button>
               ))}
-              {!rows.length && <div className="px-4 py-5 text-[0.875rem] text-muted">{sales ? 'No estimate in 12 months.' : 'Once QuickBooks is read, each builder shows here.'}</div>}
+              {!rows.length && <div className="px-4 py-5 text-[0.875rem] text-muted">{sales ? (range ? 'No estimate in these dates.' : 'No estimate in 12 months.') : 'Once QuickBooks is read, each builder shows here.'}</div>}
             </>
           ) : (
             <>

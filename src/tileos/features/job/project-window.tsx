@@ -37,7 +37,7 @@ import { type OpenTrack } from './standing'
 import { tracksFor, phaseOf, bookingOf, problemsOf, lineOf, TRACKS, type TrackKey, type LineStep } from '../tracks'
 import { pictureOf } from '../progressbill'
 import { ScopeDoc, scopeRev } from './scopedoc'
-import { md, dayShort, daysBetween, TODAY } from '@/tileos/lib/today'
+import { md, dayShort, daysBetween, TODAY, isoFromLabel } from '@/tileos/lib/today'
 import { typeOf, howFar, whenOf } from '../projectlist'
 import { seesMoney } from './board'
 import { GcLine } from '../gcwait'
@@ -166,6 +166,64 @@ export function addressBeyond(name: string, address?: string): string {
   if (n && norm(a) === n) return ''
   return a
 }
+/** (Dec 25) a project's dates in words: its days ("Nov 30 – Dec 11"), or the day it starts, or the day it ends */
+export function datesOf(s: Store, job: Job): string {
+  const b = bookingOf(s, job)
+  const startIso = b?.start || s.prep[job.id]?.targetISO
+  const endIso = (job.dates?.finish && isoFromLabel(job.dates.finish)) || b?.end
+  const st = startIso ? md(startIso) : job.dates?.start ? job.dates.start.replace(/^[A-Z][a-z]{2},\s*/, '') : ''
+  const en = endIso ? md(endIso) : job.dates?.finish || ''
+  if (st && en) return `${st} – ${en}`
+  if (st) return `Starts ${st}`
+  if (en) return `Ends ${en}`
+  return ''
+}
+/* (Dec 25) a phone: one row each, its name in a column on the left and the value beside it (the iPhone's own way) —
+   so a long address has the width it needs, never two lines in half the screen */
+const FACT_NAME = 'block text-[0.75rem] leading-4 text-muted max-sm:text-[0.8125rem] max-sm:leading-6'
+const FACT_VAL = 'mt-0.5 inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap text-left text-[0.9375rem] leading-6 text-ink max-sm:mt-0'
+const FACT_TAP = 'rounded-md transition-colors hover:text-brand-700'
+/** (Dec 25) the four facts under a project's name, each with its name: Customer · Address · Installer · Dates */
+function ProjectFacts({ job, pricing }: { job: Job; pricing?: boolean }) {
+  const s = useStore()
+  const crew = (installerOf(s, job) || job.crew) as PersonKey | undefined
+  const canPeople = !['client', 'crew'].includes(s.role)
+  const closed = ['closeout', 'complete'].includes(job.stage)
+  const where = job.address || (job.pin ? 'Google Maps pin' : '')
+  const dates = pricing ? '' : datesOf(s, job)
+  return (
+    <dl className="mt-3 flex min-w-0 flex-wrap gap-x-10 gap-y-3 max-sm:grid max-sm:grid-cols-[4.75rem_minmax(0,1fr)] max-sm:items-baseline max-sm:gap-x-3 max-sm:gap-y-1.5 [&>div]:min-w-0 max-sm:[&>div]:contents" data-project-meta data-project-facts>
+      <div className="min-w-0">
+        <dt className={FACT_NAME}>Customer</dt>
+        <dd className="m-0 min-w-0"><button type="button" onClick={() => s.open({ t: 'customer', id: job.clientId })} className={cn(FACT_VAL, FACT_TAP, 'whitespace-normal break-words')} title="The customer" data-project-client>{job.client}</button></dd>
+      </div>
+      {where && (
+        <div className="min-w-0">
+          <dt className={FACT_NAME}>Address</dt>
+          <dd className="m-0 min-w-0"><a href={job.address ? mapsTo(job.address) : directionsTo(job)} target="_blank" rel="noopener noreferrer" className={cn(FACT_VAL, FACT_TAP, 'whitespace-normal break-words')} title="Open in Google Maps" data-project-map>{where}</a></dd>
+        </div>
+      )}
+      {!pricing && (
+        <div className="min-w-0">
+          <dt className={FACT_NAME}>Installer</dt>
+          <dd className="m-0 min-w-0">
+            {crew && PEOPLE[crew]
+              ? <button type="button" onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={cn(FACT_VAL, FACT_TAP)} title="The installer" data-project-installer={crew}><Avatar who={crew} size={20} />{PEOPLE[crew].short}</button>
+              : !closed && canPeople
+                ? <button type="button" onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={cn(FACT_VAL, FACT_TAP, 'text-muted')} title="Pick the installer" data-project-installer="none">Not picked</button>
+                : <span className={cn(FACT_VAL, 'text-muted')} data-project-installer="none">Not picked</span>}
+          </dd>
+        </div>
+      )}
+      {!pricing && (
+        <div className="min-w-0">
+          <dt className={FACT_NAME}>Dates</dt>
+          <dd className="m-0 min-w-0"><span className={cn(FACT_VAL, !dates && 'text-muted')} data-project-dates>{dates || 'No dates yet'}</span></dd>
+        </div>
+      )}
+    </dl>
+  )
+}
 /** (Dec 24) the line under the project's name: each part a tap, on one line of its own (never cut, never two lines) */
 const META = 'inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md text-[0.9375rem] text-ink-2 transition-colors hover:text-brand-700 max-sm:text-[0.875rem]'
 const META_ICON = 'h-4 w-4 shrink-0 text-faint'
@@ -225,13 +283,10 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
       </div>
       {pricing && <div className="mt-1.5 sm:hidden">{statusChip}</div>}
       {hold && <div className="mt-2 font-medium text-bad-600" data-on-hold>{statusChip}</div>}
-      {/* (Dec 24, Jacob: "the top part, too many words") under the name, one line: who it's for and where (a tap: the
-          client; Google Maps). Who installs it, the tile store, the designer, who to call: People — the installer is
-          on the line with where it's up to */}
-      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0.5" data-project-meta>
-        <button type="button" onClick={() => s.open({ t: 'customer', id: job.clientId })} className={META} title="The client" data-project-client><UserRound className={META_ICON} /><FitLine text={job.client} className="min-w-0" /></button>
-        {meta[1] && <a href={job.address ? mapsTo(job.address) : job.pin ? directionsTo(job) : mapsTo(meta[1])} target="_blank" rel="noopener noreferrer" className={META} title="Open in Google Maps" data-project-map><MapPin className={META_ICON} /><FitLine text={meta[1]} className="min-w-0" /></a>}
-      </div>
+      {/* (Dec 25, Jacob: "who the installer is… are you kidding me?") under the name, four facts, each with its name over
+          it — Customer, Address, Installer, Dates — so nothing is a guess. Each one a tap: the customer, Google Maps,
+          the installer, the days */}
+      <ProjectFacts job={job} pricing={pricing} />
       {/* where it is, like a parcel's tracking — six stages, each one a tap: what's in it */}
       {!pricing && <StageLine job={job} onTab={onTab} />}
       {/* what it waits on from the GC — always in sight, until it's done */}

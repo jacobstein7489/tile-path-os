@@ -103,7 +103,9 @@ export function StageLine({ job, onTab }: { job: Job; /** a tab of the project (
   const bits = (x: LineStep) => (x === cur && x.key !== 'ready' ? [...own(x), ...prob] : own(x))
   /* the phone's line: the one going on — and, getting ready, the day it starts (its problems last) */
   const start = own(line.find((x) => x.key === 'install')!)
-  const curBits = !cur ? [] : cur.key === 'ready' ? [...own(cur), ...start] : cur.key === 'crew' ? [...own(cur), ...start, ...prob] : bits(cur)
+  /* (Dec 25) the days are said once, in the facts over it (Dates) — not again here; a day gone by still says so */
+  const noDays = (b: Bit[]) => b.filter((y) => !/^(Ends|Starts) /.test(y.t))
+  const curBits = !cur ? [] : noDays(cur.key === 'ready' ? own(cur) : cur.key === 'crew' ? [...own(cur), ...prob] : bits(cur))
   /* who installs it: their circle and name (a tap: the installer); none yet, while it's still to be done: a tap picks one */
   const crew = (installerOf(s, job) || job.crew) as PersonKey | undefined
   const canPeople = !['client', 'crew'].includes(s.role)
@@ -138,14 +140,12 @@ export function StageLine({ job, onTab }: { job: Job; /** a tab of the project (
         })}
       </ol>
       {/* (Dec 24) the one going on, in words — a tap opens it too; who installs it at the end of the line */}
-      {(cur || crewChip) && (
+      {/* (Dec 25) the installer is in the facts over it (Installer), with its name */}
+      {cur && (
         <div className="flex min-w-0 items-center gap-3">
-          {cur ? (
-            <button type="button" onClick={() => setOpen(cur.key)} className="min-w-0 flex-1 text-left text-[0.875rem] leading-snug text-muted max-sm:text-[0.8125rem]" data-stage-phone data-stage-now>
-              <b className="font-semibold text-ink">{cur.label}</b>{curBits.length ? '\u00a0· ' : ''}<Bits bits={curBits} />
-            </button>
-          ) : <span className="flex-1" />}
-          {crewChip}
+          <button type="button" onClick={() => setOpen(cur.key)} className="min-w-0 flex-1 text-left text-[0.875rem] leading-snug text-muted max-sm:text-[0.8125rem]" data-stage-phone data-stage-now>
+            <b className="font-semibold text-ink">{cur.label}</b>{curBits.length ? '\u00a0· ' : ''}<Bits bits={curBits} />
+          </button>
         </div>
       )}
     </div>

@@ -102,11 +102,11 @@ const HOLD_LEAD = <span className="inline-flex h-6 w-6 shrink-0 items-center jus
 const PARTS: { key: TrackKey; label: string }[] = TRACKS.filter((t) => t.key !== 'estimate').map((t) => ({ key: t.key, label: t.label }))
 /** ready for the crew = every one of them is done */
 const READY_PARTS: TrackKey[] = PARTS.map((p) => p.key)
-type Draft = { clientId: string; where: Where; parts: TrackKey[]; crew: string; site: string; pct: string; start: string; finish: string; hold: boolean; why: string; /** on hold until this day (iso) */ until: string
+export type Draft = { clientId: string; where: Where; parts: TrackKey[]; crew: string; site: string; pct: string; start: string; finish: string; hold: boolean; why: string; /** on hold until this day (iso) */ until: string
   /** (Dec 8) what's been billed and paid on it before Tile OS — the next progress bill only bills what's new */ billed: string; paid: string
   /** (Dec 15) its address — picked from Google's, where it is (spot) */ address: string; spot: Pin | null
   /** (Dec 21) it needs only its address */ light: boolean }
-function draftOf(s: Store, j: Job): Draft {
+export function draftOf(s: Store, j: Job): Draft {
   const done = tracksFor(s, j).filter((t) => t.state === 'done').map((t) => t.key)
   const where: Where = j.stage === 'installation' ? 'installing' : j.stage === 'punch' ? 'touchups' : ['closeout', 'complete'].includes(j.stage) ? 'done' : READY_PARTS.every((k) => done.includes(k)) ? 'ready' : 'new'
   const prep = s.prep[j.id]
@@ -130,7 +130,7 @@ const NEXT_UP: { part: TrackKey; text: string; owner: PersonKey }[] = [
 
 /** save one project the way it was set: the client, where it stands (and what's checked off with it), the people, how
  *  far, dates — said with a pop (msg); closed when it's the one project (close) */
-function save(jobId: string, d: Draft, msg?: string, opts?: { close?: boolean; sub?: string }) {
+export function save(jobId: string, d: Draft, msg?: string, opts?: { close?: boolean; sub?: string }) {
   const st0 = useStore.getState()
   const me = meOf(st0.role)
   st0.commit((st) => {
@@ -417,7 +417,10 @@ function TouchupsLine({ job }: { job: Job }) {
 
 /** the answers for one project, one line each — the question on the left, one box to tap on the right: whose it is,
  *  where it stands (on hold is one of them), what's done, who's on it, how far, the dates */
-function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Draft>) => void }) {
+/** the form for one project. (Dec 25, Jacob: "you press on update under where it's up to. It takes you to another
+ *  page. Are you kidding me?") inside Edit project (inProject): only where it's up to and who's on it — its client and
+ *  address are Edit project's own boxes; its papers, billing and how far are the project's own tabs */
+export function CatchUpForm({ job, d, set, inProject }: { job: Job; d: Draft; set: (p: Partial<Draft>) => void; inProject?: boolean }) {
   const s = useStore()
   const crews = CREWS.filter((c) => !isOff(s, 'crew', c) || c === d.crew)
   const sites = s.team.filter((m) => m.role === 'site' && m.status !== 'off').map((m) => m.key as PersonKey)
@@ -429,7 +432,7 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
     <div className="flex flex-col gap-3.5" data-catchup={job.id}>
       {/* (Dec 21, Jacob: "certain jobs, I don't need the estimate. I don't need anything… the address is important")
           what this job needs: everything, or only its address */}
-      <Line label="Needs" hint={d.light ? 'Only the address. Nothing else is asked for this job' : undefined}>
+      {!inProject && <Line label="Needs" hint={d.light ? 'Only the address. Nothing else is asked for this job' : undefined}>
         <span className="inline-flex gap-1 rounded-[0.75rem] bg-wash p-1" role="radiogroup" aria-label="What this job needs" data-catchup-needs={d.light ? 'address' : 'all'}>
           {([[false, 'Everything'], [true, 'Only the address']] as const).map(([v, label]) => (
             <button key={label} type="button" role="radio" aria-checked={d.light === v} onClick={() => set({ light: v })}
@@ -437,8 +440,8 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
               data-catchup-need={v ? 'address' : 'all'}>{label}</button>
           ))}
         </span>
-      </Line>
-      {!d.light && <>
+      </Line>}
+      {!d.light && !inProject && <>
       <Line label="Client" warn={!d.clientId} hint={d.clientId ? undefined : 'Not set yet'}>
         <SearchSelect
           label="Client"
@@ -456,9 +459,9 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
       </Line>
       </>}
       {/* (Dec 15) where it is: the address picked from Google's (one typed before: Google's match, Use it) */}
-      <Line label="Address" warn={!d.spot} hint={d.spot ? undefined : 'Not on Google Maps yet'} top>
+      {!inProject && <Line label="Address" warn={!d.spot} hint={d.spot ? undefined : 'Not on Google Maps yet'} top>
         <AddressInput value={d.address} onChange={(v) => set({ address: v })} spot={d.spot} onSpot={(p) => set({ spot: p })} confirm placeholder="Start typing, pick Google’s · or a Google Maps link" aria-label="Address" data-catchup-address />
-      </Line>
+      </Line>}
       {!d.light && <>
       {/* where it stands — On hold is one of them (why, right under it); picking where it is takes it off hold */}
       <Line label="Where it stands" hint={hold ? `It was: ${whereWord(d.where)}` : undefined} top={hold}>
@@ -504,7 +507,7 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
           <SearchSelect label="Site manager" value={d.site} options={siteList.map((p) => ({ key: p as string, label: PEOPLE[p]?.name || p, lead: <Avatar who={p as PersonKey} size={22} /> }))} emptyLabel="Not set" onChange={(p) => set({ site: p })} icon={d.site ? undefined : <UserRound />} search={siteList.length > 8} width={300} className="w-full" />
         </span>
       </Line>
-      {d.where === 'installing' && (
+      {d.where === 'installing' && !inProject && (
         <Line label="How far" top={fromRooms(s.rooms[job.id] || [])}>
           {/* (Dec 7) its scope is in, with its square feet: how far it is comes from the walls and floors ticked off — no number
               to type. No scope yet: a number for now. (Dec 23) Walls and floors without square feet: the same once one is
@@ -521,7 +524,7 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
         </Line>
       )}
       {/* (Dec 8) billed so far (before Tile OS): the next progress bill only bills what's new */}
-      {!getting && (
+      {!getting && !inProject && (
         <Line label="Billed so far" hint="Before Tile OS. Billing goes on from here">
           <div className="grid grid-cols-2 gap-2" data-catchup-billed>
             <span className="relative block"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[0.875rem] text-muted">$</span><TextInput inputMode="decimal" value={d.billed} onChange={(e) => set({ billed: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="Billed" aria-label="Billed so far" className="h-10 pl-6" data-catchup-billed-amount /></span>
@@ -538,11 +541,13 @@ function CatchUpForm({ job, d, set }: { job: Job; d: Draft; set: (p: Partial<Dra
         </Line>
       )}
       {/* (Dec 8) being worked on: what its pay and bills still need to come out of the daily updates with a price */}
-      <PayBillsLine job={job} />
+      {!inProject && <PayBillsLine job={job} />}
       {/* (Dec 7) its papers: dropped here, each in as what it is — the estimate and the tile paperwork read by themselves */}
-      <Line label="Papers" hint="The estimate, the tile paperwork, the plans" top>
-        <ProjectPapers job={job} />
-      </Line>
+      {!inProject && (
+        <Line label="Papers" hint="The estimate, the tile paperwork, the plans" top>
+          <ProjectPapers job={job} />
+        </Line>
+      )}
       </>}
     </div>
   )
@@ -622,7 +627,7 @@ function WhereAt({ job }: { job: Job }) {
   )
 }
 /** one question: its name on the left, the answer on the right — stacked on a phone */
-function Line({ label, hint, warn, top, children }: { label: string; hint?: string; warn?: boolean; /** its boxes go on down (on hold: why, until): the name level with the first */ top?: boolean; children: React.ReactNode }) {
+export function Line({ label, hint, warn, top, children }: { label: string; hint?: string; warn?: boolean; /** its boxes go on down (on hold: why, until): the name level with the first */ top?: boolean; children: React.ReactNode }) {
   return (
     <div className={cn('grid grid-cols-[10rem_minmax(0,1fr)] gap-4 max-sm:grid-cols-1 max-sm:gap-1.5', top ? 'items-start' : 'items-center')} data-catchup-line={label}>
       <span className={cn('min-w-0', top && 'sm:pt-2.5')}>

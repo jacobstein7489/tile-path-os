@@ -47,7 +47,7 @@ const short = (r: Role) => ROLES.find((x) => x.key === r)!.label.split(' · ')[0
 
 /* one thing at a time: a plain list of the parts on the left (on a phone, across the top), the part you picked on the
  * right — its name, one line, and the part itself. The one-time tools are last, under Tools. */
-type Section = 'team' | 'access' | 'checklist' | 'estimates' | 'autos' | 'rules' | 'numbers' | 'commission' | 'connections' | 'email' | 'bringin' | 'practice' | 'startover' | 'device'
+type Section = 'team' | 'access' | 'checklist' | 'estimates' | 'autos' | 'rules' | 'numbers' | 'commission' | 'connections' | 'email' | 'bringin' | 'setuptool' | 'practice' | 'startover' | 'device'
 const SECTION_OF: Record<Tab, Section> = { team: 'team', access: 'access', checklist: 'checklist', statuses: 'checklist', estimates: 'estimates', autos: 'autos', rules: 'rules', numbers: 'numbers', commission: 'commission', connections: 'connections', email: 'email', bringin: 'bringin', practice: 'practice', testdata: 'practice', startover: 'startover', device: 'device' }
 const SECTIONS: { group: string; items: { key: Section; label: string; about: string; icon: React.ElementType }[] }[] = [
   { group: 'People', items: [
@@ -69,6 +69,8 @@ const SECTIONS: { group: string; items: { key: Section; label: string; about: st
   /* one company, its own real work: no practice projects, no samples, and nothing that wipes everything out */
   { group: 'Tools', items: [
     { key: 'bringin', label: 'Bring in projects', about: 'The projects from before Tile OS: bring them in from their estimates, then go through them.', icon: Upload },
+    /* (Dec 25) moved here from the menu: a one-time tool, not a page for every day */
+    { key: 'setuptool', label: 'Set up projects', about: 'Go through every open project once: its customer, address, where it’s up to, installer, site manager and dates.', icon: ListChecks },
     { key: 'device', label: 'This device', about: 'Notifications here, the app’s version, and how fast it opens and answers on this device.', icon: Smartphone },
   ] },
 ]
@@ -126,6 +128,12 @@ export function SettingsPage() {
           {tab === 'email' && <EmailTab />}
           {tab === 'practice' && <div className="flex flex-col gap-6"><PracticeTab />{!REAL.cloud && !REAL.sampleView && <div id="settings-testdata"><TestDataTab /></div>}</div>}
           {tab === 'bringin' && <BringInTab />}
+          {tab === 'setuptool' && (
+            <div className="flex flex-col gap-3" data-settings-setup>
+              <p className="text-[0.9375rem] leading-snug text-ink-2">Every open project, with what’s still missing on it. Tap one to fill it in, in one window.</p>
+              <span><Button variant="primary" className={BAR_MAIN} icon={<ListChecks />} onClick={() => s.go({ page: 'setup' })} data-open-setup>Open Set up projects</Button></span>
+            </div>
+          )}
           {tab === 'startover' && <StartOverCard />}
           {tab === 'device' && <DeviceTab />}
         </div>

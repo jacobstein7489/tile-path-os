@@ -43,6 +43,10 @@ export interface MatRules {
   panIn: number
   sand: number
   portland: number
+  /** (Dec 25) Portland cement: SF of mud bed a 94 lb bag (best guess, his to change) */
+  portlandSf: number
+  /** (Dec 25) roofing nails, for the mesh and felt under a mud bed: SF a box (best guess, his to change) */
+  nailsSf: number
   mesh: number
   slu: number
   primer: number
@@ -66,7 +70,7 @@ export interface MatRules {
 export const MAT_RULES0: MatRules = {
   sandYd: 300, meshBundle: 130, felt: 240, thinFloor: 60, thinWall: 36, protect: 240, protectTape: 400,
   thinSmall: 95, thinMed: 70, thinLarge: 40, thinBond: 60,
-  mudIn: 1.5, panIn: 2, sand: 15, portland: 1.5, mesh: 17,
+  mudIn: 1.5, panIn: 2, sand: 15, portland: 1.5, portlandSf: 55, nailsSf: 500, mesh: 17,
   slu: 25, primer: 300, roll: 150, board: 15, wp: 100, foam: 32, skim: 60,
   groutBag: 25, screwsBox: 12, tapeRoll: 300, clipsTile: 3, clipsBag: 250,
   waste: 10,
@@ -98,7 +102,11 @@ export const MAT_RULE_ROWS: { group: string; rows: { key: keyof MatRules; label:
       { key: 'sandYd', label: 'Sand', unit: 'SF of mud bed a cubic yard', step: 10, min: 100, max: 600 },
       { key: 'meshBundle', label: 'Wire mesh', unit: 'SF a bundle', step: 1, min: 50, max: 300 },
       { key: 'felt', label: 'Black felt paper', unit: 'SF a roll', step: 10, min: 50, max: 600 },
-      { key: 'portland', label: 'Portland cement · to confirm', unit: 'bags · 94 lb per 100 SF, each inch deep', step: 0.25, min: 0.5, max: 6 },
+      /* (Dec 25, Jacob: "I don't know. Make a guesstimate and I'll fill it in") our best guesses, his to change: Portland
+         at 1 part to 5 of sand (his sand rate, 1 yard per 300 SF) is about a bag every 55 SF; roofing nails about a 5 lb
+         box every 500 SF of mesh and felt */
+      { key: 'portlandSf', label: 'Portland cement · best guess', unit: 'SF of mud bed a bag (94 lb)', step: 5, min: 20, max: 200 },
+      { key: 'nailsSf', label: 'Roofing nails · best guess', unit: 'SF of mesh and felt a box', step: 50, min: 100, max: 3000 },
       { key: 'mudIn', label: 'Floor mud bed', unit: 'inches deep', step: 0.25, min: 0.75, max: 4 },
       { key: 'panIn', label: 'Shower pan, average', unit: 'inches deep', step: 0.25, min: 1, max: 4 },
     ],

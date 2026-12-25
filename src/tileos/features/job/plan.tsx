@@ -44,6 +44,7 @@ import { allowedFor } from '../newpicker'
 import { AddressInput } from '@/tileos/components/ui/address'
 import { placeText, type Pin } from '@/lib/mappin'
 import { putPlace, fixPin, hasSpot } from '../pin'
+import { CatchUpForm, Line as CatchLine, draftOf, save as saveCatchUp, type Draft as CatchDraft } from '../catchup'
 
 const PRICING = ['request', 'estimating', 'proposal', 'followup']
 const IN_FIELD = ['installation', 'punch', 'closeout', 'complete']
@@ -562,6 +563,11 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
   /* where the tile comes from: every tile PO and "Order more tile" on the job goes there (set here only: it is one of the project's details) */
   const store0 = tileStoreOf(s, id)
   const [store, setStore] = React.useState(store0)
+  /* (Dec 25, Jacob: "you press on update under where it's up to. It takes you to another page. Are you kidding me?")
+     where it's up to and who's on it, right in this window — no second one */
+  const showWhere = !!j && ['owner', 'pm', 'office'].includes(s.role) && !['request', 'estimating', 'proposal', 'followup'].includes(j.stage)
+  const [draft, setDraft] = React.useState<CatchDraft | null>(() => (showWhere && j ? draftOf(s, j) : null))
+  const draft0 = React.useRef(draft ? JSON.stringify({ ...draft, clientId: '', address: '', spot: null }) : '')
   if (!j) return null
   const active = s.suppliers.filter((x) => !s.inactive.includes('supplier:' + x.name))
   const stores = Array.from(new Set([...active.filter((x) => sellsTile(x)), ...active.filter((x) => !sellsTile(x))].map((x) => x.name).concat(store ? [store] : [])))
@@ -571,6 +577,8 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
   const designers = [...s.designers.map((d) => ({ key: d.id, label: d.name, hint: d.contact && d.contact !== d.name ? d.contact : undefined })), ...(fresh ? [{ key: designer, label: fresh, hint: 'New designer' }] : [])]
   const save = () => {
     const c = s.clients[clientId] || CUSTOMERS[clientId]
+    /* where it's up to, when it changed: saved the way the catch-up saves it (its steps, who, the days) */
+    if (draft && JSON.stringify({ ...draft, clientId: '', address: '', spot: null }) !== draft0.current) saveCatchUp(id, { ...draft, clientId, address, spot })
     s.commit((st) => {
       const x = st.jobs[id]
       if (!x) return
@@ -608,43 +616,37 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
   return (
     <Modal
       level={level}
-      size="md"
+      size="lg"
       onClose={s.close}
       title="Edit project"
       sub={j.name}
       footer={<><div className="ml-auto" aria-hidden /><Button variant="primary" icon={<Check />} disabled={!ok} onClick={save}>Save</Button></>}
     >
-      <div className="flex flex-col gap-4">
-        {/* (Dec 24) where it's up to: here too — one window for the project, one tap to change it */}
-        {['owner', 'pm', 'office'].includes(s.role) && !['request', 'estimating', 'proposal', 'followup'].includes(j.stage) && (
-          <button type="button" onClick={() => s.open({ t: 'catchup', id: j.id })} className="flex min-h-12 w-full items-center gap-3 rounded-[0.875rem] bg-wash px-4 text-left transition hover:bg-wash-2" data-edit-where>
-            <span className="min-w-0 flex-1 leading-snug"><span className="block text-[0.8125rem] text-muted">Where it’s up to</span><span className="block text-[0.9375rem] font-medium text-ink">{whereWords}</span></span>
-            <span className="shrink-0 text-[0.875rem] font-semibold text-brand-700">Update</span>
-          </button>
-        )}
-        <Field label="Project name"><TextInput data-autofocus value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Address"><AddressInput value={address} onChange={setAddress} spot={spot} onSpot={setSpot} confirm placeholder="Street, city · or a Google Maps link" data-project-address /></Field>
-        <Field label="Client">
-          <SearchSelect label="Client" value={clientId} onChange={setClientId} options={clients.map((c) => ({ key: c.id, label: c.name, hint: c.kind }))} placeholder="Pick the client" icon={<Building2 />} width={380} search />
-        </Field>
+      <div className="flex flex-col gap-3.5">
+        {/* (Dec 25) one window, one layout: each line its name on the left, its box on the right — the project, where
+            it's up to and who's on it, then the rest */}
+        <CatchLine label="Project name"><TextInput data-autofocus value={name} onChange={(e) => setName(e.target.value)} /></CatchLine>
+        <CatchLine label="Customer">
+          <SearchSelect label="Customer" value={clientId} onChange={setClientId} options={clients.map((c) => ({ key: c.id, label: c.name, hint: c.kind }))} placeholder="Pick the customer" icon={<Building2 />} width={380} search className="w-full" />
+        </CatchLine>
+        <CatchLine label="Address" top><AddressInput value={address} onChange={setAddress} spot={spot} onSpot={setSpot} confirm placeholder="Street, city · or a Google Maps link" data-project-address /></CatchLine>
+        {draft && <div data-edit-where><CatchUpForm job={j} d={draft} set={(p2) => setDraft((x) => (x ? { ...x, ...p2 } : x))} inProject /></div>}
         {/* the designer on this job: from Designers, or a new one typed in */}
-        <Field label="Designer">
+        <CatchLine label="Designer">
           <div data-edit-designer={designer || 'none'}>
             <SearchSelect label="Designer" value={designer} onChange={setDesigner} options={designers} emptyLabel="No designer" placeholder="Pick the designer" icon={<Palette />} width={380} search
               onCreate={(t) => t.trim() && setDesigner('new:' + t.trim())} createLabel={(t) => `Add “${t}” as a new designer`} addLabel="Add a new designer" />
           </div>
-        </Field>
+        </CatchLine>
         {/* the tile store: where the tile comes from */}
-        <Field label="Tile store">
+        <CatchLine label="Tile store">
           <div data-edit-store={store || 'none'}>
             <SearchSelect label="Tile store" value={store} onChange={setStore} options={stores.map((v) => ({ key: v, label: v }))} placeholder="Pick the store" icon={<Truck />} width={380} search
               searchPlaceholder="Type a store · e.g. Infinity Tile" onCreate={(t) => t.trim() && setStore(t.trim())} createLabel={(t) => `Use “${t}”`} addLabel="Add a new tile store" />
           </div>
-        </Field>
-        <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
-          <Field label="Their PO or contract number"><TextInput value={po} onChange={(e) => setPo(e.target.value)} placeholder="Optional" /></Field>
-          <Field label="Contract amount"><TextInput inputMode="decimal" value={contract} onChange={(e) => setContract(e.target.value)} placeholder="From the estimate" /></Field>
-        </div>
+        </CatchLine>
+        <CatchLine label="Their PO number"><TextInput value={po} onChange={(e) => setPo(e.target.value)} placeholder="Optional" /></CatchLine>
+        <CatchLine label="Contract amount"><TextInput inputMode="decimal" value={contract} onChange={(e) => setContract(e.target.value)} placeholder="From the estimate" /></CatchLine>
       </div>
     </Modal>
   )

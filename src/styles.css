@@ -323,10 +323,11 @@ body { margin: 0; background: var(--color-canvas); color: var(--color-ink); font
 
 /* Everything is sized from the page's base size, so on bigger screens the whole app grows a step —
    text, spacing, rows, windows — instead of floating small in the middle of a wide screen. */
-html { font-size: 16px; }
-/* (Dec 8) the menu on the left: a little wider on a big screen */
+/* (Dec 25, Jacob: "I think everything's just too big") a computer: 15px — the size of a Mac's own apps, not a step up;
+   a tablet 16px; a phone 17px (below). Only a very wide monitor (a 27-inch at its full size) gets a step up */
+html { font-size: 15px; }
+@media (max-width: 1023.98px) { html { font-size: 16px; } }
 :root { --menu-w: 15rem; }
-@media (min-width: 1680px) { :root { --menu-w: 16.5rem; } }
 /* pinned list headers sit right under the app's top bar — (Dec 23) a computer has none: the page starts at the top */
 :root { --app-top: 0px; --inbox-bottom: 0px; }
 @media (max-width: 1023.98px) { :root { --app-top: calc(3.5rem + env(safe-area-inset-top, 0px)); --inbox-bottom: calc(4.875rem + env(safe-area-inset-bottom, 0px)); } }
@@ -335,10 +336,9 @@ html { font-size: 16px; }
 /* a computer: (Dec 3) only a small step up on a big screen — it read too big on a wide monitor (19-22px). Wider
    screens get more room (the windows open wider), not bigger letters. The same steps for every page, the side menu
    and the windows, since all of it is sized from this */
-@media (min-width: 1680px) { html { font-size: 16.5px; } }
-@media (min-width: 2160px) { html { font-size: 17px; } }
-@media (min-width: 2560px) { html { font-size: 18px; } }
-@media (min-width: 2880px) { html { font-size: 19px; } }
+@media (min-width: 2160px) { html { font-size: 16px; } }
+@media (min-width: 2560px) { html { font-size: 17px; } }
+@media (min-width: 2880px) { html { font-size: 18px; } }
 
 /* cmdk */
 [cmdk-item][data-selected="true"] { background: var(--color-brand-50); }

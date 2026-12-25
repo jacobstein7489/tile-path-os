@@ -122,14 +122,14 @@ export interface RoleDef {
 
 export const ROLES: RoleDef[] = [
   { key: 'owner', label: 'Admin · Owner', person: 'ys', greetName: 'Yanky', sees: 'Everything, and controls who sees what', nav: ['today', 'estimates', 'projects', 'upcoming', 'tile', 'pos', 'pay', 'money', 'items', 'clients', 'designers', 'subs', 'suppliers'] },
-  { key: 'pm', label: 'Project manager', person: 'ys', greetName: 'Yanky', sees: 'Projects, readiness, changes, schedule', nav: ['today', 'estimates', 'projects', 'upcoming', 'tile', 'pos', 'items', 'clients', 'designers', 'subs', 'suppliers'] },
+  { key: 'pm', label: 'Project manager', person: 'ys', greetName: 'Yanky', sees: 'Projects, readiness, changes, schedule', nav: ['today', 'estimates', 'projects', 'upcoming', 'tile', 'pos', 'items', 'clients', 'designers', 'subs', 'suppliers', 'profit'] },
   { key: 'office', label: 'Office', person: 'office', greetName: 'team', sees: 'Requests, follow-ups, project setup, documents, materials and deliveries', nav: ['today', 'estimates', 'projects', 'upcoming', 'tile', 'pos', 'items', 'clients', 'designers', 'subs', 'suppliers'] },
   { key: 'takeoff', label: 'Takeoff estimator', person: 'takeoff', greetName: 'team', sees: 'The first pass on every estimate. Quantities from the plans', nav: ['today', 'estimates', 'items'] },
   { key: 'estimator', label: 'Estimator', person: 'estimator', greetName: 'team', sees: 'Takeoffs from the plans, reviews, revisions and changes', nav: ['today', 'estimates', 'projects', 'items', 'clients', 'designers'] },
   /* (Dec 22, Jacob: "I want to give someone access, like hire someone to lead. Sales manager. I see we don't have that
      option") leads, estimates and the clients — no projects' money, no pay */
   { key: 'sales', label: 'Sales manager', person: 'office', greetName: 'team', sees: 'Leads, estimates and following up with clients', nav: ['today', 'leads', 'estimates', 'clients', 'designers'] },
-  { key: 'site', label: 'Site manager', person: 'yakov', greetName: 'Yakov', sees: 'Walkthroughs, field issues, daily updates, the daily crew report', nav: ['today', 'projects', 'upcoming', 'tile', 'subs'] },
+  { key: 'site', label: 'Site manager', person: 'yakov', greetName: 'Yakov', sees: 'Walkthroughs, field issues, daily updates, the daily crew report', nav: ['today', 'projects', 'upcoming', 'tile', 'subs', 'profit'] },
   { key: 'materials', label: 'Materials', person: 'materials', greetName: 'team', sees: 'Tile quantities, deliveries, our POs', nav: ['today', 'projects', 'upcoming', 'tile', 'pos', 'items', 'suppliers'] },
   { key: 'accounting', label: 'Accounting', person: 'accounting', greetName: 'team', sees: 'Billing, purchase orders and installer pay', nav: ['money', 'today', 'pos', 'pay'] },
   { key: 'client', label: 'GC · Client', person: 'gcpp', greetName: 'there', sees: 'Only their own projects. Progress, photos, approvals, invoices and messages', nav: ['portal'] },

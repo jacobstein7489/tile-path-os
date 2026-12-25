@@ -175,11 +175,12 @@ export function takeoff(s: Pick<Store, 'rooms' | 'pos' | 'mats' | 'rules'> & Par
         /* (Dec 24, Jacob) sand by the cubic yard: 1 for every 300 SF of mud bed */
         if (sandBags) add('m-sand', (x.sf / 100) * inch * R.sand, { ...base, note: `${x.sf} SF × ${inch}″ of mud × ${R.sand} bags per 100 SF an inch (this project orders sand by the bag)` })
         else add('m-sandyd', x.sf / (R.sandYd || 300), { ...base, note: `${x.sf} SF of mud bed ÷ ${R.sandYd || 300} SF a cubic yard` })
-        add('m-portland', (x.sf / 100) * inch * R.portland, { ...base, note: `${x.sf} SF × ${inch}″ of mud × ${R.portland} bags per 100 SF an inch (to confirm)` })
+        add('m-portland', x.sf / (R.portlandSf || 55), { ...base, note: `${x.sf} SF of mud ÷ ${R.portlandSf || 55} SF a bag (a best guess, change it under Products and services)` })
         if (m === 'mud') {
           if (meshSheets) add('m-mesh', x.sf / (R.mesh || 17), { ...base, note: `${x.sf} SF ÷ ${R.mesh || 17} SF a sheet (this project orders it by the sheet)` })
           else add('m-meshb', x.sf / (R.meshBundle || 130), { ...base, note: `${x.sf} SF ÷ ${R.meshBundle || 130} SF a bundle` })
           add('m-felt', x.sf / (R.felt || 240), { ...base, note: `${x.sf} SF ÷ ${R.felt || 240} SF a roll, under the mud bed` })
+          add('m-nails', x.sf / (R.nailsSf || 500), { ...base, note: `${x.sf} SF ÷ ${R.nailsSf || 500} SF a box, for the mesh and felt (a best guess)` })
         }
         if (m === 'mudpan') add('m-liner', 1, { ...base, note: 'One liner for the shower' })
       }

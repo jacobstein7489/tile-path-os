@@ -97,12 +97,15 @@ export function navKeys(nav: string[]) {
    them (the words say it). The four lists of people outside the company are one entry, Contacts */
 /* (Dec 24, Jacob: "the sidebar, all in the order, what should be first, what should be next") by how often it's used:
    the day, the work, the sales, the money — then the reports, the items and the people we work with */
+/* (Dec 25, the audit) four groups, each with its small gray name: the work, the sales (a lead becomes an estimate), the
+   money, the company — its people, its items and its reports (Reports isn't only money: where the crews are, who's on
+   time). Set up projects is a one-time tool: under Settings → Tools */
 const GROUPS: { label: string; keys: string[] }[] = [
   { label: '', keys: ['today', 'inbox'] },
-  { label: 'Work', keys: ['projects', 'setup', 'upcoming', 'tile'] },
-  { label: 'Sales', keys: ['estimates', 'leads'] },
-  { label: 'Money', keys: ['pos', 'money', 'pay'] },
-  { label: 'More', keys: ['profit', 'items', 'contacts'] },
+  { label: 'Work', keys: ['projects', 'upcoming', 'tile', 'pos'] },
+  { label: 'Sales', keys: ['leads', 'estimates'] },
+  { label: 'Money', keys: ['money', 'pay'] },
+  { label: 'Company', keys: ['contacts', 'items', 'profit'] },
 ]
 /** the four lists behind Contacts, in their order */
 export const CONTACT_PAGES = ['clients', 'designers', 'subs', 'suppliers']
@@ -121,7 +124,7 @@ function useNav(): string[] {
   const nav0 = own?.length ? own : roleDef(role).nav
   const nav = setup ? ['setup', ...nav0] : nav0
   /* (Dec 24) the team report is in Reports: whoever has it and not Billing still gets Reports for it */
-  return report && !nav.includes('money') ? [...nav, 'profit'] : nav
+  return report && !nav.includes('money') && !nav.includes('profit') ? [...nav, 'profit'] : nav
 }
 export const activeNav = (page: string) => (page === 'job' ? 'projects' : page === 'tasks' ? 'today' : page === 'directory' || CONTACT_PAGES.includes(page) ? 'contacts' : page === 'schedule' ? 'upcoming' : page)
 
@@ -216,7 +219,8 @@ export function Sidebar() {
           const keys = g.keys.filter((k) => keysFor.includes(k))
           if (!keys.length) return null
           return (
-            <div key={g.label || 'top'} className={cn(g.label && 'mt-3 border-t border-line pt-3 [@media(max-height:47.5rem)]:mt-2 [@media(max-height:47.5rem)]:pt-2')} role="group" aria-label={g.label || undefined}>
+            <div key={g.label || 'top'} className={cn(g.label && 'mt-4 [@media(max-height:47.5rem)]:mt-2.5')} role="group" aria-label={g.label || undefined} data-nav-group={g.label || 'top'}>
+              {g.label && <div className="px-2.5 pb-1 text-[0.75rem] font-semibold text-muted" data-nav-group-name>{g.label}</div>}
               <div className="flex flex-col gap-[0.1875rem]">
                 {keys.map((k) => <Item key={k} k={k} label={NAV[k].label} icon={NAV[k].icon} n={badge(k)} />)}
               </div>

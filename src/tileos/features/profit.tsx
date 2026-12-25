@@ -3,16 +3,16 @@
  *   Made so far — what each project made: invoiced (QuickBooks) less what it cost (every bill and check in QuickBooks
  *     that says it's for that job: the installers', the materials', the rest), and the installers' share (the company's
  *     rule: about half). Losing money; where QuickBooks and Tile OS don't agree. Tap a project: its costs, bill by bill.
- *   Billed · 12 months — invoiced and paid, month by month, and by builder.
+ *   Invoiced and paid — month by month, and by builder (its dates on top: the last 12 months unless picked).
  *   Owed to us — who owes us and how late (QuickBooks' own buckets: days past the due date).
  * Tap a builder: everything with them. The win rate (quoted and won) is on Estimates; the map is Leads.
  * Kept on this device: it opens with what was read last, and reads QuickBooks again in the background when that's
  * more than half a day old. Read only: nothing in QuickBooks changes. */
 import * as React from 'react'
-import { Building2, CircleDollarSign, Hourglass, Receipt, RefreshCw, TriangleAlert, Wallet } from 'lucide-react'
+import { Building2, CircleCheckBig, CircleDollarSign, Hourglass, Receipt, RefreshCw, TriangleAlert, Wallet } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { Button } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
+import { PageMore } from '@/tileos/components/ui/pagemore'
 import { Page, Table, Th, Tr, Td, EmptyRow, Bubbles, GroupRow } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { REAL } from '@/tileos/lib/save'
@@ -20,6 +20,7 @@ import { TODAY, md } from '@/tileos/lib/today'
 import { useBooks, loadBooks, readBooks, jobsMoney, money, COST_WORD, type JobMoney, type CostKind } from './reportsdata'
 import { useSales, loadSales, readSales, salesReport, bidsOf, pipeReport, STANDING_WORD, type AgeKey } from './reportsales'
 import { MonthBars } from './monthbars'
+import { useRange, RangePick, MONEY_RANGES } from './reportrange'
 
 export const WHY: Record<string, string> = {
   notconnected: 'QuickBooks isn’t connected. Settings → QuickBooks → Connect QuickBooks.',
@@ -51,10 +52,13 @@ export function WhyNote({ why, have, own }: { why?: string; have: boolean; own?:
   return <div className="mb-3 rounded-xl bg-wash px-4 py-3 text-[0.9375rem] text-ink-2 max-md:m-3" data-books-why={why || 'notconnected'}>{WHY[why || 'notconnected'] || 'QuickBooks said no. Try again in a minute.'}{!have && own ? ` ${own}` : ''}</div>
 }
 const AGES: { k: AgeKey; label: string }[] = [{ k: 'current', label: 'Not due yet' }, { k: 'd30', label: '1–30 late' }, { k: 'd60', label: '31–60 late' }, { k: 'd90', label: '61–90 late' }, { k: 'over90', label: '90+ late' }]
-type View = 'made' | 'losing' | 'differs' | 'billed' | 'owed'
-const VIEWS: View[] = ['made', 'losing', 'differs', 'billed', 'owed']
+type View = 'made' | 'losing' | 'differs' | 'billed' | 'owed' | 'late'
+export type MoneyReport = 'profit' | 'billed' | 'owed'
+const TITLE: Record<MoneyReport, string> = { profit: 'Profit by project', billed: 'Invoiced and paid', owed: 'Who owes us' }
 
-export function ProfitPage() {
+/** (Dec 25) three reports in Reports, each its own page: Profit by project, Invoiced and paid, Who owes us — each with
+ *  its dates on top (who owes us: as of today) */
+export function ProfitPage({ report = 'profit' }: { report?: MoneyReport }) {
   const s = useStore()
   const { books, reading: readingB, why: whyB } = useBooks()
   const { sales, reading: readingS, why: whyS } = useSales()
@@ -62,12 +66,15 @@ export function ProfitPage() {
   const liveS = !!REAL.qb?.sales
   useBooksRead(liveB)
   useSalesRead(liveS)
-  const [view, setView] = React.useState<View>(() => (VIEWS.includes(s.route.tab as View) ? (s.route.tab as View) : 'made'))
+  const [view, setView] = React.useState<View>(report === 'profit' ? 'made' : report)
   const [q, setQ] = React.useState('')
-  const byJob = ['made', 'losing', 'differs'].includes(view)
+  const byJob = report === 'profit'
+  /* each report's own dates: what each project made, all of it unless asked; invoiced and paid, the last 12 months */
+  const [range, setRange] = useRange(report, report === 'profit' ? 'all' : 'last12', MONEY_RANGES)
+  const dated = report !== 'owed' && !!range.from
   /* worked out once for what was read (and when the projects change), not at every key typed */
-  const { rows, loose } = React.useMemo(() => jobsMoney(s, books), [s, books])
-  const r = React.useMemo(() => (sales ? salesReport(sales) : undefined), [sales])
+  const { rows, loose } = React.useMemo(() => jobsMoney(s, books, byJob && dated ? range : undefined), [s, books, byJob, dated, range.from, range.to]) // eslint-disable-line react-hooks/exhaustive-deps
+  const r = React.useMemo(() => (sales ? salesReport(sales, TODAY, report === 'billed' ? range : undefined) : undefined), [sales, report, range.from, range.to]) // eslint-disable-line react-hooks/exhaustive-deps
   const name = (x: JobMoney) => s.jobs[x.jobId]?.name || ''
   /* what it made is known for the ones linked to QuickBooks; the rest: what Tile OS billed, under them */
   const linked = rows.filter((x) => x.linked)
@@ -77,44 +84,51 @@ export function ProfitPage() {
   const needle = q.trim().toLowerCase()
   const foundJob = (x: JobMoney) => !needle || `${name(x)} ${s.jobs[x.jobId]?.client || ''}`.toLowerCase().includes(needle)
   const shown = (view === 'losing' ? low : view === 'differs' ? diffs : linked).filter(foundJob).sort((a, b) => (a.marginPct ?? 999) - (b.marginPct ?? 999))
-  const rest = view === 'made' ? unlinked.filter(foundJob).sort((a, b) => b.billedHere - a.billedHere) : []
+  /* not linked to QuickBooks: what Tile OS billed (all of it — it has no dates to go by) */
+  const rest = view === 'made' && !dated ? unlinked.filter(foundJob).sort((a, b) => b.billedHere - a.billedHere) : []
   const base = linked.reduce((n, x) => n + (x.invoiced ?? x.billedHere), 0)
   const made = base - linked.reduce((n, x) => n + x.cost.total, 0)
   /* the builders: billed, paid, owed — and how late */
   const late60 = (x: { age: Record<AgeKey, number> }) => x.age.d90 + x.age.over90
+  const owedish = report === 'owed'
   const builders = (r?.rows || [])
-    .filter((x) => (!needle || x.builder.toLowerCase().includes(needle)) && (view === 'owed' ? x.owed >= 1 : x.billed >= 1 || x.owed >= 1))
-    .sort((a, b) => (view === 'owed' ? b.owed - a.owed : b.billed - a.billed))
+    .filter((x) => (!needle || x.builder.toLowerCase().includes(needle)) && (owedish ? x.owed >= 1 && (view !== 'late' || late60(x) >= 1) : x.billed >= 1 || x.paid >= 1))
+    .sort((a, b) => (owedish ? b.owed - a.owed : b.billed - a.billed))
   const reading = byJob ? readingB : readingS
   const at = byJob ? books?.at : sales?.at
   const why = byJob ? whyB : whyS
   const live = byJob ? liveB : liveS
-  const pick = (k: View) => () => setView(view === k && (k === 'losing' || k === 'differs') ? 'made' : k)
-  const cols = view === 'owed' ? 7 : view === 'billed' ? 5 : 7
+  const pick = (k: View, all: View) => () => setView(view === k ? all : k)
+  const cols = owedish ? 7 : 5
+  const lateSum = (r?.rows || []).reduce((n, x) => n + late60(x), 0)
+  /* its boxes: what it comes to (a tap on the rest: only those) */
+  const boxes = report === 'profit' ? [
+    { key: 'made', label: dated ? 'Profit' : 'Profit so far', count: books ? `${money(made)}${base > 0 ? ` · ${Math.round((made / base) * 100)}%` : ''}` : '—', icon: <CircleDollarSign />, color: 'green' as const, on: view === 'made', onClick: () => setView('made') },
+    { key: 'losing', label: 'Losing money', count: books ? low.length : '—', icon: <TriangleAlert />, color: 'red' as const, on: view === 'losing', onClick: pick('losing', 'made') },
+    /* QuickBooks and Tile OS agree or not: over all of it (Tile OS's bills have no dates to go by) */
+    ...(dated ? [] : [{ key: 'differs', label: 'QuickBooks differs', count: books ? diffs.length : '—', icon: <Building2 />, color: 'slate' as const, on: view === 'differs', onClick: pick('differs', 'made') }]),
+  ] : report === 'billed' ? [
+    { key: 'billed', label: 'Invoiced', count: r ? money(r.billed) : '—', icon: <Receipt />, color: 'blue' as const },
+    { key: 'paid', label: 'Paid', count: r ? money(r.paid) : '—', icon: <CircleCheckBig />, color: 'green' as const },
+  ] : [
+    { key: 'owed', label: 'Owed to us', count: r ? money(r.owed) : '—', icon: <Hourglass />, color: 'amber' as const, on: view === 'owed', onClick: () => setView('owed') },
+    { key: 'late', label: 'Over 60 days late', count: r ? money(lateSum) : '—', icon: <TriangleAlert />, color: 'red' as const, on: view === 'late', onClick: pick('late', 'owed') },
+  ]
   return (
     <Page
-      title="Profit"
-      sub={at ? `From QuickBooks · read ${clock(at)}` : 'From QuickBooks'}
+      title={TITLE[report]}
+      sub={`${owedish ? 'Open invoices today · ' : ''}${at ? `From QuickBooks · read ${clock(at)}` : 'From QuickBooks'}`}
       find={{ value: q, onChange: setQ, placeholder: byJob ? 'Search projects' : 'Search builders', phone: !byJob }}
-      actions={(liveB || liveS) && (
-        <Button icon={<RefreshCw className={cn((readingB || readingS) && 'animate-spin')} />} onClick={() => { void readBooks(); void readSales() }} disabled={readingB || readingS} aria-label="Read QuickBooks again" title="Read QuickBooks again" className="max-md:h-11" data-books-read>
-          {readingB || readingS ? 'Reading QuickBooks…' : 'Read QuickBooks again'}
-        </Button>
-      )}
-      top={
-        <Bubbles
-          items={[
-            { key: 'made', label: 'Profit so far', count: books ? `${money(made)}${base > 0 ? ` · ${Math.round((made / base) * 100)}%` : ''}` : '—', icon: <CircleDollarSign />, color: 'green', on: view === 'made', onClick: () => setView('made') },
-            { key: 'losing', label: 'Losing money', count: books ? low.length : '—', icon: <TriangleAlert />, color: 'red', on: view === 'losing', onClick: pick('losing') },
-            { key: 'differs', label: 'QuickBooks differs', count: books ? diffs.length : '—', icon: <Building2 />, color: 'slate', on: view === 'differs', onClick: pick('differs') },
-            { key: 'billed', label: 'Billed · 12 months', count: r ? money(r.billed) : '—', icon: <Receipt />, color: 'blue', on: view === 'billed', onClick: () => setView('billed'), gapBefore: true },
-            { key: 'owed', label: 'Owed to us', count: r ? money(r.owed) : '—', icon: <Hourglass />, color: 'amber', on: view === 'owed', onClick: () => setView('owed') },
-          ]}
-        />
+      actions={
+        <>
+          {!owedish && <RangePick value={range} onChange={setRange} keys={MONEY_RANGES} />}
+          <PageMore label="More for this report" items={[(liveB || liveS) && { label: readingB || readingS ? 'Reading QuickBooks…' : 'Read QuickBooks again', icon: <RefreshCw className={cn('h-4 w-4', (readingB || readingS) && 'animate-spin')} />, onSelect: () => { if (!readingB && !readingS) { void readBooks(); void readSales() } }, mark: 'data-books-read' }]} />
+        </>
       }
+      top={<Bubbles items={boxes} />}
     >
       {(why || (!live && !(byJob ? books : sales))) && <WhyNote why={why} have={!!(byJob ? books : sales)} own={byJob ? 'Till then, Tile OS’s own numbers.' : undefined} />}
-      {view === 'billed' && r && <MonthBars label="Billed and paid, month by month" points={r.months.map((m) => ({ ...m, a: m.billed, b: m.paid }))} aName="Billed" bName="Paid" />}
+      {report === 'billed' && r && <MonthBars label="Invoiced and paid, month by month" points={r.months.map((m) => ({ ...m, a: m.billed, b: m.paid }))} aName="Invoiced" bName="Paid" />}
       {byJob ? (
         <Table minWidth={980}>
           <thead>
@@ -173,9 +187,9 @@ export function ProfitPage() {
           </tbody>
         </Table>
       ) : (
-        <Table minWidth={view === 'owed' ? 980 : 760}>
+        <Table minWidth={owedish ? 980 : 760}>
           <thead>
-            {view === 'owed' ? (
+            {owedish ? (
               <tr>
                 <Th className="xl:w-[16rem]">Builder</Th>
                 <Th w="9rem" right>Owed</Th>
@@ -184,7 +198,7 @@ export function ProfitPage() {
             ) : (
               <tr>
                 <Th className="xl:w-[18rem]">Builder</Th>
-                <Th w="9rem" right>Billed</Th>
+                <Th w="9rem" right>Invoiced</Th>
                 <Th w="9rem" right className="max-md:hidden">Paid</Th>
                 <Th w="9rem" right className="max-md:hidden">Owed now</Th>
                 <Th w="7rem" right className="max-lg:hidden">Share</Th>
@@ -199,7 +213,7 @@ export function ProfitPage() {
                   <div className="break-words text-[0.9375rem] text-ink" data-sales-row={x.builder}>{x.builder}</div>
                   <div className="break-words text-[0.8125rem] text-muted">{x.open.length ? `${x.open.length} open ${x.open.length === 1 ? 'invoice' : 'invoices'}` : 'Nothing open'}</div>
                 </Td>
-                {view === 'owed' ? (
+                {owedish ? (
                   <>
                     <Td right className="tnum font-semibold text-ink">
                       <span data-sales-owed={x.owed}>{money(x.owed)}</span>
@@ -219,7 +233,7 @@ export function ProfitPage() {
               </Tr>
             ))}
             {!builders.length && !(reading && !sales) && (
-              <EmptyRow colSpan={cols} phoneSpan={2} title={!sales ? 'QuickBooks isn’t read yet' : needle ? 'No builder by that name' : view === 'owed' ? 'Nobody owes us' : 'Nothing billed in 12 months'} sub={!sales ? (liveS ? 'Tap Read QuickBooks again.' : 'Connect QuickBooks to see what was billed.') : undefined} />
+              <EmptyRow colSpan={cols} phoneSpan={2} title={!sales ? 'QuickBooks isn’t read yet' : needle ? 'No builder by that name' : owedish ? (view === 'late' ? 'Nobody over 60 days late' : 'Nobody owes us') : 'Nothing invoiced in these dates'} sub={!sales ? (liveS ? 'Read QuickBooks again, from ··· on top.' : 'Connect QuickBooks to see what was invoiced.') : undefined} />
             )}
           </tbody>
         </Table>
@@ -248,7 +262,7 @@ export function BuilderReportModal({ builder, level }: { builder: string; level:
     <Modal level={level} size="md" onClose={s.close} title={builder} sub="The last 12 months, from QuickBooks">
       <div className="flex flex-col gap-4" data-builder-window={builder}>
         <div className="rounded-xl border border-line bg-white px-4 py-1">
-          {line('Billed', money(x?.billed || 0))}
+          {line('Invoiced', money(x?.billed || 0))}
           {line('Paid', money(x?.paid || 0))}
           {line('Owed now', money(x?.owed || 0), late60 >= 1 ? 'text-bad-600' : undefined, 'data-builder-owed')}
           {pr.n > 0 && line('Quoted', money(pr.quoted))}

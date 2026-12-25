@@ -104,15 +104,19 @@ export function custMap(s: Pick<Store, 'jobs'>): Map<string, string> {
 const r2 = (n: number) => Math.round(n * 100) / 100
 type MoneyOut = { rows: JobMoney[]; loose: Record<CostKind, number> & { total: number }; looseLines: CostLine[] }
 /* (Dec 15) figured once for the same data — Profit and a project's window opened from it share it */
-let lastMoney: { s: Store; books?: Books; out: MoneyOut } | null = null
-/** every project's money, from QuickBooks' books (none: Tile OS's own) — and what isn't on any project */
-export function jobsMoney(s: Store, books?: Books): MoneyOut {
-  if (lastMoney && lastMoney.s === s && lastMoney.books === books) return lastMoney.out
-  const out = figureMoney(s, books)
-  lastMoney = { s, books, out }
+let lastMoney: { s: Store; books?: Books; k: string; out: MoneyOut } | null = null
+/** every project's money, from QuickBooks' books (none: Tile OS's own) — and what isn't on any project. (Dec 25) Between
+ *  two days: only the invoices, bills and checks dated in them (Tile OS's own bills have no dates to go by: left out) */
+export function jobsMoney(s: Store, books?: Books, range?: { from: string; to: string }): MoneyOut {
+  const k = range?.from ? `${range.from}:${range.to}` : ''
+  if (lastMoney && lastMoney.s === s && lastMoney.books === books && lastMoney.k === k) return lastMoney.out
+  const inDays = (iso?: string) => !!iso && iso.slice(0, 10) >= range!.from && iso.slice(0, 10) <= range!.to
+  const b = books && k ? { ...books, bills: books.bills.filter((x) => inDays(x.date)), invoices: books.invoices.filter((x) => inDays(x.date)) } : books
+  const out = figureMoney(s, b, !!k)
+  lastMoney = { s, books, k, out }
   return out
 }
-function figureMoney(s: Store, books?: Books): MoneyOut {
+function figureMoney(s: Store, books: Books | undefined, dated: boolean): MoneyOut {
   const cust = custMap(s)
   const byJob = new Map<string, CostLine[]>()
   const pos = new Map<string, number>()
@@ -157,15 +161,16 @@ function figureMoney(s: Store, books?: Books): MoneyOut {
       const invoiced = linked ? r2(q?.total || 0) : null
       const base = invoiced ?? pic.billed
       const margin = linked ? r2(base - cost.total) : null
-      const diff = linked && Math.abs((invoiced || 0) - pic.billed) >= 1 ? `QuickBooks ${money(invoiced || 0)} invoiced · Tile OS ${money(pic.billed)}` : undefined
+      const diff = linked && !dated && Math.abs((invoiced || 0) - pic.billed) >= 1 ? `QuickBooks ${money(invoiced || 0)} invoiced · Tile OS ${money(pic.billed)}` : undefined
       return {
         jobId: j.id, worth: r2(pic.contract + pic.changes), billedHere: r2(pic.billed), invoiced, open: linked && q?.known ? r2(q.open) : null,
         cost, lines, pos: r2(pos.get(j.id) || 0), linked, margin, marginPct: margin != null && base > 0 ? Math.round((margin / base) * 100) : null,
         installerPct: linked && base > 0 && cost.installer > 0 ? Math.round((cost.installer / base) * 100) : null, ...(diff ? { diff } : {}),
       }
     })
-    /* the ones with money: billed, invoiced or a cost */
-    .filter((r) => r.billedHere > 0 || (r.invoiced || 0) > 0 || r.cost.total > 0)
+    /* the ones with money: billed, invoiced or a cost (between two days: invoiced or a cost in them) */
+    .filter((r) => (dated ? r.linked : r.billedHere > 0) || (r.invoiced || 0) > 0 || r.cost.total > 0)
+    .filter((r) => !dated || (r.invoiced || 0) > 0 || r.cost.total > 0)
   return { rows, loose: sum(looseLines), looseLines }
 }
 export const money = (n: number) => `${n < 0 ? '−' : ''}$${Math.round(Math.abs(n)).toLocaleString('en-US')}`

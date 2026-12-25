@@ -59,6 +59,22 @@ export function lastMonths(n = 12, today = TODAY): Month[] {
   })
 }
 const r2 = (n: number) => Math.round(n * 100) / 100
+/** (Dec 25) the months from one day to another, the oldest first — three years at most (the last 36) */
+export function monthsBetween(from: string, to: string): Month[] {
+  const out: Month[] = []
+  let y = +from.slice(0, 4)
+  let m = +from.slice(5, 7) - 1
+  const ty = +to.slice(0, 4)
+  const tm = +to.slice(5, 7) - 1
+  for (let i = 0; i < 1200 && (y < ty || (y === ty && m <= tm)); i++) {
+    out.push({ key: `${y}-${pad(m + 1)}`, label: MON[m], year: y })
+    if (++m > 11) { m = 0; y++ }
+  }
+  return out.slice(-36)
+}
+/** a report's dates: between two days (from '' — all of it, since the first one there is) */
+export type Days = { from: string; to: string }
+const inDays = (r: Days, iso?: string) => { const d = (iso || '').slice(0, 10); return !!d && (!r.from || (d >= r.from && d <= r.to)) }
 
 /** where a customer sits: its builder (the customer it's under, at the top), its own name (the job), and whether jobs
  *  sit under it (a builder's own name: its invoices are every job's) */
@@ -98,10 +114,15 @@ export type SalesReport = {
   rows: BuilderSales[]
 }
 const AGE0 = (): Record<AgeKey, number> => ({ current: 0, d30: 0, d60: 0, d90: 0, over90: 0 })
-export function salesReport(sales: Sales, today = TODAY): SalesReport {
-  const months = lastMonths(12, today).map((m) => ({ ...m, billed: 0, paid: 0 }))
+export function salesReport(sales: Sales, today = TODAY, days?: Days): SalesReport {
+  /* (Dec 25) between two days (the report's dates on top), else the last twelve months */
+  const first = days ? days.from || [...sales.invoices, ...sales.payments].map((x) => (x.date || '').slice(0, 10)).filter(Boolean).sort()[0] || String(sales.since || today).slice(0, 10) : ''
+  const months = (days ? monthsBetween(first, days.to || today) : lastMonths(12, today)).map((m) => ({ ...m, billed: 0, paid: 0 }))
   const at = new Map(months.map((m, i) => [m.key, i]))
-  const from = months[0].key
+  const from = months[0]?.key || today.slice(0, 7)
+  const counts = (iso?: string) => (days ? inDays(days, iso) : (iso || '').slice(0, 7) >= from && at.has((iso || '').slice(0, 7)))
+  let billedT = 0
+  let paidT = 0
   const pl = placesOf(sales)
   const by = new Map<string, BuilderSales>()
   const row = (id: string, name: string) => {
@@ -112,7 +133,7 @@ export function salesReport(sales: Sales, today = TODAY): SalesReport {
   }
   sales.invoices.forEach((i) => {
     const k = (i.date || '').slice(0, 7)
-    if (k >= from && at.has(k)) { months[at.get(k)!].billed += i.total; row(i.customerId, i.customer).billed += i.total }
+    if (counts(i.date)) { if (at.has(k)) months[at.get(k)!].billed += i.total; billedT += i.total; row(i.customerId, i.customer).billed += i.total }
     if (i.balance >= 0.01) {
       const x = row(i.customerId, i.customer)
       const late = lateOf(i, today)
@@ -123,15 +144,15 @@ export function salesReport(sales: Sales, today = TODAY): SalesReport {
   })
   sales.payments.forEach((p) => {
     const k = (p.date || '').slice(0, 7)
-    if (k >= from && at.has(k)) { months[at.get(k)!].paid += p.total; row(p.customerId, p.customer).paid += p.total }
+    if (counts(p.date)) { if (at.has(k)) months[at.get(k)!].paid += p.total; paidT += p.total; row(p.customerId, p.customer).paid += p.total }
   })
   const rows = [...by.values()]
     .map((x) => ({ ...x, billed: r2(x.billed), paid: r2(x.paid), owed: r2(x.owed), age: Object.fromEntries(Object.entries(x.age).map(([k, v]) => [k, r2(v)])) as Record<AgeKey, number>, open: x.open.sort((a, b) => b.late - a.late || b.balance - a.balance) }))
     .filter((x) => x.billed >= 1 || x.owed >= 1 || x.paid >= 1)
   return {
     months: months.map((m) => ({ ...m, billed: r2(m.billed), paid: r2(m.paid) })),
-    billed: r2(months.reduce((n, m) => n + m.billed, 0)),
-    paid: r2(months.reduce((n, m) => n + m.paid, 0)),
+    billed: r2(billedT),
+    paid: r2(paidT),
     owed: r2(rows.reduce((n, x) => n + x.owed, 0)),
     late60: r2(rows.reduce((n, x) => n + x.age.d90 + x.age.over90, 0)),
     rows,
@@ -246,14 +267,17 @@ export type PipeReport = {
   waiting: Bid[]
   rows: BuilderBids[]
 }
-export function pipeReport(bids: Bid[], today = TODAY): PipeReport {
-  const months = lastMonths(12, today).map((m) => ({ ...m, quoted: 0, won: 0, open: 0 }))
+export function pipeReport(bids: Bid[], today = TODAY, days?: Days): PipeReport {
+  /* (Dec 25) between two days (the report's dates on top), else the last twelve months */
+  const first = days ? days.from || bids.map((b) => b.date).filter(Boolean).sort()[0] || today : ''
+  const months = (days ? monthsBetween(first, days.to || today) : lastMonths(12, today)).map((m) => ({ ...m, quoted: 0, won: 0, open: 0 }))
   const at = new Map(months.map((m, i) => [m.key, i]))
-  const from = months[0].key
-  const year = bids.filter((b) => b.date.slice(0, 7) >= from && at.has(b.date.slice(0, 7)))
+  const from = months[0]?.key || today.slice(0, 7)
+  const year = bids.filter((b) => (days ? inDays(days, b.date) : b.date.slice(0, 7) >= from && at.has(b.date.slice(0, 7))))
   const inYear = new Set(year)
   year.forEach((b) => {
     const m = months[at.get(b.date.slice(0, 7))!]
+    if (!m) return
     m.quoted += b.amount
     if (b.standing === 'won') m.won += b.amount
     if (b.standing === 'open') m.open += b.amount

@@ -34,6 +34,8 @@ export const clientsWon = (s: Store) => Array.from(new Set(won(s).map((j) => j.c
 
 export type CommRow = { job: Job; share: SaleShare; person?: SalesPerson; invoiced: number; clientPaid: number; earned: number; paidOut: number; owed: number }
 /** one line for each salesperson on each project */
+/** (Dec 25) what the salespeople are owed now, all of them (the number on Reports) */
+export const commOwed = (s: Store) => commRows(s).reduce((n, r) => n + r.owed, 0)
 export function commRows(s: Store): CommRow[] {
   const people = salesPeople(s)
   return won(s).flatMap((job) => {

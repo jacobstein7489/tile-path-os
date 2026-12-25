@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { ShortNames } from './features/shortnames'
 import { cn } from '@/tileos/lib/utils'
+import { PAGE_MAX, PAGE_PX } from '@/tileos/components/ui/page'
 import { CenterPop, showPop } from '@/tileos/lib/pop'
 import { justUpdated, freshSame } from '@/tileos/lib/device'
 import { BUILT } from '@/tileos/lib/version'
@@ -438,7 +439,7 @@ export default function App() {
                 so the page never moves (only the list and what's open beside it scroll, each in its own place) */}
             <main key={page + (route.id || '')} className={cn(!LEGACY.includes(page) && 'pb-[calc(5rem+env(safe-area-inset-bottom,0))] lg:pb-24', 'lg:[&:has(>[data-page-frame])]:pb-0 lg:[&:has(>*>[data-page-frame])]:pb-0', 'lg:min-h-screen')} data-page-sheet-main>
               <Safe name={`Page ${page}`} fallback={<PageTrouble />}>
-                {LEGACY.includes(page) ? <div data-page-frame className="mx-auto w-full max-w-[82rem] px-7 pb-28 pt-6 max-xl:px-6 max-lg:px-6 max-lg:pb-32 max-sm:px-4 max-sm:pt-5">{body}</div> : body}
+                {LEGACY.includes(page) ? <div data-page-frame className={cn('mx-auto w-full pb-28 pt-6 max-lg:pb-32 max-sm:pt-5', PAGE_MAX, PAGE_PX)}>{body}</div> : body}
               </Safe>
             </main>
           </div>

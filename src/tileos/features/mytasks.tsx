@@ -647,7 +647,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
         data-todo
         data-todo-id={rowId}
         data-one-row
-        className={cn('group/row relative grid min-h-[3.5rem] grid-cols-[5.75rem_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-2 transition-colors focus-visible:outline-none sm:min-h-[3.25rem] sm:grid-cols-[10.5rem_minmax(0,40rem)_7.25rem] sm:justify-start sm:gap-x-4 sm:px-4', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid min-h-[3.5rem] grid-cols-[5.75rem_minmax(0,1fr)_1.25rem_auto] items-center gap-x-2 px-3 py-2 transition-colors focus-visible:outline-none sm:min-h-[3.25rem] sm:grid-cols-[10.5rem_minmax(0,1fr)_1.5rem_7.25rem] sm:gap-x-4 sm:px-4', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-3 right-0 top-0 h-px bg-line-2 sm:left-4" aria-hidden data-row-sep />
@@ -665,10 +665,14 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
             {typeof title === 'string'
               ? <FitLine text={title} className={cn('shrink', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})} />
               : <span className={cn('min-w-0', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>}
-            {face && <span className="inline-flex shrink-0 items-center self-center" title={others.length ? PEOPLE[others[0]]?.name : ot.name} data-row-who data-row-doer={others[0] || ''} data-row-turn-name={others.length ? undefined : ot.name}>{face}</span>}
             {red && !done && <span className="sr-only" data-row-problem>Problem</span>}
           </div>
         </div>
+        {/* (Dec 25, Jacob: "the people… it goes in and out") whose it is: its own column — every circle straight under
+            the one above, whatever the words' length */}
+        <span className="inline-flex min-w-0 items-center justify-center" data-row-who-cell>
+          {face && <span className="inline-flex shrink-0 items-center" title={others.length ? PEOPLE[others[0]]?.name : ot.name} data-row-who data-row-doer={others[0] || ''} data-row-turn-name={others.length ? undefined : ot.name}>{face}</span>}
+        </span>
         {/* when (late, a time); a computer: pointed at, its one button in the same place (the words get the room) */}
         <div className="relative flex min-w-0 items-center justify-end self-stretch" data-row-end>
           <span className={cn(META, 'text-right tnum transition-opacity', lateMark && wText === 'Late' && 'hidden', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', hot ? '' : lateMark ? 'text-muted' : whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'new' ? 'font-medium text-brand-700' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(fillWhen ? { 'data-when-fill': '' } : {})} {...(hot ? { 'data-when-urgent': '' } : {})}>{hot ? URGENT_TAG : wText}</span>
@@ -4078,7 +4082,7 @@ export function MyTasksPage() {
   /* (Dec 16) how much is late, all of it: on Today and what's next after it (Later) */
   const lateOf = (l: Line) => (l.k === 'plate' ? l.x.b === 'overdue' : l.k === 'task' ? l.as !== 'watch' && taskBucket(l.t) === 'overdue' : false)
   const lateN = view === 'today' && !multi ? parts.reduce((k, p) => k + p.lines.filter(lateOf).length, 0) + (q ? 0 : upNextOf(s, lists[0].role, lists[0].person, job).filter(lateOf).length) : 0
-  const title = multi ? (lists.length >= (insidePeople(s).length || 1) ? 'Everyone’s Today' : `Today · ${lists.map((l) => (l.key === meOf(role) ? 'You' : PEOPLE[l.key]?.short || '')).join(' and ')}`) : lists[0].person ? `${PEOPLE[lists[0].person]?.short || 'Their'}’s Today` : `${greeting()}, ${PEOPLE[meOf(role)].short}`
+  const title = multi ? (lists.length >= (insidePeople(s).length || 1) ? 'Everyone’s Today' : `Today · ${lists.map((l) => (l.key === meOf(role) ? 'You' : PEOPLE[l.key]?.short || '')).join(' and ')}`) : lists[0].person ? `${PEOPLE[lists[0].person]?.short || 'Their'}’s Today` : 'Today' /* (Dec 25) the page's name is the menu's word, the same as every page */
   /* (Dec 7) the line under the name: the day, and how much is late (it opens what's late) — how many to do is in the
      Today box already */
   const subLine = <span data-today-sub>{TODAY_LABEL}{lateN ? <> · <button type="button" onClick={() => s.open({ t: 'late' })} className="font-medium text-bad-600 hover:underline" data-today-late>{lateN} late</button></> : null}</span>
@@ -4710,9 +4714,9 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
      takes: a site visit — Done, or a Problem found; someone else doing it — Done, Remind them; booking a crew —
      Schedule; a question — WhatsApp (above); an order — Order, Ordered already (below); anything else — Done */
   const kindNow = t.state === 'now' && !theirs && !gcw && !touch.length && !hasAction && !isRequest(t) ? catOf(t) : undefined
-  /* yours, to do now: the circle before its name finishes it — not where its own button finishes it (an order: Order or
-     Ordered; a step of its own: its button) */
-  const circle = !panel && t.state === 'now' && !theirs && !gcw && !touchStep && !isRequest(t) && !hasAction && !orderWin
+  /* (Dec 25, Jacob: "you have a checkbox, and then I don't know. It looks different") no checkbox anywhere: Done is a
+     button with the word on it, in the same place as every window's main button */
+  const circle = false
   const problemTile = kindNow === 'see' ? <T icon={<TriangleAlert />} onClick={() => setTaskCat(t.id, 'problem')} title="Something’s wrong: red until it’s fixed" data-task-problem>Problem</T> : null
   const remindAt = kindNow === 'follow' ? taskPlace(s, t, t.owner || me) : undefined
   const remindWords = remindAt?.talk ? asksMessage(s, [{ ...t, ai: { ...(t.ai || {}), say: `Any update on “${cleanTitle(t.short || t.title, job)}”?` } }], remindAt.talk) : ''
@@ -4724,9 +4728,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
     /* (Dec 18) a real order of tile or materials (the AI read it so): Order — the PO for its project; sent, it's done.
        Done is beside it (ordered some other way) */
     : orderWin ? <T main icon={<FileText />} onClick={() => s.open({ t: 'newpo', jobId: t.jobId && s.jobs[t.jobId] ? t.jobId : undefined, fromTask: t.id })} data-task-order>Order</T>
-    /* anything else: Done — one tap, it's done. (Dec 24, 21:59, Jacob: "why do you have a checkbox for done and then a
-       separate word done?") the circle before its name is that one tap — no Done button beside it */
-    : circle ? null
+    /* anything else: Done — one tap, it's done (the word, never a checkbox: Dec 25) */
     : <T main={!askTile && !crewTile} icon={isRequest(t) ? <Truck /> : <Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done>{isRequest(t) ? 'Dropped off' : 'Done'}</T>
   const tiles: React.ReactNode = panel ? undefined : t.state === 'done' ? (
     (!theirs || admin) ? <T icon={<RotateCcw />} onClick={() => s.reopenTask(t.id)} data-reopen-task>Reopen</T> : undefined
@@ -4841,7 +4843,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       attrs={theirs && t.state !== 'done' ? { 'data-theirs-task': '' } : undefined}
       actions={tiles}
       /* (Dec 24) your own to-do: the circle before its name finishes it (Done, one tap) */
-      check={circle ? { onClick: () => { s.completeTask(t.id); s.close() }, label: 'Done', mark: 'data-task-done' } : undefined}
+
       onBack={panel ? () => setPanel(null) : undefined}
       /* the admin gives it to someone else — or takes it over — right here; its day moves the same way. (Dec 7) Whoever
          it's for hands it on the same way: one window, the same on everyone's screen */

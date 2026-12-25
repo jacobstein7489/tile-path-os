@@ -13,7 +13,7 @@ import { useStore, meOf, NOW, DATA_KEYS, type Store } from '@/tileos/store'
 import { Avatar, Button, Field, TextInput } from '@/tileos/components/ui/core'
 import { Modal, MenuItem } from '@/tileos/components/ui/overlay'
 import { ListHead, WhenPop, WinTile, WIN_CARD, type WhenPick } from './winhead'
-import { Page, Status, PX, ProgressRing, ViewSwitch, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
+import { Page, Status, PX, ProgressRing, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { TILE_CHIP, TILE_CHIP_TAP } from '@/tileos/components/ui/chip'
 import { PEOPLE, type PersonKey, type Role, type Tone } from '@/tileos/data/model'
@@ -21,6 +21,7 @@ import type { Task } from '@/tileos/data/work'
 import { TODAY, addDays, dow, md, isoFromLabel, daysBetween } from '@/tileos/lib/today'
 import { REAL, awayFromMe } from '@/tileos/lib/save'
 import { lateOf, remind } from './late'
+import { rangeOf, RangePick } from './reportrange'
 import { isIgnored, checkIgnore, ignoreThings } from './ignore'
 import { insidePeople } from './steps-ui'
 import { stepsFor, setStepDue } from './steps'
@@ -319,14 +320,15 @@ export function TeamReportPage({ todayOf, after }: {
   const to = addDays(TODAY, -1)
   /* one plain list: each person, how often they get done what was set for a day, by that day — the goal and when to
      check in are settings (Settings → Company rules). Tap a person: what was late, in its own window */
+  /* (Dec 25) its dates the same pill as every report's: the last 7 or 30 days, up to yesterday */
+  const range = rangeOf(days === '7' ? 'last7' : 'last30')
   return (
     <Page
-      title="Team report"
+      title="On time"
       sub={`On time = done by the day it was set for · ${md(from)} – ${md(to)}`}
+      actions={<RangePick value={range} onChange={(r) => pick(r.key === 'last7' ? '7' : '30')} keys={['last7', 'last30']} own={false} />}
       toolbar={
         <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
-          <ViewSwitch label="How far back" value={days} onChange={pick} items={[{ key: '7', label: 'Last 7 days' }, { key: '30', label: 'Last 30 days' }]} />
-          <span className="flex-1" />
           <span className="text-[0.84375rem] text-muted tnum" data-report-team>
             Team <b className={cn('font-semibold', PCT_FG[verdict(teamPct, goal).tone])}>{teamPct != null ? `${teamPct}%` : ''}</b> on time{lateNowN ? <> · <span className="font-medium text-bad-600">{lateNowN} late now</span></> : ''}{ci.length ? ` · ${ci.length} to check in on` : ''}
           </span>
