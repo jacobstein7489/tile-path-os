@@ -105,15 +105,20 @@ export function addrKey(t: string): string {
 }
 /** the number and street anywhere in a name or an address — "Upgrades - Gordon 110 Park Place" and "110 Park PL" are
  *  both "110 park pl" (the street's kind when it has one, so 110 Park Ave isn't 110 Park Place) */
-export function streetOf(t?: string): string {
-  if (!t) return ''
+/* (Dec 26, Jacob: "the estimates page is very slow") the same names and addresses are compared over and over (every
+   project with every estimate): each one's worked out once */
+const once = (f: (t: string) => string) => { const m = new Map<string, string>(); return (t: string) => { let v = m.get(t); if (v === undefined) { if (m.size > 30000) m.clear(); v = f(t); m.set(t, v) } return v } }
+export const streetOf = (t?: string): string => (t ? street1(t) : '')
+const street1 = once((t: string): string => {
   let n = norm(t).replace(/\bcircle\b/g, 'cir')
   SUFFIX.forEach(([re, w]) => { n = n.replace(re, w) })
   const m = n.match(/(?:^|\s)(\d+[a-z]?)\s+([a-z]+)(?:\s+(rd|st|ave|dr|ct|pl|ln|blvd|ter|pkwy|hwy|way|cir|circle|sq|plz))?\b/)
   return m ? [m[1], m[2], m[3]].filter(Boolean).join(' ') : ''
-}
+})
 /** the same job: the same name, or the same number and street */
-export const sameJob = (a: string, b: string) => !!a && !!b && (norm(a) === norm(b) || (/^\d/.test(norm(a)) && addrKey(a) === addrKey(b)))
+const norm1 = once((t) => norm(t))
+const addr1 = once((t) => addrKey(t))
+export const sameJob = (a: string, b: string) => !!a && !!b && (norm1(a) === norm1(b) || (/^\d/.test(norm1(a)) && addr1(a) === addr1(b)))
 /** "Schedule 489-497 Teaneck Rd." → "489-497 Teaneck Rd." — the scheduling task is the job */
 export const cleanName = (t: string) => t.replace(/\s+/g, ' ').trim().replace(/^schedule\s+/i, '').trim()
 const ADDR_LINE = /^\s*\d+[\w\-–]*\s+[\w .'-]*\b(st|street|ave|avenue|rd|road|dr|drive|ct|court|pl|place|ln|lane|blvd|way|ter|terrace|pkwy|parkway|hwy|highway|route|circle|cir|trl|trail)\b.*$/im

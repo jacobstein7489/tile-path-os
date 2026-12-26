@@ -12,6 +12,9 @@ const roles = async (context: any): Promise<string[]> => {
   const { data } = await context.supabase.from("user_roles").select("role").eq("user_id", context.userId);
   return (data || []).map((r: { role: string }) => r.role);
 };
+/** a long list, a thousand at a time: always in the same order, or one could fall between two reads (Dec 26: "I don't
+ *  see 49"). A QuickBooks that won't order it: the way it comes */
+const inOrder = (what: string, part: string) => query(`${what} ORDERBY Id ${part}`).catch((e) => { if (e instanceof QbError && e.why === "api") return query(`${what} ${part}`); throw e; });
 const plain = (e: any) => (e instanceof QbError ? { why: e.why, detail: e.message } : { why: "error", detail: String(e?.message || e).slice(0, 300) });
 
 export type QbStatus = { configured: boolean; connected: boolean; company?: string; env: "sandbox" | "production"; since?: string; mail: boolean; problem?: string; /** a link made for the QuickBooks admin, still waiting: the link and until when it works (the admin's view only) */ link?: string; linkUntil?: string };
@@ -410,7 +413,7 @@ export const qbEstimates = createServerFn({ method: "POST" })
     try {
       const all: any[] = [];
       for (let at = 1; at < 20000; at += 1000) {
-        const r = await query(`SELECT * FROM Estimate WHERE TxnDate >= ${quote(since)} STARTPOSITION ${at} MAXRESULTS 1000`);
+        const r = await inOrder(`SELECT * FROM Estimate WHERE TxnDate >= ${quote(since)}`, `STARTPOSITION ${at} MAXRESULTS 1000`);
         const got: any[] = r.Estimate || [];
         all.push(...got);
         if (got.length < 1000) break;
@@ -550,7 +553,7 @@ export const qbSales = createServerFn({ method: "POST" })
     const all = async (entity: string, where: string): Promise<any[]> => {
       const out: any[] = [];
       for (let at = 1; at < 40000; at += 1000) {
-        const r = await query(`SELECT * FROM ${entity} WHERE ${where} STARTPOSITION ${at} MAXRESULTS 1000`);
+        const r = await inOrder(`SELECT * FROM ${entity} WHERE ${where}`, `STARTPOSITION ${at} MAXRESULTS 1000`);
         const got: any[] = r[entity] || [];
         out.push(...got);
         if (got.length < 1000) break;

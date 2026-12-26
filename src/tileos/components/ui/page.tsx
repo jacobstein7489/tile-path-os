@@ -1190,3 +1190,20 @@ export function Circles({ groups, at, onPick, layout = 'below', size, label, cla
     </div>
   )
 }
+
+/** (Dec 26, Jacob: "make some pages on it… it opens up 197 at a time") a long list, a page at a time: "1–25 of 197" and
+ *  the two arrows, at its foot. All on one page: nothing */
+export const PAGE_OF = 25
+export function Pager({ at, total, onAt, size = PAGE_OF }: { at: number; total: number; onAt: (n: number) => void; size?: number }) {
+  if (total <= size) return null
+  const last = Math.ceil(total / size) - 1
+  const go = (n: number, el: HTMLElement) => { onAt(n); el.closest('[data-paged]')?.scrollIntoView({ block: 'nearest' }); let x: HTMLElement | null = el.parentElement; while (x) { if (x.scrollTop) x.scrollTop = 0; x = x.parentElement } }
+  const B = 'inline-flex h-9 w-9 items-center justify-center rounded-[0.625rem] border border-line bg-white text-ink-2 transition-colors hover:bg-wash disabled:opacity-35 disabled:hover:bg-white'
+  return (
+    <div className="flex items-center justify-end gap-3 border-t border-line-2 px-5 py-2.5 max-md:px-4" data-pager>
+      <span className="text-[0.875rem] tnum text-muted" data-pager-at>{at * size + 1}–{Math.min(total, (at + 1) * size)} of {total}</span>
+      <button type="button" className={B} disabled={at <= 0} aria-label="The page before" onClick={(e) => go(at - 1, e.currentTarget)} data-pager-prev><ChevronLeft className="h-4 w-4" /></button>
+      <button type="button" className={B} disabled={at >= last} aria-label="The next page" onClick={(e) => go(at + 1, e.currentTarget)} data-pager-next><ChevronRight className="h-4 w-4" /></button>
+    </div>
+  )
+}

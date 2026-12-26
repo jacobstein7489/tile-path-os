@@ -16,7 +16,7 @@ import { Button } from '@/tileos/components/ui/core'
 import { BC, type BubbleColor } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { md, addDays, TODAY } from '@/tileos/lib/today'
-import { qbEstimatesAll, qbEstimatesCached, qbEstimatesKept, qbEstimateMarked, qbEstimatesChanged, estStanding, matchScore, type QbEst, QB_EST_CHANGED } from './qbscope'
+import { qbEstimatesAll, qbEstimatesCached, qbEstimatesKept, qbEstimateMarked, qbEstimatesChanged, estStanding, matchScore, surelyFor, type QbEst, QB_EST_CHANGED } from './qbscope'
 import type { QbEstLine } from '@/lib/quickbooks'
 import { qbLive, qbWords } from './qbsync'
 import { DocHead } from './docpaper'
@@ -36,7 +36,8 @@ export const qbWord = (e: Pick<QbEst, 'status'>) => {
 export const QB_MARK: Record<QbCat, { icon: React.ReactNode; color: BubbleColor }> = {
   sent: { icon: <FileClock />, color: 'cyan' },
   approved: { icon: <FileCheck2 />, color: 'green' },
-  lost: { icon: <FileX2 />, color: 'slate' },
+  /* (Dec 26, Jacob: "lost, you make it gray. Why don't you make it red?") */
+  lost: { icon: <FileX2 />, color: 'red' },
 }
 /** the last twelve months: where QuickBooks' own list of estimates starts */
 export const qbInYear = (e: Pick<QbEst, 'date'>, today = TODAY) => e.date >= addDays(today, -365)
@@ -45,12 +46,12 @@ export const qbName = (e: Pick<QbEst, 'customer'>) => { const p = e.customer.spl
 /** the project it's for, when it's surely that one (its name or address on it) */
 export function qbJobOf(s: Pick<Store, 'jobs'>, e: QbEst): Job | undefined {
   let best: { j: Job; n: number } | undefined
-  for (const j of Object.values(s.jobs)) { const n = matchScore(j, e); if (n >= 10 && (!best || n > best.n)) best = { j, n } }
+  for (const j of Object.values(s.jobs)) { if (!surelyFor(j, e)) continue; const n = matchScore(j, e); if (!best || n > best.n) best = { j, n } }
   return best?.j
 }
 /** a project's estimates in QuickBooks (surely its: its name or its address on them), the newest first */
 export const qbOfJob = (job: Pick<Job, 'name' | 'address' | 'client'>, list: QbEst[]) =>
-  list.filter((e) => matchScore(job, e) >= 10).sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id))
+  list.filter((e) => surelyFor(job, e)).sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id))
 /** its own page in QuickBooks */
 export const qbLink = (e: Pick<QbEst, 'id'>) => `https://app.qbo.intuit.com/app/estimate?txnId=${encodeURIComponent(e.id)}`
 /** a day: "Nov 18" — another year: "Nov 18, 2025" */
@@ -152,14 +153,21 @@ export function StandMark({ cat }: { cat: StandCat }) {
   return <span className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center [&_svg]:h-4 [&_svg]:w-4" style={{ color: BC[STAND_MARK[cat].color].solid }} aria-hidden data-stand-mark={cat}>{STAND_MARK[cat].icon}</span>
 }
 /** where one estimate is, in one word and its own soft color — the word says it, not a little icon to guess at */
-const TAG: Record<StandCat, { word: string; bg: string; fg: string }> = {
+export type TagCat = StandCat | 'request' | 'estimating' | 'quiet' | 'bad'
+const TAG: Record<TagCat, { word: string; bg: string; fg: string }> = {
   sent: { word: 'Pending', bg: '#e6f3f8', fg: '#176b87' },
   revision: { word: 'Revision needed', bg: '#fbf2e2', fg: '#94590a' },
   approved: { word: 'Approved', bg: '#e4f2ea', fg: '#1d7043' },
-  lost: { word: 'Lost', bg: '#eeeae3', fg: '#5d594f' },
+  lost: { word: 'Lost', bg: '#fbeae8', fg: '#b02a1e' },
+  request: { word: 'New request', bg: '#f1eefb', fg: '#5a45b5' },
+  estimating: { word: 'Estimating', bg: '#eaf0fc', fg: '#2650cf' },
+  /* nothing to say yes or no to: no answer in six months, no estimate made */
+  quiet: { word: 'No answer', bg: '#eeeae3', fg: '#5d594f' },
+  bad: { word: 'Not in QuickBooks', bg: '#fbeae8', fg: '#b02a1e' },
 }
-function EstTag({ cat }: { cat: StandCat }) {
-  return <span className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[0.8125rem] font-semibold" style={{ background: TAG[cat].bg, color: TAG[cat].fg }} data-est-tag={cat}>{TAG[cat].word}</span>
+/** the same word in the same color everywhere: the list, the estimate, the project. sm: on a list's line */
+export function EstTag({ cat, word, sm, children }: { cat: TagCat; word?: string; sm?: boolean; children?: React.ReactNode }) {
+  return <span className={cn(sm ? 'h-6 gap-1 px-2.5 text-[0.78125rem]' : 'h-7 px-3 text-[0.8125rem]', 'inline-flex shrink-0 items-center whitespace-nowrap rounded-full font-semibold')} style={{ background: TAG[cat].bg, color: TAG[cat].fg }} data-est-tag={cat}>{word || TAG[cat].word}{children}</span>
 }
 /** money without empty cents: $4,600 — and $4,600.50 when there are some */
 const cash = (n: number) => (Math.abs(n * 100 - Math.round(n) * 100) < 0.5 ? (n < 0 ? `-${fmtMoney(-n)}` : fmtMoney(n)) : money(n))
@@ -316,14 +324,14 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
                 const t = tagOf(x)
                 return (
                   <button key={x.id} type="button" onClick={() => { setCur(x.id); setListing(false) }} className="block w-full border-t border-line-2 text-left transition-colors first:border-t-0 hover:bg-wash" data-qb-est-item={x.id}>
-                    <span className={cn(ALL_GRID, 'min-h-14 py-2.5 max-sm:hidden', t === 'lost' && 'opacity-60')}>
+                    <span className={cn(ALL_GRID, 'min-h-14 py-2.5 max-sm:hidden')}>
                       <span className="text-[0.9375rem] font-semibold tnum text-ink">{x.doc ? `#${x.doc}` : 'No number'}</span>
                       <span className="whitespace-nowrap text-[0.875rem] text-ink-2">{qbDay(x.date)}</span>
                       <span className="min-w-0 break-words text-[0.875rem] leading-5 text-muted" data-qb-est-what>{qbWhat(x)}</span>
                       <span><EstTag cat={t} /></span>
                       <span className="text-right text-[0.9375rem] font-semibold tnum text-ink">{cash(x.total)}</span>
                     </span>
-                    <span className={cn('block px-4 py-3 sm:hidden', t === 'lost' && 'opacity-60')}>
+                    <span className={cn('block px-4 py-3 sm:hidden')}>
                       <span className="flex items-baseline justify-between gap-3 text-[0.9375rem] font-semibold tnum text-ink"><span>{x.doc ? `#${x.doc}` : 'No number'}</span><span>{cash(x.total)}</span></span>
                       <span className="mt-1.5 flex items-center justify-between gap-3 text-[0.8125rem] text-muted"><span>{qbDay(x.date)}</span><EstTag cat={t} /></span>
                       {qbWhat(x) && <span className="mt-1 block break-words text-[0.8125rem] text-muted">{qbWhat(x)}</span>}

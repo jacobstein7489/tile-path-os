@@ -6,6 +6,7 @@
  * already says where it stands. */
 import { smp, REAL } from '@/tileos/lib/save'
 import * as React from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { PageMore } from '@/tileos/components/ui/pagemore'
 import { Mail, Percent, Plus, Trash2, Send, Check, X, Inbox, FileText, ChevronDown, FileClock, FileCheck2, FileX2, CalendarDays, Building2, UserRound, Ruler, ClipboardCheck, BadgeCheck, Undo2, MessageSquarePlus, Sparkles, StickyNote, ArrowRight, Upload, Printer, MoreHorizontal, Layers, Receipt, Users, History, GitCompareArrows, Loader2, ChevronRight, RefreshCw } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
@@ -13,16 +14,16 @@ import { useWinRate } from './winrate'
 import { Button, Avatar, TextInput, Chip, Field, Segmented, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
 import { RevisionsPanel, diffRevs, type LineDiff } from './revisions'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, Tip, DatePresets } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ClearFilters, Group, Row, Col, Meta, IconTile, EmptyState, Status, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, BC, type CircleState, type BubbleColor } from '@/tileos/components/ui/page'
+import { Page, Filter, ClearFilters, Group, Row, Col, Meta, IconTile, EmptyState, Status, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, BC, Pager, PAGE_OF, type CircleState, type BubbleColor } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, PRICING_STAGES, roleDef, type Job, type PersonKey, type Tone } from '@/tileos/data/model'
 import { CUSTOMERS, tileOf, tileLine } from '@/tileos/data/jobs'
 import { EST_STATUS, EST_STEP, STEP_ORDER, curRev, revTotal, estAmount, teamOf, bucketOf, turnOf, holderOf, insideOf, openNotes, type Estimate, type EstLine, type EstBucket, type EstNote, type EstTeam } from '@/tileos/data/estimates'
 import { FLOORS, sortAreas, guessSurfaces, isOutside } from '@/tileos/data/areas'
 import { qbLive, qbWords } from './qbsync'
-import { useQbEstimates, qbCat, qbDay, StandPick, type QbList, type StandCat } from './qbestlist'
-import { useSales, loadSales, readSales, bidsOf, WAIT_DAYS, type Sales, type Bid } from './reportsales'
-import { matchScore, type QbEst } from './qbscope'
+import { useQbEstimates, qbCat, qbDay, StandPick, EstTag, type TagCat, type QbList, type StandCat } from './qbestlist'
+import { useSales, loadSales, readSales, bidsOf, placesOf, WAIT_DAYS, type Sales, type Bid } from './reportsales'
+import { surelyFor, type QbEst } from './qbscope'
 import { printNode } from '@/tileos/lib/print'
 import { EstimatePaper, paperGroups, paperText } from './estpaper'
 import { DocPanel, PanelBar } from './docview'
@@ -100,7 +101,7 @@ const dateKeyOf = (e: Estimate) => {
 }
 /** each group's color: the same as its box on top (New request violet, Estimating blue, Pending approval cyan, Revision
  *  needed amber) */
-const EST_COLOR: Record<string, BubbleColor> = { request: 'violet', estimating: 'blue', sent: 'cyan', revision: 'amber', approved: 'green', lost: 'slate' }
+const EST_COLOR: Record<string, BubbleColor> = { request: 'violet', estimating: 'blue', sent: 'cyan', revision: 'amber', approved: 'green', lost: 'red' }
 const EST_SORT: SortCol[] = [{ k: 'name', label: 'Estimate' }, { k: 'who', label: 'Who' }, { k: 'date', label: 'Date', kind: 'date' }, { k: 'amount', label: 'Amount', kind: 'num' }]
 
 type EstView = 'open' | EstCat
@@ -136,6 +137,10 @@ type QLine = {
   top?: boolean
   /** its newest estimate's number, for the same day: the higher first */
   rank?: number
+  /** over a year old: only when it's looked for */
+  old?: boolean
+  /** a job in QuickBooks with no estimate: its customer there */
+  none?: string
   /** a job in QuickBooks: its estimates, the newest first */
   bid?: Bid
   ours?: Estimate
@@ -149,14 +154,18 @@ const QL_GRID = 'md:grid md:grid-cols-[minmax(0,1fr)_7rem_7rem_10.5rem_7.5rem] m
 const QL_SORT: SortCol[] = [{ k: 'name', label: 'Job' }, { k: 'of', label: 'Customer' }, { k: 'no', label: 'No.' }, { k: 'day', label: 'Date', kind: 'date' }, { k: 'status', label: 'Status' }, { k: 'amount', label: 'Amount', kind: 'num' }]
 const PRICING_C: EstCat[] = ['request', 'estimating', 'revision']
 
-function QbEstimatesPage({ qb }: { qb: QbList }) {
-  const s = useStore()
+/** (Dec 26, Jacob: "the estimates page is very slow") only what the page shows from is watched: a window opening over it
+ *  doesn't draw the whole list again */
+const QbEstimatesPage = React.memo(function QbEstimatesPage({ qb }: { qb: QbList }) {
+  const s = useStore(useShallow((x) => ({ estimates: x.estimates, jobs: x.jobs, pricing: x.pricing, team: x.team, rules: x.rules, qbStand: x.qbStand, role: x.role, route: x.route, open: x.open })))
   const winRate = useWinRate()
   const winRateLabel = winRate != null ? `Win rate · ${winRate}%` : 'Win rate'
   const q0 = s.route.q?.status as string | undefined
   const [view, setView] = React.useState<QView>(q0 && q0 in CAT ? (q0 as EstCat) : 'all')
   const [client, setClient] = React.useState('all')
   const [q, setQ] = React.useState('')
+  /* the page of the list (25 at a time) */
+  const [at, setAt] = React.useState(0)
   const sorter = useSort('estimates-qb')
   const me = meOf(s.role)
   /* QuickBooks' estimates with their customers (the builder a job is under) and its invoices (a job invoiced after its
@@ -167,7 +176,7 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
     const pool: QbEst[] = qb.list.length ? qb.list : (sales?.estimates || []).map((x) => ({ ...x, lines: [] }))
     const qbIds = new Set(pool.map((x) => x.id))
     const forJob = new Map<string, QbEst[]>()
-    const qbFor = (j: Job) => { let m = forJob.get(j.id); if (!m) { m = pool.filter((x) => matchScore(j, x) >= 10); forJob.set(j.id, m) } return m }
+    const qbFor = (j: Job) => { let m = forJob.get(j.id); if (!m) { m = pool.filter((x) => surelyFor(j, x)); forJob.set(j.id, m) } return m }
     /* the day its current version started (a request, a revision) — not known for one brought in from Asana */
     const begun = (e: Estimate) => (e.log.some((x) => /^Brought in/i.test(x.text)) ? '' : isoFromLabel(curRev(e)?.date) || '')
     /* QuickBooks already has it: an estimate for its job, made on or after the day it started */
@@ -193,7 +202,7 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
         day: pricing ? due : sd, dayText: pricing ? (e.due ? `Due ${e.due}` : '') : qbDay(sd), late: pricing && !!due && due <= TODAY,
         amount: insideOf(e) ? revTotal(curRev(e)) : estAmount(e),
         status: bad ? 'Not in QuickBooks' : pricing ? CAT[c].label : c === 'sent' ? 'Pending' : CAT[c].label,
-        bad, who: pricing ? turnOn(s, e) : undefined, top: pricing, ours: e,
+        bad, who: pricing ? turnOn(useStore.getState(), e) : undefined, top: pricing, ours: e,
       }
     })
     /* (Dec 25, 13:42, Jacob's screen: "1001 1st Avenue" three times, "100 Airport road" twice) one line per job — its
@@ -204,7 +213,7 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
     const yearAgo = addDays(TODAY, -365)
     const waitFrom = addDays(TODAY, -WAIT_DAYS)
     bidsOf(s, src, { qbOnly: true }).forEach((b) => {
-      if (b.last < yearAgo || !b.docs.length) return
+      if (!b.docs.length) return
       const newest = b.docs[0]
       /* (Dec 25) moved here (a revision asked for, a yes on the phone): it stands there until QuickBooks has news */
       const own = b.own
@@ -214,28 +223,46 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
       out.push({
         key: 'q' + b.key.replace(/^q/, ''), cat, name: b.job, of: b.builder !== b.job ? b.builder : '',
         no: b.docs.length > 1 ? `${b.docs.length} estimates` : newest.doc ? `#${newest.doc}` : '',
-        day: b.last, dayText: qbDay(b.last), amount: b.amount, rank: Number(newest.doc) || 0,
+        old: b.last < yearAgo, day: b.last, dayText: qbDay(b.last), amount: b.amount, rank: Number(newest.doc) || 0,
         status: own === 'revision' ? 'Revision needed' : cat === 'approved' ? 'Approved' : cat === 'lost' ? (stale ? 'No answer' : 'Lost') : 'Pending', bid: b,
         /* only one still pending can be moved, and only to Revision needed: the rest is QuickBooks' to say */
         ...(b.standing === 'open' && nq === 'sent' ? { stand: { cid: b.key.replace(/^q/, ''), newest, qb: 'sent' as StandCat, own } } : {}),
       })
     })
+    /* (Dec 26, Jacob: "Blue River… I don't see 49. I'm not sure why") a job in QuickBooks with no estimate on it: not on
+       the list, but found when its name or its builder is looked for — so it's never just missing */
+    if (sales) {
+      const pl = placesOf(sales)
+      const has = new Set(pool.map((x) => x.customerId))
+      sales.customers.forEach((c) => {
+        if (!c.parentId || has.has(c.id) || pl.hasJobs(c.id) || /\(deleted\)/i.test(c.name)) return
+        const of = pl.builder(c.id, c.name)
+        out.push({ key: 'n' + c.id, cat: 'sent', name: c.name, of: of !== c.name ? of : '', no: '', day: '', dayText: '', amount: 0, status: 'No estimate', none: c.id })
+      })
+    }
     /* the requests still being priced on top (the soonest due first), then the newest first */
     return out.sort((a, b) => (a.top === b.top ? 0 : a.top ? -1 : 1) || (a.top ? (a.day || '9999').localeCompare(b.day || '9999') : b.day.localeCompare(a.day) || (b.rank || 0) - (a.rank || 0) || a.name.localeCompare(b.name)))
   }, [qb.list, sales, s.estimates, s.jobs, s.pricing, s.team, s.rules, s.qbStand])
-  const n = (c: EstCat) => lines.filter((l) => l.cat === c).length
-  const pick = (v: QView) => () => setView(view === v ? 'all' : v)
+  const counted = React.useMemo(() => lines.filter((l) => !l.old && !l.none), [lines])
+  const n = (c: EstCat) => counted.filter((l) => l.cat === c).length
+  const pick = (v: QView) => () => { setView(view === v ? 'all' : v); setAt(0) }
+  /* looking for something: everything counts — lost, older than a year, a job with no estimate (each says so) */
+  const looking = client !== 'all' || !!q.trim()
   const customers = Array.from(new Set(lines.map((l) => l.of).filter(Boolean))).sort((a, b) => a.localeCompare(b)).map((x) => ({ key: x, label: x }))
   const shown = sortRows(
-    lines.filter((l) => (view === 'all' ? l.cat !== 'lost' : l.cat === view) && (client === 'all' || l.of === client) && (!q || `${l.name} ${l.of} ${l.no} ${(l.bid?.docs || []).map((d) => `#${d.doc || ''}`).join(' ')}`.toLowerCase().includes(q.toLowerCase()))),
+    lines.filter((l) => (view === 'all' ? looking || (l.cat !== 'lost' && !l.old && !l.none) : l.cat === view && !l.none && (looking || !l.old)) && (client === 'all' || l.of === client) && (!q.trim() || `${l.name} ${l.of} ${l.no} ${(l.bid?.docs || []).map((d) => `#${d.doc || ''}`).join(' ')}`.toLowerCase().includes(q.trim().toLowerCase()))),
     sorter.sort,
     { name: (l) => l.name, of: (l) => l.of, no: (l) => Number(l.no.replace(/\D/g, '')) || undefined, day: (l) => l.day || undefined, status: (l) => l.status, amount: (l) => l.amount || undefined },
   )
+  const pages = Math.max(0, Math.ceil(shown.length / PAGE_OF) - 1)
+  const on = Math.min(at, pages)
   /* a job: one estimate opens on itself; more than one, on the list of them (each by itself) */
-  const open = (l: QLine) => {
+  const open = React.useCallback((l: QLine) => {
+    const s = useStore.getState()
+    if (l.none) { window.open(`https://app.qbo.intuit.com/app/customerdetail?nameId=${encodeURIComponent(l.none)}`, '_blank', 'noopener'); return }
     if (l.bid) { const b = l.bid; const first = (b.standing === 'won' && b.docs.find((d) => qbCat(d) === 'approved')) || b.docs[0]; s.open({ t: 'qbest', id: first.id, ids: b.docs.map((d) => d.id), all: b.docs.length > 1 }) }
     else if (l.ours) s.open({ t: 'estimate', id: l.ours.id })
-  }
+  }, [])
   return (
     <Page
       title="Estimates"
@@ -250,7 +277,7 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
           soft
           items={[
             /* (Dec 25, Jacob: "We lost this, so why should it be here?") lost ones are only under Lost */
-            { key: 'all', label: 'Active', count: lines.filter((l) => l.cat !== 'lost').length, icon: <Layers />, color: 'indigo', on: view === 'all', onClick: () => setView('all') },
+            { key: 'all', label: 'Active', count: counted.filter((l) => l.cat !== 'lost').length, icon: <Layers />, color: 'indigo', on: view === 'all', onClick: () => { setView('all'); setAt(0) } },
             { key: 'request', label: CAT.request.label, count: n('request'), icon: CAT.request.icon, color: EST_COLOR.request, on: view === 'request', onClick: pick('request'), gapBefore: true },
             { key: 'estimating', label: CAT.estimating.label, count: n('estimating'), icon: CAT.estimating.icon, color: EST_COLOR.estimating, on: view === 'estimating', onClick: pick('estimating') },
             { key: 'sent', label: CAT.sent.label, count: n('sent'), icon: CAT.sent.icon, color: EST_COLOR.sent, on: view === 'sent', onClick: pick('sent') },
@@ -262,17 +289,17 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
       }
       toolbar={
         <>
-          <Filter icon={<Building2 />} label="Customer" value={client} options={customers} onChange={setClient} width={300} />
-          <ClearFilters show={client !== 'all' || !!q} onClear={() => { setClient('all'); setQ('') }} />
+          <Filter icon={<Building2 />} label="Customer" value={client} options={customers} onChange={(v) => { setClient(v); setAt(0) }} width={300} />
+          <ClearFilters show={client !== 'all' || !!q} onClear={() => { setClient('all'); setQ(''); setAt(0) }} />
         </>
       }
-      find={{ value: q, onChange: setQ, placeholder: 'Search estimates' }}
+      find={{ value: q, onChange: (v) => { setQ(v); setAt(0) }, placeholder: 'Search estimates' }}
       sort={<SortMenu sort={sorter.sort} set={sorter.set} cols={QL_SORT} />}
     >
-      <div data-qb-list>
+      <div data-qb-list data-paged>
         {shown.length > 0 && (
           <div className={cn(HEAD_ROW, 'px-5', QL_GRID, STICKY_HEAD, 'max-md:hidden')} data-list-head>
-            <span className="pl-7"><SortHead k="name" sort={sorter.sort} onSort={sorter.toggle}>Job</SortHead></span>
+            <span><SortHead k="name" sort={sorter.sort} onSort={sorter.toggle}>Job</SortHead></span>
             <span className="max-xl:hidden"><SortHead k="of" sort={sorter.sort} onSort={sorter.toggle}>Customer</SortHead></span>
             <span><SortHead k="no" sort={sorter.sort} onSort={sorter.toggle} kind="num">No.</SortHead></span>
             <span><SortHead k="day" sort={sorter.sort} onSort={sorter.toggle} kind="date">Date</SortHead></span>
@@ -281,46 +308,49 @@ function QbEstimatesPage({ qb }: { qb: QbList }) {
           </div>
         )}
         {qb.state === 'loading' && !qb.list.length && <div className="border-b border-line-2 px-5 py-3 text-[0.875rem] text-muted max-md:px-4" data-qb-reading>Reading QuickBooks</div>}
-        {shown.map((l) => <QLineRow key={l.key} l={l} me={me} onOpen={() => open(l)} />)}
+        {shown.slice(on * PAGE_OF, (on + 1) * PAGE_OF).map((l) => <QLineRow key={l.key} l={l} me={me} onOpen={open} />)}
+        <Pager at={on} total={shown.length} onAt={setAt} />
         {!shown.length && qb.state === 'ok' && (lines.length
           ? <EmptyState title="No estimates here" sub="Try another filter." />
           : <EmptyState icon={<FileText />} title="No estimates in QuickBooks yet" sub="Estimates from the last 12 months show here by themselves." />)}
       </div>
     </Page>
   )
-}
+})
 
 /** one estimate: its box's little icon, the job, whose, its number, its day, where it stands, what it comes to. A
  *  phone: the job and the amount, then whose · its number · its day, and where it stands */
-function QLineRow({ l, me, onOpen }: { l: QLine; me: PersonKey; onOpen: () => void }) {
-  const mark = <span className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center [&_svg]:h-4 [&_svg]:w-4" style={{ color: BC[EST_COLOR[l.cat]].solid }} title={CAT[l.cat].label} aria-label={CAT[l.cat].label} data-row-mark={l.cat}>{CAT[l.cat].icon}</span>
+/** a line's tag: the same word and color as in the estimate and on the project */
+const tagOfLine = (l: QLine): TagCat => (l.none || l.status === 'No answer' ? 'quiet' : l.bad ? 'bad' : l.cat)
+const QLineRow = React.memo(function QLineRow({ l, me, onOpen }: { l: QLine; me: PersonKey; onOpen: (l: QLine) => void }) {
   const who = l.who?.length ? <span className="flex shrink-0 -space-x-1.5">{l.who.slice(0, 2).map((p) => <Avatar key={p} who={p} size={20} ring={(l.who?.length || 0) > 1} />)}</span> : null
   const money = l.amount ? fmtMoney(l.amount) : ''
-  const word = <span className={cn('min-w-0 whitespace-nowrap', l.bad ? 'font-medium text-bad-600' : 'text-ink-2')} data-ql-status>{l.status}</span>
+  const word = <span className="inline-flex" data-ql-status><EstTag sm cat={tagOfLine(l)} word={l.status} /></span>
+  const no = l.no || (l.top ? 'Not sent yet' : '')
   /* (Dec 25, Jacob: "I gotta be able to go through everything and move things") a job in QuickBooks: its status, one
      tap to move it */
   const status = l.stand ? (
     <span className="inline-flex min-w-0" data-stand-cell onClick={(ev) => ev.stopPropagation()}>
       <StandPick ids={(l.bid?.docs || []).filter((d) => qbCat(d) === 'sent').map((d) => d.id)} cid={l.stand.cid} job={l.name} newest={l.stand.newest} qb={l.stand.qb} own={l.stand.own}>
-        <button type="button" className="-mx-1.5 inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors hover:bg-wash-2" aria-label={`${l.status} · move it`} data-stand-open={l.key}>{word}<ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" /></button>
+        <button type="button" className="inline-flex min-w-0 rounded-full transition hover:brightness-95" aria-label={`${l.status} · move it`} data-ql-status data-stand-open={l.key}><EstTag sm cat={tagOfLine(l)} word={l.status}><ChevronDown className="-mr-1 h-3.5 w-3.5 shrink-0 opacity-70" /></EstTag></button>
       </StandPick>
     </span>
   ) : word
   return (
-    <div role="button" tabIndex={0} onClick={(ev) => { if (!(ev.target as HTMLElement).closest('[data-stand-cell]')) onOpen() }} onKeyDown={(ev) => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) onOpen() }} className={cn(ROW_H, 'block w-full cursor-pointer border-t border-line-2 px-5 py-2 text-left transition-colors row-hover first:border-t-0 focus-visible:outline-none max-md:px-4 max-md:py-3', QL_GRID)} data-ql={l.key} data-ql-cat={l.cat} data-ql-from={l.bid ? 'qb' : 'tileos'} title={l.who?.length ? `${CAT[l.cat].label} · ${namesOf(l.who, me)}` : undefined}>
-      <span className="flex min-w-0 items-center gap-2.5 max-md:hidden">{mark}<span className="min-w-0 break-words text-[0.9375rem] font-medium leading-5 text-ink" data-ql-name>{l.name}</span></span>
+    <div role="button" tabIndex={0} onClick={(ev) => { if (!(ev.target as HTMLElement).closest('[data-stand-cell]')) onOpen(l) }} onKeyDown={(ev) => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) onOpen(l) }} className={cn(ROW_H, 'block w-full cursor-pointer border-t border-line-2 px-5 py-2 text-left transition-colors row-hover first:border-t-0 focus-visible:outline-none max-md:px-4 max-md:py-3', QL_GRID)} data-ql={l.key} data-ql-cat={l.cat} data-ql-from={l.bid ? 'qb' : 'tileos'} title={l.who?.length ? `${CAT[l.cat].label} · ${namesOf(l.who, me)}` : undefined}>
+      <span className="flex min-w-0 items-center gap-2.5 max-md:hidden"><span className="min-w-0 break-words text-[0.9375rem] font-medium leading-5 text-ink" data-ql-name>{l.name}</span></span>
       <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2 max-xl:hidden" data-ql-of>{l.of}</span>
-      <span className="text-[0.875rem] tnum text-muted max-md:hidden" data-ql-no>{l.no}</span>
+      <span className="text-[0.875rem] tnum text-muted max-md:hidden" data-ql-no>{no}</span>
       <span className={cn('whitespace-nowrap text-[0.875rem] max-md:hidden', l.late ? 'font-medium text-warn-700' : 'text-muted')} data-ql-day>{l.dayText}</span>
       <span className="flex min-w-0 items-center gap-2 text-[0.875rem] max-md:hidden">{who}{status}</span>
       <span className="text-right text-[0.9375rem] font-medium tnum text-ink max-md:hidden" data-ql-amount>{money}</span>
       <span className="hidden min-w-0 max-md:block">
-        <span className="flex min-w-0 items-start gap-2.5">{mark}<span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink">{l.name}</span><span className="shrink-0 text-[0.9375rem] font-medium leading-[1.375rem] tnum text-ink">{money}</span></span>
-        <span className="mt-0.5 flex min-w-0 items-center gap-2 pl-7 text-[0.8125rem] leading-[1.125rem]"><span className="min-w-0 flex-1 break-words text-muted">{[l.of, l.no, l.dayText].filter(Boolean).join(' · ')}</span>{who}<span className="shrink-0">{status}</span></span>
+        <span className="flex min-w-0 items-start gap-2.5"><span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink">{l.name}</span><span className="shrink-0 text-[0.9375rem] font-medium leading-[1.375rem] tnum text-ink">{money}</span></span>
+        <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[0.8125rem] leading-[1.125rem]"><span className="min-w-0 flex-1 break-words text-muted">{[l.of, l.no, l.dayText].filter(Boolean).join(' · ')}</span>{who}<span className="shrink-0">{status}</span></span>
       </span>
     </div>
   )
-}
+})
 
 function OwnEstimatesPage({ qb }: { qb: QbList }) {
   const s = useStore()

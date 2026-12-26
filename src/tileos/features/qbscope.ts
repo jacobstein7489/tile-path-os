@@ -63,7 +63,8 @@ export function qbEstimatesChanged() {
   try { window.dispatchEvent(new Event(QB_EST_CHANGED)) } catch { /* no window */ }
 }
 
-const norm = (t?: string) => (t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const normed = new Map<string, string>()
+const norm = (t?: string) => { if (!t) return ''; let v = normed.get(t); if (v === undefined) { if (normed.size > 30000) normed.clear(); v = t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); normed.set(t, v) } return v }
 /** (Dec 9) an estimate's standing in QuickBooks: approved (Accepted, or Closed — turned into an invoice), open
  *  (Pending, or nothing said), or turned down (Rejected: never read, never offered) */
 export function estStanding(e: Pick<QbEst, 'status'>): 'approved' | 'open' | 'rejected' {
@@ -82,13 +83,21 @@ export function upgradesIn(list: QbEst[]): Set<string> {
     return names.some((n) => n !== me && me.endsWith(' ' + n))
   }).map((e) => e.id))
 }
+const partsMemo = new Map<string, string[]>()
+const partsOf = (customer: string) => { let p = partsMemo.get(customer); if (!p) { if (partsMemo.size > 20000) partsMemo.clear(); p = customer.split(':').map((x) => x.trim()).filter(Boolean); partsMemo.set(customer, p) } return p }
+/** surely this project's: its customer is named for the project or its address (the 10 of matchScore, on its own: quick,
+ *  for a whole list at once) */
+export function surelyFor(job: Pick<Job, 'name' | 'address'>, e: Pick<QbEst, 'customer'>): boolean {
+  const parts = partsOf(e.customer)
+  return [job.name, job.address].some((x) => { if (!x) return false; const nx = norm(x); return parts.some((p) => sameJob(p, x) || sameJob(x, p) || (nx.length >= 6 && norm(p).endsWith(' ' + nx))) })
+}
 /** how sure it is that an estimate is this project's: its customer (or a job under a customer, "Hudson Row:118 Park")
  *  names the project or its address (10), its street is the project's (6), its customer is the project's client (3) */
 export function matchScore(job: Pick<Job, 'name' | 'address' | 'client'>, e: QbEst): number {
-  const parts = e.customer.split(':').map((x) => x.trim()).filter(Boolean)
+  const parts = partsOf(e.customer)
   let score = 0
   /* (Dec 9) a person's name before it is still this project ("Gordon 110 Park Place Lot 1.04": the homeowner's) */
-  if ([job.name, job.address].some((x) => !!x && parts.some((p) => sameJob(p, x) || sameJob(x, p) || (norm(x).length >= 6 && norm(p).endsWith(' ' + norm(x)))))) score += 10
+  if (surelyFor(job, e)) score += 10
   const st = streetOf(job.address) || streetOf(job.name)
   if (st && [e.customer, e.memo || '', ...e.lines.slice(0, 6).map((l) => l.desc)].some((t) => streetOf(t) === st)) score += 6
   if (job.client && parts.some((p) => norm(p) === norm(job.client))) score += 3

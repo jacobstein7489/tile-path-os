@@ -15,7 +15,7 @@ import { InstallerPOCard } from '../field'
 import { Section, Empty, Strip } from './kit'
 import { HEAD_ROW, Group, BAND, BAND_LABEL } from '@/tileos/components/ui/page'
 import { curRev, revTotal } from '@/tileos/data/estimates'
-import { useQbEstimates, qbOfJob, qbWord, qbCat, qbDay, QbMark } from '../qbestlist'
+import { useQbEstimates, qbOfJob, qbCat, qbDay, EstTag } from '../qbestlist'
 import { poRatio } from '../poratio'
 import type { IPO } from '@/tileos/data/field'
 
@@ -71,6 +71,7 @@ const COLS = 'grid grid-cols-[minmax(0,1.5fr)_minmax(0,1.3fr)_7.5rem_7.5rem] ite
 /** one line: what · where it is · the date · how much (a phone: what and how much, where it is under them) */
 const LINE = cn(COLS, 'min-h-12 w-full min-w-0 border-t border-line-2 px-5 py-2 text-left transition-colors row-hover max-sm:flex max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-0.5 max-sm:px-4')
 /** the column names over the lines */
+const EST_ORDER = { approved: 0, sent: 1, lost: 2 }
 const HEAD = cn(HEAD_ROW, COLS, 'px-5 max-sm:hidden')
 const NAME = 'min-w-0 flex-1 truncate text-[0.9375rem] text-ink'
 const MID = 'flex min-w-0 items-center gap-2 text-[0.8125rem] max-sm:order-3 max-sm:basis-full max-sm:text-[0.75rem]'
@@ -159,10 +160,12 @@ export function MoneyTab({ job }: { job: Job }) {
               </button>
             )
           })}
-          {[...qbEsts].reverse().map((e) => (
+          {/* (Dec 26, Jacob: "it says rejected, closed… it should be very easy to read") the same words and colors as
+              Estimates: approved first, then pending, the lost ones last */}
+          {[...qbEsts].reverse().sort((a, b) => EST_ORDER[qbCat(a)] - EST_ORDER[qbCat(b)]).map((e) => (
             <button key={e.id} onClick={() => s.open({ t: 'qbest', id: e.id, ids: qbEsts.map((x) => x.id) })} className={LINE} data-qb-est-line={e.id}>
-              <span className={cn(NAME, 'flex items-center gap-2')}><QbMark cat={qbCat(e)} /><span className="min-w-0 truncate">Estimate{e.doc ? ` #${e.doc}` : ''}</span></span>
-              <span className={cn(MID, 'text-ink-2')}><span className="truncate">{qbWord(e)}</span></span>
+              <span className={NAME}>Estimate{e.doc ? ` #${e.doc}` : ''}</span>
+              <span className={MID}><EstTag sm cat={qbCat(e)} /></span>
               <span className={DATE}>{qbDay(e.date)}</span>
               <span className={AMT}>{fmtMoney(e.total)}</span>
             </button>
