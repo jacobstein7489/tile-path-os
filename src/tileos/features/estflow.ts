@@ -80,7 +80,7 @@ export function setEstimateDue(estId: string, label: string) {
   }, `Due ${due}`)
 }
 
-export function estStartTakeoff(estId: string, who: PersonKey = 'takeoff') {
+export function estStartTakeoff(estId: string, who: PersonKey = 'takeoff', o: { /** he's writing it himself, right now */ now?: boolean } = {}) {
   S().commit((s) => {
     const e = s.estimates.find((x) => x.id === estId)
     if (!e) return
@@ -93,24 +93,27 @@ export function estStartTakeoff(estId: string, who: PersonKey = 'takeoff') {
     if (j && PRICING_STAGES.includes(j.stage)) j.stage = 'estimating'
     giveTo(s, e, 'takeoff')
     addHist(s, e.jobId, { who: me(), kind: 'pricing', title: `Takeoff started · ${PEOPLE[who].name}`, ref: { t: 'estimate', id: e.id } })
-  }, `The takeoff is with ${PEOPLE[who].name}`, { close: true, sub: 'It’s on their Today. It comes back for review when they’re done.', flow: [{ who: meOf(S().role), label: 'Request', state: 'done' }, { who, label: 'Takeoff', state: 'now' }, ...estSteps(S()).filter((x) => x.key !== 'takeoff').map((x) => ({ who: peopleOn(S(), S().estimates.find((y) => y.id === estId), x.key)[0], label: x.label, state: 'next' as const })), { label: 'Client', state: 'next' }] })
+  }, o.now ? undefined : `The takeoff is with ${PEOPLE[who].name}`, o.now ? {} : { close: true, sub: 'It’s on their Today. It comes back for review when they’re done.', flow: [{ who: meOf(S().role), label: 'Request', state: 'done' }, { who, label: 'Takeoff', state: 'now' }, ...estSteps(S()).filter((x) => x.key !== 'takeoff').map((x) => ({ who: peopleOn(S(), S().estimates.find((y) => y.id === estId), x.key)[0], label: x.label, state: 'next' as const })), { label: 'Client', state: 'next' }] })
 }
 
+/** approved to go, whatever step it was on: it goes to the client */
+export function estGoesOut(estId: string) {
+  S().commit((s) => {
+    const e = s.estimates.find((x) => x.id === estId)
+    if (!e) return
+    e.log.push({ date: NOW, who: me(), text: 'Final review done. Approved to send' })
+    e.step = undefined
+    e.backTo = undefined
+  })
+  estSend(estId)
+}
 /** "Ready for review" / "Looks good" / "Done" / "Approve and send" — whatever this step's yes is. It goes to the next
  *  step's people (the company's own steps too); after the final review it goes to the client. */
 export function estHandOff(estId: string) {
   const e0 = S().estimates.find((x) => x.id === estId)
   if (!e0) return
   const step = e0.step || 'takeoff'
-  if (step === 'final') {
-    S().commit((s) => {
-      const e = s.estimates.find((x) => x.id === estId)!
-      e.log.push({ date: NOW, who: me(), text: 'Final review done. Approved to send' })
-      e.step = undefined
-      e.backTo = undefined
-    })
-    return estSend(estId)
-  }
+  if (step === 'final') return estGoesOut(estId)
   const next: EstStep = step === 'takeoff' ? e0.backTo || stepAfter(S(), 'takeoff') || 'review' : stepAfter(S(), step) || 'final'
   const nextPeople = peopleOn(S(), e0, next)
   const to = namesOf(nextPeople)
@@ -354,14 +357,16 @@ export interface NewEstimate { name: string; address: string; /** (Dec 9, 22:47)
   /** priced on a project we already have — the same job, not a new one */
   onJob?: string
   /** nothing to measure (measured already, or it's simple): it goes straight to whoever prices it */
-  noTakeoff?: boolean }
+  noTakeoff?: boolean
+  /** (Dec 27) whoever starts it writes it, now: it opens on it, and nobody is asked for anything */
+  mine?: boolean }
 /** a new estimate goes straight to whoever does the takeoff — no waiting for someone to assign it */
 export function newEstimate(d: NewEstimate) {
   const s0 = S()
   const on = d.onJob && s0.jobs[d.onJob] ? s0.jobs[d.onJob] : undefined
   const id = on ? on.id : 'r' + Date.now().toString(36)
   const estId = 'E-' + (1 + Math.max(1000, ...s0.estimates.map((e) => Number(e.id.slice(2)) || 0)))
-  const missing = ['Plans', 'Spec book', 'Finish schedule'].filter((x) => !d.docs.includes(x))
+  const missing = d.mine ? [] : ['Plans', 'Spec book', 'Finish schedule'].filter((x) => !d.docs.includes(x))
   const t = d.team
   /* a client typed for the first time becomes a real client, so Clients and the filters know them */
   const clientId = on ? on.clientId : d.clientId === 'new' || !d.clientId ? 'c' + Date.now().toString(36) : d.clientId
@@ -400,7 +405,7 @@ export function newEstimate(d: NewEstimate) {
         addHist(s, id, { who: me(), kind: 'pricing', title: `Estimate ${estId} started · takeoff to ${PEOPLE[t.takeoff].name}`, ref: { t: 'estimate', id: estId } })
       }
     },
-    d.noTakeoff ? `${estId} is ready to price` : `${estId} is with ${PEOPLE[t.takeoff].name} for the takeoff`,
+    d.mine ? undefined : d.noTakeoff ? `${estId} is ready to price` : `${estId} is with ${PEOPLE[t.takeoff].name} for the takeoff`,
     {
       close: true,
       sub: d.noTakeoff ? `Nothing to measure · it’s on ${PEOPLE[t.review]?.short || 'the office'}’s Today to price.` : `It’s on ${PEOPLE[t.takeoff].short}’s Today${missing.length ? `. The office asks the GC for the ${missing.join(' and ').toLowerCase()}` : ''}. Each step hands it to the next person.`,
@@ -411,7 +416,7 @@ export function newEstimate(d: NewEstimate) {
   if (d.files?.length) void keepFiles(id, d.files, 'plans', { quiet: true, doc: 'Plans' })
   S().closeAll()
   /* whoever does the takeoff lands in it; anyone else just sends it on — it's on the takeoff person's Today */
-  if (d.noTakeoff ? t.review === me() : t.takeoff === me()) setTimeout(() => S().open({ t: 'estimate', id: estId }), 60)
+  if (d.noTakeoff ? t.review === me() : t.takeoff === me()) setTimeout(() => S().open({ t: 'estwrite', est: estId }), 60)
   return { jobId: id, estId }
 }
 

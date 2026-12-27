@@ -2,12 +2,12 @@
  * QuickBooks itself: an estimate accepted, lost, or changed there is an update here for everyone — and one accepted for
  * a job that isn't a project yet is a to-do to start it. Each thing once, whoever's app sees it first. Amounts are never
  * in it: not everyone sees prices */
-import { useStore, meOf, newTask, type Store } from '@/tileos/store'
+import { useStore, meOf, newTask, addHist, type Store } from '@/tileos/store'
 import { NOW } from '@/tileos/lib/today'
 import { REAL } from '@/tileos/lib/save'
 import type { Notice } from '@/tileos/data/work'
-import { PEOPLE, type PersonKey } from '@/tileos/data/model'
-import { estStanding, fitOf, type QbEst } from './qbscope'
+import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
+import { approvedFor, estStanding, fitOf, qbEstimatesCached, type QbEst } from './qbscope'
 import { scopeFor } from './qbauto'
 
 type W = Pick<Store, 'notices'>
@@ -65,4 +65,22 @@ export function qbNews(prev: QbEst[], next: QbEst[]) {
     })
   }, undefined, { undo: false })
   if (['owner', 'pm'].includes(s0.role)) read.forEach((id) => void scopeFor(id, { quiet: true, again: true }))
+}
+
+/** (Dec 27) one just changed from here (features/estwrite): everyone sees it, once — and a yes that was changed changes
+ *  what the job is for, when that was exactly its approved estimates */
+export function estChanged(was: QbEst | undefined, e: QbEst) {
+  if (!was || Math.abs(was.total - e.total) < 0.01) return
+  useStore.getState().commit((s) => {
+    const job = jobOf(s, e)
+    const j = job && s.jobs[job.id]
+    if (!j) return
+    const me = meOf(s.role), no = e.doc ? ` #${e.doc}` : ''
+    tell(s, `qbn-${e.id}-${Math.round(e.total * 100)}`, `${j.name} · estimate${no} was changed`, { jobId: j.id, by: me, kind: 'pricing' })
+    if (estStanding(e) === 'approved') {
+      const now = approvedFor(j, qbEstimatesCached() || []).reduce((n, x) => n + (x.id === e.id ? e.total : x.total), 0)
+      if (j.contract && Math.abs(j.contract - (now - e.total + was.total)) < 1) j.contract = Math.round(now * 100) / 100
+    }
+    addHist(s, j.id, { who: me, kind: 'pricing', title: `Estimate${no} changed · ${fmtMoney(was.total)} → ${fmtMoney(e.total)}` })
+  }, undefined, { undo: false })
 }

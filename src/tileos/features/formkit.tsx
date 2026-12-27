@@ -276,8 +276,10 @@ function ProjectSheet({ list, value, onPick, onClose, company }: { list: Job[]; 
 }
 
 /** the client, typed: the ones that match show as you type — or add the name as a new client */
-export function ClientField({ value, onChange, placeholder = 'Type the client or GC, or a new name', autoFocus }: {
+export function ClientField({ value, onChange, placeholder = 'Type the client or GC, or a new name', autoFocus, also }: {
   value: { id: string; name: string } | null
+  /** (Dec 27) QuickBooks' own customers: found by name too, so nobody there is typed in a second way */
+  also?: string[]
   onChange: (c: { id: string; name: string } | null) => void
   placeholder?: string
   autoFocus?: boolean
@@ -290,8 +292,9 @@ export function ClientField({ value, onChange, placeholder = 'Type the client or
   const words = q.toLowerCase().trim().split(/\s+/).filter(Boolean)
   const all = Object.values(CUSTOMERS).filter((c) => !isOff(s, 'client', c.id))
   const shown = words.length ? all.filter((c) => words.every((w) => `${c.name} ${c.kind || ''}`.toLowerCase().includes(w))).slice(0, 6) : []
-  const canAdd = q.trim().length > 1 && !all.some((c) => c.name.toLowerCase() === q.trim().toLowerCase())
-  const opts = [...shown.map((c) => ({ id: c.id, name: c.name, hint: c.kind })), ...(canAdd ? [{ id: 'new', name: q.trim(), hint: 'new' }] : [])]
+  const there = words.length && also ? also.filter((n) => words.every((w) => n.toLowerCase().includes(w)) && !all.some((c) => c.name.toLowerCase() === n.toLowerCase())).slice(0, 6 - Math.min(5, shown.length)) : []
+  const canAdd = q.trim().length > 1 && ![...all.map((c) => c.name), ...there].some((n) => n.toLowerCase() === q.trim().toLowerCase())
+  const opts = [...shown.map((c) => ({ id: c.id, name: c.name, hint: c.kind })), ...there.map((name) => ({ id: 'new:qb', name, hint: 'QuickBooks' })), ...(canAdd ? [{ id: 'new', name: q.trim(), hint: 'new' }] : [])]
   React.useEffect(() => setHi(0), [q])
   const pick = (c: { id: string; name: string }) => { onChange({ id: c.id, name: c.name }); setQ(''); setOpen(false) }
   if (value && !open) {

@@ -32,6 +32,8 @@ export interface Route { page: Page; id?: string; tab?: string; q?: Record<strin
 export type Modal = { t: string; [k: string]: any }
 
 export interface Rules {
+  /** (Dec 27) where each customer's estimates were emailed last, by its name: there to start with next time */
+  estTo?: Record<string, string>
   /** (Dec 24) WhatsApp's automatic messages (lib/waforms): each one on or off — off till turned on, and only once Meta
    *  approved it */
   wa?: import('@/lib/waforms').WaAuto
@@ -204,7 +206,11 @@ export interface Data {
    *  move things") where a job in QuickBooks really stands, set here, by its QuickBooks customer — until QuickBooks has
    *  news (a newer estimate for it, or that one accepted or turned down there) */
   qbStand: Record<string, QbStand>
+  /** (Dec 27) an estimate in QuickBooks being changed here, by its id there: what's written so far, until it's put back
+   *  there (features/estwrite) */
+  estDrafts: Record<string, EstDraft>
 }
+export type EstDraft = { lines: import('./features/estlist').WLine[]; /** the version of it this was started on */ sync: string; by: PersonKey; at: string }
 export type QbStand = {
   cat: 'sent' | 'revision' | 'approved' | 'lost'
   by: PersonKey
@@ -380,6 +386,7 @@ export function initialData(): Data {
     leads: [],
     asks: [],
     qbStand: {},
+    estDrafts: {},
   } as Data)
   ensureTiles(d)
   /* the last four weeks of finished work — so the team report has something to show (sample only) */
@@ -561,7 +568,7 @@ function healPunchDays(s: Data) {
     if (d) p.due = d
   })
 }
-export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads', 'asks', 'qbStand']
+export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads', 'asks', 'qbStand', 'estDrafts']
 /** a clean start for testing: no projects, estimates, tasks or clients — the team, logins, items and settings stay */
 export function freshData(keep: Data): Data {
   const d = initialData()

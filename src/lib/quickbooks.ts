@@ -7,6 +7,8 @@ import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { qbConfigured, qbEnv, readConn, writeConn, dropConn, newState, authorizeUrl, revoke, api, query, quote, toBase64, QbError, LINK, LINK_MS, isLink } from "./quickbooks.server";
 import { send as sendMail, mailConfigured } from "./mail.server";
+import { checkEst, openEst, writeEst, type QbIo, type WriteEst } from "./qbestimate";
+import type { OpenEst } from "./estlines";
 
 const roles = async (context: any): Promise<string[]> => {
   const { data } = await context.supabase.from("user_roles").select("role").eq("user_id", context.userId);
@@ -225,13 +227,26 @@ export const qbSendInvoice = createServerFn({ method: "POST" })
     return { ...d, kind: d.kind === "estimate" ? ("estimate" as const) : ("invoice" as const) };
   })
   .handler(async ({ data, context }): Promise<{ ok: true; via: "tileos" | "quickbooks" } | { ok: false; why: string; detail?: string }> => {
-    if (!(await roles(context)).length) return { ok: false, why: "denied" };
+    const mine = await roles(context);
+    /* an estimate goes out from whoever does its final review: the owners and the office */
+    if (!(data.kind === "estimate" ? mine.some((r) => ["admin", "gm", "pm", "office_coordinator"].includes(r)) : mine.length)) return { ok: false, why: "denied" };
     try {
       if (mailConfigured() && data.from && data.html) {
         const pdf = await api("GET", `/${data.kind}/${encodeURIComponent(data.id)}/pdf`, undefined, { pdf: true });
         const r = await sendMail({ from: data.from, to: [data.to], cc: data.cc, replyTo: data.replyTo, subject: data.subject || (data.kind === "estimate" ? "Estimate" : "Invoice"), html: data.html, attachments: [{ filename: data.file || `${data.kind}.pdf`, content: toBase64(pdf) }] });
         if (r.ok) return { ok: true, via: "tileos" };
         if (r.why !== "nokey") return { ok: false, why: "mail", detail: r.why };
+      }
+      /* whoever is always copied on an estimate (Settings → Email): QuickBooks copies the ones it has on it. It goes out
+         even when QuickBooks won't take them */
+      const cc = data.kind === "estimate" ? Array.from(new Set((data.cc || []).map((x) => String(x).trim().toLowerCase()))).filter((x) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(x) && x !== data.to.trim().toLowerCase()).join(",") : "";
+      if (cc && cc.length <= 200) {
+        try {
+          const est = (await api("GET", `/estimate/${encodeURIComponent(data.id)}`)).Estimate;
+          if (String(est?.BillEmailCc?.Address || "").toLowerCase() !== cc) await api("POST", "/estimate", { Id: est.Id, SyncToken: est.SyncToken, sparse: true, CustomerRef: est.CustomerRef, BillEmailCc: { Address: cc } });
+        } catch (e) {
+          console.error("QuickBooks didn’t take who’s copied on an estimate", plain(e).detail);
+        }
       }
       await api("POST", `/${data.kind}/${encodeURIComponent(data.id)}/send`, "", { query: { sendTo: data.to.trim() }, contentType: "application/octet-stream" });
       return { ok: true, via: "quickbooks" };
@@ -241,50 +256,53 @@ export const qbSendInvoice = createServerFn({ method: "POST" })
   });
 
 /* ---------------- estimates ---------------- */
-export type EstimateIn = Omit<InvoiceIn, "findFirst" | "dueDate"> & { /** how long the price holds */ expires?: string; /** the client said yes */ accepted?: boolean };
-export type EstimateOut = { ok: true; id: string; sync: string; doc?: string; total: number; customerId: string } | { ok: false; why: string; detail?: string };
-/** the estimate in QuickBooks — made the first time it goes to the client, changed with each revision */
-export const qbPushEstimate = createServerFn({ method: "POST" })
+/* (Dec 25, 15:54, Jacob: "start creating estimates in Tile OS, send it from QuickBooks for now, and edit or revise it
+ * here") written here, line by line: lib/qbestimate */
+const WRITES = ["admin", "gm", "pm", "sales", "estimator", "office_coordinator", "accounting"];
+const io = (): QbIo => ({
+  api, query, quote, customerFor: (c) => customerFor(c), itemFor: (l) => itemFor(l), customNumbers: usesCustomNumbers, bare,
+  findItem: async (name) => { const hit = ((await query(`SELECT * FROM Item WHERE Name = ${quote(name.split(":").pop()!.trim())}`)).Item || [])[0]; return hit?.Id ? String(hit.Id) : undefined; },
+  fail: (why, detail) => new QbError(why, detail),
+});
+/** one estimate as it is in QuickBooks right now, every line with its own id: to change it */
+export const qbOpenEstimate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: EstimateIn) => {
-    if (!d || !d.customer?.name || !Array.isArray(d.lines) || !d.lines.length) throw new Error("Nothing on the estimate");
-    if (d.lines.some((l) => typeof l.amount !== "number" || !isFinite(l.amount))) throw new Error("A line has no amount");
-    return d;
+  .validator((d: { id: string }) => {
+    if (!/^\d{1,20}$/.test(String(d?.id || ""))) throw new Error("Bad estimate");
+    return { id: String(d.id) };
   })
-  .handler(async ({ data, context }): Promise<EstimateOut> => {
-    if (!(await roles(context)).length) return { ok: false, why: "denied" };
+  .handler(async ({ data, context }): Promise<{ ok: true; est: OpenEst } | { ok: false; why: string; detail?: string }> => {
+    if (!(await roles(context)).some((r) => WRITES.includes(r))) return { ok: false, why: "denied" };
     try {
-      const customerId = await customerFor(data.customer);
-      const Line: Record<string, unknown>[] = [];
-      for (const l of data.lines) {
-        const amt = Math.round(l.amount * 100) / 100;
-        Line.push({ Amount: amt, DetailType: "SalesItemLineDetail", Description: l.description.slice(0, 4000), SalesItemLineDetail: { ItemRef: { value: await itemFor(l) }, Qty: 1, UnitPrice: amt } });
-      }
-      const body: Record<string, unknown> = {
-        CustomerRef: { value: customerId },
-        Line,
-        ...(data.txnDate ? { TxnDate: data.txnDate } : {}),
-        ...(data.expires ? { ExpirationDate: data.expires } : {}),
-        ...(data.memo ? { CustomerMemo: { value: data.memo.slice(0, 1000) } } : {}),
-        ...(data.note ? { PrivateNote: data.note.slice(0, 4000) } : {}),
-        ...(data.customer.email ? { BillEmail: { Address: data.customer.email } } : {}),
-        ...(data.accepted ? { TxnStatus: "Accepted" } : {}),
-      };
-      if (!data.qbId && data.docNumber && (await usesCustomNumbers())) body.DocNumber = data.docNumber.replace(/^#/, "").slice(0, 21);
-      let est: any;
-      if (data.qbId) {
-        const upd = async (sync: string) => (await api("POST", "/estimate", { ...body, Id: data.qbId, SyncToken: sync, sparse: true })).Estimate;
-        try {
-          est = await upd(data.sync || "0");
-        } catch (e) {
-          if (!(e instanceof QbError) || e.why !== "stale") throw e;
-          const cur = await api("GET", `/estimate/${encodeURIComponent(data.qbId)}`);
-          est = await upd(String(cur.Estimate.SyncToken));
-        }
-      } else {
-        est = (await api("POST", "/estimate", body)).Estimate;
-      }
-      return { ok: true, id: String(est.Id), sync: String(est.SyncToken), doc: est.DocNumber || undefined, total: Number(est.TotalAmt || 0), customerId };
+      return { ok: true, est: await openEst(data.id, io()) };
+    } catch (e) {
+      return { ok: false, ...plain(e) };
+    }
+  });
+/** a new one made, or one that's there changed. Back: the estimate as QuickBooks has it now */
+export const qbWriteEstimate = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: WriteEst) => checkEst(d))
+  .handler(async ({ data, context }): Promise<{ ok: true; est: QbEst; sync: string } | { ok: false; why: string; detail?: string }> => {
+    if (!(await roles(context)).some((r) => WRITES.includes(r))) return { ok: false, why: "denied" };
+    try {
+      const raw = await writeEst(data, io());
+      return { ok: true, est: readEst(raw), sync: String(raw.SyncToken) };
+    } catch (e) {
+      return { ok: false, ...plain(e) };
+    }
+  });
+/** the PDF the customer gets, made by QuickBooks: to look at before it goes */
+export const qbEstimatePdf = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { id: string }) => {
+    if (!/^\d{1,20}$/.test(String(d?.id || ""))) throw new Error("Bad estimate");
+    return { id: String(d.id) };
+  })
+  .handler(async ({ data, context }): Promise<{ ok: true; pdf: string } | { ok: false; why: string; detail?: string }> => {
+    if (!(await roles(context)).some((r) => WRITES.includes(r))) return { ok: false, why: "denied" };
+    try {
+      return { ok: true, pdf: toBase64(await api("GET", `/estimate/${data.id}/pdf`, undefined, { pdf: true })) };
     } catch (e) {
       return { ok: false, ...plain(e) };
     }
@@ -475,6 +493,39 @@ export const qbVendorBills = createServerFn({ method: "POST" })
  *  price. A line of words only (a room's name over its lines: "MASTER BATHROOM") comes too, with no amount */
 export type QbEstLine = { desc: string; item?: string; qty?: number; rate?: number; amount: number; group?: string };
 export type QbEst = { id: string; doc?: string; date: string; customer: string; customerId: string; total: number; status?: string; memo?: string; lines: QbEstLine[] };
+const lineOf = (l: any, group?: string): QbEstLine[] => {
+  if (l?.DetailType === "GroupLineDetail") {
+    const g = l.GroupLineDetail || {};
+    const name = String(g.GroupItemRef?.name || l.Description || "").slice(0, 200);
+    return (g.Line || []).flatMap((x: any) => lineOf(x, name));
+  }
+  if (l?.DetailType === "DescriptionOnly") {
+    const desc = String(l.Description || "").trim().slice(0, 500);
+    return desc ? [{ desc, amount: 0, ...(group ? { group } : {}) }] : [];
+  }
+  if (l?.DetailType !== "SalesItemLineDetail") return [];
+  const d = l.SalesItemLineDetail || {};
+  return [{
+    desc: String(l.Description || "").slice(0, 500),
+    ...(d.ItemRef?.name ? { item: String(d.ItemRef.name) } : {}),
+    ...(Number(d.Qty) ? { qty: Number(d.Qty) } : {}),
+    ...(Number(d.UnitPrice) ? { rate: Number(d.UnitPrice) } : {}),
+    amount: Number(l.Amount || 0),
+    ...(group ? { group } : {}),
+  }];
+};
+/** one estimate, as the list has it */
+const readEst = (e: any): QbEst => ({
+  id: String(e.Id),
+  ...(e.DocNumber ? { doc: String(e.DocNumber) } : {}),
+  date: String(e.TxnDate || ""),
+  customer: String(e.CustomerRef?.name || ""),
+  customerId: String(e.CustomerRef?.value || ""),
+  total: Number(e.TotalAmt || 0),
+  ...(e.TxnStatus ? { status: String(e.TxnStatus) } : {}),
+  ...(e.CustomerMemo?.value || e.PrivateNote ? { memo: String(e.CustomerMemo?.value || e.PrivateNote).slice(0, 500) } : {}),
+  lines: (e.Line || []).flatMap((l: any) => lineOf(l)),
+});
 /** every estimate since a day (two years back, unless asked), with its lines — what we tile is on them. Read only:
  *  nothing in QuickBooks changes */
 export const qbEstimates = createServerFn({ method: "POST" })
@@ -491,38 +542,7 @@ export const qbEstimates = createServerFn({ method: "POST" })
         all.push(...got);
         if (got.length < 1000) break;
       }
-      const lineOf = (l: any, group?: string): QbEstLine[] => {
-        if (l?.DetailType === "GroupLineDetail") {
-          const g = l.GroupLineDetail || {};
-          const name = String(g.GroupItemRef?.name || l.Description || "").slice(0, 200);
-          return (g.Line || []).flatMap((x: any) => lineOf(x, name));
-        }
-        if (l?.DetailType === "DescriptionOnly") {
-          const desc = String(l.Description || "").trim().slice(0, 500);
-          return desc ? [{ desc, amount: 0, ...(group ? { group } : {}) }] : [];
-        }
-        if (l?.DetailType !== "SalesItemLineDetail") return [];
-        const d = l.SalesItemLineDetail || {};
-        return [{
-          desc: String(l.Description || "").slice(0, 500),
-          ...(d.ItemRef?.name ? { item: String(d.ItemRef.name) } : {}),
-          ...(Number(d.Qty) ? { qty: Number(d.Qty) } : {}),
-          ...(Number(d.UnitPrice) ? { rate: Number(d.UnitPrice) } : {}),
-          amount: Number(l.Amount || 0),
-          ...(group ? { group } : {}),
-        }];
-      };
-      const estimates: QbEst[] = all.filter((e: any) => e.CustomerRef?.value).map((e: any) => ({
-        id: String(e.Id),
-        ...(e.DocNumber ? { doc: String(e.DocNumber) } : {}),
-        date: String(e.TxnDate || ""),
-        customer: String(e.CustomerRef.name || ""),
-        customerId: String(e.CustomerRef.value),
-        total: Number(e.TotalAmt || 0),
-        ...(e.TxnStatus ? { status: String(e.TxnStatus) } : {}),
-        ...(e.CustomerMemo?.value || e.PrivateNote ? { memo: String(e.CustomerMemo?.value || e.PrivateNote).slice(0, 500) } : {}),
-        lines: (e.Line || []).flatMap((l: any) => lineOf(l)),
-      }));
+      const estimates: QbEst[] = all.filter((e: any) => e.CustomerRef?.value).map(readEst);
       return { ok: true, estimates };
     } catch (e) {
       return { ok: false, ...plain(e) };

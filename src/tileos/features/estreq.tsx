@@ -4,7 +4,7 @@
  * due, who has it, what they sent, and one button for what's next */
 import * as React from 'react'
 import { ChevronDown, ExternalLink, Building2, History, Check, Trash2, XCircle } from 'lucide-react'
-import { useStore } from '@/tileos/store'
+import { useStore, meOf } from '@/tileos/store'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import type { Estimate } from '@/tileos/data/estimates'
 import { Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets } from '@/tileos/components/ui/overlay'
@@ -74,8 +74,8 @@ export function EstAsk({ e, onDesk, level }: { e: Estimate; /** the measuring de
             {runs && <MenuItem icon={<XCircle className="h-4 w-4" />} onSelect={() => s.open({ t: 'estlost', id: e.id })}>Not going ahead</MenuItem>}
             {runs && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'estimate', id: e.id })}>Delete it</MenuItem></>}
           </Menu>
-          {fresh ? <Button variant="primary" className={NEXT} onClick={() => estStartTakeoff(e.id, who)} data-ask-start>Start the takeoff</Button>
-            : <Button variant="primary" className={NEXT} onClick={() => onDesk()} data-ask-desk>Open the takeoff</Button>}
+          {fresh ? <Button variant="primary" className={NEXT} onClick={() => { if (who !== meOf(s.role)) return estStartTakeoff(e.id, who); estStartTakeoff(e.id, who, { now: true }); onDesk() }} data-ask-start>{who === meOf(s.role) ? 'Write it' : 'Start the takeoff'}</Button>
+            : <Button variant="primary" className={NEXT} onClick={() => onDesk()} data-ask-desk>Write it</Button>}
         </div>
       }>
       <div className="border-t border-forest-200 max-sm:-mt-3 max-sm:border-t-0" data-ask={e.id}>
@@ -83,7 +83,7 @@ export function EstAsk({ e, onDesk, level }: { e: Estimate; /** the measuring de
         <Fact name="Takeoff">
           <Menu align="end" width={260} trigger={<button type="button" className="inline-flex shrink-0 items-center gap-2 rounded-md text-[0.9375rem] text-ink outline-none transition-colors hover:text-brand-700" data-ask-who={who}><Avatar who={who} size={24} />{PEOPLE[who].name}<ChevronDown className="h-4 w-4 text-faint" /></button>}>
             <MenuLabel>Who does the takeoff?</MenuLabel>
-            {insidePeople(s).map((p) => <MenuItem key={p} icon={<Avatar who={p} size={20} />} checked={who === p} onSelect={() => pick(p)}>{PEOPLE[p]?.name}</MenuItem>)}
+            {[meOf(s.role), ...insidePeople(s).filter((p) => p !== meOf(s.role))].map((p) => <MenuItem key={p} icon={<Avatar who={p} size={20} />} checked={who === p} onSelect={() => pick(p)}>{p === meOf(s.role) ? 'Me' : PEOPLE[p]?.name}</MenuItem>)}
           </Menu>
         </Fact>
         {docs.map((d) => (

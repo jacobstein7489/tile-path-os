@@ -145,6 +145,9 @@ export async function moveEst(e: QbEst, to: StandCat, o: Move): Promise<string> 
     s.qbStand = s.qbStand || {}
     Object.keys(s.qbStand).forEach((k) => { if (s.qbStand[k].newest === e.id) delete s.qbStand[k] })
     if (to === 'revision') s.qbStand[standId(e.id)] = { cat: 'revision', by: me, on: TODAY, newest: e.id, was: qbWord(e) === want ? e.status || '' : want }
+    /* written in Tile OS: its own copy says the same, and nobody follows it up any more */
+    const ours = s.estimates.find((x) => x.qb?.id === e.id)
+    if (ours && to === 'lost') { ours.status = 'lost'; s.tasks.forEach((t) => { if (t.jobId === ours.jobId && t.type === 'Pricing' && t.state !== 'done') { t.state = 'done'; t.doneAt = 'Just now'; t.log.push({ date: NOW, who: me, text: 'Lost' }) } }) } else if (ours?.status === 'lost') ours.status = 'sent'
     if (to === 'lost') tell(s, lostId(e.id), `${nm.name} is lost`, { by: me, kind: 'pricing' })
     else s.notices = s.notices.filter((n) => n.id !== lostId(e.id))
   }, undefined, { undo: false })

@@ -21,9 +21,10 @@ import { CUSTOMERS, tileOf, tileLine } from '@/tileos/data/jobs'
 import { EST_STATUS, EST_STEP, STEP_ORDER, curRev, revTotal, estAmount, teamOf, bucketOf, turnOf, holderOf, insideOf, openNotes, type Estimate, type EstLine, type EstBucket, type EstNote, type EstTeam } from '@/tileos/data/estimates'
 import { FLOORS, sortAreas, guessSurfaces, isOutside } from '@/tileos/data/areas'
 import { qbLive, qbWords } from './qbsync'
-import { useQbEstimates, qbCat, qbDay, EstTag, type TagCat, type QbList, type StandCat } from './qbestlist'
+import { EstWriteModal } from './estwrite'
+import { useQbEstimates, qbCat, qbDay, EstTag, QbEstWindow, type TagCat, type QbList, type StandCat } from './qbestlist'
 import { useSales, loadSales, readSales, bidsOf, placesOf, WAIT_DAYS, type Sales, type Bid } from './reportsales'
-import { surelyFor, type QbEst } from './qbscope'
+import { surelyFor, qbEstimatesCached, type QbEst } from './qbscope'
 import { printNode } from '@/tileos/lib/print'
 import { EstimatePaper, paperGroups, paperText } from './estpaper'
 import { DocPanel, PanelBar } from './docview'
@@ -33,7 +34,7 @@ import { estEditLines, newLine, estSend, estRevise, estLost, estFollowUp } from 
 import { TODAY, md, isoFromLabel, labelFromIso, addDays } from '@/tileos/lib/today'
 import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '@/tileos/components/ui/sort'
 import { peopleOn, turnOn, namesOf, stepLabel, estSteps, stepAfter, setEstimatePeople } from './estpeople'
-import { setEstimateDue, estStartTakeoff, estHandOff, estSendBack, estAddNote, estToggleNote, estRemoveNote, aiDraftFor, applyAiDraft, plansUploaded, docUploaded, estAddArea, estAddSurface, estSetArea, estRemoveArea, setEstTeam, companyAreas, companySurfaces, addCompanyArea, surfaceOf, EST_PEOPLE, sameJobCandidates, moveEstimateTo, TEAM_KEYS, TEAM_LABEL } from './estflow'
+import { setEstimateDue, estStartTakeoff, estHandOff, estGoesOut, estSendBack, estAddNote, estToggleNote, estRemoveNote, aiDraftFor, applyAiDraft, plansUploaded, docUploaded, estAddArea, estAddSurface, estSetArea, estRemoveArea, setEstTeam, companyAreas, companySurfaces, addCompanyArea, surfaceOf, EST_PEOPLE, sameJobCandidates, moveEstimateTo, TEAM_KEYS, TEAM_LABEL } from './estflow'
 import { insidePeople } from './steps-ui'
 import { EstAsk } from './estreq'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -188,6 +189,8 @@ const QbEstimatesPage = React.memo(function QbEstimatesPage({ qb }: { qb: QbList
     const sentDay = (e: Estimate) => isoFromLabel([...e.revs].reverse().find((r) => r.sentOn)?.sentOn) || ''
     const ours = s.estimates.filter((e) => s.jobs[e.jobId]).filter((e) => {
       const c = catOf(e)
+      /* in QuickBooks already: its line there says it */
+      if (e.qb?.id && qbIds.has(e.qb.id)) return false
       if (PRICING_C.includes(c)) return !covered(e)
       /* out: only while QuickBooks doesn't have it — put in since it was last read, sent today on its way, or refused */
       if (e.qb?.id) return !qbIds.has(e.qb.id)
@@ -629,8 +632,13 @@ export function EstimateModal({ id, desk: atDesk, level }: { id: string; /** str
   /* everyone acts for themselves; the owner can act for anyone */
   const canAct = ownerish(s) || (b === 'request' ? s.role === 'office' : turns.includes(me))
   const back = () => setPanel(null)
+  /* (Dec 27) in QuickBooks: it opens the way every estimate there does */
+  if (!desk0 && st === 'sent' && e.qb?.id && qbEstimatesCached()?.some((x) => x.id === e.qb!.id)) return <QbEstWindow id={e.qb.id} level={level} />
   /* nothing measured yet: what's here and what's next, not an empty desk */
-  if (!desk0 && !e.revs.some((r) => r.lines.length) && ['request', 'takeoff'].includes(b) && ['request', 'estimating'].includes(st)) return <EstAsk e={e} level={level} onDesk={(p) => { setDesk0(true); setPanel(!p ? null : typeof p === 'string' ? { t: p } : { t: 'doc', doc: p.doc }) }} />
+  if (!desk0 && !e.revs.some((r) => r.lines.length) && ['request', 'takeoff'].includes(b) && ['request', 'estimating'].includes(st)) return <EstAsk e={e} level={level} onDesk={(p) => { if (!p) { s.swap({ t: 'estwrite', est: e.id }); return } setDesk0(true); setPanel(typeof p === 'string' ? { t: p } : { t: 'doc', doc: p.doc }) }} />
+  /* (Dec 27) being priced: written in the same window every estimate opens in (features/estwrite). This desk, with its
+     review notes and what changed since the last revision, is one tap from there */
+  if (!desk0 && ['request', 'estimating', 'revision'].includes(st)) return <EstWriteModal est={e.id} level={level} />
 
   /* the path: the request, every step inside the company (the company's own too), sent, approved */
   const steps = estSteps(s)
@@ -1462,7 +1470,7 @@ export function EstSendModal({ id, sent, level }: { id: string; sent?: boolean; 
             <>
               <Button className="ml-auto" variant="ghost" onClick={s.close}>Not yet</Button>
               <Tip label={blocked ? 'Check off every note first' : 'It goes out, and the follow-up starts'}>
-                <span><Button variant="primary" icon={<Send />} disabled={blocked} onClick={() => { s.close(); estHandOff(e.id) }}>Approve and send</Button></span>
+                <span><Button variant="primary" icon={<Send />} disabled={blocked} onClick={() => { s.close(); estGoesOut(e.id) }}>Approve and send</Button></span>
               </Tip>
             </>
           )}

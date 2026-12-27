@@ -1115,12 +1115,12 @@ function FromCell({ k, title }: { k: MailKind; title: string }) {
   const [v, setV] = React.useState(saved)
   React.useEffect(() => setV(saved), [saved])
   const bad = !!v.trim() && !EMAIL_OK(v)
-  const save = () => { const t = v.trim(); if (t === saved || bad) return; setEmailRule({ [k]: t || undefined }, t ? `${title} come from ${t}` : `${title}: back to the person who sends them`) }
+  const save = () => { const t = v.trim(); if (t === saved || bad) return; setEmailRule({ [k]: t || undefined }, t ? `${title} come from ${t}` : k === 'estimates' ? 'Estimates go out from QuickBooks' : `${title}: back to the person who sends them`) }
   /* saved a moment after the last key, too — closing the page right after typing doesn't lose it */
   React.useEffect(() => { const t = v.trim(); if (t === saved || (t && !EMAIL_OK(t))) return; const id = setTimeout(save, 1500); return () => clearTimeout(id) }, [v])
   return (
     <span className="flex w-full flex-col gap-1">
-      <TextInput value={v} onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save() }} placeholder="The person who sends it" aria-label={`${title} come from`} className={cn('w-full', bad && 'border-bad-300')} data-email-from={k} />
+      <TextInput value={v} onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save() }} placeholder={k === 'estimates' ? 'QuickBooks' : 'The person who sends it'} aria-label={`${title} come from`} className={cn('w-full', bad && 'border-bad-300')} data-email-from={k} />
       {bad && <span className="text-[0.75rem] font-medium text-bad-600">That isn’t an email address</span>}
     </span>
   )

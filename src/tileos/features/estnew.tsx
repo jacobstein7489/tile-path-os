@@ -20,6 +20,7 @@ import { SearchSelect } from '@/tileos/components/ui/select'
 import { AddressInput } from '@/tileos/components/ui/address'
 import { placeFrom, placeText, streetName, type Pin } from '@/lib/mappin'
 import { fixPin } from './pin'
+import { useSales, loadSales } from './reportsales'
 
 export type PickedArea = { name: string; floor?: string; surfaces: string[] }
 
@@ -194,6 +195,7 @@ function linkLead(id: string, jobId: string) {
     l.next = undefined
   }, undefined, { undo: false })
 }
+const WROTE = 'tileos-est-mine'
 export function NewEstimateModal({ level, name: name0, address: address0, est, lead }: { level: number; name?: string; address?: string; /** (Dec 14) opened from Estimates: it says estimate */ est?: boolean; /** (Dec 23) started from a lead: the lead follows this estimate */ lead?: string }) {
   const s = useStore()
   const [name, setName] = React.useState(name0 || '')
@@ -208,7 +210,9 @@ export function NewEstimateModal({ level, name: name0, address: address0, est, l
   const [docs, setDocs] = React.useState<string[]>([])
   const [files, setFiles] = React.useState<File[]>([])
   const [over, setOver] = React.useState(false)
-  const [team, setTeam] = React.useState<EstTeam>(() => companyTeam(s))
+  /* (Dec 25, 15:54, Jacob: "start creating estimates in Tile OS") written by whoever starts it: straight to it. Whoever did
+     it last time is picked */
+  const [team, setTeam] = React.useState<EstTeam>(() => { const c = companyTeam(s); let mine = false; try { mine = localStorage.getItem(WROTE) === '1' } catch { /* not kept */ } return mine ? { ...c, takeoff: meOf(s.role) } : c })
   const [who, setWho] = React.useState(false)
   /* nothing to measure — measured already, or it's simple: it goes straight to pricing */
   const [noTakeoff, setNoTakeoff] = React.useState(false)
@@ -229,7 +233,12 @@ export function NewEstimateModal({ level, name: name0, address: address0, est, l
   const like = projectLike(s, finalName, placeFrom(address).address)
   const on = onJob ? s.jobs[onJob] : undefined
   const place = placeFrom(address)
-  const create = () => { const r = newEstimate({ name: on ? on.name : finalName, address: on ? on.address : place.address, ...(on ? {} : place.pin ? { pin: place.pin } : spot ? { pin: spot } : {}), clientId: on ? on.clientId : client?.id || 'new', client: on ? on.client : client?.name || cq.trim(), due, scope: scope.trim() || 'Scope to confirm from the plans', docs: shownDocs, team, areas, files, onJob: on?.id, noTakeoff }); if (r && !on && place.pin) void fixPin(r.jobId); if (r && lead) linkLead(lead, r.jobId) }
+  /* he writes it himself: straight to it, no date asked and nobody told */
+  const mine = !noTakeoff && team.takeoff === me && ['owner', 'pm', 'office', 'estimator'].includes(s.role)
+  const inQb = useSales((x) => x.sales?.customers)
+  React.useEffect(() => { void loadSales() }, [])
+  const also = React.useMemo(() => (inQb || []).filter((c) => !c.parentId && !/\(deleted\)/i.test(c.name)).map((c) => c.name), [inQb])
+  const create = () => { const r = newEstimate({ name: on ? on.name : finalName, address: on ? on.address : place.address, ...(on ? {} : place.pin ? { pin: place.pin } : spot ? { pin: spot } : {}), clientId: on ? on.clientId : client && !client.id.startsWith('new') ? client.id : 'new', client: on ? on.client : client?.name || cq.trim(), due: mine ? '' : due, scope: scope.trim() || 'Scope to confirm from the plans', docs: shownDocs, team, areas, files, onJob: on?.id, noTakeoff, mine }); try { localStorage.setItem(WROTE, mine ? '1' : '0') } catch { /* not kept */ } if (r && !on && place.pin) void fixPin(r.jobId); if (r && lead) linkLead(lead, r.jobId) }
   const tk = PEOPLE[team.takeoff]
   /* the bid is due today unless you say otherwise — the next two weeks of work days */
   const dueOpts = Array.from({ length: 21 }, (_, i) => addDays(TODAY, i)).filter((d, i) => i === 0 || (dow(d) !== 0 && dow(d) !== 6)).slice(0, 11).map((d) => ({ key: md(d), label: `${d === TODAY ? 'Due today · ' : 'Due '}${dayShort(d)}` }))
@@ -242,7 +251,7 @@ export function NewEstimateModal({ level, name: name0, address: address0, est, l
       title={est ? 'New estimate' : 'New project'}
       header={<FormHead k="newreq" title={est ? 'New estimate' : undefined} />}
       bodyClass="px-6 py-5 max-sm:px-4"
-      footer={<Button variant="primary" className="ml-auto max-sm:flex-1" disabled={!ok} onClick={create} data-create-project>{est ? 'Start the estimate' : 'Create project'}</Button>}
+      footer={<Button variant="primary" className="ml-auto max-sm:flex-1" disabled={!ok} onClick={create} data-create-project>{mine ? 'Write it' : est ? 'Start the estimate' : 'Create project'}</Button>}
     >
       <NewProjectKind value="price" onChange={(v) => { if (v === 'won') s.swap({ t: 'newproject', name, address }) }} />
       <FormRow label="Project">
@@ -263,20 +272,20 @@ export function NewEstimateModal({ level, name: name0, address: address0, est, l
       </FormRow>
       {!on && (
         <FormRow label="Client or GC">
-          <ClientField value={client} onChange={(c) => { setClient(c); if (!c) setCq('') }} />
+          <ClientField value={client} onChange={(c) => { setClient(c); if (!c) setCq('') }} also={also} />
         </FormRow>
       )}
-      {/* who measures it — on site, or the takeoff from the plans — and by when: one line */}
-      <FormRow label="Who measures it">
+      {/* who does it — himself, or the takeoff from the plans — and by when */}
+      <FormRow label="Who does it">
         <div className="grid grid-cols-1 gap-2" data-measure>
           <Menu align="start" width={280} trigger={<button type="button" aria-label="Who does the takeoff" className={FIELD_BOX} data-measure-who={noTakeoff ? 'none' : team.takeoff}>{noTakeoff ? <Ruler className="h-4 w-4 shrink-0 text-faint" /> : <Avatar who={team.takeoff} size={22} plain />}<span className="min-w-0 flex-1 break-words">{noTakeoff ? 'No measuring. Straight to pricing' : team.takeoff === me ? 'Me' : tk.name}</span><ChevronDown className="h-4 w-4 shrink-0 text-faint" /></button>}>
-            <MenuLabel>Who measures it</MenuLabel>
+            <MenuLabel>Who does it</MenuLabel>
             {/* you first — then the rest */}
             {[me, ...(people.length ? people : EST_PEOPLE).filter((x) => x !== me)].map((x) => <MenuItem key={x} icon={<Avatar who={x} size={20} plain />} checked={!noTakeoff && x === team.takeoff} hint={x === me ? undefined : PEOPLE[x]?.roleLabel} onSelect={() => { setNoTakeoff(false); setTeam({ ...team, takeoff: x }) }}>{x === me ? 'Me' : PEOPLE[x]?.name}</MenuItem>)}
             <MenuSep />
             <MenuItem icon={<Ruler className="h-4 w-4" />} checked={noTakeoff} hint="Measured already, or nothing to measure" onSelect={() => setNoTakeoff(true)} data-no-takeoff>No measuring</MenuItem>
           </Menu>
-          <SearchSelect label="Bid due" value={due} onChange={setDue} search={false} width={260} options={dueOpts} plain />
+          {!mine && <SearchSelect label="Bid due" value={due} onChange={setDue} search={false} width={260} options={dueOpts} plain />}
         </div>
       </FormRow>
       {/* plans, if there are any — one small button; what's added shows under it */}

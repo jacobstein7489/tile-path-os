@@ -25,7 +25,7 @@ import { askCompanyAI, hearCompanyAI, type Answer, type Heard } from '@/lib/comp
 import { setHearer } from '@/tileos/components/ui/voice'
 import { streamTalk, TalkStopped } from '@/tileos/lib/talkstream'
 import { inviteLink, inviteStatus, sendInvite, removeAccess } from '@/lib/invite'
-import { qbStatus, qbConnect, qbDisconnect, qbItems, qbPushInvoice, qbSendInvoice, qbPayment, qbPull, qbPushEstimate, qbVendorBills, qbEstimates, qbJobs, qbSales, qbMarkEstimate, qbPushPO } from '@/lib/quickbooks'
+import { qbStatus, qbConnect, qbDisconnect, qbItems, qbPushInvoice, qbSendInvoice, qbPayment, qbPull, qbVendorBills, qbEstimates, qbJobs, qbSales, qbMarkEstimate, qbPushPO, qbOpenEstimate, qbWriteEstimate, qbEstimatePdf } from '@/lib/quickbooks'
 import { mailStatus, sendTileMail } from '@/lib/mail'
 import { pushKey, pushSave, pushDrop, pushTest } from '@/lib/push'
 import { startQbSync, stopQbSync } from '@/tileos/features/qbsync'
@@ -57,7 +57,7 @@ const SHAPE: Partial<Record<keyof Data, Shape>> = {
   messages: 'map', stepRecs: 'map', jobSteps: 'map', seen: 'map', ignored: 'map', crewDays: 'map',
   tasks: 'list', money: 'list', pos: 'list', mats: 'list', checks: 'list', bookings: 'list', notices: 'list', punch: 'list', ipos: 'list', files: 'list',
   items: 'list', estimates: 'list', designers: 'list', suppliers: 'list', events: 'list', team: 'list', shortages: 'list', trash: 'list',
-  ready: 'one', lost: 'one', rules: 'keys', access: 'keys', inactive: 'one', leads: 'list', asks: 'list', qbStand: 'map',
+  ready: 'one', lost: 'one', rules: 'keys', access: 'keys', inactive: 'one', leads: 'list', asks: 'list', qbStand: 'map', estDrafts: 'map',
 }
 const shapeOf = (k: string): Shape => (SHAPE as any)[k] || 'one'
 export function idOf(k: string, el: any): string {
@@ -646,7 +646,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.waForms = async (submit) => (await waForms({ data: { submit: !!submit } })) as any
   REAL.waSendForm = async (to, form, params, then, page) => (await waSendForm({ data: { to, form, params, then, page } })) as any
   REAL.visitLink = async (jobId, day, snap) => { try { const r = await visitLinkFor({ data: { jobId, day, snap } }); return r.ok ? { ok: true as const, url: `${PUBLISHED}/v/${r.token}` } : { ok: false as const, why: r.why === 'denied' ? 'Only the team can send it' : r.why === 'nokey' ? 'The visit page isn’t set up on the server yet' : 'Couldn’t keep the visit just now · try again' } } catch { return { ok: false as const, why: 'Couldn’t reach the server' } } }
-  REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }), po: (d) => qbPushPO({ data: d }), markEstimate: (id, lost, got, from) => qbMarkEstimate({ data: { id, lost, got, from } }), jobs: () => qbJobs(), sales: (since) => qbSales({ data: { since } }) }
+  REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }), po: (d) => qbPushPO({ data: d }), markEstimate: (id, lost, got, from) => qbMarkEstimate({ data: { id, lost, got, from } }), openEstimate: (id) => qbOpenEstimate({ data: { id } }), writeEstimate: (d) => qbWriteEstimate({ data: d }), estimatePdf: (id) => qbEstimatePdf({ data: { id } }), jobs: () => qbJobs(), sales: (since) => qbSales({ data: { since } }) }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }
   /* notifications: this device on or off, and a test */
   REAL.push = { key: () => pushKey(), save: (d) => pushSave({ data: d }), drop: (endpoint) => pushDrop({ data: { endpoint } }), test: () => pushTest() }

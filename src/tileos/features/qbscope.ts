@@ -61,6 +61,13 @@ export function qbEstimateMarked(id: string, status: string) {
   if (cache) { cache = { ...cache, list: cache.list.map((e) => (e.id === id ? { ...e, status } : e)) }; void putLocal(EST_KEY, cache.list).catch(() => undefined) }
   try { window.dispatchEvent(new Event(QB_EST_MARKED)) } catch { /* no window */ }
 }
+/** (Dec 27) one just made or changed from here, as QuickBooks has it now: on the list at once */
+export function qbEstimatePut(e: QbEst) {
+  const list = cache?.list || []
+  cache = { at: cache?.at || 0, list: list.some((x) => x.id === e.id) ? list.map((x) => (x.id === e.id ? e : x)) : [e, ...list] }
+  void putLocal(EST_KEY, cache.list).catch(() => undefined)
+  try { window.dispatchEvent(new Event(QB_EST_MARKED)) } catch { /* no window */ }
+}
 /** (Dec 25) an estimate just went into QuickBooks: the list is read again (Estimates shows QuickBooks' copy) */
 export const QB_EST_CHANGED = 'tileos:qb-estimates'
 export function qbEstimatesChanged() {

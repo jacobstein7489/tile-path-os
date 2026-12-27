@@ -7,7 +7,7 @@
  * project's facts, its Billing — like the estimate in QuickBooks: whose, its number, its date, where it stands, its
  * lines, its total. */
 import * as React from 'react'
-import { ExternalLink, ChevronLeft, Building2, FolderPlus, FilePen } from 'lucide-react'
+import { ExternalLink, ChevronLeft, Building2, FolderPlus, FilePen, Ruler, Send } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { fmtMoney, type Job } from '@/tileos/data/model'
@@ -216,9 +216,18 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
   const own = e ? qbJobOf(s, e, true) : undefined
   const makes = ['owner', 'pm', 'office'].includes(s.role)
   const po = e && own ? [...s.ipos].reverse().find((p) => p.jobId === own.id && !blankPO(p) && (p.ests ? p.ests.includes(e.id) : true)) : undefined
-  const next = !e || !makes ? null
+  /* (Dec 25, 15:54, Jacob: "edit or revise it here") changed right here, in the same window. Halfway through already: on with
+     it. Made here and not sent yet: that's what's next */
+  const canWrite = !!e && ['owner', 'pm', 'office', 'estimator'].includes(s.role) && !!REAL.qb?.openEstimate && !/^(closed|converted)$/i.test(e.status || '')
+  const half = !!e && !!s.estDrafts?.[e.id]
+  const write = () => { if (e) s.swap({ t: 'estwrite', qb: e.id, ids }) }
+  const mail = () => { if (e) s.open({ t: 'estmail', id: e.id }) }
+  const unsent = now === 'sent' && !!ours?.qb?.id && !ours.qb.emailed
+  const next = !e || !(makes || (canWrite && (half || now === 'revision'))) ? null
+    : canWrite && half ? <Button variant="primary" onClick={write} className={NEXT} data-qb-est-write>Finish the changes</Button>
+    : canWrite && makes && unsent ? <Button variant="primary" onClick={mail} className={NEXT} data-qb-est-send>Send</Button>
     : now === 'sent' ? <Button variant="primary" disabled={busy} onClick={() => move()} className={NEXT} data-qb-est-won>{busy ? 'Saving' : 'Mark approved'}</Button>
-      : now === 'revision' ? <a href={qbLink(e)} target="_blank" rel="noopener noreferrer" className={cn(LINK_BTN, NEXT)}><ExternalLink className="h-4 w-4" />Revise it in QuickBooks</a>
+      : now === 'revision' ? (canWrite ? <Button variant="primary" onClick={write} className={NEXT} data-qb-est-write>Revise it</Button> : <a href={qbLink(e)} target="_blank" rel="noopener noreferrer" className={cn(LINK_BTN, NEXT)}><ExternalLink className="h-4 w-4" />Revise it in QuickBooks</a>)
         : now !== 'approved' ? null
           : po ? <Button variant="primary" onClick={() => s.open({ t: 'ipo', id: po.id })} className={NEXT} data-qb-est-po={po.id}>Open the PO</Button>
             : <Button variant="primary" disabled={busy} onClick={() => (own ? s.open({ t: 'book', jobId: own.id, ests: [e.id] }) : move('po'))} className={NEXT} data-qb-est-makepo>Make the PO</Button>
@@ -260,9 +269,11 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
       footer={showList ? (job ? <div className="flex w-full justify-end"><Button onClick={() => toJob(job.id)} className="max-sm:w-full" data-qb-est-job>Open the project</Button></div> : undefined) : e ? (
         <div className="flex w-full items-center justify-end gap-2">
           <Menu align="end" width={240} trigger={<Button className="max-sm:grow" data-qb-est-more>More</Button>}>
+            {canWrite && !half && now !== 'revision' && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={write} data-qb-est-write>Change it</MenuItem>}
+            {canWrite && makes && !half && !unsent && now !== 'lost' && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={mail} data-qb-est-send>Send it</MenuItem>}
             {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => toJob(job.id)} data-qb-est-job>Open the project</MenuItem>}
             {!own && now === 'approved' && makes && <MenuItem icon={<FolderPlus className="h-4 w-4" />} onSelect={() => move('job')} data-qb-est-start>Add it to Projects</MenuItem>}
-            {ours && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => s.open({ t: 'estimate', id: ours.id })} data-qb-est-ours>Open its takeoff</MenuItem>}
+            {ours && <MenuItem icon={<Ruler className="h-4 w-4" />} onSelect={() => s.open({ t: 'estimate', id: ours.id, desk: true })} data-qb-est-ours>Open its takeoff</MenuItem>}
             <MenuItem icon={<ExternalLink className="h-4 w-4" />} onSelect={() => window.open(qbLink(e), '_blank', 'noopener')} data-qb-est-open>Open in QuickBooks</MenuItem>
           </Menu>
           {next}

@@ -65,7 +65,31 @@ export function estStart(estId: string, who: PersonKey = 'estimator') {
   }, 'Estimating started')
 }
 
-export function estSend(estId: string) {
+/** (Dec 27) written here and saved in QuickBooks, not sent yet: it's priced, and from now on it's QuickBooks' estimate on
+ *  the list. Nobody has it on their Today any more */
+export function estInQb(estId: string, est: { id: string; doc?: string; customerId: string; total: number }, sync: string) {
+  S().commit((s) => {
+    const e = s.estimates.find((x) => x.id === estId)
+    if (!e) return
+    const j = s.jobs[e.jobId]
+    e.revs.forEach((r) => { if (r.status === 'sent') r.status = 'superseded' })
+    curRev(e).status = 'sent'
+    e.status = 'sent'
+    e.step = undefined
+    e.backTo = undefined
+    e.qb = { ...(e.qb || {}), id: est.id, sync, doc: est.doc, customerId: est.customerId, at: new Date().toISOString(), error: undefined }
+    e.log.push(L(me(), `In QuickBooks${est.doc ? ` as #${est.doc}` : ''} · ${fmtMoney(est.total)}`))
+    if (j) {
+      if (PRICING_STAGES.includes(j.stage)) { j.stage = 'followup'; j.headline = 'Estimate in QuickBooks' }
+      /* surely this job's, whatever its name is there */
+      j.qb = { ...(j.qb || {}), ids: Array.from(new Set([...(j.qb?.ids || []), est.id])) }
+    }
+    closeTasks(s, s.tasks.filter((t) => t.jobId === e.jobId && t.state !== 'done' && (t.type === 'Pricing' || t.action?.kind === 'estimate:' + e.id)).map((t) => t.id), 'Estimate in QuickBooks')
+    addHist(s, e.jobId, { who: me(), kind: 'pricing', title: `Estimate${est.doc ? ` #${est.doc}` : ''} is in QuickBooks · ${fmtMoney(est.total)}`, ref: { t: 'estimate', id: e.id } })
+  }, undefined, { undo: false })
+}
+
+export function estSend(estId: string, o: { /** QuickBooks has it and emailed it: only the follow-up is left */ there?: boolean } = {}) {
   const e0 = S().estimates.find((x) => x.id === estId)
   if (!e0) return
   const r0 = curRev(e0)
@@ -103,11 +127,11 @@ export function estSend(estId: string) {
       p.nextFollowUp = fu
     }
     closeTasks(s, s.tasks.filter((t) => t.jobId === e.jobId && t.state !== 'done' && t.type === 'Pricing').map((t) => t.id), 'Estimate sent')
-    if (!(s.rules.autoOff || []).includes('est-followup')) newTask(s, { jobId: e.jobId, title: `Follow up on ${e.id} · ${j?.name}`, type: 'Pricing', owner: fol, also: fols.length > 1 ? fols.slice(1) : undefined, for: fols.length ? rolesOf(s as any, fols) : [FOL_ROLE[fol] || 'office'], watch: ['owner'], state: 'waiting', waitingOn: 'Client', followUp: fu, tone: 'neutral', where: `Revision ${r.n} · ${fmtMoney(total)} · sent ${NOW}`, action: { label: 'Open estimate', kind: 'estimate:' + e.id } })
+    if (!(s.rules.autoOff || []).includes('est-followup')) newTask(s, { jobId: e.jobId, title: `Follow up on ${e.qb?.doc ? `estimate #${e.qb.doc}` : e.id} · ${j?.name}`, type: 'Pricing', owner: fol, also: fols.length > 1 ? fols.slice(1) : undefined, for: fols.length ? rolesOf(s as any, fols) : [FOL_ROLE[fol] || 'office'], watch: ['owner'], state: 'waiting', waitingOn: 'Client', followUp: fu, tone: 'neutral', where: `Revision ${r.n} · ${fmtMoney(total)} · sent ${NOW}`, action: { label: 'Open estimate', kind: 'estimate:' + e.id } })
     addHist(s, e.jobId, { who: me(), kind: 'pricing', title: `${e.id} revision ${r.n} sent · ${fmtMoney(total)}`, ref: { t: 'estimate', id: e.id } })
-  }, `${e0.id} sent · it’s ${namesOf(fols.length ? fols : [fol], null, true)}’s now`, { close: true, sub: `${namesOf(fols.length ? fols : [fol])} ${fols.length > 1 ? 'follow' : 'follows'} up with ${S().jobs[e0.jobId]?.client || 'the client'} ${fu === 'Today' ? 'today' : fu}. It’s on their Today. Yes makes it a project; changes start the next revision.`, flow: [...estSteps(S()).map((x) => ({ who: peopleOn(S(), e0, x.key)[0], label: x.label, state: 'done' as const })), { who: fol, label: 'Follows up', state: 'now' }, { label: 'Client', state: 'next' }] })
+  }, o.there ? undefined : `${e0.id} sent · it’s ${namesOf(fols.length ? fols : [fol], null, true)}’s now`, o.there ? { undo: false } : { close: true, sub: `${namesOf(fols.length ? fols : [fol])} ${fols.length > 1 ? 'follow' : 'follows'} up with ${S().jobs[e0.jobId]?.client || 'the client'} ${fu === 'Today' ? 'today' : fu}. It’s on their Today. Yes makes it a project; changes start the next revision.`, flow: [...estSteps(S()).map((x) => ({ who: peopleOn(S(), e0, x.key)[0], label: x.label, state: 'done' as const })), { who: fol, label: 'Follows up', state: 'now' }, { label: 'Client', state: 'next' }] })
   /* QuickBooks connected: the estimate goes there and to the client by email, with QuickBooks' PDF */
-  if (qbLive()) void pushEstimate(estId, { email: true })
+  if (qbLive() && !o.there) void pushEstimate(estId, { email: true })
 }
 
 /** the client wants changes: a new revision, with each thing they asked for as a note to check off */

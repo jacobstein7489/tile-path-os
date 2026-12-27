@@ -10,7 +10,7 @@ import { seedRefs } from '@/tileos/lib/utils'
 import { TODAY, addDays, dow, pickedLabel } from '@/tileos/lib/today'
 import { showPop } from '@/tileos/lib/pop'
 import type { Role, PersonKey } from '@/tileos/data/model'
-import type { QbStatus, InvoiceIn, InvoiceOut, EstimateIn, EstimateOut, QbPaid, QbBilled, QbEst, QbCust, QbInv, QbSales } from '@/lib/quickbooks'
+import type { QbStatus, InvoiceIn, InvoiceOut, QbPaid, QbBilled, QbEst, QbCust, QbInv, QbSales } from '@/lib/quickbooks'
 import type { MailStatus, MailIn } from '@/lib/mail'
 
 export type SaveMode = 'sample' | 'fresh'
@@ -104,7 +104,6 @@ export const REAL: {
     items: () => Promise<{ ok: true; items: { id: string; name: string; type: string }[] } | { ok: false; why: string; detail?: string }>
     push: (inv: InvoiceIn) => Promise<InvoiceOut>
     send: (d: { id: string; to: string; cc?: string[]; from?: string; replyTo?: string[]; subject?: string; html?: string; file?: string; kind?: 'invoice' | 'estimate' }) => Promise<{ ok: true; via: 'tileos' | 'quickbooks' } | { ok: false; why: string; detail?: string }>
-    estimate: (est: EstimateIn) => Promise<EstimateOut>
     pay: (d: { invoiceId: string; customerId: string; amount: number; date?: string; ref?: string; note?: string }) => Promise<{ ok: true; id: string } | { ok: false; why: string; detail?: string }>
     pull: (ids: string[]) => Promise<{ ok: true; invoices: { id: string; balance: number; total: number; doc?: string; sync: string }[] } | { ok: false; why: string; detail?: string }>
     /** what we paid each vendor (bills and checks) since a day — read only. Optional: an older server doesn't have it */
@@ -115,6 +114,10 @@ export const REAL: {
     po?: (d: import('@/lib/quickbooks').PoIn) => Promise<import('@/lib/quickbooks').PoOut>
     markEstimate?: (id: string, lost: boolean, /** accepted: they said yes */ got?: boolean, /** where it stood when it was looked at */ from?: string) => Promise<{ ok: true; status: string } | { ok: false; why: string; detail?: string }>
     estimates?: (since?: string) => Promise<{ ok: true; estimates: QbEst[] } | { ok: false; why: string; detail?: string }>
+    /** (Dec 27) an estimate written here: one that's there opened to be changed, what's written put there, and its PDF */
+    openEstimate?: (id: string) => Promise<{ ok: true; est: import('@/lib/estlines').OpenEst } | { ok: false; why: string; detail?: string }>
+    writeEstimate?: (d: import('@/lib/qbestimate').WriteEst) => Promise<{ ok: true; est: QbEst; sync: string } | { ok: false; why: string; detail?: string }>
+    estimatePdf?: (id: string) => Promise<{ ok: true; pdf: string } | { ok: false; why: string; detail?: string }>
     /** (Dec 9) every customer there (a job under a customer), with its address, and what each was invoiced — to bring
      *  projects in. Read only. Optional: an older server doesn't have it */
     jobs?: () => Promise<{ ok: true; customers: QbCust[]; invoices: QbInv[] } | { ok: false; why: string; detail?: string }>
