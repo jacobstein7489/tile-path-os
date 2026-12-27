@@ -50,7 +50,12 @@ export function EstAsk({ e, onDesk, level }: { e: Estimate; /** the measuring de
   const [busy, setBusy] = React.useState('')
   if (!j) return null
   const fresh = e.status === 'request'
-  const docs = s.pricing[e.jobId]?.docs || []
+  /* what they sent: what's here and what isn't. Nothing said about any of them (brought in from Asana): only the plans */
+  const had = s.pricing[e.jobId]?.docs || []
+  const docs = had.length ? had : [{ name: 'Plans', status: 'missing' as const, note: '' }]
+  const told = s.hist[e.jobId] || []
+  const notes = told.find((h) => h.title === 'Notes from Asana')?.detail
+  const task = told.map((h) => /https:\/\/app\.asana\.com\/\S+/.exec(h.detail || '')?.[0]).find(Boolean)
   const runs = ['owner', 'pm', 'office'].includes(s.role)
   const open = (doc: string) => { const f = [...s.files].reverse().find((x) => x.jobId === e.jobId && (x as { doc?: string }).doc === doc); if (f) s.open({ t: 'file', id: f.id }); else onDesk({ doc }) }
   const upload = async (list: File[]) => { if (!list.length) return; setBusy(want.current); await docUploaded(e.jobId, want.current, list); setBusy('') }
@@ -73,7 +78,7 @@ export function EstAsk({ e, onDesk, level }: { e: Estimate; /** the measuring de
             : <Button variant="primary" className={NEXT} onClick={() => onDesk()} data-ask-desk>Open the takeoff</Button>}
         </div>
       }>
-      <div className="border-t border-forest-200" data-ask={e.id}>
+      <div className="border-t border-forest-200 max-sm:-mt-3 max-sm:border-t-0" data-ask={e.id}>
         <input ref={add} type="file" accept=".pdf,image/*" multiple className="hidden" onChange={(x) => { const f = Array.from(x.target.files || []); x.target.value = ''; void upload(f) }} />
         <Fact name="Takeoff">
           <Menu align="end" width={260} trigger={<button type="button" className="inline-flex shrink-0 items-center gap-2 rounded-md text-[0.9375rem] text-ink outline-none transition-colors hover:text-brand-700" data-ask-who={who}><Avatar who={who} size={24} />{PEOPLE[who].name}<ChevronDown className="h-4 w-4 text-faint" /></button>}>
@@ -88,6 +93,7 @@ export function EstAsk({ e, onDesk, level }: { e: Estimate; /** the measuring de
               : <button type="button" className={LINK} onClick={() => open(d.name)} data-ask-open={d.name}>Open</button>}
           </Fact>
         ))}
+        {(notes || task) && <Fact name="Notes" sub={notes}>{task ? <a href={task} target="_blank" rel="noopener noreferrer" className={LINK}>Open in Asana</a> : null}</Fact>}
       </div>
     </EstShell>
   )
@@ -106,7 +112,7 @@ export function EstNoneModal({ id, name, of, level }: { id: string; name: string
           <Button variant="primary" className={NEXT} icon={<ExternalLink />} onClick={() => window.open(`https://app.qbo.intuit.com/app/customerdetail?nameId=${encodeURIComponent(id)}`, '_blank', 'noopener')} data-none-qb>Open in QuickBooks</Button>
         </div>
       }>
-      <div className="border-t border-forest-200 py-4 text-[0.9375rem] leading-relaxed text-ink-2" data-none={id}>Make one in QuickBooks and it shows here by itself.</div>
+      <div className="border-t border-forest-200 py-4 text-[0.9375rem] leading-relaxed text-ink-2 max-sm:border-t-0 max-sm:pt-0" data-none={id}>Make one in QuickBooks and it shows here by itself.</div>
     </EstShell>
   )
 }

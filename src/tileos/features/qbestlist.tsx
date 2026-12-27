@@ -269,7 +269,7 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
       <div className="flex flex-col gap-5 pb-4 pt-1" data-qb-est={cur}>
         {showList && (
           <>
-            <div className="border-t border-forest-200" data-qb-est-list>
+            <div className="border-t border-forest-200 max-sm:-mt-2 max-sm:border-t-0" data-qb-est-list>
               {sib.map((x) => {
                 const go = () => { setCur(x.id); setListing(false) }
                 return (

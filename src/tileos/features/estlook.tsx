@@ -64,7 +64,7 @@ export function EstWork({ rooms }: { rooms: WorkRoom[] }) {
         return (
           <section key={i} data-qb-est-section>
             {top && <h3 className={cn('m-0 border-b border-forest-200 pb-2 font-display text-[1.0625rem] font-bold tracking-[-0.01em] text-forest-700', i > 0 && 'mt-7')} data-qb-est-floor>{r.floor}</h3>}
-            <div className={cn('py-4', !top && (i > 0 ? 'border-t border-line' : 'border-t border-forest-200'))}>
+            <div className={cn('py-4', !top && (i > 0 ? 'border-t border-line' : 'border-t border-forest-200 max-sm:border-t-0 max-sm:pt-0'))}>
               {r.name && (
                 <div className={ROW} data-qb-est-room>
                   <span className="min-w-0 break-words text-[1rem] font-semibold text-ink">{r.name}</span>
