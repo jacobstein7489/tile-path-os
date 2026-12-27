@@ -1,0 +1,133 @@
+/* (Dec 26, 22:41, Jacob: "It's supposed to pull in all line items from the estimate, and then I should be able to remove or
+ * modify whatever I'm opening up. It just pulls in master shower install per plans 1370… Who decided it goes for Leo? I
+ * never said it goes to Leo… I want to remove it. I can't") A PO before it goes. It's the job's: the estimate's lines, and
+ * what was changed on them (a line taken off, how much, a line added) — the same whoever gets it, and kept on the job by
+ * itself. Whose it is comes last: each installer's price for the same lines. Nobody is on it until he's picked */
+import type { Store } from '@/tileos/store'
+import type { IPO, IPOLine } from '@/tileos/data/field'
+import type { Job } from '@/tileos/data/model'
+import { lineKey } from './flows2'
+import { blankPO } from './poest'
+import { isGettingReady } from './steps'
+
+export type Row = IPOLine & { k: string }
+type Added = { k: string; item: string; n?: number; unit?: string; itemId?: string; room?: string; note?: string }
+/** what was changed on the work, by line */
+export type Work = { off: string[]; set: Record<string, { item?: string; n?: number }>; add: Added[] }
+/** and one installer's own prices on this PO: his rate, or his pay typed in */
+export type Edits = Work & { price: Record<string, Record<string, { rate?: number; pay?: number }>> }
+export const noEdits = (w?: Work): Edits => ({ off: [], set: {}, add: [], ...(w ? JSON.parse(JSON.stringify(w)) : {}), price: {} })
+
+const unitOf = (qty: string) => qty.replace(/^[\d,.\s]+/, '')
+const qtyOf = (n: number | undefined, unit: string) => (n ? `${n.toLocaleString('en-US')}${unit ? ` ${unit}` : ''}` : '')
+/** each line with a name of its own (the same work twice in a room: the second is the second) */
+export function keyed(ls: IPOLine[]): Row[] {
+  const seen = new Map<string, number>()
+  return ls.map((l) => { const b = lineKey(l), n = (seen.get(b) || 0) + 1; seen.set(b, n); return { ...l, k: n > 1 ? `${b}#${n}` : b } })
+}
+/** the PO for one installer (`base`: the estimate's lines at his prices), with what was changed on it */
+export function linesWith(base: Row[], e: Edits, crew: string | undefined, rate: (itemId: string) => number): Row[] {
+  const work: Row[] = [
+    ...base.filter((l) => !e.off.includes(l.k)).map((l) => {
+      const c = e.set[l.k]
+      if (!c) return l
+      const n = c.n === undefined ? l.n : c.n || undefined
+      return { ...l, item: c.item ?? l.item, ...(c.n === undefined ? {} : { n, qty: qtyOf(n, unitOf(l.qty)), amount: n && l.rate ? Math.round(n * l.rate) : 0 }) }
+    }),
+    ...e.add.map(({ unit = '', ...a }) => { const r = a.itemId ? rate(a.itemId) : 0; return { ...a, qty: qtyOf(a.n, unit), ...(r ? { rate: r } : {}), amount: a.n && r ? Math.round(a.n * r) : 0 } }),
+  ]
+  const his = (crew && e.price[crew]) || {}
+  return work.map((l) => { const p = his[l.k]; return p ? { ...l, rate: p.rate, amount: p.pay ?? (l.n && p.rate ? Math.round(l.n * p.rate) : 0) } : l })
+}
+/** what he just did on the lines, kept: a line off or changed is off or changed for everyone; a price is this one's */
+export function changed(e: Edits, before: Row[], after: (IPOLine & { k?: string })[], crew?: string): Edits {
+  const out: Edits = JSON.parse(JSON.stringify(e))
+  before.filter((b) => !after.some((a) => a.k === b.k)).forEach((b) => { if (out.add.some((a) => a.k === b.k)) out.add = out.add.filter((a) => a.k !== b.k); else out.off.push(b.k) })
+  after.forEach((a) => {
+    const b = a.k ? before.find((x) => x.k === a.k) : undefined
+    if (!b) { const k = `n${Date.now().toString(36)}${out.add.length}`; out.add.push({ k, item: a.item, n: a.n, unit: unitOf(a.qty), itemId: a.itemId, room: a.room }); return }
+    const own = out.add.find((x) => x.k === b.k)
+    if (a.item !== b.item) { if (own) own.item = a.item; else out.set[b.k] = { ...out.set[b.k], item: a.item } }
+    if (own && a.n && unitOf(a.qty) !== own.unit) own.unit = unitOf(a.qty)
+    if ((a.n || 0) !== (b.n || 0)) {
+      if (own) { own.n = a.n; own.unit = unitOf(a.qty) } else out.set[b.k] = { ...out.set[b.k], n: a.n || 0 }
+      /* how much changed: the pay follows the rate again */
+      Object.values(out.price).forEach((m) => { if (m[b.k]?.rate) delete m[b.k].pay })
+    } else if (crew && ((a.rate || 0) !== (b.rate || 0) || a.amount !== b.amount)) {
+      const same = !!a.rate && !!a.n && Math.round(a.rate * a.n) === a.amount
+      out.price[crew] = { ...out.price[crew], [b.k]: { rate: a.rate, ...(same ? {} : { pay: a.amount }) } }
+    }
+  })
+  return out
+}
+/** a PO saved for someone, opened again: his lines, as what's different from the estimate's */
+export function editsFrom(lines: IPOLine[], base: Row[], crew: string): Edits {
+  const e = noEdits()
+  const work = (ls: IPOLine[]) => { const m = new Map<string, number>(); ls.forEach((l) => { const k = lineKey({ ...l, room: '' }); m.set(k, (m.get(k) || 0) + (l.n || 0)) }); return m }
+  /* saved before the lines came in by room: the same work, added up. Room by room now, at the rate he had */
+  const mine = work(lines), all = work(base)
+  if (base.some((l) => l.room) && !lines.some((l) => l.room) && mine.size === all.size && [...mine].every(([k, n]) => Math.abs((all.get(k) ?? -1) - n) < 0.02)) {
+    lines.forEach((l) => base.filter((b) => lineKey({ ...b, room: '' }) === lineKey(l) && l.rate && b.rate !== l.rate).forEach((b) => { e.price[crew] = { ...e.price[crew], [b.k]: { rate: l.rate } } }))
+    return e
+  }
+  const left = new Map(base.map((b) => [b.k, b]))
+  keyed(lines).forEach((l, i) => {
+    const b = left.get(l.k), k = b ? l.k : `s${i}`
+    if (b) {
+      left.delete(l.k)
+      if ((l.n || 0) !== (b.n || 0)) e.set[k] = { n: l.n || 0 }
+      if ((l.rate || 0) === (b.rate || 0) && l.amount === Math.round((l.n || 0) * (b.rate || 0))) return
+    } else e.add.push({ k, item: l.item, n: l.n, unit: unitOf(l.qty), itemId: l.itemId, room: l.room, note: l.note })
+    if (l.rate || l.amount) { const same = !!l.rate && !!l.n && Math.round(l.rate * l.n) === l.amount; e.price[crew] = { ...e.price[crew], [k]: { rate: l.rate, ...(same ? {} : { pay: l.amount }) } } }
+  })
+  e.off = [...left.keys()]
+  return e
+}
+
+/* ---------------- the drafts nobody meant ---------------- */
+/** a line nobody wrote: "Master shower. Install per plans", at a share of the contract */
+const filler = (l: IPOLine) => /(?:— |· |\. )[Ii]nstall per plans$/.test(l.item) && l.qty === 'Per plans'
+type D = Pick<Store, 'jobs' | 'ipos' | 'prep' | 'bookings'>
+/** nothing says he's on this job but a draft with his name: it's still being got ready, he has no days on it, no PO */
+const onlyADraft = (d: D, j: Job, crew: string, but: string[]) => isGettingReady(j) && !(d.bookings || []).some((b) => b.jobId === j.id && b.crew === crew) && !d.ipos.some((p) => p.jobId === j.id && p.crew === crew && !but.includes(p.id) && !blankPO(p))
+/** off the job, when a draft is all that put him there */
+export function letGo(d: D, jobId: string, crew: string, but: string[]) {
+  const j = d.jobs[jobId]
+  if (!j || !onlyADraft(d, j, crew, but)) return
+  if (j.crew === crew) delete j.crew
+  if (d.prep[jobId]?.installer === crew) d.prep[jobId] = { ...d.prep[jobId], installer: 'tbd' }
+}
+/** until Dec 25 one tap on an installer's name in a project, even just to see his price, made him a PO (a line a room, at a
+ *  share of the contract) and put him on the job. Those are off, and so is he. The job's PO is still to make: on the list,
+ *  with nobody picked, filled in from its estimate. None of them: null */
+export function noTapDrafts<T extends D>(d: T): T | null {
+  const made = (d.ipos || []).filter((p) => p.status === 'Draft' && !p.check && !p.changes?.length && p.lines.length > 0 && p.lines.every(filler))
+  if (!made.length) return null
+  const ids = made.map((p) => p.id)
+  const out: T = { ...d, jobs: { ...d.jobs }, prep: { ...d.prep }, ipos: d.ipos.filter((p) => !ids.includes(p.id)) }
+  made.forEach((p) => {
+    const j = out.jobs[p.jobId]
+    if (!j) return
+    out.jobs[j.id] = { ...j, qb: { ...(j.qb || {}), po: true } }
+    letGo(out, j.id, p.crew, ids)
+  })
+  return out
+}
+/** its PO isn't wanted (now): off the list. It can still be made, from the project or the estimate */
+export function skipPO(s: Pick<Store, 'jobs'>, jobId: string, ests?: string[]) {
+  const j = s.jobs[jobId]
+  if (j) j.qb = { ...(j.qb || {}), noPo: Array.from(new Set([...(j.qb?.noPo || []), ...(ests?.length ? ests : ['all'])])) }
+}
+/** the work as it was left, for these estimates */
+export const workKey = (ests?: string[]) => (ests?.length ? [...ests].sort().join('+') : 'all')
+export const isBlank = (w: Work) => !w.off.length && !w.add.length && !Object.keys(w.set).length
+/** kept on the job by itself, as it's changed (`null`: it's on a PO now) */
+export function keepWork(s: Pick<Store, 'jobs'>, jobId: string, ests: string[] | undefined, w: Work | null) {
+  const j = s.jobs[jobId]
+  if (!j) return
+  const all = { ...(j.qb?.work || {}) }
+  if (w && !isBlank(w)) all[workKey(ests)] = { off: w.off, set: w.set, add: w.add }
+  else delete all[workKey(ests)]
+  j.qb = { ...(j.qb || {}), work: all }
+}
+export const draftOf = (s: Pick<Store, 'ipos'>, id?: string): IPO | undefined => (id ? s.ipos.find((p) => p.id === id && p.status === 'Draft') : undefined)

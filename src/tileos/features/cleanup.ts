@@ -1,7 +1,7 @@
 /* Cleaning up: a project, an estimate or a client that shouldn't be there (a test, a double, a typo) — gone, with
  * everything tied to it. And starting over: every project, estimate, client and task out, the team, items and
  * settings kept. Nothing here can be undone, so each one asks first (the Delete window). */
-import { useStore, freshData, pickData } from '@/tileos/store'
+import { useStore, freshData, pickData, type Store } from '@/tileos/store'
 import { showPop } from '@/tileos/lib/pop'
 import { REAL, startFresh } from '@/tileos/lib/save'
 
@@ -64,16 +64,19 @@ export function deleteJob(id: string) {
   const s = S()
   const j = s.jobs[id]
   if (!j) return
-  s.commit((st) => {
-    delete st.jobs[id]
-    delete st.tiles[id]; delete st.hist[id]; delete st.rooms[id]; delete st.diary[id]; delete st.prep[id]; delete st.notes[id]; delete st.messages[id]; delete st.stepRecs[id]; delete st.jobSteps[id]; delete st.pricing[id]
-    const out = <T extends { jobId?: string }>(list: T[]) => list.filter((x) => x.jobId !== id)
-    st.tasks = out(st.tasks); st.money = out(st.money); st.pos = out(st.pos); st.mats = out(st.mats as any) as any; st.checks = out(st.checks); st.bookings = out(st.bookings)
-    st.ready = out(st.ready as any) as any; st.notices = out(st.notices as any) as any; st.punch = out(st.punch); st.ipos = out(st.ipos); st.estimates = out(st.estimates); st.events = out(st.events as any) as any
-    st.shortages = out(st.shortages as any) as any; st.files = out(st.files)
-    st.lost = st.lost.filter((l) => l.name !== j.name)
-  }, `${j.name} deleted`, { sub: 'The project and everything tied to it.' })
+  s.commit((st) => dropJob(st, id), `${j.name} deleted`, { sub: 'The project and everything tied to it.' })
   s.closeAll()
+}
+/** out of the store, with everything on it (also a project that a yes made, when the yes is taken back: features/qbwon) */
+export function dropJob(st: Store, id: string) {
+  const name = st.jobs[id]?.name
+  delete st.jobs[id]
+  delete st.tiles[id]; delete st.hist[id]; delete st.rooms[id]; delete st.diary[id]; delete st.prep[id]; delete st.notes[id]; delete st.messages[id]; delete st.stepRecs[id]; delete st.jobSteps[id]; delete st.pricing[id]
+  const out = <T extends { jobId?: string }>(list: T[]) => list.filter((x) => x.jobId !== id)
+  st.tasks = out(st.tasks); st.money = out(st.money); st.pos = out(st.pos); st.mats = out(st.mats as any) as any; st.checks = out(st.checks); st.bookings = out(st.bookings)
+  st.ready = out(st.ready as any) as any; st.notices = out(st.notices as any) as any; st.punch = out(st.punch); st.ipos = out(st.ipos); st.estimates = out(st.estimates); st.events = out(st.events as any) as any
+  st.shortages = out(st.shortages as any) as any; st.files = out(st.files)
+  st.lost = st.lost.filter((l) => l.name !== name)
 }
 
 /** an estimate — and its project when the project was only ever that estimate */

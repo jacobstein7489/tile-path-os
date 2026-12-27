@@ -335,7 +335,7 @@ export async function emailIPO(ipoId: string, o: { quietOk?: boolean; /** his ow
     return false
   }
   const who = sender(s)
-  const rows = p.lines.map((l) => [l.item, l.qty, money(l.amount)])
+  const rows = p.lines.map((l) => [l.room ? `${l.room}: ${l.item}` : l.item, l.qty, money(l.amount)])
   const cos = p.changes.filter((c) => c.status !== 'pending').map((c) => [`${c.co} · ${c.text}`, c.qty, money(c.amount)])
   const total = p.lines.reduce((n, l) => n + l.amount, 0) + p.changes.filter((c) => c.status !== 'pending').reduce((n, c) => n + c.amount, 0)
   const first = PEOPLE[p.crew]?.short || name.split(' ')[0]
@@ -357,7 +357,7 @@ ${table(['Work', 'Qty', 'Amount'], [...rows, ...cos], ['Total', money(total)])}
 }
 
 /** (Dec 26) an email with the work on it and one button: a PO to look over before it goes, a job someone's asked about */
-export async function emailWork(o: { to: string[]; subject: string; first: string; say: string; link: string; button: string; jobId: string; lines: { item: string; qty: string; amount: number }[] }): Promise<boolean> {
+export async function emailWork(o: { to: string[]; subject: string; first: string; say: string; link: string; button: string; jobId: string; lines: { item: string; qty: string; amount: number; room?: string }[] }): Promise<boolean> {
   const to = clean(o.to)
   if (!mailLive() || !to.length) return false
   const s = useStore.getState()

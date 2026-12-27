@@ -7,7 +7,7 @@ import { cash, stampOf, sumOf, unitOf, type Line } from "./poline";
 
 export type PoPage = {
   name: string; id: string; rev: number; job: string; address?: string; start?: string;
-  lines: { item: string; qty: string; amount: number }[];
+  lines: { item: string; qty: string; amount: number; room?: string; note?: string }[];
   rooms: { name: string; what: string }[];
   total: number;
   /** his answer: none yet, yes, or no (with why), and the day */
@@ -15,6 +15,9 @@ export type PoPage = {
 };
 export const NO_REASONS = ["Price too low", "Booked on another job", "Too far", "Something else"];
 const money = cash;
+/** the room a line starts, over it; and what the estimate says it is, under its name */
+const roomAt = (ls: { room?: string }[], i: number) => (ls[i].room && ls[i].room !== ls[i - 1]?.room ? `<div class="rm">${esc(ls[i].room!)}</div>` : "");
+const saysOf = (l: { note?: string }) => (l.note ? `<small>${esc(l.note)}</small>` : "");
 const mapsTo = (a: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}`;
 const CSS = `
   :root { color-scheme: light; } * { box-sizing: border-box; }
@@ -31,6 +34,7 @@ const CSS = `
   h2 { margin: 0 0 4px; font-size: 17px; }
   .l { display: flex; gap: 12px; justify-content: space-between; padding: 11px 0; border-top: 1px solid #efeae2; }
   .l:first-of-type { border-top: 0; } .l small { display: block; color: #6f6a60; font-size: 14px; } .l b { white-space: nowrap; font-weight: 600; }
+  .rm { margin: 0 -16px; padding: 8px 16px; background: #f7f4ee; border-top: 1px solid #efeae2; font-size: 14px; font-weight: 600; color: #55514a; } h2 + .rm { margin-top: 8px; } .rm + .l, .rm + .e { border-top: 0; } .e small { display: block; font-weight: 400; font-size: 14px; color: #6f6a60; }
   .btn { display: block; width: 100%; min-height: 52px; border: 0; border-radius: 14px; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
   .yes { background: #2650cf; color: #fff; }
   details { margin-top: 10px; } summary.btn { list-style: none; display: flex; align-items: center; justify-content: center; background: #ebe5da; color: #23221e; } summary::-webkit-details-marker { display: none; }
@@ -75,8 +79,8 @@ export function renderPO(p: PoPage, o: { changed?: boolean; failed?: boolean } =
   ${said}
   <section class="top"><div class="job">${esc(p.job)}</div>${p.address ? `<a href="${esc(mapsTo(p.address))}">${esc(p.address)}</a>` : ""}${p.start ? `<span class="when">Starts ${esc(p.start)}</span>` : ""}
     <div class="pay">Your pay · ${esc(p.id)}${p.rev > 1 ? ` · revision ${p.rev}` : ""}</div><div class="sum">${money(p.total)}</div></section>
-  <section class="card"><h2>The work</h2>${p.lines.map((l) => `<div class="l"><span>${esc(l.item)}${l.qty ? `<small>${esc(l.qty)}</small>` : ""}</span><b>${money(l.amount)}</b></div>`).join("")}</section>
-  ${p.rooms.length ? `<section class="card"><h2>Where</h2>${p.rooms.map((r) => `<div class="l"><span>${esc(r.name)}<small>${esc(r.what)}</small></span></div>`).join("")}</section>` : ""}
+  <section class="card"><h2>The work</h2>${p.lines.map((l, i) => `${roomAt(p.lines, i)}<div class="l"><span>${esc(l.item)}${saysOf(l)}${l.qty ? `<small>${esc(l.qty)}</small>` : ""}</span><b>${money(l.amount)}</b></div>`).join("")}</section>
+  ${p.rooms.length && !p.lines.some((l) => l.room) ? `<section class="card"><h2>Where</h2>${p.rooms.map((r) => `<div class="l"><span>${esc(r.name)}<small>${esc(r.what)}</small></span></div>`).join("")}</section>` : ""}
   ${ask}`);
 }
 export const renderNoPO = (words = "This PO isn’t open anymore. Ask the office for a new link.") => shell("Cobblestone", "", `<p>${esc(words)}</p>`);
@@ -101,15 +105,15 @@ function rows(lines: Line[], own = false): string {
     const u = unitOf(l);
     const per = /\bLF\b/i.test(u) ? "Per LF" : /\bSF\b/i.test(u) ? "Per SF" : "Each";
     const two = (n: number) => (n % 1 ? n.toFixed(2) : String(n)), rate = l.rate ? two(l.rate) : "", pay = l.amount ? two(l.amount) : "";
-    if (own) return `<div class="e" data-n="${l.n || 0}"><input type="hidden" name="k" value="${i}"><div class="n">${esc(l.item)}${l.qty ? `<small style="display:block;font-weight:400;color:#6f6a60">${esc(l.qty)}</small>` : ""}</div><div class="g two">${l.n ? box("rate", per, rate) : `<input type="hidden" name="rate" value="${esc(rate)}">`}${box("pay", "Your price", pay)}</div></div>`;
-    return `<div class="e"><input type="hidden" name="k" value="${i}"><input type="hidden" name="item" value="${esc(l.item)}"><div class="n">${esc(l.item)}</div><button class="x" type="button" aria-label="Take ${esc(l.item)} off">×</button><div class="g">${box("qty", l.n && u ? u : "How much", l.n ? String(l.n) : "", l.n ? "" : l.qty)}${box("rate", per, rate)}${box("pay", "Pay", pay)}</div></div>`;
+    if (own) return `${roomAt(lines, i)}<div class="e" data-n="${l.n || 0}"><input type="hidden" name="k" value="${i}"><div class="n">${esc(l.item)}${saysOf(l)}${l.qty ? `<small>${esc(l.qty)}</small>` : ""}</div><div class="g two">${l.n ? box("rate", per, rate) : `<input type="hidden" name="rate" value="${esc(rate)}">`}${box("pay", "Your price", pay)}</div></div>`;
+    return `${roomAt(lines, i)}<div class="e"><input type="hidden" name="k" value="${i}"><input type="hidden" name="item" value="${esc(l.item)}"><div class="n">${esc(l.item)}${saysOf(l)}</div><button class="x" type="button" aria-label="Take ${esc(l.item)} off">×</button><div class="g">${box("qty", l.n && u ? u : "How much", l.n ? String(l.n) : "", l.n ? "" : l.qty)}${box("rate", per, rate)}${box("pay", "Pay", pay)}</div></div>`;
   }).join("");
 }
 const BLANK = `<template><div class="e"><input type="hidden" name="k" value=""><div class="n"><input class="w" name="item" placeholder="The work" aria-label="The work" maxlength="200"></div><button class="x" type="button" aria-label="Take this line off">×</button><div class="g">${box("qty", "How much", "")}${box("rate", "Rate", "")}${box("pay", "Pay", "")}</div></div></template>`;
 /* Enter in a box never sends it: the first button of the form is one that can't */
 const NOENTER = `<button disabled hidden></button>`;
 const where = (p: { job: string; address?: string; start?: string }) => `<div class="job">${esc(p.job)}</div>${p.address ? `<a href="${esc(mapsTo(p.address))}">${esc(p.address)}</a>` : ""}${p.start ? `<span class="when">Starts ${esc(p.start)}</span>` : ""}`;
-const plain = (lines: Line[]) => lines.map((l) => `<div class="l"><span>${esc(l.item)}${l.qty ? `<small>${esc([l.qty, l.rate ? `${money(l.rate)} ${/\bLF\b/i.test(l.qty) ? "per LF" : /\bSF\b/i.test(l.qty) ? "per SF" : "each"}` : ""].filter(Boolean).join(" · "))}</small>` : ""}</span><b>${money(l.amount)}</b></div>`).join("");
+const plain = (lines: Line[]) => lines.map((l, i) => `${roomAt(lines, i)}<div class="l"><span>${esc(l.item)}${saysOf(l)}${l.qty ? `<small>${esc([l.qty, l.rate ? `${money(l.rate)} ${/\bLF\b/i.test(l.qty) ? "per LF" : /\bSF\b/i.test(l.qty) ? "per SF" : "each"}` : ""].filter(Boolean).join(" · "))}</small>` : ""}</span><b>${money(l.amount)}</b></div>`).join("");
 const placesOf = (r: { name: string; what: string }[]) => (r.length ? `<section class="card"><h2>Where</h2>${r.map((x) => `<div class="l"><span>${esc(x.name)}<small>${esc(x.what)}</small></span></div>`).join("")}</section>` : "");
 
 export type CheckPage = {
@@ -137,7 +141,7 @@ export function renderCheck(p: CheckPage, o: { changed?: boolean; failed?: boole
   <button class="btn yes" name="do" value="send">Send it to ${esc(p.to)}</button>
   <details class="gap"><summary class="btn">Send it back to ${esc(p.from)}</summary><section class="card" style="padding-bottom:16px"><h2>What should he change?</h2><textarea name="note" maxlength="500" aria-label="A note for ${esc(p.from)}" placeholder="A few words"></textarea><button class="btn no" style="margin:0" name="do" value="back" formnovalidate>Send it back</button></section></details>
   <p class="hint">${p.change ? `${esc(p.to)} has this PO already. He gets the change, and says yes again.` : `Change any number, then send it. ${esc(p.to)} gets it on WhatsApp and by email.`}</p>
-  </form>${placesOf(p.rooms)}<script>${SCRIPT}</script>`);
+  </form>${placesOf(p.lines.some((l) => l.room) ? [] : p.rooms)}<script>${SCRIPT}</script>`);
 }
 
 export type AskPage = {
@@ -162,7 +166,7 @@ export function renderAsk(p: AskPage, o: { changed?: boolean; failed?: boolean }
   <h1>Hi ${esc(p.name)}, can you do this job?</h1>
   ${o.changed ? `<div class="said new">The office changed the prices. Please look again.</div>` : ""}${o.failed ? `<div class="said new">Your answer didn’t go through. Please try again.</div>` : ""}${said}
   ${top}
-  <section class="card"><h2>The work</h2>${plain(p.lines)}</section>${placesOf(p.rooms)}
+  <section class="card"><h2>The work</h2>${plain(p.lines)}</section>${placesOf(p.lines.some((l) => l.room) ? [] : p.rooms)}
   ${a ? `<details><summary class="btn">Change my answer</summary>${yes}${price}${no}</details>` : `${yes}${price}${no}<p class="hint">This isn’t a PO yet. We tell you if the job is yours.</p>`}
   <script>${SCRIPT}</script>`);
 }

@@ -290,14 +290,14 @@ export const qbPushEstimate = createServerFn({ method: "POST" })
     }
   });
 
-/** (Dec 25, 15:36, Jacob: "We lost this, so why should it be here? How do we get rid of this?") an estimate marked lost
- *  (Rejected) in QuickBooks, or back to Pending. Only its status: read first, and only when it still stands where the
- *  office saw it — accepted, invoiced or changed since: nothing is written */
+/** (Dec 25, 15:36, Jacob: "We lost this, so why should it be here? How do we get rid of this?") an estimate's status in
+ *  QuickBooks: Accepted, Rejected, or back to Pending. Only its status: read first, and only when it still stands where
+ *  the office saw it (`from`) — invoiced or changed since: nothing is written */
 export const qbMarkEstimate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { id: string; lost: boolean; got?: boolean }) => {
+  .validator((d: { id: string; lost: boolean; got?: boolean; from?: string }) => {
     if (!/^\d{1,20}$/.test(String(d?.id || ""))) throw new Error("Bad estimate");
-    return { id: String(d.id), lost: !!d.lost, got: !!d.got && !d.lost };
+    return { id: String(d.id), lost: !!d.lost, got: !!d.got && !d.lost, from: ["Pending", "Accepted", "Rejected"].find((x) => x === d.from) };
   })
   .handler(async ({ data, context }): Promise<{ ok: true; status: string } | { ok: false; why: string; detail?: string }> => {
     if (!(await roles(context)).length) return { ok: false, why: "denied" };
@@ -308,7 +308,7 @@ export const qbMarkEstimate = createServerFn({ method: "POST" })
       if (now === want) return { ok: true, status: want };
       /* made into an invoice already: it was a yes */
       if (data.got && now === "Closed") return { ok: true, status: now };
-      if (now !== (data.lost || data.got ? "Pending" : "Rejected")) return { ok: false, why: "error", detail: `It’s ${now.toLowerCase()} in QuickBooks now` };
+      if (now !== (data.from || (data.lost || data.got ? "Pending" : "Rejected"))) return { ok: false, why: "error", detail: `It’s ${now.toLowerCase()} in QuickBooks now` };
       const r = (await api("POST", "/estimate", { Id: est.Id, SyncToken: est.SyncToken, sparse: true, CustomerRef: est.CustomerRef, TxnStatus: want })).Estimate;
       return { ok: true, status: String(r?.TxnStatus || want) };
     } catch (e) {

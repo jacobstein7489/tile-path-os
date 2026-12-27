@@ -2,7 +2,7 @@
  * Each line carries the item and what we pay for it, so the Items page knows our prices by vendor. */
 import * as React from 'react'
 import { SearchSelect } from '@/tileos/components/ui/select'
-import { Mail, Plus, Send, Truck, Check, FilePen, AlarmClock, PackageCheck, Layers, Package, HardHat, Building2, Calculator, XCircle, X, ChevronDown, Clock, PhoneCall } from 'lucide-react'
+import { Mail, Plus, Send, Truck, Check, FilePen, AlarmClock, PackageCheck, Layers, Package, HardHat, Building2, Calculator, XCircle, X, ChevronDown, Clock, PhoneCall, Trash2 } from 'lucide-react'
 import { useStore, meOf, addHist, NOW, type Store } from '@/tileos/store'
 import { Button, Avatar, TextInput, TextArea, SegmentTabs } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets } from '@/tileos/components/ui/overlay'
@@ -17,14 +17,16 @@ import { kindsOf } from '@/tileos/data/directory'
 import { confirmPO, receivePO, followUpPO, poNext, createPO, createPOs, billsUs, cancelPO, approvePO, declinePO, poApprovers, poNeedsApproval, sameOrders } from './flows'
 import { FitLine } from '@/tileos/components/ui/fit'
 import { mailLive, emailPO, cancelWords, emailCancel, followWords, emailFollow, supplierEmails, installerEmails } from './mailout'
-import { answerIPO, sendDraftIPO, materialsFromEstimate, bookInstaller, leftLines, addLines, livePOs, setIPOLines, deleteIPO, crewRate } from './flows2'
-import { poFromEstimates } from './poest'
-import { useQbEstimates, qbName, EstTag, type TagCat } from './qbestlist'
+import { answerIPO, sendDraftIPO, materialsFromEstimate, bookInstaller, leftLines, addLines, livePOs, setIPOLines, deleteIPO, dropDraft, changeDraft, crewRate } from './flows2'
+import { keyed, linesWith, changed, editsFrom, noEdits, keepWork, workKey, draftOf, type Edits, type Row as WorkRow } from './podraft'
+import { poFromEstimates, jobEsts, freeEsts, sameWork, blankPO } from './poest'
+import { useQbEstimates, qbName, qbWhat, EstTag, type TagCat } from './qbestlist'
+import { moveEst } from './qbwon'
 import { matStatus, ipoStatus, askOf, openAsks, linesOf, can, oneStand, askStand, askLow } from './postand'
 import { Switch } from './automations'
 import { checkerOf, checkOn, setCheck, sendToCheck, deliverCheck, withHim, sentBack } from './pocheck'
 import { askInstallers, deliverAsk, giveJob, closeAsk } from './poask'
-import { qbEstimatesCached, pendingFor, estStanding } from './qbscope'
+import { qbEstimatesCached, pendingFor, estStanding, type QbEst } from './qbscope'
 import { phoneOf } from './ordered'
 import { PhoneInput, isPhone } from './reach'
 import { pushIPO, vendorChoices } from './qbpo'
@@ -50,18 +52,26 @@ import { useSort, sortRows, SortHead, type SortCol } from '@/tileos/components/u
 type Row = { kind: 'material'; po: PO } | { kind: 'installer'; po: IPO }
 /** (Dec 26, 18:23, Jacob: "How's it going to generate? It's going to go into a draft. I can just approve") a job we got
  *  with no PO for its installer yet: a draft on the list by itself, filled in from its estimate. Tapped: pick him, send */
-type Start = { key: string; name: string; date: string; go: () => void }
+type Start = { key: string; name: string; what?: string; date: string; go: () => void }
 export function poStarts(s: Store): Start[] {
   const out: Start[] = []
   Object.values(s.jobs).forEach((j) => {
-    if (!j.qb?.ids?.length || ['closeout', 'complete', 'lost'].includes(j.stage) || s.stepRecs[j.id]?.installer?.done) return
-    if (s.ipos.some((p) => p.jobId === j.id) || askOf(s, j.id)) return
-    out.push({ key: j.id, name: j.name, date: j.stageDates?.won || '', go: () => s.open({ t: 'book', jobId: j.id }) })
+    const q = j.qb
+    if (!(q?.ids?.length || q?.po) || ['closeout', 'complete', 'lost'].includes(j.stage) || s.stepRecs[j.id]?.installer?.done) return
+    const date = j.stageDates?.won || '', off = q.noPo || []
+    const ests = jobEsts(s, j.id).filter((e) => q.po || q.ids!.includes(e.id))
+    /* (Dec 26, 22:20, Jacob: "convert the estimate into a PO, not the whole job") approved more than once: each its own draft */
+    if (ests.length > 1) {
+      freeEsts(s, j.id, { turned: true }).filter((e) => ests.includes(e) && !off.includes(e.id) && !askOf(s, j.id, [e.id])).forEach((e) => out.push({ key: `${j.id}|${e.id}`, name: j.name, what: e.doc ? `Estimate #${e.doc}` : qbWhat(e), date, go: () => s.open({ t: 'book', jobId: j.id, ests: [e.id] }) }))
+      return
+    }
+    if (off.length || s.ipos.some((p) => p.jobId === j.id) || askOf(s, j.id)) return
+    out.push({ key: j.id, name: j.name, date, go: () => s.open({ t: 'book', jobId: j.id }) })
   })
-  /* accepted in QuickBooks, not a project here yet: "We got it" first */
+  /* accepted in QuickBooks, not a project here yet: made one, then its PO */
   s.tasks.forEach((t) => {
     const est = t.state !== 'done' && t.action?.kind?.startsWith('qbwon:') ? t.action.kind.slice(6) : ''
-    if (est) out.push({ key: t.id, name: t.title.replace(/^Start /, '').replace(/\. Its estimate was accepted$/, ''), date: '', go: () => void import('./qbwon').then((m) => m.openWon(est)) })
+    if (est) out.push({ key: t.id, name: t.title.replace(/^Start /, '').replace(/\. Its estimate was accepted$/, ''), date: '', go: () => void import('./qbwon').then((m) => m.openWon(est, 'po')) })
   })
   return out
 }
@@ -103,7 +113,7 @@ export function POsPage() {
   const starts = ['owner', 'pm', 'office'].includes(s.role) && (type === 'all' || type === 'installer') ? poStarts(s).filter((x) => !q || x.name.toLowerCase().includes(q.toLowerCase())) : []
   /* (Dec 26) a job put to a few installers: one line, on top once one of them can */
   const asks = ['owner', 'pm', 'office'].includes(s.role) && (type === 'all' || type === 'installer') ? openAsks(s).filter((a) => !q || `${s.jobs[a.jobId]?.name} ${a.list.map((o) => PEOPLE[o.crew].name).join(' ')}`.toLowerCase().includes(q.toLowerCase())) : []
-  const askRows = [...asks].sort((a, b) => Number(b.list.some(can)) - Number(a.list.some(can)) || b.at.localeCompare(a.at)).map((a): Start & { ask: typeof a } => ({ key: a.id, name: s.jobs[a.jobId]?.name || 'A job', date: a.date, go: () => s.open({ t: 'book', jobId: a.jobId }), ask: a }))
+  const askRows = [...asks].sort((a, b) => Number(b.list.some(can)) - Number(a.list.some(can)) || b.at.localeCompare(a.at)).map((a): Start & { ask: typeof a } => ({ key: a.id, name: s.jobs[a.jobId]?.name || 'A job', date: a.date, go: () => s.open({ t: 'book', jobId: a.jobId, ests: a.ests }), ask: a }))
   const onTop: (Start & { ask?: (typeof asks)[number] })[] = tab === 'open' || tab === 'all' ? [...askRows, ...starts] : []
   const th = (k: string, kind?: SortCol['kind']) => ({ k, sort: so.sort, onSort: so.toggle, kind })
   const nB = (b: POBucket) => scoped.filter((r) => bucketOfPO(r) === b).length
@@ -126,7 +136,12 @@ export function POsPage() {
   const on = Math.min(at, Math.max(0, Math.ceil(count / size) - 1))
   const page = [...onTop.map((x) => ({ start: x })), ...list.map((r) => ({ r }))].slice(on * size, (on + 1) * size) as { start?: (typeof onTop)[number]; r?: Row }[]
   /* what it's for: his work, or the first thing on it */
-  const whatOf = (r: Row) => (r.kind === 'installer' ? 'Installation' : r.po.what)
+  const whatOf = (r: Row) => {
+    if (r.kind !== 'installer') return r.po.what
+    const of = r.po.ests?.length === 1 ? jobEsts(s, r.po.jobId) : []
+    const e = of.length > 1 ? of.find((x) => x.id === r.po.ests![0]) : undefined
+    return e?.doc ? `Estimate #${e.doc}` : 'Installation'
+  }
   return (
     <Page
       title="Purchase orders"
@@ -179,7 +194,7 @@ export function POsPage() {
             const x = askStand(start.ask), low = askLow(start.ask), out = start.ask.list.length - start.ask.list.filter((o) => o.answer).length
             return <POLineRow key={start.key} mark={{ 'data-po-ask': start.key }} onClick={start.go} job={start.name} what={out ? `${out} still to answer` : 'All answered'} to={start.ask.list.map((o) => PEOPLE[o.crew].short).join(', ')} date={start.date} cat={x.cat} word={x.label} money={low ? fmtMoney(low) : ''} />
           }
-          if (start) return <POLineRow key={start.key} mark={{ 'data-po-start': start.key }} onClick={start.go} job={start.name} what="Installation" to="Pick the installer" date={start.date} cat="quiet" word="Draft" />
+          if (start) return <POLineRow key={start.key} mark={{ 'data-po-start': start.key }} onClick={start.go} job={start.name} what={start.what || 'Installation'} to="Pick the installer" date={start.date} cat="quiet" word="Draft" />
           const x = st(r!)
           return (
             <POLineRow
@@ -212,7 +227,7 @@ function POLineRow({ mark, onClick, job, what, to, no, date, cat, word, money }:
       <span className="text-right text-[0.9375rem] font-medium tnum text-ink max-md:hidden">{money || '–'}</span>
       <span className="hidden max-md:block">
         <span className="flex items-start gap-2.5"><span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink">{job}</span>{money && <span className="shrink-0 text-[0.9375rem] font-medium leading-[1.375rem] tnum text-ink">{money}</span>}</span>
-        <span className="mt-1 flex items-center gap-2 text-[0.8125rem] leading-[1.125rem]"><span className="min-w-0 flex-1 break-words text-muted">{[to, no, date].filter(Boolean).join(' · ')}</span><EstTag cat={cat} word={word} /></span>
+        <span className="mt-1 flex items-center gap-2 text-[0.8125rem] leading-[1.125rem]"><span className="min-w-0 flex-1 break-words text-muted">{[/^Estimate #/.test(what) ? what : '', to, no, date].filter(Boolean).join(' · ')}</span><EstTag cat={cat} word={word} /></span>
       </span>
     </button>
   )
@@ -413,6 +428,8 @@ const together = (l: string[]) => l.map((x) => x.replace(/ → /g, '\u00a0→\u0
 /* a phone's two buttons at the foot: side by side when they fit (what's next is the wide one), else each the whole line */
 const ALSO = 'max-sm:grow'
 const NEXT = 'max-sm:grow-[999]'
+/** (Dec 26, 22:41, Jacob: "I want to remove it. I can't. Why can't I?") on the left of the foot, in words, never inside a menu */
+const DELETE = 'mr-auto inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg pr-3 text-[0.875rem] font-semibold text-bad-600 hover:underline'
 /** one line on top of a PO: something to put right, and the button that does it */
 const WARN_ROW = 'mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.875rem] bg-warn-50 px-4 py-3 text-[0.9375rem] text-ink'
 /** a box in a PO's table: quiet until it's touched, amber when what goes in it is missing */
@@ -511,42 +528,69 @@ function WhoChecks() {
   )
 }
 const sameName = (a?: string, b?: string) => !!a && !!b && a.toLowerCase().replace(/[^a-z0-9]+/g, '') === b.toLowerCase().replace(/[^a-z0-9]+/g, '')
-export function BookInstallerModal({ jobId, crew: first, instead, level }: { jobId: string; crew?: PersonKey; /** the draft this one takes the place of */ instead?: string; level: number }) {
+/** one installer PO that isn't out yet: the work, every line of the estimate to look over, and who gets it. Opened from an
+ *  estimate, a project, the PO list — or a draft saved for someone, to go on with */
+export function BookInstallerModal({ jobId, crew: first, instead, ests: from, level }: { jobId: string; crew?: PersonKey; /** the draft it goes on with, or the one turned down it takes the place of */ instead?: string; /** the estimates it's made from (none said: the newest with no PO yet) */ ests?: string[]; level: number }) {
   const s = useStore()
   const job = s.jobs[jobId]
-  useQbEstimates()
+  const qb = useQbEstimates()
+  /* (Dec 26, 22:41, Jacob: "who decided it goes for Leo?") nobody, until he's tapped here */
   const [crew, setCrew] = React.useState<PersonKey | undefined>(first)
-  /* what was changed on his PO before it goes, and the lines taken off this one */
-  const [mine, setMine] = React.useState<Record<string, IPOLine[]>>({})
-  const [gone, setGone] = React.useState<IPOLine[]>([])
   const [num, setNum] = React.useState('')
+  /* saved for someone, not sent: the same PO, gone on with */
+  const draft = draftOf(s, instead)
+  /* (Dec 26, 22:20, Jacob: "I need only the fireplace, the estimate from the whole thing") the PO is made from one estimate:
+     the one it was opened on, the draft's (all of them, on one from before), else the newest with no PO yet. Another one, or
+     all of them, is picked on top */
+  const appr = jobEsts(s, jobId)
+  const [sel, setSel] = React.useState<string[] | undefined>(from)
+  const [start] = React.useState(() => s.ipos.find((p) => p.id === instead)?.ests || s.asks?.find((a) => a.jobId === jobId && !a.given)?.ests)
+  const has = (l?: string[]) => (l?.some((id) => appr.some((e) => e.id === id)) ? l : undefined)
+  const on = has(sel) || has(start) || (!appr.length ? undefined : draft && !draft.ests ? appr.map((e) => e.id) : [(freeEsts(s, jobId)[0] || appr[appr.length - 1]).id])
   /* (Dec 26, 21:00, Jacob: "what if I want to send a PO to a few people? And I'll see who accepts it") one installer: his PO.
      A few: each is asked if he can do it, at his prices. Asked already: their answers, and the job is given to one */
-  const ask = askOf(s, jobId)
+  const ask = askOf(s, jobId, on)
   const [few, setFew] = React.useState(false)
   const [picks, setPicks] = React.useState<PersonKey[]>([])
+  const [said, setSaid] = React.useState<Record<string, IPOLine[]>>({})
   const way: 'one' | 'few' | 'answers' = few ? 'few' : ask ? 'answers' : 'one'
+  /* the work, before anyone's prices, and what was changed on it: the same whoever gets it, and kept on the job as it is */
+  const reading = !!job && qb.state === 'loading' && !qbEstimatesCached()
+  const rateOf = (c?: PersonKey) => (id: string) => (c ? crewRate(s, c, id) : 0)
+  const baseOf = (c?: PersonKey) => keyed(leftLines(s, jobId, c || null, on))
+  const key = workKey(on)
+  const seed = React.useMemo(() => (!job || reading ? noEdits() : draft && !sel ? editsFrom(draft.lines, baseOf(draft.crew), draft.crew) : noEdits(job.qb?.work?.[key])), [reading, key, instead, sel]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [ed, setEd] = React.useState<{ key: string; e: Edits } | null>(null)
   if (!job) return null
+  const e = ed?.key === key ? ed.e : seed
   const free = crewFree(s)
-  const { sold } = soldOf(s, jobId)
+  const { sold } = soldOf(s, jobId, on)
   const limit = s.rules.laborPct || LABOR_LINE
-  const keyOf = (l: IPOLine) => l.itemId || `d:${l.item.toLowerCase().slice(0, 60)}`
-  const est = poFromEstimates(s, jobId, (id) => crewRate(s, crew, id))
-  /* a PO is out on this job already: this one is for what isn't on it yet */
-  const live = livePOs(s, jobId).filter((p) => p.id !== instead)
-  const his = live.find((p) => p.crew === crew)
-  /* every installer's price for this PO, from the same lines he'd get; one with prices missing says so, and isn't the lowest */
+  const est = reading ? null : poFromEstimates(s, jobId, rateOf(crew), undefined, on)
+  /* a PO is out for this already: this one is for what isn't on it yet. The same installer has one PO on a job: more work
+     goes on it */
+  const out = livePOs(s, jobId).filter((p) => p.id !== instead)
+  const live = out.filter((p) => sameWork(p.ests, on))
+  const his = out.find((p) => p.crew === crew)
   const one = (c?: PersonKey) => (way === 'answers' ? ask!.list.find((o) => o.crew === c) : undefined)
-  const linesFor = (c: PersonKey): IPOLine[] => mine[c] || (one(c) ? linesOf(one(c)!) : leftLines(s, jobId, c).filter((l) => !gone.some((g) => keyOf(g) === keyOf(l))))
+  const rowsFor = (c?: PersonKey): WorkRow[] => (c && one(c) ? keyed(said[c] || linesOf(one(c)!)) : linesWith(baseOf(c), e, c, rateOf(c)))
+  const linesFor = (c: PersonKey): IPOLine[] => rowsFor(c).map(({ k: _k, ...l }) => l)
   const quotes = free.filter((f) => (way === 'answers' ? !!one(f.crew) : way === 'few' ? !ask?.list.some((o) => o.crew === f.crew) : true)).map((f) => {
-    const ls = way === 'one' ? leftLines(s, jobId, f.crew) : linesFor(f.crew)
+    const ls = rowsFor(f.crew)
     const sum = ls.reduce((n, l) => n + l.amount, 0)
     const pct = sold && sum && !live.length ? Math.round((sum / sold) * 100) : undefined
     const o = one(f.crew)
     return { crew: f.crew, total: sum, miss: ls.filter((l) => !l.amount).length, pct, over: pct != null && pct > limit, o, rank: !o ? 0 : can(o) ? 0 : o.answer ? 2 : 1 }
-  }).sort((a, b) => a.rank - b.rank || Number(!a.total) - Number(!b.total) || a.miss - b.miss || a.total - b.total)
-  const best = quotes[0]?.total ? quotes[0] : undefined
-  const lines = crew && quotes.some((q) => q.crew === crew) ? linesFor(crew) : []
+  })
+  /* (Dec 26, 22:20, Jacob: "it should go in the order based on the cheapest, no? I see it's just mixed up") the lowest first. One
+     with a price that isn't in has no total to compare: he says how many are missing, after the ones who have it (a price
+     nobody has isn't held against anyone: it's asked on the PO) */
+  const least = Math.min(...quotes.filter((q) => q.total).map((q) => q.miss))
+  const short = (q: (typeof quotes)[number]) => (!q.total ? 2 : !q.o && q.miss > least ? 1 : 0)
+  quotes.sort((a, b) => a.rank - b.rank || short(a) - short(b) || a.total - b.total)
+  const picked = crew && quotes.some((q) => q.crew === crew) ? crew : undefined
+  const rows = way === 'answers' && !picked ? [] : rowsFor(picked)
+  const lines = picked ? linesFor(picked) : []
   const total = lines.reduce((n, l) => n + l.amount, 0)
   const empty = lines.filter((l) => !l.amount).length
   const all = total + live.reduce((n, p) => n + ipoTotal(p), 0)
@@ -555,12 +599,12 @@ export function BookInstallerModal({ jobId, crew: first, instead, level }: { job
   const saved = crew ? phoneOf(s, crew) : ''
   const mailed = crew ? installerEmails(s, crew).length > 0 : false
   const asking = !!crew && !saved
-  /* the job's estimate is still pending in QuickBooks: no yes yet, and nothing to make the PO from */
+  /* the job's estimate is still pending: no yes yet, and nothing to make the PO from */
   const waits = !est && qbEstimatesCached() ? pendingFor(job, qbEstimatesCached()!) : []
   /* its estimate goes by another name in QuickBooks: picked here once, it's this job's from then on */
-  const year = est || waits.length ? [] : (qbEstimatesCached() || []).filter((e) => e.date >= addDays(TODAY, -365) && estStanding(e) !== 'rejected')
-    .map((e) => ({ e, own: e.customer.split(':').some((p) => sameName(p, job.client)) })).sort((a, b) => Number(b.own) - Number(a.own) || b.e.date.localeCompare(a.e.date))
-    .map(({ e }) => ({ key: e.id, label: [e.doc ? `#${e.doc}` : '', qbName(e).name].filter(Boolean).join(' · '), hint: fmtMoney(e.total) }))
+  const year = est || reading || waits.length ? [] : (qbEstimatesCached() || []).filter((x) => x.date >= addDays(TODAY, -365) && estStanding(x) !== 'rejected')
+    .map((x) => ({ x, own: x.customer.split(':').some((p) => sameName(p, job.client)) })).sort((a, b) => Number(b.own) - Number(a.own) || b.x.date.localeCompare(a.x.date))
+    .map(({ x }) => ({ key: x.id, label: [x.doc ? `#${x.doc}` : '', qbName(x).name].filter(Boolean).join(' · '), hint: fmtMoney(x.total) }))
   const tie = (id: string) => { if (id) s.commit((st) => { const j = st.jobs[jobId]; j.qb = { ...(j.qb || {}), ids: Array.from(new Set([...(j.qb?.ids || []), id])) } }, 'Its estimate is on the job') }
   const keepNum = () => { if (crew && asking && isPhone(num)) s.commit((st) => { const m = st.team.find((x) => x.key === crew); if (m) m.phone = num.trim(); else st.team.push({ key: crew, first: PEOPLE[crew].name, phone: num.trim(), role: 'crew', status: 'active' }) }, undefined, { undo: false }) }
   /* it goes to David first: a draft with him (or, for the PO he has already, the change) */
@@ -569,49 +613,76 @@ export function BookInstallerModal({ jobId, crew: first, instead, level }: { job
     keepNum()
     if (!crew) return
     if (go && way === 'answers') return giveJob(ask!.id, crew, lines, { check: first1 })
-    if (go && first1) { if (his) return sendToCheck(his.id, addLines(his.lines, lines)); const id = bookInstaller(jobId, crew, { send: false, lines, instead, quiet: true }); if (id) sendToCheck(id); return }
-    if (bookInstaller(jobId, crew, { send: go, lines, instead })) s.close()
+    if (draft && !(go && his)) {
+      changeDraft(draft.id, crew, lines, on)
+      if (go) (first1 ? sendToCheck : sendDraftIPO)(draft.id)
+      else { showPop({ title: `Saved for ${PEOPLE[crew].name}` }); s.close() }
+      return
+    }
+    if (go && first1) { if (his) return sendToCheck(his.id, addLines(his.lines, lines), on); const id = bookInstaller(jobId, crew, { send: false, lines, instead, quiet: true, ests: on }); if (id) sendToCheck(id); return }
+    if (bookInstaller(jobId, crew, { send: go, lines, instead, ests: on })) s.close()
   }
   /* the ones to ask: what's missing on one of them is said by name */
   const noWay = picks.find((c) => !phoneOf(s, c) && !installerEmails(s, c).length && !(c === crew && isPhone(num)))
   const noPrice = picks.find((c) => { const ls = linesFor(c); return !ls.length || ls.some((l) => !l.amount || !l.item.trim()) })
-  const askThem = () => { keepNum(); askInstallers(jobId, picks.map((c) => ({ crew: c, lines: linesFor(c) }))) }
+  const askThem = () => { keepNum(); askInstallers(jobId, picks.map((c) => ({ crew: c, lines: linesFor(c) })), on) }
   const show = (c: PersonKey | undefined) => { keepNum(); setNum(''); setCrew(c) }
   const tap = (c: PersonKey) => {
     if (way !== 'few') return show(crew === c ? undefined : c)
     if (!picks.includes(c)) { setPicks([...picks, c]); show(c) } else if (crew !== c) show(c); else { setPicks(picks.filter((x) => x !== c)); show(undefined) }
   }
   const o1 = one(crew)
-  const never = (key: string, on: boolean, name: string) => s.commit((st) => { st.rules.noPay = { ...(st.rules.noPay || {}), [key]: on } }, on ? `${name}: never on a PO` : `${name}: back on POs`)
-  const change = (ls: IPOLine[]) => {
-    if (!crew) return
-    if (ls.length < lines.length) { const off = lines.filter((l) => !ls.includes(l) && l.item); setGone((g) => [...g.filter((x) => !off.some((o) => keyOf(o) === keyOf(x))), ...off]) }
-    setMine((m) => ({ ...m, [crew]: ls }))
+  /* changed: kept right away, on the draft, or on the job while it's nobody's */
+  const keep = (next: Edits) => {
+    setEd({ key, e: next })
+    if (draft) changeDraft(draft.id, draft.crew, linesWith(baseOf(draft.crew), next, draft.crew, rateOf(draft.crew)).map(({ k: _k, ...l }) => l), on)
+    else s.commit((st) => keepWork(st, jobId, on, { ...next, add: next.add.filter((a) => a.item.trim() || a.n) }), undefined, { undo: false })
   }
-  const putBack = (l: IPOLine) => {
-    setGone((g) => g.filter((x) => keyOf(x) !== keyOf(l)))
-    setMine((m) => Object.fromEntries(Object.entries(m).map(([k, ls]) => [k, [...ls, l]])))
-  }
+  const change = (ls: IPOLine[]) => (way === 'answers' ? crew && setSaid((m) => ({ ...m, [crew]: ls.map(({ k: _k, ...l }: IPOLine & { k?: string }) => l) })) : keep(changed(e, rows, ls, picked)))
+  /* what isn't on it: taken off here, or never paid for */
+  const every = baseOf(picked)
+  const gone = way === 'answers' ? [] : e.off.flatMap((k) => { const l = every.find((x) => x.k === k); return l && !e.add.some((a) => a.k.startsWith('s') && a.itemId === l.itemId) ? [l] : [] })
+  const never = (k: string, yes: boolean, name: string) => s.commit((st) => { st.rules.noPay = { ...(st.rules.noPay || {}), [k]: yes } }, yes ? `${name}: never on a PO` : `${name}: back on POs`)
   const freeWord = (iso: string) => (iso === TODAY ? 'Free now' : `Free ${new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`)
   const QUIET = 'shrink-0 text-[0.875rem] font-medium text-brand-700 hover:underline'
+  /* (Dec 26, 22:41, Jacob: "I want to remove it. I can't. Why can't I?") on the list, not out: off with one tap */
+  const listed = !!draft || (way === 'one' && !live.length && poStarts(s).some((x) => x.key === jobId || x.key === `${jobId}|${on?.[0]}`))
+  const remove = (more: string) => listed && <button type="button" onClick={() => dropDraft(jobId, on, draft?.id)} className={cn(DELETE, more)} data-book-delete><Trash2 className="h-4 w-4" />Delete this PO</button>
+  const back = draft ? sentBack(draft) : false
+  const from1 = draft?.log?.[draft.log.length - 1]
   return (
     <Modal level={level} size="xl" onClose={s.close} title={`${way === 'one' ? 'Pick the installer' : 'Who can do it'} · ${job.name}`} inlineClose footer={way === 'few' ? (
       <div className="flex w-full items-center gap-3 max-sm:flex-wrap">
         <span className="mr-auto min-w-0 text-[0.875rem] text-muted max-sm:w-full" data-ask-say>{noPrice ? <span className="font-medium text-warn-700">{PEOPLE[noPrice].short} has a line with no price yet</span> : noWay ? <span className="font-medium text-warn-700">{PEOPLE[noWay].short} has no number yet</span> : 'Nobody has the job until you give it.'}</span>
         <Button variant="primary" icon={<Send />} disabled={!picks.length || !!noWay || !!noPrice} onClick={askThem} className={NEXT} data-ask-send>{picks.length > 1 ? `Ask ${picks.length} installers` : picks.length ? `Ask ${PEOPLE[picks[0]].short}` : 'Pick who to ask'}</Button>
       </div>
-    ) : crew && (way === 'one' || o1) ? (
+    ) : picked && (way === 'one' || o1) ? (
       <div className="flex w-full items-center gap-2 max-sm:flex-wrap">
-        <span className="mr-auto min-w-0 text-[0.875rem] text-muted empty:hidden max-sm:w-full" data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet</span> : pct != null ? <span className={pct > limit ? 'font-medium text-bad-600' : ''}>{pct}% of the {fmtMoney(sold)} estimate{live.length ? ', with what’s out already' : ''}</span> : null}</span>
+        {/* a phone: it's under the lines, so the foot stays small */}
+        {remove('max-sm:hidden')}
+        <span className={cn('mr-3 min-w-0 text-[0.875rem] text-muted empty:hidden max-sm:w-full', !listed && 'mr-auto')} data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet</span> : pct != null ? <span className={pct > limit ? 'font-medium text-bad-600' : ''}>{pct}% of the {fmtMoney(sold)} estimate{live.length ? ', with what’s out already' : ''}</span> : null}</span>
         <CheckFirst />
-        {way === 'answers' ? <AskMore ask={ask!} /> : !his && <Button onClick={() => send(false)} disabled={!lines.length} className={ALSO} data-book-draft>Save as a draft</Button>}
-        <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || (asking && (num.trim() ? !isPhone(num) : !mailed)) || noChk} onClick={() => send(true)} className={NEXT} data-book-send>{first1 ? `Send to ${chk.name}` : way === 'answers' ? `Give it to ${PEOPLE[crew].short}` : his ? `Add to ${PEOPLE[crew].short}’s PO` : `Send to ${PEOPLE[crew].short}`} · {fmtMoney(total)}</Button>
+        {way === 'answers' ? <AskMore ask={ask!} /> : !his && draft?.crew !== picked && <Button onClick={() => send(false)} disabled={!lines.length} className={ALSO} data-book-draft><span className="max-sm:hidden">Save as a draft</span><span className="sm:hidden">Save draft</span></Button>}
+        <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || (asking && (num.trim() ? !isPhone(num) : !mailed)) || noChk} onClick={() => send(true)} className={NEXT} data-book-send>{first1 ? `Send to ${chk.name}` : way === 'answers' ? `Give it to ${PEOPLE[picked].short}` : his ? `Add to ${PEOPLE[picked].short}’s PO` : `Send to ${PEOPLE[picked].short}`} · {fmtMoney(total)}</Button>
       </div>
-    ) : way === 'answers' ? <div className="flex w-full justify-end"><AskMore ask={ask!} /></div> : undefined}>
+    ) : way === 'answers' ? <div className="flex w-full justify-end"><AskMore ask={ask!} /></div> : (
+      <div className="flex min-h-10 w-full items-center gap-3">{remove('')}<span className="ml-auto text-right text-[0.875rem] text-muted max-sm:hidden" data-book-hint>Pick an installer to see his price</span></div>
+    )}>
+      {draft && (
+        <div className="-mt-1 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.9375rem] text-ink-2" data-book-saved={draft.id}>
+          <EstTag cat={ipoStatus(draft).cat} word={ipoStatus(draft).label} />
+          <span>{[draft.id, from1 && PEOPLE[from1.who as PersonKey] ? `Saved by ${PEOPLE[from1.who as PersonKey].short}, ${from1.date}` : draft.date].filter(Boolean).join(' · ')}</span>
+        </div>
+      )}
+      {back && (
+        <div className={WARN_ROW} data-check-back>
+          <span className="min-w-0 flex-1"><b className="font-semibold">{draft!.check!.who} sent it back.</b>{draft!.check!.note ? ` ${draft!.check!.note}` : ''}{draft!.check!.changed?.length ? <span className="mt-0.5 block text-[0.875rem] text-ink-2">He changed {together(draft!.check!.changed)}</span> : null}</span>
+        </div>
+      )}
       {waits.length > 0 && (
         <div className={WARN_ROW} data-book-pending>
-          <span className="min-w-0 flex-1">{waits.length === 1 ? `Estimate${waits[0].doc ? ` #${waits[0].doc}` : ''} is` : 'Its estimates are'} still pending in QuickBooks.</span>
-          <Button onClick={() => s.swap({ t: 'qbwon', ids: waits.map((x) => x.id), job: job.name, client: job.client })} data-book-got>We got it</Button>
+          <span className="min-w-0 flex-1">{waits.length === 1 ? `Estimate${waits[0].doc ? ` #${waits[0].doc}` : ''} is still pending.` : 'Its estimates are still pending.'}</span>
+          <Button onClick={() => (waits.length === 1 ? void moveEst(waits[0], 'approved', { now: 'sent' }) : s.open({ t: 'qbest', id: waits[0].id, ids: waits.map((x) => x.id), all: true }))} data-book-got>{waits.length === 1 ? 'Mark approved' : 'See them'}</Button>
         </div>
       )}
       {!est && !waits.length && !live.length && year.length > 0 && (
@@ -626,6 +697,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, level }: { job
           <Button onClick={() => s.swap({ t: 'ipo', id: p.id })}>Open it</Button>
         </div>
       ))}
+      {appr.length > 1 && <PickEst ests={appr} on={on || []} has={(id) => { const p = out.find((x) => x.ests?.includes(id)); return p ? `${PEOPLE[p.crew].short} has it` : '' }} onPick={(ids) => { setSel(ids); setFew(false); setPicks([]) }} />}
       <div className="grid grid-cols-[20rem_minmax(0,1fr)] items-start gap-6 max-md:grid-cols-1">
         <div className="min-w-0">
         {(!live.length || ask) && (
@@ -645,8 +717,9 @@ export function BookInstallerModal({ jobId, crew: first, instead, level }: { job
                     <span className="mt-1.5 flex items-center justify-between gap-2" data-ask-stand={oneStand(q.o).label}><EstTag cat={oneStand(q.o).cat} word={oneStand(q.o).label} />{q.o.answer?.say === 'price' && <span className="text-[0.8125rem] tnum text-muted">was {fmtMoney(q.o.lines.reduce((n, l) => n + l.amount, 0))}</span>}</span>
                   </span>
                 ) : <>
-                <span className="min-w-0 flex-1"><span className="block break-words text-[0.9375rem] font-medium text-ink">{PEOPLE[q.crew].name}</span><span className="block text-[0.8125rem] text-muted">{freeWord(f.iso)}{q === best && quotes.length > 1 ? (way === 'few' ? ', lowest' : ', lowest price') : q.total && best && q.miss > best.miss ? `, ${q.miss - best.miss} ${q.miss - best.miss === 1 ? 'price' : 'prices'} missing` : ''}</span></span>
-                <span className="shrink-0 text-right"><span className="block text-[0.9375rem] font-semibold tnum text-ink">{q.total ? fmtMoney(q.total) : 'No prices'}</span>{q.pct != null && <span className={cn('block text-[0.8125rem] tnum', q.over ? 'font-medium text-bad-600' : 'text-muted')}>{q.pct}%</span>}</span>
+                <span className="min-w-0 flex-1"><span className="block break-words text-[0.9375rem] font-medium text-ink">{PEOPLE[q.crew].name}</span><span className="block text-[0.8125rem] text-muted">{freeWord(f.iso)}</span></span>
+                {short(q) ? <span className="shrink-0 text-right text-[0.875rem] text-muted" data-book-short={short(q)}>{short(q) === 2 ? 'No prices' : `${q.miss - least} ${q.miss - least === 1 ? 'price' : 'prices'} missing`}</span>
+                  : <span className="shrink-0 text-right"><span className="block text-[0.9375rem] font-semibold tnum text-ink">{fmtMoney(q.total)}</span>{q.pct != null && <span className={cn('block text-[0.8125rem] tnum', q.over ? 'font-medium text-bad-600' : 'text-muted')}>{q.pct}%</span>}</span>}
                 </>}
               </button>
             )
@@ -654,42 +727,66 @@ export function BookInstallerModal({ jobId, crew: first, instead, level }: { job
           {!quotes.length && <div className="px-4 py-6 text-center text-[0.9375rem] text-muted">Everyone is asked already.</div>}
         </div>
         </div>
-        {!crew || !quotes.some((q) => q.crew === crew) ? <div className="mx-auto max-w-[24rem] py-12 text-center text-[0.9375rem] leading-relaxed text-muted max-md:hidden">{way === 'few' ? 'Pick who to ask. Each one gets the work with his own prices, and answers yes, no, or his price.' : way === 'answers' ? 'Pick who gets the job. He gets the PO, and the others hear it’s taken.' : 'Pick an installer to see his PO.'}</div> : (
-          <div className="min-w-0" data-book-po>
-            {way === 'few' && <div className="mb-2 px-1 text-[0.9375rem] font-semibold text-ink">What {PEOPLE[crew].short} is asked</div>}
-            {o1?.answer && (o1.answer.note || o1.answer.reason) && <div className="mb-3 rounded-[0.875rem] bg-wash px-5 py-3 text-[0.9375rem] text-ink max-sm:px-4" data-ask-note>{PEOPLE[crew].short}: {o1.answer.reason || o1.answer.note}</div>}
-            <PoTable key={crew} lines={lines} total={total} changes={[]} onChange={change} none={live.length ? 'Everything on the estimate is on a PO already. More work? Add a line.' : 'Nothing to pay for yet. The approved estimate fills this in, or add a line.'} />
-            {(gone.length > 0 || (est && est.off.length > 0)) && (
+        {reading ? <div className="py-12 text-center text-[0.9375rem] text-muted" data-book-reading>Reading the estimate from QuickBooks</div>
+          : way === 'answers' && !picked ? <div className="mx-auto max-w-[24rem] py-12 text-center text-[0.9375rem] leading-relaxed text-muted max-md:hidden">Pick who gets the job. He gets the PO, and the others hear it’s taken.</div> : (
+          <div className="min-w-0" data-book-po={picked || 'work'}>
+            {way === 'few' && picked && <div className="mb-2 px-1 text-[0.9375rem] font-semibold text-ink">What {PEOPLE[picked].short} is asked</div>}
+            {o1?.answer && (o1.answer.note || o1.answer.reason) && <div className="mb-3 rounded-[0.875rem] bg-wash px-5 py-3 text-[0.9375rem] text-ink max-sm:px-4" data-ask-note>{PEOPLE[crew!].short}: {o1.answer.reason || o1.answer.note}</div>}
+            <PoTable key={picked || 'work'} lines={rows} total={total} changes={[]} prices={!!picked} onChange={change} none={live.length ? 'Everything on the estimate is on a PO already. More work? Add a line.' : est ? 'No lines on it. Add one.' : 'No lines yet. They come from the approved estimate. Or add a line.'} />
+            {(gone.length > 0 || (way !== 'answers' && est && est.off.length > 0)) && (
               <div className="mt-4" data-book-off>
                 <div className="mb-1 px-5 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-1">Not on this PO</div>
                 {gone.map((l) => (
-                  <div key={keyOf(l)} className="flex items-center gap-4 px-5 py-1.5 text-[0.9375rem] max-sm:px-1">
-                    <span className="min-w-0 flex-1 break-words text-ink-2">{l.item}</span>
-                    <button type="button" className={QUIET} onClick={() => { never(keyOf(l), true, l.item); setGone((g) => g.filter((x) => x !== l)) }} data-book-never>Never pay for this</button>
-                    <button type="button" className={QUIET} onClick={() => putBack(l)} data-book-back>Put it back</button>
+                  <div key={l.k} className="flex items-center gap-4 px-5 py-1.5 text-[0.9375rem] max-sm:px-1">
+                    <span className="min-w-0 flex-1 break-words text-ink-2">{l.room ? `${l.item}, ${l.room}` : l.item}</span>
+                    <button type="button" className={QUIET} onClick={() => never(l.itemId || `d:${l.item.toLowerCase().slice(0, 60)}`, true, l.item)} data-book-never>Never pay for this</button>
+                    <button type="button" className={QUIET} onClick={() => keep({ ...e, off: e.off.filter((k) => k !== l.k) })} data-book-back>Put it back</button>
                   </div>
                 ))}
                 {est?.off.map((o) => (
                   <div key={o.key} className="flex items-center gap-4 px-5 py-1.5 text-[0.9375rem] max-sm:px-1">
                     <span className="min-w-0 flex-1 break-words text-ink-2">{o.name}</span>
-                    <button type="button" className={QUIET} onClick={() => { never(o.key, false, o.name); setMine({}) }}>Pay for this</button>
+                    <button type="button" className={QUIET} onClick={() => never(o.key, false, o.name)}>Pay for this</button>
                   </div>
                 ))}
               </div>
             )}
             {est && est.look.length > 0 && <div className="mt-3 px-5 text-[0.9375rem] font-medium text-warn-700 max-sm:px-1" data-book-look>The estimate has a discount: {est.look.join(', ')}. Check the lines.</div>}
-            {asking && (
+            {picked && asking && (
               <div className="mt-5" data-book-phone>
-                <div className="mb-1.5 text-[0.875rem] font-medium text-ink-2">{PEOPLE[crew].short}’s WhatsApp number</div>
-                <PhoneInput value={num} onChange={setNum} label={`${PEOPLE[crew].short}’s WhatsApp number`} className="max-w-[18rem]" />
+                <div className="mb-1.5 text-[0.875rem] font-medium text-ink-2">{PEOPLE[picked].short}’s WhatsApp number</div>
+                <PhoneInput value={num} onChange={setNum} label={`${PEOPLE[picked].short}’s WhatsApp number`} className="max-w-[18rem]" />
                 <div className="mt-1.5 text-[0.8125rem] text-muted">Saved for next time.</div>
               </div>
             )}
-            {way !== 'few' && first1 && <WhoChecks />}
+            {picked && way !== 'few' && first1 && <WhoChecks />}
+            {picked && way === 'one' && <div className="mt-5 sm:hidden">{remove('')}</div>}
           </div>
         )}
       </div>
     </Modal>
+  )
+}
+
+/** which of the job's estimates the PO is made from: the one it's on, and the others (or all of them) a tap away */
+function PickEst({ ests, on, has, onPick }: { ests: QbEst[]; on: string[]; /** who has it already */ has: (id: string) => string; onPick: (ids: string[]) => void }) {
+  const list = [...ests].reverse()
+  const sum = ests.reduce((n, e) => n + e.total, 0)
+  const all = on.length >= ests.length
+  const cur = list.find((e) => on.includes(e.id))
+  return (
+    <div className="mb-5 flex items-center gap-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5" data-book-est={all ? 'all' : on.join()}>
+      <span className="shrink-0 text-[0.875rem] font-medium text-ink-2">Estimate</span>
+      <SearchSelect label="Estimate" value={all ? 'all' : on[0]} onChange={(k) => onPick(k === 'all' ? ests.map((e) => e.id) : [k])} width={520} search={false}
+        options={[...list.map((e) => ({ key: e.id, label: [e.doc ? `#${e.doc}` : '', qbWhat(e)].filter(Boolean).join('  '), hint: [fmtMoney(e.total), has(e.id)].filter(Boolean).join(', ') })), { key: 'all', label: ests.length === 2 ? 'Both of them' : `All ${ests.length} of them`, hint: fmtMoney(sum) }]}
+        trigger={
+          <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-[0.75rem] border border-line bg-white px-4 py-2 text-left text-[0.9375rem] transition-colors hover:border-[#cdc7bc]" aria-label="Another estimate" data-book-est-pick>
+            <span className="min-w-0 flex-1 break-words text-ink">{all ? <span className="font-medium">{ests.length === 2 ? 'Both estimates' : `All ${ests.length} estimates`}</span> : <>{cur?.doc && <span className="mr-2.5 font-medium">#{cur.doc}</span>}<span className="text-ink-2">{cur ? qbWhat(cur) : ''}</span></>}</span>
+            <span className="shrink-0 font-medium tnum text-ink">{fmtMoney(all ? sum : cur?.total || 0)}</span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-faint" aria-hidden />
+          </button>
+        } />
+    </div>
   )
 }
 
@@ -716,21 +813,22 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const [draft, setDraft] = React.useState<IPOLine[] | null>(null)
   const [past, setPast] = React.useState(false)
   if (!p) return null
+  /* (Dec 26, 22:41) not sent and not with David: the window it's made in, to go on with it */
+  if (p.status === 'Draft' && !withHim(p)) return <BookInstallerModal key={p.id} jobId={p.jobId} crew={blankPO(p) ? undefined : p.crew} instead={p.id} level={level} />
   const job = s.jobs[p.jobId]
   /* (Dec 26, 21:00) looked over before it goes: with David now, or back from him with a note */
   const chk = checkerOf(s), first = checkOn(s), noChk = first && !chk.phone && !chk.email
   const has = withHim(p), back = sentBack(p)
-  const editing = (p.status === 'Draft' && !has) || !!draft
   const lines = draft || p.lines
-  const setLines = (ls: IPOLine[]) => (draft ? setDraft(ls) : setIPOLines(p.id, ls))
-  const ratio = poRatio(s, { jobId: p.jobId, lines, changes: p.changes })
+  const ratio = poRatio(s, { jobId: p.jobId, lines, changes: p.changes, ests: p.ests })
+  const made = jobEsts(s, p.jobId).filter((e) => p.ests?.includes(e.id) && e.doc).map((e) => `#${e.doc}`)
   const total = ratio.total
   const who = PEOPLE[p.crew].short
   const x = ipoStatus(p)
   const change = () => setDraft(p.lines.map((l) => ({ ...l })))
   const again = () => void import('./posend').then((m) => m.deliverIPO(p.id))
   /* a second installer on the job: the share is of all of them together */
-  const others = p.status === 'Rejected' ? [] : livePOs(s, p.jobId).filter((y) => y.id !== p.id)
+  const others = p.status === 'Rejected' ? [] : livePOs(s, p.jobId).filter((y) => y.id !== p.id && sameWork(y.ests, p.ests))
   const pct = ratio.sold ? Math.round(((total + others.reduce((n, y) => n + ipoTotal(y), 0)) / ratio.sold) * 100) : 0
   const share = ratio.sold && ratio.total ? `${pct}% of the ${fmtMoney(ratio.sold)} estimate${others.length ? `, with ${others.map((y) => PEOPLE[y.crew].short).join(' and ')}` : ''}` : ''
   const empty = lines.filter((l) => !l.amount).length
@@ -739,7 +837,6 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
     ? <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || noChk} onClick={() => { if (first) sendToCheck(p.id, draft); else setIPOLines(p.id, draft, { revise: true }); setDraft(null) }} className={NEXT} data-ipo-send-change>{first ? `Send to ${chk.name}` : 'Send the change'} · {fmtMoney(total)}</Button>
     /* he has it: nothing to do but wait (or not) */
     : p.status === 'Draft' && has ? <Button onClick={() => { s.commit((st) => { const y = st.ipos.find((z) => z.id === p.id); if (y) delete y.check }, undefined, { undo: false }); sendDraftIPO(p.id) }} className={NEXT} data-ipo-nowait>Don’t wait, send to {who}</Button>
-    : p.status === 'Draft' ? <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || noChk} onClick={() => (first ? sendToCheck(p.id) : sendDraftIPO(p.id))} className={NEXT} data-ipo-send>Send to {first ? chk.name : who} · {fmtMoney(total)}</Button>
       : p.status === 'Sent' ? (
         <Menu align="end" width={250} trigger={<Button variant="primary" iconRight={<ChevronDown className="h-4 w-4" />} className={NEXT} data-ipo-answer>He told me</Button>}>
           <MenuItem icon={<Check className="h-4 w-4" />} onSelect={() => answerIPO(p.id, true)} data-ipo-yes>He said yes</MenuItem>
@@ -747,23 +844,23 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
           <MenuLabel>He said no</MenuLabel>
           {['Booked on another job', 'Price too low', 'Too far', 'Something else'].map((r) => <MenuItem key={r} onSelect={() => answerIPO(p.id, false, r === 'Something else' ? undefined : r)} data-ipo-why={r}>{r}</MenuItem>)}
         </Menu>
-      ) : p.status === 'Rejected' ? <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id })} className={NEXT}>Pick another installer</Button> : null
+      ) : p.status === 'Rejected' ? <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id, ests: p.ests })} className={NEXT}>Pick another installer</Button> : null
   return (
     <Modal level={level} size="lg" onClose={s.close} title={`${job?.name || 'Company'} · ${PEOPLE[p.crew].name}`} inlineClose footer={
       <div className="flex w-full items-center gap-2 max-sm:flex-wrap">
-        <span className={cn('mr-auto min-w-0 text-[0.875rem] empty:hidden max-sm:w-full', ratio.sold > 0 && pct > ratio.line ? 'font-medium text-bad-600' : 'text-muted')} data-ipo-share>{empty && editing ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet</span> : share}</span>
-        {editing && <CheckFirst />}
+        {p.status === 'Rejected' && <button type="button" onClick={() => deleteIPO(p.id)} className={DELETE} data-ipo-off><Trash2 className="h-4 w-4" />Delete this PO</button>}
+        <span className={cn('mr-auto min-w-0 text-[0.875rem] empty:hidden max-sm:w-full', ratio.sold > 0 && pct > ratio.line ? 'font-medium text-bad-600' : 'text-muted')} data-ipo-share>{empty && draft ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet</span> : share}</span>
+        {draft && <CheckFirst />}
         {draft ? <Button onClick={() => setDraft(null)} className={ALSO}>Cancel</Button> : (
           <Menu align="end" width={240} trigger={<Button className={ALSO} data-ipo-more>More</Button>}>
             {has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => { const ls = p.check?.lines; s.commit((st) => { const y = st.ipos.find((z) => z.id === p.id); if (y) delete y.check }, undefined, { undo: false }); if (ls) setDraft(ls.map((l) => ({ ...l }))) }} data-ipo-takeback>Take it back and change it</MenuItem>}
             {has && !p.check?.missed && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => { void deliverCheck(p.id); showPop({ title: `Sent to ${p.check!.who} again` }) }}>Send it to {p.check!.who} again</MenuItem>}
             {(p.status === 'Sent' || p.status === 'Accepted') && !has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={change} data-ipo-change>Change it</MenuItem>}
-            {p.status === 'Draft' && <MenuItem icon={<HardHat className="h-4 w-4" />} onSelect={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id })}>Another installer</MenuItem>}
             {p.status === 'Sent' && !p.missed && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={again}>Send it again</MenuItem>}
             {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { s.closeAll(); s.go({ page: 'job', id: p.jobId }) }}>Open the project</MenuItem>}
             <MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => setPast(!past)} data-ipo-past>{past ? 'Hide the history' : 'History'}</MenuItem>
             <MenuSep />
-            <MenuItem danger icon={<XCircle className="h-4 w-4" />} onSelect={() => { deleteIPO(p.id); s.close() }} data-ipo-delete>Delete this PO</MenuItem>
+            <MenuItem danger icon={<XCircle className="h-4 w-4" />} onSelect={() => deleteIPO(p.id)} data-ipo-delete>Delete this PO</MenuItem>
           </Menu>
         )}
         {main}
@@ -772,7 +869,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
       <div data-ipo-win={p.id}>
         <div className="-mt-1 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.9375rem] text-ink-2">
           <span data-ipo-status><EstTag cat={x.cat} word={x.label} /></span>
-          <span>{[`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, p.status === 'Draft' ? (has ? md(dayHere(p.check!.at)) : '') : p.date, p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')}</span>
+          <span>{[`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, p.status === 'Draft' ? (has ? md(dayHere(p.check!.at)) : '') : p.date, made.length ? `Estimate ${made.join(' and ')}` : '', p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')}</span>
           {p.qb?.id && !p.qb.error && <span data-ipo-qb-in>· <IPOQb p={p} /></span>}
         </div>
         {has && p.check?.missed && <div className={WARN_ROW} data-check-missed><span className="min-w-0 flex-1">It didn’t reach {p.check.who}: {p.check.missed}.</span><Button onClick={() => void deliverCheck(p.id)}>Send again</Button></div>}
@@ -786,8 +883,8 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
         {p.check?.ok && !!p.check.changed?.length && p.status === 'Sent' && <div className="mb-3 rounded-[0.875rem] bg-wash px-5 py-3 text-[0.9375rem] text-ink max-sm:px-4" data-check-changed>{p.check.who} changed: {together(p.check.changed)}</div>}
         {p.status === 'Sent' && p.missed && <div className={WARN_ROW} data-ipo-missed><span className="min-w-0 flex-1">It didn’t reach {who}: {p.missed}.</span><Button onClick={again}>Send again</Button></div>}
         {qbBad && <div className={WARN_ROW} data-ipo-qb-warn><IPOQb p={p} /></div>}
-        <PoTable lines={lines} total={total} changes={draft ? [] : p.changes} onChange={editing ? setLines : undefined} />
-        {editing && first && <WhoChecks />}
+        <PoTable lines={lines} total={total} changes={draft ? [] : p.changes} onChange={draft ? setDraft : undefined} />
+        {draft && first && <WhoChecks />}
         <IPOPay p={p} total={total} />
         {past && <IPOHistory p={p} />}
       </div>
@@ -795,31 +892,49 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   )
 }
 
-/** a PO's lines, the same table wherever it's shown. Being changed: every box can be typed in */
-function PoTable({ lines, total, changes, onChange, none }: { lines: IPOLine[]; total: number; changes: IPO['changes']; onChange?: (ls: IPOLine[]) => void; /** said when there's nothing on it */ none?: string }) {
+/** a PO's lines, the same table wherever it's shown: each line of the estimate in its room. Being changed: every box can be
+ *  typed in, every line taken off. `prices` off: the work alone, before anyone is picked */
+function PoTable({ lines, total, changes, onChange, none, prices = true }: { lines: (IPOLine & { k?: string })[]; total: number; changes: IPO['changes']; onChange?: (ls: IPOLine[]) => void; /** said when there's nothing on it */ none?: string; prices?: boolean }) {
   const cents = (n: number) => fmtMoney(n, { cents: n % 1 !== 0 })
   const num = (t: string) => { const n = Number(t.replace(/[^\d.]/g, '')); return isFinite(n) ? n : 0 }
   const set = (i: number, f: (l: IPOLine) => IPOLine) => onChange?.(lines.map((l, k) => (k === i ? f(l) : l)))
-  const G = cn('grid items-center gap-x-3 pl-5', onChange ? 'grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_6.5rem_2.25rem] pr-2 max-sm:grid-cols-[1fr_1fr_1fr_2.25rem] max-sm:gap-y-2 max-sm:pl-4' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6.5rem] pr-5 max-sm:grid-cols-[minmax(0,1fr)_6rem] max-sm:pl-4 max-sm:pr-4')
+  const G = cn('grid items-center gap-x-3 pl-5 max-sm:pl-4', !prices ? (onChange ? 'grid-cols-[minmax(0,1fr)_6.5rem_2.25rem] pr-2' : 'grid-cols-[minmax(0,1fr)_6.5rem] pr-5 max-sm:pr-4')
+    : onChange ? 'grid-cols-[minmax(0,1fr)_6rem_5.5rem_6.5rem_2.25rem] pr-2 max-sm:grid-cols-[1fr_1fr_1fr_2.25rem] max-sm:gap-y-2' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6.5rem] pr-5 max-sm:grid-cols-[minmax(0,1fr)_6rem] max-sm:pr-4')
   const unit = (l: IPOLine) => l.qty.replace(/^[\d,.\s]+/, '')
+  const wide = prices ? 'max-sm:col-span-full' : ''
+  const room = (l: IPOLine, i: number) => !!l.room && l.room !== lines[i - 1]?.room && <div className="border-t border-line-2 bg-[#f7f4ee] px-5 py-1.5 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-4" data-po-room>{l.room}</div>
+  const said = (l: IPOLine) => l.note && <span className="block break-words text-[0.8125rem] leading-snug text-muted">{l.note}</span>
   return (
     <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-po-table>
-      <div className={cn(G, HEAD_CELLS, onChange ? 'max-sm:[&>span:first-child]:hidden' : 'max-sm:hidden')}><span>Work</span><span className="text-right">Qty</span><span className="text-right">Rate</span><span className="text-right">Pay</span>{onChange && <span />}</div>
-      {lines.map((l, i) => onChange ? (
-        <div key={`${i}|${lines.length}`} className={cn(G, 'min-h-12 border-t border-line-2 py-1.5')} data-po-line={l.itemId || i}>
-          <input defaultValue={l.item} placeholder="The work" aria-label="The work" onBlur={(e) => e.target.value !== l.item && set(i, (y) => ({ ...y, item: e.target.value }))} className={cn(CELL, 'text-left max-sm:col-span-full')} />
-          <input inputMode="decimal" key={`q${l.n}`} defaultValue={l.n ? l.qty || l.n : ''} placeholder={l.qty || 'Qty'} aria-label="How much" onBlur={(e) => { const n = num(e.target.value); if (n !== (l.n || 0)) set(i, (y) => ({ ...y, n: n || undefined, qty: n ? `${n.toLocaleString('en-US')} ${unit(y) || 'SF'}` : '', amount: n && y.rate ? Math.round(n * y.rate) : y.amount })) }} className={CELL} />
-          <input inputMode="decimal" key={`r${l.rate}`} defaultValue={l.rate ? cents(l.rate) : ''} placeholder="Rate" aria-label="His rate" onBlur={(e) => { const r = num(e.target.value); if (r !== (l.rate || 0)) set(i, (y) => ({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount })) }} className={CELL} />
-          <input inputMode="decimal" key={`a${l.amount}`} defaultValue={l.amount ? fmtMoney(l.amount) : ''} placeholder="Pay" aria-label="His pay" onBlur={(e) => { const a = num(e.target.value); if (a !== l.amount) set(i, (y) => ({ ...y, amount: a, rate: y.n && a ? Math.round((a / y.n) * 100) / 100 : undefined })) }} className={cn(CELL, 'font-medium', !l.amount && 'bg-warn-50')} data-po-pay />
-          <button type="button" aria-label={`Take ${l.item || 'this line'} off`} onClick={() => onChange(lines.filter((_, k) => k !== i))} className={cn(CELL_X, 'max-sm:col-start-4 max-sm:row-start-2')}><X className="h-4 w-4" /></button>
-        </div>
-      ) : (
-        <div key={i} className={cn(G, 'min-h-12 border-t border-line-2 py-2 text-[0.9375rem]')} data-po-line={l.itemId || i}>
-          <span className="min-w-0 break-words text-ink">{l.item}<span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${cents(l.rate)}` : ''}</span></span>
-          <span className="text-right tnum text-ink-2 max-sm:hidden">{l.qty}</span>
-          <span className="text-right tnum text-ink-2 max-sm:hidden">{l.rate ? cents(l.rate) : ''}</span>
-          <span className="text-right font-medium tnum text-ink">{fmtMoney(l.amount)}</span>
-        </div>
+      <div className={cn(G, HEAD_CELLS, prices && (onChange ? 'max-sm:[&>span:first-child]:hidden' : 'max-sm:hidden'))}><span>Work</span><span className={cn('text-right', onChange && 'pr-2')}>Qty</span>{prices && <><span className={cn('text-right', onChange && 'pr-2')}>Rate</span><span className={cn('text-right', onChange && 'pr-2')}>Pay</span></>}{onChange && <span />}</div>
+      {lines.map((l, i) => (
+        <React.Fragment key={l.k || `${i}|${lines.length}`}>
+          {room(l, i)}
+          {onChange ? (
+            <div className={cn(G, 'min-h-12 border-t border-line-2 py-1.5', l.room && l.room !== lines[i - 1]?.room && 'border-t-0')} data-po-line={l.itemId || i}>
+              <span className={cn('min-w-0', wide)}>
+                {/* a line that was typed in here is named here; the estimate's own keep its words */}
+                <textarea rows={1} defaultValue={l.item} placeholder="The work" aria-label="The work" onBlur={(e) => { const v = e.target.value.replace(/\s+/g, ' ').trim(); if (v !== l.item) set(i, (y) => ({ ...y, item: v })) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} className={cn(CELL, '-ml-[0.5625rem] block !h-auto w-[calc(100%+0.5625rem)] resize-none break-words bg-transparent py-0.5 text-left leading-6 [field-sizing:content]', !l.item && 'bg-warn-50')} data-po-work />
+                {said(l)}
+              </span>
+              <input inputMode="decimal" key={`q${l.n}`} defaultValue={l.n ? l.qty || l.n : ''} placeholder={l.qty || 'Qty'} aria-label="How much" onBlur={(e) => { const n = num(e.target.value), u = e.target.value.replace(/^[\d,.\s]+/, '').trim() || unit(l), q = n ? `${n.toLocaleString('en-US')} ${u}`.trim() : ''; if (n !== (l.n || 0) || (n && q !== l.qty)) set(i, (y) => ({ ...y, n: n || undefined, qty: q, amount: n && y.rate ? Math.round(n * y.rate) : y.amount })) }} className={CELL} data-po-qty />
+              {prices && <>
+                <input inputMode="decimal" key={`r${l.rate}`} defaultValue={l.rate ? cents(l.rate) : ''} placeholder="Rate" aria-label="His rate" onBlur={(e) => { const r = num(e.target.value); if (r !== (l.rate || 0)) set(i, (y) => ({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount })) }} className={CELL} data-po-rate />
+                <input inputMode="decimal" key={`a${l.amount}`} defaultValue={l.amount ? fmtMoney(l.amount) : ''} placeholder="Pay" aria-label="His pay" onBlur={(e) => { const a = num(e.target.value); if (a !== l.amount) set(i, (y) => ({ ...y, amount: a, rate: y.n && a ? Math.round((a / y.n) * 100) / 100 : undefined })) }} className={cn(CELL, 'font-medium', !l.amount && 'bg-warn-50')} data-po-pay />
+              </>}
+              <button type="button" aria-label={`Take ${l.item || 'this line'} off`} onClick={() => onChange(lines.filter((_, k) => k !== i))} className={cn(CELL_X, prices && 'max-sm:col-start-4 max-sm:row-start-2')} data-po-off><X className="h-4 w-4" /></button>
+            </div>
+          ) : (
+            <div className={cn(G, 'min-h-12 border-t border-line-2 py-2 text-[0.9375rem]')} data-po-line={l.itemId || i}>
+              <span className="min-w-0 break-words text-ink">{l.item}{said(l)}{prices && <span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${cents(l.rate)}` : ''}</span>}</span>
+              <span className={cn('text-right tnum text-ink-2', prices && 'max-sm:hidden')}>{l.qty}</span>
+              {prices && <>
+                <span className="text-right tnum text-ink-2 max-sm:hidden">{l.rate ? cents(l.rate) : ''}</span>
+                <span className="text-right font-medium tnum text-ink">{fmtMoney(l.amount)}</span>
+              </>}
+            </div>
+          )}
+        </React.Fragment>
       ))}
       {!lines.length && none && <div className="border-t border-line-2 px-5 py-5 text-[0.9375rem] text-muted max-sm:px-4">{none}</div>}
       {changes.map((c) => (
@@ -830,7 +945,7 @@ function PoTable({ lines, total, changes, onChange, none }: { lines: IPOLine[]; 
         </div>
       ))}
       {onChange && <button type="button" onClick={() => onChange([...lines, { item: '', qty: '', amount: 0 }])} className="flex h-11 w-full items-center gap-2 border-t border-line-2 px-5 text-left text-[0.9375rem] font-medium text-brand-700 transition-colors hover:bg-wash max-sm:px-4" data-po-add><Plus className="h-4 w-4" />Add a line</button>}
-      <div className={TOTAL_ROW}><span>Total</span><span className="tnum" data-ipo-total>{fmtMoney(total)}</span></div>
+      {prices && <div className={TOTAL_ROW}><span>Total</span><span className={cn('tnum', onChange && 'pr-11')} data-ipo-total>{fmtMoney(total)}</span></div>}
     </div>
   )
 }

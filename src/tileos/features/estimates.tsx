@@ -149,8 +149,10 @@ type QLine = {
 }
 type QView = 'all' | EstCat
 /** Job · Customer (the builder it's under) · No. · Date · Status · Amount — (Dec 25, 14:11, Jacob: "everything needs to
- *  be straight. There's no in and out") each in its own straight column; a screen under 1280 wide, without the customer (the job keeps one line) */
-const QL_GRID = 'md:grid md:grid-cols-[minmax(0,1fr)_7rem_7rem_10.5rem_7.5rem] md:items-center md:gap-x-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_7rem_7rem_10.5rem_7.5rem]'
+ *  be straight. There's no in and out") each in its own straight column; a screen under 1280 wide, without the customer (the
+ *  job keeps one line). (Dec 26, 22:20: "you see the spacing in between? Just want to make sure it's supposed to be that
+ *  way") the room left over is shared by every column, not piled up after the job and the customer */
+const QL_GRID = 'md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(6.5rem,1fr)_minmax(8.5rem,1.1fr)_minmax(8.25rem,1.1fr)_minmax(5.5rem,0.8fr)] md:items-center md:gap-x-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_minmax(6.5rem,0.9fr)_minmax(8.5rem,1.1fr)_minmax(8.25rem,1.1fr)_minmax(5.5rem,0.8fr)]'
 const QL_SORT: SortCol[] = [{ k: 'name', label: 'Job' }, { k: 'of', label: 'Customer' }, { k: 'no', label: 'No.' }, { k: 'day', label: 'Date', kind: 'date' }, { k: 'status', label: 'Status' }, { k: 'amount', label: 'Amount', kind: 'num' }]
 const PRICING_C: EstCat[] = ['request', 'estimating', 'revision']
 

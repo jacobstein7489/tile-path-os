@@ -165,7 +165,7 @@ export const DIARY0: Record<string, DiaryEntry[]> = {
 }
 
 /* ================= installer POs (what we pay the crew for this project) ================= */
-export interface IPOLine { item: string; qty: string; amount: number; itemId?: string; n?: number; rate?: number; room?: string }
+export interface IPOLine { item: string; qty: string; amount: number; itemId?: string; n?: number; rate?: number; /** the room it's in, as on the estimate */ room?: string; /** the estimate's own words for it */ note?: string }
 export interface IPOChange { co: string; text: string; qty: string; amount: number; status: 'pending' | 'sent' | 'accepted' }
 /** (Dec 26, 21:00, Jacob: "I want David to review it first… make modifications, something very easy") a PO looked over
  *  before it goes: he got it on a page of his own (lib/pocheck.server), changed what he wanted, and sent it on to the
@@ -175,8 +175,8 @@ export interface IPOCheck {
   who: string; key?: string; at: string; from?: string; sold?: number
   /** it didn't reach him: why */
   missed?: string
-  /** a PO that's out already: the change he looks at (the PO stays as it is until he sends it on) */
-  lines?: IPOLine[]
+  /** a PO that's out already: the change he looks at (the PO stays as it is until he sends it on), and the estimates it adds */
+  lines?: IPOLine[]; ests?: string[]
   /** sent on (true) or back (false); none yet: he has it */
   ok?: boolean; said?: string; note?: string
   /** what he changed, in words */
@@ -188,8 +188,9 @@ export interface IPOCheck {
  *  I don't want to send it and then I'm going to be screwed") one job put to a few installers, each with his own
  *  prices: can you do it? A yes is only that. Nobody has the job until the office gives it to one of them */
 export interface AskOne { crew: PersonKey; lines: IPOLine[]; missed?: string; answer?: { say: 'yes' | 'no' | 'price'; at: string; reason?: string; /** his own prices */ lines?: IPOLine[]; note?: string } }
-export interface Ask { id: string; jobId: string; date: string; at: string; by: PersonKey; list: AskOne[]; /** who got it, and his PO ('none': closed, nobody did) */ given?: PersonKey | 'none'; po?: string; /** the others were told it's taken */ told?: boolean }
-export interface IPO { id: string; /** (Dec 26) someone looks it over first */ check?: IPOCheck; jobId: string; crew: PersonKey; status: 'Draft' | 'Sent' | 'Accepted' | 'Rejected'; date: string; lines: IPOLine[]; changes: IPOChange[]; log: LogLine[]; reason?: string; /** revision number once it's been changed after he had it */ rev?: number; /** the last time Tile OS emailed it to him, and where */ mailed?: { at: string; to: string }; /** (Dec 25) his answer on his own page, to the revision he saw */ answer?: { ok: boolean; reason?: string; at: string; rev: number }; /** (Dec 26) a second installer on the job, for a part of it: his own PO — the job's installer, and the job's PO, stay who
+export interface Ask { id: string; /** the estimates it's for (none: the whole job) */ ests?: string[]; jobId: string; date: string; at: string; by: PersonKey; list: AskOne[]; /** who got it, and his PO ('none': closed, nobody did) */ given?: PersonKey | 'none'; po?: string; /** the others were told it's taken */ told?: boolean }
+export interface IPO { id: string; /** (Dec 26, 22:20, Jacob: "if it's in a separate estimate, then I want to convert just that") the estimates in QuickBooks it's made from (their ids).
+   *  None: made before that, for all of the job's */ ests?: string[]; /** (Dec 26) someone looks it over first */ check?: IPOCheck; jobId: string; crew: PersonKey; status: 'Draft' | 'Sent' | 'Accepted' | 'Rejected'; date: string; lines: IPOLine[]; changes: IPOChange[]; log: LogLine[]; reason?: string; /** revision number once it's been changed after he had it */ rev?: number; /** the last time Tile OS emailed it to him, and where */ mailed?: { at: string; to: string }; /** (Dec 25) his answer on his own page, to the revision he saw */ answer?: { ok: boolean; reason?: string; at: string; rev: number }; /** (Dec 26) a second installer on the job, for a part of it: his own PO — the job's installer, and the job's PO, stay who
    *  they were */ extra?: boolean; /** (Dec 25) it didn't reach him (no number, WhatsApp said no): why */ missed?: string; /** (Dec 25) its copy in QuickBooks: its id and number there, or why it isn't in yet */ qb?: { key: string; id?: string; doc?: string; error?: string; closed?: boolean } }
 
 const LL = (date: string, who: PersonKey, text: string): LogLine => ({ date, who, text })

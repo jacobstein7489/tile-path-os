@@ -15,6 +15,7 @@ import { useStore, DATA_KEYS, freshData, initialData, ensureTiles, ID, signInAs,
 import { oneEach, twinsOf, mergeTwins } from '@/tileos/lib/twins'
 import { ownName } from '@/tileos/lib/ownname'
 import { oneJobEach } from '@/tileos/features/joinjobs'
+import { noTapDrafts } from '@/tileos/features/podraft'
 import { REAL, redate, seedCounters, setSaveStatus, appUrl, OFFLINE_WORDS, PUBLISHED } from '@/tileos/lib/save'
 import { TODAY } from '@/tileos/lib/today'
 import { showPop } from '@/tileos/lib/pop'
@@ -338,13 +339,6 @@ function keepCopy(ms = 1200) {
 /** each person in one place on the team (lib/twins): two places for one person become one, and the site manager's
  *  untaken built-in place folds into the company's own site manager (`all`: on a full load — a live change only
  *  checks for two places). Whoever is signed in moves along with it. */
-/** an installer PO drafted with a made-up price — no square feet, no contract, no estimate (it used to guess $40,000 of
- *  work): its lines wait for his prices instead */
-function noMadeUpPrices(d: Data): Data | null {
-  const made = (d.ipos || []).filter((p) => p.status === 'Draft' && p.lines.length > 0 && p.lines.every((l) => /(?:— |· |\. )[Ii]nstall per plans$/.test(l.item) && l.qty === 'Per plans') && p.lines.some((l) => (l.amount || 0) > 0) && !d.jobs[p.jobId]?.contract && !(d.estimates || []).some((e) => e.jobId === p.jobId))
-  if (!made.length) return null
-  return { ...d, ipos: d.ipos.map((p) => (made.includes(p) ? { ...p, lines: p.lines.map((l) => ({ ...l, amount: 0 })) } : p)) }
-}
 /** (Dec 22, Jacob: "who keeps on creating these users… Materials, Estimator, Back office… I didn't create them… why
  *  these users keep on popping back") the built-in login spots from the very first start that nobody ever took aren't
  *  people: off the team on every load (and so out of the database on the next save). Their open to-dos go to whoever
@@ -360,7 +354,8 @@ function onePlace(d: Data, all = true): Data {
   /* (Dec 9) the admin's name: Yanky Stein, whatever older copy says otherwise (lib/ownname) — on a full load and on
      every change that comes in */
   { const named = ownName(d); if (named) { data = named; d = named } }
-  if (all) { const fixed = noMadeUpPrices(d); if (fixed) { data = fixed; d = fixed } }
+  /* (Dec 26) the POs that one tap on a name used to make */
+  if (all) { const fixed = noTapDrafts(d); if (fixed) { data = fixed; d = fixed } }
   /* the same job twice from Asana (its estimate and the job): one project */
   if (all) { try { const one = oneJobEach(d, (REAL.me as any) || 'ys'); if (one) { data = one; d = one } } catch { /* never in the way of the data coming in */ } }
   if (all) { const r = oneEach(d); if (r) { data = r.data; to = r.to } }
@@ -651,7 +646,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.waForms = async (submit) => (await waForms({ data: { submit: !!submit } })) as any
   REAL.waSendForm = async (to, form, params, then, page) => (await waSendForm({ data: { to, form, params, then, page } })) as any
   REAL.visitLink = async (jobId, day, snap) => { try { const r = await visitLinkFor({ data: { jobId, day, snap } }); return r.ok ? { ok: true as const, url: `${PUBLISHED}/v/${r.token}` } : { ok: false as const, why: r.why === 'denied' ? 'Only the team can send it' : r.why === 'nokey' ? 'The visit page isn’t set up on the server yet' : 'Couldn’t keep the visit just now · try again' } } catch { return { ok: false as const, why: 'Couldn’t reach the server' } } }
-  REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }), po: (d) => qbPushPO({ data: d }), markEstimate: (id, lost, got) => qbMarkEstimate({ data: { id, lost, got } }), jobs: () => qbJobs(), sales: (since) => qbSales({ data: { since } }) }
+  REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }), po: (d) => qbPushPO({ data: d }), markEstimate: (id, lost, got, from) => qbMarkEstimate({ data: { id, lost, got, from } }), jobs: () => qbJobs(), sales: (since) => qbSales({ data: { since } }) }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }
   /* notifications: this device on or off, and a test */
   REAL.push = { key: () => pushKey(), save: (d) => pushSave({ data: d }), drop: (endpoint) => pushDrop({ data: { endpoint } }), test: () => pushTest() }

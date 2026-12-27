@@ -8,7 +8,6 @@ import { Modal } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
 import { fmtMoney, PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
 import { installerOf } from '../upcoming'
-import { pickInstaller } from '../flows2'
 import { MONEY_STEPS, MONEY_KIND_LABEL, PO_STEPS, type MoneyItem } from '@/tileos/data/work'
 import { pictureOf, LAST_WEEK } from '../progressbill'
 import { InstallerPOCard } from '../field'
@@ -18,6 +17,7 @@ import { curRev, revTotal } from '@/tileos/data/estimates'
 import { useQbEstimates, qbOfJob, qbCat, qbDay, EstTag, type TagCat } from '../qbestlist'
 import { poRatio, ipoTotal } from '../poratio'
 import { ipoStatus } from '../postand'
+import { jobEsts, freeEsts, blankPO } from '../poest'
 import type { IPO } from '@/tileos/data/field'
 
 /** a project's money in one place: contract (with approved changes), invoiced and paid so far */
@@ -237,9 +237,13 @@ function InstallerSheet({ job }: { job: Job }) {
       </header>
     )
   }
-  /* a second installer on the job: his own PO, one line */
-  const others = s.ipos.filter((p) => p.jobId === job.id && p.extra)
-  const more = others.length > 0 && (
+  /* the job's other POs, a line each: a second installer's, another estimate's, and (Dec 26, 22:20, Jacob: "if you go to
+     POs, it says… Alex turned down. But when you go to the project… billing, you don't see any PO") one that was turned
+     down. An estimate they said yes to with no PO yet: a line too, a tap makes it */
+  const others = s.ipos.filter((p) => p.jobId === job.id && p.id !== ipo0?.id && (p.extra || p.status === 'Rejected'))
+  const todo = jobEsts(s, job.id).length > 1 && s.ipos.some((p) => p.jobId === job.id && !blankPO(p)) ? freeEsts(s, job.id, { turned: true }).filter((e) => job.qb?.ids?.includes(e.id)) : []
+  const turned = others.some((p) => p.status === 'Rejected')
+  const more = others.length + todo.length > 0 && (
     <div data-installer-others>
       {others.map((p) => {
         const x = ipoStatus(p)
@@ -252,11 +256,18 @@ function InstallerSheet({ job }: { job: Job }) {
           </button>
         )
       })}
+      {todo.map((e) => (
+        <button key={e.id} type="button" onClick={() => s.open({ t: 'book', jobId: job.id, ests: [e.id] })} className={LINE} data-installer-todo={e.id}>
+          <span className={NAME}>Estimate{e.doc ? ` #${e.doc}` : ''}</span>
+          <span className={MID}><EstTag cat="quiet" word="No PO yet" /></span>
+          <span className={DATE} /><span className={AMT} />
+        </button>
+      ))}
     </div>
   )
   if (blank && ipo0) return (
     <section className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-installer-sheet data-installer-blank>
-      {head(<Button size="sm" onClick={() => s.open({ t: 'ipo', id: ipo0.id })}>Make his PO</Button>)}
+      {head(<Button size="sm" onClick={() => s.open({ t: 'book', jobId: job.id, crew: ipo0.crew, instead: ipo0.id })}>Make his PO</Button>)}
       <div className="border-t border-line-2 px-5 py-3 text-[0.84375rem] text-ink-2 max-sm:px-4">{PEOPLE[ipo0.crew]?.name || 'The installer'} is on this job. No PO yet.</div>
       {more}
     </section>
@@ -268,10 +279,9 @@ function InstallerSheet({ job }: { job: Job }) {
     const budget = r0.sold ? Math.floor((r0.sold * line) / 100) : 0
     /* he's on the job without a PO (a job already going, or a handshake) — make one when you're ready */
     const on = installerOf(s, job) as PersonKey | undefined
-    const turned = [...s.ipos].reverse().find((p) => p.jobId === job.id && !p.extra)?.status === 'Rejected'
     if (on && PEOPLE[on] && !turned) return (
       <section className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-installer-sheet data-installer-no-po>
-        {head(<Button size="sm" onClick={() => pickInstaller(job.id, on)}>Make his PO</Button>)}
+        {head(<Button size="sm" onClick={() => s.open({ t: 'book', jobId: job.id, crew: on })}>Make his PO</Button>)}
         <div className="border-t border-line-2 px-5 py-3 text-[0.84375rem] text-ink-2 max-sm:px-4">{PEOPLE[on].name} is on this job. No PO yet.{budget ? <> Keep it under <b className="font-semibold tnum text-ink">{fmtMoney(budget)}</b> ({line}% of the estimate).</> : null}</div>
         {more}
       </section>
@@ -279,8 +289,9 @@ function InstallerSheet({ job }: { job: Job }) {
     return (
       <section className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-installer-sheet>
         {head(<Button size="sm" onClick={() => s.open({ t: 'book', jobId: job.id })}>Pick the installer</Button>)}
-        <div className="border-t border-line-2 px-5 py-3 text-[0.84375rem] text-ink-2 max-sm:px-4" data-ipo-budget>No PO yet.{budget ? <> Keep it under <b className="font-semibold tnum text-ink">{fmtMoney(budget)}</b> ({line}% of the estimate).</> : null}</div>
-        {more}
+        {turned && more}
+        <div className="border-t border-line-2 px-5 py-3 text-[0.84375rem] text-ink-2 max-sm:px-4" data-ipo-budget>{turned ? 'It needs another installer.' : 'No PO yet.'}{budget ? <> Keep {turned ? 'his PO' : 'it'} under <b className="font-semibold tnum text-ink">{fmtMoney(budget)}</b> ({line}% of the estimate).</> : null}</div>
+        {!turned && more}
       </section>
     )
   }

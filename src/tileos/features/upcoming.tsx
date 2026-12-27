@@ -14,7 +14,6 @@ import { PEOPLE, CREWS, STAGE_LABEL, fmtMoney, type Job, type PersonKey } from '
 import type { Prep } from '@/tileos/data/upcoming'
 import { estAmount } from '@/tileos/data/estimates'
 import { setPlan, startProject } from './flows'
-import { pickInstaller } from './flows2'
 import { materialStatus } from './takeoff'
 import { TODAY } from '@/tileos/lib/today'
 

@@ -35,11 +35,12 @@ import { confirmSetting, SetupPicker, choiceOf, type Choice } from './setting'
 import { isWall } from './heights'
 import { floorTiled, doorOf, STD_HEIGHT } from './roomfinish'
 import { installerOf, crewFree } from './upcoming'
-import { pickInstaller, pencilInstaller, putOnNoPO, sendDraftIPO, setSurfaceTile, answerIPO } from './flows2'
+import { pencilInstaller, putOnNoPO, sendDraftIPO, setSurfaceTile, answerIPO } from './flows2'
 import { createInvoice, recordPayment, matBy, acceptIPO } from './flows'
 import { addEvent, removeEvent, moveEvent } from './calendar'
 import { isOff } from './active'
 import { poRatio, crewQuotes, bestQuote, soldOf, LABOR_LINE, type Ratio } from './poratio'
+import { freeEsts } from './poest'
 import { PaperRead, useReadBusy, usePaperReview } from './paperread'
 import { AddRoomButton } from './roomedit'
 import { ScopeStart } from './job/scope-tab'
@@ -1594,7 +1595,8 @@ function InstallerChoice({ job, onPick, free }: { job: Job; onPick: (p: PersonKe
   const quotes = crewQuotes(s, job.id, free.map((f) => f.crew))
   const best = bestQuote(quotes)
   const line = s.rules.laborPct || LABOR_LINE
-  const { sold } = soldOf(s, job.id)
+  const next = freeEsts(s, job.id)[0]
+  const { sold } = soldOf(s, job.id, next ? [next.id] : undefined)
   const start = s.prep[job.id]?.targetISO
   return (
     <div className="min-w-0">
@@ -1687,7 +1689,7 @@ function Installer({ job }: { job: Job }) {
           <Avatar who={ipo.crew} size={34} />
           <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">{PEOPLE[ipo.crew]?.name}</span><span className="block text-[0.8125rem] text-muted">{ipo.id} has nothing on it yet. It was made before the estimate was in</span></span>
         </div>
-        <Actions><Button variant="primary" onClick={() => pickInstaller(job.id, ipo.crew)} data-installer-from-estimate>Make his PO from the estimate</Button></Actions>
+        <Actions><Button variant="primary" onClick={() => s.open({ t: 'book', jobId: job.id, crew: ipo.crew })} data-installer-from-estimate>Make his PO from the estimate</Button></Actions>
       </div>
     )
   }
