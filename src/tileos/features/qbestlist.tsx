@@ -109,7 +109,7 @@ export function qbWhat(x: Pick<QbEst, 'lines'>): string {
  *  knows */
 export type StandCat = 'sent' | 'revision' | 'approved' | 'lost'
 /** where one estimate is, in one word and its own soft color — the word says it, not a little icon to guess at */
-export type TagCat = StandCat | 'request' | 'estimating' | 'quiet' | 'bad'
+export type TagCat = StandCat | 'request' | 'estimating' | 'quiet' | 'bad' | 'repair' | 'done'
 export const TAG: Record<TagCat, { word: string; bg: string; fg: string }> = {
   sent: { word: 'Pending', bg: '#e6f3f8', fg: '#176b87' },
   revision: { word: 'Revision needed', bg: '#fbf2e2', fg: '#94590a' },
@@ -120,6 +120,9 @@ export const TAG: Record<TagCat, { word: string; bg: string; fg: string }> = {
   /* nothing to say yes or no to: no answer in six months, no estimate made */
   quiet: { word: 'No answer', bg: '#eeeae3', fg: '#5d594f' },
   bad: { word: 'Not in QuickBooks', bg: '#fbeae8', fg: '#b02a1e' },
+  /* a project's own two: a repair, and one that's finished */
+  repair: { word: 'Repair', bg: '#fbecf1', fg: '#a02c50' },
+  done: { word: 'Finished', bg: '#e7f4f2', fg: '#176b61' },
 }
 /** (Dec 26, 18:23, Jacob: "one is bigger, one is smaller. I don't care if the words are big or small. Everything needs to be
  *  consistent") the same word in the same color everywhere, and every one the same size, whatever the word */
