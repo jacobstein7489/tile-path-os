@@ -55,9 +55,11 @@ export async function qbEstimatesKept(): Promise<QbEst[] | null> {
     return v
   } catch { return null }
 }
-/** an estimate's status, as QuickBooks just took it: on the list at once */
+/** an estimate's status, as QuickBooks just took it: on the list (and in its window) at once */
+export const QB_EST_MARKED = 'tileos:qb-marked'
 export function qbEstimateMarked(id: string, status: string) {
   if (cache) { cache = { ...cache, list: cache.list.map((e) => (e.id === id ? { ...e, status } : e)) }; void putLocal(EST_KEY, cache.list).catch(() => undefined) }
+  try { window.dispatchEvent(new Event(QB_EST_MARKED)) } catch { /* no window */ }
 }
 /** (Dec 25) an estimate just went into QuickBooks: the list is read again (Estimates shows QuickBooks' copy) */
 export const QB_EST_CHANGED = 'tileos:qb-estimates'
@@ -90,7 +92,7 @@ const partsMemo = new Map<string, string[]>()
 const partsOf = (customer: string) => { let p = partsMemo.get(customer); if (!p) { if (partsMemo.size > 20000) partsMemo.clear(); p = customer.split(':').map((x) => x.trim()).filter(Boolean); partsMemo.set(customer, p) } return p }
 type Named = Pick<Job, 'name' | 'address'> & { id?: string; qb?: Job['qb'] }
 type OfEst = Pick<QbEst, 'customer'> & { id?: string }
-/** how surely an estimate is a project's. 3: it was said so ("We got it"). 2: the job on it is named for the project or its
+/** how surely an estimate is a project's. 3: it was said so (approved for it, here). 2: the job on it is named for the project or its
  *  address. 1: only the customer over that job is ("Millennium:Millennium Fireplace", for Millennium): it may be a part of
  *  it, or a job of its own. 0: not its */
 export function fitOf(job: Named, e: OfEst): 0 | 1 | 2 | 3 {

@@ -1,6 +1,7 @@
 /* (Dec 26, 18:23, Jacob: "Millennium Fireplace. I need to make a PO. What do I need to do?") New PO → Installer: which job? One
- * box to type in, over every open project and every job with an estimate in QuickBooks. A project: straight to Pick the
- * installer, its PO filled in. A job that isn't a project yet: We got it first (Accepted in QuickBooks, the project made) */
+ * box to type in, over every open project and every job with an estimate in QuickBooks. (22:20: "You want to convert the
+ * estimate into a PO, not the whole job") a job with more than one estimate: each its own line. Tapped: Pick the installer,
+ * the PO filled in from that one. Still pending: approved first (in QuickBooks too), said before it's done */
 import * as React from 'react'
 import { Search } from 'lucide-react'
 import { useStore } from '@/tileos/store'
@@ -8,7 +9,9 @@ import { Modal } from '@/tileos/components/ui/overlay'
 import { TODAY, addDays } from '@/tileos/lib/today'
 import { fmtMoney, PEOPLE } from '@/tileos/data/model'
 import type { QbEst } from './qbscope'
-import { useQbEstimates, qbCat, qbName, qbDay, qbJobOf, EstTag, type TagCat } from './qbestlist'
+import { useQbEstimates, qbCat, qbName, qbWhat, qbJobOf, EstTag, type TagCat } from './qbestlist'
+import { moveEst } from './qbwon'
+import { jobEsts, sameWork, blankPO } from './poest'
 import { useSales, placesOf } from './reportsales'
 
 type JobLine = { key: string; name: string; of: string; sub: string; cat: TagCat; word?: string; go: () => void; rank: string }
@@ -21,23 +24,27 @@ export function PoJobModal({ level }: { level: number }) {
     const jobs = Object.values(s.jobs).filter((j) => !['closeout', 'complete', 'lost'].includes(j.stage))
     const pl = sales ? placesOf(sales) : null
     const out: JobLine[] = []
-    /* QuickBooks' estimates that aren't a project here: one line per job, the last year's */
+    const about = (e: QbEst) => [e.doc ? `#${e.doc}` : '', qbWhat(e), fmtMoney(e.total)].filter(Boolean).join(' · ')
+    /* QuickBooks' estimates that aren't a project here, the last year's: the approved ones — none yet, the ones pending */
     const by = new Map<string, QbEst[]>()
     qb.list.forEach((e) => { if (e.date < addDays(TODAY, -365) || qbCat(e) === 'lost') return; const k = pl?.hasJobs(e.customerId) ? e.id : e.customerId; const l = by.get(k); if (l) l.push(e); else by.set(k, [e]) })
-    by.forEach((list, k) => {
+    by.forEach((list) => {
       if (list.some((e) => qbJobOf(s, e, true))) return
       const yes = list.filter((e) => qbCat(e) === 'approved')
-      const use = yes.length ? yes : list
-      const e = [...use].sort((a, b) => b.date.localeCompare(a.date))[0]
-      const nm = pl ? { name: pl.job(e.customerId, e.customer), of: pl.builder(e.customerId, e.customer) } : qbName(e)
-      out.push({ key: 'q' + k, name: nm.name, of: nm.of !== nm.name ? nm.of : '', sub: `${fmtMoney(use.reduce((n, x) => n + x.total, 0))} · ${qbDay(e.date)}`, cat: yes.length ? 'approved' : 'sent', rank: e.date, go: () => s.swap({ t: 'qbwon', ids: use.map((x) => x.id), job: nm.name, client: nm.of }) })
+      ;(yes.length ? yes : list).forEach((e) => {
+        const nm = pl ? { name: pl.job(e.customerId, e.customer), of: pl.builder(e.customerId, e.customer) } : qbName(e)
+        out.push({ key: 'q' + e.id, name: nm.name, of: nm.of !== nm.name ? nm.of : '', sub: about(e), cat: yes.length ? 'approved' : 'sent', rank: e.date, go: () => (yes.length ? void moveEst(e, 'approved', { now: 'approved', then: 'po' }) : s.swap({ t: 'qbwon', id: e.id, now: 'sent', then: 'po' })) })
+      })
     })
     jobs.forEach((j) => {
-      const po = [...s.ipos].reverse().find((p) => p.jobId === j.id && p.status !== 'Rejected')
-      const pricing = ['request', 'estimating', 'proposal', 'followup'].includes(j.stage)
       /* being priced: not ours yet */
-      if (pricing) return
-      out.push({ key: j.id, name: j.name, of: j.client !== j.name ? j.client : '', sub: po ? `${po.id} · ${PEOPLE[po.crew].short}` : '', cat: po ? (po.status === 'Accepted' ? 'approved' : po.status === 'Draft' ? 'quiet' : 'sent') : 'quiet', word: po ? (po.status === 'Accepted' ? 'Accepted' : po.status) : 'No PO yet', rank: po ? '0' : '9', go: () => s.swap(po?.status === 'Draft' ? { t: 'ipo', id: po.id } : { t: 'book', jobId: j.id }) })
+      if (['request', 'estimating', 'proposal', 'followup'].includes(j.stage)) return
+      const ests = jobEsts(s, j.id)
+      const line = (e?: QbEst) => {
+        const po = [...s.ipos].reverse().find((p) => p.jobId === j.id && p.status !== 'Rejected' && !blankPO(p) && (!e || sameWork(p.ests, [e.id])))
+        out.push({ key: e ? `${j.id}|${e.id}` : j.id, name: j.name, of: j.client !== j.name ? j.client : '', sub: [e ? about(e) : '', po ? `${po.id} · ${PEOPLE[po.crew].short}` : ''].filter(Boolean).join(' · '), cat: po ? (po.status === 'Accepted' ? 'approved' : po.status === 'Draft' ? 'quiet' : 'sent') : 'quiet', word: po ? (po.status === 'Accepted' ? 'Accepted' : po.status) : 'No PO yet', rank: po ? '0' : `9${e?.date || ''}`, go: () => s.swap(po?.status === 'Draft' ? { t: 'ipo', id: po.id } : { t: 'book', jobId: j.id, ests: e ? [e.id] : undefined }) })
+      }
+      if (ests.length > 1) [...ests].reverse().forEach(line); else line()
     })
     return out.sort((a, b) => b.rank.localeCompare(a.rank) || a.name.localeCompare(b.name))
   }, [s.jobs, s.ipos, qb.list, sales]) // eslint-disable-line react-hooks/exhaustive-deps

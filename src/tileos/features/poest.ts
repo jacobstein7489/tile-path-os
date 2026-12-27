@@ -3,64 +3,75 @@
  * saddles") an installer's PO from the job's approved estimates in QuickBooks: every line of work, at his own price,
  * without what installers aren't paid for. Never what the customer pays */
 import type { Store } from '@/tileos/store'
-import type { IPOLine } from '@/tileos/data/field'
+import type { IPO, IPOLine } from '@/tileos/data/field'
 import type { QbEstLine } from '@/lib/quickbooks'
 import { qbEstimatesCached, approvedFor, type QbEst } from './qbscope'
+import { qbRooms, roomParts, calm } from './qbestlist'
 
 type S = Pick<Store, 'jobs' | 'items' | 'rules'>
 /** work installers aren't paid for: set on a line of a PO ("Never pay for this"); saddles, until someone says otherwise */
 export const noPay = (s: Pick<Store, 'rules'>, key: string, name: string) => s.rules.noPay?.[key] ?? /\bsaddles?\b/i.test(name)
 export type EstPO = { lines: IPOLine[]; /** left off, with their names */ off: { key: string; name: string }[]; /** something on the estimate to look at (a discount) */ look: string[] }
-const isRoom = (l: QbEstLine) => !l.amount && !l.rate && (!l.item || /^[\s\-–—.]*$/.test(l.item))
 const inWords = (t: string, unit: string) => { const m = new RegExp(`(\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:${unit === 'LF' ? 'lf|lin' : 'sf|sq'})`, 'i').exec(t); return m ? Number(m[1].replace(/,/g, '')) : 0 }
 
-/** the PO's lines for one installer (`rate`: what he gets for a piece of work). Nothing approved in QuickBooks: null */
-export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => number, list: QbEst[] | null = qbEstimatesCached()): EstPO | null {
-  const job = s.jobs[jobId]
-  const ests = job && list ? approvedFor(job, list) : []
+/* (Dec 26, 22:20, Jacob: "let's say Millennium has 2 separate estimates… you want to convert the estimate into a PO, not the
+ * whole job… I need only the fireplace") a PO is made from one estimate, or the ones picked: it keeps their ids */
+/** the job's approved estimates, the oldest first */
+export const jobEsts = (s: Pick<Store, 'jobs'>, jobId: string, list: QbEst[] | null = qbEstimatesCached()): QbEst[] => (s.jobs[jobId] && list ? approvedFor(s.jobs[jobId], list) : [])
+/** a draft with nothing priced on it: who's on the job, not a PO */
+export const blankPO = (p: IPO) => p.status === 'Draft' && !p.lines.some((l) => (l.amount || 0) > 0) && !p.changes.length
+/** two that are for the same work: one made before they were kept by estimate is for all of the job's */
+export const sameWork = (a?: string[], b?: string[]) => !a || !b || a.some((id) => b.includes(id))
+/** its approved estimates with no PO yet, the newest first (`turned`: one he turned down counts as having one) */
+export function freeEsts(s: Pick<Store, 'jobs' | 'ipos'>, jobId: string, o: { turned?: boolean } = {}): QbEst[] {
+  const his = s.ipos.filter((p) => p.jobId === jobId && !blankPO(p) && (o.turned || p.status !== 'Rejected'))
+  return jobEsts(s, jobId).filter((e) => !his.some((p) => sameWork(p.ests, [e.id]))).reverse()
+}
+/** (Dec 26, 22:41, Jacob: "It's supposed to pull in all line items from the estimate, and then I should be able to remove or
+ *  modify whatever I'm opening up") the PO's lines for one installer (`rate`: what he gets for a piece of work), from the
+ *  estimates picked (none: all of the job's): each line of the estimate its own, in its room, in the estimate's order.
+ *  What isn't his to be paid for (materials, what's never paid) is listed as left off. Nothing approved in QuickBooks: null */
+export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => number, list: QbEst[] | null = qbEstimatesCached(), only?: string[]): EstPO | null {
+  const ests = jobEsts(s, jobId, list).filter((e) => !only || only.includes(e.id))
   if (!ests.some((e) => e.lines.length)) return null
-  const by = new Map<string, IPOLine & { key: string }>()
+  const lines: IPOLine[] = []
   const off = new Map<string, string>()
   const look: string[] = []
-  const itemOf = (l: QbEstLine) => { const n = (l.item || '').trim().toLowerCase(); const last = n.split(':').pop()!; return n ? s.items.find((i) => (i.qb || '').toLowerCase() === n || i.name.toLowerCase() === n) || s.items.find((i) => i.name.toLowerCase() === last || (i.qb || '').toLowerCase() === last) : undefined }
-  const add = (l: QbEstLine, pay: boolean) => {
-    const it = itemOf(l)
-    if (it && it.type !== 'labor') return
-    const words = (l.desc || l.item || '').split('\n')[0].trim()
+  const itemOf = (l: QbEstLine) => { const n = (l.item || '').trim().toLowerCase(); const last = n.split(':').pop()!; return /[a-z0-9]/.test(n) ? s.items.find((i) => (i.qb || '').toLowerCase() === n || i.name.toLowerCase() === n) || s.items.find((i) => i.name.toLowerCase() === last || (i.qb || '').toLowerCase() === last) : undefined }
+  /* the estimate's words, never with a price in them: that's what the customer pays */
+  const wordsOf = (l: QbEstLine) => calm((l.desc || l.item || '').split('\n')[0].replace(/\s*(?:[-–—@x*=:]\s*)?\$\s?[\d,]+(?:\.\d+)?(?:\s*(?:\/|per|a|an|each)\s*[a-z.]*)?/gi, ' ').replace(/\s+/g, ' ').replace(/ ([,.;:])/g, '$1').replace(/[\s,;:\-–—]+$/, '').trim())
+  const add = (l: QbEstLine, room: string, covers: QbEstLine[] = []) => {
+    const it = itemOf(l), words = wordsOf(l)
     const key = it?.id || `d:${words.toLowerCase().slice(0, 60)}`
     const name = it?.name || words || 'Work'
-    if (noPay(s, key, `${name} ${words}`)) { off.set(key, name); return }
-    const unit = it?.unit || ''
+    if ((it?.type === 'material' && s.rules.noPay?.[key] !== false) || noPay(s, key, `${name} ${words}`)) { off.set(key, name); return }
     /* QuickBooks' "1", with the size in the words: "(26sf)" */
-    const n = (l.qty || 1) === 1 && (unit === 'SF' || unit === 'LF') ? inWords(l.desc || '', unit) || 1 : l.qty || 1
-    const r = it && pay ? rate(it.id) : 0
-    const was = by.get(key)
-    if (was) { was.n = (was.n || 0) + n; if (r) was.rate = r }
-    else by.set(key, { key, item: name, itemId: it?.id, n, rate: r, qty: unit, amount: 0 })
+    const unit = it?.unit || (!l.item && inWords(l.desc || '', 'SF') ? 'SF' : '')
+    const n = Math.round(((l.qty || 1) === 1 && (unit === 'SF' || unit === 'LF') ? inWords(l.desc || '', unit) || 1 : l.qty || 1) * 100) / 100
+    const r = it ? rate(it.id) : 0
+    /* the estimate's own words, when they say more than the item's name — or what a whole room's price is for */
+    const note = covers.length ? Array.from(new Set(covers.map((c) => itemOf(c)?.name || wordsOf(c)))).join(', ') : it && words && words.toLowerCase() !== name.toLowerCase() ? words : ''
+    lines.push({ item: name, ...(it ? { itemId: it.id } : {}), n, ...(r ? { rate: r } : {}), qty: `${n.toLocaleString('en-US')}${unit && unit !== 'LS' && unit !== 'EA' ? ` ${unit}` : ''}`, amount: Math.round(n * r), ...(room ? { room } : {}), ...(note ? { note } : {}) })
   }
   for (const e of ests) {
     /* a room at a time: "Complete installation as described above" is the price of the lines over it. He has a price for
        it: that's his pay. None: the lines over it are, each at his price */
-    let room: QbEstLine[] = []
-    const flush = () => {
-      const whole = room.filter((l) => l.amount > 0 && /described above|as above|\bcomplete\b/i.test(l.desc || ''))
+    const all = qbRooms(e)
+    const named = all.map((r) => ({ ...r, name: r.name ? roomParts(r.name).name : '' }))
+    named.forEach((r) => {
+      const twice = !!r.name && !!r.floor && named.some((x) => x !== r && x.name === r.name && x.floor !== r.floor)
+      const room = twice ? `${r.name}, ${r.floor!.charAt(0).toLowerCase()}${r.floor!.slice(1)}` : r.name || r.floor || ''
+      const whole = r.lines.filter((l) => l.amount > 0 && /described above|as above|\bcomplete\b/i.test(l.desc || ''))
       const paidWhole = whole.some((l) => { const it = itemOf(l); return !!it && rate(it.id) > 0 })
-      const free = room.some((l) => !l.amount)
-      room.forEach((l) => {
-        if (l.amount < 0 || /discount/i.test(l.item || '')) { look.push((l.desc || l.item || 'A discount').split('\n')[0].trim()); return }
-        if (free && whole.length) { if (whole.includes(l)) { if (paidWhole) add(l, true); return } if (!l.amount && paidWhole) return }
+      const free = r.lines.filter((l) => !l.amount && !!itemOf(l))
+      r.lines.forEach((l) => {
+        if (l.amount < 0 || /discount/i.test(l.item || '')) { look.push(wordsOf(l) || 'A discount'); return }
+        if (free.length && whole.length) { if (whole.includes(l)) { if (paidWhole) add(l, room, free); return } if (!l.amount && paidWhole) return }
         /* a plain note, with no product and no price, isn't work to pay for */
         if (!l.amount && !itemOf(l)) return
-        add(l, true)
+        add(l, room)
       })
-      room = []
-    }
-    e.lines.forEach((l) => { if (isRoom(l)) flush(); else room.push(l) })
-    flush()
+    })
   }
-  const lines = [...by.values()].map(({ key: _k, qty: unit, ...l }) => {
-    const n = Math.round((l.n || 0) * 100) / 100
-    return { ...l, n, qty: `${n.toLocaleString('en-US')}${unit && unit !== 'LS' && unit !== 'EA' ? ` ${unit}` : ''}`, amount: Math.round(n * (l.rate || 0)) }
-  })
   return { lines, off: [...off].map(([key, name]) => ({ key, name })), look }
 }

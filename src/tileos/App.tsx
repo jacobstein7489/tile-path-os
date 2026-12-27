@@ -105,7 +105,7 @@ import { LeadsPage } from '@/tileos/features/leads'
 import { LeadModal, LeadNewModal, LeadImportModal, LeadGoalModal, LeadPickModal } from '@/tileos/features/leadlist'
 import { GlanceModal } from '@/tileos/features/projglance'
 import { WinRateModal } from '@/tileos/features/winrate'
-import { QbEstWindow, QbLostModal } from '@/tileos/features/qbestlist'
+import { QbEstWindow } from '@/tileos/features/qbestlist'
 import { QbWonModal } from '@/tileos/features/qbwon'
 import { PoJobModal } from '@/tileos/features/pojob'
 import { CrewDayModal } from '@/tileos/features/crewday'
@@ -197,7 +197,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'po': return <MaterialPOModal id={m.id} level={level} />
     case 'supplierorder': return <SupplierOrderModal level={level} />
     case 'ipo': return <IPOModal id={m.id} level={level} />
-    case 'book': return <BookInstallerModal jobId={m.jobId} crew={m.crew} instead={m.instead} level={level} />
+    case 'book': return <BookInstallerModal jobId={m.jobId} crew={m.crew} instead={m.instead} ests={m.ests} level={level} />
     case 'qbrates': return <QbRatesModal level={level} crew={m.crew} />
     case 'newpo': return <NewPOModal jobId={m.jobId} prefill={m.prefill} fromEstimate={m.fromEstimate} fromTakeoff={m.fromTakeoff} fromTask={m.fromTask} level={level} />
     case 'newtilepo': return <NewTilePOModal jobId={m.jobId} tags={m.tags} level={level} />
@@ -207,8 +207,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'builderreport': return <BuilderReportModal builder={m.builder} level={level} />
     case 'winrate': return <WinRateModal level={level} />
     case 'pojob': return <PoJobModal level={level} />
-    case 'qbwon': return <QbWonModal ids={m.ids} job={m.job} client={m.client} level={level} />
-    case 'qblost': return <QbLostModal ids={m.ids} job={m.job} back={m.back} level={level} />
+    case 'qbwon': return <QbWonModal id={m.id} now={m.now} then={m.then} level={level} />
     case 'qbest': return <QbEstWindow id={m.id} ids={m.ids} all={m.all} level={level} />
     case 'addresses': return <AddressesModal level={level} />
     case 'crewday': return <CrewDayModal day={m.day} level={level} />

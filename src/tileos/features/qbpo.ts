@@ -22,9 +22,11 @@ export let vendorChoices: { id: string; name: string }[] = []
 /** the PO as QuickBooks gets it */
 export function poOf(s: Store, p: IPO, ests: QbEst[]): PoIn {
   const job = s.jobs[p.jobId]
-  const est = job ? approvedFor(job, ests)[0] : undefined
+  /* filed there under the job of the estimate it's made from */
+  const appr = job ? approvedFor(job, ests) : []
+  const est = (p.ests && appr.find((e) => p.ests!.includes(e.id))) || appr[0]
   const lines = [
-    ...p.lines.map((l) => ({ amount: l.amount, n: l.n, itemName: s.items.find((i) => i.id === l.itemId)?.qb || undefined, description: [l.item, l.qty].filter(Boolean).join(' · ') })),
+    ...p.lines.map((l) => ({ amount: l.amount, n: l.n, itemName: s.items.find((i) => i.id === l.itemId)?.qb || undefined, description: [l.room, l.item, l.note, l.qty].filter(Boolean).join(' · ') })),
     ...p.changes.filter((c) => c.status !== 'pending').map((c) => ({ amount: c.amount, n: undefined, itemName: undefined, description: [c.co, c.text, c.qty].filter(Boolean).join(' · ') })),
   ].filter((l) => l.amount)
   const shut = p.status === 'Rejected'

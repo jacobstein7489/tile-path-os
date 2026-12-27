@@ -18,18 +18,18 @@ import { emailWork, emailText, installerEmails } from './mailout'
 const S = () => useStore.getState()
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
 const names = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`)
-const taskOf = (s: Store, jobId: string) => s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === 'poask:' + jobId).map((t) => t.id)
+const taskOf = (s: Store, askId: string) => s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === 'poask:' + askId).map((t) => t.id)
 
 /** ask them (or a few more, when it's open already) */
-export function askInstallers(jobId: string, picks: { crew: PersonKey; lines: IPOLine[] }[]) {
-  const s0 = S(), job = s0.jobs[jobId], open = askOf(s0, jobId)
+export function askInstallers(jobId: string, picks: { crew: PersonKey; lines: IPOLine[] }[], ests?: string[]) {
+  const s0 = S(), job = s0.jobs[jobId], open = askOf(s0, jobId, ests)
   const fresh = picks.filter((x) => x.lines.length && !open?.list.some((o) => o.crew === x.crew))
   if (!job || !fresh.length) return
   const id = open?.id || `ask-${Date.now().toString(36)}`, me = meOf(s0.role), who = names(fresh.map((x) => PEOPLE[x.crew].short))
   s0.commit((s) => {
     const a = s.asks.find((x) => x.id === id)
-    if (a) a.list.push(...fresh); else s.asks.push({ id, jobId, date: NOW, at: new Date().toISOString(), by: me, list: fresh })
-    if (!taskOf(s, jobId).length) newTask(s, { jobId, title: `Who can do ${job.name}? Pick one`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: 'The installers', followUp: 'Tomorrow', tone: 'info', where: who, action: { label: 'See who can', kind: 'poask:' + jobId } })
+    if (a) a.list.push(...fresh); else s.asks.push({ id, ...(ests?.length ? { ests } : {}), jobId, date: NOW, at: new Date().toISOString(), by: me, list: fresh })
+    if (!taskOf(s, id).length) newTask(s, { jobId, title: `Who can do ${job.name}? Pick one`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: 'The installers', followUp: 'Tomorrow', tone: 'info', where: who, action: { label: 'See who can', kind: 'poask:' + id } })
     addHist(s, jobId, { who: me, kind: 'schedule', title: `Asked ${who} if they can do it`, detail: fresh.map((x) => `${PEOPLE[x.crew].short} ${fmtMoney(sum(x.lines))}`).join(', ') })
   }, `Asked ${who}`, { close: true, sub: 'Nobody has the job until you give it.' })
   void deliverAsk(id, fresh.map((x) => x.crew))
@@ -60,7 +60,7 @@ export async function deliverAsk(id: string, crews: PersonKey[]): Promise<void> 
 export function giveJob(askId: string, crew: PersonKey, lines: IPOLine[], o: { check?: boolean } = {}) {
   const a = S().asks.find((x) => x.id === askId)
   if (!a) return
-  const id = bookInstaller(a.jobId, crew, { send: !o.check, lines, instead: a.po, quiet: o.check })
+  const id = bookInstaller(a.jobId, crew, { send: !o.check, lines, instead: a.po, quiet: o.check, ests: a.ests })
   if (!id) return
   S().commit((s) => { const x = s.asks.find((y) => y.id === askId); if (x) x.po = id }, undefined, { undo: false })
   if (o.check) sendToCheck(id)
@@ -68,7 +68,7 @@ export function giveJob(askId: string, crew: PersonKey, lines: IPOLine[], o: { c
 }
 /** nobody gets it: the question is closed */
 export function closeAsk(askId: string) {
-  S().commit((s) => { const a = s.asks.find((x) => x.id === askId); if (!a) return; a.given = 'none'; a.told = true; closeTasks(s, taskOf(s, a.jobId), 'Closed') }, 'Closed. Nobody got it', { undo: true, close: true })
+  S().commit((s) => { const a = s.asks.find((x) => x.id === askId); if (!a) return; a.given = 'none'; a.told = true; closeTasks(s, taskOf(s, a.id), 'Closed') }, 'Closed. Nobody got it', { undo: true, close: true })
 }
 /** his PO is out: the job is his, and the ones who didn't get it hear it's taken (not the ones who said no) */
 export function tellOthers() {
@@ -77,7 +77,7 @@ export function tellOthers() {
   for (const a of (s0.asks || []).filter((x) => x.po && !x.told)) {
     const p = s0.ipos.find((x) => x.id === a.po && (x.status === 'Sent' || x.status === 'Accepted'))
     if (!p) continue
-    s0.commit((s) => { const x = s.asks.find((y) => y.id === a.id); if (x) { x.given = p.crew; x.told = true } closeTasks(s, taskOf(s, a.jobId), `${PEOPLE[p.crew].short} got it`) }, undefined, { undo: false })
+    s0.commit((s) => { const x = s.asks.find((y) => y.id === a.id); if (x) { x.given = p.crew; x.told = true } closeTasks(s, taskOf(s, a.id), `${PEOPLE[p.crew].short} got it`) }, undefined, { undo: false })
     if (REAL.cloud) void tell(a, p.crew)
   }
 }

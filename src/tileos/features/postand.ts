@@ -4,6 +4,7 @@ import { PO_STEPS, type PO } from '@/tileos/data/work'
 import type { Ask, AskOne, IPO, IPOLine } from '@/tileos/data/field'
 import type { Store } from '@/tileos/store'
 import type { TagCat } from './qbestlist'
+import { sameWork } from './poest'
 
 /** a PO that isn't out yet, in a sentence: with David, back from him, or just saved */
 export const draftWords = (p: IPO) => (p.check && p.check.ok === undefined ? `With ${p.check.who} to check` : p.check?.ok === false ? `${p.check.who} sent it back` : 'Not sent yet')
@@ -27,8 +28,8 @@ export const ipoStatus = (p: IPO): PoStand =>
 
 /* ---------------- (Dec 26) a job put to a few installers (features/poask) ---------------- */
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
-/** the job's question that's still open: nobody was given the job */
-export const askOf = (s: Pick<Store, 'asks'>, jobId: string): Ask | undefined => (s.asks || []).find((a) => a.jobId === jobId && !a.given)
+/** the job's question that's still open: nobody was given the job (`ests`: the one about these of its estimates) */
+export const askOf = (s: Pick<Store, 'asks'>, jobId: string, ests?: string[]): Ask | undefined => (s.asks || []).find((a) => a.jobId === jobId && !a.given && sameWork(a.ests, ests))
 /** the ones to show on the PO list: open, and not on their way to someone (his own PO is on the list then) */
 export const openAsks = (s: Pick<Store, 'asks' | 'ipos' | 'jobs'>): Ask[] => (s.asks || []).filter((a) => !a.given && !!s.jobs[a.jobId] && !(a.po && s.ipos.some((p) => p.id === a.po && p.status !== 'Rejected')))
 /** the lines he'd get the job for: his own prices once he said them */

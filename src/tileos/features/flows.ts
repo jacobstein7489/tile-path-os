@@ -40,7 +40,7 @@ export function runTaskAction(t: Task) {
   const kind = t.action?.kind || ''
   if (kind.startsWith('money:')) return s.open({ t: 'money', id: kind.slice(6) })
   /* (Dec 25) accepted in QuickBooks, not a project yet */
-  if (kind.startsWith('poask:')) { S().open({ t: 'book', jobId: kind.slice(6) }); return }
+  if (kind.startsWith('poask:')) { const a = S().asks.find((x) => x.id === kind.slice(6)); if (a) S().open({ t: 'book', jobId: a.jobId, ests: a.ests }); return }
   if (kind.startsWith('pomore:')) { const jobId = kind.slice(7); S().open({ t: 'book', jobId, crew: S().ipos.find((p) => p.jobId === jobId && !p.extra && ['Sent', 'Accepted'].includes(p.status))?.crew }); return }
   if (kind.startsWith('qbwon:')) { const id = kind.slice(6); void import('./qbwon').then((m) => m.openWon(id)); return }
   if (kind.startsWith('po:')) return s.open({ t: 'po', id: kind.slice(3) })
@@ -2070,31 +2070,6 @@ export function acceptIPOChange(ipoId: string, co: string, taskId?: string) {
 }
 
 /* ================= before the start: the "Coming up" board ================= */
-/** what we pay the crew, built from the takeoff (sample rates: floors $15/SF, walls $18/SF) */
-export function sendIPO(jobId: string) {
-  const s0 = S()
-  const j0 = s0.jobs[jobId]
-  const crew = (j0?.crew || s0.bookings.find((b) => b.jobId === jobId)?.crew) as PersonKey | undefined
-  if (!j0 || !crew) return
-  S().commit((s) => {
-    const rooms = s.rooms[jobId] || []
-    const isFloor = (tag: string) => rooms.some((r) => r.surfaces.some((x) => hasTile(x, tag) && /floor|base|hearth/i.test(x.name))) && !rooms.some((r) => r.surfaces.some((x) => hasTile(x, tag) && /wall|splash|shower w|tub/i.test(x.name)))
-    const lines = s.checks
-      .filter((c) => c.jobId === jobId && c.unit === 'SF')
-      .map((c) => {
-        const floor = isFloor(c.tag)
-        return { item: `${floor ? 'Floor' : 'Wall'} tile · ${tileOf(jobId, c.tag)?.name || c.tag}, set and grout`, qty: `about ${c.measured} SF`, amount: c.measured * (floor ? 15 : 18) }
-      })
-    if (!lines.length) lines.push({ item: 'Install per the rooms and surfaces', qty: 'per scope', amount: Math.round(((s.jobs[jobId].contract || 40000) * 0.3) / 10) * 10 })
-    const id = /^\d/.test(jobId) ? 'IPO-' + jobId.toUpperCase() : 'IPO-' + (201 + s.ipos.length)
-    s.ipos = s.ipos.filter((p) => p.id !== id)
-    s.ipos.push({ id, jobId, crew, status: 'Sent', date: NOW, lines, changes: [], log: [L(me(), `Sent to ${PEOPLE[crew].name}`)] })
-    newTask(s, { jobId, title: `${PEOPLE[crew].name} to accept the installer PO · ${s.jobs[jobId].name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: PEOPLE[crew].name, followUp: 'Tomorrow', tone: 'info', where: id, action: { label: 'Mark accepted', kind: 'ipoaccept:' + id } })
-    addHist(s, jobId, { who: me(), kind: 'schedule', title: `Installer PO ${id} sent to ${PEOPLE[crew].name}`, detail: lines.map((l) => `${l.item} · ${l.qty}`).join(' · ') })
-  }, `Installer PO sent to ${PEOPLE[crew].name}. It comes back when he accepts`)
-  const sent = S().ipos.find((p) => p.jobId === jobId && p.crew === crew && p.status === 'Sent')
-  if (REAL.cloud && sent) { const id = sent.id; void import('./posend').then((m) => m.deliverIPO(id)) }
-}
 export function acceptIPO(ipoId: string, taskId?: string) {
   const ipo0 = S().ipos.find((p) => p.id === ipoId)
   if (!ipo0) return

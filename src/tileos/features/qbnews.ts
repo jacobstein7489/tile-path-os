@@ -47,7 +47,7 @@ export function qbNews(prev: QbEst[], next: QbEst[]) {
       if (st !== estStanding(w)) {
         if (st === 'approved') {
           if (s.notices.some((n) => n.id === gotId(e.id))) return
-          tell(s, gotId(e.id), `We got ${job?.name || nameOf(e)} · accepted in QuickBooks`, { jobId: job?.id, kind: 'pricing' })
+          tell(s, gotId(e.id), `${job?.name || nameOf(e)} is approved · accepted in QuickBooks`, { jobId: job?.id, kind: 'pricing' })
           const j = job && s.jobs[job.id]
           /* finished: told, nothing to start */
           if (j && ['closeout', 'complete'].includes(j.stage)) return

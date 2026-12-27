@@ -187,12 +187,12 @@ const said = (e: Pick<QbSaleEst, 'status'>): 'yes' | 'no' | 'open' => {
   const st = (e.status || '').trim().toLowerCase()
   return st === 'rejected' ? 'no' : /^(accepted|closed|converted)$/.test(st) ? 'yes' : 'open'
 }
-/** (Dec 25) where a QuickBooks job stands as set in Tile OS — while QuickBooks has no news: its newest estimate is
- *  still the one it was, standing where it stood */
-export function standOf(s: { qbStand?: Store['qbStand'] }, cid: string, newest?: Pick<QbSaleEst, 'id' | 'status'>): Store['qbStand'][string] | undefined {
-  const x = s.qbStand?.[cid]
-  /* only a revision needed, on one still pending: approved and lost are QuickBooks' to say */
-  return x && x.cat === 'revision' && newest && said(newest) === 'open' && x.newest === newest.id && x.was === (newest.status || '') ? x : undefined
+/** (Dec 25) a revision asked for, set in Tile OS (QuickBooks has no word for it): on this estimate, while it's still pending
+ *  there. Kept by the estimate (set before Dec 26: by its job in QuickBooks) */
+export const standId = (est: string) => `e${est}`
+export function standOf(s: { qbStand?: Store['qbStand'] }, cid: string, e?: Pick<QbSaleEst, 'id' | 'status'>): Store['qbStand'][string] | undefined {
+  if (!e || said(e) !== 'open') return undefined
+  return [s.qbStand?.[standId(e.id)], s.qbStand?.[cid]].find((x) => x && x.cat === 'revision' && x.newest === e.id && x.was === (e.status || ''))
 }
 /** what a job is filed under: its QuickBooks customer — an estimate made out to a builder that has jobs of its own under
  *  it is a job by itself (two of them aren't revisions of each other) */
@@ -250,7 +250,7 @@ export function bidsOf(s: Pick<Store, 'estimates' | 'jobs'> & { qbStand?: Store[
       }
       /* (Dec 25) where it really stands, set in Tile OS (QuickBooks doesn't know a revision is asked for, or a yes on
          the phone): it counts — until QuickBooks has news */
-      const own = standing === 'open' ? standOf(s, key, last) : undefined
+      const own = standing === 'open' ? docs.map((e) => standOf(s, key, e)).find(Boolean) : undefined
       out.push({ key: 'q' + key, builder: pl.builder(cid, first.customer), job: pl.job(cid, first.customer), date: first.date, last: last.date, amount: r2(amount), standing, ...(wonOn ? { wonOn } : {}), docs, ...(own ? { own: own.cat } : {}) })
     })
   }

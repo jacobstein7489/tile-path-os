@@ -1,6 +1,8 @@
 /* (Dec 26) An installer's PO, its lines: worked out and said the same way on the office's screens, on the page someone
  * looks it over on, and on the installer's own. No store, no server */
-export type Line = { item: string; qty: string; amount: number; itemId?: string; n?: number; rate?: number; room?: string };
+export type Line = { item: string; qty: string; amount: number; itemId?: string; n?: number; rate?: number; room?: string; note?: string };
+/** a line said by itself: "Floor tile, Laundry room" */
+export const named = (l: Pick<Line, "item" | "room">) => (l.room ? `${l.item}, ${l.room}` : l.item);
 
 export const cash = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 export const sumOf = (ls: { amount: number }[]) => ls.reduce((n, l) => n + (Number(l.amount) || 0), 0);
@@ -39,17 +41,19 @@ export function changesOf(a: Line[], b: Line[]): string[] {
   const out: string[] = [];
   const left = [...a];
   for (const l of b) {
-    let i = left.findIndex((x) => x.itemId && x.itemId === l.itemId && x.item === l.item);
-    if (i < 0) i = left.findIndex((x) => (x.itemId && x.itemId === l.itemId) || x.item === l.item);
-    if (i < 0) { out.push(`Added ${l.item}, ${cash(l.amount)}`); continue; }
+    /* the same line: the same work in the same room (then the same work at all) */
+    const here = (x: Line) => (x.room || "") === (l.room || "");
+    let i = left.findIndex((x) => here(x) && x.itemId && x.itemId === l.itemId && x.item === l.item && (x.note || "") === (l.note || ""));
+    if (i < 0) i = left.findIndex((x) => here(x) && ((x.itemId && x.itemId === l.itemId) || x.item === l.item));
+    if (i < 0) { out.push(`Added ${named(l)}, ${cash(l.amount)}`); continue; }
     const [x] = left.splice(i, 1);
     const w: string[] = [];
     if (x.item !== l.item) w.push(`now “${l.item}”`);
     if ((x.n || 0) !== (l.n || 0)) w.push(`${x.qty || "no quantity"} → ${l.qty || "no quantity"}`);
     if ((x.rate || 0) !== (l.rate || 0)) w.push(`${x.rate ? cash(x.rate) : "no rate"} → ${l.rate ? cash(l.rate) : "no rate"}`);
     else if (x.amount !== l.amount && !w.length) w.push(`${cash(x.amount)} → ${cash(l.amount)}`);
-    if (w.length) out.push(`${x.item}: ${w.join(", ")}`);
+    if (w.length) out.push(`${named(x)}: ${w.join(", ")}`);
   }
-  left.forEach((x) => out.push(`Took off ${x.item}`));
+  left.forEach((x) => out.push(`Took off ${named(x)}`));
   return out;
 }

@@ -8,6 +8,7 @@ import { showPop } from '@/tileos/lib/pop'
 import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
 import type { IPO, IPOLine } from '@/tileos/data/field'
 import { soldOf } from './poratio'
+import { putOn } from './flows2'
 import { sendPage } from './wachat'
 import { emailWork } from './mailout'
 
@@ -31,13 +32,14 @@ export const sentBack = (p: IPO) => p.check?.ok === false && (p.status === 'Draf
 const waiting = (s: Store, id: string) => s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === 'ipo:' + id).map((t) => t.id)
 
 /** to him: a draft — or, with lines, a change to the PO the installer has already (it stays as it is till he sends it on) */
-export function sendToCheck(ipoId: string, lines?: IPOLine[]) {
+export function sendToCheck(ipoId: string, lines?: IPOLine[], /** the estimates the change adds */ ests?: string[]) {
   const s0 = S(), p0 = s0.ipos.find((x) => x.id === ipoId)
   if (!p0) return
   const c = checkerOf(s0), me = meOf(s0.role), to = PEOPLE[p0.crew].short
   s0.commit((s) => {
     const p = s.ipos.find((x) => x.id === ipoId)!
-    p.check = { who: c.name, ...(c.key ? { key: c.key } : {}), at: new Date().toISOString(), from: PEOPLE[me]?.short || 'the office', ...(soldOf(s, p.jobId).sold ? { sold: soldOf(s, p.jobId).sold } : {}), ...(lines ? { lines } : {}) }
+    const sold = soldOf(s, p.jobId, p.ests && [...p.ests, ...(ests || [])]).sold
+    p.check = { who: c.name, ...(c.key ? { key: c.key } : {}), at: new Date().toISOString(), from: PEOPLE[me]?.short || 'the office', ...(sold ? { sold } : {}), ...(lines ? { lines, ...(ests ? { ests } : {}) } : {}) }
     p.log.push({ date: NOW, time: clockNow(), who: me, text: `Sent to ${c.name} to check` })
     closeTasks(s, waiting(s, p.id), `With ${c.name}`)
     newTask(s, { jobId: p.jobId, title: `${c.name} to check ${to}’s PO · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: c.name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
@@ -74,9 +76,11 @@ export function takeChecks() {
       const p = s.ipos.find((x) => x.id === p0.id)
       if (!p?.check || p.check.done) return
       p.check.done = true
+      if (c.ok && c.ests && p.ests) p.ests = Array.from(new Set([...p.ests, ...c.ests]))
       closeTasks(s, waiting(s, p.id), c.ok ? 'Checked' : 'Sent back')
       const more = (c.changed || []).join('. ')
       if (c.ok) {
+        putOn(s, p)
         closeTasks(s, s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === 'pomore:' + p.jobId).map((t) => t.id), 'On his PO')
         if (p.status === 'Sent' && !s.tasks.some((t) => t.id === key)) newTask(s, { id: key, jobId: p.jobId, title: `${to.name} to accept ${p.id} · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: to.name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
         addHist(s, p.jobId, { who: (c.key || 'system') as PersonKey, kind: 'schedule', title: `${c.who} sent ${p.id} to ${to.name} · ${fmtMoney(sum(p.lines))}`, detail: more || undefined, ref: { t: 'ipo', id: p.id } })

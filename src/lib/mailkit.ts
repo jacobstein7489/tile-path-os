@@ -14,12 +14,12 @@ ${rows.map((r) => `<tr>${r.map((c, i) => `<td style="text-align:${i ? "right" : 
 ${total ? `<tr><td colspan="${head.length - 1}" style="text-align:right;padding:10px 6px;font-weight:700">${esc(total[0])}</td><td style="text-align:right;padding:10px 6px;font-weight:700">${esc(total[1])}</td></tr>` : ""}
 </table>`;
 export const mailButton = (link: string, words: string) => `<p><a href="${esc(link)}" style="display:inline-block;background:#2650cf;color:#fff;text-decoration:none;font-weight:600;border-radius:12px;padding:12px 20px">${esc(words)}</a></p>`;
-type L = { item: string; qty: string; amount: number };
+type L = { item: string; qty: string; amount: number; room?: string };
 const cash = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 /** an email with the work on it and one button: a PO to an installer, one to look over, a job someone's asked about */
 export const workMail = (o: { first: string; say: string; link?: string; button?: string; site: string; lines: L[]; from: string; pay?: string }) => mailFrame(`<p>Hi ${esc(o.first)},</p>
 <p>${esc(o.say)}</p>
 ${o.link ? mailButton(o.link, o.button || "Open it") : ""}
 <p style="margin:0"><b>Job site:</b> ${esc(o.site)}</p>
-${mailTable(["Work", "Qty", o.pay || "Amount"], o.lines.map((l) => [l.item, l.qty, cash(l.amount)]), ["Total", cash(o.lines.reduce((n, l) => n + l.amount, 0))])}
+${mailTable(["Work", "Qty", o.pay || "Amount"], o.lines.map((l) => [l.room ? `${l.room}: ${l.item}` : l.item, l.qty, cash(l.amount)]), ["Total", cash(o.lines.reduce((n, l) => n + l.amount, 0))])}
 <p>Thank you,<br>${esc(o.from)}<br>Cobblestone Tile</p>`);
