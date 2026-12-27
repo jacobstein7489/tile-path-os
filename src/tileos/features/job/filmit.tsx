@@ -113,8 +113,9 @@ export function FilmIt({ job, rooms, day, here }: { job: Job; rooms: Room[]; day
   )
 }
 
-/** in today's update, on a job with no rooms yet */
+/** in today's update itself: a job with no rooms yet, or one not started (its first update) */
 export function FilmHere({ jobId, day }: { jobId: string; day: string }) {
   const job = useStore((s) => s.jobs[jobId])
-  return job ? <FilmIt job={job} rooms={[]} day={day} here /> : null
+  const rooms = useStore((s) => s.rooms[jobId])
+  return job ? <FilmIt job={job} rooms={rooms || []} day={day} here /> : null
 }

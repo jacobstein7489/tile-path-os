@@ -475,6 +475,8 @@ export function DailyModal({ jobId, level, day: askedDay, review, film }: { /** 
     st.close()
     setTimeout(() => useStore.getState().open({ t: 'job', id: jobId, tab: 'progress' }), 0)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  /* (Dec 27) filmed (or said) right here, on a project not started yet: what it filled in, to look over */
+  React.useEffect(() => { if (d.read && !there) setStep('review') }, [d.read]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!job || there) return null
   const past = day !== TODAY
   const areas = areasOf((s.rooms[jobId] || []).filter((r) => r.surfaces.length), s.diary[jobId], day).flatMap((g) => g.areas)
@@ -500,6 +502,7 @@ export function DailyModal({ jobId, level, day: askedDay, review, film }: { /** 
               <span className="text-[0.9375rem] font-semibold text-ink">Day</span>
               {dayPick}
             </div>
+            {!d.read && film?.(day)}
             <p className="-mt-1 px-1 text-[0.875rem] text-muted">Tap the bar where it’s up to. The short piece at the end is the grout. <span className="font-semibold" style={{ color: FRESH_TEXT }}>What changed {past ? 'that day' : 'today'} shows in light green.</span></p>
             <MarkList job={job} day={day} canMark />
           </>
