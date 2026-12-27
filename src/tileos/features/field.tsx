@@ -203,7 +203,6 @@ export function RoomDiary({ job, room, log }: { job: Job; room: Room; /** (Dec 3
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="text-[0.90625rem] font-semibold text-ink">{e.day}</span>
                   <span className="inline-flex items-center gap-1.5 text-[0.8125rem] text-muted"><Avatar who={e.who} size={18} />{PEOPLE[e.who].name}{e.workers && e.workers > 1 ? ` + ${e.workers - 1}` : ''}</span>
-                  {e.gc && <span className="text-[0.8125rem] text-muted">· sent to the GC</span>}
                 </div>
                 {r!.items.length > 0 && (
                   <div className="mt-2.5 flex flex-col gap-2">
