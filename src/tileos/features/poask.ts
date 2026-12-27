@@ -60,7 +60,7 @@ export async function deliverAsk(id: string, crews: PersonKey[]): Promise<void> 
 export function giveJob(askId: string, crew: PersonKey, lines: IPOLine[], o: { check?: boolean } = {}) {
   const a = S().asks.find((x) => x.id === askId)
   if (!a) return
-  const id = bookInstaller(a.jobId, crew, { send: !o.check, lines, instead: a.po })
+  const id = bookInstaller(a.jobId, crew, { send: !o.check, lines, instead: a.po, quiet: o.check })
   if (!id) return
   S().commit((s) => { const x = s.asks.find((y) => y.id === askId); if (x) x.po = id }, undefined, { undo: false })
   if (o.check) sendToCheck(id)
