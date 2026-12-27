@@ -694,7 +694,7 @@ export function DesignerPick({ job, trigger }: { job: Job; trigger: React.ReactN
  *  his days; tap it to open the PO, or send one when there's none yet */
 function InstallerPO({ job }: { job: Job }) {
   const s = useStore()
-  const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id)
+  const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id && !p.extra)
   const money = !['site', 'crew', 'client'].includes(s.role)
   const b = s.bookings.find((x) => x.jobId === job.id && x.label !== 'Return visit')
   /* on the job without a PO (his PO steps marked "no PO") — said plainly */
@@ -715,7 +715,7 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
   const client = s.clients[job.clientId]
   const designer = designerOf(s.designers, job)
   const crew = installerOf(s, job) || (job.crew as PersonKey | undefined)
-  const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id)
+  const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id && !p.extra)
   const b = s.bookings.find((x) => x.jobId === job.id)
   const start = job.dates?.start || (b ? labelFromIso(b.start) : s.prep[job.id]?.targetISO ? labelFromIso(s.prep[job.id]!.targetISO!) : undefined)
   const finish = job.dates?.finish || (b ? labelFromIso(b.end) : undefined)

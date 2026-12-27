@@ -7,16 +7,18 @@ import { toast } from '@/tileos/lib/pop'
 import { useStore, type Store } from '@/tileos/store'
 import { Avatar, Button, UnderlineTabs, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
-import { Status } from '@/tileos/components/ui/page'
 import { TileImg } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, STAGE_LABEL, fmtMoney, type PersonKey, type Tone, type Job } from '@/tileos/data/model'
 import { CUSTOMERS, TILES, tileOf } from '@/tileos/data/jobs'
 import { allSubs, designerOf } from '@/tileos/data/directory'
 import { curRev, revTotal, estAmount, type Estimate } from '@/tileos/data/estimates'
-import { estLabel as estLabelOf } from './estimates'
+import { catOf, estLabel } from './estimates'
+import { EstTag } from './qbestlist'
+import { ipoStatus, matStatus } from './postand'
+import { PAY_TAG } from './pay-page'
 import { dayLabel, timeLabel, CAL_TODAY } from '@/tileos/data/calendar'
-import { jobMoney } from './job/money-tab'
+import { jobMoney, billWhere } from './job/money-tab'
 import { crewFree } from './upcoming'
 import { PAY_WEEKS, THIS_WEEK, PAY_STATE, PAID_EARLIER, payRow } from './pay'
 import { TODAY } from '@/tileos/lib/today'
@@ -138,7 +140,6 @@ function OpenRow({ icon, title, sub, right, tone = 'neutral', onClick }: { icon:
     </button>
   )
 }
-const estLabel = (_s: Store, e: Estimate) => estLabelOf(e)
 const estWhen = (e: Estimate) => (e.status === 'approved' ? `Approved ${e.approvedOn}` : e.status === 'sent' ? `Follow up ${e.followUp || 'Thu'}` : e.due ? `Due ${e.due}` : '')
 const EstList = ({ s, ests }: { s: Store; ests: Estimate[] }) => (
   <List
@@ -148,7 +149,7 @@ const EstList = ({ s, ests }: { s: Store; ests: Estimate[] }) => (
     empty="No estimates yet."
     cols={[
       { label: 'Estimate', cell: (e) => <Two title={s.jobs[e.jobId]?.name} sub={`${e.id}${curRev(e).n > 1 ? ` · revision ${curRev(e).n}` : ''}`} /> },
-      { label: 'Where it is', w: 170, hide: 'md', cell: (e) => { const x = estLabel(s, e); return <Status tone={x.tone}>{x.label}</Status> } },
+      { label: 'Status', w: 170, hide: 'md', cell: (e) => <EstTag cat={catOf(e)} /> },
       { label: 'When', w: 150, hide: 'lg', cell: (e) => <span className="text-[0.8125rem] text-muted">{estWhen(e)}</span> },
       { label: 'Amount', w: 110, right: true, cell: (e) => <Money n={['estimating', 'revision'].includes(e.status) ? revTotal(curRev(e)) : estAmount(e)} /> },
     ]}
@@ -162,7 +163,7 @@ const ProjectList = ({ s, jobs, showClient }: { s: Store; jobs: Job[]; showClien
     empty="No projects yet."
     cols={[
       { label: 'Project', cell: (j) => <Two title={j.name} sub={showClient ? j.client : j.address} /> },
-      { label: 'Stage', w: 130, hide: 'md', cell: (j) => <Status tone={j.stage === 'complete' ? 'ok' : j.status === 'bad' ? 'bad' : j.status === 'warn' ? 'warn' : 'info'}>{STAGE_LABEL[j.stage]}</Status> },
+      { label: 'Status', w: 170, hide: 'md', cell: (j) => <EstTag cat={['closeout', 'complete'].includes(j.stage) ? 'approved' : j.stage === 'installation' ? 'estimating' : j.stage === 'punch' ? 'revision' : 'sent'} word={STAGE_LABEL[j.stage]} /> },
       { label: 'Installed', w: 120, hide: 'lg', cell: (j) => <span className="flex items-center gap-2"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-wash-2"><span className="block h-full rounded-full bg-ok-500" style={{ width: `${j.pct || 0}%` }} /></span><span className="text-[0.78125rem] tnum text-muted">{j.pct || 0}%</span></span> },
       { label: 'Invoiced', w: 110, right: true, hide: 'lg', cell: (j) => <span className="text-[0.8125rem] tnum text-muted">{jobMoney(j).billedPct}%</span> },
       { label: 'Contract', w: 110, right: true, cell: (j) => <Money n={jobMoney(j).contract} /> },
@@ -220,7 +221,7 @@ export function ClientProfile({ id, level }: { id: string; level: number }) {
         <div className="grid grid-cols-[minmax(0,1fr)_18.75rem] gap-8 max-lg:grid-cols-1">
           <Section title="Open with them">
             {out.map((e) => <OpenRow key={e.id} icon={<FileText />} tone="info" title={`${s.jobs[e.jobId].name} · ${e.id}`} sub={`Estimate with them · follow up ${e.followUp || 'Thu'}`} right={<Money n={estAmount(e)} />} onClick={() => s.open({ t: 'estimate', id: e.id })} />)}
-            {working.map((e) => { const x = estLabel(s, e); return <OpenRow key={e.id} icon={<FileText />} tone={x.tone} title={`${s.jobs[e.jobId].name} · ${e.id}`} sub={`We’re pricing it · ${x.label.toLowerCase()}`} right={<Money n={revTotal(curRev(e))} muted />} onClick={() => s.open({ t: 'estimate', id: e.id })} /> })}
+            {working.map((e) => { const x = estLabel(e); return <OpenRow key={e.id} icon={<FileText />} tone={x.tone} title={`${s.jobs[e.jobId].name} · ${e.id}`} sub={`We’re pricing it · ${x.label.toLowerCase()}`} right={<Money n={revTotal(curRev(e))} muted />} onClick={() => s.open({ t: 'estimate', id: e.id })} /> })}
             {openMoney.map((m) => <OpenRow key={m.id} icon={<Receipt />} tone={m.dueTone === 'bad' ? 'bad' : 'warn'} title={`${s.jobs[m.jobId].name} · ${m.title}`} sub={`${m.ref ? `Invoice ${m.ref} · ` : ''}${m.due || 'Waiting for payment'}`} right={<Money n={(m.amount || 0) - (m.paid || 0)} />} onClick={() => s.open({ t: 'money', id: m.id })} />)}
             {waitingOn.map((t) => <OpenRow key={t.id} icon={<Hourglass />} tone="warn" title={t.title} sub={`${s.jobs[t.jobId]?.name} · we’re waiting on them · back ${t.followUp}`} onClick={() => s.open({ t: 'task', id: t.id })} />)}
             {live.map((j) => <OpenRow key={j.id} icon={<Building2 />} tone={j.status === 'bad' ? 'bad' : 'ok'} title={j.name} sub={`${STAGE_LABEL[j.stage]} · ${j.headline}`} right={<span className="tnum text-muted">{j.pct || 0}%</span>} onClick={() => s.open({ t: 'job', id: j.id })} />)}
@@ -268,7 +269,7 @@ export function ClientProfile({ id, level }: { id: string; level: number }) {
             cols={[
               { label: 'Invoice', w: 90, hide: 'md', cell: (m) => <span className="text-[0.8125rem] tnum text-muted">{m.ref || 'Not sent'}</span> },
               { label: 'Project · bill', cell: (m) => <Two title={s.jobs[m.jobId]?.name} sub={m.title} /> },
-              { label: 'Status', w: 170, hide: 'md', cell: (m) => <Status tone={m.state === 'paid' ? 'ok' : m.state === 'todo' ? 'warn' : 'info'}>{m.state === 'paid' ? 'Paid' : m.state === 'todo' ? 'Ready to invoice' : m.paid ? 'Part paid' : 'Waiting for payment'}</Status> },
+              { label: 'Status', w: 170, hide: 'md', cell: (m) => { const w = billWhere(m); return <EstTag cat={w.cat} word={w.word} /> } },
               { label: 'When', w: 140, hide: 'lg', cell: (m) => <span className="text-[0.8125rem] text-muted">{m.state === 'paid' ? m.date : m.due}</span> },
               { label: 'Amount', w: 110, right: true, cell: (m) => <Money n={m.amount} /> },
             ]}
@@ -474,7 +475,7 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
             { label: 'Project', cell: (b) => <Two title={s.jobs[b.jobId]?.name} sub={b.label} /> },
             { label: 'People', w: 90, hide: 'md', cell: (b) => <span className="text-[0.84375rem] tnum text-ink-2">{b.workers || 2}</span> },
             { label: 'Dates', w: 150, right: true, cell: (b) => <span className="text-[0.84375rem] tnum text-ink-2">{shortDate(b.start)} – {shortDate(b.end)}</span> },
-            { label: 'Status', w: 120, hide: 'md', cell: (b) => <Status tone={b.end < TODAY ? 'neutral' : b.start <= TODAY ? 'ok' : 'info'}>{b.end < TODAY ? 'Done' : b.start <= TODAY ? 'On site' : 'Booked'}</Status> },
+            { label: 'Status', w: 170, hide: 'md', cell: (b) => <EstTag cat={b.end < TODAY ? 'quiet' : b.start <= TODAY ? 'approved' : 'sent'} word={b.end < TODAY ? 'Done' : b.start <= TODAY ? 'On site' : 'Booked'} /> },
           ]}
         />
       )}
@@ -486,7 +487,7 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
           empty="No POs yet."
           cols={[
             { label: 'PO', cell: (p) => <Two title={`${p.id} · ${s.jobs[p.jobId]?.name}`} sub={`${p.lines.length} lines${p.changes.length ? ` · ${p.changes.length} changes` : ''}`} /> },
-            { label: 'Status', w: 150, hide: 'md', cell: (p) => <Status tone={p.status === 'Accepted' ? 'ok' : p.status === 'Rejected' ? 'bad' : 'warn'}>{p.status === 'Sent' ? 'Waiting for him' : p.status}</Status> },
+            { label: 'Status', w: 170, hide: 'md', cell: (p) => { const x = ipoStatus(p); return <EstTag cat={x.cat} word={x.label} /> } },
             { label: 'Paid so far', w: 120, right: true, hide: 'lg', cell: (p) => { const paid = (PAID_EARLIER[p.id] || 0) + weeks.filter((x) => x.r && ['approved', 'paid'].includes(x.r.state)).reduce((n, x) => n + x.r!.calc.lines.filter((l) => l.jobId === p.jobId).reduce((m, l) => m + (l.amount || 0), 0), 0); return <Money n={paid} muted /> } },
             { label: 'PO total', w: 110, right: true, cell: (p) => <Money n={poTotal(p)} /> },
           ]}
@@ -501,7 +502,7 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
           cols={[
             { label: 'Week', cell: (r) => <Two title={`Week of ${r.week.label}`} sub={`${r.calc.days} days · ${r.calc.sf} SF · ${r.calc.jobs.map((j) => s.jobs[j]?.name).join(', ')}`} /> },
             { label: 'His bill', w: 120, right: true, hide: 'md', cell: (r) => (r.bill ? <span className={cn('tnum', r.state === 'check' || r.state === 'asked' ? 'font-semibold text-bad-600' : 'text-ink-2')}>{fmtMoney(r.bill.amount)}</span> : <span className="text-[0.8125rem] text-faint">No bill</span>) },
-            { label: 'Status', w: 170, hide: 'md', cell: (r) => <Status tone={PAY_STATE[r.state].tone}>{PAY_STATE[r.state].label}</Status> },
+            { label: 'Status', w: 170, hide: 'md', cell: (r) => <EstTag cat={PAY_TAG[r.state].cat} word={PAY_TAG[r.state].word} /> },
             { label: 'From the updates', w: 140, right: true, cell: (r) => <Money n={r.calc.total} /> },
           ]}
         />
@@ -571,7 +572,7 @@ export function SupplierProfile({ id, level }: { id: string; level: number }) {
           empty="No POs from us. Tile is ordered by the GC."
           cols={[
             { label: 'PO', cell: (p) => <Two title={`${p.id} · ${p.what}`} sub={s.jobs[p.jobId]?.name} /> },
-            { label: 'Status', w: 170, hide: 'md', cell: (p) => <Status tone={/cancelled/i.test(p.note) ? 'neutral' : p.late ? 'bad' : p.step >= 3 ? 'ok' : p.step === 2 ? 'info' : 'warn'}>{/cancelled/i.test(p.note) ? 'Cancelled' : p.late ? 'Late' : ['Draft', 'Waiting to confirm', 'Confirmed', 'Delivered', 'Bill in', 'Paid'][p.step] || 'Paid'}</Status> },
+            { label: 'Status', w: 170, hide: 'md', cell: (p) => { const x = matStatus(p); return <EstTag cat={x.cat} word={x.label} /> } },
             { label: 'Date', w: 100, hide: 'lg', cell: (p) => <span className="text-[0.8125rem] text-muted">{p.date || p.log[0]?.date}</span> },
             { label: 'Amount', w: 110, right: true, cell: (p) => <Money n={p.amount} /> },
           ]}

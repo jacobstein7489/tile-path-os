@@ -1,29 +1,26 @@
 /* Purchase orders — every PO we send: materials to suppliers and work to our installers.
  * Each line carries the item and what we pay for it, so the Items page knows our prices by vendor. */
-import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
-import { PageMore } from '@/tileos/components/ui/pagemore'
 import { SearchSelect } from '@/tileos/components/ui/select'
-import { Mail, Plus, Send, Truck, Check, Trash2, FilePen, Hourglass, AlarmClock, PackageCheck, Layers, Package, HardHat, Building2, ArrowLeft, MapPin, CalendarCheck, Calculator, MoreHorizontal, XCircle, X } from 'lucide-react'
-import { useStore, meOf, addHist, NOW } from '@/tileos/store'
-import { Button, Avatar, TextInput, TextArea, Field, Chip, WIN_TITLE } from '@/tileos/components/ui/core'
+import { Mail, Plus, Send, Truck, Check, FilePen, AlarmClock, PackageCheck, Layers, Package, HardHat, Building2, Calculator, XCircle, X, ChevronDown, Clock, PhoneCall } from 'lucide-react'
+import { useStore, meOf, addHist, NOW, type Store } from '@/tileos/store'
+import { Button, Avatar, TextInput, TextArea } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ClearFilters, Table, Th, Tr, Td, EmptyRow, Status, Path, Bubbles, Row, Col, Meta, IconTile, EmptyState } from '@/tileos/components/ui/page'
+import { Page, Filter, ClearFilters, Bubbles, EmptyState, HEAD_ROW, STICKY_HEAD, ROW_H, Pager, usePageSize } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
-import { PEOPLE, CREWS, fmtMoney, type PersonKey, type Tone } from '@/tileos/data/model'
-import { PO_STEPS, type PO, type POLine } from '@/tileos/data/work'
+import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
+import type { PO, POLine } from '@/tileos/data/work'
 import type { IPO, IPOLine } from '@/tileos/data/field'
-import { ipoTotal, poRatio, crewQuotes, bestQuote, soldOf, LABOR_LINE, type Ratio } from './poratio'
-import { allSubs, kindsOf } from '@/tileos/data/directory'
-import { confirmPO, receivePO, followUpPO, poNext, createPO, createPOs, matBy, billsUs, cancelPO, approvePO, declinePO, poApprovers, poNeedsApproval, sameOrders } from './flows'
+import { ipoTotal, poRatio, crewQuotes, bestQuote, soldOf, LABOR_LINE } from './poratio'
+import { kindsOf } from '@/tileos/data/directory'
+import { confirmPO, receivePO, followUpPO, poNext, createPO, createPOs, billsUs, cancelPO, approvePO, declinePO, poApprovers, poNeedsApproval, sameOrders } from './flows'
 import { FitLine } from '@/tileos/components/ui/fit'
-import { mailLive, emailPO, cancelWords, emailCancel, supplierEmails, installerEmails } from './mailout'
-import { POFollowUp } from './pofollow'
-import { InstallerAnswer } from './stepwin'
-import { sendDraftIPO, pickInstaller, materialsFromEstimate, bookInstaller, draftIPOLines, setIPOLines, deleteIPO, crewRate } from './flows2'
+import { mailLive, emailPO, cancelWords, emailCancel, followWords, emailFollow, supplierEmails, installerEmails } from './mailout'
+import { answerIPO, sendDraftIPO, materialsFromEstimate, bookInstaller, leftLines, livePOs, setIPOLines, deleteIPO, crewRate } from './flows2'
 import { poFromEstimates } from './poest'
-import { useQbEstimates } from './qbestlist'
-import { qbEstimatesCached, pendingFor } from './qbscope'
+import { useQbEstimates, qbName, EstTag, type TagCat } from './qbestlist'
+import { matStatus, ipoStatus } from './postand'
+import { qbEstimatesCached, pendingFor, estStanding } from './qbscope'
 import { phoneOf } from './ordered'
 import { PhoneInput, isPhone } from './reach'
 import { pushIPO, vendorChoices } from './qbpo'
@@ -35,64 +32,79 @@ import { crewFree } from './upcoming'
 import { ActivityRow } from './activity'
 import { ItemPicker } from './estimates'
 import { allowedFor } from './newpicker'
-import { WinHead, WinLine, toneCls, WIN_ROUND } from './winhead'
 import { ItemThumb } from './items'
 import { FormHead, FormRow, ProjectField, DAY_OPTIONS, byDay } from './formkit'
 import { CalcHow } from './calc'
 import { WhyPick, whyOk, whyWords, ordersBefore, type Why } from './orderwhy'
-import { PAY_WEEKS, PAY_STATE, PAID_EARLIER, payRow } from './pay'
-import { shiftText, TODAY, isoFromLabel } from '@/tileos/lib/today'
-import { useSort, sortRows, type SortCol } from '@/tileos/components/ui/sort'
+import { PAY_WEEKS, PAID_EARLIER, payRow } from './pay'
+import { PAY_TAG } from './pay-page'
+import { shiftText, TODAY, isoFromLabel, addDays } from '@/tileos/lib/today'
+import { useSort, sortRows, SortHead, type SortCol } from '@/tileos/components/ui/sort'
 
 type Row = { kind: 'material'; po: PO } | { kind: 'installer'; po: IPO }
-const matStatus = (p: PO): { tone: Tone; label: string; open: boolean } =>
-  /cancelled/i.test(p.note) ? { tone: 'neutral', label: 'Cancelled', open: false }
-  /* (Dec 24) waiting for approval, or not approved */
-  : p.approval && !p.approval.ok && !p.approval.no ? { tone: 'warn', label: 'Waiting for approval', open: true }
-  : p.approval?.no ? { tone: 'neutral', label: 'Not approved', open: false }
-  : p.late ? { tone: 'bad', label: `Late · ${p.eta}`, open: true }
-  : p.step < 3 && p.lines.some((l) => (l.got || 0) > 0) ? { tone: 'warn', label: 'Part came · rest to come', open: true }
-  : { tone: p.step >= 3 ? 'ok' : p.step === 2 ? 'info' : 'warn', label: p.step === 3 ? 'Received' : p.step === 2 && p.outside ? 'Ordered outside Tile OS' : PO_STEPS[p.step], open: p.step < 3 }
+/** (Dec 26, 18:23, Jacob: "How's it going to generate? It's going to go into a draft. I can just approve") a job we got
+ *  with no PO for its installer yet: a draft on the list by itself, filled in from its estimate. Tapped: pick him, send */
+type Start = { key: string; name: string; date: string; go: () => void }
+export function poStarts(s: Store): Start[] {
+  const out: Start[] = []
+  Object.values(s.jobs).forEach((j) => {
+    if (!j.qb?.ids?.length || ['closeout', 'complete', 'lost'].includes(j.stage) || s.stepRecs[j.id]?.installer?.done) return
+    if (s.ipos.some((p) => p.jobId === j.id)) return
+    out.push({ key: j.id, name: j.name, date: j.stageDates?.won || '', go: () => s.open({ t: 'book', jobId: j.id }) })
+  })
+  /* accepted in QuickBooks, not a project here yet: "We got it" first */
+  s.tasks.forEach((t) => {
+    const est = t.state !== 'done' && t.action?.kind?.startsWith('qbwon:') ? t.action.kind.slice(6) : ''
+    if (est) out.push({ key: t.id, name: t.title.replace(/^Start /, '').replace(/\. Its estimate was accepted$/, ''), date: '', go: () => void import('./qbwon').then((m) => m.openWon(est)) })
+  })
+  return out
+}
 /** which bubble a PO sits in */
 type POBucket = 'draft' | 'waiting' | 'coming' | 'late' | 'done'
 const bucketOfPO = (r: { kind: 'material'; po: PO } | { kind: 'installer'; po: IPO }): POBucket => {
-  if (r.kind === 'installer') return r.po.status === 'Draft' ? 'draft' : r.po.status === 'Sent' ? 'waiting' : 'done'
+  /* he turned it down: still open, until someone else has it */
+  if (r.kind === 'installer') return r.po.status === 'Draft' ? 'draft' : r.po.status === 'Accepted' ? 'done' : 'waiting'
   if (/cancelled/i.test(r.po.note) || r.po.approval?.no) return 'done'
   if (r.po.late) return 'late'
   return r.po.step >= 3 ? 'done' : r.po.step === 1 ? 'waiting' : r.po.step === 2 ? 'coming' : 'draft'
 }
-const ipoStatus = (p: IPO): { tone: Tone; label: string; open: boolean } =>
-  p.status === 'Draft' ? { tone: 'warn', label: 'Draft. Approve and send', open: true }
-  : p.status === 'Sent' ? { tone: 'warn', label: `Waiting for ${PEOPLE[p.crew].short}`, open: true }
-  : p.status === 'Rejected' ? { tone: 'bad', label: 'Turned down', open: false }
-  : { tone: 'ok', label: 'Accepted', open: false }
+/** the PO list's columns: the same order as Estimates (what, who, number, date, where it stands, how much) */
+const PO_ROW = 'md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_7rem_6rem_8.25rem_7rem] md:items-center md:gap-x-5'
 
 export function POsPage() {
   const s = useStore()
   const [tab, setTab] = React.useState<'open' | 'all' | 'calc' | POBucket>(s.route.q?.view === 'calc' ? 'calc' : 'open')
   const [type, setType] = React.useState('all')
-  const [vendor, setVendor] = React.useState('all')
-  const [job, setJob] = React.useState('all')
+  /* a page at a time */
+  const [at, setAt] = React.useState(0)
+  const [size, setSize] = usePageSize()
   const [q, setQ] = React.useState('')
   const rows: Row[] = [...s.pos.map((po) => ({ kind: 'material' as const, po })), ...s.ipos.map((po) => ({ kind: 'installer' as const, po }))]
   const vendorOf = (r: Row) => (r.kind === 'material' ? r.po.supplier : PEOPLE[r.po.crew].name)
   const st = (r: Row) => (r.kind === 'material' ? matStatus(r.po) : ipoStatus(r.po))
   const typeOf = (r: Row) => (r.kind === 'material' && r.po.kind === 'tile' ? 'tile' : r.kind)
-  const scoped = rows.filter((r) => (type === 'all' || typeOf(r) === type) && (vendor === 'all' || vendorOf(r) === vendor) && (job === 'all' || r.po.jobId === job) && (!q || `${r.po.id} ${vendorOf(r)} ${s.jobs[r.po.jobId]?.name} ${r.kind === 'material' ? `${r.po.storeRef || ''} ${r.po.what}` : ''}`.toLowerCase().includes(q.toLowerCase())))
+  const scoped = rows.filter((r) => (type === 'all' || typeOf(r) === type) && (!q || `${r.po.id} ${vendorOf(r)} ${s.jobs[r.po.jobId]?.name} ${r.kind === 'material' ? `${r.po.storeRef || ''} ${r.po.what}` : ''}`.toLowerCase().includes(q.toLowerCase())))
   const so = useSort('pos')
-  const list = sortRows(scoped.filter((r) => tab === 'all' || (tab === 'open' ? bucketOfPO(r) !== 'done' : bucketOfPO(r) === tab)), so.sort, {
-    po: (r) => r.po.id, vendor: vendorOf, project: (r) => s.jobs[r.po.jobId]?.name, amount: (r) => (r.kind === 'material' ? r.po.amount : ipoTotal(r.po)) || undefined, status: (r) => st(r).label,
-    date: (r) => isoFromLabel((r.kind === 'material' ? r.po.date || r.po.log[0]?.date : r.po.date) || '') || undefined,
+  /* what needs you first (a draft, one he turned down or that didn't reach him, one that's late), then the newest */
+  const dayOf = (r: Row) => isoFromLabel((r.kind === 'material' ? r.po.date || r.po.log[0]?.date : r.po.date) || '') || ''
+  const needs = (r: Row) => (r.kind === 'installer' ? (r.po.status === 'Draft' ? 0 : r.po.status === 'Rejected' || r.po.missed ? 1 : 3) : r.po.approval && !r.po.approval.ok && !r.po.approval.no ? 1 : r.po.late ? 2 : 3)
+  const inTab = scoped.filter((r) => tab === 'all' || (tab === 'open' ? bucketOfPO(r) !== 'done' : bucketOfPO(r) === tab))
+  const list = sortRows(so.sort ? inTab : [...inTab].sort((a, b) => needs(a) - needs(b) || dayOf(b).localeCompare(dayOf(a))), so.sort, {
+    po: (r) => r.po.id, what: (r) => (r.kind === 'installer' ? 'Installation' : r.po.what), vendor: vendorOf, project: (r) => s.jobs[r.po.jobId]?.name, amount: (r) => (r.kind === 'material' ? r.po.amount : ipoTotal(r.po)) || undefined, status: (r) => st(r).label,
+    date: (r) => dayOf(r) || undefined,
   })
-  const th = (k: string, kind?: SortCol['kind']) => ({ k, on: so.sort, onSort: so.toggle, kind })
+  /* the drafts waiting for an installer, on top of what's open */
+  const starts = ['owner', 'pm', 'office'].includes(s.role) && (type === 'all' || type === 'installer') ? poStarts(s).filter((x) => !q || x.name.toLowerCase().includes(q.toLowerCase())) : []
+  const onTop = tab === 'open' || tab === 'all' ? starts : []
+  const th = (k: string, kind?: SortCol['kind']) => ({ k, sort: so.sort, onSort: so.toggle, kind })
   const nB = (b: POBucket) => scoped.filter((r) => bucketOfPO(r) === b).length
-  const pick = (b: POBucket | 'calc') => () => setTab(tab === b ? 'open' : b)
+  const pick = (b: POBucket | 'calc') => () => { setTab(tab === b ? 'open' : b); setAt(0) }
   /* what each project still needs, worked out from its scope — waiting for someone to send the PO. (Dec 25, Jacob: "pops
      up 1 million jobs to order. Certain jobs are already done. Why does it pop up?") Only a project getting ready whose
      materials are due to be ordered now — its underlayment and site check done, its order not out yet. One that's
      being installed, in touch-ups or done had its materials long ago; more of something is a "ran short" order from it */
   const calc = Object.values(s.jobs)
-    .filter((j) => isGettingReady(j) && (job === 'all' || j.id === job))
+    .filter((j) => isGettingReady(j))
     .filter((j) => { const st = stepsFor(s, j).find((x) => x.key === 'materials'); return !!st && (st.state === 'now' || st.state === 'bad') })
     .map((j) => {
       const t = takeoff(s, j.id)
@@ -101,15 +113,23 @@ export function POsPage() {
       return { j, t, miss, total }
     })
     .filter((x) => x.miss.length)
-  const calcTotal = calc.reduce((n, x) => n + x.total, 0)
-  const vendors = Array.from(new Set(rows.map(vendorOf)))
-  const jobs = Array.from(new Set(rows.map((r) => r.po.jobId))).filter((id) => s.jobs[id])
-  const out = list.reduce((n, r) => n + (r.kind === 'material' ? r.po.amount : ipoTotal(r.po)), 0)
+  const count = onTop.length + list.length
+  const on = Math.min(at, Math.max(0, Math.ceil(count / size) - 1))
+  const page = [...onTop.map((x) => ({ start: x })), ...list.map((r) => ({ r }))].slice(on * size, (on + 1) * size) as { start?: Start; r?: Row }[]
+  /* what it's for: his work, or the first thing on it */
+  const whatOf = (r: Row) => (r.kind === 'installer' ? 'Installation' : r.po.what)
   return (
     <Page
       title="Purchase orders"
-      sub={tab === 'calc' ? `${fmtMoney(calcTotal)} to order` : undefined}
-      actions={<><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'newpo' })} data-new-po>New PO</Button><PageMore label="More for purchase orders" items={[{ label: 'Tile PO', icon: <Plus className="h-4 w-4" />, onSelect: () => s.open({ t: 'newtilepo' }), mark: 'data-new-tile-po' }, { label: 'One order to a supplier', hint: 'Every job that needs something from them', icon: <Layers className="h-4 w-4" />, onSelect: () => s.open({ t: 'supplierorder' }), mark: 'data-supplier-order-open' }]} /></>}
+      actions={
+        <Menu align="end" width={240} trigger={<Button variant="primary" icon={<Plus />} data-new-po>New PO</Button>}>
+          <MenuItem icon={<HardHat className="h-4 w-4" />} onSelect={() => s.open({ t: 'pojob' })} data-new-ipo>For an installer</MenuItem>
+          <MenuItem icon={<Package className="h-4 w-4" />} onSelect={() => s.open({ t: 'newpo' })} data-new-mat-po>For materials</MenuItem>
+          <MenuItem icon={<Layers className="h-4 w-4" />} onSelect={() => s.open({ t: 'newtilepo' })} data-new-tile-po>For tile</MenuItem>
+          <MenuSep />
+          <MenuItem icon={<Truck className="h-4 w-4" />} onSelect={() => s.open({ t: 'supplierorder' })} data-supplier-order-open>Materials for a few jobs</MenuItem>
+        </Menu>
+      }
       top={
         /* the same as Projects and Estimates: All open first, picked when the page opens */
         <Bubbles
@@ -117,85 +137,71 @@ export function POsPage() {
           items={[
             /* (Dec 25, Jacob: "1 million buttons and colors and words") four: what's open, what's still to order, what's
                late, what came. Draft, sent, confirmed: each PO's own status, on its line */
-            { key: 'open', label: 'Open', count: scoped.filter((r) => bucketOfPO(r) !== 'done').length, icon: <Layers />, color: 'indigo', on: tab === 'open', onClick: () => setTab('open') },
+            { key: 'open', label: 'Open', count: scoped.filter((r) => bucketOfPO(r) !== 'done').length + starts.length, icon: <Layers />, color: 'indigo', on: tab === 'open', onClick: () => { setTab('open'); setAt(0) } },
             { key: 'calc', label: 'To order', count: calc.length, icon: <Calculator />, color: 'cyan', on: tab === 'calc', onClick: pick('calc') },
             { key: 'late', label: 'Late', count: nB('late'), icon: <AlarmClock />, color: 'red', on: tab === 'late', onClick: pick('late') },
-            { key: 'done', label: 'Received', count: nB('done'), icon: <PackageCheck />, color: 'green', on: tab === 'done', onClick: pick('done') },
+            { key: 'done', label: 'Done', count: nB('done'), icon: <PackageCheck />, color: 'green', on: tab === 'done', onClick: pick('done') },
           ]}
         />
       }
       toolbar={
         <>
-          {/* the bubble on top says which ones these are — All open takes you back */}
-          <Filter icon={<Layers />} label="Type" value={type} options={[{ key: 'material', label: 'Materials · suppliers' }, { key: 'tile', label: 'Tile · stores' }, { key: 'installer', label: 'Installers · subs' }]} onChange={setType} />
-          <Filter icon={<Package />} label="Vendor" value={vendor} options={vendors.map((v) => ({ key: v, label: v }))} onChange={setVendor} />
-          <Filter icon={<Building2 />} label="Project" value={job} options={jobs.map((id) => ({ key: id, label: s.jobs[id].name }))} onChange={setJob} width={260} />
-          <ClearFilters show={type !== 'all' || vendor !== 'all' || job !== 'all' || !!q} onClear={() => { setType('all'); setVendor('all'); setJob('all'); setQ('') }} />
+          {tab !== 'calc' && <Filter icon={<Layers />} label="For" value={type} options={[{ key: 'installer', label: 'Installers' }, { key: 'material', label: 'Materials' }, { key: 'tile', label: 'Tile' }]} onChange={(v) => { setType(v); setAt(0) }} />}
+          <ClearFilters show={type !== 'all' || !!q} onClear={() => { setType('all'); setQ(''); setAt(0) }} />
         </>
       }
       /* a phone: the search on top finds a PO by its number too */
-      find={{ value: q, onChange: setQ, placeholder: 'Search POs' }}
+      find={{ value: q, onChange: (v) => { setQ(v); setAt(0) }, placeholder: 'Search POs' }}
     >
-      {tab === 'calc' ? (
-        <div>
-          {calc.map(({ j, t, miss, total }) => (
-            <Row
-              key={j.id}
-              onClick={() => s.open({ t: 'newpo', jobId: j.id, fromTakeoff: true })}
-              title={j.name}
-              /* (Dec 25) in words: what it needs — no row of pictures */
-              meta={<><Meta className="shrink-0">{j.client}</Meta><Meta>{(() => { const names = miss.map((l) => (s.items.find((i) => i.id === l.itemId)?.name || '').split(/ ·|,/)[0]).filter(Boolean); return names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ') })()}</Meta></>}
-            >
-              <Col w={110} right className="max-md:hidden"><span className="text-[0.90625rem] font-semibold tnum text-ink">{total ? fmtMoney(total) : ''}</span></Col>
-              <Col w={44} className="max-xl:hidden"><Avatar who={matBy(s)} size={24} /></Col>
-              <Col w={110} right className="max-md:hidden"><Button size="sm" variant="primary" onClick={(e) => { e.stopPropagation(); s.open({ t: 'newpo', jobId: j.id, fromTakeoff: true }) }} data-calc-order>Order</Button></Col>
-            </Row>
-          ))}
-          {!calc.length && <EmptyState icon={<Calculator />} title="Nothing to order right now" sub="A project getting ready shows here once its underlayment and site check are done." />}
+      <div data-po-list>
+        <div className={cn(HEAD_ROW, 'px-5', PO_ROW, STICKY_HEAD, 'max-md:hidden')} data-list-head>
+          <span>{tab === 'calc' ? 'Job' : <SortHead {...th('project')}>Job</SortHead>}</span>
+          <span>{tab === 'calc' ? 'For' : <SortHead {...th('what')}>For</SortHead>}</span>
+          <span>{tab === 'calc' ? 'To' : <SortHead {...th('vendor')}>To</SortHead>}</span>
+          <span>{tab === 'calc' ? 'No.' : <SortHead {...th('po')}>No.</SortHead>}</span>
+          <span>{tab === 'calc' ? 'Date' : <SortHead {...th('date', 'date')}>Date</SortHead>}</span>
+          <span>{tab === 'calc' ? 'Status' : <SortHead {...th('status')}>Status</SortHead>}</span>
+          <span className="text-right">{tab === 'calc' ? 'Amount' : <SortHead {...th('amount', 'num')} right>Amount</SortHead>}</span>
         </div>
-      ) : (
-      <Table minWidth={860}>
-        <thead>
-          <tr>
-            <Th className="xl:w-[16rem]" sort={th('po')}>PO</Th>
-            <Th w="12rem" className="max-md:hidden" sort={th('vendor')}>Vendor</Th>
-            <Th w="12rem" className="max-lg:hidden" sort={th('project')}>Project</Th>
-            <Th w="8rem" right className="max-md:hidden" sort={th('amount', 'num')}>Amount</Th>
-            <Th w="13rem" className="max-md:hidden" sort={th('status')}>Status</Th>
-            <Th w="7.5rem" className="max-xl:hidden" sort={th('date', 'date')}>Date</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((r) => {
-            const x = st(r)
-            const amount = r.kind === 'material' ? r.po.amount : ipoTotal(r.po)
-            return (
-              <Tr key={r.po.id} onClick={() => s.open({ t: r.kind === 'material' ? 'po' : 'ipo', id: r.po.id })}>
-                <Td>
-                  <div className="flex min-w-0 items-baseline gap-2">
-                    <span className="shrink-0 text-[0.8125rem] tnum text-muted">{r.po.id}</span>
-                    <span className="min-w-0 break-words text-[0.9375rem] text-ink">{r.kind === 'material' ? r.po.what : 'Installation'}</span>
-                  </div>
-                  <div className="break-words text-[0.78125rem] text-muted">{r.kind === 'material' ? (r.po.kind === 'tile' ? `${r.po.more ? 'More tile' : 'Tile'}${r.po.storeRef ? ` · their order ${r.po.storeRef}` : ''}` : 'Materials') : 'Installer PO'}<span className="md:hidden"> · {vendorOf(r)}{r.kind === 'material' && !billsUs(r.po) ? '' : ` · ${fmtMoney(amount)}`}</span></div>
-                </Td>
-                <Td className="max-md:hidden">
-                  {r.kind === 'installer' ? <span className="inline-flex items-center gap-2 text-[0.84375rem]"><Avatar who={r.po.crew} size={20} />{PEOPLE[r.po.crew].name}</span> : <span className="text-[0.84375rem]">{r.po.supplier}</span>}
-                </Td>
-                <Td className="break-words text-[0.875rem] max-lg:hidden">{s.jobs[r.po.jobId]?.name}</Td>
-                <Td right className="tnum text-ink max-md:hidden">
-                  {r.kind === 'material' && !billsUs(r.po) ? <span className="text-muted">No prices</span> : fmtMoney(amount)}
-                  {r.kind === 'installer' && (() => { const ra = poRatio(s, r.po); return ra.sold && ra.total ? <div className={cn('text-[0.75rem] font-semibold', ra.over ? 'text-bad-600' : 'text-muted')}>{ra.pct}% of estimate</div> : null })()}
-                </Td>
-                <Td className="max-md:hidden"><Status tone={x.tone}>{x.label}</Status></Td>
-                <Td className="text-[0.875rem] text-muted max-xl:hidden">{r.kind === 'material' ? r.po.date || r.po.log[0]?.date : r.po.date}</Td>
-              </Tr>
-            )
-          })}
-          {!list.length && <EmptyRow colSpan={6} title="No POs here" sub="Try another filter." />}
-        </tbody>
-      </Table>
-      )}
+        {tab === 'calc' ? calc.filter((x) => !q || `${x.j.name} ${x.j.client}`.toLowerCase().includes(q.toLowerCase())).map(({ j, miss, total }) => (
+          <POLineRow key={j.id} mark={{ 'data-calc-order': j.id }} onClick={() => s.open({ t: 'newpo', jobId: j.id, fromTakeoff: true })} job={j.name} what="Materials" to={vendorsOf(s, miss.map((l) => l.itemId))} cat="revision" word="To order" money={total ? fmtMoney(total) : ''} />
+        )) : page.map(({ start, r }) => {
+          if (start) return <POLineRow key={start.key} mark={{ 'data-po-start': start.key }} onClick={start.go} job={start.name} what="Installation" to="Pick the installer" date={start.date} cat="quiet" word="Draft" />
+          const x = st(r!)
+          return (
+            <POLineRow
+              key={r!.po.id} mark={{ 'data-po-row': r!.po.id }} onClick={() => s.open({ t: r!.kind === 'material' ? 'po' : 'ipo', id: r!.po.id })}
+              job={s.jobs[r!.po.jobId]?.name || 'Company'} what={whatOf(r!)} to={vendorOf(r!)} no={r!.po.id} date={(r!.kind === 'material' ? r!.po.date || r!.po.log[0]?.date : r!.po.date) || ''}
+              cat={x.cat} word={x.label} money={r!.kind === 'material' && !billsUs(r!.po) ? '' : fmtMoney(r!.kind === 'material' ? r!.po.amount : ipoTotal(r!.po))}
+            />
+          )
+        })}
+        {tab === 'calc' ? !calc.length && <EmptyState icon={<Calculator />} title="Nothing to order right now" sub="A job shows here when it’s time to order its materials." />
+          : !count && <EmptyState icon={<Package />} title="No POs here" sub="Try another filter." />}
+        {tab !== 'calc' && <Pager at={on} total={count} onAt={setAt} size={size} onSize={setSize} />}
+      </div>
     </Page>
+  )
+}
+
+/** who we buy these from */
+const vendorsOf = (s: Store, ids: string[]) => Array.from(new Set(ids.map((id) => s.items.find((i) => i.id === id)?.vendor || 'Infinity'))).join(', ')
+/** one line of the PO list: the same columns whatever it is */
+function POLineRow({ mark, onClick, job, what, to, no, date, cat, word, money }: { mark: Record<string, string>; onClick: () => void; job: string; what: string; to: string; no?: string; date?: string; cat: TagCat; word: string; money?: string }) {
+  return (
+    <button type="button" onClick={onClick} className={cn(ROW_H, 'block w-full border-t border-line-2 px-5 py-2 text-left transition-colors row-hover first:border-t-0 focus-visible:outline-none max-md:px-4 max-md:py-3', PO_ROW)} {...mark}>
+      <span className="min-w-0 break-words text-[0.9375rem] font-medium leading-5 text-ink max-md:hidden">{job}</span>
+      <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2 max-md:hidden">{what}</span>
+      <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2 max-md:hidden">{to}</span>
+      <span className="whitespace-nowrap text-[0.875rem] tnum text-muted max-md:hidden">{no || '–'}</span>
+      <span className="whitespace-nowrap text-[0.875rem] text-muted max-md:hidden">{date || '–'}</span>
+      <span className="max-md:hidden" data-po-status-tag><EstTag cat={cat} word={word} /></span>
+      <span className="text-right text-[0.9375rem] font-medium tnum text-ink max-md:hidden">{money || '–'}</span>
+      <span className="hidden max-md:block">
+        <span className="flex items-start gap-2.5"><span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink">{job}</span>{money && <span className="shrink-0 text-[0.9375rem] font-medium leading-[1.375rem] tnum text-ink">{money}</span>}</span>
+        <span className="mt-1 flex items-center gap-2 text-[0.8125rem] leading-[1.125rem]"><span className="min-w-0 flex-1 break-words text-muted">{[to, no, date].filter(Boolean).join(' · ')}</span><EstTag cat={cat} word={word} /></span>
+      </span>
+    </button>
   )
 }
 
@@ -221,231 +227,225 @@ function changePO(id: string, lines: POLine[]) {
   if (mailLive()) void emailPO(id, { changed: true })
 }
 
+/** (Dec 26, 18:23, Jacob: "Too many buttons, too much stuff… super clean and super modern") the same window as an installer's
+ *  PO: whose job and who it's from, one tag for where it is, one table, one button for what's next. Everything else is
+ *  under More */
 export function MaterialPOModal({ id, level }: { id: string; level: number }) {
   const s = useStore()
   const p = s.pos.find((x) => x.id === id)
-  const [eta, setEta] = React.useState('Thu')
-  const [said, setSaid] = React.useState('')
-  const [back, setBack] = React.useState('Tomorrow')
-  const [fu, setFu] = React.useState(false)
   /* changing it after it went out: the lines are worked on here, then the change goes to the supplier */
   const [edit, setEdit] = React.useState<POLine[] | null>(null)
-  /* cancelling it: the email to the store, looked at (and typed over) before anything goes */
-  const [cxl, setCxl] = React.useState<null | { subject: string; message: string }>(null)
+  /* a message to the store, looked at (and typed over) before anything goes: a follow-up, or that it's cancelled */
+  const [mail, setMail] = React.useState<null | { kind: 'follow' | 'cancel'; subject: string; message: string }>(null)
+  /* what they said on the phone */
+  const [said, setSaid] = React.useState<null | { text: string; back: string }>(null)
   /* (Dec 24) not approved: why, typed before it goes back */
   const [no, setNo] = React.useState<string | null>(null)
+  const [busy, setBusy] = React.useState(false)
+  const [past, setPast] = React.useState(false)
   if (!p) return null
+  const job = s.jobs[p.jobId]
+  const tile = p.kind === 'tile'
+  /* the client's tile, delivered on our PO: no bill to come, it ends when it's all here */
+  const bills = billsUs(p)
+  const cancelled = /cancelled/i.test(p.note)
   const waiting = !!p.approval && !p.approval.ok && !p.approval.no
   const approver = poApprovers(s).includes(meOf(s.role))
-  const canChange = (p.step === 1 || p.step === 2) && allowedFor(s.role, 'po') && p.kind !== 'tile'
-  const editTotal = edit ? edit.reduce((n, l) => n + (l.price || 0) * (l.n || 0), 0) : 0
-  const job = s.jobs[p.jobId]
-  const cancelled = /cancelled/i.test(p.note)
-  const tile = p.kind === 'tile'
-  /* the client's tile, delivered on our PO: no bill to come — it ends when it's all here */
-  const bills = billsUs(p)
+  const mine = allowedFor(s.role, 'po')
+  const open = !cancelled && !waiting && (p.step === 1 || p.step === 2)
+  const canChange = open && mine && !tile
   const part = p.lines.some((l) => (l.got || 0) > 0) && p.step < 3
-  /* (Dec 10) one ordered outside Tile OS and logged here: it was ordered, not sent */
-  const first = p.outside ? 'Ordered' : 'Sent'
-  const steps = (bills ? [first, 'Confirmed', 'Delivered', 'Bill in', 'Paid'] : [first, 'Confirmed', 'Delivered']).map((label, i) => {
-    const at = p.step - 1
-    return { key: label, label, state: (cancelled ? 'future' : i < at ? 'done' : i === at ? (p.late && i === 1 ? 'blocked' : 'current') : 'future') as any, sub: i === 1 && p.step <= 2 ? p.eta : i === 2 && part ? 'Part came' : undefined }
-  })
-  /* the same top as every window: what it is and its project, the PO and who it's to, and one box of short lines */
-  const ms = matStatus(p)
-  const header = (
-    <WinHead
-      kind={{ icon: <Package />, label: tile ? 'Tile PO' : 'Materials PO' }}
-      place={job?.name || 'Company'}
-      onPlace={job ? () => s.open({ t: 'job', id: p.jobId, tab: 'materials' }) : undefined}
-      title={`${p.id} · ${p.supplier}`}
-      sub={tile ? `${p.what} · ${p.more ? (bills ? 'more tile. We buy it' : 'more of the client’s tile') : bills ? 'tile we buy' : 'the client’s tile · delivery'}` : p.what}
-      attrs={{ 'data-po-win': p.id }}
-      /* one rare thing under ···: call it off (before it's here) */
-      more={!cancelled && p.step < 3 && allowedFor(s.role, 'po') ? (
-        <Menu align="end" width={240} trigger={<button aria-label="More" title="More" className={WIN_ROUND} data-po-more><MoreHorizontal /></button>}>
-          <MenuItem danger icon={<XCircle className="h-4 w-4" />} onSelect={() => setCxl(cancelWords(s, p))} data-po-cancel>Cancel the order</MenuItem>
-        </Menu>
-      ) : undefined}
-      lines={<>
-        <WinLine k="status" label="Status"><span className={cn('min-w-0 text-[0.9375rem] leading-snug', toneCls(ms.tone === 'bad' ? 'late' : ms.tone === 'warn' ? 'warn' : ms.tone === 'ok' ? 'ok' : undefined))} data-po-status>{ms.label}</span></WinLine>
-        {p.eta && !cancelled && p.step < 3 && <WinLine k="when" label="Coming"><span className={cn('text-[0.9375rem]', p.late ? 'font-medium text-bad-600' : 'text-ink')}>{p.eta}</span></WinLine>}
-        <WinLine k="money" label="Total">{bills ? <b className="text-[0.9375rem] font-semibold tnum text-ink" data-po-total>{fmtMoney(p.amount)}</b> : <span className="text-[0.9375rem] text-muted">No prices. The client’s tile</span>}</WinLine>
-        {p.storeRef && <WinLine k="ref" label="Their order"><span className="text-[0.9375rem] font-medium text-ink">{p.storeRef}</span></WinLine>}
-        {p.why && <WinLine k="why" label="Why"><span className="text-[0.9375rem] text-ink" data-po-why>{p.why}</span></WinLine>}
-        {p.batch && (() => { const mates = s.pos.filter((x) => x.batch === p.batch && x.id !== p.id); return mates.length ? <WinLine k="batch" label="One order"><span className="text-[0.9375rem] text-ink" data-po-batch>With {mates.map((x) => `${x.id} (${s.jobs[x.jobId]?.name || ''})`).join(', ')}</span></WinLine> : null })()}
-        {p.approval && (
-          <WinLine k="approval" label="Approval">
-            <span className="text-[0.9375rem] text-ink" data-po-approval={p.approval.ok ? 'ok' : p.approval.no ? 'no' : 'waiting'}>
-              {p.approval.ok ? `Approved by ${PEOPLE[p.approval.ok.by as PersonKey]?.short || p.approval.ok.by}` : p.approval.no ? `Not approved · ${p.approval.no}` : `Asked by ${PEOPLE[p.approval.by as PersonKey]?.short || p.approval.by} · ${p.approval.to.map((x) => PEOPLE[x as PersonKey]?.short || x).join(' or ')} approves`}
-            </span>
-          </WinLine>
-        )}
-        {p.outside && <WinLine k="mail" label="Email"><span className="text-[0.9375rem] text-muted" data-po-outside>Not sent. Ordered outside Tile OS</span></WinLine>}
-        {p.step >= 1 && !cancelled && !p.outside && (
-          <WinLine k="mail" label="Email">
-            {mailLive() ? <MailedLine mailed={p.mailed} who={p.supplier} onSend={() => emailPO(p.id)} />
-              : <button onClick={() => s.open({ t: 'email', what: { kind: 'po', poId: p.id } })} className="inline-flex items-center gap-1 text-left text-[0.9375rem] font-medium text-brand-700 hover:underline">The email {p.supplier} got</button>}
-          </WinLine>
-        )}
-      </>}
-    />
-  )
-  /* cancelling: one tap — it's cancelled, the email goes on the order's own thread, and the window closes by itself */
-  const cancelIt = () => {
-    const w = cxl
-    setCxl(null)
-    const live = mailLive() && supplierEmails(s, p.supplier).length > 0
-    cancelPO(p.id, { quiet: live })
-    if (live && w) void emailCancel(p.id, w)
-    s.closeLevel(level)
+  const to = supplierEmails(s, p.supplier)
+  const live = mailLive() && to.length > 0
+  const x = matStatus(p)
+  const editTotal = edit ? edit.reduce((n, l) => n + (l.price || 0) * (l.n || 0), 0) : 0
+  const mates = p.batch ? s.pos.filter((y) => y.batch === p.batch && y.id !== p.id) : []
+  const toOk = p.batch ? s.pos.filter((y) => y.batch === p.batch && y.approval && !y.approval.ok && !y.approval.no).length : 1
+  const short = (k: string) => PEOPLE[k as PersonKey]?.short || k
+  /* when it's coming, in a few words */
+  const eta = cancelled || p.step >= 3 || !p.eta ? '' : /^was /i.test(p.eta) ? p.eta.replace(/^was /i, 'Was due ') : p.step === 1 || /^(was|asked)/i.test(p.eta) ? p.eta : `Coming ${/^(mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(p.eta) ? p.eta : p.eta.charAt(0).toLowerCase() + p.eta.slice(1)}`
+  const send = async () => {
+    if (!mail) return
+    if (mail.kind === 'cancel') {
+      /* one tap: it's cancelled, the email goes on the order's own thread, and the window closes */
+      cancelPO(p.id, { quiet: live })
+      if (live) void emailCancel(p.id, { subject: mail.subject, message: mail.message })
+      s.closeLevel(level)
+      return
+    }
+    setBusy(true)
+    const ok = await emailFollow(p.id, mail.message.trim())
+    setBusy(false)
+    if (ok) s.closeLevel(level)
   }
-  const followable = !cancelled && (p.step === 1 || (p.step === 2 && p.late)) && mailLive() && allowedFor(s.role, 'po')
-  const footer = cancelled ? <span className="text-[0.84375rem] text-muted">Cancelled. Kept for the record.</span> : waiting ? (
-    /* (Dec 24, Jacob: "Require approval before sending an order") whoever approves: Approve and send, or not (why) */
-    approver ? (no != null ? (
-      <>
-        <Button variant="ghost" icon={<ArrowLeft />} onClick={() => setNo(null)}>Back</Button>
-        <input autoFocus value={no} onChange={(e) => setNo(e.target.value)} placeholder="Why not, in a few words" aria-label="Why it’s not approved" className="h-10 min-w-0 flex-1 rounded-[0.625rem] border border-line bg-pure px-3 text-[0.9375rem] outline-none focus:border-brand-300" data-po-no-why />
-        <Button variant="danger" onClick={() => { declinePO(p.id, no); setNo(null) }} data-po-no-send>Send it back</Button>
-      </>
-    ) : (
-      <>
-        <Button variant="ghost" icon={<XCircle />} onClick={() => setNo('')} data-po-no>Not approved</Button>
-        <div className="ml-auto" aria-hidden />
-        <Button variant="primary" icon={<Send />} onClick={() => approvePO(p.id)} data-po-approve>{p.batch && s.pos.filter((x) => x.batch === p.batch && x.approval && !x.approval.ok && !x.approval.no).length > 1 ? `Approve all ${s.pos.filter((x) => x.batch === p.batch && x.approval && !x.approval.ok && !x.approval.no).length} and send` : `Approve and send to ${p.supplier}`}</Button>
-      </>
-    )) : <span className="text-[0.84375rem] text-muted" data-po-waiting>Waiting for {p.approval!.to.map((x) => PEOPLE[x as PersonKey]?.short || x).join(' or ')} to approve it.</span>
-  ) : cxl ? (
-    <>
-      <Button variant="ghost" icon={<ArrowLeft />} onClick={() => setCxl(null)}>Back</Button>
-      <div className="ml-auto" aria-hidden />
-      <Button variant="danger" icon={<XCircle />} onClick={cancelIt} data-po-cancel-go>{mailLive() ? `Cancel it and email ${p.supplier}` : 'Cancel it'}</Button>
-    </>
-  ) : edit ? (
-    <>
-      <Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
-      <span className="ml-auto text-[0.84375rem] text-muted">{fmtMoney(p.amount)} → <b className="font-semibold text-ink">{fmtMoney(editTotal)}</b></span>
-      <Button variant="primary" icon={<Send />} disabled={!edit.length} onClick={() => { changePO(p.id, edit); setEdit(null) }}>Send the change to {p.supplier}</Button>
-    </>
-  ) : (
-    <>
-      {canChange && <Button variant="ghost" icon={<FilePen />} onClick={() => setEdit(p.lines.map((l) => ({ ...l, n: l.n ?? (Number(String(l.qty).match(/\d+/)?.[0]) || 1) })))}>Change it</Button>}
-      {/* no answer yet: follow up by email, on the order's own email — the window closes once it went */}
-      {followable && <POFollowUp po={p} onSent={() => s.closeLevel(level)} />}
-      {p.step === 1 && (
-        <>
-          <span className="text-[0.84375rem] text-muted">They confirmed · arriving</span>
-          <DatePresets value={eta} onPick={setEta} presets={['Tomorrow', 'Thu', 'Fri']} />
-          <Button className="ml-auto" variant="primary" icon={<Check />} onClick={() => confirmPO(p.id, eta)}>Mark confirmed</Button>
-        </>
-      )}
-      {p.step === 2 && (
-        <>
-          {p.late && !followable && (
-            <Pop open={fu} onOpenChange={setFu} side="top" width={340} trigger={<Button>Log a follow-up</Button>}>
-              <div className="text-[0.875rem] font-medium text-ink">What did {p.supplier} say?</div>
-              <TextInput className="mt-2" value={said} onChange={(e) => setSaid(e.target.value)} placeholder="e.g. Ships Thursday" />
-              <div className="mt-2.5"><DatePresets value={back} onPick={setBack} presets={['Tomorrow', 'Thu', 'Fri']} /></div>
-              <div className="mt-3 flex justify-end"><Button size="sm" variant="primary" disabled={!said.trim()} onClick={() => { followUpPO(p.id, said.trim(), back); setSaid(''); setFu(false) }}>Save · back {back}</Button></div>
-            </Pop>
-          )}
-          {/* it came: all of it — or part, how much of each, and the rest stays open on this PO */}
-          <Button className="ml-auto" icon={<PackageCheck />} onClick={() => s.open({ t: 'popart', id: p.id })} data-part-came>Part came</Button>
-          <Button variant="primary" icon={<Truck />} onClick={() => receivePO(p.id)}>{part ? 'The rest came' : 'Received, all here'}</Button>
-        </>
-      )}
-      {p.step === 3 && (bills ? <Button className="ml-auto" variant="primary" onClick={() => poNext(p.id)}>Supplier bill received</Button> : <span className="ml-auto text-[0.84375rem] font-medium text-ok-700">All here. Nothing to pay, it’s the client’s tile.</span>)}
-      {p.step === 4 && <Button className="ml-auto" variant="primary" onClick={() => poNext(p.id)}>Mark paid</Button>}
-      {p.step >= 5 && <span className="text-[0.84375rem] text-ok-700">Paid.</span>}
-    </>
+  /* a phone: side by side, what's next is the wide one */
+  const FULL = 'max-sm:flex-1'
+  const back = (f: () => void) => <Button onClick={f}>Back</Button>
+  const more = (
+    <Menu align="end" width={250} trigger={<Button data-po-more>More</Button>}>
+      {canChange && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => setEdit(p.lines.map((l) => ({ ...l, n: l.n ?? (Number(String(l.qty).match(/\d+/)?.[0]) || 1) })))} data-po-change>Change it</MenuItem>}
+      {open && mine && live && !p.outside && <MenuItem icon={<Mail className="h-4 w-4" />} onSelect={() => setMail({ kind: 'follow', subject: '', message: followWords(useStore.getState(), p) })} data-po-follow={p.id}>Follow up by email</MenuItem>}
+      {open && mine && <MenuItem icon={<PhoneCall className="h-4 w-4" />} onSelect={() => setSaid({ text: '', back: 'Tomorrow' })} data-po-said>They told me something</MenuItem>}
+      {p.step >= 1 && !cancelled && !waiting && !p.outside && (mailLive()
+        ? <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => void emailPO(p.id)} data-po-mail-again>{p.mailed ? 'Email it again' : 'Email it'}</MenuItem>
+        : <MenuItem icon={<Mail className="h-4 w-4" />} onSelect={() => s.open({ t: 'email', what: { kind: 'po', poId: p.id } })}>The email they got</MenuItem>)}
+      {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { s.closeAll(); s.go({ page: 'job', id: p.jobId }) }}>Open the project</MenuItem>}
+      <MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => setPast(!past)} data-po-past>{past ? 'Hide the history' : 'History'}</MenuItem>
+      {!cancelled && p.step < 3 && mine && <><MenuSep /><MenuItem danger icon={<XCircle className="h-4 w-4" />} onSelect={() => setMail({ kind: 'cancel', ...cancelWords(s, p) })} data-po-cancel>Cancel the order</MenuItem></>}
+    </Menu>
   )
+  /* what's next, one button */
+  const main = cancelled ? null
+    : p.step === 1 ? (
+      <Pop side="top" align="end" width={340} trigger={<Button variant="primary" iconRight={<ChevronDown className="h-4 w-4" />} className={FULL} data-po-confirm>They confirmed</Button>}>
+        <div className="mb-2.5 text-[0.9375rem] font-medium text-ink">When is it coming?</div>
+        <DatePresets onPick={(v) => confirmPO(p.id, v)} presets={['Tomorrow', 'Thu', 'Fri']} />
+      </Pop>
+    ) : p.step === 2 ? (
+      <Menu align="end" width={220} trigger={<Button variant="primary" iconRight={<ChevronDown className="h-4 w-4" />} className={FULL} data-po-came>It came</Button>}>
+        <MenuItem icon={<PackageCheck className="h-4 w-4" />} onSelect={() => receivePO(p.id)} data-po-all>{part ? 'All the rest' : 'All of it'}</MenuItem>
+        <MenuItem icon={<Package className="h-4 w-4" />} onSelect={() => s.open({ t: 'popart', id: p.id })} data-part-came>Part of it</MenuItem>
+      </Menu>
+    ) : p.step === 3 && bills ? <Button variant="primary" onClick={() => poNext(p.id)} className={FULL} data-po-billed>Their bill came</Button>
+      : p.step === 4 ? <Button variant="primary" onClick={() => poNext(p.id)} className={FULL} data-po-paid>We paid it</Button> : null
+  const footer = (
+    <div className="flex w-full items-center gap-2 max-sm:flex-wrap">
+      <span className="mr-auto min-w-0 text-[0.875rem] text-muted empty:hidden max-sm:w-full" data-po-say>
+        {edit ? `${fmtMoney(p.amount)} before` : waiting && !approver ? <span data-po-waiting>Waiting for {p.approval!.to.map(short).join(' or ')} to approve it</span> : cancelled ? 'Kept for the record' : p.step === 3 && !bills ? 'All here. The client pays for it' : ''}
+      </span>
+      {edit ? <>
+        <Button onClick={() => setEdit(null)}>Cancel</Button>
+        <Button variant="primary" icon={<Send />} disabled={!edit.length} onClick={() => { changePO(p.id, edit); setEdit(null) }} className={FULL} data-po-send-change>Send the change · {fmtMoney(editTotal)}</Button>
+      </> : mail ? <>
+        {back(() => setMail(null))}
+        <Button variant={mail.kind === 'cancel' ? 'danger' : 'primary'} disabled={busy || (mail.kind === 'follow' && !mail.message.trim())} onClick={() => void send()} className={FULL} data-po-cancel-go={mail.kind === 'cancel' ? '' : undefined} data-po-follow-send={mail.kind === 'follow' ? '' : undefined}>{busy ? 'Sending' : mail.kind === 'follow' ? 'Send it' : live ? 'Cancel the order and email them' : 'Cancel the order'}</Button>
+      </> : said ? <>
+        {back(() => setSaid(null))}
+        <Button variant="primary" disabled={!said.text.trim()} onClick={() => { followUpPO(p.id, said.text.trim(), said.back); setSaid(null) }} className={FULL} data-po-said-save>Save</Button>
+      </> : no != null ? <>
+        {back(() => setNo(null))}
+        <Button variant="danger" onClick={() => { declinePO(p.id, no); setNo(null) }} className={FULL} data-po-no-send>Send it back</Button>
+      </> : waiting ? (approver ? <>
+        <Button onClick={() => setNo('')} className={FULL} data-po-no>Not approved</Button>
+        <Button variant="primary" icon={<Send />} onClick={() => approvePO(p.id)} className={FULL} data-po-approve>{toOk > 1 ? `Approve all ${toOk} and send` : 'Approve and send'}</Button>
+      </> : more) : <>{more}{main}</>}
+    </div>
+  )
+  const BOXED = 'mb-4 rounded-[0.875rem] border border-line bg-white p-4'
+  const facts: [string, React.ReactNode, Record<string, string>?][] = [
+    ...(job?.address ? [['Deliver to', job.address] as [string, React.ReactNode]] : []),
+    ...(p.storeRef ? [['Their order', p.storeRef] as [string, React.ReactNode]] : []),
+    ...(p.why ? [['Why', p.why, { 'data-po-why': '' }] as [string, React.ReactNode, Record<string, string>]] : []),
+    ...(mates.length ? [['Ordered with', mates.map((y) => `${y.id} (${s.jobs[y.jobId]?.name || 'Company'})`).join(', '), { 'data-po-batch': '' }] as [string, React.ReactNode, Record<string, string>]] : []),
+    ...(p.approval ? [['Approval', p.approval.ok ? `Approved by ${short(p.approval.ok.by)}` : p.approval.no ? `Not approved. ${p.approval.no}` : `Asked by ${short(p.approval.by)}`, { 'data-po-approval': p.approval.ok ? 'ok' : p.approval.no ? 'no' : 'waiting' }] as [string, React.ReactNode, Record<string, string>]] : []),
+    ...(p.outside ? [['Email', 'Not sent. Ordered outside Tile OS', { 'data-po-outside': '' }] as [string, React.ReactNode, Record<string, string>]] : []),
+    ...(p.mailed ? [['Emailed', `${new Date(p.mailed.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${p.mailed.to}`, { 'data-mailed': 'yes' }] as [string, React.ReactNode, Record<string, string>]] : []),
+    ...(p.memo ? [['Note', p.memo] as [string, React.ReactNode]] : []),
+  ]
+  const notSent = mailLive() && !p.mailed && !p.outside && open
   return (
-    <Modal level={level} size="lg" onClose={s.close} inlineClose header={header} footer={footer} title={p.id} bodyClass="px-6 pb-5 pt-2 max-sm:px-4">
-      {/* cancelling: the words to the store, right here (type over them) — it goes on the order's own email, the lines
-          under it as on the order. Nothing goes before the button */}
-      {cxl && (
-        <div className="mb-6 rounded-xl border border-bad-100 bg-bad-50/40 p-4" data-po-cancel-review>
-          <div className="text-[0.9375rem] font-semibold text-ink">Cancel {p.id}?</div>
-          {mailLive() ? (
-            <>
-              <div className="mb-3 mt-0.5 text-[0.8125rem] leading-snug text-muted" data-po-cancel-to>{supplierEmails(s, p.supplier).length ? <>To {supplierEmails(s, p.supplier).join(', ')} · on the same email as the order</> : `${p.supplier} has no email in Tile OS. Call them. Here it’s marked Cancelled and kept for the record.`}</div>
-              {supplierEmails(s, p.supplier).length > 0 && <TextArea rows={8} value={cxl.message} onChange={(e) => setCxl({ ...cxl, message: e.target.value })} aria-label="The email" data-po-cancel-message />}
-            </>
-          ) : <div className="mt-0.5 text-[0.875rem] text-ink-2">Email isn’t set up in the app yet. Call {p.supplier} to cancel it. Here it’s marked Cancelled and kept for the record.</div>}
+    <Modal level={level} size="lg" onClose={s.close} title={`${job?.name || 'Company'} · ${p.supplier}`} inlineClose footer={footer}>
+      <div data-po-win={p.id}>
+        <div className="-mt-1 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.9375rem] text-ink-2">
+          <span data-po-status><EstTag cat={x.cat} word={x.label} /></span>
+          <span>{[p.id, tile ? (bills ? 'Tile we buy' : 'The client’s tile') : p.date || p.log[0]?.date, eta].filter(Boolean).join(' · ')}</span>
         </div>
-      )}
-      {/* where it is: sent → confirmed → delivered (→ bill in → paid) */}
-      {cancelled ? <div className="mb-5 rounded-lg bg-wash-2 px-4 py-3 text-[0.875rem] text-ink-2">{p.note}</div> : <Path className="mb-6" steps={steps} />}
-      {edit ? <POLinesEdit lines={edit} onChange={setEdit} /> : <POLines lines={p.lines} total={p.amount} priced={bills} />}
-      <div className="mt-3 flex items-center gap-2 text-[0.84375rem] text-muted"><Truck className="h-4 w-4" />Deliver to {job?.address}</div>
-      {p.memo && <div className="mt-2 rounded-lg bg-wash px-3 py-2 text-[0.84375rem] text-ink-2">{p.memo}</div>}
-      <div className="mt-6 text-[0.8125rem] font-medium text-muted">Activity</div>
-      <div className="-mx-2 mt-1">{[...p.log].reverse().map((l, i) => <ActivityRow key={i} compact jobId={p.jobId} e={{ date: l.date, who: l.who, kind: 'material', title: l.text, ref: { t: 'po', id: p.id } }} />)}</div>
+        {notSent && !mail && (
+          <div className={WARN_ROW} data-mailed="no">
+            <span className="min-w-0 flex-1">{to.length ? `${p.supplier} didn’t get an email for this yet.` : `${p.supplier} has no email in Tile OS. Add it on their page.`}</span>
+            {to.length > 0 && <Button disabled={busy} onClick={() => { setBusy(true); void Promise.resolve(emailPO(p.id)).finally(() => setBusy(false)) }}>{busy ? 'Sending' : 'Email it'}</Button>}
+          </div>
+        )}
+        {mail && (
+          <div className={BOXED} data-po-cancel-review={mail.kind === 'cancel' ? '' : undefined} data-po-follow-box={mail.kind === 'follow' ? '' : undefined}>
+            <div className="text-[0.9375rem] font-semibold text-ink">{mail.kind === 'cancel' ? `Cancel ${p.id}?` : `Ask ${p.supplier}`}</div>
+            {live ? <>
+              <div className="mb-3 mt-0.5 break-words text-[0.875rem] text-muted" data-po-cancel-to={mail.kind === 'cancel' ? '' : undefined} data-po-follow-to={mail.kind === 'follow' ? '' : undefined}>To {to.join(', ')}</div>
+              <TextArea rows={7} value={mail.message} onChange={(e) => setMail({ ...mail, message: e.target.value })} aria-label="The email" data-po-cancel-message={mail.kind === 'cancel' ? '' : undefined} data-po-follow-message={mail.kind === 'follow' ? '' : undefined} />
+            </> : <div className="mt-0.5 text-[0.9375rem] text-ink-2" data-po-cancel-to="">Call {p.supplier} to cancel it. {mailLive() ? 'They have no email in Tile OS.' : 'Email isn’t set up yet.'}</div>}
+          </div>
+        )}
+        {said && (
+          <div className={BOXED} data-po-said-box>
+            <div className="mb-2 text-[0.9375rem] font-semibold text-ink">What did {p.supplier} say?</div>
+            <TextInput autoFocus value={said.text} onChange={(e) => setSaid({ ...said, text: e.target.value })} placeholder="It ships Thursday" />
+            <div className="mb-2 mt-4 text-[0.875rem] font-medium text-ink-2">Remind me</div>
+            <DatePresets value={said.back} onPick={(v) => setSaid({ ...said, back: v })} presets={['Tomorrow', 'Thu', 'Fri']} />
+          </div>
+        )}
+        {no != null && (
+          <div className={BOXED}>
+            <div className="mb-2 text-[0.9375rem] font-semibold text-ink">Why not?</div>
+            <TextInput autoFocus value={no} onChange={(e) => setNo(e.target.value)} placeholder="A few words" aria-label="Why it’s not approved" data-po-no-why />
+          </div>
+        )}
+        <MatTable lines={edit || p.lines} total={edit ? editTotal : p.amount} priced={bills} onChange={edit ? setEdit : undefined} />
+        {facts.length > 0 && !edit && (
+          <dl className="m-0 mt-4 grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-2 px-5 text-[0.9375rem] max-sm:px-1">
+            {facts.map(([k, v, at]) => <React.Fragment key={k}><dt className="text-muted">{k}</dt><dd className="m-0 min-w-0 break-words text-ink" {...at}>{v}</dd></React.Fragment>)}
+          </dl>
+        )}
+        {past && (
+          <div className="mt-6">
+            <div className="text-[0.8125rem] font-medium text-muted">History</div>
+            <div className="-mx-2 mt-1">{[...p.log].reverse().map((l, i) => <ActivityRow key={i} compact jobId={p.jobId} e={{ date: l.date, who: l.who, kind: 'material', title: l.text, ref: { t: 'po', id: p.id } }} />)}</div>
+          </div>
+        )}
+      </div>
     </Modal>
   )
 }
+/** one line on top of a PO: something to put right, and the button that does it */
+const WARN_ROW = 'mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.875rem] bg-warn-50 px-4 py-3 text-[0.9375rem] text-ink'
+/** a box in a PO's table: quiet until it's touched, amber when what goes in it is missing */
+const CELL = 'h-9 w-full rounded-lg border border-transparent bg-wash px-2 text-right text-[0.9375rem] tnum text-ink outline-none transition-colors hover:bg-wash-2 focus:border-brand-600 focus:bg-white'
+const CELL_X = 'inline-flex h-9 w-9 items-center justify-center rounded-lg text-faint transition-colors hover:bg-wash hover:text-ink'
+const HEAD_CELLS = 'h-10 bg-wash text-[0.8125rem] font-semibold text-ink-2'
+const TOTAL_ROW = 'flex justify-between border-t border-line bg-wash px-5 py-3 text-[1rem] font-semibold text-ink max-sm:px-4'
 
-/** the lines, while you change them: how many, the price, take one off, add an item */
-function POLinesEdit({ lines, onChange }: { lines: POLine[]; onChange: (ls: POLine[]) => void }) {
-  const s = useStore()
-  const set = (i: number, patch: Partial<POLine>) => onChange(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)))
-  const num = (v: string) => Math.max(0, Number(v.replace(/[^0-9.]/g, '')) || 0)
-  return (
-    <div>
-      <div className="mb-2 text-[0.8125rem] text-muted">Change how many, the price, take a line off or add one. The change goes to the supplier.</div>
-      <div className="grid grid-cols-[minmax(0,1fr)_6rem_6.5rem_6.5rem_2rem] gap-2 border-b border-line pb-2 text-[0.78125rem] font-medium text-muted max-sm:grid-cols-[minmax(0,1fr)_5rem_2rem]">
-        <span>Item</span><span className="text-right">How many</span><span className="text-right max-sm:hidden">Price</span><span className="text-right max-sm:hidden">Amount</span><span />
-      </div>
-      {lines.map((l, i) => {
-        const it = s.items.find((x) => x.id === l.itemId)
-        return (
-          <div key={i} className="grid grid-cols-[minmax(0,1fr)_6rem_6.5rem_6.5rem_2rem] items-center gap-2 border-b border-line-2 py-2 text-[0.875rem] max-sm:grid-cols-[minmax(0,1fr)_5rem_2rem]">
-            <span className="flex min-w-0 items-center gap-2.5">{it && <ItemThumb item={it} size={30} />}<span className="truncate text-ink">{l.item}</span></span>
-            <input aria-label={`How many ${l.item}`} inputMode="decimal" value={l.n ?? ''} onChange={(e) => set(i, { n: num(e.target.value) })} className="h-9 w-full rounded-[0.5rem] border border-line bg-white px-2 text-right text-[0.875rem] tnum focus:border-brand-300 focus:outline-none focus:ring-[0.1875rem] focus:ring-brand-50" />
-            <input aria-label={`Price of ${l.item}`} inputMode="decimal" value={l.price ?? ''} onChange={(e) => set(i, { price: num(e.target.value) })} className="h-9 w-full rounded-[0.5rem] border border-line bg-white px-2 text-right text-[0.875rem] tnum focus:border-brand-300 focus:outline-none focus:ring-[0.1875rem] focus:ring-brand-50 max-sm:hidden" />
-            <span className="text-right tnum text-ink max-sm:hidden">{fmtMoney((l.price || 0) * (l.n || 0))}</span>
-            <button aria-label={`Take ${l.item} off`} onClick={() => onChange(lines.filter((_, k) => k !== i))} className="inline-flex h-8 w-8 items-center justify-center rounded-md text-faint hover:bg-bad-50 hover:text-bad-600"><Trash2 className="h-4 w-4" /></button>
-          </div>
-        )
-      })}
-      <div className="mt-2"><ItemPicker types={['material']} label="Add an item" onPick={(it) => onChange([...lines, { item: it.name, itemId: it.id, n: 1, price: it.cost, qty: `1 ${it.unit}` }])} /></div>
-    </div>
-  )
-}
-
-function POLines({ lines, total, priced = true }: { lines: POLine[]; total: number; /** the client's tile: no prices */ priced?: boolean }) {
+/** a materials PO's lines, the same table as an installer's. Being changed: how many and the price can be typed in */
+function MatTable({ lines, total, priced = true, onChange }: { lines: POLine[]; total: number; /** the client's tile: no prices */ priced?: boolean; onChange?: (ls: POLine[]) => void }) {
   const s = useStore()
   const came = lines.some((l) => l.got != null && l.got > 0)
-  const COLS = priced ? 'grid-cols-[minmax(0,1fr)_6.875rem_6.25rem_6.875rem]' : 'grid-cols-[minmax(0,1fr)_6.875rem_8rem]'
+  const cents = (n: number) => fmtMoney(n, { cents: n % 1 !== 0 })
+  const num = (v: string) => Math.max(0, Number(v.replace(/[^0-9.]/g, '')) || 0)
+  const set = (i: number, patch: Partial<POLine>) => onChange?.(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)))
+  const G = cn('grid items-center gap-x-3 pl-5 max-sm:pl-4', onChange ? 'grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_6.5rem_2.25rem] pr-2 max-sm:grid-cols-[1fr_1fr_1fr_2.25rem] max-sm:gap-y-2' : priced ? 'grid-cols-[minmax(0,1fr)_7rem_5.5rem_6.5rem] pr-5 max-sm:grid-cols-[minmax(0,1fr)_6rem] max-sm:pr-4' : 'grid-cols-[minmax(0,1fr)_7rem_7rem] pr-5 max-sm:grid-cols-[minmax(0,1fr)_6rem] max-sm:pr-4')
   return (
-    <div>
-      <div className={cn('grid border-b border-line pb-2 text-[0.78125rem] font-medium text-muted max-sm:grid-cols-[minmax(0,1fr)_6rem]', COLS)}>
-        <span>Item</span><span className="text-right">Qty</span>{priced ? <><span className="text-right max-sm:hidden">Price</span><span className="text-right max-sm:hidden">Amount</span></> : <span className="text-right max-sm:hidden">Came</span>}
-      </div>
+    <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-po-table>
+      <div className={cn(G, HEAD_CELLS, onChange ? 'max-sm:[&>span:first-child]:hidden' : 'max-sm:hidden')}><span>Item</span><span className="text-right">Qty</span>{priced ? <><span className="text-right">Price</span><span className="text-right">Amount</span></> : <span className="text-right">Came</span>}{onChange && <span />}</div>
       {lines.map((l, i) => {
         const it = s.items.find((x) => x.id === l.itemId)
         const got = l.got || 0
         const all = l.n != null && got >= l.n
+        if (onChange) return (
+          <div key={`${i}|${lines.length}`} className={cn(G, 'min-h-12 border-t border-line-2 py-1.5')} data-po-line={l.itemId || i}>
+            <span className="min-w-0 break-words text-[0.9375rem] text-ink max-sm:col-span-full">{l.item}</span>
+            <input aria-label={`How many ${l.item}`} inputMode="decimal" value={l.n ?? ''} onChange={(e) => set(i, { n: num(e.target.value) })} className={CELL} />
+            <input aria-label={`Price of ${l.item}`} inputMode="decimal" defaultValue={l.price || ''} placeholder="Price" onChange={(e) => set(i, { price: num(e.target.value) })} className={cn(CELL, !l.price && 'bg-warn-50')} />
+            <span className="pr-2 text-right text-[0.9375rem] font-medium tnum text-ink">{fmtMoney((l.price || 0) * (l.n || 0))}</span>
+            <button type="button" aria-label={`Take ${l.item} off`} onClick={() => onChange(lines.filter((_, k) => k !== i))} className={CELL_X}><X className="h-4 w-4" /></button>
+          </div>
+        )
         return (
-          <div key={i} className={cn('grid items-center border-b border-line-2 py-2.5 text-[0.875rem] max-sm:grid-cols-[minmax(0,1fr)_6rem]', COLS)} data-po-line={l.tag || i}>
-            <span className="min-w-0">
-              <span className="block truncate text-ink">{l.item}</span>
-              {/* which QuickBooks item it books to — only accounting needs to see that */}
-              {it && s.role === 'accounting' && <span className="block truncate text-[0.75rem] text-muted">QuickBooks · {it.qb}</span>}
-              {priced && came && <span className={cn('block truncate text-[0.75rem]', all ? 'text-ok-700' : 'text-warn-700')}>{all ? 'All came' : got ? `${got} came · ${(l.n ?? 0) - got} to come` : 'Not yet'}</span>}
+          <div key={i} className={cn(G, 'min-h-12 border-t border-line-2 py-2 text-[0.9375rem]')} data-po-line={l.tag || i}>
+            <span className="min-w-0 break-words text-ink">
+              {l.item}
+              <span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{priced && l.price ? ` × ${cents(l.price)}` : ''}</span>
+              {/* which QuickBooks item it books to: only accounting needs to see that */}
+              {it?.qb && s.role === 'accounting' && <span className="block break-words text-[0.8125rem] text-muted">QuickBooks: {it.qb}</span>}
+              {priced && came && <span className={cn('block text-[0.8125rem]', all ? 'text-ok-700' : 'text-warn-700')}>{all ? 'All came' : got ? `${got} came, ${(l.n ?? 0) - got} to come` : 'Not here yet'}</span>}
             </span>
-            <span className="text-right tnum text-ink-2">{l.qty}</span>
-            {priced ? (
-              <>
-                <span className="text-right tnum text-ink-2 max-sm:hidden">{l.price ? fmtMoney(l.price, { cents: l.price % 1 !== 0 }) : ''}</span>
-                <span className="text-right tnum text-ink max-sm:hidden">{l.price && l.n ? fmtMoney(l.price * l.n) : ''}</span>
-              </>
-            ) : <span className={cn('text-right tnum max-sm:hidden', all ? 'font-medium text-ok-700' : got ? 'font-medium text-warn-700' : 'text-muted')}>{all ? 'All here' : got ? `${got} of ${l.n}` : 'Not yet'}</span>}
+            <span className="text-right tnum text-ink-2 max-sm:hidden">{l.qty}</span>
+            {priced ? <>
+              <span className="text-right tnum text-ink-2 max-sm:hidden">{l.price ? cents(l.price) : ''}</span>
+              <span className="text-right font-medium tnum text-ink">{l.price && l.n ? fmtMoney(l.price * l.n) : ''}</span>
+            </> : <span className={cn('text-right tnum', all ? 'font-medium text-ok-700' : got ? 'font-medium text-warn-700' : 'text-muted')}>{all ? 'All here' : got ? `${got} of ${l.n}` : 'Not yet'}</span>}
           </div>
         )
       })}
-      {priced && <div className="flex justify-end gap-6 pt-3 text-[0.9375rem] font-semibold text-ink"><span>Total</span><span className="tnum">{fmtMoney(total)}</span></div>}
+      {onChange && <div className="border-t border-line-2 px-3 py-1.5"><ItemPicker types={['material']} label="Add an item" onPick={(it) => onChange([...lines, { item: it.name, itemId: it.id, n: 1, price: it.cost, qty: `1 ${it.unit}` }])} /></div>}
+      {priced ? <div className={TOTAL_ROW}><span>Total</span><span className="tnum" data-po-total>{fmtMoney(total)}</span></div> : null}
     </div>
   )
 }
@@ -455,111 +455,147 @@ function POLines({ lines, total, priced = true }: { lines: POLine[]; total: numb
 /* (Dec 25, 15:51, Jacob: "I can see right away the prices, and I can select, okay, I want this guy, and boom, it goes
  * out, right? But not always I want to go with the cheapest") one screen: every installer with his price and when he's
  * free, the PO of the one picked beside them, Send. Nothing is picked for you */
-export function BookInstallerModal({ jobId, crew: first, level }: { jobId: string; crew?: PersonKey; level: number }) {
+const sameName = (a?: string, b?: string) => !!a && !!b && a.toLowerCase().replace(/[^a-z0-9]+/g, '') === b.toLowerCase().replace(/[^a-z0-9]+/g, '')
+export function BookInstallerModal({ jobId, crew: first, instead, level }: { jobId: string; crew?: PersonKey; /** the draft this one takes the place of */ instead?: string; level: number }) {
   const s = useStore()
   const job = s.jobs[jobId]
   useQbEstimates()
   const [crew, setCrew] = React.useState<PersonKey | undefined>(first)
-  /* what was changed on his PO before it goes: amounts typed, lines taken off this time */
-  const [typed, setTyped] = React.useState<Record<string, number>>({})
-  const [out, setOut] = React.useState<string[]>([])
+  /* what was changed on his PO before it goes, and the lines taken off this one */
+  const [mine, setMine] = React.useState<Record<string, IPOLine[]>>({})
+  const [gone, setGone] = React.useState<IPOLine[]>([])
   const [num, setNum] = React.useState('')
   if (!job) return null
   const free = crewFree(s)
-  const quotes = crewQuotes(s, jobId, free.map((f) => f.crew))
-  const best = bestQuote(quotes)
   const { sold } = soldOf(s, jobId)
-  const line = s.rules.laborPct || LABOR_LINE
+  const limit = s.rules.laborPct || LABOR_LINE
   const keyOf = (l: IPOLine) => l.itemId || `d:${l.item.toLowerCase().slice(0, 60)}`
   const est = poFromEstimates(s, jobId, (id) => crewRate(s, crew, id))
-  const lines = draftIPOLines(s, jobId, crew).filter((l) => !out.includes(keyOf(l))).map((l) => { const t = typed[`${crew}|${keyOf(l)}`]; return t == null ? l : { ...l, amount: t, rate: l.n ? Math.round((t / l.n) * 100) / 100 : undefined } })
+  /* a PO is out on this job already: this one is for what isn't on it yet */
+  const live = livePOs(s, jobId).filter((p) => p.id !== instead)
+  const his = live.find((p) => p.crew === crew)
+  /* every installer's price: for the job, or for what's left of it */
+  const quotes = live.length
+    ? free.map((f) => ({ crew: f.crew, total: leftLines(s, jobId, f.crew).reduce((n, l) => n + l.amount, 0), pct: undefined, over: false })).sort((a, b) => (a.total || Infinity) - (b.total || Infinity))
+    : crewQuotes(s, jobId, free.map((f) => f.crew))
+  const best = live.length ? (quotes[0]?.total ? quotes[0] : undefined) : bestQuote(quotes as ReturnType<typeof crewQuotes>)
+  const fresh = crew ? leftLines(s, jobId, crew) : []
+  const lines = crew ? mine[crew] || fresh.filter((l) => !gone.some((g) => keyOf(g) === keyOf(l))) : []
   const total = lines.reduce((n, l) => n + l.amount, 0)
   const empty = lines.filter((l) => !l.amount).length
-  const pct = sold ? Math.round((total / sold) * 100) : undefined
+  const all = total + live.reduce((n, p) => n + ipoTotal(p), 0)
+  const pct = sold ? Math.round((all / sold) * 100) : undefined
   /* (16:29, "how does the system know their number?") his number is on his page; not there yet: asked here once, and kept */
   const saved = crew ? phoneOf(s, crew) : ''
   const mailed = crew ? installerEmails(s, crew).length > 0 : false
   const asking = !!crew && !saved
   /* the job's estimate is still pending in QuickBooks: no yes yet, and nothing to make the PO from */
   const waits = !est && qbEstimatesCached() ? pendingFor(job, qbEstimatesCached()!) : []
+  /* its estimate goes by another name in QuickBooks: picked here once, it's this job's from then on */
+  const year = est || waits.length ? [] : (qbEstimatesCached() || []).filter((e) => e.date >= addDays(TODAY, -365) && estStanding(e) !== 'rejected')
+    .map((e) => ({ e, own: e.customer.split(':').some((p) => sameName(p, job.client)) })).sort((a, b) => Number(b.own) - Number(a.own) || b.e.date.localeCompare(a.e.date))
+    .map(({ e }) => ({ key: e.id, label: [e.doc ? `#${e.doc}` : '', qbName(e).name].filter(Boolean).join(' · '), hint: fmtMoney(e.total) }))
+  const tie = (id: string) => { if (id) s.commit((st) => { const j = st.jobs[jobId]; j.qb = { ...(j.qb || {}), ids: Array.from(new Set([...(j.qb?.ids || []), id])) } }, 'Its estimate is on the job') }
   const keepNum = () => { if (crew && asking && isPhone(num)) s.commit((st) => { const m = st.team.find((x) => x.key === crew); if (m) m.phone = num.trim(); else st.team.push({ key: crew, first: PEOPLE[crew].name, phone: num.trim(), role: 'crew', status: 'active' }) }, undefined, { undo: false }) }
-  const send = (go: boolean) => { keepNum(); if (crew && bookInstaller(jobId, crew, { send: go, lines })) s.close() }
+  const send = (go: boolean) => { keepNum(); if (crew && bookInstaller(jobId, crew, { send: go, lines, instead })) s.close() }
   const never = (key: string, on: boolean, name: string) => s.commit((st) => { st.rules.noPay = { ...(st.rules.noPay || {}), [key]: on } }, on ? `${name}: never on a PO` : `${name}: back on POs`)
+  const change = (ls: IPOLine[]) => {
+    if (!crew) return
+    if (ls.length < lines.length) { const off = lines.filter((l) => !ls.includes(l) && l.item); setGone((g) => [...g.filter((x) => !off.some((o) => keyOf(o) === keyOf(x))), ...off]) }
+    setMine((m) => ({ ...m, [crew]: ls }))
+  }
+  const putBack = (l: IPOLine) => {
+    setGone((g) => g.filter((x) => keyOf(x) !== keyOf(l)))
+    setMine((m) => Object.fromEntries(Object.entries(m).map(([k, ls]) => [k, [...ls, l]])))
+  }
   const freeWord = (iso: string) => (iso === TODAY ? 'Free now' : `Free ${new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`)
+  const QUIET = 'shrink-0 text-[0.875rem] font-medium text-brand-700 hover:underline'
   return (
     <Modal level={level} size="xl" onClose={s.close} title={`Pick the installer · ${job.name}`} inlineClose footer={crew ? (
       <div className="flex w-full items-center gap-2 max-sm:flex-wrap">
-        <span className="mr-auto min-w-0 text-[0.875rem] text-muted max-sm:-order-1 max-sm:w-full" data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet</span> : pct != null ? <span className={pct > line ? 'font-medium text-bad-600' : ''}>{pct}% of the {fmtMoney(sold)} estimate{pct > line ? ` · over ${line}%` : ''}</span> : null}</span>
-        <Button onClick={() => send(false)} disabled={!lines.length} className="max-sm:w-full">Save for later</Button>
-        <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || (asking && (num.trim() ? !isPhone(num) : !mailed))} onClick={() => send(true)} className="max-sm:w-full" data-book-send>Send to {PEOPLE[crew].short} · {fmtMoney(total)}</Button>
+        <span className="mr-auto min-w-0 text-[0.875rem] text-muted empty:hidden max-sm:w-full" data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet</span> : pct != null ? <span className={pct > limit ? 'font-medium text-bad-600' : ''}>{pct}% of the {fmtMoney(sold)} estimate{live.length ? ', with what’s out already' : ''}</span> : null}</span>
+        {!his && <Button onClick={() => send(false)} disabled={!lines.length} data-book-draft>Save as a draft</Button>}
+        <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || (asking && (num.trim() ? !isPhone(num) : !mailed))} onClick={() => send(true)} className="max-sm:flex-1" data-book-send>{his ? `Add to ${PEOPLE[crew].short}’s PO` : `Send to ${PEOPLE[crew].short}`} · {fmtMoney(total)}</Button>
       </div>
     ) : undefined}>
       {waits.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[0.875rem] bg-warn-50 px-4 py-3" data-book-pending>
-          <span className="min-w-0 text-[0.9375rem] text-ink">{waits.length === 1 ? `Estimate${waits[0].doc ? ` #${waits[0].doc}` : ''} is` : 'Its estimates are'} still pending in QuickBooks.</span>
+        <div className={WARN_ROW} data-book-pending>
+          <span className="min-w-0 flex-1">{waits.length === 1 ? `Estimate${waits[0].doc ? ` #${waits[0].doc}` : ''} is` : 'Its estimates are'} still pending in QuickBooks.</span>
           <Button onClick={() => s.swap({ t: 'qbwon', ids: waits.map((x) => x.id), job: job.name, client: job.client })} data-book-got>We got it</Button>
         </div>
       )}
+      {!est && !waits.length && !live.length && year.length > 0 && (
+        <div className={WARN_ROW} data-book-noest>
+          <span className="min-w-0 flex-1">No estimate in QuickBooks has this job’s name.</span>
+          <span className="w-64 max-sm:w-full"><SearchSelect label="Pick its estimate" value="" placeholder="Pick its estimate" onChange={tie} options={year} search width={380} className="w-full" /></span>
+        </div>
+      )}
+      {live.map((p) => (
+        <div key={p.id} className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.875rem] border border-line bg-white px-4 py-3 text-[0.9375rem] text-ink" data-book-live={p.id}>
+          <span className="min-w-0 flex-1">{PEOPLE[p.crew].short} has a PO on this job, {fmtMoney(ipoTotal(p))}.</span>
+          <Button onClick={() => s.swap({ t: 'ipo', id: p.id })}>Open it</Button>
+        </div>
+      ))}
       <div className="grid grid-cols-[20rem_minmax(0,1fr)] items-start gap-6 max-md:grid-cols-1">
         <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-book-list>
           {quotes.map((q) => {
             const f = free.find((x) => x.crew === q.crew)!
             return (
-              <button key={q.crew} type="button" aria-pressed={crew === q.crew} onClick={() => setCrew(crew === q.crew ? undefined : q.crew)} data-book-quote={q.crew} className={cn('flex w-full items-center gap-3 border-t border-line-2 px-4 py-3 text-left transition-colors first:border-t-0', /* a phone: the one picked, then his PO right under him; a tap on him brings the others back */ crew && crew !== q.crew && 'max-md:hidden', crew === q.crew && 'max-md:border-t-0', crew === q.crew ? 'bg-brand-50' : 'hover:bg-wash')}>
+              <button key={q.crew} type="button" aria-pressed={crew === q.crew} onClick={() => setCrew(crew === q.crew ? undefined : q.crew)} data-book-quote={q.crew} className={cn('flex w-full items-center gap-3 border-t border-line-2 px-4 py-3 text-left transition-colors first:border-t-0', /* a phone: the one picked, then his PO right under him; a tap on him brings the others back */ crew && crew !== q.crew && 'max-md:hidden', crew === q.crew ? 'bg-brand-50' : 'hover:bg-wash')}>
                 <Avatar who={q.crew} size={32} />
-                <span className="min-w-0 flex-1"><span className="block break-words text-[0.9375rem] font-medium text-ink">{PEOPLE[q.crew].name}</span><span className="block text-[0.8125rem] text-muted">{freeWord(f.iso)}{q === best && quotes.length > 1 ? ' · lowest' : ''}</span></span>
+                <span className="min-w-0 flex-1"><span className="block break-words text-[0.9375rem] font-medium text-ink">{PEOPLE[q.crew].name}</span><span className="block text-[0.8125rem] text-muted">{freeWord(f.iso)}{q === best && quotes.length > 1 ? ', lowest price' : ''}</span></span>
                 <span className="shrink-0 text-right"><span className="block text-[0.9375rem] font-semibold tnum text-ink">{q.total ? fmtMoney(q.total) : 'No prices'}</span>{q.pct != null && <span className={cn('block text-[0.8125rem] tnum', q.over ? 'font-medium text-bad-600' : 'text-muted')}>{q.pct}%</span>}</span>
               </button>
             )
           })}
         </div>
         {!crew ? <div className="py-10 text-center text-[0.9375rem] text-muted max-md:hidden">Pick an installer to see his PO.</div> : (
-          <div className="min-w-0">
-            <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-book-po>
-              <div className={cn(BOOK_GRID, 'h-10 bg-wash text-[0.8125rem] font-semibold text-ink-2 max-sm:hidden')}><span>Work</span><span className="text-right">Qty</span><span className="text-right">Rate</span><span className="text-right">Pay</span><span /></div>
-              {lines.map((l) => {
-                const k = keyOf(l)
-                return (
-                  <div key={`${crew}|${k}`} className={cn(BOOK_GRID, 'min-h-12 border-t border-line-2 py-1.5 text-[0.9375rem] max-sm:grid-cols-[minmax(0,1fr)_6rem_2.25rem]')} data-book-line={k}>
-                    <span className="min-w-0 break-words text-ink">{l.item}<span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${fmtMoney(l.rate, { cents: l.rate % 1 !== 0 })}` : ''}</span></span>
-                    <span className="text-right tnum text-ink-2 max-sm:hidden">{l.qty}</span>
-                    <span className="text-right tnum text-ink-2 max-sm:hidden">{l.rate ? fmtMoney(l.rate, { cents: l.rate % 1 !== 0 }) : ''}</span>
-                    <input inputMode="decimal" aria-label={`Pay for ${l.item}`} defaultValue={l.amount || ''} placeholder="Price" onBlur={(ev) => { const n = Number(ev.target.value.replace(/[^\d.]/g, '')); if (isFinite(n) && n !== l.amount) setTyped((t) => ({ ...t, [`${crew}|${k}`]: Math.round(n) })) }} className={cn('h-9 w-full rounded-lg border bg-white px-2 text-right tnum text-ink outline-none focus:border-brand-600', l.amount ? 'border-transparent hover:border-line' : 'border-[#e2b96f]')} />
-                    <Menu align="end" width={260} trigger={<button type="button" aria-label={`Take ${l.item} off`} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-faint hover:bg-wash hover:text-ink"><X className="h-4 w-4" /></button>}>
-                      <MenuItem onSelect={() => setOut((o) => [...o, k])}>Take it off this PO</MenuItem>
-                      <MenuItem onSelect={() => never(k, true, l.item)} data-book-never>Never pay installers for this</MenuItem>
-                    </Menu>
+          <div className="min-w-0" data-book-po>
+            <PoTable key={crew} lines={lines} total={total} changes={[]} onChange={change} none={live.length ? 'Everything on the estimate is on a PO already. More work? Add a line.' : 'Nothing to pay for yet. The approved estimate fills this in, or add a line.'} />
+            {(gone.length > 0 || (est && est.off.length > 0)) && (
+              <div className="mt-4" data-book-off>
+                <div className="mb-1 px-5 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-1">Not on this PO</div>
+                {gone.map((l) => (
+                  <div key={keyOf(l)} className="flex items-center gap-4 px-5 py-1.5 text-[0.9375rem] max-sm:px-1">
+                    <span className="min-w-0 flex-1 break-words text-ink-2">{l.item}</span>
+                    <button type="button" className={QUIET} onClick={() => { never(keyOf(l), true, l.item); setGone((g) => g.filter((x) => x !== l)) }} data-book-never>Never pay for this</button>
+                    <button type="button" className={QUIET} onClick={() => putBack(l)} data-book-back>Put it back</button>
                   </div>
-                )
-              })}
-              {!lines.length && <div className="px-5 py-6 text-[0.9375rem] text-muted">Nothing to pay for yet. The approved estimate or the scope of work fills it in.</div>}
-              <div className="flex justify-between border-t border-line bg-wash px-5 py-3 text-[1rem] font-semibold text-ink"><span>Total</span><span className="tnum" data-book-total>{fmtMoney(total)}</span></div>
-            </div>
+                ))}
+                {est?.off.map((o) => (
+                  <div key={o.key} className="flex items-center gap-4 px-5 py-1.5 text-[0.9375rem] max-sm:px-1">
+                    <span className="min-w-0 flex-1 break-words text-ink-2">{o.name}</span>
+                    <button type="button" className={QUIET} onClick={() => { never(o.key, false, o.name); setMine({}) }}>Pay for this</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {est && est.look.length > 0 && <div className="mt-3 px-5 text-[0.9375rem] font-medium text-warn-700 max-sm:px-1" data-book-look>The estimate has a discount: {est.look.join(', ')}. Check the lines.</div>}
             {asking && (
-              <div className="mt-4" data-book-phone>
+              <div className="mt-5" data-book-phone>
                 <div className="mb-1.5 text-[0.875rem] font-medium text-ink-2">{PEOPLE[crew].short}’s WhatsApp number</div>
                 <PhoneInput value={num} onChange={setNum} label={`${PEOPLE[crew].short}’s WhatsApp number`} className="max-w-[18rem]" />
                 <div className="mt-1.5 text-[0.8125rem] text-muted">Saved for next time.</div>
               </div>
             )}
-            {est && (est.off.length > 0 || out.length > 0) && (
-              <div className="mt-3 text-[0.875rem] text-muted" data-book-off>Not on it: {est.off.map((o) => <button key={o.key} type="button" className="mr-2 underline underline-offset-2 hover:text-ink" title="Put it back on POs" onClick={() => never(o.key, false, o.name)}>{o.name}</button>)}{out.length > 0 && <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => setOut([])}>Put back what you took off</button>}</div>
-            )}
-            {est && est.look.length > 0 && <div className="mt-2 text-[0.875rem] font-medium text-warn-700" data-book-look>The estimate has a discount: {est.look.join(', ')}. Check the lines.</div>}
           </div>
         )}
       </div>
     </Modal>
   )
 }
-const BOOK_GRID = 'grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_6rem_2.25rem] items-center gap-x-3 pl-5 pr-2'
 
+/** (Dec 26, 18:23, Jacob: "I don't like the look of this whole PO page. Too many buttons, too much stuff") an installer's PO, the
+ *  same as where it was made: the work, how much, his rate, his pay, the total. Its state in the same tag as everywhere,
+ *  one button for what's next; the rest under ···. Something wrong (it didn't reach him, QuickBooks doesn't have it) is
+ *  one line on top with what to do */
 export function IPOModal({ id, level }: { id: string; level: number }) {
   const s = useStore()
   const qb = useQb()
   const p = s.ipos.find((x) => x.id === id)
   /* changing a PO he already has: the lines are worked on here, then go to him as a new revision */
   const [draft, setDraft] = React.useState<IPOLine[] | null>(null)
+  const [past, setPast] = React.useState(false)
   if (!p) return null
   const job = s.jobs[p.jobId]
   const editing = p.status === 'Draft' || !!draft
@@ -567,80 +603,107 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const setLines = (ls: IPOLine[]) => (draft ? setDraft(ls) : setIPOLines(p.id, ls))
   const ratio = poRatio(s, { jobId: p.jobId, lines, changes: p.changes })
   const total = ratio.total
-  const name = PEOPLE[p.crew].name
-  /* the same top as every window: the installer, where it stands, what we pay him. (Dec 8) Where it stands is said once,
-     in Status — no steps drawn over the lines too. Its ··· has Delete this PO */
-  const header = (
-    <WinHead
-      kind={{ icon: <HardHat />, label: 'Installer PO' }}
-      remove={() => deleteIPO(p.id)}
-      removeLabel="Delete this PO"
-      place={job?.name || 'Company'}
-      onPlace={job ? () => s.open({ t: 'job', id: p.jobId }) : undefined}
-      title={`${p.id}${p.rev ? ` · rev ${p.rev}` : ''} · ${name}`}
-      sub={job?.address && job.address !== job.name ? job.address : undefined}
-      attrs={{ 'data-ipo-win': p.id }}
-      lines={<>
-        {/* (Dec 8) who he is is in its name (IPO-119 · Philip): not said again */}
-        <WinLine k="status" label="Status">{p.status === 'Sent' && p.missed ? <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5" data-ipo-missed><span className="text-[0.9375rem] font-medium text-warn-700">It didn’t reach {PEOPLE[p.crew].short}: {p.missed}</span><Button size="sm" onClick={() => void import('./posend').then((m) => m.deliverIPO(p.id))}>Send again</Button></span> : <span className={cn('min-w-0 text-[0.9375rem]', toneCls(p.status === 'Accepted' ? 'ok' : p.status === 'Rejected' ? 'late' : p.status === 'Sent' ? 'warn' : 'quiet'))} data-ipo-status>{p.status === 'Accepted' ? `Accepted ${p.date || ''}`.trim() : p.status === 'Sent' ? `Sent · waiting for ${PEOPLE[p.crew].short}’s yes` : p.status === 'Rejected' ? `Turned down${p.reason ? ` · ${p.reason.toLowerCase()}` : ''}` : 'Draft, not sent yet'}</span>}</WinLine>
-        <WinLine k="money" label="What we pay"><span className="text-[0.9375rem]"><b className="font-semibold tnum text-ink" data-ipo-total>{fmtMoney(total)}</b>{smp(' · sample amounts') ? <span className="text-muted">{smp(' · sample amounts')}</span> : null}</span></WinLine>
-        {p.status !== 'Draft' && mailLive() && <WinLine k="mail" label="Email"><MailedLine mailed={p.mailed} who={PEOPLE[p.crew].short} onSend={() => import('./posend').then((m) => m.deliverIPO(p.id)).then(() => true)} /></WinLine>}
-        {p.status !== 'Draft' && (qb.connected || p.qb) && <WinLine k="qb" label="QuickBooks"><IPOQb p={p} /></WinLine>}
-      </>}
-    />
-  )
-  const footer = (
-    <>
-      {p.status === 'Draft' && (
-        <>
-          <Menu align="start" width={260} trigger={<Button>Change installer</Button>}>
-            <MenuLabel>Draft it for someone else</MenuLabel>
-            {CREWS.filter((c) => c !== p.crew).map((c) => <MenuItem key={c} icon={<Avatar who={c} size={20} />} onSelect={() => s.swap({ t: 'book', jobId: p.jobId, crew: c })}>{PEOPLE[c].name}</MenuItem>)}
-          </Menu>
-          <Button className="ml-auto" variant="primary" icon={<Send />} onClick={() => sendDraftIPO(p.id)}>Send PO to {PEOPLE[p.crew].short}</Button>
-        </>
-      )}
-      {draft && (
-        <>
-          <Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
-          <span className="ml-auto text-[0.84375rem] text-muted">{fmtMoney(ipoTotal(p))} → <b className="font-semibold text-ink">{fmtMoney(total)}</b></span>
-          <Button variant="primary" icon={<Send />} onClick={() => { setIPOLines(p.id, draft, { revise: true }); setDraft(null) }}>Send revision {(p.rev || 1) + 1} to {PEOPLE[p.crew].short}</Button>
-        </>
-      )}
-      {!draft && p.status === 'Sent' && (
-        /* his answer — the same three buttons as on the step "Did the installer say yes?" */
-        <>
-          <Button variant="ghost" icon={<FilePen />} onClick={() => setDraft(p.lines.map((l) => ({ ...l })))}>Change it</Button>
-          <div className="ml-auto" aria-hidden />
-          {job && <InstallerAnswer ipo={p} job={job} />}
-        </>
-      )}
-      {/* (Dec 8) where it stands is said once, in Status — not again next to its button */}
-      {!draft && p.status === 'Accepted' && <Button className="ml-auto" icon={<FilePen />} onClick={() => setDraft(p.lines.map((l) => ({ ...l })))}>Revise the PO</Button>}
-      {p.status === 'Rejected' && <Button className="ml-auto" variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId })}>Pick another installer</Button>}
-    </>
-  )
+  const who = PEOPLE[p.crew].short
+  const x = ipoStatus(p)
+  const change = () => setDraft(p.lines.map((l) => ({ ...l })))
+  const again = () => void import('./posend').then((m) => m.deliverIPO(p.id))
+  /* a second installer on the job: the share is of all of them together */
+  const others = p.status === 'Rejected' ? [] : livePOs(s, p.jobId).filter((y) => y.id !== p.id)
+  const pct = ratio.sold ? Math.round(((total + others.reduce((n, y) => n + ipoTotal(y), 0)) / ratio.sold) * 100) : 0
+  const share = ratio.sold && ratio.total ? `${pct}% of the ${fmtMoney(ratio.sold)} estimate${others.length ? `, with ${others.map((y) => PEOPLE[y.crew].short).join(' and ')}` : ''}` : ''
+  const empty = lines.filter((l) => !l.amount).length
+  const qbBad = p.status !== 'Draft' && p.status !== 'Rejected' && (!!p.qb?.error || (qb.connected && !p.qb?.id))
+  const main = draft
+    ? <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0} onClick={() => { setIPOLines(p.id, draft, { revise: true }); setDraft(null) }} className="max-sm:flex-1" data-ipo-send-change>Send the change · {fmtMoney(total)}</Button>
+    : p.status === 'Draft' ? <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0} onClick={() => sendDraftIPO(p.id)} className="max-sm:flex-1" data-ipo-send>Send to {who} · {fmtMoney(total)}</Button>
+      : p.status === 'Sent' ? (
+        <Menu align="end" width={250} trigger={<Button variant="primary" iconRight={<ChevronDown className="h-4 w-4" />} className="max-sm:flex-1" data-ipo-answer>He told me</Button>}>
+          <MenuItem icon={<Check className="h-4 w-4" />} onSelect={() => answerIPO(p.id, true)} data-ipo-yes>He said yes</MenuItem>
+          <MenuSep />
+          <MenuLabel>He said no</MenuLabel>
+          {['Booked on another job', 'Price too low', 'Too far', 'Something else'].map((r) => <MenuItem key={r} onSelect={() => answerIPO(p.id, false, r === 'Something else' ? undefined : r)} data-ipo-why={r}>{r}</MenuItem>)}
+        </Menu>
+      ) : p.status === 'Rejected' ? <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id })} className="max-sm:flex-1">Pick another installer</Button> : null
   return (
-    <Modal level={level} size="lg" onClose={s.close} inlineClose header={header} footer={footer} title={p.id} bodyClass="px-6 pb-5 pt-2 max-sm:px-4">
-      <IPOSheet p={p} lines={lines} editing={editing} ratio={ratio} onChange={setLines} />
-      <IPOPay p={p} total={total} />
-      <IPOHistory p={p} />
+    <Modal level={level} size="lg" onClose={s.close} title={`${job?.name || 'Company'} · ${PEOPLE[p.crew].name}`} inlineClose footer={
+      <div className="flex w-full items-center gap-2 max-sm:flex-wrap">
+        <span className={cn('mr-auto min-w-0 text-[0.875rem] empty:hidden max-sm:w-full', ratio.sold > 0 && pct > ratio.line ? 'font-medium text-bad-600' : 'text-muted')} data-ipo-share>{empty && editing ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet</span> : share}</span>
+        {draft ? <Button onClick={() => setDraft(null)}>Cancel</Button> : (
+          <Menu align="end" width={240} trigger={<Button data-ipo-more>More</Button>}>
+            {(p.status === 'Sent' || p.status === 'Accepted') && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={change} data-ipo-change>Change it</MenuItem>}
+            {p.status === 'Draft' && <MenuItem icon={<HardHat className="h-4 w-4" />} onSelect={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id })}>Another installer</MenuItem>}
+            {p.status === 'Sent' && !p.missed && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={again}>Send it again</MenuItem>}
+            {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { s.closeAll(); s.go({ page: 'job', id: p.jobId }) }}>Open the project</MenuItem>}
+            <MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => setPast(!past)} data-ipo-past>{past ? 'Hide the history' : 'History'}</MenuItem>
+            <MenuSep />
+            <MenuItem danger icon={<XCircle className="h-4 w-4" />} onSelect={() => { deleteIPO(p.id); s.close() }} data-ipo-delete>Delete this PO</MenuItem>
+          </Menu>
+        )}
+        {main}
+      </div>
+    }>
+      <div data-ipo-win={p.id}>
+        <div className="-mt-1 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.9375rem] text-ink-2">
+          <span data-ipo-status><EstTag cat={x.cat} word={x.label} /></span>
+          <span>{[`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, p.status === 'Draft' ? '' : p.date, p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')}</span>
+          {p.qb?.id && !p.qb.error && <span data-ipo-qb-in>· <IPOQb p={p} /></span>}
+        </div>
+        {p.status === 'Sent' && p.missed && <div className={WARN_ROW} data-ipo-missed><span className="min-w-0 flex-1">It didn’t reach {who}: {p.missed}.</span><Button onClick={again}>Send again</Button></div>}
+        {qbBad && <div className={WARN_ROW} data-ipo-qb-warn><IPOQb p={p} /></div>}
+        <PoTable lines={lines} total={total} changes={draft ? [] : p.changes} onChange={editing ? setLines : undefined} />
+        <IPOPay p={p} total={total} />
+        {past && <IPOHistory p={p} />}
+      </div>
     </Modal>
   )
 }
 
-/* His PO next to what we sell the work for, line by line — the same in the flow (this window) as on Billing. On top,
- * staying put while the lines scroll: the share of the whole estimate on a bar with the company's line, and the column
- * names. Each line: the work, how much, his rate, what we pay him, what the estimate gets for that work, and the share
- * (red past the line). Then the change orders, the rest of the estimate (not his work) and the total. While it's a
- * draft (or being changed) the work, quantity, rate and lump sums are typed right in the line. On a phone each line
- * stacks: the work, then the numbers, then what we sell it for and the share. */
+/** a PO's lines, the same table wherever it's shown. Being changed: every box can be typed in */
+function PoTable({ lines, total, changes, onChange, none }: { lines: IPOLine[]; total: number; changes: IPO['changes']; onChange?: (ls: IPOLine[]) => void; /** said when there's nothing on it */ none?: string }) {
+  const cents = (n: number) => fmtMoney(n, { cents: n % 1 !== 0 })
+  const num = (t: string) => { const n = Number(t.replace(/[^\d.]/g, '')); return isFinite(n) ? n : 0 }
+  const set = (i: number, f: (l: IPOLine) => IPOLine) => onChange?.(lines.map((l, k) => (k === i ? f(l) : l)))
+  const G = cn('grid items-center gap-x-3 pl-5', onChange ? 'grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_6.5rem_2.25rem] pr-2 max-sm:grid-cols-[1fr_1fr_1fr_2.25rem] max-sm:gap-y-2 max-sm:pl-4' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6.5rem] pr-5 max-sm:grid-cols-[minmax(0,1fr)_6rem] max-sm:pl-4 max-sm:pr-4')
+  const unit = (l: IPOLine) => l.qty.replace(/^[\d,.\s]+/, '')
+  return (
+    <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-po-table>
+      <div className={cn(G, HEAD_CELLS, onChange ? 'max-sm:[&>span:first-child]:hidden' : 'max-sm:hidden')}><span>Work</span><span className="text-right">Qty</span><span className="text-right">Rate</span><span className="text-right">Pay</span>{onChange && <span />}</div>
+      {lines.map((l, i) => onChange ? (
+        <div key={`${i}|${lines.length}`} className={cn(G, 'min-h-12 border-t border-line-2 py-1.5')} data-po-line={l.itemId || i}>
+          <input defaultValue={l.item} placeholder="The work" aria-label="The work" onBlur={(e) => e.target.value !== l.item && set(i, (y) => ({ ...y, item: e.target.value }))} className={cn(CELL, 'text-left max-sm:col-span-full')} />
+          <input inputMode="decimal" key={`q${l.n}`} defaultValue={l.n ?? ''} placeholder={l.qty || 'Qty'} aria-label="How much" onBlur={(e) => { const n = num(e.target.value); if (n !== (l.n || 0)) set(i, (y) => ({ ...y, n: n || undefined, qty: n ? `${n.toLocaleString('en-US')} ${unit(y) || 'SF'}` : '', amount: n && y.rate ? Math.round(n * y.rate) : y.amount })) }} className={CELL} />
+          <input inputMode="decimal" key={`r${l.rate}`} defaultValue={l.rate ?? ''} placeholder="Rate" aria-label="His rate" onBlur={(e) => { const r = num(e.target.value); if (r !== (l.rate || 0)) set(i, (y) => ({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount })) }} className={CELL} />
+          <input inputMode="decimal" key={`a${l.amount}`} defaultValue={l.amount || ''} placeholder="Pay" aria-label="His pay" onBlur={(e) => { const a = num(e.target.value); if (a !== l.amount) set(i, (y) => ({ ...y, amount: a, rate: y.n && a ? Math.round((a / y.n) * 100) / 100 : undefined })) }} className={cn(CELL, 'font-medium', !l.amount && 'bg-warn-50')} data-po-pay />
+          <button type="button" aria-label={`Take ${l.item || 'this line'} off`} onClick={() => onChange(lines.filter((_, k) => k !== i))} className={cn(CELL_X, 'max-sm:col-start-4 max-sm:row-start-2')}><X className="h-4 w-4" /></button>
+        </div>
+      ) : (
+        <div key={i} className={cn(G, 'min-h-12 border-t border-line-2 py-2 text-[0.9375rem]')} data-po-line={l.itemId || i}>
+          <span className="min-w-0 break-words text-ink">{l.item}<span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${cents(l.rate)}` : ''}</span></span>
+          <span className="text-right tnum text-ink-2 max-sm:hidden">{l.qty}</span>
+          <span className="text-right tnum text-ink-2 max-sm:hidden">{l.rate ? cents(l.rate) : ''}</span>
+          <span className="text-right font-medium tnum text-ink">{fmtMoney(l.amount)}</span>
+        </div>
+      ))}
+      {!lines.length && none && <div className="border-t border-line-2 px-5 py-5 text-[0.9375rem] text-muted max-sm:px-4">{none}</div>}
+      {changes.map((c) => (
+        <div key={c.co} className={cn(G, 'min-h-12 border-t border-line-2 py-2 text-[0.9375rem]')} data-po-change={c.co}>
+          <span className="min-w-0 break-words text-ink">{c.text}<span className="block text-[0.8125rem] text-muted">{c.co}{c.status === 'pending' ? ' · waiting for his yes' : ''}</span></span>
+          <span className="text-right tnum text-ink-2 max-sm:hidden">{c.qty}</span><span className="max-sm:hidden" />
+          <span className={cn('text-right font-medium tnum', c.status === 'pending' ? 'text-muted' : 'text-ink')}>{fmtMoney(c.amount)}</span>
+        </div>
+      ))}
+      {onChange && <button type="button" onClick={() => onChange([...lines, { item: '', qty: '', amount: 0 }])} className="flex h-11 w-full items-center gap-2 border-t border-line-2 px-5 text-left text-[0.9375rem] font-medium text-brand-700 transition-colors hover:bg-wash max-sm:px-4" data-po-add><Plus className="h-4 w-4" />Add a line</button>}
+      <div className={TOTAL_ROW}><span>Total</span><span className="tnum" data-ipo-total>{fmtMoney(total)}</span></div>
+    </div>
+  )
+}
+
 /** its copy in QuickBooks: there, with its number — or not yet, why, and what to do about it */
 function IPOQb({ p }: { p: IPO }) {
   const s = useStore()
   const [busy, setBusy] = React.useState(false)
   const again = () => { setBusy(true); void pushIPO(p.id, { say: true }).finally(() => setBusy(false)) }
-  if (p.qb?.id && !p.qb.error) return <a href={`https://app.qbo.intuit.com/app/purchaseorder?txnId=${encodeURIComponent(p.qb.id)}`} target="_blank" rel="noopener noreferrer" className="text-[0.9375rem] text-ink underline-offset-2 hover:underline" data-ipo-qb="in">{p.qb.closed ? 'Closed' : p.qb.doc || 'It’s there'}</a>
+  if (p.qb?.id && !p.qb.error) return <a href={`https://app.qbo.intuit.com/app/purchaseorder?txnId=${encodeURIComponent(p.qb.id)}`} target="_blank" rel="noopener noreferrer" className="text-[0.9375rem] text-ink underline-offset-2 hover:underline" data-ipo-qb="in">{p.qb.closed ? 'Closed in QuickBooks' : 'In QuickBooks'}</a>
   if (p.qb?.error === 'novendor') return (
     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2" data-ipo-qb="who">
       {vendorChoices.length
@@ -650,122 +713,9 @@ function IPOQb({ p }: { p: IPO }) {
   )
   return (
     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.9375rem]" data-ipo-qb="out">
-      <span className={p.qb?.error ? 'font-medium text-warn-700' : 'text-muted'}>{busy ? 'Going in' : p.qb?.error ? `Not there yet. ${p.qb.error}` : 'Not there yet'}</span>
-      {!busy && p.status !== 'Rejected' && <Button size="sm" onClick={again} data-ipo-qb-again>{p.qb?.error ? 'Try again' : 'Put it in'}</Button>}
+      <span className={p.qb?.error ? 'font-medium text-warn-700' : 'text-muted'}>{busy ? 'Going into QuickBooks' : p.qb?.error ? `Not in QuickBooks yet. ${p.qb.error}` : 'Not in QuickBooks yet'}</span>
+      {!busy && p.status !== 'Rejected' && <Button onClick={again} data-ipo-qb-again>{p.qb?.error ? 'Try again' : 'Put it in'}</Button>}
     </span>
-  )
-}
-const IPO_GRID = 'grid grid-cols-[minmax(0,1fr)_5.25rem_5.25rem_6.25rem_6.75rem_3.75rem_2rem] items-center gap-x-2 max-sm:grid-cols-[1fr_1fr_1fr_2rem]'
-/** (Dec 8) no estimate to set it against: just his lines — the work, how much, his rate, what we pay him */
-const IPO_GRID_PLAIN = 'grid grid-cols-[minmax(0,1fr)_5.25rem_5.25rem_6.25rem_2rem] items-center gap-x-2 max-sm:grid-cols-[1fr_1fr_1fr_2rem]'
-function IPOSheet({ p, lines, editing, ratio, onChange }: { p: IPO; lines: IPOLine[]; editing: boolean; ratio: Ratio; onChange: (ls: IPOLine[]) => void }) {
-  const s = useStore()
-  const set = (i: number, patch: Partial<IPOLine>) => {
-    const next = lines.map((l, j) => {
-      if (j !== i) return l
-      const m = { ...l, ...patch }
-      if (m.n != null && m.rate != null && (patch.n != null || patch.rate != null)) {
-        m.amount = Math.round(m.n * m.rate)
-        m.qty = `${m.n.toLocaleString('en-US')} ${(l.qty.match(/[A-Za-z].*$/) || ['SF'])[0]}`
-      }
-      return m
-    })
-    onChange(next)
-  }
-  const share = (pct?: number, extra?: string) => <span className={cn('block text-right text-[0.875rem] tnum', pct == null ? 'text-faint' : pct > ratio.line ? 'font-semibold text-bad-600' : 'text-ink-2', extra)}>{pct != null ? `${pct}%` : ''}</span>
-  const money = (n?: number | null, cls = 'text-ink-2', extra?: string) => <span className={cn('block text-right text-[0.875rem] tnum', n ? cls : 'text-faint', extra)}>{n ? fmtMoney(n) : ''}</span>
-  const lineSold = ratio.lines.reduce((n, l) => n + (l.sold || 0), 0)
-  const rest = ratio.estimate ? Math.max(0, ratio.estimate - lineSold) : 0
-  const cos = p.changes.map((c) => {
-    const m = s.money.find((x) => x.jobId === p.jobId && x.kind === 'change' && x.title.startsWith(c.co))
-    const sold = m ? m.amount || m.meta?.estimate || 0 : 0
-    return { c, sold, pct: sold ? Math.round((c.amount / sold) * 100) : undefined }
-  })
-  const tone = !ratio.sold ? 'neutral' : ratio.over ? 'bad' : ratio.pct > ratio.line - 5 ? 'warn' : 'ok'
-  /* (Dec 8) with no estimate yet there's nothing to set it against: no box saying so, no empty columns */
-  const est = !!ratio.sold
-  const G = est ? IPO_GRID : IPO_GRID_PLAIN
-  const phoneSub = (sold?: number | null, pct?: number) => (sold ? <span className="col-span-4 text-[0.75rem] text-muted sm:hidden">We sell it for {fmtMoney(sold)}{pct != null ? <> · <span className={pct > ratio.line ? 'font-semibold text-bad-600' : ''}>{pct}%</span></> : null}</span> : null)
-  return (
-    <div data-ipo-sheet>
-      {/* stays on top while the lines scroll */}
-      <div className="sticky -top-5 z-10 -mx-6 -mt-5 bg-white px-6 pt-5 max-sm:-mx-4 max-sm:px-4" data-ipo-top>
-        {ratio.sold ? (
-          <div className="rounded-xl border border-line px-4 py-3" data-ipo-ratio>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <span className="text-[0.9375rem] text-ink">His PO is <b className={cn('font-bold tnum', tone === 'bad' ? 'text-bad-700' : tone === 'warn' ? 'text-warn-700' : 'text-ok-700')}>{ratio.pct}%</b> of the estimate</span>
-              <span className="text-[0.8125rem] tnum text-muted">{fmtMoney(ratio.total)} of {fmtMoney(ratio.sold)} · keep it under {ratio.line}%</span>
-            </div>
-            <div className="relative mt-2.5 h-2 rounded-full bg-wash-2">
-              <div className={cn('h-full rounded-full transition-all', tone === 'bad' ? 'bg-bad-500' : tone === 'warn' ? 'bg-warn-500' : 'bg-ok-500')} style={{ width: `${Math.min(100, Math.max(2, ratio.pct))}%` }} />
-              <span className="absolute -bottom-1 -top-1 w-[0.1875rem] rounded-full bg-ink" style={{ left: `calc(${ratio.line}% - 0.09375rem)` }} title={`The line: ${ratio.line}% of the estimate`} />
-            </div>
-          </div>
-        ) : null}
-        <div className={cn(G, est && 'mt-4', 'border-b border-line pb-2 text-[0.75rem] font-medium text-muted max-sm:hidden')}>
-          <span>Work</span><span className="text-right">Qty</span><span className="text-right">His rate</span><span className="text-right">His PO</span>{est && <><span className="text-right">We sell it for</span><span className="text-right">Share</span></>}<span />
-        </div>
-      </div>
-      {lines.map((l, i) => {
-        const r = ratio.lines[i]
-        return (
-          <div key={i} className={cn(G, 'min-h-[3rem] border-b border-line-2 py-2 max-sm:gap-y-1.5')} data-ipo-row={i}>
-            <span className="min-w-0 max-sm:col-span-3">
-              {editing ? <NumField text value={l.item} onSave={(v) => set(i, { item: String(v) || l.item })} className="w-full text-left" label="Work" /> : <span className="block truncate text-[0.875rem] text-ink">{l.item}</span>}
-            </span>
-            {editing ? (
-              <>
-                {l.n != null ? <NumField value={l.n} onSave={(v) => set(i, { n: Number(v) || 0 })} label="Quantity" className="max-sm:row-start-2" /> : <span className="text-right text-[0.8125rem] text-muted max-sm:row-start-2 max-sm:text-left">{l.qty}</span>}
-                {l.rate != null ? <NumField value={l.rate} money onSave={(v) => set(i, { rate: Number(v) || 0 })} label="Rate" className="max-sm:row-start-2" /> : <span className="text-right text-[0.8125rem] text-faint max-sm:row-start-2"></span>}
-                {l.n != null && l.rate != null ? <span className="text-right text-[0.875rem] font-semibold tnum text-ink max-sm:row-start-2">{fmtMoney(l.amount)}</span> : <NumField value={l.amount} money onSave={(v) => set(i, { amount: Math.round(Number(v) || 0) })} label="Amount" className="max-sm:row-start-2" />}
-              </>
-            ) : (
-              <>
-                <span className="text-right text-[0.875rem] tnum text-ink-2 max-sm:row-start-2 max-sm:text-left">{l.qty}</span>
-                <span className={cn('text-right text-[0.875rem] tnum max-sm:row-start-2', l.rate ? 'text-ink-2' : 'text-faint')}>{l.rate ? fmtMoney(l.rate, { cents: l.rate % 1 !== 0 }) : ''}</span>
-                <span className="text-right text-[0.875rem] font-semibold tnum text-ink max-sm:row-start-2">{fmtMoney(l.amount)}</span>
-              </>
-            )}
-            {est && money(r?.sold, 'text-ink-2', 'max-sm:hidden')}
-            {est && share(r?.pct, 'max-sm:hidden')}
-            {editing ? (
-              <button aria-label="Take the line off" onClick={() => onChange(lines.filter((_, j) => j !== i))} className="inline-flex h-8 w-8 items-center justify-center justify-self-end rounded-md text-faint hover:bg-wash-2 hover:text-bad-600 max-sm:col-start-4 max-sm:row-start-1"><Trash2 className="h-4 w-4" /></button>
-            ) : <span className="max-sm:hidden" />}
-            {phoneSub(r?.sold, r?.pct)}
-          </div>
-        )
-      })}
-      {editing && <button onClick={() => onChange([...lines, { item: 'Extra work', qty: 'Lump sum', amount: 0 }])} className="mt-2 inline-flex items-center gap-1.5 rounded-md px-1 py-1.5 text-[0.8125rem] font-semibold text-brand-600 hover:underline"><Plus className="h-4 w-4" />Add a line</button>}
-      {cos.map(({ c, sold, pct }) => (
-        <div key={c.co} className={cn(G, 'min-h-[3rem] border-b border-line-2 py-2 max-sm:gap-y-1')} data-ipo-co={c.co}>
-          <span className="min-w-0 max-sm:col-span-4"><span className="block truncate text-[0.875rem] text-ink">{c.co} · {c.text}</span>{c.status === 'pending' && <span className="block text-[0.75rem] text-muted">Waiting for the client’s yes, not counted yet</span>}</span>
-          <span className="text-right text-[0.875rem] tnum text-ink-2 max-sm:text-left">{c.qty}</span>
-          <span />
-          <span className={cn('text-right text-[0.875rem] tnum', c.status === 'pending' ? 'text-muted' : 'font-semibold text-ink')}>{fmtMoney(c.amount)}</span>
-          {est && money(sold, 'text-ink-2', 'max-sm:hidden')}
-          {est && share(pct, 'max-sm:hidden')}
-          <span className="max-sm:hidden" />
-          {est && phoneSub(sold, pct)}
-        </div>
-      ))}
-      {est && rest > 0 && (
-        <div className={cn(G, 'min-h-[3rem] border-b border-line-2 py-2')} data-ipo-rest>
-          <span className="min-w-0 max-sm:col-span-3"><span className="block truncate text-[0.875rem] text-muted">The rest of the estimate</span><span className="block truncate text-[0.75rem] text-faint">Materials and the general lines, not his work</span></span>
-          <span className="max-sm:hidden" /><span className="max-sm:hidden" /><span className="max-sm:hidden" />
-          {money(rest, 'text-muted', 'max-sm:col-start-4 max-sm:row-start-1')}
-          <span className="max-sm:hidden" /><span className="max-sm:hidden" />
-        </div>
-      )}
-      <div className={cn(G, 'min-h-[3rem] py-2.5 text-[0.9375rem] font-semibold')} data-ipo-total>
-        <span className="text-ink max-sm:col-span-2">Total</span>
-        <span className="max-sm:hidden" /><span className="max-sm:hidden" />
-        <span className="text-right tnum text-ink max-sm:col-span-2">{fmtMoney(ratio.total)}</span>
-        {est && <span className="text-right tnum text-ink-2 max-sm:hidden">{fmtMoney(ratio.sold)}</span>}
-        {est && <span className={cn('text-right tnum max-sm:hidden', tone === 'bad' ? 'text-bad-600' : 'text-ink')}>{`${ratio.pct}%`}</span>}
-        <span className="max-sm:hidden" />
-        {ratio.sold ? <span className="col-span-4 text-[0.75rem] font-normal text-muted sm:hidden">We sell it for {fmtMoney(ratio.sold)} · <span className={tone === 'bad' ? 'font-semibold text-bad-600' : ''}>{ratio.pct}%</span></span> : null}
-      </div>
-    </div>
   )
 }
 /** (Dec 8) what happened with it, newest first — the last few, the rest a tap away */
@@ -780,26 +730,6 @@ function IPOHistory({ p }: { p: IPO }) {
       <div className="-mx-2 mt-1">{shown.map((l, i) => <ActivityRow key={i} compact jobId={p.jobId} e={{ date: l.date, who: l.who, kind: 'schedule', title: l.text, ref: { t: 'ipo', id: p.id } }} />)}</div>
       {log.length > shown.length && <button type="button" onClick={() => setAll(true)} className="mt-1 text-[0.8125rem] font-semibold text-brand-700 hover:underline" data-ipo-history-all>Show all {log.length}</button>}
     </div>
-  )
-}
-
-/** a number (or a few words) that saves when you leave the box */
-function NumField({ value, onSave, money, text, label, className }: { value: number | string; onSave: (v: number | string) => void; money?: boolean; text?: boolean; label: string; className?: string }) {
-  const [v, setV] = React.useState(String(value))
-  React.useEffect(() => setV(String(value)), [value])
-  return (
-    <span className={cn('relative block', className)}>
-      {money && <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[0.8125rem] text-faint">$</span>}
-      <TextInput
-        aria-label={label}
-        inputMode={text ? undefined : 'decimal'}
-        value={v}
-        onChange={(e) => setV(text ? e.target.value : e.target.value.replace(/[^\d.]/g, ''))}
-        onBlur={() => { if (v !== String(value)) onSave(text ? v.trim() : Number(v)) }}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-        className={cn('h-9', text ? 'text-[0.875rem]' : 'text-right tnum', money && 'pl-6')}
-      />
-    </span>
   )
 }
 
@@ -826,14 +756,14 @@ function IPOPay({ p, total }: { p: IPO; total: number }) {
         {earlier > 0 && (
           <div className="flex items-center gap-3 border-b border-line-2 py-2.5 text-[0.875rem]">
             <span className="flex-1 text-ink">{shiftText('Before Sep 14')} <span className="text-muted">· in QuickBooks</span></span>
-            <Status tone="ok">Paid</Status>
+            <EstTag cat="approved" word="Paid" />
             <span className="w-[5.625rem] text-right font-semibold tnum text-ink">{fmtMoney(earlier)}</span>
           </div>
         )}
         {weeks.map(({ w, r, amount }) => (
           <button key={w.key} onClick={() => s.open({ t: 'pay', crew: p.crew, week: w.key })} className="flex items-center gap-3 border-b border-line-2 py-2.5 text-left text-[0.875rem] last:border-0 row-hover">
             <span className="flex-1 text-ink">Week of {w.label}</span>
-            {r && <Status tone={PAY_STATE[r.state].tone}>{PAY_STATE[r.state].label}</Status>}
+            {r && <EstTag cat={PAY_TAG[r.state].cat} word={PAY_TAG[r.state].word} />}
             <span className="w-[5.625rem] text-right font-semibold tnum text-ink">{fmtMoney(amount)}</span>
           </button>
         ))}
@@ -844,6 +774,7 @@ function IPOPay({ p, total }: { p: IPO; total: number }) {
 
 /* ================= a new PO, priced from our items ================= */
 type DraftLine = { itemId: string; n: number; price: number }
+const NEW_GRID = 'grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_6.5rem_2.25rem] items-center gap-x-3 pl-5 pr-2 max-sm:grid-cols-[1fr_1fr_1fr_2.25rem] max-sm:gap-y-2 max-sm:pl-4'
 export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask, level }: { jobId?: string; prefill?: any; fromEstimate?: boolean; fromTakeoff?: boolean; /** (Dec 18) opened from a to-do's Order: sent, the to-do is done */ fromTask?: string; level: number }) {
   const s = useStore()
   const [job, setJob] = React.useState(jobId || '')
@@ -929,9 +860,8 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask
       bodyClass="px-6 py-5 max-sm:px-4"
       footer={
         <>
-          <span className="text-[0.84375rem] text-muted">{lines.length} lines · <span className="font-medium text-ink">{fmtMoney(total)}</span>{smp(' · sample amounts')}</span>
-          <Button className="ml-auto" icon={<Mail />} disabled={!job || !lines.length} onClick={() => s.open({ t: 'email', what: { kind: 'po', draft: { jobId: job, supplier: vendor, lines, neededBy: needed, why: whyWords(why) || undefined } } })}>What {vendor} gets</Button>
-          <Button variant="primary" icon={<Send />} disabled={!job || !lines.length || !whyOk(why) || (dupes.length > 0 && !again)} title={job && lines.length && !whyOk(why) ? 'Pick why we’re ordering first' : undefined} onClick={send} data-send-po data-po-ask={ask ? '1' : undefined}>{ask ? `Ask ${approverNames} to approve` : `Send PO to ${vendor}`}</Button>
+          <Button className="ml-auto max-sm:ml-0" disabled={!job || !lines.length} onClick={() => s.open({ t: 'email', what: { kind: 'po', draft: { jobId: job, supplier: vendor, lines, neededBy: needed, why: whyWords(why) || undefined } } })}>See the email</Button>
+          <Button variant="primary" icon={<Send />} className="max-sm:flex-1" disabled={!job || !lines.length || !whyOk(why) || (dupes.length > 0 && !again)} title={job && lines.length && !whyOk(why) ? 'Pick why we’re ordering first' : undefined} onClick={send} data-send-po data-po-ask={ask ? '1' : undefined}>{ask ? `Ask ${approverNames} to approve` : `Send to ${vendor}${lines.every((l) => l.price) && total ? ` · ${fmtMoney(total)}` : ''}`}</Button>
         </>
       }
     >
@@ -958,32 +888,36 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask
           <label className="mt-2 flex items-center gap-2 font-medium text-ink"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} className="h-4 w-4 accent-brand-600" data-po-again />Order them again anyway</label>
         </div>
       )}
-      <FormRow label="What to order" hint={useTake && j ? <SetupLine jobId={j.id} /> : 'Priced from QuickBooks. What you last paid is filled in.'}>
-        <div className="grid grid-cols-[minmax(0,1fr)_5.625rem_6.25rem_6.25rem_2rem] border-b border-line pb-2 pt-2.5 text-[0.78125rem] font-medium text-muted max-sm:hidden">
-          <span>Item</span><span className="text-right">Qty</span><span className="text-right">Price</span><span className="text-right">Amount</span><span />
-        </div>
-        {lines.map((l, i) => {
-          const it = s.items.find((x) => x.id === l.itemId)!
-          const set = (p: Partial<DraftLine>) => setLines((L) => L.map((x, k) => (k === i ? { ...x, ...p } : x)))
-          return (
-            <div key={i} className="grid grid-cols-[minmax(0,1fr)_5.625rem_6.25rem_6.25rem_2rem] items-center gap-0 border-b border-line-2 py-2 max-sm:grid-cols-[minmax(0,1fr)_4.5rem_2rem] max-sm:gap-y-1">
-              <span className="flex min-w-0 items-center gap-3">
-                <ItemThumb item={it} size={36} />
-                <span className="min-w-0">
-                  <span className="block truncate text-[0.875rem] font-medium text-ink">{it.brand ? `${it.brand} ${it.product}` : it.name}</span>
-                  <span className="block truncate text-[0.75rem] text-muted">{it.brand ? `${it.name} · ` : ''}Last paid {fmtMoney(it.cost, { cents: it.cost % 1 !== 0 })} / {it.unit}</span>
-                  {(() => { const m = take?.lines.find((x) => x.itemId === l.itemId); return m && useTake ? <CalcHow line={m} unit={it.unit} waste={take!.rules.waste} className="mt-0.5" /> : null })()}
+      {/* the same table as every PO */}
+      <FormRow label="What to order" hint={useTake && j ? <SetupLine jobId={j.id} /> : undefined}>
+        <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-po-table>
+          <div className={cn(NEW_GRID, HEAD_CELLS, 'max-sm:[&>span:first-child]:hidden')}><span>Item</span><span className="text-right">Qty</span><span className="text-right">Price</span><span className="text-right">Amount</span><span /></div>
+          {lines.map((l, i) => {
+            const it = s.items.find((x) => x.id === l.itemId)!
+            const set = (p: Partial<DraftLine>) => setLines((L) => L.map((x, k) => (k === i ? { ...x, ...p } : x)))
+            const how = useTake ? take?.lines.find((x) => x.itemId === l.itemId) : undefined
+            const sub = [it.brand ? it.name : '', it.cost ? `Last paid ${fmtMoney(it.cost, { cents: it.cost % 1 !== 0 })} a ${it.unit}` : ''].filter(Boolean).join(' · ')
+            return (
+              <div key={`${l.itemId}|${i}|${lines.length}`} className={cn(NEW_GRID, 'min-h-14 border-t border-line-2 py-2')} data-new-line={l.itemId}>
+                <span className="flex min-w-0 items-center gap-3 max-sm:col-span-full">
+                  <ItemThumb item={it} size={36} />
+                  <span className="min-w-0">
+                    <span className="block break-words text-[0.9375rem] text-ink">{it.brand ? `${it.brand} ${it.product}` : it.name}</span>
+                    {sub && <span className="block break-words text-[0.8125rem] text-muted">{sub}</span>}
+                    {how && <CalcHow line={how} unit={it.unit} waste={take!.rules.waste} className="mt-0.5" />}
+                  </span>
                 </span>
-              </span>
-              <span className="text-right"><Num value={l.n} onChange={(n) => set({ n })} label={`Quantity · ${it.name}`} /></span>
-              <span className="text-right max-sm:hidden"><Num value={l.price} onChange={(n) => set({ price: n })} label={`Price · ${it.name}`} money /></span>
-              <span className="text-right text-[0.875rem] tnum text-ink max-sm:hidden">{fmtMoney(l.n * l.price)}</span>
-              <button aria-label="Remove line" onClick={() => setLines((L) => L.filter((_, k) => k !== i))} className="inline-flex h-7 w-7 items-center justify-center justify-self-end rounded-md text-faint hover:bg-bad-50 hover:text-bad-600"><Trash2 className="h-3.5 w-3.5" /></button>
-            </div>
-          )
-        })}
-        <div className="py-1.5">
-          <ItemPicker types={['material']} label="Add an item" onPick={(it) => setLines((L) => [...L, { itemId: it.id, n: 1, price: it.cost }])} />
+                <Num value={l.n} onChange={(n) => set({ n })} label={`Quantity · ${it.name}`} />
+                <Num value={l.price} onChange={(n) => set({ price: n })} label={`Price · ${it.name}`} money />
+                <span className="pr-2 text-right text-[0.9375rem] font-medium tnum text-ink">{fmtMoney(l.n * l.price)}</span>
+                <button type="button" aria-label="Remove line" onClick={() => setLines((L) => L.filter((_, k) => k !== i))} className={CELL_X}><X className="h-4 w-4" /></button>
+              </div>
+            )
+          })}
+          <div className="border-t border-line-2 px-3 py-1.5">
+            <ItemPicker types={['material']} label="Add an item" onPick={(it) => setLines((L) => [...L, { itemId: it.id, n: 1, price: it.cost }])} />
+          </div>
+          <div className={TOTAL_ROW}><span>Total</span><span className="tnum">{fmtMoney(total)}</span></div>
         </div>
       </FormRow>
     </Modal>
@@ -1057,9 +991,9 @@ export function SupplierOrderModal({ level }: { level: number }) {
                 return (
                   <div key={l.itemId} className="flex min-h-11 items-center gap-3 border-b border-line-2 px-4 py-1.5 last:border-0" data-supplier-order-line={l.itemId}>
                     <ItemThumb item={it} size={26} />
-                    <FitLine text={it?.name || l.itemId} className="min-w-0 flex-1 text-[0.875rem] text-ink" />
-                    <span className="w-20 shrink-0 text-right"><Num value={n(x.j.id, l)} onChange={(k) => setQty((q) => ({ ...q, [`${x.j.id}|${l.itemId}`]: Math.max(0, k) }))} label={`How many · ${it?.name || ''} · ${x.j.name}`} /></span>
-                    <span className="w-16 shrink-0 text-[0.8125rem] text-muted">{it ? qtyLabel(n(x.j.id, l), it.unit).replace(/^[\d,]+\s*/, '') : ''}</span>
+                    <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-5 text-ink">{it?.name || l.itemId}</span>
+                    <span className="w-16 shrink-0 text-right"><Num value={n(x.j.id, l)} onChange={(k) => setQty((q) => ({ ...q, [`${x.j.id}|${l.itemId}`]: Math.max(0, k) }))} label={`How many · ${it?.name || ''} · ${x.j.name}`} /></span>
+                    <span className="w-14 shrink-0 text-[0.8125rem] text-muted">{it ? qtyLabel(n(x.j.id, l), it.unit).replace(/^[\d,]+\s*/, '') : ''}</span>
                   </div>
                 )
               })}
@@ -1110,24 +1044,9 @@ export function SetupPanel({ jobId }: { jobId: string }) {
   )
 }
 function Num({ value, onChange, label, money }: { value: number; onChange: (n: number) => void; label: string; money?: boolean }) {
-  const [v, setV] = React.useState(String(value))
-  React.useEffect(() => setV(String(value)), [value])
-  return (
-    <span className="relative inline-flex">
-      {money && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[0.8125rem] text-faint">$</span>}
-      <input aria-label={label} inputMode="decimal" value={v} onChange={(x) => setV(x.target.value)} onBlur={() => { const n = Number(v.replace(/[^0-9.]/g, '')); if (!isNaN(n)) onChange(n); else setV(String(value)) }} onKeyDown={(x) => { if (x.key === 'Enter') (x.target as HTMLInputElement).blur() }} className={cn('h-8 w-[4.75rem] rounded-md border border-transparent bg-wash px-2 text-right text-[0.875rem] tnum text-ink hover:border-line focus:border-brand-300 focus:bg-white focus:outline-none', money && 'pl-5')} />
-    </span>
-  )
+  const [v, setV] = React.useState(value ? String(value) : '')
+  React.useEffect(() => setV(value ? String(value) : ''), [value])
+  /* no price yet: amber, the same as on every PO */
+  return <input aria-label={label} inputMode="decimal" value={v} placeholder={money ? 'Price' : '0'} onChange={(x) => setV(x.target.value)} onBlur={() => { const n = Number(v.replace(/[^0-9.]/g, '')); if (!isNaN(n)) onChange(n); else setV(String(value)) }} onKeyDown={(x) => { if (x.key === 'Enter') (x.target as HTMLInputElement).blur() }} className={cn(CELL, money && !value && 'bg-warn-50')} />
 }
 
-/** the real app: when Tile OS last emailed it, and a button to email it (again) */
-function MailedLine({ mailed, who, onSend }: { mailed?: { at: string; to: string }; who: string; onSend: () => Promise<boolean> }) {
-  const [busy, setBusy] = React.useState(false)
-  const when = mailed ? new Date(mailed.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 text-[0.875rem]" data-mailed={mailed ? 'yes' : 'no'}>
-      <span className="text-muted">{mailed ? `Emailed ${when} to ${mailed.to}` : `Not emailed to ${who} yet`}</span>
-      <button disabled={busy} onClick={async () => { setBusy(true); try { await onSend() } finally { setBusy(false) } }} className="inline-flex items-center gap-1 font-semibold text-brand-600 hover:underline disabled:text-faint"><Mail className="h-3.5 w-3.5" />{busy ? 'Sending…' : mailed ? 'Email it again' : 'Email it'}</button>
-    </div>
-  )
-}

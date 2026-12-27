@@ -382,7 +382,7 @@ function StepResult({ job, v }: { job: Job; v: StepView }) {
     }
     case 'installer':
     case 'confirmed': {
-      const ipo = [...s.ipos].reverse().find((x) => x.jobId === job.id)
+      const ipo = [...s.ipos].reverse().find((x) => x.jobId === job.id && !x.extra)
       const crew = (ipo?.crew || installerOf(s, job)) as PersonKey | undefined
       const amount = ipo ? ipo.lines.reduce((n, l) => n + (l.amount || 0), 0) : 0
       return (
@@ -1507,7 +1507,7 @@ export function InstallerAnswer({ ipo, job }: { ipo: IPO; job: Job }) {
 /* ================= his yes ================= */
 function Confirmed({ job, v }: { job: Job; v: StepView }) {
   const s = useStore()
-  const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id)
+  const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id && !p.extra)
   const b = s.bookings.find((x) => x.jobId === job.id)
   if (!ipo || ipo.status === 'Draft') return v.state === 'done' ? <Good>{v.note || 'Confirmed'}</Good> : <Block title="His yes"><Quiet>After his PO goes out, then it waits for his yes, and comes back on the list to call him.</Quiet></Block>
   if (ipo.status === 'Rejected') return <div className="rounded-xl bg-bad-50 px-4 py-3 text-[0.84375rem] font-medium text-bad-700">{PEOPLE[ipo.crew].short} turned it down{ipo.reason ? ` · ${ipo.reason.toLowerCase()}` : ''}. Pick someone else on “Installer PO”.</div>
@@ -1638,7 +1638,7 @@ function InstallerChoice({ job, onPick, free }: { job: Job; onPick: (p: PersonKe
 function Installer({ job }: { job: Job }) {
   const s = useStore()
   const crew = installerOf(s, job)
-  const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id)
+  const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id && !p.extra)
   const free = crewFree(s).filter((c) => !isOff(s, 'crew', c.crew))
   const rooms = (s.rooms[job.id] || []).length
   /* (penciled in before the estimate: who it is) */

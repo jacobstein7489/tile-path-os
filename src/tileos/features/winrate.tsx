@@ -19,10 +19,11 @@ import { useRange, RangePick, MONEY_RANGES, type Range } from './reportrange'
 
 /** the win rate on the button: from what was read last on this device (nothing read: none) */
 export function useWinRate(): number | null {
-  const s = useStore()
+  const estimates = useStore((x) => x.estimates)
+  const jobs = useStore((x) => x.jobs)
   const { sales } = useSales()
   React.useEffect(() => { void loadSales() }, [])
-  return React.useMemo(() => (sales ? pipeReport(bidsOf(s, sales)).rate : null), [sales, s.estimates, s.jobs]) // eslint-disable-line react-hooks/exhaustive-deps
+  return React.useMemo(() => (sales ? pipeReport(bidsOf(useStore.getState(), sales)).rate : null), [sales, estimates, jobs]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** (Dec 24) the win rate in Reports: the same as its window, on the page. (Dec 25) Its dates on top, and the boxes every

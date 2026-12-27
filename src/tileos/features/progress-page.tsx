@@ -6,16 +6,18 @@ import { Check, ChevronRight, Building2, ClipboardList, Receipt, Undo2, FileText
 import { useStore, type Store } from '@/tileos/store'
 import { Button, WIN_TITLE, BAR_MAIN } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
-import { Status, PX, STICKY_HEAD, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
+import { PX, STICKY_HEAD, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { fmtMoney, type Tone } from '@/tileos/data/model'
 import { smp } from '@/tileos/lib/save'
 import { weekDays, weekRange } from './pay'
 import { WeekPicker } from './pay-page'
+import { EstTag, type TagCat } from './qbestlist'
+import { billWhere } from './job/money-tab'
 import { openRoom } from './field'
 import {
   billWeeks, weekBills, weekBill, weekOfKey, billTotal, cosDefault, makeBill, makeAllBills, undoBill, billStep,
-  BILL_STATE, DEPOSIT_WAY, LAST_WEEK, type WeekBill,
+  DEPOSIT_WAY, LAST_WEEK, type WeekBill,
 } from './progressbill'
 
 /* ---------------- the weeks, for the dropdown ---------------- */
@@ -38,20 +40,10 @@ function weekTiles(s: Store): WTile[] {
     .reverse()
 }
 
-/** what a row says about where it stands */
-function rowStatus(r: WeekBill): { label: string; tone: Tone } {
-  if (r.state === 'billed') return billStep(r.bill)
-  if (r.state === 'later' && r.bill?.week) return { label: `Billed with ${weekRange(r.bill.week)}`, tone: 'neutral' }
-  return BILL_STATE[r.state]
-}
-/** why there's nothing to bill, in a few words */
-function nothingWhy(r: WeekBill) {
-  if (r.state === 'deposit') return 'The deposit covers it'
-  if (r.state === 'ahead') return 'Bills are caught up'
-  if (r.state === 'final') return 'Goes on the final bill'
-  if (r.state === 'noprice') return 'No approved estimate'
-  if (r.state === 'later') return 'On the next week’s bill'
-  return ''
+/** what a row says about where it stands: one word, in the same tag as everywhere */
+function rowStatus(r: WeekBill): { label: string; cat: TagCat } {
+  if (r.state === 'billed') return r.bill ? { label: billWhere(r.bill).word, cat: billWhere(r.bill).cat } : { label: 'Billed', cat: 'approved' }
+  return ({ running: { label: 'This week', cat: 'sent' }, tobill: { label: 'To bill', cat: 'revision' }, deposit: { label: 'Deposit covers it', cat: 'quiet' }, ahead: { label: 'Up to date', cat: 'approved' }, later: { label: 'Billed after', cat: 'approved' }, final: { label: 'On the final bill', cat: 'quiet' }, noprice: { label: 'No price', cat: 'bad' } } as const)[r.state]
 }
 
 /* ---------------- Billing → Progress to bill ---------------- */
@@ -59,13 +51,12 @@ export function ProgressToolbar({ week, onWeek }: { week: string; onWeek: (k: st
   const s = useStore()
   const tiles = weekTiles(s)
   const w = weekOfKey(week)
-  const cur = tiles.find((t) => t.key === week) || tiles[tiles.length - 1]
   const rows = weekBills(s, w)
   const toBill = rows.filter((r) => r.state === 'tobill')
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
       <WeekPicker weeks={tiles} value={week} onChange={onWeek} />
-      <Status tone={cur.tone}>{w.current ? 'Running. Bill it Monday' : cur.status}</Status>
+      {w.current && <span className="text-[0.875rem] text-muted">Bill it Monday</span>}
       {/* (Dec 10) a phone: the amount alone beside its status ("3 to bill · $39,120") and the button at the end of that
           line — one line, nothing wrapping in two */}
       <span className="ml-auto flex items-center gap-3 text-[0.8125rem] text-muted max-md:ml-0 max-md:flex-1">
@@ -74,15 +65,15 @@ export function ProgressToolbar({ week, onWeek }: { week: string; onWeek: (k: st
           <b className="font-semibold tnum text-ink max-md:text-[0.9375rem]">{fmtMoney(w.current ? rows.reduce((n, r) => n + r.weekAmount, 0) : toBill.reduce((n, r) => n + billTotal(r), 0))}</b>
           <span className="max-md:hidden">{w.current ? ' installed so far' : ' to bill'}</span>
         </span>
-        {toBill.length > 1 && <Button variant="primary" icon={<Check />} onClick={() => makeAllBills(week)} className={cn(BAR_MAIN, 'max-md:ml-auto')}>Make all {toBill.length} bills</Button>}
+        {toBill.length > 0 && <Button variant="primary" icon={<Check />} onClick={() => (toBill.length > 1 ? makeAllBills(week) : makeBill(toBill[0].jobId, week))} className={cn(BAR_MAIN, 'max-md:ml-auto')} data-make-bills>{toBill.length > 1 ? `Make all ${toBill.length} bills` : 'Make the bill'}</Button>}
       </span>
     </div>
   )
 }
 
-const COLS = cn('grid grid-cols-[minmax(0,1fr)_7.5rem_10.5rem_8.5rem_10rem_9.25rem] items-center gap-4 lg:gap-x-6 max-xl:grid-cols-[minmax(0,1fr)_7.5rem_9.5rem_8.5rem_10rem] max-lg:grid-cols-[minmax(0,1fr)_auto]', EVEN)
-/** on a wide screen: each column its room, the rest shared evenly (the button stays at the right) */
-const WIDE = evenVars([14, 7, 10.5, 7, 8, 9.25], { fixedLast: true })
+const COLS = cn('grid grid-cols-[minmax(0,1fr)_7.5rem_10.5rem_8.25rem_8.5rem] items-center gap-4 lg:gap-x-6 max-lg:grid-cols-[minmax(0,1fr)_auto]', EVEN)
+/** on a wide screen: each column its room, the rest shared evenly */
+const WIDE = evenVars([14, 7, 10.5, 8.25, 8.5], { fixedLast: true })
 export function ProgressList({ week }: { week: string }) {
   const s = useStore()
   const w = weekOfKey(week)
@@ -93,11 +84,10 @@ export function ProgressList({ week }: { week: string }) {
         <span>Project</span>
         <span className="text-right">Work this week</span>
         <span>Installed · billed</span>
-        <span className="text-right">To bill</span>
         <span>Status</span>
-        <span className="max-xl:hidden" />
+        <span className="text-right">To bill</span>
       </div>
-      {rows.map((r) => <BillLine key={r.jobId} r={r} only={rows.filter((x) => x.state === 'tobill').length === 1} />)}
+      {rows.map((r) => <BillLine key={r.jobId} r={r} />)}
       {!rows.length && <div className={cn('py-8 text-center text-[0.84375rem] text-muted', PX)}>{w.current ? 'No daily updates yet this week. It fills in as the site manager sends them.' : 'No work logged that week.'}</div>}
       <div className={cn('flex items-start gap-2 border-t border-line-2 bg-wash/60 py-3 text-[0.78125rem] leading-snug text-muted', PX)}>
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -109,8 +99,8 @@ export function ProgressList({ week }: { week: string }) {
   )
 }
 
-/** one project's week. "Make the bill" is blue only when it's the only one — with more, "Make all" up top is the blue one */
-function BillLine({ r, only }: { r: WeekBill; only?: boolean }) {
+/** one project's week: where it stands is its tag; its bill is made on top, for all of them, or inside */
+function BillLine({ r }: { r: WeekBill }) {
   const s = useStore()
   const job = s.jobs[r.jobId]
   if (!job) return null
@@ -129,7 +119,6 @@ function BillLine({ r, only }: { r: WeekBill; only?: boolean }) {
         <span className="block truncate text-[0.8125rem] text-muted max-lg:whitespace-normal">
           {job.client}
           <span className="lg:hidden">{r.days ? ` · ${r.days} ${r.days === 1 ? 'day' : 'days'} · ${rooms} ${rooms === 1 ? 'room' : 'rooms'}` : ' · nothing moved'}</span>
-          <span className="lg:hidden"> · {st.label}</span>
         </span>
       </span>
       <span className="text-right tnum max-lg:hidden" data-week-work>
@@ -143,26 +132,15 @@ function BillLine({ r, only }: { r: WeekBill; only?: boolean }) {
         </span>
         <span className="mt-1 block truncate text-[0.75rem] text-muted"><b className="font-semibold text-ink-2">{r.pct}%</b> in · {billedPct}% billed</span>
       </span>
+      <span className="max-lg:hidden"><EstTag cat={st.cat} word={st.label} /></span>
       <span className="text-right">
         {r.state === 'tobill' ? (
           <>
-            <span className="block text-[0.9375rem] font-bold tnum text-ink">{fmtMoney(total)}</span>
-            {cos.length > 0 && <span className="block truncate text-[0.75rem] text-muted">with {cos.map((c) => c.title.split(' · ')[0]).join(', ')}</span>}
+            <span className="block text-[0.9375rem] font-semibold tnum text-ink">{fmtMoney(total)}</span>
+            {cos.length > 0 && <span className="block break-words text-[0.75rem] text-muted">with {cos.map((c) => c.title.split(' · ')[0]).join(', ')}</span>}
           </>
-        ) : r.state === 'billed' && r.bill ? (
-          <span className="block text-[0.875rem] font-semibold tnum text-ink-2">{fmtMoney(r.bill.amount || 0)}</span>
-        ) : r.state === 'running' ? (
-          <span className="block text-[0.8125rem] text-muted">Monday</span>
-        ) : (
-          /* a phone: what it is is already on the line under the name ("Already billed") — nothing to say twice */
-          <span className="block truncate text-[0.8125rem] text-faint max-lg:hidden">{nothingWhy(r) || ''}</span>
-        )}
-      </span>
-      <span className="max-lg:hidden"><Status tone={st.tone}>{st.label}</Status></span>
-      <span className="flex justify-end max-xl:hidden" onClick={(e) => e.stopPropagation()}>
-        {r.state === 'tobill' ? <Button size="sm" variant={only ? 'primary' : undefined} icon={<Receipt />} onClick={() => makeBill(r.jobId, r.week.key)}>Make the bill</Button>
-          : r.bill && (r.state === 'billed' || r.state === 'later') ? <Button size="sm" variant="ghost" icon={<FileText />} onClick={() => s.open({ t: 'money', id: r.bill!.id })}>Open the bill</Button>
-            : <Button size="sm" variant="ghost" onClick={open}>See the week</Button>}
+        ) : <span className="block text-[0.9375rem] font-medium tnum text-ink-2">{r.state === 'billed' && r.bill ? fmtMoney(r.bill.amount || 0) : '–'}</span>}
+        <span className="mt-1 hidden justify-end max-lg:flex"><EstTag cat={st.cat} word={st.label} /></span>
       </span>
     </div>
   )

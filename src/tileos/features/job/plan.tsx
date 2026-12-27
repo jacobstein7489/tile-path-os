@@ -373,7 +373,7 @@ type Fact = { icon: React.ReactNode; label: string; value: string; sub?: string;
 export function AtAGlance({ job, setTab }: { job: Job; setTab: SetTab }) {
   const s = useStore()
   const crew = installerOf(s, job) || (job.crew as PersonKey | undefined)
-  const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id && p.status !== 'Rejected') || [...s.ipos].reverse().find((p) => p.jobId === job.id)
+  const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id && !p.extra && p.status !== 'Rejected') || [...s.ipos].reverse().find((p) => p.jobId === job.id && !p.extra)
   const b = s.bookings.find((x) => x.jobId === job.id)
   const start = job.dates?.start ? `${job.dates.start} – ${job.dates.finish}` : b ? `${md(b.start)} – ${md(b.end)}` : s.prep[job.id]?.targetISO ? `Starts ${labelFromIso(s.prep[job.id]!.targetISO!)}` : 'No dates yet'
   const tiles = tilesOf(job.id)

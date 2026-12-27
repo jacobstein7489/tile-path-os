@@ -15,8 +15,9 @@ import { InstallerPOCard } from '../field'
 import { Section, Empty, Strip } from './kit'
 import { HEAD_ROW, Group, BAND, BAND_LABEL } from '@/tileos/components/ui/page'
 import { curRev, revTotal } from '@/tileos/data/estimates'
-import { useQbEstimates, qbOfJob, qbWord, qbCat, qbDay, QbMark } from '../qbestlist'
-import { poRatio } from '../poratio'
+import { useQbEstimates, qbOfJob, qbCat, qbDay, EstTag, type TagCat } from '../qbestlist'
+import { poRatio, ipoTotal } from '../poratio'
+import { ipoStatus } from '../postand'
 import type { IPO } from '@/tileos/data/field'
 
 /** a project's money in one place: contract (with approved changes), invoiced and paid so far */
@@ -71,21 +72,24 @@ const COLS = 'grid grid-cols-[minmax(0,1.5fr)_minmax(0,1.3fr)_7.5rem_7.5rem] ite
 /** one line: what · where it is · the date · how much (a phone: what and how much, where it is under them) */
 const LINE = cn(COLS, 'min-h-12 w-full min-w-0 border-t border-line-2 px-5 py-2 text-left transition-colors row-hover max-sm:flex max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-0.5 max-sm:px-4')
 /** the column names over the lines */
+const EST_ORDER = { approved: 0, sent: 1, lost: 2 }
 const HEAD = cn(HEAD_ROW, COLS, 'px-5 max-sm:hidden')
 const NAME = 'min-w-0 flex-1 truncate text-[0.9375rem] text-ink'
 const MID = 'flex min-w-0 items-center gap-2 text-[0.8125rem] max-sm:order-3 max-sm:basis-full max-sm:text-[0.75rem]'
 const DATE = 'truncate text-right text-[0.8125rem] tnum text-muted max-sm:hidden'
 const AMT = 'shrink-0 text-right text-[0.875rem] font-semibold tnum text-ink max-sm:order-2 max-sm:ml-auto'
 /** where a bill is, in a word or two — the invoice, and how far it got */
-function billWhere(m: MoneyItem): { text: string; cls: string } {
-  const ref = m.ref ? (m.ref.startsWith('#') ? m.ref : `#${m.ref}`) : ''
-  if (m.state === 'paid') return { text: [ref, 'Paid'].filter(Boolean).join(' · '), cls: 'font-medium text-[#2c8a5b]' }
-  if (m.paid) return { text: [ref, `${fmtMoney(m.paid)} paid`].filter(Boolean).join(' · '), cls: 'text-ink-2' }
-  const steps = MONEY_STEPS[m.kind]
-  if (m.step < 0 || m.state === 'upcoming') return { text: m.due || 'Later', cls: 'text-muted' }
-  if (!ref) return { text: 'Not invoiced yet', cls: 'font-medium text-warn-700' }
-  return { text: [ref, steps[m.step] || ''].filter(Boolean).join(' · ') || '', cls: 'text-ink-2' }
+/* (Dec 26, 18:23, Jacob: "not yet invoiced, and then an extra Create invoice… this is how old-fashioned software does it") one
+   word, in the same tag as everywhere; what to do next is inside, a tap on the line */
+export function billWhere(m: MoneyItem): { word: string; cat: TagCat } {
+  if (m.state === 'paid') return m.kind === 'custpo' ? { word: 'Received', cat: 'approved' } : { word: 'Paid', cat: 'approved' }
+  if (m.paid) return { word: 'Part paid', cat: 'revision' }
+  if (m.step < 0 || m.state === 'upcoming') return { word: 'Later', cat: 'quiet' }
+  if (m.kind === 'custpo') return { word: 'Not received', cat: 'quiet' }
+  if (m.dueTone === 'bad') return { word: 'Late', cat: 'bad' }
+  return m.ref ? { word: 'Invoiced', cat: 'sent' } : { word: 'Not invoiced', cat: 'quiet' }
 }
+const refOf = (m: MoneyItem) => (m.ref ? ` #${m.ref.replace(/^#/, '')}` : '')
 /** a bill's date: when it was paid, when it's due, or when it went out */
 function billDate(m: MoneyItem): string {
   if (m.state === 'paid') return m.date ? `Paid ${m.date}` : 'Paid'
@@ -134,11 +138,8 @@ export function MoneyTab({ job }: { job: Job }) {
             const w = billWhere(m)
             return (
               <button key={m.id} onClick={() => s.open({ t: 'money', id: m.id })} className={LINE} data-bill={m.id}>
-                <span className={NAME}>{m.title}</span>
-                <span className={MID}>
-                  <span className={cn('min-w-0 truncate', w.cls)}>{w.text}</span>
-                  {m.action && m.state !== 'paid' && <span className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-[0.75rem] font-semibold text-brand-700" data-bill-next>{m.action}</span>}
-                </span>
+                <span className={NAME}>{m.title}<span className="text-muted">{refOf(m)}</span></span>
+                <span className={MID} data-bill-status><EstTag cat={w.cat} word={w.word} /></span>
                 <span className={DATE}>{billDate(m)}</span>
                 <span className={AMT}>{m.amount ? fmtMoney(m.amount) : ''}</span>
               </button>
@@ -153,16 +154,18 @@ export function MoneyTab({ job }: { job: Job }) {
             return (
               <button key={e.id} onClick={() => (e.revs.some((x) => x.sentOn) || e.status === 'approved' ? s.open({ t: 'estsend', id: e.id, sent: true }) : s.open({ t: 'estimate', id: e.id }))} className={LINE} data-est-line={e.id}>
                 <span className={NAME}>Estimate {e.id}{e.revs.length > 1 ? ` · revision ${r?.n}` : ''}</span>
-                <span className={cn(MID, e.status === 'approved' ? 'text-ink-2' : 'text-warn-700')}><span className="truncate">{e.status === 'approved' ? 'Approved' : 'Not approved yet'}</span></span>
+                <span className={MID}><EstTag cat={e.status === 'approved' ? 'approved' : 'sent'} /></span>
                 <span className={DATE}>{e.status === 'approved' && e.approvedOn ? e.approvedOn : ''}</span>
                 <span className={AMT}>{fmtMoney(revTotal(r))}</span>
               </button>
             )
           })}
-          {[...qbEsts].reverse().map((e) => (
+          {/* (Dec 26, Jacob: "it says rejected, closed… it should be very easy to read") the same words and colors as
+              Estimates: approved first, then pending, the lost ones last */}
+          {[...qbEsts].reverse().sort((a, b) => EST_ORDER[qbCat(a)] - EST_ORDER[qbCat(b)]).map((e) => (
             <button key={e.id} onClick={() => s.open({ t: 'qbest', id: e.id, ids: qbEsts.map((x) => x.id) })} className={LINE} data-qb-est-line={e.id}>
-              <span className={cn(NAME, 'flex items-center gap-2')}><QbMark cat={qbCat(e)} /><span className="min-w-0 truncate">Estimate{e.doc ? ` #${e.doc}` : ''}</span></span>
-              <span className={cn(MID, 'text-ink-2')}><span className="truncate">{qbWord(e)}</span></span>
+              <span className={NAME}>Estimate{e.doc ? ` #${e.doc}` : ''}</span>
+              <span className={MID}><EstTag cat={qbCat(e)} /></span>
               <span className={DATE}>{qbDay(e.date)}</span>
               <span className={AMT}>{fmtMoney(e.total)}</span>
             </button>
@@ -172,7 +175,7 @@ export function MoneyTab({ job }: { job: Job }) {
             return (
               <button key={m.id} onClick={() => s.open({ t: 'money', id: m.id })} className={LINE} data-co-line={m.id}>
                 <span className={NAME}>{m.title}</span>
-                <span className={cn(MID, m.step < 0 ? 'font-medium text-warn-700' : m.state === 'paid' ? 'font-medium text-[#2c8a5b]' : 'text-ink-2')}><span className="truncate">{m.state === 'paid' ? 'Paid' : m.step < 0 ? 'Waiting for the client’s yes' : m.state === 'waiting' ? 'Billed' : 'Approved'}</span></span>
+                <span className={MID}><EstTag cat={m.state === 'paid' ? 'approved' : m.step < 0 ? 'sent' : m.state === 'waiting' ? 'sent' : 'approved'} word={m.state === 'paid' ? 'Paid' : m.step < 0 ? 'Pending' : m.state === 'waiting' ? 'Invoiced' : 'Approved'} /></span>
                 <span className={DATE}>{m.state === 'paid' && m.date ? `Paid ${m.date}` : sent ? `Sent ${sent}` : ''}</span>
                 <span className={AMT}>{fmtMoney(m.amount || m.meta?.estimate || 0)}</span>
               </button>
@@ -181,7 +184,7 @@ export function MoneyTab({ job }: { job: Job }) {
           {before > 0 && (
             <div className={cn(LINE, 'hover:bg-transparent')}>
               <span className={NAME}>Changes approved before Tile OS</span>
-              <span className={cn(MID, 'text-ink-2')}><span className="truncate">Approved</span></span>
+              <span className={MID}><EstTag cat="approved" /></span>
               <span className={DATE}></span>
               <span className={AMT}>{fmtMoney(before)}</span>
             </div>
@@ -216,25 +219,46 @@ export function MoneyTab({ job }: { job: Job }) {
 const IPO_COLS = 'grid grid-cols-[minmax(0,1.6fr)_7rem_7rem_4.5rem] items-center gap-x-6 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3'
 function InstallerSheet({ job }: { job: Job }) {
   const s = useStore()
-  const ipo0: IPO | undefined = [...s.ipos].reverse().find((p) => p.jobId === job.id && p.status !== 'Rejected')
+  const ipo0: IPO | undefined = [...s.ipos].reverse().find((p) => p.jobId === job.id && !p.extra && p.status !== 'Rejected')
   /* a draft with nothing priced on it isn't a PO yet — it's who's on the job */
   const blank = !!ipo0 && ipo0.status === 'Draft' && !ipo0.lines.some((l) => (l.amount || 0) > 0) && !ipo0.changes.length
   const ipo = blank ? undefined : ipo0
-  /* its own band, like Bills and Contract — the installer's circle, which PO, where it stands; the button on the right */
-  const head = (right?: React.ReactNode) => (
-    <header className={cn(BAND, 'min-h-11 gap-x-3 gap-y-0.5 px-5 py-1.5 max-sm:px-4')} data-band>
-      <span className="flex min-w-0 flex-1 items-center gap-2.5 max-sm:flex-wrap max-sm:gap-y-0.5">
-        <span className={BAND_LABEL}>Installer PO</span>
-        {/* on the band: who, which PO, where it stands — in paper white (the words say it; no colors on the green) */}
-        {ipo && <span className="inline-flex min-w-0 items-center gap-2 text-[0.8125rem] text-muted max-sm:basis-full"><Avatar who={ipo.crew} size={20} /><span className="min-w-0 break-words"><b className="font-semibold text-ink-2">{PEOPLE[ipo.crew]?.name}</b> · {ipo.id}{ipo.rev ? ` · rev ${ipo.rev}` : ''} · <span className={ipo.status === 'Draft' ? '' : 'font-semibold text-ink-2'}>{ipo.status === 'Accepted' ? `accepted ${ipo.date}` : ipo.status === 'Sent' ? 'waiting for his OK' : 'draft, not sent'}</span></span></span>}
-      </span>
-      {right && <span className="flex shrink-0 items-center gap-2">{right}</span>}
-    </header>
+  /* its own band, like Bills and Contract: who, which PO, where it stands, in the same tag as everywhere */
+  const head = (right?: React.ReactNode) => {
+    const x = ipo ? ipoStatus(ipo) : null
+    return (
+      <header className={cn(BAND, 'min-h-11 gap-x-3 gap-y-1.5 px-5 py-1.5 max-sm:px-4')} data-band>
+        <span className="flex min-w-0 flex-1 items-center gap-2.5">
+          <span className={BAND_LABEL}>Installer PO</span>
+          {ipo && <span className="min-w-0 break-words text-[0.875rem] text-ink-2">{PEOPLE[ipo.crew]?.name} · {ipo.id}</span>}
+        </span>
+        {x && <EstTag cat={x.cat} word={x.label} />}
+        {right && <span className="flex shrink-0 items-center gap-2">{right}</span>}
+      </header>
+    )
+  }
+  /* a second installer on the job: his own PO, one line */
+  const others = s.ipos.filter((p) => p.jobId === job.id && p.extra)
+  const more = others.length > 0 && (
+    <div data-installer-others>
+      {others.map((p) => {
+        const x = ipoStatus(p)
+        return (
+          <button key={p.id} type="button" onClick={() => s.open({ t: 'ipo', id: p.id })} className={LINE} data-installer-other={p.id}>
+            <span className={NAME}>{PEOPLE[p.crew]?.name} · {p.id}</span>
+            <span className={MID}><EstTag cat={x.cat} word={x.label} /></span>
+            <span className={DATE}>{p.date}</span>
+            <span className={AMT}>{fmtMoney(ipoTotal(p))}</span>
+          </button>
+        )
+      })}
+    </div>
   )
   if (blank && ipo0) return (
     <section className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-installer-sheet data-installer-blank>
       {head(<Button size="sm" onClick={() => s.open({ t: 'ipo', id: ipo0.id })}>Make his PO</Button>)}
-      <div className="border-t border-line-2 px-5 py-3 text-[0.84375rem] text-ink-2 max-sm:px-4">{PEOPLE[ipo0.crew]?.name || 'The installer'} is on this job. No PO with prices yet. Make one when you’re ready; it isn’t sent until you send it.</div>
+      <div className="border-t border-line-2 px-5 py-3 text-[0.84375rem] text-ink-2 max-sm:px-4">{PEOPLE[ipo0.crew]?.name || 'The installer'} is on this job. No PO yet.</div>
+      {more}
     </section>
   )
   if (!ipo) {
@@ -244,17 +268,19 @@ function InstallerSheet({ job }: { job: Job }) {
     const budget = r0.sold ? Math.floor((r0.sold * line) / 100) : 0
     /* he's on the job without a PO (a job already going, or a handshake) — make one when you're ready */
     const on = installerOf(s, job) as PersonKey | undefined
-    const turned = [...s.ipos].reverse().find((p) => p.jobId === job.id)?.status === 'Rejected'
+    const turned = [...s.ipos].reverse().find((p) => p.jobId === job.id && !p.extra)?.status === 'Rejected'
     if (on && PEOPLE[on] && !turned) return (
       <section className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-installer-sheet data-installer-no-po>
         {head(<Button size="sm" onClick={() => pickInstaller(job.id, on)}>Make his PO</Button>)}
-        <div className="border-t border-line-2 px-5 py-3 text-[0.84375rem] text-ink-2 max-sm:px-4">{PEOPLE[on].name} is on this job · no PO.{budget ? <> At {line}% of the estimate, his PO would stay under <b className="font-semibold tnum text-ink">{fmtMoney(budget)}</b>.</> : null}</div>
+        <div className="border-t border-line-2 px-5 py-3 text-[0.84375rem] text-ink-2 max-sm:px-4">{PEOPLE[on].name} is on this job. No PO yet.{budget ? <> Keep it under <b className="font-semibold tnum text-ink">{fmtMoney(budget)}</b> ({line}% of the estimate).</> : null}</div>
+        {more}
       </section>
     )
     return (
       <section className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-installer-sheet>
-        {head(<Button size="sm" onClick={() => s.open({ t: 'installerwin', jobId: job.id })}>Pick the installer</Button>)}
-        <div className="border-t border-line-2 px-5 py-3 text-[0.84375rem] text-ink-2 max-sm:px-4" data-ipo-budget>{budget ? <>No installer PO yet. At {line}% of the estimate, his PO should stay under <b className="font-semibold tnum text-ink">{fmtMoney(budget)}</b> · it's drafted from the scope and shows here next to the estimate, line by line.</> : 'No installer PO yet. His PO is drafted from the scope, and it shows here next to the estimate.'}</div>
+        {head(<Button size="sm" onClick={() => s.open({ t: 'book', jobId: job.id })}>Pick the installer</Button>)}
+        <div className="border-t border-line-2 px-5 py-3 text-[0.84375rem] text-ink-2 max-sm:px-4" data-ipo-budget>No PO yet.{budget ? <> Keep it under <b className="font-semibold tnum text-ink">{fmtMoney(budget)}</b> ({line}% of the estimate).</> : null}</div>
+        {more}
       </section>
     )
   }
@@ -286,7 +312,7 @@ function InstallerSheet({ job }: { job: Job }) {
   )
   return (
     <section className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-installer-sheet>
-      {head(<Button size="sm" onClick={() => s.open({ t: 'ipo', id: ipo.id })}>{ipo.status === 'Accepted' ? 'Open his PO' : 'Adjust his PO'}</Button>)}
+      {head(<Button size="sm" onClick={() => s.open({ t: 'ipo', id: ipo.id })}>Open it</Button>)}
       {/* the one line: his PO's share of what we sell the work for, on a bar with the company's line */}
       <div className="px-5 py-3.5 max-sm:px-4" data-ratio>
         {r.sold ? (
@@ -310,6 +336,7 @@ function InstallerSheet({ job }: { job: Job }) {
         <span className="text-right tnum text-ink max-sm:hidden">{fmtMoney(r.total)}</span>
         <span className={cn('text-right tnum', tone === 'bad' ? 'text-bad-600' : 'text-ink')}>{r.sold ? `${r.pct}%` : ''}</span>
       </div>
+      {more}
     </section>
   )
 }

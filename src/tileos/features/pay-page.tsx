@@ -2,11 +2,12 @@
  * Each week is the site manager's daily updates × the rates on the installer's PO; his bill sits next to it. */
 import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
-import { HandCoins, ArrowRight, Check, HardHat, MessageCircleQuestion, Undo2, TriangleAlert, ChevronRight, ChevronLeft, ChevronDown, CircleCheckBig, FileText, CalendarDays } from 'lucide-react'
+import { HandCoins, ArrowRight, Check, HardHat, MessageCircleQuestion, Undo2, TriangleAlert, ChevronRight, ChevronLeft, ChevronDown, CircleCheckBig, CalendarDays } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
-import { Avatar, Button, WIN_TITLE } from '@/tileos/components/ui/core'
+import { Avatar, Button, WIN_TITLE, BAR_MAIN } from '@/tileos/components/ui/core'
 import { Modal, Pop } from '@/tileos/components/ui/overlay'
 import { ListHead, WIN_ROW_GRID } from './winhead'
+import { EstTag, type TagCat } from './qbestlist'
 import { Page, Status, Row, Col, Meta, PX, STICKY_HEAD, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
@@ -55,33 +56,35 @@ export function PayPage() {
   const w = tiles.find((t) => t.key === sel) || tiles[tiles.length - 1]
   const n = w.kind === 'paid' ? w.paid.length : w.rows.length
   const total = w.kind === 'paid' ? w.paid.reduce((x, r) => x + r.total, 0) : w.kind === 'now' ? w.rows.reduce((x, r) => x + r.calc.total, 0) : w.rows.reduce((x, r) => x + r.owe, 0)
-  const toApprove = w.kind === 'live' ? w.rows.filter((r) => !isDone(r) && r.state !== 'asked') : []
+  const toApprove = w.kind === 'live' ? w.rows.filter((r) => !isDone(r)) : []
+  /* his bill says the same as the updates: approved together, on top. The others: opened one by one */
+  const match = toApprove.filter((r) => r.state === 'ready')
   return (
     <Page
       title="Installer pay"
       toolbar={
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
           <WeekPicker weeks={tiles} value={w.key} onChange={setSel} />
-          <Status tone={w.tone}>{w.kind === 'now' ? 'Running. Approve it Monday' : w.status}</Status>
+          {w.kind === 'now' && <span className="text-[0.875rem] text-muted">Approve it Monday</span>}
           <span className="ml-auto flex items-center gap-3 text-[0.8125rem] text-muted">
             <span>{n} {n === 1 ? 'installer' : 'installers'} · <b className="font-semibold tnum text-ink">{fmtMoney(total)}</b>{w.kind === 'now' ? ' so far' : ''}</span>
-            {toApprove.length > 1 && toApprove.every((r) => r.state === 'ready') && <Button size="sm" variant="primary" icon={<Check />} onClick={() => toApprove.forEach((r) => approvePay(r.crew, w.key))}>Approve all {toApprove.length}</Button>}
+            {match.length > 0 && <Button variant="primary" icon={<Check />} className={BAR_MAIN} onClick={() => match.forEach((r) => approvePay(r.crew, w.key))} data-approve-match>{match.length === toApprove.length ? (match.length > 1 ? `Approve all ${match.length}` : 'Approve it') : match.length > 1 ? `Approve the ${match.length} that match` : 'Approve the one that matches'}</Button>}
           </span>
         </div>
       }
     >
       {w.kind === 'paid' ? (
         <div style={PAID_WIDE}>
-          <div className={cn(HEAD_ROW, 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_8.125rem_10rem_8.125rem] gap-x-6 max-lg:hidden', EVEN, PX, STICKY_HEAD)}>
-            <span>Installer</span><span>Project</span><span className="text-right">Paid</span><span>Status</span><span />
+          <div className={cn(HEAD_ROW, 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_6rem_8.125rem_8.25rem] gap-x-6 max-lg:hidden', EVEN, PX, STICKY_HEAD)}>
+            <span>Installer</span><span>Project</span><span>Date</span><span className="text-right">Paid</span><span>Status</span>
           </div>
           {w.paid.map((r) => <PaidLine key={r.crew} r={r} />)}
           {!w.paid.length && <div className={cn('py-8 text-center text-[0.84375rem] text-muted', PX)}>Nobody worked that week.</div>}
         </div>
       ) : (
         <div style={PAY_WIDE}>
-          <div className={cn(HEAD_ROW, 'grid grid-cols-[minmax(0,1fr)_4.5rem_5.75rem_8.125rem_9.5rem_11rem] gap-x-6 max-lg:hidden', EVEN, PX, STICKY_HEAD)}>
-            <span>Installer</span><span className="text-right">Days</span><span className="text-right">Work done</span><span className="text-right">From the updates</span><span className="text-right">His bill</span><span />
+          <div className={cn(HEAD_ROW, 'grid grid-cols-[minmax(0,1fr)_4.5rem_5.75rem_8.125rem_8.125rem_8.25rem] gap-x-6 max-lg:hidden', EVEN, PX, STICKY_HEAD)}>
+            <span>Installer</span><span className="text-right">Days</span><span className="text-right">Work done</span><span className="text-right">From the updates</span><span className="text-right">His bill</span><span>Status</span>
           </div>
           {w.rows.map((r) => <PayLine key={r.crew} r={r} weekKey={w.key} />)}
           {!w.rows.length && <div className={cn('py-8 text-center text-[0.84375rem] text-muted', PX)}>{w.kind === 'now' ? 'No daily updates yet this week. It fills in as the site manager sends them.' : 'Nobody worked that week.'}</div>}
@@ -144,43 +147,37 @@ export function WeekPicker({ weeks, value, onChange }: { weeks: Pick<WeekTile, '
 }
 
 /** on a wide screen: each column its room, the rest shared evenly (the button stays at the right) */
-const PAY_WIDE = evenVars([12, 4.5, 5.75, 8, 8, 10], { fixedLast: true })
-const PAID_WIDE = evenVars([12, 14, 7, 9, 7], { fixedLast: true })
+const PAY_WIDE = evenVars([12, 4.5, 5.75, 8, 8, 8.25], { fixedLast: true })
+const PAID_WIDE = evenVars([12, 14, 6, 8, 8.25], { fixedLast: true })
 
+/** where his week stands: one word, in the same tag as everywhere */
+export const PAY_TAG: Record<PayRow['state'], { word: string; cat: TagCat }> = {
+  running: { word: 'This week', cat: 'sent' }, check: { word: 'Doesn’t match', cat: 'bad' }, ready: { word: 'Matches his bill', cat: 'estimating' }, nobill: { word: 'No bill yet', cat: 'quiet' }, asked: { word: 'Asked him', cat: 'revision' }, approved: { word: 'Approved', cat: 'approved' }, paid: { word: 'Paid', cat: 'approved' },
+}
 function PayLine({ r, weekKey }: { r: PayRow; weekKey: string }) {
   const s = useStore()
-  const st = PAY_STATE[r.state]
+  const st = PAY_TAG[r.state]
   const open = () => s.open({ t: 'pay', crew: r.crew, week: weekKey })
   return (
-    <div role="button" aria-label={`${PEOPLE[r.crew].name}. Open his week`} tabIndex={0} onClick={open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open() }} className={cn('grid min-h-[3rem] cursor-pointer grid-cols-[minmax(0,1fr)_4.5rem_5.75rem_8.125rem_9.5rem_11rem] xl:grid-cols-[var(--cols-xl)] items-center gap-3 lg:gap-x-6 border-t border-line-2 bg-white py-2 transition-colors first:border-t-0 row-hover max-lg:grid-cols-[minmax(0,1fr)_auto]', PX)}>
+    <div role="button" aria-label={`${PEOPLE[r.crew].name}. Open his week`} tabIndex={0} onClick={open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open() }} className={cn('grid min-h-[3rem] cursor-pointer grid-cols-[minmax(0,1fr)_4.5rem_5.75rem_8.125rem_8.125rem_8.25rem] xl:grid-cols-[var(--cols-xl)] items-center gap-3 lg:gap-x-6 border-t border-line-2 bg-white py-2 transition-colors first:border-t-0 row-hover max-lg:grid-cols-[minmax(0,1fr)_auto]', PX)}>
       <span className="flex min-w-0 items-center gap-2.5">
         <Avatar who={r.crew} size={28} />
         <span className="min-w-0">
           <span className="block truncate text-[0.9375rem] text-ink">{PEOPLE[r.crew].name}</span>
           {/* (Dec 10) a phone: the line wraps, never cut with "…" */}
-          <span className="block truncate text-[0.78125rem] text-muted max-lg:whitespace-normal">{jobsLabel(s, r)}<span className="lg:hidden"> · {st.label}</span></span>
+          <span className="block truncate text-[0.78125rem] text-muted max-lg:whitespace-normal">{jobsLabel(s, r)}</span>
         </span>
       </span>
       <span className="text-right text-[0.875rem] tnum text-ink-2 max-lg:hidden">{r.calc.days} {r.calc.days === 1 ? 'day' : 'days'}</span>
       <span className="text-right text-[0.875rem] tnum text-ink-2 max-lg:hidden">{r.calc.sf ? `${r.calc.sf} SF` : ''}</span>
-      <span className="text-right text-[0.875rem] font-semibold tnum text-ink">{fmtMoney(r.calc.total)}</span>
-      <span className="text-right max-lg:hidden">
-        {/* his bill, and in a word whether it matches — no separate status column */}
-        {r.bill ? (
-          <span className="block leading-tight">
-            <span className={cn('block text-[0.875rem] font-semibold tnum', r.state === 'check' || r.state === 'asked' ? 'text-bad-600' : 'text-ink')}>{fmtMoney(r.bill.amount)}</span>
-            {Math.abs(r.diff) > 25
-              ? <span className="block text-[0.75rem] font-medium text-bad-600">{`${r.diff > 0 ? '+' : '−'}${fmtMoney(Math.abs(r.diff))}`}{r.state === 'asked' ? ' · asked him' : ''}</span>
-              : <span className="block text-[0.75rem] text-ok-700">Matches</span>}
-          </span>
-        ) : <span className="text-[0.8125rem] text-faint">No bill yet</span>}
+      <span className="text-right text-[0.9375rem] font-medium tnum text-ink">{fmtMoney(r.calc.total)}<span className="mt-1 hidden justify-end max-lg:flex"><EstTag cat={st.cat} word={st.word} /></span></span>
+      <span className="text-right text-[0.9375rem] tnum max-lg:hidden">
+        {r.bill ? <>
+          <span className={cn('block font-medium', r.state === 'check' || r.state === 'asked' ? 'text-bad-600' : 'text-ink')}>{fmtMoney(r.bill.amount)}</span>
+          {Math.abs(r.diff) > 25 && <span className="block text-[0.8125rem] text-bad-600">{`${r.diff > 0 ? '+' : '−'}${fmtMoney(Math.abs(r.diff))}`}</span>}
+        </> : <span className="text-muted">–</span>}
       </span>
-      <span className="flex justify-end max-lg:hidden" onClick={(e) => e.stopPropagation()}>
-        {r.state === 'running' ? <span className="text-[0.8125rem] text-muted">Approve it Monday</span>
-          : r.state === 'ready' || r.state === 'nobill' ? <Button size="sm" icon={<Check />} onClick={() => approvePay(r.crew, weekKey)}>Approve {fmtMoney(r.owe)}</Button>
-            : r.state === 'check' || r.state === 'asked' ? <Button size="sm" onClick={open}>See the difference</Button>
-              : <span className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-ok-700"><Check className="h-4 w-4" />{st.label} {r.rec?.date}</span>}
-      </span>
+      <span className="max-lg:hidden"><EstTag cat={st.cat} word={st.word} /></span>
     </div>
   )
 }
@@ -190,7 +187,7 @@ function PaidLine({ r }: { r: PaidRow }) {
   const s = useStore()
   const open = () => s.open({ t: 'ipo', id: r.jobs[0].ipo })
   return (
-    <div role="button" aria-label={`${PEOPLE[r.crew].name} · paid ${r.paidOn}`} tabIndex={0} onClick={open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open() }} className={cn('grid min-h-[3rem] cursor-pointer grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_8.125rem_10rem_8.125rem] xl:grid-cols-[var(--cols-xl)] items-center gap-3 lg:gap-x-6 border-t border-line-2 bg-white py-2 transition-colors first:border-t-0 row-hover max-lg:grid-cols-[minmax(0,1fr)_auto]', PX)}>
+    <div role="button" aria-label={`${PEOPLE[r.crew].name} · paid ${r.paidOn}`} tabIndex={0} onClick={open} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open() }} className={cn('grid min-h-[3rem] cursor-pointer grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_6rem_8.125rem_8.25rem] xl:grid-cols-[var(--cols-xl)] items-center gap-3 lg:gap-x-6 border-t border-line-2 bg-white py-2 transition-colors first:border-t-0 row-hover max-lg:grid-cols-[minmax(0,1fr)_auto]', PX)}>
       <span className="flex min-w-0 items-center gap-2.5">
         <Avatar who={r.crew} size={28} />
         <span className="min-w-0">
@@ -199,9 +196,9 @@ function PaidLine({ r }: { r: PaidRow }) {
         </span>
       </span>
       <span className="truncate text-[0.875rem] text-ink-2 max-lg:hidden">{r.jobs.map((j) => s.jobs[j.jobId]?.name || j.jobId).join(' · ')}<span className="ml-2 text-[0.78125rem] text-faint">{r.jobs.map((j) => j.ipo).join(' · ')}</span></span>
-      <span className="text-right text-[0.875rem] font-semibold tnum text-ink">{fmtMoney(r.total)}</span>
-      <span className="max-lg:hidden"><Status tone="ok">Paid {r.paidOn}</Status></span>
-      <span className="flex justify-end max-lg:hidden" onClick={(e) => e.stopPropagation()}><Button size="sm" variant="ghost" icon={<FileText />} onClick={open}>His PO</Button></span>
+      <span className="text-[0.875rem] text-muted max-lg:hidden">{r.paidOn}</span>
+      <span className="text-right text-[0.9375rem] font-medium tnum text-ink">{fmtMoney(r.total)}<span className="mt-1 hidden justify-end max-lg:flex"><EstTag cat="approved" word="Paid" /></span></span>
+      <span className="max-lg:hidden"><EstTag cat="approved" word="Paid" /></span>
     </div>
   )
 }
@@ -212,27 +209,24 @@ export function PayWeekModal({ level }: { level: number }) {
   const week = PAY_WEEKS[0]
   const rows = payRows(s, week)
   const total = rows.reduce((n, r) => n + r.owe, 0)
+  const match = rows.filter((r) => r.state === 'ready')
   return (
-    <Modal level={level} size="lg" onClose={s.close} title={`Installer pay · week of ${week.label}`} inlineClose header={<ListHead kind={{ icon: <HandCoins />, label: 'Installer pay' }} title={`Installer pay · week of ${week.label}`} sub={`From the site manager’s daily updates × the rates on each PO${smp(' · sample amounts')}`} who={meOf(s.role)} me={meOf(s.role)} when="Today" attrs={{ 'data-payweek-head': '' }} />} bodyClass="px-6 py-5 max-sm:px-4">
+    <Modal level={level} size="lg" footer={match.length ? <Button variant="primary" icon={<Check />} className="ml-auto max-sm:w-full" onClick={() => match.forEach((r) => approvePay(r.crew, week.key))} data-approve-match>{match.length > 1 ? `Approve the ${match.length} that match` : `Approve ${PEOPLE[match[0].crew].short}, ${fmtMoney(match[0].owe)}`}</Button> : undefined} onClose={s.close} title={`Installer pay · week of ${week.label}`} inlineClose header={<ListHead kind={{ icon: <HandCoins />, label: 'Installer pay' }} title={`Installer pay · week of ${week.label}`} sub={`From the site manager’s daily updates × the rates on each PO${smp(' · sample amounts')}`} who={meOf(s.role)} me={meOf(s.role)} when="Today" attrs={{ 'data-payweek-head': '' }} />} bodyClass="px-6 py-5 max-sm:px-4">
       {/* on the window's own lines, the same as every list in a window: each one's circle under the marks above, the
           name under their names; how much and Approve straight down at the right */}
       <div className="-mx-6 -my-5 max-sm:-mx-4" data-payweek-list>
         {rows.map((r) => {
-          const st = PAY_STATE[r.state]
+          const st = PAY_TAG[r.state]
           return (
             <div key={r.crew} role="button" tabIndex={0} onClick={() => s.open({ t: 'pay', crew: r.crew, week: week.key })} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) s.open({ t: 'pay', crew: r.crew, week: week.key }) }}
-              className={cn(WIN_ROW_GRID, 'cursor-pointer grid-cols-[1rem_minmax(0,1fr)_auto_9.375rem] border-t border-line-2 px-6 py-2.5 text-left row-hover max-sm:grid-cols-[1rem_minmax(0,1fr)_auto] max-sm:px-4')} data-payweek-row={r.crew}>
+              className={cn(WIN_ROW_GRID, 'cursor-pointer grid-cols-[1rem_minmax(0,1fr)_auto_8.25rem] border-t border-line-2 px-6 py-2.5 text-left row-hover max-sm:grid-cols-[1rem_minmax(0,1fr)_auto] max-sm:px-4')} data-payweek-row={r.crew}>
               <span className="justify-self-center"><Avatar who={r.crew} size={22} /></span>
               <span className="min-w-0">
                 <span className="block break-words text-[0.90625rem] font-medium leading-snug text-ink">{PEOPLE[r.crew].name}</span>
-                <span className="block break-words text-[0.78125rem] leading-snug text-muted">{jobsLabel(s, r)} · {r.calc.days} days{r.bill ? ` · his bill ${fmtMoney(r.bill.amount)}` : ' · no bill yet'}</span>
+                <span className="block break-words text-[0.78125rem] leading-snug text-muted">{jobsLabel(s, r)} · {r.calc.days} {r.calc.days === 1 ? 'day' : 'days'}{r.bill ? ` · his bill ${fmtMoney(r.bill.amount)}` : ''}</span>
               </span>
               <span className="text-right text-[0.9375rem] font-bold tnum text-ink">{fmtMoney(r.calc.total)}</span>
-              <span className="text-right max-sm:hidden">
-                {r.state === 'ready' || r.state === 'nobill' ? (
-                  <Button size="sm" variant="primary" icon={<Check />} onClick={(e) => { e.stopPropagation(); approvePay(r.crew, week.key) }}>Approve</Button>
-                ) : <Status tone={st.tone}>{st.label}</Status>}
-              </span>
+              <span className="flex justify-end max-sm:col-span-2 max-sm:col-start-2 max-sm:justify-start"><EstTag cat={st.cat} word={st.word} /></span>
             </div>
           )
         })}
@@ -253,7 +247,6 @@ export function PayModal({ crew, week: wk, level }: { crew: PersonKey; week?: st
   const pos = row.calc.jobs.map((j) => poBalance(s, crew, j, week)).filter((x): x is NonNullable<typeof x> => !!x)
   const st = PAY_STATE[row.state]
   const off = row.state === 'check' || row.state === 'asked'
-  const many = row.calc.jobs.length > 1
   const header = (
     <div className="border-b border-line px-7 pb-4 pt-5 pr-16 max-sm:px-4">
       <div className="flex items-start gap-4 max-md:flex-col">

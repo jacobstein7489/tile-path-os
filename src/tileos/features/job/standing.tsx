@@ -82,7 +82,7 @@ function Stage({ job, phase, setView }: { job: Job; phase: Phase; setView: (v: B
 function CrewCard({ job }: { job: Job }) {
   const s = useStore()
   const crew = (installerOf(s, job) || job.crew) as PersonKey | undefined
-  const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id)
+  const ipo = [...s.ipos].reverse().find((p) => p.jobId === job.id && !p.extra)
   const b = bookingOf(s, job)
   const booked = job.stage === 'scheduled' || !!b
   const dep = moneyLine(s, job).dep

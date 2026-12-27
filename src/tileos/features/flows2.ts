@@ -367,7 +367,7 @@ export function pickInstaller(jobId: string, crew: PersonKey | 'tbd') {
   if (crew === 'tbd') {
     S().commit((s) => {
       s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: 'tbd' }
-      s.ipos = s.ipos.filter((p) => !(p.jobId === jobId && p.status === 'Draft'))
+      s.ipos = s.ipos.filter((p) => !(p.jobId === jobId && !p.extra && p.status === 'Draft'))
     }, 'Installer cleared')
     return
   }
@@ -375,12 +375,12 @@ export function pickInstaller(jobId: string, crew: PersonKey | 'tbd') {
   S().commit((s) => {
     syncInstaller(s, jobId, crew)
     s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew }
-    const live = s.ipos.find((p) => p.jobId === jobId && ['Sent', 'Accepted'].includes(p.status))
+    const live = s.ipos.find((p) => p.jobId === jobId && !p.extra && ['Sent', 'Accepted'].includes(p.status))
     if (live && live.crew === crew) {
       id = live.id
       return
     }
-    s.ipos = s.ipos.filter((p) => !(p.jobId === jobId && ['Draft', 'Rejected'].includes(p.status)))
+    s.ipos = s.ipos.filter((p) => !(p.jobId === jobId && !p.extra && ['Draft', 'Rejected'].includes(p.status)))
     id = 'IPO-' + (/^\d/.test(jobId) ? jobId.toUpperCase() : 201 + s.ipos.length)
     if (s.ipos.some((p) => p.id === id)) id = id + '-' + (s.ipos.length + 1)
     s.ipos.push({ id, jobId, crew, status: 'Draft', date: NOW, lines: draftIPOLines(s, jobId, crew), changes: [], log: [L(me(), `Drafted for ${PEOPLE[crew].name} from the project scope${s.rules.crewRates?.[crew] ? ' at his prices' : ''}`)] })
@@ -407,7 +407,7 @@ export function putOnNoPO(jobId: string, crew: PersonKey) {
     syncInstaller(s, jobId, crew)
     s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew }
     /* a draft with nothing priced on it was only who's on the job — it goes */
-    s.ipos = s.ipos.filter((p) => !(p.jobId === jobId && (p.status === 'Rejected' || (p.status === 'Draft' && !p.lines.some((l) => (l.amount || 0) > 0) && !p.changes.length))))
+    s.ipos = s.ipos.filter((p) => !(p.jobId === jobId && !p.extra && (p.status === 'Rejected' || (p.status === 'Draft' && !p.lines.some((l) => (l.amount || 0) > 0) && !p.changes.length))))
     const recs = (s.stepRecs[jobId] ||= {})
     for (const key of ['installer', 'confirmed']) {
       const r = (recs[key] ||= {})
@@ -420,22 +420,61 @@ export function putOnNoPO(jobId: string, crew: PersonKey) {
     addHist(s, jobId, { who: me(), kind: 'schedule', title: `Installer on the job · ${PEOPLE[crew].name}`, detail: 'No PO in Tile OS. One can be made from Billing any time' })
   }, `${PEOPLE[crew].short} is on the job`, { sub: 'No PO. Make one from Billing any time.' })
 }
+/** the job's POs that are out: sent, or accepted */
+export const livePOs = (s: Pick<Store, 'ipos'>, jobId: string) => s.ipos.filter((p) => p.jobId === jobId && ['Sent', 'Accepted'].includes(p.status))
+const lineKey = (l: IPOLine) => l.itemId || `d:${l.item.toLowerCase().slice(0, 60)}`
+const unitOf = (l: IPOLine) => l.qty.replace(/^[\d,.\s]+/, '')
+/** (Dec 26) what a new PO on the job is for: all of it — or, when a PO is out already, only what isn't on one yet (an
+ *  estimate they said yes to since) */
+export function leftLines(s: Store, jobId: string, crew?: string): IPOLine[] {
+  const all = draftIPOLines(s, jobId, crew)
+  const live = livePOs(s, jobId)
+  if (!live.length) return all
+  const on = new Map<string, number>()
+  /* a line with no quantity pays for all of that work */
+  live.flatMap((p) => p.lines).forEach((l) => on.set(lineKey(l), l.n ? (on.get(lineKey(l)) || 0) + l.n : Infinity))
+  return all.flatMap((l) => {
+    const had = on.get(lineKey(l))
+    if (!had) return [l]
+    const n = Math.round(((l.n || 0) - had) * 100) / 100
+    return n > 0 ? [{ ...l, n, qty: `${n.toLocaleString('en-US')} ${unitOf(l)}`.trim(), amount: Math.round(n * (l.rate || 0)) }] : []
+  })
+}
+/** more work on a PO he already has: the same work at the same price is one line */
+export function addLines(had: IPOLine[], more: IPOLine[]): IPOLine[] {
+  const out = had.map((l) => ({ ...l }))
+  more.forEach((l) => {
+    const m = out.find((x) => lineKey(x) === lineKey(l) && x.n && l.n && (x.rate || 0) === (l.rate || 0))
+    if (!m) { out.push({ ...l }); return }
+    m.n = Math.round((m.n! + l.n!) * 100) / 100
+    m.qty = `${m.n.toLocaleString('en-US')} ${unitOf(m)}`.trim()
+    m.amount += l.amount
+  })
+  return out
+}
 /** book the installer: his PO (lines from the project scope) is created and sent to him in one step.
- *  It shows in Purchase orders and on the project; he accepts or turns it down. */
-export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean; note?: string; /** the lines as they were looked over */ lines?: IPOLine[] } = { send: true }) {
+ *  It shows in Purchase orders and on the project; he accepts or turns it down. (Dec 26) A job with a PO out already:
+ *  the same installer gets the rest added to his PO (a revision); another one gets his own PO, for his part */
+export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean; note?: string; /** the lines as they were looked over */ lines?: IPOLine[]; /** the draft (or the one he turned down) this takes the place of */ instead?: string } = { send: true }) {
   const j0 = S().jobs[jobId]
   if (!j0) return ''
+  const out = livePOs(S(), jobId)
+  const his = out.find((p) => p.crew === crew)
+  if (his && o.send) { setIPOLines(his.id, addLines(his.lines, o.lines || leftLines(S(), jobId, crew)), { revise: true }); return his.id }
+  const extra = out.length > 0
   let id = ''
   S().commit((s) => {
-    syncInstaller(s, jobId, crew)
-    s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew }
-    s.ipos = s.ipos.filter((p) => !(p.jobId === jobId && ['Draft', 'Rejected'].includes(p.status)))
+    if (!extra) {
+      syncInstaller(s, jobId, crew)
+      s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew }
+    }
+    s.ipos = s.ipos.filter((p) => !(p.jobId === jobId && (extra ? p.id === o.instead || (p.extra && p.crew === crew) : true) && ['Draft', 'Rejected'].includes(p.status)))
     id = nextPO()
-    const lines = o.lines || draftIPOLines(s, jobId, crew)
+    const lines = o.lines || leftLines(s, jobId, crew)
     const total = lines.reduce((n, l) => n + l.amount, 0)
-    s.ipos.push({ id, jobId, crew, status: o.send ? 'Sent' : 'Draft', date: NOW, lines, changes: [], log: [L(me(), o.send ? `Created from the project scope and sent to ${PEOPLE[crew].name}` : `Drafted for ${PEOPLE[crew].name} from the project scope`), ...(o.note ? [L(me(), o.note)] : [])] })
+    s.ipos.push({ id, jobId, crew, status: o.send ? 'Sent' : 'Draft', date: NOW, lines, changes: [], ...(extra ? { extra: true } : {}), log: [L(me(), o.send ? `Sent to ${PEOPLE[crew].name}` : `Saved for ${PEOPLE[crew].name}, not sent yet`), ...(o.note ? [L(me(), o.note)] : [])] })
     if (o.send) newTask(s, { jobId, title: `${PEOPLE[crew].name} to accept ${id} · ${s.jobs[jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: PEOPLE[crew].name, followUp: 'Tomorrow', tone: 'info', where: id, action: { label: 'Open PO', kind: 'ipo:' + id } })
-    addHist(s, jobId, { who: me(), kind: 'schedule', title: o.send ? `${id} sent to ${PEOPLE[crew].name} · ${fmtMoney(total)}` : `${id} drafted for ${PEOPLE[crew].name}`, detail: 'Installer PO from the project scope', ref: { t: 'ipo', id } })
+    addHist(s, jobId, { who: me(), kind: 'schedule', title: o.send ? `${id} sent to ${PEOPLE[crew].name} · ${fmtMoney(total)}` : `${id} drafted for ${PEOPLE[crew].name}`, detail: extra ? 'A second installer on the job' : 'Installer PO', ref: { t: 'ipo', id } })
   }, o.send ? `PO sent to ${PEOPLE[crew].name}` : `Draft PO saved for ${PEOPLE[crew].name}`, o.send ? { sub: 'His answer shows on the PO.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] } : undefined)
   /* the real app: his PO goes to him by email */
   if (o.send && id) deliver(id)
@@ -509,7 +548,8 @@ export function answerIPO(ipoId: string, ok: boolean, reason?: string, o: { from
     p.reason = ok ? undefined : reason
     p.date = NOW
     p.log.push(L(p.crew, ok ? 'Accepted' : `Rejected${reason ? ' · ' + reason : ''}`))
-    if (ok) { syncInstaller(s, p.jobId, p.crew); s.prep[p.jobId] = { ...(s.prep[p.jobId] || {}), installer: p.crew } }
+    /* (a second installer, for a part of the job: the job's installer stays who he was) */
+    if (ok && !p.extra) { syncInstaller(s, p.jobId, p.crew); s.prep[p.jobId] = { ...(s.prep[p.jobId] || {}), installer: p.crew } }
     closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'ipo:' + ipoId || t.action?.kind === 'ipoaccept:' + ipoId).map((t) => t.id), ok ? 'Accepted' : 'Rejected')
     tell(s, `ipo-${ipoId}-${p.rev || 1}-${ok ? 'yes' : 'no'}`, `${PEOPLE[p.crew].short} ${ok ? 'accepted his PO' : 'can’t take the job'} · ${s.jobs[p.jobId]?.name}`, { jobId: p.jobId })
     if (!ok) newTask(s, { jobId: p.jobId, title: `${PEOPLE[p.crew].name} turned down ${s.jobs[p.jobId]?.name}. Pick another installer`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'now', due: 'Today', dueTone: 'warn', tone: 'warn', where: reason || p.id, action: { label: 'Open game plan', kind: 'upcoming' } })

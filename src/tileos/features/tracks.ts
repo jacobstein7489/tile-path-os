@@ -145,7 +145,7 @@ export function leadWords(s: Store, job: Job, t: TrackView): { who?: PersonKey; 
     const rec = s.stepRecs[job.id]?.[v.key]
     const task = v.taskId ? s.tasks.find((x) => x.id === v.taskId) : undefined
     const on = rec?.wait?.on || task?.waitingOn
-      || (v.key === 'qty' ? 'the new paperwork' : v.key === 'confirmed' ? (() => { const p = [...s.ipos].reverse().find((x) => x.jobId === job.id); return p ? PEOPLE[p.crew]?.short : 'the installer' })() : '')
+      || (v.key === 'qty' ? 'the new paperwork' : v.key === 'confirmed' ? (() => { const p = [...s.ipos].reverse().find((x) => x.jobId === job.id && !x.extra); return p ? PEOPLE[p.crew]?.short : 'the installer' })() : '')
     const when = v.due ? (v.due <= TODAY ? 'follow up today' : `${['delivered', 'matin'].includes(v.key) ? 'coming' : ['design', 'walk'].includes(v.key) ? 'set for' : 'follow up'} ${labelFromIso(v.due)}`) : undefined
     if (['delivered', 'matin'].includes(v.key)) return { who: v.owner, top: v.due ? `Coming ${labelFromIso(v.due)}` : 'On the way', sub: name(v.owner) ? `${name(v.owner)} checks it in` : undefined, tone: 'wait' }
     if (['design', 'walk'].includes(v.key)) return { who: v.owner, top: v.due ? `Set for ${labelFromIso(v.due)}` : 'Set', sub: name(v.owner), tone: 'wait' }

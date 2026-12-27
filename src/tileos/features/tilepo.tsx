@@ -268,7 +268,7 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
         )}
         {!more && (
           <FormRow label="Who pays the store" hint={pays === 'client' ? 'The client bought the tile. This PO is our call for the delivery. No prices on it.' : 'We buy the tile. It has prices, and the store’s bill comes to us.'}>
-            <Segmented value={pays} onChange={setPays} className="max-sm:w-full max-sm:[&>button]:flex-1" items={[{ key: 'client', label: 'The client’s tile · deliver it' }, { key: 'us', label: 'We buy it' }]} />
+            <Segmented value={pays} onChange={setPays} className="max-sm:w-full max-sm:[&>button]:flex-1" items={[{ key: 'client', label: 'The client’s tile' }, { key: 'us', label: 'We buy it' }]} />
           </FormRow>
         )}
         <FormRow label="Store" hint={j ? <span className="inline-flex items-center gap-1.5"><Truck className="h-3.5 w-3.5" />{jobStores.length === 1 ? `Where this project’s tile comes from · delivered to ${j.address}` : jobStores.length ? `This project’s tile comes from ${jobStores.join(' and ')} · delivered to ${j.address}` : `No store on this project’s tile yet. It’s kept with the tile from this PO on · delivered to ${j.address}`}</span> : undefined}>

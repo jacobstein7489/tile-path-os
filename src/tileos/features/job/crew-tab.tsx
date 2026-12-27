@@ -27,7 +27,7 @@ export function InstallerTab({ job }: { job: Job }) {
   const s = useStore()
   const save = useSaveStatus()
   const crew = installerOf(s, job) || (job.crew as PersonKey | undefined)
-  const ipos = s.ipos.filter((p) => p.jobId === job.id)
+  const ipos = s.ipos.filter((p) => p.jobId === job.id && !p.extra)
   const ipo = [...ipos].reverse().find((p) => p.status !== 'Rejected') || ipos[ipos.length - 1]
   const bookings = s.bookings.filter((b) => b.jobId === job.id).sort((a, b) => a.start.localeCompare(b.start))
   const diary = s.diary[job.id] || []

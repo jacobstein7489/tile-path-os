@@ -59,7 +59,7 @@ export function runTaskAction(t: Task) {
   if (kind.startsWith('curb:')) return s.open({ t: 'roomfinish', jobId: t.jobId, room: kind.slice(5) })
   if (kind.startsWith('pay:')) { const [, crew, week] = kind.split(':'); return s.open({ t: 'pay', crew, week }) }
   /* (Dec 10) over the installer budget: his PO, where the meter is */
-  if (kind.startsWith('budget:')) { const jid = kind.slice(7); const p = [...s.ipos].reverse().find((x) => x.jobId === jid && (x.status === 'Sent' || x.status === 'Accepted')); return p ? s.open({ t: 'ipo', id: p.id }) : s.open({ t: 'job', id: jid, tab: 'billing' }) }
+  if (kind.startsWith('budget:')) { const jid = kind.slice(7); const p = [...s.ipos].reverse().find((x) => x.jobId === jid && !x.extra && (x.status === 'Sent' || x.status === 'Accepted')); return p ? s.open({ t: 'ipo', id: p.id }) : s.open({ t: 'job', id: jid, tab: 'billing' }) }
   /* (Dec 10) an installer's paper runs out: put the new one on file */
   if (kind.startsWith('subpaper:')) { const [, crew, k] = kind.split(':'); return s.open({ t: 'subpaper', crew, kind: k }) }
   if (kind === 'crewreport') return s.open({ t: 'crewreport', taskId: t.id })
@@ -1954,7 +1954,7 @@ export function siteChange(o: SiteChangeInput) {
     }
     newTask(s, { jobId: o.jobId, title: `Price ${co} · ${o.room} ${o.surface.toLowerCase()}`, type: 'Changes', owner: 'estimator', for: ['estimator'], watch: ['owner', 'pm'], state: 'now', due: 'Today', dueTone: 'warn', tone: 'info', where: `${o.label}: ${o.from} → ${o.to}`, detail: `${o.sfDelta ? `About ${o.sfDelta > 0 ? '+' : ''}${o.sfDelta} SF. ` : ''}Both scopes and the photos are attached. Send it to the GC from here.`, action: { label: 'Price it', kind: 'co:' + id } })
     if (o.doIPO) {
-      let ipo = s.ipos.find((p) => p.jobId === o.jobId)
+      let ipo = s.ipos.find((p) => p.jobId === o.jobId && !p.extra)
       if (!ipo && j?.crew) {
         ipo = { id: 'IPO-' + o.jobId.toUpperCase(), jobId: o.jobId, crew: j.crew, status: 'Accepted', date: NOW, lines: [], changes: [], log: [] }
         s.ipos.push(ipo)
@@ -2019,7 +2019,7 @@ export function approveChange(id: string, o: { by: string; how: string }) {
       sf.decided = [...(sf.decided || []), `${x.label}: ${x.to} · ${co} approved by ${o.by}`]
     }
     recalc(s, m.jobId)
-    const ipo = s.ipos.find((p) => p.jobId === m.jobId)
+    const ipo = s.ipos.find((p) => p.jobId === m.jobId && !p.extra)
     const ch = ipo?.changes.find((c) => c.co === co)
     if (ipo && ch) {
       ch.status = 'sent'

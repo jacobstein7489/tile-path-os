@@ -1190,3 +1190,29 @@ export function Circles({ groups, at, onPick, layout = 'below', size, label, cla
     </div>
   )
 }
+
+/** how many lines a page, as picked last on this device */
+export const PAGE_SIZES = [25, 50, 100]
+export function usePageSize(): [number, (n: number) => void] {
+  const [n, setN] = React.useState(() => { try { const v = Number(localStorage.getItem('tileos-page-size')); return PAGE_SIZES.includes(v) ? v : 25 } catch { return 25 } })
+  return [n, (v) => { setN(v); try { localStorage.setItem('tileos-page-size', String(v)) } catch { /* this time only */ } }]
+}
+/** (Dec 26, Jacob: "make some pages on it… an option how many you want on a page") a long list, a page at a time: how
+ *  many a page, "1–25 of 197" and the two arrows, at its foot. A short one: nothing */
+export function Pager({ at, total, onAt, size, onSize }: { at: number; total: number; onAt: (n: number) => void; size: number; onSize: (n: number) => void }) {
+  if (total <= PAGE_SIZES[0]) return null
+  const last = Math.ceil(total / size) - 1
+  const go = (n: number, el: HTMLElement) => { onAt(n); let x: HTMLElement | null = el.parentElement; while (x) { if (x.scrollTop) x.scrollTop = 0; x = x.parentElement } }
+  const B = 'inline-flex h-9 w-9 items-center justify-center rounded-[0.625rem] border border-line bg-white text-ink-2 transition-colors hover:bg-wash disabled:opacity-35 disabled:hover:bg-white'
+  return (
+    <div className="flex items-center gap-3 border-t border-line-2 px-5 py-2.5 max-md:px-4" data-pager>
+      <label className="relative mr-auto inline-flex h-9 items-center rounded-[0.625rem] border border-line bg-white text-[0.875rem] text-ink-2 transition-colors hover:bg-wash">
+        <select value={size} onChange={(e) => { onSize(Number(e.target.value)); onAt(0) }} aria-label="How many on a page" className="h-full cursor-pointer appearance-none bg-transparent pl-3 pr-8 outline-none" data-pager-size>{PAGE_SIZES.map((n) => <option key={n} value={n}>{n} a page</option>)}</select>
+        <ChevronDown className="pointer-events-none absolute right-2.5 h-4 w-4 text-faint" aria-hidden />
+      </label>
+      <span className="text-[0.875rem] tnum text-muted" data-pager-at>{at * size + 1}–{Math.min(total, (at + 1) * size)} of {total}</span>
+      <button type="button" className={B} disabled={at <= 0} aria-label="The page before" onClick={(e) => go(at - 1, e.currentTarget)} data-pager-prev><ChevronLeft className="h-4 w-4" /></button>
+      <button type="button" className={B} disabled={at >= last} aria-label="The next page" onClick={(e) => go(at + 1, e.currentTarget)} data-pager-next><ChevronRight className="h-4 w-4" /></button>
+    </div>
+  )
+}

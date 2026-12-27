@@ -7,7 +7,7 @@ import { NOW } from '@/tileos/lib/today'
 import { REAL } from '@/tileos/lib/save'
 import type { Notice } from '@/tileos/data/work'
 import type { PersonKey } from '@/tileos/data/model'
-import { estStanding, matchScore, type QbEst } from './qbscope'
+import { estStanding, fitOf, type QbEst } from './qbscope'
 import { scopeFor } from './qbauto'
 
 type W = Pick<Store, 'notices'>
@@ -18,7 +18,8 @@ export function tell(s: W, id: string, text: string, o: { jobId?: string; by?: P
 }
 export const gotId = (est: string) => `qbn-${est}-got`
 export const lostId = (est: string) => `qbn-${est}-lost`
-const jobOf = (s: Pick<Store, 'jobs'>, e: QbEst) => Object.values(s.jobs).map((j) => ({ j, n: matchScore(j, e) })).filter((x) => x.n >= 10).sort((a, b) => b.n - a.n)[0]?.j
+/* its project: the one named on it — not just the customer over the job (that one may be a job of its own) */
+const jobOf = (s: Pick<Store, 'jobs'>, e: QbEst) => Object.values(s.jobs).map((j) => ({ j, n: fitOf(j, e) })).filter((x) => x.n >= 2).sort((a, b) => b.n - a.n)[0]?.j
 const nameOf = (e: QbEst) => e.customer.split(':').map((x) => x.trim()).filter(Boolean).pop() || 'A job'
 
 /** what's different in QuickBooks since this app last read it */

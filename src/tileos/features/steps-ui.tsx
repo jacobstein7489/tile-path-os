@@ -70,7 +70,7 @@ export function stepWords(s: Store, job: Job, v: StepView, me: PersonKey): { tex
       if (['design', 'walk'].includes(v.key)) return { text: v.due ? `Set for ${day(v.due)}` : 'Set', tone: 'text-warn-700' }
       const rec = s.stepRecs[job.id]?.[v.key]
       const task = v.taskId ? s.tasks.find((x) => x.id === v.taskId) : undefined
-      const ipo = v.key === 'confirmed' ? [...s.ipos].reverse().find((x) => x.jobId === job.id) : undefined
+      const ipo = v.key === 'confirmed' ? [...s.ipos].reverse().find((x) => x.jobId === job.id && !x.extra) : undefined
       const on = rec?.wait?.on || task?.waitingOn || (v.key === 'qty' ? 'the store’s new paperwork' : ipo ? PEOPLE[ipo.crew]?.short : '')
       const back = v.due ? (v.due <= TODAY ? ' · follow up today' : ` · back ${day(v.due)}`) : ''
       return { text: `${on ? `Waiting on ${on}` : 'Waiting'}${back}`, tone: 'text-warn-700' }

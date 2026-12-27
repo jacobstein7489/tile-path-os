@@ -299,7 +299,7 @@ function useSiteChange({ jobId, room: r0, surface: s0, by: by0 = 'Homeowner', me
   const [doTile, setDoTile] = React.useState(true)
   React.useEffect(() => setTo(''), [type, surface])
   const tilesUsed = Array.from(new Set(rooms.flatMap((x) => x.surfaces.map((y) => y.tile)))).filter((t) => tileOf(jobId, t))
-  const ipo = s.ipos.find((p) => p.jobId === jobId)
+  const ipo = s.ipos.find((p) => p.jobId === jobId && !p.extra)
   const crew = ipo?.crew || job?.crew
   const co = nextCO(s, jobId)
   const tile = tileOf(jobId, sf?.tile)
@@ -520,7 +520,7 @@ export function ChangeApproveModal({ id, level }: { id: string; level: number })
   const co = m.title.split(' · ')[0]
   const approved = m.step >= 0
   const at = approved ? 3 : x.sent ? 2 : 1
-  const ipo = s.ipos.find((p) => p.jobId === m.jobId)
+  const ipo = s.ipos.find((p) => p.jobId === m.jobId && !p.extra)
   const header = (
     <div className="border-b border-line-2 px-7 pb-5 pt-6 pr-20 max-sm:px-4 max-sm:pb-4 max-sm:pr-14 max-sm:pt-4">
       <div className="flex flex-wrap items-center gap-2 text-[0.84375rem] text-muted">
@@ -712,7 +712,7 @@ export function HeightsModal({ jobId, taskId, level }: { jobId: string; taskId?:
 /* ================= the installer PO on the project's money tab ================= */
 export function InstallerPOCard({ job }: { job: Job }) {
   const s = useStore()
-  const ipo = s.ipos.find((p) => p.jobId === job.id)
+  const ipo = s.ipos.find((p) => p.jobId === job.id && !p.extra)
   if (!ipo)
     return (
       <Card>

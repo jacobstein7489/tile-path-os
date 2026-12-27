@@ -16,7 +16,7 @@ import { poRatio, soldRev, LABOR_LINE, type Ratio } from '../poratio'
 import { Section, Empty } from './kit'
 
 /** the installer PO that counts on a project: the newest one he didn't turn down */
-export const currentIPO = (s: Pick<Store, 'ipos'>, jobId: string): IPO | undefined => [...s.ipos].reverse().find((p) => p.jobId === jobId && p.status !== 'Rejected')
+export const currentIPO = (s: Pick<Store, 'ipos'>, jobId: string): IPO | undefined => [...s.ipos].reverse().find((p) => p.jobId === jobId && !p.extra && p.status !== 'Rejected')
 /** what we sold the work for, and the most his PO should come to */
 export function budgetOf(s: Store, job: Job) {
   const sold = revTotal(soldRev(s, job.id)) || job.contract || 0

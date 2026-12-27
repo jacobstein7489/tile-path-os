@@ -533,7 +533,7 @@ function builtIn(s: Store, j: Job, key: string, rec: StepRec): Raw | null {
     }
     case 'installer': {
       const crew = installerOf(s, j)
-      const ipo = [...s.ipos].reverse().find((p) => p.jobId === j.id)
+      const ipo = [...s.ipos].reverse().find((p) => p.jobId === j.id && !p.extra)
       if (ipo?.status === 'Accepted' || ipo?.status === 'Sent') {
         /* the day it went out — when the next step ("Did he say yes?") came on the list */
         const sent = [...ipo.log].reverse().find((l) => /sent/i.test(l.text))
@@ -547,7 +547,7 @@ function builtIn(s: Store, j: Job, key: string, rec: StepRec): Raw | null {
       return { state: 'now', note: crew ? `${PEOPLE[crew].short} is penciled in. His PO isn’t out` : 'Nobody picked yet', action: { label: crew ? 'Send his PO' : 'Pick an installer' } }
     }
     case 'confirmed': {
-      const ipo = [...s.ipos].reverse().find((p) => p.jobId === j.id)
+      const ipo = [...s.ipos].reverse().find((p) => p.jobId === j.id && !p.extra)
       if (ipo?.status === 'Accepted') return { state: 'done', note: `${PEOPLE[ipo.crew].name} took ${ipo.id}${ipo.date ? ` · ${ipo.date}` : ''}`, on: ipo.date }
       if (rec.done) return { state: 'done', note: rec.note || 'Confirmed' }
       if (ipo?.status === 'Sent') {

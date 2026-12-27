@@ -10,22 +10,23 @@ import { fmtMoney, type Job, type Customer } from '@/tileos/data/model'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button, Field, TextInput } from '@/tileos/components/ui/core'
 import { AddressInput } from '@/tileos/components/ui/address'
-import { cn } from '@/tileos/lib/utils'
+import { SearchSelect } from '@/tileos/components/ui/select'
 import { showPop } from '@/tileos/lib/pop'
-import { qbEstimatesKept, qbEstimatesCached, qbEstimateMarked, qbEstimatesChanged, estStanding, type QbEst } from './qbscope'
-import { qbJobOf, qbDay, qbWhat, qbName } from './qbestlist'
+import { qbEstimatesKept, qbEstimatesCached, qbEstimateMarked, qbEstimatesChanged, estStanding, fitOf, type QbEst } from './qbscope'
+import { qbJobOf, qbName, EstChoose } from './qbestlist'
 import { useSales, placesOf } from './reportsales'
 import { qbWords } from './qbsync'
 import { scopeFor } from './qbauto'
 import { tell, gotId } from './qbnews'
+import { livePOs } from './flows2'
 
 const BEFORE = ['request', 'estimating', 'proposal', 'followup', 'lost']
 const same = (a?: string, b?: string) => !!a && !!b && a.toLowerCase().replace(/[^a-z0-9]+/g, '') === b.toLowerCase().replace(/[^a-z0-9]+/g, '')
 
 /** the job of these estimates, a project from now on: the one it is already, else a new one. Its id */
-export function projectFromQb(ests: QbEst[], o: { name: string; address: string; client: string }): string {
+export function projectFromQb(ests: QbEst[], o: { name: string; address: string; client: string; /** a part of this project */ into?: string }): string {
   const s0 = useStore.getState()
-  const had = ests.map((e) => qbJobOf(s0, e)).find(Boolean)
+  const had = (o.into && s0.jobs[o.into]) || ests.map((e) => qbJobOf(s0, e, true)).find(Boolean)
   const id = had?.id || 'p' + Date.now().toString(36)
   const total = Math.round(ests.reduce((n, e) => n + e.total, 0))
   const nos = ests.map((e) => (e.doc ? `#${e.doc}` : '')).filter(Boolean).join(', ')
@@ -82,9 +83,16 @@ export function QbWonModal({ ids, job, client, level }: { ids: string[]; job: st
   const docs = ids.map((id) => qbEstimatesCached()?.find((x) => x.id === id)).filter((x): x is QbEst => !!x)
   /* more than one: which ones they said yes to is his to say */
   const [on, setOn] = React.useState<string[]>(docs.length === 1 ? [docs[0].id] : [])
-  const had = docs.map((e) => qbJobOf(s, e)).find(Boolean)
-  /* a builder's own estimate carries no job on it: its name is asked */
-  const builderOnly = (!client || same(client, job)) && !/\d/.test(job)
+  const had = docs.map((e) => qbJobOf(s, e, true)).find(Boolean)
+  /* (Dec 26) not surely a project here: a new one, unless he picks the one it belongs to (the same client's first: a job
+     may go by its address here, and by the client's name in QuickBooks) */
+  const [into, setInto] = React.useState('')
+  const theirs = (j: Job) => docs.some((e) => fitOf(j, e) > 0 || e.customer.split(':').some((p) => same(p, j.client)))
+  const projects = had ? [] : Object.values(s.jobs).filter((j) => !['complete', 'lost'].includes(j.stage)).map((j) => ({ j, own: theirs(j) })).sort((a, b) => Number(b.own) - Number(a.own) || a.j.name.localeCompare(b.j.name))
+  /* a builder's own estimate carries no job on it: its name is asked. A client with just this one job: his name is the job's */
+  const top = (e?: QbEst) => (e?.customer || '').split(':')[0].trim().toLowerCase()
+  const alone = !(qbEstimatesCached() || []).some((e) => !ids.includes(e.id) && top(e) === top(docs[0]))
+  const builderOnly = (!client || same(client, job)) && !/\d/.test(job) && !alone
   const [name, setName] = React.useState(builderOnly ? '' : job)
   const [address, setAddress] = React.useState(!builderOnly && /^\d/.test(job) ? job : '')
   const [busy, setBusy] = React.useState(false)
@@ -101,37 +109,34 @@ export function QbWonModal({ ids, job, client, level }: { ids: string[]; job: st
       const sa = useSales.getState().sales
       if (sa) useSales.setState({ sales: { ...sa, estimates: sa.estimates.map((x) => (x.id === e.id ? { ...x, status: r.status } : x)) } })
     }
-    const id = projectFromQb(picked, { name: (name || address).trim(), address: address.trim(), client: client || job })
+    const id = projectFromQb(picked, { name: (name || address).trim(), address: address.trim(), client: client || job, into: into || undefined })
     s.closeAll()
-    const gone = s.ipos.some((p) => p.jobId === id && ['Sent', 'Accepted'].includes(p.status))
-    showPop({ title: `We got ${useStore.getState().jobs[id]?.name}`, sub: 'Accepted in QuickBooks too.' })
-    setTimeout(() => { useStore.getState().open(['owner', 'pm'].includes(s.role) && !gone ? { t: 'book', jobId: id } : { t: 'job', id }) }, 60)
+    /* a PO is out on it already (this is more work on the same job): the same window, on its installer */
+    const his = livePOs(useStore.getState(), id)[0]?.crew
+    /* the window to pick the installer says it all: no pop-up over it */
+    const next = ['owner', 'pm'].includes(s.role)
+    if (!next) showPop({ title: `We got ${useStore.getState().jobs[id]?.name}`, sub: 'Accepted in QuickBooks too.' })
+    setTimeout(() => { useStore.getState().open(next ? { t: 'book', jobId: id, crew: his } : { t: 'job', id }) }, 60)
     /* its rooms and square feet, read from the estimate meanwhile; then the page reads QuickBooks again */
     void scopeFor(id, { quiet: true, again: true }).finally(() => qbEstimatesChanged())
   }
   return (
     <Modal level={level} size="sm" onClose={s.close} title={`We got ${builderOnly ? 'it' : job}`} inlineClose fit footer={
-      <div className="flex w-full justify-end gap-2 max-sm:[&>*]:flex-1"><Button onClick={s.close}>Cancel</Button><Button variant="primary" disabled={busy || !picked.length || (!had && !(name.trim() || address.trim()))} onClick={() => void go()} data-qb-won-go>{busy ? 'Saving' : 'We got it'}</Button></div>
+      <div className="flex w-full justify-end gap-2 max-sm:[&>*]:flex-1"><Button onClick={s.close}>Cancel</Button><Button variant="primary" disabled={busy || !picked.length || (!had && !into && !(name.trim() || address.trim()))} onClick={() => void go()} data-qb-won-go>{busy ? 'Saving' : 'We got it'}</Button></div>
     }>
       <div className="flex flex-col gap-5 pb-1">
         {docs.length > 1 && (
           <div>
             <div className="mb-2 text-[0.875rem] font-medium text-ink-2">Which did they say yes to?</div>
-            <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
-              {docs.map((e) => {
-                const yes = on.includes(e.id)
-                return (
-                  <button key={e.id} type="button" role="checkbox" aria-checked={yes} onClick={() => setOn((x) => (yes ? x.filter((y) => y !== e.id) : [...x, e.id]))} className={cn('flex w-full items-start gap-3 border-t border-line-2 px-4 py-3 text-left first:border-t-0', yes ? 'bg-brand-50' : 'hover:bg-wash')} data-qb-won-pick={e.id}>
-                    <span className={cn('mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-[0.75rem] font-bold', yes ? 'border-brand-600 bg-brand-600 text-white' : 'border-line bg-white')} aria-hidden>{yes ? '✓' : ''}</span>
-                    <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-medium text-ink">{e.doc ? `#${e.doc}` : 'No number'}</span><span className="block break-words text-[0.8125rem] text-muted">{[qbDay(e.date), qbWhat(e)].filter(Boolean).join(' · ')}</span></span>
-                    <span className="shrink-0 text-[0.9375rem] font-semibold tnum text-ink">{fmtMoney(e.total)}</span>
-                  </button>
-                )
-              })}
-            </div>
+            <EstChoose docs={docs} on={on} setOn={setOn} mark="data-qb-won-pick" />
           </div>
         )}
-        {!had && (
+        {!had && projects.length > 0 && (
+          <Field label="Project">
+            <SearchSelect label="Project" value={into} emptyLabel="A new project" placeholder="A new project" onChange={setInto} options={projects.map(({ j }) => ({ key: j.id, label: j.name, hint: j.client !== j.name ? j.client : undefined }))} search className="w-full" />
+          </Field>
+        )}
+        {!had && !into && (
           <>
             <Field label="Project name"><TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder={builderOnly ? 'The street address works' : ''} data-qb-won-name /></Field>
             <Field label="Address"><AddressInput value={address} onChange={setAddress} data-qb-won-address /></Field>

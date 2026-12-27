@@ -16,7 +16,7 @@ import { Button } from '@/tileos/components/ui/core'
 import { BC, type BubbleColor } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { md, addDays, TODAY } from '@/tileos/lib/today'
-import { qbEstimatesAll, qbEstimatesCached, qbEstimatesKept, qbEstimateMarked, qbEstimatesChanged, estStanding, matchScore, type QbEst, QB_EST_CHANGED } from './qbscope'
+import { qbEstimatesAll, qbEstimatesCached, qbEstimatesKept, qbEstimateMarked, qbEstimatesChanged, estStanding, matchScore, surelyFor, fitOf, type QbEst, QB_EST_CHANGED } from './qbscope'
 import type { QbEstLine } from '@/lib/quickbooks'
 import { qbLive, qbWords } from './qbsync'
 import { DocHead } from './docpaper'
@@ -37,21 +37,23 @@ export const qbWord = (e: Pick<QbEst, 'status'>) => {
 export const QB_MARK: Record<QbCat, { icon: React.ReactNode; color: BubbleColor }> = {
   sent: { icon: <FileClock />, color: 'cyan' },
   approved: { icon: <FileCheck2 />, color: 'green' },
-  lost: { icon: <FileX2 />, color: 'slate' },
+  /* (Dec 26, Jacob: "lost, you make it gray. Why don't you make it red?") */
+  lost: { icon: <FileX2 />, color: 'red' },
 }
 /** the last twelve months: where QuickBooks' own list of estimates starts */
 export const qbInYear = (e: Pick<QbEst, 'date'>, today = TODAY) => e.date >= addDays(today, -365)
 /** "Baron Builders:110 Park Place Lot 1.04" → its job, "110 Park Place Lot 1.04"; and whose it is, "Baron Builders" */
 export const qbName = (e: Pick<QbEst, 'customer'>) => { const p = e.customer.split(':').map((x) => x.trim()).filter(Boolean); return { name: p[p.length - 1] || e.customer, of: p.length > 1 ? p[0] : '' } }
-/** the project it's for, when it's surely that one (its name or address on it) */
-export function qbJobOf(s: Pick<Store, 'jobs'>, e: QbEst): Job | undefined {
+/** the project it's for (its name or address on it). `own`: only when the job on it is that project's name — not just the
+ *  customer over it ("Millennium:Millennium Fireplace" isn't surely Millennium's) */
+export function qbJobOf(s: Pick<Store, 'jobs'>, e: QbEst, own = false): Job | undefined {
   let best: { j: Job; n: number } | undefined
-  for (const j of Object.values(s.jobs)) { const n = matchScore(j, e); if (n >= 10 && (!best || n > best.n)) best = { j, n } }
+  for (const j of Object.values(s.jobs)) { if (!surelyFor(j, e, s.jobs)) continue; const f = fitOf(j, e); if (own && f < 2) continue; const n = f * 100 + matchScore(j, e); if (!best || n > best.n) best = { j, n } }
   return best?.j
 }
 /** a project's estimates in QuickBooks (surely its: its name or its address on them), the newest first */
 export const qbOfJob = (job: Pick<Job, 'name' | 'address' | 'client'>, list: QbEst[]) =>
-  list.filter((e) => matchScore(job, e) >= 10).sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id))
+  list.filter((e) => surelyFor(job, e)).sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id))
 /** its own page in QuickBooks */
 export const qbLink = (e: Pick<QbEst, 'id'>) => `https://app.qbo.intuit.com/app/estimate?txnId=${encodeURIComponent(e.id)}`
 /** a day: "Nov 18" — another year: "Nov 18, 2025" */
@@ -153,14 +155,22 @@ export function StandMark({ cat }: { cat: StandCat }) {
   return <span className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center [&_svg]:h-4 [&_svg]:w-4" style={{ color: BC[STAND_MARK[cat].color].solid }} aria-hidden data-stand-mark={cat}>{STAND_MARK[cat].icon}</span>
 }
 /** where one estimate is, in one word and its own soft color — the word says it, not a little icon to guess at */
-const TAG: Record<StandCat, { word: string; bg: string; fg: string }> = {
+export type TagCat = StandCat | 'request' | 'estimating' | 'quiet' | 'bad'
+const TAG: Record<TagCat, { word: string; bg: string; fg: string }> = {
   sent: { word: 'Pending', bg: '#e6f3f8', fg: '#176b87' },
   revision: { word: 'Revision needed', bg: '#fbf2e2', fg: '#94590a' },
   approved: { word: 'Approved', bg: '#e4f2ea', fg: '#1d7043' },
-  lost: { word: 'Lost', bg: '#eeeae3', fg: '#5d594f' },
+  lost: { word: 'Lost', bg: '#fbeae8', fg: '#b02a1e' },
+  request: { word: 'New request', bg: '#f1eefb', fg: '#5a45b5' },
+  estimating: { word: 'Estimating', bg: '#eaf0fc', fg: '#2650cf' },
+  /* nothing to say yes or no to: no answer in six months, no estimate made */
+  quiet: { word: 'No answer', bg: '#eeeae3', fg: '#5d594f' },
+  bad: { word: 'Not in QuickBooks', bg: '#fbeae8', fg: '#b02a1e' },
 }
-function EstTag({ cat }: { cat: StandCat }) {
-  return <span className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[0.8125rem] font-semibold" style={{ background: TAG[cat].bg, color: TAG[cat].fg }} data-est-tag={cat}>{TAG[cat].word}</span>
+/** (Dec 26, 18:23, Jacob: "one is bigger, one is smaller. I don't care if the words are big or small. Everything needs to be
+ *  consistent") the same word in the same color everywhere, and every one the same size, whatever the word */
+export function EstTag({ cat, word }: { cat: TagCat; word?: string }) {
+  return <span className="inline-flex h-7 w-[8.25rem] shrink-0 items-center justify-center whitespace-nowrap rounded-full text-[0.8125rem] font-medium" style={{ background: TAG[cat].bg, color: TAG[cat].fg }} data-est-tag={cat}>{word || TAG[cat].word}</span>
 }
 /** money without empty cents: $4,600 — and $4,600.50 when there are some */
 const cash = (n: number) => (Math.abs(n * 100 - Math.round(n) * 100) < 0.5 ? (n < 0 ? `-${fmtMoney(-n)}` : fmtMoney(n)) : money(n))
@@ -194,7 +204,7 @@ export function qbRooms(x: Pick<QbEst, 'lines'>): { name: string; floor?: string
 /* the facts on top, each with its name over it — the same as a project's (Customer, Address, Installer, Dates) */
 /** the company's green: the same as our own estimate and scope of work */
 const GREEN = '#2c4a3e'
-const ALL_GRID = 'grid grid-cols-[5rem_6rem_minmax(0,1fr)_9rem_7rem] items-center gap-x-4 px-5'
+const ALL_GRID = 'grid grid-cols-[5rem_6rem_minmax(0,1fr)_8.25rem_7rem] items-center gap-x-4 px-5'
 const GRAY = '#efece5'
 /** words all in capitals, calmer: "TILE TUB PLATFORM AND FACE" → "Tile tub platform and face" */
 const calm = (t: string) => (/[A-Z]{3}/.test(t) && t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t)
@@ -206,6 +216,24 @@ export function roomParts(t: string): { name: string; note: string; sizes: strin
   return { name: calm(m[1].trim().replace(/[\s\-–—:|]+$/, '')), note: (m[3] || '').trim().replace(/\s+-\s+/g, ', '), sizes: (m[2] || '').trim() }
 }
 
+/** a job's estimates to tick: which ones this is about (we got it, we lost it) */
+export function EstChoose({ docs, on, setOn, mark }: { docs: QbEst[]; on: string[]; setOn: (f: (x: string[]) => string[]) => void; mark: string }) {
+  return (
+    <div className="mb-4 overflow-hidden rounded-[0.875rem] border border-line bg-white">
+      {docs.map((e) => {
+        const yes = on.includes(e.id)
+        return (
+          <button key={e.id} type="button" role="checkbox" aria-checked={yes} onClick={() => setOn((x) => (yes ? x.filter((y) => y !== e.id) : [...x, e.id]))} className="flex w-full items-center gap-3 border-t border-line-2 px-4 py-3 text-left transition-colors first:border-t-0 hover:bg-wash" {...{ [mark]: e.id }}>
+            <span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border [&_svg]:h-3.5 [&_svg]:w-3.5', yes ? 'border-brand-600 bg-brand-600 text-white' : 'border-line bg-white')} aria-hidden>{yes ? <Check /> : null}</span>
+            <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-medium text-ink">{e.doc ? `#${e.doc}` : 'No number'}</span><span className="block break-words text-[0.8125rem] text-muted">{[qbDay(e.date), qbWhat(e)].filter(Boolean).join(' · ')}</span></span>
+            <span className="shrink-0 text-[0.9375rem] font-medium tnum text-ink">{fmtMoney(e.total)}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 /** (Dec 25, 15:36) mark a job lost — or back: it's written on its estimates in QuickBooks, so the two always say the
  *  same. Asked first: it changes QuickBooks */
 export function QbLostModal({ ids, job, back, level }: { ids: string[]; job: string; back?: boolean; level: number }) {
@@ -213,11 +241,13 @@ export function QbLostModal({ ids, job, back, level }: { ids: string[]; job: str
   const [busy, setBusy] = React.useState(false)
   const [bad, setBad] = React.useState('')
   const docs = ids.map((id) => qbEstimatesCached()?.find((x) => x.id === id)).filter((x): x is QbEst => !!x)
-  const nos = docs.map((x) => (x.doc ? `#${x.doc}` : 'the one with no number')).join(', ')
+  /* more than one waiting: which ones, all of them ticked */
+  const [on, setOn] = React.useState<string[]>(ids)
+  const nos = docs.filter((x) => on.includes(x.id)).map((x) => (x.doc ? `#${x.doc}` : 'the one with no number')).join(', ')
   const go = async () => {
     if (!REAL.qb?.markEstimate) { setBad('QuickBooks isn’t connected'); return }
     setBusy(true); setBad('')
-    for (const id of ids) {
+    for (const id of on) {
       const r = await REAL.qb.markEstimate(id, !back).catch(() => ({ ok: false as const, why: 'offline', detail: undefined }))
       if (!r.ok) { setBusy(false); setBad(qbWords(r)); qbEstimatesChanged(); return }
       qbEstimateMarked(id, r.status)
@@ -232,9 +262,10 @@ export function QbLostModal({ ids, job, back, level }: { ids: string[]; job: str
   }
   return (
     <Modal level={level} size="sm" onClose={s.close} title={back ? `${job} isn’t lost?` : `We lost ${job}?`} inlineClose fit footer={
-      <div className="flex w-full justify-end gap-2"><Button onClick={s.close}>Cancel</Button><Button variant={back ? 'primary' : 'danger'} disabled={busy} onClick={() => void go()} data-qb-lost-go>{busy ? 'Saving' : back ? 'Back to pending' : 'Mark it lost'}</Button></div>
+      <div className="flex w-full justify-end gap-2"><Button onClick={s.close}>Cancel</Button><Button variant={back ? 'primary' : 'danger'} disabled={busy || !on.length} onClick={() => void go()} data-qb-lost-go>{busy ? 'Saving' : back ? 'Back to pending' : 'Mark it lost'}</Button></div>
     }>
-      <p className="m-0 text-[0.9375rem] text-ink-2">{ids.length > 1 ? `Estimates ${nos} change` : `Estimate ${nos} changes`} to {back ? 'Pending' : 'Rejected'} in QuickBooks. {back ? 'It goes back on the list.' : 'It moves off the list, under Lost.'}</p>
+      {docs.length > 1 && <EstChoose docs={docs} on={on} setOn={setOn} mark="data-qb-lost-pick" />}
+      <p className="m-0 text-[0.9375rem] text-ink-2">{on.length !== 1 ? `Estimates ${nos} change` : `Estimate ${nos} changes`} to {back ? 'Pending' : 'Rejected'} in QuickBooks. {back ? 'It goes back on the list.' : 'It moves off the list, under Lost.'}</p>
       {bad && <p className="mb-0 mt-3 text-[0.9375rem] font-medium text-bad-600" data-qb-lost-bad>{bad}. Nothing more was changed.</p>}
     </Modal>
   )
@@ -272,7 +303,9 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
   const rooms = e ? qbRooms(e) : []
   /* a job's estimates: what's approved in all, and what's still waiting */
   const sumOf = (c: QbCat) => sib.filter((x) => qbCat(x) === c).reduce((n, x) => n + x.total, 0)
-  const revise = canMove && e && newest && (showList || e.id === newest.id)
+  /* (Dec 26, 18:23, Jacob: "what happens if you change it? Which one's gonna update?") on the list of them nothing is
+     changed for all: a revision is one estimate's, opened; won or lost asks which */
+  const revise = canMove && e && newest && !showList && e.id === newest.id
     ? <Button icon={standNow === 'revision' ? <Check /> : <Undo2 />} onClick={() => setStand(standId, standNow === 'revision' ? null : 'revision', newest, nm.name)} className="max-sm:w-full max-sm:px-2 [&_svg]:shrink-0" data-qb-est-revise>{standNow === 'revision' ? 'Revision done' : 'Needs a revision'}</Button>
     : null
   const office = ['owner', 'pm', 'office', 'estimator'].includes(s.role)
@@ -284,7 +317,7 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
   /* (16:29) they said yes: one tap starts the job. Accepted there already but no project here: the same */
   const got = !office ? null
     : pend.length ? { ids: pend.map((x) => x.id), word: 'We got it' }
-      : !job && e && qbCat(e) === 'approved' ? { ids: (showList ? sib : [e]).filter((x) => qbCat(x) === 'approved').map((x) => x.id), word: 'Start the project' } : null
+      : e && qbCat(e) === 'approved' && !qbJobOf(s, e, true) ? { ids: (showList ? sib : [e]).filter((x) => qbCat(x) === 'approved').map((x) => x.id), word: 'Start the project' } : null
   const win = !got ? null : <Button variant="primary" icon={<Check />} onClick={() => { if (ours && s.jobs[ours.jobId] && ['request', 'estimating', 'proposal', 'followup'].includes(s.jobs[ours.jobId].stage)) s.open({ t: 'award', jobId: ours.jobId }); else s.open({ t: 'qbwon', ids: got.ids, job: nm.name, client: nm.of }) }} className="max-sm:w-full" data-qb-est-won>{got.word}</Button>
   /* how many, with the item's unit: "111 SF" */
   const qtyOf = (l: QbEstLine) => { const u = s.items.find((i) => i.qb === l.item || i.name === l.item)?.unit; return !l.qty || (l.qty === 1 && (!u || u === 'LS' || u === 'EA')) ? '' : `${l.qty.toLocaleString('en-US')}${u && u !== 'LS' ? ` ${u}` : ''}` }
@@ -325,14 +358,14 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
                 const t = tagOf(x)
                 return (
                   <button key={x.id} type="button" onClick={() => { setCur(x.id); setListing(false) }} className="block w-full border-t border-line-2 text-left transition-colors first:border-t-0 hover:bg-wash" data-qb-est-item={x.id}>
-                    <span className={cn(ALL_GRID, 'min-h-14 py-2.5 max-sm:hidden', t === 'lost' && 'opacity-60')}>
+                    <span className={cn(ALL_GRID, 'min-h-14 py-2.5 max-sm:hidden')}>
                       <span className="text-[0.9375rem] font-semibold tnum text-ink">{x.doc ? `#${x.doc}` : 'No number'}</span>
                       <span className="whitespace-nowrap text-[0.875rem] text-ink-2">{qbDay(x.date)}</span>
                       <span className="min-w-0 break-words text-[0.875rem] leading-5 text-muted" data-qb-est-what>{qbWhat(x)}</span>
                       <span><EstTag cat={t} /></span>
                       <span className="text-right text-[0.9375rem] font-semibold tnum text-ink">{cash(x.total)}</span>
                     </span>
-                    <span className={cn('block px-4 py-3 sm:hidden', t === 'lost' && 'opacity-60')}>
+                    <span className={cn('block px-4 py-3 sm:hidden')}>
                       <span className="flex items-baseline justify-between gap-3 text-[0.9375rem] font-semibold tnum text-ink"><span>{x.doc ? `#${x.doc}` : 'No number'}</span><span>{cash(x.total)}</span></span>
                       <span className="mt-1.5 flex items-center justify-between gap-3 text-[0.8125rem] text-muted"><span>{qbDay(x.date)}</span><EstTag cat={t} /></span>
                       {qbWhat(x) && <span className="mt-1 block break-words text-[0.8125rem] text-muted">{qbWhat(x)}</span>}

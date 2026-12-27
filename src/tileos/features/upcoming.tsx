@@ -76,7 +76,7 @@ export function installerOf(s: Store, j: Job): PersonKey | undefined {
 }
 export function planCells(s: Store, j: Job): Record<CellKey, Cell> {
   const crew = installerOf(s, j)
-  const ipo = [...s.ipos].reverse().find((p) => p.jobId === j.id)
+  const ipo = [...s.ipos].reverse().find((p) => p.jobId === j.id && !p.extra)
   const openIPO = () => ipo && s.open({ t: 'ipo', id: ipo.id })
   const book = () => s.open({ t: 'book', jobId: j.id, crew })
   /* tile picked: every surface has its tile */

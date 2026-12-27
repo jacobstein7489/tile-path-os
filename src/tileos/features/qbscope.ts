@@ -66,7 +66,8 @@ export function qbEstimatesChanged() {
   try { window.dispatchEvent(new Event(QB_EST_CHANGED)) } catch { /* no window */ }
 }
 
-const norm = (t?: string) => (t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const normed = new Map<string, string>()
+const norm = (t?: string) => { if (!t) return ''; let v = normed.get(t); if (v === undefined) { if (normed.size > 30000) normed.clear(); v = t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); normed.set(t, v) } return v }
 /** (Dec 9) an estimate's standing in QuickBooks: approved (Accepted, or Closed — turned into an invoice), open
  *  (Pending, or nothing said), or turned down (Rejected: never read, never offered) */
 export function estStanding(e: Pick<QbEst, 'status'>): 'approved' | 'open' | 'rejected' {
@@ -85,14 +86,50 @@ export function upgradesIn(list: QbEst[]): Set<string> {
     return names.some((n) => n !== me && me.endsWith(' ' + n))
   }).map((e) => e.id))
 }
+const partsMemo = new Map<string, string[]>()
+const partsOf = (customer: string) => { let p = partsMemo.get(customer); if (!p) { if (partsMemo.size > 20000) partsMemo.clear(); p = customer.split(':').map((x) => x.trim()).filter(Boolean); partsMemo.set(customer, p) } return p }
+type Named = Pick<Job, 'name' | 'address'> & { id?: string; qb?: Job['qb'] }
+type OfEst = Pick<QbEst, 'customer'> & { id?: string }
+/** how surely an estimate is a project's. 3: it was said so ("We got it"). 2: the job on it is named for the project or its
+ *  address. 1: only the customer over that job is ("Millennium:Millennium Fireplace", for Millennium): it may be a part of
+ *  it, or a job of its own. 0: not its */
+export function fitOf(job: Named, e: OfEst): 0 | 1 | 2 | 3 {
+  if (e.id && job.qb?.ids?.includes(e.id)) return 3
+  const parts = partsOf(e.customer)
+  const hit = (p: string) => [job.name, job.address].some((x) => { if (!x) return false; const nx = norm(x); return sameJob(p, x) || sameJob(x, p) || (nx.length >= 6 && norm(p).endsWith(' ' + nx)) })
+  if (!parts.length) return 0
+  if (hit(parts[parts.length - 1])) return 2
+  return parts.slice(0, -1).some(hit) ? 1 : 0
+}
+/* who an estimate was given to by hand, and which of QuickBooks' jobs are a project of their own: worked out once for the
+   same projects */
+const owners = new WeakMap<object, { ids: Map<string, string>; own: Map<string, boolean> }>()
+const ownersOf = (jobs: Record<string, Job>) => {
+  let o = owners.get(jobs)
+  if (!o) { o = { ids: new Map(), own: new Map() }; for (const j of Object.values(jobs)) j.qb?.ids?.forEach((id) => o!.ids.set(id, j.id)); owners.set(jobs, o) }
+  return o
+}
+/** surely this project's: its customer is named for the project or its address — and it isn't surely another project's
+ *  (Dec 26: "Millennium Fireplace", a project of its own, isn't Millennium's too) */
+export function surelyFor(job: Named, e: OfEst, jobs: Record<string, Job> = useStore.getState().jobs): boolean {
+  const f = fitOf(job, e)
+  if (!f || f === 3) return f === 3
+  const o = ownersOf(jobs)
+  const by = e.id ? o.ids.get(e.id) : undefined
+  if (by && by !== job.id) return false
+  if (f === 2) return true
+  let own = o.own.get(e.customer)
+  if (own === undefined) { own = Object.values(jobs).some((j) => fitOf(j, { customer: e.customer }) === 2); o.own.set(e.customer, own) }
+  return !own
+}
 /** how sure it is that an estimate is this project's: its customer (or a job under a customer, "Hudson Row:118 Park")
  *  names the project or its address (10), its street is the project's (6), its customer is the project's client (3) */
-export function matchScore(job: Pick<Job, 'name' | 'address' | 'client'> & { qb?: Job['qb'] }, e: QbEst): number {
+export function matchScore(job: Pick<Job, 'name' | 'address' | 'client'> & { id?: string; qb?: Job['qb'] }, e: QbEst): number {
   if (job.qb?.ids?.includes(e.id)) return 100
-  const parts = e.customer.split(':').map((x) => x.trim()).filter(Boolean)
+  const parts = partsOf(e.customer)
   let score = 0
   /* (Dec 9) a person's name before it is still this project ("Gordon 110 Park Place Lot 1.04": the homeowner's) */
-  if ([job.name, job.address].some((x) => !!x && parts.some((p) => sameJob(p, x) || sameJob(x, p) || (norm(x).length >= 6 && norm(p).endsWith(' ' + norm(x)))))) score += 10
+  if (surelyFor(job, e)) score += 10
   const st = streetOf(job.address) || streetOf(job.name)
   if (st && [e.customer, e.memo || '', ...e.lines.slice(0, 6).map((l) => l.desc)].some((t) => streetOf(t) === st)) score += 6
   if (job.client && parts.some((p) => norm(p) === norm(job.client))) score += 3
@@ -111,12 +148,12 @@ export function estimatesFor(job: Pick<Job, 'name' | 'address' | 'client'>, list
 /** (Dec 9 14:13) every approved estimate of this project in QuickBooks — the contract and every extra since (change
  *  orders, an area added, the homeowner's upgrades): surely its (its name or its address on it), never a declined one,
  *  the oldest first (the contract) */
-export function approvedFor(job: Pick<Job, 'name' | 'address' | 'client'> & { qb?: Job['qb'] }, list: QbEst[]): QbEst[] {
-  return list.filter((e) => estStanding(e) === 'approved' && matchScore(job, e) >= 10).sort((a, b) => a.date.localeCompare(b.date) || Number(a.id) - Number(b.id))
+export function approvedFor(job: Pick<Job, 'name' | 'address' | 'client'> & { id?: string; qb?: Job['qb'] }, list: QbEst[]): QbEst[] {
+  return list.filter((e) => estStanding(e) === 'approved' && surelyFor(job, e)).sort((a, b) => a.date.localeCompare(b.date) || Number(a.id) - Number(b.id))
 }
 /** its estimates still waiting for a yes in QuickBooks (Pending): not in its scope until they're approved */
-export function pendingFor(job: Pick<Job, 'name' | 'address' | 'client'> & { qb?: Job['qb'] }, list: QbEst[]): QbEst[] {
-  return list.filter((e) => estStanding(e) === 'open' && matchScore(job, e) >= 10)
+export function pendingFor(job: Pick<Job, 'name' | 'address' | 'client'> & { id?: string; qb?: Job['qb'] }, list: QbEst[]): QbEst[] {
+  return list.filter((e) => estStanding(e) === 'open' && surelyFor(job, e))
 }
 /** which of its approved estimates still go into its scope: no scope yet, all of them; a scope from QuickBooks already
  *  (read here, or its estimate read the earlier way: "Its estimate read · 1618" in its history), the ones not read yet;
@@ -200,7 +237,9 @@ export async function scopeFromQbAll(jobId: string, ests: QbEst[], o: { quiet?: 
     if (!j) return
     if (m.touched.length) { st.rooms[jobId] = m.rooms; recalc(st, jobId, m.touched) }
     j.qb = { ...(j.qb || {}), read: Array.from(new Set([...(j.qb?.read || []), ...(o.had || []), ...read])) }
-    if (!j.contract && o.total) j.contract = Math.round(o.total * 100) / 100
+    /* the price, from what's approved there. It was the ones before these: a new one they said yes to adds to it */
+    const before = (o.total || 0) - ests.reduce((n, e) => n + (e.total || 0), 0)
+    if (o.total && (!j.contract || (before > 0 && Math.abs(j.contract - before) < 1))) j.contract = Math.round(o.total * 100) / 100
     if ((!j.address || /to confirm/i.test(j.address)) && r?.address) j.address = r.address
     addHist(st, jobId, { who: meOf(st.role), kind: 'pricing', title: have.length ? `Added from QuickBooks · ${docs.join(', ')}` : `The scope from QuickBooks · ${docs.length === 1 ? 'its estimate' : `${docs.length} estimates`}`, detail: (have.length ? mergedWords(m) : [docs.join(', '), m.rooms0 ? `${m.rooms0} ${m.rooms0 === 1 ? 'room' : 'rooms'}` : '', sf ? `${Math.round(sf).toLocaleString('en-US')} SF` : '', o.total ? `total ${fmtMoney(o.total)}` : ''].filter(Boolean).join(' · ')) || 'Nothing to tile on them' })
   }, o.quiet ? undefined : m.touched.length ? `${job.name}: ${have.length ? mergedWords(m) : `${m.rooms0} ${m.rooms0 === 1 ? 'room' : 'rooms'}`} from QuickBooks` : `${job.name}: nothing new to tile on ${docs.length === 1 ? 'it' : 'them'}`, { undo: false, ...(!o.quiet && docs.length > 1 ? { sub: `From ${docs.length} estimates: ${docs.join(', ')}.` } : {}) })

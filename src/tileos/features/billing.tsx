@@ -1,33 +1,22 @@
 /* Billing — money coming in: deposits, progress bills, change orders, final bills and retainage.
  * Bills are made here and go out from QuickBooks. Every row opens its record. */
-import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
 import { Send, Hourglass, CalendarClock, CircleCheckBig, Building2, Layers, TrendingUp } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { Button } from '@/tileos/components/ui/core'
 import { QbHeaderStatus } from './qbui'
-import { Page, Filter, ClearFilters, Table, Th, Tr, Td, EmptyRow, Status, Bubbles } from '@/tileos/components/ui/page'
-import { useSort, sortRows, type SortCol } from '@/tileos/components/ui/sort'
+import { Page, Filter, ClearFilters, Table, Th, Tr, Td, Bubbles, HEAD_ROW, STICKY_HEAD, ROW_H } from '@/tileos/components/ui/page'
+import { useSort, sortRows, SortHead, type SortCol } from '@/tileos/components/ui/sort'
 import { cn } from '@/tileos/lib/utils'
-import { fmtMoney, type Tone } from '@/tileos/data/model'
-import { MONEY_STEPS, MONEY_KIND_LABEL, type MoneyItem, type MoneyKind } from '@/tileos/data/work'
-import { billingOf } from './job/money-tab'
+import { fmtMoney } from '@/tileos/data/model'
+import { MONEY_KIND_LABEL, type MoneyItem, type MoneyKind } from '@/tileos/data/work'
+import { billingOf, billWhere } from './job/money-tab'
+import { EstTag } from './qbestlist'
 import { ProgressToolbar, ProgressList } from './progress-page'
 import { billsToMake, billTotal, LAST_WEEK } from './progressbill'
 
 type BTab = 'progress' | 'todo' | 'waiting' | 'upcoming' | 'paid' | 'jobs'
-const stepLabel = (m: MoneyItem) => (m.step < 0 ? 'Not open yet' : MONEY_STEPS[m.kind][Math.min(m.step, MONEY_STEPS[m.kind].length - 1)])
-/** where a bill is, in plain words */
-const statusOf = (m: MoneyItem) => {
-  if (m.state === 'upcoming') return m.step < 0 ? 'Not billable yet' : 'Opens soon'
-  if (m.state === 'todo') return m.kind === 'change' ? 'Change · to bill' : m.kind === 'retainage' ? 'Ready to request' : 'Ready to invoice'
-  if (m.kind === 'custpo') return 'Requested'
-  if (m.paid) return 'Partly paid'
-  if (m.kind === 'progress' && m.step === 2) return 'With the GC'
-  if (m.kind === 'progress' && m.step < 2) return stepLabel(m)
-  return 'Awaiting payment'
-}
-const tone = (m: MoneyItem): Tone => (m.state === 'paid' ? 'ok' : m.state === 'todo' ? (m.dueTone === 'bad' ? 'bad' : 'warn') : m.state === 'waiting' ? (m.dueTone === 'warn' || m.dueTone === 'bad' ? 'warn' : 'info') : 'neutral')
+/** the same columns as Purchase orders and Estimates: what, who, number, date, where it stands, how much */
+const BILL_ROW = 'md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_4rem_9rem_8.25rem_6.5rem] md:items-center md:gap-x-5'
 
 export function BillingPage() {
   const s = useStore()
@@ -44,9 +33,9 @@ export function BillingPage() {
   const open = (l: MoneyItem[]) => l.reduce((n, m) => n + (m.amount ? m.amount - (m.paid || 0) : 0), 0)
   const so = useSort('billing')
   const list = sortRows(tab === 'jobs' || tab === 'progress' ? [] : by(tab), so.sort, {
-    ref: (m) => m.ref, project: (m) => s.jobs[m.jobId]?.name, client: (m) => s.jobs[m.jobId]?.client, amount: (m) => m.amount || undefined, status: (m) => (m.state === 'paid' ? 'Paid' : statusOf(m)), when: (m) => m.due || m.date,
+    ref: (m) => m.ref, what: (m) => m.title, project: (m) => s.jobs[m.jobId]?.name, client: (m) => s.jobs[m.jobId]?.client, amount: (m) => m.amount || undefined, status: (m) => billWhere(m).word, when: (m) => m.due || m.date,
   })
-  const th = (k: string, kind?: SortCol['kind']) => ({ k, on: so.sort, onSort: so.toggle, kind })
+  const th = (k: string, kind?: SortCol['kind']) => ({ k, sort: so.sort, onSort: so.toggle, kind })
   const jobs = Array.from(new Set(s.money.map((m) => m.jobId))).filter((id) => s.jobs[id])
   const sub: Record<BTab, string> = {
     progress: 'What got installed each week, and what to bill for it',
@@ -94,55 +83,41 @@ export function BillingPage() {
       {tab === 'progress' ? (
         <ProgressList week={week} />
       ) : tab !== 'jobs' ? (
-        <Table minWidth={900}>
-          <thead>
-            <tr>
-              <Th w="7rem" className="max-md:hidden" sort={th('ref')}>Invoice</Th>
-              <Th className="xl:w-[16rem]" sort={th('project')}>Project · bill</Th>
-              <Th w="12.5rem" className="max-xl:hidden" sort={th('client')}>Client · PO · estimate</Th>
-              <Th w="8.5rem" right className="max-md:hidden" sort={th('amount', 'num')}>Amount</Th>
-              <Th w="10.5rem" className="max-md:hidden" sort={th('status')}>Status</Th>
-              <Th w="11.25rem" className="max-lg:hidden" sort={th('when')}>When</Th>
-              {tab === 'todo' && <Th w="9.5rem" className="max-lg:hidden" />}
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((m) => {
-              const j = s.jobs[m.jobId]
-              return (
-                <Tr key={m.id} onClick={() => s.open({ t: 'money', id: m.id })}>
-                  <Td className="max-md:hidden">
-                    {m.ref ? (
-                      <span className="inline-flex h-7 items-center rounded-md bg-wash-2 px-2 text-[0.8125rem] font-semibold tnum text-ink">{m.ref}</span>
-                    ) : (
-                      <span className="text-[0.8125rem] text-faint"></span>
-                    )}
-                  </Td>
-                  <Td>
-                    <div className="break-words text-[0.875rem] font-medium text-ink">{j?.name}</div>
-                    <div className="break-words text-[0.78125rem] text-muted">{m.title}<span className="md:hidden"> · {m.amount ? fmtMoney(m.amount) : ''}</span></div>
-                  </Td>
-                  <Td className="max-xl:hidden">
-                    <div className="break-words text-[0.84375rem] text-ink-2">{j?.client}</div>
-                    <div className="break-words text-[0.75rem] text-muted">{[j?.clientPO ? `PO ${j.clientPO}` : '', s.estimates.find((e) => e.jobId === m.jobId && e.status === 'approved')?.id].filter(Boolean).join(' · ') || 'No client PO yet'}</div>
-                  </Td>
-                  <Td right className="max-md:hidden">
-                    <div className="text-[0.90625rem] font-semibold tnum text-ink">{m.amount ? fmtMoney(m.amount) : ''}</div>
-                    {m.paid && m.state !== 'paid' ? <div className="text-[0.75rem] text-muted">{fmtMoney(m.amount! - m.paid)} open</div> : null}
-                  </Td>
-                  <Td className="max-md:hidden"><Status tone={tone(m)}>{m.state === 'paid' ? `Paid ${m.date || ''}` : statusOf(m)}</Status></Td>
-                  <Td className={cn('truncate text-[0.84375rem] max-lg:hidden', m.state !== 'paid' && m.dueTone === 'bad' ? 'font-medium text-bad-700' : m.state !== 'paid' && m.dueTone === 'warn' ? 'text-warn-700' : 'text-muted')}>{m.state === 'paid' ? m.date : m.due}</Td>
-                  {tab === 'todo' && (
-                    <Td right className="max-lg:hidden">
-                      {m.action && <Button size="xs" variant="outline" onClick={(e) => { e.stopPropagation(); s.open({ t: 'money', id: m.id }) }}>{m.action}</Button>}
-                    </Td>
-                  )}
-                </Tr>
-              )
-            })}
-            {!list.length && <EmptyRow colSpan={7} title={tab === 'todo' ? 'Nothing to send. Every bill is out' : tab === 'waiting' ? 'Nobody owes us anything right now' : 'Nothing here'} />}
-          </tbody>
-        </Table>
+        <div data-billing-list>
+          <div className={cn(HEAD_ROW, 'px-5', BILL_ROW, STICKY_HEAD, 'max-md:hidden')}>
+            <span><SortHead {...th('project')}>Job</SortHead></span>
+            <span><SortHead {...th('what')}>For</SortHead></span>
+            <span><SortHead {...th('client')}>Client</SortHead></span>
+            <span><SortHead {...th('ref')}>No.</SortHead></span>
+            <span><SortHead {...th('when')}>Date</SortHead></span>
+            <span><SortHead {...th('status')}>Status</SortHead></span>
+            <span className="text-right"><SortHead {...th('amount', 'num')} right>Amount</SortHead></span>
+          </div>
+          {list.map((m) => {
+            const j = s.jobs[m.jobId]
+            const w = billWhere(m)
+            const left = m.amount && m.paid && m.state !== 'paid' ? m.amount - m.paid : 0
+            const when = m.state === 'paid' ? m.date : m.due
+            const late = m.state !== 'paid' && m.dueTone === 'bad'
+            const money = m.amount ? fmtMoney(left || m.amount) : ''
+            return (
+              <button key={m.id} type="button" onClick={() => s.open({ t: 'money', id: m.id })} className={cn(ROW_H, 'block w-full border-t border-line-2 px-5 py-2 text-left transition-colors row-hover first:border-t-0 focus-visible:outline-none max-md:px-4 max-md:py-3', BILL_ROW)} data-bill-row={m.id}>
+                <span className="min-w-0 break-words text-[0.9375rem] font-medium leading-5 text-ink max-md:hidden">{j?.name}</span>
+                <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2 max-md:hidden">{m.title}</span>
+                <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2 max-md:hidden">{j?.client}</span>
+                <span className="whitespace-nowrap text-[0.875rem] tnum text-muted max-md:hidden">{m.ref || '–'}</span>
+                <span className={cn('min-w-0 break-words text-[0.875rem] max-md:hidden', late ? 'font-medium text-bad-600' : 'text-muted')}>{when || '–'}</span>
+                <span className="max-md:hidden"><EstTag cat={w.cat} word={w.word} /></span>
+                <span className="text-right text-[0.9375rem] font-medium tnum text-ink max-md:hidden">{money || '–'}{left ? <span className="block text-[0.8125rem] font-normal text-muted">of {fmtMoney(m.amount!)}</span> : null}</span>
+                <span className="hidden max-md:block">
+                  <span className="flex items-start gap-2.5"><span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink">{j?.name}</span>{money && <span className="shrink-0 text-[0.9375rem] font-medium leading-[1.375rem] tnum text-ink">{money}</span>}</span>
+                  <span className="mt-1 flex items-center gap-2 text-[0.8125rem] leading-[1.125rem]"><span className="min-w-0 flex-1 break-words text-muted">{[m.title, when].filter(Boolean).join(' · ')}</span><EstTag cat={w.cat} word={w.word} /></span>
+                </span>
+              </button>
+            )
+          })}
+          {!list.length && <div className="px-5 py-10 text-center text-[0.9375rem] text-muted">{tab === 'todo' ? 'Nothing to invoice. Every bill is out.' : tab === 'waiting' ? 'Nobody owes us anything right now.' : 'Nothing here.'}</div>}
+        </div>
       ) : (
         <ByProject />
       )}
@@ -154,7 +129,7 @@ function ByProject() {
   const s = useStore()
   const so = useSort('billing-projects')
   const rows = sortRows(Object.values(s.jobs).filter((j) => billingOf(j).contract > 0), so.sort, {
-    name: (j) => j.name, contract: (j) => billingOf(j).contract + billingOf(j).changes, installed: (j) => billingOf(j).installedPct, billed: (j) => billingOf(j).billedPct, paid: (j) => billingOf(j).paidPct, retainage: (j) => billingOf(j).retainage || undefined,
+    name: (j) => j.name, contract: (j) => billingOf(j).contract + billingOf(j).changes, installed: (j) => billingOf(j).installedPct, billed: (j) => billingOf(j).billedPct, paid: (j) => billingOf(j).paidPct, retainage: (j) => billingOf(j).retainage || undefined, tobill: (j) => billingOf(j).toBill || undefined,
   })
   const th = (k: string, kind?: SortCol['kind']) => ({ k, on: so.sort, onSort: so.toggle, kind })
   return (
@@ -167,7 +142,8 @@ function ByProject() {
           <Th w="6.75rem" right className="max-md:hidden" sort={th('billed', 'num')}>Billed</Th>
           <Th w="6.75rem" right className="max-lg:hidden" sort={th('paid', 'num')}>Paid</Th>
           <Th w="8rem" right className="max-lg:hidden" sort={th('retainage', 'num')}>Retainage</Th>
-          <Th w="12rem" className="max-xl:hidden" />
+          <Th w="7.5rem" right className="max-md:hidden" sort={th('tobill', 'num')}>To bill</Th>
+          <Th w="10rem" className="max-lg:hidden">Status</Th>
         </tr>
       </thead>
       <tbody>
@@ -184,7 +160,8 @@ function ByProject() {
               <Td right className="tnum max-md:hidden">{b.billedPct}%</Td>
               <Td right className="tnum max-lg:hidden">{b.paidPct}%</Td>
               <Td right className="tnum text-muted max-lg:hidden">{b.retainage ? fmtMoney(b.retainage) : ''}</Td>
-              <Td className="max-xl:hidden">{b.toBill > 0 ? <Status tone="warn">{fmtMoney(b.toBill)} to bill</Status> : <Status tone="ok" plain>Billing caught up</Status>}</Td>
+              <Td right className="tnum max-md:hidden">{b.toBill > 0 ? fmtMoney(b.toBill) : '–'}</Td>
+              <Td className="max-lg:hidden"><EstTag cat={b.toBill > 0 ? 'revision' : 'approved'} word={b.toBill > 0 ? 'To bill' : 'Up to date'} /></Td>
             </Tr>
           )
         })}

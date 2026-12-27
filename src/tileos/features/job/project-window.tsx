@@ -193,7 +193,8 @@ function ProjectFacts({ job, pricing, onMoney }: { job: Job; pricing?: boolean; 
   const qb = useQbEstimates()
   const seesMoney = roleDef(s.role).nav.includes('money')
   const mine = seesMoney && qb.state === 'ok' ? qbOfJob(job, qb.list) : []
-  const est = (!pricing ? mine.find((e) => qbCat(e) === 'approved') : undefined) || mine[0]
+  const yes = mine.filter((e) => qbCat(e) === 'approved')
+  const est = (!pricing ? yes[0] : undefined) || mine[0]
   const crew = (installerOf(s, job) || job.crew) as PersonKey | undefined
   const canPeople = !['client', 'crew'].includes(s.role)
   const closed = ['closeout', 'complete'].includes(job.stage)
@@ -225,10 +226,11 @@ function ProjectFacts({ job, pricing, onMoney }: { job: Job; pricing?: boolean; 
       )}
       {est && (
         <div className="min-w-0">
-          <dt className={FACT_NAME}>Estimate</dt>
-          <dd className="m-0 flex min-w-0 flex-wrap items-center gap-x-2">
-            <button type="button" onClick={() => s.open({ t: 'qbest', id: est.id, ids: mine.map((x) => x.id) })} className={cn(FACT_VAL, FACT_TAP)} title="Open the estimate" data-project-estimate={est.id}><QbMark cat={qbCat(est)} />{est.doc ? `#${est.doc}` : qbWord(est)} · <span className="tnum">{fmtMoney(est.total)}</span></button>
-            {mine.length > 1 && (onMoney ? <button type="button" onClick={onMoney} className="mt-0.5 text-[0.875rem] leading-6 text-muted transition-colors hover:text-brand-700 max-sm:mt-0" data-project-estimates-more>and {mine.length - 1} more</button> : <span className="mt-0.5 text-[0.875rem] leading-6 text-muted max-sm:mt-0">and {mine.length - 1} more</span>)}
+          {/* (Dec 26, 18:23, Jacob: "or estimate 21054 and 3 more. It's no good") what's approved in all, one number; a
+              tap: the estimate, or the list of them */}
+          <dt className={FACT_NAME}>{mine.length > 1 ? 'Estimates' : 'Estimate'}</dt>
+          <dd className="m-0 min-w-0">
+            <button type="button" onClick={() => s.open({ t: 'qbest', id: est.id, ids: mine.map((x) => x.id), all: mine.length > 1 })} className={cn(FACT_VAL, FACT_TAP, 'tnum')} title={mine.length > 1 ? 'Open the estimates' : 'Open the estimate'} data-project-estimate={est.id}>{fmtMoney(yes.length ? yes.reduce((n, x) => n + x.total, 0) : est.total)}</button>
           </dd>
         </div>
       )}

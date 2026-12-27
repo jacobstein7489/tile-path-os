@@ -26,7 +26,9 @@ export type Ratio = { total: number; sold: number; pct: number; line: number; ov
 export function soldOf(s: Store, jobId: string): { estimate: number; changes: number; sold: number } {
   const rev = soldRev(s, jobId)
   const job = s.jobs[jobId]
-  const estimate = revTotal(rev) || job?.contract || (job ? approvedFor(job, qbEstimatesCached() || []).reduce((n, e) => n + e.total, 0) : 0)
+  /* what's approved in QuickBooks, all of it (a second estimate they said yes to later is in it too); else the estimate here */
+  const inQb = job ? approvedFor(job, qbEstimatesCached() || []).reduce((n, e) => n + e.total, 0) : 0
+  const estimate = Math.round(inQb) || revTotal(rev) || job?.contract || 0
   const changes = (s.money || []).filter((m) => m.jobId === jobId && m.kind === 'change' && m.step >= 0).reduce((n, m) => n + (m.amount || m.meta?.estimate || 0), 0)
   return { estimate, changes, sold: estimate ? estimate + changes : 0 }
 }
