@@ -30,7 +30,7 @@ const AUTO: WaFormKey[] = ['night', 'photos', 'remind', 'happened']
 const STATUS: Record<WaFormState['status'], string> = { approved: 'Approved', pending: 'Waiting for Meta', rejected: 'Turned down', paused: 'Paused by Meta', none: 'Not sent yet', other: 'At Meta' }
 
 export function setWaAuto(key: keyof WaAuto, on: boolean) {
-  const label = WA_FORMS.find((f) => f.key === key)?.label || 'WhatsApp'
+  const label = key === 'which' ? 'Ask which project' : WA_FORMS.find((f) => f.key === key)?.label || 'WhatsApp'
   useStore.getState().commit((s) => { s.rules.wa = { ...(s.rules.wa || {}), [key]: on } }, `${label} · ${on ? 'on' : 'off'}`, { sub: on ? 'It goes by itself on WhatsApp from now on.' : undefined })
 }
 
@@ -43,6 +43,17 @@ export function WaFormsSection() {
   const byKey = new Map((st.forms || []).map((f) => [f.key, f]))
   const toSend = !st.forms || st.forms.some((f) => f.status === 'none' || f.status === 'rejected')
   return (
+    <>
+    {/* (Dec 26, Jacob: "How's it going to know which job it is for?") they just wrote, so it needs no approval */}
+    {admin && (
+      <div className="flex items-start gap-4 border-t border-line-2 px-6 py-4 max-sm:px-4" data-wa-which-auto>
+        <div className="min-w-0 flex-1">
+          <div className="text-[0.9375rem] font-semibold text-ink">Ask which project</div>
+          <div className="mt-0.5 text-[0.875rem] text-muted">Someone on more than one project sends a photo or a video and doesn’t say which. They get the names on WhatsApp and tap one.</div>
+        </div>
+        <Switch on={!!s.rules.wa?.which} onClick={() => setWaAuto('which', !s.rules.wa?.which)} label="Ask which project" />
+      </div>
+    )}
     <div className="border-t border-line-2 px-6 py-4 max-sm:px-4" data-wa-forms>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -88,5 +99,6 @@ export function WaFormsSection() {
       )}
       {st.forms?.some((f) => f.status === 'pending') && <p className="mt-2 text-[0.8125rem] text-muted">Meta usually answers within a day.</p>}
     </div>
+    </>
   )
 }

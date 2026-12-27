@@ -140,6 +140,24 @@ export async function sendWhatsApp(to: string, text: string, key = process.env["
   return { ok: false, why: await whyNot(call, r, from) };
 }
 
+/** (Dec 26, Jacob: "How's it going to know which job it is for?") a question with the answers to tap: up to three short ones
+ *  are buttons under it, more (up to ten) a list that opens. What they tap comes back as their message, with its id */
+export async function askWhatsApp(to: string, text: string, choices: { id: string; title: string; sub?: string }[], key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<WaSent> {
+  if (!key) return { ok: false, why: "The Telnyx key isn’t in Lovable yet." };
+  const dest = e164(to), list10 = choices.slice(0, 10);
+  if (!dest || !list10.length) return { ok: false, why: "Nobody to ask." };
+  const call = caller(key, f);
+  const from = await fromNumber(call);
+  if (!from) return { ok: false, why: "No WhatsApp number in Telnyx yet." };
+  const cut = (v: string, n: number) => (v.length <= n ? v : v.slice(0, n - 1).trimEnd() + "…");
+  const interactive = list10.length <= 3 && list10.every((c) => c.title.length <= 20)
+    ? { type: "button", body: { text }, action: { buttons: list10.map((c) => ({ type: "reply", reply: { id: c.id, title: c.title } })) } }
+    : { type: "list", body: { text }, action: { button: "Pick one", sections: [{ title: "Projects", rows: list10.map((c) => ({ id: c.id, title: cut(c.title, 24), ...(c.sub ? { description: cut(c.sub, 72) } : {}) })) }] } };
+  const r = await call("/messages/whatsapp", { method: "POST", body: { from: from.phone, to: dest, type: "WHATSAPP", ...(from.profile ? { messaging_profile_id: from.profile } : {}), whatsapp_message: { type: "interactive", interactive } } });
+  if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || "") };
+  return { ok: false, why: await whyNot(call, r, from) };
+}
+
 /* (Dec 24) step 2: the approved messages (lib/waforms). Telnyx's API: GET /v2/whatsapp/message_templates (each one's
  * name, language, status, rejection_reason), POST it (waba_id, name, category, language, components: a BODY with its
  * words and an example for each blank), PATCH /v2/whatsapp/message_templates/{id} (new words: Meta looks again), and

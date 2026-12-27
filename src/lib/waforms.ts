@@ -96,7 +96,7 @@ export function inSentenceTitle(t: string): string {
 }
 
 /** the automatic messages' switches (Settings → Connections → WhatsApp), kept with the company's rules */
-export type WaAuto = { night?: boolean; photos?: boolean; remind?: boolean; happened?: boolean };
+export type WaAuto = { night?: boolean; photos?: boolean; remind?: boolean; happened?: boolean; /** (Dec 26) a photo or a video nobody can tell the project of: whoever sent it is asked, with the names to tap. They just wrote, so it needs no approval */ which?: boolean };
 
 /** a form's state at Meta, in plain words */
 export type WaFormState = { key: WaFormKey; name: string; status: "approved" | "pending" | "rejected" | "paused" | "none" | "other"; why?: string };

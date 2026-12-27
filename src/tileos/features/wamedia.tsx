@@ -141,7 +141,9 @@ function Which({ list, not, onDone }: { list: Notice[]; /** the one it's in now 
   const pick = (id: string) => { onDone?.(); if (id) saveIn(list, id); else keepOut(list) }
   return (
     <div className="mt-1.5 w-[19rem] max-w-full overflow-hidden rounded-2xl bg-white text-left shadow-[0_0_0_1px_rgba(31,28,22,.07),0_1px_2px_rgba(31,28,22,.06)]" data-wa-which={list.length}>
-      <div className="px-3.5 pb-2.5 pt-3 text-[0.9375rem] font-semibold leading-snug text-ink">{files.length === 1 ? `Which project is this ${filesSaid(files)} for?` : `Which project are these ${filesSaid(files)} for?`}</div>
+      <div className="px-3.5 pb-2.5 pt-3 text-[0.9375rem] font-semibold leading-snug text-ink">{files.length === 1 ? `Which project is this ${filesSaid(files)} for?` : `Which project are these ${filesSaid(files)} for?`}
+        {/* (Dec 26) whoever sent it was asked on WhatsApp too: whoever answers first */}
+        {list.some((n) => n.wa?.asked) && <span className="mt-0.5 block text-[0.8125rem] font-normal text-muted" data-wa-asked>Asked on WhatsApp. It goes in by itself when they answer.</span>}</div>
       {among.map((id) => (
         <button key={id} type="button" onClick={() => pick(id)} className={cn(LINE, 'font-medium text-brand-700')} data-wa-pick={id}>
           <span className="min-w-0 flex-1 break-words">{s.jobs[id].name}</span>

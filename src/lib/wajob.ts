@@ -83,12 +83,14 @@ const wordsOf = (w: WaWords) => [w.body, w.heard].filter(Boolean).join(" ").trim
 const NEAR = 20 * 60_000;
 /** the day it is over here at that moment ("2026-12-26") */
 export const dayHere = (at?: string) => { const t = Date.parse(at || ""); return isNaN(t) ? "" : new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(t); };
-/** our own people's: an installer's on the crew list that day; for someone from the office, the ones he went by that day */
+/** our own people's: an installer's on the crew list that day; for someone from the office (or the site manager), the ones
+ *  he went by that day, then every one with a crew on it */
 function thatDay(d: WaData, key: string | undefined, role: string | undefined, at?: string): string[] {
   const day = dayHere(at);
   if (!key || !day) return [];
-  const ids = role === "crew" ? (d.crewDays?.[day]?.rows || []).filter((r) => r.crew === key && r.workers > 0).map((r) => r.jobId)
-    : Object.values(d.jobs).filter((j) => j.visit?.day === day && j.visit.by === key).map((j) => j.id);
+  const rows = (d.crewDays?.[day]?.rows || []).filter((r) => r.workers > 0);
+  const ids = role === "crew" ? rows.filter((r) => r.crew === key).map((r) => r.jobId)
+    : [...Object.values(d.jobs).filter((j) => j.visit?.day === day && j.visit.by === key).map((j) => j.id), ...rows.map((r) => r.jobId)];
   return Array.from(new Set(ids)).filter((id) => d.jobs[id]);
 }
 
@@ -118,7 +120,7 @@ export function guessJob(d: WaData, msg: WaMsg, chat: WaMsg[]): Guess {
   chat.forEach((m) => { if (m.jobId) talk.set(m.jobId, Math.max(talk.get(m.jobId) || 0, Date.parse(m.wa.at || "") || 0)); });
   const more = [...talk.keys()].filter((id) => d.jobs[id] && !DONE.includes(d.jobs[id].stage || "") && !among.includes(id)).sort((a, b) => talk.get(b)! - talk.get(a)!);
   const first = here.length ? [] : today;
-  return { among: Array.from(new Set([...first, ...[...among].sort((a, b) => (talk.get(b) || 0) - (talk.get(a) || 0)), ...more])).slice(0, 6) };
+  return { among: Array.from(new Set([...first, ...[...among].sort((a, b) => (talk.get(b) || 0) - (talk.get(a) || 0)), ...more])).slice(0, 9) };
 }
 
 /* ---------------- a message's files ---------------- */

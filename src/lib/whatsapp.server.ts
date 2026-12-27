@@ -36,7 +36,7 @@ function dig(o: any, out: Media[] = [], deep = 0): Media[] {
   return out;
 }
 /** the parts of a WhatsApp message Tile OS keeps: its words (a caption too), its kind, its photos/videos/voice note */
-export function readMessage(p: any): { text: string; kind: string; media: Media[] } {
+export function readMessage(p: any): { text: string; kind: string; media: Media[]; /** the answer they tapped, by its id */ pick?: string } {
   const b = p?.body && typeof p.body === "object" ? p.body : p || {};
   let kind = String(b.type || p?.type || "text").toLowerCase();
   const media: Media[] = [];
@@ -58,7 +58,8 @@ export function readMessage(p: any): { text: string; kind: string; media: Media[
     || (kind === "interactive" ? String(b.interactive?.button_reply?.title || b.interactive?.list_reply?.title || "").trim() : "")
     || (kind === "reaction" ? String(b.reaction?.emoji || "").trim() : "")
     || (kind === "location" ? [b.location?.name, b.location?.address].filter(Boolean).join(", ") : "");
-  return { text: text.slice(0, 4000), kind, media: media.slice(0, 10) };
+  const pick = String(b.interactive?.button_reply?.id || b.interactive?.list_reply?.id || "").slice(0, 256);
+  return { text: text.slice(0, 4000), kind, media: media.slice(0, 10), ...(pick ? { pick } : {}) };
 }
 /** what it is, when it came with no words */
 const plain = (kind: string) => (kind === "audio" || kind === "voice" ? "A voice note" : kind === "video" ? "A video" : kind === "document" ? "A file" : kind === "sticker" ? "A sticker" : "A photo");
@@ -92,15 +93,31 @@ export async function takeWhatsApp(request: Request): Promise<Response> {
     data: { id: "wa." + id, text: m.text || (m.media.length ? plain(m.kind) : "A WhatsApp message"), when: "Just now", kind: "field", unread: !echo,
       wa: { from: echo ? to : from, to: echo ? from : to, name: echo ? "" : name, body: m.text, type: m.kind, media: m.media, at, echo: echo || undefined } },
   };
+  /* (Dec 26) "Which project is this video for?" and they tapped one: theirs, all of them, are that project's. Nothing to
+     read into it: the message is done */
+  const which = /^wf:([\w.-]{1,90}):([\w-]{1,60})$/.exec(m.pick || "");
+  if (which) { (row.data as any).jobId = which[2]; Object.assign(row.data.wa, { done: true, how: "hand" }); row.data.unread = false; }
   /* a "thumbs up" taken back says nothing */
   if (m.kind === "reaction" && !m.text) return Response.json({ ok: true, kept: false });
   /* (Dec 26) once: the same message posted again by Telnyx changes nothing (it used to start over, its to-dos and its
      files forgotten) */
   const { error } = await db().from("tileos_records").upsert(row, { onConflict: "collection,id", ignoreDuplicates: true });
   if (error) { console.error("whatsapp not kept", error); return new Response("Not kept", { status: 500 }); }
+  if (which) await pickedJob(which[1], which[2]).catch((e) => console.error("whatsapp: which project", e));
   /* (Dec 24) they wrote: what the office left to go once they replied, goes now */
   if (!echo && from) await sendQueued(from).catch((e) => console.error("whatsapp: the waiting answer", e));
   return Response.json({ ok: true, kept: true });
+}
+
+/** the photos and videos they were asked about, on the project they tapped (lib/wamedia.server puts them in it within the
+ *  minute). One that was put somewhere meanwhile stays there */
+async function pickedJob(about: string, jobId: string): Promise<void> {
+  const T = "tileos_records";
+  const { data: rows } = await db().from(T).select("id,data,updated_at").eq("collection", "notices").eq("data->wa->>asked", about).limit(40);
+  for (const r of (rows || []) as any[]) {
+    if (r.data?.wa?.filed) continue;
+    await db().from(T).update({ data: { ...r.data, jobId, wa: { ...r.data.wa, how: "hand" } }, client_id: "whatsapp-in", updated_at: new Date().toISOString() }).eq("collection", "notices").eq("id", r.id).eq("updated_at", r.updated_at);
+  }
 }
 
 /* (Dec 24) step 2: an answer that waits for them to reply (the office wrote first with an approved message). Kept on

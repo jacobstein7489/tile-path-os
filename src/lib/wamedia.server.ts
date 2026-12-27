@@ -6,7 +6,7 @@
  *     (GET /v2/whatsapp/media/{our number}/{id}). The link's address is Telnyx's to choose, so any https one is taken —
  *     it's read from the message as Telnyx posted it, never from the app — and our key goes only to telnyx.com itself.
  *   - A long video goes straight through to the files, piece by piece, never whole in memory. */
-import { extOf, fileRec, filesOf, forProject, fromWords, guessJob, histLine, whoIs, type WaData, type WaFile, type WaMsg } from "./wajob";
+import { extOf, fileRec, filesOf, filesSaid, forProject, fromWords, guessJob, histLine, whoIs, type WaData, type WaFile, type WaMsg } from "./wajob";
 
 type Media = { id?: string; url?: string; type?: string; name?: string };
 type Notice = { id: string; jobId?: string; text?: string; when?: string; wa?: any; [k: string]: any };
@@ -23,6 +23,9 @@ export type Io = {
   put(path: string, body: Uint8Array | ReadableStream, type: string, size: number): Promise<void>;
   records(collections: string[]): Promise<{ collection: string; id: string; data: any }[]>;
   add(collection: string, rows: { id: string; data: any }[]): Promise<void>;
+  /** (Dec 26) "Ask which project" is turned on (Settings, WhatsApp); the question, with the projects to tap — kept in their chat */
+  asks(): Promise<boolean>;
+  ask(phone: string, text: string, choices: { id: string; title: string; sub?: string }[]): Promise<boolean>;
   /** a line on top of a project's history */
   note(jobId: string, line: Record<string, unknown>): Promise<void>;
   /** true the first time only */
@@ -73,6 +76,15 @@ async function real(): Promise<Io> {
       const at = new Date().toISOString();
       const { error } = await db.from(T).upsert(rows.map((r) => ({ collection, id: r.id, data: r.data, client_id: "whatsapp-in", updated_at: at })), { onConflict: "collection,id", ignoreDuplicates: true });
       if (error) throw new Error(error.message);
+    },
+    async asks() { const { data } = await db.from(T).select("data").eq("collection", "rules").eq("id", "k:wa").maybeSingle(); return data?.data?.which === true; },
+    async ask(phone, text, choices) {
+      const { askWhatsApp } = await import("./telnyx.server");
+      const r = await askWhatsApp(phone, text, choices);
+      if (!r.ok) { console.error("whatsapp: which project not asked", r.why); return false; }
+      const at = new Date().toISOString(), id = `wa.out.${Date.now()}`, body = `${text}\n${choices.map((c) => c.title).join(" / ")}`;
+      await db.from(T).upsert({ collection: "notices", id, client_id: "whatsapp-out", updated_at: at, data: { id, text: `Tile OS: ${text}`, when: "Just now", kind: "field", unread: false, wa: { from: `+1${phone.replace(/\D/g, "").slice(-10)}`, to: "", body, type: "text", at, echo: true, done: true } } }, { onConflict: "collection,id" });
+      return true;
     },
     async note(jobId, line) {
       /* on the history as it is now: written only if nobody wrote on it meanwhile */
@@ -158,9 +170,9 @@ const WAIT = [0, 1, 2, 5, 15, 60, 240, 720, 1440, 2880];
 const day = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }).format(new Date(iso));
 
 /** every minute: the files that came in and aren't kept yet, and each message's files in its project once that's sure */
-export async function waFilesNow(given?: Io, now = Date.now()): Promise<{ kept: number; filed: number; missing: number }> {
+export async function waFilesNow(given?: Io, now = Date.now()): Promise<{ kept: number; filed: number; missing: number; asked: number }> {
   const io = given || (await real());
-  const out = { kept: 0, filed: 0, missing: 0 };
+  const out = { kept: 0, filed: 0, missing: 0, asked: 0 };
   if (!io.key) return out;
   const start = Date.now();
   const rows = (await io.recent(14, true)).filter((r) => r.data?.wa?.media?.length);
@@ -203,9 +215,11 @@ export async function waFilesNow(given?: Io, now = Date.now()): Promise<{ kept: 
   const last = (p?: string) => String(p || "").replace(/\D/g, "").slice(-10);
   /* one line in the project's history for the ones that came together */
   const lines = new Map<string, { job: string; who: string; at: string; from: string; files: WaFile[] }>();
+  const lost = new Map<string, { row: Row; among: string[] }[]>();
   for (const row of open) {
     const wa = row.data.wa;
     const g = guessJob(D, { id: row.id, jobId: row.data.jobId, wa }, all.filter((m) => last(m.wa.from) === last(wa.from)));
+    if (!g.job && !wa.echo) { const k = last(wa.from); lost.set(k, [...(lost.get(k) || []), { row, among: g.among }]); }
     if (!g.job || !(await io.once(`wafile:${row.id}`))) continue;
     const who = whoIs(D, wa.from);
     const at = day(wa.at || row.updated_at);
@@ -220,6 +234,25 @@ export async function waFilesNow(given?: Io, now = Date.now()): Promise<{ kept: 
       if (await io.save(cur, { ...cur.data, jobId: cur.data.jobId || g.job, wa: { ...cur.data.wa, filed: g.job, how: cur.data.wa.how || g.how } })) break;
     }
     out.filed += files.length;
+  }
+  /* 3. (Dec 26) nobody can tell: whoever sent them is asked, once for the ones sent together, with the projects to tap. Only
+     when it's turned on; a minute and a half after their last word (it may still come), and never about an old one */
+  const ready = [...lost.entries()].filter(([, l]) => l.some((x) => !x.row.data.wa.asked));
+  if (ready.length && (await io.asks())) for (const [phone, l] of ready) {
+    const said = all.filter((m) => last(m.wa.from) === phone).map((m) => Date.parse(m.wa.at || "") || 0), quiet = now - Math.max(...said);
+    const group = l.filter((x) => !x.row.data.wa.asked && now - Date.parse(x.row.data.wa.at || "") < 60 * 60_000);
+    if (!group.length || quiet < 90_000 || quiet > 45 * 60_000) continue;
+    group.sort((a, b) => Date.parse(a.row.data.wa.at) - Date.parse(b.row.data.wa.at));
+    const about = group[group.length - 1], among = about.among.filter((id) => D.jobs[id]).slice(0, 10);
+    if (among.length < 2 || !(await io.once(`waask:${about.row.id}`))) continue;
+    const files = group.flatMap((x) => filesOf(x.row.data.wa).filter((f) => forProject(f, x.row.data.wa.type)));
+    const text = files.length === 1 ? `Which project is this ${filesSaid(files)} for?` : `Which project are these ${filesSaid(files)} for?`;
+    if (!(await io.ask(phone, text, among.map((id) => ({ id: `wf:${about.row.id}:${id}`, title: D.jobs[id].name, sub: D.jobs[id].address }))))) continue;
+    out.asked++;
+    for (const x of group) for (let n = 0; n < 3; n++) {
+      const cur = await io.notice(x.row.id);
+      if (!cur?.data?.wa || (await io.save(cur, { ...cur.data, wa: { ...cur.data.wa, asked: about.row.id } }))) break;
+    }
   }
   for (const l of lines.values()) await io.note(l.job, { date: l.at, who: l.who, kind: "field", title: histLine(l.files, l.from) }).catch(() => undefined);
   return out;
