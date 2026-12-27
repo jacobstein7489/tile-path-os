@@ -865,7 +865,6 @@ export interface DailyInput {
   change: boolean
   tomorrow: string[]
   note?: string
-  gc: boolean
 }
 /* The daily update: what was tiled today, measured against the original plan, with photos and videos per room. */
 export function sendDailyUpdate(jobId: string, d: DailyInput): string {
@@ -952,13 +951,14 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
     const issues = [d.blocked ? 'Something is blocking tomorrow' : '', d.shortage ? 'Short on material' : '', d.change ? 'Change asked on site' : ''].filter(Boolean)
     const entryId = 'd' + Date.now()
     made = entryId
-    s.diary[jobId].unshift({ id: entryId, date: late ? md(late) : NOW, day: dayShort(late || TODAY), who: d.who, workers: d.workers, rooms: entryRooms, issues, tomorrow: d.tomorrow, gc: d.gc, note: d.note, time: clockNow(), by: meOf(s.role) })
+    s.diary[jobId].unshift({ id: entryId, date: late ? md(late) : NOW, day: dayShort(late || TODAY), who: d.who, workers: d.workers, rooms: entryRooms, issues, tomorrow: d.tomorrow, note: d.note, time: clockNow(), by: meOf(s.role) })
     addHist(s, jobId, {
       who: d.who, kind: 'field',
       title: `Daily update · ${moved ? `${moved} surface${moved > 1 ? 's' : ''} moved${finished ? `, ${finished} finished` : ''}` : 'no tile progress'}${media ? ` · ${media} photo${media > 1 ? 's' : ''}/video${media > 1 ? 's' : ''}` : ''}`,
       detail: [lines.join(' · '), d.tomorrow.length ? 'Tomorrow: ' + d.tomorrow.join(', ') : '', d.note || ''].filter(Boolean).join(' · '),
     })
-    if (d.gc) addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: 'Progress report sent to the GC', detail: `${j?.name} · ${j?.pct ?? 0}% installed · ${media} photos` })
+    /* (Dec 27) it goes to the office only: a switch here said the GC got it too, and nothing went to him. It's back when it
+       really sends */
     /* (Dec 22, Jacob: "How does it move from on hold to in progress? I constantly have to come and update and remember…
        At what point does it go into touch-ups?") the project moves by itself with its updates — work logged on it: off
        hold, and in progress if it was still getting ready; every floor and wall at 100%: touch-ups. Each said in its
@@ -983,7 +983,7 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
     if (d.shortage) newTask(s, { jobId, title: 'Material short. Reported in the daily update', type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: 'Today', tone: 'warn' })
     if (floorsDone.length && j) tellCover(s, jobId, floorsDone)
     s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent ${late ? `${md(late)}’s` : 'today’s'} update · ${j?.name}${moved ? ` · ${moved} surfaces moved` : ''}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' }, by: meOf(s.role), entry: entryId })
-  }, d.gc ? 'Update sent. The room diaries, the office and the GC have it' : 'Update sent. The room diaries and the office have it')
+  }, 'Update sent. The room diaries and the office have it')
   return made
 }
 

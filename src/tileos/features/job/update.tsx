@@ -299,7 +299,6 @@ export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: stri
   const loose = d.photos['*'] || []
   const [note, setNote] = React.useState('')
   const [done, setDone] = React.useState('')
-  const [gc, setGc] = React.useState(false)
   const [blocked, setBlocked] = React.useState(false)
   const [shortage, setShortage] = React.useState(false)
   const [change, setChange] = React.useState(false)
@@ -319,7 +318,7 @@ export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: stri
     if (loose.length) roomOf(home).media.push(...loose)
     if (noRooms && done.trim()) roomOf(home).note = done.trim()
     const ups = [...byRoom.values()].flatMap((r) => r.media.filter((m) => fileOf[m.id]).map((m) => ({ rn: r.room, id: m.id, f: fileOf[m.id] })))
-    const entryId = sendDailyUpdate(job.id, { who, workers: job.workers, gc, blocked, shortage, change, tomorrow: [], note: note.trim() || undefined, day: past ? day : undefined, rooms: [...byRoom.values()] })
+    const entryId = sendDailyUpdate(job.id, { who, workers: job.workers, blocked, shortage, change, tomorrow: [], note: note.trim() || undefined, day: past ? day : undefined, rooms: [...byRoom.values()] })
     if (entryId && ups.length) void keepDailyMedia(job.id, entryId, ups, noRooms)
     clearDraft(job.id)
     onSent()
@@ -377,12 +376,6 @@ export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: stri
         {flag(shortage, setShortage, 'Short on material', 'data-flag-short')}
         {flag(change, setChange, 'Client asked for a change', 'data-flag-change')}
       </div>
-      {s.role !== 'crew' && (
-        <button type="button" role="switch" aria-checked={gc} onClick={() => setGc((v) => !v)} className="flex items-center gap-3 text-left" data-daily-gc>
-          <span className={cn('inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition', gc ? 'bg-forest-700' : 'bg-[#d5d0c7]')}><span className={cn('h-5 w-5 rounded-full bg-white shadow transition', gc && 'translate-x-5')} /></span>
-          <span className="min-w-0 text-[0.9375rem] text-ink-2">Also send {job.client} this update</span>
-        </button>
-      )}
       <button type="button" onClick={send} className="inline-flex h-14 items-center justify-center gap-2 rounded-2xl bg-brand-600 text-[1.0625rem] font-semibold text-white transition hover:bg-brand-700" data-daily-send-update><Send className="h-[1.125rem] w-[1.125rem]" />Send update</button>
       <p className="-mt-1 text-center text-[0.875rem] text-muted">The office gets it, and it’s kept in {job.name}’s updates.</p>
     </div>
@@ -504,7 +497,6 @@ export function UpdateCard({ job, label, entries, flat, bare }: { job: Job; labe
               <span>{PEOPLE[e.who]?.short || 'The crew'}{e.workers && e.workers > 1 ? ` · ${e.workers} people` : ''}</span>
             </span>
           ))}
-          {entries.some((e) => e.gc) && <span>· sent to the GC</span>}
         </span>
       </div>
       {summary && !bare && <p className="mt-2 text-[1rem] leading-relaxed text-ink" data-update-summary>{summary}</p>}

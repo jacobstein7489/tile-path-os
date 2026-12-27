@@ -784,7 +784,7 @@ function DailyBody({ n, v, jobId }: { n: Notice; v: NoticeRead; jobId: string })
   return (
     <div data-update-daily={e.id}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5">
-        <span className="min-w-0 flex-1 text-[0.9375rem] text-ink-2 max-sm:basis-full">{e.workers && e.workers > 1 ? `${e.workers} people on site` : 'On site'}{e.gc ? ' · sent to the GC' : ''}</span>
+        <span className="min-w-0 flex-1 text-[0.9375rem] text-ink-2 max-sm:basis-full">{e.workers && e.workers > 1 ? `${e.workers} people on site` : 'On site'}</span>
         <span className="flex shrink-0 items-center gap-2.5 max-sm:w-full"><ProgBar pct={job?.pct ?? 0} className="w-20 max-sm:min-w-0 max-sm:flex-1" /><span className={cn(PROG_WORD, 'text-ink')}>{job?.pct ?? 0}% installed</span></span>
       </div>
       {job && <UpdateCard job={job} label={e.day || e.date} entries={[e]} flat />}
