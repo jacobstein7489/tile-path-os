@@ -17,9 +17,11 @@ import { copyText, openWhatsAppTo } from '@/tileos/lib/share'
 import { toast } from '@/tileos/lib/pop'
 import { AiSpark } from './winhead'
 import { formOf, formWords } from '@/lib/waforms'
+import { WaFiles, WaProject, blocksOf, seen } from './wamedia'
+import { asksOf } from './wafiles'
 import { loadForms, useFormReady } from './waforms-ui'
 
-export type WaChat = { key: string; phone: string; name: string; who?: PersonKey; items: Notice[]; last: Notice; unread: number; t: number; away: boolean }
+export type WaChat = { key: string; phone: string; name: string; /** the client they're with */ of?: string; who?: PersonKey; items: Notice[]; last: Notice; unread: number; t: number; away: boolean }
 
 const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
 export const phoneShown = (p?: string) => { const d = ten(p); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p || '' }
@@ -42,7 +44,7 @@ export function waChats(s: Store, withAway = false): WaChat[] {
     if (away && !withAway) return
     const said = [...items].reverse().find((n) => !n.wa?.echo && n.wa?.name)?.wa?.name
     const who = whoByPhone(s, last.wa!.from, said)
-    out.push({ key, phone: phoneShown(last.wa!.from), name: who.name, who: who.key, items, last, unread: items.filter((n) => n.unread && !n.wa?.echo).length, t: noticeTime(last, 0), away })
+    out.push({ key, phone: phoneShown(last.wa!.from), name: who.name, of: who.of, who: who.key, items, last, unread: items.filter((n) => n.unread && !n.wa?.echo).length, t: noticeTime(last, 0), away })
   })
   return out.sort((a, b) => b.t - a.t)
 }
@@ -174,7 +176,13 @@ const clock = (min?: number) => (min === undefined ? '' : `${((Math.floor(min / 
 export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => void; onArchive?: () => void }) {
   const s = useStore()
   const end = React.useRef<HTMLDivElement>(null)
-  React.useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [c.key, c.items.length])
+  /* at the newest — and still there once its photos and videos have come up (they make it longer) */
+  const stay = React.useRef(true)
+  const toEnd = () => end.current?.scrollIntoView({ block: 'end' })
+  React.useEffect(() => { stay.current = true; toEnd() }, [c.key, c.items.length])
+  const grew = () => { if (stay.current) toEnd() }
+  /* (Dec 26) the photos and videos nobody can tell the project of: asked once for the ones sent together */
+  const asks = asksOf(s, c.items)
   /* a to-do it made, or a touch-up (that one opens its project's touch-ups) */
   const taskOf = (id: string): { id: string; title: string; jobId?: string; open: () => void } | undefined => {
     const t = s.tasks.find((x) => x.id === id)
@@ -190,19 +198,23 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
         <WaFace c={c} size={40} />
         <span className="min-w-0 flex-1">
           <span className="block break-words text-[1rem] font-semibold leading-snug text-ink" data-wa-name>{c.name}</span>
-          <span className="block text-[0.78125rem] text-muted">{c.name !== c.phone ? `${c.phone} · ` : ''}WhatsApp</span>
+          <span className="block text-[0.78125rem] leading-snug text-muted" data-wa-sub>{c.of && <><span className="max-sm:block">{c.of}</span><span className="max-sm:hidden"> · </span></>}{c.name !== c.phone ? `${c.phone} · ` : ''}WhatsApp</span>
         </span>
         {onArchive && <Button className="h-9 rounded-full px-3.5 max-sm:w-10 max-sm:px-0" icon={<Archive />} onClick={onArchive} aria-label="Archive" data-wa-archive><span className="max-sm:hidden">Archive</span></Button>}
       </div>
-      <div className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-[#f3f0ea] px-4 py-3 max-sm:px-3" data-wa-messages>
-        {c.items.map((n) => {
-          const d = noticeDay(n)
+      <div className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-[#f3f0ea] px-4 pt-3 max-sm:px-3" data-wa-messages onLoadCapture={grew} onLoadedMetadataCapture={grew}
+        onScroll={(e) => { const el = e.currentTarget; stay.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120 }}>
+        {blocksOf(s, c.items).map((list) => {
+          const n = list[0], d = noticeDay(n)
           const sep = d.iso !== lastDay
           lastDay = d.iso
           const ours = !!n.wa?.echo
           const kind = n.wa?.type || n.wa?.media?.[0]?.type || ''
           const voice = /audio|voice/.test(kind)
           const pics = (n.wa?.media || []).filter((m) => /image|video/.test(m.type || '')).length
+          /* what came is shown as it is (a photo, a video, a voice note to play): its name isn't said too */
+          const shown = seen(n)
+          const said = !shown || !!(n.wa?.heard || n.wa?.body || '').trim()
           const made = (n.wa?.made || []).map(taskOf).filter((x): x is NonNullable<ReturnType<typeof taskOf>> => !!x)
           return (
             <React.Fragment key={n.id}>
@@ -210,15 +222,17 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
               <div className={cn('mt-2 flex', ours ? 'justify-end' : 'justify-start')} data-wa-msg={n.id} data-wa-side={ours ? 'ours' : 'theirs'}>
                 <div className={cn('flex min-w-0 max-w-[80%] flex-col', ours ? 'items-end' : 'items-start')}>
                   <div className={cn('rounded-2xl px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.08)]', ours ? (n.wa?.waiting ? 'rounded-br-md border border-dashed border-brand-300 bg-brand-50 text-ink' : 'rounded-br-md bg-brand-600 text-white') : 'rounded-bl-md bg-white text-ink', n.unread && !ours && 'ring-2 ring-brand-200')} data-wa-waiting={n.wa?.waiting ? '1' : undefined}>
-                    {(voice || pics > 0) && (
+                    {shown && <WaFiles list={list} name={c.name} ours={ours} />}
+                    {!shown && (voice || pics > 0) && (
                       <div className={cn('mb-0.5 inline-flex items-center gap-1 text-[0.75rem] font-semibold', ours ? 'text-white/80' : 'text-muted')} data-wa-kind={voice ? 'voice' : 'media'}>
                         {voice ? <><Mic className="h-3.5 w-3.5" />Voice note</> : /video/.test(kind) ? <><Video className="h-3.5 w-3.5" />{pics > 1 ? `${pics} videos` : 'A video'}</> : <><ImageIcon className="h-3.5 w-3.5" />{pics > 1 ? `${pics} photos` : 'A photo'}</>}
                       </div>
                     )}
                     {n.wa?.form && <div className="mb-0.5 text-[0.75rem] font-semibold text-white/80" data-wa-form-msg>Approved message</div>}
-                    <div className="whitespace-pre-wrap break-words" data-wa-words>{waWords(n)}</div>
-                    <div className={cn('mt-0.5 text-right text-[0.6875rem] tnum', n.wa?.waiting ? 'text-brand-700' : ours ? 'text-white/75' : 'text-faint')} data-wa-time>{n.wa?.waiting ? 'Goes when they reply' : clock(d.min)}</div>
+                    {said && <div className="whitespace-pre-wrap break-words" data-wa-words>{waWords(n)}</div>}
+                    <div className={cn('mt-0.5 text-right text-[0.6875rem] tnum', n.wa?.waiting ? 'text-brand-700' : ours ? 'text-white/75' : 'text-faint')} data-wa-time>{n.wa?.waiting ? 'Goes when they reply' : clock(noticeDay(list[list.length - 1]).min)}</div>
                   </div>
+                  {shown && <WaProject list={list} ask={asks.get(list[list.length - 1].id)} ours={ours} />}
                   {n.wa?.failed && <div className="mt-1 text-[0.75rem] text-bad-600" data-wa-failed>Didn’t go: {n.wa.failed}</div>}
                   {(n.wa?.tell || []).map((x, i) => <TellCard key={i} n={n} i={i} x={x} />)}
                   {/* what it made: tap one, it opens */}
@@ -233,7 +247,7 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
             </React.Fragment>
           )
         })}
-        <div ref={end} />
+        <div ref={end} className="h-3" />
       </div>
       <WaReply c={c} />
     </div>

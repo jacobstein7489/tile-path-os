@@ -19,7 +19,10 @@ const run = async () => {
   /* (Dec 24) WhatsApp's automatic messages, each one only if it's turned on (lib/waauto) */
   const { waAutoNow } = await import("@/lib/waauto.server");
   const whatsapp = await waAutoNow().catch((e) => ({ sent: 0, why: String((e as Error)?.message || e).slice(0, 200) }));
-  return Response.json({ ...res, crewMail, whatsapp }, failed ? { status: 500 } : undefined);
+  /* (Dec 26) the photos and videos that came on WhatsApp: kept, and put in their project (lib/wamedia) */
+  const { waFilesNow } = await import("@/lib/wamedia.server");
+  const waFiles = await waFilesNow().catch((e) => { console.error("whatsapp files", e); return { kept: 0, why: String((e as Error)?.message || e).slice(0, 200) }; });
+  return Response.json({ ...res, crewMail, whatsapp, waFiles }, failed ? { status: 500 } : undefined);
 };
 
 export const Route = createFileRoute("/api/remind")({

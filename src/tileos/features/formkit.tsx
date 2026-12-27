@@ -196,7 +196,7 @@ export const PICK_CHIP = cn(TILE_CHIP, TILE_CHIP_TAP)
 
 /** the project as one chip: tap it, pick one — on a computer a list you can type into, on a phone its own small window
  *  (yours first, no keyboard). "No project" is a company task */
-export function ProjectChip({ value, onChange, keep, placeholder = 'Project', warn, box }: { value: string; onChange: (id: string) => void; keep?: (j: Job) => boolean; placeholder?: string; /** it needs one — asked, in the app's one blue */ warn?: boolean; /** (Nov 27) a form's box, the same as every other answer — not a small chip */ box?: boolean }) {
+export function ProjectChip({ value, onChange, keep, placeholder = 'Project', warn, box, row }: { value: string; onChange: (id: string) => void; keep?: (j: Job) => boolean; placeholder?: string; /** it needs one — asked, in the app's one blue */ warn?: boolean; /** a line of a list (its classes): the words and the small arrow */ row?: string; /** (Nov 27) a form's box, the same as every other answer — not a small chip */ box?: boolean }) {
   const s = useStore()
   const small = useSmall()
   const [sheet, setSheet] = React.useState(false)
@@ -206,7 +206,9 @@ export function ProjectChip({ value, onChange, keep, placeholder = 'Project', wa
   const mine = (j: Job) => j.site === me || j.pm === me || j.crew === me || j.estimator === me
   const list = [...all.filter(mine), ...all.filter((j) => !mine(j))]
   if (cur && !list.includes(cur)) list.unshift(cur)
-  const chip = (onClick?: () => void) => box ? (
+  const chip = (onClick?: () => void) => row ? (
+    <button type="button" onClick={onClick} className={row} data-project-chip={cur?.id || ''}><span className="min-w-0 flex-1 break-words">{cur ? cur.name : placeholder}</span><ChevronDown className="h-4 w-4 shrink-0 text-faint" /></button>
+  ) : box ? (
     <button type="button" onClick={onClick} aria-label="Project" className={FIELD_BOX} data-project-chip={cur?.id || ''} data-project-ask={!cur && warn ? '' : undefined}>
       <Building2 />
       {cur ? <span className="min-w-0 flex-1 truncate"><b className="font-semibold text-ink">{cur.name}</b><span className="ml-2 text-[0.78125rem] text-muted max-sm:text-[0.8125rem]">{cur.client}</span></span>

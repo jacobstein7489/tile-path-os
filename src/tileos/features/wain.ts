@@ -7,20 +7,25 @@ import { useStore } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { PEOPLE, crewInfo, type PersonKey } from '@/tileos/data/model'
 import type { Notice } from '@/tileos/data/work'
+import type { WaFile } from '@/lib/wajob'
+import { waFiles, putFiles, settle } from './wafiles'
 
 const S = () => useStore.getState()
 const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
 const shown = (p?: string) => { const d = ten(p); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p || 'Someone' }
-/** who a phone number is: someone on the team, an installer, a client's contact — else the number itself */
-export function whoByPhone(s: ReturnType<typeof S>, phone?: string, said?: string): { key?: PersonKey; name: string } {
+/** who a phone number is: someone on the team, an installer, someone on a project (its manager, the homeowner), a
+ *  client's contact — else the number itself. of: the client they're with */
+export function whoByPhone(s: ReturnType<typeof S>, phone?: string, said?: string): { key?: PersonKey; name: string; of?: string } {
   const d = ten(phone)
   if (d) {
     const m = s.team.find((x) => ten(x.phone) === d || (x.more || []).some((r) => r.kind === 'phone' && ten(r.value) === d))
     if (m) return { key: m.key, name: PEOPLE[m.key]?.name || m.first }
     const c = Object.entries(crewInfo).find(([, x]) => ten(x.phone) === d || (x.more || []).some((r) => r.kind === 'phone' && ten(r.value) === d))
     if (c) return { key: c[0] as PersonKey, name: PEOPLE[c[0] as PersonKey]?.name || c[0] }
+    for (const j of Object.values(s.jobs)) { const k = j.contacts?.find((x) => ten(x.phone) === d); if (k?.name) return { name: k.name, of: j.client && j.client !== k.name ? j.client : undefined } }
     const cl = Object.values(s.clients || {}).find((x: any) => ten(x?.phone) === d || (x?.contacts || []).some((k: any) => ten(k?.phone) === d)) as any
-    if (cl) return { name: cl.name }
+    const k = (cl?.contacts || []).find((x: any) => ten(x?.phone) === d)?.name as string | undefined
+    if (cl) return k && k !== cl.name ? { name: k, of: cl.name } : { name: cl.name }
   }
   return { name: said?.trim() || shown(phone) }
 }
@@ -43,13 +48,16 @@ async function goThrough() {
       const wa = n.wa!
       const who = whoByPhone(S(), wa.from, wa.name)
       let words = (wa.body || '').trim()
-      const kept: string[] = []
+      const files: WaFile[] = []
+      const have = new Set(waFiles(n).map((f) => f.i))
       for (const [i, m] of (wa.media || []).entries()) {
-        const r = REAL.waMedia ? await REAL.waMedia({ notice: n.id, phone: wa.to || wa.from, n: i, id: m.id, url: m.url, type: m.type }).catch(() => null) : null
+        /* (here already, from the server's turn: only a voice note is asked for again, to write it down) */
+        if (have.has(i) && !/audio|voice/.test(m.type || wa.type || '')) continue
+        const r = REAL.waMedia ? await REAL.waMedia({ notice: n.id, n: i }).catch(() => null) : null
         if (!r || !r.ok) continue
-        kept.push(r.path)
+        files.push(r.file)
         /* a voice note: in words */
-        if (r.audio && REAL.waHear) { const t = (await REAL.waHear(r.audio, r.type).catch(() => '')).trim(); if (t) words = words ? `${words} ${t}` : t }
+        if (r.audio && REAL.waHear) { const t = (await REAL.waHear(r.audio, r.file.type).catch(() => '')).trim(); if (t) words = words ? `${words} ${t}` : t }
       }
       let made: { t: 'task' | 'punch'; id: string; jobId: string }[] = []
       /* (Dec 23) what the installer or the GC should hear about it — to pass on, with one tap */
@@ -61,7 +69,8 @@ async function goThrough() {
         x.text = `${who.name}: ${words || x.text}${made.length ? ` · ${made.length === 1 ? '1 to-do' : `${made.length} to-dos`} made` : ''}`
         if (who.key) x.by = who.key
         if (made[0]?.jobId) x.jobId = made[0].jobId
-        x.wa = { ...x.wa, done: true, kept, heard: words !== (wa.body || '').trim() ? words : undefined, made: made.map((m) => m.id), ...(tell.length ? { tell } : {}) }
+        putFiles(x.wa, files)
+        x.wa = { ...x.wa, done: true, heard: words !== (wa.body || '').trim() ? words : undefined, made: made.map((m) => m.id), ...(tell.length ? { tell } : {}) }
       }, undefined, { undo: false })
     }
   } finally { busy = false }
@@ -70,6 +79,8 @@ let watching = false
 export function watchWhatsApp() {
   if (watching) return
   watching = true
-  let t: ReturnType<typeof setTimeout> | null = setTimeout(() => { t = null; void goThrough() }, 5000)
-  useStore.subscribe((st, prev) => { if (st.notices !== prev.notices && !t) t = setTimeout(() => { t = null; void goThrough() }, 1500) })
+  /* gone through, then their photos and videos put in the project they're about (features/wafiles) */
+  const go = () => { t = null; void goThrough().then(settle) }
+  let t: ReturnType<typeof setTimeout> | null = setTimeout(go, 5000)
+  useStore.subscribe((st, prev) => { if (st.notices !== prev.notices && !t) t = setTimeout(go, 1500) })
 }

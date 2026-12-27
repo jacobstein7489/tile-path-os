@@ -1,7 +1,7 @@
 /* (Dec 22) WhatsApp in, on the server. A message from Telnyx is let in only when it's really from Telnyx: signed with
  * the company's Telnyx public key (TELNYX_PUBLIC_KEY), or posted to the address with its secret code (the URL Settings →
  * WhatsApp gives the admin). Kept as an Inbox line (the "notices" records, one row each): who it's from, its words, what
- * kind it is (text, a photo, a voice note…) and its media's ids — the office's app fetches those (lib/whatsapp waMedia). */
+ * kind it is (text, a photo, a voice note…) and its media's ids — those are fetched and kept by lib/wamedia.server. */
 import { createHmac, createPublicKey, timingSafeEqual, verify } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
@@ -23,23 +23,45 @@ function signed(body: string, sig: string | null, ts: string | null): boolean {
     return verify(null, Buffer.from(`${ts}|${body}`), pub, Buffer.from(sig, "base64"));
   } catch { return false; }
 }
-type Media = { id?: string; url?: string; type: string };
+type Media = { id?: string; url?: string; type: string; name?: string };
+/** what kind of file each one is, when WhatsApp doesn't say */
+const PLAIN: Record<string, string> = { image: "image/jpeg", video: "video/mp4", audio: "audio/ogg", voice: "audio/ogg", document: "application/octet-stream", sticker: "image/webp" };
+const KINDS = Object.keys(PLAIN);
+/** a file somewhere else in it (a shape we haven't met): anything with a kind of file and a link or an id */
+function dig(o: any, out: Media[] = [], deep = 0): Media[] {
+  if (!o || typeof o !== "object" || deep > 6 || out.length >= 10) return out;
+  const t = o.mime_type || o.content_type, u = [o.url, o.link, o.download_url].find((x) => typeof x === "string");
+  if (typeof t === "string" && /^\w+\//.test(t) && (u || typeof o.id === "string")) out.push({ id: typeof o.id === "string" ? o.id : undefined, url: u, type: t, ...(typeof o.filename === "string" ? { name: o.filename.slice(0, 120) } : {}) });
+  else Object.values(o).forEach((v) => dig(v, out, deep + 1));
+  return out;
+}
 /** the parts of a WhatsApp message Tile OS keeps: its words (a caption too), its kind, its photos/videos/voice note */
-function read(p: any): { text: string; kind: string; media: Media[] } {
+export function readMessage(p: any): { text: string; kind: string; media: Media[] } {
   const b = p?.body && typeof p.body === "object" ? p.body : p || {};
-  const kind = String(b.type || p?.type || "text").toLowerCase();
+  let kind = String(b.type || p?.type || "text").toLowerCase();
+  const media: Media[] = [];
+  for (const k of KINDS) {
+    const m = b[k];
+    const url = typeof m?.url === "string" ? m.url : typeof m?.link === "string" ? m.link : undefined;
+    if (!m || !(m.id || url)) continue;
+    media.push({ id: m.id ? String(m.id) : undefined, url, type: String(m.mime_type || PLAIN[k]), ...(typeof m.filename === "string" && m.filename.trim() ? { name: m.filename.trim().slice(0, 120) } : {}) });
+    if (!KINDS.includes(kind)) kind = k;
+  }
+  /* Telnyx's own list of the same files (the way a text message's pictures come): their links, never the files twice */
+  const list = (Array.isArray(p?.media) ? p.media : []).filter((m: any) => typeof m?.url === "string");
+  if (!media.length) list.forEach((m: any) => media.push({ url: m.url, type: String(m.content_type || m.mime_type || PLAIN[kind] || "") }));
+  else media.forEach((m, i) => { if (!m.url && list[i]) m.url = list[i].url; });
+  if (!media.length && kind !== "text" && kind !== "reaction") media.push(...dig(b));
+  if (media.length && !KINDS.includes(kind)) kind = /^video/.test(media[0].type) ? "video" : /^audio/.test(media[0].type) ? "audio" : /^image/.test(media[0].type) ? "image" : "document";
   const text = String(b.text?.body ?? (typeof p?.text === "string" ? p.text : "") ?? "").trim()
     || String(b[kind]?.caption || "").trim()
     || (kind === "interactive" ? String(b.interactive?.button_reply?.title || b.interactive?.list_reply?.title || "").trim() : "")
+    || (kind === "reaction" ? String(b.reaction?.emoji || "").trim() : "")
     || (kind === "location" ? [b.location?.name, b.location?.address].filter(Boolean).join(", ") : "");
-  const media: Media[] = [];
-  for (const k of ["image", "video", "audio", "voice", "document", "sticker"]) {
-    const m = b[k];
-    if (m && (m.id || m.url)) media.push({ id: m.id ? String(m.id) : undefined, url: typeof m.url === "string" ? m.url : undefined, type: String(m.mime_type || (k === "voice" ? "audio/ogg" : k + "/*")) });
-  }
-  if (Array.isArray(p?.media)) p.media.forEach((m: any) => { if (m?.url) media.push({ url: String(m.url), type: String(m.content_type || m.mime_type || "") }); });
   return { text: text.slice(0, 4000), kind, media: media.slice(0, 10) };
 }
+/** what it is, when it came with no words */
+const plain = (kind: string) => (kind === "audio" || kind === "voice" ? "A voice note" : kind === "video" ? "A video" : kind === "document" ? "A file" : kind === "sticker" ? "A sticker" : "A photo");
 const phoneOf = (v: any) => String(typeof v === "string" ? v : v?.phone_number || v?.[0]?.phone_number || "").replace(/[^\d+]/g, "").slice(0, 20);
 
 export async function takeWhatsApp(request: Request): Promise<Response> {
@@ -61,16 +83,20 @@ export async function takeWhatsApp(request: Request): Promise<Response> {
   const id = String(p.id || d.id || "").replace(/[^\w.-]/g, "").slice(0, 80);
   if (!id) return Response.json({ ok: true, kept: false });
   const from = phoneOf(p.from), to = phoneOf(p.to);
-  const m = read(p);
+  const m = readMessage(p);
   const at = String(p.received_at || d.occurred_at || new Date().toISOString());
   const name = String(p.from?.name || p.contact?.name || p.profile?.name || "").slice(0, 80);
   const echo = type === "message.echo";
   const row = {
     collection: "notices", id: "wa." + id, client_id: "whatsapp-in", updated_at: new Date().toISOString(),
-    data: { id: "wa." + id, text: m.text || (m.media.length ? (m.kind === "audio" || m.kind === "voice" ? "A voice note" : m.kind === "video" ? "A video" : "A photo") : "A WhatsApp message"), when: "Just now", kind: "field", unread: !echo,
+    data: { id: "wa." + id, text: m.text || (m.media.length ? plain(m.kind) : "A WhatsApp message"), when: "Just now", kind: "field", unread: !echo,
       wa: { from: echo ? to : from, to: echo ? from : to, name: echo ? "" : name, body: m.text, type: m.kind, media: m.media, at, echo: echo || undefined } },
   };
-  const { error } = await db().from("tileos_records").upsert(row, { onConflict: "collection,id" });
+  /* a "thumbs up" taken back says nothing */
+  if (m.kind === "reaction" && !m.text) return Response.json({ ok: true, kept: false });
+  /* (Dec 26) once: the same message posted again by Telnyx changes nothing (it used to start over, its to-dos and its
+     files forgotten) */
+  const { error } = await db().from("tileos_records").upsert(row, { onConflict: "collection,id", ignoreDuplicates: true });
   if (error) { console.error("whatsapp not kept", error); return new Response("Not kept", { status: 500 }); }
   /* (Dec 24) they wrote: what the office left to go once they replied, goes now */
   if (!echo && from) await sendQueued(from).catch((e) => console.error("whatsapp: the waiting answer", e));
@@ -126,18 +152,4 @@ export async function claimNotice(id: string): Promise<boolean> {
   const { data: upd, error } = await db().from("tileos_records").update({ data: { ...(row as any).data, wa: { ...wa, claimed: now } }, updated_at: now })
     .eq("collection", "notices").eq("id", id).eq("updated_at", (row as any).updated_at).select("id");
   return !error && !!upd?.length;
-}
-
-/** a message's photo, video or voice note, fetched from Telnyx with the company's key and kept in its files */
-export async function fetchMedia(phone: string, m: { id?: string; url?: string; type?: string }): Promise<{ bytes: Uint8Array; type: string } | null> {
-  const key = process.env["TELNYX_API_KEY"];
-  if (!key) return null;
-  const at = m.url && /^https:\/\/(?:[\w-]+\.)*telnyx\.com\//.test(m.url) ? m.url : m.id ? `https://api.telnyx.com/v2/whatsapp/media/${encodeURIComponent(phone)}/${encodeURIComponent(m.id)}` : "";
-  if (!at) return null;
-  const r = await fetch(at, { headers: { Authorization: `Bearer ${key}` } });
-  if (!r.ok) return null;
-  const type = (r.headers.get("content-type") || m.type || "application/octet-stream").split(";")[0];
-  const buf = new Uint8Array(await r.arrayBuffer());
-  if (buf.length > 25_000_000) return null;
-  return { bytes: buf, type };
 }

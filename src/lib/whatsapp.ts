@@ -30,25 +30,19 @@ export const waConnect = createServerFn({ method: "POST" })
     return connectTelnyx(`${data.base}/api/whatsapp?k=${code}`).catch((e: any) => ({ ok: false as const, why: `Couldn’t reach Telnyx (${String(e?.message || e).slice(0, 80)})` }));
   });
 
+/** one of a message's files, kept now (lib/wamedia.server — every minute it does the same by itself): where it is, and a
+ *  voice note's sound to write down */
 export const waMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { notice: string; phone: string; n: number; id?: string; url?: string; type?: string }) => {
+  .validator((d: { notice: string; n: number }) => {
     const notice = String(d?.notice || "");
     if (!/^wa\.[\w.-]{1,90}$/.test(notice)) throw new Error("Bad message");
-    return { notice, phone: String(d?.phone || "").replace(/[^\d+]/g, "").slice(0, 20), n: Math.max(0, Math.min(9, Number(d?.n) || 0)), id: d?.id ? String(d.id).slice(0, 200) : undefined, url: d?.url ? String(d.url).slice(0, 600) : undefined, type: d?.type ? String(d.type).slice(0, 80) : undefined };
+    return { notice, n: Math.max(0, Math.min(9, Number(d?.n) || 0)) };
   })
-  .handler(async ({ data, context }): Promise<{ ok: true; path: string; type: string; audio?: string } | { ok: false; why: string }> => {
-    if (!(await roles(context)).length) return { ok: false, why: "denied" };
-    const { fetchMedia } = await import("./whatsapp.server");
-    const got = await fetchMedia(data.phone, data).catch(() => null);
-    if (!got) return { ok: false, why: process.env["TELNYX_API_KEY"] ? "Telnyx didn’t give it" : "The Telnyx key isn’t in Lovable yet" };
-    const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "m4a", "application/pdf": "pdf" } as Record<string, string>)[got.type] || "bin";
-    const path = `wa/${data.notice}/${data.n}.${ext}`;
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await (supabaseAdmin as any).storage.from("tileos-files").upload(path, got.bytes, { upsert: true, contentType: got.type });
-    if (error) return { ok: false, why: "Couldn’t keep it" };
-    const audio = got.type.startsWith("audio/") && got.bytes.length < 8_000_000 ? Buffer.from(got.bytes).toString("base64") : undefined;
-    return { ok: true, path, type: got.type, audio };
+  .handler(async ({ data, context }) => {
+    if (!(await roles(context)).length) return { ok: false as const, why: "denied" };
+    const { keepOne } = await import("./wamedia.server");
+    return keepOne(data.notice, data.n).catch((e) => { console.error("whatsapp file", data.notice, e); return { ok: false as const, why: "Couldn’t get it" }; });
   });
 
 /** (Dec 23, Jacob's test: one message, three "Bring to 4 Blinky: thinset" — three screens open, each read it) the one

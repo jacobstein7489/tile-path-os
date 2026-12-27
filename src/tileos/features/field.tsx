@@ -108,8 +108,9 @@ export function MediaModal({ items, index: start, level }: { items: MediaX[]; in
         )}
       </div>
       <div className="mt-3 flex items-center justify-between gap-3 text-[0.84375rem] text-muted">
-        <span className="inline-flex items-center gap-2">{m.who && <Avatar who={m.who} size={22} />}{m.who ? PEOPLE[m.who].name : ''}{m.kind === 'video' ? ` · video ${m.dur || ''}` : ''}</span>
-        <span className="tnum">{!url && m.sw && <span className="mr-3 rounded-md bg-wash-2 px-2 py-0.5 text-[0.75rem] font-medium">Sample {m.kind}</span>}{i + 1} of {items.length}</span>
+        {/* (someone outside the company has no picture here: his name is on top) */}
+        <span className="inline-flex items-center gap-2">{m.who && PEOPLE[m.who] && <Avatar who={m.who} size={22} />}{[m.who ? PEOPLE[m.who]?.name : '', m.kind === 'video' ? ['Video', m.dur].filter(Boolean).join(' ') : ''].filter(Boolean).join(' · ')}</span>
+        <span className="tnum">{!url && m.sw && <span className="mr-3 rounded-md bg-wash-2 px-2 py-0.5 text-[0.75rem] font-medium">Sample {m.kind}</span>}{items.length > 1 ? `${i + 1} of ${items.length}` : ''}</span>
       </div>
       {items.length > 1 && (
         <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
