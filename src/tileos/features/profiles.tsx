@@ -1,5 +1,6 @@
 /* Profiles — every client, designer, installer and supplier opens as its own record:
  * what's open with them right now, then everything we've ever done together, a tab at a time. */
+import { draftWords } from './postand'
 import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
 import { Phone, Mail, MapPin, ChevronRight, CalendarDays, FileText, Building2, HardHat, Hourglass, Check, ShieldCheck, Truck, Package, Receipt, Footprints, Pencil, Trash2, UserPlus, ListChecks } from 'lucide-react'
@@ -438,7 +439,7 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
             ) : <div className="py-3 text-[0.875rem] text-muted">Not on a job today.</div>}
             {lastUpdate && <OpenRow icon={<FileText />} tone="neutral" title={`Last daily update · ${lastUpdate.date}`} sub={lastUpdate.rooms.map((r) => `${r.room}: ${r.items.map((i) => `${i.surface} to ${i.to}%`).join(', ')}`).join(' · ')} onClick={() => s.open({ t: 'job', id: now!.jobId, tab: 'scope' })} />}
             {last && <OpenRow icon={<Receipt />} tone={PAY_STATE[last.state].tone === 'bad' ? 'bad' : PAY_STATE[last.state].tone === 'ok' ? 'ok' : 'warn'} title={`Pay · week of ${PAY_WEEKS[0].label}`} sub={`${PAY_STATE[last.state].label}${last.bill ? ` · his bill ${fmtMoney(last.bill.amount)}` : ''}`} right={<Money n={last.calc.total} />} onClick={() => s.open({ t: 'pay', crew: id, week: PAY_WEEKS[0].key })} />}
-            {openPOs.map((p) => <OpenRow key={p.id} icon={<Package />} tone="warn" title={`${p.id} · ${s.jobs[p.jobId]?.name}`} sub={p.status === 'Draft' ? 'Draft, not sent yet' : 'Sent. Waiting for his answer'} right={<Money n={poTotal(p)} />} onClick={() => s.open({ t: 'ipo', id: p.id })} />)}
+            {openPOs.map((p) => <OpenRow key={p.id} icon={<Package />} tone="warn" title={`${p.id} · ${s.jobs[p.jobId]?.name}`} sub={p.status === 'Draft' ? draftWords(p) : 'Sent. Waiting for his answer'} right={<Money n={poTotal(p)} />} onClick={() => s.open({ t: 'ipo', id: p.id })} />)}
             <h3 className="mb-2 mt-6 text-[0.90625rem] font-bold text-ink">Next</h3>
             {next.map((b) => <OpenRow key={b.id} icon={<CalendarDays />} tone="info" title={s.jobs[b.jobId]?.name} sub={`${b.label} · from ${shortDate(b.start)}`} onClick={() => s.open({ t: 'booking', id: b.id })} />)}
             {picked.map((j) => <OpenRow key={j.id} icon={<CalendarDays />} tone="vio" title={j.name} sub="Picked on the game plan, not booked yet" onClick={() => s.open({ t: 'job', id: j.id })} />)}

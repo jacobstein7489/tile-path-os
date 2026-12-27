@@ -2,6 +2,7 @@
  * checklist fills itself from what really happened: pick the installer and his PO is drafted, approve it and it
  * goes out, he accepts and "Installer confirmed" turns Yes. Tile selection, materials and the deposit come from
  * the project, the POs and billing. Click any cell to do that step. Start moves the project down to In progress. */
+import { draftWords } from './postand'
 import * as React from 'react'
 import { ChevronDown, Play, CalendarDays, CornerDownRight, UserRoundPlus, FileText, StickyNote, Check, X, Clock3, Contrast, Rocket, CalendarClock, CalendarX2, FileClock, HardHat, Plus } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
@@ -113,7 +114,7 @@ export function planCells(s: Store, j: Job): Record<CellKey, Cell> {
   const po: Cell = !ipo
     ? { state: 'no', label: crew ? 'Not sent' : 'No installer', hint: crew ? `Send ${PEOPLE[crew].name} his PO` : 'Pick the installer and send him the PO', run: book }
     : ipo.status === 'Draft'
-      ? { state: 'part', label: 'Draft', hint: `${ipo.id} saved, not sent yet`, run: openIPO }
+      ? { state: 'part', label: 'Draft', hint: `${ipo.id}: ${draftWords(ipo)}`, run: openIPO }
       : ipo.status === 'Sent'
         ? { state: 'wait', label: 'Sent', hint: `${ipo.id} sent ${ipo.date} · waiting for ${PEOPLE[ipo.crew].name} to accept`, run: openIPO }
         : ipo.status === 'Rejected'

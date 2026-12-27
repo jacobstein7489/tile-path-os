@@ -3,6 +3,8 @@
  * like the estimate's path (✓ done, the one it's on, what comes after, whose each one is), and under them the one step
  * you picked with only what it needs — what it is, whose turn, when, the one or two things that finish it. Today, a
  * task or a link opens it; tap another circle and that step shows instead. */
+import { draftWords } from './postand'
+import { checkOn } from './pocheck'
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import type { Task } from '@/tileos/data/work'
@@ -1691,7 +1693,7 @@ function Installer({ job }: { job: Job }) {
   }
   if (ipo && ipo.status !== 'Rejected') {
     const r = poRatio(s, ipo)
-    const said = ipo.status === 'Draft' ? 'Not sent yet' : ipo.status === 'Sent' ? 'Sent. Waiting for him to accept' : `Accepted ${ipo.date}`
+    const said = ipo.status === 'Draft' ? draftWords(ipo) : ipo.status === 'Sent' ? 'Sent. Waiting for him to accept' : `Accepted ${ipo.date}`
     return (
       <div className="flex flex-col gap-3">
         <OpenRow onClick={() => s.open({ t: 'ipo', id: ipo.id })} className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-left transition hover:border-[#cdc7bc] hover:bg-wash/50">
@@ -1705,7 +1707,8 @@ function Installer({ job }: { job: Job }) {
         <RatioMeter r={r} />
         <Actions>
           <Button onClick={() => s.open({ t: 'ipo', id: ipo.id })}>{ipo.status === 'Accepted' ? 'Open the PO' : 'Adjust the PO'}</Button>
-          {ipo.status === 'Draft' && <Button variant="primary" icon={<Send />} onClick={() => sendDraftIPO(ipo.id)}>Send it to {PEOPLE[ipo.crew].short}</Button>}
+          {/* (Dec 26) looked over by David first: sent from its window */}
+          {ipo.status === 'Draft' && !ipo.check && !checkOn(s) && <Button variant="primary" icon={<Send />} onClick={() => sendDraftIPO(ipo.id)}>Send it to {PEOPLE[ipo.crew].short}</Button>}
         </Actions>
       </div>
     )

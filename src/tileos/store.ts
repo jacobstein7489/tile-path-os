@@ -109,6 +109,8 @@ export interface Rules {
   crewRates?: Record<string, Record<string, number>>
   /** (Dec 25) work installers aren't paid for (an item, or a line's words): never on a PO */
   noPay?: Record<string, boolean>
+  /** (Dec 26) who looks over an installer's PO before it goes, and whether the next one goes to him first */
+  poCheck?: { on?: boolean; key?: PersonKey; name?: string; phone?: string; email?: string }
   /** (Dec 10) each installer's papers on file — insurance, workers' comp, W-9 — with the day each runs out */
   subPapers?: Record<string, import('./data/directory').SubPaper[]>
   /** what we pay the installer should stay under this share of the estimate — the line on the PO meter (50 = half) */
@@ -192,6 +194,8 @@ export interface Data {
   crewDays: Record<string, import('./lib/crewmail').CrewSent>
   /** (Dec 22) Leads: who to reach, who was reached and what they said */
   leads: import('./data/leads').Lead[]
+  /** (Dec 26) jobs put to a few installers: who can do it (features/poask) */
+  asks: import('./data/field').Ask[]
   /** (Dec 25, Jacob: "QuickBooks doesn't know whether it's pending approval or still revision needed… I gotta be able to
    *  move things") where a job in QuickBooks really stands, set here, by its QuickBooks customer — until QuickBooks has
    *  news (a newer estimate for it, or that one accepted or turned down there) */
@@ -370,6 +374,7 @@ export function initialData(): Data {
     ignored: {},
     crewDays: {},
     leads: [],
+    asks: [],
     qbStand: {},
   } as Data)
   ensureTiles(d)
@@ -552,7 +557,7 @@ function healPunchDays(s: Data) {
     if (d) p.due = d
   })
 }
-export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads', 'qbStand']
+export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads', 'asks', 'qbStand']
 /** a clean start for testing: no projects, estimates, tasks or clients — the team, logins, items and settings stay */
 export function freshData(keep: Data): Data {
   const d = initialData()

@@ -8,7 +8,9 @@ import { NOW } from '@/tileos/lib/today'
 import { showPop } from '@/tileos/lib/pop'
 import { PEOPLE } from '@/tileos/data/model'
 import { mailLive, emailIPO, installerEmails } from './mailout'
-import { sendFromOffice, writeFirst } from './wachat'
+import { sendPage } from './wachat'
+import { takeChecks } from './pocheck'
+import { tellOthers } from './poask'
 import { phoneOf } from './mytasks'
 import { answerIPO } from './flows2'
 
@@ -28,10 +30,9 @@ export async function deliverIPO(ipoId: string): Promise<void> {
   const bad: string[] = []
   let later = false
   if (link && phone) {
-    const text = poWords(first, job, p.id, p.rev || 1, link)
-    let r = await sendFromOffice(phone, text)
-    /* more than a day since he wrote: WhatsApp only lets the approved message go first; the PO goes when he replies */
-    if (!r.ok && r.window) { r = await writeFirst(phone, PEOPLE[p.crew]?.name || first, job, text); later = r.ok }
+    /* more than a day since he wrote: the approved message with his PO on its button (else he's asked to reply first) */
+    const r = await sendPage({ phone, name: PEOPLE[p.crew]?.name || first, project: job, text: poWords(first, job, p.id, p.rev || 1, link), form: 'po', link })
+    later = !!r.later
     if (r.ok) did.push('WhatsApp')
     else bad.push(`WhatsApp: ${r.why}`)
   } else if (!phone) bad.push('no phone number')
@@ -55,6 +56,8 @@ let watching = false
 export function watchPoAnswers() {
   if (watching) return
   watching = true
-  let t: ReturnType<typeof setTimeout> | null = setTimeout(() => { t = null; takePoAnswers() }, 4200)
-  useStore.subscribe((st, prev) => { if (st.ipos !== prev.ipos && !t) t = setTimeout(() => { t = null; takePoAnswers() }, 1200) })
+  /* (Dec 26) and what whoever looks them over did, and the ones asked who didn't get the job */
+  const go = () => { t = null; takeChecks(); takePoAnswers(); tellOthers() }
+  let t: ReturnType<typeof setTimeout> | null = setTimeout(go, 4200)
+  useStore.subscribe((st, prev) => { if (st.ipos !== prev.ipos && !t) t = setTimeout(go, 1200) })
 }

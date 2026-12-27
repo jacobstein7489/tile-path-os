@@ -457,7 +457,7 @@ export function addLines(had: IPOLine[], more: IPOLine[]): IPOLine[] {
 /** book the installer: his PO (lines from the project scope) is created and sent to him in one step.
  *  It shows in Purchase orders and on the project; he accepts or turns it down. (Dec 26) A job with a PO out already:
  *  the same installer gets the rest added to his PO (a revision); another one gets his own PO, for his part */
-export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean; note?: string; /** the lines as they were looked over */ lines?: IPOLine[]; /** the draft (or the one he turned down) this takes the place of */ instead?: string } = { send: true }) {
+export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean; note?: string; /** the lines as they were looked over */ lines?: IPOLine[]; /** the draft (or the one he turned down) this takes the place of */ instead?: string; /** (Dec 26) what's done with it next says it */ quiet?: boolean } = { send: true }) {
   const j0 = S().jobs[jobId]
   if (!j0) return ''
   const out = livePOs(S(), jobId)
@@ -478,7 +478,7 @@ export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean
     s.ipos.push({ id, jobId, crew, status: o.send ? 'Sent' : 'Draft', date: NOW, lines, changes: [], ...(extra ? { extra: true } : {}), log: [L(me(), o.send ? `Sent to ${PEOPLE[crew].name}` : `Saved for ${PEOPLE[crew].name}, not sent yet`), ...(o.note ? [L(me(), o.note)] : [])] })
     if (o.send) newTask(s, { jobId, title: `${PEOPLE[crew].name} to accept ${id} · ${s.jobs[jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: PEOPLE[crew].name, followUp: 'Tomorrow', tone: 'info', where: id, action: { label: 'Open PO', kind: 'ipo:' + id } })
     addHist(s, jobId, { who: me(), kind: 'schedule', title: o.send ? `${id} sent to ${PEOPLE[crew].name} · ${fmtMoney(total)}` : `${id} drafted for ${PEOPLE[crew].name}`, detail: extra ? 'A second installer on the job' : 'Installer PO', ref: { t: 'ipo', id } })
-  }, o.send ? `PO sent to ${PEOPLE[crew].name}` : `Draft PO saved for ${PEOPLE[crew].name}`, o.send ? { sub: 'His answer shows on the PO.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] } : undefined)
+  }, o.quiet ? undefined : o.send ? `PO sent to ${PEOPLE[crew].name}` : `Draft PO saved for ${PEOPLE[crew].name}`, o.send ? { sub: 'His answer shows on the PO.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] } : undefined)
   /* the real app: his PO goes to him by email */
   if (o.send && id) deliver(id)
   return id

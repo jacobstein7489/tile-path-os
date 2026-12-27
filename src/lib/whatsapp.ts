@@ -94,20 +94,22 @@ export const waForms = createServerFn({ method: "POST" })
  *  (kept on the server: it goes even if nobody has Tile OS open then) */
 export const waSendForm = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { to: string; form: string; params: string[]; then?: { id: string; text: string; name?: string; by?: string } }) => {
+  .validator((d: { to: string; form: string; params: string[]; then?: { id: string; text: string; name?: string; by?: string }; page?: string }) => {
     const to = String(d?.to || "").replace(/[^\d+]/g, "").slice(0, 16);
     const form = String(d?.form || "").replace(/[^a-z]/g, "").slice(0, 20);
     const params = (Array.isArray(d?.params) ? d.params : []).slice(0, 6).map((p) => String(p ?? "").slice(0, 120));
     if (to.replace(/\D/g, "").length < 10 || !form) throw new Error("Bad message");
     const then = d?.then && typeof d.then.text === "string" && d.then.text.trim() && /^wa\.[\w.-]{1,90}$/.test(String(d.then.id || ""))
       ? { id: String(d.then.id), text: d.then.text.trim().slice(0, 4000), name: String(d.then.name || "").slice(0, 40), by: String(d.then.by || "").replace(/[^\w-]/g, "").slice(0, 24) } : undefined;
-    return { to, form, params, then };
+    /* (Dec 26) what its button opens: one of our pages, by its link's own end */
+    const page = /^[\w.-]{10,200}$/.test(String(d?.page || "")) ? String(d.page) : undefined;
+    return { to, form, params, then, page };
   })
   .handler(async ({ data, context }) => {
     const mine = await roles(context);
     if (!mine.some((r) => SENDS.includes(r))) return { ok: false as const, why: "Only the office can send from the company’s WhatsApp." };
     const { sendForm } = await import("./telnyx.server");
-    const r = await sendForm(data.to, data.form, data.params);
+    const r = await sendForm(data.to, data.form, data.params, undefined, undefined, data.page);
     if (r.ok && data.then) {
       const { queueAfterReply } = await import("./whatsapp.server");
       await queueAfterReply(data.to, data.then).catch(() => undefined);

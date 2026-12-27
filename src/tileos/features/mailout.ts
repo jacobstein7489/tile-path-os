@@ -14,6 +14,7 @@ import { fmtMoney, PEOPLE, crewInfo, type PersonKey } from '@/tileos/data/model'
 import type { PO } from '@/tileos/data/work'
 import { matBy } from './flows'
 import { crewMailCompose, faceColors } from '@/tileos/lib/crewmail'
+import { mailFrame as frame, mailTable as table, workMail } from '@/lib/mailkit'
 
 /** the real app, with email from Tile OS switched on in Lovable (if it isn't, sending says so) */
 export const mailLive = () => !!REAL.mail && REAL.cloud
@@ -60,21 +61,10 @@ export function installerEmails(s: Pick<Store, 'team'>, crew: PersonKey): string
   return clean([m?.email, ci?.email, ...[...(m?.more || []), ...(ci?.more || [])].filter((r) => r.kind === 'email').map((r) => r.value)]).slice(0, 2)
 }
 
-/* every email: the company's logo on top (served by the published app), the message, the company's name under it */
-const frame = (inner: string) => `<div style="font:15px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1c1b18;max-width:640px">
-<img src="${PUBLISHED}/logo-email.png" width="130" alt="Cobblestone Tile Installation" style="display:block;width:130px;height:auto;border:0;margin:0 0 18px">
-${inner}
-<p style="margin:22px 0 0;padding-top:12px;border-top:1px solid #ece7df;font-size:12px;color:#8a857b">Cobblestone Tile Installation</p>
-</div>`
+/* every email: the company's logo on top, the message, the company's name under it (lib/mailkit: the server's are the same) */
 /** (Dec 25, Jacob: "it shows up the name and the actual address… which makes it look horrible") a job in an email is
  *  its street address, said once — never our name for it beside it (a vendor needs where to go). No address: its name */
 export const siteOf = (j?: { name: string; address?: string } | null) => (j ? (j.address || '').trim() || j.name : '')
-const table = (head: string[], rows: string[][], total?: [string, string]) => `<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:14px 0;font-size:14px">
-<tr>${head.map((h, i) => `<th style="text-align:${i ? 'right' : 'left'};padding:8px 6px;border-bottom:1px solid #d9d3c9;color:#5b5f68;font-weight:600">${esc(h)}</th>`).join('')}</tr>
-${rows.map((r) => `<tr>${r.map((c, i) => `<td style="text-align:${i ? 'right' : 'left'};padding:8px 6px;border-bottom:1px solid #ece8e1">${esc(c)}</td>`).join('')}</tr>`).join('\n')}
-${total ? `<tr><td colspan="${head.length - 1}" style="text-align:right;padding:10px 6px;font-weight:700">${esc(total[0])}</td><td style="text-align:right;padding:10px 6px;font-weight:700">${esc(total[1])}</td></tr>` : ''}
-</table>`
-
 type Pic = { filename: string; content: string; content_id?: string; content_type?: string }
 async function go(m: { to: string[]; subject: string; html: string; text?: string; attachments?: Pic[]; /** a reply: the emails already on its thread */ thread?: string[]; /** (Dec 9, 23:13) copied besides who Settings copies */ cc?: string[] }, s: Store): Promise<{ ok: true; from: string; id: string; threaded?: boolean } | { ok: false; why: string }> {
   if (!REAL.mail) return { ok: false, why: 'Email isn’t set up in the app yet' }
@@ -364,6 +354,15 @@ ${table(['Work', 'Qty', 'Amount'], [...rows, ...cos], ['Total', money(total)])}
   useStore.setState((st: any) => { const x = st.ipos.find((y: any) => y.id === ipoId); if (x) { x.mailed = { at: new Date().toISOString(), to: to.join(', ') }; x.log.push({ date: NOW, who: who.me, text: `Emailed to ${to.join(', ')}` }) } })
   if (!o.quietOk) showPop({ title: `${p.id} emailed to ${first}`, sub: `To ${to.join(', ')}. Replies go to ${who.replyTo[0] || 'you'}.` })
   return true
+}
+
+/** (Dec 26) an email with the work on it and one button: a PO to look over before it goes, a job someone's asked about */
+export async function emailWork(o: { to: string[]; subject: string; first: string; say: string; link: string; button: string; jobId: string; lines: { item: string; qty: string; amount: number }[] }): Promise<boolean> {
+  const to = clean(o.to)
+  if (!mailLive() || !to.length) return false
+  const s = useStore.getState()
+  const r = await go({ to, subject: o.subject, html: workMail({ first: o.first, say: o.say, link: o.link, button: o.button, site: siteOf(s.jobs[o.jobId]), lines: o.lines, from: sender(s).name, pay: 'Pay' }) }, s)
+  return r.ok
 }
 
 /* ---------------- any short note (the revised tile quantities) ---------------- */

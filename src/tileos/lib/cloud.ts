@@ -31,7 +31,7 @@ import { startQbSync, stopQbSync } from '@/tileos/features/qbsync'
 import { placesSuggest, placeLocate, placePin, placeLocateMany } from '@/lib/places'
 import { njNewHouses } from '@/lib/newhouses'
 import { listLinkFor } from '@/lib/list'
-import { poLinkFor } from '@/lib/po'
+import { poLinkFor, poPageLink } from '@/lib/po'
 import { visitLinkFor } from '@/lib/visit'
 import { waClaim, waConnect, waMedia, waSend, waSetup, waForms, waSendForm } from '@/lib/whatsapp'
 import { filesNoCap } from '@/lib/storage'
@@ -56,7 +56,7 @@ const SHAPE: Partial<Record<keyof Data, Shape>> = {
   messages: 'map', stepRecs: 'map', jobSteps: 'map', seen: 'map', ignored: 'map', crewDays: 'map',
   tasks: 'list', money: 'list', pos: 'list', mats: 'list', checks: 'list', bookings: 'list', notices: 'list', punch: 'list', ipos: 'list', files: 'list',
   items: 'list', estimates: 'list', designers: 'list', suppliers: 'list', events: 'list', team: 'list', shortages: 'list', trash: 'list',
-  ready: 'one', lost: 'one', rules: 'keys', access: 'keys', inactive: 'one', leads: 'list', qbStand: 'map',
+  ready: 'one', lost: 'one', rules: 'keys', access: 'keys', inactive: 'one', leads: 'list', asks: 'list', qbStand: 'map',
 }
 const shapeOf = (k: string): Shape => (SHAPE as any)[k] || 'one'
 export function idOf(k: string, el: any): string {
@@ -638,6 +638,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.newHouses = (towns, since) => njNewHouses({ data: { towns, since } })
   /* (Dec 8) an installer's touch-ups page: the published app's address, so it opens on his phone */
   REAL.poLink = async (id, crew) => { try { const r = await poLinkFor({ data: { id, crew } }); return r.ok ? `${PUBLISHED}/p/${r.token}` : null } catch { return null } }
+  REAL.poPage = async (id, crew) => { try { const r = await poPageLink({ data: { id, crew } }); return r.ok ? `${PUBLISHED}/p/${r.token}` : null } catch { return null } }
   REAL.listLink = async (who, list) => { try { const r = await listLinkFor({ data: { who, list } }); return r.ok ? `${PUBLISHED}/l/${r.token}` : null } catch { return null } }
   /* (Dec 22) WhatsApp in: a message's media fetched and kept (a voice note comes back to be written down); the webhook
      address for Settings */
@@ -648,7 +649,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.waClaim = async (notice) => !!(await waClaim({ data: { notice } }))?.ok
   REAL.waSend = async (to, text) => (await waSend({ data: { to, text } })) as any
   REAL.waForms = async (submit) => (await waForms({ data: { submit: !!submit } })) as any
-  REAL.waSendForm = async (to, form, params, then) => (await waSendForm({ data: { to, form, params, then } })) as any
+  REAL.waSendForm = async (to, form, params, then, page) => (await waSendForm({ data: { to, form, params, then, page } })) as any
   REAL.visitLink = async (jobId, day, snap) => { try { const r = await visitLinkFor({ data: { jobId, day, snap } }); return r.ok ? { ok: true as const, url: `${PUBLISHED}/v/${r.token}` } : { ok: false as const, why: r.why === 'denied' ? 'Only the team can send it' : r.why === 'nokey' ? 'The visit page isn’t set up on the server yet' : 'Couldn’t keep the visit just now · try again' } } catch { return { ok: false as const, why: 'Couldn’t reach the server' } } }
   REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), estimate: (d) => qbPushEstimate({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }), po: (d) => qbPushPO({ data: d }), markEstimate: (id, lost, got) => qbMarkEstimate({ data: { id, lost, got } }), jobs: () => qbJobs(), sales: (since) => qbSales({ data: { since } }) }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }
@@ -723,6 +724,7 @@ export function startSample(user: User, opts: { admin: boolean; name: string; ap
   REAL.places = undefined
   REAL.listLink = undefined
   REAL.poLink = undefined
+  REAL.poPage = undefined
   REAL.visitLink = undefined
   REAL.mail = undefined
   REAL.push = undefined

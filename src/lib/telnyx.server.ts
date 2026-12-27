@@ -183,7 +183,7 @@ export async function submitForms(key = process.env["TELNYX_API_KEY"] || "", f: 
   /* Meta's WABA ID first (waba_id); Telnyx's own id for it if Telnyx asks for that one */
   const ids = [String(acct?.waba_id || ""), String(acct?.id || "")].filter(Boolean);
   if (!ids.length) return { ok: false, why: "No WhatsApp Business Account in Telnyx yet. Do step 2 first." };
-  const body = (w: (typeof WA_FORMS)[number]) => [{ type: "BODY", text: w.text, example: { body_text: [w.example] } }];
+  const body = (w: (typeof WA_FORMS)[number]) => [{ type: "BODY", text: w.text, example: { body_text: [w.example] } }, ...(w.button ? [{ type: "BUTTONS", buttons: [{ type: "URL", text: w.button.text, url: w.button.url, example: [w.button.example] }] }] : [])];
   for (const w of WA_FORMS) {
     const have = got.list.find((x) => String(x?.name) === w.name && (!x?.language || String(x.language) === WA_LANG));
     if (have) {
@@ -204,7 +204,7 @@ export async function submitForms(key = process.env["TELNYX_API_KEY"] || "", f: 
 }
 
 /** one approved message, its blanks filled in, from the office's number */
-export async function sendForm(to: string, formKey: string, params: string[], key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<WaSent> {
+export async function sendForm(to: string, formKey: string, params: string[], key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch, /** what its button opens: the end of the page's address */ page?: string): Promise<WaSent> {
   if (!key) return { ok: false, why: "The Telnyx key isn’t in Lovable yet." };
   const w = formOf(formKey);
   if (!w) return { ok: false, why: "No such message." };
@@ -212,10 +212,11 @@ export async function sendForm(to: string, formKey: string, params: string[], ke
   if (!dest) return { ok: false, why: "No WhatsApp number for them." };
   const blanks = (w.text.match(/\{\{\d+\}\}/g) || []).length;
   const vals = Array.from({ length: blanks }, (_, i) => blank(params[i] || "") || "-");
+  if (w.button && !page) return { ok: false, why: "It has nothing to open." };
   const call = caller(key, f);
   const from = await fromNumber(call);
   if (!from) return { ok: false, why: "No WhatsApp number in Telnyx yet." };
-  const r = await call("/messages/whatsapp", { method: "POST", body: { from: from.phone, to: dest, ...(from.profile ? { messaging_profile_id: from.profile } : {}), whatsapp_message: { type: "template", template: { name: w.name, language: { policy: "deterministic", code: WA_LANG }, components: [{ type: "body", parameters: vals.map((text) => ({ type: "text", text })) }] } } } });
+  const r = await call("/messages/whatsapp", { method: "POST", body: { from: from.phone, to: dest, ...(from.profile ? { messaging_profile_id: from.profile } : {}), whatsapp_message: { type: "template", template: { name: w.name, language: { policy: "deterministic", code: WA_LANG }, components: [{ type: "body", parameters: vals.map((text) => ({ type: "text", text })) }, ...(w.button && page ? [{ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: page }] }] : [])] } } } });
   if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || "") };
   const raw = JSON.stringify(r.json?.errors || r.json || "");
   if (/132001|template.*(does not exist|not found)|not approved|132015|paused/i.test(raw)) return { ok: false, why: `Meta hasn’t approved “${w.label}” yet.` };

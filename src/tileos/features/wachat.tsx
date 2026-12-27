@@ -137,6 +137,25 @@ export async function writeFirst(phone: string, name: string, project: string, t
   }, undefined, { undo: false })
   return { ok: true, id: qid }
 }
+/** (Dec 26) a page of ours to someone (his PO, a PO to check, can you do this job): our own words with its link when they
+ *  wrote in the last day; else the approved message with the page on its button; not approved yet: "please reply", and
+ *  ours goes when they do (later) */
+export async function sendPage(o: { phone: string; name: string; project: string; text: string; form: 'po' | 'check' | 'ask'; link: string }): Promise<{ ok: boolean; why?: string; later?: boolean }> {
+  const a = await sendFromOffice(o.phone, o.text)
+  if (a.ok || !a.window) return a
+  const f = formOf(o.form), page = o.link.split('/').pop() || ''
+  if (REAL.waSendForm && f && page) {
+    const params = [o.name.split(/\s+/)[0] || 'there', o.project]
+    const r = await REAL.waSendForm(o.phone, o.form, params, undefined, page).catch(() => ({ ok: false as const, why: '' }))
+    if (r.ok) {
+      const st = useStore.getState(), me = meOf(st.role), words = formWords(f, params)
+      st.commit((x) => { x.notices.unshift({ id: `wa.out.${Date.now()}`, text: `${PEOPLE[me]?.short || 'The office'}: ${words}`, when: 'Just now', kind: 'field', unread: false, wa: { from: `+1${ten(o.phone)}`, to: '', body: words, type: 'text', at: new Date().toISOString(), echo: true, done: true, by: me, form: o.form } } as Notice) }, undefined, { undo: false })
+      return { ok: true }
+    }
+  }
+  const w = await writeFirst(o.phone, o.name, o.project, o.text)
+  return w.ok ? { ok: true, later: true } : { ok: false, why: w.why }
+}
 /** the project a chat is about: the newest message read as being about one, what it made, or their job now */
 export function chatProject(s: Store, items: Notice[], who?: PersonKey): string {
   const n = [...items].reverse().find((x) => x.jobId && s.jobs[x.jobId])

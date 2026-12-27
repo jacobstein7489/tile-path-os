@@ -20,6 +20,7 @@ import { installerOf } from './upcoming'
 import { matBy, runTaskAction } from './flows'
 import { companyTeam } from './estflow'
 import { REAL } from '@/tileos/lib/save'
+import { askOf, can, draftWords } from './postand'
 import { siteSpotHolder } from '@/tileos/lib/twins'
 
 /* ---------------- who a step really goes to ----------------
@@ -541,6 +542,9 @@ function builtIn(s: Store, j: Job, key: string, rec: StepRec): Raw | null {
       }
       /* on the job without a PO — unless a PO with prices was drafted since */
       if (rec.done && crew && !(ipo?.status === 'Draft' && ipo.lines.some((l) => (l.amount || 0) > 0))) return { state: 'done', note: rec.note || `${PEOPLE[crew].name} · no PO` }
+      if (ipo?.status === 'Draft' && ipo.check && ipo.check.ok !== true) return { state: ipo.check.ok === undefined ? 'wait' : 'now', note: `${PEOPLE[ipo.crew].short}’s PO: ${draftWords(ipo)}`, action: { label: 'Open the PO', run: () => s.open({ t: 'ipo', id: ipo.id }) } }
+      const ask = askOf(s, j.id)
+      if (ask && !ipo) { const yes = ask.list.filter(can).map((o) => PEOPLE[o.crew].short); return { state: yes.length ? 'now' : 'wait', note: yes.length ? `${yes.join(', ')} can do it. Pick one` : `Asked ${ask.list.map((o) => PEOPLE[o.crew].short).join(', ')}. No yes yet`, action: { label: yes.length ? 'Pick one' : 'See who can', run: () => s.open({ t: 'book', jobId: j.id }) } } }
       if (ipo?.status === 'Draft') return { state: 'now', note: `${ipo.id} for ${PEOPLE[ipo.crew].short}. Saved, not sent yet`, action: { label: 'Send his PO', run: () => s.open({ t: 'ipo', id: ipo.id }) } }
       if (ipo?.status === 'Rejected') return { state: 'bad', note: `${PEOPLE[ipo.crew].short} turned it down. Pick someone else`, action: { label: 'Pick an installer' } }
       if (!['awarded', 'setup', 'verification'].includes(j.stage) && crew) return { state: 'done', note: `${PEOPLE[crew].name} has it` }

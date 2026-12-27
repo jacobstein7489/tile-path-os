@@ -1,5 +1,6 @@
 /* (Dec 25) An installer's PO — the page his WhatsApp or email link opens (lib/po.server): the work, his pay, Accept, or
- * no with why. No sign-in: the link is the key */
+ * no with why. No sign-in: the link is the key. (Dec 26) "c." in front: a PO to look over before it goes; "a.": can you do
+ * this job (lib/pocheck.server) */
 import { createFileRoute } from "@tanstack/react-router";
 
 const tokenOf = (request: Request) => decodeURIComponent(new URL(request.url).pathname.split("/").filter(Boolean).pop() || "");
@@ -8,16 +9,24 @@ export const Route = createFileRoute("/p/$token")({
   server: {
     handlers: {
       GET: async ({ request }) => {
+        const token = tokenOf(request), u = new URL(request.url).searchParams;
+        const q = { changed: u.has("changed"), failed: u.has("failed") };
+        if (/^[ac]\./.test(token)) { const { openedPage } = await import("@/lib/pocheck.server"); return openedPage(token, q); }
         const { poPage } = await import("@/lib/po.server");
-        const q = new URL(request.url).searchParams;
-        return poPage(tokenOf(request), { changed: q.has("changed"), failed: q.has("failed") });
+        return poPage(token, q);
       },
       POST: async ({ request }) => {
-        const { poAnswer } = await import("@/lib/po.server");
         let form: FormData | null = null;
         try { form = await request.formData(); } catch { /* not a form */ }
         const v = (k: string) => String(form?.get(k) || "");
-        return poAnswer(tokenOf(request), { answer: v("answer"), rev: v("rev"), reason: v("reason"), note: v("note") });
+        const token = tokenOf(request);
+        if (/^[ac]\./.test(token)) {
+          const all = (k: string) => (form?.has(k) ? form.getAll(k).map(String) : undefined);
+          const { openedAnswer } = await import("@/lib/pocheck.server");
+          return openedAnswer(token, { do: v("do"), v: v("v"), note: v("note"), reason: v("reason"), k: all("k"), item: all("item"), qty: all("qty"), rate: all("rate"), pay: all("pay") });
+        }
+        const { poAnswer } = await import("@/lib/po.server");
+        return poAnswer(token, { answer: v("answer"), rev: v("rev"), reason: v("reason"), note: v("note") });
       },
     },
   },

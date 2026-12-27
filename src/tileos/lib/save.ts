@@ -65,6 +65,8 @@ export const REAL: {
   /** (Dec 8) his list's page: the link, and the list as it's sent (the page shows it) */
   /** (Dec 25) the link to an installer's own PO page, where he answers */
   poLink?: (id: string, crew: string) => Promise<string | null>
+  /** (Dec 26) the page a PO is looked over on before it goes, or (with a crew) the one he says if he can do a job on */
+  poPage?: (id: string, crew?: string) => Promise<string | null>
   listLink?: (who: string, list?: import('@/lib/listtypes').SentList) => Promise<string | null>
   /** (Dec 9) a site visit's page: its link (the visit as it's sent is kept for it) — or why there's none */
   visitLink?: (jobId: string, day: string, snap: import('@/lib/visittypes').VisitSnap) => Promise<{ ok: true; url: string } | { ok: false; why: string }>
@@ -81,7 +83,7 @@ export const REAL: {
   /** (Dec 24) the approved messages at Meta: how each stands; submit: sent to Meta (the admin) */
   waForms?: (submit?: boolean) => Promise<{ ok: true; forms: import('@/lib/waforms').WaFormState[] } | { ok: false; why: string }>
   /** (Dec 24) an approved message from the office's number; then: the answer that goes once they reply */
-  waSendForm?: (to: string, form: string, params: string[], then?: { id: string; text: string; name?: string; by?: string }) => Promise<{ ok: true; id: string } | { ok: false; why: string }>
+  waSendForm?: (to: string, form: string, params: string[], then?: { id: string; text: string; name?: string; by?: string }, /** (Dec 26) the page its button opens */ page?: string) => Promise<{ ok: true; id: string } | { ok: false; why: string }>
   /** (Dec 8) Google Maps (the real app, once its key is in): suggestions for an address as it's typed */
   places?: { suggest: (q: string, near?: { lat: number; lng: number } | null) => Promise<{ ok: true; list: { id: string; text: string; main: string; sub: string }[] } | { ok: false; why: string; detail?: string }>
     /** (Dec 8, evening) where an address is (the day's route) — near where you are when that's known */

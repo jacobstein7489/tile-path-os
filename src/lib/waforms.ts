@@ -4,7 +4,7 @@
  * Connections → WhatsApp (through Telnyx), and used by the chat (write first) and by the automatic messages there.
  * Meta's rules: names in lowercase with underscores; a blank ({{1}}) never first or last; an example for each blank. */
 
-export type WaFormKey = "reply" | "night" | "photos" | "remind" | "happened";
+export type WaFormKey = "reply" | "po" | "check" | "ask" | "night" | "photos" | "remind" | "happened";
 export type WaForm = {
   key: WaFormKey;
   /** its name at Meta */
@@ -17,7 +17,10 @@ export type WaForm = {
   text: string;
   /** a filled-in example for each blank, in order (Meta asks for one) */
   example: string[];
+  /** (Dec 26) a button under it that opens a page of ours: its words, and the address (what's after it goes with each one) */
+  button?: { text: string; url: string; example: string };
 };
+const PAGE = "https://cobblestone.lovable.app/p/{{1}}";
 
 export const WA_LANG = "en_US";
 
@@ -27,6 +30,25 @@ export const WA_FORMS: WaForm[] = [
     about: "When they last wrote more than a day ago. They reply, and your message goes right after.",
     text: "Hi {{1}}, this is Cobblestone. We have an update for you about {{2}}. Please reply to this message to see it.",
     example: ["Leo", "118 Park"],
+  },
+  /* (Dec 26) a PO goes right to him, with its page on a button: nobody has to write back first */
+  {
+    key: "po", name: "cobblestone_po", label: "A PO to an installer",
+    about: "His PO, with a button that opens it, when he last wrote more than a day ago.",
+    text: "Hi {{1}}, your PO for {{2}} is ready. Open it to see the work and your pay, and to accept it.",
+    example: ["Leo", "118 Park"], button: { text: "Open the PO", url: PAGE, example: "PO-1041" },
+  },
+  {
+    key: "check", name: "cobblestone_po_check", label: "A PO to check first",
+    about: "To whoever checks a PO before it goes out, with a button that opens it.",
+    text: "Hi {{1}}, the PO for {{2}} is ready for you to check. Open it to change it, send it on, or send it back.",
+    example: ["David", "118 Park"], button: { text: "Check the PO", url: PAGE, example: "PO-1041" },
+  },
+  {
+    key: "ask", name: "cobblestone_job_question", label: "Can you do this job",
+    about: "To the installers you ask about a job, with a button that opens it.",
+    text: "Hi {{1}}, can you do the work at {{2}}? Open it to see the work and the pay, and to answer.",
+    example: ["Leo", "118 Park"], button: { text: "See the job", url: PAGE, example: "PO-1041" },
   },
   {
     key: "night", name: "cobblestone_tomorrow", label: "The night before",

@@ -153,3 +153,40 @@ export async function claimNotice(id: string): Promise<boolean> {
     .eq("collection", "notices").eq("id", id).eq("updated_at", (row as any).updated_at).select("id");
   return !error && !!upd?.length;
 }
+
+/* ---------------- (Dec 26) the office writes, from the server ---------------- */
+type Written = { ok: boolean; /** they get it once they write back (WhatsApp's rule: more than a day since they wrote) */ later?: boolean; why?: string };
+/** did they write to the office in the last day (then our own words may go) */
+async function wroteToday(phone: string): Promise<boolean> {
+  const { data } = await db().from("tileos_records").select("data").eq("collection", "notices").like("id", "wa.%").like("data->wa->>from", `%${ten(phone)}`).order("updated_at", { ascending: false }).limit(40);
+  return (data || []).some((r: any) => !r.data?.wa?.echo && Date.now() - Date.parse(r.data?.wa?.at || "") < 24 * 3600_000 - 600_000);
+}
+/** a message of ours to someone, sent by the server (David sent a PO on from his own page: nobody has Tile OS open): our own
+ *  words when they wrote in the last day; else the approved message with the page on its button; else "please reply", and
+ *  ours goes when they do. It's in their chat, whichever way it went */
+export async function officeWrites(o: { phone: string; first: string; project: string; text: string; form: "po" | "check" | "ask"; page: string; by?: string }): Promise<Written> {
+  const id = ten(o.phone);
+  if (id.length !== 10) return { ok: false, why: "no phone number" };
+  const { sendWhatsApp, sendForm } = await import("./telnyx.server");
+  const { formOf, formWords } = await import("./waforms");
+  const t0 = Date.now();
+  const line = async (key: string, body: string, more: Record<string, unknown> = {}, after = 0) => {
+    const at = new Date(t0 + after).toISOString();
+    await db().from("tileos_records").upsert({ collection: "notices", id: key, client_id: "whatsapp-out", updated_at: at,
+      data: { id: key, text: `Tile OS: ${body}`, when: "Just now", kind: "field", unread: false, wa: { from: `+1${id}`, to: "", body, type: "text", at, echo: true, done: true, ...(o.by ? { by: o.by } : {}), ...more } } }, { onConflict: "collection,id" });
+  };
+  if (await wroteToday(o.phone).catch(() => false)) {
+    const r = await sendWhatsApp(o.phone, o.text);
+    if (r.ok) { await line(`wa.out.${t0}`, o.text); return { ok: true }; }
+    if (!r.window) return { ok: false, why: r.why };
+  }
+  const f = await sendForm(o.phone, o.form, [o.first, o.project], undefined, undefined, o.page);
+  if (f.ok) { await line(`wa.out.${t0}`, formWords(formOf(o.form)!, [o.first, o.project]), { form: o.form }); return { ok: true }; }
+  const w = await sendForm(o.phone, "reply", [o.first, o.project]);
+  if (!w.ok) return { ok: false, why: w.why };
+  const q = `wa.q.${t0.toString(36)}`;
+  await queueAfterReply(o.phone, { id: q, text: o.text, name: "Tile OS", by: o.by });
+  await line(`wa.out.${t0}`, formWords(formOf("reply")!, [o.first, o.project]), { form: "reply" });
+  await line(q, o.text, { waiting: true }, 1);
+  return { ok: true, later: true };
+}
