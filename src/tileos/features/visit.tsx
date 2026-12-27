@@ -9,7 +9,7 @@
  *   (Dec 9, 19:44) Send the update: an email to the job's people — the video (a link to the visit's page), where every
  *   room is, what it's waiting for. Who gets it: the project's people with an email, ticked (the bills' left off). */
 import * as React from 'react'
-import { Video, Images, PackageSearch, Wrench, TriangleAlert, MapPinned, Send, Check } from 'lucide-react'
+import { Video, Images, PackageSearch, Wrench, TriangleAlert, MapPinned, Send, Check, ListChecks } from 'lucide-react'
 import { useStore, meOf, newTask, addHist, NOW, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button, TextArea } from '@/tileos/components/ui/core'
@@ -22,6 +22,7 @@ import { ROOM_STAGES, roomStage, setRoomStage } from './progress'
 import { companySteps, realOwner } from './steps'
 import { tickVisit, wentToday, crewLine } from './rounds'
 import { ListHead, WinTile } from './winhead'
+import { canFill, readKept, useReading } from './job/filmit'
 import { FormHead, FormRow, PhotoButton } from './formkit'
 import { openTouchList, putTouchups } from './punch'
 import { installerOf } from './upcoming'
@@ -106,8 +107,14 @@ function openIn(s: Store, jobId: string, room: string): { key: string; words: st
 export function VisitModal({ jobId, level }: { jobId: string; level: number }) {
   const s = useStore()
   const job = s.jobs[jobId]
+  const reading = useReading(jobId)
+  const [asked, setAsked] = React.useState(false)
   if (!job) return null
   const rooms = (s.rooms[jobId] || []).filter((r) => r.surfaces.length)
+  /* (Dec 27) its video is in: what he said in it fills in today's update — the next thing to do, so it's the blue one */
+  const last = [...s.files].reverse().find((f) => f.jobId === jobId && isVideoFile(f) && isoFromLabel(f.at) === TODAY)
+  const sent = (s.diary[jobId] || []).some((e) => (isoFromLabel(e.date) || '') === TODAY)
+  const fill = !!last && !sent && canFill(s, jobId)
   const videos = s.files.filter((f) => f.jobId === jobId && isVideoFile(f) && isoFromLabel(f.at) === TODAY).length
   /* one just recorded can still be on its way up from the phone: the visit says it has its video */
   const filmed = videos > 0 || (wentToday(job) && !!job.visit?.video)
@@ -121,11 +128,14 @@ export function VisitModal({ jobId, level }: { jobId: string; level: number }) {
       header={<ListHead kind={{ icon: <MapPinned />, label: 'Site visit' }} title={job.name} sub={where || undefined} attrs={{ 'data-visit-head': jobId }}
         /* the video first (blue) — then the ones kept, under today, in its Photos */
         actions={<>
-          <WinTile main icon={<Video />} onClick={() => s.open({ t: 'video', jobId })} data-visit-record>{filmed ? 'Another video' : 'Record a video'}</WinTile>
-          <WinTile icon={<Send />} onClick={() => s.open({ t: 'visitsend', jobId })} data-visit-send-open>{job.visitSent?.day === TODAY ? `Sent to ${job.visitSent.n}` : 'Send the update'}</WinTile>
+          {fill && <WinTile main icon={<ListChecks />} onClick={() => { setAsked(true); void readKept(jobId, TODAY, last!) }} data-visit-fill={reading?.step || 'go'}>{reading?.step ? (reading.step === 'hear' ? 'Listening to it' : 'Filling it in') : 'Fill in the update'}</WinTile>}
+          <WinTile main={!fill} icon={<Video />} onClick={() => s.open({ t: 'video', jobId })} data-visit-record>{filmed ? 'Another video' : 'Record a video'}</WinTile>
+          {/* (three at most: the update first, then it's sent on) */}
+          {!fill && <WinTile icon={<Send />} onClick={() => s.open({ t: 'visitsend', jobId })} data-visit-send-open>{job.visitSent?.day === TODAY ? `Sent to ${job.visitSent.n}` : 'Send the update'}</WinTile>}
           <WinTile icon={<Images />} onClick={() => s.open({ t: 'job', id: jobId, tab: 'photos' })} data-visit-videos={videos}>{videos ? `${videos} ${videos === 1 ? 'video' : 'videos'} today` : filmed ? 'Video saved' : 'Videos'}</WinTile>
         </>} />}
     >
+      {asked && reading?.why && <p className="mb-3 px-1 text-[0.9375rem] leading-snug text-ink-2" data-visit-fill-why>{reading.why}. Tap each room where it’s up to.</p>}
       {rooms.length ? (
         <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]" data-visit-rooms={jobId}>
           {rooms.map((r, i) => <RoomLine key={r.name} jobId={jobId} r={r} first={i === 0} issues={openIn(s, jobId, r.name)} />)}

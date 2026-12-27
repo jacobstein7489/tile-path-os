@@ -11,9 +11,11 @@ import type { Notice } from '@/tileos/data/work'
 import type { FileRec } from '@/tileos/data/jobs'
 import { fileUrl, openFile, showFile, sizeLabel } from '@/tileos/lib/files'
 import { useFileSrc } from '@/tileos/lib/mediasrc'
-import { filesSaid, isPic, isVid, type WaFile } from '@/lib/wajob'
+import { dayHere, filesSaid, isPic, isVid, type WaFile } from '@/lib/wajob'
+import { TODAY, addDays, dayShort } from '@/tileos/lib/today'
 import { ProjectChip } from './formkit'
 import { Voice } from './messages'
+import { canFill, readKept, useReading } from './job/filmit'
 import { choicesFor, getFiles, keepOut, missingOf, projectFiles, recOf, saveIn, savedIn, undecided, waFiles } from './wafiles'
 
 type One = { n: Notice; f: WaFile; rec: FileRec }
@@ -112,7 +114,7 @@ export function WaProject({ list, ask, ours }: { list: Notice[]; /** the ones th
   if (ask?.length) return <Which list={ask} />
   if (job) {
     const pics = list.some((n) => projectFiles(n).some((f) => isPic(f.type) || isVid(f.type)))
-    return (
+    return (<>
       <Menu align={ours ? 'end' : 'start'} width={236} trigger={
         <button type="button" className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-left text-[0.8125rem] font-medium text-ink-2 shadow-[0_0_0_1px_rgba(31,28,22,.07)] transition hover:bg-wash" data-wa-saved={job.id}>
           <Building2 className="h-3.5 w-3.5 shrink-0 text-muted" /><span className="min-w-0 break-words">Saved in {job.name}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />
@@ -122,13 +124,34 @@ export function WaProject({ list, ask, ours }: { list: Notice[]; /** the ones th
         <MenuItem icon={<FolderInput className="h-4 w-4" />} onSelect={() => setMoving(true)} data-wa-move>Another project</MenuItem>
         <MenuItem icon={<X className="h-4 w-4" />} onSelect={() => keepOut(list)} data-wa-out>Take it out</MenuItem>
       </Menu>
-    )
+      <FillFrom list={list} jobId={job.id} />
+    </>)
   }
   /* someone said it's for none, or took it out: it can still go in one */
   if (list[0].wa?.filed || !undecided(s, list[0])) return (
     <button type="button" onClick={() => setMoving(true)} className="mt-1 inline-flex min-h-8 items-center px-1 text-[0.8125rem] font-semibold text-muted transition hover:text-ink" data-wa-put>Put in a project</button>
   )
   return null
+}
+
+/** (Dec 27) a video of a job being worked on: that day's update, filled in from it — looked over, then sent */
+function FillFrom({ list, jobId }: { list: Notice[]; jobId: string }) {
+  const s = useStore()
+  const now = useReading(jobId)
+  /* (why it couldn't: said where it was asked) */
+  const [mine, setMine] = React.useState(false)
+  const day = dayHere(list[0].wa?.at) || TODAY
+  const vid = list.flatMap((n) => projectFiles(n).filter((f) => isVid(f.type)).map((f) => recOf(s, n, f)))[0]
+  if (!vid || day > TODAY || day < addDays(TODAY, -6) || !canFill(s, jobId)) return null
+  return (
+    <span className="mt-1.5 flex max-w-full flex-wrap items-center gap-2">
+      <button type="button" disabled={!!now?.step} onClick={() => { setMine(true); void readKept(jobId, day, vid) }} className="inline-flex min-h-9 items-center gap-2 rounded-full bg-brand-600 px-3.5 text-left text-[0.875rem] font-semibold text-white transition hover:bg-brand-700 disabled:opacity-80" data-wa-fill={now?.step || 'go'}>
+        {now?.step && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden />}
+        {now?.step ? (now.step === 'hear' ? 'Listening to it' : 'Filling it in') : day === TODAY ? 'Fill in today’s update' : `Fill in ${dayShort(day)}’s update`}
+      </button>
+      {mine && now?.why && <span className="text-[0.8125rem] leading-snug text-ink-2" data-wa-fill-why>{now.why}.</span>}
+    </span>
+  )
 }
 
 /** one line of the question */

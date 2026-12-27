@@ -65,7 +65,7 @@ export function videoFrame(f: Blob, max = 360): Promise<Blob | null> {
 /** (Dec 16, Jacob: "I want to upload a video to create a task from it") a few moments of a video as pictures — for the
  *  AI to look at (it reads pictures, not videos): a little in, the middle, near the end. None, if this browser can't
  *  play it */
-export function videoFrames(f: Blob, at: number[] = [0.12, 0.5, 0.88], max = 1024): Promise<Blob[]> {
+export function videoFrames(f: Blob, at: number[] = [0.12, 0.5, 0.88], max = 1024, /** how long to try (a phone's video of a minute, eight moments: longer) */ wait = 9000): Promise<Blob[]> {
   if (typeof document === 'undefined') return Promise.resolve([])
   return new Promise((resolve) => {
     const url = URL.createObjectURL(f)
@@ -74,7 +74,7 @@ export function videoFrames(f: Blob, at: number[] = [0.12, 0.5, 0.88], max = 102
     let done = false
     let i = 0
     const end = () => { if (done) return; done = true; clearTimeout(t); v.removeAttribute('src'); try { v.load() } catch { /* gone */ } URL.revokeObjectURL(url); resolve(out) }
-    const t = setTimeout(end, 9000)
+    const t = setTimeout(end, wait)
     const next = () => { if (i >= at.length) return end(); try { v.currentTime = Math.max(0.05, Math.min((v.duration || 1) - 0.05, (v.duration || 1) * at[i])) } catch { end() } }
     v.muted = true
     v.playsInline = true

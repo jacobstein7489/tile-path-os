@@ -12,12 +12,12 @@ import * as React from 'react'
 import { create } from 'zustand'
 import { Camera, ImagePlus, ChevronLeft, ChevronDown, Send, TriangleAlert, Check } from 'lucide-react'
 import { useStore, NOW } from '@/tileos/store'
-import { Button, Avatar, TextInput, TextArea } from '@/tileos/components/ui/core'
+import { Button, Avatar, TextArea } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { toast } from '@/tileos/lib/pop'
-import { keepFiles } from '@/tileos/lib/files'
+import { keepFiles, isVideoFile } from '@/tileos/lib/files'
 import { PEOPLE, personOf, type Job, type PersonKey } from '@/tileos/data/model'
 import { surfacePct, floorsOf, countedOf, jobPct, roomPct, takesTile, isPrepLine, type Room, type Surface } from '@/tileos/data/jobs'
 import { PAPER, FloorBand, ROOM_BAND, ROOM_GRAY, ROOM_NAME } from './kit'
@@ -25,6 +25,7 @@ import type { DiaryEntry, DiaryItem, Media } from '@/tileos/data/field'
 import { TODAY, addDays, dow, dayShort, md, isoFromLabel } from '@/tileos/lib/today'
 import { TILED_PCT, PREP_PCT, prepFits, startOfDay, setWallProgress, setRoomProgress, setLater, isGrouted, stepOf, WALL_STEPS } from '../progress'
 import { sendDailyUpdate } from '../flows'
+import { letClipGo } from '../rounds'
 import { IN_FIELD_STAGES } from '../steps'
 import { MediaTile } from '../field'
 
@@ -99,7 +100,9 @@ export function areasOf(rooms: Room[], diary: DiaryEntry[] | undefined, day: str
 }
 
 /* ---------------- today's taps and photos, until Send ---------------- */
-type Draft = { day: string; marks: Record<string, number>; photos: Record<string, Media[]> }
+/** (Dec 27) what came with it when a video (or what he said) filled it in: his words, and what else the office should know */
+export type Read = { how: 'video' | 'said'; said: string; note: string; stops: string; short: string; change: string; unsure: string; /** no rooms on the job: what got done, in words */ done?: string }
+type Draft = { day: string; marks: Record<string, number>; photos: Record<string, Media[]>; read?: Read }
 export const useDrafts = create<Record<string, Draft>>(() => ({}))
 const fileOf: Record<string, File> = {}
 const draftOf = (jobId: string, day: string): Draft => { const d = useDrafts.getState()[jobId]; return d && d.day === day ? d : { day, marks: {}, photos: {} } }
@@ -107,20 +110,33 @@ const putDraft = (jobId: string, day: string, f: (d: Draft) => Draft) => useDraf
 export function setMark(jobId: string, day: string, key: string, to: number | null) {
   putDraft(jobId, day, (d) => { const marks = { ...d.marks }; if (to === null) delete marks[key]; else marks[key] = to; return { ...d, marks } })
 }
+let shot = 0
 export function addPhotos(jobId: string, day: string, key: string, files: FileList | File[]) {
   const list = Array.from(files)
   if (!list.length) return
-  const added: Media[] = list.map((f, k) => { const id = 'u' + Date.now().toString(36) + k; fileOf[id] = f; return { id, kind: f.type.startsWith('video') ? 'video' : 'photo', url: URL.createObjectURL(f), cap: f.name.replace(/\.[^.]+$/, '') } })
+  const added: Media[] = list.map((f) => { const id = `u${Date.now().toString(36)}${(shot++).toString(36)}`; fileOf[id] = f; return { id, kind: f.type.startsWith('video') ? 'video' : 'photo', url: URL.createObjectURL(f), cap: f.name.replace(/\.[^.]+$/, '') } })
   putDraft(jobId, day, (d) => ({ ...d, photos: { ...d.photos, [key]: [...(d.photos[key] || []), ...added] } }))
 }
+/** (Dec 27) a photo or a video that's in the project already (it came on WhatsApp, or at the visit): in the update as it
+ *  is, not kept a second time */
+export function addKept(jobId: string, day: string, key: string, rec: { id: string; name: string; type?: string }, url?: string) {
+  putDraft(jobId, day, (d) => ((d.photos[key] || []).some((m) => m.fileId === rec.id) ? d : { ...d, photos: { ...d.photos, [key]: [...(d.photos[key] || []), { id: `k${rec.id}`, kind: isVideoFile(rec) ? 'video' : 'photo', cap: rec.name.replace(/\.[^.]+$/, ''), fileId: rec.id, ...(url ? { url } : {}) }] } }))
+}
 export function dropPhoto(jobId: string, day: string, key: string, id: string) {
+  if (fileOf[id]) void letClipGo(fileOf[id])
   putDraft(jobId, day, (d) => ({ ...d, photos: { ...d.photos, [key]: (d.photos[key] || []).filter((m) => m.id !== id) } }))
 }
+/** (a second video of the same job the same day adds to the first) */
+export const setRead = (jobId: string, day: string, read: Read) => putDraft(jobId, day, (d) => {
+  const was = d.read
+  const both = (a: string, b: string) => (!a || !b || a === b ? a || b : `${/[.!?]$/.test(a) ? a : `${a}.`} ${b}`)
+  return { ...d, read: was ? { how: read.how, said: both(was.said, read.said), note: both(was.note, read.note), stops: both(was.stops, read.stops), short: both(was.short, read.short), change: both(was.change, read.change), unsure: read.unsure, done: both(was.done || '', read.done || '') } : read }
+})
 /* (replace, not merge: a merge would keep it) */
 export const clearDraft = (jobId: string) => useDrafts.setState((all) => { const n = { ...all }; delete n[jobId]; return n }, true)
 const NONE: Record<string, never> = {}
 /** this project's draft for that day (another day's isn't this one's) */
-export function useDraft(jobId: string, day: string): { marks: Record<string, number>; photos: Record<string, Media[]> } {
+export function useDraft(jobId: string, day: string): { marks: Record<string, number>; photos: Record<string, Media[]>; read?: Read } {
   const d = useDrafts((all) => all[jobId])
   return d && d.day === day ? d : { marks: NONE, photos: NONE }
 }
@@ -254,12 +270,12 @@ function SlimBar({ from, to }: { from: number; to: number }) {
     </span>
   )
 }
-function AreaLine({ name, word, from, to, photo, attr }: { name: string; word: string; from: number; to: number; photo: React.ReactNode; attr: Record<string, string> }) {
+function AreaLine({ name, word, from, to, photo, attr, pick }: { name: string; word: string; from: number; to: number; photo: React.ReactNode; attr: Record<string, string>; /** (Dec 27) not sent yet: the word is a tap, to put it right */ pick?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3 pt-3" {...attr}>
       {photo}
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-2 text-[0.9375rem]"><span className="min-w-0 break-words text-ink">{name}</span><span className="shrink-0 font-semibold text-ink">{word}</span></div>
+        <div className="flex items-baseline justify-between gap-2 text-[0.9375rem]"><span className="min-w-0 break-words text-ink">{name}</span>{pick || <span className="shrink-0 font-semibold text-ink">{word}</span>}</div>
         <SlimBar from={from} to={to} />
       </div>
     </div>
@@ -276,6 +292,7 @@ async function keepDailyMedia(jobId: string, entryId: string, ups: { rn: string;
   for (const u of ups) {
     const kept = await keepFiles(jobId, [u.f], 'photo', { quiet: true, hist: false, stored: true, from: 'Daily update', ...(noRooms ? {} : { room: u.rn }) }).catch(() => undefined)
     const rec = kept?.recs[0]
+    void letClipGo(u.f, { up: !rec })
     if (!rec) { toast.error(`A ${/^video\//i.test(u.f.type) ? 'video' : 'photo'} from the daily update didn’t go up${kept?.problem ? ` · ${kept.problem}` : ''}`); continue }
     useStore.getState().commit((st) => {
       const mm = (st.diary[jobId] || []).find((e) => e.id === entryId)?.rooms.find((r) => r.room === u.rn)?.media.find((x) => x.id === u.id)
@@ -286,7 +303,21 @@ async function keepDailyMedia(jobId: string, entryId: string, ups: { rn: string;
   }
 }
 
-export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: string; onSent: () => void; /** the day, to pick right here (no rooms: there's no step before this one) */ dayPick?: React.ReactNode }) {
+/** (Dec 27) its word, not sent yet: a tap puts it right — or leaves it out of today */
+function WordPick({ a, to, onSet }: { a: Area; to: number; onSet: (v: number | null) => void }) {
+  const steps = a.takes ? [...(a.prep && a.base < PREP_PCT ? [PREP_PCT] : []), 25, 50, TILED_PCT, 100] : [50, 100]
+  return (
+    <Menu align="end" width={210} trigger={
+      <button type="button" className="-my-1 -mr-1.5 inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 font-semibold text-ink transition hover:bg-wash" aria-label={`Change the ${inSentence(a.name)}`} data-review-word={a.name}>{to > a.base ? wordOf(to, a.takes, a.prep) : 'No change'}<ChevronDown className="h-4 w-4 text-faint" /></button>
+    }>
+      {steps.filter((x) => x > a.base).map((x) => <MenuItem key={x} checked={to === x} onSelect={() => onSet(x)} data-review-to={x}>{wordOf(x, a.takes, a.prep)}</MenuItem>)}
+      <MenuSep />
+      <MenuItem onSelect={() => onSet(null)} data-review-to="none">Not today</MenuItem>
+    </Menu>
+  )
+}
+
+export function ReviewPanel({ job, day, onSent, dayPick, onMark, film }: { /** a job with no rooms: film it, or say it, right here */ film?: React.ReactNode; job: Job; day: string; onSent: () => void; /** the day, to pick right here (no rooms: there's no step before this one) */ dayPick?: React.ReactNode; /** back to where each one is marked */ onMark?: () => void }) {
   const s = useStore()
   const d = useDraft(job.id, day)
   const past = day !== TODAY
@@ -297,12 +328,26 @@ export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: stri
   /* what's in the update: what moved, then any other wall or floor with a photo */
   const shown = [...moves, ...areas.filter((a) => !moves.some((m) => m.key === a.key) && (d.photos[a.key] || []).length).map((a) => ({ ...a, from: a.base, to: a.base }))]
   const loose = d.photos['*'] || []
-  const [note, setNote] = React.useState('')
-  const [done, setDone] = React.useState('')
+  /* (Dec 27) filled in from his video: what he said besides the walls and floors is the note, and its ticks */
+  const read = d.read
+  const noteOf = (read?: Read) => (read ? [read.note, read.stops, read.short && !new RegExp('short|missing|need', 'i').test(read.short) ? `Short on ${read.short}` : read.short, read.change].filter(Boolean).map((x) => { const t = x.charAt(0).toUpperCase() + x.slice(1); return /[.!?]$/.test(t) ? t : `${t}.` }).join(' ') : '')
+  const [note, setNote] = React.useState(() => noteOf(read))
+  const [done, setDone] = React.useState(() => read?.done || '')
   const [gc, setGc] = React.useState(false)
-  const [blocked, setBlocked] = React.useState(false)
-  const [shortage, setShortage] = React.useState(false)
-  const [change, setChange] = React.useState(false)
+  const [blocked, setBlocked] = React.useState(!!read?.stops)
+  const [shortage, setShortage] = React.useState(!!read?.short)
+  const [change, setChange] = React.useState(!!read?.change)
+  const [heard, setHeard] = React.useState(false)
+  /* filmed (or said) right here, on a job with no rooms: what it heard goes in the boxes as it comes */
+  const seen = React.useRef(read)
+  React.useEffect(() => {
+    if (!read || seen.current === read) return
+    seen.current = read
+    setNote(noteOf(read)); setDone(read.done || '')
+    if (read.stops) setBlocked(true)
+    if (read.short) setShortage(true)
+    if (read.change) setChange(true)
+  }, [read])
   const cam = React.useRef<HTMLInputElement>(null)
   const lib = React.useRef<HTMLInputElement>(null)
   const camFor = React.useRef('*')
@@ -336,7 +381,7 @@ export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: stri
     const last = pics[pics.length - 1]
     return last ? (
       <span className="relative shrink-0" data-review-photo={name}>
-        <MediaTile m={last} className={SLOT} onClick={() => shoot(key)} onRemove={() => dropPhoto(job.id, day, key, last.id)} />
+        <MediaTile small m={last} className={SLOT} onClick={() => shoot(key)} onRemove={() => dropPhoto(job.id, day, key, last.id)} />
         {pics.length > 1 && <span className="pointer-events-none absolute bottom-1 left-1 rounded-full bg-black/55 px-1.5 text-[0.6875rem] font-semibold text-white">{pics.length}</span>}
       </span>
     ) : (
@@ -353,6 +398,7 @@ export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: stri
         {dayPick || <span className={chip} data-review-day>{past ? `${dayShort(day)} · sent late` : `Today, ${md(TODAY)}`}</span>}
         <span className={chip}>{crewName}{job.workers && job.workers > 1 ? ` · ${job.workers} people` : ''}</span>
       </div>
+      {noRooms && !read && film}
       {noRooms ? (
         <section className="rounded-[1.25rem] bg-pure p-4 shadow-[0_1px_2px_rgba(31,30,27,.05)]" data-daily-norooms>
           <div className="text-[1rem] font-semibold text-ink">{past ? `What got done ${dayShort(day)}?` : 'What got done today?'}</div>
@@ -361,17 +407,31 @@ export function ReviewPanel({ job, day, onSent, dayPick }: { job: Job; day: stri
       ) : (
         <article className="rounded-[1.25rem] bg-pure p-4 shadow-[0_1px_2px_rgba(31,30,27,.05)] sm:p-5" data-review-card>
           <p className={cn('text-[1.0625rem] leading-relaxed', summary ? 'text-ink' : 'text-muted')} data-review-summary>{summary || 'Nothing marked yet. It still counts: the crew was there.'}</p>
-          {summary && <p className="mt-1 text-[0.8125rem] text-muted">Written for you from what you marked.</p>}
-          {shown.map((a) => <AreaLine key={a.key} name={a.name} word={wordOf(a.to, a.takes, a.prep)} from={a.from} to={a.to} photo={slot(a.key, a.name)} attr={{ 'data-review-area': a.name }} />)}
+          {read ? (
+            <div className="mt-1 text-[0.8125rem] text-muted" data-review-from={read.how}>
+              {read.how === 'video' ? 'Filled in from your video.' : 'Filled in from what you said.'}
+              {read.said && <button type="button" onClick={() => setHeard((x) => !x)} aria-expanded={heard} className="ml-1.5 font-semibold text-brand-700" data-review-heard-open>{heard ? 'Hide your words' : 'Your words'}</button>}
+              {heard && <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-ink-2" data-review-heard>“{read.said}”</p>}
+            </div>
+          ) : summary && <p className="mt-1 text-[0.8125rem] text-muted">Written for you from what you marked.</p>}
+          {shown.map((a) => <AreaLine key={a.key} name={a.name} word={wordOf(a.to, a.takes, a.prep)} from={a.from} to={a.to} photo={slot(a.key, a.name)} attr={{ 'data-review-area': a.name }} pick={<WordPick a={a} to={a.to} onSet={(v) => setMark(job.id, day, a.key, v)} />} />)}
+          {/* a room it couldn't tell: said, never guessed */}
+          {read?.unsure && (
+            <div className="mt-4 flex items-start gap-2.5 rounded-[0.875rem] bg-warn-50 px-3.5 py-3 text-[0.9375rem] leading-snug text-warn-800" data-review-unsure>
+              <span className="min-w-0 flex-1">Which one is this? “{read.unsure}”</span>
+              {onMark && <button type="button" onClick={onMark} className="shrink-0 font-semibold underline underline-offset-2" data-review-unsure-mark>Mark it</button>}
+            </div>
+          )}
         </article>
       )}
       {/* photos for the whole day: from the camera, or the ones already on the phone */}
       <div className="flex flex-wrap items-center gap-2" data-review-more>
-        {loose.map((m) => <MediaTile key={m.id} m={m} className={SLOT} onRemove={() => dropPhoto(job.id, day, '*', m.id)} />)}
+        {loose.map((m) => <MediaTile small key={m.id} m={m} className={SLOT} onRemove={() => dropPhoto(job.id, day, '*', m.id)} />)}
         <button type="button" onClick={() => shoot('*')} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-pure px-3.5 text-[0.875rem] font-semibold text-ink-2 shadow-[0_1px_2px_rgba(31,30,27,.06)] hover:bg-wash" data-review-shoot-any><Camera className="h-4 w-4" />Photo</button>
         <button type="button" onClick={() => lib.current?.click()} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-pure px-3.5 text-[0.875rem] font-semibold text-ink-2 shadow-[0_1px_2px_rgba(31,30,27,.06)] hover:bg-wash" data-review-pick><ImagePlus className="h-4 w-4" />From the phone</button>
       </div>
-      <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="A note for the office (optional)" aria-label="A note for the office" className="h-12 rounded-full" data-review-note />
+      {/* (Dec 27) as tall as what's in it: a note is never cut */}
+      <TextArea value={note} onChange={(e) => setNote(e.target.value)} rows={Math.min(6, Math.max(1, Math.ceil(note.length / (window.innerWidth < 640 ? 38 : 88))))} placeholder="A note for the office (optional)" aria-label="A note for the office" className="min-h-12 rounded-[1.25rem] py-3 leading-snug [field-sizing:content]" data-review-note />
       <div className="flex flex-wrap gap-1.5" data-daily-flags>
         {flag(blocked, setBlocked, 'Something blocks tomorrow', 'data-flag-blocked')}
         {flag(shortage, setShortage, 'Short on material', 'data-flag-short')}
@@ -400,7 +460,7 @@ const DAYS = () => {
   }
   return out
 }
-export function DailyModal({ jobId, level, day: askedDay, review }: { jobId: string; room?: string; level: number; day?: string; /** opened from the Progress page's Send update: what was tapped there, to send */ review?: boolean }) {
+export function DailyModal({ jobId, level, day: askedDay, review, film }: { /** (Dec 27) film it or say it, on a job with no rooms yet (features/job/filmit) */ film?: (day: string) => React.ReactNode; jobId: string; room?: string; level: number; day?: string; /** opened from the Progress page's Send update: what was tapped there, to send */ review?: boolean }) {
   const s = useStore()
   const job = s.jobs[jobId]
   const [day, setDay] = React.useState(askedDay || TODAY)
@@ -431,7 +491,7 @@ export function DailyModal({ jobId, level, day: askedDay, review }: { jobId: str
     <Modal level={level} size="lg" tall onClose={s.close}
       title={step === 'mark' ? 'Daily update' : past ? `${dayShort(day)}’s update` : 'Today’s update'}
       sub={`${job.name} · ${dayShort(day)}${past ? ' · sent late' : ''}`}
-      bodyClass="px-7 pb-6 pt-3 max-sm:px-4" footerClass="px-7"
+      bodyClass="px-6 pb-6 pt-3 max-sm:px-4" footerClass="px-6"
       footer={step === 'mark' ? (
         <>
           <span className="min-w-0 text-[0.9375rem] text-muted" data-daily-sum>{n ? <><b className="text-ink">{n}</b> changed</> : 'Tap where each one is up to'}</span>
@@ -450,7 +510,7 @@ export function DailyModal({ jobId, level, day: askedDay, review }: { jobId: str
             <p className="-mt-1 px-1 text-[0.875rem] text-muted">Tap the bar where it’s up to. The short piece at the end is the grout. <span className="font-semibold" style={{ color: FRESH_TEXT }}>What changed {past ? 'that day' : 'today'} shows in light green.</span></p>
             <MarkList job={job} day={day} canMark />
           </>
-        ) : <ReviewPanel job={job} day={day} onSent={() => s.close()} dayPick={!review && !hasRooms ? <span className="contents" data-daily-day={day}>{dayPick}</span> : undefined} />}
+        ) : <ReviewPanel job={job} day={day} onSent={() => s.close()} film={hasRooms ? undefined : film?.(day)} onMark={marked ? () => setStep('mark') : hasRooms ? () => { s.close(); setTimeout(() => useStore.getState().open({ t: 'job', id: jobId, tab: 'progress' }), 0) } : undefined} dayPick={!review && !hasRooms ? <span className="contents" data-daily-day={day}>{dayPick}</span> : undefined} />}
       </div>
     </Modal>
   )

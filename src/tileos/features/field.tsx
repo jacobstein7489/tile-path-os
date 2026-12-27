@@ -30,7 +30,7 @@ import { useFileSrc } from '@/tileos/lib/mediasrc'
 type MediaX = Media & { room?: string; day?: string; who?: PersonKey }
 
 /* ================= photos and videos ================= */
-export function MediaTile({ m, className, onClick, showCap, onRemove }: { m: Media; className?: string; onClick?: () => void; showCap?: boolean; onRemove?: () => void }) {
+export function MediaTile({ m, className, onClick, showCap, onRemove, small }: { m: Media; className?: string; onClick?: () => void; showCap?: boolean; onRemove?: () => void; /** (Dec 27) a thumbnail: a play sign in its middle, a small ✕ */ small?: boolean }) {
   /* (Dec 7) kept for real: its file (a photo's small picture at once), not the link it had on the phone it came from */
   const rec = useStore((s) => (m.fileId ? s.files.find((f) => f.id === m.fileId) : undefined))
   const kept = useFileSrc(rec)
@@ -47,7 +47,8 @@ export function MediaTile({ m, className, onClick, showCap, onRemove }: { m: Med
         )}
         {/* soft light so a tile pattern reads like a photo taken on site */}
         <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_90%_at_28%_18%,rgba(255,255,255,.28),transparent_55%),linear-gradient(to_top,rgba(13,22,40,.42),transparent_48%)]" />
-        {m.kind === 'video' && (
+        {m.kind === 'video' && small && <span className="absolute inset-0 flex items-center justify-center"><span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white"><Play className="ml-0.5 h-3.5 w-3.5 fill-current" /></span></span>}
+        {m.kind === 'video' && !small && (
           <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-[rgba(13,22,40,.62)] px-1.5 py-0.5 text-[0.6875rem] font-semibold text-white">
             <Play className="h-3 w-3 fill-white" />
             {m.dur || 'Video'}
@@ -56,8 +57,8 @@ export function MediaTile({ m, className, onClick, showCap, onRemove }: { m: Med
         {showCap && <span className="absolute inset-x-2 bottom-1.5 truncate text-[0.71875rem] font-medium text-white">{m.cap}</span>}
       </button>
       {onRemove && (
-        <button type="button" onClick={onRemove} aria-label="Remove" className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/95 text-ink-2 shadow-pop hover:text-bad-600">
-          <X className="h-3.5 w-3.5" />
+        <button type="button" onClick={onRemove} aria-label="Remove" className={cn('absolute inline-flex items-center justify-center rounded-full bg-white/95 text-ink-2 shadow-pop hover:text-bad-600', small ? 'right-0.5 top-0.5 h-5 w-5' : 'right-1.5 top-1.5 h-6 w-6')}>
+          <X className={small ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
         </button>
       )}
     </span>

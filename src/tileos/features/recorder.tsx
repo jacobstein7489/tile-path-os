@@ -4,7 +4,9 @@
  * at the end: a part a minute). Each part is kept with the project under
  * today (its Photos, a day at a time) and waits on the phone until it's up. Then, if you want, it goes on WhatsApp.
  * The screen stays on while it records; leaving the app stops it and keeps what was recorded. No camera here (an older
- * phone, or it was said no to): the phone's own camera, as before */
+ * phone, or it was said no to): the phone's own camera, as before.
+ * (Dec 27) For today's update (Film it): the same camera; stopped, it's read and the update fills in — what he says is
+ * recorded beside the video too, so it's heard on every phone */
 import * as React from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Check, RefreshCcw, Send, X, Video } from 'lucide-react'
@@ -12,7 +14,8 @@ import { useStore } from '@/tileos/store'
 import { cn } from '@/tileos/lib/utils'
 import { TODAY, dayShort } from '@/tileos/lib/today'
 import { toast } from '@/tileos/lib/pop'
-import { keepClip, markVisited } from './rounds'
+import { holdClip, keepClip, markVisited } from './rounds'
+import { readUpdate } from './job/filmit'
 import { recKind } from '@/tileos/lib/reccan'
 
 /** a part this big is saved and the next one starts: under the 50 MB a kept file can be */
@@ -30,7 +33,7 @@ const mb = (n: number) => `${Math.max(1, Math.round(n / 1024 / 1024))} MB`
 
 type Phase = 'starting' | 'ready' | 'rec' | 'saving' | 'saved' | 'nocam'
 
-export function VideoModal({ jobId, level, from = 'Site visit' }: { jobId: string; level: number; /** what it came with (Site visit, Added) */ from?: string }) {
+export function VideoModal({ jobId, level, from = 'Site visit', update, here }: { jobId: string; level: number; /** what it came with (Site visit, Added) */ from?: string; /** (Dec 27) it's for that day's update */ update?: string; /** its update is open under it */ here?: boolean }) {
   const s = useStore()
   const job = s.jobs[jobId]
   const view = React.useRef<HTMLVideoElement>(null)
@@ -42,6 +45,8 @@ export function VideoModal({ jobId, level, from = 'Site visit' }: { jobId: strin
   const started = React.useRef(0)
   const stopping = React.useRef(false)
   const lock = React.useRef<any>(null)
+  /* what he says, on its own (for the update): the whole of it, however many parts the video is in */
+  const ear = React.useRef<{ stop: () => Promise<Blob | undefined> } | null>(null)
   /* this part: when it started, and whether the phone hands the video over as it goes */
   const partAt = React.useRef(0)
   const flowing = React.useRef(false)
@@ -90,6 +95,19 @@ export function VideoModal({ jobId, level, from = 'Site visit' }: { jobId: strin
     return () => document.removeEventListener('visibilitychange', away)
   }) // eslint-disable-line react-hooks/exhaustive-deps
   /* one part: its own recorder on the same camera — at about 40 MB it's put away and the next one starts */
+  const listen = (st: MediaStream) => {
+    ear.current = null
+    try {
+      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'].find((t) => MediaRecorder.isTypeSupported(t))
+      const r = new MediaRecorder(new MediaStream(st.getAudioTracks()), { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48_000 })
+      const bits: Blob[] = []
+      const end = new Promise<Blob | undefined>((res) => { r.onstop = () => res(bits.length ? new Blob(bits, { type: (r.mimeType || type || 'audio/mp4').split(';')[0] }) : undefined); r.onerror = () => res(undefined) })
+      r.ondataavailable = (e) => { if (e.data?.size) bits.push(e.data) }
+      r.start()
+      /* (never waited for long: without it, the video's own sound is used) */
+      ear.current = { stop: () => { try { if (r.state !== 'inactive') r.stop() } catch { /* stopped */ } return Promise.race([end, new Promise<undefined>((res) => setTimeout(() => res(undefined), 3000))]) } }
+    } catch { /* the video's own sound */ }
+  }
   const startPart = () => {
     const st = stream.current
     if (!st) return
@@ -104,7 +122,7 @@ export function VideoModal({ jobId, level, from = 'Site visit' }: { jobId: strin
       if (r.state === 'recording') flowing.current = true
       if (bytes.current >= partBytes() && r.state === 'recording' && !stopping.current) nextPart()
     }
-    r.onstop = () => { keepPart(r.mimeType || kind || 'video/mp4'); finish() }
+    r.onstop = () => { keepPart(r.mimeType || kind || 'video/mp4'); void finish() }
     rec.current = r
     r.start(1000)
   }
@@ -132,7 +150,7 @@ export function VideoModal({ jobId, level, from = 'Site visit' }: { jobId: strin
     setSec(0)
     setPartN(1)
     try { lock.current = await (navigator as any).wakeLock?.request?.('screen') } catch { /* the screen may sleep */ }
-    try { startPart(); setPhase('rec') } catch { toast('Couldn’t start recording · try again'); setPhase('ready') }
+    try { startPart(); setPhase('rec'); if (update) listen(stream.current) } catch { toast('Couldn’t start recording · try again'); setPhase('ready') }
   }
   const stop = () => {
     if (!rec.current || rec.current.state !== 'recording') return
@@ -141,12 +159,15 @@ export function VideoModal({ jobId, level, from = 'Site visit' }: { jobId: strin
     rec.current.stop()
   }
   /* every part kept with the project (today, its Photos) — waiting on the phone until it's up — and the visit ticked */
-  const finish = () => {
+  const finish = async () => {
+    const sound = await ear.current?.stop()
+    ear.current = null
     try { lock.current?.release?.() } catch { /* gone */ }
     lock.current = null
     const files = parts.current.map((f, i, all) => (all.length === 1 ? new File([f], `${base}.${extOf(f.type)}`, { type: f.type }) : new File([f], `${base}-part-${i + 1}.${extOf(f.type)}`, { type: f.type })))
     stopStream()
     if (!files.length) { setPhase('ready'); void open(face); return }
+    if (update) { files.forEach((f) => holdClip(jobId, f)); s.close(); void readUpdate(jobId, update, { files, sound }, { here }); return }
     files.forEach((f) => void keepClip(jobId, f, from))
     if (from === 'Site visit') markVisited(jobId, true)
     setSaved(files)
@@ -194,9 +215,12 @@ export function VideoModal({ jobId, level, from = 'Site visit' }: { jobId: strin
             {why === 'denied' && <div className="text-[0.875rem] leading-relaxed text-white/70">On an iPhone: Settings → Apps → Safari → Camera and Microphone → Allow. Then open this again.</div>}
             <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded-full bg-white px-5 text-[0.9375rem] font-semibold text-black" data-recorder-phone>
               <Video className="h-5 w-5" />Use the phone’s camera
-              <input type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; void keepClip(jobId, f, from); if (from === 'Site visit') markVisited(jobId, true); setSaved([f]); setPhase('saved') }} />
+              <input type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; if (update) { holdClip(jobId, f); s.close(); void readUpdate(jobId, update, { files: [f] }, { here }); return } void keepClip(jobId, f, from); if (from === 'Site visit') markVisited(jobId, true); setSaved([f]); setPhase('saved') }} />
             </label>
           </div>
+        )}
+        {update && phase === 'ready' && (
+          <div className="absolute inset-x-0 bottom-5 flex justify-center px-6"><span className="rounded-full bg-black/60 px-4 py-2 text-center text-[1rem] font-medium leading-snug" data-recorder-say>Walk through and say what’s done</span></div>
         )}
         {phase === 'saved' && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center" data-recorder-saved={saved.length}>

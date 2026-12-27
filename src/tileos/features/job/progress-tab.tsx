@@ -22,6 +22,7 @@ import { pctWord, TILED_PCT, setJobProgress } from '../progress'
 import { ProgBar, PROG_WORD } from './kit'
 import { MarkList, UpdateLine, updateDays, useDraft, useDrafts, updateDayOptions, areasOf, movesOf, movedOn } from './update'
 import { SearchSelect } from '@/tileos/components/ui/select'
+import { FilmIt } from './filmit'
 import type { BoardView } from './board'
 
 /** the photos shown for a day before "+N" */
@@ -73,6 +74,8 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
   )
   return (
     <div className="flex flex-col gap-4" data-progress-tab>
+      {/* (Dec 27) the fast way, on top: film it (or say it), and today's update is filled in */}
+      {sends && <FilmIt job={job} rooms={rooms} day={day} />}
       {/* how far the whole job is — the number, a bar */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[0.875rem] border border-line bg-white px-5 py-3.5 max-sm:px-4" data-progress-rooms>
         <span className="flex shrink-0 items-baseline gap-1.5">

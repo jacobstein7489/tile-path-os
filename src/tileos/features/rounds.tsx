@@ -148,6 +148,29 @@ export async function keepClip(jobId: string, f: File, from = 'Site visit') {
   } catch { void keepFiles(jobId, [f], 'photo', { from, quiet: true, stored: true, hist: false }); return }
   void sendClips()
 }
+/* (Dec 27) today's update, filmed: its video is on the phone at once, and goes up with the update when it's sent. Not sent
+   by the time the app is closed: it goes up on its own the next time, like the others — never lost */
+const held = new WeakMap<File, Promise<string | undefined>>()
+const waiting = new Set<string>()
+export function holdClip(jobId: string, f: File) {
+  if (!REAL.files || f.size > MAX) return
+  const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
+  waiting.add(id)
+  held.set(f, (async () => {
+    try {
+      await putLocal(`clip:${id}`, { id, jobId, name: f.name, type: f.type, blob: f, from: 'Daily update' } as Clip)
+      await putLocal(CLIPS, [...(await clipIds()), id])
+      return id
+    } catch { waiting.delete(id); return undefined }
+  })())
+}
+/** its update went (the video with it), or he took it out of the update: the phone lets go of it. Kept: it goes up on its own */
+export async function letClipGo(f: File, o: { up?: boolean } = {}) {
+  const id = await held.get(f)
+  if (!id) return
+  waiting.delete(id)
+  if (o.up) void sendClips(); else await dropClip(id)
+}
 let sending = false
 /** the videos still on this phone, up to their projects — one at a time; one that won't go after a few tries is let go */
 export async function sendClips() {
@@ -155,6 +178,7 @@ export async function sendClips() {
   sending = true
   try {
     for (const id of await clipIds()) {
+      if (waiting.has(id)) continue
       const c = await getLocal<Clip>(`clip:${id}`).catch(() => undefined)
       if (!c) { await dropClip(id); continue }
       const { recs } = await keepFiles(c.jobId, [new File([c.blob], c.name, { type: c.type })], 'photo', { from: c.from || 'Site visit', quiet: true, stored: true, hist: false })

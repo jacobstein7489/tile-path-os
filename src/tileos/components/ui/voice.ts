@@ -8,6 +8,7 @@
  * (the words show as you go), and once more, carefully, when you stop. While it listens the level of your voice moves,
  * so you can see it hears you — and when it hears nothing for a few seconds, it says so. */
 import * as React from 'react'
+import { mp4Sound } from '@/tileos/lib/mp4sound'
 import { noteHeard } from '@/tileos/lib/robottime'
 
 /** the company's AI writing down a recording (base64 — a WAV unless its type is said) — set by the real app
@@ -76,8 +77,8 @@ function soundContext(): any {
   } catch { return null }
 }
 
-/** the recording, as the AI takes it: 16 kHz, one channel, WAV — in base64 */
-export async function toWav16k(blob: Blob): Promise<string> {
+/** a recording's (or a video's) sound: 16 kHz, one channel */
+async function sound16k(blob: Blob): Promise<Float32Array> {
   const W = window as any
   const AC = W.AudioContext || W.webkitAudioContext
   const ac = new AC()
@@ -92,7 +93,11 @@ export async function toWav16k(blob: Blob): Promise<string> {
   src.connect(off.destination)
   src.start(0)
   const out: AudioBuffer = await off.startRendering()
-  const pcm = out.getChannelData(0)
+  return out.getChannelData(0)
+}
+/** that sound as a WAV, in base64 */
+function wavOf(pcm: Float32Array): string {
+  const rate = 16000
   const buf = new ArrayBuffer(44 + pcm.length * 2)
   const v = new DataView(buf)
   const w = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)) }
@@ -104,6 +109,24 @@ export async function toWav16k(blob: Blob): Promise<string> {
   let s = ''
   for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000))
   return btoa(s)
+}
+/** the recording, as the AI takes it: 16 kHz, one channel, WAV — in base64 */
+export const toWav16k = async (blob: Blob): Promise<string> => wavOf(await sound16k(blob))
+/** (Dec 27) what's said in a video: its sound, written down (a long one in parts, three minutes each). Nothing when
+ *  nobody talks in it. It throws when the sound can't be taken out here, or can't be written down */
+export async function wordsIn(blob: Blob, hint = ''): Promise<string> {
+  if (!hearer) return ''
+  /* a phone's video: its sound alone (a whole one can be 200 MB a minute, and an iPhone may not open it for its sound) */
+  const own = blob.type.startsWith('audio/') ? null : await mp4Sound(blob).catch(() => null)
+  let pcm: Float32Array | null = own ? await sound16k(own).catch(() => null) : null
+  if (!pcm) { if (blob.size > 300_000_000) throw new Error('The video is too big to listen to'); pcm = await sound16k(blob) }
+  let top = 0
+  for (let i = 0; i < pcm.length; i += 40) { const x = Math.abs(pcm[i]); if (x > top) top = x }
+  if (top < 0.01) return ''
+  const PART = 16000 * 180
+  const said: string[] = []
+  for (let i = 0; i < pcm.length && said.length < 5; i += PART) said.push((await hearer(wavOf(pcm.subarray(i, i + PART)), hint)).trim())
+  return said.filter(Boolean).join(' ')
 }
 
 export type Voice = {
