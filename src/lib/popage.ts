@@ -151,7 +151,7 @@ export function renderAsk(p: AskPage, o: { changed?: boolean; failed?: boolean }
   const title = `Can you do this job? · ${p.job}`;
   const top = `<section class="top">${where(p)}<div class="pay">Your pay</div><div class="sum">${money(total)}</div></section>`;
   if (p.over) return shell(title, "", `<h1>${p.over === "his" ? `The job is yours, ${esc(p.name)}` : "This job is taken"}</h1><div class="said ${p.over === "his" ? "ok" : "nay"}">${p.over === "his" ? "Your PO comes on WhatsApp and by email. Open it to accept." : `Thank you for answering, ${esc(p.name)}. We’ll ask you again for the next one.`}</div>`);
-  const said = a ? `<div class="said ${a.say === "no" ? "nay" : "ok"}">${a.say === "yes" ? "You said you can do it" : a.say === "price" ? "You sent your price" : "You said you can’t do it"}${a.day ? ` on ${esc(a.day)}` : ""}${a.say === "price" ? `: ${money(a.total || 0)}` : ""}.<p>${a.say === "no" ? esc(a.reason || "The office has your answer.") : "The office tells you if the job is yours. Please don’t start before you have the PO."}</p></div>` : "";
+  const said = a ? `<div class="said ${a.say === "no" ? "nay" : "ok"}">${a.say === "yes" ? "You said you can do it" : a.say === "price" ? "You sent your price" : "You said you can’t do it"}${a.day ? ` on ${esc(a.day)}` : ""}${a.say === "price" ? `: ${money(a.total || 0)}` : ""}.<p>${a.say === "no" ? esc(a.reason || "The office has your answer.") : "We tell you if the job is yours. Please don’t start before you have the PO."}</p></div>` : "";
   const yes = `<form method="post"><input type="hidden" name="v" value="${stampOf(p.lines)}"><button class="btn yes" name="do" value="yes">Yes, I can do it</button></form>`;
   const price = `<details class="gap"><summary class="btn">My price is different</summary><form method="post" data-edit>${NOENTER}<input type="hidden" name="v" value="${stampOf(p.lines)}"><section class="card t"><h2>Your price</h2>${rows(p.lines, true)}<div class="tot"><span>Total</span><span data-total>${money(total)}</span></div></section>
     <textarea name="note" maxlength="500" aria-label="Why" placeholder="Why? A few words help"></textarea><button class="btn no" name="do" value="price">Send my price</button></form></details>`;
@@ -163,6 +163,6 @@ export function renderAsk(p: AskPage, o: { changed?: boolean; failed?: boolean }
   ${o.changed ? `<div class="said new">The office changed the prices. Please look again.</div>` : ""}${o.failed ? `<div class="said new">Your answer didn’t go through. Please try again.</div>` : ""}${said}
   ${top}
   <section class="card"><h2>The work</h2>${plain(p.lines)}</section>${placesOf(p.rooms)}
-  ${a ? `<details><summary class="btn">Change my answer</summary>${yes}${price}${no}</details>` : `${yes}${price}${no}<p class="hint">This isn’t a PO yet. The office tells you if the job is yours.</p>`}
+  ${a ? `<details><summary class="btn">Change my answer</summary>${yes}${price}${no}</details>` : `${yes}${price}${no}<p class="hint">This isn’t a PO yet. We tell you if the job is yours.</p>`}
   <script>${SCRIPT}</script>`);
 }
