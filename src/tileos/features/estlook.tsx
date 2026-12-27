@@ -43,7 +43,7 @@ export function EstTop({ name, sub, sums, tag, back }: { name: string; sub: stri
       <div className="relative pr-12">
         {back}
         <div className="break-words font-display text-[1.5rem] font-bold leading-[1.15] tracking-[-0.02em]">{name}</div>
-        <div className="mt-1 text-[0.875rem] text-forest-200">{sub}</div>
+        <div className="mt-1 text-[0.875rem] text-forest-200" data-qb-est-facts>{sub}</div>
       </div>
       <div className="relative mt-5 flex items-end justify-between gap-4">
         <div className="flex gap-6">{sums.map((x) => <div key={x.label}><div className="text-[0.8125rem] text-forest-200">{x.label}</div><div className={cn('mt-1 font-display font-bold leading-none tracking-[-0.02em] tnum', sums.length > 1 ? 'text-[1.25rem]' : 'text-[1.875rem]')}>{x.text}</div></div>)}</div>
