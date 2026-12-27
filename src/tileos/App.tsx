@@ -106,6 +106,7 @@ import { LeadModal, LeadNewModal, LeadImportModal, LeadGoalModal, LeadPickModal 
 import { GlanceModal } from '@/tileos/features/projglance'
 import { WinRateModal } from '@/tileos/features/winrate'
 import { QbEstWindow } from '@/tileos/features/qbestlist'
+import { EstNoneModal } from '@/tileos/features/estreq'
 import { QbWonModal } from '@/tileos/features/qbwon'
 import { PoJobModal } from '@/tileos/features/pojob'
 import { CrewDayModal } from '@/tileos/features/crewday'
@@ -142,7 +143,8 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'install-surface': return <InstallSurfaceModal jobId={m.jobId} room={m.room} surface={m.surface} level={level} />
     case 'need': return <NeedModal jobId={m.jobId} level={level} />
     case 'sow': return <ScopeDocModal jobId={m.jobId} estId={m.estId} print={m.print} level={level} />
-    case 'estimate': return <EstimateModal id={m.id} level={level} />
+    case 'estimate': return <EstimateModal id={m.id} desk={m.desk} level={level} />
+    case 'qbnone': return <EstNoneModal id={m.id} name={m.name} of={m.of} level={level} />
     case 'aiplans': return <AiPlansModal estId={m.estId} level={level} />
     case 'task': {
       /* a task that is a getting-ready step opens the step's own window */

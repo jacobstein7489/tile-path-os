@@ -32,8 +32,9 @@
   --color-white: #f9f8f5;
   --color-surface: #f9f8f5;
   --color-pure: #fcfbf9;
-  /* the side menu: on the stone, no line of its own */
-  --color-side: #f2efea;
+  /* (Dec 26, 22:20, Jacob: "should we make the sidebar a little light green?") the side menu: a light sage, and its lines */
+  --color-side: #e2e9e0;
+  --color-side-line: #d0dacf;
   --color-ink: #23221e;
   --color-ink-2: #44413a;
   --color-muted: #6a665b;
