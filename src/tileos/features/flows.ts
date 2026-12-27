@@ -865,6 +865,8 @@ export interface DailyInput {
   change: boolean
   tomorrow: string[]
   note?: string
+  /** (Dec 27) who else it's going to (the contractor's people), for the words when it's sent */
+  also?: string
 }
 /* The daily update: what was tiled today, measured against the original plan, with photos and videos per room. */
 export function sendDailyUpdate(jobId: string, d: DailyInput): string {
@@ -983,7 +985,7 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
     if (d.shortage) newTask(s, { jobId, title: 'Material short. Reported in the daily update', type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: 'Today', tone: 'warn' })
     if (floorsDone.length && j) tellCover(s, jobId, floorsDone)
     s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent ${late ? `${md(late)}’s` : 'today’s'} update · ${j?.name}${moved ? ` · ${moved} surfaces moved` : ''}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' }, by: meOf(s.role), entry: entryId })
-  }, 'Update sent. The room diaries and the office have it')
+  }, d.also ? 'Update sent' : 'Update sent. The room diaries and the office have it', d.also ? { undo: false, sub: `The office has it. It’s on its way to ${d.also} too.` } : undefined)
   return made
 }
 

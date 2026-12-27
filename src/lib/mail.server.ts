@@ -71,7 +71,7 @@ export async function send(m: Mail): Promise<{ ok: true; id: string; from: strin
   if (bcc.length) body.bcc = bcc;
   if (replyTo.length) body.reply_to = replyTo;
   if (m.text) body.text = m.text;
-  if (m.attachments?.length) body.attachments = m.attachments.slice(0, 10);
+  if (m.attachments?.length) body.attachments = m.attachments.slice(0, 40);
   /* a reply: on the same thread as the emails before it — In-Reply-To the last one, References all of them */
   let threaded = false;
   if (m.thread?.length) {

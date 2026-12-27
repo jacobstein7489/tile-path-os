@@ -26,63 +26,19 @@ import { TODAY, addDays, dow, dayShort, md, isoFromLabel } from '@/tileos/lib/to
 import { TILED_PCT, PREP_PCT, prepFits, startOfDay, setWallProgress, setRoomProgress, setLater, isGrouted, stepOf, WALL_STEPS } from '../progress'
 import { sendDailyUpdate } from '../flows'
 import { letClipGo } from '../rounds'
+import { updatePeople, shareUpdate, shareWords, andList, type OnJob } from '../updateout'
+import { showPop } from '@/tileos/lib/pop'
 import { IN_FIELD_STAGES } from '../steps'
 import { MediaTile } from '../field'
+import { wordOf, areaName, inSentence, summaryOf, shortSummaryOf, movedOn, sameName as same } from '@/tileos/lib/updatewords'
+/* (the words live in lib/updatewords: the evening's email says them too) */
+export { wordOf, areaName, inSentence, summaryOf, shortSummaryOf, movedOn }
 
 /* ---------------- the colors: Cobblestone's green, and a fresh green for today ---------------- */
 const BASE = '#335a4a'
 const FRESH = '#4a9a6c'
 const FRESH_TEXT = '#2f7a52'
 const TRACK = '#e9e4db'
-
-/* ---------------- the words ---------------- */
-/** a wall or floor's word: where it's up to */
-export function wordOf(p: number, takes = true, prep = true): string {
-  if (!takes) return p >= 100 ? 'Done' : p > 0 ? 'Started' : ''
-  /* (Dec 24, Jacob: "grout, half tile, done… very complicated") the four words of its steps */
-  return p >= 100 ? 'Done' : p >= TILED_PCT ? 'Tiled' : p >= 50 ? 'Half' : p > 0 ? 'Started' : ''
-}
-/** "Kitchen" and "Floor": "Kitchen floor" ("Shower wall A" stays as it is; "TV wall" keeps its TV) */
-export function areaName(room: string, surface: string): string {
-  const r = room.trim()
-  const x = surface.trim()
-  if (!r || x.toLowerCase().startsWith(r.toLowerCase())) return x
-  return `${r} ${/^[A-Z][a-z]/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x}`
-}
-/* the everyday words in a room's name: small in a sentence. A name stays as it is ("the Pesach kitchen floor") */
-const COMMON = new Set('kitchen kitchens bath baths bathroom bathrooms master primary guest kids girls boys hall hallway powder room rooms foyer entry entrance side mud mudroom laundry pantry butler’s butler\'s butlers basement floor floors wall walls shower showers tub backsplash niche lobby unit stairs stair landing porch deck closet dining living family great bedroom bed main steam gym office den playroom garage utility half full upstairs downstairs first second third en suite ensuite vanity area corridor patio terrace bar wet sunroom front back rear lower upper level wing attic bonus study library nursery top bottom left right accent feature fireplace surround hearth step steps riser risers tread treads base board baseboard border tile tiles pan bench curb ceiling countertop counter island threshold saddle and of the at in'.split(' '))
-export const inSentence = (name: string) => name.split(/\s+/).map((w) => (COMMON.has(w.toLowerCase()) ? w.toLowerCase() : w)).join(' ')
-/** the day's update in a person's words: "Tiled the kitchen floor and the pantry floor. Half of the powder room floor." */
-export function summaryOf(items: { name: string; to: number; takes?: boolean; prep?: boolean }[]): string {
-  const G: [string, string[]][] = [['Grouted', []], ['Tiled', []], ['Most of', []], ['Half of', []], ['Started', []], ['Prep done on', []], ['Finished', []]]
-  items.forEach((it) => {
-    const k = it.takes === false ? (it.to >= 100 ? 6 : 4) : it.to >= 100 ? 0 : it.to >= TILED_PCT ? 1 : it.to >= 55 ? 2 : it.to >= 50 ? 3 : it.to === PREP_PCT && it.prep !== false ? 5 : 4
-    G[k][1].push('the ' + inSentence(it.name))
-  })
-  const join = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
-  return G.filter((g) => g[1].length).map((g) => `${g[0]} ${join(g[1])}.`).join(' ')
-}
-
-/** (Dec 22, Jacob: "It's like a whole long thing, daily updates… it's ridiculous") a day's update on its one line:
- *  short — three or more the same: how many ("Tiled 9 floors"). Every name is in the update when it's opened */
-export function shortSummaryOf(items: { name: string; to: number; takes?: boolean; prep?: boolean }[]): string {
-  const G: [string, string[]][] = [['Grouted', []], ['Tiled', []], ['Most of', []], ['Half of', []], ['Started', []], ['Prep done on', []], ['Finished', []]]
-  items.forEach((it) => {
-    const k = it.takes === false ? (it.to >= 100 ? 6 : 4) : it.to >= 100 ? 0 : it.to >= TILED_PCT ? 1 : it.to >= 55 ? 2 : it.to >= 50 ? 3 : it.to === PREP_PCT && it.prep !== false ? 5 : 4
-    G[k][1].push(it.name)
-  })
-  const kind = (names: string[]) => {
-    const floor = names.filter((n) => /\bfloors?$/i.test(n)).length
-    const wall = names.filter((n) => /\bwalls?\b|backsplash/i.test(n)).length
-    return floor === names.length ? 'floors' : wall === names.length ? 'walls' : floor + wall === names.length ? 'walls and floors' : 'areas'
-  }
-  const join = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
-  const said = G.filter((g) => g[1].length).map((g) => (g[1].length >= 3 ? `${g[0]} ${g[1].length} ${kind(g[1])}.` : `${g[0]} ${join(g[1].map((n) => 'the ' + inSentence(n)))}.`))
-  /* what fits one short line (about 90 letters), whole sentences; the rest: how many more */
-  const kept: string[] = []
-  for (const x of said) { if (kept.length && [...kept, x].join(' ').length > 90) break; kept.push(x) }
-  return kept.length < said.length ? `${kept.join(' ')} And ${said.length - kept.length} more.` : kept.join(' ')
-}
 
 /* ---------------- the walls and floors ---------------- */
 export type Area = { key: string; room: string; surface: string; name: string; base: number; takes: boolean; prep: boolean; stopped: boolean; later: boolean; why?: string; sf: Surface }
@@ -347,6 +303,10 @@ export function ReviewPanel({ job, day, onSent, dayPick, onMark, film }: { /** a
     if (read.short) setShortage(true)
     if (read.change) setChange(true)
   }, [read])
+  /* (Dec 27) on to the contractor too: as it was left on this job the last time, to the same people */
+  const [share, setShare] = React.useState(!!job.shareUpd?.on)
+  const [them, setThem] = React.useState<OnJob[]>(() => updatePeople(s, job.id))
+  const goes = share ? them.filter((p) => p.on) : []
   const cam = React.useRef<HTMLInputElement>(null)
   const lib = React.useRef<HTMLInputElement>(null)
   const camFor = React.useRef('*')
@@ -363,8 +323,10 @@ export function ReviewPanel({ job, day, onSent, dayPick, onMark, film }: { /** a
     if (loose.length) roomOf(home).media.push(...loose)
     if (noRooms && done.trim()) roomOf(home).note = done.trim()
     const ups = [...byRoom.values()].flatMap((r) => r.media.filter((m) => fileOf[m.id]).map((m) => ({ rn: r.room, id: m.id, f: fileOf[m.id] })))
-    const entryId = sendDailyUpdate(job.id, { who, workers: job.workers, blocked, shortage, change, tomorrow: [], note: note.trim() || undefined, day: past ? day : undefined, rooms: [...byRoom.values()] })
+    const entryId = sendDailyUpdate(job.id, { who, workers: job.workers, blocked, shortage, change, tomorrow: [], also: goes.length ? andList(goes.map((p) => p.name)) : undefined, note: note.trim() || undefined, day: past ? day : undefined, rooms: [...byRoom.values()] })
     if (entryId && ups.length) void keepDailyMedia(job.id, entryId, ups, noRooms)
+    if (them.length && (share || job.shareUpd)) s.commit((st) => { const j = st.jobs[job.id]; if (j) j.shareUpd = { on: share, to: them.filter((p) => p.on).map((p) => p.id) } }, undefined, { undo: false })
+    if (entryId && goes.length) void shareUpdate(job.id, entryId, goes, ups.map((u) => u.f).filter((f) => !isVideoFile(f))).then((r) => { const x = shareWords(r); if (x) showPop(x) })
     clearDraft(job.id)
     onSent()
     if (change) setTimeout(() => useStore.getState().open({ t: 'sitechange', jobId: job.id }), 80)
@@ -436,8 +398,41 @@ export function ReviewPanel({ job, day, onSent, dayPick, onMark, film }: { /** a
         {flag(shortage, setShortage, 'Short on material', 'data-flag-short')}
         {flag(change, setChange, 'Client asked for a change', 'data-flag-change')}
       </div>
+      {s.role !== 'crew' && <ShareRow job={job} on={share} setOn={setShare} them={them} setThem={setThem} />}
       <button type="button" onClick={send} className="inline-flex h-14 items-center justify-center gap-2 rounded-2xl bg-brand-600 text-[1.0625rem] font-semibold text-white transition hover:bg-brand-700" data-daily-send-update><Send className="h-[1.125rem] w-[1.125rem]" />Send update</button>
-      <p className="-mt-1 text-center text-[0.875rem] text-muted">The office gets it, and it’s kept in {job.name}’s updates.</p>
+      <p className="-mt-1 text-center text-[0.875rem] text-muted">{goes.length ? `The office and ${goes.length === 1 ? goes[0].name : `${goes.length} people at ${job.client}`} get it.` : 'The office gets it'}{goes.length ? '' : `, and it’s kept in ${job.name}’s updates.`}</p>
+    </div>
+  )
+}
+
+/** (Dec 27) on to the contractor too: the switch, and who (each the way he can be reached) */
+function ShareRow({ job, on, setOn, them, setThem }: { job: Job; on: boolean; setOn: (v: boolean) => void; them: OnJob[]; setThem: (l: OnJob[]) => void }) {
+  /* who: said in a line; changed only when it's asked for */
+  const [pick, setPick] = React.useState(false)
+  const to = them.filter((p) => p.on).map((p) => p.name)
+  if (!them.length) return (
+    <p className="text-[0.9375rem] text-muted" data-share-none>No phone or email for {job.client} yet. <button type="button" onClick={() => useStore.getState().open({ t: 'job', id: job.id, tab: 'people' })} className="font-semibold text-brand-700">Add one</button></p>
+  )
+  return (
+    <div className="flex flex-col gap-2.5" data-share={on ? 'on' : 'off'}>
+      <button type="button" role="switch" aria-checked={on} onClick={() => setOn(!on)} className="flex items-center gap-3 text-left" data-share-switch>
+        <span className={cn('inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition', on ? 'bg-forest-700' : 'bg-[#d5d0c7]')}><span className={cn('h-5 w-5 rounded-full bg-white shadow transition', on && 'translate-x-5')} /></span>
+        <span className="min-w-0 text-[0.9375rem] text-ink-2">Send it to {job.client} too</span>
+      </button>
+      {on && (
+        <>
+          {!pick && to.length > 0 && <p className="text-[0.9375rem] leading-snug text-ink" data-share-to>To {andList(to)}. <button type="button" onClick={() => setPick(true)} className="font-semibold text-brand-700" data-share-change>Change</button></p>}
+          {(pick || !to.length) && <div className="flex flex-wrap gap-1.5" data-share-people>
+            {them.map((p) => (
+              <button key={p.id} type="button" aria-pressed={p.on} onClick={() => setThem(them.map((x) => (x.id === p.id ? { ...x, on: !x.on } : x)))} title={p.way === 'WhatsApp' ? p.phone : p.email}
+                className={cn('inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[0.84375rem] font-semibold transition', p.on ? 'bg-forest-50 text-forest-800 ring-1 ring-forest-200' : 'bg-pure text-ink-2 shadow-[0_1px_2px_rgba(31,30,27,.06)] hover:bg-wash')} data-share-person={p.id} data-share-way={p.way}>
+                {p.on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}{p.name}<span className="font-normal text-muted">{p.way}</span>
+              </button>
+            ))}
+          </div>}
+          <p className="text-[0.875rem] leading-snug text-muted">They get what got done, the photos and the video. Not your note.</p>
+        </>
+      )}
     </div>
   )
 }
@@ -513,28 +508,6 @@ export function DailyModal({ jobId, level, day: askedDay, review, film }: { /** 
 }
 
 /* ---------------- the updates: each one the card the office got ---------------- */
-type Moved = { items: DiaryItem[]; notes: string[] }
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
-/** what moved on one day, room by room — the update's rooms matched to the scope's (any case); two updates the same day:
- *  each wall or floor once, from the lowest it was to the highest it got */
-export function movedOn(entries: DiaryEntry[], rooms: Room[]): Map<string, Moved> {
-  const moved = new Map<string, Moved>()
-  entries.forEach((e) => e.rooms.forEach((r) => {
-    const rm = rooms.find((x) => same(x.name, r.room))
-    const key = rm?.name || r.room
-    const m = moved.get(key) || { items: [], notes: [] }
-    /* (Dec 21) a prep line its floor's Prep finished isn't a line of its own: the floor says Prep */
-    r.items.forEach((it) => {
-      if (rm && isPrepLine(it.surface) && rm.surfaces.some((x) => !isPrepLine(x.name))) return
-      const k = m.items.findIndex((x) => same(x.surface, it.surface))
-      if (k >= 0) m.items[k] = { surface: it.surface, from: Math.min(m.items[k].from, it.from), to: Math.max(m.items[k].to, it.to) }
-      else m.items.push({ ...it })
-    })
-    if (r.note) m.notes.push(r.note)
-    if (m.items.length || m.notes.length) moved.set(key, m)
-  }))
-  return moved
-}
 /** one day's update, as the office got it: who, the words, each area's photo, word and bar; the day's note and flags */
 export function UpdateCard({ job, label, entries, flat, bare }: { job: Job; label: string; entries: DiaryEntry[]; /** inside another window (the Inbox): no card of its own, no day on top (the window says it) */ flat?: boolean; /** opened under its day's line: the words are on the line already */ bare?: boolean }) {
   const s = useStore()
@@ -560,6 +533,7 @@ export function UpdateCard({ job, label, entries, flat, bare }: { job: Job; labe
               <span>{PEOPLE[e.who]?.short || 'The crew'}{e.workers && e.workers > 1 ? ` · ${e.workers} people` : ''}</span>
             </span>
           ))}
+          {entries.some((e) => e.shared?.to.length) && <span data-update-shared>· sent to {Array.from(new Set(entries.flatMap((e) => e.shared?.to || []))).join(', ')}</span>}
         </span>
       </div>
       {summary && !bare && <p className="mt-2 text-[1rem] leading-relaxed text-ink" data-update-summary>{summary}</p>}

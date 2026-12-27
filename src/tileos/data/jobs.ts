@@ -1,6 +1,7 @@
 import type { Job, Customer, PersonKey, SwatchKey, Tone } from './model'
 import { TODAY, dayLongFull } from '@/tileos/lib/today'
 import { floorRank, floorName, isOutside } from './areas'
+import { takesTile, isPrepLine } from '@/tileos/lib/updatewords'
 
 /* Demo "today" is Monday, September 28 (2026). */
 export const TODAY_LABEL = dayLongFull(TODAY)
@@ -554,13 +555,8 @@ export function floorsOf(rooms: Room[]) {
 
 /* ---------- progress, always computed from the surfaces ---------- */
 export const surfacePct = (x: Surface) => (x.state === 'done' ? 100 : Math.max(0, Math.min(100, x.pct || 0)))
-/** a wall or floor that gets tile — not the underlayment, waterproofing, metals or drains under and around it */
-export const takesTile = (name: string) => !/underlay|waterproof|membrane|metal|schluter|trim|drain|skim|mud bed|self.?level|prep|saddle|threshold/i.test(name)
-/** (Dec 21, Jacob: "We don't need a million options for prep. It's prep") the prep on the scope as its own line (the
- *  waterproofing, a skim coat, the leveling) — not a wall or floor of its own: it's the Prep on its floor or wall. A tile
- *  line that says waterproof ("Tile niche. Frame, waterproof and tile") is still tile */
-export const isPrepLine = (name: string) =>
-  /underlay|waterproof|membrane|skim|mud ?bed|self.?level|levell?ing|\bprep\b|backer|cement ?board|wire ?lath|\blath\b|primer|ditra|kerdi|red ?guard|hydro ?ban/i.test(name) && !/\btiles?\b|niche/i.test(name)
+/* (a wall or floor that gets tile, and the prep lines: lib/updatewords, the server says them too) */
+export { takesTile, isPrepLine }
 /** what a room's % counts and Progress shows: its walls and floors, not the prep lines under them (the same area — it
  *  doesn't count twice). A room of prep alone: those */
 export const countedOf = <T extends { name: string }>(xs: T[]): T[] => { const t = xs.filter((x) => !isPrepLine(x.name)); return t.length ? t : xs }

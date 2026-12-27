@@ -11,11 +11,15 @@ export function renderVisit(v: VisitSnap, media: { kind: "video" | "photo"; url:
   const photos = media.filter((m) => m.kind === "photo");
   const sub = [v.dayWords, v.address ? `<a class="addr" href="${esc(mapsTo(v.address))}">${esc(v.address)}</a>` : ""].filter(Boolean).join(" · ");
   const firstPhoto = photos[0]?.url;
+  /* (Dec 27) a day's update: what got done, in words */
+  const u = v.update;
+  const kind = u && !(v.sent || []).includes("visit") ? "Update" : "Site visit";
+  const coming = u ? !!u.video && !videos.length : !videos.length;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Site visit · ${esc(v.job)} · Cobblestone</title>
-<meta property="og:title" content="Site visit · ${esc(v.job)}">
+<title>${kind} · ${esc(v.job)} · Cobblestone</title>
+<meta property="og:title" content="${kind} · ${esc(v.job)}">
 <meta property="og:description" content="${esc(v.dayWords)}${videos.length ? ` · ${videos.length} ${videos.length === 1 ? "video" : "videos"}` : ""}">
 ${firstPhoto ? `<meta property="og:image" content="${esc(firstPhoto)}">` : ""}
 <style>
@@ -40,12 +44,15 @@ ${firstPhoto ? `<meta property="og:image" content="${esc(firstPhoto)}">` : ""}
   .done { color: #1f6b45; font-weight: 600; }
   .wait li { display: block; }
   .none { color: #8b867c; }
+  .say { margin: 0; font-size: 18px; line-height: 1.5; }
+  .say + .say { margin-top: 8px; font-size: 16px; color: #44413a; }
 </style></head>
 <body><main>
   <div class="brand">Cobblestone</div>
   <h1>${esc(v.job)}</h1>
-  <p class="sub">Site visit · ${sub}</p>
-  ${videos.length ? `<section class="card"><h2>${videos.length === 1 ? "Video" : "Videos"}</h2>${videos.map((m) => `<video controls playsinline preload="metadata" src="${esc(m.url)}"></video>`).join("")}</section>` : `<section class="card"><p class="none">The video is still on its way up. Open this again in a little while.</p></section>`}
+  <p class="sub">${kind} · ${sub}${u?.pct === undefined ? "" : ` · ${u.pct}% installed`}</p>
+  ${u && (u.words || u.notes?.length) ? `<section class="card">${u.words ? `<p class="say">${esc(u.words)}</p>` : ""}${(u.notes || []).map((n) => `<p class="say">${esc(n)}</p>`).join("")}</section>` : ""}
+  ${videos.length ? `<section class="card"><h2>${videos.length === 1 ? "Video" : "Videos"}</h2>${videos.map((m) => `<video controls playsinline preload="metadata" src="${esc(m.url)}"></video>`).join("")}</section>` : coming ? `<section class="card"><p class="none">The video is still on its way up. Open this again in a little while.</p></section>` : ""}
   ${v.rooms.length ? `<section class="card"><h2>Where every room is</h2><ul>${v.rooms.map((r) => `<li><span>${esc(r.name)}</span><span class="st${r.stage === "Done" ? " done" : ""}">${esc(r.stage)}</span></li>`).join("")}</ul></section>` : ""}
   ${v.waiting.length ? `<section class="card wait"><h2>Waiting for</h2><ul>${v.waiting.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></section>` : ""}
   ${photos.length ? `<section class="card"><h2>Photos</h2><div class="pics">${photos.map((m) => `<a href="${esc(m.url)}"><img src="${esc(m.url)}" alt="${esc(m.room || "")}" loading="lazy"></a>`).join("")}</div></section>` : ""}

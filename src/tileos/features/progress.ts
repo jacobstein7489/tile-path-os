@@ -4,13 +4,11 @@
  * follow. */
 import { useStore, addHist, meOf, recalc, NOW, type Store } from '@/tileos/store'
 import { surfacePct, takesTile, isPrepLine, type Surface } from '@/tileos/data/jobs'
+import { TILED_PCT, PREP_PCT, prepFits } from '@/tileos/lib/updatewords'
 import type { DiaryEntry } from '@/tileos/data/field'
 import { TODAY, isoFromLabel } from '@/tileos/lib/today'
 
-/** the share of a wall or floor once its tile is in — the grout is the rest */
-export const TILED_PCT = 85
-/** (Dec 9) getting it ready for the tile (the floor, the walls, the waterproofing): a little of the way, no tile in yet */
-export const PREP_PCT = 10
+export { TILED_PCT, PREP_PCT, prepFits }
 /** under a quarter: still the prep */
 const isPrepPct = (p: number) => p > 0 && p < 25
 export const isTiled = (x: Surface) => x.state === 'done' || !!x.tiledOn || (x.pct || 0) >= TILED_PCT
@@ -19,9 +17,6 @@ export const isTiled = (x: Surface) => x.state === 'done' || !!x.tiledOn || (x.p
  *  waterproofing, a skim coat, the leveling) isn't a line in the daily update or on Progress: it's the Prep on its floor
  *  or shower wall */
 export { isPrepLine }
-/** where Prep comes before the tile: a floor, and a bathroom's or a shower's walls (the waterproofing). Other walls get
- *  the tile right away */
-export const prepFits = (room: string, surface: string) => /floor/i.test(surface) || /bath|shower|tub|steam/i.test(`${room} ${surface}`)
 /** the prep lines a wall or floor's Prep (or its tile) finishes: a floor's skim coat, leveling, mud bed, underlayment; a
  *  wet wall's waterproofing, membrane, board */
 const FLOOR_PREP = /underlay|skim|mud ?bed|self.?level|levell?ing|ditra/i

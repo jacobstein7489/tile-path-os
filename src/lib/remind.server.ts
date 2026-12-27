@@ -14,7 +14,8 @@
  *   - right away: someone reminded you
  *   - the crew list at its time (6 PM unless it was changed), to whoever sends it, until it's sent
  *   - at 5 PM, the daily updates still not sent for the jobs being worked that day
- * And one email, by itself: last night's crew list again at 7 AM on the day it's for (crewMorningMail).
+ * And one email, by itself: last night's crew list again at 7 AM on the day it's for (crewMorningMail). (The day's
+ * updates, in the evening: lib/daymail.server.)
  * A to-do's own reminders go to the person it's for (and anyone it's shared with); whoever watches it hears in the
  * morning once it's not being handled. What was sent is kept, so a thing is never sent twice. Everything about the person's day is in their own time zone (the phone says which). */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";

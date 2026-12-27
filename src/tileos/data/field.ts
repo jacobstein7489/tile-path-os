@@ -26,7 +26,8 @@ export interface DiaryEntry {
   rooms: DiaryRoom[]
   issues?: string[]
   tomorrow?: string[]
-  gc?: boolean
+  /** (Dec 27) sent on to the contractor's people: who got it, and when */
+  shared?: { to: string[]; day: string; time: string }
   note?: string
   /** (Dec 4) the time it was sent ("5:12 PM") and who sent it (who is the crew it's about) */
   time?: string
@@ -42,7 +43,7 @@ const I = (surface: string, from: number, to: number): DiaryItem => ({ surface, 
 export const DIARY0: Record<string, DiaryEntry[]> = {
   '119': [
     {
-      id: 'd119-0926', date: 'Sep 26', day: 'Sat, Sep 26', who: 'philip', workers: 4, gc: true,
+      id: 'd119-0926', date: 'Sep 26', day: 'Sat, Sep 26', who: 'philip', workers: 4,
       rooms: [
         { room: 'Guest Bath', items: [I('Shower walls', 40, 55), I('Niche', 0, 50)], media: [P('subway', 'Shower walls at 55%', 'Shower walls'), P('subway', 'Niche. Mitered edges started', 'Niche')] },
         { room: 'Master Bath', items: [I('Shower wall A', 70, 80), I('Shower wall B', 20, 40)], media: [V('toscana', 'Master shower · walk-around', '0:42', 'Shower wall A')] },

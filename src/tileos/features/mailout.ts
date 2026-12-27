@@ -75,6 +75,9 @@ async function go(m: { to: string[]; subject: string; html: string; text?: strin
   return { ok: true, from: r.from, id: r.id, threaded: r.threaded }
 }
 
+/** an email written elsewhere (the day's updates): the same way out */
+export const mailOut = go
+
 /* ---------------- a purchase order to the supplier ---------------- */
 /** the day it's needed on site, as a date (an email is read later — never “Today” or “Thu”) */
 function neededOn(p: PO) {
@@ -461,6 +464,26 @@ export function visitSnap(s: Store, jobId: string): VisitSnap | null {
   /* (Dec 25, Jacob: "it shows the name and the actual address… which makes it look horrible") the job site once: its
      address (no address: its name) — never the name with the address again under it */
   return { job: siteOf(job), dayLabel: md(TODAY), dayWords: dayLongFull(TODAY), rooms, waiting, by: PEOPLE[meOf(s.role)]?.name }
+}
+/** (Dec 27) a day's update to the contractor's people: what got done, its photos in the email, the rest a tap away */
+export async function mailUpdate(u: { to: string[]; site: string; /** "Mon, Dec 28" */ day: string; today: boolean; words: string; /** small pictures, as data */ pics: string[]; link: string; button: string }): Promise<{ ok: true } | { ok: false; why: string }> {
+  const s = useStore.getState()
+  const to = clean(u.to)
+  if (!to.length) return { ok: false, why: 'No email address' }
+  if (!REAL.mail) return { ok: false, why: 'Email isn’t set up in the app yet' }
+  const who = sender(s)
+  const attachments: Pic[] = u.pics.flatMap((d, i) => { const m = /^data:(image\/[a-z+]+);base64,(.+)$/i.exec(d); return m ? [{ filename: `photo-${i + 1}.jpg`, content: m[2], content_id: `p${i}`, content_type: m[1] }] : [] })
+  const cell = (a: Pic) => `<td style="padding:0 8px 8px 0" valign="top"><a href="${esc(u.link)}"><img src="cid:${a.content_id}" width="180" alt="" style="display:block;width:100%;max-width:180px;height:auto;border:0;border-radius:10px"></a></td>`
+  const rows = [attachments.slice(0, 3), attachments.slice(3, 6)].filter((r) => r.length)
+  const html = frame(`<p style="margin:0 0 2px;font-size:20px;font-weight:700;letter-spacing:-.01em">${esc(u.site)}</p>
+<p style="margin:0 0 16px;color:#6f6a60">${u.today ? 'Today’s update' : 'Update'} · ${esc(u.day)}</p>
+${u.words ? `<p style="margin:0 0 16px;font-size:17px;line-height:1.5">${esc(u.words)}</p>` : ''}
+${rows.length ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px">${rows.map((r) => `<tr>${r.map(cell).join('')}</tr>`).join('')}</table>` : ''}
+<p style="margin:0 0 20px"><a href="${esc(u.link)}" style="display:inline-block;background:#2650cf;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">${esc(u.button)}</a></p>
+<p style="margin:18px 0 0">${esc(who.name)}${who.phone ? `<br><span style="color:#6f6a60">${esc(who.phone)}</span>` : ''}</p>`)
+  const text = [u.site, `${u.today ? 'Today’s update' : 'Update'} · ${u.day}`, '', ...(u.words ? [u.words, ''] : []), `${u.button}: ${u.link}`, '', who.name].join('\n')
+  const r = await go({ to, subject: `${u.site} · ${u.today ? 'today’s update' : `update for ${u.day}`}`, html, text, attachments }, s)
+  return r.ok ? { ok: true } : r
 }
 /** send it: the link to the visit's page (its videos, where every room is), and the same in the email itself */
 export async function mailVisit(jobId: string, to: string[], o: { /** no pop-up: a few sent together say it once */ quiet?: boolean } = {}): Promise<{ ok: true; n: number } | { ok: false; why: string }> {

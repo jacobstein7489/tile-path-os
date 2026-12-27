@@ -14,7 +14,7 @@ const LOCAL = new Map<string, string>()
 const LINKS = new Map<string, { url: string; at: number }>()
 
 const isPhoto = (f: File) => /^image\/(jpeg|png|webp|heic|heif|gif)$/i.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name)
-function shrink(f: File, max: number, q = 0.85): Promise<Blob | null> {
+export function shrink(f: Blob, max: number, q = 0.85): Promise<Blob | null> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(f)
     const img = new Image()
@@ -31,7 +31,7 @@ function shrink(f: File, max: number, q = 0.85): Promise<Blob | null> {
     img.src = url
   })
 }
-const asDataUrl = (b: Blob) => new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => res(''); r.readAsDataURL(b) })
+export const asDataUrl = (b: Blob) => new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => res(''); r.readAsDataURL(b) })
 /** (Dec 13) a video's first moment, as a small picture — so a video shows what it's of, like a photo does (nothing, if
  *  this browser can't play it) */
 export function videoFrame(f: Blob, max = 360): Promise<Blob | null> {

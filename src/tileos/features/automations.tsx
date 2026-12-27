@@ -18,6 +18,7 @@ import { setCompanyPeople } from './estpeople'
 import { insidePeople } from './steps-ui'
 import { matBy } from './flows'
 import { crewMailPeople, crewMailWords, emailCrewList, mailLive, type CrewLine } from './mailout'
+import { dayMailPeople, dayMailWords, dayMailTest, DAY_MAIL_AT } from './daymailout'
 import { crewLines, nextWorkDay } from './mytasks'
 import { showPop } from '@/tileos/lib/pop'
 import { PUBLISHED } from '@/tileos/lib/save'
@@ -37,6 +38,8 @@ export const AUTOS: AutoDef[] = [
   { key: 'crew-morning', short: 'Tomorrow’s crews on his Today. Send emails it to the team.', who: (s) => autoWho(s, 'crew-morning') || siteMgr(s), what: 'Crew list: where the crews are tomorrow', sub: 'On his Today every work day: each job in progress with a crew the next day, how many people already filled in. He fixes what’s different and taps Send: it’s emailed right away to the people you pick, and again at 7 AM that morning, by itself. Nothing comes up for anyone in the morning.', when: (s) => `Every work day at ${hourWords(s.rules.crewAt ?? 18)}`, icon: HardHat, toggle: true, words: /crew|people|where.*work|head ?count|tomorrow/i },
   { key: 'rounds', short: 'Each job site with work going on, in driving order, a video from each.', who: (s) => autoWho(s, 'rounds') || boss(s), what: 'Visit the jobs', sub: 'Every work day on your Today: each job site with work going on, in driving order from where you are · Google Maps through all of them, and a video from each one (it goes out on WhatsApp and stays with the project)', when: () => 'Every work day', icon: MapPinned, toggle: true, words: /visit|rounds|route|google maps|video/i },
   { key: 'daily-update', short: 'One per job with a crew working: how far each wall and floor moved.', who: (s) => autoWho(s, 'daily-update') || siteMgr(s), what: 'Daily update for each crew on site', sub: 'One per project with a crew working. How far each wall and floor moved, with photos. It’s what installer pay is figured from.', when: () => 'Every work day', icon: ClipboardList, toggle: true, words: /daily|update|progress|how far/i },
+  /* (Dec 27) David asked for every job's update every day: one email with all of them, by itself */
+  { key: 'day-mail', short: 'Every job’s update of the day, in one email. It goes by itself.', who: boss, what: 'The day’s updates, by email', sub: 'One email with every job that was updated today: what got done, its photos, and its video one tap away. It goes as soon as every job with a crew has its update, and at this hour at the latest. An update sent after that is in the next one.', when: (s) => `Every evening, by ${hourWords(s.rules.dayMail?.at ?? DAY_MAIL_AT)}`, icon: Mail, toggle: true, words: /updates?.*email|email.*updates?|evening/i },
   { key: 'delivery', short: 'On the day it’s due: all here, or short, wrong or broken.', who: (s) => matBy(s), what: 'Check in each delivery', sub: 'On the day it’s due, all here, or short, wrong or broken', when: () => 'On the delivery day', icon: Truck, toggle: false, words: /deliver|check in|arriv/i },
   { key: 'pay-review', who: (s) => autoWho(s, 'pay-review') || boss(s), what: 'Approve installer pay for the week', sub: 'Every installer’s week from the daily updates, next to his bill', when: () => 'Every Monday', icon: HandCoins, toggle: true, words: /\bpay\b|payroll|approve/i },
   { key: 'est-final', who: (s) => companyTeam(s).final, what: 'Final review of every estimate', sub: 'When the office review is done. Approve it and it goes to the client', when: () => 'When it’s their turn', icon: BadgeCheck, toggle: false, words: /final review|review.*estimate/i },
@@ -238,6 +241,8 @@ const WHEN_PICK: Record<string, WhenPick> = {
     set: (h) => S().commit((st) => { st.rules.crewAt = h }, `Crew list at ${hourWords(h)}`, { sub: 'On the site manager’s Today from then, every work day.' }) },
   'inv-remind': { label: 'A reminder every', options: [3, 5, 7, 10, 14], value: (s) => s.rules.reminderDays || 3, words: (n) => `${n} days`,
     set: (n) => S().commit((st) => { st.rules.reminderDays = n }, `Invoice reminders every ${n} days`) },
+  'day-mail': { label: 'At the latest', options: [17, 18, 19, 20, 21], value: (s) => s.rules.dayMail?.at ?? DAY_MAIL_AT, words: (n) => hourWords(n),
+    set: (n) => S().commit((st) => { st.rules.dayMail = { ...(st.rules.dayMail || {}), at: n } }, `The day’s updates go by ${hourWords(n)}`) },
   'est-followup': { label: 'The follow-up comes', options: [2, 3, 5, 7], value: (s) => s.rules.followDays ?? 3, words: (n) => `${n} days after`,
     set: (n) => S().commit((st) => { st.rules.followDays = n }, `Follow-ups ${n} days after an estimate goes out`) },
 }
@@ -290,8 +295,9 @@ export function AutomationModal({ level, k }: { level: number; k: string }) {
             <div className="flex min-h-9 items-center text-[0.875rem] text-ink" data-auto-when-text><span>{a.when(s)}{WHEN_WHY[a.key] && <span className="text-muted"> · {WHEN_WHY[a.key]}</span>}</span></div>
           )}
         </div>
-        <AutoLabel>Who gets it</AutoLabel>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-auto-who={who}>
+        {/* (the day's updates: whoever is picked under Email it to) */}
+        {a.key !== 'day-mail' && <AutoLabel>Who gets it</AutoLabel>}
+        {a.key !== 'day-mail' && <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-auto-who={who}>
           {e.set ? (
             <Menu align="start" width={280} trigger={<button type="button" aria-label="Who gets it" className="min-w-0 hover:opacity-90" data-auto-who-pick>{pill}</button>}>
               <MenuLabel>Who gets it</MenuLabel>
@@ -302,8 +308,9 @@ export function AutomationModal({ level, k }: { level: number; k: string }) {
           {e.note && <span className="text-[0.8125rem] text-muted">{e.note}</span>}
           {e.usual && !picked && <span className="text-[0.8125rem] text-muted">{e.usual}</span>}
           {e.go === 'checklist' && <Button size="sm" variant="ghost" onClick={() => go('checklist')}>Who does what</Button>}
-        </div>
+        </div>}
         {a.key === 'crew-morning' && <CrewMailSettings />}
+        {a.key === 'day-mail' && <DayMailSettings />}
       </div>
       {/* what it does, in full — under the settings, quiet */}
       <p className="mt-5 border-t border-line-2 pt-4 text-[0.8125rem] leading-relaxed text-muted" data-auto-what>{a.sub}</p>
@@ -313,83 +320,108 @@ export function AutomationModal({ level, k }: { level: number; k: string }) {
 /** a setting's name, on the left of its line */
 const AutoLabel = ({ children }: { children: React.ReactNode }) => <div className="flex min-h-9 items-center text-[0.84375rem] font-semibold text-ink-2">{children}</div>
 
-/* ================= the crew list: what time, who it's emailed to, what the email looks like, a test ================= */
-function CrewMailSettings() {
+/* ================= an email that goes by itself: who it's sent to, what it looks like, a test ================= */
+function MailPeople({ picked, extra, off, onToggle, onExtra, attr, children }: { picked: PersonKey[]; extra: string[]; off?: boolean; onToggle: (p: PersonKey) => void; onExtra: (list: string[]) => void; /** crew-mail, day-mail: the marks the checks look for */ attr: string; /** over the people (its switch) */ children?: React.ReactNode }) {
   const s = useStore()
-  const off = !!s.rules.crewMail?.off
-  const picked = crewMailPeople(s)
   const team = s.team.filter((m) => m.status !== 'off' && m.role !== 'crew' && m.role !== 'client' && PEOPLE[m.key as PersonKey]).map((m) => ({ key: m.key as PersonKey, email: m.email || '' }))
-  const [busy, setBusy] = React.useState(false)
-  const toggle = (p: PersonKey) => s.commit((st) => { const cur = crewMailPeople(st); st.rules.crewMail = { ...(st.rules.crewMail || {}), to: cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p] } }, undefined, { undo: false })
-  /* (Dec 8) any other address — someone who isn't on the team (the owner's other email, a partner) */
-  const extra = s.rules.crewMail?.extra || []
   const [more, setMore] = React.useState('')
   const okMail = (x: string) => /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(x.trim())
   const addMore = () => {
     const v = more.trim().toLowerCase()
     if (!okMail(v)) { showPop({ title: 'That isn’t an email address', tone: 'warn' }); return }
-    if (!extra.includes(v)) s.commit((st) => { st.rules.crewMail = { ...(st.rules.crewMail || {}), extra: [...(st.rules.crewMail?.extra || []), v] } }, `Added ${v}`, { undo: false })
+    if (!extra.includes(v)) onExtra([...extra, v])
     setMore('')
   }
-  const dropMore = (v: string) => s.commit((st) => { st.rules.crewMail = { ...(st.rules.crewMail || {}), extra: (st.rules.crewMail?.extra || []).filter((x) => x !== v) } }, undefined, { undo: false })
   /* where it goes, in addresses: every one, said plainly */
   const goes = Array.from(new Set([...picked.map((p) => team.find((m) => m.key === p)?.email || '').filter(Boolean), ...extra]))
-  const setOff = (v: boolean) => s.commit((st) => { st.rules.crewMail = { ...(st.rules.crewMail || {}), off: v } }, v ? 'Not emailed' : 'Emailed when it’s sent')
-  /* what it looks like: tomorrow's list as it stands now */
-  const day = nextWorkDay(TODAY)
-  const rows: CrewLine[] = crewLines(s, day)
-  const preview = crewMailWords(s, rows, day)
-  const test = async () => {
-    if (!mailLive()) { showPop({ title: 'Email isn’t on in this copy', sub: 'In your real app, “Send me a test” emails it to you.', tone: 'warn' }); return }
-    setBusy(true)
-    const r = await emailCrewList(rows, day, { test: true })
-    setBusy(false)
-    showPop(r.ok ? { title: 'Test sent', sub: `To ${r.to.join(', ')}. Check your inbox.` } : { title: 'The test didn’t go out', sub: `${r.why}.`, tone: 'warn' })
-  }
-  const [see, setSee] = React.useState(false)
+  const mark = (k: string, v: string | number | boolean = '') => ({ [`data-${attr}${k ? `-${k}` : ''}`]: v })
   return (
     <>
       <AutoLabel>Email it to</AutoLabel>
-      <div data-crew-mail>
-        <div className="mb-2 flex min-h-9 items-center gap-2 text-[0.8125rem] text-muted"><Switch on={!off} onClick={() => setOff(!off)} label="Email the crew list" />{off ? 'Not emailed' : 'Emailed the moment he sends it'}</div>
-        <div className={cn('flex flex-wrap gap-1.5', off && 'opacity-50')} data-crew-mail-to={picked.join(',')}>
+      <div {...mark('')}>
+        {children}
+        <div className={cn('flex flex-wrap gap-1.5', off && 'opacity-50')} {...mark('to', picked.join(','))}>
           {team.map((m) => {
             const sel = picked.includes(m.key)
             return (
-              <button key={m.key} type="button" disabled={off} onClick={() => toggle(m.key)} aria-pressed={sel} title={m.email || 'No email on the team yet'} className={cn('inline-flex h-9 items-center gap-2 rounded-full border pl-1 pr-3 text-[0.875rem] font-medium transition', sel ? 'border-brand-300 bg-brand-50 text-ink' : 'border-line bg-white text-muted hover:bg-wash')} data-crew-mail-person={m.key}>
+              <button key={m.key} type="button" disabled={off} onClick={() => onToggle(m.key)} aria-pressed={sel} title={m.email || 'No email on the team yet'} className={cn('inline-flex h-9 items-center gap-2 rounded-full border pl-1 pr-3 text-[0.875rem] font-medium transition', sel ? 'border-brand-300 bg-brand-50 text-ink' : 'border-line bg-white text-muted hover:bg-wash')} {...mark('person', m.key)}>
                 <Avatar who={m.key} size={26} />{PEOPLE[m.key]?.short}{sel && !m.email && <span className="text-[0.75rem] font-semibold text-warn-700">no email</span>}
               </button>
             )
           })}
-          {/* (Dec 8) the other addresses: one tap takes it off */}
+          {/* (Dec 8) any other address — someone who isn't on the team (the owner's other email, a partner): one tap takes it off */}
           {extra.map((v) => (
-            <span key={v} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-brand-300 bg-brand-50 pl-3 pr-1 text-[0.875rem] font-medium text-ink" data-crew-mail-extra={v}>
+            <span key={v} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-brand-300 bg-brand-50 pl-3 pr-1 text-[0.875rem] font-medium text-ink" {...mark('extra', v)}>
               {v}
-              <button type="button" disabled={off} onClick={() => dropMore(v)} aria-label={`Take ${v} off`} className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted transition hover:bg-white hover:text-ink">×</button>
+              <button type="button" disabled={off} onClick={() => onExtra(extra.filter((x) => x !== v))} aria-label={`Take ${v} off`} className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted transition hover:bg-white hover:text-ink">×</button>
             </span>
           ))}
         </div>
-        {/* (Dec 8) another address, anyone's */}
         <form className={cn('mt-2 flex max-w-[26rem] gap-2', off && 'opacity-50')} onSubmit={(e) => { e.preventDefault(); addMore() }}>
-          <TextInput type="email" disabled={off} value={more} onChange={(e) => setMore(e.target.value)} placeholder="Add another email address" aria-label="Add another email address" className="h-9" data-crew-mail-add />
+          <TextInput type="email" disabled={off} value={more} onChange={(e) => setMore(e.target.value)} placeholder="Add another email address" aria-label="Add another email address" className="h-9" {...mark('add')} />
           <Button size="sm" type="submit" disabled={off || !more.trim()}>Add</Button>
         </form>
-        {/* who it goes to, in addresses */}
-        {!off && <div className="mt-2 text-[0.8125rem] leading-snug text-muted" data-crew-mail-goes>{goes.length ? <>Goes to: <span className="text-ink-2">{goes.join(', ')}</span></> : 'Nobody with an email picked yet.'}</div>}
+        {!off && <div className="mt-2 text-[0.8125rem] leading-snug text-muted" {...mark('goes')}>{goes.length ? <>Goes to: <span className="text-ink-2">{goes.join(', ')}</span></> : 'Nobody with an email picked yet.'}</div>}
       </div>
+    </>
+  )
+}
+function MailLook({ preview, test, attr }: { preview: { subject: string; html: string }; test: () => Promise<{ ok: true; to: string[] } | { ok: false; why: string }>; attr: string }) {
+  const [busy, setBusy] = React.useState(false)
+  const [see, setSee] = React.useState(false)
+  const mark = (k: string) => ({ [`data-${attr}-${k}`]: '' })
+  const go = async () => {
+    if (!mailLive()) { showPop({ title: 'Email isn’t on in this copy', sub: 'In your real app, “Send me a test” emails it to you.', tone: 'warn' }); return }
+    setBusy(true)
+    const r = await test()
+    setBusy(false)
+    showPop(r.ok ? { title: 'Test sent', sub: `To ${r.to.join(', ')}. Check your inbox.` } : { title: 'The test didn’t go out', sub: `${r.why}.`, tone: 'warn' })
+  }
+  return (
+    <>
       <AutoLabel>The email</AutoLabel>
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={() => setSee(!see)} aria-expanded={see} data-crew-mail-see>{see ? 'Hide it' : 'See what it looks like'}</Button>
-          <Button size="sm" disabled={busy} onClick={() => void test()} data-crew-mail-test>{busy ? 'Sending…' : 'Send me a test'}</Button>
+          <Button size="sm" onClick={() => setSee(!see)} aria-expanded={see} {...mark('see')}>{see ? 'Hide it' : 'See what it looks like'}</Button>
+          <Button size="sm" disabled={busy} onClick={() => void go()} {...mark('test')}>{busy ? 'Sending…' : 'Send me a test'}</Button>
         </div>
         {see && (
-          <div className="mt-2 overflow-hidden rounded-xl border border-line bg-white" data-crew-mail-preview>
+          <div className="mt-2 overflow-hidden rounded-xl border border-line bg-white" {...mark('preview')}>
             <div className="border-b border-line-2 bg-wash px-4 py-2 text-[0.8125rem] text-muted"><b className="font-semibold text-ink">{preview.subject}</b></div>
-            <div className="max-h-[22rem] overflow-auto [&_img]:max-w-[110px]" dangerouslySetInnerHTML={{ __html: preview.html.split(`${PUBLISHED}/`).join('/') }} />
+            <div className="max-h-[22rem] overflow-auto [&_img[src*=logo-email]]:max-w-[110px]" dangerouslySetInnerHTML={{ __html: preview.html.split(`${PUBLISHED}/`).join('/') }} />
           </div>
         )}
       </div>
+    </>
+  )
+}
+/* the crew list: the moment he sends it */
+function CrewMailSettings() {
+  const s = useStore()
+  const off = !!s.rules.crewMail?.off
+  const set = (x: Partial<NonNullable<Store['rules']['crewMail']>>, say?: string) => s.commit((st) => { st.rules.crewMail = { ...(st.rules.crewMail || {}), ...x } }, say, { undo: false })
+  const picked = crewMailPeople(s)
+  /* what it looks like: tomorrow's list as it stands now */
+  const day = nextWorkDay(TODAY)
+  const rows: CrewLine[] = crewLines(s, day)
+  return (
+    <>
+      <MailPeople attr="crew-mail" picked={picked} extra={s.rules.crewMail?.extra || []} off={off} onToggle={(p) => set({ to: picked.includes(p) ? picked.filter((x) => x !== p) : [...picked, p] })} onExtra={(extra) => set({ extra })}>
+        <div className="mb-2 flex min-h-9 items-center gap-2 text-[0.8125rem] text-muted"><Switch on={!off} onClick={() => set({ off: !off }, off ? 'Emailed when it’s sent' : 'Not emailed')} label="Email the crew list" />{off ? 'Not emailed' : 'Emailed the moment he sends it'}</div>
+      </MailPeople>
+      <MailLook attr="crew-mail" preview={crewMailWords(s, rows, day)} test={() => emailCrewList(rows, day, { test: true })} />
+    </>
+  )
+}
+/* (Dec 27) the day's updates: by themselves, in the evening */
+function DayMailSettings() {
+  const s = useStore()
+  const set = (x: Partial<NonNullable<Store['rules']['dayMail']>>) => s.commit((st) => { st.rules.dayMail = { ...(st.rules.dayMail || {}), ...x } }, undefined, { undo: false })
+  const picked = dayMailPeople(s)
+  return (
+    <>
+      <MailPeople attr="day-mail" picked={picked} extra={s.rules.dayMail?.extra || []} off={!autoOn(s, 'day-mail')} onToggle={(p) => set({ to: picked.includes(p) ? picked.filter((x) => x !== p) : [...picked, p] })} onExtra={(extra) => set({ extra })} />
+      <MailLook attr="day-mail" preview={dayMailWords(s, { inApp: true })} test={dayMailTest} />
     </>
   )
 }

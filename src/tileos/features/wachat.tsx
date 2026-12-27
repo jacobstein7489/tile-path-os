@@ -140,7 +140,7 @@ export async function writeFirst(phone: string, name: string, project: string, t
 /** (Dec 26) a page of ours to someone (his PO, a PO to check, can you do this job): our own words with its link when they
  *  wrote in the last day; else the approved message with the page on its button; not approved yet: "please reply", and
  *  ours goes when they do (later) */
-export async function sendPage(o: { phone: string; name: string; project: string; text: string; form: 'po' | 'check' | 'ask'; link: string }): Promise<{ ok: boolean; why?: string; later?: boolean }> {
+export async function sendPage(o: { phone: string; name: string; project: string; text: string; form: 'po' | 'check' | 'ask' | 'update'; link: string }): Promise<{ ok: boolean; why?: string; later?: boolean }> {
   const a = await sendFromOffice(o.phone, o.text)
   if (a.ok || !a.window) return a
   const f = formOf(o.form), page = o.link.split('/').pop() || ''

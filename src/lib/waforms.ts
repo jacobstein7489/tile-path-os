@@ -4,7 +4,7 @@
  * Connections → WhatsApp (through Telnyx), and used by the chat (write first) and by the automatic messages there.
  * Meta's rules: names in lowercase with underscores; a blank ({{1}}) never first or last; an example for each blank. */
 
-export type WaFormKey = "reply" | "po" | "check" | "ask" | "night" | "photos" | "remind" | "happened";
+export type WaFormKey = "reply" | "po" | "check" | "ask" | "update" | "night" | "photos" | "remind" | "happened";
 export type WaForm = {
   key: WaFormKey;
   /** its name at Meta */
@@ -21,6 +21,7 @@ export type WaForm = {
   button?: { text: string; url: string; example: string };
 };
 const PAGE = "https://cobblestone.lovable.app/p/{{1}}";
+const DAY_PAGE = "https://cobblestone.lovable.app/v/{{1}}";
 
 export const WA_LANG = "en_US";
 
@@ -49,6 +50,13 @@ export const WA_FORMS: WaForm[] = [
     about: "To the installers you ask about a job, with a button that opens it.",
     text: "Hi {{1}}, can you do the work at {{2}}? Open it to see the work and the pay, and to answer.",
     example: ["Leo", "118 Park"], button: { text: "See the job", url: PAGE, example: "PO-1041" },
+  },
+  /* (Dec 27) a day's update to the contractor, when he last wrote more than a day ago */
+  {
+    key: "update", name: "cobblestone_job_update", label: "A daily update to a contractor",
+    about: "Today’s update on his job, with a button that opens the photos and the video.",
+    text: "Hi {{1}}, here is the latest update on {{2}}. Open it to see what got done, the photos and the video.",
+    example: ["Moshe", "118 Park"], button: { text: "See the update", url: DAY_PAGE, example: "118.2026-12-28.Ab3dEf6hIj9kLm2nOp5qRs8t" },
   },
   {
     key: "night", name: "cobblestone_tomorrow", label: "The night before",
