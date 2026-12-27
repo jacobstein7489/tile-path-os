@@ -40,6 +40,7 @@ export function runTaskAction(t: Task) {
   const kind = t.action?.kind || ''
   if (kind.startsWith('money:')) return s.open({ t: 'money', id: kind.slice(6) })
   /* (Dec 25) accepted in QuickBooks, not a project yet */
+  if (kind.startsWith('pomore:')) { const jobId = kind.slice(7); S().open({ t: 'book', jobId, crew: S().ipos.find((p) => p.jobId === jobId && !p.extra && ['Sent', 'Accepted'].includes(p.status))?.crew }); return }
   if (kind.startsWith('qbwon:')) { const id = kind.slice(6); void import('./qbwon').then((m) => m.openWon(id)); return }
   if (kind.startsWith('po:')) return s.open({ t: 'po', id: kind.slice(3) })
   if (kind === 'crew-confirm') return confirmCrew(t.id)

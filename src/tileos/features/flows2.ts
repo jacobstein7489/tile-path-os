@@ -420,6 +420,8 @@ export function putOnNoPO(jobId: string, crew: PersonKey) {
     addHist(s, jobId, { who: me(), kind: 'schedule', title: `Installer on the job · ${PEOPLE[crew].name}`, detail: 'No PO in Tile OS. One can be made from Billing any time' })
   }, `${PEOPLE[crew].short} is on the job`, { sub: 'No PO. Make one from Billing any time.' })
 }
+/** the to-do to put more work on his PO: done, it's on one now */
+const moreDone = (s: Store, jobId: string) => closeTasks(s, s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === 'pomore:' + jobId).map((t) => t.id), 'On his PO')
 /** the job's POs that are out: sent, or accepted */
 export const livePOs = (s: Pick<Store, 'ipos'>, jobId: string) => s.ipos.filter((p) => p.jobId === jobId && ['Sent', 'Accepted'].includes(p.status))
 const lineKey = (l: IPOLine) => l.itemId || `d:${l.item.toLowerCase().slice(0, 60)}`
@@ -464,6 +466,7 @@ export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean
   const extra = out.length > 0
   let id = ''
   S().commit((s) => {
+    if (o.send) moreDone(s, jobId)
     if (!extra) {
       syncInstaller(s, jobId, crew)
       s.prep[jobId] = { ...(s.prep[jobId] || {}), installer: crew }
@@ -529,6 +532,7 @@ export function setIPOLines(ipoId: string, lines: IPOLine[], o: { revise?: boole
     if (!p) return
     p.lines = lines
     if (!o.revise) return
+    moreDone(s, p.jobId)
     p.rev = rev
     p.status = 'Sent'
     p.date = NOW

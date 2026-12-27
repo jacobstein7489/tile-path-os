@@ -17,7 +17,7 @@ import { qbJobOf, qbName, EstChoose } from './qbestlist'
 import { useSales, placesOf } from './reportsales'
 import { qbWords } from './qbsync'
 import { scopeFor } from './qbauto'
-import { tell, gotId } from './qbnews'
+import { tell, gotId, morePO } from './qbnews'
 import { livePOs } from './flows2'
 
 const BEFORE = ['request', 'estimating', 'proposal', 'followup', 'lost']
@@ -60,6 +60,7 @@ export function projectFromQb(ests: QbEst[], o: { name: string; address: string;
       j.next = { text: 'Pick the installer', owner: 'ys', due: 'Today' }
       s.tasks.forEach((t) => { if (t.jobId === id && t.type === 'Pricing' && t.state !== 'done') { t.state = 'done'; t.doneAt = 'Just now'; t.log.push({ date: NOW, who: me, text: 'We got it' }) } })
     }
+    else ests.forEach((e) => morePO(s, id, e.doc))
     /* its estimates, by number: found again even under a builder's name with no address on them */
     j.qb = { ...(j.qb || {}), ids: Array.from(new Set([...(j.qb?.ids || []), ...ests.map((e) => e.id)])) }
     addHist(s, id, { who: me, kind: 'pricing', title: `We got it · ${fmtMoney(total)}`, detail: nos ? `Estimate ${nos}, accepted in QuickBooks` : 'Accepted in QuickBooks' })

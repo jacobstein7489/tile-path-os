@@ -11,7 +11,7 @@ import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
 import type { PO, POLine } from '@/tileos/data/work'
 import type { IPO, IPOLine } from '@/tileos/data/field'
-import { ipoTotal, poRatio, crewQuotes, bestQuote, soldOf, LABOR_LINE } from './poratio'
+import { ipoTotal, poRatio, soldOf, LABOR_LINE } from './poratio'
 import { kindsOf } from '@/tileos/data/directory'
 import { confirmPO, receivePO, followUpPO, poNext, createPO, createPOs, billsUs, cancelPO, approvePO, declinePO, poApprovers, poNeedsApproval, sameOrders } from './flows'
 import { FitLine } from '@/tileos/components/ui/fit'
@@ -279,10 +279,10 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
     if (ok) s.closeLevel(level)
   }
   /* a phone: side by side, what's next is the wide one */
-  const FULL = 'max-sm:flex-1'
-  const back = (f: () => void) => <Button onClick={f}>Back</Button>
+  const FULL = NEXT
+  const back = (f: () => void) => <Button onClick={f} className={ALSO}>Back</Button>
   const more = (
-    <Menu align="end" width={250} trigger={<Button data-po-more>More</Button>}>
+    <Menu align="end" width={250} trigger={<Button className={ALSO} data-po-more>More</Button>}>
       {canChange && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => setEdit(p.lines.map((l) => ({ ...l, n: l.n ?? (Number(String(l.qty).match(/\d+/)?.[0]) || 1) })))} data-po-change>Change it</MenuItem>}
       {open && mine && live && !p.outside && <MenuItem icon={<Mail className="h-4 w-4" />} onSelect={() => setMail({ kind: 'follow', subject: '', message: followWords(useStore.getState(), p) })} data-po-follow={p.id}>Follow up by email</MenuItem>}
       {open && mine && <MenuItem icon={<PhoneCall className="h-4 w-4" />} onSelect={() => setSaid({ text: '', back: 'Tomorrow' })} data-po-said>They told me something</MenuItem>}
@@ -314,7 +314,7 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
         {edit ? `${fmtMoney(p.amount)} before` : waiting && !approver ? <span data-po-waiting>Waiting for {p.approval!.to.map(short).join(' or ')} to approve it</span> : cancelled ? 'Kept for the record' : p.step === 3 && !bills ? 'All here. The client pays for it' : ''}
       </span>
       {edit ? <>
-        <Button onClick={() => setEdit(null)}>Cancel</Button>
+        <Button onClick={() => setEdit(null)} className={ALSO}>Cancel</Button>
         <Button variant="primary" icon={<Send />} disabled={!edit.length} onClick={() => { changePO(p.id, edit); setEdit(null) }} className={FULL} data-po-send-change>Send the change · {fmtMoney(editTotal)}</Button>
       </> : mail ? <>
         {back(() => setMail(null))}
@@ -395,6 +395,9 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
     </Modal>
   )
 }
+/* a phone's two buttons at the foot: side by side when they fit (what's next is the wide one), else each the whole line */
+const ALSO = 'max-sm:grow'
+const NEXT = 'max-sm:grow-[999]'
 /** one line on top of a PO: something to put right, and the button that does it */
 const WARN_ROW = 'mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.875rem] bg-warn-50 px-4 py-3 text-[0.9375rem] text-ink'
 /** a box in a PO's table: quiet until it's touched, amber when what goes in it is missing */
@@ -422,7 +425,7 @@ function MatTable({ lines, total, priced = true, onChange }: { lines: POLine[]; 
           <div key={`${i}|${lines.length}`} className={cn(G, 'min-h-12 border-t border-line-2 py-1.5')} data-po-line={l.itemId || i}>
             <span className="min-w-0 break-words text-[0.9375rem] text-ink max-sm:col-span-full">{l.item}</span>
             <input aria-label={`How many ${l.item}`} inputMode="decimal" value={l.n ?? ''} onChange={(e) => set(i, { n: num(e.target.value) })} className={CELL} />
-            <input aria-label={`Price of ${l.item}`} inputMode="decimal" defaultValue={l.price || ''} placeholder="Price" onChange={(e) => set(i, { price: num(e.target.value) })} className={cn(CELL, !l.price && 'bg-warn-50')} />
+            <input aria-label={`Price of ${l.item}`} inputMode="decimal" defaultValue={l.price ? cents(l.price) : ''} placeholder="Price" onChange={(e) => set(i, { price: num(e.target.value) })} className={cn(CELL, !l.price && 'bg-warn-50')} />
             <span className="pr-2 text-right text-[0.9375rem] font-medium tnum text-ink">{fmtMoney((l.price || 0) * (l.n || 0))}</span>
             <button type="button" aria-label={`Take ${l.item} off`} onClick={() => onChange(lines.filter((_, k) => k !== i))} className={CELL_X}><X className="h-4 w-4" /></button>
           </div>
@@ -474,11 +477,14 @@ export function BookInstallerModal({ jobId, crew: first, instead, level }: { job
   /* a PO is out on this job already: this one is for what isn't on it yet */
   const live = livePOs(s, jobId).filter((p) => p.id !== instead)
   const his = live.find((p) => p.crew === crew)
-  /* every installer's price: for the job, or for what's left of it */
-  const quotes = live.length
-    ? free.map((f) => ({ crew: f.crew, total: leftLines(s, jobId, f.crew).reduce((n, l) => n + l.amount, 0), pct: undefined, over: false })).sort((a, b) => (a.total || Infinity) - (b.total || Infinity))
-    : crewQuotes(s, jobId, free.map((f) => f.crew))
-  const best = live.length ? (quotes[0]?.total ? quotes[0] : undefined) : bestQuote(quotes as ReturnType<typeof crewQuotes>)
+  /* every installer's price for this PO, from the same lines he'd get; one with prices missing says so, and isn't the lowest */
+  const quotes = free.map((f) => {
+    const ls = leftLines(s, jobId, f.crew)
+    const sum = ls.reduce((n, l) => n + l.amount, 0)
+    const pct = sold && sum && !live.length ? Math.round((sum / sold) * 100) : undefined
+    return { crew: f.crew, total: sum, miss: ls.filter((l) => !l.amount).length, pct, over: pct != null && pct > limit }
+  }).sort((a, b) => Number(!a.total) - Number(!b.total) || a.miss - b.miss || a.total - b.total)
+  const best = quotes[0]?.total ? quotes[0] : undefined
   const fresh = crew ? leftLines(s, jobId, crew) : []
   const lines = crew ? mine[crew] || fresh.filter((l) => !gone.some((g) => keyOf(g) === keyOf(l))) : []
   const total = lines.reduce((n, l) => n + l.amount, 0)
@@ -514,8 +520,8 @@ export function BookInstallerModal({ jobId, crew: first, instead, level }: { job
     <Modal level={level} size="xl" onClose={s.close} title={`Pick the installer · ${job.name}`} inlineClose footer={crew ? (
       <div className="flex w-full items-center gap-2 max-sm:flex-wrap">
         <span className="mr-auto min-w-0 text-[0.875rem] text-muted empty:hidden max-sm:w-full" data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet</span> : pct != null ? <span className={pct > limit ? 'font-medium text-bad-600' : ''}>{pct}% of the {fmtMoney(sold)} estimate{live.length ? ', with what’s out already' : ''}</span> : null}</span>
-        {!his && <Button onClick={() => send(false)} disabled={!lines.length} data-book-draft>Save as a draft</Button>}
-        <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || (asking && (num.trim() ? !isPhone(num) : !mailed))} onClick={() => send(true)} className="max-sm:flex-1" data-book-send>{his ? `Add to ${PEOPLE[crew].short}’s PO` : `Send to ${PEOPLE[crew].short}`} · {fmtMoney(total)}</Button>
+        {!his && <Button onClick={() => send(false)} disabled={!lines.length} className={ALSO} data-book-draft>Save as a draft</Button>}
+        <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || (asking && (num.trim() ? !isPhone(num) : !mailed))} onClick={() => send(true)} className={NEXT} data-book-send>{his ? `Add to ${PEOPLE[crew].short}’s PO` : `Send to ${PEOPLE[crew].short}`} · {fmtMoney(total)}</Button>
       </div>
     ) : undefined}>
       {waits.length > 0 && (
@@ -543,7 +549,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, level }: { job
             return (
               <button key={q.crew} type="button" aria-pressed={crew === q.crew} onClick={() => setCrew(crew === q.crew ? undefined : q.crew)} data-book-quote={q.crew} className={cn('flex w-full items-center gap-3 border-t border-line-2 px-4 py-3 text-left transition-colors first:border-t-0', /* a phone: the one picked, then his PO right under him; a tap on him brings the others back */ crew && crew !== q.crew && 'max-md:hidden', crew === q.crew ? 'bg-brand-50' : 'hover:bg-wash')}>
                 <Avatar who={q.crew} size={32} />
-                <span className="min-w-0 flex-1"><span className="block break-words text-[0.9375rem] font-medium text-ink">{PEOPLE[q.crew].name}</span><span className="block text-[0.8125rem] text-muted">{freeWord(f.iso)}{q === best && quotes.length > 1 ? ', lowest price' : ''}</span></span>
+                <span className="min-w-0 flex-1"><span className="block break-words text-[0.9375rem] font-medium text-ink">{PEOPLE[q.crew].name}</span><span className="block text-[0.8125rem] text-muted">{freeWord(f.iso)}{q === best && quotes.length > 1 ? ', lowest price' : q.total && best && q.miss > best.miss ? `, ${q.miss - best.miss} ${q.miss - best.miss === 1 ? 'price' : 'prices'} missing` : ''}</span></span>
                 <span className="shrink-0 text-right"><span className="block text-[0.9375rem] font-semibold tnum text-ink">{q.total ? fmtMoney(q.total) : 'No prices'}</span>{q.pct != null && <span className={cn('block text-[0.8125rem] tnum', q.over ? 'font-medium text-bad-600' : 'text-muted')}>{q.pct}%</span>}</span>
               </button>
             )
@@ -614,22 +620,22 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const empty = lines.filter((l) => !l.amount).length
   const qbBad = p.status !== 'Draft' && p.status !== 'Rejected' && (!!p.qb?.error || (qb.connected && !p.qb?.id))
   const main = draft
-    ? <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0} onClick={() => { setIPOLines(p.id, draft, { revise: true }); setDraft(null) }} className="max-sm:flex-1" data-ipo-send-change>Send the change · {fmtMoney(total)}</Button>
-    : p.status === 'Draft' ? <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0} onClick={() => sendDraftIPO(p.id)} className="max-sm:flex-1" data-ipo-send>Send to {who} · {fmtMoney(total)}</Button>
+    ? <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0} onClick={() => { setIPOLines(p.id, draft, { revise: true }); setDraft(null) }} className={NEXT} data-ipo-send-change>Send the change · {fmtMoney(total)}</Button>
+    : p.status === 'Draft' ? <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0} onClick={() => sendDraftIPO(p.id)} className={NEXT} data-ipo-send>Send to {who} · {fmtMoney(total)}</Button>
       : p.status === 'Sent' ? (
-        <Menu align="end" width={250} trigger={<Button variant="primary" iconRight={<ChevronDown className="h-4 w-4" />} className="max-sm:flex-1" data-ipo-answer>He told me</Button>}>
+        <Menu align="end" width={250} trigger={<Button variant="primary" iconRight={<ChevronDown className="h-4 w-4" />} className={NEXT} data-ipo-answer>He told me</Button>}>
           <MenuItem icon={<Check className="h-4 w-4" />} onSelect={() => answerIPO(p.id, true)} data-ipo-yes>He said yes</MenuItem>
           <MenuSep />
           <MenuLabel>He said no</MenuLabel>
           {['Booked on another job', 'Price too low', 'Too far', 'Something else'].map((r) => <MenuItem key={r} onSelect={() => answerIPO(p.id, false, r === 'Something else' ? undefined : r)} data-ipo-why={r}>{r}</MenuItem>)}
         </Menu>
-      ) : p.status === 'Rejected' ? <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id })} className="max-sm:flex-1">Pick another installer</Button> : null
+      ) : p.status === 'Rejected' ? <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id })} className={NEXT}>Pick another installer</Button> : null
   return (
     <Modal level={level} size="lg" onClose={s.close} title={`${job?.name || 'Company'} · ${PEOPLE[p.crew].name}`} inlineClose footer={
       <div className="flex w-full items-center gap-2 max-sm:flex-wrap">
         <span className={cn('mr-auto min-w-0 text-[0.875rem] empty:hidden max-sm:w-full', ratio.sold > 0 && pct > ratio.line ? 'font-medium text-bad-600' : 'text-muted')} data-ipo-share>{empty && editing ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet</span> : share}</span>
-        {draft ? <Button onClick={() => setDraft(null)}>Cancel</Button> : (
-          <Menu align="end" width={240} trigger={<Button data-ipo-more>More</Button>}>
+        {draft ? <Button onClick={() => setDraft(null)} className={ALSO}>Cancel</Button> : (
+          <Menu align="end" width={240} trigger={<Button className={ALSO} data-ipo-more>More</Button>}>
             {(p.status === 'Sent' || p.status === 'Accepted') && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={change} data-ipo-change>Change it</MenuItem>}
             {p.status === 'Draft' && <MenuItem icon={<HardHat className="h-4 w-4" />} onSelect={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id })}>Another installer</MenuItem>}
             {p.status === 'Sent' && !p.missed && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={again}>Send it again</MenuItem>}
@@ -671,9 +677,9 @@ function PoTable({ lines, total, changes, onChange, none }: { lines: IPOLine[]; 
       {lines.map((l, i) => onChange ? (
         <div key={`${i}|${lines.length}`} className={cn(G, 'min-h-12 border-t border-line-2 py-1.5')} data-po-line={l.itemId || i}>
           <input defaultValue={l.item} placeholder="The work" aria-label="The work" onBlur={(e) => e.target.value !== l.item && set(i, (y) => ({ ...y, item: e.target.value }))} className={cn(CELL, 'text-left max-sm:col-span-full')} />
-          <input inputMode="decimal" key={`q${l.n}`} defaultValue={l.n ?? ''} placeholder={l.qty || 'Qty'} aria-label="How much" onBlur={(e) => { const n = num(e.target.value); if (n !== (l.n || 0)) set(i, (y) => ({ ...y, n: n || undefined, qty: n ? `${n.toLocaleString('en-US')} ${unit(y) || 'SF'}` : '', amount: n && y.rate ? Math.round(n * y.rate) : y.amount })) }} className={CELL} />
-          <input inputMode="decimal" key={`r${l.rate}`} defaultValue={l.rate ?? ''} placeholder="Rate" aria-label="His rate" onBlur={(e) => { const r = num(e.target.value); if (r !== (l.rate || 0)) set(i, (y) => ({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount })) }} className={CELL} />
-          <input inputMode="decimal" key={`a${l.amount}`} defaultValue={l.amount || ''} placeholder="Pay" aria-label="His pay" onBlur={(e) => { const a = num(e.target.value); if (a !== l.amount) set(i, (y) => ({ ...y, amount: a, rate: y.n && a ? Math.round((a / y.n) * 100) / 100 : undefined })) }} className={cn(CELL, 'font-medium', !l.amount && 'bg-warn-50')} data-po-pay />
+          <input inputMode="decimal" key={`q${l.n}`} defaultValue={l.n ? l.qty || l.n : ''} placeholder={l.qty || 'Qty'} aria-label="How much" onBlur={(e) => { const n = num(e.target.value); if (n !== (l.n || 0)) set(i, (y) => ({ ...y, n: n || undefined, qty: n ? `${n.toLocaleString('en-US')} ${unit(y) || 'SF'}` : '', amount: n && y.rate ? Math.round(n * y.rate) : y.amount })) }} className={CELL} />
+          <input inputMode="decimal" key={`r${l.rate}`} defaultValue={l.rate ? cents(l.rate) : ''} placeholder="Rate" aria-label="His rate" onBlur={(e) => { const r = num(e.target.value); if (r !== (l.rate || 0)) set(i, (y) => ({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount })) }} className={CELL} />
+          <input inputMode="decimal" key={`a${l.amount}`} defaultValue={l.amount ? fmtMoney(l.amount) : ''} placeholder="Pay" aria-label="His pay" onBlur={(e) => { const a = num(e.target.value); if (a !== l.amount) set(i, (y) => ({ ...y, amount: a, rate: y.n && a ? Math.round((a / y.n) * 100) / 100 : undefined })) }} className={cn(CELL, 'font-medium', !l.amount && 'bg-warn-50')} data-po-pay />
           <button type="button" aria-label={`Take ${l.item || 'this line'} off`} onClick={() => onChange(lines.filter((_, k) => k !== i))} className={cn(CELL_X, 'max-sm:col-start-4 max-sm:row-start-2')}><X className="h-4 w-4" /></button>
         </div>
       ) : (
@@ -860,8 +866,8 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask
       bodyClass="px-6 py-5 max-sm:px-4"
       footer={
         <>
-          <Button className="ml-auto max-sm:ml-0" disabled={!job || !lines.length} onClick={() => s.open({ t: 'email', what: { kind: 'po', draft: { jobId: job, supplier: vendor, lines, neededBy: needed, why: whyWords(why) || undefined } } })}>See the email</Button>
-          <Button variant="primary" icon={<Send />} className="max-sm:flex-1" disabled={!job || !lines.length || !whyOk(why) || (dupes.length > 0 && !again)} title={job && lines.length && !whyOk(why) ? 'Pick why we’re ordering first' : undefined} onClick={send} data-send-po data-po-ask={ask ? '1' : undefined}>{ask ? `Ask ${approverNames} to approve` : `Send to ${vendor}${lines.every((l) => l.price) && total ? ` · ${fmtMoney(total)}` : ''}`}</Button>
+          <Button className={cn(ALSO, 'ml-auto max-sm:ml-0')} disabled={!job || !lines.length} onClick={() => s.open({ t: 'email', what: { kind: 'po', draft: { jobId: job, supplier: vendor, lines, neededBy: needed, why: whyWords(why) || undefined } } })}>See the email</Button>
+          <Button variant="primary" icon={<Send />} className={NEXT} disabled={!job || !lines.length || !whyOk(why) || (dupes.length > 0 && !again)} title={job && lines.length && !whyOk(why) ? 'Pick why we’re ordering first' : undefined} onClick={send} data-send-po data-po-ask={ask ? '1' : undefined}>{ask ? `Ask ${approverNames} to approve` : `Send to ${vendor}${lines.every((l) => l.price) && total ? ` · ${fmtMoney(total)}` : ''}`}</Button>
         </>
       }
     >
@@ -1044,9 +1050,10 @@ export function SetupPanel({ jobId }: { jobId: string }) {
   )
 }
 function Num({ value, onChange, label, money }: { value: number; onChange: (n: number) => void; label: string; money?: boolean }) {
-  const [v, setV] = React.useState(value ? String(value) : '')
-  React.useEffect(() => setV(value ? String(value) : ''), [value])
+  const text = !value ? '' : money ? fmtMoney(value, { cents: value % 1 !== 0 }) : String(value)
+  const [v, setV] = React.useState(text)
+  React.useEffect(() => setV(text), [text])
   /* no price yet: amber, the same as on every PO */
-  return <input aria-label={label} inputMode="decimal" value={v} placeholder={money ? 'Price' : '0'} onChange={(x) => setV(x.target.value)} onBlur={() => { const n = Number(v.replace(/[^0-9.]/g, '')); if (!isNaN(n)) onChange(n); else setV(String(value)) }} onKeyDown={(x) => { if (x.key === 'Enter') (x.target as HTMLInputElement).blur() }} className={cn(CELL, money && !value && 'bg-warn-50')} />
+  return <input aria-label={label} inputMode="decimal" value={v} placeholder={money ? 'Price' : '0'} onChange={(x) => setV(x.target.value)} onBlur={() => { const n = Number(v.replace(/[^0-9.]/g, '')); if (isNaN(n)) { setV(text); return } onChange(n); if (n === value) setV(text) }} onKeyDown={(x) => { if (x.key === 'Enter') (x.target as HTMLInputElement).blur() }} className={cn(CELL, money && !value && 'bg-warn-50')} />
 }
 
