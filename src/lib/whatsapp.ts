@@ -62,7 +62,8 @@ export const waClaim = createServerFn({ method: "POST" })
 
 /** (Dec 23, Jacob: "go for it") step 1 of sending: what Tile OS wrote, sent when someone on the team taps Send — from the
  *  office's WhatsApp number. Not installers, not the accountant */
-const SENDS = ["admin", "gm", "pm", "sales", "estimator", "site_manager", "office_coordinator"];
+/* (Dec 27: and whoever does the books, the bills are hers to answer) */
+const SENDS = ["admin", "gm", "pm", "sales", "estimator", "site_manager", "office_coordinator", "accounting"];
 export const waSend = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: { to: string; text: string }) => {

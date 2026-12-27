@@ -4,6 +4,10 @@ import { createFileRoute } from "@tanstack/react-router";
 
 const run = async () => {
   const { remindNow, crewMorningMail } = await import("@/lib/remind.server");
+  /* (Dec 27) what just came on WhatsApp goes to the one it's for (lib/wasort), before the phones are told: only his rings.
+     Never more than a few seconds */
+  const { waSortNow } = await import("@/lib/wasort.server");
+  const waSort = await Promise.race([waSortNow().catch((e) => { console.error("whatsapp: who it's for", e); return { sorted: 0 }; }), new Promise<{ sorted: number }>((r) => setTimeout(() => r({ sorted: 0 }), 12_000))]);
   /* (Dec 16) the phones first: what's due right now never waits on the morning's crew list email */
   let res: Record<string, unknown>;
   let failed = false;
@@ -25,7 +29,7 @@ const run = async () => {
   /* (Dec 26) the photos and videos that came on WhatsApp: kept, and put in their project (lib/wamedia) */
   const { waFilesNow } = await import("@/lib/wamedia.server");
   const waFiles = await waFilesNow().catch((e) => { console.error("whatsapp files", e); return { kept: 0, why: String((e as Error)?.message || e).slice(0, 200) }; });
-  return Response.json({ ...res, crewMail, dayMail, whatsapp, waFiles }, failed ? { status: 500 } : undefined);
+  return Response.json({ ...res, crewMail, dayMail, whatsapp, waSort, waFiles }, failed ? { status: 500 } : undefined);
 };
 
 export const Route = createFileRoute("/api/remind")({

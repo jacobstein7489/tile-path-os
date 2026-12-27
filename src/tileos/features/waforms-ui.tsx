@@ -3,8 +3,11 @@
  * admin), and the automatic ones turned on there, one by one (off till turned on; only once Meta approved it). */
 import * as React from 'react'
 import { create } from 'zustand'
-import { Check, Clock3, RefreshCw, Send } from 'lucide-react'
-import { Button } from '@/tileos/components/ui/core'
+import { Check, ChevronDown, Clock3, RefreshCw, Send } from 'lucide-react'
+import { Avatar, Button } from '@/tileos/components/ui/core'
+import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
+import { PEOPLE, type PersonKey } from '@/tileos/data/model'
+import { TOPICS, whoGets, type WaWho } from '@/lib/wasort'
 import { useStore } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { cn } from '@/tileos/lib/utils'
@@ -34,6 +37,44 @@ export function setWaAuto(key: keyof WaAuto, on: boolean) {
   useStore.getState().commit((s) => { s.rules.wa = { ...(s.rules.wa || {}), [key]: on } }, `${label} · ${on ? 'on' : 'off'}`, { sub: on ? 'It goes by itself on WhatsApp from now on.' : undefined })
 }
 
+/** (Dec 27, Jacob: "how does the system know what goes where") who gets each kind of message that comes in: the usual person,
+ *  or the one picked here. The job's own site manager gets what's about his job */
+export function WaWhoSection() {
+  const s = useStore()
+  const people = s.team.filter((m) => m.status !== 'off' && m.role !== 'crew' && m.role !== 'client' && PEOPLE[m.key as PersonKey]).map((m) => m.key as PersonKey)
+  const team = s.team as { key: string; role?: string; status?: string }[]
+  const set = (k: keyof WaWho, p?: PersonKey) => s.commit((st) => { const w = { ...(st.rules.waWho || {}) }; if (p) w[k] = p; else delete w[k]; st.rules.waWho = w }, undefined, { undo: false })
+  return (
+    <div className="border-t border-line-2 px-6 py-4 max-sm:px-4" data-wa-who>
+      <div className="text-[0.9375rem] font-semibold text-ink">Who gets what</div>
+      <div className="mt-0.5 text-[0.875rem] text-muted">Each message goes to one person, and only their phone rings.</div>
+      <div className="mt-2 flex flex-col">
+        {TOPICS.map((t) => {
+          const picked = s.rules.waWho?.[t.key] as PersonKey | undefined
+          const usual = whoGets(t.key, { team })?.to as PersonKey | undefined
+          const who = (whoGets(t.key, { team, rules: s.rules.waWho })?.to || usual) as PersonKey | undefined
+          return (
+            <div key={t.key} className="flex items-center gap-4 border-t border-line-2 py-3 first:border-t-0" data-wa-who-row={t.key}>
+              <div className="min-w-0 flex-1">
+                <div className="text-[0.9375rem] font-medium text-ink">{t.label}</div>
+                <div className="text-[0.8125rem] leading-snug text-muted">{t.about}</div>
+              </div>
+              <Menu align="end" width={260} trigger={
+                <button type="button" className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-white pl-1.5 pr-3 text-[0.875rem] font-medium text-ink transition hover:bg-wash" aria-label={`Who gets ${t.label.toLowerCase()}`} data-wa-who-pick={who || ''}>
+                  {who ? <><Avatar who={who} size={26} />{PEOPLE[who]?.short}</> : <span className="pl-2 text-muted">Nobody yet</span>}<ChevronDown className="h-4 w-4 text-faint" />
+                </button>
+              }>
+                {people.map((p) => <MenuItem key={p} icon={<Avatar who={p} size={22} />} checked={who === p} hint={PEOPLE[p]?.roleLabel} onSelect={() => set(t.key, p === usual && t.key !== 'job' ? undefined : p)} data-wa-who-person={p}>{PEOPLE[p]?.name}</MenuItem>)}
+                {t.key === 'job' && picked && <><MenuSep /><MenuItem onSelect={() => set('job')} data-wa-who-usual>Each job’s own site manager</MenuItem></>}
+              </Menu>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 /** Settings → Connections → WhatsApp: the approved messages, how each stands, and the automatic ones' switches */
 export function WaFormsSection() {
   const s = useStore()
@@ -44,6 +85,7 @@ export function WaFormsSection() {
   const toSend = !st.forms || st.forms.some((f) => f.status === 'none' || f.status === 'rejected')
   return (
     <>
+    {admin && <WaWhoSection />}
     {/* (Dec 26, Jacob: "How's it going to know which job it is for?") they just wrote, so it needs no approval */}
     {admin && (
       <div className="flex items-start gap-4 border-t border-line-2 px-6 py-4 max-sm:px-4" data-wa-which-auto>

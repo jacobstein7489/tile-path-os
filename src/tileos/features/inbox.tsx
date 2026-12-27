@@ -29,7 +29,7 @@ import { listDockProps, setDockHost, touchedList } from '@/tileos/lib/dock'
 import { dayLongFull } from '@/tileos/lib/today'
 import { UpdateCard } from './job/update'
 import { ProgBar, PROG_WORD, ROOM_BAND, ROOM_GRAY, ROOM_NAME, BAR_BTN } from './job/kit'
-import { waChats, WaThread, WaFace, waWords, readChat, unreadChat, archiveChat, type WaChat } from './wachat'
+import { waChats, chatProject, WaThread, WaFace, waWords, readChat, unreadChat, archiveChat, type WaChat } from './wachat'
 import { Avatar as Face0 } from '@/tileos/components/ui/core'
 import markUrl from '@/tileos/assets/mark.svg'
 
@@ -209,14 +209,17 @@ export function unreadUpdate(id: string) {
  *  what someone wrote you (a note, a reminder, a list, a WhatsApp) — never what the app records (done, delivered, the
  *  crew list sent, the daily update, a change order): those are one line, Updates, and they don't add to the number */
 export const isTalk = (n: Notice) => !!n.wa || /^Note from |^\S+ (reminded you|sent you a list|needs you to pick up)\b|^[A-Z][\w'’]*: /.test(n.text)
-export const updatesUnread = (s: St) => updatesFor(s).filter((n) => n.unread && isTalk(n)).length
+/* (Dec 27) a WhatsApp for someone else in the office isn't new for you */
+const forOther = (n: Notice, me: PersonKey) => !!n.wa?.whose && n.wa.whose !== me
+export const updatesUnread = (s: St) => { const me = meOf(s.role); return updatesFor(s).filter((n) => n.unread && isTalk(n) && !forOther(n, me)).length }
 export const inboxUnread = (s: St) => conversations(s).reduce((n, c) => n + c.unread, 0) + updatesUnread(s)
 /** an update seen — or all of them */
 export function readUpdate(id?: string) {
   const st = useStore.getState()
   const me = meOf(st.role)
-  if (!st.notices.some((n) => n.unread && (!id || n.id === id) && (!n.for || n.for.includes(me)))) return
-  st.commit((x) => { x.notices.forEach((n) => { if (n.unread && (!id || n.id === id) && (!n.for || n.for.includes(me))) n.unread = false }) })
+  const mine = (n: Notice) => !!n.unread && (!id || n.id === id) && (!n.for || n.for.includes(me)) && (!!id || !forOther(n, me))
+  if (!st.notices.some(mine)) return
+  st.commit((x) => { x.notices.forEach((n) => { if (mine(n)) n.unread = false }) })
 }
 /** the one button for what an update is about — it opens that thing in its own window, only when you ask */
 function openWord(n: Notice): string {
@@ -338,8 +341,8 @@ function Swipe({ onArchive, children }: { onArchive?: () => void; children: Reac
  *  what ("Yaakov completed a to-do"), what it's about, and the rest (what he wrote, where) — its time on the right of
  *  the first; bold with a dot (or a count) while it's new. A computer: Archive where its time was, when pointed at; a
  *  phone: pull it to archive. ··· by a right-click: read or unread, the project */
-function Line({ face, a, b, c, tag, when, unread, count, on, onOpen, onArchive, items, mark }: {
-  face: React.ReactNode; a: string; b?: string; c?: string; tag?: string; when: string; unread: boolean; count?: number; on: boolean
+function Line({ face, a, b, c, tag, when, unread, count, on, onOpen, onArchive, items, mark, whose }: {
+  /** (Dec 27) someone else in the office it's for: their circle, small, by the time */ whose?: PersonKey; face: React.ReactNode; a: string; b?: string; c?: string; tag?: string; when: string; unread: boolean; count?: number; on: boolean
   onOpen: () => void; onArchive?: () => void; items: ({ icon: React.ReactNode; label: string; onSelect: () => void } | null)[]; mark: Record<string, string>
 }) {
   return (
@@ -356,7 +359,8 @@ function Line({ face, a, b, c, tag, when, unread, count, on, onOpen, onArchive, 
                 <FitLine text={a} className={cn('shrink text-[0.9375rem] leading-6 text-ink', unread ? 'font-bold' : 'font-semibold')} data-inbox-title />
                 {tag && <span className="shrink-0 text-[0.75rem] font-medium text-muted">{tag}</span>}
                 {b && <FitLine text={`· ${b}`} className={cn('shrink text-[0.875rem] leading-6', unread ? 'text-ink-2' : 'text-muted')} data-inbox-text />}
-                <span className={cn('ml-auto shrink-0 whitespace-nowrap pl-2 text-[0.8125rem] tnum transition-opacity', onArchive && 'lg:group-hover:opacity-0', unread ? 'font-semibold text-brand-700' : 'text-muted')} data-inbox-when>{when}</span>
+                {whose && <span className="ml-auto shrink-0 self-center pl-2" title={`For ${PEOPLE[whose]?.short}`} data-inbox-whose={whose}><Avatar who={whose} size={18} /></span>}
+                <span className={cn(!whose && 'ml-auto', 'shrink-0 whitespace-nowrap pl-2 text-[0.8125rem] tnum transition-opacity', onArchive && 'lg:group-hover:opacity-0', unread ? 'font-semibold text-brand-700' : 'text-muted')} data-inbox-when>{when}</span>
               </span>
               {(c || count || unread) && (
                 <span className="mt-0.5 flex min-w-0 items-center gap-2">
@@ -518,10 +522,11 @@ export function InboxPage() {
     if (r.k === 'w') {
       /* (Dec 23) a WhatsApp chat: who, and the last thing said (ours: You:) */
       const c = r.w
-      const lastWords = `${c.last.wa?.echo ? 'You: ' : ''}${waWords(c.last)}`
+      const by = c.last.wa?.by as PersonKey | undefined
+      const lastWords = `${c.last.wa?.echo ? `${by && by !== me ? PEOPLE[by]?.short || 'Office' : by ? 'You' : 'Office'}: ` : ''}${waWords(c.last)}`
       return (
-        <Line face={<WaFace c={c} size={FACE} />} a={c.name} b={lastWords} c="" tag={archivedTag(r)} when={whenOf(c.last)} unread={c.unread > 0} count={c.unread} on={open === r.key}
-          onOpen={() => openWa(c)} onArchive={c.away ? undefined : () => archive(r)} mark={{ 'data-wa-chat': c.key }}
+        <Line face={<WaFace c={c} size={FACE} />} a={c.name} b={chatProject(s, c.items, c.who) || c.of} c={lastWords} tag={archivedTag(r)} when={whenOf(c.last)} unread={c.unread > 0} count={c.unread} on={open === r.key}
+          onOpen={() => openWa(c)} onArchive={c.away ? undefined : () => archive(r)} mark={{ 'data-wa-chat': c.key }} whose={c.whose && c.whose !== me && s.role !== 'accounting' ? c.whose : undefined}
           items={[
             c.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => readChat(c) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => unreadChat(c) },
             c.away ? null : { icon: <Archive className="h-4 w-4" />, label: 'Archive', onSelect: () => archive(r) },

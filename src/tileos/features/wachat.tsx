@@ -3,9 +3,10 @@
  * they sent and what we answered from the office's WhatsApp, in order; a voice note in words; under a message, the
  * to-dos it made (tap one: it opens). */
 import * as React from 'react'
-import { Archive, ChevronLeft, Mic, Image as ImageIcon, Video, ListChecks, Send, Copy, ExternalLink } from 'lucide-react'
+import { Archive, Check, ChevronDown, ChevronLeft, Mic, Image as ImageIcon, Video, ListChecks, Send, Copy, ExternalLink } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar, Button } from '@/tileos/components/ui/core'
+import { Menu, MenuItem } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
 import { TODAY, addDays, md } from '@/tileos/lib/today'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
@@ -14,25 +15,32 @@ import { noticeDay, noticeTime } from './messages'
 import { whoByPhone } from './wain'
 import { REAL } from '@/tileos/lib/save'
 import { copyText, openWhatsAppTo } from '@/tileos/lib/share'
-import { toast } from '@/tileos/lib/pop'
+import { toast, showPop } from '@/tileos/lib/pop'
 import { AiSpark } from './winhead'
 import { formOf, formWords } from '@/lib/waforms'
 import { WaFiles, WaProject, blocksOf, seen } from './wamedia'
 import { asksOf } from './wafiles'
-import { loadForms, useFormReady } from './waforms-ui'
+import { loadForms, useFormReady, useWaForms } from './waforms-ui'
+import { updatePeople, andList } from './updateout'
+import { siteOf as siteManagerOf } from './steps'
+import { TOPICS, whoGets, type WaTopic } from '@/lib/wasort'
 
-export type WaChat = { key: string; phone: string; name: string; /** the client they're with */ of?: string; who?: PersonKey; items: Notice[]; last: Notice; unread: number; t: number; away: boolean }
+export type WaChat = { key: string; phone: string; name: string; /** the client they're with */ of?: string; who?: PersonKey; items: Notice[]; last: Notice; unread: number; t: number; away: boolean; /** (Dec 27, lib/wasort) who in the office it's for, and what it's about (the last thing they wrote) */ whose?: PersonKey; topic?: WaTopic }
 
 const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
 export const phoneShown = (p?: string) => { const d = ten(p); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p || '' }
 const awayKey = (id: string, me: PersonKey) => `u:${id}|${me}`
 
+/** (Dec 27) a bill is only for whoever does the books, and the owners; the books see the bills and nothing else */
+const maySee = (s: Store, n: Notice, me: PersonKey) => (!n.for || n.for.includes(me)) && (s.role !== 'accounting' || n.kind === 'money')
+/** new for this person: a message for someone else in the office isn't (they see it, it doesn't count) */
+const newFor = (n: Notice, me: PersonKey) => !!n.unread && !n.wa?.echo && (!n.wa?.whose || n.wa.whose === me)
 /** every WhatsApp chat this login sees: one per phone number, the newest first */
 export function waChats(s: Store, withAway = false): WaChat[] {
   const me = meOf(s.role)
   const by = new Map<string, Notice[]>()
   for (const n of s.notices) {
-    if (!n.wa || (n.for && !n.for.includes(me))) continue
+    if (!n.wa || !maySee(s, n, me)) continue
     const k = ten(n.wa.from) || n.wa.from || 'unknown'
     by.set(k, [...(by.get(k) || []), n])
   }
@@ -44,7 +52,7 @@ export function waChats(s: Store, withAway = false): WaChat[] {
     if (away && !withAway) return
     const said = [...items].reverse().find((n) => !n.wa?.echo && n.wa?.name)?.wa?.name
     const who = whoByPhone(s, last.wa!.from, said)
-    out.push({ key, phone: phoneShown(last.wa!.from), name: who.name, of: who.of, who: who.key, items, last, unread: items.filter((n) => n.unread && !n.wa?.echo).length, t: noticeTime(last, 0), away })
+    out.push({ key, phone: phoneShown(last.wa!.from), name: who.name, of: who.of, who: who.key, items, last, unread: items.filter((n) => newFor(n, me)).length, t: noticeTime(last, 0), away, ...(() => { const x = [...items].reverse().find((n) => !n.wa?.echo && n.wa?.whose); return x ? { whose: x.wa!.whose, topic: x.wa!.topic } : {} })() })
   })
   return out.sort((a, b) => b.t - a.t)
 }
@@ -59,7 +67,9 @@ export function waWords(n: Notice): string {
 }
 
 export function readChat(c: WaChat) {
-  const ids = new Set(c.items.filter((n) => n.unread).map((n) => n.id))
+  /* (what's for someone else in the office stays new for them) */
+  const me = meOf(useStore.getState().role)
+  const ids = new Set(c.items.filter((n) => newFor(n, me) || (n.unread && n.wa?.echo)).map((n) => n.id))
   if (!ids.size) return
   useStore.getState().commit((x) => { x.notices.forEach((n) => { if (ids.has(n.id)) n.unread = false }) })
 }
@@ -101,9 +111,14 @@ export function canWrite(s: Store, phone?: string): boolean {
   const last = s.notices.filter((n) => n.wa && !n.wa.echo && ten(n.wa.from) === d).map((n) => Date.parse(n.wa!.at || '')).filter((t) => !isNaN(t)).sort((a, b) => b - a)[0]
   return !!last && Date.now() - last < DAY - 10 * 60 * 1000
 }
+/** (Dec 27) an answer about a bill stays with the few who see the bill */
+function keepsTo(s: Store, phone: string): { for?: PersonKey[]; kind?: Notice['kind'] } {
+  const last = s.notices.filter((n) => n.wa && !n.wa.echo && ten(n.wa.from) === ten(phone)).sort((a, b) => Date.parse(b.wa!.at || '') - Date.parse(a.wa!.at || ''))[0]
+  return last?.for && last.kind === 'money' ? { for: last.for, kind: 'money' } : {}
+}
 /** send it from the office's number; sent: in their chat at once, on the right (WhatsApp shows it on the office phone
  *  too). It says why when it can't */
-export async function sendFromOffice(phone: string, text: string): Promise<{ ok: boolean; why?: string; window?: boolean }> {
+export async function sendFromOffice(phone: string, text: string, o: { /** the same answer went to these people too */ also?: string[] } = {}): Promise<{ ok: boolean; why?: string; window?: boolean }> {
   const st = useStore.getState()
   if (!REAL.waSend) return { ok: false, why: 'Sending from Tile OS works once it’s published.' }
   if (!canWrite(st, phone)) return { ok: false, window: true, why: 'It’s been more than a day since they wrote to the office.' }
@@ -111,7 +126,7 @@ export async function sendFromOffice(phone: string, text: string): Promise<{ ok:
   if (!r.ok) return { ok: false, why: r.why, window: (r as { window?: boolean }).window }
   const me = meOf(st.role)
   st.commit((x) => {
-    x.notices.unshift({ id: `wa.out.${Date.now()}`, text: `${PEOPLE[me]?.short || 'The office'}: ${text}`, when: 'Just now', kind: 'field', unread: false, for: undefined, wa: { from: `+1${ten(phone)}`, to: '', body: text, type: 'text', at: new Date().toISOString(), echo: true, done: true, by: me } } as Notice)
+    x.notices.unshift({ id: `wa.out.${Date.now()}`, text: `${PEOPLE[me]?.short || 'The office'}: ${text}`, when: 'Just now', kind: 'field', unread: false, ...keepsTo(x, phone), wa: { from: `+1${ten(phone)}`, to: '', body: text, type: 'text', at: new Date().toISOString(), echo: true, done: true, by: me, ...(o.also?.length ? { also: o.also } : {}) } } as Notice)
   }, undefined, { undo: false })
   return { ok: true }
 }
@@ -166,9 +181,38 @@ export function chatProject(s: Store, items: Notice[], who?: PersonKey): string 
   return ''
 }
 
+/** the project a chat is about, itself */
+export function chatJob(s: Store, items: Notice[], who?: PersonKey) {
+  const name = chatProject(s, items, who)
+  return name ? Object.values(s.jobs).find((j) => j.name === name) : undefined
+}
+/** (Dec 27) who gets each kind of message, as it's set (Settings, WhatsApp) or the usual one */
+export function whoseTopic(s: Store, topic: WaTopic, o: { site?: string; from?: string; fromRole?: string } = {}) {
+  return whoGets(topic, { team: s.team as { key: string; role?: string; status?: string }[], rules: s.rules.waWho, pay: s.rules.autoWho?.['pay-review'], ...o }) as { to: PersonKey; for?: PersonKey[] } | null
+}
+/** put in someone else's hands: what they wrote since our last answer (at least their last message) */
+export function giveChat(c: WaChat, topic: WaTopic) {
+  const st = useStore.getState()
+  const job = chatJob(st, c.items, c.who)
+  const g = whoseTopic(st, topic, { site: job ? siteManagerOf(st, job) : undefined, from: c.who, fromRole: st.team.find((m) => m.key === c.who)?.role })
+  if (!g) return
+  const back = [...c.items].reverse()
+  const cut = back.findIndex((n) => n.wa?.echo)
+  const ids = new Set((cut > 0 ? back.slice(0, cut) : back.filter((n) => !n.wa?.echo).slice(0, 1)).map((n) => n.id))
+  st.commit((x) => {
+    x.notices.forEach((n) => {
+      if (!ids.has(n.id) || !n.wa) return
+      n.wa.topic = topic
+      n.wa.whose = g.to
+      if (g.for) { n.for = g.for; n.kind = 'money' } else if (n.kind === 'money') { delete n.for; n.kind = 'field' }
+      if (g.to !== meOf(x.role)) n.unread = true
+    })
+  }, `${PEOPLE[g.to]?.short || 'They'} ${g.to === meOf(st.role) ? 'have' : 'has'} it now`.replace(/^.* have it now$/, 'It’s yours now'), { undo: true })
+}
+
 /** what the office would answer, as the company's AI writes it: short, friendly, plain words — from the chat and what
  *  Tile OS knows about their projects */
-export async function draftAnswer(s: Store, c: WaChat): Promise<string> {
+export async function draftAnswer(s: Store, c: WaChat, also: string[] = []): Promise<string> {
   const ai = (REAL as any).ai as undefined | ((p: string, pages: Blob[], signal?: AbortSignal, o?: { fast?: boolean }) => Promise<string>)
   if (!ai) return ''
   const said = c.items.slice(-14).map((n) => `${n.wa!.echo ? 'Office' : c.name}: ${waWords(n).replace(/\s+/g, ' ').slice(0, 400)}`).join('\n')
@@ -182,6 +226,7 @@ export async function draftAnswer(s: Store, c: WaChat): Promise<string> {
     jobs.length ? `\nTheir projects in Tile OS:\n${jobs.map((j) => `- ${j.name}: ${j.stage}${j.pct != null ? `, ${j.pct}%` : ''}${j.dates?.start ? `, starts ${j.dates.start}` : ''}`).join('\n')}` : '',
     made.length ? `\nTo-dos Tile OS made from their messages:\n${made.join('\n')}` : '',
     '',
+    also.length ? `The same message also goes to ${andList(also)}, on the same project, who didn't see the question: make it clear by itself, and don't say who asked.` : '',
     'Write the office\'s next message to them: short and friendly, plain everyday words, at most two sentences, no emojis. Never promise a date or a price Tile OS doesn\'t show; when something is unclear, ask one question. Nothing to answer (a thank-you): a short "Thanks!". Answer with the message only.',
   ].filter(Boolean).join('\n')
   const out = await ai(prompt, [], undefined, { fast: true }).catch(() => '')
@@ -209,18 +254,21 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
     const p = s.punch.find((x) => x.id === id) as { id: string; text?: string; title?: string; jobId?: string } | undefined
     return p ? { id, title: p.text || p.title || 'Touch-up', jobId: p.jobId, open: () => s.open({ t: 'touchups', jobId: p.jobId } as any) } : undefined
   }
+  const me = meOf(s.role)
   let lastDay = ''
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-wa-thread={c.key}>
       <div className="flex shrink-0 items-center gap-2.5 border-b border-line-2 bg-white px-4 py-2.5 max-sm:px-3" data-panelbar>
-        <button onClick={onBack} aria-label="Back to the inbox" className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-lg pl-1 pr-2 text-[0.84375rem] font-semibold text-brand-700 transition hover:bg-brand-50 lg:hidden"><ChevronLeft className="h-5 w-5" />Inbox</button>
+        <button onClick={onBack} aria-label="Back to the inbox" className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-lg pl-1 pr-2 text-[0.84375rem] font-semibold text-brand-700 transition hover:bg-brand-50 max-sm:-ml-1.5 max-sm:pr-1 lg:hidden"><ChevronLeft className="h-5 w-5 max-sm:h-6 max-sm:w-6" /><span className="max-sm:hidden">Inbox</span></button>
         <WaFace c={c} size={40} />
         <span className="min-w-0 flex-1">
           <span className="block break-words text-[1rem] font-semibold leading-snug text-ink" data-wa-name>{c.name}</span>
-          <span className="block text-[0.78125rem] leading-snug text-muted" data-wa-sub>{c.of && <><span className="max-sm:block">{c.of}</span><span className="max-sm:hidden"> · </span></>}{c.name !== c.phone ? `${c.phone} · ` : ''}WhatsApp</span>
+          <span className="block text-[0.78125rem] leading-snug text-muted" data-wa-sub>{c.of && <><span className="max-sm:block">{c.of}</span><span className="max-sm:hidden"> · </span></>}{c.name !== c.phone && <span className="whitespace-nowrap">{c.phone}</span>}<span className={cn(c.name !== c.phone && 'max-sm:hidden')}>{c.name !== c.phone ? ' · ' : ''}WhatsApp</span></span>
         </span>
+        <WhoFor c={c} />
         {onArchive && <Button className="h-9 rounded-full px-3.5 max-sm:w-10 max-sm:px-0" icon={<Archive />} onClick={onArchive} aria-label="Archive" data-wa-archive><span className="max-sm:hidden">Archive</span></Button>}
       </div>
+      <WhoAsk c={c} />
       <div className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-[#f3f0ea] px-4 pt-3 max-sm:px-3" data-wa-messages onLoadCapture={grew} onLoadedMetadataCapture={grew}
         onScroll={(e) => { const el = e.currentTarget; stay.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120 }}>
         {blocksOf(s, c.items).map((list) => {
@@ -241,6 +289,7 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
               <div className={cn('mt-2 flex', ours ? 'justify-end' : 'justify-start')} data-wa-msg={n.id} data-wa-side={ours ? 'ours' : 'theirs'}>
                 <div className={cn('flex min-w-0 max-w-[80%] flex-col', ours ? 'items-end' : 'items-start')}>
                   <div className={cn('rounded-2xl px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.08)]', ours ? (n.wa?.waiting ? 'rounded-br-md border border-dashed border-brand-300 bg-brand-50 text-ink' : 'rounded-br-md bg-brand-600 text-white') : 'rounded-bl-md bg-white text-ink', n.unread && !ours && 'ring-2 ring-brand-200')} data-wa-waiting={n.wa?.waiting ? '1' : undefined}>
+                    {ours && n.wa?.by && n.wa.by !== me && PEOPLE[n.wa.by as PersonKey] && <div className={cn('mb-0.5 text-[0.75rem] font-semibold', n.wa?.waiting ? 'text-brand-700' : 'text-white/80')} data-wa-by>{PEOPLE[n.wa.by as PersonKey].short}</div>}
                     {shown && <WaFiles list={list} name={c.name} ours={ours} />}
                     {!shown && (voice || pics > 0) && (
                       <div className={cn('mb-0.5 inline-flex items-center gap-1 text-[0.75rem] font-semibold', ours ? 'text-white/80' : 'text-muted')} data-wa-kind={voice ? 'voice' : 'media'}>
@@ -252,6 +301,7 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
                     <div className={cn('mt-0.5 text-right text-[0.6875rem] tnum', n.wa?.waiting ? 'text-brand-700' : ours ? 'text-white/75' : 'text-faint')} data-wa-time>{n.wa?.waiting ? 'Goes when they reply' : clock(noticeDay(list[list.length - 1]).min)}</div>
                   </div>
                   {shown && <WaProject list={list} ask={asks.get(list[list.length - 1].id)} ours={ours} />}
+                  {!!n.wa?.also?.length && <div className="mt-1 px-1 text-right text-[0.75rem] text-muted" data-wa-also>Also to {andList(n.wa.also)}</div>}
                   {n.wa?.failed && <div className="mt-1 text-[0.75rem] text-bad-600" data-wa-failed>Didn’t go: {n.wa.failed}</div>}
                   {(n.wa?.tell || []).map((x, i) => <TellCard key={i} n={n} i={i} x={x} />)}
                   {/* what it made: tap one, it opens */}
@@ -273,6 +323,36 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
   )
 }
 
+/** (Dec 27) who in the office it's for: on top of the chat. Tap: give it to someone else */
+function WhoFor({ c }: { c: WaChat }) {
+  const s = useStore()
+  const me = meOf(s.role)
+  if (!c.whose || !PEOPLE[c.whose] || s.role === 'accounting') return null
+  const job = chatJob(s, c.items, c.who)
+  const to = (t: WaTopic) => whoseTopic(s, t, { site: job ? siteManagerOf(s, job) : undefined, from: c.who, fromRole: s.team.find((m) => m.key === c.who)?.role })?.to
+  return (
+    <Menu align="end" width={270} trigger={
+      <button type="button" aria-label={`For ${PEOPLE[c.whose].short}. Change`} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-wash px-3 text-[0.875rem] font-semibold text-ink transition hover:bg-wash-2 max-sm:px-2" data-wa-whose={c.whose} data-wa-topic={c.topic}>
+        <Avatar who={c.whose} size={20} /><span className="max-sm:hidden">{c.whose === me ? 'For you' : `For ${PEOPLE[c.whose].short}`}</span><ChevronDown className="h-4 w-4 text-faint" />
+      </button>
+    }>
+      {TOPICS.map((t) => { const k = to(t.key); return k && PEOPLE[k] ? <MenuItem key={t.key} icon={<Avatar who={k} size={22} />} checked={c.topic === t.key} hint={k === me ? 'You' : PEOPLE[k].short} onSelect={() => giveChat(c, t.key)} data-wa-give={t.key}>{t.label}</MenuItem> : null })}
+    </Menu>
+  )
+}
+
+/** nobody could tell what it's about: asked once, one tap */
+function WhoAsk({ c }: { c: WaChat }) {
+  const s = useStore()
+  if (c.topic !== 'unsure' || s.role === 'accounting') return null
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-2 bg-white px-4 py-2.5" data-wa-ask>
+      <span className="text-[0.9375rem] font-semibold text-ink">What is it about?</span>
+      <span className="flex gap-1.5">{([['job', 'The job'], ['money', 'A bill'], ['price', 'A price']] as const).map(([k, l]) => <button key={k} type="button" onClick={() => giveChat(c, k)} className="inline-flex h-9 items-center rounded-full bg-wash px-3.5 text-[0.875rem] font-semibold text-ink transition hover:bg-wash-2" data-wa-ask-pick={k}>{l}</button>)}</span>
+    </div>
+  )
+}
+
 /* the buttons of the answer box: one look (round, 44px high) */
 const BTN = 'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-[0.9375rem] font-semibold transition disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4'
 const drafts = new Map<string, string>()
@@ -286,25 +366,56 @@ function WaReply({ c }: { c: WaChat }) {
   const [why, setWhy] = React.useState('')
   const open = canWrite(s, c.phone)
   const ready = useFormReady('reply')
-  React.useEffect(() => { if (!open) void loadForms() }, [open])
+  /* (Dec 27, Jacob: "the groups that have more than one person") everyone writes in his own chat; an answer about the job
+     goes to the others on it too — ticked already, one line to see who. Not a bill's, and not a thank-you */
+  const job = c.who ? undefined : chatJob(s, c.items)
+  const others = React.useMemo(() => (job ? updatePeople(s, job.id).filter((p) => p.phone && p.phone !== ten(c.phone)) : []), [job?.id, job?.loop, job?.contacts, c.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* (the others may have written longer ago than a day: is our message to write first approved?) */
+  React.useEffect(() => { if (!open || others.length) void loadForms() }, [open, others.length])
+  const [also, setAlso] = React.useState<string[] | null>(null)
+  const [pick, setPick] = React.useState(false)
+  const small = /^(ok(ay)?|thanks?( you)?( so much)?|thank you|got it|sure|yes|yep|no|no problem|np|great|perfect|👍|🙏)[\s!.,]*$/i.test(text.trim())
+  const auto = c.topic === 'money' ? [] : others.filter((p) => p.on).map((p) => p.id)
+  const them = others.filter((p) => (also ?? (small ? [] : auto)).includes(p.id))
   const write = async () => {
     setBusy('draft')
-    const d = await draftAnswer(useStore.getState(), c).catch(() => '')
+    const d = await draftAnswer(useStore.getState(), c, others.filter((p) => (also ?? auto).includes(p.id)).map((p) => p.name)).catch(() => '')
     setBusy('')
     if (d) { setText(d); drafts.set(c.key, d) }
   }
   React.useEffect(() => {
     setText(drafts.get(c.key) || '')
     setWhy('')
+    setAlso(null)
+    setPick(false)
     if (ai && !c.last.wa?.echo && !drafts.has(c.key)) void write()
   }, [c.key, c.items.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** the others: the same words, with the project in front (they have more than one) */
+  const passOn = async (t: string): Promise<{ ok: string[]; bad: string[] }> => {
+    const ok: string[] = [], bad: string[] = []
+    const words = job && !t.toLowerCase().includes(job.name.toLowerCase()) ? `${job.name}: ${t}` : t
+    const can = useWaForms.getState().forms?.find((f) => f.key === 'reply')?.status === 'approved'
+    for (const p of them) {
+      const st = useStore.getState()
+      const r = canWrite(st, p.phone) ? await sendFromOffice(p.phone!, words) : can ? await writeFirst(p.phone!, p.name, job?.name || '', words) : { ok: false }
+      ;(r.ok ? ok : bad).push(p.name)
+    }
+    return { ok, bad }
+  }
+  const done = async (t: string) => {
+    const x = them.length ? await passOn(t) : { ok: [], bad: [] }
+    if (x.ok.length) useStore.getState().commit((st) => { const n = st.notices.find((y) => y.wa?.echo && ten(y.wa.from) === ten(c.phone) && y.wa.body === t); if (n?.wa) n.wa.also = x.ok }, undefined, { undo: false })
+    setText(''); drafts.delete(c.key); setWhy(''); setAlso(null); setPick(false)
+    /* (sent: it's in the chat, with who else got it; nothing pops up over it) */
+    if (x.bad.length) showPop({ title: `It didn’t reach ${andList(x.bad)}`, sub: 'More than a day since they wrote to the office, and Meta hasn’t approved our messages yet.', tone: 'warn' })
+  }
   const send = async () => {
     const t = text.trim()
     if (!t) return
     setBusy('send')
     const r = await sendFromOffice(c.phone, t)
+    if (r.ok) await done(t); else setWhy(r.why || 'Couldn’t send. Try again.')
     setBusy('')
-    if (r.ok) { setText(''); drafts.delete(c.key); setWhy(''); toast(`Sent to ${c.name}`) } else setWhy(r.why || 'Couldn’t send. Try again.')
   }
   /* (Dec 24) more than a day: the approved message first, the answer right after they reply */
   const sendFirst = async () => {
@@ -312,22 +423,41 @@ function WaReply({ c }: { c: WaChat }) {
     if (!t) return
     setBusy('send')
     const r = await writeFirst(c.phone, c.name, chatProject(useStore.getState(), c.items, c.who), t)
+    if (r.ok) await done(t); else setWhy(r.why || 'Couldn’t send. Try again.')
     setBusy('')
-    if (r.ok) { setText(''); drafts.delete(c.key); setWhy(''); toast(`Sent to ${c.name}`, { description: 'Your message goes when they reply.' }) } else setWhy(r.why || 'Couldn’t send. Try again.')
   }
   return (
     <div className="shrink-0 border-t border-line-2 bg-white px-3 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-2.5" data-wa-reply={open ? 'open' : 'closed'}>
       {!open && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-closed>{ready ? 'More than a day since they wrote. Send: an approved message goes first, then yours the moment they reply.' : 'More than a day since they wrote. Until Meta approves Tile OS’s messages (Settings, Connections, WhatsApp): copy it, or open WhatsApp with it.'}</p>}
       {why && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-bad-600" data-wa-why>{why}</p>}
+      {others.length > 0 && (open || ready) && (
+        <div className="mb-2 px-1" data-wa-others={them.map((p) => p.id).join(',')}>
+          <p className="text-[0.875rem] leading-snug text-ink-2">{them.length ? <>Also to <span className="font-semibold text-ink">{andList(them.map((p) => p.name))}</span></> : <>Only to <span className="font-semibold text-ink">{c.name}</span></>} <button type="button" onClick={() => setPick(!pick)} className="ml-1 font-semibold text-brand-700" data-wa-others-change>{pick ? 'Done' : 'Change'}</button></p>
+          {pick && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {others.map((p) => {
+                const on = them.some((x) => x.id === p.id)
+                return (
+                  <button key={p.id} type="button" aria-pressed={on} onClick={() => setAlso(on ? them.filter((x) => x.id !== p.id).map((x) => x.id) : [...them.map((x) => x.id), p.id])}
+                    className={cn('inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[0.84375rem] font-semibold transition', on ? 'bg-forest-50 text-forest-800 ring-1 ring-forest-200' : 'bg-wash text-ink-2 hover:bg-wash-2')} data-wa-other={p.id}>
+                    {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}{p.name}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex items-end gap-2">
-        <textarea value={busy === 'draft' ? '' : text} rows={2} placeholder={busy === 'draft' ? 'Writing an answer' : 'Write an answer'} disabled={busy === 'draft'}
+        {/* (as tall as what's in it: an answer is never cut) */}
+        <textarea value={busy === 'draft' ? '' : text} rows={Math.min(6, Math.max(1, text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / (window.innerWidth < 640 ? 26 : 70))), 0)))} placeholder={busy === 'draft' ? 'Writing an answer' : 'Write an answer'} disabled={busy === 'draft'}
           onChange={(e) => { setText(e.target.value); drafts.set(c.key, e.target.value) }}
-          className="max-h-40 min-h-11 flex-1 resize-none rounded-2xl border border-line bg-pure px-3.5 py-2.5 text-[0.9375rem] leading-snug text-ink outline-none transition focus:border-brand-300 focus:ring-[0.1875rem] focus:ring-brand-50" data-wa-text />
+          className="max-h-40 min-h-11 flex-1 resize-none [field-sizing:content] rounded-2xl border border-line bg-pure px-3.5 py-2.5 text-[0.9375rem] leading-snug text-ink outline-none transition focus:border-brand-300 focus:ring-[0.1875rem] focus:ring-brand-50" data-wa-text />
         {ai && <button type="button" onClick={write} disabled={!!busy} aria-label="Write it for me" title="Write it for me" className={cn(BTN, 'w-11 bg-wash px-0 text-ink hover:bg-wash-2')} data-wa-draft><AiSpark className="h-5 w-5" label="" /></button>}
         {open
-          ? <button type="button" onClick={send} disabled={!text.trim() || !!busy} className={cn(BTN, 'bg-brand-600 text-white hover:bg-brand-700')} data-wa-send><Send />Send</button>
+          ? <button type="button" onClick={send} disabled={!text.trim() || !!busy} aria-label="Send" className={cn(BTN, 'bg-brand-600 text-white hover:bg-brand-700 max-sm:w-11 max-sm:px-0')} data-wa-send><Send /><span className="max-sm:hidden">Send</span></button>
           : ready
-          ? <button type="button" onClick={sendFirst} disabled={!text.trim() || !!busy} className={cn(BTN, 'bg-brand-600 text-white hover:bg-brand-700')} data-wa-send-first><Send />Send</button>
+          ? <button type="button" onClick={sendFirst} disabled={!text.trim() || !!busy} aria-label="Send" className={cn(BTN, 'bg-brand-600 text-white hover:bg-brand-700 max-sm:w-11 max-sm:px-0')} data-wa-send-first><Send /><span className="max-sm:hidden">Send</span></button>
           : (
             <>
               <button type="button" onClick={() => copyText(text)} disabled={!text.trim()} className={cn(BTN, 'bg-wash text-ink hover:bg-wash-2 max-sm:w-11 max-sm:px-0')} aria-label="Copy" data-wa-copy><Copy /><span className="max-sm:hidden">Copy</span></button>

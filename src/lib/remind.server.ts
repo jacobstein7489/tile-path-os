@@ -137,7 +137,7 @@ const setAfter = (t: Task, day: string, time: number) => {
   return at != null && at > time;
 };
 type Meeting = { id: string; jobId?: string; kind?: string; title: string; date: string; start: number; dur?: number; people?: string[]; where?: string; by?: string; done?: boolean | string };
-type Notice = { id: string; jobId?: string; text: string; unread?: boolean; open?: { t: string; [k: string]: any }; for?: string[]; by?: string; kind?: string };
+type Notice = { id: string; jobId?: string; text: string; unread?: boolean; open?: { t: string; [k: string]: any }; for?: string[]; by?: string; kind?: string; /** (Dec 27) a WhatsApp message: who it's for (lib/wasort) */ wa?: { whose?: string; topic?: string; echo?: boolean } };
 /** a record and when it was saved: its day (where the person is) and the moment */
 export type Rec<T> = { data: T; saved: string; at?: number };
 /* what someone sent you that can't wait: said the way a phone shows it, a title and a line under it */
@@ -193,7 +193,7 @@ export function bornAt(id: string): number | undefined {
   return v > 1.6e12 && v < 4.2e12 ? v : undefined;
 }
 /** every thing for this person at this minute (in their time zone), each with the tag it's sent under once */
-export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], jobName: (id?: string) => string, now: { day: string; min: number }, more: { notices?: Rec<Notice>[]; nameOf?: (k: string) => string; nowMs?: number; /** each one's login (the admin gets the team's late things in the morning) */ roleOf?: (k: string) => string | undefined; /** (Dec 4) work days late before something counts as not being handled (Settings → Company rules; 2) */ line?: number; /** (Dec 4) the reminders turned off (Settings → Automations) */ quiet?: boolean;
+export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], jobName: (id?: string) => string, now: { day: string; min: number }, more: { notices?: Rec<Notice>[]; /** (Dec 27) whether someone has the app on a phone */ reach?: (k: string) => boolean; nameOf?: (k: string) => string; nowMs?: number; /** each one's login (the admin gets the team's late things in the morning) */ roleOf?: (k: string) => string | undefined; /** (Dec 4) work days late before something counts as not being handled (Settings → Company rules; 2) */ line?: number; /** (Dec 4) the reminders turned off (Settings → Automations) */ quiet?: boolean;
   /** (Dec 16) only one part: what's due right now (a to-do at its time, a meeting soon, someone reminding you, an
    *  update), or only the day's short summaries (the morning's, 1 PM's). Both when it isn't said */
   part?: "timed" | "digest" } = {}): PushMessage[] {
@@ -265,6 +265,9 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
     const born = bornAt(n.id);
     const when = born ?? (n.unread === false ? undefined : at);
     if (!when || nowMs - when > 20 * 60e3 || when - nowMs > 5 * 60e3) continue;
+    /* (Dec 27) a WhatsApp message: only the one it's for (no phone of his on the list: the owner's). Not sorted yet: a
+       few minutes more, then everyone's as before */
+    if (n.wa && !n.wa.echo && (n.wa.whose ? (more.reach?.(n.wa.whose) === false ? myRole !== "owner" : n.wa.whose !== person) : nowMs - when < 4 * 60e3)) continue;
     out.push({ ...sayNotice(n.text), tag: `n:${person}:${n.id}`, open: n.open?.t ? { ...n.open } : { t: "inbox" } });
   }
   }
@@ -684,7 +687,7 @@ export async function remindNow(): Promise<{ ok: boolean; sent: number; due: num
      the morning's summaries (they read every to-do), nor by one person's trouble */
   for (const p of people) {
     try {
-      const list = dueFor(p.person, tasksAt(p.tz), meetings, jobName, p.now, { notices, nameOf, nowMs, roleOf, part: "timed" });
+      const list = dueFor(p.person, tasksAt(p.tz), meetings, jobName, p.now, { notices, nameOf, nowMs, roleOf, reach: (k) => byPerson.has(k), part: "timed" });
       const crew = crewDue(p.person, p.now, { rules, jobs: jobList, roleOf });
       if (crew) list.push(crew);
       /* (the updates are read only in the 5 PM window, and only the jobs being worked) */

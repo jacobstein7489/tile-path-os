@@ -47,7 +47,8 @@ async function goThrough() {
       S().commit((s) => { const x = s.notices.find((y) => y.id === n.id); if (x?.wa) x.wa.done = true }, undefined, { undo: false })
       const wa = n.wa!
       const who = whoByPhone(S(), wa.from, wa.name)
-      let words = (wa.body || '').trim()
+      /* (Dec 27) a voice note the server wrote down already */
+      let words = (wa.body || wa.heard || '').trim()
       const files: WaFile[] = []
       const have = new Set(waFiles(n).map((f) => f.i))
       for (const [i, m] of (wa.media || []).entries()) {
@@ -57,7 +58,7 @@ async function goThrough() {
         if (!r || !r.ok) continue
         files.push(r.file)
         /* a voice note: in words */
-        if (r.audio && REAL.waHear) { const t = (await REAL.waHear(r.audio, r.file.type).catch(() => '')).trim(); if (t) words = words ? `${words} ${t}` : t }
+        if (r.audio && REAL.waHear && !wa.heard) { const t = (await REAL.waHear(r.audio, r.file.type).catch(() => '')).trim(); if (t) words = words ? `${words} ${t}` : t }
       }
       let made: { t: 'task' | 'punch'; id: string; jobId: string }[] = []
       /* (Dec 23) what the installer or the GC should hear about it — to pass on, with one tap */
@@ -70,7 +71,7 @@ async function goThrough() {
         if (who.key) x.by = who.key
         if (made[0]?.jobId) x.jobId = made[0].jobId
         putFiles(x.wa, files)
-        x.wa = { ...x.wa, done: true, heard: words !== (wa.body || '').trim() ? words : undefined, made: made.map((m) => m.id), ...(tell.length ? { tell } : {}) }
+        x.wa = { ...x.wa, done: true, heard: words !== (wa.body || '').trim() ? words : x.wa.heard, made: made.map((m) => m.id), ...(tell.length ? { tell } : {}) }
       }, undefined, { undo: false })
     }
   } finally { busy = false }

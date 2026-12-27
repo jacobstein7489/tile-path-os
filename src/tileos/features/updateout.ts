@@ -40,7 +40,7 @@ export function updatePeople(s: Pick<Store, 'jobs' | 'clients'>, jobId: string):
     keys.forEach((k) => seen.add(k))
     return [{ id: phone || email, name: (x.name || '').trim() || email || phone, ...(x.role ? { role: x.role } : {}), ...(phone ? { phone } : {}), ...(email ? { email } : {}), way, own: x.own, billing: isBilling(x.role) }]
   })
-  const picked = job.shareUpd?.to
+  const picked = job.loop
   const first = list.some((x) => x.own && !x.billing) ? list.filter((x) => x.own && !x.billing) : list.filter((x) => !x.billing).slice(0, 1)
   return list.map(({ own: _o, billing: _b, ...x }) => ({ ...x, on: picked ? picked.includes(x.id) : first.some((f) => f.id === x.id) }))
 }

@@ -83,6 +83,8 @@ export interface Rules {
   /** who an automation goes to, when the admin picked someone (Settings → Automations): the crew list, the daily
    *  updates, Visit the jobs, installer pay, billing, invoice reminders */
   autoWho?: Record<string, PersonKey>
+  /** (Dec 27) who gets what on the office's WhatsApp (Settings, WhatsApp): the job, the bills, the prices (none picked: the usual one) */
+  waWho?: import('@/lib/wasort').WaWho
   /** (Dec 27) the day's updates in one email, by themselves in the evening: to these people (none set: the owners) and any other address, and the hour at the latest (none set: 7 PM). Off: autoOff 'day-mail' */
   dayMail?: { to?: PersonKey[]; extra?: string[]; at?: number }
   /** the crew list, emailed when it's sent: to these people (none set: everyone on the team but estimating), or off */

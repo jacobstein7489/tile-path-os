@@ -278,9 +278,11 @@ export interface Job {
   /** this job's own people — the homeowner, the designer, the super — with their phone: a client like "NJ Private
    *  Customer" is many homeowners, so each job keeps who to call */
   contacts?: JobContact[]
-  /** (Dec 27) its daily updates go on to the contractor too: on as it was left, and to whom (a phone's ten digits, or an
-   *  email) */
-  shareUpd?: { on: boolean; to?: string[] }
+  /** (Dec 27) who on the contractor's side hears about this job (its updates, an answer on WhatsApp): a phone's ten digits,
+   *  or an email, each. None picked yet: the job's own people */
+  loop?: string[]
+  /** (Dec 27) its daily updates go on to them too: as it was left the last time */
+  shareOn?: boolean
   /** the designer on this job, picked on the project's details (none: the one who works with its client · "none": no
    *  designer on it) */
   designerId?: string

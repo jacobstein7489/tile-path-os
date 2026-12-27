@@ -36,6 +36,8 @@ export type Io = {
 const BUCKET = "tileos-files";
 const WHOLE = 20_000_000;
 
+/** the real ones (the sorting reads and writes the same way: lib/wasort.server) */
+export const waIo = () => real();
 async function real(): Promise<Io> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const db = supabaseAdmin as any;

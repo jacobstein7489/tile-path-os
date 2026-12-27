@@ -304,7 +304,7 @@ export function ReviewPanel({ job, day, onSent, dayPick, onMark, film }: { /** a
     if (read.change) setChange(true)
   }, [read])
   /* (Dec 27) on to the contractor too: as it was left on this job the last time, to the same people */
-  const [share, setShare] = React.useState(!!job.shareUpd?.on)
+  const [share, setShare] = React.useState(!!job.shareOn)
   const [them, setThem] = React.useState<OnJob[]>(() => updatePeople(s, job.id))
   const goes = share ? them.filter((p) => p.on) : []
   const cam = React.useRef<HTMLInputElement>(null)
@@ -325,7 +325,7 @@ export function ReviewPanel({ job, day, onSent, dayPick, onMark, film }: { /** a
     const ups = [...byRoom.values()].flatMap((r) => r.media.filter((m) => fileOf[m.id]).map((m) => ({ rn: r.room, id: m.id, f: fileOf[m.id] })))
     const entryId = sendDailyUpdate(job.id, { who, workers: job.workers, blocked, shortage, change, tomorrow: [], also: goes.length ? andList(goes.map((p) => p.name)) : undefined, note: note.trim() || undefined, day: past ? day : undefined, rooms: [...byRoom.values()] })
     if (entryId && ups.length) void keepDailyMedia(job.id, entryId, ups, noRooms)
-    if (them.length && (share || job.shareUpd)) s.commit((st) => { const j = st.jobs[job.id]; if (j) j.shareUpd = { on: share, to: them.filter((p) => p.on).map((p) => p.id) } }, undefined, { undo: false })
+    if (them.length && (share || job.shareOn)) s.commit((st) => { const j = st.jobs[job.id]; if (j) { j.shareOn = share; if (goes.length) j.loop = goes.map((p) => p.id) } }, undefined, { undo: false })
     if (entryId && goes.length) void shareUpdate(job.id, entryId, goes, ups.map((u) => u.f).filter((f) => !isVideoFile(f))).then((r) => { const x = shareWords(r); if (x) showPop(x) })
     clearDraft(job.id)
     onSent()
