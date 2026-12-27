@@ -191,7 +191,7 @@ export function Sidebar() {
   return (
     /* (Dec 23, v19) the menu on the stone, no line of its own; on top + New and the search (there's no bar over the page
        any more — the page starts at the top), at the bottom the helper and you */
-    <aside className="fixed inset-y-0 left-0 z-30 flex w-[var(--menu-w)] flex-col border-r border-line bg-side max-lg:hidden" data-side-menu>
+    <aside className="fixed inset-y-0 left-0 z-30 flex w-[var(--menu-w)] flex-col border-r border-side-line bg-side max-lg:hidden" data-side-menu>
       <button onClick={() => go(homeOf(role))} className="flex shrink-0 items-center gap-2.5 px-4 pb-3.5 pt-4 text-left">
         <Logo size={28} />
         <span className="min-w-0 leading-[1.1]">
@@ -228,7 +228,7 @@ export function Sidebar() {
           )
         })}
       </nav>
-      <div className="flex shrink-0 flex-col gap-1 border-t border-line px-3 pb-3 pt-2.5">
+      <div className="flex shrink-0 flex-col gap-1 border-t border-side-line px-3 pb-3 pt-2.5">
         <AskIcon row />
         <Menu
           align="start"

@@ -35,6 +35,7 @@ import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '
 import { peopleOn, turnOn, namesOf, stepLabel, estSteps, stepAfter, setEstimatePeople } from './estpeople'
 import { setEstimateDue, estStartTakeoff, estHandOff, estSendBack, estAddNote, estToggleNote, estRemoveNote, aiDraftFor, applyAiDraft, plansUploaded, docUploaded, estAddArea, estAddSurface, estSetArea, estRemoveArea, setEstTeam, companyAreas, companySurfaces, addCompanyArea, surfaceOf, EST_PEOPLE, sameJobCandidates, moveEstimateTo, TEAM_KEYS, TEAM_LABEL } from './estflow'
 import { insidePeople } from './steps-ui'
+import { EstAsk } from './estreq'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { jobMoney } from './job/money-tab'
 import { ActivityRow } from './activity'
@@ -262,7 +263,7 @@ const QbEstimatesPage = React.memo(function QbEstimatesPage({ qb }: { qb: QbList
   /* a job: one estimate opens on itself; more than one, on the list of them (each by itself) */
   const open = React.useCallback((l: QLine) => {
     const s = useStore.getState()
-    if (l.none) { window.open(`https://app.qbo.intuit.com/app/customerdetail?nameId=${encodeURIComponent(l.none)}`, '_blank', 'noopener'); return }
+    if (l.none) { s.open({ t: 'qbnone', id: l.none, name: l.name, of: l.of }); return }
     if (l.bid) { const b = l.bid; const first = (b.standing === 'won' && b.docs.find((d) => qbCat(d) === 'approved')) || b.docs[0]; s.open({ t: 'qbest', id: first.id, ids: b.docs.map((d) => d.id), all: b.docs.length > 1 }) }
     else if (l.ours) s.open({ t: 'estimate', id: l.ours.id })
   }, [])
@@ -593,13 +594,14 @@ function RevPick({ e, shown, onPick, onCompare }: { e: Estimate; shown: Estimate
   )
 }
 
-export function EstimateModal({ id, level }: { id: string; level: number }) {
+export function EstimateModal({ id, desk: atDesk, level }: { id: string; /** straight to the measuring desk */ desk?: boolean; level: number }) {
   const s = useStore()
   const e = s.estimates.find((x) => x.id === id)
   const [revN, setRevN] = React.useState<number | null>(null)
   const [panel, setPanel] = React.useState<EstPanel>(null)
   const paperRef = React.useRef<HTMLDivElement>(null)
   const [noteAt, setNoteAt] = React.useState<string | null>(null)
+  const [desk0, setDesk0] = React.useState(!!atDesk)
   const [takeoffBy, setTakeoffBy] = React.useState<PersonKey>(() => { const x = s.estimates.find((y) => y.id === id); return (x && peopleOn(s, x, 'takeoff')[0]) || 'takeoff' })
   if (!e) return null
   const j = s.jobs[e.jobId]
@@ -627,6 +629,8 @@ export function EstimateModal({ id, level }: { id: string; level: number }) {
   /* everyone acts for themselves; the owner can act for anyone */
   const canAct = ownerish(s) || (b === 'request' ? s.role === 'office' : turns.includes(me))
   const back = () => setPanel(null)
+  /* nothing measured yet: what's here and what's next, not an empty desk */
+  if (!desk0 && !e.revs.some((r) => r.lines.length) && ['request', 'takeoff'].includes(b) && ['request', 'estimating'].includes(st)) return <EstAsk e={e} level={level} onDesk={(p) => { setDesk0(true); setPanel(!p ? null : typeof p === 'string' ? { t: p } : { t: 'doc', doc: p.doc }) }} />
 
   /* the path: the request, every step inside the company (the company's own too), sent, approved */
   const steps = estSteps(s)

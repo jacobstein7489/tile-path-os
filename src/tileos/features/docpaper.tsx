@@ -11,7 +11,7 @@ export const DOC_FONT = 'font-[Helvetica,Arial,sans-serif]'
 
 /* the logo is drawn right in the page (not a picture to load), so it's always on the paper, even printed at once */
 const fit = (svg: string) => svg.replace('<svg ', '<svg width="100%" height="100%" preserveAspectRatio="xMinYMid meet" ')
-const MARK = fit(markSvg)
+export const MARK = fit(markSvg)
 const WORD = fit(wordSvg)
 /** the stone and COBBLESTONE · TILE INSTALLATION, side by side */
 export function DocLogo({ height = 40 }: { height?: number }) {

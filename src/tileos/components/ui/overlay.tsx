@@ -18,6 +18,8 @@ const WIDTHS = {
   sm: 'w-[min(33.75rem,94vw)]',
   md: 'w-[min(43.75rem,94vw)]',
   lg: 'w-[min(56.25rem,95vw)]',
+  /* an opened estimate: its green side, and the work */
+  est: 'w-[min(66rem,95vw)]',
   xl: 'w-[min(75rem,96vw)]',
   /* a project, an estimate: (Dec 3) nearly the whole screen — a small margin on each side, not two empty sides */
   full: 'w-[min(116rem,calc(100vw-4rem))]',
@@ -84,8 +86,11 @@ function slidesItself(el: Element | null, stop: Element): boolean {
   return false
 }
 export function Modal({
-  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked, closeInHead,
+  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked, closeInHead, aside,
 }: {
+  /** (Dec 26) a computer: a panel of its own color down the window's left side, its whole height — what it is and how much
+   *  stay in sight while the right side scrolls. A phone: the window draws its own top in its place */
+  aside?: React.ReactNode
   /** (Dec 4) a computer: its head draws its own ✕, in line with its other buttons (the project's) — none in the corner */
   closeInHead?: boolean
   /** (Dec 1) a phone: a sheet up from the bottom as tall as what's in it (its buttons right under what it says) — a thing
@@ -302,6 +307,7 @@ export function Modal({
             className={cn(
               'pointer-events-auto relative flex max-h-[92vh] flex-col overflow-hidden rounded-[1.25rem] bg-white shadow-modal outline-none animate-modal-in max-sm:max-h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)] max-sm:rounded-b-none',
               card && 'rounded-[1.625rem] bg-[#f0ece6]',
+              aside && 'sm:min-h-[min(31rem,92vh)] sm:flex-row',
               /* the whole sheet on a phone, however little is in it (not one that fits what's in it) */
               (tall || !fit) && size !== 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
               !tall && !fit && size === 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
@@ -320,12 +326,14 @@ export function Modal({
               className,
             )}
           >
+            {aside && <div className="relative w-[17.5rem] shrink-0 overflow-hidden max-sm:hidden" data-win-aside>{aside}</div>}
+            <div className={aside ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'contents'}>
             {card ? <><Dialog.Title className="sr-only">{typeof title === 'string' ? title : 'Details'}</Dialog.Title>{cardInside}</> : header ? (
               <>
                 {/* big headers scroll away with the content on phones; the way out stays put — on a computer the × in the
                     corner, on a phone a bar on top with a real Close button (and the window's name, on the big ones) */}
                 {stacked ? <div className="shrink-0 px-6 pt-3.5 max-sm:hidden">{back}</div> : !closeInHead && (
-                  <div className="absolute right-4 top-4 z-20 max-sm:hidden">
+                  <div className={cn('absolute right-4 top-4 z-20 max-sm:hidden', aside && 'right-8 top-6')}>
                     <CloseButton onClick={onClose} />
                   </div>
                 )}
@@ -357,6 +365,7 @@ export function Modal({
             {/* the bottom bar — the same on every window: a hairline over it, and every button a real button (the main
                 one blue, the others white with a thin edge — never gray words) */}
             {footer && !card && <div className={cn("flex shrink-0 items-center gap-2.5 border-t border-line-2 bg-white px-6 py-4 [&>button]:rounded-full sm:[&>button]:h-9 sm:[&>button]:px-4 max-sm:flex-wrap [&_button[data-variant=ghost]]:bg-wash-2 [&_button[data-variant=ghost]]:text-ink [&_button[data-variant=ghost]:hover]:bg-wash-3 max-sm:items-stretch max-sm:gap-2 max-sm:px-4 max-sm:pb-[calc(0.875rem+env(safe-area-inset-bottom,0))] max-sm:pt-3 max-sm:[&>span]:w-full max-sm:[&>span]:text-[0.78125rem] max-sm:[&>button]:ml-0 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1 max-sm:[&>button]:basis-0 max-sm:[&>button]:min-w-fit max-sm:[&>button]:px-3 max-sm:[&>button]:gap-1.5 max-sm:[&>div[aria-hidden]:empty]:hidden max-sm:[&>button]:whitespace-normal max-sm:[&>button]:py-2 max-sm:[&>button]:text-center max-sm:[&:has(>button:nth-of-type(3))]:flex-col max-sm:[&:has(>button:nth-of-type(3))>button]:basis-auto", footerClass)} data-modal-footer>{footer}</div>}
+            </div>
           </Dialog.Content>
         </div>
       </Dialog.Portal>

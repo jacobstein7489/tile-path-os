@@ -18,7 +18,7 @@ import { md } from '@/tileos/lib/today'
 import { qbEstimatesAll, qbEstimatesCached, qbEstimatesKept, estStanding, matchScore, surelyFor, fitOf, type QbEst, QB_EST_CHANGED, QB_EST_MARKED } from './qbscope'
 import type { QbEstLine } from '@/lib/quickbooks'
 import { qbLive } from './qbsync'
-import { DocHead } from './docpaper'
+import { EstShell, EstWork, type Sum, type WorkRoom } from './estlook'
 import { useSales, placesOf, standOf, standKey } from './reportsales'
 import { EstStatus, moveEst } from './qbwon'
 import { blankPO } from './poest'
@@ -158,7 +158,7 @@ export function qbRooms(x: Pick<QbEst, 'lines'>): { name: string; floor?: string
 /* the facts on top, each with its name over it — the same as a project's (Customer, Address, Installer, Dates) */
 /** the company's green: the same as our own estimate and scope of work */
 const GREEN = '#2c4a3e'
-const ALL_GRID = 'grid grid-cols-[4.5rem_7rem_minmax(0,1fr)_8.25rem_6.5rem] items-center gap-x-5 px-5'
+const ALL_GRID = 'grid grid-cols-[6.5rem_minmax(0,1fr)_8.25rem_6rem] items-center gap-x-6 py-3 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-start max-sm:gap-y-2'
 /* a phone's two buttons at the foot: what's next is the wide one */
 const NEXT = 'max-sm:grow-[999]'
 const LINK_BTN = 'inline-flex h-10 items-center justify-center gap-2 rounded-[0.625rem] bg-brand-600 px-4 text-[0.875rem] font-semibold text-white transition-colors hover:bg-brand-700'
@@ -221,15 +221,39 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
             : <Button variant="primary" disabled={busy} onClick={() => (own ? s.open({ t: 'book', jobId: own.id, ests: [e.id] }) : move('po'))} className={NEXT} data-qb-est-makepo>Make the PO</Button>
   const toJob = (id: string) => { s.closeAll(); s.go({ page: 'job', id }) }
   /* how many, with the item's unit: "111 SF" */
-  const qtyOf = (l: QbEstLine) => { const u = s.items.find((i) => i.qb === l.item || i.name === l.item)?.unit; return !l.qty || (l.qty === 1 && (!u || u === 'LS' || u === 'EA')) ? '' : `${l.qty.toLocaleString('en-US')}${u && u !== 'LS' ? ` ${u}` : ''}` }
+  const qtyOf = (l: QbEstLine) => { const u = s.items.find((i) => i.qb === l.item || i.name === l.item)?.unit; return !l.qty || (l.qty === 1 && (!u || u === 'LS' || u === 'EA')) ? '' : `${l.qty.toLocaleString('en-US')}${u && u !== 'LS' && u !== 'EA' ? ` ${u}` : ''}` }
+  /* a job's estimates: what's approved in all, and what's still waiting */
+  const sums: Sum[] = !e ? [] : showList
+    ? [['Approved', sumOf('approved')], ['Pending', sumOf('sent')], ['Lost', sumOf('approved') + sumOf('sent') ? 0 : sumOf('lost')]].flatMap(([label, n]) => (n ? [{ label: label as string, text: cash(n as number) }] : []))
+    : [{ label: 'Total', text: cash(e.total) }]
+  const tagNow = e && !showList ? <span data-qb-est-state={now}><EstStatus e={e} now={now} align="start" /></span> : undefined
+  const back = many && !showList ? (dark?: boolean) => (
+    <button type="button" onClick={() => setListing(true)} className={cn('mb-1.5 inline-flex items-center gap-1 rounded-md text-[0.875rem] font-medium transition-colors', dark ? 'text-forest-200 hover:text-white' : 'text-muted hover:text-brand-700')} data-qb-est-back>
+      <ChevronLeft className="-ml-1 h-4 w-4" aria-hidden />All {sib.length} estimates
+    </button>
+  ) : undefined
+  const work: WorkRoom[] = rooms.map((r) => {
+    const n = roomParts(r.name), priced = r.lines.filter((l) => l.amount)
+    return { floor: r.floor, name: n.name, note: [n.note, n.sizes].filter(Boolean).join(' · '), total: priced.length > 1 ? cash(priced.reduce((t, l) => t + l.amount, 0)) : undefined, lines: r.lines.map((l) => ({ text: calm(l.desc || l.item || ''), qty: qtyOf(l), amount: l.amount ? cash(l.amount) : undefined })) }
+  })
+  const title = showList ? `${sib.length} estimates` : `Estimate${e?.doc ? ` #${e.doc}` : ''}`
+  if (!e) return (
+    <Modal level={level} size="sm" onClose={s.close} title={nm.name} inlineClose fit>
+      <div className="pb-4 text-[0.9375rem] text-muted" data-qb-est={cur}>{e === undefined ? 'Reading it from QuickBooks' : 'QuickBooks didn’t give this estimate back. It may have been deleted there.'}</div>
+    </Modal>
+  )
   return (
-    <Modal
+    <EstShell
       level={level}
-      size="lg"
       onClose={s.close}
-      title={showList || !e ? nm.name : `Estimate${e.doc ? ` #${e.doc}` : ''}`}
-      inlineClose
-      fit
+      title={title}
+      sub={showList ? undefined : qbDay(e.date)}
+      facts={[nm.of !== nm.name ? nm.of : '', showList ? `${sib.length} estimates` : e.doc ? `#${e.doc}` : '', showList ? '' : qbDay(e.date)].filter(Boolean).join(' · ')}
+      name={nm.name}
+      of={nm.of !== nm.name ? nm.of : ''}
+      sums={sums}
+      tag={tagNow}
+      back={back}
       footer={showList ? (job ? <div className="flex w-full justify-end"><Button onClick={() => toJob(job.id)} className="max-sm:w-full" data-qb-est-job>Open the project</Button></div> : undefined) : e ? (
         <div className="flex w-full items-center justify-end gap-2">
           <Menu align="end" width={240} trigger={<Button className="max-sm:grow" data-qb-est-more>More</Button>}>
@@ -243,76 +267,39 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
       ) : undefined}
     >
       <div className="flex flex-col gap-5 pb-4 pt-1" data-qb-est={cur}>
-        {e === undefined && <div className="py-6 text-[0.9375rem] text-muted">Reading it from QuickBooks</div>}
-        {e === null && <div className="py-6 text-[0.9375rem] text-muted">QuickBooks didn’t give this estimate back. It may have been deleted there.</div>}
-        {e && showList && (
+        {showList && (
           <>
-            {/* the job on top: whose it is, what's approved, what's waiting */}
-            <div className="-mt-1 text-[0.9375rem] text-ink-2" data-qb-est-facts>{[nm.of !== nm.name ? nm.of : '', sumOf('approved') > 0 ? `${cash(sumOf('approved'))} approved` : '', sumOf('sent') > 0 ? `${cash(sumOf('sent'))} pending` : ''].filter(Boolean).join(' · ')}</div>
-            <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-qb-est-list>
-              <div className={cn(ALL_GRID, 'h-10 bg-wash text-[0.8125rem] font-semibold text-ink-2 max-sm:hidden')}><span>No.</span><span>Date</span><span>What it’s for</span><span>Status</span><span className="text-right">Amount</span></div>
+            <div className="border-t border-forest-200" data-qb-est-list>
               {sib.map((x) => {
                 const go = () => { setCur(x.id); setListing(false) }
-                const tag = (align: 'start' | 'end') => <EstStatus e={x} now={tagOf(x)} align={align} />
                 return (
-                  <div key={x.id} role="button" tabIndex={0} onClick={go} onKeyDown={(ev) => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) go() }} className="block w-full cursor-pointer border-t border-line-2 text-left outline-none transition-colors first:border-t-0 hover:bg-wash focus-visible:bg-wash" data-qb-est-item={x.id}>
-                    <span className={cn(ALL_GRID, 'min-h-14 py-2.5 max-sm:hidden')}>
-                      <span className="text-[0.9375rem] font-semibold tnum text-ink">{x.doc ? `#${x.doc}` : 'No number'}</span>
-                      <span className="whitespace-nowrap text-[0.875rem] text-ink-2">{qbDay(x.date)}</span>
-                      <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2" data-qb-est-what>{qbWhat(x)}</span>
-                      <span>{tag('start')}</span>
-                      <span className="text-right text-[0.9375rem] font-semibold tnum text-ink">{cash(x.total)}</span>
-                    </span>
-                    <span className="block px-4 py-3 sm:hidden">
-                      <span className="flex items-baseline justify-between gap-3 text-[0.9375rem] font-semibold tnum text-ink"><span>{x.doc ? `#${x.doc}` : 'No number'}</span><span>{cash(x.total)}</span></span>
-                      <span className="mt-1.5 flex items-center justify-between gap-3 text-[0.8125rem] text-muted"><span>{qbDay(x.date)}</span>{tag('end')}</span>
-                      {qbWhat(x) && <span className="mt-1 block break-words text-[0.8125rem] text-muted">{qbWhat(x)}</span>}
-                    </span>
+                  <div key={x.id} className="border-b border-line py-1.5 last:border-b-0">
+                    <div role="button" tabIndex={0} onClick={go} onKeyDown={(ev) => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) go() }} className={cn(ALL_GRID, 'cursor-pointer rounded-[0.625rem] text-left outline-none transition-colors hover:bg-wash focus-visible:bg-wash sm:-mx-4 sm:px-4')} data-qb-est-item={x.id}>
+                      <span className="min-w-0">
+                        <span className="block text-[1rem] font-semibold tnum text-ink">{x.doc ? `#${x.doc}` : 'No number'}</span>
+                        <span className="block whitespace-nowrap text-[0.8125rem] text-muted">{qbDay(x.date)}</span>
+                      </span>
+                      <span className="min-w-0 break-words text-[0.9375rem] leading-[1.375rem] text-ink-2 max-sm:col-span-2 max-sm:row-start-2 max-sm:text-[0.875rem]" data-qb-est-what>{qbWhat(x)}</span>
+                      <span className="max-sm:hidden"><EstStatus e={x} now={tagOf(x)} align="start" /></span>
+                      <span className="text-right text-[1rem] font-semibold tnum text-ink">{cash(x.total)}<span className="mt-1.5 block sm:hidden"><EstStatus e={x} now={tagOf(x)} /></span></span>
+                    </div>
                   </div>
                 )
               })}
             </div>
           </>
         )}
-        {e && !showList && (
+        {!showList && (
           <>
-            {many && (
-              <button type="button" onClick={() => setListing(true)} className="-mb-2 inline-flex items-center gap-1 self-start rounded-md text-[0.875rem] font-medium text-muted transition-colors hover:text-brand-700" data-qb-est-back>
-                <ChevronLeft className="h-4 w-4" aria-hidden />All {sib.length} estimates
-              </button>
-            )}
-            {/* (Dec 25, 15:36, Jacob: "This doesn't look like our scope of work") the same paper as our scope of work: the
-                logo, the job, each floor in a green band, each room in gray with its note, its lines, its total */}
-            <div className="rounded-[0.875rem] border border-line bg-white px-8 py-7 shadow-card max-sm:px-4 max-sm:py-5" data-qb-est-lines>
-              <DocHead kind="Estimate" line={nm.name} sub={<span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[0.875rem]"><span data-qb-est-facts>{[nm.of !== nm.name ? nm.of : '', e.doc ? `#${e.doc}` : '', qbDay(e.date)].filter(Boolean).join(' · ')}</span><span data-qb-est-state={now}><EstStatus e={e} now={now} /></span></span>} />
-              {!rooms.length && <div className="py-8 text-center text-[0.9375rem] text-muted">No lines on it in QuickBooks.</div>}
-              {rooms.map((r, i) => {
-                const n = roomParts(r.name)
-                const sum = r.lines.reduce((t, l) => t + l.amount, 0)
-                return (
-                  <section key={i} data-qb-est-section>
-                    {(i === 0 || r.floor !== rooms[i - 1].floor) && (
-                      <div className="mt-5 flex items-center justify-between gap-3 px-3 py-2 text-[0.875rem] font-semibold text-white" style={{ background: GREEN }} data-qb-est-floor>
-                        <span>{r.floor || 'Scope'}</span><span className="flex gap-4"><span className="w-24 text-right max-sm:hidden">Quantity</span><span className="w-24 text-right">Amount</span></span>
-                      </div>
-                    )}
-                    {r.name && <div className="mt-1.5 px-3 py-2 text-[0.875rem] text-[#222]" style={{ background: GRAY }} data-qb-est-room><b className="font-semibold">{n.name}</b>{n.note && <> | {n.note}</>}{n.sizes && <span className="block text-[0.8125rem] text-[#666]">{n.sizes}</span>}</div>}
-                    {r.lines.map((l, k) => (
-                      <div key={k} className="flex items-baseline justify-between gap-3 px-3 py-1.5 text-[0.875rem] text-[#222]" data-qb-est-line>
-                        <span className="min-w-0 whitespace-pre-line break-words">{calm(l.desc || l.item || '')}{qtyOf(l) && <span className="text-[#666] sm:hidden"> · {qtyOf(l)}</span>}</span>
-                        <span className="flex shrink-0 gap-4 tnum"><span className="w-24 text-right max-sm:hidden">{qtyOf(l) || '\u00a0'}</span><span className="w-24 text-right">{l.amount ? cash(l.amount) : '\u00a0'}</span></span>
-                      </div>
-                    ))}
-                    {r.name && r.lines.filter((l) => l.amount).length > 1 && <div className="flex justify-end gap-4 px-3 pb-2 pt-0.5 text-[0.875rem] font-bold text-[#222] tnum"><span className="font-normal text-[#666]">{n.name}</span><span className="w-24 text-right">{cash(sum)}</span></div>}
-                  </section>
-                )
-              })}
-              <div className="ml-auto mt-4 flex w-full max-w-[20rem] items-center justify-between px-3 py-2.5 text-[1rem] font-semibold text-white" style={{ background: GREEN }}><span>Total</span><span className="tnum" data-qb-est-total>{cash(e.total)}</span></div>
+            <div data-qb-est-lines>
+              {rooms.length ? <EstWork rooms={work} /> : <div className="py-8 text-[0.9375rem] text-muted">No lines on it in QuickBooks.</div>}
+              {/* a phone: the green top scrolls away, so it's said at the end too */}
+              <div className="flex items-center justify-between border-t border-forest-200 pt-3 text-[1.0625rem] font-semibold text-ink sm:hidden"><span>Total</span><span className="tnum">{cash(e.total)}</span></div>
             </div>
             {e.memo && <p className="m-0 whitespace-pre-line break-words text-[0.9375rem] text-ink-2" data-qb-est-memo>{e.memo}</p>}
           </>
         )}
       </div>
-    </Modal>
+    </EstShell>
   )
 }
