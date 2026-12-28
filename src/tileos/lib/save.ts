@@ -102,6 +102,8 @@ export const REAL: {
     connect: (o?: { link?: boolean }) => Promise<{ ok: true; url: string; until?: string } | { ok: false; why: string; detail?: string }>
     disconnect: () => Promise<{ ok: boolean; why?: string }>
     items: () => Promise<{ ok: true; items: { id: string; name: string; type: string }[] } | { ok: false; why: string; detail?: string }>
+    /** (Dec 28) who a job's invoices go to there. Optional: an older server doesn't have it */
+    mails?: (d: { ids?: string[]; builder?: string }) => Promise<({ ok: true } & import('@/lib/qbmails').BillMails) | { ok: false; why: string; detail?: string }>
     push: (inv: InvoiceIn) => Promise<InvoiceOut>
     send: (d: { id: string; to: string; cc?: string[]; from?: string; replyTo?: string[]; subject?: string; html?: string; file?: string; kind?: 'invoice' | 'estimate' }) => Promise<{ ok: true; via: 'tileos' | 'quickbooks' } | { ok: false; why: string; detail?: string }>
     pay: (d: { invoiceId: string; customerId: string; amount: number; date?: string; ref?: string; note?: string }) => Promise<{ ok: true; id: string } | { ok: false; why: string; detail?: string }>
@@ -153,6 +155,9 @@ export function awayFromMe(s: { role: Role; team: { key: string }[] }) {
   const me = myKey(s.team)
   return !!me && meOf(s.role) !== me
 }
+/** (Dec 28) who's really doing it: the one signed in, also while the admin looks at someone else's view. What goes to a
+ *  client, and its record, is in this one's name */
+export const realMe = (s: { role: Role; team: { key: string }[] }): PersonKey => (awayFromMe(s) && myKey(s.team)) || meOf(s.role)
 /** back to your own view */
 export function backToMe() {
   const s = useStore.getState()

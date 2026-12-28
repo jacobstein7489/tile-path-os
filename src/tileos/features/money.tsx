@@ -221,17 +221,18 @@ export function MoneyModal({ id, level }: { id: string; level: number }) {
           <div className="mt-2 flex justify-between text-[0.875rem]"><span className="text-ink-2">{m.title}{b ? ` of ${fmtMoney(b.contract + b.changes)}` : ''}</span><span className="font-semibold tnum">{fmtMoney(m.amount || 0)}</span></div>
           <div className="mt-1 flex justify-between text-[0.8125rem] text-muted"><span>To</span><span>{job?.client}</span></div>
         </button>
-        <Button full size="lg" variant="primary" icon={<Send className="h-[1.125rem] w-[1.125rem]" />} onClick={() => createInvoice(m.id)}>Send the invoice</Button>
-        <div className="text-[0.78125rem] text-muted">{(s.rules.autoOff || []).includes('inv-remind') ? 'Reminders are off · Settings → Automations.' : `While it’s unpaid, a reminder is ready on accounting’s Today every ${s.rules.reminderDays} days. One click sends it.`}</div>
+        <Button full size="lg" variant="primary" icon={<Send className="h-[1.125rem] w-[1.125rem]" />} onClick={() => s.open({ t: 'sendbill', id: m.id })} data-bill-out>Send the invoice</Button>
+        <Button full onClick={() => s.open({ t: 'sendbill', id: m.id, way: 'there' })} data-bill-there-open>Already in QuickBooks</Button>
+        <div className="text-[0.78125rem] text-muted">{(s.rules.autoOff || []).includes('inv-remind') ? 'Reminders are off · Settings → Automations.' : `While it’s unpaid, a reminder is ready on accounting’s Today every ${s.rules.reminderDays} days. Nothing goes out by itself.`}</div>
       </>
     )
-  else if (m.kind === 'retainage' && m.step === 0) actions = <Button full size="lg" variant="primary" icon={<Send className="h-[1.125rem] w-[1.125rem]" />} onClick={() => requestRetainage(m.id)}>Request release</Button>
+  else if (m.kind === 'retainage' && m.step === 0) actions = <Button full size="lg" variant="primary" icon={<Send className="h-[1.125rem] w-[1.125rem]" />} onClick={() => s.open({ t: 'sendbill', id: m.id })}>Request release</Button>
   else if (m.kind === 'change' && m.step === 0) actions = <Button full size="lg" variant="primary" icon={<Plus className="h-[1.125rem] w-[1.125rem]" />} onClick={() => addToBill(m.id)}>Add to the next bill</Button>
   else if (m.kind === 'change' && m.step < 0) actions = <Button full size="lg" onClick={() => s.open({ t: 'co004' })}>Record the approval</Button>
   else if (m.kind === 'custpo') actions = <Button full size="lg" variant="primary" icon={<FileText className="h-[1.125rem] w-[1.125rem]" />} onClick={() => custPOReceived(m.id)}>Mark received</Button>
   else if (m.kind === 'progress' && m.step <= 1)
     actions = (
-      <Button full size="lg" variant="primary" icon={<Send className="h-[1.125rem] w-[1.125rem]" />} onClick={() => advanceBill(m.id)}>
+      <Button full size="lg" variant="primary" icon={<Send className="h-[1.125rem] w-[1.125rem]" />} onClick={() => (m.step <= 0 ? advanceBill(m.id) : s.open({ t: 'sendbill', id: m.id }))}>
         {m.step <= 0 ? 'Send to the PM for review' : 'PM approved · send it'}
       </Button>
     )
@@ -248,7 +249,7 @@ export function MoneyModal({ id, level }: { id: string; level: number }) {
           <Button className="flex-1" variant="primary" onClick={() => recordPayment(m.id, open)}>Paid in full</Button>
           <Button className="flex-1" disabled={!amt} onClick={() => { recordPayment(m.id, Number(amt.replace(/[^0-9]/g, ''))); setAmt('') }}>Partial</Button>
         </div>
-        <Button full icon={<BellRing className="h-[1.125rem] w-[1.125rem]" />} onClick={() => sendReminder(m.id)}>Send a reminder now</Button>
+        <Button full icon={<BellRing className="h-[1.125rem] w-[1.125rem]" />} onClick={() => (qbLive() && m.qb?.id && !m.qb.gone ? s.open({ t: 'sendbill', id: m.id, way: 'remind' }) : sendReminder(m.id))}>Send a reminder</Button>
       </>
     )
 

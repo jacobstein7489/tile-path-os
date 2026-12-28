@@ -9,6 +9,7 @@ import { qbConfigured, qbEnv, readConn, writeConn, dropConn, newState, authorize
 import { send as sendMail, mailConfigured } from "./mail.server";
 import { checkEst, openEst, writeEst, type QbIo, type WriteEst } from "./qbestimate";
 import type { OpenEst } from "./estlines";
+import { billMails, type BillMails } from "./qbmails";
 
 const roles = async (context: any): Promise<string[]> => {
   const { data } = await context.supabase.from("user_roles").select("role").eq("user_id", context.userId);
@@ -86,6 +87,8 @@ export type InvoiceIn = {
   qbId?: string;
   sync?: string;
   customer: { name: string; email?: string; address?: string; qbId?: string };
+  /** who's copied: kept on it in QuickBooks too */
+  cc?: string[];
   lines: { amount: number; description: string; itemId?: string; itemName?: string }[];
   txnDate?: string;
   dueDate?: string;
@@ -194,6 +197,7 @@ export const qbPushInvoice = createServerFn({ method: "POST" })
         ...(data.memo ? { CustomerMemo: { value: data.memo.slice(0, 1000) } } : {}),
         ...(data.note ? { PrivateNote: data.note.slice(0, 4000) } : {}),
         ...(data.customer.email ? { BillEmail: { Address: data.customer.email } } : {}),
+        ...(data.cc?.length && data.cc.join(",").length <= 200 ? { BillEmailCc: { Address: data.cc.join(",") } } : {}),
         AllowOnlineCreditCardPayment: true,
         AllowOnlineACHPayment: true,
       };
@@ -213,6 +217,19 @@ export const qbPushInvoice = createServerFn({ method: "POST" })
         inv = (await api("POST", "/invoice", body)).Invoice;
       }
       return { ok: true, id: String(inv.Id), sync: String(inv.SyncToken), doc: inv.DocNumber || undefined, total: Number(inv.TotalAmt || 0), balance: Number(inv.Balance || 0), customerId, link: await linkOf(String(inv.Id)) };
+    } catch (e) {
+      return { ok: false, ...plain(e) };
+    }
+  });
+
+/** (Dec 28) who this job's invoices go to in QuickBooks: to, and who's copied */
+export const qbBillMails = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { ids?: string[]; builder?: string }) => ({ ids: (Array.isArray(d?.ids) ? d.ids : []).map((x) => String(x).replace(/[^0-9]/g, "")).filter(Boolean).slice(0, 5), builder: String(d?.builder || "").slice(0, 200) }))
+  .handler(async ({ data, context }): Promise<({ ok: true } & BillMails) | { ok: false; why: string; detail?: string }> => {
+    if (!(await roles(context)).length) return { ok: false, why: "denied" };
+    try {
+      return { ok: true, ...(await billMails(query, data)) };
     } catch (e) {
       return { ok: false, ...plain(e) };
     }

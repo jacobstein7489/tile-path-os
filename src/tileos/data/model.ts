@@ -365,6 +365,8 @@ export interface Customer {
   /** who sells to this client, and each one's rate (%) on what's invoiced — one at the company's rate, or a split
    *  (two at 2% each). Every project of the client goes by it. */
   sales?: { who: string; rate: number }[]
+  /** (Dec 28) who their invoices go to, the way one was last sent from here: to, and who's copied on their side */
+  billMail?: { to: string; cc: string[] }
 }
 
 export const fmtMoney = (n: number, opts: { cents?: boolean; compact?: boolean } = {}) => {

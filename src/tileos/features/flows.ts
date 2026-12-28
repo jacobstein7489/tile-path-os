@@ -13,10 +13,10 @@ import { surfacePct, tileOf, hasTile, sfFor } from '@/tileos/data/jobs'
 import type { Media } from '@/tileos/data/field'
 import { nextRef, nextPO } from '@/tileos/lib/utils'
 import { approveEstimateInAward } from './flows2'
-import { qbLive, pushBill, pushPayment, emailBill, pushEstimate } from './qbsync'
+import { qbLive, pushBill, pushPayment, emailBill, pushEstimate, type BillWho } from './qbsync'
 import { mailLive, emailPO, emailBatch } from './mailout'
 import { stepsFor, siteOf, realOwner, isFloor } from './steps'
-import { REAL } from '@/tileos/lib/save'
+import { REAL, realMe } from '@/tileos/lib/save'
 import { TODAY, MONDAY, addDays, md, dayShort, workday, shiftISO, shiftText, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
 import { sameWords } from './todokinds'
 import { TILED_PCT, PREP_PCT, isPrepLine, prepOf, startOfDay } from './progress'
@@ -1033,26 +1033,29 @@ export function dailyUpdate(jobId: string, d: { who: PersonKey; rooms: string[];
 }
 
 /* ================= money ================= */
-export function createInvoice(id: string) {
+/** made in QuickBooks and emailed to the client. Only from the window that asks first (sendbill.tsx); never twice */
+export function createInvoice(id: string, who?: BillWho) {
+  if ((S().money.find((x) => x.id === id)?.step ?? 0) >= 1) return
   /* QuickBooks connected: the invoice goes there, and from there to the client by email (its number is QuickBooks') */
   const live = qbLive()
   const ref = nextRef()
   S().commit((s) => {
     const m = s.money.find((x) => x.id === id)
     if (!m) return
+    const who = realMe(s)
     m.step = 1
     m.state = 'waiting'
     m.ref = ref
     m.due = 'Sent today'
     m.dueTone = undefined
     m.action = 'Record payment'
-    m.log.push(L(me(), live ? 'Invoiced · going to QuickBooks and the client' : `Invoice ${ref} sent from QuickBooks`))
+    m.log.push(L(who, live ? 'Send pressed · going to QuickBooks and the client' : `Invoice ${ref} sent from QuickBooks`))
     closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'money:' + id).map((t) => t.id), 'Invoiced')
     if (m.kind === 'deposit') setIssues(s, m.jobId, (iss) => iss.map((i) => (/deposit/i.test(i.text) ? { tone: 'warn', text: `Deposit invoiced ${ref} · not paid` } : i)))
     if (m.kind === 'final' || m.kind === 'retainage') setIssues(s, m.jobId, (iss) => iss.filter((i) => !/final invoice/i.test(i.text)))
-    addHist(s, m.jobId, { who: me(), kind: 'money', title: `${m.title} invoiced`, detail: m.amount ? fmtMoney(m.amount) : undefined })
+    addHist(s, m.jobId, { who, kind: 'money', title: `${m.title} invoiced`, detail: m.amount ? fmtMoney(m.amount) : undefined })
   }, live ? 'Invoiced. Going to QuickBooks' : `Invoice ${ref} sent`, live ? { sub: 'Then it’s emailed to the client with the Pay button.', undo: false } : { sub: 'Reminders go out by themselves until it’s paid.', flow: [{ who: 'accounting', label: 'Invoiced', state: 'done' }, { label: 'Client pays', state: 'now' }, { who: 'accounting', label: 'Paid', state: 'next' }] })
-  if (live) void pushBill(id, { email: true })
+  if (live) void pushBill(id, { email: true, who })
 }
 /** what a payment changes on a bill — on the store being changed (a payment recorded here, or one made in QuickBooks) */
 export function applyPayment(s: Store, id: string, amount: number, how?: string, who: PersonKey = me()) {
@@ -1136,7 +1139,7 @@ export function addToBill(id: string) {
     addHist(s, m.jobId, { who: me(), kind: 'money', title: `${m.title} added to the next bill` })
   }, 'Added to the next bill')
 }
-export function requestRetainage(id: string) {
+export function requestRetainage(id: string, who?: BillWho) {
   const live = qbLive()
   S().commit((s) => {
     const m = s.money.find((x) => x.id === id)
@@ -1148,9 +1151,9 @@ export function requestRetainage(id: string) {
     m.action = 'Record payment'
     m.log.push(L(me(), 'Retainage release requested'))
   }, 'Retainage release requested', live ? { sub: 'Its invoice goes to QuickBooks and the client.', undo: false } : undefined)
-  if (live) void pushBill(id, { email: true })
+  if (live) void pushBill(id, { email: true, who })
 }
-export function advanceBill(id: string) {
+export function advanceBill(id: string, who?: BillWho) {
   /* the PM approved it: QuickBooks connected, its invoice goes there and to the GC by email */
   const m0 = S().money.find((x) => x.id === id)
   const live = qbLive() && m0?.step === 1
@@ -1177,7 +1180,7 @@ export function advanceBill(id: string) {
     }
     addHist(s, m.jobId, { who: me(), kind: 'money', title: `${m.title} · ${['Draft', 'PM review', 'Sent', 'Approved'][Math.min(m.step, 3)]}` })
   }, live ? 'Approved. Going to QuickBooks' : 'Progress bill moved forward', live ? { sub: 'Then it’s emailed to the GC with the Pay button.', undo: false } : undefined)
-  if (live) void pushBill(id, { email: true })
+  if (live) void pushBill(id, { email: true, who })
 }
 export function custPOReceived(id: string) {
   S().commit((s) => {

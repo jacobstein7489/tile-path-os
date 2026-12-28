@@ -121,6 +121,7 @@ import { SendListModal, SubPageModal } from './features/sendlist'
 import { HandTouchupsModal } from './features/handtouch'
 import { ReviewModal } from './features/review'
 import { RoundsModal, ClipsUploader } from './features/rounds'
+import { SendBillModal } from './features/sendbill'
 import { SendingBar } from './features/sending'
 import { DayCallsModal, DaySitesModal } from './features/myday'
 import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
@@ -185,6 +186,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'visit': return <VisitModal jobId={m.jobId} level={level} />
     case 'issue': return <IssueModal jobId={m.jobId} room={m.room} level={level} />
     case 'visitsend': return <VisitSendModal jobId={m.jobId} level={level} />
+    case 'sendbill': return <SendBillModal id={m.id} way={m.way} level={level} />
     case 'visitsendall': return <VisitSendAllModal level={level} />
     case 'theirline': return <TheirLineModal who={m.who} id={m.id} what={m.what} kind={m.kind} when={m.when} late={m.late} sub={m.sub} open={m.open} jobId={m.jobId} level={level} />
     case 'rounds': return <RoundsModal level={level} />

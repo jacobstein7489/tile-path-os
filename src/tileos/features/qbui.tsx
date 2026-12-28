@@ -11,7 +11,7 @@ import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
 import { fmtMoney } from '@/tileos/data/model'
 import type { MoneyItem } from '@/tileos/data/work'
-import { useQb, pushBill, emailBill, retryUnsent, syncQb, connectQb, disconnectQb, refreshQb, invoicedYet, billTo, qbAdminLink, qbLinkWords } from './qbsync'
+import { useQb, pushBill, retryUnsent, syncQb, connectQb, disconnectQb, refreshQb, invoicedYet, billTo, qbAdminLink, qbLinkWords } from './qbsync'
 import { openWhatsApp, copyText } from '@/tileos/lib/share'
 import { QbJobsRow } from './qbjobsui'
 
@@ -88,8 +88,8 @@ export function QbBillRow({ m }: { m: MoneyItem }) {
       )}
       {m.state !== 'paid' && (
         to.emails.length ? (
-          <Button size="sm" icon={<Send className="h-3.5 w-3.5" />} disabled={!!busy} onClick={() => run('mail', () => emailBill(m.id))} data-qb-email>
-            {busy === 'mail' ? 'Sending…' : link.emailed ? 'Email it again' : `Email it to ${to.emails[0]}`}
+          <Button size="sm" icon={<Send className="h-3.5 w-3.5" />} disabled={!!busy} onClick={() => s.open({ t: 'sendbill', id: m.id, way: 'again' })} data-qb-email>
+            {link.emailed ? 'Email it again' : `Email it to ${to.emails[0]}`}
           </Button>
         ) : (
           <div className="text-[0.78125rem] leading-snug text-muted">{to.name} has no email for invoices. Add it on their page to email it from here.</div>

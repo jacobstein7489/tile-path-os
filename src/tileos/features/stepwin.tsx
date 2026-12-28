@@ -36,7 +36,7 @@ import { isWall } from './heights'
 import { floorTiled, doorOf, STD_HEIGHT } from './roomfinish'
 import { installerOf, crewFree } from './upcoming'
 import { pencilInstaller, putOnNoPO, sendDraftIPO, setSurfaceTile, answerIPO } from './flows2'
-import { createInvoice, recordPayment, matBy, acceptIPO } from './flows'
+import { recordPayment, matBy, acceptIPO } from './flows'
 import { addEvent, removeEvent, moveEvent } from './calendar'
 import { isOff } from './active'
 import { poRatio, crewQuotes, bestQuote, soldOf, LABOR_LINE, type Ratio } from './poratio'
@@ -126,7 +126,7 @@ export const WHAT: Record<string, string> = {
   matin: 'On the day it’s due, it’s on the list of whoever ordered it: did it come?',
   order: 'Find out when the store delivers the tile, and who checks it in.',
   delivered: 'Count the boxes when it comes.',
-  deposit: 'Invoice it in QuickBooks, then mark it here. A missing deposit is a warning, not a stop.',
+  deposit: 'Send the invoice from here, or pick the one you made in QuickBooks. A missing deposit is a warning, not a stop.',
 }
 export const todoOf = (v: StepView) =>
   v.key === 'fixes' && v.state === 'now' ? 'Check the fixes again'
@@ -1826,7 +1826,8 @@ function Deposit({ job }: { job: Job }) {
       </OpenRow>
       {!paid && (
         <Actions>
-          {dep.step < 1 ? <Button variant="primary" icon={<Check />} onClick={() => createInvoice(dep.id)}>It’s invoiced in QuickBooks</Button> : <Button variant="primary" icon={<Check />} onClick={() => recordPayment(dep.id, left, 'Deposit paid')}>Paid in full</Button>}
+          {/* (Dec 28) "It's invoiced in QuickBooks" made a new invoice and emailed it. Two buttons that do what they say */}
+          {dep.step < 1 ? <><Button onClick={() => s.open({ t: 'sendbill', id: dep.id, way: 'there' })} data-dep-there>Already in QuickBooks</Button><Button variant="primary" onClick={() => s.open({ t: 'sendbill', id: dep.id })} data-dep-send>Send the invoice</Button></> : <Button variant="primary" icon={<Check />} onClick={() => recordPayment(dep.id, left, 'Deposit paid')}>Paid in full</Button>}
         </Actions>
       )}
     </div>
