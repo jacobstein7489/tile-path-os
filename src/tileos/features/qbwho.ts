@@ -15,7 +15,9 @@ const leaf = (t: string) => t.split(':').pop()!.trim()
  *  under the builder. None there: it's made under the builder */
 export function customerOf(s: Pick<Store, 'jobs' | 'clients'>, jobId: string): WriteCustomer {
   const j = s.jobs[jobId]
-  const sales = useSales.getState().sales
+  const all = useSales.getState().sales
+  /* one made inactive there isn't used */
+  const sales = all && { customers: all.customers.filter((x) => !x.off) }
   const c = s.clients[j.clientId]
   const of = (c?.name || j.client || '').trim()
   /* its estimates there: one approved here, the builder's before a homeowner's upgrades, the one named like the job, an

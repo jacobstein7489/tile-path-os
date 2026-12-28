@@ -590,6 +590,25 @@ export const qbPull = createServerFn({ method: "POST" })
     }
   });
 
+/** (Dec 28) the invoices made in QuickBooks lately, whoever made them: a bill waiting here that was invoiced there is
+ *  invoiced here too. Read only */
+export const qbRecent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { since?: string }) => ({ since: /^\d{4}-\d{2}-\d{2}$/.test(String(d?.since || "")) ? String(d.since) : "" }))
+  .handler(async ({ data, context }): Promise<{ ok: true; invoices: QbSaleInv[] } | { ok: false; why: string; detail?: string }> => {
+    if (!(await roles(context)).length) return { ok: false, why: "denied" };
+    const since = data.since || new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10);
+    try {
+      const r = await query(`SELECT * FROM Invoice WHERE TxnDate >= ${quote(since)} MAXRESULTS 1000`);
+      return { ok: true, invoices: (r.Invoice || []).filter((i: any) => i.CustomerRef?.value).map((i: any): QbSaleInv => ({
+        id: String(i.Id), ...(i.DocNumber ? { doc: String(i.DocNumber) } : {}), customerId: String(i.CustomerRef.value), customer: String(i.CustomerRef.name || "").slice(0, 300),
+        date: String(i.TxnDate || ""), ...(i.DueDate ? { due: String(i.DueDate) } : {}), total: Number(i.TotalAmt || 0), balance: Number(i.Balance || 0),
+      })) };
+    } catch (e) {
+      return { ok: false, ...plain(e) };
+    }
+  });
+
 /* ---------------- (Dec 9) the jobs in QuickBooks: to bring projects in ----------------
  * Every customer there (a job under a customer: "Baron Builders:110 Park Place Lot 1.04"), with its address, and what
  * each was invoiced (three years back). Tile OS puts them together by address — the contract and the homeowner's
@@ -655,6 +674,8 @@ export type QbSaleCust = {
   addr?: string;
   /** its town (the same address's) */
   city?: string;
+  /** (Dec 28) made inactive there: nothing new goes on it */
+  off?: boolean;
 };
 export type QbSales = { since: string; invoices: QbSaleInv[]; payments: QbSalePay[]; estimates: QbSaleEst[]; customers: QbSaleCust[] };
 export const qbSales = createServerFn({ method: "POST" })
@@ -719,6 +740,7 @@ export const qbSales = createServerFn({ method: "POST" })
           ...(c.ParentRef?.value ? { parentId: String(c.ParentRef.value) } : {}),
           ...(addr ? { addr } : {}),
           ...(city ? { city } : {}),
+          ...(c.Active === false ? { off: true } : {}),
         };
       });
       return { ok: true, since, invoices, payments, estimates, customers };

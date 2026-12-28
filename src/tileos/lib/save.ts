@@ -104,6 +104,8 @@ export const REAL: {
     items: () => Promise<{ ok: true; items: { id: string; name: string; type: string }[] } | { ok: false; why: string; detail?: string }>
     /** (Dec 28) who a job's invoices go to there. Optional: an older server doesn't have it */
     mails?: (d: { ids?: string[]; builder?: string }) => Promise<({ ok: true } & import('@/lib/qbmails').BillMails) | { ok: false; why: string; detail?: string }>
+    /** (Dec 28) the invoices made there lately, by anyone. Optional: an older server doesn't have it */
+    recent?: (since: string) => Promise<{ ok: true; invoices: import('@/lib/quickbooks').QbSaleInv[] } | { ok: false; why: string; detail?: string }>
     push: (inv: InvoiceIn) => Promise<InvoiceOut>
     send: (d: { id: string; to: string; cc?: string[]; from?: string; replyTo?: string[]; subject?: string; html?: string; file?: string; kind?: 'invoice' | 'estimate' }) => Promise<{ ok: true; via: 'tileos' | 'quickbooks' } | { ok: false; why: string; detail?: string }>
     pay: (d: { invoiceId: string; customerId: string; amount: number; date?: string; ref?: string; note?: string }) => Promise<{ ok: true; id: string } | { ok: false; why: string; detail?: string }>

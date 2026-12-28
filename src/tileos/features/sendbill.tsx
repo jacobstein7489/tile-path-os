@@ -4,65 +4,28 @@
  * before Send is pressed here. Already in QuickBooks: the invoice that's there is picked and linked, nothing is sent */
 import * as React from 'react'
 import { X } from 'lucide-react'
-import { useStore, addHist, closeTasks, meOf, setIssues, type Store } from '@/tileos/store'
+import { useStore, meOf } from '@/tileos/store'
 import { REAL, awayFromMe, realMe } from '@/tileos/lib/save'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button, TextInput } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { showPop } from '@/tileos/lib/pop'
-import { NOW } from '@/tileos/lib/today'
 import { fmtMoney, PEOPLE } from '@/tileos/data/model'
-import type { MoneyItem } from '@/tileos/data/work'
 import type { QbSaleInv } from '@/lib/quickbooks'
 import { advanceBill, createInvoice, requestRetainage } from './flows'
-import { billTo, emailBill, firstNameOf, qbLive, syncQb } from './qbsync'
+import { billTo, emailBill, firstNameOf, qbLive } from './qbsync'
 import { MailPreview, WordsFields } from './mailwords'
 import { billKey, billMail } from './mailmake'
 import { fillKnown, mailOf, strayFills, wordsOf, type FillValues, type MailWords } from '@/tileos/lib/mailwords'
 import { useSales, loadSales, readSales } from './reportsales'
 import { customerOf, custPath, qbPlace } from './qbwho'
+import { invoicesOf, linkBill, sameSum } from './qbmatch'
 
 /** send: make it and email it · there: it's in QuickBooks already · again: the same one once more · remind: a reminder */
 export type BillWay = 'send' | 'there' | 'again' | 'remind'
 const cash = (n: number) => fmtMoney(n, { cents: Math.abs(n * 100 - Math.round(n) * 100) >= 0.5 })
 const day = (iso: string) => { const d = new Date(iso + 'T12:00:00'); return isNaN(+d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }) }
-const same = (a: number, b: number) => Math.abs(a - b) < 1
-const key = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-
-/** the job's own invoices in QuickBooks that aren't on another bill here: the same amount first, then the newest */
-function invoicesOf(s: Store, m: MoneyItem, all: QbSaleInv[]): QbSaleInv[] {
-  const j = s.jobs[m.jobId]
-  if (!j) return []
-  const c = customerOf(s, m.jobId), name = key(j.name)
-  const used = new Set(s.money.filter((x) => x.id !== m.id && x.qb?.id && !x.qb.gone).map((x) => x.qb!.id!))
-  const mine = (i: QbSaleInv) => (!!c.id && i.customerId === c.id) || (name.length > 3 && key(i.customer).includes(name)) || (!!c.under?.id && i.customerId === c.under.id && same(i.total, m.amount || 0))
-  return all.filter((i) => !used.has(i.id) && mine(i)).sort((a, b) => Number(same(b.total, m.amount || 0)) - Number(same(a.total, m.amount || 0)) || b.date.localeCompare(a.date))
-}
-/** it's in QuickBooks already: this bill is that invoice from now on. Nothing is made there, and nothing is sent */
-function linkBill(id: string, inv: QbSaleInv) {
-  const doc = inv.doc ? `#${inv.doc}` : ''
-  useStore.getState().commit((s) => {
-    const m = s.money.find((x) => x.id === id)
-    if (!m) return
-    const who = realMe(s as Store), paid = inv.balance <= 0.005
-    m.amount = inv.total
-    m.ref = doc || m.ref
-    m.step = paid ? 99 : m.kind === 'progress' ? 2 : 1
-    m.state = paid ? 'paid' : 'waiting'
-    if (paid) { m.paid = inv.total; m.date = NOW } else m.due = `Invoiced ${day(inv.date)}`.trim()
-    m.dueTone = undefined
-    m.action = 'Record payment'
-    m.qb = { id: inv.id, doc: inv.doc, customerId: inv.customerId, total: inv.total, balance: inv.balance, linked: true, sent: 0, fromQb: 0, before: m.paid || 0, at: new Date().toISOString() }
-    m.log.push({ date: NOW, who, text: `Linked to invoice ${doc} in QuickBooks. Nothing was sent`.replace('  ', ' ') })
-    closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'money:' + id).map((t) => t.id), 'Invoiced in QuickBooks')
-    if (m.kind === 'deposit') setIssues(s, m.jobId, (iss) => iss.filter((i) => !(paid && /deposit/i.test(i.text))).map((i) => (/deposit/i.test(i.text) ? { tone: 'warn', text: `Deposit invoiced ${doc} · not paid` } : i)))
-    addHist(s, m.jobId, { who, kind: 'money', title: `${m.title} · invoice ${doc} in QuickBooks`.replace('  ', ' '), detail: fmtMoney(inv.total) })
-  }, undefined, { undo: false })
-  showPop({ title: `Linked to invoice ${doc}`.trim(), sub: 'Nothing was sent to the client.' })
-  void syncQb()
-}
-
 const MAIL = /^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$/
 /** emails, each with its ×, and one more typed in: Enter, a comma or leaving the box puts it on */
 function Mails({ list, onChange, one, label }: { list: string[]; onChange: (l: string[]) => void; /** just one: To */ one?: boolean; label: string }) {
@@ -169,7 +132,7 @@ export function SendBillModal({ id, way: asked = 'send', level }: { id: string; 
   const j = s.jobs[m.jobId]
   const amount = m.amount || 0, open = Math.max(0, Math.round((amount - (m.paid || 0)) * 100) / 100)
   const there = sales ? invoicesOf(s, m, sales.invoices) : []
-  const twin = there.find((i) => same(i.total, amount))
+  const twin = there.find((i) => sameSum(i.total, amount))
   const what = `${j?.name || 'The project'} · ${m.title}`
   /* the number QuickBooks gives it: the next one after the last there (a guess, till it's made) */
   const lastNo = sales ? Math.max(0, ...sales.invoices.map((i) => (/^\d{1,7}$/.test(i.doc || '') ? Number(i.doc) : 0))) : 0
@@ -194,7 +157,7 @@ export function SendBillModal({ id, way: asked = 'send', level }: { id: string; 
   if (way === 'there') {
     const typed = no.replace(/\D/g, '')
     const list = (typed && sales ? sales.invoices.filter((i) => (i.doc || '').includes(typed)).sort((a, b) => b.date.localeCompare(a.date)) : there).slice(0, 8)
-    const on = list.find((i) => i.id === pick) || (list.length === 1 || (list[0] && same(list[0].total, amount)) ? list[0] : undefined)
+    const on = list.find((i) => i.id === pick) || (list.length === 1 || (list[0] && sameSum(list[0].total, amount)) ? list[0] : undefined)
     return (
       <Modal level={level} size="sm" onClose={s.close} title="Which invoice is it?" inlineClose fit footer={
         <div className="flex w-full justify-end gap-2 max-sm:[&>*]:flex-1"><Button onClick={s.close}>Cancel</Button><Button variant="primary" disabled={!on || busy} onClick={() => on && use(on)} data-bill-link>{on?.doc ? `Use #${on.doc}` : 'Use this one'}</Button></div>

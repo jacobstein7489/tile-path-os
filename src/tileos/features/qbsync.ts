@@ -17,6 +17,7 @@ import { startAutoScopes, stopAutoScopes } from './qbauto'
 import { qbEstimatesChanged } from './qbscope'
 import { customerOf } from './qbwho'
 import { billMail, estimateMail } from './mailmake'
+import { lookForInvoices } from './qbmatch'
 import type { MailWords } from '@/tileos/lib/mailwords'
 
 /* ---------------- where it stands ---------------- */
@@ -115,6 +116,32 @@ function invoiceOf(s: Store, m: MoneyItem, findFirst: boolean, who?: BillWho): I
 
 /* ---------------- putting a bill in QuickBooks ---------------- */
 const busy = new Set<string>()
+/** (Dec 28) Send was pressed and QuickBooks didn't take it: it isn't invoiced, so it doesn't say it is. It's to invoice
+ *  again, on the list it was on */
+function notSent(id: string, why: string) {
+  quiet(id, (x, st) => {
+    x.state = 'todo'
+    x.step = x.kind === 'progress' ? 1 : 0
+    x.ref = undefined
+    x.due = 'It didn’t go out'
+    x.dueTone = 'warn'
+    x.action = x.kind === 'retainage' ? 'Request release' : 'Create invoice'
+    x.qb = { ...(x.qb || {}), error: why }
+    x.log.push(L('system', `It didn’t go out: ${why}. Still to invoice`))
+    if (x.kind === 'deposit') setIssues(st, x.jobId, (iss) => iss.map((i) => (/deposit/i.test(i.text) ? { tone: 'warn', text: 'Deposit not invoiced' } : i)))
+  })
+  showPop({ title: 'The invoice didn’t go out', sub: `${why}. Nothing was sent. It’s still to invoice.`, tone: 'warn' })
+}
+/** it's in QuickBooks but the client didn't get it: that's on accounting's Today till it goes */
+function toEmail(id: string, why: string) {
+  useStore.setState((st: any) => {
+    const m = (st.money as MoneyItem[]).find((x) => x.id === id), j = m && st.jobs[m.jobId]
+    if (!m || !j || (st.tasks as { id: string; state: string }[]).some((t) => t.id === `mailbill-${id}` && t.state !== 'done')) return
+    st.tasks = st.tasks.filter((t: { id: string }) => t.id !== `mailbill-${id}`)
+    const owner = (st.team.find((x: any) => x.role === 'accounting' && x.status !== 'off')?.key as PersonKey) || meOf('owner')
+    newTask(st, { id: `mailbill-${id}`, jobId: m.jobId, title: `Email invoice ${m.ref || ''} to ${billTo(st, m.jobId).name}`.replace('  ', ' '), detail: `It’s in QuickBooks. The email didn’t go out: ${why}.`, type: 'Money', owner, for: ['accounting'], state: 'now', due: 'Today', tone: 'warn', where: m.title, action: { label: 'Open the invoice', kind: 'money:' + id } })
+  })
+}
 /** make the bill's invoice in QuickBooks, or change the one there to match Tile OS. `email`: then email it to the
  *  client. Says what happened unless it's asked to be quiet. */
 export async function pushBill(id: string, o: { email?: boolean; quietOk?: boolean; findFirst?: boolean; who?: BillWho } = {}): Promise<boolean> {
@@ -130,8 +157,9 @@ export async function pushBill(id: string, o: { email?: boolean; quietOk?: boole
     const invoice = invoiceOf(s, m, !!o.findFirst, o.who)
     const r = await REAL.qb.push(invoice)
     if (!r.ok) {
-      quiet(id, (x) => { x.qb = { ...(x.qb || {}), error: qbWords(r) }; x.log.push(L('system', `Not in QuickBooks yet · ${qbWords(r)}`)) })
       if (r.why === 'reconnect' || r.why === 'notconnected') void refreshQb()
+      if (o.email && fresh) { notSent(id, qbWords(r)); return false }
+      quiet(id, (x) => { x.qb = { ...(x.qb || {}), error: qbWords(r) }; x.log.push(L('system', `Not in QuickBooks yet · ${qbWords(r)}`)) })
       showPop({ title: 'Not in QuickBooks yet', sub: `${qbWords(r)}. It’s saved here. Try again from the bill.`, tone: 'warn' })
       return false
     }
@@ -156,10 +184,14 @@ export async function pushBill(id: string, o: { email?: boolean; quietOk?: boole
     })
     /* a new invoice for a bill that has payments recorded on it already: they go on it there too */
     if (fresh && !r.linked && before > 0) await pushPayment(id, before, 'Recorded in Tile OS before it was in QuickBooks', { quietOk: true })
+    /* nobody picked to get it: made there, not emailed, and that's how it was meant */
+    if (o.email && o.who && !o.who.to) { showPop({ title: `In QuickBooks as ${doc || 'a new invoice'}`, sub: 'Nothing was emailed.' }); return true }
     if (o.email) return await emailBill(id, { first: true, who: o.who })
     if (!o.quietOk) showPop({ title: r.linked ? `Linked to ${doc || 'the invoice'} in QuickBooks` : fresh ? `In QuickBooks as ${doc || 'a new invoice'}` : 'QuickBooks is updated', sub: r.linked ? 'It was there already. Nothing was made twice.' : undefined })
     return true
   } catch (e: any) {
+    const x0 = useStore.getState().money.find((x) => x.id === id)
+    if (o.email && (!x0?.qb?.id || x0.qb.gone)) { notSent(id, WORDS.offline); return false }
     quiet(id, (x) => { x.qb = { ...(x.qb || {}), error: WORDS.offline } })
     showPop({ title: 'Not in QuickBooks yet', sub: WORDS.offline, tone: 'warn' })
     return false
@@ -191,6 +223,7 @@ export async function emailBill(id: string, o: { reminder?: boolean; first?: boo
   const doc = m.ref || (m.qb.doc ? '#' + m.qb.doc : 'invoice')
   if (!to.emails.length) {
     quiet(id, (x) => x.log.push(L('system', `Not emailed · ${to.name} has no email for invoices`)))
+    toEmail(id, `${to.name} has no email for invoices`)
     showPop({ title: o.first ? `In QuickBooks as ${doc}, not emailed` : 'Not emailed', sub: `${to.name} has no email for invoices. Add one on their page (Clients → ${to.name}), then use “Email it” on the bill.`, tone: 'warn' })
     return false
   }
@@ -211,6 +244,7 @@ export async function emailBill(id: string, o: { reminder?: boolean; first?: boo
   }).catch(() => ({ ok: false as const, why: 'offline' }))
   if (!r.ok) {
     quiet(id, (x) => x.log.push(L('system', `The email didn’t go out · ${qbWords(r)}`)))
+    if (!o.reminder) toEmail(id, qbWords(r))
     showPop({ title: o.first ? `In QuickBooks as ${doc}. The email didn’t go out` : 'The email didn’t go out', sub: `${qbWords(r)}. Try “Email it” on the bill again.`, tone: 'warn' })
     return false
   }
@@ -222,6 +256,7 @@ export async function emailBill(id: string, o: { reminder?: boolean; first?: boo
     x.log.push(L(me, `${o.reminder ? 'Reminder emailed' : 'Emailed'} to ${list}${r.via === 'quickbooks' ? ' (sent by QuickBooks)' : ''}`))
     /* the reminder that was waiting on someone's Today is done */
     closeTasks(st, st.tasks.filter((t) => t.id.startsWith(`remind-${id}-`) && t.state !== 'done').map((t) => t.id), 'Reminder sent')
+    closeTasks(st, st.tasks.filter((t) => t.id === `mailbill-${id}` && t.state !== 'done').map((t) => t.id), 'Emailed')
   })
   showPop({ title: o.reminder ? `Reminder sent to ${to.emails[0]}` : `Invoice ${doc} sent to ${to.emails[0]}`, sub: o.first ? `It’s in QuickBooks too${m.qb.link ? ', with the Pay button in the email' : ''}.` : cc.length ? `Copied: ${cc.join(', ')}` : undefined })
   return true
@@ -380,6 +415,9 @@ export async function pullQb(o: { say?: boolean } = {}): Promise<number> {
       if (inv.total === 0 && (b.amount || 0) > 0) { notInvoiced(b.id, 'voided'); back.push(where()); changed++; continue }
       const m = useStore.getState().money.find((x) => x.id === b.id)
       if (!m?.qb) continue
+      /* its amount changed there (it was the same till now): the same here */
+      const was = m.amount || 0
+      const moved = Math.abs((m.qb.total ?? was) - was) < 0.01 && Math.abs(inv.total - was) >= 0.01
       const paidThere = r2(inv.total - inv.balance)
       const known = r2((m.qb.sent || 0) + (m.qb.fromQb || 0) + (m.qb.before || 0))
       const extra = r2(paidThere - known)
@@ -388,7 +426,12 @@ export async function pullQb(o: { say?: boolean } = {}): Promise<number> {
         x.qb.balance = inv.balance
         x.qb.total = inv.total
         x.qb.sync = inv.sync
-        if (inv.doc) x.qb.doc = inv.doc
+        if (inv.doc && x.qb.doc !== inv.doc) { x.qb.doc = inv.doc; x.ref = `#${inv.doc.replace(/^#/, '')}` }
+        if (moved) {
+          x.amount = inv.total
+          x.log.push(L('system', `Changed in QuickBooks: ${fmtMoney(was, { cents: was % 1 !== 0 })} is ${fmtMoney(inv.total, { cents: inv.total % 1 !== 0 })} now`))
+          if (x.state === 'paid' && (x.paid || 0) < inv.total - 0.01 && extra < 0.01) { x.state = 'waiting'; x.step = x.kind === 'progress' ? 3 : 1; x.date = undefined; x.action = 'Record payment'; x.due = `${fmtMoney(inv.total - (x.paid || 0))} open` }
+        }
         if (extra >= 0.01) {
           /* paid in QuickBooks: recorded here, and not sent back */
           x.qb.fromQb = r2((x.qb.fromQb || 0) + extra)
@@ -403,7 +446,7 @@ export async function pullQb(o: { say?: boolean } = {}): Promise<number> {
           x.log.push(L('system', `QuickBooks shows ${fmtMoney(-extra, { cents: extra % 1 !== 0 })} less paid. Taken off here to match`))
         }
       })
-      if (Math.abs(extra) >= 0.01) changed++
+      if (Math.abs(extra) >= 0.01 || moved) changed++
     }
     setView({ pulled: Date.now() })
     /* only when it was asked for: a check that runs by itself doesn't stop anyone (what changed is on the bill, and an
@@ -453,6 +496,7 @@ export async function syncQb(o: { say?: boolean } = {}) {
   if (!view.connected) { await refreshQb(); if (!view.connected) return }
   await retryUnsent()
   await pullQb(o)
+  await lookForInvoices(!!o.say)
   remindLate()
 }
 /** the real app, once it's open: where QuickBooks stands, then a look every 10 minutes (and when the app comes back
