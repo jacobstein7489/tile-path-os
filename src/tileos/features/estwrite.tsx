@@ -34,7 +34,7 @@ const NEXT = 'max-sm:grow-[999]'
 /* a number that reads like a number: its box shows when it's pointed at (a phone: always, there's nothing to point with) */
 const BOX = 'w-full rounded-lg border border-transparent bg-transparent text-[0.9375rem] text-ink outline-none transition-colors placeholder:text-faint hover:bg-wash focus:border-brand-600 focus:bg-white'
 const NUM = cn(BOX, 'h-9 px-2 text-right tnum max-sm:h-10 max-sm:bg-wash')
-const GRID = 'grid grid-cols-[minmax(0,1fr)_6rem_5.75rem_6rem_1.75rem] items-start gap-x-1.5 max-sm:grid-cols-[1fr_1fr_1fr_2rem] max-sm:gap-y-1'
+const GRID = 'grid grid-cols-[minmax(0,1fr)_6rem_5.75rem_6rem_1.75rem] items-start gap-x-1.5 max-sm:grid-cols-[1.2fr_0.95fr_1fr_2rem] max-sm:gap-y-1'
 const ICON_BTN = 'inline-flex h-9 w-7 items-center justify-center rounded-lg text-faint outline-none transition-colors hover:bg-wash hover:text-ink focus-visible:bg-wash max-sm:h-10 max-sm:w-8'
 const QUIET = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg text-[0.875rem] font-medium text-brand-700 transition-colors hover:text-brand-800'
 const cash = (n: number) => fmtMoney(n, { cents: Math.abs(n * 100 - Math.round(n) * 100) >= 0.5 })
@@ -59,7 +59,7 @@ const Grow = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<
   return <textarea ref={ref} rows={1} value={value} {...rest} />
 })
 /** how many, or the price: typed the way it's measured, and it counts as it's typed */
-function Num({ value, onChange, money, ask, unit, label, onEnter, cell }: { value?: number; onChange: (n: number | undefined) => void; money?: boolean; ask?: boolean; unit?: string; label: string; onEnter: () => void; cell: string }) {
+function Num({ value, onChange, money, ask, unit, by, label, onEnter, cell }: { value?: number; onChange: (n: number | undefined) => void; money?: boolean; ask?: boolean; unit?: string; /** a size: one times the other */ by?: boolean; label: string; onEnter: () => void; cell: string }) {
   const [t, setT] = React.useState<string | null>(null)
   /* what's there is picked the moment it's touched, so the next key takes its place (never a moment later: a fast one was
      lost). The tap itself puts the cursor down after that: picked again when it lifts */
@@ -69,7 +69,17 @@ function Num({ value, onChange, money, ask, unit, label, onEnter, cell }: { valu
   const on = t !== null
   React.useLayoutEffect(() => { if (on) all() }, [on])
   const said = value == null ? '' : money ? cash(value) : value.toLocaleString('en-US', { maximumFractionDigits: 2 })
-  return (
+  /* a phone's number keys have no ×: "by" is in the box while a size is typed, "12×8" (the word: an × is how a line comes
+     off) */
+  const times = () => {
+    const el = ref.current
+    if (!el || !/\d/.test(el.value)) return
+    const whole = el.selectionStart === 0 && el.selectionEnd === el.value.length
+    const end = whole ? el.value.length : el.selectionEnd ?? el.value.length
+    el.setRangeText('×', whole ? end : el.selectionStart ?? end, end, 'end')
+    setT(el.value); onChange(sizeOf(el.value)); el.focus()
+  }
+  const box = (
     <input
       ref={ref} inputMode="decimal" autoComplete="off" aria-label={label} data-w-cell={cell}
       value={t ?? (said && unit && !money ? `${said} ${unit}` : said)} placeholder={money ? 'Price' : unit || 'Qty'}
@@ -79,8 +89,17 @@ function Num({ value, onChange, money, ask, unit, label, onEnter, cell }: { valu
       onChange={(e) => { setT(e.target.value); onChange(sizeOf(e.target.value)) }}
       onBlur={() => setT(null)}
       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter() } }}
-      className={cn(NUM, ask && 'bg-warn-50 max-sm:bg-warn-50')}
+      className={cn(NUM, ask && 'bg-warn-50 max-sm:bg-warn-50', by && '[@media(pointer:coarse)]:focus:pl-10')}
     />
+  )
+  if (!by) return box
+  /* always in the page, only seen while its box is typed in: something taken out of a window as the next box is touched
+     loses that touch */
+  return (
+    <span className="group/num relative block min-w-0">
+      {box}
+      <button type="button" tabIndex={-1} aria-label="By" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={times} className="absolute inset-y-px left-px hidden w-9 items-center justify-center rounded-l-[0.4375rem] border-r border-line-2 text-[0.875rem] font-semibold leading-none text-brand-700 active:bg-brand-50 [@media(pointer:coarse)]:group-focus-within/num:flex" data-w-times>by</button>
+    </span>
   )
 }
 /** its words, as tall as they are. Typing finds the work written before and the items, with their prices */
@@ -157,7 +176,7 @@ function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: Set
     patch(l.k, { text: h.text, item: w.item, itemId: undefined, tid: w.tid, ...(h.rate ? { rate: w.rate } : {}), ...(l.qty == null ? { qty: w.qty, ask: w.ask } : {}) })
     goTo(l.k, l.qty == null && w.ask ? 'qty' : 'rate')
   }
-  const unitOf = (l: WLine) => { const u = s.items.find((i) => i.id === l.tid || (!!l.item && (i.qb === l.item || i.name === l.item)))?.unit; return measured(u) ? u : undefined }
+  const unitOf = (l: WLine) => s.items.find((i) => i.id === l.tid || (!!l.item && (i.qb === l.item || i.name === l.item)))?.unit
   const row = (l: WLine, p: (typeof parts)[number]) => {
     if (l.kind === 'kept') return (
       <div key={l.k} className={cn(GRID, 'py-1 text-[0.9375rem] leading-[1.375rem] text-ink-2')} data-w-kept={l.text}>
@@ -165,14 +184,14 @@ function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: Set
         <span className="py-[0.4375rem] pr-2 text-right tnum">{l.amount ? cash(l.amount) : ''}</span><span />
       </div>
     )
-    const u = unitOf(l)
+    const its = unitOf(l), u = measured(its) ? its : undefined
     const room = p.head && usual.rooms.find((x) => roomKey(x.name) === roomKey(calm(p.head!.text)))
     const near = (room?.lines || usual.lines).filter((x) => !p.lines.some((y) => y.text.toLowerCase() === x.text.toLowerCase()))
     const last = p.lines[p.lines.length - 1]?.k === l.k
     return (
       <div key={l.k} className={cn(GRID, 'group/line py-px max-sm:py-1.5')} data-w-line={l.k}>
         <Words l={l} usual={usual} near={near} onChange={(t) => patch(l.k, { text: t })} onPick={(h) => pick(l, h)} onEnter={() => goTo(l.k, 'qty')} />
-        <Num cell="qty" label="How many" value={l.qty} unit={u} ask={l.ask} onChange={(n) => patch(l.k, { qty: n, ask: n == null && (l.ask || !!u) })} onEnter={() => goTo(l.k, 'rate')} />
+        <Num cell="qty" label="How many" value={l.qty} unit={u} by={!its || !!u} ask={l.ask} onChange={(n) => patch(l.k, { qty: n, ask: n == null && (l.ask || !!u) })} onEnter={() => goTo(l.k, 'rate')} />
         <Num cell="rate" label="Price" money value={l.rate ?? (l.qty == null && l.amount ? l.amount : undefined)} onChange={(n) => patch(l.k, { rate: n, ...(n == null ? { amount: 0 } : {}) })} onEnter={() => { if (last) addAfter(l.k); else goTo(p.lines[p.lines.findIndex((x) => x.k === l.k) + 1].k, 'text') }} />
         <span className="flex h-9 items-center justify-end pr-2 text-[0.9375rem] tnum text-ink-2 max-sm:h-10" data-w-amount>{sumLine(l) ? cash(sumLine(l)) : ''}</span>
         <button type="button" aria-label={`Take ${l.text || 'this line'} off`} onClick={() => off([l], l.text.split('\n')[0].slice(0, 40) || 'The line')} className={cn(ICON_BTN, 'sm:opacity-0 sm:group-hover/line:opacity-100 sm:focus-visible:opacity-100')} data-w-off><X className="h-4 w-4" /></button>
