@@ -16,6 +16,8 @@ import { applyPayment } from './flows'
 import { startAutoScopes, stopAutoScopes } from './qbauto'
 import { qbEstimatesChanged } from './qbscope'
 import { customerOf } from './qbwho'
+import { billMail, estimateMail } from './mailmake'
+import type { MailWords } from '@/tileos/lib/mailwords'
 
 /* ---------------- where it stands ---------------- */
 export type QbView = { known: boolean; configured: boolean; connected: boolean; company?: string; env?: 'sandbox' | 'production'; since?: string; mail: boolean; problem?: string; pulled?: number; /** a link made for the QuickBooks admin, and until when it works */ link?: string; linkUntil?: string }
@@ -79,7 +81,7 @@ export function billTo(s: Pick<Store, 'jobs' | 'clients'>, jobId: string): { cli
 export const invoicedYet = (m: MoneyItem) => !!m.amount && m.kind !== 'custpo' && m.kind !== 'change' && (m.state === 'paid' || (m.kind === 'progress' ? m.step >= 2 : m.step >= 1))
 
 /** who it goes to, as it was looked over before it went (sendbill.tsx) */
-export type BillWho = { to: string; cc: string[] }
+export type BillWho = { to: string; cc: string[]; /** (Dec 28) the words changed for this one email */ words?: MailWords }
 /** the invoice as QuickBooks gets it — a progress bill with its lines (the work, each change order), the rest one line */
 function invoiceOf(s: Store, m: MoneyItem, findFirst: boolean, who?: BillWho): InvoiceIn {
   const j = s.jobs[m.jobId]
@@ -167,18 +169,15 @@ export async function pushBill(id: string, o: { email?: boolean; quietOk?: boole
 }
 
 /* ---------------- the invoice email ---------------- */
-const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
-function invoiceHtml(o: { hello: string; doc: string; job: string; title: string; open: number; link?: string; reminder?: boolean; by: string }) {
-  const pay = o.link ? `<p style="margin:22px 0"><a href="${esc(o.link)}" style="display:inline-block;background:#2650cf;color:#fff;text-decoration:none;font-weight:600;padding:12px 18px;border-radius:10px">Pay ${esc(fmtMoney(o.open, { cents: o.open % 1 !== 0 }))} online</a></p><p style="color:#5b5f68;font-size:14px">By card or bank transfer, through QuickBooks’ secure page.</p>` : ''
-  const lead = o.reminder
-    ? `A friendly reminder: invoice <b>${esc(o.doc)}</b> for <b>${esc(o.job)}</b> · ${esc(o.title)} · has <b>${esc(fmtMoney(o.open, { cents: o.open % 1 !== 0 }))}</b> open. It’s attached again.`
-    : `Attached is invoice <b>${esc(o.doc)}</b> for <b>${esc(o.job)}</b> · ${esc(o.title)}.`
-  return `<div style="font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1c1b18;max-width:560px">
-<p>${esc(o.hello)}</p>
-<p>${lead}</p>${pay}
-<p>Questions about it? Just reply to this email.</p>
-<p>Thank you,<br>${esc(o.by)}<br>Cobblestone Tile</p>
-</div>`
+const NOT_A_NAME = /^(the|a\/?p|a\/?r|accounts?|accounting|admin|billing|bills?|bookkeep(?:er|ing)|builders?|client|company|construction|contractor|customer|developer|estimat(?:es?|ing|or)|field|finance|foreman|front|gc|general|home|homeowner|info|invoices?|job|main|manager|office|orders?|owners?|payables?|pm|project|purchasing|receivables?|sales|secretary|site|super|superintendent|supervisor|team|tile|vendor)$/i
+/** the first name of whoever has this email on the client's page: "Hello Leah,". Someone who isn't on it: "Hello," */
+export function firstNameOf(c: Pick<Customer, 'contacts'> | undefined, email?: string): string | undefined {
+  const e = (email || '').trim().toLowerCase()
+  if (!e) return undefined
+  const p = (c?.contacts || []).find((x) => [x.email, ...(x.more || []).filter((r) => r.kind === 'email').map((r) => r.value)].some((y) => (y || '').trim().toLowerCase() === e))
+  const n = (p?.name || '').trim().split(/\s+/)[0]
+  /* a person, not an office: never "Hello Accounting," */
+  return n && /^[\p{L}'’.-]{2,}$/u.test(n) && !NOT_A_NAME.test(n) ? n : undefined
 }
 /** email the invoice to the client's billing people, from the address Settings → Email has for invoices (else the
  *  person sending it), copying who it says — QuickBooks' PDF attached, its Pay button in the email */
@@ -201,14 +200,13 @@ export async function emailBill(id: string, o: { reminder?: boolean; first?: boo
   const mine = s.team.find((x) => x.key === me)
   const fromAddr = mail.invoices || REAL.email || mine?.email
   const name = PEOPLE[me]?.name || 'Cobblestone Tile'
-  const open = r2((m.amount || 0) - (m.paid || 0))
   const cc = o.who ? o.who.cc : Array.from(new Set([...(mail.cc || []), ...(mail.ccInvoices || []), ...to.emails.slice(1)]))
+  const words = billMail(s.rules, m, { project: j?.name || 'the project', first: firstNameOf(to.client, to.emails[0]), by: name, link: m.qb.link, reminder: o.reminder, words: o.who?.words })
   const r = await REAL.qb.send({
     id: m.qb.id, to: to.emails[0], cc,
     from: fromAddr ? `${mail.invoices ? 'Cobblestone Tile' : `${name} · Cobblestone Tile`} <${fromAddr}>` : undefined,
     replyTo: fromAddr ? [fromAddr] : undefined,
-    subject: o.reminder ? `Reminder: invoice ${doc} · ${j?.name || ''}` : `Invoice ${doc} · ${j?.name || ''} · ${m.title}`,
-    html: invoiceHtml({ hello: `Hello${to.first ? ` ${to.first}` : ''},`, doc, job: j?.name || 'the project', title: m.title.toLowerCase(), open, link: m.qb.link, reminder: o.reminder, by: name }),
+    subject: words.subject, html: words.html,
     file: `Invoice ${doc.replace(/^#/, '')}.pdf`,
   }).catch(() => ({ ok: false as const, why: 'offline' }))
   if (!r.ok) {
@@ -246,16 +244,8 @@ export async function mailEst(id: string, to: string, o: { doc?: string; job?: s
   const mail = useStore.getState().rules.email || {}
   const no = o.doc ? `#${o.doc}` : ''
   const cc = ccEst()
-  const ours = mail.estimates ? {
-    from: `Cobblestone Tile <${mail.estimates}>`, replyTo: [mail.estimates],
-    subject: `Estimate ${no} · ${o.job || ''}`.replace(/\s+/g, ' ').replace(/ · $/, ''), file: `Estimate ${o.doc || ''}`.trim() + '.pdf',
-    html: `<div style="font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1c1b18;max-width:560px">
-<p>Hello${o.first ? ` ${esc(o.first)}` : ''},</p>
-<p>Attached is our estimate <b>${esc(no)}</b> for <b>${esc(o.job || 'the project')}</b>${o.total ? ` · ${esc(fmtMoney(o.total, { cents: o.total % 1 !== 0 }))}` : ''}.</p>
-<p>Reply to approve it, or tell us what you’d like to change.</p>
-<p>Thank you,<br>${esc(PEOPLE[byMe()]?.name || 'Cobblestone Tile')}<br>Cobblestone Tile</p>
-</div>`,
-  } : {}
+  const words = mail.estimates ? estimateMail(useStore.getState().rules, { doc: o.doc, project: o.job || 'the project', first: o.first, total: o.total, by: PEOPLE[realMe(useStore.getState())]?.name || 'Cobblestone Tile' }) : undefined
+  const ours = words ? { from: `Cobblestone Tile <${mail.estimates}>`, replyTo: [mail.estimates!], subject: words.subject, html: words.html, file: `Estimate ${o.doc || ''}`.trim() + '.pdf' } : {}
   return REAL.qb.send({ id, kind: 'estimate', to, ...(cc.length ? { cc } : {}), ...ours }).catch(() => ({ ok: false as const, why: 'offline', detail: undefined }))
 }
 /** put the estimate in QuickBooks, line by line (one that's there is changed) and, `email`, send it to the client.

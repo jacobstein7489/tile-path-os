@@ -131,6 +131,9 @@ export interface Rules {
    *  own "Services" */
   qbItems?: Partial<Record<'deposit' | 'progress' | 'final' | 'retainage' | 'change', { id: string; name: string }>>
   /** the emails Tile OS sends: who each kind comes from, and who's copied on every one (Settings → Email) */
+  /** (Dec 28) the words of each email, and what's the same on all of them (Settings → Email, lib/mailwords) */
+  mailWords?: Partial<Record<import('@/tileos/lib/mailwords').MailKey, import('@/tileos/lib/mailwords').MailWords>>
+  mailLook?: import('@/tileos/lib/mailwords').MailLookRules
   email?: { estimates?: string; invoices?: string; other?: string; /** copied on every email */ cc?: string[]; /** copied on that kind only */ ccEstimates?: string[]; ccInvoices?: string[]; ccOther?: string[] }
 }
 

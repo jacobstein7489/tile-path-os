@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiLogoRouteImport } from './routes/api/logo'
 import { Route as ApiRemindRouteImport } from './routes/api/remind'
 import { Route as ApiTalkRouteImport } from './routes/api/talk'
 import { Route as ApiWhatsappRouteImport } from './routes/api/whatsapp'
@@ -22,6 +23,11 @@ import { Route as ApiQuickbooksStartRouteImport } from './routes/api/quickbooks/
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLogoRoute = ApiLogoRouteImport.update({
+  id: '/api/logo',
+  path: '/api/logo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiRemindRoute = ApiRemindRouteImport.update({
@@ -67,6 +73,7 @@ const ApiQuickbooksStartRoute = ApiQuickbooksStartRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/logo': typeof ApiLogoRoute
   '/api/remind': typeof ApiRemindRoute
   '/api/talk': typeof ApiTalkRoute
   '/api/whatsapp': typeof ApiWhatsappRoute
@@ -78,6 +85,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/logo': typeof ApiLogoRoute
   '/api/remind': typeof ApiRemindRoute
   '/api/talk': typeof ApiTalkRoute
   '/api/whatsapp': typeof ApiWhatsappRoute
@@ -90,6 +98,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/logo': typeof ApiLogoRoute
   '/api/remind': typeof ApiRemindRoute
   '/api/talk': typeof ApiTalkRoute
   '/api/whatsapp': typeof ApiWhatsappRoute
@@ -103,6 +112,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/api/logo'
     | '/api/remind'
     | '/api/talk'
     | '/api/whatsapp'
@@ -114,6 +124,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/api/logo'
     | '/api/remind'
     | '/api/talk'
     | '/api/whatsapp'
@@ -125,6 +136,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/api/logo'
     | '/api/remind'
     | '/api/talk'
     | '/api/whatsapp'
@@ -137,6 +149,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiLogoRoute: typeof ApiLogoRoute
   ApiRemindRoute: typeof ApiRemindRoute
   ApiTalkRoute: typeof ApiTalkRoute
   ApiWhatsappRoute: typeof ApiWhatsappRoute
@@ -154,6 +167,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/logo': {
+      id: '/api/logo'
+      path: '/api/logo'
+      fullPath: '/api/logo'
+      preLoaderRoute: typeof ApiLogoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/remind': {
@@ -217,6 +237,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiLogoRoute: ApiLogoRoute,
   ApiRemindRoute: ApiRemindRoute,
   ApiTalkRoute: ApiTalkRoute,
   ApiWhatsappRoute: ApiWhatsappRoute,

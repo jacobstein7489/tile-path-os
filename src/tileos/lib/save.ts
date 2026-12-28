@@ -128,6 +128,8 @@ export const REAL: {
     sales?: (since?: string) => Promise<({ ok: true } & QbSales) | { ok: false; why: string; detail?: string }>
   }
   /** email from the app itself (the real app, once it's set up in Lovable): purchase orders to suppliers, a test */
+  /** (Dec 28) the logo on every email, changed (a small PNG as data): back, which one it is now */
+  mailLogo?: (png: string) => Promise<{ ok: true; v: string } | { ok: false; why: string }>
   mail?: {
     status: () => Promise<MailStatus>
     send: (m: MailIn) => Promise<{ ok: true; id: string; from: string; threaded?: boolean } | { ok: false; why: string }>

@@ -16,7 +16,10 @@ import { fmtMoney, PEOPLE } from '@/tileos/data/model'
 import type { MoneyItem } from '@/tileos/data/work'
 import type { QbSaleInv } from '@/lib/quickbooks'
 import { advanceBill, createInvoice, requestRetainage } from './flows'
-import { billTo, emailBill, qbLive, syncQb } from './qbsync'
+import { billTo, emailBill, firstNameOf, qbLive, syncQb } from './qbsync'
+import { MailPreview, WordsFields } from './mailwords'
+import { billKey, billMail } from './mailmake'
+import { fillKnown, mailOf, strayFills, wordsOf, type FillValues, type MailWords } from '@/tileos/lib/mailwords'
 import { useSales, loadSales, readSales } from './reportsales'
 import { customerOf, custPath, qbPlace } from './qbwho'
 
@@ -133,6 +136,10 @@ export function SendBillModal({ id, way: asked = 'send', level }: { id: string; 
   const [to, setTo] = React.useState<string[]>([])
   const [cc, setCc] = React.useState<string[]>([])
   const [knows, setKnows] = React.useState(!live && way === 'send')
+  /* the email itself: looked at, and its words changed for this one */
+  const [see, setSee] = React.useState(false)
+  const [words, setWords] = React.useState<MailWords | null>(null)
+  const [edit, setEdit] = React.useState(false)
   React.useEffect(() => {
     if (!live) return
     void loadSales()
@@ -164,8 +171,15 @@ export function SendBillModal({ id, way: asked = 'send', level }: { id: string; 
   const there = sales ? invoicesOf(s, m, sales.invoices) : []
   const twin = there.find((i) => same(i.total, amount))
   const what = `${j?.name || 'The project'} · ${m.title}`
+  /* the number QuickBooks gives it: the next one after the last there (a guess, till it's made) */
+  const lastNo = sales ? Math.max(0, ...sales.invoices.map((i) => (/^\d{1,7}$/.test(i.doc || '') ? Number(i.doc) : 0))) : 0
+  const nextNo = m.ref || (m.qb?.doc && !m.qb.gone ? `#${m.qb.doc}` : '') || (lastNo ? `#${lastNo + 1}` : '')
+  const by = PEOPLE[realMe(s)]?.name || 'Cobblestone Tile'
+  const first = firstNameOf(client.client, to[0])
+  const key2 = way === 'remind' ? ('remind' as const) : billKey(m)
+  const email = billMail(s.rules, { ...m, ref: nextNo }, { project: j?.name || 'the project', first, by, link: '#', reminder: way === 'remind', words: words || undefined })
   const send = () => {
-    const who = { to: to[0] || '', cc: to[0] ? cc.filter((x) => x !== to[0]) : [] }
+    const who = { to: to[0] || '', cc: to[0] ? cc.filter((x) => x !== to[0]) : [], ...(words ? { words } : {}) }
     /* the same people next time, for this client */
     if (who.to && client.clientId && s.clients[client.clientId]) s.commit((st) => { const c = st.clients[client.clientId!]; if (c) c.billMail = { to: who.to, cc: who.cc.filter((x) => !ours.includes(x)) } }, undefined, { undo: false })
     useStore.getState().close()
@@ -208,6 +222,26 @@ export function SendBillModal({ id, way: asked = 'send', level }: { id: string; 
   const ready = way === 'send' ? !live || (read && knows) : mails && knows
   const title = way === 'remind' ? 'Send a reminder?' : way === 'again' ? (m.qb?.emailed ? 'Email this invoice again?' : 'Email this invoice?') : live ? (mails ? 'Send this invoice?' : 'Make this invoice?') : REAL.cloud ? 'Mark it as invoiced?' : 'Send this invoice?'
   const yes = way === 'remind' ? 'Send reminder' : way === 'again' ? 'Send' : live ? (mails ? 'Send' : 'Make it in QuickBooks') : REAL.cloud ? 'Mark as invoiced' : 'Send'
+  /* the email, the way they get it */
+  if (see) {
+    const fills = mailOf(key2).fills
+    const v: FillValues = { 'first name': first, project: j?.name, amount: cash(open), bill: m.title, 'my name': by }
+    const start = () => { const w = wordsOf(s.rules, key2); setWords({ subject: fillKnown(w.subject, v), body: fillKnown(w.body, v) }); setEdit(true) }
+    const bad = !!words && (!words.subject.trim() || !words.body.trim() || strayFills(`${words.subject}\n${words.body}`, fills).length > 0)
+    return (
+      <Modal level={level} size="md" onClose={s.close} title="The email" inlineClose footer={
+        <div className="flex w-full items-center justify-end gap-2">
+          {!edit && <button type="button" onClick={start} className="mr-auto min-h-9 text-[0.9375rem] font-semibold text-brand-700 hover:underline" data-bill-words>Change the words</button>}
+          <Button className="max-sm:flex-1" disabled={bad} variant="primary" onClick={() => { setSee(false); setEdit(false) }} data-bill-seen>Done</Button>
+        </div>
+      }>
+        <div className="flex flex-col gap-5 pb-1" data-bill-email>
+          {edit && words && <><WordsFields words={words} onChange={setWords} fills={['invoice number']} /><p className="m-0 -mt-1 text-[0.875rem] leading-snug text-muted">Only for this one. What it usually says is in Settings, Email.</p></>}
+          <MailPreview subject={email.subject} html={email.html} />
+        </div>
+      </Modal>
+    )
+  }
   return (
     <Modal level={level} size="sm" onClose={s.close} title={title} inlineClose fit footer={
       <div className="flex w-full flex-wrap items-center justify-end gap-2">
@@ -224,7 +258,7 @@ export function SendBillModal({ id, way: asked = 'send', level }: { id: string; 
         {live && (
           <div className="rounded-[0.875rem] border border-line px-4 py-1" data-bill-who>
             {way === 'send' && <JobRow jobId={m.jobId} />}
-            {knows ? <><Row label="To"><Mails label="To" one list={to} onChange={setTo} /></Row><Row label="Copies"><Mails label="Copies" list={cc} onChange={setCc} /></Row></> : <div className="py-2.5 text-[0.9375rem] text-muted">Looking up who gets it</div>}
+            {knows ? <><Row label="To"><Mails label="To" one list={to} onChange={setTo} /></Row><Row label="Copies"><Mails label="Copies" list={cc} onChange={setCc} /></Row>{to.length > 0 && <Row label="Email"><span className="min-w-0 flex-1 break-words text-ink" data-bill-subject>{email.subject}</span><button type="button" onClick={() => setSee(true)} className="-my-1 min-h-8 shrink-0 self-start font-semibold text-brand-700 hover:underline" data-bill-see>See it</button></Row>}</> : <div className="py-2.5 text-[0.9375rem] text-muted">Looking up who gets it</div>}
           </div>
         )}
         {way === 'send' && twin && (

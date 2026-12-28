@@ -1,6 +1,5 @@
 /* What they get — the email exactly as the supplier or client sees it, sent from your connected Gmail.
- * Purchase orders carry Confirm / Can't make the date buttons, invoices a secure Pay button (QuickBooks Payments —
- * we never see or store card numbers), estimates Approve / Ask for changes. Their click updates Tile OS by itself. */
+ * Purchase orders carry Confirm / Can't make the date buttons, estimates Approve / Ask for changes. Their click updates Tile OS by itself. */
 import { smp, REAL } from '@/tileos/lib/save'
 import * as React from 'react'
 import { Paperclip, Lock, Check, Mail } from 'lucide-react'
@@ -13,18 +12,34 @@ import { curRev, revTotal } from '@/tileos/data/estimates'
 import { ItemThumb } from './items'
 import { matBy } from './flows'
 import { whyForStore } from './mailout'
+import { billMail } from './mailmake'
+import { MailPreview } from './mailwords'
+import { billTo, firstNameOf } from './qbsync'
 
 export type PODraft = { jobId: string; supplier: string; lines: { itemId: string; n: number; price: number }[]; neededBy: string; id?: string; /** (Dec 9, 22:55) why we're ordering — in the email too */ why?: string }
 export type EmailWhat = { kind: 'po'; draft?: PODraft; poId?: string } | { kind: 'invoice'; id: string } | { kind: 'estimate'; id: string }
 
+/** (Dec 28) an invoice's email: the very one that goes out (mailmake), not a drawing of it */
+function BillEmail({ id, level }: { id: string; level: number }) {
+  const s = useStore()
+  const m = s.money.find((x) => x.id === id)
+  if (!m) return null
+  const who = billTo(s, m.jobId)
+  const mail = billMail(s.rules, m, { project: s.jobs[m.jobId]?.name || 'the project', first: firstNameOf(who.client, who.client?.billMail?.to || who.emails[0]), by: PEOPLE[meOf(s.role)]?.name || 'Cobblestone Tile', link: '#' })
+  return <Modal level={level} size="md" onClose={s.close} title="What they get" inlineClose><div className="pb-2" data-bill-email><MailPreview subject={mail.subject} html={mail.html} /></div></Modal>
+}
+
 export function EmailModal({ what, level }: { what: EmailWhat; level: number }) {
+  return what.kind === 'invoice' ? <BillEmail id={what.id} level={level} /> : <DrawnEmail what={what} level={level} />
+}
+function DrawnEmail({ what, level }: { what: Exclude<EmailWhat, { kind: 'invoice' }>; level: number }) {
   const s = useStore()
   const sender = (who: PersonKey) => `${PEOPLE[who]?.name || 'Cobblestone'} · Cobblestone Tile`
   /* who each kind comes from, and who's copied on every one — Settings → Email */
   const mail = s.rules.email || {}
   const fromBox = (addr: string | undefined, fallback: string) => (addr ? `Cobblestone Tile <${addr}>` : fallback)
   /* who's copied: on that kind of email (Settings → Email), and anyone copied on every one */
-  const ccKey = what.kind === 'po' ? 'ccOther' : what.kind === 'invoice' ? 'ccInvoices' : 'ccEstimates'
+  const ccKey = what.kind === 'po' ? 'ccOther' : 'ccEstimates'
   const cc = Array.from(new Set([...(mail.cc || []), ...(mail[ccKey] || [])]))
   let from = '', to = '', subject = '', greeting = '', body: React.ReactNode = null, doc: React.ReactNode = null, buttons: React.ReactNode = null, attach = ''
 
@@ -101,33 +116,6 @@ export function EmailModal({ what, level }: { what: EmailWhat; level: number }) 
     )
   }
 
-  if (what.kind === 'invoice') {
-    const m = s.money.find((x) => x.id === what.id)
-    if (!m) return null
-    const j = s.jobs[m.jobId]
-    const c = CUSTOMERS[j?.clientId || '']
-    const ap = c?.contacts.find((x) => /accounts payable/i.test(x.role)) || c?.contacts[0]
-    const ref = m.ref || '#draft'
-    const due = (m.amount || 0) - (m.paid || 0)
-    from = fromBox(mail.invoices, `${PEOPLE.accounting?.name || 'Accounting'} · Cobblestone Tile`)
-    to = ap ? `${ap.name || ap.role} · ${c?.name}` : c?.name || j?.client || ''
-    /* a billing email on the client or one of its people (Clients → their page): the invoice goes there too */
-    const billing = Array.from(new Set([...(c?.more || []), ...(c?.contacts || []).flatMap((x) => x.more || [])].filter((r) => r.kind === 'email' && /billing/i.test(r.label || '')).map((r) => r.value)))
-    if (billing.length) to = `${to}, ${billing.join(', ')}`
-    subject = `Invoice ${ref} · ${j?.name} · ${m.title}`
-    attach = `Invoice ${ref}.pdf`
-    greeting = `Hello${ap ? ` ${ap.name.split(' ')[0]}` : ''},`
-    body = <>Attached is invoice <b>{ref}</b> for <b>{j?.name}</b> · {m.title.toLowerCase()}. You can pay it online in a minute with the button below, by card or bank transfer.</>
-    buttons = <span className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#2650cf] px-4 text-[0.875rem] font-semibold text-white"><Lock className="h-4 w-4" />Pay {fmtMoney(due)} securely</span>
-    doc = (
-      <Doc title="Invoice" refNo={ref} rows={[['Bill to', c?.name || j?.client || ''], ['Project', j?.name || ''], ['Their PO', j?.clientPO || ''], ['Terms', 'Net 30']]}>
-        <div className="flex items-center justify-between border-y border-[#e8eaee] py-2.5 text-[0.875rem]"><span className="text-[#394150]">{m.title}</span><b className="tnum text-[#101828]">{fmtMoney(m.amount || 0)}</b></div>
-        {m.paid ? <div className="flex items-center justify-between py-1.5 text-[0.84375rem] text-[#66707f]"><span>Paid</span><span className="tnum">−{fmtMoney(m.paid)}</span></div> : null}
-        <div className="mt-1 flex justify-end gap-6 text-[0.875rem]"><span className="text-[#66707f]">Due{smp(' · sample')}</span><b className="tnum text-[#101828]">{fmtMoney(due)}</b></div>
-      </Doc>
-    )
-  }
-
   if (what.kind === 'estimate') {
     const e = s.estimates.find((x) => x.id === what.id)
     if (!e) return null
@@ -189,9 +177,8 @@ export function EmailModal({ what, level }: { what: EmailWhat; level: number }) 
             <p className="mt-5 text-[0.8125rem] leading-relaxed text-[#66707f]">{REAL.cloud ? 'Questions about it? Just reply to this email.' : 'Questions? Reply to this email. It lands on the project in Tile OS.'}</p>
           </div>
         </div>
-        <div className={cn('flex items-center gap-2 border-t border-line-2 px-5 py-3 text-[0.8125rem] text-muted max-sm:px-4', !attach && what.kind !== 'invoice' && 'hidden')}>
+        <div className={cn('flex items-center gap-2 border-t border-line-2 px-5 py-3 text-[0.8125rem] text-muted max-sm:px-4', !attach && 'hidden')}>
           {attach && <><Paperclip className="h-4 w-4" /><span className="truncate">{attach}</span></>}
-          {what.kind === 'invoice' && <span className="ml-auto inline-flex shrink-0 items-center gap-1.5"><Lock className="h-3.5 w-3.5" />Card details stay with QuickBooks Payments</span>}
         </div>
       </div>
     </Modal>

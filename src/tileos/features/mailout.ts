@@ -14,7 +14,9 @@ import { fmtMoney, PEOPLE, crewInfo, type PersonKey } from '@/tileos/data/model'
 import type { PO } from '@/tileos/data/work'
 import { matBy } from './flows'
 import { crewMailCompose, faceColors } from '@/tileos/lib/crewmail'
-import { mailFrame as frame, mailTable as table, workMail } from '@/lib/mailkit'
+import { mailButton, mailFrame, mailParas, mailTable as table, workMail } from '@/lib/mailkit'
+import { fillBody, fillSubject, signOf, wordsOf } from '@/tileos/lib/mailwords'
+import { lookOf, makeMail } from './mailmake'
 
 /** the real app, with email from Tile OS switched on in Lovable (if it isn't, sending says so) */
 export const mailLive = () => !!REAL.mail && REAL.cloud
@@ -22,6 +24,9 @@ const EMAIL = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/
 const clean = (list: (string | undefined)[]) => Array.from(new Set(list.map((x) => (x || '').trim().toLowerCase()).filter((x) => EMAIL.test(x))))
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const money = (n: number) => fmtMoney(n, { cents: n % 1 !== 0 })
+const frame = (inner: string) => mailFrame(inner, lookOf(useStore.getState().rules))
+/** what every email ends with (Settings → Email) */
+const signed = (s: Store, name: string) => fillBody(signOf(s.rules), { 'my name': name })
 
 /** who an email from Tile OS comes from, who's copied, and the signature */
 function sender(s: Store) {
@@ -66,11 +71,11 @@ export function installerEmails(s: Pick<Store, 'team'>, crew: PersonKey): string
  *  its street address, said once — never our name for it beside it (a vendor needs where to go). No address: its name */
 export const siteOf = (j?: { name: string; address?: string } | null) => (j ? (j.address || '').trim() || j.name : '')
 type Pic = { filename: string; content: string; content_id?: string; content_type?: string }
-async function go(m: { to: string[]; subject: string; html: string; text?: string; attachments?: Pic[]; /** a reply: the emails already on its thread */ thread?: string[]; /** (Dec 9, 23:13) copied besides who Settings copies */ cc?: string[] }, s: Store): Promise<{ ok: true; from: string; id: string; threaded?: boolean } | { ok: false; why: string }> {
+async function go(m: { to: string[]; subject: string; html: string; text?: string; attachments?: Pic[]; /** a reply: the emails already on its thread */ thread?: string[]; /** (Dec 9, 23:13) copied besides who Settings copies */ cc?: string[]; /** a test: nobody's copied */ alone?: boolean }, s: Store): Promise<{ ok: true; from: string; id: string; threaded?: boolean } | { ok: false; why: string }> {
   if (!REAL.mail) return { ok: false, why: 'Email isn’t set up in the app yet' }
   const who = sender(s)
   if (!who.from) return { ok: false, why: 'No address to send it from. Add one in Settings → Email' }
-  const r = await REAL.mail.send({ from: who.from, to: m.to, cc: clean([...who.cc, ...(m.cc || [])]).filter((x) => !m.to.includes(x)), replyTo: who.replyTo, subject: m.subject, html: m.html, text: m.text, ...(m.attachments?.length ? { attachments: m.attachments } : {}), ...(m.thread?.length ? { thread: m.thread } : {}) }).catch(() => ({ ok: false as const, why: 'Couldn’t reach the server' }))
+  const r = await REAL.mail.send({ from: who.from, to: m.to, cc: m.alone ? [] : clean([...who.cc, ...(m.cc || [])]).filter((x) => !m.to.includes(x)), replyTo: who.replyTo, subject: m.subject, html: m.html, text: m.text, ...(m.attachments?.length ? { attachments: m.attachments } : {}), ...(m.thread?.length ? { thread: m.thread } : {}) }).catch(() => ({ ok: false as const, why: 'Couldn’t reach the server' }))
   if (!r.ok) return { ok: false, why: r.why === 'nokey' ? 'Email isn’t set up in Lovable yet (the Resend key)' : r.why }
   return { ok: true, from: r.from, id: r.id, threaded: r.threaded }
 }
@@ -86,7 +91,7 @@ function neededOn(p: PO) {
   return iso ? md(iso) : w
 }
 /** a message typed in a box, as the email's paragraphs — a blank line between paragraphs, a line break kept */
-const paras = (text: string) => text.trim().split(/\n\s*\n/).map((x) => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('\n')
+const paras = mailParas
 /** a tile's photo in the email, next to its line: the picture goes along with it, shown in place */
 function tilePic(s: Store, jobId: string, tag?: string): Pic | null {
   const photo = tag ? s.tiles[jobId]?.[tag]?.photo : undefined
@@ -126,7 +131,14 @@ export function poWords(s: Store, p: PO, o: { changed?: boolean; many?: boolean 
     : p.more ? `Here is our purchase order ${p.id} for more of the same tile.`
     : tile && !priced ? `Please deliver the tile below${p.storeRef ? ` from order ${p.storeRef}` : ''}. Our reference is ${p.id}.`
       : `Here is our ${tile ? 'tile ' : ''}purchase order ${p.id}${p.storeRef ? ` (your order ${p.storeRef})` : ''}.`
-  const message = `${o.many ? 'Hi,' : `Hi ${p.supplier} team,`}\n\n${intro}\nPlease reply to confirm it and the delivery date, with ${p.id} in the subject.\n\nThank you,\n${who.name}\nCobblestone Tile`
+  /* (Dec 28) the company's own words, on a plain order (one that changed, more of a tile: those say what it is) */
+  const own = !o.changed && !tile && !p.more ? s.rules.mailWords?.po : undefined
+  if (own) {
+    const v = { supplier: o.many ? '' : p.supplier, project: siteOf(j), amount: money(p.amount), 'po number': p.id, 'needed by': needed, 'my name': who.name }
+    const w = wordsOf(s.rules, 'po')
+    return { subject: fillSubject(w.subject, v), message: `${fillBody(w.body, v)}\n\n${signed(s, who.name)}` }
+  }
+  const message = `${o.many ? 'Hi,' : `Hi ${p.supplier} team,`}\n\n${intro}\nPlease reply to confirm it and the delivery date, with ${p.id} in the subject.\n\n${signed(s, who.name)}`
   const subject = `${p.id}${o.changed ? ' (changed)' : ''}${p.more ? ' · more tile' : tile ? ' · tile' : ''}${p.storeRef ? ` · your order ${p.storeRef}` : ''} · ${siteOf(j)}${needed ? ` · needed ${needed}` : ''}`
   return { subject, message }
 }
@@ -160,8 +172,9 @@ ${priced ? `<tr><td colspan="${cols - 1}" style="text-align:right;padding:10px 6
   const details = `<p style="margin:0"><b>PO:</b> ${esc(p.id)}<br><b>Job site:</b> ${esc(j?.address || (j?.pin ? j.pin.url : j?.name || ''))}${needed ? `<br><b>Needed on site:</b> ${esc(needed)}` : ''}${why ? `<br><b>Why:</b> ${esc(why)}` : ''}${site ? `<br><b>Site contact:</b> ${esc(site.name)}${sitePhone ? ` · ${esc(sitePhone)}` : ''}` : ''}${p.storeRef ? `<br><b>Your order:</b> ${esc(p.storeRef)}` : ''}</p>`
   const message = (o.message ?? words.message).trim()
   /* the words first (with the greeting and the sign-off), then the order itself */
-  const parts = message.split(/\n\s*\n/)
-  const sign = parts.length > 1 && /^(thank|thanks|best|regards)/i.test(parts[parts.length - 1].trim()) ? parts.pop()! : ''
+  const ends = signed(s, sender(s).name)
+  const parts = (message.endsWith(ends) ? message.slice(0, -ends.length).trim() : message).split(/\n\s*\n/)
+  const sign = message.endsWith(ends) ? ends : parts.length > 1 && /^(thank|thanks|best|regards)/i.test(parts[parts.length - 1].trim()) ? parts.pop()! : ''
   const html = frame(`${paras(parts.join('\n\n'))}
 ${details}
 ${p.memo ? `<p>${esc(p.memo)}</p>` : ''}
@@ -191,7 +204,7 @@ ${rows}
   const html = frame(`${paras(`Hi ${sup} team,\n\nHere is our order for ${ps.length} jobs. Each job has its own PO number and its own delivery address, below.\nPlease reply to confirm it and the delivery dates.`)}
 ${blocks}
 <p style="margin:18px 0 0;font-size:15px;font-weight:700">All ${ps.length} jobs: ${esc(money(total))}</p>
-${paras(`Thank you,\n${who.name}\nCobblestone Tile`)}`)
+${paras(signed(s, who.name))}`)
   const subject = `Order for ${ps.length} jobs · ${ps.map((p) => p.id).join(', ')}${needed ? ` · needed ${needed}` : ''}`
   return { to: supplierEmails(s, sup), subject, html }
 }
@@ -342,13 +355,17 @@ export async function emailIPO(ipoId: string, o: { quietOk?: boolean; /** his ow
   const cos = p.changes.filter((c) => c.status !== 'pending').map((c) => [`${c.co} · ${c.text}`, c.qty, money(c.amount)])
   const total = p.lines.reduce((n, l) => n + l.amount, 0) + p.changes.filter((c) => c.status !== 'pending').reduce((n, c) => n + c.amount, 0)
   const first = PEOPLE[p.crew]?.short || name.split(' ')[0]
-  const html = frame(`<p>Hi ${esc(first)},</p>
-<p>${p.rev ? `Here is <b>revision ${p.rev}</b> of your PO <b>${esc(p.id)}</b>. It replaces the one before.` : `Here is your PO <b>${esc(p.id)}</b>.`} ${o.link ? 'Open it to accept, or to tell us why not.' : 'Please reply to accept it, or tell us what doesn’t work.'}</p>
-${o.link ? `<p><a href="${esc(o.link)}" style="display:inline-block;background:#2650cf;color:#fff;text-decoration:none;font-weight:600;border-radius:12px;padding:12px 20px">Open your PO</a></p>` : ''}
-<p style="margin:0"><b>Job site:</b> ${esc(siteOf(j))}</p>
-${table(['Work', 'Qty', 'Amount'], [...rows, ...cos], ['Total', money(total)])}
-<p>Thank you,<br>${esc(who.name)}<br>Cobblestone Tile</p>`)
-  const r = await go({ to, subject: `${p.id}${p.rev ? ` revision ${p.rev}` : ''} · ${siteOf(j)} · your PO from Cobblestone Tile`, html }, s)
+  const site = siteOf(j), usual = wordsOf(s.rules, 'ipo'), own = !!s.rules.mailWords?.ipo
+  /* a revision says so; no page of his own to answer on: he replies */
+  const body = `${usual.body}${p.rev ? `\n\nThis is revision ${p.rev}. It replaces the one before.` : ''}`
+  const words = { subject: p.rev ? usual.subject.replace(/\{\s*po number\s*\}/i, `{po number} revision ${p.rev}`) : usual.subject, body: o.link || own ? body : body.replace('Open it to accept, or to tell us why not.', 'Please reply to accept it, or tell us what doesn’t work.') }
+  const m = makeMail(s.rules, 'ipo', { 'first name': first, project: site, amount: money(total), 'po number': p.id, 'my name': who.name }, {
+    words,
+    inside: `${o.link ? mailButton(o.link, 'Open your PO') : ''}
+<p style="margin:0"><b>Job site:</b> ${esc(site)}</p>
+${table(['Work', 'Qty', 'Amount'], [...rows, ...cos], ['Total', money(total)])}`,
+  })
+  const r = await go({ to, subject: m.subject, html: m.html }, s)
   if (!r.ok) {
     note(`The email didn’t go out · ${r.why}`)
     showPop({ title: `Saved. The email to ${first} didn’t go out`, sub: `${r.why}. Try “Email it” on his PO again.`, tone: 'warn' })
@@ -364,7 +381,7 @@ export async function emailWork(o: { to: string[]; subject: string; first: strin
   const to = clean(o.to)
   if (!mailLive() || !to.length) return false
   const s = useStore.getState()
-  const r = await go({ to, subject: o.subject, html: workMail({ first: o.first, say: o.say, link: o.link, button: o.button, site: siteOf(s.jobs[o.jobId]), lines: o.lines, from: sender(s).name, pay: 'Pay' }) }, s)
+  const r = await go({ to, subject: o.subject, html: workMail({ first: o.first, say: o.say, link: o.link, button: o.button, site: siteOf(s.jobs[o.jobId]), lines: o.lines, from: sender(s).name, pay: 'Pay', look: lookOf(s.rules), sign: signed(s, sender(s).name) }) }, s)
   return r.ok
 }
 

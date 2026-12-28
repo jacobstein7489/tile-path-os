@@ -35,6 +35,7 @@ import { REAL, type WaitingPerson, appUrl, lookAtSample } from '@/tileos/lib/sav
 import { SearchSelect, MultiSelect } from '@/tileos/components/ui/select'
 import { WhatsAppCard } from './wasetup'
 import { QbConnectCard, EmailCard } from './qbui'
+import { MailWordsCard } from './mailwords'
 import { TODAY } from '@/tileos/lib/today'
 import { BUILT } from '@/tileos/lib/version'
 import { lastOpened } from '@/tileos/lib/opentime'
@@ -63,7 +64,7 @@ const SECTIONS: { group: string; items: { key: Section; label: string; about: st
     { key: 'rules', label: 'Company rules', about: 'Change a rule once. Every project follows it.', icon: ShieldCheck },
     { key: 'numbers', label: 'Material numbers', about: 'What each material covers. Every material list is worked out from these.', icon: Calculator },
     { key: 'commission', label: 'Commission', about: 'The rate and the salespeople. Only the owner sees this.', icon: Percent },
-    { key: 'email', label: 'Email', about: 'Who each kind of email comes from, and who gets a copy.', icon: Mail },
+    { key: 'email', label: 'Email', about: 'Who each email comes from, who gets a copy, and what it says.', icon: Mail },
     { key: 'connections', label: 'QuickBooks, WhatsApp and maps', about: 'Invoices, estimates and payments go to QuickBooks by themselves. WhatsApp messages land in the Inbox. A clean map for Leads.', icon: Plug },
   ] },
   /* one company, its own real work: no practice projects, no samples, and nothing that wipes everything out */
@@ -1200,6 +1201,7 @@ function EmailTab() {
       <p className="px-1 text-[0.8125rem] leading-snug text-muted" data-invite-mail>
         Empty: it comes from whoever sends it. Replies go back to the address it comes from, and that address gets its own copy.
       </p>
+      <MailWordsCard />
     </div>
   )
 }

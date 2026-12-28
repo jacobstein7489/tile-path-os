@@ -122,6 +122,7 @@ import { HandTouchupsModal } from './features/handtouch'
 import { ReviewModal } from './features/review'
 import { RoundsModal, ClipsUploader } from './features/rounds'
 import { SendBillModal } from './features/sendbill'
+import { MailWordsModal } from './features/mailwords'
 import { SendingBar } from './features/sending'
 import { DayCallsModal, DaySitesModal } from './features/myday'
 import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
@@ -243,6 +244,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'catalog': return <CatalogModal level={level} />
     case 'importitems': return <ImportItemsModal level={level} />
     case 'email': return <EmailModal what={m.what} level={level} />
+    case 'mailwords': return <MailWordsModal k={m.k} level={level} />
     case 'setting': return <SettingModal jobId={m.jobId} level={level} />
     case 'short': return <ShortageModal id={m.id} level={level} />
     case 'chat': return <MessagesModal jobId={m.jobId} level={level} />
