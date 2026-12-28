@@ -8,6 +8,7 @@ import { useStore, addHist, closeTasks, meOf, setIssues, type Store } from '@/ti
 import { REAL, awayFromMe, realMe } from '@/tileos/lib/save'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button, TextInput } from '@/tileos/components/ui/core'
+import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { showPop } from '@/tileos/lib/pop'
 import { NOW } from '@/tileos/lib/today'
@@ -17,7 +18,7 @@ import type { QbSaleInv } from '@/lib/quickbooks'
 import { advanceBill, createInvoice, requestRetainage } from './flows'
 import { billTo, emailBill, qbLive, syncQb } from './qbsync'
 import { useSales, loadSales, readSales } from './reportsales'
-import { customerOf } from './estwrite'
+import { customerOf, custPath, qbPlace } from './qbwho'
 
 /** send: make it and email it · there: it's in QuickBooks already · again: the same one once more · remind: a reminder */
 export type BillWay = 'send' | 'there' | 'again' | 'remind'
@@ -90,6 +91,32 @@ function Mails({ list, onChange, one, label }: { list: string[]; onChange: (l: s
 }
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="flex gap-4 border-t border-line-2 py-2.5 text-[0.9375rem] leading-snug first:border-t-0"><span className="w-16 shrink-0 text-muted">{label}</span>{children}</div>
+}
+
+/** the job it goes on in QuickBooks ("Trifecta Builders › 49 Blue River"), made there when it isn't yet. Another one can be
+ *  picked: it stays with the project, for its estimates and next invoices too */
+function JobRow({ jobId }: { jobId: string }) {
+  const s = useStore()
+  const sales = useSales((x) => x.sales)
+  const [on, setOn] = React.useState(false)
+  const p = qbPlace(s, jobId)
+  const opts = React.useMemo(() => {
+    if (!on || !sales) return []
+    const over = new Set(sales.customers.map((c) => c.parentId).filter(Boolean))
+    /* the jobs first (a builder over others isn't where a job is billed) */
+    return sales.customers.map((c) => ({ key: c.id, label: custPath(c.id, sales.customers), top: over.has(c.id) })).sort((a, b) => Number(a.top) - Number(b.top) || a.label.localeCompare(b.label))
+  }, [on, sales])
+  return (
+    <Row label="Job">
+      <span className="min-w-0 flex-1" data-bill-job={p.id || ''}>
+        {on
+          ? <SearchSelect label="Its job in QuickBooks" value={p.id || ''} options={opts} search autoOpen width={340} searchPlaceholder="Builder or address" onChange={(id) => { setOn(false); if (id) s.commit((st) => { const j = st.jobs[jobId]; if (j) j.qb = { ...(j.qb || {}), contract: id } }, undefined, { undo: false }) }} />
+          : <><span className="block break-words text-ink">{p.path.split(' › ').pop()}</span>{p.path.includes(' › ') && <span className="block break-words text-[0.8125rem] text-muted">{p.path.split(' › ').slice(0, -1).join(' › ')}</span>}</>}
+        {!on && p.fresh && <span className="mt-0.5 block text-[0.8125rem] font-medium text-warn-700" data-bill-job-new>{p.fresh === 'both' ? 'Not in QuickBooks yet. The builder and the job are made with it.' : 'Not in QuickBooks yet. The job is made with it.'}</span>}
+      </span>
+      {!on && !!sales && <button type="button" onClick={() => setOn(true)} className="-my-1 min-h-8 shrink-0 self-start font-semibold text-brand-700 hover:underline" data-bill-job-change>Change</button>}
+    </Row>
+  )
 }
 
 export function SendBillModal({ id, way: asked = 'send', level }: { id: string; way?: BillWay; level: number }) {
@@ -196,6 +223,7 @@ export function SendBillModal({ id, way: asked = 'send', level }: { id: string; 
         </div>
         {live && (
           <div className="rounded-[0.875rem] border border-line px-4 py-1" data-bill-who>
+            {way === 'send' && <JobRow jobId={m.jobId} />}
             {knows ? <><Row label="To"><Mails label="To" one list={to} onChange={setTo} /></Row><Row label="Copies"><Mails label="Copies" list={cc} onChange={setCc} /></Row></> : <div className="py-2.5 text-[0.9375rem] text-muted">Looking up who gets it</div>}
           </div>
         )}

@@ -18,6 +18,7 @@ import { curRev, bucketOf, openNotes, type Estimate } from '@/tileos/data/estima
 import type { QbEst } from '@/lib/quickbooks'
 import { headText, keyFor, priced, type OpenEst, type WriteLine } from '@/lib/estlines'
 import type { WriteCustomer } from '@/lib/qbestimate'
+import { customerOf } from './qbwho'
 import { EstShell } from './estlook'
 import { EstTag, qbDay, qbLink, qbName, qbWhat, calm, type TagCat } from './qbestlist'
 import { qbEstimatesCached, qbEstimatesAll, qbEstimatePut, surelyFor, fitOf } from './qbscope'
@@ -363,19 +364,6 @@ const copied = (s: Store, id: string): WLine[] => {
 }
 
 /* ---------------- in QuickBooks ---------------- */
-const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '')
-/** the job's customer there: its own when it has one, else a new one under who it's for */
-export function customerOf(s: Store, jobId: string): WriteCustomer {
-  const j = s.jobs[jobId]
-  const sales = useSales.getState().sales
-  const c = s.clients[j.clientId]
-  const mine = (qbEstimatesCached() || []).filter((e) => surelyFor(j, e, s.jobs) && fitOf(j, e) >= 2).sort((a, b) => b.date.localeCompare(a.date))[0]
-  const of = (c?.name || j.client || '').trim()
-  const same = (a: string, b: string) => !!a && !!b && norm(a) === norm(b)
-  const top = sales?.customers.find((x) => !x.parentId && same(x.name, of))
-  const own = mine?.customerId || sales?.customers.find((x) => same(x.name, j.name) && (!x.parentId ? !of || same(x.name, of) : x.parentId === top?.id))?.id
-  return { ...(own ? { id: own } : {}), name: j.name, ...(of && !same(of, j.name) ? { under: { ...(top || c?.qbId ? { id: top?.id || c?.qbId } : {}), name: of } } : {}), ...(j.address && !/confirm/i.test(j.address) ? { address: j.address } : {}) }
-}
 /** Tile OS's own estimate put in QuickBooks (or, when it's there, changed to match). What went wrong, or QuickBooks' copy */
 export async function writeOwn(estId: string, given?: WLine[]): Promise<{ bad: string } | { est: QbEst; sync: string }> {
   const s = useStore.getState()
@@ -534,7 +522,7 @@ export function EstMailModal({ id, level }: { id: string; level: number }) {
   const e = qbEstimatesCached()?.find((x) => x.id === id)
   const nm = e ? qbName(e) : { name: '', of: '' }
   const own = s.estimates.find((x) => x.qb?.id === id)
-  const whose = norm(nm.of || nm.name)
+  const whose = (nm.of || nm.name).toLowerCase().replace(/[^a-z0-9]+/g, '')
   const [to, setTo] = React.useState(() => s.rules.estTo?.[whose] || (own ? estimateTo(s, own)[0] : '') || '')
   const typed = React.useRef(false)
   const [url, setUrl] = React.useState('')

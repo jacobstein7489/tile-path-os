@@ -81,6 +81,21 @@ export async function jobCustomer(c: WriteCustomer, io: QbIo): Promise<string> {
   }
 }
 
+/** a customer known from before that isn't there any more (made inactive, merged into another one): it's looked up by its
+ *  name again */
+export async function stillThere(c: WriteCustomer, io: QbIo): Promise<WriteCustomer> {
+  const good = (x?: string): x is string => !!x && /^\d{1,20}$/.test(x);
+  const ids = [c.id, c.under?.id].filter(good);
+  const r = ids.length ? await io.query(`SELECT * FROM Customer WHERE Id IN (${ids.map((x) => io.quote(x)).join(", ")})`) : {};
+  const on = new Set(((r?.Customer || []) as any[]).filter((x) => x.Active !== false).map((x) => String(x.Id)));
+  const { id, under, ...rest } = c;
+  return { ...rest, ...(id && on.has(id) ? { id } : {}), ...(under ? { under: { name: under.name, ...(under.id && on.has(under.id) ? { id: under.id } : {}) } } : {}) };
+}
+/** the builder a job is under (a customer of its own: itself) */
+export async function overIt(id: string, io: QbIo): Promise<string | undefined> {
+  try { return String((await io.api("GET", `/customer/${encodeURIComponent(id)}`)).Customer?.ParentRef?.value || id); } catch { return undefined; }
+}
+
 /** put it in QuickBooks. Its estimate, as QuickBooks has it now */
 export async function writeEst(d: WriteEst, io: QbIo): Promise<any> {
   const itemRef = (l: WriteLine) => io.itemFor({ itemId: l.itemId, itemName: l.item, amount: l.amount, description: l.text });

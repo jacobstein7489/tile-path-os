@@ -7,7 +7,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { qbConfigured, qbEnv, readConn, writeConn, dropConn, newState, authorizeUrl, revoke, api, query, quote, toBase64, QbError, LINK, LINK_MS, isLink } from "./quickbooks.server";
 import { send as sendMail, mailConfigured } from "./mail.server";
-import { checkEst, openEst, writeEst, type QbIo, type WriteEst } from "./qbestimate";
+import { checkEst, jobCustomer, openEst, overIt, stillThere, writeEst, type QbIo, type WriteCustomer, type WriteEst } from "./qbestimate";
 import type { OpenEst } from "./estlines";
 import { billMails, type BillMails } from "./qbmails";
 
@@ -87,6 +87,8 @@ export type InvoiceIn = {
   qbId?: string;
   sync?: string;
   customer: { name: string; email?: string; address?: string; qbId?: string };
+  /** (Dec 28) the job it's for: its own customer under the builder, made there when it isn't yet. A new invoice goes on it */
+  job?: WriteCustomer;
   /** who's copied: kept on it in QuickBooks too */
   cc?: string[];
   lines: { amount: number; description: string; itemId?: string; itemName?: string }[];
@@ -101,7 +103,7 @@ export type InvoiceIn = {
    *  amount) and link to it rather than make it twice */
   findFirst?: boolean;
 };
-export type InvoiceOut = { ok: true; id: string; sync: string; doc?: string; total: number; balance: number; customerId: string; link?: string; /** it was in QuickBooks already (accounting made it there) — linked, not made again */ linked?: boolean } | { ok: false; why: string; detail?: string };
+export type InvoiceOut = { ok: true; id: string; sync: string; doc?: string; total: number; balance: number; customerId: string; /** the builder over it */ topId?: string; link?: string; /** it was in QuickBooks already (accounting made it there) — linked, not made again */ linked?: boolean } | { ok: false; why: string; detail?: string };
 
 let customNumbers: boolean | null = null;
 async function usesCustomNumbers() {
@@ -180,10 +182,12 @@ export const qbPushInvoice = createServerFn({ method: "POST" })
         const doc = data.docNumber.replace(/^#/, "").slice(0, 21);
         const total = data.lines.reduce((n, l) => n + l.amount, 0);
         const r = await query(`SELECT * FROM Invoice WHERE DocNumber = ${quote(doc)} MAXRESULTS 20`);
-        const hit = (r.Invoice || []).find((inv: any) => bare(String(inv.CustomerRef?.name || "")) === bare(data.customer.name) || Math.abs(Number(inv.TotalAmt || 0) - total) < 1);
+        const whose = (inv: any) => String(inv.CustomerRef?.name || "").split(":").map(bare);
+        const hit = (r.Invoice || []).find((inv: any) => whose(inv).includes(bare(data.customer.name)) || Math.abs(Number(inv.TotalAmt || 0) - total) < 1);
         if (hit) return { ok: true, linked: true, id: String(hit.Id), sync: String(hit.SyncToken), doc: hit.DocNumber || undefined, total: Number(hit.TotalAmt || 0), balance: Number(hit.Balance || 0), customerId: String(hit.CustomerRef?.value || ""), link: await linkOf(String(hit.Id)) };
       }
-      const customerId = await customerFor(data.customer);
+      const customerId = data.job && !data.qbId ? await jobCustomer(await stillThere(data.job, io()), io()) : await customerFor(data.customer);
+      const topId = data.job ? await overIt(customerId, io()) : undefined;
       const Line: Record<string, unknown>[] = [];
       for (const l of data.lines) {
         const amt = Math.round(l.amount * 100) / 100;
@@ -216,7 +220,7 @@ export const qbPushInvoice = createServerFn({ method: "POST" })
       } else {
         inv = (await api("POST", "/invoice", body)).Invoice;
       }
-      return { ok: true, id: String(inv.Id), sync: String(inv.SyncToken), doc: inv.DocNumber || undefined, total: Number(inv.TotalAmt || 0), balance: Number(inv.Balance || 0), customerId, link: await linkOf(String(inv.Id)) };
+      return { ok: true, id: String(inv.Id), sync: String(inv.SyncToken), doc: inv.DocNumber || undefined, total: Number(inv.TotalAmt || 0), balance: Number(inv.Balance || 0), customerId, ...(topId ? { topId } : {}), link: await linkOf(String(inv.Id)) };
     } catch (e) {
       return { ok: false, ...plain(e) };
     }

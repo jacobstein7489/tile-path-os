@@ -15,6 +15,7 @@ import type { InvoiceIn } from '@/lib/quickbooks'
 import { applyPayment } from './flows'
 import { startAutoScopes, stopAutoScopes } from './qbauto'
 import { qbEstimatesChanged } from './qbscope'
+import { customerOf } from './qbwho'
 
 /* ---------------- where it stands ---------------- */
 export type QbView = { known: boolean; configured: boolean; connected: boolean; company?: string; env?: 'sandbox' | 'production'; since?: string; mail: boolean; problem?: string; pulled?: number; /** a link made for the QuickBooks admin, and until when it works */ link?: string; linkUntil?: string }
@@ -100,6 +101,8 @@ function invoiceOf(s: Store, m: MoneyItem, findFirst: boolean, who?: BillWho): I
     sync: qb?.sync,
     ...(who?.cc.length ? { cc: who.cc } : {}),
     customer: { name: to.name, email: who?.to || to.emails[0], address: to.client?.address || undefined, qbId: qb?.customerId || to.client?.qbId },
+    /* (Dec 28) on the job, not on the builder himself. One that's there already stays where it is */
+    ...(!qb && j ? { job: { ...customerOf(s, m.jobId), ...(who?.to || to.emails[0] ? { email: who?.to || to.emails[0] } : {}) } } : {}),
     lines,
     memo: [j?.name, j?.clientPO ? `Your PO ${j.clientPO}` : ''].filter(Boolean).join(' · ') || undefined,
     note: `From Tile OS · ${m.title}`,
@@ -122,7 +125,8 @@ export async function pushBill(id: string, o: { email?: boolean; quietOk?: boole
   busy.add(id)
   try {
     const fresh = !m.qb?.id || !!m.qb.gone
-    const r = await REAL.qb.push(invoiceOf(s, m, !!o.findFirst, o.who))
+    const invoice = invoiceOf(s, m, !!o.findFirst, o.who)
+    const r = await REAL.qb.push(invoice)
     if (!r.ok) {
       quiet(id, (x) => { x.qb = { ...(x.qb || {}), error: qbWords(r) }; x.log.push(L('system', `Not in QuickBooks yet · ${qbWords(r)}`)) })
       if (r.why === 'reconnect' || r.why === 'notconnected') void refreshQb()
@@ -141,8 +145,11 @@ export async function pushBill(id: string, o: { email?: boolean; quietOk?: boole
         ...(fresh ? { sent: 0, fromQb: 0, before: r.linked ? before : 0, linked: r.linked || undefined } : {}),
       }
       if (doc) x.ref = doc
-      const c = st.clients[st.jobs[x.jobId]?.clientId || '']
-      if (c && r.customerId && c.qbId !== r.customerId) c.qbId = r.customerId
+      const job = st.jobs[x.jobId], c = st.clients[job?.clientId || '']
+      const top = r.topId || (invoice.job ? undefined : r.customerId)
+      if (c && top && c.qbId !== top) c.qbId = top
+      /* the job it's on there: the next one goes on the same */
+      if (job && invoice.job && !r.linked && r.customerId && !job.qb?.contract) job.qb = { ...(job.qb || {}), contract: r.customerId }
       x.log.push(L('system', r.linked ? `Linked to invoice ${doc || ''} already in QuickBooks` : fresh ? `In QuickBooks as invoice ${doc || ''}` : `Updated in QuickBooks${doc ? ` · ${doc}` : ''}`))
     })
     /* a new invoice for a bill that has payments recorded on it already: they go on it there too */
