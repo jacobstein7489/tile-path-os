@@ -3,6 +3,7 @@ import { ShortNames } from './features/shortnames'
 import { cn } from '@/tileos/lib/utils'
 import { PAGE_MAX, PAGE_PX } from '@/tileos/components/ui/page'
 import { CenterPop, showPop } from '@/tileos/lib/pop'
+import { SureBox } from '@/tileos/components/ui/sure'
 import { justUpdated, freshSame } from '@/tileos/lib/device'
 import { BUILT } from '@/tileos/lib/version'
 import { useStore, homeOf, meOf, type Page } from '@/tileos/store'
@@ -42,7 +43,8 @@ import { NewEstimateModal } from '@/tileos/features/estnew'
 import { EstWriteModal, EstMailModal } from '@/tileos/features/estwrite'
 import { NewAutomationModal, AutomationModal } from '@/tileos/features/automations'
 import { PunchNewModal } from '@/tileos/features/punch'
-import { POsPage, MaterialPOModal, SupplierOrderModal, IPOModal, NewPOModal, BookInstallerModal } from '@/tileos/features/pos'
+import { POsPage, MaterialPOModal, SupplierOrderModal, NewPOModal } from '@/tileos/features/pos'
+import { IPOModal, BookInstallerModal } from '@/tileos/features/pobook'
 import { QbRatesModal } from '@/tileos/features/qbratesui'
 import { NotifyModal } from '@/tileos/features/notify'
 import { PushOpener } from '@/tileos/features/pushopen'
@@ -474,6 +476,7 @@ export default function App() {
       <ModalHost />
       <CommandPalette />
       <CenterPop />
+      <SureBox />
       <SendingBar />
       <PullToRefresh />
       <QuietTyping />

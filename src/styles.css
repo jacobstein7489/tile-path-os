@@ -405,3 +405,23 @@ header + [data-line] > [data-todo] > [data-row-sep],
 
 /* (Dec 23, v20) no white sheet any more: the page is on the warm stone, its lists and boxes in paper white on it
    (Jacob: "too white… the other way around was nicer") */
+
+/* (Dec 28) Cobblestone's green, wherever the app stands on it (the side of a PO, the top of a window): the same names of
+   colors, read light on dark. Something on paper in the middle of it (the one that's picked) has its usual ones back */
+.on-green {
+  --color-ink: #fbfaf7; --color-ink-2: #dfe8e2; --color-muted: #b3c9bd; --color-faint: #8fae9f;
+  --color-line: rgba(255, 255, 255, .18); --color-line-2: rgba(255, 255, 255, .14);
+  --color-wash: rgba(255, 255, 255, .11); --color-wash-2: rgba(255, 255, 255, .18); --color-wash-3: rgba(255, 255, 255, .24); --color-pure: rgba(255, 255, 255, .14);
+  --color-bad-600: #ffb9ac; --color-ok-600: #a9dcc0; --color-brand-700: #fbfaf7;
+  color: var(--color-ink);
+}
+.on-green .on-paper {
+  --color-ink: #23221e; --color-ink-2: #44413a; --color-muted: #6a665b; --color-faint: #9a958b;
+  --color-line: #e0dad0; --color-line-2: #e9e4dc; --color-wash: #f1ede7; --color-wash-2: #ebe5dc; --color-wash-3: #ddd5c8; --color-pure: #fcfbf9;
+  --color-bad-600: #c03a2d; --color-ok-600: #23854f; --color-brand-700: #1f42ad;
+  color: var(--color-ink);
+}
+/* a list that scrolls on the green: a thin quiet bar, on the green's own color */
+.scroll-green { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .22) transparent; overscroll-behavior: contain; }
+.scroll-green::-webkit-scrollbar { width: 8px; } .scroll-green::-webkit-scrollbar-track { background: transparent; }
+.scroll-green::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .2); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }

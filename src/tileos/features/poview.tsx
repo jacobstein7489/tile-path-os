@@ -9,12 +9,15 @@ import { ArrowRight, Check, ChevronDown, MoreHorizontal, Plus, SlidersHorizontal
 import { cn } from '@/tileos/lib/utils'
 import { fmtMoney, PEOPLE, type PersonKey } from '@/tileos/data/model'
 import type { IPO, IPOLine } from '@/tileos/data/field'
+import type { Store } from '@/tileos/store'
 import { Avatar, Button } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { askDelete } from '@/tileos/components/ui/sure'
 import { MARK } from './docpaper'
 import { roomParts } from './qbestlist'
+import type { EstPO } from './poest'
+import { keyed } from './podraft'
 import { areasOf, bulkApply, bulkGroups, type BulkDone, type BulkHow, type BulkRow, type BulkWhat } from './pobulk'
 
 const cents = (n: number) => fmtMoney(n, { cents: n % 1 !== 0 })
@@ -71,7 +74,7 @@ export function CrewPick({ rows, many, onTap, caption }: { rows: CrewRow[]; many
     <div role={many ? 'group' : 'radiogroup'} aria-label="Who gets it" className="flex flex-col gap-1" data-crew-pick>
       {rows.map((r) => (
         <React.Fragment key={r.crew}>
-          {caption?.before === r.crew && <div className="px-3 pb-1 pt-4 text-[0.8125rem] font-medium text-muted" data-crew-caption>{caption.text}</div>}
+          {caption?.before === r.crew && <div className="px-3 pb-0.5 pt-3 text-[0.8125rem] font-medium text-muted" data-crew-caption>{caption.text}</div>}
           <button type="button" role={many ? 'checkbox' : 'radio'} aria-checked={r.on} onClick={() => onTap(r.crew)} data-book-quote={r.crew} {...(r.attrs || {})}
             className={cn('flex w-full items-center gap-3 rounded-[0.875rem] px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60', r.on ? 'on-paper bg-[#f7f4ed] shadow-[0_0.375rem_1.25rem_-0.5rem_rgba(0,0,0,.35)]' : 'hover:bg-white/[.07]')}>
             <span className={cn('inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center transition-colors', many ? 'rounded-[0.375rem]' : 'rounded-full', r.on ? 'bg-forest-600 text-white' : 'border-[1.5px] border-white/40')} aria-hidden data-pick-mark={r.on ? '1' : '0'}>{r.on && <Check className="h-3.5 w-3.5" strokeWidth={3.2} />}</span>
@@ -102,100 +105,127 @@ export function areaName(room: string): { name: string; more: string } {
   const p = roomParts(room)
   return { name: cap(p.name), more: [p.note, p.sizes].filter(Boolean).join(' · ') }
 }
-export function PoAreas({ lines, changes = [], onChange, prices = true, sold, hot, none, folded, onBulk, total }: {
-  lines: L[]; changes?: IPO['changes']; onChange?: (ls: IPOLine[]) => void; prices?: boolean
-  /** what the customer pays for a line, beside his pay (the office only) */ sold?: (l: L, i: number) => number | undefined
+/** (Dec 28, 19:19, Jacob: "see the estimate and see the PO") what the customer pays, beside what he's paid: for a line, for
+ *  a whole room (priced as one, not by the line), and in all. The office's eyes only */
+export type Beside = { of: (l: L, i: number) => number | undefined; room: (room: string) => number; all: number }
+export function besideOf(est: Pick<EstPO, 'lines' | 'sold' | 'whole'> | null | undefined, all: number): Beside | undefined {
+  if (!est || !all) return undefined
+  const by = new Map(keyed(est.lines).map((l, i) => [l.k, est.sold[i]]))
+  const rooms = new Map<string, number>()
+  est.whole.forEach((w) => rooms.set(w.room.trim().toLowerCase(), (rooms.get(w.room.trim().toLowerCase()) || 0) + w.amount))
+  return { of: (l) => (l.k ? by.get(l.k) : undefined), room: (r) => rooms.get(r.trim().toLowerCase()) || 0, all }
+}
+/** what was typed on a line: how much, his rate, or his pay */
+export type Typed = { i: number; what: 'qty' | 'rate' | 'pay' }
+export function PoAreas({ lines, changes = [], onChange, prices = true, beside, hot, locked, none, folded, onBulk, total, find }: {
+  lines: L[]; changes?: IPO['changes']; onChange?: (ls: IPOLine[], did?: Typed) => void; prices?: boolean
+  beside?: Beside
   /** the lines a change touches */ hot?: number[]
+  /** a change is being looked at: these are the numbers as they'd be, not to type in */ locked?: boolean
   /** said when there's nothing on it */ none?: string
   /** starts with only the areas and what each comes to */ folded?: boolean
   /** this area's lines changed at once */ onBulk?: (room: string) => void
   total: number
+  /** counted up: go to the first line with no pay */ find?: number
 }) {
   const areas = areasOf(lines)
   const [shut, setShut] = React.useState<Record<string, boolean>>(() => (folded ? Object.fromEntries(areas.map((a) => [a.key, true])) : {}))
+  const box = React.useRef<HTMLDivElement>(null)
   const edit = !!onChange
-  const set = (i: number, f: (l: IPOLine) => IPOLine) => onChange?.(lines.map((l, k) => (k === i ? f(l) : l)))
+  React.useEffect(() => {
+    if (!find) return
+    const bare = areas.filter((a) => a.lines.some((x) => !x.l.amount || !x.l.item.trim())).map((a) => a.key)
+    setShut((m) => ({ ...m, ...Object.fromEntries(bare.map((k) => [k, false])) }))
+    const t = window.setTimeout(() => { const el = box.current?.querySelector<HTMLInputElement>('[data-po-pay=none]'); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.focus({ preventScroll: true }) }, 60)
+    return () => window.clearTimeout(t)
+  }, [find]) // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (i: number, f: (l: IPOLine) => IPOLine, what?: Typed['what']) => { if (!locked) onChange?.(lines.map((l, k) => (k === i ? f(l) : l)), what ? { i, what } : undefined) }
   const lit = new Set(hot || [])
   const money = (n: number | undefined) => (n ? fmtMoney(n) : '')
+  const est = prices ? beside : undefined
   /* the same columns all the way down: the names over them, each area's own total, each line */
-  const G = cn('grid items-center gap-x-3 pl-4 pr-4',
+  const G = cn('grid items-center gap-x-3 px-4',
     !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_6.5rem_2rem]' : 'grid-cols-[minmax(0,1fr)_6.5rem]')
-      : edit ? (sold ? 'grid-cols-[minmax(0,1fr)_5.5rem_5rem_5.75rem_5.5rem_2rem]' : 'grid-cols-[minmax(0,1fr)_5.75rem_5.25rem_6rem_2rem]')
-        : (sold ? 'grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_5.5rem_5.5rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem]'))
-  const AREA = cn('grid items-center gap-x-3 pl-4 pr-4', !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_2rem]' : 'grid-cols-[minmax(0,1fr)]')
-    : edit ? (sold ? 'grid-cols-[minmax(0,1fr)_5.75rem_5.5rem_2rem] max-sm:grid-cols-[minmax(0,1fr)_auto_2rem]' : 'grid-cols-[minmax(0,1fr)_6rem_2rem] max-sm:grid-cols-[minmax(0,1fr)_auto_2rem]')
-      : sold ? 'grid-cols-[minmax(0,1fr)_5.5rem_5.5rem] max-sm:grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_6rem] max-sm:grid-cols-[minmax(0,1fr)_auto]')
+      : edit ? (est ? 'grid-cols-[minmax(0,1fr)_5.75rem_5rem_5.75rem_5rem_2rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5.25rem_6rem_2rem]')
+        : (est ? 'grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_5.5rem_5.5rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem]'))
+  const AREA = cn('grid items-center gap-x-3 px-4', !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_2rem]' : 'grid-cols-[minmax(0,1fr)]')
+    : edit ? (est ? 'grid-cols-[minmax(0,1fr)_5.75rem_5rem_2rem] max-sm:grid-cols-[minmax(0,1fr)_auto_2rem]' : 'grid-cols-[minmax(0,1fr)_6rem_2rem] max-sm:grid-cols-[minmax(0,1fr)_auto_2rem]')
+      : est ? 'grid-cols-[minmax(0,1fr)_5.5rem_5.5rem] max-sm:grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_6rem] max-sm:grid-cols-[minmax(0,1fr)_auto]')
   /* a phone: a line's name over its boxes; not being changed, its name and his pay */
   const PHONE = !prices ? '' : edit ? 'max-sm:grid-cols-[1fr_1fr_1.15fr_2rem] max-sm:gap-x-2 max-sm:gap-y-1.5' : 'max-sm:grid-cols-[minmax(0,1fr)_auto]'
-  const soldSum = (a: (typeof areas)[number]) => a.lines.reduce((n, x) => n + (sold?.(x.l, x.i) || 0), 0)
-  const allSold = sold ? lines.reduce((n, l, i) => n + (sold(l, i) || 0), 0) : 0
+  const soldIn = (a: (typeof areas)[number]) => (est ? a.lines.reduce((n, x) => n + (est.of(x.l, x.i) || 0), est.room(a.room)) : 0)
+  /* the rest of the estimate: what's on it and isn't on this PO */
+  const rest = est ? Math.round(est.all - areas.reduce((n, a) => n + soldIn(a), 0)) : 0
   const named = areas.length > 1 || !!areas[0]?.room
   const allShut = areas.length > 0 && areas.every((a) => shut[a.key])
   const say = (l: L) => l.note && <span className="block break-words text-[0.8125rem] leading-snug text-muted">{l.note}</span>
+  const HEAD = cn('text-right max-sm:hidden', edit && 'pr-2')
+  const still = locked ? { readOnly: true, tabIndex: -1 } : {}
+  const cell = (more?: string | false, i?: number) => cn(CELL, i != null && lit.has(i) && 'bg-white', locked && 'pointer-events-none', more)
   const addIn = (a?: (typeof areas)[number]) => {
     const at = a ? Math.max(...a.lines.map((x) => x.i)) + 1 : lines.length
     if (a) setShut((m) => ({ ...m, [a.key]: false }))
     onChange?.([...lines.slice(0, at), { item: '', qty: '', amount: 0, ...(a?.room ? { room: a.lines[0].l.room } : {}) }, ...lines.slice(at)])
   }
   return (
-    <div data-po-table>
+    <div data-po-table data-beside={est ? '1' : '0'} ref={box}>
       {lines.length > 0 && (
-        <div className={cn(G, 'sticky top-0 z-[6] mb-1 min-h-10 bg-white text-[0.8125rem] font-medium text-muted max-sm:static max-sm:flex')}>
-          {named ? <button type="button" onClick={() => setShut(allShut ? {} : Object.fromEntries(areas.map((a) => [a.key, true])))} className="-ml-1 justify-self-start whitespace-nowrap rounded-md px-1 py-1 text-left font-medium text-ink-2 transition hover:text-ink" data-po-fold={allShut ? 'open' : 'shut'}>{areas.length} {areas.length === 1 ? 'area' : 'areas'}{areas.length > 1 && <span className="text-brand-700"> · {allShut ? 'Open all' : 'Close all'}</span>}</button> : <span>Work</span>}
-          <span className={cn('text-right max-sm:hidden', edit && 'pr-2')}>Qty</span>
-          {prices && <><span className={cn('text-right max-sm:hidden', edit && 'pr-2')}>Rate</span><span className={cn('text-right max-sm:hidden', edit && 'pr-2')}>Pay</span>{sold && <span className="text-right max-sm:hidden">Estimate</span>}</>}
+        <div className={cn(G, 'sticky top-0 z-[6] min-h-10 bg-white text-[0.8125rem] font-medium text-muted max-sm:static max-sm:flex')}>
+          {named ? <button type="button" onClick={() => setShut(allShut ? {} : Object.fromEntries(areas.map((a) => [a.key, true])))} className="-ml-1 justify-self-start whitespace-nowrap rounded-md px-1 py-1 text-left font-medium text-muted transition hover:text-ink" data-po-fold={allShut ? 'open' : 'shut'}>{areas.length} {areas.length === 1 ? 'area' : 'areas'}{areas.length > 1 && <span className="ml-2.5 font-semibold text-brand-700">{allShut ? 'Open all' : 'Close all'}</span>}</button> : <span>Work</span>}
+          <span className={HEAD}>Qty</span>
+          {prices && <><span className={HEAD}>Rate</span><span className={HEAD}>Pay</span>{est && <span className="text-right max-sm:hidden">Estimate</span>}</>}
           {edit && <span className="max-sm:hidden" />}
         </div>
       )}
       <div className="flex flex-col gap-3">
         {areas.map((a) => {
-          const n = areaName(a.room), closed = !!shut[a.key] && named, warm = a.lines.some((x) => lit.has(x.i))
+          const n = areaName(a.room), closed = !!shut[a.key] && named, warm = a.lines.some((x) => lit.has(x.i)), bare = a.lines.filter((x) => !x.l.amount).length
           return (
             <section key={a.key} className={cn('overflow-hidden rounded-[0.875rem] border bg-white transition-colors', warm ? 'border-forest-300' : 'border-line')} data-po-area={a.room || 'work'}>
               {named && (
-                <div className={cn(AREA, 'min-h-12 bg-[#e6eee9] py-2')} data-po-room>
-                  <button type="button" onClick={() => setShut((m) => ({ ...m, [a.key]: !m[a.key] }))} aria-expanded={!closed} className="flex min-w-0 items-center gap-2.5 text-left">
+                <div className={cn(AREA, 'min-h-[3.25rem] bg-[#e4ede7] py-2')} data-po-room>
+                  <button type="button" onClick={() => setShut((m) => ({ ...m, [a.key]: !m[a.key] }))} aria-expanded={!closed} className="flex min-w-0 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-forest-300">
                     <ChevronDown className={cn('h-4 w-4 shrink-0 text-forest-600 transition-transform', closed && '-rotate-90')} strokeWidth={2.4} aria-hidden />
-                    <span className="min-w-0"><span className="block break-words text-[1rem] font-semibold leading-snug text-forest-800">{n.name}</span>{n.more && <span className="block break-words text-[0.8125rem] leading-snug text-forest-500">{n.more}</span>}</span>
+                    <span className="min-w-0"><span className="block break-words text-[1rem] font-semibold leading-snug text-forest-800">{n.name}</span>{(n.more || closed) && <span className="block break-words text-[0.8125rem] leading-snug text-forest-500">{[n.more, closed ? `${a.lines.length} ${a.lines.length === 1 ? 'line' : 'lines'}` : '', closed && prices && bare ? `${bare} with no price` : ''].filter(Boolean).join(' · ')}</span>}</span>
                   </button>
-                  {prices && <span className={cn('whitespace-nowrap text-right text-[1rem] font-semibold tnum text-forest-800', edit && 'pr-2')} data-po-area-sum>{fmtMoney(a.sum)}{sold && <span className="block text-[0.8125rem] font-normal text-forest-500 sm:hidden">of {fmtMoney(soldSum(a))}</span>}</span>}
-                  {prices && sold && <span className="text-right text-[0.9375rem] tnum text-forest-500 max-sm:hidden" data-po-area-sold>{money(soldSum(a))}</span>}
-                  {edit && (
+                  {prices && <span className={cn('whitespace-nowrap text-right text-[1rem] font-semibold tnum text-forest-800', edit && 'pr-2')} data-po-area-sum>{fmtMoney(a.sum)}{est && !!soldIn(a) && <span className="block text-[0.8125rem] font-normal text-forest-500 sm:hidden">of {fmtMoney(soldIn(a))}</span>}</span>}
+                  {est && <span className="text-right text-[0.9375rem] tnum text-forest-500 max-sm:hidden" data-po-area-sold>{money(soldIn(a))}</span>}
+                  {edit && (locked ? <span /> : (
                     <Menu align="end" width={230} trigger={<button type="button" aria-label={`More for ${n.name}`} className="-mr-1.5 inline-flex h-9 w-9 items-center justify-center justify-self-end rounded-lg text-forest-500 transition hover:bg-white/60 hover:text-forest-800" data-po-area-more><MoreHorizontal className="h-4 w-4" /></button>}>
                       <MenuItem icon={<Plus className="h-4 w-4" />} onSelect={() => addIn(a)} data-po-area-add>Add a line here</MenuItem>
                       {onBulk && prices && a.room && <MenuItem icon={<SlidersHorizontal className="h-4 w-4" />} onSelect={() => onBulk(a.lines[0].l.room || '')} data-po-area-bulk>Change this whole area</MenuItem>}
                       <MenuSep />
                       <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete(`Delete ${n.name} from this PO?`, () => onChange!(lines.filter((_, i) => !a.lines.some((x) => x.i === i))), `${a.lines.length} ${a.lines.length === 1 ? 'line' : 'lines'}${prices && a.sum ? `, ${fmtMoney(a.sum)}` : ''}`)} data-po-area-delete>Delete this area</MenuItem>
                     </Menu>
-                  )}
+                  ))}
                 </div>
               )}
               {!closed && a.lines.map(({ l, i }, at) => {
-                const s1 = sold?.(l, i)
+                const s1 = est?.of(l, i)
                 return edit ? (
-                  <div key={l.k || `${i}|${lines.length}`} className={cn(G, PHONE, 'min-h-12 py-2', at > 0 && 'border-t border-line-2', lit.has(i) && 'bg-[#eff6f1]')} data-po-line={l.itemId || i} data-po-hot={lit.has(i) ? '' : undefined}>
+                  <div key={l.k || `${i}|${lines.length}`} className={cn(G, PHONE, 'min-h-[3.125rem] py-[0.4375rem] transition-colors', at > 0 && 'border-t border-line-2', lit.has(i) && 'bg-[#eff6f1]')} data-po-line={l.itemId || i} data-po-hot={lit.has(i) ? '' : undefined}>
                     <span className={cn('min-w-0', prices && 'max-sm:col-span-full')}>
                       {/* a line typed in here is named here; the estimate's own keep its words */}
-                      <textarea rows={1} defaultValue={l.item} placeholder="The work" aria-label="The work" onBlur={(e) => { const v = e.target.value.replace(/\s+/g, ' ').trim(); if (v !== l.item) set(i, (y) => ({ ...y, item: v })) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} className={cn(CELL, '-ml-[0.5625rem] block !h-auto w-[calc(100%+0.5625rem)] resize-none break-words bg-transparent py-0.5 text-left leading-6 [field-sizing:content]', !l.item && 'bg-warn-50')} data-po-work />
+                      <textarea rows={1} defaultValue={l.item} placeholder="The work" aria-label="The work" {...still} onBlur={(e) => { const v = e.target.value.replace(/\s+/g, ' ').trim(); if (v !== l.item) set(i, (y) => ({ ...y, item: v })) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} className={cn(CELL, '-ml-[0.5625rem] block !h-auto w-[calc(100%+0.5625rem)] resize-none break-words bg-transparent py-0.5 text-left leading-6 [field-sizing:content]', !l.item && 'bg-warn-50', locked && 'pointer-events-none')} data-po-work />
                       {say(l)}
-                      {!!s1 && <span className="block text-[0.8125rem] text-muted sm:hidden">On the estimate {fmtMoney(s1)}</span>}
+                      {!!s1 && <span className="block text-[0.8125rem] text-muted sm:hidden">Estimate {fmtMoney(s1)}</span>}
                     </span>
-                    <input inputMode="decimal" key={`q${l.n}`} defaultValue={l.n ? l.qty || l.n : ''} placeholder={l.qty || 'Qty'} aria-label="How much" onBlur={(e) => { const n1 = num(e.target.value), u = e.target.value.replace(/^[\d,.\s]+/, '').trim() || unitOf(l), q = n1 ? `${n1.toLocaleString('en-US')} ${u}`.trim() : ''; if (n1 !== (l.n || 0) || (n1 && q !== l.qty)) set(i, (y) => ({ ...y, n: n1 || undefined, qty: q, amount: n1 && y.rate ? Math.round(n1 * y.rate) : y.amount })) }} className={cn(CELL, lit.has(i) && 'bg-white')} data-po-qty />
+                    <input inputMode="decimal" key={`q${l.n}`} defaultValue={l.n ? l.qty || l.n : ''} placeholder={l.qty || 'Qty'} aria-label="How much" {...still} onBlur={(e) => { const n1 = num(e.target.value), u = e.target.value.replace(/^[\d,.\s]+/, '').trim() || unitOf(l), q = n1 ? `${n1.toLocaleString('en-US')} ${u}`.trim() : ''; if (n1 !== (l.n || 0) || (n1 && q !== l.qty)) set(i, (y) => ({ ...y, n: n1 || undefined, qty: q, amount: n1 && y.rate ? Math.round(n1 * y.rate) : y.amount }), 'qty') }} className={cell(false, i)} data-po-qty />
                     {prices && <>
-                      <input inputMode="decimal" key={`r${l.rate}`} defaultValue={l.rate ? cents(l.rate) : ''} placeholder="Rate" aria-label="His rate" onBlur={(e) => { const r = num(e.target.value); if (r !== (l.rate || 0)) set(i, (y) => ({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount })) }} className={cn(CELL, lit.has(i) && 'bg-white')} data-po-rate />
-                      <input inputMode="decimal" key={`a${l.amount}`} defaultValue={l.amount ? fmtMoney(l.amount) : ''} placeholder="Pay" aria-label="His pay" onBlur={(e) => { const p = num(e.target.value); if (p !== l.amount) set(i, (y) => ({ ...y, amount: p, rate: y.n && p ? Math.round((p / y.n) * 100) / 100 : undefined })) }} className={cn(CELL, 'font-medium', !l.amount ? 'bg-warn-50' : lit.has(i) && 'bg-white')} data-po-pay={l.amount ? '' : 'none'} />
-                      {sold && <span className="text-right text-[0.9375rem] tnum text-muted max-sm:hidden" data-po-sold>{money(s1)}</span>}
+                      <input inputMode="decimal" key={`r${l.rate}`} defaultValue={l.rate ? cents(l.rate) : ''} placeholder="Rate" aria-label="His rate" {...still} onBlur={(e) => { const r = num(e.target.value); if (r !== (l.rate || 0)) set(i, (y) => ({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount }), 'rate') }} className={cell(false, i)} data-po-rate />
+                      <input inputMode="decimal" key={`a${l.amount}`} defaultValue={l.amount ? fmtMoney(l.amount) : ''} placeholder="Pay" aria-label="His pay" {...still} onBlur={(e) => { const p = num(e.target.value); if (p !== l.amount) set(i, (y) => ({ ...y, amount: p, rate: y.n && p ? Math.round((p / y.n) * 100) / 100 : undefined }), 'pay') }} className={cell(cn('font-medium', !l.amount && 'bg-warn-50'), l.amount ? i : undefined)} data-po-pay={l.amount ? '' : 'none'} />
+                      {est && <span className="text-right text-[0.9375rem] tnum text-muted max-sm:hidden" data-po-sold>{money(s1)}</span>}
                     </>}
-                    <button type="button" aria-label={`Delete ${l.item || 'this line'}`} title="Delete" onClick={() => { const go = () => onChange!(lines.filter((_, k) => k !== i)); if (l.item.trim() || l.amount) askDelete(`Delete “${l.item.trim() || 'this line'}”?`, go, n.name !== 'The work' ? n.name : undefined); else go() }} className={cn('-mr-1.5 inline-flex h-9 w-9 items-center justify-center justify-self-end rounded-lg text-faint transition-colors hover:bg-wash hover:text-ink', prices && 'max-sm:col-start-4 max-sm:row-start-2')} data-po-off><X className="h-4 w-4" /></button>
+                    {locked ? <span className={cn(prices && 'max-sm:col-start-4 max-sm:row-start-2')} /> : <button type="button" aria-label={`Delete ${l.item || 'this line'}`} title="Delete" onClick={() => { const go = () => onChange!(lines.filter((_, k) => k !== i)); if (l.item.trim() || l.amount) askDelete(`Delete ${l.item.trim() || 'this line'}?`, go, [n.name !== 'The work' ? n.name : '', l.amount && prices ? fmtMoney(l.amount) : l.qty].filter(Boolean).join(', ')); else go() }} className={cn('-mr-1.5 inline-flex h-9 w-9 items-center justify-center justify-self-end rounded-lg text-faint transition-colors hover:bg-wash hover:text-ink', prices && 'max-sm:col-start-4 max-sm:row-start-2')} data-po-off><X className="h-4 w-4" /></button>}
                   </div>
                 ) : (
                   <div key={i} className={cn(G, PHONE, 'min-h-12 py-2.5 text-[0.9375rem]', at > 0 && 'border-t border-line-2')} data-po-line={l.itemId || i}>
-                    <span className="min-w-0 break-words text-ink">{l.item}{say(l)}{prices && <span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${cents(l.rate)}` : ''}</span>}</span>
+                    <span className="min-w-0 break-words text-ink">{l.item}{say(l)}{prices && <span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${cents(l.rate)}` : ''}{s1 ? ` · estimate ${fmtMoney(s1)}` : ''}</span>}</span>
                     <span className={cn('text-right tnum text-ink-2', prices && 'max-sm:hidden')}>{l.qty}</span>
                     {prices && <>
                       <span className="text-right tnum text-ink-2 max-sm:hidden">{l.rate ? cents(l.rate) : ''}</span>
                       <span className="text-right font-medium tnum text-ink">{fmtMoney(l.amount)}</span>
-                      {sold && <span className="text-right tnum text-muted max-sm:hidden" data-po-sold>{money(s1)}</span>}
+                      {est && <span className="text-right tnum text-muted max-sm:hidden" data-po-sold>{money(s1)}</span>}
                     </>}
                   </div>
                 )
@@ -206,27 +236,64 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, sold, ho
         {!lines.length && none && <div className="rounded-[0.875rem] border border-line bg-white px-5 py-6 text-[0.9375rem] text-muted">{none}</div>}
         {changes.length > 0 && (
           <section className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-po-area="changes">
-            <div className="flex min-h-12 items-center bg-[#e6eee9] px-4 py-2 text-[1rem] font-semibold text-forest-800">Added after</div>
+            <div className="flex min-h-[3.25rem] items-center bg-[#e4ede7] px-4 py-2 text-[1rem] font-semibold text-forest-800">Added after</div>
             {changes.map((c, at) => (
               <div key={c.co} className={cn(G, PHONE, 'min-h-12 py-2.5 text-[0.9375rem]', at > 0 && 'border-t border-line-2')} data-po-change={c.co}>
                 <span className="min-w-0 break-words text-ink">{c.text}<span className="block text-[0.8125rem] text-muted">{c.co}{c.status === 'pending' ? ' · waiting for his yes' : ''}</span></span>
                 <span className="text-right tnum text-ink-2 max-sm:hidden">{c.qty}</span><span className="max-sm:hidden" />
                 <span className={cn('text-right font-medium tnum', c.status === 'pending' ? 'text-muted' : 'text-ink')}>{fmtMoney(c.amount)}</span>
-                {sold && <span className="max-sm:hidden" />}
+                {est && <span className="max-sm:hidden" />}{edit && <span className="max-sm:hidden" />}
               </div>
             ))}
           </section>
         )}
       </div>
-      {edit && <button type="button" onClick={() => addIn()} className="mt-2 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-left text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-wash" data-po-add><Plus className="h-4 w-4" />Add a line</button>}
+      {edit && !locked && <button type="button" onClick={() => addIn()} className="mt-1.5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-left text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-wash" data-po-add><Plus className="h-4 w-4" />Add a line</button>}
+      {est && Math.abs(rest) >= 1 && lines.length > 0 && (
+        <div className={cn(AREA, 'min-h-11 text-[0.9375rem] text-muted max-sm:hidden')} data-po-rest>
+          <span>On the estimate, not on this PO</span><span /><span className="text-right tnum">{rest < 0 ? `-${fmtMoney(-rest)}` : fmtMoney(rest)}</span>{edit && <span />}
+        </div>
+      )}
       {prices && (lines.length > 0 || changes.length > 0) && (
-        <div className={cn(AREA, 'mt-3 rounded-[0.875rem] bg-forest-700 py-3.5 text-[1.0625rem] font-semibold text-[#f6f3ec]')}>
-          <span className="pl-[1.625rem]">Total</span>
-          <span className={cn('text-right tnum', edit && 'pr-2')} data-ipo-total>{fmtMoney(total)}</span>
-          {sold && <span className="text-right text-[0.9375rem] font-normal tnum text-forest-200 max-sm:hidden" data-po-sold-total>{money(allSold)}</span>}
+        <div className={cn(AREA, 'mt-2 min-h-[3.5rem] rounded-[0.875rem] bg-forest-700 py-3 text-[1.0625rem] font-semibold text-[#f6f3ec]')}>
+          <span>Total</span>
+          <span className={cn('text-right tnum', edit && 'pr-2')} data-ipo-total>{fmtMoney(total)}{est && <span className="block text-[0.8125rem] font-normal text-forest-200 sm:hidden">of {fmtMoney(est.all)}</span>}</span>
+          {est && <span className="text-right text-[0.9375rem] font-normal tnum text-forest-200 max-sm:hidden" data-po-sold-total>{fmtMoney(est.all)}</span>}
           {edit && <span />}
         </div>
       )}
+    </div>
+  )
+}
+
+/* ---------------- the prices he hasn't got ---------------- */
+/** (Dec 28, 19:19, Jacob: "The rates and stuff, once I put it in, it should be saved, right?… certain things didn't have a
+ *  price") each kind of work he has no price for, once: typed here, it's his from then on, and every line of it has it */
+export function MissingPrices({ who, rows, items, onSave }: { who: string; rows: BulkRow[]; items: Store['items']; onSave: (itemId: string, name: string, rate: number) => void }) {
+  const kinds = new Map<string, { itemId: string; name: string; n: number; lines: number; unit: string }>()
+  rows.forEach((l) => {
+    if (!l.itemId || l.amount || l.rate || !l.n) return
+    const k = kinds.get(l.itemId) || { itemId: l.itemId, name: items.find((i) => i.id === l.itemId)?.name || l.item, n: 0, lines: 0, unit: unitOf(l) }
+    kinds.set(l.itemId, { ...k, n: Math.round((k.n + l.n) * 100) / 100, lines: k.lines + 1 })
+  })
+  const list = Array.from(kinds.values())
+  const box = React.useRef<HTMLDivElement>(null)
+  if (!list.length) return null
+  return (
+    <div ref={box} className="mb-4 rounded-[1rem] border border-warn-100 bg-warn-50 px-4 py-3.5" data-po-missing={list.length}>
+      <div className="text-[1rem] font-semibold leading-snug text-ink">{who} has no price for {list.length === 1 ? 'this' : `these ${list.length}`}</div>
+      <div className="mt-1.5">
+        {list.map((k) => (
+          <form key={k.itemId} onSubmit={(e) => { e.preventDefault(); (e.currentTarget.querySelector('input') as HTMLInputElement | null)?.blur() }} className="flex min-h-[3.25rem] items-center gap-3 border-t border-warn-100 py-1.5 first:border-t-0" data-po-missing-item={k.itemId}>
+            <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug text-ink">{k.name}<span className="block text-[0.8125rem] text-muted">{k.n.toLocaleString('en-US')}{k.unit ? ` ${k.unit}` : ''}{k.lines > 1 ? ` in ${k.lines} areas` : ''}</span></span>
+            <label className="flex h-10 w-[8.25rem] shrink-0 items-center gap-1 rounded-[0.625rem] border border-[#e6d7b6] bg-pure px-2.5 focus-within:border-brand-300 focus-within:ring-[0.1875rem] focus-within:ring-brand-50 max-sm:h-11">
+              <span className="text-[0.9375rem] text-muted">$</span>
+              <input inputMode="decimal" aria-label={`${who}’s price for ${k.name}`} placeholder="0" onBlur={(e) => { const r = Math.round(num(e.target.value) * 100) / 100; if (r > 0) onSave(k.itemId, k.name, r) }} className="h-full w-full min-w-0 bg-transparent text-right text-[0.9375rem] font-medium tnum text-ink outline-none placeholder:text-faint" data-po-missing-rate />
+              <span className="shrink-0 text-[0.8125rem] text-muted">{/^(SF|LF|SY)$/i.test(k.unit) ? `/ ${k.unit}` : 'each'}</span>
+            </label>
+          </form>
+        ))}
+      </div>
     </div>
   )
 }
@@ -253,8 +320,9 @@ export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkR
   const n = num(v)
   const done = n > 0 ? bulkApply(rows, what, h.how, h.sign ? n * h.sign : n) : null
   const good = !!done && done.hit.length > 0
-  const mark = good ? `${what}|${how}|${n}` : ''
-  React.useEffect(() => { onShow(good ? done : null) }, [mark, rows]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* what it'd be, shown in the lines: again when the number changes, or the lines under it do */
+  const mark = good ? `${what}|${how}|${n}|${rows.map((l) => `${l.n || 0},${l.rate || 0},${l.amount}`).join(';')}` : ''
+  React.useEffect(() => { onShow(good ? done : null) }, [mark]) // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => onShow(null), []) // eslint-disable-line react-hooks/exhaustive-deps
   const diff = done ? done.after - done.before : 0
   const unit = h.unit === 'SF' ? g?.unit || 'SF' : h.unit
@@ -291,20 +359,29 @@ export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkR
   )
 }
 
-/** a rate typed on a PO, kept as his price: said once, with a way back. One he had a price for already: asked */
-export type Kept = { crew: PersonKey; saved: { itemId: string; name: string; rate: number }[]; ask: { itemId: string; name: string; rate: number; was: number }[] }
-export function RateKept({ k, onSave, onUndo, onClose }: { k: Kept; onSave: () => void; onUndo: () => void; onClose: () => void }) {
-  const he = PEOPLE[k.crew].short, one = k.ask[0] || k.saved[0]
-  if (!one) return null
-  const asks = k.ask.length > 0
+/** what was just done on the lines, at the foot of them: many changed at once (with a way back), a price kept as his, or
+ *  one he had already, asked about: this PO only, or from now on */
+export type Kept = { crew: PersonKey; /** many at once: what it did */ did?: string; saved: { itemId: string; name: string; rate: number }[]; ask: { itemId: string; name: string; rate: number; was: number }[] }
+export function KeptBar({ k, onSave, onUndo, onClose }: { k: Kept; onSave: () => void; onUndo: () => void; onClose: () => void }) {
+  const he = PEOPLE[k.crew].short, a = k.ask[0], v = k.saved[0]
+  if (!k.did && !a && !v) return null
+  const LINK = 'rounded-lg px-1.5 py-1 font-semibold text-brand-700 hover:underline'
   return (
-    <div className="sticky bottom-0 z-[7] mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[0.875rem] border border-forest-200 bg-[#eff5f1] px-4 py-3 text-[0.9375rem] text-ink shadow-[0_0.5rem_1.5rem_-0.75rem_rgba(28,48,40,.35)]" data-rate-kept={asks ? 'ask' : 'saved'}>
-      <span className="min-w-0 flex-1 leading-snug max-sm:basis-full">
-        {asks ? (k.ask.length === 1 ? <>Use {cents(one.rate)} for {one.name} every time? {he}’s price is {cents((one as Kept['ask'][number]).was)}.</> : <>Use these {k.ask.length} prices for {he} every time?</>)
-          : <><Check className="mr-1.5 inline h-4 w-4 align-[-0.1875rem] text-forest-600" strokeWidth={2.8} />{k.saved.length === 1 ? <>Saved. {he} gets {cents(one.rate)} for {one.name} from now on.</> : <>Saved. {k.saved.length} prices for {he}, from now on.</>}</>}
-      </span>
-      {asks ? <span className="flex gap-2"><Button size="sm" onClick={onClose} data-rate-once>Only this PO</Button><Button size="sm" variant="primary" onClick={onSave} data-rate-save>Yes, save {k.ask.length === 1 ? 'it' : 'them'}</Button></span>
-        : <span className="flex items-center gap-1"><button type="button" onClick={onUndo} className="rounded-lg px-2 py-1 font-semibold text-brand-700 hover:underline" data-rate-undo>Undo</button><button type="button" onClick={onClose} aria-label="Close" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-forest-500 hover:bg-white/70" data-rate-close><X className="h-4 w-4" /></button></span>}
+    <div className="sticky bottom-0 z-[7] mt-4 rounded-[0.875rem] border border-forest-200 bg-[#eff5f1] px-4 py-3 text-[0.9375rem] leading-snug text-ink shadow-[0_0.625rem_1.75rem_-0.75rem_rgba(28,48,40,.4)]" data-rate-kept={a ? 'ask' : v ? 'saved' : 'did'}>
+      {(k.did || !a) && (
+        <div className="flex items-center gap-3">
+          <Check className="h-4 w-4 shrink-0 text-forest-600" strokeWidth={2.8} aria-hidden />
+          <span className="min-w-0 flex-1">{k.did || (k.saved.length === 1 ? `Saved. ${he} gets ${cents(v.rate)} for ${v.name} from now on.` : `Saved. ${he}’s ${k.saved.length} prices, from now on.`)}</span>
+          <button type="button" onClick={onUndo} className={LINK} data-rate-undo>Undo</button>
+          {!a && <button type="button" onClick={onClose} aria-label="Close" className="-mr-1.5 inline-flex h-8 w-8 items-center justify-center rounded-lg text-forest-500 hover:bg-white/70" data-rate-close><X className="h-4 w-4" /></button>}
+        </div>
+      )}
+      {a && (
+        <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2', k.did && 'mt-2.5 border-t border-forest-200 pt-2.5')}>
+          <span className="min-w-0 flex-1 max-sm:basis-full" data-rate-ask>{k.ask.length === 1 ? <>Is {cents(a.rate)} for {a.name} {he}’s new price? It was {cents(a.was)}.</> : <>Are these {k.ask.length} {he}’s new prices?</>}</span>
+          <span className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1"><Button onClick={onClose} data-rate-once>Only this PO</Button><Button variant="primary" onClick={onSave} data-rate-save>Yes, from now on</Button></span>
+        </div>
+      )}
     </div>
   )
 }

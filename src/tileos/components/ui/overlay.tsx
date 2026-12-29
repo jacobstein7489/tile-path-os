@@ -86,11 +86,13 @@ function slidesItself(el: Element | null, stop: Element): boolean {
   return false
 }
 export function Modal({
-  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked, closeInHead, aside,
+  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked, closeInHead, aside, asideClass,
 }: {
   /** (Dec 26) a computer: a panel of its own color down the window's left side, its whole height — what it is and how much
    *  stay in sight while the right side scrolls. A phone: the window draws its own top in its place */
   aside?: React.ReactNode
+  /** how wide it is, and from what size it isn't there */
+  asideClass?: string
   /** (Dec 4) a computer: its head draws its own ✕, in line with its other buttons (the project's) — none in the corner */
   closeInHead?: boolean
   /** (Dec 1) a phone: a sheet up from the bottom as tall as what's in it (its buttons right under what it says) — a thing
@@ -326,7 +328,7 @@ export function Modal({
               className,
             )}
           >
-            {aside && <div className="relative w-[17.5rem] shrink-0 overflow-hidden max-sm:hidden" data-win-aside>{aside}</div>}
+            {aside && <div className={cn('relative w-[17.5rem] shrink-0 overflow-hidden max-sm:hidden', asideClass)} data-win-aside>{aside}</div>}
             <div className={aside ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'contents'}>
             {card ? <><Dialog.Title className="sr-only">{typeof title === 'string' ? title : 'Details'}</Dialog.Title>{cardInside}</> : header ? (
               <>

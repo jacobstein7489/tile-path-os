@@ -95,6 +95,8 @@ const tapHint = (lines: Any[], words: string) => (new Set(lines.map((l) => (l.ro
 const again = (o: { changed?: boolean; failed?: boolean }, changed: string, failed: string) => `${o.changed ? `<div class="said new">${changed}</div>` : ""}${o.failed ? `<div class="said new">${failed}</div>` : ""}`;
 
 /* ---------------- his PO ---------------- */
+/** its lines as he reads them: how much of it, and his rate for it */
+export const hisLines = (ls: Line[]): PoPage["lines"] => ls.map((l) => ({ ...(l.room ? { room: String(l.room) } : {}), ...(l.note ? { note: String(l.note) } : {}), item: String(l.item || "Work"), qty: [l.qty, l.rate ? `${money(l.rate)} ${perOf(String(l.qty))}` : ""].filter(Boolean).join(" · "), amount: Number(l.amount) || 0 }));
 export function renderPO(p: PoPage, o: { changed?: boolean; failed?: boolean } = {}): string {
   const said = !p.answer ? "" : p.answer.ok
     ? `<div class="said ok">You accepted this PO${p.answer.day ? ` on ${esc(p.answer.day)}` : ""}.<p>The office books your days next. Call if anything changes.</p></div>`
