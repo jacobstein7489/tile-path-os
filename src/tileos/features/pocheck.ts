@@ -16,16 +16,19 @@ import { checkGoes } from './pomail'
 const S = () => useStore.getState()
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
 export type Checker = { name: string; key?: PersonKey; phone?: string; email?: string }
-/** who looks them over: the one picked, else David (Jacob's own words); his number from the team, else as typed here */
+/** who looks them over: the one picked, else David (Jacob's own words); his number from the team, else as typed here.
+ *  (Dec 29, 10:37, Jacob: "no, not there") someone put in to try it out, himself, before the window showed what goes out, was
+ *  kept: his own PO had nobody to send it to. That one is let go of, it's David's again. Picked from now on: it stays */
 export function checkerOf(s: Pick<Store, 'rules' | 'team'>): Checker {
-  const r = s.rules.poCheck || {}
+  const kept = s.rules.poCheck || {}
+  const r: NonNullable<Store['rules']['poCheck']> = kept.picked || !kept.name || /^david\b/i.test(kept.name) ? kept : {}
   const name = r.name || 'David'
   const m = r.key ? s.team.find((x) => x.key === r.key) : s.team.find((x) => x.role !== 'crew' && x.status !== 'off' && [x.first, `${x.first} ${x.last || ''}`.trim()].some((n) => (n || '').toLowerCase() === name.toLowerCase()))
   return { name: m?.first || name, key: m?.key, phone: r.phone || m?.phone, email: r.email || m?.email }
 }
-/** his name on "Send to David" (nobody, when it's his own app) */
-export const looksItOver = (s: Pick<Store, 'rules' | 'team' | 'role'>) => { const c = checkerOf(s), me = meOf(s.role); return c.key === me || c.name.toLowerCase() === (PEOPLE[me]?.short || '').toLowerCase() ? '' : c.name }
-export const setCheck = (o: Partial<NonNullable<Store['rules']['poCheck']>>) => S().commit((s) => { s.rules.poCheck = { ...(s.rules.poCheck || {}), ...o } }, undefined, { undo: false })
+/** his name on "Send to David": it's always there */
+export const looksItOver = (s: Pick<Store, 'rules' | 'team'>) => checkerOf(s).name
+export const setCheck = (o: Partial<NonNullable<Store['rules']['poCheck']>>) => S().commit((s) => { s.rules.poCheck = { ...(s.rules.poCheck || {}), ...('name' in o ? { picked: true } : {}), ...o } }, undefined, { undo: false })
 /** he has it now */
 export const withHim = (p: IPO) => !!p.check && p.check.ok === undefined && (p.status === 'Draft' || !!p.check.lines)
 /** he sent it back, and it's still to fix */
