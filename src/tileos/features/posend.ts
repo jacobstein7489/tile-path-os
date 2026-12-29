@@ -11,12 +11,9 @@ import { mailLive, emailIPO, installerEmails } from './mailout'
 import { sendPage } from './wachat'
 import { NOT_LIVE, pagesReady, takeChecks } from './pocheck'
 import { tellOthers } from './poask'
+import { poGoes } from './pomail'
 import { phoneOf } from './mytasks'
 import { answerIPO } from './flows2'
-
-/** the words on WhatsApp */
-export const poWords = (first: string, job: string, id: string, rev: number, link: string) =>
-  `Hi ${first}, here is ${rev > 1 ? `revision ${rev} of your PO` : 'your PO'} for ${job} (${id}). Open it to see the work and your pay, and tap Accept, or tell us why not: ${link}`
 
 export async function deliverIPO(ipoId: string): Promise<void> {
   const s = useStore.getState()
@@ -34,7 +31,7 @@ export async function deliverIPO(ipoId: string): Promise<void> {
   let later = false
   if (link && wa && phone) {
     /* more than a day since he wrote: the approved message with his PO on its button (else he's asked to reply first) */
-    const r = await sendPage({ phone, name: PEOPLE[p.crew]?.name || first, project: job, text: poWords(first, job, p.id, p.rev || 1, link), form: 'po', link })
+    const r = await sendPage({ phone, name: PEOPLE[p.crew]?.name || first, project: job, ...poGoes(s, p, link), link })
     later = !!r.later
     if (r.ok) did.push('WhatsApp')
     else bad.push(`WhatsApp: ${r.why}`)

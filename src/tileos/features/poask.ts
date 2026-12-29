@@ -14,7 +14,7 @@ import { bookInstaller } from './flows2'
 import { NOT_LIVE, pagesReady, sendToCheck } from './pocheck'
 import { sendPage, sendFromOffice, canWrite } from './wachat'
 import { emailWork, emailText, installerEmails } from './mailout'
-import { sizeOf } from '@/lib/mailkit'
+import { askGoes } from './pomail'
 
 const S = () => useStore.getState()
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
@@ -44,13 +44,13 @@ export async function deliverAsk(id: string, crews: PersonKey[]): Promise<void> 
     const s = S(), a = s.asks.find((x) => x.id === id), one = a?.list.find((o) => o.crew === crew)
     if (!a || !one) continue
     const first = PEOPLE[crew].short, job = s.jobs[a.jobId]?.name || 'a job', phone = phoneOf(s, crew), mails = installerEmails(s, crew)
-    const link = REAL.poPage ? await REAL.poPage(id, crew) : null
+    const link = REAL.poPage ? await REAL.poPage(id, crew) : null, goes = link ? askGoes(s, { jobId: a.jobId, crew, lines: one.lines }, link) : null
     const did: string[] = [], bad: string[] = []
     if (link && phone) {
-      const r = await sendPage({ phone, name: PEOPLE[crew].name, project: job, text: `Hi ${first}, can you do ${job}? Your pay is ${fmtMoney(sum(one.lines))}. Open it to see the work, and tell us yes, no, or your price: ${link}`, form: 'ask', link })
+      const r = await sendPage({ phone, name: PEOPLE[crew].name, project: job, ...goes!, link })
       if (r.ok) did.push('WhatsApp'); else bad.push(`WhatsApp: ${r.why}`)
     } else if (!phone) bad.push('no phone number')
-    if (link && mails.length && (await emailWork({ to: mails, subject: `Can you do ${job}?`, first, say: `Can you do ${job}? Open it to see the work, and tell us yes, no, or your price. This isn’t a PO yet: we tell you if the job is yours.`, link, button: 'See the job', jobId: a.jobId, total: sum(one.lines), sub: ['Your pay', sizeOf(one.lines)].filter(Boolean).join(' · ') }))) did.push('email')
+    if (link && mails.length && (await emailWork(mails, goes!.mail))) did.push('email')
     const why = did.length ? undefined : bad.join(', ') || 'no way to reach him'
     if (why) missed.push(`${first}: ${why}`)
     S().commit((st) => { const o = st.asks.find((x) => x.id === id)?.list.find((x) => x.crew === crew); if (o) o.missed = why }, undefined, { undo: false })

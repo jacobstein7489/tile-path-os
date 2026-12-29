@@ -11,7 +11,7 @@ import { soldOf } from './poratio'
 import { putOn } from './flows2'
 import { sendPage } from './wachat'
 import { emailWork } from './mailout'
-import { sizeOf } from '@/lib/mailkit'
+import { checkGoes } from './pomail'
 
 const S = () => useStore.getState()
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
@@ -60,18 +60,18 @@ export const NOT_LIVE = 'Tile OS has to be published first'
 export async function deliverCheck(ipoId: string): Promise<void> {
   const s = S(), p = s.ipos.find((x) => x.id === ipoId)
   if (!p?.check || !REAL.cloud) return
-  const c = checkerOf(s), to = PEOPLE[p.crew].short, job = s.jobs[p.jobId]?.name || 'a job', lines = p.check.lines || p.lines
+  const c = checkerOf(s), job = s.jobs[p.jobId]?.name || 'a job', lines = p.check.lines || p.lines
   const way = s.rules.poCheck || {}, wa = !way.noWa || !!way.noMail, mail = !way.noMail || !!way.noWa
   if (!(await pagesReady())) { S().commit((st) => { const x = st.ipos.find((y) => y.id === ipoId); if (x?.check) { x.check.missed = NOT_LIVE; x.log.push({ date: NOW, time: clockNow(), who: 'system', text: `Not sent to ${c.name}. ${NOT_LIVE}` }) } }, undefined, { undo: false }); return }
-  const link = REAL.poPage ? await REAL.poPage(p.id) : null
+  const link = REAL.poPage ? await REAL.poPage(p.id) : null, goes = link ? checkGoes(s, { id: p.id, jobId: p.jobId, crew: p.crew, lines, who: c.name }, link) : null
   const did: string[] = [], bad: string[] = []
   let later = false
   if (link && wa && c.phone) {
-    const r = await sendPage({ phone: c.phone, name: c.name, project: job, text: `Hi ${c.name}, please approve ${to}’s PO for ${job}, ${fmtMoney(sum(lines))}. Open it to approve it or change it: ${link}`, form: 'check', link })
+    const r = await sendPage({ phone: c.phone, name: c.name, project: job, ...goes!, link })
     later = !!r.later
     if (r.ok) did.push('WhatsApp'); else bad.push(`WhatsApp: ${r.why}`)
   } else if (wa && !c.phone) bad.push('no phone number')
-  if (link && mail && c.email) { if (await emailWork({ to: [c.email], subject: `Approve ${to}’s PO · ${job} · ${fmtMoney(sum(lines))}`, first: c.name, say: `Here is ${to}’s PO for ${job}. Open it to approve it, change it, or send it back.`, link, button: 'Open PO', jobId: p.jobId, total: sum(lines), sub: [`${to}’s pay`, p.id, sizeOf(lines)].filter(Boolean).join(' · ') })) did.push('email'); else bad.push('the email didn’t go') } else if (mail && !wa && !c.email) bad.push('no email')
+  if (link && mail && c.email) { if (await emailWork([c.email], goes!.mail)) did.push('email'); else bad.push('the email didn’t go') } else if (mail && !wa && !c.email) bad.push('no email')
   S().commit((st) => { const x = st.ipos.find((y) => y.id === ipoId); if (x?.check) { x.check.missed = did.length ? undefined : bad.join(', ') || 'not sent'; x.log.push({ date: NOW, time: clockNow(), who: 'system', text: did.length ? `${c.name} has it by ${did.join(' and ')}${later ? '. On WhatsApp it opens once he replies' : ''}` : `It didn’t reach ${c.name}: ${bad.join(', ')}` }) } }, undefined, { undo: false })
   if (!did.length) showPop({ title: `It didn’t reach ${c.name}`, sub: `${bad.join('. ')}. Add his number or his email on the PO, then send it again.`, tone: 'warn' })
 }
