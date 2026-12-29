@@ -14,7 +14,7 @@ import { fmtMoney, PEOPLE, crewInfo, type PersonKey } from '@/tileos/data/model'
 import type { PO } from '@/tileos/data/work'
 import { matBy } from './flows'
 import { crewMailCompose, faceColors } from '@/tileos/lib/crewmail'
-import { mailButton, mailFrame, mailParas, mailTable as table, workMail } from '@/lib/mailkit'
+import { briefMail, mailCard, mailFrame, mailParas, mailTable as table, sizeOf } from '@/lib/mailkit'
 import { fillBody, fillSubject, signOf, wordsOf } from '@/tileos/lib/mailwords'
 import { lookOf, makeMail } from './mailmake'
 
@@ -361,8 +361,10 @@ export async function emailIPO(ipoId: string, o: { quietOk?: boolean; /** his ow
   const words = { subject: p.rev ? usual.subject.replace(/\{\s*po number\s*\}/i, `{po number} revision ${p.rev}`) : usual.subject, body: o.link || own ? body : body.replace('Open it to accept, or to tell us why not.', 'Please reply to accept it, or tell us what doesn’t work.') }
   const m = makeMail(s.rules, 'ipo', { 'first name': first, project: site, amount: money(total), 'po number': p.id, 'my name': who.name }, {
     words,
-    inside: `${o.link ? mailButton(o.link, 'Open your PO') : ''}
-<p style="margin:0"><b>Job site:</b> ${esc(site)}</p>
+    /* (Dec 28, 19:19, Jacob: "comes up as a huge list… should be very simple with a nice link") how much and one button: the
+       work is on his page. No page for him: the work is in the email */
+    inside: o.link ? mailCard({ top: site, big: money(total), sub: ['Your pay', sizeOf(p.lines)].filter(Boolean).join(' · '), link: o.link, button: 'Open your PO' })
+      : `<p style="margin:0"><b>Job site:</b> ${esc(site)}</p>
 ${table(['Work', 'Qty', 'Amount'], [...rows, ...cos], ['Total', money(total)])}`,
   })
   const r = await go({ to, subject: m.subject, html: m.html }, s)
@@ -376,12 +378,13 @@ ${table(['Work', 'Qty', 'Amount'], [...rows, ...cos], ['Total', money(total)])}`
   return true
 }
 
-/** (Dec 26) an email with the work on it and one button: a PO to look over before it goes, a job someone's asked about */
-export async function emailWork(o: { to: string[]; subject: string; first: string; say: string; link: string; button: string; jobId: string; lines: { item: string; qty: string; amount: number; room?: string }[] }): Promise<boolean> {
+/** (Dec 26) an email that brings someone to a page of ours: a PO to approve before it goes, a job he's asked about. (Dec 28)
+ *  A line of words, the job and how much, one button. The work is on the page */
+export async function emailWork(o: { to: string[]; subject: string; first: string; say: string; link: string; button: string; jobId: string; total: number; sub: string }): Promise<boolean> {
   const to = clean(o.to)
   if (!mailLive() || !to.length) return false
   const s = useStore.getState()
-  const r = await go({ to, subject: o.subject, html: workMail({ first: o.first, say: o.say, link: o.link, button: o.button, site: siteOf(s.jobs[o.jobId]), lines: o.lines, from: sender(s).name, pay: 'Pay', look: lookOf(s.rules), sign: signed(s, sender(s).name) }) }, s)
+  const r = await go({ to, subject: o.subject, html: briefMail({ first: o.first, say: o.say, job: siteOf(s.jobs[o.jobId]), total: money(o.total), sub: o.sub, link: o.link, button: o.button, from: sender(s).name, look: lookOf(s.rules), sign: signed(s, sender(s).name) }) }, s)
   return r.ok
 }
 

@@ -10,6 +10,8 @@ export const Route = createFileRoute("/p/$token")({
     handlers: {
       GET: async ({ request }) => {
         const token = tokenOf(request), u = new URL(request.url).searchParams;
+        /* (Dec 28) asked before a link goes out: these pages are on the published site (lib/po pagesLive) */
+        if (token === "ready") { const { PAGES } = await import("@/lib/poline"); return new Response(PAGES, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }); }
         const q = { changed: u.has("changed"), failed: u.has("failed") };
         if (/^[ac]\./.test(token)) { const { openedPage } = await import("@/lib/pocheck.server"); return openedPage(token, q); }
         const { poPage } = await import("@/lib/po.server");

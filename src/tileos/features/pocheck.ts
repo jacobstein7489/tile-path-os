@@ -11,6 +11,7 @@ import { soldOf } from './poratio'
 import { putOn } from './flows2'
 import { sendPage } from './wachat'
 import { emailWork } from './mailout'
+import { sizeOf } from '@/lib/mailkit'
 
 const S = () => useStore.getState()
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
@@ -40,29 +41,39 @@ export function sendToCheck(ipoId: string, lines?: IPOLine[], /** the estimates 
     const p = s.ipos.find((x) => x.id === ipoId)!
     const sold = soldOf(s, p.jobId, p.ests && [...p.ests, ...(ests || [])]).sold
     p.check = { who: c.name, ...(c.key ? { key: c.key } : {}), at: new Date().toISOString(), from: PEOPLE[me]?.short || 'the office', ...(sold ? { sold } : {}), ...(lines ? { lines, ...(ests ? { ests } : {}) } : {}) }
-    p.log.push({ date: NOW, time: clockNow(), who: me, text: `Sent to ${c.name} to check` })
+    p.log.push({ date: NOW, time: clockNow(), who: me, text: `Sent to ${c.name} to approve` })
     closeTasks(s, waiting(s, p.id), `With ${c.name}`)
-    newTask(s, { jobId: p.jobId, title: `${c.name} to check ${to}’s PO · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: c.name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
-    addHist(s, p.jobId, { who: me, kind: 'schedule', title: `${p.id} sent to ${c.name} to check · ${fmtMoney(sum(lines || p.lines))}`, ref: { t: 'ipo', id: p.id } })
-  }, `Sent to ${c.name}`, { close: true, sub: `He checks it, changes what he wants, and it goes to ${to}.` })
+    newTask(s, { jobId: p.jobId, title: `${c.name} to approve ${to}’s PO · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: c.name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
+    addHist(s, p.jobId, { who: me, kind: 'schedule', title: `${p.id} sent to ${c.name} to approve · ${fmtMoney(sum(lines || p.lines))}`, ref: { t: 'ipo', id: p.id } })
+  }, `Sent to ${c.name}`, { close: true, sub: `Once he approves it, it goes to ${to} by itself.` })
   void deliverCheck(ipoId)
 }
+/** (Dec 28, 19:19, Jacob: "it says check the PO, opens up a 404 message") the links go to the published site. The page they
+ *  open isn't on it yet (it wasn't published since): nothing goes out, and it's said what to do. Asked before every send */
+export async function pagesReady(): Promise<boolean> {
+  if (!REAL.pagesLive || (await REAL.pagesLive())) return true
+  showPop({ title: 'Not sent yet. Publish Tile OS first', sub: 'The page in the link isn’t on your published site yet. In Lovable press Publish, then Publish changes. Then send it again.', tone: 'warn' })
+  return false
+}
+export const NOT_LIVE = 'Tile OS has to be published first'
 /** the real app: on WhatsApp and by email, with his page */
 export async function deliverCheck(ipoId: string): Promise<void> {
   const s = S(), p = s.ipos.find((x) => x.id === ipoId)
   if (!p?.check || !REAL.cloud) return
   const c = checkerOf(s), to = PEOPLE[p.crew].short, job = s.jobs[p.jobId]?.name || 'a job', lines = p.check.lines || p.lines
+  const way = s.rules.poCheck || {}, wa = !way.noWa || !!way.noMail, mail = !way.noMail || !!way.noWa
+  if (!(await pagesReady())) { S().commit((st) => { const x = st.ipos.find((y) => y.id === ipoId); if (x?.check) { x.check.missed = NOT_LIVE; x.log.push({ date: NOW, time: clockNow(), who: 'system', text: `Not sent to ${c.name}. ${NOT_LIVE}` }) } }, undefined, { undo: false }); return }
   const link = REAL.poPage ? await REAL.poPage(p.id) : null
   const did: string[] = [], bad: string[] = []
   let later = false
-  if (link && c.phone) {
-    const r = await sendPage({ phone: c.phone, name: c.name, project: job, text: `Hi ${c.name}, here is ${to}’s PO for ${job}, ${fmtMoney(sum(lines))} (${p.id}). Change what you want and send it to him, or send it back: ${link}`, form: 'check', link })
+  if (link && wa && c.phone) {
+    const r = await sendPage({ phone: c.phone, name: c.name, project: job, text: `Hi ${c.name}, please approve ${to}’s PO for ${job}, ${fmtMoney(sum(lines))}. Open it to approve it or change it: ${link}`, form: 'check', link })
     later = !!r.later
     if (r.ok) did.push('WhatsApp'); else bad.push(`WhatsApp: ${r.why}`)
-  } else if (!c.phone) bad.push('no phone number')
-  if (link && c.email) { if (await emailWork({ to: [c.email], subject: `PO to check · ${job} · ${to} · ${fmtMoney(sum(lines))}`, first: c.name, say: `Here is ${to}’s PO for ${job}. Open it to change what you want and send it to him, or send it back.`, link, button: 'Check the PO', jobId: p.jobId, lines })) did.push('email'); else bad.push('email didn’t go') }
+  } else if (wa && !c.phone) bad.push('no phone number')
+  if (link && mail && c.email) { if (await emailWork({ to: [c.email], subject: `Approve ${to}’s PO · ${job} · ${fmtMoney(sum(lines))}`, first: c.name, say: `Here is ${to}’s PO for ${job}. Open it to approve it, change it, or send it back.`, link, button: 'Open the PO', jobId: p.jobId, total: sum(lines), sub: [`${to}’s pay`, p.id, sizeOf(lines)].filter(Boolean).join(' · ') })) did.push('email'); else bad.push('the email didn’t go') } else if (mail && !wa && !c.email) bad.push('no email')
   S().commit((st) => { const x = st.ipos.find((y) => y.id === ipoId); if (x?.check) { x.check.missed = did.length ? undefined : bad.join(', ') || 'not sent'; x.log.push({ date: NOW, time: clockNow(), who: 'system', text: did.length ? `${c.name} has it by ${did.join(' and ')}${later ? '. On WhatsApp it opens once he replies' : ''}` : `It didn’t reach ${c.name}: ${bad.join(', ')}` }) } }, undefined, { undo: false })
-  if (!did.length) showPop({ title: `It didn’t reach ${c.name}`, sub: `${bad.join('. ')}. Add his number on the PO, then send it again.`, tone: 'warn' })
+  if (!did.length) showPop({ title: `It didn’t reach ${c.name}`, sub: `${bad.join('. ')}. Add his number or his email on the PO, then send it again.`, tone: 'warn' })
 }
 
 /** what he did, when the office's app is open: sent on (the server gave it to the installer already): the rest here, its
@@ -77,7 +88,7 @@ export function takeChecks() {
       if (!p?.check || p.check.done) return
       p.check.done = true
       if (c.ok && c.ests && p.ests) p.ests = Array.from(new Set([...p.ests, ...c.ests]))
-      closeTasks(s, waiting(s, p.id), c.ok ? 'Checked' : 'Sent back')
+      closeTasks(s, waiting(s, p.id), c.ok ? 'Approved' : 'Sent back')
       const more = (c.changed || []).join('. ')
       if (c.ok) {
         putOn(s, p)

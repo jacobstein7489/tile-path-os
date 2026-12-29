@@ -9,7 +9,7 @@ import { showPop } from '@/tileos/lib/pop'
 import { PEOPLE } from '@/tileos/data/model'
 import { mailLive, emailIPO, installerEmails } from './mailout'
 import { sendPage } from './wachat'
-import { takeChecks } from './pocheck'
+import { NOT_LIVE, pagesReady, takeChecks } from './pocheck'
 import { tellOthers } from './poask'
 import { phoneOf } from './mytasks'
 import { answerIPO } from './flows2'
@@ -24,20 +24,23 @@ export async function deliverIPO(ipoId: string): Promise<void> {
   if (!p || !REAL.cloud) return
   const first = PEOPLE[p.crew]?.short || 'there'
   const job = s.jobs[p.jobId]?.name || 'your job'
+  /* (Dec 28) WhatsApp, email, or both: as picked when one's sent. Never neither */
+  const way = s.rules.poWay || {}, wa = !way.noWa || !!way.noMail, mail = !way.noMail || !!way.noWa
+  if (!(await pagesReady())) { useStore.setState((st: any) => { const x = st.ipos.find((y: any) => y.id === ipoId); if (x) { x.missed = NOT_LIVE; x.log.push({ date: NOW, who: 'system', text: `Not sent to ${first}. ${NOT_LIVE}` }) } }); return }
   const link = REAL.poLink ? await REAL.poLink(p.id, p.crew) : null
   const phone = phoneOf(s, { kind: 'person', key: p.crew } as Parameters<typeof phoneOf>[1])
   const did: string[] = []
   const bad: string[] = []
   let later = false
-  if (link && phone) {
+  if (link && wa && phone) {
     /* more than a day since he wrote: the approved message with his PO on its button (else he's asked to reply first) */
     const r = await sendPage({ phone, name: PEOPLE[p.crew]?.name || first, project: job, text: poWords(first, job, p.id, p.rev || 1, link), form: 'po', link })
     later = !!r.later
     if (r.ok) did.push('WhatsApp')
     else bad.push(`WhatsApp: ${r.why}`)
-  } else if (!phone) bad.push('no phone number')
-  if (mailLive() && installerEmails(s, p.crew).length) { if (await emailIPO(p.id, { quietOk: true, link: link || undefined })) did.push('email') }
-  else if (!installerEmails(s, p.crew).length) bad.push('no email')
+  } else if (wa && !phone) bad.push('no phone number')
+  if (mail && mailLive() && installerEmails(s, p.crew).length) { if (await emailIPO(p.id, { quietOk: true, link: link || undefined })) did.push('email') }
+  else if (mail && !installerEmails(s, p.crew).length) bad.push('no email')
   const said = did.length ? `Sent to ${first} by ${did.join(' and ')}${later ? '. On WhatsApp it opens once he replies' : ''}` : `Not sent to ${first}: ${bad.join(', ')}`
   useStore.setState((st: any) => { const x = st.ipos.find((y: any) => y.id === ipoId); if (x) { x.log.push({ date: NOW, who: 'system', text: said }); x.missed = did.length ? undefined : bad.join(', ') || 'not sent' } if (x && did.length) tell(st, `ipo-${ipoId}-${x.rev || 1}-sent`, `${first} got his PO · ${job}`, { jobId: p.jobId, by: meOf(st.role) }) })
   showPop(did.length
