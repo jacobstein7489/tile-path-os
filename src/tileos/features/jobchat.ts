@@ -63,7 +63,6 @@ export function linesOf(s: Has, jobId: string, o: { outside?: boolean; from?: nu
 
 /* ---------------- read, and not yet ---------------- */
 const seenKey = (jobId: string, me: PersonKey) => `${jobId}|${me}`
-export const readUpTo = (s: Pick<Store, 'role' | 'seen'>, jobId: string) => s.seen?.[seenKey(jobId, meOf(s.role))]?.n || 0
 /** what one of us wrote to the others that I haven't opened yet (what he sent the contractor is there to see, it isn't asking me) */
 export function unreadUs(s: Pick<Store, 'chat' | 'messages' | 'role' | 'seen'>, jobId: string): number {
   const me = meOf(s.role), mark = s.seen?.[seenKey(jobId, me)], out = s.role === 'client'

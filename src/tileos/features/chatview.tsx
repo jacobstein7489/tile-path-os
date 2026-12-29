@@ -394,7 +394,8 @@ function Waiting({ a, onX }: { a: Att; onX: () => void }) {
 /** in its own window (a phone: the whole screen, its name on the green; from a line in a list) */
 export function ChatModal({ jobId, level }: { jobId: string; level: number }) {
   const s = useStore(), job = s.jobs[jobId]
-  if (!job) return null
+  /* (an installer's own login has no part in it: what's said there is ours) */
+  if (!job || s.role === 'crew') return null
   return (
     <Modal level={level} size="lg" tall ownHead onClose={s.close} title={job.name} header={<Head name={job.name} who={whoSaid(s, jobId)} />} bodyClass="overflow-hidden">
       <JobChat jobId={jobId} outside={s.role === 'client'} />
