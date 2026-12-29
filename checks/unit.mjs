@@ -18,6 +18,23 @@ is('headings', [['U/S'], ['LAUNDRY'], ["TUB BATHROOM #1(8.25x10 -26 -2doors) 8' 
 is('notes, not headings', [['Complete installation as described above'], ['Price includes thinset and grout'], ['Waterproofing', 'Waterproofing'], ['NOTE: PRICE INCLUDES LABOR ONLY'], ['Tile supplied by others'], ['Install floor tile in the bathroom'], ['Floor tile installation', 'Floor Tile Install'], ['Grout to be selected by client'], ['Thank you for your business']].filter(([a, b]) => H.headish(a, b)), [])
 is('a heading taken apart, in its own words', ["TUB BATHROOM #1(8.25x10 -26 -2doors) 8' ceiling - half tiled", 'UNIT 82', 'Hall bath - full height', 'U/S'].map((x) => { const h = H.headParts(x); return [h.name, h.more] }), [['TUB BATHROOM #1', "(8.25x10 -26 -2doors) 8' ceiling - half tiled"], ['UNIT 82', ''], ['Hall bath', 'full height'], ['U/S', '']])
 is('…and on a PO', H.areaParts("TUB BATHROOM #1(8.25x10 -26 -2doors) 8' ceiling - half tiled"), { name: 'Tub bathroom #1', more: "8.25x10 -26 -2doors · 8' ceiling - half tiled" })
+/* ---- what reaches a phone with the app closed: one message in the morning, then only what matters */
+const Ph = await load('lib/remind.server.ts')
+const day = '2026-12-28', saved = day, now = (min) => ({ day, min }), names = { ys: 'Yanky', yakov: 'Yakov', office: 'Hudy' }, roles = { ys: 'owner', yakov: 'site', office: 'office' }
+const base = { nameOf: (k) => names[k], roleOf: (k) => roles[k], nowMs: Date.parse('2026-12-28T15:00:00Z') }
+const task = (id, owner, due, o = {}) => ({ data: { id, title: 'Thing ' + id, owner, state: 'now', due, log: [], ...o }, saved })
+const note = (id, text, o = {}) => ({ data: { id: `n${id}${Date.parse('2026-12-28T14:58:00Z')}`, text, unread: true, ...o }, saved, at: base.nowMs })
+const got = (who, tasks, min, o = {}) => Ph.dueFor(who, tasks, o.meets || [], () => '', now(min), { ...base, ...o })
+const inbox = [note('a', 'Done · Needs self level · Yakov', { for: ['ys'] }), note('b', 'Yakov sent the daily update · 118 Park'), note('c', 'New from Yakov: Call the plumber', { for: ['ys'] }), note('d', 'Leo turned down PO-1053. Price too low', { kind: 'money', open: { t: 'ipo', id: 'PO-1053' } }), note('e', '47 Blue River · estimate #2065 was changed in QuickBooks'), note('f', 'Crews tomorrow, from Yakov: 118 Park 3 · 3 people')]
+is('the Inbox: only what someone sent him, and an answer on a PO', got('ys', [], 900, { notices: inbox, part: 'timed' }).map((m) => m.title), ['New from Yakov', 'Leo turned down PO-1053. Price too low'].map((x, i) => (i ? 'Tile OS' : x)))
+is('the site manager: not the PO', got('yakov', [], 900, { notices: inbox.slice(3), part: 'timed' }).length, 0)
+const pile = [...Array.from({ length: 6 }, (_, i) => task('t' + i, 'ys', 'Today')), ...Array.from({ length: 50 }, (_, i) => task('l' + i, 'ys', 'Dec 10')), ...Array.from({ length: 9 }, (_, i) => task('y' + i, 'yakov', 'Dec 10'))]
+const am = got('ys', pile, 460, { part: 'digest', missed: ['Yakov didn’t send today’s crew list'], meets: [{ id: 'm1', title: 'Job review', date: day, start: 15 * 60, people: ['ys'] }] })
+is('the morning: one message', am.map((m) => [m.title, m.body]), [['Good morning. 7 for today, 50 late', 'Yakov didn’t send today’s crew list. First: 3 PM Job review. Late on the team: Yakov 9']])
+is('1 PM: nothing', got('ys', pile.map((x) => ({ ...x, data: { ...x.data, urgent: true } })), 790, { part: 'digest' }), [])
+is('5:30: only whoever is out at the jobs', [got('ys', pile, 1052, { part: 'digest' }).length, got('yakov', [task('q', 'yakov', 'Today')], 1052, { part: 'digest' }).map((m) => m.title)], [0, ['Did you do it?']])
+is('a to-do at its time, a meeting soon', got('ys', [task('p', 'ys', 'Today', { at: '3 PM' })], 900, { part: 'timed', meets: [{ id: 'm1', title: 'Job review', date: day, start: 910, people: ['ys'] }] }).map((m) => m.title), ['Due now · 3 PM', 'In 10 min · 3:10 PM'])
+is('the crew list wasn’t sent: whoever sends it, and the admin', ['yakov', 'ys', 'office'].map((w) => Ph.crewMissed(w, now(460), { rules: {}, jobs: { a: { stage: 'installation' } }, roleOf: base.roleOf, nameOf: base.nameOf, people: ['ys', 'yakov', 'office'] })), [['Send today’s crew list'], ['Yakov didn’t send today’s crew list'], []])
 /* ---- many at once */
 const B = await load('tileos/features/pobulk.ts')
 const L = (item, n, unit, rate, room = 'Hall', extra = {}) => ({ item, itemId: item.toLowerCase().replace(/\W+/g, '-'), n, qty: `${n} ${unit}`.trim(), rate, amount: Math.round(n * rate), room, ...extra })
