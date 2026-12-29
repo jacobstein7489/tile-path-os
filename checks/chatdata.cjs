@@ -24,13 +24,13 @@ module.exports = async (p, o = {}) => {
     s.commit((x) => {
       const sam = { id: 'k1', name: 'Sam Ortiz', role: 'Project manager', phone: '(732) 555-0177', email: 'sam@example.com' }
       for (const id of ['harbor', 'cedar']) { x.jobs[id].contacts = [sam]; x.jobs[id].client = 'Maple Ridge Homes'; x.jobs[id].site = 'yakov' }
-      x.jobs.harbor.crew = 'philip'
+      x.jobs.harbor.crew = 'philip'; x.jobs.harbor.pm = 'ys'; x.jobs.harbor.clientId = x.jobs.harbor.clientId || Object.keys(x.clients)[0]
       x.notices = x.notices.filter((n) => !n.wa)
       x.messages = {}
       x.files.unshift({ id: 'fpic1', jobId: 'harbor', name: 'powder.jpg', type: 'image/jpeg', size: 210000, by: 'yakov', at: at(70), folder: 'photo', url: pic('#8aa79a', '#3d5a4c', 'Powder room, west wall') , thumb: pic('#8aa79a', '#3d5a4c', 'Powder room, west wall') })
       x.chat = [
         { id: 'cm1', jobId: 'harbor', who: 'yakov', text: 'They prepped the wrong wall in the powder room. It’s the west wall, not the one by the door.', date: 'Dec 28', time: '10:10 AM', at: at(72), media: [{ id: 'fpic1', kind: 'photo' }] },
-        { id: 'cm2', jobId: 'harbor', who: 'david', text: 'Tell Sam before they close it up.', date: 'Dec 28', time: '10:14 AM', at: at(66) },
+        { id: 'cm2', jobId: 'harbor', who: 'office', text: 'Tell Sam before they close it up.', date: 'Dec 28', time: '10:14 AM', at: at(66) },
       ]
       x.notices.unshift(
         line(1, 1500, 'harbor', { body: 'Hi, when are you starting at 48 Harbor?' }),
