@@ -1,0 +1,81 @@
+/* (Dec 28, 19:19, Jacob: "if I want to update all the floors or all the walls to a certain price and see how it adjusts, or
+ * if I want to deduct square footage, like some bulk options") Many lines of a PO changed at once: which ones (all of it,
+ * the floors, the walls, one kind of work, one area) and what (his rate, up or down by a percent, square feet off). What
+ * it comes to is worked out before anything's kept. No store, no screen */
+import type { IPOLine } from '@/tileos/data/field'
+
+export type BulkRow = IPOLine & { k?: string }
+export type BulkWhat = 'all' | 'floors' | 'walls' | `item:${string}` | `room:${string}`
+/** his rate: this much · his pay up or down by a percent · take off a percent of the quantity · take off this much of it */
+export type BulkHow = 'rate' | 'percent' | 'lesspct' | 'less'
+
+const SF = /\bSF\b/i
+const unit = (l: IPOLine) => String(l.qty || '').replace(/^[\d,.\s]+/, '').trim()
+const itemKey = (l: IPOLine) => l.itemId || l.item.trim().toLowerCase()
+/** measured in square feet, and a floor (or a wall) by its name. A border along a floor is by the foot: not one of them */
+export const isFloor = (l: IPOLine) => SF.test(l.qty) && /\bfloors?\b/i.test(l.item)
+export const isWall = (l: IPOLine) => SF.test(l.qty) && !isFloor(l) && /\bwalls?\b|\btub\b|\bshower\b|back\s?splash/i.test(l.item) && !/\bpan\b/i.test(l.item)
+const picks = (what: BulkWhat) => (l: IPOLine) => what === 'all' || (what === 'floors' ? isFloor(l) : what === 'walls' ? isWall(l) : what.startsWith('item:') ? itemKey(l) === what.slice(5) : (l.room || '') === what.slice(5))
+const two = (n: number) => Math.round(n * 100) / 100
+const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
+
+export type BulkGroup = { what: BulkWhat; label: string; lines: number; sf: number; unit: string }
+/** what there is to change: everything, the floors, the walls, then each kind of work, the ones with most lines first */
+export function bulkGroups(rows: BulkRow[]): BulkGroup[] {
+  const of = (what: BulkWhat, label: string): BulkGroup => {
+    const ls = rows.filter(picks(what)), us = Array.from(new Set(ls.filter((l) => l.n).map(unit).filter(Boolean)))
+    const u = us.length === 1 ? us[0] : ls.some((l) => SF.test(l.qty)) ? 'SF' : ''
+    return { what, label, lines: ls.length, sf: u ? two(ls.filter((l) => unit(l).toLowerCase() === u.toLowerCase()).reduce((n, l) => n + (l.n || 0), 0)) : 0, unit: u }
+  }
+  const kinds = new Map<string, string>()
+  rows.forEach((l) => { if (l.item.trim() && !kinds.has(itemKey(l))) kinds.set(itemKey(l), l.item.trim()) })
+  return [
+    of('all', 'Everything'), of('floors', 'All floors'), of('walls', 'All walls'),
+    ...Array.from(kinds.entries()).map(([k, name]) => of(`item:${k}`, name)).sort((a, b) => b.lines - a.lines || a.label.localeCompare(b.label)),
+  ].filter((g, i) => g.lines > 0 || i === 0)
+}
+export type BulkDone = { rows: BulkRow[]; /** which lines (by place) */ hit: number[]; before: number; after: number; /** how much came off */ off: number; unit: string }
+/** the lines as they'd be. A line with no quantity keeps its pay when the rate is set (there's nothing to multiply) */
+export function bulkApply(rows: BulkRow[], what: BulkWhat, how: BulkHow, value: number): BulkDone {
+  const mine = picks(what), ls = rows.filter(mine), us = Array.from(new Set(ls.filter((l) => l.n).map(unit).filter(Boolean)))
+  const said = us.length === 1 ? us[0] : 'SF', u = said.toLowerCase()
+  const counts = (l: IPOLine) => !!l.n && unit(l).toLowerCase() === u
+  const all = ls.filter(counts).reduce((n, l) => n + (l.n || 0), 0)
+  const share = how === 'less' ? (all > 0 ? Math.min(1, value / all) : 0) : how === 'lesspct' ? Math.min(100, value) / 100 : 0
+  const hit: number[] = []
+  let off = 0
+  const next = rows.map((l, i) => {
+    if (!mine(l)) return l
+    if (how === 'rate') {
+      if (!l.n || !(value > 0)) return l
+      hit.push(i)
+      return { ...l, rate: two(value), amount: Math.round(l.n * two(value)) }
+    }
+    if (how === 'percent') {
+      if (!value || (!l.amount && !l.rate)) return l
+      hit.push(i)
+      const x = 1 + value / 100
+      if (l.rate && l.n) { const r = Math.max(0, two(l.rate * x)); return { ...l, rate: r || undefined, amount: Math.round(l.n * r) } }
+      return { ...l, amount: Math.max(0, Math.round(l.amount * x)) }
+    }
+    if (!counts(l) || !(share > 0)) return l
+    hit.push(i)
+    const n = two(l.n! * (1 - share))
+    off += l.n! - n
+    return { ...l, n: n || undefined, qty: n ? `${n.toLocaleString('en-US')} ${unit(l)}`.trim() : '', amount: l.rate ? Math.round(n * l.rate) : Math.round(l.amount * (1 - share)) }
+  })
+  return { rows: next, hit, before: sum(rows), after: sum(next), off: two(off), unit: said }
+}
+
+export type Area<T extends IPOLine = BulkRow> = { key: string; room: string; lines: { l: T; i: number }[]; sum: number }
+/** the lines by area, in the order they come (an area that comes back later is the same one) */
+export function areasOf<T extends IPOLine>(rows: T[]): Area<T>[] {
+  const out: Area<T>[] = []
+  rows.forEach((l, i) => {
+    const room = (l.room || '').trim()
+    let a = out.find((x) => x.room.toLowerCase() === room.toLowerCase())
+    if (!a) out.push((a = { key: room || '-', room, lines: [], sum: 0 }))
+    a.lines.push({ l, i }); a.sum += l.amount || 0
+  })
+  return out
+}

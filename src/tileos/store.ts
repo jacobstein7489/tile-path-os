@@ -113,10 +113,14 @@ export interface Rules {
   /** each installer's own prices for the work (his page → Prices): installer → item → his rate. An item he has no
    *  price for is paid at the item's standard rate (Items). His PO is drafted with these. */
   crewRates?: Record<string, Record<string, number>>
+  /** (Dec 28) the day QuickBooks last filled in what was missing in them */
+  crewRatesAt?: string
   /** (Dec 25) work installers aren't paid for (an item, or a line's words): never on a PO */
   noPay?: Record<string, boolean>
   /** (Dec 26) who looks over an installer's PO before it goes, and whether the next one goes to him first */
-  poCheck?: { on?: boolean; key?: PersonKey; name?: string; phone?: string; email?: string }
+  poCheck?: { on?: boolean; key?: PersonKey; name?: string; phone?: string; email?: string; /** (Dec 28) not on WhatsApp, not by email (both, unless it says) */ noWa?: boolean; noMail?: boolean }
+  /** (Dec 28) how an installer's PO goes to him: both, unless one is off */
+  poWay?: { noWa?: boolean; noMail?: boolean }
   /** (Dec 10) each installer's papers on file — insurance, workers' comp, W-9 — with the day each runs out */
   subPapers?: Record<string, import('./data/directory').SubPaper[]>
   /** what we pay the installer should stay under this share of the estimate — the line on the PO meter (50 = half) */

@@ -1,6 +1,6 @@
 /* What we pay each installer, read from QuickBooks: his bills and checks there. Each line that says how much of what
- * (450 SF of floor tile at $6) gives his price for that work; his regular price is the middle one of all of them (one
- * odd bill doesn't move it). His lines for a customer, against what that customer was charged (the invoices), give his
+ * (450 SF of floor tile at $6) gives his price for that work; his regular price is the one we paid him most often (Dec 28,
+ * Jacob: "whatever we use the most… Don't go based on average"; a tie: the one used last). His lines for a customer, against what that customer was charged (the invoices), give his
  * share of that job — the middle one is his usual share (a job still going counts too: both sides are part way). A line
  * with no customer, but a project of ours in its words, is measured against that project's price. Nothing is saved
  * until the admin looks at it and says so. */
@@ -20,9 +20,9 @@ export type CrewFromQb = {
   pos: number
   paid: number
   last?: string
-  /** each piece of work with a price on his lines: the middle price, from how many lines; what he gets now (his own
-   *  price, or the standard one) */
-  rates: { itemId: string; rate: number; n: number; now: number; own: boolean }[]
+  /** each piece of work with a price on his lines: the price used most, on how many of its lines; what he gets now (his own
+   *  price, or the standard one); `was`: the middle one, how it was worked out until Dec 28 */
+  rates: { itemId: string; rate: number; n: number; used: number; now: number; own: boolean; was: number }[]
   /** the jobs his lines were for (a QuickBooks customer, or one of our projects): what he got, what the customer was
    *  charged, the share */
   jobs: { name: string; jobId?: string; paid: number; sold: number; pct: number }[]
@@ -34,6 +34,13 @@ export type QbRead = { crews: CrewFromQb[]; others: { vendor: QbVendor; bills: n
 const words = (t: string) => ` ${(t || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim()} `
 const mid = (xs: number[]) => { const a = [...xs].sort((x, y) => x - y); const n = a.length; return !n ? 0 : n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2 }
 const cents = (n: number) => Math.round(n * 100) / 100
+/** the price used most often; two used as often: the one used last */
+export function mostUsed(xs: { rate: number; date: string }[]): { rate: number; used: number } {
+  const by = new Map<number, { n: number; last: string }>()
+  xs.forEach((x) => { const r = cents(x.rate), b = by.get(r) || { n: 0, last: '' }; by.set(r, { n: b.n + 1, last: x.date > b.last ? x.date : b.last }) })
+  const [rate, b] = [...by.entries()].sort((a, z) => z[1].n - a[1].n || z[1].last.localeCompare(a[1].last) || z[0] - a[0])[0] || [0, { n: 0 }]
+  return { rate, used: b.n }
+}
 
 /** the installer a QuickBooks vendor is — his whole name in it, or his first name when only he has it ("Leo" ↔
  *  "Leo Tile LLC", "Jose (Jersey)" ↔ "Jose Martinez") */
@@ -128,14 +135,14 @@ export function readInstallerBills(s: Store, vendors: QbVendor[], bills: QbPaid[
   const crewsOut: CrewFromQb[] = Array.from(by.entries()).map(([crew, bs]) => {
     const vs = Array.from(new Set(bs.map((b) => b.vendorId))).map((id) => ({ id, name: nameOf.get(id) || bs.find((b) => b.vendorId === id)?.vendor || id }))
     /* each piece of work: every line's price for it */
-    const raw = new Map<string, number[]>()
+    const raw = new Map<string, { rate: number; date: string }[]>()
     const perCust = new Map<string, { name: string; paid: number }>()
     const perJob = new Map<string, number>()
     bs.forEach((b) => b.lines.forEach((l) => {
       const it = itemOfLine(items, l)
       const r = rateOfLine(l)
       const item = it ? items.find((i) => i.id === it) : undefined
-      if (item && r && r.rate > 0) raw.set(item.id, [...(raw.get(item.id) || []), r.rate])
+      if (item && r && r.rate > 0) raw.set(item.id, [...(raw.get(item.id) || []), { rate: r.rate, date: b.date || '' }])
       /* a PO is what was agreed, not what was paid: its prices count, its amounts don't */
       if (b.kind === 'PO') return
       /* whose job: the QuickBooks customer (charged on its invoices), else one of our projects named in the words */
@@ -145,17 +152,18 @@ export function readInstallerBills(s: Store, vendors: QbVendor[], bills: QbPaid[
     }))
     /* a price that's off by ten (a total typed as a price) doesn't count: against the standard price — or, (Dec 14) none
        set (most of the list), the middle of his own for it */
-    const per = new Map<string, number[]>()
+    const per = new Map<string, { rate: number; date: string }[]>()
     raw.forEach((rs, id) => {
       const cost = items.find((i) => i.id === id)?.cost || 0
-      const base = cost > 0 ? cost : mid(rs)
-      const kept = rs.filter((x) => x >= base / 10 && x <= base * 10)
+      const base = cost > 0 ? cost : mid(rs.map((x) => x.rate))
+      const kept = rs.filter((x) => x.rate >= base / 10 && x.rate <= base * 10)
       if (kept.length) per.set(id, kept)
     })
     const his = s.rules.crewRates?.[crew] || {}
     const rates = Array.from(per.entries()).map(([itemId, rs]) => {
       const cost = items.find((i) => i.id === itemId)?.cost || 0
-      return { itemId, rate: cents(mid(rs)), n: rs.length, now: his[itemId] ?? cost, own: his[itemId] != null }
+      const m = mostUsed(rs)
+      return { itemId, rate: m.rate, n: rs.length, used: m.used, now: his[itemId] ?? cost, own: his[itemId] != null, was: cents(mid(rs.map((x) => x.rate))) }
     }).sort((a, b) => items.findIndex((i) => i.id === a.itemId) - items.findIndex((i) => i.id === b.itemId))
     const jobs = [
       ...Array.from(perCust.entries()).map(([id, c]) => { const sold = Math.round(charged.get(id) || 0); return { name: c.name, paid: Math.round(c.paid), sold, pct: sold ? Math.round((c.paid / sold) * 100) : 0 } }),

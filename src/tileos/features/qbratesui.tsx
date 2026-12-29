@@ -146,7 +146,7 @@ function CrewCard({ c, off, onTick }: { c: CrewFromQb; off: Record<string, boole
                 <span className="text-right text-[0.8125rem] tnum text-muted">{r.now || r.own ? money(r.now) : 'None'}{r.own || !r.now ? '' : <span className="block text-[0.6875rem] leading-none text-faint">standard</span>}</span>
                 <span className="text-right">
                   <span className="block text-[0.875rem] font-semibold tnum text-ink">{money(r.rate)} / {it?.unit || 'SF'}</span>
-                  <span className="block text-[0.71875rem] leading-tight text-muted">{same ? 'the same' : `from ${r.n} ${r.n === 1 ? 'line' : 'lines'}`}</span>
+                  <span className="block text-[0.71875rem] leading-tight text-muted">{same ? 'the same' : r.n > 1 ? `${r.used} of ${r.n} times` : 'once'}</span>
                 </span>
               </button>
             )

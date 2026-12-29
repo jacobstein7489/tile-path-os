@@ -11,7 +11,7 @@ import { qbRooms, roomParts, calm } from './qbestlist'
 type S = Pick<Store, 'jobs' | 'items' | 'rules'>
 /** work installers aren't paid for: set on a line of a PO ("Never pay for this"); saddles, until someone says otherwise */
 export const noPay = (s: Pick<Store, 'rules'>, key: string, name: string) => s.rules.noPay?.[key] ?? /\bsaddles?\b/i.test(name)
-export type EstPO = { lines: IPOLine[]; /** left off, with their names */ off: { key: string; name: string }[]; /** something on the estimate to look at (a discount) */ look: string[] }
+export type EstPO = { lines: IPOLine[]; /** (Dec 28) what the customer pays for each line (0: it's in another line's price). The office's eyes only: never on the PO itself */ sold: number[]; /** left off, with their names */ off: { key: string; name: string }[]; /** something on the estimate to look at (a discount) */ look: string[] }
 const inWords = (t: string, unit: string) => { const m = new RegExp(`(\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:${unit === 'LF' ? 'lf|lin' : 'sf|sq'})`, 'i').exec(t); return m ? Number(m[1].replace(/,/g, '')) : 0 }
 
 /* (Dec 26, 22:20, Jacob: "let's say Millennium has 2 separate estimates… you want to convert the estimate into a PO, not the
@@ -35,6 +35,7 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
   const ests = jobEsts(s, jobId, list).filter((e) => !only || only.includes(e.id))
   if (!ests.some((e) => e.lines.length)) return null
   const lines: IPOLine[] = []
+  const sold: number[] = []
   const off = new Map<string, string>()
   const look: string[] = []
   const itemOf = (l: QbEstLine) => { const n = (l.item || '').trim().toLowerCase(); const last = n.split(':').pop()!; return /[a-z0-9]/.test(n) ? s.items.find((i) => (i.qb || '').toLowerCase() === n || i.name.toLowerCase() === n) || s.items.find((i) => i.name.toLowerCase() === last || (i.qb || '').toLowerCase() === last) : undefined }
@@ -52,6 +53,7 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
     /* the estimate's own words, when they say more than the item's name — or what a whole room's price is for */
     const note = covers.length ? Array.from(new Set(covers.map((c) => itemOf(c)?.name || wordsOf(c)))).join(', ') : it && words && words.toLowerCase() !== name.toLowerCase() ? words : ''
     lines.push({ item: name, ...(it ? { itemId: it.id } : {}), n, ...(r ? { rate: r } : {}), qty: `${n.toLocaleString('en-US')}${unit && unit !== 'LS' && unit !== 'EA' ? ` ${unit}` : ''}`, amount: Math.round(n * r), ...(room ? { room } : {}), ...(note ? { note } : {}) })
+    sold.push(l.amount || 0)
   }
   for (const e of ests) {
     /* a room at a time: "Complete installation as described above" is the price of the lines over it. He has a price for
@@ -73,5 +75,5 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
       })
     })
   }
-  return { lines, off: [...off].map(([key, name]) => ({ key, name })), look }
+  return { lines, sold, off: [...off].map(([key, name]) => ({ key, name })), look }
 }
