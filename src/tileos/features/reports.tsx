@@ -25,7 +25,7 @@ export const REPORTS: Def[] = [
   { key: 'owed', group: 'Money', name: 'Who owes us', what: 'Open invoices, by how late' },
   { key: 'winrate', group: 'Sales', name: 'Win rate', what: 'What we quoted and what we won' },
   { key: 'commissions', group: 'Sales', name: 'Commissions', what: 'What each salesperson earned, and is owed' },
-  { key: 'crews', group: 'Work', name: 'Where the crews are', what: 'Each job, its crew, and what’s still open' },
+  { key: 'crews', group: 'Work', name: 'Where the crews are', what: 'Who is on each job, day by day' },
 ]
 /** the reports a login sees: the ones ticked for it in Settings, What each login sees */
 export function reportsFor(s: Pick<Store, 'role' | 'rules' | 'team'>): Def[] {
@@ -74,7 +74,7 @@ function useNumbers(list: Def[]): Partial<Record<ReportKey, { v: string; bad?: b
     }
     if (sales && has('winrate')) { const p = pipeReport(bidsOf(s, sales)); if (p.rate != null) out.winrate = { v: `${p.rate}%` } }
     if (has('commissions')) { const o = commOwed(s); if (o >= 1) out.commissions = { v: money(o) } }
-    if (has('crews')) { const c = crewsNow(s); if (c.on.length) out.crews = { v: `${c.on.length} ${c.on.length === 1 ? 'job' : 'jobs'}` } }
+    if (has('crews')) { const c = crewsNow(s); if (c) out.crews = { v: c } }
     return out
   }, [s.jobs, s.tasks, s.punch, s.bookings, s.crewDays, s.rules, books, sales]) // eslint-disable-line react-hooks/exhaustive-deps
 }

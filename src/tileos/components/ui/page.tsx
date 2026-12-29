@@ -193,6 +193,21 @@ export function Card({ title, count, right, sub, children, className, pad = true
   )
 }
 
+/** a day, a week or a month, with its arrows (the Schedule, Where the crews are); not today's: Today, to come back */
+export function DateStep({ label, onBack, onForward, today }: { label: string; onBack: () => void; onForward?: () => void; today?: () => void }) {
+  const arrow = 'inline-flex h-9 w-9 items-center justify-center text-ink-2 hover:bg-wash disabled:text-faint/50 disabled:hover:bg-transparent max-md:h-11 max-md:w-11'
+  return (
+    <>
+      <div className="flex items-center overflow-hidden rounded-[0.625rem] border border-line bg-white max-md:flex-1" data-date-step>
+        <button type="button" aria-label="Back" onClick={onBack} className={arrow} data-date-back><ChevronLeft className="h-4 w-4" /></button>
+        <span className="inline-flex h-9 min-w-[8.5rem] flex-1 items-center justify-center whitespace-nowrap border-x border-line px-3 text-[0.875rem] font-semibold text-ink max-md:h-11">{label}</span>
+        <button type="button" aria-label="Forward" onClick={onForward} disabled={!onForward} className={arrow} data-date-forward><ChevronRight className="h-4 w-4" /></button>
+      </div>
+      {today && <button type="button" onClick={today} className="inline-flex h-9 items-center rounded-[0.625rem] border border-line bg-white px-3.5 text-[0.875rem] font-semibold text-ink-2 hover:bg-wash max-md:h-11" data-sched-today>Today</button>}
+    </>
+  )
+}
+
 /** a count next to a name: just the number, quiet (red only for problems) */
 export function CountPill({ children, tone = 'info' }: { children: React.ReactNode; tone?: Tone }) {
   return <span className={cn('text-[0.8125rem] font-medium tnum', tone === 'bad' ? 'text-bad-600' : 'text-faint')}>{children}</span>

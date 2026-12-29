@@ -196,6 +196,14 @@ export function weekBill(s: BD, jobId: string, week: PayWeek): WeekBill {
     ...(way === 'first' ? deposits.map((m) => ({ id: m.id, label: m.ref ? `Deposit · ${m.ref}` : 'Deposit', amount: m.amount || 0 })) : []),
     ...prior.map((m) => ({ id: m.id, label: billLabel(m), amount: workPart(m) })),
   ]
+  /* (Dec 29) where it was up to before its first update here: done and settled before. It never goes on a bill, whatever
+     QuickBooks says was billed (what was billed over it counts as billed ahead) */
+  if (job?.start && worth.from !== 'none' && hasSF(s.rooms[jobId] || [])) {
+    const old = Object.entries(job.start.at).reduce((n, [k, pct]) => n + ((worth.byKey[k] || 0) * pct) / 100, 0)
+    const since = prior.filter((m) => (billWeekOf(m) || '') >= addDays(job.start!.day, -6)).reduce((n, m) => n + workPart(m), 0)
+    const more = Math.round(old * (1 - retainagePct / 100)) + since - bills.reduce((n, b) => n + b.amount, 0)
+    if (more > 0) bills.push({ id: '', label: 'Done before Tile OS', amount: more })
+  }
   const before = bills.reduce((n, b) => n + b.amount, 0)
   const credit = way === 'share' && contract ? Math.round(deposit * Math.min(1, installed / contract)) : 0
   const due = Math.max(0, Math.round(installed - held - credit - before))

@@ -35,6 +35,8 @@ export interface CalEvent {
   done?: string
   /** (Dec 4) the time it was marked done */
   doneTime?: string
+  /** (Dec 29) it didn't happen, and there's no new time yet: off Today, a to-do to set one */
+  off?: string
 }
 
 export const EVENTS0: CalEvent[] = [

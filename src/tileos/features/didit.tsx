@@ -13,7 +13,7 @@ import { REAL } from '@/tileos/lib/save'
 import { TODAY, TOMORROW, dayLongFull, md } from '@/tileos/lib/today'
 import { parseTime, timeLabel } from '@/tileos/data/calendar'
 import { apptOfEvent, apptOfTask, apptKey, askAt, noAnswerAt, type Appt } from '@/tileos/lib/appts'
-import { doneEvent, moveEvent } from './calendar'
+import { doneEvent, moveEvent, noTimeYet } from './calendar'
 import { setTaskTime } from './taskshare'
 import { taskIso, nextWorkDay } from './mytasks'
 import type { Task } from '@/tileos/data/work'
@@ -95,6 +95,7 @@ export function DidItModal({ k, level }: { k: string; level: number }) {
           {!lateNight && <MenuItem onSelect={() => move('soon')} hint={timeLabel(soon)} data-didit-soon>Later today</MenuItem>}
           <MenuItem onSelect={() => move('next')} hint={timeLabel(a.start)} data-didit-next>{nextWord}</MenuItem>
           <MenuItem onSelect={() => { s.close(); openItem(a) }} data-didit-pick>Pick a day</MenuItem>
+          {a.kind === 'event' && <MenuItem onSelect={() => { s.close(); noTimeYet(a.id) }} data-didit-notime>No new time yet</MenuItem>}
         </Menu>
         <Button className="ml-auto max-sm:flex-1" variant="primary" icon={<Check />} onClick={done} data-didit-done>Done</Button>
       </>}

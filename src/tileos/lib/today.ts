@@ -37,6 +37,7 @@ export const dayShort = (iso: string) => `${DOW[dow(iso)]}, ${md(iso)}`
 export const dayLongFull = (iso: string) => `${DOW_LONG[dow(iso)]}, ${MONTH[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}`
 export const NOW = md(TODAY)
 /** the next work day on or after a date */
+export const isWeekend = (iso: string) => dow(iso) === 0 || dow(iso) === 6
 export const workday = (iso: string) => { let d = iso; while (dow(d) === 0 || dow(d) === 6) d = addDays(d, 1); return d }
 
 /* ---------------- moving the sample data ---------------- */

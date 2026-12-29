@@ -311,6 +311,11 @@ export interface Job {
   /** (Dec 21, 23:05, Jacob: "You gotta be able to ignore certain projects") nothing to set up on this one: off Set up
    *  projects (under Ignored there, to bring back) */
   noSetup?: boolean
+  /** (Dec 29) nobody's there that day: off its updates */
+  off?: { day: string; by: string }
+  /** (Dec 29) where it was up to before its first update here: how far each wall and floor was. Done before, so it's on no
+   *  bill and nobody's pay */
+  start?: { day: string; at: Record<string, number> }
   /** billed and paid before Tile OS (from QuickBooks) — the progress bills pick up from there */
   before?: {
     billed: number; paid: number; retainage?: number; changes?: number

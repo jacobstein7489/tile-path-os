@@ -53,7 +53,7 @@ export async function deliverIPO(ipoId: string): Promise<void> {
 export function takePoAnswers() {
   const s = useStore.getState()
   if (!['owner', 'pm', 'office'].includes(s.role)) return
-  s.ipos.filter((p) => p.status === 'Sent' && p.answer && p.answer.rev === (p.rev || 1)).forEach((p) => answerIPO(p.id, p.answer!.ok, p.answer!.reason))
+  s.ipos.filter((p) => p.status === 'Sent' && p.answer && p.answer.rev === (p.rev || 1)).forEach((p) => answerIPO(p.id, p.answer!.ok, p.answer!.reason, { byLink: true }))
 }
 let watching = false
 export function watchPoAnswers() {

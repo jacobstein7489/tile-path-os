@@ -5,7 +5,6 @@
  * task or a link opens it; tap another circle and that step shows instead. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import { draftWords } from './postand'
-import { checkOn } from './pocheck'
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import type { Task } from '@/tileos/data/work'
@@ -1548,7 +1547,7 @@ function Installer({ job }: { job: Job }) {
         <Actions>
           <Button onClick={() => s.open({ t: 'ipo', id: ipo.id })}>{ipo.status === 'Accepted' ? 'Open PO' : 'Adjust the PO'}</Button>
           {/* (Dec 26) looked over by David first: sent from its window */}
-          {ipo.status === 'Draft' && !ipo.check && !checkOn(s) && <Button variant="primary" icon={<Send />} onClick={() => sendDraftIPO(ipo.id)}>Send it to {PEOPLE[ipo.crew].short}</Button>}
+          {ipo.status === 'Draft' && !ipo.check && <Button variant="primary" icon={<Send />} onClick={() => sendDraftIPO(ipo.id)}>Send it to {PEOPLE[ipo.crew].short}</Button>}
         </Actions>
       </div>
     )

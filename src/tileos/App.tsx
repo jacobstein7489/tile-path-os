@@ -269,7 +269,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'floors': return <FloorsModal jobId={m.jobId} level={level} />
     case 'qbscope': return <QbScopeModal jobId={m.jobId} level={level} />
     case 'tile': return <TileModal jobId={m.jobId} tag={m.tag} room={m.room} surface={m.surface} level={level} />
-    case 'daily': return <DailyModal key={`${m.jobId}:${m.day || ''}:${m.review ? 1 : 0}`} jobId={m.jobId} room={m.room} day={m.day} review={m.review} film={(day) => <FilmHere jobId={m.jobId} day={day} />} level={level} />
+    case 'daily': return <DailyModal key={`${m.jobId}:${m.day || ''}:${m.review ? 1 : 0}${m.before ? ':b' : ''}`} jobId={m.jobId} room={m.room} day={m.day} review={m.review} before={m.before} film={(day) => <FilmHere jobId={m.jobId} day={day} />} level={level} />
     case 'media': return <MediaModal items={m.items} index={m.index} level={level} />
     case 'file': return <FileModal id={m.id} back={m.back} rename={m.rename} level={level} />
     case 'sitechange': return <SiteChangeModal jobId={m.jobId} room={m.room} surface={m.surface} level={level} />

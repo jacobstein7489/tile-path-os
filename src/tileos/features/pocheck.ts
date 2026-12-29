@@ -23,8 +23,8 @@ export function checkerOf(s: Pick<Store, 'rules' | 'team'>): Checker {
   const m = r.key ? s.team.find((x) => x.key === r.key) : s.team.find((x) => x.role !== 'crew' && x.status !== 'off' && [x.first, `${x.first} ${x.last || ''}`.trim()].some((n) => (n || '').toLowerCase() === name.toLowerCase()))
   return { name: m?.first || name, key: m?.key, phone: r.phone || m?.phone, email: r.email || m?.email }
 }
-/** the next one goes to him first */
-export const checkOn = (s: Pick<Store, 'rules'>) => !!s.rules.poCheck?.on
+/** his name on "Send to David" (nobody, when it's his own app) */
+export const looksItOver = (s: Pick<Store, 'rules' | 'team' | 'role'>) => { const c = checkerOf(s), me = meOf(s.role); return c.key === me || c.name.toLowerCase() === (PEOPLE[me]?.short || '').toLowerCase() ? '' : c.name }
 export const setCheck = (o: Partial<NonNullable<Store['rules']['poCheck']>>) => S().commit((s) => { s.rules.poCheck = { ...(s.rules.poCheck || {}), ...o } }, undefined, { undo: false })
 /** he has it now */
 export const withHim = (p: IPO) => !!p.check && p.check.ok === undefined && (p.status === 'Draft' || !!p.check.lines)

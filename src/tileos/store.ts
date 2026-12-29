@@ -115,6 +115,8 @@ export interface Rules {
   crewRates?: Record<string, Record<string, number>>
   /** (Dec 28) the day QuickBooks last filled in what was missing in them */
   crewRatesAt?: string
+  /** (Dec 29) and the day the drafts took his prices as they are now */
+  crewDraftsAt?: string
   /** (Dec 25) work installers aren't paid for (an item, or a line's words): never on a PO */
   noPay?: Record<string, boolean>
   /** (Dec 26) who looks over an installer's PO before it goes, and whether the next one goes to him first */

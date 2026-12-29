@@ -1,8 +1,8 @@
 /* The calendar: add a meeting or walkthrough, see who's busy, and catch a clash before it happens. */
-import { useStore, addHist, meOf, NOW, clockNow, type Store } from '@/tileos/store'
+import { useStore, addHist, closeTasks, meOf, newTask, NOW, clockNow, type Store } from '@/tileos/store'
 import { CAL_TODAY, dayLabel, timeLabel, overlaps, parseTime, type CalEvent } from '@/tileos/data/calendar'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
-import { TODAY, pickedLabel } from '@/tileos/lib/today'
+import { TODAY, addDays, pickedLabel, workday } from '@/tileos/lib/today'
 
 const S = () => useStore.getState()
 
@@ -93,6 +93,9 @@ export function moveEvent(id: string, p: { date: string; start: number; people?:
     const was = `${dayLabel(e.date)} ${timeLabel(e.start)}`
     e.date = p.date
     e.start = p.start
+    /* the one that didn't happen: it's on again, and its to-do is done */
+    if (e.off) { delete e.off; delete e.done; delete e.doneTime }
+    closeTasks(s, s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === timeKind(id)).map((t) => t.id), `New time: ${dayLabel(p.date)} ${timeLabel(p.start)}`)
     if (p.people?.length) e.people = p.people
     if (p.with !== undefined) e.with = p.with
     e.by = meOf(s.role)
@@ -137,6 +140,29 @@ export function doneEvent(id: string) {
     e.doneTime = clockNow()
     if (e.jobId) addHist(s, e.jobId, { who: meOf(s.role), kind: 'schedule', title: `${e.kind === 'walkthrough' ? 'Walkthrough' : 'Meeting'} done · ${e.title}` })
   }, `${e0.title} · done`, { tone: 'done' })
+}
+/** (Dec 29, 9:24, Jacob: "that guy didn't show up. He said we'll reschedule. We don't know yet, so we don't have such an
+ *  option. The system asks you when") it didn't happen and nobody knows the new time: off Today and everyone's calendar, and a
+ *  to-do comes back in two work days to set one. Set, it's the same meeting on its new day */
+const timeKind = (id: string) => 'evtime:' + id
+export function noTimeYet(id: string) {
+  const e0 = S().events.find((x) => x.id === id)
+  if (!e0) return
+  const day = workday(addDays(workday(addDays(TODAY, 1)), 1)), what = e0.kind === 'walkthrough' ? 'walkthrough' : 'meeting'
+  S().commit((s) => {
+    const e = s.events.find((x) => x.id === id)
+    if (!e) return
+    const me = meOf(s.role)
+    e.done = NOW
+    e.doneTime = clockNow()
+    e.off = NOW
+    if (!s.tasks.some((t) => t.state !== 'done' && t.action?.kind === timeKind(id))) newTask(s, { jobId: e.jobId || '', title: `Set a new time: ${e.title}`, type: 'Schedule', owner: me, for: [s.role], state: 'now', due: pickedLabel(day), tone: 'neutral', where: e.with ? `With ${e.with}` : undefined, detail: `It didn’t happen on ${dayLabel(e.date)}. No new time yet.`, action: { label: 'Set the time', kind: timeKind(id) }, log: [{ date: NOW, time: clockNow(), who: me, text: `The ${what} on ${dayLabel(e.date)} didn’t happen` }] } as any)
+    if (e.jobId) {
+      const next = upcomingFor(s.events.filter((x) => x.id !== id), e.jobId)[0]
+      s.prep[e.jobId] = { ...(s.prep[e.jobId] || {}), meeting: next ? { text: next.title, day: dayLabel(next.date), time: timeLabel(next.start) } : { text: 'TBD' } }
+      addHist(s, e.jobId, { who: me, kind: 'schedule', title: `${what[0].toUpperCase()}${what.slice(1)} didn’t happen · ${e.title}`, detail: 'No new time yet' })
+    }
+  }, 'Off your list, no new time yet', { sub: `A to-do comes back ${dayLabel(day)} to set one.` })
 }
 /** what it's about — the note under its name (empty: none) */
 export function noteEvent(id: string, note: string) {

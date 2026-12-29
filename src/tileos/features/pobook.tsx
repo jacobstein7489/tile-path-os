@@ -5,9 +5,9 @@
 import * as React from 'react'
 import { Building2, Check, ChevronDown, Clock, FilePen, Send, SlidersHorizontal, Trash2, XCircle } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
-import { Button, WIN_TITLE } from '@/tileos/components/ui/core'
+import { Button } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
-import { Modal, Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
+import { Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
 import { askDelete } from '@/tileos/components/ui/sure'
 import { cn } from '@/tileos/lib/utils'
 import { showPop } from '@/tileos/lib/pop'
@@ -34,7 +34,7 @@ import { useQbEstimates, qbName, qbWhat, EstTag } from './qbestlist'
 import { qbEstimatesCached, pendingFor, estStanding, type QbEst } from './qbscope'
 import { askOf, can, ipoStatus, linesOf, oneStand } from './postand'
 import { poStarts } from './postarts'
-import { checkOn, sendToCheck, deliverCheck, withHim, sentBack } from './pocheck'
+import { sendToCheck, deliverCheck, withHim, sentBack, looksItOver } from './pocheck'
 import { askInstallers, deliverAsk, giveJob, closeAsk } from './poask'
 import { crewHas, fillCrewPrices, keepCrewRates } from './crewprices'
 import type { BulkDone, BulkHow, BulkWhat } from './pobulk'
@@ -61,7 +61,7 @@ function useBeside(): [boolean, () => void] {
 const SeeEstimate = ({ on, onFlip }: { on: boolean; onFlip: () => void }) => (
   <span className="inline-flex min-h-10 items-center gap-2.5 whitespace-nowrap text-[0.9375rem] text-ink-2" data-po-beside={on ? '1' : '0'}><Switch on={on} onClick={onFlip} label="Show the estimate" /><span className="max-md:hidden">Show the estimate</span><span className="md:hidden">Estimate</span></span>
 )
-const ManyButton = ({ on, onClick }: { on: boolean; onClick: () => void }) => <Button icon={<SlidersHorizontal />} aria-pressed={on} onClick={onClick} data-po-bulk-open>Change many</Button>
+const ManyButton = ({ on, onClick }: { on: boolean; onClick: () => void }) => <Button icon={<SlidersHorizontal />} aria-pressed={on} onClick={onClick} data-po-bulk-open>Bulk edit</Button>
 
 /* ---------------- what's typed is kept ---------------- */
 /** (Dec 28, 19:19, Jacob: "The rates and stuff, once I put it in, it should be saved, right?") a rate typed on his PO: work he
@@ -139,15 +139,18 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const [beside, flip] = useBeside()
   const [bulk, setBulk] = React.useState<BulkWhat | null>(null)
   const [look, setLook] = React.useState<BulkDone | null>(null)
-  const [sending, setSending] = React.useState(false)
+  /* (Dec 29, 9:30, Jacob: "I wanna send this PO to David, but I don't see the option") both ways to send are right there */
+  const [sending, setSending] = React.useState<'him' | 'check' | null>(null)
   const [find, setFind] = React.useState(0)
   /* the work, before anyone's prices, and what was changed on it: the same whoever gets it, and kept on the job as it is */
   const reading = !!job && qb.state === 'loading' && !qbEstimatesCached()
   const rateOf = (c?: PersonKey) => (id: string) => (c ? crewRate(s, c, id) : 0)
   const baseOf = (c?: PersonKey) => keyed(leftLines(s, jobId, c || null, on))
   const key = workKey(on)
-  const seed = React.useMemo(() => (!job || reading ? noEdits() : draft && !sel ? editsFrom(draft.lines, baseOf(draft.crew), draft.crew) : noEdits(job.qb?.work?.[key])), [reading, key, instead, sel]) // eslint-disable-line react-hooks/exhaustive-deps
   const [ed, setEd] = React.useState<{ key: string; e: Edits } | null>(null)
+  /* (its prices come in a moment after it opens, from QuickBooks: the draft as it is then, till something's typed) */
+  const fresh = ed || !draft ? '' : draft.lines.map((l) => l.rate || 0).join()
+  const seed = React.useMemo(() => (!job || reading ? noEdits() : draft && !sel ? editsFrom(draft.lines, baseOf(draft.crew), draft.crew) : noEdits(job.qb?.work?.[key])), [reading, key, instead, sel, fresh]) // eslint-disable-line react-hooks/exhaustive-deps
   const e = ed?.key === key ? ed.e : seed
   const free = crewFree(s)
   const { sold } = job ? soldOf(s, jobId, on) : { sold: 0 }
@@ -198,9 +201,8 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const tie = (id: string) => { if (id) s.commit((st) => { const j = st.jobs[jobId]; j.qb = { ...(j.qb || {}), ids: Array.from(new Set([...(j.qb?.ids || []), id])) } }, 'Its estimate is on the job') }
   const keepNum = () => { if (crew && asking && isPhone(num)) s.commit((st) => { const m = st.team.find((x) => x.key === crew); if (m) m.phone = num.trim(); else st.team.push({ key: crew, first: PEOPLE[crew].name, phone: num.trim(), role: 'crew', status: 'active' }) }, undefined, { undo: false }) }
   /* it goes to whoever approves it first: a draft with him (or, for the PO he has already, the change) */
-  const send = (go: boolean) => {
+  const send = (go: boolean, first1 = false) => {
     if (!crew) return
-    const first1 = checkOn(useStore.getState())
     if (go && way === 'answers') return giveJob(ask!.id, crew, lines, { check: first1 })
     if (draft && !(go && his)) {
       changeDraft(draft.id, crew, lines, on)
@@ -276,7 +278,8 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const b1 = besideOf(est, sold)
   const shown = look?.rows || rows
   const title = way === 'answers' ? (picked ? PEOPLE[picked].name : 'Who gets the job?') : way === 'few' ? (picked ? `What ${PEOPLE[picked].short} is asked` : 'Pick who to ask') : picked ? PEOPLE[picked].name : 'Pick the installer'
-  const label = way === 'answers' ? `Give it to ${picked ? PEOPLE[picked].short : ''}` : his ? `Add to ${picked ? PEOPLE[picked].short : 'his'}’s PO` : 'Send'
+  const label = way === 'answers' ? `Give it to ${picked ? PEOPLE[picked].short : ''}` : his ? `Add to ${picked ? PEOPLE[picked].short : 'his'}’s PO` : `Send to ${picked ? PEOPLE[picked].short : 'him'}`
+  const david = looksItOver(s)
 
   return (
     <>
@@ -296,9 +299,10 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
           <div className="flex w-full items-center gap-2.5 max-sm:flex-wrap">
             {/* a phone: it's under the lines, so the foot stays small */}
             {remove('max-sm:hidden')}
-            <span className={cn('mr-auto min-w-0 text-[0.9375rem] text-muted empty:hidden', empty ? 'max-sm:w-full' : 'max-sm:hidden')} data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline" data-book-find>Show me</button></span> : pct != null ? <span className={cn('max-sm:hidden', pct > limit && 'font-medium text-bad-600')}>{pct}% of the {fmtMoney(sold)} estimate{live.length ? ', with what’s out already' : ''}</span> : null}</span>
+            <span className={cn('mr-auto min-w-0 text-[0.9375rem] text-muted empty:hidden', empty || (draft && !his) ? 'max-sm:w-full' : 'max-sm:hidden')} data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline" data-book-find>Show me</button></span> : draft && !his ? <span className="inline-flex items-center gap-1.5" data-book-kept><Check className="h-4 w-4 text-forest-600" strokeWidth={2.6} />Saved</span> : null}</span>
             {way === 'answers' ? <AskMore ask={ask!} /> : !his && draft?.crew !== picked && <Button onClick={() => send(false)} disabled={!lines.length || !!look} className={ALSO} data-book-draft><span className="max-sm:hidden">Save as a draft</span><span className="sm:hidden">Save draft</span></Button>}
-            <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending(true)} className={NEXT} data-book-send>{label} · {fmtMoney(total)}</Button>
+            {david && <Button icon={<Send />} disabled={!lines.length || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('check')} className={ALSO} data-book-check>Send to {david}</Button>}
+            <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('him')} className={NEXT} data-book-send>{label} · {fmtMoney(total)}</Button>
           </div>
         ) : way === 'answers' ? <div className="flex w-full justify-end"><AskMore ask={ask!} /></div> : (
           <div className="flex min-h-10 w-full items-center gap-3">{remove('')}<span className="ml-auto text-right text-[0.9375rem] text-muted" data-book-hint>Pick an installer to see his price</span></div>
@@ -366,7 +370,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
         )}
       </PoShell>
       {sending && picked && <SendPo level={level + 1} jobId={jobId} crew={picked} lines={his && way === 'one' ? addLines(his.lines, lines) : lines} sold={sold} id={his?.id || draft?.id} change={!!his && way === 'one'}
-        title={way === 'answers' ? `Give the job to ${PEOPLE[picked].short}?` : his ? `Add this to ${PEOPLE[picked].short}’s PO?` : 'Send this PO?'} onSend={() => { setSending(false); send(true) }} onClose={() => setSending(false)} />}
+        first={sending === 'check'} title={sending === 'check' ? `Send it to ${david}?` : way === 'answers' ? `Give the job to ${PEOPLE[picked].short}?` : his ? `Add this to ${PEOPLE[picked].short}’s PO?` : `Send it to ${PEOPLE[picked].short}?`} onSend={() => { const c1 = sending === 'check'; setSending(null); send(true, c1) }} onClose={() => setSending(null)} />}
     </>
   )
 }
@@ -419,7 +423,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const [beside, flip] = useBeside()
   const [bulk, setBulk] = React.useState<BulkWhat | null>(null)
   const [look, setLook] = React.useState<BulkDone | null>(null)
-  const [sending, setSending] = React.useState(false)
+  const [sending, setSending] = React.useState<'him' | 'check' | null>(null)
   const [find, setFind] = React.useState(0)
   const kept = useKept(p?.crew)
   if (!p) return null
@@ -427,7 +431,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   if (p.status === 'Draft' && !withHim(p)) return <BookInstallerModal key={p.id} jobId={p.jobId} crew={blankPO(p) ? undefined : p.crew} instead={p.id} level={level} />
   const job = s.jobs[p.jobId]
   /* (Dec 26, 21:00) looked over before it goes: with David now, or back from him with a note */
-  const first = checkOn(s), has = withHim(p), back = sentBack(p)
+  const david = looksItOver(s), has = withHim(p), back = sentBack(p)
   /* the one it's waiting for is looking at it */
   const me = meOf(s.role), mine = has && (p.check!.key === me || p.check!.who.toLowerCase() === (PEOPLE[me]?.short || '').toLowerCase() || p.check!.who.toLowerCase() === (PEOPLE[me]?.name || '').toLowerCase())
   /* a change he's asked to approve: that's what's shown */
@@ -453,9 +457,12 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const noCheck = () => s.commit((st) => { const y = st.ipos.find((z) => z.id === p.id); if (y) delete y.check }, undefined, { undo: false })
   /* sent on from here: a draft goes to him, a change is his PO's next revision */
   const sendOn = () => { const c = p.check?.lines, e1 = p.check?.ests; noCheck(); if (c) setIPOLines(p.id, c, { revise: true, ests: e1 }); else sendDraftIPO(p.id) }
-  const go = () => { if (!draft) return; if (first) sendToCheck(p.id, draft); else setIPOLines(p.id, draft, { revise: true }); stop() }
+  const go = (first: boolean) => { if (!draft) return; if (first) sendToCheck(p.id, draft); else setIPOLines(p.id, draft, { revise: true }); stop() }
   const main = draft
-    ? <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending(true)} className={NEXT} data-ipo-send-change><span className="max-sm:hidden">Send the change</span><span className="sm:hidden">Send</span> · {fmtMoney(total)}</Button>
+    ? <>
+      {david && <Button icon={<Send />} disabled={!lines.length || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('check')} className={ALSO} data-ipo-check>Send to {david}</Button>}
+      <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('him')} className={NEXT} data-ipo-send-change>Send to {who} · {fmtMoney(total)}</Button>
+    </>
     : has ? (mine ? <Button variant="primary" icon={<Send />} onClick={sendOn} className={NEXT} data-ipo-approve>Approve and send to {who}</Button> : <Button onClick={sendOn} className={NEXT} data-ipo-nowait>Send without waiting</Button>)
       : p.status === 'Sent' ? (
         <Menu align="end" width={250} trigger={<Button variant="primary" iconRight={<ChevronDown className="h-4 w-4" />} className={NEXT} data-ipo-answer>Record his answer</Button>}>
@@ -519,7 +526,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
           {past && <IPOHistory p={p} />}
         </div>
       </PoShell>
-      {sending && draft && <SendPo level={level + 1} jobId={p.jobId} crew={p.crew} lines={draft} sold={ratio.sold} id={p.id} change title="Send this change?" onSend={() => { setSending(false); go() }} onClose={() => setSending(false)} />}
+      {sending && draft && <SendPo level={level + 1} jobId={p.jobId} crew={p.crew} lines={draft} sold={ratio.sold} id={p.id} change first={sending === 'check'} title={sending === 'check' ? `Send this change to ${david}?` : 'Send this change?'} onSend={() => { const c1 = sending === 'check'; setSending(null); go(c1) }} onClose={() => setSending(null)} />}
     </>
   )
 }

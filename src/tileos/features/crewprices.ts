@@ -22,11 +22,25 @@ export function pricesToFill(s: Pick<Store, 'rules' | 'items'>, read: Pick<QbRea
     return near(own, r.was) && !near(own, r.rate) ? [{ crew: c.crew, itemId: r.itemId, rate: r.rate, fresh: false }] : []
   }))
 }
+/** (Dec 29, 9:30, Jacob: "did you update even draft POs to pull the price that was used the most for that installer?") a draft
+ *  made before still has the price it was made with, the middle one or the standard one: it takes his price now. A price
+ *  someone typed stays */
+export function draftsToFill(s: Pick<Store, 'rules' | 'items' | 'ipos'>, read: Pick<QbRead, 'crews'>): { id: string; at: number; rate: number }[] {
+  return s.ipos.filter((p) => p.status === 'Draft' && !p.check).flatMap((p) => {
+    const rates = read.crews.find((c) => c.crew === p.crew)?.rates || []
+    return p.lines.flatMap((l, at) => {
+      const now = l.itemId ? crewHas(s, p.crew, l.itemId) : 0
+      if (!l.rate || !now || near(l.rate, now)) return []
+      const was = rates.find((r) => r.itemId === l.itemId)?.was, std = s.items.find((i) => i.id === l.itemId)?.cost || 0
+      return (was && near(l.rate, was)) || (std && near(l.rate, std)) ? [{ id: p.id, at, rate: now }] : []
+    })
+  })
+}
 let filling: Promise<number> | null = null
 /** once a day, when a PO is opened: from the bills this device read last (read again when they're half a day old) */
 export function fillCrewPrices(): Promise<number> {
   const s0 = useStore.getState()
-  if (!qbLive() || !['owner', 'pm'].includes(s0.role) || s0.rules.crewRatesAt === TODAY) return Promise.resolve(0)
+  if (!qbLive() || !['owner', 'pm'].includes(s0.role) || (s0.rules.crewRatesAt === TODAY && s0.rules.crewDraftsAt === TODAY)) return Promise.resolve(0)
   return (filling ||= (async () => {
     try {
       await loadBooks()
@@ -35,13 +49,16 @@ export function fillCrewPrices(): Promise<number> {
       const books = useBooks.getState().books
       if (!books) return 0
       const s = useStore.getState()
-      const add = pricesToFill(s, readInstallerBills(s, books.vendors, books.bills, books.since, s.rules.qbVendors || {}, undefined, books.invoices))
+      const read = readInstallerBills(s, books.vendors, books.bills, books.since, s.rules.qbVendors || {}, undefined, books.invoices), add = pricesToFill(s, read)
       s.commit((st) => {
         st.rules.crewRatesAt = TODAY
-        if (!add.length) return
-        const all = { ...(st.rules.crewRates || {}) }
-        add.forEach((a) => { all[a.crew] = { ...(all[a.crew] || {}), [a.itemId]: a.rate } })
-        st.rules.crewRates = all
+        st.rules.crewDraftsAt = TODAY
+        if (add.length) {
+          const all = { ...(st.rules.crewRates || {}) }
+          add.forEach((a) => { all[a.crew] = { ...(all[a.crew] || {}), [a.itemId]: a.rate } })
+          st.rules.crewRates = all
+        }
+        draftsToFill(st, read).forEach((d) => { const l = st.ipos.find((p) => p.id === d.id)?.lines[d.at]; if (l) { l.rate = d.rate; if (l.n) l.amount = Math.round(l.n * d.rate) } })
       }, undefined, { undo: false })
       return add.length
     } catch { return 0 } finally { filling = null }

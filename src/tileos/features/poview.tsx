@@ -358,7 +358,7 @@ export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkR
   return (
     <div className="mb-4 rounded-[1rem] border border-forest-200 bg-[#eff5f1] p-4" data-po-bulk>
       <div className="mb-3 flex items-center gap-3">
-        <span className="min-w-0 flex-1 text-[1rem] font-semibold text-forest-800">Change many at once</span>
+        <span className="min-w-0 flex-1 text-[1rem] font-semibold text-forest-800">Bulk edit</span>
         <button type="button" onClick={onClose} aria-label="Close" className="-mr-1.5 -mt-1 inline-flex h-9 w-9 items-center justify-center rounded-lg text-forest-500 transition hover:bg-white/70 hover:text-forest-800" data-bulk-close><X className="h-4 w-4" /></button>
       </div>
       <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_8rem] gap-2 max-sm:grid-cols-[minmax(0,1fr)_8rem]">

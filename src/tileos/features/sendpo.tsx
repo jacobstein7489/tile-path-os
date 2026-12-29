@@ -12,14 +12,15 @@ import { SearchSelect } from '@/tileos/components/ui/select'
 import { fmtMoney, PEOPLE, type PersonKey } from '@/tileos/data/model'
 import type { IPOLine } from '@/tileos/data/field'
 import { Switch } from './automations'
-import { checkerOf, checkOn, setCheck } from './pocheck'
+import { checkerOf, setCheck } from './pocheck'
 import { installerEmails } from './mailout'
 import { phoneOf } from './ordered'
 import { phoneShown } from './wachat'
 import { PhoneInput, isEmail, isPhone } from './reach'
 
 type Way = 'wa' | 'mail'
-export function SendPo({ level, jobId, crew, lines, sold, id, title, change, onSend, onClose }: {
+export function SendPo({ level, jobId, crew, lines, sold, id, title, change, first, onSend, onClose }: {
+  /** to whoever approves it, before the installer */ first: boolean
   level: number; jobId: string; crew: PersonKey; lines: IPOLine[]
   /** what the customer pays (whoever approves it sees how much of that this is) */ sold?: number
   id?: string
@@ -29,7 +30,7 @@ export function SendPo({ level, jobId, crew, lines, sold, id, title, change, onS
 }) {
   const s = useStore()
   const job = s.jobs[jobId], he = PEOPLE[crew].short
-  const first = checkOn(s), c = checkerOf(s), who = first ? c.name : he
+  const c = checkerOf(s), who = first ? c.name : he
   const total = lines.reduce((n, l) => n + l.amount, 0)
   const rules = (first ? s.rules.poCheck : s.rules.poWay) || {}
   const at: Record<Way, string> = first ? { wa: c.phone || '', mail: c.email || '' } : { wa: phoneOf(s, crew) || '', mail: installerEmails(s, crew)[0] || '' }
@@ -70,19 +71,18 @@ export function SendPo({ level, jobId, crew, lines, sold, id, title, change, onS
         <div className="font-display text-[2.25rem] font-bold leading-none tracking-[-0.025em] tnum text-ink" data-sendpo-total>{fmtMoney(total)}</div>
         <div className="mt-2 break-words text-[1rem] leading-snug text-ink-2">{he} · {job?.name || 'A job'}</div>
         <div className="mt-5 overflow-hidden rounded-[1rem] border border-line bg-white">
-          <div className="flex min-h-[4.25rem] items-center gap-4 px-4 py-3" data-check-first={first ? '1' : '0'}>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[1rem] font-medium leading-snug text-ink">{c.name} approves it first</span>
+          {first && (
+            <div className="border-b border-line-2 px-4 py-3" data-check-first>
+              <span className="block text-[1rem] font-medium leading-snug text-ink">{c.name} can change it, then approve it</span>
               <span className="mt-0.5 block text-[0.875rem] leading-snug text-muted">
-                {first ? <>Then it goes to {he} by itself. </> : <>Off. It goes right to {he}. </>}
-                {first && <SearchSelect label="Who approves it" value={curKey} search={people.length > 6} width={300} searchPlaceholder="Type a name" options={curKey === 'typed' ? [{ key: 'typed', label: c.name }, ...people] : people}
+                Then it goes to {he} by itself.{' '}
+                <SearchSelect label="Who approves it" value={curKey} search={people.length > 6} width={300} searchPlaceholder="Type a name" options={curKey === 'typed' ? [{ key: 'typed', label: c.name }, ...people] : people}
                   onChange={(k) => { const m = s.team.find((x) => x.key === k); if (m && k !== curKey) setCheck({ name: m.first, key: m.key as PersonKey, phone: undefined, email: undefined }) }}
-                  onCreate={(t) => setCheck({ name: t.trim(), key: undefined, phone: undefined, email: undefined })} addLabel="Someone else" createLabel={(t) => t}
-                  trigger={<button type="button" className="font-medium text-brand-700 hover:underline" data-check-change>Change who</button>} />}
+                  onCreate={(x) => setCheck({ name: x.trim(), key: undefined, phone: undefined, email: undefined })} addLabel="Someone else" createLabel={(x) => x}
+                  trigger={<button type="button" className="font-medium text-brand-700 hover:underline" data-check-change>Change who</button>} />
               </span>
-            </span>
-            <Switch on={first} onClick={() => setCheck({ on: !first })} label={`${c.name} approves it first`} />
-          </div>
+            </div>
+          )}
           <WayRow key={`wa|${who}`} way="wa" label="WhatsApp" who={who} value={at.wa} typed={typed.wa} on={on.wa} onTurn={() => turn('wa')} onType={(v) => setTyped((m) => ({ ...m, wa: v }))} />
           <WayRow key={`mail|${who}`} way="mail" label="Email" who={who} value={at.mail} typed={typed.mail} on={on.mail} onTurn={() => turn('mail')} onType={(v) => setTyped((m) => ({ ...m, mail: v }))} />
         </div>
@@ -97,7 +97,7 @@ export function SendPo({ level, jobId, crew, lines, sold, id, title, change, onS
 function WayRow({ way, label, who, value, typed, on, onTurn, onType }: { way: Way; label: string; who: string; value: string; typed?: string; on: boolean; onTurn: () => void; onType: (v: string) => void }) {
   const open = on && (typed !== undefined || !value)
   return (
-    <div className="border-t border-line-2 px-4 py-3" data-sendpo-way={way} data-on={on ? '1' : '0'}>
+    <div className="border-t border-line-2 px-4 py-3 first:border-t-0" data-sendpo-way={way} data-on={on ? '1' : '0'}>
       <div className="flex min-h-[2.75rem] items-center gap-4">
         <span className="min-w-0 flex-1">
           <span className={cn('block text-[1rem] font-medium leading-snug', on ? 'text-ink' : 'text-muted')}>{label}</span>

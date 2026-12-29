@@ -577,7 +577,7 @@ export function changeDraft(ipoId: string, crew: PersonKey, lines: IPOLine[], es
     if (ests?.length) p.ests = ests
   }, undefined, { undo: false })
 }
-export function answerIPO(ipoId: string, ok: boolean, reason?: string, o: { fromCrew?: boolean } = {}) {
+export function answerIPO(ipoId: string, ok: boolean, reason?: string, o: { fromCrew?: boolean; /** (Dec 29) his answer from his page, taken in by itself: it's in the Inbox and on the PO, nothing pops up */ byLink?: boolean } = {}) {
   const p0 = S().ipos.find((p) => p.id === ipoId)
   if (!p0) return
   S().commit((s) => {
@@ -592,7 +592,7 @@ export function answerIPO(ipoId: string, ok: boolean, reason?: string, o: { from
     tell(s, `ipo-${ipoId}-${p.rev || 1}-${ok ? 'yes' : 'no'}`, `${PEOPLE[p.crew].short} ${ok ? 'accepted his PO' : 'can’t take the job'} · ${s.jobs[p.jobId]?.name}`, { jobId: p.jobId })
     if (!ok) newTask(s, { jobId: p.jobId, title: `${PEOPLE[p.crew].name} turned down ${s.jobs[p.jobId]?.name}. Pick another installer`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'now', due: 'Today', dueTone: 'warn', tone: 'warn', where: reason || p.id, action: { label: 'Open game plan', kind: 'upcoming' } })
     addHist(s, p.jobId, { who: p.crew, kind: 'schedule', title: `${PEOPLE[p.crew].name} ${ok ? 'accepted' : 'turned down'} ${p.id}`, detail: reason, ref: { t: 'ipo', id: p.id } })
-  }, o.fromCrew ? (ok ? `You said yes to ${p0.id}` : `You turned down ${p0.id}`) : ok ? `${PEOPLE[p0.crew].name} accepted ${p0.id}` : `${PEOPLE[p0.crew].name} turned it down`, o.fromCrew ? { close: true, sub: ok ? 'The office books your days once it’s ready. They show here.' : 'The office knows.' } : ok ? { close: true, sub: 'Next: put him on the calendar from the Schedule.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: p0.crew, label: 'Accepted', state: 'done' }, { label: 'On the calendar', state: 'now' }] } : { close: true, sub: 'Pick another installer. It’s on your Today.' })
+  }, o.byLink ? undefined : o.fromCrew ? (ok ? `You said yes to ${p0.id}` : `You turned down ${p0.id}`) : ok ? `${PEOPLE[p0.crew].name} accepted ${p0.id}` : `${PEOPLE[p0.crew].name} turned it down`, o.byLink ? { undo: false } : o.fromCrew ? { close: true, sub: ok ? 'The office books your days once it’s ready. They show here.' : 'The office knows.' } : ok ? { close: true, sub: 'Next: put him on the calendar from the Schedule.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: p0.crew, label: 'Accepted', state: 'done' }, { label: 'On the calendar', state: 'now' }] } : { close: true, sub: 'Pick another installer. It’s on your Today.' })
   /* turned down: closed in QuickBooks too */
   if (!ok) void import('./qbpo').then((m) => m.pushIPO(ipoId))
 }

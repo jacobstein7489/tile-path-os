@@ -58,7 +58,7 @@ import { mapsWhere } from '@/lib/mappin'
 import { directionsTo } from './pin'
 import { JobName, JobDirections } from './jobstrip'
 import { roundsToday, roundsOn, roundsSkipped, OtherJobs, usePicks } from './rounds'
-import { DayBar, NextCard, SEC_BOX, SecFold, SecHead, Updates, openStop, stopsToday } from './todayparts'
+import { NextCard, SEC_BOX, SecFold, SecHead, Updates, openStop, stopsToday } from './todayparts'
 import { sellsTile } from '@/tileos/data/directory'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
  *  text) gives each switch its own line rather than cut a word */
@@ -121,7 +121,7 @@ export type DailyItem = { kind: 'daily'; jobId: string; crew: PersonKey; workers
  *  calendar that day, or, when its days on the calendar ran out (running late) or it never had any (brought in, gone
  *  through by hand), its last crew or its installer, every work day */
 export function workingOn(s: Store, iso: string): { jobId: string; crew: string; start: string; workers?: number; booked: boolean }[] {
-  const live = (j?: Job) => !!j && j.stage === 'installation' && !j.hold
+  const live = (j?: Job) => !!j && j.stage === 'installation' && !j.hold && j.off?.day !== iso
   const booked = s.bookings.filter((b) => b.start <= iso && b.end >= iso && live(s.jobs[b.jobId]) && b.label !== 'Return visit').map((b) => ({ jobId: b.jobId, crew: b.crew as string, start: b.start, workers: b.workers, booked: true }))
   const have = new Set(booked.map((b) => b.jobId))
   const workDay = ![0, 6].includes(new Date(iso + 'T12:00:00').getDay())
@@ -361,7 +361,7 @@ const BoardLook = React.createContext(false)
 const FlatCols = React.createContext(false)
 /** (Dec 28) what's next on Today: the same line, drawn as the card on Cobblestone's green — why it's first, and how the
  *  day is going under it */
-const NextLook = React.createContext<{ why: string; foot?: React.ReactNode } | null>(null)
+const NextLook = React.createContext<{ why: string } | null>(null)
 /** a line's button: a white pill with a fine line around it (white is what you press), the same size on every line */
 const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[&_button]:h-9 [&_button]:w-full [&_button]:rounded-full [&_button]:border [&_button]:border-line [&_button]:bg-pure [&_button]:px-2 [&_button]:text-[0.8125rem] [&_button]:font-semibold [&_button]:text-ink [&_button]:shadow-none [&_button:hover]:border-[#bdb6aa] [&_button:hover]:bg-pure max-sm:[&_button]:h-8 max-sm:[&_button]:text-[0.8125rem]'
 /** a line on Today: a dot when it's new to you · what to do (a small gray line under it: when, seen, updated) · on a
@@ -523,7 +523,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
   ) : null
   if (next) {
     const with0 = (turn?.keys || sharers).filter((p) => p !== viewer)[0]
-    return <NextCard id={rowId} why={next.why} foot={next.foot} problem={red} leaving={leaving} onClick={onClick} action={action}
+    return <NextCard id={rowId} why={next.why} problem={red} leaving={leaving} onClick={onClick} action={action}
       title={typeof title === 'string' ? title.replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2') : title}
       where={[where && !company ? shortWhere(where) : aboutWho || '', sum || '', with0 ? PEOPLE[with0]?.short : turn?.name || ''].filter(Boolean).join(' · ')} />
   }
@@ -2342,14 +2342,12 @@ function DayOf({ parts, me, job, own, done, onDone }: { parts: Part[]; me: Perso
     useFirsts.setState({ map })
   }, [sig, headKey, why, own]) // eslint-disable-line react-hooks/exhaustive-deps
   React.useLayoutEffect(() => { if (!own) return; return () => useFirsts.setState({ map: {} }) }, [own])
-  const left = lines.length + toSend.length
-  const foot = <DayBar done={done} left={left} onDone={onDone} />
   return (
     <div className="flex flex-col gap-5 max-sm:gap-4" data-today-parts data-today-one data-first-by={marks.size ? (byAi ? 'ai' : 'rules') : 'none'}>
-      {head ? <NextLook.Provider value={{ why, foot }}><Safe name="Today next"><LineRow l={head} me={me} /></Safe></NextLook.Provider>
+      {head ? <NextLook.Provider value={{ why }}><Safe name="Today next"><LineRow l={head} me={me} /></Safe></NextLook.Provider>
         /* nothing but the updates left: the first of them */
-        : toSend.length ? <NextCard why={toSend[0].missed ? '' : 'Due by 5 PM'} title={toSend[0].job.stage === 'punch' ? 'Touch-ups' : 'Daily update'} where={toSend[0].job.name} onClick={() => openStop(toSend[0])} action={<button type="button" onClick={() => openStop(toSend[0])}>{toSend[0].job.stage === 'punch' ? 'Open' : 'Update'}</button>} foot={foot} />
-          : done ? <NextCard label="Today" title="All done" where="New work lands here the moment it comes in." foot={foot} /> : null}
+        : toSend.length ? <NextCard why={toSend[0].missed ? '' : 'Due by 5 PM'} title={toSend[0].job.stage === 'punch' ? 'Touch-ups' : 'Daily update'} where={toSend[0].job.name} onClick={() => openStop(toSend[0])} action={<button type="button" onClick={() => openStop(toSend[0])}>{toSend[0].job.stage === 'punch' ? 'Open' : 'Update'}</button>} />
+          : done ? <NextCard label="Today" title="All done" where="New work lands here the moment it comes in." /> : null}
       <Updates stops={stops} rounds={rounds && own} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
       {rest.length > 0 && <section data-todo-part><SecHead label="To do" count={rest.length} /><OneList lines={rest} me={me} className="mt-1" /></section>}
     </div>
