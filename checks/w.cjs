@@ -1,0 +1,3 @@
+const { start, open, st, shot, openWin } = require('./lib.cjs')
+;(async () => { const b = await start(); { const p = await open(b, 'ipad', { scale: 1 }); await openWin(p, { t: 'job', id: '119', tab: 'progress' }); await shot(p, 'k-ipad'); await p.context().close() }
+  { const p = await open(b, 'desk', { scale: 1.5 }); await p.setViewportSize({ width: 1366, height: 650 }); await openWin(p, { t: 'job', id: '119' }); await shot(p, 'k-small'); await p.setViewportSize({ width: 1536, height: 730 }); await openWin(p, { t: 'task', id: await st(p, (s) => s.tasks.find((t) => t.jobId === '119' && t.state === 'now').id) }); await shot(p, 'k-task'); await p.context().close() } await b.close() })()

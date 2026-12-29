@@ -65,6 +65,9 @@ const C = await load('tileos/features/crewprices.ts')
 const S = { rules: { crewRates: { leo: { a: 6, b: 7.25 } } }, items: [{ id: 'a', cost: 0 }, { id: 'b', cost: 0 }, { id: 'c', cost: 5 }, { id: 'd', cost: 5 }, { id: 'e', cost: 5 }] }
 const R = (itemId, rate, used, was = rate) => ({ itemId, rate, used, was, n: used + 1, now: 0, own: false })
 is('what’s missing goes in, a price someone typed never changes, one that was the middle one becomes the one used most', C.pricesToFill(S, { crews: [{ crew: 'leo', rates: [R('a', 8, 5, 8.5), R('b', 7, 4, 7.25), R('c', 6, 3), R('d', 5, 3), R('e', 9, 1)] }] }).map((x) => [x.itemId, x.rate, x.fresh]), [['b', 7, false], ['c', 6, true]])
+{ const D = (lines, o = {}) => ({ ...S, rules: { crewRates: { leo: { a: 8, b: 7 } } }, items: [{ id: 'a', cost: 6 }, { id: 'b', cost: 5 }], ipos: [{ id: 'P1', crew: 'leo', status: 'Draft', lines, ...o }] }), read = { crews: [{ crew: 'leo', rates: [R('a', 8, 5, 8.5), R('b', 7, 4, 7.25)] }] }
+  is('a draft made before takes his usual price: the old middle one, the standard one; one typed in stays', C.draftsToFill(D([{ itemId: 'a', rate: 8.5, n: 10, amount: 85 }, { itemId: 'b', rate: 5, n: 10, amount: 50 }, { itemId: 'b', rate: 9, n: 10, amount: 90 }]), read).map((x) => [x.at, x.rate]), [[0, 8], [1, 7]])
+  is('a PO that’s out, or with David, is left alone', [C.draftsToFill(D([{ itemId: 'a', rate: 8.5, n: 1, amount: 9 }], { status: 'Sent' }), read).length, C.draftsToFill(D([{ itemId: 'a', rate: 8.5, n: 1, amount: 9 }], { check: { who: 'David' } }), read).length], [0, 0]) }
 /* ---- the pages: approved, sent back, answered (a made-up database) */
 process.env.LIST_LINK_SECRET = 'made-up'
 const K = await load('lib/pocheck.server.ts')
