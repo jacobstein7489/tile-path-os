@@ -232,7 +232,7 @@ function WayRow({ way, label, who, value, typed, on, onTurn, onType }: { way: Wa
 function Tabs({ value, onChange, on }: { value: Seen; onChange: (k: Seen) => void; on: Record<Way, boolean> }) {
   const items = ([['page', 'His page'], ['wa', 'WhatsApp'], ['mail', 'Email']] as [Seen, string][]).filter(([k]) => k === 'page' || on[k]).map(([key, label]) => ({ key, label }))
   React.useEffect(() => { if (!items.some((x) => x.key === value)) onChange('page') })
-  return <SegmentTabs value={value} onChange={onChange} items={items} className="max-sm:!flex max-sm:[&>button]:flex-1" />
+  return items.length > 1 ? <SegmentTabs value={value} onChange={onChange} items={items} className="max-sm:!flex max-sm:[&>button]:flex-1" /> : null
 }
 type Pages = typeof import('@/lib/popage') & typeof import('@/lib/checkpage')
 /** the page's own code comes when it's looked at (it lives with the pages, not with the app) */
