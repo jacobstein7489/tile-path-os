@@ -410,9 +410,7 @@ export async function startSaving() {
       if (saved.meta.day !== TODAY) markAll()
       DATA_KEYS.forEach((k) => { if (saved.json[k] == null) dirty.add(k) })
       setStatus({ mode: saved.meta.mode, at: saved.meta.at })
-      const hadLocal = !!readBrowser()
       await browser.write(saved.json, saved.meta)
-      showPop({ title: hadLocal ? 'Picked up your latest changes' : 'Your saved test is open', sub: 'It’s saved to your account, so it’s the same on your phone and your computer.' })
       if (dirty.size) schedule(300)
     } else if (saved) {
       meta = { ...meta, keys: saved.meta.keys }

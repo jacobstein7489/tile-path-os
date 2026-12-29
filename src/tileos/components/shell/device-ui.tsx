@@ -55,8 +55,6 @@ export function QuietTyping() {
   return null
 }
 
-/* after a pull-to-refresh the app opens again fresh — this says so when it's back */
-const REFRESHED = 'tileos-refreshed'
 
 /* how far to pull before letting go refreshes */
 const PULL = 64
@@ -67,12 +65,6 @@ export function PullToRefresh() {
   const [busy, setBusy] = React.useState(false)
   const start = React.useRef<number | null>(null)
   const pull = React.useRef(0)
-  /* back from a refresh: say it worked */
-  React.useEffect(() => {
-    let back = false
-    try { back = sessionStorage.getItem(REFRESHED) === '1'; sessionStorage.removeItem(REFRESHED) } catch { /* private window — nothing to say */ }
-    if (back) setTimeout(() => showPop({ title: 'Up to date', sub: 'Refreshed. You’re seeing the newest.', tone: 'ok' }), 400)
-  }, [])
   React.useEffect(() => {
     if (!window.matchMedia('(pointer: coarse)').matches) return
     const scrolledParent = (t: EventTarget | null) => {
@@ -106,7 +98,6 @@ export function PullToRefresh() {
          data. With no signal: nothing to reload — it keeps working from the phone */
       void (REAL.cloud && REAL.refresh ? REAL.refresh() : Promise.resolve('none' as const)).then((r) => {
         if (r === 'ok' && navigator.onLine) {
-          try { sessionStorage.setItem(REFRESHED, '1') } catch { /* it still refreshes */ }
           location.reload()
           return
         }
@@ -115,7 +106,6 @@ export function PullToRefresh() {
           setBusy(false)
           setY(0)
           if (r === 'offline') showPop({ title: 'No signal', sub: OFFLINE_WORDS, tone: 'warn' })
-          else showPop({ title: 'Up to date', sub: 'Refreshed. You’re seeing the newest.', tone: 'ok' })
         }, wait)
       })
     }

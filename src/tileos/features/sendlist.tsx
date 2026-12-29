@@ -217,7 +217,7 @@ function TeamListModal({ who, by: by0, from: from0, level }: { who: PersonKey; b
               {done.map((d) => (
                 <button key={d.key} type="button" onClick={() => s.open(d.open as Parameters<typeof s.open>[0])} className={row}>
                   <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} />
-                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug"><span className="text-muted line-through decoration-[#b9b3a8]">{d.title}</span>{d.where && d.where !== 'Company' ? <span className="text-faint"> · {d.where}</span> : null}</span>
+                  <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug"><span className="text-ink-2">{d.title}</span>{d.where && d.where !== 'Company' ? <span className="text-faint"> · {d.where}</span> : null}</span>
                   <span className="shrink-0 text-[0.8125rem] text-faint tnum">{d.day === TODAY ? 'Today' : md(d.day)}</span>
                 </button>
               ))}

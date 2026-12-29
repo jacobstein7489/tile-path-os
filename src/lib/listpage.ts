@@ -31,7 +31,7 @@ export function renderList(o: { name: string; jobs: ListJob[]; day?: string }): 
           <div class="row">
             <div class="txt"><div class="what">${esc(i.text)}</div>${meta(i)}</div>
             ${i.done
-              ? `<div class="ok"><span class="tick" aria-hidden="true">&#10003;</span>${i.done === "checked" ? "Done · checked" : "Done"}</div>`
+              ? `<div class="ok"><span class="tick" aria-hidden="true">&#10003;</span>${i.done === "checked" ? "Checked" : ""}</div>`
               : `<form method="post"><input type="hidden" name="done" value="${id}"><button type="submit" class="btn">Done</button></form>`}
           </div>
           ${photos(i)}
@@ -39,16 +39,19 @@ export function renderList(o: { name: string; jobs: ListJob[]; day?: string }): 
         </li>`;
   };
   const part = (label: string, items: ListItem[], many: boolean) => (items.length ? `${many ? `<h3>${esc(label)}</h3>` : ""}<ul>${items.map(item).join("")}</ul>` : "");
+  /* (Dec 28) what's done leaves the list: "2 done" at the job's end, a tap opens it — never crossed out */
   const jobs = o.jobs.map((j) => {
-    const rooms = j.items.filter((i) => i.kind === "room");
-    const touch = j.items.filter((i) => i.kind === "touch");
-    const todo = j.items.filter((i) => i.kind === "todo");
+    const open = j.items.filter((i) => !i.done), fin = j.items.filter((i) => i.done);
+    const rooms = open.filter((i) => i.kind === "room");
+    const touch = open.filter((i) => i.kind === "touch");
+    const todo = open.filter((i) => i.kind === "todo");
     const many = [rooms, touch, todo].filter((x) => x.length).length > 1;
     return `
     <section class="job">
       <h2>${esc(j.name)}</h2>
       ${j.address || j.finish ? `<div class="sub2">${j.address ? `<a class="addr" href="${esc(mapsTo(j.address))}">${esc(j.address)}</a>` : ""}${j.address && j.finish ? " · " : ""}${j.finish ? `Finish by ${esc(j.finish)}` : ""}</div>` : ""}
       ${part("Still to install", rooms, many)}${part("Touch-ups", touch, many)}${part("To do", todo, many)}
+      ${fin.length ? `<details class="fold"><summary><span class="tick" aria-hidden="true">&#10003;</span><span>${fin.length} done</span></summary><ul>${fin.map(item).join("")}</ul></details>` : ""}
     </section>`;
   }).join("");
   return `<!doctype html>
@@ -82,7 +85,14 @@ ${firstPhoto ? `<meta property="og:image" content="${esc(firstPhoto)}">` : ""}
   .plain .what { color: #3a3833; }
   .btn { appearance: none; border: 0; border-radius: 10px; background: #2650cf; color: #fff; font-family: inherit; font-size: 15px; font-weight: 600; line-height: 1; padding: 11px 18px; min-height: 42px; cursor: pointer; }
   .btn:active { background: #1f43ad; }
-  .done .what { color: #8b867c; text-decoration: line-through; text-decoration-color: #b8b2a7; }
+  .done .what { color: #57534a; }
+  .fold { border-top: 1px solid #efeae2; }
+  .sub2 + .fold, h2 + .fold { border-top: 0; }
+  .fold summary { display: flex; align-items: center; gap: 8px; min-height: 46px; color: #6f6a60; font-size: 15px; cursor: pointer; list-style: none; }
+  .fold summary::-webkit-details-marker { display: none; }
+  .fold summary::after { content: ""; width: 7px; height: 7px; margin-left: auto; margin-right: 4px; border-right: 2px solid #a8a296; border-bottom: 2px solid #a8a296; transform: rotate(45deg) translate(-2px, -2px); }
+  .fold[open] summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+  .fold .tick { width: 18px; height: 18px; font-size: 11px; }
   .ok { display: inline-flex; align-items: center; gap: 6px; color: #1f6b45; font-weight: 600; font-size: 15px; white-space: nowrap; padding-top: 1px; }
   .tick { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; background: #2c8a5b; color: #fff; font-size: 13px; }
   .undo { margin-top: 6px; }

@@ -17,6 +17,7 @@ import { cn } from '@/tileos/lib/utils'
 import { md } from '@/tileos/lib/today'
 import { qbEstimatesAll, qbEstimatesCached, qbEstimatesKept, estStanding, matchScore, surelyFor, fitOf, type QbEst, QB_EST_CHANGED, QB_EST_MARKED } from './qbscope'
 import type { QbEstLine } from '@/lib/quickbooks'
+import { headParts, isHeading } from '@/lib/estheads'
 import { qbLive } from './qbsync'
 import { EstShell, EstWork, type Sum, type WorkRoom } from './estlook'
 import { useSales, placesOf, standOf, standKey } from './reportsales'
@@ -91,17 +92,18 @@ export function useQbEstimates(): QbList {
 
 /** money the way QuickBooks writes it, cents and all — less than nothing with its minus first: "-$340.00" */
 const money = (n: number) => (n < 0 ? `-${fmtMoney(-n, { cents: true })}` : fmtMoney(n, { cents: true }))
-/** a room's name as a heading: "LAUNDRY ROOM" → "Laundry room" (written in capitals: in sentence case) */
-const roomName = (t: string) => { const x = t.trim().replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, ''); return x === x.toUpperCase() ? x.charAt(0) + x.slice(1).toLowerCase() : x }
+/** a heading, in the estimate's own words, without the dash some start with */
+const headSaid = (t: string) => t.trim().replace(/\s+/g, ' ').replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, '')
 /** (Dec 25, Jacob's 1764 Kathleen: "LAUNDRY ROOM · - · 1") a room's name written as a line — QuickBooks' "-" item, or
- *  a line in capitals with no price — is the band over the lines under it, not a line with a dash and a 1 */
-export const isRoomLine = (l: QbEstLine) => !l.amount && !l.rate && !!(l.desc || '').trim() && ((!!l.item && /^[\s\-–—.]+$/.test(l.item)) || (!l.item && /[A-Z]/.test(l.desc) && l.desc === l.desc.toUpperCase()))
+ *  a line in capitals with no price — is the band over the lines under it, not a line with a dash and a 1.
+ *  (Dec 28) Which ones are: lib/estheads */
+export const isRoomLine = (l: QbEstLine) => isHeading(l)
 /** what an estimate is for, in a few words: its rooms ("Powder room, Laundry room and 2 more"), else its floors, else its
  *  first lines */
 export function qbWhat(x: Pick<QbEst, 'lines'>): string {
   const once = (l: string[]) => Array.from(new Set(l.filter(Boolean)))
   const rooms = qbRooms(x)
-  const names = once(rooms.map((r) => (r.name ? roomParts(r.name).name : '')))
+  const names = once(rooms.map((r) => (r.name ? calm(headParts(r.name).name) : '')))
   const all = names.length ? names : once(rooms.map((r) => r.floor || '')).length ? once(rooms.map((r) => r.floor || '')) : once(x.lines.filter((l) => l.amount || l.desc).map((l) => calm((l.desc || l.item || '').split('\n')[0].trim())))
   return all.slice(0, 3).join(', ') + (all.length > 3 ? ` and ${all.length - 3} more` : '')
 }
@@ -134,23 +136,26 @@ const cash = (n: number) => (Math.abs(n * 100 - Math.round(n) * 100) < 0.5 ? (n 
 /** an estimate's lines, by room: a room's name (or QuickBooks' group) heads the lines under it */
 /** (Dec 25, 15:30, Jacob: "should we split it up by floor, like the scope of work?") a room's name that's a floor
  *  ("1ST FLOOR", "Basement"), or starts with one ("2nd floor - hall bath"): the floor, and the room left over */
-const FLOOR_RE = /^((?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|main|ground|lower|upper|attic|top)\s+(?:floor|level)|basement|attic|outside|exterior)\b[\s:,\-–—|]*(.*)$/i
+const FLOOR_RE = /^((?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|main|ground|lower|upper|attic|top)\s+(?:floor|level|flr?\.?)|basement|bsmt\.?|attic|outside|exterior|upstairs|downstairs|u\/s|d\/s)(?=$|[\s:,\-–—|(])[\s:,\-–—|]*(.*)$/i
+/* (Dec 28, 20:56, Jacob: "what does US mean?") the estimator's short ones, in whole words — where they're ours to say (a
+   PO's areas). The estimate itself says what he wrote: "U/S" */
+const FLOOR_WORDS: Record<string, string> = { 'u/s': 'Upstairs', 'd/s': 'Downstairs', bsmt: 'Basement', 'bsmt.': 'Basement' }
 export function floorIn(name: string): { floor: string; room: string } | null {
   const m = FLOOR_RE.exec(name.trim())
   if (!m) return null
   /* (Dec 28) "Basement bathroom", "Outside steps": that's the room's own name, not a floor with rooms under it */
-  if (m[2].trim() && /^(basement|attic|outside|exterior)\s+[a-z0-9(]/i.test(name.trim())) return null
-  const up = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
-  return { floor: up(m[1].toLowerCase()), room: up(m[2].trim()) }
+  if (m[2].trim() && /^(basement|bsmt\.?|attic|outside|exterior|upstairs|downstairs|u\/s|d\/s)\s+[a-z0-9(]/i.test(name.trim())) return null
+  const up = (t: string) => t.charAt(0).toUpperCase() + t.slice(1), said = m[1].toLowerCase()
+  return { floor: FLOOR_WORDS[said] || up(said.replace(/\bflr?\.?$/, 'floor')), room: up(m[2].trim()) }
 }
-export function qbRooms(x: Pick<QbEst, 'lines'>): { name: string; floor?: string; lines: QbEstLine[] }[] {
+export function qbRooms(x: Pick<QbEst, 'lines'>): { /** the room, in the estimate's own words */ name: string; floor?: string; lines: QbEstLine[] }[] {
   const out: { name: string; group?: string; floor?: string; lines: QbEstLine[] }[] = []
   let floor: string | undefined
   for (const l of x.lines.filter((y) => y.amount || y.desc)) {
     if (isRoomLine(l)) {
-      const f = floorIn(roomName(l.desc))
+      const said = headSaid(l.desc), f = floorIn(said)
       if (f) floor = f.floor
-      out.push({ name: f ? f.room : roomName(l.desc), floor, lines: [] })
+      out.push({ name: f ? f.room : said, floor, lines: [] })
       continue
     }
     const last = out[out.length - 1]
@@ -159,6 +164,27 @@ export function qbRooms(x: Pick<QbEst, 'lines'>): { name: string; floor?: string
   }
   /* a floor's own heading with nothing right under it: the floor alone says it */
   return out.filter((r) => r.name || r.lines.length)
+}
+/** (Dec 28, 20:56, Jacob: "make sure it copies exactly from the estimate") an estimate to read: every floor, every room and
+ *  every line in its order and in its own words, each room by itself with what it comes to */
+export function qbWork(x: Pick<QbEst, 'lines'>, unitOf: (item?: string) => string = () => ''): WorkRoom[] {
+  const qtyOf = (l: QbEstLine) => { const u = unitOf(l.item); return l.qty ? `${l.qty.toLocaleString('en-US')}${l.qty !== 1 && u && u !== 'LS' && u !== 'EA' ? ` ${u}` : ''}` : '' }
+  const out: (WorkRoom & { group?: string; sum: number; priced: number })[] = []
+  const open = (o: Partial<WorkRoom> & { group?: string }) => { out.push({ name: '', lines: [], sum: 0, priced: 0, ...o }) }
+  for (const l of x.lines.filter((y) => y.amount || y.desc || y.item)) {
+    if (isRoomLine(l)) {
+      const said = headSaid(l.desc), f = floorIn(said)
+      if (f && !f.room) open({ floor: said })
+      else { const h = headParts(said), last = out[out.length - 1]; if (last && !last.name && !last.lines.length && !last.group) { last.name = h.name; last.more = h.more } else open(h) }
+      continue
+    }
+    const last = out[out.length - 1]
+    if (l.group ? last?.group !== l.group : !last || last.group) open({ name: l.group || '', group: l.group })
+    const r = out[out.length - 1]
+    r.lines.push({ text: (l.desc || l.item || '').trim(), qty: qtyOf(l), rate: l.rate ? cash(l.rate) : undefined, amount: l.amount ? cash(l.amount) : undefined })
+    if (l.amount) { r.sum += l.amount; r.priced++ }
+  }
+  return out.map((r) => ({ ...r, total: r.priced > 1 ? cash(r.sum) : undefined }))
 }
 /* the facts on top, each with its name over it — the same as a project's (Customer, Address, Installer, Dates) */
 /** the company's green: the same as our own estimate and scope of work */
@@ -170,14 +196,6 @@ const LINK_BTN = 'inline-flex h-10 items-center justify-center gap-2 rounded-[0.
 const GRAY = '#efece5'
 /** words all in capitals, calmer: "TILE TUB PLATFORM AND FACE" → "Tile tub platform and face" */
 export const calm = (t: string) => (/[A-Z]{3}/.test(t) && t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t)
-/** a room's line the way the estimator writes it — "POWDER ROOM (w3.25LF) 4' - wall tile only" — as on our scope of
- *  work: the room, its note, and his measurements under them. Nothing left out */
-export function roomParts(t: string): { name: string; note: string; sizes: string } {
-  const m = /^([^(\d]*?)\s*(?:\(([^)]*)\))?\s*[-–—|:]?\s*((?:\d[\d.]*\s*['’′"″]|\bfully\b|\bwall|\bfloor\b).*)?$/i.exec(t.trim())
-  if (!m || !m[1].trim() || (!m[2] && !m[3])) return { name: calm(t.trim()), note: '', sizes: '' }
-  return { name: calm(m[1].trim().replace(/[\s\-–—:|]+$/, '')), note: (m[3] || '').trim().replace(/\s+-\s+/g, ', '), sizes: (m[2] || '').trim() }
-}
-
 /** one QuickBooks estimate, read only, the way QuickBooks shows it: whose it is, its number, its date, where it stands,
  *  its lines and its total — QuickBooks' own page and the project it's for one tap away */
 export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /** the job's estimates (the newest first) */ ids?: string[]; /** open on the list of them (from Estimates) */ all?: boolean; level: number }) {
@@ -208,7 +226,6 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
   const tagOf = (x: QbEst): StandCat => (standOf(s, standKey(pl, x.customerId, x.id), x) ? 'revision' : qbCat(x))
   const now = e ? tagOf(e) : 'sent'
   const ours = s.estimates.find((x) => x.qb?.id === cur)
-  const rooms = e ? qbRooms(e) : []
   /* a job's estimates: what's approved in all, and what's still waiting */
   const sumOf = (c: QbCat) => sib.filter((x) => qbCat(x) === c).reduce((n, x) => n + x.total, 0)
   /* (Dec 26, 22:20, Jacob: "It asked me right away to make a PO… I want to come back") one button, what's next for this one: a
@@ -235,7 +252,6 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
             : <Button variant="primary" disabled={busy} onClick={() => (own ? s.open({ t: 'book', jobId: own.id, ests: [e.id] }) : move('po'))} className={NEXT} data-qb-est-makepo>Create PO</Button>
   const toJob = (id: string) => { s.closeAll(); s.go({ page: 'job', id }) }
   /* how many, with the item's unit: "111 SF" */
-  const qtyOf = (l: QbEstLine) => { const u = s.items.find((i) => i.qb === l.item || i.name === l.item)?.unit; return !l.qty || (l.qty === 1 && (!u || u === 'LS' || u === 'EA')) ? '' : `${l.qty.toLocaleString('en-US')}${u && u !== 'LS' && u !== 'EA' ? ` ${u}` : ''}` }
   /* a job's estimates: what's approved in all, and what's still waiting */
   const sums: Sum[] = !e ? [] : showList
     ? [['Approved', sumOf('approved')], ['Pending', sumOf('sent')], ['Lost', sumOf('approved') + sumOf('sent') ? 0 : sumOf('lost')]].flatMap(([label, n]) => (n ? [{ label: label as string, text: cash(n as number) }] : []))
@@ -246,10 +262,7 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
       <ChevronLeft className="-ml-1 h-4 w-4" aria-hidden />All {sib.length} estimates
     </button>
   ) : undefined
-  const work: WorkRoom[] = rooms.map((r) => {
-    const n = roomParts(r.name), priced = r.lines.filter((l) => l.amount)
-    return { floor: r.floor, name: n.name, note: [n.note, n.sizes].filter(Boolean).join(' · '), total: priced.length > 1 ? cash(priced.reduce((t, l) => t + l.amount, 0)) : undefined, lines: r.lines.map((l) => ({ text: calm(l.desc || l.item || ''), qty: qtyOf(l), amount: l.amount ? cash(l.amount) : undefined })) }
-  })
+  const work = e ? qbWork(e, (it) => s.items.find((i) => i.qb === it || i.name === it)?.unit || '') : []
   const title = showList ? `${sib.length} estimates` : `Estimate${e?.doc ? ` #${e.doc}` : ''}`
   if (!e) return (
     <Modal level={level} size="sm" onClose={s.close} title={nm.name} inlineClose fit>
@@ -308,7 +321,7 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
         {!showList && (
           <>
             <div data-qb-est-lines>
-              {rooms.length ? <EstWork rooms={work} /> : <div className="py-8 text-[0.9375rem] text-muted">No lines on it in QuickBooks.</div>}
+              {work.length ? <EstWork rooms={work} /> : <div className="py-8 text-[0.9375rem] text-muted">No lines on it in QuickBooks.</div>}
               {/* a phone: the green top scrolls away, so it's said at the end too */}
               <div className="flex items-center justify-between border-t border-forest-200 pt-3 text-[1.0625rem] font-semibold text-ink sm:hidden"><span>Total</span><span className="tnum">{cash(e.total)}</span></div>
             </div>

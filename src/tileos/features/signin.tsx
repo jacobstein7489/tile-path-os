@@ -9,8 +9,8 @@ import { Button, TextInput } from '@/tileos/components/ui/core'
 import type { CloudProblem } from '@/tileos/lib/cloud'
 import logoUrl from '@/tileos/assets/logo.svg'
 
-/** the first look after signing in pops up the day (what's late, what's due) */
-export const markSignedIn = () => { try { sessionStorage.setItem('tileos-signed-in', '1'); localStorage.setItem('tileos-last-active', String(Date.now())) } catch { /* private window */ } }
+/** when someone last used it here (a computer nobody touched for long signs out) */
+export const markSignedIn = () => { try { localStorage.setItem('tileos-last-active', String(Date.now())) } catch { /* private window */ } }
 
 /** the company's own logo on top of every screen before the app — the one on the emails */
 function Mark() {

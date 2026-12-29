@@ -53,39 +53,39 @@ export function EstTop({ name, sub, sums, tag, back }: { name: string; sub: stri
   )
 }
 
-export type WorkRoom = { floor?: string; name: string; note?: string; lines: { text: string; qty: string; amount?: string }[]; total?: string }
-const ROW = 'grid grid-cols-[minmax(0,1fr)_5.5rem_6rem] gap-x-4 max-sm:grid-cols-[minmax(0,1fr)_auto]'
-/** the work on it: floors, their rooms, their lines */
+export type WorkRoom = { /** a floor starts here: its heading as it's written ("U/S") */ floor?: string; name: string; /** what comes after the room's name on its heading: his measurements */ more?: string; lines: { text: string; qty: string; rate?: string; amount?: string }[]; total?: string }
+const ROW = 'grid grid-cols-[minmax(0,1fr)_4.75rem_5rem_6rem] gap-x-4 max-sm:grid-cols-[minmax(0,1fr)_auto]'
+/** the work on it, in the estimate's own order and words: a floor, a room and its lines, the next room */
 export function EstWork({ rooms }: { rooms: WorkRoom[] }) {
+  const priced = rooms.some((r) => r.lines.some((l) => l.rate))
   return (
     <div data-est-work>
-      {rooms.map((r, i) => {
-        const top = !!r.floor && r.floor !== rooms[i - 1]?.floor
-        return (
-          <section key={i} data-qb-est-section>
-            {top && <h3 className={cn('m-0 border-b border-forest-200 pb-2 font-display text-[1.0625rem] font-bold tracking-[-0.01em] text-forest-700', i > 0 && 'mt-7')} data-qb-est-floor>{r.floor}</h3>}
-            <div className={cn('py-4', !top && (i > 0 ? 'border-t border-line' : 'border-t border-forest-200 max-sm:border-t-0 max-sm:pt-0'))}>
+      <div className={cn(ROW, 'border-b border-forest-200 pb-2 text-[0.8125rem] font-medium text-muted max-sm:hidden')}><span>Description</span><span className="text-right">Qty</span><span className="text-right">{priced ? 'Price' : ''}</span><span className="text-right">Amount</span></div>
+      {rooms.map((r, i) => (
+        <section key={i} data-qb-est-section={r.name || r.floor || ''}>
+          {r.floor && <h3 className={cn('m-0 border-b border-forest-200 pb-2 font-display text-[1.125rem] font-bold tracking-[-0.01em] text-forest-700', i > 0 ? 'mt-7' : 'mt-4 max-sm:mt-0')} data-qb-est-floor>{r.floor}</h3>}
+          {(r.name || r.lines.length > 0) && (
+            <div className={cn('py-4', !r.floor && i > 0 && 'border-t border-line', i === 0 && !r.floor && 'max-sm:pt-0')}>
               {r.name && (
-                <div className={ROW} data-qb-est-room>
-                  <span className="min-w-0 break-words text-[1rem] font-semibold text-ink">{r.name}</span>
-                  <span className="max-sm:hidden" />
-                  <span className="text-right text-[1rem] font-semibold tnum text-ink">{r.total}</span>
+                <div className="flex items-baseline justify-between gap-4" data-qb-est-room>
+                  <span className="min-w-0 break-words text-[1rem] leading-[1.4rem]"><b className="font-semibold text-ink">{r.name}</b>{r.more && <span className="text-[0.9375rem] text-muted"> {r.more}</span>}</span>
+                  {r.total && <span className="shrink-0 text-right text-[1rem] font-semibold tnum text-ink">{r.total}</span>}
                 </div>
               )}
-              {r.note && <div className="mt-0.5 text-[0.8125rem] text-muted">{r.note}</div>}
               <div className={cn(r.name && 'mt-1.5')}>
                 {r.lines.map((l, k) => (
                   <div key={k} className={cn(ROW, 'py-[0.3125rem] text-[0.9375rem] leading-[1.375rem] text-ink-2')} data-qb-est-line>
-                    <span className="min-w-0 whitespace-pre-line break-words">{l.text}{l.qty && <span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}</span>}</span>
-                    <span className="text-right tnum text-muted max-sm:hidden">{l.qty}</span>
+                    <span className="min-w-0 whitespace-pre-line break-words">{l.text}{(l.qty || l.rate) && l.amount && <span className="block text-[0.8125rem] tnum text-muted sm:hidden">{[l.qty, l.rate].filter(Boolean).join(' × ')}</span>}</span>
+                    <span className="text-right tnum text-muted max-sm:hidden">{l.amount || l.rate ? l.qty : ''}</span>
+                    <span className="text-right tnum text-muted max-sm:hidden">{l.rate}</span>
                     <span className="text-right tnum">{l.amount}</span>
                   </div>
                 ))}
               </div>
             </div>
-          </section>
-        )
-      })}
+          )}
+        </section>
+      ))}
     </div>
   )
 }

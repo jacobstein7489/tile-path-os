@@ -7,7 +7,8 @@ import { curRev, type Estimate, type EstLine } from '@/tileos/data/estimates'
 import type { QbEst } from '@/lib/quickbooks'
 import { amountOf, type WriteLine } from '@/lib/estlines'
 import { paperGroups, paperText } from './estpaper'
-import { floorIn, calm, qbRooms, roomParts } from './qbestlist'
+import { headParts } from '@/lib/estheads'
+import { floorIn, calm, qbRooms } from './qbestlist'
 import { qbPrice } from './qbprices'
 
 export type WLine = WriteLine & {
@@ -97,7 +98,7 @@ export type UsualRoom = { name: string; n: number; lines: Usual[] }
 const norm = (t: string) => t.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 /** the room itself, without that job's size and what comes after it: "MASTER BATHROOM (10.5x12) Shower to ceiling" is a
  *  Master bathroom */
-export const roomBase = (t: string) => { const m = /^([^(]*[a-z][^(]*?)\s*\([^)]*\d[^)]*\)/i.exec(t.trim()); return (m ? calm(m[1].trim().replace(/[\s\-–—:|]+$/, '')) : roomParts(t).name).replace(/\s*#\s*\d+$/, '') }
+export const roomBase = (t: string) => calm(headParts(t).name.replace(/\s*#\s*\d+[a-z]?$/i, ''))
 /** the same room said another way: "MASTER BATHROOM #2", "Master bath" */
 export const roomKey = (t: string) => norm(roomBase(t).replace(/#\s*\d+/g, '')).replace(/\bbathroom\b/g, 'bath').replace(/\bprimary\b/g, 'master').replace(/\s\d+$/, '').trim()
 const first = (t: string) => t.split('\n')[0].trim()
@@ -191,7 +192,7 @@ export function blocksOf(parts: Section[]): FloorBlock[] {
 /** the floors a house has, from the ground up the way they're worked on */
 export const FLOOR_NAMES = ['Basement', '1st floor', '2nd floor', '3rd floor', 'Attic', 'Outside']
 /** "Main floor", "First floor" and "1ST FLOOR" are the 1st one */
-export const floorName = (t: string) => { const x = calm(t.trim()).toLowerCase(); return /^(main|ground|first|1st)\b/.test(x) ? '1st floor' : /^(second|2nd|upper)\b/.test(x) ? '2nd floor' : /^(third|3rd|top)\b/.test(x) ? '3rd floor' : FLOOR_NAMES.find((f) => f.toLowerCase() === x) || calm(t.trim()) }
+export const floorName = (t: string) => { const x = calm(t.trim()).toLowerCase(); return /^(main|ground|first|1st|downstairs|d\/s)\b/.test(x) ? '1st floor' : /^(second|2nd|upper|upstairs|u\/s)\b/.test(x) ? '2nd floor' : /^(third|3rd|top)\b/.test(x) ? '3rd floor' : FLOOR_NAMES.find((f) => f.toLowerCase() === x) || calm(t.trim()) }
 /** the next floor up that isn't on it yet: where a copy of one goes */
 export const nextFloor = (have: string[], from: string): string | undefined => { const i = FLOOR_NAMES.indexOf(floorName(from)), free = (f: string) => !have.some((h) => floorName(h) === f); return [...FLOOR_NAMES.slice(i + 1), ...FLOOR_NAMES.slice(0, Math.max(0, i))].find(free) }
 /** what goes to QuickBooks: a floor nothing was put on isn't on the estimate */

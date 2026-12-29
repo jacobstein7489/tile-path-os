@@ -4,6 +4,7 @@
  * What he's paid, what for, where and when. Never what the customer pays, on an installer's.
  * (Dec 28, 19:19, Jacob: "It should be very simple with a nice link, easy, user-friendly") the job and how much on
  * Cobblestone's green, the work area by area (tap one to open it), one button at the bottom */
+import { areaParts } from "./estheads";
 import { esc } from "./visitpage";
 import { cash, stampOf, sumOf, unitOf, type Line } from "./poline";
 
@@ -68,11 +69,7 @@ const head = (p: { job: string; address?: string; start?: string }, pay: string,
 /* ---------------- the work, area by area ---------------- */
 /** an area's name the way the estimator wrote it, taken apart: "POWDER BATHROOM #1 (4.25×5.75) Fully 8'" is its name, and
  *  his measurements small under it */
-export function areaWords(room: string): { name: string; more: string } {
-  const m = /^([^(]*?)\s*\(([^)]*)\)\s*[-–—:]?\s*(.*)$/.exec(room.trim());
-  const calm = (x: string) => { const y = /[A-Z]{3}/.test(x) && x === x.toUpperCase() ? x.toLowerCase() : x; return y.charAt(0).toUpperCase() + y.slice(1); };
-  return m && m[1].trim() ? { name: calm(m[1].trim()), more: [m[2].trim(), m[3].trim()].filter(Boolean).join(" · ") } : { name: calm(room.trim()), more: "" };
-}
+export const areaWords = areaParts;
 type Any = { item: string; qty: string; amount: number; room?: string; note?: string };
 function byArea<T extends Any>(lines: T[], draw: (l: T, i: number) => string, o: { open?: boolean } = {}): string {
   const areas: { room: string; at: number[] }[] = [];

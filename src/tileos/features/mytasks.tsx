@@ -5,22 +5,21 @@
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { create } from 'zustand'
-import { Flame, Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, Star, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MessageCircle, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
+import { Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, RotateCcw, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, FileText, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, Truck, UserRoundCheck, BellRing, ArrowRight, MessageSquare, MessageCircle, MapPinned, PackageCheck, CirclePause, CircleDot, Navigation, Archive } from 'lucide-react'
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
-import { Button, Avatar, TextInput, TextArea, Field, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
-import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets, WaitPicker, LaterPicker, MonthCal, timeFromNow } from '@/tileos/components/ui/overlay'
-import { Page, SplitPage, Group, EmptyState, Status, Bubbles, PX, HEAD_ROW, BAND, BAND_LABEL, BAND_SUB, BAND_SUB_LABEL, BAND_LINK, BAND_STRONG, bandStyle, bandLabel, BandCount, STICKY_HEAD } from '@/tileos/components/ui/page'
-import { SearchSelect, MultiSelect } from '@/tileos/components/ui/select'
-import { cn, greeting } from '@/tileos/lib/utils'
+import { Button, Avatar, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
+import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, MonthCal, timeFromNow } from '@/tileos/components/ui/overlay'
+import { Page, SplitPage, Group, EmptyState, Bubbles, PX, HEAD_ROW, BAND, BAND_LABEL, BAND_SUB, BAND_SUB_LABEL, BandCount, STICKY_HEAD } from '@/tileos/components/ui/page'
+import { SearchSelect } from '@/tileos/components/ui/select'
+import { cn } from '@/tileos/lib/utils'
 import { PRICING_STAGES, PEOPLE, CREWS, fmtMoney, loginOf, crewWords, crewInfo, type Role, type PersonKey, type Job } from '@/tileos/data/model'
 import { Safe } from '@/tileos/components/ui/safe'
 import { TODAY_LABEL } from '@/tileos/data/jobs'
 import { REPEAT_LABEL, type Task, type TaskType } from '@/tileos/data/work'
 import { runTaskAction, setPunchOwner, checkAllPunch, setPunch, addPunch } from './flows'
 import { sendCrewReport, NO_CREW_WHY, goingOn, holdWhyKey } from './flows2'
-import { ActivityRow } from './activity'
-import { agendaFor, eventWhen } from './agenda'
+import { eventWhen } from './agenda'
 import { timeLabel, rangeLabel, parseTime, dayLabel, type CalEvent } from '@/tileos/data/calendar'
 import { payDue } from './pay-page'
 import { payOpen, PAY_WEEKS } from './pay'
@@ -32,57 +31,58 @@ import { POFollowUp, canEmailFollow } from './pofollow'
 import { followersOf, toggleFollow, toggleAlso, setEveryone, setGoOver, removeTask, editTask, canEditTask, canRemoveTask, setTaskTime, clearTaskWhen, putBack, editTaskNote, deleteTaskNote } from './taskshare'
 import { Notes, eventWords } from './notes'
 import { stepTodos, stepsFor, isGettingReady, realOwner, siteOf, emptySpot, toggleStepFollow, setStepDue, setStepOwner, BEFORE_TILE_OS, type StepView } from './steps'
-import { StepButton } from './steps-ui'
 import { todoOf, remindStep } from './stepwin'
 import { TODAY, TOMORROW, dayShort, dayLongFull, isoFromLabel, labelFromIso, addDays, md, workday, dow, daysBetween, pickedLabel } from '@/tileos/lib/today'
-import { REAL, awayFromMe, PUBLISHED } from '@/tileos/lib/save'
+import { REAL, PUBLISHED } from '@/tileos/lib/save'
 import { openWhatsAppTo } from '@/tileos/lib/share'
 import { crewMailPeople, crewMailWords, crewMailTo, supplierNamed } from './mailout'
-import { checkIns, checkInDays, reportOn, handledOf, workdaysBetween, type CheckItem } from './teamreport'
+import { checkIns, reportOn, type CheckItem } from './teamreport'
 import { SuggestInput } from '@/tileos/components/ui/suggest'
 import { insidePeople, fieldPeople } from './steps-ui'
 import { isOff } from './active'
 import { TripButtons, ROW_BTN } from './requests'
 import { markMessageTask } from './messages'
-import { FormHead, FormRow, FormDetails, PILL, ProjectField, ProjectChip, PICK_CHIP, FIELD_BOX, SIDE_BTN, PhotoButton, PickedThumbs, DropHint } from './formkit'
+import { FormHead, FormRow, FormDetails, PILL, ProjectField, SIDE_BTN, PhotoButton, PickedThumbs, DropHint } from './formkit'
 import { TaskPhotos, TaskDropZone, addTaskMedia, addPunchMedia } from './taskmedia'
 import { atTouchups, addAsTouchup, isTouchWork, touchDoer } from './touchfold'
 import { useDrop } from '@/tileos/lib/dropfiles'
-import { WinHead, WinLine, ListHead, WhoMenu, WhenPop, WatchPop, CHIP, PROP, PROP_TAP, KindTag, TIMES, clock, WIN_ROW, WIN_ROW_GRID, WinTile, WinRow, WIN_CARD, WIN_LIST_CARD, ROW_COLOR, type WinKind, type WatchPick, type WhenPick, type WhoPick, type WinBand, AiSpark, AI_WORD } from './winhead'
+import { WinHead, ListHead, WhoMenu, WhenPop, TIMES, clock, WIN_ROW, WIN_ROW_GRID, WinTile, WinRow, WIN_LIST_CARD, ROW_COLOR, type WinKind, type WatchPick, type WhenPick, type WhoPick, type WinBand, AiSpark, AI_WORD } from './winhead'
 import { offerNotify } from '@/tileos/lib/notify'
 import { latestOf, markTaskSeen, type Latest } from './latest'
 import { namesOf } from './estpeople'
 import { useSmall, useWide } from '@/tileos/lib/phone'
-import { touchedList, windowsOver, useDockShut } from '@/tileos/lib/dock'
+import { touchedList, useDockShut } from '@/tileos/lib/dock'
 import { projectIn, plainWords as words } from '@/tileos/lib/projectin'
 import { mapsTo } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
 import { directionsTo } from './pin'
-import { JobStrip, AlsoHere } from './jobstrip'
-import { roundsToday, roundsOn, roundsSkipped, skipRounds, roundJobs, wentToday, skippedToday, usePicks, OtherJobs } from './rounds'
+import { JobStrip } from './jobstrip'
+import { roundsToday, roundsOn, roundsSkipped, roundJobs, wentToday, skippedToday, OtherJobs } from './rounds'
 import { calledToday, useCalled } from './daycalls'
 import { DayBar, NextCard, SEC_BOX, SecHead, Updates, stopsToday } from './todayparts'
 import { sellsTile } from '@/tileos/data/directory'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
  *  text) gives each switch its own line rather than cut a word */
-import { isGc, isGcWait, isQuestion, toldGc, gcState, gcWhen, gcProblem, gcSoFar, gcWaits, gcWords, gcMessage, askLabel, askedGc, setNeedBy, openWhatsApp, copyText, startOf, GcMessageBox, GcAnswer } from './gcwait'
+import { isGcWait, toldGc, gcState, gcWhen, gcProblem, gcSoFar, gcWaits, gcWords, gcMessage, askLabel, askedGc, setNeedBy, openWhatsApp, copyText, startOf, GcMessageBox, GcAnswer } from './gcwait'
 import { TouchupLine, StrayLine, punchDue } from './touchups'
 import { addTouchups } from './punch'
 import { holdWords } from './common'
 import { tagOfTask, todosOf, touchupsWords, strayTouchups, TOUCH_WORDS, plainTodo } from './todokinds'
 import { touchNext } from './touchnext'
 import { nextOf, doneWord, isCall, isOrder, afterOf } from './nextstep'
-import { catOf, catOfWords, setTaskCat, setTaskUrgent, CAT_ORDER, CAT_LABEL, CAT_ONE, CAT_HINT, CAT_PICK, type Cat } from './cats'
-import { isIgnored, stepIgnore, reviewedToday, reviewedSince } from './ignore'
+import { catOf, setTaskCat, setTaskUrgent, CAT_ONE, type Cat } from './cats'
+import { isIgnored, stepIgnore, reviewedSince } from './ignore'
 import { apptKey, type Appt } from '@/tileos/lib/appts'
 import { noAnswers } from './didit'
-import { OrderedPanel, NotYetPanel, cameIn, ComingPanel } from './ordered'
+import { NotYetPanel, cameIn, ComingPanel } from './ordered'
 import { useFirsts, type FirstMark } from './firsts'
 import { autoWho } from './autowho'
-import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '@/tileos/components/ui/sort'
+import { useSort, sortRows, SortHead, type Sort, type SortCol } from '@/tileos/components/ui/sort'
 import { talkOf, talkKey, streetOf, type TalkTo, type TgdPart } from './talkgo'
 import { tileStoreOf } from './tiles'
 import { useAtJobCheck, AtJobLine } from './atjob'
+import { lateOf as lateItems } from './late'
+import { DoneFold } from '@/tileos/components/ui/donefold'
 /** (Dec 18) who makes a PO — the same as + New's Purchase order (not the site manager, not the crew) */
 const canOrder = (role: Role) => (['owner', 'pm', 'office', 'estimator', 'materials'] as Role[]).includes(role)
 
@@ -677,8 +677,8 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
                 before it — its words stay ink */}
             {red && !done && <span className="shrink-0 self-center text-[0.75rem] font-semibold text-bad-700" aria-hidden data-row-problem-tag>Problem</span>}
             {typeof title === 'string'
-              ? <FitLine text={title} className={cn('shrink', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})} />
-              : <span className={cn('min-w-0', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>}
+              ? <FitLine text={title} className={cn('shrink', done && !leaving && 'text-ink-2', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})} />
+              : <span className={cn('min-w-0', done && !leaving && 'text-ink-2', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>}
             {red && !done && <span className="sr-only" data-row-problem>Problem</span>}
           </div>
         </div>
@@ -746,7 +746,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
           {dot}
           {/* (Dec 7) done: a line through it, so it reads as done at a glance */}
           <div className={cn('max-h-[1.3125rem] overflow-hidden break-words text-[0.9375rem] leading-[1.3125rem] @lg:max-h-none @lg:whitespace-nowrap @lg:[mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')} data-row-line>
-            <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
+            <span className={cn(done && !leaving && 'text-ink-2', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
               {lead && <span className="font-semibold text-ink" data-row-lead>{lead}<span className="font-normal text-faint"> · </span></span>}
               {title}
             </span>
@@ -1878,7 +1878,7 @@ function perData<A extends unknown[], T>(f: (s: Store, ...a: A) => T): (s: Store
     return cache.get(id)!
   }
 }
-const plateNow = perData((s: Store, role: Role, person: PersonKey | null) => plateOf(s, role, person ?? undefined))
+export const plateNow = perData((s: Store, role: Role, person: PersonKey | null) => plateOf(s, role, person ?? undefined))
 
 /** "Alex to accept PO-1047" is the same thing as the project's own step "Did the installer say yes?" — while that step
  *  is open, the step is the one line (its window has his PO, "Called him — waiting" and "He said yes") */
@@ -4093,13 +4093,12 @@ export function MyTasksPage() {
   /* the page goes: what's beside its list goes with it */
   React.useEffect(() => () => { const st = useStore.getState(); if (st.modals.some((m) => m.dock)) useStore.setState({ modals: st.modals.filter((m) => !m.dock) } as any) }, [])
   const picked1 = split && docked ? picked0 : ''
-  /* (Dec 16) how much is late, all of it: on Today and what's next after it (Later) */
-  const lateOf = (l: Line) => (l.k === 'plate' ? l.x.b === 'overdue' : l.k === 'task' ? l.as !== 'watch' && taskBucket(l.t) === 'overdue' : false)
-  const lateN = view === 'today' && !multi ? parts.reduce((k, p) => k + p.lines.filter(lateOf).length, 0) + (q ? 0 : upNextOf(s, lists[0].role, lists[0].person, job).filter(lateOf).length) : 0
+  /* (Dec 16) how much is late, all of it. Its window lists the same ones (features/late) */
+  const lateN = view === 'today' && !multi ? lateItems(s, lists[0].role, lists[0].person, job).length : 0
   const title = multi ? (lists.length >= (insidePeople(s).length || 1) ? 'Everyone’s Today' : `Today · ${lists.map((l) => (l.key === meOf(role) ? 'You' : PEOPLE[l.key]?.short || '')).join(' and ')}`) : lists[0].person ? `${PEOPLE[lists[0].person]?.short || 'Their'}’s Today` : 'Today' /* (Dec 25) the page's name is the menu's word, the same as every page */
   /* (Dec 7) the line under the name: the day, and how much is late (it opens what's late) — how many to do is in the
      Today box already */
-  const subLine = <span data-today-sub>{TODAY_LABEL}{lateN ? <> · <button type="button" onClick={() => s.open({ t: 'late' })} className="font-medium text-bad-600 hover:underline" data-today-late>{lateN} late</button></> : null}</span>
+  const subLine = <span data-today-sub>{TODAY_LABEL}{lateN ? <> · <button type="button" onClick={() => s.open({ t: 'late', who: lists[0].person || undefined, role: lists[0].role, job })} className="font-medium text-bad-600 hover:underline" data-today-late>{lateN} late</button></> : null}</span>
   const list = (
     <>
       {/* (Dec 2) Who only when the list has more than one person's lines (Everyone, or Waiting: who it's with) — on your
@@ -4540,7 +4539,7 @@ function remindTask(t: Task) {
     if (late) y.checkIn = { by: me, day: TODAY }
     if (!mine) y.quiet = { ...(y.quiet || {}), [me]: TOMORROW }
     ;(y.log ||= []).push({ date: NOW, who: me, text: `Reminded ${PEOPLE[y.owner]?.short || ''}` })
-  }, `Reminder sent to ${PEOPLE[t.owner]?.short || 'them'}`, { sub: mine ? 'It pops up on their screen, and it’s on their Today.' : 'It pops up on their screen. It’s off your Today. Back tomorrow if it isn’t done.', undo: false })
+  }, `Reminder sent to ${PEOPLE[t.owner]?.short || 'them'}`, { sub: mine ? 'On their phone, and on their Today.' : 'On their phone now. It’s off your Today. Back tomorrow if it isn’t done.', undo: false })
 }
 /** off my Today for now: I reminded its person — it's back tomorrow if it isn't done */
 export const quietForMe = (t: Task, me: PersonKey | null) => !!me && (t.quiet?.[me] || '') > TODAY
@@ -4689,6 +4688,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const punchDueWords = (p: typeof openTouch[number]) => { const d = punchDue(p); return d ? d.text : '' }
   const sameWho = openTouch.length > 1 && openTouch.every((p) => p.owner && p.owner === openTouch[0].owner)
   const sameDay = openTouch.length > 1 && openTouch.every((p) => (p.due || '') === (openTouch[0].due || ''))
+  const fixer = sameWho ? <><Avatar who={openTouch[0].owner!} size={18} /><span className="text-ink-2">{openTouch[0].owner === meOf(s.role) ? 'You fix them' : `${PEOPLE[openTouch[0].owner!]?.short} fixes them`}</span></> : null
   /* the touch-ups' next step — this window's main button (anyone who can change them; not the crew, not the client) */
   const tnWin = touch.length && job && t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role) ? touchNext(s, job) : null
   const touchStep = tnWin && tnWin.step !== 'add' && tnWin.open.some((p) => p.taskId === t.id) ? tnWin : null
@@ -4953,10 +4953,15 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       {/* touch-ups: the checklist itself, on white — tick them right here, change their words, add photos */}
       {touch.length > 0 && (
         <div data-task-touchups>
-          {(sameWho || sameDay) && <div className="flex items-center gap-2 px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8b867d]" data-touchups-same>{sameWho && <><Avatar who={openTouch[0].owner!} size={18} /><span className="text-ink-2">{openTouch[0].owner === me ? 'You' : PEOPLE[openTouch[0].owner!]?.short} fixes {openTouch.length === 1 ? 'it' : 'them'}</span></>}{sameWho && sameDay && openTouch[0].due && <span aria-hidden>·</span>}{sameDay && openTouch[0].due && <span>{punchDueWords(openTouch[0])}</span>}</div>}
+          {(sameWho || sameDay) && <div className="flex items-center gap-2 px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8b867d]" data-touchups-same>{sameWho && (t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role)
+            /* tapped: all of them to someone else */
+            ? <WhoMenu pick={{ people: Array.from(new Set([...CREWS.filter((c) => !isOff(s, 'crew', c)), ...fieldPeople(s, job)])), me, current: openTouch[0].owner, onPick: (k) => setPunchOwner(openTouch.map((p) => p.id), k) }} trigger={<button type="button" className="-mx-1.5 inline-flex min-h-8 items-center gap-2 rounded-md px-1.5 transition hover:bg-black/[.04]" data-touchups-who-all>{fixer}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>} />
+            : fixer)}{sameWho && sameDay && openTouch[0].due && <span aria-hidden>·</span>}{sameDay && openTouch[0].due && <span>{punchDueWords(openTouch[0])}</span>}</div>}
           <div className={WIN_LIST_CARD}>
-            {touch.map((p) => <TouchupLine key={p.id} p={p} win same={sameWho && sameDay ? { who: true, day: true } : sameWho ? { who: true } : sameDay ? { day: true } : undefined} />)}
+            {touch.filter((p) => p.status !== 'verified').map((p) => <TouchupLine key={p.id} p={p} win same={sameWho && sameDay ? { who: true, day: true } : sameWho ? { who: true } : sameDay ? { day: true } : undefined} />)}
             {t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role) && <AddTouchup taskId={t.id} />}
+            {/* (Dec 28) checked: off the list, "2 checked" at its end */}
+            <DoneFold n={touch.length - openTouch.length} word="checked">{touch.filter((p) => p.status === 'verified').map((p) => <TouchupLine key={p.id} p={p} win />)}</DoneFold>
           </div>
         </div>
       )}
@@ -5313,35 +5318,6 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
       </div>
     </Modal>
   )
-}
-
-/** the crew list pops up by itself for the site manager in the evening, the next work day's (the first time he opens
- *  the app or comes back to it, from its time). Once (Later: it waits at the top of his Today) — before the day's other
- *  pop-up. Never in the morning: that morning the list is emailed again by itself */
-export function CrewWatcher() {
-  React.useEffect(() => {
-    let quiet = false
-    try { quiet = !!navigator.webdriver && !localStorage.getItem('tileos-crew-test') } catch { /* fine */ }
-    if (quiet) return
-    const check = () => {
-      const s = useStore.getState()
-      if (s.role !== 'site' || windowsOver(s.modals) || !crewReportOn(s) || !crewEvening()) return
-      const day = crewDay()
-      if (crewSentFor(s, day) || !crewsOn(s, day).length) return
-      const key = `tileos-crew-asked:${REAL.email || 'preview'}:${meOf('site')}`
-      const slot = `${day}:${day === TODAY_ISO ? 'am' : 'pm'}`
-      try { if (localStorage.getItem(key) === slot) return; localStorage.setItem(key, slot) } catch { return }
-      s.open({ t: 'crewreport', auto: true, day })
-    }
-    const t = setTimeout(check, 1200)
-    const off = useStore.subscribe((st, prev) => { if (st.role !== prev.role) setTimeout(check, 800) })
-    /* back in the app (or left open past 3): the evening one comes up then too */
-    const back = () => { if (document.visibilityState === 'visible') setTimeout(check, 800) }
-    document.addEventListener('visibilitychange', back)
-    const every = setInterval(check, 10 * 60 * 1000)
-    return () => { clearTimeout(t); off(); document.removeEventListener('visibilitychange', back); clearInterval(every) }
-  }, [])
-  return null
 }
 
 /* ================= the morning crew report (site manager → the office) =================

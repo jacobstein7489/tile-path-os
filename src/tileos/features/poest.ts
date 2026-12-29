@@ -6,7 +6,8 @@ import type { Store } from '@/tileos/store'
 import type { IPO, IPOLine } from '@/tileos/data/field'
 import type { QbEstLine } from '@/lib/quickbooks'
 import { qbEstimatesCached, approvedFor, type QbEst } from './qbscope'
-import { qbRooms, roomParts, calm } from './qbestlist'
+import { headParts } from '@/lib/estheads'
+import { qbRooms, calm } from './qbestlist'
 
 type S = Pick<Store, 'jobs' | 'items' | 'rules'>
 /** work installers aren't paid for: set on a line of a PO ("Never pay for this"); saddles, until someone says otherwise */
@@ -60,10 +61,11 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
     /* a room at a time: "Complete installation as described above" is the price of the lines over it. He has a price for
        it: that's his pay. None: the lines over it are, each at his price */
     const all = qbRooms(e)
-    const named = all.map((r) => ({ ...r, name: r.name ? roomParts(r.name).name : '' }))
+    const named = all.map((r) => { const h = headParts(r.name); return { ...r, base: h.name, more: h.more } })
     named.forEach((r) => {
-      const twice = !!r.name && !!r.floor && named.some((x) => x !== r && x.name === r.name && x.floor !== r.floor)
-      const room = twice ? `${r.name}, ${r.floor!.charAt(0).toLowerCase()}${r.floor!.slice(1)}` : r.name || r.floor || ''
+      const twice = !!r.name && !!r.floor && named.some((x) => x !== r && x.base.toLowerCase() === r.base.toLowerCase() && x.floor !== r.floor)
+      /* (Dec 28, 20:56) his measurements stay with the room's name: the installer needs them */
+      const room = twice ? [`${calm(r.base)}, ${r.floor!.charAt(0).toLowerCase()}${r.floor!.slice(1)}`, r.more].filter(Boolean).join(' ') : r.name || r.floor || ''
       const whole = r.lines.filter((l) => l.amount > 0 && /described above|as above|\bcomplete\b/i.test(l.desc || ''))
       const paidWhole = whole.some((l) => { const it = itemOf(l); return !!it && rate(it.id) > 0 })
       const free = r.lines.filter((l) => !l.amount && !!itemOf(l))
