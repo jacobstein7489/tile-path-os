@@ -1,0 +1,5 @@
+const { start, open } = require('./lib.cjs')
+;(async () => { const b = await start(); const p = await open(b, 'desk')
+  console.log(await p.evaluate(() => { const s = window.__store.getState(); const k = (a, n = 6) => (Array.isArray(a) ? a : Object.values(a || {})).slice(0, n).map((x) => x.id || x.key || x.tag || x.name)
+    return JSON.stringify({ keys: Object.keys(s).filter((k) => typeof s[k] !== 'function').map((k) => k + ':' + (Array.isArray(s[k]) ? s[k].length : typeof s[k])).join(' '), jobs: Object.values(s.jobs).map((j) => [j.id, j.name, j.stage, j.crew]), bills: (s.bills || s.invoices || []).slice(0, 4), pos: k(s.pos), ipos: k(s.ipos), clients: k(s.clients), subs: k(s.team, 30), items: k(s.items), leads: k(s.leads), estimates: k(s.estimates || s.requests), files: k(s.files), msgs: k(s.messages || s.msgs), designers: k(s.designers), suppliers: k(s.suppliers), cos: k(s.cos || s.changes), events: k(s.events, 20), bookings: k(s.bookings), mats: k(s.materials), rooms: Object.entries(s.rooms || {}).slice(0, 3).map(([a, r]) => [a, r.map((x) => [x.id || x.name, (x.surfaces || []).map((q) => q.id || q.name)])]) }, null, 1) }))
+  await b.close() })()

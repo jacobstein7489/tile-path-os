@@ -1,0 +1,38 @@
+/* every window in the app, one picture each: ONLY=desk|phone, WIN=a,b; sheets with python3 grid.py */
+const { start, open, openWin, shot } = require('./lib.cjs')
+;(async () => {
+  const b = await start()
+  for (const size of (process.env.ONLY || 'desk').split(',')) {
+    let p = await open(b, size, { scale: 1 })
+    const x = await p.evaluate(() => { const s = window.__store.getState(); const T = Object.entries(s.tiles)[0] || []; const room = Object.entries(s.rooms).find(([, r]) => r.some((q) => (q.surfaces || []).length)); const r = room?.[1].find((q) => (q.surfaces || []).length)
+      const tiles = Object.entries(s.tiles).flatMap(([j, ts]) => (Array.isArray(ts) ? ts : Object.values(ts)).map((t) => ({ j, tag: t.tag, st: t.status || t.state })))
+      return { money: s.money.map((m) => [m.id, m.kind || m.type, m.status || m.state]), tiles: tiles.slice(0, 12), room: room?.[0], rname: r?.name, sname: r?.surfaces?.[0]?.name, mats: s.mats.slice(0, 5).map((m) => m.id), short: s.shortages[0]?.id, verify: s.tasks.find((t) => /verify/i.test(t.type + t.title))?.id, est: s.estimates.map((e) => [e.id, e.status || e.state]), notes: Object.keys(s.notes || {}), ck: s.checks[0]?.id, punch: s.punch[0]?.id } })
+    if (process.env.SAY) console.log(JSON.stringify(x))
+    const j = '118', tag = x.tiles.find((t) => t.j === '530') || x.tiles[0]
+    const W = {
+      estimate: { t: 'estimate', id: 'E-1046' }, newreq: { t: 'newreq' }, estsend: { t: 'estsend', id: 'E-1046' }, estchanges: { t: 'estchanges', id: 'E-1046' }, estfollow: { t: 'estfollow', id: 'E-1046' }, estlost: { t: 'estlost', id: 'E-1046' }, lost: { t: 'lost' }, aiplans: { t: 'aiplans', estId: 'E-1046' }, winrate: { t: 'winrate' },
+      step: { t: 'step', jobId: '530', k: 'installer' }, new: { t: 'new' }, newjob: { t: 'new', jobId: j }, fresh: { t: 'fresh', mode: 'fresh' }, delete: { t: 'delete', kind: 'job', id: '118' }, newauto: { t: 'newauto' }, capture: { t: 'capture' }, newtask: { t: 'newtask' }, newtaskjob: { t: 'newtask', jobId: j }, problem: { t: 'problem', jobId: j }, touchups: { t: 'touchups', jobId: '2385' }, todos: { t: 'todos', jobId: j }, note: { t: 'note', jobId: j }, invite: { t: 'invite', key: 'yakov' },
+      installerwin: { t: 'installerwin', jobId: j }, scopewin: { t: 'scopewin', jobId: j }, crewreport: { t: 'crewreport' }, qbjobs: { t: 'qbjobs' }, video: { t: 'video', jobId: j }, visit: { t: 'visit', jobId: j }, issue: { t: 'issue', jobId: j }, visitsend: { t: 'visitsend', jobId: j }, sendbill: { t: 'sendbill', id: 'dep530' }, visitsendall: { t: 'visitsendall' }, rounds: { t: 'rounds' }, dailies: { t: 'dailies' }, trips: { t: 'trips' }, part: { t: 'part', jobId: j, track: 'x', step: 0 },
+      money: { t: 'money', id: 'dep530' }, req: { t: 'money', id: 'req119' }, po: { t: 'po', id: 'PO-1045' }, po2: { t: 'po', id: 'PO-1041' }, supplierorder: { t: 'supplierorder' }, ipo: { t: 'ipo', id: 'IPO-119' }, book: { t: 'book', jobId: '530' }, qbrates: { t: 'qbrates' }, newpo: { t: 'newpo' }, newtilepo: { t: 'newtilepo', jobId: j }, commission: { t: 'commission', jobId: j }, jobprofit: { t: 'jobprofit', jobId: j }, builderreport: { t: 'builderreport', builder: 'Park Place' }, pojob: { t: 'pojob' }, addresses: { t: 'addresses' }, crewday: { t: 'crewday', day: 'Dec 29' }, clientsales: { t: 'clientsales', clientId: 'parkplace' }, salespeople: { t: 'salespeople' }, commrate: { t: 'commrate' },
+      newrepair: { t: 'newrepair' }, newproject: { t: 'newproject' }, bringin: { t: 'bringin' }, papers: { t: 'papers' }, catchup: { t: 'catchup' }, punchnew: { t: 'punchnew', jobId: j }, designer: { t: 'designer', id: 'ivy' }, sub: { t: 'sub', id: 'leo' }, supplier: { t: 'supplier', id: 'Infinity' }, supplierform: { t: 'supplierform' }, subpaper: { t: 'subpaper', crew: 'leo', kind: 'w9' }, designerform: { t: 'designerform' }, installerform: { t: 'installerform' }, contact: { t: 'contact', clientId: 'parkplace' }, member: { t: 'member', key: 'yakov' }, item: { t: 'item', id: 'i-floor' }, newitem: { t: 'newitem' }, catalog: { t: 'catalog' }, importitems: { t: 'importitems' }, email: { t: 'email', what: { kind: 'invoice', id: 'dep530' } }, setting: { t: 'setting', jobId: j }, short: { t: 'short', id: x.short }, chat: { t: 'chat', jobId: j }, readytobook: { t: 'readytobook' }, newclient: { t: 'newclient' }, editclient: { t: 'newclient', id: 'parkplace' }, importclients: { t: 'importclients' }, import: { t: 'import', kind: 'installer' }, payweek: { t: 'payweek' }, progress: { t: 'progress', jobId: j },
+      billedbefore: { t: 'billedbefore', jobId: j }, reportshort: { t: 'reportshort', jobId: j }, record: { t: 'record' }, recordq: { t: 'record', type: 'question', jobId: j }, recordm: { t: 'record', type: 'meeting', jobId: j }, event: { t: 'event', id: 'ev-530' }, pay: { t: 'pay', crew: 'leo', week: 'Dec 21' }, layout: { t: 'layout', jobId: x.room, room: x.rname, surface: x.sname }, layouts: { t: 'layouts', jobId: x.room }, scopetalk: { t: 'scopetalk', jobId: x.room, room: x.rname }, surface: { t: 'surface', jobId: x.room, room: x.rname, surface: x.sname }, surfaceedit: { t: 'surface', jobId: x.room, room: x.rname, surface: x.sname, edit: true }, roomfinish: { t: 'roomfinish', jobId: x.room, room: x.rname }, floors: { t: 'floors', jobId: j }, qbscope: { t: 'qbscope', jobId: j }, tile: { t: 'tile', jobId: tag?.j, tag: tag?.tag }, daily: { t: 'daily', jobId: j },
+      sitechange: { t: 'sitechange', jobId: j }, meeting: { t: 'meeting', jobId: j }, heights: { t: 'heights', jobId: j }, followup: { t: 'followup', jobId: j }, award: { t: 'award', jobId: 'b6' }, customer: { t: 'customer', id: 'parkplace' }, assign: { t: 'assign', jobId: '530' }, booking: { t: 'booking', id: 'bk1' }, drain: { t: 'drain' }, co004: { t: 'co004' }, thinset: { t: 'thinset' }, qty: { t: 'qty', jobId: tag?.j, tag: tag?.tag }, receive: { t: 'receive', matId: x.mats[0] }, receivetile: { t: 'receivetile', jobId: tag?.j, tag: tag?.tag }, verify: { t: 'verify', taskId: x.verify }, roles: { t: 'roles' }, myname: { t: 'myname' }, jobcontact: { t: 'jobcontact', jobId: j }, late: { t: 'late' }, notify: { t: 'notify' }, checkin: { t: 'checkin', who: 'yakov' }, report: { t: 'report', who: 'yakov' }, sendlist: { t: 'sendlist', who: 'yakov' }, subpage: { t: 'subpage', who: 'leo' }, handtouch: { t: 'handtouch' }, review: { t: 'review', who: 'yakov' }, nobodylist: { t: 'nobodylist' }, editproject: { t: 'editproject', id: j }, dupproject: { t: 'dupproject', id: j }, addperson: { t: 'addperson' }, leadnew: { t: 'leadnew' }, leadimport: { t: 'leadimport' }, leadgoal: { t: 'leadgoal' }, buildrooms: { t: 'buildrooms', jobId: j },
+    }
+    const only = process.env.WIN?.split(','), bad = []
+    for (const [k, w] of Object.entries(W)) {
+      if (only && !only.includes(k)) continue
+      try {
+        p.errs.length = 0
+        await openWin(p, w); await p.waitForTimeout(150)
+        const up = await p.evaluate(() => !!document.querySelector('[role="dialog"], [data-win], [data-win-body]'))
+        await shot(p, `g-${size}-${k}`)
+        if (!up) bad.push(k + ' (nothing opened)')
+        if (p.errs.length) bad.push(k + ': ' + p.errs[0].slice(0, 160))
+        await p.evaluate(() => window.__store.getState().closeAll()); await p.waitForTimeout(120)
+        if (await p.evaluate(() => !document.querySelector('nav, aside, [data-page]'))) { await p.context().close(); p = await open(b, size, { scale: 1 }) }
+      } catch (e) { bad.push(k + ' ✗ ' + String(e).slice(0, 160)); await p.context().close(); p = await open(b, size, { scale: 1 }) }
+    }
+    console.log(size, bad.join('\n  ')); await p.context().close()
+  }
+  await b.close()
+})().catch((e) => { console.error(e); process.exit(2) })
