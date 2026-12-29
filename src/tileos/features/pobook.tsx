@@ -66,18 +66,19 @@ function PoShell({ level, size, onClose, name, sub, side, sideFoot, top, sum, no
       header={
         <>
           <PoTop name={name} sub={sub} sum={sum} note={note}>{top}</PoTop>
-          <div className="px-7 pb-2 pt-[1.375rem] max-md:px-4 max-md:pt-5">
-            <div className="flex min-h-9 flex-wrap items-center gap-x-3.5 gap-y-1.5 pr-12 max-md:pr-0"><span className={WIN_TITLE} data-po-who>{title}</span>{tag}</div>
+          {/* a phone: his name is on the green already, so only what the green doesn't say */}
+          <div className="px-7 pb-2 pt-[1.375rem] max-md:px-4 max-md:pb-1 max-md:pt-3.5">
+            <div className={cn('flex min-h-9 flex-wrap items-center gap-x-3.5 gap-y-1.5 pr-12 max-md:pr-0', !tag && 'max-md:hidden')}><span className={cn(WIN_TITLE, 'max-md:hidden')} data-po-who>{title}</span>{tag}{line && <span className="text-[0.9375rem] leading-snug text-muted md:hidden">{line}</span>}</div>
             {(line || tools) && (
-              <div className="mt-1 flex min-h-10 flex-wrap items-center gap-x-5 gap-y-2">
-                {line && <span className="min-w-0 break-words text-[0.9375rem] leading-snug text-muted" data-po-line-facts>{line}</span>}
-                {tools && <span className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2 max-md:ml-0 max-md:w-full max-md:justify-between">{tools}</span>}
+              <div className={cn('mt-1 flex min-h-10 flex-wrap items-center gap-x-5 gap-y-2', !tools && 'max-md:hidden')}>
+                {line && <span className="min-w-0 break-words text-[0.9375rem] leading-snug text-muted max-md:hidden" data-po-line-facts>{line}</span>}
+                {tools && <span className="ml-auto flex items-center gap-x-5 max-md:ml-0 max-md:w-full max-md:justify-between">{tools}</span>}
               </div>
             )}
           </div>
         </>
       }
-      bodyClass="px-7 pb-6 pt-1 max-md:px-4" footer={footer} footerClass="px-7 max-md:px-4"
+      bodyClass="px-7 pb-6 pt-3 max-md:px-4 max-md:pt-2.5" footer={footer} footerClass="px-7 max-md:px-4"
     >
       {children}
     </Modal>
@@ -90,7 +91,7 @@ function useBeside(): [boolean, () => void] {
   return [on, () => { try { localStorage.setItem(BESIDE, on ? '0' : '1') } catch { /* only for now, then */ } setOn(!on) }]
 }
 const SeeEstimate = ({ on, onFlip }: { on: boolean; onFlip: () => void }) => (
-  <span className="inline-flex min-h-10 items-center gap-2.5 whitespace-nowrap text-[0.9375rem] text-ink-2" data-po-beside={on ? '1' : '0'}><Switch on={on} onClick={onFlip} label="Show the estimate" />Show the estimate</span>
+  <span className="inline-flex min-h-10 items-center gap-2.5 whitespace-nowrap text-[0.9375rem] text-ink-2" data-po-beside={on ? '1' : '0'}><Switch on={on} onClick={onFlip} label="Show the estimate" /><span className="max-md:hidden">Show the estimate</span><span className="md:hidden">Estimate</span></span>
 )
 const ManyButton = ({ on, onClick }: { on: boolean; onClick: () => void }) => <Button icon={<SlidersHorizontal />} aria-pressed={on} onClick={onClick} data-po-bulk-open>Change many</Button>
 
@@ -217,7 +218,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const total = lines.reduce((n, l) => n + l.amount, 0)
   const empty = lines.filter((l) => !l.amount).length
   const all = total + live.reduce((n, p) => n + ipoTotal(p), 0)
-  const pct = sold ? Math.round((all / sold) * 100) : undefined
+  const pct = sold ? Math.round(((look ? all - total + look.after : all) / sold) * 100) : undefined
   /* the ones asked: his number is on his page; not there yet, it's asked here once, and kept */
   const asking = way === 'few' && !!crew && !phoneOf(s, crew)
   /* the job's estimate is still pending: no yes yet, and nothing to make the PO from */
@@ -317,7 +318,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
         sum={picked && way !== 'few' ? fmtMoney(look ? look.after : total) : undefined} note={pct != null && total ? `${pct}% of the ${fmtMoney(sold)} estimate` : undefined}
         tag={draft && (way === 'one') && (!picked || picked === draft.crew) ? <span data-book-saved={draft.id}><EstTag cat={ipoStatus(draft).cat} word={ipoStatus(draft).label} /></span> : undefined}
         line={draft ? [draft.id, from1 && PEOPLE[from1.who as PersonKey] ? `Saved by ${PEOPLE[from1.who as PersonKey].short}, ${from1.date}` : draft.date].filter(Boolean).join(' · ') : !picked && way !== 'answers' && !reading ? 'Look over the work. His pay shows once he’s picked.' : pays && way === 'one' ? 'New PO, not sent yet' : undefined}
-        tools={pays && rows.length > 0 ? <>{b1 && <SeeEstimate on={beside} onFlip={flip} />}<ManyButton on={!!bulk} onClick={() => (bulk ? shutMany() : setBulk('floors'))} /></> : undefined}
+        tools={pays && rows.length > 0 ? <>{b1 && <SeeEstimate on={beside} onFlip={flip} />}<ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} /></> : undefined}
         footer={way === 'few' ? (
           <div className="flex w-full items-center gap-3 max-sm:flex-wrap">
             <span className="mr-auto min-w-0 text-[0.9375rem] text-muted max-sm:w-full" data-ask-say>{noPrice ? <span className="font-medium text-warn-700">{PEOPLE[noPrice].short} has a line with no price yet</span> : noWay ? <span className="font-medium text-warn-700">{PEOPLE[noWay].short} has no number yet</span> : 'Nobody has the job until you give it.'}</span>
@@ -327,7 +328,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
           <div className="flex w-full items-center gap-2.5 max-sm:flex-wrap">
             {/* a phone: it's under the lines, so the foot stays small */}
             {remove('max-sm:hidden')}
-            <span className="mr-auto min-w-0 text-[0.9375rem] text-muted empty:hidden max-sm:w-full" data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline" data-book-find>Show me</button></span> : pct != null ? <span className={pct > limit ? 'font-medium text-bad-600' : ''}>{pct}% of the {fmtMoney(sold)} estimate{live.length ? ', with what’s out already' : ''}</span> : null}</span>
+            <span className={cn('mr-auto min-w-0 text-[0.9375rem] text-muted empty:hidden', empty ? 'max-sm:w-full' : 'max-sm:hidden')} data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline" data-book-find>Show me</button></span> : pct != null ? <span className={cn('max-sm:hidden', pct > limit && 'font-medium text-bad-600')}>{pct}% of the {fmtMoney(sold)} estimate{live.length ? ', with what’s out already' : ''}</span> : null}</span>
             {way === 'answers' ? <AskMore ask={ask!} /> : !his && draft?.crew !== picked && <Button onClick={() => send(false)} disabled={!lines.length || !!look} className={ALSO} data-book-draft><span className="max-sm:hidden">Save as a draft</span><span className="sm:hidden">Save draft</span></Button>}
             <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending(true)} className={NEXT} data-book-send>{label} · {fmtMoney(total)}</Button>
           </div>
@@ -362,9 +363,15 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
           : way === 'answers' && !picked ? <div className="py-8 text-[1rem] leading-relaxed text-ink-2 max-md:hidden">Pick who gets the job. He gets the PO, and the others hear it’s taken.</div> : (
           <div className="min-w-0" data-book-po={picked || 'work'}>
             {o1?.answer && (o1.answer.note || o1.answer.reason) && <div className="mb-4 rounded-[0.875rem] bg-wash px-4 py-3 text-[0.9375rem] text-ink" data-ask-note>{PEOPLE[crew!].short}: {o1.answer.reason || o1.answer.note}</div>}
+            {picked && asking && (
+              <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[1rem] border border-warn-100 bg-warn-50 px-4 py-3.5" data-book-phone>
+                <span className="min-w-0 flex-1 text-[1rem] font-semibold leading-snug text-ink max-sm:basis-full">{PEOPLE[picked].short}’s WhatsApp number<span className="block text-[0.8125rem] font-normal text-muted">Saved for next time</span></span>
+                <PhoneInput value={num} onChange={setNum} label={`${PEOPLE[picked].short}’s WhatsApp number`} className="w-[13rem] max-sm:w-full" />
+              </div>
+            )}
             {bulk && pays && <BulkBar key={`${picked}|${bulk}`} rows={rows} start={bulk} onShow={setLook} onApply={apply} onClose={shutMany} />}
             {picked && way !== 'answers' && !bulk && <MissingPrices who={PEOPLE[picked].short} rows={rows} items={s.items} onSave={kept.save} />}
-            <PoAreas key={`${picked || 'work'}|${key}`} lines={shown} total={look ? look.after : total} prices={!!picked} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={change} onBulk={(room) => { setLook(null); setBulk(`room:${room}`) }} find={find}
+            <PoAreas key={`${picked || 'work'}|${key}`} lines={shown} total={look ? look.after : total} prices={!!picked} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={change} onBulk={(room) => { setLook(null); kept.clear(); setBulk(`room:${room}`) }} find={find}
               none={live.length ? 'Everything on the estimate is on a PO already. More work? Add a line.' : est ? 'No lines on it. Add one.' : 'No lines yet. They come from the approved estimate. Or add a line.'} />
             {kept.bar}
             {(gone.length > 0 || (way !== 'answers' && est && est.off.length > 0)) && (
@@ -386,13 +393,6 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
               </div>
             )}
             {est && est.look.length > 0 && <div className="mt-4 px-4 text-[0.9375rem] font-medium text-warn-700" data-book-look>The estimate has a discount: {est.look.join(', ')}. Check the lines.</div>}
-            {picked && asking && (
-              <div className="mt-6 px-4" data-book-phone>
-                <div className="mb-1.5 text-[0.9375rem] font-medium text-ink">{PEOPLE[picked].short}’s WhatsApp number</div>
-                <PhoneInput value={num} onChange={setNum} label={`${PEOPLE[picked].short}’s WhatsApp number`} className="max-w-[18rem]" />
-                <div className="mt-1.5 text-[0.875rem] text-muted">Saved for next time.</div>
-              </div>
-            )}
             {picked && way === 'one' && <div className="mt-5 px-4 sm:hidden">{remove('')}</div>}
           </div>
         )}
@@ -499,7 +499,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
       ) : p.status === 'Rejected' ? <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id, ests: p.ests })} className={NEXT}>Pick another installer</Button> : null
   const tag = <span data-ipo-status><EstTag cat={x.cat} word={x.label} /></span>
   const del = () => askDelete(`Delete ${p.id}?`, () => deleteIPO(p.id), `${who}’s PO, ${fmtMoney(ipoTotal(p))}`)
-  const facts = [`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, has ? `With ${p.check!.who} since ${md(dayHere(p.check!.at))}` : p.date, p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')
+  const facts = [`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, has ? `Sent to ${p.check!.who} ${md(dayHere(p.check!.at))}` : p.date, p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')
   return (
     <>
       <PoShell level={level} size="est" onClose={s.close} name={job?.name || 'Company'} sub={made.length ? `Estimate ${made.join(' and ')}${ratio.sold ? `, ${fmtMoney(ratio.sold)}` : ''}` : job?.address && job.address !== job.name ? job.address : undefined}
@@ -511,11 +511,11 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
         sum={fmtMoney(look ? look.after : total)} note={share}
         title={PEOPLE[p.crew].name} tag={tag}
         line={<>{facts}{p.qb?.id && !p.qb.error && <span data-ipo-qb-in> · <IPOQb p={p} /></span>}</>}
-        tools={<>{b1 && <SeeEstimate on={beside} onFlip={flip} />}{draft && <ManyButton on={!!bulk} onClick={() => (bulk ? shutMany() : setBulk('floors'))} />}</>}
+        tools={<>{b1 && <SeeEstimate on={beside} onFlip={flip} />}{draft && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}</>}
         footer={
           <div className="flex w-full items-center gap-2.5 max-sm:flex-wrap">
             {p.status === 'Rejected' && <button type="button" onClick={del} className={DELETE} data-ipo-off><Trash2 className="h-4 w-4" />Delete</button>}
-            <span className="mr-auto min-w-0 text-[0.9375rem] text-muted empty:hidden max-sm:w-full" data-ipo-say>{empty && draft ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline">Show me</button></span> : has && !mine ? `Waiting for ${p.check!.who} to approve it` : null}</span>
+            <span className="mr-auto min-w-0 text-[0.9375rem] text-muted empty:hidden max-sm:w-full" data-ipo-say>{empty && draft ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline">Show me</button></span> : null}</span>
             {draft ? <Button onClick={stop} className={ALSO} data-ipo-stop>Cancel</Button> : (
               <Menu align="end" width={260} trigger={<Button className={ALSO} data-ipo-more>More</Button>}>
                 {has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => { const ls = p.check?.lines; noCheck(); if (ls) setDraft(ls.map((l) => ({ ...l }))) }} data-ipo-takeback>Change it</MenuItem>}

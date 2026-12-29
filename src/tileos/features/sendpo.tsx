@@ -48,7 +48,14 @@ export function SendPo({ level, jobId, crew, lines, sold, id, title, change, onS
       if (m) { if (w === 'wa') m.phone = v; else m.email = v } else st.team.push({ key: crew, first: PEOPLE[crew].name, role: 'crew', status: 'active', ...(w === 'wa' ? { phone: v } : { email: v }) })
     }, undefined, { undo: false })
   }
-  const ready = (['wa', 'mail'] as Way[]).some((w) => on[w] && !!at[w])
+  /* a number or an email typed here is kept when it's sent */
+  const [typed, setTyped] = React.useState<Partial<Record<Way, string>>>({})
+  React.useEffect(() => setTyped({}), [who])
+  const say: Record<Way, string> = { wa: typed.wa ?? at.wa, mail: typed.mail ?? at.mail }
+  const good: Record<Way, boolean> = { wa: isPhone(say.wa), mail: isEmail(say.mail) }
+  const ways = (['wa', 'mail'] as Way[]).filter((w) => on[w])
+  const ready = ways.some((w) => good[w]) && ways.every((w) => good[w] || !say[w].trim())
+  const send = () => { ways.forEach((w) => { if (good[w] && say[w].trim() !== at[w]) keep(w, say[w].trim()) }); onSend() }
   const people = s.team.filter((m) => m.role !== 'crew' && m.status !== 'off').map((m) => ({ key: m.key as string, label: `${m.first} ${m.last || ''}`.trim() }))
   const curKey = c.key || people.find((p) => p.label.toLowerCase() === c.name.toLowerCase())?.key || 'typed'
   const [see, setSee] = React.useState(false)
@@ -56,7 +63,7 @@ export function SendPo({ level, jobId, crew, lines, sold, id, title, change, onS
     <Modal level={level} size="sm" onClose={onClose} title={title} inlineClose fit footer={
       <div className="flex w-full items-center justify-end gap-2 max-sm:[&>*]:flex-1">
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" icon={<Send />} disabled={!ready} onClick={onSend} data-sendpo-go>Send to {who}</Button>
+        <Button variant="primary" icon={<Send />} disabled={!ready} onClick={send} data-sendpo-go>Send to {who}</Button>
       </div>
     }>
       <div data-send-po>
@@ -76,10 +83,10 @@ export function SendPo({ level, jobId, crew, lines, sold, id, title, change, onS
             </span>
             <Switch on={first} onClick={() => setCheck({ on: !first })} label={`${c.name} approves it first`} />
           </div>
-          <WayRow key={`wa|${who}`} way="wa" label="WhatsApp" who={who} value={at.wa} on={on.wa} onTurn={() => turn('wa')} onSave={(v) => keep('wa', v)} />
-          <WayRow key={`mail|${who}`} way="mail" label="Email" who={who} value={at.mail} on={on.mail} onTurn={() => turn('mail')} onSave={(v) => keep('mail', v)} />
+          <WayRow key={`wa|${who}`} way="wa" label="WhatsApp" who={who} value={at.wa} typed={typed.wa} on={on.wa} onTurn={() => turn('wa')} onType={(v) => setTyped((m) => ({ ...m, wa: v }))} />
+          <WayRow key={`mail|${who}`} way="mail" label="Email" who={who} value={at.mail} typed={typed.mail} on={on.mail} onTurn={() => turn('mail')} onType={(v) => setTyped((m) => ({ ...m, mail: v }))} />
         </div>
-        {!ready && <p className="mb-0 mt-3 text-[0.9375rem] font-medium leading-snug text-warn-700" data-sendpo-say>Add {who}’s number or email to send it.</p>}
+        {!ways.some((w) => say[w].trim()) && <p className="mb-0 mt-3 text-[0.9375rem] leading-snug text-muted" data-sendpo-say>Put in {who}’s number or email once. It’s saved for next time.</p>}
         <button type="button" onClick={() => setSee(!see)} aria-expanded={see} className="mt-3 inline-flex min-h-10 items-center gap-1.5 text-[0.9375rem] font-semibold text-brand-700 hover:underline" data-sendpo-see>See what {who} gets<ChevronDown className={cn('h-4 w-4 transition-transform', see && 'rotate-180')} /></button>
         {see && <WhatHeGets level={level} jobId={jobId} crew={crew} lines={lines} sold={sold} id={id} change={change} first={first ? c.name : ''} />}
       </div>
@@ -87,27 +94,22 @@ export function SendPo({ level, jobId, crew, lines, sold, id, title, change, onS
   )
 }
 /** one way to reach him: on or off, and where. None yet: it's typed right here, once */
-function WayRow({ way, label, who, value, on, onTurn, onSave }: { way: Way; label: string; who: string; value: string; on: boolean; onTurn: () => void; onSave: (v: string) => void }) {
-  const [v, setV] = React.useState(value), [edit, setEdit] = React.useState(!value)
-  const good = way === 'wa' ? isPhone(v) : isEmail(v)
-  const save = () => { if (!good) return; onSave(v.trim()); setEdit(false) }
-  const open = on && edit
+function WayRow({ way, label, who, value, typed, on, onTurn, onType }: { way: Way; label: string; who: string; value: string; typed?: string; on: boolean; onTurn: () => void; onType: (v: string) => void }) {
+  const open = on && (typed !== undefined || !value)
   return (
     <div className="border-t border-line-2 px-4 py-3" data-sendpo-way={way} data-on={on ? '1' : '0'}>
       <div className="flex min-h-[2.75rem] items-center gap-4">
         <span className="min-w-0 flex-1">
           <span className={cn('block text-[1rem] font-medium leading-snug', on ? 'text-ink' : 'text-muted')}>{label}</span>
-          {!open && <span className="mt-0.5 block break-words text-[0.875rem] leading-snug text-muted">{value ? (way === 'wa' ? phoneShown(value) : value) : 'Not here yet'}{on && <button type="button" onClick={() => { setV(value); setEdit(true) }} className="ml-2 font-medium text-brand-700 hover:underline" data-sendpo-edit>{value ? 'Change' : 'Add'}</button>}</span>}
+          {!open && value && <span className="mt-0.5 block break-words text-[0.875rem] leading-snug text-muted">{way === 'wa' ? phoneShown(value) : value}{on && <button type="button" onClick={() => onType(way === 'wa' ? phoneShown(value) : value)} className="ml-2.5 font-medium text-brand-700 hover:underline" data-sendpo-edit>Change</button>}</span>}
         </span>
         <Switch on={on} onClick={onTurn} label={label} />
       </div>
       {open && (
-        <form onSubmit={(e) => { e.preventDefault(); save() }} className="mt-1.5 flex items-start gap-2 pb-1">
-          {way === 'wa' ? <PhoneInput value={v} onChange={setV} label={`${who}’s WhatsApp number`} className="flex-1" />
-            : <TextInput type="email" inputMode="email" autoComplete="off" value={v} onChange={(e) => setV(e.target.value)} placeholder="name@example.com" aria-label={`${who}’s email`} className="flex-1" />}
-          <Button type="submit" disabled={!good} data-sendpo-save>Save</Button>
-          {value && <Button type="button" onClick={() => { setV(value); setEdit(false) }}>Cancel</Button>}
-        </form>
+        <div className="mt-1 pb-1">
+          {way === 'wa' ? <PhoneInput value={typed ?? ''} onChange={onType} label={`${who}’s WhatsApp number`} />
+            : <TextInput type="email" inputMode="email" autoComplete="off" value={typed ?? ''} onChange={(e) => onType(e.target.value)} placeholder="name@example.com" aria-label={`${who}’s email`} />}
+        </div>
       )}
     </div>
   )
@@ -123,7 +125,7 @@ function WhatHeGets({ jobId, crew, lines, sold, id, change, first }: { level: nu
     void import('@/lib/popage').then((m) => {
       if (!live) return
       const p = { job: job?.name || 'A job', address: job?.address && !/to confirm/i.test(job.address) ? job.address : undefined, id: id || 'PO', rooms: [] }
-      setHtml(first ? m.renderCheck({ ...p, name: first, to: he, from, lines, sold: sold || undefined, change }) : m.renderPO({ ...p, name: he, rev: 1, lines: m.hisLines(lines), total }))
+      setHtml((first ? m.renderCheck({ ...p, name: first, to: he, from, lines, sold: sold || undefined, change }) : m.renderPO({ ...p, name: he, rev: 1, lines: m.hisLines(lines), total })).replace(/<script>[\s\S]*?<\/script>/, ''))
     })
     return () => { live = false }
   }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps

@@ -78,7 +78,7 @@ export function CrewPick({ rows, many, onTap, caption }: { rows: CrewRow[]; many
           <button type="button" role={many ? 'checkbox' : 'radio'} aria-checked={r.on} onClick={() => onTap(r.crew)} data-book-quote={r.crew} {...(r.attrs || {})}
             className={cn('flex w-full items-center gap-3 rounded-[0.875rem] px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60', r.on ? 'on-paper bg-[#f7f4ed] shadow-[0_0.375rem_1.25rem_-0.5rem_rgba(0,0,0,.35)]' : 'hover:bg-white/[.07]')}>
             <span className={cn('inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center transition-colors', many ? 'rounded-[0.375rem]' : 'rounded-full', r.on ? 'bg-forest-600 text-white' : 'border-[1.5px] border-white/40')} aria-hidden data-pick-mark={r.on ? '1' : '0'}>{r.on && <Check className="h-3.5 w-3.5" strokeWidth={3.2} />}</span>
-            <Avatar who={r.crew} size={30} />
+            <span className="on-paper inline-flex shrink-0"><Avatar who={r.crew} size={30} /></span>
             <span className="min-w-0 flex-1">
               <span className={cn('block break-words text-[0.9375rem] leading-snug text-ink', r.on ? 'font-semibold' : 'font-medium')}>{PEOPLE[r.crew].name}</span>
               <span className="block text-[0.8125rem] leading-snug text-muted">{many && r.on && r.shown ? 'His PO is open' : r.sub}</span>
@@ -134,6 +134,9 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
   const edit = !!onChange
   React.useEffect(() => {
     if (!find) return
+    /* the ones with no price of his are asked for on top, all at once: there first */
+    const ask = box.current?.parentElement?.querySelector<HTMLInputElement>('[data-po-missing-rate]')
+    if (ask) { ask.closest('[data-po-missing]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); ask.focus({ preventScroll: true }); return }
     const bare = areas.filter((a) => a.lines.some((x) => !x.l.amount || !x.l.item.trim())).map((a) => a.key)
     setShut((m) => ({ ...m, ...Object.fromEntries(bare.map((k) => [k, false])) }))
     const t = window.setTimeout(() => { const el = box.current?.querySelector<HTMLInputElement>('[data-po-pay=none]'); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.focus({ preventScroll: true }) }, 60)
@@ -339,7 +342,7 @@ export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkR
             options={all.map((x) => ({ key: x.what, label: x.label, hint: [lines(x.lines), x.sf ? `${x.sf.toLocaleString('en-US')} ${x.unit}` : ''].filter(Boolean).join(', ') }))} />
         </span>
         <span className="min-w-0" data-bulk-how={how}><SearchSelect label="How" value={how} onChange={setHow} search={false} plain width={250} className="w-full" options={HOWS.map((x) => ({ key: x.key, label: x.unit === 'SF' ? `Take off ${g?.unit === 'LF' ? 'feet' : 'square feet'}` : x.key === 'lesspct' ? `Take off % of the ${g?.unit === 'LF' ? 'feet' : 'square feet'}` : x.label }))} /></span>
-        <label className="flex h-11 items-center gap-1.5 rounded-[0.75rem] border border-line bg-white px-3 focus-within:border-brand-300 focus-within:ring-[0.1875rem] focus-within:ring-brand-50">
+        <label className="flex h-10 items-center gap-1.5 rounded-[0.625rem] border border-line bg-white px-3 max-sm:h-12 max-sm:rounded-xl max-sm:px-3.5 focus-within:border-brand-300 focus-within:ring-[0.1875rem] focus-within:ring-brand-50">
           {unit === '$' && <span className="text-[1rem] text-muted">$</span>}
           <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && good) onApply(done!, h.how) }} inputMode="decimal" autoFocus aria-label="How much" placeholder="0" className="h-full w-full min-w-0 bg-transparent text-[1rem] font-medium tnum text-ink outline-none placeholder:text-faint" data-bulk-value />
           {unit !== '$' && <span className="shrink-0 text-[0.9375rem] text-muted">{unit}</span>}

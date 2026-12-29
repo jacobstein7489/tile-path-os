@@ -12,9 +12,11 @@ export type BulkHow = 'rate' | 'percent' | 'lesspct' | 'less'
 const SF = /\bSF\b/i
 const unit = (l: IPOLine) => String(l.qty || '').replace(/^[\d,.\s]+/, '').trim()
 const itemKey = (l: IPOLine) => l.itemId || l.item.trim().toLowerCase()
-/** measured in square feet, and a floor (or a wall) by its name. A border along a floor is by the foot: not one of them */
-export const isFloor = (l: IPOLine) => SF.test(l.qty) && /\bfloors?\b/i.test(l.item)
-export const isWall = (l: IPOLine) => SF.test(l.qty) && !isFloor(l) && /\bwalls?\b|\btub\b|\bshower\b|back\s?splash/i.test(l.item) && !/\bpan\b/i.test(l.item)
+/** measured in square feet, and a floor (or a wall) by its name. The floor of a shower and a backsplash have prices of their
+ *  own (picked by their names), and a border along a floor is by the foot: none of them is changed with these */
+const OWN = /shower\s+floors?|\bmosaics?\b|\bpans?\b|back\s?splash|\bniches?\b|\bbench/i
+export const isFloor = (l: IPOLine) => SF.test(l.qty) && !OWN.test(l.item) && /\bfloors?\b/i.test(l.item)
+export const isWall = (l: IPOLine) => SF.test(l.qty) && !OWN.test(l.item) && !isFloor(l) && /\bwalls?\b|\btubs?\b|\bshowers?\b|\bsurrounds?\b/i.test(l.item)
 const picks = (what: BulkWhat) => (l: IPOLine) => what === 'all' || (what === 'floors' ? isFloor(l) : what === 'walls' ? isWall(l) : what.startsWith('item:') ? itemKey(l) === what.slice(5) : (l.room || '') === what.slice(5))
 const two = (n: number) => Math.round(n * 100) / 100
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
