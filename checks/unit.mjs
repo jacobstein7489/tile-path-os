@@ -35,6 +35,10 @@ is('1 PM: nothing', got('ys', pile.map((x) => ({ ...x, data: { ...x.data, urgent
 is('5:30: only whoever is out at the jobs', [got('ys', pile, 1052, { part: 'digest' }).length, got('yakov', [task('q', 'yakov', 'Today')], 1052, { part: 'digest' }).map((m) => m.title)], [0, ['Did you do it?']])
 is('a to-do at its time, a meeting soon', got('ys', [task('p', 'ys', 'Today', { at: '3 PM' })], 900, { part: 'timed', meets: [{ id: 'm1', title: 'Job review', date: day, start: 910, people: ['ys'] }] }).map((m) => m.title), ['Due now · 3 PM', 'In 10 min · 3:10 PM'])
 is('the crew list wasn’t sent: whoever sends it, and the admin', ['yakov', 'ys', 'office'].map((w) => Ph.crewMissed(w, now(460), { rules: {}, jobs: { a: { stage: 'installation' } }, roleOf: base.roleOf, nameOf: base.nameOf, people: ['ys', 'yakov', 'office'] })), [['Send today’s crew list'], ['Yakov didn’t send today’s crew list'], []])
+/* ---- the installer's own page: what's done leaves the list, "2 done" at the job's end */
+const Lp = await load('lib/listpage.ts')
+const lpage = Lp.renderList({ name: 'Leo', jobs: [{ name: '530 Mark', items: [{ kind: 'touch', id: 'a', text: 'Regrout the niche', media: [] }, { kind: 'touch', id: 'b', text: 'Clean the haze', done: 'his', undo: true, media: [] }, { kind: 'touch', id: 'c', text: 'Caulk the tub', done: 'checked', media: [] }] }] })
+is('the installer’s page: done is folded, not crossed out', [/line-through/.test(lpage), /<details class="fold"><summary>.*2 done/.test(lpage), lpage.indexOf('Clean the haze') > lpage.indexOf('<details'), lpage.indexOf('Regrout the niche') < lpage.indexOf('<details'), /1 to do on 1 job/.test(lpage)], [false, true, true, true, true])
 /* ---- many at once */
 const B = await load('tileos/features/pobulk.ts')
 const L = (item, n, unit, rate, room = 'Hall', extra = {}) => ({ item, itemId: item.toLowerCase().replace(/\W+/g, '-'), n, qty: `${n} ${unit}`.trim(), rate, amount: Math.round(n * rate), room, ...extra })
