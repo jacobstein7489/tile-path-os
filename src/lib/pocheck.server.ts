@@ -69,7 +69,7 @@ async function real(): Promise<Io> {
       if (noWa) { /* by email only */ }
       else if (who?.phone && token) {
         const { officeWrites } = await import("./whatsapp.server");
-        const r = await officeWrites({ phone: String(who.phone), first, project: name, text: `Hi ${first}, ${say}: ${link}`, form: "po", page: token }).catch((e) => ({ ok: false, later: false, why: String(e?.message || e).slice(0, 120) }));
+        const r = await officeWrites({ phone: String(who.phone), first, project: name, text: `Hi ${first}, ${say}: ${link}`, form: "po", page: token, jobId: p.jobId ? String(p.jobId) : undefined }).catch((e) => ({ ok: false, later: false, why: String(e?.message || e).slice(0, 120) }));
         if (r.ok) { did.push("WhatsApp"); later = !!r.later; } else bad.push(`WhatsApp: ${r.why}`);
       } else bad.push("no phone number");
       const to = mails([who?.email, ...((who?.more || []) as any[]).filter((r) => r?.kind === "email").map((r) => r.value)]).slice(0, 2);

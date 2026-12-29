@@ -69,7 +69,7 @@ async function goThrough() {
         if (!x || !x.wa) return
         x.text = `${who.name}: ${words || x.text}${made.length ? ` · ${made.length === 1 ? '1 to-do' : `${made.length} to-dos`} made` : ''}`
         if (who.key) x.by = who.key
-        if (made[0]?.jobId) x.jobId = made[0].jobId
+        if (made[0]?.jobId && !x.jobId) x.jobId = made[0].jobId
         putFiles(x.wa, files)
         x.wa = { ...x.wa, done: true, heard: words !== (wa.body || '').trim() ? words : x.wa.heard, made: made.map((m) => m.id), ...(tell.length ? { tell } : {}) }
       }, undefined, { undo: false })

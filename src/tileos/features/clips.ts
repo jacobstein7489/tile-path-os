@@ -11,7 +11,7 @@ import { isVideoFile, keepFiles } from '@/tileos/lib/files'
 import { delLocal, getLocal, putLocal } from '@/tileos/lib/localdb'
 
 const S = () => useStore.getState()
-type Clip = { id: string; jobId: string; name: string; type: string; blob: Blob; when?: number; tries?: number; /** what it came with */ from?: string; /** a moment out of a video, not a photo he took: nothing without its update */ still?: boolean }
+type Clip = { id: string; jobId: string; name: string; type: string; blob: Blob; when?: number; tries?: number; /** what it came with */ from?: string; /** a moment out of a video, not a photo he took: nothing without its update */ still?: boolean; /** a paper, not a photo */ kind?: 'photo' | 'other' }
 /** where it goes in a day's update */
 export type Place = { entry: string; media: string; /** its room, for the project's photos */ room?: string }
 const CLIPS = 'tileos-clips', AT = (id: string) => `clip-at:${id}`, OF = (id: string) => `clip:${id}`, UP = (id: string) => `clip-up:${id}`
@@ -22,7 +22,7 @@ const ids = async (): Promise<string[]> => { try { return (await getLocal<string
 /* the list is changed by one at a time: three pictures at once were writing over each other */
 let line: Promise<unknown> = Promise.resolve()
 const setIds = (f: (l: string[]) => string[]) => { const p = line.then(async () => putLocal(CLIPS, f(await ids()))); line = p.catch(() => undefined); return p }
-async function store(jobId: string, f: File, o: { from: string; still?: boolean }): Promise<string> {
+async function store(jobId: string, f: File, o: { from: string; still?: boolean; kind?: Clip['kind'] }): Promise<string> {
   const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
   await putLocal(OF(id), { id, jobId, name: f.name, type: f.type, blob: f, when: Date.now(), ...o } satisfies Clip)
   await setIds((l) => [...l, id])
@@ -39,6 +39,13 @@ export async function keepClip(jobId: string, f: File, from = 'Site visit') {
   if (!REAL.files) { void keepFiles(jobId, [f], 'photo', { from, quiet: true, hist: false }); return }
   try { await store(jobId, f, { from }) } catch { void keepFiles(jobId, [f], 'photo', { from, quiet: true, stored: true, hist: false }); return }
   void sendClips()
+}
+
+/** (Dec 29) with a message in a job's chat: it starts going up while he's still writing. Its id in the project is known right away, so
+ *  the message can go before it's up. Nothing: this phone couldn't keep it */
+export async function clipNow(jobId: string, f: File, from: string, kind: 'photo' | 'other' = 'photo'): Promise<string | undefined> {
+  if (!REAL.files || f.size > MAX) return undefined
+  try { const id = await store(jobId, f, { from, kind }); void sendClips(); return `f${id}` } catch { return undefined }
 }
 
 /* ---------------- a day's update: on the phone at once, up when it's saved ---------------- */
@@ -129,7 +136,7 @@ async function sendOne(id: string) {
   const as = `f${c.id}`, done = S().files.find((f) => f.id === as)
   if (done) { if (at && there) placeFile(c.jobId, at, done.id); return drop(id) }
   const keep = { at: await getLocal<string>(UP(id)).catch(() => undefined), set: (x: string) => void putLocal(UP(id), x).catch(() => undefined) }
-  const { recs, problem } = await keepFiles(c.jobId, [new File([c.blob], c.name, { type: c.type })], 'photo', { from: c.from || 'Site visit', quiet: true, stored: true, hist: false, auto: true, as, keep, ...(at?.room ? { room: at.room } : {}) })
+  const { recs, problem } = await keepFiles(c.jobId, [new File([c.blob], c.name, { type: c.type })], c.kind || 'photo', { from: c.from || 'Site visit', quiet: true, stored: true, hist: false, auto: true, as, keep, ...(at?.room ? { room: at.room } : {}) })
   if (recs[0]) { if (at && there) placeFile(c.jobId, at, recs[0].id); return drop(id) }
   /* never let go of because the signal was bad a few times: two weeks */
   if (Date.now() - (c.when || Date.now()) > TWO_WEEKS) return drop(id)

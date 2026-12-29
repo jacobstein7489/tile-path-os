@@ -33,7 +33,7 @@ export async function deliverIPO(ipoId: string): Promise<void> {
   let own = false
   if (link && wa && phone) {
     /* more than a day since he wrote: the approved message with his PO on its button (else it goes from Jacob's own WhatsApp) */
-    const r = await sendPage({ phone, name: PEOPLE[p.crew]?.name || first, project: job, ...poGoes(s, p, link), link })
+    const r = await sendPage({ phone, name: PEOPLE[p.crew]?.name || first, project: job, ...poGoes(s, p, link), link, jobId: p.jobId })
     own = !!r.own
     if (r.ok) did.push('WhatsApp')
     else bad.push(`WhatsApp: ${r.why}`)

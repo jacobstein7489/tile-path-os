@@ -137,6 +137,11 @@ const page = (body: string, status = 200) => new Response(body, { status, header
 
 /** the page for a link — or a plain "not here" when the link isn't a real one */
 export async function visitPage(token: string): Promise<Response> {
+  /* (Dec 29) a message from a job's chat (lib/chat.server) */
+  if (token.startsWith("m.")) {
+    const { chatOfToken, chatPage } = await import("./chat.server"), m = chatOfToken(token);
+    return m ? chatPage(m).catch((e) => { console.error("chat page failed", e); return page(renderVisitNone("This can’t be opened right now. Try again in a minute."), 500); }) : page(renderVisitNone("This link isn’t right. Ask the office for a new one."), 404);
+  }
   const d = dayOfToken(token);
   if (d) return dayPage(d).catch((e) => { console.error("day page failed", e); return page(renderVisitNone("This can’t be opened right now. Try again in a minute."), 500); });
   const v = visitOfToken(token);

@@ -28,7 +28,7 @@ import { CatalogModal } from '@/tileos/features/catalogpick'
 import { EmailModal } from '@/tileos/features/email'
 import { SettingModal } from '@/tileos/features/setting'
 import { ShortageModal, ReportShortModal } from '@/tileos/features/shortage'
-import { MessagesModal } from '@/tileos/features/messages'
+import { ChatModal } from '@/tileos/features/chatview'
 import { PortalView } from '@/tileos/features/portal'
 import { NewClientModal } from '@/tileos/features/clientform'
 import { BillingPage } from '@/tileos/features/billing'
@@ -187,7 +187,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'scopewin': return <ScopeWinModal jobId={m.jobId} level={level} />
     case 'crewreport': return <CrewReportModal taskId={m.taskId} day={m.day} level={level} />
     case 'qbjobs': return <QbJobsModal level={level} />
-    case 'video': return <VideoModal jobId={m.jobId} from={m.from} update={m.update} level={level} />
+    case 'video': return <VideoModal jobId={m.jobId} from={m.from} update={m.update} chat={m.chat} level={level} />
     case 'visit': return <VisitModal jobId={m.jobId} level={level} />
     case 'issue': return <IssueModal jobId={m.jobId} room={m.room} level={level} />
     case 'visitsend': return <VisitSendModal jobId={m.jobId} level={level} />
@@ -252,7 +252,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'mailwords': return <MailWordsModal k={m.k} level={level} />
     case 'setting': return <SettingModal jobId={m.jobId} level={level} />
     case 'short': return <ShortageModal id={m.id} level={level} />
-    case 'chat': return <MessagesModal jobId={m.jobId} level={level} />
+    case 'chat': return <ChatModal jobId={m.jobId} level={level} />
     case 'readytobook': return <ReadyToBookModal level={level} />
     case 'newclient': return <NewClientModal level={level} id={m.id} />
     case 'importclients': return <ImportClientsModal level={level} />

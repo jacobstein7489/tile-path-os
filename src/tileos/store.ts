@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { SHORTAGES0, type Shortage } from '@/tileos/data/shortages'
-import { MESSAGES0, SEEN0, type Msg } from '@/tileos/data/messages'
+import { MESSAGES0, SEEN0, type ChatMsg, type Msg } from '@/tileos/data/messages'
 import { EVENTS0, type CalEvent } from '@/tileos/data/calendar'
 import { MAT_RULES0, type MatRules } from '@/tileos/data/takeoff'
 import { immer } from 'zustand/middleware/immer'
@@ -195,7 +195,10 @@ export interface Data {
   shortages: Shortage[]
   /** (Dec 8) what was deleted lately (a to-do, an installer's PO) — kept 30 days, to be put back */
   trash: Trashed[]
+  /** a job's conversation as it was kept until Dec 29 (read with the new ones: features/jobchat) */
   messages: Record<string, Msg[]>
+  /** (Dec 29) every job's chat, a row for each message */
+  chat: ChatMsg[]
   /** installer pay by week: approved, or questioned */
   pay: Record<string, { status: 'approved' | 'paid' | 'asked'; amount: number; date: string; note?: string }>
   /** files kept with the projects — the tile paperwork, plans, photos */
@@ -394,6 +397,7 @@ export function initialData(): Data {
     shortages: clone(SHORTAGES0),
     trash: [],
     messages: clone(MESSAGES0),
+    chat: [],
     access: Object.fromEntries(ROLES.map((r) => [r.key, [...r.nav]])) as Record<Role, string[]>,
     /* the rough-ins were looked at during the site visits of the projects that are already ready */
     stepRecs: {
@@ -592,7 +596,7 @@ function healPunchDays(s: Data) {
     if (d) p.due = d
   })
 }
-export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads', 'asks', 'qbStand', 'estDrafts']
+export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'chat', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads', 'asks', 'qbStand', 'estDrafts']
 /** a clean start for testing: no projects, estimates, tasks or clients — the team, logins, items and settings stay */
 export function freshData(keep: Data): Data {
   const d = initialData()

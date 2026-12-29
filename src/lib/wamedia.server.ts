@@ -85,7 +85,7 @@ async function real(): Promise<Io> {
       const r = await askWhatsApp(phone, text, choices);
       if (!r.ok) { console.error("whatsapp: which project not asked", r.why); return false; }
       const { keepOurs } = await import("./whatsapp.server");
-      await keepOurs({ id: `wa.out.${Date.now()}`, phone, body: `${text}\n${choices.map((c) => c.title).join(" / ")}`, sent: r });
+      await keepOurs({ id: `wa.out.${Date.now()}`, phone, body: `${text}\n${choices.map((c) => c.title).join(" / ")}`, sent: r, more: { ask: true } });
       return true;
     },
     async note(jobId, line) {

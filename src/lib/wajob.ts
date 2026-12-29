@@ -5,7 +5,9 @@
  *   1. it says so: the message, its caption or its voice note names the project
  *   2. they were just talking about one (the messages right before or after it)
  *   3. they're only on one open project — an installer: the one the crew list has him on that day
- *   4. it can't tell: the projects it may be, the likeliest first, for someone to pick */
+ *   4. (Dec 29) words with no project in them: what the two of us were last talking about, up to three hours ago (an "ok" or a
+ *      thumbs up: up to three days). Never for a photo or a video: those are put in a project
+ *   5. it can't tell: the projects it may be, the likeliest first, for someone to pick */
 
 export type WaJob = { id: string; name: string; address?: string; stage?: string; clientId?: string; crew?: string; site?: string; contacts?: { name?: string; role?: string; phone?: string }[]; /** the last day someone of ours went by, and who */ visit?: { day: string; by: string } };
 export type WaClient = { id?: string; name?: string; phone?: string; contacts?: { name?: string; phone?: string }[] };
@@ -13,7 +15,7 @@ export type WaPerson = { key: string; first?: string; last?: string; role?: stri
 export type WaWords = { type?: string; body?: string; heard?: string; from: string; at?: string; echo?: boolean; media?: unknown[]; /** how its project was known ("hand": someone picked it) */ how?: string };
 export type WaMsg = { id: string; jobId?: string; wa: WaWords };
 export type WaData = { jobs: Record<string, WaJob>; clients: Record<string, WaClient>; team: WaPerson[]; /** the crew list, by day */ crewDays?: Record<string, { rows?: { jobId: string; crew: string; workers: number }[] } | undefined> };
-export type Guess = { job?: string; how?: "said" | "only" | "near" | "hand"; /** the ones it may be, the likeliest first */ among: string[] };
+export type Guess = { job?: string; how?: "said" | "only" | "near" | "talk" | "hand"; /** the ones it may be, the likeliest first */ among: string[] };
 
 const ten = (p?: string) => String(p || "").replace(/\D/g, "").slice(-10);
 const DONE = ["complete", "lost"];
@@ -121,6 +123,22 @@ export function guessJob(d: WaData, msg: WaMsg, chat: WaMsg[]): Guess {
   const more = [...talk.keys()].filter((id) => d.jobs[id] && !DONE.includes(d.jobs[id].stage || "") && !among.includes(id)).sort((a, b) => talk.get(b)! - talk.get(a)!);
   const first = here.length ? [] : today;
   return { among: Array.from(new Set([...first, ...[...among].sort((a, b) => (talk.get(b) || 0) - (talk.get(a) || 0)), ...more])).slice(0, 9) };
+}
+
+/** an answer that says nothing by itself: it's about whatever was said before it, and nobody is asked about it */
+export const SMALL = /^(ok(ay)?|k|thanks?( you)?( so much)?|thank you|thx|ty|got it|sure|yes+|yep|yeah|no|nope|no problem|np|great|perfect|good|cool|nice|done|will do|on it|copy|sounds good|[\p{Extended_Pictographic}\u200d\ufe0f\s]+)[\s!.,]*$/iu;
+const TALK = 3 * 3600_000, LONG = 3 * 864e5;
+/** a photo, a video or a paper came with it (here already, or on its way) */
+export const withFiles = (w: WaWords & { files?: WaFile[]; kept?: string[] }): boolean => (w.media || []).some((m) => !/^(audio|voice|sticker)/i.test(String((m as { type?: string })?.type || ""))) && !/^(audio|voice|sticker)$/i.test(w.type || "");
+/** (Dec 29, 16:34, Jacob: "what's going to be our source of truth") which job's chat a message goes in: the job it's surely about, or
+ *  the one that was being talked about */
+export function guessTalk(d: WaData, msg: WaMsg, chat: WaMsg[]): Guess {
+  const g = guessJob(d, msg, chat);
+  if (g.job || withFiles(msg.wa) || jobsSaid(d, wordsOf(msg.wa), whoIs(d, msg.wa.from).jobs).length > 1) return g;
+  const t0 = Date.parse(msg.wa.at || ""), small = SMALL.test(wordsOf(msg.wa));
+  const before = chat.filter((m) => m.id !== msg.id).map((m) => ({ m, gap: t0 - Date.parse(m.wa.at || "") })).filter((x) => x.gap >= 0 && x.gap <= (small ? LONG : TALK)).sort((a, b) => a.gap - b.gap);
+  const last = before.find((x) => x.m.jobId && d.jobs[x.m.jobId]);
+  return last ? { job: last.m.jobId, how: "talk", among: [last.m.jobId!] } : g;
 }
 
 /* ---------------- a message's files ---------------- */

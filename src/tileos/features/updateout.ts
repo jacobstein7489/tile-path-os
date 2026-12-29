@@ -75,7 +75,7 @@ export async function shareUpdate(jobId: string, entryId: string, to: OnJob[], p
     if (p.way === 'email' || !p.phone) { byMail.push(p); continue }
     const first = p.name.split(/\s+/)[0]
     const text = `Hi${/^\(?\d/.test(first) ? '' : ` ${first}`}, ${whose} on ${job.name}.${words ? `\n\n${words}` : ''}\n\n${video ? (pics ? 'The photos and the video' : 'The video') : pics ? 'The photos' : 'See it here'}: ${link.url}`
-    const r = await sendPage({ phone: p.phone, name: p.name, project: job.name, text, form: 'update', link: link.url }).catch(() => ({ ok: false as const, why: 'Couldn’t reach WhatsApp' }))
+    const r = await sendPage({ phone: p.phone, name: p.name, project: job.name, text, form: 'update', link: link.url, jobId }).catch(() => ({ ok: false as const, why: 'Couldn’t reach WhatsApp' }))
     if (r.ok) ok.push(p.name)
     else if (p.email) byMail.push(p)
     else if ('own' in r && r.own) own.push({ name: p.name, phone: p.phone, text, mark: { t: 'job', jobId, entry: entryId } })

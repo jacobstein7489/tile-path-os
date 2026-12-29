@@ -1,4 +1,5 @@
 /* The project's window. The same from everywhere: the job on the green, its parts beside it (job/board). */
+import { unreadOf, whoSaid } from '../jobchat'
 import * as React from 'react'
 import { ChevronDown, ChevronLeft, Copy, MapPinned, MessageCircle, MoreHorizontal, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
 import { useStore, historyOf, meOf, type Store } from '@/tileos/store'
@@ -93,14 +94,17 @@ export function ProjectWindow({ id, tab: initial, level }: { id: string; tab?: s
   const cur = parts.find((p) => p.key === at)
   /* the line on top: the part that's open puts its own count and buttons there (kit, PaperBar) */
   const [head, setHead] = React.useState<HTMLElement | null>(null)
+  /* (Dec 29) its chat, beside the green like its other parts (a phone: the whole screen) */
+  const chat = st.view?.t === 'chat'
   return (
     <Modal level={level} size="full" tall onClose={s.close} title={job.name} ownHead asideClass="w-[20rem] max-lg:hidden"
-      aside={<Side job={job} parts={parts} at={at} onPick={pick} />}
+      aside={<Side job={job} parts={parts} at={at} onPick={pick} chatOn={chat} onChat={() => st.setView(chat ? null : { t: 'chat' })} />}
       header={
         <>
           <Top job={job} parts={parts} at={at} onPick={pick} />
           <div className="flex min-h-[4.5rem] items-center gap-4 px-7 max-lg:hidden" data-stands-head>
-            <h2 className={cn(WIN_TITLE, 'shrink-0')} data-part-title>{cur?.label || headStatus(s, job).label}</h2>
+            <h2 className={cn(WIN_TITLE, 'shrink-0')} data-part-title>{chat ? 'Chat' : cur?.label || headStatus(s, job).label}</h2>
+            {chat && <span className="min-w-0 text-[0.9375rem] text-muted" data-chat-people>{whoSaid(s, job.id)}</span>}
             <div ref={setHead} className="flex min-w-0 flex-1 items-center" data-part-tools />
             <CloseButton onClick={s.close} />
           </div>
@@ -117,12 +121,12 @@ export function ProjectWindow({ id, tab: initial, level }: { id: string; tab?: s
 /* ---------------- the green: whose it is, where it is, its parts ---------------- */
 const ACT = 'inline-flex h-10 items-center justify-center gap-2 rounded-full bg-white/[.12] px-4 text-[0.875rem] font-semibold text-ink transition-colors hover:bg-white/20 [&_svg]:h-4 [&_svg]:w-4'
 const DOT = 'relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[.12] text-ink transition-colors hover:bg-white/20 [&>svg]:h-[1.125rem] [&>svg]:w-[1.125rem]'
-type SideProps = { job: Job; parts: Part[]; at: BoardTab; onPick: (t: BoardTab) => void }
+type SideProps = { job: Job; parts: Part[]; at: BoardTab; onPick: (t: BoardTab) => void; chatOn?: boolean; onChat?: () => void }
 /** what can be done with the whole job: add something to it, its messages, and the rest under ··· */
 function useActs(job: Job) {
   const s = useStore(), role = s.role, me = meOf(role)
   const pricing = ['request', 'estimating', 'proposal', 'followup'].includes(job.stage)
-  const unread = (s.messages[job.id] || []).slice(s.seen?.[`${job.id}|${me}`]?.n || 0).filter((m) => m.who !== me).length
+  const unread = unreadOf(s, job.id)
   const canEdit = ['owner', 'pm', 'office', 'estimator'].includes(role)
   return {
     unread, chat: pricing ? undefined : () => s.open({ t: 'chat', jobId: job.id }),
@@ -146,7 +150,7 @@ function Where({ job, className }: { job: Job; className?: string }) {
   const words = addressBeyond(job.name, job.address) || (!job.address && job.pin ? 'Google Maps pin' : '')
   return words ? <a href={job.address ? mapsTo(job.address) : directionsTo(job)} target="_blank" rel="noopener noreferrer" className={cn('block break-words text-[0.9375rem] leading-snug text-muted hover:text-ink hover:underline', className)} title="Open in Google Maps" data-project-map>{words}</a> : null
 }
-function Side({ job, parts, at, onPick }: SideProps) {
+function Side({ job, parts, at, onPick, chatOn, onChat }: SideProps) {
   const win = React.useContext(WinCtx), a = useActs(job)
   return (
     <div className="on-green relative flex h-full flex-col overflow-hidden bg-forest-700" data-project-side>
@@ -157,7 +161,7 @@ function Side({ job, parts, at, onPick }: SideProps) {
         <Where job={job} className="mt-1.5" />
         <div className="mt-4 flex items-center gap-2">
           {a.add && <button type="button" onClick={a.add} className={cn(ACT, 'flex-1 px-3')} data-project-add><Plus />Add</button>}
-          {a.chat && <button type="button" onClick={a.chat} className={cn(ACT, 'flex-1 px-3')} data-project-messages><MessageCircle />Chat<Unread n={a.unread} /></button>}
+          {a.chat && <button type="button" onClick={onChat || a.chat} aria-pressed={!!chatOn} className={cn(ACT, 'flex-1 px-3', chatOn && 'on-paper bg-[#f7f4ed] text-ink hover:bg-[#f7f4ed]')} data-project-messages><MessageCircle />Chat{!chatOn && <Unread n={a.unread} />}</button>}
           {a.more?.(<button type="button" aria-label="More for this project" className={DOT} data-project-more><MoreHorizontal /></button>)}
         </div>
       </div>
@@ -165,7 +169,7 @@ function Side({ job, parts, at, onPick }: SideProps) {
         {parts.length > 0 && <div className="px-6 pb-3"><StageNow job={job} onTab={onPick} /></div>}
         <nav role="tablist" aria-orientation="vertical" className="flex flex-col gap-0.5 px-3" data-board-tabs>
           {parts.map((p) => {
-            const on = p.key === at, Icon = p.icon
+            const on = p.key === at && !chatOn, Icon = p.icon
             return (
               <button key={p.key} type="button" role="tab" aria-selected={on} data-tab={p.key} onClick={() => onPick(p.key)}
                 className={cn('flex min-h-[2.25rem] w-full items-center gap-3 rounded-[0.75rem] px-3 text-left text-[0.9375rem] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60', on ? 'on-paper bg-[#f7f4ed] font-semibold text-ink' : 'font-medium text-ink-2 hover:bg-white/[.07] hover:text-ink')}>

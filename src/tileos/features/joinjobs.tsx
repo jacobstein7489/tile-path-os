@@ -39,7 +39,7 @@ export function foldInto(st: Data, keepId: string, dropId: string, who: PersonKe
   const hadEstimate = st.estimates.some((e) => e.jobId === keepId)
   const move = (list: { jobId?: string }[] | undefined) => (list || []).forEach((x) => { if (x.jobId === dropId) x.jobId = keepId })
   move(st.estimates); move(st.tasks); move(st.money); move(st.pos); move(st.ipos); move(st.files); move(st.events as any); move(st.punch)
-  move(st.checks); move(st.bookings); move(st.shortages as any); move(st.notices as any); move(st.ready as any); move(st.mats as any)
+  move(st.checks); move(st.bookings); move(st.shortages as any); move(st.notices as any); move(st.chat); move(st.ready as any); move(st.mats as any)
   const take = (rec: Record<string, any> | undefined, empty: (v: any) => boolean) => { if (rec && rec[dropId] !== undefined && (rec[keepId] === undefined || empty(rec[keepId]))) rec[keepId] = rec[dropId] }
   const none = (v: any) => (Array.isArray(v) ? !v.length : !v || !Object.keys(v).length)
   take(st.rooms, none); take(st.tiles, none); take(st.prep, none); take(st.pricing, none); take(st.stepRecs, none); take(st.jobSteps as any, none)

@@ -534,7 +534,7 @@ export function moveEstimateTo(estId: string, toJobId: string) {
   const to = s0.jobs[toJobId]
   if (!e0 || !from || !fromJob || !to || from === toJobId) return
   s0.commit((s) => {
-    const arrays = ['tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'notices', 'punch', 'ipos', 'events', 'shortages', 'files', 'estimates'] as const
+    const arrays = ['tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'notices', 'punch', 'ipos', 'events', 'shortages', 'files', 'chat', 'estimates'] as const
     arrays.forEach((k) => ((s as any)[k] as { jobId?: string }[]).forEach((x) => { if (x.jobId === from) x.jobId = toJobId }))
     const lists = ['hist', 'diary', 'notes', 'messages', 'jobSteps', 'rooms'] as const
     lists.forEach((k) => {
@@ -555,7 +555,7 @@ export function moveEstimateTo(estId: string, toJobId: string) {
       if (id !== from) return
       const next = `${toJobId}|${who}`
       /* what they'd read there they've read here — the joined conversation isn't all new to them */
-      if (!s.seen[next]) s.seen[next] = { n: s.messages[toJobId]?.length || 0 }
+      if (!s.seen[next]) s.seen[next] = { n: (s.messages[toJobId]?.length || 0) + s.chat.filter((m) => m.jobId === toJobId).length }
       delete s.seen[key]
     })
     delete s.jobs[from]

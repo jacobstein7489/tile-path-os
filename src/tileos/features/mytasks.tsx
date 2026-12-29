@@ -42,7 +42,7 @@ import { SuggestInput } from '@/tileos/components/ui/suggest'
 import { insidePeople, fieldPeople } from './steps-ui'
 import { isOff } from './active'
 import { TripButtons, ROW_BTN } from './requests'
-import { markMessageTask } from './messages'
+import { becameTask, msgFor } from './jobchat'
 import { FormHead, FormRow, FormDetails, PILL, ProjectField, SIDE_BTN, PhotoButton, PickedThumbs, DropHint } from './formkit'
 import { TaskPhotos, TaskDropZone, addTaskMedia, addPunchMedia } from './taskmedia'
 import { atTouchups, addAsTouchup, isTouchWork, touchDoer } from './touchfold'
@@ -3935,7 +3935,7 @@ export function timeSaid(v: string): string | undefined {
 export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?: string; /** made from this message on the project: it starts filled in */ fromMsg?: string }) {
   const s = useStore()
   const me = meOf(s.role)
-  const msg = fromMsg && jobId ? s.messages[jobId]?.find((x) => x.id === fromMsg) : undefined
+  const msg = fromMsg && jobId ? msgFor(s, jobId, fromMsg) : undefined
   const [title, setTitle] = React.useState(() => (msg ? (msg.text.length > 70 ? msg.text.slice(0, 68).trimEnd() + '…' : msg.text) : ''))
   const [job, setJob] = React.useState<string>(jobId || '')
   /* who does it — one person, or more (whoever gets to it first): the first is the task's owner */
@@ -4006,8 +4006,8 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
     /* (Dec 3) urgent is urgent — not a problem (it used to come out red, as a problem); a problem is a kind, picked */
     s.addTask({ jobId: job, title: clean, type: guessType(title), owner, also: shared ? owners.slice(1) : undefined, due: repeat ? 'Today' : due, ...(!repeat && time ? { at: time } : {}),
       /* (Dec 21) the day it's made for: that day it's on Today for sure, even when Today is full */
-      ...(!repeat && isoFromLabel(due) ? { picked: isoFromLabel(due) } : {}), for: fors, state: 'now', tone: catPicked === 'problem' ? 'bad' : 'info', urgent: urgent || undefined, ...(catPicked ? { cat: catPicked } : {}), repeat: repeat || undefined, repeatAt: repeat ? at : undefined, where: repeat ? `${REPEAT_LABEL[repeat]} at ${at}` : msg ? 'From a message' : undefined, detail: msg ? `From ${PEOPLE[msg.who]?.name || 'someone'} in the project messages, ${msg.date} ${msg.time}: “${msg.text}”` : undefined, followers: (() => { const f = Array.from(new Set([...(!owners.includes(me) ? [me] : []), ...watchers])).filter((p) => !owners.includes(p)); return f.length ? f : undefined })() })
-    if (msg && jobId) markMessageTask(jobId, msg.id)
+      ...(!repeat && isoFromLabel(due) ? { picked: isoFromLabel(due) } : {}), for: fors, state: 'now', tone: catPicked === 'problem' ? 'bad' : 'info', urgent: urgent || undefined, ...(catPicked ? { cat: catPicked } : {}), repeat: repeat || undefined, repeatAt: repeat ? at : undefined, where: repeat ? `${REPEAT_LABEL[repeat]} at ${at}` : msg ? 'From a message' : undefined, detail: msg ? `From ${msg.name} in the job’s chat, ${msg.date} ${msg.time}: “${msg.text}”` : undefined, followers: (() => { const f = Array.from(new Set([...(!owners.includes(me) ? [me] : []), ...watchers])).filter((p) => !owners.includes(p)); return f.length ? f : undefined })() })
+    if (msg && jobId) becameTask(jobId, msg.id)
     /* its pictures go on it once they're kept (the new to-do is the first on the list) */
     const nid = useStore.getState().tasks[0]?.id
     if (files.length && nid) void addTaskMedia(nid, job, files)
@@ -4065,8 +4065,8 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
     >
       {msg && (
         <div className="mb-3 flex min-w-0 items-start gap-2.5 rounded-xl bg-wash px-3 py-2.5 text-[0.8125rem]" data-from-msg>
-          <Avatar who={msg.who} size={24} />
-          <span className="min-w-0 leading-snug"><b className="font-semibold text-ink">{PEOPLE[msg.who]?.name || 'Someone'}</b> <span className="text-muted">· {msg.time}</span><span className="mt-0.5 block text-ink-2">{msg.text}</span></span>
+          {msg.who && <Avatar who={msg.who} size={24} />}
+          <span className="min-w-0 leading-snug"><b className="font-semibold text-ink">{msg.name}</b> <span className="text-muted">· {msg.time}</span><span className="mt-0.5 block text-ink-2">{msg.text}</span></span>
         </div>
       )}
       <div className="relative flex flex-col" data-task-chips {...drop.props}>
