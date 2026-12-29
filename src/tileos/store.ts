@@ -120,7 +120,7 @@ export interface Rules {
   /** (Dec 25) work installers aren't paid for (an item, or a line's words): never on a PO */
   noPay?: Record<string, boolean>
   /** (Dec 26) who looks over an installer's PO before it goes, and whether the next one goes to him first */
-  poCheck?: { on?: boolean; key?: PersonKey; name?: string; phone?: string; email?: string; /** (Dec 28) not on WhatsApp, not by email (both, unless it says) */ noWa?: boolean; noMail?: boolean }
+  poCheck?: { on?: boolean; /** picked in the window that shows what goes out (Dec 29) */ picked?: boolean; key?: PersonKey; name?: string; phone?: string; email?: string; /** (Dec 28) not on WhatsApp, not by email (both, unless it says) */ noWa?: boolean; noMail?: boolean }
   /** (Dec 28) how an installer's PO goes to him: both, unless one is off */
   poWay?: { noWa?: boolean; noMail?: boolean }
   /** (Dec 10) each installer's papers on file — insurance, workers' comp, W-9 — with the day each runs out */
