@@ -58,6 +58,7 @@ import { NeedModal } from '@/tileos/features/requests'
 import { BuildRoomsModal } from '@/tileos/features/job/overview'
 import { AssignModal, BookingModal } from '@/tileos/features/schedule'
 import { MoneyModal } from '@/tileos/features/money'
+import { depositOf } from '@/tileos/features/taskbill'
 import { FollowUpModal, AwardModal } from '@/tileos/features/pricing'
 import { RecordModal } from '@/tileos/features/record'
 import { ProblemModal } from '@/tileos/features/problem'
@@ -153,12 +154,18 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
       /* a task that is a getting-ready step opens the step's own window */
       const t = useStore.getState().tasks.find((x) => x.id === m.id)
       const [jobId, k] = (t?.step || '').split(':')
+      const dep = k === 'deposit' ? depositOf(useStore.getState(), jobId) : undefined
+      if (dep) return <MoneyModal id={dep.id} level={level} />
       if (t && jobId && jobId !== '*' && k && useStore.getState().jobs[jobId]) return <StepModal jobId={jobId} k={k} level={level} />
       /* (Dec 22) a lead's follow-up opens the lead: call them, what they said (that sets the next one) */
       if (t?.lead && t.state !== 'done' && (useStore.getState().leads || []).some((x) => x.id === t.lead)) return <LeadModal id={t.lead} level={level} />
       return <TaskModal id={m.id} level={level} call={!!m.call} ordered={!!m.ordered} follow={!!m.follow} cal={m.cal} reply={m.reply} inbox={m.inbox} />
     }
-    case 'step': return <StepModal jobId={m.jobId} k={m.k} level={level} />
+    case 'step': {
+      /* (Dec 28) the deposit is a bill: its own window, the same from everywhere */
+      const dep = m.k === 'deposit' ? depositOf(useStore.getState(), m.jobId) : undefined
+      return dep ? <MoneyModal id={dep.id} level={level} /> : <StepModal jobId={m.jobId} k={m.k} level={level} />
+    }
     case 'new': return <NewPickerModal jobId={m.jobId} level={level} />
     case 'fresh': return <FreshModal mode={m.mode} level={level} />
     case 'delete': return <DeleteModal kind={m.kind} id={m.id} level={level} />

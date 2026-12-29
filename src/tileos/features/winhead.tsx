@@ -406,7 +406,7 @@ export function WinTiles({ children, className }: { children: React.ReactNode; c
   /* (Dec 24) each as wide as the next while its words fit on one line; a longer one takes what it needs, the
      others share the rest. A computer: as wide as the widest of them, side by side on the left */
   return (
-    <div ref={ref} className={cn('grid auto-cols-[minmax(max-content,1fr)] grid-flow-col gap-2 empty:hidden [&>*]:whitespace-nowrap sm:w-fit sm:auto-cols-max sm:[&>*]:min-w-[7.5rem]',
+    <div ref={ref} className={cn('grid auto-cols-[minmax(max-content,1fr)] grid-flow-col gap-2 empty:hidden [&>*]:whitespace-nowrap sm:w-fit sm:max-w-full sm:auto-cols-max sm:[&>*]:min-w-[7.5rem]',
       'data-[tight]:[&>*]:gap-1 data-[tight]:[&>*]:px-1.5 data-[tight]:[&>*]:text-[0.875rem]',
       'data-[tight=2]:auto-cols-fr data-[tight=2]:[&>*]:whitespace-normal',
       className)} data-win-actions>{children}</div>
@@ -451,7 +451,9 @@ export type WinBand = {
   action?: { label: string; href: string; icon: React.ReactNode; attr?: string }
 }
 
-export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions, notice, created, strip, remind }: {
+export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions, notice, created, strip, remind, firstRows }: {
+  /** (Dec 28) lines that come before who and when (a billing to-do: the bill, the client) */
+  firstRows?: React.ReactNode
   /** (Dec 28, Jacob: "I should be able to see everybody's tasks as if they see it… all the options") someone else's: every
    *  button they have, and one more, last: Remind them */
   remind?: { who: PersonKey; onRemind: () => void }
@@ -586,6 +588,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   /* (Dec 7) the facts: one soft list right under the buttons, the same order on every window — who does it, when (and
      Needed by), where it stands, repeats, who's watching, urgent — each name on the left, tap a line to change it */
   const facts = [
+    firstRows ? <React.Fragment key="first">{firstRows}</React.Fragment> : null,
     (whoText || whoPick) ? (whoPick
       ? <WhoMenu key="who" pick={whoPick} trigger={<WinRow k="who" label={whoLabel} value={whoChip} tap aria-label={`${whoLabel}${whoName ? `: ${whoName}` : ''} · change it`} title={whoName ? `${whoLabel}: ${whoName}` : whoLabel} data-who-pick />} />
       : <WinRow key="who" k="who" label={whoLabel} value={whoChip} title={whoName ? `${whoLabel}: ${whoName}` : whoLabel} />) : null,
@@ -659,7 +662,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   /* (Dec 21, Jacob: "remove the little thingy on top… make an arrow to the left instead") a computer: its ✕, on the
      right. A phone: the window is a page — the same button is its back arrow, on the left, and slides it away */
   const closeBtn = win && !win.back && !docked ? (
-    <button type="button" onClick={() => (window.matchMedia('(max-width: 639.98px)').matches && win.slide ? win.slide() : win.close())} aria-label="Close" title="Close (Esc)" data-close className={cn(ROUND, 'max-sm:order-first')}>
+    <button type="button" onClick={() => (window.matchMedia('(max-width: 639.98px)').matches && win.slide ? win.slide() : win.close())} aria-label="Close" title="Close (Esc)" data-close className={cn(ROUND, onBack ? 'max-sm:hidden' : 'max-sm:order-first')}>
       <X strokeWidth={2.1} className="max-sm:hidden" /><ChevronLeft className="!h-5 !w-5 sm:hidden" />
     </button>
   ) : null

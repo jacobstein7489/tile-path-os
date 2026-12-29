@@ -136,7 +136,7 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
   focus?: boolean
   me: PersonKey
   /** the marks the checks look for: data-task-notes / data-step-notes … */
-  kind: 'task' | 'step' | 'event'
+  kind: 'task' | 'step' | 'event' | 'bill'
   className?: string
   /** what the box says before anything's typed — "Write back to Yaakov" */
   placeholder?: string

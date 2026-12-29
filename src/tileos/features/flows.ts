@@ -1069,7 +1069,7 @@ export function changeBill(id: string, p: { amount: number; title: string }) {
     const open = amount - (m.paid || 0)
     if (m.state === 'paid' && open > 0.005) { m.state = 'waiting'; m.step = m.kind === 'progress' ? 3 : 1; m.date = undefined; m.action = 'Record payment' }
     if (m.state !== 'paid' && m.paid) m.due = `${fmtMoney(open)} open`
-    m.log.push(L(me(), `Changed · ${what}`))
+    m.log.push(L(me(), amount !== was ? `Changed it from ${fmtMoney(was)} to ${fmtMoney(amount)}` : `Changed the words to “${title}”`))
     addHist(s, m.jobId, { who: me(), kind: 'money', title: `${m.title} changed`, detail: what })
   }, 'Bill changed', live ? { sub: 'QuickBooks gets the change. Email it again if the client has the old one.', undo: false } : undefined)
   if (live) void pushBill(id, { quietOk: true })
@@ -1100,6 +1100,10 @@ export function requestRetainage(id: string, who?: BillWho) {
     m.log.push(L(me(), 'Retainage release requested'))
   }, 'Retainage release requested', live ? { sub: 'Its invoice goes to QuickBooks and the client.', undo: false } : undefined)
   if (live) void pushBill(id, { email: true, who })
+}
+/** a progress bill he looked at himself (the PM, the admin): it's OK'd, nobody else has to look at it */
+export function billReady(id: string) {
+  S().commit((s) => { const m = s.money.find((x) => x.id === id); if (m && m.kind === 'progress' && m.step <= 0) { m.step = 1; m.state = 'todo'; m.log.push(L(me(), 'Looked it over')) } }, undefined, { undo: false })
 }
 export function advanceBill(id: string, who?: BillWho) {
   /* the PM approved it: QuickBooks connected, its invoice goes there and to the GC by email */

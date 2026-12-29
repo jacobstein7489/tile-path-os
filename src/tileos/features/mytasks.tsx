@@ -7,6 +7,7 @@ import * as React from 'react'
 import { create } from 'zustand'
 import { Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, RotateCcw, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, FileText, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, Truck, UserRoundCheck, BellRing, ArrowRight, MessageSquare, MessageCircle, MapPinned, PackageCheck, CirclePause, CircleDot, Navigation, Archive } from 'lucide-react'
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
+import { billAct, billOfTask, billSum, runBill } from './taskbill'
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
 import { Button, Avatar, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
 import { TheirsCtx, Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, MonthCal, timeFromNow } from '@/tileos/components/ui/overlay'
@@ -369,7 +370,7 @@ const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[
 /** (Dec 23, 21:38, Jacob: "the urgent, make it a little more visible") Urgent on a line: a small red tag, not only red
  *  words — the same on a phone and a computer */
 const URGENT_TAG = <span className="inline-flex h-[1.375rem] items-center rounded-full bg-bad-50 px-2.5 text-[0.75rem] font-semibold leading-none text-bad-700 ring-1 ring-inset ring-bad-200" data-urgent-tag>Urgent</span>
-function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project, projectId, action, onClick: onClick0, done, leaving, owner, also, watch, flag, turn, phoneWhen = true, watchPick, whenPick, whoPick, star, kind, latest, remind, rowId }: {
+function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project, projectId, action, onClick: onClick0, done, leaving, owner, also, watch, flag, turn, phoneWhen = true, watchPick, whenPick, whoPick, star, kind, latest, remind, rowId, sum }: {
   /** the to-do it is (a to-do's line) */
   rowId?: string
   /** (Dec 21, 22:33) its whole words, when the line shows a short one: a computer has the room (the same words as its
@@ -404,6 +405,8 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
   latest?: Latest | null
   /** an every-day line (the crew list, the daily updates…): what Remind says, from its window on someone else's Today */
   remind?: { what: string; open?: { t: string; [k: string]: any }; jobId?: string }
+  /** (Dec 28) a bill: how much, at the end of its line (a day or a time there comes first) */
+  sum?: string
 }) {
   const who = React.useContext(WhoCol)
   const card = React.useContext(InCard)
@@ -464,7 +467,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
   /* (Nov 27) a list not grouped by project: every line says its project (small, under its words). (Dec 9) Not when its
      words say it already — the fewer words the better */
   /* (Dec 9, 19:44) Today's own list: its project out of its words, into its column — shorter, straight */
-  const cutTitle = (board || one) && typeof title === 'string' && !!where && !company ? dropPlace(title, where) : null
+  const cutTitle = (board || one || next) && typeof title === 'string' && !!where && !company ? dropPlace(title, where) : null
   if (cutTitle) title = cutTitle
   const saidAlready = typeof title === 'string' && !!where && sayIn(title, where)
   const ownWhere = !!where && !company && (flat || where !== card?.label) && !saidAlready
@@ -522,7 +525,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
     const with0 = (turn?.keys || sharers).filter((p) => p !== viewer)[0]
     return <NextCard id={rowId} why={next.why} foot={next.foot} problem={red} leaving={leaving} onClick={onClick} action={action}
       title={typeof title === 'string' ? title.replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2') : title}
-      where={[where && !company ? shortWhere(where) : aboutWho || '', with0 ? PEOPLE[with0]?.short : turn?.name || ''].filter(Boolean).join(' · ')} />
+      where={[where && !company ? shortWhere(where) : aboutWho || '', sum || '', with0 ? PEOPLE[with0]?.short : turn?.name || ''].filter(Boolean).join(' · ')} />
   }
   {
     /* (Dec 18, Jacob: "if a task has more than one line, it's over… Installer pay is beautiful. One line.") One line:
@@ -546,7 +549,9 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
     /* (Dec 28) a phone: a full hour without its zeros, and what's done without its time, so the words have the room. A day's
        own heading says the day: not again on its lines */
     const dayHead = typeof wText0 === 'string' && !!partDay && new RegExp(`^(back |follow up |on )?(${partDay})$`, 'i').test(wText0)
-    const wText = hot ? 'Urgent' : (done && small) || dayHead ? '' : small && typeof wText0 === 'string' ? wText0.replace(/:00(?= [AP]M$)/, '') : wText0
+    const wText1 = hot ? 'Urgent' : (done && small) || dayHead ? '' : small && typeof wText0 === 'string' ? wText0.replace(/:00(?= [AP]M$)/, '') : wText0
+    const sumHere = !!sum && !done && !hot && (!wText1 || (lateMark && wText1 === 'Late'))
+    const wText = sumHere ? sum : wText1
     const whereText = ownWhere || (saidAlready && !company) ? shortWhere(where) : aboutWho || 'General'
     /* whose it is, when it isn't only the list's own person's: the one it waits on (the GC, Alex), the one who does it
        (what you gave them), the other one on it — one circle */
@@ -555,6 +560,8 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
     const face = others.length ? <Avatar who={others[0]} size={18} /> : !ot.keys?.length && ot.name ? <NameDot name={ot.name} size={18} /> : null
     /* its words: one line — a long one, its first sentence until the AI's short line is in; what doesn't fit of it is
        left off at a whole word */
+    /* (Dec 28) a phone, a bill with its amount: "Deposit invoice", "Send the" goes without saying */
+    if (sumHere && small && typeof title === 'string') title = title.replace(/^Send (?:out )?the ([a-z])/, (_, c: string) => c.toUpperCase())
     if (typeof title === 'string') title = oneLineWords(title).replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2')
     const META = 'whitespace-nowrap text-[0.8125rem] leading-[1.35rem]'
     /* (Dec 28) a phone: nobody else on it and nothing to say at its end, its words have all the room */
@@ -599,7 +606,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
         </span>
         {/* when (late, a time); a computer: pointed at, its one button in the same place (the words get the room) */}
         <div className={cn('relative flex min-w-0 items-center justify-end self-stretch', bare && 'max-sm:hidden')} data-row-end>
-          <span className={cn(META, 'text-right tnum transition-opacity', lateMark && wText === 'Late' && 'hidden', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', hot ? '' : lateMark ? 'text-muted' : whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'new' ? 'font-medium text-brand-700' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(fillWhen ? { 'data-when-fill': '' } : {})} {...(hot ? { 'data-when-urgent': '' } : {})}>{hot ? URGENT_TAG : wText}</span>
+          <span className={cn(META, 'text-right tnum transition-opacity', lateMark && wText === 'Late' && 'hidden', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', hot ? '' : lateMark ? 'text-muted' : whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'new' ? 'font-medium text-brand-700' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(sumHere ? { 'data-row-sum': '' } : {})} {...(fillWhen ? { 'data-when-fill': '' } : {})} {...(hot ? { 'data-when-urgent': '' } : {})}>{hot ? URGENT_TAG : wText}</span>
           {action && <div className={cn(NEXT_CLS, 'absolute inset-y-0 right-0 w-[7.25rem] transition-opacity max-sm:hidden sm:opacity-0 sm:group-hover/row:opacity-100 sm:group-focus-within/row:opacity-100 [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div>}
         </div>
       </div>
@@ -667,6 +674,8 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
      up, someone else's → Remind them. Anything someone made: Done — one tap, it's done. Only a real order of tile or
      materials (the AI read it so) is Order: the PO, and making it is doing it */
   /* one tap is one: a quick second tap on the same spot never does it twice */
+  /* (Dec 28) a bill to send: its button says so, and how much is at the end of its line */
+  const bill = !done ? billOfTask(s, t) : undefined
   const once = React.useRef(false)
   const doneTap = () => { if (once.current) return; once.current = true; setLeaving(true); setTimeout(() => s.completeTask(t.id), 220) }
   const orderAct = t.state === 'now' && t.act === 'order' && handMade(t) && !touch.length && canOrder(s.role)
@@ -679,6 +688,7 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
           : follow && !t.coming && !isGcWait(t) && (waitKindOf(t) === 'check' || waitKindOf(t) === 'fix') ? <Button size="sm" className={TBTN} onClick={doneTap} data-row-act="checked">Done</Button>
           /* its day came: ordered and on its way → Came in?; waiting on someone → Follow up */
           : follow ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'task', id: t.id, follow: true })} data-row-act={t.coming ? 'came' : 'follow'}>{t.coming ? 'Came in?' : isGcWait(t) ? askLabel(t) : 'Follow up'}</Button>
+          : bill ? <Button size="sm" className={TBTN} onClick={() => runBill(bill, t)} data-row-act="bill">{billAct(bill)}</Button>
           : stepTask ? undefined
           : act && lineAction(t.action!.label) ? <Button size="sm" className={TBTN} onClick={() => runTaskAction(t)} data-row-act="own">{lineAction(t.action!.label)}</Button>
             : isRequest(t) && t.state === 'now' ? (t.owner === me0 || asThem ? <TripButtons t={t} onDone={() => setLeaving(true)} /> : undefined)
@@ -724,6 +734,7 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
       whenTone={w.tone}
       latest={done ? null : latestOf(t, me0)}
       action={rowAct}
+      sum={billSum(bill)}
     />
   )
 }
@@ -737,8 +748,10 @@ function StepRowToday({ job, v, when, flag }: { job: Job; v: StepView; showOwner
   const admin = s.role === 'owner' || s.role === 'pm'
   const open = v.state !== 'done' && v.state !== 'na'
   const team = insidePeople(s)
+  const bill = open && v.key === 'deposit' ? billOfTask(s, { jobId: job.id, title: '', step: `${job.id}:deposit` }) : undefined
   return (
     <TodoRow
+      sum={billSum(bill)}
       kind={flag === 'Problem' || v.state === 'bad' ? 'Problem' : 'Getting ready'}
       onClick={() => s.open({ t: 'step', jobId: job.id, k: v.key })}
       icon={<ListChecks />}
@@ -757,7 +770,7 @@ function StepRowToday({ job, v, when, flag }: { job: Job; v: StepView; showOwner
       when={when?.text ?? 'Anytime'}
       whenTone={when?.tone ?? 'quiet'}
       /* its next step in its own word — a step with none: Start (a problem: Fix it); its window has the rest */
-      action={stepWord(v) ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'step', jobId: job.id, k: v.key })} data-row-act="step">{stepWord(v)}</Button> : undefined}
+      action={bill && (v.owner === me || admin) ? <Button size="sm" className={TBTN} onClick={() => runBill(bill)} data-row-act="bill">{billAct(bill)}</Button> : stepWord(v) ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'step', jobId: job.id, k: v.key })} data-row-act="step">{stepWord(v)}</Button> : undefined}
     />
   )
 }
@@ -1225,13 +1238,14 @@ function BillRow() {
       kind="Billing"
       onClick={go}
       icon={<Receipt />}
-      title={`Progress billing · week of ${LAST_WEEK.label.replace(/ /g, '\u00a0')}`}
-      detail={`${rows.length} ${rows.length === 1 ? 'project' : 'projects'} · ${fmtMoney(total)} to bill · from the daily updates`}
+      title="Bill last week’s work"
+      detail={`${LAST_WEEK.label}, from the daily updates`}
+      sum={fmtMoney(total)}
       project={projectsWord(s, rows.map((r) => r.jobId))}
       when="Anytime"
       whenTone="quiet"
       action={<Button size="sm" className={TBTN} onClick={go}>Bill</Button>}
-      remind={{ what: `Progress billing · week of ${LAST_WEEK.label}` }}
+      remind={{ what: `Bill last week’s work, ${LAST_WEEK.label}` }}
     />
   )
 }
@@ -3323,7 +3337,7 @@ export function remindLine(person: PersonKey, what: string, open?: { t: string; 
     x.notices.unshift({ id: 'nm' + Date.now().toString(36), jobId, text: `${PEOPLE[me]?.short || 'Someone'} reminded you: ${what}`, when: 'Just now', kind: 'field', unread: true, open, for: [person] })
   }, `Reminder sent to ${PEOPLE[person]?.short || 'them'}`, { sub: 'It’s in their Messages, and on their phone when notifications are on.', undo: false })
 }
-function remindTask(t: Task) {
+export function remindTask(t: Task) {
   const st = useStore.getState()
   const me = meOf(st.role)
   const late = taskBucket(t) === 'overdue' || (t.state === 'waiting' && (isoFromLabel(t.followUp) || '9') < TODAY)
@@ -3535,7 +3549,11 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const remindWords = remindAt?.talk ? asksMessage(s, [{ ...t, ai: { ...(t.ai || {}), say: `Any update on “${cleanTitle(t.short || t.title, job)}”?` } }], remindAt.talk) : ''
   const remindTile = remindAt?.talk ? <T icon={<BellRing />} onClick={() => openWhatsAppTo(phoneOf(s, remindAt.talk!), remindWords)} title={remindWords} data-task-remind-them>Remind</T> : null
   const crewTile = kindNow === 'crew' && job ? <T main icon={<CalendarDays />} onClick={() => s.open({ t: 'assign', jobId: job.id })} data-task-schedule>Schedule</T> : null
-  const mainTile = hasAction ? (
+  /* (Dec 28) about a bill: who it's for, how much, and the button that sends it */
+  const bill = t.state !== 'done' && !touch.length ? billOfTask(s, t) : undefined
+  const mainTile = bill ? (
+    <><T main icon={<Send />} onClick={() => runBill(bill, t)} data-task-bill-go>{billAct(bill) === 'Send invoice' ? 'Send the invoice' : billAct(bill)}</T>{!hasAction && <T icon={<Check />} onClick={() => { s.completeTask(t.id); s.close() }} data-task-done>Done</T>}</>
+  ) : hasAction ? (
     <T main icon={<ArrowRight />} onClick={() => runTaskAction(t)} data-task-action>{t.action!.label}</T>
   ) : isRequest(t) && (t.owner === meOf(s.role) || others) && !theirs ? <TripButtons t={t} size="tile" onDone={() => s.close()} />
     /* (Dec 18) a real order of tile or materials (the AI read it so): Order — the PO for its project; sent, it's done.
@@ -3654,6 +3672,10 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       /* (Dec 7) opened from the Inbox: Archive, right here (the Inbox puts it away and opens the next) */
       topActions={<>{job && <JobDirections job={job} />}{inbox && <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('tileos-inbox-archive', { detail: inbox }))} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-wash px-3.5 text-[0.875rem] font-semibold text-ink transition hover:bg-wash-2 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:text-ink-2" data-task-archive><Archive />Archive</button>}</>}
       attrs={others && t.state !== 'done' ? { 'data-theirs-task': '' } : undefined}
+      firstRows={bill && !panel ? <>
+        <WinRow k="bill" label="Bill" value={<span className="tnum" data-task-bill={bill.m?.id || ''}>{billSum(bill)}<span className="text-muted"> · {bill.what}</span></span>} {...(bill.m ? { tap: true, onClick: () => s.open({ t: 'money', id: bill.m!.id }) } : {})} />
+        {job?.client && <WinRow k="billto" label="Client" value={<span data-task-bill-to>{job.client}</span>} {...(s.clients[job.clientId] ? { tap: true, onClick: () => s.open({ t: 'customer', id: job.clientId }) } : {})} />}
+      </> : undefined}
       actions={tiles}
       remind={others && admin0 && !panel && (t.state === 'now' || t.state === 'waiting') && PEOPLE[t.owner] ? { who: t.owner, onRemind: () => { remindTask(t); s.close() } } : undefined}
       /* (Dec 24) your own to-do: the circle before its name finishes it (Done, one tap) */
