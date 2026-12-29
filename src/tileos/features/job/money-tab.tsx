@@ -9,6 +9,7 @@ import { installerOf } from '../upcoming'
 import { type MoneyItem } from '@/tileos/data/work'
 import { pictureOf, LAST_WEEK } from '../progressbill'
 import { HEAD_ROW, Group, BAND, BAND_LABEL } from '@/tileos/components/ui/page'
+import { PaperBar, usePartHead } from './kit'
 import { curRev, revTotal } from '@/tileos/data/estimates'
 import { useQbEstimates, qbOfJob, qbCat, qbDay, EstTag, type TagCat } from '../qbestlist'
 import { poRatio, ipoTotal } from '../poratio'
@@ -74,8 +75,10 @@ export function MoneyTab({ job }: { job: Job }) {
   const pct = contract ? Math.min(100, Math.round((b.billed / contract) * 100)) : 0
   const paidPct = contract ? Math.min(100, Math.round((b.paid / contract) * 100)) : 0
   const anyContract = ests.length > 0 || qbEsts.length > 0 || cos.length > 0 || before > 0
+  const head = !!usePartHead(), bill = b.toBill > 0 ? <Button variant="primary" className={cn(BAR_MAIN, 'max-sm:w-full')} onClick={() => s.open({ t: 'progress', jobId: job.id, week: LAST_WEEK.key })} data-bill-now>Bill {fmtMoney(b.toBill)} now</Button> : null
   return (
     <div className="flex flex-col gap-4" data-billing-tab>
+      {head && <PaperBar>{bill}</PaperBar>}
       {/* the one line, a slim bar under it — and the one thing to do */}
       <section className="rounded-[0.875rem] border border-line bg-white px-5 py-4 max-sm:px-4" data-money-strip>
         <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
@@ -86,7 +89,7 @@ export function MoneyTab({ job }: { job: Job }) {
             </div>
             <div className="mt-1.5 text-[0.75rem] text-muted">{b.retainage ? <>{fmtMoney(b.retainage)} held back ({s.rules.retainage}%) until the end · </> : null}QuickBooks sends the bills</div>
           </div>
-          {b.toBill > 0 && <Button variant="primary" className={cn(BAR_MAIN, 'max-sm:w-full')} onClick={() => s.open({ t: 'progress', jobId: job.id, week: LAST_WEEK.key })}>Bill {fmtMoney(b.toBill)} now</Button>}
+          {!head && bill}
         </div>
       </section>
 

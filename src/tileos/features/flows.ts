@@ -2164,7 +2164,7 @@ export function startJob(s: Store, jobId: string, crew: PersonKey, startIso: str
   const end = addBusinessDays(startIso, 5)
   const on = startIso > TODAY ? labelFromIso(startIso) : NOW
   const b = s.bookings.find((x) => x.jobId === jobId && x.label !== 'Return visit')
-  if (!b) s.bookings.push({ id: 'bk' + Date.now() + jobId, crew, jobId, start: startIso, end, label: (s.ready.find((r) => r.jobId === jobId)?.areas || []).slice(0, 2).join(' · ') || 'Starting areas', workers: j.workers || 2, status: 'on' })
+  if (!b) s.bookings.push({ id: 'bk' + Date.now() + jobId, crew, jobId, start: startIso, end, label: (s.ready.find((r) => r.jobId === jobId)?.areas || []).slice(0, 2).join(' · ') || 'Starting areas', ...(j.workers ? { workers: j.workers } : {}), status: 'on' })
   else {
     if (b.start > startIso) b.start = startIso
     if (b.end < end) b.end = end
@@ -2174,7 +2174,6 @@ export function startJob(s: Store, jobId: string, crew: PersonKey, startIso: str
   s.ready = s.ready.filter((r) => r.jobId !== jobId)
   j.stage = 'installation'
   j.crew = crew
-  j.workers = j.workers || 2
   j.pct = j.pct ?? 0
   j.stageDates = { ...(j.stageDates || {}), scheduled: j.stageDates?.scheduled || on, installation: on }
   j.keyDate = { label: 'Started', value: on }

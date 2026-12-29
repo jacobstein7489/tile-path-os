@@ -8,7 +8,7 @@ import { canRecord } from '@/tileos/lib/reccan'
 import { useStore } from '@/tileos/store'
 import { Button, BAR_MAIN } from '@/tileos/components/ui/core'
 import { PageMore } from '@/tileos/components/ui/pagemore'
-import { PaperBar, BAR_SUM } from './kit'
+import { PaperBar, BarSum, BAR_SUM } from './kit'
 import { ChipTabs } from '@/tileos/components/ui/page'
 import { toast } from '@/tileos/lib/pop'
 import { Swatch } from '@/tileos/components/ui/swatch'
@@ -99,11 +99,8 @@ export function PhotosTab({ job }: { job: Job }) {
       {/* (Dec 25) the same bar as every tab's: how many (the tab already says "Photos"), the one main button, and ···
           for a video of the job (recorded in Tile OS, kept under today whatever its length) */}
       <PaperBar className="mb-0" mark="data-photos-bar" lead={
-        <span className={BAR_SUM} data-photos-count>
-          {!all.length ? <b className="font-semibold text-ink">No photos yet</b>
-            : all.length === videos ? <b className="font-semibold tnum text-ink">{videos} {videos === 1 ? 'video' : 'videos'}</b>
-              : <><b className="font-semibold tnum text-ink">{all.length - videos} {all.length - videos === 1 ? 'photo' : 'photos'}</b>{videos > 0 && <span className="tnum"> · {videos} {videos === 1 ? 'video' : 'videos'}</span>}</>}
-        </span>
+        all.length && all.length === videos ? <span className={BAR_SUM} data-photos-count><b className="font-semibold tnum text-ink">{videos} {videos === 1 ? 'video' : 'videos'}</b></span>
+          : <BarSum n={all.length - videos} one="photo" many="photos" none="No photos yet" mark="data-photos-count" rest={videos > 0 ? <span className="tnum"> · {videos} {videos === 1 ? 'video' : 'videos'}</span> : undefined} />
       }>
         <Button variant="primary" className={BAR_MAIN} icon={<Camera />} disabled={!!busy} onClick={() => ref.current?.click()} data-photos-add>{busy ? `Adding ${busy}…` : canRecord() ? 'Add photos' : 'Add photos and videos'}</Button>
         {canRecord() && <PageMore label="More for the photos" items={[{ label: 'Record a video', icon: <Video className="h-4 w-4" />, onSelect: () => s.open({ t: 'video', jobId: job.id }), mark: 'data-photos-record' }]} />}

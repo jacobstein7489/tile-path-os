@@ -15,6 +15,7 @@ import { useStore, meOf, NOW, type Store } from '@/tileos/store'
 import { Button, Avatar, TextArea } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
+import { FitLine } from '@/tileos/components/ui/fit'
 import { cn } from '@/tileos/lib/utils'
 import { toast } from '@/tileos/lib/pop'
 import { keepFiles, isVideoFile } from '@/tileos/lib/files'
@@ -262,6 +263,8 @@ const SLOT = 'h-[3.75rem] w-[3.75rem] shrink-0 !aspect-square rounded-[0.875rem]
 /* ---------------- today's update: what the office gets ---------------- */
 /** the crew it's about: the project's, else the crew booked that day */
 const crewOf = (s: ReturnType<typeof useStore.getState>, job: Job, day: string): PersonKey => job.crew || (s.bookings.find((b) => b.jobId === job.id && b.start <= day && b.end >= day)?.crew as PersonKey) || (s.role === 'crew' ? 'philip' : 'ys')
+/** how many people were there: what the crew list says for that day. Nobody said: no number (it said 2 on every job) */
+const peopleOn = (job: Job, day: string): number | undefined => (job.crewPlan?.day === day ? job.crewPlan : job.onSite?.day === day ? job.onSite : undefined)?.workers || undefined
 /** (Dec 29) all that goes in an update: the same whether he pressed Save, or filmed it and went on to the next job */
 export function inputOf(s: Store, job: Job, day: string, d: Pick<Draft, 'marks' | 'photos' | 'read' | 'entry'>, o: Partial<More> & { /** its first one, on a job that was going already */ first?: boolean } = {}): DailyInput {
   const rooms = (s.rooms[job.id] || []).filter((r) => r.surfaces.length), noRooms = !rooms.length, read = d.read
@@ -274,7 +277,7 @@ export function inputOf(s: Store, job: Job, day: string, d: Pick<Draft, 'marks' 
   Object.entries(d.photos).filter(([, l]) => l.length).forEach(([k, list]) => { const [room, surface] = k.split('::'); roomOf(k === '*' || noRooms ? WHOLE : room).media.push(...list.map((m) => (surface && !noRooms ? { ...m, surface } : m))) })
   if (noRooms && o.done?.trim()) roomOf(WHOLE).note = o.done.trim()
   return {
-    who: crewOf(s, job, day), workers: job.workers, blocked: !!o.blocked, shortage: !!o.shortage, change: !!o.change, tomorrow: [], note: o.note?.trim() || undefined, day: day !== TODAY ? day : undefined, rooms: [...byRoom.values()], ...(read?.said ? { heard: read.said } : {}),
+    who: crewOf(s, job, day), workers: peopleOn(job, day), blocked: !!o.blocked, shortage: !!o.shortage, change: !!o.change, tomorrow: [], note: o.note?.trim() || undefined, day: day !== TODAY ? day : undefined, rooms: [...byRoom.values()], ...(read?.said ? { heard: read.said } : {}),
     ...(o.first ? { before: was ? moves.map((m) => ({ room: m.room, surface: m.surface, to: m.to })) : [] } : {}),
   }
 }
@@ -366,6 +369,7 @@ export function ReviewPanel({ job, day, dayPick, onMark, onFilm, film, first, sa
   const lib = React.useRef<HTMLInputElement>(null)
   const camFor = React.useRef('*')
   const who = e0?.who || crewOf(s, job, day)
+  const people = e0 ? e0.workers : peopleOn(job, day)
   const crewName = personOf(who)?.short || PEOPLE[who]?.short || 'The crew'
   const shoot = (key: string) => { camFor.current = key; cam.current?.click() }
   const say = JSON.stringify([d.marks, Object.entries(d.photos).map(([k, l]) => [k, l.map((m) => m.id)]), (read?.rooms || []).map((r) => [r.room, r.say]), note, done, blocked, shortage, change, old]), start = React.useRef(say)
@@ -420,7 +424,7 @@ export function ReviewPanel({ job, day, dayPick, onMark, onFilm, film, first, sa
       <input ref={lib} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => { take('*', e.target.files); e.target.value = '' }} data-review-library />
       <div className="flex flex-wrap gap-2" data-review-chips>
         {dayPick || <span className={chip} data-review-day>{past ? `${dayShort(day)} · put in late` : `Today, ${md(TODAY)}`}</span>}
-        <span className={chip}>{crewName}{job.workers && job.workers > 1 ? ` · ${job.workers} people` : ''}</span>
+        <span className={chip}>{crewName}{people && people > 1 ? ` · ${people} people` : ''}</span>
       </div>
       {noRooms && !read && film}
       {e0?.filling && <Filling jobId={job.id} e={e0} />}
@@ -717,10 +721,10 @@ export function UpdateLine({ job, label, entries, open, onToggle }: { job: Job; 
   const words = shortSummaryOf(items) || said || entries.find((e) => e.note)?.note || [...moved.values()].flatMap((m) => m.notes)[0] || 'The crew was there. Nothing marked.'
   return (
     <div className="border-t border-line-2 first:border-t-0" data-update-line={label}>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-[#f7f5f1] max-sm:px-3" data-update-line-head>
-        <span className="w-[6.5rem] shrink-0 text-[0.9375rem] font-semibold text-ink max-sm:w-[6rem]">{label}</span>
-        <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug text-ink-2" data-update-line-words>{words}</span>
-        <span className="flex shrink-0 items-center gap-1.5 text-[0.8125rem] text-muted tnum">{pics ? `${pics} ${pics === 1 ? 'photo' : 'photos'}` : ''}<ChevronDown className={cn('h-4 w-4 text-faint transition-transform', open && 'rotate-180')} /></span>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="grid min-h-[3rem] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-5 py-2 text-left transition-colors hover:bg-[#f7f5f1] max-sm:gap-y-0.5 max-sm:px-3.5 max-sm:py-2.5 sm:grid-cols-[6.5rem_minmax(0,1fr)_auto]" data-update-line-head>
+        <span className="text-[0.9375rem] font-medium leading-6 text-ink">{label}</span>
+        <FitLine text={words} className="text-[0.9375rem] leading-6 text-ink-2 max-sm:order-last max-sm:col-span-2" data-update-line-words />
+        <span className="flex items-center gap-2 text-[0.875rem] text-muted tnum">{pics ? `${pics} ${pics === 1 ? 'photo' : 'photos'}` : ''}<ChevronDown className={cn('h-4 w-4 text-faint transition-transform', open && 'rotate-180')} /></span>
       </button>
       {open && <UpdateCard job={job} label={label} entries={entries} flat />}
     </div>

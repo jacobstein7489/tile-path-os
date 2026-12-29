@@ -17,15 +17,23 @@ import { FilesTab, HistoryTab } from './files'
 import { PricingWorkspace } from '../pricing'
 import { ScopeTab } from './scope-tab'
 import { projectStatus } from '../statuses'
-import { ProjectBoard, RoomBody, partAt, partsOf, viewFromTab, tabFromLink, trackOfStep, type BoardView, type BoardTab, type Part } from './board'
+import { ProjectBoard, RoomBody, partAt, partsOf, viewFromTab, tabFromLink, trackOfStep, seesMoney, type BoardView, type BoardTab, type Part } from './board'
 import { type OpenTrack } from './standing'
 import { tracksFor, bookingOf, TRACKS, type TrackKey } from '../tracks'
 import { ScopeDoc, scopeRev } from './scopedoc'
 import { md, isoFromLabel } from '@/tileos/lib/today'
-import { GcLine } from '../gcwait'
 import { mapsTo } from '@/tileos/lib/route'
 import { directionsTo } from '../pin'
 import { StageNow } from './stageline'
+import { PartHead } from './kit'
+import { DesignerPick, StorePick } from './details'
+import { FitLine } from '@/tileos/components/ui/fit'
+import { designerOf } from '@/tileos/data/directory'
+import { tileStoreOf } from '../tiles'
+import { ipoStatus } from '../postand'
+import { ipoTotal, soldOf } from '../poratio'
+import { withHim } from '../pocheck'
+import { qbScopeReady } from '../qbscope'
 
 export { floorsOf }
 export type PTab = 'ready' | 'install' | 'punch' | 'money'
@@ -83,23 +91,25 @@ export function ProjectWindow({ id, tab: initial, level }: { id: string; tab?: s
   const at = partAt(parts, st.tab)
   const pick = (t: BoardTab) => { st.setView(null); if (t !== 'stands') st.setOpen(null); st.setTab(t) }
   const cur = parts.find((p) => p.key === at)
+  /* the line on top: the part that's open puts its own count and buttons there (kit, PaperBar) */
+  const [head, setHead] = React.useState<HTMLElement | null>(null)
   return (
-    <Modal level={level} size="full" tall onClose={s.close} title={job.name} ownHead asideClass="w-[18rem] max-lg:hidden"
+    <Modal level={level} size="full" tall onClose={s.close} title={job.name} ownHead asideClass="w-[20rem] max-lg:hidden"
       aside={<Side job={job} parts={parts} at={at} onPick={pick} />}
       header={
         <>
           <Top job={job} parts={parts} at={at} onPick={pick} />
-          <div className="flex min-h-[4.75rem] items-center gap-4 px-7 pt-3 max-lg:hidden" data-stands-head>
-            <h2 className={cn(WIN_TITLE, 'min-w-0 flex-1 break-words')} data-part-title>{cur?.label || headStatus(s, job).label}</h2>
+          <div className="flex min-h-[4.5rem] items-center gap-4 px-7 max-lg:hidden" data-stands-head>
+            <h2 className={cn(WIN_TITLE, 'shrink-0')} data-part-title>{cur?.label || headStatus(s, job).label}</h2>
+            <div ref={setHead} className="flex min-w-0 flex-1 items-center" data-part-tools />
             <CloseButton onClick={s.close} />
           </div>
-          {!pricing && <div className="px-7 empty:hidden max-lg:pb-2.5 max-lg:pt-0.5 max-sm:px-4 max-sm:pb-0 lg:-mt-2 lg:pb-3"><GcLine job={job} /></div>}
         </>
       }
       bodyClass="overflow-hidden"
     >
       {pricing ? <div className="scroll-soft h-full overflow-y-auto px-7 pb-7 max-sm:p-4"><PricingWorkspace job={job} /></div>
-        : <ProjectBoard job={job} open={st.open} setOpen={st.setOpen} view={st.view} setView={st.setView} onStep={st.onStep} tab={at} setTab={st.setTab} />}
+        : <PartHead.Provider value={head}><ProjectBoard job={job} open={st.open} setOpen={st.setOpen} view={st.view} setView={st.setView} onStep={st.onStep} tab={at} setTab={st.setTab} /></PartHead.Provider>}
     </Modal>
   )
 }
@@ -151,20 +161,20 @@ function Side({ job, parts, at, onPick }: SideProps) {
           {a.more?.(<button type="button" aria-label="More for this project" className={DOT} data-project-more><MoreHorizontal /></button>)}
         </div>
       </div>
-      <div className="scroll-green relative mt-5 min-h-0 flex-1 overflow-y-auto">
-        {parts.length > 0 && <div className="px-6 pb-4"><StageNow job={job} onTab={onPick} /></div>}
+      <div className="scroll-green relative mt-4 min-h-0 flex-1 overflow-y-auto">
+        {parts.length > 0 && <div className="px-6 pb-3"><StageNow job={job} onTab={onPick} /></div>}
         <nav role="tablist" aria-orientation="vertical" className="flex flex-col gap-0.5 px-3" data-board-tabs>
           {parts.map((p) => {
             const on = p.key === at, Icon = p.icon
             return (
               <button key={p.key} type="button" role="tab" aria-selected={on} data-tab={p.key} onClick={() => onPick(p.key)}
-                className={cn('flex min-h-[2.375rem] w-full items-center gap-3 rounded-[0.75rem] px-3 text-left text-[0.9375rem] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60', on ? 'on-paper bg-[#f7f4ed] font-semibold text-ink' : 'font-medium text-ink-2 hover:bg-white/[.07] hover:text-ink')}>
+                className={cn('flex min-h-[2.25rem] w-full items-center gap-3 rounded-[0.75rem] px-3 text-left text-[0.9375rem] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60', on ? 'on-paper bg-[#f7f4ed] font-semibold text-ink' : 'font-medium text-ink-2 hover:bg-white/[.07] hover:text-ink')}>
                 <Icon className={cn('h-[1.125rem] w-[1.125rem] shrink-0', !on && 'opacity-70')} strokeWidth={1.8} />{p.label}
               </button>
             )
           })}
         </nav>
-        <Facts job={job} pricing={!parts.length} />
+        <Facts job={job} pricing={!parts.length} onTab={onPick} className="px-6 pb-4 pt-3.5" />
       </div>
     </div>
   )
@@ -172,6 +182,7 @@ function Side({ job, parts, at, onPick }: SideProps) {
 /** a phone, a tablet: the same, on top */
 function Top({ job, parts, at, onPick }: SideProps) {
   const win = React.useContext(WinCtx), a = useActs(job)
+  const [more, setMore] = React.useState(false)
   /* four in the line, whole words; the rest under More, which says the one you're on */
   const first = parts.length > 5 ? parts.slice(0, 4) : parts, rest = parts.slice(first.length), other = rest.find((p) => p.key === at)
   const tab = (on: boolean) => cn('relative inline-flex h-11 min-w-0 items-center gap-1 whitespace-nowrap text-[0.9375rem] font-semibold transition-colors', on ? 'text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[0.1875rem] after:rounded-t-full after:bg-[#f7f4ed]' : 'text-muted')
@@ -185,7 +196,11 @@ function Top({ job, parts, at, onPick }: SideProps) {
         {a.add && <button type="button" onClick={a.add} aria-label="Add to this project" className={DOT} data-project-add><Plus /></button>}
         {a.more?.(<button type="button" aria-label="More for this project" className={DOT} data-project-more><MoreHorizontal /></button>)}
       </div>
-      <Where job={job} className="relative mt-1 px-5" />
+      <div className="relative mt-1 flex min-h-7 items-center gap-3 px-5">
+        <Where job={job} className="min-w-0 flex-1" />
+        <button type="button" onClick={() => setMore(!more)} aria-expanded={more} className="ml-auto inline-flex min-h-9 shrink-0 items-center gap-1 text-[0.9375rem] font-semibold text-ink" data-project-details>Details<ChevronDown className={cn('h-4 w-4 transition-transform', more && 'rotate-180')} /></button>
+      </div>
+      {more && <Facts job={job} pricing={!parts.length} onTab={onPick} className="relative px-5 pb-1 pt-1.5" />}
       {parts.length > 0 && <div className="relative px-5 pt-3"><StageNow job={job} onTab={onPick} /></div>}
       {parts.length > 0 ? (
         <div role="tablist" className="relative mt-1.5 flex justify-between gap-3 px-5 sm:justify-start sm:gap-8" data-board-tabs>
@@ -229,31 +244,46 @@ export function datesOf(s: Store, job: Job): string {
   if (en) return `Ends ${en}`
   return ''
 }
-/** (Dec 25, Jacob: "who the installer is… are you kidding me?") the facts, each with its name, each one a tap: the customer,
- *  the installer, the estimate, the days */
-function Facts({ job, pricing }: { job: Job; pricing?: boolean }) {
-  const s = useStore()
+/** (Dec 25, Jacob: "who the installer is… are you kidding me?") the facts, each with its name. (Dec 29, 10:16, Jacob: "I like everything is
+ *  1 row, nice, clean. It's missing designer. It's missing some important fields there. Display it. If there isn't, then keep it empty,
+ *  but display the fields") Every one of them, always, one row each. A tap opens it, or fills it in */
+const VAL = 'flex min-h-[1.625rem] w-full min-w-0 items-center gap-1.5 rounded-md text-left text-[0.9375rem] leading-[1.625rem] max-lg:min-h-9 max-lg:text-[1rem] text-ink outline-none enabled:hover:underline focus-visible:ring-2 focus-visible:ring-white/60'
+function Facts({ job, pricing, className, onTab }: { job: Job; pricing?: boolean; className?: string; onTab?: (t: BoardTab) => void }) {
+  const s = useStore(), role = s.role
   /* (Dec 25, Jacob: "once you go into the job, you don't have the estimate") what's approved in QuickBooks, in all, one
      number; a tap: the estimate, or the list of them */
-  const qb = useQbEstimates()
-  const mine = roleDef(s.role).nav.includes('money') && qb.state === 'ok' ? qbOfJob(job, qb.list) : []
-  const yes = mine.filter((e) => qbCat(e) === 'approved')
-  const est = (!pricing ? yes[0] : undefined) || mine[0]
+  const qb = useQbEstimates(), money = roleDef(role).nav.includes('money') || roleDef(role).nav.includes('estimates')
+  const mine = money && qb.state === 'ok' ? qbOfJob(job, qb.list) : [], yes = mine.filter((e) => qbCat(e) === 'approved'), est = (!pricing ? yes[0] : undefined) || mine[0]
+  const sold = money && !est && !pricing ? soldOf(s, job.id).sold : 0
   const crew = (installerOf(s, job) || job.crew) as PersonKey | undefined
-  const canPick = !['client', 'crew'].includes(s.role) && !['closeout', 'complete'].includes(job.stage)
-  const dates = pricing ? '' : datesOf(s, job)
-  const row = (name: string, value: React.ReactNode, onClick?: () => void, attrs: Record<string, string> = {}) => (
-    <div className="contents">
-      <dt className="text-[0.8125rem] leading-6 text-muted">{name}</dt>
-      <dd className="m-0 min-w-0 break-words text-[0.875rem] leading-6 text-ink">{onClick ? <button type="button" onClick={onClick} className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-left hover:underline" {...attrs}>{value}</button> : <span {...attrs}>{value}</span>}</dd>
+  const over = ['closeout', 'complete'].includes(job.stage), office = ['owner', 'pm', 'office', 'estimator'].includes(role)
+  const canPick = !['client', 'crew'].includes(role) && !over
+  const designer = designerOf(s.designers, job), store = tileStoreOf(s, job.id)
+  /* his PO: the ones out, or the one on its way (a draft with something in it) */
+  const pos = s.ipos.filter((p) => p.jobId === job.id && p.status !== 'Rejected'), out = pos.filter((p) => p.status !== 'Draft'), draft = pos.find((p) => p.status === 'Draft' && (withHim(p) || ipoTotal(p) > 0)), po = out.length ? out : draft ? [draft] : []
+  const book = pricing ? undefined : bookingOf(s, job), dates = pricing ? '' : datesOf(s, job)
+  const empty = (can: boolean) => <span className="text-muted" data-fact-empty>{can ? 'Add' : '–'}</span>
+  const row = (name: string, value: React.ReactNode) => (
+    <div className="contents" data-fact={name}>
+      <dt className="text-[0.8125rem] leading-[1.625rem] text-muted max-lg:text-[0.9375rem]">{name}</dt>
+      <dd className="m-0 min-w-0">{value}</dd>
     </div>
   )
+  const val = (value: React.ReactNode, onClick?: () => void, attrs: Record<string, string> = {}) => <button type="button" disabled={!onClick} onClick={onClick} className={VAL} {...attrs}>{value}</button>
   return (
-    <dl className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 px-6 pb-6 pt-5" data-project-facts>
-      {row('Customer', job.client, () => s.open({ t: 'customer', id: job.clientId }), { 'data-project-client': '' })}
-      {!pricing && row('Installer', crew && PEOPLE[crew] ? <><span className="on-paper inline-flex"><Avatar who={crew} size={20} /></span>{PEOPLE[crew].short}</> : <span className="text-muted">Not picked</span>, crew || canPick ? () => s.open({ t: 'installerwin', jobId: job.id }) : undefined, { 'data-project-installer': crew || 'none' })}
-      {est && row(mine.length > 1 ? 'Estimates' : 'Estimate', <span className="tnum">{fmtMoney(yes.length ? yes.reduce((n, x) => n + x.total, 0) : est.total)}</span>, () => s.open({ t: 'qbest', id: est.id, ids: mine.map((x) => x.id), all: mine.length > 1 }), { 'data-project-estimate': est.id })}
-      {!pricing && row('Dates', <span className={dates ? 'whitespace-nowrap' : 'text-muted'}>{dates || 'No dates yet'}</span>, undefined, { 'data-project-dates': '' })}
+    <dl className={cn('grid grid-cols-[4.75rem_minmax(0,1fr)] items-center gap-x-3', className)} data-project-facts>
+      {row('Customer', val(<FitLine text={job.client} />, () => s.open({ t: 'customer', id: job.clientId }), { 'data-project-client': '' }))}
+      {row('Designer', office ? <DesignerPick job={job} trigger={<button type="button" className={VAL} data-project-designer={designer?.id || 'none'}>{designer ? <FitLine text={designer.name} /> : empty(true)}</button>} /> : val(designer ? <FitLine text={designer.name} /> : empty(false)))}
+      {row('Tile store', office ? <StorePick job={job} trigger={<button type="button" className={VAL} data-project-store={store || 'none'}>{store ? <FitLine text={store} /> : empty(true)}</button>} /> : val(store ? <FitLine text={store} /> : empty(false)))}
+      {money && row('Estimate', est
+        ? val(<span className="tnum">{fmtMoney(yes.length ? yes.reduce((n, x) => n + x.total, 0) : est.total)}{mine.length > 1 && <span className="text-muted"> · {mine.length}</span>}</span>, () => s.open({ t: 'qbest', id: est.id, ids: mine.map((x) => x.id), all: mine.length > 1 }), { 'data-project-estimate': est.id })
+        : sold ? val(<span className="tnum">{fmtMoney(sold)}</span>, onTab && seesMoney(role) ? () => onTab('billing') : undefined, { 'data-project-estimate': 'sold' })
+        : val(empty(office && qbScopeReady()), office && qbScopeReady() ? () => s.open({ t: 'qbscope', jobId: job.id }) : undefined, { 'data-project-estimate': 'none' }))}
+      {!pricing && row('Installer', val(crew && PEOPLE[crew] ? <><span className="on-paper inline-flex shrink-0"><Avatar who={crew} size={20} /></span><FitLine text={PEOPLE[crew].short} /></> : empty(canPick), crew || canPick ? () => s.open({ t: 'installerwin', jobId: job.id }) : undefined, { 'data-project-installer': crew || 'none' }))}
+      {!pricing && money && row(po.length > 1 ? 'POs' : 'PO', po.length
+        ? val(<span className="whitespace-nowrap tnum">{fmtMoney(po.reduce((n, p) => n + ipoTotal(p), 0))}<span className="text-muted"> · {po.length > 1 ? po.length : ipoStatus(po[0]).label}</span></span>, () => s.open({ t: 'ipo', id: po[po.length - 1].id }), { 'data-project-po': po[0].id })
+        : val(empty(office && !over), office && !over ? () => s.open({ t: 'book', jobId: job.id, ...(crew ? { crew } : {}) }) : undefined, { 'data-project-po': 'none' }))}
+      {!pricing && row('Dates', val(dates ? <span className="whitespace-nowrap">{dates}</span> : empty(office && !over), book && canPick ? () => s.open({ t: 'booking', id: book.id }) : office && !over ? () => s.open({ t: 'editproject', id: job.id }) : undefined, { 'data-project-dates': '' }))}
     </dl>
   )
 }

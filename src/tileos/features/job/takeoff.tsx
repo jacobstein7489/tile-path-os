@@ -16,6 +16,7 @@ import { SearchSelect } from '@/tileos/components/ui/select'
 import { ItemThumb } from '../items'
 import { addMat, setMatQty, removeMat, restoreMat } from '../matedit'
 import { HEAD_ROW } from '@/tileos/components/ui/page'
+import { FitLine } from '@/tileos/components/ui/fit'
 import { TileImg } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { needNow, orderShort } from '@/tileos/data/work'
@@ -138,13 +139,13 @@ function TileLine({ job, tag, xs, room, simple, first }: { job: Job; tag: string
       <button type="button" disabled={simple || !t} onClick={() => s.open({ t: 'tile', jobId: job.id, tag })} className="flex min-w-0 items-center gap-3 text-left enabled:hover:[&_b]:text-brand-700" data-tile-open={tag}>
         <TileImg tile={t} size={PIC_LG} radius={4} className="max-lg:hidden" />
         <TileImg tile={t} size={PIC_SM} radius={6} className="lg:hidden" />
-        <span className="min-w-0 leading-snug">
+        <span className="min-w-0 flex-1 leading-snug">
           <span className="block truncate text-[0.9375rem] text-ink max-lg:whitespace-normal max-lg:break-words"><b className="font-semibold tnum">{tag}</b> {t?.name || 'Tile'}{t?.size && <span className="whitespace-nowrap text-muted"> · {t.size}</span>}</span>
           {/* a smaller screen: where in the room and its square feet, under it */}
-          <span className="block truncate text-[0.8125rem] text-muted lg:hidden max-lg:whitespace-normal max-lg:break-words">{[byRoom || xs.map((x) => x.name).join(' · '), sfShown ? `${sfShown.toLocaleString('en-US')} SF` : '', also].filter(Boolean).join(' · ') || (xs.length ? '' : 'Not on a wall or floor yet')}</span>
+          <FitLine text={[sfShown ? `${sfShown.toLocaleString('en-US')} SF` : '', byRoom || xs.map((x) => x.name).join(' · '), also].filter(Boolean).join(' · ') || (xs.length ? '' : 'Not on a wall or floor yet')} className="text-[0.8125rem] leading-6 text-muted lg:hidden" />
         </span>
       </button>
-      <span className="min-w-0 break-words text-[0.875rem] leading-snug text-ink-2 max-lg:hidden" data-tile-where>{byRoom || (xs.length ? xs.map((x) => x.name).join(' · ') : <span className="text-faint"></span>)}{also && <span className="text-muted" data-tile-also> · {also}</span>}</span>
+      <FitLine text={[byRoom || xs.map((x) => x.name).join(' · '), also].filter(Boolean).join(' · ')} className="text-[0.875rem] text-ink-2 max-lg:hidden" data-tile-where />
       <span className="text-right text-[0.875rem] tnum text-ink-2 max-lg:hidden" data-tile-sf>{sfShown ? `${sfShown.toLocaleString('en-US')} SF` : <span className="text-faint"></span>}</span>
       {/* where it's at — tap it for what to do. On a tile PO that's still open: its number, one tap to it */}
       <span className="flex min-w-0 items-center justify-end gap-2 max-sm:justify-start max-sm:pl-[4.25rem]">

@@ -325,7 +325,7 @@ export function SubsPage() {
                     </div>
                   </div>
                 </Td>
-                <Td className="max-md:hidden">{now ? <span className="text-[0.875rem] text-ink-2">{s.jobs[now.jobId]?.name} <span className="text-muted">· {now.workers || 2} people</span></span> : <Status tone="ok">Free</Status>}</Td>
+                <Td className="max-md:hidden">{now ? <span className="text-[0.875rem] text-ink-2">{s.jobs[now.jobId]?.name} {now.workers ? <span className="text-muted">· {now.workers} people</span> : null}</span> : <Status tone="ok">Free</Status>}</Td>
                 <Td className="text-[0.875rem] max-lg:hidden">{f.iso === TODAY ? 'Now' : new Date(f.iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</Td>
                 <Td className="text-[0.875rem] max-md:hidden">{ipos.length ? `${ipos.length} PO${ipos.length > 1 ? 's' : ''}${open ? ` · ${open} open` : ''}` : <span className="text-faint">None</span>}</Td>
                 <Td className="max-xl:hidden">{(() => { const r = payRow(s, crew, PAY_WEEKS[0]); return r ? <span className="inline-flex items-center gap-2 text-[0.875rem]"><span className="font-semibold tnum text-ink">{fmtMoney(r.calc.total)}</span><Status tone={PAY_STATE[r.state].tone}>{r.state === 'check' ? 'Check bill' : r.state === 'ready' ? 'To approve' : PAY_STATE[r.state].label}</Status></span> : <span className="text-[0.875rem] text-faint"></span> })()}</Td>

@@ -14,11 +14,10 @@
  * days left. Red only when something's wrong: the GC wasn't told the same day, a reminder was skipped, the GC missed
  * the day he gave, or it's two days before we start and it's still not done (a week out: amber). */
 import * as React from 'react'
-import { Hourglass, Check, Copy, Send, ChevronLeft } from 'lucide-react'
+import { Check, Copy, Send, ChevronLeft } from 'lucide-react'
 import { useStore, meOf, NOW, addHist, watchingOf, type Store } from '@/tileos/store'
 import { Button, Chip, TextArea } from '@/tileos/components/ui/core'
 import { DatePresets } from '@/tileos/components/ui/overlay'
-import { cn } from '@/tileos/lib/utils'
 import { keepFiles } from '@/tileos/lib/files'
 import { PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
 import type { Task } from '@/tileos/data/work'
@@ -288,39 +287,6 @@ export function GcAnswer({ t, onDone, onBack }: { t: Task; onDone: () => void; o
           {sendOn ? `Send it to ${forName}` : done ? 'Done' : day ? `Check again ${labelFromIso(day) === 'Tomorrow' ? 'tomorrow' : labelFromIso(day)}` : 'Save'}
         </Button>
       </div>
-    </div>
-  )
-}
-
-/* ---------------- on the project, under where it is ---------------- */
-/** what the project waits on from the GC — one line: each thing (tap it: its window) and the days left */
-export function GcLine({ job }: { job: Job }) {
-  const s = useStore()
-  const list = gcWaits(s, job.id)
-  if (!list.length) return null
-  const first = gcState(list[0])
-  /* (Dec 10) a phone: all on one line when it fits; longer, "Waiting on the GC" on one line, what it waits on and the
-     next reminder on the line under it — in that order, never cut down to a stray letter */
-  const words = list.slice(0, 3).map((t) => gcWords(t.title)).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '') + first.text
-  const two = words.length > 28
-  return (
-    /* (Dec 24, Jacob: "nothing cut") whole words always — a long one goes on to the next line, never "CO-(" */
-    <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.8125rem]" data-gc-line={list.length}>
-      <Hourglass className="h-3.5 w-3.5 shrink-0 text-warn-600" />
-      <span className="shrink-0 font-medium text-warn-700">Waiting on the GC</span>
-      <span className={cn('shrink-0 text-faint', two && 'max-sm:hidden')} aria-hidden>·</span>
-      {two && <span className="basis-full sm:hidden" aria-hidden />}
-      <span className={cn('min-w-0', two && 'max-sm:pl-5')} data-gc-line-what>
-        {list.slice(0, 3).map((t, i) => (
-          <React.Fragment key={t.id}>
-            {i > 0 && <span className="text-muted">, </span>}
-            <button type="button" onClick={() => s.open({ t: 'task', id: t.id })} className="text-ink-2 hover:text-brand-700 hover:underline" data-gc-line-item={t.id}>{gcWords(t.title).replace(/\?$/, '')}</button>
-          </React.Fragment>
-        ))}
-        {list.length > 3 && <span className="text-muted"> and {list.length - 3} more</span>}
-      </span>
-      <span className="shrink-0 text-faint" aria-hidden>·</span>
-      <span className={cn('shrink-0', first.tone === 'bad' ? 'font-medium text-bad-600' : first.tone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-gc-line-state>{first.text}</span>
     </div>
   )
 }
