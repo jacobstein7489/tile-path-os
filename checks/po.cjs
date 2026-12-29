@@ -45,11 +45,11 @@ const V = (s) => `${s}:visible`
     is(`${size}: it can’t be sent half way`, await p.locator('[data-book-send]').isDisabled(), true)
     await p.click('[data-bulk-apply]'); await p.waitForTimeout(250); is(`${size}: kept`, await sum(), cash(t2)); is(`${size}: his price is asked, not taken`, [await p.locator('[data-rate-ask]').count(), (await rates())['q-floor']], [1, 6])
     await p.click('[data-rate-undo]'); await p.waitForTimeout(200); is(`${size}: undone`, await sum(), cash(t1))
-    /* 100 square feet off the walls */
+    /* a tenth of the walls' square feet off */
     await p.click('[data-po-bulk-open]'); await p.waitForTimeout(100)
-    await p.click('[data-bulk-what] button'); await p.waitForTimeout(150); await p.click('[role=option]:has-text("All walls")'); await p.waitForTimeout(100)
-    await p.click('[data-bulk-how] button'); await p.waitForTimeout(150); await p.click('[role=option]:has-text("Take off square feet")'); await p.waitForTimeout(100)
-    await p.fill('[data-bulk-value]', '89'); await p.waitForTimeout(200)
+    await p.click('[data-bulk-what] button'); await p.waitForTimeout(150); await p.click('[role=option]:has-text("All wall tile")'); await p.waitForTimeout(100)
+    await p.click('[data-bulk-how] button'); await p.waitForTimeout(150); await p.click('[role=option]:has-text("Lower the square feet by")'); await p.waitForTimeout(100)
+    await p.fill('[data-bulk-value]', '10'); await p.waitForTimeout(200)
     const says = await p.textContent('[data-bulk-say]'); is(`${size}: how much comes off is said`, says, (t) => /89 SF off/.test(t) && /\$712 less|\$71[0-4] less/.test(t))
     await p.click('[data-bulk-close]'); await p.waitForTimeout(150); is(`${size}: closed: nothing changed`, await sum(), cash(t1))
     /* a line and an area deleted: asked first */

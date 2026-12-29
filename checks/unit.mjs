@@ -45,11 +45,16 @@ const L = (item, n, unit, rate, room = 'Hall', extra = {}) => ({ item, itemId: i
 const rows = [L('Floor Tile Install', 100, 'SF', 6), L('Wall Tile Install', 200, 'SF', 8), L('Shower Floor Install', 20, 'SF', 15), L('Floor Border', 40, 'LF', 4), L('Niche Install', 2, '', 100), L('Floor Tile Install', 50, 'SF', 6, 'Laundry'), L('Backsplash Install', 30, 'SF', 14, 'Kitchen')]
 is('floors: not a shower’s, not a border', rows.map(B.isFloor), [true, false, false, false, false, true, false]); is('walls: not a backsplash', rows.map(B.isWall), [false, true, false, false, false, false, false])
 const r1 = B.bulkApply(rows, 'floors', 'rate', 5.5); is('all floors to $5.50', [r1.hit, r1.before, r1.after], [[0, 5], 3680 + 420 - 0, 3680 + 420 - 75].map((x, i) => (i ? rows.reduce((n, l) => n + l.amount, 0) - (i === 2 ? 75 : 0) : x)))
-const r2 = B.bulkApply(rows, 'floors', 'less', 30); is('30 SF off the floors, shared by size', [r2.rows[0].n, r2.rows[5].n, r2.off, r2.after - r2.before], [80, 40, 30, -180])
+{ const H = await load('lib/estheads.ts'), A = (room, floor) => ({ room, floor })
+  is('areas under their floors, in the order they come', H.byFloor([A('Kitchen', '1st floor'), A('Bath', '2nd floor'), A('Den', '1st floor'), A('Mat', '')]).map((g) => [g.floor, g.areas.map((a) => a.room)]), [['1st floor', ['Kitchen', 'Den']], ['2nd floor', ['Bath']], ['Other areas', ['Mat']]])
+  is('no floors: nothing is said', H.byFloor([A('Kitchen', ''), A('Bath', '')]).map((g) => g.floor), [''])
+  is('floors with no rooms: their cards say it', [H.byFloor([A('Main floor', 'Main floor')]).map((g) => g.floor), H.byFloor([A('Main floor', 'Main floor'), A('Fireplace', '')]).map((g) => g.floor), H.byFloor([A('Main floor', 'Main floor'), A('Bath', '2nd floor')]).map((g) => g.floor)], [[''], [''], ['Main floor', '2nd floor']])
+  is('its name once', [H.underFloor('Hall bathroom, 2nd floor (5x8) Tub', '2nd floor'), H.underFloor('Hall bathroom, 2nd floor', '2nd floor'), H.underFloor('Basement', 'Basement'), H.underFloor('Hall, 2nd floors', '2nd floor'), H.underFloor('Hall', '')], ['Hall bathroom (5x8) Tub', 'Hall bathroom', '', 'Hall, 2nd floors', 'Hall']) }
+const r2 = B.bulkApply(rows, 'floors', 'less', 20); is('20% of the floors’ square feet off', [r2.rows[0].n, r2.rows[5].n, r2.off, r2.after - r2.before], [80, 40, 30, -180])
 const r3 = B.bulkApply(rows, 'floors', 'less', 500); is('never less than none', [r3.rows[0].n ?? 0, r3.rows[5].n ?? 0, r3.off], [0, 0, 150])
 const r4 = B.bulkApply(rows, 'all', 'percent', -10); is('10% off all of it', [r4.rows[0].rate, r4.rows[0].amount, r4.rows[4].amount], [5.4, 540, 180])
 const r5 = B.bulkApply(rows, 'room:Laundry', 'percent', 20); is('one area up 20%', [r5.hit, r5.after - r5.before], [[5], 60])
-is('each kind of work to pick, with how much of it', B.bulkGroups(rows).slice(0, 4).map((g) => [g.label, g.lines, g.sf, g.unit]), [['Everything', 7, 400, 'SF'], ['All floors', 2, 150, 'SF'], ['All walls', 1, 200, 'SF'], ['Floor Tile Install', 2, 150, 'SF']])
+is('each kind of work to pick, with how much of it', B.bulkGroups(rows).slice(0, 4).map((g) => [g.label, g.lines, g.sf, g.unit]), [['Everything', 7, 400, 'SF'], ['All floor tile', 2, 150, 'SF'], ['All wall tile', 1, 200, 'SF'], ['Floor Tile Install', 2, 150, 'SF']])
 is('the same area twice is one', B.areasOf([...rows, L('Saddle', 1, '', 50)]).map((a) => [a.key, a.lines.length]), [['Hall', 6], ['Laundry', 1], ['Kitchen', 1]])
 /* ---- the lines of a big house on the page */
 const P = await load('lib/poline.ts')

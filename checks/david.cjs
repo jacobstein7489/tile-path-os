@@ -44,11 +44,11 @@ const V = (s) => `${s}:visible`
     is(`${size}: the floors at $14: the total, and over the line in red`, [await sum().then((x) => [x.foot, x.over > 0]), await q.textContent('.did span')], [[cash(t2), true], '12 lines changed.']); await shot('3')
     is(`${size}: and that’s what goes`, (await sent(q)).total, t2)
     await q.click('.did button'); await q.waitForTimeout(60); is(`${size}: undone`, (await sum()).foot, cash(t1))
-    /* the walls down a tenth, 89 square feet off them */
+    /* the walls down a tenth, a tenth of their square feet off */
     await q.click('[data-bulk]'); await q.selectOption('[data-what]', 'walls'); await q.selectOption('[data-how]', 'down'); await q.fill('[data-val]', '10'); await q.click('[data-go]'); await q.waitForTimeout(60)
     const walls = [148, 312, 96, 94, 122, 118], w1 = walls.reduce((n, x) => n + Math.round(x * 7.2) - x * 8, 0); is(`${size}: the walls down 10%`, (await sum()).foot, cash(t1 + w1)); await q.click('.did button')
-    await q.click('[data-bulk]'); await q.selectOption('[data-what]', 'walls'); await q.selectOption('[data-how]', 'less'); await q.fill('[data-val]', '89'); await q.click('[data-go]'); await q.waitForTimeout(60)
-    const off = await q.evaluate((T) => T - Number(document.querySelector('.tb [data-total]').textContent.replace(/\D/g, '')), t1); is(`${size}: 89 SF off the walls`, Math.abs(off - 712) <= 4, true); await q.click('.did button')
+    await q.click('[data-bulk]'); await q.selectOption('[data-what]', 'walls'); await q.selectOption('[data-how]', 'less'); await q.fill('[data-val]', '10'); await q.click('[data-go]'); await q.waitForTimeout(60)
+    const off = await q.evaluate((T) => T - Number(document.querySelector('.tb [data-total]').textContent.replace(/\D/g, '')), t1); is(`${size}: 10% of the walls’ square feet off`, Math.abs(off - 712) <= 4, true); await q.click('.did button')
     /* one line deleted (asked on the button), one added */
     const n0 = await q.locator('.e').count(); await row.locator('.x').click(); is(`${size}: one tap only asks`, await q.locator('.e').count(), n0); await row.locator('.x').click(); await q.waitForTimeout(60); is(`${size}: the second deletes it`, await q.locator('.e').count(), n0 - 1)
     await q.click('[data-add]'); await q.waitForTimeout(80); const mine = q.locator('.e').last(); await mine.locator('[name=item]').fill('Heated floor mat'); await mine.locator('[name=pay]').fill('200'); await q.waitForTimeout(60); await shot('4')
