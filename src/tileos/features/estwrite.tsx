@@ -129,7 +129,7 @@ function Words({ l, onChange, onPick, usual, near, onEnter }: { l: WLine; onChan
           if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false) }
           if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (hits[at]) pick(hits[at]); else { setOpen(false); onEnter() } }
         }}
-        className={cn(BOX, '-ml-2 block w-[calc(100%+0.5rem)] scroll-mt-4 resize-none overflow-hidden break-words px-2 py-[0.375rem] leading-[1.375rem]')}
+        className={cn(BOX, '-ml-2 block w-[calc(100%+0.5rem)] scroll-mt-4 resize-none overflow-hidden break-words px-2 pb-[0.3125rem] pt-[0.4375rem] leading-[1.375rem]')}
       />
       {hits.length > 0 && (
         <div ref={list} className="absolute left-0 top-full z-30 mt-1 w-[min(27rem,100%)] min-w-[17rem] rounded-[0.75rem] border border-line bg-white p-1 shadow-pop" data-w-hits>
