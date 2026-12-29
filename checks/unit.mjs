@@ -76,7 +76,7 @@ const io = { async read(c, id) { const d = db.get(c + '/' + id); return d ? { da
 const fresh = (more = {}) => { db.clear(); sent.length = pushed.length = 0; db.set('ipos/PO-9', { at: 1, data: { id: 'PO-9', jobId: 'j', crew: 'leo', status: 'Draft', date: 'Dec 28', lines: many, changes: [], log: [], check: { who: 'David', from: 'Yanky', at: '2026-12-28T19:00:00Z', sold: 90000 }, ...more } }); db.set('jobs/j', { at: 1, data: { id: 'j', name: '48 Harbor Lane', address: '48 Harbor Lane, Lakewood' } }); db.set('team/leo', { at: 1, data: { key: 'leo', first: 'Leo', phone: '7325550100' } }) }
 const tok = K.checkToken('PO-9'), stamp = (l) => P.stampOf(l)
 fresh(); const page = await (await K.openedPage(tok, {}, io)).text()
-is('his page: whose, how much, one button', [/Leo’s pay · PO-9/.test(page), /Approve and send to Leo/.test(page), (page.match(/name="k" value="\d+"/g) || []).length], [true, true, 140])
+is('his page: whose, how much, one button', [/Leo’s pay · PO-9/.test(page), /Approve and send<span class="wide">&nbsp;to Leo/.test(page), (page.match(/name="k" value="\d+"/g) || []).length], [true, true, 140])
 is('a link someone made up opens nothing', (await K.openedPage(tok.slice(0, -2) + 'xx', {}, io)).status, 404)
 const pay = [...f.pay]; pay[0] = '100'
 const res = await K.openedAnswer(tok, { do: 'send', v: stamp(many), ...f, pay }, io); is('approved', res.status, 303)
@@ -90,4 +90,96 @@ const html = M.briefMail({ first: 'David', say: 'Open it <now>', job: 'A & B', t
 is('one button, one link, nothing unescaped', [(html.match(/<a /g) || []).length, /<now>/.test(html), /A &amp; B/.test(html), /logo-email-white\.png/.test(html)], [1, false, true, true])
 is('the company’s own logo is never on the green', [/logo-email-white/.test(M.mailFrame('x', { logo: 'v1' })), /api\/logo\?v=v1/.test(M.mailFrame('x', { logo: 'v1' }))], [false, true])
 is('how big a job is', [M.sizeOf(many), M.sizeOf([{ room: 'A' }]), M.sizeOf([])], ['140 areas, 140 lines', '1 line', ''])
+/* ---- (Dec 29, 10:51) a WhatsApp of ours: our page on a button, the number it goes from, and how far it got */
+{
+  const T = await load('lib/telnyx.server.ts'), LINK = 'https://cobblestone.lovable.app/p/c.PO-1053.abcdefghijklmnopqrstuvwx', words = `Hi David, please approve Philip’s PO for 48 Harbor Lane, $18,320. Open it to approve it or change it: ${LINK}`
+  const net = (answer) => { const sent = []; const f = async (url, o = {}) => { const body = o.body ? JSON.parse(o.body) : undefined; const r = answer(url, body, sent.length) || { status: 200, json: { data: [] } }; if (/messages\/whatsapp$/.test(url)) sent.push(body); return { status: r.status, json: async () => r.json } }; return { f, sent } }
+  const nums = { status: 200, json: { data: [{ phone_number: '+15550001111', coexistence_state: null }, { phone_number: '+17325550100', coexistence_state: 'active', messaging_profile_id: 'prof-1' }] } }
+  const a = net((url) => (/phone_numbers/.test(url) ? nums : /messages\/whatsapp/.test(url) ? { status: 200, json: { data: { id: 'sid-1' } } } : null))
+  const r1 = await T.sendWhatsApp('(732) 555-0199', words, 'k', a.f)
+  is('sent: its id, and the office’s own number, not the other one there', r1, { ok: true, id: 'sid-1', from: '+17325550100' })
+  is('our page is on a button, not in the words', a.sent[0].whatsapp_message, { type: 'interactive', interactive: { type: 'cta_url', body: { text: 'Hi David, please approve Philip’s PO for 48 Harbor Lane, $18,320. Open it to approve it or change it.' }, action: { name: 'cta_url', parameters: { display_text: 'Check the PO', url: LINK } } } })
+  const plain = net((url) => (/messages\/whatsapp/.test(url) ? { status: 200, json: { data: { id: 'sid-2' } } } : null)); await T.sendWhatsApp('7325550199', 'See you at 9', 'k', plain.f)
+  is('just words: just words', plain.sent[0].whatsapp_message, { type: 'text', text: { body: 'See you at 9', preview_url: false } })
+  const no = net((url, body) => (/messages\/whatsapp/.test(url) ? (body.whatsapp_message.type === 'interactive' ? { status: 422, json: { errors: [{ code: '10015', title: 'Invalid', detail: 'cta_url is not allowed' }] } } : { status: 200, json: { data: { id: 'sid-3' } } }) : null)); const r3 = await T.sendWhatsApp('7325550199', words, 'k', no.f)
+  is('no button allowed: the words with the link', [r3.ok, no.sent.length, no.sent[1].whatsapp_message.text.body === words, no.sent[1].whatsapp_message.text.preview_url], [true, 2, true, true])
+  const old = net((url) => (/messages\/whatsapp/.test(url) ? { status: 400, json: { errors: [{ code: '131047', detail: 'Re-engagement message' }] } } : null)); const r4 = await T.sendWhatsApp('7325550199', words, 'k', old.f)
+  is('more than a day: asked once, not twice', [r4.ok, r4.window, old.sent.length], [false, true, 1])
+  is('how far, out of a report', [['message.sent', { to: [{ status: 'sent' }] }], ['message.finalized', { to: [{ status: 'delivered' }] }], ['message.read', { to: [{ status: 'read' }] }], ['message.finalized', { to: [{ status: 'delivery_unconfirmed' }] }], ['', { to: [{ status: 'queued' }] }], ['message.finalized', { to: [{ status: 'delivery_failed' }], errors: [{ code: '40008', title: 'Undeliverable', detail: '(#131026) Message undeliverable' }] }], ['message.finalized', { to: [{ status: 'failed' }], errors: [{ code: '40999', detail: 'Something odd' }] }]].map(([t, x]) => T.reportOf(t, x)),
+    [{ state: 'sent' }, { state: 'delivered' }, { state: 'read' }, { state: 'sent' }, null, { state: 'failed', why: 'WhatsApp couldn’t deliver it. The number may not be on WhatsApp, or their WhatsApp is out of date.' }, { state: 'failed', why: 'WhatsApp says: Something odd' }])
+  /* the server: reports onto the line, whichever comes first */
+  const rows = new Map(), key = (c, id) => c + '|' + id, dig = (r, path) => { const parts = path.split(/->>?/); return parts.reduce((o, k) => (o == null ? o : o[k]), r) }
+  let tick = 0
+  const table = (name) => {
+    const q = { f: [], n: 1e9 }
+    const pick = () => [...rows.values()].filter((r) => r.table === name && q.f.every((x) => x(r)))
+    const run = () => {
+      if (q.op === 'upsert') { for (const r of [].concat(q.v)) { const k = key(r.collection || '', r.id ?? r.tag); if (q.o?.ignoreDuplicates && rows.has(k)) continue; rows.set(k, { table: name, ...JSON.parse(JSON.stringify(r)), updated_at: 'u' + ++tick }) } return { data: null, error: null } }
+      const got = pick().slice(0, q.n)
+      if (q.op === 'update') { got.forEach((r) => Object.assign(r, JSON.parse(JSON.stringify(q.v)), { updated_at: 'u' + ++tick })); return { data: got.map((r) => ({ id: r.id })), error: null } }
+      if (q.op === 'delete') { got.forEach((r) => rows.delete(key(r.collection || '', r.id ?? r.tag))); return { data: got.map((r) => ({ id: r.id })), error: null } }
+      return { data: JSON.parse(JSON.stringify(got)), error: null }
+    }
+    const o = { select: () => o, eq: (p, v) => { q.f.push((r) => dig(r, p) === v); return o }, like: (p, v) => { const re = new RegExp('^' + v.replace(/[.+]/g, '\\$&').replace(/%/g, '.*') + '$'); q.f.push((r) => re.test(String(dig(r, p) ?? ''))); return o }, in: (p, v) => { q.f.push((r) => v.includes(dig(r, p))); return o }, order: () => o, limit: (n) => { q.n = n; return o }, upsert: (v, x) => { q.op = 'upsert'; q.v = v; q.o = x; return o }, insert: (v) => { q.op = 'upsert'; q.v = v; return o }, update: (v) => { q.op = 'update'; q.v = v; return o }, delete: () => { q.op = 'delete'; return o }, maybeSingle: async () => { const r = run(); return { data: r.data?.[0] ?? null, error: null } }, then: (a, b) => Promise.resolve(run()).then(a, b) }
+    return o
+  }
+  globalThis.__db = { from: table }
+  process.env.WHATSAPP_HOOK_SECRET = 'made-up'
+  const W = await load('lib/whatsapp.server.ts'), code = W.hookCode()
+  const post = async (event_type, payload, at = '2026-12-29T15:43:00Z') => { const r = await W.takeWhatsApp(new Request(`https://x.test/api/whatsapp?k=${code}`, { method: 'POST', body: JSON.stringify({ data: { event_type, id: 'e' + Math.random(), occurred_at: at, payload } }) })); return [r.status, await r.json()] }
+  const line = (id) => rows.get('notices|' + id)?.data?.wa
+  await W.keepOurs({ id: 'wa.out.1', phone: '(732) 555-0199', body: 'Hi David', by: 'ys', sent: { ok: true, id: 'sid-aaaa-1111', from: '+17325550100' } })
+  is('its line: WhatsApp’s id and the number it went from', [line('wa.out.1').sid, line('wa.out.1').us, line('wa.out.1').from, line('wa.out.1').state], ['sid-aaaa-1111', '+17325550100', '+17325550199', undefined])
+  await post('message.sent', { id: 'sid-aaaa-1111', direction: 'outbound', to: [{ status: 'sent' }] }); is('sent', line('wa.out.1').state, 'sent')
+  await post('message.read', { id: 'sid-aaaa-1111', direction: 'outbound', to: [{ status: 'read' }] }, '2026-12-29T15:50:00Z'); await post('message.finalized', { id: 'sid-aaaa-1111', direction: 'outbound', to: [{ status: 'delivered' }] })
+  is('read, and “delivered” after it changes nothing', [line('wa.out.1').state, line('wa.out.1').stateAt], ['read', '2026-12-29T15:50:00.000Z'])
+  is('a report before its line: kept', (await post('message.finalized', { id: 'sid-bbbb-2222', direction: 'outbound', to: [{ status: 'delivered' }] }))[1], { ok: true, kept: true })
+  await post('message.sent', { id: 'sid-bbbb-2222', direction: 'outbound', to: [{ status: 'sent' }] }); is('…the furthest one', rows.get('waState|sid-bbbb-2222')?.data?.state, 'delivered')
+  is('…asked for by the screen, and let go of', [(await W.statesOf(['sid-bbbb-2222']))['sid-bbbb-2222']?.state, rows.has('waState|sid-bbbb-2222')], ['delivered', false])
+  await post('message.finalized', { id: 'sid-cccc-3333', direction: 'outbound', to: [{ status: 'delivered' }] }); await W.keepOurs({ id: 'wa.out.3', phone: '7325550199', body: 'x', sent: { ok: true, id: 'sid-cccc-3333' } }); is('…or put on it when the line comes', [line('wa.out.3').state, rows.has('waState|sid-cccc-3333')], ['delivered', false])
+  await W.keepOurs({ id: 'wa.out.4', phone: '7325550199', body: 'x', by: 'ys', sent: { ok: true, id: 'sid-dddd-4444' } }); await post('message.finalized', { id: 'sid-dddd-4444', direction: 'outbound', to: [{ status: 'delivery_failed' }], errors: [{ detail: '131042 Business eligibility payment issue' }] })
+  is('it didn’t go: why, and new in the inbox', [line('wa.out.4').state, /how the account is paid/.test(line('wa.out.4').failed), rows.get('notices|wa.out.4').data.unread], ['failed', true, true])
+  is('a message from someone still comes in', [(await post('message.received', { id: 'in-1', from: { phone_number: '+17325550199' }, to: [{ phone_number: '+17325550100' }], type: 'WHATSAPP', body: { type: 'text', text: { body: 'Hello' } } }))[1], line('wa.in-1')?.body], [{ ok: true, kept: true }, 'Hello'])
+  is('not signed: nothing', (await W.takeWhatsApp(new Request('https://x.test/api/whatsapp', { method: 'POST', body: '{}' }))).status, 401)
+}
+/* ---- (Dec 29, 11:14) what he says walking a job */
+{
+const { linesOf, plainSaid, roomIn, cleanWalk, stillsFor, walkPrompt } = await load('tileos/lib/walk.ts')
+const S = (room, ...n) => n.map((x) => ({ key: room + '::' + x, room, surface: x, now: 'not started' }))
+const spots = [...S('Family room', 'Floor', 'Floor border'), ...S('Top bathroom', 'Floor', 'Walls', 'Shower floor', 'Shower walls', 'Niche', 'Saddle'), ...S('Powder bathroom #1', 'Floor', 'Walls'), ...S('Powder bathroom #2', 'Floor'), ...S('Master bathroom', 'Floor', 'Walls', 'Shower floor', 'Shower walls'), ...S('Kitchen', 'Floor', 'Backsplash'), ...S('Laundry room', 'Floor'), ...S('Hallway', 'Floor'), ...S('Mudroom', 'Floor'), ...S('Living room fireplace', 'Fireplace surround'), ...S('Front entry', 'Floor'), ...S('Side entry', 'Floor')]
+const rooms = Array.from(new Set(spots.map((x) => x.room)))
+for (const [t, r] of [['okay this is the family room', 'Family room'], ['Family room.', 'Family room'], ['the master bath', 'Master bathroom'], ['primary bathroom', 'Master bathroom'], ['top bathroom', 'Top bathroom'], ['the upstairs bathroom', 'Top bathroom'], ['powder room number 1', 'Powder bathroom #1'], ['powder room two', 'Powder bathroom #2'], ['powder room', null], ['kitchen', 'Kitchen'], ['the laundry', 'Laundry room'], ['the hallway', 'Hallway'], ['mud room', 'Mudroom'], ['front entrance', 'Front entry'], ['side entrance', 'Side entry'], ['the entrance', null], ['the den', null], ['the floor is done', null], ['living room', 'Living room fireplace']]) is('room in: ' + t, roomIn(t, rooms), r)
+const P = (t) => plainSaid(linesOf([{ from: 0, to: 10, text: t }]), spots).map((p) => `${p.room}|${p.keys.map((k) => k.split('::')[1]).join('+')}|${p.step}`)
+const T = [
+  ['Family room. See, the floor was done, but the border wasn’t done.', ['Family room|Floor|done', 'Family room|Floor border|no']],
+  ['Family room, the floor is done and the border is not done yet.', ['Family room|Floor|done', 'Family room|Floor border|no']],
+  ['This is the family room. The floor is finished. The border still needs to be done.', ['Family room|Floor|done', 'Family room|Floor border|no']],
+  ['So the family room floor is done, border isn’t.', ['Family room|Floor|done', 'Family room|Floor border|no']],
+  ['Top bathroom is all done.', ['Top bathroom|Floor+Walls+Shower floor+Shower walls+Niche+Saddle|done']],
+  ['Top bathroom, everything is done except the niche is not done.', ['Top bathroom|Floor+Walls+Shower floor+Shower walls+Niche+Saddle|done', 'Top bathroom|Niche|no']],
+  ['Kitchen. We finished the floor, backsplash is not started.', ['Kitchen|Floor|done', 'Kitchen|Backsplash|no']],
+  ['Kitchen floor is tiled, needs grout.', ['Kitchen|Floor|tiled']],
+  ['Master bath, the walls are tiled, the floor is half done, shower floor is prepped.', ['Master bathroom|Walls|tiled', 'Master bathroom|Floor|half', 'Master bathroom|Shower floor|prep']],
+  ['Master bathroom, the floor and the walls are done.', ['Master bathroom|Floor+Walls|done']],
+  ['Laundry room done.', ['Laundry room|Floor|done']],
+  ['The laundry isn’t done.', ['Laundry room|Floor|no']],
+  ['In the den the floor is done.', []],
+  ['Kitchen. The cabinets are done.', []],
+  ['Family room floor is done. The den, the floor is not done.', ['Family room|Floor|done']],
+  ['Hallway, they started the floor.', ['Hallway|Floor|started']],
+  ['Good morning, okay, so we are here at the job.', []],
+]
+for (const [t, w] of T) is(t, P(t), w)
+/* the AI missed the floor and had the border backwards */
+const lines = linesOf([{ from: 0, to: 6, text: 'Okay, family room.' }, { from: 6, to: 12, text: 'See, the floor was done but the border wasn’t done.' }, { from: 12, to: 20, text: 'Top bathroom is all done. The den floor is done.' }])
+const w1 = cleanWalk({ rooms: [{ room: 'Family Room', say: 'Border is done.', lines: [1, 2], areas: [{ n: 2, step: 'done' }] }, { room: 'den', say: 'Floor is done.', lines: [4], areas: [] }], unsure: [4] }, spots, lines)
+is('put right', w1.rooms.map((r) => [r.room, r.ours, r.areas.map((a) => a.key.split('::')[1] + ' ' + a.step).join(', ')]), [['Family room', true, 'Floor border no, Floor done'], ['Den', false, ''], ['Top bathroom', true, 'Floor done, Walls done, Shower floor done, Shower walls done, Niche done, Saddle done']])
+is('a line that has its room isn’t asked again', w1.unsure, [])
+is('his words for the one put back', w1.rooms[2].say, 'Top bathroom is all done.')
+const blob = (n) => ({ size: n })
+const st = stillsFor(w1.rooms, lines, [{ at: 1, blob: blob(50) }, { at: 7, blob: blob(90) }, { at: 9, blob: blob(70) }, { at: 13, blob: blob(60) }, { at: 15, blob: blob(80) }, { at: 18, blob: blob(85) }])
+is('a picture each, never the same', st.map((x) => x?.at), [7, 18, 13].map((x, i) => (i === 2 ? st[2]?.at : x)))
+is('three different', new Set(st.map((x) => x?.at)).size, 3)
+is('the AI is asked room by room, his lines numbered', [/Family room\n  1\. Floor: not started\n  2\. Floor border: not started/.test(walkPrompt('530 Mark', spots.slice(0, 4), lines)), /\[2\] See, the floor was done but the border wasn’t done\./.test(walkPrompt('530 Mark', spots.slice(0, 4), lines))], [true, true])
+}
 console.log(`${ok} ok, ${bad} failed`); process.exit(bad ? 1 : 0)

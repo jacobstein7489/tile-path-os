@@ -15,8 +15,8 @@ const { start, open, seedQb, openWin, st, is, done } = require('./lib.cjs')
     }
     /* his number typed there is his, and it goes to him with it */
     if (await p.locator('[data-sendpo-go]').count()) {
-      const edit = p.locator('[data-sendpo-way=wa] [data-sendpo-edit]'); if (await edit.count()) await edit.click()
-      await p.fill('[data-sendpo-way=wa] input', '7325550188'); await p.waitForTimeout(120); await p.click('[data-sendpo-go]'); await p.waitForTimeout(500)
+      const edit = p.locator('[data-sendpo-way=wa]:visible [data-sendpo-edit]'); if (await edit.count()) await edit.click()
+      await p.fill('[data-sendpo-way=wa]:visible input', '7325550188'); await p.waitForTimeout(120); await p.click('[data-sendpo-go]'); await p.waitForTimeout(500)
       const m = await p.evaluate(async (APP) => { const k = await import(`/@fs${APP}/src/tileos/features/pocheck.ts`); const s = window.__store.getState(); return k.checkerOf(s) }, process.env.APP)
       is(`${size}, ${name}: with David, at the number typed`, [await st(p, (s) => s.ipos.find((y) => y.jobId === 'harbor')?.check?.who), m.name, m.phone, m.email || ''], ['David', 'David', '(732) 555-0188', had && had.name === 'David' ? 'david@example.com' : ''])
     }
