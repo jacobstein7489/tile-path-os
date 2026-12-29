@@ -94,6 +94,8 @@ export function archiveChat(c: WaChat, on: boolean) {
   }, on ? 'Archived' : 'Back in the inbox', { undo: true })
 }
 
+/** the buttons on a chat's own line in the Inbox: the same on every one (a phone: round, their sign alone) */
+export const CHAT_BTN = 'h-9 rounded-full px-3.5 max-md:h-10 max-md:rounded-full max-md:text-[0.875rem] max-sm:w-10 max-sm:px-0'
 /** their circle: someone on the team, else the first letters of their name (or #) */
 export function WaFace({ c, size = 40 }: { c: Pick<WaChat, 'who' | 'name'>; size?: number }) {
   if (c.who && PEOPLE[c.who]) return <Avatar who={c.who} size={size} />
@@ -283,7 +285,7 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
           <span className="block text-[0.78125rem] leading-snug text-muted" data-wa-sub>{c.of && <><span className="max-sm:block">{c.of}</span><span className="max-sm:hidden"> · </span></>}{c.name !== c.phone && <span className="whitespace-nowrap">{c.phone}</span>}<span className={cn(c.name !== c.phone && 'max-sm:hidden')}>{c.name !== c.phone ? ' · ' : ''}WhatsApp</span></span>
         </span>
         <WhoFor c={c} />
-        {onArchive && <Button className="h-9 rounded-full px-3.5 max-sm:w-10 max-sm:px-0" icon={<Archive />} onClick={onArchive} aria-label="Archive" data-wa-archive><span className="max-sm:hidden">Archive</span></Button>}
+        {onArchive && <Button className={CHAT_BTN} icon={<Archive />} onClick={onArchive} aria-label="Archive" data-wa-archive><span className="max-sm:hidden">Archive</span></Button>}
       </div>
       <WhoAsk c={c} />
       <div className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-[#f3f0ea] px-4 pt-3 max-sm:px-3" data-wa-messages onLoadCapture={grew} onLoadedMetadataCapture={grew}

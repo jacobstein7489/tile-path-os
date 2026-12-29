@@ -29,8 +29,8 @@ import { useWide } from '@/tileos/lib/phone'
 import { listDockProps, setDockHost, touchedList } from '@/tileos/lib/dock'
 import { dayLongFull } from '@/tileos/lib/today'
 import { UpdateCard } from './job/update'
-import { ProgBar, PROG_WORD, BAR_BTN } from './job/kit'
-import { waChats, chatProject, WaThread, WaFace, waWords, readChat, unreadChat, archiveChat, type WaChat } from './wachat'
+import { ProgBar, PROG_WORD } from './job/kit'
+import { CHAT_BTN, waChats, chatProject, WaThread, WaFace, waWords, readChat, unreadChat, archiveChat, type WaChat } from './wachat'
 import { Avatar as Face0 } from '@/tileos/components/ui/core'
 import markUrl from '@/tileos/assets/mark.svg'
 
@@ -541,8 +541,8 @@ export function InboxPage() {
                 <button type="button" onClick={() => setOpen(null)} aria-label="Back to the inbox" className="inline-flex h-10 shrink-0 items-center rounded-lg pr-1 text-brand-700 transition hover:bg-brand-50 lg:hidden"><ChevronLeft className="h-6 w-6" /></button>
                 <ProjectFace id={cur} name={s.jobs[cur].name} size={40} />
                 <span className="min-w-0 flex-1"><span className="block break-words text-[1rem] font-semibold leading-snug text-ink">{s.jobs[cur].name}</span><FitLine text={whoSaid(s, cur)} className="block text-[0.8125rem] leading-snug text-muted" /></span>
-                {openRow && !archivedTag(openRow) && <Button className={cn(BAR_BTN, 'max-sm:w-10 max-sm:px-0')} icon={<Archive />} onClick={() => archive(openRow)} aria-label="Archive" data-inbox-view-archive><span className="max-sm:hidden">Archive</span></Button>}
-                <Button className={cn(BAR_BTN, 'max-sm:w-10 max-sm:px-0')} icon={<Building2 />} onClick={() => s.open({ t: 'job', id: cur })} aria-label="Open project"><span className="max-sm:hidden">Open project</span></Button>
+                {openRow && !archivedTag(openRow) && <Button className={CHAT_BTN} icon={<Archive />} onClick={() => archive(openRow)} aria-label="Archive" data-inbox-view-archive><span className="max-sm:hidden">Archive</span></Button>}
+                <Button className={CHAT_BTN} icon={<Building2 />} onClick={() => s.open({ t: 'job', id: cur })} aria-label="Open project"><span className="max-sm:hidden">Open project</span></Button>
               </div>
               <div className="min-h-0 flex-1"><JobChat key={cur} jobId={cur} outside={s.role === 'client'} /></div>
             </>
@@ -613,7 +613,7 @@ function UpdateView({ n, onBack, onArchive }: { n: Notice; onBack: () => void; o
           <span className="block break-words text-[1rem] font-semibold leading-snug text-ink">{job?.name || 'Cobblestone'}</span>
           <span className="block break-words text-[0.78125rem] leading-snug text-muted">{job?.client || 'The whole company'}</span>
         </span>
-        {onArchive && <Button className={cn(BAR_BTN, 'max-sm:w-10 max-sm:px-0')} icon={<Archive />} onClick={onArchive} aria-label="Archive" data-update-archive><span className="max-sm:hidden">Archive</span></Button>}
+        {onArchive && <Button className={CHAT_BTN} icon={<Archive />} onClick={onArchive} aria-label="Archive" data-update-archive><span className="max-sm:hidden">Archive</span></Button>}
         <Menu align="end" width={230} trigger={<button aria-label="More for this update" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-2 transition hover:bg-wash-2"><MoreHorizontal className="h-[1.125rem] w-[1.125rem]" /></button>}>
           <MenuItem icon={<Mail className="h-4 w-4" />} onSelect={() => { unreadUpdate(n.id); onBack() }}>Mark as unread</MenuItem>
           {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'job', id: job.id })}>Open project</MenuItem>}
