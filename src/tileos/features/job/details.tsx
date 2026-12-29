@@ -12,6 +12,7 @@ import { sheetRooms, RoomSheets } from '../roomsheets'
 import { ChevronDown, ChevronRight, Layers, MoreHorizontal, FileText, Upload, Mic, Paperclip, Package, History, Phone, Mail, Printer, Pencil, Plus, Search, MessageCircle, MessageSquareText, HardHat, Palette, Trash2, ArrowUpRight, Image as ImageIcon } from 'lucide-react'
 import { useStore, meOf, addHist } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
+import { FitLine } from '@/tileos/components/ui/fit'
 import { TileImg, GroutDot } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, crewInfo, type Job, type PersonKey, type Reach } from '@/tileos/data/model'
@@ -27,7 +28,7 @@ import { poRatio } from '../poratio'
 import { todoOf } from '../stepwin'
 import type { BoardView } from './board'
 import { RoomScope } from './roomscope'
-import { PaperBar, BarSum, ROOM_BAND, ProgBar, PROG_WORD } from './kit'
+import { PaperBar, BarSum, ROOM_BAND, ProgBar, PROG_WORD, usePartHead } from './kit'
 import { printNode } from '@/tileos/lib/print'
 import { useSmall } from '@/tileos/lib/phone'
 import { Button, BAR_MAIN, BAR_ROUND } from '@/tileos/components/ui/core'
@@ -165,7 +166,7 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
   const checking = usePaperReview(job.id) && canEdit
   const small = useSmall()
   /* the bar stays on top while the rooms scroll under it (a computer) — an open room's name pins right under it */
-  const barRef = React.useRef<HTMLDivElement>(null)
+  const barRef = React.useRef<HTMLDivElement>(null), inHead = !!usePartHead()
   const [barH, setBarH] = React.useState(0)
   const hasRooms = rooms.length > 0
   React.useLayoutEffect(() => {
@@ -183,7 +184,7 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
       {/* one slim bar — the tab already says "Scope of work": how much there is (and, installing, the last daily update)
           on the left, its buttons on the right. The rooms say the rest */}
       {rooms.length > 0 && (
-        <div ref={barRef} className="-mx-7 -mt-1 bg-white px-7 pb-3 pt-1 md:sticky md:top-0 md:z-[7] max-sm:-mx-4 max-sm:-mt-4 max-sm:px-4 max-sm:pt-4" data-scope-sticky>
+        <div ref={barRef} className={cn(inHead ? 'hidden' : '-mx-7 -mt-1 bg-white px-7 pb-3 pt-1', 'md:sticky md:top-0 md:z-[7] max-sm:-mx-4 max-sm:-mt-4 max-sm:px-4 max-sm:pt-4')} data-scope-sticky>
         <PaperBar
           className="mb-0"
           mark="data-scope-bar"
@@ -373,17 +374,17 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
           <ChevronRight className={cn('h-4 w-4 shrink-0 text-[#8a8f98] transition-transform group-hover:text-brand-700', open && 'rotate-90')} aria-hidden />
           {/* a phone: the name and its note wrap rather than end in "…" */}
           <span className="min-w-0 flex-1 truncate text-[0.9375rem] max-sm:whitespace-normal max-sm:leading-snug"><b className="font-semibold text-ink group-hover:text-brand-700">{roomCase(room.name)}</b>{room.note && <span className="text-muted" data-room-cover> · {room.note}</span>}</span>
-          {/* installing: how far it is — the same small bar as everywhere, and Done or the % (a phone: on its own line under
-              the name) */}
+          {/* installing: how far it is, the same small bar as everywhere, and Done or the %. A phone: a row a room, how far it is
+              stands on Progress */}
           {showProgress && (
-            <span className="flex shrink-0 items-center gap-2.5 max-sm:order-last max-sm:w-full max-sm:pl-6" data-room-why={pctNow >= 100 ? 'Done' : `${pctNow}%`} data-room-progress={pctNow}>
+            <span className="flex shrink-0 items-center gap-2.5 max-sm:hidden" data-room-why={pctNow >= 100 ? 'Done' : `${pctNow}%`} data-room-progress={pctNow}>
               {laterWord && <span className="text-[0.8125rem] text-muted" data-room-later>{laterWord}</span>}
               {pctNow > 0 && <><ProgBar pct={pctNow} className="w-14" /><span className={cn(PROG_WORD, 'w-[2.75rem]')}>{pctNow >= 100 ? 'Done' : `${pctNow}%`}</span></>}
             </span>
           )}
           {/* a problem, or (not on site yet) where it stands — whole, never cut short */}
           {!showProgress && said && <span data-room-why className={cn('min-w-0 max-w-[45%] text-right text-[0.8125rem] leading-snug max-sm:order-last max-sm:w-full max-sm:max-w-none max-sm:pl-6 max-sm:text-left', said.cls)} title={view.chips.map((c) => c.text).join(' · ')}>{said.text}</span>}
-          {qn > 0 && <span className="shrink-0 text-[0.8125rem] font-semibold text-warn-700 max-sm:order-last max-sm:pl-6" data-room-questions={qn}>{qn} to decide</span>}
+          {qn > 0 && <span className="shrink-0 text-[0.8125rem] font-semibold text-warn-700" data-room-questions={qn}>{qn} to decide</span>}
           {/* the same columns as its lines under it (a computer): how far it is over theirs, its square feet over theirs */}
           <span className="w-[4.5rem] shrink-0 text-right text-[0.875rem] tnum text-ink-2 max-sm:hidden lg:ml-2">{view.sf > 0 ? `${view.sf.toLocaleString('en-US')} SF` : ''}</span>
         </button>
@@ -819,34 +820,35 @@ function DocsPart({ job, open, onStep }: { job: Job; open: (v: BoardView) => voi
   const tiles = Object.keys(s.tiles[job.id] || {}).length
   const sampleOf = (k: string) => sample.find((d) => d.kind === k)
   const sp = sampleOf('paperwork')
-  type Paper = { name: string; here: boolean; sub: string; go: () => void }
+  type Paper = { name: string; here: boolean; /** all of it, when pointed at */ sub: string; /** at the end of its line: when it came */ end?: string; missing?: boolean; go: () => void }
   const NAMED: [string, string][] = [['Plans', 'plans'], ['Spec book', 'spec'], ['Finish schedule', 'finish']]
-  const papers: Paper[] = [
-    { name: 'Tile paperwork', here: !!paper || !!sp, sub: paper ? `${paper.name} · ${paper.at}` : sp ? `${sp.name} · ${sp.date}` : tiles ? `${tiles} ${tiles === 1 ? 'tile' : 'tiles'} entered. No file kept · tap to add it` : 'missing. Tap to add it', go: () => (paper ? open({ t: 'doc', doc: 'Tile paperwork' }) : sp ? open({ t: 'files' }) : open({ t: 'doc', doc: 'Tile paperwork' })) },
-    ...(rooms.length ? [{ name: 'Scope of work', here: true, sub: `${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'}${sf ? ` · ${sf.toLocaleString('en-US')} SF` : ''}`, go: () => open({ t: 'scope' }) }] : []),
+  const papers: Paper[] = ([
+    { name: 'Tile paperwork', here: !!paper || !!sp, end: paper ? paper.at : sp ? sp.date : tiles ? 'No file yet' : undefined, sub: paper ? `${paper.name} · ${paper.at}` : sp ? `${sp.name} · ${sp.date}` : tiles ? `${tiles} ${tiles === 1 ? 'tile' : 'tiles'} entered. No file kept · tap to add it` : 'missing. Tap to add it', go: () => (paper ? open({ t: 'doc', doc: 'Tile paperwork' }) : sp ? open({ t: 'files' }) : open({ t: 'doc', doc: 'Tile paperwork' })) },
+    ...(rooms.length ? [{ name: 'Scope of work', here: true, end: `${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'}`, sub: `${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'}${sf ? ` · ${sf.toLocaleString('en-US')} SF` : ''}`, go: () => open({ t: 'scope' }) }] : []),
     ...NAMED.flatMap(([doc, kind]): Paper[] => {
       const a = asked.find((d) => d.name === doc)
       const f = last(filesOfDoc(files, job.id, doc))
       const smp = sampleOf(kind)
       if (!a && !f && !smp) return []
       const here = !!f || !!smp || (!!a && a.status !== 'missing')
-      return [{ name: doc, here: !!f || !!smp, sub: f ? `${f.name} · ${f.at}` : smp ? `${smp.rev} · ${smp.date}` : a && a.status !== 'missing' ? `${a.note || 'Came in'}. No file kept · tap to add it` : 'missing. Tap to add it', go: () => (!f && smp ? open({ t: 'files' }) : open({ t: 'doc', doc })) }]
+      return [{ name: doc, here: !!f || !!smp, end: f ? f.at : smp ? smp.date : 'No file yet', sub: f ? `${f.name} · ${f.at}` : smp ? `${smp.rev} · ${smp.date}` : a && a.status !== 'missing' ? `${a.note || 'Came in'}. No file kept · tap to add it` : 'missing. Tap to add it', go: () => (!f && smp ? open({ t: 'files' }) : open({ t: 'doc', doc })) }]
     }),
-    ...asked.filter((d) => !NAMED.some(([x]) => x === d.name)).map((d) => { const f = last(filesOfDoc(files, job.id, d.name)); return { name: d.name, here: !!f, sub: f ? `${f.name} · ${f.at}` : d.status === 'missing' ? 'missing. Tap to add it' : `${d.note || 'Came in'}. No file kept · tap to add it`, go: () => open({ t: 'doc', doc: d.name }) } }),
-  ]
+    ...asked.filter((d) => !NAMED.some(([x]) => x === d.name)).map((d) => { const f = last(filesOfDoc(files, job.id, d.name)); return { name: d.name, here: !!f, end: f ? f.at : 'No file yet', sub: f ? `${f.name} · ${f.at}` : d.status === 'missing' ? 'missing. Tap to add it' : `${d.note || 'Came in'}. No file kept · tap to add it`, go: () => open({ t: 'doc', doc: d.name }) } }),
+  ] as Paper[]).map((d) => ({ ...d, missing: !d.here && /^missing/.test(d.sub) }))
   const namedKinds = ['paperwork', 'plans', 'spec', 'finish']
   const named = new Set([...files.filter((f) => f.kind === 'paperwork').map((f) => f.id), ...NAMED.flatMap(([d]) => filesOfDoc(files, job.id, d).map((f) => f.id)), ...asked.flatMap((d) => filesOfDoc(files, job.id, d.name).map((f) => f.id))])
   const kindWord = (f: (typeof files)[number]) => (f.kind === 'paperwork' ? 'Tile paperwork' : f.doc || (f.kind === 'plans' ? 'Plans' : 'File'))
   /* (Dec 25) the same bar as every tab's: how many files (and what's missing, in amber), the one main button, ··· */
-  const missing = papers.filter((d) => !d.here && /^missing/.test(d.sub)).length
+  const missing = papers.filter((d) => d.missing).length
   const others = [...top, ...rest].filter((f) => !named.has(f.id))
   const sampleRows = files.length < 3 ? sample.filter((d) => !namedKinds.includes(d.kind)).slice(0, 4 - files.length) : []
   /* what's on the list: the papers by name, the other files */
   const docsN = papers.length + others.length + sampleRows.length
-  const ROW = 'flex min-h-[3.25rem] w-full min-w-0 items-center gap-3 border-t border-line-2 px-5 py-2 text-left transition row-hover first:border-t-0 max-sm:px-4'
-  const ICON = 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-wash text-muted'
-  const NAME = 'block min-w-0 break-words text-[0.9375rem] leading-snug text-ink'
-  const SUB = 'block min-w-0 break-words text-[0.8125rem] leading-snug text-muted'
+  /* (Dec 29, 10:16, Jacob: "everything is 1 row, nice, clean") a document: its name, and at the end of the line when it came, or that it's missing */
+  const ROW = 'grid min-h-[3rem] w-full min-w-0 grid-cols-[1.75rem_minmax(0,1fr)_auto_1rem] items-center gap-x-3 border-t border-line-2 px-5 py-1.5 text-left transition row-hover first:border-t-0 max-sm:px-3.5'
+  const ICON = 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-wash text-muted'
+  const NAME = 'text-[0.9375rem] leading-6 text-ink'
+  const SUB = 'whitespace-nowrap text-right text-[0.875rem] leading-6 text-muted'
   return (
     <section data-detail="docs">
       <input ref={add} type="file" multiple className="hidden" aria-label="Add files · Documents" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; void upload(f) }} />
@@ -858,39 +860,36 @@ function DocsPart({ job, open, onStep }: { job: Job; open: (v: BoardView) => voi
         {/* the papers the job has by name — here (tap: open it) or missing (tap: add it) */}
         <div data-papers>
           {papers.map((d) => (
-            <button key={d.name} onClick={d.go} data-paper={d.name} data-here={d.here || undefined} className={ROW}>
-              <span className={ICON}>{d.here ? <FileText className="h-[1.125rem] w-[1.125rem]" /> : <Upload className="h-4 w-4" />}</span>
-              <span className="min-w-0 flex-1">
-                <span className={NAME}>{d.name}</span>
-                <span className={cn(SUB, !d.here && /^missing/.test(d.sub) && 'font-medium text-warn-700')}>{d.sub.replace(/^missing\b/, 'Missing')}</span>
-              </span>
-              {d.here && <ChevronRight className="h-4 w-4 shrink-0 text-faint" />}
+            <button key={d.name} onClick={d.go} data-paper={d.name} data-here={d.here || undefined} title={d.sub} className={ROW}>
+              <span className={ICON}>{d.here ? <FileText className="h-4 w-4" /> : <Upload className="h-3.5 w-3.5" />}</span>
+              <FitLine text={d.name} className={NAME} />
+              <span className={cn(SUB, d.missing && 'font-medium text-warn-700')} data-paper-sub>{d.missing ? 'Missing' : d.end}</span>
+              <ChevronRight className="h-4 w-4 text-faint" />
             </button>
           ))}
         </div>
         {others.map((f) => (
           <button key={f.id} onClick={() => open({ t: 'file', id: f.id })} title={f.name} className={ROW}>
-            {f.thumb ? <img src={f.thumb} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" /> : <span className={cn(ICON, 'text-[0.625rem] font-bold uppercase')}>{(f.name.split('.').pop() || f.kind).slice(0, 4)}</span>}
-            <span className="min-w-0 flex-1">
-              <span className={NAME}>{f.name}</span>
-              <span className={SUB}>{kindWord(f)} · {f.at}</span>
-            </span>
+            {f.thumb ? <img src={f.thumb} alt="" className="h-7 w-7 shrink-0 rounded-lg object-cover" /> : <span className={cn(ICON, 'text-[0.5625rem] font-bold uppercase')}>{(f.name.split('.').pop() || f.kind).slice(0, 4)}</span>}
+            <FitLine text={f.name} className={NAME} />
+            <span className={SUB}>{f.at}</span>
+            <ChevronRight className="h-4 w-4 text-faint" />
           </button>
         ))}
         {sampleRows.map((d) => (
           <button key={d.name} onClick={() => open({ t: 'files' })} title={d.name} className={ROW}>
-            <span className={ICON}><FileText className="h-[1.125rem] w-[1.125rem]" /></span>
-            <span className="min-w-0 flex-1">
-              <span className={NAME}>{d.name}</span>
-              <span className={SUB}>{d.rev} · {d.date}</span>
-            </span>
+            <span className={ICON}><FileText className="h-4 w-4" /></span>
+            <FitLine text={d.name} className={NAME} />
+            <span className={SUB}>{d.date}</span>
+            <ChevronRight className="h-4 w-4 text-faint" />
           </button>
         ))}
         {photos.length > 0 && (
           <button onClick={() => open({ t: 'files' })} className={ROW}>
-            <span className="flex shrink-0 -space-x-2">{photos.slice(-3).map((p) => p.thumb ? <img key={p.id} src={p.thumb} alt="" className="h-9 w-9 rounded-lg object-cover ring-2 ring-white" /> : <span key={p.id} className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-wash ring-2 ring-white"><ImageIcon className="h-4 w-4 text-faint" /></span>)}</span>
-            <span className={cn(NAME, 'flex-1')}>{photos.length} {photos.length === 1 ? 'photo' : 'photos'}</span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+            <span className={ICON}><ImageIcon className="h-4 w-4" /></span>
+            <span className={NAME}>Photos</span>
+            <span className={SUB}>{photos.length}</span>
+            <ChevronRight className="h-4 w-4 text-faint" />
           </button>
         )}
       </div>

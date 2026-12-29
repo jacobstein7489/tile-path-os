@@ -53,9 +53,10 @@ export function ScopeAreaAdder({ jobId, onAdded }: { jobId: string; onAdded?: (r
   const canEdit = useStore((s) => scopeLock(s, jobId).canEdit)
   if (!canEdit) return null
   return (
-    <div className="rounded-[0.875rem] border border-dashed border-[#d6cfc3] bg-white/70 px-4 py-3" data-area-adder>
-      <div className="mb-2 flex flex-wrap items-center gap-x-2 text-[0.8125rem] font-semibold text-ink"><Layers className="h-4 w-4 text-muted" />Add a room<span className="font-normal text-muted">· it comes with its usual walls and floors</span></div>
-      <AreaPicker jobId={jobId} onAdded={onAdded} />
+    /* (Dec 29) one row, like the rooms over it */
+    <div className="flex items-center gap-x-6 gap-y-2 rounded-[0.875rem] border border-line bg-white px-5 py-2.5 max-sm:flex-col max-sm:items-stretch max-sm:px-3.5 max-sm:py-3" title="It comes with its usual walls and floors" data-area-adder>
+      <span className="shrink-0 text-[0.9375rem] font-medium text-ink">Add a room</span>
+      <div className="min-w-0 flex-1"><AreaPicker jobId={jobId} onAdded={onAdded} /></div>
     </div>
   )
 }

@@ -15,6 +15,7 @@ import { useStore, meOf, NOW, type Store } from '@/tileos/store'
 import { Button, Avatar, TextArea } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
+import { FitLine } from '@/tileos/components/ui/fit'
 import { cn } from '@/tileos/lib/utils'
 import { toast } from '@/tileos/lib/pop'
 import { keepFiles, isVideoFile } from '@/tileos/lib/files'
@@ -717,10 +718,10 @@ export function UpdateLine({ job, label, entries, open, onToggle }: { job: Job; 
   const words = shortSummaryOf(items) || said || entries.find((e) => e.note)?.note || [...moved.values()].flatMap((m) => m.notes)[0] || 'The crew was there. Nothing marked.'
   return (
     <div className="border-t border-line-2 first:border-t-0" data-update-line={label}>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-[#f7f5f1] max-sm:px-3" data-update-line-head>
-        <span className="w-[6.5rem] shrink-0 text-[0.9375rem] font-semibold text-ink max-sm:w-[6rem]">{label}</span>
-        <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug text-ink-2" data-update-line-words>{words}</span>
-        <span className="flex shrink-0 items-center gap-1.5 text-[0.8125rem] text-muted tnum">{pics ? `${pics} ${pics === 1 ? 'photo' : 'photos'}` : ''}<ChevronDown className={cn('h-4 w-4 text-faint transition-transform', open && 'rotate-180')} /></span>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="grid min-h-[3rem] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-5 py-2 text-left transition-colors hover:bg-[#f7f5f1] max-sm:gap-y-0.5 max-sm:px-3.5 max-sm:py-2.5 sm:grid-cols-[6.5rem_minmax(0,1fr)_auto]" data-update-line-head>
+        <span className="text-[0.9375rem] font-medium leading-6 text-ink">{label}</span>
+        <FitLine text={words} className="text-[0.9375rem] leading-6 text-ink-2 max-sm:order-last max-sm:col-span-2" data-update-line-words />
+        <span className="flex items-center gap-2 text-[0.875rem] text-muted tnum">{pics ? `${pics} ${pics === 1 ? 'photo' : 'photos'}` : ''}<ChevronDown className={cn('h-4 w-4 text-faint transition-transform', open && 'rotate-180')} /></span>
       </button>
       {open && <UpdateCard job={job} label={label} entries={entries} flat />}
     </div>

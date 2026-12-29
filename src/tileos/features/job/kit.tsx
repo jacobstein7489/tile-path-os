@@ -7,6 +7,7 @@
  *   Who     — a person, the same everywhere: plain initials and their first name ("You" for you)
  * Colour is kept for what needs it: red for a problem; everything else is ink and grey. */
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { useStore, meOf } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
 import { cn } from '@/tileos/lib/utils'
@@ -56,20 +57,37 @@ export const ROOM_NAME = 'text-[0.875rem] font-semibold'
 export const PIC_LG = 40
 export const PIC_SM = 56
 
+/** (Dec 29, 9:42 and 10:16, Jacob: "it doesn't match from top to bottom… I like everything is 1 row, nice, clean") A computer: a part has
+ *  one line on top, its name, how much there is, its buttons and the ✕. The window gives the place; a phone has the bar under the green */
+export const PartHead = React.createContext<HTMLElement | null>(null)
+const InHead = React.createContext(false)
+export const usePartHead = (): HTMLElement | null => { const at = React.useContext(PartHead), wide = useWide(); return wide ? at : null }
 /** (Dec 25, Jacob: "every single page, every single button") the left of a tab's bar: how much there is, in the same
  *  words and size on every tab ("2 rooms · 675 SF", "8 to do", "3 photos"). The tab already says its name — it's never
  *  said again under it */
 export const BAR_SUM = 'min-w-0 text-[0.9375rem] leading-snug text-muted'
-export function BarSum({ n, one, many, none, rest, mark, countMark }: { n: number; one: string; many: string; /** said instead when there are none ("No photos yet") */ none?: string; rest?: React.ReactNode; mark?: string; /** the number's own mark (for the checks) */ countMark?: string }) {
+export function BarSum({ n, one, many, none, rest, mark, countMark }: BarSumProps) {
+  const head = React.useContext(InHead)
+  /* beside the part's name: only the number */
+  if (head) return <span className={BAR_SUM} data-bar-sum {...(mark ? { [mark]: '' } : {})}>{n === 0 ? (none ? 'None yet' : '') : <span className="tnum" {...(countMark ? { [countMark]: '' } : {})}>{n}</span>}{rest}</span>
   return (
     <span className={BAR_SUM} data-bar-sum {...(mark ? { [mark]: '' } : {})}>
       {n === 0 && none ? <b className="font-semibold text-ink">{none}</b> : <><b className="font-semibold text-ink"><span className="tnum" {...(countMark ? { [countMark]: '' } : {})}>{n}</span> {n === 1 ? one : many}</b>{rest}</>}
     </span>
   )
 }
+type BarSumProps = { n: number; one: string; many: string; /** said instead when there are none ("No photos yet") */ none?: string; rest?: React.ReactNode; mark?: string; /** the number's own mark (for the checks) */ countMark?: string }
 /** the slim bar on top of every tab: what it is (or the switch) on the left, its one main button and its round ones
  *  (···, +) on the right — a phone: the main button the whole width under it */
 export function PaperBar({ lead, search, children, className, mark, buttonsMark }: { lead?: React.ReactNode; /** (Dec 2) its search box, after what it is (a phone: the whole width) */ search?: React.ReactNode; children?: React.ReactNode; className?: string; /** its mark for the checks */ mark?: string; buttonsMark?: string }) {
+  const head = usePartHead()
+  if (head) return createPortal(
+    <InHead.Provider value={true}>
+      <div className="flex min-w-0 flex-1 items-center gap-4" {...(mark ? { [mark]: '' } : {})}>
+        <span className="flex min-w-0 items-center text-muted [&_b]:font-normal [&_b]:text-muted">{lead}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-2" data-tab-bar-buttons {...(buttonsMark ? { [buttonsMark]: '' } : {})}>{search && <span className="min-w-0">{search}</span>}{children}</span>
+      </div>
+    </InHead.Provider>, head)
   return (
     <div className={cn('mb-3 flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-2', className)} {...(mark ? { [mark]: '' } : {})}>
       {lead}
