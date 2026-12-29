@@ -69,6 +69,8 @@ export const REAL: {
    *  open a 404 */
   pagesLive?: () => Promise<boolean>
   listLink?: (who: string, list?: import('@/lib/listtypes').SentList) => Promise<string | null>
+  /** (Dec 29) a day's page: its link, every job on it */
+  dayLink?: (day: string, jobs: string[], from: string) => Promise<string | null>
   /** (Dec 9) a site visit's page: its link (the visit as it's sent is kept for it) — or why there's none */
   visitLink?: (jobId: string, day: string, snap: import('@/lib/visittypes').VisitSnap) => Promise<{ ok: true; url: string } | { ok: false; why: string }>
   /** (Dec 22) WhatsApp in: a message's photo, video or voice note fetched and kept; a voice note in words; the webhook address */

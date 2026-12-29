@@ -59,6 +59,7 @@ import { directionsTo } from './pin'
 import { JobName, JobDirections } from './jobstrip'
 import { roundsToday, roundsOn, roundsSkipped, OtherJobs, usePicks } from './rounds'
 import { NextCard, SEC_BOX, SecFold, SecHead, Updates, openStop, stopsToday } from './todayparts'
+import { dayRows, dayTo, sendsDay } from './dayjobs'
 import { sellsTile } from '@/tileos/data/directory'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
  *  text) gives each switch its own line rather than cut a word */
@@ -2328,7 +2329,10 @@ function DayOf({ parts, me, job, own, done, onDone }: { parts: Part[]; me: Perso
   const aiPick = byAi ? Array.from(marks.entries()).sort((a, b) => a[1].n - b[1].n).map(([k]) => lines.find((l) => lineKeyOf(l) === k)).find((l): l is Line => !!l) : undefined
   /* (Dec 22, Jacob: "What's the order?") Next is the AI's pick, unless something urgent, the crew list or a time that's now
      comes first; then the rest in splitDay's order, as it is */
-  const head = headOf(lines, me, aiPick)
+  /* (Dec 29, 11:14, Jacob: "I want to send at the end of the day all the jobs I visited") every update is in: the day's jobs go to
+     David, once there's nothing else to do or it's the afternoon already */
+  const wait = own && job === 'all' && sendsDay(s) && !toSend.length ? dayRows(s).filter((r) => !r.sent) : []
+  const first = headOf(lines, me, aiPick), sendIt = wait.length > 0 && (!first || hourNow() >= 15), head = sendIt ? undefined : first
   const rest = lines.filter((l) => l !== head)
   const why = head ? whyFirst(s, head, marks.get(lineKeyOf(head))?.why) : ''
   /* its window says it (and why): a to-do that is a step opens the step's window, that one too */
@@ -2344,11 +2348,12 @@ function DayOf({ parts, me, job, own, done, onDone }: { parts: Part[]; me: Perso
   React.useLayoutEffect(() => { if (!own) return; return () => useFirsts.setState({ map: {} }) }, [own])
   return (
     <div className="flex flex-col gap-5 max-sm:gap-4" data-today-parts data-today-one data-first-by={marks.size ? (byAi ? 'ai' : 'rules') : 'none'}>
-      {head ? <NextLook.Provider value={{ why }}><Safe name="Today next"><LineRow l={head} me={me} /></Safe></NextLook.Provider>
+      {sendIt ? <NextCard why="Every update is in" title={`Send ${wait.length === 1 ? wait[0].job.name : `today’s ${wait.length} jobs`} to ${dayTo(s).name}`} where={wait.length === 1 ? undefined : wait.length > 3 ? `${wait.slice(0, 2).map((r) => r.job.name).join(', ')} and ${wait.length - 2} more` : wait.map((r) => r.job.name).join(', ')} onClick={() => s.open({ t: 'sendday' })} action={<button type="button" onClick={() => s.open({ t: 'sendday' })} data-day-next>Send</button>} />
+        : head ? <NextLook.Provider value={{ why }}><Safe name="Today next"><LineRow l={head} me={me} /></Safe></NextLook.Provider>
         /* nothing but the updates left: the first of them */
         : toSend.length ? <NextCard why={toSend[0].missed ? '' : 'Due by 5 PM'} title={toSend[0].job.stage === 'punch' ? 'Touch-ups' : 'Daily update'} where={toSend[0].job.name} onClick={() => openStop(toSend[0])} action={<button type="button" onClick={() => openStop(toSend[0])}>{toSend[0].job.stage === 'punch' ? 'Open' : 'Update'}</button>} />
           : done ? <NextCard label="Today" title="All done" where="New work lands here the moment it comes in." /> : null}
-      <Updates stops={stops} rounds={rounds && own} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
+      <Updates stops={stops} rounds={rounds && own} asked={sendIt} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
       {rest.length > 0 && <section data-todo-part><SecHead label="To do" count={rest.length} /><OneList lines={rest} me={me} className="mt-1" /></section>}
     </div>
   )

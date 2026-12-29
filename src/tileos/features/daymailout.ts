@@ -8,6 +8,8 @@ import { sayDay } from '@/tileos/lib/updatewords'
 import { dayMailCompose, type DayMailJob } from '@/tileos/lib/daymail'
 import { isVideoFile } from '@/tileos/lib/files'
 import { mailOut, siteOf } from './mailout'
+import { lookOf } from './mailmake'
+import { dayView } from '@/tileos/lib/dayview'
 
 export const DAY_MAIL_AT = 19
 /** the people picked for it — nobody picked: the owners */
@@ -20,29 +22,28 @@ function lastDay(s: Store): string {
   return TODAY
 }
 /** the email as it would go for that day. inApp: the pictures from here, to look at it */
-export function dayMailWords(s: Store, o: { inApp?: boolean } = {}): { subject: string; html: string; text: string; n: number; pics: { filename: string; content: string; content_id: string; content_type: string }[] } {
-  const day = lastDay(s)
+export function dayMailWords(s: Store, o: { inApp?: boolean; /** (Dec 29) sent by hand: this day, these jobs, the day's page, and who it's to */ day?: string; jobs?: string[]; link?: string; first?: string } = {}): { subject: string; html: string; text: string; n: number; pics: { filename: string; content: string; content_id: string; content_type: string }[] } {
+  const day = o.day || lastDay(s), link = o.link || `${PUBLISHED}/`
   const pics: { filename: string; content: string; content_id: string; content_type: string }[] = []
   const jobs = Object.entries(s.diary).flatMap(([id, all]): DayMailJob[] => {
     const entries = (all || []).filter((e) => e.date === md(day))
     const job = s.jobs[id]
-    if (!entries.length || !job) return []
+    if (!entries.length || !job || (o.jobs && !o.jobs.includes(id))) return []
     const say = sayDay(entries, s.rooms[id] || [])
     const videos = say.media.filter((m) => m.kind === 'video').length
     const shown = [...say.media.filter((m) => m.kind !== 'video'), ...say.media.filter((m) => m.kind === 'video')].flatMap((m) => {
       const f = m.fileId ? s.files.find((x) => x.id === m.fileId) : undefined
       const p = /^data:(image\/[a-z+]+);base64,(.+)$/i.exec(f?.thumb || '')
       if (o.inApp) return p ? [{ src: f!.thumb!, alt: m.surface || m.room }] : m.url && !(f && isVideoFile(f)) && m.kind !== 'video' ? [{ src: m.url, alt: m.surface || m.room }] : []
-      if (!p || pics.length >= 9) return []
+      if (!p || pics.length >= (o.jobs ? 36 : 9)) return []
       const cid = `t${pics.length}`
       pics.push({ filename: `${cid}.jpg`, content: p[2], content_id: cid, content_type: p[1] })
       return [{ src: `cid:${cid}`, alt: m.surface || m.room }]
     }).slice(0, 3)
-    const e = entries[0]
-    const words = say.words || say.done.join(' ')
-    return [{ site: siteOf(job), pct: job.pct ?? 0, who: [PEOPLE[e.who]?.short, e.workers ? `${e.workers} ${e.workers === 1 ? 'person' : 'people'}` : ''].filter(Boolean).join(' · '), words: words || (say.notes.length || say.issues.length || say.media.length ? '' : 'The crew was there. Nothing marked.'), notes: say.notes, issues: say.issues, pics: shown, videos, photos: say.media.length - videos, ...(say.media.length ? { link: `${PUBLISHED}/` } : {}) }]
+    const e = entries[0], one = dayView({ day: '', from: '', jobs: [{ id, name: job.name, entries, rooms: s.rooms[id] || [] }], src: () => undefined }).jobs[0]
+    return [{ site: siteOf(job), pct: job.pct ?? 0, who: [PEOPLE[e.who]?.short, e.workers ? `${e.workers} ${e.workers === 1 ? 'person' : 'people'}` : ''].filter(Boolean).join(' · '), rooms: one.rooms, words: one.words || '', notes: one.notes, issues: one.issues, pics: shown, videos, photos: say.media.length - videos, ...(say.media.length ? { link: `${link}#j-${id}` } : {}) }]
   }).sort((a, b) => a.site.localeCompare(b.site))
-  return { ...dayMailCompose(jobs, { day: dayShort(day), site: PUBLISHED }), n: jobs.length, pics }
+  return { ...dayMailCompose(jobs, { day: dayShort(day), ...(o.jobs && day !== TODAY ? { past: true } : {}), link: jobs.length ? link : undefined, first: o.first, from: PEOPLE[meOf(s.role)]?.short, look: lookOf(s.rules) }), n: jobs.length, pics }
 }
 /** the same email, to me only */
 export async function dayMailTest(): Promise<{ ok: true; to: string[] } | { ok: false; why: string }> {

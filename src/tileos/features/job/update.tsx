@@ -25,7 +25,7 @@ import type { DiaryEntry, Media } from '@/tileos/data/field'
 import { TODAY, addDays, dow, dayShort, md, isoFromLabel } from '@/tileos/lib/today'
 import { TILED_PCT, PREP_PCT, prepFits, startOfDay, setWallProgress, setRoomProgress, stepOf, WALL_STEPS, needsStart, putBefore } from '../progress'
 import { sendDailyUpdate } from '../flows'
-import { letClipGo } from '../rounds'
+import { holdClip, letClipGo, placeClip, placeFile, sendClips } from '../clips'
 import { MediaTile } from '../field'
 import { wordOf, areaName, inSentence, summaryOf, shortSummaryOf, movedOn, sameName as same } from '@/tileos/lib/updatewords'
 import { plainSaid } from '@/tileos/lib/walk'
@@ -59,18 +59,22 @@ export type Read = { how: 'video' | 'said'; said: string; note: string; stops: s
 export type ReadRoom = { room: string; /** one of the job's */ ours: boolean; say: string; /** the walls and floors he said are done (or how far), and the ones he said aren't */ yes: string[]; no: string[] }
 /** a room's own picture (not one wall's or floor's) */
 export const roomKey = (room: string) => `${room}::`
-type Draft = { day: string; marks: Record<string, number>; photos: Record<string, Media[]>; read?: Read }
+export type Draft = { day: string; marks: Record<string, number>; photos: Record<string, Media[]>; read?: Read }
 export const useDrafts = create<Record<string, Draft>>(() => ({}))
-const fileOf: Record<string, File> = {}
+/** the files themselves, till they're up */
+export const fileOf: Record<string, File> = {}
+/** something's in it already */
+export const begun = (d?: Draft) => !!d && (!!d.read || Object.keys(d.marks).length > 0 || Object.values(d.photos).some((l) => l.length))
 const draftOf = (jobId: string, day: string): Draft => { const d = useDrafts.getState()[jobId]; return d && d.day === day ? d : { day, marks: {}, photos: {} } }
 const putDraft = (jobId: string, day: string, f: (d: Draft) => Draft) => useDrafts.setState((all) => ({ ...all, [jobId]: f(draftOf(jobId, day)) }))
 export function setMark(jobId: string, day: string, key: string, to: number | null) {
   putDraft(jobId, day, (d) => { const marks = { ...d.marks }; if (to === null) delete marks[key]; else marks[key] = to; return { ...d, marks } })
 }
 let shot = 0
-export function addPhotos(jobId: string, day: string, key: string, files: FileList | File[]) {
+export function addPhotos(jobId: string, day: string, key: string, files: FileList | File[], o: { /** a moment out of the video */ still?: boolean } = {}) {
   const list = Array.from(files)
   if (!list.length) return
+  list.forEach((f) => void holdClip(jobId, f, o))
   const added: Media[] = list.map((f) => { const id = `u${Date.now().toString(36)}${(shot++).toString(36)}`; fileOf[id] = f; return { id, kind: f.type.startsWith('video') ? 'video' : 'photo', url: URL.createObjectURL(f), cap: f.name.replace(/\.[^.]+$/, '') } })
   putDraft(jobId, day, (d) => ({ ...d, photos: { ...d.photos, [key]: [...(d.photos[key] || []), ...added] } }))
 }
@@ -265,18 +269,15 @@ const crewOf = (s: ReturnType<typeof useStore.getState>, job: Job, day: string):
 /** (Dec 7) a daily update's photos and videos, kept for real: each goes up to the company's storage with the project, and
  *  the update points at the kept file — never only a link on the phone it was taken on */
 async function keepDailyMedia(jobId: string, entryId: string, ups: { rn: string; id: string; f: File }[], noRooms: boolean) {
-  for (const u of ups) {
+  /* the pictures first: they're small */
+  for (const u of [...ups].sort((a, b) => Number(isVideoFile(a.f)) - Number(isVideoFile(b.f)))) {
+    const at = { entry: entryId, media: u.id, ...(noRooms ? {} : { room: u.rn }) }
+    if (await placeClip(jobId, u.f, at)) continue
+    /* (this phone has no room to keep it: straight up) */
     const kept = await keepFiles(jobId, [u.f], 'photo', { quiet: true, hist: false, stored: true, from: 'Daily update', ...(noRooms ? {} : { room: u.rn }) }).catch(() => undefined)
-    const rec = kept?.recs[0]
-    void letClipGo(u.f, { up: !rec })
-    if (!rec) { toast.error(`A ${/^video\//i.test(u.f.type) ? 'video' : 'photo'} from the daily update didn’t go up${kept?.problem ? ` · ${kept.problem}` : ''}`); continue }
-    useStore.getState().commit((st) => {
-      const mm = (st.diary[jobId] || []).find((e) => e.id === entryId)?.rooms.find((r) => r.room === u.rn)?.media.find((x) => x.id === u.id)
-      if (!mm) return
-      mm.fileId = rec.id
-      if (mm.url?.startsWith('blob:')) delete mm.url
-    }, undefined, { undo: false })
+    if (kept?.recs[0]) placeFile(jobId, at, kept.recs[0].id); else toast.error(`A ${isVideoFile(u.f) ? 'video' : 'photo'} from the daily update didn’t go up${kept?.problem ? ` · ${kept.problem}` : ''}`)
   }
+  void sendClips()
 }
 
 /** (Dec 27) its word, not saved yet: a tap puts it right, or leaves it out of today */

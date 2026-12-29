@@ -8,7 +8,7 @@ import type { WaFormKey } from '@/lib/waforms'
 import { sizeOf } from '@/lib/mailkit'
 import { ipoMail, workMail } from './mailout'
 
-export type Goes = { /** on WhatsApp */ text: string; /** the approved message that takes its place when they last wrote more than a day ago */ form: WaFormKey & ('po' | 'check' | 'ask'); mail: { subject: string; html: string } }
+export type Goes = { /** on WhatsApp */ text: string; /** the approved message that takes its place when they last wrote more than a day ago */ form: WaFormKey & ('po' | 'check' | 'ask' | 'update'); mail: { subject: string; html: string } }
 type Work = { jobId: string; crew: PersonKey; lines: IPOLine[] }
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
 const of = (s: Store, w: Work) => ({ job: s.jobs[w.jobId]?.name || 'the job', he: PEOPLE[w.crew]?.short || 'there', cash: fmtMoney(sum(w.lines)) })

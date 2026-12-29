@@ -9,8 +9,9 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { localAt, rulesNow, workingJobs, SUBJECT, type DailyJob } from "./remind.server";
 import { mailConfigured, send, type Attachment } from "./mail.server";
-import { saveVisit, visitToken } from "./visit.server";
+import { dayToken, saveDay } from "./visit.server";
 import { dayMailCompose, type DayMailJob } from "@/tileos/lib/daymail";
+import { dayView } from "@/tileos/lib/dayview";
 import { sayDay } from "@/tileos/lib/updatewords";
 import { PEOPLE } from "@/tileos/data/model";
 import type { DiaryEntry } from "@/tileos/data/field";
@@ -98,6 +99,9 @@ export async function dayMailNow(tz = "America/New_York"): Promise<{ sent: boole
   const rules: any = await rulesNow().catch(() => ({}));
   const set: { to?: string[]; extra?: string[]; at?: number } = rules.dayMail || {};
   if ((rules.autoOff || []).includes("day-mail")) return { sent: false, why: "turned off" };
+  /* (Dec 29, 11:14, Jacob: "I want to send at the end of the day all the jobs I visited") he sent the day himself: this one stays
+     home. What comes in after that is in the next one */
+  if (rules.daySent?.day === now.day) { await db().from("tileos_push_sent").insert({ tag }).then(() => undefined, () => undefined); return { sent: false, why: "sent by hand" }; }
   const at = typeof set.at === "number" ? set.at : DAY_MAIL_AT;
   const days = Array.from({ length: 4 }, (_, i) => addDays(now.day, -(i + 1)));
   const [jobRows, bookRows, diaryRows, crewRow, went] = await Promise.all([
@@ -136,6 +140,9 @@ export async function dayMailNow(tz = "America/New_York"): Promise<{ sent: boole
     const said = plan.list
       .map((x) => ({ ...x, site: site(x.jobId), say: sayDay(x.entries, Array.isArray(rooms[x.jobId]) ? rooms[x.jobId] : []) }))
       .sort((a, b) => Number(!!a.late) - Number(!!b.late) || a.site.localeCompare(b.site));
+    /* (Dec 29) one page for the day, every job on it with its whole videos (a day before, sent late: its own) */
+    const by1 = nameOf(sender?.key).split(" ")[0] || "the office", links = new Map<string, string>();
+    for (const day of new Set(said.map((x) => x.day))) { const token = dayToken(day); if (token && await saveDay(day, said.filter((x) => x.day === day).map((x) => x.jobId), by1).then(() => true, (e) => { console.error("day page not kept", e); return false; })) links.set(day, `${SUBJECT}/v/${token}`); }
     /* each one's first pictures: small, and in the email itself */
     const files = await byId("files", Array.from(new Set(said.flatMap((x) => x.say.media.map((m) => m.fileId).filter((f): f is string => !!f)))));
     const attachments: Attachment[] = [];
@@ -143,7 +150,6 @@ export async function dayMailNow(tz = "America/New_York"): Promise<{ sent: boole
     for (const [k, x] of said.entries()) {
       const isVideo = (m: { kind: string }) => m.kind === "video";
       const videos = x.say.media.filter(isVideo).length, photos = x.say.media.length - videos;
-      const words = x.say.words || x.say.done.join(" ");
       const pics: DayMailJob["pics"] = [];
       for (const m of [...x.say.media.filter((y) => !isVideo(y)), ...x.say.media.filter(isVideo)]) {
         if (pics.length >= 3 || attachments.length >= 36) break;
@@ -153,22 +159,16 @@ export async function dayMailNow(tz = "America/New_York"): Promise<{ sent: boole
         attachments.push({ filename: `${cid}.jpg`, content: p[2], content_id: cid, content_type: p[1] });
         pics.push({ src: `cid:${cid}`, alt: m.surface || m.room || "", ...(isVideo(m) ? { video: true } : {}) });
       }
-      /* its own page: the team's, with the notes */
-      const token = visitToken(x.jobId, x.day, undefined, "team");
-      const kept = token ? await saveVisit(x.jobId, x.day, {
-        job: x.site.slice(0, 120), dayLabel: mdOf(x.day), dayWords: longDay(x.day), rooms: [], waiting: [], sent: ["visit", "update"],
-        update: { words, ...(videos ? { video: true } : {}), ...(typeof jobs[x.jobId]?.pct === "number" ? { pct: jobs[x.jobId].pct } : {}), notes: [...x.say.notes, ...x.say.issues] },
-      }, "team").then(() => true, (e) => { console.error("day page not kept", e); return false; }) : false;
-      const who = x.entries[0];
+      const one = dayView({ day: "", from: "", jobs: [{ id: x.jobId, name: x.site, entries: x.entries, rooms: Array.isArray(rooms[x.jobId]) ? rooms[x.jobId] : [] }], src: () => undefined }).jobs[0], link = links.get(x.day), who = x.entries[0];
       list.push({
         site: x.site, ...(typeof jobs[x.jobId]?.pct === "number" && !x.late ? { pct: jobs[x.jobId].pct } : {}),
         who: [shortOf(who?.who), who?.workers ? `${who.workers} ${who.workers === 1 ? "person" : "people"}` : ""].filter(Boolean).join(" · "),
-        words: words || (x.say.notes.length || x.say.issues.length || x.say.media.length ? "" : "The crew was there. Nothing marked."),
-        notes: x.say.notes, issues: x.say.issues, pics, videos, photos,
-        ...(kept ? { link: `${SUBJECT}/v/${token}` } : {}), ...(x.late ? { late: shortDay(x.day) } : {}),
+        rooms: one.rooms, words: one.words || "", notes: one.notes, issues: one.issues, pics, videos, photos,
+        ...(link ? { link: `${link}#j-${x.jobId}` } : {}), ...(x.late ? { late: shortDay(x.day) } : {}),
       });
     }
-    const m = dayMailCompose(list, { day: shortDay(now.day), site: SUBJECT });
+    const look = rules.mailLook ? { ...(rules.mailLook.logo ? { logo: rules.mailLook.logo } : {}), ...(rules.mailLook.style ? { style: rules.mailLook.style } : {}), ...(rules.mailLook.font ? { font: rules.mailLook.font } : {}), ...(rules.mailLook.foot ? { foot: rules.mailLook.foot } : {}) } : undefined;
+    const m = dayMailCompose(list, { day: shortDay(now.day), link: links.get(now.day), from: by1, look });
     const from = mail.other ? `Cobblestone Tile <${addr}>` : `${nameOf(sender?.key) || "Cobblestone Tile"} · Cobblestone Tile <${addr}>`;
     const r = await send({ from, to, replyTo: [addr], subject: m.subject, html: m.html, text: m.text, attachments });
     if (r.ok) return { sent: true };

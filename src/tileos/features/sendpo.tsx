@@ -33,8 +33,8 @@ import { dayHere } from '@/lib/wajob'
 import { PhoneInput, isEmail, isPhone } from './reach'
 import { PoShell } from './poview'
 
-type Way = 'wa' | 'mail'
-type Seen = 'page' | Way
+export type Way = 'wa' | 'mail'
+export type Seen = 'page' | Way
 const cash = (ls: IPOLine[]) => fmtMoney(ls.reduce((n, l) => n + l.amount, 0))
 const where = (job?: Job) => ({ job: job?.name || 'A job', address: job?.address && !/to confirm/i.test(job.address) ? job.address : undefined, rooms: [] })
 /** the link the way it's made when it goes (a preview's opens nothing) */
@@ -202,9 +202,9 @@ export function HisPageModal({ m, level }: { m: { id?: string; as?: 'check' | 'p
 }
 
 /* ---------------- who, and how it reaches him ---------------- */
-const Mark = ({ on }: { on: boolean }) => <span className={cn('mt-px inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center rounded-full', on ? 'bg-forest-600 text-white' : 'border-[1.5px] border-white/40')} aria-hidden>{on && <Check className="h-3.5 w-3.5" strokeWidth={3.2} />}</span>
+export const Mark = ({ on }: { on: boolean }) => <span className={cn('mt-px inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center rounded-full', on ? 'bg-forest-600 text-white' : 'border-[1.5px] border-white/40')} aria-hidden>{on && <Check className="h-3.5 w-3.5" strokeWidth={3.2} />}</span>
 /** one way to reach him: on or off, and where. None yet: it's typed right here, once */
-function WayRow({ way, label, who, value, typed, on, onTurn, onType }: { way: Way; label: string; who: string; value: string; typed?: string; on: boolean; onTurn: () => void; onType: (v: string) => void }) {
+export function WayRow({ way, label, who, value, typed, on, onTurn, onType }: { way: Way; label: string; who: string; value: string; typed?: string; on: boolean; onTurn: () => void; onType: (v: string) => void }) {
   const open = on && (typed !== undefined || !value)
   return (
     <div className="border-t border-line-2 py-2.5" data-sendpo-way={way} data-on={on ? '1' : '0'}>
@@ -229,22 +229,22 @@ function WayRow({ way, label, who, value, typed, on, onTurn, onType }: { way: Wa
 }
 
 /* ---------------- what he gets ---------------- */
-function Tabs({ value, onChange, on }: { value: Seen; onChange: (k: Seen) => void; on: Record<Way, boolean> }) {
+export function Tabs({ value, onChange, on }: { value: Seen; onChange: (k: Seen) => void; on: Record<Way, boolean> }) {
   const items = ([['page', 'His page'], ['wa', 'WhatsApp'], ['mail', 'Email']] as [Seen, string][]).filter(([k]) => k === 'page' || on[k]).map(([key, label]) => ({ key, label }))
   React.useEffect(() => { if (!items.some((x) => x.key === value)) onChange('page') })
   return items.length > 1 ? <SegmentTabs value={value} onChange={onChange} items={items} className="max-sm:!flex max-sm:[&>button]:flex-1" /> : null
 }
-type Pages = typeof import('@/lib/popage') & typeof import('@/lib/checkpage')
+type Pages = typeof import('@/lib/popage') & typeof import('@/lib/checkpage') & typeof import('@/lib/daypage')
 /** the page's own code comes when it's looked at (it lives with the pages, not with the app) */
-function usePage(key: string, draw: (m: Pages) => string): string {
+export function usePage(key: string, draw: (m: Pages) => string): string {
   const [m, setM] = React.useState<Pages | null>(null)
-  React.useEffect(() => { let on = true; void Promise.all([import('@/lib/popage'), import('@/lib/checkpage')]).then(([a, b]) => { if (on) setM(() => ({ ...a, ...b })) }); return () => { on = false } }, [])
+  React.useEffect(() => { let on = true; void Promise.all([import('@/lib/popage'), import('@/lib/checkpage'), import('@/lib/daypage')]).then(([a, b, c]) => { if (on) setM(() => ({ ...a, ...b, ...c })) }); return () => { on = false } }, [])
   /* to look at: nothing on it can be pressed, but an area opens */
   return React.useMemo(() => (m ? draw(m).replace(/<script>[\s\S]*?<\/script>/g, '').replace('</head>', '<style>a,button,input,textarea,label{pointer-events:none}@media(max-width:340px){html{zoom:.8}}</style></head>') : ''), [m, key]) // eslint-disable-line react-hooks/exhaustive-deps
 }
-function Gets({ seen, name, html, goes, phone, full, project, sent }: { seen: Seen; name: string; html: string; goes: Goes; phone: string; full: string; project: string; /** the one that went */ sent?: Notice }) {
+export function Gets({ seen, name, html, goes, phone, full, project, sent }: { seen: Seen; name: string; html: string; goes: Goes; phone: string; full: string; project: string; /** the one that went */ sent?: Notice }) {
   return (
-    <div className="flex min-h-full justify-center rounded-[1rem] bg-canvas px-4 py-5 max-sm:-mx-1 max-sm:p-0 max-sm:bg-transparent" data-gets={seen}>
+    <div className="flex flex-1 justify-center rounded-[1rem] bg-canvas px-4 py-5 max-sm:-mx-1 max-sm:p-0 max-sm:bg-transparent" data-gets={seen}>
       {seen === 'page' ? <PageShown html={html} title={`What ${name} gets`} /> : seen === 'wa' ? <Chat goes={goes} phone={phone} full={full} project={project} sent={sent} name={name} /> : <MailPreview subject={goes.mail.subject} html={goes.mail.html} className="h-fit w-full max-w-[37.5rem]" />}
     </div>
   )
@@ -262,8 +262,8 @@ function PageShown({ html, title }: { html: string; title: string }) {
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(d.body)
   }
   return (
-    <div className="h-[calc(92vh-15.5rem)] min-h-[25rem] w-[20.75rem] overflow-hidden rounded-[1.75rem] border-[0.375rem] border-[#2b2a27] bg-white max-sm:h-auto max-sm:min-h-0 max-sm:w-full max-sm:rounded-[1.25rem] max-sm:border max-sm:border-line">
-      {html && <iframe ref={ref} onLoad={watch} title={title} sandbox="allow-same-origin" srcDoc={html} className="block h-full w-full border-0" style={small ? { height: h } : undefined} data-sendpo-page />}
+    <div className="relative min-h-[25rem] w-[20.75rem] overflow-hidden rounded-[1.75rem] border-[0.375rem] border-[#2b2a27] bg-white max-sm:min-h-0 max-sm:w-full max-sm:rounded-[1.25rem] max-sm:border max-sm:border-line">
+      {html && <iframe ref={ref} onLoad={watch} title={title} sandbox="allow-same-origin" srcDoc={html} className="absolute inset-0 block h-full w-full border-0 max-sm:static" style={small ? { height: h } : undefined} data-sendpo-page />}
     </div>
   )
 }

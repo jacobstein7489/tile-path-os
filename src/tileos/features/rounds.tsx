@@ -17,13 +17,11 @@ import { Group } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type Job } from '@/tileos/data/model'
 import { TODAY, dayShort, isoFromLabel } from '@/tileos/lib/today'
-import { REAL } from '@/tileos/lib/save'
-import { keepFiles } from '@/tileos/lib/files'
-import { putLocal, getLocal, delLocal } from '@/tileos/lib/localdb'
 import { placeOf, findPlaces, inOrder, mapsRoute, whereAmI, driveTable, guessTable, bestPath, driveWords, mileWords, type Pt } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
 import { fixPin, directionsTo, jobPlaceWords } from './pin'
 import { catOf } from './cats'
+import { dayRows, dayTo, sendsDay } from './dayjobs'
 import { showPop } from '@/tileos/lib/pop'
 import { FitLine } from '@/tileos/components/ui/fit'
 
@@ -138,80 +136,6 @@ export function crewLine(s: Store, j: Job): string {
   return who && PEOPLE[who] ? PEOPLE[who].short : ''
 }
 
-/* ---------------- the videos: each waits on the phone until it's up with the project ---------------- */
-/* a phone that goes into a pocket — or back to Google Maps — stops an upload; the next time the app is open it goes on */
-type Clip = { id: string; jobId: string; name: string; type: string; blob: Blob; tries?: number; /** what it came with: a site visit (or added on the project) */ from?: string }
-const CLIPS = 'tileos-clips'
-/* (Dec 13) the bucket takes far more than 50 MB now (the app’s own limit): a video picked from the phone up to 1 GB */
-const MAX = 1024 * 1024 * 1024
-async function clipIds(): Promise<string[]> { try { return (await getLocal<string[]>(CLIPS)) || [] } catch { return [] } }
-async function dropClip(id: string) {
-  await delLocal(`clip:${id}`).catch(() => undefined)
-  await putLocal(CLIPS, (await clipIds()).filter((x) => x !== id)).catch(() => undefined)
-}
-/** keep a video with its project — now if it can, else as soon as it can */
-export async function keepClip(jobId: string, f: File, from = 'Site visit') {
-  if (f.size > MAX) return /* too big to keep (over 1 GB) — it still went out on WhatsApp. (Dec 9) Recorded in Tile OS it never is */
-  if (!REAL.files) { void keepFiles(jobId, [f], 'photo', { from, quiet: true, hist: false }); return }
-  const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
-  try {
-    await putLocal(`clip:${id}`, { id, jobId, name: f.name, type: f.type, blob: f, from } as Clip)
-    await putLocal(CLIPS, [...(await clipIds()), id])
-  } catch { void keepFiles(jobId, [f], 'photo', { from, quiet: true, stored: true, hist: false }); return }
-  void sendClips()
-}
-/* (Dec 27) today's update, filmed: its video is on the phone at once, and goes up with the update when it's sent. Not sent
-   by the time the app is closed: it goes up on its own the next time, like the others — never lost */
-const held = new WeakMap<File, Promise<string | undefined>>()
-const waiting = new Set<string>()
-export function holdClip(jobId: string, f: File) {
-  if (!REAL.files || f.size > MAX) return
-  const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
-  waiting.add(id)
-  held.set(f, (async () => {
-    try {
-      await putLocal(`clip:${id}`, { id, jobId, name: f.name, type: f.type, blob: f, from: 'Daily update' } as Clip)
-      await putLocal(CLIPS, [...(await clipIds()), id])
-      return id
-    } catch { waiting.delete(id); return undefined }
-  })())
-}
-/** its update went (the video with it), or he took it out of the update: the phone lets go of it. Kept: it goes up on its own */
-export async function letClipGo(f: File, o: { up?: boolean } = {}) {
-  const id = await held.get(f)
-  if (!id) return
-  waiting.delete(id)
-  if (o.up) void sendClips(); else await dropClip(id)
-}
-let sending = false
-/** the videos still on this phone, up to their projects — one at a time; one that won't go after a few tries is let go */
-export async function sendClips() {
-  if (sending || !REAL.files) return
-  sending = true
-  try {
-    for (const id of await clipIds()) {
-      if (waiting.has(id)) continue
-      const c = await getLocal<Clip>(`clip:${id}`).catch(() => undefined)
-      if (!c) { await dropClip(id); continue }
-      const { recs } = await keepFiles(c.jobId, [new File([c.blob], c.name, { type: c.type })], 'photo', { from: c.from || 'Site visit', quiet: true, stored: true, hist: false })
-      if (recs.length || (c.tries || 0) >= 4) await dropClip(id)
-      else await putLocal(`clip:${id}`, { ...c, tries: (c.tries || 0) + 1 }).catch(() => undefined)
-    }
-  } finally { sending = false }
-}
-/** in the app: the videos waiting on this phone go up when it opens, comes back, or gets its signal back */
-export function ClipsUploader() {
-  React.useEffect(() => {
-    const go = () => void sendClips()
-    const back = () => { if (document.visibilityState === 'visible') go() }
-    const t = setTimeout(go, 4000)
-    window.addEventListener('online', go)
-    document.addEventListener('visibilitychange', back)
-    return () => { clearTimeout(t); window.removeEventListener('online', go); document.removeEventListener('visibilitychange', back) }
-  }, [])
-  return null
-}
-
 /* ---------------- the window ---------------- */
 
 /** the open jobs not on today's route, by where they stand — in progress first: tap to add one, or all of a group */
@@ -306,7 +230,8 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const update = (j: Job) => (j.stage === 'punch' ? s.open({ t: 'touchups', jobId: j.id }) : s.open({ t: 'daily', jobId: j.id }))
   /* (Dec 9, 21:39) the end of the day: the updates of every job visited today, not sent yet — each to its own people */
   const unsent = Object.values(s.jobs).filter((j) => wentToday(j) && j.visitSent?.day !== TODAY)
-  const sendAll = !day && unsent.length > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'visitsendall' })} data-rounds-send-all>{`Send the updates · ${unsent.length}`}</WinTile> : null
+  const wait = !day && sendsDay(s) ? dayRows(s).filter((r) => !r.sent).length : 0
+  const sendAll = wait > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'sendday' })} data-rounds-send-day>{`Send to ${dayTo(s).name} · ${wait}`}</WinTile> : !day && unsent.length > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'visitsendall' })} data-rounds-send-all>{`Send the updates · ${unsent.length}`}</WinTile> : null
   const skip = (id: string) => setPicks(me, (p) => ({ skip: [...p.skip, id], add: p.add.filter((k) => k !== id) }))
   const add = (ids: string[]) => setPicks(me, (p) => ({ skip: p.skip.filter((k) => !ids.includes(k)), add: [...p.add.filter((k) => !ids.includes(k)), ...ids] }))
   return (
@@ -384,7 +309,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
                 <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center justify-self-center rounded-full bg-ok-50 text-ok-600"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>
                 <span className="col-span-2 min-w-0">
                   <span className="block break-words text-[0.9375rem] font-semibold text-ink-2">{j.name}</span>
-                  <span className="block text-[0.8125rem] text-muted">{updatedToday(s, j) ? 'Update sent' : j.visit?.video ? 'Video saved' : 'Been there'}</span>
+                  <span className="block text-[0.8125rem] text-muted">{updatedToday(s, j) ? 'Update saved' : j.visit?.video ? 'Video saved' : 'Been there'}</span>
                 </span>
               </button>
             ))}

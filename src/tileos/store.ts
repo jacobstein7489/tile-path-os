@@ -121,6 +121,11 @@ export interface Rules {
   noPay?: Record<string, boolean>
   /** (Dec 26) who looks over an installer's PO before it goes, and whether the next one goes to him first */
   poCheck?: { on?: boolean; /** picked in the window that shows what goes out (Dec 29) */ picked?: boolean; key?: PersonKey; name?: string; phone?: string; email?: string; /** (Dec 28) not on WhatsApp, not by email (both, unless it says) */ noWa?: boolean; noMail?: boolean }
+  /** (Dec 29) the day's jobs, sent together at the end of the day: to whom (nobody put in: David, the way his POs reach him), how,
+   *  and whether each contractor gets his own job too */
+  dayTo?: { key?: PersonKey; name?: string; phone?: string; email?: string; noWa?: boolean; noMail?: boolean; theirs?: boolean }
+  /** (Dec 29) the last day that went, by hand: the evening's own email stays home */
+  daySent?: { day: string; at: string; to: string; by: string[] }
   /** (Dec 28) how an installer's PO goes to him: both, unless one is off */
   poWay?: { noWa?: boolean; noMail?: boolean }
   /** (Dec 10) each installer's papers on file — insurance, workers' comp, W-9 — with the day each runs out */

@@ -87,7 +87,7 @@ export async function shareUpdate(jobId: string, entryId: string, to: OnJob[], p
   }
   if (ok.length) useStore.getState().commit((st) => {
     const e = (st.diary[jobId] || []).find((x) => x.id === entryId)
-    if (e) e.shared = { to: ok, day: TODAY, time: clockNow() }
+    if (e) e.shared = { to: Array.from(new Set([...(e.shared?.to || []), ...ok])), day: TODAY, time: clockNow() }
     addHist(st, jobId, { who: meOf(st.role), kind: 'field', title: `Daily update sent to ${andList(ok)}` })
   }, undefined, { undo: false })
   return { ok, bad }
