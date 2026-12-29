@@ -55,8 +55,8 @@ export function AskIcon({ row }: { /** the side menu's line: the robot and its w
   if (row)
     return (
       <button type="button" onClick={() => open({ t: 'capture' })} aria-label="Talk to Tile OS. Ask, or say what’s going on" title="Ask me, or tell me what’s going on" data-ask-button
-        className="group flex h-10 w-full items-center gap-2.5 rounded-[0.625rem] px-2 text-[0.9375rem] font-medium text-ink-2 transition-colors hover:bg-white hover:text-ink">
-        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_0_0_1px_rgba(38,80,207,.14),0_2px_6px_-2px_rgba(38,80,207,.35)]"><Helper size={22} mood="idle" still /></span>
+        className="group flex h-[var(--nav-ask)] w-full items-center gap-2.5 rounded-[0.625rem] px-2 text-[0.9375rem] font-medium text-ink-2 outline-none transition-colors hover:bg-white/[.08] hover:text-ink focus-visible:ring-2 focus-visible:ring-white/40">
+        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#f7f4ed]"><Helper size={22} mood="idle" still /></span>
         <span className="min-w-0 flex-1 truncate text-left">Ask Tile OS</span>
       </button>
     )

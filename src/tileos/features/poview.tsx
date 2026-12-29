@@ -14,7 +14,7 @@ import { Avatar, Button } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { askDelete } from '@/tileos/components/ui/sure'
-import { MARK } from './docpaper'
+import { Stone } from '@/tileos/components/ui/stone'
 import { calm, roomParts } from './qbestlist'
 import type { EstPO } from './poest'
 import { keyed } from './podraft'
@@ -24,7 +24,7 @@ const cents = (n: number) => fmtMoney(n, { cents: n % 1 !== 0 })
 const num = (t: string) => { const n = Number(t.replace(/[^\d.]/g, '')); return isFinite(n) ? n : 0 }
 
 /* ---------------- the green side ---------------- */
-export const PoStone = ({ className }: { className: string }) => <span aria-hidden className={cn('pointer-events-none absolute block opacity-[.06] [&_path]:!fill-[#f6f3ec]', className)} dangerouslySetInnerHTML={{ __html: MARK }} />
+export const PoStone = Stone
 /** a computer: the job on top, then what's asked of you there (who gets it), on the green, its stone cut off by the corner */
 export function PoSide({ name, sub, children, foot }: { name: string; sub?: React.ReactNode; children?: React.ReactNode; foot?: React.ReactNode }) {
   return (
