@@ -61,6 +61,7 @@ import { directionsTo } from './pin'
 import { JobStrip, AlsoHere } from './jobstrip'
 import { roundsToday, roundsOn, roundsSkipped, skipRounds, roundJobs, wentToday, skippedToday, usePicks, OtherJobs } from './rounds'
 import { calledToday, useCalled } from './daycalls'
+import { DayBar, NextCard, SEC_BOX, SecHead, Updates, stopsToday } from './todayparts'
 import { sellsTile } from '@/tileos/data/directory'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
  *  text) gives each switch its own line rather than cut a word */
@@ -445,6 +446,9 @@ const BoardLook = React.createContext(false)
 /** (Nov 26) a list that isn't grouped by project (sorted by a column; Coming up, Waiting, Done): on a computer each
  *  line's project in a column of its own, one line each — never over its words */
 const FlatCols = React.createContext(false)
+/** (Dec 28) what's next on Today: the same line, drawn as the card on Cobblestone's green — why it's first, and how the
+ *  day is going under it */
+const NextLook = React.createContext<{ why: string; foot?: React.ReactNode } | null>(null)
 /** a line's button: a white pill with a fine line around it (white is what you press), the same size on every line */
 const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[&_button]:h-9 [&_button]:w-full [&_button]:rounded-full [&_button]:border [&_button]:border-line [&_button]:bg-pure [&_button]:px-2 [&_button]:text-[0.8125rem] [&_button]:font-semibold [&_button]:text-ink [&_button]:shadow-none [&_button:hover]:border-[#bdb6aa] [&_button:hover]:bg-pure max-sm:[&_button]:h-8 max-sm:[&_button]:text-[0.8125rem]'
 /** a line on Today: a dot when it's new to you · what to do (a small gray line under it: when, seen, updated) · on a
@@ -496,12 +500,13 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
   const card = React.useContext(InCard)
   const flat = React.useContext(FlatCols)
   const one = React.useContext(OneLook)
+  const next = React.useContext(NextLook)
   const board = React.useContext(BoardLook)
   const me = meOf(useStore((x) => x.role))
   /* (Dec 21, 22:33, Jacob: "Check if all done" on the line, "Check if all done and if paid" in its window) a computer:
      the whole words when they fit the line — a phone, the short line */
   const small = useSmall()
-  if (one && long && !small && long.length <= LONG_LINE) title = long
+  if (long && (next || (one && !small && long.length <= LONG_LINE))) title = long
   const w = when === 'Anytime' ? '' : when
   const whenCls = whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'warn' ? 'font-medium text-warn-700' : whenTone === 'strong' ? 'text-ink-2' : 'text-muted'
   /* whose turn: whoever does it (a line that doesn't say — a meeting, the crew list — is the list's own person's; on
@@ -606,6 +611,12 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
       } />
     ) : whenEl
   ) : null
+  if (next) {
+    const with0 = (turn?.keys || sharers).filter((p) => p !== viewer)[0]
+    return <NextCard id={rowId} why={next.why} foot={next.foot} problem={red} leaving={leaving} onClick={onClick} action={action}
+      title={typeof title === 'string' ? title.replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2') : title}
+      where={[where && !company ? shortWhere(where) : aboutWho || '', with0 ? PEOPLE[with0]?.short : turn?.name || ''].filter(Boolean).join(' · ')} />
+  }
   if (one) {
     /* (Dec 18, Jacob: "if a task has more than one line, it's over… Installer pay is beautiful. One line.") One line:
        its words (a short line — the whole words are in its window), then, small, what fits after them: its day when
@@ -636,6 +647,8 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
        left off at a whole word */
     if (typeof title === 'string') title = oneLineWords(title).replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2')
     const META = 'whitespace-nowrap text-[0.8125rem] leading-[1.35rem]'
+    /* (Dec 28) a phone: nobody else on it and nothing to say at its end, its words have all the room */
+    const bare = !face && !hot && (!wText || (lateMark && wText === 'Late'))
     /* (Dec 21, Jacob: "the addresses… go in and out based on how long the word is… 100% clean, consistent") straight
        columns: the project, its words, when — a computer, its button too. A phone: tap the line, its window has them */
     return (
@@ -653,7 +666,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-3 right-0 top-0 h-px bg-line-2 sm:left-4" aria-hidden data-row-sep />
         <FitLine text={String(whereText || '')} className={cn('text-[0.9375rem] leading-tight', whereText === 'General' && !ownWhere ? 'text-muted' : 'text-ink-2')} data-row-where-words {...(whereText === 'General' && !ownWhere ? { 'data-where-general': '' } : !ownWhere && aboutWho ? { 'data-where-who': '' } : {})} />
-        <div className={cn('relative min-w-0', done && 'pl-8')} data-row-words>
+        <div className={cn('relative min-w-0', bare && 'max-sm:col-span-3', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
           {/* one line: its words, whole — what doesn't fit goes to a second line nobody sees */}
@@ -671,11 +684,11 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
         </div>
         {/* (Dec 25, Jacob: "the people… it goes in and out") whose it is: its own column — every circle straight under
             the one above, whatever the words' length */}
-        <span className="inline-flex min-w-0 items-center justify-center" data-row-who-cell>
+        <span className={cn('inline-flex min-w-0 items-center justify-center', bare && 'max-sm:hidden')} data-row-who-cell>
           {face && <span className="inline-flex shrink-0 items-center" title={others.length ? PEOPLE[others[0]]?.name : ot.name} data-row-who data-row-doer={others[0] || ''} data-row-turn-name={others.length ? undefined : ot.name}>{face}</span>}
         </span>
         {/* when (late, a time); a computer: pointed at, its one button in the same place (the words get the room) */}
-        <div className="relative flex min-w-0 items-center justify-end self-stretch" data-row-end>
+        <div className={cn('relative flex min-w-0 items-center justify-end self-stretch', bare && 'max-sm:hidden')} data-row-end>
           <span className={cn(META, 'text-right tnum transition-opacity', lateMark && wText === 'Late' && 'hidden', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', hot ? '' : lateMark ? 'text-muted' : whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'new' ? 'font-medium text-brand-700' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(fillWhen ? { 'data-when-fill': '' } : {})} {...(hot ? { 'data-when-urgent': '' } : {})}>{hot ? URGENT_TAG : wText}</span>
           {action && <div className={cn(NEXT_CLS, 'absolute inset-y-0 right-0 w-[7.25rem] transition-opacity max-sm:hidden sm:opacity-0 sm:group-hover/row:opacity-100 sm:group-focus-within/row:opacity-100 [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div>}
         </div>
