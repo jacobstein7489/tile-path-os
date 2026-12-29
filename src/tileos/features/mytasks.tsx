@@ -80,6 +80,7 @@ import { useSort, sortRows, SortHead, type Sort, type SortCol } from '@/tileos/c
 import { talkOf, talkKey, streetOf, type TalkTo, type TgdPart } from './talkgo'
 import { tileStoreOf } from './tiles'
 import { useAtJobCheck, AtJobLine } from './atjob'
+import { lateOf as lateItems } from './late'
 /** (Dec 18) who makes a PO — the same as + New's Purchase order (not the site manager, not the crew) */
 const canOrder = (role: Role) => (['owner', 'pm', 'office', 'estimator', 'materials'] as Role[]).includes(role)
 
@@ -1863,7 +1864,7 @@ function perData<A extends unknown[], T>(f: (s: Store, ...a: A) => T): (s: Store
     return cache.get(id)!
   }
 }
-const plateNow = perData((s: Store, role: Role, person: PersonKey | null) => plateOf(s, role, person ?? undefined))
+export const plateNow = perData((s: Store, role: Role, person: PersonKey | null) => plateOf(s, role, person ?? undefined))
 
 /** "Alex to accept PO-1047" is the same thing as the project's own step "Did the installer say yes?" — while that step
  *  is open, the step is the one line (its window has his PO, "Called him — waiting" and "He said yes") */
@@ -4078,13 +4079,12 @@ export function MyTasksPage() {
   /* the page goes: what's beside its list goes with it */
   React.useEffect(() => () => { const st = useStore.getState(); if (st.modals.some((m) => m.dock)) useStore.setState({ modals: st.modals.filter((m) => !m.dock) } as any) }, [])
   const picked1 = split && docked ? picked0 : ''
-  /* (Dec 16) how much is late, all of it: on Today and what's next after it (Later) */
-  const lateOf = (l: Line) => (l.k === 'plate' ? l.x.b === 'overdue' : l.k === 'task' ? l.as !== 'watch' && taskBucket(l.t) === 'overdue' : false)
-  const lateN = view === 'today' && !multi ? parts.reduce((k, p) => k + p.lines.filter(lateOf).length, 0) + (q ? 0 : upNextOf(s, lists[0].role, lists[0].person, job).filter(lateOf).length) : 0
+  /* (Dec 16) how much is late, all of it. Its window lists the same ones (features/late) */
+  const lateN = view === 'today' && !multi ? lateItems(s, lists[0].role, lists[0].person, job).length : 0
   const title = multi ? (lists.length >= (insidePeople(s).length || 1) ? 'Everyone’s Today' : `Today · ${lists.map((l) => (l.key === meOf(role) ? 'You' : PEOPLE[l.key]?.short || '')).join(' and ')}`) : lists[0].person ? `${PEOPLE[lists[0].person]?.short || 'Their'}’s Today` : 'Today' /* (Dec 25) the page's name is the menu's word, the same as every page */
   /* (Dec 7) the line under the name: the day, and how much is late (it opens what's late) — how many to do is in the
      Today box already */
-  const subLine = <span data-today-sub>{TODAY_LABEL}{lateN ? <> · <button type="button" onClick={() => s.open({ t: 'late' })} className="font-medium text-bad-600 hover:underline" data-today-late>{lateN} late</button></> : null}</span>
+  const subLine = <span data-today-sub>{TODAY_LABEL}{lateN ? <> · <button type="button" onClick={() => s.open({ t: 'late', who: lists[0].person || undefined, role: lists[0].role, job })} className="font-medium text-bad-600 hover:underline" data-today-late>{lateN} late</button></> : null}</span>
   const list = (
     <>
       {/* (Dec 2) Who only when the list has more than one person's lines (Everyone, or Waiting: who it's with) — on your

@@ -7,12 +7,13 @@ import { Modal } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type PersonKey, type Role } from '@/tileos/data/model'
 import { TODAY, md } from '@/tileos/lib/today'
-import { plateOf, taskIso, type PlateItem } from './mytasks'
+import { plateNow, plateOf, taskIso, type PlateItem } from './mytasks'
 import { openStep } from './stepwin'
 
 const S = () => useStore.getState()
-/** what's late on one person's plate: tasks and getting-ready steps past their date */
-export const lateOf = (s: Store, role: Role, who?: PersonKey): PlateItem[] => plateOf(s, role, who).filter((x) => x.b === 'overdue' && (x.kind === 'task' || x.kind === 'step'))
+/** what's late on one person's plate (one project's, when one is picked): tasks and getting-ready steps past their date.
+ *  The "2 late" on Today and the window it opens both count these */
+export const lateOf = (s: Store, role: Role, who?: PersonKey | null, job = 'all'): PlateItem[] => plateNow(s, role, who || null).filter((x) => x.b === 'overdue' && (x.kind === 'task' || x.kind === 'step') && (job === 'all' || (x.job?.id || x.t?.jobId) === job))
 const titleOf = (x: PlateItem) => (x.kind === 'step' ? x.v!.short || x.v!.label : x.t!.short || x.t!.title)
 const jobOf = (s: Store, x: PlateItem) => (x.kind === 'step' ? x.job : s.jobs[x.t!.jobId])
 
@@ -49,7 +50,7 @@ const noDayOf = (s: Store, role: Role): PlateItem[] => {
 
 function Row({ title, where, day, late, onOpen, attrs }: { title: string; where: string; day?: string; late?: boolean; onOpen: () => void; attrs?: Record<string, string> }) {
   return (
-    <button type="button" onClick={onOpen} className="row-hover -mx-2 flex min-h-[3.25rem] w-[calc(100%+1rem)] min-w-0 items-center gap-4 rounded-lg px-2 py-2 text-left outline-none focus-visible:bg-wash" {...attrs}>
+    <button type="button" onClick={onOpen} className="row-hover flex min-h-[3.375rem] w-full min-w-0 items-center gap-4 border-t border-line-2 py-2 text-left outline-none first:border-t-0 focus-visible:bg-wash" {...attrs}>
       <span className="min-w-0 flex-1">
         <span className="block break-words text-[0.9375rem] leading-snug text-ink">{title}</span>
         <span className="mt-0.5 block break-words text-[0.8125rem] leading-snug text-muted">{where}</span>
@@ -58,18 +59,18 @@ function Row({ title, where, day, late, onOpen, attrs }: { title: string; where:
     </button>
   )
 }
-export function LateModal({ level }: { level: number }) {
+export function LateModal({ who, role, job, level }: { who?: PersonKey; role?: Role; job?: string; level: number }) {
   const s = useStore()
-  const late = lateOf(s, s.role), noDay = noDayOf(s, s.role)
+  const late = lateOf(s, role || s.role, who, job), noDay = who || (job && job !== 'all') ? [] : noDayOf(s, s.role)
   const where = (x: PlateItem) => jobOf(s, x)?.name || 'Company'
   const open = (x: PlateItem) => { if (x.kind === 'step' && x.job && x.v) openStep(x.job.id, x.v.key); else if (x.t) S().open({ t: 'task', id: x.t.id }) }
   return (
     <Modal level={level} size="md" fit onClose={s.close} title={late.length ? `${late.length} late` : noDay.length ? `${noDay.length} with no day` : 'Nothing is late'}>
-      {late.length > 0 && <div className="flex flex-col divide-y divide-line-2" data-late-mine>{late.map((x) => <Row key={x.key} title={titleOf(x)} where={where(x)} day={x.iso ? (x.iso < TODAY ? md(x.iso) : undefined) : 'Before today'} late onOpen={() => open(x)} attrs={{ 'data-late-key': x.key }} />)}</div>}
+      {late.length > 0 && <div className="flex flex-col" data-late-mine>{late.map((x) => <Row key={x.key} title={titleOf(x)} where={where(x)} day={x.iso ? (x.iso < TODAY ? md(x.iso) : undefined) : 'Before today'} late onOpen={() => open(x)} attrs={{ 'data-late-key': x.key }} />)}</div>}
       {noDay.length > 0 && (
         <section className={cn(late.length > 0 && 'mt-6')} data-late-noday>
           {late.length > 0 && <div className="pb-1 text-[0.9375rem] font-semibold text-ink">No day yet <span className="font-normal text-muted">{noDay.length}</span></div>}
-          <div className="flex flex-col divide-y divide-line-2">{noDay.map((x) => <Row key={x.key} title={titleOf(x)} where={where(x)} onOpen={() => open(x)} attrs={{ 'data-noday-key': x.key }} />)}</div>
+          <div className="flex flex-col">{noDay.map((x) => <Row key={x.key} title={titleOf(x)} where={where(x)} onOpen={() => open(x)} attrs={{ 'data-noday-key': x.key }} />)}</div>
         </section>
       )}
       {!late.length && !noDay.length && <div className="pb-2 text-[0.9375rem] text-muted">Everything on your Today is on time.</div>}

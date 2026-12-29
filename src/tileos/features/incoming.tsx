@@ -111,7 +111,8 @@ const line = (...x: (string | undefined)[]) => x.filter(Boolean).join(' · ')
 /** what someone put on your plate, wrote you, or asked of you — and what has a time, when its time is now */
 function newsNow(s: Store): News[] {
   const me = meOf(s.role), now = nowMin(), out: News[] = []
-  const jobOf = (id?: string) => (id ? s.jobs[id]?.name : undefined)
+  /* a short name stays on one line ("118 Park") */
+  const jobOf = (id?: string) => { const n = id ? s.jobs[id]?.name : undefined; return n && n.length <= 18 ? n.replace(/ /g, '\u00a0') : n }
   mineNow(s).forEach((t) => {
     const nudged = !!t.nudge && t.owner === me && t.nudge.by !== me
     const from = nudged ? t.nudge!.by : t.log?.[0]?.who && t.log[0].who !== 'system' ? (t.log[0].who as PersonKey) : undefined
@@ -148,7 +149,7 @@ function say(l: News[]) {
 }
 /* what was there before you looked, and what comes in while the app is catching up after it opens or comes back, isn't
    news: it's on Today and in the Inbox, with its number */
-const SETTLE = 20 * 1000
+const SETTLE = (() => { try { const n = Number(localStorage.getItem('tileos-pop-test')); return navigator.webdriver && n > 1 ? n : 20 * 1000 } catch { return 20 * 1000 } })()
 export function IncomingWatcher() {
   React.useEffect(() => {
     if (quiet()) return
