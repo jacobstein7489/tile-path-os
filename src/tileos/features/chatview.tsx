@@ -2,7 +2,7 @@
  * what") A job's chat, drawn: everything said about it, in order. Three colors, and nothing to learn: blue is what we sent them, white
  * is what they wrote, yellow is only us. Whose it is and who got it is under each.
  * (16:57: "The second it becomes a multi-step process, it defeats the purpose") One box, and over it two words: "Only us", where it
- * always starts, and "To Shia". The box and its arrow are the color the message is going to be */
+ * always starts, and "To Sam". The box and its arrow are the color the message is going to be */
 import * as React from 'react'
 import { ArrowUp, Ban, Check, ChevronDown, ChevronLeft, Copy, FileText, FolderInput, Forward, ListPlus, Lock, Play, Plus, Reply, Trash2, Video, X } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'

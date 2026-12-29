@@ -57,7 +57,7 @@ export function PoShell({ level, size, onClose, name, sub, side, sideFoot, top, 
   level: number; size: 'xl' | 'est'; onClose: () => void; /** more room on the green (boxes to type in) */ sideWide?: boolean
   /** the job, and what's under its name */ name: string; sub?: React.ReactNode
   /** on the green: a computer's side, a phone's top */ side?: React.ReactNode; sideFoot?: React.ReactNode; top?: React.ReactNode; sum?: string; /** a phone: whose it is, over the amount ("Philip’s pay", "Infinity") */ sumOf?: React.ReactNode; note?: React.ReactNode
-  /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode; /** what somebody gets: its name and its switch on one line, on a phone too */ always?: boolean; /** at the foot of what scrolls, always in sight */ pin?: React.ReactNode
+  /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode; /** its name on a phone too. 'line': and its one small button beside it, on the same line */ always?: boolean | 'line'; /** at the foot of what scrolls, always in sight */ pin?: React.ReactNode
   footer: React.ReactNode; children: React.ReactNode
 }) {
   return (
@@ -68,7 +68,7 @@ export function PoShell({ level, size, onClose, name, sub, side, sideFoot, top, 
           <PoTop name={name} sub={sub} sum={sum} sumOf={sumOf} note={note}>{top}</PoTop>
           {/* a phone: his name is on the green already, so only what the green doesn't say */}
           {always ? (
-            <div className={cn('flex flex-wrap items-center gap-x-5 gap-y-3 px-7 pb-2 pt-3 max-md:px-4 max-md:pb-1 max-md:pt-5', level === 0 && 'md:pr-[4.75rem] md:pt-[1.125rem]')}><span className={cn(WIN_TITLE, 'min-w-0 flex-1 max-sm:basis-full')} data-po-who>{title}</span>{tools}</div>
+            <div className={cn('flex flex-wrap items-center gap-x-5 gap-y-3 px-7 pb-2 pt-3 max-md:px-4 max-md:pb-1 max-md:pt-5', level === 0 && (always === 'line' ? 'md:pr-[4.75rem] md:pt-6' : 'md:pr-[4.75rem] md:pt-[1.125rem]'))}><span className={cn(WIN_TITLE, 'min-w-0 flex-1', always !== 'line' && 'max-sm:basis-full')} data-po-who>{title}</span>{tools}</div>
           ) : (
           <div className="px-7 pb-2 pt-[1.375rem] max-md:px-4 max-md:pb-1 max-md:pt-3.5">
             <div className={cn('flex min-h-9 flex-wrap items-center gap-x-3.5 gap-y-1.5 pr-12 max-md:pr-0', !tag && 'max-md:hidden')}><span className={cn(WIN_TITLE, 'max-md:hidden')} data-po-who>{title}</span>{tag}{line && <span className="text-[0.9375rem] leading-snug text-muted md:hidden">{line}</span>}</div>

@@ -319,7 +319,7 @@ export function markJobUnread(jobId: string) {
 /* ---------------- who gets it ---------------- */
 /** (Dec 29, 16:57, Jacob: "You have to go into the chat, you have to press who, what, when, where. The second it becomes a multi-step
  *  process, it defeats the purpose") Nobody is asked. What's written in a job's chat stays between us, every time it's opened; one tap
- *  on "To Shia" and it goes to him. Never the other way around: a word about someone can't reach him because of what the box was on */
+ *  on "To Sam" and it goes to him. Never the other way around: a word about someone can't reach him because of what the box was on */
 export type Aud = { key: string; label: string; as: 'gc' | 'crew' | 'us'; to: OnIt[]; hint?: string }
 export const andNames = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
 export function audsOf(s: Store, jobId: string): Aud[] {

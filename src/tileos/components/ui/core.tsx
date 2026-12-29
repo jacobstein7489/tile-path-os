@@ -38,24 +38,22 @@ const BTN_S: Record<BtnSize, string> = {
  *  one size and one shape everywhere. A pill 36px tall on a computer, 44px on a phone; ··· a circle as tall */
 export const BAR_MAIN = 'h-9 gap-1.5 rounded-full px-4 text-[0.875rem] max-md:h-11 max-md:rounded-full max-md:px-5 max-md:text-[0.9375rem]'
 export const BAR_ROUND = 'h-9 w-9 shrink-0 gap-0 rounded-full border-transparent bg-wash-2 px-0 text-ink shadow-none hover:bg-wash-3 max-md:h-11 max-md:w-11 max-md:rounded-full max-md:px-0 [&>svg]:!h-[1.125rem] [&>svg]:!w-[1.125rem] [&>svg]:text-ink-2'
+const btnCls = (variant: BtnVariant, size: BtnSize, className?: string, full?: boolean) => cn(
+  'inline-flex shrink-0 items-center justify-center whitespace-nowrap font-semibold transition-colors duration-150 select-none [&_svg]:h-4 [&_svg]:w-4',
+  BTN_S[size],
+  BTN_V[variant],
+  variant === 'link' && 'h-auto px-0 max-md:h-auto max-md:px-0',
+  full && 'w-full',
+  className,
+)
+/** a link that looks and sits like a button (Google Maps opens in its own tab) */
+export const buttonClass = (variant: BtnVariant = 'secondary', className?: string) => btnCls(variant, 'md', className)
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'secondary', size = 'md', icon, iconRight, full, className, children, ...rest },
   ref,
 ) {
   return (
-    <button
-      ref={ref}
-      data-variant={variant}
-      className={cn(
-        'inline-flex shrink-0 items-center justify-center whitespace-nowrap font-semibold transition-colors duration-150 select-none [&_svg]:h-4 [&_svg]:w-4',
-        BTN_S[size],
-        BTN_V[variant],
-        variant === 'link' && 'h-auto px-0 max-md:h-auto max-md:px-0',
-        full && 'w-full',
-        className,
-      )}
-      {...rest}
-    >
+    <button ref={ref} data-variant={variant} className={btnCls(variant, size, className, full)} {...rest}>
       {icon}
       {children}
       {iconRight}

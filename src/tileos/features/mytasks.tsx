@@ -57,7 +57,7 @@ import { mapsTo } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
 import { directionsTo } from './pin'
 import { JobName, JobDirections } from './jobstrip'
-import { roundsToday, roundsOn, roundsSkipped, OtherJobs } from './rounds'
+import { roundsToday, roundsOn, OtherJobs } from './rounds'
 import { NextCard, SEC_BOX, SecFold, SecHead, Updates, openStop, stopsToday } from './todayparts'
 import { dayRows, dayTo, sendsDay } from './dayjobs'
 import { poStuck } from './waline'
@@ -1330,7 +1330,7 @@ export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateI
   }
   /* the admin's rounds: the job sites with work going on, on a work day, until a video has gone out from each */
   const roundsTo = autoWho(s, 'rounds')
-  if ((roundsTo ? me === roundsTo : role === 'owner') && roundsOn(s) && !roundsSkipped(s, me || meOf('owner')) && roundsToday(s, me || meOf('owner')).left > 0) out.push({ key: 'rounds', b: 'today', iso: TODAY, time: null, kind: 'rounds', who: me || meOf('owner'), n: roundsToday(s, me || meOf('owner')).left })
+  if ((roundsTo ? me === roundsTo : role === 'owner') && roundsOn(s) && roundsToday(s, me || meOf('owner')).left > 0) out.push({ key: 'rounds', b: 'today', iso: TODAY, time: null, kind: 'rounds', who: me || meOf('owner'), n: roundsToday(s, me || meOf('owner')).left })
   /* each project's daily update is its own site manager's — the real person, never the built-in "Yakov" spot */
   const dailyTo = autoWho(s, 'daily-update')
   ;(dailyTo ? (me === dailyTo ? dailyDue(s, 'site') : []) : dailyDue(s, role)).forEach((d) => { const who = dailyTo || siteOf(s, s.jobs[d.jobId]); out.push(d.missed ? { key: `dm${d.jobId}:${d.missed}`, b: 'overdue', iso: d.missed, time: null, kind: 'daily', d, who } : { key: 'd' + d.jobId, b: 'today', iso: TODAY, time: 17 * 60, kind: 'daily', d, who }) })

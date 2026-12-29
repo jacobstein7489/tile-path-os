@@ -219,7 +219,7 @@ export function poBalance(s: PayData & Pick<Store, 'pay'>, crew: PersonKey, jobI
 
 /** where his bill and the updates part ways, in a sentence */
 export function mismatchWhy(row: PayRow) {
-  if (!row.bill || row.state !== 'check') return null
+  if (!row.bill || (row.state !== 'check' && row.state !== 'asked')) return null
   const more = row.diff > 0
   const rooms = payGrid(row).filter((g) => g.bill != null && Math.abs(g.bill - g.amount) > 5)
   const name = PEOPLE[row.crew].short
@@ -294,5 +294,5 @@ export function askAboutPay(crew: PersonKey, weekKey: string) {
 export function undoPay(crew: PersonKey, weekKey: string) {
   S().commit((s) => {
     delete s.pay[payKey(crew, weekKey)]
-  }, 'Back to waiting for a yes')
+  }, 'Approval undone')
 }
