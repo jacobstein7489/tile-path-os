@@ -138,6 +138,8 @@ const FLOOR_RE = /^((?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|main|g
 export function floorIn(name: string): { floor: string; room: string } | null {
   const m = FLOOR_RE.exec(name.trim())
   if (!m) return null
+  /* (Dec 28) "Basement bathroom", "Outside steps": that's the room's own name, not a floor with rooms under it */
+  if (m[2].trim() && /^(basement|attic|outside|exterior)\s+[a-z0-9(]/i.test(name.trim())) return null
   const up = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
   return { floor: up(m[1].toLowerCase()), room: up(m[2].trim()) }
 }

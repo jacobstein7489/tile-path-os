@@ -9,7 +9,7 @@ import { fillBody, fillSubject, footOf, signOf, wordsOf, type FillValues, type M
 
 const cash = (n: number) => fmtMoney(n, { cents: Math.abs(n * 100 - Math.round(n) * 100) >= 0.5 })
 type Rules = Store['rules']
-export const lookOf = (rules: Rules) => ({ ...(rules.mailLook?.logo ? { logo: rules.mailLook.logo } : {}), foot: footOf(rules) })
+export const lookOf = (rules: Rules) => ({ ...(rules.mailLook?.logo ? { logo: rules.mailLook.logo } : {}), ...(rules.mailLook?.style ? { style: rules.mailLook.style } : {}), ...(rules.mailLook?.font ? { font: rules.mailLook.font } : {}), foot: footOf(rules) })
 /** `inside`: what goes between the words and the sign-off, as html */
 export function makeMail(rules: Rules, k: MailKey, v: FillValues, o: { words?: MailWords; inside?: string; insideText?: string } = {}): { subject: string; html: string; text: string } {
   const w = o.words || wordsOf(rules, k)

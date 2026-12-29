@@ -9,7 +9,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { renderAsk, renderCheck, renderNoPO, NO_REASONS } from "./popage";
 import { cash, changesOf, linesFrom, stampOf, sumOf, type Line } from "./poline";
-import { workMail } from "./mailkit";
+import { briefMail, sizeOf, type MailLook } from "./mailkit";
 
 type Row = { data: any; updated_at: string };
 /** what it reads, writes and sends, so it's tested without any of it (.work/sp/win54/pocheck.test.ts) */
@@ -59,18 +59,24 @@ async function real(): Promise<Io> {
       let later = false;
       const { poToken } = await import("./po.server");
       const token = poToken(String(p.id), String(p.crew));
+      /* how a PO goes out (picked when one is sent): WhatsApp, email, or both. Never neither */
+      const { data: w } = await db.from(T).select("data").eq("collection", "rules").eq("id", "k:poWay").maybeSingle();
+      const way = w?.data || {}, noWa = !!way.noWa && !way.noMail, noMail = !!way.noMail && !way.noWa;
       const first = String(who?.first || "there"), site = String(job?.address || job?.name || "the job"), name = String(job?.name || "your job"), rev = Number(p.rev) || 1;
       const link = token ? `${SITE}/p/${token}` : "";
       const say = `here is ${rev > 1 ? `revision ${rev} of your PO` : "your PO"} for ${name} (${p.id}). Open it to see the work and your pay, and tap Accept, or tell us why not`;
-      if (who?.phone && token) {
+      if (noWa) { /* by email only */ }
+      else if (who?.phone && token) {
         const { officeWrites } = await import("./whatsapp.server");
         const r = await officeWrites({ phone: String(who.phone), first, project: name, text: `Hi ${first}, ${say}: ${link}`, form: "po", page: token }).catch((e) => ({ ok: false, later: false, why: String(e?.message || e).slice(0, 120) }));
         if (r.ok) { did.push("WhatsApp"); later = !!r.later; } else bad.push(`WhatsApp: ${r.why}`);
       } else bad.push("no phone number");
       const to = mails([who?.email, ...((who?.more || []) as any[]).filter((r) => r?.kind === "email").map((r) => r.value)]).slice(0, 2);
-      if (to.length) {
+      if (noMail) { /* on WhatsApp only */ }
+      else if (to.length) {
+        const lines: Line[] = [...(p.lines || []), ...(p.changes || []).filter((c: any) => c.status !== "pending").map((c: any) => ({ item: c.text, qty: c.qty, amount: c.amount }))];
         const r = await mail(db, to, `${p.id}${rev > 1 ? ` revision ${rev}` : ""} · ${site} · your PO from Cobblestone Tile`,
-          (from) => workMail({ first, say: `${say.charAt(0).toUpperCase()}${say.slice(1)}.`, link, button: "Open your PO", site, lines: p.lines || [], from }));
+          (from, look, sign) => briefMail({ first, say: `${say.charAt(0).toUpperCase()}${say.slice(1)}.`, job: site, total: cash(sumOf(lines)), sub: ["Your pay", sizeOf(lines)].filter(Boolean).join(" · "), link, button: "Open your PO", from, look, sign }));
         if (r === true) did.push("email"); else bad.push(`email: ${r}`);
       } else bad.push("no email");
       return { did, bad, later };
@@ -87,15 +93,15 @@ async function real(): Promise<Io> {
 }
 const mails = (l: unknown[]) => Array.from(new Set(l.map((x) => String(x || "").trim().toLowerCase()).filter((x) => /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(x))));
 /** an email of ours from the server: from the company's address (Settings, Email), else the owner's */
-async function mail(db: any, to: string[], subject: string, html: (from: string) => string): Promise<true | string> {
+async function mail(db: any, to: string[], subject: string, html: (from: string, look: MailLook, sign?: string) => string): Promise<true | string> {
   const { mailConfigured, send } = await import("./mail.server");
   if (!mailConfigured()) return "email isn’t set up";
-  const [{ data: r }, { data: team }] = await Promise.all([
-    db.from("tileos_records").select("data").eq("collection", "rules").eq("id", "k:email").maybeSingle(), db.from("tileos_records").select("data").eq("collection", "team")]);
+  const rule = (id: string) => db.from("tileos_records").select("data").eq("collection", "rules").eq("id", id).maybeSingle();
+  const [{ data: r }, { data: l }, { data: team }] = await Promise.all([rule("k:email"), rule("k:mailLook"), db.from("tileos_records").select("data").eq("collection", "team")]);
   const m = r?.data || {}, boss = (team || []).map((x: any) => x.data).find((x: any) => x?.role === "owner" && x.email);
   const addr = String(m.other || boss?.email || "").trim(), name = [boss?.first, boss?.last].filter(Boolean).join(" ") || "Cobblestone Tile";
   if (!addr) return "no address to send it from";
-  const out = await send({ from: m.other ? `Cobblestone Tile <${addr}>` : `${name} · Cobblestone Tile <${addr}>`, to, cc: mails([...(m.cc || []), ...(m.ccOther || [])]).filter((x) => !to.includes(x)), replyTo: [addr], subject, html: html(name) });
+  const out = await send({ from: m.other ? `Cobblestone Tile <${addr}>` : `${name} · Cobblestone Tile <${addr}>`, to, cc: mails([...(m.cc || []), ...(m.ccOther || [])]).filter((x) => !to.includes(x)), replyTo: [addr], subject, html: html(name, { logo: l?.data?.logo, foot: l?.data?.foot, style: l?.data?.style, font: l?.data?.font }, l?.data?.sign ? String(l.data.sign).replace(/\{\s*my name\s*\}/gi, name) : undefined) });
   return out.ok ? true : out.why;
 }
 

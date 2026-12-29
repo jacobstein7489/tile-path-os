@@ -1,6 +1,7 @@
 /* (Dec 25) The link to an installer's PO page (lib/po.server): made on the server, only for the office */
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { PAGES } from "./poline";
 
 export const poLinkFor = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -32,3 +33,13 @@ export const poPageLink = createServerFn({ method: "POST" })
     const token = data.crew ? askToken(data.id, data.crew) : checkToken(data.id);
     return token ? { ok: true, token } : { ok: false };
   });
+
+/** the links go to the published site, whatever this copy runs on (Lovable's preview is ahead of it until it's published):
+ *  does it have the pages? It can't be reached to ask: yes, so nothing's held back for nothing */
+export const pagesLive = createServerFn({ method: "GET" }).handler(async (): Promise<{ live: boolean }> => {
+  try {
+    const r = await fetch("https://cobblestone.lovable.app/p/ready", { signal: AbortSignal.timeout(6000), headers: { accept: "text/plain" }, cache: "no-store" });
+    if (r.status >= 500 || r.status === 403 || r.status === 429) return { live: true };
+    return { live: (await r.text()).includes(PAGES) };
+  } catch { return { live: true }; }
+});

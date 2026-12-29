@@ -416,7 +416,8 @@ const moreDone = (s: Store, jobId: string) => closeTasks(s, s.tasks.filter((t) =
 export const livePOs = (s: Pick<Store, 'ipos'>, jobId: string) => s.ipos.filter((p) => p.jobId === jobId && ['Sent', 'Accepted'].includes(p.status))
 /** the same work: its item (or its words) — and the same line: that, in the same room */
 const itemKey = (l: IPOLine) => l.itemId || `d:${l.item.toLowerCase().slice(0, 60)}`
-export const lineKey = (l: IPOLine) => `${(l.room || '').toLowerCase()}|${itemKey(l)}`
+/* (Dec 28) "Basement bathroom" was "Bathroom" on a PO made before: the same room */
+export const lineKey = (l: IPOLine) => `${(l.room || '').toLowerCase().replace(/^(?:basement|attic|outside|exterior)\s+(?=\S)/, '')}|${itemKey(l)}`
 const unitOf = (l: IPOLine) => l.qty.replace(/^[\d,.\s]+/, '')
 /** (Dec 26) what a new PO on the job is for: the estimates picked (none: all of the job) — and when a PO is out for them
  *  already, only what isn't on one yet. A PO for another of its estimates doesn't count */
@@ -455,7 +456,7 @@ export function leftLines(s: Store, jobId: string, crew?: string | null, only?: 
 export function addLines(had: IPOLine[], more: IPOLine[]): IPOLine[] {
   const out = had.map((l) => ({ ...l }))
   more.forEach((l) => {
-    const m = out.find((x) => lineKey(x) === lineKey(l) && x.n && l.n && (x.rate || 0) === (l.rate || 0))
+    const m = out.find((x) => lineKey(x) === lineKey(l) && (x.room || '').toLowerCase() === (l.room || '').toLowerCase() && x.n && l.n && (x.rate || 0) === (l.rate || 0))
     if (!m) { out.push({ ...l }); return }
     m.n = Math.round((m.n! + l.n!) * 100) / 100
     m.qty = `${m.n.toLocaleString('en-US')} ${unitOf(m)}`.trim()

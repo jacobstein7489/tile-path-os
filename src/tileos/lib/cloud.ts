@@ -33,7 +33,7 @@ import { startQbSync, stopQbSync } from '@/tileos/features/qbsync'
 import { placesSuggest, placeLocate, placePin, placeLocateMany } from '@/lib/places'
 import { njNewHouses } from '@/lib/newhouses'
 import { listLinkFor } from '@/lib/list'
-import { poLinkFor, poPageLink } from '@/lib/po'
+import { pagesLive, poLinkFor, poPageLink } from '@/lib/po'
 import { visitLinkFor } from '@/lib/visit'
 import { waClaim, waConnect, waMedia, waSend, waSetup, waForms, waSendForm } from '@/lib/whatsapp'
 import { filesNoCap } from '@/lib/storage'
@@ -635,6 +635,8 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   /* (Dec 8) an installer's touch-ups page: the published app's address, so it opens on his phone */
   REAL.poLink = async (id, crew) => { try { const r = await poLinkFor({ data: { id, crew } }); return r.ok ? `${PUBLISHED}/p/${r.token}` : null } catch { return null } }
   REAL.poPage = async (id, crew) => { try { const r = await poPageLink({ data: { id, crew } }); return r.ok ? `${PUBLISHED}/p/${r.token}` : null } catch { return null } }
+  let pagesThere = typeof location !== 'undefined' && location.origin === PUBLISHED
+  REAL.pagesLive = async () => { if (pagesThere) return true; try { pagesThere = (await pagesLive()).live; return pagesThere } catch { return true } }
   REAL.listLink = async (who, list) => { try { const r = await listLinkFor({ data: { who, list } }); return r.ok ? `${PUBLISHED}/l/${r.token}` : null } catch { return null } }
   /* (Dec 22) WhatsApp in: a message's media fetched and kept (a voice note comes back to be written down); the webhook
      address for Settings */
@@ -722,6 +724,7 @@ export function startSample(user: User, opts: { admin: boolean; name: string; ap
   REAL.listLink = undefined
   REAL.poLink = undefined
   REAL.poPage = undefined
+  REAL.pagesLive = undefined
   REAL.visitLink = undefined
   REAL.mail = undefined
   REAL.mailLogo = undefined

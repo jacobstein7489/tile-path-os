@@ -8,12 +8,13 @@ import { REAL } from '@/tileos/lib/save'
 import { showPop } from '@/tileos/lib/pop'
 import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
 import type { Ask, IPOLine } from '@/tileos/data/field'
-import { askOf, can } from './postand'
+import { askOf } from './postand'
 import { phoneOf } from './ordered'
 import { bookInstaller } from './flows2'
-import { sendToCheck } from './pocheck'
+import { NOT_LIVE, pagesReady, sendToCheck } from './pocheck'
 import { sendPage, sendFromOffice, canWrite } from './wachat'
 import { emailWork, emailText, installerEmails } from './mailout'
+import { sizeOf } from '@/lib/mailkit'
 
 const S = () => useStore.getState()
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
@@ -37,6 +38,7 @@ export function askInstallers(jobId: string, picks: { crew: PersonKey; lines: IP
 /** the real app: each his own page, on WhatsApp and by email */
 export async function deliverAsk(id: string, crews: PersonKey[]): Promise<void> {
   if (!REAL.cloud) return
+  if (!(await pagesReady())) { S().commit((st) => { st.asks.find((x) => x.id === id)?.list.forEach((o) => { if (crews.includes(o.crew)) o.missed = NOT_LIVE }) }, undefined, { undo: false }); return }
   const missed: string[] = []
   for (const crew of crews) {
     const s = S(), a = s.asks.find((x) => x.id === id), one = a?.list.find((o) => o.crew === crew)
@@ -48,7 +50,7 @@ export async function deliverAsk(id: string, crews: PersonKey[]): Promise<void> 
       const r = await sendPage({ phone, name: PEOPLE[crew].name, project: job, text: `Hi ${first}, can you do ${job}? Your pay is ${fmtMoney(sum(one.lines))}. Open it to see the work, and tell us yes, no, or your price: ${link}`, form: 'ask', link })
       if (r.ok) did.push('WhatsApp'); else bad.push(`WhatsApp: ${r.why}`)
     } else if (!phone) bad.push('no phone number')
-    if (link && mails.length && (await emailWork({ to: mails, subject: `Can you do ${job}?`, first, say: `Can you do ${job}? Here is the work and your pay. Open it to tell us yes, no, or your price. This isn’t a PO yet: we tell you if the job is yours.`, link, button: 'See the job and answer', jobId: a.jobId, lines: one.lines }))) did.push('email')
+    if (link && mails.length && (await emailWork({ to: mails, subject: `Can you do ${job}?`, first, say: `Can you do ${job}? Open it to see the work, and tell us yes, no, or your price. This isn’t a PO yet: we tell you if the job is yours.`, link, button: 'See the job', jobId: a.jobId, total: sum(one.lines), sub: ['Your pay', sizeOf(one.lines)].filter(Boolean).join(' · ') }))) did.push('email')
     const why = did.length ? undefined : bad.join(', ') || 'no way to reach him'
     if (why) missed.push(`${first}: ${why}`)
     S().commit((st) => { const o = st.asks.find((x) => x.id === id)?.list.find((x) => x.crew === crew); if (o) o.missed = why }, undefined, { undo: false })

@@ -67,6 +67,9 @@ export const REAL: {
   poLink?: (id: string, crew: string) => Promise<string | null>
   /** (Dec 26) the page a PO is looked over on before it goes, or (with a crew) the one he says if he can do a job on */
   poPage?: (id: string, crew?: string) => Promise<string | null>
+  /** (Dec 28) the published site has the pages these links open (it's behind until it's published): false, and a link would
+   *  open a 404 */
+  pagesLive?: () => Promise<boolean>
   listLink?: (who: string, list?: import('@/lib/listtypes').SentList) => Promise<string | null>
   /** (Dec 9) a site visit's page: its link (the visit as it's sent is kept for it) — or why there's none */
   visitLink?: (jobId: string, day: string, snap: import('@/lib/visittypes').VisitSnap) => Promise<{ ok: true; url: string } | { ok: false; why: string }>

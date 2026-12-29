@@ -1,6 +1,9 @@
 /* (Dec 26) An installer's PO, its lines: worked out and said the same way on the office's screens, on the page someone
  * looks it over on, and on the installer's own. No store, no server */
 export type Line = { item: string; qty: string; amount: number; itemId?: string; n?: number; rate?: number; room?: string; note?: string };
+/** (Dec 28, 19:19, Jacob: "it says check the PO, opens up a 404 message") what the published site answers when it has the
+ *  PO pages this code makes links to (routes/p/$token, "ready"). An older one doesn't: a link to it would open a 404 */
+export const PAGES = "tileos-pages 2";
 /** a line said by itself: "Floor tile, Laundry room" */
 export const named = (l: Pick<Line, "item" | "room">) => (l.room ? `${l.item}, ${l.room}` : l.item);
 
@@ -20,7 +23,8 @@ export function stampOf(ls: Line[]): string {
  *  there; how much or the rate changed: his pay is worked out; the pay typed in: it's the pay, and the rate follows */
 export function linesFrom(had: Line[], f: { k: string[]; item?: string[]; qty?: string[]; rate?: string[]; pay?: string[] }): Line[] {
   const out: Line[] = [];
-  f.k.slice(0, 60).forEach((k, i) => {
+  /* (Dec 28) a whole house is well over 60 lines: none of them is left off */
+  f.k.slice(0, 1000).forEach((k, i) => {
     const was = k !== "" ? had[Number(k)] : undefined;
     const item = (f.item?.[i] ?? was?.item ?? "").replace(/\s+/g, " ").trim().slice(0, 200) || was?.item || "";
     const n = f.qty ? num(f.qty[i]) : was?.n || 0, rate = f.rate ? num(f.rate[i]) : was?.rate || 0, pay = f.pay ? num(f.pay[i]) : was?.amount || 0;

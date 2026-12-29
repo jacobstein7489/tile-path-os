@@ -132,7 +132,7 @@ export async function sendWhatsApp(to: string, text: string, key = process.env["
   const call = caller(key, f);
   const from = await fromNumber(call);
   if (!from) return { ok: false, why: "No WhatsApp number in Telnyx yet." };
-  const r = await call("/messages/whatsapp", { method: "POST", body: { from: from.phone, to: dest, type: "WHATSAPP", ...(from.profile ? { messaging_profile_id: from.profile } : {}), whatsapp_message: { type: "text", text: { body, preview_url: false } } } });
+  const r = await call("/messages/whatsapp", { method: "POST", body: { from: from.phone, to: dest, type: "WHATSAPP", ...(from.profile ? { messaging_profile_id: from.profile } : {}), whatsapp_message: { type: "text", text: { body, /* (Dec 28) a link to one of our pages comes with its card: whose PO, which job, how much */ preview_url: /https:\/\/cobblestone\.lovable\.app\/p\//.test(body) } } } });
   if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || "") };
   const raw = JSON.stringify(r.json?.errors || r.json || "");
   /* Meta's "more than 24 hours" (131047) or Telnyx's word for it */

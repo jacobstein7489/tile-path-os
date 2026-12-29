@@ -5,7 +5,7 @@
  * the bottom are the same on all of them */
 export type MailKey = 'deposit' | 'progress' | 'final' | 'retainage' | 'remind' | 'estimate' | 'ipo' | 'po'
 export type MailWords = { subject: string; body: string }
-export type MailLookRules = { /** what every email ends with */ sign?: string; /** the small line at the very bottom */ foot?: string; /** the company's own logo, kept on the server: which one */ logo?: string }
+export type MailLookRules = { /** (Dec 28) on green, on white, or a plain letter; its letters clean or classic (none said: green, clean) */ style?: 'green' | 'light' | 'plain'; font?: 'clean' | 'classic'; /** what every email ends with */ sign?: string; /** the small line at the very bottom */ foot?: string; /** the company's own logo, kept on the server: which one */ logo?: string }
 
 export const FILLS = {
   'first name': 'Who it goes to',
