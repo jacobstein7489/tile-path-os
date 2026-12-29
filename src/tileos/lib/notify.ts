@@ -6,7 +6,7 @@
 import * as React from 'react'
 import { REAL } from './save'
 import { onDevice } from './device'
-import { TODAY, daysBetween } from './today'
+import { TODAY } from './today'
 import { meOf, useStore } from '@/tileos/store'
 import { windowsOver } from '@/tileos/lib/dock'
 
@@ -160,12 +160,12 @@ export async function keepOn() {
   } catch { /* the next open tries again */ }
 }
 
-/** a to-do of mine set for a time, and nothing would reach this phone at that time: offer it, once in a while */
+/** a to-do of mine set for a time, and nothing would reach this phone at that time: offer it, once */
 export async function offerNotify(at?: string) {
   const st = await notifyState()
   if (st !== 'off' && st !== 'homescreen') return
-  const was = get(ASKED_KEY)
-  if (was && /^\d{4}-\d\d-\d\d$/.test(was) && daysBetween(was, TODAY) < 14) return
+  /* (Dec 28) offered once on this device, never again: it's under your name, Notifications */
+  if (get(ASKED_KEY)) return
   /* once the window it was set in is closed (a minute at most) */
   const show = (tries = 0) => {
     const s = useStore.getState()

@@ -5,22 +5,21 @@
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { create } from 'zustand'
-import { Flame, Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, Star, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MessageCircle, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
+import { Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, RotateCcw, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, FileText, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, Truck, UserRoundCheck, BellRing, ArrowRight, MessageSquare, MessageCircle, MapPinned, PackageCheck, CirclePause, CircleDot, Navigation, Archive } from 'lucide-react'
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
-import { Button, Avatar, TextInput, TextArea, Field, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
-import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets, WaitPicker, LaterPicker, MonthCal, timeFromNow } from '@/tileos/components/ui/overlay'
-import { Page, SplitPage, Group, EmptyState, Status, Bubbles, PX, HEAD_ROW, BAND, BAND_LABEL, BAND_SUB, BAND_SUB_LABEL, BAND_LINK, BAND_STRONG, bandStyle, bandLabel, BandCount, STICKY_HEAD } from '@/tileos/components/ui/page'
-import { SearchSelect, MultiSelect } from '@/tileos/components/ui/select'
-import { cn, greeting } from '@/tileos/lib/utils'
+import { Button, Avatar, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
+import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, MonthCal, timeFromNow } from '@/tileos/components/ui/overlay'
+import { Page, SplitPage, Group, EmptyState, Bubbles, PX, HEAD_ROW, BAND, BAND_LABEL, BAND_SUB, BAND_SUB_LABEL, BandCount, STICKY_HEAD } from '@/tileos/components/ui/page'
+import { SearchSelect } from '@/tileos/components/ui/select'
+import { cn } from '@/tileos/lib/utils'
 import { PRICING_STAGES, PEOPLE, CREWS, fmtMoney, loginOf, crewWords, crewInfo, type Role, type PersonKey, type Job } from '@/tileos/data/model'
 import { Safe } from '@/tileos/components/ui/safe'
 import { TODAY_LABEL } from '@/tileos/data/jobs'
 import { REPEAT_LABEL, type Task, type TaskType } from '@/tileos/data/work'
 import { runTaskAction, setPunchOwner, checkAllPunch, setPunch, addPunch } from './flows'
 import { sendCrewReport, NO_CREW_WHY, goingOn, holdWhyKey } from './flows2'
-import { ActivityRow } from './activity'
-import { agendaFor, eventWhen } from './agenda'
+import { eventWhen } from './agenda'
 import { timeLabel, rangeLabel, parseTime, dayLabel, type CalEvent } from '@/tileos/data/calendar'
 import { payDue } from './pay-page'
 import { payOpen, PAY_WEEKS } from './pay'
@@ -32,53 +31,52 @@ import { POFollowUp, canEmailFollow } from './pofollow'
 import { followersOf, toggleFollow, toggleAlso, setEveryone, setGoOver, removeTask, editTask, canEditTask, canRemoveTask, setTaskTime, clearTaskWhen, putBack, editTaskNote, deleteTaskNote } from './taskshare'
 import { Notes, eventWords } from './notes'
 import { stepTodos, stepsFor, isGettingReady, realOwner, siteOf, emptySpot, toggleStepFollow, setStepDue, setStepOwner, BEFORE_TILE_OS, type StepView } from './steps'
-import { StepButton } from './steps-ui'
 import { todoOf, remindStep } from './stepwin'
 import { TODAY, TOMORROW, dayShort, dayLongFull, isoFromLabel, labelFromIso, addDays, md, workday, dow, daysBetween, pickedLabel } from '@/tileos/lib/today'
-import { REAL, awayFromMe, PUBLISHED } from '@/tileos/lib/save'
+import { REAL, PUBLISHED } from '@/tileos/lib/save'
 import { openWhatsAppTo } from '@/tileos/lib/share'
 import { crewMailPeople, crewMailWords, crewMailTo, supplierNamed } from './mailout'
-import { checkIns, checkInDays, reportOn, handledOf, workdaysBetween, type CheckItem } from './teamreport'
+import { checkIns, reportOn, type CheckItem } from './teamreport'
 import { SuggestInput } from '@/tileos/components/ui/suggest'
 import { insidePeople, fieldPeople } from './steps-ui'
 import { isOff } from './active'
 import { TripButtons, ROW_BTN } from './requests'
 import { markMessageTask } from './messages'
-import { FormHead, FormRow, FormDetails, PILL, ProjectField, ProjectChip, PICK_CHIP, FIELD_BOX, SIDE_BTN, PhotoButton, PickedThumbs, DropHint } from './formkit'
+import { FormHead, FormRow, FormDetails, PILL, ProjectField, SIDE_BTN, PhotoButton, PickedThumbs, DropHint } from './formkit'
 import { TaskPhotos, TaskDropZone, addTaskMedia, addPunchMedia } from './taskmedia'
 import { atTouchups, addAsTouchup, isTouchWork, touchDoer } from './touchfold'
 import { useDrop } from '@/tileos/lib/dropfiles'
-import { WinHead, WinLine, ListHead, WhoMenu, WhenPop, WatchPop, CHIP, PROP, PROP_TAP, KindTag, TIMES, clock, WIN_ROW, WIN_ROW_GRID, WinTile, WinRow, WIN_CARD, WIN_LIST_CARD, ROW_COLOR, type WinKind, type WatchPick, type WhenPick, type WhoPick, type WinBand, AiSpark, AI_WORD } from './winhead'
+import { WinHead, ListHead, WhoMenu, WhenPop, TIMES, clock, WIN_ROW, WIN_ROW_GRID, WinTile, WinRow, WIN_LIST_CARD, ROW_COLOR, type WinKind, type WatchPick, type WhenPick, type WhoPick, type WinBand, AiSpark, AI_WORD } from './winhead'
 import { offerNotify } from '@/tileos/lib/notify'
 import { latestOf, markTaskSeen, type Latest } from './latest'
 import { namesOf } from './estpeople'
 import { useSmall, useWide } from '@/tileos/lib/phone'
-import { touchedList, windowsOver, useDockShut } from '@/tileos/lib/dock'
+import { touchedList, useDockShut } from '@/tileos/lib/dock'
 import { projectIn, plainWords as words } from '@/tileos/lib/projectin'
 import { mapsTo } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
 import { directionsTo } from './pin'
-import { JobStrip, AlsoHere } from './jobstrip'
-import { roundsToday, roundsOn, roundsSkipped, skipRounds, roundJobs, wentToday, skippedToday, usePicks, OtherJobs } from './rounds'
+import { JobStrip } from './jobstrip'
+import { roundsToday, roundsOn, roundsSkipped, roundJobs, wentToday, skippedToday, OtherJobs } from './rounds'
 import { calledToday, useCalled } from './daycalls'
 import { sellsTile } from '@/tileos/data/directory'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
  *  text) gives each switch its own line rather than cut a word */
-import { isGc, isGcWait, isQuestion, toldGc, gcState, gcWhen, gcProblem, gcSoFar, gcWaits, gcWords, gcMessage, askLabel, askedGc, setNeedBy, openWhatsApp, copyText, startOf, GcMessageBox, GcAnswer } from './gcwait'
+import { isGcWait, toldGc, gcState, gcWhen, gcProblem, gcSoFar, gcWaits, gcWords, gcMessage, askLabel, askedGc, setNeedBy, openWhatsApp, copyText, startOf, GcMessageBox, GcAnswer } from './gcwait'
 import { TouchupLine, StrayLine, punchDue } from './touchups'
 import { addTouchups } from './punch'
 import { holdWords } from './common'
 import { tagOfTask, todosOf, touchupsWords, strayTouchups, TOUCH_WORDS, plainTodo } from './todokinds'
 import { touchNext } from './touchnext'
 import { nextOf, doneWord, isCall, isOrder, afterOf } from './nextstep'
-import { catOf, catOfWords, setTaskCat, setTaskUrgent, CAT_ORDER, CAT_LABEL, CAT_ONE, CAT_HINT, CAT_PICK, type Cat } from './cats'
-import { isIgnored, stepIgnore, reviewedToday, reviewedSince } from './ignore'
+import { catOf, setTaskCat, setTaskUrgent, CAT_ONE, type Cat } from './cats'
+import { isIgnored, stepIgnore, reviewedSince } from './ignore'
 import { apptKey, type Appt } from '@/tileos/lib/appts'
 import { noAnswers } from './didit'
-import { OrderedPanel, NotYetPanel, cameIn, ComingPanel } from './ordered'
+import { NotYetPanel, cameIn, ComingPanel } from './ordered'
 import { useFirsts, type FirstMark } from './firsts'
 import { autoWho } from './autowho'
-import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '@/tileos/components/ui/sort'
+import { useSort, sortRows, SortHead, type Sort, type SortCol } from '@/tileos/components/ui/sort'
 import { talkOf, talkKey, streetOf, type TalkTo, type TgdPart } from './talkgo'
 import { tileStoreOf } from './tiles'
 import { useAtJobCheck, AtJobLine } from './atjob'
@@ -4527,7 +4525,7 @@ function remindTask(t: Task) {
     if (late) y.checkIn = { by: me, day: TODAY }
     if (!mine) y.quiet = { ...(y.quiet || {}), [me]: TOMORROW }
     ;(y.log ||= []).push({ date: NOW, who: me, text: `Reminded ${PEOPLE[y.owner]?.short || ''}` })
-  }, `Reminder sent to ${PEOPLE[t.owner]?.short || 'them'}`, { sub: mine ? 'It pops up on their screen, and it’s on their Today.' : 'It pops up on their screen. It’s off your Today. Back tomorrow if it isn’t done.', undo: false })
+  }, `Reminder sent to ${PEOPLE[t.owner]?.short || 'them'}`, { sub: mine ? 'On their phone, and on their Today.' : 'On their phone now. It’s off your Today. Back tomorrow if it isn’t done.', undo: false })
 }
 /** off my Today for now: I reminded its person — it's back tomorrow if it isn't done */
 export const quietForMe = (t: Task, me: PersonKey | null) => !!me && (t.quiet?.[me] || '') > TODAY
@@ -5300,35 +5298,6 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
       </div>
     </Modal>
   )
-}
-
-/** the crew list pops up by itself for the site manager in the evening, the next work day's (the first time he opens
- *  the app or comes back to it, from its time). Once (Later: it waits at the top of his Today) — before the day's other
- *  pop-up. Never in the morning: that morning the list is emailed again by itself */
-export function CrewWatcher() {
-  React.useEffect(() => {
-    let quiet = false
-    try { quiet = !!navigator.webdriver && !localStorage.getItem('tileos-crew-test') } catch { /* fine */ }
-    if (quiet) return
-    const check = () => {
-      const s = useStore.getState()
-      if (s.role !== 'site' || windowsOver(s.modals) || !crewReportOn(s) || !crewEvening()) return
-      const day = crewDay()
-      if (crewSentFor(s, day) || !crewsOn(s, day).length) return
-      const key = `tileos-crew-asked:${REAL.email || 'preview'}:${meOf('site')}`
-      const slot = `${day}:${day === TODAY_ISO ? 'am' : 'pm'}`
-      try { if (localStorage.getItem(key) === slot) return; localStorage.setItem(key, slot) } catch { return }
-      s.open({ t: 'crewreport', auto: true, day })
-    }
-    const t = setTimeout(check, 1200)
-    const off = useStore.subscribe((st, prev) => { if (st.role !== prev.role) setTimeout(check, 800) })
-    /* back in the app (or left open past 3): the evening one comes up then too */
-    const back = () => { if (document.visibilityState === 'visible') setTimeout(check, 800) }
-    document.addEventListener('visibilitychange', back)
-    const every = setInterval(check, 10 * 60 * 1000)
-    return () => { clearTimeout(t); off(); document.removeEventListener('visibilitychange', back); clearInterval(every) }
-  }, [])
-  return null
 }
 
 /* ================= the morning crew report (site manager → the office) =================
