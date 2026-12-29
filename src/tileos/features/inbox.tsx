@@ -13,14 +13,13 @@
  * are two screens; on a computer they sit side by side. */
 import * as React from 'react'
 import { FitLine } from '@/tileos/components/ui/fit'
-import { Activity, Building2, Search, MoreHorizontal, Mail, MailOpen, MessageSquarePlus, CheckCheck, ChevronLeft, ArrowUpRight, Archive, FileText, CalendarDays, TriangleAlert } from 'lucide-react'
+import { Activity, Building2, Search, MoreHorizontal, Mail, MailOpen, MessageSquarePlus, CheckCheck, ChevronLeft, ArrowUpRight, Archive, FileText, CalendarDays } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { Avatar, Button } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuLabel, MenuSep, RightMenu } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
 import { NOW, TODAY, addDays, md, isoFromLabel } from '@/tileos/lib/today'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
-import { roomPct } from '@/tileos/data/jobs'
 import type { Notice } from '@/tileos/data/work'
 import type { DiaryEntry } from '@/tileos/data/field'
 import { Thread, msgGist, lastAt, ConvoHead, ProjectFace, noticeTime, noticeDay } from './messages'
@@ -28,7 +27,7 @@ import { useWide } from '@/tileos/lib/phone'
 import { listDockProps, setDockHost, touchedList } from '@/tileos/lib/dock'
 import { dayLongFull } from '@/tileos/lib/today'
 import { UpdateCard } from './job/update'
-import { ProgBar, PROG_WORD, ROOM_BAND, ROOM_GRAY, ROOM_NAME, BAR_BTN } from './job/kit'
+import { ProgBar, PROG_WORD, BAR_BTN } from './job/kit'
 import { waChats, chatProject, WaThread, WaFace, waWords, readChat, unreadChat, archiveChat, type WaChat } from './wachat'
 import { Avatar as Face0 } from '@/tileos/components/ui/core'
 import markUrl from '@/tileos/assets/mark.svg'
@@ -187,7 +186,6 @@ export function conversations(s: St, withAway = false): Convo[] {
 const updKey = (id: string, me: PersonKey) => `u:${id}|${me}`
 const updAway = (s: St, id: string, me: PersonKey) => !!s.seen?.[updKey(id, me)]?.away
 export const updatesFor = (s: St) => { const me = meOf(s.role); return noticesFor(s, me).filter((n) => !updAway(s, n.id, me)) }
-export const archivedUpdates = (s: St) => { const me = meOf(s.role); return noticesFor(s, me).filter((n) => updAway(s, n.id, me)) }
 /** archive an update — or bring it back */
 export function archiveUpdate(id: string, on: boolean) {
   const st = useStore.getState()
@@ -794,19 +792,5 @@ function DailyBody({ n, v, jobId }: { n: Notice; v: NoticeRead; jobId: string })
       </div>
       {job && <UpdateCard job={job} label={e.day || e.date} entries={[e]} flat />}
     </div>
-  )
-}
-
-/** on Today: one line when there's something new, tap it to open the inbox */
-export function InboxStrip() {
-  const s = useStore()
-  const n = inboxUnread(s)
-  if (!n) return null
-  return (
-    <button onClick={() => s.go({ page: 'inbox' })} className="mb-3 flex w-full items-center gap-3 rounded-[0.875rem] border border-brand-100 bg-brand-50 px-4 py-2.5 text-left transition hover:bg-[#e8eefb]">
-      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-600 text-[0.8125rem] font-bold tnum text-white">{n}</span>
-      <span className="min-w-0 flex-1 text-[0.875rem] font-semibold text-brand-800">{n === 1 ? '1 new message' : `${n} new messages`}</span>
-      <span className="text-[0.8125rem] font-semibold text-brand-700">Open</span>
-    </button>
   )
 }

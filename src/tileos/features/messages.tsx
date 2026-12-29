@@ -4,8 +4,8 @@
  * message can become a task. "Team only" stays inside — the GC's login never shows it. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
-import { Send, Camera, Lock, ListPlus, Mic, X, Play, Pause, CheckCheck, Check, SmilePlus, Package, FileText, Receipt, HardHat, Repeat, Users, Smile, Paperclip, Reply, Copy, Trash2, ChevronDown, ChevronLeft, Plus, Ban } from 'lucide-react'
-import { useStore, addHist, newTask, NOW, meOf } from '@/tileos/store'
+import { Send, Camera, Lock, ListPlus, Mic, X, Play, Pause, CheckCheck, Check, SmilePlus, Users, Smile, Paperclip, Reply, Copy, Trash2, ChevronDown, ChevronLeft, Ban } from 'lucide-react'
+import { useStore, addHist, NOW, meOf } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
 import { Modal, Tip, Pop, Menu, MenuItem } from '@/tileos/components/ui/overlay'
 import { EmojiPicker } from '@/tileos/components/ui/emoji'
@@ -13,7 +13,6 @@ import { toast } from '@/tileos/lib/pop'
 import { Swatch } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type PersonKey, type Role } from '@/tileos/data/model'
-import { CUSTOMERS } from '@/tileos/data/jobs'
 import type { Msg } from '@/tileos/data/messages'
 import type { Notice } from '@/tileos/data/work'
 import { TODAY, isoFromLabel, addDays } from '@/tileos/lib/today'
@@ -162,8 +161,6 @@ const dayWord = (iso: string) => (iso === TODAY ? 'Today' : iso === addDays(TODA
 /* names in a group, each with its own color — like WhatsApp */
 const NAME_TONES = ['text-[#1f6fb2]', 'text-[#b4472c]', 'text-[#2f8a4f]', 'text-[#8a4fb8]', 'text-[#c2410c]', 'text-[#0f7f8a]', 'text-[#a3366b]']
 const toneOf = (who: string) => NAME_TONES[[...who].reduce((n, c) => n + c.charCodeAt(0), 0) % NAME_TONES.length]
-
-const NEWS_ICON: Record<Notice['kind'], React.ElementType> = { material: Package, pricing: FileText, money: Receipt, field: HardHat, change: Repeat }
 
 /* ---------------- a voice note: tap the mic, talk, tap Send ---------------- */
 const fmtDur = (n: number) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`

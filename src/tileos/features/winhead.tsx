@@ -63,11 +63,6 @@ export type WinKind = { icon?: React.ReactNode; label: string }
 /* (Dec 1) what can be changed looks like it: a light rounded box with its small arrow always showing (a phone has no
    pointing to show it) — the same tap-to-change look as the + New forms */
 export const CHIP = cn(TILE_CHIP, TILE_CHIP_TAP, 'group/val h-auto min-h-8 py-1 leading-snug max-sm:min-h-9 [&>svg:last-child]:text-faint')
-/** (Dec 1) a chip of the row under a window's name: round, one height, its icon and a few words — the same on every
- *  window (who, when, where it stands, where, watching); one you can change opens when tapped */
-export const PROP = TILE_CHIP
-/** …tapped: it opens (a step darker when pointed at) */
-export const PROP_TAP = TILE_CHIP_TAP
 /** (Dec 2) where a PO or a bill stands, on its line: plain — red only when it's late or wrong */
 export const toneCls = (tone?: WinTone) => cn(tone === 'late' ? 'font-medium text-bad-600' : tone === 'quiet' ? 'text-muted' : 'text-ink')
 

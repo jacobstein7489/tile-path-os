@@ -7,7 +7,6 @@ export const DESIGNERS0: Designer[] = [
   { id: 'north', name: 'Studio North Design', contact: 'Project designer', phone: '(732) 555-0172', email: 'hello@studionorth.design', clients: ['greentree'], notes: 'Phase 2 tile selection is theirs.' },
   { id: 'hudson', name: 'Hudson Row Design', contact: 'Designer', phone: '(718) 555-0122', email: 'office@hudsonrow.design', clients: ['parkave'], notes: '' },
 ]
-export const SAMPLE_DESIGNERS = true
 /** picked on a project: it has no designer, even when its client works with one */
 export const NO_DESIGNER = 'none'
 /** the designer on a project: the one picked on it (its details, or its People), or else the one who works with its

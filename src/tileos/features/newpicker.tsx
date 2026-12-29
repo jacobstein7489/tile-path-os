@@ -8,7 +8,7 @@ import {
 import { useStore, type Modal as M } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
-import { STAGE_LABEL, type Stage, type Role } from '@/tileos/data/model'
+import { type Role } from '@/tileos/data/model'
 
 export const TILE_COLORS = {
   blue: { solid: '#2f5bd8', tint: '#f0f4fe', line: '#d9e2f9' },
@@ -24,27 +24,6 @@ export const TILE_COLORS = {
   slate: { solid: '#5b6575', tint: '#f1eee8', line: '#dfe2e7' },
 } as const
 export type TileColor = keyof typeof TILE_COLORS
-
-/** one colored option — a solid icon on a soft tint of the same color */
-export function ColorTile({ label, hint, icon: I, color, onClick, selected }: { label: string; hint?: string; icon: React.ElementType; color: TileColor; onClick: () => void; selected?: boolean }) {
-  const c = TILE_COLORS[color]
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn('group flex min-h-[5.75rem] flex-col items-start gap-2 rounded-[0.8125rem] border p-3 text-left transition duration-150 hover:-translate-y-px hover:shadow-[0_0.5rem_1.125rem_-0.625rem_rgba(20,26,36,.28)] max-sm:min-h-0 max-sm:flex-row max-sm:items-center max-sm:gap-2.5 max-sm:p-2.5', selected && 'ring-2')}
-      style={{ background: c.tint, borderColor: c.line, ...(selected ? ({ '--tw-ring-color': c.solid } as React.CSSProperties) : {}) }}
-    >
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.625rem] text-white shadow-[0_0.125rem_0.375rem_-0.125rem_rgba(0,0,0,.28)] max-sm:h-8 max-sm:w-8" style={{ background: c.solid }}>
-        <I className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-[0.84375rem] font-semibold leading-tight text-ink max-sm:text-[0.8125rem]">{label}</span>
-        {hint && <span className="mt-0.5 line-clamp-2 block text-[0.75rem] leading-snug text-[#5b6372] max-sm:hidden">{hint}</span>}
-      </span>
-    </button>
-  )
-}
 
 /** who each option is for — a login sees only what fits its job (the site manager doesn't make POs or take payments;
  *  the books don't log site issues or decisions) */
@@ -85,7 +64,6 @@ function projectInView(s: ReturnType<typeof useStore.getState>) {
   const top = [...s.modals].reverse().find((m) => m.t === 'job' && m.id)
   return (top?.id as string | undefined) || (s.route.page === 'job' ? s.route.id : undefined)
 }
-const STAGE_RANK: Partial<Record<Stage, number>> = { installation: 0, scheduled: 1, punch: 2, ready: 3, verification: 4, setup: 5, awarded: 6, proposal: 7, followup: 7, estimating: 8, request: 9, closeout: 10, complete: 11 }
 
 /* + New — everything your login adds, on one screen (no "More"): the project on top (the one you're in, or pick one),
  * then three parts, each with its own soft color and every choice the same size: what happens on the job site (warm),

@@ -45,8 +45,6 @@ const lastFiles: Record<string, { files: File[]; already?: boolean }> = {}
 export function stopRead(jobId: string) { ctls[jobId]?.abort(); endReading('paperwork', jobId); setRead(jobId, { k: 'idle' }) }
 /** the paperwork is being read on this project, or what it entered is on screen — its window stays open for it */
 export const useReadBusy = (jobId: string) => useReads((x) => { const k = x.by[jobId]?.k; return k === 'reading' || k === 'entered' })
-/** how its reading is going, in a few words — 'reading', what went wrong, or '' — for a window that started it */
-export const useReadWords = (jobId: string) => useReads((x) => { const r = x.by[jobId]; return r?.k === 'reading' ? 'reading' : r?.k === 'idle' && r.msg ? r.msg : '' })
 const PAPER_OK = (f: File) => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name)
 async function runRead(job: Job, list: File[], already?: boolean, opened?: Blob[]) {
   const files = list.filter(PAPER_OK)
@@ -104,18 +102,6 @@ export function usePaperPicker(job: Job) {
   const ref = React.useRef<HTMLInputElement>(null)
   const input = <input ref={ref} type="file" multiple accept="application/pdf,image/*" className="hidden" aria-label="The tile paperwork" data-paper-input onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void runRead(job, l) }} />
   return { pick: () => ref.current?.click(), input }
-}
-/** the button that uploads it (Tile & materials) — the card below says the rest */
-export function PaperUpload({ job, primary, label = 'Upload the tile paperwork' }: { job: Job; primary?: boolean; label?: string }) {
-  const input = React.useRef<HTMLInputElement>(null)
-  const reading = useReadingOf('paperwork', job.id)
-  const busy = !!reading && !reading.failed
-  return (
-    <>
-      <Button size="sm" variant={primary ? 'primary' : undefined} icon={<Upload />} disabled={busy} onClick={() => input.current?.click()} data-paper-upload>{busy ? 'Reading…' : label}</Button>
-      <input ref={input} type="file" multiple accept="application/pdf,image/*" className="hidden" aria-label="The tile paperwork" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void runRead(job, l) }} />
-    </>
-  )
 }
 
 /** what the paperwork is up to on this project — reading (the card), couldn't, or what it entered (to check) — and

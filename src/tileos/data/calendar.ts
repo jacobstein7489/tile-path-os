@@ -60,7 +60,6 @@ export function dayLabel(iso: string) {
   if (diff > 1 && diff < 6) return DOW[d.getDay()]
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 }
-export const dayLong = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
 /** the next work days, starting today */
 export function workDays(n: number) {
   const out: string[] = []

@@ -2,17 +2,17 @@
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { useNotifyState, type NotifyState } from '@/tileos/lib/notify'
-import { ArrowUp, ArrowDown, Percent, Upload, ShieldCheck, Users, HardHat, Plug, CheckCircle2, Mail, MessageCircle, FolderOpen, BookOpen, UserPlus, Calculator, RotateCcw, Pencil, Check, Smartphone, LogIn, Calendar, Eye, EyeOff, ListChecks, Plus, Trash2, CornerDownRight, Layers, X, FlaskConical, ChevronRight, ChevronDown, MoreHorizontal, Send, Copy, Link2, Map as MapIcon } from 'lucide-react'
+import { ArrowUp, ArrowDown, Percent, Upload, ShieldCheck, Users, HardHat, Plug, CheckCircle2, Mail, BookOpen, UserPlus, Calculator, RotateCcw, Pencil, Check, Smartphone, LogIn, Eye, EyeOff, ListChecks, Plus, Trash2, CornerDownRight, Layers, X, ChevronRight, ChevronDown, MoreHorizontal, Send, Copy, Link2, Map as MapIcon } from 'lucide-react'
 import { salesPeople, rateOf, pct } from './commissions'
 import { toast } from '@/tileos/lib/pop'
 import { useStore, signInAs, type Rules } from '@/tileos/store'
-import { CardHeader, Button, Segmented, Chip, Avatar, Pill, Stepper as NumStepper, IconCircle, TextInput, TextArea, Field, UnderlineTabs, BAR_MAIN } from '@/tileos/components/ui/core'
+import { CardHeader, Button, Segmented, Chip, Avatar, Pill, Stepper as NumStepper, IconCircle, TextInput, TextArea, Field, BAR_MAIN } from '@/tileos/components/ui/core'
 import { LABOR_LINE } from './poratio'
 import { DEPOSIT_WAY, type DepositWay } from './progressbill'
 import { Modal, Menu, MenuItem, MenuLabel, MenuCheck, MenuSep } from '@/tileos/components/ui/overlay'
 import { Page, Card, HEAD_ROW } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
-import { ROLES, PEOPLE, CREWS, ACCESS_PAGES, LOGIN_TYPES, untakenSpot, type Role, type PersonKey } from '@/tileos/data/model'
+import { ROLES, PEOPLE, ACCESS_PAGES, LOGIN_TYPES, untakenSpot, type Role, type PersonKey } from '@/tileos/data/model'
 import { MAT_RULES0, MAT_RULE_ROWS } from '@/tileos/data/takeoff'
 import { picksOf, ROLE, ROLE_LABEL, type MatRole } from './takeoff'
 import { poApprovers } from './flows'
@@ -21,10 +21,8 @@ import { addMember, updateMember, setAccess, resetAccess, removeMember } from '.
 import { companySteps, addCompanyStep, removeCompanyStep, setCompanyStepOwner, setCompanyStepOff, renameCompanyStep, moveCompanyStep, BUILT_IN, type StepDef } from './steps'
 import { TRACKS, STEP_SHORT, partOrder } from './tracks'
 import { insidePeople } from './steps-ui'
-import { STATUS_BOOK } from './statuses'
-import { companyTeam, companyAreas, surfaceOf, setCompanyTeam, addCompanyArea, removeCompanyArea, setCompanyAreaSurfaces, addCompanySurface, removeCompanySurface, TEAM_KEYS, TEAM_LABEL } from './estflow'
-import type { EstTeam } from '@/tileos/data/estimates'
-import { TeamSlots, SurfaceAdd } from './estnew'
+import { companyTeam, companyAreas, surfaceOf, addCompanyArea, removeCompanyArea, setCompanyAreaSurfaces, addCompanySurface, removeCompanySurface } from './estflow'
+import { SurfaceAdd } from './estnew'
 import { AutomationsTab } from './automations'
 import { estSteps, EST_FOLLOW, companyPeople, peopleOn, setCompanyPeople, addCompanyEstStep, renameCompanyEstStep, removeCompanyEstStep, namesOf } from './estpeople'
 import { realOwner } from './steps'
@@ -32,7 +30,7 @@ import { catchUpList, allOpenList } from './catchup'
 import { WHAT as STEP_WHAT } from './stepwin'
 import { TestDataTab } from './testdata'
 import { PracticeTab } from './practice'
-import { REAL, type WaitingPerson, appUrl, lookAtSample } from '@/tileos/lib/save'
+import { REAL, type WaitingPerson, appUrl } from '@/tileos/lib/save'
 import { SearchSelect, MultiSelect } from '@/tileos/components/ui/select'
 import { WhatsAppCard } from './wasetup'
 import { QbConnectCard, EmailCard } from './qbui'
@@ -202,22 +200,6 @@ function CommissionTab() {
   )
 }
 
-/** the sample projects: a whole made-up company to try everything on — nothing saved, the company's own work untouched */
-function SampleCard() {
-  return (
-    <Card>
-      <div className="flex items-start gap-4 p-5" data-sample-card>
-        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-wash-2 text-ink-2"><FlaskConical className="h-5 w-5" /></span>
-        <div className="min-w-0 flex-1">
-          <div className="text-[0.9375rem] font-semibold text-ink">Sample projects</div>
-          <div className="mt-0.5 max-w-[44rem] text-[0.84375rem] leading-snug text-muted">A whole made-up company. Every kind of project and estimate, at every point · to try anything. Nothing there is saved, nothing goes out, and your own projects aren’t touched. “Back to my projects” on top brings you back.</div>
-          <Button className="mt-4" variant="primary" icon={<FlaskConical />} onClick={lookAtSample}>Open the sample projects</Button>
-        </div>
-      </div>
-    </Card>
-  )
-}
-
 /* ================= the team ================= */
 type Standing = { invited?: string; signedIn?: string; confirmed?: string; made?: string }
 const Standings = React.createContext<Record<string, Standing> | null>(null)
@@ -248,25 +230,6 @@ function TeamTab() {
       </button>
     </div>
     </Standings.Provider>
-  )
-}
-/** do emails from the app land at all? the admin sends one to himself (a password link he can ignore) */
-function EmailCheck() {
-  const [busy, setBusy] = React.useState(false)
-  const [said, setSaid] = React.useState('')
-  const send = async () => {
-    setBusy(true); setSaid('')
-    try {
-      const to = await REAL.testEmail!()
-      setSaid(`Sent to ${to}. A password link you can ignore. Not there in a minute? Check spam. Never comes? Emails aren’t set up yet: in Lovable, More → Cloud → Emails.`)
-    } catch (e: any) { setSaid(e?.message || 'Couldn’t send it') } finally { setBusy(false) }
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[0.875rem] border border-line bg-white px-5 py-3 text-[0.84375rem] text-muted">
-      <Mail className="h-4 w-4 shrink-0 text-faint" />
-      <span className="min-w-0 flex-1">{said || 'Invites not landing? See if any email from the app reaches you.'}</span>
-      <Button size="sm" disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send a test email to me'}</Button>
-    </div>
   )
 }
 /** people who signed up and wait for the admin — let each in with the login type that decides what they see */
@@ -859,31 +822,6 @@ function EstimateDefaults() {
           </form>
         </Card>
       </div>
-    </div>
-  )
-}
-
-/* ================= the statuses: one set of words, every page ================= */
-const DOT: Record<string, string> = { blue: '#2650cf', indigo: '#444ce7', violet: '#6938ef', green: '#079455', amber: '#dc6803', red: '#d92d20', rose: '#e31b54', teal: '#0e9384', slate: '#5a6372', orange: '#e04f16', cyan: '#088ab2' }
-function StatusesTab() {
-  return (
-    <div className="grid grid-cols-2 gap-4 max-xl:grid-cols-1">
-      {STATUS_BOOK.map((b) => (
-        <Card key={b.page} pad={false} className="overflow-hidden">
-          <div className="px-5 py-3.5 text-[0.9375rem] font-bold text-ink">{b.page}</div>
-          <div className="border-t border-line-2">
-            {b.items.map((it, i) => (
-              <div key={it.label} className="flex items-start gap-3 border-b border-line-2 px-5 py-2.5 last:border-0">
-                <span className="mt-[0.1875rem] inline-flex h-5 min-w-5 items-center justify-center rounded-full text-[0.6875rem] font-bold text-white" style={{ background: DOT[it.color] }}>{i + 1}</span>
-                <span className="min-w-0">
-                  <span className="block text-[0.875rem] font-semibold text-ink">{it.label}</span>
-                  <span className="block text-[0.8125rem] leading-snug text-muted">{it.means}</span>
-                </span>
-              </div>
-            ))}
-          </div>
-        </Card>
-      ))}
     </div>
   )
 }

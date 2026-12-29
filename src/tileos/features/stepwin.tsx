@@ -48,7 +48,6 @@ import { LayoutsList } from './layout'
 import { PrintSheetsButton, sheetRooms, sheetRows } from './roomsheets'
 import { NoNote, SitePick, type SiteVal } from './answer'
 import { SiteChangeForm } from './field'
-import { trackOf, tracksFor, stepShort } from './tracks'
 import { WinHead, TILE_KIDS, type WinTone } from './winhead'
 import { Notes } from './notes'
 import { useFirsts } from './firsts'
@@ -137,16 +136,6 @@ export const todoOf = (v: StepView) =>
           : v.named ? v.label : TODO[v.key] || v.label
 
 export function openStep(jobId: string, k: string) { useStore.getState().open({ t: 'step', jobId, k }) }
-
-/** where a step stands, in words */
-function stateWords(v: StepView, me: PersonKey): { text: string; tone: Tone } {
-  if (v.state === 'done') return { text: `Done${v.doneOn ? ` ${v.doneOn}` : ''}${v.doneBy ? ` · ${PEOPLE[v.doneBy]?.short}` : ''}`, tone: 'ok' }
-  if (v.state === 'na') return { text: 'Not needed on this project', tone: 'neutral' }
-  if (v.state === 'later') return { text: 'Not yet', tone: 'neutral' }
-  if (v.state === 'wait') return { text: 'Waiting', tone: 'warn' }
-  if (v.state === 'bad') return { text: 'Problem', tone: 'bad' }
-  return { text: v.owner === me ? 'Your turn' : `${PEOPLE[v.owner]?.short || 'Their'}’s turn`, tone: 'info' }
-}
 /** when an open step is due — only a day the flow set (a delivery, a follow-up, a day someone was given) */
 function dueWords(v: StepView): { text: string; late: boolean } | null {
   if (!v.due || v.state === 'done' || v.state === 'na' || v.state === 'later') return null
@@ -473,115 +462,6 @@ function DoneChange({ job, v }: { job: Job; v: StepView }) {
   )
 }
 
-/** one step, without any window around it — right on the project */
-export function StepInline({ job, v, onClose, onGo, bare }: { job: Job; v: StepView; onClose?: () => void; onGo?: (k: string) => void; bare?: boolean }) {
-  const host = React.useMemo(() => ({ close: () => onClose?.() }), [onClose])
-  return (
-    <StepHost.Provider value={host}>
-      <div className="min-w-0"><StepPanel job={job} v={v} goTo={onGo} bare={bare} /></div>
-    </StepHost.Provider>
-  )
-}
-
-/** a part's steps, every name in full (on as many lines as it takes — nothing cut off). The ones that follow each other
- *  are joined in one strip with arrows between them (get the paperwork → enter it → the quantities); a step that stands
- *  on its own (the site check, the floor levels) is its own card. ✓ done, the one it's on (blue when it's yours), amber
- *  while it waits on someone outside, red for a problem, grey for what comes after — and under each, where it is.
- *  Tap one to see it. The same on the project and in the step's own window. */
-export function PartPath({ job, list, at, onPick, label }: { job: Job; list: StepView[]; at: string; onPick: (k: string) => void; label: string }) {
-  const s = useStore()
-  const me = meOf(s.role)
-  const groups = chainsOf(list)
-  const card = (x: StepView) => {
-    const w = stepNow(x, me)
-    const on = x.key === at
-    return (
-      <button
-        key={x.key}
-        role="tab"
-        aria-selected={on}
-        onClick={() => onPick(x.key)}
-        data-step={x.key}
-        data-track-step={x.key}
-        data-state={x.state}
-        {...(on ? { 'data-on': '' } : {})}
-        title={w.full}
-        className={cn('flex min-w-[8.75rem] flex-1 basis-[9.5rem] flex-col rounded-[0.75rem] border px-3 pb-2.5 pt-2.5 text-left transition max-sm:min-w-[7.5rem] max-sm:basis-[8rem] max-sm:px-2.5', on ? 'border-brand-400 bg-brand-50 ring-1 ring-brand-200' : 'border-line bg-white hover:border-[#d6cfc3]')}
-      >
-        <span className="flex min-w-0 items-start gap-1.5">
-          <span className="mt-px shrink-0"><StepIcon state={x.state} size={15} /></span>
-          <span className="min-w-0 text-[0.84375rem] font-semibold leading-snug text-ink max-sm:text-[0.8125rem]" data-step-name>{stepShort(s, job, x)}</span>
-        </span>
-        <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-wash-3" data-step-bar={w.pct}>
-          <span className={cn('block h-full rounded-full', w.bar)} style={{ width: `${w.pct}%` }} />
-        </span>
-        <span className={cn('mt-1.5 line-clamp-2 text-[0.75rem] leading-snug', w.tone)} data-step-now>{w.text}</span>
-      </button>
-    )
-  }
-  return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap items-stretch gap-2.5" data-step-bars>
-      {groups.map((g) => g.length === 1 ? card(g[0]) : (
-        <div key={g[0].key} className="flex min-w-0 flex-[1_1_100%] flex-wrap items-stretch gap-y-2 rounded-[0.875rem] bg-wash-2 p-1.5" data-step-chain={g.length}>
-          {g.map((x, i) => (
-            <React.Fragment key={x.key}>
-              {i > 0 && <span className="flex w-5 shrink-0 items-center justify-center text-[#a39b8e]" aria-hidden><ChevronRight className="h-4 w-4" strokeWidth={2.25} /></span>}
-              {card(x)}
-            </React.Fragment>
-          ))}
-        </div>
-      ))}
-    </div>
-  )
-}
-/** which steps follow each other: in the part's order, a step that waits for one already in the strip joins it; one
- *  that doesn't starts its own */
-export function chainsOf(list: StepView[]): StepView[][] {
-  const out: StepView[][] = []
-  list.forEach((v) => {
-    const cur = out[out.length - 1]
-    if (cur && v.after.some((k) => cur.some((x) => x.key === k))) cur.push(v)
-    else out.push([v])
-  })
-  return out
-}
-/** where a step is, in a few words that change with it — "Being revised · back Nov 4", "Delivery Nov 5", "Delivered
- *  Oct 30", "3 of 6 matched" — and how full its own bar is */
-export function stepNow(x: StepView, me: PersonKey): { text: string; full: string; pct: number; bar: string; tone: string } {
-  const day = (iso: string) => (iso === TODAY ? 'today' : labelFromIso(iso))
-  const note = (x.note || '').trim()
-  const frac = note.match(/(\d+) of (\d+)/)
-  const part = frac && Number(frac[2]) ? Math.round((Number(frac[1]) / Number(frac[2])) * 100) : undefined
-  const who = x.owner === me ? 'Your turn' : PEOPLE[x.owner]?.short || ''
-  const cut = (t: string) => t.replace(/\s*·\s*uploaded\s*/i, ' · ').replace(/^(.{0,60}).*$/s, '$1')
-  if (x.state === 'done') {
-    const text = x.key === 'getpaper' ? `Got it${x.doneOn ? ` · ${x.doneOn}` : ''}`
-      : x.key === 'delivered' ? `Delivered${x.doneOn ? ` ${x.doneOn}` : ''}`
-        : x.key === 'order' && /delivery (.+)$/i.test(note) ? `Delivery ${note.match(/delivery (.+)$/i)![1]}`
-          : x.key === 'qty' ? 'Enough of every tile'
-            : note && note.length <= 40 && !/^done$/i.test(note) ? note
-              : `Done${x.doneOn ? ` ${x.doneOn}` : ''}`
-    return { text, full: note || text, pct: 100, bar: 'bg-[#2c8a5b]', tone: 'text-[#2c6b4b]' }
-  }
-  if (x.state === 'bad') return { text: cut(note) || 'A problem', full: note, pct: part ?? 100, bar: 'bg-bad-500', tone: 'font-medium text-bad-700' }
-  if (x.state === 'wait') {
-    const text = x.key === 'qty' ? `Being revised${x.due ? ` · back ${day(x.due)}` : ''}`
-      : x.key === 'delivered' && x.due ? `Coming ${day(x.due)}`
-        : x.key === 'order' && x.due ? `Asked · back ${day(x.due)}`
-          : cut(note) || `Waiting${x.due ? ` · back ${day(x.due)}` : ''}`
-    return { text, full: note || text, pct: part ?? 55, bar: 'bg-warn-500', tone: 'text-warn-700' }
-  }
-  /* the quantities check themselves once the paperwork is in — nobody's turn until something's short */
-  if (x.key === 'qty' && (x.state === 'later' || (x.state === 'now' && /^After the tile/.test(note)))) return { text: 'Checks itself', full: 'Once the paperwork is in, the quantities are checked by themselves against what the estimate needs', pct: 0, bar: '', tone: 'text-muted' }
-  if (x.state === 'now') {
-    const late = !!x.due && x.due < TODAY
-    const text = [who, part != null ? frac![0] : x.key === 'delivered' && x.due ? `coming ${day(x.due)}` : '', late ? 'late' : ''].filter(Boolean).join(' · ')
-    return { text, full: note || text, pct: part ?? 8, bar: 'bg-brand-500', tone: late ? 'font-medium text-bad-600' : x.owner === me ? 'font-medium text-brand-700' : 'text-muted' }
-  }
-  if (x.state === 'na') return { text: 'Not needed', full: 'Not needed on this project', pct: 0, bar: '', tone: 'text-faint' }
-  return { text: 'Not yet', full: note || 'Not yet', pct: 0, bar: '', tone: 'text-faint' }
-}
-
 /** one step in its own small window (from Today, a task, the project's list, a link): the step and its work — or,
  *  done, what came of it — and nothing else. The part's other steps aren't in it. */
 export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string; level: number }) {
@@ -701,47 +581,6 @@ function stepHead(v: StepView, me: PersonKey, mine: boolean): { who?: PersonKey;
   const problem = v.state === 'bad' ? cap((v.note || '').split(' · ')[0].replace(/^No(?: —|\.| ·) /, '') || 'A problem') : undefined
   /* (Dec 7) no day of its own: Anytime, the same as its line on Today — tap it to give it one */
   return { who: v.owner, whoText: whose, state: due ? cap(due.text) : 'Anytime', tone: due?.late ? 'late' : undefined, problem }
-}
-
-/** the other steps of its part, in order, each in a few words — done (when, who), whose turn, waiting, later. The
- *  path of it, quiet, at the bottom: made → sent → accepted. Tap one to see it */
-function LineSteps({ job, v, onPick }: { job: Job; v: StepView; onPick: (k: string) => void }) {
-  const s = useStore()
-  const me = meOf(s.role)
-  const tk = trackOf(v)
-  const t = tk ? tracksFor(s, job).find((x) => x.key === tk) : undefined
-  const list = t ? t.steps.filter((x) => x.state !== 'na' && !x.into) : []
-  if (!t || list.length < 2) return null
-  const words = (x: StepView) => x.state === 'done' ? `Done${x.doneOn ? ` ${x.doneOn}` : ''}${x.doneBy ? ` · ${x.doneBy === me ? 'you' : PEOPLE[x.doneBy]?.short || ''}` : ''}`
-    : x.state === 'later' ? 'Later' : x.state === 'wait' ? 'Waiting' : x.state === 'bad' ? 'A problem' : x.owner === me ? 'Your turn' : `${PEOPLE[x.owner]?.short || 'Their'}’s turn`
-  return (
-    <div className="mt-5 border-t border-line-2 pt-3" data-line-steps={t.key}>
-      <div className="mb-1 text-[0.75rem] font-semibold text-muted">{t.label}</div>
-      <ul className="flex flex-col">
-        {list.map((x) => {
-          const on = x.key === v.key
-          return (
-            <li key={x.key}>
-              <button type="button" onClick={() => onPick(x.key)} disabled={on} data-line-step={x.key} data-state={x.state} {...(on ? { 'data-on': '' } : {})} className="flex min-h-9 w-full min-w-0 items-baseline gap-3 py-1 text-left text-[0.875rem] disabled:cursor-default">
-                <span className={cn('min-w-0 flex-1 break-words', on ? 'font-semibold text-ink' : 'text-ink-2 hover:text-ink')}>{todoOf(x)}</span>
-                <span className={cn('shrink-0 text-[0.8125rem]', x.state === 'done' ? 'text-[#2c6b4b]' : x.state === 'bad' ? 'font-medium text-bad-600' : x.state === 'now' && x.owner === me ? 'font-medium text-brand-700' : 'text-muted')}>{words(x)}</span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </div>
-  )
-}
-
-/** what the marks mean — the same everywhere */
-export function Legend({ className }: { className?: string }) {
-  const items: [StepView['state'], string][] = [['done', 'Done'], ['now', 'To do'], ['wait', 'Waiting'], ['bad', 'Problem'], ['later', 'Not yet']]
-  return (
-    <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.71875rem] font-medium text-muted', className)}>
-      {items.map(([st, l]) => <span key={st} className="inline-flex items-center gap-1.5"><StepIcon state={st} size={14} />{l}</span>)}
-    </div>
-  )
 }
 
 /** the admin's few extra things with a step, in one small menu: not needed here, not done after all, give it to

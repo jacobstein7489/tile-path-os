@@ -294,10 +294,6 @@ function saveSteps(st: Store, list: StepDef[]) {
   st.rules.steps = list.map((d) => ({ ...d }))
   st.rules.stepsV = STEPS_V
 }
-/** the company's people on every step at once (the Who does what window) — inside a commit */
-export function setCompanyOwners(st: Store, owners: Record<string, PersonKey | 'matBy'>) {
-  saveSteps(st, companySteps(st).map((d) => (owners[d.key] ? { ...d, owner: owners[d.key] } : d)))
-}
 /** the scope — rooms, square feet, which tile goes where — belongs to whoever enters the tile paperwork. Until that's
  *  done anyone can fill it in; once it's done it's locked: only its owner changes it (the admin can hand it to someone
  *  else, from Who does what or the step). */
@@ -576,29 +572,6 @@ function builtIn(s: Store, j: Job, key: string, rec: StepRec): Raw | null {
   return null
 }
 
-/** one line of the flow: a lane and where it is — the step it's on, how many of its steps are done */
-export interface LaneView { key: string; label: string; steps: StepView[]; at: StepView; state: StepState; done: number; total: number }
-const laneOrder = (phase: string) => { const i = PHASES.findIndex((p) => p.key === phase); return i < 0 ? PHASES.length : i }
-/** the steps grouped into lanes, in the flow's order — a company's own step is a lane of its own */
-export function lanesFor(steps: StepView[]): LaneView[] {
-  const groups: { key: string; label: string; phase: string; steps: StepView[] }[] = []
-  steps.forEach((v) => {
-    const own = v.phase === 'own' || !PHASES.some((p) => p.key === v.phase)
-    const key = own ? 'own:' + v.key : v.phase
-    let g = groups.find((x) => x.key === key)
-    if (!g) { g = { key, label: own ? v.short : PHASES.find((p) => p.key === v.phase)!.label, phase: own ? 'own' : v.phase, steps: [] }; groups.push(g) }
-    g.steps.push(v)
-  })
-  groups.sort((a, b) => laneOrder(a.phase) - laneOrder(b.phase) || steps.indexOf(a.steps[0]) - steps.indexOf(b.steps[0]))
-  return groups.map((g) => {
-    const list = g.steps
-    const at = list.find((v) => v.state === 'bad') || list.find((v) => v.state === 'now') || list.find((v) => v.state === 'wait') || list.find((v) => v.state === 'later') || list[list.length - 1]
-    const done = list.filter((v) => v.state === 'done' || v.state === 'na').length
-    const state: StepState = list.some((v) => v.state === 'bad') ? 'bad' : list.some((v) => v.state === 'now') ? 'now' : list.some((v) => v.state === 'wait') ? 'wait' : done === list.length ? 'done' : 'later'
-    return { key: g.key, label: g.label, steps: list, at, state, done, total: list.length }
-  })
-}
-
 /** the step that has to happen before this one on its track — when this one is done, that one is too */
 const BEFORE: Record<string, string[]> = { rooms: ['getpaper'], qty: ['rooms'], delivered: ['order'], confirmed: ['installer'], change: ['design'], matin: ['materials'] }
 const BEFORE_NOTE: Record<string, string> = {
@@ -722,16 +695,6 @@ export function stepsFor(s: Store, j: Job): StepView[] {
     if (first) { const x = list.find((y) => y.key === first); v.state = 'later'; v.waitsFor = x?.short; v.waitsOn = x?.owner; v.waitsKey = x?.key }
   })
   return list
-}
-
-export function stepCounts(steps: StepView[]) {
-  const counted = steps.filter((x) => x.state !== 'na')
-  return { done: counted.filter((x) => x.state === 'done').length, total: counted.length, bad: counted.filter((x) => x.state === 'bad').length }
-}
-
-/** where each step of a project would be due: its own date, else before the start */
-export function stepDueIso(s: Store, j: Job, v: StepView): string | undefined {
-  return v.due || s.prep[j.id]?.targetISO
 }
 
 /** what's on someone's plate from the checklists: the steps that are their turn now */
@@ -887,53 +850,11 @@ export function materialsLate(jobId: string, when: string) {
     })
   }, `Coming ${labelFromIso(iso)}`, { tone: 'wait', sub: 'It comes back on your Today that day.', close: true })
 }
-
-/** what usually changes once we see the site or meet the designer — tap one, or say it */
-export const CHANGE_KINDS = ['LED channel or track', 'A pattern · herringbone, chevron…', 'Bigger or different tile', 'An extra niche or bench', 'An accent wall', 'Taller walls · more square feet', 'Heated floor', 'Something else']
 /** whoever reviews the estimate for this project (the office estimator) */
 export function estimatorFor(s: Store, jobId: string): PersonKey {
   const est = s.estimates.find((e) => e.jobId === jobId)
   /* a real person — the "Estimator" spot nobody took goes to whoever reviews estimates */
   return realOwner(s, est ? teamOf(est).review : ({ ...EST_TEAM0, ...(s.rules.estTeam || {}) }).review, est ? [realOwner(s, teamOf(est).takeoff)] : [])
-}
-/** what changed from the estimate at the meeting or on the site walk — it goes to the estimator to update the estimate */
-export function logChanges(jobId: string, items: { what: string; where?: string; note?: string }[]) {
-  const s = S()
-  const j = s.jobs[jobId]
-  if (!j || !items.length) return
-  const est = s.estimates.find((e) => e.jobId === jobId)
-  const who = estimatorFor(s, jobId)
-  const role = (s.team.find((m) => m.key === who)?.role || 'estimator') as Role
-  const lines = items.map((c) => `${c.what}${c.where ? ` · ${c.where}` : ''}${c.note ? ` (${c.note})` : ''}`)
-  const n = items.length
-  s.commit((st) => {
-    const r = ((st.stepRecs[jobId] ||= {}).change ||= {})
-    r.changes = items
-    r.done = NOW
-    r.doneTime = clockNow()
-    r.by = me()
-    r.note = `${n} change${n === 1 ? '' : 's'} · sent to ${PEOPLE[who]?.short} to update the estimate`
-    newTask(st, { jobId, title: `Update the estimate · ${j.name}`, detail: lines.join('\n'), type: 'Pricing', owner: who, for: [role], state: 'now', due: 'Today', tone: 'warn', where: `From the meeting: ${lines.join(' · ').slice(0, 140)}`, action: est ? { label: 'Open the estimate', kind: 'estchange:' + est.id } : { label: 'Open', kind: 'open-job' }, log: [{ date: NOW, who: me(), text: `Changed from the estimate: ${lines.join(' · ')}` }] })
-    ;(st.hist[jobId] ||= []).unshift({ date: NOW, who: me(), kind: 'change', title: `${n} change${n === 1 ? '' : 's'} from the estimate`, detail: lines.join(' · ') } as any)
-  }, 'Sent to update the estimate', { sub: lines.join(' · '), to: [{ who, what: `Update the estimate · ${j.name}` }], close: true })
-}
-
-/** problems found on the site check go to the office as a task, with what's wrong */
-export function sendSiteProblems(jobId: string) {
-  const s = S()
-  const j = s.jobs[jobId]
-  const bad = Object.entries(s.stepRecs[jobId]?.heights?.checks || {}).filter(([, c]) => !c.ok)
-  if (!j || !bad.length) return
-  const text = bad.map(([k, c]) => `${SITE_CHECKS.find((x) => x.k === k)?.label || k}${c.note ? ` · ${c.note}` : ''}`).join(' · ')
-  s.commit((st) => {
-    newTask(st, { jobId, title: `Site check at ${j.name}: ${bad.length === 1 ? 'a problem to fix' : `${bad.length} problems to fix`}`, detail: text, type: 'Setup', owner: 'ys', for: ['owner', 'office'], state: 'now', due: 'Today', tone: 'warn', where: 'Site check', log: [{ date: NOW, who: me(), text: `Found on the site check: ${text}` }] })
-    ;(st.hist[jobId] ||= []).unshift({ date: NOW, who: me(), kind: 'field', title: 'Site check · problems found', detail: text } as any)
-  }, 'Sent to the office', { sub: text, to: [{ who: 'ys', what: `Site check · ${j.name}` }], close: true })
-}
-
-/** one answer on the site check: yes, no (with what's wrong), N/A — or null to take the answer back */
-export function setSiteCheck(jobId: string, k: string, ok: boolean | null, note?: string, na?: boolean) {
-  setSiteAnswer(jobId, k, ok === null ? null : { ok, note, na })
 }
 /** one answer on the site check, room by room when it's looked at that way. What's wrong is on the fixes right away
  *  (the office's to get it fixed); a Yes on something that was fixed closes it — the last one closes the fixes. */
@@ -999,23 +920,6 @@ export function reopenStep(jobId: string, key: string) {
 }
 export function skipStep(jobId: string, key: string, na: boolean) {
   S().commit((st) => { const r = ((st.stepRecs[jobId] ||= {})[key] ||= {}); if (na) { r.na = true; delete r.no } else delete r.na }, na ? 'Not needed on this project' : 'Back on the list')
-}
-/** answered "No" on the checklist — something's wrong, and what. It shows red on the project and on its owner's Today
- *  until someone answers Yes (or N/A). null takes the No back. */
-export function sayNo(jobId: string, key: string, note: string | null) {
-  const s = S()
-  const j = s.jobs[jobId]
-  const def = defsFor(s, jobId).find((d) => d.key === key)
-  if (!j || !def) return
-  s.commit((st) => {
-    const r = ((st.stepRecs[jobId] ||= {})[key] ||= {})
-    if (note === null) { delete r.no; return }
-    r.no = { ...(note.trim() ? { note: note.trim() } : {}), by: me(), at: NOW }
-    delete r.done
-    delete r.by
-    delete r.na
-    ;(st.hist[jobId] ||= []).unshift({ date: NOW, who: me(), kind: 'field', title: `${def.short}: no`, detail: note.trim() || undefined } as any)
-  })
 }
 export function setStepOwner(jobId: string, key: string, owner: PersonKey) {
   const s = S()
@@ -1093,12 +997,6 @@ export function checkInTile(jobId: string) {
 
 /* ---------------- your own steps ---------------- */
 const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) + '-' + Date.now().toString(36).slice(-4)
-export function addJobStep(jobId: string, label: string, owner: PersonKey, after?: string, group?: string) {
-  const key = slug(label)
-  S().commit((st) => {
-    ;(st.jobSteps[jobId] ||= []).push({ key, label, short: label.replace(/\?$/, '').split(/\s+/).slice(0, 3).join(' '), owner, after: after ? [after] : [], custom: true, ...(group ? { group } : {}) })
-  }, group ? 'Question added' : 'Step added', { sub: 'Only on this project.', to: [{ who: owner, what: label }] })
-}
 export function removeJobStep(jobId: string, key: string) {
   S().commit((st) => { st.jobSteps[jobId] = (st.jobSteps[jobId] || []).filter((d) => d.key !== key) }, 'Step removed')
 }
@@ -1191,16 +1089,6 @@ export function fracIn(n: number) {
   const whole = Math.floor(n), rest = n - whole
   const f = rest >= 0.875 ? '⅞' : rest >= 0.75 ? '¾' : rest >= 0.625 ? '⅝' : rest >= 0.5 ? '½' : rest >= 0.375 ? '⅜' : rest >= 0.25 ? '¼' : rest >= 0.125 ? '⅛' : ''
   return `${whole || (f ? '' : '0')}${f}″`
-}
-const FRAC: Record<string, string> = { '⅛': '1/8', '¼': '1/4', '⅜': '3/8', '½': '1/2', '⅝': '5/8', '¾': '3/4', '⅞': '7/8' }
-/** inches as typed on a phone: 36 3/4, 36¾, 36.75, 3/4, 1-1/4 — all the same number */
-export function parseIn(text: string): number | null {
-  const t = text.trim().replace(/[″"”]/g, '').replace(/[⅛¼⅜½⅝¾⅞]/g, (c) => ' ' + FRAC[c]).trim()
-  const m = t.match(/^(\d+(?:\.\d+)?)?\s*(?:[- ]\s*)?(?:(\d+)\s*\/\s*(\d+))?$/)
-  if (!m || (!m[1] && !m[2])) return null
-  const whole = m[1] ? Number(m[1]) : 0
-  const frac = m[2] && m[3] && Number(m[3]) ? Number(m[2]) / Number(m[3]) : 0
-  return Math.round((whole + frac) * 1000) / 1000
 }
 /** write the high and low point of a room's floor; a floor that needs leveler is set on self-leveler */
 export function setFloorLevel(jobId: string, room: string, high: number, low: number) {

@@ -1,10 +1,10 @@
 /* Touch-ups and punch lists: log a whole list at once, say who does it and by when.
  * The installer crew (or one of us) gets it; the site manager gets a task to check each item once it's fixed. */
 import * as React from 'react'
-import { Sparkles, HardHat, Building2, CalendarDays, CheckCheck, Camera, X, Plus, ChevronDown } from 'lucide-react'
+import { Sparkles, CalendarDays, Camera, X, Plus } from 'lucide-react'
 import { useStore, meOf, NOW, newTask, addHist, type Store } from '@/tileos/store'
-import { Button, Avatar, TextArea, Field, Chip } from '@/tileos/components/ui/core'
-import { Modal, DatePresets } from '@/tileos/components/ui/overlay'
+import { Button, Avatar } from '@/tileos/components/ui/core'
+import { Modal } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, type PersonKey } from '@/tileos/data/model'
@@ -15,9 +15,6 @@ import { useDrop } from '@/tileos/lib/dropfiles'
 import { installerOf } from './upcoming'
 import { fieldPeople } from './steps-ui'
 import { askDelete } from '@/tileos/components/ui/sure'
-
-/** a small rounded picker — the same as on a new task */
-const CHIP = 'h-8 w-auto max-w-[16.25rem] gap-1.5 rounded-full border-[#d9d3c9] pl-2.5 pr-2.5 text-[0.8125rem] font-medium text-ink-2 [&>span:nth-child(2)]:flex-initial'
 /** "Master bath — caulk the tub" → where + what; plain lines go to "To place" */
 /* a room's words: "Master bath. Caulk the tub" is the master bath's (a sentence that starts some other way isn't) */
 const ROOMISH = /\b(bath|bathroom|kitchen|lobby|foyer|laundry|mudroom|powder|hall|hallway|closet|shower|entry|entrance|basement|stairs?|bedroom|master|guest|pantry|dining|living|office|garage|porch|balcony|terrace|corridor|vestibule|elevator|bath\s*\d+)\b/i

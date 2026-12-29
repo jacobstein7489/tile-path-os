@@ -17,27 +17,8 @@ import { isGcWait, toldGc } from './gcwait'
 import { nextOf } from './nextstep'
 
 export type { Cat }
-/** the order on Today */
-export const CAT_ORDER: Cat[] = ['problem', 'meet', 'tell', 'follow', 'see', 'crew', 'material', 'do']
-/** a group's name on Today */
-export const CAT_LABEL: Record<Cat, string> = { problem: 'Problems', meet: 'Meetings', tell: 'Tell or ask', follow: 'Follow up', see: 'Go see', crew: 'Crews', material: 'Materials', do: 'To do' }
-/** one of them, on top of its window and in the pickers */
-export const CAT_ONE: Record<Cat, string> = { problem: 'Problem', meet: 'Meeting', tell: 'Tell or ask', follow: 'Follow up', see: 'Go see', crew: 'Crews', material: 'Materials', do: 'To do' }
-/** what it means, under its name in the pickers */
-export const CAT_HINT: Record<Cat, string> = {
-  problem: 'Something’s wrong. Then: being fixed, fixed',
-  meet: 'At a time',
-  tell: 'Someone has to hear it or answer. Then: follow up',
-  follow: 'Someone else is on it. Check back on a day',
-  see: 'Go look at it. Then: what’s next',
-  crew: 'Book a crew, a return visit, the crew list',
-  material: 'Order, buy, pick up, bring',
-  do: 'You just do it',
-}
 /** (Dec 3) the part of Today each kind goes under — Talk to, Go to, Do (a problem: a red line wherever its words put it) */
 export const CAT_PART: Record<Cat, string> = { tell: 'Follow-up', follow: 'Follow-up', see: 'Site visit', meet: 'Site visit', crew: 'Task', material: 'Task', do: 'Task', problem: 'Problems' }
-/** the ones a to-do can be put in by hand (a meeting is made as a meeting) */
-export const CAT_PICK: Cat[] = ['tell', 'follow', 'see', 'crew', 'material', 'problem', 'do']
 
 const SEE = /\b(?:go\s+(?:see|check|look)|check\s+(?:it\s+)?out|take\s+a\s+look|look\s+at|visit|site\s+visit|walk\s?-?through|walk\s+the\b|inspect|see\s+(?:the|it|what|how|if|why))\b/i
 const CREWISH = /\b(?:crews?|installers?|tilers?|guys|helpers?|return\s+visit|touch-?\s?ups?|punch)\b/i

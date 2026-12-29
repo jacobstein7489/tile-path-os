@@ -42,10 +42,6 @@ function setShut(v: boolean) {
 }
 /** close the window beside the list (its ✕) */
 export const shutDock = () => setShut(true)
-export const dockShut = () => shut
-export function useDockShut(): boolean {
-  return React.useSyncExternalStore((f) => { shutSubs.add(f); return () => { shutSubs.delete(f) } }, () => shut, () => false)
-}
 
 /* a click on the list (or Enter on one of its lines): what it opens goes beside the list. Set while the click runs —
    the window is opened in the same moment, by the line's own click */

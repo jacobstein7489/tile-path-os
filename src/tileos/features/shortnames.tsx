@@ -13,16 +13,8 @@ import type { Task, Cat } from '@/tileos/data/work'
 
 /** what fits one line on a phone, beside its button — longer words get a short line */
 export const LINE = 24
-/** (was: long enough to need a short name) */
-export const LONG = LINE
 const tried = new Set<string>()
 const SMALL = new Set(['and', 'or', 'the', 'a', 'an', 'to', 'for', 'of', 'with', 'at', 'on', 'in', 'from', 'by', 'about', 'if', 'that', 'so', 'but', '&', '-', '–', '·', '/'])
-/** without the AI: its first sentence or clause, if that's short enough and says something (two words at least) —
- *  else nothing. "Yakov, please call the plumber": who it's for isn't the to-do — "Call the plumber" */
-export function shortFrom(title: string): string | undefined {
-  const out = firstWords(title)
-  return out && out.length < title.length && out.length <= 34 && out.split(/\s+/).length >= 2 ? out : undefined
-}
 function firstWords(title: string): string {
   let t = title.trim()
   const named = t.match(/^([A-Z][a-z]+),\s+(.+)$/)

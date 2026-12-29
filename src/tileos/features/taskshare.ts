@@ -11,7 +11,6 @@ import { PEOPLE, type PersonKey, type Role } from '@/tileos/data/model'
 import type { Task } from '@/tileos/data/work'
 
 const S = () => useStore.getState()
-const ROLE_PERSON: Partial<Record<Role, PersonKey>> = { owner: 'ys', pm: 'ys', site: 'yakov', office: 'office', estimator: 'estimator', takeoff: 'takeoff', materials: 'materials', accounting: 'accounting' }
 export const followersOf = (t: Task): PersonKey[] => watchingOf(t)
 
 export function toggleFollow(id: string, who: PersonKey, quiet = false) {

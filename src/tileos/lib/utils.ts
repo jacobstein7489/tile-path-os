@@ -16,17 +16,6 @@ export const TONE = {
   neutral: { text: 'text-muted', strong: 'text-ink-2', bg: 'bg-wash-2', bg2: 'bg-line-2', border: 'border-line', dot: 'bg-faint', bar: 'bg-faint', ring: 'ring-line' },
 } satisfies Record<Tone, Record<string, string>>
 
-export type DueBucket = 'overdue' | 'today' | 'week' | 'later'
-export function dueBucket(due?: string, tone?: Tone): DueBucket {
-  if (!due) return 'later'
-  const d = due.toLowerCase()
-  if (d.includes('late') || tone === 'bad') return 'overdue'
-  if (d.includes('today')) return 'today'
-  if (/(tomorrow|mon|tue|wed|thu|fri|this week|sep 29|sep 30|oct 1|oct 2)/.test(d)) return 'week'
-  return 'later'
-}
-export const BUCKET_LABEL: Record<DueBucket, string> = { overdue: 'Overdue', today: 'Today', week: 'This week', later: 'Later' }
-
 export function greeting() {
   const h = new Date().getHours()
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'

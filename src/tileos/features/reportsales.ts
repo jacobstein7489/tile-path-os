@@ -96,7 +96,6 @@ export function placesOf(sales: Pick<QbSales, 'customers'>) {
 
 /* ================= sales: invoiced, paid, owed ================= */
 export type AgeKey = 'current' | 'd30' | 'd60' | 'd90' | 'over90'
-export const AGE_WORD: Record<AgeKey, string> = { current: 'Not due yet', d30: '1–30 days late', d60: '31–60 days late', d90: '61–90 days late', over90: 'Over 90 days late' }
 /** days past its due date (no due date: 30 days after it was invoiced, QuickBooks' usual terms) */
 export const lateOf = (i: Pick<QbSaleInv, 'date' | 'due'>, today = TODAY) => daysBetween(i.due || addDays(i.date || today, 30), today)
 export const ageOf = (late: number): AgeKey => (late <= 0 ? 'current' : late <= 30 ? 'd30' : late <= 60 ? 'd60' : late <= 90 ? 'd90' : 'over90')

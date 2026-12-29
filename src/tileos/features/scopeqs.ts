@@ -15,7 +15,6 @@ import { lineStarted } from './scopebuild'
 
 /** one question: its words, and the window it's answered in */
 export type ScopeQ = { key: string; words: string; open: { t: string; [k: string]: unknown } }
-export type RoomQs = { room: string; qs: ScopeQ[] }
 
 /* the patterns that run one way or the other (a diamond, a basketweave or a vertical stack don't ask) */
 const RUNS = /^(Stacked|Brick|⅓ offset|Herringbone|Chevron)$/
@@ -63,7 +62,6 @@ export function roomQuestions(jobId: string, r: Room): ScopeQ[] {
 
 /** a question out with someone (the GC, the designer, the client) on this project, still waiting on its answer */
 const askedOut = (t: Store['tasks'][number]) => t.state === 'waiting' && /\?\s*$/.test(t.title || '')
-const LATE_STAGES = ['punch', 'closeout', 'complete']
 
 /** (Dec 8) what's asked of someone outside, still waiting: about one room (its name in the words) — or, with no room,
  *  the ones that name none of the project's rooms */
@@ -73,12 +71,4 @@ export function askedOf(s: Pick<Store, 'rooms' | 'tasks'>, jobId: string, room?:
   return s.tasks.filter((t) => t.jobId === jobId && askedOut(t))
     .filter((t) => (room ? says(t.title, room) : !names.some((n) => says(t.title, n))))
     .map((t) => ({ key: `t:${t.id}`, words: t.title, who: t.waitingOn || undefined, open: { t: 'task', id: t.id } }))
-}
-/** the project's open questions: room by room, and what's asked and still waiting */
-export function scopeQuestions(s: Pick<Store, 'jobs' | 'rooms' | 'tasks'>, jobId: string): { rooms: RoomQs[]; asked: (ScopeQ & { who?: string })[]; n: number } {
-  const job = s.jobs[jobId]
-  if (!job || LATE_STAGES.includes(job.stage)) return { rooms: [], asked: [], n: 0 }
-  const rooms = (s.rooms[jobId] || []).map((r) => ({ room: r.name, qs: roomQuestions(jobId, r) })).filter((r) => r.qs.length)
-  const asked = s.tasks.filter((t) => t.jobId === jobId && askedOut(t)).map((t) => ({ key: `t:${t.id}`, words: t.title, who: t.waitingOn || undefined, open: { t: 'task', id: t.id } }))
-  return { rooms, asked, n: rooms.reduce((k, r) => k + r.qs.length, 0) + asked.length }
 }

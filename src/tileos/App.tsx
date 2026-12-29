@@ -15,7 +15,7 @@ import { ReadingBar } from '@/tileos/features/readcard'
 import { TipProvider, DockedCtx, OverDockCtx, InsideCtx } from '@/tileos/components/ui/overlay'
 import { Safe } from '@/tileos/components/ui/safe'
 import { Button } from '@/tileos/components/ui/core'
-import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, JobPickModal, NobodyModal, TheirList, NobodyLine, theirToday, TheirsHere } from '@/tileos/features/mytasks'
+import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, NobodyModal, TheirList, NobodyLine, theirToday, TheirsHere } from '@/tileos/features/mytasks'
 import { CaptureModal } from './features/capture'
 import { InboxPage } from '@/tileos/features/inbox'
 import { EventModal } from '@/tileos/features/agenda'
@@ -52,10 +52,9 @@ import { NewTilePOModal, PartCameModal } from '@/tileos/features/tilepo'
 import { SubPaperModal } from '@/tileos/features/subpapers'
 import { JobPage } from '@/tileos/features/job/workspace'
 import { SurfaceModal, TileModal } from '@/tileos/features/job/scope-tab'
-import { ProjectWindow, RoomModal, ScopeDocModal, FilesModal, HistoryModal, WhatsOpenModal, ScopeWinModal, OrdersWinModal, MoneyWinModal } from '@/tileos/features/job/project-window'
+import { ProjectWindow, RoomModal, ScopeDocModal, FilesModal, HistoryModal, ScopeWinModal } from '@/tileos/features/job/project-window'
 import { InstallSurfaceModal } from '@/tileos/features/job/rooms'
 import { NeedModal } from '@/tileos/features/requests'
-import { StageModal } from '@/tileos/features/job/stage'
 import { BuildRoomsModal } from '@/tileos/features/job/overview'
 import { AssignModal, BookingModal } from '@/tileos/features/schedule'
 import { MoneyModal } from '@/tileos/features/money'
@@ -65,7 +64,7 @@ import { ProblemModal } from '@/tileos/features/problem'
 import { TouchupsModal, NoteModal } from '@/tileos/features/touchups'
 import { TodosModal } from '@/tileos/features/todos'
 import { AsksModal } from '@/tileos/features/asks'
-import { ChecklistModal, InstallerModal } from '@/tileos/features/job/checklist'
+import { InstallerModal } from '@/tileos/features/job/checklist'
 import { MediaModal, SiteChangeModal, ChangeApproveModal, MeetingModal } from '@/tileos/features/field'
 import { DailyModal } from '@/tileos/features/job/update'
 import { FilmHere } from '@/tileos/features/job/filmit'
@@ -81,7 +80,6 @@ import { PayPage, PayModal, PayWeekModal } from '@/tileos/features/pay-page'
 import { ProgressModal } from '@/tileos/features/progress-page'
 import { IncomingWatcher } from '@/tileos/features/incoming'
 import { DidItModal } from '@/tileos/features/didit'
-import { WhoWhatModal } from '@/tileos/features/whowhat'
 import { LateModal } from '@/tileos/features/late'
 import { CheckInModal, ReportModal, reportOn } from '@/tileos/features/teamreport'
 import { EditProjectModal } from '@/tileos/features/job/plan'
@@ -106,7 +104,6 @@ import { JobProfitModal, BuilderReportModal } from '@/tileos/features/profit'
 import { ReportsPage } from '@/tileos/features/reports'
 import { LeadsPage } from '@/tileos/features/leads'
 import { LeadModal, LeadNewModal, LeadImportModal, LeadGoalModal, LeadPickModal } from '@/tileos/features/leadlist'
-import { GlanceModal } from '@/tileos/features/projglance'
 import { WinRateModal } from '@/tileos/features/winrate'
 import { QbEstWindow } from '@/tileos/features/qbestlist'
 import { EstNoneModal } from '@/tileos/features/estreq'
@@ -175,12 +172,8 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'asks': return <AsksModal who={m.who} ids={m.ids || []} level={level} />
     case 'note': return <NoteModal jobId={m.jobId} level={level} />
     case 'invite': return <InviteModal k={m.key} level={level} />
-    case 'checklist': return <ChecklistModal jobId={m.jobId} level={level} />
     case 'installerwin': return <InstallerModal jobId={m.jobId} level={level} />
-    case 'whatsopen': return <WhatsOpenModal jobId={m.jobId} level={level} />
     case 'scopewin': return <ScopeWinModal jobId={m.jobId} level={level} />
-    case 'orderswin': return <OrdersWinModal jobId={m.jobId} level={level} />
-    case 'moneywin': return <MoneyWinModal jobId={m.jobId} level={level} />
     case 'crewreport': return <CrewReportModal taskId={m.taskId} day={m.day} level={level} />
     case 'qbjobs': return <QbJobsModal level={level} />
     case 'video': return <VideoModal jobId={m.jobId} from={m.from} update={m.update} here={m.here} level={level} />
@@ -283,7 +276,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'customer': return <ClientProfile id={m.id} level={level} />
     case 'assign': return <AssignModal jobId={m.jobId} crew={m.crew} start={m.start} level={level} />
     case 'booking': return <BookingModal id={m.id} level={level} />
-    case 'stage': return <StageModal jobId={m.jobId} k={m.key} level={level} />
     case 'drain': return <DrainModal level={level} />
     case 'co004': return <CO004Modal level={level} />
     case 'thinset': return <ThinsetModal level={level} />
@@ -294,7 +286,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'roles': return <RolesModal level={level} />
     case 'myname': return <MyNameModal level={level} />
     case 'jobcontact': return <JobContactModal jobId={m.jobId} index={m.index} level={level} />
-    case 'whowhat': return <WhoWhatModal level={level} first={m.first} />
     case 'late': return <LateModal who={m.who} role={m.role} job={m.job} level={level} />
     case 'notify': return <NotifyModal level={level} at={m.at} />
     case 'checkin': return <CheckInModal who={m.who} level={level} />
@@ -303,7 +294,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'subpage': return <SubPageModal who={m.who} link={m.link} level={level} />
     case 'handtouch': return <HandTouchupsModal who={m.who} back={m.back} level={level} />
     case 'review': return <ReviewModal who={m.who} level={level} />
-    case 'jobpick': return <JobPickModal level={level} />
     case 'nobodylist': return <NobodyModal level={level} />
     case 'editproject': return <EditProjectModal id={m.id} level={level} />
     case 'dupproject': return <DuplicateModal id={m.id} level={level} />
@@ -312,7 +302,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     /* (Dec 22) Leads: one lead, a new one, bringing them in, the week's goal */
     case 'lead': return <LeadModal id={m.id} level={level} />
     /* (Dec 23) a project at a glance: where it is, what's wrong, what's next — Open for all of it */
-    case 'glance': return <GlanceModal id={m.id} level={level} />
     case 'leadnew': return <LeadNewModal level={level} />
     case 'leadimport': return <LeadImportModal level={level} clients={m.clients} />
     case 'leadgoal': return <LeadGoalModal level={level} />

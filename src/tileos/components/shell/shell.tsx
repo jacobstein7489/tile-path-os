@@ -3,7 +3,7 @@ import markUrl from '@/tileos/assets/mark.svg'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Command } from 'cmdk'
 
-import { RotateCw, Inbox, MessageCircle, CircleCheck, Building2, Building, Boxes, CalendarDays, Workflow, Settings, Bell, Plus, Search, ChevronsUpDown, Table2, PackageCheck, PenTool, Truck, Ellipsis, Smartphone, Repeat, FileText, Package, HardHat, Receipt, ArrowRight, CornerDownLeft, CalendarCheck, ChevronDown, ContactRound, LayoutList, HandCoins, ListTodo, Sparkles, Wrench, MessageCircleQuestion, ArrowLeftRight, PackageX, CalendarPlus, ClipboardList, Wallet, X, LogOut, ListChecks, PackageSearch, ChevronLeft } from 'lucide-react'
+import { RotateCw, MessageCircle, CircleCheck, Building2, Building, Boxes, CalendarDays, Settings, Bell, Plus, Search, ChevronsUpDown, PackageCheck, PenTool, Truck, Ellipsis, Repeat, FileText, Package, HardHat, Receipt, ArrowRight, CornerDownLeft, CalendarCheck, ContactRound, HandCoins, LogOut, ListChecks, PackageSearch, ChevronLeft } from 'lucide-react'
 import { REAL, awayFromMe, backToMe, leaveSample } from '@/tileos/lib/save'
 import { BUILT } from '@/tileos/lib/version'
 import { updateReady, watchUpdateReady, updateNow, freshStart } from '@/tileos/lib/device'
@@ -19,14 +19,12 @@ import { payOpen } from '@/tileos/features/pay'
 import { inboxUnread } from '@/tileos/features/inbox'
 import { billsToMake, billingOn } from '@/tileos/features/progressbill'
 import { cn } from '@/tileos/lib/utils'
-import { TOPBAR_MAX } from '@/tileos/components/ui/page'
-import { Avatar, Kbd, Button, Count } from '@/tileos/components/ui/core'
+import { Avatar, Kbd } from '@/tileos/components/ui/core'
 import { Stone } from '@/tileos/components/ui/stone'
-import { Menu, MenuItem, MenuSep, MenuLabel, Pop } from '@/tileos/components/ui/overlay'
-import { Eraser, Users, Gauge, Undo2, Percent, UserPen, BellRing, ChartColumn, MapPinned } from 'lucide-react'
+import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
+import { Eraser, Gauge, Undo2, Percent, UserPen, BellRing, ChartColumn, MapPinned } from 'lucide-react'
 import { reportOn } from '@/tileos/features/teamreport'
 import { setupOn, setupLeft } from '@/tileos/features/setup'
-import { Swatch } from '@/tileos/components/ui/swatch'
 import { roleDef, PEOPLE, STAGE_LABEL, PRICING_STAGES, fmtMoney } from '@/tileos/data/model'
 import { CUSTOMERS } from '@/tileos/data/jobs'
 
@@ -257,43 +255,6 @@ export function Sidebar() {
 export function DesktopTopBar() {
   /* (Dec 23, v19) gone: the search and you are in the side menu, so the page starts at the very top */
   return null
-}
-function OldDesktopTopBar() {
-  const role = useStore((s) => s.role)
-  /* a name changed (yours, from the menu) shows right away */
-  useStore((s) => s.team)
-  const setPalette = useStore((s) => s.setPalette)
-  const me = meOf(role)
-  return (
-    <header className="sticky top-0 z-20 h-14 bg-canvas px-7 max-xl:px-6 max-lg:hidden">
-      {/* the same width as the page under it, so the search and your name line up with the page's edges */}
-      <div className={cn('mx-auto flex h-full w-full items-center gap-4', TOPBAR_MAX)} data-top-bar>
-        <button onClick={() => setPalette(true)} className="flex h-9 w-[25rem] max-w-[48%] items-center gap-2.5 rounded-[0.5625rem] border border-line bg-white px-3 text-[0.84375rem] text-faint shadow-xs transition hover:border-[#cdc7bc] hover:text-muted">
-          <Search className="h-4 w-4" />
-          <span className="flex-1 truncate text-left">Search projects, tasks, POs…</span>
-          <Kbd>⌘K</Kbd>
-        </button>
-        <div className="ml-auto flex items-center gap-3">
-          <Menu
-            align="end"
-            width={270}
-            trigger={
-              <button data-account-menu className="flex items-center gap-2.5 rounded-[0.625rem] border border-line bg-white py-[0.1875rem] pl-[0.1875rem] pr-2.5 shadow-xs transition hover:border-[#cdc7bc]">
-                <Avatar who={me} size={28} />
-                <span className="min-w-0 text-left leading-tight">
-                  <span className="block truncate text-[0.84375rem] font-semibold text-ink">{PEOPLE[me].name}</span>
-                  <span className="block truncate text-[0.75rem] text-muted">{roleDef(role).label}</span>
-                </span>
-                <ChevronDown className="h-4 w-4 text-faint" />
-              </button>
-            }
-          >
-            <UserMenuItems />
-          </Menu>
-        </div>
-      </div>
-    </header>
-  )
 }
 
 function UserMenuItems({ withPages }: { withPages?: boolean }) {

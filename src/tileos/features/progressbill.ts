@@ -114,16 +114,6 @@ export const LAST_WEEK = PAY_WEEKS[0]
 
 /* ---------------- one project's week ---------------- */
 export type BillState = 'running' | 'tobill' | 'deposit' | 'ahead' | 'billed' | 'later' | 'final' | 'noprice'
-export const BILL_STATE: Record<BillState, { label: string; tone: Tone }> = {
-  running: { label: 'This week so far', tone: 'info' },
-  tobill: { label: 'To bill', tone: 'warn' },
-  deposit: { label: 'The deposit covers it', tone: 'neutral' },
-  ahead: { label: 'Already billed', tone: 'neutral' },
-  billed: { label: 'Bill made', tone: 'ok' },
-  later: { label: 'Billed the week after', tone: 'neutral' },
-  final: { label: 'On the final bill', tone: 'neutral' },
-  noprice: { label: 'No price to bill from', tone: 'bad' },
-}
 export type DepositWay = 'first' | 'share' | 'final'
 export const DEPOSIT_WAY: Record<DepositWay, { label: string; sub: string }> = {
   first: { label: 'The first bills', sub: 'It counts as billed. Progress bills start once the work passes it' },

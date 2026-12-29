@@ -9,18 +9,18 @@ import { smp, REAL } from '@/tileos/lib/save'
 import * as React from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { PageMore } from '@/tileos/components/ui/pagemore'
-import { Mail, Percent, Plus, Trash2, Send, Check, X, Inbox, FileText, ChevronDown, FileClock, FileCheck2, FileX2, CalendarDays, Building2, UserRound, Ruler, ClipboardCheck, BadgeCheck, Undo2, MessageSquarePlus, Sparkles, StickyNote, ArrowRight, Upload, Printer, MoreHorizontal, Layers, Receipt, Users, History, GitCompareArrows, Loader2, ChevronRight, RefreshCw } from 'lucide-react'
+import { Percent, Plus, Trash2, Send, Check, X, Inbox, FileText, ChevronDown, FileClock, FileCheck2, FileX2, CalendarDays, Building2, UserRound, Ruler, Undo2, MessageSquarePlus, Sparkles, StickyNote, ArrowRight, Upload, Printer, MoreHorizontal, Layers, Receipt, History, GitCompareArrows, Loader2, RefreshCw } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { useWinRate } from './winrate'
 import { Button, Avatar, TextInput, Chip, Field, Segmented, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
 import { RevisionsPanel, diffRevs, type LineDiff } from './revisions'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, Tip, DatePresets } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ClearFilters, Group, Row, Col, Meta, IconTile, EmptyState, Status, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, BC, Pager, usePageSize, type CircleState, type BubbleColor } from '@/tileos/components/ui/page'
+import { Page, Filter, ClearFilters, EmptyState, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, StatusBand, BC, Pager, usePageSize, type CircleState, type BubbleColor } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, PRICING_STAGES, roleDef, type Job, type PersonKey, type Tone } from '@/tileos/data/model'
-import { CUSTOMERS, tileOf, tileLine } from '@/tileos/data/jobs'
-import { EST_STATUS, EST_STEP, STEP_ORDER, curRev, revTotal, estAmount, teamOf, bucketOf, turnOf, holderOf, insideOf, openNotes, type Estimate, type EstLine, type EstBucket, type EstNote, type EstTeam } from '@/tileos/data/estimates'
-import { FLOORS, sortAreas, guessSurfaces, isOutside } from '@/tileos/data/areas'
+import { CUSTOMERS, tileOf } from '@/tileos/data/jobs'
+import { curRev, revTotal, estAmount, bucketOf, insideOf, openNotes, type Estimate, type EstLine, type EstNote } from '@/tileos/data/estimates'
+import { FLOORS, guessSurfaces, isOutside } from '@/tileos/data/areas'
 import { qbLive, qbWords } from './qbsync'
 import { EstWriteModal } from './estwrite'
 import { useQbEstimates, qbCat, qbDay, EstTag, QbEstWindow, type TagCat, type QbList, type StandCat } from './qbestlist'
@@ -29,23 +29,18 @@ import { surelyFor, qbEstimatesCached, type QbEst } from './qbscope'
 import { printNode } from '@/tileos/lib/print'
 import { EstimatePaper, paperGroups, paperText } from './estpaper'
 import { DocPanel, PanelBar } from './docview'
-import { TeamSlots, SurfaceAdd } from './estnew'
+import { SurfaceAdd } from './estnew'
 import { ITEM_TYPE_LABEL } from '@/tileos/data/items'
-import { estEditLines, newLine, estSend, estRevise, estLost, estFollowUp } from './flows2'
-import { TODAY, md, isoFromLabel, labelFromIso, addDays } from '@/tileos/lib/today'
+import { estEditLines, newLine, estRevise, estLost, estFollowUp } from './flows2'
+import { TODAY, isoFromLabel, labelFromIso, addDays } from '@/tileos/lib/today'
 import { useSort, sortRows, SortHead, SortMenu, type Sort, type SortCol } from '@/tileos/components/ui/sort'
 import { peopleOn, turnOn, namesOf, stepLabel, estSteps, stepAfter, setEstimatePeople } from './estpeople'
-import { setEstimateDue, estStartTakeoff, estHandOff, estGoesOut, estSendBack, estAddNote, estToggleNote, estRemoveNote, aiDraftFor, applyAiDraft, plansUploaded, docUploaded, estAddArea, estAddSurface, estSetArea, estRemoveArea, setEstTeam, companyAreas, companySurfaces, addCompanyArea, surfaceOf, EST_PEOPLE, sameJobCandidates, moveEstimateTo, TEAM_KEYS, TEAM_LABEL } from './estflow'
+import { setEstimateDue, estStartTakeoff, estHandOff, estGoesOut, estSendBack, estAddNote, estToggleNote, estRemoveNote, aiDraftFor, applyAiDraft, plansUploaded, docUploaded, estAddArea, estAddSurface, estSetArea, estRemoveArea, companyAreas, companySurfaces, addCompanyArea, surfaceOf, EST_PEOPLE, sameJobCandidates, moveEstimateTo } from './estflow'
 import { insidePeople } from './steps-ui'
 import { EstAsk } from './estreq'
 import { SearchSelect } from '@/tileos/components/ui/select'
-import { jobMoney } from './job/money-tab'
 import { ActivityRow } from './activity'
-
-const OPEN_B: EstBucket[] = ['request', 'takeoff', 'review', 'final', 'sent']
 const ownerish = (s: Store) => s.role === 'owner' || s.role === 'pm'
-const B_TONE: Record<EstBucket, Tone> = { request: 'neutral', takeoff: 'info', review: 'vio', final: 'warn', sent: 'info', approved: 'ok', lost: 'neutral' }
-const B_ICON: Record<EstBucket, React.ReactNode> = { request: <Inbox />, takeoff: <Ruler />, review: <ClipboardCheck />, final: <BadgeCheck />, sent: <FileClock />, approved: <FileCheck2 />, lost: <FileX2 /> }
 
 /* the six statuses everyone sees */
 export type EstCat = 'request' | 'estimating' | 'revision' | 'sent' | 'approved' | 'lost'
@@ -1262,30 +1257,6 @@ function EstPath({ steps, trigger }: { steps: BarStep[]; trigger: React.ReactEle
   )
 }
 
-function EstBar({ steps, now, words }: { steps: BarStep[]; /** where it is, in words (its status) */ now?: string; words?: React.ReactNode }) {
-  const cur = steps.find((x) => x.state === 'now' || x.state === 'bad') || steps[steps.length - 1]
-  /* approved is the end of the road: done, all of it green */
-  const done = (x: BarStep) => x.state === 'done' || (x.key === 'approved' && x.state === 'now')
-  const tip = (x: BarStep) => [x.label, x.who ? PEOPLE[x.who]?.short : '', x.sub].filter(Boolean).join(' · ')
-  return (
-    <div className="mt-3" data-est-bar>
-      <ol className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }} aria-label="Where the estimate is">
-        {steps.map((x) => (
-          <li key={x.key} className="min-w-0 py-1.5" title={tip(x)} aria-label={tip(x)} aria-current={x === cur ? 'step' : undefined} data-est-step={x.key} data-state={x.state}>
-            <span className="block h-1.5 overflow-hidden rounded-full bg-wash-2">
-              <span className={cn('block h-full rounded-full', done(x) ? 'bg-[#3d9a6a]' : x.state === 'bad' ? 'bg-bad-500' : 'bg-brand-500')} style={{ width: done(x) || x.state === 'bad' ? '100%' : x.state === 'now' ? '45%' : '0%' }} />
-            </span>
-          </li>
-        ))}
-      </ol>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[0.875rem] leading-snug text-muted max-sm:text-[0.8125rem] [&>*+*]:before:mr-1.5 [&>*+*]:before:content-['·']" data-est-now>
-        <b className="font-semibold text-ink">{now || cur.label}</b>
-        {words}
-      </div>
-    </div>
-  )
-}
-
 function DueEdit({ id, due }: { id: string; due?: string }) {
   const [open, setOpen] = React.useState(false)
   const late = !!due && (isoFromLabel(due) || '9') < TODAY
@@ -1604,11 +1575,4 @@ function SameJob({ e, onDone }: { e: Estimate; onDone: () => void }) {
       {from && <p className="mt-3 text-[0.78125rem] text-muted">“{from.name}” goes away. It was the same job.</p>}
     </div>
   )
-}
-
-/** (Dec 15) the win rate, one tap: its window (on the button, what was read last) */
-function WinRateButton() {
-  const s = useStore()
-  const rate = useWinRate()
-  return <Button icon={<Percent />} onClick={() => s.open({ t: 'winrate' })} data-win-rate-open>{rate != null ? `Win rate · ${rate}%` : 'Win rate'}</Button>
 }

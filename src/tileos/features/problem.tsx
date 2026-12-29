@@ -2,8 +2,8 @@
  * or the site isn't ready (no water, no power…). It lands on the project's "What's open" in red, on someone's desk with
  * a day, and stays there until it's sorted. It goes into the project's Latest too, with the photos. */
 import * as React from 'react'
-import { PackageX, Shuffle, PackageMinus, Droplets, TriangleAlert, Camera, Check, ChevronDown, CalendarDays } from 'lucide-react'
-import { useStore, meOf, newTask, addHist, NOW, type Store } from '@/tileos/store'
+import { PackageX, Shuffle, PackageMinus, Droplets, TriangleAlert } from 'lucide-react'
+import { useStore, meOf, newTask, addHist, NOW } from '@/tileos/store'
 import { Button, TextArea, Stepper } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { FormHead, FormRow, ProjectField, PhotoButton } from './formkit'
@@ -13,8 +13,6 @@ import { useSmall } from '@/tileos/lib/phone'
 import { keepMedia, mediaWords } from '@/tileos/lib/files'
 import { PEOPLE, type PersonKey, type Role } from '@/tileos/data/model'
 import { tilesOf } from '@/tileos/data/jobs'
-import { companySteps, realOwner } from './steps'
-import { insidePeople } from './steps-ui'
 
 type Kind = 'broken' | 'wrong' | 'short' | 'site' | 'other'
 const KINDS: { k: Kind; label: string; sub: string; icon: React.ElementType }[] = [
@@ -26,15 +24,6 @@ const KINDS: { k: Kind; label: string; sub: string; icon: React.ElementType }[] 
 ]
 const SITE = ['Water on site', 'Power on site', 'Plumbing', 'Walls or floors', 'Something else on site']
 const isTile = (k?: Kind) => k === 'broken' || k === 'wrong' || k === 'short'
-
-/** whose desk a problem goes to: tile goes to whoever gets the tile from the store, the site to the site manager */
-function deskFor(s: Store, k: Kind): PersonKey {
-  const step = (key: string) => companySteps(s).find((d) => d.key === key)?.owner
-  const own = (p?: string) => (p && p !== 'matBy' && PEOPLE[p] ? realOwner(s, p as PersonKey) : undefined)
-  if (isTile(k)) return own(step('order')) || meOf(s.role)
-  if (k === 'site') return own(step('heights')) || (s.team.find((m) => m.role === 'site' && m.status !== 'off')?.key as PersonKey | undefined) || meOf(s.role)
-  return meOf(s.role)
-}
 
 export function ProblemModal({ jobId: j0, level }: { jobId?: string; level: number }) {
   const s = useStore()

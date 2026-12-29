@@ -6,9 +6,7 @@
  *              other lines in each room (niche, saddle, metals, waterproofing) and its rooms without tile (protection)
  *   an estimate: its lines, as priced */
 import * as React from 'react'
-import { Printer } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { printNode } from '@/tileos/lib/print'
 import { cn } from '@/tileos/lib/utils'
 import { floorsOf, type Surface } from '@/tileos/data/jobs'
 import type { Estimate, EstRev, EstLine } from '@/tileos/data/estimates'
@@ -130,22 +128,5 @@ export function ScopeDoc({ jobId, estId, innerRef }: { jobId: string; estId?: st
       </table>
       <DocFoot left={job.name} page={1} />
     </div>
-  )
-}
-
-/** print the scope of work straight from the project — no window in between */
-export function PrintScopeButton({ jobId, className }: { jobId: string; className?: string }) {
-  const [on, setOn] = React.useState(false)
-  const doc = React.useRef<HTMLDivElement>(null)
-  React.useEffect(() => {
-    if (!on) return
-    const t = setTimeout(() => { printNode(doc.current); setOn(false) }, 60)
-    return () => clearTimeout(t)
-  }, [on])
-  return (
-    <>
-      <button onClick={() => setOn(true)} data-print-scope className={className}><Printer className="h-3.5 w-3.5" />Print</button>
-      {on && <div className="hidden"><ScopeDoc jobId={jobId} innerRef={doc} /></div>}
-    </>
   )
 }

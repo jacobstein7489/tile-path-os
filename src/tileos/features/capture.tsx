@@ -8,17 +8,17 @@
  * The AI is the company's own (Lovable AI, on the server). Where it isn't on, the words are split into lines by
  * themselves — the same box to check, just less clever. */
 import * as React from 'react'
-import { ArrowLeftRight, ArrowUp, AudioLines, Building2, CalendarDays, Camera, Check, ChevronDown, ChevronRight, ExternalLink, HardHat, HelpCircle, ListTodo, Mic, Play, Plus, Ruler, Sparkles, StickyNote, TriangleAlert, Truck, UserRound, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, ArrowUp, AudioLines, CalendarDays, Camera, Check, ChevronDown, ChevronRight, ExternalLink, HardHat, HelpCircle, ListTodo, Mic, Play, Plus, Ruler, Sparkles, StickyNote, TriangleAlert, Truck, UserRound, X, type LucideIcon } from 'lucide-react'
 import { useStore, meOf, NOW, newTask, addHist, clockNow, type Store } from '@/tileos/store'
 import { Avatar, Button, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
-import { PEOPLE, CREWS, STAGE_LABEL, PRICING_STAGES, crewInfo, type Job, type PersonKey, type Role } from '@/tileos/data/model'
+import { PEOPLE, CREWS, STAGE_LABEL, PRICING_STAGES, crewInfo, type PersonKey, type Role } from '@/tileos/data/model'
 import type { Task, TaskType } from '@/tileos/data/work'
 import { REAL } from '@/tileos/lib/save'
 import { noteAnswered } from '@/tileos/lib/robottime'
-import { TODAY, addDays, dow, isoFromLabel, labelFromIso, pickedLabel, dayLongFull, md } from '@/tileos/lib/today'
+import { TODAY, isoFromLabel, labelFromIso, pickedLabel, dayLongFull, md } from '@/tileos/lib/today'
 import { insidePeople } from './steps-ui'
 import { siteOf } from './steps'
 import { projectIn, personIn, guessType, DAY_WORDS, todayCount } from './mytasks'
@@ -225,8 +225,6 @@ function timeOf(v: unknown): string | undefined {
   const m = parseTime(typeof v === 'string' ? v : '')
   return m == null || m < 5 * 60 || m > 22 * 60 ? undefined : timeLabel(m).replace(/^(\d+) /, '$1:00 ')
 }
-/** the old way in (one message, no conversation) — the same assistant */
-function promptFor(s: Store, text: string): string { return talkPrompt(s, [], text, '') }
 let seq = 0
 const newId = () => 'cap' + Date.now().toString(36) + (seq++)
 /** the AI's reply: what it says, the new things and the changes — or just a list */

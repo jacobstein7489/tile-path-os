@@ -1,15 +1,11 @@
 import * as React from 'react'
-import { Plus, ChevronRight, AlertTriangle, ChevronDown, Building2, Phone, Mail, MapPin, UserPlus, FileCheck2, FileX2, Archive, Pencil, ArrowRight } from 'lucide-react'
-import { toast } from '@/tileos/lib/pop'
+import { Plus, AlertTriangle, ChevronDown, Building2, Archive, ArrowRight } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { PageHeader, Card, Button, SearchField, Avatar, Dot, Empty, Chip, UnderlineTabs, Field, TextInput, TextArea, Pill, IconCircle, Count, Segmented, WIN_TITLE } from '@/tileos/components/ui/core'
-import { Modal, Menu, MenuItem, MenuLabel, DatePresets, Tip } from '@/tileos/components/ui/overlay'
-import { Swatch } from '@/tileos/components/ui/swatch'
-import { StageTrack } from '@/tileos/components/ui/progress'
-import { cn, TONE } from '@/tileos/lib/utils'
-import { PHASES, STAGE_LABEL, PEOPLE, phaseOf, seesUpcoming, type Phase, type Stage, type PersonKey, type Job } from '@/tileos/data/model'
-import { CUSTOMERS, toneOrder } from '@/tileos/data/jobs'
-import { TODAY, md, workday, addDays } from '@/tileos/lib/today'
+import { PageHeader, Card, Button, SearchField, Avatar, Dot, Empty, Chip, UnderlineTabs, Count, Segmented } from '@/tileos/components/ui/core'
+import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
+import { cn } from '@/tileos/lib/utils'
+import { PHASES, STAGE_LABEL, PEOPLE, phaseOf, seesUpcoming, type Phase, type PersonKey, type Job } from '@/tileos/data/model'
+import { toneOrder } from '@/tileos/data/jobs'
 
 /** the two ways to look at projects: every project, or the ones about to start */
 export function ProjectViews({ value }: { value: 'list' | 'upcoming' }) {
@@ -286,81 +282,6 @@ export function LostModal({ level }: { level: number }) {
             </div>
           </div>
         ))}
-      </div>
-    </Modal>
-  )
-}
-
-/* ---------------- Customer ---------------- */
-export function CustomerModal({ id, level }: { id: string; level: number }) {
-  const close = useStore((s) => s.close)
-  const open = useStore((s) => s.open)
-  const jobs = useStore((s) => s.jobs)
-  const tasks = useStore((s) => s.tasks)
-  const c = CUSTOMERS[id]
-  const [edit, setEdit] = React.useState(false)
-  const [notes, setNotes] = React.useState(c?.notes || '')
-  if (!c) return null
-  const theirJobs = Object.values(jobs).filter((j) => j.clientId === id)
-  const openItems = tasks.filter((t) => t.state !== 'done' && theirJobs.some((j) => j.id === t.jobId))
-  const header = (
-    <div className="border-b border-line-2 px-7 pb-5 pt-6 pr-20 max-sm:px-4 max-sm:pb-4 max-sm:pr-14 max-sm:pt-4">
-      <h2 className={WIN_TITLE}>{c.name}</h2>
-      <div className="mt-1 text-[0.875rem] text-muted">
-        {theirJobs.length} {theirJobs.length === 1 ? 'project' : 'projects'} · {openItems.length} open items
-      </div>
-    </div>
-  )
-  return (
-    <Modal level={level} size="lg" onClose={close} header={header} title={c.name}>
-      <div className="grid grid-cols-[1fr_18.75rem] gap-8 max-md:grid-cols-1 max-md:gap-6">
-        <div>
-          <div className="mb-3 flex items-center justify-between">
-            <div className="text-[0.84375rem] font-semibold text-muted">Projects</div>
-          </div>
-          <div className="flex flex-col divide-y divide-line-2 rounded-2xl border border-line">
-            {theirJobs.map((j) => (
-              <button key={j.id} onClick={() => open({ t: 'job', id: j.id })} className="flex items-center gap-3.5 px-4 py-3.5 text-left hover:bg-wash">
-                <div className="min-w-0 flex-1">
-                  <div className="text-[0.90625rem] font-semibold text-ink">{j.name}</div>
-                  <div className="truncate text-[0.8125rem] text-muted">{j.headline}</div>
-                </div>
-                <Pill tone="neutral" size="sm">{STAGE_LABEL[j.stage]}</Pill>
-                <ChevronRight className="h-4 w-4 text-faint" />
-              </button>
-            ))}
-            {!theirJobs.length && <div className="px-4 py-6 text-[0.875rem] text-muted">No active projects.</div>}
-          </div>
-          <div className="mb-3 mt-7 flex items-center justify-between">
-            <div className="text-[0.84375rem] font-semibold text-muted">People we deal with</div>
-            <Button size="xs" variant="ghost" icon={<UserPlus className="h-4 w-4" />} onClick={() => toast('Add a person. Their role, phone and email')}>Add person</Button>
-          </div>
-          <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-            {c.contacts.map((p, i) => (
-              <div key={i} className="rounded-2xl border border-line p-4">
-                <div className="text-[0.90625rem] font-semibold text-ink">{p.name}</div>
-                <div className="text-[0.78125rem] text-muted">{p.role}</div>
-                <div className="mt-3 flex flex-col gap-1.5 text-[0.84375rem] text-ink-2">
-                  <span className="inline-flex items-center gap-2"><Phone className="h-3.5 w-3.5 text-muted" />{p.phone}</span>
-                  <span className="inline-flex items-center gap-2 truncate"><Mail className="h-3.5 w-3.5 text-muted" />{p.email}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="self-start rounded-2xl border border-line bg-wash/60 p-5">
-          <div className="flex items-center justify-between">
-            <div className="text-[0.84375rem] font-semibold text-muted">Details</div>
-            <button onClick={() => setEdit((v) => !v)} className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-brand-600"><Pencil className="h-3.5 w-3.5" />{edit ? 'Done' : 'Edit'}</button>
-          </div>
-          <div className="mt-3 flex flex-col gap-3 text-[0.875rem] text-ink-2">
-            <span className="inline-flex items-center gap-2.5"><MapPin className="h-4 w-4 text-muted" />{c.address}</span>
-            <span className="inline-flex items-center gap-2.5"><Phone className="h-4 w-4 text-muted" />{c.phone}</span>
-            <span className="inline-flex items-center gap-2.5 truncate"><Mail className="h-4 w-4 text-muted" />{c.email}</span>
-          </div>
-          <div className="mt-5 text-[0.84375rem] font-semibold text-muted">Notes</div>
-          {edit ? <TextArea value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-2" /> : <p className="mt-2 text-[0.875rem] leading-relaxed text-ink-2">{notes || 'No notes yet.'}</p>}
-        </div>
       </div>
     </Modal>
   )

@@ -1,7 +1,7 @@
 /* QuickBooks and email on the screens (the real app): where a bill stands in QuickBooks, the Settings → Connections
  * cards, and the line on top of Billing. The preview and the sample projects keep their sample look. */
 import * as React from 'react'
-import { BookOpen, Mail, RefreshCw, ExternalLink, Send, MoreHorizontal, Calendar, MessageCircle, FolderOpen, ChevronDown, Copy } from 'lucide-react'
+import { BookOpen, Mail, RefreshCw, ExternalLink, Send, MoreHorizontal, MessageCircle, ChevronDown, Copy } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { REAL, appUrl, PUBLISHED } from '@/tileos/lib/save'
 import { showPop } from '@/tileos/lib/pop'
@@ -343,26 +343,6 @@ export function EmailCard({ compact }: { /** one line: is it sending, from where
         <Head icon={<Mail className="h-5 w-5" />} title="Email from Tile OS" status={status} />
         {body}
       </div>
-    </Card>
-  )
-}
-
-/** what isn't connected yet — one short list */
-export function LaterList() {
-  return (
-    <Card pad={false}>
-      <div className="px-5 py-3 text-[0.78125rem] font-semibold text-muted max-sm:px-4">Later</div>
-      {[
-        { i: Calendar, t: 'Google Calendar', d: 'Meetings and walkthroughs on everyone’s phone calendar' },
-        { i: MessageCircle, t: 'Text / WhatsApp', d: 'Installers get their PO by text' },
-        { i: FolderOpen, t: 'Google Drive / Dropbox', d: 'Plans and spec books with their revisions' },
-      ].map((c) => (
-        <div key={c.t} className="flex items-center gap-3 border-t border-line-2 px-5 py-2.5 max-sm:px-4">
-          <c.i className="h-4 w-4 shrink-0 text-faint" />
-          <span className="min-w-0 flex-1"><span className="text-[0.84375rem] font-medium text-ink-2">{c.t}</span><span className="text-[0.8125rem] text-muted"> · {c.d}</span></span>
-          <span className="shrink-0 text-[0.75rem] font-medium text-faint">Not yet</span>
-        </div>
-      ))}
     </Card>
   )
 }

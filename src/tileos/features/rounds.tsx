@@ -12,7 +12,7 @@ import { Navigation, Check, X, Plus, MapPinned, LocateFixed, Car, CalendarX2, Se
 import { ListHead, WIN_ROW_GRID, WinTile, tileCls } from './winhead'
 import { useStore, meOf, addHist, clockNow, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
-import { Button, btnClass } from '@/tileos/components/ui/core'
+import { Button } from '@/tileos/components/ui/core'
 import { Group } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type Job } from '@/tileos/data/model'
@@ -62,8 +62,6 @@ export function skipRounds(me: string, skip = true) {
     st.rules.skipped = m
   }, skip ? 'Skipped for today' : 'Back on Today', skip ? { sub: 'Visit the jobs is back on your Today the next work day.', undo: true } : { undo: false })
 }
-/** (Dec 7) the stops taken off today (×): Your day's job sites leave them out too */
-export const skippedToday = (me: string) => readPicks(me).skip
 /** (Dec 22, Jacob: "he doesn't always send out the list, and I need to go visit certain jobs… how do I add it to my
  *  list to go visit? Like 14 Cannon and touch-ups") the jobs where you have something to see today — a site visit or
  *  touch-ups to look at, due today, late or with no day: on the route too, crew or no crew */

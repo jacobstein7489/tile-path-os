@@ -7,7 +7,7 @@ import * as PO from '@radix-ui/react-popover'
 import * as TT from '@radix-ui/react-tooltip'
 import { Check, ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
-import { CloseButton, Chip, Button, WIN_TITLE } from './core'
+import { CloseButton, Chip, WIN_TITLE } from './core'
 import { TODAY, addDays, dow, isoFromLabel, labelFromIso, pickedLabel, dayShort } from '@/tileos/lib/today'
 import { useSmall } from '@/tileos/lib/phone'
 import { popAway } from '@/tileos/lib/pop'
@@ -625,52 +625,6 @@ export function DatePresets({ value, onPick, presets = DATE_PRESETS }: { value?:
 }
 
 export const WAIT_WHO = ['GC', 'Installer', 'Client', 'Designer', 'Supplier', 'Tile store', 'Plumber', 'Someone inside']
-
-export function WaitPicker({ onSave, defaultWho, onCancel, title, backTitle }: { onSave: (who: string, back: string) => void; defaultWho?: string; onCancel?: () => void; /** the question on top (Ordered: "Who's bringing it?") */ title?: string; backTitle?: string }) {
-  const [who, setWho] = React.useState(defaultWho || '')
-  const [back, setBack] = React.useState('Tomorrow')
-  return (
-    <div data-wait-picker>
-      <div className="text-[0.90625rem] font-semibold text-ink">{title || 'Who are we waiting on?'}</div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {WAIT_WHO.map((w) => (
-          <Chip key={w} on={who === w} onClick={() => setWho(w)} className="h-9 px-3 text-[0.84375rem]">
-            {w}
-          </Chip>
-        ))}
-      </div>
-      <div className="mt-4 text-[0.90625rem] font-semibold text-ink">{backTitle || 'Bring it back'}</div>
-      <div className="mt-3">
-        <DatePresets value={back} onPick={setBack} presets={['Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon']} />
-      </div>
-      <div className="mt-5 flex justify-end gap-2">
-        {onCancel && <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>}
-        <Button size="sm" variant="primary" disabled={!who} onClick={() => onSave(who, back)}>
-          Save
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-export function LaterPicker({ onSave, onCancel }: { onSave: (until: string) => void; onCancel?: () => void }) {
-  const [when, setWhen] = React.useState('Next Mon')
-  return (
-    <div>
-      <div className="text-[0.90625rem] font-semibold text-ink">Not today. Bring it back</div>
-      <div className="mt-1 text-[0.8125rem] text-muted">It leaves your list and returns on that day.</div>
-      <div className="mt-3">
-        <DatePresets value={when} onPick={setWhen} presets={['Tomorrow', 'Thu', 'Fri', 'Next Mon', 'In 2 weeks']} />
-      </div>
-      <div className="mt-5 flex justify-end gap-2">
-        {onCancel && <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>}
-        <Button size="sm" variant="primary" onClick={() => onSave(when)}>
-          Save
-        </Button>
-      </div>
-    </div>
-  )
-}
 
 /** a right-click menu (a long press on a phone) around anything — the same few things its ··· menu has */
 export type RightItem = { icon?: React.ReactNode; label: string; hint?: string; onSelect: () => void; danger?: boolean }

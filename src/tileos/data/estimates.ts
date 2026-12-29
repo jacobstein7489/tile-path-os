@@ -1,20 +1,11 @@
 /* Estimates: everything starts here. A request is estimated from our QuickBooks items, sent,
  * revised, and approved — and an approved estimate becomes a project, rooms and quantities included.
  * Sample amounts. */
-import type { PersonKey, Tone } from './model'
+import type { PersonKey } from './model'
 import type { LogLine } from './work'
 import type { Room } from './jobs'
 
 export type EstStatus = 'request' | 'estimating' | 'sent' | 'revision' | 'approved' | 'lost'
-export const EST_STATUS: Record<EstStatus, { label: string; tone: Tone }> = {
-  request: { label: 'New request', tone: 'neutral' },
-  estimating: { label: 'Estimating', tone: 'info' },
-  sent: { label: 'Pending approval', tone: 'info' },
-  revision: { label: 'Revision needed', tone: 'warn' },
-  approved: { label: 'Approved', tone: 'ok' },
-  lost: { label: 'Lost', tone: 'neutral' },
-}
-export const EST_FLOW: EstStatus[] = ['request', 'estimating', 'sent', 'approved']
 
 export interface EstLine { id: string; area: string; itemId: string; desc?: string; qty: number; rate: number; /** the surface it tiles and its tile, when the takeoff knows them */ surface?: string; tile?: string }
 
@@ -23,12 +14,6 @@ export interface EstLine { id: string; area: string; itemId: string; desc?: stri
 /** a step inside the company: the three standard ones, or one the company added (Settings → Who does what) */
 export type BuiltStep = 'takeoff' | 'review' | 'final'
 export type EstStep = BuiltStep | (string & {})
-export const EST_STEP: Record<BuiltStep, { label: string; short: string; tone: Tone }> = {
-  takeoff: { label: 'Takeoff', short: 'Takeoff', tone: 'info' },
-  review: { label: 'Office review', short: 'Office review', tone: 'vio' },
-  final: { label: 'Final review', short: 'Final review', tone: 'warn' },
-}
-export const STEP_ORDER: BuiltStep[] = ['takeoff', 'review', 'final']
 /** a review note, pinned to a room or a line; it goes back with "Send back" and gets checked off */
 export interface EstNote { id: string; rev: number; by: PersonKey; step: EstStep | 'ai'; area?: string; lineId?: string; text: string; done?: boolean; date: string }
 /** who does each step — and, once it's sent, who follows up with the client */
@@ -38,15 +23,8 @@ export const teamOf = (e: Estimate): EstTeam => ({ takeoff: e.team?.takeoff || (
 /** where an estimate is: a request, one of the three inside steps, with the client, or done */
 export type EstBucket = 'request' | EstStep | 'sent' | 'approved' | 'lost'
 export const bucketOf = (e: Estimate): EstBucket => (e.status === 'estimating' || e.status === 'revision' ? e.step || 'takeoff' : e.status)
-/** whose turn it is right now */
-export const turnOf = (e: Estimate): PersonKey | null => {
-  const b = bucketOf(e)
-  return b === 'takeoff' || b === 'review' || b === 'final' ? teamOf(e)[b] : null
-}
 /** it's on a step inside the company (a standard one or the company's own) */
 export const insideOf = (e: Estimate) => e.status === 'estimating' || e.status === 'revision'
-/** who has it now: the person on the step — or, once it's with the client, the one who follows up */
-export const holderOf = (e: Estimate): PersonKey | null => turnOf(e) || (bucketOf(e) === 'sent' ? teamOf(e).follow : bucketOf(e) === 'request' ? 'office' : null)
 /** a room on the estimate: which floor, and the note the scope paper prints next to it ("9.25′ ceiling; fully tiled") */
 export interface EstArea { name: string; floor?: string; note?: string }
 export const openNotes = (e: Estimate) => (e.notes || []).filter((n) => n.rev === curRev(e).n && !n.done)

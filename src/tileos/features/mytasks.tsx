@@ -10,7 +10,7 @@ import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from 
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
 import { Button, Avatar, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
 import { TheirsCtx, Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, MonthCal, timeFromNow } from '@/tileos/components/ui/overlay'
-import { Page, Group, EmptyState, Bubbles, PX, BAND, BAND_LABEL, BandCount } from '@/tileos/components/ui/page'
+import { Page, Group, EmptyState, Bubbles, PX } from '@/tileos/components/ui/page'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { PRICING_STAGES, PEOPLE, CREWS, fmtMoney, loginOf, crewWords, crewInfo, type Role, type PersonKey, type Job } from '@/tileos/data/model'
@@ -2632,53 +2632,6 @@ function yourJobs(s: Store, role: Role, person: PersonKey | null = null): Map<st
   return out
 }
 const byJobName = (a: Job, b: Job) => a.name.localeCompare(b.name, undefined, { numeric: true })
-/** pick a job: yours first (what's on your lists), then every other one — type to find any */
-export function JobPickModal({ level }: { level: number }) {
-  const s = useStore()
-  const cur = useTodayJob((x) => x.job)
-  const set = useTodayJob((x) => x.set)
-  const [q, setQ] = React.useState('')
-  const small = useSmall()
-  /* the jobs on the lists ticked — each one's, counted together */
-  const mine = new Map<string, number>()
-  listsOf(s, useTodayWho((x) => x.who)).forEach((l) => yourJobs(s, l.role, l.person).forEach((n, id) => mine.set(id, (mine.get(id) || 0) + n)))
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
-  const hit = (j: Job) => { const k = `${j.name} ${j.client} ${j.address}`.toLowerCase(); return words.every((w) => k.includes(w)) }
-  const yours = Object.values(s.jobs).filter((j) => mine.has(j.id) && hit(j)).sort(byJobName)
-  /* the rest: going projects when nothing's typed — anything at all (an estimate, a finished one) when it is */
-  const rest = Object.values(s.jobs).filter((j) => !mine.has(j.id) && (words.length ? hit(j) : !PRICING_STAGES.includes(j.stage) && j.stage !== 'complete')).sort(byJobName)
-  const MAX = 60
-  const pick = (id: string) => { set(id); s.close() }
-  const row = (j: Job, n?: number) => (
-    <button key={j.id} type="button" onClick={() => pick(j.id)} aria-pressed={cur === j.id} className={cn('flex min-h-[3.25rem] w-full min-w-0 items-center gap-3 border-t border-line-2 px-6 py-2 text-left transition first:border-t-0 max-sm:px-4', cur === j.id ? 'bg-brand-50' : 'row-hover')} data-pick-job={j.id}>
-      <span className="min-w-0 flex-1 leading-tight">
-        <span className="block truncate text-[0.9375rem] font-semibold text-ink">{j.name}</span>
-        <span className="block truncate text-[0.8125rem] text-muted">{[j.client, j.address && j.address !== j.name ? j.address : ''].filter(Boolean).join(' · ')}{PRICING_STAGES.includes(j.stage) ? ' · estimate' : ''}</span>
-      </span>
-      {n ? <span className="shrink-0 text-[0.875rem] font-semibold text-ink-2 tnum" data-pick-n>{n}</span> : null}
-      {cur === j.id && <Check className="h-4 w-4 shrink-0 text-brand-600" />}
-    </button>
-  )
-  const head = (t: string, n?: number) => <div className={cn(BAND, 'px-6 max-sm:px-4')} data-band><span className={BAND_LABEL}>{t}</span>{n != null && <BandCount n={n} />}</div>
-  return (
-    <Modal level={level} size="md" onClose={s.close} title="Pick a job" sub="See just its things. Your jobs first" bodyClass="px-0 pb-4 pt-0">
-      <div className="sticky top-0 z-[1] bg-white px-6 pb-3 pt-1 max-sm:px-4">
-        <label className="relative block">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
-          <input {...(small ? {} : { 'data-autofocus': true })} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a job. Name, address or client" aria-label="Find a job" className="h-11 w-full rounded-[0.625rem] border border-line bg-white pl-9 pr-3 text-[0.9375rem] text-ink outline-none focus:border-brand-300" data-pick-search />
-        </label>
-      </div>
-      {cur !== 'all' && !words.length && (
-        <button type="button" onClick={() => pick('all')} className="flex min-h-12 w-full items-center gap-3 border-y border-line-2 px-6 text-left text-[0.9375rem] font-semibold text-brand-700 row-hover max-sm:px-4" data-pick-job="all">
-          <Building2 className="h-4 w-4" />All jobs. Everything on your list
-        </button>
-      )}
-      {yours.length > 0 && <section data-pick-yours>{head('Yours', yours.length)}{yours.map((j) => row(j, mine.get(j.id)))}</section>}
-      {rest.length > 0 && <section data-pick-rest>{head(words.length ? 'Other jobs' : 'Every other project', rest.length)}{rest.slice(0, MAX).map((j) => row(j))}{rest.length > MAX && <div className="px-6 py-3 text-[0.8125rem] text-muted max-sm:px-4">{rest.length - MAX} more. Type a name or an address to find one.</div>}</section>}
-      {!yours.length && !rest.length && <div className="px-6 py-6 text-center text-[0.875rem] text-muted">No job matches “{q}”.</div>}
-    </Modal>
-  )
-}
 /** on top of the list: the job you're looking at — all of them, or one with the way into its project */
 /** which job: a small list over the button, the same as Whose list — a box to type in on top, All jobs, then only the
  *  jobs with something on your list (how many on each). Typing finds any job at all. Never a long list */

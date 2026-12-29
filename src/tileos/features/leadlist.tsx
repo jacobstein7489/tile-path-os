@@ -11,14 +11,14 @@
  *   has its projects (job sites), each where it is and where it's up to — pins on the map. Late is a thin red line. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
-import { Phone, Mail, Plus, Upload, Users, Check, X, FileText, Footprints, PhoneOutgoing, MapPin, Navigation, MoreHorizontal, Trash2, FileUp, ChevronDown, MessageCircle, Calculator, Send, CircleCheckBig, PauseCircle } from 'lucide-react'
-import { useStore, meOf, newTask, closeTasks, NOW, type Store } from '@/tileos/store'
+import { Phone, Mail, Plus, Upload, Users, Check, FileText, Footprints, PhoneOutgoing, MapPin, Navigation, MoreHorizontal, Trash2, FileUp, ChevronDown, MessageCircle, Calculator, Send, CircleCheckBig, PauseCircle } from 'lucide-react'
+import { useStore, meOf, newTask, closeTasks, type Store } from '@/tileos/store'
 import { Button, Avatar, TextInput, TextArea } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem } from '@/tileos/components/ui/overlay'
 import { BC, type BubbleColor } from '@/tileos/components/ui/page'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
-import { TODAY, addDays, md, dow, labelFromIso, daysBetween } from '@/tileos/lib/today'
+import { TODAY, addDays, md, dow, labelFromIso } from '@/tileos/lib/today'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { LEAD_STEPS, ANSWERS, PROJ_STEPS, GOALS0, stepLabel, projStepLabel, stepFromStage, type Lead, type LeadStep, type LeadProject, type ProjStep, type LeadGoals } from '@/tileos/data/leads'
 import { STAGE_LABEL } from '@/tileos/data/model'
@@ -31,11 +31,6 @@ const nid = (p = 'ld') => p + Date.now().toString(36) + Math.random().toString(3
 const monday = (iso: string) => addDays(iso, -((dow(iso) + 6) % 7))
 /** an answer or a touch already in its history: they were reached before */
 const REACHED = /^(Reached|Interested|Call back|No answer|Wants a price|Not now|Called|Visited|Followed up)/
-/** this week's reaching out: a lead reached (any answer) since Monday, once each */
-export function reachedThisWeek(leads: Lead[]): number {
-  const from = monday(TODAY)
-  return leads.filter((l) => l.log.some((g) => g.date >= from && REACHED.test(g.what))).length
-}
 /** (Dec 23) this week's goals, each person's own: new calls, visits, follow-ups — counted from their calls and visits */
 export function weekDone(leads: Lead[], who: PersonKey): LeadGoals {
   const from = monday(TODAY)
@@ -680,4 +675,3 @@ export function LeadGoalModal({ level }: { level: number }) {
     </Modal>
   )
 }
-export const _keep = { daysBetween, NOW, X }

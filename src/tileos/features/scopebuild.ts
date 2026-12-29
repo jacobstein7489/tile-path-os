@@ -17,7 +17,6 @@ type Rules = Pick<Store, 'rules'>
 export const scopeNameOf = (s: Rules, key: string) => SCOPE_NAME[key] || surfaceOf(s, key).label
 /** the company's surfaces that are walls and floors of their own (tile goes on them) — the rest are details */
 export const isWallOrFloor = (d: SurfaceDef) => !isDetailKey(d.key) && takesTile(d.label)
-export const wallFloorKeys = (s: Rules) => companySurfaces(s).filter(isWallOrFloor).map((d) => d.key)
 /** the surface on the company's list a line on the scope is — for ticking what a room already has */
 export function keyOfLine(s: Rules, name: string): string | undefined {
   const n = name.trim().toLowerCase()

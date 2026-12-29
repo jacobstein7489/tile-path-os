@@ -7,34 +7,23 @@
  *   the updates       each day's the card the office got: the words, each area's photo, word and bar
  * A phone: one at a time (Where it's up to · Updates). A computer: side by side. The pieces are in ./update */
 import * as React from 'react'
-import { ClipboardList } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Button, BAR_MAIN } from '@/tileos/components/ui/core'
-import { TileImg } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import type { Job } from '@/tileos/data/model'
-import { tileOf, countedOf, surfacePct, jobPct, type Room } from '@/tileos/data/jobs'
-import type { DiaryEntry, DiaryItem } from '@/tileos/data/field'
+import { countedOf, surfacePct, jobPct, type Room } from '@/tileos/data/jobs'
+import type { DiaryEntry } from '@/tileos/data/field'
 import { TODAY, dayShort, isoFromLabel } from '@/tileos/lib/today'
-import { MediaTile } from '../field'
 import { IN_FIELD_STAGES } from '../steps'
-import { pctWord, TILED_PCT, setJobProgress } from '../progress'
-import { ProgBar, PROG_WORD } from './kit'
+import { TILED_PCT, setJobProgress } from '../progress'
+import { ProgBar } from './kit'
 import { MarkList, UpdateLine, updateDays, useDraft, useDrafts, updateDayOptions, areasOf, movesOf, movedOn } from './update'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { FilmIt } from './filmit'
 import type { BoardView } from './board'
 
-/** the photos shown for a day before "+N" */
-const PICS = 6
-
 /** the Progress tab shows once a project is on site, or has an update */
 export const hasProgress = (s: { diary: Record<string, DiaryEntry[] | undefined> }, job: Job) => IN_FIELD_STAGES.includes(job.stage) || !!s.diary[job.id]?.length
-
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
-/** the right side of every line, rooms and walls alike — the bar, then the word (a wall's: a tap to change it) */
-const BAR = 'w-24 max-sm:w-12'
-const WORD = cn(PROG_WORD, 'w-[6rem] whitespace-nowrap')
 
 const areas0 = (rooms: Room[], diary: DiaryEntry[], day: string) => areasOf(rooms, diary, day).flatMap((g) => g.areas)
 
@@ -124,35 +113,3 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
 
 /** what moved on one day, room by room (it lives with the update now) */
 export { movedOn }
-
-/** a day's photos and videos, small, in a row (+N on the last when there are more) — tap one to see them big */
-export function DayPhotos({ media }: { media: (React.ComponentProps<typeof MediaTile>['m'] & { room?: string; day?: string })[] }) {
-  const s = useStore()
-  return (
-    <div className="grid grid-cols-[repeat(6,minmax(0,5.5rem))] gap-2 max-sm:grid-cols-4" data-progress-photos>
-      {media.slice(0, PICS).map((m, k) => (
-        <span key={m.id} className="relative block">
-          <MediaTile m={m} onClick={() => s.open({ t: 'media', items: media, index: k })} />
-          {k === PICS - 1 && media.length > PICS && <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-[rgba(13,22,40,.55)] text-[0.9375rem] font-semibold text-white">+{media.length - PICS}</span>}
-        </span>
-      ))}
-    </div>
-  )
-}
-
-/** one wall or floor that moved that day: its tile's picture, its name — how much that day added, and where it got (one
- *  thin bar, one green, and the word) */
-export function MovedLine({ jobId, room, it, className }: { jobId: string; room?: Room; it: DiaryItem; className?: string }) {
-  const x = room?.surfaces.find((y) => same(y.name, it.surface))
-  const tile = x ? tileOf(jobId, x.tile) : undefined
-  const gain = Math.max(0, it.to - it.from)
-  return (
-    <div className={cn('flex min-h-[2.5rem] items-center gap-3 border-t border-line-2 px-5 py-1 max-sm:px-3', className)} data-progress-line={it.surface} data-progress-to={it.to}>
-      {tile ? <TileImg tile={tile} size={24} radius={4} /> : <span className="h-6 w-6 shrink-0 rounded-[4px] bg-wash-2" aria-hidden />}
-      <span className="min-w-0 flex-1 break-words text-[0.9375rem] text-ink">{it.surface}</span>
-      <span className="shrink-0 text-right text-[0.8125rem] font-medium tnum text-forest-600" title={`${it.from}% → ${pctWord(it.to)}`}>+{gain}%</span>
-      <ProgBar pct={it.to} className={cn(BAR, 'max-sm:hidden')} />
-      <span className={cn(WORD, 'max-sm:w-[4.5rem]')}>{pctWord(it.to)}</span>
-    </div>
-  )
-}

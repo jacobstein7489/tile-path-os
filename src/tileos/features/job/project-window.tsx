@@ -3,49 +3,34 @@
  * project's parts one tab at a time (job/board): Where it stands · Scope of work · Layouts · Materials · Billing ·
  * People · Documents. The window is the same size on every tab — nothing grows or shrinks as you go. */
 import * as React from 'react'
-import { Copy, CalendarDays, Printer, HardHat, Play, ClipboardList, Receipt, ArrowRight, MoreHorizontal, Pencil, Trash2, MessageCircle, Lock, ListChecks, Building2, MapPin, Palette, UserRound, MapPinned, ChevronLeft } from 'lucide-react'
-import { useStore, historyOf, meOf, addHist, type Store } from '@/tileos/store'
-import { SearchSelect } from '@/tileos/components/ui/select'
-import { sellsTile } from '@/tileos/data/directory'
-import { DesignerPick } from './details'
-import { FitLine } from '@/tileos/components/ui/fit'
+import { Copy, Printer, MoreHorizontal, Pencil, Trash2, MessageCircle, MapPinned, ChevronLeft } from 'lucide-react'
+import { useStore, historyOf, meOf, type Store } from '@/tileos/store'
 import { backFromProject } from './back'
 import { NAV } from '@/tileos/components/shell/shell'
 import { Button, Avatar, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
-import { Modal, Menu, MenuItem, MenuSep, Pop } from '@/tileos/components/ui/overlay'
+import { Modal, Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { addToRounds } from '../rounds'
 import { Status } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
-import { EstimatePaper } from '../estpaper'
 import { printNode } from '@/tileos/lib/print'
 import { PEOPLE, fmtMoney, roleDef, type Job, type PersonKey, type Tone } from '@/tileos/data/model'
 import { useQbEstimates, qbOfJob, qbCat } from '../qbestlist'
-import { tileOf, floorsOf, roomPct } from '@/tileos/data/jobs'
-import { designerOf, NO_DESIGNER } from '@/tileos/data/directory'
+import { floorsOf, roomPct } from '@/tileos/data/jobs'
 import { IN_FIELD_STAGES } from '../steps'
-import { readyForCrew, startProject } from '../flows'
 import { installerOf } from '../upcoming'
-import { MoneyTab } from './money-tab'
 import { FilesTab, HistoryTab } from './files'
-import { MaterialsTab } from './pos-tab'
 import { PricingWorkspace } from '../pricing'
 import { ScopeTab } from './scope-tab'
 import { projectStatus } from '../statuses'
-import { todoOf } from '../stepwin'
-import { nextOn, WhatsOpen, AddToProject } from './plan'
+import { AddToProject } from './plan'
 import { ProjectBoard, RoomBody, viewFromTab, tabFromLink, trackOfStep, type BoardView, type BoardTab } from './board'
 import { type OpenTrack } from './standing'
-import { tracksFor, phaseOf, bookingOf, problemsOf, lineOf, TRACKS, type TrackKey, type LineStep } from '../tracks'
-import { pictureOf } from '../progressbill'
+import { tracksFor, bookingOf, TRACKS, type TrackKey } from '../tracks'
 import { ScopeDoc, scopeRev } from './scopedoc'
-import { md, dayShort, daysBetween, TODAY, isoFromLabel } from '@/tileos/lib/today'
-import { typeOf, howFar, whenOf } from '../projectlist'
-import { seesMoney } from './board'
+import { md, isoFromLabel } from '@/tileos/lib/today'
 import { GcLine } from '../gcwait'
 import { mapsTo } from '@/tileos/lib/route'
 import { directionsTo } from '../pin'
-import { tileStoreOf } from '../tiles'
-import { supplierNamed } from '../mailout'
 import { StageLine } from './stageline'
 
 export { floorsOf }
@@ -243,9 +228,6 @@ function ProjectFacts({ job, pricing, onMoney }: { job: Job; pricing?: boolean; 
     </dl>
   )
 }
-/** (Dec 24) the line under the project's name: each part a tap, on one line of its own (never cut, never two lines) */
-const META = 'inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md text-[0.9375rem] text-ink-2 transition-colors hover:text-brand-700 max-sm:text-[0.875rem]'
-const META_ICON = 'h-4 w-4 shrink-0 text-faint'
 
 /** the header, the same as an estimate's: the name, the client and the address, the installer; on the right the
  *  conversation, + Add and ···. Under it where it's up to, in words. No money up here — it's in Billing. */
@@ -313,34 +295,12 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
     </div>
   )
 }
-
-/** the money, in its own window (from the board's Billed and paid) */
-export function MoneyWinModal({ jobId, level }: { jobId: string; level: number }) {
-  const s = useStore()
-  const job = s.jobs[jobId]
-  if (!job) return null
-  return <Modal level={level} size="xl" tall onClose={s.close} title="Billed and paid" sub={job.name} bodyClass="bg-canvas p-5 max-sm:p-3"><MoneyTab job={job} /></Modal>
-}
-
-/** everything open on the project in its own window — Mine · Everyone · Done */
-export function WhatsOpenModal({ jobId, level }: { jobId: string; level: number }) {
-  const s = useStore()
-  const job = s.jobs[jobId]
-  if (!job) return null
-  return <Modal level={level} size="lg" tall onClose={s.close} title="Open on this project" sub={job.name} bodyClass="bg-canvas p-4 max-sm:p-2"><WhatsOpen job={job} setTab={() => s.close()} /></Modal>
-}
 /** the scope of work and all the orders, each in its own window (from the ··· menu) */
 export function ScopeWinModal({ jobId, level }: { jobId: string; level: number }) {
   const s = useStore()
   const job = s.jobs[jobId]
   if (!job) return null
   return <Modal level={level} size="xl" tall onClose={s.close} title="Scope of work" sub={job.name} bodyClass="bg-canvas p-5 max-sm:p-3"><ScopeTab job={job} /></Modal>
-}
-export function OrdersWinModal({ jobId, level }: { jobId: string; level: number }) {
-  const s = useStore()
-  const job = s.jobs[jobId]
-  if (!job) return null
-  return <Modal level={level} size="xl" tall onClose={s.close} title="Materials" sub={job.name} bodyClass="bg-canvas p-5 max-sm:p-3"><MaterialsTab job={job} onScope={() => { s.close(); s.open({ t: 'scopewin', jobId }) }} /></Modal>
 }
 
 /** files and history, each in its own window */

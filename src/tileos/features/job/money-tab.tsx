@@ -1,17 +1,13 @@
-import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
-import { ArrowRight, Receipt, Package, HardHat, TrendingUp, CheckCircle2, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { Card, CardHeader, Button, Pill, Avatar, IconCircle, TextInput, BAR_MAIN } from '@/tileos/components/ui/core'
-import { MiniSteps, StackBar } from '@/tileos/components/ui/progress'
+import { Button, TextInput, BAR_MAIN } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
 import { fmtMoney, PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
 import { installerOf } from '../upcoming'
-import { MONEY_STEPS, MONEY_KIND_LABEL, PO_STEPS, type MoneyItem } from '@/tileos/data/work'
+import { type MoneyItem } from '@/tileos/data/work'
 import { pictureOf, LAST_WEEK } from '../progressbill'
-import { InstallerPOCard } from '../field'
-import { Section, Empty, Strip } from './kit'
 import { HEAD_ROW, Group, BAND, BAND_LABEL } from '@/tileos/components/ui/page'
 import { curRev, revTotal } from '@/tileos/data/estimates'
 import { useQbEstimates, qbOfJob, qbCat, qbDay, EstTag, type TagCat } from '../qbestlist'
@@ -28,41 +24,6 @@ export function jobMoney(job: Job) {
 /** the contract, the work in, what's billed and paid — worked out from the estimate, the daily updates and the bills */
 export function billingOf(job: Job) {
   return pictureOf(useStore.getState(), job.id)
-}
-
-export function MoneyRow({ m, showJob }: { m: MoneyItem; showJob?: boolean }) {
-  const s = useStore()
-  const job = s.jobs[m.jobId]
-  const steps = MONEY_STEPS[m.kind]
-  const at = m.state === 'paid' ? steps.length - 1 : m.step
-  return (
-    <button onClick={() => s.open({ t: 'money', id: m.id })} className="grid w-full grid-cols-[minmax(0,1.6fr)_minmax(0,1.3fr)_7.5rem_11rem] items-center gap-6 border-b border-line-2 px-5 py-3 text-left transition-colors last:border-0 row-hover md:max-xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] md:max-xl:gap-x-6 md:max-xl:gap-y-1.5 max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-4 max-md:gap-y-3 max-sm:px-4">
- <div className="min-w-0 md:max-xl:row-span-2 md:max-xl:self-center">
- <div className="flex items-center gap-2">
- <span className="text-[0.78125rem] font-medium text-muted">{MONEY_KIND_LABEL[m.kind]}</span>
- <span className={cn('text-[0.78125rem] font-semibold', m.ref ? 'text-ink-2' : 'text-faint')}>{m.ref ? `Invoice ${m.ref}` : m.state === 'upcoming' ? 'Later' : 'Not invoiced yet'}</span>
-        </div>
-        <div className="mt-1 truncate text-[0.90625rem] font-semibold text-ink">{showJob && job ? `${job.name} · ` : ''}{m.title}</div>
-        <div className="truncate text-[0.78125rem] text-muted">{m.note}</div>
-      </div>
-      <div className="min-w-0 md:max-xl:row-span-2 md:max-xl:self-center max-md:col-span-2 max-md:row-start-2">
-        {m.step >= 0 || m.state === 'paid' ? <MiniSteps steps={steps} at={at} tone={m.state === 'paid' ? 'ok' : 'info'} /> : <span className="text-[0.8125rem] font-medium text-muted">{m.due}</span>}
-      </div>
-      <div className="text-right md:max-xl:col-start-3 md:max-xl:row-start-1 max-md:col-start-2 max-md:row-start-1 max-md:self-start">
-        <div className="text-[1rem] font-bold tnum text-ink">{m.amount ? fmtMoney(m.amount) : ''}</div>
-        {m.paid ? <div className="text-[0.75rem] text-muted">{fmtMoney(m.paid)} paid</div> : null}
-      </div>
-      <div className="flex justify-end md:max-xl:col-start-3 md:max-xl:row-start-2 max-md:col-span-2 max-md:justify-start">
-        {m.state === 'paid' ? (
-          <span className="inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-[#2c4a3e]"><CheckCircle2 className="h-4 w-4" />Paid {m.date}</span>
-        ) : m.action ? (
-          <span className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[0.625rem] border border-line bg-white px-3 text-[0.8125rem] font-semibold text-ink">{m.action}<ArrowRight className="h-3.5 w-3.5" /></span>
-        ) : (
-          <span className="text-[0.8125rem] font-medium text-muted">{m.due}</span>
-        )}
-      </div>
-    </button>
-  )
 }
 
 /* Billing on a project — the same list as Estimates: one line that says it all on top (billed of the contract, paid —

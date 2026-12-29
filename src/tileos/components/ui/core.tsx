@@ -3,7 +3,7 @@ import { cn, TONE } from '@/tileos/lib/utils'
 import { Mic, canListen, addSaid } from './mic'
 import type { Tone, PersonKey } from '@/tileos/data/model'
 import { PEOPLE } from '@/tileos/data/model'
-import { Check, ChevronRight, Search, X } from 'lucide-react'
+import { Check, Search, X } from 'lucide-react'
 
 /* ---------------- Button ---------------- */
 type BtnVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'soft' | 'link' | 'outline'
@@ -38,8 +38,6 @@ const BTN_S: Record<BtnSize, string> = {
  *  one size and one shape everywhere. A pill 36px tall on a computer, 44px on a phone; ··· a circle as tall */
 export const BAR_MAIN = 'h-9 gap-1.5 rounded-full px-4 text-[0.875rem] max-md:h-11 max-md:rounded-full max-md:px-5 max-md:text-[0.9375rem]'
 export const BAR_ROUND = 'h-9 w-9 shrink-0 gap-0 rounded-full border-transparent bg-wash-2 px-0 text-ink shadow-none hover:bg-wash-3 max-md:h-11 max-md:w-11 max-md:rounded-full max-md:px-0 [&>svg]:!h-[1.125rem] [&>svg]:!w-[1.125rem] [&>svg]:text-ink-2'
-/** a link that looks like a button — one that leaves the app (Google Maps) has to be a real link on a phone */
-export const btnClass = (variant: BtnVariant = 'secondary', size: BtnSize = 'md') => cn('inline-flex shrink-0 items-center justify-center whitespace-nowrap font-semibold transition-colors duration-150 select-none [&_svg]:h-4 [&_svg]:w-4', BTN_S[size], BTN_V[variant])
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'secondary', size = 'md', icon, iconRight, full, className, children, ...rest },
   ref,
@@ -64,23 +62,6 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
     </button>
   )
 })
-
-export function IconButton({ className, label, children, size = 'md', ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; size?: 'md' | 'sm' }) {
-  return (
-    <button
-      aria-label={label}
-      title={label}
-      className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-[0.625rem] border border-line bg-white text-ink-2 shadow-[0_0.0625rem_0.125rem_rgba(17,19,24,.06)] transition-colors hover:bg-wash hover:text-ink',
-        size === 'md' ? 'h-9 w-9 max-md:h-11 max-md:w-11' : 'h-8 w-8 max-md:h-10 max-md:w-10',
-        className,
-      )}
-      {...rest}
-    >
-      {children}
-    </button>
-  )
-}
 
 /** (Dec 2) every window's name: one size, one weight, one letter — a to-do, a form, a project, a PO (a phone a step
  *  smaller, the same as Today's name) */
@@ -144,18 +125,6 @@ export function Avatar({ who, size = 32, className, ring, plain }: { who: Person
     </span>
   )
 }
-export function PersonLine({ who, sub, size = 32 }: { who: PersonKey; sub?: React.ReactNode; size?: number }) {
-  const p = PEOPLE[who]
-  return (
-    <span className="inline-flex min-w-0 items-center gap-2.5">
-      <Avatar who={who} size={size} />
-      <span className="min-w-0">
-        <span className="block truncate text-[0.875rem] font-medium text-ink">{p.name}</span>
-        {sub && <span className="block truncate text-[0.78125rem] text-muted">{sub}</span>}
-      </span>
-    </span>
-  )
-}
 
 /* ---------------- Card ---------------- */
 export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
@@ -201,15 +170,6 @@ export function PageHeader({ title, sub, actions, className }: { title: React.Re
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 max-md:w-full">{actions}</div>}
     </div>
-  )
-}
-
-export function LinkButton({ children, onClick, className }: { children: React.ReactNode; onClick?: () => void; className?: string }) {
-  return (
-    <button onClick={onClick} className={cn('inline-flex items-center gap-1 text-[0.875rem] font-semibold text-brand-600 hover:text-brand-700', className)}>
-      {children}
-      <ChevronRight className="h-4 w-4" />
-    </button>
   )
 }
 
@@ -429,61 +389,6 @@ export function Empty({ icon, title, sub, action, className }: { icon?: React.Re
       <div className="mt-3 text-[0.9375rem] font-semibold text-ink">{title}</div>
       {sub && <div className="mt-1 max-w-sm text-[0.875rem] text-muted">{sub}</div>}
       {action && <div className="mt-5">{action}</div>}
-    </div>
-  )
-}
-
-/* ---------------- KPI tile ---------------- */
-export function KpiTile({ icon, tone, label, value, sub, onClick, valueTone }: { icon: React.ReactNode; tone: Tone; label: string; value: React.ReactNode; sub?: React.ReactNode; onClick?: () => void; valueTone?: Tone }) {
-  return (
-    <button
-      onClick={onClick}
-      className="group relative flex w-full items-start gap-4 rounded-[0.875rem] border border-line bg-white p-5 text-left transition hover:border-[#d1cbc0] max-sm:gap-3 max-sm:p-4"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block text-[0.875rem] font-medium text-ink-2 max-sm:text-[0.8125rem]">{label}</span>
-        <span className={cn('display-num mt-0.5 block text-[1.6875rem] font-semibold leading-[1.15] max-sm:text-[1.5rem]', valueTone ? TONE[valueTone].strong : 'text-ink')}>{value}</span>
-        {sub && <span className="mt-0.5 line-clamp-2 block text-[0.8125rem] leading-snug text-muted">{sub}</span>}
-      </span>
-      <ChevronRight className="absolute right-3.5 top-5 h-5 w-5 text-faint opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
-    </button>
-  )
-}
-
-/* a quiet row of numbers in one box — calmer than a row of cards */
-export function StatStrip({ items, className }: { items: { label: string; value: React.ReactNode; sub?: React.ReactNode; bad?: boolean; active?: boolean; onClick?: () => void }[]; className?: string }) {
-  const n = items.length
-  return (
-    <div className={cn('grid overflow-hidden rounded-[0.875rem] border border-line bg-white max-md:grid-cols-2', n === 4 ? 'grid-cols-4' : n === 3 ? 'grid-cols-3' : n === 5 ? 'grid-cols-5' : 'grid-cols-2', className)}>
-      {items.map((x, i) => (
-        <button
-          key={x.label}
-          onClick={x.onClick}
-          className={cn(
-            'group min-w-0 border-line-2 px-5 py-4 text-left transition-colors hover:bg-wash max-md:px-4 max-md:py-3.5',
-            i > 0 && 'border-l max-md:border-l-0',
-            'max-md:[&:nth-child(even)]:border-l max-md:[&:nth-child(n+3)]:border-t',
-            x.active && 'bg-brand-50/60 hover:bg-brand-50',
-          )}
-        >
-          <div className={cn('text-[0.8125rem] font-medium', x.active ? 'text-brand-700' : 'text-muted')}>{x.label}</div>
-          <div className={cn('display-num mt-0.5 text-[1.4375rem] font-semibold leading-tight', x.bad ? 'text-bad-700' : 'text-ink')}>{x.value}</div>
-          {x.sub && <div className="truncate text-[0.78125rem] text-muted group-hover:text-ink-2">{x.sub}</div>}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-export function Divider({ className }: { className?: string }) {
-  return <div className={cn('h-px bg-line-2', className)} />
-}
-
-export function SectionLabel({ children, className, right }: { children: React.ReactNode; className?: string; right?: React.ReactNode }) {
-  return (
-    <div className={cn('mb-3 flex items-center justify-between', className)}>
-      <div className="text-[0.84375rem] font-semibold text-muted">{children}</div>
-      {right}
     </div>
   )
 }

@@ -16,7 +16,6 @@ export const EST_BUILT: EstStepDef[] = [
 ]
 export const EST_FOLLOW: EstStepDef = { key: 'follow', label: 'Follows up', what: 'After it goes out. Calls or emails the client until they answer' }
 const BUILT_KEYS = ['takeoff', 'review', 'final', 'follow']
-export const isBuiltStep = (k: string) => BUILT_KEYS.includes(k)
 
 /** the steps inside the company, in order: takeoff, office review, the company's own (each after the step it follows),
  *  final review. The final review always comes last — it sends the estimate. */
@@ -46,8 +45,6 @@ export function stepAfter(s: Pick<Store, 'rules'>, key: string): string | undefi
   if (i < 0) return key === 'final' ? undefined : 'final'
   return list[i + 1]?.key
 }
-/** the inside steps, numbered — for the path on the estimate */
-export const stepIndex = (s: Pick<Store, 'rules'>, key?: string) => estSteps(s).findIndex((x) => x.key === key)
 
 /* ---------------- who ---------------- */
 /** the company's people for a step (Settings → Who does what) — the first one leads */

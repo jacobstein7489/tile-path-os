@@ -14,64 +14,11 @@ import { Pop, Modal } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { toast } from '@/tileos/lib/pop'
-import { floorsOf, type Room, type Surface } from '@/tileos/data/jobs'
+import { floorsOf, type Room } from '@/tileos/data/jobs'
 import { FLOORS, isOutside, guessSurfaces } from '@/tileos/data/areas'
-import { addSurface } from './flows'
-import { setSurfaceSF } from './flows2'
 import { companyAreas, surfaceOf, addCompanyArea } from './estflow'
 import { SurfaceAdd } from './estnew'
-import { addArea, setRoom, setRooms, removeRoom, addLine, removeLine, keyOfLine, isWallOrFloor, wallFloorKeys, scopeNameOf, roomStarted, lineStarted } from './scopebuild'
-
-/** a wall or floor as a small chip — tap it to put in or fix its square feet */
-export function SFChip({ jobId, room, x }: { jobId: string; room: string; x: Surface }) {
-  const [open, setOpen] = React.useState(false)
-  const [v, setV] = React.useState(x.sf ? String(x.sf) : '')
-  const canEdit = useStore((s) => scopeLock(s, jobId).canEdit)
-  React.useEffect(() => { if (open) setV(x.sf ? String(x.sf) : '') }, [open, x.sf])
-  const save = () => { const n = Math.round(Number(v)); if (n > 0 && n !== x.sf) setSurfaceSF(jobId, room, x.name, n); setOpen(false) }
-  if (!canEdit) return <span className="inline-flex h-7 items-center gap-1 rounded-full border border-line-2 bg-wash px-2.5 text-[0.78125rem] font-medium text-ink-2">{x.name.toLowerCase()}<span className="tnum font-semibold">{x.sf ? x.sf.toLocaleString('en-US') : ''}</span></span>
-  return (
-    <Pop open={open} onOpenChange={setOpen} align="start" width={240} trigger={
-      <button className={cn('inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[0.78125rem] font-medium transition', x.sf ? 'border-line bg-white text-ink-2 hover:border-brand-200 hover:text-brand-700' : 'border-dashed border-warn-300 bg-warn-50/50 text-warn-800 hover:border-warn-400')} aria-label={`${room} ${x.name} square feet`}>
-        {x.name.toLowerCase()}<span className="tnum font-semibold">{x.sf ? x.sf.toLocaleString('en-US') : 'SF?'}</span>
-      </button>
-    }>
-      <div className="text-[0.84375rem] font-semibold text-ink">{room} · {x.name}</div>
-      <form onSubmit={(e) => { e.preventDefault(); save() }} className="mt-2 flex items-center gap-2">
-        <TextInput autoFocus inputMode="decimal" aria-label="Square feet" value={v} onChange={(e) => setV(e.target.value.replace(/[^\d.]/g, ''))} placeholder="0" className="h-9 w-24 text-right tnum" />
-        <span className="text-[0.8125rem] text-muted">SF</span>
-        <Button size="sm" variant="primary" type="submit" className="ml-auto" icon={<Check />}>Save</Button>
-      </form>
-    </Pop>
-  )
-}
-
-/** one more wall or floor in this room — the company's walls and floors, or typed */
-export function AddSurfaceButton({ jobId, room, have, className }: { jobId: string; room: string; have: string[]; className?: string }) {
-  const s = useStore()
-  const [open, setOpen] = React.useState(false)
-  const [name, setName] = React.useState('')
-  const [sf, setSf] = React.useState('')
-  const left = wallFloorKeys(s).map((k) => scopeNameOf(s, k)).filter((n) => !have.some((h) => h.toLowerCase() === n.toLowerCase()))
-  const canEdit = scopeLock(s, jobId).canEdit
-  const save = () => { if (!name.trim()) return; addSurface(jobId, room, name, Math.round(Number(sf)) || undefined); setName(''); setSf(''); setOpen(false) }
-  if (!canEdit) return null
-  return (
-    <Pop open={open} onOpenChange={setOpen} align="start" width={340} trigger={
-      <button className={cn('inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-[#cbd2db] px-2.5 text-[0.78125rem] font-semibold text-muted transition hover:border-brand-300 hover:text-brand-700', className)} aria-label={`Add a wall or floor to ${room}`}><Plus className="h-3.5 w-3.5" />Add</button>
-    }>
-      <div className="text-[0.84375rem] font-semibold text-ink">Add to {room}</div>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {left.map((n) => <button key={n} onClick={() => setName(n)} className={cn('h-8 rounded-full border px-2.5 text-[0.78125rem] font-medium transition', name === n ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-line text-ink-2 hover:bg-wash')}>{n}</button>)}
-      </div>
-      <form onSubmit={(e) => { e.preventDefault(); save() }} className="mt-3 flex items-center gap-2">
-        <TextInput aria-label="Wall or floor" value={name} onChange={(e) => setName(e.target.value)} placeholder="Or type it" className="h-9 min-w-0 flex-1" />
-        <TextInput inputMode="decimal" aria-label="Square feet" value={sf} onChange={(e) => setSf(e.target.value.replace(/[^\d.]/g, ''))} placeholder="SF" className="h-9 w-[4.5rem] text-right tnum" />
-        <Button size="sm" variant="primary" type="submit" disabled={!name.trim()}>Add</Button>
-      </form>
-    </Pop>
-  )
-}
+import { addArea, setRoom, setRooms, removeRoom, addLine, removeLine, keyOfLine, isWallOrFloor, scopeNameOf, roomStarted, lineStarted } from './scopebuild'
 
 /** pick the floor, then a room from the company's list (or type one) — it goes on right away with its usual walls and
  *  floors; the next one goes on the same floor unless you pick another */

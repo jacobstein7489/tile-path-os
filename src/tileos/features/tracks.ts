@@ -9,7 +9,7 @@
  *     the tile is checked in). What's done is out of the way.
  *   THE ROOMS — the scope of work from the approved estimate, each room where it really is: not ready (and why), ready,
  *     installing (how far), stopped, done. */
-import { meOf, isRequest, type Store } from '@/tileos/store'
+import { meOf, type Store } from '@/tileos/store'
 import { PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
 import { roomPct, type Room } from '@/tileos/data/jobs'
 import { labelFromIso, isoFromLabel, TODAY, md } from '@/tileos/lib/today'
@@ -55,9 +55,6 @@ export const STEP_SHORT: Record<string, string> = {
   installer: 'Pick installer & send PO', confirmed: 'Installer accepts', walk: 'Walk-through',
   materials: 'Order materials', matin: 'Receive materials',
 }
-/** a step's name on the path — it says what happened when that matters (tile short, the store revising) */
-/** a step's name where its column is narrow (a phone): long words may break, with a hyphen, at a sensible place */
-export const softWrap = (t: string) => t.replace(/\b(under)(layment)\b/gi, '$1\u00AD$2')
 
 export function stepShort(s: Store, job: Job, v: StepView) {
   if (v.key === 'qty' && v.state === 'bad') {
@@ -122,12 +119,6 @@ export function tracksFor(s: Store, job: Job, all: StepView[] = stepsFor(s, job)
   const own = view('other', 'Your own')
   if (own) out.push(own)
   return out
-}
-
-/** how far getting ready has got, 0–100: the steps done (or not needed) of all of them, across the parts */
-export function readyPctOf(tracks: TrackView[]): number {
-  const total = tracks.reduce((n, t) => n + t.total, 0)
-  return total ? Math.round((tracks.reduce((n, t) => n + t.done, 0) / total) * 100) : 0
 }
 
 /** the crew waits for every track; the deposit isn't one (a warning, not a stop) */
@@ -259,7 +250,6 @@ export function issuesOf(s: Store, job: Job): Task[] {
   const rank = (t: Task) => (t.tone === 'bad' ? 0 : t.state === 'waiting' ? 1 : 2)
   return s.tasks.filter((t) => t.jobId === job.id && t.state !== 'done' && !t.step && !t.title.startsWith('Touch-ups at') && !t.repeat).sort((a, b) => rank(a) - rank(b))
 }
-export const issueKind = (t: Task) => (isRequest(t) ? 'Needed on site' : t.tone === 'bad' ? 'Problem' : t.type === 'Pricing' ? 'Change' : t.state === 'waiting' ? 'Waiting' : 'To do')
 
 /** what's wrong on the project right now: a step that hit a problem ("No water on site") and any problem raised on it —
  *  the same list on Projects (the red "1 problem") and on the project (Open items) */
@@ -301,8 +291,6 @@ export function problemsOf(s: Store, job: Job, steps: StepView[] = stepsFor(s, j
 export type RoomState = 'notready' | 'ready' | 'installing' | 'stopped' | 'done' | 'notstarted'
 export type ChipTone = 'bad' | 'warn' | 'todo' | 'ok'
 export interface RoomChip { tone: ChipTone; text: string }
-/** the word before a room's line, where the line itself doesn't say it */
-export const ROOM_WORD: Record<RoomState, string> = { notready: '', ready: '', installing: '', stopped: 'Stopped', done: '', notstarted: 'Not started' }
 /** what a room needs before the crew can start on it — each one done, to come, or a problem */
 export interface RoomCheck { label: string; state: 'ok' | 'todo' | 'bad'; note?: string }
 export interface RoomView { room: Room; sf: number; pct: number; state: RoomState; chips: RoomChip[]; tiles: string[]; sub: string; checks: RoomCheck[] }

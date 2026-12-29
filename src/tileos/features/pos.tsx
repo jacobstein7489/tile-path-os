@@ -25,7 +25,6 @@ import { poStarts, type Start } from './postarts'
 import { withHim } from './pocheck'
 import { takeoff, qtyLabel, methodOf } from './takeoff'
 import { stepsFor, isGettingReady } from './steps'
-import { METHODS } from '@/tileos/data/takeoff'
 import { ActivityRow } from './activity'
 import { ItemPicker } from './estimates'
 import { allowedFor } from './newpicker'
@@ -687,31 +686,6 @@ function SetupLine({ jobId }: { jobId: string }) {
       Worked out from the scope{guessed > 0 ? <> · <span className="font-medium text-warn-700">{guessed} {guessed === 1 ? 'setup' : 'setups'} to confirm</span></> : null} ·{' '}
       <button type="button" onClick={() => s.open({ t: 'setting', jobId })} className="font-semibold text-brand-700 hover:underline">Change</button>
     </span>
-  )
-}
-
-/** what we decided goes under the tile, surface by surface — the materials are worked out from it */
-export function SetupPanel({ jobId }: { jobId: string }) {
-  const s = useStore()
-  const rows = (s.rooms[jobId] || []).flatMap((r) => r.surfaces.filter((x) => x.sf).map((x) => ({ room: r.name, x, m: methodOf(r.name, x) })))
-  if (!rows.length) return null
-  const guessed = rows.filter((r) => r.m.auto).length
-  return (
-    <div className="overflow-hidden rounded-[0.75rem] border border-line">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line-2 bg-wash px-4 py-2.5">
-        <span className="text-[0.84375rem] font-semibold text-ink">How the floors and walls are set</span>
-        {guessed > 0 && <span className="text-[0.78125rem] text-warn-700">{guessed} not confirmed yet</span>}
-        <Button size="xs" className="ml-auto" onClick={() => s.open({ t: 'setting', jobId })}>Change</Button>
-      </div>
-      <div className="grid grid-cols-2 gap-x-6 px-4 py-1.5 max-md:grid-cols-1">
-        {rows.map((r) => (
-          <div key={r.room + r.x.name} className="flex items-center gap-3 border-b border-line-2 py-1.5 text-[0.8125rem] last:border-0 md:[&:nth-last-child(2):nth-child(odd)]:border-0">
-            <span className="min-w-0 flex-1 truncate text-ink-2"><span className="font-medium text-ink">{r.room}</span> · {r.x.name.toLowerCase()} <span className="tnum text-muted">· {r.x.sf} SF</span></span>
-            <span className={cn('shrink-0 font-semibold', r.m.auto ? 'text-warn-700' : 'text-ink')}>{METHODS[r.m.key].short}</span>
-          </div>
-        ))}
-      </div>
-    </div>
   )
 }
 function Num({ value, onChange, label, money }: { value: number; onChange: (n: number) => void; label: string; money?: boolean }) {

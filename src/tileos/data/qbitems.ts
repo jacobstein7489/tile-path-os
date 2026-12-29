@@ -125,4 +125,3 @@ export const QB_SURFACE_ITEMS: Record<string, string> = {
   "selflevel": "qb-self-leval",
   "showerdrain": "qb-shower-drain-install"
 }
-export const QB_LEFT_OUT = ["82 unit bathrooms bathrooms", "BATHROOM #2 (Master Bath)", "BATHROOM #3 (Bath 2)", "CC Fee", "Credit Card Processing Fee", "Custom Amount", "Deposit", "Discount", "Discount Account", "Floor Tile Install Test", "glu", "June 12", "June 26", "Late fee", "Note", "Payment", "Pcs", "pizz", "Retainage", "Retainage Recievable", "Tile and Stone Installation Services"]

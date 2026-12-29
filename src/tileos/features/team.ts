@@ -42,7 +42,6 @@ export function resetAccess(role: Role) {
     s.access[role] = [...def.nav]
   }, `${roleName(role)} back to the standard pages`, { undo: false })
 }
-export const memberName = (key: PersonKey) => PEOPLE[key]?.name || 'Someone'
 
 /** take someone off the team — their login stops working (the real app takes it away on the server, so a sign-in
  *  doesn't put them back); what they did stays in the history. Invite them again any time: a new email goes out. */
