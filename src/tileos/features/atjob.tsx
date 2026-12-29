@@ -81,8 +81,8 @@ export function useAtJobCheck(role: Role, getJob: () => string, setJob: (j: stri
         if (at.id === j.id) return
         at.set(j.id)
         setJob(j.id)
-        /* (Dec 22, Jacob: "when going next to a job, it should pop up only related tasks") said in the middle */
-        showPop({ title: `You’re at ${j.name}`, sub: 'Today shows just this job’s to-dos. Show everything puts the rest back.', tone: 'ok' })
+        /* (Dec 22, Jacob: "when going next to a job, it should pop up only related tasks") said once */
+        showPop({ title: `You’re at ${j.name}`, sub: 'Today shows just its to-dos' })
       } else if (at.id) {
         if (getJob() === at.id) setJob('all')
         at.set(null)

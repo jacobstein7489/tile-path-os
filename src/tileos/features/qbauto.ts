@@ -8,7 +8,6 @@
  * QuickBooks, on its Scope of work). The tiles still come from the tile paperwork */
 import { create } from 'zustand'
 import { useStore } from '@/tileos/store'
-import { showPop } from '@/tileos/lib/pop'
 import { qbEstimatesAll, approvedFor, pendingFor, qbToRead, needsScope, scopeFromQbAll, qbScopeReady } from './qbscope'
 
 /** the run going on now: how far it got, the project it's on */
@@ -68,13 +67,12 @@ export async function autoScopes(o: { say?: boolean; again?: boolean } = {}): Pr
   try {
     for (let i = 0; i < todo.length; i++) {
       useAutoScope.setState({ at: i, name: todo[i].j.name })
-      /* one after the other, quietly: one pop-up at the end says how many */
+      /* one after the other, quietly: it's on the project */
       if (await scopeFor(todo[i].j.id, { quiet: true, again: o.again })) { done++; useAutoScope.setState({ done }) }
     }
   } finally {
     useAutoScope.setState({ running: false, name: '' })
   }
-  if (!o.say && done) showPop({ title: `The scope of work is in for ${done} ${done === 1 ? 'project' : 'projects'}`, sub: 'From their estimates in QuickBooks. Open one to see it.' })
   return { done, tried: todo.length, missing: plan.filter((x) => !x.any && needsScope(s)(x.j)).map((x) => x.j.name) }
 }
 

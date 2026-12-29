@@ -9,13 +9,13 @@ import { BUILT } from '@/tileos/lib/version'
 import { useStore, homeOf, meOf, type Page } from '@/tileos/store'
 import { ROLES, PEOPLE } from '@/tileos/data/model'
 import { REAL, awayFromMe, backToMe, leaveSample } from '@/tileos/lib/save'
-import { roleDef, seesUpcoming } from '@/tileos/data/model'
+import { roleDef } from '@/tileos/data/model'
 import { Sidebar, TopBar, BottomNav, CommandPalette, DesktopTopBar, AppBadge, UpdatePill } from '@/tileos/components/shell/shell'
 import { ReadingBar } from '@/tileos/features/readcard'
 import { TipProvider, DockedCtx, OverDockCtx, InsideCtx } from '@/tileos/components/ui/overlay'
 import { Safe } from '@/tileos/components/ui/safe'
 import { Button } from '@/tileos/components/ui/core'
-import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, CrewWatcher, JobPickModal, NobodyModal, TheirList, NobodyLine, theirToday, TheirLineModal } from '@/tileos/features/mytasks'
+import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, JobPickModal, NobodyModal, TheirList, NobodyLine, theirToday, TheirLineModal } from '@/tileos/features/mytasks'
 import { CaptureModal } from './features/capture'
 import { InboxPage } from '@/tileos/features/inbox'
 import { EventModal } from '@/tileos/features/agenda'
@@ -57,8 +57,8 @@ import { InstallSurfaceModal } from '@/tileos/features/job/rooms'
 import { NeedModal } from '@/tileos/features/requests'
 import { StageModal } from '@/tileos/features/job/stage'
 import { BuildRoomsModal } from '@/tileos/features/job/overview'
-import { SchedulePage, AssignModal, BookingModal } from '@/tileos/features/schedule'
-import { MoneyPage, MoneyModal } from '@/tileos/features/money'
+import { AssignModal, BookingModal } from '@/tileos/features/schedule'
+import { MoneyModal } from '@/tileos/features/money'
 import { FollowUpModal, AwardModal } from '@/tileos/features/pricing'
 import { RecordModal } from '@/tileos/features/record'
 import { ProblemModal } from '@/tileos/features/problem'
@@ -71,8 +71,7 @@ import { DailyModal } from '@/tileos/features/job/update'
 import { FilmHere } from '@/tileos/features/job/filmit'
 import { FileModal } from '@/tileos/features/docview'
 import { HeightsModal } from '@/tileos/features/heights'
-import { UpcomingPage } from '@/tileos/features/upcoming'
-import { DrainModal, CO004Modal, ThinsetModal, QtyModal, ReceiveModal, ReceiveTileModal, VerifyModal, RolesModal } from '@/tileos/features/resolve'
+import { DrainModal, CO004Modal, ThinsetModal, QtyModal, ReceiveModal, VerifyModal, RolesModal } from '@/tileos/features/resolve'
 import { MyNameModal } from '@/tileos/features/myname'
 import { JobContactModal } from '@/tileos/features/jobcontacts'
 import { FlowPage } from '@/tileos/features/flow-map'
@@ -80,11 +79,11 @@ import { SettingsPage, AddPersonModal, InviteModal } from '@/tileos/features/set
 import { CrewView } from '@/tileos/features/crew'
 import { PayPage, PayModal, PayWeekModal } from '@/tileos/features/pay-page'
 import { ProgressModal } from '@/tileos/features/progress-page'
-import { IncomingWatcher, IncomingModal } from '@/tileos/features/incoming'
+import { IncomingWatcher } from '@/tileos/features/incoming'
 import { DidItModal } from '@/tileos/features/didit'
 import { WhoWhatModal } from '@/tileos/features/whowhat'
-import { LateModal, LateWatcher } from '@/tileos/features/late'
-import { CheckInModal, TeamReportPage, ReportModal, reportOn } from '@/tileos/features/teamreport'
+import { LateModal } from '@/tileos/features/late'
+import { CheckInModal, ReportModal, reportOn } from '@/tileos/features/teamreport'
 import { EditProjectModal } from '@/tileos/features/job/plan'
 import { DuplicateModal } from '@/tileos/features/job/duplicate'
 import { TakeOutModal } from '@/tileos/features/job/takeout'
@@ -102,7 +101,7 @@ import { markScreen } from './lib/opentime'
 import { watchKeyboard } from '@/tileos/lib/viewport'
 import { noAutofill } from '@/tileos/lib/noautofill'
 import { OfflineBar, PullToRefresh, QuietTyping } from '@/tileos/components/shell/device-ui'
-import { CommissionsPage, CommissionModal, ClientSalesModal, SalesPeopleModal, CommissionRateModal } from '@/tileos/features/commissions'
+import { CommissionModal, ClientSalesModal, SalesPeopleModal, CommissionRateModal } from '@/tileos/features/commissions'
 import { JobProfitModal, BuilderReportModal } from '@/tileos/features/profit'
 import { ReportsPage } from '@/tileos/features/reports'
 import { LeadsPage } from '@/tileos/features/leads'
@@ -256,7 +255,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'import': return <ImportModal kind={m.kind} level={level} />
     case 'payweek': return <PayWeekModal level={level} />
     case 'progress': return <ProgressModal jobId={m.jobId} week={m.week} level={level} />
-    case 'incoming': return <IncomingModal keys={m.keys} level={level} />
     case 'didit': return <DidItModal k={m.k} level={level} />
     case 'estsend': return <EstSendModal id={m.id} sent={m.sent} level={level} />
     case 'estchanges': return <EstChangesModal id={m.id} level={level} />
@@ -301,7 +299,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'myname': return <MyNameModal level={level} />
     case 'jobcontact': return <JobContactModal jobId={m.jobId} index={m.index} level={level} />
     case 'whowhat': return <WhoWhatModal level={level} first={m.first} />
-    case 'late': return <LateModal level={level} midday={!!m.midday} important={!!m.important} />
+    case 'late': return <LateModal who={m.who} role={m.role} job={m.job} level={level} />
     case 'notify': return <NotifyModal level={level} at={m.at} />
     case 'checkin': return <CheckInModal who={m.who} level={level} />
     case 'report': return <ReportModal who={m.who} days={m.days || 30} level={level} list={<TheirList who={m.who} />} />
@@ -376,12 +374,9 @@ export default function App() {
   React.useEffect(() => { watchKeyboard(); noAutofill() }, [])
   /* the first screen is on: how long opening took is kept (the account menu shows it) */
   React.useEffect(() => { requestAnimationFrame(() => requestAnimationFrame(markScreen)) }, [])
-  /* it just moved to a newer version by itself (lib/device): it says so, once */
-  React.useEffect(() => {
-    if (justUpdated()) setTimeout(() => showPop({ title: 'Updated to the newest version', sub: `Version ${BUILT}` }), 400)
-    /* (Dec 9) Get the latest version came back on the same one: it was already the newest */
-    else if (freshSame()) setTimeout(() => showPop({ title: 'You have the newest version', sub: `Version ${BUILT}` }), 400)
-  }, [])
+  /* Get the latest version came back on the same one: it was already the newest. (Dec 28) A newer one that came by itself
+     says nothing */
+  React.useEffect(() => { justUpdated(); if (freshSame()) setTimeout(() => showPop({ title: 'You have the newest version', sub: `Version ${BUILT}` }), 400) }, [])
   /* (Dec 8) touch-ups an installer ticked on his list's page (the link sent on WhatsApp): the office's app picks them up */
   React.useEffect(() => { void import('@/tileos/features/flows').then((m) => m.watchLinkTicks()).catch(() => { /* the next open */ }); void import('@/tileos/features/posend').then((m) => m.watchPoAnswers()).catch(() => { /* the next open */ }) }, [])
   /* (Dec 8) a project whose installer was picked while its crew still said the one before: put right, once */
@@ -466,10 +461,8 @@ export default function App() {
           <ReadingBar />
           <IncomingWatcher />
           <AppBadge />
-          <CrewWatcher />
           <ShortNames />
           <ClipsUploader />
-          <LateWatcher />
           <PushOpener />
         </div>
       )}

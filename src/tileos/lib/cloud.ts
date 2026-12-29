@@ -393,7 +393,7 @@ export function reconnect(): Promise<boolean> {
       if (offline) setSaveStatus({ problem: undefined })
       if (!channel) channel = sb.channel('tileos-records').on('postgres_changes', { event: '*', schema: 'public', table: TABLE }, receive).subscribe()
       if (mine.up.length || mine.del.length) schedule(30)
-      else if (offline) { offline = false; showPop({ title: 'Back online', sub: 'Everything is up to date.' }) }
+      else if (offline) offline = false
       keepCopy()
       return true
     } catch (e) {
@@ -442,13 +442,11 @@ function catchUp() {
       ensureTiles(data as any)
       seedCounters(JSON.stringify(data))
       synced = db
-      const was = offline
       offline = false
       useStore.setState(data as any)
       closeStaleNow()
       lastLook = Date.now()
       setSaveStatus({ saving: false, problem: undefined })
-      if (was) showPop({ title: 'Back online', sub: 'Everything is up to date.' })
       if (cleaned) showPop({ title: `Took the sample out of your data`, sub: `${cleaned.jobs} sample project${cleaned.jobs === 1 ? '' : 's'} (115 Park, 118 Park…) and everything tied to them. Your own work wasn’t touched.` })
       if (!channel) channel = sb.channel('tileos-records').on('postgres_changes', { event: '*', schema: 'public', table: TABLE }, receive).subscribe()
       void startQbSync()

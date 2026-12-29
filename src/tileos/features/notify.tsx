@@ -18,8 +18,8 @@ const android = () => typeof navigator !== 'undefined' && /Android/i.test(naviga
 const WHAT: { icon: React.ReactNode; what: string; when: string }[] = [
   { icon: <AlarmClock />, what: 'A to-do set for a time', when: 'At its time' },
   { icon: <CalendarDays />, what: 'Meetings and walkthroughs', when: '15 minutes before' },
-  { icon: <BellRing />, what: 'Urgent, reminders, deliveries', when: 'Right away' },
-  { icon: <Sunrise />, what: 'What’s still open from before', when: 'Once, in the morning' },
+  { icon: <BellRing />, what: 'What someone sends you', when: 'Right away' },
+  { icon: <Sunrise />, what: 'Your day, in one message', when: 'In the morning' },
 ]
 /* whoever sends the crew list (the site manager, or who it's set for in Automations): it, at its time */
 const CREW_WHAT = { icon: <HardHat />, what: 'The crew list', when: 'At its time' }

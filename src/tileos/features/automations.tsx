@@ -46,7 +46,7 @@ export const AUTOS: AutoDef[] = [
   { key: 'est-final', who: (s) => companyTeam(s).final, what: 'Final review of every estimate', sub: 'When the office review is done. Approve it and it goes to the client', when: () => 'When it’s their turn', icon: BadgeCheck, toggle: false, words: /final review|review.*estimate/i },
   { key: 'est-followup', who: (s) => companyTeam(s).follow, what: 'Follow up on estimates that went out', sub: 'The client hasn’t answered. Call or email, then set the next date', when: (s) => `${s.rules.followDays ?? 3} days after it’s sent`, icon: PhoneCall, toggle: true, words: /follow.?up|estimate.*(sent|answer)/i },
   { key: 'steps', short: 'Each step lands on its person’s Today when the one before it is done.', who: boss, what: 'Getting-ready steps, in order', sub: 'Every project’s steps. Each lands on its own person’s Today when the one before it is done (Who does what)', when: () => 'When it’s their turn', icon: ListChecks, toggle: false, words: /paperwork|design meeting|site check|heights|installer|materials|tile delivery/i },
-  { key: 'late', short: 'Mornings: what’s late. 1 PM: anything urgent not touched. You: what nobody’s handling.', who: boss, what: 'Reminders for what isn’t moving', sub: 'Every work day, on each person’s phone and in the app. In the morning: what’s late, and anything with no day that nobody touched since the day before (it needs a day). At 1 PM: only what’s urgent that they haven’t touched yet today (nothing urgent waiting, nothing comes). You, and whoever watches it, in the morning: what’s not being handled on someone else’s list (late 2 work days or more, moved twice, or no day and not touched for 2 work days), with “Remind”.', when: () => 'Every work day', icon: AlarmClock, toggle: true, words: /\blate\b|overdue|past due|behind|remind|not moving|handled/i },
+  { key: 'late', short: 'One message on each phone: today, what’s late, what’s first.', who: boss, what: 'The morning message', sub: 'Once every work day, on each person’s phone: how many are for today, how many are late, and what’s first. Yours also says whose lists on the team aren’t moving. In the app nothing pops up by itself: what’s late is on Today.', when: () => 'Every work day, 7:30 AM', icon: AlarmClock, toggle: true, words: /late|overdue|past due|behind|remind|not moving|handled|morning/i },
   { key: 'inv-remind', who: (s) => autoWho(s, 'inv-remind') || books(s), what: 'Remind clients about unpaid invoices', sub: 'A reminder email, ready to send, until it’s paid', when: (s) => `Every ${s.rules.reminderDays} days after it’s due`, icon: Mail, toggle: true, words: /unpaid|invoice|remind.*pa/i },
   { key: 'cover-floor', short: 'A floor done in the daily update: tell the GC he can cover it, the words ready.', who: (s) => autoWho(s, 'cover-floor') || siteMgr(s), what: 'Floor done: tell the GC to cover it', sub: 'When a daily update finishes a room’s floor. The words for the GC are ready to send on WhatsApp', when: () => 'When a floor is done', icon: HardHat, toggle: true, words: /\bcover|floor done/i },
   { key: 'billing-day', short: 'Last week’s progress on every project, ready to bill.', who: (s) => autoWho(s, 'billing-day') || books(s), what: 'Bill last week’s progress', sub: 'What got installed on every project last week, from the daily updates. What to bill each client, one click per bill', when: () => 'Every Monday', icon: Receipt, toggle: true, words: /\bbill|billing/i },
@@ -74,7 +74,7 @@ const WHO_EDIT: Record<string, { set?: (p: PersonKey | null) => void; usual?: st
   'billing-day': { set: setWho('billing-day', 'Billing the week'), usual: 'Whoever does the books' },
   rounds: { set: setWho('rounds', 'Visit the jobs'), usual: 'The admin' },
   'pay-review': { set: setWho('pay-review', 'Installer pay'), usual: 'The admin' },
-  late: { note: 'Each person gets their own. The admin also sees the team’s' },
+  late: { note: 'Each person gets their own. The admin’s also says who’s late on the team' },
 }
 export function toggleAuto(key: string) {
   const on = autoOn(S(), key)
@@ -255,7 +255,7 @@ const WHEN_WHY: Record<string, string> = {
   'pay-review': 'From last week’s daily updates',
   'est-final': 'Right after the office review is done',
   steps: 'Each one when the step before it is done',
-  late: 'The first time each person opens the app',
+  late: 'Once, on their phone',
   'billing-day': 'From last week’s daily updates',
 }
 
