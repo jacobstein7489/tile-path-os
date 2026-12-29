@@ -14,6 +14,7 @@ import { ESTIMATE_PROMPT, cleanEstimate, mergeEstimates, roomsFrom, type EstRead
 import { sameJob, streetOf } from './asanalist'
 import { mergeRooms, mergedWords } from './roommerge'
 import { getLocal, putLocal, delLocal } from '@/tileos/lib/localdb'
+import { isHeading } from '@/lib/estheads'
 
 export type { QbEst }
 /* every estimate, kept for a few minutes (one call for a whole list of projects) */
@@ -195,7 +196,9 @@ export function estimateText(e: QbEst): string {
   let group = ''
   for (const l of e.lines) {
     if (l.group && l.group !== group) { group = l.group; out.push(`[${group}]`) }
-    if (!l.amount && !l.item) { out.push(`== ${l.desc} ==`); continue }
+    if (isHeading(l)) { out.push(`== ${l.desc.trim()} ==`); continue }
+    /* words only, and not a floor's or a room's name: a note */
+    if (!l.amount && !l.item) { out.push(`(${l.desc.trim()})`); continue }
     out.push(`- ${[l.item, l.desc].filter(Boolean).join(': ')}${l.qty ? ` · qty ${l.qty}` : ''}${l.rate ? ` · ${money(l.rate)} each` : ''}${l.amount ? ` · ${money(l.amount)}` : ''}`)
   }
   return out.join('\n')

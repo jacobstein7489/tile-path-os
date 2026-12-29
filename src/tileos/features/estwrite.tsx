@@ -32,6 +32,7 @@ import { estChanged } from './qbnews'
 import { estInQb, estSend } from './flows2'
 import { stepAfter, peopleOn, namesOf, turnOn } from './estpeople'
 import { PdfPages } from './docview'
+import { isHeading } from '@/lib/estheads'
 
 const NEXT = 'max-sm:grow-[999]'
 /* a number that reads like a number: its box shows when it's pointed at (a phone: always, there's nothing to point with) */
@@ -274,7 +275,7 @@ function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: Set
   )
   /* a heading: typed over like anything else, what can be done with all of it under ··· */
   const head = (h: WLine, floor: boolean, first?: string) => (
-    <Grow value={calm(h.text)} aria-label={floor ? 'Floor' : 'Room'} placeholder={floor ? 'Floor' : 'Room'} autoComplete="off" onChange={(e) => patch(h.k, { text: e.target.value.replace(/\s*\n\s*/g, ' ') })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (first) goTo(first, 'text'); else if (!floor) addAfter(h.k) } }}
+    <Grow value={h.text} aria-label={floor ? 'Floor' : 'Room'} placeholder={floor ? 'Floor' : 'Room'} autoComplete="off" onChange={(e) => patch(h.k, { text: e.target.value.replace(/\s*\n\s*/g, ' ') })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (first) goTo(first, 'text'); else if (!floor) addAfter(h.k) } }}
       className={cn(BOX, '-ml-2 block w-[calc(100%+0.5rem)] min-w-0 resize-none overflow-hidden break-words px-2 py-[0.3125rem] leading-6', floor ? 'font-display text-[1.125rem] font-bold tracking-[-0.01em] text-forest-700' : 'text-[1rem] font-semibold')} />
   )
   const HEAD_ROW = 'grid grid-cols-[minmax(0,1fr)_7rem_1.75rem] items-center gap-x-1.5 max-sm:grid-cols-[minmax(0,1fr)_6rem_2rem]'
@@ -437,8 +438,7 @@ const copied = (s: Store, id: string): WLine[] => {
   const e = qbEstimatesCached()?.find((x) => x.id === id)
   const it = (n?: string) => s.items.find((i) => !!n && (i.qb === n || i.name === n))
   return (e?.lines || []).filter((l) => l.amount || l.desc).map((l): WLine => {
-    const head = !l.amount && !l.rate && !!l.desc && (l.item ? /^[\s\-–—.]+$/.test(l.item) : l.desc === l.desc.toUpperCase())
-    if (head) return { ...headLine(l.desc), text: calm(l.desc) }
+    if (isHeading(l)) return headLine(l.desc.trim())
     const w = workLine({ text: l.desc || l.item || '', ...(l.item ? { item: l.item, tid: it(l.item)?.id } : {}), ...(l.qty ? { qty: l.qty } : {}), ...(l.rate || l.amount ? { rate: l.rate || (l.qty ? l.amount / l.qty : l.amount) } : {}) })
     return { ...w, amount: sumLine(w) }
   })

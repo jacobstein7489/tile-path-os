@@ -15,7 +15,7 @@ import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { askDelete } from '@/tileos/components/ui/sure'
 import { MARK } from './docpaper'
-import { calm, roomParts } from './qbestlist'
+import { areaParts } from '@/lib/estheads'
 import type { EstPO } from './poest'
 import { keyed } from './podraft'
 import { areasOf, bulkApply, bulkGroups, type BulkDone, type BulkHow, type BulkRow, type BulkWhat } from './pobulk'
@@ -96,17 +96,8 @@ export function CrewPick({ rows, many, onTap, caption }: { rows: CrewRow[]; many
 type L = BulkRow
 const CELL = 'h-9 w-full rounded-lg border border-transparent bg-wash px-2 text-right text-[0.9375rem] tnum text-ink outline-none transition-colors hover:bg-wash-2 focus:border-brand-300 focus:bg-white focus:ring-[0.1875rem] focus:ring-brand-50 max-sm:h-11'
 const unitOf = (l: IPOLine) => l.qty.replace(/^[\d,.\s]+/, '')
-const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 /** an area's name the way the estimator wrote it, taken apart: its name, and his measurements small under it */
-export function areaName(room: string): { name: string; more: string } {
-  if (!room) return { name: 'The work', more: '' }
-  const m = /^([^(]*?)\s*\(([^)]*)\)\s*[-–—:]?\s*(.*)$/.exec(room.trim())
-  if (m && m[1].trim()) { const up = m[1].trim(); return { name: cap(/[A-Z]{3}/.test(up) && up === up.toUpperCase() ? up.toLowerCase() : up), more: [m[2].trim(), m[3].trim()].filter(Boolean).join(' · ') } }
-  const p = roomParts(room)
-  /* "Main floor" is a place, not a room called Main with its floor to do */
-  if (/^floors?$/i.test(p.note) && !p.sizes) return { name: cap(calm(room.trim())), more: '' }
-  return { name: cap(p.name), more: [p.note, p.sizes].filter(Boolean).join(' · ') }
-}
+export const areaName = (room: string): { name: string; more: string } => (room.trim() ? areaParts(room) : { name: 'The work', more: '' })
 /** (Dec 28, 19:19, Jacob: "see the estimate and see the PO") what the customer pays, beside what he's paid: for a line, for
  *  a whole room (priced as one, not by the line), and in all. The office's eyes only */
 export type Beside = { of: (l: L, i: number) => number | undefined; room: (room: string) => number; all: number }

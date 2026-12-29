@@ -24,6 +24,7 @@ import { showPop } from '@/tileos/lib/pop'
 import { qbLive, pushEstimate } from './qbsync'
 import { shiftText, labelFromIso, workday, addDays, dayShort, TODAY } from '@/tileos/lib/today'
 import { crewSnap, slimSent, type KeptMove } from '@/tileos/lib/crewmail'
+import { headParts } from '@/lib/estheads'
 
 const S = () => useStore.getState()
 const me = () => meOf(S().role)
@@ -416,8 +417,10 @@ const moreDone = (s: Store, jobId: string) => closeTasks(s, s.tasks.filter((t) =
 export const livePOs = (s: Pick<Store, 'ipos'>, jobId: string) => s.ipos.filter((p) => p.jobId === jobId && ['Sent', 'Accepted'].includes(p.status))
 /** the same work: its item (or its words) — and the same line: that, in the same room */
 const itemKey = (l: IPOLine) => l.itemId || `d:${l.item.toLowerCase().slice(0, 60)}`
-/* (Dec 28) "Basement bathroom" was "Bathroom" on a PO made before: the same room */
-export const lineKey = (l: IPOLine) => `${(l.room || '').toLowerCase().replace(/^(?:basement|attic|outside|exterior)\s+(?=\S)/, '')}|${itemKey(l)}`
+/* (Dec 28) the room by its name alone: "MASTER BATHROOM (10x12) 8' ceiling" was "Master bathroom" on a PO made before, and
+   "Basement bathroom" was "Bathroom" — the same room */
+const roomKeyOf = (room?: string) => (room ? headParts(room).name.toLowerCase().replace(/^(?:basement|attic|outside|exterior)\s+(?=\S)/, '') : '')
+export const lineKey = (l: IPOLine) => `${roomKeyOf(l.room)}|${itemKey(l)}`
 const unitOf = (l: IPOLine) => l.qty.replace(/^[\d,.\s]+/, '')
 /** (Dec 26) what a new PO on the job is for: the estimates picked (none: all of the job) — and when a PO is out for them
  *  already, only what isn't on one yet. A PO for another of its estimates doesn't count */

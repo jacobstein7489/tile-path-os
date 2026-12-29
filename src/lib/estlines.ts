@@ -2,6 +2,8 @@
  * here") An estimate's lines, the way QuickBooks keeps them and the way they're written here — both ways. Whatever
  * QuickBooks has on it that isn't changed here (a discount, a bundle, a line's tax or class) stays exactly as it is. */
 
+import { isHeading } from "./estheads";
+
 export type WriteLine = {
   /** its own id in QuickBooks, once it's there */
   id?: string;
@@ -35,10 +37,8 @@ export type OpenEst = {
 /** to the cent, the way QuickBooks rounds (1.005 is 1.01, whatever a computer thinks of it) */
 export const cents = (n: number) => Math.round(Number((n * 100).toPrecision(12))) / 100;
 const r2 = cents;
-const dash = (t?: string) => /^[\s\-–—.]+$/.test(t || "");
-const shouts = (t: string) => /[A-Z]/.test(t) && t === t.toUpperCase();
-/** a room's name written as a line: QuickBooks' "-" item, or words in capitals with no price */
-const isHead = (text: string, item: string | undefined, amount: number, rate: number) => !!text.trim() && !amount && !rate && (item ? dash(item) : shouts(text));
+/** a floor's or a room's name written as a line (lib/estheads: the same answer everywhere) */
+const isHead = (text: string, item: string | undefined, amount: number, rate: number) => isHeading({ desc: text, item, amount, rate });
 
 /** an estimate's lines, out of QuickBooks */
 export function linesOf(raw: any): WriteLine[] {
