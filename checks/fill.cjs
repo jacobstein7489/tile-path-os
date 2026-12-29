@@ -24,6 +24,8 @@ const LIB = `/@fs${APP}/src/tileos/`
   /* 13:08: "48 Blue River, it couldn't, because it was still in prep" */
   await set(); await job('J1', 'setup'); await openWin(p, { t: 'job', id: 'J1', tab: 'progress' }); await p.waitForTimeout(400)
   is('a job still in prep: today’s update is right there', await p.locator('[data-progress-update]:visible').count(), 1); await shot(p, 'fill-prep'); await p.evaluate(() => window.__store.getState().closeAll())
+  await openWin(p, { t: 'record', type: 'daily' }); await p.click('[data-project-open]'); await p.waitForTimeout(400); const box = p.locator('input:visible').last(); if (await box.count()) await box.fill('J1 Made'); await p.waitForTimeout(300)
+  is('+ New, Daily update: a job in prep is on the list', await p.locator('[data-project-pick="J1"]:visible').count(), 1); await shot(p, 'fill-pick'); await p.locator('[data-project-pick="J1"]:visible').click(); await p.waitForTimeout(500); is('picked: its update opens', await st(p, (s) => s.modals.map((m) => [m.t, m.jobId]).pop()), ['daily', 'J1']); await shot(p, 'fill-picked'); await p.evaluate(() => window.__store.getState().closeAll()); await p.waitForTimeout(200)
   await film('J1'); await filled('J1'); is('filmed: it’s in, and the job is in progress by itself', await e('J1'), { n: 1, filling: null, rooms: DONE, before: 2, pct: ['100 0', '50'], stage: 'installation' })
 
   /* no signal in the basement, and the phone lets go of the app: it goes on from there */
