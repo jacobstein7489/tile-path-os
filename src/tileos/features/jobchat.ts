@@ -21,6 +21,7 @@ import { siteOf } from './steps'
 import { clipNow, dropClip } from './clips'
 import { linePage, lineState } from './waline'
 import { askOwn, type OwnMsg } from './ownwa'
+import { NOT_LIVE, pagesReady } from './pocheck'
 import { projectFiles } from './wafiles'
 import { isPic, isVid } from '@/lib/wajob'
 
@@ -227,6 +228,8 @@ export async function sendOut(ids: string[]): Promise<void> {
     const left = (m?.to || []).filter((x) => !x.mine && !s.notices.some((y) => y.id === lineId(id, x.p) && !y.wa?.failed))
     if (!m || !job || !left.length) continue
     const words = m.text || whatOf(m), see = m.media?.length || m.file ? seeWords(m) : undefined
+    /* its page isn't on the published site yet: his link would open nothing */
+    if (see && !(await pagesReady())) { change(m.jobId, id, (y) => { y.to?.forEach((t) => { if (left.some((l) => l.p === t.p)) t.why = NOT_LIVE }) }); continue }
     const r = REAL.chatSend
       ? await REAL.chatSend({ jobId: m.jobId, id, job: job.name, by: m.who, from: PEOPLE[m.who]?.short || 'Cobblestone', words, ...(see ? { see } : {}), to: left.map((x) => ({ p: x.p, name: x.name })) }).catch(() => null)
       : { ok: true as const, link: '', got: Object.fromEntries(left.map((x) => [x.p, { ok: false as const, why: 'It goes out once Tile OS is published' }])) }
