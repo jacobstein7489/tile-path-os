@@ -137,7 +137,7 @@ export function VisitModal({ jobId, level }: { jobId: string; level: number }) {
     >
       {asked && reading?.why && <p className="mb-3 px-1 text-[0.9375rem] leading-snug text-ink-2" data-visit-fill-why>{reading.why}. Tap each room where it’s up to.</p>}
       {rooms.length ? (
-        <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]" data-visit-rooms={jobId}>
+        <div className="-mx-6 max-sm:-mx-4" data-visit-rooms={jobId}>
           {rooms.map((r, i) => <RoomLine key={r.name} jobId={jobId} r={r} first={i === 0} issues={openIn(s, jobId, r.name)} />)}
         </div>
       ) : (

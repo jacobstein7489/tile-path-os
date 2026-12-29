@@ -154,7 +154,7 @@ export function SplitPage({ title, sub, headEnd, top, toolbar, children, dock, e
 }
 
 export function Page({
-  title, sub, actions, tabs, tab, onTab, toolbar, children, className, aside, top, bare, phoneTitle, pinTop, flatPhone, find, sort,
+  title, sub, actions, tabs, tab, onTab, toolbar, children, className, aside, top, bare, phoneTitle, pinTop, flat, find, sort,
 }: {
   title: React.ReactNode
   sub?: React.ReactNode
@@ -177,9 +177,9 @@ export function Page({
   /** (Dec 9) a phone: what's on top (Today's boxes and its line of filters) stays in place under the bar on top while
    *  the list scrolls, as on a computer — what pins in the list pins under it (--pin) */
   pinTop?: boolean
-  /** (Dec 9) a phone: the list's own cards straight on the page — no sheet around them and no box inside it (Today's
-   *  boxes in a box in a box), the cards the same width as what's on top */
-  flatPhone?: boolean
+  /** (Dec 9, Dec 28) its own cards straight on the page, on every screen: no sheet around them, never a box in a box
+   *  (Today: what's next, the day's updates, the list) */
+  flat?: boolean
   /** (Dec 10) the list's own search — a computer: the box at the end of the bar. A phone has the one search on top
    *  (it finds projects, estimates and POs): one search on the screen, never two, and the filters' line stays one
    *  line. What it can't find (items, materials, builders) keeps its own box on a phone (phone: true) */
@@ -277,7 +277,7 @@ export function Page({
                 )}
                 {/* (Dec 8, 18:30) the list in one white box on the soft ground — the same as Today's boxes (white here and
                     there, not all beige) */}
-                <div className={cn('overflow-clip rounded-[0.875rem] border border-line bg-pure max-md:m-0 [&_[data-band]]:bg-[#faf8f4] [&_[data-band]:first-child]:border-t-0', flatPhone && 'max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none max-md:[&_[data-part-box]]:mx-0 max-md:[&_[data-group-box]]:mx-0 max-md:[&_[data-day-progress]]:mx-0 max-md:[&_[data-day-progress]]:w-full max-md:[&_[data-section-head]]:px-3.5')} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
+                <div className={flat ? undefined : 'overflow-clip rounded-[0.875rem] border border-line bg-pure max-md:m-0 [&_[data-band]]:bg-[#faf8f4] [&_[data-band]:first-child]:border-t-0'} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
               </section>
             )}
             {aside}

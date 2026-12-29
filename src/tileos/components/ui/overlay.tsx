@@ -35,6 +35,8 @@ export const WinCtx = React.createContext<{ close: () => void; back: boolean; /*
   bottom?: HTMLElement | null
   /** (Dec 10) beside a project's To do, inside the project's window (not Today's) */
   inside?: boolean } | null>(null)
+/** (Dec 28) a line of someone else's Today, opened by the admin: whose it is, Remind them, and Urgent for today */
+export const TheirsCtx = React.createContext<{ who: string; remind: () => void; urgent?: { on: boolean; toggle: () => void } } | null>(null)
 /** (Dec 7) this window was opened from a list that has its window beside it: drawn there, not over the page */
 export const DockedCtx = React.createContext(false)
 /** (Dec 7) every window under this one is beside its list (part of the page): this one is the first over the page — its
@@ -228,16 +230,9 @@ export function Modal({
   const cardInside = (
     <WinCtx.Provider value={{ close: onClose, slide: docked ? undefined : slide, back: stacked, foot: footer, docked, bottom, inside }}>
       <div className="scroll-soft flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" style={INSIDE} data-win-scroll>
-        <div className="shrink-0">{header}</div>
-        {bodyClass !== undefined ? (
-          /* a window whose body was laid out on its own card (its own padding, its own full-width lines): one soft card,
-             the same as the rest */
-          <div className="shrink-0 px-3 pb-4 pt-3 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>
-            <div className={cn('overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]', bodyClass)}>{children}</div>
-          </div>
-        ) : <div className="shrink-0 px-3 pb-4 pt-3 empty:hidden max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>{children}</div>}
-        {/* nothing under its lists: its bottom edge, the same as one */}
-        <div className="h-5 shrink-0 max-sm:h-[calc(1.5rem+env(safe-area-inset-bottom,0px))] [:not(:empty)+&]:hidden" aria-hidden />
+        {header}
+        {/* what's under it: plain lines on the window's own paper */}
+        <div className={cn('shrink-0 pb-6 pt-4 empty:hidden max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]', bodyClass ?? 'px-6 max-sm:px-4')} data-win-body>{children}</div>
       </div>
       {/* the box to write a note (notes put it here): always at the bottom, outside what scrolls */}
       <div ref={setBottom} className="shrink-0 empty:hidden" data-win-bottom />
@@ -248,7 +243,7 @@ export function Modal({
   const dockEl = inside ? inHost : host?.el
   if (docked && dockEl) {
     return createPortal(
-      <div className={cn('flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line shadow-sheet', card ? 'bg-[#f0ece6]' : 'bg-white')} data-docked={inside ? 'project' : host?.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
+      <div className={cn('flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line shadow-sheet', card ? 'bg-pure' : 'bg-white')} data-docked={inside ? 'project' : host?.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
         {card ? cardInside : (
           <>
             <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-1 pt-5">
@@ -308,7 +303,7 @@ export function Modal({
             }}
             className={cn(
               'pointer-events-auto relative flex max-h-[92vh] flex-col overflow-hidden rounded-[1.25rem] bg-white shadow-modal outline-none animate-modal-in max-sm:max-h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)] max-sm:rounded-b-none',
-              card && 'rounded-[1.625rem] bg-[#f0ece6]',
+              card && 'rounded-[1.375rem] bg-pure',
               aside && 'sm:min-h-[min(31rem,92vh)] sm:flex-row',
               /* the whole sheet on a phone, however little is in it (not one that fits what's in it) */
               (tall || !fit) && size !== 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
@@ -316,7 +311,7 @@ export function Modal({
               hidden && 'invisible pointer-events-none',
               /* (Dec 4) a window opened from a list, on a computer: a normal window's width (it was a phone's sheet made big);
                  a + New form (its head the form's) the same width as the window it makes — nothing far apart */
-              (card || formHead) && (size === 'sm' || size === 'md') ? 'w-[min(30rem,94vw)]' : WIDTHS[size],
+              card && (size === 'sm' || size === 'md') ? 'w-[min(35rem,94vw)]' : formHead && (size === 'sm' || size === 'md') ? 'w-[min(30rem,94vw)]' : WIDTHS[size],
               'max-sm:w-full',
               /* (Dec 21, Jacob: "remove the… little thingy… make an arrow to the left instead") a phone: a thing opened from
                  a list is a page — the whole screen, in from the right, its back arrow on top; it slides back right */

@@ -10,12 +10,12 @@ import * as React from 'react'
 import { createPortal } from 'react-dom'
 import type { Task } from '@/tileos/data/work'
 import type { IPO } from '@/tileos/data/field'
-import { Check, ChevronLeft, ChevronRight, ChevronDown, CalendarDays, Plus, Camera, Mail, Copy, Send, Truck, Package, PackageCheck, PackageX, Ruler, Zap, Droplets, Wrench, HardHat, Plug, X, Sparkles, Clock3, Upload, FileText, Hourglass, Users, Lock, MoreHorizontal, Grid2x2, BellRing, UserRound, ListChecks, History, EyeOff, Sun } from 'lucide-react'
+import { Check, ChevronRight, ChevronDown, CalendarDays, Plus, Camera, Mail, Copy, Send, Truck, Package, PackageCheck, PackageX, Ruler, Zap, Droplets, Wrench, HardHat, Plug, X, Clock3, Upload, FileText, Hourglass, Users, Lock, MoreHorizontal, Grid2x2, ListChecks, History, EyeOff, Sun } from 'lucide-react'
 import { useStore, meOf, addHist, type Store } from '@/tileos/store'
 import { ignoreThings, stepIgnore } from './ignore'
 import { Button, Avatar, TextInput, TextArea, Field } from '@/tileos/components/ui/core'
-import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets, Tip } from '@/tileos/components/ui/overlay'
-import { Status, Path, Circles, type CircleState, type CircleStep } from '@/tileos/components/ui/page'
+import { Modal, Menu, MenuItem, MenuLabel, Pop, DatePresets, Tip } from '@/tileos/components/ui/overlay'
+import { Status } from '@/tileos/components/ui/page'
 import { MultiSelect } from '@/tileos/components/ui/select'
 import { TileImg, GroutDot } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
@@ -23,21 +23,20 @@ import { toast } from '@/tileos/lib/pop'
 import { keepFiles, showFile, sizeLabel } from '@/tileos/lib/files'
 import { PEOPLE, fmtMoney, type Job, type PersonKey, type Tone } from '@/tileos/data/model'
 import { GROUTS, JOINTS, byTag, tilesOf, hasTile, sfFor, type Tile, type Surface } from '@/tileos/data/jobs'
-import { METHODS, type MethodKey } from '@/tileos/data/takeoff'
 import { timeLabel } from '@/tileos/data/calendar'
 import { TODAY, labelFromIso, isoFromLabel } from '@/tileos/lib/today'
 import { mailLive, emailText, emailQuantities, supplierEmails, type QtyLine } from './mailout'
-import { realOwner, stepsFor, stepCounts, markStep, reopenStep, skipStep, setStepOwner, setStepDue, noteStep, removeJobStep, toggleStepFollow, markTileOrdered, checkInTile, sendRevisedQty, markQtySent, setSiteAnswer, finishSiteCheck, siteFloorsLeft, siteFixed, siteRecheck, siteRooms, siteQuestions, siteProblem, waitOnStep, stopWaiting, tileNotYet, materialsCame, materialsLate, estimatorFor, takesTile, scopeLock, SITE_CHECKS, PHASES, BEFORE_TILE_OS, isTileProblem, type StepView, setFloorLevel, fracIn, floorRooms, isFloor, sendFloorProblems, setLaser, LASER_AT, LEVEL_OK, LEVEL_PREP } from './steps'
+import { realOwner, stepsFor, markStep, reopenStep, skipStep, setStepOwner, setStepDue, noteStep, removeJobStep, toggleStepFollow, markTileOrdered, checkInTile, sendRevisedQty, markQtySent, setSiteAnswer, finishSiteCheck, siteFloorsLeft, siteFixed, siteRecheck, siteRooms, siteQuestions, siteProblem, waitOnStep, stopWaiting, tileNotYet, materialsCame, materialsLate, estimatorFor, takesTile, scopeLock, SITE_CHECKS, PHASES, BEFORE_TILE_OS, isTileProblem, type StepView, setFloorLevel, fracIn, floorRooms, isFloor, sendFloorProblems, setLaser, LASER_AT, LEVEL_OK, LEVEL_PREP } from './steps'
 import { insidePeople, StepIcon } from './steps-ui'
 import { starredBy, toggleStepStar } from './star'
 import { patchTile, setTileOn, readPhoto, refKey, tileStoreOf } from './tiles'
-import { methodOf, suggestMethod, methodsFor, takeoff, materialStatus, qtyLabel, GROUPS, type Group } from './takeoff'
+import { takeoff, materialStatus, qtyLabel, GROUPS, type Group } from './takeoff'
 import { confirmSetting, SetupPicker, choiceOf, type Choice } from './setting'
 import { isWall } from './heights'
 import { floorTiled, doorOf, STD_HEIGHT } from './roomfinish'
 import { installerOf, crewFree } from './upcoming'
 import { pencilInstaller, putOnNoPO, sendDraftIPO, setSurfaceTile, answerIPO } from './flows2'
-import { recordPayment, matBy, acceptIPO } from './flows'
+import { recordPayment, matBy } from './flows'
 import { addEvent, removeEvent, moveEvent } from './calendar'
 import { isOff } from './active'
 import { poRatio, crewQuotes, bestQuote, soldOf, LABOR_LINE, type Ratio } from './poratio'
@@ -45,12 +44,11 @@ import { freeEsts } from './poest'
 import { PaperRead, useReadBusy, usePaperReview } from './paperread'
 import { AddRoomButton } from './roomedit'
 import { ScopeStart } from './job/scope-tab'
-import { LayoutsList, fillSuggestions } from './layout'
+import { LayoutsList } from './layout'
 import { PrintSheetsButton, sheetRooms, sheetRows } from './roomsheets'
 import { NoNote, SitePick, type SiteVal } from './answer'
-import { HeightsInline } from './heights'
 import { SiteChangeForm } from './field'
-import { trackOf, tracksFor, TRACKS, stepShort, softWrap } from './tracks'
+import { trackOf, tracksFor, TRACKS, stepShort } from './tracks'
 import { WinHead, TILE_KIDS, type WinTone } from './winhead'
 import { Notes } from './notes'
 import { useFirsts } from './firsts'
@@ -439,7 +437,7 @@ function StepPanel({ job, v, roomy, goTo, bare }: { job: Job; v: StepView; roomy
       {v.state === 'done' ? (
         <div className={cn('flex flex-col gap-3', !bare && gap)} data-step-done>
           <StepResult job={job} v={v} />
-          {mine && <DoneChange job={job} v={v} />}
+          {(mine || admin) && <DoneChange job={job} v={v} />}
         </div>
       ) : mine || (bare && admin && !locked) ? (
         /* yours — or, in a window of the same step on many projects, the admin's to do for whoever has it */
@@ -614,6 +612,8 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
     const t = setTimeout(() => useStore.getState().closeLevel(level), 450)
     return () => clearTimeout(t)
   }, [moved, top, busy])
+  /* the window's bottom bar: the step's buttons go there — the same place as every window's */
+  const [slot, setSlot] = React.useState<HTMLElement | null>(null)
   if (!job || !v) return null
   const tk = trackOf(v)
   const part = (tk && TRACKS.find((t) => t.key === tk)?.label) || PHASES.find((p) => p.key === v.phase)?.label || 'Getting ready'
@@ -622,20 +622,20 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
   const { me, mine, admin } = stepRights(s, v)
   const h = stepHead(v, me, mine)
   const open = v.state !== 'done' && v.state !== 'na'
-  const theirs = !mine && open
+  /* (Dec 28, Jacob: "I should be able to see everybody's tasks as if they see it… I don't have all the options") the admin has
+     every button its person has, and Remind them */
+  const theirs = !mine && !admin && open
   /* checking the fixes again is the site manager's — taking it over takes the site check */
   const take = v.key === 'fixes' && v.state === 'now' ? 'heights' : v.key
   const rec = s.stepRecs[jobId]?.[v.key]
   const notes = rec?.notes || []
   /* your own work needs the room; anything else is the same small window as a task */
-  const work = mine && open
+  const work = (mine || admin) && open
   /* the same lines as every window: When — its day; Status — where it stands (waiting, not yet, done) */
   const isWhen = v.state === 'now' || v.state === 'bad'
   const dueWord = v.due ? (labelFromIso(v.due) === 'Tomorrow' ? 'tomorrow' : labelFromIso(v.due) === 'Today' ? 'today' : labelFromIso(v.due)) : ''
   const whenWords = isWhen ? h.state : v.state === 'wait' && v.due ? `${['delivered', 'matin'].includes(v.key) ? 'Coming' : ['design', 'walk'].includes(v.key) ? 'Set for' : 'Follow up'} ${dueWord}` : undefined
   const status = isWhen ? undefined : h.state
-  /* the window's bottom bar: the step's buttons go there — the same place as every window's */
-  const [slot, setSlot] = React.useState<HTMLElement | null>(null)
   return (
     <Modal
       level={level}
@@ -647,6 +647,7 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
       header={<WinHead kind={{ icon: <ListChecks />, label: `Getting ready · ${part}` }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={title} who={h.who} whoText={h.whoText}
         state={whenWords} tone={isWhen ? h.tone : undefined} status={status} statusTone={h.tone} problem={h.problem} first={v.state !== 'done' && v.state !== 'na' ? firstMark : undefined}
         whoLabel={v.state === 'done' ? 'Who did it' : 'Who does it'}
+        remind={!mine && open && v.state !== 'later' && v.owner && PEOPLE[v.owner] ? { who: v.owner, onRemind: () => { remindStep(job, v); s.closeLevel(level) } } : undefined}
         moreItems={[
           ...(admin ? stepMoreItems(s.stepRecs[job.id]?.[v.key], job, v) : []),
           /* (Dec 1) yours, not done: off your Today without doing it (it stays on the project) */
@@ -665,16 +666,15 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
         attrs={{ 'data-step-status': '', 'data-step-state': v.state, ...(theirs && v.state !== 'later' ? { 'data-not-mine': '' } : {}), ...(v.state === 'later' ? { 'data-locked': '' } : {}) }} />}
       /* the buttons at the bottom: someone else's — Remind them; yours — the work's own buttons */
       footer={<>
-        {theirs && v.state !== 'later' && <Button variant="primary" className="ml-auto max-sm:flex-1" icon={<BellRing />} onClick={() => remindStep(job, v)} data-remind-step>Remind {PEOPLE[v.owner]?.short || 'them'}</Button>}
         <div ref={setSlot} className="contents" data-step-foot />
         {/* (Dec 7) yours, due today or late: off to tomorrow in one tap (the same as a to-do's) */}
-        {mine && open && isWhen && (!v.due || v.due <= TODAY) && <Button icon={<Sun />} onClick={() => { setStepDue(job.id, v.key, 'Tomorrow'); s.close() }} data-step-tomorrow>Tomorrow</Button>}
+        {(mine || admin) && open && isWhen && (!v.due || v.due <= TODAY) && <Button icon={<Sun />} onClick={() => { setStepDue(job.id, v.key, 'Tomorrow'); s.close() }} data-step-tomorrow>Tomorrow</Button>}
       </>}
     >
       <div ref={body} className="min-w-0" data-step-view={v.key}>
         <div className="flex flex-col gap-[1.375rem] sm:gap-3.5" data-step-open={v.key}>
           {/* (Dec 1) its work on white, under the white list (its buttons are the tiles on top) — nothing to show: nothing */}
-          <div className="rounded-[1.125rem] bg-pure px-4 py-4 shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)] has-[>[data-step-work]:empty]:hidden sm:py-3">
+          <div className="has-[>[data-step-work]:empty]:hidden">
             <div className="min-w-0 empty:hidden" data-step-work>
               <FootSlot.Provider value={theirs ? null : slot}>
                 <StepHost.Provider value={{ close: s.close }}><StepPanel job={job} v={v} roomy bare goTo={(key) => s.swap({ t: 'step', jobId, k: key })} /></StepHost.Provider>

@@ -1,7 +1,6 @@
 /* (Dec 22, Jacob: "The detailed page… we can make something much nicer") A to-do's job on top of its window: its
  * latest photo from the daily updates, its name, where it stands and how far, and Directions — tap it: the project.
  * Under the facts, what else is open for you at the same job, one line each (tap one: it opens in its place). */
-import * as React from 'react'
 import { Building2, ChevronRight, Navigation } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { cn } from '@/tileos/lib/utils'
