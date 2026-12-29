@@ -158,8 +158,16 @@ export function estimatesFor(job: Pick<Job, 'name' | 'address' | 'client'>, list
  *  orders, an area added, the homeowner's upgrades): surely its (its name or its address on it), never a declined one,
  *  the oldest first (the contract) */
 export function approvedFor(job: Pick<Job, 'name' | 'address' | 'client'> & { id?: string; qb?: Job['qb'] }, list: QbEst[]): QbEst[] {
-  return list.filter((e) => estStanding(e) === 'approved' && surelyFor(job, e)).sort((a, b) => a.date.localeCompare(b.date) || Number(a.id) - Number(b.id))
+  /* (Dec 28) the same project and the same estimates as a moment ago: the same answer (a PO's window asks for it for every
+     installer). Only for a project as it's kept, never one that's being changed right now */
+  const jobs = useStore.getState().jobs, kept = !!job.id && jobs[job.id] === job
+  const had = kept ? approvedMemo.get(job) : undefined
+  if (had && had.list === list && had.jobs === jobs) return had.is
+  const is = list.filter((e) => estStanding(e) === 'approved' && surelyFor(job, e)).sort((a, b) => a.date.localeCompare(b.date) || Number(a.id) - Number(b.id))
+  if (kept) approvedMemo.set(job, { list, jobs, is })
+  return is
 }
+const approvedMemo = new WeakMap<object, { list: QbEst[]; jobs: object; is: QbEst[] }>()
 /** its estimates still waiting for a yes in QuickBooks (Pending): not in its scope until they're approved */
 export function pendingFor(job: Pick<Job, 'name' | 'address' | 'client'> & { id?: string; qb?: Job['qb'] }, list: QbEst[]): QbEst[] {
   return list.filter((e) => estStanding(e) === 'open' && surelyFor(job, e))
