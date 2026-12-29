@@ -1,0 +1,13 @@
+/* the two pictures he gets of an estimate being written: which floors, and it filled in */
+const { start, open, seedQb, openWin } = require('./lib.cjs')
+;(async () => { const b = await start(), p = await open(b, 'wide', { scale: 2 }); await seedQb(p, {})
+  await p.evaluate(async (APP) => { const R = window.__REAL; R.qb.items = async () => ({ ok: true, items: [['Floor Tile Install', 19], ['Wall Tile Install', 23], ['Niche Install', 260], ['Shower Floor Install', 38]].map(([name, price], i) => ({ id: String(i), name, type: 'Service', price })) }); R.qb.writeEstimate = async () => ({ ok: false, why: 'x' })
+    const S = window.__store, base = JSON.parse(JSON.stringify(S.getState().estimates[0])); S.getState().commit((s) => { const r = { ...base.revs[0], n: 1, status: 'draft', lines: [], areas: [] }; s.estimates.push({ ...base, id: 'EST-9', jobId: 'cedar', status: 'estimating', step: 'estimating', revs: [r], notes: [], log: [], qb: undefined }); s.jobs.cedar.stage = 'estimating' }, undefined, { undo: false })
+    await (await import(`/@fs${APP}/src/tileos/features/qbprices.ts`)).loadQbPrices(true) }, process.env.APP)
+  const crop = async (name) => { const r = await p.locator('[role="dialog"]').last().boundingBox(); await p.screenshot({ path: `${__dirname}/../pics/${name}.png`, clip: { x: r.x - 14, y: r.y - 14, width: r.width + 28, height: r.height + 28 } }) }
+  await openWin(p, { t: 'estwrite', est: 'EST-9' }); await p.click('[data-w-floor-pick="1st floor"]'); await p.click('[data-w-floor-pick="2nd floor"]'); await p.waitForTimeout(150); await crop('pic-est-1')
+  await p.click('[data-w-floors-go]'); await p.waitForTimeout(250)
+  const room = async (floor, name, qs) => { await p.locator(`[data-w-floor-block="${floor}"] [data-w-room]`).click(); await p.waitForTimeout(200); await p.keyboard.type(name); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(350)
+    const q = p.locator(`[data-w-floor-block="${floor}"] section`).last().locator('[data-w-cell="qty"]'); for (let i = 0; i < qs.length; i++) if (qs[i] != null && await q.nth(i).count()) { await q.nth(i).click(); await p.keyboard.type(qs[i]); await p.waitForTimeout(30) } await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(100) }
+  await room('1st floor', 'powder', ['27', '148', '1', '32']); await room('2nd floor', 'master', ['12x10', '296', '28', null, '1', '40'])
+  await p.evaluate(() => { document.querySelector('[data-w-lines]').scrollIntoView({ block: 'start' }) }); await p.mouse.move(4, 4); await p.waitForTimeout(250); await crop('pic-est-2'); console.log(p.errs); await b.close() })()
