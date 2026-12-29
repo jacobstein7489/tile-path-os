@@ -1,0 +1,13 @@
+const { start, open, seedQb } = require('./lib.cjs')
+;(async () => {
+  const b = await start(), p = await open(b, 'desk'); await seedQb(p)
+  await p.evaluate(() => window.__store.getState().open({ t: 'book', jobId: 'harbor' })); await p.click('[data-book-quote=philip]:visible'); await p.waitForTimeout(400)
+  const c = await p.context().newCDPSession(p); await c.send('Profiler.enable'); await c.send('Profiler.setSamplingInterval', { interval: 200 }); await c.send('Profiler.start')
+  const r = p.locator('[data-po-rate]').first(); await r.fill('7'); await r.blur(); await p.waitForTimeout(600)
+  const { profile } = await c.send('Profiler.stop')
+  const by = new Map(), self = new Map(), dt = profile.timeDeltas, id = new Map(profile.nodes.map((n) => [n.id, n])), par = new Map(); profile.nodes.forEach((n) => (n.children || []).forEach((k) => par.set(k, n.id)))
+  profile.samples.forEach((s, i) => { const t = dt[i] / 1000; const n = id.get(s); const k = (n) => `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop().split('?')[0]}:${n.callFrame.lineNumber + 1}`; self.set(k(n), (self.get(k(n)) || 0) + t); const seen = new Set(); let x = s; while (x) { const kk = k(id.get(x)); if (!seen.has(kk)) { seen.add(kk); by.set(kk, (by.get(kk) || 0) + t) } x = par.get(x) } })
+  const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${v.toFixed(0).padStart(5)} ${k}`).join('\n')
+  console.log('SELF\n' + top(self, 16)); console.log('ALL\n' + top(by, 45))
+  await b.close()
+})()

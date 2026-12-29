@@ -1,0 +1,35 @@
+const { start, open, seedQb, openWin, shot } = require('./lib.cjs')
+;(async () => {
+  const b = await start()
+  for (const size of (process.env.ONLY || 'desk,phone').split(',')) {
+    const p = await open(b, size, { scale: 2 })
+    await seedQb(p, {}); await p.evaluate(async (APP) => {
+      const R = window.__REAL; R.qb.items = async () => ({ ok: true, items: [['Floor Tile Install', 19], ['Wall Tile Install', 23], ['Niche Install', 260], ['Shower Floor Install', 38]].map(([name, price], i) => ({ id: String(i), name, type: 'Service', price })) })
+      R.qb.openEstimate = async (id) => { const m = await import(`/@fs${APP}/src/tileos/features/qbscope.ts`); const e = m.qbEstimatesCached().find((x) => x.id === id); return { ok: true, est: { id: e.id, sync: '1', doc: e.doc, date: e.date, status: e.status, customerId: e.customerId, customer: e.customer, total: e.total, lines: e.lines.map((l, i) => ({ id: String(i + 1), kind: !l.amount && l.item === '-' ? 'head' : 'work', text: l.desc, item: l.item, qty: l.qty, rate: l.rate, amount: l.amount })) } } }
+      R.qb.writeEstimate = async () => ({ ok: false, why: 'x' })
+      const S = window.__store, base = JSON.parse(JSON.stringify(S.getState().estimates[0]))
+      S.getState().commit((s) => { const r = { ...base.revs[0], n: 1, status: 'draft', lines: [], areas: [] }; s.estimates.push({ ...base, id: 'EST-9', jobId: 'cedar', status: 'estimating', step: 'estimating', revs: [r], notes: [], log: [], qb: undefined }); s.jobs.cedar.stage = 'estimating' }, undefined, { undo: false })
+      ;(await import(`/@fs${APP}/src/tileos/features/qbprices.ts`)).loadQbPrices(true)
+    }, process.env.APP)
+    await p.waitForTimeout(300)
+    await openWin(p, { t: 'estwrite', est: 'EST-9' })
+    await p.click('[data-w-floor-pick="1st floor"]'); await p.click('[data-w-floor-pick="2nd floor"]'); await p.waitForTimeout(120); await shot(p, `est-${size}-1`)
+    await p.click('[data-w-floors-go]'); await p.waitForTimeout(250)
+    await p.locator('[data-w-floor-block="1st floor"] [data-w-room]').click(); await p.waitForTimeout(250); await shot(p, `est-${size}-2`)
+    await p.keyboard.type('powder'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(400)
+    await p.keyboard.type('6x4.5'); await p.keyboard.press('Enter'); await p.waitForTimeout(100)
+    const q = p.locator('[data-w-line] [data-w-cell="qty"]')
+    for (const [i, v] of [[1, '148'], [2, '1'], [3, '14']]) { const x = q.nth(i); if (await x.count()) { await x.click(); await p.keyboard.type(v) } }
+    await p.evaluate(() => document.activeElement.blur())
+    await p.locator('[data-w-floor-block="2nd floor"] [data-w-room]').click(); await p.waitForTimeout(250)
+    await p.keyboard.type('master'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(400); await p.keyboard.type('12x10'); await p.waitForTimeout(100); await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(150); await shot(p, `est-${size}-3`)
+    await p.locator('[data-w-floor-block="1st floor"] [data-w-room-more]').first().click(); await p.waitForTimeout(250); await shot(p, `est-${size}-4`); await p.keyboard.press('Escape'); await p.waitForTimeout(150)
+    await p.evaluate(() => window.__store.getState().closeAll()); await p.waitForTimeout(250)
+    await openWin(p, { t: 'estwrite', qb: 'e1' }); await p.waitForTimeout(400); await shot(p, `est-${size}-5`)
+    await p.evaluate(() => window.__store.getState().closeAll()); await p.waitForTimeout(250)
+    await p.evaluate(() => window.__store.getState().go({ page: 'settings', tab: 'items' })); await p.waitForTimeout(600); await shot(p, `est-${size}-6`)
+    console.log(size, p.errs.slice(0, 4))
+    await p.context().close()
+  }
+  await b.close()
+})()
