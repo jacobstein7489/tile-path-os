@@ -93,7 +93,7 @@ export function ProjectWindow({ id, tab: initial, level }: { id: string; tab?: s
             <h2 className={cn(WIN_TITLE, 'min-w-0 flex-1 break-words')} data-part-title>{cur?.label || headStatus(s, job).label}</h2>
             <CloseButton onClick={s.close} />
           </div>
-          {!pricing && <div className="px-7 empty:hidden max-lg:px-4 max-lg:pt-1 lg:-mt-2 lg:pb-3"><GcLine job={job} /></div>}
+          {!pricing && <div className="px-7 empty:hidden max-lg:pb-2.5 max-lg:pt-0.5 max-sm:px-4 max-sm:pb-0 lg:-mt-2 lg:pb-3"><GcLine job={job} /></div>}
         </>
       }
       bodyClass="overflow-hidden"
