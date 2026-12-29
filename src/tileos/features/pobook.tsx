@@ -29,7 +29,7 @@ import { PAY_WEEKS, PAID_EARLIER, payRow } from './pay'
 import { PAY_TAG } from './pay-page'
 import { ipoTotal, poRatio, soldOf, LABOR_LINE } from './poratio'
 import { poFromEstimates, jobEsts, freeEsts, sameWork, blankPO } from './poest'
-import { keyed, linesWith, changed, editsFrom, noEdits, keepWork, workKey, draftOf, type Edits, type Row as WorkRow } from './podraft'
+import { besideOf, keyed, linesWith, changed, editsFrom, noEdits, keepWork, workKey, draftOf, type Edits, type Row as WorkRow } from './podraft'
 import { useQbEstimates, qbName, qbWhat, EstTag } from './qbestlist'
 import { qbEstimatesCached, pendingFor, estStanding, type QbEst } from './qbscope'
 import { askOf, can, ipoStatus, linesOf, oneStand } from './postand'
@@ -38,7 +38,7 @@ import { sendToCheck, deliverCheck, withHim, sentBack, looksItOver } from './poc
 import { askInstallers, deliverAsk, giveJob, closeAsk } from './poask'
 import { crewHas, fillCrewPrices, keepCrewRates } from './crewprices'
 import type { BulkDone, BulkHow, BulkWhat } from './pobulk'
-import { besideOf, BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoShell, type CrewRow, type Kept, type Typed } from './poview'
+import { BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoShell, PoSum, type CrewRow, type Kept, type Typed } from './poview'
 import { SeePo, SendAsk, SendPo } from './sendpo'
 
 /** what he changed, "$6 → $5.50" never split over two lines */
@@ -296,6 +296,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
         tag={draft && (way === 'one') && (!picked || picked === draft.crew) ? <span data-book-saved={draft.id}><EstTag cat={ipoStatus(draft).cat} word={ipoStatus(draft).label} /></span> : undefined}
         line={draft ? [draft.id, from1 ? `Saved by ${PEOPLE[from1.who as PersonKey].short}, ${from1.date}` : draft.date].filter(Boolean).join(' · ') : !picked && way !== 'answers' && !reading ? 'Look over the work. His pay shows once he’s picked.' : pays && way === 'one' ? 'New PO, not sent yet' : undefined}
         tools={pays && rows.length > 0 ? <>{b1 && <SeeEstimate on={beside} onFlip={flip} />}<ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} /><PreviewButton disabled={!!look} onClick={() => setSending(way === 'few' ? 'ask' : david ? 'check' : 'him')} /></> : undefined}
+        pin={picked && lines.length > 0 ? <PoSum total={look ? look.after : total} share={share} est={beside && b1 ? b1.all : undefined} edit kept={kept.bar} /> : undefined}
         footer={way === 'few' ? (
           <div className="flex w-full items-center gap-3 max-sm:flex-wrap">
             <span className="mr-auto min-w-0 text-[0.9375rem] text-muted max-sm:w-full" data-ask-say>{noPrice ? <span className="font-medium text-warn-700">{PEOPLE[noPrice].short} has a line with no price yet</span> : noWay ? <span className="font-medium text-warn-700">{PEOPLE[noWay].short} has no number yet</span> : 'Nobody has the job until you give it.'}</span>
@@ -349,7 +350,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
             )}
             {bulk && pays && <BulkBar key={`${picked}|${bulk}`} rows={rows} start={bulk} onShow={setLook} onApply={apply} onClose={shutMany} />}
             {picked && way !== 'answers' && !bulk && <MissingPrices who={PEOPLE[picked].short} rows={rows} items={s.items} onSave={kept.save} />}
-            <PoAreas key={`${picked || 'work'}|${key}`} lines={shown} total={look ? look.after : total} share={share} kept={kept.bar} prices={!!picked} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={change} onBulk={(room) => { setLook(null); kept.clear(); setBulk(`room:${room}`) }} find={find}
+            <PoAreas key={`${picked || 'work'}|${key}`} lines={shown} prices={!!picked} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={change} onBulk={(room) => { setLook(null); kept.clear(); setBulk(`room:${room}`) }} find={find}
               none={live.length ? 'Everything on the estimate is on a PO already. More work? Add a line.' : est ? 'No lines on it. Add one.' : 'No lines yet. They come from the approved estimate. Or add a line.'} />
             {(gone.length > 0 || (way !== 'answers' && est && est.off.length > 0)) && (
               <div className="mt-6" data-book-off>
@@ -374,7 +375,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
           </div>
         )}
       </PoShell>
-      {(sending === 'him' || sending === 'check') && picked && <SendPo level={level + 1} jobId={jobId} crew={picked} lines={his && way === 'one' ? addLines(his.lines, lines) : lines} sold={sold} id={his?.id || draft?.id} rev={his && way === 'one' ? (his.rev || 1) + 1 : undefined} change={!!his && way === 'one'} give={way === 'answers'}
+      {(sending === 'him' || sending === 'check') && picked && <SendPo level={level + 1} jobId={jobId} crew={picked} lines={his && way === 'one' ? addLines(his.lines, lines) : lines} ests={on} id={his?.id || draft?.id} rev={his && way === 'one' ? (his.rev || 1) + 1 : undefined} change={!!his && way === 'one'} give={way === 'answers'}
         start={sending} bare={empty} onSend={(first1) => { setSending(null); send(true, first1) }} onClose={() => setSending(null)} />}
       {sending === 'ask' && picks.length > 0 && <SendAsk level={level + 1} jobId={jobId} list={picks.map((c) => ({ crew: c, lines: linesFor(c) }))} at={picked} stop={noPrice ? `${PEOPLE[noPrice].short} has a line with no price yet` : noWay ? `${PEOPLE[noWay].short} has no number yet` : ''} onSend={() => { setSending(null); askThem() }} onClose={() => setSending(null)} />}
     </>
@@ -497,6 +498,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
         title={PEOPLE[p.crew].name} tag={tag}
         line={<>{facts}{p.qb?.id && !p.qb.error && <span data-ipo-qb-in> · <IPOQb p={p} /></span>}</>}
         tools={<>{b1 && <SeeEstimate on={beside} onFlip={flip} />}{draft && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}<PreviewButton disabled={!!look} onClick={() => setSending(!draft ? 'look' : david ? 'check' : 'him')} /></>}
+        pin={lines.length > 0 || p.changes.length > 0 ? <PoSum total={shown} share={draft ? share1 : undefined} est={beside && b1 ? b1.all : undefined} edit={!!draft} kept={draft ? kept.bar : undefined} /> : undefined}
         footer={
           <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
             {p.status === 'Rejected' && <button type="button" onClick={del} className={DELETE} data-ipo-off><Trash2 className="h-4 w-4" />Delete</button>}
@@ -530,12 +532,12 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
           {p.status === 'Sent' && p.missed && <div className={WARN_ROW} data-ipo-missed><span className="min-w-0 flex-1">It didn’t reach {who}: {p.missed}.</span><Button onClick={again}>Send again</Button></div>}
           {qbBad && <div className={WARN_ROW} data-ipo-qb-warn><IPOQb p={p} /></div>}
           {draft && bulk && <BulkBar key={bulk} rows={rows} start={bulk} onShow={setLook} onApply={(d, how) => { const was = draft; change(d.rows); shutMany(); kept.many(d, how, () => setDraft(was)) }} onClose={shutMany} />}
-          <PoAreas key={draft ? 'edit' : 'read'} lines={look?.rows || rows} total={shown} share={share1} kept={draft ? kept.bar : undefined} changes={p.changes} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={draft ? change : undefined} onBulk={(room) => { setLook(null); setBulk(`room:${room}`) }} find={find} folded={!draft && new Set(lines.map((l) => l.room || '')).size > 4} />
+          <PoAreas key={draft ? 'edit' : 'read'} lines={look?.rows || rows} changes={p.changes} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={draft ? change : undefined} onBulk={(room) => { setLook(null); setBulk(`room:${room}`) }} find={find} folded={!draft && new Set(lines.map((l) => l.room || '')).size > 4} />
           <IPOPay p={p} total={total} />
           {past && <IPOHistory p={p} />}
         </div>
       </PoShell>
-      {(sending === 'him' || sending === 'check') && draft && <SendPo level={level + 1} jobId={p.jobId} crew={p.crew} lines={draft} sold={ratio.sold} id={p.id} rev={(p.rev || 1) + 1} change start={sending} bare={empty} onSend={(first) => { setSending(null); go(first) }} onClose={() => setSending(null)} />}
+      {(sending === 'him' || sending === 'check') && draft && <SendPo level={level + 1} jobId={p.jobId} crew={p.crew} lines={draft} ests={p.ests} id={p.id} rev={(p.rev || 1) + 1} change start={sending} bare={empty} onSend={(first) => { setSending(null); go(first) }} onClose={() => setSending(null)} />}
       {sending === 'look' && <SeePo level={level + 1} p={p} onClose={() => setSending(null)} />}
     </>
   )

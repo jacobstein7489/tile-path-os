@@ -104,6 +104,8 @@ export function WaFace({ c, size = 40 }: { c: Pick<WaChat, 'who' | 'name'>; size
  * From the office's WhatsApp number. WhatsApp's rule: words of our own only within a day of their last message to the
  * office — after that, writing first takes an approved message (step 2); till then: Copy, or open WhatsApp with it. */
 const DAY = 24 * 60 * 60 * 1000
+/** (Dec 29, 10:48, Jacob: "from what number did he get it from?") the office's own WhatsApp number: the one they write to */
+export const officePhone = (s: Pick<Store, 'notices'>): string => s.notices.find((n) => n.wa && !n.wa.echo && ten(n.wa.to).length === 10)?.wa?.to || ''
 /** their last message to the office came in less than a day ago (a little room kept) */
 export function canWrite(s: Store, phone?: string): boolean {
   const d = ten(phone)
@@ -365,7 +367,7 @@ function WaReply({ c }: { c: WaChat }) {
   const [busy, setBusy] = React.useState<'' | 'draft' | 'send'>('')
   const [why, setWhy] = React.useState('')
   const open = canWrite(s, c.phone)
-  const ready = useFormReady('reply')
+  const ready = useFormReady('reply'), known = useWaForms((x) => !!x.forms), us = officePhone(s)
   /* (Dec 27, Jacob: "the groups that have more than one person") everyone writes in his own chat; an answer about the job
      goes to the others on it too — ticked already, one line to see who. Not a bill's, and not a thank-you */
   const job = c.who ? undefined : chatJob(s, c.items)
@@ -428,7 +430,7 @@ function WaReply({ c }: { c: WaChat }) {
   }
   return (
     <div className="shrink-0 border-t border-line-2 bg-white px-3 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-2.5" data-wa-reply={open ? 'open' : 'closed'}>
-      {!open && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-closed>{ready ? 'More than a day since they wrote. Send: an approved message goes first, then yours the moment they reply.' : 'More than a day since they wrote. Until Meta approves Tile OS’s messages (Settings, Connections, WhatsApp): copy it, or open WhatsApp with it.'}</p>}
+      {!open && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-closed>{ready ? 'More than a day since they wrote. Send: an approved message goes first, then yours the moment they reply.' : known ? 'More than a day since they wrote. Until Meta approves Tile OS’s messages (Settings, Connections, WhatsApp): copy it, or open WhatsApp with it.' : 'More than a day since they wrote.'}{ready && us ? ` From the office, ${phoneShown(us)}.` : ''}</p>}
       {why && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-bad-600" data-wa-why>{why}</p>}
       {others.length > 0 && (open || ready) && (
         <div className="mb-2 px-1" data-wa-others={them.map((p) => p.id).join(',')}>

@@ -174,6 +174,9 @@ export interface IPOChange { co: string; text: string; qty: string; amount: numb
 export interface IPOCheck {
   /** who looks it over, and when he got it (ISO); who asked him to; what the customer pays (his page says how much of it this is) */
   who: string; key?: string; at: string; from?: string; sold?: number
+  /** (Dec 29) and for each line of it (0: it's in another line's price) and each room priced as one, the most of it installers
+   *  should get (a percent), and whoever else has a PO on the job: he sees it the way the office does */
+  est?: { lines: number[]; rooms?: Record<string, number> }; limit?: number; also?: { sum: number; who: string }
   /** it didn't reach him: why */
   missed?: string
   /** a PO that's out already: the change he looks at (the PO stays as it is until he sends it on), and the estimates it adds */

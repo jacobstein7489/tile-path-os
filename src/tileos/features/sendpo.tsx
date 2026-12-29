@@ -15,13 +15,14 @@ import type { IPO, IPOLine } from '@/tileos/data/field'
 import { formOf, formWords } from '@/lib/waforms'
 import { peekPO } from '@/tileos/lib/utils'
 import { Switch } from './automations'
-import { checkerOf, looksItOver, setCheck, withHim } from './pocheck'
+import { checkerOf, checkFacts, looksItOver, setCheck, withHim } from './pocheck'
 import { installerEmails } from './mailout'
 import { MailPreview } from './mailwords'
 import { MARK } from './docpaper'
 import { askGoes, checkGoes, poGoes, type Goes } from './pomail'
+import { ipoTotal } from './poratio'
 import { phoneOf } from './ordered'
-import { canWrite, phoneShown } from './wachat'
+import { canWrite, officePhone, phoneShown } from './wachat'
 import { loadForms, useWaForms } from './waforms-ui'
 import { PhoneInput, isEmail, isPhone } from './reach'
 import { PoShell } from './poview'
@@ -34,9 +35,9 @@ const where = (job?: Job) => ({ job: job?.name || 'A job', address: job?.address
 const linkOf = (id: string) => `https://cobblestone.lovable.app/p/${id}`
 
 /* ================= his PO: to whoever approves it first, or right to him ================= */
-export function SendPo({ level, jobId, crew, lines, sold, id: known, rev, change, give, start, bare = 0, onSend, onClose }: {
+export function SendPo({ level, jobId, crew, lines, ests, id: known, rev, change, give, start, bare = 0, onSend, onClose }: {
   level: number; jobId: string; crew: PersonKey; lines: IPOLine[]
-  /** what the customer pays (whoever approves it sees how much of that this is) */ sold?: number
+  /** the estimates it's made from (whoever approves it sees what the customer pays beside it) */ ests?: string[]
   id?: string; /** the revision this will be */ rev?: number
   /** he has the PO: this is a change to it */ change?: boolean; /** the job was put to a few: this gives it to him */ give?: boolean
   /** who it opens on */ start: 'check' | 'him'
@@ -77,7 +78,7 @@ export function SendPo({ level, jobId, crew, lines, sold, id: known, rev, change
   /* what goes out, word for word, and the page it opens */
   const id = known || peekPO(), from = PEOPLE[meOf(s.role)]?.short || 'the office', total = lines.reduce((n, l) => n + l.amount, 0)
   const goes = first ? checkGoes(s, { id, jobId, crew, lines, who: c.name }, linkOf(id)) : poGoes(s, { id, jobId, crew, rev, lines, changes: [] }, linkOf(id))
-  const html = usePage(JSON.stringify([to, c.name, sold, lines]), (m) => (first ? m.renderCheck({ ...where(job), id, name: c.name, to: he, from, lines, sold: sold || undefined, change }) : m.renderPO({ ...where(job), id, name: he, rev: rev || 1, lines: m.hisLines(lines), total })))
+  const html = usePage(JSON.stringify([to, c.name, lines]), (m) => (first ? m.renderCheck({ ...where(job), id, name: c.name, to: he, from, lines, ...checkFacts(s, { jobId, lines, ests, id: known }), change }) : m.renderPO({ ...where(job), id, name: he, rev: rev || 1, lines: m.hisLines(lines), total })))
   const [seen, setSeen] = React.useState<Seen>('page')
   const both = (
     <div role="radiogroup" aria-label="Who gets it" className="flex flex-col gap-1.5" data-send-po={to}>
@@ -164,12 +165,13 @@ export function SeePo({ level, p, onClose }: { level: number; p: IPO; onClose: (
   const s = useStore(), job = s.jobs[p.jobId], he = PEOPLE[p.crew].short
   /* with the one who approves it: his page. Else the installer's, with his answer on it */
   const c = withHim(p) ? p.check! : undefined, lines = c?.lines || p.lines, name = c ? c.who : he
+  const all = c ? lines.reduce((n, l) => n + l.amount, 0) : ipoTotal(p)
   const said = p.status === 'Accepted' || p.status === 'Rejected' ? { ok: p.status === 'Accepted', day: p.date, ...(p.reason ? { reason: p.reason } : {}) } : undefined
-  const html = usePage(JSON.stringify([lines, p.status, p.rev, name]), (m) => (c ? m.renderCheck({ ...where(job), id: p.id, name, to: he, from: c.from || 'the office', lines, sold: c.sold, change: !!c.lines })
-    : m.renderPO({ ...where(job), id: p.id, name: he, rev: p.rev || 1, lines: m.hisLines(lines), total: lines.reduce((n, l) => n + l.amount, 0), ...(said ? { answer: said } : {}) })))
+  const html = usePage(JSON.stringify([lines, p.status, p.rev, name]), (m) => (c ? m.renderCheck({ ...where(job), id: p.id, name, to: he, from: c.from || 'the office', lines, sold: c.sold, est: c.est, limit: c.limit, also: c.also, change: !!c.lines })
+    : m.renderPO({ ...where(job), id: p.id, name: he, rev: p.rev || 1, lines: m.hisLines(m.withChanges(p)), total: all, ...(said ? { answer: said } : {}) })))
   const [seen, setSeen] = React.useState<Seen>('page')
   return (
-    <PoShell level={level} size="est" onClose={onClose} name={job?.name || 'A job'} sub={`${p.id}, ${cash(lines)}`} title={`What ${name} has`} tools={<Tabs value={seen} onChange={setSeen} on={{ wa: true, mail: true }} />} always
+    <PoShell level={level} size="est" onClose={onClose} name={job?.name || 'A job'} sub={`${p.id}, ${fmtMoney(all)}`} title={`What ${name} has`} tools={<Tabs value={seen} onChange={setSeen} on={{ wa: true, mail: true }} />} always
       footer={<div className="flex w-full justify-end"><Button onClick={onClose} className="max-sm:w-full">Close</Button></div>}>
       <Gets seen={seen} name={name} html={html} goes={c ? checkGoes(s, { id: p.id, jobId: p.jobId, crew: p.crew, lines, who: name }, linkOf(p.id)) : poGoes(s, p, linkOf(p.id))} phone={(c ? checkerOf(s).phone : phoneOf(s, p.crew)) || ''} full={c ? name : PEOPLE[p.crew].name} project={job?.name || 'a job'} />
     </PoShell>
@@ -209,13 +211,13 @@ function Tabs({ value, onChange, on }: { value: Seen; onChange: (k: Seen) => voi
   React.useEffect(() => { if (!items.some((x) => x.key === value)) onChange('page') })
   return <SegmentTabs value={value} onChange={onChange} items={items} className="max-sm:!flex max-sm:[&>button]:flex-1" />
 }
-type Pages = typeof import('@/lib/popage')
+type Pages = typeof import('@/lib/popage') & typeof import('@/lib/checkpage')
 /** the page's own code comes when it's looked at (it lives with the pages, not with the app) */
 function usePage(key: string, draw: (m: Pages) => string): string {
   const [m, setM] = React.useState<Pages | null>(null)
-  React.useEffect(() => { let on = true; void import('@/lib/popage').then((x) => { if (on) setM(() => x) }); return () => { on = false } }, [])
+  React.useEffect(() => { let on = true; void Promise.all([import('@/lib/popage'), import('@/lib/checkpage')]).then(([a, b]) => { if (on) setM(() => ({ ...a, ...b })) }); return () => { on = false } }, [])
   /* to look at: nothing on it can be pressed, but an area opens */
-  return React.useMemo(() => (m ? draw(m).replace(/<script>[\s\S]*?<\/script>/, '').replace('</head>', '<style>a,button,input,textarea,label{pointer-events:none}@media(max-width:340px){html{zoom:.8}}</style></head>') : ''), [m, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  return React.useMemo(() => (m ? draw(m).replace(/<script>[\s\S]*?<\/script>/g, '').replace('</head>', '<style>a,button,input,textarea,label{pointer-events:none}@media(max-width:340px){html{zoom:.8}}</style></head>') : ''), [m, key]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 function Gets({ seen, name, html, goes, phone, full, project }: { seen: Seen; name: string; html: string; goes: Goes; phone: string; full: string; project: string }) {
   return (
@@ -245,7 +247,7 @@ function PageShown({ html, title }: { html: string; title: string }) {
 /** the message on WhatsApp. More than a day since he wrote to the office: WhatsApp takes only an approved message, or asks him
  *  to answer first */
 function Chat({ goes, phone, full, project }: { goes: Goes; phone: string; full: string; project: string }) {
-  const s = useStore() as Store
+  const s = useStore() as Store, us = officePhone(s)
   const forms = useWaForms((x) => x.forms)
   React.useEffect(() => { void loadForms() }, [])
   const f = formOf(goes.form)!, ok = !forms || forms.find((x) => x.key === goes.form)?.status === 'approved'
@@ -254,7 +256,7 @@ function Chat({ goes, phone, full, project }: { goes: Goes; phone: string; full:
     <div className="flex h-fit w-full max-w-[24.5rem] flex-col gap-2 overflow-hidden rounded-[1.25rem] border border-line bg-[#ece5da] pb-5" data-wa-as={as}>
       <div className="mb-2 flex items-center gap-2.5 bg-pure px-4 py-3">
         <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-forest-700 [&_path]:!fill-[#f6f3ec] [&_svg]:h-5 [&_svg]:w-5" dangerouslySetInnerHTML={{ __html: MARK }} />
-        <span className="text-[0.9375rem] font-semibold text-ink">Cobblestone</span>
+        <span className="min-w-0 text-[0.9375rem] font-semibold leading-snug text-ink">Cobblestone{us && <span className="block text-[0.8125rem] font-normal text-muted" data-wa-from>{phoneShown(us)}</span>}</span>
       </div>
       {as === 'words' ? <Bubble text={goes.text} /> : as === 'form' ? <Bubble text={formWords(f, blanks)} button={f.button?.text} /> : (
         <>

@@ -6,9 +6,12 @@ import { useStore, meOf, addHist, newTask, closeTasks, clockNow, NOW, type Store
 import { REAL } from '@/tileos/lib/save'
 import { showPop } from '@/tileos/lib/pop'
 import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
-import type { IPO, IPOLine } from '@/tileos/data/field'
-import { soldOf } from './poratio'
-import { putOn } from './flows2'
+import type { IPO, IPOCheck, IPOLine } from '@/tileos/data/field'
+import { ipoTotal, LABOR_LINE, soldOf } from './poratio'
+import { livePOs, putOn } from './flows2'
+import { poFromEstimates, sameWork } from './poest'
+import { besideOf, keyed } from './podraft'
+import { qbEstimatesKept } from './qbscope'
 import { sendPage } from './wachat'
 import { emailWork } from './mailout'
 import { checkGoes } from './pomail'
@@ -35,6 +38,28 @@ export const withHim = (p: IPO) => !!p.check && p.check.ok === undefined && (p.s
 export const sentBack = (p: IPO) => p.check?.ok === false && (p.status === 'Draft' || !!p.check.lines)
 const waiting = (s: Store, id: string) => s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === 'ipo:' + id).map((t) => t.id)
 
+/** (Dec 29, 10:34, Jacob: "once he gets it, he should see the same thing that I do, right?") what his page shows beside the pay:
+ *  what the customer pays, line by line, how much of it may go to installers, and whoever else has a PO on the job */
+export function checkFacts(s: Store, o: { jobId: string; lines: IPOLine[]; ests?: string[]; /** this very PO */ id?: string }): Pick<IPOCheck, 'sold' | 'est' | 'limit' | 'also'> {
+  const { sold } = soldOf(s, o.jobId, o.ests)
+  if (!sold) return {}
+  const b = besideOf(poFromEstimates(s, o.jobId, () => 0, undefined, o.ests), sold)
+  const lines = b ? keyed(o.lines).map((l, i) => Math.round(b.of(l, i) || 0)) : []
+  const rooms = Object.fromEntries(Array.from(new Set(o.lines.map((l) => (l.room || '').trim().toLowerCase()))).map((r) => [r, b ? Math.round(b.room(r)) : 0] as const).filter(([, n]) => n > 0))
+  const others = livePOs(s, o.jobId).filter((p) => p.id !== o.id && sameWork(p.ests, o.ests)), more = others.reduce((n, p) => n + ipoTotal(p), 0)
+  return {
+    sold, limit: s.rules.laborPct || LABOR_LINE,
+    ...(lines.some((n) => n > 0) || Object.keys(rooms).length ? { est: { lines, ...(Object.keys(rooms).length ? { rooms } : {}) } } : {}),
+    ...(more ? { also: { sum: more, who: others.map((p) => PEOPLE[p.crew].short).join(' and ') } } : {}),
+  }
+}
+/** one that was with him before his page showed all that: it's put with it, once, so the link he has opens the same */
+async function fillChecks() {
+  const old = (s: Store) => s.ipos.filter((p) => withHim(p) && !!p.check!.sold && !p.check!.limit)
+  if (!old(S()).length || !(await qbEstimatesKept())) return
+  S().commit((s) => { old(s).forEach((p) => { p.check = { ...p.check!, ...checkFacts(s, { jobId: p.jobId, lines: p.check!.lines || p.lines, ests: p.ests && [...p.ests, ...(p.check!.ests || [])], id: p.id }) } }) }, undefined, { undo: false })
+}
+
 /** to him: a draft — or, with lines, a change to the PO the installer has already (it stays as it is till he sends it on) */
 export function sendToCheck(ipoId: string, lines?: IPOLine[], /** the estimates the change adds */ ests?: string[]) {
   const s0 = S(), p0 = s0.ipos.find((x) => x.id === ipoId)
@@ -42,8 +67,7 @@ export function sendToCheck(ipoId: string, lines?: IPOLine[], /** the estimates 
   const c = checkerOf(s0), me = meOf(s0.role), to = PEOPLE[p0.crew].short
   s0.commit((s) => {
     const p = s.ipos.find((x) => x.id === ipoId)!
-    const sold = soldOf(s, p.jobId, p.ests && [...p.ests, ...(ests || [])]).sold
-    p.check = { who: c.name, ...(c.key ? { key: c.key } : {}), at: new Date().toISOString(), from: PEOPLE[me]?.short || 'the office', ...(sold ? { sold } : {}), ...(lines ? { lines, ...(ests ? { ests } : {}) } : {}) }
+    p.check = { who: c.name, ...(c.key ? { key: c.key } : {}), at: new Date().toISOString(), from: PEOPLE[me]?.short || 'the office', ...checkFacts(s, { jobId: p.jobId, lines: lines || p.lines, ests: p.ests && [...p.ests, ...(ests || [])], id: p.id }), ...(lines ? { lines, ...(ests ? { ests } : {}) } : {}) }
     p.log.push({ date: NOW, time: clockNow(), who: me, text: `Sent to ${c.name} to approve` })
     closeTasks(s, waiting(s, p.id), `With ${c.name}`)
     newTask(s, { jobId: p.jobId, title: `${c.name} to approve ${to}’s PO · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: c.name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
@@ -84,6 +108,7 @@ export async function deliverCheck(ipoId: string): Promise<void> {
 export function takeChecks() {
   const s0 = S()
   if (!['owner', 'pm', 'office'].includes(s0.role)) return
+  void fillChecks()
   for (const p0 of s0.ipos.filter((p) => p.check && p.check.ok !== undefined && !p.check.done)) {
     const c = p0.check!, to = PEOPLE[p0.crew], key = `poc-${p0.id}-${Date.parse(c.said || '') || 0}`
     s0.commit((s) => {

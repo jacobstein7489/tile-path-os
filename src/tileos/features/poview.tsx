@@ -16,8 +16,7 @@ import { SearchSelect } from '@/tileos/components/ui/select'
 import { askDelete } from '@/tileos/components/ui/sure'
 import { Stone } from '@/tileos/components/ui/stone'
 import { areaParts } from '@/lib/estheads'
-import type { EstPO } from './poest'
-import { keyed } from './podraft'
+import type { Beside } from './podraft'
 import { areasOf, bulkApply, bulkGroups, type BulkDone, type BulkHow, type BulkRow, type BulkWhat } from './pobulk'
 
 const cents = (n: number) => fmtMoney(n, { cents: n % 1 !== 0 })
@@ -54,11 +53,11 @@ export function PoTop({ name, sub, sum, sumOf, note, children }: { name: string;
   )
 }
 /* ---------------- the window they're in ---------------- */
-export function PoShell({ level, size, onClose, name, sub, side, sideFoot, top, sum, sumOf, note, title, tag, line, tools, always, sideWide, footer, children }: {
+export function PoShell({ level, size, onClose, name, sub, side, sideFoot, top, sum, sumOf, note, title, tag, line, tools, always, sideWide, pin, footer, children }: {
   level: number; size: 'xl' | 'est'; onClose: () => void; /** more room on the green (boxes to type in) */ sideWide?: boolean
   /** the job, and what's under its name */ name: string; sub?: React.ReactNode
   /** on the green: a computer's side, a phone's top */ side?: React.ReactNode; sideFoot?: React.ReactNode; top?: React.ReactNode; sum?: string; /** a phone: whose it is, over the amount ("Philip’s pay", "Infinity") */ sumOf?: React.ReactNode; note?: React.ReactNode
-  /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode; /** what somebody gets: its name and its switch on one line, on a phone too */ always?: boolean
+  /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode; /** what somebody gets: its name and its switch on one line, on a phone too */ always?: boolean; /** at the foot of what scrolls, always in sight */ pin?: React.ReactNode
   footer: React.ReactNode; children: React.ReactNode
 }) {
   return (
@@ -87,9 +86,11 @@ export function PoShell({ level, size, onClose, name, sub, side, sideFoot, top, 
     >
       {/* (Dec 29, 10:16, Jacob: "it's like scrolling behind it") the room over the first line is part of what scrolls: as a
           padding, the lines showed in it over the pinned names */}
-      <div className="h-3 max-md:h-2.5" aria-hidden />
-      {children}
-      <div className="h-6" aria-hidden />
+      <div className="flex min-h-full flex-col">
+        <div className="h-3 shrink-0 max-md:h-2.5" aria-hidden />
+        {children}
+        {pin ? <div className="sticky bottom-0 z-[7] mt-auto bg-[linear-gradient(to_top,var(--color-white)_calc(100%-1rem),transparent)] pb-3 pt-5 max-md:pb-2.5" data-po-pin>{pin}</div> : <div className="h-6 shrink-0" aria-hidden />}
+      </div>
     </Modal>
   )
 }
@@ -138,21 +139,42 @@ const CELL = 'h-9 w-full rounded-lg border border-transparent bg-wash px-2 text-
 const unitOf = (l: IPOLine) => l.qty.replace(/^[\d,.\s]+/, '')
 /** an area's name the way the estimator wrote it, taken apart: its name, and his measurements small under it */
 export const areaName = (room: string): { name: string; more: string } => (room.trim() ? areaParts(room) : { name: 'The work', more: '' })
-/** (Dec 28, 19:19, Jacob: "see the estimate and see the PO") what the customer pays, beside what he's paid: for a line, for
- *  a whole room (priced as one, not by the line), and in all. The office's eyes only */
-export type Beside = { of: (l: L, i: number) => number | undefined; room: (room: string) => number; all: number }
-export function besideOf(est: Pick<EstPO, 'lines' | 'sold' | 'whole'> | null | undefined, all: number): Beside | undefined {
-  if (!est || !all) return undefined
-  const by = new Map(keyed(est.lines).map((l, i) => [l.k, est.sold[i]]))
-  const rooms = new Map<string, number>()
-  est.whole.forEach((w) => rooms.set(w.room.trim().toLowerCase(), (rooms.get(w.room.trim().toLowerCase()) || 0) + w.amount))
-  return { of: (l) => (l.k ? by.get(l.k) : undefined), room: (r) => rooms.get(r.trim().toLowerCase()) || 0, all }
-}
 /** what was typed on a line: how much, his rate, or his pay */
 export type Typed = { i: number; what: 'qty' | 'rate' | 'pay' }
+/** the columns of an area's name and the total: his pay, what the customer pays, what's under ··· */
+const AREA_COLS = (prices: boolean, edit: boolean, est: boolean) => cn('grid items-center gap-x-3 px-4', !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_2rem]' : 'grid-cols-[minmax(0,1fr)]')
+  : edit ? (est ? 'grid-cols-[minmax(0,1fr)_5.75rem_5rem_2rem] max-sm:grid-cols-[minmax(0,1fr)_auto_2rem]' : 'grid-cols-[minmax(0,1fr)_6rem_2rem] max-sm:grid-cols-[minmax(0,1fr)_auto_2rem]')
+    : est ? 'grid-cols-[minmax(0,1fr)_5.5rem_5.5rem] max-sm:grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_6rem] max-sm:grid-cols-[minmax(0,1fr)_auto]')
 /** how much of the estimate it comes to, with whoever else is on the job (over: more than it should be) */
 export type Share = { pct: number; sold: number; over: boolean; limit: number; /** the others on it: "Leo" */ with?: string }
-export function PoAreas({ lines, changes = [], onChange, prices = true, beside, hot, locked, none, folded, onBulk, total, share, kept, find }: {
+/** (Dec 29, 10:34, Jacob: "you should see the total, estimate PO the whole time, so you can see the ratio as you adjust things…
+ *  now you have to scroll down to the bottom to see") his total, the estimate and how much of it that is: at the foot of the
+ *  window, in sight the whole time. Its numbers are under their columns */
+export function PoSum({ total, share, est, edit, kept }: { total: number; share?: Share; /** the estimate's column is showing: what it comes to */ est?: number; edit: boolean; /** what was just done, right over it */ kept?: React.ReactNode }) {
+  const pct = share && <b className={cn('text-[1.0625rem] font-semibold tnum', share.over ? 'text-[#ffb3a0]' : 'text-[#f6f3ec]')}>{share.pct}%</b>
+  return (
+    <>
+      {kept}
+      <div className="relative overflow-hidden rounded-[0.875rem] bg-forest-700 text-[1.0625rem] font-semibold text-[#f6f3ec] shadow-[0_0.5rem_1.25rem_-0.75rem_rgba(28,48,40,.55)]" data-po-sum>
+        <div className={cn(AREA_COLS(true, edit, !!est), 'min-h-[3.25rem] py-2 max-sm:!flex max-sm:min-h-12 max-sm:justify-between max-sm:gap-x-4')}>
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-4 max-sm:order-2">
+            <span className="max-sm:hidden">Total</span>
+            {share && <span className="text-[0.9375rem] font-normal text-forest-200" data-po-share={share.pct}>{pct}<span className="max-sm:hidden"> of the {est ? 'estimate' : `${fmtMoney(share.sold)} estimate`}</span><span className="tnum sm:hidden"> of {fmtMoney(share.sold)}</span>{share.with && `, with ${share.with}`}</span>}
+          </span>
+          <span className={cn('text-right tnum max-sm:text-[1.125rem]', edit && 'sm:pr-2')} data-ipo-total>{fmtMoney(total)}</span>
+          {!!est && <span className="text-right text-[0.9375rem] font-normal tnum text-forest-200 max-sm:hidden" data-po-sold-total>{fmtMoney(est)}</span>}
+        </div>
+        {share && (
+          <span className="absolute inset-x-0 bottom-0 block h-1 bg-white/[.12]" aria-hidden>
+            <span className={cn('block h-full transition-[width] duration-300', share.over ? 'bg-[#f0937d]' : 'bg-[#a9dcc0]')} style={{ width: `${Math.min(100, share.pct)}%` }} />
+            <span className="absolute bottom-0 h-full w-[0.1875rem] bg-forest-800" style={{ left: `${share.limit}%` }} />
+          </span>
+        )}
+      </div>
+    </>
+  )
+}
+export function PoAreas({ lines, changes = [], onChange, prices = true, beside, hot, locked, none, folded, onBulk, find }: {
   lines: L[]; changes?: IPO['changes']; onChange?: (ls: IPOLine[], did?: Typed) => void; prices?: boolean
   beside?: Beside
   /** the lines a change touches */ hot?: number[]
@@ -160,7 +182,6 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
   /** said when there's nothing on it */ none?: string
   /** starts with only the areas and what each comes to */ folded?: boolean
   /** this area's lines changed at once */ onBulk?: (room: string) => void
-  total: number; share?: Share; /** what was just done, right over the total */ kept?: React.ReactNode
   /** counted up: go to the first line with no pay */ find?: number
 }) {
   const areas = areasOf(lines)
@@ -186,9 +207,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
     !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_6.5rem_2rem]' : 'grid-cols-[minmax(0,1fr)_6.5rem]')
       : edit ? (est ? 'grid-cols-[minmax(0,1fr)_5.75rem_5rem_5.75rem_5rem_2rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5.25rem_6rem_2rem]')
         : (est ? 'grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_5.5rem_5.5rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem]'))
-  const AREA = cn('grid items-center gap-x-3 px-4', !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_2rem]' : 'grid-cols-[minmax(0,1fr)]')
-    : edit ? (est ? 'grid-cols-[minmax(0,1fr)_5.75rem_5rem_2rem] max-sm:grid-cols-[minmax(0,1fr)_auto_2rem]' : 'grid-cols-[minmax(0,1fr)_6rem_2rem] max-sm:grid-cols-[minmax(0,1fr)_auto_2rem]')
-      : est ? 'grid-cols-[minmax(0,1fr)_5.5rem_5.5rem] max-sm:grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_6rem] max-sm:grid-cols-[minmax(0,1fr)_auto]')
+  const AREA = AREA_COLS(prices, edit, !!est)
   /* a phone: a line's name over its boxes; not being changed, its name and his pay */
   const PHONE = !prices ? '' : edit ? 'max-sm:grid-cols-[1fr_1fr_1.15fr_2rem] max-sm:gap-x-2 max-sm:gap-y-1.5' : 'max-sm:grid-cols-[minmax(0,1fr)_auto]'
   const soldIn = (a: (typeof areas)[number]) => (est ? a.lines.reduce((n, x) => n + (est.of(x.l, x.i) || 0), est.room(a.room)) : 0)
@@ -292,28 +311,6 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
           <span>On the estimate, not on this PO</span><span /><span className="text-right tnum">{rest < 0 ? `-${fmtMoney(-rest)}` : fmtMoney(rest)}</span>{edit && <span />}
         </div>
       )}
-      {/* (Dec 29, 10:34, Jacob: "you should see the total, estimate PO the whole time, so you can see the ratio as you adjust
-          things… now you have to scroll down to the bottom to see") always in sight, at the foot of the lines */}
-      {prices && (lines.length > 0 || changes.length > 0) ? (
-        <div className="sticky bottom-0 z-[7] mt-2 bg-[linear-gradient(to_top,var(--color-white)_calc(100%-0.75rem),transparent)] pb-2 pt-3" data-po-sum>
-          {kept}
-          <div className={cn(AREA, 'relative min-h-[3.5rem] overflow-hidden rounded-[0.875rem] bg-forest-700 py-2.5 text-[1.0625rem] font-semibold text-[#f6f3ec]')}>
-            <span className="flex min-w-0 flex-wrap items-baseline gap-x-4">
-              <span>Total</span>
-              {share && <span className="text-[0.9375rem] font-normal text-forest-200" data-po-share={share.pct}><b className={cn('mr-1 text-[1.0625rem] font-semibold tnum', share.over ? 'text-[#ffb3a0]' : 'text-[#f6f3ec]')}>{share.pct}%</b>of the {est ? <><span className="max-sm:hidden">estimate</span><span className="sm:hidden">{fmtMoney(share.sold)}</span></> : <span className="tnum">{fmtMoney(share.sold)}</span>}{!est && ' estimate'}{share.with && `, with ${share.with}`}</span>}
-            </span>
-            <span className={cn('text-right tnum', edit && 'pr-2')} data-ipo-total>{fmtMoney(total)}</span>
-            {est && <span className="text-right text-[0.9375rem] font-normal tnum text-forest-200 max-sm:hidden" data-po-sold-total>{fmtMoney(est.all)}</span>}
-            {edit && <span />}
-            {share && (
-              <span className="absolute inset-x-0 bottom-0 block h-1 bg-white/[.12]" aria-hidden>
-                <span className={cn('block h-full transition-[width] duration-300', share.over ? 'bg-[#f0937d]' : 'bg-[#a9dcc0]')} style={{ width: `${Math.min(100, share.pct)}%` }} />
-                <span className="absolute bottom-0 h-full w-[0.1875rem] bg-forest-800" style={{ left: `${share.limit}%` }} />
-              </span>
-            )}
-          </div>
-        </div>
-      ) : kept}
     </div>
   )
 }
