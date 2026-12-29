@@ -75,7 +75,7 @@ export function dropJob(st: Store, id: string) {
   const out = <T extends { jobId?: string }>(list: T[]) => list.filter((x) => x.jobId !== id)
   st.tasks = out(st.tasks); st.money = out(st.money); st.pos = out(st.pos); st.mats = out(st.mats as any) as any; st.checks = out(st.checks); st.bookings = out(st.bookings)
   st.ready = out(st.ready as any) as any; st.notices = out(st.notices as any) as any; st.punch = out(st.punch); st.ipos = out(st.ipos); st.estimates = out(st.estimates); st.events = out(st.events as any) as any
-  st.shortages = out(st.shortages as any) as any; st.files = out(st.files)
+  st.shortages = out(st.shortages as any) as any; st.files = out(st.files); st.chat = out(st.chat)
   st.lost = st.lost.filter((l) => l.name !== name)
 }
 

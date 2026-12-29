@@ -48,7 +48,7 @@ export async function deliverAsk(id: string, crews: PersonKey[]): Promise<void> 
     const link = REAL.poPage ? await REAL.poPage(id, crew) : null, goes = link ? askGoes(s, { jobId: a.jobId, crew, lines: one.lines }, link) : null
     const did: string[] = [], bad: string[] = []
     if (link && phone) {
-      const r = await sendPage({ phone, name: PEOPLE[crew].name, project: job, ...goes!, link })
+      const r = await sendPage({ phone, name: PEOPLE[crew].name, project: job, ...goes!, link, jobId: a.jobId })
       if (r.ok) did.push('WhatsApp'); else if (r.own) own.push({ name: first, phone, text: goes!.text, mark: { t: 'ask', id, crew } }); else bad.push(`WhatsApp: ${r.why}`)
     } else if (!phone) bad.push('no phone number')
     if (link && mails.length && (await emailWork(mails, goes!.mail))) did.push('email')

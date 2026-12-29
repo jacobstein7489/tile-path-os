@@ -36,7 +36,7 @@ function dig(o: any, out: Media[] = [], deep = 0): Media[] {
   return out;
 }
 /** the parts of a WhatsApp message Tile OS keeps: its words (a caption too), its kind, its photos/videos/voice note */
-export function readMessage(p: any): { text: string; kind: string; media: Media[]; /** the answer they tapped, by its id */ pick?: string } {
+export function readMessage(p: any): { text: string; kind: string; media: Media[]; /** the answer they tapped, by its id */ pick?: string; /** (Dec 29) sent on: someone else wrote it */ fwd?: boolean } {
   const b = p?.body && typeof p.body === "object" ? p.body : p || {};
   let kind = String(b.type || p?.type || "text").toLowerCase();
   const media: Media[] = [];
@@ -59,7 +59,7 @@ export function readMessage(p: any): { text: string; kind: string; media: Media[
     || (kind === "reaction" ? String(b.reaction?.emoji || "").trim() : "")
     || (kind === "location" ? [b.location?.name, b.location?.address].filter(Boolean).join(", ") : "");
   const pick = String(b.interactive?.button_reply?.id || b.interactive?.list_reply?.id || "").slice(0, 256);
-  return { text: text.slice(0, 4000), kind, media: media.slice(0, 10), ...(pick ? { pick } : {}) };
+  return { text: text.slice(0, 4000), kind, media: media.slice(0, 10), ...(pick ? { pick } : {}), ...(b.context?.forwarded || b.context?.frequently_forwarded ? { fwd: true } : {}) };
 }
 /** what it is, when it came with no words */
 const plain = (kind: string) => (kind === "audio" || kind === "voice" ? "A voice note" : kind === "video" ? "A video" : kind === "document" ? "A file" : kind === "sticker" ? "A sticker" : "A photo");
@@ -90,12 +90,12 @@ export async function takeWhatsApp(request: Request): Promise<Response> {
   const row = {
     collection: "notices", id: "wa." + id, client_id: "whatsapp-in", updated_at: new Date().toISOString(),
     data: { id: "wa." + id, text: m.text || (m.media.length ? plain(m.kind) : "A WhatsApp message"), when: "Just now", kind: "field", unread: !echo,
-      wa: { from: echo ? to : from, to: echo ? from : to, name: echo ? "" : name, body: m.text, type: m.kind, media: m.media, at, echo: echo || undefined } },
+      wa: { from: echo ? to : from, to: echo ? from : to, name: echo ? "" : name, body: m.text, type: m.kind, media: m.media, at, echo: echo || undefined, ...(m.fwd ? { fwd: true } : {}) } },
   };
   /* (Dec 26) "Which project is this video for?" and they tapped one: theirs, all of them, are that project's. Nothing to
      read into it: the message is done */
   const which = /^wf:([\w.-]{1,90}):([\w-]{1,60})$/.exec(m.pick || "");
-  if (which) { (row.data as any).jobId = which[2]; Object.assign(row.data.wa, { done: true, how: "hand" }); row.data.unread = false; }
+  if (which) { (row.data as any).jobId = which[2]; Object.assign(row.data.wa, { done: true, how: "hand", pick: true }); row.data.unread = false; }
   /* a "thumbs up" taken back says nothing */
   if (m.kind === "reaction" && !m.text) return Response.json({ ok: true, kept: false });
   /* (Dec 26) once: the same message posted again by Telnyx changes nothing (it used to start over, its to-dos and its
@@ -103,6 +103,8 @@ export async function takeWhatsApp(request: Request): Promise<Response> {
   const { error } = await db().from("tileos_records").upsert(row, { onConflict: "collection,id", ignoreDuplicates: true });
   if (error) { console.error("whatsapp not kept", error); return new Response("Not kept", { status: 500 }); }
   if (which) await pickedJob(which[1], which[2]).catch((e) => console.error("whatsapp: which project", e));
+  /* (Dec 29) into its job's chat right away (every minute too: one whose job shows a little later) */
+  else await import("./waplace.server").then((x) => x.waPlaceNow(undefined, Date.now(), (echo ? to : from).replace(/\D/g, "").slice(-10))).catch((e) => console.error("whatsapp: which job", e));
   /* (Dec 24) they wrote: what the office left to go once they replied, goes now */
   if (!echo && from) await sendQueued(from).catch((e) => console.error("whatsapp: the waiting answer", e));
   return Response.json({ ok: true, kept: true });
@@ -148,7 +150,8 @@ export async function sendQueued(phone: string): Promise<number> {
   for (const it of items) {
     const r = await sendWhatsApp(phone, it.text).catch((e: any) => ({ ok: false as const, why: String(e?.message || e).slice(0, 120) }));
     if (r.ok) n++;
-    await keepOurs({ id: it.id, phone, body: it.text, who: it.name, by: it.by, sent: r });
+    /* (its first line, whose it is, isn't part of what he wrote) */
+    await keepOurs({ id: it.id, phone, body: it.text.replace(/^\*[^*\n]{1,120}\*\n/, ""), who: it.name, by: it.by, sent: r });
   }
   return n;
 }
@@ -156,10 +159,10 @@ export async function sendQueued(phone: string): Promise<number> {
 /* ---------------- (Dec 29, 10:51, Jacob: "I don't see it… You don't see what's going on") a message of ours, and how far it got ---------------- */
 type Sent = { ok: true; id: string; from?: string } | { ok: false; why?: string };
 /** one the server sent itself, in their chat: its words, the number it went from, and WhatsApp's own id for it (its reports come by that) */
-export async function keepOurs(o: { id: string; phone: string; body: string; who?: string; by?: string; at?: string; sent?: Sent; more?: Record<string, unknown> }): Promise<void> {
+export async function keepOurs(o: { id: string; phone: string; body: string; who?: string; by?: string; at?: string; sent?: Sent; /** (Dec 29) the job it's about: it's in that job's chat */ jobId?: string; more?: Record<string, unknown> }): Promise<void> {
   const at = o.at || new Date().toISOString(), sid = o.sent?.ok ? o.sent.id : "";
   await db().from("tileos_records").upsert({ collection: "notices", id: o.id, client_id: "whatsapp-out", updated_at: new Date().toISOString(),
-    data: { id: o.id, text: `${o.who || "Tile OS"}: ${o.body}`, when: "Just now", kind: "field", unread: false,
+    data: { id: o.id, ...(o.jobId ? { jobId: o.jobId } : {}), text: `${o.who || "Tile OS"}: ${o.body}`, when: "Just now", kind: "field", unread: false,
       wa: { from: `+1${ten(o.phone)}`, to: "", body: o.body, type: "text", at, echo: true, done: true, ...(o.by ? { by: o.by } : {}), ...(sid ? { sid, ...(o.sent?.ok && o.sent.from ? { us: o.sent.from } : {}) } : {}), ...(o.sent && !o.sent.ok ? { failed: o.sent.why || "It didn’t go." } : {}), ...o.more } } }, { onConflict: "collection,id" });
   /* (a report can be here before its line) */
   if (sid) { const r = await early(sid); if (r) await onLine(sid, r); }
@@ -233,13 +236,13 @@ async function wroteToday(phone: string): Promise<boolean> {
 /** a message of ours to someone, sent by the server (David sent a PO on from his own page: nobody has Tile OS open): our own
  *  words when they wrote in the last day; else the approved message with the page on its button; else "please reply", and
  *  ours goes when they do. It's in their chat, whichever way it went */
-export async function officeWrites(o: { phone: string; first: string; project: string; text: string; form: "po" | "check" | "ask"; page: string; by?: string }): Promise<Written> {
+export async function officeWrites(o: { phone: string; first: string; project: string; text: string; form: "po" | "check" | "ask"; page: string; by?: string; /** (Dec 29) the job it's about */ jobId?: string }): Promise<Written> {
   const id = ten(o.phone);
   if (id.length !== 10) return { ok: false, why: "no phone number" };
   const { sendWhatsApp, sendForm } = await import("./telnyx.server");
   const { formOf, formWords } = await import("./waforms");
   const t0 = Date.now();
-  const line = (id1: string, body: string, sent?: Sent, more: Record<string, unknown> = {}, after = 0) => keepOurs({ id: id1, phone: o.phone, body, by: o.by, at: new Date(t0 + after).toISOString(), sent, more });
+  const line = (id1: string, body: string, sent?: Sent, more: Record<string, unknown> = {}, after = 0) => keepOurs({ id: id1, phone: o.phone, body, by: o.by, at: new Date(t0 + after).toISOString(), sent, jobId: o.jobId, more });
   if (await wroteToday(o.phone).catch(() => false)) {
     const r = await sendWhatsApp(o.phone, o.text);
     if (r.ok) { await line(`wa.out.${t0}`, o.text, r); return { ok: true }; }

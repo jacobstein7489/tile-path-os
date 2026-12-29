@@ -80,7 +80,11 @@ export const REAL: {
   waClaim?: (notice: string) => Promise<boolean>
   /** (Dec 23) a WhatsApp message from the office's number — window: it's been more than a day since they wrote */
   waSend?: (to: string, text: string) => Promise<{ ok: true; id: string; /** (Dec 29) the number it went from */ from?: string } | { ok: false; why: string; window?: boolean }>
-  waSetup?: () => Promise<{ ok: true; url: string; key: boolean; signed: boolean } | { ok: false; why: string }>
+  /** (Dec 29) a job's chat message, to the contractor or the installer: each in his own chat, from the office's number. Asked twice, it
+   *  still goes once. link: its page. own: WhatsApp doesn't let the office write to him first */
+  chatSend?: (d: import('@/lib/chatpage').ChatOut) => Promise<import('@/lib/chatpage').ChatGot>
+  chatLink?: (jobId: string, id: string) => Promise<string | null>
+  waSetup?: () => Promise<{ ok: true; url: string; key: boolean; signed: boolean; number?: { phone: string; ok: boolean; word: string } } | { ok: false; why: string }>
   /** (Dec 23) the Telnyx side done by Tile OS: the profile with its address, every WhatsApp number linked to it */
   waConnect?: () => Promise<{ ok: true; numbers: { phone: string; name?: string; state: string; linked: boolean }[]; profile: string } | { ok: false; why: string }>
   /** (Dec 24) the approved messages at Meta: how each stands; submit: sent to Meta (the admin) */
@@ -188,7 +192,8 @@ export function useSaveStatus() {
 const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 const REL = /^(Today|Tomorrow|Yesterday|Just now|Now|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Next Mon|This week|In 2 weeks|\d+ days? late)$/
 /* fields where a weekday is a repeating day, not a date */
-const KEEP_KEYS = new Set(['repeatAt', 'label', 'title', 'name', 'kind', 'text', 'short'])
+/* (Dec 29) and what someone wrote stays what he wrote: a WhatsApp that only said "Tomorrow" read "Dec 30" the day after */
+const KEEP_KEYS = new Set(['repeatAt', 'label', 'title', 'name', 'kind', 'text', 'short', 'body', 'heard'])
 function isoAt(label: string, ref: string): string | undefined {
   const l = label.toLowerCase()
   if (l === 'today' || l === 'now' || l === 'just now') return ref

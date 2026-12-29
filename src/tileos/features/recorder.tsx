@@ -16,6 +16,7 @@ import { cn } from '@/tileos/lib/utils'
 import { TODAY, dayShort } from '@/tileos/lib/today'
 import { toast } from '@/tileos/lib/pop'
 import { holdClip, keepClip } from './clips'
+import { addToTray } from './jobchat'
 import { markVisited } from './rounds'
 import { filmed } from './job/fill'
 import { endRoll, rollIn, rollOn, startRoll, type Roll } from './rolls'
@@ -39,7 +40,7 @@ const mb = (n: number) => `${Math.max(1, Math.round(n / 1024 / 1024))} MB`
 
 type Phase = 'starting' | 'ready' | 'rec' | 'saving' | 'saved' | 'nocam'
 
-export function VideoModal({ jobId, level, from = 'Site visit', update }: { jobId: string; level: number; /** what it came with (Site visit, Added) */ from?: string; /** (Dec 27) it's for that day's update */ update?: string }) {
+export function VideoModal({ jobId, level, from = 'Site visit', update, chat }: { /** (Dec 29) for the job's chat: stopped, it's in the box, ready to send */ chat?: boolean; jobId: string; level: number; /** what it came with (Site visit, Added) */ from?: string; /** (Dec 27) it's for that day's update */ update?: string }) {
   const s = useStore()
   const job = s.jobs[jobId]
   const view = React.useRef<HTMLVideoElement>(null)
@@ -193,6 +194,7 @@ export function VideoModal({ jobId, level, from = 'Site visit', update }: { jobI
       await Promise.race([Promise.all(files.map((f) => holdClip(jobId, f))), new Promise((r) => setTimeout(r, 8000))])
       s.close(); void filmed(jobId, update, { files, heard: words, stills: stills.current }).then((entry) => { if (r) void rollIn(r, entry) }); return
     }
+    if (chat) { s.close(); void addToTray(jobId, files).then(() => r && endRoll(r)); return }
     void Promise.all(files.map((f) => keepClip(jobId, f, from))).then(() => r && endRoll(r))
     if (from === 'Site visit') markVisited(jobId, true)
     setSaved(files)
@@ -240,7 +242,7 @@ export function VideoModal({ jobId, level, from = 'Site visit', update }: { jobI
             {why === 'denied' && <div className="text-[0.875rem] leading-relaxed text-white/70">On an iPhone: Settings → Apps → Safari → Camera and Microphone → Allow. Then open this again.</div>}
             <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded-full bg-white px-5 text-[0.9375rem] font-semibold text-black" data-recorder-phone>
               <Video className="h-5 w-5" />Use the phone’s camera
-              <input type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; if (update) { s.close(); void filmed(jobId, update, { files: [f] }); return } void keepClip(jobId, f, from); if (from === 'Site visit') markVisited(jobId, true); setSaved([f]); setPhase('saved') }} />
+              <input type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; if (update) { s.close(); void filmed(jobId, update, { files: [f] }); return } if (chat) { s.close(); void addToTray(jobId, [f]); return } void keepClip(jobId, f, from); if (from === 'Site visit') markVisited(jobId, true); setSaved([f]); setPhase('saved') }} />
             </label>
           </div>
         )}

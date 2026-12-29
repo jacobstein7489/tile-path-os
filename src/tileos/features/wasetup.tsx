@@ -1,107 +1,193 @@
-/* (Dec 22, Jacob: "Can we connect WhatsApp already?") Settings → Connections: WhatsApp. What's left to do to connect the
- * company's WhatsApp number (through Telnyx), the address to paste in Telnyx (its secret code in it — the admin only),
- * and whether the keys are in. Numbered, the way the screens are: Telnyx's own words for its menus. */
+/* Settings, Connections: WhatsApp.
+ * (Dec 29, 16:57, Jacob, with a picture of it: "need me to do something here? and can you clean this page a bit") It was the whole
+ * setup, every message Meta looks at and a box to try it, all open at once. Now it says where it stands in one line, and what's his to
+ * decide: who gets a message, and what goes out by itself. The rest is there when it's asked for (···). Not connected yet: the steps,
+ * and nothing else */
 import * as React from 'react'
-import { Check, Copy, Link2, MessageCircle, Send } from 'lucide-react'
-import { Button, CardHeader, IconCircle, TextArea } from '@/tileos/components/ui/core'
+import { Check, ChevronDown, Copy, FlaskConical, Link2, ListChecks, MessageCircle, MoreHorizontal, RefreshCw, Send } from 'lucide-react'
+import { Avatar, Button, ROUND_BTN, TextArea } from '@/tileos/components/ui/core'
 import { Card } from '@/tileos/components/ui/page'
+import { Menu, MenuItem, MenuSep, Modal } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
+import { cn } from '@/tileos/lib/utils'
 import { REAL } from '@/tileos/lib/save'
 import { toast } from '@/tileos/lib/pop'
 import { useStore } from '@/tileos/store'
 import { PEOPLE, CREWS, crewInfo, type PersonKey } from '@/tileos/data/model'
+import { WA_FORMS, formWords, type WaAuto, type WaFormKey } from '@/lib/waforms'
+import { TOPICS, whoGets, type WaWho } from '@/lib/wasort'
 import { insidePeople } from './steps-ui'
-import { WaFormsSection } from './waforms-ui'
+import { Switch } from './automations'
+import { loadForms, setWaAuto, STATUS, useWaForms } from './waforms-ui'
+import { officePhone, phoneShown } from './wachat'
 
-/** (Dec 23, Jacob: "Could we work on WhatsApp connection? I want to start testing it") try it before the number is
- *  connected: a message typed here goes the same way one from WhatsApp does — on the Inbox from that person, and the
- *  AI makes the to-dos it asks for (one Undo) */
-function TryIt() {
-  const s = useStore()
-  const people = [...insidePeople(s), ...CREWS.filter((k) => PEOPLE[k])]
-  const [who, setWho] = React.useState<PersonKey>(people.includes('yakov' as PersonKey) ? ('yakov' as PersonKey) : people[0])
-  const [text, setText] = React.useState('')
-  const send = () => {
-    const v = text.trim()
-    if (!v) return
-    const phone = s.team.find((m) => m.key === who)?.phone || crewInfo[who]?.phone || ''
-    s.commit((st) => { st.notices.unshift({ id: 'wa.try' + Date.now().toString(36), text: 'A WhatsApp message', when: 'Just now', kind: 'field', unread: true, wa: { from: phone, name: PEOPLE[who]?.name || who, body: v } }) }, 'Sent the way WhatsApp sends it', { sub: 'In a few seconds: on the Inbox, with the to-dos it asks for.', undo: false })
-    setText('')
-  }
+type Con = Awaited<ReturnType<NonNullable<typeof REAL.waConnect>>>
+const LINE = 'flex min-h-14 items-center gap-4 border-t border-line-2 px-6 py-2 max-sm:px-4'
+const NAME = 'min-w-0 flex-1 text-[0.9375rem] leading-snug text-ink'
+/** what goes out by itself, when it's turned on: in a line each */
+const BY_ITSELF: { key: keyof WaAuto; form?: WaFormKey; label: string }[] = [
+  { key: 'which', label: 'Someone on two jobs doesn’t say which: ask him' },
+  { key: 'night', form: 'night', label: 'The evening before: tell each crew where they are tomorrow' },
+  { key: 'photos', form: 'photos', label: '3:30 PM: ask each crew for today’s photos' },
+  { key: 'remind', form: 'remind', label: 'Before a visit or a meeting: remind whoever goes' },
+  { key: 'happened', form: 'happened', label: 'After it: ask if it happened' },
+]
+
+export function WhatsAppCard() {
+  const s = useStore(), forms = useWaForms()
+  const [st, setSt] = React.useState<Awaited<ReturnType<NonNullable<typeof REAL.waSetup>>> | null>(null)
+  const [con, setCon] = React.useState<Con | 'busy' | null>(null), [more, setMore] = React.useState<'' | 'steps' | 'words' | 'try'>('')
+  React.useEffect(() => { if (REAL.waSetup) void REAL.waSetup().then(setSt).catch((e) => setSt({ ok: false, why: e?.message || 'Couldn’t check' })); void loadForms() }, [])
+  const connect = () => { if (!REAL.waConnect || con === 'busy') return; setCon('busy'); void REAL.waConnect().then(setCon).catch((e) => setCon({ ok: false, why: e?.message || 'Couldn’t reach Tile OS’s server' })) }
+  const admin = !!REAL.admin, key = !!st && st.ok && st.key, now = con && con !== 'busy' ? con : null
+  /* it works: a message has come through it, or Connect just said so */
+  const phone = (now?.ok && now.numbers.find((n) => n.linked)?.phone) || officePhone(s), on = !!phone && (st === null || key)
+  /* (17:05: it was locked for a review, and this still said "Connected") what WhatsApp says right now */
+  const stand = st?.ok ? st.number : undefined
+  const list = forms.forms || [], left = list.filter((f) => f.status === 'none'), no = list.filter((f) => f.status === 'rejected' || f.status === 'paused'), wait = list.filter((f) => f.status === 'pending')
+  const meta = !list.length ? forms.why || '' : left.length === list.length ? 'Not sent to Meta yet' : no.length ? `Meta said no to ${no.length}` : left.length ? `${left.length} not sent to Meta yet` : wait.length ? 'Waiting for Meta, usually a day' : 'Approved by Meta'
+  const team = s.team as { key: string; role?: string; status?: string }[]
+  const people = s.team.filter((m) => m.status !== 'off' && m.role !== 'crew' && m.role !== 'client' && PEOPLE[m.key as PersonKey]).map((m) => m.key as PersonKey)
+  const give = (k: keyof WaWho, p?: PersonKey) => s.commit((x) => { const w = { ...(x.rules.waWho || {}) }; if (p) w[k] = p; else delete w[k]; x.rules.waWho = w }, undefined, { undo: false })
   return (
-    <div className="border-t border-line-2 px-6 py-4 max-sm:px-4" data-wa-try>
-      <div className="text-[0.9375rem] font-semibold text-ink">Try it now</div>
-      <div className="mt-0.5 text-[0.875rem] text-muted">Type a message as if it came on WhatsApp. It goes the same way a real one will.</div>
-      <div className="mt-3 flex flex-col gap-2">
-        <SearchSelect value={who} onChange={(v) => setWho(v as PersonKey)} search width={320} label="From" options={people.map((k) => ({ key: k, label: PEOPLE[k]?.name || k }))} />
-        <TextArea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder="Like: Need 4 bags of grout at 4 Blinky tomorrow" data-wa-try-text />
-        <Button variant="primary" icon={<Send />} disabled={!text.trim()} onClick={send} className="self-start" data-wa-try-send>Send it</Button>
+    <div data-wa-card={on ? 'on' : 'off'}><Card pad={false}>
+      <div className="flex items-center gap-3 px-6 py-4 max-sm:px-4">
+        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-wash-2 text-ink-2"><MessageCircle className="h-5 w-5" /></span>
+        <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">WhatsApp</span><span className="block text-[0.8125rem] text-muted max-sm:whitespace-nowrap">{phone ? phoneShown(phone) : 'The office’s number, in Tile OS'}</span></span>
+        {on && (stand && !stand.ok ? <span className="shrink-0 text-right text-[0.84375rem] font-semibold leading-snug text-warn-700 max-sm:max-w-[7.5rem]" data-wa-connected="0">{stand.word}</span> : <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.84375rem] font-semibold text-ok-600" data-wa-connected="1"><Check className="h-4 w-4" strokeWidth={2.6} />Connected</span>)}
+        {REAL.cloud && admin && on && (
+          <Menu align="end" width={250} trigger={<button type="button" aria-label="More for WhatsApp" className={cn(ROUND_BTN, 'text-ink-2 hover:bg-wash-2')} data-wa-more><MoreHorizontal /></button>}>
+            <MenuItem icon={<ListChecks className="h-4 w-4" />} onSelect={() => setMore('words')} data-wa-see-words>What Meta approves</MenuItem>
+            <MenuItem icon={<FlaskConical className="h-4 w-4" />} onSelect={() => setMore('try')} data-wa-see-try>Try a message</MenuItem>
+            <MenuSep />
+            <MenuItem icon={<Link2 className="h-4 w-4" />} onSelect={() => setMore('steps')} data-wa-see-steps>How it’s connected</MenuItem>
+          </Menu>
+        )}
       </div>
+      {!REAL.cloud ? <p className="m-0 border-t border-line-2 px-6 py-4 text-[0.9375rem] text-muted max-sm:px-4">In the real app (signed in), this is where WhatsApp is connected.</p>
+        : !on ? <div className="border-t border-line-2 px-6 py-5 max-sm:px-4"><Steps st={st} has={key} con={con} connect={connect} /></div>
+        : (
+          <>
+            {/* the one thing to press, while there is one */}
+            {admin && (!!meta || !list.length) && (
+              <div className={cn(LINE, 'max-sm:flex-wrap max-sm:gap-y-2.5 max-sm:py-3')} data-wa-meta={left.length ? 'send' : no.length ? 'no' : wait.length ? 'wait' : list.length ? 'ok' : ''}>
+                <span className={cn(NAME, left.length > 0 && 'max-sm:basis-full')}>Messages to write first with<span className={cn('block text-[0.8125rem]', no.length ? 'text-bad-600' : 'text-muted')}>{meta || 'Checking with Meta'}</span></span>
+                {left.length > 0 ? <Button variant="primary" icon={<Send />} disabled={forms.busy} onClick={() => void loadForms({ submit: true })} className="max-sm:w-full" data-wa-forms-send>{forms.busy ? 'Sending' : 'Send to Meta for approval'}</Button>
+                  : no.length ? <Button onClick={() => setMore('words')} data-wa-meta-see>See which</Button>
+                  : wait.length ? <button type="button" onClick={() => void loadForms({ force: true })} disabled={forms.busy} aria-label="Check again" title="Check again" className={cn(ROUND_BTN, 'text-ink-2 hover:bg-wash-2 disabled:opacity-50')} data-wa-forms-check><RefreshCw className={cn(forms.busy && 'animate-spin')} /></button>
+                  : list.length > 0 && <Check className="h-5 w-5 shrink-0 text-ok-600" strokeWidth={2.4} />}
+              </div>
+            )}
+            {admin && (
+              <section data-wa-who>
+                <h3 className="m-0 border-t border-line-2 bg-wash px-6 py-2 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-4">Whose phone rings</h3>
+                {TOPICS.map((t, i) => {
+                  const picked = s.rules.waWho?.[t.key] as PersonKey | undefined, usual = whoGets(t.key, { team })?.to as PersonKey | undefined, who = (whoGets(t.key, { team, rules: s.rules.waWho })?.to || usual) as PersonKey | undefined
+                  return (
+                    <div key={t.key} className={cn(LINE, !i && 'border-t-0')} title={t.about} data-wa-who-row={t.key}>
+                      <span className={NAME}>{t.label}</span>
+                      <Menu align="end" width={260} trigger={
+                        <button type="button" className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full pl-1 pr-2 text-[0.9375rem] font-medium text-ink transition hover:bg-wash-2" aria-label={`Who gets ${t.label.toLowerCase()}`} data-wa-who-pick={who || ''}>
+                          {who ? <><Avatar who={who} size={26} />{PEOPLE[who]?.short}</> : <span className="pl-2 text-muted">Nobody yet</span>}<ChevronDown className="h-4 w-4 text-faint" />
+                        </button>
+                      }>
+                        {people.map((p) => <MenuItem key={p} icon={<Avatar who={p} size={22} />} checked={who === p} hint={PEOPLE[p]?.roleLabel} onSelect={() => give(t.key, p === usual && t.key !== 'job' ? undefined : p)} data-wa-who-person={p}>{PEOPLE[p]?.name}</MenuItem>)}
+                        {t.key === 'job' && picked && <><MenuSep /><MenuItem onSelect={() => give('job')} data-wa-who-usual>Each job’s own site manager</MenuItem></>}
+                      </Menu>
+                    </div>
+                  )
+                })}
+              </section>
+            )}
+            {/* (17:09: "nothing goes out from that number unless one of you presses Send") all of it is off till it's turned on here */}
+            {admin && (
+              <section data-wa-auto>
+                <h3 className="m-0 border-t border-line-2 bg-wash px-6 py-2 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-4">What goes out by itself</h3>
+                {BY_ITSELF.map((a, i) => {
+                  const is = !!s.rules.wa?.[a.key], ok = !a.form || list.find((f) => f.key === a.form)?.status === 'approved'
+                  return (
+                    <label key={a.key} className={cn(LINE, 'cursor-pointer', !i && 'border-t-0')} title={ok ? undefined : 'Once Meta approves it'} data-wa-auto-row={a.key}>
+                      <span className={cn(NAME, !ok && !is && 'text-muted')}>{a.label}</span>
+                      <Switch on={is} disabled={!ok && !is} onClick={() => setWaAuto(a.key, !is)} label={a.label} />
+                    </label>
+                  )
+                })}
+              </section>
+            )}
+          </>
+        )}
+    </Card>
+    {more === 'steps' && <Modal level={0} size="md" onClose={() => setMore('')} title="How WhatsApp is connected" bodyClass="px-6 pb-6 pt-2 max-sm:px-4"><Steps st={st} has={key} con={con} connect={connect} /></Modal>}
+    {more === 'words' && <Modal level={0} size="md" onClose={() => setMore('')} title="What Meta approves" sub="WhatsApp only lets us write to someone first with these." bodyClass="px-6 pb-6 pt-1 max-sm:px-4"><Words /></Modal>}
+    {more === 'try' && <TryIt onClose={() => setMore('')} />}
     </div>
   )
 }
 
-/** (Dec 23) a phone number the way people read it: +17328893335 → (732) 889-3335 */
-const readable = (p: string) => { const d = p.replace(/\D/g, ''); return d.length === 11 && d[0] === '1' ? `(${d.slice(1, 4)}) ${d.slice(4, 7)}-${d.slice(7)}` : p }
+/** the messages Meta looks at, and how each one stands */
+function Words() {
+  const list = useWaForms((x) => x.forms)
+  return (
+    <div className="flex flex-col" data-wa-forms>
+      {WA_FORMS.map((f) => {
+        const at = list?.find((x) => x.key === f.key), status = at?.status || (list ? 'none' : undefined)
+        return (
+          <div key={f.key} className="border-t border-line-2 py-3.5 first:border-t-0" data-wa-form={f.key} data-wa-form-status={status || ''}>
+            <div className="flex items-baseline gap-4"><span className="min-w-0 flex-1 text-[0.9375rem] font-semibold text-ink">{f.label}</span>{status && <span className={cn('shrink-0 text-[0.8125rem] font-medium', status === 'approved' ? 'text-ok-600' : status === 'rejected' || status === 'paused' ? 'text-bad-600' : 'text-muted')} data-wa-form-state>{STATUS[status]}</span>}</div>
+            <p className="m-0 mt-1 text-[0.875rem] leading-snug text-ink-2" data-wa-form-words>{formWords(f, f.example)}</p>
+            {status === 'rejected' && at?.why && <p className="m-0 mt-1 text-[0.8125rem] text-bad-600">{at.why}</p>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
-export function WhatsAppCard() {
-  const [st, setSt] = React.useState<{ ok: true; url: string; key: boolean; signed: boolean } | { ok: false; why: string } | null>(null)
-  const [con, setCon] = React.useState<Awaited<ReturnType<NonNullable<typeof REAL.waConnect>>> | 'busy' | null>(null)
-  React.useEffect(() => { if (REAL.waSetup) void REAL.waSetup().then(setSt).catch((e) => setSt({ ok: false, why: e?.message || 'Couldn’t check' })) }, [])
+/** (Dec 23) the way Telnyx's screens are: the account at Paid (a trial can't use WhatsApp), the number through Meta's steps, the key.
+ *  Then Connect does the rest */
+function Steps({ st, has, con, connect }: { st: { ok: true; url: string } | { ok: false; why: string } | null; has: boolean; con: Con | 'busy' | null; connect: () => void }) {
   const copy = async (url: string) => { try { await navigator.clipboard.writeText(url) } catch { /* no clipboard */ } toast('Copied. Paste it in Telnyx') }
-  const keys = st && st.ok ? st.key : false
-  const connect = () => {
-    if (!REAL.waConnect || con === 'busy') return
-    setCon('busy')
-    void REAL.waConnect().then(setCon).catch((e) => setCon({ ok: false, why: e?.message || 'Couldn’t reach Tile OS’s server' }))
+  return (
+    <ol className="m-0 flex list-decimal flex-col gap-3 pl-5 text-[0.9375rem] leading-relaxed text-ink-2" data-wa-steps>
+      <li>Telnyx account at <b>Paid</b> level (a trial account can’t use WhatsApp): portal.telnyx.com/#/account/account-levels.</li>
+      <li>In Telnyx, open <b>Messaging</b>, then <b>WhatsApp</b>, and click <b>Connect WhatsApp Business</b>. Follow Meta’s steps with the office number. If it has the WhatsApp Business app, pick the option to keep using the app.</li>
+      <li>In Telnyx, click your name at the top right, then <b>API Keys</b>, then <b>Create API Key</b>. In Lovable, ask: <b>“Add a secret named TELNYX_API_KEY”</b> and paste it.
+        <span className={has ? 'ml-2 inline-flex items-center gap-1 font-semibold text-ok-700' : 'ml-2 text-muted'} data-wa-key={has ? '1' : '0'}>{has ? <><Check className="h-4 w-4" />In</> : 'Not in yet'}</span></li>
+      <li>Press <b>Connect</b>. Tile OS sets up Telnyx by itself.
+        <div className="mt-2 flex flex-col gap-2">
+          <Button variant="primary" icon={<Link2 />} onClick={connect} disabled={con === 'busy'} className="self-start" data-wa-connect>{con === 'busy' ? 'Connecting' : con?.ok ? 'Connect again' : 'Connect'}</Button>
+          {con && con !== 'busy' && (con.ok ? con.numbers.map((n) => (
+            <span key={n.phone} className={n.linked ? 'inline-flex items-center gap-1.5 font-semibold text-ok-700' : 'text-bad-700'} data-wa-number>{n.linked ? <><Check className="h-4 w-4" />{phoneShown(n.phone)} is connected{/pending|onboarding|sync/.test(n.state) ? '. WhatsApp is still finishing its side: try a message in a few minutes' : ''}</> : `${phoneShown(n.phone)} didn’t connect. Press Connect again.`}</span>
+          )) : (
+            <div className="flex flex-col gap-2" data-wa-connect-error>
+              <div className="text-bad-700">{con.why}</div>
+              {/* the way by hand, only if Connect can't: the address for the profile's Webhook URL */}
+              {st && st.ok && <div className="flex min-w-0 items-center gap-2"><input readOnly value={st.url} aria-label="The webhook address" onFocus={(e) => e.target.select()} className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-pure px-3 text-[0.8125rem] text-ink-2 outline-none" data-wa-url /><Button size="sm" icon={<Copy />} onClick={() => copy(st.url)}>Copy</Button></div>}
+            </div>
+          ))}
+        </div>
+      </li>
+      <li>Text the number from your phone. It shows in the Inbox in a few seconds.</li>
+    </ol>
+  )
+}
+
+/** (Dec 23) a message typed here goes the same way one from WhatsApp does: in the Inbox from that person, with the to-dos it asks for */
+function TryIt({ onClose }: { onClose: () => void }) {
+  const s = useStore(), people = [...insidePeople(s), ...CREWS.filter((k) => PEOPLE[k])]
+  const [who, setWho] = React.useState<PersonKey>(people.includes('yakov' as PersonKey) ? ('yakov' as PersonKey) : people[0]), [text, setText] = React.useState('')
+  const send = () => {
+    const v = text.trim(), phone = s.team.find((m) => m.key === who)?.phone || crewInfo[who]?.phone || ''
+    if (!v) return
+    s.commit((st) => { st.notices.unshift({ id: 'wa.try' + Date.now().toString(36), text: 'A WhatsApp message', when: 'Just now', kind: 'field', unread: true, wa: { from: phone, name: PEOPLE[who]?.name || who, body: v } }) }, 'Sent the way WhatsApp sends it', { sub: 'In a few seconds it’s in the Inbox, with the to-dos it asks for.', undo: false })
+    onClose()
   }
   return (
-    <div data-wa-card><Card pad={false}>
-      <CardHeader icon={<IconCircle tone="ok" size={34}><MessageCircle className="h-4 w-4" /></IconCircle>} title="WhatsApp"
-        sub="Messages to the company’s WhatsApp number land in the Inbox. The AI makes the to-dos they ask for, and a voice note becomes words." />
-      <div className="border-t border-line-2 px-6 py-4 text-[0.9375rem] leading-relaxed text-ink-2 max-sm:px-4">
-        {!REAL.cloud ? <p className="text-muted">In the real app (signed in), this is where WhatsApp is connected.</p> : (
-          /* (Dec 23) the way Telnyx's screens are today: the account at Paid (a trial can't use WhatsApp), the number
-             through Meta's steps, the key — then Connect does the rest (no address to paste) */
-          <ol className="flex list-decimal flex-col gap-3 pl-5" data-wa-steps>
-            <li>Telnyx account at <b>Paid</b> level (a trial account can’t use WhatsApp): portal.telnyx.com/#/account/account-levels.</li>
-            <li>In Telnyx, open <b>Messaging</b>, then <b>WhatsApp</b>, and click <b>Connect WhatsApp Business</b>. Follow Meta’s steps with the office number. If it has the WhatsApp Business app, pick the option to keep using the app.</li>
-            <li>In Telnyx, click your name at the top right, then <b>API Keys</b>, then <b>Create API Key</b>. In Lovable, ask: <b>“Add a secret named TELNYX_API_KEY”</b> and paste it.
-              <span className={keys ? 'ml-2 inline-flex items-center gap-1 font-semibold text-ok-700' : 'ml-2 text-muted'} data-wa-key={keys ? '1' : '0'}>{keys ? <><Check className="h-4 w-4" />In</> : 'Not in yet'}</span>
-            </li>
-            <li>Press <b>Connect</b>. Tile OS sets up Telnyx by itself.
-              <div className="mt-2 flex flex-col gap-2">
-                <Button variant="primary" icon={<Link2 />} onClick={connect} disabled={con === 'busy'} className="self-start" data-wa-connect>{con === 'busy' ? 'Connecting…' : con?.ok ? 'Connect again' : 'Connect'}</Button>
-                {con && con !== 'busy' && (con.ok ? (
-                  <div className="flex flex-col gap-1" data-wa-connected>
-                    {con.numbers.map((n) => (
-                      <div key={n.phone} className="flex flex-col">
-                        <span className={n.linked ? 'inline-flex items-center gap-1.5 font-semibold text-ok-700' : 'text-bad-700'}>{n.linked ? <Check className="h-4 w-4" /> : null}{readable(n.phone)}{n.linked ? ' is connected' : ' didn’t connect. Press Connect again.'}</span>
-                        {/* (Dec 23) the number kept on the phone's app: WhatsApp still finishing its side — say so, plainly */}
-                        {n.linked && /pending|onboarding|sync/.test(n.state) && <span className="text-[0.875rem] text-muted" data-wa-finishing>WhatsApp is still finishing its side. Try a message in a few minutes.</span>}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-2" data-wa-connect-error>
-                    <div className="text-bad-700">{con.why}</div>
-                    {/* the way by hand, only if Connect can't: the address for the profile's Webhook URL */}
-                    {st && st.ok && (
-                      <div className="flex min-w-0 items-center gap-2">
-                        <input readOnly value={st.url} aria-label="The webhook address" onFocus={(e) => e.target.select()} className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-pure px-3 text-[0.8125rem] text-ink-2 outline-none" data-wa-url />
-                        <Button size="sm" icon={<Copy />} onClick={() => copy(st.url)}>Copy</Button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </li>
-            <li>Text the number from your phone. It shows in the Inbox in a few seconds.</li>
-          </ol>
-        )}
+    <Modal level={0} size="sm" fit onClose={onClose} title="Try a message" sub="As if it came on WhatsApp. Nothing goes out." bodyClass="px-6 pb-6 pt-2 max-sm:px-4" footer={<Button variant="primary" icon={<Send />} disabled={!text.trim()} onClick={send} className="ml-auto" data-wa-try-send>Send it</Button>}>
+      <div className="flex flex-col gap-3" data-wa-try>
+        <SearchSelect value={who} onChange={(v) => setWho(v as PersonKey)} search width={320} label="From" options={people.map((k) => ({ key: k, label: PEOPLE[k]?.name || k }))} />
+        <TextArea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Like: Need 4 bags of grout at 4 Blinky tomorrow" data-wa-try-text />
       </div>
-      {REAL.cloud && <WaFormsSection />}
-      {REAL.cloud && REAL.admin && <TryIt />}
-    </Card></div>
+    </Modal>
   )
 }

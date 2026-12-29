@@ -20,7 +20,7 @@ import { phoneShown } from './wachat'
 const S = () => useStore.getState()
 const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
 /** what it's about, to put down that he has it */
-export type OwnMark = { t: 'check' | 'po'; id: string } | { t: 'ask'; id: string; crew: PersonKey } | { t: 'day'; day: string; ids: string[] } | { t: 'job'; jobId: string; entry: string }
+export type OwnMark = { t: 'check' | 'po'; id: string } | { t: 'ask'; id: string; crew: PersonKey } | { t: 'day'; day: string; ids: string[] } | { t: 'job'; jobId: string; entry: string } | { t: 'chat'; id: string; p: string }
 export type OwnMsg = { name: string; phone: string; text: string; mark?: OwnMark }
 
 /** his chat, with the message written: WhatsApp on a phone, WhatsApp Web on a computer */
@@ -45,6 +45,7 @@ function put(m: OwnMsg, texted?: boolean) {
   if (!k) return
   S().commit((s: Store) => {
     if (k.t === 'job') { const e = (s.diary[k.jobId] || []).find((x) => x.id === k.entry); if (e) e.shared = { to: Array.from(new Set([...(e.shared?.to || []), m.name])), day: TODAY, time: clockNow() } }
+    else if (k.t === 'chat') { const t = s.chat.find((x) => x.id === k.id)?.to?.find((x) => x.p === k.p); if (t) { t.mine = new Date().toISOString(); delete t.why; delete t.own } }
     else if (k.t === 'ask') { const o = s.asks.find((x) => x.id === k.id)?.list.find((x) => x.crew === k.crew); if (o) delete o.missed }
     else if (k.t === 'day') sentDay(s, k.day, k.ids, m.name, [texted ? 'text' : 'WhatsApp'])
     else {

@@ -9,7 +9,7 @@ import { md, TODAY } from '@/tileos/lib/today'
 import type { Notice } from '@/tileos/data/work'
 import type { FileRec } from '@/tileos/data/jobs'
 import type { PersonKey } from '@/tileos/data/model'
-import { dayHere, fileRec, filesOf, forProject, fromWords, guessJob, histLine, whoIs, type Guess, type WaData, type WaFile, type WaMsg } from '@/lib/wajob'
+import { dayHere, fileRec, filesOf, forProject, fromWords, guessJob, guessTalk, histLine, SMALL, whoIs, withFiles, type Guess, type WaData, type WaFile, type WaMsg } from '@/lib/wajob'
 
 const S = () => useStore.getState()
 const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
@@ -78,6 +78,19 @@ export function saveIn(list: Notice[], jobId: string, how: NonNullable<Guess['ho
   /* (it says so right under them: no pop-up) */
   }, undefined, { undo: false })
 }
+/** (Dec 29) these messages are about this job: they're in its chat, and their photos and videos in its photos */
+export function putInJob(list: Notice[], jobId: string, how: NonNullable<Guess['how']> = 'hand') {
+  const ids = new Set(list.map((n) => n.id)), files = list.filter((n) => projectFiles(n).length)
+  if (!S().jobs[jobId]) return
+  if (files.length) saveIn(files, jobId, how)
+  S().commit((s) => { s.notices.forEach((n) => { if (n.wa && ids.has(n.id)) { n.jobId = jobId; n.wa.how = how } }) }, undefined, { undo: false })
+}
+/** about no job at all: it stays with the person, and isn't asked again */
+export function noJob(list: Notice[]) {
+  const ids = new Set(list.map((n) => n.id))
+  if (list.some((n) => projectFiles(n).length)) keepOut(list)
+  S().commit((s) => { s.notices.forEach((n) => { if (n.wa && ids.has(n.id)) { delete n.jobId; n.wa.filed = 'none' } }) }, undefined, { undo: false })
+}
 /** not for a project (or out of the one it's in): the chat keeps them, no project shows them, and it isn't asked again */
 export function keepOut(list: Notice[]) {
   const ids = new Set(list.map((n) => n.id))
@@ -88,10 +101,33 @@ export function keepOut(list: Notice[]) {
   }, undefined, { undo: false })
 }
 
+/** (Dec 29) words that came or went before they were put in a job's chat by the server (lib/waplace): the last two weeks' */
+function settleWords() {
+  const s = S(), D = dataOf(s), open = s.notices.filter((n) => n.wa && !n.jobId && !n.wa.ask && !n.wa.pick && !n.wa.waiting && n.wa.filed !== 'none' && !withFiles(n.wa as WaMsg['wa']) && ageOf(n) < 14 * DAY)
+  if (!open.length) return
+  const all = s.notices.filter((n) => n.wa && !n.wa.ask).map((n) => ({ ...asMsg(n), wa: { ...n.wa! } })) as WaMsg[], by = new Map<string, WaMsg[]>(), found = new Map<string, Guess>()
+  all.forEach((m) => { const k = ten(m.wa.from); by.set(k, [...(by.get(k) || []), m]) })
+  for (const n of open.sort((a, b) => ageOf(b) - ageOf(a))) {
+    const chat = by.get(ten(n.wa!.from)) || [], me = chat.find((m) => m.id === n.id), g = me ? guessTalk(D, me, chat) : undefined
+    if (me && g?.job) { me.jobId = g.job; me.wa.how = g.how; found.set(n.id, g) }
+  }
+  if (found.size) S().commit((x) => { x.notices.forEach((n) => { const g = found.get(n.id); if (g && n.wa && !n.jobId) { n.jobId = g.job; n.wa.how = g.how } }) }, undefined, { undo: false })
+}
+/** one just sent from here: into its job's chat right away */
+export function placeOne(id: string, jobId?: string) {
+  const s = S(), n = s.notices.find((x) => x.id === id)
+  if (!n?.wa || n.jobId) return
+  const g = jobId ? { job: jobId, how: 'hand' as const } : guessTalk(dataOf(s), asMsg(n), s.notices.filter((x) => x.wa && !x.wa.ask && ten(x.wa.from) === ten(n.wa!.from)).map(asMsg))
+  if (g.job) s.commit((x) => { const y = x.notices.find((z) => z.id === id); if (y?.wa && !y.jobId) { y.jobId = g.job; y.wa.how = g.how } }, undefined, { undo: false })
+}
+/** words from someone who's on a job (or more), and nobody can tell which it's about */
+export const lost = (s: Store, n: Notice): boolean => !!n.wa && !n.wa.echo && !n.jobId && !n.wa.pick && n.wa.filed !== 'none' && !withFiles(n.wa as WaMsg['wa']) && !SMALL.test((n.wa.heard || n.wa.body || '').trim()) && ageOf(n) < 14 * DAY && whoIs(dataOf(s), n.wa.from).jobs.length > 0
+
 /** every message whose project is known now goes in it — the ones it can't tell are asked in the chat */
 export function settle() {
   const s = S()
   if (!REAL.cloud || !REAL.admin) return
+  settleWords()
   const go = new Map<string, { job: string; how: Guess['how']; list: Notice[] }>()
   for (const n of s.notices.filter((x) => undecided(s, x) && (x.wa!.done || x.wa!.echo) && ageOf(x) < 7 * DAY)) {
     const g = guessFor(s, n)

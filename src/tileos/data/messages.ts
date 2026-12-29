@@ -22,8 +22,8 @@ export interface Msg {
   audioPath?: string
   dur?: number
   wave?: number[]
-  /** photos sent in the conversation — kept with the project's files; a small picture rides along */
-  media?: { id: string; thumb?: string }[]
+  /** photos sent in the conversation — kept with the project's files; a small picture rides along (before Dec 29) */
+  media?: { id: string; thumb?: string; kind?: 'photo' | 'video' }[]
   /** reactions: the emoji → who gave it */
   reacts?: Record<string, PersonKey[]>
   /** an answer to an earlier message — who said it and a bit of what */
@@ -32,6 +32,31 @@ export interface Msg {
   file?: { id: string; name: string; size: number }
   /** taken back by whoever sent it */
   deleted?: boolean
+}
+/** (Dec 29) who outside of Tile OS a message went to: each in his own WhatsApp chat with the office's number */
+export interface SentTo {
+  /** his number, its last ten digits. His line in his own chat is "wa.c.<message>.<number>": how far it got is on it */
+  p: string
+  name: string
+  as: 'gc' | 'crew'
+  /** WhatsApp took it: when */
+  went?: string
+  /** it isn't with him, and why */
+  why?: string
+  /** WhatsApp doesn't let the office write to him first: it has to go from our own phone */
+  own?: boolean
+  /** it went from someone's own WhatsApp: when */
+  mine?: string
+}
+/** (Dec 29, 16:34, Jacob: "what's going to be our source of truth to communicate?… it can get confusion between me, David, and who
+ *  sent what") a message in a job's chat. Each one is a row of its own, so two people writing at the same moment (or one of them
+ *  with no signal) never write over each other: before, a job's whole conversation was saved as one */
+export interface ChatMsg extends Msg {
+  jobId: string
+  /** when, to the second */
+  at: string
+  /** who got it on WhatsApp. Nobody: only us */
+  to?: SentTo[]
 }
 export const MESSAGES0: Record<string, Msg[]> = {
   '119': [

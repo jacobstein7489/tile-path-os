@@ -9,12 +9,14 @@ const roles = async (context: any): Promise<string[]> => ((await context.supabas
 export const waSetup = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: { base: string }) => ({ base: typeof d?.base === "string" && /^https:\/\/[\w.-]+(:\d+)?$/.test(d.base) ? d.base : "" }))
-  .handler(async ({ data, context }): Promise<{ ok: true; url: string; key: boolean; signed: boolean } | { ok: false; why: string }> => {
+  .handler(async ({ data, context }): Promise<{ ok: true; url: string; key: boolean; signed: boolean; /** (Dec 29) how WhatsApp says the number is, right now */ number?: { phone: string; ok: boolean; word: string } } | { ok: false; why: string }> => {
     if (!(await roles(context)).includes("admin")) return { ok: false, why: "Only the admin" };
     const { hookCode } = await import("./whatsapp.server");
     const code = hookCode();
     if (!code || !data.base) return { ok: false, why: "The app’s server key isn’t set up in Lovable Cloud yet" };
-    return { ok: true, url: `${data.base}/api/whatsapp?k=${code}`, key: !!process.env["TELNYX_API_KEY"], signed: !!process.env["TELNYX_PUBLIC_KEY"] };
+    const { numberNow } = await import("./telnyx.server");
+    const number = await numberNow().catch(() => null);
+    return { ok: true, url: `${data.base}/api/whatsapp?k=${code}`, key: !!process.env["TELNYX_API_KEY"], signed: !!process.env["TELNYX_PUBLIC_KEY"], ...(number ? { number } : {}) };
   });
 
 /** (Dec 23) Connect: the Telnyx side done by Tile OS itself (lib/telnyx.server) — the admin only */

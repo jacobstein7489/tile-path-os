@@ -26,7 +26,7 @@ import { tileStoreOf } from '../tiles'
 import { todoLines, type NowState } from './todo'
 import { Section, Empty } from './kit'
 import { useSaveStatus } from '@/tileos/lib/save'
-import { unreadOf } from '../messages'
+import { unreadOf } from '../jobchat'
 import { AddressInput } from '@/tileos/components/ui/address'
 import { placeText, type Pin } from '@/lib/mappin'
 import { putPlace, fixPin, hasSpot } from '../pin'
@@ -152,7 +152,7 @@ export function Latest({ job }: { job: Job }) {
       {!list.length && <Empty className="py-6">Nothing yet. It fills in as things happen.</Empty>}
       <div className="flex flex-wrap items-center gap-1 border-t border-line-2 px-3 py-1.5">
         <FootLink icon={<Paperclip />} onClick={() => s.open({ t: 'files', jobId: job.id })}>Files and photos{files ? ` · ${files}` : ''}</FootLink>
-        <FootLink icon={<MessageCircle />} onClick={() => s.open({ t: 'chat', jobId: job.id })}>Messages{unread ? ` · ${unread} new` : ''}</FootLink>
+        <FootLink icon={<MessageCircle />} onClick={() => s.open({ t: 'chat', jobId: job.id })}>Chat{unread ? ` · ${unread} new` : ''}</FootLink>
       </div>
     </Section>
   )

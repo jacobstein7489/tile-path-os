@@ -114,6 +114,25 @@ async function fromNumber(call: Call): Promise<Office | undefined> {
   office = { phone, profile, state: String(n.coexistence_state || "").toLowerCase() || undefined };
   return office;
 }
+/** (Dec 29, 17:05) how the office's number stands with WhatsApp, in plain words: it was locked for a review, and Settings still said
+ *  "Connected". Nothing said that isn't good news: fine */
+export function standOf(...said: unknown[]): { ok: boolean; word: string } {
+  const t = said.map((x) => String(x || "").toLowerCase()).join(" ");
+  if (/\bbanned\b|\bblocked\b|\bdisabled\b|\bsuspended\b|\bdeleted\b/.test(t)) return { ok: false, word: "Blocked by WhatsApp" };
+  if (/restrict|flagged|rate.?limited/.test(t)) return { ok: false, word: "Limited by WhatsApp" };
+  if (/review/.test(t)) return { ok: false, word: "In review at WhatsApp" };
+  if (/disconnect|offline|expired|inactive/.test(t)) return { ok: false, word: "Disconnected" };
+  if (/pending|onboarding|unverified|sync/.test(t)) return { ok: false, word: "WhatsApp is still connecting it" };
+  return { ok: true, word: "Connected" };
+}
+export async function numberNow(key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<{ phone: string; ok: boolean; word: string } | null> {
+  if (!key) return null;
+  const call = caller(key, f), from = await fromNumber(call);
+  if (!from) return null;
+  const [n, w] = await Promise.all([call(`/whatsapp/phone_numbers/${encodeURIComponent(from.phone)}`).catch(() => null), call("/whatsapp/business_accounts?page[size]=20").catch(() => null)]);
+  const d = n && n.status < 400 ? n.json?.data : undefined, mine = w && w.status < 400 ? list(w.json).find((x) => d?.waba_id && [x?.waba_id, x?.id].map(String).includes(String(d.waba_id))) : undefined;
+  return { phone: from.phone, ...standOf(d?.status, d?.coexistence_state, mine?.status, /pending|review/i.test(String(mine?.account_review_status || "")) ? "review" : "") };
+}
 /** Telnyx's "Invalid source number": when the number is still being connected on WhatsApp's side, say that instead */
 async function whyNot(call: Call, r: { status: number; json: any }, from: Office): Promise<string> {
   const raw = JSON.stringify(r.json?.errors || r.json || "");

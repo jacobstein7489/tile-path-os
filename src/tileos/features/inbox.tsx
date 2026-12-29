@@ -18,38 +18,23 @@ import { useStore, meOf } from '@/tileos/store'
 import { Avatar, Button } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuLabel, MenuSep, RightMenu } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
-import { NOW, TODAY, addDays, md, isoFromLabel } from '@/tileos/lib/today'
+import { NOW, TODAY, addDays, md } from '@/tileos/lib/today'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import type { Notice } from '@/tileos/data/work'
 import type { DiaryEntry } from '@/tileos/data/field'
-import { Thread, msgGist, lastAt, ConvoHead, ProjectFace, noticeTime, noticeDay } from './messages'
+import { msgGist, ProjectFace, noticeTime, noticeDay, dayOfMs } from './messages'
+import { jobRows, putJobAway, markJobUnread, readJob, whoSaid, written, type JobRow } from './jobchat'
+import { JobChat } from './chatview'
 import { useWide } from '@/tileos/lib/phone'
 import { listDockProps, setDockHost, touchedList } from '@/tileos/lib/dock'
 import { dayLongFull } from '@/tileos/lib/today'
 import { UpdateCard } from './job/update'
-import { ProgBar, PROG_WORD, BAR_BTN } from './job/kit'
-import { waChats, chatProject, WaThread, WaFace, waWords, readChat, unreadChat, archiveChat, type WaChat } from './wachat'
+import { ProgBar, PROG_WORD } from './job/kit'
+import { CHAT_BTN, waChats, chatProject, WaThread, WaFace, waWords, readChat, unreadChat, archiveChat, type WaChat } from './wachat'
 import { Avatar as Face0 } from '@/tileos/components/ui/core'
 import markUrl from '@/tileos/assets/mark.svg'
 
-export type Convo = {
-  key: string
-  jobId?: string
-  name: string
-  sub?: string
-  /** the last thing said or noticed */
-  preview: string
-  when: string
-  unread: number
-  /** put away (until something new lands in it) */
-  away: boolean
-  /** the newest thing's place in time — for the order (today's messages first, then by the notice's own order) */
-  rank: number
-  /** who said the last thing in it that wasn't you — their circle starts its line */
-  who?: PersonKey
-}
 type St = ReturnType<typeof useStore.getState>
-const seenKey = (key: string, me: PersonKey) => `${key}|${me}`
 
 /* ---------------- what an update says, read back into its parts ---------------- */
 /** a name written in an update ("Yaakov", "Philip") → the person, when it's one of ours */
@@ -156,32 +141,6 @@ export const noticesFor = (s: St, me: PersonKey) =>
     .filter((n) => !BACKGROUND.test(n.text))
     .filter((n) => (n.by || readNotice(n).who) !== me)
 
-/** every conversation for this login: one per project people have written on — only people talking (what the app
- *  noticed is under the bell). Read is per person: what you've opened is read for you, not for everyone. */
-export function conversations(s: St, withAway = false): Convo[] {
-  const me = meOf(s.role)
-  const outside = s.role === 'client'
-  const out: Convo[] = []
-  Object.keys(s.messages).forEach((jobId) => {
-    const job = s.jobs[jobId]
-    const msgs = (s.messages[jobId] || []).filter((m) => !outside || !m.internal)
-    if (!job || !msgs.length) return
-    const last = msgs[msgs.length - 1]
-    const seen = s.seen?.[seenKey(jobId, me)]
-    const newMsgs = (s.messages[jobId] || []).slice(seen?.n || 0).filter((m) => m.who !== me && (!outside || !m.internal)).length
-    const unread = newMsgs + (seen?.unread && !newMsgs ? 1 : 0)
-    const away = !!seen?.away && seen.away >= (s.messages[jobId] || []).length
-    if (away && !withAway) return
-    const preview = `${last.who === me ? 'You' : PEOPLE[last.who]?.short || ''}: ${msgGist(last)}`
-    /* (Dec 7) the same as an update's: its time on every line */
-    const lastIso = last.date === NOW ? TODAY : isoFromLabel(last.date) || TODAY
-    const lastMin = (() => { const m = (last.time || '').match(/(\d{1,2}):(\d\d)\s*(AM|PM)/i); return m ? ((+m[1] % 12) + (/pm/i.test(m[3]) ? 12 : 0)) * 60 + +m[2] : undefined })()
-    const when = whenAt(lastIso, lastMin)
-    const other = [...msgs].reverse().find((m) => m.who !== me)?.who as PersonKey | undefined
-    out.push({ key: jobId, jobId, name: job.name, sub: job.client, preview, when, unread, away, rank: lastAt(last), who: other })
-  })
-  return out.sort((a, b) => b.rank - a.rank)
-}
 /** an update archived by this person (the same per-person list as the conversations) */
 const updKey = (id: string, me: PersonKey) => `u:${id}|${me}`
 const updAway = (s: St, id: string, me: PersonKey) => !!s.seen?.[updKey(id, me)]?.away
@@ -210,7 +169,7 @@ export const isTalk = (n: Notice) => !!n.wa || /^Note from |^\S+ (reminded you|s
 /* (Dec 27) a WhatsApp for someone else in the office isn't new for you */
 const forOther = (n: Notice, me: PersonKey) => !!n.wa?.whose && n.wa.whose !== me
 export const updatesUnread = (s: St) => { const me = meOf(s.role); return updatesFor(s).filter((n) => n.unread && isTalk(n) && !forOther(n, me)).length }
-export const inboxUnread = (s: St) => conversations(s).reduce((n, c) => n + c.unread, 0) + updatesUnread(s)
+export const inboxUnread = (s: St) => jobRows(s).reduce((n, r) => n + r.unread, 0) + updatesUnread(s)
 /** an update seen — or all of them */
 export function readUpdate(id?: string) {
   const st = useStore.getState()
@@ -233,36 +192,6 @@ function openWord(n: Notice): string {
   if (o.t === 'crewreport') return 'Open the crew list'
   if (o.t === 'job') return o.tab === 'money' || o.tab === 'billing' ? 'Open its billing' : o.tab === 'install' || o.tab === 'progress' ? 'Open its progress' : 'Open project'
   return 'Open it'
-}
-
-/** opening a conversation: everything in it is read, for you */
-export function markRead(key: string, jobId?: string) {
-  const st = useStore.getState()
-  const me = meOf(st.role)
-  const k = seenKey(key, me)
-  const n = jobId ? (st.messages[jobId] || []).length : 0
-  const cur = st.seen?.[k]
-  if (cur && cur.n === n && !cur.unread) return
-  st.commit((x) => {
-    x.seen ||= {}
-    x.seen[k] = { n }
-  })
-}
-/** put a conversation away (it comes back when something new lands), or bring it back */
-export function putAway(key: string, jobId: string | undefined, on: boolean) {
-  const st = useStore.getState()
-  const me = meOf(st.role)
-  const k = seenKey(key, me)
-  const n = jobId ? (st.messages[jobId] || []).length : 0
-  st.commit((x) => { x.seen ||= {}; const cur = x.seen[k] || { n }; x.seen[k] = on ? { ...cur, n, away: n, unread: false } : { n: cur.n } }, on ? 'Archived' : 'Back in the inbox', { sub: on ? 'It comes back the moment something new is said in it.' : undefined, undo: true })
-}
-/** mark it unread — it stays bold with a 1 until you open it again */
-export function markUnread(key: string, jobId?: string) {
-  const st = useStore.getState()
-  const me = meOf(st.role)
-  const k = seenKey(key, me)
-  const n = jobId ? (st.messages[jobId] || []).length : 0
-  st.commit((x) => { x.seen ||= {}; x.seen[k] = { ...(x.seen[k] || { n }), unread: true, away: undefined } })
 }
 
 /* ---------------- one look for every line ---------------- */
@@ -407,22 +336,21 @@ export function InboxPage() {
   /* a search finds a project by its name, or by anything said in it — the line it found shows under the name; an
      update by its words or its project. It looks in what's archived too */
   const words = q.trim().toLowerCase()
-  const all = conversations(s, !!words)
+  const all = jobRows(s, !!words)
   /* (Dec 23) WhatsApp: one chat per phone number (not a line for each message) */
   /* people talking to you are lines of their own; what the app records is one line, Updates (a search finds both) */
   const updates = (words ? noticesFor(s, me) : updatesFor(s)).filter((n) => !n.wa && (words ? true : isTalk(n)))
   const records = updatesFor(s).filter((n) => !n.wa && !isTalk(n))
   const chats = waChats(s, !!words).filter((c) => !words || `${c.name} ${c.phone} ${c.items.map(waWords).join(' ')}`.toLowerCase().includes(words))
-  const hit = (c: Convo) => {
-    if (!words) return { ok: true }
-    if (`${c.name} ${c.sub || ''}`.toLowerCase().includes(words)) return { ok: true }
-    const m = c.jobId ? [...(s.messages[c.jobId] || [])].reverse().find((x) => !x.deleted && x.text.toLowerCase().includes(words)) : undefined
-    return m ? { ok: true, said: `${m.who === me ? 'You' : PEOPLE[m.who]?.short || ''}: ${m.text}` } : { ok: false }
+  const hit = (c: JobRow): { ok: boolean; said?: string } => {
+    if (!words || `${c.name} ${s.jobs[c.jobId]?.client || ''}`.toLowerCase().includes(words)) return { ok: true }
+    const m = [...written(s, c.jobId)].reverse().find((x) => !x.deleted && x.text.toLowerCase().includes(words))
+    return m ? { ok: true, said: m.text } : { ok: false }
   }
   const updHit = (n: Notice) => !words || `${n.text} ${n.jobId ? s.jobs[n.jobId]?.name || '' : ''}`.toLowerCase().includes(words)
-  type Row = { k: 'c'; key: string; c: Convo; t: number } | { k: 'u'; key: string; n: Notice; t: number } | { k: 'w'; key: string; w: WaChat; t: number }
+  type Row = { k: 'c'; key: string; c: JobRow; said?: string; t: number } | { k: 'u'; key: string; n: Notice; t: number } | { k: 'w'; key: string; w: WaChat; t: number }
   const rows: Row[] = [
-    ...all.map((c) => ({ c, h: hit(c) })).filter((x) => x.h.ok).map((x): Row => ({ k: 'c', key: 'c' + x.c.key, c: x.h.said ? { ...x.c, preview: x.h.said } : x.c, t: x.c.rank })),
+    ...all.map((c) => ({ c, h: hit(c) })).filter((x) => x.h.ok).map((x): Row => ({ k: 'c', key: 'c' + x.c.jobId, c: x.c, said: x.h.said, t: x.c.t })),
     ...updates.map((n, k): Row => ({ k: 'u', key: 'u' + n.id, n, t: noticeTime(n, k) })).filter((r) => r.k === 'u' && updHit(r.n)),
     ...chats.map((c): Row => ({ k: 'w', key: 'w' + c.key, w: c, t: c.t })),
   ].sort((a, b) => b.t - a.t)
@@ -430,11 +358,9 @@ export function InboxPage() {
   rowsRef.current = rows
   /* what's open beside the list: a conversation or an update — nothing opens by itself (opening one reads it) */
   const [open, setOpen] = React.useState<string | null>(null)
-  /* a project nobody has written on yet opens empty, ready for the first message */
-  const fresh = (id: string): Convo | null => (s.jobs[id] ? { key: id, jobId: id, name: s.jobs[id].name, sub: s.jobs[id].client, preview: '', when: '', unread: 0, away: false, rank: 0 } : null)
-  const picked = open?.startsWith('c') ? open.slice(1) : null
+  /* (a job nobody wrote on yet opens empty, ready for the first message) */
+  const cur = open?.startsWith('c') && s.jobs[open.slice(1)] ? open.slice(1) : null
   const pickedUpd = open?.startsWith('u') ? open.slice(1) : null
-  const cur = picked ? conversations(s, true).find((c) => c.key === picked) || fresh(picked) : null
   const upd = pickedUpd ? s.notices.find((n) => n.id === pickedUpd) : undefined
   const pickedWa = open?.startsWith('w') ? open.slice(1) : null
   const wa = pickedWa ? waChats(s, true).find((c) => c.key === pickedWa) : undefined
@@ -442,13 +368,8 @@ export function InboxPage() {
   React.useEffect(() => { if (wa && wa.unread) readChat(wa) }, [wa?.key, wa?.unread]) // eslint-disable-line react-hooks/exhaustive-deps
   const side = !!upd || !!cur || !!wa || open === 'digest'
   const startable = Object.values(s.jobs).filter((j) => (j.stage as string) !== 'lost').sort((a, b) => a.name.localeCompare(b.name))
-  /* where you left off, taken before it's marked read — the "New" line goes there */
-  const [from, setFrom] = React.useState<Record<string, { n: number }>>({})
-  const snap = (c: Convo) => ({ n: c.jobId ? s.seen?.[`${c.jobId}|${me}`]?.n ?? 0 : 0 })
-  const openConvo = (c: Convo) => {
-    if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any)
-    setFrom((f) => ({ ...f, [c.key]: f[c.key] && picked === c.key ? f[c.key] : snap(c) })); setOpen('c' + c.key)
-  }
+  const undock = () => { if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any) }
+  const openJob = (jobId: string) => { undock(); setOpen('c' + jobId) }
   const openUpd = (n: Notice) => {
     readUpdate(n.id)
     const tid = taskOfUpd(n)
@@ -460,18 +381,18 @@ export function InboxPage() {
       return
     }
     /* anything else: its own view — what's docked goes */
-    if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any)
+    undock()
     setOpen('u' + n.id)
   }
   const openWa = (c: WaChat) => {
-    if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any)
+    undock()
     setOpen('w' + c.key)
     readChat(c)
   }
   const unreadN = all.filter((c) => !c.away).reduce((n, c) => n + c.unread, 0) + updatesFor(s).filter((n) => n.unread && !n.wa && isTalk(n)).length + waChats(s).reduce((n, c) => n + c.unread, 0)
-  const readAll = () => { readUpdate(); all.filter((c) => c.unread).forEach((c) => markRead(c.key, c.jobId)) }
+  const readAll = () => { readUpdate(); all.filter((c) => c.unread).forEach((c) => readJob(c.jobId)) }
   const openUpdates = () => {
-    if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any)
+    undock()
     setOpen('digest')
   }
   /* archived: it goes — on a computer the next one opens (going through the inbox one by one); a phone goes back to
@@ -479,12 +400,12 @@ export function InboxPage() {
   const archive = (r: Row) => {
     const i = rows.findIndex((x) => x.key === r.key)
     const next = rows[i + 1] || rows[i - 1]
-    if (r.k === 'c') putAway(r.c.key, r.c.jobId, true)
+    if (r.k === 'c') putJobAway(r.c.jobId, true)
     else if (r.k === 'w') archiveChat(r.w, true)
     else archiveUpdate(r.n.id, true)
     if (open === r.key) {
       const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
-      if (wide && next && next.key !== r.key) { touchedList(); if (next.k === 'c') openConvo(next.c); else if (next.k === 'w') openWa(next.w); else openUpd(next.n) } else { setOpen(null); if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any) }
+      if (wide && next && next.key !== r.key) { touchedList(); if (next.k === 'c') openJob(next.c.jobId); else if (next.k === 'w') openWa(next.w); else openUpd(next.n) } else { setOpen(null); undock() }
     }
   }
   const archivedTag = (r: Row) => (r.k === 'c' ? r.c.away : r.k === 'w' ? r.w.away : updAway(s, r.n.id, me)) ? 'Archived' : undefined
@@ -500,20 +421,15 @@ export function InboxPage() {
   /* one line — a conversation or an update, the same: who (their circle), the project and when, who and what */
   const lineOf = (r: Row) => {
     if (r.k === 'c') {
-      const c = r.c
-      /* (Dec 7) who wrote, the project, what they said */
-      const cut = c.preview.indexOf(': ')
-      const writer = cut > 0 ? c.preview.slice(0, cut) : ''
-      const gist = cut > 0 ? c.preview.slice(cut + 2) : c.preview
-      /* (Dec 24) who wrote — the number of new ones is its count */
-      const a = writer && writer !== 'You' ? writer : writer === 'You' ? 'You' : c.name
+      /* what we wrote each other about a job: its name, who wrote last and what */
+      const c = r.c, iso = dayOfMs(c.t), min = Math.floor((c.t % 864e5) / 60_000)
       return (
-        <Line face={<WhoFace who={c.who} jobId={c.jobId} name={c.name} />} a={a} b={a === c.name ? gist : c.name} c={a === c.name || !gist ? '' : `“${gist}”`} tag={archivedTag(r)} when={c.when} unread={c.unread > 0} count={c.unread} on={open === r.key}
-          onOpen={() => openConvo(c)} onArchive={c.away ? undefined : () => archive(r)} mark={{ 'data-convo': c.key }}
+        <Line face={<Face jobId={c.jobId} name={c.name} />} a={c.name} c={r.said || `${c.last.who === me ? 'You' : PEOPLE[c.last.who]?.short || ''}: ${msgGist(c.last)}`} tag={archivedTag(r)} when={whenAt(iso, min)} unread={c.unread > 0} count={c.unread} on={open === r.key}
+          onOpen={() => openJob(c.jobId)} onArchive={c.away ? undefined : () => archive(r)} mark={{ 'data-convo': c.jobId }}
           items={[
-            c.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => markRead(c.key, c.jobId) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => markUnread(c.key, c.jobId) },
+            c.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => readJob(c.jobId) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => markJobUnread(c.jobId) },
             c.away ? null : { icon: <Archive className="h-4 w-4" />, label: 'Archive', onSelect: () => archive(r) },
-            c.jobId ? { icon: <Building2 className="h-4 w-4" />, label: 'Open project', onSelect: () => s.open({ t: 'job', id: c.jobId! }) } : null,
+            { icon: <Building2 className="h-4 w-4" />, label: 'Open project', onSelect: () => s.open({ t: 'job', id: c.jobId }) },
           ]} />
       )
     }
@@ -570,7 +486,7 @@ export function InboxPage() {
                     <MenuLabel>{label}</MenuLabel>
                     {l.map((j) => {
                       const est = label === 'Estimates' ? s.estimates.find((e) => e.jobId === j.id) : undefined
-                      return <MenuItem key={j.id} icon={label === 'Estimates' ? <FileText className="h-4 w-4" /> : <Building2 className="h-4 w-4" />} hint={[est?.id, j.client].filter(Boolean).join(' · ')} onSelect={() => { const c = all.find((x) => x.key === j.id) || fresh(j.id); if (c) openConvo(c) }}>{j.name}</MenuItem>
+                      return <MenuItem key={j.id} icon={label === 'Estimates' ? <FileText className="h-4 w-4" /> : <Building2 className="h-4 w-4" />} hint={[est?.id, j.client].filter(Boolean).join(' · ')} onSelect={() => openJob(j.id)}>{j.name}</MenuItem>
                     })}
                   </React.Fragment>
                 ))}
@@ -621,15 +537,14 @@ export function InboxPage() {
             <UpdateView n={upd} onBack={() => setOpen(null)} onArchive={openRow && !archivedTag(openRow) ? () => archive(openRow) : undefined} />
           ) : cur ? (
             <>
-              {cur.jobId && <ConvoHead jobId={cur.jobId} onBack={() => setOpen(null)} backLabel="Back to the inbox" backClass="lg:hidden" right={
-                <span className="flex shrink-0 items-center gap-2">
-                  {openRow && !archivedTag(openRow) && <Button className={cn(BAR_BTN, 'max-sm:w-10 max-sm:px-0')} icon={<Archive />} onClick={() => archive(openRow)} aria-label="Archive" data-inbox-view-archive><span className="max-sm:hidden">Archive</span></Button>}
-                  <Button className={cn(BAR_BTN, 'max-sm:w-10 max-sm:px-0')} icon={<Building2 />} onClick={() => s.open({ t: 'job', id: cur.jobId })} aria-label="Open project"><span className="max-sm:hidden">Open project</span></Button>
-                </span>
-              } />}
-              <div className="flex min-h-0 flex-1 flex-col">
-                {cur.jobId && <div className="min-h-0 flex-1"><Thread key={cur.key} jobId={cur.jobId} newFrom={from[cur.key]} outside={s.role === 'client'} /></div>}
+              <div className="flex min-h-[3.75rem] shrink-0 items-center gap-2.5 border-b border-line-2 bg-white px-4 py-2.5 max-sm:px-3" data-panelbar data-convo-head>
+                <button type="button" onClick={() => setOpen(null)} aria-label="Back to the inbox" className="inline-flex h-10 shrink-0 items-center rounded-lg pr-1 text-brand-700 transition hover:bg-brand-50 lg:hidden"><ChevronLeft className="h-6 w-6" /></button>
+                <ProjectFace id={cur} name={s.jobs[cur].name} size={40} />
+                <span className="min-w-0 flex-1"><span className="block break-words text-[1rem] font-semibold leading-snug text-ink">{s.jobs[cur].name}</span><FitLine text={whoSaid(s, cur)} className="block text-[0.8125rem] leading-snug text-muted" /></span>
+                {openRow && !archivedTag(openRow) && <Button className={CHAT_BTN} icon={<Archive />} onClick={() => archive(openRow)} aria-label="Archive" data-inbox-view-archive><span className="max-sm:hidden">Archive</span></Button>}
+                <Button className={CHAT_BTN} icon={<Building2 />} onClick={() => s.open({ t: 'job', id: cur })} aria-label="Open project"><span className="max-sm:hidden">Open project</span></Button>
               </div>
+              <div className="min-h-0 flex-1"><JobChat key={cur} jobId={cur} outside={s.role === 'client'} /></div>
             </>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center" data-inbox-pick>
@@ -698,7 +613,7 @@ function UpdateView({ n, onBack, onArchive }: { n: Notice; onBack: () => void; o
           <span className="block break-words text-[1rem] font-semibold leading-snug text-ink">{job?.name || 'Cobblestone'}</span>
           <span className="block break-words text-[0.78125rem] leading-snug text-muted">{job?.client || 'The whole company'}</span>
         </span>
-        {onArchive && <Button className={cn(BAR_BTN, 'max-sm:w-10 max-sm:px-0')} icon={<Archive />} onClick={onArchive} aria-label="Archive" data-update-archive><span className="max-sm:hidden">Archive</span></Button>}
+        {onArchive && <Button className={CHAT_BTN} icon={<Archive />} onClick={onArchive} aria-label="Archive" data-update-archive><span className="max-sm:hidden">Archive</span></Button>}
         <Menu align="end" width={230} trigger={<button aria-label="More for this update" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-2 transition hover:bg-wash-2"><MoreHorizontal className="h-[1.125rem] w-[1.125rem]" /></button>}>
           <MenuItem icon={<Mail className="h-4 w-4" />} onSelect={() => { unreadUpdate(n.id); onBack() }}>Mark as unread</MenuItem>
           {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'job', id: job.id })}>Open project</MenuItem>}

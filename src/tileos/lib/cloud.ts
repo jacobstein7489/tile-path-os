@@ -35,6 +35,7 @@ import { njNewHouses } from '@/lib/newhouses'
 import { listLinkFor } from '@/lib/list'
 import { pagesLive, poLinkFor, poPageLink } from '@/lib/po'
 import { dayLinkFor, visitLinkFor } from '@/lib/visit'
+import { chatLinkFor, chatSendFor } from '@/lib/chat'
 import { waClaim, waConnect, waHow, waMedia, waSend, waSetup, waForms, waSendForm } from '@/lib/whatsapp'
 import { filesNoCap } from '@/lib/storage'
 import { upFile, type KeepUp } from '@/tileos/lib/upparts'
@@ -56,7 +57,7 @@ const KEY = 'k:'
 const SHAPE: Partial<Record<keyof Data, Shape>> = {
   jobs: 'map', clients: 'map', tiles: 'map', pricing: 'map', hist: 'map', rooms: 'map', diary: 'map', prep: 'map', notes: 'map', pay: 'map',
   messages: 'map', stepRecs: 'map', jobSteps: 'map', seen: 'map', ignored: 'map', crewDays: 'map',
-  tasks: 'list', money: 'list', pos: 'list', mats: 'list', checks: 'list', bookings: 'list', notices: 'list', punch: 'list', ipos: 'list', files: 'list',
+  tasks: 'list', money: 'list', pos: 'list', mats: 'list', checks: 'list', bookings: 'list', notices: 'list', punch: 'list', ipos: 'list', files: 'list', chat: 'list',
   items: 'list', estimates: 'list', designers: 'list', suppliers: 'list', events: 'list', team: 'list', shortages: 'list', trash: 'list',
   ready: 'one', lost: 'one', rules: 'keys', access: 'keys', inactive: 'one', leads: 'list', asks: 'list', qbStand: 'map', estDrafts: 'map',
 }
@@ -98,7 +99,8 @@ export function diff(a: Data, b: Data): Change {
     const ym = new Map<string, any>((y || []).map((e: any) => [idOf(k, e), e]))
     for (const [id, e] of ym) if (xm.get(id) !== e) up.push({ collection: k, id, data: e })
     for (const id of xm.keys()) if (!ym.has(id)) del.push({ collection: k, id })
-    if ([...xm.keys()].join('\n') !== [...ym.keys()].join('\n')) up.push({ collection: k, id: ORDER, data: [...ym.keys()] })
+    /* (a chat goes by its times: no list of the order to send along with every message) */
+    if (k !== 'chat' && [...xm.keys()].join('\n') !== [...ym.keys()].join('\n')) up.push({ collection: k, id: ORDER, data: [...ym.keys()] })
   }
   return { up, del }
 }
@@ -653,6 +655,8 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.waForms = async (submit) => (await waForms({ data: { submit: !!submit } })) as any
   REAL.waSendForm = async (to, form, params, then, page) => (await waSendForm({ data: { to, form, params, then, page } })) as any
   REAL.waHow = async (ids) => { try { return (await waHow({ data: { ids } })) as any } catch { return {} } }
+  REAL.chatSend = (d) => chatSendFor({ data: d })
+  REAL.chatLink = async (jobId, id) => { const r = await chatLinkFor({ data: { jobId, id } }); return r.token ? `${PUBLISHED}/v/${r.token}` : null }
   REAL.dayLink = async (day, jobs, from) => { try { const r = await dayLinkFor({ data: { day, jobs, from } }); return r.ok ? `${PUBLISHED}/v/${r.token}` : null } catch { return null } }
   REAL.visitLink = async (jobId, day, snap) => { try { const r = await visitLinkFor({ data: { jobId, day, snap } }); return r.ok ? { ok: true as const, url: `${PUBLISHED}/v/${r.token}` } : { ok: false as const, why: r.why === 'denied' ? 'Only the team can send it' : r.why === 'nokey' ? 'The visit page isn’t set up on the server yet' : 'Couldn’t keep the visit just now · try again' } } catch { return { ok: false as const, why: 'Couldn’t reach the server' } } }
   REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), mails: (d) => qbBillMails({ data: d }), recent: (since) => qbRecent({ data: { since } }), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }), po: (d) => qbPushPO({ data: d }), markEstimate: (id, lost, got, from) => qbMarkEstimate({ data: { id, lost, got, from } }), openEstimate: (id) => qbOpenEstimate({ data: { id } }), writeEstimate: (d) => qbWriteEstimate({ data: d }), estimatePdf: (id) => qbEstimatePdf({ data: { id } }), jobs: () => qbJobs(), sales: (since) => qbSales({ data: { since } }) }
@@ -734,6 +738,8 @@ export function startSample(user: User, opts: { admin: boolean; name: string; ap
   REAL.visitLink = undefined
   REAL.dayLink = undefined
   REAL.waSend = REAL.waSendForm = REAL.waForms = REAL.waHow = undefined
+  REAL.chatSend = undefined
+  REAL.chatLink = undefined
   REAL.mail = undefined
   REAL.mailLogo = undefined
   REAL.push = undefined

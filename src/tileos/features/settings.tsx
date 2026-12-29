@@ -64,7 +64,7 @@ const SECTIONS: { group: string; items: { key: Section; label: string; about: st
     { key: 'numbers', label: 'Material numbers', about: 'What each material covers. Every material list is worked out from these.', icon: Calculator },
     { key: 'commission', label: 'Commission', about: 'The rate and the salespeople. Only the owner sees this.', icon: Percent },
     { key: 'email', label: 'Email', about: 'Who each email comes from, who gets a copy, and what it says.', icon: Mail },
-    { key: 'connections', label: 'Connections', about: 'Invoices, estimates and payments go to QuickBooks by themselves. WhatsApp messages land in the Inbox. A clean map for Leads.', icon: Plug },
+    { key: 'connections', label: 'Connections', about: '', icon: Plug },
   ] },
   /* one company, its own real work: no practice projects, no samples, and nothing that wipes everything out */
   { group: 'Tools', items: [
@@ -112,7 +112,7 @@ export function SettingsPage() {
           <div className="mb-4 flex items-end gap-3 max-lg:mb-3 lg:sticky lg:top-[calc(var(--app-top,0px)+var(--head,0px))] lg:z-[14] lg:-mt-2 lg:bg-canvas lg:pb-3 lg:pt-2" data-settings-head>
             <div className="min-w-0 flex-1">
               <h2 className="text-[1.25rem] font-semibold leading-tight tracking-[-0.01em] text-ink">{cur.label}</h2>
-              <div className="mt-1 text-[0.84375rem] leading-snug text-muted">{cur.about}</div>
+              {cur.about && <div className="mt-1 text-[0.84375rem] leading-snug text-muted">{cur.about}</div>}
             </div>
             {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
           </div>

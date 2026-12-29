@@ -11,7 +11,7 @@ import { cn } from '@/tileos/lib/utils'
 import { type Job } from '@/tileos/data/model'
 import { tilesOf, GROUTS, roomPct } from '@/tileos/data/jobs'
 import { surfacePct } from '@/tileos/data/jobs'
-import { Thread, ConvoHead } from '../messages'
+import { JobChat } from '../chatview'
 import { RoomDiary } from '../field'
 import { DocPanel, PanelBar } from '../docview'
 import { FilesTab, HistoryTab } from './files'
@@ -116,10 +116,7 @@ function InPlace({ job, view, back, setView }: { job: Job; view: NonNullable<Boa
   switch (view.t) {
     case 'room': return <RoomOpen key={`${view.name}|${view.surface || ''}`} job={job} name={view.name} tab={view.tab} surface={view.surface} back={back} />
     case 'chat': return (
-      <div className="flex h-full min-h-0 flex-col" data-panel="chat">
-        <ConvoHead jobId={job.id} onBack={back} backLabel={backLabel} />
-        <div className="min-h-0 flex-1"><Thread jobId={job.id} outside={useStore.getState().role === 'client'} /></div>
-      </div>
+      <JobChat jobId={job.id} outside={useStore.getState().role === 'client'} />
     )
     case 'file': return <DocPanel jobId={job.id} fileId={view.id} onBack={back} back={backLabel} />
     case 'doc': return <DocPanel jobId={job.id} doc={view.doc} onBack={back} back={backLabel} />

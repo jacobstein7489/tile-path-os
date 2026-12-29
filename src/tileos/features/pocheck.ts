@@ -104,7 +104,7 @@ export async function deliverCheck(ipoId: string): Promise<void> {
   const did: string[] = [], bad: string[] = []
   let own = false
   if (link && wa && c.phone) {
-    const r = await sendPage({ phone: c.phone, name: c.name, project: job, ...goes!, link })
+    const r = await sendPage({ phone: c.phone, name: c.name, project: job, ...goes!, link, jobId: p.jobId })
     own = !!r.own
     if (r.ok) did.push('WhatsApp'); else bad.push(`WhatsApp: ${r.why}`)
   } else if (wa && !c.phone) bad.push('no phone number')

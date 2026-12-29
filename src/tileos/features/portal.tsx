@@ -12,7 +12,8 @@ import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, STAGE_LABEL, fmtMoney } from '@/tileos/data/model'
 import { CUSTOMERS, roomPct } from '@/tileos/data/jobs'
 import { approveCO004, approveChange } from './flows'
-import { Thread, unreadOf } from './messages'
+import { unreadOf } from './jobchat'
+import { JobChat } from './chatview'
 
 type Tab = 'progress' | 'approvals' | 'invoices' | 'messages'
 export function PortalView() {
@@ -137,7 +138,7 @@ export function PortalView() {
                   {!invoices.length && <div className="px-4 py-6 text-[0.875rem] text-muted">No invoices yet.</div>}
                 </div>
               )}
-              {tab === 'messages' && <Thread jobId={job.id} outside />}
+              {tab === 'messages' && <JobChat jobId={job.id} outside />}
             </div>
           </section>
         )}

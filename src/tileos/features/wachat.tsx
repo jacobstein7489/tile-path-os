@@ -3,7 +3,7 @@
  * they sent and what we answered from the office's WhatsApp, in order; a voice note in words; under a message, the
  * to-dos it made (tap one: it opens). */
 import * as React from 'react'
-import { Archive, Check, ChevronDown, ChevronLeft, Mic, Image as ImageIcon, Video, ListChecks, Send, Copy, ExternalLink } from 'lucide-react'
+import { Archive, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Mic, Image as ImageIcon, Video, ListChecks, Send, Copy, ExternalLink } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar, Button } from '@/tileos/components/ui/core'
 import { Menu, MenuItem } from '@/tileos/components/ui/overlay'
@@ -15,13 +15,14 @@ import { noticeDay, noticeTime } from './messages'
 import { whoByPhone } from './wain'
 import { REAL } from '@/tileos/lib/save'
 import { copyText, openWhatsAppTo } from '@/tileos/lib/share'
-import { toast, showPop } from '@/tileos/lib/pop'
+import { toast } from '@/tileos/lib/pop'
 import { AiSpark } from './winhead'
 import { formOf, formWords } from '@/lib/waforms'
 import { WaFiles, WaProject, blocksOf, seen } from './wamedia'
-import { asksOf } from './wafiles'
-import { loadForms, useFormReady, useWaForms } from './waforms-ui'
-import { updatePeople, andList } from './updateout'
+import { asksOf, choicesFor, lost, noJob, placeOne, putInJob } from './wafiles'
+import { headLine } from '@/lib/chatpage'
+import { ProjectChip } from './formkit'
+import { loadForms, useFormReady } from './waforms-ui'
 import { siteOf as siteManagerOf } from './steps'
 import { TOPICS, whoGets, type WaTopic } from '@/lib/wasort'
 import { splitPage } from '@/lib/walink'
@@ -34,9 +35,9 @@ export const phoneShown = (p?: string) => { const d = ten(p); return d.length ==
 const awayKey = (id: string, me: PersonKey) => `u:${id}|${me}`
 
 /** (Dec 27) a bill is only for whoever does the books, and the owners; the books see the bills and nothing else */
-const maySee = (s: Store, n: Notice, me: PersonKey) => (!n.for || n.for.includes(me)) && (s.role !== 'accounting' || n.kind === 'money')
+export const maySee = (s: Pick<Store, 'role'>, n: Notice, me: PersonKey) => (!n.for || n.for.includes(me)) && (s.role !== 'accounting' || n.kind === 'money')
 /** new for this person: a message for someone else in the office isn't (they see it, it doesn't count) */
-const newFor = (n: Notice, me: PersonKey) => !!n.unread && (n.wa?.echo ? !!n.wa.failed && n.wa.by === me : !n.wa?.whose || n.wa.whose === me)
+export const newFor = (n: Notice, me: PersonKey) => !!n.unread && (n.wa?.echo ? !!n.wa.failed && n.wa.by === me : !n.wa?.whose || n.wa.whose === me)
 /** every WhatsApp chat this login sees: one per phone number, the newest first */
 export function waChats(s: Store, withAway = false): WaChat[] {
   const me = meOf(s.role)
@@ -93,6 +94,8 @@ export function archiveChat(c: WaChat, on: boolean) {
   }, on ? 'Archived' : 'Back in the inbox', { undo: true })
 }
 
+/** the buttons on a chat's own line in the Inbox: the same on every one (a phone: round, their sign alone) */
+export const CHAT_BTN = 'h-9 rounded-full px-3.5 max-md:h-10 max-md:rounded-full max-md:text-[0.875rem] max-sm:w-10 max-sm:px-0'
 /** their circle: someone on the team, else the first letters of their name (or #) */
 export function WaFace({ c, size = 40 }: { c: Pick<WaChat, 'who' | 'name'>; size?: number }) {
   if (c.who && PEOPLE[c.who]) return <Avatar who={c.who} size={size} />
@@ -124,16 +127,20 @@ function keepsTo(s: Store, phone: string): { for?: PersonKey[]; kind?: Notice['k
 const sentBy = (r: { id?: string; from?: string }) => ({ ...(r.id ? { sid: r.id } : {}), ...(r.from ? { us: r.from } : {}) })
 /** send it from the office's number; sent: in their chat at once, on the right (WhatsApp shows it on the office phone
  *  too). It says why when it can't */
-export async function sendFromOffice(phone: string, text: string, o: { /** the same answer went to these people too */ also?: string[] } = {}): Promise<{ ok: boolean; why?: string; window?: boolean }> {
+export async function sendFromOffice(phone: string, text: string, o: { /** (Dec 29) someone typed it: his name goes on it, and the job it's about (one number for all of us) */ typed?: boolean; jobId?: string } = {}): Promise<{ ok: boolean; why?: string; window?: boolean }> {
   const st = useStore.getState()
   if (!REAL.waSend) return { ok: false, why: 'Sending from Tile OS works once it’s published.' }
   if (!canWrite(st, phone)) return { ok: false, window: true, why: 'It’s been more than a day since they wrote to the office.' }
-  const r = await REAL.waSend(phone, text).catch(() => ({ ok: false as const, why: 'Couldn’t reach WhatsApp. Try again.' }))
+  const me = meOf(st.role), talk = o.typed ? st.notices.filter((n) => n.wa && ten(n.wa.from) === ten(phone)).sort((a, b) => Date.parse(b.wa!.at || '') - Date.parse(a.wa!.at || '')) : []
+  const about = o.jobId || (o.typed ? talk.find((n) => n.jobId && Date.now() - Date.parse(n.wa!.at || '') < 3 * 3600_000)?.jobId : undefined), last = talk.find((n) => n.wa!.echo && !n.wa!.waiting)
+  const head = o.typed ? headLine({ job: about ? st.jobs[about]?.name : '', from: PEOPLE[me]?.short || '', by: me, jobId: about }, last && { by: last.wa!.by, jobId: last.jobId, at: last.wa!.at }) : ''
+  const r = await REAL.waSend(phone, head + text).catch(() => ({ ok: false as const, why: 'Couldn’t reach WhatsApp. Try again.' }))
   if (!r.ok) return { ok: false, why: r.why, window: (r as { window?: boolean }).window }
-  const me = meOf(st.role)
+  const id = `wa.out.${Date.now()}`
   st.commit((x) => {
-    x.notices.unshift({ id: `wa.out.${Date.now()}`, text: `${PEOPLE[me]?.short || 'The office'}: ${text}`, when: 'Just now', kind: 'field', unread: false, ...keepsTo(x, phone), wa: { from: `+1${ten(phone)}`, to: '', body: text, type: 'text', at: new Date().toISOString(), echo: true, done: true, by: me, ...sentBy(r), ...(o.also?.length ? { also: o.also } : {}) } } as Notice)
+    x.notices.unshift({ id, ...(about ? { jobId: about } : {}), text: `${PEOPLE[me]?.short || 'The office'}: ${text}`, when: 'Just now', kind: 'field', unread: false, ...keepsTo(x, phone), wa: { from: `+1${ten(phone)}`, to: '', body: text, type: 'text', at: new Date().toISOString(), echo: true, done: true, by: me, ...sentBy(r) } } as Notice)
   }, undefined, { undo: false })
+  if (!about) placeOne(id)
   follow(r.id)
   return { ok: true }
 }
@@ -149,7 +156,7 @@ export async function writeFirst(phone: string, name: string, project: string, t
   const me = meOf(st.role)
   const by = PEOPLE[me]?.short || 'The office'
   const qid = `wa.q.${Date.now().toString(36)}`
-  const r = await REAL.waSendForm(phone, 'reply', params, { id: qid, text, name: by, by: me }).catch(() => ({ ok: false as const, why: 'Couldn’t reach WhatsApp. Try again.' }))
+  const r = await REAL.waSendForm(phone, 'reply', params, { id: qid, text: headLine({ job: project, from: by }) + text, name: by, by: me }).catch(() => ({ ok: false as const, why: 'Couldn’t reach WhatsApp. Try again.' }))
   if (!r.ok) return { ok: false, why: r.why }
   const words = formWords(f, params)
   const t0 = Date.now()
@@ -163,8 +170,8 @@ export async function writeFirst(phone: string, name: string, project: string, t
 /** (Dec 26) a page of ours to someone (his PO, a PO to check, can you do this job): our own words with its link when they
  *  wrote in the last day; else the approved message with the page on its button. (Dec 29, 13:07) Neither works: it has to go
  *  from Jacob's own WhatsApp (ownwa). "Please reply to this message" was going in its place, and nobody got the page */
-export async function sendPage(o: { phone: string; name: string; project: string; text: string; form: 'po' | 'check' | 'ask' | 'update'; link: string }): Promise<{ ok: boolean; why?: string; /** it has to go from his own WhatsApp */ own?: boolean }> {
-  const a = await sendFromOffice(o.phone, o.text)
+export async function sendPage(o: { phone: string; name: string; project: string; text: string; form: 'po' | 'check' | 'ask' | 'update'; link: string; /** (Dec 29) the job it's about: it's in its chat too */ jobId?: string }): Promise<{ ok: boolean; why?: string; /** it has to go from his own WhatsApp */ own?: boolean }> {
+  const a = await sendFromOffice(o.phone, o.text, { jobId: o.jobId })
   if (a.ok) return a
   if (!a.window) return { ...a, own: true }
   const f = formOf(o.form), page = o.link.split('/').pop() || ''
@@ -173,7 +180,7 @@ export async function sendPage(o: { phone: string; name: string; project: string
     const r = await REAL.waSendForm(o.phone, o.form, params, undefined, page).catch(() => ({ ok: false as const, why: '' }))
     if (r.ok) {
       const st = useStore.getState(), me = meOf(st.role), words = formWords(f, params)
-      st.commit((x) => { x.notices.unshift({ id: `wa.out.${Date.now()}`, text: `${PEOPLE[me]?.short || 'The office'}: ${words}`, when: 'Just now', kind: 'field', unread: false, wa: { from: `+1${ten(o.phone)}`, to: '', body: words, type: 'text', at: new Date().toISOString(), echo: true, done: true, by: me, form: o.form, page: o.link, ...sentBy(r) } } as Notice) }, undefined, { undo: false })
+      st.commit((x) => { x.notices.unshift({ id: `wa.out.${Date.now()}`, ...(o.jobId ? { jobId: o.jobId } : {}), text: `${PEOPLE[me]?.short || 'The office'}: ${words}`, when: 'Just now', kind: 'field', unread: false, wa: { from: `+1${ten(o.phone)}`, to: '', body: words, type: 'text', at: new Date().toISOString(), echo: true, done: true, by: me, form: o.form, page: o.link, ...sentBy(r) } } as Notice) }, undefined, { undo: false })
       follow(r.id)
       return { ok: true }
     }
@@ -221,7 +228,7 @@ export function giveChat(c: WaChat, topic: WaTopic) {
 
 /** what the office would answer, as the company's AI writes it: short, friendly, plain words — from the chat and what
  *  Tile OS knows about their projects */
-export async function draftAnswer(s: Store, c: WaChat, also: string[] = []): Promise<string> {
+export async function draftAnswer(s: Store, c: WaChat): Promise<string> {
   const ai = (REAL as any).ai as undefined | ((p: string, pages: Blob[], signal?: AbortSignal, o?: { fast?: boolean }) => Promise<string>)
   if (!ai) return ''
   const said = c.items.slice(-14).map((n) => `${n.wa!.echo ? 'Office' : c.name}: ${waWords(n).replace(/\s+/g, ' ').slice(0, 400)}`).join('\n')
@@ -235,7 +242,6 @@ export async function draftAnswer(s: Store, c: WaChat, also: string[] = []): Pro
     jobs.length ? `\nTheir projects in Tile OS:\n${jobs.map((j) => `- ${j.name}: ${j.stage}${j.pct != null ? `, ${j.pct}%` : ''}${j.dates?.start ? `, starts ${j.dates.start}` : ''}`).join('\n')}` : '',
     made.length ? `\nTo-dos Tile OS made from their messages:\n${made.join('\n')}` : '',
     '',
-    also.length ? `The same message also goes to ${andList(also)}, on the same project, who didn't see the question: make it clear by itself, and don't say who asked.` : '',
     'Write the office\'s next message to them: short and friendly, plain everyday words, at most two sentences, no emojis. Never promise a date or a price Tile OS doesn\'t show; when something is unclear, ask one question. Nothing to answer (a thank-you): a short "Thanks!". Answer with the message only.',
   ].filter(Boolean).join('\n')
   const out = await ai(prompt, [], undefined, { fast: true }).catch(() => '')
@@ -266,7 +272,9 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
     return p ? { id, title: p.text || p.title || 'Touch-up', jobId: p.jobId, open: () => s.open({ t: 'touchups', jobId: p.jobId } as any) } : undefined
   }
   const me = meOf(s.role)
-  let lastDay = ''
+  /* (Dec 29) words nobody can tell the job of: asked under the last of them */
+  const stray = c.items.filter((n) => lost(s, n)), strayAt = stray[stray.length - 1]?.id
+  let lastDay = '', lastJob = ''
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-wa-thread={c.key}>
       <div className="flex shrink-0 items-center gap-2.5 border-b border-line-2 bg-white px-4 py-2.5 max-sm:px-3" data-panelbar>
@@ -277,7 +285,7 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
           <span className="block text-[0.78125rem] leading-snug text-muted" data-wa-sub>{c.of && <><span className="max-sm:block">{c.of}</span><span className="max-sm:hidden"> · </span></>}{c.name !== c.phone && <span className="whitespace-nowrap">{c.phone}</span>}<span className={cn(c.name !== c.phone && 'max-sm:hidden')}>{c.name !== c.phone ? ' · ' : ''}WhatsApp</span></span>
         </span>
         <WhoFor c={c} />
-        {onArchive && <Button className="h-9 rounded-full px-3.5 max-sm:w-10 max-sm:px-0" icon={<Archive />} onClick={onArchive} aria-label="Archive" data-wa-archive><span className="max-sm:hidden">Archive</span></Button>}
+        {onArchive && <Button className={CHAT_BTN} icon={<Archive />} onClick={onArchive} aria-label="Archive" data-wa-archive><span className="max-sm:hidden">Archive</span></Button>}
       </div>
       <WhoAsk c={c} />
       <div className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-[#f3f0ea] px-4 pt-3 max-sm:px-3" data-wa-messages onLoadCapture={grew} onLoadedMetadataCapture={grew}
@@ -295,10 +303,14 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
           const said = !shown || !!(n.wa?.heard || n.wa?.body || '').trim()
           /* (Dec 29) a page of ours: a button, the way it is on their phone. And how far the message got */
           const { words: clean, page } = ours ? linePage(n) : { words: '', page: null }, got = lineState(n)
+          const job = n.jobId && s.jobs[n.jobId] ? n.jobId : '', other = !!job && job !== lastJob
+          if (job) lastJob = job
           const made = (n.wa?.made || []).map(taskOf).filter((x): x is NonNullable<ReturnType<typeof taskOf>> => !!x)
           return (
             <React.Fragment key={n.id}>
               {sep && <div className="my-3 flex justify-center"><span className="rounded-full bg-white/90 px-3 py-1 text-[0.75rem] font-semibold text-muted shadow-sm">{dayWord(d.iso)}</span></div>}
+              {/* which job it's about, where it changes: a tap opens that job's chat */}
+              {other && <div className="mt-3 flex justify-center"><button type="button" onClick={() => s.open({ t: 'chat', jobId: job })} className="inline-flex min-h-8 items-center gap-0.5 px-2 text-[0.8125rem] font-semibold text-forest-700 hover:underline" data-wa-about={job}>{s.jobs[job].name}<ChevronRight className="h-3.5 w-3.5" /></button></div>}
               <div className={cn('mt-2 flex', ours ? 'justify-end' : 'justify-start')} data-wa-msg={n.id} data-wa-side={ours ? 'ours' : 'theirs'}>
                 <div className={cn('flex min-w-0 max-w-[80%] flex-col', ours ? 'items-end' : 'items-start')}>
                   <div className={cn('rounded-2xl px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.08)]', ours ? (n.wa?.waiting ? 'rounded-br-md border border-dashed border-brand-300 bg-brand-50 text-ink' : 'rounded-br-md bg-brand-600 text-white') : 'rounded-bl-md bg-white text-ink', n.unread && !ours && 'ring-2 ring-brand-200')} data-wa-waiting={n.wa?.waiting ? '1' : undefined}>
@@ -315,7 +327,7 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
                     {page && <LineButton n={n} page={page} ours={ours} />}
                   </div>
                   {shown && <WaProject list={list} ask={asks.get(list[list.length - 1].id)} ours={ours} />}
-                  {!!n.wa?.also?.length && <div className="mt-1 px-1 text-right text-[0.75rem] text-muted" data-wa-also>Also to {andList(n.wa.also)}</div>}
+                  {n.id === strayAt && <WhichJob list={stray} />}
                   {n.wa?.failed && <Failed n={n} />}
                   {(n.wa?.tell || []).map((x, i) => <TellCard key={i} n={n} i={i} x={x} />)}
                   {/* what it made: tap one, it opens */}
@@ -359,8 +371,8 @@ function WhoFor({ c }: { c: WaChat }) {
   const to = (t: WaTopic) => whoseTopic(s, t, { site: job ? siteManagerOf(s, job) : undefined, from: c.who, fromRole: s.team.find((m) => m.key === c.who)?.role })?.to
   return (
     <Menu align="end" width={270} trigger={
-      <button type="button" aria-label={`For ${PEOPLE[c.whose].short}. Change`} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-wash px-3 text-[0.875rem] font-semibold text-ink transition hover:bg-wash-2 max-sm:px-2" data-wa-whose={c.whose} data-wa-topic={c.topic}>
-        <Avatar who={c.whose} size={20} /><span className="max-sm:hidden">{c.whose === me ? 'For you' : `For ${PEOPLE[c.whose].short}`}</span><ChevronDown className="h-4 w-4 text-faint" />
+      <button type="button" aria-label={`For ${PEOPLE[c.whose].short}. Change`} title={c.whose === me ? 'For you' : `For ${PEOPLE[c.whose].short}`} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-wash px-2 transition hover:bg-wash-2" data-wa-whose={c.whose} data-wa-topic={c.topic}>
+        <Avatar who={c.whose} size={22} /><ChevronDown className="h-4 w-4 text-faint" />
       </button>
     }>
       {TOPICS.map((t) => { const k = to(t.key); return k && PEOPLE[k] ? <MenuItem key={t.key} icon={<Avatar who={k} size={22} />} checked={c.topic === t.key} hint={k === me ? 'You' : PEOPLE[k].short} onSelect={() => giveChat(c, t.key)} data-wa-give={t.key}>{t.label}</MenuItem> : null })}
@@ -380,115 +392,73 @@ function WhoAsk({ c }: { c: WaChat }) {
   )
 }
 
+/** (Dec 29) which job these words are about: the ones he's on, one tap, and they're in its chat */
+function WhichJob({ list }: { list: Notice[] }) {
+  const s = useStore(), among = choicesFor(s, list[list.length - 1]).slice(0, 4), LINE = 'flex min-h-11 w-full items-center border-t border-line-2 px-3.5 py-2 text-left text-[0.9375rem] transition hover:bg-wash'
+  return (
+    <div className="mt-1.5 w-[18rem] max-w-full overflow-hidden rounded-2xl bg-pure text-left shadow-[0_0_0_1px_rgba(31,28,22,.08)]" data-wa-lost={list.length}>
+      <div className="px-3.5 pb-2.5 pt-3 text-[0.9375rem] font-semibold text-ink">Which job is it about?</div>
+      {among.map((id) => <button key={id} type="button" onClick={() => putInJob(list, id)} className={cn(LINE, 'font-medium text-brand-700')} data-wa-lost-job={id}>{s.jobs[id].name}</button>)}
+      <ProjectChip value="" onChange={(id) => id && putInJob(list, id)} placeholder="Another job" row={cn(LINE, 'text-ink-2')} />
+      <button type="button" onClick={() => noJob(list)} className={cn(LINE, 'text-muted')} data-wa-lost-none>Not about a job</button>
+    </div>
+  )
+}
+
 /* the buttons of the answer box: one look (round, 44px high) */
 const BTN = 'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-[0.9375rem] font-semibold transition disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4'
 const drafts = new Map<string, string>()
-/** (Dec 23) the answer, at the bottom of the chat: Tile OS writes it (their last message is theirs), you change what you
- *  want and tap Send — from the office's number. More than a day since they wrote: Copy, or WhatsApp with it */
+/** (Dec 23) the answer, at the bottom of the chat: Tile OS writes it (their last message is theirs), you change what you want and send
+ *  it, from the office's number. More than a day since they wrote: WhatsApp with it, or Copy
+ *  (Dec 29, 16:57, Jacob: "the second it becomes a multi-step process, it defeats the purpose") one box, to him and nobody else. It
+ *  used to ask who else on the job should get it too */
 function WaReply({ c }: { c: WaChat }) {
   const s = useStore()
   const ai = !!(REAL as any).ai
   const [text, setText] = React.useState(drafts.get(c.key) || '')
   const [busy, setBusy] = React.useState<'' | 'draft' | 'send'>('')
   const [why, setWhy] = React.useState('')
-  const open = canWrite(s, c.phone)
-  const ready = useFormReady('reply'), known = useWaForms((x) => !!x.forms), us = officePhone(s)
-  /* (Dec 27, Jacob: "the groups that have more than one person") everyone writes in his own chat; an answer about the job
-     goes to the others on it too — ticked already, one line to see who. Not a bill's, and not a thank-you */
-  const job = c.who ? undefined : chatJob(s, c.items)
-  const others = React.useMemo(() => (job ? updatePeople(s, job.id).filter((p) => p.phone && p.phone !== ten(c.phone)) : []), [job?.id, job?.loop, job?.contacts, c.key]) // eslint-disable-line react-hooks/exhaustive-deps
-  /* (the others may have written longer ago than a day: is our message to write first approved?) */
-  React.useEffect(() => { if (!open || others.length) void loadForms() }, [open, others.length])
-  const [also, setAlso] = React.useState<string[] | null>(null)
-  const [pick, setPick] = React.useState(false)
-  const small = /^(ok(ay)?|thanks?( you)?( so much)?|thank you|got it|sure|yes|yep|no|no problem|np|great|perfect|👍|🙏)[\s!.,]*$/i.test(text.trim())
-  const auto = c.topic === 'money' ? [] : others.filter((p) => p.on).map((p) => p.id)
-  const them = others.filter((p) => (also ?? (small ? [] : auto)).includes(p.id))
+  const area = React.useRef<HTMLTextAreaElement>(null)
+  const open = canWrite(s, c.phone), ready = useFormReady('reply'), us = officePhone(s), touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+  React.useEffect(() => { if (!open) void loadForms() }, [open])
+  React.useLayoutEffect(() => { const el = area.current; if (!el) return; el.style.height = '0px'; el.style.height = `${Math.min(168, el.scrollHeight)}px` }, [text, busy])
+  const put = (v: string) => { setText(v); drafts.set(c.key, v) }
   const write = async () => {
     setBusy('draft')
-    const d = await draftAnswer(useStore.getState(), c, others.filter((p) => (also ?? auto).includes(p.id)).map((p) => p.name)).catch(() => '')
+    const d = await draftAnswer(useStore.getState(), c).catch(() => '')
     setBusy('')
-    if (d) { setText(d); drafts.set(c.key, d) }
+    if (d) put(d)
   }
   React.useEffect(() => {
     setText(drafts.get(c.key) || '')
     setWhy('')
-    setAlso(null)
-    setPick(false)
     if (ai && !c.last.wa?.echo && !drafts.has(c.key)) void write()
   }, [c.key, c.items.length]) // eslint-disable-line react-hooks/exhaustive-deps
-  /** the others: the same words, with the project in front (they have more than one) */
-  const passOn = async (t: string): Promise<{ ok: string[]; bad: string[] }> => {
-    const ok: string[] = [], bad: string[] = []
-    const words = job && !t.toLowerCase().includes(job.name.toLowerCase()) ? `${job.name}: ${t}` : t
-    const can = useWaForms.getState().forms?.find((f) => f.key === 'reply')?.status === 'approved'
-    for (const p of them) {
-      const st = useStore.getState()
-      const r = canWrite(st, p.phone) ? await sendFromOffice(p.phone!, words) : can ? await writeFirst(p.phone!, p.name, job?.name || '', words) : { ok: false }
-      ;(r.ok ? ok : bad).push(p.name)
-    }
-    return { ok, bad }
-  }
-  const done = async (t: string) => {
-    const x = them.length ? await passOn(t) : { ok: [], bad: [] }
-    if (x.ok.length) useStore.getState().commit((st) => { const n = st.notices.find((y) => y.wa?.echo && ten(y.wa.from) === ten(c.phone) && y.wa.body === t); if (n?.wa) n.wa.also = x.ok }, undefined, { undo: false })
-    setText(''); drafts.delete(c.key); setWhy(''); setAlso(null); setPick(false)
-    /* (sent: it's in the chat, with who else got it; nothing pops up over it) */
-    if (x.bad.length) showPop({ title: `It didn’t reach ${andList(x.bad)}`, sub: 'More than a day since they wrote to the office, and Meta hasn’t approved our messages yet.', tone: 'warn' })
-  }
+  /* (more than a day, and Meta approved our message to write first: that one goes, and his answer brings this one) */
   const send = async () => {
     const t = text.trim()
-    if (!t) return
+    if (!t || (!open && !ready)) return
     setBusy('send')
-    const r = await sendFromOffice(c.phone, t)
-    if (r.ok) await done(t); else setWhy(r.why || 'Couldn’t send. Try again.')
+    const r = open ? await sendFromOffice(c.phone, t, { typed: true }) : await writeFirst(c.phone, c.name, chatProject(useStore.getState(), c.items, c.who), t)
     setBusy('')
+    if (r.ok) { setText(''); drafts.delete(c.key); setWhy('') } else setWhy(r.why || 'Couldn’t send. Try again.')
   }
-  /* (Dec 24) more than a day: the approved message first, the answer right after they reply */
-  const sendFirst = async () => {
-    const t = text.trim()
-    if (!t) return
-    setBusy('send')
-    const r = await writeFirst(c.phone, c.name, chatProject(useStore.getState(), c.items, c.who), t)
-    if (r.ok) await done(t); else setWhy(r.why || 'Couldn’t send. Try again.')
-    setBusy('')
-  }
+  const ROUND = 'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40 max-sm:h-11 max-sm:w-11'
   return (
-    <div className="shrink-0 border-t border-line-2 bg-white px-3 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-2.5" data-wa-reply={open ? 'open' : 'closed'}>
-      {!open && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-closed>{ready ? 'More than a day since they wrote. Send: an approved message goes first, then yours the moment they reply.' : known ? 'More than a day since they wrote. Until Meta approves Tile OS’s messages (Settings, Connections, WhatsApp): copy it, or open WhatsApp with it.' : 'More than a day since they wrote.'}</p>}
+    <div className="shrink-0 border-t border-line-2 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pt-3 max-sm:px-2.5 max-sm:pt-2" data-wa-reply={open ? 'open' : 'closed'}>
+      {!open && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-closed>{ready ? 'More than a day since they wrote. Ours to write first goes now, and this one the moment they answer.' : 'More than a day since they wrote, so WhatsApp only lets this go from your own phone.'}</p>}
       {why && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-bad-600" data-wa-why>{why}</p>}
-      {others.length > 0 && (open || ready) && (
-        <div className="mb-2 px-1" data-wa-others={them.map((p) => p.id).join(',')}>
-          <p className="text-[0.875rem] leading-snug text-ink-2">{them.length ? <>Also to <span className="font-semibold text-ink">{andList(them.map((p) => p.name))}</span></> : <>Only to <span className="font-semibold text-ink">{c.name}</span></>} <button type="button" onClick={() => setPick(!pick)} className="ml-1 font-semibold text-brand-700" data-wa-others-change>{pick ? 'Done' : 'Change'}</button></p>
-          {pick && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {others.map((p) => {
-                const on = them.some((x) => x.id === p.id)
-                return (
-                  <button key={p.id} type="button" aria-pressed={on} onClick={() => setAlso(on ? them.filter((x) => x.id !== p.id).map((x) => x.id) : [...them.map((x) => x.id), p.id])}
-                    className={cn('inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[0.84375rem] font-semibold transition', on ? 'bg-forest-50 text-forest-800 ring-1 ring-forest-200' : 'bg-wash text-ink-2 hover:bg-wash-2')} data-wa-other={p.id}>
-                    {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}{p.name}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      )}
-      <div className="flex items-end gap-2">
-        {/* (as tall as what's in it: an answer is never cut) */}
-        <textarea value={busy === 'draft' ? '' : text} rows={Math.min(6, Math.max(1, text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / (window.innerWidth < 640 ? 26 : 70))), 0)))} placeholder={busy === 'draft' ? 'Writing an answer' : us ? `From ${phoneShown(us)}` : 'Write an answer'} disabled={busy === 'draft'}
-          onChange={(e) => { setText(e.target.value); drafts.set(c.key, e.target.value) }}
-          className="max-h-40 min-h-11 flex-1 resize-none [field-sizing:content] rounded-2xl border border-line bg-pure px-3.5 py-2.5 text-[0.9375rem] leading-snug text-ink outline-none transition focus:border-brand-300 focus:ring-[0.1875rem] focus:ring-brand-50" data-wa-text />
-        {ai && <button type="button" onClick={write} disabled={!!busy} aria-label="Write it for me" title="Write it for me" className={cn(BTN, 'w-11 bg-wash px-0 text-ink hover:bg-wash-2')} data-wa-draft><AiSpark className="h-5 w-5" label="" /></button>}
-        {open
-          ? <button type="button" onClick={send} disabled={!text.trim() || !!busy} aria-label="Send" className={cn(BTN, 'bg-brand-600 text-white hover:bg-brand-700 max-sm:w-11 max-sm:px-0')} data-wa-send><Send /><span className="max-sm:hidden">Send</span></button>
-          : ready
-          ? <button type="button" onClick={sendFirst} disabled={!text.trim() || !!busy} aria-label="Send" className={cn(BTN, 'bg-brand-600 text-white hover:bg-brand-700 max-sm:w-11 max-sm:px-0')} data-wa-send-first><Send /><span className="max-sm:hidden">Send</span></button>
+      <div className="flex items-end gap-1 rounded-[1.5rem] border border-line bg-pure p-1 transition-colors focus-within:border-brand-300">
+        {ai && <button type="button" onClick={write} disabled={!!busy} aria-label="Write it for me" title="Write it for me" className={cn(ROUND, 'text-ink hover:bg-wash-2')} data-wa-draft><AiSpark className="h-5 w-5" label="" /></button>}
+        <textarea ref={area} value={busy === 'draft' ? '' : text} rows={1} placeholder={busy === 'draft' ? 'Writing an answer' : us ? `From ${phoneShown(us)}` : 'Write an answer'} disabled={busy === 'draft'} aria-label={`Answer ${c.name}`}
+          onChange={(e) => put(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.nativeEvent.isComposing && (open || ready)) { e.preventDefault(); void send() } }}
+          className={cn('scroll-soft min-h-10 min-w-0 flex-1 resize-none bg-transparent px-2 py-[0.5625rem] text-[0.9375rem] leading-snug text-ink outline-none placeholder:text-muted max-sm:min-h-11 max-sm:py-2.5 max-sm:text-[1rem]', !ai && 'pl-3')} data-wa-text />
+        {open || ready
+          ? <button type="button" onClick={() => void send()} disabled={!text.trim() || !!busy} aria-label="Send" className={cn(ROUND, 'bg-brand-600 text-white hover:bg-brand-700')} {...(open ? { 'data-wa-send': '' } : { 'data-wa-send-first': '' })}><ArrowUp className="h-5 w-5" strokeWidth={2.5} /></button>
           : (
             <>
-              <button type="button" onClick={() => copyText(text)} disabled={!text.trim()} className={cn(BTN, 'bg-wash text-ink hover:bg-wash-2 max-sm:w-11 max-sm:px-0')} aria-label="Copy" data-wa-copy><Copy /><span className="max-sm:hidden">Copy</span></button>
-              <button type="button" onClick={() => openWhatsAppTo(c.phone, text)} disabled={!text.trim()} className={cn(BTN, 'bg-brand-600 text-white hover:bg-brand-700')} data-wa-open><ExternalLink />WhatsApp</button>
+              <button type="button" onClick={() => copyText(text)} disabled={!text.trim()} className={cn(ROUND, 'text-ink hover:bg-wash-2')} aria-label="Copy" title="Copy" data-wa-copy><Copy className="h-[1.125rem] w-[1.125rem]" /></button>
+              <button type="button" onClick={() => openWhatsAppTo(c.phone, text)} disabled={!text.trim()} className={cn(BTN, 'h-10 bg-brand-600 text-white hover:bg-brand-700 max-sm:h-11')} data-wa-open>Open WhatsApp</button>
             </>
           )}
       </div>
@@ -521,7 +491,7 @@ function TellCard({ n, i, x }: { n: Notice; i: number; x: NonNullable<NonNullabl
   const send = async () => {
     if (!x.phone) return
     setBusy(true)
-    const r = await sendFromOffice(x.phone, x.text)
+    const r = await sendFromOffice(x.phone, x.text, { typed: true, jobId: n.jobId })
     setBusy(false)
     if (r.ok) {
       useStore.getState().commit((st) => { const y = st.notices.find((z) => z.id === n.id)?.wa?.tell?.[i]; if (y) y.sent = new Date().toISOString() }, undefined, { undo: false })
