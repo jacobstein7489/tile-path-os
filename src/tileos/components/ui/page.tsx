@@ -138,7 +138,7 @@ export function Page({
                 44px, the main one the whole width beside its ··· */}
             {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 max-md:w-full [&>button]:rounded-full md:[&>button]:h-9 max-md:[&>button]:h-11 max-md:[&>button[data-variant=primary]]:flex-1" data-page-actions>{actions}</div>}
           </header>
-          {top && <div ref={topRef} className={cn('pb-3.5 max-md:pb-2.5 max-md:pt-2', pinTop && 'max-md:sticky max-md:top-[var(--app-top,0px)] max-md:z-[14] max-md:bg-canvas/90 max-md:pb-2.5 max-md:pt-2.5 max-md:shadow-[0_1px_0_var(--color-line)] max-md:backdrop-blur-xl max-md:backdrop-saturate-150', PAGE_PX)} data-page-top {...(pinTop ? { 'data-page-top-pinned': '' } : {})}>{top}</div>}
+          {top && <div ref={topRef} className={cn('pb-3.5 max-md:pb-2.5 max-md:pt-2', pinTop && 'max-md:sticky max-md:top-[var(--app-top,0px)] max-md:z-[14] max-md:bg-canvas max-md:pb-2.5 max-md:pt-2.5 max-md:shadow-[0_1px_0_var(--color-line)]', PAGE_PX)} data-page-top {...(pinTop ? { 'data-page-top-pinned': '' } : {})}>{top}</div>}
         </div>
         <div className={cn('flex flex-col gap-3.5', PAGE_PX)}>
           <div className={cn('flex items-start gap-4', aside && 'max-xl:flex-col max-xl:items-stretch')}>

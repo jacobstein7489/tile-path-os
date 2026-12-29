@@ -315,7 +315,7 @@ html { font-size: 15px; }
 @media (max-height: 619.98px) { :root { --nav-row: 1.625rem; --nav-in: 0rem; --nav-gap: .25rem; --nav-new: 2.25rem; --nav-text: .875rem; } }
 /* pinned list headers sit right under the app's top bar — (Dec 23) a computer has none: the page starts at the top */
 :root { --app-top: 0px; --inbox-bottom: 0px; }
-@media (max-width: 1023.98px) { :root { --app-top: calc(3.5rem + env(safe-area-inset-top, 0px)); --inbox-bottom: calc(4.875rem + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 1023.98px) { :root { --app-top: calc(3.5rem + env(safe-area-inset-top, 0px)); --inbox-bottom: calc(3.75rem + max(env(safe-area-inset-bottom, 0px), 0.25rem)); } }
 /* a phone: a step up too — the lists read like an iPhone app's (15px), not small print */
 @media (max-width: 639.98px) { html { font-size: 17px; } }
 /* a computer: (Dec 3) only a small step up on a big screen — it read too big on a wide monitor (19-22px). Wider

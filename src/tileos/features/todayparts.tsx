@@ -133,7 +133,7 @@ export function Updates({ stops, rounds, remind }: { stops: Stop[]; /** the admi
           <span className="-ml-2 -mr-2 shrink-0 max-sm:-ml-1.5" onClick={stop}>
             <Menu align="end" width={260} trigger={<button type="button" aria-label={`Take ${job.name} off`} className="inline-flex h-9 w-9 items-center justify-center rounded-full text-faint transition-colors hover:bg-black/[.05] hover:text-ink max-sm:h-10 max-sm:w-10" data-update-more><MoreHorizontal className="h-[1.125rem] w-[1.125rem]" /></button>}>
               <MenuItem onSelect={() => notToday(job.id, missed)} data-update-off>{missed ? 'Nobody was there' : 'Nobody there today'}</MenuItem>
-              {job.stage !== 'punch' && <MenuItem onSelect={() => notForNow(job.id)} data-update-hold>Not until we’re back</MenuItem>}
+              <MenuItem onSelect={() => notForNow(job.id)} data-update-hold>Not until we’re back</MenuItem>
             </Menu>
           </span>
         )}
