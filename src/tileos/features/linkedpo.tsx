@@ -1,7 +1,6 @@
 /* What a to-do is about, right in its window — never just its name. "PO-1052 · get Infinity's confirmation" shows the
  * order itself: the store, each tile with its picture and how much, when it's needed — and Open the PO. "Alex to
  * accept PO-1047" shows his PO: his circle, the number, what we pay him. */
-import * as React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'

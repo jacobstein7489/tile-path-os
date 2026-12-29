@@ -2,7 +2,7 @@
  * typing a card number (the client gets a secure QuickBooks Payments link and adds it there; we keep only the brand
  * and last 4). */
 import * as React from 'react'
-import { Lock, Building2, User, Check } from 'lucide-react'
+import { Lock, Check } from 'lucide-react'
 import { useStore, NOW } from '@/tileos/store'
 import { Button, TextInput, TextArea, Segmented } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'

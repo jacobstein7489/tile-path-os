@@ -3,7 +3,7 @@ import markUrl from '@/tileos/assets/mark.svg'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Command } from 'cmdk'
 
-import { RotateCw, MessageCircle, CircleCheck, Building2, Building, Boxes, CalendarDays, Settings, Bell, Plus, Search, ChevronsUpDown, PackageCheck, PenTool, Truck, Ellipsis, Repeat, FileText, Package, HardHat, Receipt, ArrowRight, CornerDownLeft, CalendarCheck, ContactRound, HandCoins, LogOut, ListChecks, PackageSearch, ChevronLeft } from 'lucide-react'
+import { RotateCw, MessageCircle, CircleCheck, Building2, Building, Boxes, CalendarDays, Settings, Bell, Plus, Search, ChevronsUpDown, PackageCheck, PenTool, Truck, Ellipsis, Repeat, FileText, Package, HardHat, Receipt, ArrowRight, CornerDownLeft, CalendarCheck, ContactRound, HandCoins, LogOut, ListChecks, PackageSearch } from 'lucide-react'
 import { REAL, awayFromMe, backToMe, leaveSample } from '@/tileos/lib/save'
 import { BUILT } from '@/tileos/lib/version'
 import { updateReady, watchUpdateReady, updateNow, freshStart } from '@/tileos/lib/device'
@@ -13,7 +13,6 @@ import { notifyHint } from '@/tileos/features/notify'
 import { Helper } from '@/tileos/features/helper'
 import { AskIcon } from '@/tileos/features/askbutton'
 import { useStore, meOf, type Page, homeOf } from '@/tileos/store'
-import { backFromProject } from '@/tileos/features/job/back'
 import { todayCount } from '@/tileos/features/mytasks'
 import { payOpen } from '@/tileos/features/pay'
 import { inboxUnread } from '@/tileos/features/inbox'
@@ -420,10 +419,7 @@ export function TopBar() {
        floating over the list any more) */
     <header className="sticky top-[env(safe-area-inset-top,0)] z-20 flex h-14 items-center gap-2 border-b border-line bg-canvas px-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top,0px)] before:bg-canvas lg:hidden" data-phone-top>
       {/* (Dec 10) a small phone: a hair smaller, so the name is whole ("Set up projects") */}
-      {/* (Dec 23, Jacob: "how do you go back?") a project's page: the bar is the way back — "‹ Projects" */}
-      {route.page === 'job' && route.id
-        ? <PhoneBack jobId={route.id} />
-        : <button onClick={() => go(homeOf(role))} aria-label="Home" className="font-display min-w-0 flex-1 truncate text-left text-[1.3125rem] font-bold tracking-[-0.015em] text-ink max-[24rem]:text-[1.1875rem]" data-phone-title>{title}</button>}
+      <button onClick={() => go(homeOf(role))} aria-label="Home" className="font-display min-w-0 flex-1 truncate text-left text-[1.3125rem] font-bold tracking-[-0.015em] text-ink max-[24rem]:text-[1.1875rem]" data-phone-title>{title}</button>
       {/* Today has its search in the line with All jobs and Mine (it finds everything else too) — not up here as well. The
           Inbox has its own, right under this bar; (Dec 15) Leads, on its map: one search box on the screen, never two */}
       {!['today', 'tasks', 'inbox', 'leads'].includes(route.page) && (
@@ -627,14 +623,3 @@ export function CommandPalette() {
   )
 }
 
-/** (Dec 23) a phone's bar on a project's page: back to where you came from */
-function PhoneBack({ jobId }: { jobId: string }) {
-  const s = useStore()
-  const b = backFromProject(s, jobId, (p) => NAV[p]?.label)
-  return (
-    <button type="button" onClick={() => s.go(b.to)} aria-label={`Back to ${b.label}`} className="font-display -ml-1.5 inline-flex min-w-0 flex-1 items-center gap-0.5 text-left text-[1.3125rem] font-bold tracking-[-0.015em] text-ink max-[24rem]:text-[1.1875rem]" data-phone-title data-phone-back={b.to.page}>
-      <ChevronLeft className="h-6 w-6 shrink-0 text-ink-2" strokeWidth={2.4} />
-      <span className="min-w-0 truncate">{b.label}</span>
-    </button>
-  )
-}

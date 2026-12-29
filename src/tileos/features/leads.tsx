@@ -13,10 +13,10 @@
  *   Drive by these: what's on the screen, nearest the middle first, in Google Maps. */
 import * as React from 'react'
 import { PageMore } from '@/tileos/components/ui/pagemore'
-import { ChevronLeft, ChevronRight, Clock, FileText, Home, LocateFixed, MapPin, Navigation, Search, X, XCircle } from 'lucide-react'
+import { ChevronLeft, ChevronRight, FileText, LocateFixed, MapPin, Navigation, Search, X } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
-import { Page, Bubbles } from '@/tileos/components/ui/page'
+import { Page } from '@/tileos/components/ui/page'
 import { REAL } from '@/tileos/lib/save'
 import { SlippyMap, type MapHandle } from '@/tileos/components/ui/map'
 import { findPlacesMany, forgetPlaces, placeOf, inOrder, mapsRoute, miles, whereAmI, type Pt } from '@/tileos/lib/route'

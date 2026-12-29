@@ -654,7 +654,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
     </button>
   ) : null
   /* (Dec 7) beside its list: its ✕ closes it — the list takes the whole width until you open one from it */
-  const shutBtn = win && docked ? <button type="button" onClick={() => { if (!win.inside && dockHost()?.ctx !== 'projects') shutDock(); win.close() }} aria-label="Close" title="Close. The list takes the whole width" data-close data-side-close className={ROUND}><X strokeWidth={2.1} /></button> : null
+  const shutBtn = win && docked ? <button type="button" onClick={() => { if (dockHost()?.ctx !== 'projects') shutDock(); win.close() }} aria-label="Close" title="Close. The list takes the whole width" data-close data-side-close className={ROUND}><X strokeWidth={2.1} /></button> : null
   const PAD = 'px-6 max-sm:px-4'
   const LINES = cn('flex flex-col', WIN_SEP, '[&_[data-avatar]]:!h-7 [&_[data-avatar]]:!w-7 sm:[&_[data-avatar]]:!h-6 sm:[&_[data-avatar]]:!w-6')
   return (

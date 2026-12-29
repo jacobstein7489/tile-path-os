@@ -2,7 +2,7 @@
  * Purchase orders carry Confirm / Can't make the date buttons, estimates Approve / Ask for changes. Their click updates Tile OS by itself. */
 import { smp, REAL } from '@/tileos/lib/save'
 import * as React from 'react'
-import { Paperclip, Lock, Check, Mail } from 'lucide-react'
+import { Paperclip, Check, Mail } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { cn } from '@/tileos/lib/utils'
 import { Modal } from '@/tileos/components/ui/overlay'

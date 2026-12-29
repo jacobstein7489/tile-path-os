@@ -179,11 +179,11 @@ function ScopePart({ job }: { job: Job; open: (v: BoardView) => void }) {
     return () => ro.disconnect()
   }, [hasRooms])
   return (
-    <section data-detail="scope" className="px-5 pb-8 pt-4 max-sm:px-3" style={{ '--scope-bar': `${small ? 0 : barH}px` } as React.CSSProperties}>
+    <section data-detail="scope" style={{ '--scope-bar': `${small ? 0 : barH}px` } as React.CSSProperties}>
       {/* one slim bar — the tab already says "Scope of work": how much there is (and, installing, the last daily update)
           on the left, its buttons on the right. The rooms say the rest */}
       {rooms.length > 0 && (
-        <div ref={barRef} className="-mx-5 -mt-4 bg-canvas px-5 pb-3 pt-4 md:sticky md:top-0 md:z-[7] max-sm:-mx-3 max-sm:px-3" data-scope-sticky>
+        <div ref={barRef} className="-mx-7 -mt-1 bg-white px-7 pb-3 pt-1 md:sticky md:top-0 md:z-[7] max-sm:-mx-4 max-sm:-mt-4 max-sm:px-4 max-sm:pt-4" data-scope-sticky>
         <PaperBar
           className="mb-0"
           mark="data-scope-bar"
@@ -686,7 +686,7 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
   /* how many are on it: the client, their people, the job's own, the designer, the installer, the stores, ours */
   const peopleN = 1 + (client?.contacts || []).filter((c) => !onlyClientsOwn(c, client)).length + (job.contacts || []).length + (designer ? 1 : 0) + (crew ? 1 : 0) + stores.length + ours.length
   return (
-    <section data-detail="people" className="px-5 pb-8 pt-4 max-sm:px-3">
+    <section data-detail="people">
       {/* (Dec 25) the same bar as every tab's: how many, and the one main button — someone to call on this job (the
           homeowner, the designer, the super) */}
       <PaperBar mark="data-people-bar" lead={<BarSum n={peopleN} one="person" many="people" />}>
@@ -848,7 +848,7 @@ function DocsPart({ job, open, onStep }: { job: Job; open: (v: BoardView) => voi
   const NAME = 'block min-w-0 break-words text-[0.9375rem] leading-snug text-ink'
   const SUB = 'block min-w-0 break-words text-[0.8125rem] leading-snug text-muted'
   return (
-    <section data-detail="docs" className="px-5 pb-8 pt-4 max-sm:px-3">
+    <section data-detail="docs">
       <input ref={add} type="file" multiple className="hidden" aria-label="Add files · Documents" onChange={(e) => { const f = Array.from(e.target.files || []); e.target.value = ''; void upload(f) }} />
       <PaperBar mark="data-docs-bar" lead={<BarSum n={docsN} one="document" many="documents" none="No documents yet" rest={missing ? <span className="font-medium text-warn-700"> · {missing} missing</span> : undefined} />}>
         <Button variant="primary" className={BAR_MAIN} icon={<Upload />} disabled={busy} onClick={() => add.current?.click()} data-docs-add>{busy ? 'Adding…' : 'Add a file'}</Button>

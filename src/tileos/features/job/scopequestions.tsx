@@ -2,7 +2,6 @@
  * answer — on the scope of work where it belongs: in the room it's about, or, about no one room, at the end of the
  * sheet. Each opens its to-do; answered, it's gone. What the walls, floors and rooms don't say yet is on their own
  * lines ("To decide: …"). (Dec 7 had them all in a box on top: not any more.) */
-import * as React from 'react'
 import { useStore } from '@/tileos/store'
 import { cn } from '@/tileos/lib/utils'
 import { askedOf } from '../scopeqs'

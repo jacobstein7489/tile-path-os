@@ -13,7 +13,7 @@ import { type Surface } from '@/tileos/data/jobs'
 import { addPunch, buildRooms } from '../flows'
 import { openChangeFor, openRoom } from '../field'
 import { TouchupsList } from '../touchups'
-import type { JobTab } from './workspace'
+type JobTab = 'overview' | 'setup' | 'rooms' | 'materials' | 'pos' | 'money' | 'files' | 'history' | 'pricing'
 import { shiftText } from '@/tileos/lib/today'
 
 /* what button fixes this surface? */

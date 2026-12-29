@@ -3,7 +3,7 @@
  * papers, in the app: which project they're in, put there, moved, taken out. The company's server does the same by
  * itself every minute (lib/wamedia.server), with nobody's app open; both work it out the same way (lib/wajob) and make
  * the same record, so a file is never in a project twice. */
-import { useStore, addHist, meOf, type Store } from '@/tileos/store'
+import { useStore, addHist, type Store } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { md, TODAY } from '@/tileos/lib/today'
 import type { Notice } from '@/tileos/data/work'

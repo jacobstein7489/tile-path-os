@@ -2,7 +2,6 @@
  * order, or more because it ran short, came broken, was the wrong item or color, or the client changed or added
  * something; anything else in a few words. The job's first order of its kind is picked by itself; an order after that
  * waits for the why. It shows on the order's window and in the project's What happened */
-import * as React from 'react'
 import { TextInput } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import type { PO } from '@/tileos/data/work'
