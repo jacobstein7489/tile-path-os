@@ -14,11 +14,10 @@
  * days left. Red only when something's wrong: the GC wasn't told the same day, a reminder was skipped, the GC missed
  * the day he gave, or it's two days before we start and it's still not done (a week out: amber). */
 import * as React from 'react'
-import { Hourglass, Check, Copy, Send, ChevronLeft } from 'lucide-react'
+import { Check, Copy, Send, ChevronLeft } from 'lucide-react'
 import { useStore, meOf, NOW, addHist, watchingOf, type Store } from '@/tileos/store'
 import { Button, Chip, TextArea } from '@/tileos/components/ui/core'
 import { DatePresets } from '@/tileos/components/ui/overlay'
-import { cn } from '@/tileos/lib/utils'
 import { keepFiles } from '@/tileos/lib/files'
 import { PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
 import type { Task } from '@/tileos/data/work'
