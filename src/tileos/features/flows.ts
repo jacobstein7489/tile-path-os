@@ -10,7 +10,8 @@ import { fmtMoney, PEOPLE } from '@/tileos/data/model'
 import type { Task, MoneyItem, PO, TileCheck } from '@/tileos/data/work'
 import { needWithWaste, shortNow } from '@/tileos/data/work'
 import { surfacePct, tileOf, hasTile, sfFor } from '@/tileos/data/jobs'
-import type { Media } from '@/tileos/data/field'
+import type { DiaryRoom, Media } from '@/tileos/data/field'
+import { sameName } from '@/tileos/lib/updatewords'
 import { nextRef, nextPO } from '@/tileos/lib/utils'
 import { approveEstimateInAward } from './flows2'
 import { qbLive, pushBill, pushPayment, emailBill, pushEstimate, type BillWho } from './qbsync'
@@ -19,7 +20,7 @@ import { stepsFor, siteOf, realOwner, isFloor } from './steps'
 import { REAL, realMe } from '@/tileos/lib/save'
 import { TODAY, MONDAY, addDays, md, dayShort, workday, shiftISO, shiftText, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
 import { sameWords } from './todokinds'
-import { TILED_PCT, PREP_PCT, isPrepLine, prepOf, startOfDay, beforeIn, type BeforeMark } from './progress'
+import { TILED_PCT, PREP_PCT, isPrepLine, prepOf, startOfDay, beforeIn, unmove, type BeforeMark } from './progress'
 
 const S = () => useStore.getState()
 const me = () => meOf(S().role)
@@ -822,7 +823,7 @@ export interface DailyInput {
   day?: string
   who: PersonKey
   workers?: number
-  rooms: { room: string; items: { surface: string; to: number }[]; media: Media[]; note?: string; /** (Dec 29) what he said about it */ say?: string }[]
+  rooms: { room: string; items: { surface: string; to: number }[]; media: Media[]; note?: string; /** (Dec 29) what he said about it, and what he said isn't done */ say?: string; no?: string[] }[]
   /** (Dec 29) its first update, on a job that was going already: what was done before today (not on a bill or a pay) */
   before?: BeforeMark[]
   blocked: boolean
@@ -830,8 +831,39 @@ export interface DailyInput {
   change: boolean
   tomorrow: string[]
   note?: string
+  /** (Dec 29, 13:07) one that's saved already: what he said goes into it by itself; again: he put it right, this is all of it now */
+  into?: string; again?: boolean; /** nobody's looking: nothing is said */ auto?: boolean
+  /** just filmed: the video is in it, what he said is still being written down */
+  filling?: boolean
+  /** everything he said, as it was written down */
+  heard?: string
+  /** how it's taken back (Undo), when more than the update has to go */
+  undo?: () => void
 }
 /* The daily update: what was tiled today, measured against the original plan, with photos and videos per room. */
+/** (Dec 29) one update of a job a day, whatever he adds to it: a room's walls and floors, pictures and words go to that room */
+const joinRooms = (had: DiaryRoom[], add: DiaryRoom[]) => {
+  add.forEach((r) => {
+    const x = had.find((y) => sameName(y.room, r.room))
+    if (!x) { had.push(r); return }
+    x.items.push(...r.items); x.media.push(...r.media)
+    if (r.say) x.say = x.say ? `${x.say} ${r.say}` : r.say
+    if (r.note) x.note = x.note ? `${x.note}\n${r.note}` : r.note
+    if (r.no) x.no = Array.from(new Set([...(x.no || []), ...r.no]))
+  })
+}
+/** (Dec 29) an update taken back, whatever went into it since: what it marked goes back, and it's gone. What's still waiting on the
+ *  phone for it finds it gone, and lets go */
+export function dropUpdate(jobId: string, id: string) {
+  S().commit((s) => {
+    const e = (s.diary[jobId] || []).find((x) => x.id === id)
+    if (!e) return
+    unmove(s, jobId, e)
+    s.diary[jobId] = s.diary[jobId].filter((x) => x.id !== id)
+    s.notices = s.notices.filter((n) => n.entry !== id)
+    addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: 'Daily update taken back' })
+  }, 'Undone. Back to how it was', { undo: false })
+}
 export function sendDailyUpdate(jobId: string, d: DailyInput): string {
   let moved = 0
   let made = ''
@@ -845,11 +877,15 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
   /* (Dec 18) and the walls and floors it finished are tiled and grouted that day, not the day it was typed */
   const onDay = late ? md(late) : NOW
   S().commit((s) => {
+    const diary = s.diary[jobId] || []
+    const was = d.into ? diary.find((e) => e.id === d.into) : undefined
+    if (d.into && !was) return
+    if (was && d.again) unmove(s, jobId, was)
+    const before0 = (d.before || []).map((m) => { const x = s.rooms[jobId]?.find((r) => r.name === m.room)?.surfaces.find((y) => y.name === m.surface); return { ...m, from: x ? surfacePct(x) : 0 } })
     if (d.before) beforeIn(s, jobId, d.before)
     const j = s.jobs[jobId]
     const rooms = s.rooms[jobId] || []
     const touched: string[] = []
-    const diary = s.diary[jobId] || []
     /* (Dec 21) a day before a later one already went in: that later day's update starts where this one got to, so
        nothing is counted twice (an empty move comes off it) */
     const laterFrom = (room: string, surface: string, to: number) => {
@@ -909,18 +945,26 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
         }
         if (items.length) touched.push(r.room)
         media += r.media.length
-        return { room: r.room, items, media: r.media, note: r.note, ...(r.say ? { say: r.say } : {}) }
+        return { room: r.room, items, media: r.media, note: r.note, ...(r.say ? { say: r.say } : {}), ...(r.no?.length ? { no: r.no } : {}) }
       })
       .filter((r) => r.items.length || r.media.length || r.note || r.say)
     recalc(s, jobId, touched)
     if (!s.diary[jobId]) s.diary[jobId] = []
     const issues = [d.blocked ? 'Something is blocking tomorrow' : '', d.shortage ? 'Short on material' : '', d.change ? 'Change asked on site' : ''].filter(Boolean)
-    const entryId = 'd' + Date.now()
+    const entryId = was?.id || 'd' + Date.now(), had = was?.issues || []
     made = entryId
-    s.diary[jobId].unshift({ id: entryId, date: late ? md(late) : NOW, day: dayShort(late || TODAY), who: d.who, workers: d.workers, rooms: entryRooms, issues, tomorrow: d.tomorrow, note: d.note, time: clockNow(), by: meOf(s.role) })
-    addHist(s, jobId, {
+    if (was) {
+      if (d.again) was.rooms = entryRooms; else joinRooms(was.rooms, entryRooms)
+      was.issues = d.again ? issues : Array.from(new Set([...had, ...issues]))
+      const note = d.again ? d.note : [was.note, d.note].filter(Boolean).join(' ')
+      if (note) was.note = note; else delete was.note
+      if (before0.length) was.before = [...(was.before || []), ...before0]
+      if (d.heard && !d.again) was.heard = [was.heard, d.heard].filter(Boolean).join(' ')
+      if (d.filling) was.filling = {}; else delete was.filling
+    } else s.diary[jobId].unshift({ id: entryId, date: late ? md(late) : NOW, day: dayShort(late || TODAY), who: d.who, workers: d.workers, rooms: entryRooms, issues, tomorrow: d.tomorrow, note: d.note, time: clockNow(), by: meOf(s.role), ...(before0.length ? { before: before0 } : {}), ...(d.filling ? { filling: {} } : {}), ...(d.heard ? { heard: d.heard } : {}) })
+    if (!was || moved || d.before?.length) addHist(s, jobId, {
       who: d.who, kind: 'field',
-      title: `Daily update · ${moved ? `${moved} surface${moved > 1 ? 's' : ''} moved${finished ? `, ${finished} finished` : ''}` : 'no tile progress'}${media ? ` · ${media} photo${media > 1 ? 's' : ''}/video${media > 1 ? 's' : ''}` : ''}`,
+      title: d.filling ? 'Daily update · video' : `Daily update${d.again ? ' put right' : ''} · ${!moved && d.before?.length ? 'where it was up to' : moved ? `${moved} surface${moved > 1 ? 's' : ''} moved${finished ? `, ${finished} finished` : ''}` : 'no tile progress'}${media ? ` · ${media} photo${media > 1 ? 's' : ''}/video${media > 1 ? 's' : ''}` : ''}`,
       detail: [lines.join(' · '), d.tomorrow.length ? 'Tomorrow: ' + d.tomorrow.join(', ') : '', d.note || ''].filter(Boolean).join(' · '),
     })
     /* (Dec 27) it goes to the office only: a switch here said the GC got it too, and nothing went to him. It's back when it
@@ -929,9 +973,9 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
        At what point does it go into touch-ups?") the project moves by itself with its updates — work logged on it: off
        hold, and in progress if it was still getting ready; every floor and wall at 100%: touch-ups. Each said in its
        history (where it can be put back by hand) */
-    if (j && moved && !late) {
+    if (j && (moved || d.before?.length)) {
       const by = meOf(s.role)
-      if (j.hold) {
+      if (j.hold && !late) {
         const why = j.hold.reason
         delete j.hold
         addHist(s, jobId, { who: by, kind: 'schedule', title: 'Back on · work logged today', detail: `Was on hold: ${why}. From the daily update` })
@@ -945,11 +989,11 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
         addHist(s, jobId, { who: by, kind: 'schedule', title: 'Touch-ups · every floor and wall is done', detail: 'From the daily update. What’s left goes on its touch-ups list' })
       }
     }
-    if (d.blocked) newTask(s, { jobId, title: 'Tomorrow is blocked. Reported in the daily update', type: 'Field', owner: 'ys', for: ['site', 'pm'], state: 'now', due: 'Today', tone: 'bad', where: touched.join(', ') || undefined })
-    if (d.shortage) newTask(s, { jobId, title: 'Material short. Reported in the daily update', type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: 'Today', tone: 'warn' })
+    if (d.blocked && !had.includes('Something is blocking tomorrow')) newTask(s, { jobId, title: 'Tomorrow is blocked. Reported in the daily update', type: 'Field', owner: 'ys', for: ['site', 'pm'], state: 'now', due: 'Today', tone: 'bad', where: touched.join(', ') || undefined })
+    if (d.shortage && !had.includes('Short on material')) newTask(s, { jobId, title: 'Material short. Reported in the daily update', type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: 'Today', tone: 'warn' })
     if (floorsDone.length && j) tellCover(s, jobId, floorsDone)
-    s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent ${late ? `${md(late)}’s` : 'today’s'} update · ${j?.name}${moved ? ` · ${moved} surfaces moved` : ''}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' }, by: meOf(s.role), entry: entryId })
-  }, `${S().jobs[jobId]?.name || 'It'} is saved`)
+    if (!was) s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent ${late ? `${md(late)}’s` : 'today’s'} update · ${j?.name}${moved ? ` · ${moved} surfaces moved` : ''}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' }, by: meOf(s.role), entry: entryId })
+  }, d.auto ? undefined : `${S().jobs[jobId]?.name || 'It'} is saved`, d.auto ? { undo: false } : d.filling ? { sub: 'The rest fills in by itself.', ...(d.undo ? { undo: d.undo } : {}) } : {})
   return made
 }
 

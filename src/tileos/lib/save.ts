@@ -58,7 +58,7 @@ export const REAL: {
   /** the assistant talking: the quick answer, sent on as it's written — onText gets all of it so far, each time more comes */
   talk?: (prompt: string, onText: (soFar: string) => void, signal?: AbortSignal) => Promise<string>
   /** the company's file storage: keep a file with a project, and a link to open it */
-  files?: { put: (jobId: string, id: string, file: Blob, name: string, /** (Dec 13) how far it is, 0–100 */ onPct?: (pct: number) => void) => Promise<string>; url: (path: string) => Promise<string>; remove: (path: string) => Promise<void> }
+  files?: { put: (jobId: string, id: string, file: Blob, name: string, /** (Dec 13) how far it is, 0–100 */ onPct?: (pct: number) => void, /** (Dec 29) where it was going, kept on the phone */ keep?: { at?: string; set: (at: string) => void }) => Promise<string>; url: (path: string) => Promise<string>; remove: (path: string) => Promise<void> }
   /** (Dec 8) the link to an installer's touch-ups page, with their photos and videos (no sign-in: the link is the key) */
   /** (Dec 8) his list's page: the link, and the list as it's sent (the page shows it) */
   /** (Dec 25) the link to an installer's own PO page, where he answers */
@@ -69,6 +69,8 @@ export const REAL: {
    *  open a 404 */
   pagesLive?: () => Promise<boolean>
   listLink?: (who: string, list?: import('@/lib/listtypes').SentList) => Promise<string | null>
+  /** (Dec 29) a day's page: its link, every job on it */
+  dayLink?: (day: string, jobs: string[], from: string) => Promise<string | null>
   /** (Dec 9) a site visit's page: its link (the visit as it's sent is kept for it) — or why there's none */
   visitLink?: (jobId: string, day: string, snap: import('@/lib/visittypes').VisitSnap) => Promise<{ ok: true; url: string } | { ok: false; why: string }>
   /** (Dec 22) WhatsApp in: a message's photo, video or voice note fetched and kept; a voice note in words; the webhook address */

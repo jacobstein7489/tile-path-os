@@ -124,7 +124,7 @@ export async function stillsAt(f: Blob, secs: number[], max = 1280): Promise<{ a
 }
 /** (Dec 13, Jacob: "How come I can't upload videos") what's going up right now — a video takes a while: the line at the
  *  foot of the screen says so, how far it is, and to keep the app open */
-export type Sending = { id: string; name: string; size: number; video: boolean; pct?: number; at: number }
+export type Sending = { id: string; name: string; size: number; video: boolean; pct?: number; at: number; /** (Dec 29) it goes by itself, nobody waits for it: only the line on top */ auto?: boolean }
 export const useSending = create<{ list: Sending[] }>(() => ({ list: [] }))
 const sendingSet = (fn: (l: Sending[]) => Sending[]) => useSending.setState((x) => ({ list: fn(x.list) }))
 /* closing the page while one is going stops it: the browser asks first */
@@ -133,14 +133,14 @@ if (typeof window !== 'undefined') window.addEventListener('beforeunload', (e) =
 export type Kept = { recs: FileRec[]; problem?: string; /** (Dec 13) the ones that didn't go up (with stored: not kept) */ failed?: File[] }
 /** keep files with a project; says so in its history. Storage that isn't set up yet doesn't stop the work. */
 export async function keepFiles(jobId: string, list: File[], kind: FileRec['kind'], o: { quiet?: boolean; doc?: string; /** only what made it into storage (a video that didn't go up waits to try again) */ stored?: boolean; /** the history already says it (a site visit's video) */ hist?: boolean
-  /** (Dec 7) a photo or a video: the room it's of, and what it came with */ room?: string; from?: string; /** (Dec 24) an estimate read into the scope: its mark */ src?: string } = {}): Promise<Kept> {
+  /** (Dec 7) a photo or a video: the room it's of, and what it came with */ room?: string; from?: string; /** (Dec 24) an estimate read into the scope: its mark */ src?: string; /** (Dec 29) nobody waits for it */ auto?: boolean; /** one file, tried more than once: its own id each time, and where its upload was going */ as?: string; keep?: { at?: string; set: (at: string) => void } } = {}): Promise<Kept> {
   const s = useStore.getState()
   const me = meOf(s.role)
   const recs: FileRec[] = []
   const failed: File[] = []
   let problem: string | undefined
   for (const f of list) {
-    const id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+    const id = o.as || 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
     /* a photo goes up at a sensible size, with a small preview kept on the record */
     let body: Blob = f
     let name = f.name || 'file'
@@ -157,8 +157,8 @@ export async function keepFiles(jobId: string, list: File[], kind: FileRec['kind
     }
     let path: string | undefined
     if (REAL.files) {
-      sendingSet((l) => [...l, { id, name, size: body.size, video: isVideoFile(f), at: Date.now() }])
-      try { path = await REAL.files.put(jobId, id, body, name, (pct) => sendingSet((l) => l.map((x) => (x.id === id ? { ...x, pct } : x)))) } catch (e: any) { problem = e?.message || 'Couldn’t keep the file'; failed.push(f); if (o.stored) continue } finally { sendingSet((l) => l.filter((x) => x.id !== id)) }
+      sendingSet((l) => [...l, { id, name, size: body.size, video: isVideoFile(f), at: Date.now(), ...(o.auto ? { auto: true } : {}) }])
+      try { path = await REAL.files.put(jobId, id, body, name, (pct) => sendingSet((l) => l.map((x) => (x.id === id ? { ...x, pct } : x))), o.keep) } catch (e: any) { problem = e?.message || 'Couldn’t keep the file'; failed.push(f); if (o.stored) continue } finally { sendingSet((l) => l.filter((x) => x.id !== id)) }
     } else LOCAL.set(id, URL.createObjectURL(body))
     recs.push({ id, jobId, name, size: body.size, type: body.type || f.type || 'application/octet-stream', kind, ...(path ? { path } : {}), ...(thumb ? { thumb } : {}), ...(o.doc ? { doc: o.doc } : {}), ...(o.src ? { src: o.src } : {}), ...(o.room ? { room: o.room } : {}), ...(o.from ? { from: o.from } : {}), by: me, at: NOW })
   }

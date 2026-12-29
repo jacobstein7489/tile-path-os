@@ -61,7 +61,7 @@ export function PoShell({ level, size, onClose, name, sub, side, sideFoot, top, 
   footer: React.ReactNode; children: React.ReactNode
 }) {
   return (
-    <Modal level={level} size={size} tall fit inlineClose barClass="on-green !bg-forest-700" onClose={onClose} title={`${title} · ${name}`} asideClass={cn('max-md:hidden', sideWide ? 'w-[22.5rem]' : size === 'xl' ? 'w-[21rem]' : 'w-[18rem]')}
+    <Modal level={level} size={size} tall fit inlineClose barClass="on-green !bg-forest-700" barName={name} onClose={onClose} title={`${title} · ${name}`} asideClass={cn('max-md:hidden', sideWide ? 'w-[22.5rem]' : size === 'xl' ? 'w-[21rem]' : 'w-[18rem]')}
       aside={<PoSide name={name} sub={sub} foot={sideFoot}>{side}</PoSide>}
       header={
         <>

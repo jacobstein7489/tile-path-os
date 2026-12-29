@@ -12,8 +12,9 @@ import { cn } from '@/tileos/lib/utils'
 import type { Job } from '@/tileos/data/model'
 import type { FileRec, Room } from '@/tileos/data/jobs'
 import { TODAY, dayShort } from '@/tileos/lib/today'
-import { IN_FIELD_STAGES } from '../steps'
-import { fillUpdate, type Filmed, type Step } from '../videoread'
+import { UPDATE_STAGES } from '../steps'
+import { fillUpdate, type Step } from '../videoread'
+import { filmed } from './fill'
 import { canRecord } from '@/tileos/lib/reccan'
 import { useMedia } from '@/tileos/lib/phone'
 
@@ -22,32 +23,30 @@ type Now = { step?: Step; /** nobody's words came out of it, or it couldn't */ w
 const useNow = create<Record<string, Now>>(() => ({}))
 const put = (jobId: string, n: Now | undefined) => useNow.setState((all) => { const x = { ...all }; if (n) x[jobId] = n; else delete x[jobId]; return x }, true)
 
-/** read it, then today's update opens, filled in */
-export async function readUpdate(jobId: string, day: string, from: Filmed | { said: string }, o: { /** its update is open already: it fills in there */ here?: boolean } = {}) {
+/** what he says, with his update open in front of him: it fills in there */
+export async function readSaid(jobId: string, day: string, said: string) {
   const s = useStore.getState()
   const job = s.jobs[jobId]
   if (!job || useNow.getState()[jobId]?.step) return
-  put(jobId, { step: 'files' in from ? 'hear' : 'look' })
-  const r = await fillUpdate(job, (s.rooms[jobId] || []).filter((x) => x.surfaces.length), s.diary[jobId], day, from, (step) => put(jobId, { step }))
-  if (!r.ok) { put(jobId, { why: r.why, deaf: r.deaf }); return }
-  put(jobId, undefined)
-  if (!o.here) useStore.getState().open({ t: 'daily', jobId, review: true, day })
+  put(jobId, { step: 'look' })
+  const r = await fillUpdate(job, (s.rooms[jobId] || []).filter((x) => x.surfaces.length), s.diary[jobId], day, said)
+  put(jobId, r.ok ? undefined : { why: r.why, deaf: r.deaf })
 }
 
-/** the same, from a video that's in the project already (it came on WhatsApp, or at the visit) */
+/** the day's update from a video that's in the project already (it came on WhatsApp, or at the visit): saved, and it fills in by itself */
 export async function readKept(jobId: string, day: string, rec: FileRec) {
   if (useNow.getState()[jobId]?.step) return
   put(jobId, { step: 'hear' })
   const file = await fileBlob(rec).catch(() => undefined)
   put(jobId, undefined)
   if (!file) { put(jobId, { why: 'The video didn’t open. Try again in a minute' }); return }
-  await readUpdate(jobId, day, { files: [file], kept: rec })
+  await filmed(jobId, day, { files: [file], kept: rec })
 }
 /** a project's reading: going on, or why it couldn't */
 export const useReading = (jobId?: string) => useNow((all) => (jobId ? all[jobId] : undefined))
-/** who sends daily updates, on a project that's being worked on */
+/** who sends daily updates, on any job that's ours */
 export const canFill = (s: { role: string; jobs: Record<string, Job> }, jobId?: string) =>
-  !!jobId && !!s.jobs[jobId] && IN_FIELD_STAGES.includes(s.jobs[jobId].stage) && ['owner', 'pm', 'office', 'site', 'crew'].includes(s.role)
+  !!jobId && !!s.jobs[jobId] && UPDATE_STAGES.includes(s.jobs[jobId].stage) && ['owner', 'pm', 'office', 'site', 'crew'].includes(s.role)
 
 const DOING: { k: Step; now: string; done: string }[] = [
   { k: 'hear', now: 'Listening to what you said', done: 'Heard what you said' },
@@ -59,7 +58,7 @@ export function FilmIt({ job, rooms, day, here }: { job: Job; rooms: Room[]; day
   const [film, setFilm] = React.useState(true)
   /* a phone: the app's own camera (small videos that always go up, the sound kept beside it). A computer: a video that's there */
   const phone = useMedia('(pointer: coarse)')
-  const shoot = () => { setFilm(true); put(job.id, undefined); if (phone && canRecord()) useStore.getState().open({ t: 'video', jobId: job.id, update: day, here }); else cam.current?.click() }
+  const shoot = () => { setFilm(true); put(job.id, undefined); if (phone && canRecord()) useStore.getState().open({ t: 'video', jobId: job.id, update: day }); else cam.current?.click() }
   const hint = React.useMemo(() => [job.name, ...new Set(rooms.flatMap((r) => [r.name, ...r.surfaces.map((x) => x.name)]))].join(', ').slice(0, 780), [job.name, rooms])
   const words = React.useRef('')
   const v = useVoice((t) => { words.current = `${words.current} ${t}`.trim() }, hint)
@@ -72,7 +71,7 @@ export function FilmIt({ job, rooms, day, here }: { job: Job; rooms: Room[]; day
       waiting.current = false
       const said = words.current
       words.current = ''
-      if (said) void readUpdate(job.id, day, { said }, { here })
+      if (said) void readSaid(job.id, day, said)
     }, 500)
     return () => clearTimeout(t)
   }, [v.on, v.busy, v.hearing]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,7 +79,7 @@ export function FilmIt({ job, rooms, day, here }: { job: Job; rooms: Room[]; day
   const reading = !!now?.step
   return (
     <section className="relative rounded-[0.875rem] border border-line bg-white px-5 py-4 max-sm:px-4" data-film={reading ? now!.step : v.on ? 'talking' : now?.why ? 'no' : 'idle'}>
-      <input ref={cam} type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setFilm(true); void readUpdate(job.id, day, { files: [f] }, { here }) } }} data-film-camera />
+      <input ref={cam} type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void filmed(job.id, day, { files: [f] }) }} data-film-camera />
       <div className="font-display text-[1.0625rem] font-bold tracking-[-0.01em] text-ink">{here ? (phone ? 'Film it, or say it' : 'A video, or say it') : day === TODAY ? 'Today’s update' : `${dayShort(day)}’s update`}</div>
       {reading ? (
         <ul className="mt-2.5 flex flex-col gap-2" data-film-steps>

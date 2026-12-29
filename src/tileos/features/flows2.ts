@@ -490,7 +490,7 @@ export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean
     s.ipos.push({ id, jobId, ...(o.ests?.length ? { ests: o.ests } : {}), crew, status: o.send ? 'Sent' : 'Draft', date: NOW, lines, changes: [], ...(extra ? { extra: true } : {}), log: [L(me(), o.send ? `Sent to ${PEOPLE[crew].name}` : `Saved for ${PEOPLE[crew].name}, not sent yet`), ...(o.note ? [L(me(), o.note)] : [])] })
     if (o.send) newTask(s, { jobId, title: `${PEOPLE[crew].name} to accept ${id} · ${s.jobs[jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: PEOPLE[crew].name, followUp: 'Tomorrow', tone: 'info', where: id, action: { label: 'Open PO', kind: 'ipo:' + id } })
     addHist(s, jobId, { who: me(), kind: 'schedule', title: o.send ? `${id} sent to ${PEOPLE[crew].name} · ${fmtMoney(total)}` : `${id} drafted for ${PEOPLE[crew].name}`, detail: extra ? 'A second installer on the job' : 'Installer PO', ref: { t: 'ipo', id } })
-  }, o.quiet ? undefined : o.send ? `PO sent to ${PEOPLE[crew].name}` : `Draft PO saved for ${PEOPLE[crew].name}`, o.send ? { sub: 'His answer shows on the PO.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] } : undefined)
+  }, o.quiet ? undefined : o.send ? `${REAL.cloud ? 'Sending the PO' : 'PO sent'} to ${PEOPLE[crew].name}` : `Draft PO saved for ${PEOPLE[crew].name}`, o.send ? { going: !!REAL.cloud, sub: 'His answer shows on the PO.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] } : undefined)
   /* the real app: his PO goes to him by email */
   if (o.send && id) deliver(id)
   return id
@@ -512,7 +512,7 @@ export function sendDraftIPO(ipoId: string) {
     putOn(s, p)
     newTask(s, { jobId: p.jobId, title: `${PEOPLE[p.crew].name} to accept ${p.id} · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: PEOPLE[p.crew].name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
     addHist(s, p.jobId, { who: me(), kind: 'schedule', title: `${p.id} sent to ${PEOPLE[p.crew].name} · ${fmtMoney(p.lines.reduce((n, l) => n + l.amount, 0))}`, ref: { t: 'ipo', id: p.id } })
-  }, `${p0.id} sent to ${PEOPLE[p0.crew].name}`, { close: true, sub: 'His answer shows on the PO.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: p0.crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] })
+  }, `${REAL.cloud ? `Sending ${p0.id}` : `${p0.id} sent`} to ${PEOPLE[p0.crew].name}`, { close: true, going: !!REAL.cloud, sub: 'His answer shows on the PO.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: p0.crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] })
   deliver(ipoId)
 }
 /** (Dec 26, 22:41, Jacob: "I want to remove it. I can't. Why can't I?") a PO that isn't out, off the list: the one saved for
@@ -564,7 +564,7 @@ export function setIPOLines(ipoId: string, lines: IPOLine[], o: { revise?: boole
     closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'ipo:' + p.id && t.state !== 'done').map((t) => t.id), 'Replaced by the revision')
     newTask(s, { jobId: p.jobId, title: `${PEOPLE[p.crew].name} to accept ${p.id} revision ${rev} · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: PEOPLE[p.crew].name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
     addHist(s, p.jobId, { who: me(), kind: 'schedule', title: `${p.id} revised · revision ${rev} sent to ${PEOPLE[p.crew].name}`, detail: `${fmtMoney(before)} → ${fmtMoney(after)}`, ref: { t: 'ipo', id: p.id } })
-  }, o.revise ? `Revision ${rev} sent to ${PEOPLE[p0.crew].short}` : undefined, o.revise ? { sub: `${fmtMoney(before)} → ${fmtMoney(after)}. When he OKs it, record it on the PO.` } : undefined)
+  }, o.revise ? `${REAL.cloud ? `Sending revision ${rev}` : `Revision ${rev} sent`} to ${PEOPLE[p0.crew].short}` : undefined, o.revise ? { going: !!REAL.cloud, sub: `${fmtMoney(before)} → ${fmtMoney(after)}. When he OKs it, record it on the PO.` } : undefined)
   if (o.revise) deliver(ipoId)
 }
 /** a draft, for someone else now, or with its lines changed: the same PO, the same number */

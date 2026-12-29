@@ -31,6 +31,15 @@ export async function getLocal<T>(key: string): Promise<T | undefined> {
     r.onerror = () => rej(r.error)
   })
 }
+/** every one whose name starts like this, in order */
+export async function keysLocal(start: string): Promise<string[]> {
+  const db = await open()
+  return new Promise<string[]>((res, rej) => {
+    const r = db.transaction(STORE, 'readonly').objectStore(STORE).getAllKeys(IDBKeyRange.bound(start, `${start}\uffff`))
+    r.onsuccess = () => res(r.result.map(String))
+    r.onerror = () => rej(r.error)
+  })
+}
 export async function delLocal(key: string): Promise<void> {
   const db = await open()
   await new Promise<void>((res, rej) => {

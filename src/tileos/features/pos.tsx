@@ -66,7 +66,7 @@ export function POsPage() {
   const so = useSort('pos')
   /* what needs you first (a draft, one he turned down or that didn't reach him, one that's late), then the newest */
   const dayOf = (r: Row) => isoFromLabel((r.kind === 'material' ? r.po.date || r.po.log[0]?.date : r.po.date) || '') || ''
-  const needs = (r: Row) => (r.kind === 'installer' ? (r.po.status === 'Draft' ? (withHim(r.po) && !r.po.check?.missed ? 3 : 0) : r.po.status === 'Rejected' || r.po.missed ? 1 : 3) : r.po.approval && !r.po.approval.ok && !r.po.approval.no ? 1 : r.po.late ? 2 : 3)
+  const needs = (r: Row) => (r.kind === 'installer' ? (r.po.status === 'Draft' ? (withHim(r.po) && !r.po.check?.missed && !r.po.check?.own ? 3 : 0) : r.po.status === 'Rejected' || r.po.missed || r.po.own ? 1 : 3) : r.po.approval && !r.po.approval.ok && !r.po.approval.no ? 1 : r.po.late ? 2 : 3)
   const inTab = scoped.filter((r) => tab === 'all' || (tab === 'open' ? bucketOfPO(r) !== 'done' : bucketOfPO(r) === tab))
   const list = sortRows(so.sort ? inTab : [...inTab].sort((a, b) => needs(a) - needs(b) || dayOf(b).localeCompare(dayOf(a))), so.sort, {
     po: (r) => r.po.id, what: (r) => (r.kind === 'installer' ? 'Installation' : r.po.what), vendor: vendorOf, project: (r) => s.jobs[r.po.jobId]?.name, amount: (r) => (r.kind === 'material' ? r.po.amount : ipoTotal(r.po)) || undefined, status: (r) => st(r).label,

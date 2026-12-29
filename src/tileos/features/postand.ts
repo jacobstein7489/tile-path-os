@@ -17,12 +17,15 @@ export const matStatus = (p: PO): PoStand =>
   : p.late ? { cat: 'bad', label: 'Late' }
   : p.step < 3 && p.lines.some((l) => (l.got || 0) > 0) ? { cat: 'revision', label: 'Part came' }
   : { cat: p.step >= 3 ? 'approved' : p.step === 2 ? 'estimating' : p.step <= 0 ? 'quiet' : 'sent', label: p.step === 3 ? 'Received' : p.step === 2 && p.outside ? 'Ordered' : PO_STEPS[p.step] }
+/** (Dec 29, 13:07, Jacob: "David said he didn't get a PO") the office's WhatsApp couldn't, he didn't send it from his own yet, and
+ *  it isn't in his email either */
+const notOut = (x: { own?: boolean; mine?: string; by?: string[] }) => !!x.own && !x.mine && !x.by?.length
 export const ipoStatus = (p: IPO): PoStand =>
   /* (Dec 26) looked over before it goes: with him, or back from him */
-  p.status === 'Draft' && p.check && p.check.ok === undefined ? (p.check.missed ? { cat: 'bad', label: 'Didn’t reach him' } : { cat: 'revision', label: `With ${p.check.who}` })
+  p.status === 'Draft' && p.check && p.check.ok === undefined ? (p.check.missed ? { cat: 'bad', label: 'Didn’t reach him' } : notOut(p.check) ? { cat: 'bad', label: 'Not sent yet' } : { cat: 'revision', label: `With ${p.check.who}` })
   : p.status === 'Draft' && p.check?.ok === false ? { cat: 'bad', label: 'Sent back' }
   : p.status === 'Draft' ? { cat: 'quiet', label: 'Draft' }
-  : p.status === 'Sent' ? (p.missed ? { cat: 'bad', label: 'Didn’t reach him' } : { cat: 'sent', label: 'Sent' })
+  : p.status === 'Sent' ? (p.missed ? { cat: 'bad', label: 'Didn’t reach him' } : notOut(p) ? { cat: 'bad', label: 'Not sent yet' } : { cat: 'sent', label: 'Sent' })
   : p.status === 'Rejected' ? { cat: 'lost', label: 'Turned down' }
   : { cat: 'approved', label: 'Accepted' }
 

@@ -33,8 +33,8 @@ import { dayHere } from '@/lib/wajob'
 import { PhoneInput, isEmail, isPhone } from './reach'
 import { PoShell } from './poview'
 
-type Way = 'wa' | 'mail'
-type Seen = 'page' | Way
+export type Way = 'wa' | 'mail'
+export type Seen = 'page' | Way
 const cash = (ls: IPOLine[]) => fmtMoney(ls.reduce((n, l) => n + l.amount, 0))
 const where = (job?: Job) => ({ job: job?.name || 'A job', address: job?.address && !/to confirm/i.test(job.address) ? job.address : undefined, rooms: [] })
 /** the link the way it's made when it goes (a preview's opens nothing) */
@@ -202,9 +202,9 @@ export function HisPageModal({ m, level }: { m: { id?: string; as?: 'check' | 'p
 }
 
 /* ---------------- who, and how it reaches him ---------------- */
-const Mark = ({ on }: { on: boolean }) => <span className={cn('mt-px inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center rounded-full', on ? 'bg-forest-600 text-white' : 'border-[1.5px] border-white/40')} aria-hidden>{on && <Check className="h-3.5 w-3.5" strokeWidth={3.2} />}</span>
+export const Mark = ({ on }: { on: boolean }) => <span className={cn('mt-px inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center rounded-full', on ? 'bg-forest-600 text-white' : 'border-[1.5px] border-white/40')} aria-hidden>{on && <Check className="h-3.5 w-3.5" strokeWidth={3.2} />}</span>
 /** one way to reach him: on or off, and where. None yet: it's typed right here, once */
-function WayRow({ way, label, who, value, typed, on, onTurn, onType }: { way: Way; label: string; who: string; value: string; typed?: string; on: boolean; onTurn: () => void; onType: (v: string) => void }) {
+export function WayRow({ way, label, who, value, typed, on, onTurn, onType }: { way: Way; label: string; who: string; value: string; typed?: string; on: boolean; onTurn: () => void; onType: (v: string) => void }) {
   const open = on && (typed !== undefined || !value)
   return (
     <div className="border-t border-line-2 py-2.5" data-sendpo-way={way} data-on={on ? '1' : '0'}>
@@ -229,22 +229,22 @@ function WayRow({ way, label, who, value, typed, on, onTurn, onType }: { way: Wa
 }
 
 /* ---------------- what he gets ---------------- */
-function Tabs({ value, onChange, on }: { value: Seen; onChange: (k: Seen) => void; on: Record<Way, boolean> }) {
+export function Tabs({ value, onChange, on }: { value: Seen; onChange: (k: Seen) => void; on: Record<Way, boolean> }) {
   const items = ([['page', 'His page'], ['wa', 'WhatsApp'], ['mail', 'Email']] as [Seen, string][]).filter(([k]) => k === 'page' || on[k]).map(([key, label]) => ({ key, label }))
   React.useEffect(() => { if (!items.some((x) => x.key === value)) onChange('page') })
   return items.length > 1 ? <SegmentTabs value={value} onChange={onChange} items={items} className="max-sm:!flex max-sm:[&>button]:flex-1" /> : null
 }
-type Pages = typeof import('@/lib/popage') & typeof import('@/lib/checkpage')
+type Pages = typeof import('@/lib/popage') & typeof import('@/lib/checkpage') & typeof import('@/lib/daypage')
 /** the page's own code comes when it's looked at (it lives with the pages, not with the app) */
-function usePage(key: string, draw: (m: Pages) => string): string {
+export function usePage(key: string, draw: (m: Pages) => string): string {
   const [m, setM] = React.useState<Pages | null>(null)
-  React.useEffect(() => { let on = true; void Promise.all([import('@/lib/popage'), import('@/lib/checkpage')]).then(([a, b]) => { if (on) setM(() => ({ ...a, ...b })) }); return () => { on = false } }, [])
+  React.useEffect(() => { let on = true; void Promise.all([import('@/lib/popage'), import('@/lib/checkpage'), import('@/lib/daypage')]).then(([a, b, c]) => { if (on) setM(() => ({ ...a, ...b, ...c })) }); return () => { on = false } }, [])
   /* to look at: nothing on it can be pressed, but an area opens */
   return React.useMemo(() => (m ? draw(m).replace(/<script>[\s\S]*?<\/script>/g, '').replace('</head>', '<style>a,button,input,textarea,label{pointer-events:none}@media(max-width:340px){html{zoom:.8}}</style></head>') : ''), [m, key]) // eslint-disable-line react-hooks/exhaustive-deps
 }
-function Gets({ seen, name, html, goes, phone, full, project, sent }: { seen: Seen; name: string; html: string; goes: Goes; phone: string; full: string; project: string; /** the one that went */ sent?: Notice }) {
+export function Gets({ seen, name, html, goes, phone, full, project, sent }: { seen: Seen; name: string; html: string; goes: Goes; phone: string; full: string; project: string; /** the one that went */ sent?: Notice }) {
   return (
-    <div className="flex min-h-full justify-center rounded-[1rem] bg-canvas px-4 py-5 max-sm:-mx-1 max-sm:p-0 max-sm:bg-transparent" data-gets={seen}>
+    <div className="flex flex-1 justify-center rounded-[1rem] bg-canvas px-4 py-5 max-sm:-mx-1 max-sm:p-0 max-sm:bg-transparent" data-gets={seen}>
       {seen === 'page' ? <PageShown html={html} title={`What ${name} gets`} /> : seen === 'wa' ? <Chat goes={goes} phone={phone} full={full} project={project} sent={sent} name={name} /> : <MailPreview subject={goes.mail.subject} html={goes.mail.html} className="h-fit w-full max-w-[37.5rem]" />}
     </div>
   )
@@ -262,25 +262,25 @@ function PageShown({ html, title }: { html: string; title: string }) {
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(d.body)
   }
   return (
-    <div className="h-[calc(92vh-15.5rem)] min-h-[25rem] w-[20.75rem] overflow-hidden rounded-[1.75rem] border-[0.375rem] border-[#2b2a27] bg-white max-sm:h-auto max-sm:min-h-0 max-sm:w-full max-sm:rounded-[1.25rem] max-sm:border max-sm:border-line">
-      {html && <iframe ref={ref} onLoad={watch} title={title} sandbox="allow-same-origin" srcDoc={html} className="block h-full w-full border-0" style={small ? { height: h } : undefined} data-sendpo-page />}
+    <div className="relative min-h-[25rem] w-[20.75rem] overflow-hidden rounded-[1.75rem] border-[0.375rem] border-[#2b2a27] bg-white max-sm:min-h-0 max-sm:w-full max-sm:rounded-[1.25rem] max-sm:border max-sm:border-line">
+      {html && <iframe ref={ref} onLoad={watch} title={title} sandbox="allow-same-origin" srcDoc={html} className="absolute inset-0 block h-full w-full border-0 max-sm:static" style={small ? { height: h } : undefined} data-sendpo-page />}
     </div>
   )
 }
 /** the message on WhatsApp: the one that went, and how far it got. Not sent yet: what he'd get now. More than a day since he wrote
- *  to the office: WhatsApp takes only an approved message, or asks him to answer first */
+ *  to the office: WhatsApp takes only an approved message from its number. (Dec 29, 13:07) None approved: it goes from Jacob's own */
 function Chat({ goes, phone, full, project, sent, name }: { goes: Goes; phone: string; full: string; project: string; sent?: Notice; name: string }) {
   const s = useStore() as Store, us = sent?.wa?.us || officePhone(s)
   const forms = useWaForms((x) => x.forms), busy = useWaForms((x) => x.busy)
   React.useEffect(() => { void loadForms() }, [])
   const f = formOf(goes.form)!, how = forms?.find((x) => x.key === goes.form)?.status, ok = !forms || how === 'approved'
-  const as = sent ? 'sent' : canWrite(s, phone) ? 'words' : ok ? 'form' : 'reply', blanks = [full.split(/\s+/)[0] || 'there', project]
+  const as = sent ? 'sent' : canWrite(s, phone) ? 'words' : ok ? 'form' : 'mine', blanks = [full.split(/\s+/)[0] || 'there', project]
   const own = splitPage(goes.text), it = sent ? linePage(sent) : null
   return (
     <div className="flex h-fit w-full max-w-[24.5rem] flex-col gap-2 overflow-hidden rounded-[1.25rem] border border-line bg-[#ece5da] pb-5" data-wa-as={as}>
       <div className="mb-2 flex items-center gap-2.5 bg-pure px-4 py-3">
         <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-forest-700 [&_path]:!fill-[#f6f3ec] [&_svg]:h-5 [&_svg]:w-5" dangerouslySetInnerHTML={{ __html: MARK }} />
-        <span className="min-w-0 text-[0.9375rem] font-semibold leading-snug text-ink">Cobblestone{us && <span className="block text-[0.8125rem] font-normal text-muted" data-wa-from>{phoneShown(us)}</span>}</span>
+        <span className="min-w-0 text-[0.9375rem] font-semibold leading-snug text-ink">{as === 'mine' ? 'Your WhatsApp' : 'Cobblestone'}{as !== 'mine' && us && <span className="block text-[0.8125rem] font-normal text-muted" data-wa-from>{phoneShown(us)}</span>}</span>
       </div>
       {sent && it ? (
         <>
@@ -289,12 +289,14 @@ function Chat({ goes, phone, full, project, sent, name }: { goes: Goes; phone: s
         </>
       ) : as === 'words' ? <Bubble text={own.words} button={own.page?.button} /> : as === 'form' ? <Bubble text={formWords(f, blanks)} button={f.button?.text} /> : (
         <>
-          <Bubble text={formWords(formOf('reply')!, blanks)} />
-          <p className="m-0 px-5 py-1.5 text-center text-[0.875rem] leading-snug text-ink-2" data-wa-first>He hasn’t written to the office today, so WhatsApp asks him to answer first. This comes the moment he does.</p>
-          <Bubble text={own.words} button={own.page?.button} faint />
+          <div className="mx-4 max-w-[19rem] self-end overflow-hidden rounded-[0.875rem] rounded-tr-[0.25rem] bg-[#e2f6d5] text-[0.9375rem] leading-[1.4] text-ink shadow-[0_1px_1px_rgba(31,30,27,.08)]" data-wa-bubble>
+            <div className="m-1 flex items-center gap-3 rounded-[0.6875rem] bg-black/[.05] p-2"><span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.5rem] bg-forest-700 [&_path]:!fill-[#f6f3ec] [&_svg]:h-6 [&_svg]:w-6" dangerouslySetInnerHTML={{ __html: MARK }} /><span className="min-w-0 text-[0.875rem] leading-snug"><b className="block break-words font-semibold">{project}</b><span className="text-muted">cobblestone.lovable.app</span></span></div>
+            <p className="m-0 whitespace-pre-wrap break-words px-3.5 pb-2.5 pt-1.5">{own.words}</p>
+          </div>
+          <p className="m-0 px-5 pt-1.5 text-center text-[0.875rem] leading-snug text-ink-2" data-wa-mine>It goes from your own WhatsApp: the office’s number can’t write to {name} first. Press Send, and his chat opens with this written.</p>
           {/* (Dec 29) this step goes away once Meta approves the message: asked for right here */}
-          {how === 'pending' ? <p className="m-0 px-5 pt-1 text-center text-[0.875rem] leading-snug text-ink-2" data-wa-pending>Meta is looking at our message. Once it’s approved, he gets it right away.</p>
-            : REAL.admin && REAL.waForms && forms && <div className="px-4 pt-2"><Button className="w-full" disabled={busy} onClick={() => void loadForms({ submit: true })} data-wa-approve>{busy ? 'Sending' : 'Ask Meta to let it go right away'}</Button></div>}
+          {how === 'pending' ? <p className="m-0 px-5 pt-1 text-center text-[0.875rem] leading-snug text-muted" data-wa-pending>Meta is looking at our message. Once it’s approved, it goes from the office by itself.</p>
+            : REAL.admin && REAL.waForms && forms && <div className="px-4 pt-1.5"><Button className="w-full" disabled={busy} onClick={() => void loadForms({ submit: true })} data-wa-approve>{busy ? 'Sending' : 'Ask Meta to let the office send it'}</Button></div>}
         </>
       )}
     </div>

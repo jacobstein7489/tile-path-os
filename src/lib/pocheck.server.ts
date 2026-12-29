@@ -115,14 +115,16 @@ const firstOf = (who: any, key?: string) => String(who?.first || key || "the ins
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 const get = (io: Io, c: string, id: string) => io.read(c, id).then((r) => r?.data ?? null);
 
-export async function openedPage(token: string, q: { changed?: boolean; failed?: boolean } = {}, given?: Io): Promise<Response> {
+export async function openedPage(token: string, q: { changed?: boolean; failed?: boolean; /** (Dec 29) not a chat app looking at the link */ person?: boolean } = {}, given?: Io): Promise<Response> {
   try {
     const x = openedBy(token);
     if (!x) return page(renderNoPO(), 404);
     const io = given || (await real());
     if (x.t === "check") {
-      const p = await get(io, "ipos", x.id), c = p?.check;
+      const row = await io.read("ipos", x.id), p = row?.data, c = p?.check;
       if (!c) return page(renderNoPO("This PO isn’t waiting for you anymore."), 404);
+      /* (Dec 29, 13:07, Jacob: "David said he didn't get a PO") he has it, for sure: his page was opened. The office sees when */
+      if (q.person && !c.seen && c.ok === undefined) await io.write("ipos", x.id, { ...p, check: { ...c, seen: io.now().toISOString() } }, row!.updated_at).catch(() => false);
       const [job, rooms, prep, who] = await Promise.all([get(io, "jobs", p.jobId), get(io, "rooms", p.jobId), get(io, "prep", p.jobId), get(io, "team", p.crew)]);
       return page(renderCheck({
         name: String(c.who || "there"), to: firstOf(who, p.crew), from: String(c.from || "the office"), id: String(p.id), job: String(job?.name || "A job"), address: siteAt(job), start: day(prep?.targetISO),
@@ -186,11 +188,13 @@ async function checked(io: Io, id: string, f: Form): Promise<Said> {
     if (send) {
       const did = await io.toCrew(data, job, who).catch((e) => ({ did: [] as string[], bad: [String(e?.message || e).slice(0, 120)], later: false }));
       const missed = did.did.length ? undefined : did.bad.join(", ") || "not sent";
-      const said = did.did.length ? `Sent to ${to} by ${did.did.join(" and ")}${did.later ? ". On WhatsApp it opens once he replies" : ""}` : `Not sent to ${to}: ${missed}`;
+      /* (Dec 29) only "please reply" went on WhatsApp: he doesn't have it yet, and the office is told to send it from its own */
+      const own = did.later || did.bad.some((x) => /^WhatsApp/.test(x)), by = did.did.filter((x) => x !== "WhatsApp" || !did.later);
+      const said = by.length ? `Sent to ${to} by ${by.join(" and ")}${did.later ? ". On WhatsApp he was asked to reply first" : ""}` : did.later ? `${to} was asked on WhatsApp to reply first. The PO opens once he does` : `Not sent to ${to}: ${missed}`;
       for (let k = 0; k < 4; k++) {
         const y = await io.read("ipos", id);
         if (!y) break;
-        if (await io.write("ipos", id, { ...y.data, missed, log: [...(y.data.log || []), { date: day(now), who: "system", text: said }] }, y.updated_at)) break;
+        if (await io.write("ipos", id, { ...y.data, missed, ...(own ? { own: true } : {}), by: by.length ? by : undefined, log: [...(y.data.log || []), { date: day(now), who: "system", text: said }] }, y.updated_at)) break;
       }
     }
     await io.add("notices", `poc-${id}-${now.getTime()}`, { id: `poc-${id}-${now.getTime()}`, jobId: p.jobId, text: [words, more].filter(Boolean).join(". "), when: "Just now", kind: "money", unread: true, open: { t: "ipo", id } });

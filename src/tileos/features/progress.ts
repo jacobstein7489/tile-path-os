@@ -110,7 +110,8 @@ const byHand = (s: Store, jobId: string) => { if (!s.diary[jobId]?.length) settl
  *  billing") a job that was going before this week, before its first update here: where it's up to is put in first */
 export function needsStart(s: Pick<Store, 'jobs' | 'diary' | 'rooms' | 'bookings'>, jobId: string): boolean {
   const j = s.jobs[jobId]
-  if (!j || j.start || s.diary[jobId]?.length || !['installation', 'punch'].includes(j.stage) || !(s.rooms[jobId] || []).some((r) => r.surfaces.length)) return false
+  /* (Dec 29) one that still says it's getting ready too: it can be going for weeks and nobody moved it */
+  if (!j || j.start || s.diary[jobId]?.length || !['awarded', 'setup', 'verification', 'ready', 'scheduled', 'installation', 'punch'].includes(j.stage) || !(s.rooms[jobId] || []).some((r) => r.surfaces.length)) return false
   const first = [...s.bookings.filter((b) => b.jobId === jobId && b.label !== 'Return visit').map((b) => b.start), j.dates?.start ? isoFromLabel(j.dates.start) || '' : ''].filter(Boolean).sort()[0]
   return !first || first < addDays(TODAY, -dow(TODAY))
 }
@@ -132,6 +133,19 @@ export function beforeIn(s: Store, jobId: string, marks: BeforeMark[]) {
   if (touched.size) recalc(s, jobId, [...touched])
   settle(s, jobId)
   if (marks.length) addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: 'Where it was up to, put in', detail: 'Done before. Not on a bill, not on anyone’s pay' })
+}
+/** (Dec 29) an update put right after it was saved: what it moved goes back to where it was first (not what something moved since) */
+export function unmove(s: Store, jobId: string, e: DiaryEntry) {
+  const touched = new Set<string>()
+  const back = (room: string, surface: string, from: number, to: number) => {
+    const r = s.rooms[jobId]?.find((y) => y.name === room), x = r?.surfaces.find((y) => y.name === surface)
+    if (r && x && surfacePct(x) === to) { putAt(x, from); touched.add(r.name) }
+  }
+  /* (the last one first: half, then done, goes back the same way) */
+  e.rooms.forEach((r) => { [...r.items].reverse().forEach((it) => back(r.room, it.surface, it.from, it.to)); r.items = [] })
+  ;(e.before || []).forEach((m) => back(m.room, m.surface, m.from, m.to))
+  if (touched.size) recalc(s, jobId, [...touched])
+  if (e.before?.length) { delete e.before; settle(s, jobId) }
 }
 /** (Dec 7) a whole room at once — bringing a project up to date: every wall and floor in it to the same step (one that's
  *  stopped stays where it is) */

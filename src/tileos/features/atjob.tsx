@@ -11,6 +11,7 @@ import { miles, placeOf, findPlaces, type Pt } from '@/tileos/lib/route'
 import { showPop } from '@/tileos/lib/pop'
 import type { Job, Role } from '@/tileos/data/model'
 import { spotOf } from './pin'
+import { UPDATE_STAGES } from './steps'
 
 /** close enough to be there: about 200 yards — more when the phone isn't sure where it is (a quarter mile at most) */
 const NEAR = 0.12
@@ -107,7 +108,7 @@ export function AtJobLine({ job, onAll, className }: { job: string; onAll: () =>
       <div className="flex min-w-0 items-center gap-3 rounded-[0.75rem] border border-brand-100 bg-brand-50/60 px-3.5 py-2.5 max-sm:flex-wrap max-sm:gap-y-2 max-sm:py-3">
         <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug text-ink-2 max-sm:basis-full"><span className="font-semibold text-ink">You’re at {j.name}.</span> Just its to-dos.</span>
         {/* (Dec 22) there to see it: its update (photos, videos, where each area is up to) — touch-ups on one in touch-ups */}
-        {['installation', 'punch'].includes(j.stage) && <button type="button" onClick={() => useStore.getState().open(j.stage === 'punch' ? { t: 'touchups', jobId: j.id } : { t: 'daily', jobId: j.id })} className="shrink-0 rounded-full bg-pure px-3 py-1.5 text-[0.875rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.08),0_0_0_1px_rgba(28,27,24,.06)]" data-at-job-update>{j.stage === 'punch' ? 'Touch-ups' : 'Update'}</button>}
+        {UPDATE_STAGES.includes(j.stage) && <button type="button" onClick={() => useStore.getState().open(j.stage === 'punch' ? { t: 'touchups', jobId: j.id } : { t: 'daily', jobId: j.id })} className="shrink-0 rounded-full bg-pure px-3 py-1.5 text-[0.875rem] font-semibold text-ink shadow-[0_1px_2px_rgba(28,27,24,.08),0_0_0_1px_rgba(28,27,24,.06)]" data-at-job-update>{j.stage === 'punch' ? 'Touch-ups' : 'Update'}</button>}
         <button type="button" onClick={onAll} className="shrink-0 text-[0.875rem] font-semibold text-brand-700 hover:underline" data-at-job-all>Show everything</button>
       </div>
     </div>

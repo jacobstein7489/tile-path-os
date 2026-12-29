@@ -57,8 +57,12 @@ import { mapsTo } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
 import { directionsTo } from './pin'
 import { JobName, JobDirections } from './jobstrip'
-import { roundsToday, roundsOn, roundsSkipped, OtherJobs, usePicks } from './rounds'
+import { roundsToday, roundsOn, roundsSkipped, OtherJobs } from './rounds'
 import { NextCard, SEC_BOX, SecFold, SecHead, Updates, openStop, stopsToday } from './todayparts'
+import { dayRows, dayTo, sendsDay } from './dayjobs'
+import { poStuck } from './waline'
+import { withHim } from './pocheck'
+import { ipoTotal } from './poratio'
 import { sellsTile } from '@/tileos/data/directory'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
  *  text) gives each switch its own line rather than cut a word */
@@ -1326,7 +1330,7 @@ export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateI
   }
   /* the admin's rounds: the job sites with work going on, on a work day, until a video has gone out from each */
   const roundsTo = autoWho(s, 'rounds')
-  if ((roundsTo ? me === roundsTo : role === 'owner') && roundsOn(s) && ![0, 6].includes(dow(TODAY)) && !roundsSkipped(s, me || meOf('owner')) && roundsToday(s, me || meOf('owner')).left > 0) out.push({ key: 'rounds', b: 'today', iso: TODAY, time: null, kind: 'rounds', who: me || meOf('owner'), n: roundsToday(s, me || meOf('owner')).left })
+  if ((roundsTo ? me === roundsTo : role === 'owner') && roundsOn(s) && !roundsSkipped(s, me || meOf('owner')) && roundsToday(s, me || meOf('owner')).left > 0) out.push({ key: 'rounds', b: 'today', iso: TODAY, time: null, kind: 'rounds', who: me || meOf('owner'), n: roundsToday(s, me || meOf('owner')).left })
   /* each project's daily update is its own site manager's — the real person, never the built-in "Yakov" spot */
   const dailyTo = autoWho(s, 'daily-update')
   ;(dailyTo ? (me === dailyTo ? dailyDue(s, 'site') : []) : dailyDue(s, role)).forEach((d) => { const who = dailyTo || siteOf(s, s.jobs[d.jobId]); out.push(d.missed ? { key: `dm${d.jobId}:${d.missed}`, b: 'overdue', iso: d.missed, time: null, kind: 'daily', d, who } : { key: 'd' + d.jobId, b: 'today', iso: TODAY, time: 17 * 60, kind: 'daily', d, who }) })
@@ -1575,7 +1579,7 @@ function perData<A extends unknown[], T>(f: (s: Store, ...a: A) => T): (s: Store
   let snap: unknown[] = []
   const cache = new Map<string, T>()
   return (s: Store, ...a: A): T => {
-    const k = [...DATA_KEYS.map((d) => (s as any)[d]), TODAY, s.role, meOf(s.role), crewEvening(), usePicks.getState().n]
+    const k = [...DATA_KEYS.map((d) => (s as any)[d]), TODAY, s.role, meOf(s.role), crewEvening()]
     if (k.length !== snap.length || k.some((x, i) => x !== snap[i])) { snap = k; cache.clear() }
     const id = JSON.stringify(a)
     if (!cache.has(id)) cache.set(id, f(s, ...a))
@@ -2310,6 +2314,14 @@ function useFirstPicks(s: Store, me: PersonKey, lines: Line[], on: boolean): { p
   const urgent = cands.filter((c) => c.urgent && !ai.picks!.some((p) => p.key === c.key)).slice(0, 1).map((c) => ({ key: c.key, why: '' }))
   return { picks: [...urgent, ...ai.picks].filter((p) => cands.some((c) => c.key === p.key)).slice(0, 3), byAi: true }
 }
+/** a PO that isn't with whoever it's for: WhatsApp didn't take it, or two hours went by and he never opened it */
+function stuckPO(s: Store) {
+  for (const p of s.ipos) {
+    const he = PEOPLE[p.crew]?.short || 'him', chk = withHim(p), how = chk ? poStuck(s, p.id, 'check') : p.status === 'Sent' ? poStuck(s, p.id, 'po') : ''
+    if (!s.jobs[p.jobId] || !(how === 'yes' || (how === 'maybe' && Date.now() - Date.parse(p.check?.at || '') > 2 * 3600_000))) continue
+    return { p, sure: how === 'yes', who: chk ? p.check!.who : he, what: chk ? `${he}’s PO` : 'his PO', go: () => void (chk ? import('./pocheck').then((m) => m.checkFromMine(p.id)) : import('./posend').then((m) => m.poFromMine(p.id))) }
+  }
+}
 const isUpdate = (l: Line) => l.k === 'plate' && (l.x.kind === 'rounds' || l.x.kind === 'daily' || (l.x.kind === 'dailies' && !l.x.key.startsWith('dmiss:')))
 /** (Dec 28) one person's Today, as they work from it — your own, or anyone's you look at ("as if they see it"), the very
  *  same: what's next on the green with how the day is going, the day's updates, then the rest in its order (splitDay:
@@ -2328,7 +2340,12 @@ function DayOf({ parts, me, job, own, done, onDone }: { parts: Part[]; me: Perso
   const aiPick = byAi ? Array.from(marks.entries()).sort((a, b) => a[1].n - b[1].n).map(([k]) => lines.find((l) => lineKeyOf(l) === k)).find((l): l is Line => !!l) : undefined
   /* (Dec 22, Jacob: "What's the order?") Next is the AI's pick, unless something urgent, the crew list or a time that's now
      comes first; then the rest in splitDay's order, as it is */
-  const head = headOf(lines, me, aiPick)
+  /* (Dec 29, 11:14, Jacob: "I want to send at the end of the day all the jobs I visited") every update is in: the day's jobs go to
+     David, once there's nothing else to do or it's the afternoon already */
+  const wait = own && job === 'all' && sendsDay(s) && !toSend.length ? dayRows(s).filter((r) => !r.sent) : []
+  /* (Dec 29, 13:07, Jacob: "David said he didn't get a PO, so fix it up") one that isn't with whoever it's for comes before all of it */
+  const notThere = own && job === 'all' && ['owner', 'pm', 'office'].includes(s.role) ? stuckPO(s) : undefined
+  const first = headOf(lines, me, aiPick), sendIt = !notThere && wait.length > 0 && (!first || hourNow() >= 15), head = sendIt || notThere ? undefined : first
   const rest = lines.filter((l) => l !== head)
   const why = head ? whyFirst(s, head, marks.get(lineKeyOf(head))?.why) : ''
   /* its window says it (and why): a to-do that is a step opens the step's window, that one too */
@@ -2344,11 +2361,13 @@ function DayOf({ parts, me, job, own, done, onDone }: { parts: Part[]; me: Perso
   React.useLayoutEffect(() => { if (!own) return; return () => useFirsts.setState({ map: {} }) }, [own])
   return (
     <div className="flex flex-col gap-5 max-sm:gap-4" data-today-parts data-today-one data-first-by={marks.size ? (byAi ? 'ai' : 'rules') : 'none'}>
-      {head ? <NextLook.Provider value={{ why }}><Safe name="Today next"><LineRow l={head} me={me} /></Safe></NextLook.Provider>
+      {notThere ? <NextCard problem={notThere.sure} title={`${notThere.who} ${notThere.sure ? 'doesn’t have' : 'hasn’t opened'} ${notThere.what}`} where={`${s.jobs[notThere.p.jobId]?.name || ''}, ${fmtMoney(ipoTotal({ ...notThere.p, lines: notThere.p.check?.lines || notThere.p.lines }))}`} onClick={() => s.open({ t: 'ipo', id: notThere.p.id })} action={<button type="button" onClick={notThere.go} data-next-po={notThere.p.id}>Send it</button>} />
+        : sendIt ? <NextCard why="Every update is in" title={`Send ${wait.length === 1 ? wait[0].job.name : `today’s ${wait.length} jobs`} to ${dayTo(s).name}`} where={wait.length === 1 ? undefined : wait.length > 3 ? `${wait.slice(0, 2).map((r) => r.job.name).join(', ')} and ${wait.length - 2} more` : wait.map((r) => r.job.name).join(', ')} onClick={() => s.open({ t: 'sendday' })} action={<button type="button" onClick={() => s.open({ t: 'sendday' })} data-day-next>Send</button>} />
+        : head ? <NextLook.Provider value={{ why }}><Safe name="Today next"><LineRow l={head} me={me} /></Safe></NextLook.Provider>
         /* nothing but the updates left: the first of them */
         : toSend.length ? <NextCard why={toSend[0].missed ? '' : 'Due by 5 PM'} title={toSend[0].job.stage === 'punch' ? 'Touch-ups' : 'Daily update'} where={toSend[0].job.name} onClick={() => openStop(toSend[0])} action={<button type="button" onClick={() => openStop(toSend[0])}>{toSend[0].job.stage === 'punch' ? 'Open' : 'Update'}</button>} />
           : done ? <NextCard label="Today" title="All done" where="New work lands here the moment it comes in." /> : null}
-      <Updates stops={stops} rounds={rounds && own} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
+      <Updates stops={stops} pick={own && job === 'all' && roundsOn(s) && sendsDay(s)} asked={sendIt} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
       {rest.length > 0 && <section data-todo-part><SecHead label="To do" count={rest.length} /><OneList lines={rest} me={me} className="mt-1" /></section>}
     </div>
   )
@@ -2924,7 +2943,6 @@ function DeletedLately({ me }: { me: PersonKey }) {
 }
 export function MyTasksPage() {
   const s = useStore()
-  usePicks((x) => x.n)
   const role = s.role
   const t0 = (s.route.tab as string) || 'today'
   /* (Dec 3) Today · Coming up · Done — what you wait on comes back on its day (in Coming up till then), no Waiting list */

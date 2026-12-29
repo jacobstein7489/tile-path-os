@@ -34,10 +34,10 @@ import { placesSuggest, placeLocate, placePin, placeLocateMany } from '@/lib/pla
 import { njNewHouses } from '@/lib/newhouses'
 import { listLinkFor } from '@/lib/list'
 import { pagesLive, poLinkFor, poPageLink } from '@/lib/po'
-import { visitLinkFor } from '@/lib/visit'
+import { dayLinkFor, visitLinkFor } from '@/lib/visit'
 import { waClaim, waConnect, waHow, waMedia, waSend, waSetup, waForms, waSendForm } from '@/lib/whatsapp'
 import { filesNoCap } from '@/lib/storage'
-import { upFile } from '@/tileos/lib/upparts'
+import { upFile, type KeepUp } from '@/tileos/lib/upparts'
 import { untakenSpot, type Member, type Role } from '@/tileos/data/model'
 
 /* the generated database types don't know this table yet (Lovable regenerates them after the migration) */
@@ -483,7 +483,13 @@ export async function refreshNow(): Promise<'ok' | 'offline' | 'none'> {
   return (await reconnect()) ? 'ok' : 'offline'
 }
 const onOnline = () => { if (!catching) void reconnect() }
-const onLook = () => { if (!catching && document.visibilityState === 'visible' && Date.now() - lastLook > 60_000) void reconnect() }
+/* (Dec 29, 13:07, Jacob: "I exited and it didn't save") he goes to another app, or locks the phone: what he did in the last second is on
+   the phone now, not a second from now (it can let go of the app right then), and it starts going up */
+const onLeave = () => {
+  if (timer) { clearTimeout(timer); timer = null; void flush() }
+  if (copyTimer) { clearTimeout(copyTimer); copyTimer = null; if (uid && synced) void putLocal('copy:' + uid, { at: Date.now(), data: pickNow(), synced } satisfies Copy).catch(() => undefined) }
+}
+const onLook = () => { if (document.visibilityState === 'hidden') { onLeave(); return } if (!catching && document.visibilityState === 'visible' && Date.now() - lastLook > 60_000) void reconnect() }
 let retry: ReturnType<typeof setInterval> | null = null
 let tidyTimer: ReturnType<typeof setInterval> | null = null
 
@@ -647,6 +653,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.waForms = async (submit) => (await waForms({ data: { submit: !!submit } })) as any
   REAL.waSendForm = async (to, form, params, then, page) => (await waSendForm({ data: { to, form, params, then, page } })) as any
   REAL.waHow = async (ids) => { try { return (await waHow({ data: { ids } })) as any } catch { return {} } }
+  REAL.dayLink = async (day, jobs, from) => { try { const r = await dayLinkFor({ data: { day, jobs, from } }); return r.ok ? `${PUBLISHED}/v/${r.token}` : null } catch { return null } }
   REAL.visitLink = async (jobId, day, snap) => { try { const r = await visitLinkFor({ data: { jobId, day, snap } }); return r.ok ? { ok: true as const, url: `${PUBLISHED}/v/${r.token}` } : { ok: false as const, why: r.why === 'denied' ? 'Only the team can send it' : r.why === 'nokey' ? 'The visit page isn’t set up on the server yet' : 'Couldn’t keep the visit just now · try again' } } catch { return { ok: false as const, why: 'Couldn’t reach the server' } } }
   REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), mails: (d) => qbBillMails({ data: d }), recent: (since) => qbRecent({ data: { since } }), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }), po: (d) => qbPushPO({ data: d }), markEstimate: (id, lost, got, from) => qbMarkEstimate({ data: { id, lost, got, from } }), openEstimate: (id) => qbOpenEstimate({ data: { id } }), writeEstimate: (d) => qbWriteEstimate({ data: d }), estimatePdf: (id) => qbEstimatePdf({ data: { id } }), jobs: () => qbJobs(), sales: (since) => qbSales({ data: { since } }) }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }
@@ -725,6 +732,7 @@ export function startSample(user: User, opts: { admin: boolean; name: string; ap
   REAL.poPage = undefined
   REAL.pagesLive = undefined
   REAL.visitLink = undefined
+  REAL.dayLink = undefined
   REAL.waSend = REAL.waSendForm = REAL.waForms = REAL.waHow = undefined
   REAL.mail = undefined
   REAL.mailLogo = undefined
@@ -798,10 +806,10 @@ const NET = {
 let noCap: Promise<boolean> | null = null
 const takeCapOff = () => (noCap ||= filesNoCap().then((r) => !!r?.ok).catch(() => { noCap = null; return false }))
 const files = {
-  async put(jobId: string, id: string, file: Blob, name: string, onPct?: (pct: number) => void) {
+  async put(jobId: string, id: string, file: Blob, name: string, onPct?: (pct: number) => void, keep?: KeepUp) {
     const path = `${jobId}/${id}-${name.replace(/[^\w.\-]+/g, '_').slice(-80)}`
     await upFile({
-      net: NET, bucket: BUCKET, path, file, onPct, capOff: takeCapOff,
+      net: NET, bucket: BUCKET, path, file, onPct, keep, capOff: takeCapOff,
       plain: async () => {
         const { error } = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false })
         return error ? { status: Number(error.statusCode || error.status) || undefined, message: error.message } : null

@@ -82,11 +82,63 @@ async function filesOf(jobId: string, dayLabel: string, kinds: readonly ("visit"
   return list.map((f) => ({ kind: isVideo(f) ? "video" as const : "photo" as const, url: urls.get(String(f.path)) || "", ...(f.room ? { room: String(f.room) } : {}) })).filter((m) => m.url);
 }
 
+/* ---------------- (Dec 29) a day: every job he was at ----------------
+ * 11:14, Jacob: "I want to send at the end of the day all the jobs I visited." One link for the day: which jobs, and who sent it, is
+ * kept; what's on each is read when the page is opened, so a video that's still going up from the phone is there once it's up */
+export function dayToken(day: string, key = secret()): string | null {
+  return key && DAY.test(day) ? `d.${day}.${sign(`day.${day}`, key)}` : null;
+}
+export function dayOfToken(token: string, key = secret()): string | null {
+  const m = /^d\.(\d{4}-\d{2}-\d{2})\.([\w-]{24})$/.exec(token || "");
+  if (!m || !key) return null;
+  const a = Buffer.from(sign(`day.${m[1]}`, key)), b = Buffer.from(m[2]);
+  return a.length === b.length && timingSafeEqual(a, b) ? m[1] : null;
+}
+const dayAt = (day: string) => `visits/days/${day}.json`;
+/** sent again the same day with more: they're all on it */
+export async function saveDay(day: string, jobs: string[], from: string): Promise<void> {
+  const was = await loadDay(day).catch(() => null);
+  const all = Array.from(new Set([...(was?.jobs || []), ...jobs])).slice(0, 80);
+  const { error } = await db().storage.from(BUCKET).upload(dayAt(day), new Blob([JSON.stringify({ jobs: all, from, sentAt: new Date().toISOString() })], { type: "application/json" }), { upsert: true, contentType: "application/json", cacheControl: "0" });
+  if (error) throw new Error(error.message);
+}
+async function loadDay(day: string): Promise<{ jobs: string[]; from: string } | null> {
+  const { data, error } = await db().storage.from(BUCKET).download(dayAt(day));
+  if (error || !data) return null;
+  try { const x = JSON.parse(await data.text()); return Array.isArray(x?.jobs) ? { jobs: x.jobs.map(String), from: String(x.from || "the office") } : null; } catch { return null; }
+}
+const rowsOf = async (collection: string, ids: string[]): Promise<Record<string, any>> => {
+  if (!ids.length) return {};
+  const { data, error } = await db().from("tileos_records").select("id,data").eq("collection", collection).in("id", ids.slice(0, 400));
+  if (error) throw new Error(error.message);
+  return Object.fromEntries(((data || []) as { id: string; data: any }[]).map((r) => [r.id, r.data]));
+};
+async function dayPage(day: string): Promise<Response> {
+  const kept = await loadDay(day);
+  if (!kept) return page(renderVisitNone("This day isn’t here anymore. Ask the office."), 404);
+  const [jobs, rooms, diary] = await Promise.all([rowsOf("jobs", kept.jobs), rowsOf("rooms", kept.jobs), rowsOf("diary", kept.jobs)]);
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], label = `${MON[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
+  const { dayView } = await import("@/tileos/lib/dayview");
+  const entries = (id: string) => (Array.isArray(diary[id]) ? diary[id] : []).filter((e: any) => e?.date === label);
+  const files = await rowsOf("files", kept.jobs.flatMap((id) => entries(id).flatMap((e: any) => (e.rooms || []).flatMap((r: any) => (r.media || []).map((m: any) => m?.fileId).filter(Boolean).map(String)))));
+  const paths = Object.values(files).map((f: any) => f?.path).filter(Boolean).map(String), urls = new Map<string, string>();
+  for (let i = 0; i < paths.length; i += 100) { const { data } = await db().storage.from(BUCKET).createSignedUrls(paths.slice(i, i + 100), WEEK); (data || []).forEach((d: any) => { if (d?.signedUrl && d?.path) urls.set(d.path, d.signedUrl); }); }
+  const view = dayView({
+    day: new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" }).format(new Date(day + "T12:00:00Z")), from: kept.from,
+    jobs: kept.jobs.filter((id) => jobs[id]).map((id) => ({ id, name: String(jobs[id].name || "A job"), address: String(jobs[id].address || ""), pct: typeof jobs[id].pct === "number" ? jobs[id].pct : undefined, entries: entries(id), rooms: Array.isArray(rooms[id]) ? rooms[id] : [] })),
+    src: (m) => { const f = files[String(m.fileId || "")]; return f ? { url: urls.get(String(f.path)) || "", thumb: typeof f.thumb === "string" ? f.thumb : undefined } : undefined; },
+  });
+  const { renderDay } = await import("./daypage");
+  return page(renderDay(view));
+}
+
 /* ---------------- the page ---------------- */
 const page = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 
 /** the page for a link — or a plain "not here" when the link isn't a real one */
 export async function visitPage(token: string): Promise<Response> {
+  const d = dayOfToken(token);
+  if (d) return dayPage(d).catch((e) => { console.error("day page failed", e); return page(renderVisitNone("This can’t be opened right now. Try again in a minute."), 500); });
   const v = visitOfToken(token);
   if (!v) return page(renderVisitNone(), 404);
   try {

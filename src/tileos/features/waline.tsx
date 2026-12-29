@@ -1,7 +1,6 @@
 /* (Dec 29, 10:51, Jacob: "I want to see what it looks like on his end… it's like a funny link. You don't see what's going on")
  * A message of ours, the way it is on their phone: the words, and the button that opens our page (tap it here: what he sees).
  * And how far it got, as WhatsApp says it: on its way, sent, delivered, read, or that it didn't go and why */
-import * as React from 'react'
 import { SquareArrowOutUpRight } from 'lucide-react'
 import { useStore, meOf, clockNow, NOW, type Store } from '@/tileos/store'
 import { cn } from '@/tileos/lib/utils'
@@ -50,10 +49,23 @@ export function LineButton({ n, page, ours }: { n: Notice; page: OurPage; ours: 
 export function poLine(s: Pick<Store, 'notices'>, id: string, kind: 'po' | 'check'): Notice | undefined {
   return s.notices.filter((n) => { const p = n.wa?.echo ? linePage(n).page : null; return p?.kind === kind && p.id === id }).sort((a, b) => Date.parse(b.wa!.at || '') - Date.parse(a.wa!.at || ''))[0]
 }
-/** in a few words, for the PO's own window: "Read 10:50 AM" */
-export function poGot(s: Pick<Store, 'notices'>, id: string, kind: 'po' | 'check'): string {
+/** in a few words, for the PO's own window: "Opened 10:52 AM" (his page), "Read 10:50 AM" (the WhatsApp) */
+export function poGot(s: Pick<Store, 'notices' | 'ipos'>, id: string, kind: 'po' | 'check'): string {
+  const p = s.ipos.find((x) => x.id === id), on = kind === 'check' ? p?.check : p, seen = kind === 'check' ? p?.check?.seen : p?.seen?.rev === (p?.rev || 1) ? p?.seen?.at : undefined
+  if (seen) return `Opened ${hour(seen)}`
+  if (on?.mine) return `From your WhatsApp ${hour(on.mine)}`
   const n = poLine(s, id, kind), at = n?.wa?.state && !n.wa.failed ? ` ${hour(n.wa.stateAt)}` : ''
   return !n ? '' : n.wa!.waiting ? 'Goes when he answers the office' : `${lineState(n)}${at}`.trim()
+}
+
+/** it isn't with him: WhatsApp said no, it waits for his answer, or it has to go from Jacob's own (yes). Sent to whoever approves it a
+ *  few minutes ago, and nothing says he has it (maybe) */
+export function poStuck(s: Pick<Store, 'notices' | 'ipos'>, id: string, kind: 'po' | 'check'): 'yes' | 'maybe' | '' {
+  const p = s.ipos.find((x) => x.id === id), on = kind === 'check' ? p?.check : p, w = poLine(s, id, kind)?.wa
+  if (!p || !on || on.mine || (kind === 'check' ? p.check?.seen : p.seen?.rev === (p.rev || 1))) return ''
+  if (on.own || on.missed || w?.waiting || w?.failed) return 'yes'
+  if (kind === 'po' || ['delivered', 'read'].includes(w?.state || '')) return ''
+  return Date.now() - Date.parse(p.check?.at || '') > 3 * 60_000 ? 'maybe' : ''
 }
 
 /* ---------------- asked for, and taken ---------------- */
@@ -75,6 +87,10 @@ export function follow(sid?: string) {
 export function takeStates() {
   const s0 = S()
   if (!['owner', 'pm', 'office'].includes(s0.role)) return
+  /* (before today) "please reply to this message" went, and the PO waits behind it: he doesn't have it */
+  const openOf = (s: Pick<Store, 'ipos'>, page: OurPage | null) => { const p = page?.id ? s.ipos.find((x) => x.id === page.id) : undefined, on = page?.kind === 'check' ? p?.check : page?.kind === 'po' ? p : undefined; return p && on && !on.own && !on.mine && (page!.kind === 'check' ? p.check!.ok === undefined && !p.check!.seen : p.status === 'Sent' && !p.seen) ? on : undefined }
+  const behind = s0.notices.filter((n) => n.wa?.waiting && openOf(s0, linePage(n).page))
+  if (behind.length) s0.commit((s) => behind.forEach((n) => { const on = openOf(s, linePage(n).page); if (on) { on.own = true; on.by = (on.by || []).filter((x) => x !== 'WhatsApp') } }), undefined, { undo: false })
   for (const n0 of s0.notices.filter((n) => n.wa?.state === 'failed' && !n.wa.told)) {
     const w0 = n0.wa!, why = w0.failed || 'WhatsApp didn’t say why.', late = Date.now() - Date.parse(w0.at || '') > 3600_000
     /* "please reply" didn't reach him: what waits behind it won't go either */
@@ -88,9 +104,10 @@ export function takeStates() {
       const c = page!.kind === 'check' ? p.check : undefined, open = page!.kind === 'check' ? !!c && c.ok === undefined : p.status === 'Sent'
       if (!open) return
       p.log.push({ date: NOW, time: clockNow(), who: 'system', text: `WhatsApp didn’t reach ${c ? c.who : 'him'}. ${why}` })
-      const has = (c ? c.by : p.by) || []
-      if (!has.includes('email')) { if (c) c.missed = why.replace(/\.$/, ''); else p.missed = why.replace(/\.$/, '') }
+      const on = c || p
+      on.by = (on.by || []).filter((x) => x !== 'WhatsApp'); on.own = true
+      if (!on.by.length) on.missed = why.replace(/\.$/, '')
     }, undefined, { undo: false })
-    if (!late && w0.by === meOf(s0.role)) showPop({ title: 'A WhatsApp didn’t go', sub: why, tone: 'warn' })
+    if (!late && w0.by === meOf(s0.role)) showPop({ title: page?.id ? 'It didn’t get there on WhatsApp' : 'A WhatsApp didn’t go', sub: page?.id ? `${why} Open the PO and send it from your own WhatsApp.` : why, tone: 'warn' })
   }
 }

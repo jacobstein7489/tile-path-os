@@ -4,6 +4,7 @@ import { MESSAGES0, SEEN0, type Msg } from '@/tileos/data/messages'
 import { EVENTS0, type CalEvent } from '@/tileos/data/calendar'
 import { MAT_RULES0, type MatRules } from '@/tileos/data/takeoff'
 import { immer } from 'zustand/middleware/immer'
+import { undone } from '@/tileos/lib/undo'
 import { showPop, type FlowStep } from '@/tileos/lib/pop'
 import type { Job, Role, PersonKey, Customer, SalesPerson } from '@/tileos/data/model'
 import { PEOPLE, fmtMoney, TEAM0, ROLES, ACCESS, applyTeam, moveLogins, type Member } from '@/tileos/data/model'
@@ -73,6 +74,8 @@ export interface Rules {
   autoOff?: string[]
   /** an every-day to-do someone skipped for a day ("rounds:ys" → that day): off their Today until the next one */
   skipped?: Record<string, string>
+  /** (Dec 29) the jobs someone's going to that day: the ones added, and the ones that would be there and he isn't going to */
+  rounds?: Record<string, { day: string; add: string[]; skip: string[] }>
   /** (Dec 9) an every-day line the admin marked urgent for someone ("yakov|crew" → by whom, that day): on top of their
    *  Today, in bold, that day — till it's done */
   hot?: Record<string, { by: string; on: string }>
@@ -121,6 +124,11 @@ export interface Rules {
   noPay?: Record<string, boolean>
   /** (Dec 26) who looks over an installer's PO before it goes, and whether the next one goes to him first */
   poCheck?: { on?: boolean; /** picked in the window that shows what goes out (Dec 29) */ picked?: boolean; key?: PersonKey; name?: string; phone?: string; email?: string; /** (Dec 28) not on WhatsApp, not by email (both, unless it says) */ noWa?: boolean; noMail?: boolean }
+  /** (Dec 29) the day's jobs, sent together at the end of the day: to whom (nobody put in: David, the way his POs reach him), how,
+   *  and whether each contractor gets his own job too */
+  dayTo?: { key?: PersonKey; name?: string; phone?: string; email?: string; noWa?: boolean; noMail?: boolean; theirs?: boolean }
+  /** (Dec 29) the last day that went, by hand: the evening's own email stays home */
+  daySent?: { day: string; at: string; to: string; by: string[] }
   /** (Dec 28) how an installer's PO goes to him: both, unless one is off */
   poWay?: { noWa?: boolean; noMail?: boolean }
   /** (Dec 10) each installer's papers on file — insurance, workers' comp, W-9 — with the day each runs out */
@@ -234,7 +242,7 @@ interface UI {
   role: Role
   route: Route
   modals: Modal[]
-  past: Data[]
+  past: Past[]
   paletteOpen: boolean
 }
 
@@ -251,7 +259,7 @@ interface Actions {
   undo: () => void
   /** swap in a whole set of data — a saved test, a fresh start or the sample — without an undo step */
   replaceData: (d: Data) => void
-  commit: (fn: (s: Store) => void, msg?: string, opts?: { undo?: boolean; sub?: string; flow?: FlowStep[]; to?: { who: PersonKey; what: string }[]; close?: boolean; tone?: 'ok' | 'warn' | 'done' | 'wait' }) => void
+  commit: (fn: (s: Store) => void, msg?: string, opts?: { /** false: nothing to take back. A function: how this one is */ undo?: boolean | (() => void); sub?: string; flow?: FlowStep[]; to?: { who: PersonKey; what: string }[]; close?: boolean; tone?: 'ok' | 'warn' | 'done' | 'wait'; /** it's on its way out: what came of it is said after */ going?: boolean }) => void
   log: (jobId: string, e: Omit<HistEntry, 'date'> & { date?: string }) => void
   /* tasks */
   completeTask: (id: string, result?: string) => void
@@ -614,6 +622,14 @@ const pick = (s: Store): Data => {
   return d
 }
 
+/** a change that can be taken back: everything the way it was before it, and right after it */
+type Past = { was: Data; now: Data }
+function takeBack(m: Past) {
+  const s = useStore.getState()
+  if (!s.past.includes(m)) return
+  useStore.setState({ past: s.past.filter((x) => x !== m), ...Object.fromEntries(DATA_KEYS.map((k) => [k, undone(m.was[k], m.now[k], (s as any)[k])])) } as any)
+  showPop({ title: 'Undone. Back to how it was' })
+}
 export const NOW = NOW_T
 let tid = 100
 /** in the real app every device adds its own short tag to new ids, so two people never make the same one */
@@ -728,15 +744,7 @@ export const useStore = create<Store>()(
       set((s) => {
         s.paletteOpen = v
       }),
-    undo: () => {
-      const prev = get().past[get().past.length - 1]
-      if (!prev) return
-      set((s) => {
-        s.past.pop()
-        DATA_KEYS.forEach((k) => ((s as any)[k] = (prev as any)[k]))
-      })
-      showPop({ title: 'Undone. Back to how it was' })
-    },
+    undo: () => { const last = get().past[get().past.length - 1]; if (last) takeBack(last) },
     replaceData: (d) => {
       set((s) => {
         let base: Data | undefined
@@ -759,7 +767,7 @@ export const useStore = create<Store>()(
       })
     },
     commit: (fn, msg, opts = {}) => {
-      const snap = pick(get())
+      const snap = pick(get()), mark: Past = { was: snap, now: snap }
       const n0 = snap.tasks?.length ?? 0
       let same: { keep: string; gone: string; title: string }[] = []
       set((s) => {
@@ -769,18 +777,19 @@ export const useStore = create<Store>()(
         syncPct(s)
         /* (Dec 7) a to-do just made that's on the list already: one */
         if (s.tasks.length > n0) same = sameTodos(s)
-        s.past = [...s.past.slice(-24), snap] as any
       })
+      /* (Dec 29) one that can't be taken back (it came in by itself) isn't on the list: Undo took that one back in its place */
+      if (opts.undo !== false) { mark.now = pick(get()); set({ past: [...get().past.slice(-24), mark] } as any) }
       if (same.length) {
         const keep = get().tasks.find((t) => t.id === same[0].keep)
-        showPop({ title: 'It was on the list already', sub: `It went into “${keep?.title || 'the one there'}”, with its notes.`, tone: 'ok', undo: () => get().undo() })
+        showPop({ title: 'It was on the list already', sub: `It went into “${keep?.title || 'the one there'}”, with its notes.`, tone: 'ok', undo: () => takeBack(mark) })
         if (opts.close) { const m = get().modals; if (m.length && m[m.length - 1].t !== 'job') set({ modals: m.slice(0, -1) } as any) }
         return
       }
       /* hand-offs close their window; the pop-up in the middle says where it went. The project's own window stays:
          a step answered right on the project is done there, and the project is still what you're looking at */
       if (opts.close) { const m = get().modals; if (m.length && m[m.length - 1].t !== 'job') set({ modals: m.slice(0, -1) } as any) }
-      if (msg) showPop({ title: msg, sub: opts.sub, flow: opts.flow, to: opts.to, tone: opts.tone, undo: opts.undo === false ? undefined : () => get().undo() })
+      if (msg) showPop({ title: msg, sub: opts.sub, flow: opts.flow, to: opts.to, tone: opts.tone, going: opts.going, undo: opts.undo === false ? undefined : typeof opts.undo === 'function' ? opts.undo : () => takeBack(mark) })
     },
     log: (jobId, e) =>
       set((s) => {

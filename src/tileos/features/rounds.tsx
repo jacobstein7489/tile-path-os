@@ -7,7 +7,6 @@
  *   so going back to Google Maps doesn't lose it.
  *   Skip a stop for today (×), or add a project that isn't on it. The row on Today goes once every stop has its video. */
 import * as React from 'react'
-import { create } from 'zustand'
 import { Navigation, Check, X, Plus, MapPinned, LocateFixed, Car, CalendarX2, Send } from 'lucide-react'
 import { ListHead, WIN_ROW_GRID, WinTile, tileCls } from './winhead'
 import { useStore, meOf, addHist, clockNow, NOW, type Store } from '@/tileos/store'
@@ -16,14 +15,12 @@ import { Button } from '@/tileos/components/ui/core'
 import { Group } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type Job } from '@/tileos/data/model'
-import { TODAY, dayShort, isoFromLabel } from '@/tileos/lib/today'
-import { REAL } from '@/tileos/lib/save'
-import { keepFiles } from '@/tileos/lib/files'
-import { putLocal, getLocal, delLocal } from '@/tileos/lib/localdb'
+import { TODAY, dayShort, dow, isoFromLabel } from '@/tileos/lib/today'
 import { placeOf, findPlaces, inOrder, mapsRoute, whereAmI, driveTable, guessTable, bestPath, driveWords, mileWords, type Pt } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
 import { fixPin, directionsTo, jobPlaceWords } from './pin'
 import { catOf } from './cats'
+import { dayRows, dayTo, sendsDay } from './dayjobs'
 import { showPop } from '@/tileos/lib/pop'
 import { FitLine } from '@/tileos/components/ui/fit'
 
@@ -31,16 +28,16 @@ const S = () => useStore.getState()
 export const roundsOn = (s: Pick<Store, 'rules'>) => !(s.rules.autoOff || []).includes('rounds')
 
 /* ---------------- the day's stops ---------------- */
-/* today's own changes, on this phone: a stop skipped, a project added */
+/* today's own changes: a stop he isn't going to, a job he added. (Dec 29) With the company's rules, so what he checks on the computer
+   in the morning is on his phone. (Picked before that, today, on this phone: still there) */
 type Picks = { skip: string[]; add: string[] }
-const pickKey = (me: string) => `tileos-rounds:${me}:${TODAY}`
-const readPicks = (me: string): Picks => { try { const p = JSON.parse(localStorage.getItem(pickKey(me)) || 'null'); return { skip: p?.skip || [], add: p?.add || [] } } catch { return { skip: [], add: [] } } }
-/** a skip or an add: the window and the row on Today both look again */
-export const usePicks = create<{ n: number }>(() => ({ n: 0 }))
-function setPicks(me: string, f: (p: Picks) => Picks) {
-  try { localStorage.setItem(pickKey(me), JSON.stringify(f(readPicks(me)))) } catch { /* private window: for now only */ }
-  usePicks.setState((x) => ({ n: x.n + 1 }))
+function readPicks(s: Pick<Store, 'rules'>, me: string): Picks {
+  const p = s.rules.rounds?.[me]
+  if (p?.day === TODAY) return p
+  try { const o = JSON.parse(localStorage.getItem(`tileos-rounds:${me}:${TODAY}`) || 'null'); return { skip: o?.skip || [], add: o?.add || [] } } catch { return { skip: [], add: [] } }
 }
+const putPicks = (st: Store, me: string, p: Picks) => { st.rules.rounds = { ...(st.rules.rounds || {}), [me]: { day: TODAY, ...p } } }
+function setPicks(me: string, f: (p: Picks) => Picks) { S().commit((st) => putPicks(st, me, f(readPicks(st, me))), undefined, { undo: false }) }
 /** where the crews are today: the crew list sent last night (or this morning) — the jobs with people there. No list
  *  for today yet: the jobs with a crew booked today */
 export function siteJobs(s: Store, day = TODAY): Job[] {
@@ -98,12 +95,26 @@ export function notForNow(jobId: string) {
   setPicks(meOf(S().role), (p) => ({ ...p, add: p.add.filter((k) => k !== jobId) }))
   S().commit((s) => { const j = s.jobs[jobId]; if (j) { j.hold = { reason: 'Nobody there now', since: NOW, by: meOf(s.role), crew: true }; addHist(s, jobId, { who: meOf(s.role), kind: 'schedule', title: 'On hold · nobody there now', detail: 'The crew back on the crew list, it’s back on' }) } }, `${name} is on hold`, { sub: 'It’s back by itself when the crew list has people there.' })
 }
+/** the ones that are on it by themselves: where the crews are, and what he has to see. A weekend: only what the crew list says */
+function onByThemselves(s: Store, me: string): Job[] {
+  if ([0, 6].includes(dow(TODAY)) && !Object.values(s.jobs).some((j) => !j.hold && (j.onSite?.day === TODAY || j.crewPlan?.day === TODAY))) return []
+  return Array.from(new Set([...siteJobs(s), ...toSeeJobs(s, me)]))
+}
 /** today's stops: those, less any skipped, with any added */
 export function roundJobs(s: Store, me: string): Job[] {
-  const p = readPicks(me)
-  const base = Array.from(new Set([...siteJobs(s), ...toSeeJobs(s, me)])).filter((j) => !p.skip.includes(j.id))
+  const p = readPicks(s, me)
+  const base = onByThemselves(s, me).filter((j) => !p.skip.includes(j.id))
   const more = p.add.map((id) => s.jobs[id]).filter((j): j is Job => !!j && !base.includes(j))
   return [...base, ...more]
+}
+/** (Dec 29) today's list, the way he checked it: these, and no other */
+export function setDayJobs(me: string, ids: string[]) {
+  const base = onByThemselves(S(), me).map((j) => j.id), n = ids.length
+  S().commit((st) => {
+    putPicks(st, me, { add: ids.filter((id) => !base.includes(id)), skip: base.filter((id) => !ids.includes(id)) })
+    ids.forEach((id) => { if (st.jobs[id]?.off?.day === TODAY) delete st.jobs[id].off })
+    if (n && roundsSkipped(st, me)) { const m = { ...(st.rules.skipped || {}) }; delete m['rounds:' + me]; st.rules.skipped = m }
+  }, n ? `${n} ${n === 1 ? 'job' : 'jobs'} on today’s list` : 'No jobs on today’s list')
 }
 export const wentToday = (j: Job) => j.visit?.day === TODAY
 /** (Dec 21) today's daily update is in for it (sent by anyone) */
@@ -136,80 +147,6 @@ export function crewLine(s: Store, j: Job): string {
   const b = s.bookings.find((x) => x.jobId === j.id && x.start <= TODAY && x.end >= TODAY)
   const who = b?.crew || j.crew
   return who && PEOPLE[who] ? PEOPLE[who].short : ''
-}
-
-/* ---------------- the videos: each waits on the phone until it's up with the project ---------------- */
-/* a phone that goes into a pocket — or back to Google Maps — stops an upload; the next time the app is open it goes on */
-type Clip = { id: string; jobId: string; name: string; type: string; blob: Blob; tries?: number; /** what it came with: a site visit (or added on the project) */ from?: string }
-const CLIPS = 'tileos-clips'
-/* (Dec 13) the bucket takes far more than 50 MB now (the app’s own limit): a video picked from the phone up to 1 GB */
-const MAX = 1024 * 1024 * 1024
-async function clipIds(): Promise<string[]> { try { return (await getLocal<string[]>(CLIPS)) || [] } catch { return [] } }
-async function dropClip(id: string) {
-  await delLocal(`clip:${id}`).catch(() => undefined)
-  await putLocal(CLIPS, (await clipIds()).filter((x) => x !== id)).catch(() => undefined)
-}
-/** keep a video with its project — now if it can, else as soon as it can */
-export async function keepClip(jobId: string, f: File, from = 'Site visit') {
-  if (f.size > MAX) return /* too big to keep (over 1 GB) — it still went out on WhatsApp. (Dec 9) Recorded in Tile OS it never is */
-  if (!REAL.files) { void keepFiles(jobId, [f], 'photo', { from, quiet: true, hist: false }); return }
-  const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
-  try {
-    await putLocal(`clip:${id}`, { id, jobId, name: f.name, type: f.type, blob: f, from } as Clip)
-    await putLocal(CLIPS, [...(await clipIds()), id])
-  } catch { void keepFiles(jobId, [f], 'photo', { from, quiet: true, stored: true, hist: false }); return }
-  void sendClips()
-}
-/* (Dec 27) today's update, filmed: its video is on the phone at once, and goes up with the update when it's sent. Not sent
-   by the time the app is closed: it goes up on its own the next time, like the others — never lost */
-const held = new WeakMap<File, Promise<string | undefined>>()
-const waiting = new Set<string>()
-export function holdClip(jobId: string, f: File) {
-  if (!REAL.files || f.size > MAX) return
-  const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
-  waiting.add(id)
-  held.set(f, (async () => {
-    try {
-      await putLocal(`clip:${id}`, { id, jobId, name: f.name, type: f.type, blob: f, from: 'Daily update' } as Clip)
-      await putLocal(CLIPS, [...(await clipIds()), id])
-      return id
-    } catch { waiting.delete(id); return undefined }
-  })())
-}
-/** its update went (the video with it), or he took it out of the update: the phone lets go of it. Kept: it goes up on its own */
-export async function letClipGo(f: File, o: { up?: boolean } = {}) {
-  const id = await held.get(f)
-  if (!id) return
-  waiting.delete(id)
-  if (o.up) void sendClips(); else await dropClip(id)
-}
-let sending = false
-/** the videos still on this phone, up to their projects — one at a time; one that won't go after a few tries is let go */
-export async function sendClips() {
-  if (sending || !REAL.files) return
-  sending = true
-  try {
-    for (const id of await clipIds()) {
-      if (waiting.has(id)) continue
-      const c = await getLocal<Clip>(`clip:${id}`).catch(() => undefined)
-      if (!c) { await dropClip(id); continue }
-      const { recs } = await keepFiles(c.jobId, [new File([c.blob], c.name, { type: c.type })], 'photo', { from: c.from || 'Site visit', quiet: true, stored: true, hist: false })
-      if (recs.length || (c.tries || 0) >= 4) await dropClip(id)
-      else await putLocal(`clip:${id}`, { ...c, tries: (c.tries || 0) + 1 }).catch(() => undefined)
-    }
-  } finally { sending = false }
-}
-/** in the app: the videos waiting on this phone go up when it opens, comes back, or gets its signal back */
-export function ClipsUploader() {
-  React.useEffect(() => {
-    const go = () => void sendClips()
-    const back = () => { if (document.visibilityState === 'visible') go() }
-    const t = setTimeout(go, 4000)
-    window.addEventListener('online', go)
-    document.addEventListener('visibilitychange', back)
-    return () => { clearTimeout(t); window.removeEventListener('online', go); document.removeEventListener('visibilitychange', back) }
-  }, [])
-  return null
 }
 
 /* ---------------- the window ---------------- */
@@ -254,7 +191,6 @@ export type DaySites = { jobs: Job[]; below: (jobId: string) => React.ReactNode;
 export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const s = useStore()
   const me = meOf(s.role)
-  usePicks((x) => x.n)
   /* where you are (undefined: still asking the phone), and each place as the map finds it */
   const [here, setHere] = React.useState<Pt | null | undefined>(undefined)
   const [, found] = React.useReducer((n: number) => n + 1, 0)
@@ -306,9 +242,9 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const update = (j: Job) => (j.stage === 'punch' ? s.open({ t: 'touchups', jobId: j.id }) : s.open({ t: 'daily', jobId: j.id }))
   /* (Dec 9, 21:39) the end of the day: the updates of every job visited today, not sent yet — each to its own people */
   const unsent = Object.values(s.jobs).filter((j) => wentToday(j) && j.visitSent?.day !== TODAY)
-  const sendAll = !day && unsent.length > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'visitsendall' })} data-rounds-send-all>{`Send the updates · ${unsent.length}`}</WinTile> : null
+  const wait = !day && sendsDay(s) ? dayRows(s).filter((r) => !r.sent).length : 0
+  const sendAll = wait > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'sendday' })} data-rounds-send-day>{`Send to ${dayTo(s).name} · ${wait}`}</WinTile> : !day && unsent.length > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'visitsendall' })} data-rounds-send-all>{`Send the updates · ${unsent.length}`}</WinTile> : null
   const skip = (id: string) => setPicks(me, (p) => ({ skip: [...p.skip, id], add: p.add.filter((k) => k !== id) }))
-  const add = (ids: string[]) => setPicks(me, (p) => ({ skip: p.skip.filter((k) => !ids.includes(k)), add: [...p.add.filter((k) => !ids.includes(k)), ...ids] }))
   return (
     <Modal
       level={level}
@@ -384,7 +320,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
                 <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center justify-self-center rounded-full bg-ok-50 text-ok-600"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>
                 <span className="col-span-2 min-w-0">
                   <span className="block break-words text-[0.9375rem] font-semibold text-ink-2">{j.name}</span>
-                  <span className="block text-[0.8125rem] text-muted">{updatedToday(s, j) ? 'Update sent' : j.visit?.video ? 'Video saved' : 'Been there'}</span>
+                  <span className="block text-[0.8125rem] text-muted">{updatedToday(s, j) ? 'Update saved' : j.visit?.video ? 'Video saved' : 'Been there'}</span>
                 </span>
               </button>
             ))}
@@ -392,7 +328,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
         )}
         {/* (Dec 23, Jacob: "why only 2? And if you want to add, you have to type. You want to be able to go through all
             the jobs and select. Should be easy") every other open job, by where it stands: tap one, it's a stop */}
-        {!day && <OtherJobs on={jobs} add={add} />}
+        {!day && <div className="border-t border-line-2 px-6 py-3 max-sm:px-4"><button type="button" onClick={() => s.open({ t: 'pickday' })} className="-mx-2 inline-flex min-h-10 items-center rounded-lg px-2 text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-black/[.04]" data-rounds-pick>Add jobs</button></div>}
         {jobs.length > 1 && <div className="px-6 pb-3 text-[0.6875rem] text-faint max-sm:px-4">Addresses found with © OpenStreetMap</div>}
       </div>
     </Modal>

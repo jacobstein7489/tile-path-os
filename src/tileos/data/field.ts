@@ -16,7 +16,7 @@ export interface Media {
   fileId?: string
 }
 export interface DiaryItem { surface: string; from: number; to: number }
-export interface DiaryRoom { room: string; items: DiaryItem[]; media: Media[]; note?: string; /** (Dec 29) what he said about it, walking the job: what's done, what isn't. The team reads it, a contractor doesn't */ say?: string }
+export interface DiaryRoom { room: string; items: DiaryItem[]; media: Media[]; note?: string; /** (Dec 29) what he said about it, walking the job: what's done, what isn't. The team reads it, a contractor doesn't */ say?: string; /** the walls and floors he said aren't done */ no?: string[] }
 export interface DiaryEntry {
   id: string
   date: string
@@ -32,6 +32,13 @@ export interface DiaryEntry {
   /** (Dec 4) the time it was sent ("5:12 PM") and who sent it (who is the crew it's about) */
   time?: string
   by?: PersonKey
+  /** (Dec 29, 13:07, Jacob: "I gotta be able to upload and move on to the next thing") filmed, and saved that second: what he said is
+   *  still going in by itself. no: it couldn't, and why */
+  filling?: { no?: string }
+  /** everything he said in it, as it was written down */
+  heard?: string
+  /** its first one, on a job that was going already: what was done before (on no bill, nobody's pay), and where each was */
+  before?: { room: string; surface: string; from: number; to: number }[]
 }
 
 let mid = 0
@@ -181,6 +188,8 @@ export interface IPOCheck {
   missed?: string
   /** (Dec 29) how it went out: WhatsApp, email */
   by?: string[]
+  /** (Dec 29) the office's number can't write to him: it has to go from Jacob's own WhatsApp; when it did; and when he opened his page */
+  own?: boolean; mine?: string; seen?: string
   /** a PO that's out already: the change he looks at (the PO stays as it is until he sends it on), and the estimates it adds */
   lines?: IPOLine[]; ests?: string[]
   /** sent on (true) or back (false); none yet: he has it */
@@ -197,7 +206,7 @@ export interface AskOne { crew: PersonKey; lines: IPOLine[]; missed?: string; an
 export interface Ask { id: string; /** the estimates it's for (none: the whole job) */ ests?: string[]; jobId: string; date: string; at: string; by: PersonKey; list: AskOne[]; /** who got it, and his PO ('none': closed, nobody did) */ given?: PersonKey | 'none'; po?: string; /** the others were told it's taken */ told?: boolean }
 export interface IPO { id: string; /** (Dec 26, 22:20, Jacob: "if it's in a separate estimate, then I want to convert just that") the estimates in QuickBooks it's made from (their ids).
    *  None: made before that, for all of the job's */ ests?: string[]; /** (Dec 26) someone looks it over first */ check?: IPOCheck; jobId: string; crew: PersonKey; status: 'Draft' | 'Sent' | 'Accepted' | 'Rejected'; date: string; lines: IPOLine[]; changes: IPOChange[]; log: LogLine[]; reason?: string; /** revision number once it's been changed after he had it */ rev?: number; /** the last time Tile OS emailed it to him, and where */ mailed?: { at: string; to: string }; /** (Dec 25) his answer on his own page, to the revision he saw */ answer?: { ok: boolean; reason?: string; at: string; rev: number }; /** (Dec 26) a second installer on the job, for a part of it: his own PO — the job's installer, and the job's PO, stay who
-   *  they were */ extra?: boolean; /** (Dec 25) it didn't reach him (no number, WhatsApp said no): why */ missed?: string; /** (Dec 29) how it went out: WhatsApp, email */ by?: string[]; /** (Dec 25) its copy in QuickBooks: its id and number there, or why it isn't in yet */ qb?: { key: string; id?: string; doc?: string; error?: string; closed?: boolean } }
+   *  they were */ extra?: boolean; /** (Dec 25) it didn't reach him (no number, WhatsApp said no): why */ missed?: string; /** (Dec 29) how it went out: WhatsApp, email */ by?: string[]; /** (Dec 29) the same as on the check: from his own WhatsApp, when, and this revision's page opened */ own?: boolean; mine?: string; seen?: { rev: number; at: string }; /** (Dec 25) its copy in QuickBooks: its id and number there, or why it isn't in yet */ qb?: { key: string; id?: string; doc?: string; error?: string; closed?: boolean } }
 
 const LL = (date: string, who: PersonKey, text: string): LogLine => ({ date, who, text })
 export const IPOS0: IPO[] = [

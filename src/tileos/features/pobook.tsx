@@ -34,13 +34,13 @@ import { useQbEstimates, qbName, qbWhat, EstTag } from './qbestlist'
 import { qbEstimatesCached, pendingFor, estStanding, type QbEst } from './qbscope'
 import { askOf, can, ipoStatus, linesOf, oneStand } from './postand'
 import { poStarts } from './postarts'
-import { sendToCheck, deliverCheck, withHim, sentBack, looksItOver } from './pocheck'
+import { sendToCheck, checkFromMine, deliverCheck, withHim, sentBack, looksItOver } from './pocheck'
 import { askInstallers, deliverAsk, giveJob, closeAsk } from './poask'
 import { crewHas, fillCrewPrices, keepCrewRates } from './crewprices'
 import type { BulkDone, BulkHow, BulkWhat } from './pobulk'
 import { BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoShell, PoSum, type CrewRow, type Kept, type Typed } from './poview'
 import { SeePo, SendAsk, SendPo } from './sendpo'
-import { poGot } from './waline'
+import { poGot, poStuck } from './waline'
 
 /** what he changed, "$6 → $5.50" never split over two lines */
 const together = (l: string[]) => l.map((x) => x.replace(/ → /g, '\u00a0→\u00a0')).join('. ')
@@ -63,7 +63,7 @@ const SeeEstimate = ({ on, onFlip }: { on: boolean; onFlip: () => void }) => (
   <span className="mr-2 inline-flex min-h-10 items-center gap-2.5 whitespace-nowrap text-[0.9375rem] text-ink-2 max-md:mr-auto" data-po-beside={on ? '1' : '0'}><Switch on={on} onClick={onFlip} label="Show the estimate" /><span className="max-md:hidden">Show the estimate</span><span className="md:hidden">Estimate</span></span>
 )
 /* (a phone: the words alone, so the three fit on one line) */
-const TOOL = 'max-sm:px-3.5 max-sm:[&_svg]:hidden'
+const TOOL = 'max-sm:px-3.5 max-sm:[&_svg]:hidden rounded-full max-md:rounded-full'
 const ManyButton = ({ on, onClick }: { on: boolean; onClick: () => void }) => <Button icon={<SlidersHorizontal />} className={TOOL} aria-pressed={on} onClick={onClick} data-po-bulk-open>Bulk edit</Button>
 /** (Dec 29, 10:16, Jacob: "you should have like preview. You should see what it's going to look like before you send it") */
 const PreviewButton = ({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) => <Button icon={<Eye />} className={TOOL} disabled={disabled} onClick={onClick} data-po-preview>Preview</Button>
@@ -449,7 +449,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const total = ratio.total
   const who = PEOPLE[p.crew].short
   const x = ipoStatus(p)
-  const again = () => void import('./posend').then((m) => m.deliverIPO(p.id))
+  const again = () => void import('./posend').then((m) => m.deliverIPO(p.id)), fromMine = () => void import('./posend').then((m) => m.poFromMine(p.id))
   /* a second installer on the job: the share is of all of them together */
   const others = p.status === 'Rejected' ? [] : livePOs(s, p.jobId).filter((y) => y.id !== p.id && sameWork(y.ests, p.ests))
   const pct = ratio.sold ? Math.round(((total + others.reduce((n, y) => n + ipoTotal(y), 0)) / ratio.sold) * 100) : 0
@@ -486,7 +486,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
       ) : p.status === 'Rejected' ? <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id, ests: p.ests })} className={NEXT}>Pick another installer</Button> : null
   const tag = <span data-ipo-status><EstTag cat={x.cat} word={x.label} /></span>
   const del = () => askDelete(`Delete ${p.id}?`, () => deleteIPO(p.id), `${who}’s PO, ${fmtMoney(ipoTotal(p))}`)
-  const facts = [`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, has ? `Sent ${md(dayHere(p.check!.at))}` : p.date, has || p.status === 'Sent' ? poGot(s, p.id, has ? 'check' : 'po') : '', p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')
+  const facts = [`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, has && x.label !== 'Not sent yet' ? `Sent ${md(dayHere(p.check!.at))}` : p.date, (has || p.status === 'Sent') && poStuck(s, p.id, has ? 'check' : 'po') !== 'yes' ? poGot(s, p.id, has ? 'check' : 'po') : '', p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')
   return (
     <>
       <PoShell level={level} size="est" onClose={s.close} name={job?.name || 'Company'} sub={made.length ? `Estimate ${made.join(' and ')}${ratio.sold ? `, ${fmtMoney(ratio.sold)}` : ''}` : job?.address && job.address !== job.name ? job.address : undefined}
@@ -507,9 +507,11 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
             {draft ? <Button onClick={stop} className={ALSO} data-ipo-stop>Cancel</Button> : (
               <Menu align="end" width={260} trigger={<Button className={ALSO} data-ipo-more>More</Button>}>
                 {has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => { const ls = p.check?.lines; noCheck(); if (ls) setDraft(ls.map((l) => ({ ...l }))) }} data-ipo-takeback>Change it</MenuItem>}
-                {has && !p.check?.missed && !mine && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => { void deliverCheck(p.id); showPop({ title: `Sent to ${p.check!.who} again` }) }}>Send it to {p.check!.who} again</MenuItem>}
+                {has && !mine && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => void checkFromMine(p.id)} data-ipo-mine>Send from my WhatsApp</MenuItem>}
+                {has && !p.check?.missed && !p.check?.own && !mine && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => void deliverCheck(p.id)}>Send it to {p.check!.who} again</MenuItem>}
                 {(p.status === 'Sent' || p.status === 'Accepted') && !has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => setDraft(p.lines.map((l) => ({ ...l })))} data-ipo-change>Change it</MenuItem>}
-                {p.status === 'Sent' && !p.missed && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={again}>Send it again</MenuItem>}
+                {p.status === 'Sent' && !has && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={fromMine} data-ipo-mine>Send from my WhatsApp</MenuItem>}
+                {p.status === 'Sent' && !p.missed && !p.own && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={again}>Send it again</MenuItem>}
                 {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { s.closeAll(); s.go({ page: 'job', id: p.jobId }) }}>Open project</MenuItem>}
                 <MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => setPast(!past)} data-ipo-past>{past ? 'Hide the history' : 'History'}</MenuItem>
                 <MenuSep />
@@ -521,7 +523,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
         }
       >
         <div data-ipo-win={p.id}>
-          {has && p.check?.missed && <div className={WARN_ROW} data-check-missed><span className="min-w-0 flex-1">It didn’t reach {p.check.who}: {p.check.missed}.</span><Button onClick={() => void deliverCheck(p.id)}>Send again</Button></div>}
+          {has && !mine && !!poStuck(s, p.id, 'check') && <NotThere who={p.check!.who} on={p.check!} sure={poStuck(s, p.id, 'check') === 'yes'} go={() => void checkFromMine(p.id)} />}
           {has && p.check?.lines && !draft && <div className={WARN_ROW} data-check-change><span className="min-w-0 flex-1">{who} has this PO. This is the change to it: {fmtMoney(ipoTotal(p))} → {fmtMoney(ipoTotal({ ...p, lines: p.check.lines }))}.</span></div>}
           {back && !draft && (
             <div className={WARN_ROW} data-check-back>
@@ -530,7 +532,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
             </div>
           )}
           {p.check?.ok && !!p.check.changed?.length && p.status === 'Sent' && <div className="mb-4 rounded-[0.875rem] bg-wash px-4 py-3 text-[0.9375rem] text-ink" data-check-changed>{p.check.who} changed: {together(p.check.changed)}</div>}
-          {p.status === 'Sent' && p.missed && <div className={WARN_ROW} data-ipo-missed><span className="min-w-0 flex-1">It didn’t reach {who}: {p.missed}.</span><Button onClick={again}>Send again</Button></div>}
+          {p.status === 'Sent' && !has && poStuck(s, p.id, 'po') === 'yes' && <NotThere who={who} on={p} sure go={fromMine} />}
           {qbBad && <div className={WARN_ROW} data-ipo-qb-warn><IPOQb p={p} /></div>}
           {draft && bulk && <BulkBar key={bulk} rows={rows} start={bulk} onShow={setLook} onApply={(d, how) => { const was = draft; change(d.rows); shutMany(); kept.many(d, how, () => setDraft(was)) }} onClose={shutMany} />}
           <PoAreas key={draft ? 'edit' : 'read'} lines={look?.rows || rows} changes={p.changes} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={draft ? change : undefined} onBulk={(room) => { setLook(null); setBulk(`room:${room}`) }} find={find} folded={!draft && new Set(lines.map((l) => l.room || '')).size > 4} />
@@ -544,6 +546,11 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   )
 }
 
+/** (Dec 29, 13:07, Jacob: "David said he didn't get a PO") it didn't get to him on WhatsApp: said plainly, with the way that does */
+function NotThere({ who, on, sure, go }: { who: string; on: { by?: string[]; missed?: string }; /** WhatsApp said no, or it waits. Else: no word from it yet */ sure: boolean; go: () => void }) {
+  const mail = on.by?.includes('email')
+  return <div className={WARN_ROW} data-not-there><span className="min-w-0 flex-1 max-sm:basis-full"><b className="font-semibold">{sure ? `${who} doesn’t have it on WhatsApp yet.` : `${who} hasn’t opened it yet.`}</b>{mail ? ' It’s in his email.' : on.missed ? ` ${on.missed.replace(/^WhatsApp: /, '').replace(/^./, (x) => x.toUpperCase()).replace(/\.$/, '')}.` : ''}</span><Button variant="primary" className="rounded-full max-md:rounded-full max-sm:w-full" onClick={go} data-not-there-go>Send from my WhatsApp</Button></div>
+}
 /** its copy in QuickBooks: there, with its number — or not yet, why, and what to do about it */
 function IPOQb({ p }: { p: IPO }) {
   const s = useStore()

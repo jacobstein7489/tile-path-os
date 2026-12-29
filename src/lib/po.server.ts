@@ -46,10 +46,19 @@ async function open(token: string) {
   const p = await one("ipos", t.id);
   return p && p.crew === t.crew && p.status !== "Draft" ? { ...t, p } : null;
 }
-export async function poPage(token: string, q: { changed?: boolean; failed?: boolean } = {}): Promise<Response> {
+/** (Dec 29) this revision's page, opened for the first time: the office sees when. Only if nobody changed the PO since it was read */
+async function opened(id: string) {
+  const { data } = await db().from("tileos_records").select("data,updated_at").eq("collection", "ipos").eq("id", id).maybeSingle();
+  const p = data?.data, rev = Number(p?.rev) || 1;
+  if (!p || p.seen?.rev === rev) return;
+  const at = new Date().toISOString();
+  await db().from("tileos_records").update({ data: { ...p, seen: { rev, at } }, client_id: "po-link", updated_at: at }).eq("collection", "ipos").eq("id", id).eq("updated_at", data.updated_at);
+}
+export async function poPage(token: string, q: { changed?: boolean; failed?: boolean; /** not a chat app looking at the link */ person?: boolean } = {}): Promise<Response> {
   try {
     const x = await open(token);
     if (!x) return page(renderNoPO(), 404);
+    if (q.person) await opened(x.id).catch(() => undefined);
     const [job, rooms, prep, who] = await Promise.all([one("jobs", x.p.jobId), one("rooms", x.p.jobId), one("prep", x.p.jobId), one("team", x.crew)]);
     return page(renderPO(poView(x.p, job, rooms, prep, who), q));
   } catch (e) {

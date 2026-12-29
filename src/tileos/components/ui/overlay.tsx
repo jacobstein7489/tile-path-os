@@ -85,10 +85,13 @@ function slidesItself(el: Element | null, stop: Element): boolean {
   return false
 }
 export function Modal({
-  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked, closeInHead, ownHead, aside, asideClass, barClass,
+  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked, closeInHead, ownHead, aside, asideClass, barClass, barName,
 }: {
   /** a phone, opened over another window: the bar with Back, in the color of the top under it */
   barClass?: string
+  /** (Dec 29) a phone: the name on that bar, there as soon as the name itself has scrolled away, so the ✕ is never over what's
+   *  under it */
+  barName?: string
   /** (Dec 26) a computer: a panel of its own color down the window's left side, its whole height — what it is and how much
    *  stay in sight while the right side scrolls. A phone: the window draws its own top in its place */
   aside?: React.ReactNode
@@ -222,7 +225,7 @@ export function Modal({
      name twice on the screen */
   const headRef = React.useRef<HTMLDivElement>(null)
   const [past, setPast] = React.useState(false)
-  const onScroll = (e: React.UIEvent<HTMLDivElement>) => { const p = e.currentTarget.scrollTop > Math.max(32, (headRef.current?.offsetHeight || 0) - 24); if (p !== past) setPast(p) }
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => { const p = e.currentTarget.scrollTop > (barName ? 40 : Math.max(32, (headRef.current?.offsetHeight || 0) - 24)); if (p !== past) setPast(p) }
   /* (Dec 1) the new look: its top (its name · the buttons · its facts) and what's under it scroll together; the round
      ··· and ✕ stay on top. (Dec 7) On white, its lists soft and tinted; the box to write a note pinned at the bottom */
   const cardInside = (
@@ -340,9 +343,9 @@ export function Modal({
                     <CloseButton onClick={onClose} />
                   </div>
                 )}
-                <div className={cn('hidden shrink-0 items-center gap-3 bg-white pb-1 pl-4 pr-3 pt-2.5 max-sm:flex', (page || (tall && size === 'full')) && 'pt-[max(0.625rem,env(safe-area-inset-top,0px))]', inline && !page && 'max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-20 max-sm:transition-colors', inline && !page && !past && 'max-sm:pointer-events-none max-sm:bg-transparent', past && 'max-sm:shadow-[0_1px_0_rgba(20,26,36,.08)]', stacked && barClass)} data-phone-bar>
+                <div className={cn('hidden shrink-0 items-center gap-3 bg-white pb-1 pl-4 pr-3 pt-2.5 max-sm:flex', (page || (tall && size === 'full')) && 'pt-[max(0.625rem,env(safe-area-inset-top,0px))]', inline && !page && 'max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-20 max-sm:transition-colors', inline && !page && !past && 'max-sm:pointer-events-none max-sm:bg-transparent', past && 'max-sm:shadow-[0_1px_0_rgba(20,26,36,.08)]', (stacked || (past && !!barName)) && barClass)} data-phone-bar>
                   {page ? pageBack : stacked && back}
-                  <span className={cn('min-w-0 flex-1 truncate text-[0.9375rem] font-semibold text-ink transition-opacity duration-150', !past && 'opacity-0')} aria-hidden={!past} data-phone-bar-title>{(tall || inline || page) && typeof title === 'string' ? title : ''}</span>
+                  <span className={cn('min-w-0 flex-1 truncate text-[0.9375rem] font-semibold text-ink transition-opacity duration-150', !past && 'opacity-0')} aria-hidden={!past} data-phone-bar-title>{barName || ((tall || inline || page) && typeof title === 'string' ? title : '')}</span>
                   {!stacked && !page && <CloseButton onClick={onClose} className={inline ? 'pointer-events-auto' : undefined} />}
                 </div>
                 <Dialog.Title className="sr-only">{typeof title === 'string' ? title : 'Details'}</Dialog.Title>
@@ -367,7 +370,7 @@ export function Modal({
             )}
             {/* the bottom bar — the same on every window: a hairline over it, and every button a real button (the main
                 one blue, the others white with a thin edge — never gray words) */}
-            {footer && !card && <div className={cn("flex shrink-0 items-center gap-2.5 border-t border-line-2 bg-white px-6 py-4 [&>button]:rounded-full sm:[&>button]:h-9 sm:[&>button]:px-4 max-sm:flex-wrap [&_button[data-variant=ghost]]:bg-wash-2 [&_button[data-variant=ghost]]:text-ink [&_button[data-variant=ghost]:hover]:bg-wash-3 max-sm:items-stretch max-sm:gap-2 max-sm:px-4 max-sm:pb-[calc(0.875rem+env(safe-area-inset-bottom,0))] max-sm:pt-3 max-sm:[&>span]:w-full max-sm:[&>span]:text-[0.78125rem] max-sm:[&>button]:ml-0 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1 max-sm:[&>button]:basis-0 max-sm:[&>button]:min-w-fit max-sm:[&>button]:px-3 max-sm:[&>button]:gap-1.5 max-sm:[&>div[aria-hidden]:empty]:hidden max-sm:[&>button]:whitespace-normal max-sm:[&>button]:py-2 max-sm:[&>button]:text-center max-sm:[&:has(>button:nth-of-type(3))>button[data-variant=primary]]:order-last max-sm:[&:has(>button:nth-of-type(3))>button[data-variant=primary]]:basis-full", footerClass)} data-modal-footer>{footer}</div>}
+            {footer && !card && <div className={cn("flex shrink-0 items-center gap-2.5 border-t border-line-2 bg-white px-6 py-4 [&>button]:rounded-full sm:[&>button]:h-9 sm:[&>button]:px-4 [&>div>button[data-variant]]:rounded-full sm:[&>div>button[data-variant]]:h-9 sm:[&>div>button[data-variant]]:px-4 max-sm:flex-wrap [&_button[data-variant=ghost]]:bg-wash-2 [&_button[data-variant=ghost]]:text-ink [&_button[data-variant=ghost]:hover]:bg-wash-3 max-sm:items-stretch max-sm:gap-2 max-sm:px-4 max-sm:pb-[calc(0.875rem+env(safe-area-inset-bottom,0))] max-sm:pt-3 max-sm:[&>span]:w-full max-sm:[&>span]:text-[0.78125rem] max-sm:[&>button]:ml-0 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1 max-sm:[&>button]:basis-0 max-sm:[&>button]:min-w-fit max-sm:[&>button]:px-3 max-sm:[&>button]:gap-1.5 max-sm:[&>div[aria-hidden]:empty]:hidden max-sm:[&>button]:whitespace-normal max-sm:[&>button]:py-2 max-sm:[&>button]:text-center max-sm:[&:has(>button:nth-of-type(3))>button[data-variant=primary]]:order-last max-sm:[&:has(>button:nth-of-type(3))>button[data-variant=primary]]:basis-full", footerClass)} data-modal-footer>{footer}</div>}
             </div>
           </Dialog.Content>
         </div>
