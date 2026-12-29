@@ -4,16 +4,21 @@
  *   what he says counts most; the pictures say it only where he didn't, and it's plain which room it is
  *   nothing goes down: a wall that's tiled stays tiled
  *   a room it can't tell is said, never guessed
- *   a job with no rooms on its scope yet: what got done, in his words, put short */
+ *   a job with no rooms on its scope yet: what got done, in his words, put short
+ * (Dec 29, 11:14, Jacob: "It didn't catch as accurate… a little better and clear… and also a little quicker") Room by room now
+ * (lib/walk): what he says is cut into lines with the moment he said each, every "done" and "not done" has to land somewhere, and
+ * each room has one picture, from the moment he talks about it. The pictures aren't sent to be looked at anymore, only when
+ * nobody talks in the video */
 import type { Job } from '@/tileos/data/model'
 import type { DiaryEntry } from '@/tileos/data/field'
 import type { Room } from '@/tileos/data/jobs'
-import { isVideoFile, videoFrames } from '@/tileos/lib/files'
-import { wordsIn } from '@/tileos/components/ui/voice'
+import { isVideoFile, videoFrames, stillsAt } from '@/tileos/lib/files'
+import { piecesIn, type Piece } from '@/tileos/components/ui/voice'
+import { cleanWalk, linesOf, stillsFor, walkPrompt, type Spot, type Still, type Walk } from '@/tileos/lib/walk'
 import { REAL } from '@/tileos/lib/save'
 import { askAI, jsonIn } from './reader'
 import { PREP_PCT, TILED_PCT } from './progress'
-import { addKept, addPhotos, areasOf, setRead, setMark, type Area } from './job/update'
+import { addKept, addPhotos, areasOf, setRead, setMark, roomKey, type Area } from './job/update'
 
 /** the moments of the video it looks at */
 const MOMENTS = [0.04, 0.17, 0.3, 0.43, 0.56, 0.69, 0.82, 0.95]
@@ -91,54 +96,77 @@ export function cleanReading(raw: any, areas: Area[], pics: number): Reading {
 }
 
 export type Step = 'hear' | 'look'
-/** a video (a long one: its parts), what was said while it recorded, and whether it's in the project already */
-export type Filmed = { files: File[]; /** the sound on its own, when the app recorded it */ sound?: Blob; /** in the project already: not kept again */ kept?: { id: string; name: string; type?: string } }
+/** a video (a long one: its parts), what was said and the pictures put aside while the app recorded it, and whether it's in the project already */
+export type Filmed = { files: File[]; heard?: Promise<{ pieces: Piece[]; missed: boolean }>; stills?: Still[]; /** in the project already: not kept again */ kept?: { id: string; name: string; type?: string } }
 export type Filled = { ok: true; n: number } | { ok: false; why: string; /** it couldn't hear the video: he can say it instead */ deaf?: boolean }
+/** the names on the job, so they're written down right */
+export const hintOf = (job: Pick<Job, 'name'> | undefined, rooms: Room[]) => `${[job?.name || '', ...new Set(rooms.flatMap((r) => [r.name, ...r.surfaces.map((x) => x.name)]))].filter(Boolean).join(', ')}`.slice(0, 640) + '. Tile, grout, border, saddle, niche, backsplash, done, not done, half done.'
+
 /** today's update filled in, from a video (its sound and its moments) or from what he said */
 export async function fillUpdate(job: Job, rooms: Room[], diary: DiaryEntry[] | undefined, day: string, from: Filmed | { said: string }, onStep?: (s: Step) => void): Promise<Filled> {
   const areas = areasOf(rooms, diary, day).flatMap((g) => g.areas)
   if (!REAL.ai && !(globalThis as any).claude) return { ok: false, why: 'This works in your real app' }
-  const files = 'files' in from ? from.files : []
-  let said = 'said' in from ? from.said.trim() : ''
-  let frames: Blob[] = []
+  const files = 'files' in from ? from.files : [], vids = files.filter(isVideoFile)
+  let pieces: Piece[] = 'said' in from && from.said.trim() ? [{ from: 0, to: 1, text: from.said.trim() }] : []
   let deaf = false
   if ('files' in from) {
     onStep?.('hear')
-    /* the names on the job, so they come out right */
-    const hint = [job.name, ...new Set(areas.flatMap((a) => [a.room, a.surface]))].join(', ').slice(0, 780)
-    const vids = files.filter(isVideoFile)
-    const hear = async () => {
-      const own = from.sound?.size ? await wordsIn(from.sound, hint).catch(() => '') : ''
-      if (own) return own
-      const all: string[] = []
-      for (const f of vids) all.push(await wordsIn(f, hint))
-      return all.filter(Boolean).join(' ')
+    /* written down while he filmed; what isn't there (or a video that was here already): out of the video itself */
+    const live = await from.heard?.catch(() => null)
+    pieces = live && !live.missed ? live.pieces : []
+    if (!pieces.length) {
+      const hint = hintOf(job, rooms), all: Piece[] = []
+      let off = 0
+      for (const f of vids) { const l = await piecesIn(f, hint, off).catch(() => { deaf = true; return [] as Piece[] }); all.push(...l); off = (all[all.length - 1]?.to || off) + 1 }
+      pieces = all.length ? all : live?.pieces || []
     }
-    /* the moments, shared out between its parts */
-    const each = Math.max(1, Math.floor(MOMENTS.length / Math.max(1, vids.length)))
-    const at = each === MOMENTS.length ? MOMENTS : Array.from({ length: each }, (_, i) => (i + 0.5) / each)
-    const look = async () => {
-      const all: Blob[] = files.filter((f) => !isVideoFile(f)).slice(0, 2)
-      for (const f of vids.slice(0, MOMENTS.length)) all.push(...await videoFrames(f, at, 1024, 25_000).catch(() => []))
-      return all
-    }
-    const [w, f] = await Promise.all([hear().catch(() => { deaf = true; return '' }), look()])
-    said = w
-    frames = f
-    onStep?.('look')
   }
-  if (!said && !frames.length) return { ok: false, why: 'It couldn’t open the video', deaf: true }
+  onStep?.('look')
+  const lines = linesOf(pieces), said = pieces.map((p) => p.text).join(' ').trim()
+  const video = () => { if ('files' in from && files.length) { if (from.kept) addKept(job.id, day, '*', from.kept, files[0] ? URL.createObjectURL(files[0]) : undefined); else addPhotos(job.id, day, '*', files) } }
+  if (!said) return seenOnly(job, areas, day, files, deaf, video)
+  const spots: Spot[] = areas.map((a) => ({ key: a.key, room: a.room, surface: a.surface, now: whereNow(a) }))
+  let walk: Walk
+  /* (the AI doesn't answer: his plain sentences are still read) */
+  try { walk = cleanWalk(jsonIn(await askAI(walkPrompt(job.name, spots, lines), [], undefined, { walk: true })), spots, lines) } catch (e: any) {
+    walk = cleanWalk(null, spots, lines)
+    if (!walk.rooms.length) { video(); return { ok: false, why: String(e?.message || 'It couldn’t read it just now').replace(/\.$/, '') } }
+  }
+  let n = 0
+  for (const x of walk.rooms.flatMap((r) => r.areas)) {
+    const a = areas.find((y) => y.key === x.key)!, step = x.step === 'no' ? 0 : STEPS[x.step]
+    const to = !step ? 0 : a.takes ? step : step >= TILED_PCT ? 100 : 50
+    /* (nothing goes down; "not done" said now takes back a mark not sent yet) */
+    if (to > a.base) { setMark(job.id, day, a.key, to); n++ } else if (x.step === 'no') setMark(job.id, day, a.key, null)
+  }
+  setRead(job.id, day, { how: files.length ? 'video' : 'said', said, note: walk.note, stops: walk.stops, short: walk.short, change: walk.change, unsure: walk.unsure.join(' '), done: areas.length ? '' : walk.rooms.map((r) => `${r.room}: ${r.say}`).join('\n'),
+    rooms: walk.rooms.map((r) => ({ room: r.room, ours: r.ours, say: r.say, yes: r.areas.filter((a) => a.step !== 'no').map((a) => a.key), no: r.areas.filter((a) => a.step === 'no').map((a) => a.key) })) })
+  video()
+  /* one picture for each room, from the moment he talks about it. They come in after: nobody waits for them */
+  if (vids.length) void (async () => {
+    const live = 'stills' in from && from.stills?.length ? from.stills : vids.length === 1 ? await stillsAt(vids[0], walk.rooms.flatMap((r) => { const l = r.lines.map((k) => lines[k - 1]).filter(Boolean); if (!l.length) return []; const a = l[0].at, b = l[l.length - 1].to; return [a + (b - a) * 0.3, a + (b - a) * 0.7] })).catch(() => []) : []
+    stillsFor(walk.rooms, lines, live).forEach((x, i) => { if (x) addPhotos(job.id, day, roomKey(walk.rooms[i].room), [new File([x.blob], `${walk.rooms[i].room}.jpg`, { type: 'image/jpeg' })]) })
+  })()
+  if (!walk.rooms.length && !walk.note && !walk.stops && !walk.short && !walk.change && !walk.unsure.length) return { ok: false, why: areas.length ? 'It didn’t hear which walls or floors are done' : 'It didn’t hear what got done', deaf: true }
+  return { ok: true, n }
+}
+/** nobody talks in it: what the pictures plainly show (Dec 27's way) */
+async function seenOnly(job: Job, areas: Area[], day: string, files: File[], deaf: boolean, video: () => void): Promise<Filled> {
+  const vids = files.filter(isVideoFile), each = Math.max(1, Math.floor(MOMENTS.length / Math.max(1, vids.length)))
+  const at = each === MOMENTS.length ? MOMENTS : Array.from({ length: each }, (_, i) => (i + 0.5) / each)
+  const frames: Blob[] = files.filter((f) => !isVideoFile(f)).slice(0, 2)
+  for (const f of vids.slice(0, MOMENTS.length)) frames.push(...await videoFrames(f, at, 1024, 25_000).catch(() => []))
+  if (!frames.length) { video(); return { ok: false, why: 'It couldn’t open the video', deaf: true } }
   let read: Reading
-  try { read = cleanReading(jsonIn(await askAI(updatePrompt(job, areas, said, frames.length), frames)), areas, frames.length) } catch (e: any) { return { ok: false, why: String(e?.message || 'It couldn’t read it just now').replace(/\.$/, '') } }
-  /* what it found, on today's update: each wall and floor, its picture out of the video, and the video itself */
+  try { read = cleanReading(jsonIn(await askAI(updatePrompt(job, areas, '', frames.length), frames)), areas, frames.length) } catch (e: any) { video(); return { ok: false, why: String(e?.message || 'It couldn’t read it just now').replace(/\.$/, '') } }
+  const used = new Set<number>()
   for (const a of read.areas) {
     setMark(job.id, day, a.key, a.to)
-    const pic = a.pic ? frames[a.pic - 1] : undefined
-    if (pic && files.some(isVideoFile)) addPhotos(job.id, day, a.key, [new File([pic], `${areas.find((x) => x.key === a.key)?.name || 'Photo'}.jpg`, { type: 'image/jpeg' })])
+    /* a picture is used once */
+    if (a.pic && !used.has(a.pic) && vids.length) { used.add(a.pic); addPhotos(job.id, day, a.key, [new File([frames[a.pic - 1]], `${areas.find((x) => x.key === a.key)?.name || 'Photo'}.jpg`, { type: 'image/jpeg' })]) }
   }
-  if ('files' in from) { if (from.kept) addKept(job.id, day, '*', from.kept, files[0] ? URL.createObjectURL(files[0]) : undefined); else addPhotos(job.id, day, '*', files) }
-  setRead(job.id, day, { how: files.length ? 'video' : 'said', said, note: read.note, stops: read.stops, short: read.short, change: read.change, unsure: read.unsure, done: read.done })
-  /* no words at all in it, and nothing plain to see: say it */
-  if (!read.areas.length && !read.done && !read.note && !read.stops && !read.short && !read.change && !read.unsure) return { ok: false, why: deaf ? 'It couldn’t hear what you said in the video' : said ? (areas.length ? 'It didn’t hear which walls or floors are done' : 'It didn’t hear what got done') : 'Nobody talks in the video, and it couldn’t tell from the pictures', deaf: true }
+  video()
+  setRead(job.id, day, { how: 'video', said: '', note: read.note, stops: read.stops, short: read.short, change: read.change, unsure: read.unsure, done: read.done })
+  if (!read.areas.length && !read.done && !read.note && !read.stops && !read.short && !read.change && !read.unsure) return { ok: false, why: deaf ? 'It couldn’t hear what you said in the video' : 'Nobody talks in the video, and it couldn’t tell from the pictures', deaf: true }
   return { ok: true, n: read.areas.length }
 }

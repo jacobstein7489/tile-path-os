@@ -13,7 +13,7 @@ import { noteHeard } from '@/tileos/lib/robottime'
 
 /** the company's AI writing down a recording (base64 — a WAV unless its type is said) — set by the real app
  *  (lib/cloud); a hint is the names and words likely to come up; live: the quick look while you talk */
-export type Hearer = (audioBase64: string, hint: string, signal?: AbortSignal, opts?: { type?: string; live?: boolean }) => Promise<string>
+export type Hearer = (audioBase64: string, hint: string, signal?: AbortSignal, opts?: { type?: string; live?: boolean; /** (Dec 29) a piece of a walk through a job */ walk?: boolean }) => Promise<string>
 let hearer: Hearer | undefined
 export const setHearer = (fn: Hearer | undefined) => { hearer = fn }
 
@@ -115,17 +115,136 @@ export const toWav16k = async (blob: Blob): Promise<string> => wavOf(await sound
  *  nobody talks in it. It throws when the sound can't be taken out here, or can't be written down */
 export async function wordsIn(blob: Blob, hint = ''): Promise<string> {
   if (!hearer) return ''
+  const pcm = await soundOf(blob)
+  if (!pcm) return ''
+  const PART = 16000 * 180
+  const said: string[] = []
+  for (let i = 0; i < pcm.length && said.length < 5; i += PART) said.push((await hearer(wavOf(pcm.subarray(i, i + PART)), hint)).trim())
+  return said.filter(Boolean).join(' ')
+}
+/** a video's sound, or a recording's. Nobody makes a sound in it: null */
+async function soundOf(blob: Blob): Promise<Float32Array | null> {
   /* a phone's video: its sound alone (a whole one can be 200 MB a minute, and an iPhone may not open it for its sound) */
   const own = blob.type.startsWith('audio/') ? null : await mp4Sound(blob).catch(() => null)
   let pcm: Float32Array | null = own ? await sound16k(own).catch(() => null) : null
   if (!pcm) { if (blob.size > 300_000_000) throw new Error('The video is too big to listen to'); pcm = await sound16k(blob) }
   let top = 0
   for (let i = 0; i < pcm.length; i += 40) { const x = Math.abs(pcm[i]); if (x > top) top = x }
-  if (top < 0.01) return ''
-  const PART = 16000 * 180
-  const said: string[] = []
-  for (let i = 0; i < pcm.length && said.length < 5; i += PART) said.push((await hearer(wavOf(pcm.subarray(i, i + PART)), hint)).trim())
-  return said.filter(Boolean).join(' ')
+  return top < 0.01 ? null : pcm
+}
+
+/* ---------------- (Dec 29) a walk through a job: what was said, and when ----------------
+ * 11:14, Jacob: "It didn't catch as accurate… and also a little quicker. I see it's taking time to process it." The sound is cut
+ * where he's quiet and each stretch is written down on its own: side by side, and with the moment it was said. While he films, a
+ * stretch goes the moment he stops for breath: when he presses stop, most of it is written down already */
+export type Piece = { from: number; to: number; text: string }
+const RATE = 16000
+/** where to cut: every 12 to 22 seconds, at the quietest spot there */
+function cutsOf(pcm: Float32Array): [number, number][] {
+  const out: [number, number][] = [], W = RATE * 0.3, STEP = RATE * 0.05
+  let at = 0
+  while (pcm.length - at > RATE * 24 && out.length < 60) {
+    let best = at + RATE * 18, low = Infinity
+    for (let i = at + RATE * 12; i < at + RATE * 22; i += STEP) { let sum = 0; for (let k = 0; k < W; k += 8) { const x = pcm[i + k] || 0; sum += x * x } if (sum < low) { low = sum; best = i + W / 2 } }
+    out.push([at, Math.round(best)])
+    at = Math.round(best)
+  }
+  out.push([at, Math.min(pcm.length, at + RATE * 180)])
+  return out
+}
+/** a stretch with nobody talking can come back as the names it was given to spell: that isn't something he said */
+const plainOf = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const echoed = (text: string, hint: string) => { const t = plainOf(text); return t.split(' ').length >= 4 && plainOf(hint).includes(t) }
+/** what's said in a video or a recording, stretch by stretch, four at once. It throws when none of it could be written down */
+export async function piecesIn(blob: Blob, hint = '', off = 0): Promise<Piece[]> {
+  const hear = hearer
+  if (!hear) return []
+  const pcm = await soundOf(blob)
+  if (!pcm) return []
+  const cuts = cutsOf(pcm), out: Piece[] = []
+  let next = 0, bad: unknown
+  const work = async () => {
+    while (next < cuts.length) {
+      const [a, b] = cuts[next++]
+      const one = () => hear(wavOf(pcm.subarray(a, b)), hint, undefined, { walk: true })
+      try { const text = (await one().catch(one)).trim(); if (text && !echoed(text, hint)) out.push({ from: off + a / RATE, to: off + b / RATE, text }) } catch (e) { bad = e }
+    }
+  }
+  await Promise.all([work(), work(), work(), work()])
+  if (!out.length && bad) throw bad
+  return out.sort((x, y) => x.from - y.from)
+}
+/** a recorded stretch, written down: as it was made, a WAV when that fails */
+async function hearBlob(blob: Blob, hint: string): Promise<string> {
+  if (!hearer) return ''
+  try { return (await hearer(await base64Of(blob), hint, undefined, { type: blob.type || 'audio/webm', walk: true })).trim() } catch { return (await hearer(await toWav16k(blob), hint, undefined, { walk: true })).trim() }
+}
+export type Ear = { /** the rest of it, once he's done: everything he said. missed: some of it couldn't be written down */ stop: () => Promise<{ pieces: Piece[]; missed: boolean }> }
+/** listen while he films: each stretch goes to be written down as soon as he stops for breath. onWords: what's heard so far */
+export function startEar(st: MediaStream, hint: string, onWords: (last: string) => void): Ear | null {
+  const MR = typeof window !== 'undefined' ? (window as any).MediaRecorder : undefined
+  if (!MR || !hearer || !st.getAudioTracks().length) return null
+  const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac', 'audio/ogg'].find((t) => MR.isTypeSupported?.(t)), sound = new MediaStream(st.getAudioTracks())
+  const t0 = performance.now(), sec = () => (performance.now() - t0) / 1000
+  const pieces: Piece[] = [], jobs: Promise<void>[] = []
+  let missed = false, rec: any = null, from = 0, over = false
+  /* one stretch: its own recorder, so its sound opens by itself */
+  const begin = () => {
+    const bits: Blob[] = [], start = sec(), r = new MR(sound, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48_000 })
+    let end: () => void = () => undefined
+    const whole = new Promise<void>((res) => { end = res })
+    r.ondataavailable = (e: any) => { if (e.data?.size) bits.push(e.data) }
+    r.onerror = () => { missed = true; end() }
+    r.onstop = () => {
+      const blob = new Blob(bits, { type: (r.mimeType || type || 'audio/mp4').split(';')[0] }), to = sec()
+      end()
+      if (blob.size < 900 || to - start < 0.6) return
+      jobs.push((to - start > 40 ? piecesIn(blob, hint, start) : hearBlob(blob, hint).catch(() => hearBlob(blob, hint)).then((text) => (text && !echoed(text, hint) ? [{ from: start, to, text }] : []))).then((l) => { pieces.push(...l); const last = l[l.length - 1]?.text; if (last && !over) onWords(last) }, () => { missed = true }))
+    }
+    r.start()
+    from = start
+    return { r, whole }
+  }
+  try { rec = begin() } catch { return null }
+  /* how loud he is, twenty times a second: a pause is where it's near the quietest of the last ten seconds */
+  const ac = soundContext(), an = ac?.createAnalyser?.()
+  let hist: number[] = [], quiet = 0, timer: any = null
+  if (an) {
+    try {
+      an.fftSize = 1024
+      ac.createMediaStreamSource(sound).connect(an)
+      try { const mute = ac.createGain(); mute.gain.value = 0; an.connect(mute); mute.connect(ac.destination) } catch { /* fine */ }
+      const buf = new Uint8Array(an.fftSize)
+      timer = setInterval(() => {
+        an.getByteTimeDomainData(buf)
+        let sum = 0
+        for (let i = 0; i < buf.length; i++) { const x = (buf[i] - 128) / 128; sum += x * x }
+        hist = [...hist.slice(-200), Math.sqrt(sum / buf.length)]
+        const by = [...hist].sort((a, b) => a - b), low = by[Math.floor(by.length * 0.12)], high = by[Math.floor(by.length * 0.9)], now = hist[hist.length - 1]
+        /* (nothing at all heard by the meter: it doesn't work here, and nothing is cut) */
+        if (!(high > 0.004)) return
+        quiet = now <= low + (high - low) * 0.22 ? quiet + 1 : 0
+        const long = sec() - from
+        if (over || long < 7 || !(quiet >= (long > 14 ? 4 : 8) || long > 26)) return
+        quiet = 0
+        /* the next one starts before this one stops: no word falls between them */
+        const was = rec
+        try { rec = begin(); was.r.stop() } catch { try { was.r.stop(); rec = begin() } catch { missed = true } }
+      }, 50)
+    } catch { /* no meter: one long stretch */ }
+  }
+  return {
+    stop: async () => {
+      clearInterval(timer)
+      const was = rec
+      try { if (was?.r.state !== 'inactive') was.r.stop() } catch { /* stopped */ }
+      await Promise.race([was?.whole, new Promise((res) => setTimeout(res, 3000))])
+      over = true
+      try { ac?.close?.() } catch { /* closed */ }
+      await Promise.race([Promise.all(jobs), new Promise((res) => setTimeout(() => { missed = true; res(null) }, 45_000))])
+      return { pieces: [...pieces].sort((a, b) => a.from - b.from), missed }
+    },
+  }
 }
 
 export type Voice = {

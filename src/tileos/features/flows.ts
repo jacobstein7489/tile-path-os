@@ -19,7 +19,7 @@ import { stepsFor, siteOf, realOwner, isFloor } from './steps'
 import { REAL, realMe } from '@/tileos/lib/save'
 import { TODAY, MONDAY, addDays, md, dayShort, workday, shiftISO, shiftText, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
 import { sameWords } from './todokinds'
-import { TILED_PCT, PREP_PCT, isPrepLine, prepOf, startOfDay } from './progress'
+import { TILED_PCT, PREP_PCT, isPrepLine, prepOf, startOfDay, beforeIn, type BeforeMark } from './progress'
 
 const S = () => useStore.getState()
 const me = () => meOf(S().role)
@@ -822,14 +822,14 @@ export interface DailyInput {
   day?: string
   who: PersonKey
   workers?: number
-  rooms: { room: string; items: { surface: string; to: number }[]; media: Media[]; note?: string }[]
+  rooms: { room: string; items: { surface: string; to: number }[]; media: Media[]; note?: string; /** (Dec 29) what he said about it */ say?: string }[]
+  /** (Dec 29) its first update, on a job that was going already: what was done before today (not on a bill or a pay) */
+  before?: BeforeMark[]
   blocked: boolean
   shortage: boolean
   change: boolean
   tomorrow: string[]
   note?: string
-  /** (Dec 27) who else it's going to (the contractor's people), for the words when it's sent */
-  also?: string
 }
 /* The daily update: what was tiled today, measured against the original plan, with photos and videos per room. */
 export function sendDailyUpdate(jobId: string, d: DailyInput): string {
@@ -845,6 +845,7 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
   /* (Dec 18) and the walls and floors it finished are tiled and grouted that day, not the day it was typed */
   const onDay = late ? md(late) : NOW
   S().commit((s) => {
+    if (d.before) beforeIn(s, jobId, d.before)
     const j = s.jobs[jobId]
     const rooms = s.rooms[jobId] || []
     const touched: string[] = []
@@ -908,9 +909,9 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
         }
         if (items.length) touched.push(r.room)
         media += r.media.length
-        return { room: r.room, items, media: r.media, note: r.note }
+        return { room: r.room, items, media: r.media, note: r.note, ...(r.say ? { say: r.say } : {}) }
       })
-      .filter((r) => r.items.length || r.media.length || r.note)
+      .filter((r) => r.items.length || r.media.length || r.note || r.say)
     recalc(s, jobId, touched)
     if (!s.diary[jobId]) s.diary[jobId] = []
     const issues = [d.blocked ? 'Something is blocking tomorrow' : '', d.shortage ? 'Short on material' : '', d.change ? 'Change asked on site' : ''].filter(Boolean)
@@ -948,7 +949,7 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
     if (d.shortage) newTask(s, { jobId, title: 'Material short. Reported in the daily update', type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: 'Today', tone: 'warn' })
     if (floorsDone.length && j) tellCover(s, jobId, floorsDone)
     s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent ${late ? `${md(late)}’s` : 'today’s'} update · ${j?.name}${moved ? ` · ${moved} surfaces moved` : ''}`, when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' }, by: meOf(s.role), entry: entryId })
-  }, d.also ? 'Update sent' : 'Update sent. The room diaries and the office have it', d.also ? { undo: false, sub: `The office has it. It’s on its way to ${d.also} too.` } : undefined)
+  }, `${S().jobs[jobId]?.name || 'It'} is saved`)
   return made
 }
 

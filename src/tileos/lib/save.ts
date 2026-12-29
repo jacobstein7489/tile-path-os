@@ -54,7 +54,7 @@ export const REAL: {
   /** someone taken off the team (the real app, the admin only): their login stops working — the server takes it away */
   removeAccess?: (p: { email?: string; uid?: string }) => Promise<void>
   /** the company's AI on the server: read these pages (pictures) and answer the prompt */
-  ai?: (prompt: string, pages: Blob[], signal?: AbortSignal, opts?: { /** the assistant talking: a quick answer */ fast?: boolean }) => Promise<string>
+  ai?: (prompt: string, pages: Blob[], signal?: AbortSignal, opts?: { /** the assistant talking: a quick answer */ fast?: boolean; /** (Dec 29) a job walked through */ walk?: boolean }) => Promise<string>
   /** the assistant talking: the quick answer, sent on as it's written — onText gets all of it so far, each time more comes */
   talk?: (prompt: string, onText: (soFar: string) => void, signal?: AbortSignal) => Promise<string>
   /** the company's file storage: keep a file with a project, and a link to open it */
