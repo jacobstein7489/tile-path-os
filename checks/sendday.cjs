@@ -65,6 +65,8 @@ if (require.main === module) (async () => {
     await p.evaluate(() => window.__store.getState().closeAll()); await p.waitForTimeout(3200)
     /* every update is in, nothing else is left: that's what's next */
     await seedDay(p); await p.evaluate(() => window.__store.getState().commit((s) => { delete s.rules.daySent; const on = window.__ids; s.tasks = []; s.events = []; s.punch = []; s.meetings = []; Object.values(s.jobs).forEach((j) => { if (!on.includes(j.id)) j.hold = { reason: 'x', since: 'Dec 1', by: 'ys' } }) }, undefined, { undo: false })); await p.waitForTimeout(500)
+    /* (whatever the hour is here) */
+    await p.clock.setSystemTime(new Date('2026-12-28T10:05:00')); await p.evaluate(() => window.__store.getState().commit((s) => { s.rules.seenAt = 2 }, undefined, { undo: false })); await p.waitForTimeout(300)
     const early = await p.locator('[data-next-title]').innerText().catch(() => '')
     await p.clock.setSystemTime(new Date('2026-12-28T16:40:00')); await p.evaluate(() => window.__store.getState().commit((s) => { s.rules.seenAt = 1 }, undefined, { undo: false })); await p.waitForTimeout(300)
     is(T('in the morning, another thing to do comes first'), early, 'Installer pay')
