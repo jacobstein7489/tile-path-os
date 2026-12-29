@@ -96,12 +96,12 @@ export function TakeOutModal({ fileId, level }: { fileId: string; level: number 
   const all = clearable(rooms)
   const go = (how: 'put' | 'clear' | 'file') => { s.close(); takeOutPaper(f.id, how) }
   const footer = has
-    ? <><Button onClick={() => go('file')} data-takeout-file>Just the file</Button><div className="ml-auto" aria-hidden /><Button variant="danger" icon={<Trash2 />} onClick={() => go('put')} data-takeout-put>Remove it and what it put in</Button></>
+    ? <><Button onClick={() => go('file')} data-takeout-file>Just the file</Button><div className="ml-auto" aria-hidden /><Button variant="danger" icon={<Trash2 />} onClick={() => go('put')} data-takeout-put>Delete it and what it filled in</Button></>
     : !f.src && all > 0
-    ? <><Button onClick={() => go('file')} data-takeout-file>Just the file</Button><div className="ml-auto" aria-hidden /><Button variant="danger" icon={<Trash2 />} onClick={() => go('clear')} data-takeout-clear>Remove it and clear the square feet</Button></>
-    : <><div className="ml-auto" aria-hidden /><Button variant="danger" icon={<Trash2 />} onClick={() => go('file')} data-takeout-file>Remove it</Button></>
+    ? <><Button onClick={() => go('file')} data-takeout-file>Just the file</Button><div className="ml-auto" aria-hidden /><Button variant="danger" icon={<Trash2 />} onClick={() => go('clear')} data-takeout-clear>Delete it and clear the square feet</Button></>
+    : <><div className="ml-auto" aria-hidden /><Button variant="danger" icon={<Trash2 />} onClick={() => go('file')} data-takeout-file>Delete</Button></>
   return (
-    <Modal level={level} size="sm" onClose={s.close} title="Remove this estimate" sub={f.name} footer={footer}>
+    <Modal level={level} size="sm" onClose={s.close} title="Delete this estimate?" sub={f.name} footer={footer}>
       <div className="flex flex-col gap-3 text-[0.9375rem] leading-relaxed text-ink-2" data-takeout={has ? 'put' : !f.src && all > 0 ? 'clear' : 'file'}>
         {has ? (
           <>

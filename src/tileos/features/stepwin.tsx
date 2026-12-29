@@ -1389,7 +1389,7 @@ function Meeting({ job, v }: { job: Job; v: StepView }) {
           {!done && (
             <span className="flex shrink-0 gap-1.5">
               <Button size="sm" onClick={() => setEdit(true)}>Move it</Button>
-              <Button size="sm" variant="ghost" onClick={() => askDelete('Cancel this meeting?', () => removeEvent(ev.id), ev.title, 'Cancel it', 'Keep it')}>Cancel it</Button>
+              <Button size="sm" variant="ghost" onClick={() => askDelete('Cancel this meeting?', () => removeEvent(ev.id), ev.title, 'Cancel the meeting', 'Go back')}>Cancel it</Button>
             </span>
           )}
         </div>

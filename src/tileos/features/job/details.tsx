@@ -569,7 +569,7 @@ function RoomNotes({ job, room, canEdit, adding, onAdding }: { job: Job; room: R
       onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => { if (e.key === 'Enter') save(k, text); if (e.key === 'Escape') { setEditing(null); setText(''); if (k == null) onAdding(false) } }}
       onBlur={() => save(k, text)}
-      placeholder={k == null ? 'A note · e.g. 1 niche, saddle · white quartz' : 'Empty it to take it off'}
+      placeholder={k == null ? 'A note · e.g. 1 niche, saddle · white quartz' : 'Leave it empty to delete it'}
       aria-label={k == null ? `A note for ${room.name}` : `Change the note`}
       data-room-detail-input
       className="my-0.5 h-8 w-full min-w-0 rounded-lg border border-brand-300 bg-white px-2.5 text-[0.875rem] text-ink outline-none ring-2 ring-brand-100"

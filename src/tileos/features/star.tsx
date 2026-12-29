@@ -50,8 +50,8 @@ export function RowStar({ star }: { star: StarPick }) {
       onClick={(e) => { e.stopPropagation(); star.toggle() }}
       onKeyDown={(e) => e.stopPropagation()}
       aria-pressed={star.on}
-      aria-label={star.on ? 'Starred. Take the star off' : 'Star it. It goes on top'}
-      title={star.on ? 'Starred. Tap to take it off' : 'Star it. It goes on top'}
+      aria-label={star.on ? 'Starred. Remove the star' : 'Star it. It goes on top'}
+      title={star.on ? 'Starred. Tap to remove the star' : 'Star it. It goes on top'}
       data-row-star={star.on ? '1' : '0'}
       className={cn(
         'absolute left-0 top-1/2 z-[1] inline-flex h-8 w-5 -translate-y-1/2 items-center justify-center transition max-md:hidden',
@@ -70,8 +70,8 @@ export function WinStar({ star }: { star: StarPick }) {
       type="button"
       onClick={star.toggle}
       aria-pressed={star.on}
-      aria-label={star.on ? 'Starred. Take the star off' : 'Star it. It goes on top of your list'}
-      title={star.on ? 'Starred. On top of your list. Tap to take it off' : 'Star it. It goes on top of your list'}
+      aria-label={star.on ? 'Starred. Remove the star' : 'Star it. It goes on top of your list'}
+      title={star.on ? 'Starred. Tap to remove the star' : 'Star it. It goes on top of your list'}
       data-win-star={star.on ? '1' : '0'}
       className={cn('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[0.8125rem] font-medium transition hover:bg-wash-2 max-sm:w-8 max-sm:justify-center max-sm:px-0', star.on ? cn(STAR_GOLD, 'bg-[#fdf5e3]') : 'text-muted hover:text-ink-2')}
     >

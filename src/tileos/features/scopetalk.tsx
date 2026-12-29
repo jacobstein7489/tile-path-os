@@ -217,7 +217,7 @@ export function checkChanges(s: Store, jobId: string, list: ScopeChange[]): Chec
       return { c, say: `Add a room: ${c.room}${c.floor ? ` on the ${c.floor}` : ''}${c.note ? ` · ${c.note}` : ''}${more}`, ok: true }
     }
     if (!r) return { c, say: `${c.room}`, ok: false, why: `There’s no ${c.room} on the scope` }
-    if (c.op === 'removeRoom') return !roomStarted(r) ? { c, say: `Take ${r.name} off the scope`, ok: true } : admin ? { c, say: `Take ${r.name} off the scope`, ok: true, warn: 'The crew started there. What they did goes too. Tick it to take it off.' } : { c, say: `Take ${r.name} off the scope`, ok: false, why: 'The crew started there · it stays' }
+    if (c.op === 'removeRoom') return !roomStarted(r) ? { c, say: `Delete ${r.name}`, ok: true } : admin ? { c, say: `Delete ${r.name}`, ok: true, warn: 'The crew started there. What they did is deleted too. Tick it to delete it.' } : { c, say: `Delete ${r.name}`, ok: false, why: 'The crew started there, so it stays' }
     if (c.op === 'roomNote') return { c, say: `${r.name}. Next to its name: ${c.value}`, ok: true }
     if (c.op === 'note') return { c, say: `${r.name} · a note: ${c.value}`, ok: true }
     if (c.op === 'finish') {
@@ -232,7 +232,7 @@ export function checkChanges(s: Store, jobId: string, list: ScopeChange[]): Chec
     }
     const x = surfIn(r, c.surface)
     if (!x) return { c, say: `${r.name} · ${c.surface}`, ok: false, why: `${r.name} has no ${c.surface}` }
-    if (c.op === 'removeSurface') return !lineStarted(x) ? { c, say: `${at(x)}. Take it off`, ok: true } : admin ? { c, say: `${at(x)}. Take it off`, ok: true, warn: 'The crew started it. What they did goes too. Tick it to take it off.' } : { c, say: `${at(x)}. Take it off`, ok: false, why: 'The crew started it · it stays' }
+    if (c.op === 'removeSurface') return !lineStarted(x) ? { c, say: `Delete ${at(x)}`, ok: true } : admin ? { c, say: `Delete ${at(x)}`, ok: true, warn: 'The crew started it. What they did is deleted too. Tick it to delete it.' } : { c, say: `Delete ${at(x)}`, ok: false, why: 'The crew started it, so it stays' }
     /* set one thing */
     const v = c.value
     if (c.field === 'tile') { const t = v ? tileIn(s, jobId, v) : undefined; return v && !t ? { c, say: `${at(x)} · tile: ${v}`, ok: false, why: `No tile called ${v} on this project` } : { c, say: `${at(x)} · tile: ${t ? `${t.tag} ${t.name}` : 'none'}`, ok: true } }

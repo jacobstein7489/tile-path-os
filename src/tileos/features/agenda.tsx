@@ -199,7 +199,7 @@ export function EventModal({ id, level, notes }: { id: string; level: number; /*
         actions={canceling ? (
           <>
             <WinTile icon={<Trash2 />} className="text-bad-600 [&>svg]:!text-bad-600" onClick={() => { removeEvent(e.id); s.close() }} data-event-cancel>Yes, cancel it</WinTile>
-            <WinTile icon={<Undo2 />} onClick={() => setCanceling(false)}>Keep it</WinTile>
+            <WinTile icon={<Undo2 />} onClick={() => setCanceling(false)}>Don’t cancel</WinTile>
           </>
         ) : !e.done ? <WinTile main icon={<Check />} onClick={() => { doneEvent(e.id); s.close() }} data-event-done>Done</WinTile> : undefined} />}
     >

@@ -15,6 +15,7 @@ import { REAL } from '@/tileos/lib/save'
 import { QbBillRow, QbHeaderStatus } from './qbui'
 import { qbLive } from './qbsync'
 import { WinHead, WinLine, toneCls } from './winhead'
+import { askDelete } from '@/tileos/components/ui/sure'
 
 type MTab = 'todo' | 'waiting' | 'upcoming' | 'purchases' | 'paid' | 'jobs'
 
@@ -486,7 +487,7 @@ export function NewPOModal({ jobId, prefill, level }: { jobId: string; prefill?:
               <div key={i} className="grid grid-cols-[1fr_9.375rem_2.5rem] items-center gap-2 border-b border-line-2 p-2 last:border-0 max-sm:grid-cols-[1fr_5.75rem_2.25rem]">
                 <TextInput value={l.item} onChange={(e) => setLines((p) => p.map((x, k) => (k === i ? { ...x, item: e.target.value } : x)))} className="border-transparent" />
                 <TextInput value={l.qty} onChange={(e) => setLines((p) => p.map((x, k) => (k === i ? { ...x, qty: e.target.value } : x)))} className="border-transparent text-right" />
-                <button onClick={() => setLines((p) => p.filter((_, k) => k !== i))} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-faint hover:bg-wash hover:text-bad-600"><Trash2 className="h-4 w-4" /></button>
+                <button type="button" aria-label={`Delete line ${i + 1}`} onClick={() => { const off = () => setLines((p) => p.filter((_, k) => k !== i)); if (l.item.trim() || l.qty.trim()) askDelete('Delete this line?', off, [l.item, l.qty].filter(Boolean).join(', ')); else off() }} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-faint hover:bg-wash hover:text-bad-600"><Trash2 className="h-4 w-4" /></button>
               </div>
             ))}
             <button onClick={() => setLines((p) => [...p, { item: '', qty: '' }])} className="flex w-full items-center gap-2 px-4 py-3 text-[0.875rem] font-semibold text-brand-600 hover:bg-wash"><Plus className="h-4 w-4" />Add line</button>

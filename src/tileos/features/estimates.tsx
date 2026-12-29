@@ -1539,7 +1539,7 @@ export function EstChangesModal({ id, level }: { id: string; level: number }) {
               <MenuItem checked={!r.area} onSelect={() => set(i, { area: '' })}>Whole estimate</MenuItem>
               {areas.map((a) => <MenuItem key={a} checked={r.area === a} onSelect={() => set(i, { area: a })}>{a}</MenuItem>)}
             </Menu>
-            {rows.length > 1 && <button type="button" aria-label={`Remove change ${i + 1}`} onClick={() => setRows((xs) => xs.filter((_, k) => k !== i))} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-bad-50 hover:text-bad-600"><X className="h-4 w-4" /></button>}
+            {rows.length > 1 && <button type="button" aria-label={`Delete change ${i + 1}`} onClick={() => { const off = () => setRows((xs) => xs.filter((_, k) => k !== i)); if (r.text.trim()) askDelete('Delete this change?', off, r.text); else off() }} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-bad-50 hover:text-bad-600"><X className="h-4 w-4" /></button>}
           </div>
         ))}
         <button type="button" onClick={() => more(rows.length - 1)} className="ml-7 mt-1 self-start text-[0.8125rem] font-semibold text-brand-600 hover:underline">+ Add another change</button>

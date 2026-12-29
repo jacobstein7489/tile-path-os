@@ -95,8 +95,11 @@ export function toOwn(s: Pick<Store, 'items'>, e: Estimate, lines: WLine[]): { a
 export type Usual = { text: string; item?: string; rate?: number; /** how many times it was on one */ n: number; /** always one of it (a niche, a saddle): no size to type */ one: boolean }
 export type UsualRoom = { name: string; n: number; lines: Usual[] }
 const norm = (t: string) => t.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+/** the room itself, without that job's size and what comes after it: "MASTER BATHROOM (10.5x12) Shower to ceiling" is a
+ *  Master bathroom */
+export const roomBase = (t: string) => { const m = /^([^(]*[a-z][^(]*?)\s*\([^)]*\d[^)]*\)/i.exec(t.trim()); return (m ? calm(m[1].trim().replace(/[\s\-–—:|]+$/, '')) : roomParts(t).name).replace(/\s*#\s*\d+$/, '') }
 /** the same room said another way: "MASTER BATHROOM #2", "Master bath" */
-export const roomKey = (t: string) => norm(t.replace(/#\s*\d+/g, '')).replace(/\bbathroom\b/g, 'bath').replace(/\bprimary\b/g, 'master').replace(/\s\d+$/, '').trim()
+export const roomKey = (t: string) => norm(roomBase(t).replace(/#\s*\d+/g, '')).replace(/\bbathroom\b/g, 'bath').replace(/\bprimary\b/g, 'master').replace(/\s\d+$/, '').trim()
 const first = (t: string) => t.split('\n')[0].trim()
 type Tally = { text: string; item?: string; rate?: number; n: number; ones: number; at: number }
 const done = (x: Tally): Usual => ({ text: x.text, ...(x.item ? { item: x.item } : {}), ...(x.rate ? { rate: x.rate } : {}), n: x.n, one: x.ones / x.n >= 0.8 })
@@ -116,7 +119,7 @@ export function usualOf(list: QbEst[]): { lines: Usual[]; rooms: UsualRoom[]; /*
   ;[...list].sort((a, b) => b.date.localeCompare(a.date)).forEach((e) => qbRooms(e).forEach((r) => {
     const work = r.lines.filter((l) => l.amount && first(l.desc || l.item || ''))
     work.forEach((l) => { add(lines, norm(first(l.desc || l.item || '')), l, {}); if (l.item) items.set(l.item, (items.get(l.item) || 0) + 1) })
-    const name = r.name ? roomParts(r.name).name.replace(/\s*#\s*\d+$/, '') : ''
+    const name = r.name ? roomBase(r.name) : ''
     const key = roomKey(name)
     if (!key || !work.length || key.length > 40) return
     let x = rooms.get(key)
