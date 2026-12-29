@@ -26,7 +26,7 @@ import { GROUTS, JOINTS, byTag, tilesOf, hasTile, sfFor, type Tile, type Surface
 import { timeLabel } from '@/tileos/data/calendar'
 import { TODAY, labelFromIso, isoFromLabel } from '@/tileos/lib/today'
 import { mailLive, emailText, emailQuantities, supplierEmails, type QtyLine } from './mailout'
-import { realOwner, stepsFor, markStep, reopenStep, skipStep, setStepOwner, setStepDue, noteStep, removeJobStep, toggleStepFollow, markTileOrdered, checkInTile, sendRevisedQty, markQtySent, setSiteAnswer, finishSiteCheck, siteFloorsLeft, siteFixed, siteRecheck, siteRooms, siteQuestions, siteProblem, waitOnStep, stopWaiting, tileNotYet, materialsCame, materialsLate, estimatorFor, takesTile, scopeLock, SITE_CHECKS, PHASES, BEFORE_TILE_OS, isTileProblem, type StepView, setFloorLevel, fracIn, floorRooms, isFloor, sendFloorProblems, setLaser, LASER_AT, LEVEL_OK, LEVEL_PREP } from './steps'
+import { realOwner, stepsFor, markStep, reopenStep, skipStep, setStepOwner, setStepDue, noteStep, removeJobStep, toggleStepFollow, markTileOrdered, checkInTile, sendRevisedQty, markQtySent, setSiteAnswer, finishSiteCheck, siteFloorsLeft, siteFixed, siteRecheck, siteRooms, siteQuestions, siteProblem, waitOnStep, stopWaiting, tileNotYet, materialsCame, materialsLate, estimatorFor, takesTile, scopeLock, SITE_CHECKS, BEFORE_TILE_OS, isTileProblem, type StepView, setFloorLevel, fracIn, floorRooms, isFloor, sendFloorProblems, setLaser, LASER_AT, LEVEL_OK, LEVEL_PREP } from './steps'
 import { insidePeople, StepIcon } from './steps-ui'
 import { starredBy, toggleStepStar } from './star'
 import { patchTile, setTileOn, readPhoto, refKey, tileStoreOf } from './tiles'
@@ -48,7 +48,7 @@ import { LayoutsList } from './layout'
 import { PrintSheetsButton, sheetRooms, sheetRows } from './roomsheets'
 import { NoNote, SitePick, type SiteVal } from './answer'
 import { SiteChangeForm } from './field'
-import { trackOf, tracksFor, TRACKS, stepShort } from './tracks'
+import { trackOf, tracksFor, stepShort } from './tracks'
 import { WinHead, TILE_KIDS, type WinTone } from './winhead'
 import { Notes } from './notes'
 import { useFirsts } from './firsts'
@@ -615,8 +615,6 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
   /* the window's bottom bar: the step's buttons go there — the same place as every window's */
   const [slot, setSlot] = React.useState<HTMLElement | null>(null)
   if (!job || !v) return null
-  const tk = trackOf(v)
-  const part = (tk && TRACKS.find((t) => t.key === tk)?.label) || PHASES.find((p) => p.key === v.phase)?.label || 'Getting ready'
   /* the same words as the line it was opened from — on Today, the project, a check-in */
   const title = todoOf(v)
   const { me, mine, admin } = stepRights(s, v)
@@ -644,7 +642,7 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
       side
       onClose={s.close}
       title={title}
-      header={<WinHead kind={{ icon: <ListChecks />, label: `Getting ready · ${part}` }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={title} who={h.who} whoText={h.whoText}
+      header={<WinHead kind={{ icon: <ListChecks />, label: 'Getting ready' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={title} who={h.who} whoText={h.whoText}
         state={whenWords} tone={isWhen ? h.tone : undefined} status={status} statusTone={h.tone} problem={h.problem} first={v.state !== 'done' && v.state !== 'na' ? firstMark : undefined}
         whoLabel={v.state === 'done' ? 'Who did it' : 'Who does it'}
         remind={!mine && open && v.state !== 'later' && v.owner && PEOPLE[v.owner] ? { who: v.owner, onRemind: () => { remindStep(job, v); s.closeLevel(level) } } : undefined}

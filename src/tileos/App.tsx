@@ -125,7 +125,6 @@ import { RoundsModal, ClipsUploader } from './features/rounds'
 import { SendBillModal } from './features/sendbill'
 import { MailWordsModal } from './features/mailwords'
 import { SendingBar } from './features/sending'
-import { DayCallsModal, DaySitesModal } from './features/myday'
 import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
 import { PartModal } from './features/job/standing'
 import { QbJobsModal } from '@/tileos/features/qbjobsui'
@@ -191,8 +190,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'sendbill': return <SendBillModal id={m.id} way={m.way} level={level} />
     case 'visitsendall': return <VisitSendAllModal level={level} />
     case 'rounds': return <RoundsModal level={level} />
-    case 'daycalls': return <DayCallsModal level={level} />
-    case 'daysites': return <DaySitesModal level={level} />
     case 'dailies': return <DailiesModal who={m.who} jobs={m.jobs} level={level} />
     case 'trips': return <TripsModal who={m.who} day={m.day} level={level} />
     case 'stepbatch': return <StepBatchModal k={m.k} jobs={m.jobs || []} level={level} />
@@ -485,17 +482,18 @@ function SampleBar() {
     </div>
   )
 }
-/** while the admin tries another login: say so, and one tap back */
+/** while the admin looks through another login's eyes: whose, one line, and one tap back */
 function PreviewBar() {
   const role = useStore((s) => s.role)
   const open = useStore((s) => s.open)
   const label = ROLES.find((r) => r.key === role)?.label.split(' · ')[0] || role
   const who = PEOPLE[meOf(role)]
+  const name = who && !/^(Estimator|Back office|Accounting|Site manager|Office)$/i.test(who.name) ? who.short : ''
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-ink px-4 py-2 text-[0.8125rem] text-white/90">
-      <span>You’re seeing <b className="font-semibold text-white">{who && !/^(Estimator|Back office|Accounting|Site manager|Office)$/i.test(who.name) ? `${who.name}’s` : `a ${label}`}</b> view{who ? ` (${label})` : ''} · exactly what lands on their Today.</span>
-      <button onClick={() => open({ t: 'roles' })} className="rounded-md bg-white/10 px-2.5 py-1 text-[0.78125rem] font-semibold text-white hover:bg-white/20">Someone else</button>
-      <button onClick={backToMe} className="rounded-md bg-white/15 px-2.5 py-1 text-[0.78125rem] font-semibold text-white hover:bg-white/25">Back to me</button>
+    <div className="on-green flex min-h-11 items-center gap-1 bg-forest-800 pl-6 pr-3 text-[0.875rem] max-md:pl-4 max-md:pr-2 max-md:pt-[env(safe-area-inset-top,0px)]" data-preview-bar>
+      <span className="min-w-0 flex-1 truncate text-ink-2">{name ? <><b className="font-semibold text-ink">{name}’s screen</b><span className="max-sm:hidden"> · {label}</span></> : <b className="font-semibold text-ink">{label}</b>}</span>
+      <button type="button" onClick={() => open({ t: 'roles' })} className="shrink-0 rounded-full px-3 py-1.5 font-medium text-ink-2 transition-colors hover:bg-wash hover:text-ink">Someone else</button>
+      <button type="button" onClick={backToMe} className="shrink-0 rounded-full bg-wash px-3 py-1.5 font-semibold text-ink transition-colors hover:bg-wash-2" data-preview-back>Back to me</button>
     </div>
   )
 }

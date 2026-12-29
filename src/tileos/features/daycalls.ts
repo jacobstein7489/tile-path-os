@@ -17,11 +17,3 @@ export function calledToday(me: string): string[] {
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
   } catch { return mem[keyOf(me)] || [] }
 }
-export function markCalled(me: string, who: string) {
-  const l = calledToday(me)
-  if (l.includes(who)) return
-  const next = [...l, who]
-  mem[keyOf(me)] = next
-  try { localStorage.setItem(keyOf(me), JSON.stringify(next)) } catch { /* a private window: kept in memory */ }
-  useCalled.setState((x) => ({ n: x.n + 1 }))
-}

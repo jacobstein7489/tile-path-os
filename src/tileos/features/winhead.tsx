@@ -57,27 +57,6 @@ export type WatchPick = { people: PersonKey[]; me: PersonKey; current: PersonKey
 /** what kind of thing it is — its icon and its name */
 export type WinKind = { icon?: React.ReactNode; label: string }
 
-/** what kind of thing it is, in its own soft color — the same colors as + New: the job site warm, the paperwork blue,
- *  getting ready green, a meeting indigo, the money green, a problem red (red only for problems) */
-const KIND_TONES: [RegExp, { background: string; color: string }][] = [
-  [/problem/i, { background: '#fdecea', color: '#c4311f' }],
-  [/waiting|^gc$/i, { background: '#fcf1de', color: '#9c5c0b' }],
-  [/bring|on site|touch|site visit|daily update|crew/i, { background: '#fdf0e6', color: '#b0521b' }],
-  [/getting ready/i, { background: '#e6f4f1', color: '#12766a' }],
-  [/meeting|walkthrough|schedule/i, { background: '#eeeffc', color: '#3f46c2' }],
-  [/material|tile|\bpo\b|order|delivery/i, { background: '#e7f4f8', color: '#13768f' }],
-  [/change|everyone/i, { background: '#f3effd', color: '#6449cc' }],
-  [/billing|pay|invoice|money|check-in|^team$/i, { background: '#e6f4ec', color: '#1b7443' }],
-]
-export const kindTone = (label: string) => KIND_TONES.find(([re]) => re.test(label))?.[1] || { background: '#ebf1fd', color: '#2c53c0' }
-/** what kind of thing a line is — a small tag in its own soft color, the same as its window says on top (To do,
- *  Touch-ups, Materials, Problem, Meeting…): you know right away what it's about */
-export function KindTag({ label, className }: { label: string; className?: string }) {
-  /* quiet: one gray for every kind, the same width, so the words after it line up — only a problem is red */
-  const c = /problem/i.test(label) ? { background: '#fdecea', color: '#c4311f' } : { background: 'var(--color-wash-2)', color: '#4f4b44' }
-  return <span className={cn('inline-flex h-[1.25rem] w-[5.5rem] shrink-0 items-center justify-center whitespace-nowrap rounded-[0.3125rem] px-1 text-[0.6875rem] font-semibold leading-none', className)} style={{ background: c.background, color: c.color }} data-kind-tag={label}>{label}</span>
-}
-
 /** a value you tap to change it: plain words, a soft wash when pointed at — the same size and place on every line */
 /* its arrow only when you point at it (or tab to it): at rest the values line up with nothing trailing after them —
  * arrows after words of different lengths never line up (a phone: no arrows, tap the value) */
@@ -89,7 +68,6 @@ export const CHIP = cn(TILE_CHIP, TILE_CHIP_TAP, 'group/val h-auto min-h-8 py-1 
 export const PROP = TILE_CHIP
 /** …tapped: it opens (a step darker when pointed at) */
 export const PROP_TAP = TILE_CHIP_TAP
-const propTone = (tone?: WinTone) => (tone === 'late' ? 'text-bad-600 [&>svg]:!text-bad-500' : tone === 'warn' ? 'text-warn-700 [&>svg]:!text-warn-600' : tone === 'ok' ? 'text-[#2c8a5b] [&>svg]:!text-[#2c8a5b]' : '')
 /** (Dec 2) where a PO or a bill stands, on its line: plain — red only when it's late or wrong */
 export const toneCls = (tone?: WinTone) => cn(tone === 'late' ? 'font-medium text-bad-600' : tone === 'quiet' ? 'text-muted' : 'text-ink')
 
@@ -193,7 +171,9 @@ export function ListHead({ kind, title, sub, who, me, when, whenTone, status, st
   /** (Dec 1) its ··· (Ignore) */ more?: React.ReactNode[]
   /** (Dec 1) its tiles (WinTile) */ actions?: React.ReactNode
 }) {
-  return <WinHead kind={kind} place={place} onPlace={onPlace} title={title} sub={sub} who={who} whoText={who ? (who === me ? 'You' : PEOPLE[who]?.short || who) : undefined} state={when} tone={whenTone} status={status} statusTone={statusTone} attrs={attrs} moreItems={more?.length ? more : undefined} actions={actions} whoPick={whoPick} whenPick={whenPick} />
+  /* (Dec 28) yours, today: not said. Someone else's, late, or to change: said */
+  const w = who && (who !== me || whoPick) ? who : undefined, d = when && (whenPick || whenTone === 'late' || !/^today\b/i.test(String(when))) ? when : undefined
+  return <WinHead kind={kind} place={place} onPlace={onPlace} title={title} sub={sub} who={w} whoText={w ? (w === me ? 'You' : PEOPLE[w]?.short || w) : undefined} state={d} tone={whenTone} status={status} statusTone={statusTone} attrs={attrs} moreItems={more?.length ? more : undefined} actions={actions} whoPick={whoPick} whenPick={whenPick} />
 }
 
 /** its day (and its time): tap, pick — like any calendar. The usual days as one tap each on top, the month under them,
@@ -317,8 +297,6 @@ export function AiSpark({ className, label = 'Suggested by the AI', ...rest }: {
     </svg>
   )
 }
-/** (Dec 21, 22:33) the AI's words: its violet-to-blue, the same as its spark (Next, on Today and in its window) */
-export const AI_WORD = 'bg-[linear-gradient(90deg,#6d3fd9,#3a5fe0)] bg-clip-text text-transparent'
 /* (Dec 28, Jacob: "it doesn't look sexy… we need to strip this… beautiful, clean, easy") a window is one sheet of paper under
    Cobblestone's green: its lists are plain lines on it with a hairline between two, never a white box on a gray sheet */
 export const WIN_SEP = "[&>*+*]:relative [&>*+*]:before:content-[''] [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:left-0 [&>*+*]:before:right-0 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-line-2"
@@ -328,8 +306,6 @@ export const WIN_CARD = WIN_SEP
 export const WIN_LIST_CARD = cn(WIN_CARD, '[&>*]:border-t-0 [&>*]:px-0 max-sm:[&>*]:px-0')
 /** the name over one of a window's lists (a project's things to bring) */
 export const WIN_CAP = 'pb-0.5 text-[0.875rem] font-semibold text-ink'
-/** a part of a window under another (the list under the facts): a soft band of the page's own paper between the two */
-export const WIN_PART = "relative mt-5 pt-3 before:absolute before:-left-6 before:-right-6 before:-top-2 before:h-2 before:bg-[#f0ece5] before:content-[''] max-sm:before:-left-4 max-sm:before:-right-4"
 /** (was: each line's own colored square — Dec 2, gone: too many colors. Kept so the lines that still pass one work) */
 export const ROW_COLOR = { who: '', when: '', status: '', where: '', watch: '', project: '', repeat: '', more: '' } as const
 /** (Dec 2) one gray for what a line says — red only when it's late or wrong */
@@ -479,20 +455,13 @@ export type WinBand = {
   /** the one thing to do right there: Call, Directions */
   action?: { label: string; href: string; icon: React.ReactNode; attr?: string }
 }
-/* (Dec 21, Jacob: "the detail page… each page looks different… it doesn't look nice for a computer") one quiet look for
-   every window: no colored capsule on top — a small gray circle, its kind in gray, its name. Red only for a problem */
-const BAND_BG: Record<WinBand['tone'], string> = { talk: '', go: '', problem: '', plain: '' }
-const BAND_TEXT: Record<WinBand['tone'], string> = { talk: 'text-muted', go: 'text-muted', problem: 'text-bad-600', plain: 'text-muted' }
-const BAND_ICON: Record<WinBand['tone'], string> = { talk: 'bg-[#ece7df] text-ink-2', go: 'bg-[#ece7df] text-ink-2', problem: 'bg-[#ece7df] text-bad-600', plain: 'bg-[#ece7df] text-ink-2' }
 
-export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions, notice, created, strip, after, remind }: {
+export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove, removeLabel = 'Delete', moreLabel = 'More', lines, chips, rows, who, whoText, state, tone, status, statusTone, statusPick, statusIcon, where, problem, first, more, moreItems, extra, attrs, whoPick, whenPick, whoLabel = 'Who does it', stateLabel = 'When', watch, star: _star, actions, onBack, afterWhen, urgent, cat, band, topActions, notice, created, strip, remind }: {
   /** (Dec 28, Jacob: "I should be able to see everybody's tasks as if they see it… all the options") someone else's: every
    *  button they have, and one more, last: Remind them */
   remind?: { who: PersonKey; onRemind: () => void }
-  /** (Dec 22) its job on top: its photo, where it stands, Directions (JobStrip) — the place isn't said again under it */
+  /** (Dec 22) its job on the first line (jobstrip) — the place isn't said again under it */
   strip?: React.ReactNode
-  /** (Dec 22) under its facts: what else is open at the same job (AlsoHere) */
-  after?: React.ReactNode
   /** (Dec 21, Jacob: "it gotta show somewhere when it was created, the time and the day… keep it super simple") one
    *  small gray line under its facts: "Created Mon, Dec 21 at 3:40 PM by Yakov" */
   created?: string
@@ -687,7 +656,8 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
     </div>
   )
   /* the person it's about, when its project has the first line: under it */
-  const about = strip && b && (b.face || b.name) ? <div className="flex min-w-0 items-center gap-2 pb-1.5 text-[0.9375rem] font-medium text-ink-2" data-win-about>{b.face && <span className="contents [&>span]:!h-6 [&>span]:!w-6 [&>span]:!text-[0.625rem]">{b.face}</span>}{b.name}</div> : null
+  const named = typeof b?.name === 'string' && typeof title === 'string' && new RegExp(`\\b${b.name.split(' ')[0].replace(/[^\w]/g, '')}\\b`, 'i').test(title)
+  const about = strip && b && (b.face || b.name) && !named ? <div className="flex min-w-0 items-center gap-2 pb-1.5 text-[0.9375rem] font-medium text-ink-2" data-win-about>{b.face && <span className="contents [&>span]:!h-6 [&>span]:!w-6 [&>span]:!text-[0.625rem]">{b.face}</span>}{b.name}</div> : null
   const actTile = b?.action ? <a href={b.action.href} target={/^https?:/.test(b.action.href) ? '_blank' : undefined} rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={tileCls()} {...(b.action.attr ? { [b.action.attr]: '' } : {})} data-win-band-act>{b.action.icon}{b.action.label}</a> : null
   const nudgeTile = nudge ? <WinTile icon={<BellRing />} onClick={nudge.onRemind} data-win-remind={nudge.who}>Remind {PEOPLE[nudge.who]?.short || 'them'}</WinTile> : null
   const backBtn = (onBack || win?.back) ? <button type="button" onClick={onBack || (() => (window.matchMedia('(max-width: 639.98px)').matches && win?.slide ? win.slide() : win?.close()))} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button> : null
@@ -713,8 +683,8 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
         {docked ? shutBtn : closeBtn}
       </div>
       {/* the thing to do, big, and what can be done about it */}
-      <div className="on-green relative shrink-0 overflow-hidden bg-forest-700" data-win-card>
-        <Stone className="-bottom-12 -right-5 h-40 w-[9.4rem]" />
+      <div className="on-green relative -mt-px shrink-0 overflow-hidden bg-forest-700" data-win-card>
+        <Stone className="-bottom-[26%] -right-5 aspect-[.94] h-[118%] max-h-56" />
         <div className={cn('relative pb-5 pt-1.5 text-left', PAD)} data-win-hero>
           {kind && <span className="sr-only" data-win-kind>{kind.label}</span>}
           {about}
@@ -742,10 +712,9 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
             <p className="mt-2 text-[0.9375rem] leading-snug text-ink-2" data-win-notice>{notice.text}{notice.action && <> <button type="button" onClick={notice.action.onClick} className="font-semibold text-ink underline underline-offset-[0.1875rem]" {...(notice.action.attr ? { [notice.action.attr]: '' } : {})}>{notice.action.label}</button></>}</p>
           )}
           {/* what can be done next: right under its name, the main one cream. Someone else's: the same, and Remind them */}
-          {actions || actTile || nudgeTile ? <WinTiles className="mt-4">{actions}{actTile}{nudgeTile}</WinTiles>
-            /* the window's buttons made the old way (its bottom bar): the same buttons, in the same place */
-            : win?.foot ? <div className={cn(TILE_KIDS, 'mt-4')} data-win-actions data-modal-footer>{win.foot}</div> : null}
-          {(actions || actTile || nudgeTile) && win?.foot ? <div className={cn(TILE_KIDS, 'mt-2')} data-win-actions data-modal-footer>{win.foot}</div> : null}
+          {actions || actTile || (nudgeTile && !win?.foot) ? <WinTiles className="mt-4">{actions}{actTile}{nudgeTile}</WinTiles> : null}
+          {/* the window's buttons made the old way (its bottom bar): the same buttons, in the same place */}
+          {win?.foot && <div className={cn(TILE_KIDS, actions || actTile ? 'mt-2' : 'mt-4')} data-win-actions data-modal-footer>{win.foot}{!actions && !actTile && nudgeTile}</div>}
         </div>
       </div>
       {/* who, when, where it stands, watching, urgent: plain lines, the names on the left, a hairline between two */}
@@ -757,7 +726,6 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
           {list.length > 0 && <div className={cn(LINES, (facts.length > 0 || !!lines) && 'border-t border-line-2')} data-win-own-lines>{list}</div>}
         </div>
       </AsChip.Provider>}
-      {after && <div className={cn('mt-3 shrink-0', PAD)}>{after}</div>}
       {created && <p className={cn('shrink-0 border-line-2 pt-1 text-[0.8125rem] leading-snug text-muted', PAD)} data-win-created>{created}</p>}
     </div>
   )

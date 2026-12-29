@@ -101,9 +101,8 @@ export function TodosModal({ jobId, who, level }: { jobId: string; who: PersonKe
         /* (Dec 8) Who and When on top: every one still open, in one go — handed on, the list goes with them */
         whoPick={open.length ? { people: insidePeople(s), me, current: who, onPick: (p) => { if (p === who) return; handAll(open.map((t) => t.id), p); s.close(); s.open({ t: 'todos', jobId, who: p }) } } : undefined}
         whenPick={open.length ? { value: 'Today', onPick: (v) => moveAll(open.map((t) => t.id), v) } : undefined} />}
-      bodyClass="px-6 py-5 max-sm:px-4"
     >
-      <div className="-mx-6 -my-5 max-sm:-mx-4" data-todos={jobId}>
+      <div className="-mx-6 -mb-3 -mt-2 max-sm:-mx-4 [&>*:first-child]:border-t-0" data-todos={jobId}>
         {open.map((t) => <TodoLine key={t.id} t={t} last={open.length === 1} top={who} />)}
         {/* one more, right here — on the same line as the words above it */}
         <div className={cn(WIN_LIST_ROW, 'py-1.5')}>
