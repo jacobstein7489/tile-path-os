@@ -4,7 +4,7 @@
  * his email put in once and kept. Beside it: what he gets, for real: the page his link opens, the WhatsApp message, the
  * email. Nothing goes out before its Send */
 import * as React from 'react'
-import { Check, Send } from 'lucide-react'
+import { Check, Send, SquareArrowOutUpRight } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
 import { useSmall } from '@/tileos/lib/phone'
 import { useStore, meOf, type Store } from '@/tileos/store'
@@ -13,6 +13,8 @@ import { SearchSelect } from '@/tileos/components/ui/select'
 import { fmtMoney, PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
 import type { IPO, IPOLine } from '@/tileos/data/field'
 import { formOf, formWords } from '@/lib/waforms'
+import { splitPage, type OurPage } from '@/lib/walink'
+import type { Notice } from '@/tileos/data/work'
 import { peekPO } from '@/tileos/lib/utils'
 import { Switch } from './automations'
 import { checkerOf, checkFacts, looksItOver, setCheck, withHim } from './pocheck'
@@ -23,7 +25,11 @@ import { askGoes, checkGoes, poGoes, type Goes } from './pomail'
 import { ipoTotal } from './poratio'
 import { phoneOf } from './ordered'
 import { canWrite, officePhone, phoneShown } from './wachat'
+import { linePage, lineState, poLine } from './waline'
 import { loadForms, useWaForms } from './waforms-ui'
+import { REAL } from '@/tileos/lib/save'
+import { md } from '@/tileos/lib/today'
+import { dayHere } from '@/lib/wajob'
 import { PhoneInput, isEmail, isPhone } from './reach'
 import { PoShell } from './poview'
 
@@ -31,8 +37,8 @@ type Way = 'wa' | 'mail'
 type Seen = 'page' | Way
 const cash = (ls: IPOLine[]) => fmtMoney(ls.reduce((n, l) => n + l.amount, 0))
 const where = (job?: Job) => ({ job: job?.name || 'A job', address: job?.address && !/to confirm/i.test(job.address) ? job.address : undefined, rooms: [] })
-/** the link as it looks on WhatsApp (the real one is made when it goes) */
-const linkOf = (id: string) => `https://cobblestone.lovable.app/p/${id}`
+/** the link the way it's made when it goes (a preview's opens nothing) */
+const linkOf = (id: string, kind: OurPage['kind'] = 'po') => `https://cobblestone.lovable.app/p/${kind === 'check' ? 'c.' : kind === 'ask' ? 'a.' : ''}${id}`
 
 /* ================= his PO: to whoever approves it first, or right to him ================= */
 export function SendPo({ level, jobId, crew, lines, ests, id: known, rev, change, give, start, bare = 0, onSend, onClose }: {
@@ -77,7 +83,7 @@ export function SendPo({ level, jobId, crew, lines, ests, id: known, rev, change
   const curKey = c.key || people.find((p) => p.label.toLowerCase() === c.name.toLowerCase())?.key || 'typed'
   /* what goes out, word for word, and the page it opens */
   const id = known || peekPO(), from = PEOPLE[meOf(s.role)]?.short || 'the office', total = lines.reduce((n, l) => n + l.amount, 0)
-  const goes = first ? checkGoes(s, { id, jobId, crew, lines, who: c.name }, linkOf(id)) : poGoes(s, { id, jobId, crew, rev, lines, changes: [] }, linkOf(id))
+  const goes = first ? checkGoes(s, { id, jobId, crew, lines, who: c.name }, linkOf(id, 'check')) : poGoes(s, { id, jobId, crew, rev, lines, changes: [] }, linkOf(id))
   const html = usePage(JSON.stringify([to, c.name, lines]), (m) => (first ? m.renderCheck({ ...where(job), id, name: c.name, to: he, from, lines, ...checkFacts(s, { jobId, lines, ests, id: known }), change }) : m.renderPO({ ...where(job), id, name: he, rev: rev || 1, lines: m.hisLines(lines), total })))
   const [seen, setSeen] = React.useState<Seen>('page')
   const both = (
@@ -155,27 +161,44 @@ export function SendAsk({ level, jobId, list, at: at0, stop, onSend, onClose }: 
       footer={
         <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">{stop && <span className="mr-auto min-w-0 text-[0.9375rem] font-medium text-warn-700 max-sm:w-full">{stop}</span>}<Button onClick={onClose} className="max-sm:flex-1">Cancel</Button><Button variant="primary" icon={<Send />} disabled={!!stop} onClick={onSend} className="max-sm:flex-1" data-sendask-go>{list.length > 1 ? `Ask ${list.length} installers` : `Ask ${he}`}</Button></div>
       }>
-      <Gets seen={seen} name={he} html={html} goes={askGoes(s, { jobId, crew: one.crew, lines: one.lines }, linkOf('PO'))} phone={phoneOf(s, one.crew) || ''} full={PEOPLE[one.crew].name} project={job?.name || 'a job'} />
+      <Gets seen={seen} name={he} html={html} goes={askGoes(s, { jobId, crew: one.crew, lines: one.lines }, linkOf('PO', 'ask'))} phone={phoneOf(s, one.crew) || ''} full={PEOPLE[one.crew].name} project={job?.name || 'a job'} />
     </PoShell>
   )
 }
 
-/* ================= a PO that's out: what he has ================= */
-export function SeePo({ level, p, onClose }: { level: number; p: IPO; onClose: () => void }) {
+/* ================= one that's out: what he sees ================= */
+/** (Dec 29, 10:51, Jacob: "I want to see what it looks like on his end") the page his link opens, as it is now, and the message
+ *  he got. as: whoever approves it, or the installer (else: whoever has it now) */
+export function SeePo({ level, p, as, onClose }: { level: number; p: IPO; as?: 'check' | 'po'; onClose: () => void }) {
   const s = useStore(), job = s.jobs[p.jobId], he = PEOPLE[p.crew].short
-  /* with the one who approves it: his page. Else the installer's, with his answer on it */
-  const c = withHim(p) ? p.check! : undefined, lines = c?.lines || p.lines, name = c ? c.who : he
+  const c = (as ? as === 'check' : withHim(p)) ? p.check : undefined, lines = c?.lines || p.lines, name = c ? c.who : he
   const all = c ? lines.reduce((n, l) => n + l.amount, 0) : ipoTotal(p)
   const said = p.status === 'Accepted' || p.status === 'Rejected' ? { ok: p.status === 'Accepted', day: p.date, ...(p.reason ? { reason: p.reason } : {}) } : undefined
-  const html = usePage(JSON.stringify([lines, p.status, p.rev, name]), (m) => (c ? m.renderCheck({ ...where(job), id: p.id, name, to: he, from: c.from || 'the office', lines, sold: c.sold, est: c.est, limit: c.limit, also: c.also, change: !!c.lines })
+  const html = usePage(JSON.stringify([lines, p.status, p.rev, name, c?.ok]), (m) => (c ? m.renderCheck({ ...where(job), id: p.id, name, to: he, from: c.from || 'the office', lines, sold: c.sold, est: c.est, limit: c.limit, also: c.also, change: !!c.lines, ...(c.ok === undefined ? { gone: p.status !== 'Draft' && !c.lines } : { said: { ok: c.ok, ...(c.said ? { day: md(dayHere(c.said)) } : {}), note: c.note, changed: c.changed } }) })
     : m.renderPO({ ...where(job), id: p.id, name: he, rev: p.rev || 1, lines: m.hisLines(m.withChanges(p)), total: all, ...(said ? { answer: said } : {}) })))
+  return <Sees level={level} onClose={onClose} job={job} sub={`${p.id}, ${fmtMoney(all)}`} name={name} html={html} sent={poLine(s, p.id, c ? 'check' : 'po')}
+    goes={c ? checkGoes(s, { id: p.id, jobId: p.jobId, crew: p.crew, lines, who: name }, linkOf(p.id, 'check')) : poGoes(s, p, linkOf(p.id))} phone={(c ? checkerOf(s).phone : phoneOf(s, p.crew)) || ''} full={c ? name : PEOPLE[p.crew].name} />
+}
+/** "can you do this job?", to one of the ones asked */
+function SeeAsk({ level, id, crew, line, onClose }: { level: number; id: string; crew?: string; line?: string; onClose: () => void }) {
+  const s = useStore(), a = s.asks.find((x) => x.id === id), me = a?.list.find((x) => x.crew === crew) || a?.list[0], job = a ? s.jobs[a.jobId] : undefined
+  const html = usePage(JSON.stringify([id, me]), (m) => (a && me ? m.renderAsk({ ...where(job), name: PEOPLE[me.crew].short, lines: me.lines, answer: me.answer ? { say: me.answer.say, day: md(dayHere(me.answer.at)), total: (me.answer.lines || []).reduce((n, l) => n + l.amount, 0), reason: me.answer.reason } : undefined, over: a.given ? (a.given === me.crew ? 'his' : 'taken') : undefined }) : ''))
+  if (!a || !me) return null
+  return <Sees level={level} onClose={onClose} job={job} sub={`${PEOPLE[me.crew].short}, ${cash(me.lines)}`} name={PEOPLE[me.crew].short} html={html} sent={s.notices.find((n) => n.id === line)} goes={askGoes(s, { jobId: a.jobId, crew: me.crew, lines: me.lines }, linkOf(id, 'ask'))} phone={phoneOf(s, me.crew) || ''} full={PEOPLE[me.crew].name} />
+}
+function Sees({ level, onClose, job, sub, name, html, goes, phone, full, sent }: { level: number; onClose: () => void; job?: Job; sub: string; name: string; html: string; goes: Goes; phone: string; full: string; sent?: Notice }) {
   const [seen, setSeen] = React.useState<Seen>('page')
   return (
-    <PoShell level={level} size="est" onClose={onClose} name={job?.name || 'A job'} sub={`${p.id}, ${fmtMoney(all)}`} title={`What ${name} has`} tools={<Tabs value={seen} onChange={setSeen} on={{ wa: true, mail: true }} />} always
+    <PoShell level={level} size="est" onClose={onClose} name={job?.name || 'A job'} sub={sub} title={`What ${name} sees`} tools={<Tabs value={seen} onChange={setSeen} on={{ wa: true, mail: true }} />} always
       footer={<div className="flex w-full justify-end"><Button onClick={onClose} className="max-sm:w-full">Close</Button></div>}>
-      <Gets seen={seen} name={name} html={html} goes={c ? checkGoes(s, { id: p.id, jobId: p.jobId, crew: p.crew, lines, who: name }, linkOf(p.id)) : poGoes(s, p, linkOf(p.id))} phone={(c ? checkerOf(s).phone : phoneOf(s, p.crew)) || ''} full={c ? name : PEOPLE[p.crew].name} project={job?.name || 'a job'} />
+      <Gets seen={seen} name={name} html={html} goes={goes} phone={phone} full={full} project={job?.name || 'a job'} sent={sent} />
     </PoShell>
   )
+}
+/** from its message in the chat */
+export function HisPageModal({ m, level }: { m: { id?: string; as?: 'check' | 'po'; ask?: string; crew?: string; line?: string }; level: number }) {
+  const s = useStore(), p = s.ipos.find((x) => x.id === m.id)
+  return p ? <SeePo level={level} p={p} as={m.as === 'check' && !p.check ? 'po' : m.as} onClose={s.close} /> : m.ask ? <SeeAsk level={level} id={m.ask} crew={m.crew} line={m.line} onClose={s.close} /> : null
 }
 
 /* ---------------- who, and how it reaches him ---------------- */
@@ -219,10 +242,10 @@ function usePage(key: string, draw: (m: Pages) => string): string {
   /* to look at: nothing on it can be pressed, but an area opens */
   return React.useMemo(() => (m ? draw(m).replace(/<script>[\s\S]*?<\/script>/g, '').replace('</head>', '<style>a,button,input,textarea,label{pointer-events:none}@media(max-width:340px){html{zoom:.8}}</style></head>') : ''), [m, key]) // eslint-disable-line react-hooks/exhaustive-deps
 }
-function Gets({ seen, name, html, goes, phone, full, project }: { seen: Seen; name: string; html: string; goes: Goes; phone: string; full: string; project: string }) {
+function Gets({ seen, name, html, goes, phone, full, project, sent }: { seen: Seen; name: string; html: string; goes: Goes; phone: string; full: string; project: string; /** the one that went */ sent?: Notice }) {
   return (
     <div className="flex min-h-full justify-center rounded-[1rem] bg-canvas px-4 py-5 max-sm:-mx-1 max-sm:p-0 max-sm:bg-transparent" data-gets={seen}>
-      {seen === 'page' ? <PageShown html={html} title={`What ${name} gets`} /> : seen === 'wa' ? <Chat goes={goes} phone={phone} full={full} project={project} /> : <MailPreview subject={goes.mail.subject} html={goes.mail.html} className="h-fit w-full max-w-[37.5rem]" />}
+      {seen === 'page' ? <PageShown html={html} title={`What ${name} gets`} /> : seen === 'wa' ? <Chat goes={goes} phone={phone} full={full} project={project} sent={sent} name={name} /> : <MailPreview subject={goes.mail.subject} html={goes.mail.html} className="h-fit w-full max-w-[37.5rem]" />}
     </div>
   )
 }
@@ -244,36 +267,44 @@ function PageShown({ html, title }: { html: string; title: string }) {
     </div>
   )
 }
-/** the message on WhatsApp. More than a day since he wrote to the office: WhatsApp takes only an approved message, or asks him
- *  to answer first */
-function Chat({ goes, phone, full, project }: { goes: Goes; phone: string; full: string; project: string }) {
-  const s = useStore() as Store, us = officePhone(s)
-  const forms = useWaForms((x) => x.forms)
+/** the message on WhatsApp: the one that went, and how far it got. Not sent yet: what he'd get now. More than a day since he wrote
+ *  to the office: WhatsApp takes only an approved message, or asks him to answer first */
+function Chat({ goes, phone, full, project, sent, name }: { goes: Goes; phone: string; full: string; project: string; sent?: Notice; name: string }) {
+  const s = useStore() as Store, us = sent?.wa?.us || officePhone(s)
+  const forms = useWaForms((x) => x.forms), busy = useWaForms((x) => x.busy)
   React.useEffect(() => { void loadForms() }, [])
-  const f = formOf(goes.form)!, ok = !forms || forms.find((x) => x.key === goes.form)?.status === 'approved'
-  const as = canWrite(s, phone) ? 'words' : ok ? 'form' : 'reply', blanks = [full.split(/\s+/)[0] || 'there', project]
+  const f = formOf(goes.form)!, how = forms?.find((x) => x.key === goes.form)?.status, ok = !forms || how === 'approved'
+  const as = sent ? 'sent' : canWrite(s, phone) ? 'words' : ok ? 'form' : 'reply', blanks = [full.split(/\s+/)[0] || 'there', project]
+  const own = splitPage(goes.text), it = sent ? linePage(sent) : null
   return (
     <div className="flex h-fit w-full max-w-[24.5rem] flex-col gap-2 overflow-hidden rounded-[1.25rem] border border-line bg-[#ece5da] pb-5" data-wa-as={as}>
       <div className="mb-2 flex items-center gap-2.5 bg-pure px-4 py-3">
         <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-forest-700 [&_path]:!fill-[#f6f3ec] [&_svg]:h-5 [&_svg]:w-5" dangerouslySetInnerHTML={{ __html: MARK }} />
         <span className="min-w-0 text-[0.9375rem] font-semibold leading-snug text-ink">Cobblestone{us && <span className="block text-[0.8125rem] font-normal text-muted" data-wa-from>{phoneShown(us)}</span>}</span>
       </div>
-      {as === 'words' ? <Bubble text={goes.text} /> : as === 'form' ? <Bubble text={formWords(f, blanks)} button={f.button?.text} /> : (
+      {sent && it ? (
+        <>
+          <Bubble text={it.words} button={it.page?.button} faint={!!sent.wa!.waiting} />
+          <p className={cn('m-0 px-5 pt-1 text-center text-[0.875rem] leading-snug', sent.wa!.failed ? 'text-bad-700' : 'text-ink-2')} data-wa-got>{sent.wa!.failed ? `It didn’t go. ${sent.wa!.failed}` : sent.wa!.waiting ? `${name} gets this when he answers the office.` : lineState(sent)}</p>
+        </>
+      ) : as === 'words' ? <Bubble text={own.words} button={own.page?.button} /> : as === 'form' ? <Bubble text={formWords(f, blanks)} button={f.button?.text} /> : (
         <>
           <Bubble text={formWords(formOf('reply')!, blanks)} />
           <p className="m-0 px-5 py-1.5 text-center text-[0.875rem] leading-snug text-ink-2" data-wa-first>He hasn’t written to the office today, so WhatsApp asks him to answer first. This comes the moment he does.</p>
-          <Bubble text={goes.text} faint />
+          <Bubble text={own.words} button={own.page?.button} faint />
+          {/* (Dec 29) this step goes away once Meta approves the message: asked for right here */}
+          {how === 'pending' ? <p className="m-0 px-5 pt-1 text-center text-[0.875rem] leading-snug text-ink-2" data-wa-pending>Meta is looking at our message. Once it’s approved, he gets it right away.</p>
+            : REAL.admin && REAL.waForms && forms && <div className="px-4 pt-2"><Button className="w-full" disabled={busy} onClick={() => void loadForms({ submit: true })} data-wa-approve>{busy ? 'Sending' : 'Ask Meta to let it go right away'}</Button></div>}
         </>
       )}
     </div>
   )
 }
 function Bubble({ text, button, faint }: { text: string; button?: string; faint?: boolean }) {
-  const parts = text.split(/(https?:\/\/\S+)/)
   return (
     <div className={cn('mx-4 max-w-[19rem] self-start overflow-hidden rounded-[0.875rem] rounded-tl-[0.25rem] bg-[#ffffff] text-[0.9375rem] leading-[1.4] text-ink shadow-[0_1px_1px_rgba(31,30,27,.08)]', faint && 'opacity-60')} data-wa-bubble>
-      <p className="m-0 break-words px-3.5 py-2.5">{parts.map((x, i) => (i % 2 ? <span key={i} className="text-brand-700 underline">{x}</span> : <React.Fragment key={i}>{x}</React.Fragment>))}</p>
-      {button && <div className="border-t border-line-2 px-3.5 py-2.5 text-center font-semibold text-brand-700">{button}</div>}
+      <p className="m-0 whitespace-pre-wrap break-words px-3.5 py-2.5">{text}</p>
+      {button && <div className="flex items-center justify-center gap-2 border-t border-line-2 px-3.5 py-2.5 font-semibold text-brand-700" data-wa-button><SquareArrowOutUpRight className="h-4 w-4" />{button}</div>}
     </div>
   )
 }

@@ -45,6 +45,7 @@ import { NewAutomationModal, AutomationModal } from '@/tileos/features/automatio
 import { PunchNewModal } from '@/tileos/features/punch'
 import { POsPage, MaterialPOModal, SupplierOrderModal, NewPOModal } from '@/tileos/features/pos'
 import { IPOModal, BookInstallerModal } from '@/tileos/features/pobook'
+import { HisPageModal } from '@/tileos/features/sendpo'
 import { QbRatesModal } from '@/tileos/features/qbratesui'
 import { NotifyModal } from '@/tileos/features/notify'
 import { PushOpener } from '@/tileos/features/pushopen'
@@ -202,6 +203,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'po': return <MaterialPOModal id={m.id} level={level} />
     case 'supplierorder': return <SupplierOrderModal level={level} />
     case 'ipo': return <IPOModal id={m.id} level={level} />
+    case 'hispage': return <HisPageModal m={m as any} level={level} />
     case 'book': return <BookInstallerModal jobId={m.jobId} crew={m.crew} instead={m.instead} ests={m.ests} level={level} />
     case 'qbrates': return <QbRatesModal level={level} crew={m.crew} />
     case 'newpo': return <NewPOModal jobId={m.jobId} prefill={m.prefill} fromEstimate={m.fromEstimate} fromTakeoff={m.fromTakeoff} fromTask={m.fromTask} level={level} />

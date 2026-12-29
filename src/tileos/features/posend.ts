@@ -11,6 +11,7 @@ import { mailLive, emailIPO, installerEmails } from './mailout'
 import { sendPage } from './wachat'
 import { NOT_LIVE, pagesReady, takeChecks } from './pocheck'
 import { tellOthers } from './poask'
+import { takeStates } from './waline'
 import { poGoes } from './pomail'
 import { phoneOf } from './mytasks'
 import { answerIPO } from './flows2'
@@ -39,7 +40,7 @@ export async function deliverIPO(ipoId: string): Promise<void> {
   if (mail && mailLive() && installerEmails(s, p.crew).length) { if (await emailIPO(p.id, { quietOk: true, link: link || undefined })) did.push('email') }
   else if (mail && !installerEmails(s, p.crew).length) bad.push('no email')
   const said = did.length ? `Sent to ${first} by ${did.join(' and ')}${later ? '. On WhatsApp it opens once he replies' : ''}` : `Not sent to ${first}: ${bad.join(', ')}`
-  useStore.setState((st: any) => { const x = st.ipos.find((y: any) => y.id === ipoId); if (x) { x.log.push({ date: NOW, who: 'system', text: said }); x.missed = did.length ? undefined : bad.join(', ') || 'not sent' } if (x && did.length) tell(st, `ipo-${ipoId}-${x.rev || 1}-sent`, `${first} got his PO · ${job}`, { jobId: p.jobId, by: meOf(st.role) }) })
+  useStore.setState((st: any) => { const x = st.ipos.find((y: any) => y.id === ipoId); if (x) { x.log.push({ date: NOW, who: 'system', text: said }); x.by = did.length ? did : undefined; x.missed = did.length ? undefined : bad.join(', ') || 'not sent' } if (x && did.length) tell(st, `ipo-${ipoId}-${x.rev || 1}-sent`, `${first} got his PO · ${job}`, { jobId: p.jobId, by: meOf(st.role) }) })
   showPop(did.length
     ? { title: `${p.id} sent to ${first} by ${did.join(' and ')}`, sub: later ? 'He hasn’t written to the office today, so WhatsApp asks him to reply first. The PO goes the moment he does.' : 'His answer shows here by itself.' }
     : { title: `${p.id} didn’t reach ${first}`, sub: `${bad.join('. ')}. Add his number or email on his page, then send it again.`, tone: 'warn' })
@@ -57,7 +58,7 @@ export function watchPoAnswers() {
   if (watching) return
   watching = true
   /* (Dec 26) and what whoever looks them over did, and the ones asked who didn't get the job */
-  const go = () => { t = null; takeChecks(); takePoAnswers(); tellOthers() }
+  const go = () => { t = null; takeChecks(); takePoAnswers(); tellOthers(); takeStates() }
   let t: ReturnType<typeof setTimeout> | null = setTimeout(go, 4200)
-  useStore.subscribe((st, prev) => { if (st.ipos !== prev.ipos && !t) t = setTimeout(go, 1200) })
+  useStore.subscribe((st, prev) => { if ((st.ipos !== prev.ipos || st.notices !== prev.notices) && !t) t = setTimeout(go, 1200) })
 }

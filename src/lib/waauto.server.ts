@@ -35,13 +35,14 @@ export async function waAutoNow(tz = "America/New_York"): Promise<{ sent: number
   if (!due.length) return { sent: 0, due: 0 };
   const { data: done } = await db().from("tileos_push_sent").select("tag").in("tag", due.map((m) => m.tag));
   const already = new Set(((done || []) as { tag: string }[]).map((x) => x.tag));
-  const { sendForm } = await import("./telnyx.server");
+  const [{ sendForm }, { keepOurs }, { formOf, formWords }] = await Promise.all([import("./telnyx.server"), import("./whatsapp.server"), import("./waforms")]);
   let sent = 0;
   for (const m of due.filter((x) => !already.has(x.tag))) {
     const { error } = await db().from("tileos_push_sent").insert({ tag: m.tag });
     if (error) continue;
     const r = await sendForm(m.to, m.form, m.params).catch(() => ({ ok: false as const, why: "unreachable" }));
-    if (r.ok) sent++;
+    /* (Dec 29) what went out by itself is in their chat too, like everything else */
+    if (r.ok) { sent++; await keepOurs({ id: `wa.auto.${m.tag.replace(/[^\w.-]/g, "-").slice(0, 80)}`, phone: m.to, body: formWords(formOf(m.form)!, m.params), sent: r, more: { form: m.form } }).catch(() => undefined); }
     else await db().from("tileos_push_sent").delete().eq("tag", m.tag).then(() => undefined, () => undefined);
   }
   return { sent, due: due.length };

@@ -99,7 +99,7 @@ export async function deliverCheck(ipoId: string): Promise<void> {
     if (r.ok) did.push('WhatsApp'); else bad.push(`WhatsApp: ${r.why}`)
   } else if (wa && !c.phone) bad.push('no phone number')
   if (link && mail && c.email) { if (await emailWork([c.email], goes!.mail)) did.push('email'); else bad.push('the email didn’t go') } else if (mail && !wa && !c.email) bad.push('no email')
-  S().commit((st) => { const x = st.ipos.find((y) => y.id === ipoId); if (x?.check) { x.check.missed = did.length ? undefined : bad.join(', ') || 'not sent'; x.log.push({ date: NOW, time: clockNow(), who: 'system', text: did.length ? `${c.name} has it by ${did.join(' and ')}${later ? '. On WhatsApp it opens once he replies' : ''}` : `It didn’t reach ${c.name}: ${bad.join(', ')}` }) } }, undefined, { undo: false })
+  S().commit((st) => { const x = st.ipos.find((y) => y.id === ipoId); if (x?.check) { x.check.by = did.length ? did : undefined; x.check.missed = did.length ? undefined : bad.join(', ') || 'not sent'; x.log.push({ date: NOW, time: clockNow(), who: 'system', text: did.length ? `${c.name} has it by ${did.join(' and ')}${later ? '. On WhatsApp it opens once he replies' : ''}` : `It didn’t reach ${c.name}: ${bad.join(', ')}` }) } }, undefined, { undo: false })
   if (!did.length) showPop({ title: `It didn’t reach ${c.name}`, sub: `${bad.join('. ')}. Add his number or his email on the PO, then send it again.`, tone: 'warn' })
 }
 

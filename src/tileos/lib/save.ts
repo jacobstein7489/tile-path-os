@@ -77,14 +77,16 @@ export const REAL: {
   /** (Dec 23) a new WhatsApp message taken by this screen — false: another one has it */
   waClaim?: (notice: string) => Promise<boolean>
   /** (Dec 23) a WhatsApp message from the office's number — window: it's been more than a day since they wrote */
-  waSend?: (to: string, text: string) => Promise<{ ok: true; id: string } | { ok: false; why: string; window?: boolean }>
+  waSend?: (to: string, text: string) => Promise<{ ok: true; id: string; /** (Dec 29) the number it went from */ from?: string } | { ok: false; why: string; window?: boolean }>
   waSetup?: () => Promise<{ ok: true; url: string; key: boolean; signed: boolean } | { ok: false; why: string }>
   /** (Dec 23) the Telnyx side done by Tile OS: the profile with its address, every WhatsApp number linked to it */
   waConnect?: () => Promise<{ ok: true; numbers: { phone: string; name?: string; state: string; linked: boolean }[]; profile: string } | { ok: false; why: string }>
   /** (Dec 24) the approved messages at Meta: how each stands; submit: sent to Meta (the admin) */
   waForms?: (submit?: boolean) => Promise<{ ok: true; forms: import('@/lib/waforms').WaFormState[] } | { ok: false; why: string }>
   /** (Dec 24) an approved message from the office's number; then: the answer that goes once they reply */
-  waSendForm?: (to: string, form: string, params: string[], then?: { id: string; text: string; name?: string; by?: string }, /** (Dec 26) the page its button opens */ page?: string) => Promise<{ ok: true; id: string } | { ok: false; why: string }>
+  waSendForm?: (to: string, form: string, params: string[], then?: { id: string; text: string; name?: string; by?: string }, /** (Dec 26) the page its button opens */ page?: string) => Promise<{ ok: true; id: string; from?: string } | { ok: false; why: string }>
+  /** (Dec 29) how far messages of ours got (sent, delivered, read, or why not), by WhatsApp's own ids */
+  waHow?: (ids: string[]) => Promise<Record<string, { state: string; at: string; why?: string }>>
   /** (Dec 8) Google Maps (the real app, once its key is in): suggestions for an address as it's typed */
   places?: { suggest: (q: string, near?: { lat: number; lng: number } | null) => Promise<{ ok: true; list: { id: string; text: string; main: string; sub: string }[] } | { ok: false; why: string; detail?: string }>
     /** (Dec 8, evening) where an address is (the day's route) — near where you are when that's known */
