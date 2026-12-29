@@ -486,7 +486,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
       ) : p.status === 'Rejected' ? <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id, ests: p.ests })} className={NEXT}>Pick another installer</Button> : null
   const tag = <span data-ipo-status><EstTag cat={x.cat} word={x.label} /></span>
   const del = () => askDelete(`Delete ${p.id}?`, () => deleteIPO(p.id), `${who}’s PO, ${fmtMoney(ipoTotal(p))}`)
-  const facts = [`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, has ? `Sent ${md(dayHere(p.check!.at))}` : p.date, (has || p.status === 'Sent') && poStuck(s, p.id, has ? 'check' : 'po') !== 'yes' ? poGot(s, p.id, has ? 'check' : 'po') : '', p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')
+  const facts = [`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, has && x.label !== 'Not sent yet' ? `Sent ${md(dayHere(p.check!.at))}` : p.date, (has || p.status === 'Sent') && poStuck(s, p.id, has ? 'check' : 'po') !== 'yes' ? poGot(s, p.id, has ? 'check' : 'po') : '', p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')
   return (
     <>
       <PoShell level={level} size="est" onClose={s.close} name={job?.name || 'Company'} sub={made.length ? `Estimate ${made.join(' and ')}${ratio.sold ? `, ${fmtMoney(ratio.sold)}` : ''}` : job?.address && job.address !== job.name ? job.address : undefined}

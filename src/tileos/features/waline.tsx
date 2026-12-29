@@ -87,6 +87,10 @@ export function follow(sid?: string) {
 export function takeStates() {
   const s0 = S()
   if (!['owner', 'pm', 'office'].includes(s0.role)) return
+  /* (before today) "please reply to this message" went, and the PO waits behind it: he doesn't have it */
+  const openOf = (s: Pick<Store, 'ipos'>, page: OurPage | null) => { const p = page?.id ? s.ipos.find((x) => x.id === page.id) : undefined, on = page?.kind === 'check' ? p?.check : page?.kind === 'po' ? p : undefined; return p && on && !on.own && !on.mine && (page!.kind === 'check' ? p.check!.ok === undefined && !p.check!.seen : p.status === 'Sent' && !p.seen) ? on : undefined }
+  const behind = s0.notices.filter((n) => n.wa?.waiting && openOf(s0, linePage(n).page))
+  if (behind.length) s0.commit((s) => behind.forEach((n) => { const on = openOf(s, linePage(n).page); if (on) { on.own = true; on.by = (on.by || []).filter((x) => x !== 'WhatsApp') } }), undefined, { undo: false })
   for (const n0 of s0.notices.filter((n) => n.wa?.state === 'failed' && !n.wa.told)) {
     const w0 = n0.wa!, why = w0.failed || 'WhatsApp didn’t say why.', late = Date.now() - Date.parse(w0.at || '') > 3600_000
     /* "please reply" didn't reach him: what waits behind it won't go either */
