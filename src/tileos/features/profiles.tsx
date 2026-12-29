@@ -434,7 +434,7 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
         <div className="grid grid-cols-[minmax(0,1fr)_18.75rem] gap-8 max-lg:grid-cols-1">
           <Section title="Now">
             {now ? (
-              <OpenRow icon={<HardHat />} tone="ok" title={s.jobs[now.jobId]?.name} sub={`${now.label} · ${now.workers || 2} people · ${shortDate(now.start)} – ${shortDate(now.end)}`} right={<span className="tnum text-muted">{s.jobs[now.jobId]?.pct || 0}%</span>} onClick={() => s.open({ t: 'job', id: now.jobId })} />
+              <OpenRow icon={<HardHat />} tone="ok" title={s.jobs[now.jobId]?.name} sub={`${now.label}${now.workers ? ` · ${now.workers} people` : ''} · ${shortDate(now.start)} – ${shortDate(now.end)}`} right={<span className="tnum text-muted">{s.jobs[now.jobId]?.pct || 0}%</span>} onClick={() => s.open({ t: 'job', id: now.jobId })} />
             ) : <div className="py-3 text-[0.875rem] text-muted">Not on a job today.</div>}
             {lastUpdate && <OpenRow icon={<FileText />} tone="neutral" title={`Last daily update · ${lastUpdate.date}`} sub={lastUpdate.rooms.map((r) => `${r.room}: ${r.items.map((i) => `${i.surface} to ${i.to}%`).join(', ')}`).join(' · ')} onClick={() => s.open({ t: 'job', id: now!.jobId, tab: 'scope' })} />}
             {last && <OpenRow icon={<Receipt />} tone={PAY_STATE[last.state].tone === 'bad' ? 'bad' : PAY_STATE[last.state].tone === 'ok' ? 'ok' : 'warn'} title={`Pay · week of ${PAY_WEEKS[0].label}`} sub={`${PAY_STATE[last.state].label}${last.bill ? ` · his bill ${fmtMoney(last.bill.amount)}` : ''}`} right={<Money n={last.calc.total} />} onClick={() => s.open({ t: 'pay', crew: id, week: PAY_WEEKS[0].key })} />}
@@ -473,7 +473,7 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
           empty="Nothing booked."
           cols={[
             { label: 'Project', cell: (b) => <Two title={s.jobs[b.jobId]?.name} sub={b.label} /> },
-            { label: 'People', w: 90, hide: 'md', cell: (b) => <span className="text-[0.84375rem] tnum text-ink-2">{b.workers || 2}</span> },
+            { label: 'People', w: 90, hide: 'md', cell: (b) => <span className="text-[0.84375rem] tnum text-ink-2">{b.workers || ''}</span> },
             { label: 'Dates', w: 150, right: true, cell: (b) => <span className="text-[0.84375rem] tnum text-ink-2">{shortDate(b.start)} – {shortDate(b.end)}</span> },
             { label: 'Status', w: 170, hide: 'md', cell: (b) => <EstTag cat={b.end < TODAY ? 'quiet' : b.start <= TODAY ? 'approved' : 'sent'} word={b.end < TODAY ? 'Done' : b.start <= TODAY ? 'On site' : 'Booked'} /> },
           ]}

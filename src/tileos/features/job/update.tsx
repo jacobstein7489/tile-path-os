@@ -263,6 +263,8 @@ const SLOT = 'h-[3.75rem] w-[3.75rem] shrink-0 !aspect-square rounded-[0.875rem]
 /* ---------------- today's update: what the office gets ---------------- */
 /** the crew it's about: the project's, else the crew booked that day */
 const crewOf = (s: ReturnType<typeof useStore.getState>, job: Job, day: string): PersonKey => job.crew || (s.bookings.find((b) => b.jobId === job.id && b.start <= day && b.end >= day)?.crew as PersonKey) || (s.role === 'crew' ? 'philip' : 'ys')
+/** how many people were there: what the crew list says for that day. Nobody said: no number (it said 2 on every job) */
+const peopleOn = (job: Job, day: string): number | undefined => (job.crewPlan?.day === day ? job.crewPlan : job.onSite?.day === day ? job.onSite : undefined)?.workers || undefined
 /** (Dec 29) all that goes in an update: the same whether he pressed Save, or filmed it and went on to the next job */
 export function inputOf(s: Store, job: Job, day: string, d: Pick<Draft, 'marks' | 'photos' | 'read' | 'entry'>, o: Partial<More> & { /** its first one, on a job that was going already */ first?: boolean } = {}): DailyInput {
   const rooms = (s.rooms[job.id] || []).filter((r) => r.surfaces.length), noRooms = !rooms.length, read = d.read
@@ -275,7 +277,7 @@ export function inputOf(s: Store, job: Job, day: string, d: Pick<Draft, 'marks' 
   Object.entries(d.photos).filter(([, l]) => l.length).forEach(([k, list]) => { const [room, surface] = k.split('::'); roomOf(k === '*' || noRooms ? WHOLE : room).media.push(...list.map((m) => (surface && !noRooms ? { ...m, surface } : m))) })
   if (noRooms && o.done?.trim()) roomOf(WHOLE).note = o.done.trim()
   return {
-    who: crewOf(s, job, day), workers: job.workers, blocked: !!o.blocked, shortage: !!o.shortage, change: !!o.change, tomorrow: [], note: o.note?.trim() || undefined, day: day !== TODAY ? day : undefined, rooms: [...byRoom.values()], ...(read?.said ? { heard: read.said } : {}),
+    who: crewOf(s, job, day), workers: peopleOn(job, day), blocked: !!o.blocked, shortage: !!o.shortage, change: !!o.change, tomorrow: [], note: o.note?.trim() || undefined, day: day !== TODAY ? day : undefined, rooms: [...byRoom.values()], ...(read?.said ? { heard: read.said } : {}),
     ...(o.first ? { before: was ? moves.map((m) => ({ room: m.room, surface: m.surface, to: m.to })) : [] } : {}),
   }
 }
@@ -367,6 +369,7 @@ export function ReviewPanel({ job, day, dayPick, onMark, onFilm, film, first, sa
   const lib = React.useRef<HTMLInputElement>(null)
   const camFor = React.useRef('*')
   const who = e0?.who || crewOf(s, job, day)
+  const people = e0 ? e0.workers : peopleOn(job, day)
   const crewName = personOf(who)?.short || PEOPLE[who]?.short || 'The crew'
   const shoot = (key: string) => { camFor.current = key; cam.current?.click() }
   const say = JSON.stringify([d.marks, Object.entries(d.photos).map(([k, l]) => [k, l.map((m) => m.id)]), (read?.rooms || []).map((r) => [r.room, r.say]), note, done, blocked, shortage, change, old]), start = React.useRef(say)
@@ -421,7 +424,7 @@ export function ReviewPanel({ job, day, dayPick, onMark, onFilm, film, first, sa
       <input ref={lib} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => { take('*', e.target.files); e.target.value = '' }} data-review-library />
       <div className="flex flex-wrap gap-2" data-review-chips>
         {dayPick || <span className={chip} data-review-day>{past ? `${dayShort(day)} · put in late` : `Today, ${md(TODAY)}`}</span>}
-        <span className={chip}>{crewName}{job.workers && job.workers > 1 ? ` · ${job.workers} people` : ''}</span>
+        <span className={chip}>{crewName}{people && people > 1 ? ` · ${people} people` : ''}</span>
       </div>
       {noRooms && !read && film}
       {e0?.filling && <Filling jobId={job.id} e={e0} />}
