@@ -23,7 +23,7 @@ import { Avatar, Kbd } from '@/tileos/components/ui/core'
 import { Stone } from '@/tileos/components/ui/stone'
 import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { Eraser, Gauge, Undo2, Percent, UserPen, BellRing, ChartColumn, MapPinned } from 'lucide-react'
-import { reportOn } from '@/tileos/features/teamreport'
+import { reportsFor } from '@/tileos/features/reports'
 import { setupOn, setupLeft } from '@/tileos/features/setup'
 import { roleDef, PEOPLE, STAGE_LABEL, PRICING_STAGES, fmtMoney } from '@/tileos/data/model'
 import { CUSTOMERS } from '@/tileos/data/jobs'
@@ -82,15 +82,13 @@ export const NAV: Record<string, { label: string; icon: React.ElementType; /** (
 /** what a role sees in the menu, in menu order */
 export function navKeys(nav: string[]) {
   /* the inbox comes with Today — every login that has a Today has an inbox */
-  /* (Dec 15) whoever has Billing has Profit beside it, and Leads and Commissions beside Estimates (no Estimates: with
-     Profit) */
+  /* (Dec 15) whoever has Billing and Estimates has Leads beside them */
   const money = nav.includes('money')
   const est = nav.includes('estimates')
-  /* (Dec 24) Commissions and the team report are reports now: in Reports, not menu entries of their own */
-  return nav.filter((k) => k !== 'directory').flatMap((k) => (k === 'today' ? ['today', 'inbox']
+  /* (only what the menu knows: a name it doesn't is left out, never a broken menu) */
+  return Array.from(new Set(nav.filter((k) => k !== 'directory' && !!NAV[k]).flatMap((k) => (k === 'today' ? ['today', 'inbox']
     : k === 'estimates' ? (money ? ['estimates', 'leads'] : ['estimates'])
-    : k === 'money' ? ['money', 'profit']
-    : [k]))
+    : [k]))))
 }
 /* the menu, short: the day on top, then the work, the money, the people — a thin line between them, no names over
    them (the words say it). The four lists of people outside the company are one entry, Contacts */
@@ -112,18 +110,19 @@ export const CONTACT_PAGES = ['clients', 'designers', 'subs', 'suppliers']
 export const menuKeys = (keys: string[]) => { const out = keys.filter((k) => !CONTACT_PAGES.includes(k)); return keys.some((k) => CONTACT_PAGES.includes(k)) ? [...out, 'contacts'] : out }
 /** where an entry goes: Contacts → the first of its lists this login has */
 export const menuPage = (k: string, keys: string[]) => (k === 'contacts' ? CONTACT_PAGES.find((x) => keys.includes(x)) || 'clients' : k)
-/** what a login has in the menu — and the team report for the admin, on his own view */
+/** what a login has in the menu */
 function useNav(): string[] {
   const role = useStore((s) => s.role)
-  const report = useStore((s) => reportOn(s))
+  const report = useStore((s) => reportsFor(s).length > 0)
   /* for now: Set up projects, for the admin, while any open project isn't set up */
   const setup = useStore((s) => setupOn(s))
   /* (Dec 22) a custom login (its own name and pages, Settings → Team): the pages picked for it */
   const own = useStore((s) => (REAL.me ? s.team.find((m) => m.key === REAL.me)?.pages : undefined))
   const nav0 = own?.length ? own : roleDef(role).nav
   const nav = setup ? ['setup', ...nav0] : nav0
-  /* (Dec 24) the team report is in Reports: whoever has it and not Billing still gets Reports for it */
-  return report && !nav.includes('money') && !nav.includes('profit') ? [...nav, 'profit'] : nav
+  /* (Dec 28) Reports: for whoever has one of them ticked (Settings, What each login sees) */
+  const rest = nav.filter((k) => k !== 'profit')
+  return report ? [...rest, 'profit'] : rest
 }
 export const activeNav = (page: string) => (page === 'job' ? 'projects' : page === 'tasks' ? 'today' : page === 'directory' || CONTACT_PAGES.includes(page) ? 'contacts' : page === 'schedule' ? 'upcoming' : page)
 

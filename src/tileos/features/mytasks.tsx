@@ -11,7 +11,7 @@ import { billAct, billOfTask, billSum, runBill } from './taskbill'
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
 import { Button, Avatar, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
 import { TheirsCtx, Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, MonthCal, timeFromNow } from '@/tileos/components/ui/overlay'
-import { Page, Group, EmptyState, Bubbles, PX } from '@/tileos/components/ui/page'
+import { Page, Group, EmptyState, Bubbles } from '@/tileos/components/ui/page'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { PRICING_STAGES, PEOPLE, CREWS, fmtMoney, loginOf, crewWords, crewInfo, type Role, type PersonKey, type Job } from '@/tileos/data/model'
@@ -2439,40 +2439,6 @@ function PartBlock({ p, me, showOwner }: { p: Part; me: PersonKey; showOwner?: b
 export const roleOfPerson = (s: Store, p: PersonKey) => (s.team.find((m) => m.key === p)?.role as Role) || 'office'
 /** what's on someone's Today — the number on their own phone */
 export const theirToday = (s: Store, p: PersonKey) => (p === meOf(s.role) ? todayCount(s, s.role) : countOf(partsOf(s, roleOfPerson(s, p), p, 'today', 'all')))
-/** someone's Today, as they see it on their own phone */
-export function TheirList({ who }: { who: PersonKey }) {
-  const s = useStore()
-  const you = who === meOf(s.role)
-  const parts = you ? partsOf(s, s.role, null, 'today', 'all') : partsOf(s, roleOfPerson(s, who), who, 'today', 'all')
-  const n = countOf(parts)
-  return (
-    <section className="-mx-6 mb-5 border-b border-line-2 max-sm:-mx-4" data-their-list={who}>
-      <div className={cn('flex items-baseline gap-2 pb-2', 'px-6 max-sm:px-4')}>
-        <span className="text-[0.9375rem] font-semibold text-ink">{you ? 'Your Today' : `${PEOPLE[who]?.short || 'Their'}’s Today`}</span>
-        <span className="text-[0.875rem] font-semibold text-faint tnum" data-their-count>{n}</span>
-        <span className="min-w-0 truncate text-[0.8125rem] text-muted">· the same list as on {you ? 'your' : 'their'} phone</span>
-      </div>
-      {n ? (
-        <div className="px-6 pb-4 max-sm:px-4" data-their-cards>
-          <Viewer.Provider value={who}><OneList lines={parts.flatMap((p) => p.lines)} me={who} /></Viewer.Provider>
-        </div>
-      ) : <div className="px-6 pb-4 text-[0.875rem] text-muted max-sm:px-4">Nothing on it today.</div>}
-    </section>
-  )
-}
-/** on nobody's list — a login nobody has, a spot left empty: one line on Team report, so it isn't lost */
-export function NobodyLine() {
-  const s = useStore()
-  const n = countOf(everyoneOf(s, 'today', 'all').nobody)
-  if (!n) return null
-  return (
-    <button onClick={() => s.open({ t: 'nobodylist' })} className={cn('flex min-h-[3rem] w-full items-center gap-3 border-t border-line-2 py-2 text-left transition row-hover', PX)} data-nobody-line>
-      <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium text-ink">On nobody’s list</span>
-      <span className="text-[0.875rem] font-semibold text-warn-700 tnum">{n}</span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
-    </button>
-  )
-}
 export function NobodyModal({ level }: { level: number }) {
   const s = useStore()
   const parts = everyoneOf(s, 'today', 'all').nobody

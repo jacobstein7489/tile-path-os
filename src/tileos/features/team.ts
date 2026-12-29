@@ -1,6 +1,6 @@
 /* The admin's controls: who signs in, what they're called, and what each login sees. */
 import { useStore } from '@/tileos/store'
-import { PEOPLE, ROLES, type Member, type PersonKey, type Role } from '@/tileos/data/model'
+import { PEOPLE, ROLES, reportsOf, type Member, type PersonKey, type Role } from '@/tileos/data/model'
 import { REAL } from '@/tileos/lib/save'
 import { toast } from '@/tileos/lib/pop'
 
@@ -31,6 +31,11 @@ export function updateMember(key: PersonKey, patch: Partial<Member>, msg = 'Save
 }
 export function setAccess(role: Role, page: string, on: boolean) {
   S().commit((s) => {
+    if (page.startsWith('r-')) {
+      const now = reportsOf(role, s.rules.reportsFor?.[role])
+      ;(s.rules.reportsFor ||= {})[role] = on ? Array.from(new Set([...now, page])) : now.filter((p) => p !== page)
+      return
+    }
     const cur = s.access[role] || []
     s.access[role] = on ? Array.from(new Set([...cur, page])) : cur.filter((p) => p !== page)
   })
@@ -40,6 +45,7 @@ export function resetAccess(role: Role) {
   if (!def) return
   S().commit((s) => {
     s.access[role] = [...def.nav]
+    if (s.rules.reportsFor) delete s.rules.reportsFor[role]
   }, `${roleName(role)} back to the standard pages`, { undo: false })
 }
 

@@ -130,19 +130,37 @@ export const roleDef = (r: Role) => {
 /** the pages a login can be given, in menu order */
 export const ACCESS_PAGES: { key: string; label: string; group: string }[] = [
   { key: 'today', label: 'Today', group: '' },
-  { key: 'estimates', label: 'Estimates', group: 'Work' },
-  { key: 'leads', label: 'Leads', group: 'Work' },
   { key: 'projects', label: 'Projects', group: 'Work' },
   { key: 'upcoming', label: 'Schedule', group: 'Work' },
-  { key: 'pos', label: 'Purchase orders', group: 'Money' },
-  { key: 'pay', label: 'Installer pay', group: 'Money' },
+  { key: 'tile', label: 'Tile', group: 'Work' },
+  { key: 'pos', label: 'Purchase orders', group: 'Work' },
+  { key: 'leads', label: 'Leads', group: 'Sales' },
+  { key: 'estimates', label: 'Estimates', group: 'Sales' },
   { key: 'money', label: 'Billing', group: 'Money' },
-  { key: 'items', label: 'Items', group: 'Money' },
-  { key: 'clients', label: 'Clients', group: 'People' },
-  { key: 'designers', label: 'Designers', group: 'People' },
-  { key: 'subs', label: 'Installers', group: 'People' },
-  { key: 'suppliers', label: 'Suppliers', group: 'People' },
+  { key: 'pay', label: 'Installer pay', group: 'Money' },
+  { key: 'clients', label: 'Clients', group: 'Company' },
+  { key: 'designers', label: 'Designers', group: 'Company' },
+  { key: 'subs', label: 'Installers', group: 'Company' },
+  { key: 'suppliers', label: 'Suppliers', group: 'Company' },
+  { key: 'items', label: 'Items', group: 'Company' },
+  /* (Dec 28, Jacob: "what each login sees… accounting, the commission") each report is its own tick */
+  { key: 'r-profit', label: 'Profit by project', group: 'Reports' },
+  { key: 'r-billed', label: 'Invoiced and paid', group: 'Reports' },
+  { key: 'r-owed', label: 'Who owes us', group: 'Reports' },
+  { key: 'r-winrate', label: 'Win rate', group: 'Reports' },
+  { key: 'r-commissions', label: 'Commissions', group: 'Reports' },
+  { key: 'r-crews', label: 'Where the crews are', group: 'Reports' },
 ]
+const ALL_REPORTS = ACCESS_PAGES.filter((x) => x.key.startsWith('r-')).map((x) => x.key)
+/** the reports a login starts with, till someone ticks one: the books see the money, whoever runs the jobs sees the crews */
+const FIRST_REPORTS: Partial<Record<Role, string[]>> = { owner: ALL_REPORTS, accounting: ALL_REPORTS.filter((k) => k !== 'r-crews'), pm: ['r-crews'], site: ['r-crews'] }
+/** the reports a login sees. A custom login: the ones picked for it. The rest: what's ticked in Settings (the company rules
+ *  keep it: rules.reportsFor, never the list of pages, which an older version of the app would try to put in its menu) */
+export function reportsOf(role: Role, picked?: string[], own?: string[]): string[] {
+  if (own?.length) return own.some((k) => k.startsWith('r-')) ? own.filter((k) => ALL_REPORTS.includes(k)) : own.includes('money') ? FIRST_REPORTS[role] || [] : []
+  if (role === 'owner') return ALL_REPORTS
+  return picked ? picked.filter((k) => ALL_REPORTS.includes(k)) : FIRST_REPORTS[role] || []
+}
 /** the people who sign in — the admin adds them, names them and picks their login */
 /** another way to reach someone — a cell besides the office line, a billing email — with what it's for */
 export interface Reach { kind: 'phone' | 'email'; value: string; label?: string }

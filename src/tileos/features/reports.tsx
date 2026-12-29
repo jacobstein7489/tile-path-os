@@ -8,46 +8,42 @@ import { ChevronRight } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Page, PageBack } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
-import type { PersonKey } from '@/tileos/data/model'
+import { reportsOf } from '@/tileos/data/model'
+import { REAL } from '@/tileos/lib/save'
 import { ProfitPage } from './profit'
 import { CommissionsPage, commOwed } from './commissions'
-import { TeamReportPage, reportOn, teamStats } from './teamreport'
 import { WinRatePage } from './winrate'
 import { CrewsReportPage, crewsNow } from './crewsreport'
 import { useBooks, loadBooks, jobsMoney, money } from './reportsdata'
 import { useSales, loadSales, salesReport, bidsOf, pipeReport } from './reportsales'
 
-export type ReportKey = 'profit' | 'billed' | 'owed' | 'winrate' | 'commissions' | 'crews' | 'team'
-type Def = { key: ReportKey; group: 'Money' | 'Sales' | 'Team'; name: string; what: string }
+export type ReportKey = 'profit' | 'billed' | 'owed' | 'winrate' | 'commissions' | 'crews'
+type Def = { key: ReportKey; group: 'Money' | 'Sales' | 'Work'; name: string; what: string }
 export const REPORTS: Def[] = [
   { key: 'profit', group: 'Money', name: 'Profit by project', what: 'What each project made: invoiced, less its bills and checks' },
   { key: 'billed', group: 'Money', name: 'Invoiced and paid', what: 'Month by month, and by builder' },
   { key: 'owed', group: 'Money', name: 'Who owes us', what: 'Open invoices, by how late' },
   { key: 'winrate', group: 'Sales', name: 'Win rate', what: 'What we quoted and what we won' },
   { key: 'commissions', group: 'Sales', name: 'Commissions', what: 'What each salesperson earned, and is owed' },
-  { key: 'crews', group: 'Team', name: 'Where the crews are', what: 'Each job, its crew, and what’s still open' },
-  { key: 'team', group: 'Team', name: 'On time', what: 'How often each person gets things done by their day' },
+  { key: 'crews', group: 'Work', name: 'Where the crews are', what: 'Each job, its crew, and what’s still open' },
 ]
-/** the reports a login sees: the money ones with Billing (the admin, the books); where the crews are for whoever runs
- *  the jobs; on time for the admin, on his own view */
-export function reportsFor(s: Store): Def[] {
-  const money = s.role === 'owner' || s.role === 'accounting'
-  const crews = s.role === 'owner' || s.role === 'pm' || s.role === 'site'
-  const team = reportOn(s)
-  return REPORTS.filter((r) => (r.group === 'Money' || r.group === 'Sales' ? money : r.key === 'crews' ? crews : team))
+/** the reports a login sees: the ones ticked for it in Settings, What each login sees */
+export function reportsFor(s: Pick<Store, 'role' | 'rules' | 'team'>): Def[] {
+  const own = REAL.me ? s.team.find((m) => m.key === REAL.me)?.pages : undefined
+  const on = reportsOf(s.role, s.rules.reportsFor?.[s.role], own)
+  return REPORTS.filter((r) => on.includes(`r-${r.key}`))
 }
 
-export function ReportsPage({ todayOf, after }: { todayOf?: (s: Store, p: PersonKey) => number; after?: React.ReactNode }) {
+export function ReportsPage() {
   const s = useStore()
   const list = reportsFor(s)
   const route = s.route
-  /* old links: the team report and Commissions had pages of their own; Profit's tabs */
-  const asked = (route.page === 'team' ? 'team' : route.page === 'commissions' ? 'commissions' : route.id || (route.tab === 'billed' || route.tab === 'owed' ? route.tab : undefined)) as ReportKey | undefined
+  /* old links: Commissions had a page of its own; Profit's tabs */
+  const asked = (route.page === 'commissions' ? 'commissions' : route.id || (route.tab === 'billed' || route.tab === 'owed' ? route.tab : undefined)) as ReportKey | undefined
   const one = list.length === 1
   const cur = list.find((r) => r.key === asked) || (one ? list[0] : undefined)
   if (!cur) return <ReportsHome list={list} />
-  const body = cur.key === 'team' ? <TeamReportPage todayOf={todayOf} after={after} />
-    : cur.key === 'commissions' ? <CommissionsPage />
+  const body = cur.key === 'commissions' ? <CommissionsPage />
     : cur.key === 'winrate' ? <WinRatePage />
     : cur.key === 'crews' ? <CrewsReportPage />
     : <ProfitPage report={cur.key} />
@@ -79,11 +75,6 @@ function useNumbers(list: Def[]): Partial<Record<ReportKey, { v: string; bad?: b
     if (sales && has('winrate')) { const p = pipeReport(bidsOf(s, sales)); if (p.rate != null) out.winrate = { v: `${p.rate}%` } }
     if (has('commissions')) { const o = commOwed(s); if (o >= 1) out.commissions = { v: money(o) } }
     if (has('crews')) { const c = crewsNow(s); if (c.on.length) out.crews = { v: `${c.on.length} ${c.on.length === 1 ? 'job' : 'jobs'}` } }
-    if (has('team')) {
-      const rows = teamStats(s, 30)
-      const set = rows.reduce((n, r) => n + r.set, 0)
-      if (set) out.team = { v: `${Math.round((rows.reduce((n, r) => n + r.onTime, 0) / set) * 100)}%` }
-    }
     return out
   }, [s.jobs, s.tasks, s.punch, s.bookings, s.crewDays, s.rules, books, sales]) // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -92,7 +83,7 @@ function useNumbers(list: Def[]): Partial<Record<ReportKey, { v: string; bad?: b
 function ReportsHome({ list }: { list: Def[] }) {
   const s = useStore()
   const nums = useNumbers(list)
-  const groups = (['Money', 'Sales', 'Team'] as const).map((g) => ({ g, items: list.filter((r) => r.group === g) })).filter((x) => x.items.length)
+  const groups = (['Work', 'Money', 'Sales'] as const).map((g) => ({ g, items: list.filter((r) => r.group === g) })).filter((x) => x.items.length)
   return (
     <Page title="Reports" bare>
       <div className={cn('grid items-start gap-x-6 gap-y-6 pt-1', groups.length >= 3 ? 'lg:grid-cols-2 2xl:grid-cols-3' : groups.length === 2 ? 'lg:grid-cols-2' : 'max-w-[40rem]')} data-reports-home>
