@@ -20,6 +20,7 @@ import { TileImg } from '@/tileos/components/ui/swatch'
 import { HEAD_ROW } from '@/tileos/components/ui/page'
 import type { Job } from '@/tileos/data/model'
 import { printNode } from '@/tileos/lib/print'
+import { askDelete } from '@/tileos/components/ui/sure'
 
 export type Pattern = 'stack' | 'half' | 'third' | 'vertical'
 export const PATTERNS: { key: Pattern; label: string }[] = [
@@ -606,7 +607,7 @@ export function LayoutModal({ jobId, room, surface, tile: tileTag, level }: { jo
                 <div key={h.id} className="rounded-xl border border-line px-3 py-2" data-cutout-row={h.kind}>
                   <div className="flex items-center justify-between">
                     <span className="text-[0.8125rem] font-semibold text-ink">{CUT_LABEL[h.kind]}</span>
-                    <button aria-label={`Take the ${CUT_LABEL[h.kind].toLowerCase()} off`} onClick={() => { setHoles((hs) => hs.filter((y) => y.id !== h.id)); if (start === `on:${h.id}`) setStart('best') }} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-faint hover:bg-wash-2 hover:text-bad-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                    <button type="button" aria-label={`Delete the ${CUT_LABEL[h.kind].toLowerCase()}`} onClick={() => askDelete(`Delete the ${CUT_LABEL[h.kind].toLowerCase()}?`, () => { setHoles((hs) => hs.filter((y) => y.id !== h.id)); if (start === `on:${h.id}`) setStart('best') })} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-faint hover:bg-wash-2 hover:text-bad-600"><Trash2 className="h-3.5 w-3.5" /></button>
                   </div>
                   <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1.5">
                     <Inch label="Wide" value={h.w} onChange={(n) => setHole(h.id, { w: n })} min={1} />

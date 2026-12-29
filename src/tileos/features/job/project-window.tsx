@@ -270,7 +270,7 @@ export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, on
       {/* (Dec 24, Jacob: "I want to duplicate the project") the same client, designer, tile store and scope of work */}
       {canEdit && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => s.open({ t: 'dupproject', id: job.id })} data-project-duplicate>Duplicate this project</MenuItem>}
       {/* the same project twice (an estimate brought in, and the project): one of them, joined into the other */}
-      {['owner', 'pm'].includes(role) && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'job', id: job.id })}>Delete this project…</MenuItem></>}
+      {['owner', 'pm'].includes(role) && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'job', id: job.id })}>Delete project</MenuItem></>}
     </Menu>
   ) : null
   /* (Dec 9, 22:47) no address yet, a Google Maps pin: it says so, and opens it */

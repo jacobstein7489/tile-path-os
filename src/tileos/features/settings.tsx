@@ -1,4 +1,5 @@
 /* Settings — the admin's room: the team and their logins, what each login sees, and the rules the system runs on. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { useNotifyState, type NotifyState } from '@/tileos/lib/notify'
 import { ArrowUp, ArrowDown, Percent, Upload, ShieldCheck, Users, HardHat, Plug, CheckCircle2, Mail, MessageCircle, FolderOpen, BookOpen, UserPlus, Calculator, RotateCcw, Pencil, Check, Smartphone, LogIn, Calendar, Eye, EyeOff, ListChecks, Plus, Trash2, CornerDownRight, Layers, X, FlaskConical, ChevronRight, ChevronDown, MoreHorizontal, Send, Copy, Link2, Map as MapIcon } from 'lucide-react'
@@ -368,7 +369,7 @@ function MemberRow({ k }: { k: PersonKey }) {
             {!admin && !m.uid && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => s.open({ t: 'invite', key: k })}>{m.invited ? 'Invite again' : 'Invite them'}</MenuItem>}
             <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={edit}>Change the details</MenuItem>
             {/* never yourself — your own login would stop working */}
-            {!admin && k !== REAL.me && <MenuItem danger onSelect={() => removeMember(k)} hint="Their login stops working">Remove from the team</MenuItem>}
+            {!admin && k !== REAL.me && <MenuItem danger onSelect={() => askDelete(`Remove ${PEOPLE[k].name} from the team?`, () => removeMember(k), 'Their login stops working. Their open to-dos come to you.', 'Remove')} hint="Their login stops working">Remove from the team</MenuItem>}
           </Menu>
         </>
       )}
@@ -697,7 +698,7 @@ function EstimateSteps() {
                 <Menu align="end" width={220} trigger={<button aria-label={`More for ${d.label}`} className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-wash hover:text-ink"><MoreHorizontal className="h-4 w-4" /></button>}>
                   <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={() => setRenaming({ key: own.key, name: own.label })}>Rename</MenuItem>
                   <MenuSep />
-                  <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => removeCompanyEstStep(own.key)}>Remove</MenuItem>
+                  <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete(`Delete ${own.label}?`, () => removeCompanyEstStep(own.key), 'From every new estimate')}>Delete</MenuItem>
                 </Menu>
               ) : undefined}
             />
@@ -799,7 +800,7 @@ function StepSetting({ d, n, all, last, part, keys }: { d: StepDef; n: number; a
           {d.off
             ? <MenuItem icon={<RotateCcw className="h-4 w-4" />} onSelect={() => setCompanyStepOff(d.key, false)}>Turn back on</MenuItem>
             : <MenuItem icon={<EyeOff className="h-4 w-4" />} hint="Not on any project. The steps after it don’t wait for it" onSelect={() => setCompanyStepOff(d.key, true)}>Turn off</MenuItem>}
-          {!BUILT_IN.has(d.key) && d.custom && !STEP_SHORT[d.key] && <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => removeCompanyStep(d.key)}>Remove</MenuItem>}
+          {!BUILT_IN.has(d.key) && d.custom && !STEP_SHORT[d.key] && <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete(`Delete ${d.label}?`, () => removeCompanyStep(d.key), 'From every project’s steps')}>Delete</MenuItem>}
         </Menu>
       }
     />
@@ -826,12 +827,12 @@ function EstimateDefaults() {
                 {a.surfaces.map((k) => (
                   <span key={k} className="inline-flex h-7 items-center gap-1 rounded-full bg-wash-2 pl-2.5 pr-1 text-[0.78125rem] font-medium text-ink-2">
                     {surfaceOf(s, k).label}
-                    <button aria-label={`Take ${surfaceOf(s, k).label} off ${a.name}`} onClick={() => setCompanyAreaSurfaces(a.name, a.surfaces.filter((x) => x !== k))} className="inline-flex h-5 w-5 items-center justify-center rounded-full text-faint hover:bg-white hover:text-bad-600"><X className="h-3 w-3" /></button>
+                    <button aria-label={`Delete ${surfaceOf(s, k).label} from ${a.name}`} onClick={() => askDelete(`Delete ${surfaceOf(s, k).label}?`, () => setCompanyAreaSurfaces(a.name, a.surfaces.filter((x) => x !== k)), `From ${a.name}`)} className="inline-flex h-5 w-5 items-center justify-center rounded-full text-faint hover:bg-white hover:text-bad-600"><X className="h-3 w-3" /></button>
                   </span>
                 ))}
                 <SurfaceAdd have={a.surfaces} onAdd={(k) => setCompanyAreaSurfaces(a.name, [...a.surfaces, k])} />
               </span>
-              <button aria-label={`Remove ${a.name}`} onClick={() => removeCompanyArea(a.name)} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-bad-50 hover:text-bad-600 max-sm:hidden"><Trash2 className="h-4 w-4" /></button>
+              <button aria-label={`Delete ${a.name}`} onClick={() => askDelete(`Delete ${a.name}?`, () => removeCompanyArea(a.name), 'From the list of rooms')} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-bad-50 hover:text-bad-600 max-sm:hidden"><Trash2 className="h-4 w-4" /></button>
             </div>
           ))}
         </div>
@@ -847,7 +848,7 @@ function EstimateDefaults() {
             {own.map((x) => (
               <span key={x.key} className="inline-flex h-7 items-center gap-1 rounded-full bg-wash-2 pl-2.5 pr-1 text-[0.78125rem] font-medium text-ink-2">
                 {x.label}
-                <button aria-label={`Remove ${x.label}`} onClick={() => removeCompanySurface(x.key)} className="inline-flex h-5 w-5 items-center justify-center rounded-full text-faint hover:bg-white hover:text-bad-600"><X className="h-3 w-3" /></button>
+                <button aria-label={`Delete ${x.label}`} onClick={() => askDelete(`Delete ${x.label}?`, () => removeCompanySurface(x.key), 'From your surfaces')} className="inline-flex h-5 w-5 items-center justify-center rounded-full text-faint hover:bg-white hover:text-bad-600"><X className="h-3 w-3" /></button>
               </span>
             ))}
             {!own.length && <span className="text-[0.8125rem] text-muted">None yet. The standard list covers floors, walls, niches, saddles, metals, waterproofing and more.</span>}

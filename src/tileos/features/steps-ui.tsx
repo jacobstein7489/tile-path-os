@@ -1,5 +1,6 @@
 /* The checklist on screen: the full list inside a project (Game plan tab), and a compact strip for the
  * Projects list. Every row: where it stands, the step, who has it, when, and the one button that does it. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { Check, X, Clock3, Minus, Plus, MoreHorizontal, ChevronDown, Truck, PackageCheck, PackageX, CalendarDays, CornerDownRight, Hourglass, Lock } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
@@ -216,7 +217,7 @@ function StepRow({ job, v }: { job: Job; v: StepView }) {
         {v.custom && v.state !== 'done' && v.state !== 'later' && <MenuItem icon={<Check className="h-4 w-4" />} onSelect={() => markStep(job.id, v.key)}>Mark done</MenuItem>}
         {v.custom && v.state === 'done' && <MenuItem onSelect={() => reopenStep(job.id, v.key)}>Not done after all</MenuItem>}
         {v.state !== 'na' ? <MenuItem onSelect={() => skipStep(job.id, v.key, true)} hint="It drops out of the count">Not needed on this project</MenuItem> : <MenuItem onSelect={() => skipStep(job.id, v.key, false)}>Needed after all</MenuItem>}
-        {v.only && <><MenuSep /><MenuItem danger onSelect={() => removeJobStep(job.id, v.key)}>Remove this step</MenuItem></>}
+        {v.only && <><MenuSep /><MenuItem danger onSelect={() => askDelete('Delete this step?', () => removeJobStep(job.id, v.key), `${v.short}. Only on this project.`)}>Delete</MenuItem></>}
       </Menu>
     </div>
   )
@@ -343,7 +344,7 @@ function SideStep({ job, v }: { job: Job; v: StepView }) {
           {v.state !== 'na' && v.state !== 'done' && <Button size="sm" variant="ghost" onClick={() => { skipStep(job.id, v.key, true); setOpen(false) }}>Not needed</Button>}
           {v.state === 'na' && <Button size="sm" variant="ghost" onClick={() => { skipStep(job.id, v.key, false); setOpen(false) }}>Needed after all</Button>}
           {v.custom && v.state === 'done' && <Button size="sm" variant="ghost" onClick={() => { reopenStep(job.id, v.key); setOpen(false) }}>Not done after all</Button>}
-          {v.only && <Button size="sm" variant="ghost" className="text-bad-600" onClick={() => { removeJobStep(job.id, v.key); setOpen(false) }}>Remove</Button>}
+          {v.only && <Button size="sm" variant="ghost" className="text-bad-600" onClick={() => { setOpen(false); askDelete('Delete this step?', () => removeJobStep(job.id, v.key), `${v.short}. Only on this project.`) }}>Delete</Button>}
           {v.custom && v.state !== 'done' && v.state !== 'later' && v.state !== 'na' && <Button size="sm" variant="primary" icon={<Check />} onClick={() => { markStep(job.id, v.key); setOpen(false) }}>Mark done</Button>}
           {!v.custom && v.state !== 'done' && v.state !== 'later' && v.state !== 'na' && <StepButton job={job} v={v} />}
         </div>

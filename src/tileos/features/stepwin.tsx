@@ -3,6 +3,7 @@
  * like the estimate's path (✓ done, the one it's on, what comes after, whose each one is), and under them the one step
  * you picked with only what it needs — what it is, whose turn, when, the one or two things that finish it. Today, a
  * task or a link opens it; tap another circle and that step shows instead. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import { draftWords } from './postand'
 import { checkOn } from './pocheck'
 import * as React from 'react'
@@ -652,7 +653,7 @@ export function StepModal({ jobId, k: k0raw, level }: { jobId: string; k: string
           ...(v.owner && realOwner(s, v.owner) === meOf(s.role) && v.state !== 'done' && v.state !== 'na' ? [<MenuItem key="ignore" icon={<EyeOff className="h-4 w-4" />} hint="Off your Today. It stays on the project" onSelect={() => { ignoreThings([stepIgnore(job.id, v.key)]); s.closeLevel(level) }} data-step-ignore>Ignore</MenuItem>] : []),
         ]} moreLabel="More for this step"
         /* one added just for this project: the bin takes it off */
-        remove={admin && v.only ? () => { removeJobStep(job.id, v.key); s.close() } : undefined}
+        remove={admin && v.only ? () => askDelete('Delete this step?', () => { removeJobStep(job.id, v.key); s.close() }, `${v.short}. Only on this project.`) : undefined}
         /* the admin gives it to someone else — or takes it over — right here; its day moves the same way */
         whoPick={(admin || v.owner === me) && open ? { people: insidePeople(s), me, current: v.owner, onPick: (p) => setStepOwner(job.id, take, p) } : undefined}
         /* (Dec 7) its day moves the same with no day of its own yet (it's due today) */
@@ -1388,7 +1389,7 @@ function Meeting({ job, v }: { job: Job; v: StepView }) {
           {!done && (
             <span className="flex shrink-0 gap-1.5">
               <Button size="sm" onClick={() => setEdit(true)}>Move it</Button>
-              <Button size="sm" variant="ghost" onClick={() => removeEvent(ev.id)}>Cancel it</Button>
+              <Button size="sm" variant="ghost" onClick={() => askDelete('Cancel this meeting?', () => removeEvent(ev.id), ev.title, 'Cancel the meeting', 'Go back')}>Cancel it</Button>
             </span>
           )}
         </div>
@@ -1708,7 +1709,7 @@ function Installer({ job }: { job: Job }) {
         </OpenRow>
         <RatioMeter r={r} />
         <Actions>
-          <Button onClick={() => s.open({ t: 'ipo', id: ipo.id })}>{ipo.status === 'Accepted' ? 'Open the PO' : 'Adjust the PO'}</Button>
+          <Button onClick={() => s.open({ t: 'ipo', id: ipo.id })}>{ipo.status === 'Accepted' ? 'Open PO' : 'Adjust the PO'}</Button>
           {/* (Dec 26) looked over by David first: sent from its window */}
           {ipo.status === 'Draft' && !ipo.check && !checkOn(s) && <Button variant="primary" icon={<Send />} onClick={() => sendDraftIPO(ipo.id)}>Send it to {PEOPLE[ipo.crew].short}</Button>}
         </Actions>

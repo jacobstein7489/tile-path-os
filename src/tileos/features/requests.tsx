@@ -16,6 +16,7 @@ import { isoFromLabel, labelFromIso, TODAY } from '@/tileos/lib/today'
 import { matBy } from './flows'
 import { insidePeople, fieldPeople } from './steps-ui'
 import { WinTile } from './winhead'
+import { askDelete } from '@/tileos/components/ui/sure'
 import { keepFiles } from '@/tileos/lib/files'
 import type { Task } from '@/tileos/data/work'
 
@@ -126,7 +127,7 @@ export function NeedModal({ jobId: j0, level }: { jobId?: string; level: number 
                   <span className="min-w-[4.5rem] text-center text-[0.8125rem] font-semibold tnum text-ink">{l.qty}{l.unit && l.unit[0] ? ` ${l.qty === 1 ? l.unit[0] : l.unit[1]}` : ''}</span>
                   <button type="button" aria-label={`More ${l.text}`} onClick={() => setLines((x) => x.map((y) => (y.id === l.id ? { ...y, qty: (y.qty || 1) + 1 } : y)))} className="h-full w-8 text-[1rem] text-ink-2 hover:bg-wash">+</button>
                 </span>
-                <button type="button" aria-label={`Take ${l.text} off`} onClick={() => setLines((x) => x.filter((y) => y.id !== l.id))} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-bad-50 hover:text-bad-600"><X className="h-4 w-4" /></button>
+                <button type="button" aria-label={`Delete ${l.text}`} onClick={() => askDelete(`Delete ${l.text}?`, () => setLines((x) => x.filter((y) => y.id !== l.id)))} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-bad-50 hover:text-bad-600"><X className="h-4 w-4" /></button>
               </div>
             ))}
           </div>

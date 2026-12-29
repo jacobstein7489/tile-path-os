@@ -4,6 +4,7 @@
  *                      the wall or floor · the tile · the grout · how it's set · SF · where it's at
  * Whose scope it is (and that it's locked) is said once, in the card's header. Tap a wall or floor to change it
  * (one window of dropdowns); tap a tile to change the tile. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { sellsTile } from '@/tileos/data/directory'
 import { Upload, Plus, FileText, Ruler, Sparkles, Camera, Trash2, ChevronRight, Layers3, Building2, ImagePlus, AlertTriangle, PauseCircle, Clock3, Ban, ArrowLeftRight, Lock, Unlock, LayoutGrid, ChevronDown, Check, Pencil } from 'lucide-react'
@@ -356,20 +357,9 @@ function Row({ label, children, hint }: { label: string; children: React.ReactNo
 const opts = (list: string[], cur?: string) => [...(cur && !list.some((x) => x.toLowerCase() === cur.toLowerCase()) ? [cur] : []), ...list].map((x) => ({ key: x, label: x }))
 const findOpt = (list: string[], v: string) => list.find((x) => x.toLowerCase() === v.toLowerCase()) || v
 
-/** take a wall or floor off its room: one tap — started already (the crew marked some of it), it says so first and
- *  asks once more */
+/** a wall or floor off its room. Started already (the crew marked some of it), the question says so */
 function TakeOff({ started, pct, what, onGo }: { started: boolean; pct: number; what: string; onGo: () => void }) {
-  const [sure, setSure] = React.useState(false)
-  if (sure) {
-    return (
-      <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.84375rem]" data-take-off-sure>
-        <span className="text-muted">{started ? `${pct}% of it is marked done. That goes too.` : `Take the ${what.toLowerCase()} off?`}</span>
-        <button type="button" onClick={onGo} className="font-semibold text-bad-600 hover:underline" data-take-off-yes>Yes, take it off</button>
-        <button type="button" onClick={() => setSure(false)} className="font-semibold text-muted hover:text-ink">Keep it</button>
-      </span>
-    )
-  }
-  return <button type="button" onClick={() => (started ? setSure(true) : onGo())} className="inline-flex items-center gap-1.5 text-[0.84375rem] font-semibold text-muted hover:text-bad-600" data-take-off><Trash2 className="h-4 w-4" />Take it off</button>
+  return <button type="button" onClick={() => askDelete(`Delete the ${what.toLowerCase()}?`, onGo, started ? `${pct}% of it is marked done. That goes too.` : undefined)} className="inline-flex items-center gap-1.5 text-[0.84375rem] font-semibold text-muted hover:text-bad-600" data-take-off><Trash2 className="h-4 w-4" />Delete</button>
 }
 export function SurfaceModal({ jobId, room, surface, level, edit: edit0 }: { jobId: string; room: string; surface: string; level: number; /** (Dec 7) opened from a question: straight to changing it */ edit?: boolean }) {
   const s = useStore()
@@ -665,7 +655,6 @@ export function TileModal({ jobId, tag, room, surface, level }: { jobId: string;
   const on = cur ? flat.filter((f) => hasTile(f.x, cur.tag)).map(refKey) : room && surface ? [refKey({ room, surface })] : []
   const [more, setMore] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
-  const [confirmDel, setConfirmDel] = React.useState(false)
   const fileRef = React.useRef<HTMLInputElement>(null)
   if (!job) return null
   const set = (p: Partial<Tile>) => setT((v) => ({ ...v, ...p }))
@@ -700,11 +689,7 @@ export function TileModal({ jobId, tag, room, surface, level }: { jobId: string;
         <>
           {cur && (
             ordered ? <span className="text-[0.78125rem] text-muted">Its order is logged. It can’t be removed</span> : (
-              <Pop open={confirmDel} onOpenChange={setConfirmDel} side="top" align="start" width={300} trigger={<Button variant="ghost" className="text-bad-600 hover:bg-bad-50" icon={<Trash2 />}>Remove</Button>}>
-                <div className="text-[0.875rem] font-semibold text-ink">Remove {cur.tag} from {job.name}?</div>
-                <div className="mt-1 text-[0.8125rem] text-muted">The walls and floors with it go back to “no tile”.</div>
-                <div className="mt-3 flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setConfirmDel(false)}>Keep it</Button><Button size="sm" variant="primary" className="bg-bad-600 hover:bg-bad-700" onClick={() => removeTile(jobId, cur.tag)}>Remove</Button></div>
-              </Pop>
+              <Button variant="ghost" className="text-bad-600 hover:bg-bad-50" icon={<Trash2 />} onClick={() => askDelete(`Delete ${cur.tag}?`, () => removeTile(jobId, cur.tag), 'The walls and floors with it go back to “no tile”.')}>Delete</Button>
             )
           )}
           <div className="ml-auto" aria-hidden />

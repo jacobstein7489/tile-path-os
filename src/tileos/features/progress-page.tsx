@@ -220,7 +220,7 @@ export function ProgressModal({ jobId, week: wk, level }: { jobId: string; week?
   ) : r.state === 'noprice' ? (
     <>
       <span className="text-[0.84375rem] text-muted">Nothing can be billed until the project has a price.</span>
-      <Button className="ml-auto" onClick={() => s.open({ t: 'job', id: jobId, tab: 'money' })}>Open the project</Button>
+      <Button className="ml-auto" onClick={() => s.open({ t: 'job', id: jobId, tab: 'money' })}>Open project</Button>
     </>
   ) : (
     <span className="text-[0.84375rem] text-muted">Nothing to bill for this week.</span>

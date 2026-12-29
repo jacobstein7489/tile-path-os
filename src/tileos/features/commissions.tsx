@@ -4,6 +4,7 @@
  *   Earned = the rate × what's been invoiced on the project (the invoices sent: the deposit, the progress bills, the
  *   final — the same "billed" as the project's Billing). Paid out = the payments to them, one by one. Owed = the rest.
  *   What the client has paid shows alongside, for anyone who waits for the money before paying out. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { Percent, Users, HandCoins, CircleCheckBig, Plus, Trash2, Building2, UserRound, Wallet } from 'lucide-react'
 import { useStore, NOW, meOf, type Store } from '@/tileos/store'
@@ -115,7 +116,7 @@ export function takeOffProject(jobId: string, who: string) {
   S().commit((s) => {
     const j = s.jobs[jobId]
     if (j?.sales) j.sales = j.sales.filter((x) => x.who !== who || (x.paid || []).length)
-  }, 'Taken off the project')
+  }, 'Removed from the project')
 }
 /* ---- the client's salespeople ---- */
 /** on the client: one gets the company's rate; with two (or more) it's split evenly — each can be changed after */
@@ -140,7 +141,7 @@ export function removeFromClient(clientId: string, who: string) {
   S().commit((s) => {
     const c = s.clients[clientId]
     if (c?.sales) c.sales = c.sales.filter((x) => x.who !== who)
-  }, 'Taken off the client')
+  }, 'Removed from the client')
 }
 export function payCommission(jobId: string, who: string, amount: number, note?: string) {
   const s0 = S()
@@ -336,7 +337,7 @@ function ClientShareRow({ clientId, who, rate, name }: { clientId: string; who: 
         <input inputMode="decimal" aria-label={`${name}’s rate`} value={v} onChange={(e) => setV(e.target.value.replace(/[^0-9.]/g, ''))} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save() }} className="h-9 w-16 rounded-md border border-line bg-white px-2 text-right text-[0.875rem] tnum text-ink focus:border-brand-300 focus:outline-none" data-client-rate />
         %
       </label>
-      <button type="button" onClick={() => removeFromClient(clientId, who)} aria-label={`Take ${name} off`} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-faint hover:bg-wash hover:text-ink"><Trash2 className="h-4 w-4" /></button>
+      <button type="button" onClick={() => askDelete(`Remove ${name}?`, () => removeFromClient(clientId, who), 'No commission on this client’s new jobs', 'Remove')} aria-label={`Remove ${name}`} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-faint hover:bg-wash hover:text-ink"><Trash2 className="h-4 w-4" /></button>
     </div>
   )
 }
@@ -360,7 +361,7 @@ function ShareCard({ r, locked }: { r: CommRow; /** the rate is the client's —
             %
           </label>
         )}
-        {!locked && !paid.length && <button type="button" onClick={() => takeOffProject(r.job.id, r.share.who)} aria-label="Take off this project" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-wash hover:text-ink"><Trash2 className="h-4 w-4" /></button>}
+        {!locked && !paid.length && <button type="button" onClick={() => askDelete('Remove from this project?', () => takeOffProject(r.job.id, r.share.who), `${r.job.name}. No commission on it.`, 'Remove')} aria-label="Remove from this project" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-wash hover:text-ink"><Trash2 className="h-4 w-4" /></button>}
       </header>
       <div className="grid grid-cols-3 gap-2 px-4 py-3 text-center max-sm:gap-1">
         <div><div className="text-[0.75rem] text-muted">Earned</div><div className="text-[1rem] font-semibold tnum text-ink">{money(r.earned)}</div></div>
@@ -410,7 +411,7 @@ export function SalesPeopleModal({ level }: { level: number }) {
                   <span className="block truncate text-[0.9375rem] text-ink">{p.name}</span>
                   <span className="block truncate text-[0.78125rem] text-muted">{[p.email, `${count(p.id)} ${count(p.id) === 1 ? 'client' : 'clients'}`].filter(Boolean).join(' · ')}</span>
                 </span>
-                <button type="button" onClick={() => setMsg(removeSalesPerson(p.id) ? '' : `${p.name} was paid commissions. They stay on the list for the record.`)} aria-label={`Take ${p.name} off the list`} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-wash hover:text-ink"><Trash2 className="h-4 w-4" /></button>
+                <button type="button" onClick={() => askDelete(`Delete ${p.name}?`, () => setMsg(removeSalesPerson(p.id) ? '' : `${p.name} was paid commissions. They stay on the list for the record.`), 'Off every client and project')} aria-label={`Delete ${p.name}`} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-wash hover:text-ink"><Trash2 className="h-4 w-4" /></button>
               </div>
             ))}
           </div>

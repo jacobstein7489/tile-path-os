@@ -377,7 +377,7 @@ export function CatchUpModal({ level, id: one, all }: { level: number; id?: stri
             <h2 className={cn(WIN_TITLE, 'min-w-0 max-w-full break-words')} data-catchup-name>{job.name}</h2>
             <span className="flex shrink-0 items-baseline gap-3">
               {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-brand-700 hover:underline">In Asana<ExternalLink className="h-3 w-3" /></a>}
-              <button type="button" onClick={() => s.open({ t: 'job', id: job.id })} className="text-[0.8125rem] font-semibold text-brand-700 hover:underline">Open the project</button>
+              <button type="button" onClick={() => s.open({ t: 'job', id: job.id })} className="text-[0.8125rem] font-semibold text-brand-700 hover:underline">Open project</button>
             </span>
           </div>
           {job.address && job.address !== job.name && <div className="mt-0.5 truncate text-[0.875rem] text-muted">{job.address}</div>}

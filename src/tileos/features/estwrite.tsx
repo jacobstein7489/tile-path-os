@@ -4,12 +4,13 @@
  * in ("12x8" is 96). Save puts it in QuickBooks, line by line, the way it's written there; Send does too, shows the PDF
  * they get, and QuickBooks emails it. What's written is kept as it's typed: closed halfway, it opens where it was left */
 import * as React from 'react'
-import { Plus, X, MoreHorizontal, ArrowUp, ArrowDown, Copy, Trash2, ExternalLink, RotateCcw, History, Building2, Ruler, UserRound, FileText } from 'lucide-react'
+import { Plus, X, MoreHorizontal, ArrowUp, ArrowDown, Check, Copy, Trash2, ExternalLink, RotateCcw, Building2, Ruler, UserRound, FileText } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { Button, TextInput } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
+import { askDelete } from '@/tileos/components/ui/sure'
 import { cn } from '@/tileos/lib/utils'
 import { NOW, TODAY } from '@/tileos/lib/today'
 import { showPop } from '@/tileos/lib/pop'
@@ -24,7 +25,8 @@ import { EstTag, qbDay, qbLink, qbName, qbWhat, calm, type TagCat } from './qbes
 import { qbEstimatesCached, qbEstimatesAll, qbEstimatePut, surelyFor, fitOf } from './qbscope'
 import { qbLive, qbWords, estimateTo, mailEst, ccEst } from './qbsync'
 import { useSales, loadSales, placesOf } from './reportsales'
-import { fromOwn, toOwn, sectionsOf, headLine, workLine, sumLine, newKey, usualOf, lineFrom, findWork, roomKey, measured, sizeOf, type WLine, type Hit, type Usual } from './estlist'
+import { fromOwn, toOwn, sectionsOf, headLine, workLine, sumLine, newKey, usualOf, lineFrom, findWork, priceOf, roomKey, measured, sizeOf, blocksOf, FLOOR_NAMES, floorName, nextFloor, noEmptyFloors, type FloorBlock, type WLine, type Hit, type Usual } from './estlist'
+import { loadQbPrices } from './qbprices'
 import { estHandOff, companyAreas } from './estflow'
 import { estChanged } from './qbnews'
 import { estInQb, estSend } from './flows2'
@@ -110,7 +112,7 @@ function Words({ l, onChange, onPick, usual, near, onEnter }: { l: WLine; onChan
   const [open, setOpen] = React.useState(false)
   const [at, setAt] = React.useState(-1)
   const s = useStore.getState()
-  const hits: Hit[] = !open ? [] : l.text.trim() ? findWork(s, usual, l.text).filter((h) => h.text !== l.text) : near.slice(0, 6).map((u) => ({ ...u, key: 'n:' + u.text, unit: s.items.find((i) => i.qb === u.item || i.name === u.item)?.unit }))
+  const hits: Hit[] = !open ? [] : l.text.trim() ? findWork(s, usual, l.text).filter((h) => h.text !== l.text) : near.slice(0, 6).map((u) => ({ ...u, rate: priceOf(s, u.item, u.rate), key: 'n:' + u.text, unit: s.items.find((i) => i.qb === u.item || i.name === u.item)?.unit }))
   /* what's found shows whole. A phone: its keyboard covers the lower half, so the line goes to the top */
   const some = hits.length > 0
   React.useEffect(() => { if (some) (window.innerWidth < 640 ? ref.current : list.current)?.scrollIntoView({ block: window.innerWidth < 640 ? 'start' : 'nearest' }) }, [some])
@@ -118,7 +120,7 @@ function Words({ l, onChange, onPick, usual, near, onEnter }: { l: WLine; onChan
   return (
     <div className="relative min-w-0 max-sm:col-span-full">
       <Grow
-        ref={ref} value={l.text} placeholder={l.item && !/^[\s\-–—.]+$/.test(l.item) ? l.item : 'The work'} aria-label="The work" data-w-cell="text"
+        ref={ref} value={l.text} placeholder={l.item && !/^[\s\-–—.]+$/.test(l.item) ? l.item : 'Description'} aria-label="Description" data-w-cell="text"
         onChange={(e) => { onChange(e.target.value.replace(/\t/g, ' ')); setOpen(true); setAt(-1) }}
         onFocus={() => { if (!l.text.trim()) setOpen(true) }}
         onBlur={() => setTimeout(() => setOpen(false), 120)}
@@ -145,36 +147,82 @@ function Words({ l, onChange, onPick, usual, near, onEnter }: { l: WLine; onChan
 
 /* ---------------- the lines ---------------- */
 type SetLines = (f: (l: WLine[]) => WLine[]) => void
-function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: SetLines; usual: ReturnType<typeof usualOf>; /** another estimate, to start from */ copy?: React.ReactNode; /** something was taken off, and the way back */ onOff: (what: string, back: () => void) => void }) {
+/** (Dec 28, 16:53, Jacob: it never asked which floors) the first thing asked: which floors the work is on. Each comes with
+ *  its own "Add a room". A job that isn't by floor goes on without */
+function PickFloors({ onPick, copy }: { onPick: (floors: string[]) => void; copy?: React.ReactNode }) {
+  const [on, setOn] = React.useState<string[]>([])
+  const flip = (f: string) => setOn((l) => (l.includes(f) ? l.filter((x) => x !== f) : [...l, f]))
+  return (
+    <div className="border-t border-forest-200 pb-4 pt-6 max-sm:border-t-0 max-sm:pt-1" data-w-empty>
+      <div className="font-display text-[1.25rem] font-bold tracking-[-0.01em] text-ink">Which floors is the work on?</div>
+      <div className="mt-4 grid max-w-[34rem] grid-cols-3 gap-2.5 max-sm:grid-cols-2" role="group" aria-label="Which floors">
+        {FLOOR_NAMES.map((f) => {
+          const x = on.includes(f)
+          return (
+            <button key={f} type="button" role="checkbox" aria-checked={x} onClick={() => flip(f)} data-w-floor-pick={f} className={cn('flex h-12 items-center justify-between gap-2 rounded-[0.75rem] border-[1.5px] px-4 text-left text-[1rem] outline-none transition-colors focus-visible:ring-[0.1875rem] focus-visible:ring-brand-100', x ? 'border-forest-600 bg-[#e4ede7] font-semibold text-forest-800' : 'border-line bg-white text-ink hover:border-[#cbc4b8]')}>
+              {f}<span className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full', x ? 'bg-forest-600 text-white' : 'border-[1.5px] border-[#cbc4b8]')} aria-hidden>{x && <Check className="h-3 w-3" strokeWidth={3.2} />}</span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="mt-5 flex flex-wrap items-center gap-2.5">
+        <Button variant="primary" disabled={!on.length} onClick={() => onPick(FLOOR_NAMES.filter((f) => on.includes(f)))} className="max-sm:w-full" data-w-floors-go>Continue</Button>
+        <Button onClick={() => onPick([])} className="max-sm:grow" data-w-nofloors>No floors</Button>
+        {copy}
+      </div>
+    </div>
+  )
+}
+function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: SetLines; usual: ReturnType<typeof usualOf>; /** another estimate, to start from */ copy?: React.ReactNode; /** something was deleted, and the way back */ onOff: (what: string, back: () => void) => void }) {
   const s = useStore.getState()
   const box = React.useRef<HTMLDivElement>(null)
-  const parts = sectionsOf(lines)
+  /* not by floor: said once, while nothing's on it yet */
+  const [flat, setFlat] = React.useState(false)
+  const parts = sectionsOf(lines), blocks = blocksOf(parts)
+  const floors = blocks.flatMap((b) => (b.floor != null ? [parts[b.floor].head!.text] : []))
   const patch = (k: string, p: Partial<WLine>) => set((ls) => ls.map((l) => { if (l.k !== k) return l; const x = { ...l, ...p }; return { ...x, amount: sumLine(x) } }))
   const goTo = (k: string, cell: string) => requestAnimationFrame(() => setTimeout(() => box.current?.querySelector<HTMLElement>(`[data-w-line="${k}"] [data-w-cell="${cell}"]`)?.focus(), 20))
+  const see = (k: string) => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-w-head="${k}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   const off = (gone: WLine[], what: string) => {
     const ks = new Set(gone.map((l) => l.k))
     let was: WLine[] = []
     set((ls) => { was = ls; return ls.filter((l) => !ks.has(l.k)) })
     onOff(what, () => set(() => was))
   }
+  const of = (i: number): WLine[] => [...(parts[i].head ? [parts[i].head!] : []), ...parts[i].lines]
+  const all = (b: FloorBlock): WLine[] => [...(b.floor != null ? of(b.floor) : []), ...b.rooms.flatMap(of)]
+  const sumOf = (ls: WLine[]) => ls.reduce((n, l) => n + sumLine(l), 0)
   /** a new line after this one (none: at the end) */
   const addAfter = (k?: string, w = workLine()) => { set((ls) => { const i = k ? ls.findIndex((l) => l.k === k) : ls.length - 1; return [...ls.slice(0, i + 1), w, ...ls.slice(i + 1)] }); goTo(w.k, 'text') }
-  const addRoom = (name: string) => {
+  /** a room at the end of this floor (no floor said: at the end) */
+  const addRoom = (name: string, b?: FloorBlock) => {
     const r = usual.rooms.find((x) => roomKey(x.name) === roomKey(name))
-    const h = headLine(name), its = r && !/floor|basement|attic|outside/i.test(name) ? r.lines.map((u) => lineFrom(s, u)) : []
-    set((ls) => [...ls, h, ...its])
+    const h = headLine(name), its = r ? r.lines.map((u) => lineFrom(s, u)) : []
+    const last = b ? all(b).at(-1)?.k : undefined
+    set((ls) => { const i = last ? ls.findIndex((l) => l.k === last) : ls.length - 1; return [...ls.slice(0, i + 1), h, ...its, ...ls.slice(i + 1)] })
     const to = its.find((l) => l.ask) || its[0]
-    if (to) goTo(to.k, 'qty'); else requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-w-head="${h.k}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    if (to) goTo(to.k, 'qty'); else see(h.k)
   }
-  const move = (i: number, by: number) => set(() => { const x = [...parts]; const [p] = x.splice(i, 1); x.splice(i + by, 0, p); return x.flatMap((y) => [...(y.head ? [y.head] : []), ...y.lines]) })
+  /** a floor in its place: the 2nd after the 1st, whatever order they're added in */
+  const addFloor = (name: string, its: WLine[] = []) => {
+    const h = headLine(name), at = FLOOR_NAMES.indexOf(floorName(name))
+    const after = at < 0 ? undefined : blocks.find((b) => b.floor != null && FLOOR_NAMES.indexOf(floorName(parts[b.floor].head!.text)) > at)
+    const before = after ? parts[after.floor!].head!.k : undefined
+    set((ls) => { const i = before ? ls.findIndex((l) => l.k === before) : ls.length; return [...ls.slice(0, i), h, ...its, ...ls.slice(i)] })
+    see(h.k)
+  }
+  const fresh = (ls: WLine[]) => ls.map((l) => ({ ...l, k: newKey(), id: undefined }))
+  const moveRoom = (i: number, by: number) => set(() => { const x = parts.map((_, k) => of(k)); const [p] = x.splice(i, 1); x.splice(i + by, 0, p); return x.flat() })
+  const moveFloor = (n: number, by: number) => set(() => { const x = blocks.map(all); const [p] = x.splice(n, 1); x.splice(n + by, 0, p); return x.flat() })
   const twin = (i: number) => {
     const p = parts[i], base = (p.head?.text || '').replace(/\s*#\d+$/, ''), n = parts.filter((x) => (x.head?.text || '').replace(/\s*#\d+$/, '').toLowerCase() === base.toLowerCase()).length
-    const more = [{ ...p.head!, k: newKey(), id: undefined, text: `${base} #${n + 1}` }, ...p.lines.map((l) => ({ ...l, k: newKey(), id: undefined }))]
-    set(() => { const x = parts.map((y) => [...(y.head ? [y.head] : []), ...y.lines]); x.splice(i + 1, 0, more); return x.flat() })
+    const more = fresh(of(i)); more[0] = { ...more[0], text: `${base} #${n + 1}` }
+    set(() => { const x = parts.map((_, k) => of(k)); x.splice(i + 1, 0, more); return x.flat() })
+    see(more[0].k)
   }
   const pick = (l: WLine, h: Hit) => {
     const w = lineFrom(s, h)
-    patch(l.k, { text: h.text, item: w.item, itemId: undefined, tid: w.tid, ...(h.rate ? { rate: w.rate } : {}), ...(l.qty == null ? { qty: w.qty, ask: w.ask } : {}) })
+    patch(l.k, { text: h.text, item: w.item, itemId: undefined, tid: w.tid, ...(w.rate ? { rate: w.rate } : {}), ...(l.qty == null ? { qty: w.qty, ask: w.ask } : {}) })
     goTo(l.k, l.qty == null && w.ask ? 'qty' : 'rate')
   }
   const unitOf = (l: WLine) => s.items.find((i) => i.id === l.tid || (!!l.item && (i.qb === l.item || i.name === l.item)))?.unit
@@ -189,64 +237,97 @@ function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: Set
     const room = p.head && usual.rooms.find((x) => roomKey(x.name) === roomKey(calm(p.head!.text)))
     const near = (room?.lines || usual.lines).filter((x) => !p.lines.some((y) => y.text.toLowerCase() === x.text.toLowerCase()))
     const last = p.lines[p.lines.length - 1]?.k === l.k
+    const name = l.text.split('\n')[0].trim()
     return (
       <div key={l.k} className={cn(GRID, 'group/line py-px max-sm:py-1.5')} data-w-line={l.k}>
         <Words l={l} usual={usual} near={near} onChange={(t) => patch(l.k, { text: t })} onPick={(h) => pick(l, h)} onEnter={() => goTo(l.k, 'qty')} />
-        <Num cell="qty" label="How many" value={l.qty} unit={u} by={!its || !!u} ask={l.ask} onChange={(n) => patch(l.k, { qty: n, ask: n == null && (l.ask || !!u) })} onEnter={() => goTo(l.k, 'rate')} />
+        <Num cell="qty" label="Quantity" value={l.qty} unit={u} by={!its || !!u} ask={l.ask} onChange={(n) => patch(l.k, { qty: n, ask: n == null && (l.ask || !!u) })} onEnter={() => goTo(l.k, 'rate')} />
         <Num cell="rate" label="Price" money value={l.rate ?? (l.qty == null && l.amount ? l.amount : undefined)} onChange={(n) => patch(l.k, { rate: n, ...(n == null ? { amount: 0 } : {}) })} onEnter={() => { if (last) addAfter(l.k); else goTo(p.lines[p.lines.findIndex((x) => x.k === l.k) + 1].k, 'text') }} />
         <span className="flex h-9 items-center justify-end pr-2 text-[0.9375rem] tnum text-ink-2 max-sm:h-10" data-w-amount>{sumLine(l) ? cash(sumLine(l)) : ''}</span>
-        <button type="button" aria-label={`Take ${l.text || 'this line'} off`} onClick={() => off([l], l.text.split('\n')[0].slice(0, 40) || 'The line')} className={cn(ICON_BTN, 'sm:opacity-0 sm:group-hover/line:opacity-100 sm:focus-visible:opacity-100')} data-w-off><X className="h-4 w-4" /></button>
+        <button type="button" aria-label={`Delete ${name || 'this line'}`} title="Delete" onClick={() => { const go = () => off([l], name || 'a line'); if (name || sumLine(l)) askDelete('Delete this line?', go, [name, sumLine(l) ? cash(sumLine(l)) : ''].filter(Boolean).join(', ')); else go() }} className={cn(ICON_BTN, 'sm:opacity-0 sm:group-hover/line:opacity-100 sm:focus-visible:opacity-100')} data-w-off><X className="h-4 w-4" /></button>
       </div>
     )
   }
+  const isFloor = (n: string) => FLOOR_NAMES.includes(floorName(n))
   const roomOpts = [
-    ...usual.rooms.filter((r) => !/^(1st|2nd|3rd|first|second|third) floor$|^basement$|^attic$/i.test(r.name)).map((r) => ({ key: r.name, label: r.name, hint: r.lines.slice(0, 3).map((l) => l.text.toLowerCase()).join(', ') })),
-    ...companyAreas(s).filter((a) => !usual.rooms.some((r) => roomKey(r.name) === roomKey(a.name))).map((a) => ({ key: a.name, label: a.name })),
-    ...['1st floor', '2nd floor', '3rd floor', 'Basement', 'Attic'].map((f) => ({ key: f, label: f, hint: 'A floor. The rooms on it go under it' })),
+    ...usual.rooms.filter((r) => !isFloor(r.name)).map((r) => ({ key: r.name, label: r.name, hint: r.lines.slice(0, 3).map((l) => l.text.toLowerCase()).join(', ') })),
+    ...companyAreas(s).filter((a) => !isFloor(a.name) && !usual.rooms.some((r) => roomKey(r.name) === roomKey(a.name))).map((a) => ({ key: a.name, label: a.name })),
   ]
-  const roomPick = (big?: boolean) => (
-    <SearchSelect label="Add a room" value="" options={roomOpts} onChange={addRoom} search searchPlaceholder="Master bathroom, 2nd floor" width={360} onCreate={addRoom} createLabel={(t) => `Add “${t}”`}
+  const roomPick = (b?: FloorBlock, big?: boolean) => {
+    const add = (n: string) => addRoom(n, b)
+    return <SearchSelect label="Add a room" value="" options={roomOpts} onChange={add} search searchPlaceholder="Master bathroom, Kitchen" width={360} onCreate={add} createLabel={(t) => `Add “${t}”`}
       trigger={big ? <Button icon={<Plus />} data-w-room>Add a room</Button> : <button type="button" className={QUIET} data-w-room><Plus className="h-4 w-4" />Add a room</button>} />
+  }
+  const leftFloors = FLOOR_NAMES.filter((f) => !floors.some((x) => floorName(x) === f))
+  const floorPick = (
+    <Menu align="start" width={210} trigger={<button type="button" className={QUIET} data-w-floor><Plus className="h-4 w-4" />Add a floor</button>}>
+      {leftFloors.map((f) => <MenuItem key={f} onSelect={() => addFloor(f)} data-w-floor-add={f}>{f}</MenuItem>)}
+    </Menu>
   )
+  if (!lines.length && !flat) return <PickFloors copy={copy} onPick={(fs) => { if (fs.length) set(() => fs.map((f) => headLine(f))); else setFlat(true) }} />
   if (!lines.length) return (
     <div className="flex flex-wrap items-center gap-2.5 border-t border-forest-200 py-8 max-sm:border-t-0 max-sm:pt-0" data-w-empty>
-      {roomPick(true)}
+      {roomPick(undefined, true)}
       <Button icon={<Plus />} onClick={() => addAfter()} data-w-add>Add a line</Button>
-      {copy}
+      <Button onClick={() => setFlat(false)} data-w-withfloors>Pick floors</Button>
     </div>
   )
+  /* a heading: typed over like anything else, what can be done with all of it under ··· */
+  const head = (h: WLine, floor: boolean, first?: string) => (
+    <Grow value={calm(h.text)} aria-label={floor ? 'Floor' : 'Room'} placeholder={floor ? 'Floor' : 'Room'} autoComplete="off" onChange={(e) => patch(h.k, { text: e.target.value.replace(/\s*\n\s*/g, ' ') })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (first) goTo(first, 'text'); else if (!floor) addAfter(h.k) } }}
+      className={cn(BOX, '-ml-2 block w-[calc(100%+0.5rem)] min-w-0 resize-none overflow-hidden break-words px-2 py-[0.3125rem] leading-6', floor ? 'font-display text-[1.125rem] font-bold tracking-[-0.01em] text-forest-700' : 'text-[1rem] font-semibold')} />
+  )
+  const HEAD_ROW = 'grid grid-cols-[minmax(0,1fr)_7rem_1.75rem] items-center gap-x-1.5 max-sm:grid-cols-[minmax(0,1fr)_6rem_2rem]'
+  const dots = (label: string) => <button type="button" aria-label={`More for ${label}`} className={ICON_BTN} data-w-room-more><MoreHorizontal className="h-4 w-4" /></button>
+  const room = (i: number, top: boolean) => {
+    const p = parts[i], h = p.head, sum = sumOf(p.lines), name = h ? calm(h.text) || 'the room' : ''
+    return (
+      <section key={h?.k || 'top'} data-w-head={h?.k} data-w-part={h ? calm(h.text) : ''} className={cn('py-3', !top && 'border-t border-line')}>
+        {h && (
+          <div className={HEAD_ROW}>
+            {head(h, false, p.lines[0]?.k)}
+            <span className="pr-2 text-right text-[1rem] font-semibold tnum text-ink" data-w-room-sum>{sum && p.lines.length > 1 ? cash(sum) : ''}</span>
+            <Menu align="end" width={190} trigger={dots(name)}>
+              <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => twin(i)} data-w-twin>Duplicate</MenuItem>
+              {i > 0 && <MenuItem icon={<ArrowUp className="h-4 w-4" />} onSelect={() => moveRoom(i, -1)}>Move up</MenuItem>}
+              {i < parts.length - 1 && <MenuItem icon={<ArrowDown className="h-4 w-4" />} onSelect={() => moveRoom(i, 1)}>Move down</MenuItem>}
+              <MenuSep />
+              <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete(`Delete ${name}?`, () => off(of(i), name), [`${p.lines.length} ${p.lines.length === 1 ? 'line' : 'lines'}`, sum ? cash(sum) : ''].filter(Boolean).join(', '))} data-w-room-off>Delete</MenuItem>
+            </Menu>
+          </div>
+        )}
+        {p.lines.map((l) => row(l, p))}
+        <button type="button" onClick={() => addAfter(p.lines[p.lines.length - 1]?.k || h?.k)} className={cn(QUIET, 'text-muted hover:text-brand-700')} data-w-add><Plus className="h-4 w-4" />Add a line</button>
+      </section>
+    )
+  }
   return (
     <div ref={box} data-w-lines>
-      <div className={cn(GRID, 'pb-1.5 text-[0.8125rem] font-medium text-muted max-sm:hidden')}><span>Work</span><span className="pr-2 text-right">Qty</span><span className="pr-2 text-right">Price</span><span className="pr-2 text-right">Amount</span><span /></div>
-      {parts.map((p, i) => {
-        const h = p.head
-        const sum = p.lines.reduce((n, l) => n + sumLine(l), 0)
-        const menu = h && (
-          <Menu align="end" width={190} trigger={<button type="button" aria-label={`More for ${calm(h.text)}`} className={ICON_BTN} data-w-room-more><MoreHorizontal className="h-4 w-4" /></button>}>
-            {!p.only && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => twin(i)} data-w-twin>One more like it</MenuItem>}
-            {i > 0 && <MenuItem icon={<ArrowUp className="h-4 w-4" />} onSelect={() => move(i, -1)}>Move up</MenuItem>}
-            {i < parts.length - 1 && <MenuItem icon={<ArrowDown className="h-4 w-4" />} onSelect={() => move(i, 1)}>Move down</MenuItem>}
-            <MenuItem icon={<Trash2 className="h-4 w-4" />} onSelect={() => off([h, ...p.lines], calm(h.text) || 'The room')} data-w-room-off>Take it off</MenuItem>
-          </Menu>
-        )
-        const name = h && (
-          <Grow value={calm(h.text)} aria-label={p.only ? 'The floor' : 'The room'} placeholder="The room" autoComplete="off" onChange={(e) => patch(h.k, { text: e.target.value.replace(/\s*\n\s*/g, ' ') })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (p.lines[0]) goTo(p.lines[0].k, 'text'); else addAfter(h.k) } }}
-            className={cn(BOX, '-ml-2 block w-[calc(100%+0.5rem)] min-w-0 resize-none overflow-hidden break-words px-2 py-[0.3125rem] leading-6', p.only ? 'font-display text-[1.0625rem] font-bold tracking-[-0.01em] text-forest-700' : 'text-[1rem] font-semibold')} />
-        )
+      <div className={cn(GRID, 'pb-1.5 text-[0.8125rem] font-medium text-muted max-sm:hidden')}><span>Description</span><span className="pr-2 text-right">Qty</span><span className="pr-2 text-right">Price</span><span className="pr-2 text-right">Amount</span><span /></div>
+      {blocks.map((b, n) => {
+        const f = b.floor != null ? parts[b.floor] : undefined, h = f?.head, sum = sumOf(all(b).filter((l) => l.kind !== 'head')), up = h && nextFloor(floors, h.text), name = h ? calm(h.text) || 'the floor' : ''
         return (
-          <section key={h?.k || 'top'} data-w-head={h?.k} data-w-part={h ? calm(h.text) : ''}>
-            {h && p.only
-              ? <div className={cn('flex items-center gap-1.5 border-b border-forest-200 pb-1', i > 0 && 'mt-6')}>{name}{menu}</div>
-              : <div className={cn('py-3', i === 0 ? 'border-t border-forest-200' : !parts[i - 1].only && 'border-t border-line')}>
-                  {h && <div className="grid grid-cols-[minmax(0,1fr)_7rem_1.75rem] items-center gap-x-1.5 max-sm:grid-cols-[minmax(0,1fr)_6rem_2rem]">{name}<span className="pr-2 text-right text-[1rem] font-semibold tnum text-ink" data-w-room-sum>{sum && p.lines.length > 1 ? cash(sum) : ''}</span>{menu}</div>}
-                  {p.lines.map((l) => row(l, p))}
-                  <button type="button" onClick={() => addAfter(p.lines[p.lines.length - 1]?.k || h?.k)} className={cn(QUIET, 'text-muted hover:text-brand-700')} data-w-add><Plus className="h-4 w-4" />Add a line</button>
-                </div>}
-            {h && p.only && p.lines.length > 0 && <div className="py-3">{p.lines.map((l) => row(l, p))}</div>}
-          </section>
+          <div key={h?.k || 'none'} data-w-floor-block={h ? calm(h.text) : ''} className={cn(h && n > 0 && 'mt-7')}>
+            {h && (
+              <div className={cn(HEAD_ROW, 'border-b border-forest-200 pb-1')} data-w-head={h.k} data-w-part={calm(h.text)}>
+                {head(h, true, f!.lines[0]?.k)}
+                <span className="pr-2 text-right font-display text-[1.0625rem] font-bold tnum text-forest-700" data-w-floor-sum>{sum ? cash(sum) : ''}</span>
+                <Menu align="end" width={230} trigger={dots(name)}>
+                  {up && all(b).length > 1 && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => addFloor(up, fresh(all(b).slice(1)))} data-w-floor-twin>Duplicate to {up}</MenuItem>}
+                  {n > 0 && <MenuItem icon={<ArrowUp className="h-4 w-4" />} onSelect={() => moveFloor(n, -1)}>Move up</MenuItem>}
+                  {n < blocks.length - 1 && <MenuItem icon={<ArrowDown className="h-4 w-4" />} onSelect={() => moveFloor(n, 1)}>Move down</MenuItem>}
+                  <MenuSep />
+                  <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => { const go = () => off(all(b), name); if (all(b).length > 1) askDelete(`Delete ${name}?`, go, [`${b.rooms.length} ${b.rooms.length === 1 ? 'room' : 'rooms'}`, sum ? cash(sum) : ''].filter(Boolean).join(', ')); else go() }} data-w-floor-off>Delete</MenuItem>
+                </Menu>
+              </div>
+            )}
+            {f && f.lines.length > 0 && <div className="py-3">{f.lines.map((l) => row(l, f))}</div>}
+            {b.rooms.map((i, k) => room(i, k === 0))}
+            <div className={cn('pt-1.5', b.rooms.length > 0 && 'border-t border-line')}>{roomPick(b)}</div>
+          </div>
         )
       })}
-      <div className="border-t border-forest-200 pt-2">{roomPick()}</div>
+      {leftFloors.length > 0 && <div className="mt-5 border-t border-forest-200 pt-2">{floorPick}</div>}
     </div>
   )
 }
@@ -266,7 +347,7 @@ function useLines(start: WLine[], keep: (l: WLine[]) => void) {
 export function ready(lines: WLine[], was: WriteLine[], dash?: string, /** where work with no item of its own goes */ other?: string): WriteLine[] {
   const old = new Map(was.filter((l) => l.id).map((l) => [l.id!, l]))
   const on = was.find((l) => l.kind === 'head' && l.item)?.item || (was.length ? undefined : dash)
-  return lines.filter((l) => l.kind === 'kept' || !!l.text.trim() || priced(l)).map(({ k: _k, tid: _t, ask: _a, ...l }) => {
+  return noEmptyFloors(lines.filter((l) => l.kind === 'kept' || !!l.text.trim() || priced(l))).map(({ k: _k, tid: _t, ask: _a, ...l }) => {
     const same = l.id && old.get(l.id)?.text === l.text
     if (l.kind === 'work') return { ...l, ...(!l.text.trim() && l.item && !same ? { text: calm(l.item) } : {}), ...(other && !l.item && !l.itemId && priced(l) ? { itemId: other } : {}) }
     if (l.kind !== 'head' || same) return l
@@ -311,13 +392,13 @@ function WriteWindow({ level, title, sub, name, of, tag, kept, usual, more, docs
   }
   const all = qbEstimatesCached() || []
   const copy = copyFrom && all.length > 0 && (
-    <SearchSelect label="Copy one you made before" value="" search searchPlaceholder="Its job, or its number" width={360} onChange={copyFrom}
+    <SearchSelect label="Copy from another estimate" value="" search searchPlaceholder="Job name or number" width={360} onChange={copyFrom}
       options={[...all].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 400).map((x) => ({ key: x.id, label: [qbName(x).name, x.doc ? `#${x.doc}` : ''].filter(Boolean).join(' · '), hint: `${fmtMoney(x.total)} · ${qbWhat(x)}` }))}
-      trigger={<Button icon={<Copy />} data-w-copy>Copy one you made before</Button>} />
+      trigger={<Button icon={<Copy />} className="max-sm:grow" data-w-copy>Copy from another estimate</Button>} />
   )
   const say = bad ? <span className="font-medium text-bad-600" data-w-bad>{bad}.</span>
-    : gone ? <span data-w-gone>{gone.what} is off. <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => { gone.back(); setGone(null) }} data-w-undo>Undo</button></span>
-    : open.length ? <span data-w-open>{open.length === 1 ? 'One line has no size yet.' : `${open.length} lines have no size yet.`} <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => set((ls) => ls.filter((l) => !l.ask))} data-w-open-off>{open.length === 1 ? 'Take it off' : 'Take them off'}</button></span> : null
+    : gone ? <span data-w-gone>Deleted {gone.what}. <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => { gone.back(); setGone(null) }} data-w-undo>Undo</button></span>
+    : open.length ? <span data-w-open>{open.length === 1 ? 'One line has no quantity yet.' : `${open.length} lines have no quantity yet.`} <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => askDelete(open.length === 1 ? 'Delete the line with no quantity?' : `Delete the ${open.length} lines with no quantity?`, () => { let was: WLine[] = []; set((ls) => { was = ls; return ls.filter((l) => !l.ask) }); setGone({ what: open.length === 1 ? 'one line' : `${open.length} lines`, back: () => set(() => was) }) }, open.slice(0, 4).map((l) => l.text.split('\n')[0]).filter(Boolean).join(', ') + (open.length > 4 ? ` and ${open.length - 4} more` : ''))} data-w-open-off>{open.length === 1 ? 'Delete it' : 'Delete them'}</button></span> : null
   return (
     <EstShell
       level={level} onClose={() => { flush(); s.close() }} title={title} sub={sub} name={name} of={of} facts={[of, typeof sub === 'string' ? sub : ''].filter(Boolean).join(' · ') || title}
@@ -346,7 +427,7 @@ function WriteWindow({ level, title, sub, name, of, tag, kept, usual, more, docs
 }
 const useUsual = () => {
   const [list, setList] = React.useState<QbEst[]>(() => qbEstimatesCached() || [])
-  React.useEffect(() => { void loadSales(); void qbEstimatesAll(false).then((r) => { if (r.ok) setList(r.list) }) }, [])
+  React.useEffect(() => { void loadSales(); void loadQbPrices(); void qbEstimatesAll(false).then((r) => { if (r.ok) setList(r.list) }) }, [])
   return React.useMemo(() => usualOf(list), [list])
 }
 /** how rooms are written on the estimates there: on QuickBooks' "-", when most are */
@@ -431,14 +512,14 @@ function WriteOwn({ e, level }: { e: Estimate; level: number }) {
       ) : undefined}
       paper={!live}
       foot={boss ? undefined : !turnOn(s, e).includes(meOf(s.role)) ? <span className="mr-auto text-[0.875rem] text-muted" data-w-with>With {namesOf(turnOn(s, e), null, true)}</span> : (
-        <Button variant="primary" className={NEXT} disabled={!kept.lines.some((l) => l.kind === 'work') || notes > 0} onClick={() => { kept.flush(); estHandOff(e.id) }} data-w-hand>{nextStep && step !== 'final' ? `Done. To ${namesOf(peopleOn(s, e, e.backTo || nextStep))}` : 'Done'}</Button>
+        <Button variant="primary" className={NEXT} disabled={!kept.lines.some((l) => l.kind === 'work') || notes > 0} onClick={() => { kept.flush(); estHandOff(e.id) }} data-w-hand>{nextStep && step !== 'final' ? `Submit to ${namesOf(peopleOn(s, e, e.backTo || nextStep))}` : 'Submit'}</Button>
       )}
       more={
         <>
-          {boss && nextStep && step !== 'final' && <MenuItem icon={<UserRound className="h-4 w-4" />} onSelect={() => { kept.flush(); estHandOff(e.id) }} data-w-hand>Give it to {namesOf(peopleOn(s, e, nextStep), null, true)}</MenuItem>}
+          {boss && nextStep && step !== 'final' && <MenuItem icon={<UserRound className="h-4 w-4" />} onSelect={() => { kept.flush(); estHandOff(e.id) }} data-w-hand>Assign to {namesOf(peopleOn(s, e, nextStep), null, true)}</MenuItem>}
           <MenuItem icon={<Ruler className="h-4 w-4" />} onSelect={desk} data-w-desk>Takeoff and notes</MenuItem>
-          {!PRICING_STAGES.includes(j.stage) && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { kept.flush(); s.closeAll(); s.go({ page: 'job', id: j.id }) }}>Open the project</MenuItem>}
-          {boss && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'estimate', id: e.id })}>Delete it</MenuItem></>}
+          {!PRICING_STAGES.includes(j.stage) && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { kept.flush(); s.closeAll(); s.go({ page: 'job', id: j.id }) }}>Open project</MenuItem>}
+          {boss && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'estimate', id: e.id })}>Delete estimate</MenuItem></>}
         </>
       }
     />
@@ -474,12 +555,12 @@ function WriteQb({ id, ids, o, usual, again, level }: { id: string; ids?: string
   }
   return (
     <WriteWindow
-      level={level} title={`Estimate${o.doc ? ` #${o.doc}` : ''}`} sub={qbDay(o.date)} name={nm.name} of={nm.of !== nm.name ? nm.of : ''} tag={<EstTag cat="revision" word="Being changed" />}
+      level={level} title={`Estimate${o.doc ? ` #${o.doc}` : ''}`} sub={qbDay(o.date)} name={nm.name} of={nm.of !== nm.name ? nm.of : ''} tag={<EstTag cat="revision" word="Editing" />}
       kept={kept} usual={usual} onWay={onWay} noSend={!['owner', 'pm', 'office'].includes(s.role)}
-      warn={old ? <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.875rem] bg-warn-50 px-4 py-3 text-[0.9375rem] text-ink" data-w-old><span className="min-w-0 flex-1">It was changed in QuickBooks after you started this.</span><Button onClick={() => { drop(); again() }}>Start from the new one</Button></div> : undefined}
+      warn={old ? <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.875rem] bg-warn-50 px-4 py-3 text-[0.9375rem] text-ink" data-w-old><span className="min-w-0 flex-1">It was changed in QuickBooks after you started this.</span><Button onClick={() => { drop(); again() }}>Load the latest</Button></div> : undefined}
       more={
         <>
-          <MenuItem icon={<RotateCcw className="h-4 w-4" />} onSelect={() => { drop(); read() }} data-w-drop>Undo all the changes</MenuItem>
+          <MenuItem icon={<RotateCcw className="h-4 w-4" />} onSelect={() => askDelete('Discard your changes?', () => { drop(); read() }, 'The estimate stays the way it is in QuickBooks.', 'Discard')} data-w-drop>Discard changes</MenuItem>
           <MenuItem icon={<ExternalLink className="h-4 w-4" />} onSelect={() => window.open(qbLink({ id }), '_blank', 'noopener')}>Open in QuickBooks</MenuItem>
         </>
       }
@@ -558,14 +639,14 @@ export function EstMailModal({ id, level }: { id: string; level: number }) {
       footer={
         <div className="flex w-full items-center justify-end gap-2">
           {bad && <span className="mr-auto text-[0.875rem] font-medium text-bad-600" data-mail-bad>{bad}.</span>}
-          <Button className="max-sm:grow" onClick={s.close}>Not now</Button>
+          <Button className="max-sm:grow" onClick={s.close}>Cancel</Button>
           <Button variant="primary" className={NEXT} disabled={busy || !EMAIL.test(to.trim())} onClick={() => void send()} data-mail-send>{busy ? 'Sending' : 'Send'}</Button>
         </div>
       }>
       <div className="flex h-full min-h-0 flex-col" data-est-mail={id}>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line px-6 pb-4 pt-3 max-sm:px-4">
           <label className="flex min-w-0 items-center gap-3 max-sm:w-full"><span className="shrink-0 text-[0.9375rem] text-muted">To</span><TextInput type="email" inputMode="email" autoCapitalize="none" value={to} onChange={(x) => { typed.current = true; setTo(x.target.value) }} placeholder="Their email" aria-label="Their email" className="w-[22rem] max-sm:w-full" data-mail-to /></label>
-          {ccEst().length > 0 && <span className="min-w-0 break-words text-[0.875rem] text-muted" data-mail-cc>Copied: {ccEst().join(', ')}</span>}
+          {ccEst().length > 0 && <span className="min-w-0 break-words text-[0.875rem] text-muted" data-mail-cc>Cc {ccEst().join(', ')}</span>}
         </div>
         <div className="relative min-h-[55vh] flex-1 bg-wash-2">
           {url ? <PdfPages url={url} name={`Estimate ${e.doc || ''}`} /> : <div className="p-6 text-[0.9375rem] text-muted" data-mail-pdf>{noPdf ? 'QuickBooks didn’t give the PDF just now. It can still be sent.' : 'Opening the PDF from QuickBooks'}</div>}

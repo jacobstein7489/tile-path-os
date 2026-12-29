@@ -14,6 +14,7 @@ import { FormHead, FormRow, FormDetails, PILL, ProjectField, PickedThumbs, DropH
 import { useDrop } from '@/tileos/lib/dropfiles'
 import { installerOf } from './upcoming'
 import { fieldPeople } from './steps-ui'
+import { askDelete } from '@/tileos/components/ui/sure'
 
 /** a small rounded picker — the same as on a new task */
 const CHIP = 'h-8 w-auto max-w-[16.25rem] gap-1.5 rounded-full border-[#d9d3c9] pl-2.5 pr-2.5 text-[0.8125rem] font-medium text-ink-2 [&>span:nth-child(2)]:flex-initial'
@@ -114,7 +115,7 @@ function PunchRow({ n, files, onFiles, onDropFile, onRemove, children }: { n: nu
         {/* (Dec 10) no capture: a phone asks camera or the photos already on it */}
         <input type="file" accept="image/*,video/*" multiple className="sr-only" aria-label={`Photos for touch-up ${n}`} onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; onFiles(l) }} />
       </label>
-      {onRemove && <button type="button" aria-label={`Take off touch-up ${n}`} onClick={onRemove} className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-faint hover:bg-wash-2 hover:text-ink"><X className="h-4 w-4" /></button>}
+      {onRemove && <button type="button" aria-label={`Delete touch-up ${n}`} onClick={onRemove} className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-faint hover:bg-wash-2 hover:text-ink"><X className="h-4 w-4" /></button>}
     </div>
   )
 }
@@ -211,7 +212,7 @@ export function PunchNewModal({ jobId: jobId0, into, level }: { jobId?: string; 
       {/* (Dec 10) a picture dragged in — onto its line, or pasted while typing it — goes on that line */}
       <div className="relative overflow-hidden rounded-[0.875rem] border border-line bg-white" role="list" aria-label="The touch-ups" {...listDrop.props} data-punch-list>
         {rows.map((r, i) => (
-          <PunchRow key={r.id} n={i + 1} files={r.files} onFiles={(f) => addFiles(r.id, f)} onDropFile={(k) => dropFile(r.id, k)} onRemove={rows.length > 1 ? () => removeRow(r.id) : undefined}>
+          <PunchRow key={r.id} n={i + 1} files={r.files} onFiles={(f) => addFiles(r.id, f)} onDropFile={(k) => dropFile(r.id, k)} onRemove={rows.length > 1 ? () => { if (r.text.trim() || r.files.length) askDelete('Delete this touch-up?', () => removeRow(r.id), r.text); else removeRow(r.id) } : undefined}>
             <input
               ref={(el) => { inputs.current[r.id] = el; if (el && focusNext.current === r.id) { focusNext.current = null; el.focus() } }}
               data-autofocus={i === 0 ? true : undefined}

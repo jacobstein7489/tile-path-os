@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { askDelete } from '@/tileos/components/ui/sure'
 import { ChevronLeft, ChevronRight, ChevronDown, Check, CalendarDays, Plus, AlertTriangle, Ban, Users, Clock3, ArrowRight, Trash2, CalendarPlus, CheckCircle2, Info } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { PageHeader, Card, CardHeader, Button, Pill, Avatar, Segmented, Chip, Field, Stepper as NumStepper, Count, IconCircle, WIN_TITLE } from '@/tileos/components/ui/core'
@@ -446,7 +447,7 @@ export function BookingModal({ id, level }: { id: string; level: number }) {
       title="Booking"
       footer={
         <>
-          <Button variant="danger" icon={<Trash2 className="h-4 w-4" />} onClick={() => { s.commit((st) => { st.bookings = st.bookings.filter((x) => x.id !== id) }, 'Booking removed'); s.close() }}>Remove</Button>
+          <Button variant="danger" icon={<Trash2 className="h-4 w-4" />} onClick={() => askDelete('Delete this booking?', () => { s.commit((st) => { st.bookings = st.bookings.filter((x) => x.id !== id) }, 'Booking deleted'); s.close() }, [PEOPLE[b.crew as PersonKey]?.name, job?.name].filter(Boolean).join(', '))}>Delete</Button>
           <Button className="ml-auto" icon={<CalendarPlus className="h-4 w-4" />} onClick={() => s.commit((st) => { const x = st.bookings.find((y) => y.id === id); if (x) x.end = addBusinessDays(x.end, 2) }, 'Extended one day')}>Extend a day</Button>
           <Button variant="primary" iconRight={<ArrowRight className="h-4 w-4" />} onClick={() => { s.close(); s.open({ t: 'job', id: b.jobId }) }}>Open project</Button>
         </>

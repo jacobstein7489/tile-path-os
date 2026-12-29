@@ -2,6 +2,7 @@
  * installer's pay for the week, and what gets billed to the client. One click in Settings makes it (pick which
  * installer is on it); it's marked "Practice" everywhere it shows; "Remove the practice project" takes every piece of
  * it back out — the project, its client, rooms, tiles, the installer's PO and booking, the updates and bills. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { FlaskConical, Trash2, ArrowRight, ClipboardList, HandCoins, Receipt, ChevronDown, Check, HardHat, Package, Truck } from 'lucide-react'
 import { useStore, meOf, NOW, signInAs, type Store } from '@/tileos/store'
@@ -216,7 +217,7 @@ export function PracticeTab() {
     { icon: HardHat, title: '1 · The installer’s PO', sub: 'Pick who installs it. His PO is made from the square feet × his rates. Send it, then mark that he said yes.', btn: 'Pick the installer', run: open('installer') },
     { icon: Package, title: '2 · Order the materials', sub: 'Decide what every wall and floor is set on. The materials work themselves out from the square feet. Then send the PO.', btn: 'Decide the setup', run: open('setup') },
     { icon: Truck, title: '3 · The tile comes in', sub: 'Get the delivery date from the store, then check it in. Anything broken, wrong or missing: + Add → A problem.', btn: 'Tile delivery date', run: open('order') },
-    { icon: ClipboardList, title: '4 · Start the job, then the daily update', sub: 'When it’s ready, Start the job. Then the daily update, installer pay and billing follow from it.', btn: 'Open the project', run: open() },
+    { icon: ClipboardList, title: '4 · Start the job, then the daily update', sub: 'When it’s ready, Start the job. Then the daily update, installer pay and billing follow from it.', btn: 'Open project', run: open() },
   ]
   const steps: { icon: React.ElementType; title: string; sub: string; btn: string; run: () => void }[] = early ? startSteps : [
     { icon: ClipboardList, title: `1 · The daily update · as ${site ? PEOPLE[site]?.short : 'the site manager'}`, sub: 'His Today has “Daily update · Practice · 12 Test Lane”. Move a wall or floor (say the shower floor to 100%), add a photo, send it. You come back with “Back to me” on top.', btn: `See it as ${site ? PEOPLE[site]?.short : 'the site manager'}`, run: asSite },
@@ -258,7 +259,7 @@ export function PracticeTab() {
               <span className="block text-[0.78125rem] text-muted">{[early ? 'Getting ready' : job?.crew ? `${PEOPLE[job.crew]?.short} installing` : '', early ? `${(s.rooms[PRACTICE] || []).flatMap((r) => r.surfaces).reduce((n, x) => n + (x.sf || 0), 0)} SF` : `${job?.pct ?? 0}% done`, `contract ${fmtMoney(job?.contract || 0)}`, ipo ? `his PO ${fmtMoney(ipo.lines.reduce((n, l) => n + l.amount, 0))}` : ''].filter(Boolean).join(' · ')}</span>
             </span>
             <Button size="sm" icon={<ArrowRight />} onClick={() => s.open({ t: 'job', id: PRACTICE })}>Open it</Button>
-            <Button size="sm" variant="ghost" icon={<Trash2 />} className="text-bad-600 hover:bg-bad-50" onClick={removePractice}>Remove the practice project</Button>
+            <Button size="sm" variant="ghost" icon={<Trash2 />} className="text-bad-600 hover:bg-bad-50" onClick={() => askDelete('Delete the practice project?', removePractice, 'With everything on it')}>Delete the practice project</Button>
           </div>
           {steps.map((x) => (
             <div key={x.title} className="flex items-start gap-3 border-t border-line-2 px-5 py-3.5 max-sm:flex-wrap max-sm:px-4">

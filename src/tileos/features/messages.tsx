@@ -2,6 +2,7 @@
  * and what the app noticed (a delivery, an approval, a daily update) as quiet lines in the same timeline, by time.
  * Newest at the bottom; a "New" line where you left off; "Seen by" under what you sent; a reaction with one tap; any
  * message can become a task. "Team only" stays inside — the GC's login never shows it. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { Send, Camera, Lock, ListPlus, Mic, X, Play, Pause, CheckCheck, Check, SmilePlus, Package, FileText, Receipt, HardHat, Repeat, Users, Smile, Paperclip, Reply, Copy, Trash2, ChevronDown, ChevronLeft, Plus, Ban } from 'lucide-react'
 import { useStore, addHist, newTask, NOW, meOf } from '@/tileos/store'
@@ -503,7 +504,7 @@ export function Thread({ jobId, outside, newFrom }: { jobId: string; outside?: b
                       <MenuItem icon={<Reply className="h-4 w-4" />} onSelect={() => { setReplyTo(m); requestAnimationFrame(() => box.current?.focus()) }}>Reply</MenuItem>
                       {!!m.text && !m.audio && !m.audioPath && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => void copy(m)}>Copy the text</MenuItem>}
                       {!outside && !m.became && <MenuItem icon={<ListPlus className="h-4 w-4" />} onSelect={() => messageToTask(jobId, m.id)}>Make it a task</MenuItem>}
-                      {mine && <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => deleteMessage(jobId, m.id)}>Delete for everyone</MenuItem>}
+                      {mine && <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete('Delete this message?', () => deleteMessage(jobId, m.id), 'For everyone in the chat')}>Delete for everyone</MenuItem>}
                     </Menu>
                   </span>
                 )}

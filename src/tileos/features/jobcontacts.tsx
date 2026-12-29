@@ -1,5 +1,6 @@
 /* A job's own people — the homeowner, the designer, the super — each with a phone. A client like "NJ Private Customer"
  * stands for many homeowners, so each job keeps who to call: added on the project's People, shown under its name. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { Check, Trash2 } from 'lucide-react'
 import { useStore, addHist, meOf } from '@/tileos/store'
@@ -110,7 +111,7 @@ export function JobContactModal({ jobId, index, level }: { jobId: string; index?
       sub={cur ? job.name : `${job.name}. The homeowner, the designer, the super. Only this job.`}
       footer={
         <>
-          {cur && <Button variant="ghost" icon={<Trash2 />} onClick={remove} data-contact-remove>Take off</Button>}
+          {cur && <Button variant="ghost" icon={<Trash2 />} onClick={() => askDelete(`Remove ${cur.name} from this job?`, remove, job.name, 'Remove')} data-contact-remove>Remove</Button>}
           <Button className="ml-auto" variant="primary" icon={<Check />} disabled={!ok} onClick={save} data-contact-save>Save</Button>
         </>
       }

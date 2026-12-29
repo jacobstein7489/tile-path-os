@@ -53,7 +53,7 @@ export function LinkedPO({ t }: { t: Task }) {
           <span className="block truncate text-[0.9375rem] font-semibold text-ink">{p.id} · {p.supplier}</span>
           <span className="block truncate text-[0.8125rem] text-muted">{[p.eta, p.date ? `sent ${p.date}` : ''].filter(Boolean).join(' · ')}</span>
         </span>
-        <span className="inline-flex shrink-0 items-center gap-0.5 text-[0.8125rem] font-semibold text-brand-700">Open the PO<ChevronRight className="h-4 w-4" /></span>
+        <span className="inline-flex shrink-0 items-center gap-0.5 text-[0.8125rem] font-semibold text-brand-700">Open PO<ChevronRight className="h-4 w-4" /></span>
       </button>
       <ul className="flex flex-col" data-linked-lines>
         {p.lines.map((l, i) => {

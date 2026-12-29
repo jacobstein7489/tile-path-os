@@ -224,7 +224,7 @@ export function readUpdate(id?: string) {
 /** the one button for what an update is about — it opens that thing in its own window, only when you ask */
 function openWord(n: Notice): string {
   const o = n.open
-  if (!o?.t) return n.jobId ? 'Open the project' : ''
+  if (!o?.t) return n.jobId ? 'Open project' : ''
   if (o.t === 'po' || o.t === 'ipo') return `Open ${o.id || 'the PO'}`
   if (o.t === 'estimate') return o.id ? `Open estimate ${o.id}` : 'Open the estimate'
   if (o.t === 'money') return 'Open the bill'
@@ -233,7 +233,7 @@ function openWord(n: Notice): string {
   if (o.t === 'event') return 'Open the meeting'
   if (o.t === 'late') return 'See what’s late'
   if (o.t === 'crewreport') return 'Open the crew list'
-  if (o.t === 'job') return o.tab === 'money' || o.tab === 'billing' ? 'Open its billing' : o.tab === 'install' || o.tab === 'progress' ? 'Open its progress' : 'Open the project'
+  if (o.t === 'job') return o.tab === 'money' || o.tab === 'billing' ? 'Open its billing' : o.tab === 'install' || o.tab === 'progress' ? 'Open its progress' : 'Open project'
   return 'Open it'
 }
 
@@ -515,7 +515,7 @@ export function InboxPage() {
           items={[
             c.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => markRead(c.key, c.jobId) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => markUnread(c.key, c.jobId) },
             c.away ? null : { icon: <Archive className="h-4 w-4" />, label: 'Archive', onSelect: () => archive(r) },
-            c.jobId ? { icon: <Building2 className="h-4 w-4" />, label: 'Open the project', onSelect: () => s.open({ t: 'job', id: c.jobId! }) } : null,
+            c.jobId ? { icon: <Building2 className="h-4 w-4" />, label: 'Open project', onSelect: () => s.open({ t: 'job', id: c.jobId! }) } : null,
           ]} />
       )
     }
@@ -543,7 +543,7 @@ export function InboxPage() {
         items={[
           n.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => readUpdate(n.id) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => unreadUpdate(n.id) },
           away ? null : { icon: <Archive className="h-4 w-4" />, label: 'Archive', onSelect: () => archive(r) },
-          job ? { icon: <Building2 className="h-4 w-4" />, label: 'Open the project', onSelect: () => s.open({ t: 'job', id: job.id }) } : null,
+          job ? { icon: <Building2 className="h-4 w-4" />, label: 'Open project', onSelect: () => s.open({ t: 'job', id: job.id }) } : null,
         ]} />
     )
   }
@@ -626,7 +626,7 @@ export function InboxPage() {
               {cur.jobId && <ConvoHead jobId={cur.jobId} onBack={() => setOpen(null)} backLabel="Back to the inbox" backClass="lg:hidden" right={
                 <span className="flex shrink-0 items-center gap-2">
                   {openRow && !archivedTag(openRow) && <Button className={cn(BAR_BTN, 'max-sm:w-10 max-sm:px-0')} icon={<Archive />} onClick={() => archive(openRow)} aria-label="Archive" data-inbox-view-archive><span className="max-sm:hidden">Archive</span></Button>}
-                  <Button className={cn(BAR_BTN, 'max-sm:w-10 max-sm:px-0')} icon={<Building2 />} onClick={() => s.open({ t: 'job', id: cur.jobId })} aria-label="Open the project"><span className="max-sm:hidden">Open the project</span></Button>
+                  <Button className={cn(BAR_BTN, 'max-sm:w-10 max-sm:px-0')} icon={<Building2 />} onClick={() => s.open({ t: 'job', id: cur.jobId })} aria-label="Open project"><span className="max-sm:hidden">Open project</span></Button>
                 </span>
               } />}
               <div className="flex min-h-0 flex-1 flex-col">
@@ -703,7 +703,7 @@ function UpdateView({ n, onBack, onArchive }: { n: Notice; onBack: () => void; o
         {onArchive && <Button className={cn(BAR_BTN, 'max-sm:w-10 max-sm:px-0')} icon={<Archive />} onClick={onArchive} aria-label="Archive" data-update-archive><span className="max-sm:hidden">Archive</span></Button>}
         <Menu align="end" width={230} trigger={<button aria-label="More for this update" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-2 transition hover:bg-wash-2"><MoreHorizontal className="h-[1.125rem] w-[1.125rem]" /></button>}>
           <MenuItem icon={<Mail className="h-4 w-4" />} onSelect={() => { unreadUpdate(n.id); onBack() }}>Mark as unread</MenuItem>
-          {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'job', id: job.id })}>Open the project</MenuItem>}
+          {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'job', id: job.id })}>Open project</MenuItem>}
         </Menu>
       </div>
       <div className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-sheet px-8 py-7 max-sm:px-4 max-sm:py-5">

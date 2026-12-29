@@ -5,6 +5,7 @@
  * An estimate that came in before Tile OS marked what each paper puts in (Dec 24): it can't tell its square feet from
  * the rest, so it asks — clear the square feet on every wall and floor (the rooms, walls, floors and tiles stay; then
  * the right estimate fills them in), or just the file. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { Trash2 } from 'lucide-react'
 import { useStore, addHist, meOf, recalc, type Store } from '@/tileos/store'
@@ -95,12 +96,12 @@ export function TakeOutModal({ fileId, level }: { fileId: string; level: number 
   const all = clearable(rooms)
   const go = (how: 'put' | 'clear' | 'file') => { s.close(); takeOutPaper(f.id, how) }
   const footer = has
-    ? <><Button onClick={() => go('file')} data-takeout-file>Just the file</Button><div className="ml-auto" aria-hidden /><Button variant="danger" icon={<Trash2 />} onClick={() => go('put')} data-takeout-put>Remove it and what it put in</Button></>
+    ? <><Button onClick={() => go('file')} data-takeout-file>Just the file</Button><div className="ml-auto" aria-hidden /><Button variant="danger" icon={<Trash2 />} onClick={() => go('put')} data-takeout-put>Delete it and what it filled in</Button></>
     : !f.src && all > 0
-    ? <><Button onClick={() => go('file')} data-takeout-file>Just the file</Button><div className="ml-auto" aria-hidden /><Button variant="danger" icon={<Trash2 />} onClick={() => go('clear')} data-takeout-clear>Remove it and clear the square feet</Button></>
-    : <><div className="ml-auto" aria-hidden /><Button variant="danger" icon={<Trash2 />} onClick={() => go('file')} data-takeout-file>Remove it</Button></>
+    ? <><Button onClick={() => go('file')} data-takeout-file>Just the file</Button><div className="ml-auto" aria-hidden /><Button variant="danger" icon={<Trash2 />} onClick={() => go('clear')} data-takeout-clear>Delete it and clear the square feet</Button></>
+    : <><div className="ml-auto" aria-hidden /><Button variant="danger" icon={<Trash2 />} onClick={() => go('file')} data-takeout-file>Delete</Button></>
   return (
-    <Modal level={level} size="sm" onClose={s.close} title="Remove this estimate" sub={f.name} footer={footer}>
+    <Modal level={level} size="sm" onClose={s.close} title="Delete this estimate?" sub={f.name} footer={footer}>
       <div className="flex flex-col gap-3 text-[0.9375rem] leading-relaxed text-ink-2" data-takeout={has ? 'put' : !f.src && all > 0 ? 'clear' : 'file'}>
         {has ? (
           <>
@@ -123,5 +124,5 @@ export function TakeOutModal({ fileId, level }: { fileId: string; level: number 
 /** a project file's Remove: an estimate asks what goes with it; anything else just goes */
 export function removeProjectFile(s: Store, f: FileRec) {
   if (f.doc === 'Estimate') s.open({ t: 'takeout', fileId: f.id })
-  else void removeFile(f)
+  else askDelete('Delete this file?', () => void removeFile(f), f.name)
 }

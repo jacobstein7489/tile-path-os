@@ -6,10 +6,10 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { Trash2 } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
 
-type Ask = { title: string; sub?: string; yes: string; go: () => void }
+type Ask = { title: string; sub?: string; yes: string; no: string; go: () => void }
 const useSure = create<{ ask: Ask | null }>(() => ({ ask: null }))
 /** ask first, then do it: askDelete('Delete this line?', () => …, 'What comes off with it') */
-export function askDelete(title: string, go: () => void, sub?: string, yes = 'Delete') { useSure.setState({ ask: { title, sub, yes, go } }) }
+export function askDelete(title: string, go: () => void, sub?: string, yes = 'Delete', no = 'Cancel') { useSure.setState({ ask: { title, sub, yes, no, go } }) }
 export function SureBox() {
   const ask = useSure((x) => x.ask)
   const shut = () => useSure.setState({ ask: null })
@@ -24,7 +24,7 @@ export function SureBox() {
           <Dialog.Title className="m-0 font-display text-[1.1875rem] font-semibold leading-snug tracking-[-0.01em] text-ink">{ask.title}</Dialog.Title>
           {ask.sub && <p className="mb-0 mt-1.5 text-[0.9375rem] leading-snug text-muted">{ask.sub}</p>}
           <div className="mt-5 flex gap-2.5">
-            <button type="button" onClick={shut} className={cn(BTN, 'bg-wash text-ink hover:bg-wash-2')} data-sure-no>Cancel</button>
+            <button type="button" onClick={shut} className={cn(BTN, 'bg-wash text-ink hover:bg-wash-2')} data-sure-no>{ask.no}</button>
             <button type="button" onClick={() => { const go = ask.go; shut(); go() }} className={cn(BTN, 'bg-bad-600 text-white hover:bg-bad-700')} data-sure-yes><Trash2 />{ask.yes}</button>
           </div>
         </Dialog.Content>

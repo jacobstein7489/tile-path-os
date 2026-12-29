@@ -68,14 +68,14 @@ export function EstAsk({ e, onDesk, level }: { e: Estimate; /** the measuring de
       footer={
         <div className="flex w-full items-center justify-end gap-2">
           <Menu align="end" width={250} trigger={<Button className="max-sm:grow" data-ask-more>More</Button>}>
-            <MenuItem icon={<History className="h-4 w-4" />} onSelect={() => onDesk('log')}>What happened</MenuItem>
-            {runs && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => onDesk('same')}>It’s for a project we have</MenuItem>}
-            {runs && <MenuItem icon={<Check className="h-4 w-4" />} onSelect={() => s.open({ t: 'award', jobId: e.jobId })}>They approved it</MenuItem>}
-            {runs && <MenuItem icon={<XCircle className="h-4 w-4" />} onSelect={() => s.open({ t: 'estlost', id: e.id })}>Not going ahead</MenuItem>}
-            {runs && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'estimate', id: e.id })}>Delete it</MenuItem></>}
+            <MenuItem icon={<History className="h-4 w-4" />} onSelect={() => onDesk('log')}>History</MenuItem>
+            {runs && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => onDesk('same')}>Link to a project</MenuItem>}
+            {runs && <MenuItem icon={<Check className="h-4 w-4" />} onSelect={() => s.open({ t: 'award', jobId: e.jobId })}>Mark approved</MenuItem>}
+            {runs && <MenuItem icon={<XCircle className="h-4 w-4" />} onSelect={() => s.open({ t: 'estlost', id: e.id })}>Mark lost</MenuItem>}
+            {runs && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'estimate', id: e.id })}>Delete request</MenuItem></>}
           </Menu>
-          {fresh ? <Button variant="primary" className={NEXT} onClick={() => { if (who !== meOf(s.role)) return estStartTakeoff(e.id, who); estStartTakeoff(e.id, who, { now: true }); onDesk() }} data-ask-start>{who === meOf(s.role) ? 'Write it' : 'Start the takeoff'}</Button>
-            : <Button variant="primary" className={NEXT} onClick={() => onDesk()} data-ask-desk>Write it</Button>}
+          {fresh ? <Button variant="primary" className={NEXT} onClick={() => { if (who !== meOf(s.role)) return estStartTakeoff(e.id, who); estStartTakeoff(e.id, who, { now: true }); onDesk() }} data-ask-start>{who === meOf(s.role) ? 'Create estimate' : 'Start the takeoff'}</Button>
+            : <Button variant="primary" className={NEXT} onClick={() => onDesk()} data-ask-desk>Create estimate</Button>}
         </div>
       }>
       <div className="border-t border-forest-200 max-sm:-mt-3 max-sm:border-t-0" data-ask={e.id}>
@@ -108,7 +108,7 @@ export function EstNoneModal({ id, name, of, level }: { id: string; name: string
     <EstShell level={level} onClose={s.close} title="No estimate yet" name={name} of={of} facts={of} sums={[]}
       footer={
         <div className="flex w-full items-center justify-end gap-2">
-          {job && <Button className="max-sm:grow" onClick={() => { s.closeAll(); s.go({ page: 'job', id: job.id }) }}>Open the project</Button>}
+          {job && <Button className="max-sm:grow" onClick={() => { s.closeAll(); s.go({ page: 'job', id: job.id }) }}>Open project</Button>}
           <Button variant="primary" className={NEXT} icon={<ExternalLink />} onClick={() => window.open(`https://app.qbo.intuit.com/app/customerdetail?nameId=${encodeURIComponent(id)}`, '_blank', 'noopener')} data-none-qb>Open in QuickBooks</Button>
         </div>
       }>

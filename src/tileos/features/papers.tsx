@@ -188,7 +188,7 @@ export function ProjectPapers({ job }: { job: Job }) {
               {/* (Dec 24, Jacob: "I uploaded the wrong estimate… how do I delete the whole thing?") */}
               {!r && (
                 <Menu align="end" width={220} trigger={<button type="button" aria-label={`More · ${f.name}`} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-faint transition hover:bg-wash hover:text-ink" data-paper-more><MoreHorizontal className="h-4 w-4" /></button>}>
-                  <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => removeProjectFile(useStore.getState(), f)} data-paper-remove>{f.what === 'Estimate' ? 'Remove this estimate' : 'Remove'}</MenuItem>
+                  <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => removeProjectFile(useStore.getState(), f)} data-paper-remove>Delete</MenuItem>
                 </Menu>
               )}
               </div>

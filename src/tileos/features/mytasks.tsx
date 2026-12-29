@@ -2,6 +2,7 @@
  * then what can be done any time. Tomorrow and Later are the same, a day at a time. Every row: when · what ·
  * project · the one button. Checklist steps that are your turn show up by themselves — that's the hand-off.
  * Mine / Everyone switches between your list and the whole team's. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { create } from 'zustand'
 import { Flame, Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkles, History, Send, MessageSquareReply, CalendarRange, Check, Flag, Plus, Repeat, Clock3, MoonStar, RotateCcw, Ban, Building2, CalendarDays, UserRound, HardHat, ListTodo, Hourglass, CircleCheckBig, Eye, Users, Megaphone, UserPlus, FileText, Star, ClipboardList, Package, ArrowLeftRight, Receipt, ListChecks, HandCoins, ChevronRight, ChevronDown, ChevronLeft, Search, X, ListPlus, Truck, UserRoundCheck, Gauge, BellRing, MoreHorizontal, ArrowRight, MessageSquare, MessageCircle, MapPinned, Trash2, PackageCheck, PhoneMissed, Forward, CirclePause, CircleDot, Sun, Navigation, Archive } from 'lucide-react'
@@ -879,7 +880,7 @@ const crewLike = (t: Task) => t.state === 'now' && catOf(t) === 'crew' && !isReq
 export const doneWordOf = (title: string) => doneWord(title)
 export const callWordOf = (title: string) => (isCall(title) ? doneWord(title) : 'Called')
 /** a step's own button, short enough for the line's button (the whole words in its window) */
-const SHORT_ACTION: Record<string, string> = { 'Set the meeting': 'Set meeting', 'Chase or reorder': 'Chase it', 'Send the report': 'Send report', 'Order materials': 'Order', 'Decide the setup': 'Decide', 'Send updates': 'Send updates', 'Enter heights': 'Enter heights', 'Send revised quantities': 'Send', 'Fixed. Check it again': 'Check again', 'The PO came · file it': 'File the PO', 'Print the room sheets': 'Print sheets', 'Enter the high and low': 'Enter heights', 'Report what’s short': 'Report short', 'Open the project': 'Open project', 'Start walkthrough': 'Walkthrough', 'Record follow-up': 'Followed up', 'Add the estimate': 'Add estimate', 'Add to next bill': 'Add to bill' }
+const SHORT_ACTION: Record<string, string> = { 'Set the meeting': 'Set meeting', 'Chase or reorder': 'Chase it', 'Send the report': 'Send report', 'Order materials': 'Order', 'Decide the setup': 'Decide', 'Send updates': 'Send updates', 'Enter heights': 'Enter heights', 'Send revised quantities': 'Send', 'Fixed. Check it again': 'Check again', 'The PO came · file it': 'File the PO', 'Print the room sheets': 'Print sheets', 'Enter the high and low': 'Enter heights', 'Report what’s short': 'Report short', 'Open project': 'Open project', 'Start walkthrough': 'Walkthrough', 'Record follow-up': 'Followed up', 'Add the estimate': 'Add estimate', 'Add to next bill': 'Add to bill' }
 /** a step's "open…" button that is really its next step, said as one */
 const OPEN_AS: Record<string, string> = { 'Open it': 'Chase it', 'Open the first': 'Chase it', 'Open scope': 'Fill in scope' }
 /** a step's own button for the line — none when it only opens something (the line itself does that) */
@@ -3729,7 +3730,7 @@ function JobBar({ picked, onClear, sort }: { picked?: Job; onClear: () => void; 
 
       <span className="flex-1 max-md:hidden" />
       {/* (a phone: not in this line — the job's name shows whole; its things open from the list) */}
-      {picked && <button type="button" onClick={() => s.open({ t: 'job', id: picked.id })} className="inline-flex shrink-0 items-center text-[0.875rem] font-semibold text-brand-700 hover:underline max-sm:hidden" data-job-open>Open the project<ChevronRight className="ml-0.5 h-4 w-4" /></button>}
+      {picked && <button type="button" onClick={() => s.open({ t: 'job', id: picked.id })} className="inline-flex shrink-0 items-center text-[0.875rem] font-semibold text-brand-700 hover:underline max-sm:hidden" data-job-open>Open project<ChevronRight className="ml-0.5 h-4 w-4" /></button>}
       {/* a computer: search the to-dos — only what matches stays */}
       <FindBox compact={!!picked} />
       {sort}
@@ -4802,7 +4803,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       sub={oneLine ? <span data-task-detail>{oneLine}</span> : undefined}
       byline={bylineOf(t, me)}
       edit={editable && !touch.length ? { title: waitTitle(t) || t.title, sub: detailShown, shownTitle: !waitTitle(t) && t.head ? cleanTitle(t.head, job) : undefined, shownSub: oneLine && oneLine !== detailShown ? oneLine : undefined, onTitle: (v) => editTask(t.id, waitTitle(t) ? { check: v } : { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
-      remove={removable ? () => { removeTask(t.id); s.closeLevel(level) } : undefined}
+      remove={removable ? () => askDelete('Delete this to-do?', () => { removeTask(t.id); s.closeLevel(level) }, t.title) : undefined}
       /* who does it: just their circle — more than one can do it, each one's circle (the name shows when you point at
          it, and is said to a screen reader) — the same circles as everywhere, no names written out */
       /* (Dec 18) only when it isn't just yours: whose it is (just yours: ··· → Who does it) */

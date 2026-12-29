@@ -20,6 +20,7 @@ import { SearchSelect } from '@/tileos/components/ui/select'
 import { AddressInput } from '@/tileos/components/ui/address'
 import { placeFrom, placeText, streetName, type Pin } from '@/lib/mappin'
 import { fixPin } from './pin'
+import { askDelete } from '@/tileos/components/ui/sure'
 import { useSales, loadSales } from './reportsales'
 
 export type PickedArea = { name: string; floor?: string; surfaces: string[] }
@@ -161,14 +162,14 @@ export function AreaBuilder({ areas, onChange }: { areas: PickedArea[]; onChange
                     ))}
                     <SurfaceAdd have={a.surfaces} onAdd={(k) => set(a, { surfaces: [...a.surfaces, k] })} onRemove={(k) => set(a, { surfaces: a.surfaces.filter((x) => x !== k) })} />
                   </div>
-                  <button type="button" aria-label={`Remove ${a.name}`} onClick={() => put(areas.filter((x) => x !== a))} className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-faint hover:bg-bad-50 hover:text-bad-600"><X className="h-4 w-4" /></button>
+                  <button type="button" aria-label={`Delete ${a.name}`} onClick={() => askDelete(`Delete ${a.name}?`, () => put(areas.filter((x) => x !== a)))} className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-faint hover:bg-bad-50 hover:text-bad-600"><X className="h-4 w-4" /></button>
                 </div>
               ))}
             </div>
           ))}
         </div>
       ) : (
-        <div className="mt-4 rounded-[0.75rem] border border-dashed border-line px-4 py-5 text-center text-[0.84375rem] text-muted">Pick a floor, then an area from the list. Each comes with its usual surfaces (a bathroom brings its niche, waterproofing, saddle and metals). Take off what it doesn’t have.</div>
+        <div className="mt-4 rounded-[0.75rem] border border-dashed border-line px-4 py-5 text-center text-[0.84375rem] text-muted">Pick a floor, then an area from the list. Each comes with its usual surfaces (a bathroom brings its niche, waterproofing, saddle and metals). Delete what it doesn’t have.</div>
       )}
     </div>
   )
