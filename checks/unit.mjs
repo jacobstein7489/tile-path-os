@@ -12,6 +12,12 @@ async function load(entry) {
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" } })
   const m = await import(pathToFileURL(out).href); fs.unlinkSync(out); return m
 }
+/* ---- what's a heading on an estimate, and what's a note */
+const H = await load('lib/estheads.ts')
+is('headings', [['U/S'], ['LAUNDRY'], ["TUB BATHROOM #1(8.25x10 -26 -2doors) 8' ceiling - half tiled"], ['Master bathroom (10x12)'], ['2ND FL'], ['Kitchen backsplash'], ['BATHROOM #2 (Master Bath)', 'BATHROOM #2 (Master Bath)'], ["POWDER ROOM (w3.25LF) 4' - wall tile only", '-'], ['TILE TUB PLATFORM AND FACE'], ['UNIT 82'], ['Hall bath - full height']].filter(([a, b]) => !H.headish(a, b)), [])
+is('notes, not headings', [['Complete installation as described above'], ['Price includes thinset and grout'], ['Waterproofing', 'Waterproofing'], ['NOTE: PRICE INCLUDES LABOR ONLY'], ['Tile supplied by others'], ['Install floor tile in the bathroom'], ['Floor tile installation', 'Floor Tile Install'], ['Grout to be selected by client'], ['Thank you for your business']].filter(([a, b]) => H.headish(a, b)), [])
+is('a heading taken apart, in its own words', ["TUB BATHROOM #1(8.25x10 -26 -2doors) 8' ceiling - half tiled", 'UNIT 82', 'Hall bath - full height', 'U/S'].map((x) => { const h = H.headParts(x); return [h.name, h.more] }), [['TUB BATHROOM #1', "(8.25x10 -26 -2doors) 8' ceiling - half tiled"], ['UNIT 82', ''], ['Hall bath', 'full height'], ['U/S', '']])
+is('…and on a PO', H.areaParts("TUB BATHROOM #1(8.25x10 -26 -2doors) 8' ceiling - half tiled"), { name: 'Tub bathroom #1', more: "8.25x10 -26 -2doors · 8' ceiling - half tiled" })
 /* ---- many at once */
 const B = await load('tileos/features/pobulk.ts')
 const L = (item, n, unit, rate, room = 'Hall', extra = {}) => ({ item, itemId: item.toLowerCase().replace(/\W+/g, '-'), n, qty: `${n} ${unit}`.trim(), rate, amount: Math.round(n * rate), room, ...extra })
