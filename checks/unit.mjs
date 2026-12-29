@@ -84,6 +84,14 @@ is('it’s sent, all of its lines, with what he changed', [db.get('ipos/PO-9').d
 await K.openedAnswer(tok, { do: 'send', v: stamp(many), ...f }, io); is('tapped twice: sent once', sent.length, 1)
 fresh(); is('the office changed it meanwhile: shown again', (await K.openedAnswer(tok, { do: 'send', v: 'old', ...f }, io)).headers.get('location').endsWith('?changed=1'), true)
 fresh(); await K.openedAnswer(tok, { do: 'back', v: stamp(many), ...f, note: 'Too high' }, io); is('sent back with his note', [db.get('ipos/PO-9').data.status, db.get('ipos/PO-9').data.check.ok, db.get('ipos/PO-9').data.check.note, sent.length], ['Draft', false, 'Too high', 0])
+/* ---- (Dec 29, 13:07) "David said he didn't get a PO": the office sees when he opens it */
+{ const at = () => db.get('ipos/PO-9').data.check.seen
+  fresh(); await K.openedPage(tok, {}, io); is('WhatsApp looking at the link isn’t him', !at())
+  await K.openedPage(tok, { person: true }, io); is('he opens it: when', at(), '2026-12-28T20:00:00.000Z')
+  const n = db.get('ipos/PO-9').at; await K.openedPage(tok, { person: true }, io); is('again: the first time stays', [at(), db.get('ipos/PO-9').at], ['2026-12-28T20:00:00.000Z', n])
+  await K.openedAnswer(tok, { do: 'send', v: stamp(many), ...f }, io); is('and he can still approve it after', [db.get('ipos/PO-9').data.status, at()], ['Sent', '2026-12-28T20:00:00.000Z']) }
+/* the installer has a phone, WhatsApp wouldn't take it, no email: the office hears it isn't with him */
+{ const was = io.toCrew; io.toCrew = async () => ({ did: [], bad: ['WhatsApp doesn’t let the office’s number write first'], later: false, own: true }); fresh(); await K.openedAnswer(tok, { do: 'send', v: stamp(many), ...f }, io); const d = db.get('ipos/PO-9').data; is('approved, and it didn’t reach the installer: his PO says so', [d.status, !!(d.own || d.missed), d.by || null], ['Sent', true, null]); io.toCrew = was }
 /* ---- the emails */
 const M = await load('lib/mailkit.ts')
 const html = M.briefMail({ first: 'David', say: 'Open it <now>', job: 'A & B', total: '$1', sub: '2 lines', link: 'https://x/p/1', button: 'Open the PO', from: 'Yanky' })
@@ -181,5 +189,76 @@ const st = stillsFor(w1.rooms, lines, [{ at: 1, blob: blob(50) }, { at: 7, blob:
 is('a picture each, never the same', st.map((x) => x?.at), [7, 18, 13].map((x, i) => (i === 2 ? st[2]?.at : x)))
 is('three different', new Set(st.map((x) => x?.at)).size, 3)
 is('the AI is asked room by room, his lines numbered', [/Family room\n  1\. Floor: not started\n  2\. Floor border: not started/.test(walkPrompt('530 Mark', spots.slice(0, 4), lines)), /\[2\] See, the floor was done but the border wasn’t done\./.test(walkPrompt('530 Mark', spots.slice(0, 4), lines))], [true, true])
+}
+
+/* ---- the end of the day: one page, every job on it with its whole videos */
+{
+process.env.LIST_LINK_SECRET = 'made-up'
+const kept = new Map(), rec = {
+  jobs: { a1: { id: 'a1', name: '118 Park', address: '118 Park Ave, Brooklyn NY', pct: 51 }, a2: { id: 'a2', name: 'Oak <b>Hill</b>', address: 'Address to confirm' }, a3: { id: 'a3', name: 'Not that day' } },
+  rooms: { a1: [{ name: 'Family room', surfaces: [{ name: 'Floor' }, { name: 'Floor border' }] }, { name: 'Den', surfaces: [{ name: 'Floor' }] }] },
+  diary: { a1: [{ id: 'd1', date: 'Dec 28', who: 'leo', rooms: [{ room: 'Family room', say: 'Floor is done. The border isn’t done yet.', items: [], media: [{ id: 'm1', kind: 'photo', label: 'x', url: '', fileId: 'f1' }, { id: 'm2', kind: 'video', label: 'x', url: '', fileId: 'f2' }] }, { room: 'Den', items: [{ surface: 'Floor', to: 100 }], media: [] }], note: 'Need the saddle.' }, { id: 'd0', date: 'Dec 27', who: 'leo', rooms: [{ room: 'Den', say: 'The day before.', items: [], media: [] }] }], a2: [{ id: 'd2', date: 'Dec 28', who: 'alex', rooms: [{ room: 'The job', items: [], media: [{ id: 'm3', kind: 'video', label: 'x', url: '', fileId: 'f3' }] }], shortage: true }] },
+  files: { f1: { id: 'f1', path: 'p/1.jpg', thumb: 'data:image/jpeg;base64,AA' }, f2: { id: 'f2', path: 'p/2.mp4', thumb: 'data:image/jpeg;base64,BB' } },
+}
+globalThis.__db = {
+  from: () => { let c = ''; const q = { select: () => q, eq: (_k, v) => { c = v; return q }, in: async (_k, ids) => ({ data: ids.filter((i) => rec[c]?.[i]).map((i) => ({ id: i, data: rec[c][i] })) }) }; return q },
+  storage: { from: () => ({ upload: async (at, blob) => { kept.set(at, await blob.text()); return {} }, download: async (at) => (kept.has(at) ? { data: new Blob([kept.get(at)]) } : { error: { message: 'none' } }), createSignedUrls: async (paths) => ({ data: paths.map((p) => ({ path: p, signedUrl: `https://files.example/${p}?t=1` })) }) }) },
+}
+const V = await load('lib/visit.server.ts'), W = await load('lib/walink.ts'), M = await load('tileos/lib/daymail.ts')
+const t = V.dayToken('2026-12-28')
+is('its link: that day only, and only ours', [V.dayOfToken(t), V.dayOfToken(t.replace('28', '27')), V.dayOfToken(t.slice(0, -1) + (t.endsWith('A') ? 'B' : 'A')), V.visitOfToken(t), V.dayToken('nope')], ['2026-12-28', null, null, null, null])
+is('on WhatsApp it’s a button', [W.pageOf(`https://cobblestone.lovable.app/v/${t}`)?.kind, W.pageOf(`https://cobblestone.lovable.app/v/${t}`)?.button, W.splitPage(`Hi David, here are today’s 2 jobs: a and b. Open it to see what got done: https://cobblestone.lovable.app/v/${t}`).words], ['jobs', 'See the jobs', 'Hi David, here are today’s 2 jobs: a and b. Open it to see what got done.'])
+is('never sent: it says so', (await V.visitPage(t)).status, 404)
+await V.saveDay('2026-12-28', ['a1'], 'Yanky'); await V.saveDay('2026-12-28', ['a2'], 'Yanky')
+const r = await V.visitPage(t), h = await r.text(), n = (x) => h.split(x).length - 1
+is('sent twice: both jobs on the one page, in order', [r.status, n('<section class="j"'), h.indexOf('118 Park') < h.indexOf('Oak'), h.includes('Monday, December 28'), h.includes('2 jobs, from Yanky')], [200, 2, true, true, true])
+is('the whole video, with its picture', [n('<video '), h.includes('src="https://files.example/p/2.mp4?t=1"'), h.includes('poster="data:image/jpeg;base64,BB"')], [1, true, true])
+is('a room at a time: what he said, and what he only tapped', [h.includes('Floor is done. The border isn’t done yet.'), /<b>Den<\/b><p>Floor [^<]*done\.<\/p>/i.test(h), h.includes('Need the saddle.'), h.includes('The day before')], [true, true, true, false])
+is('one still going up says so', h.includes('The video is on its way up'), true)
+is('nothing in a name can break the page', [h.includes('Oak <b>'), h.includes('Oak &lt;b&gt;Hill'), h.includes('to confirm'), /<script/i.test(h)], [false, true, false, false])
+is('kept out of search', [r.headers.get('x-robots-tag'), r.headers.get('cache-control')], ['noindex', 'no-store'])
+const J = (site, o = {}) => ({ site, pct: 40, words: '', notes: [], issues: [], pics: [], videos: 1, photos: 0, rooms: [{ room: 'Den', say: 'Floor is done.' }], ...o })
+const three = M.dayMailCompose([J('A'), J('B'), J('C')], { day: 'Mon, Dec 28', link: 'https://x.example/v/1', first: 'David', from: 'Yanky' }), one = M.dayMailCompose([J('A', { videos: 0 })], { day: 'Mon, Dec 28', first: 'David' }), late = M.dayMailCompose([J('A'), J('B')], { day: 'Mon, Dec 28', first: 'David', past: true })
+is('the email’s subjects', [three.subject, one.subject, late.subject], ['Today’s 3 jobs, Mon, Dec 28', 'A, Mon, Dec 28', '2 jobs, Mon, Dec 28'])
+is('and what it opens with', [three, one, late].map((m) => m.text.split('\n').slice(0, 3).join('|')), ['Hi David,||Here are today’s 3 jobs: the videos, and what got done in each room.', 'Hi David,||Here is today’s job: what got done in each room.', 'Hi David,||Here are the 2 jobs from Mon, Dec 28: the videos, and what got done in each room.'])
+is('one button to all of it', [three.html.split('See the jobs and the videos').length - 1, one.html.includes('See the jobs')], [1, false])
+/* the evening's email: he sent the day by hand, it stays home */
+const DM = await load('lib/daymail.server.ts')
+is('there is an evening email to skip', typeof DM.dayMailNow, 'function')
+}
+
+/* ---- Undo takes back its own change, and only that one */
+{
+const { undone } = await load('tileos/lib/undo.ts')
+const a = { tasks: [{ id: 1, t: 'one', s: 'now' }, { id: 2, t: 'two' }], jobs: { x: { id: 'x', pct: 10 }, y: { id: 'y', pct: 5 } }, words: ['p', 'q'] }
+/* he checks one off, adds another, takes the second away */
+const b = { ...a, tasks: [{ id: 3, t: 'new' }, { ...a.tasks[0], s: 'done' }], jobs: { ...a.jobs, x: { ...a.jobs.x, pct: 50 } }, words: [...a.words, 'r'] }
+/* then a video goes up and a message comes in by themselves */
+const c = { ...b, tasks: [b.tasks[0], { ...b.tasks[1], note: 'came in' }, { id: 9, t: 'came in too' }], jobs: { ...b.jobs, y: { ...b.jobs.y, file: 'f1' }, z: { id: 'z' } }, words: [...b.words, 's'] }
+is('his change is back the way it was, what came in since stays', undone(a, b, c), { tasks: [{ id: 1, t: 'one', s: 'now', note: 'came in' }, { id: 2, t: 'two' }, { id: 9, t: 'came in too' }], jobs: { x: { id: 'x', pct: 10 }, y: { id: 'y', pct: 5, file: 'f1' }, z: { id: 'z' } }, words: ['p', 'q', 's'] })
+is('nothing came in: exactly the way it was', undone(a, b, b) === a, true)
+is('it touched nothing there: left alone', undone(a, a, c) === c, true)
+}
+
+/* ---- a video cut off in the middle goes on from where it was, even after the app was closed */
+{
+const { upInParts, upFile, PART } = await load('tileos/lib/upparts.ts')
+const size = PART * 3 + 500, film = new Blob([new Uint8Array(size)], { type: 'video/mp4' })
+let have = -1, posts = 0, parts = [], down = false
+const res = (status, h = {}) => ({ status, ok: status < 300, headers: { get: (k) => h[k] ?? null }, text: async () => '' })
+const net = { url: 'https://store.example', token: async () => 't', wait: async () => {}, fetch: async (_u, o) => {
+  if (down) throw new Error('no signal')
+  if (o.method === 'POST') { posts++; if (have >= size) return res(409); have = 0; return res(201, { Location: '/storage/v1/upload/resumable/abc' }) }
+  if (o.method === 'HEAD') return have < 0 ? res(404) : res(200, { 'Upload-Offset': String(have) })
+  const from = Number(o.headers['Upload-Offset']); if (from !== have) return res(409); have += o.body.size; parts.push(o.body.size); if (parts.length === 2) down = true; return res(204, { 'Upload-Offset': String(have) })
+} }
+let kept, seen = []
+const up = (keep) => upFile({ net, bucket: 'b', path: 'p/f.mp4', file: film, onPct: (n) => seen.push(n), keep, capOff: async () => false, plain: async () => ({ message: down ? 'no signal' : 'Duplicate', status: down ? undefined : 409 }) })
+is('the signal is gone after two parts', await up({ set: (x) => { kept = x } }).then(() => 'up', () => 'not up'), 'not up')
+is('where it was going is kept', kept, 'https://store.example/storage/v1/upload/resumable/abc')
+down = false; seen = []
+await up({ at: kept, set: () => { throw new Error('made again') } })
+is('the next day the app is open: only the rest goes, nothing twice', [have === size, posts, parts.length, seen[0]], [true, 1, 4, Math.round((PART * 2 / size) * 100)])
+is('all of it is there and the app never heard: that counts', await up({ set: () => {} }).then(() => 'up', (e) => e.message), 'up')
 }
 console.log(`${ok} ok, ${bad} failed`); process.exit(bad ? 1 : 0)

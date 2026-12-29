@@ -1,5 +1,5 @@
 /* (Dec 29, 10:51) a message of ours in the chat: no address in it, a button that opens what he sees, and how far it got */
-const { start, open, seedQb, openWin, shot, st, is, done } = require('./lib.cjs')
+const { start, open, seedQb, openWin, shot, st, is, done, APP } = require('./lib.cjs')
 ;(async () => {
   const b = await start()
   for (const size of (process.env.SIZES || 'desk,phone').split(',')) {
@@ -18,8 +18,8 @@ const { start, open, seedQb, openWin, shot, st, is, done } = require('./lib.cjs'
       }, undefined, { undo: false })
     })
     /* a PO that's with David */
-    const id = await p.evaluate(async () => {
-      const S = window.__store, APP = '/home/claude/tile-path-os'
+    const id = await p.evaluate(async (APP) => {
+      const S = window.__store
       const F = await import(`/@fs${APP}/src/tileos/features/flows2.ts`), E = await import(`/@fs${APP}/src/tileos/features/poest.ts`), C = await import(`/@fs${APP}/src/tileos/features/pocheck.ts`)
       const s = S.getState(), rates = s.rules.crewRates.philip
       const from = E.poFromEstimates(s, 'harbor', (id) => rates[id] || 0, undefined, ['e1'])
@@ -27,7 +27,7 @@ const { start, open, seedQb, openWin, shot, st, is, done } = require('./lib.cjs'
       const id = F.bookInstaller('harbor', 'philip', { send: false, quiet: true, lines, ests: ['e1'] })
       C.sendToCheck(id); S.getState().closeAll()
       return id
-    })
+    }, APP)
     is(size + ': a PO with David', /^PO-/.test(id || ''))
     await p.evaluate((id) => {
       const S = window.__store, at = (min) => new Date(Date.now() - min * 60000).toISOString(), L = 'https://cobblestone.lovable.app'
@@ -72,9 +72,8 @@ const { start, open, seedQb, openWin, shot, st, is, done } = require('./lib.cjs'
     await shot(p, `wal-${size}-po`)
     /* one that didn't go after all: the PO says so */
     await p.evaluate(() => { const S = window.__store; S.getState().commit((x) => { const n = x.notices.find((y) => y.id === 'wa.t4'); n.wa.state = 'failed'; n.wa.failed = 'It’s been more than a day since they wrote to the office.' }, undefined, { undo: false }) })
-    const APP = process.env.APP
     await p.evaluate(async (APP) => { const m = await import(`/@fs${APP}/src/tileos/features/waline.tsx`); m.takeStates() }, APP); await p.waitForTimeout(400)
-    is(size + ': didn’t reach him, on the PO', await p.evaluate(() => /It didn’t reach David: It’s been more than a day/.test(document.body.innerText)))
+    is(size + ': didn’t reach him, on the PO', await p.evaluate(() => /David doesn’t have it on WhatsApp yet\.\s*It’s been more than a day/.test(document.body.innerText)))
     await shot(p, `wal-${size}-missed`)
     is(size + ': no errors', p.errs, []); await p.context().close()
   }
