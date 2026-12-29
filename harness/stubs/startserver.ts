@@ -1,0 +1,1 @@
+export const getRequest = () => new Request('http://localhost/'); export const getRequestHeader = () => undefined; export const getRequestHost = () => 'localhost'; export const setResponseHeader = () => {}
