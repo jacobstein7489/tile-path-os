@@ -11,6 +11,7 @@ import { Button } from '@/tileos/components/ui/core'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { TODAY } from '@/tileos/lib/today'
 import { copyText } from '@/tileos/lib/share'
+import { popGone } from '@/tileos/lib/pop'
 import { sentDay } from './dayjobs'
 import { phoneShown } from './wachat'
 
@@ -28,6 +29,7 @@ export function ownLink(m: Pick<OwnMsg, 'phone' | 'text'>): string {
 /** one window for all of them, however many there are to send */
 export function askOwn(list: OwnMsg[]) {
   if (!list.length) return
+  popGone()
   const s = S(), top = s.modals[s.modals.length - 1]
   if (top?.t === 'ownwa') s.swap({ t: 'ownwa', list: [...(top.list as OwnMsg[]), ...list] }); else s.open({ t: 'ownwa', list })
 }
@@ -66,12 +68,12 @@ export function OwnWaModal({ list, level }: { list: OwnMsg[]; level: number }) {
   const open = (i: number) => { put(list[i]); setGone((l) => (l.includes(i) ? l : [...l, i])) }
   const btn = 'inline-flex shrink-0 items-center justify-center rounded-full font-semibold transition-colors'
   return (
-    <Modal level={level} size="sm" fit onClose={s.close} title={one ? `Send it to ${one.name} on WhatsApp` : 'Send these on WhatsApp'} sub="It goes from your own WhatsApp." bodyClass="px-6 pb-6 pt-3 max-sm:px-4" footerClass="px-6"
+    <Modal level={level} size="sm" fit onClose={s.close} title={one ? `Send it to ${one.name}` : 'Send these on WhatsApp'} sub="It goes from your own WhatsApp." bodyClass="px-6 pb-6 pt-3 max-sm:px-4" footerClass="px-6"
       footer={one ? <><Button onClick={() => { void copyText(one.text) }} data-own-copy>Copy it</Button><a href={ownLink(one)} target="_blank" rel="noopener" onClick={() => open(0)} className={cn(btn, 'ml-auto h-10 min-w-[10rem] bg-[#1f8f53] px-5 text-[0.9375rem] text-white hover:bg-[#197a46] max-sm:ml-0 max-sm:h-12 max-sm:flex-1 max-sm:text-[1rem]')} data-own-open>Open WhatsApp</a></> : <Button className="ml-auto" variant={all ? 'primary' : 'secondary'} onClick={s.close}>{all ? 'Done' : 'Close'}</Button>}>
       {one ? (
         <div className="rounded-[1rem] bg-[#ece5da] p-4" data-own-message>
           <p className="m-0 max-w-[24rem] whitespace-pre-wrap break-words rounded-[0.875rem] rounded-tr-[0.25rem] bg-[#e2f6d5] px-3.5 py-2.5 text-[0.9375rem] leading-[1.45] text-ink">{one.text}</p>
-          <p className="mb-0 mt-2.5 text-[0.9375rem] leading-snug text-ink-2">{gone.length ? 'It’s written in his chat. Tap send there.' : `Opens your chat with ${one.name}, ${phoneShown(one.phone)}. Just tap send there.`}</p>
+          <p className="mb-0 mt-2.5 text-[0.9375rem] leading-snug text-ink-2">{gone.length ? 'It’s written in his chat. Tap send there.' : <>Opens your chat with {one.name}, <span className="whitespace-nowrap">{phoneShown(one.phone)}</span>. Just tap send there.</>}</p>
         </div>
       ) : (
         <div className="overflow-clip rounded-[0.875rem] border border-line bg-pure" data-own-list={list.length}>

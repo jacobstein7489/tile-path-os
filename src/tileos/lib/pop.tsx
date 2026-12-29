@@ -18,6 +18,7 @@ export type PopData = {
   undo?: () => void; tone?: 'ok' | 'warn' | 'done' | 'wait'
   /** it came in by itself: it waits for the slip that's up, and shows whose it is */ news?: boolean; who?: PersonKey
   /** tapped: this */ open?: () => void
+  /** (Dec 29) it's on its way out: what came of it takes this one's place */ going?: boolean
 }
 type PopStore = { pop: PopData | null; next: PopData[]; show: (p: Omit<PopData, 'id'>) => void; hide: () => void }
 let pid = 0
@@ -28,6 +29,10 @@ export const usePop = create<PopStore>((set, get) => ({
   hide: () => { const [n, ...rest] = get().next; set({ pop: n ? { ...n, at: Date.now() } : null, next: rest }) },
 }))
 export const showPop = (p: Omit<PopData, 'id'>) => usePop.getState().show(p)
+/** (Dec 29, Jacob: "David said he didn't get a PO") it said "Sent" before anything went. It says it's sending; then what came of
+ *  it, in the same place, with the same Undo */
+export const popDone = (p: Omit<PopData, 'id'>) => { const was = usePop.getState().pop; showPop({ ...p, ...(was?.going && was.undo ? { undo: was.undo } : {}) }) }
+export const popGone = () => { if (usePop.getState().pop?.going) usePop.getState().hide() }
 /** (Dec 1) another window opened: what the last thing said is put away. One that came up just now (with this window) stays */
 export const popAway = () => { const p = usePop.getState().pop; if (p && !p.news && Date.now() - (p.at || 0) > 400) usePop.getState().hide() }
 

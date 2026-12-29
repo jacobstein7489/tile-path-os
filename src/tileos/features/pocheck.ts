@@ -4,7 +4,7 @@
  * (it goes right then, even with nobody in Tile OS), or back with a note. What he did comes back onto the PO here. */
 import { useStore, meOf, addHist, newTask, closeTasks, clockNow, NOW, type Store } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
-import { showPop } from '@/tileos/lib/pop'
+import { popDone, showPop } from '@/tileos/lib/pop'
 import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
 import type { IPO, IPOCheck, IPOLine } from '@/tileos/data/field'
 import { ipoTotal, LABOR_LINE, soldOf } from './poratio'
@@ -73,7 +73,7 @@ export function sendToCheck(ipoId: string, lines?: IPOLine[], /** the estimates 
     closeTasks(s, waiting(s, p.id), `With ${c.name}`)
     newTask(s, { jobId: p.jobId, title: `${c.name} to approve ${to}’s PO · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: c.name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
     addHist(s, p.jobId, { who: me, kind: 'schedule', title: `${p.id} sent to ${c.name} to approve · ${fmtMoney(sum(lines || p.lines))}`, ref: { t: 'ipo', id: p.id } })
-  }, `Sent to ${c.name}`, { close: true, sub: `Once he approves it, it goes to ${to} by itself.` })
+  }, `${REAL.cloud ? 'Sending it' : 'Sent'} to ${c.name}`, { close: true, going: !!REAL.cloud, sub: `Once he approves it, it goes to ${to} by itself.` })
   void deliverCheck(ipoId)
 }
 /** (Dec 28, 19:19, Jacob: "it says check the PO, opens up a 404 message") the links go to the published site. The page they
@@ -102,7 +102,8 @@ export async function deliverCheck(ipoId: string): Promise<void> {
   if (link && mail && c.email) { if (await emailWork([c.email], goes!.mail)) did.push('email'); else bad.push('the email didn’t go') } else if (mail && !wa && !c.email) bad.push('no email')
   S().commit((st) => { const x = st.ipos.find((y) => y.id === ipoId); if (x?.check) { x.check.by = did.length ? did : undefined; x.check.missed = did.length || own ? undefined : bad.join(', ') || 'not sent'; if (own) x.check.own = true; else delete x.check.own; if (did.length || !own) x.log.push({ date: NOW, time: clockNow(), who: 'system', text: did.length ? `Sent to ${c.name} by ${did.join(' and ')}` : `It didn’t reach ${c.name}: ${bad.join(', ')}` }) } }, undefined, { undo: false })
   if (own) askOwn([{ name: c.name, phone: c.phone!, text: goes!.text, mark: { t: 'check', id: p.id } }])
-  else if (!did.length) showPop({ title: `It didn’t reach ${c.name}`, sub: `${bad.join('. ')}. Add his number or his email on the PO, then send it again.`, tone: 'warn' })
+  else if (did.length) popDone({ title: `Sent to ${c.name} by ${did.join(' and ')}`, sub: `Once he approves it, it goes to ${PEOPLE[p.crew].short} by itself.` })
+  else showPop({ title: `It didn’t reach ${c.name}`, sub: `${bad.join('. ')}. Add his number or his email on the PO, then send it again.`, tone: 'warn' })
 }
 
 /** (Dec 29, 13:07, Jacob: "David said he didn't get a PO") the way that can't get stuck: Jacob's own WhatsApp */

@@ -5,7 +5,7 @@ import { useStore, meOf } from '@/tileos/store'
 import { tell } from './qbnews'
 import { REAL } from '@/tileos/lib/save'
 import { NOW } from '@/tileos/lib/today'
-import { showPop } from '@/tileos/lib/pop'
+import { popDone, showPop } from '@/tileos/lib/pop'
 import { PEOPLE } from '@/tileos/data/model'
 import { mailLive, emailIPO, installerEmails } from './mailout'
 import { sendPage } from './wachat'
@@ -43,9 +43,8 @@ export async function deliverIPO(ipoId: string): Promise<void> {
   const said = did.length ? `Sent to ${first} by ${did.join(' and ')}` : own ? '' : `Not sent to ${first}: ${bad.join(', ')}`
   useStore.setState((st: any) => { const x = st.ipos.find((y: any) => y.id === ipoId); if (x) { if (said) x.log.push({ date: NOW, who: 'system', text: said }); x.by = did.length ? did : undefined; x.missed = did.length || own ? undefined : bad.join(', ') || 'not sent'; if (own) x.own = true; else delete x.own } if (x && did.length) tell(st, `ipo-${ipoId}-${x.rev || 1}-sent`, `${first} got his PO · ${job}`, { jobId: p.jobId, by: meOf(st.role) }) })
   if (own) { askOwn([{ name: first, phone: phone!, text: poGoes(s, p, link!).text, mark: { t: 'po', id: p.id } }]); return }
-  showPop(did.length
-    ? { title: `${p.id} sent to ${first} by ${did.join(' and ')}`, sub: 'His answer shows here by itself.' }
-    : { title: `${p.id} didn’t reach ${first}`, sub: `${bad.join('. ')}. Add his number or email on his page, then send it again.`, tone: 'warn' })
+  if (did.length) popDone({ title: `${p.id} sent to ${first} by ${did.join(' and ')}`, sub: 'His answer shows here by itself.' })
+  else showPop({ title: `${p.id} didn’t reach ${first}`, sub: `${bad.join('. ')}. Add his number or email on his page, then send it again.`, tone: 'warn' })
 }
 
 /** (Dec 29) the way that can't get stuck: Jacob's own WhatsApp */

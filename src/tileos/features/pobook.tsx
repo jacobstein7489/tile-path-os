@@ -63,7 +63,7 @@ const SeeEstimate = ({ on, onFlip }: { on: boolean; onFlip: () => void }) => (
   <span className="mr-2 inline-flex min-h-10 items-center gap-2.5 whitespace-nowrap text-[0.9375rem] text-ink-2 max-md:mr-auto" data-po-beside={on ? '1' : '0'}><Switch on={on} onClick={onFlip} label="Show the estimate" /><span className="max-md:hidden">Show the estimate</span><span className="md:hidden">Estimate</span></span>
 )
 /* (a phone: the words alone, so the three fit on one line) */
-const TOOL = 'max-sm:px-3.5 max-sm:[&_svg]:hidden'
+const TOOL = 'max-sm:px-3.5 max-sm:[&_svg]:hidden rounded-full max-md:rounded-full'
 const ManyButton = ({ on, onClick }: { on: boolean; onClick: () => void }) => <Button icon={<SlidersHorizontal />} className={TOOL} aria-pressed={on} onClick={onClick} data-po-bulk-open>Bulk edit</Button>
 /** (Dec 29, 10:16, Jacob: "you should have like preview. You should see what it's going to look like before you send it") */
 const PreviewButton = ({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) => <Button icon={<Eye />} className={TOOL} disabled={disabled} onClick={onClick} data-po-preview>Preview</Button>
@@ -486,7 +486,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
       ) : p.status === 'Rejected' ? <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id, ests: p.ests })} className={NEXT}>Pick another installer</Button> : null
   const tag = <span data-ipo-status><EstTag cat={x.cat} word={x.label} /></span>
   const del = () => askDelete(`Delete ${p.id}?`, () => deleteIPO(p.id), `${who}’s PO, ${fmtMoney(ipoTotal(p))}`)
-  const facts = [`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, has ? `Sent ${md(dayHere(p.check!.at))}` : p.date, has || p.status === 'Sent' ? poGot(s, p.id, has ? 'check' : 'po') : '', p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')
+  const facts = [`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, has ? `Sent ${md(dayHere(p.check!.at))}` : p.date, (has || p.status === 'Sent') && poStuck(s, p.id, has ? 'check' : 'po') !== 'yes' ? poGot(s, p.id, has ? 'check' : 'po') : '', p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')
   return (
     <>
       <PoShell level={level} size="est" onClose={s.close} name={job?.name || 'Company'} sub={made.length ? `Estimate ${made.join(' and ')}${ratio.sold ? `, ${fmtMoney(ratio.sold)}` : ''}` : job?.address && job.address !== job.name ? job.address : undefined}
@@ -549,7 +549,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
 /** (Dec 29, 13:07, Jacob: "David said he didn't get a PO") it didn't get to him on WhatsApp: said plainly, with the way that does */
 function NotThere({ who, on, sure, go }: { who: string; on: { by?: string[]; missed?: string }; /** WhatsApp said no, or it waits. Else: no word from it yet */ sure: boolean; go: () => void }) {
   const mail = on.by?.includes('email')
-  return <div className={WARN_ROW} data-not-there><span className="min-w-0 flex-1"><b className="font-semibold">{sure ? `${who} doesn’t have it on WhatsApp yet.` : `${who} hasn’t opened it yet.`}</b>{mail ? ' It’s in his email.' : on.missed ? ` ${on.missed.replace(/^WhatsApp: /, '').replace(/^./, (x) => x.toUpperCase()).replace(/\.$/, '')}.` : ''}</span><Button variant="primary" onClick={go} data-not-there-go>Send from my WhatsApp</Button></div>
+  return <div className={WARN_ROW} data-not-there><span className="min-w-0 flex-1 max-sm:basis-full"><b className="font-semibold">{sure ? `${who} doesn’t have it on WhatsApp yet.` : `${who} hasn’t opened it yet.`}</b>{mail ? ' It’s in his email.' : on.missed ? ` ${on.missed.replace(/^WhatsApp: /, '').replace(/^./, (x) => x.toUpperCase()).replace(/\.$/, '')}.` : ''}</span><Button variant="primary" className="rounded-full max-md:rounded-full max-sm:w-full" onClick={go} data-not-there-go>Send from my WhatsApp</Button></div>
 }
 /** its copy in QuickBooks: there, with its number — or not yet, why, and what to do about it */
 function IPOQb({ p }: { p: IPO }) {
