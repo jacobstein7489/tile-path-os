@@ -50,10 +50,23 @@ export function LineButton({ n, page, ours }: { n: Notice; page: OurPage; ours: 
 export function poLine(s: Pick<Store, 'notices'>, id: string, kind: 'po' | 'check'): Notice | undefined {
   return s.notices.filter((n) => { const p = n.wa?.echo ? linePage(n).page : null; return p?.kind === kind && p.id === id }).sort((a, b) => Date.parse(b.wa!.at || '') - Date.parse(a.wa!.at || ''))[0]
 }
-/** in a few words, for the PO's own window: "Read 10:50 AM" */
-export function poGot(s: Pick<Store, 'notices'>, id: string, kind: 'po' | 'check'): string {
+/** in a few words, for the PO's own window: "Opened 10:52 AM" (his page), "Read 10:50 AM" (the WhatsApp) */
+export function poGot(s: Pick<Store, 'notices' | 'ipos'>, id: string, kind: 'po' | 'check'): string {
+  const p = s.ipos.find((x) => x.id === id), on = kind === 'check' ? p?.check : p, seen = kind === 'check' ? p?.check?.seen : p?.seen?.rev === (p?.rev || 1) ? p?.seen?.at : undefined
+  if (seen) return `Opened ${hour(seen)}`
+  if (on?.mine) return `From your WhatsApp ${hour(on.mine)}`
   const n = poLine(s, id, kind), at = n?.wa?.state && !n.wa.failed ? ` ${hour(n.wa.stateAt)}` : ''
   return !n ? '' : n.wa!.waiting ? 'Goes when he answers the office' : `${lineState(n)}${at}`.trim()
+}
+
+/** it isn't with him: WhatsApp said no, it waits for his answer, or it has to go from Jacob's own (yes). Sent to whoever approves it a
+ *  few minutes ago, and nothing says he has it (maybe) */
+export function poStuck(s: Pick<Store, 'notices' | 'ipos'>, id: string, kind: 'po' | 'check'): 'yes' | 'maybe' | '' {
+  const p = s.ipos.find((x) => x.id === id), on = kind === 'check' ? p?.check : p, w = poLine(s, id, kind)?.wa
+  if (!p || !on || on.mine || (kind === 'check' ? p.check?.seen : p.seen?.rev === (p.rev || 1))) return ''
+  if (on.own || on.missed || w?.waiting || w?.failed) return 'yes'
+  if (kind === 'po' || ['delivered', 'read'].includes(w?.state || '')) return ''
+  return Date.now() - Date.parse(p.check?.at || '') > 3 * 60_000 ? 'maybe' : ''
 }
 
 /* ---------------- asked for, and taken ---------------- */
@@ -88,9 +101,10 @@ export function takeStates() {
       const c = page!.kind === 'check' ? p.check : undefined, open = page!.kind === 'check' ? !!c && c.ok === undefined : p.status === 'Sent'
       if (!open) return
       p.log.push({ date: NOW, time: clockNow(), who: 'system', text: `WhatsApp didn’t reach ${c ? c.who : 'him'}. ${why}` })
-      const has = (c ? c.by : p.by) || []
-      if (!has.includes('email')) { if (c) c.missed = why.replace(/\.$/, ''); else p.missed = why.replace(/\.$/, '') }
+      const on = c || p
+      on.by = (on.by || []).filter((x) => x !== 'WhatsApp'); on.own = true
+      if (!on.by.length) on.missed = why.replace(/\.$/, '')
     }, undefined, { undo: false })
-    if (!late && w0.by === meOf(s0.role)) showPop({ title: 'A WhatsApp didn’t go', sub: why, tone: 'warn' })
+    if (!late && w0.by === meOf(s0.role)) showPop({ title: page?.id ? 'It didn’t get there on WhatsApp' : 'A WhatsApp didn’t go', sub: page?.id ? `${why} Open the PO and send it from your own WhatsApp.` : why, tone: 'warn' })
   }
 }

@@ -14,7 +14,7 @@ const S = () => useStore.getState()
 type Clip = { id: string; jobId: string; name: string; type: string; blob: Blob; when?: number; tries?: number; /** what it came with */ from?: string; /** a moment out of a video, not a photo he took: nothing without its update */ still?: boolean }
 /** where it goes in a day's update */
 export type Place = { entry: string; media: string; /** its room, for the project's photos */ room?: string }
-const CLIPS = 'tileos-clips', AT = (id: string) => `clip-at:${id}`, OF = (id: string) => `clip:${id}`
+const CLIPS = 'tileos-clips', AT = (id: string) => `clip-at:${id}`, OF = (id: string) => `clip:${id}`, UP = (id: string) => `clip-up:${id}`
 /* (Dec 13) the bucket takes far more than 50 MB now (the app's own limit): a video picked from the phone up to 1 GB */
 const MAX = 1024 * 1024 * 1024, TWO_WEEKS = 14 * 86_400_000
 
@@ -29,7 +29,7 @@ async function store(jobId: string, f: File, o: { from: string; still?: boolean 
   return id
 }
 async function drop(id: string) {
-  await Promise.all([OF(id), AT(id)].map((k) => delLocal(k).catch(() => undefined)))
+  await Promise.all([OF(id), AT(id), UP(id)].map((k) => delLocal(k).catch(() => undefined)))
   await setIds((l) => l.filter((x) => x !== id)).catch(() => undefined)
 }
 
@@ -78,6 +78,11 @@ export async function takeBack(id: string): Promise<File | undefined> {
   held.set(f, Promise.resolve(id)); waiting.add(id)
   return f
 }
+/** a file that's on this phone still */
+export async function clipFile(id: string): Promise<File | undefined> {
+  const c = await getLocal<Clip>(OF(id)).catch(() => undefined)
+  return c ? new File([c.blob], c.name, { type: c.type }) : undefined
+}
 /** it's up: the update points at the kept file, never only at a link on the phone it was taken on */
 export function placeFile(jobId: string, at: Place, fileId: string) {
   S().commit((st) => {
@@ -108,7 +113,11 @@ async function sendOne(id: string) {
   const there = !at || (S().diary[c.jobId] || []).some((e) => e.id === at.entry), tries = c.tries || 0
   /* its update isn't here (yet, or it was undone): asked a few times, then it's the project's alone */
   if (!there && tries < 3) { await putLocal(OF(id), { ...c, tries: tries + 1 }).catch(() => undefined); return }
-  const { recs, problem } = await keepFiles(c.jobId, [new File([c.blob], c.name, { type: c.type })], 'photo', { from: c.from || 'Site visit', quiet: true, stored: true, hist: false, ...(at?.room ? { room: at.room } : {}) })
+  /* it was up already, and the app closed before it could say so */
+  const as = `f${c.id}`, done = S().files.find((f) => f.id === as)
+  if (done) { if (at && there) placeFile(c.jobId, at, done.id); return drop(id) }
+  const keep = { at: await getLocal<string>(UP(id)).catch(() => undefined), set: (x: string) => void putLocal(UP(id), x).catch(() => undefined) }
+  const { recs, problem } = await keepFiles(c.jobId, [new File([c.blob], c.name, { type: c.type })], 'photo', { from: c.from || 'Site visit', quiet: true, stored: true, hist: false, auto: true, as, keep, ...(at?.room ? { room: at.room } : {}) })
   if (recs[0]) { if (at && there) placeFile(c.jobId, at, recs[0].id); return drop(id) }
   /* never let go of because the signal was bad a few times: two weeks */
   if (Date.now() - (c.when || Date.now()) > TWO_WEEKS) return drop(id)

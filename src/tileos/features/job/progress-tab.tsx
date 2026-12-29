@@ -11,14 +11,14 @@ import type { Job } from '@/tileos/data/model'
 import { countedOf, jobPct } from '@/tileos/data/jobs'
 import type { DiaryEntry } from '@/tileos/data/field'
 import { TODAY, isoFromLabel } from '@/tileos/lib/today'
-import { IN_FIELD_STAGES } from '../steps'
+import { UPDATE_STAGES } from '../steps'
 import { setJobProgress } from '../progress'
 import { ProgBar } from './kit'
 import { MarkList, UpdateLine, updateDays, movedOn } from './update'
 import type { BoardView } from './board'
 
-/** the Progress tab shows once a project is on site, or has an update */
-export const hasProgress = (s: { diary: Record<string, DiaryEntry[] | undefined> }, job: Job) => IN_FIELD_STAGES.includes(job.stage) || !!s.diary[job.id]?.length
+/** every job that's ours has a Progress tab (one still getting ready too: its first update goes in there) */
+export const hasProgress = (s: { diary: Record<string, DiaryEntry[] | undefined> }, job: Job) => UPDATE_STAGES.includes(job.stage) || !!s.diary[job.id]?.length
 
 export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }) {
   const s = useStore()
@@ -27,10 +27,10 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
   const left = rooms.flatMap((r) => countedOf(r.surfaces)).filter((x) => x.state !== 'done').length
   /* (Dec 22) its walls and floors as they are now — never a number saved before they moved */
   const pct = rooms.length ? jobPct(rooms) : job.pct ?? 0
-  const inField = IN_FIELD_STAGES.includes(job.stage)
-  const sends = inField && ['owner', 'pm', 'office', 'site', 'crew'].includes(s.role)
+  const ours = UPDATE_STAGES.includes(job.stage)
+  const sends = ours && ['owner', 'pm', 'office', 'site', 'crew'].includes(s.role)
   /* who can put a wall right by hand: whoever runs the job on site and in the office */
-  const canSet = inField && ['owner', 'pm', 'office', 'site'].includes(s.role)
+  const canSet = ours && ['owner', 'pm', 'office', 'site'].includes(s.role)
   const days = updateDays(diary)
   const [more, setMore] = React.useState(false)
   const [openDay, setOpenDay] = React.useState('')
@@ -61,7 +61,7 @@ export function ProgressTab({ job }: { job: Job; open?: (v: BoardView) => void }
             <div className="overflow-clip rounded-[0.875rem] border border-line bg-white" data-progress-day-lines>
               {(more ? days : days.slice(0, 8)).map((g) => <UpdateLine key={g.label} job={job} label={g.label} entries={g.entries} open={openDay === g.label} onToggle={() => setOpenDay(openDay === g.label ? '' : g.label)} />)}
             </div>
-          ) : <div className="rounded-[0.875rem] border border-line bg-white px-5 py-4 text-[0.9375rem] text-muted" data-progress-none>{inField ? 'None yet. Each day shows here in one line.' : 'They start the first day on site.'}</div>}
+          ) : <div className="rounded-[0.875rem] border border-line bg-white px-5 py-4 text-[0.9375rem] text-muted" data-progress-none>None yet. Each day shows here in one line.</div>}
           {days.length > 8 && !more && <button type="button" onClick={() => setMore(true)} className="mx-auto mt-2 block rounded-full px-4 py-2 text-[0.9375rem] font-semibold text-ink-2 hover:bg-wash" data-progress-older>Older updates</button>}
         </section>
       </div>

@@ -5,16 +5,18 @@
  *              its foot the day goes to David, all the jobs together
  *   SecHead    a part's name on the page, how many, and its one link */
 import * as React from 'react'
-import { Check, ChevronDown, MoreHorizontal } from 'lucide-react'
+import { Check, ChevronDown, MoreHorizontal, Video } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { PEOPLE, type Job } from '@/tileos/data/model'
-import { TODAY, md } from '@/tileos/lib/today'
+import { TODAY, isoFromLabel, md } from '@/tileos/lib/today'
+import { useMedia } from '@/tileos/lib/phone'
+import { canRecord } from '@/tileos/lib/reccan'
+import { REAL } from '@/tileos/lib/save'
 import { Menu, MenuItem } from '@/tileos/components/ui/overlay'
 import { FitLine } from '@/tileos/components/ui/fit'
-import { SearchSelect } from '@/tileos/components/ui/select'
 import { daySentWords, dayRows, dayTo, sendsDay } from './dayjobs'
-import { addToRounds, notForNow, notToday, roundJobs, stopDone, updatedToday, usePicks } from './rounds'
+import { notForNow, notToday, roundJobs, stopDone, updatedToday } from './rounds'
 import { begun, useDrafts } from './job/update'
 import { workingOn } from './mytasks'
 
@@ -87,6 +89,11 @@ export function stopsToday(s: Store, me: string, o: { rounds: boolean; daily: { 
 /** (Dec 29, 9:27, Jacob: "one opens up the whole project by progress, and the other only opens up today's updates") its window,
  *  the same for every job: the day's update, sent or not. In touch-ups: its touch-ups */
 export const openStop = (x: Stop) => { const s = useStore.getState(); if (x.job.stage === 'punch' && !x.missed) s.open({ t: 'touchups', jobId: x.job.id }); else s.open({ t: 'daily', jobId: x.job.id, ...(x.missed ? { day: x.missed } : {}) }) }
+/** (Dec 29) today's update of it, filmed and saved: what he said is still going in by itself, or couldn't */
+const fillingOf = (s: Store, j: Job) => (s.diary[j.id] || []).find((e) => e.filling && (isoFromLabel(e.date) || TODAY) === TODAY)?.filling
+/** its video isn't up yet: it goes by itself while Tile OS is open */
+const goingUp = (s: Store, j: Job) => !!REAL.files && (s.diary[j.id] || []).some((e) => (isoFromLabel(e.date) || TODAY) === TODAY && e.rooms.some((r) => (r.media || []).some((m) => m.kind === 'video' && !m.fileId)))
+const Spin = () => <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-forest-500 border-t-transparent" aria-hidden />
 const whoThere = (s: Store, j: Job) => {
   const c = j.onSite?.day === TODAY ? j.onSite : j.crewPlan?.day === TODAY ? j.crewPlan : undefined
   const b = s.bookings.find((x) => x.jobId === j.id && x.start <= TODAY && x.end >= TODAY)
@@ -94,26 +101,19 @@ const whoThere = (s: Store, j: Job) => {
   const who = c ? (c.workers ? c.crew : '') : b?.crew || j.crew
   return who && PEOPLE[who] ? PEOPLE[who].short : ''
 }
-const ADD_GROUPS: [string, string[]][] = [['In progress', ['installation']], ['Touch-ups', ['punch']], ['Getting ready', ['awarded', 'setup', 'verification', 'ready', 'scheduled']]]
 const HEAD_LINK = 'inline-flex h-9 items-center rounded-lg px-2 text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-black/[.04]'
-function AddStop({ on, me }: { on: string[]; me: string }) {
-  const s = useStore()
-  const all = ADD_GROUPS.flatMap(([label, stages]) => Object.values(s.jobs).filter((j) => stages.includes(j.stage) && !on.includes(j.id) && !(j as { closed?: boolean }).closed).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((j) => ({ key: j.id, label: j.name, hint: label })))
-  if (!all.length) return null
-  return <SearchSelect label="Add a job to today" value="" search searchPlaceholder="Which job" width={320} options={all} onChange={(id) => addToRounds(me, id)}
-    trigger={<button type="button" className={HEAD_LINK} data-updates-add>Add a job</button>} />
-}
 const PILL = 'inline-flex h-9 w-[7rem] shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.875rem] font-semibold text-ink transition-colors hover:bg-wash-3 max-sm:h-10 max-sm:w-[6.25rem]'
-export function Updates({ stops, rounds, remind, asked }: { stops: Stop[]; /** the admin's: any other job can join, and the way there */ rounds: boolean; /** someone else's Today */ remind?: { name: string; go: () => void }; /** what's next is sending them already: no second button for it */ asked?: boolean }) {
+export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the one who walks the jobs: he checks which, and the way there */ pick: boolean; /** someone else's Today */ remind?: { name: string; go: () => void }; /** what's next is sending them already: no second button for it */ asked?: boolean }) {
   const s = useStore()
-  usePicks((x) => x.n)
   const drafts = useDrafts()
+  /* a phone: the button is the camera. Stop, and that job is done */
+  const films = useMedia('(pointer: coarse)') && canRecord()
   const [open, setOpen] = React.useState(false)
-  const me = meOf(s.role), mine = !remind && sendsDay(s), days = mine ? dayRows(s) : [], wait = days.filter((r) => !r.sent).length
+  const mine = !remind && sendsDay(s), days = mine ? dayRows(s) : [], wait = days.filter((r) => !r.sent).length
   const left = stops.filter((x) => !x.done), in1 = stops.filter((x) => x.done)
   /* saved from its own project, not on today's route: here too */
   const sent = [...in1, ...days.filter((r) => !stops.some((x) => x.job.id === r.job.id && !x.missed)).map((r): Stop => ({ job: r.job, done: true, touch: 0 }))]
-  if (!left.length && !days.length) return null
+  if (!left.length && !days.length && !pick) return null
   const row = (x: Stop, i: number) => {
     const { job, done, touch, missed } = x
     const pct = Math.max(0, Math.min(100, Math.round(job.pct ?? 0))), who = missed ? '' : whoThere(s, job)
@@ -131,7 +131,8 @@ export function Updates({ stops, rounds, remind, asked }: { stops: Stop[]; /** t
           <FitLine text={job.name} className="text-[0.9375rem] leading-tight text-ink max-sm:font-medium" />
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:contents">{far}{who && <span className="whitespace-nowrap text-[0.875rem] text-muted" data-update-who>{who}</span>}</div>
         </div>
-        {done ? <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} aria-label="Sent" />
+        {done ? (() => { const f = fillingOf(s, job); return f ? <span className={cn('flex shrink-0 items-center gap-2 text-[0.875rem]', f.no ? 'font-medium text-warn-700' : 'text-muted')} data-update-filling={f.no ? 'no' : 'wait'}>{f.no ? 'Not filled in' : <><Spin />Filling in</>}</span> : goingUp(s, job) ? <span className="flex shrink-0 items-center gap-2 text-[0.875rem] tnum text-muted" data-update-up><Spin />Video going up</span> : <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} aria-label="Saved" /> })()
+          : films && job.stage !== 'punch' && !missed && !(begun(drafts[job.id]) && drafts[job.id].day === TODAY) ? <button type="button" onClick={(e) => { stop(e); s.open({ t: 'video', jobId: job.id, update: TODAY }) }} className={cn(PILL, 'gap-1.5')} data-update-go="film"><Video className="h-4 w-4" />Film it</button>
           : <button type="button" onClick={(e) => { stop(e); openStop(x) }} className={PILL} data-update-go={job.stage === 'punch' && !missed ? 'touchups' : 'daily'}>{missed ? 'Send' : job.stage === 'punch' ? 'Touch-ups' : begun(drafts[job.id]) && drafts[job.id].day === TODAY ? 'Finish' : 'Update'}</button>}
         {/* (Dec 29, 9:24, Jacob: "5:30 Mark is under today for daily updates, but we're not doing anything. I need to be able to
             remove it") off for today, or until the crew is back */}
@@ -148,7 +149,7 @@ export function Updates({ stops, rounds, remind, asked }: { stops: Stop[]; /** t
   }
   return (
     <section data-updates={`${sent.length}/${stops.length}`}>
-      <SecHead label="Daily updates" count={left.length || undefined}>{rounds && <><AddStop on={stops.map((x) => x.job.id)} me={me} /><button type="button" onClick={() => s.open({ t: 'rounds' })} className={cn(HEAD_LINK, '-mr-2')} data-updates-route>Route</button></>}{remind && <button type="button" onClick={remind.go} className={cn(HEAD_LINK, '-mr-2')} data-updates-remind>Remind {remind.name}</button>}</SecHead>
+      <SecHead label="Daily updates" count={left.length || undefined}>{pick && <button type="button" onClick={() => s.open({ t: 'pickday' })} className={cn(HEAD_LINK, !left.length && '-mr-2')} data-updates-add>Add jobs</button>}{pick && left.length > 0 && <button type="button" onClick={() => s.open({ t: 'rounds' })} className={cn(HEAD_LINK, '-mr-2')} data-updates-route>Route</button>}{remind && <button type="button" onClick={remind.go} className={cn(HEAD_LINK, '-mr-2')} data-updates-remind>Remind {remind.name}</button>}</SecHead>
       <div className={cn(SEC_BOX, 'mt-1')}>
         {left.map(row)}
         {/* (Dec 29, 11:14, Jacob: "I want to send at the end of the day all the jobs I visited") what's in, on one line: saved, or
@@ -156,7 +157,7 @@ export function Updates({ stops, rounds, remind, asked }: { stops: Stop[]; /** t
         {sent.length > 0 && (
           <div className={cn('flex min-h-[3.25rem] items-center gap-4 pr-4', left.length > 0 && 'border-t border-line-2')} data-day-line={wait ? 'waits' : 'sent'}>
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[3.25rem] min-w-0 flex-1 items-center gap-2.5 py-2 pl-4 text-left text-[0.9375rem] text-ink-2 outline-none focus-visible:bg-wash" data-day-fold>
-              <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} />
+              {sent.some((x) => { const f = fillingOf(s, x.job); return (!!f && !f.no) || goingUp(s, x.job) }) ? <Spin /> : <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} />}
               <span className="min-w-0 tnum leading-snug" data-day-words>{!wait ? (mine && daySentWords(s)) || `${sent.length} saved` : days.length > wait ? `${wait} saved, ${days.length - wait} sent` : `${wait} saved`}</span>
               <ChevronDown className={cn('h-4 w-4 shrink-0 text-faint transition-transform', open && 'rotate-180')} />
             </button>
@@ -165,6 +166,7 @@ export function Updates({ stops, rounds, remind, asked }: { stops: Stop[]; /** t
           </div>
         )}
         {open && sent.map((x) => row(x, 1))}
+        {!left.length && !sent.length && <button type="button" onClick={() => s.open({ t: 'pickday' })} className="row-hover flex min-h-[3.25rem] w-full items-center px-4 py-2 text-left text-[0.9375rem] text-muted" data-updates-none>No jobs on today’s list yet. Check the ones you’re going to.</button>}
       </div>
     </section>
   )

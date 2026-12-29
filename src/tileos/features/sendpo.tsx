@@ -268,19 +268,19 @@ function PageShown({ html, title }: { html: string; title: string }) {
   )
 }
 /** the message on WhatsApp: the one that went, and how far it got. Not sent yet: what he'd get now. More than a day since he wrote
- *  to the office: WhatsApp takes only an approved message, or asks him to answer first */
+ *  to the office: WhatsApp takes only an approved message from its number. (Dec 29, 13:07) None approved: it goes from Jacob's own */
 function Chat({ goes, phone, full, project, sent, name }: { goes: Goes; phone: string; full: string; project: string; sent?: Notice; name: string }) {
   const s = useStore() as Store, us = sent?.wa?.us || officePhone(s)
   const forms = useWaForms((x) => x.forms), busy = useWaForms((x) => x.busy)
   React.useEffect(() => { void loadForms() }, [])
   const f = formOf(goes.form)!, how = forms?.find((x) => x.key === goes.form)?.status, ok = !forms || how === 'approved'
-  const as = sent ? 'sent' : canWrite(s, phone) ? 'words' : ok ? 'form' : 'reply', blanks = [full.split(/\s+/)[0] || 'there', project]
+  const as = sent ? 'sent' : canWrite(s, phone) ? 'words' : ok ? 'form' : 'mine', blanks = [full.split(/\s+/)[0] || 'there', project]
   const own = splitPage(goes.text), it = sent ? linePage(sent) : null
   return (
     <div className="flex h-fit w-full max-w-[24.5rem] flex-col gap-2 overflow-hidden rounded-[1.25rem] border border-line bg-[#ece5da] pb-5" data-wa-as={as}>
       <div className="mb-2 flex items-center gap-2.5 bg-pure px-4 py-3">
         <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-forest-700 [&_path]:!fill-[#f6f3ec] [&_svg]:h-5 [&_svg]:w-5" dangerouslySetInnerHTML={{ __html: MARK }} />
-        <span className="min-w-0 text-[0.9375rem] font-semibold leading-snug text-ink">Cobblestone{us && <span className="block text-[0.8125rem] font-normal text-muted" data-wa-from>{phoneShown(us)}</span>}</span>
+        <span className="min-w-0 text-[0.9375rem] font-semibold leading-snug text-ink">{as === 'mine' ? 'Your WhatsApp' : 'Cobblestone'}{as !== 'mine' && us && <span className="block text-[0.8125rem] font-normal text-muted" data-wa-from>{phoneShown(us)}</span>}</span>
       </div>
       {sent && it ? (
         <>
@@ -289,12 +289,14 @@ function Chat({ goes, phone, full, project, sent, name }: { goes: Goes; phone: s
         </>
       ) : as === 'words' ? <Bubble text={own.words} button={own.page?.button} /> : as === 'form' ? <Bubble text={formWords(f, blanks)} button={f.button?.text} /> : (
         <>
-          <Bubble text={formWords(formOf('reply')!, blanks)} />
-          <p className="m-0 px-5 py-1.5 text-center text-[0.875rem] leading-snug text-ink-2" data-wa-first>He hasn’t written to the office today, so WhatsApp asks him to answer first. This comes the moment he does.</p>
-          <Bubble text={own.words} button={own.page?.button} faint />
+          <div className="mx-4 max-w-[19rem] self-end overflow-hidden rounded-[0.875rem] rounded-tr-[0.25rem] bg-[#e2f6d5] text-[0.9375rem] leading-[1.4] text-ink shadow-[0_1px_1px_rgba(31,30,27,.08)]" data-wa-bubble>
+            <div className="m-1 flex items-center gap-3 rounded-[0.6875rem] bg-black/[.05] p-2"><span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.5rem] bg-forest-700 [&_path]:!fill-[#f6f3ec] [&_svg]:h-6 [&_svg]:w-6" dangerouslySetInnerHTML={{ __html: MARK }} /><span className="min-w-0 text-[0.875rem] leading-snug"><b className="block break-words font-semibold">{project}</b><span className="text-muted">cobblestone.lovable.app</span></span></div>
+            <p className="m-0 whitespace-pre-wrap break-words px-3.5 pb-2.5 pt-1.5">{own.words}</p>
+          </div>
+          <p className="m-0 px-5 pt-1.5 text-center text-[0.875rem] leading-snug text-ink-2" data-wa-mine>It goes from your own WhatsApp: the office’s number can’t write to {name} first. Press Send, and his chat opens with this written.</p>
           {/* (Dec 29) this step goes away once Meta approves the message: asked for right here */}
-          {how === 'pending' ? <p className="m-0 px-5 pt-1 text-center text-[0.875rem] leading-snug text-ink-2" data-wa-pending>Meta is looking at our message. Once it’s approved, he gets it right away.</p>
-            : REAL.admin && REAL.waForms && forms && <div className="px-4 pt-2"><Button className="w-full" disabled={busy} onClick={() => void loadForms({ submit: true })} data-wa-approve>{busy ? 'Sending' : 'Ask Meta to let it go right away'}</Button></div>}
+          {how === 'pending' ? <p className="m-0 px-5 pt-1 text-center text-[0.875rem] leading-snug text-muted" data-wa-pending>Meta is looking at our message. Once it’s approved, it goes from the office by itself.</p>
+            : REAL.admin && REAL.waForms && forms && <div className="px-4 pt-1.5"><Button className="w-full" disabled={busy} onClick={() => void loadForms({ submit: true })} data-wa-approve>{busy ? 'Sending' : 'Ask Meta to let the office send it'}</Button></div>}
         </>
       )}
     </div>

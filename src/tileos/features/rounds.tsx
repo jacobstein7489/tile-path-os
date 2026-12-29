@@ -7,7 +7,6 @@
  *   so going back to Google Maps doesn't lose it.
  *   Skip a stop for today (×), or add a project that isn't on it. The row on Today goes once every stop has its video. */
 import * as React from 'react'
-import { create } from 'zustand'
 import { Navigation, Check, X, Plus, MapPinned, LocateFixed, Car, CalendarX2, Send } from 'lucide-react'
 import { ListHead, WIN_ROW_GRID, WinTile, tileCls } from './winhead'
 import { useStore, meOf, addHist, clockNow, NOW, type Store } from '@/tileos/store'
@@ -16,7 +15,7 @@ import { Button } from '@/tileos/components/ui/core'
 import { Group } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type Job } from '@/tileos/data/model'
-import { TODAY, dayShort, isoFromLabel } from '@/tileos/lib/today'
+import { TODAY, dayShort, dow, isoFromLabel } from '@/tileos/lib/today'
 import { placeOf, findPlaces, inOrder, mapsRoute, whereAmI, driveTable, guessTable, bestPath, driveWords, mileWords, type Pt } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
 import { fixPin, directionsTo, jobPlaceWords } from './pin'
@@ -29,16 +28,16 @@ const S = () => useStore.getState()
 export const roundsOn = (s: Pick<Store, 'rules'>) => !(s.rules.autoOff || []).includes('rounds')
 
 /* ---------------- the day's stops ---------------- */
-/* today's own changes, on this phone: a stop skipped, a project added */
+/* today's own changes: a stop he isn't going to, a job he added. (Dec 29) With the company's rules, so what he checks on the computer
+   in the morning is on his phone. (Picked before that, today, on this phone: still there) */
 type Picks = { skip: string[]; add: string[] }
-const pickKey = (me: string) => `tileos-rounds:${me}:${TODAY}`
-const readPicks = (me: string): Picks => { try { const p = JSON.parse(localStorage.getItem(pickKey(me)) || 'null'); return { skip: p?.skip || [], add: p?.add || [] } } catch { return { skip: [], add: [] } } }
-/** a skip or an add: the window and the row on Today both look again */
-export const usePicks = create<{ n: number }>(() => ({ n: 0 }))
-function setPicks(me: string, f: (p: Picks) => Picks) {
-  try { localStorage.setItem(pickKey(me), JSON.stringify(f(readPicks(me)))) } catch { /* private window: for now only */ }
-  usePicks.setState((x) => ({ n: x.n + 1 }))
+function readPicks(s: Pick<Store, 'rules'>, me: string): Picks {
+  const p = s.rules.rounds?.[me]
+  if (p?.day === TODAY) return p
+  try { const o = JSON.parse(localStorage.getItem(`tileos-rounds:${me}:${TODAY}`) || 'null'); return { skip: o?.skip || [], add: o?.add || [] } } catch { return { skip: [], add: [] } }
 }
+const putPicks = (st: Store, me: string, p: Picks) => { st.rules.rounds = { ...(st.rules.rounds || {}), [me]: { day: TODAY, ...p } } }
+function setPicks(me: string, f: (p: Picks) => Picks) { S().commit((st) => putPicks(st, me, f(readPicks(st, me))), undefined, { undo: false }) }
 /** where the crews are today: the crew list sent last night (or this morning) — the jobs with people there. No list
  *  for today yet: the jobs with a crew booked today */
 export function siteJobs(s: Store, day = TODAY): Job[] {
@@ -96,12 +95,26 @@ export function notForNow(jobId: string) {
   setPicks(meOf(S().role), (p) => ({ ...p, add: p.add.filter((k) => k !== jobId) }))
   S().commit((s) => { const j = s.jobs[jobId]; if (j) { j.hold = { reason: 'Nobody there now', since: NOW, by: meOf(s.role), crew: true }; addHist(s, jobId, { who: meOf(s.role), kind: 'schedule', title: 'On hold · nobody there now', detail: 'The crew back on the crew list, it’s back on' }) } }, `${name} is on hold`, { sub: 'It’s back by itself when the crew list has people there.' })
 }
+/** the ones that are on it by themselves: where the crews are, and what he has to see. A weekend: only what the crew list says */
+function onByThemselves(s: Store, me: string): Job[] {
+  if ([0, 6].includes(dow(TODAY)) && !Object.values(s.jobs).some((j) => !j.hold && (j.onSite?.day === TODAY || j.crewPlan?.day === TODAY))) return []
+  return Array.from(new Set([...siteJobs(s), ...toSeeJobs(s, me)]))
+}
 /** today's stops: those, less any skipped, with any added */
 export function roundJobs(s: Store, me: string): Job[] {
-  const p = readPicks(me)
-  const base = Array.from(new Set([...siteJobs(s), ...toSeeJobs(s, me)])).filter((j) => !p.skip.includes(j.id))
+  const p = readPicks(s, me)
+  const base = onByThemselves(s, me).filter((j) => !p.skip.includes(j.id))
   const more = p.add.map((id) => s.jobs[id]).filter((j): j is Job => !!j && !base.includes(j))
   return [...base, ...more]
+}
+/** (Dec 29) today's list, the way he checked it: these, and no other */
+export function setDayJobs(me: string, ids: string[]) {
+  const base = onByThemselves(S(), me).map((j) => j.id), n = ids.length
+  S().commit((st) => {
+    putPicks(st, me, { add: ids.filter((id) => !base.includes(id)), skip: base.filter((id) => !ids.includes(id)) })
+    ids.forEach((id) => { if (st.jobs[id]?.off?.day === TODAY) delete st.jobs[id].off })
+    if (n && roundsSkipped(st, me)) { const m = { ...(st.rules.skipped || {}) }; delete m['rounds:' + me]; st.rules.skipped = m }
+  }, n ? `${n} ${n === 1 ? 'job' : 'jobs'} on today’s list` : 'No jobs on today’s list')
 }
 export const wentToday = (j: Job) => j.visit?.day === TODAY
 /** (Dec 21) today's daily update is in for it (sent by anyone) */
@@ -178,7 +191,6 @@ export type DaySites = { jobs: Job[]; below: (jobId: string) => React.ReactNode;
 export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const s = useStore()
   const me = meOf(s.role)
-  usePicks((x) => x.n)
   /* where you are (undefined: still asking the phone), and each place as the map finds it */
   const [here, setHere] = React.useState<Pt | null | undefined>(undefined)
   const [, found] = React.useReducer((n: number) => n + 1, 0)
@@ -233,7 +245,6 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const wait = !day && sendsDay(s) ? dayRows(s).filter((r) => !r.sent).length : 0
   const sendAll = wait > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'sendday' })} data-rounds-send-day>{`Send to ${dayTo(s).name} · ${wait}`}</WinTile> : !day && unsent.length > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'visitsendall' })} data-rounds-send-all>{`Send the updates · ${unsent.length}`}</WinTile> : null
   const skip = (id: string) => setPicks(me, (p) => ({ skip: [...p.skip, id], add: p.add.filter((k) => k !== id) }))
-  const add = (ids: string[]) => setPicks(me, (p) => ({ skip: p.skip.filter((k) => !ids.includes(k)), add: [...p.add.filter((k) => !ids.includes(k)), ...ids] }))
   return (
     <Modal
       level={level}
@@ -317,7 +328,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
         )}
         {/* (Dec 23, Jacob: "why only 2? And if you want to add, you have to type. You want to be able to go through all
             the jobs and select. Should be easy") every other open job, by where it stands: tap one, it's a stop */}
-        {!day && <OtherJobs on={jobs} add={add} />}
+        {!day && <div className="border-t border-line-2 px-6 py-3 max-sm:px-4"><button type="button" onClick={() => s.open({ t: 'pickday' })} className="-mx-2 inline-flex min-h-10 items-center rounded-lg px-2 text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-black/[.04]" data-rounds-pick>Add jobs</button></div>}
         {jobs.length > 1 && <div className="px-6 pb-3 text-[0.6875rem] text-faint max-sm:px-4">Addresses found with © OpenStreetMap</div>}
       </div>
     </Modal>

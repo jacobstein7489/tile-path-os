@@ -37,7 +37,7 @@ import { pagesLive, poLinkFor, poPageLink } from '@/lib/po'
 import { dayLinkFor, visitLinkFor } from '@/lib/visit'
 import { waClaim, waConnect, waHow, waMedia, waSend, waSetup, waForms, waSendForm } from '@/lib/whatsapp'
 import { filesNoCap } from '@/lib/storage'
-import { upFile } from '@/tileos/lib/upparts'
+import { upFile, type KeepUp } from '@/tileos/lib/upparts'
 import { untakenSpot, type Member, type Role } from '@/tileos/data/model'
 
 /* the generated database types don't know this table yet (Lovable regenerates them after the migration) */
@@ -800,10 +800,10 @@ const NET = {
 let noCap: Promise<boolean> | null = null
 const takeCapOff = () => (noCap ||= filesNoCap().then((r) => !!r?.ok).catch(() => { noCap = null; return false }))
 const files = {
-  async put(jobId: string, id: string, file: Blob, name: string, onPct?: (pct: number) => void) {
+  async put(jobId: string, id: string, file: Blob, name: string, onPct?: (pct: number) => void, keep?: KeepUp) {
     const path = `${jobId}/${id}-${name.replace(/[^\w.\-]+/g, '_').slice(-80)}`
     await upFile({
-      net: NET, bucket: BUCKET, path, file, onPct, capOff: takeCapOff,
+      net: NET, bucket: BUCKET, path, file, onPct, keep, capOff: takeCapOff,
       plain: async () => {
         const { error } = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false })
         return error ? { status: Number(error.statusCode || error.status) || undefined, message: error.message } : null

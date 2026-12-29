@@ -17,7 +17,7 @@ import { TODAY, dayShort } from '@/tileos/lib/today'
 import { toast } from '@/tileos/lib/pop'
 import { holdClip, keepClip } from './clips'
 import { markVisited } from './rounds'
-import { readUpdate } from './job/filmit'
+import { filmed } from './job/fill'
 import { hintOf } from './videoread'
 import { startEar, type Ear } from '@/tileos/components/ui/voice'
 import type { Still } from '@/tileos/lib/walk'
@@ -38,7 +38,7 @@ const mb = (n: number) => `${Math.max(1, Math.round(n / 1024 / 1024))} MB`
 
 type Phase = 'starting' | 'ready' | 'rec' | 'saving' | 'saved' | 'nocam'
 
-export function VideoModal({ jobId, level, from = 'Site visit', update, here }: { jobId: string; level: number; /** what it came with (Site visit, Added) */ from?: string; /** (Dec 27) it's for that day's update */ update?: string; /** its update is open under it */ here?: boolean }) {
+export function VideoModal({ jobId, level, from = 'Site visit', update }: { jobId: string; level: number; /** what it came with (Site visit, Added) */ from?: string; /** (Dec 27) it's for that day's update */ update?: string }) {
   const s = useStore()
   const job = s.jobs[jobId]
   const view = React.useRef<HTMLVideoElement>(null)
@@ -177,7 +177,11 @@ export function VideoModal({ jobId, level, from = 'Site visit', update, here }: 
     const files = parts.current.map((f, i, all) => (all.length === 1 ? new File([f], `${base}.${extOf(f.type)}`, { type: f.type }) : new File([f], `${base}-part-${i + 1}.${extOf(f.type)}`, { type: f.type })))
     stopStream()
     if (!files.length) { setPhase('ready'); void open(face); return }
-    if (update) { files.forEach((f) => void holdClip(jobId, f)); s.close(); void readUpdate(jobId, update, { files, heard: words, stills: stills.current }, { here }); return }
+    if (update) {
+      /* (Dec 29, 13:07) on the phone first: when the camera closes it's saved, whatever happens to the app after */
+      await Promise.race([Promise.all(files.map((f) => holdClip(jobId, f))), new Promise((r) => setTimeout(r, 8000))])
+      s.close(); void filmed(jobId, update, { files, heard: words, stills: stills.current }); return
+    }
     files.forEach((f) => void keepClip(jobId, f, from))
     if (from === 'Site visit') markVisited(jobId, true)
     setSaved(files)
@@ -225,7 +229,7 @@ export function VideoModal({ jobId, level, from = 'Site visit', update, here }: 
             {why === 'denied' && <div className="text-[0.875rem] leading-relaxed text-white/70">On an iPhone: Settings → Apps → Safari → Camera and Microphone → Allow. Then open this again.</div>}
             <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded-full bg-white px-5 text-[0.9375rem] font-semibold text-black" data-recorder-phone>
               <Video className="h-5 w-5" />Use the phone’s camera
-              <input type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; if (update) { void holdClip(jobId, f); s.close(); void readUpdate(jobId, update, { files: [f] }, { here }); return } void keepClip(jobId, f, from); if (from === 'Site visit') markVisited(jobId, true); setSaved([f]); setPhase('saved') }} />
+              <input type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; if (update) { s.close(); void filmed(jobId, update, { files: [f] }); return } void keepClip(jobId, f, from); if (from === 'Site visit') markVisited(jobId, true); setSaved([f]); setPhase('saved') }} />
             </label>
           </div>
         )}

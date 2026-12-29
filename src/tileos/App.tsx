@@ -47,6 +47,8 @@ import { POsPage, MaterialPOModal, SupplierOrderModal, NewPOModal } from '@/tile
 import { IPOModal, BookInstallerModal } from '@/tileos/features/pobook'
 import { HisPageModal } from '@/tileos/features/sendpo'
 import { SendDayModal } from '@/tileos/features/sendday'
+import { PickDayModal } from '@/tileos/features/pickday'
+import { OwnWaModal } from '@/tileos/features/ownwa'
 import { QbRatesModal } from '@/tileos/features/qbratesui'
 import { NotifyModal } from '@/tileos/features/notify'
 import { PushOpener } from '@/tileos/features/pushopen'
@@ -185,7 +187,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'scopewin': return <ScopeWinModal jobId={m.jobId} level={level} />
     case 'crewreport': return <CrewReportModal taskId={m.taskId} day={m.day} level={level} />
     case 'qbjobs': return <QbJobsModal level={level} />
-    case 'video': return <VideoModal jobId={m.jobId} from={m.from} update={m.update} here={m.here} level={level} />
+    case 'video': return <VideoModal jobId={m.jobId} from={m.from} update={m.update} level={level} />
     case 'visit': return <VisitModal jobId={m.jobId} level={level} />
     case 'issue': return <IssueModal jobId={m.jobId} room={m.room} level={level} />
     case 'visitsend': return <VisitSendModal jobId={m.jobId} level={level} />
@@ -207,6 +209,8 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'ipo': return <IPOModal id={m.id} level={level} />
     case 'hispage': return <HisPageModal m={m as any} level={level} />
     case 'sendday': return <SendDayModal day={m.day} level={level} />
+    case 'pickday': return <PickDayModal level={level} />
+    case 'ownwa': return <OwnWaModal list={m.list} level={level} />
     case 'book': return <BookInstallerModal jobId={m.jobId} crew={m.crew} instead={m.instead} ests={m.ests} level={level} />
     case 'qbrates': return <QbRatesModal level={level} crew={m.crew} />
     case 'newpo': return <NewPOModal jobId={m.jobId} prefill={m.prefill} fromEstimate={m.fromEstimate} fromTakeoff={m.fromTakeoff} fromTask={m.fromTask} level={level} />

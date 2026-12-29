@@ -15,6 +15,7 @@ import { NOT_LIVE, pagesReady, sendToCheck } from './pocheck'
 import { sendPage, sendFromOffice, canWrite } from './wachat'
 import { emailWork, emailText, installerEmails } from './mailout'
 import { askGoes } from './pomail'
+import { askOwn, type OwnMsg } from './ownwa'
 
 const S = () => useStore.getState()
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
@@ -39,7 +40,7 @@ export function askInstallers(jobId: string, picks: { crew: PersonKey; lines: IP
 export async function deliverAsk(id: string, crews: PersonKey[]): Promise<void> {
   if (!REAL.cloud) return
   if (!(await pagesReady())) { S().commit((st) => { st.asks.find((x) => x.id === id)?.list.forEach((o) => { if (crews.includes(o.crew)) o.missed = NOT_LIVE }) }, undefined, { undo: false }); return }
-  const missed: string[] = []
+  const missed: string[] = [], own: OwnMsg[] = []
   for (const crew of crews) {
     const s = S(), a = s.asks.find((x) => x.id === id), one = a?.list.find((o) => o.crew === crew)
     if (!a || !one) continue
@@ -48,13 +49,14 @@ export async function deliverAsk(id: string, crews: PersonKey[]): Promise<void> 
     const did: string[] = [], bad: string[] = []
     if (link && phone) {
       const r = await sendPage({ phone, name: PEOPLE[crew].name, project: job, ...goes!, link })
-      if (r.ok) did.push('WhatsApp'); else bad.push(`WhatsApp: ${r.why}`)
+      if (r.ok) did.push('WhatsApp'); else if (r.own) own.push({ name: first, phone, text: goes!.text, mark: { t: 'ask', id, crew } }); else bad.push(`WhatsApp: ${r.why}`)
     } else if (!phone) bad.push('no phone number')
     if (link && mails.length && (await emailWork(mails, goes!.mail))) did.push('email')
-    const why = did.length ? undefined : bad.join(', ') || 'no way to reach him'
-    if (why) missed.push(`${first}: ${why}`)
+    const mine = own.some((x) => x.name === first), why = did.length ? undefined : mine ? 'send it from your WhatsApp' : bad.join(', ') || 'no way to reach him'
+    if (why && !mine) missed.push(`${first}: ${why}`)
     S().commit((st) => { const o = st.asks.find((x) => x.id === id)?.list.find((x) => x.crew === crew); if (o) o.missed = why }, undefined, { undo: false })
   }
+  askOwn(own)
   if (missed.length) showPop({ title: missed.length === 1 ? 'One didn’t get it' : `${missed.length} didn’t get it`, sub: `${missed.join('. ')}. Add his number on his page, then ask him again.`, tone: 'warn' })
 }
 

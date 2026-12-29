@@ -6,7 +6,7 @@
 import * as React from 'react'
 import { Send } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
-import { useStore, meOf, addHist, clockNow, type Store } from '@/tileos/store'
+import { useStore, meOf, type Store } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { showPop } from '@/tileos/lib/pop'
 import { Button } from '@/tileos/components/ui/core'
@@ -14,10 +14,10 @@ import { SearchSelect } from '@/tileos/components/ui/select'
 import { FitLine } from '@/tileos/components/ui/fit'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import type { Media } from '@/tileos/data/field'
-import { TODAY, dayLongFull, isoFromLabel, dayShort } from '@/tileos/lib/today'
+import { TODAY, dayLongFull, dayShort } from '@/tileos/lib/today'
 import { dayView } from '@/tileos/lib/dayview'
 import { fileUrl, useSending } from '@/tileos/lib/files'
-import { dayRows, daySentWords, dayTo, type DayRow } from './dayjobs'
+import { dayRows, daySentWords, dayTo, sentDay, type DayRow } from './dayjobs'
 import { pagesReady } from './pocheck'
 import { dayMailWords } from './daymailout'
 import { mailOut } from './mailout'
@@ -27,6 +27,7 @@ import { PoShell } from './poview'
 import { isEmail, isPhone } from './reach'
 import { andList, shareUpdate, updatePeople } from './updateout'
 import { sendPage } from './wachat'
+import { askOwn, type OwnMsg } from './ownwa'
 
 const S = () => useStore.getState()
 const setTo = (o: Partial<NonNullable<Store['rules']['dayTo']>>) => S().commit((s) => { s.rules.dayTo = { ...(s.rules.dayTo || {}), ...o } }, undefined, { undo: false })
@@ -42,28 +43,26 @@ export function dayGoes(s: Store, day: string, rows: DayRow[], first: string, li
     mail: { subject: m.subject, html: m.html },
   }
 }
-/** out it goes: to him, then each contractor his own job. What didn't go says why */
-async function send(day: string, rows: DayRow[], on: Record<Way, boolean>, theirs: string[]): Promise<string | null> {
-  const s = S(), to = dayTo(s), ids = rows.map((r) => r.job.id), from = PEOPLE[meOf(s.role)]?.short || 'the office', by: string[] = [], bad: string[] = []
+/** out it goes: to him, then each contractor his own job. What didn't go says why; own: what goes from his own WhatsApp */
+async function send(day: string, rows: DayRow[], on: Record<Way, boolean>, theirs: string[]): Promise<{ why?: string; own: OwnMsg[] }> {
+  const s = S(), to = dayTo(s), ids = rows.map((r) => r.job.id), from = PEOPLE[meOf(s.role)]?.short || 'the office', by: string[] = [], bad: string[] = [], own: OwnMsg[] = []
   if (REAL.cloud) {
-    if (!(await pagesReady())) return 'Publish Tile OS first, then send it'
+    if (!(await pagesReady())) return { why: 'Publish Tile OS first, then send it', own }
     const link = REAL.dayLink ? await REAL.dayLink(day, ids, from) : null
-    if (!link) return 'The page couldn’t be made just now. Try again in a minute'
+    if (!link) return { why: 'The page couldn’t be made just now. Try again in a minute', own }
     const goes = dayGoes(s, day, rows, to.name, link)
-    if (on.wa && to.phone) { const r = await sendPage({ phone: to.phone, name: to.name, project: goes.project, text: goes.text, form: 'update', link }); if (r.ok) by.push('WhatsApp'); else bad.push(`WhatsApp: ${r.why}`) }
+    if (on.wa && to.phone) { const r = await sendPage({ phone: to.phone, name: to.name, project: goes.project, text: goes.text, form: 'update', link }); if (r.ok) by.push('WhatsApp'); else if (r.own) own.push({ name: to.name, phone: to.phone, text: goes.text, mark: { t: 'day', day, ids } }); else bad.push(`WhatsApp: ${r.why}`) }
     if (on.mail && to.email) { const r = await mailOut({ to: [to.email], subject: goes.mail.subject, html: goes.mail.html, text: goes.plain, attachments: goes.pics }, s); if (r.ok) by.push('email'); else bad.push(`Email: ${r.why}`) }
-    if (!by.length) return bad.join('. ') || 'It didn’t go'
+    if (!by.length && !own.length) return { why: bad.join('. ') || 'It didn’t go', own }
   } else by.push(...(on.wa ? ['WhatsApp'] : []), ...(on.mail ? ['email'] : []))
-  S().commit((st) => {
-    st.rules.daySent = { day, at: new Date().toISOString(), to: to.name, by }
-    ids.forEach((id) => { (st.diary[id] || []).filter((e) => (isoFromLabel(e.date) || TODAY) === day).forEach((e) => { e.shared = { to: Array.from(new Set([...(e.shared?.to || []), to.name])), day: TODAY, time: clockNow() } }); addHist(st, id, { who: meOf(st.role), kind: 'field', title: `Sent to ${to.name} with the day’s jobs` }) })
-  }, `${ids.length === 1 ? rows[0].job.name : `${ids.length} jobs`} sent to ${to.name}`, { undo: false, sub: [`By ${andList(by)}.`, bad.length ? `${bad.join('. ')}.` : ''].filter(Boolean).join(' ') })
+  /* (only from his own WhatsApp: he has it once that's opened) */
+  if (by.length) S().commit((st) => sentDay(st, day, ids, to.name, by), `${ids.length === 1 ? rows[0].job.name : `${ids.length} jobs`} sent to ${to.name}`, { undo: false, sub: [`By ${andList(by)}.`, bad.length ? `${bad.join('. ')}.` : ''].filter(Boolean).join(' ') })
   if (theirs.length) void (async () => {
     const miss: string[] = []
     for (const id of theirs) { const r = rows.find((x) => x.job.id === id), who = updatePeople(S(), id).filter((p) => p.on); if (!r || !who.length) continue; const x = await shareUpdate(id, r.entries[0].id, who); miss.push(...x.bad.map((y) => `${y.name}: ${y.why}`)) }
     if (miss.length) showPop({ title: miss.length === 1 ? 'One contractor didn’t get it' : `${miss.length} contractors didn’t get it`, sub: `${miss.join('. ')}.`, tone: 'warn' })
   })()
-  return null
+  return { own }
 }
 
 /** the whole videos (each kept file's own link), for the page shown here */
@@ -111,9 +110,9 @@ export function SendDayModal({ day = TODAY, level }: { day?: string; level: numb
     const keep = Object.fromEntries(ways.filter((w) => good[w] && say[w].trim() !== at[w]).map((w) => [w === 'wa' ? 'phone' : 'email', say[w].trim()]))
     if (Object.keys(keep).length) setTo(keep)
     setBusy(true); setWhy('')
-    const no = await send(day, rows, on, gets.map((x) => x.r.job.id)).catch(() => 'It didn’t go. Try again in a minute')
+    const r = await send(day, rows, on, gets.map((x) => x.r.job.id)).catch(() => ({ why: 'It didn’t go. Try again in a minute', own: [] as OwnMsg[] }))
     setBusy(false)
-    if (no) setWhy(no); else S().close()
+    if (r.why) setWhy(r.why); else { S().close(); askOwn(r.own) }
   }
   const was = daySentWords(s, day), more = all.filter((r) => !r.sent).length
   const flip = (id: string) => setOff(off.includes(id) ? off.filter((x) => x !== id) : [...off, id])
@@ -146,7 +145,7 @@ export function SendDayModal({ day = TODAY, level }: { day?: string; level: numb
               className={cn('flex min-h-[3.25rem] w-full items-center gap-3 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-white/60', i > 0 && 'border-t border-white/[.12]')}>
               <Mark on={yes} />
               <FitLine text={r.job.name} className={cn('flex-1 text-[1rem] font-semibold leading-snug', yes ? 'text-ink' : 'text-muted')} />
-              <span className="shrink-0 text-[0.875rem] tnum text-muted">{r.sent ? 'He has it' : r.videos > 1 ? `${r.videos} videos` : r.videos ? 'Video' : 'No video'}</span>
+              <span className="shrink-0 text-[0.875rem] tnum text-muted">{r.sent ? 'He has it' : r.entries.some((e) => e.filling && !e.filling.no) ? 'Filling in' : r.videos > 1 ? `${r.videos} videos` : r.videos ? 'Video' : 'No video'}</span>
             </button>
           )
         })}

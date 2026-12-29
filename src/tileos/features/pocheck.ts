@@ -15,6 +15,7 @@ import { qbEstimatesKept } from './qbscope'
 import { sendPage } from './wachat'
 import { emailWork } from './mailout'
 import { checkGoes } from './pomail'
+import { askOwn } from './ownwa'
 
 const S = () => useStore.getState()
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
@@ -92,17 +93,27 @@ export async function deliverCheck(ipoId: string): Promise<void> {
   if (!(await pagesReady())) { S().commit((st) => { const x = st.ipos.find((y) => y.id === ipoId); if (x?.check) { x.check.missed = NOT_LIVE; x.log.push({ date: NOW, time: clockNow(), who: 'system', text: `Not sent to ${c.name}. ${NOT_LIVE}` }) } }, undefined, { undo: false }); return }
   const link = REAL.poPage ? await REAL.poPage(p.id) : null, goes = link ? checkGoes(s, { id: p.id, jobId: p.jobId, crew: p.crew, lines, who: c.name }, link) : null
   const did: string[] = [], bad: string[] = []
-  let later = false
+  let own = false
   if (link && wa && c.phone) {
     const r = await sendPage({ phone: c.phone, name: c.name, project: job, ...goes!, link })
-    later = !!r.later
+    own = !!r.own
     if (r.ok) did.push('WhatsApp'); else bad.push(`WhatsApp: ${r.why}`)
   } else if (wa && !c.phone) bad.push('no phone number')
   if (link && mail && c.email) { if (await emailWork([c.email], goes!.mail)) did.push('email'); else bad.push('the email didn’t go') } else if (mail && !wa && !c.email) bad.push('no email')
-  S().commit((st) => { const x = st.ipos.find((y) => y.id === ipoId); if (x?.check) { x.check.by = did.length ? did : undefined; x.check.missed = did.length ? undefined : bad.join(', ') || 'not sent'; x.log.push({ date: NOW, time: clockNow(), who: 'system', text: did.length ? `${c.name} has it by ${did.join(' and ')}${later ? '. On WhatsApp it opens once he replies' : ''}` : `It didn’t reach ${c.name}: ${bad.join(', ')}` }) } }, undefined, { undo: false })
-  if (!did.length) showPop({ title: `It didn’t reach ${c.name}`, sub: `${bad.join('. ')}. Add his number or his email on the PO, then send it again.`, tone: 'warn' })
+  S().commit((st) => { const x = st.ipos.find((y) => y.id === ipoId); if (x?.check) { x.check.by = did.length ? did : undefined; x.check.missed = did.length || own ? undefined : bad.join(', ') || 'not sent'; if (own) x.check.own = true; else delete x.check.own; if (did.length || !own) x.log.push({ date: NOW, time: clockNow(), who: 'system', text: did.length ? `Sent to ${c.name} by ${did.join(' and ')}` : `It didn’t reach ${c.name}: ${bad.join(', ')}` }) } }, undefined, { undo: false })
+  if (own) askOwn([{ name: c.name, phone: c.phone!, text: goes!.text, mark: { t: 'check', id: p.id } }])
+  else if (!did.length) showPop({ title: `It didn’t reach ${c.name}`, sub: `${bad.join('. ')}. Add his number or his email on the PO, then send it again.`, tone: 'warn' })
 }
 
+/** (Dec 29, 13:07, Jacob: "David said he didn't get a PO") the way that can't get stuck: Jacob's own WhatsApp */
+export async function checkFromMine(ipoId: string): Promise<void> {
+  const s = S(), p = s.ipos.find((x) => x.id === ipoId), c = checkerOf(s)
+  if (!p?.check) return
+  if (!c.phone) { showPop({ title: `No number for ${c.name}`, sub: 'Press More, Change it, then Send, and put it in there. It’s saved for next time.', tone: 'warn' }); return }
+  if (!(await pagesReady())) return
+  const link = REAL.poPage ? await REAL.poPage(p.id) : `https://cobblestone.lovable.app/p/c.${p.id}`
+  if (link) askOwn([{ name: c.name, phone: c.phone, text: checkGoes(s, { id: p.id, jobId: p.jobId, crew: p.crew, lines: p.check.lines || p.lines, who: c.name }, link).text, mark: { t: 'check', id: p.id } }])
+}
 /** what he did, when the office's app is open: sent on (the server gave it to the installer already): the rest here, its
  *  to-do, the project's history, QuickBooks. Back: a to-do with his note. Each one once (the same ids whichever app) */
 export function takeChecks() {

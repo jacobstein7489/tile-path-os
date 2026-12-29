@@ -9,6 +9,7 @@ import { showPop } from '@/tileos/lib/pop'
 import { PEOPLE } from '@/tileos/data/model'
 import { mailLive, emailIPO, installerEmails } from './mailout'
 import { sendPage } from './wachat'
+import { askOwn } from './ownwa'
 import { NOT_LIVE, pagesReady, takeChecks } from './pocheck'
 import { tellOthers } from './poask'
 import { takeStates } from './waline'
@@ -29,21 +30,33 @@ export async function deliverIPO(ipoId: string): Promise<void> {
   const phone = phoneOf(s, { kind: 'person', key: p.crew } as Parameters<typeof phoneOf>[1])
   const did: string[] = []
   const bad: string[] = []
-  let later = false
+  let own = false
   if (link && wa && phone) {
-    /* more than a day since he wrote: the approved message with his PO on its button (else he's asked to reply first) */
+    /* more than a day since he wrote: the approved message with his PO on its button (else it goes from Jacob's own WhatsApp) */
     const r = await sendPage({ phone, name: PEOPLE[p.crew]?.name || first, project: job, ...poGoes(s, p, link), link })
-    later = !!r.later
+    own = !!r.own
     if (r.ok) did.push('WhatsApp')
     else bad.push(`WhatsApp: ${r.why}`)
   } else if (wa && !phone) bad.push('no phone number')
   if (mail && mailLive() && installerEmails(s, p.crew).length) { if (await emailIPO(p.id, { quietOk: true, link: link || undefined })) did.push('email') }
   else if (mail && !installerEmails(s, p.crew).length) bad.push('no email')
-  const said = did.length ? `Sent to ${first} by ${did.join(' and ')}${later ? '. On WhatsApp it opens once he replies' : ''}` : `Not sent to ${first}: ${bad.join(', ')}`
-  useStore.setState((st: any) => { const x = st.ipos.find((y: any) => y.id === ipoId); if (x) { x.log.push({ date: NOW, who: 'system', text: said }); x.by = did.length ? did : undefined; x.missed = did.length ? undefined : bad.join(', ') || 'not sent' } if (x && did.length) tell(st, `ipo-${ipoId}-${x.rev || 1}-sent`, `${first} got his PO · ${job}`, { jobId: p.jobId, by: meOf(st.role) }) })
+  const said = did.length ? `Sent to ${first} by ${did.join(' and ')}` : own ? '' : `Not sent to ${first}: ${bad.join(', ')}`
+  useStore.setState((st: any) => { const x = st.ipos.find((y: any) => y.id === ipoId); if (x) { if (said) x.log.push({ date: NOW, who: 'system', text: said }); x.by = did.length ? did : undefined; x.missed = did.length || own ? undefined : bad.join(', ') || 'not sent'; if (own) x.own = true; else delete x.own } if (x && did.length) tell(st, `ipo-${ipoId}-${x.rev || 1}-sent`, `${first} got his PO · ${job}`, { jobId: p.jobId, by: meOf(st.role) }) })
+  if (own) { askOwn([{ name: first, phone: phone!, text: poGoes(s, p, link!).text, mark: { t: 'po', id: p.id } }]); return }
   showPop(did.length
-    ? { title: `${p.id} sent to ${first} by ${did.join(' and ')}`, sub: later ? 'He hasn’t written to the office today, so WhatsApp asks him to reply first. The PO goes the moment he does.' : 'His answer shows here by itself.' }
+    ? { title: `${p.id} sent to ${first} by ${did.join(' and ')}`, sub: 'His answer shows here by itself.' }
     : { title: `${p.id} didn’t reach ${first}`, sub: `${bad.join('. ')}. Add his number or email on his page, then send it again.`, tone: 'warn' })
+}
+
+/** (Dec 29) the way that can't get stuck: Jacob's own WhatsApp */
+export async function poFromMine(ipoId: string): Promise<void> {
+  const s = useStore.getState(), p = s.ipos.find((x) => x.id === ipoId)
+  if (!p) return
+  const first = PEOPLE[p.crew]?.short || 'him', phone = phoneOf(s, { kind: 'person', key: p.crew } as Parameters<typeof phoneOf>[1])
+  if (!phone) { showPop({ title: `No number for ${first}`, sub: 'Put it in on his page in Contacts, then send it again.', tone: 'warn' }); return }
+  if (!(await pagesReady())) return
+  const link = REAL.poLink ? await REAL.poLink(p.id, p.crew) : `https://cobblestone.lovable.app/p/${p.id}`
+  if (link) askOwn([{ name: first, phone, text: poGoes(s, p, link).text, mark: { t: 'po', id: p.id } }])
 }
 
 /** his answers from his page: onto the PO, the same as recording them here (his to-do closes; a no asks to pick another

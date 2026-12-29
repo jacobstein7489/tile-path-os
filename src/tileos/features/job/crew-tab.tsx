@@ -74,7 +74,7 @@ export function InstallerTab({ job }: { job: Job }) {
         </Section>
 
         {/* daily updates */}
-        <Section title="Daily updates" count={diary.length} action={inField ? <Button size="sm" icon={<ClipboardList />} onClick={() => s.open({ t: 'daily', jobId: job.id })}>Daily update</Button> : undefined}>
+        <Section title="Daily updates" count={diary.length} action={<Button size="sm" icon={<ClipboardList />} onClick={() => s.open({ t: 'daily', jobId: job.id })}>Daily update</Button>}>
           {diary.slice(0, 8).map((e) => {
             const moved = e.rooms.flatMap((r) => r.items).filter((i) => i.to > i.from)
             const pics = e.rooms.reduce((n, r) => n + r.media.length, 0)

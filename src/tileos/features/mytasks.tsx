@@ -57,7 +57,7 @@ import { mapsTo } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
 import { directionsTo } from './pin'
 import { JobName, JobDirections } from './jobstrip'
-import { roundsToday, roundsOn, roundsSkipped, OtherJobs, usePicks } from './rounds'
+import { roundsToday, roundsOn, roundsSkipped, OtherJobs } from './rounds'
 import { NextCard, SEC_BOX, SecFold, SecHead, Updates, openStop, stopsToday } from './todayparts'
 import { dayRows, dayTo, sendsDay } from './dayjobs'
 import { sellsTile } from '@/tileos/data/directory'
@@ -1327,7 +1327,7 @@ export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateI
   }
   /* the admin's rounds: the job sites with work going on, on a work day, until a video has gone out from each */
   const roundsTo = autoWho(s, 'rounds')
-  if ((roundsTo ? me === roundsTo : role === 'owner') && roundsOn(s) && ![0, 6].includes(dow(TODAY)) && !roundsSkipped(s, me || meOf('owner')) && roundsToday(s, me || meOf('owner')).left > 0) out.push({ key: 'rounds', b: 'today', iso: TODAY, time: null, kind: 'rounds', who: me || meOf('owner'), n: roundsToday(s, me || meOf('owner')).left })
+  if ((roundsTo ? me === roundsTo : role === 'owner') && roundsOn(s) && !roundsSkipped(s, me || meOf('owner')) && roundsToday(s, me || meOf('owner')).left > 0) out.push({ key: 'rounds', b: 'today', iso: TODAY, time: null, kind: 'rounds', who: me || meOf('owner'), n: roundsToday(s, me || meOf('owner')).left })
   /* each project's daily update is its own site manager's — the real person, never the built-in "Yakov" spot */
   const dailyTo = autoWho(s, 'daily-update')
   ;(dailyTo ? (me === dailyTo ? dailyDue(s, 'site') : []) : dailyDue(s, role)).forEach((d) => { const who = dailyTo || siteOf(s, s.jobs[d.jobId]); out.push(d.missed ? { key: `dm${d.jobId}:${d.missed}`, b: 'overdue', iso: d.missed, time: null, kind: 'daily', d, who } : { key: 'd' + d.jobId, b: 'today', iso: TODAY, time: 17 * 60, kind: 'daily', d, who }) })
@@ -1576,7 +1576,7 @@ function perData<A extends unknown[], T>(f: (s: Store, ...a: A) => T): (s: Store
   let snap: unknown[] = []
   const cache = new Map<string, T>()
   return (s: Store, ...a: A): T => {
-    const k = [...DATA_KEYS.map((d) => (s as any)[d]), TODAY, s.role, meOf(s.role), crewEvening(), usePicks.getState().n]
+    const k = [...DATA_KEYS.map((d) => (s as any)[d]), TODAY, s.role, meOf(s.role), crewEvening()]
     if (k.length !== snap.length || k.some((x, i) => x !== snap[i])) { snap = k; cache.clear() }
     const id = JSON.stringify(a)
     if (!cache.has(id)) cache.set(id, f(s, ...a))
@@ -2353,7 +2353,7 @@ function DayOf({ parts, me, job, own, done, onDone }: { parts: Part[]; me: Perso
         /* nothing but the updates left: the first of them */
         : toSend.length ? <NextCard why={toSend[0].missed ? '' : 'Due by 5 PM'} title={toSend[0].job.stage === 'punch' ? 'Touch-ups' : 'Daily update'} where={toSend[0].job.name} onClick={() => openStop(toSend[0])} action={<button type="button" onClick={() => openStop(toSend[0])}>{toSend[0].job.stage === 'punch' ? 'Open' : 'Update'}</button>} />
           : done ? <NextCard label="Today" title="All done" where="New work lands here the moment it comes in." /> : null}
-      <Updates stops={stops} rounds={rounds && own} asked={sendIt} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
+      <Updates stops={stops} pick={own && job === 'all' && roundsOn(s) && sendsDay(s)} asked={sendIt} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
       {rest.length > 0 && <section data-todo-part><SecHead label="To do" count={rest.length} /><OneList lines={rest} me={me} className="mt-1" /></section>}
     </div>
   )
@@ -2929,7 +2929,6 @@ function DeletedLately({ me }: { me: PersonKey }) {
 }
 export function MyTasksPage() {
   const s = useStore()
-  usePicks((x) => x.n)
   const role = s.role
   const t0 = (s.route.tab as string) || 'today'
   /* (Dec 3) Today · Coming up · Done — what you wait on comes back on its day (in Coming up till then), no Waiting list */

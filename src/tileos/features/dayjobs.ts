@@ -1,7 +1,7 @@
 /* (Dec 29, 11:14, Jacob: "I don't want to send updates every time I finish a job. I want to send at the end of the day all the jobs I
  * visited") The day's jobs that go to David together: who gets them, which are saved, which he has. Its window is sendday; Today
  * shows what's saved and not sent */
-import { meOf, type Store } from '@/tileos/store'
+import { addHist, clockNow, meOf, type Store } from '@/tileos/store'
 import type { Job } from '@/tileos/data/model'
 import type { DiaryEntry } from '@/tileos/data/field'
 import type { Notice } from '@/tileos/data/work'
@@ -33,6 +33,15 @@ export function dayRows(s: Pick<Store, 'rules' | 'team' | 'diary' | 'jobs'>, day
     const media = entries.flatMap((e) => e.rooms.flatMap((r) => r.media || [])), videos = media.filter((m) => m.kind === 'video').length
     return [{ job, entries, videos, photos: media.length - videos, sent: entries.every((e) => to.some((n) => e.shared?.to.includes(n))), at: Number(/\d{13}/.exec(entries[entries.length - 1].id)?.[0] || 0) }]
   }).sort((a, b) => a.at - b.at)
+}
+/** he has these: said on each, and on Today */
+export function sentDay(s: Store, day: string, ids: string[], to: string, by: string[]) {
+  s.rules.daySent = { day, at: new Date().toISOString(), to, by: Array.from(new Set([...(s.rules.daySent?.day === day && s.rules.daySent.to === to ? s.rules.daySent.by : []), ...by])) }
+  ids.forEach((id) => {
+    const l = (s.diary[id] || []).filter((e) => (isoFromLabel(e.date) || TODAY) === day)
+    if (l.some((e) => !e.shared?.to.includes(to))) addHist(s, id, { who: meOf(s.role), kind: 'field', title: `Sent to ${to} with the day’s jobs` })
+    l.forEach((e) => { e.shared = { to: Array.from(new Set([...(e.shared?.to || []), to])), day: TODAY, time: clockNow() } })
+  })
 }
 /** the last message with that day's page */
 export const dayLine = (s: Pick<Store, 'notices'>, day: string = TODAY): Notice | undefined =>

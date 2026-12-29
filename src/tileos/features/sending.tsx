@@ -4,7 +4,6 @@
 import * as React from 'react'
 import { Loader2 } from 'lucide-react'
 import { useSending } from '@/tileos/lib/files'
-import { useStore } from '@/tileos/store'
 import { cn } from '@/tileos/lib/utils'
 
 const MB = 1024 * 1024
@@ -14,13 +13,13 @@ export function SendingBar() {
   const list = useSending((x) => x.list)
   const [, tick] = React.useReducer((n: number) => n + 1, 0)
   const going = list.length > 0
-  /* the day's window says it itself, by its Send */
-  const said = useStore((s) => s.modals[s.modals.length - 1]?.t === 'sendday')
   React.useEffect(() => { if (!going) return; const t = setInterval(tick, 400); return () => clearInterval(t) }, [going])
   const now = Date.now()
   /* a video, something big, or anything still going after a second and a half */
   const shown = list.filter((x) => x.video || x.size > 8 * MB || now - x.at > 1500)
   if (!shown.length) return null
+  /* (Dec 29, 13:07, Jacob: "I can't wait") one that goes by itself: the line on top, and the job says it on Today */
+  const said = shown.every((x) => x.auto)
   const size = shown.reduce((n, x) => n + x.size, 0)
   const known = shown.some((x) => x.pct != null)
   const pct = Math.round((shown.reduce((n, x) => n + (x.size * (x.pct || 0)) / 100, 0) / size) * 100)

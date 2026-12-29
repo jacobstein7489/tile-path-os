@@ -11,6 +11,7 @@ import type { VisitSnap } from '@/lib/visittypes'
 import type { DiaryEntry } from '@/tileos/data/field'
 import { mailUpdate, siteOf } from './mailout'
 import { sendPage } from './wachat'
+import { askOwn, type OwnMsg } from './ownwa'
 
 /** someone on the contractor's side who can get it: how he's reached, and whether he's ticked */
 export type OnJob = { id: string; name: string; role?: string; phone?: string; email?: string; way: 'WhatsApp' | 'email'; on: boolean }
@@ -69,7 +70,7 @@ export async function shareUpdate(jobId: string, entryId: string, to: OnJob[], p
   const say = sayDay(entries, s.rooms[jobId] || [])
   const pics = say.media.some((m) => m.kind === 'photo'), video = say.media.some((m) => m.kind === 'video')
   const whose = day === TODAY ? 'today’s update' : `the update for ${dayShort(day)}`
-  const ok: string[] = [], bad: { name: string; why: string }[] = [], byMail: OnJob[] = []
+  const ok: string[] = [], bad: { name: string; why: string }[] = [], byMail: OnJob[] = [], own: OwnMsg[] = []
   for (const p of to) {
     if (p.way === 'email' || !p.phone) { byMail.push(p); continue }
     const first = p.name.split(/\s+/)[0]
@@ -77,6 +78,7 @@ export async function shareUpdate(jobId: string, entryId: string, to: OnJob[], p
     const r = await sendPage({ phone: p.phone, name: p.name, project: job.name, text, form: 'update', link: link.url }).catch(() => ({ ok: false as const, why: 'Couldn’t reach WhatsApp' }))
     if (r.ok) ok.push(p.name)
     else if (p.email) byMail.push(p)
+    else if ('own' in r && r.own) own.push({ name: p.name, phone: p.phone, text, mark: { t: 'job', jobId, entry: entryId } })
     else bad.push({ name: p.name, why: r.why || 'WhatsApp didn’t take it' })
   }
   if (byMail.length) {
@@ -90,6 +92,7 @@ export async function shareUpdate(jobId: string, entryId: string, to: OnJob[], p
     if (e) e.shared = { to: Array.from(new Set([...(e.shared?.to || []), ...ok])), day: TODAY, time: clockNow() }
     addHist(st, jobId, { who: meOf(st.role), kind: 'field', title: `Daily update sent to ${andList(ok)}` })
   }, undefined, { undo: false })
+  askOwn(own)
   return { ok, bad }
 }
 /** who it didn't reach, and why (everyone got it: nothing to say, the update's card has their names) */
