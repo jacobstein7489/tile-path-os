@@ -12,7 +12,7 @@ import type { ChatMsg, Msg, SentTo } from '@/tileos/data/messages'
 import type { Notice } from '@/tileos/data/work'
 import { asDataUrl, isImage, isVideoFile, keepFiles, removeFile, shrink, videoFrame } from '@/tileos/lib/files'
 import { stampOf, noticeTime, oldTime } from './messages'
-import { maySee, newFor, officePhone } from './wachat'
+import { maySee, newFor } from './wachat'
 import { updatePeople } from './updateout'
 import { whoByPhone } from './wain'
 import { installerOf } from './upcoming'
@@ -248,10 +248,10 @@ export async function sendOut(ids: string[]): Promise<void> {
   }
   askOwn(own)
 }
-/** the same, for his own WhatsApp: the job, the words, the page, and where to answer so it goes into the job */
+/** the same, for his own WhatsApp: the job, the words and the page */
 export function ownText(s: Store, id: string, t: Pick<SentTo, 'p' | 'name'>, link: string): OwnMsg {
-  const m = s.chat.find((x) => x.id === id)!, office = ten(officePhone(s)), see = m.media?.length || m.file ? seeWords(m) : ''
-  return { name: t.name, phone: t.p, text: [`${s.jobs[m.jobId]?.name || 'Your job'}: ${m.text || whatOf(m)}`, see && link ? `${see}: ${link}` : '', office ? `Please answer to our office here: https://wa.me/1${office}` : ''].filter(Boolean).join('\n\n'), mark: { t: 'chat', id, p: t.p } }
+  const m = s.chat.find((x) => x.id === id)!, see = m.media?.length || m.file ? seeWords(m) : ''
+  return { name: t.name, phone: t.p, text: [`${s.jobs[m.jobId]?.name || 'Your job'}: ${m.text || whatOf(m)}`, see && link ? `${see}: ${link}` : ''].filter(Boolean).join('\n\n'), mark: { t: 'chat', id, p: t.p } }
 }
 /** from his own WhatsApp instead: its page is asked for again */
 export async function fromMine(id: string): Promise<void> {

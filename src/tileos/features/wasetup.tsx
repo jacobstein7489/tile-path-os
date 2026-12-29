@@ -53,8 +53,8 @@ export function WhatsAppCard() {
     <div data-wa-card={on ? 'on' : 'off'}><Card pad={false}>
       <div className="flex items-center gap-3 px-6 py-4 max-sm:px-4">
         <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-wash-2 text-ink-2"><MessageCircle className="h-5 w-5" /></span>
-        <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">WhatsApp</span><span className="block text-[0.8125rem] text-muted">{phone ? phoneShown(phone) : 'The office’s number, in Tile OS'}</span></span>
-        {on && (stand && !stand.ok ? <span className="shrink-0 text-right text-[0.84375rem] font-semibold text-warn-700" data-wa-connected="0">{stand.word}</span> : <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.84375rem] font-semibold text-ok-600" data-wa-connected="1"><Check className="h-4 w-4" strokeWidth={2.6} />Connected</span>)}
+        <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">WhatsApp</span><span className="block text-[0.8125rem] text-muted max-sm:whitespace-nowrap">{phone ? phoneShown(phone) : 'The office’s number, in Tile OS'}</span></span>
+        {on && (stand && !stand.ok ? <span className="shrink-0 text-right text-[0.84375rem] font-semibold leading-snug text-warn-700 max-sm:max-w-[7.5rem]" data-wa-connected="0">{stand.word}</span> : <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.84375rem] font-semibold text-ok-600" data-wa-connected="1"><Check className="h-4 w-4" strokeWidth={2.6} />Connected</span>)}
         {REAL.cloud && admin && on && (
           <Menu align="end" width={250} trigger={<button type="button" aria-label="More for WhatsApp" className={cn(ROUND_BTN, 'text-ink-2 hover:bg-wash-2')} data-wa-more><MoreHorizontal /></button>}>
             <MenuItem icon={<ListChecks className="h-4 w-4" />} onSelect={() => setMore('words')} data-wa-see-words>What Meta approves</MenuItem>

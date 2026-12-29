@@ -64,7 +64,7 @@ const SECTIONS: { group: string; items: { key: Section; label: string; about: st
     { key: 'numbers', label: 'Material numbers', about: 'What each material covers. Every material list is worked out from these.', icon: Calculator },
     { key: 'commission', label: 'Commission', about: 'The rate and the salespeople. Only the owner sees this.', icon: Percent },
     { key: 'email', label: 'Email', about: 'Who each email comes from, who gets a copy, and what it says.', icon: Mail },
-    { key: 'connections', label: 'Connections', about: 'Invoices, estimates and payments go to QuickBooks by themselves. WhatsApp messages land in the Inbox. A clean map for Leads.', icon: Plug },
+    { key: 'connections', label: 'Connections', about: '', icon: Plug },
   ] },
   /* one company, its own real work: no practice projects, no samples, and nothing that wipes everything out */
   { group: 'Tools', items: [

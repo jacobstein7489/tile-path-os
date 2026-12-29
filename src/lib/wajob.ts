@@ -126,7 +126,7 @@ export function guessJob(d: WaData, msg: WaMsg, chat: WaMsg[]): Guess {
 }
 
 /** an answer that says nothing by itself: it's about whatever was said before it, and nobody is asked about it */
-export const SMALL = /^(ok(ay)?|k|thanks?( you)?( so much)?|thank you|thx|ty|got it|sure|yes+|yep|yeah|no|nope|no problem|np|great|perfect|good|cool|nice|done|will do|on it|copy|sounds good|[\p{Extended_Pictographic}\u200d\ufe0f\s]+)[\s!.,]*$/iu;
+export const SMALL = /^(?:(?:ok(?:ay)?|k|thanks?(?: you)?(?: so much)?|thank you|thx|ty|got it|sure|yes+|yep|yeah|no|nope|no problem|np|great|perfect|good|cool|nice|done|will do|on it|copy|sounds good|[\p{Extended_Pictographic}\u200d\ufe0f])[\s!.,]*)+$/iu;
 const TALK = 3 * 3600_000, LONG = 3 * 864e5;
 /** a photo, a video or a paper came with it (here already, or on its way) */
 export const withFiles = (w: WaWords & { files?: WaFile[]; kept?: string[] }): boolean => (w.media || []).some((m) => !/^(audio|voice|sticker)/i.test(String((m as { type?: string })?.type || ""))) && !/^(audio|voice|sticker)$/i.test(w.type || "");

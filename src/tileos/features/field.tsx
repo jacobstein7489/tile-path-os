@@ -76,15 +76,18 @@ export function MediaModal({ items, index: start, level }: { items: MediaX[]; in
     return () => window.removeEventListener('keydown', k)
   }, [items.length])
   const rec = useStore((s) => (m?.fileId ? s.files.find((f) => f.id === m.fileId) : undefined))
+  const job = useStore((s) => { const id = m && s.files.find((f) => f.id === (m.fileId || m.id))?.jobId; return id ? s.jobs[id]?.name : undefined })
   const big = useFileSrc(rec, { full: true })
   /* (Dec 29, 16:41, Jacob: "wanna be able to download a pic, video") this one, or all of them */
   const one = useSaver(), all = useSaver()
   React.useEffect(() => { one.reset() }, [i]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!m) return null
   const url = rec ? big : m.url, mine = toSave(m), every = items.length > 1 && items.length <= 30 ? items.map(toSave).filter((x): x is ToSave => !!x) : []
+  /* (a message's words are read under it, they aren't its name) */
+  const said = m.cap.length > 44 ? m.cap : '', title = said ? m.room || job || (m.kind === 'video' ? 'Video' : 'Photo') : m.cap
   const word = (st: Saving, plain: string) => (st.at === 'ready' ? 'Save it' : st.at === 'busy' ? `Getting ${plain === 'Download' ? 'it' : 'them'}${st.pct !== undefined ? `, ${st.pct}%` : ''}` : plain)
   return (
-    <Modal level={level} size="lg" onClose={close} title={m.cap} sub={[m.room, m.surface, m.day].filter(Boolean).join(' · ')}
+    <Modal level={level} size="lg" onClose={close} title={title} sub={[m.room, m.surface, m.day].filter((x) => x && x !== title).join(' · ')}
       footer={mine ? (
         <div className="flex w-full items-center justify-end gap-2.5">
           {every.length > 1 && <Button disabled={all.st.at === 'busy'} variant={all.st.at === 'ready' ? 'primary' : 'secondary'} onClick={() => void all.save(every)} className="max-sm:flex-1" data-save-all={every.length}>{word(all.st, `Download all ${every.length}`)}</Button>}
@@ -116,6 +119,7 @@ export function MediaModal({ items, index: start, level }: { items: MediaX[]; in
           </button>
         )}
       </div>
+      {said && <p className="mb-0 mt-3 whitespace-pre-wrap break-words text-[1rem] leading-snug text-ink" data-media-words>{said}</p>}
       <div className="mt-3 flex items-center justify-between gap-3 text-[0.84375rem] text-muted">
         {/* (someone outside the company has no picture here: his name is on top) */}
         <span className="inline-flex items-center gap-2">{m.who && PEOPLE[m.who] && <Avatar who={m.who} size={22} />}{[m.who ? PEOPLE[m.who]?.name : '', m.kind === 'video' ? ['Video', m.dur].filter(Boolean).join(' ') : ''].filter(Boolean).join(' · ')}</span>

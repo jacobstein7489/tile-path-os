@@ -111,15 +111,18 @@ function Paper({ m, light }: { m: M; light: boolean }) {
 
 /* ---------------- what can be done with one: right-click, press and hold, or the arrow ---------------- */
 const QUICK = ['👍', '✅', '❤️', '😂', '🙏', '❓']
-function useHold(open: () => void) {
+function useHold(open: (/** where, in the window (a finger) */ at?: { x: number; y: number }) => void) {
   const t = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined), at = React.useRef({ x: 0, y: 0 }), held = React.useRef(false)
   const stop = () => { clearTimeout(t.current) }
   return {
-    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); open() },
-    onTouchStart: (e: React.TouchEvent) => { held.current = false; at.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; clearTimeout(t.current); t.current = setTimeout(() => { held.current = true; open() }, 450) },
+    /* (its menu is drawn elsewhere, but what's done in it comes by here too: only what's done on the message itself counts) */
+    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); if ((e.currentTarget as Element).contains(e.target as Node)) open() },
+    onTouchStart: (e: React.TouchEvent) => { if (!(e.currentTarget as Element).contains(e.target as Node)) return; held.current = false; at.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; clearTimeout(t.current); t.current = setTimeout(() => { held.current = true; open(at.current) }, 450) },
     onTouchMove: (e: React.TouchEvent) => { if (Math.abs(e.touches[0].clientX - at.current.x) + Math.abs(e.touches[0].clientY - at.current.y) > 10) stop() },
-    onTouchEnd: stop, onTouchCancel: stop,
-    onClickCapture: (e: React.MouseEvent) => { if (held.current) { e.preventDefault(); e.stopPropagation(); held.current = false } },
+    /* (the finger coming off would be a tap somewhere outside the menu, and close it) */
+    onTouchEnd: (e: React.TouchEvent) => { stop(); if (held.current) { e.preventDefault(); setTimeout(() => { held.current = false }, 400) } }, onTouchCancel: () => { stop(); held.current = false },
+    /* (the finger coming off isn't a tap on the picture under it. A tap in the menu it opened is one) */
+    onClickCapture: (e: React.MouseEvent) => { if (held.current && (e.currentTarget as Element).contains(e.target as Node)) { e.preventDefault(); e.stopPropagation() } },
   }
 }
 
@@ -135,11 +138,19 @@ export function JobChat({ jobId, outside }: { jobId: string; /** the GC's own lo
   const [flash, setFlash] = React.useState(''), [replyTo, setReplyTo] = React.useState<NonNullable<Msg['reply']> | null>(null), [over, setOver] = React.useState(false), [move, setMove] = React.useState('')
   /* it opens at what's new, else at the end; then it stays with what comes in, unless he's reading further up */
   React.useLayoutEffect(() => {
-    if (!was.current && mark.current) mark.current.scrollIntoView({ block: 'center' })
+    if (!was.current && mark.current) { mark.current.scrollIntoView({ block: 'center' }); low.current = false }
     else if (!was.current || low.current || (lines[lines.length - 1]?.k === 'msg' && whoseLine(s, lines[lines.length - 1], jobId).key === me)) end.current?.scrollIntoView({ block: 'end' })
     was.current = lines.length || 1
   }, [lines.length]) // eslint-disable-line react-hooks/exhaustive-deps
-  const grew = () => { if (low.current && firstNew < 0) end.current?.scrollIntoView({ block: 'end' }) }
+  /* a picture comes up, or what's said under the last one gets longer: he stays at the end when he was there */
+  const paper = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    const el = paper.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const o = new ResizeObserver(() => { if (low.current) end.current?.scrollIntoView({ block: 'end' }) })
+    o.observe(el)
+    return () => o.disconnect()
+  }, [])
   /* open: what lands in it is read */
   React.useEffect(() => { if (!outside) readJob(jobId) }, [jobId, lines.length, outside])
   React.useEffect(() => { void askStates(s.notices.filter((n) => n.jobId === jobId && n.wa?.sid && Date.now() - Date.parse(n.wa.at || '') < 5 * 864e5).slice(0, 12).map((n) => n.wa!.sid!)) }, [jobId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -154,9 +165,9 @@ export function JobChat({ jobId, outside }: { jobId: string; /** the GC's own lo
     <div className="relative flex h-full min-h-0 flex-col" data-job-chat={jobId} data-panel="chat"
       onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(false) }}
       onDrop={(e) => { const l = Array.from(e.dataTransfer.files || []); if (!l.length) return; e.preventDefault(); setOver(false); void addToTray(jobId, l) }}>
-      <div ref={box} className={cn('scroll-soft min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#f3f0ea] px-6 pb-3 pt-4 max-sm:px-3', over && 'bg-brand-50')} data-chat-lines onLoadCapture={grew} onLoadedMetadataCapture={grew}
+      <div ref={box} className={cn('scroll-soft min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#f3f0ea] px-6 pb-3 pt-4 max-sm:px-3', over && 'bg-brand-50')} data-chat-lines
         onScroll={(e) => { const el = e.currentTarget; low.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120 }}>
-        <div className="mx-auto w-full max-w-[52rem]">
+        <div ref={paper} className="mx-auto w-full max-w-[52rem]">
           {lines.map((l, i) => {
             const d = dayOfMs(l.t), sep = d !== day, w = whoseLine(s, l, jobId), prev = lines[i - 1], next = lines[i + 1]
             day = d
@@ -166,7 +177,7 @@ export function JobChat({ jobId, outside }: { jobId: string; /** the GC's own lo
               <React.Fragment key={l.id}>
                 {sep && <div className="my-3 flex justify-center"><span className="rounded-full bg-white/90 px-3 py-1 text-[0.75rem] font-semibold text-muted">{dayWord(d)}</span></div>}
                 {i === firstNew && <div ref={mark} className="my-3 flex items-center gap-3 text-[0.8125rem] font-semibold text-brand-700" data-new-line><span className="h-px flex-1 bg-brand-200" />New<span className="h-px flex-1 bg-brand-200" /></div>}
-                <One l={l} w={w} jobId={jobId} go={go} last={!same(next) || firstNew === i + 1} flash={flash === l.id} outside={outside} onJump={jump}
+                <One l={l} w={w} jobId={jobId} go={go} last={!same(next) || firstNew === i + 1} ends={!next || whoseLine(s, next, jobId).side !== 'us'} flash={flash === l.id} outside={outside} onJump={jump}
                   readBy={l.k === 'msg' && l.id === mineLast?.id ? readBy : undefined}
                   onReply={l.k === 'msg' || !outside ? () => { setReplyTo({ id: l.id, who: (w.key || 'system') as PersonKey, text: (l.k === 'msg' ? msgGist(l.m) : waWords(l.n)).slice(0, 90) }); if (l.k === 'wa' && w.side === 'in') { const p = l.n.wa!.from.replace(/\D/g, '').slice(-10); if (audsOf(s, jobId).some((a) => a.key === p)) pickAud(jobId, p) } } : undefined}
                   moving={move === l.id} onMove={(on) => setMove(on ? l.id : '')} />
@@ -182,8 +193,9 @@ export function JobChat({ jobId, outside }: { jobId: string; /** the GC's own lo
   )
 }
 
-function One({ l, w, jobId, go, last, flash, outside, onJump, readBy, onReply, moving, onMove }: { l: Line; w: Whose; jobId: string; /** right after one of the same */ go: boolean; last: boolean; flash: boolean; outside?: boolean; onJump: (id: string) => void; readBy?: string[]; onReply?: () => void; moving: boolean; onMove: (on: boolean) => void }) {
-  const s = useStore(), me = meOf(s.role), [menu, setMenu] = React.useState(false), hold = useHold(() => setMenu(true))
+function One({ l, w, jobId, go, last, ends, flash, outside, onJump, readBy, onReply, moving, onMove }: { l: Line; w: Whose; jobId: string; /** right after one of the same */ go: boolean; last: boolean; /** what comes after it isn't only ours */ ends: boolean; flash: boolean; outside?: boolean; onJump: (id: string) => void; readBy?: string[]; onReply?: () => void; moving: boolean; onMove: (on: boolean) => void }) {
+  const s = useStore(), me = meOf(s.role), [menu, setMenu] = React.useState(false), [spot, setSpot] = React.useState<{ left: number; top: number }>(), bubble = React.useRef<HTMLDivElement>(null)
+  const hold = useHold((at) => { const b = bubble.current?.getBoundingClientRect(); setSpot(at && b ? { left: at.x - b.left, top: at.y - b.top } : undefined); setMenu(true) })
   const m = l.k === 'msg' ? l.m : undefined, n = l.k === 'wa' ? l.n : undefined, light = w.side === 'out'
   const gone = !!m?.deleted, mine = w.key === me, words = m ? (m.text && !AUTO_CAP.test(m.text) && m.text !== m.file?.name ? m.text : '') : ''
   const page = n?.wa?.echo ? linePage(n) : undefined, shown = n ? shownFiles(n) : false, said = n && (!shown || (n.wa!.heard || n.wa!.body || '').trim()) ? (page?.page ? page.words : waWords(n)) : ''
@@ -210,7 +222,7 @@ function One({ l, w, jobId, go, last, flash, outside, onJump, readBy, onReply, m
       <div className={cn('flex min-w-0 max-w-[min(34rem,82%)] flex-col', w.right ? 'items-end' : 'items-start')}>
         {/* whose: over the first of a run. Mine says nothing */}
         {!go && !(mine && w.side !== 'in') && <div className="mb-1 flex items-baseline gap-1.5 px-1 text-[0.8125rem]" data-chat-who><span className="font-semibold text-ink">{w.name}</span>{w.part && <span className="text-muted">{w.part}</span>}</div>}
-        <div {...hold} className={cn('relative min-w-[4.5rem] select-text rounded-[1.125rem] px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.07)] max-sm:select-none max-sm:text-[1rem]', pics && 'max-w-[16.5rem]', SIDE[w.side], w.right ? 'rounded-br-md' : 'rounded-bl-md')} data-chat-bubble>
+        <div {...hold} ref={bubble} className={cn('relative min-w-[4.5rem] select-text rounded-[1.125rem] px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.07)] max-sm:select-none max-sm:text-[1rem]', pics && 'max-w-[16.5rem]', SIDE[w.side], w.right ? 'rounded-br-md' : 'rounded-bl-md')} data-chat-bubble>
           {m?.reply && !gone && (
             <button type="button" onClick={() => onJump(m.reply!.id)} className={cn('mb-1 block w-full min-w-[9rem] rounded-lg border-l-[0.1875rem] px-2 py-1 text-left', light ? 'border-white/80 bg-white/15' : 'border-forest-500 bg-black/[.05]')}>
               <span className="block text-[0.75rem] font-semibold">{m.reply.who === me ? 'You' : PEOPLE[m.reply.who]?.short || 'They'}</span><span className="block break-words text-[0.8125rem] opacity-85">{m.reply.text}</span>
@@ -227,12 +239,12 @@ function One({ l, w, jobId, go, last, flash, outside, onJump, readBy, onReply, m
           <div className={cn('mt-0.5 text-right text-[0.75rem] tnum', DIM[w.side])} data-chat-time>{time}</div>
           {n && page?.page && <LineButton n={n} page={page.page} ours={light} />}
           {/* (a computer: the same menu, from the corner) */}
-          {items && <span className={cn('absolute right-1 top-1 transition-opacity', menu ? '' : 'opacity-0 group-hover:opacity-100 max-lg:pointer-events-none max-lg:opacity-0')}>
-            <Menu align={w.right ? 'end' : 'start'} width={248} open={menu} onOpenChange={setMenu} trigger={<button type="button" aria-label="Message options" className={cn('inline-flex h-7 w-7 items-center justify-center rounded-full', w.side === 'out' ? 'bg-brand-700 text-white' : w.side === 'us' ? 'bg-[#f3dfae] text-ink-2' : 'bg-wash-2 text-ink-2')} data-chat-menu><ChevronDown className="h-4 w-4" /></button>}>{items}</Menu>
+          {items && <span className={cn('absolute transition-opacity', !spot && 'right-1 top-1', menu && !spot ? '' : 'opacity-0 group-hover:opacity-100 max-lg:pointer-events-none max-lg:opacity-0')} style={spot}>
+            <Menu align={w.right ? 'end' : 'start'} width={248} open={menu} onOpenChange={(o) => { setMenu(o); if (!o) setSpot(undefined) }} trigger={<button type="button" aria-label="Message options" className={cn('inline-flex h-7 w-7 items-center justify-center rounded-full', w.side === 'out' ? 'bg-brand-700 text-white' : w.side === 'us' ? 'bg-[#f3dfae] text-ink-2' : 'bg-wash-2 text-ink-2')} data-chat-menu><ChevronDown className="h-4 w-4" /></button>}>{items}</Menu>
           </span>}
         </div>
         {reacts.length > 0 && <div className="relative z-[1] -mt-1.5 flex gap-1 px-2">{reacts.map(([e, who]) => <button key={e} type="button" onClick={() => reactTo(jobId, m!.id, e)} title={who.map((p) => (p === me ? 'You' : PEOPLE[p]?.short || p)).join(', ')} className={cn('inline-flex h-6 items-center gap-1 rounded-full border bg-pure px-1.5 text-[0.8125rem]', who.includes(me) ? 'border-brand-300' : 'border-line')}>{e}{who.length > 1 && <span className="text-[0.75rem] font-semibold tnum text-ink-2">{who.length}</span>}</button>)}</div>}
-        {!outside && <Under l={l} w={w} last={last} readBy={readBy} />}
+        {!outside && <Under l={l} w={w} last={w.side === 'us' ? ends : last} readBy={readBy} />}
         {made.map((t) => <button key={t.id} type="button" onClick={() => s.open({ t: 'task', id: t.id })} className="mt-1 inline-flex max-w-full items-center gap-1.5 px-1 text-left text-[0.8125rem] font-semibold text-forest-700 hover:underline" data-chat-made={t.id}><ListPlus className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">{t.title}</span></button>)}
         {moving && n && <MoveTo n={n} jobId={jobId} onDone={() => onMove(false)} />}
       </div>
