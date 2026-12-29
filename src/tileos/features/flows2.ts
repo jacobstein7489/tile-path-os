@@ -7,14 +7,13 @@ import type { PersonKey, Role, Job } from '@/tileos/data/model'
 import { fmtMoney, PEOPLE, PRICING_STAGES } from '@/tileos/data/model'
 import type { Room } from '@/tileos/data/jobs'
 import { tileOf, hasTile, sfFor } from '@/tileos/data/jobs'
-import { METHODS, type MethodKey } from '@/tileos/data/takeoff'
 import { curRev, revTotal, teamOf, type Estimate, type EstLine } from '@/tileos/data/estimates'
 import type { IPO, IPOLine } from '@/tileos/data/field'
 import type { POLine } from '@/tileos/data/work'
 import { nextPO } from '@/tileos/lib/utils'
 import { giveTo } from './estflow'
 import { peopleOn, namesOf, rolesOf, estSteps } from './estpeople'
-import { matBy, matFor, startJob } from './flows'
+import { startJob } from './flows'
 import { realOwner, siteOf } from './steps'
 import { mailLive, emailCrewList } from './mailout'
 import { REAL } from '@/tileos/lib/save'
@@ -22,7 +21,7 @@ import { poFromEstimates, jobEsts, sameWork, blankPO } from './poest'
 import { skipPO, letGo, keepWork } from './podraft'
 import { showPop } from '@/tileos/lib/pop'
 import { qbLive, pushEstimate } from './qbsync'
-import { shiftText, labelFromIso, workday, addDays, dayShort, TODAY } from '@/tileos/lib/today'
+import { labelFromIso, workday, addDays, dayShort, TODAY } from '@/tileos/lib/today'
 import { crewSnap, slimSent, type KeptMove } from '@/tileos/lib/crewmail'
 import { headParts } from '@/lib/estheads'
 
@@ -34,9 +33,6 @@ let lid = 900
 export const seedLines = (n: number) => { if (n > lid) lid = n }
 /** the login each person works under — where their follow-ups show up */
 const FOL_ROLE: Partial<Record<PersonKey, Role>> = { ys: 'owner', office: 'office', estimator: 'estimator', takeoff: 'takeoff', yakov: 'site', materials: 'materials', accounting: 'accounting' }
-
-/* ================= estimates ================= */
-export const estOf = (s: { estimates: Estimate[] }, jobId: string) => s.estimates.find((e) => e.jobId === jobId)
 
 export function estEditLines(estId: string, fn: (lines: EstLine[]) => EstLine[]) {
   S().commit((s) => {
@@ -52,19 +48,6 @@ export function estEditLines(estId: string, fn: (lines: EstLine[]) => EstLine[])
   })
 }
 export const newLine = (area: string, itemId: string, qty: number, rate: number, surface?: string): EstLine => ({ id: 'el' + ++lid, area, itemId, qty, rate, ...(surface ? { surface } : {}) })
-
-export function estStart(estId: string, who: PersonKey = 'estimator') {
-  S().commit((s) => {
-    const e = s.estimates.find((x) => x.id === estId)
-    if (!e) return
-    e.status = 'estimating'
-    e.estimator = who
-    e.log.push(L(me(), `Estimating started · ${PEOPLE[who].name}`))
-    const j = s.jobs[e.jobId]
-    if (j && PRICING_STAGES.includes(j.stage)) j.stage = 'estimating'
-    addHist(s, e.jobId, { who: me(), kind: 'pricing', title: `Estimating started · ${e.id}`, ref: { t: 'estimate', id: e.id } })
-  }, 'Estimating started')
-}
 
 /** (Dec 27) written here and saved in QuickBooks, not sent yet: it's priced, and from now on it's QuickBooks' estimate on
  *  the list. Nobody has it on their Today any more */
@@ -613,28 +596,6 @@ export function answerIPO(ipoId: string, ok: boolean, reason?: string, o: { from
   /* turned down: closed in QuickBooks too */
   if (!ok) void import('./qbpo').then((m) => m.pushIPO(ipoId))
 }
-
-/* ================= materials, priced from our items ================= */
-export function createItemPO(jobId: string, o: { vendor: string; lines: POLine[]; what: string; neededBy: string; replaces?: string }) {
-  const id = nextPO()
-  const amount = Math.round(o.lines.reduce((n, l) => n + (l.n || 0) * (l.price || 0), 0))
-  S().commit((s) => {
-    s.pos.unshift({ id, jobId, supplier: o.vendor, what: o.what, lines: o.lines, amount, step: 1, date: NOW, eta: 'Asked for ' + o.neededBy, note: `Sent today · waiting for ${o.vendor} to confirm`, log: [L(me(), `Sent to ${o.vendor}`)] })
-    o.lines.forEach((l) => {
-      const it = s.items.find((i) => i.id === l.itemId)
-      if (it && l.price) it.cost = l.price
-    })
-    s.mats.forEach((m) => {
-      if (m.jobId === jobId && m.status === 'to-order' && o.lines.some((l) => m.name.toLowerCase().includes(l.item.split(' ')[0].toLowerCase()))) {
-        m.status = 'sent'
-        m.po = id
-      }
-    })
-    newTask(s, { jobId, title: `${id} · waiting for ${o.vendor} to confirm`, type: 'Materials', owner: matBy(s), for: matFor(s), state: 'waiting', waitingOn: o.vendor, followUp: 'Tomorrow', tone: 'warn', where: o.what, action: { label: 'Mark confirmed', kind: 'po:' + id } })
-    addHist(s, jobId, { who: me(), kind: 'material', title: `${id} sent to ${o.vendor} · ${fmtMoney(amount)}`, detail: o.lines.map((l) => `${l.qty} ${l.item}`).join(', '), ref: { t: 'po', id } })
-  }, `${id} sent to ${o.vendor}`)
-  return id
-}
 /** the estimate's material lines, grouped by the vendor we buy them from */
 export function materialsFromEstimate(s: any, jobId: string): { vendor: string; lines: POLine[] }[] {
   const e: Estimate | undefined = s.estimates.find((x: Estimate) => x.jobId === jobId)
@@ -662,28 +623,6 @@ export function setSurfaceTile(jobId: string, room: string, surface: string, tag
     }
     addHist(s, jobId, { who: me(), kind: 'setup', title: `Tile selection · ${room} ${surface.toLowerCase()} → ${tag ? `${tag} ${s.tiles[jobId]?.[tag]?.name || ''}` : 'not picked'}` })
   }, tag ? `${room} · ${surface} gets ${tag}` : 'Tile cleared')
-}
-
-/** how a wall or floor is set — the materials recalculate from it */
-export function setSurfaceMethod(jobId: string, room: string, surface: string, method: MethodKey) {
-  S().commit((s) => {
-    const x = s.rooms[jobId]?.find((r) => r.name === room)?.surfaces.find((y) => y.name === surface)
-    if (!x) return
-    x.method = method
-    addHist(s, jobId, { who: me(), kind: 'setup', title: `${room} · ${surface.toLowerCase()} set on ${METHODS[method].label.toLowerCase()}`, detail: 'Materials recalculated' })
-  }, `${room} · ${surface} · ${METHODS[method].label.toLowerCase()} · materials updated`)
-}
-/** square feet for a wall or floor */
-export function setSurfaceSF(jobId: string, room: string, surface: string, sf: number) {
-  S().commit((s) => {
-    const x = s.rooms[jobId]?.find((r) => r.name === room)?.surfaces.find((y) => y.name === surface)
-    if (!x) return
-    const was = x.sf
-    x.sf = sf || undefined
-    /* (Dec 24) typed in: the square feet are this project's own now, not the estimate's */
-    delete x.sfSrc
-    addHist(s, jobId, { who: me(), kind: 'setup', title: `${room} · ${surface.toLowerCase()} · ${sf} SF`, from: was ? `${was} SF` : undefined, to: `${sf} SF` })
-  }, `${room} · ${surface}: ${sf} SF · materials updated`)
 }
 
 /* ================= recurring tasks and the daily crew report ================= */
@@ -911,16 +850,6 @@ export function estFollowUp(estId: string, o: { how: string; outcome: string; ne
     })
     addHist(s, e.jobId, { who: me(), kind: 'pricing', title: `Follow-up on ${e.id} · ${o.how.toLowerCase()} · ${o.outcome.toLowerCase()}`, detail: `Next follow-up ${o.next}`, ref: { t: 'estimate', id: e.id } })
   }, `Logged · next follow-up ${o.next}`)
-}
-export function estAssign(estId: string, who: PersonKey) {
-  S().commit((s) => {
-    const e = s.estimates.find((x) => x.id === estId)
-    if (!e) return
-    e.estimator = who
-    e.log.push(L(me(), `Estimator: ${PEOPLE[who].name}`))
-    const p = s.pricing[e.jobId]
-    if (p) p.estimator = who
-  }, `${PEOPLE[who].name} has it`)
 }
 
 /* ================= how much of a tile was ordered, put in by hand (or said) ================= */

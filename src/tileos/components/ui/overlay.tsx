@@ -7,7 +7,7 @@ import * as PO from '@radix-ui/react-popover'
 import * as TT from '@radix-ui/react-tooltip'
 import { Check, ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
-import { CloseButton, Chip, Button, WIN_TITLE } from './core'
+import { CloseButton, Chip, WIN_TITLE } from './core'
 import { TODAY, addDays, dow, isoFromLabel, labelFromIso, pickedLabel, dayShort } from '@/tileos/lib/today'
 import { useSmall } from '@/tileos/lib/phone'
 import { popAway } from '@/tileos/lib/pop'
@@ -35,6 +35,8 @@ export const WinCtx = React.createContext<{ close: () => void; back: boolean; /*
   bottom?: HTMLElement | null
   /** (Dec 10) beside a project's To do, inside the project's window (not Today's) */
   inside?: boolean } | null>(null)
+/** (Dec 28) a line of someone else's Today, opened by the admin: whose it is, Remind them, and Urgent for today */
+export const TheirsCtx = React.createContext<{ who: string; remind: () => void; urgent?: { on: boolean; toggle: () => void } } | null>(null)
 /** (Dec 7) this window was opened from a list that has its window beside it: drawn there, not over the page */
 export const DockedCtx = React.createContext(false)
 /** (Dec 7) every window under this one is beside its list (part of the page): this one is the first over the page — its
@@ -228,16 +230,9 @@ export function Modal({
   const cardInside = (
     <WinCtx.Provider value={{ close: onClose, slide: docked ? undefined : slide, back: stacked, foot: footer, docked, bottom, inside }}>
       <div className="scroll-soft flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" style={INSIDE} data-win-scroll>
-        <div className="shrink-0">{header}</div>
-        {bodyClass !== undefined ? (
-          /* a window whose body was laid out on its own card (its own padding, its own full-width lines): one soft card,
-             the same as the rest */
-          <div className="shrink-0 px-3 pb-4 pt-3 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>
-            <div className={cn('overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]', bodyClass)}>{children}</div>
-          </div>
-        ) : <div className="shrink-0 px-3 pb-4 pt-3 empty:hidden max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]" data-win-body>{children}</div>}
-        {/* nothing under its lists: its bottom edge, the same as one */}
-        <div className="h-5 shrink-0 max-sm:h-[calc(1.5rem+env(safe-area-inset-bottom,0px))] [:not(:empty)+&]:hidden" aria-hidden />
+        {header}
+        {/* what's under it: plain lines on the window's own paper */}
+        <div className={cn('shrink-0 pb-6 pt-4 empty:hidden max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]', bodyClass ?? 'px-6 max-sm:px-4')} data-win-body>{children}</div>
       </div>
       {/* the box to write a note (notes put it here): always at the bottom, outside what scrolls */}
       <div ref={setBottom} className="shrink-0 empty:hidden" data-win-bottom />
@@ -248,7 +243,7 @@ export function Modal({
   const dockEl = inside ? inHost : host?.el
   if (docked && dockEl) {
     return createPortal(
-      <div className={cn('flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line shadow-sheet', card ? 'bg-[#f0ece6]' : 'bg-white')} data-docked={inside ? 'project' : host?.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
+      <div className={cn('flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line shadow-sheet', card ? 'bg-pure' : 'bg-white')} data-docked={inside ? 'project' : host?.ctx} data-modal-frame role="region" aria-label={typeof title === 'string' ? title : 'Details'}>
         {card ? cardInside : (
           <>
             <div className="flex shrink-0 items-start justify-between gap-4 px-6 pb-1 pt-5">
@@ -308,7 +303,7 @@ export function Modal({
             }}
             className={cn(
               'pointer-events-auto relative flex max-h-[92vh] flex-col overflow-hidden rounded-[1.25rem] bg-white shadow-modal outline-none animate-modal-in max-sm:max-h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)] max-sm:rounded-b-none',
-              card && 'rounded-[1.625rem] bg-[#f0ece6]',
+              card && 'rounded-[1.375rem] bg-pure',
               aside && 'sm:min-h-[min(31rem,92vh)] sm:flex-row',
               /* the whole sheet on a phone, however little is in it (not one that fits what's in it) */
               (tall || !fit) && size !== 'full' && 'max-sm:h-[calc(100%-env(safe-area-inset-top,0px)-0.625rem)]',
@@ -316,7 +311,7 @@ export function Modal({
               hidden && 'invisible pointer-events-none',
               /* (Dec 4) a window opened from a list, on a computer: a normal window's width (it was a phone's sheet made big);
                  a + New form (its head the form's) the same width as the window it makes — nothing far apart */
-              (card || formHead) && (size === 'sm' || size === 'md') ? 'w-[min(30rem,94vw)]' : WIDTHS[size],
+              card && (size === 'sm' || size === 'md') ? 'w-[min(35rem,94vw)]' : formHead && (size === 'sm' || size === 'md') ? 'w-[min(30rem,94vw)]' : WIDTHS[size],
               'max-sm:w-full',
               /* (Dec 21, Jacob: "remove the… little thingy… make an arrow to the left instead") a phone: a thing opened from
                  a list is a page — the whole screen, in from the right, its back arrow on top; it slides back right */
@@ -366,7 +361,7 @@ export function Modal({
             )}
             {/* the bottom bar — the same on every window: a hairline over it, and every button a real button (the main
                 one blue, the others white with a thin edge — never gray words) */}
-            {footer && !card && <div className={cn("flex shrink-0 items-center gap-2.5 border-t border-line-2 bg-white px-6 py-4 [&>button]:rounded-full sm:[&>button]:h-9 sm:[&>button]:px-4 max-sm:flex-wrap [&_button[data-variant=ghost]]:bg-wash-2 [&_button[data-variant=ghost]]:text-ink [&_button[data-variant=ghost]:hover]:bg-wash-3 max-sm:items-stretch max-sm:gap-2 max-sm:px-4 max-sm:pb-[calc(0.875rem+env(safe-area-inset-bottom,0))] max-sm:pt-3 max-sm:[&>span]:w-full max-sm:[&>span]:text-[0.78125rem] max-sm:[&>button]:ml-0 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1 max-sm:[&>button]:basis-0 max-sm:[&>button]:min-w-fit max-sm:[&>button]:px-3 max-sm:[&>button]:gap-1.5 max-sm:[&>div[aria-hidden]:empty]:hidden max-sm:[&>button]:whitespace-normal max-sm:[&>button]:py-2 max-sm:[&>button]:text-center max-sm:[&:has(>button:nth-of-type(3))]:flex-col max-sm:[&:has(>button:nth-of-type(3))>button]:basis-auto", footerClass)} data-modal-footer>{footer}</div>}
+            {footer && !card && <div className={cn("flex shrink-0 items-center gap-2.5 border-t border-line-2 bg-white px-6 py-4 [&>button]:rounded-full sm:[&>button]:h-9 sm:[&>button]:px-4 max-sm:flex-wrap [&_button[data-variant=ghost]]:bg-wash-2 [&_button[data-variant=ghost]]:text-ink [&_button[data-variant=ghost]:hover]:bg-wash-3 max-sm:items-stretch max-sm:gap-2 max-sm:px-4 max-sm:pb-[calc(0.875rem+env(safe-area-inset-bottom,0))] max-sm:pt-3 max-sm:[&>span]:w-full max-sm:[&>span]:text-[0.78125rem] max-sm:[&>button]:ml-0 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1 max-sm:[&>button]:basis-0 max-sm:[&>button]:min-w-fit max-sm:[&>button]:px-3 max-sm:[&>button]:gap-1.5 max-sm:[&>div[aria-hidden]:empty]:hidden max-sm:[&>button]:whitespace-normal max-sm:[&>button]:py-2 max-sm:[&>button]:text-center max-sm:[&:has(>button:nth-of-type(3))>button[data-variant=primary]]:order-last max-sm:[&:has(>button:nth-of-type(3))>button[data-variant=primary]]:basis-full", footerClass)} data-modal-footer>{footer}</div>}
             </div>
           </Dialog.Content>
         </div>
@@ -630,52 +625,6 @@ export function DatePresets({ value, onPick, presets = DATE_PRESETS }: { value?:
 }
 
 export const WAIT_WHO = ['GC', 'Installer', 'Client', 'Designer', 'Supplier', 'Tile store', 'Plumber', 'Someone inside']
-
-export function WaitPicker({ onSave, defaultWho, onCancel, title, backTitle }: { onSave: (who: string, back: string) => void; defaultWho?: string; onCancel?: () => void; /** the question on top (Ordered: "Who's bringing it?") */ title?: string; backTitle?: string }) {
-  const [who, setWho] = React.useState(defaultWho || '')
-  const [back, setBack] = React.useState('Tomorrow')
-  return (
-    <div data-wait-picker>
-      <div className="text-[0.90625rem] font-semibold text-ink">{title || 'Who are we waiting on?'}</div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {WAIT_WHO.map((w) => (
-          <Chip key={w} on={who === w} onClick={() => setWho(w)} className="h-9 px-3 text-[0.84375rem]">
-            {w}
-          </Chip>
-        ))}
-      </div>
-      <div className="mt-4 text-[0.90625rem] font-semibold text-ink">{backTitle || 'Bring it back'}</div>
-      <div className="mt-3">
-        <DatePresets value={back} onPick={setBack} presets={['Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon']} />
-      </div>
-      <div className="mt-5 flex justify-end gap-2">
-        {onCancel && <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>}
-        <Button size="sm" variant="primary" disabled={!who} onClick={() => onSave(who, back)}>
-          Save
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-export function LaterPicker({ onSave, onCancel }: { onSave: (until: string) => void; onCancel?: () => void }) {
-  const [when, setWhen] = React.useState('Next Mon')
-  return (
-    <div>
-      <div className="text-[0.90625rem] font-semibold text-ink">Not today. Bring it back</div>
-      <div className="mt-1 text-[0.8125rem] text-muted">It leaves your list and returns on that day.</div>
-      <div className="mt-3">
-        <DatePresets value={when} onPick={setWhen} presets={['Tomorrow', 'Thu', 'Fri', 'Next Mon', 'In 2 weeks']} />
-      </div>
-      <div className="mt-5 flex justify-end gap-2">
-        {onCancel && <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>}
-        <Button size="sm" variant="primary" onClick={() => onSave(when)}>
-          Save
-        </Button>
-      </div>
-    </div>
-  )
-}
 
 /** a right-click menu (a long press on a phone) around anything — the same few things its ··· menu has */
 export type RightItem = { icon?: React.ReactNode; label: string; hint?: string; onSelect: () => void; danger?: boolean }

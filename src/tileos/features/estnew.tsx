@@ -1,64 +1,25 @@
 /* Pricing a new project: the project and its plans — it goes straight to the takeoff person's Today; every step after
  * that hands it to the next person. (The area picker below is what the estimate window uses to add rooms.) */
 import * as React from 'react'
-import { Building2, Check, ChevronDown, Plus, UserPlus, X, Users, ArrowRight, Upload, FileText, Paperclip, Ruler } from 'lucide-react'
+import { Building2, Check, ChevronDown, Plus, X, FileText, Paperclip, Ruler } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
-import { Button, Avatar, TextInput, TextArea, Chip, Segmented } from '@/tileos/components/ui/core'
-import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, DatePresets } from '@/tileos/components/ui/overlay'
+import { Button, Avatar, TextInput, Segmented } from '@/tileos/components/ui/core'
+import { Modal, Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
-import { PEOPLE, type PersonKey } from '@/tileos/data/model'
-import { CUSTOMERS } from '@/tileos/data/jobs'
-import { FLOORS, uniqueArea, sortAreas, guessSurfaces, isOutside, type SurfaceDef } from '@/tileos/data/areas'
+import { PEOPLE } from '@/tileos/data/model'
+import { type SurfaceDef } from '@/tileos/data/areas'
 import type { EstTeam } from '@/tileos/data/estimates'
-import { TODAY, addDays, md, workday, dow, dayShort } from '@/tileos/lib/today'
-import { companyTeam, companyAreas, companySurfaces, surfaceOf, newEstimate, projectLike, addCompanyArea, TEAM_KEYS, TEAM_LABEL, EST_PEOPLE } from './estflow'
-import { isOff } from './active'
+import { TODAY, addDays, md, dow, dayShort } from '@/tileos/lib/today'
+import { companyTeam, companySurfaces, surfaceOf, newEstimate, projectLike, EST_PEOPLE } from './estflow'
 import { insidePeople } from './steps-ui'
-import { estSteps, EST_FOLLOW, companyPeople, namesOf } from './estpeople'
 import { FormHead, FormRow, ClientField, FIELD_BOX } from './formkit'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { AddressInput } from '@/tileos/components/ui/address'
 import { placeFrom, placeText, streetName, type Pin } from '@/lib/mappin'
 import { fixPin } from './pin'
-import { askDelete } from '@/tileos/components/ui/sure'
 import { useSales, loadSales } from './reportsales'
 
 export type PickedArea = { name: string; floor?: string; surfaces: string[] }
-
-/** who does each step, in order — tap one to put someone else on it for this estimate. A step with two people (from
- *  Settings → Who does what) shows both; the company's own steps are in their place. */
-export function TeamSlots({ team, onChange, now, compact }: { team: EstTeam; onChange?: (k: keyof EstTeam, p: PersonKey) => void; now?: keyof EstTeam | null; compact?: boolean }) {
-  const st = useStore()
-  const people = insidePeople(st)
-  const base = companyTeam(st)
-  const order = [...estSteps(st), EST_FOLLOW]
-  return (
-    <div className={cn('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-4 max-md:grid-cols-2')}>
-      {order.map((d, i) => {
-        const k = d.key as keyof EstTeam
-        const built = (TEAM_KEYS as string[]).includes(d.key)
-        const list = built && team[k] !== base[k] ? [team[k]] : companyPeople(st, d.key)
-        const on = now === d.key
-        const body = (
-          <span className={cn('flex w-full items-center gap-2.5 rounded-[0.6875rem] border px-2.5 py-2 text-left transition', on ? 'border-brand-300 bg-brand-50' : 'border-line bg-white', onChange && built && 'hover:border-[#c6bfb4]')}>
-            <span className="flex shrink-0 -space-x-1.5">{list.slice(0, 2).map((p) => <Avatar key={p} who={p} size={28} ring={list.length > 1} />)}</span>
-            <span className="min-w-0 flex-1 leading-tight">
-              <span className="block text-[0.71875rem] font-semibold text-muted">{i + 1}. {d.label}{on && <span className="ml-1.5 text-brand-700">· now</span>}</span>
-              <span className="block truncate text-[0.84375rem] font-semibold text-ink">{namesOf(list, null, list.length === 1)}</span>
-            </span>
-          </span>
-        )
-        if (!onChange || !built) return <div key={d.key}>{body}</div>
-        return (
-          <Menu key={d.key} align="start" width={260} trigger={<button type="button" aria-label={`${d.label} · ${namesOf(list, null, true)}`} className="block w-full">{body}</button>}>
-            <MenuLabel>{d.label} · on this estimate</MenuLabel>
-            {(people.length ? people : EST_PEOPLE).map((x) => <MenuItem key={x} icon={<Avatar who={x} size={20} />} checked={list.length === 1 && x === list[0]} hint={PEOPLE[x]?.roleLabel} onSelect={() => onChange(k, x)}>{PEOPLE[x]?.name}</MenuItem>)}
-          </Menu>
-        )
-      })}
-    </div>
-  )
-}
 
 /** pick surfaces for an area — tick as many as you need; it stays open until Done. Without onRemove the ones
  *  already there stay ticked (the estimate window adds lines; removing is done on the line itself). */
@@ -103,75 +64,6 @@ export function SurfaceAdd({ have, onAdd, onRemove, label = 'Surfaces', only, ti
         </div>
       )}
     </>
-  )
-}
-
-const baseName = (n: string) => n.replace(/ #\d+$/, '')
-/** pick the floor, then the rooms on it from the list (type to find one — a new one is kept for next time), then
- *  tick each room's surfaces. The list below always reads in order: by floor, then the way the company's list reads. */
-export function AreaBuilder({ areas, onChange }: { areas: PickedArea[]; onChange: (a: PickedArea[]) => void }) {
-  const s = useStore()
-  const presets = companyAreas(s)
-  const [floor, setFloor] = React.useState('1st floor')
-  const fl = floor || undefined
-  const put = (list: PickedArea[]) => onChange(sortAreas(list, presets.map((p) => p.name)))
-  const add = (name: string, surfaces: string[]) => put([...areas, { name: uniqueArea(name, areas.map((a) => a.name)), floor: isOutside(name) ? 'Outside' : fl, surfaces }])
-  const set = (a0: PickedArea, p: Partial<PickedArea>) => put(areas.map((a) => (a === a0 ? { ...a, ...p } : a)))
-  const groups = Array.from(new Set(areas.map((a) => a.floor || ''))).map((f) => ({ floor: f, list: areas.filter((a) => (a.floor || '') === f) }))
-  return (
-    <div>
-      <div className="grid grid-cols-[11rem_minmax(0,22rem)] gap-2 max-sm:grid-cols-1" data-area-builder>
-        <SearchSelect label="Floor" value={floor} onChange={setFloor} emptyLabel="No floor" options={FLOORS.map((f) => ({ key: f, label: f }))} search={false} width={220} plain />
-        <SearchSelect
-          label="Area"
-          value=""
-          onChange={(n) => { const p = presets.find((x) => x.name === n); if (p) add(p.name, [...p.surfaces]) }}
-          placeholder="Pick or type an area…"
-          options={presets.map((p) => ({ key: p.name, label: p.name, hint: `Comes with: ${p.surfaces.map((k) => surfaceOf(s, k).label.toLowerCase()).join(', ')}` }))}
-          search
-          searchPlaceholder="Type an area · Kitchen, Mikvah…"
-          width={380}
-          onCreate={(n) => { const keys = guessSurfaces(n, presets); addCompanyArea(n, keys); add(n, keys) }}
-          createLabel={(t) => `Add “${t}”. Kept for next time`}
-        />
-      </div>
-      {areas.length > 0 ? (
-        <div className="mt-4 overflow-hidden rounded-[0.75rem] border border-line">
-          {groups.map((g) => (
-            <div key={g.floor || 'none'}>
-              <div className="border-b border-line-2 bg-wash px-3 py-1.5 text-[0.71875rem] font-semibold text-muted">{g.floor || 'No floor'}</div>
-              {g.list.map((a) => (
-                <div key={a.name + (a.floor || '')} className="flex items-start gap-3 border-b border-line-2 px-3 py-2.5 last:border-b-0">
-                  <div className="w-[10.625rem] shrink-0 pt-0.5 max-sm:w-[7.5rem]">
-                    <div className="truncate text-[0.875rem] font-semibold text-ink">{a.name}</div>
-                    <div className="mt-0.5 flex items-center gap-2 text-[0.75rem]">
-                      <Menu align="start" width={200} trigger={<button type="button" className="font-semibold text-muted hover:text-ink">Move</button>}>
-                        <MenuLabel>Which floor</MenuLabel>
-                        {FLOORS.map((f) => <MenuItem key={f} checked={a.floor === f} onSelect={() => set(a, { floor: f })}>{f}</MenuItem>)}
-                        <MenuItem checked={!a.floor} onSelect={() => set(a, { floor: undefined })}>No floor</MenuItem>
-                      </Menu>
-                      <button type="button" aria-label={`Another ${baseName(a.name)}`} onClick={() => put([...areas, { name: uniqueArea(baseName(a.name), areas.map((x) => x.name)), floor: a.floor, surfaces: [...a.surfaces] }])} className="font-semibold text-muted hover:text-ink">+ Another</button>
-                    </div>
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                    {a.surfaces.map((k) => (
-                      <span key={k} className="inline-flex h-7 items-center gap-1 rounded-full bg-wash-2 pl-2.5 pr-1 text-[0.78125rem] font-medium text-ink-2">
-                        {surfaceOf(s, k).label}
-                        <button type="button" aria-label={`Remove ${surfaceOf(s, k).label}`} onClick={() => set(a, { surfaces: a.surfaces.filter((x) => x !== k) })} className="inline-flex h-5 w-5 items-center justify-center rounded-full text-faint hover:bg-white hover:text-bad-600"><X className="h-3 w-3" /></button>
-                      </span>
-                    ))}
-                    <SurfaceAdd have={a.surfaces} onAdd={(k) => set(a, { surfaces: [...a.surfaces, k] })} onRemove={(k) => set(a, { surfaces: a.surfaces.filter((x) => x !== k) })} />
-                  </div>
-                  <button type="button" aria-label={`Delete ${a.name}`} onClick={() => askDelete(`Delete ${a.name}?`, () => put(areas.filter((x) => x !== a)))} className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-faint hover:bg-bad-50 hover:text-bad-600"><X className="h-4 w-4" /></button>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="mt-4 rounded-[0.75rem] border border-dashed border-line px-4 py-5 text-center text-[0.84375rem] text-muted">Pick a floor, then an area from the list. Each comes with its usual surfaces (a bathroom brings its niche, waterproofing, saddle and metals). Delete what it doesn’t have.</div>
-      )}
-    </div>
   )
 }
 

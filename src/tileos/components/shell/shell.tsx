@@ -3,7 +3,7 @@ import markUrl from '@/tileos/assets/mark.svg'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Command } from 'cmdk'
 
-import { RotateCw, Inbox, MessageCircle, CircleCheck, Building2, Building, Boxes, CalendarDays, Workflow, Settings, Bell, Plus, Search, ChevronsUpDown, Table2, PackageCheck, PenTool, Truck, Ellipsis, Smartphone, Repeat, FileText, Package, HardHat, Receipt, ArrowRight, CornerDownLeft, CalendarCheck, ChevronDown, ContactRound, LayoutList, HandCoins, ListTodo, Sparkles, Wrench, MessageCircleQuestion, ArrowLeftRight, PackageX, CalendarPlus, ClipboardList, Wallet, X, LogOut, ListChecks, PackageSearch, ChevronLeft } from 'lucide-react'
+import { RotateCw, MessageCircle, CircleCheck, Building2, Building, Boxes, CalendarDays, Settings, Bell, Plus, Search, ChevronsUpDown, PackageCheck, PenTool, Truck, Ellipsis, Repeat, FileText, Package, HardHat, Receipt, ArrowRight, CornerDownLeft, CalendarCheck, ContactRound, HandCoins, LogOut, ListChecks, PackageSearch, ChevronLeft } from 'lucide-react'
 import { REAL, awayFromMe, backToMe, leaveSample } from '@/tileos/lib/save'
 import { BUILT } from '@/tileos/lib/version'
 import { updateReady, watchUpdateReady, updateNow, freshStart } from '@/tileos/lib/device'
@@ -19,13 +19,12 @@ import { payOpen } from '@/tileos/features/pay'
 import { inboxUnread } from '@/tileos/features/inbox'
 import { billsToMake, billingOn } from '@/tileos/features/progressbill'
 import { cn } from '@/tileos/lib/utils'
-import { TOPBAR_MAX } from '@/tileos/components/ui/page'
-import { Avatar, Kbd, Button, Count } from '@/tileos/components/ui/core'
-import { Menu, MenuItem, MenuSep, MenuLabel, Pop } from '@/tileos/components/ui/overlay'
-import { Eraser, Users, Gauge, Undo2, Percent, UserPen, BellRing, ChartColumn, MapPinned } from 'lucide-react'
+import { Avatar, Kbd } from '@/tileos/components/ui/core'
+import { Stone } from '@/tileos/components/ui/stone'
+import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
+import { Eraser, Gauge, Undo2, Percent, UserPen, BellRing, ChartColumn, MapPinned } from 'lucide-react'
 import { reportOn } from '@/tileos/features/teamreport'
 import { setupOn, setupLeft } from '@/tileos/features/setup'
-import { Swatch } from '@/tileos/components/ui/swatch'
 import { roleDef, PEOPLE, STAGE_LABEL, PRICING_STAGES, fmtMoney } from '@/tileos/data/model'
 import { CUSTOMERS } from '@/tileos/data/jobs'
 
@@ -160,8 +159,9 @@ export function Sidebar() {
   const badge = useBadges()
   const active = activeNav(route.page)
 
-  /* (Dec 23, v19) on the stone, beside the page: ink words; the one you're on a white tile with its mark in cobalt;
-     what's under the pointer lifts a little toward white. (Dec 8) Tried in Cobblestone green: the light menu stays */
+  /* (Dec 28, Jacob: "I love how you integrated the green with the logo") the menu on Cobblestone's green, light words on it;
+     the one you're on a step lighter. How tall a line is comes from the screen (styles.css, --nav-*): the whole menu
+     always shows, never a scrollbar beside it */
   const Item = ({ k, label, icon: Icon, n }: { k: string; label: string; icon: React.ElementType; n?: number }) => {
     const on = active === k
     return (
@@ -170,17 +170,16 @@ export function Sidebar() {
         aria-current={on ? 'page' : undefined}
         data-menu-item={k}
         className={cn(
-          /* easy to read and to hit: a bit bigger than the page's small print (a short screen keeps them snug) */
-          'group flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[0.5rem] px-2.5 text-[0.9375rem] transition-colors [@media(max-height:47.5rem)]:h-8 [@media(max-height:47.5rem)]:text-[0.875rem]',
-          on ? 'bg-white font-semibold text-ink shadow-[0_1px_2px_rgba(31,28,22,.07),0_0_0_1px_rgba(31,28,22,.05)]' : 'font-medium text-ink-2 hover:bg-white/60 hover:text-ink',
+          'group flex h-[var(--nav-row)] w-full shrink-0 items-center gap-2.5 rounded-[0.5rem] px-2.5 text-[length:var(--nav-text)] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/40',
+          on ? 'bg-white/[.15] font-semibold text-ink' : 'font-medium text-ink-2 hover:bg-white/[.07] hover:text-ink',
         )}
       >
-                <Icon className={cn('h-[1.125rem] w-[1.125rem] shrink-0', on ? 'text-brand-600' : 'text-muted group-hover:text-ink-2')} strokeWidth={1.9} />
+        <Icon className={cn('h-[1.125rem] w-[1.125rem] shrink-0', on ? 'text-ink' : 'text-muted group-hover:text-ink-2')} strokeWidth={1.9} />
         <span className="flex-1 truncate text-left">{label}</span>
-        {/* how many: what's due today in a small blue pill, what's new in the inbox in red; the rest a plain number */}
+        {/* how many: what's due today and what's new in the inbox on cream; the rest a plain number */}
         {!!n && (k === 'inbox' || k === 'today'
-          ? <span className={cn('inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full px-1.5 text-[0.6875rem] font-bold tnum leading-none text-white', 'bg-brand-600')} data-menu-count>{n}</span>
-          : <span className={cn('text-[0.78125rem] font-semibold tnum', on ? 'text-ink' : 'text-muted')}>{n}</span>)}
+          ? <span className="inline-flex h-[1.25rem] min-w-[1.25rem] items-center justify-center rounded-full bg-[#f7f4ed] px-1.5 text-[0.71875rem] font-bold leading-none tnum text-forest-800" data-menu-count>{n}</span>
+          : <span className={cn('px-1.5 text-[0.8125rem] font-semibold tnum', on ? 'text-ink' : 'text-muted')}>{n}</span>)}
       </button>
     )
   }
@@ -189,58 +188,59 @@ export function Sidebar() {
   useStore((s) => s.team)
   const me = meOf(role)
   return (
-    /* (Dec 23, v19) the menu on the stone, no line of its own; on top + New and the search (there's no bar over the page
-       any more — the page starts at the top), at the bottom the helper and you */
-    <aside className="fixed inset-y-0 left-0 z-30 flex w-[var(--menu-w)] flex-col border-r border-side-line bg-side max-lg:hidden" data-side-menu>
-      <button onClick={() => go(homeOf(role))} className="flex shrink-0 items-center gap-2.5 px-4 pb-3.5 pt-4 text-left">
-        <Logo size={28} />
+    /* (Dec 23, v19) on top + New and the search (there's no bar over the page any more: the page starts at the top), at
+       the bottom the helper and you */
+    <aside className="on-green fixed inset-y-0 left-0 z-30 flex w-[var(--menu-w)] flex-col overflow-hidden bg-forest-700 max-lg:hidden" data-side-menu>
+      <Stone className="-bottom-12 -left-14 h-[19rem] w-[18rem]" />
+      <button onClick={() => go(homeOf(role))} className="relative flex shrink-0 items-center gap-2.5 px-4 pb-[var(--nav-top-b)] pt-[var(--nav-top-t)] text-left outline-none">
+        <Logo size={28} dark />
         <span className="min-w-0 leading-[1.1]">
-          <span className="font-display block truncate text-[1rem] font-bold tracking-[-0.01em] text-ink">Cobblestone</span>
+          <span className="font-display block truncate text-[1.0625rem] font-bold tracking-[-0.01em] text-ink">Cobblestone</span>
           <span className="mt-0.5 block truncate text-[0.75rem] font-medium text-muted">Tile OS</span>
         </span>
       </button>
-      <div className="flex shrink-0 flex-col gap-2 px-3">
+      <div className="relative flex shrink-0 flex-col gap-2 px-3">
         <NewMenu
           trigger={
-            <button aria-label="New" className="flex h-10 w-full items-center justify-center gap-2 rounded-[0.625rem] bg-brand-600 px-3 text-[0.9375rem] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_1px_2px_rgba(38,80,207,.28)] transition-colors hover:bg-brand-700">
+            <button aria-label="New" className="flex h-[var(--nav-new)] w-full items-center justify-center gap-2 rounded-[0.625rem] bg-[#f7f4ed] px-3 text-[0.9375rem] font-semibold text-forest-800 outline-none transition-colors hover:bg-white focus-visible:ring-2 focus-visible:ring-white/60">
               <Plus className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.4} />
               New
             </button>
           }
         />
-        <button onClick={() => setPalette(true)} data-side-search className="flex h-9 w-full items-center gap-2 rounded-[0.625rem] bg-white px-2.5 text-[0.875rem] text-faint shadow-[0_0_0_1px_rgba(31,28,22,.07)] transition hover:text-muted">
+        <button onClick={() => setPalette(true)} data-side-search className="flex h-9 w-full items-center gap-2 rounded-[0.625rem] bg-white/[.1] px-2.5 text-[0.875rem] text-ink-2 outline-none transition-colors hover:bg-white/[.16] hover:text-ink focus-visible:ring-2 focus-visible:ring-white/40">
           <Search className="h-4 w-4" />
           <span className="flex-1 truncate text-left">Search</span>
-          <Kbd>⌘K</Kbd>
+          <span className="text-[0.75rem] font-medium text-muted" aria-hidden>⌘K</span>
         </button>
       </div>
-      <nav className="scroll-soft mt-3.5 flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3" aria-label="Main">
+      <nav className="relative mt-[var(--nav-gap0)] flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Main" data-side-nav>
         {GROUPS.map((g) => {
           const keys = g.keys.filter((k) => keysFor.includes(k))
           if (!keys.length) return null
           return (
-            <div key={g.label || 'top'} className={cn(g.label && 'mt-4 [@media(max-height:47.5rem)]:mt-2.5')} role="group" aria-label={g.label || undefined} data-nav-group={g.label || 'top'}>
-              {g.label && <div className="px-2.5 pb-1 text-[0.75rem] font-semibold text-muted" data-nav-group-name>{g.label}</div>}
-              <div className="flex flex-col gap-[0.1875rem]">
+            <div key={g.label || 'top'} className={cn(g.label && 'mt-[var(--nav-gap)]')} role="group" aria-label={g.label || undefined} data-nav-group={g.label || 'top'}>
+              {g.label && <div className="flex h-[var(--nav-name)] items-start overflow-hidden px-2.5 text-[0.75rem] font-medium leading-4 text-muted" data-nav-group-name>{g.label}</div>}
+              <div className="flex flex-col gap-[var(--nav-in)]">
                 {keys.map((k) => <Item key={k} k={k} label={NAV[k].label} icon={NAV[k].icon} n={badge(k)} />)}
               </div>
             </div>
           )
         })}
       </nav>
-      <div className="flex shrink-0 flex-col gap-1 border-t border-side-line px-3 pb-3 pt-2.5">
+      <div className="relative flex shrink-0 flex-col gap-0.5 border-t border-white/[.12] px-3 pb-[var(--nav-bot)] pt-2">
         <AskIcon row />
         <Menu
           align="start"
           width={270}
           trigger={
-            <button data-account-menu className="flex h-12 w-full items-center gap-2.5 rounded-[0.625rem] px-2 text-left transition hover:bg-white">
-              <Avatar who={me} size={30} />
+            <button data-account-menu className="flex h-[var(--nav-me)] w-full items-center gap-2.5 rounded-[0.625rem] px-2 text-left outline-none transition-colors hover:bg-white/[.08] focus-visible:ring-2 focus-visible:ring-white/40">
+              <Avatar who={me} size={28} />
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-[0.875rem] font-semibold text-ink">{PEOPLE[me].name}</span>
                 <span className="block truncate text-[0.75rem] text-muted">{roleDef(role).label}</span>
               </span>
-              <ChevronsUpDown className="h-4 w-4 shrink-0 text-faint" />
+              <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted" />
             </button>
           }
         >
@@ -255,43 +255,6 @@ export function Sidebar() {
 export function DesktopTopBar() {
   /* (Dec 23, v19) gone: the search and you are in the side menu, so the page starts at the very top */
   return null
-}
-function OldDesktopTopBar() {
-  const role = useStore((s) => s.role)
-  /* a name changed (yours, from the menu) shows right away */
-  useStore((s) => s.team)
-  const setPalette = useStore((s) => s.setPalette)
-  const me = meOf(role)
-  return (
-    <header className="sticky top-0 z-20 h-14 bg-canvas px-7 max-xl:px-6 max-lg:hidden">
-      {/* the same width as the page under it, so the search and your name line up with the page's edges */}
-      <div className={cn('mx-auto flex h-full w-full items-center gap-4', TOPBAR_MAX)} data-top-bar>
-        <button onClick={() => setPalette(true)} className="flex h-9 w-[25rem] max-w-[48%] items-center gap-2.5 rounded-[0.5625rem] border border-line bg-white px-3 text-[0.84375rem] text-faint shadow-xs transition hover:border-[#cdc7bc] hover:text-muted">
-          <Search className="h-4 w-4" />
-          <span className="flex-1 truncate text-left">Search projects, tasks, POs…</span>
-          <Kbd>⌘K</Kbd>
-        </button>
-        <div className="ml-auto flex items-center gap-3">
-          <Menu
-            align="end"
-            width={270}
-            trigger={
-              <button data-account-menu className="flex items-center gap-2.5 rounded-[0.625rem] border border-line bg-white py-[0.1875rem] pl-[0.1875rem] pr-2.5 shadow-xs transition hover:border-[#cdc7bc]">
-                <Avatar who={me} size={28} />
-                <span className="min-w-0 text-left leading-tight">
-                  <span className="block truncate text-[0.84375rem] font-semibold text-ink">{PEOPLE[me].name}</span>
-                  <span className="block truncate text-[0.75rem] text-muted">{roleDef(role).label}</span>
-                </span>
-                <ChevronDown className="h-4 w-4 text-faint" />
-              </button>
-            }
-          >
-            <UserMenuItems />
-          </Menu>
-        </div>
-      </div>
-    </header>
-  )
 }
 
 function UserMenuItems({ withPages }: { withPages?: boolean }) {

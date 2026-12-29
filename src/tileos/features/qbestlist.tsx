@@ -186,14 +186,10 @@ export function qbWork(x: Pick<QbEst, 'lines'>, unitOf: (item?: string) => strin
   }
   return out.map((r) => ({ ...r, total: r.priced > 1 ? cash(r.sum) : undefined }))
 }
-/* the facts on top, each with its name over it — the same as a project's (Customer, Address, Installer, Dates) */
-/** the company's green: the same as our own estimate and scope of work */
-const GREEN = '#2c4a3e'
 const ALL_GRID = 'grid grid-cols-[6.5rem_minmax(0,1fr)_8.25rem_6rem] items-center gap-x-6 py-3 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-start max-sm:gap-y-2'
 /* a phone's two buttons at the foot: what's next is the wide one */
 const NEXT = 'max-sm:grow-[999]'
 const LINK_BTN = 'inline-flex h-10 items-center justify-center gap-2 rounded-[0.625rem] bg-brand-600 px-4 text-[0.875rem] font-semibold text-white transition-colors hover:bg-brand-700'
-const GRAY = '#efece5'
 /** words all in capitals, calmer: "TILE TUB PLATFORM AND FACE" → "Tile tub platform and face" */
 export const calm = (t: string) => (/[A-Z]{3}/.test(t) && t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t)
 /** one QuickBooks estimate, read only, the way QuickBooks shows it: whose it is, its number, its date, where it stands,

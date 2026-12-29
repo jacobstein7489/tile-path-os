@@ -2,37 +2,13 @@ import * as React from 'react'
 import { FileText, LayoutGrid, Package, HardHat, ArrowLeftRight, CalendarDays, Receipt, Ban, Clock, Check, MoonStar } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import type { Task, TaskType } from '@/tileos/data/work'
-import { cn, TONE } from '@/tileos/lib/utils'
-import { Swatch } from '@/tileos/components/ui/swatch'
-import { Avatar, Pill } from '@/tileos/components/ui/core'
+import { cn } from '@/tileos/lib/utils'
+import { Avatar } from '@/tileos/components/ui/core'
 import type { Tone } from '@/tileos/data/model'
 import { TODAY, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
 
 export const TYPE_ICON: Record<TaskType, React.ElementType> = {
   Pricing: FileText, Setup: LayoutGrid, Materials: Package, Field: HardHat, Changes: ArrowLeftRight, Schedule: CalendarDays, Money: Receipt,
-}
-
-export function JobChip({ id, className, size = 20, noLink }: { id: string; className?: string; size?: number; noLink?: boolean }) {
-  const job = useStore((s) => s.jobs[id])
-  const open = useStore((s) => s.open)
-  if (!job) return null
-  const inner = (
-    <>
-      <span className="truncate">{job.name}</span>
-    </>
-  )
-  if (noLink) return <span className={cn('inline-flex min-w-0 items-center gap-2', className)}>{inner}</span>
-  return (
-    <button
-      onClick={(e) => {
-        e.stopPropagation()
-        open({ t: 'job', id })
-      }}
-      className={cn('inline-flex min-w-0 items-center gap-2 hover:text-brand-700 hover:underline decoration-brand-200 underline-offset-2', className)}
-    >
-      {inner}
-    </button>
-  )
 }
 
 /** on hold, in words: "On hold", "On hold until Nov 30", "On hold until today" */
@@ -46,28 +22,6 @@ export function dueLabel(t: Task): { text: string; tone: Tone } {
   if (t.state === 'later') return { text: t.hold ? holdWords(t.laterUntil) : `Back ${t.laterUntil}`, tone: 'neutral' }
   if (t.state === 'done') return { text: t.doneAt || 'Done', tone: 'ok' }
   return { text: t.due || '', tone: (t.dueTone as Tone) || 'neutral' }
-}
-
-/* Compact priority card (Today) — job · where, what, one status */
-export function PriorityCard({ t, onOpen }: { t: Task; onOpen: () => void }) {
-  const job = useStore((s) => s.jobs[t.jobId])
-  const d = dueLabel(t)
-  const bar = t.state === 'waiting' ? 'bg-warn-500' : TONE[t.tone].bar
-  return (
-    <button onClick={onOpen} className="group relative flex w-full items-start gap-3 overflow-hidden rounded-xl border border-line bg-white py-3.5 pl-4 pr-3.5 text-left transition hover:border-[#d2d9e4] hover:shadow-raise">
-      <span className={cn('absolute inset-y-2.5 left-0 w-[0.1875rem] rounded-r-full', bar)} />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5 text-[0.78125rem] text-muted">
-          <span className="max-w-[62%] shrink-0 truncate font-semibold text-ink-2">{job?.name}</span>
-          {t.where && <span className="min-w-0 truncate">· {t.where}</span>}
-        </span>
-        <span className="mt-1 line-clamp-2 block text-[0.90625rem] font-semibold leading-snug text-ink">{t.title}</span>
-      </span>
-      <Pill tone={d.tone} size="sm" className="mt-0.5">
-        {d.text}
-      </Pill>
-    </button>
-  )
 }
 
 /* Full task row (Tasks page, job pages) */

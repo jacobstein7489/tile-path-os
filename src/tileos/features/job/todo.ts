@@ -11,7 +11,7 @@ import { materialStatus } from '../takeoff'
 import { planCells, CELLS, installerOf } from '../upcoming'
 import { settingStatus } from '../setting'
 import { heightStatus } from '../heights'
-import { isGettingReady, stepsFor, type StepView } from '../steps'
+import { stepsFor, type StepView } from '../steps'
 import { surfaceFix } from './overview'
 
 type SetTab = (t: any) => void
@@ -172,18 +172,5 @@ export function todoLines(s: Store, job: Job, setTab: SetTab, extrasOnly?: boole
   if (withSteps) stepsFor(s, job).filter((v) => v.state === 'now' || v.state === 'bad' || v.state === 'wait').forEach((v) => lines.push({ key: 's' + v.key, rank: v.state === 'bad' ? 0 : v.state === 'wait' ? 2 : 1, step: v }))
   lines.sort((a, b) => a.rank - b.rank)
   return { lines, done: items.filter((i) => i.status === 'done') }
-}
-/** how many things are open on a project (for the To do tab's count) */
-export function todoCount(s: Store, job: Job) {
-  /* what needs someone here — waiting on others doesn't count */
-  if (isGettingReady(job)) {
-    const steps = stepsFor(s, job).filter((x) => x.state === 'now' || x.state === 'bad')
-    const { lines } = todoLines(s, job, () => {}, true)
-    const extra = lines.filter((l) => !l.ev && l.rank !== 2)
-    return { n: steps.length + extra.length, bad: steps.some((x) => x.state === 'bad') || extra.some((l) => l.it?.status === 'bad') }
-  }
-  const { lines } = todoLines(s, job, () => {})
-  const open = lines.filter((l) => !l.ev && l.rank !== 2)
-  return { n: open.length, bad: open.some((l) => l.it?.status === 'bad') }
 }
 

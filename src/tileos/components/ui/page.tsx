@@ -6,10 +6,9 @@
  * Rows have a visual anchor (icon tile, progress ring, date leaf or initials), a bold title,
  * one line of details, and a few aligned facts on the right. */
 import * as React from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, Check, X, CircleCheck, CircleDashed, CircleAlert, CircleDot, Minus, Lock } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Check, X, Lock } from 'lucide-react'
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { cn } from '@/tileos/lib/utils'
-import { setDockHost } from '@/tileos/lib/dock'
 import { SearchField, Avatar } from './core'
 import type { Tone, PersonKey } from '@/tileos/data/model'
 import { scrollHere, useTapOpen } from './overlay'
@@ -37,124 +36,9 @@ const PHONE_BAR = 'max-md:min-h-0 max-md:items-start max-md:border-b-0 max-md:bg
 export const PAGE_MAX = 'max-w-[96rem]'
 /** (Dec 25) a page inside another — a report inside Reports: ‹ and where it goes back to, over its name */
 export const PageBack = React.createContext<{ label: string; onClick: () => void } | null>(null)
-export const TOPBAR_MAX = 'max-w-none'
-
-/** (Dec 7) a page in two, on a computer: its list on the left (its boxes on top of it, its toolbar, the list scrolling
- *  inside it), what you opened from it on the right (lib/dock) — both the whole height of the screen, the same bottom,
- *  nothing left empty at the sides. The page's name and its line over the list; the window beside it starts level with
- *  the name (Dec 7: as tall as the screen allows, so what's in it fits without scrolling) */
-/** (Dec 7) how wide the window beside the list is, of the two together — dragged by its edge, kept on this computer */
-const SIDE_KEY = 'tileos-side-width'
-const SIDE_MIN = 0.3, SIDE_MAX = 0.62, SIDE_DEFAULT = 0.42
-const sideWidth0 = () => { try { const v = Number(localStorage.getItem(SIDE_KEY)); return v >= SIDE_MIN && v <= SIDE_MAX ? v : SIDE_DEFAULT } catch { return SIDE_DEFAULT } }
-export function SplitPage({ title, sub, headEnd, top, toolbar, children, dock, empty, under, listProps, listRef, side = true }: {
-  title: React.ReactNode
-  sub?: React.ReactNode
-  /** (Dec 23) at the end of the page's name, on its right: how the day is going (Today's ring) */
-  headEnd?: React.ReactNode
-  /** over the list: its boxes (Today, Coming up, Done) */
-  top?: React.ReactNode
-  /** the list's own top line: its filters and search */
-  toolbar?: React.ReactNode
-  children: React.ReactNode
-  /** whose dock the right side is */
-  dock: 'today' | 'inbox'
-  /** what the right side says while nothing's open there */
-  empty?: React.ReactNode
-  /** (Dec 8) under what's open there, in the room it leaves: more about it (its project's other open things) */
-  under?: React.ReactNode
-  /** on the list: what its clicks do (a click opens beside it) */
-  listProps?: React.HTMLAttributes<HTMLDivElement>
-  listRef?: React.Ref<HTMLDivElement>
-  /** (Dec 7) something is open beside the list — nothing open (or closed with its ✕): the list the whole width */
-  side?: boolean
-}) {
-  const ref = React.useRef<HTMLDivElement>(null)
-  const grid = React.useRef<HTMLDivElement>(null)
-  const [frac, setFrac] = React.useState(sideWidth0)
-  /* (Dec 8) a wide screen: the right side stays, quiet, when nothing's open there — the list keeps its place */
-  const [wide, setWide] = React.useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1600px)').matches)
-  React.useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1600px)')
-    const on = () => setWide(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  const two = side || wide
-  const fracNow = React.useRef(frac)
-  fracNow.current = frac
-  /* drag its edge: wider or narrower, between a third and most of the screen; let go: kept. Two clicks: as it was */
-  const drag = (e: React.PointerEvent) => {
-    e.preventDefault()
-    const g = grid.current
-    if (!g) return
-    const r = g.getBoundingClientRect()
-    const move = (ev: PointerEvent) => setFrac(Math.min(SIDE_MAX, Math.max(SIDE_MIN, (r.right - ev.clientX) / r.width)))
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-      try { localStorage.setItem(SIDE_KEY, String(Math.round(fracNow.current * 1000) / 1000)) } catch { /* this computer only */ }
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
-  }
-  const reset = () => { setFrac(SIDE_DEFAULT); try { localStorage.removeItem(SIDE_KEY) } catch { /* this computer only */ } }
-  /* the right side is where a window opened from the list goes while it's on the screen */
-  React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    setDockHost({ el, ctx: dock })
-    return () => setDockHost(null)
-  }, [dock])
-  return (
-    <div className={cn('mx-auto flex w-full flex-col pb-3 pt-6', PAGE_MAX, PAGE_PX)} style={{ height: 'calc(100dvh - var(--app-top, 0px) - var(--sheet-top, 0px))' }} data-page-frame data-split={dock}>
-      {/* (Dec 23, Jacob: "the sidebar pops up on top of the top bar, like Today, Later") the page's name and its boxes
-          across the whole width, as on Projects; under them the list and what's open beside it, their tops in one line */}
-      <div className="flex shrink-0 flex-col gap-3" data-split-head>
-        <header className="flex items-start gap-6 pb-1">
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display text-[2rem] font-bold leading-10 tracking-[-0.025em] text-ink" data-page-title>{title}</h1>
-            {sub && <div className="mt-1.5 text-[0.9375rem] leading-snug text-muted">{sub}</div>}
-          </div>
-          {headEnd && <div className="shrink-0 self-center" data-page-head-end>{headEnd}</div>}
-        </header>
-        {top && <div className="shrink-0" data-page-top>{top}</div>}
-      </div>
-      <div ref={grid} className="mt-3 grid min-h-0 flex-1 gap-[1.125rem]" style={{ gridTemplateColumns: two ? `minmax(0,1fr) ${Math.round(frac * 1000) / 10}%` : 'minmax(0,1fr)' }} data-split-cols={side ? 'two' : 'one'}>
-        {/* (Dec 8) nothing open beside it, on a wide screen: the list no wider than it reads well — the room on its right is
-            where a thing opens */}
-        <div className={cn('flex min-h-0 min-w-0 flex-col gap-3', !two && 'max-w-[78rem]')} data-split-main>
-          <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.25rem] border border-line bg-[#f6f3ee] shadow-sheet" data-split-list-box>
-            {toolbar && <div className={cn('flex min-h-[3.5rem] shrink-0 flex-wrap items-center gap-2 border-b border-line-2 bg-white py-2', PX)} data-split-bar>{toolbar}</div>}
-            {/* the list scrolls here: what's pinned in it pins to its top */}
-            <div ref={listRef} className="scroll-soft @container min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4" style={{ '--app-top': '0px', '--ptop': '0px', '--bar': '0px', '--head': '0px', '--list-bg': '#f6f3ee' } as React.CSSProperties} {...listProps} data-split-list>{children}</div>
-          </section>
-        </div>
-        {/* beside the list: what you opened from it — its edge dragged for its width; nothing open: it steps aside */}
-        <aside className={cn('relative min-h-0 min-w-0 flex-col', two ? 'flex' : 'hidden')} data-side>
-          <div onPointerDown={drag} onDoubleClick={reset} role="separator" aria-orientation="vertical" aria-label="Drag to make it wider or narrower" title="Drag to make it wider or narrower" className="group absolute -left-[1rem] bottom-0 top-0 z-[3] flex w-[0.875rem] cursor-col-resize items-center justify-center" data-side-drag>
-            <span className="h-12 w-[0.3125rem] rounded-full bg-[#d6cfc3] opacity-0 transition-opacity group-hover:opacity-100" />
-          </div>
-          {/* what's open: its own white card — (Dec 8) always the whole height, the same size whatever's in it (no gap
-              under it); the box to write a note at its bottom, what's in it scrolls */}
-          <div ref={ref} className="relative flex min-h-0 flex-1 flex-col" data-dock={dock} />
-          {/* (Dec 8) under it, the room it leaves: more about it. What's open always gets all the room it needs; this only
-              has what's left (too little for it: not shown) */}
-          {side && under && <div className="flex min-h-0 flex-1 flex-col [container-type:size] empty:hidden" data-dock-under>{under}</div>}
-          {/* nothing open (a wide screen): a quiet word where it opens */}
-          {!side && (empty || <div className="absolute inset-x-0 top-0 flex min-h-[9rem] flex-col items-center justify-center rounded-[1.25rem] border border-dashed border-[#d9d3c8] px-6 text-center" data-dock-empty><span className="text-[0.9375rem] font-medium text-ink-2">Nothing open</span><span className="mt-1 text-[0.875rem] text-muted">Tap anything on the list. It opens here.</span></div>)}
-        </aside>
-      </div>
-    </div>
-  )
-}
 
 export function Page({
-  title, sub, actions, tabs, tab, onTab, toolbar, children, className, aside, top, bare, phoneTitle, pinTop, flatPhone, find, sort,
+  title, sub, actions, tabs, tab, onTab, toolbar, children, className, aside, top, bare, phoneTitle, pinTop, flat, find, sort,
 }: {
   title: React.ReactNode
   sub?: React.ReactNode
@@ -177,9 +61,9 @@ export function Page({
   /** (Dec 9) a phone: what's on top (Today's boxes and its line of filters) stays in place under the bar on top while
    *  the list scrolls, as on a computer — what pins in the list pins under it (--pin) */
   pinTop?: boolean
-  /** (Dec 9) a phone: the list's own cards straight on the page — no sheet around them and no box inside it (Today's
-   *  boxes in a box in a box), the cards the same width as what's on top */
-  flatPhone?: boolean
+  /** (Dec 9, Dec 28) its own cards straight on the page, on every screen: no sheet around them, never a box in a box
+   *  (Today: what's next, the day's updates, the list) */
+  flat?: boolean
   /** (Dec 10) the list's own search — a computer: the box at the end of the bar. A phone has the one search on top
    *  (it finds projects, estimates and POs): one search on the screen, never two, and the filters' line stays one
    *  line. What it can't find (items, materials, builders) keeps its own box on a phone (phone: true) */
@@ -277,7 +161,7 @@ export function Page({
                 )}
                 {/* (Dec 8, 18:30) the list in one white box on the soft ground — the same as Today's boxes (white here and
                     there, not all beige) */}
-                <div className={cn('overflow-clip rounded-[0.875rem] border border-line bg-pure max-md:m-0 [&_[data-band]]:bg-[#faf8f4] [&_[data-band]:first-child]:border-t-0', flatPhone && 'max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none max-md:[&_[data-part-box]]:mx-0 max-md:[&_[data-group-box]]:mx-0 max-md:[&_[data-day-progress]]:mx-0 max-md:[&_[data-day-progress]]:w-full max-md:[&_[data-section-head]]:px-3.5')} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
+                <div className={flat ? undefined : 'overflow-clip rounded-[0.875rem] border border-line bg-pure max-md:m-0 [&_[data-band]]:bg-[#faf8f4] [&_[data-band]:first-child]:border-t-0'} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
               </section>
             )}
             {aside}
@@ -286,26 +170,6 @@ export function Page({
       </div>
     </div>
   )
-}
-
-/** a panel that fills the window from where it starts down to the bottom, on a computer (it grows past it when what's
- *  in it needs more) — so a page with panels side by side fills the screen, evenly */
-export function useFill<T extends HTMLElement>(pad = 28, from = 1280) {
-  const ref = React.useRef<T>(null)
-  React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const set = () => {
-      if (window.innerWidth < from) { el.style.minHeight = ''; return }
-      const top = el.getBoundingClientRect().top + window.scrollY
-      el.style.minHeight = Math.max(320, window.innerHeight - top - pad) + 'px'
-    }
-    set()
-    const t = setTimeout(set, 120)
-    window.addEventListener('resize', set)
-    return () => { clearTimeout(t); window.removeEventListener('resize', set) }
-  }, [pad, from])
-  return ref
 }
 
 /** a white card with an optional bold title */
@@ -439,7 +303,6 @@ export function ToolbarSearch({ value, onChange, placeholder, className }: { val
 
 /* ================= the list inside a card ================= */
 const DOT: Record<Tone, string> = { bad: 'bg-bad-500', warn: 'bg-warn-500', ok: 'bg-ok-500', info: 'bg-brand-600', vio: 'bg-vio-500', neutral: 'bg-faint' }
-const HALO: Record<Tone, string> = { bad: 'bg-bad-50', warn: 'bg-warn-50', ok: 'bg-ok-50', info: 'bg-brand-50', vio: 'bg-vio-50', neutral: 'bg-wash-2' }
 
 /** columns that share a row the same way on every page, on a laptop or a full-screen monitor: each column gets the room
  *  its content needs (in rem), and what's left over is shared out evenly between them — so the space from one column to
@@ -469,10 +332,6 @@ export const HEAD_ROW = 'h-10 items-center bg-[var(--sheet-bg,var(--color-white)
 export const BAND = 'flex min-h-[2.125rem] items-center gap-2 border-t border-line bg-wash text-ink'
 /** a band's name: as it's written ("14 Cannon", not capitals), semibold, dark — the same on every list */
 export const BAND_LABEL = 'min-w-0 truncate text-[0.875rem] font-semibold leading-5 text-ink'
-/** a group inside a group (a room on a floor, a part inside one person's list): the same band a step down — lighter,
- *  its name in gray */
-export const BAND_SUB = 'flex min-h-8 items-center gap-2 border-t border-line-2 bg-wash'
-export const BAND_SUB_LABEL = 'min-w-0 truncate text-[0.8125rem] font-semibold leading-5 text-ink-2'
 /** something to press on a band (a link, an arrow): gray until pointed at */
 export const BAND_LINK = 'text-muted transition hover:text-ink'
 /** how many in a group, after its name */
@@ -487,10 +346,6 @@ export function BandCount({ n, green }: { n: number; /** (a group inside a group
 /* (Dec 25, Jacob: "every page consistent") the one band here too — a floor's name as written, no capitals, no green */
 export const BAND_GREEN = BAND
 export const BAND_GREEN_LABEL = 'min-w-0 break-words text-[0.875rem] font-semibold leading-5 text-ink'
-/** (every band is the one band now — these stay for the lists written with them) */
-export const BAND_STRONG = BAND
-export const bandStyle = (_tone?: Tone): React.CSSProperties => ({})
-export const bandLabel = (_tone?: Tone) => BAND_LABEL
 /** a group's band stays on top while its rows scroll by — under the column names on a computer, under the boxes on top
  *  on a phone — so you always see which group you're in (Projects, Estimates, Today: the same) */
 /* (under the column names — a list without them says --colhead: 0px) */
@@ -564,18 +419,6 @@ export function Meta({ icon, children, tone, className }: { icon?: React.ReactNo
   )
 }
 
-const TILE: Record<Tone, string> = {
-  info: 'bg-brand-50 text-brand-600', ok: 'bg-ok-50 text-ok-600', warn: 'bg-warn-50 text-warn-600', bad: 'bg-bad-50 text-bad-600', vio: 'bg-vio-50 text-vio-600', neutral: 'bg-wash-2 text-muted',
-}
-/** a rounded square with a tinted icon — the anchor for things (estimates, bills, POs) */
-export function IconTile({ icon, tone = 'info', size = 40, className }: { icon: React.ReactNode; tone?: Tone; size?: number; className?: string }) {
-  return (
-    <span className={cn('inline-flex shrink-0 items-center justify-center rounded-[0.625rem]', TILE[tone], className)} style={{ width: size, height: size }}>
-      <span className={cn('inline-flex', size >= 40 ? '[&_svg]:h-5 [&_svg]:w-5' : '[&_svg]:h-[1.125rem] [&_svg]:w-[1.125rem]')}>{icon}</span>
-    </span>
-  )
-}
-
 /** progress as a ring with the number inside — the anchor for projects */
 export function ProgressRing({ pct, size = 40, tone = 'info', label }: { pct: number; size?: number; tone?: Tone; label?: React.ReactNode }) {
   const sw = size >= 44 ? 4 : 3.5
@@ -593,17 +436,6 @@ export function ProgressRing({ pct, size = 40, tone = 'info', label }: { pct: nu
   )
 }
 
-/** a little calendar leaf: month on top, day below — the anchor for things with a start date */
-export function DateTile({ top, main, tone = 'neutral' }: { top: string; main: string; tone?: Tone }) {
-  const head = { info: 'text-brand-700', ok: 'text-ok-700', warn: 'text-warn-700', bad: 'text-bad-600', vio: 'text-vio-600', neutral: 'text-muted' }[tone]
-  return (
-    <span className="inline-flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[0.5625rem] border border-line bg-white text-center">
-      <span className={cn('text-[0.65625rem] font-semibold leading-none', head)}>{top}</span>
-      <span className={cn('display-num mt-[0.1875rem] font-semibold leading-none text-ink', main.length > 2 ? 'text-[0.75rem]' : 'text-[1rem]')}>{main}</span>
-    </span>
-  )
-}
-
 /** people, overlapping */
 export function AvatarStack({ who, size = 26, max = 3 }: { who: PersonKey[]; size?: number; max?: number }) {
   const shown = who.slice(0, max)
@@ -617,49 +449,6 @@ export function AvatarStack({ who, size = 26, max = 3 }: { who: PersonKey[]; siz
 
 /** one checklist step as a pill: done, partly, waiting, not yet, a problem, or not needed */
 export type StepState = 'yes' | 'part' | 'wait' | 'no' | 'bad' | 'na'
-const STEP: Record<StepState, { cls: string; icon: React.ReactNode }> = {
-  yes: { cls: 'bg-ok-50 text-ok-700 border-ok-100', icon: <CircleCheck className="text-ok-600" /> },
-  part: { cls: 'bg-warn-50 text-warn-700 border-warn-100', icon: <CircleDot className="text-warn-600" /> },
-  wait: { cls: 'bg-brand-50 text-brand-700 border-brand-100', icon: <CircleDot className="text-brand-600" /> },
-  no: { cls: 'bg-white text-muted border-line', icon: <CircleDashed className="text-faint" /> },
-  bad: { cls: 'bg-bad-50 text-bad-700 border-bad-100', icon: <CircleAlert className="text-bad-600" /> },
-  na: { cls: 'bg-transparent text-faint border-transparent', icon: <Minus className="text-faint" /> },
-}
-export function StepPill({ state, children, onClick, title, w }: { state: StepState; children: React.ReactNode; onClick?: (e: React.MouseEvent) => void; title?: string; w?: number }) {
-  const s = STEP[state]
-  return (
-    <button
-      type="button"
-      title={title}
-      disabled={!onClick}
-      onClick={(e) => { e.stopPropagation(); onClick?.(e) }}
-      style={w ? { width: w } : undefined}
-      className={cn('inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full border px-2.5 text-[0.78125rem] font-semibold transition [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 disabled:cursor-default', s.cls, onClick && 'hover:-translate-y-px hover:shadow-xs')}
-    >
-      {s.icon}
-      <span className="truncate">{children}</span>
-    </button>
-  )
-}
-
-/** numbered steps for a window that walks you through something: done = green check, current = blue */
-export function FlowSteps({ steps, at, onPick, className }: { steps: string[]; at: number; onPick?: (i: number) => void; className?: string }) {
-  return (
-    <div className={cn('flex flex-wrap items-center gap-x-2 gap-y-2', className)}>
-      {steps.map((label, i) => (
-        <React.Fragment key={label}>
-          {i > 0 && <span className={cn('h-[0.125rem] w-8 rounded-full max-sm:w-4', at >= i ? 'bg-ok-500' : 'bg-line')} />}
-          <button type="button" disabled={!onPick || i > at} onClick={() => onPick?.(i)} className="inline-flex items-center gap-2 text-[0.84375rem] font-semibold disabled:cursor-default">
-            <span className={cn('inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.78125rem] font-bold', at > i ? 'bg-ok-500 text-white' : at === i ? 'bg-brand-600 text-white shadow-[0_0_0_0.25rem_rgba(38,80,207,.12)]' : 'bg-wash-2 text-muted')}>
-              {at > i ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : i + 1}
-            </span>
-            <span className={cn(at === i ? 'text-ink' : 'text-muted', at !== i && 'max-sm:hidden')}>{label}</span>
-          </button>
-        </React.Fragment>
-      ))}
-    </div>
-  )
-}
 
 export function EmptyState({ title, sub, action, icon }: { title: string; sub?: string; action?: React.ReactNode; icon?: React.ReactNode }) {
   return (
@@ -689,16 +478,6 @@ export const BC: Record<BubbleColor, { tint: string; solid: string }> = {
   orange: { tint: '#fcefe6', solid: '#c25a1a' },
   cyan: { tint: '#e6f3f8', solid: '#1a7c9c' },
 }
-/** a status group's band, under the boxes (Projects, Estimates): (Dec 9, 22:47 — back by request) in the soft color of
- *  its own box on top, with that box's mark and its name in that color, and how many — so the list reads with the boxes
- *  over it, and you see at a glance where one group ends and the next starts (New request violet, Estimating blue…).
- *  Pinned while its rows scroll by. Today's groups keep their plain names */
-const BAND_TINT: Record<BubbleColor, string> = {
-  blue: '#f4f7fd', indigo: '#f6f7fd', violet: '#f8f6fd', green: '#fbf8f3', amber: '#fdf8f0', red: '#fdf5f4',
-  rose: '#fdf5f8', teal: '#f3f9f8', slate: '#f6f4f1', orange: '#fdf7f2', cyan: '#f2f9fb',
-}
-/** a box's two colors (its soft background, its name's color) — for a box of numbers, not for a band */
-export const bandColorOf = (color: BubbleColor) => ({ bg: BAND_TINT[color], fg: BC[color].solid })
 export function StatusBand({ color, icon, label, count, sticky = true, attrs }: { color: BubbleColor; icon?: React.ReactNode; label: string; count?: number; sticky?: boolean; attrs?: Record<string, string> }) {
   const c = BC[color] || QUIET
   /* (Dec 9, 23:39) just a touch of color: its mark in its box's color, its name dark. (Dec 24, Jacob: "keep everything
@@ -815,46 +594,6 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
   )
 }
 
-/* ================= the company's flow: every stage with its count ================= */
-export type FlowStage = { key: string; label: string; count: number; sub?: string; tone?: Tone; onClick?: () => void; on?: boolean }
-export function FlowStrip({ groups }: { groups: { label: string; color: string; stages: FlowStage[] }[] }) {
-  return (
-    <section className="rounded-[0.875rem] border border-line bg-white p-5 shadow-card max-sm:p-4">
-      <div className="no-scrollbar flex items-stretch gap-2 overflow-x-auto">
-        {groups.map((g, gi) => (
-          <React.Fragment key={g.label}>
-            {gi > 0 && <ChevronRight className="mt-[2.125rem] h-4 w-4 shrink-0 text-faint" />}
-            <div className="min-w-0 flex-1" style={{ flexGrow: g.stages.length, minWidth: g.stages.length * 108 }}>
-              <div className="mb-2.5 flex items-center gap-2 text-[0.78125rem] font-semibold text-ink-2">
-                <span className="h-2 w-2 rounded-full" style={{ background: g.color }} />
-                {g.label}
-                <span className="h-px flex-1" style={{ background: `linear-gradient(90deg, ${g.color}55, transparent)` }} />
-              </div>
-              <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${g.stages.length}, minmax(0, 1fr))` }}>
-                {g.stages.map((st) => (
-                  <button
-                    key={st.key}
-                    onClick={st.onClick}
-                    disabled={!st.onClick}
-                    className={cn(
-                      'flex min-w-0 flex-col rounded-xl border px-3 py-2.5 text-left transition disabled:cursor-default',
-                      st.on ? 'border-brand-600 bg-brand-50 shadow-[0_0_0_0.1875rem_rgba(38,80,207,.12)]' : 'border-line bg-white enabled:hover:-translate-y-px enabled:hover:border-brand-300 enabled:hover:shadow-lift',
-                    )}
-                  >
-                    <span className={cn('display-num text-[1.375rem] font-semibold leading-7', st.count ? (st.tone === 'bad' ? 'text-bad-600' : st.on ? 'text-brand-700' : 'text-ink') : 'text-[#d9d3c9]')}>{st.count || '–'}</span>
-                    <span className={cn('truncate text-[0.78125rem] font-semibold', st.on ? 'text-brand-700' : 'text-muted')}>{st.label}</span>
-                    {st.sub && <span className="truncate text-[0.71875rem] text-faint">{st.sub}</span>}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </React.Fragment>
-        ))}
-      </div>
-    </section>
-  )
-}
-
 /* ================= table (for the few views that compare numbers) ================= */
 export function Table({ children, minWidth, className, auto }: { children: React.ReactNode; minWidth?: number; className?: string; auto?: boolean }) {
   return (
@@ -953,98 +692,6 @@ export function Status({ tone = 'neutral', children, className, plain }: { tone?
 /* the old soft pills — kept for the few things that are a tag, not a state */
 export const PILL = CHIP
 
-/* ---------------- a switch between ways of seeing a list ----------------
- * Mine / Everyone, By time / By project: easy to see (the one you're on is dark), and it never moves — nothing next to
- * it appears or changes width when you switch. */
-export function ViewSwitch<K extends string | boolean>({ value, onChange, items, label, className }: { value: K; onChange: (k: K) => void; items: { key: K; label: string; short?: string; icon?: React.ReactNode; count?: number }[]; label: string; className?: string }) {
-  return (
-    <div role="tablist" aria-label={label} className={cn('inline-flex h-9 shrink-0 items-center rounded-[0.625rem] bg-wash-2 p-[0.1875rem]', className)}>
-      {items.map((it) => {
-        const on = it.key === value
-        /* the one you're on is white, lifted a little — calm, like a light switch; no blue */
-        return (
-          <button
-            key={String(it.key)}
-            role="tab"
-            aria-selected={on}
-            onClick={() => onChange(it.key)}
-            className={cn('inline-flex h-[1.875rem] items-center gap-1.5 whitespace-nowrap rounded-[0.4375rem] px-3 text-[0.8125rem] font-semibold transition-colors max-sm:px-2.5 [&_svg]:hidden', on ? 'bg-white text-ink shadow-[0_0.0625rem_0.1875rem_rgba(16,24,40,.12)]' : 'text-muted hover:text-ink')}
-          >
-            {it.short ? <><span className="max-sm:hidden">{it.label}</span><span className="sm:hidden">{it.short}</span></> : it.label}{it.count != null && <span className={cn('text-[0.75rem] tnum', on ? 'text-muted' : 'text-faint')}>{it.count}</span>}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
-/* ---------------- where something stands: step circles joined by a line ---------------- */
-export function Path({ steps, className, at, label, compact }: { steps: { key: string; label: string; short?: string; state: 'done' | 'current' | 'future' | 'blocked'; sub?: string; date?: string; dateTone?: 'bad'; onClick?: () => void; aria?: string }[]; className?: string; at?: string; label?: string; compact?: boolean }) {
-  /* one row: the circle with the words beside it — fits in a window's header without pushing the work down */
-  if (compact) return (
-    <ol aria-label={label} className={cn('no-scrollbar flex items-stretch gap-1 overflow-x-auto', className)}>
-      {steps.map((st, i) => {
-        const n = i + 1
-        const on = at === st.key
-        return (
-          <li key={st.key} className="flex min-w-0 flex-1 items-center">
-            <button onClick={st.onClick} disabled={!st.onClick} aria-label={st.aria} aria-current={on ? 'step' : undefined} className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left disabled:cursor-default', on ? 'bg-wash ring-1 ring-[#e9e4db]' : st.onClick && 'hover:bg-wash/70')}>
-              <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[0.75rem] font-bold', st.state === 'done' && 'bg-ok-500 text-white', st.state === 'current' && 'bg-white text-brand-600 ring-[0.1875rem] ring-brand-600', st.state === 'blocked' && 'bg-bad-500 text-white', st.state === 'future' && 'bg-white text-faint ring-2 ring-[#e5e0d7]')}>
-                {st.state === 'done' ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : st.state === 'current' ? <span className="h-2 w-2 rounded-full bg-brand-600" /> : st.state === 'blocked' ? '!' : n}
-              </span>
-              <span className="min-w-0 leading-tight">
-                <span className={cn('block truncate text-[0.8125rem] font-semibold', st.state === 'current' ? 'text-brand-700' : st.state === 'future' ? 'text-muted' : st.state === 'blocked' ? 'text-bad-700' : 'text-ink')}>{st.short ? <><span className="max-sm:hidden">{st.label}</span><span className="sm:hidden">{st.short}</span></> : st.label}</span>
-                {(st.sub || st.date) && <span title={[st.sub, st.date].filter(Boolean).join(' · ')} className={cn('block truncate text-[0.71875rem]', st.dateTone === 'bad' ? 'font-semibold text-bad-600' : st.state === 'done' ? 'text-ok-700' : st.state === 'current' ? 'text-brand-700' : st.state === 'blocked' ? 'text-bad-700' : 'text-faint')}>{st.state === 'done' ? (st.date ? `Done ${st.date.replace(/^Done\s*/, '')}` : st.sub) : st.sub || st.date}</span>}
-              </span>
-            </button>
-            {i < steps.length - 1 && <span className={cn('mx-0.5 h-[0.125rem] w-3 shrink-0 rounded-full max-sm:hidden', st.state === 'done' ? 'bg-ok-500' : 'bg-wash-3')} />}
-          </li>
-        )
-      })}
-    </ol>
-  )
-  return (
-    <ol aria-label={label} className={cn('no-scrollbar flex items-start overflow-x-auto px-1.5 pb-1 pt-3', className)}>
-      {steps.map((st, i) => {
-        const prevDone = i > 0 && (steps[i - 1].state === 'done')
-        const n = i + 1
-        const on = at === st.key
-        return (
-          <li key={st.key} className="relative flex min-w-[5.75rem] flex-1 flex-col items-center text-center">
-            {/* the line to it: green once it's reached */}
-            {i > 0 && <Link pct={prevDone && st.state !== 'future' ? 100 : 0} className="absolute top-[0.90625rem] h-[0.1875rem]" style={{ left: 'calc(-50% + 22px)', right: 'calc(50% + 22px)' }} />}
-            <button
-              onClick={st.onClick}
-              disabled={!st.onClick}
-              aria-label={st.aria}
-              aria-current={on ? 'step' : undefined}
-              className={cn('group relative z-[1] flex max-w-full flex-col items-center rounded-xl px-2 pb-1 disabled:cursor-default')}
-            >
-              <span
-                className={cn(
-                  'flex h-8 w-8 items-center justify-center rounded-full text-[0.8125rem] font-bold transition',
-                  st.state === 'done' && 'bg-ok-500 text-white shadow-[0_0.125rem_0.375rem_-0.0625rem_rgba(18,183,106,.45)]',
-                  st.state === 'current' && 'bg-white text-brand-600 ring-[0.1875rem] ring-brand-600 shadow-[0_0_0_0.3125rem_rgba(38,80,207,.12)]',
-                  st.state === 'blocked' && 'bg-bad-500 text-white shadow-[0_0.125rem_0.375rem_-0.0625rem_rgba(240,68,56,.45)]',
-                  st.state === 'future' && 'bg-white text-faint ring-2 ring-[#e5e0d7]',
-                  st.onClick && 'group-hover:scale-105',
-                )}
-              >
-                {st.state === 'done' ? <Check className="h-4 w-4" strokeWidth={3} /> : st.state === 'current' ? <span className="h-2.5 w-2.5 rounded-full bg-brand-600" /> : st.state === 'blocked' ? '!' : n}
-              </span>
-              <span className={cn('mt-2 max-w-[min(7.5rem,100%)] truncate text-[0.8125rem] font-semibold', st.state === 'current' ? 'text-brand-600' : st.state === 'future' ? 'text-muted' : st.state === 'blocked' ? 'text-bad-700' : 'text-ink', on && 'underline decoration-2 underline-offset-[0.3125rem]')}>{st.short ? <><span className="max-sm:hidden">{st.label}</span><span className="sm:hidden">{st.short}</span></> : st.label}</span>
-              {st.sub && (
-                <span className={cn('mt-1 max-w-[min(7.5rem,100%)] truncate rounded-md px-1.5 py-px text-[0.71875rem] font-semibold', st.state === 'done' ? 'bg-ok-50 text-ok-700' : st.state === 'current' ? 'bg-brand-50 text-brand-700' : st.state === 'blocked' ? 'bg-bad-50 text-bad-700' : 'bg-wash-2 text-muted')}>{st.sub}</span>
-              )}
-              {st.date && <span className={cn('mt-0.5 text-[0.71875rem] font-medium tnum', st.dateTone === 'bad' ? 'font-semibold text-bad-600' : st.state === 'done' ? 'text-ok-700' : 'text-muted')}>{st.date}</span>}
-            </button>
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
 /* ================= circles: every step a circle that fills — done is green with a check, a problem is red, waiting
  * is amber, whose turn it is is blue. "beside": the words next to each circle, in one line (the estimate); "below":
  * the words under each, in groups with a name over them (the project — every part of the job). ================= */
@@ -1057,10 +704,8 @@ export type CircleStep = { key: string; label: string; sub?: string; state: Circ
   /** while it's the one going on: how far it's got (0–100) — the line after it fills that far, like a parcel's
    *  tracking line */
   link?: number }
-export type CircleGroup = { key: string; label?: string; sub?: string; subTone?: 'bad'; onLabel?: () => void; steps: CircleStep[] }
 /* blue is "your turn" (and where the project is) — someone else's open step is a dark ring: to do */
 const C_ARC: Record<CircleState, string> = { done: '#2c8a5b', now: '#2650cf', wait: '#d98c0b', bad: '#d7342a', later: '#cfc8bc', todo: '#3f4654' }
-const C_SUB: Record<CircleState, string> = { done: 'text-muted', now: 'text-brand-700', wait: 'text-warn-700', bad: 'font-semibold text-bad-600', later: 'text-faint', todo: 'text-ink-2' }
 
 /** the line between two circles: green as far as the work has got, gray after it. Between steps that are simply done
  *  or not, it's all or nothing; only the project's own line (one stage after another, each with a real "how far") moves
@@ -1072,17 +717,6 @@ export function Link({ pct, className, style }: { pct: number; className?: strin
       {p > 0 && <span className="line-grow absolute inset-y-0 left-0 rounded-full bg-[#2c8a5b] transition-[width] duration-700 ease-out" style={{ width: `${p}%` }} />}
     </span>
   )
-}
-const REACHED: CircleState[] = ['done', 'now', 'todo', 'wait', 'bad']
-/** how far the line after step i has got: green only as far as everything before it is done — a step done out of turn
- *  gets its check, but the line doesn't jump ahead to it (the site check still open, the floor levels done: no green
- *  yet). Up to the next one once that's reached; on the step going on, as far as it's got (only installing says that). */
-const linkAfter = (steps: CircleStep[], i: number) => {
-  const st = steps[i], next = steps[i + 1]
-  const first = steps.findIndex((x) => x.state !== 'done')
-  const flow = first < 0 ? steps.length : first
-  if (i < flow) return next && !next.lock && REACHED.includes(next.state) ? 100 : st.link ?? 0
-  return i === flow && st.state !== 'later' && !st.lock ? st.link ?? 0 : 0
 }
 
 /** one circle, always whole: green and full with a check when done, red with ! for a problem, else a full ring in the
@@ -1112,82 +746,6 @@ export function Circle({ st, size = 36, on, solid }: { st: CircleStep; size?: nu
       </span>
       {st.mine && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-brand-600 ring-2 ring-white" aria-label="Your turn" />}
     </span>
-  )
-}
-
-export function Circles({ groups, at, onPick, layout = 'below', size, label, className, markNow }: { groups: CircleGroup[]; at?: string; onPick?: (key: string) => void; layout?: 'below' | 'beside'; size?: number; label?: string; className?: string; /** where it's up to: the step going on now is filled blue, a little bigger, and says "Now" */ markNow?: boolean }) {
-  const all = groups.flatMap((g) => g.steps)
-  const rowRef = React.useRef<HTMLDivElement>(null)
-  React.useEffect(() => {
-    const row = rowRef.current
-    const on = row?.querySelector<HTMLElement>('[aria-current="step"]')
-    if (!row || !on || row.scrollWidth <= row.clientWidth) return
-    const r = on.getBoundingClientRect(), b = row.getBoundingClientRect()
-    if (r.left < b.left || r.right > b.right) row.scrollLeft += r.left - b.left - b.width / 2 + r.width / 2
-  }, [at])
-  if (layout === 'beside') {
-    const sz = size ?? 30
-    return (
-      <ol aria-label={label} className={cn('no-scrollbar -my-2.5 flex items-center overflow-x-auto px-1 py-2.5', onPick && 'pb-5', className)} data-circles>
-        {all.map((st, i) => {
-          const on = at === st.key
-          const here = !!markNow && st.state === 'now'
-          const Tag = onPick ? 'button' : 'span'
-          return (
-            <li key={st.key} className={cn('flex min-w-0 items-center', i < all.length - 1 && 'flex-[1_1_0]')} aria-current={st.state === 'now' || on ? 'step' : undefined} data-state={st.state} data-here={here || undefined}>
-              <Tag {...(onPick ? { type: 'button', onClick: () => onPick(st.key), 'aria-pressed': on, 'aria-label': `${st.label}${st.sub ? ` · ${st.sub}` : ''}` } : {})} {...(st.attrs || {})} className={cn('group relative flex min-w-0 items-center gap-2 rounded-full py-0.5 pr-1 text-left', onPick && 'transition hover:opacity-90')}>
-                <span className={cn('inline-flex rounded-full transition', onPick && 'group-hover:scale-105')}><Circle st={st} size={here ? sz + 6 : sz} on={on} solid={here} /></span>
-                <span className="min-w-0 leading-tight max-sm:hidden">
-                  <span className={cn('block truncate text-[0.8125rem] font-semibold', here ? 'text-[0.875rem] font-bold text-brand-700' : on && onPick ? 'text-brand-700' : st.state === 'later' ? 'text-muted' : 'text-ink')}>{st.label}</span>
-                  {(st.sub || here || st.who) && (
-                    <span className={cn('flex max-w-[12rem] items-center gap-1 text-[0.71875rem]', here ? 'font-semibold text-brand-700' : st.lock ? 'text-[#8b8478]' : C_SUB[st.state])} data-who={st.who}>
-                      {st.who && <Avatar who={st.who} size={16} />}
-                      <span className="truncate">{here ? ['Now', st.sub].filter(Boolean).join(' · ') : st.sub}</span>
-                    </span>
-                  )}
-                </span>
-                {/* the part that's open below — underlined, like a tab */}
-                {on && onPick && <span aria-hidden data-picked className="absolute -bottom-[0.625rem] left-0 right-1 h-[0.1875rem] rounded-t-full bg-brand-600 max-sm:right-0" />}
-              </Tag>
-              {i < all.length - 1 && <Link pct={linkAfter(all, i)} className="mx-2 h-[0.1875rem] min-w-3 flex-1 max-sm:mx-1" />}
-            </li>
-          )
-        })}
-      </ol>
-    )
-  }
-  const sz = size ?? 36
-  const named = groups.some((g) => g.label || g.sub)
-  return (
-    <div ref={rowRef} aria-label={label} className={cn('no-scrollbar -my-1.5 flex items-stretch gap-0 overflow-x-auto py-1.5', className)} data-circles>
-      {groups.map((g, gi) => (
-        <div key={g.key} className={cn('flex min-w-0 flex-col', gi > 0 && 'ml-3 border-l border-line pl-3', g.steps.length > 1 ? '' : 'flex-none')} style={g.steps.length > 1 ? { flex: `${g.steps.length} 1 0`, minWidth: `${g.steps.length * 4.75}rem` } : undefined}>
-          {named && <div className="mb-1.5 flex h-5 items-center gap-2 px-1">
-            {g.label && (g.onLabel
-              ? <button type="button" onClick={g.onLabel} className="whitespace-nowrap text-[0.75rem] font-semibold text-ink-2 hover:text-ink">{g.label}</button>
-              : <span className="whitespace-nowrap text-[0.75rem] font-semibold text-ink-2">{g.label}</span>)}
-            {g.sub && <span className={cn('whitespace-nowrap text-[0.75rem]', g.subTone === 'bad' ? 'font-semibold text-bad-600' : 'text-muted')}>{g.sub}</span>}
-            {g.label && g.steps.length > 1 && <span className="h-px flex-1 bg-gradient-to-r from-line to-transparent" />}
-          </div>}
-          <ol className="flex items-start">
-            {g.steps.map((st, i) => {
-              const on = at === st.key
-              return (
-                <li key={st.key} className="relative flex min-w-[4.75rem] flex-[1_1_0] flex-col items-center" data-state={st.state}>
-                  {i > 0 && <Link pct={linkAfter(g.steps, i - 1)} className="absolute h-[0.1875rem]" style={{ top: sz / 2 - 1.5, left: `calc(-50% + ${sz / 2 + 6}px)`, right: `calc(50% + ${sz / 2 + 6}px)` }} />}
-                  <button type="button" onClick={() => onPick?.(st.key)} disabled={!onPick} aria-current={on ? 'step' : undefined} aria-label={`${st.label}${st.sub ? ` · ${st.sub}` : ''}`} {...(st.attrs || {})} className="group relative z-[1] flex w-full flex-col items-center px-1 text-center disabled:cursor-default">
-                    <span className="transition group-hover:scale-105"><Circle st={st} size={sz} on={on} /></span>
-                    <span title={st.label.replace(/\u00AD/g, '')} className={cn('mt-1.5 line-clamp-2 max-w-full whitespace-normal text-[0.75rem] font-semibold leading-[1.15] max-sm:line-clamp-3', on ? 'text-ink' : st.state === 'later' ? 'text-muted' : 'text-ink-2')}>{st.label}</span>
-                    {st.sub && <span title={st.sub} className={cn('mt-0.5 max-w-full truncate text-[0.6875rem] leading-tight', C_SUB[st.state])}>{st.sub}</span>}
-                    <span className={cn('mt-1 h-[0.1875rem] w-6 rounded-full', on ? 'bg-brand-600' : 'bg-transparent')} />
-                  </button>
-                </li>
-              )
-            })}
-          </ol>
-        </div>
-      ))}
-    </div>
   )
 }
 

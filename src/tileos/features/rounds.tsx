@@ -12,7 +12,7 @@ import { Navigation, Check, X, Plus, MapPinned, LocateFixed, Car, CalendarX2, Se
 import { ListHead, WIN_ROW_GRID, WinTile, tileCls } from './winhead'
 import { useStore, meOf, addHist, clockNow, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
-import { Button, btnClass } from '@/tileos/components/ui/core'
+import { Button } from '@/tileos/components/ui/core'
 import { Group } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type Job } from '@/tileos/data/model'
@@ -62,8 +62,6 @@ export function skipRounds(me: string, skip = true) {
     st.rules.skipped = m
   }, skip ? 'Skipped for today' : 'Back on Today', skip ? { sub: 'Visit the jobs is back on your Today the next work day.', undo: true } : { undo: false })
 }
-/** (Dec 7) the stops taken off today (×): Your day's job sites leave them out too */
-export const skippedToday = (me: string) => readPicks(me).skip
 /** (Dec 22, Jacob: "he doesn't always send out the list, and I need to go visit certain jobs… how do I add it to my
  *  list to go visit? Like 14 Cannon and touch-ups") the jobs where you have something to see today — a site visit or
  *  touch-ups to look at, due today, late or with no day: on the route too, crew or no crew */
@@ -316,7 +314,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
           </>
         ) : sendAll || undefined} />}
 >
-      <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)] [&_.px-6]:px-4" data-rounds>
+      <div className="-mx-6 -mt-2 max-sm:-mx-4" data-rounds>
         {/* the day's drive, before Google Maps opens: how long, how far, from where */}
         {left.length > 0 && (
           <div className="flex items-start gap-3 border-b border-line-2 bg-wash px-6 py-3.5 max-sm:px-4" data-rounds-plan>

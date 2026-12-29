@@ -5,8 +5,8 @@ import { EVENTS0, type CalEvent } from '@/tileos/data/calendar'
 import { MAT_RULES0, type MatRules } from '@/tileos/data/takeoff'
 import { immer } from 'zustand/middleware/immer'
 import { showPop, type FlowStep } from '@/tileos/lib/pop'
-import type { Job, Role, Stage, PersonKey, Customer, SalesPerson } from '@/tileos/data/model'
-import { roleDef, PEOPLE, fmtMoney, TEAM0, ROLES, ACCESS, applyTeam, moveLogins, type Member } from '@/tileos/data/model'
+import type { Job, Role, PersonKey, Customer, SalesPerson } from '@/tileos/data/model'
+import { PEOPLE, fmtMoney, TEAM0, ROLES, ACCESS, applyTeam, moveLogins, type Member } from '@/tileos/data/model'
 import { JOBS0, PRICING0, ROOMS, LOST0, CUSTOMERS, CUSTOMERS0, TILES, JOB_TILES, GROUTS, historyFor, roomPct, jobPct, hasSF, type Pricing, type Room, type HistEntry, type Tile, type Grout, type FileRec } from '@/tileos/data/jobs'
 import { DIARY0, IPOS0, type DiaryEntry, type IPO } from '@/tileos/data/field'
 import { PREP0, NOTES0, type Prep, type Note } from '@/tileos/data/upcoming'
@@ -970,11 +970,6 @@ export function setIssues(s: Data, jobId: string, fn: (issues: Job['issues']) =>
   j.status = worst ? (worst.tone === 'info' ? 'ok' : worst.tone) : 'ok'
   j.headline = worst ? worst.text : 'Nothing holding it up'
 }
-export function moveStage(s: Data, jobId: string, stage: Stage) {
-  const j = s.jobs[jobId]
-  if (!j) return
-  j.stage = stage
-}
 export const L = (who: PersonKey, text: string): LogLine => ({ date: NOW, time: clockNow(), who, text })
 /* recompute room and project progress after surfaces change */
 export function recalc(s: Data, jobId: string, _touched?: string[]) {
@@ -993,11 +988,6 @@ function setPctFromRooms(j: Job, rs: Room[]) {
   if (j.pctFrom !== 'rooms') j.pctFrom = 'rooms'
 }
 export { nextRef, nextPO, fmtMoney }
-
-/* ---------- selectors ---------- */
-export function useJob(id?: string) {
-  return useStore((s) => (id ? s.jobs[id] : undefined))
-}
 export function historyOf(s: Data, id: string): HistEntry[] {
   const job = s.jobs[id]
   if (!job) return []
@@ -1011,9 +1001,6 @@ export function historyOf(s: Data, id: string): HistEntry[] {
     return [...(s.hist[id] || []), ...base]
   }
   return [...(s.hist[id] || []), ...historyFor(id, job)]
-}
-export function tasksForRole(tasks: Task[], role: Role) {
-  return tasks.filter((t) => t.for.includes(role) || t.owner === meOf(role))
 }
 /* names and what each login sees follow the store — rename someone or change a login and every screen follows */
 const syncTeam = (st: { team?: Member[]; access?: Record<Role, string[]> }) => {
@@ -1051,16 +1038,6 @@ export function signInAs(key: PersonKey) {
   ME[m.role] = key
   useStore.getState().setRole(m.role)
 }
-
-export function canSee(role: Role, what: 'money' | 'materials' | 'rooms' | 'jobs' | 'schedule') {
-  if (role === 'owner') return true
-  if (what === 'money') return role === 'pm' || role === 'accounting'
-  if (what === 'schedule') return ['pm', 'site'].includes(role)
-  if (what === 'materials') return role !== 'accounting'
-  if (what === 'rooms') return role !== 'accounting'
-  return role !== 'accounting'
-}
-export const roleNav = (r: Role) => roleDef(r).nav
 
 if (typeof window !== 'undefined') {
   /* a window opened (none was): our entry on top. The last one closed any other way than Back: the entry goes */

@@ -129,15 +129,15 @@ export function VisitModal({ jobId, level }: { jobId: string; level: number }) {
         /* the video first (blue) — then the ones kept, under today, in its Photos */
         actions={<>
           {fill && <WinTile main icon={<ListChecks />} onClick={() => { setAsked(true); void readKept(jobId, TODAY, last!) }} data-visit-fill={reading?.step || 'go'}>{reading?.step ? (reading.step === 'hear' ? 'Listening to it' : 'Filling it in') : 'Fill in the update'}</WinTile>}
-          <WinTile main={!fill} icon={<Video />} onClick={() => s.open({ t: 'video', jobId })} data-visit-record>{filmed ? 'Another video' : 'Record a video'}</WinTile>
+          <WinTile main={!fill} icon={<Video />} onClick={() => s.open({ t: 'video', jobId })} data-visit-record>{filmed ? 'Record more' : 'Record'}</WinTile>
           {/* (three at most: the update first, then it's sent on) */}
-          {!fill && <WinTile icon={<Send />} onClick={() => s.open({ t: 'visitsend', jobId })} data-visit-send-open>{job.visitSent?.day === TODAY ? `Sent to ${job.visitSent.n}` : 'Send the update'}</WinTile>}
-          <WinTile icon={<Images />} onClick={() => s.open({ t: 'job', id: jobId, tab: 'photos' })} data-visit-videos={videos}>{videos ? `${videos} ${videos === 1 ? 'video' : 'videos'} today` : filmed ? 'Video saved' : 'Videos'}</WinTile>
+          {!fill && <WinTile icon={<Send />} onClick={() => s.open({ t: 'visitsend', jobId })} data-visit-send-open>{job.visitSent?.day === TODAY ? `Sent to ${job.visitSent.n}` : 'Send update'}</WinTile>}
+          <WinTile icon={<Images />} onClick={() => s.open({ t: 'job', id: jobId, tab: 'photos' })} data-visit-videos={videos}>{videos ? `${videos} ${videos === 1 ? 'video' : 'videos'}` : 'Videos'}</WinTile>
         </>} />}
     >
       {asked && reading?.why && <p className="mb-3 px-1 text-[0.9375rem] leading-snug text-ink-2" data-visit-fill-why>{reading.why}. Tap each room where it’s up to.</p>}
       {rooms.length ? (
-        <div className="overflow-hidden rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]" data-visit-rooms={jobId}>
+        <div className="-mx-6 max-sm:-mx-4" data-visit-rooms={jobId}>
           {rooms.map((r, i) => <RoomLine key={r.name} jobId={jobId} r={r} first={i === 0} issues={openIn(s, jobId, r.name)} />)}
         </div>
       ) : (

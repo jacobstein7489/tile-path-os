@@ -1,8 +1,7 @@
 import * as React from 'react'
 import { Check, Lock } from 'lucide-react'
 import { cn, TONE } from '@/tileos/lib/utils'
-import type { Stage, Tone } from '@/tileos/data/model'
-import { PHASES, ALL_STAGES } from '@/tileos/data/model'
+import type { Tone } from '@/tileos/data/model'
 
 export function Ring({ pct, size = 40, stroke = 4, tone = 'info', label, className }: { pct: number; size?: number; stroke?: number; tone?: Tone; label?: React.ReactNode; className?: string }) {
   const r = (size - stroke) / 2
@@ -23,44 +22,6 @@ export function Bar({ pct, tone = 'info', className, h = 8 }: { pct: number; ton
   return (
     <span className={cn('relative block w-full overflow-hidden rounded-full bg-wash-2', className)} style={{ height: h }}>
       <span className={cn('absolute inset-y-0 left-0 rounded-full transition-[width] duration-500', TONE[tone].bar)} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
-    </span>
-  )
-}
-
-export function StackBar({ parts, h = 14, className }: { parts: { pct: number; className: string; label?: string }[]; h?: number; className?: string }) {
-  return (
-    <span className={cn('flex w-full overflow-hidden rounded-full bg-wash-2', className)} style={{ height: h }}>
-      {parts.map((p, i) => (p.pct > 0 ? <span key={i} title={p.label} className={cn('h-full first:rounded-l-full', p.className)} style={{ width: `${p.pct}%` }} /> : null))}
-    </span>
-  )
-}
-
-/* Mini 13-step track for list rows: where the job is up to, at a glance. */
-export function StageTrack({ stage, className, blocked }: { stage: Stage; className?: string; blocked?: boolean }) {
-  const cur = ALL_STAGES.indexOf(stage)
-  let i = -1
-  return (
-    <span className={cn('inline-flex items-center gap-[0.3125rem]', className)} aria-label={`Stage ${stage}`}>
-      {PHASES.map((p) => (
-        <span key={p.key} className="inline-flex items-center gap-[0.125rem]">
-          {p.stages.map((s) => {
-            i++
-            const done = i < cur || stage === 'complete'
-            const isCur = i === cur && stage !== 'complete'
-            return (
-              <span
-                key={s}
-                className={cn(
-                  'h-[0.4375rem] w-[0.5625rem] rounded-[0.1875rem] transition-colors',
-                  done && 'bg-brand-500',
-                  isCur && (blocked ? 'bg-bad-500 ring-2 ring-bad-100' : 'bg-brand-600 ring-2 ring-brand-100'),
-                  !done && !isCur && 'bg-wash-3',
-                )}
-              />
-            )
-          })}
-        </span>
-      ))}
     </span>
   )
 }

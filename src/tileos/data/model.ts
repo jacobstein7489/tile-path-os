@@ -28,31 +28,7 @@ export const STAGE_LABEL: Record<Stage, string> = {
   scheduled: 'Ready to start', installation: 'In progress',
   punch: 'Touch-ups', closeout: 'Finished', complete: 'Finished',
 }
-
-export const ALL_STAGES: Stage[] = PHASES.flatMap((p) => p.stages)
-export const stageIndex = (s: Stage) => ALL_STAGES.indexOf(s)
 export const phaseOf = (s: Stage): Phase => PHASES.find((p) => p.stages.includes(s))!.key
-export const phaseLabel = (p: Phase) => PHASES.find((x) => x.key === p)!.label
-
-/* The job's own progress track once it is won (pricing collapses into "Won"). */
-export const JOB_TRACK: { key: string; label: string; stages: Stage[] }[] = [
-  { key: 'won', label: 'Won', stages: ['request', 'estimating', 'proposal', 'followup', 'awarded'] },
-  { key: 'setup', label: 'Setup', stages: ['setup'] },
-  { key: 'verification', label: 'Verified', stages: ['verification'] },
-  { key: 'ready', label: 'Ready', stages: ['ready'] },
-  { key: 'scheduled', label: 'Scheduled', stages: ['scheduled'] },
-  { key: 'installation', label: 'Installing', stages: ['installation'] },
-  { key: 'punch', label: 'Punch', stages: ['punch'] },
-  { key: 'closeout', label: 'Closeout', stages: ['closeout'] },
-  { key: 'complete', label: 'Complete', stages: ['complete'] },
-]
-export const PRICING_TRACK: { key: Stage | 'award'; label: string }[] = [
-  { key: 'request', label: 'Request' },
-  { key: 'estimating', label: 'Estimating' },
-  { key: 'proposal', label: 'Proposal' },
-  { key: 'followup', label: 'Follow-up' },
-  { key: 'award', label: 'Award' },
-]
 
 /* ---------------- people ---------------- */
 export type PersonKey =

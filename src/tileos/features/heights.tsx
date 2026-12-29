@@ -145,22 +145,6 @@ function HeightsList({ jobId, m }: { jobId: string; m: Heights }) {
 }
 const savedLine = (m: Heights) => <>{m.rows.length} of {m.walls.length} walls{m.rows.length ? <> · <b className={cn('font-semibold', m.delta > 0 ? 'text-warn-700' : 'text-ink')}>{m.delta > 0 ? '+' : ''}{m.delta} SF</b>{m.delta > 0 ? ' → change order' : ''}</> : ''}</>
 
-/** the wall heights right where they're asked — on the project's site questions */
-export function HeightsInline({ jobId, taskId }: { jobId: string; taskId?: string }) {
-  const m = useHeights(jobId)
-  return (
-    <div data-heights>
-      <HeightsList jobId={jobId} m={m} />
-      {m.walls.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <span className="text-[0.84375rem] text-muted">{savedLine(m)}</span>
-          <Button className="ml-auto" variant="primary" disabled={!m.rows.length} icon={<Ruler />} onClick={() => measureHeights(jobId, taskId, m.rows, { close: false })}>Save heights</Button>
-        </div>
-      )}
-    </div>
-  )
-}
-
 export function HeightsModal({ jobId, taskId, level }: { jobId: string; taskId?: string; level: number }) {
   const s = useStore()
   const job = s.jobs[jobId]

@@ -2,21 +2,20 @@
  * Tile isn't here: the GC's tile store delivers it and we log it on the project.
  * Products come in from QuickBooks or a supplier's price list; prices are samples. */
 import { askDelete } from '@/tileos/components/ui/sure'
-import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
 import { PageMore } from '@/tileos/components/ui/pagemore'
-import { MoreHorizontal, RefreshCw, Plus, Upload, Package, Hammer, Truck, Check, FileSpreadsheet, Sparkles, Camera, Layers, Grid3x3, Droplets, ScrollText, PanelTop, Shovel, Ruler, Wrench, SprayCan, CircleDollarSign, HardHat, AlertTriangle, Pencil, Trash2, ListChecks } from 'lucide-react'
+import { MoreHorizontal, RefreshCw, Plus, Upload, Package, Hammer, Truck, Check, FileSpreadsheet, Sparkles, Camera, CircleDollarSign, HardHat, AlertTriangle, Pencil, Trash2, ListChecks } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { Button, Chip, TextInput, Field, OptionCard } from '@/tileos/components/ui/core'
-import { Modal, Tip, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ClearFilters, Table, Th, Tr, Td, EmptyRow, Bubbles, EmptyState, GroupRow, type BubbleColor } from '@/tileos/components/ui/page'
+import { Button, TextInput, Field, OptionCard } from '@/tileos/components/ui/core'
+import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
+import { Page, ClearFilters, Table, Th, Tr, Td, EmptyRow, Bubbles, type BubbleColor } from '@/tileos/components/ui/page'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { readQB, ITEM_GROUPS, type QBRead } from './qbimport'
 import { loadQbPrices, qbPrice, useQbPrices } from './qbprices'
 import { ProductPic } from '@/tileos/components/ProductPic'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney } from '@/tileos/data/model'
-import { MAT_CAT, MAT_GROUPS, matGroupOf, ITEM_TYPE_LABEL, type Item, type MatCat, type MatGroup, type PicKind } from '@/tileos/data/items'
+import { MAT_CAT, MAT_GROUPS, matGroupOf, ITEM_TYPE_LABEL, type Item, type MatCat, type PicKind } from '@/tileos/data/items'
 import { MAT_RULES0, type MatRules } from '@/tileos/data/takeoff'
 
 /** the picture for any item — materials by their package, labor by a hammer */
@@ -45,8 +44,6 @@ export function setItemPhoto(id: string, f: File) {
   }
   r.readAsDataURL(f)
 }
-const CAT_ICON: Record<MatCat, React.ReactNode> = { mortar: <Layers />, grout: <Grid3x3 />, waterproofing: <Droplets />, membrane: <ScrollText />, board: <PanelTop />, prep: <Shovel />, trim: <Ruler />, supplies: <Wrench />, care: <SprayCan /> }
-const CAT_COLOR: Record<MatCat, BubbleColor> = { mortar: 'indigo', grout: 'amber', waterproofing: 'blue', membrane: 'orange', board: 'violet', prep: 'cyan', trim: 'slate', supplies: 'slate', care: 'green' }
 
 type Tab = 'ours' | 'material' | 'labor'
 const UNITS = ['SF', 'LF', 'EA', 'HR', 'LS', 'bag', 'pail', 'tube', 'unit', 'box']
@@ -159,8 +156,9 @@ export function ItemsPage() {
               {/* (Dec 24, Jacob: "write how much each thing… set the amounts for each item") what it covers, the
                   takeoff's own numbers — changed right here */}
               <Th w="12rem" className="max-lg:hidden">Covers</Th>
-              <Th right className="w-[8rem] max-md:w-[5.75rem]">We pay</Th>
-              <Th w="3rem" />
+              <Th right className="w-[8rem] max-md:w-[6.25rem]">We pay</Th>
+              {/* (a phone: the line itself opens it, with all of this in it) */}
+              <Th w="3rem" className="max-sm:hidden" />
             </tr>
           </thead>
           <tbody>
@@ -298,7 +296,7 @@ function MatRow({ i, can }: { i: Item; can?: boolean }) {
           : <span className="text-[0.875rem] text-muted">{COVERS_WORDS[i.id] || ''}</span>}
       </Td>
       <Td right><MoneyEdit value={i.cost} empty="No price" can={can} label={`What we pay · ${i.name}`} onSave={(n) => setItem(i.id, { cost: n })} mark="cost" unit={i.unit} /></Td>
-      <Td right>{can && <ItemMenu i={i} />}</Td>
+      <Td right className="max-sm:hidden">{can && <ItemMenu i={i} />}</Td>
     </Tr>
   )
 }

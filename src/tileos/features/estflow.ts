@@ -4,7 +4,7 @@
 import { useStore, addHist, newTask, closeTasks, meOf, NOW, type Store } from '@/tileos/store'
 import { keepFiles } from '@/tileos/lib/files'
 import { PEOPLE, fmtMoney, PRICING_STAGES, type PersonKey, type Role } from '@/tileos/data/model'
-import { curRev, revTotal, teamOf, openNotes, bucketOf, EST_STEP, EST_TEAM0, type Estimate, type EstStep, type EstLine, type EstNote, type EstTeam } from '@/tileos/data/estimates'
+import { curRev, revTotal, teamOf, openNotes, EST_TEAM0, type Estimate, type EstStep, type EstLine, type EstNote, type EstTeam } from '@/tileos/data/estimates'
 import { AREA_PRESETS, SURFACES, customSurface, uniqueArea, sortAreas, type AreaPreset, type SurfaceDef } from '@/tileos/data/areas'
 import { QB_SURFACE_ITEMS } from '@/tileos/data/qbitems'
 import { estSend, newLine } from './flows2'
@@ -325,9 +325,6 @@ export function applyAiDraft(estId: string) {
     `Draft added · ${lines.length} lines from the plans · ${plural(flags.length + (d.general?.length || 0), 'thing')} to check`,
   )
 }
-
-/* ================= who does what, by default and per estimate ================= */
-export const TEAM_LABEL: Record<keyof EstTeam, string> = { takeoff: 'Takeoff', review: 'Office review', final: 'Final review', follow: 'Follows up' }
 export const TEAM_KEYS: (keyof EstTeam)[] = ['takeoff', 'review', 'final', 'follow']
 /** who can be put on an estimate step */
 export const EST_PEOPLE: PersonKey[] = ['takeoff', 'estimator', 'ys', 'office']
@@ -339,7 +336,6 @@ export const companySurfaces = (s: { rules: Store['rules'] }): SurfaceDef[] => {
   return [...SURFACES, ...(s.rules.surfaces || [])].map((x) => (pick[x.key] ? { ...x, itemId: pick[x.key] } : x))
 }
 export const surfaceOf = (s: { rules: Store['rules'] }, key: string): SurfaceDef => companySurfaces(s).find((x) => x.key === key || x.label.toLowerCase() === key.toLowerCase()) || customSurface(key)
-const STEP_ROLE: Partial<Record<PersonKey, Role>> = { ys: 'owner', takeoff: 'takeoff', estimator: 'estimator', office: 'office' }
 
 /** one line per surface — square feet left for the takeoff, each-items (a niche, a saddle) start at 1 */
 export function linesForArea(s: Pick<Store, 'rules' | 'items'>, area: string, keys: string[]): EstLine[] {
@@ -420,34 +416,6 @@ export function newEstimate(d: NewEstimate) {
   return { jobId: id, estId }
 }
 
-/** put someone else on a step; if the estimate is on that step right now, it moves to them with its task */
-export function setEstTeam(estId: string, key: keyof EstTeam, who: PersonKey) {
-  S().commit((s) => {
-    const e = s.estimates.find((x) => x.id === estId)
-    if (!e) return
-    const was = teamOf(e)[key]
-    if (was === who) return
-    e.team = { ...teamOf(e), [key]: who }
-    e.people = { ...(e.people || {}), [key]: [who] }
-    if (key === 'takeoff') e.estimator = who
-    const b = bucketOf(e)
-    const j = s.jobs[e.jobId]
-    const moveIt = b === key || (key === 'follow' && b === 'sent')
-    if (moveIt) {
-      s.tasks.forEach((t) => {
-        const mine = key === 'follow' ? t.jobId === e.jobId && t.type === 'Pricing' && t.state !== 'done' && /^Follow up on/.test(t.title) : t.action?.kind === 'estimate:' + e.id && t.state !== 'done'
-        if (!mine) return
-        t.owner = who
-        t.for = [STEP_ROLE[who] || 'office']
-        t.log.push({ date: NOW, who: me(), text: `Handed from ${PEOPLE[was].short} to ${PEOPLE[who].short}` })
-      })
-      if (j?.next) j.next.owner = who
-      if (key !== 'follow') e.since = NOW
-    }
-    e.log.push({ date: NOW, who: me(), text: `${TEAM_LABEL[key]}: ${PEOPLE[who].name} (was ${PEOPLE[was].short})` })
-  }, `${TEAM_LABEL[key]} · ${PEOPLE[who].name}`, { sub: bucketOf(S().estimates.find((x) => x.id === estId)!) === key ? `It moved to ${PEOPLE[who].short}’s Today.` : undefined })
-}
-
 /* ================= the company learns what its people type ================= */
 /** an area or a surface someone types on an estimate that isn't on the company's lists yet goes on them — every next
  *  estimate offers it (Settings → Estimates, where it can be taken off again). "Girls bath #2" teaches "Girls bath". */
@@ -511,16 +479,6 @@ export function estRemoveArea(estId: string, area: string) {
     r.lines = r.lines.filter((l) => l.area !== area)
     if (r.areas) r.areas = r.areas.filter((a) => a.name !== area)
   }, `${area} removed`)
-}
-
-/* ================= the company lists (Settings) ================= */
-export function setCompanyTeam(key: keyof EstTeam, who: PersonKey) {
-  S().commit((s) => {
-    s.rules.estTeam = { ...companyTeam(s), [key]: who }
-    /* the people on the step: the new one leads, anyone else on it stays */
-    const was = s.rules.estPeople?.[key]
-    if (was?.length) s.rules.estPeople = { ...s.rules.estPeople, [key]: [who, ...was.filter((p) => p !== who && p !== companyTeam(s)[key])] }
-  }, `New estimates: ${TEAM_LABEL[key].toLowerCase()} by ${PEOPLE[who].name}`)
 }
 export function addCompanyArea(name: string, keys: string[]) {
   S().commit((s) => {

@@ -16,7 +16,6 @@ import { noteHeard } from '@/tileos/lib/robottime'
 export type Hearer = (audioBase64: string, hint: string, signal?: AbortSignal, opts?: { type?: string; live?: boolean }) => Promise<string>
 let hearer: Hearer | undefined
 export const setHearer = (fn: Hearer | undefined) => { hearer = fn }
-export const canTranscribe = () => !!hearer
 
 const SR = (): any => (typeof window !== 'undefined' ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : undefined)
 const recordable = () => typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof (window as any).MediaRecorder !== 'undefined'

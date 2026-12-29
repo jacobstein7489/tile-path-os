@@ -1,30 +1,27 @@
 /* Field work: the daily update against the original plan, the room diary with photos and videos,
  * a change asked on site (one click starts the change order, the installer PO change and the tile),
  * the designer meeting and the height check. */
-import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
 import {
-  Play, ImagePlus, X, ChevronLeft, ChevronRight, Check, Send, ArrowLeftRight, PauseCircle, Package, Receipt, HardHat, Camera,
-  CheckCircle2, Circle, Ban, Clock3, Plus, Eye, CalendarClock, Ruler, Sparkles, FileText, Images, AlertTriangle,
+  Play, X, ChevronLeft, ChevronRight, Check, Send, ArrowLeftRight, PauseCircle, Package, Receipt, HardHat, 
+  CheckCircle2, Circle, Ban, Clock3, CalendarClock, Ruler, FileText, Images,
 } from 'lucide-react'
 import { toast } from '@/tileos/lib/pop'
 import { useStore } from '@/tileos/store'
-import { Button, Pill, Avatar, Chip, Field, TextInput, TextArea, Card, CardHeader, Empty, IconCircle, Segmented, Count, Stepper as NumStepper, WIN_TITLE } from '@/tileos/components/ui/core'
-import { Modal, Pop } from '@/tileos/components/ui/overlay'
-import { FlowSteps } from '@/tileos/components/ui/page'
+import { Button, Pill, Avatar, Chip, Field, TextInput, Empty, Stepper as NumStepper, WIN_TITLE } from '@/tileos/components/ui/core'
+import { Modal } from '@/tileos/components/ui/overlay'
 import { Swatch, TileImg } from '@/tileos/components/ui/swatch'
-import { Bar, MiniSteps } from '@/tileos/components/ui/progress'
-import { cn, TONE } from '@/tileos/lib/utils'
+import { MiniSteps } from '@/tileos/components/ui/progress'
+import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, personOf, type Job, type PersonKey } from '@/tileos/data/model'
-import { SURF_LABEL, SURF_TONE, surfacePct, jobPct, roomPct, floorsOf, countedOf, type Room, type Surface, tileOf, tilesOf, tileLine } from '@/tileos/data/jobs'
-import { TILED_PCT, PREP_PCT, lineWord, pctWord, prepFits, startOfDay } from './progress'
+import { SURF_LABEL, surfacePct, type Room, type Surface, tileOf, tilesOf, tileLine } from '@/tileos/data/jobs'
+import { lineWord, pctWord } from './progress'
 import { takesTile } from './steps'
-import { GREEN, ProgBar, PROG_WORD, PAPER, FloorBand, ROOM_BAND, ROOM_GRAY, ROOM_NAME } from './job/kit'
+import { ProgBar, PROG_WORD } from './job/kit'
 import type { Media } from '@/tileos/data/field'
-import { sendDailyUpdate, siteChange, sendCO, approveChange, logMeeting, recordHeights, nextCO, setWalk } from './flows'
-import { TODAY, dayShort, addDays, dow, labelFromIso, md } from '@/tileos/lib/today'
+import { siteChange, sendCO, approveChange, logMeeting, recordHeights, nextCO, setWalk } from './flows'
+import { TODAY, dayShort, addDays, dow, labelFromIso } from '@/tileos/lib/today'
 import { SearchSelect } from '@/tileos/components/ui/select'
-import { keepFiles } from '@/tileos/lib/files'
 import { useFileSrc } from '@/tileos/lib/mediasrc'
 
 type MediaX = Media & { room?: string; day?: string; who?: PersonKey }
@@ -125,16 +122,6 @@ export function MediaModal({ items, index: start, level }: { items: MediaX[]; in
     </Modal>
   )
 }
-
-/* ================= progress bits ================= */
-function Delta({ from, to }: { from: number; to: number }) {
-  return (
-    <span className="relative block h-2 w-full overflow-hidden rounded-full bg-wash-2">
-      <span className={cn('absolute inset-y-0 left-0 rounded-full', from >= 100 ? 'bg-ok-500/60' : 'bg-brand-200')} style={{ width: `${from}%` }} />
-      <span className={cn('absolute inset-y-0 rounded-full', to >= 100 ? 'bg-ok-500' : 'bg-brand-600')} style={{ left: `${from}%`, width: `${Math.max(0, to - from)}%` }} />
-    </span>
-  )
-}
 const stateDot = (x: Surface) =>
   x.state === 'done' ? <CheckCircle2 className="h-[1.125rem] w-[1.125rem] shrink-0 fill-[#2c4a3e] text-white" /> :
   ['blocked'].includes(x.state) ? <Ban className="h-[1.125rem] w-[1.125rem] shrink-0 text-bad-500" /> :
@@ -228,27 +215,6 @@ export function RoomDiary({ job, room, log }: { job: Job; room: Room; /** (Dec 3
       ) : (
         <Empty icon={<Images className="h-6 w-6" />} title="No updates for this room yet" sub="The crew’s daily update fills this in. What was tiled each day, with photos and videos." className="py-8" />
       )}
-    </div>
-  )
-}
-
-export function RoomPhotos({ job, room }: { job: Job; room: Room }) {
-  const s = useStore()
-  const all = roomMedia(s.diary[job.id], room.name)
-  if (!all.length) return <Empty icon={<Images className="h-6 w-6" />} title="No photos yet" sub="Photos and videos from the daily updates land here, by room." className="py-12" />
-  const samples = all.some((m) => !m.url)
-  return (
-    <div className="px-6 py-5 max-sm:px-4">
-    {samples && <div className="mb-4 flex items-center gap-2 rounded-xl bg-wash px-3.5 py-2.5 text-[0.8125rem] text-muted"><Images className="h-4 w-4 shrink-0" />Sample pictures for the demo. In the real app the crew’s photos and videos land here from their phones.</div>}
-    <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-2">
-      {all.map((m, i) => (
-        <div key={m.id} className="min-w-0">
-          <MediaTile m={m} onClick={() => s.open({ t: 'media', items: all, index: i })} />
-          <div className="mt-1.5 truncate text-[0.8125rem] font-medium text-ink">{m.cap}</div>
-          <div className="truncate text-[0.75rem] text-muted">{m.day}{m.surface ? ` · ${m.surface}` : ''}</div>
-        </div>
-      ))}
-    </div>
     </div>
   )
 }
@@ -489,24 +455,6 @@ export function SiteChangeForm({ jobId, by, meeting, onDone, onCancel }: { jobId
     </section>
   )
 }
-function Effect({ on, disabled, onToggle, icon, title, sub }: { on: boolean; disabled?: boolean; onToggle?: () => void; icon: React.ReactNode; title: string; sub: string }) {
-  return (
-    <div className={cn('flex items-start gap-3 rounded-xl border bg-white p-3', on ? 'border-line' : 'border-dashed border-line opacity-70')}>
-      <span className={cn('mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', on ? 'bg-brand-50 text-brand-600' : 'bg-wash-2 text-faint')}>{icon}</span>
-      <div className="min-w-0 flex-1">
-        <div className="text-[0.875rem] font-semibold text-ink">{title}</div>
-        <div className="text-[0.78125rem] leading-snug text-muted">{sub}</div>
-      </div>
-      {onToggle && !disabled ? (
-        <button onClick={onToggle} role="switch" aria-checked={on} aria-label={title} className={cn('mt-1 inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition', on ? 'bg-brand-600' : 'bg-[#D5DBE4]')}>
-          <span className={cn('h-4 w-4 rounded-full bg-white shadow transition', on && 'translate-x-4')} />
-        </button>
-      ) : (
-        on && <Check className="mt-1.5 h-4 w-4 shrink-0 text-brand-600" strokeWidth={2.6} />
-      )}
-    </div>
-  )
-}
 
 /* ================= pricing and approving a change ================= */
 export function ChangeApproveModal({ id, level }: { id: string; level: number }) {
@@ -707,56 +655,6 @@ export function HeightsModal({ jobId, taskId, level }: { jobId: string; taskId?:
         {!walls.length && <div className="px-4 py-6 text-[0.875rem] text-muted">No walls on this project.</div>}
       </div>
     </Modal>
-  )
-}
-
-/* ================= the installer PO on the project's money tab ================= */
-export function InstallerPOCard({ job }: { job: Job }) {
-  const s = useStore()
-  const ipo = s.ipos.find((p) => p.jobId === job.id && !p.extra)
-  if (!ipo)
-    return (
-      <Card>
-        <CardHeader title="Installer PO" sub="What we pay the crew for this project." />
-        <div className="px-6 pb-6 max-sm:px-4">
-          <div className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[0.875rem] text-muted">No crew yet. The installer PO goes out when a crew is booked.</div>
-        </div>
-      </Card>
-    )
-  const base = ipo.lines.reduce((n, l) => n + l.amount, 0)
-  const extra = ipo.changes.filter((c) => c.status !== 'pending').reduce((n, c) => n + c.amount, 0)
-  const ST = { pending: { l: 'Waiting on approval', tone: 'warn' as const }, sent: { l: `Sent to ${PEOPLE[ipo.crew].name}`, tone: 'info' as const }, accepted: { l: 'Accepted', tone: 'ok' as const } }
-  return (
-    <Card className="overflow-hidden">
-      <CardHeader
-        title={`Installer PO · ${ipo.id}`}
-        sub={`What we pay ${PEOPLE[ipo.crew].name} for this project. Every change is its own line.`}
-        action={<Pill tone="ok" size="md"><HardHat className="h-3.5 w-3.5" />{ipo.status} {ipo.date}</Pill>}
-      />
-      <div className="border-t border-line-2">
-        {ipo.lines.map((l) => (
-          <div key={l.item} className="grid grid-cols-[minmax(0,1fr)_auto_5.625rem] items-center gap-4 border-b border-line-2 px-6 py-3 text-[0.875rem] max-sm:px-4">
-            <span className="min-w-0 truncate font-medium text-ink">{l.item}</span>
-            <span className="text-[0.8125rem] text-muted">{l.qty}</span>
-            <span className="text-right font-semibold tnum text-ink">{fmtMoney(l.amount)}</span>
-          </div>
-        ))}
-        {ipo.changes.map((c) => (
-          <div key={c.co} className="grid grid-cols-[minmax(0,1fr)_auto_5.625rem] items-center gap-4 border-b border-line-2 bg-vio-50/40 px-6 py-3 text-[0.875rem] max-sm:grid-cols-[minmax(0,1fr)_5.625rem] max-sm:px-4">
-            <span className="min-w-0">
-              <span className="block truncate font-medium text-ink">{c.co} · {c.text}</span>
-              <span className="block text-[0.78125rem] text-muted">{c.qty}</span>
-            </span>
-            <span className="max-sm:order-last max-sm:col-span-2"><Pill tone={ST[c.status].tone} size="sm">{ST[c.status].l}</Pill></span>
-            <span className={cn('text-right font-semibold tnum', c.status === 'pending' ? 'text-muted' : 'text-ink')}>{c.amount >= 0 ? '+' : '−'}{fmtMoney(Math.abs(c.amount))}</span>
-          </div>
-        ))}
-        <div className="flex items-center justify-between gap-3 px-6 py-3.5 text-[0.875rem] max-sm:px-4">
-          <span className="text-muted">Total with approved changes{smp(' · sample amounts')}</span>
-          <span className="text-[1rem] font-bold tnum text-ink">{fmtMoney(base + extra)}</span>
-        </div>
-      </div>
-    </Card>
   )
 }
 

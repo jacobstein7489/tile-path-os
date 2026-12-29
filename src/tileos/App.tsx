@@ -15,7 +15,7 @@ import { ReadingBar } from '@/tileos/features/readcard'
 import { TipProvider, DockedCtx, OverDockCtx, InsideCtx } from '@/tileos/components/ui/overlay'
 import { Safe } from '@/tileos/components/ui/safe'
 import { Button } from '@/tileos/components/ui/core'
-import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, JobPickModal, NobodyModal, TheirList, NobodyLine, theirToday, TheirLineModal } from '@/tileos/features/mytasks'
+import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, NobodyModal, TheirList, NobodyLine, theirToday, TheirsHere } from '@/tileos/features/mytasks'
 import { CaptureModal } from './features/capture'
 import { InboxPage } from '@/tileos/features/inbox'
 import { EventModal } from '@/tileos/features/agenda'
@@ -52,20 +52,20 @@ import { NewTilePOModal, PartCameModal } from '@/tileos/features/tilepo'
 import { SubPaperModal } from '@/tileos/features/subpapers'
 import { JobPage } from '@/tileos/features/job/workspace'
 import { SurfaceModal, TileModal } from '@/tileos/features/job/scope-tab'
-import { ProjectWindow, RoomModal, ScopeDocModal, FilesModal, HistoryModal, WhatsOpenModal, ScopeWinModal, OrdersWinModal, MoneyWinModal } from '@/tileos/features/job/project-window'
+import { ProjectWindow, RoomModal, ScopeDocModal, FilesModal, HistoryModal, ScopeWinModal } from '@/tileos/features/job/project-window'
 import { InstallSurfaceModal } from '@/tileos/features/job/rooms'
 import { NeedModal } from '@/tileos/features/requests'
-import { StageModal } from '@/tileos/features/job/stage'
 import { BuildRoomsModal } from '@/tileos/features/job/overview'
 import { AssignModal, BookingModal } from '@/tileos/features/schedule'
 import { MoneyModal } from '@/tileos/features/money'
+import { depositOf } from '@/tileos/features/taskbill'
 import { FollowUpModal, AwardModal } from '@/tileos/features/pricing'
 import { RecordModal } from '@/tileos/features/record'
 import { ProblemModal } from '@/tileos/features/problem'
 import { TouchupsModal, NoteModal } from '@/tileos/features/touchups'
 import { TodosModal } from '@/tileos/features/todos'
 import { AsksModal } from '@/tileos/features/asks'
-import { ChecklistModal, InstallerModal } from '@/tileos/features/job/checklist'
+import { InstallerModal } from '@/tileos/features/job/checklist'
 import { MediaModal, SiteChangeModal, ChangeApproveModal, MeetingModal } from '@/tileos/features/field'
 import { DailyModal } from '@/tileos/features/job/update'
 import { FilmHere } from '@/tileos/features/job/filmit'
@@ -81,7 +81,6 @@ import { PayPage, PayModal, PayWeekModal } from '@/tileos/features/pay-page'
 import { ProgressModal } from '@/tileos/features/progress-page'
 import { IncomingWatcher } from '@/tileos/features/incoming'
 import { DidItModal } from '@/tileos/features/didit'
-import { WhoWhatModal } from '@/tileos/features/whowhat'
 import { LateModal } from '@/tileos/features/late'
 import { CheckInModal, ReportModal, reportOn } from '@/tileos/features/teamreport'
 import { EditProjectModal } from '@/tileos/features/job/plan'
@@ -106,7 +105,6 @@ import { JobProfitModal, BuilderReportModal } from '@/tileos/features/profit'
 import { ReportsPage } from '@/tileos/features/reports'
 import { LeadsPage } from '@/tileos/features/leads'
 import { LeadModal, LeadNewModal, LeadImportModal, LeadGoalModal, LeadPickModal } from '@/tileos/features/leadlist'
-import { GlanceModal } from '@/tileos/features/projglance'
 import { WinRateModal } from '@/tileos/features/winrate'
 import { QbEstWindow } from '@/tileos/features/qbestlist'
 import { EstNoneModal } from '@/tileos/features/estreq'
@@ -125,7 +123,6 @@ import { RoundsModal, ClipsUploader } from './features/rounds'
 import { SendBillModal } from './features/sendbill'
 import { MailWordsModal } from './features/mailwords'
 import { SendingBar } from './features/sending'
-import { DayCallsModal, DaySitesModal } from './features/myday'
 import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
 import { PartModal } from './features/job/standing'
 import { QbJobsModal } from '@/tileos/features/qbjobsui'
@@ -157,12 +154,18 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
       /* a task that is a getting-ready step opens the step's own window */
       const t = useStore.getState().tasks.find((x) => x.id === m.id)
       const [jobId, k] = (t?.step || '').split(':')
+      const dep = k === 'deposit' ? depositOf(useStore.getState(), jobId) : undefined
+      if (dep) return <MoneyModal id={dep.id} level={level} />
       if (t && jobId && jobId !== '*' && k && useStore.getState().jobs[jobId]) return <StepModal jobId={jobId} k={k} level={level} />
       /* (Dec 22) a lead's follow-up opens the lead: call them, what they said (that sets the next one) */
       if (t?.lead && t.state !== 'done' && (useStore.getState().leads || []).some((x) => x.id === t.lead)) return <LeadModal id={t.lead} level={level} />
       return <TaskModal id={m.id} level={level} call={!!m.call} ordered={!!m.ordered} follow={!!m.follow} cal={m.cal} reply={m.reply} inbox={m.inbox} />
     }
-    case 'step': return <StepModal jobId={m.jobId} k={m.k} level={level} />
+    case 'step': {
+      /* (Dec 28) the deposit is a bill: its own window, the same from everywhere */
+      const dep = m.k === 'deposit' ? depositOf(useStore.getState(), m.jobId) : undefined
+      return dep ? <MoneyModal id={dep.id} level={level} /> : <StepModal jobId={m.jobId} k={m.k} level={level} />
+    }
     case 'new': return <NewPickerModal jobId={m.jobId} level={level} />
     case 'fresh': return <FreshModal mode={m.mode} level={level} />
     case 'delete': return <DeleteModal kind={m.kind} id={m.id} level={level} />
@@ -176,12 +179,8 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'asks': return <AsksModal who={m.who} ids={m.ids || []} level={level} />
     case 'note': return <NoteModal jobId={m.jobId} level={level} />
     case 'invite': return <InviteModal k={m.key} level={level} />
-    case 'checklist': return <ChecklistModal jobId={m.jobId} level={level} />
     case 'installerwin': return <InstallerModal jobId={m.jobId} level={level} />
-    case 'whatsopen': return <WhatsOpenModal jobId={m.jobId} level={level} />
     case 'scopewin': return <ScopeWinModal jobId={m.jobId} level={level} />
-    case 'orderswin': return <OrdersWinModal jobId={m.jobId} level={level} />
-    case 'moneywin': return <MoneyWinModal jobId={m.jobId} level={level} />
     case 'crewreport': return <CrewReportModal taskId={m.taskId} day={m.day} level={level} />
     case 'qbjobs': return <QbJobsModal level={level} />
     case 'video': return <VideoModal jobId={m.jobId} from={m.from} update={m.update} here={m.here} level={level} />
@@ -190,10 +189,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'visitsend': return <VisitSendModal jobId={m.jobId} level={level} />
     case 'sendbill': return <SendBillModal id={m.id} way={m.way} level={level} />
     case 'visitsendall': return <VisitSendAllModal level={level} />
-    case 'theirline': return <TheirLineModal who={m.who} id={m.id} what={m.what} kind={m.kind} when={m.when} late={m.late} sub={m.sub} open={m.open} jobId={m.jobId} level={level} />
     case 'rounds': return <RoundsModal level={level} />
-    case 'daycalls': return <DayCallsModal level={level} />
-    case 'daysites': return <DaySitesModal level={level} />
     case 'dailies': return <DailiesModal who={m.who} jobs={m.jobs} level={level} />
     case 'trips': return <TripsModal who={m.who} day={m.day} level={level} />
     case 'stepbatch': return <StepBatchModal k={m.k} jobs={m.jobs || []} level={level} />
@@ -287,7 +283,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'customer': return <ClientProfile id={m.id} level={level} />
     case 'assign': return <AssignModal jobId={m.jobId} crew={m.crew} start={m.start} level={level} />
     case 'booking': return <BookingModal id={m.id} level={level} />
-    case 'stage': return <StageModal jobId={m.jobId} k={m.key} level={level} />
     case 'drain': return <DrainModal level={level} />
     case 'co004': return <CO004Modal level={level} />
     case 'thinset': return <ThinsetModal level={level} />
@@ -298,7 +293,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'roles': return <RolesModal level={level} />
     case 'myname': return <MyNameModal level={level} />
     case 'jobcontact': return <JobContactModal jobId={m.jobId} index={m.index} level={level} />
-    case 'whowhat': return <WhoWhatModal level={level} first={m.first} />
     case 'late': return <LateModal who={m.who} role={m.role} job={m.job} level={level} />
     case 'notify': return <NotifyModal level={level} at={m.at} />
     case 'checkin': return <CheckInModal who={m.who} level={level} />
@@ -307,7 +301,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'subpage': return <SubPageModal who={m.who} link={m.link} level={level} />
     case 'handtouch': return <HandTouchupsModal who={m.who} back={m.back} level={level} />
     case 'review': return <ReviewModal who={m.who} level={level} />
-    case 'jobpick': return <JobPickModal level={level} />
     case 'nobodylist': return <NobodyModal level={level} />
     case 'editproject': return <EditProjectModal id={m.id} level={level} />
     case 'dupproject': return <DuplicateModal id={m.id} level={level} />
@@ -316,7 +309,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     /* (Dec 22) Leads: one lead, a new one, bringing them in, the week's goal */
     case 'lead': return <LeadModal id={m.id} level={level} />
     /* (Dec 23) a project at a glance: where it is, what's wrong, what's next — Open for all of it */
-    case 'glance': return <GlanceModal id={m.id} level={level} />
     case 'leadnew': return <LeadNewModal level={level} />
     case 'leadimport': return <LeadImportModal level={level} clients={m.clients} />
     case 'leadgoal': return <LeadGoalModal level={level} />
@@ -332,9 +324,11 @@ function ModalHost() {
     <>
       {/* a window that can't be drawn doesn't open; the page under it stays as it was */}
       {modals.map((m, i) => (
-        <Safe key={[i, m.t, m.id || m.jobId || m.taskId || m.matId || '', m.tab || '', m.room || '', m.view || '', m.surface || '', m.tag || ''].join(':')} name={`Window ${m.t}`}>
+        <Safe key={[i, m.t, m.id || m.jobId || m.taskId || m.matId || '', m.tab || '', m.room || '', m.view || '', m.surface || '', m.tag || ''].join(':')} name={`Window ${m.t}`}
+          /* (Dec 28) it can't be drawn: it's closed, and it says so, never a tap that does nothing */
+          onFail={() => { useStore.getState().closeLevel(i); showPop({ title: 'That didn’t open', sub: 'Close Tile OS, open it again and try once more.' }) }}>
           {/* (Dec 7) one opened from a list with its window beside it is drawn there (overlay's Modal) */}
-          <DockedCtx.Provider value={!!m.dock}><InsideCtx.Provider value={!!m.inside}><OverDockCtx.Provider value={i > 0 && modals.slice(0, i).every((x) => x.dock)}><ModalSwitch m={m} level={i} /></OverDockCtx.Provider></InsideCtx.Provider></DockedCtx.Provider>
+          <DockedCtx.Provider value={!!m.dock}><InsideCtx.Provider value={!!m.inside}><OverDockCtx.Provider value={i > 0 && modals.slice(0, i).every((x) => x.dock)}><TheirsHere theirs={m.theirs}><ModalSwitch m={m} level={i} /></TheirsHere></OverDockCtx.Provider></InsideCtx.Provider></DockedCtx.Provider>
         </Safe>
       ))}
     </>
@@ -486,17 +480,18 @@ function SampleBar() {
     </div>
   )
 }
-/** while the admin tries another login: say so, and one tap back */
+/** while the admin looks through another login's eyes: whose, one line, and one tap back */
 function PreviewBar() {
   const role = useStore((s) => s.role)
   const open = useStore((s) => s.open)
   const label = ROLES.find((r) => r.key === role)?.label.split(' · ')[0] || role
   const who = PEOPLE[meOf(role)]
+  const name = who && !/^(Estimator|Back office|Accounting|Site manager|Office)$/i.test(who.name) ? who.short : ''
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-ink px-4 py-2 text-[0.8125rem] text-white/90">
-      <span>You’re seeing <b className="font-semibold text-white">{who && !/^(Estimator|Back office|Accounting|Site manager|Office)$/i.test(who.name) ? `${who.name}’s` : `a ${label}`}</b> view{who ? ` (${label})` : ''} · exactly what lands on their Today.</span>
-      <button onClick={() => open({ t: 'roles' })} className="rounded-md bg-white/10 px-2.5 py-1 text-[0.78125rem] font-semibold text-white hover:bg-white/20">Someone else</button>
-      <button onClick={backToMe} className="rounded-md bg-white/15 px-2.5 py-1 text-[0.78125rem] font-semibold text-white hover:bg-white/25">Back to me</button>
+    <div className="on-green flex min-h-11 items-center gap-1 bg-forest-800 pl-6 pr-3 text-[0.875rem] max-md:pl-4 max-md:pr-2 max-md:pt-[env(safe-area-inset-top,0px)]" data-preview-bar>
+      <span className="min-w-0 flex-1 truncate text-ink-2">{name ? <><b className="font-semibold text-ink">{name}’s screen</b><span className="max-sm:hidden"> · {label}</span></> : <b className="font-semibold text-ink">{label}</b>}</span>
+      <button type="button" onClick={() => open({ t: 'roles' })} className="shrink-0 rounded-full px-3 py-1.5 font-medium text-ink-2 transition-colors hover:bg-wash hover:text-ink">Someone else</button>
+      <button type="button" onClick={backToMe} className="shrink-0 rounded-full bg-wash px-3 py-1.5 font-semibold text-ink transition-colors hover:bg-wash-2" data-preview-back>Back to me</button>
     </div>
   )
 }

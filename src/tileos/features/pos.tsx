@@ -20,12 +20,13 @@ import { mailLive, emailPO, cancelWords, emailCancel, followWords, emailFollow, 
 import { materialsFromEstimate } from './flows2'
 import { jobEsts } from './poest'
 import { EstTag, type TagCat } from './qbestlist'
+import { PoShell } from './poview'
+import { WIN_SEP } from './winhead'
 import { matStatus, ipoStatus, openAsks, can, askStand, askLow } from './postand'
 import { poStarts, type Start } from './postarts'
 import { withHim } from './pocheck'
 import { takeoff, qtyLabel, methodOf } from './takeoff'
 import { stepsFor, isGettingReady } from './steps'
-import { METHODS } from '@/tileos/data/takeoff'
 import { ActivityRow } from './activity'
 import { ItemPicker } from './estimates'
 import { allowedFor } from './newpicker'
@@ -299,8 +300,8 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
     ) : p.step === 3 && bills ? <Button variant="primary" onClick={() => poNext(p.id)} className={FULL} data-po-billed>Their bill came</Button>
       : p.step === 4 ? <Button variant="primary" onClick={() => poNext(p.id)} className={FULL} data-po-paid>We paid it</Button> : null
   const footer = (
-    <div className="flex w-full items-center gap-2 max-sm:flex-wrap">
-      <span className="mr-auto min-w-0 text-[0.875rem] text-muted empty:hidden max-sm:w-full" data-po-say>
+    <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
+      <span className="mr-auto min-w-0 text-[0.9375rem] text-muted empty:hidden max-sm:w-full" data-po-say>
         {edit ? `${fmtMoney(p.amount)} before` : waiting && !approver ? <span data-po-waiting>Waiting for {p.approval!.to.map(short).join(' or ')} to approve it</span> : cancelled ? 'Kept for the record' : p.step === 3 && !bills ? 'All here. The client pays for it' : ''}
       </span>
       {edit ? <>
@@ -321,9 +322,8 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
       </> : more) : <>{more}{main}</>}
     </div>
   )
-  const BOXED = 'mb-4 rounded-[0.875rem] border border-line bg-white p-4'
+  const BOXED = 'mb-5 rounded-[0.875rem] border border-line bg-white p-4'
   const facts: [string, React.ReactNode, Record<string, string>?][] = [
-    ...(job?.address ? [['Deliver to', job.address] as [string, React.ReactNode]] : []),
     ...(p.storeRef ? [['Their order', p.storeRef] as [string, React.ReactNode]] : []),
     ...(p.why ? [['Why', p.why, { 'data-po-why': '' }] as [string, React.ReactNode, Record<string, string>]] : []),
     ...(mates.length ? [['Ordered with', mates.map((y) => `${y.id} (${s.jobs[y.jobId]?.name || 'Company'})`).join(', '), { 'data-po-batch': '' }] as [string, React.ReactNode, Record<string, string>]] : []),
@@ -333,13 +333,20 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
     ...(p.memo ? [['Note', p.memo] as [string, React.ReactNode]] : []),
   ]
   const notSent = mailLive() && !p.mailed && !p.outside && open
+  /* (Dec 28) the same window as an installer's PO: the job, where it goes and what it costs on the green */
+  const cost = bills ? fmtMoney(edit ? editTotal : p.amount) : 'The client pays'
   return (
-    <Modal level={level} size="lg" onClose={s.close} title={`${job?.name || 'Company'} · ${p.supplier}`} inlineClose footer={footer}>
+    <PoShell level={level} size="est" onClose={s.close} name={job?.name || 'Company'} sub={job?.address ? `Deliver to ${job.address}` : undefined}
+      sideFoot={<>
+        <div className="text-[0.9375rem] text-muted">{bills ? 'This order' : 'Their own tile'}</div>
+        <div className={cn('mt-1 font-display font-bold leading-none tracking-[-0.02em] tnum text-ink', bills ? 'text-[2.25rem]' : 'text-[1.5rem]')} data-po-sum>{cost}</div>
+        {eta && <div className={cn('mt-2.5 text-[0.9375rem] leading-snug', p.late ? 'font-semibold text-bad-600' : 'text-muted')} data-po-eta>{eta}</div>}
+      </>}
+      sum={cost} sumOf={p.supplier} note={eta}
+      title={p.supplier} tag={<span data-po-status><EstTag cat={x.cat} word={x.label} /></span>}
+      line={[p.id, p.date || p.log[0]?.date].filter(Boolean).join(' · ')}
+      footer={footer}>
       <div data-po-win={p.id}>
-        <div className="-mt-1 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.9375rem] text-ink-2">
-          <span data-po-status><EstTag cat={x.cat} word={x.label} /></span>
-          <span>{[p.id, tile ? (bills ? 'Tile we buy' : 'The client’s tile') : p.date || p.log[0]?.date, eta].filter(Boolean).join(' · ')}</span>
-        </div>
         {notSent && !mail && (
           <div className={WARN_ROW} data-mailed="no">
             <span className="min-w-0 flex-1">{to.length ? `${p.supplier} didn’t get an email for this yet.` : `${p.supplier} has no email in Tile OS. Add it on their page.`}</span>
@@ -371,8 +378,8 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
         )}
         <MatTable lines={edit || p.lines} total={edit ? editTotal : p.amount} priced={bills} onChange={edit ? setEdit : undefined} />
         {facts.length > 0 && !edit && (
-          <dl className="m-0 mt-4 grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-2 px-5 text-[0.9375rem] max-sm:px-1">
-            {facts.map(([k, v, at]) => <React.Fragment key={k}><dt className="text-muted">{k}</dt><dd className="m-0 min-w-0 break-words text-ink" {...at}>{v}</dd></React.Fragment>)}
+          <dl className={cn('m-0 mt-4 flex flex-col text-[0.9375rem] leading-snug', WIN_SEP)}>
+            {facts.map(([k, v, at]) => <div key={k} className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-x-3 py-2.5 max-sm:grid-cols-[7.25rem_minmax(0,1fr)]"><dt className="text-muted">{k}</dt><dd className="m-0 min-w-0 break-words text-ink" {...at}>{v}</dd></div>)}
           </dl>
         )}
         {past && (
@@ -382,7 +389,7 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
           </div>
         )}
       </div>
-    </Modal>
+    </PoShell>
   )
 }
 /* a phone's two buttons at the foot: side by side when they fit (what's next is the wide one), else each the whole line */
@@ -687,31 +694,6 @@ function SetupLine({ jobId }: { jobId: string }) {
       Worked out from the scope{guessed > 0 ? <> · <span className="font-medium text-warn-700">{guessed} {guessed === 1 ? 'setup' : 'setups'} to confirm</span></> : null} ·{' '}
       <button type="button" onClick={() => s.open({ t: 'setting', jobId })} className="font-semibold text-brand-700 hover:underline">Change</button>
     </span>
-  )
-}
-
-/** what we decided goes under the tile, surface by surface — the materials are worked out from it */
-export function SetupPanel({ jobId }: { jobId: string }) {
-  const s = useStore()
-  const rows = (s.rooms[jobId] || []).flatMap((r) => r.surfaces.filter((x) => x.sf).map((x) => ({ room: r.name, x, m: methodOf(r.name, x) })))
-  if (!rows.length) return null
-  const guessed = rows.filter((r) => r.m.auto).length
-  return (
-    <div className="overflow-hidden rounded-[0.75rem] border border-line">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line-2 bg-wash px-4 py-2.5">
-        <span className="text-[0.84375rem] font-semibold text-ink">How the floors and walls are set</span>
-        {guessed > 0 && <span className="text-[0.78125rem] text-warn-700">{guessed} not confirmed yet</span>}
-        <Button size="xs" className="ml-auto" onClick={() => s.open({ t: 'setting', jobId })}>Change</Button>
-      </div>
-      <div className="grid grid-cols-2 gap-x-6 px-4 py-1.5 max-md:grid-cols-1">
-        {rows.map((r) => (
-          <div key={r.room + r.x.name} className="flex items-center gap-3 border-b border-line-2 py-1.5 text-[0.8125rem] last:border-0 md:[&:nth-last-child(2):nth-child(odd)]:border-0">
-            <span className="min-w-0 flex-1 truncate text-ink-2"><span className="font-medium text-ink">{r.room}</span> · {r.x.name.toLowerCase()} <span className="tnum text-muted">· {r.x.sf} SF</span></span>
-            <span className={cn('shrink-0 font-semibold', r.m.auto ? 'text-warn-700' : 'text-ink')}>{METHODS[r.m.key].short}</span>
-          </div>
-        ))}
-      </div>
-    </div>
   )
 }
 function Num({ value, onChange, label, money }: { value: number; onChange: (n: number) => void; label: string; money?: boolean }) {

@@ -13,8 +13,6 @@ import { tilesOf } from '@/tileos/data/jobs'
 import { TileOrders, MaterialsNeed } from './takeoff'
 import { tileStatus } from './scope-tab'
 import { takeoff } from '../takeoff'
-import { Button, BAR_MAIN } from '@/tileos/components/ui/core'
-import { ShoppingCart } from 'lucide-react'
 import { Section, Empty, Word } from './kit'
 import { stepsFor, isGettingReady } from '../steps'
 
@@ -81,41 +79,6 @@ export function MaterialsTab({ job, onScope }: { job: Job; onScope: () => void }
     </div>
   )
 }
-/* the one line on top, the same as Billing's: everything that has to come to the job — how much of it is here, what's
- * coming, what's still to order — on a slim bar, and the one thing to do */
-function MaterialsStrip({ job }: { job: Job }) {
-  const s = useStore()
-  const tags = Array.from(new Set([...tilesOf(job.id).map((t) => t.tag), ...s.checks.filter((c) => c.jobId === job.id).map((c) => c.tag)]))
-  const tiles = tags.map((tag) => tileStatus(s, job.id, tag)).filter((x) => !/Not on a wall|No square feet/.test(x.label))
-  const t = takeoff(s, job.id)
-  const tileHere = tiles.filter((x) => x.tone === 'ok').length
-  const tileOrder = tiles.filter((x) => /Not ordered/.test(x.label)).length
-  const tileShort = tiles.filter((x) => x.tone === 'bad').length
-  const matHere = t.lines.filter((l) => l.toOrder <= 0 && l.onSite >= l.need).length
-  const matOrder = t.lines.filter((l) => l.toOrder > 0).length
-  const total = tiles.length + t.lines.length
-  const here = tileHere + matHere
-  if (!total) return null
-  const coming = total - here - tileOrder - tileShort - matOrder
-  const pct = Math.round((here / total) * 100)
-  /* "to order" is ours (the button orders it); tile the GC or the owner hasn't ordered yet is said on its own */
-  const bits = [coming > 0 ? `${coming} coming` : '', matOrder > 0 ? `${matOrder} to order` : '', tileOrder > 0 ? `${tileOrder} tile not ordered yet` : '', tileShort > 0 ? `${tileShort} short` : ''].filter(Boolean)
-  return (
-    <section className="rounded-[0.875rem] border border-line bg-white px-5 py-4 max-sm:px-4" data-materials-strip>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1">
-          <div className="text-[1rem] text-ink-2"><b className="text-[1.125rem] font-semibold tnum text-ink">{here} of {total}</b> on site{bits.length ? <><span className="text-faint"> · </span><span className={tileShort ? 'text-ink' : undefined}>{bits.join(' · ')}</span></> : <span className="text-[#2c8a5b]"> · everything is here</span>}</div>
-          <div className="mt-2 h-1.5 max-w-[32rem] overflow-hidden rounded-full bg-wash-3" title={`${pct}% on site`}><div className="h-full rounded-full bg-[#2c8a5b]" style={{ width: `${Math.max(here ? 3 : 0, pct)}%` }} /></div>
-          <div className="mt-1.5 text-[0.75rem] text-muted">Tile {tileHere} of {tiles.length} here · our materials {matHere} of {t.lines.length} here</div>
-        </div>
-        {matOrder > 0 && <Button variant="primary" className={cn(BAR_MAIN, 'max-sm:w-full')} icon={<ShoppingCart />} onClick={() => s.open({ t: 'newpo', jobId: job.id, fromTakeoff: true })}>Order what’s missing · {matOrder}</Button>}
-      </div>
-    </section>
-  )
-}
-
-/** the window with the same (from a link that asks for the orders) */
-export const POsTab = MaterialsTab
 /** one PO on a project, one line: which order · what's on it · how much · where it's at */
 function PORow({ onClick, title, sub, amount, status }: { onClick: () => void; icon?: React.ReactNode; title: string; sub: React.ReactNode; amount?: number; status: React.ReactNode }) {
   return (

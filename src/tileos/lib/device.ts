@@ -129,8 +129,6 @@ const setReady = (on: boolean) => { if (ready === on) return; ready = on; readyW
 /** a new version is waiting */
 export const updateReady = () => ready
 export function watchUpdateReady(f: () => void) { readyWatch.add(f); return () => { readyWatch.delete(f) } }
-/** for the test app: as if a new version were waiting */
-export const showUpdateReady = (on = true) => setReady(on)
 
 /* ---- nothing going on ---- */
 let lastTouch = 0
@@ -207,15 +205,6 @@ export function freshSame(mine = MINE): boolean {
   let was: string | null = null
   try { was = sessionStorage.getItem(FRESH); sessionStorage.removeItem(FRESH) } catch { /* fine */ }
   return was === mine
-}
-/** "is there a newer one?" — Version in the account menu: a newer one opens right away */
-export async function checkNow(o: Ask & { reload?: () => void } = {}): Promise<'same' | 'updating' | 'error'> {
-  let s: { to: string } | null
-  try { s = await serverNewer(o) } catch { return 'error' }
-  if (!s) return 'same'
-  pending = s.to
-  await move(s.to, { hard: true, reload: o.reload })
-  return 'updating'
 }
 /** look once: 'moved' (it's reloading), 'later' (the button shows; it moves once nothing's going on), 'stuck' (it
  *  moved to that one a moment ago and it didn't take: only the button) */

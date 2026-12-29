@@ -6,7 +6,7 @@
  *   What the client has paid shows alongside, for anyone who waits for the money before paying out. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
-import { Percent, Users, HandCoins, CircleCheckBig, Plus, Trash2, Building2, UserRound, Wallet } from 'lucide-react'
+import { Users, HandCoins, CircleCheckBig, Plus, Trash2, Building2, UserRound, Wallet } from 'lucide-react'
 import { useStore, NOW, meOf, type Store } from '@/tileos/store'
 import { Button, TextInput, Field } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
@@ -62,12 +62,6 @@ export function addSalesPerson(name: string, o: { email?: string; phone?: string
   }, `${name.trim()} added as a salesperson`, { undo: false })
   return id
 }
-export function editSalesPerson(id: string, patch: Partial<SalesPerson>) {
-  S().commit((s) => {
-    const p = s.rules.commission?.people?.find((x) => x.id === id)
-    if (p) Object.assign(p, patch)
-  }, 'Saved', { undo: false })
-}
 /** off the list — only someone who was never paid a commission (their history stays otherwise) */
 export function removeSalesPerson(id: string) {
   const s0 = S()
@@ -96,15 +90,6 @@ export function setCompanyRate(rate: number, everywhere: boolean) {
       })
     }
   }, `Commission rate ${pct(rate)}`, { sub: everywhere ? 'On every client and project that had the old rate, and on the ones to come.' : 'On the salespeople given to a client from now on.' })
-}
-export function putOnProject(jobId: string, who: string) {
-  const s0 = S()
-  const name = salesPeople(s0).find((x) => x.id === who)?.name || 'Salesperson'
-  s0.commit((s) => {
-    const j = s.jobs[jobId]
-    if (!j || (j.sales || []).some((x) => x.who === who)) return
-    ;(j.sales ||= []).push({ who, rate: rateOf(s) })
-  }, `${name} is on ${s0.jobs[jobId]?.name}`, { undo: false, sub: `${pct(rateOf(s0))} of what’s invoiced on it.` })
 }
 export function setShareRate(jobId: string, who: string, rate: number) {
   S().commit((s) => {

@@ -10,11 +10,11 @@
  * One installer is one name: the same man twice on the team ("Leo", and "LEO" from a vendor list) is one row, one
  * color. On a phone the same week and month; what's ready to book is its own tab. */
 import * as React from 'react'
-import { ChevronLeft, ChevronRight, CalendarDays, Plus, TriangleAlert, PauseCircle, CalendarX2, Users, HardHat, CalendarCheck2, CalendarPlus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, TriangleAlert, PauseCircle } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Avatar, Button, Segmented } from '@/tileos/components/ui/core'
 import { Tip, Pop, Modal } from '@/tileos/components/ui/overlay'
-import { Page, Card, Bubbles } from '@/tileos/components/ui/page'
+import { Page } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, CREW_BLOCK, type PersonKey, type Job } from '@/tileos/data/model'
 import { addBusinessDays } from './flows'
@@ -88,8 +88,6 @@ export function oneCrew(s: Pick<Store, 'inactive'>): (c?: PersonKey) => PersonKe
   })
   return (c) => (c ? to.get(c) || c : c)
 }
-/** kept for the pages that still ask for crew bars */
-export const barsOf = (s: Store) => itemsOf(s).filter((i) => i.crew)
 /** ready projects with no start date yet — nothing to put on a day */
 const undated = (s: Store) => rowsOf(s).filter((r) => !r.p.targetISO && !s.bookings.some((b) => b.jobId === r.j.id))
 
@@ -140,8 +138,6 @@ function CrewKey({ crews, hold }: { crews: string[]; hold: boolean }) {
   )
 }
 const sub = (it: Item) => (it.hold ? `On hold · ${it.hold}` : it.kind === 'tobook' ? 'Ready to book. Pick an installer' : it.kind === 'planned' ? `${PEOPLE[it.crew!].short} · planned, not booked` : it.kind === 'pending' ? `Waiting for ${PEOPLE[it.crew!].short} to confirm` : it.kind === 'ongoing' ? `${it.crew ? PEOPLE[it.crew].short : 'No installer yet'} · in progress, no days booked` : `${PEOPLE[it.crew!].short} · ${it.label}`)
-
-type Focus = 'all' | 'working' | 'free' | 'tobook' | 'hold'
 export function GamePlanPage() {
   const s = useStore()
   const [viewRaw, setViewRaw] = React.useState<View>(() => { try { const v = localStorage.getItem('gp-view') as View; return v === 'month' ? 'month' : 'week' } catch { return 'week' } })

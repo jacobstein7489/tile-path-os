@@ -45,9 +45,8 @@ export function AsksModal({ who, ids, level }: { who: PersonKey; ids: string[]; 
           ) : undefined}
         />
       }
-      bodyClass="px-6 py-5 max-sm:px-4"
     >
-      <div className="-mx-6 -my-5 max-sm:-mx-4" data-asks={ids.join(',')}>
+      <div className="-mx-6 -mb-3 -mt-2 max-sm:-mx-4 [&>*:first-child]:border-t-0" data-asks={ids.join(',')}>
         {ts.filter((t) => t.state !== 'done').map((t) => <TodoLine key={t.id} t={t} last={open.length === 1} />)}
         <DoneFold n={done.length} className="border-t border-line-2 px-6 first:border-t-0 max-sm:px-4">{done.map((t) => <TodoLine key={t.id} t={t} last={false} />)}</DoneFold>
       </div>

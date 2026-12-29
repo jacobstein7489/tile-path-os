@@ -34,26 +34,6 @@ export function ProgBar({ pct, from, className }: { pct: number; from?: number; 
 /** (Dec 2) a button on a tab's top bar (the Scope of work, Tile & materials): a white pill with a fine line — the same as
  *  the search box beside it. No blue and gray blocks side by side; a phone: the same, two to a row */
 export const BAR_BTN = 'h-9 gap-1.5 rounded-full border border-line bg-pure px-3.5 text-[0.84375rem] font-semibold text-ink shadow-none hover:border-[#cfc8bc] hover:bg-wash hover:text-ink active:bg-wash-2 disabled:bg-pure [&_svg]:text-muted max-md:h-10 max-md:rounded-full max-md:px-3.5 max-md:text-[0.875rem]'
-/** (Dec 3) a tab's buttons together, in one capsule on its top bar (the Scope of work, Tile & materials, Progress): the
- *  one that's that tab's own — Change by talking, the daily update, ordering — first, in Cobblestone's green; the rest
- *  plain, a hairline between them. A phone: the capsule the whole width, its buttons sharing it */
-export const BAR_SEG = 'h-8 gap-1.5 rounded-full border-0 bg-transparent px-3 text-[0.84375rem] font-semibold text-ink-2 shadow-none hover:bg-wash-2 hover:text-ink active:bg-wash-3 disabled:bg-transparent [&_svg]:text-muted max-sm:h-10 max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:px-2'
-export const BAR_HERO = 'h-8 gap-1.5 rounded-full border-0 px-3.5 text-[0.84375rem] font-semibold text-white shadow-[0_1px_2px_rgba(44,74,62,.3),inset_0_1px_0_rgba(255,255,255,.14)] [background:linear-gradient(180deg,#43705c,#2c4a3e)] hover:text-white hover:[background:linear-gradient(180deg,#4a7a64,#335a4a)] active:[background:#2c4a3e] [&_svg]:text-white/90 max-sm:h-10 max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:px-2'
-export function BarGroup({ children, className, mark, hero }: { children: React.ReactNode; className?: string; mark?: string; /** the first one is the green one */ hero?: boolean }) {
-  const items = React.Children.toArray(children).filter(Boolean)
-  if (!items.length) return null
-  return (
-    <span className={cn('inline-flex h-10 min-w-0 items-center gap-0.5 rounded-full border border-line bg-pure p-1 shadow-[0_1px_2px_rgba(35,34,30,.05)] max-sm:flex max-sm:h-12 max-sm:w-full', className)} data-bar-group {...(mark ? { [mark]: '' } : {})}>
-      {items.map((x, i) => (
-        <React.Fragment key={i}>
-          {/* a hairline between two plain ones (none after the green one: its own color sets it apart) */}
-          {i > 0 && !(hero && i === 1) && <span className="mx-0.5 h-4 w-px shrink-0 bg-line max-sm:hidden" aria-hidden />}
-          {x}
-        </React.Fragment>
-      ))}
-    </span>
-  )
-}
 /** the word for how far it is, next to its bar — plain ink, the same weight for Done as for a number */
 export const PROG_WORD = 'shrink-0 text-right text-[0.8125rem] font-medium tnum text-ink-2'
 export const SHEET = 'overflow-hidden rounded-[0.875rem] border border-line bg-white'

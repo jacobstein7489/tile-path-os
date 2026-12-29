@@ -11,14 +11,14 @@
  *   has its projects (job sites), each where it is and where it's up to — pins on the map. Late is a thin red line. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
-import { Phone, Mail, Plus, Upload, Users, Check, X, FileText, Footprints, PhoneOutgoing, MapPin, Navigation, MoreHorizontal, Trash2, FileUp, ChevronDown, MessageCircle, Calculator, Send, CircleCheckBig, PauseCircle } from 'lucide-react'
-import { useStore, meOf, newTask, closeTasks, NOW, type Store } from '@/tileos/store'
+import { Phone, Mail, Plus, Upload, Users, Check, FileText, Footprints, PhoneOutgoing, MapPin, Navigation, MoreHorizontal, Trash2, FileUp, ChevronDown, MessageCircle, Calculator, Send, CircleCheckBig, PauseCircle } from 'lucide-react'
+import { useStore, meOf, newTask, closeTasks, type Store } from '@/tileos/store'
 import { Button, Avatar, TextInput, TextArea } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem } from '@/tileos/components/ui/overlay'
 import { BC, type BubbleColor } from '@/tileos/components/ui/page'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
-import { TODAY, addDays, md, dow, labelFromIso, daysBetween } from '@/tileos/lib/today'
+import { TODAY, addDays, md, dow, labelFromIso } from '@/tileos/lib/today'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { LEAD_STEPS, ANSWERS, PROJ_STEPS, GOALS0, stepLabel, projStepLabel, stepFromStage, type Lead, type LeadStep, type LeadProject, type ProjStep, type LeadGoals } from '@/tileos/data/leads'
 import { STAGE_LABEL } from '@/tileos/data/model'
@@ -31,11 +31,6 @@ const nid = (p = 'ld') => p + Date.now().toString(36) + Math.random().toString(3
 const monday = (iso: string) => addDays(iso, -((dow(iso) + 6) % 7))
 /** an answer or a touch already in its history: they were reached before */
 const REACHED = /^(Reached|Interested|Call back|No answer|Wants a price|Not now|Called|Visited|Followed up)/
-/** this week's reaching out: a lead reached (any answer) since Monday, once each */
-export function reachedThisWeek(leads: Lead[]): number {
-  const from = monday(TODAY)
-  return leads.filter((l) => l.log.some((g) => g.date >= from && REACHED.test(g.what))).length
-}
 /** (Dec 23) this week's goals, each person's own: new calls, visits, follow-ups — counted from their calls and visits */
 export function weekDone(leads: Lead[], who: PersonKey): LeadGoals {
   const from = monday(TODAY)
@@ -216,7 +211,8 @@ export function LeadPipeline({ step, setStep }: { step: LeadStep | 'open'; setSt
   return (
     /* (Dec 25, the audit) the same strip of boxes as every page's — thin joints, each step's little color on its icon (no
        arrows); Not now, out of the flow, a wider joint before it */
-    <div className="no-scrollbar flex items-stretch gap-px overflow-x-auto rounded-[0.875rem] border border-line bg-line" role="tablist" data-lead-pipeline data-bubbles>
+    /* a phone: all seven in sight, four and three, the same as Projects' */
+    <div className="no-scrollbar flex items-stretch gap-px overflow-x-auto rounded-[0.875rem] border border-line bg-line max-sm:grid max-sm:grid-cols-4 max-sm:overflow-hidden max-sm:[&>*:last-child]:col-span-2" role="tablist" data-lead-pipeline data-bubbles>
       {PIPE.map((x, i) => {
         const list = ls.filter((l) => stepOf(s, l) === x.key)
         const worth = list.reduce((n, l) => n + leadWorth(s, l), 0)
@@ -230,16 +226,16 @@ export function LeadPipeline({ step, setStep }: { step: LeadStep | 'open'; setSt
               role="tab"
               aria-selected={on}
               onClick={() => setStep(on ? 'open' : x.key)}
-              className={cn('relative flex min-h-[3.5rem] min-w-[7.5rem] flex-1 basis-0 flex-col justify-center bg-white px-3 py-2 text-left transition-colors max-sm:min-w-[6.5rem] max-sm:px-2.5', !on && 'hover:bg-[#cdc7bc]', x.key === 'no' && i > 0 && 'sm:ml-[0.1875rem]')}
+              className={cn('relative flex min-h-[3.5rem] min-w-[7.5rem] flex-1 basis-0 flex-col justify-center bg-white px-3 py-2 text-left transition-colors max-sm:min-w-0 max-sm:px-2', !on && 'hover:bg-[#cdc7bc]', x.key === 'no' && i > 0 && 'sm:ml-[0.1875rem]')}
               style={on ? { background: c.tint, boxShadow: `inset 0 -2px 0 ${c.solid}` } : undefined}
               data-bubble={x.key}
             >
               <span className="absolute right-2.5 top-2.5 flex h-4 w-4 items-center justify-center max-sm:hidden [&_svg]:h-[0.875rem] [&_svg]:w-[0.875rem]" style={{ color: c.solid, opacity: on ? 1 : 0.85 }} aria-hidden>{x.icon}</span>
-              <span className="flex items-baseline gap-2 whitespace-nowrap">
+              <span className="flex items-baseline gap-x-2 whitespace-nowrap max-sm:flex-wrap">
                 <span className={cn('display-num text-[1.375rem] font-bold leading-6 max-sm:text-[1.1875rem]', x.key === 'no' && !on ? 'text-muted' : 'text-ink')} style={on ? { color: c.solid } : undefined} data-bubble-count>{list.length}</span>
-                {worth > 0 && <span className="text-[0.8125rem] font-semibold tnum text-ink-2" data-pipe-worth>{kMoney(worth)}</span>}
+                {worth > 0 && <span className="text-[0.8125rem] font-semibold tnum text-ink-2 max-sm:text-[0.75rem]" data-pipe-worth>{kMoney(worth)}</span>}
               </span>
-              <span className="mt-0.5 whitespace-nowrap text-[0.75rem] font-medium leading-4 text-ink-2">{label}</span>
+              <span className="mt-0.5 whitespace-nowrap text-[0.75rem] font-medium leading-4 text-ink-2 max-sm:whitespace-normal">{label}</span>
             </button>
           </React.Fragment>
         )
@@ -680,4 +676,3 @@ export function LeadGoalModal({ level }: { level: number }) {
     </Modal>
   )
 }
-export const _keep = { daysBetween, NOW, X }

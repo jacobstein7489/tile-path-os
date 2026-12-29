@@ -10,11 +10,11 @@ import { cn } from '@/tileos/lib/utils'
 import { fmtMoney, PEOPLE, type PersonKey } from '@/tileos/data/model'
 import type { IPO, IPOLine } from '@/tileos/data/field'
 import type { Store } from '@/tileos/store'
-import { Avatar, Button } from '@/tileos/components/ui/core'
-import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
+import { Avatar, Button, WIN_TITLE } from '@/tileos/components/ui/core'
+import { Menu, MenuItem, MenuSep, Modal } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { askDelete } from '@/tileos/components/ui/sure'
-import { MARK } from './docpaper'
+import { Stone } from '@/tileos/components/ui/stone'
 import { areaParts } from '@/lib/estheads'
 import type { EstPO } from './poest'
 import { keyed } from './podraft'
@@ -24,7 +24,7 @@ const cents = (n: number) => fmtMoney(n, { cents: n % 1 !== 0 })
 const num = (t: string) => { const n = Number(t.replace(/[^\d.]/g, '')); return isFinite(n) ? n : 0 }
 
 /* ---------------- the green side ---------------- */
-export const PoStone = ({ className }: { className: string }) => <span aria-hidden className={cn('pointer-events-none absolute block opacity-[.06] [&_path]:!fill-[#f6f3ec]', className)} dangerouslySetInnerHTML={{ __html: MARK }} />
+export const PoStone = Stone
 /** a computer: the job on top, then what's asked of you there (who gets it), on the green, its stone cut off by the corner */
 export function PoSide({ name, sub, children, foot }: { name: string; sub?: React.ReactNode; children?: React.ReactNode; foot?: React.ReactNode }) {
   return (
@@ -40,7 +40,7 @@ export function PoSide({ name, sub, children, foot }: { name: string; sub?: Reac
   )
 }
 /** a phone (and a narrow window): the same green as the top of the page */
-export function PoTop({ name, sub, sum, note, children }: { name: string; sub?: React.ReactNode; sum?: string; note?: React.ReactNode; children?: React.ReactNode }) {
+export function PoTop({ name, sub, sum, sumOf, note, children }: { name: string; sub?: React.ReactNode; sum?: string; sumOf?: React.ReactNode; note?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="on-green relative overflow-hidden bg-forest-700 pb-4 pt-4 md:hidden" data-po-top>
       <PoStone className="-bottom-24 -right-16 h-64 w-64" />
@@ -48,9 +48,41 @@ export function PoTop({ name, sub, sum, note, children }: { name: string; sub?: 
         <div className="break-words font-display text-[1.4375rem] font-bold leading-[1.15] tracking-[-0.02em] text-ink">{name}</div>
         {sub && <div className="mt-1.5 text-[0.9375rem] leading-snug text-muted">{sub}</div>}
       </div>
-      {sum && <div className="relative mt-4 px-5"><div className="font-display text-[1.875rem] font-bold leading-none tracking-[-0.02em] tnum text-ink">{sum}</div>{note && <div className="mt-1.5 text-[0.9375rem] text-muted">{note}</div>}</div>}
+      {sum && <div className="relative mt-4 px-5">{sumOf && <div className="mb-1.5 text-[0.9375rem] leading-snug text-muted" data-po-sum-of>{sumOf}</div>}<div className="font-display text-[1.875rem] font-bold leading-none tracking-[-0.02em] tnum text-ink">{sum}</div>{note && <div className="mt-1.5 text-[0.9375rem] text-muted">{note}</div>}</div>}
       {children && <div className="relative mt-4 px-2">{children}</div>}
     </div>
+  )
+}
+/* ---------------- the window they're in ---------------- */
+export function PoShell({ level, size, onClose, name, sub, side, sideFoot, top, sum, sumOf, note, title, tag, line, tools, footer, children }: {
+  level: number; size: 'xl' | 'est'; onClose: () => void
+  /** the job, and what's under its name */ name: string; sub?: React.ReactNode
+  /** on the green: a computer's side, a phone's top */ side?: React.ReactNode; sideFoot?: React.ReactNode; top?: React.ReactNode; sum?: string; /** a phone: whose it is, over the amount ("Philip’s pay", "Infinity") */ sumOf?: React.ReactNode; note?: React.ReactNode
+  /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode
+  footer: React.ReactNode; children: React.ReactNode
+}) {
+  return (
+    <Modal level={level} size={size} tall fit inlineClose onClose={onClose} title={`${title} · ${name}`} asideClass={cn('max-md:hidden', size === 'xl' ? 'w-[21rem]' : 'w-[18rem]')}
+      aside={<PoSide name={name} sub={sub} foot={sideFoot}>{side}</PoSide>}
+      header={
+        <>
+          <PoTop name={name} sub={sub} sum={sum} sumOf={sumOf} note={note}>{top}</PoTop>
+          {/* a phone: his name is on the green already, so only what the green doesn't say */}
+          <div className="px-7 pb-2 pt-[1.375rem] max-md:px-4 max-md:pb-1 max-md:pt-3.5">
+            <div className={cn('flex min-h-9 flex-wrap items-center gap-x-3.5 gap-y-1.5 pr-12 max-md:pr-0', !tag && 'max-md:hidden')}><span className={cn(WIN_TITLE, 'max-md:hidden')} data-po-who>{title}</span>{tag}{line && <span className="text-[0.9375rem] leading-snug text-muted md:hidden">{line}</span>}</div>
+            {(line || tools) && (
+              <div className={cn('mt-1 flex min-h-10 flex-wrap items-center gap-x-5 gap-y-2', !tools && 'max-md:hidden')}>
+                {line && <span className="min-w-0 break-words text-[0.9375rem] leading-snug text-muted max-md:hidden" data-po-line-facts>{line}</span>}
+                {tools && <span className="ml-auto flex items-center gap-x-5 max-md:ml-0 max-md:w-full max-md:justify-between">{tools}</span>}
+              </div>
+            )}
+          </div>
+        </>
+      }
+      bodyClass="px-7 pb-6 pt-3 max-md:px-4 max-md:pt-2.5" footer={footer} footerClass="px-7 max-md:px-4"
+    >
+      {children}
+    </Modal>
   )
 }
 /** one of two, on the green: the one that's on is cream */

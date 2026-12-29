@@ -32,9 +32,6 @@
   --color-white: #f9f8f5;
   --color-surface: #f9f8f5;
   --color-pure: #fcfbf9;
-  /* (Dec 26, 22:20, Jacob: "should we make the sidebar a little light green?") the side menu: a light sage, and its lines */
-  --color-side: #e2e9e0;
-  --color-side-line: #d0dacf;
   --color-ink: #23221e;
   --color-ink-2: #44413a;
   --color-muted: #6a665b;
@@ -281,6 +278,8 @@ button:disabled { cursor: not-allowed; }
 [data-section-head][data-stuck] { box-shadow: 0 1px 0 var(--color-line); }
 /* phones: anything you type in is 16px, so iOS doesn't zoom the page when a box gets focus */
 @media (max-width: 767.98px) { input:not([type=checkbox]):not([type=radio]):not([type=file]):not([data-keep-size]), textarea:not([data-keep-size]), select { font-size: 16px !important; } }
+/* (Dec 28) Words are never cut with dots: on a phone a line that's too long goes on under itself */
+@media (max-width: 639.98px) { .truncate { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: break-word; } }
 /* White is for what you press or type in. A button, a field or a menu written with `bg-white` is true white; every other
    `bg-white` (a sheet, a line, a window) is the paper. In the utilities layer, after them: it beats the plain
    `.bg-white`, and a `hover:`/`focus:` background still beats it. */
@@ -304,6 +303,16 @@ body { margin: 0; background: var(--color-canvas); color: var(--color-ink); font
 html { font-size: 15px; }
 @media (max-width: 1023.98px) { html { font-size: 16px; } }
 :root { --menu-w: 15rem; }
+/* (Dec 28) the side menu always shows whole, whatever the height of the screen: a shorter one brings its lines closer, and
+   the shortest goes without the groups' names */
+:root { --nav-row: 2.25rem; --nav-in: .1875rem; --nav-gap: 1rem; --nav-name: 1.375rem; --nav-text: .9375rem; --nav-gap0: .875rem; --nav-top-t: 1.125rem; --nav-top-b: .9375rem; --nav-new: 2.5rem; --nav-ask: 2.5rem; --nav-me: 3rem; --nav-bot: .75rem; }
+@media (max-height: 899.98px) { :root { --nav-row: 2.125rem; --nav-gap: .75rem; } }
+@media (max-height: 839.98px) { :root { --nav-row: 1.9375rem; --nav-in: .125rem; --nav-gap: .5rem; --nav-name: 1.3125rem; } }
+@media (max-height: 779.98px) { :root { --nav-in: .0625rem; --nav-gap: .375rem; --nav-name: 1.1875rem; --nav-text: .90625rem; --nav-gap0: .625rem; --nav-top-t: .875rem; --nav-top-b: .75rem; --nav-ask: 2.25rem; --nav-me: 2.75rem; --nav-bot: .5rem; } }
+@media (max-height: 727.98px) { :root { --nav-row: 1.8125rem; } }
+@media (max-height: 699.98px) { :root { --nav-row: 1.875rem; --nav-name: 0rem; --nav-gap: .4375rem; } }
+@media (max-height: 647.98px) { :root { --nav-row: 1.75rem; } }
+@media (max-height: 619.98px) { :root { --nav-row: 1.625rem; --nav-in: 0rem; --nav-gap: .25rem; --nav-new: 2.25rem; --nav-text: .875rem; } }
 /* pinned list headers sit right under the app's top bar — (Dec 23) a computer has none: the page starts at the top */
 :root { --app-top: 0px; --inbox-bottom: 0px; }
 @media (max-width: 1023.98px) { :root { --app-top: calc(3.5rem + env(safe-area-inset-top, 0px)); --inbox-bottom: calc(4.875rem + env(safe-area-inset-bottom, 0px)); } }

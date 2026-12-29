@@ -7,24 +7,22 @@
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { sellsTile } from '@/tileos/data/directory'
-import { Upload, Plus, FileText, Ruler, Sparkles, Camera, Trash2, ChevronRight, Layers3, Building2, ImagePlus, AlertTriangle, PauseCircle, Clock3, Ban, ArrowLeftRight, Lock, Unlock, LayoutGrid, ChevronDown, Check, Pencil } from 'lucide-react'
+import { Upload, Plus, FileText, Ruler, Sparkles, Camera, Trash2, ChevronRight, Layers3, ImagePlus, AlertTriangle, PauseCircle, Clock3, Ban, ArrowLeftRight, Lock, Unlock, LayoutGrid, ChevronDown, Pencil } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Button, Segmented, TextInput, TextArea, SearchField } from '@/tileos/components/ui/core'
-import { Modal, Pop, Tip } from '@/tileos/components/ui/overlay'
-import { Status } from '@/tileos/components/ui/page'
-import { SearchSelect, MultiSelect } from '@/tileos/components/ui/select'
+import { Modal, Tip } from '@/tileos/components/ui/overlay'
+import { SearchSelect } from '@/tileos/components/ui/select'
 import { TileImg, GroutDot } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { toast } from '@/tileos/lib/pop'
 import { PEOPLE, type Job, type Tone } from '@/tileos/data/model'
 import { GROUTS, JOINTS, SURF_TONE, surfacePct, roomPct, tilesOf, tileOf, floorsOf, hasTile, sfFor, type Room, type Surface, type Tile } from '@/tileos/data/jobs'
 import { shortNow } from '@/tileos/data/work'
-import { METHODS, type MethodKey } from '@/tileos/data/takeoff'
+import { METHODS } from '@/tileos/data/takeoff'
 import { methodOf, suggestMethod, methodsFor, kindOf } from '../takeoff'
-import { settingStatus } from '../setting'
 import { scopeLock, takesTile } from '../steps'
 import { surfaceFix } from './overview'
-import { Section, Empty, Group, Strip, GREEN, SHEET, ProgBar } from './kit'
+import { Section, Empty, GREEN, SHEET, ProgBar } from './kit'
 import { lineWord, isGrouted, setLater, setWallProgress, stepOf, WALL_STEPS } from '../progress'
 import { heightWordsOf, edgeWordsOf } from './details'
 import { isWall } from '../heights'
@@ -35,7 +33,7 @@ import { useReadingOf } from '@/tileos/lib/reading'
 import { LayoutArt } from './rooms'
 import {
   saveTile, removeTile, saveSurface, addGrout, readPhoto, nextTag, refKey, splitLayout, joinLayout, isMetal, laidWords, dirOf, type Dir,
-  TILE_SIZES, FINISHES, WHO_ORDERS, PATTERNS, STARTS, HEIGHTS, WHICH_WALLS,
+  TILE_SIZES, FINISHES, WHO_ORDERS, STARTS, HEIGHTS, WHICH_WALLS,
   tileStoreOf,
 } from '../tiles'
 import { EdgePicker } from '../metalpick'
@@ -44,8 +42,6 @@ import { PatternPic, PatternPick, DirPick } from '../patternpic'
 import { TilePicker } from '../tilepick'
 import { QbScopeButton } from '../qbscopeui'
 import { scopeFor, useAutoScope } from '../qbauto'
-
-const SURF_STATUS: Record<string, string> = { done: 'Done', working: 'Working', ready: 'Ready', blocked: 'Blocked', waitmat: 'Waiting on material', hold: 'On hold', notstarted: 'Not started', unknown: 'To check' }
 const IN_FIELD = ['scheduled', 'installation', 'punch', 'closeout', 'complete']
 
 /* ---------------- where a tile stands: ordered? here? short? ---------------- */
@@ -216,13 +212,6 @@ export function ScopeNumbers({ job }: { job: Job }) {
       </span>
     </span>
   )
-}
-export function ScopeLockBar({ job }: { job: Job }) {
-  const s = useStore()
-  const lock = scopeLock(s, job.id)
-  if (!lock.done) return null
-  const mine = lock.owner === meOf(s.role)
-  return <div className="flex items-center gap-2.5 rounded-[0.75rem] bg-wash px-4 py-2.5 text-[0.84375rem] text-ink-2"><Lock className="h-4 w-4 shrink-0" />{lock.canEdit ? (mine ? 'Locked. It’s your scope, so only you change it.' : `Locked · it’s ${PEOPLE[lock.owner]?.short}’s scope. You can change it as the admin.`) : `Locked · it’s ${PEOPLE[lock.owner]?.short}’s scope. Only ${PEOPLE[lock.owner]?.short} changes it.`}</div>
 }
 
 /* ---------------- the tile schedule ---------------- */

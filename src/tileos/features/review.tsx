@@ -1,7 +1,6 @@
 /* (Dec 8) Someone else's to-dos, looked over: what's in their court (Yaakov's) isn't line by line on your Today — one
  * line, "Review Yaakov's to-dos", and this window: what's on their Today right now, late first, each line opening it.
  * Reviewed (or reminded about what's late): off your Today till tomorrow. Their whole list: Today, Mine → their name */
-import * as React from 'react'
 import { BellRing, Check, UserRoundCheck } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
@@ -41,7 +40,7 @@ export function ReviewModal({ who, level }: { who: PersonKey; level: number }) {
       onClose={s.close}
       title={`${name}’s to-dos`}
       header={<ListHead kind={{ icon: <UserRoundCheck />, label: 'Review' }} title={`${name}’s to-dos`} place={<span className="inline-flex items-center gap-1.5"><Avatar who={who} size={18} />{PEOPLE[who]?.name || name}</span>}
-        status={lines.length ? `${lines.length} on ${name}’s Today${lateN ? ` · ${lateN} late` : ''}` : `Nothing on ${name}’s Today`} statusTone={lateN ? 'late' : 'quiet'} attrs={{ 'data-review-head': who }}
+        sub={lines.length ? `${lines.length} on ${name}’s Today${lateN ? `, ${lateN} late` : ''}` : undefined} attrs={{ 'data-review-head': who }}
         actions={
           <>
             <WinTile main icon={<Check />} onClick={() => done('reviewed')} data-review-done>Reviewed</WinTile>
@@ -50,8 +49,8 @@ export function ReviewModal({ who, level }: { who: PersonKey; level: number }) {
         } />}
     >
       {lines.length > 0
-        ? <div data-review-lines><TodayLines lines={lines} me={who} person={who} /></div>
-        : <div className="rounded-[1rem] bg-pure px-4 py-6 text-center text-[0.9375rem] text-muted" data-review-none>Nothing on {name}’s Today right now.</div>}
+        ? <div data-review-lines><TodayLines lines={lines} me={who} /></div>
+        : <div className="py-4 text-[0.9375rem] text-muted" data-review-none>Nothing on {name}’s Today right now.</div>}
     </Modal>
   )
 }

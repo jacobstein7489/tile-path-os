@@ -98,6 +98,3 @@ export function TileWaitPage() {
     </Page>
   )
 }
-
-/** a short word for Today and the menu: how many lines are short */
-export const shortCount = (s: Store) => waitingFor(s).reduce((x, w) => x + w.lines.filter((l) => l.kind === 'short' || l.kind === 'piece').length, 0)

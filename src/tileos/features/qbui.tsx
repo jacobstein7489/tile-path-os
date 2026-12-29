@@ -1,7 +1,7 @@
 /* QuickBooks and email on the screens (the real app): where a bill stands in QuickBooks, the Settings → Connections
  * cards, and the line on top of Billing. The preview and the sample projects keep their sample look. */
 import * as React from 'react'
-import { BookOpen, Mail, RefreshCw, ExternalLink, Send, MoreHorizontal, Calendar, MessageCircle, FolderOpen, ChevronDown, Copy } from 'lucide-react'
+import { BookOpen, Mail, RefreshCw, ExternalLink, Send, MoreHorizontal, MessageCircle, ChevronDown, Copy } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { REAL, appUrl, PUBLISHED } from '@/tileos/lib/save'
 import { showPop } from '@/tileos/lib/pop'
@@ -9,9 +9,7 @@ import { Button } from '@/tileos/components/ui/core'
 import { Card } from '@/tileos/components/ui/page'
 import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
-import { fmtMoney } from '@/tileos/data/model'
-import type { MoneyItem } from '@/tileos/data/work'
-import { useQb, pushBill, retryUnsent, syncQb, connectQb, disconnectQb, refreshQb, invoicedYet, billTo, qbAdminLink, qbLinkWords } from './qbsync'
+import { useQb, syncQb, connectQb, disconnectQb, refreshQb, qbAdminLink, qbLinkWords } from './qbsync'
 import { openWhatsApp, copyText } from '@/tileos/lib/share'
 import { QbJobsRow } from './qbjobsui'
 
@@ -26,82 +24,7 @@ const ago = (t?: number | string) => {
   return new Date(typeof t === 'number' ? t : Date.parse(t)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 /** the invoice in QuickBooks' own screens */
-const qbScreen = (id: string, env?: string) => `https://app.${env === 'sandbox' ? 'sandbox.' : ''}qbo.intuit.com/app/invoice?txnId=${encodeURIComponent(id)}`
-
-/* ---------------- a bill: where it stands in QuickBooks ---------------- */
-export function QbBillRow({ m }: { m: MoneyItem }) {
-  const s = useStore()
-  const qb = useQb()
-  const [busy, setBusy] = React.useState('')
-  if (!REAL.qb || !REAL.cloud || m.kind === 'custpo' || m.kind === 'change' || !m.amount) return null
-  const run = async (k: string, f: () => Promise<unknown>) => { if (busy) return; setBusy(k); try { await f() } finally { setBusy('') } }
-  const head = <div className="flex items-center gap-1.5 text-[0.78125rem] font-semibold text-muted"><BookOpen className="h-3.5 w-3.5" />QuickBooks</div>
-  const box = (body: React.ReactNode) => <div className="flex flex-col gap-2 border-t border-line-2 pt-3" data-qb-row>{head}{body}</div>
-  if (!qb.known) return null
-  if (!qb.connected) {
-    if (!invoicedYet(m)) return null
-    return box(
-      <div className="text-[0.8125rem] leading-snug text-muted">
-        Not connected yet, so this bill isn’t there.{' '}
-        {REAL.admin && <button className="font-semibold text-brand-600 hover:underline" onClick={() => s.go({ page: 'settings', id: 'qb', tab: 'connections' })}>Connect it</button>}
-      </div>,
-    )
-  }
-  if (!invoicedYet(m)) return box(<div className="text-[0.8125rem] text-muted">Goes to QuickBooks when it’s sent{m.kind === 'progress' ? ' (after the PM approves it)' : ''}.</div>)
-  const to = billTo(s, m.jobId)
-  const link = m.qb
-  /* not there: never made there, or it didn't go */
-  if (!link?.id || link.gone) {
-    const failed = !!link?.error && !link.gone
-    return box(
-      <>
-        <div className={cn('text-[0.8125rem] leading-snug', failed ? 'text-bad-700' : 'text-ink-2')}>
-          {link?.gone ? 'Deleted in QuickBooks.' : failed ? <>Not in QuickBooks yet · {link!.error}</> : 'Not in QuickBooks. It was invoiced before QuickBooks was connected.'}
-        </div>
-        <Button size="sm" variant={failed ? 'primary' : 'secondary'} icon={<RefreshCw className={cn('h-3.5 w-3.5', busy === 'push' && 'animate-spin')} />} disabled={!!busy} onClick={() => run('push', () => pushBill(m.id, { findFirst: !failed && !link?.gone }))} data-qb-push>
-          {busy === 'push' ? 'Putting it in…' : failed ? 'Try again' : link?.gone ? 'Put it back in QuickBooks' : 'Put it in QuickBooks'}
-        </Button>
-        {!failed && !link?.gone && <div className="text-[0.75rem] leading-snug text-faint">If accounting made it there already, it’s linked by its number ({m.ref || 'none'}). Never made twice.</div>}
-      </>,
-    )
-  }
-  const open = Math.max(0, (m.amount || 0) - (m.paid || 0))
-  const differs = link.total !== undefined && Math.abs(link.total - (m.amount || 0)) >= 0.01
-  const unsent = (link.unsent || []).reduce((n, p) => n + p.amount, 0)
-  return box(
-    <>
-      <div className="text-[0.8125rem] leading-snug">
-        <span className="font-semibold text-ink">In QuickBooks{link.doc ? ` as #${link.doc}` : ''}</span>
-        {link.balance !== undefined && <span className="text-muted"> · {link.balance > 0 ? `${fmtMoney(link.balance, { cents: link.balance % 1 !== 0 })} open there` : 'paid there'}</span>}
-      </div>
-      {differs && (
-        <div className="flex flex-col gap-1.5 rounded-lg bg-warn-50 px-3 py-2 text-[0.78125rem] leading-snug text-warn-800">
-          <span>QuickBooks has {fmtMoney(link.total!, { cents: link.total! % 1 !== 0 })} on it · Tile OS has {fmtMoney(m.amount || 0)}.</span>
-          <button className="self-start font-semibold text-brand-700 hover:underline" disabled={!!busy} onClick={() => run('push', () => pushBill(m.id))}>{busy === 'push' ? 'Sending…' : 'Send Tile OS’s amount to QuickBooks'}</button>
-        </div>
-      )}
-      {unsent > 0 && (
-        <div className="flex flex-col gap-1.5 rounded-lg bg-bad-50 px-3 py-2 text-[0.78125rem] leading-snug text-bad-700">
-          <span>{fmtMoney(unsent)} paid here isn’t in QuickBooks yet.</span>
-          <button className="self-start font-semibold hover:underline" disabled={!!busy} onClick={() => run('pay', retryUnsent)}>{busy === 'pay' ? 'Sending…' : 'Send it now'}</button>
-        </div>
-      )}
-      {m.state !== 'paid' && (
-        to.emails.length ? (
-          <Button size="sm" icon={<Send className="h-3.5 w-3.5" />} disabled={!!busy} onClick={() => s.open({ t: 'sendbill', id: m.id, way: 'again' })} data-qb-email>
-            {link.emailed ? 'Email it again' : `Email it to ${to.emails[0]}`}
-          </Button>
-        ) : (
-          <div className="text-[0.78125rem] leading-snug text-muted">{to.name} has no email for invoices. Add it on their page to email it from here.</div>
-        )
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.75rem] text-faint">
-        <span>{link.emailed ? `Emailed ${ago(link.emailed)}${link.emailedTo ? ` to ${link.emailedTo}` : ''}` : open > 0 ? 'Not emailed from here yet' : ''}</span>
-        <a href={qbScreen(link.id, qb.env)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-600 hover:underline">Open in QuickBooks<ExternalLink className="h-3 w-3" /></a>
-      </div>
-    </>,
-  )
-}
+export const qbScreen = (id: string, env?: string) => `https://app.${env === 'sandbox' ? 'sandbox.' : ''}qbo.intuit.com/app/invoice?txnId=${encodeURIComponent(id)}`
 
 /* ---------------- Billing: the line on top ---------------- */
 export function QbHeaderStatus() {
@@ -343,26 +266,6 @@ export function EmailCard({ compact }: { /** one line: is it sending, from where
         <Head icon={<Mail className="h-5 w-5" />} title="Email from Tile OS" status={status} />
         {body}
       </div>
-    </Card>
-  )
-}
-
-/** what isn't connected yet — one short list */
-export function LaterList() {
-  return (
-    <Card pad={false}>
-      <div className="px-5 py-3 text-[0.78125rem] font-semibold text-muted max-sm:px-4">Later</div>
-      {[
-        { i: Calendar, t: 'Google Calendar', d: 'Meetings and walkthroughs on everyone’s phone calendar' },
-        { i: MessageCircle, t: 'Text / WhatsApp', d: 'Installers get their PO by text' },
-        { i: FolderOpen, t: 'Google Drive / Dropbox', d: 'Plans and spec books with their revisions' },
-      ].map((c) => (
-        <div key={c.t} className="flex items-center gap-3 border-t border-line-2 px-5 py-2.5 max-sm:px-4">
-          <c.i className="h-4 w-4 shrink-0 text-faint" />
-          <span className="min-w-0 flex-1"><span className="text-[0.84375rem] font-medium text-ink-2">{c.t}</span><span className="text-[0.8125rem] text-muted"> · {c.d}</span></span>
-          <span className="shrink-0 text-[0.75rem] font-medium text-faint">Not yet</span>
-        </div>
-      ))}
     </Card>
   )
 }

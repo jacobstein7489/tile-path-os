@@ -3,20 +3,18 @@
  * invoice and how much. Delivery asks which order. Daily update and a client change open their own windows. */
 import * as React from 'react'
 import {
-  ArrowLeftRight, MessageCircleQuestion, Truck, PackageX, Gavel, Phone, ClipboardList, Wallet, ArrowLeft, Camera, Check, ChevronRight, Search,
-  Building2, FileText, Package, CircleDollarSign, CalendarPlus, AlertTriangle, CalendarDays, Clock3, HardHat, Plus, Palette, ChevronDown, UserPlus,
+  ArrowLeftRight, MessageCircleQuestion, Truck, PackageX, Gavel, Phone, ClipboardList, Wallet, ArrowLeft, Check, 
+  CalendarPlus, AlertTriangle, CalendarDays, Clock3, Plus, UserPlus,
 } from 'lucide-react'
-import { toast } from '@/tileos/lib/pop'
 import { keepFiles } from '@/tileos/lib/files'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Modal, WAIT_WHO } from '@/tileos/components/ui/overlay'
-import { Button, Chip, TextArea, SearchField, TextInput, Avatar, Segmented } from '@/tileos/components/ui/core'
+import { Button, TextArea, TextInput, Avatar, Segmented } from '@/tileos/components/ui/core'
 import { SearchSelect, MultiSelect } from '@/tileos/components/ui/select'
 import { TODAY, addDays, dow, dayShort } from '@/tileos/lib/today'
 import { AvatarStack } from '@/tileos/components/ui/page'
-import { cn } from '@/tileos/lib/utils'
-import { fmtMoney, PEOPLE, CREWS, type Job, type PersonKey } from '@/tileos/data/model'
-import { dayLabel, timeLabel, rangeLabel, parseTime, workDays } from '@/tileos/data/calendar'
+import { fmtMoney, PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
+import { dayLabel, timeLabel, rangeLabel, workDays } from '@/tileos/data/calendar'
 import { busyFor, clashesWith, nextFree, addEvent, waitForMeeting } from './calendar'
 import { recordEvent, recordPayment, receivePO, receiveTile } from './flows'
 import { KIND, KindChoice, allowedFor } from './newpicker'
@@ -39,11 +37,8 @@ const TPL: Tpl[] = [
   { key: 'daily', label: 'Daily update', hint: 'What the crew tiled today', icon: ClipboardList, color: 'orange' },
   { key: 'payment', label: 'Payment received', hint: 'A check or transfer came in', icon: Wallet, color: 'green' },
 ]
-const BACK = ['Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon', 'In 2 weeks']
 const METHODS = ['Check', 'ACH / transfer', 'Wire', 'Card']
 const PRICING = ['request', 'estimating', 'proposal', 'followup']
-
-type StepKey = 'type' | 'project' | 'invoice' | 'amount' | 'delivery' | 'kind' | 'where' | 'fromto' | 'wait' | 'who' | 'when' | 'note'
 
 /** invoices sent and not paid in full */
 export const openInvoices = (s: Store, jobId?: string) => s.money.filter((m) => m.state === 'waiting' && m.ref && m.amount && m.kind !== 'custpo' && (!jobId || m.jobId === jobId))
@@ -63,8 +58,6 @@ function projectsFor(s: Store, type: TypeKey | ''): Job[] {
   if (type === 'call' || type === 'meeting') return all
   return all.filter((j) => !PRICING.includes(j.stage))
 }
-
-const DURS: [number, string][] = [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hour'], [90, '1½ hours'], [120, '2 hours'], [180, '3 hours'], [240, 'Half day']]
 const BACK_OPTS = ['Tomorrow', 'Wed', 'Thu', 'Fri', 'Next Mon', 'In 2 weeks']
 const nextHour = () => { const d = new Date(); const m = (d.getHours() + 1) * 60; return m >= 7 * 60 && m <= 17 * 60 ? m : 9 * 60 }
 
@@ -353,66 +346,5 @@ export function RecordModal({ jobId: initialJob, type: initialType, where: initi
     </Modal>
   )
 }
-
-const QUESTION: Record<StepKey, (t?: Tpl, room?: string) => string> = {
-  type: () => 'What happened?',
-  project: () => 'Which project?',
-  invoice: () => 'Which invoice was paid?',
-  amount: () => 'How much came in?',
-  delivery: () => 'Which delivery?',
-  kind: (t) => t?.kindQ || 'What is it?',
-  where: () => 'Where on the project?',
-  fromto: () => 'What was approved, and what do they want now?',
-  wait: () => 'Who are we waiting on?',
-  who: () => 'Who’s in it?',
-  when: () => 'When?',
-  note: (t) => (t?.key === 'meeting' ? 'Anything to add?' : 'Anything to add?'),
-}
-const STEP_LABEL: Record<StepKey, (t?: Tpl) => string> = {
-  type: () => 'What happened',
-  project: () => 'Project',
-  invoice: () => 'Invoice',
-  amount: () => 'Amount',
-  delivery: () => 'Delivery',
-  kind: (t) => t?.kindStep || 'Details',
-  where: () => 'Where',
-  fromto: () => 'Heights',
-  wait: () => 'Waiting on',
-  who: () => 'Who',
-  when: () => 'When',
-  note: () => 'Save',
-}
-
-const OTHERS = ['Installer', 'Designer', 'GC / super', 'Client', 'Plumber', 'Tile store']
 /** what a meeting usually is — tap one, or say it */
 const MEET_WORDS = ['Walkthrough on site', 'Walkthrough with the GC', 'Walkthrough with the installer', 'Meeting with the designer', 'Meeting with the client', 'Design meeting', 'Office meeting']
-const HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map((h) => h * 60)
-function Label({ children }: { children: React.ReactNode }) {
-  return <div className="mb-2 text-[0.84375rem] font-semibold text-ink-2">{children}</div>
-}
-
-function Empty({ text }: { text: string }) {
-  return <div className="flex items-center gap-2 py-6 text-[0.875rem] text-muted"><Search className="h-4 w-4" />{text}</div>
-}
-
-function Option({ label, hint, icon, on, onClick }: { label: string; hint?: string; icon?: React.ReactNode; on?: boolean; onClick: () => void }) {
-  return (
-    <button onClick={onClick} className={cn('group flex w-full min-w-0 items-center gap-3.5 rounded-xl border px-4 py-3 text-left transition', on ? 'border-brand-500 bg-brand-50/60' : 'border-line bg-white hover:border-brand-300 hover:bg-brand-50/30')}>
-      {icon && <span className={cn('inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', on ? 'bg-brand-600 text-white' : 'bg-wash-2 text-ink-2')}>{icon}</span>}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[0.9375rem] font-semibold text-ink">{label}</span>
-        {hint && <span className="block truncate text-[0.8125rem] text-muted">{hint}</span>}
-      </span>
-      {on ? <Check className="h-4 w-4 shrink-0 text-brand-600" strokeWidth={3} /> : <ChevronRight className="h-4 w-4 shrink-0 text-faint transition group-hover:translate-x-0.5 group-hover:text-ink-2" />}
-    </button>
-  )
-}
-
-function Pick({ on, onClick, children, wide }: { on: boolean; onClick: () => void; children: React.ReactNode; wide?: boolean }) {
-  return (
-    <button onClick={onClick} className={cn('inline-flex h-11 items-center rounded-xl border px-4 text-[0.90625rem] font-semibold transition', wide && 'w-full justify-start', on ? 'border-brand-500 bg-brand-50 text-brand-700 ring-2 ring-brand-100' : 'border-line bg-white text-ink-2 hover:border-brand-300 hover:bg-brand-50/40')}>
-      {on && <Check className="mr-1.5 h-4 w-4" strokeWidth={3} />}
-      {children}
-    </button>
-  )
-}

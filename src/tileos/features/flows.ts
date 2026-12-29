@@ -4,7 +4,7 @@
 import { toast, showPop } from '@/tileos/lib/pop'
 import { isoOfDay, parseTime } from '@/tileos/data/calendar'
 import { useStore, addHist, newTask, closeTasks, setIssues, NOW, meOf, recalc, clockNow, type Store } from '@/tileos/store'
-import type { PersonKey, Stage, SwatchKey, Role, Member } from '@/tileos/data/model'
+import type { PersonKey, SwatchKey, Role, Member } from '@/tileos/data/model'
 import { siteSpotHolder } from '@/tileos/lib/twins'
 import { fmtMoney, PEOPLE } from '@/tileos/data/model'
 import type { Task, MoneyItem, PO, TileCheck } from '@/tileos/data/work'
@@ -360,32 +360,6 @@ export function award(jobId: string, o: { rev: string; amount: number; depositPc
   if (won?.qb?.id && qbLive()) void pushEstimate(won.id, { accepted: true })
 }
 
-export function newRequest(d: { name: string; address: string; clientId: string; client: string; due: string; scope: string; docs: string[]; estimator: PersonKey | null }) {
-  const id = 'r' + Date.now().toString(36)
-  S().commit((s) => {
-    const missing = ['Plans', 'Spec book', 'Finish schedule'].filter((x) => !d.docs.includes(x))
-    s.jobs[id] = {
-      id, name: d.name, client: d.client, clientId: d.clientId, address: d.address || 'Address to confirm', stage: 'request',
-      status: missing.length ? 'warn' : 'info', headline: missing.length ? `${missing.join(' and ')} missing` : 'New today · ready to estimate',
-      issues: missing.map((m) => ({ tone: 'warn' as const, text: `${m} missing` })),
-      next: { text: d.estimator ? 'Start estimating' : 'Assign an estimator', owner: d.estimator || 'office', due: 'Today' },
-      keyDate: { label: 'Bid due', value: d.due }, swatch: 'blueprint', building: 'midrise', estimator: d.estimator, scope: d.scope,
-    }
-    s.pricing[id] = {
-      docs: ['Plans', 'Spec book', 'Finish schedule'].map((n) => ({ name: n, status: d.docs.includes(n) ? 'in' : 'missing', note: d.docs.includes(n) ? 'Received today' : 'Not received' })) as any,
-      estimator: d.estimator, due: d.due, scope: d.scope, contact: d.client, revs: [], fu: [],
-    }
-    missing.forEach((m) => newTask(s, { jobId: id, title: `${m} from the GC`, type: 'Pricing', owner: 'office', for: ['office'], state: 'waiting', waitingOn: 'GC', followUp: 'Thu', tone: 'warn', where: 'Documents' }))
-    const estId = 'E-' + (1 + Math.max(1000, ...s.estimates.map((e) => Number(e.id.slice(2)) || 0)))
-    newTask(s, { jobId: id, title: 'Start the takeoff', type: 'Pricing', owner: 'office', for: ['office'], state: 'now', due: 'Today', tone: 'info', where: missing.length ? `${missing.join(' and ')} still missing` : 'All documents in', action: { label: 'Open estimate', kind: 'estimate:' + estId } })
-    s.estimates.unshift({ id: estId, jobId: id, status: 'request', estimator: d.estimator, due: d.due, revs: [{ n: 1, date: NOW, status: 'draft', what: 'Original scope', lines: [] }], log: [L(me(), `Price request received${missing.length ? ' · ' + missing.join(' and ') + ' missing' : ''}`)] })
-    addHist(s, id, { who: me(), kind: 'pricing', title: `Price request received · ${estId}`, ref: { t: 'estimate', id: estId } })
-  }, `${d.name} added to Estimates`)
-  S().closeAll()
-  const est = S().estimates.find((e) => e.jobId === id)
-  setTimeout(() => S().open(est ? { t: 'estimate', id: est.id } : { t: 'job', id }), 60)
-}
-
 /* ================= setup & readiness ================= */
 export function settleQty(jobId: string, tag: string, choice: 'askgc' | 'order' | 'accept') {
   const c0 = S().checks.find((x) => x.jobId === jobId && x.tag === tag)
@@ -414,18 +388,6 @@ export function settleQty(jobId: string, tag: string, choice: 'askgc' | 'order' 
     closeTasks(s, ['t-qty114'], 'Settled')
   }, choice === 'askgc' ? 'Sent to the GC · back Wednesday' : 'Their count accepted')
   S().close()
-}
-
-export function sendToSite(jobId: string) {
-  S().commit((s) => {
-    const j = s.jobs[jobId]
-    j.stage = 'verification'
-    j.stageDates = { ...(j.stageDates || {}), setup: NOW }
-    j.next = { text: 'Walk the project and verify', owner: 'ys', due: 'Wed' }
-    closeTasks(s, s.tasks.filter((t) => t.jobId === jobId && t.type === 'Setup' && t.owner === 'office').map((t) => t.id), 'Setup done')
-    newTask(s, { jobId, title: `Walk ${j.name} and verify what the office built`, type: 'Field', owner: 'yakov', for: ['site'], state: 'now', due: 'Wed', tone: 'info', where: 'Field verification', action: { label: 'Start walkthrough', kind: 'open-job' } })
-    addHist(s, jobId, { who: me(), kind: 'setup', title: 'Setup approved · sent to the site manager' })
-  }, 'Sent to the site manager for verification')
 }
 
 export function verificationDone(jobId: string) {
@@ -1018,20 +980,6 @@ export function tellCover(s: Store, jobId: string, rooms: string[]) {
   newTask(s, { jobId, title, type: 'Field', owner, ...(also.length ? { also } : {}), for: ['site', 'pm'], state: 'now', due: 'Today', tone: 'warn', detail: words, log: [L(me(), `Daily update: ${rooms.join(', ')} floor done`)] })
 }
 
-/* ---------- old one-screen version (kept for the crew view shortcut) ---------- */
-export function dailyUpdate(jobId: string, d: { who: PersonKey; rooms: string[]; pct: number; blocked: boolean; shortage: boolean; change: boolean; tomorrow: string[]; note?: string }) {
-  S().commit((s) => {
-    const j = s.jobs[jobId]
-    if (d.pct) j.pct = d.pct
-    addHist(s, jobId, { who: d.who, kind: 'field', title: `Daily update · ${d.rooms.join(', ') || 'site'}${d.pct ? ` · project at ${d.pct}%` : ''}`, detail: [d.tomorrow.length ? 'Tomorrow: ' + d.tomorrow.join(', ') : '', d.note || ''].filter(Boolean).join(' · ') })
-    if (d.blocked) newTask(s, { jobId, title: 'Tomorrow is blocked. Reported in the daily update', type: 'Field', owner: 'ys', for: ['site', 'pm'], state: 'now', due: 'Today', tone: 'bad', where: d.rooms.join(', ') })
-    if (d.shortage) newTask(s, { jobId, title: 'Material short. Reported in the daily update', type: 'Materials', owner: matBy(s), for: matFor(s), state: 'now', due: 'Today', tone: 'warn' })
-    if (d.change) newTask(s, { jobId, title: 'Possible change asked on site', type: 'Changes', owner: 'ys', for: ['pm'], state: 'now', due: 'Today', tone: 'warn', detail: 'Crew holds until it is reviewed and approved.' })
-    s.notices.unshift({ id: 'nd' + Date.now(), jobId, text: `${PEOPLE[d.who].name} sent the daily update · ${j.name}`, by: meOf(s.role), when: 'Just now', kind: 'field', unread: true, open: { t: 'job', id: jobId, tab: 'install' } })
-  }, 'Daily update sent', { sub: 'Progress, billing and this week’s installer pay are updated from it.' })
-  S().close()
-}
-
 /* ================= money ================= */
 /** made in QuickBooks and emailed to the client. Only from the window that asks first (sendbill.tsx); never twice */
 export function createInvoice(id: string, who?: BillWho) {
@@ -1121,7 +1069,7 @@ export function changeBill(id: string, p: { amount: number; title: string }) {
     const open = amount - (m.paid || 0)
     if (m.state === 'paid' && open > 0.005) { m.state = 'waiting'; m.step = m.kind === 'progress' ? 3 : 1; m.date = undefined; m.action = 'Record payment' }
     if (m.state !== 'paid' && m.paid) m.due = `${fmtMoney(open)} open`
-    m.log.push(L(me(), `Changed · ${what}`))
+    m.log.push(L(me(), amount !== was ? `Changed it from ${fmtMoney(was)} to ${fmtMoney(amount)}` : `Changed the words to “${title}”`))
     addHist(s, m.jobId, { who: me(), kind: 'money', title: `${m.title} changed`, detail: what })
   }, 'Bill changed', live ? { sub: 'QuickBooks gets the change. Email it again if the client has the old one.', undo: false } : undefined)
   if (live) void pushBill(id, { quietOk: true })
@@ -1152,6 +1100,10 @@ export function requestRetainage(id: string, who?: BillWho) {
     m.log.push(L(me(), 'Retainage release requested'))
   }, 'Retainage release requested', live ? { sub: 'Its invoice goes to QuickBooks and the client.', undo: false } : undefined)
   if (live) void pushBill(id, { email: true, who })
+}
+/** a progress bill he looked at himself (the PM, the admin): it's OK'd, nobody else has to look at it */
+export function billReady(id: string) {
+  S().commit((s) => { const m = s.money.find((x) => x.id === id); if (m && m.kind === 'progress' && m.step <= 0) { m.step = 1; m.state = 'todo'; m.log.push(L(me(), 'Looked it over')) } }, undefined, { undo: false })
 }
 export function advanceBill(id: string, who?: BillWho) {
   /* the PM approved it: QuickBooks connected, its invoice goes there and to the GC by email */
@@ -1660,8 +1612,6 @@ export function recordEvent(e: { jobId: string; type: string; label: string; kin
   S().closeAll()
 }
 
-export const STAGE_ORDER: Stage[] = ['setup', 'verification', 'ready', 'scheduled', 'installation', 'punch', 'closeout', 'complete']
-
 /* ================= punch, surfaces, rooms ================= */
 export function setPunch(id: string, status: 'open' | 'working' | 'verify' | 'verified') {
   /* one tick is quiet (the tick itself says it) — the last one on the list gets the "all done" */
@@ -2117,13 +2067,6 @@ export function gcConfirmed(taskId: string) {
     addHist(s, t0.jobId, { who: me(), kind: 'schedule', title: 'GC confirmed the start date' })
   }, 'The GC confirmed the start')
   if (S().modals.some((m) => m.t === 'task')) S().close()
-}
-
-/* ================= notes ================= */
-export function addNote(jobId: string, text: string) {
-  S().commit((s) => {
-    s.notes[jobId] = [{ id: 'note' + Date.now(), who: me(), date: 'Just now', text }, ...(s.notes[jobId] || [])]
-  }, 'Note added')
 }
 
 /* ================= the game plan (Coming up) ================= */

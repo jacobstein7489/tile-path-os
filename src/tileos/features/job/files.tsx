@@ -1,16 +1,16 @@
 import * as React from 'react'
 import { refFor, refLabel } from '../activity'
-import { FileText, Map, BookOpen, Palette, ScrollText, FileSignature, Package2, Upload, CheckCircle2, Camera, Video, HardHat, ArrowLeftRight, HelpCircle, Package, Wallet, CalendarDays, Gavel, LayoutGrid, Sparkles, Loader2, MoreHorizontal, ExternalLink, Trash2, PencilLine } from 'lucide-react'
+import { FileText, Map, BookOpen, Palette, ScrollText, FileSignature, Package2, Upload, CheckCircle2, Camera, Video, Loader2, MoreHorizontal, ExternalLink, Trash2, PencilLine } from 'lucide-react'
 import { toast } from '@/tileos/lib/pop'
 import { useStore, historyOf } from '@/tileos/store'
-import { Card, CardHeader, Button, Pill, Avatar, Chip, Empty } from '@/tileos/components/ui/core'
+import { Card, CardHeader, Button, Pill, Avatar, Chip } from '@/tileos/components/ui/core'
 import { Swatch } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type Job, type SwatchKey } from '@/tileos/data/model'
 import { filesFor, type HistKind, type FileRec } from '@/tileos/data/jobs'
 import { Menu, MenuItem } from '@/tileos/components/ui/overlay'
 import { REAL, useSaveStatus } from '@/tileos/lib/save'
-import { keepFiles, openFile, removeFile, fileUrl, sizeLabel, KIND_LABEL } from '@/tileos/lib/files'
+import { keepFiles, openFile, fileUrl, sizeLabel, KIND_LABEL } from '@/tileos/lib/files'
 import { shiftText, NOW } from '@/tileos/lib/today'
 import { removeProjectFile } from './takeout'
 
@@ -180,19 +180,6 @@ function SamplePhotos() {
       </div>
     </Card>
   )
-}
-
-const H_ICON: Record<HistKind, { i: React.ElementType; c: string }> = {
-  field: { i: HardHat, c: 'bg-brand-50 text-brand-600' },
-  change: { i: ArrowLeftRight, c: 'bg-vio-50 text-vio-600' },
-  question: { i: HelpCircle, c: 'bg-warn-50 text-warn-600' },
-  material: { i: Package, c: 'bg-warn-50 text-warn-700' },
-  money: { i: Wallet, c: 'bg-ok-50 text-ok-600' },
-  schedule: { i: CalendarDays, c: 'bg-brand-50 text-brand-600' },
-  decision: { i: Gavel, c: 'bg-ok-50 text-ok-700' },
-  setup: { i: LayoutGrid, c: 'bg-wash-2 text-ink-2' },
-  pricing: { i: FileText, c: 'bg-vio-50 text-vio-600' },
-  system: { i: Sparkles, c: 'bg-wash-2 text-muted' },
 }
 const FILTERS: { k: string; label: string; kinds: HistKind[] }[] = [
   { k: 'all', label: 'Everything', kinds: [] },

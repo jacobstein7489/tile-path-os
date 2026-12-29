@@ -42,8 +42,6 @@ export function rangeOf(key: RangeKey, today = TODAY, own?: { from?: string; to?
     default: return { key: 'all', from: '', to: '' }
   }
 }
-/** a day inside it (All dates: every day) */
-export const inRange = (r: Pick<Range, 'from' | 'to'>, iso?: string) => !r.from || (!!iso && iso.slice(0, 10) >= r.from && iso.slice(0, 10) <= r.to)
 /** "Oct 1 – Dec 25" (with the year when it isn't this one's) */
 export function rangeWords(r: Pick<Range, 'from' | 'to'>, today = TODAY): string {
   if (!r.from) return ''

@@ -6,7 +6,7 @@
  *   then the stage, once getting ready is done — the crew, the installing room by room, the touch-ups.
  * Where it's up to in a word — the stage, the one date that matters — is on top of the project, on every tab. */
 import * as React from 'react'
-import { ChevronRight, Plus, HardHat, CalendarDays, Receipt } from 'lucide-react'
+import { ChevronRight, HardHat, CalendarDays, Receipt } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
 import { cn } from '@/tileos/lib/utils'
@@ -15,7 +15,6 @@ import { labelFromIso } from '@/tileos/lib/today'
 import { StepModal } from '../stepwin'
 import { NextUp } from './next'
 import { installerOf } from '../upcoming'
-import { TouchupsList } from '../touchups'
 import { tracksFor, phaseOf, moneyLine, bookingOf, type TrackKey, type Phase } from '../tracks'
 import { WhatsLeft } from './whatsleft'
 import type { BoardView } from './board'
@@ -113,20 +112,6 @@ function CrewCard({ job }: { job: Job }) {
           </div>
         )}
       </div>
-    </section>
-  )
-}
-
-function TouchupsCard({ job }: { job: Job }) {
-  const s = useStore()
-  const canAdd = !['accounting', 'client', 'crew'].includes(s.role)
-  return (
-    <section data-touchups className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
-      <header className="flex min-h-12 items-center gap-2 px-5 max-sm:px-4">
-        <h3 className="text-[0.9375rem] font-semibold text-ink">Touch-ups</h3>
-        {canAdd && <button onClick={() => s.open({ t: 'punchnew', jobId: job.id })} className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.8125rem] font-semibold text-brand-700 hover:bg-brand-50"><Plus className="h-3.5 w-3.5" />Add</button>}
-      </header>
-      <TouchupsList job={job} />
     </section>
   )
 }

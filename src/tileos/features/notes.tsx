@@ -20,7 +20,7 @@ import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { TODAY, addDays, dow, md, isoFromLabel } from '@/tileos/lib/today'
 import { cn } from '@/tileos/lib/utils'
 import { FitLine } from '@/tileos/components/ui/fit'
-import { WIN_CARD_A, WIN_SEP } from './winhead'
+import { WIN_SEP } from './winhead'
 
 export type NoteLine = { date: string; who: string; text: string; time?: string; note?: boolean }
 
@@ -97,12 +97,12 @@ export function eventWords(l: NoteLine, me: PersonKey, owner?: string): string {
 }
 
 /** the box to write a note: a soft rounded line — the mic to say it, the arrow to add it */
-function NoteBox({ kind, focus, placeholder, onAdd }: { kind: string; focus?: boolean; placeholder?: string; onAdd: (text: string) => void }) {
+function NoteBox({ kind, focus, placeholder, onAdd, bare }: { kind: string; focus?: boolean; placeholder?: string; onAdd: (text: string) => void; /** in the window's own bottom strip */ bare?: boolean }) {
   const [text, setText] = React.useState('')
   const add = () => { const v = text.trim(); if (!v) return; onAdd(v); setText('') }
   const ready = !!text.trim()
   return (
-    <div className="mt-3 sm:mt-2.5" data-note-box data-note-open>
+    <div className={bare ? undefined : 'mt-3 sm:mt-2.5'} data-note-box data-note-open>
       <div className="flex h-[3.25rem] items-center gap-1.5 rounded-[0.875rem] border border-line bg-pure pl-4 pr-1.5 transition-colors focus-within:border-brand-300 focus-within:ring-2 focus-within:ring-brand-100 sm:h-11 sm:pl-3.5">
         <input
           {...NO_SUGGEST}
@@ -136,7 +136,7 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
   focus?: boolean
   me: PersonKey
   /** the marks the checks look for: data-task-notes / data-step-notes … */
-  kind: 'task' | 'step' | 'event'
+  kind: 'task' | 'step' | 'event' | 'bill'
   className?: string
   /** what the box says before anything's typed — "Write back to Yaakov" */
   placeholder?: string
@@ -190,12 +190,11 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
     <div className={className} {...{ [`data-${kind}-notes`]: '' }}>
       {lines.length > 0 && (
         <div ref={chat} className="flex flex-col" {...{ [`data-${kind}-log`]: '' }} data-chat>
-          <div className="mb-1.5 flex items-center gap-3 px-4" data-chat-head>
-            <span className="text-[0.8125rem] font-semibold text-muted">Activity</span>
+          <div className="flex min-h-8 items-center gap-3" data-chat-head>
+            <span className="text-[0.9375rem] font-semibold text-ink">Activity</span>
             {folded > 0 && <button type="button" onClick={() => setEvery(true)} className="ml-auto rounded-md py-1 text-[0.8125rem] font-semibold text-brand-700 transition hover:underline" data-chat-earlier={folded}>Show {folded} earlier</button>}
           </div>
-          {/* (Dec 24, direction A) its own white card, a hairline between the lines */}
-          <div className={cn('flex flex-col px-4 py-1', WIN_CARD_A, WIN_SEP, '[&>*+*]:before:left-0 [&>*+*]:before:right-0')} data-chat-card>
+          <div className={cn('flex flex-col', WIN_SEP)} data-chat-card>
           {lines.map((l, i) => {
             const mine = l.who === me
             const known = !!PEOPLE[l.who as PersonKey]
@@ -244,10 +243,9 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
           </div>
         </div>
       )}
-      {/* the box: right under the last line — nothing empty between them. (Dec 8, 18:30) beside Today's list the window is
-          the whole height: the box at its bottom, like any chat */}
-      {onAdd && (win?.docked && win.bottom
-        ? createPortal(<div className="px-[1.375rem] pb-4 pt-1" data-note-box-bottom><NoteBox kind={kind} focus={focus} placeholder={placeholder} onAdd={onAdd} /></div>, win.bottom)
+      {/* (Dec 28) the box at the window's bottom, like any chat: always in reach, under a hairline */}
+      {onAdd && (win?.bottom
+        ? createPortal(<div className="border-t border-line-2 px-6 py-3 max-sm:px-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] max-sm:pt-2.5" data-note-box-bottom><NoteBox bare kind={kind} focus={focus} placeholder={placeholder} onAdd={onAdd} /></div>, win.bottom)
         : <NoteBox kind={kind} focus={focus} placeholder={placeholder} onAdd={onAdd} />)}
     </div>
   )

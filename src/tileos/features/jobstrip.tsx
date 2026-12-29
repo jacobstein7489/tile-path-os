@@ -1,30 +1,9 @@
-/* (Dec 22, Jacob: "The detailed page… we can make something much nicer") A to-do's job on top of its window: its
- * latest photo from the daily updates, its name, where it stands and how far, and Directions — tap it: the project.
- * Under the facts, what else is open for you at the same job, one line each (tap one: it opens in its place). */
-import * as React from 'react'
-import { Building2, ChevronRight, Navigation } from 'lucide-react'
-import { useStore, meOf } from '@/tileos/store'
-import { cn } from '@/tileos/lib/utils'
-import { STAGE_LABEL, type Job } from '@/tileos/data/model'
-import type { Media } from '@/tileos/data/field'
-import type { Task } from '@/tileos/data/work'
-import { useFileSrc } from '@/tileos/lib/mediasrc'
+/* A project's little picture (its newest photo, else its initials), and its name on top of a to-do's window. */
+import { Navigation } from 'lucide-react'
+import { type Job } from '@/tileos/data/model'
 import { directionsTo } from './pin'
 import { FitLine } from '@/tileos/components/ui/fit'
 import { WIN_ROUND } from './winhead'
-
-/** the job's newest photo (or video) from its daily updates */
-export function newestMedia(s: ReturnType<typeof useStore.getState>, jobId: string): Media | undefined {
-  for (const e of s.diary[jobId] || []) for (const r of e.rooms || []) { const m = (r.media || []).find((x) => x.kind !== 'video') || (r.media || [])[0]; if (m) return m }
-  return undefined
-}
-export function Thumb({ m }: { m: Media }) {
-  const rec = useStore((s) => (m.fileId ? s.files.find((f) => f.id === m.fileId) : undefined))
-  const kept = useFileSrc(rec)
-  const url = rec ? kept : m.url
-  if (!url) return <Building2 className="h-5 w-5 text-ink-2" />
-  return m.kind === 'video' ? <video src={url} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={url} alt="" className="h-full w-full object-cover" />
-}
 /** a project's tile: its newest photo — or its initials ("GT", or the house number "114") */
 export function initialsOf(name: string): string {
   const w = name.trim().split(/\s+/).filter(Boolean)
@@ -32,69 +11,13 @@ export function initialsOf(name: string): string {
   if (/^\d/.test(w[0])) return w[0].replace(/[^\d]/g, '').slice(0, 4) || w[0].slice(0, 2)
   return ((w[0][0] || '') + (w[1]?.[0] || '')).toUpperCase()
 }
-export function ProjectTile({ job, size = 40, className }: { job: Job; size?: number; className?: string }) {
-  const m = useStore((s) => newestMedia(s, job.id))
-  const txt = initialsOf(job.name)
-  return (
-    <span className={cn('flex shrink-0 items-center justify-center overflow-hidden rounded-[0.75rem] bg-[#edebe6] font-display font-bold tracking-[-0.02em] text-[#514e48] shadow-[inset_0_0_0_1px_rgba(31,28,22,.05)]', className)}
-      style={{ width: size, height: size, fontSize: Math.round(size * (txt.length > 2 ? 0.3 : 0.36)) }} data-project-tile={m ? 'photo' : 'initials'} aria-hidden>
-      {m ? <Thumb m={m} /> : txt}
-    </span>
-  )
+/** a to-do's job on its window's first line: its name (tap it: the project). (Dec 28) Where it stands and how far are on the
+ *  project; Directions is with the window's other buttons */
+export function JobName({ job, onOpen }: { job: Job; onOpen: () => void }) {
+  return <button type="button" onClick={onOpen} className="min-w-0 rounded-sm text-left text-[0.9375rem] font-semibold text-ink underline-offset-[0.1875rem] hover:underline" aria-label={`${job.name}. Open the project`} data-win-place data-win-project data-job-strip={job.id}><FitLine text={job.name} data-job-strip-name /></button>
 }
-/** where the job stands, in a word or two: its stage, or On hold (why is on the project) */
-export const standWords = (j: Job) => (j.hold ? 'On hold' : STAGE_LABEL[j.stage] || 'Project')
-
-export function JobStrip({ job, onOpen }: { job: Job; onOpen: () => void }) {
-  const pct = Math.max(0, Math.min(100, Math.round(job.pct ?? 0)))
-  const going = ['installation', 'punch'].includes(job.stage)
+export function JobDirections({ job }: { job: Job }) {
   const href = directionsTo(job)
-  const photo = useStore((s) => !!newestMedia(s, job.id))
-  return (
-    /* (Dec 23, v20) no box around it: its picture as on Projects (the newest photo, else its initials), its name, where
-       it stands and how far — the window's head. A narrow window (docked beside Today): Directions is its arrow alone */
-    <div className="@container flex min-w-0 items-center gap-1" data-job-strip={job.id}>
-      {/* (Dec 24, Jacob: "the detail sidebar… not modern, not clean… redo it completely") one quiet line on top: the
-          project (tap it: it opens) and where it stands — the icons beside it, no picture, no bar */}
-      <button type="button" onClick={onOpen} className="group flex min-w-0 flex-1 items-center gap-1.5 rounded-[0.625rem] py-1 text-left" aria-label={`${job.name}. Open the project`} data-win-place data-win-project>
-        <span className="hidden" data-job-strip-photo={photo ? '1' : '0'} />
-        <span className="flex min-w-0 flex-1 items-baseline gap-1.5 whitespace-nowrap leading-6">
-          <FitLine text={job.name} className="shrink text-[0.9375rem] font-semibold text-ink decoration-[1.5px] underline-offset-[0.1875rem] group-hover:underline" data-job-strip-name />
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 self-center text-faint" aria-hidden />
-          <span className={cn('shrink-0 text-[0.8125rem] text-muted', job.hold && 'font-medium text-bad-600')} data-job-strip-stand>{standWords(job)}</span>
-          {going && !job.hold && <span className="shrink-0 text-[0.8125rem] text-muted tnum" data-job-strip-pct>{pct}%</span>}
-        </span>
-      </button>
-      {href && (
-        <a href={href} target={/^https?:/.test(href) ? '_blank' : undefined} rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-          className={WIN_ROUND} aria-label="Directions" title="Directions" data-win-directions data-win-band-act><Navigation /></a>
-      )}
-    </div>
-  )
-}
-
-/** (Dec 22) what else is open for you at this job — up to four, one line each; tap one: it opens in this one's place */
-export function AlsoHere({ t, job, words, isLate }: { t: Task; job: Job; words: (x: Task) => string; isLate: (x: Task) => boolean }) {
-  const s = useStore()
-  const me = meOf(s.role)
-  const more = s.tasks.filter((x) => x.id !== t.id && x.jobId === job.id && x.state === 'now' && (x.owner === me || (x.also || []).includes(me)))
-  if (!more.length) return null
-  const shown = more.slice(0, 4)
-  return (
-    <div className="mt-5 px-0.5" data-also-here={more.length}>
-      <div className="pb-1.5 text-[0.8125rem] font-semibold text-muted">Also at {job.name}</div>
-      <div className="border-y border-line-2 [&>*+*]:border-t [&>*+*]:border-line-2">
-        {shown.map((x) => {
-          const late = isLate(x)
-          return (
-            <button key={x.id} type="button" onClick={() => s.swap({ t: 'task', id: x.id })} className="flex min-h-11 w-full items-center gap-3 px-0.5 text-left text-[0.9375rem] text-ink transition-colors hover:bg-black/[.025]" data-also-task={x.id}>
-              <span className="min-w-0 flex-1 break-words">{words(x)}</span>
-              {(late || x.urgent) && <span className="shrink-0 text-[0.8125rem] font-medium text-bad-600">{x.urgent ? 'Urgent' : 'Late'}</span>}
-            </button>
-          )
-        })}
-      </div>
-      {more.length > shown.length && <div className="pt-1.5 text-[0.8125rem] text-muted">and {more.length - shown.length} more</div>}
-    </div>
-  )
+  if (!href) return null
+  return <a href={href} target={/^https?:/.test(href) ? '_blank' : undefined} rel="noopener noreferrer" className={WIN_ROUND} aria-label="Directions" title="Directions" data-win-directions data-win-band-act><Navigation /></a>
 }

@@ -4,16 +4,10 @@
  * the project, the POs and billing. Click any cell to do that step. Start moves the project down to In progress. */
 import { draftWords } from './postand'
 import * as React from 'react'
-import { ChevronDown, Play, CalendarDays, CornerDownRight, UserRoundPlus, FileText, StickyNote, Check, X, Clock3, Contrast, Rocket, CalendarClock, CalendarX2, FileClock, HardHat, Plus } from 'lucide-react'
-import { useStore, type Store } from '@/tileos/store'
-import { Button, Avatar } from '@/tileos/components/ui/core'
-import { Menu, MenuItem, MenuLabel, MenuSep, Tip } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ToolbarSearch, PX, Group, DateTile, ProgressRing, StepPill, Status, Bubbles } from '@/tileos/components/ui/page'
+import { type Store } from '@/tileos/store'
 import { cn } from '@/tileos/lib/utils'
-import { PEOPLE, CREWS, STAGE_LABEL, fmtMoney, type Job, type PersonKey } from '@/tileos/data/model'
+import { PEOPLE, CREWS, fmtMoney, type Job, type PersonKey } from '@/tileos/data/model'
 import type { Prep } from '@/tileos/data/upcoming'
-import { estAmount } from '@/tileos/data/estimates'
-import { setPlan, startProject } from './flows'
 import { materialStatus } from './takeoff'
 import { TODAY } from '@/tileos/lib/today'
 
@@ -26,35 +20,12 @@ const nextWorkday = (iso: string) => {
   while (d.getDay() === 0 || d.getDay() === 6)
   return d.toISOString().slice(0, 10)
 }
-const shortDay = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 export function crewFree(s: Store) {
   return CREWS.map((crew) => {
     const last = s.bookings.filter((b) => b.crew === crew).map((b) => b.end).sort().pop()
     return { crew, iso: !last || last < TODAY ? TODAY : nextWorkday(last) }
   }).sort((a, b) => a.iso.localeCompare(b.iso))
 }
-
-/* a meeting typed the way people say it — "Design meeting Thursday 1030" — keeps its day and time for the agenda */
-const DAYS: [RegExp, string][] = [[/\btoday\b/i, 'Today'], [/\btomorrow\b/i, 'Tomorrow'], [/\bmon(day)?\b/i, 'Mon'], [/\btue(s|sday)?\b/i, 'Tue'], [/\bwed(nesday)?\b/i, 'Wed'], [/\bthu(r|rs|rsday)?\b/i, 'Thu'], [/\bfri(day)?\b/i, 'Fri']]
-export function parseMeeting(text: string): Prep['meeting'] {
-  const t = text.trim()
-  if (!t) return { text: 'TBD' }
-  const day = DAYS.find(([re]) => re.test(t))?.[1]
-  const m = t.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i) || t.match(/\b(\d{1,2})(\d{2})\b/)
-  let time: string | undefined
-  if (m) {
-    const h = Number(m[1])
-    const min = m[2] && m[2] !== '00' ? `:${m[2]}` : ''
-    const ap = m[3] ? m[3].toUpperCase() : h >= 7 && h < 12 ? 'AM' : 'PM'
-    if (h >= 1 && h <= 12) time = `${h}${min} ${ap}`
-  }
-  let rest = t
-  if (day) rest = rest.replace(DAYS.find(([, d]) => d === day)![0], '')
-  if (m) rest = rest.replace(m[0], '')
-  rest = rest.replace(/[\s—–,-]+$/g, '').replace(/^[\s—–,-]+/g, '').replace(/\s{2,}/g, ' ').trim()
-  return { text: rest || 'Meeting', day, time }
-}
-export const meetingText = (m?: Prep['meeting']) => (m ? [m.text, [m.day, m.time].filter(Boolean).join(' ')].filter(Boolean).join(' · ') : 'TBD')
 
 /* ---------------- the checklist before the crew starts, read from the system ----------------
  * Tile picked → tile on site → our materials → installer PO → deposit. Each step shows a short
@@ -143,243 +114,6 @@ export function rowsOf(s: Store): Row[] {
   return rows.sort((a, b) => rank(a) - rank(b) || (a.p.targetISO || '').localeCompare(b.p.targetISO || '') || a.j.name.localeCompare(b.j.name))
 }
 
-/* ================= the page ================= */
-type Bucket = 'now' | 'soon' | 'tbd'
-const bucketOf = (r: Row): Bucket => (!r.p.targetISO ? 'tbd' : r.p.targetISO <= TODAY ? 'now' : 'soon')
-const BUCKET_LABEL: Record<Bucket | 'all', string> = { all: 'Won, not started yet', now: 'Can start now', soon: 'Starting soon', tbd: 'Start date to set' }
-/* the sheet's columns: project & meeting · installer · the five steps · next step · action */
-const COLS = 'plan-grid'
-
-export function UpcomingPage() {
-  const s = useStore()
-  const [q, setQ] = React.useState('')
-  const [inst, setInst] = React.useState('all')
-  const [bucket, setBucket] = React.useState<Bucket | 'all'>('all')
-  const match = (r: Row) => (inst === 'all' || (inst === 'tbd' ? !installerOf(s, r.j) : installerOf(s, r.j) === inst)) && (!q || `${r.j.name} ${r.j.client} ${r.p.nextStep || ''} ${r.p.notes || ''}`.toLowerCase().includes(q.toLowerCase()))
-  const all = rowsOf(s).filter(match)
-  const inB = (b: Bucket) => all.filter((r) => bucketOf(r) === b)
-  const shown = bucket === 'all' ? all : inB(bucket)
-  const coming = shown
-  const pendingN = s.estimates.filter((e) => e.status === 'sent' && s.jobs[e.jobId]).length
-  const allSet = (r: Row) => { const c = planCells(s, r.j); return CELLS.every((k) => ['yes', 'na'].includes(c[k.key].state)) }
-  const free = crewFree(s)
-  const freeNow = free.filter((f) => f.iso === TODAY)
-  const pick = (b: Bucket) => () => setBucket(bucket === b ? 'all' : b)
-  return (
-    <Page
-      title="Game plan"
-      top={
-        <Bubbles
-          items={[
-            { key: 'now', label: 'Can start now', count: inB('now').length, icon: <Rocket />, color: 'green', on: bucket === 'now', onClick: pick('now') },
-            { key: 'soon', label: 'Starting soon', count: inB('soon').length, icon: <CalendarClock />, color: 'blue', on: bucket === 'soon', onClick: pick('soon') },
-            { key: 'tbd', label: 'Start date to set', count: inB('tbd').length, icon: <CalendarX2 />, color: 'slate', on: bucket === 'tbd', onClick: pick('tbd') },
-            { key: 'pending', label: 'Estimates out. May come next', count: pendingN, icon: <FileClock />, color: 'violet', onClick: () => s.go({ page: 'estimates', q: { status: 'sent' } }), gapBefore: true },
-          ]}
-        />
-      }
-      toolbar={
-        <div className="flex w-full flex-wrap items-center gap-2">
-          <span className="bar-title text-[0.9375rem] font-semibold text-ink">{BUCKET_LABEL[bucket]} <span className="ml-1 text-[0.8125rem] font-semibold text-faint">{shown.length}</span></span>
-          <div className="ml-4 flex min-w-0 items-center gap-1.5 text-[0.84375rem] text-muted max-xl:hidden">
-            <span className="mr-0.5 font-medium">Free now</span>
-            {freeNow.length ? freeNow.map((f) => (
-              <span key={f.crew} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-white pl-1 pr-3 text-[0.8125rem] font-semibold text-ink-2"><Avatar who={f.crew} size={24} />{PEOPLE[f.crew].short}</span>
-            )) : <span className="text-faint">nobody</span>}
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <Filter icon={<UserRoundPlus />} label="Installer" value={inst} options={[{ key: 'tbd', label: 'Not picked yet' }, ...CREWS.map((c) => ({ key: c, label: PEOPLE[c].name }))]} onChange={setInst} />
-            <ToolbarSearch value={q} onChange={setQ} placeholder="Search" />
-          </div>
-        </div>
-      }
-    >
-      {/* laptops and up: the sheet */}
-      <div className="max-xl:hidden">
-        <div className={cn('border-b border-line-2 bg-wash py-3 text-[0.78125rem] font-semibold text-muted', COLS, PX)}>
-          <span>Project · next meeting</span>
-          <span>Installer</span>
-          {CELLS.map((c) => <span key={c.key} className="text-center leading-[1.2]" title={c.full}>{c.head[0]}<br />{c.head[1]}</span>)}
-          <span className="plan-next">Next step · note</span>
-          <span />
-        </div>
-        {coming.map((r) => <PlanRow key={r.j.id} r={r} />)}
-        {!shown.length && <div className="border-t border-line-2 px-6 py-14 text-center text-[0.875rem] text-muted">Nothing here.</div>}
-      </div>
-      {/* tablets and phones: one card per project, same answers */}
-      <div className={cn('flex flex-col gap-3 py-4 xl:hidden', PX)}>
-        {coming.map((r) => <PlanCard key={r.j.id} r={r} />)}
-      </div>
-    </Page>
-  )
-}
-
-/** the start date as a calendar leaf */
-export function StartTile({ r }: { r: Row }) {
-  const { p, j } = r
-  if (r.pending) return <DateTile top="Est." main="" tone="vio" />
-  if (r.group === 'progress') return <ProgressRing pct={j.pct ?? 0} size={48} tone="ok" label={`${j.pct ?? 0}%`} />
-  if (!p.targetISO) return <DateTile top="Start" main="TBD" />
-  if (p.targetISO <= TODAY) return <DateTile top="Ready" main="Now" tone="ok" />
-  const d = new Date(p.targetISO + 'T12:00:00')
-  return <DateTile top={d.toLocaleDateString('en-US', { month: 'short' })} main={String(d.getDate())} tone="info" />
-}
-
-/** one step of the checklist as a circle: green check done, amber part-way, blue waiting, dashed not yet */
-export function StepDot({ cell, label, caption = true }: { cell: Cell; label: string; caption?: boolean }) {
-  const body =
-    cell.state === 'yes' ? <Check className="h-4 w-4" strokeWidth={3.2} />
-    : cell.state === 'bad' ? <X className="h-4 w-4" strokeWidth={3.2} />
-    : cell.state === 'wait' ? <Clock3 className="h-4 w-4" strokeWidth={2.4} />
-    : cell.state === 'part' ? <Contrast className="h-4 w-4" strokeWidth={2.4} />
-    : cell.state === 'na' ? <span className="text-[0.8125rem] font-bold">–</span>
-    : <Plus className="h-4 w-4 text-faint transition group-hover/dot:text-brand-600" strokeWidth={2.4} />
-  const tone = cell.state === 'yes' ? 'text-ok-700' : cell.state === 'bad' ? 'text-bad-600' : cell.state === 'wait' ? 'text-brand-600' : cell.state === 'part' ? 'text-warn-700' : 'text-muted'
-  return (
-    <Tip label={`${label} · ${cell.disabled || cell.hint}`}>
-      <button
-        type="button"
-        aria-label={`${label}: ${cell.label}`}
-        disabled={!cell.run}
-        onClick={(e) => { e.stopPropagation(); cell.run?.() }}
-        className="group/dot flex min-w-0 flex-col items-center gap-1 disabled:cursor-default"
-      >
-        <span
-          className={cn(
-            'inline-flex h-8 w-8 items-center justify-center rounded-full transition group-enabled/dot:group-hover/dot:scale-110',
-            cell.state === 'yes' && 'bg-ok-500 text-white shadow-[0_0.1875rem_0.5rem_-0.125rem_rgba(18,183,106,.55)]',
-            cell.state === 'bad' && 'bg-bad-500 text-white shadow-[0_0.1875rem_0.5rem_-0.125rem_rgba(240,68,56,.55)]',
-            cell.state === 'wait' && 'bg-brand-50 text-brand-600 ring-2 ring-inset ring-brand-200',
-            cell.state === 'part' && 'bg-warn-50 text-warn-700 ring-2 ring-inset ring-warn-300',
-            cell.state === 'no' && 'border-2 border-dashed border-[#d9d3c9] bg-white group-hover/dot:border-brand-400',
-            cell.state === 'na' && 'text-faint',
-          )}
-        >
-          {body}
-        </span>
-        {caption && <span className={cn('max-w-full truncate text-[0.71875rem] font-semibold leading-none', tone)}>{cell.label}</span>}
-      </button>
-    </Tip>
-  )
-}
-
-/* ---------------- one project, one row of the sheet ---------------- */
-function PlanRow({ r }: { r: Row }) {
-  const s = useStore()
-  const { j, p } = r
-  const inProgress = r.group === 'progress'
-  const cells = planCells(s, j)
-  const set = (patch: Partial<Prep>) => setPlan(j.id, patch)
-  const est = r.pending ? s.estimates.find((e) => e.id === r.pending) : undefined
-  const target = p.target || ''
-  const timing = r.pending
-    ? `${r.pending} · ${fmtMoney(estAmount(est!))}`
-    : inProgress
-      ? target
-      : /^Ready now(?: —|\.| ·) /.test(target)
-        ? `Ready: ${target.replace(/^Ready now(?: —|\.| ·) /, '')}`
-        : target === 'Ready now' || target === 'TBD'
-          ? ''
-          : target.replace(/(?:\s+[—·]\s+|\.\s+)[A-Z][a-z]{2} \d{1,2}$/, '')
-  const openIt = () => s.open({ t: r.pending ? 'estimate' : 'job', id: r.pending || j.id })
-  return (
-    <div className={cn('border-t border-line-2 py-3.5 transition-colors row-hover', COLS, PX)}>
-      <div className="flex min-w-0 items-center gap-3">
-        <button onClick={openIt} className="shrink-0" aria-label={`Open ${j.name}`}><StartTile r={r} /></button>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <button onClick={openIt} className="truncate text-left text-[0.9375rem] font-medium leading-5 text-ink hover:text-brand-600">{j.name}</button>
-            {timing && <span className="truncate text-[0.78125rem] font-medium text-muted">{timing}</span>}
-          </div>
-          {r.pending ? <div className="mt-1 truncate text-[0.8125rem] text-muted">{p.notes || 'Waiting for the client’s answer'}</div> : <MeetingLine m={p.meeting} onSave={(v) => set({ meeting: parseMeeting(v) })} />}
-        </div>
-      </div>
-      <div className="min-w-0">{r.pending ? <span className="text-[0.8125rem] text-faint">After approval</span> : <InstallerPick job={j} locked={inProgress} />}</div>
-      {r.pending ? (
-        <div className="col-span-5 flex justify-center">
-          <span className="inline-flex h-8 items-center gap-2 rounded-full bg-vio-50 px-3.5 text-[0.78125rem] font-semibold text-vio-600"><FileText className="h-4 w-4" />Joins the plan when approved</span>
-        </div>
-      ) : (
-        CELLS.map((c) => <div key={c.key} className="flex min-w-0 justify-center"><StepDot cell={cells[c.key]} label={c.short} /></div>)
-      )}
-      <div className="plan-next min-w-0">
-        {r.pending ? (
-          <span className="line-clamp-2 text-[0.84375rem] font-semibold leading-[1.125rem] text-ink-2">Verify whether the job is approved</span>
-        ) : (
-          <>
-            <EditText value={p.nextStep || ''} placeholder="Add the next step" onSave={(v) => set({ nextStep: v })} strong />
-            <EditText value={p.notes || ''} placeholder="Add a note" onSave={(v) => set({ notes: v })} icon={<StickyNote />} faintEmpty />
-          </>
-        )}
-      </div>
-      <div className="flex justify-end"><RowAction r={r} cells={cells} /></div>
-    </div>
-  )
-}
-
-/** kept for the project window */
-export function CellButton({ cell, label }: { cell: Cell; label: string; wide?: boolean }) {
-  return <StepDot cell={cell} label={label} />
-}
-
-function RowAction({ r, cells }: { r: Row; cells: Record<CellKey, Cell> }) {
-  const s = useStore()
-  const { j } = r
-  if (r.pending) return <Button size="sm" variant="outline" onClick={() => s.open({ t: 'estimate', id: r.pending })}>Open</Button>
-  if (r.group === 'progress') return <Button size="sm" variant="ghost" onClick={() => s.open({ t: 'job', id: j.id })}>Open</Button>
-  const crew = installerOf(s, j)
-  const open = CELLS.filter((c) => !['yes', 'na'].includes(cells[c.key].state)).map((c) => c.full.replace(/\?$/, '').replace(/(?: —| ·|\. ).*$/, ''))
-  if (!open.length && crew) return <Button size="sm" variant="primary" icon={<Play />} onClick={() => startProject(j.id)}>Start</Button>
-  return (
-    <Menu align="end" width={300} trigger={<Button size="sm" variant="outline" icon={<Play />}>Start</Button>}>
-      <div className="px-2.5 pb-2 pt-2">
-        <div className="text-[0.875rem] font-semibold text-ink">{open.length} step{open.length === 1 ? '' : 's'} still open on {j.name}</div>
-        <div className="mt-1 text-[0.8125rem] leading-snug text-muted">{open.join(' · ')}{!crew ? ' · no installer picked' : ''}</div>
-      </div>
-      <MenuSep />
-      {/* (Dec 3) no installer yet: one tap to pick him (his PO is drafted there), not a dead end */}
-      {crew ? <MenuItem icon={<Play className="h-4 w-4" />} onSelect={() => startProject(j.id)}>Start anyway</MenuItem> : <MenuItem icon={<UserRoundPlus className="h-4 w-4" />} hint="His PO is drafted for you" onSelect={() => s.open({ t: 'book', jobId: j.id })}>Pick the installer</MenuItem>}
-    </Menu>
-  )
-}
-
-/** the installer: his name, or a button that opens the booking (pick him, look over his PO, send it) */
-export function InstallerPick({ job, locked, wide }: { job: Job; locked?: boolean; wide?: boolean }) {
-  const s = useStore()
-  const who = installerOf(s, job)
-  return (
-    <button
-      disabled={locked}
-      onClick={(e) => { e.stopPropagation(); s.open({ t: 'book', jobId: job.id, crew: who }) }}
-      aria-label={who ? `Installer ${PEOPLE[who].name} · change` : 'Pick the installer'}
-      className={cn(
-        'inline-flex h-8 max-w-full items-center gap-2 rounded-full text-[0.8125rem] font-semibold transition',
-        who ? 'pl-1 pr-3 text-ink hover:bg-wash-2' : 'border border-dashed border-[#c9ced5] px-3 text-muted hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700',
-        wide && 'w-full',
-        locked && 'cursor-default hover:bg-transparent',
-      )}
-    >
-      {who ? <Avatar who={who} size={24} /> : <UserRoundPlus className="h-3.5 w-3.5" />}
-      <span className="truncate">{who ? PEOPLE[who].name : 'Pick installer'}</span>
-    </button>
-  )
-}
-
-/** the next meeting as people say it; the day and time stand out */
-export function MeetingLine({ m, onSave }: { m?: Prep['meeting']; onSave: (v: string) => void }) {
-  const set = !!m && m.text !== 'TBD'
-  const when = set ? [m!.day, m!.time].filter(Boolean).join(' ') : ''
-  return (
-    <EditText
-      value={set ? meetingText(m) : ''}
-      placeholder="No meeting set"
-      onSave={onSave}
-      icon={<CalendarDays />}
-      display={set ? (<span className="truncate">{when && <span className="font-semibold text-brand-600">{when} · </span>}<span className="text-ink-2">{m!.text}</span></span>) : undefined}
-    />
-  )
-}
-
 /** text you click and type right in the row; Enter saves, Esc cancels */
 export function EditText({ value, placeholder, onSave, strong, display, disabled, icon, inline, grow, faintEmpty }: { value: string; placeholder: string; onSave: (v: string) => void; strong?: boolean; display?: React.ReactNode; disabled?: boolean; icon?: React.ReactNode; muted?: boolean; clamp?: 1 | 2; inline?: boolean; grow?: boolean; faintEmpty?: boolean }) {
   const [editing, setEditing] = React.useState(false)
@@ -418,41 +152,5 @@ export function EditText({ value, placeholder, onSave, strong, display, disabled
       }}
       className="mt-0.5 block w-full resize-none rounded-md border border-brand-300 bg-white px-1.5 py-0.5 text-[0.78125rem] leading-[1.125rem] text-ink outline-none ring-[0.1875rem] ring-brand-50"
     />
-  )
-}
-
-/* ---------------- phones ---------------- */
-function PlanCard({ r }: { r: Row }) {
-  const s = useStore()
-  const { j, p } = r
-  const cells = planCells(s, j)
-  const set = (patch: Partial<Prep>) => setPlan(j.id, patch)
-  return (
-    <div className="rounded-2xl border border-line bg-white p-4 shadow-xs">
-      <div className="flex items-start gap-3">
-        <StartTile r={r} />
-        <button onClick={() => s.open({ t: r.pending ? 'estimate' : 'job', id: r.pending || j.id })} className="min-w-0 flex-1 text-left">
-          <div className="truncate text-[0.9375rem] font-medium text-ink">{j.name}</div>
-          <div className="truncate text-[0.78125rem] text-muted">{r.pending ? `Estimate ${r.pending} · waiting on approval` : `${STAGE_LABEL[j.stage]} · ${p.target || 'TBD'}`}</div>
-        </button>
-      </div>
-      {!r.pending && (
-        <>
-          <div className="mt-3"><InstallerPick job={j} locked={r.group === 'progress'} /></div>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {CELLS.map((c) => {
-              const cell = cells[c.key]
-              return <StepPill key={c.key} state={cell.state as any} onClick={cell.run}>{c.short}: {cell.label}</StepPill>
-            })}
-          </div>
-          <div className="mt-3 border-t border-line-2 pt-2">
-            <MeetingLine m={p.meeting} onSave={(v) => set({ meeting: parseMeeting(v) })} />
-            <EditText value={p.nextStep || ''} placeholder="Add the next step" onSave={(v) => set({ nextStep: v })} icon={<CornerDownRight />} strong />
-            <EditText value={p.notes || ''} placeholder="Add a note" onSave={(v) => set({ notes: v })} icon={<StickyNote />} />
-          </div>
-        </>
-      )}
-      <div className="mt-3 flex justify-end"><RowAction r={r} cells={cells} /></div>
-    </div>
   )
 }

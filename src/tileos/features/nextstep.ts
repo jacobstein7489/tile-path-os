@@ -150,13 +150,8 @@ export function afterOf(title: string): After | undefined {
   }
   return undefined
 }
-
-/** the word for having done it: Ordered, Called, Sent, Fixed… — else Done */
-export const doneWord = (title: string) => nextOf(title)?.word || 'Done'
 /** a call, a text, a question: its button asks what they said */
 export const isCall = (title: string) => nextOf(title)?.kind === 'call'
-/** something to order or buy: its button asks how it gets there, then it's followed until it's there */
-export const isOrder = (title: string) => { const k = nextOf(title)?.kind; return k === 'order' || k === 'buy' }
 /** what's being ordered, in a few words for the one who brings it ("Missing tiles 15 pieces 48x48") */
 export function whatOf(title: string): string {
   const n = nextOf(title)

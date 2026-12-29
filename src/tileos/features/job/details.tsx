@@ -8,31 +8,26 @@
 import { askDelete } from '@/tileos/components/ui/sure'
 import { supplierNamed } from '../mailout'
 import * as React from 'react'
-import { sheetRooms, RoomSheets, coverageOf } from '../roomsheets'
-import { Camera, Check, ChevronDown, ChevronRight, Layers, MoveVertical, MoreHorizontal, FileText, Upload, Mic, Paperclip, Package, History, Phone, Mail, CalendarDays, Lock, Printer, Pencil, Plus, Search, MessageCircle, MessageSquareText, HardHat, LayoutGrid, Palette, Trash2, ArrowUpRight, Image as ImageIcon } from 'lucide-react'
-import { useStore, meOf, addHist, type Store } from '@/tileos/store'
-import { Avatar, Segmented } from '@/tileos/components/ui/core'
+import { sheetRooms, RoomSheets } from '../roomsheets'
+import { ChevronDown, ChevronRight, Layers, MoreHorizontal, FileText, Upload, Mic, Paperclip, Package, History, Phone, Mail, Printer, Pencil, Plus, Search, MessageCircle, MessageSquareText, HardHat, Palette, Trash2, ArrowUpRight, Image as ImageIcon } from 'lucide-react'
+import { useStore, meOf, addHist } from '@/tileos/store'
+import { Avatar } from '@/tileos/components/ui/core'
 import { TileImg, GroutDot } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, crewInfo, type Job, type PersonKey, type Reach } from '@/tileos/data/model'
-import { GROUTS, byTag, filesFor, tilesOf, tileOf, tilesOn, surfacePct, floorsOf, type Tile, type Room, type Surface } from '@/tileos/data/jobs'
-import { METHODS } from '@/tileos/data/takeoff'
-import { methodOf } from '../takeoff'
+import { GROUTS, filesFor, tileOf, tilesOn, surfacePct, floorsOf, type Tile, type Room, type Surface } from '@/tileos/data/jobs'
 import { TODAY, labelFromIso } from '@/tileos/lib/today'
-import { timeLabel } from '@/tileos/data/calendar'
 import { keepFiles, filesOfDoc } from '@/tileos/lib/files'
 import { useSaveStatus } from '@/tileos/lib/save'
-import { stepsFor, paperQty, takesTile, scopeLock, IN_FIELD_STAGES } from '../steps'
+import { stepsFor, takesTile, scopeLock, IN_FIELD_STAGES } from '../steps'
 import { installerOf } from '../upcoming'
-import { Circle, HEAD_ROW, BAND } from '@/tileos/components/ui/page'
-import { roomsOf, ROOM_WORD, STEP_SHORT, type RoomView, type RoomCheck, type ChipTone } from '../tracks'
-import { roomMedia } from '../field'
+import { HEAD_ROW } from '@/tileos/components/ui/page'
+import { roomsOf, type RoomView } from '../tracks'
 import { poRatio } from '../poratio'
-import { TODO, todoOf } from '../stepwin'
+import { todoOf } from '../stepwin'
 import type { BoardView } from './board'
-import { ScopeDoc } from './scopedoc'
-import { RoomScope, plainLines } from './roomscope'
-import { firstName, PaperBar, BarSum, FloorBand, PAPER, PAPER_ROW, ROOM_BAND, ROOM_GRAY, ROOM_NAME, PIC_LG, PIC_SM, ProgBar, PROG_WORD, BAR_SEG } from './kit'
+import { RoomScope } from './roomscope'
+import { PaperBar, BarSum, ROOM_BAND, ProgBar, PROG_WORD } from './kit'
 import { printNode } from '@/tileos/lib/print'
 import { useSmall } from '@/tileos/lib/phone'
 import { Button, BAR_MAIN, BAR_ROUND } from '@/tileos/components/ui/core'
@@ -41,7 +36,7 @@ import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { designerOf, NO_DESIGNER, sellsTile } from '@/tileos/data/directory'
 import { setJobDesigner, addDesignerNamed, removeJobContact, removeClientContact, onlyClientsOwn } from '../jobcontacts'
-import { edgeWords, parseMetal, finishOf, profileOf, edgeKind, EPOXY_EDGE } from '@/tileos/data/catalog'
+import { parseMetal, finishOf, profileOf, edgeKind, EPOXY_EDGE } from '@/tileos/data/catalog'
 import { laidWords, splitLayout, tileStoreOf } from '../tiles'
 import { RoomFinishLine } from '../roomfinish'
 import { roomQuestions, surfaceLeft, askedOf } from '../scopeqs'
@@ -52,20 +47,6 @@ import { PaperPanel, usePaperPicker, usePaperReview } from '../paperread'
 import { ScopeStart, scopeMatches } from './scope-tab'
 import { RoomMenu, RoomLines, ScopeAreaAdder } from '../roomedit'
 import { isGrouted, lineWord } from '../progress'
-
-/** a part of the job: its title (and what it is) on the left, its links on the right — then one white sheet */
-function Part({ title, sub, right, children, id }: { title: string; sub?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; id: string }) {
-  return (
-    <section data-detail={id} className="px-5 pb-8 pt-4 max-sm:px-3">
-      <header className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        <h3 className="text-[1rem] font-semibold text-ink">{title}</h3>
-        {sub && <span className="min-w-0 truncate text-[0.8125rem] text-muted">{sub}</span>}
-        {right && <span className="ml-auto flex shrink-0 items-center gap-1">{right}</span>}
-      </header>
-      <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white px-3 py-2 shadow-card">{children}</div>
-    </section>
-  )
-}
 const LINK = 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.78125rem] font-semibold text-brand-700 hover:bg-brand-50'
 
 export type JobTab = 'scope' | 'people' | 'files'
@@ -131,19 +112,6 @@ function usePrint(job: Job) {
     </>
   )
   return { n, print: (w: 'scope' | 'sheets') => { if (w === 'scope' || n) setWhat(w) }, node }
-}
-/** one Print: the scope of work, or the room sheets to hang in each room */
-function PrintMenu({ job }: { job: Job }) {
-  const pr = usePrint(job)
-  return (
-    <>
-      <Menu align="end" width={240} trigger={<Button className={BAR_SEG} icon={<Printer />} data-print-menu>Print<ChevronDown className="-mr-1 h-3.5 w-3.5 text-faint" /></Button>}>
-        <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={() => pr.print('scope')}>The scope of work</MenuItem>
-        <MenuItem icon={<Printer className="h-4 w-4" />} onSelect={() => pr.print('sheets')} hint={pr.n ? `${pr.n} room${pr.n === 1 ? '' : 's'}. One in each` : 'Once the tile is in'}>The room sheets</MenuItem>
-      </Menu>
-      {pr.node}
-    </>
-  )
 }
 /** a phone: the scope's one main button, and the rest in its ··· — one slim row, nothing cut off */
 function ScopeMore({ job, canEdit, canChange, onPaper, allOpen, onAll }: { job: Job; canEdit: boolean; canChange: boolean; onPaper: () => void; /** every room open */ allOpen?: boolean; onAll?: () => void }) {
@@ -336,14 +304,6 @@ export function edgeWordsOf(x: Surface): string {
   if (x.edge) return `Edge: ${x.edge}`
   return top ? 'Metal edge on top' : ''
 }
-/** what we're doing on a wall or floor, in a line of plain words: how high, how it's laid (the pattern and which way it
- *  runs: "Herringbone, vertical"), its edge (which metal and its color, or 45° with epoxy), its note — each said once
- *  (a note that already says the pattern says it) */
-const doingOf = (x: Surface) => {
-  const parts = [isWall(x.name) ? heightWordsOf(x.height) : '', laidWords(x), edgeWordsOf(x), x.notes || ''].filter(Boolean)
-  const low = parts.map((p) => p.toLowerCase())
-  return parts.filter((_, i) => !low.some((q, k) => k !== i && q.includes(low[i]) && (q.length > low[i].length || k < i))).join(' · ')
-}
 /** a wall or floor's tile in words: its number, name and size — two tiles on one wall: both */
 function tileWordsOf(jobId: string, x: Surface): { words: React.ReactNode; tile?: Tile; grout?: string } {
   const tiles = tilesOn(x).map((t) => tileOf(jobId, t)).filter(Boolean) as Tile[]
@@ -375,21 +335,8 @@ function cellsOf(x: Surface, left: string[]): { high: CellV; laid: CellV; edge: 
 }
 /** a room's name the way it reads — "POWDER ROOM #1" → "Powder Room #1" (a name already in mixed case stays) */
 const roomCase = (n: string) => (/[a-z]/.test(n) ? n : n.toLowerCase().replace(/(^|[\s/(-])([a-z])/g, (_, a: string, c: string) => a + c.toUpperCase()))
-/** one thing in its column: its words, "To decide" in amber, a dash when there's nothing (a floor has no height) */
-function Cell({ c, k, wall = true }: { c: CellV; k: string; wall?: boolean }) {
-  return <span className={cn('min-w-0 break-words text-[0.8125rem] leading-snug', 'text-ink-2')} data-surface-cell={k} {...(c.todo ? { 'data-surface-left': k, title: 'To decide' } : {})}>{c.text || <span className="text-faint">{wall ? '—' : ''}</span>}</span>
-}
 /** (Dec 24) a floor's rooms on one white card — the same card as every window's */
 const SCOPE_CARD = 'overflow-clip rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]'
-/** a computer: each thing in its own column — the picture, the wall or floor, the tile, the grout, how high, how it's
- *  laid, the edge, (installing: where it is) the square feet */
-const SURF_COLS = 'lg:grid-cols-[2.5rem_minmax(0,1.1fr)_minmax(0,1.35fr)_minmax(0,0.95fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_4rem]'
-const SURF_COLS_FIELD = 'lg:grid-cols-[2.5rem_minmax(0,1.05fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,0.95fr)_minmax(0,0.85fr)_minmax(0,0.95fr)_6.75rem_4rem]'
-/** a computer: what it is and what we're doing | its tile and grout | its square feet. A phone: one under the other */
-const LINE_GRID = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.35fr)_minmax(0,1fr)_4.5rem] lg:items-center lg:gap-x-5 lg:min-h-[3.75rem]'
-/** installing: the same, with where it is (its bar and the word, from the daily updates) before the square feet — the
- *  same width on every line, so they line up down the room */
-const LINE_GRID_FIELD = 'lg:grid lg:grid-cols-[2.5rem_minmax(0,1.5fr)_minmax(0,1fr)_8.25rem_4.5rem] lg:items-center lg:gap-x-5'
 
 /** one room: its band (tap it to open or close its walls and floors; ↗ opens the room — its daily log and photos), then
  *  each wall and floor in plain words, with its tile's picture. Installing: where each one is — it comes from the daily

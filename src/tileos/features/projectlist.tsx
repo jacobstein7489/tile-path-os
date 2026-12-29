@@ -3,16 +3,16 @@
  *   Project · Customer · Installer · Now · Problems · Date · Status
  * Now is the step that's up, or how far along it is. The only color is its status — and red, for a problem. */
 import * as React from 'react'
-import { Plus, Wrench, CircleCheckBig, Building2, HardHat, ClipboardList, Sparkles, PauseCircle, Layers, Hourglass, Send } from 'lucide-react'
+import { Plus, Wrench, CircleCheckBig, Building2, HardHat, ClipboardList, Sparkles, PauseCircle, Layers, Send } from 'lucide-react'
 import { useStore, addHist, newTask, NOW, meOf, type Store, scrollWas } from '@/tileos/store'
-import { Button, Avatar, TextInput, Field, Chip, Segmented } from '@/tileos/components/ui/core'
+import { Button, Avatar, TextInput, Segmented } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
-import { Page, Filter, ClearFilters, Group, EmptyState, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, Pager, usePageSize } from '@/tileos/components/ui/page'
+import { Page, Filter, ClearFilters, EmptyState, Bubbles, STICKY_HEAD, HEAD_ROW, ROW_H, Pager, usePageSize } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
-import { PEOPLE, CREWS, STAGE_LABEL, fmtMoney, type Job, type PersonKey, type Stage } from '@/tileos/data/model'
+import { PEOPLE, CREWS, fmtMoney, type Job, type PersonKey, type Stage } from '@/tileos/data/model'
 import { CUSTOMERS } from '@/tileos/data/jobs'
 import { billingOf } from './job/money-tab'
-import { stepsFor, companySteps, IN_FIELD_STAGES } from './steps'
+import { stepsFor, companySteps } from './steps'
 import { pictureOf } from './progressbill'
 import { tracksFor, bookingOf, problemsOf, gateOpen, leadWords } from './tracks'
 import { stepWords } from './job/whatsleft'
@@ -20,8 +20,7 @@ import { NewProjectKind } from './estnew'
 import { installerOf } from './upcoming'
 import { TODAY, md, isoFromLabel, labelFromIso, daysBetween } from '@/tileos/lib/today'
 import { useSort, sortRows, SortHead, SortMenu, type SortCol } from '@/tileos/components/ui/sort'
-import { SearchSelect, MultiSelect } from '@/tileos/components/ui/select'
-import { TODO } from './stepwin'
+import { SearchSelect } from '@/tileos/components/ui/select'
 import { isOff } from './active'
 import { allowedFor } from './newpicker'
 import { touchupsWords } from './todokinds'
@@ -34,14 +33,6 @@ import { EstTag, type TagCat } from './qbestlist'
 
 const PRICING: Stage[] = ['request', 'estimating', 'proposal', 'followup']
 export type ProjType = 'hold' | 'coming' | 'progress' | 'touchups' | 'repairs' | 'done'
-export const PROJ_TYPES: { key: ProjType; label: string }[] = [
-  { key: 'hold', label: 'On hold' },
-  { key: 'coming', label: 'Getting ready' },
-  { key: 'progress', label: 'In progress' },
-  { key: 'touchups', label: 'Touch-ups' },
-  { key: 'repairs', label: 'Repairs' },
-  { key: 'done', label: 'Finished' },
-]
 export function typeOf(j: Job): ProjType {
   if (j.hold) return 'hold'
   if (j.kind === 'repair' && !['closeout', 'complete'].includes(j.stage)) return 'repairs'
@@ -50,20 +41,7 @@ export function typeOf(j: Job): ProjType {
   if (j.stage === 'punch') return 'touchups'
   return 'done'
 }
-
-/** where a won project sits in the company's flow */
-export type FlowKey = 'setup' | 'ready' | 'progress' | 'hold' | 'touchups' | 'closeout' | 'done' | 'repairs'
-export function flowOf(j: Job): FlowKey {
-  if (j.hold) return 'hold'
-  if (j.kind === 'repair' && !['closeout', 'complete'].includes(j.stage)) return 'repairs'
-  if (['awarded', 'setup', 'verification'].includes(j.stage)) return 'setup'
-  if (['ready', 'scheduled'].includes(j.stage)) return 'ready'
-  if (j.stage === 'installation') return 'progress'
-  if (j.stage === 'punch') return 'touchups'
-  return 'done'
-}
 type View = 'active' | ProjType
-const VIEW_LABEL: Record<View, string> = { active: 'All open', hold: 'On hold', coming: 'Getting ready', progress: 'In progress', touchups: 'Touch-ups', repairs: 'Repairs', done: 'Finished' }
 
 /** (Dec 23, Jacob: "how do you go back? There's no way to go back to the list") the list as it was — its tab, its
  *  filters, the project picked, how far down — for a project page's back link */
@@ -199,9 +177,6 @@ const CUSTOMER_ON = 'hidden min-[88rem]:block'
 const ROW_COLS = 'md:grid md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_4.75rem_minmax(8.75rem,0.6fr)_8.25rem] md:items-center md:gap-x-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,0.7fr)_minmax(0,1.4fr)_4.75rem_minmax(8.75rem,0.7fr)_8.25rem] min-[88rem]:grid-cols-[minmax(0,1.7fr)_minmax(0,1.3fr)_minmax(0,0.7fr)_minmax(0,1.5fr)_4.75rem_minmax(8.75rem,0.8fr)_8.25rem]'
 /** the columns a project list sorts by */
 const PROJECT_SORT: SortCol[] = [{ k: 'name', label: 'Project' }, { k: 'client', label: 'Customer' }, { k: 'crew', label: 'Installer' }, { k: 'problems', label: 'Problems', kind: 'num' }, { k: 'date', label: 'Date', kind: 'date' }, { k: 'status', label: 'Status' }]
-
-/** a project that's started — or a repair — is past getting ready */
-export const pastReady = (j: Job) => j.kind === 'repair' || IN_FIELD_STAGES.includes(j.stage)
 /** how far a project that started is, in words: installing — how much is in; touch-ups — how many are left to fix and
  *  to check; closing and finished — how much of it is paid */
 export function howFar(s: Store, j: Job): { pct: number; text: string; tone?: 'ok' | 'warn' } {

@@ -38,7 +38,7 @@ import { checkOn, sendToCheck, deliverCheck, withHim, sentBack } from './pocheck
 import { askInstallers, deliverAsk, giveJob, closeAsk } from './poask'
 import { crewHas, fillCrewPrices, keepCrewRates } from './crewprices'
 import type { BulkDone, BulkHow, BulkWhat } from './pobulk'
-import { besideOf, BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoSide, PoTop, type CrewRow, type Kept, type Typed } from './poview'
+import { besideOf, BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoShell, type CrewRow, type Kept, type Typed } from './poview'
 import { SendPo } from './sendpo'
 
 /** what he changed, "$6 → $5.50" never split over two lines */
@@ -52,38 +52,6 @@ const WARN_ROW = 'mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.87
 const QUIET = 'shrink-0 text-[0.9375rem] font-medium text-brand-700 hover:underline'
 const sameName = (a?: string, b?: string) => !!a && !!b && a.toLowerCase().replace(/[^a-z0-9]+/g, '') === b.toLowerCase().replace(/[^a-z0-9]+/g, '')
 
-/* ---------------- the window they're in ---------------- */
-function PoShell({ level, size, onClose, name, sub, side, sideFoot, top, sum, note, title, tag, line, tools, footer, children }: {
-  level: number; size: 'xl' | 'est'; onClose: () => void
-  /** the job, and what's under its name */ name: string; sub?: React.ReactNode
-  /** on the green: a computer's side, a phone's top */ side?: React.ReactNode; sideFoot?: React.ReactNode; top?: React.ReactNode; sum?: string; note?: React.ReactNode
-  /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode
-  footer: React.ReactNode; children: React.ReactNode
-}) {
-  return (
-    <Modal level={level} size={size} tall fit inlineClose onClose={onClose} title={`${title} · ${name}`} asideClass={cn('max-md:hidden', size === 'xl' ? 'w-[21rem]' : 'w-[18rem]')}
-      aside={<PoSide name={name} sub={sub} foot={sideFoot}>{side}</PoSide>}
-      header={
-        <>
-          <PoTop name={name} sub={sub} sum={sum} note={note}>{top}</PoTop>
-          {/* a phone: his name is on the green already, so only what the green doesn't say */}
-          <div className="px-7 pb-2 pt-[1.375rem] max-md:px-4 max-md:pb-1 max-md:pt-3.5">
-            <div className={cn('flex min-h-9 flex-wrap items-center gap-x-3.5 gap-y-1.5 pr-12 max-md:pr-0', !tag && 'max-md:hidden')}><span className={cn(WIN_TITLE, 'max-md:hidden')} data-po-who>{title}</span>{tag}{line && <span className="text-[0.9375rem] leading-snug text-muted md:hidden">{line}</span>}</div>
-            {(line || tools) && (
-              <div className={cn('mt-1 flex min-h-10 flex-wrap items-center gap-x-5 gap-y-2', !tools && 'max-md:hidden')}>
-                {line && <span className="min-w-0 break-words text-[0.9375rem] leading-snug text-muted max-md:hidden" data-po-line-facts>{line}</span>}
-                {tools && <span className="ml-auto flex items-center gap-x-5 max-md:ml-0 max-md:w-full max-md:justify-between">{tools}</span>}
-              </div>
-            )}
-          </div>
-        </>
-      }
-      bodyClass="px-7 pb-6 pt-3 max-md:px-4 max-md:pt-2.5" footer={footer} footerClass="px-7 max-md:px-4"
-    >
-      {children}
-    </Modal>
-  )
-}
 /** the customer's prices beside his: the way it was left on this device */
 const BESIDE = 'tileos-po-estimate'
 function useBeside(): [boolean, () => void] {
@@ -508,10 +476,10 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
           <div className="mt-1 font-display text-[2.25rem] font-bold leading-none tracking-[-0.02em] tnum text-ink" data-ipo-pay>{fmtMoney(look ? look.after : total)}</div>
           {share && <div className={cn('mt-2.5 text-[0.9375rem] leading-snug', over ? 'font-semibold text-bad-600' : 'text-muted')} data-ipo-share>{share}</div>}
         </>}
-        sum={fmtMoney(look ? look.after : total)} note={share}
+        sum={fmtMoney(look ? look.after : total)} sumOf={`${who}’s pay`} note={share}
         title={PEOPLE[p.crew].name} tag={tag}
         line={<>{facts}{p.qb?.id && !p.qb.error && <span data-ipo-qb-in> · <IPOQb p={p} /></span>}</>}
-        tools={<>{b1 && <SeeEstimate on={beside} onFlip={flip} />}{draft && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}</>}
+        tools={b1 || draft ? <>{b1 && <SeeEstimate on={beside} onFlip={flip} />}{draft && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}</> : undefined}
         footer={
           <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
             {p.status === 'Rejected' && <button type="button" onClick={del} className={DELETE} data-ipo-off><Trash2 className="h-4 w-4" />Delete</button>}

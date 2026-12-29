@@ -17,8 +17,6 @@ export type SaveMode = 'sample' | 'fresh'
 type Meta = { v: number; day: string; at: number; mode: SaveMode; keys: Record<string, { gen: number; n: number }> }
 type Saved = { meta: Meta; json: Record<string, string> }
 const V = 1
-const CHUNK = 60000
-const LS = 'tileos-test-v1'
 const OFF = (() => {
   try { const p = new URLSearchParams(location.search); return (p.has('today') || p.has('sample')) && !p.has('save') } catch { return false }
 })()
@@ -230,76 +228,6 @@ interface Backend {
   read(): Promise<Saved | null>
   write(changed: Record<string, string>, meta: Meta): Promise<Meta>
 }
-function readBrowser(): Saved | null {
-  try {
-    const raw = localStorage.getItem(LS)
-    if (!raw) return null
-    const o = JSON.parse(raw)
-    return o?.meta?.v === V && o.json ? (o as Saved) : null
-  } catch { return null }
-}
-const browser: Backend = {
-  where: 'browser',
-  async read() { return readBrowser() },
-  async write(changed, meta) {
-    try {
-      const cur = readBrowser() || { meta, json: {} }
-      Object.assign(cur.json, changed)
-      cur.meta = meta
-      localStorage.setItem(LS, JSON.stringify(cur))
-    } catch { /* private window or full — the account copy still has it */ }
-    return meta
-  },
-}
-function account(db: any, uid: string): Backend {
-  const col = db.collection('data/users/' + uid)
-  const metaRef = col.doc('tileos')
-  const part = (k: string, gen: number, i: number) => col.doc(`tileos~${k}~${gen}~${i}`)
-  return {
-    where: 'account',
-    async read() {
-      const m = await metaRef.get()
-      if (!m.exists) return null
-      const meta = m.data() as Meta
-      if (meta?.v !== V || !meta.keys) return null
-      const json: Record<string, string> = {}
-      for (const [k, { gen, n }] of Object.entries(meta.keys)) {
-        const parts = await Promise.all(Array.from({ length: n }, (_, i) => part(k, gen, i).get()))
-        if (parts.some((p: any) => !p.exists)) return null
-        json[k] = parts.map((p: any) => (p.data() as { s: string }).s).join('')
-      }
-      return { meta, json }
-    },
-    async write(changed, meta) {
-      const next: Meta = { ...meta, keys: { ...meta.keys } }
-      const old: [string, number, number][] = []
-      for (const [k, str] of Object.entries(changed)) {
-        const gen = (meta.keys[k]?.gen || 0) + 1
-        const n = Math.max(1, Math.ceil(str.length / CHUNK))
-        for (let i = 0; i < n; i++) await part(k, gen, i).set({ s: str.slice(i * CHUNK, (i + 1) * CHUNK) })
-        if (meta.keys[k]) for (let i = 0; i < meta.keys[k].n; i++) old.push([k, meta.keys[k].gen, i])
-        next.keys[k] = { gen, n }
-      }
-      await metaRef.set(next as unknown as Record<string, unknown>)
-      for (const [k, g, i] of old) { try { await part(k, g, i).delete() } catch { /* cleaned up next time */ } }
-      return next
-    },
-  }
-}
-
-/* ---------------- turning saved text back into data ---------------- */
-function build(saved: Saved): Data {
-  const base = saved.meta.mode === 'fresh' ? freshData(initialData()) : initialData()
-  const out: any = pickData(base)
-  let all = ''
-  DATA_KEYS.forEach((k) => {
-    const str = saved.json[k]
-    if (str == null) return
-    try { out[k] = JSON.parse(str); all += str } catch { /* keep the default for a broken part */ }
-  })
-  seedCounters(all)
-  return saved.meta.day && saved.meta.day !== TODAY ? redate(out as Data, saved.meta.day) : (out as Data)
-}
 
 /* ---------------- the saving loop ---------------- */
 let meta: Meta = { v: V, day: TODAY, at: 0, mode: 'sample', keys: {} }
@@ -308,7 +236,6 @@ const dirty = new Set<string>()
 let timer: number | undefined
 let running = false
 let backends: Backend[] = []
-let quiet = false
 
 function markAll() { DATA_KEYS.forEach((k) => dirty.add(k)) }
 function schedule(ms = 900) {
@@ -353,77 +280,6 @@ async function flush() {
   }
 }
 
-/** before the first screen: open the test saved in this browser, if there is one */
-export function openSavedNow() {
-  if (OFF) return
-  const saved = readBrowser()
-  if (!saved) {
-    /* the first time: a clean slate with the company's own items — the sample is one tap away (Settings → Test data) */
-    quiet = true
-    useStore.getState().replaceData(freshData(pickData(useStore.getState())))
-    quiet = false
-    meta = { ...meta, mode: 'fresh' }
-    setStatus({ mode: 'fresh' })
-    return
-  }
-  quiet = true
-  useStore.getState().replaceData(build(saved))
-  quiet = false
-  meta = { ...saved.meta, keys: {} }
-  setStatus({ mode: saved.meta.mode, at: saved.meta.at })
-  /* the browser copy is now what's on screen */
-  const st = useStore.getState() as any
-  DATA_KEYS.forEach((k) => (last[k] = saved.meta.day === TODAY && saved.json[k] != null ? saved.json[k] : JSON.stringify(st[k] ?? null)))
-  if (saved.meta.day !== TODAY) markAll()
-}
-
-/** after the first screen: keep saving, and pick up the account copy when the page runs on claude.ai */
-export async function startSaving() {
-  if (OFF) return
-  backends = [browser]
-  useStore.subscribe((st: any, prev: any) => {
-    if (quiet) return
-    let any = false
-    DATA_KEYS.forEach((k) => { if (st[k] !== prev[k]) { dirty.add(k); any = true } })
-    if (any) schedule()
-  })
-  if (dirty.size) schedule(300)
-  const c = (window as any).claude
-  if (!c?.use) return
-  try {
-    const [db, user] = await Promise.all([c.use('db'), c.use('user')])
-    const uid = db && user ? await user.id() : null
-    if (!db || !uid) return
-    const acc = account(db, uid)
-    const saved = await acc.read().catch(() => null)
-    backends = [browser, acc]
-    setStatus({ where: 'account' })
-    if (saved && saved.meta.at > (meta.at || 0)) {
-      /* the account copy is newer — it was changed on another device */
-      quiet = true
-      useStore.getState().replaceData(build(saved))
-      quiet = false
-      meta = saved.meta
-      const st = useStore.getState() as any
-      last = {}
-      DATA_KEYS.forEach((k) => (last[k] = saved.meta.day === TODAY && saved.json[k] != null ? saved.json[k] : JSON.stringify(st[k] ?? null)))
-      if (saved.meta.day !== TODAY) markAll()
-      DATA_KEYS.forEach((k) => { if (saved.json[k] == null) dirty.add(k) })
-      setStatus({ mode: saved.meta.mode, at: saved.meta.at })
-      await browser.write(saved.json, saved.meta)
-      if (dirty.size) schedule(300)
-    } else if (saved) {
-      meta = { ...meta, keys: saved.meta.keys }
-      if (meta.at) { markAll(); last = {}; schedule(300) }
-    } else if (meta.at) {
-      /* first time on the account: copy the test up */
-      last = {}
-      markAll()
-      schedule(300)
-    }
-  } catch { /* stays saved in this browser */ }
-}
-
 /* ---------------- the buttons ---------------- */
 function restart(d: Data, mode: SaveMode) {
   const keepRole = useStore.getState().role
@@ -452,7 +308,4 @@ export function bringBackSample() {
 const SAMPLE_FLAG = 'tileos-sample-look'
 /** the admin asked to see the app full of sample projects (the real app) — it opens without the company's data */
 export const wantsSampleLook = () => { try { return sessionStorage.getItem(SAMPLE_FLAG) === '1' } catch { return false } }
-/** the admin chose "start with my own projects" — the sample stops opening on its own while the company is empty */
-export const declinedSample = () => { try { return localStorage.getItem(SAMPLE_FLAG) === '0' } catch { return false } }
-export function lookAtSample() { try { sessionStorage.setItem(SAMPLE_FLAG, '1') } catch { /* no storage */ } location.hash = '#/today'; location.reload() }
 export function leaveSample() { try { sessionStorage.removeItem(SAMPLE_FLAG); localStorage.setItem(SAMPLE_FLAG, '0') } catch { /* no storage */ } location.hash = '#/today'; location.reload() }

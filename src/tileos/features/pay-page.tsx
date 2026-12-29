@@ -2,13 +2,13 @@
  * Each week is the site manager's daily updates × the rates on the installer's PO; his bill sits next to it. */
 import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
-import { HandCoins, ArrowRight, Check, HardHat, MessageCircleQuestion, Undo2, TriangleAlert, ChevronRight, ChevronLeft, ChevronDown, CircleCheckBig, CalendarDays } from 'lucide-react'
+import { HandCoins, Check, MessageCircleQuestion, Undo2, TriangleAlert, ChevronRight, ChevronLeft, ChevronDown, CircleCheckBig, CalendarDays } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar, Button, WIN_TITLE, BAR_MAIN } from '@/tileos/components/ui/core'
 import { Modal, Pop } from '@/tileos/components/ui/overlay'
 import { ListHead, WIN_ROW_GRID } from './winhead'
 import { EstTag, type TagCat } from './qbestlist'
-import { Page, Status, Row, Col, Meta, PX, STICKY_HEAD, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
+import { Page, PX, STICKY_HEAD, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
 import { PAY_WEEKS, THIS_WEEK, PAY_STATE, payRows, payRow, poBalance, mismatchWhy, approvePay, askAboutPay, undoPay, payOpen, paidWeeks, type PayRow, type PaidRow, type PayLine as PayItem } from './pay'
@@ -211,7 +211,7 @@ export function PayWeekModal({ level }: { level: number }) {
   const total = rows.reduce((n, r) => n + r.owe, 0)
   const match = rows.filter((r) => r.state === 'ready')
   return (
-    <Modal level={level} size="lg" footer={match.length ? <Button variant="primary" icon={<Check />} className="ml-auto max-sm:w-full" onClick={() => match.forEach((r) => approvePay(r.crew, week.key))} data-approve-match>{match.length > 1 ? `Approve the ${match.length} that match` : `Approve ${PEOPLE[match[0].crew].short}, ${fmtMoney(match[0].owe)}`}</Button> : undefined} onClose={s.close} title={`Installer pay · week of ${week.label}`} inlineClose header={<ListHead kind={{ icon: <HandCoins />, label: 'Installer pay' }} title={`Installer pay · week of ${week.label}`} sub={`From the site manager’s daily updates × the rates on each PO${smp(' · sample amounts')}`} who={meOf(s.role)} me={meOf(s.role)} when="Today" attrs={{ 'data-payweek-head': '' }} />} bodyClass="px-6 py-5 max-sm:px-4">
+    <Modal level={level} size="lg" footer={match.length ? <Button variant="primary" icon={<Check />} className="ml-auto max-sm:w-full" onClick={() => match.forEach((r) => approvePay(r.crew, week.key))} data-approve-match>{match.length > 1 ? `Approve the ${match.length} that match` : `Approve ${PEOPLE[match[0].crew].short}, ${fmtMoney(match[0].owe)}`}</Button> : undefined} onClose={s.close} title={`Installer pay · week of ${week.label}`} inlineClose header={<ListHead kind={{ icon: <HandCoins />, label: 'Installer pay' }} title={`Week of ${week.label.replace(/ – /, '\u00a0–\u00a0')}`} sub={`From the daily updates and each PO’s rates${smp(' · sample amounts')}`} who={meOf(s.role)} me={meOf(s.role)} when="Today" attrs={{ 'data-payweek-head': '' }} />} bodyClass="px-6 py-5 max-sm:px-4">
       {/* on the window's own lines, the same as every list in a window: each one's circle under the marks above, the
           name under their names; how much and Approve straight down at the right */}
       <div className="-mx-6 -my-5 max-sm:-mx-4" data-payweek-list>
@@ -430,32 +430,6 @@ function Figure({ label, value, sub, bad }: { label: string; value: string; sub?
       <div className={cn('text-[1.5rem] font-bold leading-tight tnum', bad ? 'text-bad-600' : 'text-ink')}>{value}</div>
       {sub && <div className="truncate text-[0.75rem] text-muted">{sub}</div>}
     </div>
-  )
-}
-
-/* ================= on Today: the week's pay, ready for a yes ================= */
-export function PayTaskRow() {
-  const s = useStore()
-  const open = payOpen(s)
-  if (!open.length) return null
-  const off = open.filter((r) => r.state === 'check')
-  const total = open.reduce((n, r) => n + r.owe, 0)
-  const go = () => s.open({ t: 'payweek' })
-  return (
-    <Row
-      onClick={go}
-      lead={<span className="inline-flex h-[1.375rem] w-[1.375rem] items-center justify-center rounded-full bg-brand-50 text-brand-600"><ArrowRight className="h-3 w-3" strokeWidth={3} /></span>}
-      title={<>Installer pay · week of {PAY_WEEKS[0].label}</>}
-      meta={
-        <>
-          <span className="shrink-0"><Status tone={off.length ? 'bad' : 'warn'}>{off.length ? `${off.length} bill doesn’t match` : 'Today'}</Status></span>
-          <Meta icon={<HardHat />}>{open.length} installers · {fmtMoney(total)}</Meta>
-          <Meta className="max-lg:hidden">From the daily updates</Meta>
-        </>
-      }
-    >
-      <Col w={170} right className="max-md:hidden"><Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); go() }}>Review the week</Button></Col>
-    </Row>
   )
 }
 export const payDue = (s: Store) => (['owner', 'accounting'].includes(s.role) && !(s.rules.autoOff || []).includes('pay-review') ? (payOpen(s).length ? 1 : 0) : 0)

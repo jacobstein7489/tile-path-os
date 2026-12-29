@@ -8,12 +8,12 @@
  * against anyone; a missed follow-up does. Moving something after it's late doesn't reset it — it counts from the day
  * it was first set for. */
 import * as React from 'react'
-import { AlarmClock, BellRing, CalendarDays, Check, ChevronDown, ChevronRight, EyeOff, SlidersHorizontal, UserRoundCheck } from 'lucide-react'
+import { BellRing, CalendarDays, Check, ChevronRight, EyeOff, UserRoundCheck } from 'lucide-react'
 import { useStore, meOf, NOW, DATA_KEYS, type Store } from '@/tileos/store'
-import { Avatar, Button, Field, TextInput } from '@/tileos/components/ui/core'
+import { Button, TextInput } from '@/tileos/components/ui/core'
 import { Modal, MenuItem } from '@/tileos/components/ui/overlay'
 import { ListHead, WhenPop, WinTile, WIN_CARD, type WhenPick } from './winhead'
-import { Page, Status, PX, ProgressRing, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
+import { Page, PX, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { TILE_CHIP, TILE_CHIP_TAP } from '@/tileos/components/ui/chip'
 import { PEOPLE, type PersonKey, type Role, type Tone } from '@/tileos/data/model'
@@ -154,12 +154,6 @@ export function recordCheckIn(who: PersonKey, items: CheckItem[], note?: string)
 /* ---------------- the check-in window ---------------- */
 /** "Bring to 222 Acadamy Terrace: Tile" is "Bring Tile" — the project is on the line under it */
 const cleanTitleOf = (t: string, job: string) => (job ? t.replace(`Bring to ${job}: `, 'Bring ').replace(new RegExp(`\\s*[—·-]\\s*${job.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '') : t)
-/* opened on top of the check-in — Back comes right back to it */
-const openItem = (go: { kind: 'task'; id: string } | { kind: 'step'; jobId: string; k: string }) => {
-  const s = useStore.getState()
-  if (go.kind === 'step') openStep(go.jobId, go.k)
-  else s.open({ t: 'task', id: go.id })
-}
 const goOf = (x: PlateItem) => (x.kind === 'step' ? { kind: 'step' as const, jobId: x.job!.id, k: x.v!.key } : { kind: 'task' as const, id: x.t!.id })
 /** the day they agreed on, right on the check-in's line: a to-do's day, or a step's */
 function newDayOf(x: PlateItem): WhenPick {
