@@ -19,16 +19,15 @@ import { cn } from '@/tileos/lib/utils'
 import { toast } from '@/tileos/lib/pop'
 import { keepFiles, isVideoFile } from '@/tileos/lib/files'
 import { PEOPLE, personOf, type Job, type PersonKey } from '@/tileos/data/model'
-import { surfacePct, floorsOf, countedOf, jobPct, roomPct, takesTile, isPrepLine, type Room, type Surface } from '@/tileos/data/jobs'
-import { PAPER, FloorBand, ROOM_BAND, ROOM_GRAY, ROOM_NAME } from './kit'
-import type { DiaryEntry, DiaryItem, Media } from '@/tileos/data/field'
+import { surfacePct, floorsOf, countedOf, roomPct, takesTile, type Room, type Surface } from '@/tileos/data/jobs'
+import { PAPER, FloorBand } from './kit'
+import type { DiaryEntry, Media } from '@/tileos/data/field'
 import { TODAY, addDays, dow, dayShort, md, isoFromLabel } from '@/tileos/lib/today'
-import { TILED_PCT, PREP_PCT, prepFits, startOfDay, setWallProgress, setRoomProgress, setLater, isGrouted, stepOf, WALL_STEPS } from '../progress'
+import { TILED_PCT, PREP_PCT, prepFits, startOfDay, setWallProgress, setRoomProgress, stepOf, WALL_STEPS, needsStart, putBefore } from '../progress'
 import { sendDailyUpdate } from '../flows'
 import { letClipGo } from '../rounds'
 import { updatePeople, shareUpdate, shareWords, andList, type OnJob } from '../updateout'
 import { showPop } from '@/tileos/lib/pop'
-import { IN_FIELD_STAGES } from '../steps'
 import { MediaTile } from '../field'
 import { wordOf, areaName, inSentence, summaryOf, shortSummaryOf, movedOn, sameName as same } from '@/tileos/lib/updatewords'
 /* (the words live in lib/updatewords: the evening's email says them too) */
@@ -171,15 +170,17 @@ function MarkRow({ a, to, onSet, disabled, line, fix, jobId, room, label }: { a:
 }
 
 /** (Dec 21, Jacob: "why didn't you make it based on the areas… it's not the way the scope of work looks like") floor by
- *  floor, room by room — the Scope of work's own bands — every wall and floor, where it's up to: tap its bar. A room
- *  that's all done is its band alone (Done), in its place, until it's opened */
-export function MarkList({ job, day, canMark, fix }: { job: Job; day: string; canMark: boolean; fix?: boolean }) {
+ *  floor, room by room, every wall and floor and where it's up to.
+ *  (Dec 29, 9:27, Jacob: "the progress page, make it a little cleaner, a little nicer. It's like too much there") A room is one
+ *  line: its name, how far, done or not. Tap it: its walls and floors, to tap where each is up to. One or two rooms are
+ *  open already, and so is a room where something changed */
+export function MarkList({ job, day, canMark, fix, whole }: { job: Job; day: string; canMark: boolean; /** a word can be put right by hand */ fix?: boolean; /** "All done" on every room's line (putting in what was done before) */ whole?: boolean }) {
   const s = useStore()
   const d = useDraft(job.id, day)
   const rooms = (s.rooms[job.id] || []).filter((r) => r.surfaces.length)
   const groups = areasOf(rooms, s.diary[job.id], day)
   const floors = groups.length > 1 || (!!groups[0] && groups[0].floor !== 'Rooms')
-  const [opened, setOpened] = React.useState<string[]>([])
+  const [flipped, setFlipped] = React.useState<string[]>([])
   if (!groups.length) return <div className="rounded-[0.875rem] border border-line bg-white px-5 py-4 text-[0.9375rem] text-muted" data-mark-none>No walls or floors on this project yet.</div>
   return (
     <div className={PAPER} data-mark-list>
@@ -191,23 +192,24 @@ export function MarkList({ job, day, canMark, fix }: { job: Job; day: string; ca
             const val = (a: Area) => d.marks[a.key] ?? a.base
             const done = areas.length > 0 && areas.every((a) => val(a) >= 100)
             const moved = areas.some((a) => d.marks[a.key] !== undefined && d.marks[a.key] > a.base)
-            const open = !done || moved || opened.includes(r.name)
+            const stuck = areas.some((a) => a.stopped)
+            const open = (rooms.length <= 2 && !done) !== flipped.includes(r.name)
             const after = { ...r, surfaces: r.surfaces.map((x) => { const m = d.marks[keyOf(r.name, x.name)]; const p = m === undefined ? surfacePct(x) : Math.max(surfacePct(x), m); return m === undefined ? x : { ...x, pct: p, state: p >= 100 ? ('done' as const) : x.state === 'done' ? x.state : ('working' as const) } }) }
             const pct = roomPct(after)
-            const band = (
-              <>
-                <b className={cn(ROOM_NAME, 'min-w-0 flex-1 break-words text-left')}>{r.name}</b>
-                <span className={cn('shrink-0 text-[0.8125rem] font-semibold tnum', done ? 'text-forest-700' : 'text-ink-2')} data-mark-room-pct>{done ? 'Done' : `${pct}%`}</span>
-                {/* (Dec 24, Jacob: "you shouldn't have to go through each area") the whole room done, one tap */}
-                {fix && !done && <button type="button" onClick={() => setRoomProgress(job.id, r.name, 100)} className="-my-1 -mr-2 shrink-0 rounded-md px-2 py-1 text-[0.8125rem] font-semibold text-brand-700 transition hover:bg-brand-50" data-mark-room-done-all={r.name}>All done</button>}
-              </>
-            )
+            const all = () => (canMark ? areas.forEach((a) => { if (!a.stopped && val(a) < 100) setMark(job.id, day, a.key, 100) }) : setRoomProgress(job.id, r.name, 100))
             return (
-              <div key={r.name} data-mark-room={r.name} {...(done ? { 'data-mark-room-done': '' } : {})}>
-                {done && !moved
-                  ? <button type="button" onClick={() => setOpened((o) => (o.includes(r.name) ? o.filter((x) => x !== r.name) : [...o, r.name]))} aria-expanded={open} className={cn(ROOM_BAND, 'w-full border-t border-line-2 px-5 py-1.5 transition-colors hover:brightness-[0.985] max-sm:px-3')} style={{ background: ROOM_GRAY }} data-mark-room-band>{band}</button>
-                  : <div className={cn(ROOM_BAND, 'border-t border-line-2 px-5 py-1.5 max-sm:px-3')} style={{ background: ROOM_GRAY }} data-mark-room-band>{band}</div>}
-                {open && areas.map((a, i) => <MarkRow key={a.key} a={a} label={a.surface} to={d.marks[a.key]} line={i > 0} disabled={!canMark} fix={fix} jobId={job.id} room={i === 0 && areas.length > 1} onSet={(v) => setMark(job.id, day, a.key, v)} />)}
+              <div key={r.name} className="border-t border-line-2 first:border-t-0" data-mark-room={r.name} {...(done ? { 'data-mark-room-done': '' } : {})}>
+                <div className="flex items-center gap-1 pr-3 max-sm:pr-2">
+                  <button type="button" onClick={() => setFlipped((o) => (o.includes(r.name) ? o.filter((x) => x !== r.name) : [...o, r.name]))} aria-expanded={open} className="row-hover grid min-h-[3rem] min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-x-3 px-5 py-2 text-left sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_3.5rem_1rem] sm:gap-x-5 max-sm:px-3.5" data-mark-room-band>
+                    <span className="min-w-0 break-words text-[0.9375rem] font-medium leading-snug text-ink">{r.name}{stuck && !done && !whole && <span className="ml-2 font-normal text-bad-600">Stopped</span>}</span>
+                    <span className="h-1.5 overflow-hidden rounded-full max-sm:hidden" style={{ background: TRACK }} aria-hidden><span className="block h-full rounded-full transition-[width] duration-300" style={{ width: `${pct}%`, background: moved ? FRESH : BASE }} /></span>
+                    <span className={cn('text-right text-[0.9375rem] tnum', done ? 'font-semibold text-forest-700' : pct ? 'text-ink-2' : 'text-muted')} style={moved && !done ? { color: FRESH_TEXT, fontWeight: 600 } : undefined} data-mark-room-pct>{done ? 'Done' : `${pct}%`}</span>
+                    <ChevronDown className={cn('h-4 w-4 text-faint transition-transform', open && 'rotate-180')} aria-hidden />
+                  </button>
+                  {/* (Dec 24, Jacob: "you shouldn't have to go through each area") the whole room, one tap */}
+                  {(whole || (open && (canMark || fix))) && (done && !moved ? <span className="w-[4.75rem] shrink-0" /> : <button type="button" onClick={done ? () => areas.forEach((a) => setMark(job.id, day, a.key, null)) : all} className="h-9 w-[4.75rem] shrink-0 rounded-full text-[0.875rem] font-semibold text-brand-700 transition hover:bg-brand-50" data-mark-room-done-all={r.name}>{done ? 'Undo' : 'All done'}</button>)}
+                </div>
+                {open && <div className="pb-2">{areas.map((a, i) => <MarkRow key={a.key} a={a} label={a.surface} to={d.marks[a.key]} line={false} disabled={!canMark} fix={fix} jobId={job.id} room={i === 0 && areas.length > 1} onSet={(v) => setMark(job.id, day, a.key, v)} />)}</div>}
               </div>
             )
           })}
@@ -436,10 +438,6 @@ function ShareRow({ job, on, setOn, them, setThem }: { job: Job; on: boolean; se
     </div>
   )
 }
-
-/* ---------------- the update's window (from Today, or Daily update on the project) ---------------- */
-/** (Dec 18) the days an update can be for: today, and the week before it (not Saturdays). A past day's is sent late */
-export const updateDayOptions = () => DAYS()
 const DAYS = () => {
   const out: { key: string; label: string }[] = []
   for (let d = TODAY; out.length < 7; d = addDays(d, -1)) {
@@ -448,60 +446,66 @@ const DAYS = () => {
   }
   return out
 }
-export function DailyModal({ jobId, level, day: askedDay, review, film }: { /** (Dec 27) film it or say it, on a job with no rooms yet (features/job/filmit) */ film?: (day: string) => React.ReactNode; jobId: string; room?: string; level: number; day?: string; /** opened from the Progress page's Send update: what was tapped there, to send */ review?: boolean }) {
+/** (Dec 29, 9:27, Jacob: "one opens up the whole project by progress, and the other only opens up today's updates. I don't know
+ *  how it should be") One window for every job, wherever it's opened from: film it or tap where it's up to, look it over, send.
+ *  A job that was going before this week: where it's up to comes first, once. That's done before, so it's on no bill and
+ *  nobody's pay */
+export function DailyModal({ jobId, level, day: askedDay, review, film, before }: { /** (Dec 27) film it or say it (features/job/filmit) */ film?: (day: string) => React.ReactNode; jobId: string; room?: string; level: number; day?: string; /** filled in already (a video was read): straight to looking it over */ review?: boolean; /** what was done before, asked for */ before?: boolean }) {
   const s = useStore()
   const job = s.jobs[jobId]
   const [day, setDay] = React.useState(askedDay || TODAY)
   const hasRooms = (s.rooms[jobId] || []).some((r) => r.surfaces.length)
-  const [step, setStep] = React.useState<'mark' | 'review'>(review || !hasRooms ? 'review' : 'mark')
-  /* opened at where it's up to (from Today): Back goes there. From the Progress page's Send update: its own Back, on top */
-  const [marked] = React.useState(!review && hasRooms)
+  const [first] = React.useState(() => hasRooms && (!!before || needsStart(s, jobId)))
+  const [step, setStep] = React.useState<'before' | 'mark' | 'review'>(first ? 'before' : review || !hasRooms ? 'review' : 'mark')
   const d = useDraft(jobId, day)
-  /* (Dec 21, Jacob: "it's all process, next… complicated") a project with rooms: its update is done on its Progress
-     (tap where it's up to, Send update) — this window takes you there, on the day asked for */
-  /* (Dec 22) a project not started yet (crew booked, on hold before its first day) has no Progress yet: its first update
-     is marked right here — sent, the project is In progress and has its Progress from then on */
-  const there = !review && hasRooms && !!job && (IN_FIELD_STAGES.includes(job.stage) || !!s.diary[jobId]?.length)
-  React.useEffect(() => {
-    if (!there) return
-    /* the day asked for (a day not sent yet, from Today): Progress shows that day — what was tapped for another one goes */
-    if ((useDrafts.getState()[jobId]?.day || TODAY) !== day) useDrafts.setState((all) => ({ ...all, [jobId]: { day, marks: {}, photos: {} } }))
-    const st = useStore.getState()
-    st.close()
-    setTimeout(() => useStore.getState().open({ t: 'job', id: jobId, tab: 'progress' }), 0)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  /* (Dec 27) filmed (or said) right here, on a project not started yet: what it filled in, to look over */
-  React.useEffect(() => { if (d.read && !there) setStep('review') }, [d.read]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!job || there) return null
+  /* (Dec 27) filmed (or said) right here: what it filled in, to look over */
+  React.useEffect(() => { if (d.read) setStep((x) => (x === 'before' ? x : 'review')) }, [d.read])
+  if (!job) return null
   const past = day !== TODAY
   const areas = areasOf((s.rooms[jobId] || []).filter((r) => r.surfaces.length), s.diary[jobId], day).flatMap((g) => g.areas)
-  const n = movesOf(areas, d.marks).length
+  const moves = movesOf(areas, d.marks), n = moves.length
   const dayPick = <SearchSelect label="Day" value={day} onChange={(v) => setDay(v)} options={DAYS()} search={false} width={260} />
+  const sent = (s.diary[jobId] || []).find((e) => (isoFromLabel(e.date) || '') === day)
+  const keepBefore = (some: boolean) => {
+    putBefore(jobId, some ? moves.map((m) => ({ room: m.room, surface: m.surface, to: m.to })) : [])
+    useDrafts.setState((all) => (all[jobId] ? { ...all, [jobId]: { ...all[jobId], marks: {} } } : all))
+    if (before) s.close(); else setStep(d.read || Object.values(d.photos).some((x) => x.length) ? 'review' : 'mark')
+  }
   return (
-    <Modal level={level} size="lg" tall onClose={s.close}
-      title={step === 'mark' ? 'Daily update' : past ? `${dayShort(day)}’s update` : 'Today’s update'}
-      sub={`${job.name} · ${dayShort(day)}${past ? ' · sent late' : ''}`}
+    <Modal level={level} size="lg" onClose={s.close}
+      title={step === 'before' ? 'Where is it up to?' : past ? `${dayShort(day)}’s update` : 'Today’s update'}
+      sub={job.name}
       bodyClass="px-6 pb-6 pt-3 max-sm:px-4" footerClass="px-6"
-      footer={step === 'mark' ? (
+      footer={step === 'before' ? (
         <>
-          <span className="min-w-0 text-[0.9375rem] text-muted" data-daily-sum>{n ? <><b className="text-ink">{n}</b> changed</> : 'Tap where each one is up to'}</span>
+          <Button className="ml-auto max-sm:ml-0 max-sm:grow" onClick={() => keepBefore(false)} data-before-none>{before ? 'Cancel' : 'Nothing yet'}</Button>
+          <Button variant="primary" className="max-sm:grow-[999]" disabled={!n} onClick={() => keepBefore(true)} data-before-save>Save</Button>
+        </>
+      ) : step === 'mark' ? (
+        <>
+          <span className="min-w-0 text-[0.9375rem] text-muted" data-daily-sum>{n ? <><b className="text-ink">{n}</b> changed</> : 'Nothing changed yet'}</span>
           <Button className="ml-auto" variant="primary" onClick={() => setStep('review')} data-daily-next>Next</Button>
         </>
-      ) : marked ? <Button variant="ghost" icon={<ChevronLeft />} onClick={() => setStep('mark')} data-daily-back>Back</Button> : undefined}
+      ) : hasRooms ? <Button variant="ghost" icon={<ChevronLeft />} onClick={() => setStep('mark')} data-daily-back>Back</Button> : undefined}
     >
       <div className="mx-auto flex w-full max-w-[52rem] flex-col gap-4" data-daily-page data-daily-step={step}>
-        {step === 'mark' ? (
+        {step === 'before' ? (
+          <>
+            <p className="px-1 text-[0.9375rem] leading-relaxed text-ink-2" data-before-says>Put in what was done before today, once. <b className="font-semibold text-ink">It won’t go on a bill or on anyone’s pay.</b> Then today’s work goes in as usual.</p>
+            {!d.read && film?.(day)}
+            <MarkList job={job} day={day} canMark whole />
+          </>
+        ) : step === 'mark' ? (
           <>
             {/* the day it's for: today unless another is picked (another day starts where it was that morning) */}
-            <div className="flex items-center gap-3" data-daily-day={day}>
-              <span className="text-[0.9375rem] font-semibold text-ink">Day</span>
-              {dayPick}
+            <div className="flex flex-wrap items-center gap-3 px-1" data-daily-day={day}>
+              <span className="min-w-0 flex-1 text-[0.9375rem] text-muted">{sent ? <span data-daily-sent>Sent{sent.time ? ` at ${sent.time}` : ''}. Is there more? Add it here.</span> : 'Open a room and tap where it’s up to.'}</span>
+              <span className="w-[13.75rem] max-sm:w-full">{dayPick}</span>
             </div>
             {!d.read && film?.(day)}
-            <p className="-mt-1 px-1 text-[0.875rem] text-muted">Tap the bar where it’s up to. The short piece at the end is the grout. <span className="font-semibold" style={{ color: FRESH_TEXT }}>What changed {past ? 'that day' : 'today'} shows in light green.</span></p>
             <MarkList job={job} day={day} canMark />
           </>
-        ) : <ReviewPanel job={job} day={day} onSent={() => s.close()} film={hasRooms ? undefined : film?.(day)} onMark={marked ? () => setStep('mark') : hasRooms ? () => { s.close(); setTimeout(() => useStore.getState().open({ t: 'job', id: jobId, tab: 'progress' }), 0) } : undefined} dayPick={!review && !hasRooms ? <span className="contents" data-daily-day={day}>{dayPick}</span> : undefined} />}
+        ) : <ReviewPanel job={job} day={day} onSent={() => s.close()} film={hasRooms ? undefined : film?.(day)} onMark={hasRooms ? () => setStep('mark') : undefined} dayPick={!review && !hasRooms ? <span className="contents" data-daily-day={day}>{dayPick}</span> : undefined} />}
       </div>
     </Modal>
   )

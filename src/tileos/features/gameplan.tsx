@@ -10,26 +10,25 @@
  * One installer is one name: the same man twice on the team ("Leo", and "LEO" from a vendor list) is one row, one
  * color. On a phone the same week and month; what's ready to book is its own tab. */
 import * as React from 'react'
-import { ChevronLeft, ChevronRight, Plus, TriangleAlert, PauseCircle } from 'lucide-react'
+import { ChevronRight, Plus, TriangleAlert, PauseCircle } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Avatar, Button, Segmented } from '@/tileos/components/ui/core'
 import { Tip, Pop, Modal } from '@/tileos/components/ui/overlay'
-import { Page } from '@/tileos/components/ui/page'
+import { Page, DateStep } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, CREW_BLOCK, type PersonKey, type Job } from '@/tileos/data/model'
 import { addBusinessDays } from './flows'
 import { rowsOf, installerOf } from './upcoming'
 import { addDays } from './schedule'
-import { TODAY, MONDAY, addDays as addDaysT, isoFromLabel } from '@/tileos/lib/today'
+import { TODAY, MONDAY, addDays as addDaysT, isoFromLabel, isWeekend } from '@/tileos/lib/today'
 import { isOff } from './active'
 import { usePhone } from '@/tileos/lib/phone'
-import { peopleOn } from './crewday'
+import { peopleOn } from './crewsaid'
 
 type View = 'week' | '2weeks' | 'month'
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', o)
 const dow = (iso: string) => new Date(iso + 'T12:00:00').getDay()
 /** Saturday or Sunday — shaded a little on the calendar */
-const isWeekend = (iso: string) => { const d = dow(iso); return d === 0 || d === 6 }
 /** the Sunday a week starts on — like Google Calendar, Sunday to Saturday */
 const sundayOf = (iso: string) => addDays(iso, -dow(iso))
 /* (Dec 8) the weekend: barely shaded — not a brown band down the page */
@@ -170,12 +169,7 @@ export function GamePlanPage() {
       bare
       actions={
         <div className="flex w-full flex-wrap items-center gap-2" data-sched-bar>
-          <div className="flex items-center rounded-[0.625rem] border border-line bg-white">
-            <button aria-label="Back" onClick={() => shift(-1)} className="inline-flex h-9 w-9 items-center justify-center rounded-l-[0.625rem] text-ink-2 hover:bg-wash max-md:h-11 max-md:w-11"><ChevronLeft className="h-4 w-4" /></button>
-            <span className="inline-flex h-9 min-w-[8.5rem] items-center justify-center border-x border-line px-3 text-[0.875rem] font-semibold text-ink max-md:h-11">{range}</span>
-            <button aria-label="Forward" onClick={() => shift(1)} className="inline-flex h-9 w-9 items-center justify-center rounded-r-[0.625rem] text-ink-2 hover:bg-wash max-md:h-11 max-md:w-11"><ChevronRight className="h-4 w-4" /></button>
-          </div>
-          {!showsToday && <Button size="sm" className="h-9 max-md:h-11" onClick={() => setAnchor(TODAY)} data-sched-today>Today</Button>}
+          <DateStep label={range} onBack={() => shift(-1)} onForward={() => shift(1)} today={showsToday ? undefined : () => setAnchor(TODAY)} />
           <span className="contents" data-sched-view>
           {phone
             /* a phone: Week · Month · To book as one control, the width of the screen */

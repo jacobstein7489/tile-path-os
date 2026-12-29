@@ -15,7 +15,7 @@ import { ReadingBar } from '@/tileos/features/readcard'
 import { TipProvider, DockedCtx, OverDockCtx, InsideCtx } from '@/tileos/components/ui/overlay'
 import { Safe } from '@/tileos/components/ui/safe'
 import { Button } from '@/tileos/components/ui/core'
-import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, NobodyModal, TheirList, NobodyLine, theirToday, TheirsHere } from '@/tileos/features/mytasks'
+import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, NobodyModal, TheirsHere } from '@/tileos/features/mytasks'
 import { CaptureModal } from './features/capture'
 import { InboxPage } from '@/tileos/features/inbox'
 import { EventModal } from '@/tileos/features/agenda'
@@ -82,7 +82,7 @@ import { ProgressModal } from '@/tileos/features/progress-page'
 import { IncomingWatcher } from '@/tileos/features/incoming'
 import { DidItModal } from '@/tileos/features/didit'
 import { LateModal } from '@/tileos/features/late'
-import { CheckInModal, ReportModal, reportOn } from '@/tileos/features/teamreport'
+import { CheckInModal } from '@/tileos/features/teamreport'
 import { EditProjectModal } from '@/tileos/features/job/plan'
 import { DuplicateModal } from '@/tileos/features/job/duplicate'
 import { TakeOutModal } from '@/tileos/features/job/takeout'
@@ -102,7 +102,7 @@ import { noAutofill } from '@/tileos/lib/noautofill'
 import { OfflineBar, PullToRefresh, QuietTyping } from '@/tileos/components/shell/device-ui'
 import { CommissionModal, ClientSalesModal, SalesPeopleModal, CommissionRateModal } from '@/tileos/features/commissions'
 import { JobProfitModal, BuilderReportModal } from '@/tileos/features/profit'
-import { ReportsPage } from '@/tileos/features/reports'
+import { ReportsPage, reportsFor } from '@/tileos/features/reports'
 import { LeadsPage } from '@/tileos/features/leads'
 import { LeadModal, LeadNewModal, LeadImportModal, LeadGoalModal, LeadPickModal } from '@/tileos/features/leadlist'
 import { WinRateModal } from '@/tileos/features/winrate'
@@ -269,7 +269,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'floors': return <FloorsModal jobId={m.jobId} level={level} />
     case 'qbscope': return <QbScopeModal jobId={m.jobId} level={level} />
     case 'tile': return <TileModal jobId={m.jobId} tag={m.tag} room={m.room} surface={m.surface} level={level} />
-    case 'daily': return <DailyModal key={`${m.jobId}:${m.day || ''}:${m.review ? 1 : 0}`} jobId={m.jobId} room={m.room} day={m.day} review={m.review} film={(day) => <FilmHere jobId={m.jobId} day={day} />} level={level} />
+    case 'daily': return <DailyModal key={`${m.jobId}:${m.day || ''}:${m.review ? 1 : 0}${m.before ? ':b' : ''}`} jobId={m.jobId} room={m.room} day={m.day} review={m.review} before={m.before} film={(day) => <FilmHere jobId={m.jobId} day={day} />} level={level} />
     case 'media': return <MediaModal items={m.items} index={m.index} level={level} />
     case 'file': return <FileModal id={m.id} back={m.back} rename={m.rename} level={level} />
     case 'sitechange': return <SiteChangeModal jobId={m.jobId} room={m.room} surface={m.surface} level={level} />
@@ -296,7 +296,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'late': return <LateModal who={m.who} role={m.role} job={m.job} level={level} />
     case 'notify': return <NotifyModal level={level} at={m.at} />
     case 'checkin': return <CheckInModal who={m.who} level={level} />
-    case 'report': return <ReportModal who={m.who} days={m.days || 30} level={level} list={<TheirList who={m.who} />} />
     case 'sendlist': return <SendListModal who={m.who} by={m.by} from={m.from} level={level} />
     case 'subpage': return <SubPageModal who={m.who} link={m.link} level={level} />
     case 'handtouch': return <HandTouchupsModal who={m.who} back={m.back} level={level} />
@@ -385,13 +384,12 @@ export default function App() {
   const role = useStore((s) => s.role)
   const route = useStore((s) => s.route)
   const away = useStore((s) => awayFromMe(s))
-  /* the team report: the admin, on his own view */
-  const report = useStore((s) => reportOn(s))
+  /* (Dec 28) any report ticked for this login */
+  const reports = useStore((s) => reportsFor(s).length > 0)
   /* (Dec 22) a custom login: its own pages (Settings → Team) */
   const ownPages = useStore((s) => (REAL.me ? s.team.find((x) => x.key === REAL.me)?.pages : undefined))
   const navList = ownPages?.length ? ownPages : roleDef(role).nav
-  /* Commissions come with Billing — whoever sees the invoices sees what they earn the salespeople */
-  const allowed: string[] = role === 'crew' ? ['crew'] : [...navList, ...(navList.includes('money') ? ['commissions', 'reports', 'profit', 'leads'] : []), 'tasks', 'inbox', 'flow', 'job', ...(role === 'owner' ? ['settings'] : []), ...(report ? ['team', 'profit'] : []), ...(role === 'owner' || role === 'pm' ? ['setup'] : []), ...(['clients', 'designers', 'subs', 'suppliers'].some((k) => navList.includes(k)) ? ['directory'] : []), ...(navList.includes('upcoming') ? ['schedule'] : [])]
+  const allowed: string[] = role === 'crew' ? ['crew'] : [...navList.filter((k) => k !== 'profit'), ...(reports ? ['commissions', 'reports', 'profit', 'team'] : []), ...(navList.includes('money') && navList.includes('estimates') ? ['leads'] : []), 'tasks', 'inbox', 'flow', 'job', ...(role === 'owner' ? ['settings'] : []), ...(role === 'owner' || role === 'pm' ? ['setup'] : []), ...(['clients', 'designers', 'subs', 'suppliers'].some((k) => navList.includes(k)) ? ['directory'] : []), ...(navList.includes('upcoming') ? ['schedule'] : [])]
   const page: Page = allowed.includes(route.page) ? route.page : homeOf(role).page
 
   let body: React.ReactNode = null
@@ -408,7 +406,7 @@ export default function App() {
     /* (Dec 24) Reports: Profit, the team report, Commissions and the win rate, as its tabs (old links come here too) */
     case 'commissions':
     case 'reports':
-    case 'profit': body = <ReportsPage todayOf={theirToday} after={<NobodyLine />} />; break
+    case 'profit': body = <ReportsPage />; break
     case 'leads': body = <LeadsPage />; break
     case 'projects': body = <ProjectsPage />; break
     case 'directory':
@@ -422,7 +420,7 @@ export default function App() {
     case 'flow': body = <FlowPage />; break
     case 'settings': body = <SettingsPage />; break
     case 'job': body = <JobPage />; break
-    case 'team': body = <ReportsPage todayOf={theirToday} after={<NobodyLine />} />; break
+    case 'team': body = <ReportsPage />; break
   }
 
   return (

@@ -521,14 +521,6 @@ export const POS0: PO[] = [
 
 /* ================= money in ================= */
 export type MoneyKind = 'deposit' | 'progress' | 'change' | 'final' | 'retainage' | 'custpo'
-export const MONEY_STEPS: Record<MoneyKind, string[]> = {
-  deposit: ['Required', 'Invoiced', 'Paid'],
-  progress: ['Draft', 'PM review', 'Sent', 'Approved', 'Paid'],
-  change: ['Approved', 'Billed', 'Paid'],
-  final: ['Ready', 'Invoiced', 'Paid'],
-  retainage: ['Held', 'Requested', 'Paid'],
-  custpo: ['Requested', 'Received'],
-}
 export const MONEY_KIND_LABEL: Record<MoneyKind, string> = {
   deposit: 'Deposit', progress: 'Progress bill', change: 'Change order', final: 'Final bill', retainage: 'Retainage', custpo: 'Client PO',
 }

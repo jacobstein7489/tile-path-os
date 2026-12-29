@@ -12,7 +12,7 @@ import { DEPOSIT_WAY, type DepositWay } from './progressbill'
 import { Modal, Menu, MenuItem, MenuLabel, MenuCheck, MenuSep } from '@/tileos/components/ui/overlay'
 import { Page, Card, HEAD_ROW } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
-import { ROLES, PEOPLE, ACCESS_PAGES, LOGIN_TYPES, untakenSpot, type Role, type PersonKey } from '@/tileos/data/model'
+import { ROLES, PEOPLE, ACCESS_PAGES, reportsOf, LOGIN_TYPES, untakenSpot, type Role, type PersonKey } from '@/tileos/data/model'
 import { MAT_RULES0, MAT_RULE_ROWS } from '@/tileos/data/takeoff'
 import { picksOf, ROLE, ROLE_LABEL, type MatRole } from './takeoff'
 import { poApprovers } from './flows'
@@ -52,7 +52,7 @@ const SECTION_OF: Record<Tab, Section> = { team: 'team', access: 'access', check
 const SECTIONS: { group: string; items: { key: Section; label: string; about: string; icon: React.ElementType }[] }[] = [
   { group: 'People', items: [
     { key: 'team', label: 'Team', about: 'Everyone signs in with their own email and sees only their part.', icon: Users },
-    { key: 'access', label: 'What each login sees', about: 'The pages each type of login opens.', icon: Eye },
+    { key: 'access', label: 'What each login sees', about: 'Tick what each login sees. It changes right away for everyone with that login.', icon: Eye },
   ] },
   { group: 'The work', items: [
     { key: 'checklist', label: 'Who does what', about: 'Who does each step. When the step before it is done, it lands on their Today.', icon: ListChecks },
@@ -541,7 +541,7 @@ export function AddPersonModal({ level }: { level: number }) {
       <div className="mt-4 rounded-xl bg-wash px-3.5 py-3">
         <div className="text-[0.78125rem] font-semibold text-muted">They’ll see</div>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {ACCESS_PAGES.filter((pg) => (s.access[role] || []).includes(pg.key)).map((pg) => <span key={pg.key} className="inline-flex h-7 items-center rounded-full bg-white px-2.5 text-[0.78125rem] font-semibold text-ink-2 ring-1 ring-line">{pg.label}</span>)}
+          {ACCESS_PAGES.filter((pg) => (pg.key.startsWith('r-') ? reportsOf(role, s.rules.reportsFor?.[role]).includes(pg.key) : (s.access[role] || []).includes(pg.key))).map((pg) => <span key={pg.key} className="inline-flex h-7 items-center rounded-full bg-white px-2.5 text-[0.78125rem] font-semibold text-ink-2 ring-1 ring-line">{pg.label}</span>)}
         </div>
         <div className="mt-2 text-[0.75rem] text-muted">Change it any time under What each login sees.</div>
       </div>
@@ -833,64 +833,79 @@ function EstimateDefaults() {
 function AccessTab() {
   const s = useStore()
   const cols = INSIDE
+  /* a phone: one login at a time */
+  const [who, setWho] = React.useState<Role>(cols.find((r) => r.key === 'accounting')?.key || cols[1].key)
+  const list = (r: Role) => s.access[r] || []
+  const sees = (r: Role, k: string) => r === 'owner' || (k.startsWith('r-') ? reportsOf(r, s.rules.reportsFor?.[r]).includes(k) : list(r).includes(k))
+  const n = (r: Role) => s.team.filter((m) => m.role === r && m.status !== 'off').length
+  const people = (r: Role) => s.team.filter((m) => m.role === r && m.status !== 'off').map((m) => PEOPLE[m.key]?.short || m.first).join(', ')
+  const groups = Array.from(new Set(ACCESS_PAGES.map((p) => p.group))).map((g) => ({ g, items: ACCESS_PAGES.filter((p) => p.group === g) }))
   return (
-    <Card pad={false} className="overflow-hidden">
-      <div className="px-6 py-4 max-sm:px-4">
-        <div className="text-[1rem] font-bold text-ink">What each login sees</div>
-        <div className="text-[0.84375rem] text-muted">Tick a page to give it to that login. It changes right away for everyone with that login.</div>
-      </div>
-      <div className="scroll-soft overflow-x-auto border-t border-line">
-        <table className="w-full min-w-[53.75rem] border-collapse text-[0.84375rem]">
-          <thead>
-            <tr className="bg-wash">
-              <th className="sticky left-0 z-[1] w-[11.875rem] bg-wash px-6 py-3 text-left text-[0.78125rem] font-semibold text-muted">Page</th>
-              {cols.map((r) => {
-                const n = s.team.filter((m) => m.role === r.key && m.status !== 'off').length
-                return (
+    <>
+      <Card pad={false} className="overflow-hidden max-sm:hidden">
+        <div className="scroll-soft overflow-x-auto">
+          <table className="w-full min-w-[46rem] border-collapse text-[0.9375rem]" data-access-table>
+            <thead>
+              <tr className="bg-wash">
+                <th className="sticky left-0 z-[1] w-[13rem] bg-wash px-6 py-3 text-left text-[0.875rem] font-semibold text-ink-2">Page</th>
+                {cols.map((r) => (
                   <th key={r.key} className="px-2 py-3 text-center align-bottom">
-                    <span className="block text-[0.8125rem] font-bold text-ink">{short(r.key)}</span>
-                    <span className="block text-[0.71875rem] font-medium text-muted">{n} {n === 1 ? 'person' : 'people'}</span>
+                    <span className="block text-[0.875rem] font-semibold text-ink">{short(r.key)}</span>
+                    <span className="block text-[0.75rem] font-normal text-muted">{n(r.key)} {n(r.key) === 1 ? 'person' : 'people'}</span>
                   </th>
-                )
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {ACCESS_PAGES.map((p, i) => (
-              <React.Fragment key={p.key}>
-                {p.group && p.group !== ACCESS_PAGES[i - 1]?.group && (
-                  <tr><td colSpan={cols.length + 1} className="bg-white px-6 pb-1 pt-4 text-[0.75rem] font-semibold text-faint">{p.group}</td></tr>
-                )}
-                <tr className="border-t border-line-2">
-                  <td className="sticky left-0 z-[1] bg-white px-6 py-2.5 font-medium text-ink">{p.label}</td>
-                  {cols.map((r) => {
-                    const on = (s.access[r.key] || []).includes(p.key)
-                    const locked = r.key === 'owner'
-                    return (
-                      <td key={r.key} className="px-2 py-2 text-center">
-                        <button
-                          aria-label={`${short(r.key)} sees ${p.label}`}
-                          aria-pressed={on || locked}
-                          disabled={locked}
-                          onClick={() => setAccess(r.key, p.key, !on)}
-                          className={cn('inline-flex h-7 w-7 items-center justify-center rounded-lg border-2 transition', on || locked ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#d9d3c9] bg-white text-transparent hover:border-brand-400', locked && 'cursor-default opacity-60')}
-                        >
-                          <Check className="h-4 w-4" strokeWidth={3} />
-                        </button>
-                      </td>
-                    )
-                  })}
-                </tr>
-              </React.Fragment>
-            ))}
-            <tr className="border-t border-line">
-              <td className="sticky left-0 bg-white px-6 py-3 text-[0.78125rem] text-muted">Back to standard</td>
-              {cols.map((r) => <td key={r.key} className="px-2 py-3 text-center">{r.key !== 'owner' && <button aria-label={`${short(r.key)} back to standard`} onClick={() => resetAccess(r.key)} className="text-brand-600 hover:text-brand-700"><RotateCcw className="mx-auto h-3.5 w-3.5" /></button>}</td>)}
-            </tr>
-          </tbody>
-        </table>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map(({ g, items }) => (
+                <React.Fragment key={g || 'top'}>
+                  {g && <tr><td colSpan={cols.length + 1} className="border-t border-line-2 bg-wash/50 px-6 py-2 text-[0.8125rem] font-semibold text-ink-2">{g}</td></tr>}
+                  {items.map((p) => (
+                    <tr key={p.key} className="border-t border-line-2" data-access-page={p.key}>
+                      <td className="sticky left-0 z-[1] bg-white px-6 py-2 text-ink">{p.label}</td>
+                      {cols.map((r) => {
+                        const on = sees(r.key, p.key), locked = r.key === 'owner'
+                        return (
+                          <td key={r.key} className="px-2 py-1.5 text-center">
+                            <button type="button" role="checkbox" aria-checked={on} aria-label={`${short(r.key)} sees ${p.label}`} disabled={locked} onClick={() => setAccess(r.key, p.key, !on)} data-access={`${r.key}:${p.key}`}
+                              className={cn('inline-flex h-9 w-9 items-center justify-center rounded-lg transition', !locked && 'hover:bg-wash', locked && 'cursor-default opacity-50')}>
+                              <span className={cn('inline-flex h-[1.375rem] w-[1.375rem] items-center justify-center rounded-md border', on ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#cfc8bc] bg-white text-transparent')}><Check className="h-3.5 w-3.5" strokeWidth={3.2} /></span>
+                            </button>
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </React.Fragment>
+              ))}
+              <tr className="border-t border-line">
+                <td className="sticky left-0 bg-white px-6 py-3 text-[0.875rem] text-muted">Back to the usual</td>
+                {cols.map((r) => <td key={r.key} className="px-2 py-2 text-center">{r.key !== 'owner' && <button type="button" aria-label={`${short(r.key)} back to the usual pages`} title="Back to the usual pages" onClick={() => resetAccess(r.key)} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-wash hover:text-ink"><RotateCcw className="h-4 w-4" /></button>}</td>)}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      {/* a phone: pick the login, then what it sees, a switch each */}
+      <div className="flex flex-col gap-4 sm:hidden" data-access-phone={who}>
+        <SearchSelect value={who} onChange={(k) => k && setWho(k as Role)} search={false} label="Which login" options={cols.filter((r) => r.key !== 'owner').map((r) => ({ key: r.key, label: short(r.key), hint: people(r.key) || 'Nobody yet' }))} />
+        {groups.map(({ g, items }) => (
+          <Card key={g || 'top'} pad={false} className="overflow-hidden">
+            {g && <div className="border-b border-line-2 px-4 py-2.5 text-[0.9375rem] font-semibold text-ink">{g}</div>}
+            {items.map((p) => {
+              const on = sees(who, p.key)
+              return (
+                <button key={p.key} type="button" role="switch" aria-checked={on} onClick={() => setAccess(who, p.key, !on)} className="flex min-h-13 w-full items-center gap-3 border-t border-line-2 px-4 py-2 text-left text-[1rem] text-ink first:border-t-0" data-access={`${who}:${p.key}`}>
+                  <span className="min-w-0 flex-1">{p.label}</span>
+                  <span className={cn('relative inline-flex h-7 w-[2.875rem] shrink-0 rounded-full transition-colors', on ? 'bg-forest-700' : 'bg-[#dcd5c9]')} aria-hidden><span className={cn('absolute top-[0.1875rem] h-[1.375rem] w-[1.375rem] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,.2)] transition-all', on ? 'left-[1.3125rem]' : 'left-[0.1875rem]')} /></span>
+                </button>
+              )
+            })}
+          </Card>
+        ))}
+        <button type="button" onClick={() => resetAccess(who)} className="min-h-11 self-start text-[0.9375rem] font-semibold text-brand-700">Back to the usual pages</button>
       </div>
-    </Card>
+    </>
   )
 }
 
@@ -945,9 +960,6 @@ function RulesTab() {
         </Rule>
         <Rule title="Check in when something is late" sub="Set for a day and still not done this many work days later: it lands on your Today as “Check in with …”.">
           <Segmented value={String(r.checkInDays || 2) as '1' | '2' | '3'} onChange={(v) => set((x) => (x.checkInDays = Number(v)))} items={[{ key: '1', label: '1 work day' }, { key: '2', label: '2 work days' }, { key: '3', label: '3 work days' }]} />
-        </Rule>
-        <Rule title="On-time goal" sub="The team report marks anyone below it. On time = done by the day it was set for.">
-          <div className="flex gap-2">{[70, 80, 85, 90, 95].map((d) => <Chip key={d} on={(r.onTimeGoal || 85) === d} onClick={() => set((x) => (x.onTimeGoal = d))} className="h-9 px-3">{d}%</Chip>)}</div>
         </Rule>
         <Rule title="Payment reminders" sub="Sent by themselves until an invoice is paid.">
           <NumStepper value={r.reminderDays} onChange={(v) => set((x) => (x.reminderDays = v))} min={1} max={14} suffix="days" />

@@ -42,6 +42,7 @@ export function runTaskAction(t: Task) {
   /* (Dec 25) accepted in QuickBooks, not a project yet */
   if (kind.startsWith('poask:')) { const a = S().asks.find((x) => x.id === kind.slice(6)); if (a) S().open({ t: 'book', jobId: a.jobId, ests: a.ests }); return }
   if (kind.startsWith('pomore:')) { const jobId = kind.slice(7); S().open({ t: 'book', jobId, crew: S().ipos.find((p) => p.jobId === jobId && !p.extra && ['Sent', 'Accepted'].includes(p.status))?.crew }); return }
+  if (kind.startsWith('evtime:')) { S().open({ t: 'event', id: kind.slice(7) }); return }
   if (kind.startsWith('qbwon:')) { const id = kind.slice(6); void import('./qbwon').then((m) => m.openWon(id)); return }
   if (kind.startsWith('po:')) return s.open({ t: 'po', id: kind.slice(3) })
   if (kind === 'crew-confirm') return confirmCrew(t.id)
@@ -1658,7 +1659,9 @@ export function linkTicked() {
       }
       addHist(s, p.jobId, { who: p.byLinkWho || p.owner || me(), kind: 'field', title: `Punch · ${p.text} · ${by} marked it done on his list` })
     })
-  }, ps.length === 1 ? `${name} marked a touch-up done` : `${name} marked ${ps.length} touch-ups done`, { sub: ps.length === 1 ? `“${ps[0].text}” · the site manager checks it next.` : 'From his list. The site manager checks them next.', undo: false, tone: 'done' })
+    /* (Dec 29) it comes in by itself, so it's in the Inbox, not in the way: nothing pops up when Tile OS opens */
+    s.notices.unshift({ id: `lt${Date.now().toString(36)}`, jobId: ps[0].jobId, text: ps.length === 1 ? `${name} marked a touch-up done · ${ps[0].text}` : `${name} marked ${ps.length} touch-ups done`, by: who, when: 'Just now', kind: 'field', unread: true, open: { t: 'touchups', jobId: ps[0].jobId } })
+  }, undefined, { undo: false })
 }
 let linkWatching = false
 /** (Dec 8) watch for touch-ups ticked on an installer's page: when the app opens, and whenever the touch-ups change */

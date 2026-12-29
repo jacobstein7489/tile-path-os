@@ -63,19 +63,6 @@ export type WinKind = { icon?: React.ReactNode; label: string }
 /* (Dec 1) what can be changed looks like it: a light rounded box with its small arrow always showing (a phone has no
    pointing to show it) — the same tap-to-change look as the + New forms */
 export const CHIP = cn(TILE_CHIP, TILE_CHIP_TAP, 'group/val h-auto min-h-8 py-1 leading-snug max-sm:min-h-9 [&>svg:last-child]:text-faint')
-/** (Dec 2) where a PO or a bill stands, on its line: plain — red only when it's late or wrong */
-export const toneCls = (tone?: WinTone) => cn(tone === 'late' ? 'font-medium text-bad-600' : tone === 'quiet' ? 'text-muted' : 'text-ink')
-
-/** one line of a window's own white list (a PO, a bill): (Dec 2) the same as every window's line — its name on the
- *  left, what it says on the right */
-export function WinLine({ k, label, top, children }: { k: string; label: string; top?: boolean; children: React.ReactNode }) {
-  return (
-    <div className={cn('flex min-h-[3.25rem] gap-3 px-4 py-2 text-[1rem]', top ? 'items-start' : 'items-center')} data-win-line={k}>
-      <span className={cn('shrink-0 text-ink', top && 'pt-1')} data-win-label={k}>{label}</span>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2 text-right [&>*]:text-[1rem]">{children}</div>
-    </div>
-  )
-}
 
 /** a list in a window (to-dos, touch-ups): every line on the same lines as the window's top — its tick under their
  *  marks, its words under their names; then who and its day, each in a column of its own (straight down every line),

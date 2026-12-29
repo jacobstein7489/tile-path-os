@@ -6,7 +6,7 @@ import { useStore, addHist, meOf, recalc, NOW, type Store } from '@/tileos/store
 import { surfacePct, takesTile, isPrepLine, type Surface } from '@/tileos/data/jobs'
 import { TILED_PCT, PREP_PCT, prepFits } from '@/tileos/lib/updatewords'
 import type { DiaryEntry } from '@/tileos/data/field'
-import { TODAY, isoFromLabel } from '@/tileos/lib/today'
+import { TODAY, addDays, dow, isoFromLabel } from '@/tileos/lib/today'
 
 export { TILED_PCT, PREP_PCT, prepFits }
 /** under a quarter: still the prep */
@@ -93,6 +93,43 @@ function putAt(x: Surface, to: number) {
   if (to > 0) delete x.later
 }
 const stopped = (x: Surface) => ['blocked', 'waitmat', 'hold'].includes(x.state)
+/* ---------------- done before Tile OS ---------------- */
+/** what's in it that no daily update moved was done before: kept as where it started, so it's on no bill (progressbill) and
+ *  nobody's pay (that goes by the daily updates) */
+export function settle(s: Store, jobId: string) {
+  const j = s.jobs[jobId]
+  if (!j) return
+  const moved: Record<string, number> = {}
+  ;(s.diary[jobId] || []).forEach((e) => e.rooms.forEach((r) => r.items.forEach((it) => { if (it.to > it.from) moved[startKey(r.room, it.surface)] = (moved[startKey(r.room, it.surface)] || 0) + it.to - it.from })))
+  j.start = { day: TODAY, at: Object.fromEntries((s.rooms[jobId] || []).flatMap((r) => r.surfaces.map((x) => [startKey(r.name, x.name), Math.max(0, surfacePct(x) - (moved[startKey(r.name, x.name)] || 0))] as [string, number])).filter(([, n]) => n > 0)) }
+}
+export const startKey = (room: string, surface: string) => `${room}\u0001${surface}`
+/** put right by hand with no daily update yet: that was done before, too */
+const byHand = (s: Store, jobId: string) => { if (!s.diary[jobId]?.length) settle(s, jobId) }
+/** (Dec 29, 9:24, Jacob: "828 Clyde, we were there for the last 5 months. If I'm going to mark now, then it's going to go for
+ *  billing") a job that was going before this week, before its first update here: where it's up to is put in first */
+export function needsStart(s: Pick<Store, 'jobs' | 'diary' | 'rooms' | 'bookings'>, jobId: string): boolean {
+  const j = s.jobs[jobId]
+  if (!j || j.start || s.diary[jobId]?.length || !['installation', 'punch'].includes(j.stage) || !(s.rooms[jobId] || []).some((r) => r.surfaces.length)) return false
+  const first = [...s.bookings.filter((b) => b.jobId === jobId && b.label !== 'Return visit').map((b) => b.start), j.dates?.start ? isoFromLabel(j.dates.start) || '' : ''].filter(Boolean).sort()[0]
+  return !first || first < addDays(TODAY, -dow(TODAY))
+}
+/** where it was up to: every wall and floor said, in one change */
+export function putBefore(jobId: string, marks: { room: string; surface: string; to: number }[]) {
+  useStore.getState().commit((s) => {
+    const touched = new Set<string>()
+    marks.forEach((m) => {
+      const r = s.rooms[jobId]?.find((y) => y.name === m.room), x = r?.surfaces.find((y) => y.name === m.surface)
+      if (!r || !x || stopped(x)) return
+      putAt(x, m.to)
+      if (m.to >= PREP_PCT && !isPrepLine(x.name)) r.surfaces.forEach((y) => { if (prepOf(y.name, x.name) && !stopped(y) && surfacePct(y) < 100) putAt(y, 100) })
+      touched.add(r.name)
+    })
+    if (touched.size) recalc(s, jobId, [...touched])
+    settle(s, jobId)
+    if (marks.length) addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: 'Where it was up to, put in', detail: 'Done before. Not on a bill, not on anyone’s pay' })
+  }, marks.length ? 'Saved' : undefined, { sub: 'It’s not on a bill or on anyone’s pay.' })
+}
 /** (Dec 7) a whole room at once — bringing a project up to date: every wall and floor in it to the same step (one that's
  *  stopped stays where it is) */
 export function setRoomProgress(jobId: string, room: string, to: number) {
@@ -106,6 +143,7 @@ export function setRoomProgress(jobId: string, room: string, to: number) {
     if (!r) return
     r.surfaces.forEach((x) => { const t = toOf(r, x); if (!stopped(x) && stepOf(x) !== t) putAt(x, t) })
     recalc(s, jobId, [room])
+    byHand(s, jobId)
     addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${stepWord(to)}`, detail: 'The whole room, put right by hand' })
   }, `${room} · ${stepWord(to)}`, { sub: 'Every wall and floor in it.' })
 }
@@ -124,6 +162,7 @@ export function setJobProgress(jobId: string, to: number) {
       if (any) moved.push(r.name)
     })
     recalc(s, jobId, moved)
+    byHand(s, jobId)
     addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `Every room · ${stepWord(to)}`, detail: 'The whole job, put right by hand' })
   }, `Every room · ${stepWord(to)}`, { sub: 'Every wall and floor on the job.' })
 }
@@ -142,6 +181,7 @@ export function setWallProgress(jobId: string, room: string, surface: string, to
     /* (Dec 21) its Prep (or more) finishes the prep lines under it: a floor's skim coat, a shower wall's waterproofing */
     if (to >= PREP_PCT && !isPrepLine(surface)) r.surfaces.forEach((y) => { if (prepOf(y.name, surface) && !stopped(y) && surfacePct(y) < 100) putAt(y, 100) })
     recalc(s, jobId, [room])
+    byHand(s, jobId)
     addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${surface} · ${stepWord(to)}`, detail: `Put right by hand. It was ${was.toLowerCase()}` })
   }, `${surface} · ${stepWord(to)}`, { sub: `${room}. It was ${was.toLowerCase()}.` })
 }
@@ -187,6 +227,7 @@ export function setRoomStage(jobId: string, room: string, k: Exclude<RoomStage, 
       if (!at) putAt(x, to)
     })
     recalc(s, jobId, [room])
+    byHand(s, jobId)
     addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: `${room} · ${label}`, detail: o.why || 'At the site visit' })
     o.also?.(s)
   }, o.quiet ? undefined : `${room} · ${label}`, { sub: 'Every wall and floor in it.' })

@@ -138,7 +138,7 @@ export function Page({
                 44px, the main one the whole width beside its ··· */}
             {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 max-md:w-full [&>button]:rounded-full md:[&>button]:h-9 max-md:[&>button]:h-11 max-md:[&>button[data-variant=primary]]:flex-1" data-page-actions>{actions}</div>}
           </header>
-          {top && <div ref={topRef} className={cn('pb-3.5 max-md:pb-2.5 max-md:pt-2', pinTop && 'max-md:sticky max-md:top-[var(--app-top,0px)] max-md:z-[14] max-md:bg-canvas/90 max-md:pb-2.5 max-md:pt-2.5 max-md:shadow-[0_1px_0_var(--color-line)] max-md:backdrop-blur-xl max-md:backdrop-saturate-150', PAGE_PX)} data-page-top {...(pinTop ? { 'data-page-top-pinned': '' } : {})}>{top}</div>}
+          {top && <div ref={topRef} className={cn('pb-3.5 max-md:pb-2.5 max-md:pt-2', pinTop && 'max-md:sticky max-md:top-[var(--app-top,0px)] max-md:z-[14] max-md:bg-canvas max-md:pb-2.5 max-md:pt-2.5 max-md:shadow-[0_1px_0_var(--color-line)]', PAGE_PX)} data-page-top {...(pinTop ? { 'data-page-top-pinned': '' } : {})}>{top}</div>}
         </div>
         <div className={cn('flex flex-col gap-3.5', PAGE_PX)}>
           <div className={cn('flex items-start gap-4', aside && 'max-xl:flex-col max-xl:items-stretch')}>
@@ -190,6 +190,21 @@ export function Card({ title, count, right, sub, children, className, pad = true
       )}
       <div className={cn(pad && !title && 'pt-1')}>{children}</div>
     </section>
+  )
+}
+
+/** a day, a week or a month, with its arrows (the Schedule, Where the crews are); not today's: Today, to come back */
+export function DateStep({ label, onBack, onForward, today }: { label: string; onBack: () => void; onForward?: () => void; today?: () => void }) {
+  const arrow = 'inline-flex h-9 w-9 items-center justify-center text-ink-2 hover:bg-wash disabled:text-faint/50 disabled:hover:bg-transparent max-md:h-11 max-md:w-11'
+  return (
+    <>
+      <div className="flex items-center overflow-hidden rounded-[0.625rem] border border-line bg-white max-md:flex-1" data-date-step>
+        <button type="button" aria-label="Back" onClick={onBack} className={arrow} data-date-back><ChevronLeft className="h-4 w-4" /></button>
+        <span className="inline-flex h-9 min-w-[8.5rem] flex-1 items-center justify-center whitespace-nowrap border-x border-line px-3 text-[0.875rem] font-semibold text-ink max-md:h-11">{label}</span>
+        <button type="button" aria-label="Forward" onClick={onForward} disabled={!onForward} className={arrow} data-date-forward><ChevronRight className="h-4 w-4" /></button>
+      </div>
+      {today && <button type="button" onClick={today} className="inline-flex h-9 items-center rounded-[0.625rem] border border-line bg-white px-3.5 text-[0.875rem] font-semibold text-ink-2 hover:bg-wash max-md:h-11" data-sched-today>Today</button>}
+    </>
   )
 }
 

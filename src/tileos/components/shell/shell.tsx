@@ -23,7 +23,7 @@ import { Avatar, Kbd } from '@/tileos/components/ui/core'
 import { Stone } from '@/tileos/components/ui/stone'
 import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { Eraser, Gauge, Undo2, Percent, UserPen, BellRing, ChartColumn, MapPinned } from 'lucide-react'
-import { reportOn } from '@/tileos/features/teamreport'
+import { reportsFor } from '@/tileos/features/reports'
 import { setupOn, setupLeft } from '@/tileos/features/setup'
 import { roleDef, PEOPLE, STAGE_LABEL, PRICING_STAGES, fmtMoney } from '@/tileos/data/model'
 import { CUSTOMERS } from '@/tileos/data/jobs'
@@ -82,15 +82,13 @@ export const NAV: Record<string, { label: string; icon: React.ElementType; /** (
 /** what a role sees in the menu, in menu order */
 export function navKeys(nav: string[]) {
   /* the inbox comes with Today — every login that has a Today has an inbox */
-  /* (Dec 15) whoever has Billing has Profit beside it, and Leads and Commissions beside Estimates (no Estimates: with
-     Profit) */
+  /* (Dec 15) whoever has Billing and Estimates has Leads beside them */
   const money = nav.includes('money')
   const est = nav.includes('estimates')
-  /* (Dec 24) Commissions and the team report are reports now: in Reports, not menu entries of their own */
-  return nav.filter((k) => k !== 'directory').flatMap((k) => (k === 'today' ? ['today', 'inbox']
+  /* (only what the menu knows: a name it doesn't is left out, never a broken menu) */
+  return Array.from(new Set(nav.filter((k) => k !== 'directory' && !!NAV[k]).flatMap((k) => (k === 'today' ? ['today', 'inbox']
     : k === 'estimates' ? (money ? ['estimates', 'leads'] : ['estimates'])
-    : k === 'money' ? ['money', 'profit']
-    : [k]))
+    : [k]))))
 }
 /* the menu, short: the day on top, then the work, the money, the people — a thin line between them, no names over
    them (the words say it). The four lists of people outside the company are one entry, Contacts */
@@ -112,18 +110,19 @@ export const CONTACT_PAGES = ['clients', 'designers', 'subs', 'suppliers']
 export const menuKeys = (keys: string[]) => { const out = keys.filter((k) => !CONTACT_PAGES.includes(k)); return keys.some((k) => CONTACT_PAGES.includes(k)) ? [...out, 'contacts'] : out }
 /** where an entry goes: Contacts → the first of its lists this login has */
 export const menuPage = (k: string, keys: string[]) => (k === 'contacts' ? CONTACT_PAGES.find((x) => keys.includes(x)) || 'clients' : k)
-/** what a login has in the menu — and the team report for the admin, on his own view */
+/** what a login has in the menu */
 function useNav(): string[] {
   const role = useStore((s) => s.role)
-  const report = useStore((s) => reportOn(s))
+  const report = useStore((s) => reportsFor(s).length > 0)
   /* for now: Set up projects, for the admin, while any open project isn't set up */
   const setup = useStore((s) => setupOn(s))
   /* (Dec 22) a custom login (its own name and pages, Settings → Team): the pages picked for it */
   const own = useStore((s) => (REAL.me ? s.team.find((m) => m.key === REAL.me)?.pages : undefined))
   const nav0 = own?.length ? own : roleDef(role).nav
   const nav = setup ? ['setup', ...nav0] : nav0
-  /* (Dec 24) the team report is in Reports: whoever has it and not Billing still gets Reports for it */
-  return report && !nav.includes('money') && !nav.includes('profit') ? [...nav, 'profit'] : nav
+  /* (Dec 28) Reports: for whoever has one of them ticked (Settings, What each login sees) */
+  const rest = nav.filter((k) => k !== 'profit')
+  return report ? [...rest, 'profit'] : rest
 }
 export const activeNav = (page: string) => (page === 'job' ? 'projects' : page === 'tasks' ? 'today' : page === 'directory' || CONTACT_PAGES.includes(page) ? 'contacts' : page === 'schedule' ? 'upcoming' : page)
 
@@ -356,9 +355,10 @@ export function BottomNav() {
     return () => window.removeEventListener('resize', place)
   }, [active, bar.join(), moreOn])
   return (
-    /* (Dec 23, v19) the bar floats: a white tile with round corners a little above the bottom edge, the list going under it */
-    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] lg:hidden" aria-label="Main" data-phone-tabs>
-      <div ref={row} className="pointer-events-auto relative mx-auto flex h-[3.875rem] max-w-[35rem] items-stretch rounded-[1.375rem] bg-white/95 px-1.5 shadow-[0_0_0_1px_rgba(31,28,22,.07),0_12px_30px_-14px_rgba(31,28,22,.4)] backdrop-blur-xl backdrop-saturate-150">
+    /* (Dec 29, 9:45, Jacob's picture of it: "it scrolls through behind, no good") the bar is solid, from edge to edge down to
+       the bottom of the screen: the list ends at it, nothing shows around it or under it */
+    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-pure px-2 pb-[max(env(safe-area-inset-bottom,0px),0.25rem)] lg:hidden" aria-label="Main" data-phone-tabs>
+      <div ref={row} className="relative mx-auto flex h-[3.625rem] max-w-[35rem] items-stretch">
         {bub && <span aria-hidden className={cn('pointer-events-none absolute bottom-[0.3125rem] top-[0.3125rem] left-0 rounded-[1.125rem] bg-brand-50 shadow-[inset_0_0_0_1px_rgba(38,80,207,.08)]', bub.moved && 'transition-[transform,width] duration-300 ease-[cubic-bezier(.2,.8,.2,1)]')} style={{ transform: `translateX(${bub.x + 4}px)`, width: Math.max(0, bub.w - 8) }} data-phone-bubble />}
         {bar.map((k, i) => {
           const on = active === k
@@ -418,7 +418,7 @@ export function TopBar() {
   return (
     /* (Dec 23, v19) the page's name big on the left, on the stone; the helper and you on the right (no round button
        floating over the list any more) */
-    <header className="sticky top-[env(safe-area-inset-top,0)] z-20 flex h-14 items-center gap-2 border-b border-line bg-canvas/92 px-4 backdrop-blur-xl backdrop-saturate-150 lg:hidden" data-phone-top>
+    <header className="sticky top-[env(safe-area-inset-top,0)] z-20 flex h-14 items-center gap-2 border-b border-line bg-canvas px-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top,0px)] before:bg-canvas lg:hidden" data-phone-top>
       {/* (Dec 10) a small phone: a hair smaller, so the name is whole ("Set up projects") */}
       {/* (Dec 23, Jacob: "how do you go back?") a project's page: the bar is the way back — "‹ Projects" */}
       {route.page === 'job' && route.id

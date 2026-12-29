@@ -1,13 +1,13 @@
 /* The agenda — meetings, walkthroughs, deliveries and what comes back, with their times.
  * For me, for anyone in the company, or for everyone at once. One click adds a meeting; clashes are caught there. */
 import * as React from 'react'
-import { CalendarDays, Trash2, Users, MapPin, History, Check, Handshake, CircleCheck, Undo2 } from 'lucide-react'
+import { CalendarDays, CalendarX2, Clock, Trash2, Users, MapPin, History, Check, Handshake, CircleCheck, Undo2 } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
-import { Modal } from '@/tileos/components/ui/overlay'
+import { Menu, MenuItem, Modal } from '@/tileos/components/ui/overlay'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { dayLabel, rangeLabel, parseTime, type CalEvent } from '@/tileos/data/calendar'
-import { removeEvent, moveEvent, setEventPeople, renameEvent, noteEvent, addEventNote, doneEvent } from './calendar'
+import { removeEvent, moveEvent, setEventPeople, renameEvent, noteEvent, addEventNote, doneEvent, noTimeYet } from './calendar'
 import { Notes } from './notes'
 import { WinHead, WatchPop, WhenPop, WinRow, WinTile, ROW_COLOR, clock, type WhenPick } from './winhead'
 import { insidePeople } from './steps-ui'
@@ -37,6 +37,7 @@ export function EventModal({ id, level, notes }: { id: string; level: number; /*
   const s = useStore()
   const e = s.events.find((x) => x.id === id)
   const [canceling, setCanceling] = React.useState(false)
+  const [off, setOff] = React.useState(false)
   if (!e) return null
   const job = e.jobId ? s.jobs[e.jobId] : undefined
   const ours = insidePeople(s)
@@ -63,7 +64,8 @@ export function EventModal({ id, level, notes }: { id: string; level: number; /*
           value={<span><span className="whitespace-nowrap">{dayLabel(e.date)}</span> <span className="whitespace-nowrap tnum">· {rangeLabel(e.start, e.dur)}</span></span>} />
       } />
       {where && <WinRow k="where" icon={<MapPin />} color={ROW_COLOR.where} label="Where" value={<span className="min-w-0">{where}</span>} />}
-      {e.done && <WinRow k="status" icon={<CircleCheck />} color={ROW_COLOR.status} label="Status" tone="ok" value={<span data-event-done-on>Done {e.done}</span>} />}
+      {e.off ? <WinRow k="status" icon={<CalendarX2 />} color={ROW_COLOR.status} label="Status" tone="warn" value={<span data-event-off-on>It didn’t happen. No new time yet</span>} />
+        : e.done && <WinRow k="status" icon={<CircleCheck />} color={ROW_COLOR.status} label="Status" tone="ok" value={<span data-event-done-on>Done {e.done}</span>} />}
     </>
   )
   return (
@@ -84,7 +86,16 @@ export function EventModal({ id, level, notes }: { id: string; level: number; /*
             <WinTile icon={<Trash2 />} className="text-bad-600 [&>svg]:!text-bad-600" onClick={() => { removeEvent(e.id); s.close() }} data-event-cancel>Yes, cancel it</WinTile>
             <WinTile icon={<Undo2 />} onClick={() => setCanceling(false)}>Don’t cancel</WinTile>
           </>
-        ) : !e.done ? <WinTile main icon={<Check />} onClick={() => { doneEvent(e.id); s.close() }} data-event-done>Done</WinTile> : undefined} />}
+        ) : !e.done ? (
+          <>
+            <WinTile main icon={<Check />} onClick={() => { doneEvent(e.id); s.close() }} data-event-done>Done</WinTile>
+            {/* (Dec 29) he didn't show up: a new time, or none yet */}
+            <Menu align="start" width={250} open={off} onOpenChange={setOff} trigger={<WinTile icon={<CalendarX2 />} data-event-off>Didn’t happen</WinTile>}>
+              <MenuItem icon={<CalendarDays className="h-4 w-4" />} onSelect={() => setTimeout(() => (document.querySelector('[data-event-day]') as HTMLElement | null)?.click(), 60)} data-event-newtime>Set a new time</MenuItem>
+              <MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => { noTimeYet(e.id); s.close() }} data-event-notime>No new time yet</MenuItem>
+            </Menu>
+          </>
+        ) : e.off ? <WhenPop pick={eventWhen(e)} trigger={<WinTile main icon={<CalendarDays />} data-event-settime>Set a new time</WinTile>} /> : undefined} />}
     >
       {/* what people wrote on it — the same as every to-do's */}
       <Notes kind="event" me={me} notes={e.notes || []} onAdd={e.done ? undefined : (x) => addEventNote(e.id, x)} focus={notes} />

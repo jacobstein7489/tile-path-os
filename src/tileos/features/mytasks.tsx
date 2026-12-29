@@ -11,7 +11,7 @@ import { billAct, billOfTask, billSum, runBill } from './taskbill'
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
 import { Button, Avatar, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
 import { TheirsCtx, Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, MonthCal, timeFromNow } from '@/tileos/components/ui/overlay'
-import { Page, Group, EmptyState, Bubbles, PX } from '@/tileos/components/ui/page'
+import { Page, Group, EmptyState, Bubbles } from '@/tileos/components/ui/page'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { PRICING_STAGES, PEOPLE, CREWS, fmtMoney, loginOf, crewWords, crewInfo, type Role, type PersonKey, type Job } from '@/tileos/data/model'
@@ -58,7 +58,7 @@ import { mapsWhere } from '@/lib/mappin'
 import { directionsTo } from './pin'
 import { JobName, JobDirections } from './jobstrip'
 import { roundsToday, roundsOn, roundsSkipped, OtherJobs, usePicks } from './rounds'
-import { DayBar, NextCard, SEC_BOX, SecFold, SecHead, Updates, openStop, stopsToday } from './todayparts'
+import { NextCard, SEC_BOX, SecFold, SecHead, Updates, openStop, stopsToday } from './todayparts'
 import { sellsTile } from '@/tileos/data/directory'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
  *  text) gives each switch its own line rather than cut a word */
@@ -121,7 +121,7 @@ export type DailyItem = { kind: 'daily'; jobId: string; crew: PersonKey; workers
  *  calendar that day, or, when its days on the calendar ran out (running late) or it never had any (brought in, gone
  *  through by hand), its last crew or its installer, every work day */
 export function workingOn(s: Store, iso: string): { jobId: string; crew: string; start: string; workers?: number; booked: boolean }[] {
-  const live = (j?: Job) => !!j && j.stage === 'installation' && !j.hold
+  const live = (j?: Job) => !!j && j.stage === 'installation' && !j.hold && j.off?.day !== iso
   const booked = s.bookings.filter((b) => b.start <= iso && b.end >= iso && live(s.jobs[b.jobId]) && b.label !== 'Return visit').map((b) => ({ jobId: b.jobId, crew: b.crew as string, start: b.start, workers: b.workers, booked: true }))
   const have = new Set(booked.map((b) => b.jobId))
   const workDay = ![0, 6].includes(new Date(iso + 'T12:00:00').getDay())
@@ -361,7 +361,7 @@ const BoardLook = React.createContext(false)
 const FlatCols = React.createContext(false)
 /** (Dec 28) what's next on Today: the same line, drawn as the card on Cobblestone's green — why it's first, and how the
  *  day is going under it */
-const NextLook = React.createContext<{ why: string; foot?: React.ReactNode } | null>(null)
+const NextLook = React.createContext<{ why: string } | null>(null)
 /** a line's button: a white pill with a fine line around it (white is what you press), the same size on every line */
 const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[&_button]:h-9 [&_button]:w-full [&_button]:rounded-full [&_button]:border [&_button]:border-line [&_button]:bg-pure [&_button]:px-2 [&_button]:text-[0.8125rem] [&_button]:font-semibold [&_button]:text-ink [&_button]:shadow-none [&_button:hover]:border-[#bdb6aa] [&_button:hover]:bg-pure max-sm:[&_button]:h-8 max-sm:[&_button]:text-[0.8125rem]'
 /** a line on Today: a dot when it's new to you · what to do (a small gray line under it: when, seen, updated) · on a
@@ -523,7 +523,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
   ) : null
   if (next) {
     const with0 = (turn?.keys || sharers).filter((p) => p !== viewer)[0]
-    return <NextCard id={rowId} why={next.why} foot={next.foot} problem={red} leaving={leaving} onClick={onClick} action={action}
+    return <NextCard id={rowId} why={next.why} problem={red} leaving={leaving} onClick={onClick} action={action}
       title={typeof title === 'string' ? title.replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2') : title}
       where={[where && !company ? shortWhere(where) : aboutWho || '', sum || '', with0 ? PEOPLE[with0]?.short : turn?.name || ''].filter(Boolean).join(' · ')} />
   }
@@ -2342,14 +2342,12 @@ function DayOf({ parts, me, job, own, done, onDone }: { parts: Part[]; me: Perso
     useFirsts.setState({ map })
   }, [sig, headKey, why, own]) // eslint-disable-line react-hooks/exhaustive-deps
   React.useLayoutEffect(() => { if (!own) return; return () => useFirsts.setState({ map: {} }) }, [own])
-  const left = lines.length + toSend.length
-  const foot = <DayBar done={done} left={left} onDone={onDone} />
   return (
     <div className="flex flex-col gap-5 max-sm:gap-4" data-today-parts data-today-one data-first-by={marks.size ? (byAi ? 'ai' : 'rules') : 'none'}>
-      {head ? <NextLook.Provider value={{ why, foot }}><Safe name="Today next"><LineRow l={head} me={me} /></Safe></NextLook.Provider>
+      {head ? <NextLook.Provider value={{ why }}><Safe name="Today next"><LineRow l={head} me={me} /></Safe></NextLook.Provider>
         /* nothing but the updates left: the first of them */
-        : toSend.length ? <NextCard why={toSend[0].missed ? '' : 'Due by 5 PM'} title={toSend[0].job.stage === 'punch' ? 'Touch-ups' : 'Daily update'} where={toSend[0].job.name} onClick={() => openStop(toSend[0])} action={<button type="button" onClick={() => openStop(toSend[0])}>{toSend[0].job.stage === 'punch' ? 'Open' : 'Update'}</button>} foot={foot} />
-          : done ? <NextCard label="Today" title="All done" where="New work lands here the moment it comes in." foot={foot} /> : null}
+        : toSend.length ? <NextCard why={toSend[0].missed ? '' : 'Due by 5 PM'} title={toSend[0].job.stage === 'punch' ? 'Touch-ups' : 'Daily update'} where={toSend[0].job.name} onClick={() => openStop(toSend[0])} action={<button type="button" onClick={() => openStop(toSend[0])}>{toSend[0].job.stage === 'punch' ? 'Open' : 'Update'}</button>} />
+          : done ? <NextCard label="Today" title="All done" where="New work lands here the moment it comes in." /> : null}
       <Updates stops={stops} rounds={rounds && own} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
       {rest.length > 0 && <section data-todo-part><SecHead label="To do" count={rest.length} /><OneList lines={rest} me={me} className="mt-1" /></section>}
     </div>
@@ -2439,40 +2437,6 @@ function PartBlock({ p, me, showOwner }: { p: Part; me: PersonKey; showOwner?: b
 export const roleOfPerson = (s: Store, p: PersonKey) => (s.team.find((m) => m.key === p)?.role as Role) || 'office'
 /** what's on someone's Today — the number on their own phone */
 export const theirToday = (s: Store, p: PersonKey) => (p === meOf(s.role) ? todayCount(s, s.role) : countOf(partsOf(s, roleOfPerson(s, p), p, 'today', 'all')))
-/** someone's Today, as they see it on their own phone */
-export function TheirList({ who }: { who: PersonKey }) {
-  const s = useStore()
-  const you = who === meOf(s.role)
-  const parts = you ? partsOf(s, s.role, null, 'today', 'all') : partsOf(s, roleOfPerson(s, who), who, 'today', 'all')
-  const n = countOf(parts)
-  return (
-    <section className="-mx-6 mb-5 border-b border-line-2 max-sm:-mx-4" data-their-list={who}>
-      <div className={cn('flex items-baseline gap-2 pb-2', 'px-6 max-sm:px-4')}>
-        <span className="text-[0.9375rem] font-semibold text-ink">{you ? 'Your Today' : `${PEOPLE[who]?.short || 'Their'}’s Today`}</span>
-        <span className="text-[0.875rem] font-semibold text-faint tnum" data-their-count>{n}</span>
-        <span className="min-w-0 truncate text-[0.8125rem] text-muted">· the same list as on {you ? 'your' : 'their'} phone</span>
-      </div>
-      {n ? (
-        <div className="px-6 pb-4 max-sm:px-4" data-their-cards>
-          <Viewer.Provider value={who}><OneList lines={parts.flatMap((p) => p.lines)} me={who} /></Viewer.Provider>
-        </div>
-      ) : <div className="px-6 pb-4 text-[0.875rem] text-muted max-sm:px-4">Nothing on it today.</div>}
-    </section>
-  )
-}
-/** on nobody's list — a login nobody has, a spot left empty: one line on Team report, so it isn't lost */
-export function NobodyLine() {
-  const s = useStore()
-  const n = countOf(everyoneOf(s, 'today', 'all').nobody)
-  if (!n) return null
-  return (
-    <button onClick={() => s.open({ t: 'nobodylist' })} className={cn('flex min-h-[3rem] w-full items-center gap-3 border-t border-line-2 py-2 text-left transition row-hover', PX)} data-nobody-line>
-      <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium text-ink">On nobody’s list</span>
-      <span className="text-[0.875rem] font-semibold text-warn-700 tnum">{n}</span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
-    </button>
-  )
-}
 export function NobodyModal({ level }: { level: number }) {
   const s = useStore()
   const parts = everyoneOf(s, 'today', 'all').nobody

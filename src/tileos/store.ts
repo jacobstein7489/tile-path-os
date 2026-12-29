@@ -49,10 +49,10 @@ export interface Rules {
   depositPct: number
   retainage: number
   reminderDays: number
+  /** (Dec 28) the reports each login sees, once one was ticked by hand (data/model reportsOf) */
+  reportsFor?: Partial<Record<Role, string[]>>
   /** the admin checks in when something is this many work days late (2 unless he changes it) */
   checkInDays?: number
-  /** on time this share of the time (%) — below it, the team report says so (85 unless he changes it) */
-  onTimeGoal?: number
   waste: { floors: number; walls: number; mosaic: number; large: number }
   billingDay: number
   /** how the deposit comes off the progress bills: counted as billed first, a share of each bill, or at the end */
@@ -115,6 +115,8 @@ export interface Rules {
   crewRates?: Record<string, Record<string, number>>
   /** (Dec 28) the day QuickBooks last filled in what was missing in them */
   crewRatesAt?: string
+  /** (Dec 29) and the day the drafts took his prices as they are now */
+  crewDraftsAt?: string
   /** (Dec 25) work installers aren't paid for (an item, or a line's words): never on a PO */
   noPay?: Record<string, boolean>
   /** (Dec 26) who looks over an installer's PO before it goes, and whether the next one goes to him first */

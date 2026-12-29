@@ -10,7 +10,7 @@ import * as React from 'react'
 import { create } from 'zustand'
 import { Navigation, Check, X, Plus, MapPinned, LocateFixed, Car, CalendarX2, Send } from 'lucide-react'
 import { ListHead, WIN_ROW_GRID, WinTile, tileCls } from './winhead'
-import { useStore, meOf, addHist, clockNow, type Store } from '@/tileos/store'
+import { useStore, meOf, addHist, clockNow, NOW, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button } from '@/tileos/components/ui/core'
 import { Group } from '@/tileos/components/ui/page'
@@ -44,7 +44,7 @@ function setPicks(me: string, f: (p: Picks) => Picks) {
 /** where the crews are today: the crew list sent last night (or this morning) — the jobs with people there. No list
  *  for today yet: the jobs with a crew booked today */
 export function siteJobs(s: Store, day = TODAY): Job[] {
-  const all = Object.values(s.jobs).filter((j) => !j.hold)
+  const all = Object.values(s.jobs).filter((j) => !j.hold && j.off?.day !== day)
   const said = (j: Job) => (j.onSite?.day === day ? j.onSite : j.crewPlan?.day === day ? j.crewPlan : undefined)
   if (all.some((j) => said(j))) return all.filter((j) => (said(j)?.workers || 0) > 0)
   return all.filter((j) => s.bookings.some((b) => b.jobId === j.id && b.start <= day && b.end >= day))
@@ -76,13 +76,27 @@ export function toSeeJobs(s: Store, me: string): Job[] {
     if (!touch && catOf(t) !== 'see') return
     ids.add(t.jobId)
   })
-  return Array.from(ids).map((id) => s.jobs[id]).filter((j) => !!j && !['complete', 'closeout'].includes(j.stage) && !j.lostReason)
+  return Array.from(ids).map((id) => s.jobs[id]).filter((j) => !!j && !['complete', 'closeout'].includes(j.stage) && !j.lostReason && j.off?.day !== TODAY)
 }
 /** (Dec 22) a project put on today's visits by hand (the project's ··· → Visit today) — on this phone, for today */
 export function addToRounds(me: string, jobId: string) {
   setPicks(me, (p) => ({ skip: p.skip.filter((k) => k !== jobId), add: [...p.add.filter((k) => k !== jobId), jobId] }))
+  if (S().jobs[jobId]?.off?.day === TODAY) S().commit((s) => { delete s.jobs[jobId].off }, undefined, { undo: false })
   if (roundsSkipped(S(), me)) skipRounds(me, false)
   showPop({ title: `${S().jobs[jobId]?.name || 'It'}: on Visit the jobs`, sub: 'It’s a stop on today’s route, on your Today.', tone: 'ok' })
+}
+/** (Dec 29, 9:24, Jacob: "5:30 Mark is under today for daily updates, but we're not doing anything. So I need to be able to
+ *  remove it") nobody's there today: off today's updates, on every phone and computer, his and the site manager's */
+export function notToday(jobId: string, day: string = TODAY) {
+  const name = S().jobs[jobId]?.name || 'It'
+  setPicks(meOf(S().role), (p) => ({ ...p, add: p.add.filter((k) => k !== jobId) }))
+  S().commit((s) => { const j = s.jobs[jobId]; if (j) { j.off = { day, by: meOf(s.role) }; addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: day === TODAY ? 'Nobody there today' : `Nobody there on ${dayShort(day)}` }) } }, `${name} is off ${day === TODAY ? 'today’s' : 'that day’s'} updates`)
+}
+/** nobody's there for now: on hold, till the crew list has people there again (that puts it back by itself) */
+export function notForNow(jobId: string) {
+  const name = S().jobs[jobId]?.name || 'It'
+  setPicks(meOf(S().role), (p) => ({ ...p, add: p.add.filter((k) => k !== jobId) }))
+  S().commit((s) => { const j = s.jobs[jobId]; if (j) { j.hold = { reason: 'Nobody there now', since: NOW, by: meOf(s.role), crew: true }; addHist(s, jobId, { who: meOf(s.role), kind: 'schedule', title: 'On hold · nobody there now', detail: 'The crew back on the crew list, it’s back on' }) } }, `${name} is on hold`, { sub: 'It’s back by itself when the crew list has people there.' })
 }
 /** today's stops: those, less any skipped, with any added */
 export function roundJobs(s: Store, me: string): Job[] {
