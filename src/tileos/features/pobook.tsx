@@ -3,7 +3,7 @@
  * make sure it's beautiful, nicely put together") An installer's PO, being made and out, in one kind of window: the job and
  * who gets it on Cobblestone's green, the work beside it area by area. What's typed is kept by itself, his prices too */
 import * as React from 'react'
-import { Building2, Check, ChevronDown, Clock, FilePen, MoreHorizontal, Send, SlidersHorizontal, Trash2, XCircle } from 'lucide-react'
+import { Building2, Check, ChevronDown, Clock, FilePen, Send, SlidersHorizontal, Trash2, XCircle } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { Button, WIN_TITLE } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -34,7 +34,7 @@ import { useQbEstimates, qbName, qbWhat, EstTag } from './qbestlist'
 import { qbEstimatesCached, pendingFor, estStanding, type QbEst } from './qbscope'
 import { askOf, can, ipoStatus, linesOf, oneStand } from './postand'
 import { poStarts } from './postarts'
-import { checkerOf, checkOn, sendToCheck, deliverCheck, withHim, sentBack } from './pocheck'
+import { checkOn, sendToCheck, deliverCheck, withHim, sentBack } from './pocheck'
 import { askInstallers, deliverAsk, giveJob, closeAsk } from './poask'
 import { crewHas, fillCrewPrices, keepCrewRates } from './crewprices'
 import type { BulkDone, BulkHow, BulkWhat } from './pobulk'
@@ -360,7 +360,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
           </div>
         ))}
         {reading ? <div className="py-12 text-center text-[0.9375rem] text-muted" data-book-reading>Reading the estimate from QuickBooks</div>
-          : way === 'answers' && !picked ? <div className="py-8 text-[1rem] leading-relaxed text-ink-2 max-md:hidden">Pick who gets the job. He gets the PO, and the others hear it’s taken.</div> : (
+          : way === 'answers' && !picked ? <div className="py-8 text-[1rem] leading-relaxed text-ink-2 max-md:py-4">Pick who gets the job. He gets the PO, and the others hear it’s taken.</div> : (
           <div className="min-w-0" data-book-po={picked || 'work'}>
             {o1?.answer && (o1.answer.note || o1.answer.reason) && <div className="mb-4 rounded-[0.875rem] bg-wash px-4 py-3 text-[0.9375rem] text-ink" data-ask-note>{PEOPLE[crew!].short}: {o1.answer.reason || o1.answer.note}</div>}
             {picked && asking && (
@@ -487,7 +487,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const sendOn = () => { const c = p.check?.lines, e1 = p.check?.ests; noCheck(); if (c) setIPOLines(p.id, c, { revise: true, ests: e1 }); else sendDraftIPO(p.id) }
   const go = () => { if (!draft) return; if (first) sendToCheck(p.id, draft); else setIPOLines(p.id, draft, { revise: true }); stop() }
   const main = draft
-    ? <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending(true)} className={NEXT} data-ipo-send-change>Send the change · {fmtMoney(total)}</Button>
+    ? <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending(true)} className={NEXT} data-ipo-send-change><span className="max-sm:hidden">Send the change</span><span className="sm:hidden">Send</span> · {fmtMoney(total)}</Button>
     : has ? (mine ? <Button variant="primary" icon={<Send />} onClick={sendOn} className={NEXT} data-ipo-approve>Approve and send to {who}</Button> : <Button onClick={sendOn} className={NEXT} data-ipo-nowait>Send without waiting</Button>)
       : p.status === 'Sent' ? (
         <Menu align="end" width={250} trigger={<Button variant="primary" iconRight={<ChevronDown className="h-4 w-4" />} className={NEXT} data-ipo-answer>Record his answer</Button>}>
@@ -513,7 +513,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
         line={<>{facts}{p.qb?.id && !p.qb.error && <span data-ipo-qb-in> · <IPOQb p={p} /></span>}</>}
         tools={<>{b1 && <SeeEstimate on={beside} onFlip={flip} />}{draft && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}</>}
         footer={
-          <div className="flex w-full items-center gap-2.5 max-sm:flex-wrap">
+          <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
             {p.status === 'Rejected' && <button type="button" onClick={del} className={DELETE} data-ipo-off><Trash2 className="h-4 w-4" />Delete</button>}
             <span className="mr-auto min-w-0 text-[0.9375rem] text-muted empty:hidden max-sm:w-full" data-ipo-say>{empty && draft ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline">Show me</button></span> : null}</span>
             {draft ? <Button onClick={stop} className={ALSO} data-ipo-stop>Cancel</Button> : (

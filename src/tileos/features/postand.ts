@@ -7,7 +7,7 @@ import type { TagCat } from './qbestlist'
 import { sameWork } from './poest'
 
 /** a PO that isn't out yet, in a sentence: with David, back from him, or just saved */
-export const draftWords = (p: IPO) => (p.check && p.check.ok === undefined ? `With ${p.check.who} to check` : p.check?.ok === false ? `${p.check.who} sent it back` : 'Not sent yet')
+export const draftWords = (p: IPO) => (p.check && p.check.ok === undefined ? `With ${p.check.who} to approve` : p.check?.ok === false ? `${p.check.who} sent it back` : 'Not sent yet')
 export type PoStand = { cat: TagCat; label: string }
 export const matStatus = (p: PO): PoStand =>
   /cancelled/i.test(p.note) ? { cat: 'quiet', label: 'Cancelled' }

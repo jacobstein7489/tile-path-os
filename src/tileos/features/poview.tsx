@@ -15,7 +15,7 @@ import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { askDelete } from '@/tileos/components/ui/sure'
 import { MARK } from './docpaper'
-import { roomParts } from './qbestlist'
+import { calm, roomParts } from './qbestlist'
 import type { EstPO } from './poest'
 import { keyed } from './podraft'
 import { areasOf, bulkApply, bulkGroups, type BulkDone, type BulkHow, type BulkRow, type BulkWhat } from './pobulk'
@@ -103,6 +103,8 @@ export function areaName(room: string): { name: string; more: string } {
   const m = /^([^(]*?)\s*\(([^)]*)\)\s*[-–—:]?\s*(.*)$/.exec(room.trim())
   if (m && m[1].trim()) { const up = m[1].trim(); return { name: cap(/[A-Z]{3}/.test(up) && up === up.toUpperCase() ? up.toLowerCase() : up), more: [m[2].trim(), m[3].trim()].filter(Boolean).join(' · ') } }
   const p = roomParts(room)
+  /* "Main floor" is a place, not a room called Main with its floor to do */
+  if (/^floors?$/i.test(p.note) && !p.sizes) return { name: cap(calm(room.trim())), more: '' }
   return { name: cap(p.name), more: [p.note, p.sizes].filter(Boolean).join(' · ') }
 }
 /** (Dec 28, 19:19, Jacob: "see the estimate and see the PO") what the customer pays, beside what he's paid: for a line, for
@@ -173,7 +175,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
   return (
     <div data-po-table data-beside={est ? '1' : '0'} ref={box}>
       {lines.length > 0 && (
-        <div className={cn(G, 'sticky top-0 z-[6] min-h-10 bg-white text-[0.8125rem] font-medium text-muted max-sm:static max-sm:flex')}>
+        <div className={cn(G, 'sticky top-0 z-[6] mb-0.5 min-h-10 bg-white text-[0.8125rem] font-medium text-muted max-sm:static max-sm:flex')}>
           {named ? <button type="button" onClick={() => setShut(allShut ? {} : Object.fromEntries(areas.map((a) => [a.key, true])))} className="-ml-1 justify-self-start whitespace-nowrap rounded-md px-1 py-1 text-left font-medium text-muted transition hover:text-ink" data-po-fold={allShut ? 'open' : 'shut'}>{areas.length} {areas.length === 1 ? 'area' : 'areas'}{areas.length > 1 && <span className="ml-2.5 font-semibold text-brand-700">{allShut ? 'Open all' : 'Close all'}</span>}</button> : <span>Work</span>}
           <span className={HEAD}>Qty</span>
           {prices && <><span className={HEAD}>Rate</span><span className={HEAD}>Pay</span>{est && <span className="text-right max-sm:hidden">Estimate</span>}</>}
@@ -189,7 +191,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
                 <div className={cn(AREA, 'min-h-[3.25rem] bg-[#e4ede7] py-2')} data-po-room>
                   <button type="button" onClick={() => setShut((m) => ({ ...m, [a.key]: !m[a.key] }))} aria-expanded={!closed} className="flex min-w-0 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-forest-300">
                     <ChevronDown className={cn('h-4 w-4 shrink-0 text-forest-600 transition-transform', closed && '-rotate-90')} strokeWidth={2.4} aria-hidden />
-                    <span className="min-w-0"><span className="block break-words text-[1rem] font-semibold leading-snug text-forest-800">{n.name}</span>{(n.more || closed) && <span className="block break-words text-[0.8125rem] leading-snug text-forest-500">{[n.more, closed ? `${a.lines.length} ${a.lines.length === 1 ? 'line' : 'lines'}` : '', closed && prices && bare ? `${bare} with no price` : ''].filter(Boolean).join(' · ')}</span>}</span>
+                    <span className="min-w-0"><span className="block break-words text-[1rem] font-semibold leading-snug text-forest-800">{n.name}</span>{(n.more || closed) && <span className="block break-words text-[0.8125rem] leading-snug text-forest-500">{[n.more, closed ? `${a.lines.length}\u00a0${a.lines.length === 1 ? 'line' : 'lines'}` : '', closed && prices && bare ? `${bare} with no price` : ''].filter(Boolean).join(' · ')}</span>}</span>
                   </button>
                   {prices && <span className={cn('whitespace-nowrap text-right text-[1rem] font-semibold tnum text-forest-800', edit && 'pr-2')} data-po-area-sum>{fmtMoney(a.sum)}{est && !!soldIn(a) && <span className="block text-[0.8125rem] font-normal text-forest-500 sm:hidden">of {fmtMoney(soldIn(a))}</span>}</span>}
                   {est && <span className="text-right text-[0.9375rem] tnum text-forest-500 max-sm:hidden" data-po-area-sold>{money(soldIn(a))}</span>}

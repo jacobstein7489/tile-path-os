@@ -83,7 +83,7 @@ function byArea<T extends Any>(lines: T[], draw: (l: T, i: number) => string, o:
     const w = a.room ? areaWords(a.room) : { name: "More work", more: "" }, n = a.at.length;
     /* one with a price missing is open: it's what's asked for */
     const bare = a.at.some((i) => !(lines[i].amount > 0));
-    return `<details class="a"${open || bare ? " open" : ""}><summary><span>${esc(w.name)}<small>${esc([w.more, `${n} ${n === 1 ? "line" : "lines"}`].filter(Boolean).join(" · "))}</small></span><b data-asum>${money(a.at.reduce((k, i) => k + (Number(lines[i].amount) || 0), 0))}</b></summary>${a.at.map((i) => draw(lines[i], i)).join("")}</details>`;
+    return `<details class="a"${open || bare ? " open" : ""}><summary><span>${esc(w.name)}<small>${esc([w.more, `${n}\u00a0${n === 1 ? "line" : "lines"}`].filter(Boolean).join(" · "))}</small></span><b data-asum>${money(a.at.reduce((k, i) => k + (Number(lines[i].amount) || 0), 0))}</b></summary>${a.at.map((i) => draw(lines[i], i)).join("")}</details>`;
   }).join("");
 }
 const saysOf = (l: { note?: string }) => (l.note ? `<small>${esc(l.note)}</small>` : "");
