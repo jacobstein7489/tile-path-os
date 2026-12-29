@@ -2,10 +2,9 @@
  * Billing → "Progress to bill": pick the week, see every project's work that week and what it can be billed;
  * one click makes the progress bill. A project's week opens in a window with every wall and floor that moved. */
 import * as React from 'react'
-import { Check, ChevronRight, Building2, ClipboardList, Receipt, Undo2, FileText, Info, TriangleAlert } from 'lucide-react'
+import { Check, Receipt, Undo2, FileText, Info } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
-import { Button, WIN_TITLE, BAR_MAIN } from '@/tileos/components/ui/core'
-import { Modal } from '@/tileos/components/ui/overlay'
+import { Button, BAR_MAIN } from '@/tileos/components/ui/core'
 import { PX, STICKY_HEAD, HEAD_ROW, EVEN, evenVars } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { fmtMoney, type Tone } from '@/tileos/data/model'
@@ -13,6 +12,8 @@ import { smp } from '@/tileos/lib/save'
 import { weekDays, weekRange } from './pay'
 import { WeekPicker } from './pay-page'
 import { EstTag, type TagCat } from './qbestlist'
+import { FootSum, Say, SumBar, SumRow, WorkCard } from './greenwin'
+import { PoShell } from './poview'
 import { billWhere } from './job/money-tab'
 import { openRoom } from './field'
 import {
@@ -147,6 +148,43 @@ function BillLine({ r }: { r: WeekBill }) {
 }
 
 /* ================= one project's week ================= */
+const PAID = '#7fae95', NOW = '#d9b45a', HELD = '#b9b2a4'
+const pctOf = (n: number, of: number) => (of ? Math.max(0, Math.min(100, (n / of) * 100)) : 0)
+const canBillCOs = (r: WeekBill) => ['tobill', 'deposit', 'ahead'].includes(r.state)
+/** how the bill adds up, from the contract down to this bill: on the green beside the work (a computer), on paper under it (a phone) */
+function AddsUp({ r, own, coIds, onCo }: { r: WeekBill; own?: WeekBill['bill']; coIds: string[]; onCo: (id: string) => void }) {
+  const s = useStore(), b = own?.bill, job = s.jobs[r.jobId], less = (n: number) => (n ? `−${fmtMoney(n)}` : fmtMoney(0))
+  const est = s.estimates.find((e) => e.jobId === r.jobId && e.status === 'approved')
+  /* no price: nothing to work out yet, only what's missing */
+  if (!b && r.state === 'noprice') return <dl className="m-0 flex flex-col gap-2" data-bill-adds><SumRow k="Contract" v="Not set" bad />{r.before > 0 && <SumRow k="Billed before" v={fmtMoney(r.before)} />}</dl>
+  return (
+    <div data-bill-adds>
+      <SumBar className="mb-4" parts={[{ pct: pctOf(b ? b.before : r.before, r.contract), color: PAID }, { pct: pctOf(b ? b.progress : r.due, r.contract), color: NOW }, { pct: pctOf(b ? b.held : r.held, r.contract), color: HELD }]} />
+      <dl className="m-0 flex flex-col gap-2">
+        <SumRow k="Contract" v={fmtMoney(r.contract)} onClick={est ? () => s.open({ t: 'estimate', id: est.id }) : undefined} />
+        <SumRow k={`Installed by ${b ? b.through : r.through}, ${b ? b.pct : r.pct}%`} v={fmtMoney(b ? b.installed : r.installed)} strong />
+        <SumRow k={`Held till the end, ${b ? b.retainagePct : r.retainagePct}%`} v={less(b ? b.held : r.held)} dot={HELD} />
+        {(b ? b.credit : r.credit) > 0 && <SumRow k="The deposit’s share" v={less(b ? b.credit : r.credit)} />}
+        <SumRow k="Billed before" v={less(b ? b.before : r.before)} dot={PAID} />
+        {!b && r.bills.map((x) => <SumRow key={x.label} sub k={x.label.replace(/ · /g, ' ')} v={fmtMoney(x.amount)} onClick={x.id ? () => s.open({ t: 'money', id: x.id }) : () => s.open({ t: 'billedbefore', jobId: r.jobId })} />)}
+        {!b && !job?.before?.billed && <button type="button" onClick={() => s.open({ t: 'billedbefore', jobId: r.jobId })} className="self-start pl-[1.125rem] text-left text-[0.875rem] text-muted underline decoration-1 underline-offset-[3px] hover:text-ink" data-bill-before>Billed some before Tile OS?</button>}
+        <SumRow k={b ? 'For the work' : 'Due now'} v={fmtMoney(b ? b.progress : r.due)} dot={NOW} strong top />
+        {b ? b.cos.map((c) => <SumRow key={c.id} k={c.title.replace(/ · /g, ', ')} v={`+${fmtMoney(c.amount)}`} />)
+          : r.cos.map((c) => {
+            const on = coIds.includes(c.id)
+            return (
+              <button key={c.id} type="button" role="checkbox" aria-checked={on} disabled={!canBillCOs(r)} onClick={() => onCo(c.id)} className="flex w-full items-start gap-2.5 rounded-md text-left text-[0.9375rem] leading-snug text-ink-2 disabled:opacity-60" data-bill-co={c.id}>
+                <span className={cn('mt-px inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[0.375rem]', on ? 'bg-[#f7f4ed] text-forest-800 shadow-[0_0_0_1.5px_#2c4a3e]' : 'shadow-[inset_0_0_0_1.5px_currentColor] opacity-60')} aria-hidden>{on && <Check className="h-3.5 w-3.5" strokeWidth={3.2} />}</span>
+                <span className="min-w-0 flex-1 break-words">{c.title.replace(/ · /g, ', ')}{/final/i.test(`${c.action} ${c.note}`) ? <span className="block text-[0.8125rem] text-muted">It was set for the final bill</span> : null}</span>
+                <span className="shrink-0 tnum text-ink">+{fmtMoney(c.amount || 0)}</span>
+              </button>
+            )
+          })}
+      </dl>
+    </div>
+  )
+}
+/** whose bill and how much on the green, with how it adds up; beside it the work it's for, room by room */
 export function ProgressModal({ jobId, week: wk, level }: { jobId: string; week?: string; level: number }) {
   const s = useStore()
   const week = weekOfKey(wk || LAST_WEEK.key)
@@ -163,194 +201,55 @@ export function ProgressModal({ jobId, week: wk, level }: { jobId: string; week?
     g.lines.push(l)
   })
   const own = r.state === 'billed' && r.bill?.bill?.week === week.key ? r.bill : undefined
-  const b = own?.bill
-  const pick = r.cos.filter((c) => coIds.includes(c.id))
-  const total = r.due + pick.reduce((n, c) => n + (c.amount || 0), 0)
+  const total = r.due + r.cos.filter((c) => coIds.includes(c.id)).reduce((n, c) => n + (c.amount || 0), 0)
   const canBill = ['tobill', 'deposit', 'ahead'].includes(r.state) && total > 0
-  const est = s.estimates.find((e) => e.jobId === jobId && e.status === 'approved')
-  const st = rowStatus(r)
-  const header = (
-    <div className="border-b border-line px-7 pb-4 pt-5 pr-16 max-sm:px-4">
-      <div className="flex items-start gap-4 max-md:flex-col">
-        <div className="flex min-w-0 flex-1 items-center gap-4 max-md:w-full">
-          <span className="inline-flex h-[3.25rem] w-[3.25rem] shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 max-sm:h-11 max-sm:w-11"><Building2 className="h-6 w-6" /></span>
-          <div className="min-w-0">
-            <div className="text-[0.8125rem] font-medium text-muted">Progress billing · week of {week.label}</div>
-            <h2 className={cn(WIN_TITLE, 'break-words')}>{job.name}</h2>
-            <div className="mt-0.5 break-words text-[0.875rem] leading-snug text-muted">{job.client} · {r.days ? `${r.days} ${r.days === 1 ? 'day' : 'days'} of daily updates` : 'nothing moved that week'}</div>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-stretch gap-3 max-md:w-full">
-          <Figure label="Work done this week" value={fmtMoney(r.weekAmount)} sub={`${r.pct}% of the contract in`} />
-          <Figure label={own ? 'Billed' : week.current ? 'To bill Monday' : 'To bill'} value={own ? fmtMoney(own.amount || 0) : week.current ? '' : fmtMoney(canBill || r.state === 'tobill' ? total : 0)} sub={own ? billStep(own).label : week.current ? 'The week isn’t over' : 'After what’s held and billed'} strong={!own && !week.current} />
-        </div>
-      </div>
-      {!own && !week.current && r.state !== 'tobill' && (
-        <div className={cn('mt-3.5 flex items-start gap-3 rounded-xl border px-4 py-2.5', r.state === 'noprice' ? 'border-bad-100 bg-bad-50' : 'border-line bg-wash')}>
-          {r.state === 'noprice' ? <TriangleAlert className="mt-0.5 h-[1.125rem] w-[1.125rem] shrink-0 text-bad-600" /> : <Info className="mt-0.5 h-[1.125rem] w-[1.125rem] shrink-0 text-muted" />}
-          <div className="min-w-0 text-[0.875rem] leading-snug text-ink-2">
-            {r.state === 'deposit' && <><b className="font-semibold text-ink">Nothing to bill yet. The deposit covers it.</b> The work in so far, less retainage, is still less than what’s billed with the deposit. Bills start once the work passes it.</>}
-            {r.state === 'ahead' && <><b className="font-semibold text-ink">Nothing to bill. The bills are caught up.</b> What’s billed already covers the work in, less retainage.</>}
-            {r.state === 'later' && r.bill && <><b className="font-semibold text-ink">Billed with the week of {weekRange(r.bill.week || r.bill.bill?.week || week.key)}.</b> That bill took in this week’s work too.</>}
-            {r.state === 'final' && <><b className="font-semibold text-ink">The rest goes on the final bill.</b> The final bill is made. No more progress bills on this project.</>}
-            {r.state === 'noprice' && <><b className="font-semibold text-bad-700">No approved estimate or contract amount.</b> There’s nothing to bill the work against. Approve the estimate (or put in the contract amount) and it fills in.</>}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-  const footer = own ? (
-    <>
-      <span className="inline-flex items-center gap-2 text-[0.84375rem] font-medium text-ok-700"><Check className="h-4 w-4" />{own.title.split(' · ')[0]} · {billStep(own).label}</span>
-      {own.step <= 0 && own.state !== 'paid' && <Button className="ml-auto max-sm:ml-0 max-sm:flex-1" variant="ghost" icon={<Undo2 />} onClick={() => undoBill(own.id)}>Take it back</Button>}
-      <Button className={cn('max-sm:flex-1', !(own.step <= 0 && own.state !== 'paid') && 'ml-auto')} variant="primary" icon={<FileText />} onClick={() => s.open({ t: 'money', id: own.id })}>Open the bill</Button>
-    </>
-  ) : week.current ? (
-    <span className="text-[0.84375rem] text-muted">The week isn’t over. It grows with every daily update and is ready to bill Monday.</span>
-  ) : r.state === 'later' && r.bill ? (
-    <>
-      <span className="text-[0.84375rem] text-muted">Billed with the week of {weekRange(r.bill.week || week.key)}.</span>
-      <Button className="ml-auto" icon={<FileText />} onClick={() => s.open({ t: 'money', id: r.bill!.id })}>Open that bill</Button>
-    </>
-  ) : canBill ? (
-    <>
-      <span className="text-[0.84375rem] text-muted">It goes to the PM to check, then to {job.client || 'the client'}.</span>
-      <Button className="ml-auto max-sm:ml-0 max-sm:w-full" variant="primary" icon={<Receipt />} onClick={() => makeBill(jobId, week.key, coIds)}>{r.due ? 'Make the progress bill' : 'Bill the change orders'} · {fmtMoney(total)}</Button>
-    </>
-  ) : r.state === 'noprice' ? (
-    <>
-      <span className="text-[0.84375rem] text-muted">Nothing can be billed until the project has a price.</span>
-      <Button className="ml-auto" onClick={() => s.open({ t: 'job', id: jobId, tab: 'money' })}>Open project</Button>
-    </>
-  ) : (
-    <span className="text-[0.84375rem] text-muted">Nothing to bill for this week.</span>
-  )
+  const priced = r.state !== 'noprice', st = rowStatus(r), sum = fmtMoney(own ? own.amount || 0 : canBill || r.state === 'tobill' || week.current ? total : 0), word = own ? 'Billed' : week.current ? 'So far' : 'This bill', much = `${r.pct}% of the job is in`
+  const flip = (id: string) => setCoIds((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]))
+  const adds = <AddsUp r={r} own={own} coIds={coIds} onCo={flip} />
+  const says = own ? `${own.title.split(' · ')[0]}, ${billStep(own).label.toLowerCase()}` : week.current ? 'The week isn’t over. It’s ready to bill Monday.'
+    : r.state === 'later' && r.bill ? `Billed with the week of ${weekRange(r.bill.week || week.key)}.` : canBill ? `It goes to the project manager to check, then to ${job.client || 'the client'}.` : r.state === 'noprice' ? '' : 'Nothing to bill for this week.'
+  /* the days it moved, in words: "Fri and Sat" */
+  const when = (x: WeekBill['lines'][number]) => { const l = days.filter((d) => x.byDay[d.date]).map((d) => d.head); return l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0] || '' }
+  const GRID = 'grid grid-cols-[minmax(0,1fr)_6rem_6.5rem] items-baseline gap-x-4 px-4 max-sm:grid-cols-[minmax(0,1fr)_auto]'
   return (
-    <Modal level={level} size="xl" onClose={s.close} header={header} footer={footer} title={`${job.name} · ${week.label}`} bodyClass="px-7 py-4 max-sm:px-4">
-      <div className="grid grid-cols-[minmax(0,1fr)_20rem] items-start gap-6 max-lg:grid-cols-1">
-        {/* every wall and floor that moved, day by day, and what it's worth */}
-        <div className="min-w-0 overflow-hidden rounded-2xl border border-line">
-          <div className="grid grid-cols-[minmax(0,1fr)_repeat(6,3.25rem)_5.5rem_5.5rem] items-center border-b border-line bg-wash px-4 py-1.5 text-[0.75rem] font-semibold text-muted max-md:grid-cols-[minmax(0,1fr)_5.5rem]">
-            <span>Room · wall or floor</span>
-            {days.map((d) => <span key={d.date} className="text-center leading-tight max-md:hidden"><span className="block">{d.head}</span><span className="block font-medium text-faint">{d.num}</span></span>)}
-            <span className="text-right max-md:hidden">Worth</span>
-            <span className="text-right">This week</span>
-          </div>
-          {rooms.map((g, gi) => (
-            <div key={g.room} className={cn(gi > 0 && 'border-t border-line')}>
-              <button onClick={() => openRoom(jobId, g.room, 'log')} className="group flex w-full items-center gap-3 px-4 pb-0.5 pt-2 text-left">
-                <span className="min-w-0 flex-1 truncate text-[0.875rem] font-bold text-ink group-hover:text-brand-700">
-                  {g.room}
-                  <ChevronRight className="ml-0.5 inline h-3.5 w-3.5 text-faint opacity-0 transition group-hover:opacity-100" />
-                </span>
-                <span className="w-[5.5rem] shrink-0 text-right text-[0.875rem] font-semibold tnum text-ink">{fmtMoney(g.amount)}</span>
-              </button>
-              {g.lines.map((x) => (
-                <div key={x.surface} className="grid grid-cols-[minmax(0,1fr)_repeat(6,3.25rem)_5.5rem_5.5rem] items-center px-4 py-1 text-[0.84375rem] max-md:grid-cols-[minmax(0,1fr)_5.5rem]">
-                  <span className="flex min-w-0 items-baseline gap-2 pl-3 max-md:flex-col max-md:gap-0">
-                    <span className="truncate text-ink-2">{x.surface}</span>
-                    <span className="shrink-0 text-[0.75rem] tnum text-muted">{x.from}% → {x.to}%</span>
-                  </span>
-                  {days.map((d) => (
-                    <span key={d.date} className="flex justify-center max-md:hidden">
-                      {x.byDay[d.date] ? <span className="inline-flex h-6 min-w-[2.5rem] items-center justify-center rounded-md bg-brand-50 px-1 text-[0.75rem] font-semibold tnum text-brand-700">+{x.byDay[d.date]}%</span> : <span className="h-1 w-1 rounded-full bg-line" />}
-                    </span>
-                  ))}
-                  <span className="text-right tnum text-muted max-md:hidden">{x.worth ? fmtMoney(x.worth) : ''}</span>
-                  <span className="text-right tnum text-ink">{x.worth ? fmtMoney(x.amount) : ''}</span>
+    <PoShell level={level} size="xl" onClose={s.close} name={job.name} sub={<>{job.client && <span className="block">{job.client}</span>}<span className="block whitespace-nowrap">Week of {week.label}</span></>} title="Work done this week" tag={<span data-bill-status><EstTag cat={st.cat} word={st.label} /></span>} line={r.days ? `${r.days} ${r.days === 1 ? 'daily update' : 'daily updates'}` : 'No daily update that week'}
+      side={<div className="px-3 pt-2">{adds}</div>}
+      sideFoot={priced ? <><div className="text-[0.9375rem] text-muted">{word}</div><div className="mt-1 font-display text-[2.25rem] font-bold leading-none tracking-[-0.02em] tnum text-ink" data-bill-sum>{sum}</div><div className="mt-2.5 text-[0.9375rem] text-muted">{much}</div></> : undefined}
+      sum={priced ? sum : undefined} sumOf={word} note={much}
+      pin={rooms.length && priced ? <FootSum mark="bill" label="The week’s work" value={fmtMoney(r.weekAmount)} /> : undefined}
+      footer={
+        <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
+          <span className={cn('mr-auto min-w-0 text-[0.9375rem] leading-snug max-sm:w-full empty:hidden', own ? 'font-medium text-ok-700' : 'text-muted')} data-bill-says>{says}</span>
+          {own && own.step <= 0 && own.state !== 'paid' && <Button icon={<Undo2 />} onClick={() => undoBill(own.id)} className="max-sm:flex-1">Take it back</Button>}
+          {own ? <Button variant="primary" icon={<FileText />} onClick={() => s.open({ t: 'money', id: own.id })} className="max-sm:flex-1">Open the bill</Button>
+            : week.current ? null
+              : r.state === 'later' && r.bill ? <Button icon={<FileText />} onClick={() => s.open({ t: 'money', id: r.bill!.id })} className="max-sm:flex-1">Open that bill</Button>
+                : canBill ? <Button variant="primary" icon={<Receipt />} onClick={() => makeBill(jobId, week.key, coIds)} className="max-sm:w-full" data-bill-make>{r.due ? 'Make the progress bill' : 'Bill the change orders'} · {fmtMoney(total)}</Button>
+                  : r.state === 'noprice' ? <Button onClick={() => s.open({ t: 'job', id: jobId, tab: 'money' })} className="max-sm:flex-1">Open project</Button> : null}
+        </div>
+      }>
+      <div data-bill-body>
+        {!own && !week.current && r.state === 'deposit' && <Say mark="deposit"><b className="font-semibold">Nothing to bill yet. The deposit covers it.</b> Bills start once the work passes it.</Say>}
+        {!own && !week.current && r.state === 'ahead' && <Say mark="ahead"><b className="font-semibold">Nothing to bill. The bills are caught up.</b></Say>}
+        {!own && r.state === 'final' && <Say mark="final"><b className="font-semibold">The rest goes on the final bill.</b> It’s made already.</Say>}
+        {!own && r.state === 'noprice' && <Say tone="bad" mark="noprice"><b className="font-semibold">No approved estimate or contract amount.</b> Approve the estimate, or put in the contract amount, and it fills in.</Say>}
+        {rooms.length > 0 && <div className={cn(GRID, 'mb-1.5 text-[0.8125rem] font-medium text-muted')}><span>{rooms.length} {rooms.length === 1 ? 'room' : 'rooms'}</span>{priced && <><span className="text-right max-sm:hidden">All of it</span><span className="text-right">This week</span></>}</div>}
+        <div className="flex flex-col gap-3" data-bill-rooms>
+          {rooms.map((g) => (
+            <WorkCard key={g.room} name={g.room} sum={priced ? fmtMoney(g.amount) : undefined} onClick={() => openRoom(jobId, g.room, 'log')} data-bill-room={g.room}>
+              {g.lines.map((x, at) => (
+                <div key={x.surface} className={cn(GRID, 'py-2.5 text-[0.9375rem] leading-snug', at > 0 && 'border-t border-line-2')} data-bill-line={x.surface}>
+                  <span className="min-w-0 break-words text-ink">{x.surface}<span className="block text-[0.8125rem] text-muted tnum">{x.from}% to {x.to}%{when(x) ? `, ${when(x)}` : ''}</span></span>
+                  <span className="text-right tnum text-muted max-sm:hidden">{x.worth ? fmtMoney(x.worth) : ''}</span>
+                  <span className="text-right font-medium tnum text-ink">{x.worth ? fmtMoney(x.amount) : ''}</span>
                 </div>
               ))}
-              <div className="h-1" />
-            </div>
+            </WorkCard>
           ))}
-          {!rooms.length && <div className="px-4 py-6 text-center text-[0.84375rem] text-muted">Nothing moved on this project that week.</div>}
-          <div className="flex items-center justify-between border-t border-line bg-wash px-4 py-2.5 text-[0.875rem] font-bold text-ink">
-            <span>Work done this week</span>
-            <span className="tnum">{fmtMoney(r.weekAmount)}</span>
-          </div>
+          {!rooms.length && <div className="rounded-[0.875rem] border border-line bg-white px-4 py-5 text-[0.9375rem] text-muted">Nothing moved on this project that week.</div>}
         </div>
-
-        <div className="flex flex-col gap-4">
-          {/* how the bill adds up */}
-          <section className="rounded-2xl border border-line bg-white p-4">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[0.875rem] font-bold text-ink">How the bill adds up</span>
-              {est && <button onClick={() => s.open({ t: 'estimate', id: est.id })} className="text-[0.78125rem] font-semibold text-brand-600 hover:underline">{est.id}</button>}
-            </div>
-            <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-wash-2">
-              <span className="bg-ok-500" style={{ width: `${pctOf(b ? b.before : r.before, r.contract)}%` }} />
-              <span className="bg-brand-500" style={{ width: `${pctOf(b ? b.progress : r.due, r.contract)}%` }} />
-              <span className="bg-[#c9d1dc]" style={{ width: `${pctOf(b ? b.held : r.held, r.contract)}%` }} />
-            </div>
-            <dl className="mt-3 flex flex-col gap-1.5 text-[0.84375rem]">
-              <Line label="Contract" value={fmtMoney(r.contract)} />
-              <Line label={`Installed through ${b ? b.through : r.through} · ${b ? b.pct : r.pct}%`} value={fmtMoney(b ? b.installed : r.installed)} strong />
-              <Line label={`Less retainage ${b ? b.retainagePct : r.retainagePct}%`} value={`−${fmtMoney(b ? b.held : r.held)}`} dot="bg-[#c9d1dc]" />
-              {(b ? b.credit : r.credit) > 0 && <Line label="Less the deposit’s share" value={`−${fmtMoney(b ? b.credit : r.credit)}`} />}
-              <Line label="Less billed before" value={`−${fmtMoney(b ? b.before : r.before)}`} dot="bg-ok-500" />
-              {!b && r.bills.map((x) => <Line key={x.label} sub label={x.label} value={fmtMoney(x.amount)} onClick={x.id ? () => s.open({ t: 'money', id: x.id }) : () => s.open({ t: 'billedbefore', jobId })} />)}
-              {!b && !job.before?.billed && <button onClick={() => s.open({ t: 'billedbefore', jobId })} className="self-start pl-4 text-[0.75rem] font-semibold text-brand-600 hover:underline">Billed some of it before Tile OS?</button>}
-              <Line label="Progress to bill" value={fmtMoney(b ? b.progress : r.due)} dot="bg-brand-500" strong top />
-            </dl>
-            {(b ? b.cos.length > 0 : r.cos.length > 0) && (
-              <div className="mt-3 border-t border-line-2 pt-3">
-                <div className="text-[0.78125rem] font-semibold text-muted">Approved change orders{b ? ' on this bill' : '. Bill them with it'}</div>
-                <div className="mt-1.5 flex flex-col gap-1">
-                  {b
-                    ? b.cos.map((c) => <Line key={c.id} label={c.title} value={`+${fmtMoney(c.amount)}`} />)
-                    : r.cos.map((c) => {
-                        const on = coIds.includes(c.id)
-                        return (
-                          <label key={c.id} className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1 text-[0.84375rem] hover:bg-wash', !canBillCOs(r) && 'pointer-events-none opacity-50')}>
-                            <input type="checkbox" checked={on} onChange={() => setCoIds((xs) => (on ? xs.filter((x) => x !== c.id) : [...xs, c.id]))} className="mt-0.5 h-4 w-4 shrink-0 accent-[#2650cf]" />
-                            <span className="min-w-0 flex-1 leading-snug text-ink-2">{c.title}{/final/i.test(`${c.action} ${c.note}`) ? <span className="block text-[0.75rem] text-muted">Was set to go on the final bill</span> : null}</span>
-                            <span className="shrink-0 font-semibold tnum text-ink">+{fmtMoney(c.amount || 0)}</span>
-                          </label>
-                        )
-                      })}
-                </div>
-              </div>
-            )}
-            <div className="mt-3 flex items-baseline justify-between border-t border-line pt-2.5">
-              <span className="text-[0.875rem] font-bold text-ink">This bill</span>
-              <span className="text-[1.125rem] font-bold tnum text-ink">{fmtMoney(own ? own.amount || 0 : canBill || r.state === 'tobill' ? total : 0)}</span>
-            </div>
-          </section>
-          <div className="rounded-2xl bg-wash p-4">
-            <div className="flex items-center gap-2 text-[0.84375rem] font-bold text-ink"><ClipboardList className="h-4 w-4 text-muted" />How it’s figured</div>
-            <div className="mt-1.5 text-[0.8125rem] leading-snug text-ink-2">The site manager’s daily updates. How far each wall and floor moved · times what each one is worth on {est ? `the approved estimate (${est.id})` : 'the contract'}.</div>
-            {rooms.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {rooms.map((g) => <button key={g.room} onClick={() => openRoom(jobId, g.room, 'log')} className="rounded-full border border-line bg-white px-2.5 py-1 text-[0.78125rem] font-medium text-ink-2 hover:border-brand-200 hover:text-brand-700">{g.room}</button>)}
-              </div>
-            )}
-          </div>
-          <span className="sr-only">{st.label}</span>
-        </div>
+        <div className="mt-3 rounded-[0.875rem] border border-line bg-white px-4 py-4 md:hidden">{adds}</div>
       </div>
-    </Modal>
-  )
-}
-const canBillCOs = (r: WeekBill) => ['tobill', 'deposit', 'ahead'].includes(r.state)
-const pctOf = (n: number, of: number) => (of ? Math.max(0, Math.min(100, (n / of) * 100)) : 0)
-
-function Figure({ label, value, sub, strong }: { label: string; value: string; sub?: string; strong?: boolean }) {
-  return (
-    <div className={cn('min-w-[10rem] rounded-xl border px-4 py-2.5 max-md:flex-1', strong ? 'border-brand-100 bg-brand-50' : 'border-line bg-wash')}>
-      <div className="text-[0.75rem] font-semibold text-muted">{label}</div>
-      <div className={cn('text-[1.5rem] font-bold leading-tight tnum', strong ? 'text-brand-700' : 'text-ink')}>{value}</div>
-      {sub && <div className="text-[0.75rem] leading-snug text-muted">{sub}</div>}
-    </div>
-  )
-}
-function Line({ label, value, dot, strong, sub, top, onClick }: { label: string; value: string; dot?: string; strong?: boolean; sub?: boolean; top?: boolean; onClick?: () => void }) {
-  return (
-    <div className={cn('flex items-center justify-between gap-3', top && 'mt-1 border-t border-line-2 pt-2', sub && 'pl-4 text-[0.78125rem]')}>
-      <dt className={cn('inline-flex min-w-0 items-center gap-2', sub ? 'text-muted' : 'text-ink-2', strong && 'font-semibold text-ink')}>
-        {dot && <span className={cn('h-2 w-2 shrink-0 rounded-full', dot)} />}
-        {onClick ? <button onClick={onClick} className="truncate text-left hover:text-brand-700 hover:underline">{label}</button> : <span className="truncate">{label}</span>}
-      </dt>
-      <dd className={cn('shrink-0 tnum', strong ? 'font-bold text-ink' : sub ? 'text-muted' : 'font-medium text-ink-2')}>{value}</dd>
-    </div>
+    </PoShell>
   )
 }

@@ -11,14 +11,12 @@ import { Helper } from './helper'
 import { useStore, type Store } from '@/tileos/store'
 import { PEOPLE, type Job } from '@/tileos/data/model'
 import { TODAY, isoFromLabel, md } from '@/tileos/lib/today'
-import { useMedia } from '@/tileos/lib/phone'
-import { canRecord } from '@/tileos/lib/reccan'
 import { REAL } from '@/tileos/lib/save'
 import { Menu, MenuItem } from '@/tileos/components/ui/overlay'
 import { FitLine } from '@/tileos/components/ui/fit'
 import { daySentWords, dayRows, dayTo, sendsDay } from './dayjobs'
 import { notForNow, notToday, roundJobs, stopDone, updatedToday } from './rounds'
-import { begun, useDrafts } from './job/update'
+import { openJobDay, useStopGo } from './stopgo'
 import { workingOn } from './mytasks'
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
@@ -91,7 +89,7 @@ export function stopsToday(s: Store, me: string, o: { rounds: boolean; daily: { 
 }
 /** (Dec 29, 9:27, Jacob: "one opens up the whole project by progress, and the other only opens up today's updates") its window,
  *  the same for every job: the day's update, sent or not. In touch-ups: its touch-ups */
-export const openStop = (x: Stop) => { const s = useStore.getState(); if (x.job.stage === 'punch' && !x.missed) s.open({ t: 'touchups', jobId: x.job.id }); else s.open({ t: 'daily', jobId: x.job.id, ...(x.missed ? { day: x.missed } : {}) }) }
+export const openStop = (x: Stop) => openJobDay(x.job, x.missed)
 /** (Dec 29) today's update of it, filmed and saved: what he said is still going in by itself, or couldn't */
 const fillingOf = (s: Store, j: Job) => (s.diary[j.id] || []).find((e) => e.filling && (isoFromLabel(e.date) || TODAY) === TODAY)?.filling
 /** its video isn't up yet: it goes by itself while Tile OS is open */
@@ -108,9 +106,7 @@ const HEAD_LINK = 'inline-flex h-9 items-center rounded-lg px-2 text-[0.9375rem]
 const PILL = 'inline-flex h-9 w-[7rem] shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.875rem] font-semibold text-ink transition-colors hover:bg-wash-3 max-sm:h-10 max-sm:w-[6.25rem]'
 export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the one who walks the jobs: he checks which, and the way there */ pick: boolean; /** someone else's Today */ remind?: { name: string; go: () => void }; /** what's next is sending them already: no second button for it */ asked?: boolean }) {
   const s = useStore()
-  const drafts = useDrafts()
-  /* a phone: the button is the camera. Stop, and that job is done */
-  const films = useMedia('(pointer: coarse)') && canRecord()
+  const goOf = useStopGo()
   const [open, setOpen] = React.useState(false)
   const mine = !remind && sendsDay(s), days = mine ? dayRows(s) : [], wait = days.filter((r) => !r.sent).length
   const left = stops.filter((x) => !x.done), in1 = stops.filter((x) => x.done)
@@ -135,8 +131,7 @@ export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:contents">{far}{who && <span className="whitespace-nowrap text-[0.875rem] text-muted" data-update-who>{who}</span>}</div>
         </div>
         {done ? (() => { const f = fillingOf(s, job); return f ? <span className={cn('flex shrink-0 items-center gap-2 text-[0.875rem]', f.no ? 'font-medium text-warn-700' : 'text-muted')} data-update-filling={f.no ? 'no' : 'wait'}>{f.no ? 'Not filled in' : <><Spin />Filling in</>}</span> : goingUp(s, job) ? <span className="flex shrink-0 items-center gap-2 text-[0.875rem] tnum text-muted" data-update-up><Spin />Video going up</span> : <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} aria-label="Saved" /> })()
-          : films && job.stage !== 'punch' && !missed && !(begun(drafts[job.id]) && drafts[job.id].day === TODAY) ? <button type="button" onClick={(e) => { stop(e); s.open({ t: 'video', jobId: job.id, update: TODAY }) }} className={cn(PILL, 'gap-1.5')} data-update-go="film"><Video className="h-4 w-4" />Film it</button>
-          : <button type="button" onClick={(e) => { stop(e); openStop(x) }} className={PILL} data-update-go={job.stage === 'punch' && !missed ? 'touchups' : 'daily'}>{missed ? 'Send' : job.stage === 'punch' ? 'Touch-ups' : begun(drafts[job.id]) && drafts[job.id].day === TODAY ? 'Finish' : 'Update'}</button>}
+          : (() => { const g = goOf(job, missed); return <button type="button" onClick={(e) => { stop(e); g.go() }} className={cn(PILL, g.kind === 'film' && 'gap-1.5')} data-update-go={g.kind}>{g.kind === 'film' && <Video className="h-4 w-4" />}{g.word}</button> })()}
         {/* (Dec 29, 9:24, Jacob: "5:30 Mark is under today for daily updates, but we're not doing anything. I need to be able to
             remove it") off for today, or until the crew is back */}
         {!done && !remind && (

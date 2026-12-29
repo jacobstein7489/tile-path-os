@@ -97,3 +97,9 @@ export function directionsTo(j: { address?: string; name?: string; pin?: Pin }):
 }
 /** a job's place in words, where an address is shown: the address, or that it's a pin */
 export const jobPlaceWords = (j: { address?: string; pin?: Pin }) => (j.address || '').trim() || (j.pin ? 'Google Maps pin' : '')
+/** the same beside the job's name: a job named after its street ("119 Park Place") only needs the town */
+export function placeBeside(j: { name: string; address?: string; pin?: Pin }): string {
+  const all = jobPlaceWords(j), [street, ...rest] = all.split(','), town = rest.join(',').replace(/,?\s*(?:USA|United States)\s*$/i, '').replace(/\s+\d{5}(?:-\d{4})?\s*$/, '').trim()
+  const words = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' '), a = words(street), n = words(j.name)
+  return town && a.length > 1 && a[0] === n[0] && a[1] === n[1] ? town : all
+}

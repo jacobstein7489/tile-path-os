@@ -1,28 +1,23 @@
-/* Visit the jobs — the admin's rounds: a video from every job site, every work day (David's ask).
- *   Every job site with work going on today, in driving order from where you are. Start opens Google Maps through all
- *   of them — nothing typed. Tap an address: Google Maps to just that one.
- *   At each one: Visit — its video (recorded right there, then the phone's own share, so it goes to David on WhatsApp),
- *   then where every room is (Prep · Install · Grout · Done) and any issue. It's ticked off, said in the project's
- *   history, and the video is kept with the project (its Photos, under the day) — it waits on the phone until it's up,
- *   so going back to Google Maps doesn't lose it.
- *   Skip a stop for today (×), or add a project that isn't on it. The row on Today goes once every stop has its video. */
+/* Today's route: every job he's going to today, in driving order from where he is, and Google Maps through all of them with one
+ * press. Tap an address: Google Maps to just that one. At each one, Update: its photos and videos, how far each room is. Which jobs
+ * are on it: the ones he checked on Today, else where the crews are */
 import * as React from 'react'
-import { Navigation, Check, X, Plus, MapPinned, LocateFixed, Car, CalendarX2, Send } from 'lucide-react'
-import { ListHead, WIN_ROW_GRID, WinTile, tileCls } from './winhead'
+import { Navigation, Check, Plus, LocateFixed, Send, Video } from 'lucide-react'
 import { useStore, meOf, addHist, clockNow, NOW, type Store } from '@/tileos/store'
-import { Modal } from '@/tileos/components/ui/overlay'
-import { Button } from '@/tileos/components/ui/core'
-import { Group } from '@/tileos/components/ui/page'
+import { Button, buttonClass, BAR_MAIN } from '@/tileos/components/ui/core'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type Job } from '@/tileos/data/model'
 import { TODAY, dayShort, dow, isoFromLabel } from '@/tileos/lib/today'
 import { placeOf, findPlaces, inOrder, mapsRoute, whereAmI, driveTable, guessTable, bestPath, driveWords, mileWords, type Pt } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
-import { fixPin, directionsTo, jobPlaceWords } from './pin'
+import { fixPin, directionsTo, jobPlaceWords, placeBeside } from './pin'
 import { catOf } from './cats'
 import { dayRows, dayTo, sendsDay } from './dayjobs'
 import { showPop } from '@/tileos/lib/pop'
 import { FitLine } from '@/tileos/components/ui/fit'
+import { Say, WorkCard } from './greenwin'
+import { PoShell } from './poview'
+import { useStopGo } from './stopgo'
 
 const S = () => useStore.getState()
 export const roundsOn = (s: Pick<Store, 'rules'>) => !(s.rules.autoOff || []).includes('rounds')
@@ -46,19 +41,6 @@ export function siteJobs(s: Store, day = TODAY): Job[] {
   if (all.some((j) => said(j))) return all.filter((j) => (said(j)?.workers || 0) > 0)
   return all.filter((j) => s.bookings.some((b) => b.jobId === j.id && b.start <= day && b.end >= day))
 }
-/** where today's stops come from, in words */
-export const stopsFrom = (s: Store, day = TODAY) => (Object.values(s.jobs).some((j) => !j.hold && (j.onSite?.day === day || j.crewPlan?.day === day)) ? 'from last night’s crew list' : 'with a crew booked today')
-/** Visit the jobs skipped for today (on any phone or computer): off Today until the next work day */
-export const roundsSkipped = (s: Pick<Store, 'rules'>, me: string) => s.rules.skipped?.['rounds:' + me] === TODAY
-export function skipRounds(me: string, skip = true) {
-  S().commit((st) => {
-    const k = 'rounds:' + me
-    const m = { ...(st.rules.skipped || {}) }
-    if (skip) m[k] = TODAY
-    else delete m[k]
-    st.rules.skipped = m
-  }, skip ? 'Skipped for today' : 'Back on Today', skip ? { sub: 'Visit the jobs is back on your Today the next work day.', undo: true } : { undo: false })
-}
 /** (Dec 22, Jacob: "he doesn't always send out the list, and I need to go visit certain jobs… how do I add it to my
  *  list to go visit? Like 14 Cannon and touch-ups") the jobs where you have something to see today — a site visit or
  *  touch-ups to look at, due today, late or with no day: on the route too, crew or no crew */
@@ -79,8 +61,7 @@ export function toSeeJobs(s: Store, me: string): Job[] {
 export function addToRounds(me: string, jobId: string) {
   setPicks(me, (p) => ({ skip: p.skip.filter((k) => k !== jobId), add: [...p.add.filter((k) => k !== jobId), jobId] }))
   if (S().jobs[jobId]?.off?.day === TODAY) S().commit((s) => { delete s.jobs[jobId].off }, undefined, { undo: false })
-  if (roundsSkipped(S(), me)) skipRounds(me, false)
-  showPop({ title: `${S().jobs[jobId]?.name || 'It'}: on Visit the jobs`, sub: 'It’s a stop on today’s route, on your Today.', tone: 'ok' })
+  showPop({ title: `${S().jobs[jobId]?.name || 'It'} is on today’s list`, sub: 'It’s on your Today, and a stop on the route.', tone: 'ok' })
 }
 /** (Dec 29, 9:24, Jacob: "5:30 Mark is under today for daily updates, but we're not doing anything. So I need to be able to
  *  remove it") nobody's there today: off today's updates, on every phone and computer, his and the site manager's */
@@ -113,7 +94,6 @@ export function setDayJobs(me: string, ids: string[]) {
   S().commit((st) => {
     putPicks(st, me, { add: ids.filter((id) => !base.includes(id)), skip: base.filter((id) => !ids.includes(id)) })
     ids.forEach((id) => { if (st.jobs[id]?.off?.day === TODAY) delete st.jobs[id].off })
-    if (n && roundsSkipped(st, me)) { const m = { ...(st.rules.skipped || {}) }; delete m['rounds:' + me]; st.rules.skipped = m }
   }, n ? `${n} ${n === 1 ? 'job' : 'jobs'} on today’s list` : 'No jobs on today’s list')
 }
 export const wentToday = (j: Job) => j.visit?.day === TODAY
@@ -185,18 +165,17 @@ export function OtherJobs({ on, add }: { on: Job[]; add: (ids: string[]) => void
   )
 }
 
-/** (Dec 7) Your day's job sites: every stop of the day (the crews' sites, and every address with something to see or
- *  do there), each with its to-dos under it — the same window, in driving order, Google Maps through all of them */
-export type DaySites = { jobs: Job[]; below: (jobId: string) => React.ReactNode; /** its to-dos there */ has: (jobId: string) => boolean; /** a crew's site: its video */ round: (jobId: string) => boolean }
-export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
+/** the day's stops in driving order, and Google Maps through all of them. (Dec 29) Drawn like the PO and the bill: how long the drive is
+ *  on the green, the stops beside it, Start at the foot */
+export function RoundsModal({ level }: { level: number }) {
   const s = useStore()
   const me = meOf(s.role)
   /* where you are (undefined: still asking the phone), and each place as the map finds it */
-  const [here, setHere] = React.useState<Pt | null | undefined>(undefined)
+  const [here, setHere] = React.useState<Pt | null | undefined>(undefined), [asked, setAsked] = React.useState(false)
   const [, found] = React.useReducer((n: number) => n + 1, 0)
-  const jobs = day ? day.jobs : roundJobs(s, me)
+  const jobs = roundJobs(s, me)
   const ids = jobs.map((j) => j.id).join()
-  const locate = () => { setHere(undefined); void whereAmI().then((p) => setHere(p)) }
+  const locate = () => { setAsked(true); setHere(undefined); void whereAmI().then((p) => setHere(p)) }
   React.useEffect(() => { let on = true; void whereAmI().then((p) => { if (on) setHere(p) }); return () => { on = false } }, [])
   /* each address found (near where you are, once the phone says where that is) */
   /* (the map asked about every one: one it couldn't answer goes last, the rest are planned without it) */
@@ -206,8 +185,7 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   const pinPt = (j: Job): Pt | null | undefined => (j.pin && j.pin.lat != null && j.pin.lng != null ? { lat: j.pin.lat, lng: j.pin.lng } : j.pin && !j.address ? null : undefined)
   React.useEffect(() => { jobs.forEach((j) => { if (j.pin && (j.pin.lat == null || j.pin.lng == null)) void fixPin(j.id) }) }, [ids])
   React.useEffect(() => { if (here === undefined) return; const ac = new AbortController(); void findPlaces(jobs.filter((j) => pinPt(j) === undefined).map((j) => j.address || '').filter(Boolean), found, ac.signal, here).then(() => { if (!ac.signal.aborted) setSearched(ids) }); return () => ac.abort() }, [ids, here === undefined])
-  /* (a stop with to-dos still there stays a stop after its video) */
-  const left = jobs.filter((j) => !stopDone(s, j) || !!day?.has(j.id))
+  const left = jobs.filter((j) => !stopDone(s, j))
   const done = jobs.filter((j) => !left.includes(j))
   const stops = left.map((j) => { const pp = pinPt(j); const pt = pp !== undefined ? pp : j.address ? placeOf(j.address) : null; return { id: j.id, j, pt: pt === undefined && searched === ids ? null : pt } })
   const finding = here === undefined || stops.some((x) => x.pt === undefined)
@@ -237,100 +215,75 @@ export function RoundsModal({ level, day }: { level: number; day?: DaySites }) {
   /* (Dec 9) a stop: its visit — the video, where every room is, any issue */
   const visit = (jobId: string) => s.open({ t: 'visit', jobId })
   /* (Dec 21, 21:40, Jacob: "as I head to a job… I take pictures, videos… certain jobs is already all done, just doing
-     some touch-ups") a stop: its daily update — where each wall and floor is up to, a photo or a video of each, Send;
-     a job in touch-ups: its touch-ups */
-  const update = (j: Job) => (j.stage === 'punch' ? s.open({ t: 'touchups', jobId: j.id }) : s.open({ t: 'daily', jobId: j.id }))
+     some touch-ups") a stop's button: the same one it has on Today */
+  const goOf = useStopGo()
   /* (Dec 9, 21:39) the end of the day: the updates of every job visited today, not sent yet — each to its own people */
   const unsent = Object.values(s.jobs).filter((j) => wentToday(j) && j.visitSent?.day !== TODAY)
-  const wait = !day && sendsDay(s) ? dayRows(s).filter((r) => !r.sent).length : 0
-  const sendAll = wait > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'sendday' })} data-rounds-send-day>{`Send to ${dayTo(s).name} · ${wait}`}</WinTile> : !day && unsent.length > 0 ? <WinTile main={!left.length} icon={<Send />} onClick={() => s.open({ t: 'visitsendall' })} data-rounds-send-all>{`Send the updates · ${unsent.length}`}</WinTile> : null
-  const skip = (id: string) => setPicks(me, (p) => ({ skip: [...p.skip, id], add: p.add.filter((k) => k !== id) }))
+  const wait = sendsDay(s) ? dayRows(s).filter((r) => !r.sent).length : 0
+  const main = left.length ? 'secondary' as const : 'primary' as const, pick = () => s.open({ t: 'pickday' })
+  const send = wait > 0 ? <Button variant={main} icon={<Send />} onClick={() => s.open({ t: 'sendday' })} className="max-sm:flex-1" data-rounds-send-day>{`Send to ${dayTo(s).name} · ${wait}`}</Button> : unsent.length > 0 ? <Button variant={main} icon={<Send />} onClick={() => s.open({ t: 'visitsendall' })} className="max-sm:flex-1" data-rounds-send-all>{`Send the updates · ${unsent.length}`}</Button> : null
+  /* the drive, before Google Maps opens: how long, how far, from where */
+  const about = planned && !planned.road ? 'About ' : '', drive = total && total.sec > 0 ? `${about}${driveWords(total.sec)}` : ''
+  const says = !left.length ? '' : drive ? `${mileWords(total!.m)}${here ? ' from where you are' : ' from the first stop'}` : finding || (known.length > 0 && !planned) ? 'Working out the drive' : ''
+  const locator = here === null && left.length > 0 && <button type="button" onClick={locate} className="inline-flex min-h-9 items-center gap-1.5 text-[0.9375rem] font-semibold text-ink underline-offset-2 hover:underline" data-rounds-locate><LocateFixed className="h-4 w-4" />Start from where I am</button>
+  const ROW = 'flex min-h-[4.25rem] items-center gap-3.5 px-4 py-3'
   return (
-    <Modal
-      level={level}
-      size="md"
-      onClose={s.close}
-      title={day ? 'Job sites' : 'Visit the jobs'}
-      header={<ListHead kind={{ icon: <MapPinned />, label: day ? 'Your day' : 'Site visit' }} title={day ? 'Job sites' : 'Visit the jobs'} sub={day ? (left.length ? `${left.length} ${left.length === 1 ? 'stop' : 'stops'} · in driving order` : 'Every stop is done') : left.length ? `${left.length} ${left.length === 1 ? 'job site' : 'job sites'} ${stopsFrom(s)}` : jobs.length ? 'Every job has its video' : `No crews out today ${stopsFrom(s).replace(/^with a crew booked today$/, 'on the calendar')}`} who={day ? undefined : me} me={me} when={day ? undefined : `Today · ${dayShort(TODAY)}`} attrs={{ 'data-rounds-head': '' }}
-        /* (Dec 1) the tiles under its name: Start in Google Maps (blue), Skip today — not today: off Today until the next
-           work day. All done: nothing to press */
-        actions={left.length ? (
-          <>
-            <a href={route} target="_blank" rel="noopener noreferrer" className={tileCls(true)} data-win-tile="main" data-rounds-start>
-              <Navigation /><span>{left.length > 10 ? 'Start in Google Maps · stops 1–10' : 'Start in Google Maps'}</span>
-            </a>
-            {sendAll}
-            {!day && <WinTile icon={<CalendarX2 />} onClick={() => { skipRounds(me); s.close() }} data-rounds-skip-day>Skip today</WinTile>}
-          </>
-        ) : sendAll || undefined} />}
->
-      <div className="-mx-6 -mt-2 max-sm:-mx-4" data-rounds>
-        {/* the day's drive, before Google Maps opens: how long, how far, from where */}
-        {left.length > 0 && (
-          <div className="flex items-start gap-3 border-b border-line-2 bg-wash px-6 py-3.5 max-sm:px-4" data-rounds-plan>
-            <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-brand-700 shadow-[0_0_0_1px_rgba(0,0,0,.06)]"><Car className="h-[1.125rem] w-[1.125rem]" /></span>
-            <div className="min-w-0 flex-1">
-              <div className="text-[0.9375rem] font-semibold text-ink" data-rounds-total>
-                {total && total.sec > 0 ? <>{planned!.road ? '' : 'About '}{driveWords(total.sec)} driving · {mileWords(total.m)}</> : finding || known.length ? 'Working out the best route…' : `${left.length} ${left.length === 1 ? 'stop' : 'stops'}`}
-              </div>
-              <div className="mt-0.5 text-[0.8125rem] leading-snug text-muted" data-rounds-from>
-                {here === undefined ? 'Finding where you are…'
-                  : here ? <>{finding || (known.length && !planned) ? 'From where you are' : known.length >= 2 ? 'The quickest order, from where you are' : 'From where you are'}{planned && !planned.road ? ' · a guess, the road map didn’t answer' : ''}</>
-                    : <>Your location is off, so it starts at the first stop. To turn it on: the phone’s <b className="font-medium text-ink-2">Settings → Privacy & Security → Location Services → Safari Websites → While Using</b>.</>}
-              </div>
-              {here === null && <button type="button" onClick={locate} className="mt-1.5 inline-flex items-center gap-1.5 text-[0.84375rem] font-semibold text-brand-700" data-rounds-locate><LocateFixed className="h-4 w-4" />Try my location again</button>}
-            </div>
+    <PoShell level={level} size="est" onClose={s.close} name="Today’s route" sub={left.length > 1 ? 'In driving order' : undefined} title={left.length ? `${left.length} ${left.length === 1 ? 'stop' : 'stops'}` : jobs.length ? 'Every stop is done' : 'No stops yet'} always="line"
+      sideFoot={drive || says || locator ? <>{drive && <><div className="text-[0.9375rem] text-muted">Driving</div><div className="mb-2.5 mt-1 font-display text-[2.25rem] font-bold leading-none tracking-[-0.02em] tnum text-ink" data-rounds-total>{drive}</div></>}{says && <div className="text-[0.9375rem] text-muted" data-rounds-from>{says}</div>}{locator && <div className="mt-1.5">{locator}</div>}</> : undefined}
+      sum={drive || undefined} sumOf={drive ? 'Driving' : undefined} note={drive ? says : undefined} top={(!drive && says) || locator ? <div className="px-3">{!drive && says && <div className="text-[0.9375rem] text-muted">{says}</div>}{locator}</div> : undefined}
+      tools={jobs.length ? <Button onClick={pick} className={BAR_MAIN} data-rounds-pick>Change</Button> : undefined}
+      footer={
+        <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
+          {send}
+          {left.length > 0 ? <a href={route} target="_blank" rel="noopener noreferrer" className={buttonClass('primary', 'rounded-full max-md:rounded-full sm:h-9 max-sm:w-full')} data-rounds-start><Navigation />{left.length > 10 ? 'Start in Google Maps, stops 1 to 10' : 'Start in Google Maps'}</a>
+            : !jobs.length ? <Button variant="primary" onClick={pick} className="max-sm:w-full" data-rounds-pick>Pick the jobs</Button> : !send && <Button onClick={s.close} className="max-sm:w-full">Close</Button>}
+        </div>
+      }>
+      <div data-rounds>
+        {asked && here === null && <Say tone="warn" mark="where">Your phone doesn’t share where you are. On the iPhone: Settings, Privacy &amp; Security, Location Services, Safari Websites, While Using.</Say>}
+        {order.length > 0 && (
+          <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
+            {order.map((x, i) => {
+              const j = x.j, leg = legOf(j.id), g = goOf(j)
+              return (
+                <React.Fragment key={j.id}>
+                  {/* Google Maps takes ten stops at a time: where the first trip ends, and that the rest come after */}
+                  {i === 10 && <div className="border-t border-line-2 bg-wash px-4 py-2.5 text-[0.875rem] leading-snug text-muted" data-rounds-split>Google Maps takes 10 stops at a time. When 1 to 10 are done, Start takes these.</div>}
+                  <div className={cn(ROW, i > 0 && 'border-t border-line-2')} data-rounds-stop={j.id}>
+                    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#e4ede7] text-[0.875rem] font-semibold tnum text-forest-800">{i + 1}</span>
+                    <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
+                      <div className="min-w-0 flex-1">
+                        <div className="break-words text-[1rem] font-medium leading-snug text-ink">{j.name}</div>
+                        {/* where it is: Google Maps to just this one */}
+                        <a href={directionsTo(j)} target="_blank" rel="noopener noreferrer" className="block break-words text-[0.875rem] leading-snug text-muted underline-offset-2 hover:underline" data-rounds-address>{placeBeside(j) || 'No address yet'}</a>
+                      </div>
+                      {/* the drive to it, from the stop before (the first: from where he is) */}
+                      {leg && leg.sec > 0 ? <div className="shrink-0 text-[0.875rem] leading-snug text-ink-2 tnum sm:text-right" data-rounds-leg>{about}{driveWords(leg.sec)}, {mileWords(leg.m)}</div>
+                        : x.pt === null ? <div className="text-[0.875rem] leading-snug text-warn-700 sm:max-w-[11rem] sm:text-right" data-rounds-nomap>Not found on the map, so it’s last</div> : null}
+                    </div>
+                    <Button icon={g.kind === 'film' ? <Video /> : undefined} onClick={g.go} className={cn(BAR_MAIN, 'w-[6.75rem] shrink-0 px-0 max-md:w-[6.5rem] max-md:px-0')} data-rounds-go={g.kind}>{g.word}</Button>
+                  </div>
+                </React.Fragment>
+              )
+            })}
           </div>
         )}
-        {order.map((x, i) => {
-          const j = x.j
-          const line = [jobPlaceWords(j), crewLine(s, j)].filter(Boolean).join(' · ')
-          const leg = legOf(j.id)
-          return (
-            <React.Fragment key={j.id}>
-            {/* Google Maps takes ten stops at a time: where the first trip ends, and that the rest come after */}
-            {i === 10 && <div className="border-b border-line-2 bg-wash px-6 py-2 text-[0.8125rem] text-muted max-sm:px-4" data-rounds-split>Google Maps takes 10 stops at a time · these {order.length - 10} come next: once 1–10 have their videos, Start takes these.</div>}
-            <div className={cn(WIN_ROW_GRID, 'border-b border-line-2 px-6 py-2.5 max-sm:px-4')} data-rounds-stop={j.id}>
-              <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center justify-self-center rounded-full bg-brand-50 text-[0.75rem] font-bold text-brand-700 tnum">{i + 1}</span>
-              <div className="min-w-0">
-                <div className="break-words text-[0.9375rem] font-semibold text-ink">{j.name}</div>
-                {/* the address: Google Maps to just this one */}
-                <a href={directionsTo(j)} target="_blank" rel="noopener noreferrer" className="block break-words text-[0.8125rem] text-muted hover:text-brand-700" data-rounds-address>{line || 'No address yet'}</a>
-                {/* the drive to it: from where you are (the first), else from the stop before */}
-                {leg && leg.sec > 0 ? <div className="mt-0.5 text-[0.75rem] font-medium text-ink-2 tnum" data-rounds-leg>{planned!.road ? '' : '~'}{driveWords(leg.sec)} · {mileWords(leg.m)}{i === 0 && here ? ' from you' : ''}</div>
-                  : x.pt === null ? <div className="mt-0.5 text-[0.75rem] text-warn-700" data-rounds-nomap>Not found on the map · last</div> : null}
-              </div>
-              <span className="flex shrink-0 items-center gap-1">
-                {day && !day.round(j.id) ? null : <Button size="sm" onClick={() => update(j)} data-rounds-visit data-rounds-update={j.stage === 'punch' ? 'touchups' : 'daily'}>{j.stage === 'punch' ? 'Touch-ups' : 'Update'}</Button>}
-                <button type="button" aria-label={`Skip ${j.name} today`} title="Not today" onClick={() => skip(j.id)} className="-mr-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-faint transition hover:bg-wash-2 hover:text-ink" data-rounds-skip><X className="h-4 w-4" /></button>
-              </span>
-            </div>
-            {/* (Dec 7) Your day: what to see or do there, under it — the same lines as on Today */}
-            {day?.has(j.id) && <div className="border-b border-line-2 pl-[1.875rem] sm:pl-[1.625rem]" data-rounds-todos={j.id}>{day.below(j.id)}</div>}
-            </React.Fragment>
-          )
-        })}
-        {!jobs.length && <div className="px-6 py-8 text-center text-[0.875rem] text-muted max-sm:px-4">{day ? 'No job sites today.' : 'No job has work going on today.'}</div>}
+        {!jobs.length && <div className="rounded-[0.875rem] border border-line bg-white px-4 py-5 text-[0.9375rem] text-muted">Pick the jobs you’re going to today, and they’re here in driving order.</div>}
         {done.length > 0 && (
-          <>
-            <Group label="Done" count={done.length} tone="ok" />
-            {/* (Dec 9) tap one: its visit again (another video, a room, an issue) */}
-            {done.map((j) => (
-              <button key={j.id} type="button" onClick={() => (updatedToday(s, j) ? s.open({ t: 'job', id: j.id, tab: 'progress' }) : visit(j.id))} className={cn(WIN_ROW_GRID, 'w-full border-b border-line-2 px-6 py-2.5 text-left transition hover:bg-wash max-sm:px-4')} data-rounds-done={j.id}>
-                <span className="inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center justify-self-center rounded-full bg-ok-50 text-ok-600"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>
-                <span className="col-span-2 min-w-0">
-                  <span className="block break-words text-[0.9375rem] font-semibold text-ink-2">{j.name}</span>
-                  <span className="block text-[0.8125rem] text-muted">{updatedToday(s, j) ? 'Update saved' : j.visit?.video ? 'Video saved' : 'Been there'}</span>
-                </span>
-              </button>
-            ))}
-          </>
+          <div className={cn(order.length > 0 && 'mt-3')}>
+            <WorkCard name="Done" sum={done.length} data-rounds-done-card="">
+              {/* (Dec 9) tap one: its visit again (another video, a room, an issue) */}
+              {done.map((j, i) => (
+                <button key={j.id} type="button" onClick={() => (updatedToday(s, j) ? s.open({ t: 'job', id: j.id, tab: 'progress' }) : visit(j.id))} className={cn(ROW, 'min-h-[3.75rem] w-full text-left transition hover:bg-wash', i > 0 && 'border-t border-line-2')} data-rounds-done={j.id}>
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ok-50 text-ok-600"><Check className="h-4 w-4" strokeWidth={2.8} /></span>
+                  <span className="min-w-0 flex-1 break-words text-[1rem] font-medium leading-snug text-ink">{j.name}<span className="block text-[0.875rem] font-normal text-muted">{updatedToday(s, j) ? 'Update saved' : j.visit?.video ? 'Video saved' : 'Been there'}</span></span>
+                </button>
+              ))}
+            </WorkCard>
+          </div>
         )}
-        {/* (Dec 23, Jacob: "why only 2? And if you want to add, you have to type. You want to be able to go through all
-            the jobs and select. Should be easy") every other open job, by where it stands: tap one, it's a stop */}
-        {!day && <div className="border-t border-line-2 px-6 py-3 max-sm:px-4"><button type="button" onClick={() => s.open({ t: 'pickday' })} className="-mx-2 inline-flex min-h-10 items-center rounded-lg px-2 text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-black/[.04]" data-rounds-pick>Add jobs</button></div>}
-        {jobs.length > 1 && <div className="px-6 pb-3 text-[0.6875rem] text-faint max-sm:px-4">Addresses found with © OpenStreetMap</div>}
+        {jobs.length > 1 && <div className="mt-3 px-1 text-[0.75rem] text-faint">Addresses found with © OpenStreetMap</div>}
       </div>
-    </Modal>
+    </PoShell>
   )
 }
