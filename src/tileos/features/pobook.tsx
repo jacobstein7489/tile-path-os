@@ -28,7 +28,7 @@ import { crewFree } from './upcoming'
 import { PAY_WEEKS, PAID_EARLIER, payRow } from './pay'
 import { PAY_TAG } from './pay-page'
 import { ipoTotal, poRatio, soldOf, LABOR_LINE } from './poratio'
-import { poFromEstimates, jobEsts, freeEsts, sameWork, blankPO } from './poest'
+import { poFromEstimates, jobEsts, freeEsts, sameWork, blankPO, withFloors } from './poest'
 import { besideOf, keyed, linesWith, changed, editsFrom, noEdits, keepWork, workKey, draftOf, type Edits, type Row as WorkRow } from './podraft'
 import { useQbEstimates, qbName, qbWhat, EstTag } from './qbestlist'
 import { qbEstimatesCached, pendingFor, estStanding, type QbEst } from './qbscope'
@@ -167,7 +167,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const live = out.filter((p) => sameWork(p.ests, on))
   const his = out.find((p) => p.crew === crew)
   const one = (c?: PersonKey) => (way === 'answers' ? ask!.list.find((o) => o.crew === c) : undefined)
-  const rowsFor = (c?: PersonKey): WorkRow[] => (c && one(c) ? keyed(said[c] || linesOf(one(c)!)) : linesWith(baseOf(c), e, c, rateOf(c)))
+  const rowsFor = (c?: PersonKey): WorkRow[] => withFloors(c && one(c) ? keyed(said[c] || linesOf(one(c)!)) : linesWith(baseOf(c), e, c, rateOf(c)), est?.lines)
   const linesFor = (c: PersonKey): IPOLine[] => rowsFor(c).map(({ k: _k, ...l }) => l)
   const quotes = (job ? free : []).filter((f) => (way === 'answers' ? !!one(f.crew) : way === 'few' ? !ask?.list.some((o) => o.crew === f.crew) : true)).map((f) => {
     const ls = rowsFor(f.crew)
@@ -443,7 +443,8 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   /* the one it's waiting for is looking at it */
   const me = meOf(s.role), mine = has && (p.check!.key === me || p.check!.who.toLowerCase() === (PEOPLE[me]?.short || '').toLowerCase() || p.check!.who.toLowerCase() === (PEOPLE[me]?.name || '').toLowerCase())
   /* a change he's asked to approve: that's what's shown */
-  const lines = draft || (has && p.check?.lines) || p.lines
+  const est = poFromEstimates(s, p.jobId, () => 0, undefined, p.ests)
+  const lines = withFloors(draft || (has && p.check?.lines) || p.lines, est?.lines)
   const ratio = poRatio(s, { jobId: p.jobId, lines, changes: p.changes, ests: p.ests })
   const made = jobEsts(s, p.jobId).filter((e) => p.ests?.includes(e.id) && e.doc).map((e) => `#${e.doc}`)
   const total = ratio.total
@@ -462,7 +463,8 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const empty = lines.filter((l) => !l.amount).length
   const qbBad = p.status !== 'Draft' && p.status !== 'Rejected' && (!!p.qb?.error || (qb.connected && !p.qb?.id))
   const rows = keyed(lines)
-  const b1 = besideOf(poFromEstimates(s, p.jobId, () => 0, undefined, p.ests), ratio.sold)
+  const b1 = besideOf(est, ratio.sold)
+  const start = (ls: IPOLine[]) => setDraft(withFloors(ls, est?.lines).map((l) => ({ ...l })))
   const shutMany = () => { setBulk(null); setLook(null) }
   const stop = () => { setDraft(null); shutMany(); kept.clear() }
   const change = (ls: IPOLine[], did?: Typed) => { setDraft(ls.map(({ k: _k, ...l }: IPOLine & { k?: string }) => l)); if (did) kept.learn(ls[did.i], did.what) }
@@ -506,10 +508,10 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
             <span className="mr-auto min-w-0 text-[0.9375rem] text-muted max-sm:w-full max-sm:empty:hidden" data-ipo-say>{empty && draft ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline">Show me</button></span> : null}</span>
             {draft ? <Button onClick={stop} className={ALSO} data-ipo-stop>Cancel</Button> : (
               <Menu align="end" width={260} trigger={<Button className={ALSO} data-ipo-more>More</Button>}>
-                {has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => { const ls = p.check?.lines; noCheck(); if (ls) setDraft(ls.map((l) => ({ ...l }))) }} data-ipo-takeback>Change it</MenuItem>}
+                {has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => { const ls = p.check?.lines; noCheck(); if (ls) start(ls) }} data-ipo-takeback>Change it</MenuItem>}
                 {has && !mine && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => void checkFromMine(p.id)} data-ipo-mine>Send from my WhatsApp</MenuItem>}
                 {has && !p.check?.missed && !p.check?.own && !mine && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => void deliverCheck(p.id)}>Send it to {p.check!.who} again</MenuItem>}
-                {(p.status === 'Sent' || p.status === 'Accepted') && !has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => setDraft(p.lines.map((l) => ({ ...l })))} data-ipo-change>Change it</MenuItem>}
+                {(p.status === 'Sent' || p.status === 'Accepted') && !has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => start(p.lines)} data-ipo-change>Change it</MenuItem>}
                 {p.status === 'Sent' && !has && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={fromMine} data-ipo-mine>Send from my WhatsApp</MenuItem>}
                 {p.status === 'Sent' && !p.missed && !p.own && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={again}>Send it again</MenuItem>}
                 {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { s.closeAll(); s.go({ page: 'job', id: p.jobId }) }}>Open project</MenuItem>}
@@ -528,7 +530,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
           {back && !draft && (
             <div className={WARN_ROW} data-check-back>
               <span className="min-w-0 flex-1"><b className="font-semibold">{p.check!.who} sent {p.check!.lines ? 'the change' : 'it'} back.</b>{p.check!.note ? ` ${p.check!.note}` : ''}{p.check!.changed?.length ? <span className="mt-0.5 block text-ink-2">He changed {together(p.check!.changed)}</span> : null}</span>
-              {p.check!.lines && <Button onClick={() => setDraft(p.check!.lines!.map((l) => ({ ...l })))}>Open the change</Button>}
+              {p.check!.lines && <Button onClick={() => start(p.check!.lines!)}>Open the change</Button>}
             </div>
           )}
           {p.check?.ok && !!p.check.changed?.length && p.status === 'Sent' && <div className="mb-4 rounded-[0.875rem] bg-wash px-4 py-3 text-[0.9375rem] text-ink" data-check-changed>{p.check.who} changed: {together(p.check.changed)}</div>}

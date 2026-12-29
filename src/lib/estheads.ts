@@ -40,6 +40,30 @@ export function headParts(t: string): { name: string; more: string } {
   const name = (m?.[1] || "").replace(/[\s\-–—:|,]+$/, "").trim(), more = (m?.[2] || "").replace(/^[\s:|–—]+|^\s*-\s+/, "").trim();
   return name && more ? { name, more } : { name: x, more: "" };
 }
+/** (Dec 29, 17:18, Jacob: "the estimate, I believe, has first floor, second floor, basement. Try to see if you can display it this
+ *  way") a PO's areas under their floors, in the order they come: a floor that comes back later is the same one. No floor on any:
+ *  one group with no name, and nothing is said. Some with none, after the ones that have: "Other areas". Floors with no rooms
+ *  under them: each one's own card says it, no heading over it */
+export function byFloor<A extends { room: string; floor?: string }>(areas: A[]): { floor: string; areas: A[] }[] {
+  const out: { floor: string; areas: A[] }[] = [];
+  areas.forEach((a) => {
+    const f = (a.floor || "").trim();
+    let g = out.find((x) => x.floor.toLowerCase() === f.toLowerCase());
+    if (!g) out.push((g = { floor: f, areas: [] }));
+    g.areas.push(a);
+  });
+  if (areas.every((a) => !a.floor || !underFloor(a.room, a.floor))) return [{ floor: "", areas }];
+  return out.map((g, i) => (g.floor || !i ? g : { ...g, floor: "Other areas" }));
+}
+/** an area's name under its floor's heading: "Hall bathroom, 2nd floor" is "Hall bathroom" there. The floor's own lines, in no room:
+ *  nothing (whoever draws it says "The work") */
+export const underFloor = (room: string, floor?: string): string => {
+  const r = room.trim(), f = (floor || "").trim().toLowerCase();
+  if (!f) return r;
+  if (r.toLowerCase() === f) return "";
+  const at = r.toLowerCase().indexOf(`, ${f}`);
+  return at > 0 && /^(?:$|[\s(])/.test(r.slice(at + f.length + 2)) ? `${r.slice(0, at)}${r.slice(at + f.length + 2)}` : r;
+};
 /** …the way a PO says it: "Tub bathroom #1", and small under it "8.25x10 -26 -2doors · 8' ceiling - half tiled" */
 export function areaParts(room: string): { name: string; more: string } {
   const h = headParts(room), shout = /[A-Z]{3}/.test(h.name) && h.name === h.name.toUpperCase(), n = shout ? h.name.toLowerCase() : h.name;

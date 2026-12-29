@@ -10,7 +10,7 @@ import { PEOPLE } from '@/tileos/data/model'
 import { mailLive, emailIPO, installerEmails } from './mailout'
 import { sendPage } from './wachat'
 import { askOwn } from './ownwa'
-import { NOT_LIVE, pagesReady, takeChecks } from './pocheck'
+import { keepFloors, NOT_LIVE, pagesReady, takeChecks } from './pocheck'
 import { tellOthers } from './poask'
 import { takeStates } from './waline'
 import { poGoes } from './pomail'
@@ -18,6 +18,7 @@ import { phoneOf } from './mytasks'
 import { answerIPO } from './flows2'
 
 export async function deliverIPO(ipoId: string): Promise<void> {
+  keepFloors(ipoId)
   const s = useStore.getState()
   const p = s.ipos.find((x) => x.id === ipoId)
   if (!p || !REAL.cloud) return
@@ -54,6 +55,7 @@ export async function poFromMine(ipoId: string): Promise<void> {
   const first = PEOPLE[p.crew]?.short || 'him', phone = phoneOf(s, { kind: 'person', key: p.crew } as Parameters<typeof phoneOf>[1])
   if (!phone) { showPop({ title: `No number for ${first}`, sub: 'Put it in on his page in Contacts, then send it again.', tone: 'warn' }); return }
   if (!(await pagesReady())) return
+  keepFloors(ipoId)
   const link = REAL.poLink ? await REAL.poLink(p.id, p.crew) : `https://cobblestone.lovable.app/p/${p.id}`
   if (link) askOwn([{ name: first, phone, text: poGoes(s, p, link).text, mark: { t: 'po', id: p.id } }])
 }
