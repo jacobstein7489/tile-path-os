@@ -7,7 +7,7 @@ import type { Store } from '@/tileos/store'
 import type { IPO, IPOLine } from '@/tileos/data/field'
 import type { Job } from '@/tileos/data/model'
 import { lineKey } from './flows2'
-import { blankPO } from './poest'
+import { blankPO, type EstPO } from './poest'
 import { isGettingReady } from './steps'
 
 export type Row = IPOLine & { k: string }
@@ -24,6 +24,16 @@ const qtyOf = (n: number | undefined, unit: string) => (n ? `${n.toLocaleString(
 export function keyed(ls: IPOLine[]): Row[] {
   const seen = new Map<string, number>()
   return ls.map((l) => { const b = lineKey(l), n = (seen.get(b) || 0) + 1; seen.set(b, n); return { ...l, k: n > 1 ? `${b}#${n}` : b } })
+}
+/** (Dec 28, 19:19, Jacob: "see the estimate and see the PO") what the customer pays, beside what he's paid: for a line, for
+ *  a whole room (priced as one, not by the line), and in all. The office's eyes only */
+export type Beside = { of: (l: IPOLine & { k?: string }, i: number) => number | undefined; room: (room: string) => number; all: number }
+export function besideOf(est: Pick<EstPO, 'lines' | 'sold' | 'whole'> | null | undefined, all: number): Beside | undefined {
+  if (!est || !all) return undefined
+  const by = new Map(keyed(est.lines).map((l, i) => [l.k, est.sold[i]]))
+  const rooms = new Map<string, number>()
+  est.whole.forEach((w) => rooms.set(w.room.trim().toLowerCase(), (rooms.get(w.room.trim().toLowerCase()) || 0) + w.amount))
+  return { of: (l) => (l.k ? by.get(l.k) : undefined), room: (r) => rooms.get(r.trim().toLowerCase()) || 0, all }
 }
 /** the PO for one installer (`base`: the estimate's lines at his prices), with what was changed on it */
 export function linesWith(base: Row[], e: Edits, crew: string | undefined, rate: (itemId: string) => number): Row[] {

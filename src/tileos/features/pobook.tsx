@@ -3,7 +3,7 @@
  * make sure it's beautiful, nicely put together") An installer's PO, being made and out, in one kind of window: the job and
  * who gets it on Cobblestone's green, the work beside it area by area. What's typed is kept by itself, his prices too */
 import * as React from 'react'
-import { Building2, Check, ChevronDown, Clock, FilePen, Send, SlidersHorizontal, Trash2, XCircle } from 'lucide-react'
+import { Building2, Check, ChevronDown, Clock, Eye, FilePen, Send, SlidersHorizontal, Trash2, XCircle } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -29,7 +29,7 @@ import { PAY_WEEKS, PAID_EARLIER, payRow } from './pay'
 import { PAY_TAG } from './pay-page'
 import { ipoTotal, poRatio, soldOf, LABOR_LINE } from './poratio'
 import { poFromEstimates, jobEsts, freeEsts, sameWork, blankPO } from './poest'
-import { keyed, linesWith, changed, editsFrom, noEdits, keepWork, workKey, draftOf, type Edits, type Row as WorkRow } from './podraft'
+import { besideOf, keyed, linesWith, changed, editsFrom, noEdits, keepWork, workKey, draftOf, type Edits, type Row as WorkRow } from './podraft'
 import { useQbEstimates, qbName, qbWhat, EstTag } from './qbestlist'
 import { qbEstimatesCached, pendingFor, estStanding, type QbEst } from './qbscope'
 import { askOf, can, ipoStatus, linesOf, oneStand } from './postand'
@@ -38,8 +38,9 @@ import { sendToCheck, deliverCheck, withHim, sentBack, looksItOver } from './poc
 import { askInstallers, deliverAsk, giveJob, closeAsk } from './poask'
 import { crewHas, fillCrewPrices, keepCrewRates } from './crewprices'
 import type { BulkDone, BulkHow, BulkWhat } from './pobulk'
-import { besideOf, BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoShell, type CrewRow, type Kept, type Typed } from './poview'
-import { SendPo } from './sendpo'
+import { BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoShell, PoSum, type CrewRow, type Kept, type Typed } from './poview'
+import { SeePo, SendAsk, SendPo } from './sendpo'
+import { poGot } from './waline'
 
 /** what he changed, "$6 → $5.50" never split over two lines */
 const together = (l: string[]) => l.map((x) => x.replace(/ → /g, '\u00a0→\u00a0')).join('. ')
@@ -59,9 +60,13 @@ function useBeside(): [boolean, () => void] {
   return [on, () => { try { localStorage.setItem(BESIDE, on ? '0' : '1') } catch { /* only for now, then */ } setOn(!on) }]
 }
 const SeeEstimate = ({ on, onFlip }: { on: boolean; onFlip: () => void }) => (
-  <span className="inline-flex min-h-10 items-center gap-2.5 whitespace-nowrap text-[0.9375rem] text-ink-2" data-po-beside={on ? '1' : '0'}><Switch on={on} onClick={onFlip} label="Show the estimate" /><span className="max-md:hidden">Show the estimate</span><span className="md:hidden">Estimate</span></span>
+  <span className="mr-2 inline-flex min-h-10 items-center gap-2.5 whitespace-nowrap text-[0.9375rem] text-ink-2 max-md:mr-auto" data-po-beside={on ? '1' : '0'}><Switch on={on} onClick={onFlip} label="Show the estimate" /><span className="max-md:hidden">Show the estimate</span><span className="md:hidden">Estimate</span></span>
 )
-const ManyButton = ({ on, onClick }: { on: boolean; onClick: () => void }) => <Button icon={<SlidersHorizontal />} aria-pressed={on} onClick={onClick} data-po-bulk-open>Bulk edit</Button>
+/* (a phone: the words alone, so the three fit on one line) */
+const TOOL = 'max-sm:px-3.5 max-sm:[&_svg]:hidden'
+const ManyButton = ({ on, onClick }: { on: boolean; onClick: () => void }) => <Button icon={<SlidersHorizontal />} className={TOOL} aria-pressed={on} onClick={onClick} data-po-bulk-open>Bulk edit</Button>
+/** (Dec 29, 10:16, Jacob: "you should have like preview. You should see what it's going to look like before you send it") */
+const PreviewButton = ({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) => <Button icon={<Eye />} className={TOOL} disabled={disabled} onClick={onClick} data-po-preview>Preview</Button>
 
 /* ---------------- what's typed is kept ---------------- */
 /** (Dec 28, 19:19, Jacob: "The rates and stuff, once I put it in, it should be saved, right?") a rate typed on his PO: work he
@@ -140,7 +145,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const [bulk, setBulk] = React.useState<BulkWhat | null>(null)
   const [look, setLook] = React.useState<BulkDone | null>(null)
   /* (Dec 29, 9:30, Jacob: "I wanna send this PO to David, but I don't see the option") both ways to send are right there */
-  const [sending, setSending] = React.useState<'him' | 'check' | null>(null)
+  const [sending, setSending] = React.useState<'him' | 'check' | 'ask' | null>(null)
   const [find, setFind] = React.useState(0)
   /* the work, before anyone's prices, and what was changed on it: the same whoever gets it, and kept on the job as it is */
   const reading = !!job && qb.state === 'loading' && !qbEstimatesCached()
@@ -249,7 +254,8 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const listed = !!draft || (way === 'one' && !live.length && poStarts(s).some((x) => x.key === jobId || x.key === `${jobId}|${on?.[0]}`))
   const remove = (more: string) => listed && <button type="button" onClick={() => askDelete('Delete this PO?', () => dropDraft(jobId, on, draft?.id), draft && picked ? `${PEOPLE[picked].short}, ${fmtMoney(total)}. You can make it again from the project.` : 'You can make it again from the project.')} className={cn(DELETE, more)} data-book-delete><Trash2 className="h-4 w-4" />Delete</button>
   const back = draft ? sentBack(draft) : false
-  const from1 = draft?.log?.[draft.log.length - 1]
+  /* who had it last (a person: what Tile OS did with it is in its history) */
+  const from1 = [...(draft?.log || [])].reverse().find((l) => l.who !== 'system' && !!PEOPLE[l.who as PersonKey])
 
   /* ---- the green side ---- */
   const crews: CrewRow[] = quotes.map((q) => {
@@ -280,6 +286,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const title = way === 'answers' ? (picked ? PEOPLE[picked].name : 'Who gets the job?') : way === 'few' ? (picked ? `What ${PEOPLE[picked].short} is asked` : 'Pick who to ask') : picked ? PEOPLE[picked].name : 'Pick the installer'
   const label = way === 'answers' ? `Give it to ${picked ? PEOPLE[picked].short : ''}` : his ? `Add to ${picked ? PEOPLE[picked].short : 'his'}’s PO` : `Send to ${picked ? PEOPLE[picked].short : 'him'}`
   const david = looksItOver(s)
+  const share = pct != null && total ? { pct, sold, over: pct > limit, limit, with: live.map((p) => PEOPLE[p.crew].short).join(' and ') } : undefined
 
   return (
     <>
@@ -288,18 +295,19 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
         top={<>{!his1 && tabs && <div className="px-3 pb-2">{tabs}</div>}<CrewPick rows={his1 || crews} many={way === 'few'} onTap={tap} caption={his1 ? undefined : caption} />{nobody}</>}
         sum={picked && way !== 'few' ? fmtMoney(look ? look.after : total) : undefined} note={pct != null && total ? `${pct}% of the ${fmtMoney(sold)} estimate` : undefined}
         tag={draft && (way === 'one') && (!picked || picked === draft.crew) ? <span data-book-saved={draft.id}><EstTag cat={ipoStatus(draft).cat} word={ipoStatus(draft).label} /></span> : undefined}
-        line={draft ? [draft.id, from1 && PEOPLE[from1.who as PersonKey] ? `Saved by ${PEOPLE[from1.who as PersonKey].short}, ${from1.date}` : draft.date].filter(Boolean).join(' · ') : !picked && way !== 'answers' && !reading ? 'Look over the work. His pay shows once he’s picked.' : pays && way === 'one' ? 'New PO, not sent yet' : undefined}
-        tools={pays && rows.length > 0 ? <>{b1 && <SeeEstimate on={beside} onFlip={flip} />}<ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} /></> : undefined}
+        line={draft ? [draft.id, from1 ? `Saved by ${PEOPLE[from1.who as PersonKey].short}, ${from1.date}` : draft.date].filter(Boolean).join(' · ') : !picked && way !== 'answers' && !reading ? 'Look over the work. His pay shows once he’s picked.' : pays && way === 'one' ? 'New PO, not sent yet' : undefined}
+        tools={pays && rows.length > 0 ? <>{b1 && <SeeEstimate on={beside} onFlip={flip} />}<ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} /><PreviewButton disabled={!!look} onClick={() => setSending(way === 'few' ? 'ask' : david ? 'check' : 'him')} /></> : undefined}
+        pin={picked && lines.length > 0 ? <PoSum total={look ? look.after : total} share={share} est={beside && b1 ? b1.all : undefined} edit kept={kept.bar} /> : undefined}
         footer={way === 'few' ? (
           <div className="flex w-full items-center gap-3 max-sm:flex-wrap">
             <span className="mr-auto min-w-0 text-[0.9375rem] text-muted max-sm:w-full" data-ask-say>{noPrice ? <span className="font-medium text-warn-700">{PEOPLE[noPrice].short} has a line with no price yet</span> : noWay ? <span className="font-medium text-warn-700">{PEOPLE[noWay].short} has no number yet</span> : 'Nobody has the job until you give it.'}</span>
-            <Button variant="primary" icon={<Send />} disabled={!picks.length || !!noWay || !!noPrice} onClick={askThem} className={NEXT} data-ask-send>{picks.length > 1 ? `Ask ${picks.length} installers` : picks.length ? `Ask ${PEOPLE[picks[0]].short}` : 'Pick who to ask'}</Button>
+            <Button variant="primary" icon={<Send />} disabled={!picks.length || !!noWay || !!noPrice} onClick={() => setSending('ask')} className={NEXT} data-ask-send>{picks.length > 1 ? `Ask ${picks.length} installers` : picks.length ? `Ask ${PEOPLE[picks[0]].short}` : 'Pick who to ask'}</Button>
           </div>
         ) : picked ? (
           <div className="flex w-full items-center gap-2.5 max-sm:flex-wrap">
             {/* a phone: it's under the lines, so the foot stays small */}
             {remove('max-sm:hidden')}
-            <span className={cn('mr-auto min-w-0 text-[0.9375rem] text-muted empty:hidden', empty || (draft && !his) ? 'max-sm:w-full' : 'max-sm:hidden')} data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline" data-book-find>Show me</button></span> : draft && !his ? <span className="inline-flex items-center gap-1.5" data-book-kept><Check className="h-4 w-4 text-forest-600" strokeWidth={2.6} />Saved</span> : null}</span>
+            <span className={cn('mr-auto min-w-0 text-[0.9375rem] text-muted', empty || (draft && !his) ? 'max-sm:w-full' : 'max-sm:hidden')} data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline" data-book-find>Show me</button></span> : draft && !his ? <span className="inline-flex items-center gap-1.5" data-book-kept><Check className="h-4 w-4 text-forest-600" strokeWidth={2.6} />Saved</span> : null}</span>
             {way === 'answers' ? <AskMore ask={ask!} /> : !his && draft?.crew !== picked && <Button onClick={() => send(false)} disabled={!lines.length || !!look} className={ALSO} data-book-draft><span className="max-sm:hidden">Save as a draft</span><span className="sm:hidden">Save draft</span></Button>}
             {david && <Button icon={<Send />} disabled={!lines.length || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('check')} className={ALSO} data-book-check>Send to {david}</Button>}
             <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('him')} className={NEXT} data-book-send>{label} · {fmtMoney(total)}</Button>
@@ -343,9 +351,8 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
             )}
             {bulk && pays && <BulkBar key={`${picked}|${bulk}`} rows={rows} start={bulk} onShow={setLook} onApply={apply} onClose={shutMany} />}
             {picked && way !== 'answers' && !bulk && <MissingPrices who={PEOPLE[picked].short} rows={rows} items={s.items} onSave={kept.save} />}
-            <PoAreas key={`${picked || 'work'}|${key}`} lines={shown} total={look ? look.after : total} prices={!!picked} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={change} onBulk={(room) => { setLook(null); kept.clear(); setBulk(`room:${room}`) }} find={find}
+            <PoAreas key={`${picked || 'work'}|${key}`} lines={shown} prices={!!picked} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={change} onBulk={(room) => { setLook(null); kept.clear(); setBulk(`room:${room}`) }} find={find}
               none={live.length ? 'Everything on the estimate is on a PO already. More work? Add a line.' : est ? 'No lines on it. Add one.' : 'No lines yet. They come from the approved estimate. Or add a line.'} />
-            {kept.bar}
             {(gone.length > 0 || (way !== 'answers' && est && est.off.length > 0)) && (
               <div className="mt-6" data-book-off>
                 <div className="mb-1 px-4 text-[0.875rem] font-semibold text-ink">Not on this PO</div>
@@ -364,13 +371,14 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
                 ))}
               </div>
             )}
-            {est && est.look.length > 0 && <div className="mt-4 px-4 text-[0.9375rem] font-medium text-warn-700" data-book-look>The estimate has a discount: {est.look.join(', ')}. Check the lines.</div>}
+            {est && est.look.length > 0 && <div className="mt-4 px-4 text-[0.9375rem] font-medium text-warn-700" data-book-look>The estimate has a discount: {est.look.join(', ').replace(/[.\s]+$/, '')}. Check the lines.</div>}
             {picked && way === 'one' && <div className="mt-5 px-4 sm:hidden">{remove('')}</div>}
           </div>
         )}
       </PoShell>
-      {sending && picked && <SendPo level={level + 1} jobId={jobId} crew={picked} lines={his && way === 'one' ? addLines(his.lines, lines) : lines} sold={sold} id={his?.id || draft?.id} change={!!his && way === 'one'}
-        first={sending === 'check'} title={sending === 'check' ? `Send it to ${david}?` : way === 'answers' ? `Give the job to ${PEOPLE[picked].short}?` : his ? `Add this to ${PEOPLE[picked].short}’s PO?` : `Send it to ${PEOPLE[picked].short}?`} onSend={() => { const c1 = sending === 'check'; setSending(null); send(true, c1) }} onClose={() => setSending(null)} />}
+      {(sending === 'him' || sending === 'check') && picked && <SendPo level={level + 1} jobId={jobId} crew={picked} lines={his && way === 'one' ? addLines(his.lines, lines) : lines} ests={on} id={his?.id || draft?.id} rev={his && way === 'one' ? (his.rev || 1) + 1 : undefined} change={!!his && way === 'one'} give={way === 'answers'}
+        start={sending} bare={empty} onSend={(first1) => { setSending(null); send(true, first1) }} onClose={() => setSending(null)} />}
+      {sending === 'ask' && picks.length > 0 && <SendAsk level={level + 1} jobId={jobId} list={picks.map((c) => ({ crew: c, lines: linesFor(c) }))} at={picked} stop={noPrice ? `${PEOPLE[noPrice].short} has a line with no price yet` : noWay ? `${PEOPLE[noWay].short} has no number yet` : ''} onSend={() => { setSending(null); askThem() }} onClose={() => setSending(null)} />}
     </>
   )
 }
@@ -423,7 +431,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const [beside, flip] = useBeside()
   const [bulk, setBulk] = React.useState<BulkWhat | null>(null)
   const [look, setLook] = React.useState<BulkDone | null>(null)
-  const [sending, setSending] = React.useState<'him' | 'check' | null>(null)
+  const [sending, setSending] = React.useState<'him' | 'check' | 'look' | null>(null)
   const [find, setFind] = React.useState(0)
   const kept = useKept(p?.crew)
   if (!p) return null
@@ -447,6 +455,10 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const pct = ratio.sold ? Math.round(((total + others.reduce((n, y) => n + ipoTotal(y), 0)) / ratio.sold) * 100) : 0
   const share = ratio.sold && total ? `${pct}% of the ${fmtMoney(ratio.sold)} estimate${others.length ? `, with ${others.map((y) => PEOPLE[y.crew].short).join(' and ')}` : ''}` : ''
   const over = ratio.sold > 0 && pct > ratio.line
+  /* a change being tried on many lines: what's been added since (change orders) stays on top of it */
+  const shown = look ? look.after + total - lines.reduce((n, l) => n + (l.amount || 0), 0) : total
+  const now = ratio.sold ? Math.round(((shown + others.reduce((n, y) => n + ipoTotal(y), 0)) / ratio.sold) * 100) : 0
+  const share1 = ratio.sold && total ? { pct: now, sold: ratio.sold, over: now > ratio.line, limit: ratio.line, with: others.map((y) => PEOPLE[y.crew].short).join(' and ') } : undefined
   const empty = lines.filter((l) => !l.amount).length
   const qbBad = p.status !== 'Draft' && p.status !== 'Rejected' && (!!p.qb?.error || (qb.connected && !p.qb?.id))
   const rows = keyed(lines)
@@ -474,23 +486,24 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
       ) : p.status === 'Rejected' ? <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id, ests: p.ests })} className={NEXT}>Pick another installer</Button> : null
   const tag = <span data-ipo-status><EstTag cat={x.cat} word={x.label} /></span>
   const del = () => askDelete(`Delete ${p.id}?`, () => deleteIPO(p.id), `${who}’s PO, ${fmtMoney(ipoTotal(p))}`)
-  const facts = [`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, has ? `Sent to ${p.check!.who} ${md(dayHere(p.check!.at))}` : p.date, p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')
+  const facts = [`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, has ? `Sent ${md(dayHere(p.check!.at))}` : p.date, has || p.status === 'Sent' ? poGot(s, p.id, has ? 'check' : 'po') : '', p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')
   return (
     <>
       <PoShell level={level} size="est" onClose={s.close} name={job?.name || 'Company'} sub={made.length ? `Estimate ${made.join(' and ')}${ratio.sold ? `, ${fmtMoney(ratio.sold)}` : ''}` : job?.address && job.address !== job.name ? job.address : undefined}
         sideFoot={<>
           <div className="text-[0.9375rem] text-muted">{who}’s pay</div>
-          <div className="mt-1 font-display text-[2.25rem] font-bold leading-none tracking-[-0.02em] tnum text-ink" data-ipo-pay>{fmtMoney(look ? look.after : total)}</div>
+          <div className="mt-1 font-display text-[2.25rem] font-bold leading-none tracking-[-0.02em] tnum text-ink" data-ipo-pay>{fmtMoney(shown)}</div>
           {share && <div className={cn('mt-2.5 text-[0.9375rem] leading-snug', over ? 'font-semibold text-bad-600' : 'text-muted')} data-ipo-share>{share}</div>}
         </>}
-        sum={fmtMoney(look ? look.after : total)} sumOf={`${who}’s pay`} note={share}
+        sum={fmtMoney(shown)} sumOf={`${who}’s pay`} note={share}
         title={PEOPLE[p.crew].name} tag={tag}
         line={<>{facts}{p.qb?.id && !p.qb.error && <span data-ipo-qb-in> · <IPOQb p={p} /></span>}</>}
-        tools={b1 || draft ? <>{b1 && <SeeEstimate on={beside} onFlip={flip} />}{draft && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}</> : undefined}
+        tools={<>{b1 && <SeeEstimate on={beside} onFlip={flip} />}{draft && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}<PreviewButton disabled={!!look} onClick={() => setSending(!draft ? 'look' : david ? 'check' : 'him')} /></>}
+        pin={lines.length > 0 || p.changes.length > 0 ? <PoSum total={shown} share={share1} est={beside && b1 ? b1.all : undefined} edit={!!draft} kept={draft ? kept.bar : undefined} /> : undefined}
         footer={
           <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
             {p.status === 'Rejected' && <button type="button" onClick={del} className={DELETE} data-ipo-off><Trash2 className="h-4 w-4" />Delete</button>}
-            <span className="mr-auto min-w-0 text-[0.9375rem] text-muted empty:hidden max-sm:w-full" data-ipo-say>{empty && draft ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline">Show me</button></span> : null}</span>
+            <span className="mr-auto min-w-0 text-[0.9375rem] text-muted max-sm:w-full max-sm:empty:hidden" data-ipo-say>{empty && draft ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline">Show me</button></span> : null}</span>
             {draft ? <Button onClick={stop} className={ALSO} data-ipo-stop>Cancel</Button> : (
               <Menu align="end" width={260} trigger={<Button className={ALSO} data-ipo-more>More</Button>}>
                 {has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => { const ls = p.check?.lines; noCheck(); if (ls) setDraft(ls.map((l) => ({ ...l }))) }} data-ipo-takeback>Change it</MenuItem>}
@@ -520,13 +533,13 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
           {p.status === 'Sent' && p.missed && <div className={WARN_ROW} data-ipo-missed><span className="min-w-0 flex-1">It didn’t reach {who}: {p.missed}.</span><Button onClick={again}>Send again</Button></div>}
           {qbBad && <div className={WARN_ROW} data-ipo-qb-warn><IPOQb p={p} /></div>}
           {draft && bulk && <BulkBar key={bulk} rows={rows} start={bulk} onShow={setLook} onApply={(d, how) => { const was = draft; change(d.rows); shutMany(); kept.many(d, how, () => setDraft(was)) }} onClose={shutMany} />}
-          <PoAreas key={draft ? 'edit' : 'read'} lines={look?.rows || rows} total={look ? look.after : total} changes={draft ? [] : p.changes} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={draft ? change : undefined} onBulk={(room) => { setLook(null); setBulk(`room:${room}`) }} find={find} folded={!draft && new Set(lines.map((l) => l.room || '')).size > 4} />
-          {draft && kept.bar}
+          <PoAreas key={draft ? 'edit' : 'read'} lines={look?.rows || rows} changes={p.changes} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={draft ? change : undefined} onBulk={(room) => { setLook(null); setBulk(`room:${room}`) }} find={find} folded={!draft && new Set(lines.map((l) => l.room || '')).size > 4} />
           <IPOPay p={p} total={total} />
           {past && <IPOHistory p={p} />}
         </div>
       </PoShell>
-      {sending && draft && <SendPo level={level + 1} jobId={p.jobId} crew={p.crew} lines={draft} sold={ratio.sold} id={p.id} change first={sending === 'check'} title={sending === 'check' ? `Send this change to ${david}?` : 'Send this change?'} onSend={() => { const c1 = sending === 'check'; setSending(null); go(c1) }} onClose={() => setSending(null)} />}
+      {(sending === 'him' || sending === 'check') && draft && <SendPo level={level + 1} jobId={p.jobId} crew={p.crew} lines={draft} ests={p.ests} id={p.id} rev={(p.rev || 1) + 1} change start={sending} bare={empty} onSend={(first) => { setSending(null); go(first) }} onClose={() => setSending(null)} />}
+      {sending === 'look' && <SeePo level={level + 1} p={p} onClose={() => setSending(null)} />}
     </>
   )
 }

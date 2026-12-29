@@ -12,6 +12,7 @@ import type { VisitSnap } from '@/lib/visittypes'
 import { roomStage, ROOM_STAGES } from './progress'
 import { fmtMoney, PEOPLE, crewInfo, type PersonKey } from '@/tileos/data/model'
 import type { PO } from '@/tileos/data/work'
+import type { IPO } from '@/tileos/data/field'
 import { matBy } from './flows'
 import { crewMailCompose, faceColors } from '@/tileos/lib/crewmail'
 import { briefMail, mailCard, mailFrame, mailParas, mailTable as table, sizeOf } from '@/lib/mailkit'
@@ -336,6 +337,25 @@ export async function emailFollow(poId: string, message: string): Promise<boolea
 }
 
 /* ---------------- an installer's PO to him ---------------- */
+/** (Dec 29) his PO's email the way it goes out: sending uses it, and so does the window that shows it first. With his own
+ *  page (where he answers) it's a few words and one button; without one the work is in it, and he replies */
+export function ipoMail(s: Store, p: Pick<IPO, 'id' | 'jobId' | 'crew' | 'rev' | 'lines' | 'changes'>, link?: string): { subject: string; html: string } {
+  const rows = p.lines.map((l) => [l.room ? `${l.room}: ${l.item}` : l.item, l.qty, money(l.amount)])
+  const cos = p.changes.filter((c) => c.status !== 'pending').map((c) => [`${c.co} · ${c.text}`, c.qty, money(c.amount)])
+  const total = p.lines.reduce((n, l) => n + l.amount, 0) + p.changes.filter((c) => c.status !== 'pending').reduce((n, c) => n + c.amount, 0)
+  const site = siteOf(s.jobs[p.jobId]), usual = wordsOf(s.rules, 'ipo'), own = !!s.rules.mailWords?.ipo
+  /* a revision says so; no page of his own to answer on: he replies */
+  const body = `${usual.body}${p.rev ? `\n\nThis is revision ${p.rev}. It replaces the one before.` : ''}`
+  const words = { subject: p.rev ? usual.subject.replace(/\{\s*po number\s*\}/i, `{po number} revision ${p.rev}`) : usual.subject, body: link || own ? body : body.replace('Open it to accept, or to tell us why not.', 'Please reply to accept it, or tell us what doesn’t work.') }
+  return makeMail(s.rules, 'ipo', { 'first name': PEOPLE[p.crew]?.short || '', project: site, amount: money(total), 'po number': p.id, 'my name': sender(s).name }, {
+    words,
+    /* (Dec 28, 19:19, Jacob: "comes up as a huge list… should be very simple with a nice link") how much and one button: the
+       work is on his page. No page for him: the work is in the email */
+    inside: link ? mailCard({ top: site, big: money(total), sub: ['Your pay', sizeOf(p.lines)].filter(Boolean).join(' · '), link, button: 'Open your PO' })
+      : `<p style="margin:0"><b>Job site:</b> ${esc(site)}</p>
+${table(['Work', 'Qty', 'Amount'], [...rows, ...cos], ['Total', money(total)])}`,
+  })
+}
 export async function emailIPO(ipoId: string, o: { quietOk?: boolean; /** his own page, where he answers */ link?: string } = {}): Promise<boolean> {
   if (!mailLive()) return false
   const s = useStore.getState()
@@ -350,23 +370,8 @@ export async function emailIPO(ipoId: string, o: { quietOk?: boolean; /** his ow
     showPop({ title: `Saved · ${name} wasn’t emailed`, sub: `He has no email in Tile OS. Add it on his page (Installers → ${name}), then “Email it” on his PO.`, tone: 'warn' })
     return false
   }
-  const who = sender(s)
-  const rows = p.lines.map((l) => [l.room ? `${l.room}: ${l.item}` : l.item, l.qty, money(l.amount)])
-  const cos = p.changes.filter((c) => c.status !== 'pending').map((c) => [`${c.co} · ${c.text}`, c.qty, money(c.amount)])
-  const total = p.lines.reduce((n, l) => n + l.amount, 0) + p.changes.filter((c) => c.status !== 'pending').reduce((n, c) => n + c.amount, 0)
-  const first = PEOPLE[p.crew]?.short || name.split(' ')[0]
-  const site = siteOf(j), usual = wordsOf(s.rules, 'ipo'), own = !!s.rules.mailWords?.ipo
-  /* a revision says so; no page of his own to answer on: he replies */
-  const body = `${usual.body}${p.rev ? `\n\nThis is revision ${p.rev}. It replaces the one before.` : ''}`
-  const words = { subject: p.rev ? usual.subject.replace(/\{\s*po number\s*\}/i, `{po number} revision ${p.rev}`) : usual.subject, body: o.link || own ? body : body.replace('Open it to accept, or to tell us why not.', 'Please reply to accept it, or tell us what doesn’t work.') }
-  const m = makeMail(s.rules, 'ipo', { 'first name': first, project: site, amount: money(total), 'po number': p.id, 'my name': who.name }, {
-    words,
-    /* (Dec 28, 19:19, Jacob: "comes up as a huge list… should be very simple with a nice link") how much and one button: the
-       work is on his page. No page for him: the work is in the email */
-    inside: o.link ? mailCard({ top: site, big: money(total), sub: ['Your pay', sizeOf(p.lines)].filter(Boolean).join(' · '), link: o.link, button: 'Open your PO' })
-      : `<p style="margin:0"><b>Job site:</b> ${esc(site)}</p>
-${table(['Work', 'Qty', 'Amount'], [...rows, ...cos], ['Total', money(total)])}`,
-  })
+  const who = sender(s), first = PEOPLE[p.crew]?.short || name.split(' ')[0]
+  const m = ipoMail(s, p, o.link)
   const r = await go({ to, subject: m.subject, html: m.html }, s)
   if (!r.ok) {
     note(`The email didn’t go out · ${r.why}`)
@@ -380,12 +385,13 @@ ${table(['Work', 'Qty', 'Amount'], [...rows, ...cos], ['Total', money(total)])}`
 
 /** (Dec 26) an email that brings someone to a page of ours: a PO to approve before it goes, a job he's asked about. (Dec 28)
  *  A line of words, the job and how much, one button. The work is on the page */
-export async function emailWork(o: { to: string[]; subject: string; first: string; say: string; link: string; button: string; jobId: string; total: number; sub: string }): Promise<boolean> {
-  const to = clean(o.to)
-  if (!mailLive() || !to.length) return false
-  const s = useStore.getState()
-  const r = await go({ to, subject: o.subject, html: briefMail({ first: o.first, say: o.say, job: siteOf(s.jobs[o.jobId]), total: money(o.total), sub: o.sub, link: o.link, button: o.button, from: sender(s).name, look: lookOf(s.rules), sign: signed(s, sender(s).name) }) }, s)
-  return r.ok
+export const workMail = (s: Store, o: { subject: string; first: string; say: string; link: string; button: string; jobId: string; total: number; sub: string }) => ({
+  subject: o.subject,
+  html: briefMail({ first: o.first, say: o.say, job: siteOf(s.jobs[o.jobId]), total: money(o.total), sub: o.sub, link: o.link, button: o.button, from: sender(s).name, look: lookOf(s.rules), sign: signed(s, sender(s).name) }),
+})
+export async function emailWork(to: string[], m: { subject: string; html: string }): Promise<boolean> {
+  const l = clean(to)
+  return mailLive() && l.length > 0 && (await go({ to: l, ...m }, useStore.getState())).ok
 }
 
 /* ---------------- any short note (the revised tile quantities) ---------------- */

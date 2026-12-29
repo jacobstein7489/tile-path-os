@@ -84,8 +84,8 @@ async function real(): Promise<Io> {
       const { askWhatsApp } = await import("./telnyx.server");
       const r = await askWhatsApp(phone, text, choices);
       if (!r.ok) { console.error("whatsapp: which project not asked", r.why); return false; }
-      const at = new Date().toISOString(), id = `wa.out.${Date.now()}`, body = `${text}\n${choices.map((c) => c.title).join(" / ")}`;
-      await db.from(T).upsert({ collection: "notices", id, client_id: "whatsapp-out", updated_at: at, data: { id, text: `Tile OS: ${text}`, when: "Just now", kind: "field", unread: false, wa: { from: `+1${phone.replace(/\D/g, "").slice(-10)}`, to: "", body, type: "text", at, echo: true, done: true } } }, { onConflict: "collection,id" });
+      const { keepOurs } = await import("./whatsapp.server");
+      await keepOurs({ id: `wa.out.${Date.now()}`, phone, body: `${text}\n${choices.map((c) => c.title).join(" / ")}`, sent: r });
       return true;
     },
     async note(jobId, line) {

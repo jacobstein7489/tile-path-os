@@ -7,7 +7,8 @@
  *     office gives the job to one of them
  * The office's app does the rest when it's open (the to-dos, the project's history, QuickBooks: features/pocheck, poask). */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { renderAsk, renderCheck, renderNoPO, NO_REASONS } from "./popage";
+import { renderCheck } from "./checkpage";
+import { renderAsk, renderNoPO, withChanges, NO_REASONS } from "./popage";
 import { cash, changesOf, linesFrom, stampOf, sumOf, type Line } from "./poline";
 import { briefMail, sizeOf, type MailLook } from "./mailkit";
 
@@ -74,7 +75,7 @@ async function real(): Promise<Io> {
       const to = mails([who?.email, ...((who?.more || []) as any[]).filter((r) => r?.kind === "email").map((r) => r.value)]).slice(0, 2);
       if (noMail) { /* on WhatsApp only */ }
       else if (to.length) {
-        const lines: Line[] = [...(p.lines || []), ...(p.changes || []).filter((c: any) => c.status !== "pending").map((c: any) => ({ item: c.text, qty: c.qty, amount: c.amount }))];
+        const lines: Line[] = withChanges(p);
         const r = await mail(db, to, `${p.id}${rev > 1 ? ` revision ${rev}` : ""} · ${site} · your PO from Cobblestone Tile`,
           (from, look, sign) => briefMail({ first, say: `${say.charAt(0).toUpperCase()}${say.slice(1)}.`, job: site, total: cash(sumOf(lines)), sub: ["Your pay", sizeOf(lines)].filter(Boolean).join(" · "), link, button: "Open your PO", from, look, sign }));
         if (r === true) did.push("email"); else bad.push(`email: ${r}`);
@@ -125,7 +126,7 @@ export async function openedPage(token: string, q: { changed?: boolean; failed?:
       const [job, rooms, prep, who] = await Promise.all([get(io, "jobs", p.jobId), get(io, "rooms", p.jobId), get(io, "prep", p.jobId), get(io, "team", p.crew)]);
       return page(renderCheck({
         name: String(c.who || "there"), to: firstOf(who, p.crew), from: String(c.from || "the office"), id: String(p.id), job: String(job?.name || "A job"), address: siteAt(job), start: day(prep?.targetISO),
-        lines: c.lines || p.lines || [], rooms: roomsAt(rooms), sold: Number(c.sold) || undefined, change: !!c.lines,
+        lines: c.lines || p.lines || [], rooms: roomsAt(rooms), sold: Number(c.sold) || undefined, est: c.est, limit: Number(c.limit) || undefined, also: c.also, change: !!c.lines,
         said: c.ok === undefined ? undefined : { ok: !!c.ok, day: day(c.said), note: c.note, changed: c.changed }, gone: c.ok === undefined && p.status !== "Draft" && !c.lines,
       }, q));
     }

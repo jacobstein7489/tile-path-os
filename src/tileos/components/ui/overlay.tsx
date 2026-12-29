@@ -85,8 +85,10 @@ function slidesItself(el: Element | null, stop: Element): boolean {
   return false
 }
 export function Modal({
-  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked, closeInHead, ownHead, aside, asideClass,
+  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked, closeInHead, ownHead, aside, asideClass, barClass,
 }: {
+  /** a phone, opened over another window: the bar with Back, in the color of the top under it */
+  barClass?: string
   /** (Dec 26) a computer: a panel of its own color down the window's left side, its whole height — what it is and how much
    *  stay in sight while the right side scrolls. A phone: the window draws its own top in its place */
   aside?: React.ReactNode
@@ -338,7 +340,7 @@ export function Modal({
                     <CloseButton onClick={onClose} />
                   </div>
                 )}
-                <div className={cn('hidden shrink-0 items-center gap-3 bg-white pb-1 pl-4 pr-3 pt-2.5 max-sm:flex', (page || (tall && size === 'full')) && 'pt-[max(0.625rem,env(safe-area-inset-top,0px))]', inline && !page && 'max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-20 max-sm:transition-colors', inline && !page && !past && 'max-sm:pointer-events-none max-sm:bg-transparent', past && 'max-sm:shadow-[0_1px_0_rgba(20,26,36,.08)]')} data-phone-bar>
+                <div className={cn('hidden shrink-0 items-center gap-3 bg-white pb-1 pl-4 pr-3 pt-2.5 max-sm:flex', (page || (tall && size === 'full')) && 'pt-[max(0.625rem,env(safe-area-inset-top,0px))]', inline && !page && 'max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-20 max-sm:transition-colors', inline && !page && !past && 'max-sm:pointer-events-none max-sm:bg-transparent', past && 'max-sm:shadow-[0_1px_0_rgba(20,26,36,.08)]', stacked && barClass)} data-phone-bar>
                   {page ? pageBack : stacked && back}
                   <span className={cn('min-w-0 flex-1 truncate text-[0.9375rem] font-semibold text-ink transition-opacity duration-150', !past && 'opacity-0')} aria-hidden={!past} data-phone-bar-title>{(tall || inline || page) && typeof title === 'string' ? title : ''}</span>
                   {!stacked && !page && <CloseButton onClick={onClose} className={inline ? 'pointer-events-auto' : undefined} />}

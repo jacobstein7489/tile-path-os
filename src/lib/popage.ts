@@ -1,6 +1,6 @@
 /* (Dec 25, 15:30, Jacob: "How do we send it? What's their options once they get it? They can approve it, reject it, and
  * write a reason why") The pages a PO's link opens, drawn: plain HTML, no server-only code (lib/po.server and
- * lib/pocheck.server serve them). His own PO, the one someone approves before it goes, and "can you do this job?".
+ * lib/pocheck.server serve them). His own PO, and "can you do this job?" (the one someone approves first: lib/checkpage).
  * What he's paid, what for, where and when. Never what the customer pays, on an installer's.
  * (Dec 28, 19:19, Jacob: "It should be very simple with a nice link, easy, user-friendly") the job and how much on
  * Cobblestone's green, the work area by area (tap one to open it), one button at the bottom */
@@ -58,13 +58,13 @@ const CSS = `
   .said { border-radius: 18px; padding: 15px 18px; margin: 0 0 14px; font-size: 17px; font-weight: 600; } .said p { margin: 3px 0 0; font-size: 16px; font-weight: 400; } .said ul { margin: 6px 0 0; padding-left: 18px; font-size: 16px; font-weight: 400; }
   .said.ok { background: #dfece5; color: #243d33; } .said.nay { background: #ebe5da; color: #44413a; } .said.new { background: #fbefd9; color: #7a4a08; }
   @media (min-width: 700px) { main { padding-top: 22px; } .hd { border-radius: 0; } .in { padding: 26px 20px 30px; } .hd h1 { font-size: 30px; } .hd > svg { right: 6%; height: 360px; bottom: -90px; } }`;
-const shell = (o: { title: string; sub?: string; head?: string; body: string; bar?: string }) => `<!doctype html>
+export const shell = (o: { title: string; sub?: string; head?: string; body: string; bar?: string; /** a page with a look of its own */ cls?: string; css?: string }) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#2c4a3e">
-<title>${esc(o.title)}</title><meta property="og:site_name" content="Cobblestone"><meta property="og:title" content="${esc(o.title)}"><meta property="og:description" content="${esc(o.sub || "Cobblestone Tile Installation")}"><meta property="og:image" content="${SITE}/icons/icon-512.png"><link rel="icon" href="/favicon.ico"><style>${CSS}</style></head>
-<body><header class="hd">${STONE}<div class="in"><div class="logo">${STONE}Cobblestone</div>${o.head || ""}</div></header><main${o.bar ? ` class="has"` : ""}>${o.body}</main>${o.bar ? `<div class="bar">${o.bar}</div>` : ""}</body></html>`;
+<title>${esc(o.title)}</title><meta property="og:site_name" content="Cobblestone"><meta property="og:title" content="${esc(o.title)}"><meta property="og:description" content="${esc(o.sub || "Cobblestone Tile Installation")}"><meta property="og:image" content="${SITE}/icons/icon-512.png"><link rel="icon" href="/favicon.ico"><style>${CSS}${o.css || ""}</style></head>
+<body${o.cls ? ` class="${o.cls}"` : ""}><header class="hd">${STONE}<div class="in"><div class="logo">${STONE}Cobblestone</div>${o.head || ""}</div></header><main${o.bar ? ` class="has"` : ""}>${o.body}</main>${o.bar ? `<div class="bar">${o.bar}</div>` : ""}</body></html>`;
 /** the green top: the job, where, when, then how much */
-const head = (p: { job: string; address?: string; start?: string }, pay: string, sum: number, o: { share?: string; live?: boolean } = {}) =>
-  `<h1>${esc(p.job)}</h1>${p.address && p.address !== p.job ? `<a href="${esc(mapsTo(p.address))}">${esc(p.address)}</a>` : ""}${p.start ? `<span>Starts ${esc(p.start)}</span>` : ""}<div class="pay">${esc(pay)}</div><div class="sum"${o.live ? " data-total" : ""}>${money(sum)}</div>${o.share ? `<div class="share" data-share>${esc(o.share)}</div>` : ""}`;
+export const head = (p: { job: string; address?: string; start?: string }, pay: string, sum: number, o: { /** (html) how much of the estimate it is */ shareHtml?: string; live?: boolean } = {}) =>
+  `<h1>${esc(p.job)}</h1>${p.address && p.address !== p.job ? `<a href="${esc(mapsTo(p.address))}">${esc(p.address)}</a>` : ""}${p.start ? `<span>Starts ${esc(p.start)}</span>` : ""}<div class="pay">${esc(pay)}</div><div class="sum"${o.live ? " data-total" : ""}>${money(sum)}</div>${o.shareHtml ? `<div class="share">${o.shareHtml}</div>` : ""}`;
 
 /* ---------------- the work, area by area ---------------- */
 /** an area's name the way the estimator wrote it, taken apart: "POWDER BATHROOM #1 (4.25×5.75) Fully 8'" is its name, and
@@ -84,14 +84,16 @@ function byArea<T extends Any>(lines: T[], draw: (l: T, i: number) => string, o:
   }).join("");
 }
 const saysOf = (l: { note?: string }) => (l.note ? `<small>${esc(l.note)}</small>` : "");
-const perOf = (qty: string) => (/\bLF\b/i.test(qty) ? "per LF" : /\bSF\b/i.test(qty) ? "per SF" : "each");
+export const perOf = (qty: string) => (/\bLF\b/i.test(qty) ? "per LF" : /\bSF\b/i.test(qty) ? "per SF" : "each");
 const row = (l: Any & { rate?: number }) => `<div class="l"><span>${esc(l.item)}${saysOf(l)}${l.qty ? `<small>${esc([l.qty, l.rate ? `${money(l.rate)} ${perOf(l.qty)}` : ""].filter(Boolean).join(" · "))}</small>` : ""}</span><b>${money(l.amount)}</b></div>`;
-const plain = (lines: (Any & { rate?: number })[], total: number, open?: boolean) => `<section class="card">${byArea(lines, row, { open })}<div class="tot"><span>Total</span><span>${money(total)}</span></div></section>`;
+export const plain = (lines: (Any & { rate?: number })[], total: number, open?: boolean) => `<section class="card">${byArea(lines, row, { open })}<div class="tot"><span>Total</span><span>${money(total)}</span></div></section>`;
 const placesOf = (lines: Any[], r: { name: string; what: string }[]) => (r.length && !lines.some((l) => l.room) ? `<section class="card">${r.map((x) => `<div class="l"><span>${esc(x.name)}<small>${esc(x.what)}</small></span></div>`).join("")}</section>` : "");
 const tapHint = (lines: Any[], words: string) => (new Set(lines.map((l) => (l.room || "").trim().toLowerCase())).size > 1 ? `<p class="hint">${words}</p>` : "");
 const again = (o: { changed?: boolean; failed?: boolean }, changed: string, failed: string) => `${o.changed ? `<div class="said new">${changed}</div>` : ""}${o.failed ? `<div class="said new">${failed}</div>` : ""}`;
 
 /* ---------------- his PO ---------------- */
+/** everything he's paid for: its lines, and what was added since that he said yes to */
+export const withChanges = (p: { lines?: Line[]; changes?: { status: string; text: string; qty: string; amount: number }[] }): Line[] => [...(p.lines || []), ...(p.changes || []).filter((c) => c.status !== "pending").map((c) => ({ item: c.text, qty: c.qty, amount: c.amount }))];
 /** its lines as he reads them: how much of it, and his rate for it */
 export const hisLines = (ls: Line[]): PoPage["lines"] => ls.map((l) => ({ ...(l.room ? { room: String(l.room) } : {}), ...(l.note ? { note: String(l.note) } : {}), item: String(l.item || "Work"), qty: [l.qty, l.rate ? `${money(l.rate)} ${perOf(String(l.qty))}` : ""].filter(Boolean).join(" · "), amount: Number(l.amount) || 0 }));
 export function renderPO(p: PoPage, o: { changed?: boolean; failed?: boolean } = {}): string {
@@ -114,13 +116,14 @@ export const renderNoPO = (words = "This PO isn’t open anymore. Ask the office
 
 /* ---------------- (Dec 26, 21:00) looked over first, and asked who can ----------------
  * Two more pages, the same look: the one who approves a PO before it goes (David) changes what he wants and sends it on, or
- * back; and an installer asked if he can do a job says yes, no, or his own price. The boxes add up as they're typed in (a
+ * back (lib/checkpage); and an installer asked if he can do a job says yes, no, or his own price. The boxes add up as they're typed in (a
  * few lines of script; without it the server adds up the same way, lib/poline) */
-const SCRIPT = `(function(){var T=function(n){return n%1?n.toFixed(2):String(n)},N=function(v){var n=parseFloat(String(v||"").replace(/[^0-9.]/g,""));return isNaN(n)?0:n},M=function(n){return"$"+n.toLocaleString("en-US",{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})};
+export const SCRIPT = `(function(){var T=function(n){return n.toLocaleString("en-US",{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})},N=function(v){var n=parseFloat(String(v||"").replace(/[^0-9.]/g,""));return isNaN(n)?0:n},M=function(n){return"$"+n.toLocaleString("en-US",{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})};
 document.querySelectorAll("form[data-edit]").forEach(function(f){var g=function(r,n){return r.querySelector('[name="'+n+'"]')},S=function(w){var t=0;w.querySelectorAll(".e").forEach(function(r){t+=N(g(r,"pay").value)});return t};
-function add(){var t=S(f);f.querySelectorAll(".a").forEach(function(a){var b=a.querySelector("[data-asum]");if(!a.querySelector(".e"))a.remove();else if(b)b.textContent=M(S(a))});f.querySelectorAll("[data-total]").forEach(function(e){e.textContent=M(t)});var o=document.querySelector(".hd [data-total]");if(o&&f.hasAttribute("data-main"))o.textContent=M(t);var s=N(f.getAttribute("data-sold")),p=document.querySelector("[data-share]");if(p&&s)p.textContent=Math.round(t/s*100)+"% of the "+M(s)+" estimate"}
+function add(){var t=S(f);f.querySelectorAll(".a").forEach(function(a){var b=a.querySelector("[data-asum]");if(!a.querySelector(".e"))a.remove();else if(b)b.textContent=M(S(a))});var W=f.hasAttribute("data-main")?document:f;W.querySelectorAll("[data-total]").forEach(function(e){e.textContent=M(t)});var s=N(f.getAttribute("data-sold"));if(s){var p=Math.round((t+N(f.getAttribute("data-also")))/s*100),v=p>N(f.getAttribute("data-limit"));W.querySelectorAll("[data-pct]").forEach(function(e){e.textContent=p+"%";e.classList.toggle("ov",v)});W.querySelectorAll("[data-ratio]").forEach(function(e){e.style.width=Math.min(100,p)+"%";e.classList.toggle("ov",v)})}}
+f.addEventListener("adds",add);
 f.addEventListener("input",function(e){var r=e.target.closest(".e");if(!r)return;var q=g(r,"qty"),a=g(r,"rate"),p=g(r,"pay"),n=N(q?q.value:r.getAttribute("data-n"));
-if(e.target===p){if(a&&n)a.value=N(p.value)?T(Math.round(N(p.value)/n*100)/100):""}else if((e.target===q||e.target===a)&&n&&a&&N(a.value))p.value=String(Math.round(n*N(a.value)));add()});
+if(e.target===p){if(a&&n)a.value=N(p.value)?T(Math.round(N(p.value)/n*100)/100):""}else if((e.target===q||e.target===a)&&n&&a&&N(a.value))p.value=T(Math.round(n*N(a.value)));add()});
 f.addEventListener("click",function(e){var x=e.target.closest(".x");if(x){var w=x.closest(".e");if(x.dataset.sure||!g(w,"pay").value){w.remove();add()}else{x.dataset.sure="1";x.textContent="Delete";x.style.cssText="width:auto;padding:0 10px;font:600 15px/1 inherit;color:#b3402e";setTimeout(function(){delete x.dataset.sure;x.textContent="\\u00d7";x.style.cssText=""},3500)}}if(e.target.closest("[data-add]")){var t=f.querySelector("template");t.parentNode.insertBefore(t.content.cloneNode(true),t);var l=f.querySelectorAll(".e");g(l[l.length-1],"item").focus()}});
 f.addEventListener("invalid",function(e){var d=e.target.closest("details");if(d)d.open=true},true);
 f.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();e.target.blur()}});
@@ -130,40 +133,13 @@ const box = (name: string, label: string, v: string, hint = "") => `<label>${esc
 /** a PO's line in boxes. own: an installer's own price (how much is ours to say) */
 const boxes = (own = false) => (l: Line, i: number): string => {
   const u = unitOf(l), per = perOf(u).replace(/^./, (c) => c.toUpperCase());
-  const two = (n: number) => (n % 1 ? n.toFixed(2) : String(n)), rate = l.rate ? two(l.rate) : "", pay = l.amount ? two(l.amount) : "";
+  const two = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }), rate = l.rate ? two(l.rate) : "", pay = l.amount ? two(l.amount) : "";
   if (own) return `<div class="e" data-n="${l.n || 0}"><input type="hidden" name="k" value="${i}"><div class="n">${esc(l.item)}${saysOf(l)}${l.qty ? `<small>${esc(l.qty)}</small>` : ""}</div><div class="g two">${l.n ? box("rate", per, rate) : `<input type="hidden" name="rate" value="${esc(rate)}">`}${box("pay", "Your price", pay)}</div></div>`;
   return `<div class="e"><input type="hidden" name="k" value="${i}"><input type="hidden" name="item" value="${esc(l.item)}"><div class="n">${esc(l.item)}${saysOf(l)}</div><button class="x" type="button" aria-label="Delete ${esc(l.item)}">×</button><div class="g">${box("qty", l.n && u ? u : "How much", l.n ? String(l.n) : "", l.n ? "" : l.qty)}${box("rate", per, rate)}${box("pay", "Pay", pay)}</div></div>`;
 };
 const BLANK = `<template><div class="e"><input type="hidden" name="k" value=""><div class="n"><input class="w" name="item" placeholder="The work" aria-label="The work" maxlength="200"></div><button class="x" type="button" aria-label="Delete this line">×</button><div class="g">${box("qty", "How much", "")}${box("rate", "Rate", "")}${box("pay", "Pay", "")}</div></div></template>`;
 /* Enter in a box never sends it: the first button of the form is one that can't */
 const NOENTER = `<button disabled hidden></button>`;
-
-export type CheckPage = {
-  /** who looks it over, who it's for, who made it */
-  name: string; to: string; from: string; id: string; job: string; address?: string; start?: string; lines: Line[]; rooms: { name: string; what: string }[];
-  /** what the customer pays for it: how much of that this is */
-  sold?: number;
-  /** already done: sent on or back, or the office moved on without waiting */
-  said?: { ok: boolean; day?: string; note?: string; changed?: string[] }; gone?: boolean; /** it goes out again: a change to the PO he has */ change?: boolean;
-};
-export function renderCheck(p: CheckPage, o: { changed?: boolean; failed?: boolean } = {}): string {
-  const total = sumOf(p.lines), to = esc(p.to), from = esc(p.from);
-  const top = head(p, `${p.to}’s pay · ${p.id}`, total, { live: true, share: p.sold ? `${Math.round((total / p.sold) * 100)}% of the ${money(p.sold)} estimate` : "" });
-  const title = `${p.to}’s PO · ${p.job}`;
-  if (p.said || p.gone) return shell({
-    title, head: top,
-    body: `<div class="said ${p.said?.ok ? "ok" : "nay"}">${p.said ? (p.said.ok ? `Approved. It’s with ${to} now.` : `It’s back with ${from}.`) : `The office sent it to ${to} already.`}${p.said?.day ? `<p>${p.said.ok ? "You approved it" : "You sent it back"} on ${esc(p.said.day)}.</p>` : ""}${p.said?.note ? `<p>${esc(p.said.note)}</p>` : ""}${p.said?.changed?.length ? `<ul>${p.said.changed.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}</div>${plain(p.lines, total)}`,
-  });
-  return shell({
-    title, sub: `${money(total)}. Open it to approve it or change it.`, head: top,
-    body: `${again(o, "The office changed it while you had it open. Here it is now.", "It didn’t go through. Please try again.")}<p class="hi">Hi ${esc(p.name)}, ${p.change ? `${to} has this PO already. This is a change to it, for you to approve.` : `this one is for you to approve. Then it goes to ${to} by itself.`}</p>${tapHint(p.lines, "Tap an area to see it or change a number.")}
-  <form method="post" id="f" data-edit data-main data-sold="${p.sold || 0}">${NOENTER}<input type="hidden" name="v" value="${stampOf(p.lines)}">
-  <section class="card">${byArea(p.lines, boxes())}${BLANK}<button class="add" type="button" data-add>+ Add a line</button><div class="tot"><span>Total</span><span data-total>${money(total)}</span></div></section>
-  <details class="x1"><summary>Send it back to ${from}</summary><section class="card pad"><h2>What should he change?</h2><textarea name="note" maxlength="500" aria-label="A note for ${from}" placeholder="A few words"></textarea><button class="btn no" name="do" value="back" formnovalidate>Send it back</button></section></details>
-  </form>${placesOf(p.lines, p.rooms)}<script>${SCRIPT}</script>`,
-    bar: `<button class="btn yes" form="f" name="do" value="send">Approve and send to ${to}</button>`,
-  });
-}
 
 export type AskPage = {
   name: string; job: string; address?: string; start?: string; lines: Line[]; rooms: { name: string; what: string }[];

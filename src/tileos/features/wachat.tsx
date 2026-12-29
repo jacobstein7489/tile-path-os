@@ -24,6 +24,8 @@ import { loadForms, useFormReady, useWaForms } from './waforms-ui'
 import { updatePeople, andList } from './updateout'
 import { siteOf as siteManagerOf } from './steps'
 import { TOPICS, whoGets, type WaTopic } from '@/lib/wasort'
+import { splitPage } from '@/lib/walink'
+import { askStates, follow, LineButton, linePage, lineState } from './waline'
 
 export type WaChat = { key: string; phone: string; name: string; /** the client they're with */ of?: string; who?: PersonKey; items: Notice[]; last: Notice; unread: number; t: number; away: boolean; /** (Dec 27, lib/wasort) who in the office it's for, and what it's about (the last thing they wrote) */ whose?: PersonKey; topic?: WaTopic }
 
@@ -34,7 +36,7 @@ const awayKey = (id: string, me: PersonKey) => `u:${id}|${me}`
 /** (Dec 27) a bill is only for whoever does the books, and the owners; the books see the bills and nothing else */
 const maySee = (s: Store, n: Notice, me: PersonKey) => (!n.for || n.for.includes(me)) && (s.role !== 'accounting' || n.kind === 'money')
 /** new for this person: a message for someone else in the office isn't (they see it, it doesn't count) */
-const newFor = (n: Notice, me: PersonKey) => !!n.unread && !n.wa?.echo && (!n.wa?.whose || n.wa.whose === me)
+const newFor = (n: Notice, me: PersonKey) => !!n.unread && (n.wa?.echo ? !!n.wa.failed && n.wa.by === me : !n.wa?.whose || n.wa.whose === me)
 /** every WhatsApp chat this login sees: one per phone number, the newest first */
 export function waChats(s: Store, withAway = false): WaChat[] {
   const me = meOf(s.role)
@@ -60,7 +62,7 @@ export function waChats(s: Store, withAway = false): WaChat[] {
 /** what a message says: its words (a voice note: what it said), else what it is */
 export function waWords(n: Notice): string {
   const w = n.wa!
-  const words = (w.heard || w.body || '').trim()
+  const words = splitPage((w.heard || w.body || '').trim()).words
   if (words) return words
   const kind = w.type || w.media?.[0]?.type || ''
   return /audio|voice/.test(kind) ? 'A voice note' : /video/.test(kind) ? 'A video' : /image|photo/.test(kind) ? 'A photo' : n.text.replace(/^[^:]{1,60}:\s*/, '').replace(/\s·\s\d+ to-dos? made$/, '') || 'A message'
@@ -104,6 +106,8 @@ export function WaFace({ c, size = 40 }: { c: Pick<WaChat, 'who' | 'name'>; size
  * From the office's WhatsApp number. WhatsApp's rule: words of our own only within a day of their last message to the
  * office — after that, writing first takes an approved message (step 2); till then: Copy, or open WhatsApp with it. */
 const DAY = 24 * 60 * 60 * 1000
+/** (Dec 29, 10:48, Jacob: "from what number did he get it from?") the office's own WhatsApp number: the one they write to */
+export const officePhone = (s: Pick<Store, 'notices'>): string => s.notices.find((n) => n.wa?.us)?.wa?.us || s.notices.find((n) => n.wa && !n.wa.echo && ten(n.wa.to).length === 10)?.wa?.to || ''
 /** their last message to the office came in less than a day ago (a little room kept) */
 export function canWrite(s: Store, phone?: string): boolean {
   const d = ten(phone)
@@ -116,6 +120,8 @@ function keepsTo(s: Store, phone: string): { for?: PersonKey[]; kind?: Notice['k
   const last = s.notices.filter((n) => n.wa && !n.wa.echo && ten(n.wa.from) === ten(phone)).sort((a, b) => Date.parse(b.wa!.at || '') - Date.parse(a.wa!.at || ''))[0]
   return last?.for && last.kind === 'money' ? { for: last.for, kind: 'money' } : {}
 }
+/** (Dec 29) WhatsApp's own id for it (its reports come by that), and the number it went from */
+const sentBy = (r: { id?: string; from?: string }) => ({ ...(r.id ? { sid: r.id } : {}), ...(r.from ? { us: r.from } : {}) })
 /** send it from the office's number; sent: in their chat at once, on the right (WhatsApp shows it on the office phone
  *  too). It says why when it can't */
 export async function sendFromOffice(phone: string, text: string, o: { /** the same answer went to these people too */ also?: string[] } = {}): Promise<{ ok: boolean; why?: string; window?: boolean }> {
@@ -126,8 +132,9 @@ export async function sendFromOffice(phone: string, text: string, o: { /** the s
   if (!r.ok) return { ok: false, why: r.why, window: (r as { window?: boolean }).window }
   const me = meOf(st.role)
   st.commit((x) => {
-    x.notices.unshift({ id: `wa.out.${Date.now()}`, text: `${PEOPLE[me]?.short || 'The office'}: ${text}`, when: 'Just now', kind: 'field', unread: false, ...keepsTo(x, phone), wa: { from: `+1${ten(phone)}`, to: '', body: text, type: 'text', at: new Date().toISOString(), echo: true, done: true, by: me, ...(o.also?.length ? { also: o.also } : {}) } } as Notice)
+    x.notices.unshift({ id: `wa.out.${Date.now()}`, text: `${PEOPLE[me]?.short || 'The office'}: ${text}`, when: 'Just now', kind: 'field', unread: false, ...keepsTo(x, phone), wa: { from: `+1${ten(phone)}`, to: '', body: text, type: 'text', at: new Date().toISOString(), echo: true, done: true, by: me, ...sentBy(r), ...(o.also?.length ? { also: o.also } : {}) } } as Notice)
   }, undefined, { undo: false })
+  follow(r.id)
   return { ok: true }
 }
 /** (Dec 24) step 2: more than a day since they wrote — the approved "Write first" message goes now (their first name,
@@ -148,8 +155,9 @@ export async function writeFirst(phone: string, name: string, project: string, t
   const t0 = Date.now()
   st.commit((x) => {
     x.notices.unshift({ id: qid, text: `${by}: ${text}`, when: 'Just now', kind: 'field', unread: false, wa: { from: `+1${ten(phone)}`, to: '', body: text, type: 'text', at: new Date(t0 + 1).toISOString(), echo: true, done: true, by: me, waiting: true } } as Notice)
-    x.notices.unshift({ id: `wa.out.${t0}`, text: `${by}: ${words}`, when: 'Just now', kind: 'field', unread: false, wa: { from: `+1${ten(phone)}`, to: '', body: words, type: 'text', at: new Date(t0).toISOString(), echo: true, done: true, by: me, form: 'reply' } } as Notice)
+    x.notices.unshift({ id: `wa.out.${t0}`, text: `${by}: ${words}`, when: 'Just now', kind: 'field', unread: false, wa: { from: `+1${ten(phone)}`, to: '', body: words, type: 'text', at: new Date(t0).toISOString(), echo: true, done: true, by: me, form: 'reply', ...sentBy(r) } } as Notice)
   }, undefined, { undo: false })
+  follow(r.id)
   return { ok: true, id: qid }
 }
 /** (Dec 26) a page of ours to someone (his PO, a PO to check, can you do this job): our own words with its link when they
@@ -164,7 +172,8 @@ export async function sendPage(o: { phone: string; name: string; project: string
     const r = await REAL.waSendForm(o.phone, o.form, params, undefined, page).catch(() => ({ ok: false as const, why: '' }))
     if (r.ok) {
       const st = useStore.getState(), me = meOf(st.role), words = formWords(f, params)
-      st.commit((x) => { x.notices.unshift({ id: `wa.out.${Date.now()}`, text: `${PEOPLE[me]?.short || 'The office'}: ${words}`, when: 'Just now', kind: 'field', unread: false, wa: { from: `+1${ten(o.phone)}`, to: '', body: words, type: 'text', at: new Date().toISOString(), echo: true, done: true, by: me, form: o.form } } as Notice) }, undefined, { undo: false })
+      st.commit((x) => { x.notices.unshift({ id: `wa.out.${Date.now()}`, text: `${PEOPLE[me]?.short || 'The office'}: ${words}`, when: 'Just now', kind: 'field', unread: false, wa: { from: `+1${ten(o.phone)}`, to: '', body: words, type: 'text', at: new Date().toISOString(), echo: true, done: true, by: me, form: o.form, page: o.link, ...sentBy(r) } } as Notice) }, undefined, { undo: false })
+      follow(r.id)
       return { ok: true }
     }
   }
@@ -247,6 +256,8 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
   const grew = () => { if (stay.current) toEnd() }
   /* (Dec 26) the photos and videos nobody can tell the project of: asked once for the ones sent together */
   const asks = asksOf(s, c.items)
+  /* (Dec 29) ours of the last days that WhatsApp hasn't said are read: asked when the chat is opened */
+  React.useEffect(() => { void askStates(c.items.filter((n) => n.wa?.sid && Date.now() - Date.parse(n.wa.at || '') < 5 * DAY).slice(-12).map((n) => n.wa!.sid!)) }, [c.key]) // eslint-disable-line react-hooks/exhaustive-deps
   /* a to-do it made, or a touch-up (that one opens its project's touch-ups) */
   const taskOf = (id: string): { id: string; title: string; jobId?: string; open: () => void } | undefined => {
     const t = s.tasks.find((x) => x.id === id)
@@ -282,6 +293,8 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
           /* what came is shown as it is (a photo, a video, a voice note to play): its name isn't said too */
           const shown = seen(n)
           const said = !shown || !!(n.wa?.heard || n.wa?.body || '').trim()
+          /* (Dec 29) a page of ours: a button, the way it is on their phone. And how far the message got */
+          const { words: clean, page } = ours ? linePage(n) : { words: '', page: null }, got = lineState(n)
           const made = (n.wa?.made || []).map(taskOf).filter((x): x is NonNullable<ReturnType<typeof taskOf>> => !!x)
           return (
             <React.Fragment key={n.id}>
@@ -297,12 +310,13 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
                       </div>
                     )}
                     {n.wa?.form && <div className="mb-0.5 text-[0.75rem] font-semibold text-white/80" data-wa-form-msg>Approved message</div>}
-                    {said && <div className="whitespace-pre-wrap break-words" data-wa-words>{waWords(n)}</div>}
-                    <div className={cn('mt-0.5 text-right text-[0.6875rem] tnum', n.wa?.waiting ? 'text-brand-700' : ours ? 'text-white/75' : 'text-faint')} data-wa-time>{n.wa?.waiting ? 'Goes when they reply' : clock(noticeDay(list[list.length - 1]).min)}</div>
+                    {said && <div className="whitespace-pre-wrap break-words" data-wa-words>{page ? clean : waWords(n)}</div>}
+                    <div className={cn('mt-0.5 text-right text-[0.75rem] tnum', n.wa?.waiting ? 'text-brand-700' : ours ? 'text-white/80' : 'text-faint')} data-wa-time data-wa-state={n.wa?.state}>{n.wa?.waiting ? got : [clock(noticeDay(list[list.length - 1]).min), got].filter(Boolean).join(' · ')}</div>
+                    {page && <LineButton n={n} page={page} ours={ours} />}
                   </div>
                   {shown && <WaProject list={list} ask={asks.get(list[list.length - 1].id)} ours={ours} />}
                   {!!n.wa?.also?.length && <div className="mt-1 px-1 text-right text-[0.75rem] text-muted" data-wa-also>Also to {andList(n.wa.also)}</div>}
-                  {n.wa?.failed && <div className="mt-1 text-[0.75rem] text-bad-600" data-wa-failed>Didn’t go: {n.wa.failed}</div>}
+                  {n.wa?.failed && <Failed n={n} />}
                   {(n.wa?.tell || []).map((x, i) => <TellCard key={i} n={n} i={i} x={x} />)}
                   {/* what it made: tap one, it opens */}
                   {made.map((t) => (
@@ -319,6 +333,19 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
         <div ref={end} className="h-3" />
       </div>
       <WaReply c={c} />
+    </div>
+  )
+}
+
+/** it didn't go: why, and once more. One about a PO is sent again from the PO */
+function Failed({ n }: { n: Notice }) {
+  const s = useStore()
+  const [busy, setBusy] = React.useState(false)
+  const w = n.wa!, page = linePage(n).page, po = page && (page.kind === 'po' || page.kind === 'check') ? s.ipos.find((p) => p.id === page.id) : undefined
+  const again = async () => { if (po) { s.open({ t: 'ipo', id: po.id }); return } setBusy(true); const r = await sendFromOffice(w.from, w.body || ''); setBusy(false); if (!r.ok) toast(r.why || 'Couldn’t send. Try again.') }
+  return (
+    <div className="mt-1 px-1 text-right text-[0.8125rem] leading-snug text-bad-600" data-wa-failed>
+      It didn’t go. {w.failed}{(po || (!w.form && canWrite(s, w.from))) && <button type="button" onClick={again} disabled={busy} className="ml-2 min-h-8 font-semibold text-brand-700 hover:underline disabled:opacity-50" data-wa-again>{po ? `Open ${po.id}` : 'Send it again'}</button>}
     </div>
   )
 }
@@ -365,7 +392,7 @@ function WaReply({ c }: { c: WaChat }) {
   const [busy, setBusy] = React.useState<'' | 'draft' | 'send'>('')
   const [why, setWhy] = React.useState('')
   const open = canWrite(s, c.phone)
-  const ready = useFormReady('reply')
+  const ready = useFormReady('reply'), known = useWaForms((x) => !!x.forms), us = officePhone(s)
   /* (Dec 27, Jacob: "the groups that have more than one person") everyone writes in his own chat; an answer about the job
      goes to the others on it too — ticked already, one line to see who. Not a bill's, and not a thank-you */
   const job = c.who ? undefined : chatJob(s, c.items)
@@ -428,7 +455,7 @@ function WaReply({ c }: { c: WaChat }) {
   }
   return (
     <div className="shrink-0 border-t border-line-2 bg-white px-3 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] pt-2.5" data-wa-reply={open ? 'open' : 'closed'}>
-      {!open && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-closed>{ready ? 'More than a day since they wrote. Send: an approved message goes first, then yours the moment they reply.' : 'More than a day since they wrote. Until Meta approves Tile OS’s messages (Settings, Connections, WhatsApp): copy it, or open WhatsApp with it.'}</p>}
+      {!open && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-closed>{ready ? 'More than a day since they wrote. Send: an approved message goes first, then yours the moment they reply.' : known ? 'More than a day since they wrote. Until Meta approves Tile OS’s messages (Settings, Connections, WhatsApp): copy it, or open WhatsApp with it.' : 'More than a day since they wrote.'}</p>}
       {why && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-bad-600" data-wa-why>{why}</p>}
       {others.length > 0 && (open || ready) && (
         <div className="mb-2 px-1" data-wa-others={them.map((p) => p.id).join(',')}>
@@ -450,7 +477,7 @@ function WaReply({ c }: { c: WaChat }) {
       )}
       <div className="flex items-end gap-2">
         {/* (as tall as what's in it: an answer is never cut) */}
-        <textarea value={busy === 'draft' ? '' : text} rows={Math.min(6, Math.max(1, text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / (window.innerWidth < 640 ? 26 : 70))), 0)))} placeholder={busy === 'draft' ? 'Writing an answer' : 'Write an answer'} disabled={busy === 'draft'}
+        <textarea value={busy === 'draft' ? '' : text} rows={Math.min(6, Math.max(1, text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / (window.innerWidth < 640 ? 26 : 70))), 0)))} placeholder={busy === 'draft' ? 'Writing an answer' : us ? `From ${phoneShown(us)}` : 'Write an answer'} disabled={busy === 'draft'}
           onChange={(e) => { setText(e.target.value); drafts.set(c.key, e.target.value) }}
           className="max-h-40 min-h-11 flex-1 resize-none [field-sizing:content] rounded-2xl border border-line bg-pure px-3.5 py-2.5 text-[0.9375rem] leading-snug text-ink outline-none transition focus:border-brand-300 focus:ring-[0.1875rem] focus:ring-brand-50" data-wa-text />
         {ai && <button type="button" onClick={write} disabled={!!busy} aria-label="Write it for me" title="Write it for me" className={cn(BTN, 'w-11 bg-wash px-0 text-ink hover:bg-wash-2')} data-wa-draft><AiSpark className="h-5 w-5" label="" /></button>}

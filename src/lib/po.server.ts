@@ -3,7 +3,7 @@
  * opens nothing). His answer goes on the PO; the office's app does the rest (its to-dos, the project's history). */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { hisLines, renderPO, renderNoPO, NO_REASONS, type PoPage } from "./popage";
+import { hisLines, renderPO, renderNoPO, withChanges, NO_REASONS, type PoPage } from "./popage";
 
 const db = () => supabaseAdmin as any;
 const secret = () => process.env["LIST_LINK_SECRET"] || process.env["SUPABASE_SERVICE_ROLE_KEY"] || "";
@@ -28,7 +28,7 @@ const day = (iso?: string) => { const d = new Date(iso && iso.length === 10 ? is
 
 /** what he sees — from the PO, never what the customer pays */
 export function poView(p: any, job: any, rooms: any, prep: any, who: any): PoPage {
-  const lines = hisLines([...(p.lines || []), ...(p.changes || []).filter((c: any) => c.status !== "pending").map((c: any) => ({ item: c.text, qty: c.qty, amount: c.amount }))]);
+  const lines = hisLines(withChanges(p));
   const rev = Number(p.rev) || 1;
   const a = p.answer && Number(p.answer.rev) === rev ? p.answer : null;
   const answer = p.status === "Accepted" ? { ok: true, day: day(a?.at) || p.date } : p.status === "Rejected" ? { ok: false, reason: p.reason, day: p.date } : a ? { ok: !!a.ok, reason: a.reason, day: day(a.at) } : undefined;

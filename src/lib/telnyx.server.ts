@@ -6,6 +6,7 @@
  * "Messaging profile ID for inbound messages"), /v2/whatsapp/business_accounts/{id}/settings. */
 
 import { WA_FORMS, WA_LANG, formOf, blank, type WaFormState } from "./waforms";
+import { splitPage } from "./walink";
 
 export type WaNumber = { phone: string; name?: string; state: string; linked: boolean };
 export type WaConnect = { ok: true; numbers: WaNumber[]; profile: string } | { ok: false; why: string };
@@ -86,7 +87,7 @@ export async function connectTelnyx(hook: string, key = process.env["TELNYX_API_
  * Tile OS writes, someone taps Send — it goes from the office's WhatsApp number (Telnyx: POST /v2/messages/whatsapp,
  * {from, to, type: "WHATSAPP", whatsapp_message: {type: "text", text: {body}}}). WhatsApp's rule: words of our own only
  * within a day of their last message to the office; to write first, an approved form (step 2). */
-export type WaSent = { ok: true; id: string } | { ok: false; why: string; window?: boolean };
+export type WaSent = { ok: true; id: string; /** (Dec 29) the number it went from */ from?: string } | { ok: false; why: string; window?: boolean };
 
 const e164 = (p: string) => { const d = p.replace(/\D/g, ""); return d.length === 10 ? `+1${d}` : d.length >= 11 ? `+${d}` : ""; };
 /* (Dec 25, Jacob: "I couldn't send out WhatsApps… Sending: Invalid source number") the office number isn't a Telnyx
@@ -98,7 +99,10 @@ let office: Office | undefined;
 async function fromNumber(call: Call): Promise<Office | undefined> {
   if (office) return office;
   const r = await call("/whatsapp/phone_numbers?page[size]=50");
-  const n = list(r.json).find((x) => x?.phone_number || x?.phone);
+  /* (Dec 29, 10:48, Jacob: "from what number did he get it from?") more than one there: the one that's on the office's phone
+     too (WhatsApp's own app), it's the number they know and write to */
+  const all = list(r.json).filter((x) => x?.phone_number || x?.phone);
+  const n = all.find((x) => x.is_on_biz_app === true || String(x.coexistence_state || "").toLowerCase() === "active") || all[0];
   if (!n) return undefined;
   const phone = e164(String(n.phone_number || n.phone));
   if (!phone) return undefined;
@@ -132,11 +136,18 @@ export async function sendWhatsApp(to: string, text: string, key = process.env["
   const call = caller(key, f);
   const from = await fromNumber(call);
   if (!from) return { ok: false, why: "No WhatsApp number in Telnyx yet." };
-  const r = await call("/messages/whatsapp", { method: "POST", body: { from: from.phone, to: dest, type: "WHATSAPP", ...(from.profile ? { messaging_profile_id: from.profile } : {}), whatsapp_message: { type: "text", text: { body, /* (Dec 28) a link to one of our pages comes with its card: whose PO, which job, how much */ preview_url: /https:\/\/cobblestone\.lovable\.app\/p\//.test(body) } } } });
-  if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || "") };
-  const raw = JSON.stringify(r.json?.errors || r.json || "");
+  const post = (message: unknown) => call("/messages/whatsapp", { method: "POST", body: { from: from.phone, to: dest, type: "WHATSAPP", ...(from.profile ? { messaging_profile_id: from.profile } : {}), whatsapp_message: message } });
+  /* (Dec 29, 10:51, Jacob: "it's like a funny link") a page of ours goes on a button (WhatsApp: up to 1,024 letters over it).
+     It isn't taken: the words with the link, the way it was. A link comes with its card: whose PO, which job, how much */
+  const { words, page } = splitPage(body);
+  const plain = { type: "text", text: { body, preview_url: /https:\/\/cobblestone\.lovable\.app\/p\//.test(body) } };
+  const late = (x: { json: any }) => /131047|24.?hour|re-?engagement|customer service window|outside.*window/i.test(JSON.stringify(x.json?.errors || x.json || ""));
+  const button = page && words.length <= 1024 ? { type: "interactive", interactive: { type: "cta_url", body: { text: words }, action: { name: "cta_url", parameters: { display_text: page.button, url: page.url } } } } : null;
+  let r = await post(button || plain);
+  if (button && (r.status === 400 || r.status === 422) && !late(r) && !/source number/i.test(JSON.stringify(r.json || ""))) r = await post(plain);
+  if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || ""), from: from.phone };
   /* Meta's "more than 24 hours" (131047) or Telnyx's word for it */
-  if (/131047|24.?hour|re-?engagement|customer service window|outside.*window/i.test(raw)) return { ok: false, window: true, why: "It’s been more than a day since they wrote to the office, so WhatsApp needs an approved message to write first." };
+  if (late(r)) return { ok: false, window: true, why: "It’s been more than a day since they wrote to the office, so WhatsApp needs an approved message to write first." };
   return { ok: false, why: await whyNot(call, r, from) };
 }
 
@@ -154,7 +165,7 @@ export async function askWhatsApp(to: string, text: string, choices: { id: strin
     ? { type: "button", body: { text }, action: { buttons: list10.map((c) => ({ type: "reply", reply: { id: c.id, title: c.title } })) } }
     : { type: "list", body: { text }, action: { button: "Pick one", sections: [{ title: "Projects", rows: list10.map((c) => ({ id: c.id, title: cut(c.title, 24), ...(c.sub ? { description: cut(c.sub, 72) } : {}) })) }] } };
   const r = await call("/messages/whatsapp", { method: "POST", body: { from: from.phone, to: dest, type: "WHATSAPP", ...(from.profile ? { messaging_profile_id: from.profile } : {}), whatsapp_message: { type: "interactive", interactive } } });
-  if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || "") };
+  if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || ""), from: from.phone };
   return { ok: false, why: await whyNot(call, r, from) };
 }
 
@@ -235,8 +246,49 @@ export async function sendForm(to: string, formKey: string, params: string[], ke
   const from = await fromNumber(call);
   if (!from) return { ok: false, why: "No WhatsApp number in Telnyx yet." };
   const r = await call("/messages/whatsapp", { method: "POST", body: { from: from.phone, to: dest, ...(from.profile ? { messaging_profile_id: from.profile } : {}), whatsapp_message: { type: "template", template: { name: w.name, language: { policy: "deterministic", code: WA_LANG }, components: [{ type: "body", parameters: vals.map((text) => ({ type: "text", text })) }, ...(w.button && page ? [{ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: page }] }] : [])] } } } });
-  if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || "") };
+  if (r.status >= 200 && r.status < 300) return { ok: true, id: String(r.json?.data?.id || ""), from: from.phone };
   const raw = JSON.stringify(r.json?.errors || r.json || "");
   if (/132001|template.*(does not exist|not found)|not approved|132015|paused/i.test(raw)) return { ok: false, why: `Meta hasn’t approved “${w.label}” yet.` };
   return { ok: false, why: await whyNot(call, r, from) };
+}
+
+/* ---------------- (Dec 29, 10:51, Jacob: "You don't see what's going on") what became of a message of ours ----------------
+ * Taken by Telnyx isn't the same as on their phone. WhatsApp says the rest a moment later: sent, delivered, read, or that it
+ * didn't go and why. It comes as a report to the same address the messages come to (whatsapp.server), or it's asked for here */
+export type WaState = "sent" | "delivered" | "read" | "failed";
+export type WaReport = { state: WaState; why?: string };
+/** WhatsApp's reasons, by its own numbers, in plain words */
+const REASONS: [RegExp, string][] = [
+  [/131026/, "WhatsApp couldn’t deliver it. The number may not be on WhatsApp, or their WhatsApp is out of date."],
+  [/131047|24.?hour|re-?engagement/i, "It’s been more than a day since they wrote to the office."],
+  [/131049|131050|130472/, "WhatsApp held it back. It limits how many messages a person gets from companies. Try again tomorrow."],
+  [/131042/, "WhatsApp says there’s a problem with how the account is paid. Check the balance in Telnyx."],
+  [/131031|\b368\b/, "WhatsApp locked the company’s account. Look in Telnyx to see why."],
+  [/131021/, "It was sent to the office’s own number."],
+  [/131037/, "WhatsApp hasn’t approved the company’s name yet."],
+  [/133010/, "The office number isn’t connected to WhatsApp anymore. Connect it again in Settings."],
+  [/132000|132001|132005|132007|132012|132015|132016/, "WhatsApp doesn’t take this approved message right now. Look at Approved messages in Settings."],
+  [/130429|131048|131056/, "Too many messages at once. Try again in a few minutes."],
+];
+export function reasonOf(errors: any): string {
+  const list1 = Array.isArray(errors) ? errors : errors ? [errors] : [], raw = JSON.stringify(list1);
+  const known = REASONS.find(([k]) => k.test(raw));
+  if (known) return known[1];
+  const e = list1[0] || {}, t = String(e.detail || e.title || e.message || "").trim().slice(0, 160);
+  return t ? `WhatsApp says: ${t}` : "WhatsApp didn’t say why.";
+}
+/** a report, or the message itself as Telnyx has it: how far it got. Nothing to say yet: null */
+export function reportOf(type: string, p: any): WaReport | null {
+  const to = Array.isArray(p?.to) ? p.to[0] : p?.to, st = String(to?.status || p?.status || "").toLowerCase();
+  if (type === "message.failed" || /fail|undeliver|expired|reject/.test(st)) return { state: "failed", why: reasonOf(p?.errors?.length ? p.errors : to?.errors) };
+  if (type === "message.read" || st === "read") return { state: "read" };
+  if (type === "message.delivered" || st === "delivered") return { state: "delivered" };
+  if (type === "message.sent" || st === "sent" || st === "delivery_unconfirmed") return { state: "sent" };
+  return null;
+}
+/** asked for: Telnyx keeps a message ten days */
+export async function askState(id: string, key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<WaReport | null> {
+  if (!key || !/^[\w-]{8,80}$/.test(id)) return null;
+  const r = await caller(key, f)(`/messages/${encodeURIComponent(id)}`);
+  return r.status < 300 ? reportOf("", r.json?.data) : null;
 }

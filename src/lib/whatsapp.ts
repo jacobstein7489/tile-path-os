@@ -79,6 +79,16 @@ export const waSend = createServerFn({ method: "POST" })
     return sendWhatsApp(data.to, data.text);
   });
 
+/** (Dec 29, 10:51, Jacob: "You don't see what's going on") how far these messages of ours got, by WhatsApp's own ids */
+export const waHow = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { ids: string[] }) => ({ ids: (Array.isArray(d?.ids) ? d.ids : []).map(String).filter((x) => /^[\w-]{8,80}$/.test(x)).slice(0, 20) }))
+  .handler(async ({ data, context }): Promise<Record<string, { state: string; at: string; why?: string }>> => {
+    if (!data.ids.length || !(await roles(context)).some((r) => SENDS.includes(r))) return {};
+    const { statesOf } = await import("./whatsapp.server");
+    return statesOf(data.ids).catch(() => ({}));
+  });
+
 /** (Dec 24) step 2: the approved messages at Meta — how each one stands (anyone on the team); sent to Meta (the admin) */
 export const waForms = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

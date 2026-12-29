@@ -77,10 +77,9 @@ export async function takeWhatsApp(request: Request): Promise<Response> {
   /* (Dec 23) "message.received" — or the same with a "whatsapp." in front, the way a WhatsApp Business Account's own
      webhook may name it */
   const type = String(d.event_type || "").replace(/^whatsapp\./, "");
-  /* only what someone sent in (and, with the number still on the phone's WhatsApp Business app, what was answered
-     from the phone): delivery reports and the rest are nothing to keep */
-  if (type !== "message.received" && type !== "message.echo") return Response.json({ ok: true, kept: false });
   const p = d.payload || {};
+  /* (Dec 29) how far one of ours got: on its line in the chat */
+  if (type !== "message.received" && type !== "message.echo") return Response.json({ ok: true, kept: await takeReport(type, p, String(d.occurred_at || "")).catch((e) => { console.error("whatsapp: a report", e); return false; }) });
   const id = String(p.id || d.id || "").replace(/[^\w.-]/g, "").slice(0, 80);
   if (!id) return Response.json({ ok: true, kept: false });
   const from = phoneOf(p.from), to = phoneOf(p.to);
@@ -149,14 +148,66 @@ export async function sendQueued(phone: string): Promise<number> {
   for (const it of items) {
     const r = await sendWhatsApp(phone, it.text).catch((e: any) => ({ ok: false as const, why: String(e?.message || e).slice(0, 120) }));
     if (r.ok) n++;
-    const at = new Date().toISOString();
-    await db().from("tileos_records").upsert({
-      collection: "notices", id: it.id, client_id: "whatsapp-out", updated_at: at,
-      data: { id: it.id, text: `${it.name || "The office"}: ${it.text}`, when: "Just now", kind: "field", unread: false,
-        wa: { from: `+1${id}`, to: "", body: it.text, type: "text", at, echo: true, done: true, by: it.by || undefined, ...(r.ok ? {} : { failed: (r as { why?: string }).why || "It didn’t go" }) } },
-    }, { onConflict: "collection,id" });
+    await keepOurs({ id: it.id, phone, body: it.text, who: it.name, by: it.by, sent: r });
   }
   return n;
+}
+
+/* ---------------- (Dec 29, 10:51, Jacob: "I don't see it… You don't see what's going on") a message of ours, and how far it got ---------------- */
+type Sent = { ok: true; id: string; from?: string } | { ok: false; why?: string };
+/** one the server sent itself, in their chat: its words, the number it went from, and WhatsApp's own id for it (its reports come by that) */
+export async function keepOurs(o: { id: string; phone: string; body: string; who?: string; by?: string; at?: string; sent?: Sent; more?: Record<string, unknown> }): Promise<void> {
+  const at = o.at || new Date().toISOString(), sid = o.sent?.ok ? o.sent.id : "";
+  await db().from("tileos_records").upsert({ collection: "notices", id: o.id, client_id: "whatsapp-out", updated_at: new Date().toISOString(),
+    data: { id: o.id, text: `${o.who || "Tile OS"}: ${o.body}`, when: "Just now", kind: "field", unread: false,
+      wa: { from: `+1${ten(o.phone)}`, to: "", body: o.body, type: "text", at, echo: true, done: true, ...(o.by ? { by: o.by } : {}), ...(sid ? { sid, ...(o.sent?.ok && o.sent.from ? { us: o.sent.from } : {}) } : {}), ...(o.sent && !o.sent.ok ? { failed: o.sent.why || "It didn’t go." } : {}), ...o.more } } }, { onConflict: "collection,id" });
+  /* (a report can be here before its line) */
+  if (sid) { const r = await early(sid); if (r) await onLine(sid, r); }
+}
+const STEP: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 4 };
+type Got = { state: string; at: string; why?: string };
+/** a report goes on the line it's about, never backwards ("delivered" can come after "read"). false: its line isn't here yet */
+async function onLine(sid: string, r: Got): Promise<boolean> {
+  for (let n = 0; n < 4; n++) {
+    const { data: rows } = await db().from("tileos_records").select("id,data,updated_at").eq("collection", "notices").eq("data->wa->>sid", sid).limit(1);
+    const row = (rows || [])[0] as any;
+    if (!row) return false;
+    const wa = row.data?.wa || {};
+    if ((STEP[r.state] || 0) <= (STEP[wa.state] || 0)) return true;
+    const next = { ...row.data, wa: { ...wa, state: r.state, stateAt: r.at, ...(r.state === "failed" ? { failed: r.why || "WhatsApp didn’t say why." } : {}) }, ...(r.state === "failed" ? { unread: true } : {}) };
+    const { data: did } = await db().from("tileos_records").update({ data: next, client_id: "whatsapp-out", updated_at: new Date().toISOString() }).eq("collection", "notices").eq("id", row.id).eq("updated_at", row.updated_at).select("id");
+    if (did?.length) return true;
+  }
+  return true;
+}
+/** the ones that came before their line: kept by WhatsApp's id till it's asked for */
+async function early(sid: string): Promise<Got | null> {
+  const { data } = await db().from("tileos_records").select("data").eq("collection", "waState").eq("id", sid).maybeSingle();
+  if ((data as any)?.data) await db().from("tileos_records").delete().eq("collection", "waState").eq("id", sid);
+  return (data as any)?.data || null;
+}
+async function takeReport(type: string, p: any, when: string): Promise<boolean> {
+  const { reportOf } = await import("./telnyx.server");
+  const sid = String(p?.id || "").replace(/[^\w-]/g, "").slice(0, 80), r = p?.direction === "inbound" ? null : reportOf(type, p);
+  if (!sid || !r) return false;
+  const got: Got = { state: r.state, at: isNaN(Date.parse(when)) ? new Date().toISOString() : new Date(when).toISOString(), ...(r.why ? { why: r.why } : {}) };
+  if (await onLine(sid, got)) return true;
+  const { data: had } = await db().from("tileos_records").select("data").eq("collection", "waState").eq("id", sid).maybeSingle();
+  if ((STEP[got.state] || 0) > (STEP[(had as any)?.data?.state] || 0)) await db().from("tileos_records").upsert({ collection: "waState", id: sid, client_id: "whatsapp-out", updated_at: new Date().toISOString(), data: got }, { onConflict: "collection,id" });
+  /* (its line came in between) */
+  if (await onLine(sid, got)) await early(sid);
+  return true;
+}
+/** the office's screen asks how far these got (its own line is only just being saved): kept reports first, else Telnyx */
+export async function statesOf(ids: string[]): Promise<Record<string, Got>> {
+  const out: Record<string, Got> = {}, { askState } = await import("./telnyx.server");
+  await Promise.all(Array.from(new Set(ids)).slice(0, 20).map(async (sid) => {
+    const e = await early(sid).catch(() => null);
+    const a = e && e.state !== "sent" ? null : await askState(sid).catch(() => null);
+    const best = a && (STEP[a.state] || 0) > (STEP[e?.state || ""] || 0) ? { ...a, at: new Date().toISOString() } : e;
+    if (best) out[sid] = best;
+  }));
+  return out;
 }
 
 /** (Dec 23) a new message taken by one screen: kept as taken, only if nobody took it (or went through it) first — the
@@ -172,6 +223,7 @@ export async function claimNotice(id: string): Promise<boolean> {
 }
 
 /* ---------------- (Dec 26) the office writes, from the server ---------------- */
+const PAGE_AT = "https://cobblestone.lovable.app/p/";
 type Written = { ok: boolean; /** they get it once they write back (WhatsApp's rule: more than a day since they wrote) */ later?: boolean; why?: string };
 /** did they write to the office in the last day (then our own words may go) */
 async function wroteToday(phone: string): Promise<boolean> {
@@ -187,23 +239,19 @@ export async function officeWrites(o: { phone: string; first: string; project: s
   const { sendWhatsApp, sendForm } = await import("./telnyx.server");
   const { formOf, formWords } = await import("./waforms");
   const t0 = Date.now();
-  const line = async (key: string, body: string, more: Record<string, unknown> = {}, after = 0) => {
-    const at = new Date(t0 + after).toISOString();
-    await db().from("tileos_records").upsert({ collection: "notices", id: key, client_id: "whatsapp-out", updated_at: at,
-      data: { id: key, text: `Tile OS: ${body}`, when: "Just now", kind: "field", unread: false, wa: { from: `+1${id}`, to: "", body, type: "text", at, echo: true, done: true, ...(o.by ? { by: o.by } : {}), ...more } } }, { onConflict: "collection,id" });
-  };
+  const line = (id1: string, body: string, sent?: Sent, more: Record<string, unknown> = {}, after = 0) => keepOurs({ id: id1, phone: o.phone, body, by: o.by, at: new Date(t0 + after).toISOString(), sent, more });
   if (await wroteToday(o.phone).catch(() => false)) {
     const r = await sendWhatsApp(o.phone, o.text);
-    if (r.ok) { await line(`wa.out.${t0}`, o.text); return { ok: true }; }
+    if (r.ok) { await line(`wa.out.${t0}`, o.text, r); return { ok: true }; }
     if (!r.window) return { ok: false, why: r.why };
   }
   const f = await sendForm(o.phone, o.form, [o.first, o.project], undefined, undefined, o.page);
-  if (f.ok) { await line(`wa.out.${t0}`, formWords(formOf(o.form)!, [o.first, o.project]), { form: o.form }); return { ok: true }; }
+  if (f.ok) { await line(`wa.out.${t0}`, formWords(formOf(o.form)!, [o.first, o.project]), f, { form: o.form, page: PAGE_AT + o.page }); return { ok: true }; }
   const w = await sendForm(o.phone, "reply", [o.first, o.project]);
   if (!w.ok) return { ok: false, why: w.why };
   const q = `wa.q.${t0.toString(36)}`;
   await queueAfterReply(o.phone, { id: q, text: o.text, name: "Tile OS", by: o.by });
-  await line(`wa.out.${t0}`, formWords(formOf("reply")!, [o.first, o.project]), { form: "reply" });
-  await line(q, o.text, { waiting: true }, 1);
+  await line(`wa.out.${t0}`, formWords(formOf("reply")!, [o.first, o.project]), w, { form: "reply" });
+  await line(q, o.text, undefined, { waiting: true }, 1);
   return { ok: true, later: true };
 }
