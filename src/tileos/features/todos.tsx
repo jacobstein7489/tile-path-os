@@ -1,14 +1,15 @@
 /* A project's to-dos, one person's — the window behind the one line on Today ("2052 West County · To do · Wrap up ·
  * Take in tiles"): everything right here, no second page — its tick (done, quietly; the last one says so), its words
  * (tap them to change them), who (tap the circle: the same Who as everywhere), its day (tap it to move it), and ···
- * (delete it; its notes and history if you need them). Done today stays on the list, ticked, so you see how far it
- * got. One more is added right at the bottom. */
+ * (delete it; its notes and history if you need them). (Dec 28) Done: it leaves the list, and "2 done" at the end has
+ * it (ui/donefold). One more is added right under what's left. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
-import { Check, ListTodo, Plus, MoreHorizontal, Trash2, History, CalendarDays } from 'lucide-react'
+import { Check, ListTodo, Plus, MoreHorizontal, Trash2, History, CalendarDays, UserRound } from 'lucide-react'
 import { useStore, meOf, addHist, kindOfTask as histKind, NOW, clockNow, watchingOf } from '@/tileos/store'
 import { Modal, Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { Button, Avatar } from '@/tileos/components/ui/core'
+import { DoneFold, useTickOff } from '@/tileos/components/ui/donefold'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import type { Task } from '@/tileos/data/work'
@@ -96,14 +97,14 @@ export function TodosModal({ jobId, who, level }: { jobId: string; who: PersonKe
       onClose={s.close}
       title="To-dos"
       inlineClose
-      header={<ListHead kind={{ icon: <ListTodo />, label: 'To-dos' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={open.length ? `${open.length} left${done.length ? ` · ${done.length} done` : ''}` : all ? `All ${all} done` : 'No to-dos yet'} who={who} me={me} when="Today" attrs={{ 'data-todos-head': '' }}
+      header={<ListHead kind={{ icon: <ListTodo />, label: 'To-dos' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={open.length ? `${open.length} left` : all ? (all === 1 ? 'Done' : `All ${all} done`) : 'No to-dos yet'} who={who} me={me} when="Today" attrs={{ 'data-todos-head': '' }}
         /* (Dec 8) Who and When on top: every one still open, in one go — handed on, the list goes with them */
         whoPick={open.length ? { people: insidePeople(s), me, current: who, onPick: (p) => { if (p === who) return; handAll(open.map((t) => t.id), p); s.close(); s.open({ t: 'todos', jobId, who: p }) } } : undefined}
         whenPick={open.length ? { value: 'Today', onPick: (v) => moveAll(open.map((t) => t.id), v) } : undefined} />}
       bodyClass="px-6 py-5 max-sm:px-4"
     >
       <div className="-mx-6 -my-5 max-sm:-mx-4" data-todos={jobId}>
-        {[...open, ...done].map((t) => <TodoLine key={t.id} t={t} last={open.length === 1} />)}
+        {open.map((t) => <TodoLine key={t.id} t={t} last={open.length === 1} top={who} />)}
         {/* one more, right here — on the same line as the words above it */}
         <div className={cn(WIN_LIST_ROW, 'py-1.5')}>
           <div className="grid min-h-9 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2.5">
@@ -113,13 +114,16 @@ export function TodosModal({ jobId, who, level }: { jobId: string; who: PersonKe
             {words.trim() ? <Button size="sm" variant="primary" onClick={add}>Add</Button> : <span />}
           </div>
         </div>
+        <DoneFold n={done.length} className="border-t border-line-2 px-6 max-sm:px-4">{done.map((t) => <TodoLine key={t.id} t={t} last={false} />)}</DoneFold>
       </div>
     </Modal>
   )
 }
 
-/** one to-do in the window: tick · its words (tap: change them) · who (tap the circle) · its day (tap: move it) · ··· */
-export function TodoLine({ t, last }: { t: Task; last: boolean }) {
+/** one to-do in the window: tick · its words (tap: change them) · who (tap the circle) · its day (tap: move it) · ···
+ *  (Dec 28) The person and the day the window's top says already aren't said again on every line: one short line each.
+ *  To move or hand on just one: ··· → Who and when shows them on its line */
+export function TodoLine({ t, last, top }: { t: Task; last: boolean; /** whose list the window's top says it is, for today */ top?: PersonKey }) {
   const s = useStore()
   const me = meOf(s.role)
   const d = dayOf(t)
@@ -128,6 +132,13 @@ export function TodoLine({ t, last }: { t: Task; last: boolean }) {
   const [words, setWords] = React.useState(t.title)
   const save = () => { const v = words.trim(); setEditing(false); if (v && v !== t.title) editTask(t.id, { title: v }); else setWords(t.title) }
   const people = insidePeople(s)
+  const lastNow = React.useRef(last)
+  lastNow.current = last
+  const [going, tickOff] = useTickOff(() => tick(t.id, lastNow.current))
+  const line = React.useRef<HTMLDivElement>(null)
+  const checked = isDone || going
+  const [own, setOwn] = React.useState(false)
+  const noWho = isDone || (!own && !!top && t.owner === top), noDay = isDone || (!own && !!top && /^today$/i.test(d.text))
   /* who — the same Who as everywhere; its day — tap it to move it */
   const whoBtn = (
     <WhoMenu pick={{ people, me, current: t.owner, onPick: (p) => s.reassignTask(t.id, p) }}
@@ -138,12 +149,12 @@ export function TodoLine({ t, last }: { t: Task; last: boolean }) {
       trigger={<button type="button" aria-label={`When · ${t.title}`} className={cn('inline-flex h-8 shrink-0 items-center rounded-md px-2 text-[0.8125rem] tnum transition hover:bg-wash-2 max-sm:h-7', d.late ? 'font-medium text-bad-600' : 'text-muted', cls)} data-todos-when>{d.text || <CalendarDays className="h-3.5 w-3.5 text-faint" />}</button>} />
   )
   return (
-    <div className={WIN_LIST_ROW} data-todos-line={t.id} data-done={isDone ? '' : undefined}>
+    <div ref={line} className={WIN_LIST_ROW} data-todos-line={t.id} data-done={isDone ? '' : undefined}>
     <div className={WIN_LIST_GRID}>
       {/* its tick — a bigger spot to tap than it looks */}
-      <button type="button" onClick={() => (isDone ? untick(t.id) : tick(t.id, last))} aria-label={isDone ? `Not done · ${t.title}` : `Done · ${t.title}`} title={isDone ? 'Ticked by mistake? Tap: not done' : undefined}
-        className={cn(WIN_TICK, isDone ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#cfc9be] hover:border-brand-500 hover:bg-brand-50')} data-todos-tick>
-        {isDone && <Check className="h-3 w-3" strokeWidth={3} />}
+      <button type="button" onClick={() => (isDone ? untick(t.id) : tickOff(line.current))} aria-label={isDone ? `Not done · ${t.title}` : `Done · ${t.title}`} title={isDone ? 'Ticked by mistake? Tap: not done' : undefined}
+        className={cn(WIN_TICK, checked ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#cfc9be] hover:border-brand-500 hover:bg-brand-50', going && 'check-pop')} data-todos-tick>
+        {checked && <Check className="h-3 w-3" strokeWidth={3} />}
       </button>
       {/* its words, whole — tap them to change them right here */}
       {editing ? (
@@ -152,19 +163,18 @@ export function TodoLine({ t, last }: { t: Task; last: boolean }) {
           aria-label="What the to-do is" className="-my-1 w-full min-w-0 resize-none rounded-lg border border-brand-300 bg-white px-2 py-1 text-[0.9375rem] text-ink outline-none ring-[0.1875rem] ring-brand-50" data-todos-words-edit data-editing />
       ) : (
         <button type="button" disabled={isDone} onClick={() => { setWords(t.title); setEditing(true) }} title={isDone ? undefined : 'Tap to change the words'}
-          className={cn('-mx-1.5 min-w-0 rounded-md px-1.5 py-1 text-left text-[0.9375rem] leading-snug transition enabled:cursor-text enabled:hover:bg-wash-2', isDone ? 'text-muted line-through decoration-faint' : 'text-ink')} data-todos-words>
+          className={cn('-mx-1.5 min-w-0 rounded-md px-1.5 py-1 text-left text-[0.9375rem] leading-snug transition enabled:cursor-text enabled:hover:bg-wash-2', isDone ? 'text-ink-2' : 'text-ink')} data-todos-words>
           <span className="break-words">{t.title}</span>
         </button>
       )}
       {/* who, and its day — each in its own column, straight down every line (a phone: under the words) */}
-      <div className={WIN_CELLS}>
-        {isDone ? <span /> : <span className="flex min-w-0 items-center justify-center max-sm:-ml-1.5 max-sm:gap-1" data-todos-who-cell>{whoBtn}<span className="text-[0.8125rem] text-muted sm:hidden">{PEOPLE[t.owner]?.short}</span></span>}
-        {isDone
-          ? <span className="text-right text-[0.8125rem] font-medium text-[#2c8a5b]">Done</span>
-          : <span className="flex min-w-0 items-center justify-end max-sm:justify-start" data-todos-when-cell><span className="text-[0.8125rem] text-faint sm:hidden" aria-hidden>·</span>{whenBtn('-mr-2 max-sm:mr-0')}</span>}
+      <div className={cn(WIN_CELLS, noWho && noDay && 'max-sm:hidden')}>
+        {noWho ? <span className="max-sm:hidden" /> : <span className="flex min-w-0 items-center justify-center max-sm:-ml-1.5 max-sm:gap-1" data-todos-who-cell>{whoBtn}<span className="text-[0.8125rem] text-muted sm:hidden">{PEOPLE[t.owner]?.short}</span></span>}
+        {noDay ? <span className="max-sm:hidden" /> : <span className={cn('flex min-w-0 items-center justify-end max-sm:justify-start', noWho && 'max-sm:-ml-2')} data-todos-when-cell>{!noWho && <span className="text-[0.8125rem] text-faint sm:hidden" aria-hidden>·</span>}{whenBtn('-mr-2 max-sm:mr-0')}</span>}
       </div>
       <Menu align="end" width={240} trigger={<button type="button" aria-label={`More for ${t.title}`} className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center justify-self-end rounded-lg text-faint transition hover:bg-wash-2 hover:text-ink max-sm:h-7', WIN_MORE)} data-todos-more><MoreHorizontal className="h-4 w-4" /></button>}>
         <MenuItem icon={<History className="h-4 w-4" />} onSelect={() => s.open({ t: 'task', id: t.id })} data-todos-open>Notes and history</MenuItem>
+        {!isDone && !own && noWho && <MenuItem icon={<UserRound className="h-4 w-4" />} onSelect={() => setOwn(true)} data-todos-own>Who and when</MenuItem>}
         <MenuSep />
         <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete('Delete this to-do?', () => removeTask(t.id), t.title)} data-todos-delete>Delete</MenuItem>
       </Menu>

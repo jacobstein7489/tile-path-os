@@ -447,7 +447,7 @@ export function ScopeTalkModal({ jobId, room, level }: { jobId: string; room?: s
                     <button key={x.say + i} type="button" disabled={!x.ok || busy} onClick={() => setTicks((o) => ({ ...o, [x.say]: !on }))} role="checkbox" aria-checked={on} className="flex w-full items-start gap-3 border-t border-line-2 px-4 py-2.5 text-left first:border-t-0 enabled:row-hover" data-talk-change={i} data-talk-ok={x.ok || undefined}>
                       <span className={cn('mt-0.5 inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-[0.3125rem] border', on ? 'border-brand-600 bg-brand-600 text-white' : 'border-[#c9ced6] bg-white')}>{on && <Check className="h-3 w-3" strokeWidth={3.2} />}</span>
                       <span className="min-w-0 flex-1">
-                        <span className={cn('block break-words text-[0.9375rem]', x.ok ? 'text-ink' : 'text-muted line-through decoration-faint')}>{x.say}</span>
+                        <span className={cn('block break-words text-[0.9375rem]', x.ok ? 'text-ink' : 'text-muted')}>{x.say}</span>
                         {x.why && <span className="block text-[0.8125rem] text-warn-700">{x.why}</span>}
                         {x.warn && <span className="block text-[0.8125rem] font-medium text-bad-600" data-talk-warn>{x.warn}</span>}
                       </span>

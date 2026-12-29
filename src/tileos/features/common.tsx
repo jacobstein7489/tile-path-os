@@ -102,7 +102,7 @@ export function TaskRow({ t, showJob = true, compact }: { t: Task; showJob?: boo
         <Check className="h-3.5 w-3.5" strokeWidth={3} />
       </button>
       <div className="min-w-0 flex-1">
-        <div className={cn('truncate text-[0.9375rem] font-medium max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:text-[0.90625rem] max-sm:leading-snug', done ? 'text-muted line-through decoration-faint' : 'text-ink')}>{t.title}</div>
+        <div className={cn('truncate text-[0.9375rem] font-medium max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:text-[0.90625rem] max-sm:leading-snug', done ? 'text-muted' : 'text-ink')}>{t.title}</div>
         <div className="mt-1 flex min-w-0 items-center gap-2 text-[0.8125rem] text-muted">
           {showJob && job && (
             <span className="inline-flex min-w-0 items-center gap-1.5">

@@ -1077,7 +1077,7 @@ function NoteRow({ e, n }: { e: Estimate; n: EstNote }) {
       </button>
       {isAi ? <Sparkles className="mt-[0.125rem] h-3.5 w-3.5 shrink-0 text-vio-600" /> : <StickyNote className="mt-[0.125rem] h-3.5 w-3.5 shrink-0 text-warn-600" />}
       <span className="min-w-0 flex-1 text-[0.84375rem] leading-snug">
-        <span className={cn(n.done ? 'text-muted line-through' : 'text-ink')}>{n.text}</span>
+        <span className={cn(n.done ? 'text-muted' : 'text-ink')}>{n.text}</span>
         <span className="ml-2 whitespace-nowrap text-[0.75rem] text-muted">{isAi ? 'From the plans · check it' : `${PEOPLE[n.by].short} · ${n.date}`}</span>
       </span>
       {mine && !isAi && !n.done && (

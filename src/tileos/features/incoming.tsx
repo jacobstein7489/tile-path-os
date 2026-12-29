@@ -119,11 +119,11 @@ function newsNow(s: Store): News[] {
     /* one you only watch, and what the app itself put on your list, are on their lists: not news to stop for */
     if (!from || (t.owner !== me && !t.also?.includes(me))) return
     const urgent = !!t.urgent && t.owner === me
-    out.push({ key: tag(t, me), who: from, title: nudged ? `${short(from)} reminded you` : urgent ? `Urgent from ${short(from)}` : `${short(from)} ${t.owner === me ? 'gave you a to-do' : 'shared a to-do with you'}`, sub: line(t.short || t.title, jobOf(t.jobId)), gave: !nudged && !urgent, open: () => useStore.getState().open({ t: 'task', id: t.id }) })
+    out.push({ key: tag(t, me), who: from, title: nudged ? `${short(from)} reminded you` : urgent ? `Urgent from ${short(from)}` : `${short(from)} ${t.owner === me ? 'gave you a to-do' : 'shared a to-do with you'}`, sub: line(jobOf(t.jobId), t.short || t.title), gave: !nudged && !urgent, open: () => useStore.getState().open({ t: 'task', id: t.id }) })
   })
-  notesNow(s).forEach(({ t, l }) => out.push({ key: noteTag(t, l.at), who: l.who, title: `${short(l.who)}: ${l.text}`, sub: line(t.short || t.title, jobOf(t.jobId)), open: () => useStore.getState().open({ t: 'task', id: t.id }) }))
+  notesNow(s).forEach(({ t, l }) => out.push({ key: noteTag(t, l.at), who: l.who, title: `${short(l.who)}: ${l.text}`, sub: line(jobOf(t.jobId), t.short || t.title), open: () => useStore.getState().open({ t: 'task', id: t.id }) }))
   meetingsNow(s).forEach((e) => out.push({ key: evTag(e), who: e.by, title: `${short(e.by)} set ${e.kind === 'walkthrough' ? 'a walkthrough' : 'a meeting'} with you`, sub: line(e.title, e.date === TODAY ? timeLabel(e.start) : `${labelFromIso(e.date)}, ${timeLabel(e.start)}`), open: () => useStore.getState().open({ t: 'event', id: e.id }) }))
-  nudgedSteps(s).forEach(({ job, step, n }) => out.push({ key: stepTag(job, step, n!.at), who: n!.by, title: `${short(n!.by)} reminded you`, sub: line(step.short || step.label, job.name), open: () => openStep(job.id, step.key) }))
+  nudgedSteps(s).forEach(({ job, step, n }) => out.push({ key: stepTag(job, step, n!.at), who: n!.by, title: `${short(n!.by)} reminded you`, sub: line(jobOf(job.id), step.short || step.label), open: () => openStep(job.id, step.key) }))
   updatesNow(s).filter((n) => n.wa || !/^(Note|Urgent|New) from /.test(n.text)).forEach((n) => {
     if (n.wa?.whose && n.wa.whose !== me) return
     const v = readNotice(n, jobOf(n.jobId))

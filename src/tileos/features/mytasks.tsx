@@ -81,6 +81,7 @@ import { talkOf, talkKey, streetOf, type TalkTo, type TgdPart } from './talkgo'
 import { tileStoreOf } from './tiles'
 import { useAtJobCheck, AtJobLine } from './atjob'
 import { lateOf as lateItems } from './late'
+import { DoneFold } from '@/tileos/components/ui/donefold'
 /** (Dec 18) who makes a PO — the same as + New's Purchase order (not the site manager, not the crew) */
 const canOrder = (role: Role) => (['owner', 'pm', 'office', 'estimator', 'materials'] as Role[]).includes(role)
 
@@ -663,8 +664,8 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
                 before it — its words stay ink */}
             {red && !done && <span className="shrink-0 self-center text-[0.75rem] font-semibold text-bad-700" aria-hidden data-row-problem-tag>Problem</span>}
             {typeof title === 'string'
-              ? <FitLine text={title} className={cn('shrink', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})} />
-              : <span className={cn('min-w-0', done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>}
+              ? <FitLine text={title} className={cn('shrink', done && !leaving && 'text-ink-2', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})} />
+              : <span className={cn('min-w-0', done && !leaving && 'text-ink-2', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>}
             {red && !done && <span className="sr-only" data-row-problem>Problem</span>}
           </div>
         </div>
@@ -732,7 +733,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
           {dot}
           {/* (Dec 7) done: a line through it, so it reads as done at a glance */}
           <div className={cn('max-h-[1.3125rem] overflow-hidden break-words text-[0.9375rem] leading-[1.3125rem] @lg:max-h-none @lg:whitespace-nowrap @lg:[mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)] @2xl:text-[0.96875rem]', done ? 'text-muted' : 'text-ink')} data-row-line>
-            <span className={cn(done && 'line-through decoration-[#a8a39a] decoration-1', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
+            <span className={cn(done && !leaving && 'text-ink-2', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>
               {lead && <span className="font-semibold text-ink" data-row-lead>{lead}<span className="font-normal text-faint"> · </span></span>}
               {title}
             </span>
@@ -4674,6 +4675,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const punchDueWords = (p: typeof openTouch[number]) => { const d = punchDue(p); return d ? d.text : '' }
   const sameWho = openTouch.length > 1 && openTouch.every((p) => p.owner && p.owner === openTouch[0].owner)
   const sameDay = openTouch.length > 1 && openTouch.every((p) => (p.due || '') === (openTouch[0].due || ''))
+  const fixer = sameWho ? <><Avatar who={openTouch[0].owner!} size={18} /><span className="text-ink-2">{openTouch[0].owner === meOf(s.role) ? 'You fix them' : `${PEOPLE[openTouch[0].owner!]?.short} fixes them`}</span></> : null
   /* the touch-ups' next step — this window's main button (anyone who can change them; not the crew, not the client) */
   const tnWin = touch.length && job && t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role) ? touchNext(s, job) : null
   const touchStep = tnWin && tnWin.step !== 'add' && tnWin.open.some((p) => p.taskId === t.id) ? tnWin : null
@@ -4938,10 +4940,15 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       {/* touch-ups: the checklist itself, on white — tick them right here, change their words, add photos */}
       {touch.length > 0 && (
         <div data-task-touchups>
-          {(sameWho || sameDay) && <div className="flex items-center gap-2 px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8b867d]" data-touchups-same>{sameWho && <><Avatar who={openTouch[0].owner!} size={18} /><span className="text-ink-2">{openTouch[0].owner === me ? 'You' : PEOPLE[openTouch[0].owner!]?.short} fixes {openTouch.length === 1 ? 'it' : 'them'}</span></>}{sameWho && sameDay && openTouch[0].due && <span aria-hidden>·</span>}{sameDay && openTouch[0].due && <span>{punchDueWords(openTouch[0])}</span>}</div>}
+          {(sameWho || sameDay) && <div className="flex items-center gap-2 px-3.5 pb-2 text-[0.8125rem] font-semibold text-[#8b867d]" data-touchups-same>{sameWho && (t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role)
+            /* tapped: all of them to someone else */
+            ? <WhoMenu pick={{ people: Array.from(new Set([...CREWS.filter((c) => !isOff(s, 'crew', c)), ...fieldPeople(s, job)])), me, current: openTouch[0].owner, onPick: (k) => setPunchOwner(openTouch.map((p) => p.id), k) }} trigger={<button type="button" className="-mx-1.5 inline-flex min-h-8 items-center gap-2 rounded-md px-1.5 transition hover:bg-black/[.04]" data-touchups-who-all>{fixer}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>} />
+            : fixer)}{sameWho && sameDay && openTouch[0].due && <span aria-hidden>·</span>}{sameDay && openTouch[0].due && <span>{punchDueWords(openTouch[0])}</span>}</div>}
           <div className={WIN_LIST_CARD}>
-            {touch.map((p) => <TouchupLine key={p.id} p={p} win same={sameWho && sameDay ? { who: true, day: true } : sameWho ? { who: true } : sameDay ? { day: true } : undefined} />)}
+            {touch.filter((p) => p.status !== 'verified').map((p) => <TouchupLine key={p.id} p={p} win same={sameWho && sameDay ? { who: true, day: true } : sameWho ? { who: true } : sameDay ? { day: true } : undefined} />)}
             {t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role) && <AddTouchup taskId={t.id} />}
+            {/* (Dec 28) checked: off the list, "2 checked" at its end */}
+            <DoneFold n={touch.length - openTouch.length} word="checked">{touch.filter((p) => p.status === 'verified').map((p) => <TouchupLine key={p.id} p={p} win />)}</DoneFold>
           </div>
         </div>
       )}

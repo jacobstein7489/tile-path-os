@@ -1,23 +1,22 @@
 import * as React from 'react'
 import {
   HardHat, Ban, ArrowRight, ClipboardList, AlertTriangle, ArrowLeftRight, Truck, Camera, ListPlus, CheckCircle2, Circle, Clock3, XCircle,
-  Package, Wallet, Users, FileText, MapPin, LayoutGrid, ShieldCheck, Sparkles, Lock, CalendarDays, Plus, Layers3, Receipt, ChevronRight, Check,
+  LayoutGrid, ShieldCheck, Sparkles, Lock, Plus, Receipt, Check,
 } from 'lucide-react'
-import { Section, Word, Who as KitWho, Empty as KitEmpty } from './kit'
-import { toast } from '@/tileos/lib/pop'
+import { Section, Empty as KitEmpty } from './kit'
 import { useStore } from '@/tileos/store'
-import { Card, CardHeader, Button, Pill, Avatar, Count, Empty, NumberBadge, IconCircle, TextInput, Field, Chip } from '@/tileos/components/ui/core'
+import { Card, CardHeader, Button, Pill, Avatar, Count, Empty, IconCircle, TextInput } from '@/tileos/components/ui/core'
 import { Modal, Tip } from '@/tileos/components/ui/overlay'
-import { Swatch } from '@/tileos/components/ui/swatch'
-import { Ring, Bar } from '@/tileos/components/ui/progress'
+import { Ring } from '@/tileos/components/ui/progress'
 import { TaskRow } from '../common'
 import { cn, TONE } from '@/tileos/lib/utils'
 import { PEOPLE, personOf, type Job, type Tone } from '@/tileos/data/model'
 import { SURF_LABEL, SURF_TONE, surfacePct, type Room, type Surface, tileOf } from '@/tileos/data/jobs'
 import { shortNow } from '@/tileos/data/work'
-import { sendToSite, setPunch, addPunch, buildRooms, verificationDone } from '../flows'
+import { sendToSite, addPunch, buildRooms, verificationDone } from '../flows'
 import { openChangeFor, openRoom } from '../field'
 import { WhatsGoingOn, NotesCard } from './going-on'
+import { TouchupsList } from '../touchups'
 import type { JobTab } from './workspace'
 import { shiftText, NOW } from '@/tileos/lib/today'
 
@@ -454,8 +453,6 @@ function ReadyOverview({ job, setTab }: { job: Job; setTab: (t: JobTab) => void 
 }
 
 /* ---------------- punch / closeout ---------------- */
-const PUNCH_STEPS = ['Open', 'Working', 'Ready to verify', 'Verified']
-const PUNCH_IDX = { open: 0, working: 1, verify: 2, verified: 3 }
 export function CloseOverview({ job, setTab, simple }: { job: Job; setTab: (t: JobTab) => void; simple?: boolean }) {
   const s = useStore()
   const items = s.punch.filter((p) => p.jobId === job.id)
@@ -480,7 +477,6 @@ export function CloseOverview({ job, setTab, simple }: { job: Job; setTab: (t: J
       <Section
         title="Touch-ups"
         count={left.length || undefined}
-        right={items.length ? `${items.length - left.length} of ${items.length} fixed` : undefined}
         action={<Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => s.open({ t: 'punchnew', jobId: job.id })}>Add touch-ups</Button>}
       >
         {adding && (
@@ -490,28 +486,7 @@ export function CloseOverview({ job, setTab, simple }: { job: Job; setTab: (t: J
             <Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
           </div>
         )}
-        {items.map((p) => (
-          <div key={p.id} className="grid min-h-[3rem] grid-cols-[minmax(0,1fr)_8rem_7rem_7.5rem] items-center gap-4 border-t border-line-2 px-5 py-2 first:border-t-0 max-md:grid-cols-[minmax(0,1fr)_7.5rem] max-sm:px-4">
-            <span className="min-w-0">
-              <span className={cn('block truncate text-[0.875rem] font-semibold', p.status === 'verified' ? 'text-muted line-through decoration-faint' : 'text-ink')}>{p.text}</span>
-              <span className="block truncate text-[0.78125rem] text-muted">{p.where}{p.note ? ` · ${p.note}` : ''}</span>
-            </span>
-            <span className="max-md:hidden"><Word tone={p.status === 'verified' ? 'ok' : undefined}>{PUNCH_STEPS[PUNCH_IDX[p.status]]}</Word></span>
-            <KitWho who={p.owner} className="max-md:hidden" />
-            <span className="text-right">
-              {p.status === 'verify' && <Button size="xs" onClick={() => setPunch(p.id, 'verified')}>Verify</Button>}
-              {p.status === 'working' && <Button size="xs" onClick={() => setPunch(p.id, 'verify')}>Ready to verify</Button>}
-              {p.status === 'open' && (hold && /waiting/i.test(p.note || '') ? (
-                <Tip label="The return is on hold. Decide the thinset first">
-                  <span className="inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-ink-2"><Lock className="h-3.5 w-3.5" />On hold</span>
-                </Tip>
-              ) : (
-                <Button size="xs" onClick={() => setPunch(p.id, 'working')}>Start</Button>
-              ))}
-              {p.status === 'verified' && <Word tone="ok">Done</Word>}
-            </span>
-          </div>
-        ))}
+        {items.length > 0 && <TouchupsList job={job} />}
         {!items.length && <KitEmpty>No touch-ups. Add them when the GC or the client finds something.</KitEmpty>}
       </Section>
       {!simple && <Section

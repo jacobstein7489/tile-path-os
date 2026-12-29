@@ -618,7 +618,7 @@ function FlowRow({ n, last, name, what, starts, then, who, more, off, ...rest }:
     <div className={cn('grid min-h-[2.875rem] grid-cols-[1.25rem_minmax(0,1fr)_auto_2rem] items-center gap-x-3 border-t border-line-2 px-4 py-2', off && 'bg-wash')} title={[`Starts ${starts}`, `Then ${then}`].join(' · ')} {...rest}>
       <span className={cn('inline-flex h-5 w-5 items-center justify-center rounded-full text-[0.6875rem] font-semibold tnum', off ? 'bg-wash text-faint' : 'bg-[#e9edf9] text-brand-700')}>{n}</span>
       <span className="min-w-0">
-        <span className={cn('block break-words text-[0.875rem] font-medium leading-snug', off ? 'text-faint line-through decoration-[#cfc8bc]' : 'text-ink')}>{name}</span>
+        <span className={cn('block break-words text-[0.875rem] font-medium leading-snug', off ? 'text-faint' : 'text-ink')}>{name}</span>
         {what && <span className="mt-0.5 block break-words text-[0.78125rem] leading-snug text-muted" data-step-what>{what}</span>}
       </span>
       <span className="min-w-0">{who}</span>

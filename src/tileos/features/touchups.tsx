@@ -4,11 +4,11 @@
  * And a note on a project: say it (or type it), add photos or videos — it goes into the project's Latest. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
-import { Plus, Check, Camera, Play, MoreHorizontal, Hourglass, Trash2, RotateCcw, ChevronDown, ChevronRight, CalendarDays, Sparkles, History, UserRound } from 'lucide-react'
+import { Plus, Check, Camera, Play, MoreHorizontal, Hourglass, Trash2, RotateCcw, CalendarDays, Sparkles, History, UserRound } from 'lucide-react'
 import { useStore, meOf, NOW, addHist } from '@/tileos/store'
-import { Button, Avatar, TextArea, Field } from '@/tileos/components/ui/core'
-import { Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop } from '@/tileos/components/ui/overlay'
-import { BAND_SUB, BAND_SUB_LABEL, BandCount } from '@/tileos/components/ui/page'
+import { Button, Avatar, TextArea } from '@/tileos/components/ui/core'
+import { Modal, Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
+import { DoneFold, useTickOff } from '@/tileos/components/ui/donefold'
 import { cn } from '@/tileos/lib/utils'
 import { keepMedia, showFile } from '@/tileos/lib/files'
 import { PEOPLE, CREWS, type PersonKey, type Job } from '@/tileos/data/model'
@@ -44,11 +44,12 @@ const isVideo = (f?: FileRec) => !!f && (/^video\//.test(f.type) || /\.(mov|mp4|
 export function TouchupsList({ job, bare, win }: { job: Job; /** inside the project's To do: its own band says Touch-ups — no "To fix" band, no empty word */ bare?: boolean; /** in its own window: the window's lines */ win?: boolean }) {
   const s = useStore()
   const jobId = job.id
-  const [showDone, setShowDone] = React.useState(false)
   const items = s.punch.filter((p) => p.jobId === jobId).sort((a, b) => ORDER[a.status] - ORDER[b.status])
   const open = items.filter((p) => p.status === 'open' || p.status === 'working')
   const check = items.filter((p) => p.status === 'verify')
   const done = items.filter((p) => p.status === 'verified')
+  /* all of them the same person's, the same day (or none yet): not said on every line */
+  const same = open.length > 0 && !bare ? { who: open.every((p) => p.owner && p.owner === open[0].owner), day: open.every((p) => (p.due || '') === (open[0].due || '') && !/^Due /.test(p.note || '')) && !open[0].due } : undefined
   const canAdd = !['accounting', 'client'].includes(s.role)
   const started = ['installation', 'punch', 'closeout', 'complete'].includes(job.stage) || job.kind === 'repair'
   return (
@@ -62,18 +63,10 @@ export function TouchupsList({ job, bare, win }: { job: Job; /** inside the proj
       )}
       {/* the project's To do: what's left, one list (the ones fixed and waiting to be checked last); checked ones aren't on it */}
       {bare && [...open, ...check].map((p) => <TouchupLine key={p.id} p={p} />)}
-      {/* in a window with nothing fixed yet: just the lines, the same as a to-do's window (its top says "3 to fix") */}
-      {!bare && open.length > 0 && (win && !check.length && !done.length ? open.map((p) => <TouchupLine key={p.id} p={p} win />) : <Part label="To fix" n={open.length} win={win}>{open.map((p) => <TouchupLine key={p.id} p={p} win={win} />)}</Part>)}
-      {!bare && check.length > 0 && <Part label="Fixed · to check" n={check.length} win={win}>{check.map((p) => <TouchupLine key={p.id} p={p} win={win} />)}</Part>}
-      {!bare && done.length > 0 && (
-        <div>
-          <button onClick={() => setShowDone(!showDone)} className={cn(BAND_SUB, 'group w-full text-left max-sm:px-4', win ? 'px-6' : 'px-5')}>
-            <span className={BAND_SUB_LABEL}>Checked</span><BandCount n={done.length} sub />
-            {showDone ? <ChevronDown className="h-3.5 w-3.5 text-muted" /> : <ChevronRight className="h-3.5 w-3.5 text-muted" />}
-          </button>
-          {showDone && done.map((p) => <TouchupLine key={p.id} p={p} win={win} />)}
-        </div>
-      )}
+      {/* (Dec 28) one list: what's left to fix, then what's fixed and waits to be checked (its line says so). What's checked
+          is off it: "2 checked" at the end has them */}
+      {!bare && [...open, ...check].map((p) => <TouchupLine key={p.id} p={p} win={win} same={same} />)}
+      {!bare && <DoneFold n={done.length} word="checked" className={cn('border-t border-line-2 first:border-t-0 max-sm:px-4', win ? 'px-6' : 'px-5')}>{done.map((p) => <TouchupLine key={p.id} p={p} win={win} />)}</DoneFold>}
     </>
   )
 }
@@ -122,8 +115,11 @@ export function TouchupsModal({ jobId, level }: { jobId: string; level: number }
   const open = items.filter((p) => p.status !== 'verified')
   const step = canStep && tn && tn.step !== 'add' ? tn : null
   /* (Dec 8) Who does it: tap to hand them on (Yakov books the return visit and checks them) — not while the installer
-     has them to fix (then it's his) */
-  const leadPick: WhoPick | undefined = canStep && tn && tn.step !== 'fix' ? { people: insidePeople(s), me, current: tn.who, onPick: (k) => setTouchWho(jobId, k) } : undefined
+     has them to fix: then it hands all of those to someone else */
+  const fixing = open.filter((p) => p.status !== 'verify')
+  const leadPick: WhoPick | undefined = !canStep || !tn ? undefined
+    : tn.step !== 'fix' ? { people: insidePeople(s), me, current: tn.who, onPick: (k) => setTouchWho(jobId, k) }
+      : fixing.length > 0 && fixing.every((p) => p.owner === tn.who) ? { people, me, current: tn.who, onPick: (k) => setPunchOwner(fixing.map((p) => p.id), k) } : undefined
   return (
     <Modal
       level={level}
@@ -160,16 +156,6 @@ export function TouchupsModal({ jobId, level }: { jobId: string; level: number }
     </Modal>
   )
 }
-function Part({ label, n, win, children }: { label: string; n: number; win?: boolean; children: React.ReactNode }) {
-  return (
-    <div>
-      {/* (a to-do list's groups are the soft beige band — the green one is only for a page's record lists) */}
-      <div className={cn(BAND_SUB, 'max-sm:px-4', win ? 'px-6' : 'px-5')}><span className={BAND_SUB_LABEL}>{label}</span><BandCount n={n} sub /></div>
-      {children}
-    </div>
-  )
-}
-
 /** a touch-up's day: its own, or what its note said ("Due Fri") — and whether it's gone by */
 export function punchDue(p: PunchItem): { text: string; late: boolean } | null {
   const d = p.due || p.note?.match(/^Due (.+)$/)?.[1]
@@ -183,7 +169,7 @@ export function punchDue(p: PunchItem): { text: string; late: boolean } | null {
  *  and ··· (a photo, on hold, delete). Where it is and what it waits on, in gray under it; its photos in a small row.
  *  The tick: the crew ticks it done (the site manager checks it next); anyone else ticking it has checked it. Laid out
  *  by the room it has: wide (a project's To do) in columns; narrow (a window, a phone) who and when under the words */
-export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: one line on the window's own lines */ win?: boolean; /** all of them the same person's, the same day: not said on each line */ same?: { who?: boolean; day?: boolean } }) {
+export function TouchupLine({ p, win, same: same0 }: { p: PunchItem; /** in a window: one line on the window's own lines */ win?: boolean; /** all of them the same person's, the same day: not said on each line */ same?: { who?: boolean; day?: boolean } }) {
   const s = useStore()
   const pick = React.useRef<HTMLInputElement>(null)
   const [waitOpen, setWaitOpen] = React.useState(false)
@@ -209,10 +195,16 @@ export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: o
   /* the crew says it's done; whoever checks (the site manager, the office) — checked, in one tap */
   const crew = s.role === 'crew'
   const canTick = canEdit && !done && !(toCheck && crew)
-  const tick = () => { if (canTick) setPunch(p.id, crew && !toCheck ? 'verify' : 'verified') }
+  /* (Dec 28) checked: its line folds away. The crew's Done stays on the list, waiting to be checked */
+  const line = React.useRef<HTMLDivElement>(null)
+  /* (Dec 28) just this one to someone else, or another day: ··· → Who and when shows them on its line */
+  const [own, setOwn] = React.useState(false)
+  const same = own ? undefined : same0
+  const [going, tickOff] = useTickOff(() => setPunch(p.id, 'verified'))
+  const tick = () => { if (!canTick) return; if (crew && !toCheck) setPunch(p.id, 'verify'); else tickOff(line.current) }
   const tickWord = crew && !toCheck ? 'Done' : 'Checked'
   /* its day — or, fixed: waiting to be checked; checked */
-  const day = done ? { text: 'Checked', cls: 'font-medium text-[#2c8a5b]' } : toCheck ? { text: 'Fixed · to check', cls: 'font-medium text-brand-700' } : due ? { text: due.text, cls: due.late ? 'font-medium text-bad-600' : 'text-muted' } : null
+  const day = done ? null : toCheck ? { text: 'Fixed · to check', cls: 'font-medium text-brand-700' } : due ? { text: due.text, cls: due.late ? 'font-medium text-bad-600' : 'text-muted' } : null
   const saveWords = () => {
     const v = words.trim()
     setEditing(false)
@@ -233,8 +225,8 @@ export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: o
   /* its tick — a bigger spot to tap than it looks */
   const tickBtn = (cls: string) => (
     <button type="button" disabled={!canTick} onClick={tick} aria-label={done ? `Checked · ${p.text}` : `${tickWord} · ${p.text}`} title={done ? 'Checked' : toCheck && crew ? 'Fixed · the site manager checks it' : tickWord}
-      className={cn(cls, done ? 'bg-ok-500 text-white' : toCheck ? 'bg-brand-600 text-white enabled:hover:bg-ok-500' : 'border-[0.09375rem] border-[#cfc9be] enabled:hover:border-brand-500 enabled:hover:bg-brand-50')} data-touchup-tick>
-      {(done || toCheck) && <Check className="h-3 w-3" strokeWidth={3} />}
+      className={cn(cls, going && 'check-pop', done || going ? 'bg-ok-500 text-white' : toCheck ? 'bg-brand-600 text-white enabled:hover:bg-ok-500' : 'border-[0.09375rem] border-[#cfc9be] enabled:hover:border-brand-500 enabled:hover:bg-brand-50')} data-touchup-tick>
+      {(done || going || toCheck) && <Check className="h-3 w-3" strokeWidth={3} />}
     </button>
   )
   const wordsEl = editing ? (
@@ -247,13 +239,14 @@ export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: o
       <span className="break-words">{p.text}</span>
     </button>
   ) : (
-    <span className={cn('min-w-0 break-words text-[0.9375rem] leading-snug', done ? 'text-muted line-through decoration-faint' : 'text-ink')} data-touchup-text>{p.text}</span>
+    <span className={cn('min-w-0 break-words text-[0.9375rem] leading-snug', done ? 'text-ink-2' : 'text-ink')} data-touchup-text>{p.text}</span>
   )
   const fileIn = !done && <input ref={pick} type="file" accept="image/*,video/*" multiple className="hidden" aria-label={`Photos or videos of ${p.text}`} onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; if (l.length) void addMedia(p, l) }} />
   const moreMenu = (cls?: string) => (
     <Menu align="end" width={270} trigger={<button aria-label={`More for ${p.text}`} className={cn('inline-flex h-8 w-8 items-center justify-center rounded-lg text-faint transition hover:bg-wash-2 hover:text-ink', cls)} data-touchup-more><MoreHorizontal className="h-4 w-4" /></button>}>
       {!done && <MenuItem icon={<Camera className="h-4 w-4" />} onSelect={() => pick.current?.click()} data-touchup-photo>Add a photo or video</MenuItem>}
       {!done && <MenuItem icon={<Hourglass className="h-4 w-4" />} onSelect={() => setWaitOpen(true)} data-touchup-hold>{waiting ? 'Change what it’s waiting on' : 'Put it on hold'}</MenuItem>}
+      {open && !own && (same0?.who || same0?.day) && <MenuItem icon={<UserRound className="h-4 w-4" />} onSelect={() => setOwn(true)} data-touchup-own>Who and when</MenuItem>}
       {waiting && <MenuItem icon={<Check className="h-4 w-4" />} onSelect={() => set({ note: undefined }, 'Not on hold any more')}>Not on hold any more</MenuItem>}
       {p.status !== 'open' && <MenuItem icon={<RotateCcw className="h-4 w-4" />} onSelect={() => setPunch(p.id, 'open')} data-touchup-reopen>Not done after all</MenuItem>}
       {canEdit && (
@@ -291,13 +284,13 @@ export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: o
       ? <WhoMenu pick={whoPick} trigger={<button type="button" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:bg-wash-2 max-sm:h-7 max-sm:w-7" aria-label={`Who does it · ${p.text}`} title={whoName} data-touchup-who-pick>{dot}</button>} />
       : <span className="inline-flex h-8 w-8 items-center justify-center max-sm:h-7 max-sm:w-7" title={whoName}>{dot}</span>
     return (
-      <div data-touchup={p.id} data-touchup-status={p.status} data-touchup-owner={p.owner || 'none'} data-touchup-win className={cn(WIN_LIST_ROW, dropCls)} {...drop.props}>
+      <div ref={line} data-touchup={p.id} data-touchup-status={p.status} data-touchup-owner={p.owner || 'none'} data-touchup-win className={cn(WIN_LIST_ROW, dropCls)} {...drop.props}>
         <div className={WIN_LIST_GRID}>
           {tickBtn(WIN_TICK)}
           {wordsEl}
-          <div className={WIN_CELLS}>
-            <span className={cn('flex min-w-0 items-center justify-center max-sm:-ml-1.5 max-sm:gap-1', same?.who && !done && !toCheck && 'invisible max-sm:hidden')} data-touchup-who>{whoBtn}<span className="text-[0.8125rem] text-muted sm:hidden">{whoName}</span></span>
-            <span className={cn('flex min-w-0 items-center justify-end text-right text-[0.8125rem] max-sm:justify-start', same?.day && !done && !toCheck && 'invisible max-sm:hidden')} data-touchup-when>{day && <span className="text-faint sm:hidden" aria-hidden>·&nbsp;</span>}{when('-mr-2 justify-end max-sm:mr-0')}</span>
+          <div className={cn(WIN_CELLS, done && 'max-sm:hidden')}>
+            <span className={cn('flex min-w-0 items-center justify-center max-sm:-ml-1.5 max-sm:gap-1', (done || same?.who) && 'invisible max-sm:hidden')} data-touchup-who>{whoBtn}<span className="text-[0.8125rem] text-muted sm:hidden">{whoName}</span></span>
+            <span className={cn('flex min-w-0 items-center justify-end text-right text-[0.8125rem] max-sm:justify-start', same?.day && !toCheck && 'invisible max-sm:hidden')} data-touchup-when>{day && !same?.who && <span className="text-faint sm:hidden" aria-hidden>·&nbsp;</span>}{when('-mr-2 justify-end max-sm:mr-0')}</span>
           </div>
           <span className={cn('flex justify-end', WIN_MORE)}>{fileIn}{moreMenu('max-sm:h-7')}</span>
         </div>
@@ -313,7 +306,7 @@ export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: o
     )
   }
   return (
-    <div data-touchup={p.id} data-touchup-status={p.status} data-touchup-owner={p.owner || 'none'} className={cn('@container border-t border-line-2 px-5 py-2.5 max-sm:px-4', dropCls)} {...drop.props}>
+    <div ref={line} data-touchup={p.id} data-touchup-status={p.status} data-touchup-owner={p.owner || 'none'} className={cn('@container border-t border-line-2 px-5 py-2.5 max-sm:px-4', dropCls)} {...drop.props}>
       <div className="grid min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-3 @3xl:grid-cols-[1.25rem_minmax(0,1fr)_9rem_7.5rem_auto]">
         {tickBtn('relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition before:absolute before:-inset-2.5')}
         {wordsEl}

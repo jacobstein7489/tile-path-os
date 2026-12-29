@@ -5,12 +5,12 @@
  *   The same step on many projects (get the tile paperwork from the store): the projects down the left, the one picked
  *     open on the right, done right there. */
 import * as React from 'react'
-import { Check, EyeOff, PackageCheck, Truck, ClipboardList, ListChecks, BellRing } from 'lucide-react'
+import { EyeOff, Truck, ClipboardList, ListChecks, BellRing } from 'lucide-react'
 import { ListHead, WIN_ROW, WIN_ROW_GRID, WIN_LIST_CARD, WIN_CAP, WinTile } from './winhead'
 import { useStore, meOf, isRequest } from '@/tileos/store'
 import { Button, Avatar } from '@/tileos/components/ui/core'
 import { Modal, MenuItem } from '@/tileos/components/ui/overlay'
-import { BAND, BAND_LABEL } from '@/tileos/components/ui/page'
+import { DoneFold } from '@/tileos/components/ui/donefold'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, crewWords, type Job, type PersonKey } from '@/tileos/data/model'
 import { md, TODAY } from '@/tileos/lib/today'
@@ -33,7 +33,7 @@ export function DailiesModal({ who, jobs: only, level }: { who?: PersonKey; /** 
     return only?.length ? all.filter((d) => only.includes(d.jobId)) : all.filter((d) => !who || siteOf(st, st.jobs[d.jobId]) === who)
   }
   /* one line a job and a day (Dec 7: every day missed is its own line, "Dec 3 not sent") — the list as it was when it
-     opened: sending one doesn't move the rest, it says Sent */
+     opened. (Dec 28) Sent: it's off the list, "2 sent" at its end */
   const [list] = React.useState(() => {
     const all = due()
     const lines: { jobId: string; crew?: PersonKey; missed?: string }[] = all.map((d) => ({ jobId: d.jobId, crew: d.crew, missed: d.missed }))
@@ -46,6 +46,31 @@ export function DailiesModal({ who, jobs: only, level }: { who?: PersonKey; /** 
   const sentN = list.filter(sent).length
   const theirs = person !== me && s.role !== 'site'
   const missedN = left.filter((d) => d.missed).length
+  const line = (d: (typeof list)[number]) => {
+    const j = s.jobs[d.jobId]
+    const ok = sent(d)
+    const crew = `${crewWords(d.crew)} · `
+    return (
+      /* on the window's own lines: the crew's circle under the marks above, the project under their names */
+      <div key={`${d.jobId}:${d.missed || ''}`} className={WIN_ROW} data-daily-row={d.jobId} data-daily-day={d.missed || 'today'} data-sent={ok ? '1' : '0'}>
+        <div className={cn(WIN_ROW_GRID, 'min-h-10')}>
+          <span className="justify-self-center">{d.crew ? <Avatar who={d.crew} size={22} /> : <ClipboardList className="h-4 w-4 text-faint" />}</span>
+          <span className="min-w-0">
+            <span className="block break-words text-[0.9375rem] font-medium leading-snug text-ink">{j?.name || 'A project'}</span>
+            <span className="block break-words text-[0.8125rem] leading-snug text-muted">{d.missed && !ok
+              /* a day that was missed: just that, in red — which day, nothing else to read */
+              ? <span className="font-medium text-bad-600">{md(d.missed)} · not sent</span>
+              : <>{crew}{j?.pct ?? 0}% installed</>}</span>
+          </span>
+          {ok ? null
+            : theirs
+              /* someone else's: a missed day already says so in red — today's isn't late yet */
+              ? (d.missed ? null : <span className="shrink-0 text-[0.8125rem] text-muted">Not sent yet</span>)
+              : <Button size="sm" className="shrink-0" onClick={() => s.open({ t: 'daily', jobId: d.jobId, day: d.missed })} data-daily-send={d.jobId}>{d.missed ? `Send ${md(d.missed)}’s` : 'Send update'}</Button>}
+        </div>
+      </div>
+    )
+  }
   return (
     <Modal
       level={level}
@@ -53,37 +78,13 @@ export function DailiesModal({ who, jobs: only, level }: { who?: PersonKey; /** 
       onClose={s.close}
       title="Send the daily updates"
       /* (Dec 7) its kind on top, what to do big — the same as a to-do's window (never "Daily updates" twice) */
-      header={<ListHead kind={{ icon: <ClipboardList />, label: 'Daily updates' }} title="Send the daily updates" sub={`${sentN} of ${list.length} sent`} who={person} me={me} when={missedN ? `Today · ${missedN} late` : 'Today'} whenTone={missedN ? 'late' : undefined} attrs={{ 'data-dailies-head': '' }}
+      header={<ListHead kind={{ icon: <ClipboardList />, label: 'Daily updates' }} title="Send the daily updates" sub={left.length ? `${list.length - sentN} to send` : 'All sent'} who={person} me={me} when={missedN ? `Today · ${missedN} late` : 'Today'} whenTone={missedN ? 'late' : undefined} attrs={{ 'data-dailies-head': '' }}
         /* (Dec 7) someone else's (the admin looking): Remind them — it buzzes their phone */
         actions={theirs && left.length ? <WinTile main icon={<BellRing />} onClick={() => { remindLine(person, `Send the daily updates · ${left.length} not sent`, { t: 'dailies', who: person }); s.close() }} data-dailies-remind>Remind {PEOPLE[person]?.short || 'them'}</WinTile> : undefined} />}
     >
       <div className={WIN_LIST_CARD} data-dailies>
-        {list.map((d) => {
-          const j = s.jobs[d.jobId]
-          const ok = sent(d)
-          const crew = `${crewWords(d.crew)} · `
-          return (
-            /* on the window's own lines: the crew's circle under the marks above, the project under their names */
-            <div key={`${d.jobId}:${d.missed || ''}`} className={WIN_ROW} data-daily-row={d.jobId} data-daily-day={d.missed || 'today'} data-sent={ok ? '1' : '0'}>
-              <div className={cn(WIN_ROW_GRID, 'min-h-10')}>
-                <span className="justify-self-center">{d.crew ? <Avatar who={d.crew} size={22} /> : <ClipboardList className="h-4 w-4 text-faint" />}</span>
-                <span className="min-w-0">
-                  <span className="block break-words text-[0.9375rem] font-medium leading-snug text-ink">{j?.name || 'A project'}</span>
-                  <span className="block break-words text-[0.8125rem] leading-snug text-muted">{d.missed && !ok
-                    /* a day that was missed: just that, in red — which day, nothing else to read */
-                    ? <span className="font-medium text-bad-600">{md(d.missed)} · not sent</span>
-                    : <>{crew}{j?.pct ?? 0}% installed</>}</span>
-                </span>
-                {ok
-                  ? <span className="inline-flex shrink-0 items-center gap-1 text-[0.8125rem] font-semibold text-[#2c8a5b]"><Check className="h-4 w-4" strokeWidth={2.5} />Sent</span>
-                  : theirs
-                    /* someone else's: a missed day already says so in red — today's isn't late yet */
-                    ? (d.missed ? null : <span className="shrink-0 text-[0.8125rem] text-muted">Not sent yet</span>)
-                    : <Button size="sm" className="shrink-0" onClick={() => s.open({ t: 'daily', jobId: d.jobId, day: d.missed })} data-daily-send={d.jobId}>{d.missed ? `Send ${md(d.missed)}’s` : 'Send update'}</Button>}
-              </div>
-            </div>
-          )
-        })}
+        {list.filter((d) => !sent(d)).map(line)}
+        <DoneFold n={sentN} word="sent">{list.filter(sent).map(line)}</DoneFold>
         {!list.length && <div className="py-8 text-center text-[0.875rem] text-muted">Every daily update is sent.</div>}
       </div>
     </Modal>
@@ -99,49 +100,49 @@ export function TripsModal({ who, day, level }: { who?: PersonKey; day?: string;
   const inDay = (t: Task) => { const iso = taskIso(t); return day && day !== 'now' ? true : !iso || iso <= TODAY }
   const [ids] = React.useState(() => useStore.getState().tasks.filter((t) => isRequest(t) && t.state === 'now' && !t.urgent && realOwner(useStore.getState(), t.owner) === person && inDay(t)).map((t) => t.id))
   const list = ids.map((id) => s.tasks.find((t) => t.id === id)).filter((t): t is Task => !!t)
-  const jobs = Array.from(new Set(list.map((t) => t.jobId)))
-  const left = list.filter((t) => t.state !== 'done').length
+  const open = list.filter((t) => t.state !== 'done'), came = list.filter((t) => t.state === 'done')
+  const jobs = Array.from(new Set(open.map((t) => t.jobId)))
   const mine = person === me || s.role === 'site'
+  const line = (t: Task) => {
+    const done = t.state === 'done'
+    const due = taskIso(t)
+    const late = !done && !!due && due < TODAY
+    return (
+      /* on the window's own lines: who asked (their circle) under the marks above, the thing under their names */
+      <div key={t.id} className={WIN_ROW} data-trip={t.id} data-done={done ? '1' : '0'}>
+        <div className={cn(WIN_ROW_GRID, 'min-h-10 max-sm:grid-cols-[1rem_minmax(0,1fr)]')}>
+          <span className="justify-self-center">{t.by && PEOPLE[t.by] ? <Avatar who={t.by} size={22} /> : <Truck className="h-4 w-4 text-faint" />}</span>
+          <span className="min-w-0">
+            <span className={cn('block break-words text-[0.9375rem] leading-snug', done ? 'text-ink-2' : 'font-medium text-ink')}>{t.req?.what || t.title}</span>
+            <span className={cn('block break-words text-[0.8125rem] leading-snug', late ? 'font-medium text-bad-600' : 'text-muted')}>{[t.by && PEOPLE[t.by] ? `${t.by === me ? 'You' : PEOPLE[t.by].short} asked` : '', due ? (late ? `was due ${md(due)}` : due === TODAY ? 'today' : `by ${md(due)}`) : ''].filter(Boolean).join(' · ')}</span>
+          </span>
+          <span className="shrink-0 max-sm:col-start-2 max-sm:mt-1.5">
+            {done ? <span className="text-[0.8125rem] text-muted">{s.jobs[t.jobId]?.name}</span>
+              : mine
+                ? <TripButtons t={t} />
+                : <span className="inline-flex items-center gap-1 text-[0.8125rem] text-muted">{t.req?.trip === 'onway' ? <><Truck className="h-4 w-4" />On the way</> : 'Not yet'}</span>}
+          </span>
+        </div>
+      </div>
+    )
+  }
   return (
     <Modal
       level={level}
       size="md"
       onClose={s.close}
       title="Things to bring"
-      header={<ListHead kind={{ icon: <Truck />, label: 'Bring to the job' }} title="Things to bring" sub={left ? `${left} still to drop off` : 'All dropped off'} who={person} me={me} when="Today" attrs={{ 'data-trips-head': '' }} />}
+      header={<ListHead kind={{ icon: <Truck />, label: 'Bring to the job' }} title="Things to bring" sub={open.length ? `${open.length} to drop off` : 'All dropped off'} who={person} me={me} when="Today" attrs={{ 'data-trips-head': '' }} />}
     >
       <div className="flex flex-col gap-[1.375rem] sm:gap-3.5" data-trips>
         {jobs.map((jobId) => (
           <section key={jobId} aria-label={s.jobs[jobId]?.name || 'A project'}>
             <div className={WIN_CAP} data-band>{s.jobs[jobId]?.name || 'A project'}</div>
-            <div className={WIN_LIST_CARD}>
-            {list.filter((t) => t.jobId === jobId).map((t) => {
-              const done = t.state === 'done'
-              const due = taskIso(t)
-              const late = !done && !!due && due < TODAY
-              return (
-                /* on the window's own lines: who asked (their circle) under the marks above, the thing under their names */
-                <div key={t.id} className={WIN_ROW} data-trip={t.id} data-done={done ? '1' : '0'}>
-                  <div className={cn(WIN_ROW_GRID, 'min-h-10 max-sm:grid-cols-[1rem_minmax(0,1fr)]')}>
-                    <span className="justify-self-center">{t.by && PEOPLE[t.by] ? <Avatar who={t.by} size={22} /> : <Truck className="h-4 w-4 text-faint" />}</span>
-                    <span className="min-w-0">
-                      <span className={cn('block break-words text-[0.9375rem] leading-snug', done ? 'text-muted line-through decoration-faint' : 'font-medium text-ink')}>{t.req?.what || t.title}</span>
-                      <span className={cn('block break-words text-[0.8125rem] leading-snug', late ? 'font-medium text-bad-600' : 'text-muted')}>{[t.by && PEOPLE[t.by] ? `${t.by === me ? 'You' : PEOPLE[t.by].short} asked` : '', due ? (late ? `was due ${md(due)}` : due === TODAY ? 'today' : `by ${md(due)}`) : ''].filter(Boolean).join(' · ')}</span>
-                    </span>
-                    <span className="shrink-0 max-sm:col-start-2 max-sm:mt-1.5">
-                      {done
-                        ? <span className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-[#2c8a5b]"><PackageCheck className="h-4 w-4" />Dropped off</span>
-                        : mine
-                          ? <TripButtons t={t} />
-                          : <span className="inline-flex items-center gap-1 text-[0.8125rem] text-muted">{t.req?.trip === 'onway' ? <><Truck className="h-4 w-4" />On the way</> : 'Not yet'}</span>}
-                    </span>
-                  </div>
-                </div>
-              )
-            })}
-            </div>
+            <div className={WIN_LIST_CARD}>{open.filter((t) => t.jobId === jobId).map(line)}</div>
           </section>
         ))}
+        {/* (Dec 28) dropped off: off the list */}
+        {came.length > 0 && <div className={WIN_LIST_CARD}><DoneFold n={came.length} word="dropped off">{came.map(line)}</DoneFold></div>}
         {!list.length && <div className="py-8 text-center text-[0.875rem] text-muted">Nothing to bring.</div>}
       </div>
     </Modal>
@@ -159,33 +160,34 @@ export function StepBatchModal({ k, jobs, level }: { k: string; jobs: string[]; 
   const doneN = items.filter(fin).length
   const open = items.filter((x) => !fin(x) && !isIgnored(s, me, stepIgnore(x.job.id, k)))
   const title = todoOf(items[0].v)
+  const line = (x: (typeof items)[number]) => {
+    const done = fin(x)
+    const off = !done && isIgnored(s, me, stepIgnore(x.job.id, k))
+    const w = stepWords(s, x.job, x.v, me)
+    const note = done ? '' : x.v.state === 'now' && x.v.note ? x.v.note.split(/ — | · |\. (?=[A-Z])/)[0] : w.text
+    const go = () => openStep(x.job.id, k)
+    return (
+      <div key={x.job.id} role="button" tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go() } }}
+        className={cn(WIN_ROW, 'cursor-pointer outline-none transition-colors hover:bg-wash/70 focus-visible:bg-wash')} data-batch-job={x.job.id} data-state={x.v.state}>
+        <div className={cn(WIN_ROW_GRID, 'min-h-11')}>
+          <span className="justify-self-center"><StepIcon state={x.v.state} size={16} /></span>
+          <span className="min-w-0">
+            <span className={cn('block break-words text-[0.9375rem] font-medium leading-snug', done ? 'text-muted' : 'text-ink')} data-batch-name>{x.job.name}</span>
+            {(off || note) && <span className="block break-words text-[0.8125rem] leading-snug text-muted">{off ? 'Ignored · off your Today' : note}</span>}
+          </span>
+          {done ? null
+            : <Button size="sm" className="shrink-0" onClick={(e) => { e.stopPropagation(); go() }} data-batch-open={x.job.id}>{x.v.action?.label ? shortAction(x.v.action.label) : 'Open'}</Button>}
+        </div>
+      </div>
+    )
+  }
   const more = open.length ? [<MenuItem key="ignore" icon={<EyeOff className="h-4 w-4" />} hint="Off your Today. Still on each project" onSelect={() => { ignoreThings(open.map((x) => stepIgnore(x.job.id, k))); s.close() }} data-batch-ignore>{open.length === 1 ? 'Ignore' : `Ignore all ${open.length}`}</MenuItem>] : []
   return (
     <Modal level={level} size="md" side onClose={s.close} title={title}
-      header={<ListHead kind={{ icon: <ListChecks />, label: 'Getting ready' }} title={title} sub={doneN ? `${items.length} projects · ${doneN} done` : `${items.length} projects`} who={me} me={me} when="Today" more={more} attrs={{ 'data-batch-head': '' }} />}>
+      header={<ListHead kind={{ icon: <ListChecks />, label: 'Getting ready' }} title={title} sub={open.length ? `${open.length} ${open.length === 1 ? 'project' : 'projects'}` : 'All done'} who={me} me={me} when="Today" more={more} attrs={{ 'data-batch-head': '' }} />}>
       <div className={WIN_LIST_CARD} data-step-batch={k} data-batch-list>
-        {items.map((x) => {
-          const done = fin(x)
-          const off = !done && isIgnored(s, me, stepIgnore(x.job.id, k))
-          const w = stepWords(s, x.job, x.v, me)
-          const note = done ? '' : x.v.state === 'now' && x.v.note ? x.v.note.split(/ — | · |\. (?=[A-Z])/)[0] : w.text
-          const go = () => openStep(x.job.id, k)
-          return (
-            <div key={x.job.id} role="button" tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go() } }}
-              className={cn(WIN_ROW, 'cursor-pointer outline-none transition-colors hover:bg-wash/70 focus-visible:bg-wash')} data-batch-job={x.job.id} data-state={x.v.state}>
-              <div className={cn(WIN_ROW_GRID, 'min-h-11')}>
-                <span className="justify-self-center"><StepIcon state={x.v.state} size={16} /></span>
-                <span className="min-w-0">
-                  <span className={cn('block break-words text-[0.9375rem] font-medium leading-snug', done ? 'text-muted' : 'text-ink')} data-batch-name>{x.job.name}</span>
-                  {(off || note) && <span className="block break-words text-[0.8125rem] leading-snug text-muted">{off ? 'Ignored · off your Today' : note}</span>}
-                </span>
-                {done
-                  ? <span className="inline-flex shrink-0 items-center gap-1 text-[0.8125rem] font-semibold text-[#2c8a5b]"><Check className="h-4 w-4" strokeWidth={2.5} />Done</span>
-                  : <Button size="sm" className="shrink-0" onClick={(e) => { e.stopPropagation(); go() }} data-batch-open={x.job.id}>{x.v.action?.label ? shortAction(x.v.action.label) : 'Open'}</Button>}
-              </div>
-            </div>
-          )
-        })}
+        {items.filter((x) => !fin(x)).map(line)}
+        <DoneFold n={doneN}>{items.filter(fin).map(line)}</DoneFold>
       </div>
     </Modal>
   )
