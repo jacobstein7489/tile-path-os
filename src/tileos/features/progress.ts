@@ -115,20 +115,23 @@ export function needsStart(s: Pick<Store, 'jobs' | 'diary' | 'rooms' | 'bookings
   return !first || first < addDays(TODAY, -dow(TODAY))
 }
 /** where it was up to: every wall and floor said, in one change */
-export function putBefore(jobId: string, marks: { room: string; surface: string; to: number }[]) {
-  useStore.getState().commit((s) => {
-    const touched = new Set<string>()
-    marks.forEach((m) => {
-      const r = s.rooms[jobId]?.find((y) => y.name === m.room), x = r?.surfaces.find((y) => y.name === m.surface)
-      if (!r || !x || stopped(x)) return
-      putAt(x, m.to)
-      if (m.to >= PREP_PCT && !isPrepLine(x.name)) r.surfaces.forEach((y) => { if (prepOf(y.name, x.name) && !stopped(y) && surfacePct(y) < 100) putAt(y, 100) })
-      touched.add(r.name)
-    })
-    if (touched.size) recalc(s, jobId, [...touched])
-    settle(s, jobId)
-    if (marks.length) addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: 'Where it was up to, put in', detail: 'Done before. Not on a bill, not on anyone’s pay' })
-  }, marks.length ? 'Saved' : undefined, { sub: 'It’s not on a bill or on anyone’s pay.' })
+export type BeforeMark = { room: string; surface: string; to: number }
+export function putBefore(jobId: string, marks: BeforeMark[]) {
+  useStore.getState().commit((s) => beforeIn(s, jobId, marks), marks.length ? 'Saved' : undefined, { sub: 'It’s not on a bill or on anyone’s pay.' })
+}
+/** the same, inside a change that's going on (its first update) */
+export function beforeIn(s: Store, jobId: string, marks: BeforeMark[]) {
+  const touched = new Set<string>()
+  marks.forEach((m) => {
+    const r = s.rooms[jobId]?.find((y) => y.name === m.room), x = r?.surfaces.find((y) => y.name === m.surface)
+    if (!r || !x || stopped(x)) return
+    putAt(x, m.to)
+    if (m.to >= PREP_PCT && !isPrepLine(x.name)) r.surfaces.forEach((y) => { if (prepOf(y.name, x.name) && !stopped(y) && surfacePct(y) < 100) putAt(y, 100) })
+    touched.add(r.name)
+  })
+  if (touched.size) recalc(s, jobId, [...touched])
+  settle(s, jobId)
+  if (marks.length) addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: 'Where it was up to, put in', detail: 'Done before. Not on a bill, not on anyone’s pay' })
 }
 /** (Dec 7) a whole room at once — bringing a project up to date: every wall and floor in it to the same step (one that's
  *  stopped stays where it is) */

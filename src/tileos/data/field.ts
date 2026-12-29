@@ -16,7 +16,7 @@ export interface Media {
   fileId?: string
 }
 export interface DiaryItem { surface: string; from: number; to: number }
-export interface DiaryRoom { room: string; items: DiaryItem[]; media: Media[]; note?: string }
+export interface DiaryRoom { room: string; items: DiaryItem[]; media: Media[]; note?: string; /** (Dec 29) what he said about it, walking the job: what's done, what isn't. The team reads it, a contractor doesn't */ say?: string }
 export interface DiaryEntry {
   id: string
   date: string

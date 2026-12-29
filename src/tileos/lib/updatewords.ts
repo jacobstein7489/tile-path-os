@@ -91,7 +91,7 @@ export function movedOn(entries: DiaryEntry[], rooms: { name: string; surfaces: 
 /** a day's updates of one job, ready to say: the words, each wall and floor with where it's up to, the notes, what stops
  *  it, and its photos and videos (a wall's own first) */
 export type SaidArea = { room: string; surface: string; name: string; word: string; from: number; to: number }
-export type SaidDay = { words: string; areas: SaidArea[]; /** what got done, in his words (a job with no rooms on it) */ done: string[]; /** the note for the office */ notes: string[]; issues: string[]; media: (Media & { room: string })[] }
+export type SaidDay = { words: string; areas: SaidArea[]; /** what got done, in his words (a job with no rooms on it) */ done: string[]; /** (Dec 29) what he said about each room, walking the job: what's done, what isn't. For the team, not a contractor */ said: { room: string; say: string }[]; /** the note for the office */ notes: string[]; issues: string[]; media: (Media & { room: string })[] }
 export function sayDay(entries: DiaryEntry[], rooms: { name: string; surfaces: { name: string }[] }[]): SaidDay {
   const moved = movedOn(entries, rooms)
   const items = [...moved.entries()].flatMap(([room, m]) => m.items.map((it) => ({ room, surface: it.surface, name: areaName(room, it.surface), from: it.from, to: it.to, takes: takesTile(it.surface), prep: prepFits(room, it.surface) })))
@@ -100,6 +100,7 @@ export function sayDay(entries: DiaryEntry[], rooms: { name: string; surfaces: {
     words: summaryOf(items),
     areas: items.map((it) => ({ room: it.room, surface: it.surface, name: it.name, word: wordOf(it.to, it.takes, it.prep), from: it.from, to: it.to })),
     done: [...moved.values()].flatMap((m) => m.notes),
+    said: entries.flatMap((e) => e.rooms.filter((r) => r.say).map((r) => ({ room: r.room, say: r.say! }))),
     notes: entries.map((e) => (e.note || '').trim()).filter(Boolean),
     issues: Array.from(new Set(entries.flatMap((e) => e.issues || []))),
     media: [...media.filter((m) => m.surface), ...media.filter((m) => !m.surface)],

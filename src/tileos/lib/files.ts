@@ -95,6 +95,33 @@ export function videoFrames(f: Blob, at: number[] = [0.12, 0.5, 0.88], max = 102
     v.src = url
   })
 }
+/** (Dec 29) pictures out of a video at these seconds, each with its moment. One that looks the same as the one before isn't
+ *  taken twice (some phones' videos can't be moved around in: every picture would be the first) */
+export async function stillsAt(f: Blob, secs: number[], max = 1280): Promise<{ at: number; blob: Blob }[]> {
+  if (typeof document === 'undefined' || !secs.length) return []
+  const url = URL.createObjectURL(f), v = document.createElement('video'), out: { at: number; blob: Blob }[] = []
+  v.muted = true; v.playsInline = true; v.preload = 'auto'
+  const wait = (ev: string, ms: number, go: () => void) => new Promise<boolean>((res) => { const t = setTimeout(() => res(false), ms); v.addEventListener(ev, () => { clearTimeout(t); res(true) }, { once: true }); go() })
+  try {
+    if (!(await wait('loadeddata', 12_000, () => { v.src = url }))) return []
+    let was: number[] | null = null
+    for (const at of [...new Set(secs.map((x) => Math.round(x * 10) / 10))].sort((a, b) => a - b).slice(0, 40)) {
+      const end = Number.isFinite(v.duration) && v.duration > 0 ? v.duration - 0.05 : at
+      if (!(await wait('seeked', 4_000, () => { v.currentTime = Math.max(0.05, Math.min(end, at)) }))) continue
+      const w = v.videoWidth, h = v.videoHeight, k = Math.min(1, max / Math.max(w, h, 1)), c = document.createElement('canvas'), tiny = document.createElement('canvas')
+      if (!w || !h) continue
+      c.width = Math.round(w * k); c.height = Math.round(h * k); tiny.width = tiny.height = 12
+      c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height)
+      const g = tiny.getContext('2d')!; g.drawImage(c, 0, 0, 12, 12)
+      const px = Array.from(g.getImageData(0, 0, 12, 12).data).filter((_, i) => i % 4 !== 3), same: boolean = !!was && px.reduce((n, x, i) => n + Math.abs(x - was![i]), 0) / px.length < 2.5
+      if (same) continue
+      was = px
+      const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.82))
+      if (blob) out.push({ at, blob })
+    }
+  } catch { /* what there is */ } finally { v.removeAttribute('src'); try { v.load() } catch { /* gone */ } URL.revokeObjectURL(url) }
+  return out
+}
 /** (Dec 13, Jacob: "How come I can't upload videos") what's going up right now — a video takes a while: the line at the
  *  foot of the screen says so, how far it is, and to keep the app open */
 export type Sending = { id: string; name: string; size: number; video: boolean; pct?: number; at: number }

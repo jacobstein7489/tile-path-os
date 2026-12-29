@@ -10,7 +10,7 @@
  * them). */
 import * as React from 'react'
 import { create } from 'zustand'
-import { Camera, ImagePlus, ChevronLeft, ChevronDown, Send, TriangleAlert, Check } from 'lucide-react'
+import { Camera, ImagePlus, ChevronLeft, ChevronDown, TriangleAlert, Check } from 'lucide-react'
 import { useStore, NOW } from '@/tileos/store'
 import { Button, Avatar, TextArea } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
@@ -26,10 +26,9 @@ import { TODAY, addDays, dow, dayShort, md, isoFromLabel } from '@/tileos/lib/to
 import { TILED_PCT, PREP_PCT, prepFits, startOfDay, setWallProgress, setRoomProgress, stepOf, WALL_STEPS, needsStart, putBefore } from '../progress'
 import { sendDailyUpdate } from '../flows'
 import { letClipGo } from '../rounds'
-import { updatePeople, shareUpdate, shareWords, andList, type OnJob } from '../updateout'
-import { showPop } from '@/tileos/lib/pop'
 import { MediaTile } from '../field'
 import { wordOf, areaName, inSentence, summaryOf, shortSummaryOf, movedOn, sameName as same } from '@/tileos/lib/updatewords'
+import { plainSaid } from '@/tileos/lib/walk'
 /* (the words live in lib/updatewords: the evening's email says them too) */
 export { wordOf, areaName, inSentence, summaryOf, shortSummaryOf, movedOn }
 
@@ -56,7 +55,10 @@ export function areasOf(rooms: Room[], diary: DiaryEntry[] | undefined, day: str
 
 /* ---------------- today's taps and photos, until Send ---------------- */
 /** (Dec 27) what came with it when a video (or what he said) filled it in: his words, and what else the office should know */
-export type Read = { how: 'video' | 'said'; said: string; note: string; stops: string; short: string; change: string; unsure: string; /** no rooms on the job: what got done, in words */ done?: string }
+export type Read = { how: 'video' | 'said'; said: string; note: string; stops: string; short: string; change: string; unsure: string; /** no rooms on the job: what got done, in words */ done?: string; /** (Dec 29) room by room, what he said about each, and what isn't done yet */ rooms?: ReadRoom[] }
+export type ReadRoom = { room: string; /** one of the job's */ ours: boolean; say: string; /** the walls and floors he said are done (or how far), and the ones he said aren't */ yes: string[]; no: string[] }
+/** a room's own picture (not one wall's or floor's) */
+export const roomKey = (room: string) => `${room}::`
 type Draft = { day: string; marks: Record<string, number>; photos: Record<string, Media[]>; read?: Read }
 export const useDrafts = create<Record<string, Draft>>(() => ({}))
 const fileOf: Record<string, File> = {}
@@ -85,8 +87,24 @@ export function dropPhoto(jobId: string, day: string, key: string, id: string) {
 export const setRead = (jobId: string, day: string, read: Read) => putDraft(jobId, day, (d) => {
   const was = d.read
   const both = (a: string, b: string) => (!a || !b || a === b ? a || b : `${/[.!?]$/.test(a) ? a : `${a}.`} ${b}`)
-  return { ...d, read: was ? { how: read.how, said: both(was.said, read.said), note: both(was.note, read.note), stops: both(was.stops, read.stops), short: both(was.short, read.short), change: both(was.change, read.change), unsure: read.unsure, done: both(was.done || '', read.done || '') } : read }
+  return { ...d, read: was ? { how: read.how, said: both(was.said, read.said), note: both(was.note, read.note), stops: both(was.stops, read.stops), short: both(was.short, read.short), change: both(was.change, read.change), unsure: read.unsure, done: both(was.done || '', read.done || ''), rooms: [...(was.rooms || []).map((r) => { const more = read.rooms?.find((x) => same(x.room, r.room)); return more ? { ...r, say: both(r.say, more.say), yes: more.yes, no: more.no } : r }), ...(read.rooms || []).filter((x) => !was.rooms?.some((r) => same(r.room, x.room)))] } : read }
 })
+/** a room's words, put right by hand */
+export const setSay = (jobId: string, day: string, room: string, say: string) => putDraft(jobId, day, (d) => (d.read ? { ...d, read: { ...d.read, rooms: d.read.rooms?.map((r) => (r.room === room ? { ...r, say } : r)) } } : d))
+/** his name for a room, and the job's room it is: its walls and floors follow what he said */
+function placeRoom(jobId: string, day: string, from: string, to: string, areas: Area[]) {
+  const said = draftOf(jobId, day).read?.rooms?.find((r) => r.room === from)
+  if (!said) return
+  const here = areas.filter((a) => a.room === to)
+  const got = plainSaid([{ at: 0, to: 0, text: said.say.split(from).join(' ') }].map((l) => ({ ...l, text: `${to}, ${l.text}` })), here.map((a) => ({ key: a.key, room: to, surface: a.surface, now: '' })))
+  const no = got.filter((x) => x.step === 'no').flatMap((x) => x.keys)
+  got.filter((x) => x.step !== 'no').forEach((x) => x.keys.forEach((k) => { const a = here.find((y) => y.key === k)!, v = { prep: PREP_PCT, started: 25, half: 50, tiled: TILED_PCT, done: 100, no: 0 }[x.step]; const v1 = a.takes ? v : v >= TILED_PCT ? 100 : 50; if (v1 > a.base) setMark(jobId, day, k, v1) }))
+  putDraft(jobId, day, (d) => {
+    const photos = { ...d.photos }, pics = photos[roomKey(from)]
+    if (pics) { delete photos[roomKey(from)]; photos[roomKey(to)] = [...(photos[roomKey(to)] || []), ...pics] }
+    return { ...d, photos, read: d.read && { ...d.read, rooms: d.read.rooms?.map((r) => (r.room === from ? { ...r, room: to, ours: true, yes: got.filter((x) => x.step !== 'no').flatMap((x) => x.keys), no } : r)) } }
+  })
+}
 /* (replace, not merge: a merge would keep it) */
 export const clearDraft = (jobId: string) => useDrafts.setState((all) => { const n = { ...all }; delete n[jobId]; return n }, true)
 const NONE: Record<string, never> = {}
@@ -261,21 +279,33 @@ async function keepDailyMedia(jobId: string, entryId: string, ups: { rn: string;
   }
 }
 
-/** (Dec 27) its word, not sent yet: a tap puts it right — or leaves it out of today */
-function WordPick({ a, to, onSet }: { a: Area; to: number; onSet: (v: number | null) => void }) {
+/** (Dec 27) its word, not saved yet: a tap puts it right, or leaves it out of today */
+function WordPick({ a, to, onSet, no }: { a: Area; to: number; onSet: (v: number | null) => void; /** he said it isn't done */ no?: boolean }) {
   const steps = a.takes ? [...(a.prep && a.base < PREP_PCT ? [PREP_PCT] : []), 25, 50, TILED_PCT, 100] : [50, 100]
   return (
     <Menu align="end" width={210} trigger={
-      <button type="button" className="-my-1 -mr-1.5 inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 font-semibold text-ink transition hover:bg-wash" aria-label={`Change the ${inSentence(a.name)}`} data-review-word={a.name}>{to > a.base ? wordOf(to, a.takes, a.prep) : 'No change'}<ChevronDown className="h-4 w-4 text-faint" /></button>
+      <button type="button" className={cn('-my-1 inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-1 font-semibold transition hover:bg-wash', to > a.base || (!no && a.base > 0) ? 'text-ink' : 'text-muted')} aria-label={`Change the ${inSentence(a.name)}`} data-review-word={a.name}>{to > a.base ? wordOf(to, a.takes, a.prep) : no ? 'Not done' : a.base > 0 ? wordOf(a.base, a.takes, a.prep) : 'Not started'}<ChevronDown className="h-4 w-4 text-faint" /></button>
     }>
       {steps.filter((x) => x > a.base).map((x) => <MenuItem key={x} checked={to === x} onSelect={() => onSet(x)} data-review-to={x}>{wordOf(x, a.takes, a.prep)}</MenuItem>)}
       <MenuSep />
-      <MenuItem onSelect={() => onSet(null)} data-review-to="none">Not today</MenuItem>
+      <MenuItem onSelect={() => onSet(null)} data-review-to="none">{no ? 'Not done' : 'Not today'}</MenuItem>
     </Menu>
   )
 }
+/** what he said about a room: tap it to put it right */
+function SayLine({ text, onSet, name }: { text: string; onSet: (v: string) => void; name: string }) {
+  const ref = React.useRef<HTMLTextAreaElement>(null)
+  const fit = () => { const e = ref.current; if (e) { e.style.height = 'auto'; e.style.height = `${e.scrollHeight}px` } }
+  React.useLayoutEffect(fit, [text])
+  return <textarea ref={ref} value={text} rows={1} onChange={(e) => onSet(e.target.value)} aria-label={`What’s said about the ${inSentence(name)}`} spellCheck className="-mx-1.5 mt-0.5 block w-[calc(100%+0.75rem)] resize-none overflow-hidden rounded-md bg-transparent px-1.5 py-0.5 text-[0.9375rem] leading-snug text-ink-2 outline-none transition focus:bg-wash" data-review-say={name} />
+}
+type RoomRow = { room: string; ours: boolean; say?: string; areas: (Area & { to: number; no: boolean })[] }
 
-export function ReviewPanel({ job, day, onSent, dayPick, onMark, film }: { /** a job with no rooms: film it, or say it, right here */ film?: React.ReactNode; job: Job; day: string; onSent: () => void; /** the day, to pick right here (no rooms: there's no step before this one) */ dayPick?: React.ReactNode; /** back to where each one is marked */ onMark?: () => void }) {
+/** (Dec 29, 11:14 and 11:17, Jacob: "It didn't pick up as the floor was done… it made 6 pictures of the exact same thing… I want to
+ *  send the raw video… I don't want to send updates every time I finish a job") What was heard, a room at a time: its picture, what
+ *  he said, each wall and floor he talked about with its word to tap. The whole video on top. Save: it's in the project; the day's
+ *  updates go to David together (sendday) */
+export function ReviewPanel({ job, day, onSent, dayPick, onMark, film, first, saver }: { /** its Save is at the foot of the window */ saver: React.MutableRefObject<(() => void) | null>; /** the job was going already, and this is its first update here */ first?: boolean; /** a job with no rooms: film it, or say it, right here */ film?: React.ReactNode; job: Job; day: string; onSent: () => void; /** the day, to pick right here (no rooms: there's no step before this one) */ dayPick?: React.ReactNode; /** back to where each one is marked */ onMark?: () => void }) {
   const s = useStore()
   const d = useDraft(job.id, day)
   const past = day !== TODAY
@@ -283,11 +313,16 @@ export function ReviewPanel({ job, day, onSent, dayPick, onMark, film }: { /** a
   const noRooms = !rooms.length
   const areas = areasOf(rooms, s.diary[job.id], day).flatMap((g) => g.areas)
   const moves = movesOf(areas, d.marks)
-  /* what's in the update: what moved, then any other wall or floor with a photo */
-  const shown = [...moves, ...areas.filter((a) => !moves.some((m) => m.key === a.key) && (d.photos[a.key] || []).length).map((a) => ({ ...a, from: a.base, to: a.base }))]
-  const loose = d.photos['*'] || []
-  /* (Dec 27) filled in from his video: what he said besides the walls and floors is the note, and its ticks */
   const read = d.read
+  const all = Object.entries(d.photos).filter(([, l]) => l.length)
+  const loose = (d.photos['*'] || []).filter((m) => m.kind !== 'video'), videos = all.flatMap(([k, l]) => l.filter((m) => m.kind === 'video').map((m) => ({ k, m })))
+  /* a room at a time: the way he walked, then any other that moved or has a picture */
+  const rowsOf: RoomRow[] = (read?.rooms || []).map((r) => ({ room: r.room, ours: r.ours, say: r.say, areas: [] }))
+  const rowOf = (room: string) => { let r = rowsOf.find((x) => same(x.room, room)); if (!r) { r = { room, ours: rooms.some((x) => same(x.name, room)), areas: [] }; rowsOf.push(r) } return r }
+  const noKeys = new Set((read?.rooms || []).flatMap((r) => r.no)), yesKeys = new Set((read?.rooms || []).flatMap((r) => r.yes))
+  areas.forEach((a) => { const to = d.marks[a.key], moved = to !== undefined && to > a.base; if (moved || noKeys.has(a.key) || yesKeys.has(a.key)) rowOf(a.room).areas.push({ ...a, to: moved ? to : a.base, no: noKeys.has(a.key) }) })
+  all.forEach(([k, l]) => { if (k !== '*' && l.some((m) => m.kind !== 'video')) rowOf(k.split('::')[0]) })
+  /* (Dec 27) what he said besides the rooms is the note, and its ticks */
   const noteOf = (read?: Read) => (read ? [read.note, read.stops, read.short && !new RegExp('short|missing|need', 'i').test(read.short) ? `Short on ${read.short}` : read.short, read.change].filter(Boolean).map((x) => { const t = x.charAt(0).toUpperCase() + x.slice(1); return /[.!?]$/.test(t) ? t : `${t}.` }).join(' ') : '')
   const [note, setNote] = React.useState(() => noteOf(read))
   const [done, setDone] = React.useState(() => read?.done || '')
@@ -295,40 +330,37 @@ export function ReviewPanel({ job, day, onSent, dayPick, onMark, film }: { /** a
   const [shortage, setShortage] = React.useState(!!read?.short)
   const [change, setChange] = React.useState(!!read?.change)
   const [heard, setHeard] = React.useState(false)
-  /* filmed (or said) right here, on a job with no rooms: what it heard goes in the boxes as it comes */
-  const seen = React.useRef(read)
+  /* (Dec 29) its first update: what's done was done before today, till he says it's today's */
+  const [old, setOld] = React.useState(true)
+  /* filmed (or said) right here: what it heard goes in the boxes as it comes */
+  const seen = React.useRef(read?.said)
   React.useEffect(() => {
-    if (!read || seen.current === read) return
-    seen.current = read
+    if (!read || seen.current === read.said) return
+    seen.current = read.said
     setNote(noteOf(read)); setDone(read.done || '')
     if (read.stops) setBlocked(true)
     if (read.short) setShortage(true)
     if (read.change) setChange(true)
   }, [read])
-  /* (Dec 27) on to the contractor too: as it was left on this job the last time, to the same people */
-  const [share, setShare] = React.useState(!!job.shareOn)
-  const [them, setThem] = React.useState<OnJob[]>(() => updatePeople(s, job.id))
-  const goes = share ? them.filter((p) => p.on) : []
   const cam = React.useRef<HTMLInputElement>(null)
   const lib = React.useRef<HTMLInputElement>(null)
   const camFor = React.useRef('*')
   const who = crewOf(s, job, day)
   const crewName = personOf(who)?.short || PEOPLE[who]?.short || 'The crew'
-  const summary = summaryOf(moves)
   const shoot = (key: string) => { camFor.current = key; cam.current?.click() }
-  const send = () => {
-    const byRoom = new Map<string, { room: string; items: { surface: string; to: number }[]; media: Media[]; note?: string }>()
+  const save = () => {
+    const byRoom = new Map<string, { room: string; items: { surface: string; to: number }[]; media: Media[]; note?: string; say?: string }>()
     const roomOf = (room: string) => { let r = byRoom.get(room); if (!r) { r = { room, items: [], media: [] }; byRoom.set(room, r) } return r }
-    moves.forEach((m) => roomOf(m.room).items.push({ surface: m.surface, to: m.to }))
-    Object.entries(d.photos).forEach(([k, list]) => { if (k === '*' || !list.length) return; const [room, surface] = k.split('::'); roomOf(room).media.push(...list.map((m) => ({ ...m, surface }))) })
-    const home = moves[0]?.room || rooms[0]?.name || 'The job'
-    if (loose.length) roomOf(home).media.push(...loose)
+    if (!noRooms) (read?.rooms || []).forEach((r) => { if (r.say.trim()) roomOf(r.room).say = r.say.trim() })
+    if (was) moves.forEach((m) => { if (!read?.rooms?.some((r) => same(r.room, m.room))) { const r = roomOf(m.room); r.say = [r.say, `${m.surface} ${wordOf(m.to, m.takes, m.prep).toLowerCase()}.`].filter(Boolean).join(' ') } })
+    else moves.forEach((m) => roomOf(m.room).items.push({ surface: m.surface, to: m.to }))
+    all.forEach(([k, list]) => { if (k === '*') return; const [room, surface] = k.split('::'); roomOf(noRooms ? 'The job' : room).media.push(...list.map((m) => (surface ? { ...m, surface } : m))) })
+    const home = byRoom.keys().next().value || rooms[0]?.name || 'The job'
+    if ((d.photos['*'] || []).length) roomOf(home).media.push(...d.photos['*'])
     if (noRooms && done.trim()) roomOf(home).note = done.trim()
     const ups = [...byRoom.values()].flatMap((r) => r.media.filter((m) => fileOf[m.id]).map((m) => ({ rn: r.room, id: m.id, f: fileOf[m.id] })))
-    const entryId = sendDailyUpdate(job.id, { who, workers: job.workers, blocked, shortage, change, tomorrow: [], also: goes.length ? andList(goes.map((p) => p.name)) : undefined, note: note.trim() || undefined, day: past ? day : undefined, rooms: [...byRoom.values()] })
+    const entryId = sendDailyUpdate(job.id, { who, workers: job.workers, blocked, shortage, change, tomorrow: [], note: note.trim() || undefined, day: past ? day : undefined, rooms: [...byRoom.values()], ...(first ? { before: was ? moves.map((m) => ({ room: m.room, surface: m.surface, to: m.to })) : [] } : {}) })
     if (entryId && ups.length) void keepDailyMedia(job.id, entryId, ups, noRooms)
-    if (them.length && (share || job.shareOn)) s.commit((st) => { const j = st.jobs[job.id]; if (j) { j.shareOn = share; if (goes.length) j.loop = goes.map((p) => p.id) } }, undefined, { undo: false })
-    if (entryId && goes.length) void shareUpdate(job.id, entryId, goes, ups.map((u) => u.f).filter((f) => !isVideoFile(f))).then((r) => { const x = shareWords(r); if (x) showPop(x) })
     clearDraft(job.id)
     onSent()
     if (change) setTimeout(() => useStore.getState().open({ t: 'sitechange', jobId: job.id }), 80)
@@ -339,53 +371,88 @@ export function ReviewPanel({ job, day, onSent, dayPick, onMark, film }: { /** a
       {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}{label}
     </button>
   )
-  const slot = (key: string, name: string) => {
-    const pics = d.photos[key] || []
-    const last = pics[pics.length - 1]
+  /** a room's picture: the last one, how many, one more with a tap */
+  const slot = (room: string) => {
+    const pics = all.filter(([k]) => k !== '*' && same(k.split('::')[0], room)).flatMap(([k, l]) => l.filter((m) => m.kind !== 'video').map((m) => ({ k, m }))), last = pics[pics.length - 1]
     return last ? (
-      <span className="relative shrink-0" data-review-photo={name}>
-        <MediaTile small m={last} className={SLOT} onClick={() => shoot(key)} onRemove={() => dropPhoto(job.id, day, key, last.id)} />
+      <span className="relative shrink-0" data-review-photo={room}>
+        <MediaTile small m={last.m} className={SLOT} onClick={() => shoot(roomKey(room))} onRemove={() => dropPhoto(job.id, day, last.k, last.m.id)} />
         {pics.length > 1 && <span className="pointer-events-none absolute bottom-1 left-1 rounded-full bg-black/55 px-1.5 text-[0.6875rem] font-semibold text-white">{pics.length}</span>}
       </span>
     ) : (
-      <button type="button" onClick={() => shoot(key)} aria-label={`Take a photo of the ${inSentence(name)}`} className={cn(SLOT, 'flex flex-col items-center justify-center gap-0.5 border-[1.5px] border-dashed border-[#b9b2a6] text-[0.6875rem] font-semibold text-ink-2 transition hover:bg-wash')} data-review-shoot={name}>
+      <button type="button" onClick={() => shoot(roomKey(room))} aria-label={`Take a photo of the ${inSentence(room)}`} className={cn(SLOT, 'flex flex-col items-center justify-center gap-0.5 border-[1.5px] border-dashed border-[#b9b2a6] text-[0.6875rem] font-semibold text-ink-2 transition hover:bg-wash')} data-review-shoot={room}>
         <Camera className="h-5 w-5" />Photo
       </button>
     )
   }
+  const words = (r: RoomRow) => {
+    /* the whole room the same: one word for all of it */
+    const big = r.areas.find((a) => a.takes) || r.areas[0], word = (a: RoomRow['areas'][number]) => wordOf(a.to, a.takes, a.prep)
+    const one = r.areas.length > 2 && r.areas.every((a) => !a.no && a.to > 0 && word(a) === word(big))
+    if (one) return <span className="inline-flex items-center gap-1.5" data-review-all={r.areas.length}><span className="text-muted">All {r.areas.length}</span><WordPick a={{ ...big, name: r.room, base: Math.min(...r.areas.map((a) => a.base)) }} to={big.to} onSet={(v) => r.areas.forEach((a) => setMark(job.id, day, a.key, v === null || a.takes ? v : v >= TILED_PCT ? 100 : 50))} /></span>
+    return r.areas.map((a) => <span key={a.key} className="inline-flex items-center gap-1.5" data-review-area={a.name}><span className="text-muted">{a.surface}</span><WordPick a={a} to={a.to} no={a.no} onSet={(v) => setMark(job.id, day, a.key, v)} /></span>)
+  }
+  saver.current = save
+  const mine = ['owner', 'pm', 'office'].includes(s.role), was = !!first && old && moves.length > 0
   return (
     <div className="flex flex-col gap-4" data-review>
       <input ref={cam} type="file" accept="image/*,video/*" capture="environment" className="hidden" onChange={(e) => { if (e.target.files) addPhotos(job.id, day, camFor.current, e.target.files); e.target.value = '' }} data-review-camera />
       <input ref={lib} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => { if (e.target.files) addPhotos(job.id, day, '*', e.target.files); e.target.value = '' }} data-review-library />
       <div className="flex flex-wrap gap-2" data-review-chips>
-        {dayPick || <span className={chip} data-review-day>{past ? `${dayShort(day)} · sent late` : `Today, ${md(TODAY)}`}</span>}
+        {dayPick || <span className={chip} data-review-day>{past ? `${dayShort(day)} · put in late` : `Today, ${md(TODAY)}`}</span>}
         <span className={chip}>{crewName}{job.workers && job.workers > 1 ? ` · ${job.workers} people` : ''}</span>
       </div>
       {noRooms && !read && film}
+      {/* the whole video, the way he took it */}
+      {videos.length > 0 && (
+        <section className="flex items-center gap-3 rounded-[1.25rem] bg-pure p-3 shadow-[0_1px_2px_rgba(31,30,27,.05)]" data-review-video={videos.length}>
+          <span className="flex shrink-0 gap-2">{videos.slice(0, 3).map(({ k, m }) => <MediaTile small key={m.id} m={m} className={SLOT} onClick={() => s.open({ t: 'media', items: videos.map((v) => v.m), index: videos.findIndex((v) => v.m.id === m.id) })} onRemove={() => dropPhoto(job.id, day, k, m.id)} />)}</span>
+          <span className="min-w-0 flex-1"><span className="block text-[1rem] font-semibold text-ink">{videos.length > 1 ? `Your ${videos.length} videos` : 'Your video'}</span><span className="mt-0.5 block text-[0.9375rem] leading-snug text-muted">All of it goes with the update.</span></span>
+        </section>
+      )}
       {noRooms ? (
         <section className="rounded-[1.25rem] bg-pure p-4 shadow-[0_1px_2px_rgba(31,30,27,.05)]" data-daily-norooms>
           <div className="text-[1rem] font-semibold text-ink">{past ? `What got done ${dayShort(day)}?` : 'What got done today?'}</div>
-          <TextArea className="mt-2" value={done} onChange={(e) => setDone(e.target.value)} placeholder="e.g. Prepped the master bath walls, set the shower pan" aria-label="What got done" data-review-done />
+          <TextArea className="mt-2 [field-sizing:content]" rows={Math.max(2, done.split('\n').length + 1)} value={done} onChange={(e) => setDone(e.target.value)} placeholder="e.g. Prepped the master bath walls, set the shower pan" aria-label="What got done" data-review-done />
         </section>
       ) : (
-        <article className="rounded-[1.25rem] bg-pure p-4 shadow-[0_1px_2px_rgba(31,30,27,.05)] sm:p-5" data-review-card>
-          <p className={cn('text-[1.0625rem] leading-relaxed', summary ? 'text-ink' : 'text-muted')} data-review-summary>{summary || 'Nothing marked yet. It still counts: the crew was there.'}</p>
-          {read ? (
-            <div className="mt-1 text-[0.8125rem] text-muted" data-review-from={read.how}>
-              {read.how === 'video' ? 'Filled in from your video.' : 'Filled in from what you said.'}
-              {read.said && <button type="button" onClick={() => setHeard((x) => !x)} aria-expanded={heard} className="ml-1.5 font-semibold text-brand-700" data-review-heard-open>{heard ? 'Hide your words' : 'Your words'}</button>}
-              {heard && <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-ink-2" data-review-heard>“{read.said}”</p>}
+        <article className="rounded-[1.25rem] bg-pure px-4 py-1 shadow-[0_1px_2px_rgba(31,30,27,.05)] sm:px-5" data-review-card>
+          {!rowsOf.length && <p className="py-3 text-[1rem] leading-relaxed text-muted" data-review-summary>Nothing marked yet. It still counts: the crew was there.</p>}
+          {rowsOf.map((r, i) => (
+            <div key={r.room} className={cn('flex items-start gap-3.5 py-3.5', i > 0 && 'border-t border-line-2')} data-review-room={r.room}>
+              {slot(r.room)}
+              <div className="min-w-0 flex-1">
+                <div className="break-words text-[1rem] font-semibold leading-snug text-ink">{r.room}</div>
+                {r.say !== undefined && <SayLine text={r.say} name={r.room} onSet={(v) => setSay(job.id, day, r.room, v)} />}
+                {r.ours ? r.areas.length > 0 && <div className="mt-1 flex flex-wrap gap-x-5 text-[0.9375rem]">{words(r)}</div> : (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-warn-800" data-review-which={r.room}>
+                    <SearchSelect label="Which room is it?" value="" search={rooms.length > 7} width={280} searchPlaceholder="Type a room" options={rooms.map((x) => ({ key: x.name, label: x.name }))} onChange={(x) => placeRoom(job.id, day, r.room, x, areas)}
+                      trigger={<button type="button" className="inline-flex min-h-9 items-center gap-1 font-semibold underline decoration-warn-300 underline-offset-4" data-review-which-pick>Which room is it?<ChevronDown className="h-4 w-4" /></button>} />
+                  </div>
+                )}
+              </div>
             </div>
-          ) : summary && <p className="mt-1 text-[0.8125rem] text-muted">Written for you from what you marked.</p>}
-          {shown.map((a) => <AreaLine key={a.key} name={a.name} word={wordOf(a.to, a.takes, a.prep)} from={a.from} to={a.to} photo={slot(a.key, a.name)} attr={{ 'data-review-area': a.name }} pick={<WordPick a={a} to={a.to} onSet={(v) => setMark(job.id, day, a.key, v)} />} />)}
-          {/* a room it couldn't tell: said, never guessed */}
+          ))}
+          {/* a line nobody could place: said, never guessed */}
           {read?.unsure && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-[0.875rem] bg-warn-50 px-3.5 py-3 text-[0.9375rem] leading-snug text-warn-800" data-review-unsure>
+            <div className="mb-3 mt-1 flex items-start gap-2.5 rounded-[0.875rem] bg-warn-50 px-3.5 py-3 text-[0.9375rem] leading-snug text-warn-800" data-review-unsure>
               <span className="min-w-0 flex-1">Which one is this? “{read.unsure}”</span>
               {onMark && <button type="button" onClick={onMark} className="shrink-0 font-semibold underline underline-offset-2" data-review-unsure-mark>Mark it</button>}
             </div>
           )}
+          {read?.said && (
+            <div className="border-t border-line-2 py-2.5 text-[0.9375rem]" data-review-from={read.how}>
+              <button type="button" onClick={() => setHeard((x) => !x)} aria-expanded={heard} className="min-h-9 font-semibold text-brand-700" data-review-heard-open>{heard ? 'Hide everything it heard' : 'Everything it heard'}</button>
+              {heard && <p className="mb-1 mt-0.5 leading-relaxed text-ink-2" data-review-heard>“{read.said}”</p>}
+            </div>
+          )}
         </article>
+      )}
+      {noRooms && read?.said && (
+        <div className="px-1 text-[0.9375rem]" data-review-from={read.how}>
+          <button type="button" onClick={() => setHeard((x) => !x)} aria-expanded={heard} className="min-h-9 font-semibold text-brand-700" data-review-heard-open>{heard ? 'Hide everything it heard' : 'Everything it heard'}</button>
+          {heard && <p className="mt-0.5 leading-relaxed text-ink-2" data-review-heard>“{read.said}”</p>}
+        </div>
       )}
       {/* photos for the whole day: from the camera, or the ones already on the phone */}
       <div className="flex flex-wrap items-center gap-2" data-review-more>
@@ -400,44 +467,19 @@ export function ReviewPanel({ job, day, onSent, dayPick, onMark, film }: { /** a
         {flag(shortage, setShortage, 'Short on material', 'data-flag-short')}
         {flag(change, setChange, 'Client asked for a change', 'data-flag-change')}
       </div>
-      {s.role !== 'crew' && <ShareRow job={job} on={share} setOn={setShare} them={them} setThem={setThem} />}
-      <button type="button" onClick={send} className="inline-flex h-14 items-center justify-center gap-2 rounded-2xl bg-brand-600 text-[1.0625rem] font-semibold text-white transition hover:bg-brand-700" data-daily-send-update><Send className="h-[1.125rem] w-[1.125rem]" />Send update</button>
-      <p className="-mt-1 text-center text-[0.875rem] text-muted">{goes.length ? `The office and ${goes.length === 1 ? goes[0].name : `${goes.length} people at ${job.client}`} get it.` : 'The office gets it'}{goes.length ? '' : `, and it’s kept in ${job.name}’s updates.`}</p>
+      {/* (Dec 29, 9:24, Jacob: "If I'm going to mark now, then it's going to go for billing") one switch, in the same window: it was a
+          step of its own before, and what he said looked lost after it */}
+      {first && moves.length > 0 && (
+        <button type="button" role="switch" aria-checked={old} onClick={() => setOld(!old)} className="flex items-center gap-4 rounded-[1.25rem] bg-pure px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(31,30,27,.05)]" data-review-old={old ? '1' : '0'}>
+          <span className="min-w-0 flex-1"><span className="block text-[1rem] font-semibold leading-snug text-ink">Done before today</span><span className="mt-0.5 block text-[0.9375rem] leading-snug text-muted">{old ? 'It won’t go on a bill or on anyone’s pay.' : 'It’s today’s work: it goes on the bill and the pay.'}</span></span>
+          <span className={cn('inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition', old ? 'bg-forest-700' : 'bg-[#d5d0c7]')} aria-hidden><span className={cn('h-5 w-5 rounded-full bg-white shadow transition', old && 'translate-x-5')} /></span>
+        </button>
+      )}
+      <p className="text-center text-[0.875rem] leading-snug text-muted" data-daily-where>{mine ? `Kept in ${job.name}. Nothing is sent yet: at the end of the day you send all the jobs together.` : `The office gets it, and it’s kept in ${job.name}.`}</p>
     </div>
   )
 }
 
-/** (Dec 27) on to the contractor too: the switch, and who (each the way he can be reached) */
-function ShareRow({ job, on, setOn, them, setThem }: { job: Job; on: boolean; setOn: (v: boolean) => void; them: OnJob[]; setThem: (l: OnJob[]) => void }) {
-  /* who: said in a line; changed only when it's asked for */
-  const [pick, setPick] = React.useState(false)
-  const to = them.filter((p) => p.on).map((p) => p.name)
-  if (!them.length) return (
-    <p className="text-[0.9375rem] text-muted" data-share-none>No phone or email for {job.client} yet. <button type="button" onClick={() => useStore.getState().open({ t: 'job', id: job.id, tab: 'people' })} className="font-semibold text-brand-700">Add one</button></p>
-  )
-  return (
-    <div className="flex flex-col gap-2.5" data-share={on ? 'on' : 'off'}>
-      <button type="button" role="switch" aria-checked={on} onClick={() => setOn(!on)} className="flex items-center gap-3 text-left" data-share-switch>
-        <span className={cn('inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition', on ? 'bg-forest-700' : 'bg-[#d5d0c7]')}><span className={cn('h-5 w-5 rounded-full bg-white shadow transition', on && 'translate-x-5')} /></span>
-        <span className="min-w-0 text-[0.9375rem] text-ink-2">Send it to {job.client} too</span>
-      </button>
-      {on && (
-        <>
-          {!pick && to.length > 0 && <p className="text-[0.9375rem] leading-snug text-ink" data-share-to>To {andList(to)}. <button type="button" onClick={() => setPick(true)} className="font-semibold text-brand-700" data-share-change>Change</button></p>}
-          {(pick || !to.length) && <div className="flex flex-wrap gap-1.5" data-share-people>
-            {them.map((p) => (
-              <button key={p.id} type="button" aria-pressed={p.on} onClick={() => setThem(them.map((x) => (x.id === p.id ? { ...x, on: !x.on } : x)))} title={p.way === 'WhatsApp' ? p.phone : p.email}
-                className={cn('inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[0.84375rem] font-semibold transition', p.on ? 'bg-forest-50 text-forest-800 ring-1 ring-forest-200' : 'bg-pure text-ink-2 shadow-[0_1px_2px_rgba(31,30,27,.06)] hover:bg-wash')} data-share-person={p.id} data-share-way={p.way}>
-                {p.on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}{p.name}<span className="font-normal text-muted">{p.way}</span>
-              </button>
-            ))}
-          </div>}
-          <p className="text-[0.875rem] leading-snug text-muted">They get what got done, the photos and the video. Not your note.</p>
-        </>
-      )}
-    </div>
-  )
-}
 const DAYS = () => {
   const out: { key: string; label: string }[] = []
   for (let d = TODAY; out.length < 7; d = addDays(d, -1)) {
@@ -455,9 +497,10 @@ export function DailyModal({ jobId, level, day: askedDay, review, film, before }
   const job = s.jobs[jobId]
   const [day, setDay] = React.useState(askedDay || TODAY)
   const hasRooms = (s.rooms[jobId] || []).some((r) => r.surfaces.length)
-  const [first] = React.useState(() => hasRooms && (!!before || needsStart(s, jobId)))
-  const [step, setStep] = React.useState<'before' | 'mark' | 'review'>(first ? 'before' : review || !hasRooms ? 'review' : 'mark')
+  const [first] = React.useState(() => hasRooms && !before && needsStart(s, jobId))
+  const [step, setStep] = React.useState<'before' | 'mark' | 'review'>(before && hasRooms ? 'before' : review || !hasRooms ? 'review' : 'mark')
   const d = useDraft(jobId, day)
+  const saver = React.useRef<(() => void) | null>(null)
   /* (Dec 27) filmed (or said) right here: what it filled in, to look over */
   React.useEffect(() => { if (d.read) setStep((x) => (x === 'before' ? x : 'review')) }, [d.read])
   if (!job) return null
@@ -486,7 +529,12 @@ export function DailyModal({ jobId, level, day: askedDay, review, film, before }
           <span className="min-w-0 text-[0.9375rem] text-muted" data-daily-sum>{n ? <><b className="text-ink">{n}</b> changed</> : 'Nothing changed yet'}</span>
           <Button className="ml-auto" variant="primary" onClick={() => setStep('review')} data-daily-next>Next</Button>
         </>
-      ) : hasRooms ? <Button variant="ghost" icon={<ChevronLeft />} onClick={() => setStep('mark')} data-daily-back>Back</Button> : undefined}
+      ) : (
+        <>
+          {hasRooms && <Button icon={<ChevronLeft />} onClick={() => setStep('mark')} data-daily-back>Back</Button>}
+          <Button variant="primary" className="ml-auto min-w-[8rem] max-sm:ml-0 max-sm:grow-[999]" onClick={() => saver.current?.()} data-daily-save>Save</Button>
+        </>
+      )}
     >
       <div className="mx-auto flex w-full max-w-[52rem] flex-col gap-4" data-daily-page data-daily-step={step}>
         {step === 'before' ? (
@@ -499,13 +547,13 @@ export function DailyModal({ jobId, level, day: askedDay, review, film, before }
           <>
             {/* the day it's for: today unless another is picked (another day starts where it was that morning) */}
             <div className="flex flex-wrap items-center gap-3 px-1" data-daily-day={day}>
-              <span className="min-w-0 flex-1 text-[0.9375rem] text-muted">{sent ? <span data-daily-sent>Sent{sent.time ? ` at ${sent.time}` : ''}. Is there more? Add it here.</span> : 'Open a room and tap where it’s up to.'}</span>
+              <span className="min-w-0 flex-1 text-[0.9375rem] text-muted">{sent ? <span data-daily-sent>Saved{sent.time ? ` at ${sent.time}` : ''}. Is there more? Add it here.</span> : film && !d.read ? 'Film it, or tap where each room is up to.' : 'Open a room and tap where it’s up to.'}</span>
               <span className="w-[13.75rem] max-sm:w-full">{dayPick}</span>
             </div>
             {!d.read && film?.(day)}
-            <MarkList job={job} day={day} canMark />
+            <MarkList job={job} day={day} canMark whole={first} />
           </>
-        ) : <ReviewPanel job={job} day={day} onSent={() => s.close()} film={hasRooms ? undefined : film?.(day)} onMark={hasRooms ? () => setStep('mark') : undefined} dayPick={!review && !hasRooms ? <span className="contents" data-daily-day={day}>{dayPick}</span> : undefined} />}
+        ) : <ReviewPanel saver={saver} job={job} day={day} first={first} onSent={() => s.close()} film={hasRooms ? undefined : film?.(day)} onMark={hasRooms ? () => setStep('mark') : undefined} dayPick={!review && !hasRooms ? <span className="contents" data-daily-day={day}>{dayPick}</span> : undefined} />}
       </div>
     </Modal>
   )
@@ -513,18 +561,21 @@ export function DailyModal({ jobId, level, day: askedDay, review, film, before }
 
 /* ---------------- the updates: each one the card the office got ---------------- */
 /** one day's update, as the office got it: who, the words, each area's photo, word and bar; the day's note and flags */
-export function UpdateCard({ job, label, entries, flat, bare }: { job: Job; label: string; entries: DiaryEntry[]; /** inside another window (the Inbox): no card of its own, no day on top (the window says it) */ flat?: boolean; /** opened under its day's line: the words are on the line already */ bare?: boolean }) {
+export function UpdateCard({ job, label, entries, flat }: { job: Job; label: string; entries: DiaryEntry[]; /** inside another window (the Inbox): no card of its own, no day on top (the window says it) */ flat?: boolean }) {
   const s = useStore()
   const rooms = s.rooms[job.id] || []
   const moved = movedOn(entries, rooms)
   const items = [...moved.entries()].flatMap(([room, m]) => m.items.map((it) => ({ room, surface: it.surface, name: areaName(room, it.surface), from: it.from, to: it.to, takes: takesTile(it.surface), prep: prepFits(room, it.surface) })))
   const notes = [...moved.values()].flatMap((m) => m.notes)
   const media = entries.flatMap((e) => e.rooms.flatMap((r) => (r.media || []).map((m) => ({ ...m, room: r.room, day: e.day, who: e.who }))))
-  const of = (it: { room: string; surface: string }) => media.filter((m) => same(m.room, it.room) && !!m.surface && same(m.surface, it.surface))
-  const rest = media.filter((m) => !items.some((it) => same(m.room, it.room) && !!m.surface && same(m.surface!, it.surface)))
   const look = (m: (typeof media)[number]) => s.open({ t: 'media', items: media, index: media.indexOf(m) })
   const issues = entries.flatMap((e) => e.issues || [])
-  const summary = summaryOf(items)
+  /* (Dec 29) the whole video first; then a room at a time: its picture, what he said about it, how far each wall and floor is */
+  const videos = media.filter((m) => m.kind === 'video'), pics = media.filter((m) => m.kind !== 'video')
+  const names = Array.from(new Set([...entries.flatMap((e) => e.rooms.filter((r) => r.say).map((r) => r.room)), ...items.map((it) => it.room)]))
+  const says = (room: string) => Array.from(new Set(entries.flatMap((e) => e.rooms.filter((r) => same(r.room, room) && r.say).map((r) => r.say!)))).join(' ')
+  const byRoom = names.filter((n, i) => names.findIndex((x) => same(x, n)) === i).map((room) => ({ room, say: says(room), items: items.filter((it) => same(it.room, room)), pics: pics.filter((m) => same(m.room, room)) }))
+  const rest = pics.filter((m) => !byRoom.some((r) => same(r.room, m.room)))
   return (
     <article className={flat ? 'px-5 pb-4 pt-1 max-sm:px-4' : 'rounded-[1.25rem] bg-pure p-4 shadow-[0_1px_2px_rgba(31,30,27,.05)] sm:p-5'} data-update-card={label}>
       <div className={cn('flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1', flat && 'hidden')}>
@@ -540,25 +591,33 @@ export function UpdateCard({ job, label, entries, flat, bare }: { job: Job; labe
           {entries.some((e) => e.shared?.to.length) && <span data-update-shared>· sent to {Array.from(new Set(entries.flatMap((e) => e.shared?.to || []))).join(', ')}</span>}
         </span>
       </div>
-      {summary && !bare && <p className="mt-2 text-[1rem] leading-relaxed text-ink" data-update-summary>{summary}</p>}
-      {[...entries.filter((e) => e.note).map((e) => e.note!), ...notes].map((x, k) => <p key={k} className="mt-2 text-[0.9375rem] leading-relaxed text-ink-2" data-update-note>{x}</p>)}
+      {videos.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2.5" data-update-videos={videos.length}>
+          {videos.map((m) => <MediaTile small key={m.id} m={m} className={SLOT} onClick={() => look(m)} />)}
+          <button type="button" onClick={() => look(videos[0])} className="min-h-10 text-[0.9375rem] font-semibold text-brand-700">{videos.length > 1 ? `Watch the ${videos.length} videos` : 'Watch the video'}</button>
+        </div>
+      )}
+      {[...entries.filter((e) => e.note).map((e) => e.note!), ...notes].map((x, k) => <p key={k} className="mt-2 whitespace-pre-line text-[0.9375rem] leading-relaxed text-ink-2" data-update-note>{x}</p>)}
       {issues.map((x) => <p key={x} className="mt-2 flex items-start gap-1.5 text-[0.875rem] font-medium text-bad-600"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />{x}</p>)}
-      {items.map((it) => {
-        const pics = of(it)
-        return (
-          <AreaLine key={it.room + it.surface} name={it.name} word={wordOf(it.to, it.takes, it.prep)} from={it.from} to={it.to} attr={{ 'data-update-area': it.name }}
-            photo={pics.length ? (
-              <span className="relative shrink-0"><MediaTile m={pics[0]} className={SLOT} onClick={() => look(pics[0])} />{pics.length > 1 && <span className="pointer-events-none absolute bottom-1 left-1 rounded-full bg-black/55 px-1.5 text-[0.6875rem] font-semibold text-white">{pics.length}</span>}</span>
-            ) : <span className={cn(SLOT, 'flex items-center justify-center border-[1.5px] border-line text-center text-[0.6875rem] leading-tight text-muted')}>No photo</span>} />
-        )
-      })}
+      {byRoom.map((r) => (
+        <div key={r.room} className="flex items-start gap-3.5 border-t border-line-2 py-3 first:border-t-0" data-update-room={r.room}>
+          {r.pics.length ? (
+            <span className="relative shrink-0"><MediaTile m={r.pics[0]} className={SLOT} onClick={() => look(r.pics[0])} />{r.pics.length > 1 && <span className="pointer-events-none absolute bottom-1 left-1 rounded-full bg-black/55 px-1.5 text-[0.6875rem] font-semibold text-white">{r.pics.length}</span>}</span>
+          ) : <span className={cn(SLOT, 'flex items-center justify-center border-[1.5px] border-line text-center text-[0.6875rem] leading-tight text-muted')}>No photo</span>}
+          <div className="min-w-0 flex-1">
+            <div className="break-words text-[0.9375rem] font-semibold leading-snug text-ink">{r.room}</div>
+            {r.say && <p className="mt-0.5 text-[0.9375rem] leading-snug text-ink-2" data-update-say>{r.say}</p>}
+            {r.items.length > 0 && <div className="mt-1 flex flex-wrap gap-x-5 gap-y-0.5 text-[0.9375rem]">{r.items.map((it) => <span key={it.surface} data-update-area={it.name}><span className="text-muted">{it.surface}</span> <span className="font-semibold text-ink">{wordOf(it.to, it.takes, it.prep)}</span></span>)}</div>}
+          </div>
+        </div>
+      ))}
       {rest.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2" data-update-photos>
           {rest.slice(0, 8).map((m) => <MediaTile key={m.id} m={m} className={SLOT} onClick={() => look(m)} />)}
           {rest.length > 8 && <span className={cn(SLOT, 'flex items-center justify-center bg-wash text-[0.875rem] font-semibold text-ink-2')}>+{rest.length - 8}</span>}
         </div>
       )}
-      {!summary && !rest.length && !notes.length && !entries.some((e) => e.note) && !issues.length && <p className="mt-2 text-[0.9375rem] text-muted">The crew was there. Nothing marked.</p>}
+      {!byRoom.length && !rest.length && !videos.length && !notes.length && !entries.some((e) => e.note) && !issues.length && <p className="mt-2 text-[0.9375rem] text-muted">The crew was there. Nothing marked.</p>}
     </article>
   )
 }
@@ -569,7 +628,8 @@ export function UpdateLine({ job, label, entries, open, onToggle }: { job: Job; 
   const moved = movedOn(entries, s.rooms[job.id] || [])
   const items = [...moved.entries()].flatMap(([room, m]) => m.items.map((it) => ({ name: areaName(room, it.surface), to: it.to, takes: takesTile(it.surface), prep: prepFits(room, it.surface) })))
   const pics = entries.reduce((n, e) => n + e.rooms.reduce((k, r) => k + (r.media || []).length, 0), 0)
-  const words = shortSummaryOf(items) || entries.find((e) => e.note)?.note || [...moved.values()].flatMap((m) => m.notes)[0] || 'The crew was there. Nothing marked.'
+  const said = entries.flatMap((e) => e.rooms.filter((r) => r.say).map((r) => `${r.room}: ${r.say}`))[0]
+  const words = shortSummaryOf(items) || said || entries.find((e) => e.note)?.note || [...moved.values()].flatMap((m) => m.notes)[0] || 'The crew was there. Nothing marked.'
   return (
     <div className="border-t border-line-2 first:border-t-0" data-update-line={label}>
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-[#f7f5f1] max-sm:px-3" data-update-line-head>
@@ -577,7 +637,7 @@ export function UpdateLine({ job, label, entries, open, onToggle }: { job: Job; 
         <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug text-ink-2" data-update-line-words>{words}</span>
         <span className="flex shrink-0 items-center gap-1.5 text-[0.8125rem] text-muted tnum">{pics ? `${pics} ${pics === 1 ? 'photo' : 'photos'}` : ''}<ChevronDown className={cn('h-4 w-4 text-faint transition-transform', open && 'rotate-180')} /></span>
       </button>
-      {open && <UpdateCard job={job} label={label} entries={entries} flat bare />}
+      {open && <UpdateCard job={job} label={label} entries={entries} flat />}
     </div>
   )
 }

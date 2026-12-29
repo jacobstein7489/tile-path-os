@@ -5,8 +5,9 @@
  * today (its Photos, a day at a time) and waits on the phone until it's up. Then, if you want, it goes on WhatsApp.
  * The screen stays on while it records; leaving the app stops it and keeps what was recorded. No camera here (an older
  * phone, or it was said no to): the phone's own camera, as before.
- * (Dec 27) For today's update (Film it): the same camera; stopped, it's read and the update fills in — what he says is
- * recorded beside the video too, so it's heard on every phone */
+ * (Dec 27) For today's update (Film it): the same camera; stopped, it's read and the update fills in.
+ * (Dec 29, 11:14) What he says is written down while he films (its words show at the foot), and a picture is put aside every
+ * second and a half: when he presses stop, nearly all of it is done already */
 import * as React from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Check, RefreshCcw, Send, X, Video } from 'lucide-react'
@@ -16,6 +17,9 @@ import { TODAY, dayShort } from '@/tileos/lib/today'
 import { toast } from '@/tileos/lib/pop'
 import { holdClip, keepClip, markVisited } from './rounds'
 import { readUpdate } from './job/filmit'
+import { hintOf } from './videoread'
+import { startEar, type Ear } from '@/tileos/components/ui/voice'
+import type { Still } from '@/tileos/lib/walk'
 import { recKind } from '@/tileos/lib/reccan'
 
 /** a part this big is saved and the next one starts: under the 50 MB a kept file can be */
@@ -45,8 +49,10 @@ export function VideoModal({ jobId, level, from = 'Site visit', update, here }: 
   const started = React.useRef(0)
   const stopping = React.useRef(false)
   const lock = React.useRef<any>(null)
-  /* what he says, on its own (for the update): the whole of it, however many parts the video is in */
-  const ear = React.useRef<{ stop: () => Promise<Blob | undefined> } | null>(null)
+  /* what he says (for the update), and the pictures put aside as he walks */
+  const ear = React.useRef<Ear | null>(null)
+  const stills = React.useRef<Still[]>([])
+  const [heard, setHeard] = React.useState('')
   /* this part: when it started, and whether the phone hands the video over as it goes */
   const partAt = React.useRef(0)
   const flowing = React.useRef(false)
@@ -94,20 +100,21 @@ export function VideoModal({ jobId, level, from = 'Site visit', update, here }: 
     document.addEventListener('visibilitychange', away)
     return () => document.removeEventListener('visibilitychange', away)
   }) // eslint-disable-line react-hooks/exhaustive-deps
+  /* a picture of what the camera sees, a second and a half apart: his room's picture comes from here, with nothing to open again.
+     A long walk: every other one is let go of */
+  React.useEffect(() => {
+    if (phase !== 'rec' || !update) return
+    const snap = () => {
+      const v = view.current, w = v?.videoWidth || 0, h = v?.videoHeight || 0
+      if (!v || !w || !h) return
+      const k = Math.min(1, 1280 / Math.max(w, h)), c = document.createElement('canvas'), at = (now() - started.current) / 1000
+      c.width = Math.round(w * k); c.height = Math.round(h * k)
+      try { c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height); c.toBlob((b) => { if (b) stills.current.push({ at, blob: b }); if (stills.current.length > 160) stills.current = stills.current.filter((_, i) => i % 2 === 0) }, 'image/jpeg', 0.82) } catch { /* the next one */ }
+    }
+    const t = setInterval(snap, 1500)
+    return () => clearInterval(t)
+  }, [phase, update])
   /* one part: its own recorder on the same camera — at about 40 MB it's put away and the next one starts */
-  const listen = (st: MediaStream) => {
-    ear.current = null
-    try {
-      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'].find((t) => MediaRecorder.isTypeSupported(t))
-      const r = new MediaRecorder(new MediaStream(st.getAudioTracks()), { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48_000 })
-      const bits: Blob[] = []
-      const end = new Promise<Blob | undefined>((res) => { r.onstop = () => res(bits.length ? new Blob(bits, { type: (r.mimeType || type || 'audio/mp4').split(';')[0] }) : undefined); r.onerror = () => res(undefined) })
-      r.ondataavailable = (e) => { if (e.data?.size) bits.push(e.data) }
-      r.start()
-      /* (never waited for long: without it, the video's own sound is used) */
-      ear.current = { stop: () => { try { if (r.state !== 'inactive') r.stop() } catch { /* stopped */ } return Promise.race([end, new Promise<undefined>((res) => setTimeout(() => res(undefined), 3000))]) } }
-    } catch { /* the video's own sound */ }
-  }
   const startPart = () => {
     const st = stream.current
     if (!st) return
@@ -150,7 +157,8 @@ export function VideoModal({ jobId, level, from = 'Site visit', update, here }: 
     setSec(0)
     setPartN(1)
     try { lock.current = await (navigator as any).wakeLock?.request?.('screen') } catch { /* the screen may sleep */ }
-    try { startPart(); setPhase('rec'); if (update) listen(stream.current) } catch { toast('Couldn’t start recording · try again'); setPhase('ready') }
+    stills.current = []; setHeard('')
+    try { startPart(); setPhase('rec'); if (update) ear.current = startEar(stream.current, hintOf(job, s.rooms[jobId] || []), setHeard) } catch { toast('Couldn’t start recording · try again'); setPhase('ready') }
   }
   const stop = () => {
     if (!rec.current || rec.current.state !== 'recording') return
@@ -160,14 +168,15 @@ export function VideoModal({ jobId, level, from = 'Site visit', update, here }: 
   }
   /* every part kept with the project (today, its Photos) — waiting on the phone until it's up — and the visit ticked */
   const finish = async () => {
-    const sound = await ear.current?.stop()
+    /* (the last of his words are still being written down: the camera closes, it goes on) */
+    const words = ear.current?.stop()
     ear.current = null
     try { lock.current?.release?.() } catch { /* gone */ }
     lock.current = null
     const files = parts.current.map((f, i, all) => (all.length === 1 ? new File([f], `${base}.${extOf(f.type)}`, { type: f.type }) : new File([f], `${base}-part-${i + 1}.${extOf(f.type)}`, { type: f.type })))
     stopStream()
     if (!files.length) { setPhase('ready'); void open(face); return }
-    if (update) { files.forEach((f) => holdClip(jobId, f)); s.close(); void readUpdate(jobId, update, { files, sound }, { here }); return }
+    if (update) { files.forEach((f) => holdClip(jobId, f)); s.close(); void readUpdate(jobId, update, { files, heard: words, stills: stills.current }, { here }); return }
     files.forEach((f) => void keepClip(jobId, f, from))
     if (from === 'Site visit') markVisited(jobId, true)
     setSaved(files)
@@ -220,7 +229,11 @@ export function VideoModal({ jobId, level, from = 'Site visit', update, here }: 
           </div>
         )}
         {update && phase === 'ready' && (
-          <div className="absolute inset-x-0 bottom-5 flex justify-center px-6"><span className="rounded-full bg-black/60 px-4 py-2 text-center text-[1rem] font-medium leading-snug" data-recorder-say>Walk through and say what’s done</span></div>
+          <div className="absolute inset-x-0 bottom-5 flex justify-center px-6"><span className="rounded-full bg-black/60 px-4 py-2 text-center text-[1rem] font-medium leading-snug" data-recorder-say>Say the room, then what’s done</span></div>
+        )}
+        {/* (Dec 29) what it heard: seen while he talks, so he can say it again */}
+        {update && phase === 'rec' && heard && (
+          <div className="absolute inset-x-0 bottom-0 bg-[linear-gradient(to_top,rgba(0,0,0,.72),transparent)] px-6 pb-5 pt-12 text-center" data-recorder-heard><FitWords text={heard} /></div>
         )}
         {phase === 'saved' && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center" data-recorder-saved={saved.length}>
@@ -252,4 +265,11 @@ export function VideoModal({ jobId, level, from = 'Site visit', update, here }: 
     </Dialog.Portal>
     </Dialog.Root>
   )
+}
+/** the last of what he said, whole words, two lines at most */
+function FitWords({ text }: { text: string }) {
+  const w = text.split(/\s+/)
+  let out = ''
+  for (let i = w.length - 1; i >= 0 && out.length + w[i].length < 84; i--) out = `${w[i]} ${out}`
+  return <span className="text-[1rem] font-medium leading-snug">{out.trim()}</span>
 }

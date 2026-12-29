@@ -3,7 +3,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-type Ask = { prompt: string; pages: string[]; /** a quick answer (the assistant talking): a fast model that thinks little */ fast?: boolean };
+type Ask = { prompt: string; pages: string[]; /** a quick answer (the assistant talking): a fast model that thinks little */ fast?: boolean; /** (Dec 29) a job walked through: the newest quick model, thinking a little */ walk?: boolean };
 export type Answer =
   | { ok: true; text: string }
   | { ok: false; why: "nokey" | "busy" | "credits" | "denied" | "error"; detail?: string };
@@ -12,6 +12,10 @@ export type Answer =
 const MODEL = "google/gemini-2.5-flash";
 /* the assistant talking: fast, thinking only a little — the usual model if the gateway won't take it */
 const FAST = { model: "google/gemini-3.5-flash", reasoning_effort: "minimal" };
+/* (Dec 29, 11:14, Jacob: "It didn't catch as accurate… and also a little quicker") what he said walking a job: the newest quick
+   models first, each thinking a little. One the gateway doesn't have is passed over from then on; none: the usual one */
+const WALKERS = ["google/gemini-3.8-flash", "google/gemini-3.7-flash", "google/gemini-3.5-flash"];
+const GONE = new Set<string>();
 const GATEWAY = process.env["LOVABLE_AI_GATEWAY_URL"] || "https://ai.gateway.lovable.dev/v1/chat/completions";
 
 /* only the team: someone the admin let in has a role — remembered a few minutes, so talking (a quick look every second
@@ -32,7 +36,7 @@ export const askCompanyAI = createServerFn({ method: "POST" })
     if (!d || typeof d.prompt !== "string" || !d.prompt.trim() || d.prompt.length > 200_000) throw new Error("Bad question");
     if (!Array.isArray(d.pages) || d.pages.length > 10) throw new Error("Too many pages");
     if (d.pages.some((p) => typeof p !== "string" || !/^data:image\/(jpeg|png|webp);base64,/.test(p))) throw new Error("Pages must be pictures");
-    return { prompt: d.prompt, pages: d.pages, fast: d.fast === true };
+    return { prompt: d.prompt, pages: d.pages, fast: d.fast === true, walk: d.walk === true };
   })
   .handler(async ({ data, context }): Promise<Answer> => {
     if (!(await onTeam(context.supabase, context.userId))) return { ok: false, why: "denied" };
@@ -40,9 +44,14 @@ export const askCompanyAI = createServerFn({ method: "POST" })
     if (!key) return { ok: false, why: "nokey" };
     const messages = [{ role: "user", content: [{ type: "text", text: data.prompt }, ...data.pages.map((url) => ({ type: "image_url", image_url: { url } }))] }];
     const call = (body: Record<string, unknown>) => fetch(GATEWAY, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ ...body, messages }) });
-    let res: Response;
+    let res: Response | null = null;
     try {
-      res = data.fast ? await call(FAST) : await call({ model: MODEL });
+      if (data.walk) for (const model of WALKERS.filter((m) => !GONE.has(m))) {
+        res = await call({ model, reasoning_effort: "low" });
+        if (res.status !== 400 && res.status !== 404 && res.status !== 422) break;
+        GONE.add(model); res = null;
+      }
+      if (!res) res = data.fast ? await call(FAST) : await call({ model: MODEL });
       /* the fast model not taken (unknown, or its setting): the usual one */
       if (data.fast && (res.status === 400 || res.status === 404 || res.status === 422)) res = await call({ model: MODEL });
     } catch (e: any) {
@@ -60,17 +69,18 @@ export const askCompanyAI = createServerFn({ method: "POST" })
  * When the browser can't listen (an iPhone's home-screen app, a browser whose listening is off), the app records and
  * this writes it down. The gateway's transcribing models first, then Gemini, which hears audio too — the first that
  * answers. The hint is the names and words likely to come up (the team, the projects), so they're spelled right. */
-type Hear = { audio: string; hint?: string; /** what the recording is (audio/mp4, audio/webm…) — a WAV when not said */ type?: string; /** while you talk: the quick model, nothing else tried */ live?: boolean };
+type Hear = { audio: string; hint?: string; /** what the recording is (audio/mp4, audio/webm…) — a WAV when not said */ type?: string; /** while you talk: the quick model, nothing else tried */ live?: boolean; /** (Dec 29) a piece of a walk through a job: the newest one first */ walk?: boolean };
 export type Heard = { ok: true; text: string; via: string } | { ok: false; why: "nokey" | "busy" | "credits" | "denied" | "error"; detail?: string };
 const BASE = GATEWAY.replace(/\/chat\/completions\/?$/, "");
 const HEARERS = ["openai/gpt-4o-transcribe", "openai/gpt-4o-mini-transcribe", "openai/gpt-transcribe"];
+const WALK_HEARERS = ["openai/gpt-transcribe", "openai/gpt-4o-transcribe", "openai/gpt-4o-mini-transcribe"];
 
 export const hearCompanyAI = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: Hear) => {
     if (!d || typeof d.audio !== "string" || d.audio.length < 100 || d.audio.length > 12_000_000 || !/^[A-Za-z0-9+/]+=*$/.test(d.audio.slice(-200))) throw new Error("Bad recording");
     const type = typeof d.type === "string" && /^audio\/[a-z0-9.+-]+/i.test(d.type) ? d.type.split(";")[0].toLowerCase() : "audio/wav";
-    return { audio: d.audio, hint: typeof d.hint === "string" ? d.hint.slice(0, 800) : "", type, live: d.live === true };
+    return { audio: d.audio, hint: typeof d.hint === "string" ? d.hint.slice(0, 800) : "", type, live: d.live === true, walk: d.walk === true };
   })
   .handler(async ({ data, context }): Promise<Heard> => {
     if (!(await onTeam(context.supabase, context.userId))) return { ok: false, why: "denied" };
@@ -82,7 +92,7 @@ export const hearCompanyAI = createServerFn({ method: "POST" })
     const tried: string[] = [];
     const ext = ({ "audio/mp4": "mp4", "audio/x-m4a": "m4a", "audio/m4a": "m4a", "audio/aac": "m4a", "audio/webm": "webm", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav" } as Record<string, string>)[data.type] || "wav";
     const wav = ext === "wav";
-    for (const model of data.live ? ["openai/gpt-4o-mini-transcribe"] : HEARERS) {
+    for (const model of data.live ? ["openai/gpt-4o-mini-transcribe"] : data.walk ? WALK_HEARERS.filter((m) => !GONE.has(m)) : HEARERS) {
       try {
         const fd = new FormData();
         fd.append("file", new Blob([bytes], { type: data.type }), `speech.${ext}`);
@@ -98,6 +108,7 @@ export const hearCompanyAI = createServerFn({ method: "POST" })
           if (typeof j?.text === "string") return { ok: true, text: j.text.trim(), via: model };
         }
         tried.push(`${model} ${r.status}`);
+        if (data.walk && (r.status === 404 || (r.status === 400 && /model/i.test(await r.text().catch(() => ""))))) GONE.add(model);
       } catch (e: any) {
         tried.push(`${model} ${String(e?.message || e).slice(0, 80)}`);
       }

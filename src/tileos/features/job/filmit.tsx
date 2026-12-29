@@ -97,12 +97,12 @@ export function FilmIt({ job, rooms, day, here }: { job: Job; rooms: Room[]; day
         </ul>
       ) : v.on || v.busy ? (
         <>
-          <p className="mt-1.5 min-h-[3rem] text-[1rem] leading-relaxed text-ink" data-film-hearing>{v.hearing || (v.busy ? 'Writing it down' : v.quiet ? 'I don’t hear anything. Is the mic on?' : 'Say what’s done. Like: “Master bath floor is tiled. Shower walls are half.”')}</p>
+          <p className="mt-1.5 min-h-[3rem] text-[1rem] leading-relaxed text-ink" data-film-hearing>{v.hearing || (v.busy ? 'Writing it down' : v.quiet ? 'I don’t hear anything. Is the mic on?' : 'Say the room, then what’s done. Like: “Family room. The floor is done, the border isn’t.”')}</p>
           {v.on && <Button variant="primary" className="mt-3 h-11 w-full justify-center" icon={<Square className="fill-current" />} onClick={() => { waiting.current = true; v.stop() }} data-film-stop>That’s it</Button>}
         </>
       ) : (
         <>
-          <p className="mt-1 text-[0.9375rem] leading-snug text-muted" data-film-words>{now?.why ? <span className="text-ink-2">{now.why}. {now.deaf ? 'Say it instead, or tap it below.' : /again/i.test(now.why) ? 'Or tap it below.' : 'Try again, or tap it below.'}</span> : v.err || (phone ? 'Walk through and say what’s done. It fills in by itself.' : 'Add a video of the job, or say what’s done. It fills in by itself.')}</p>
+          <p className="mt-1 text-[0.9375rem] leading-snug text-muted" data-film-words>{now?.why ? <span className="text-ink-2">{now.why}. {now.deaf ? 'Say it instead, or tap it below.' : /again/i.test(now.why) ? 'Or tap it below.' : 'Try again, or tap it below.'}</span> : v.err || (phone ? 'Walk through. Say the room, then what’s done and what isn’t.' : 'Add a video of the job, or say what’s done. It fills in by itself.')}</p>
           <div className="mt-3 grid grid-cols-2 gap-2.5 sm:absolute sm:right-5 sm:top-1/2 sm:mt-0 sm:flex sm:-translate-y-1/2">
             <Button variant={now?.deaf ? undefined : 'primary'} className="h-11 justify-center sm:px-5" icon={<Video />} onClick={shoot} data-film-go>{phone ? 'Film it' : 'Add a video'}</Button>
             {canListen() && <Button variant={now?.deaf ? 'primary' : undefined} className="h-11 justify-center sm:px-5" icon={<Mic />} onClick={say} data-film-say>Say it</Button>}

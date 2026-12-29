@@ -159,8 +159,8 @@ const SAMPLE_WORDS: Record<string, string> = {
   cancelled: 'Stopped.',
 }
 /** ask the AI about these pages; the answer as text */
-export async function askAI(prompt: string, pages: Blob[], signal?: AbortSignal): Promise<string> {
-  if (REAL.ai) return REAL.ai(prompt, pages, signal)
+export async function askAI(prompt: string, pages: Blob[], signal?: AbortSignal, o: { /** a job walked through */ walk?: boolean } = {}): Promise<string> {
+  if (REAL.ai) return REAL.ai(prompt, pages, signal, o.walk ? { walk: true } : undefined)
   const c = (globalThis as any).claude
   const sample = c?.use ? await c.use('sample').catch(() => null) : null
   if (!sample) throw new ReadError('noai', 'Reading paperwork works in the real app. Here it needs Claude, which isn’t available on this page.')
