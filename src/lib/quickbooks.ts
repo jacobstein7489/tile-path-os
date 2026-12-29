@@ -67,14 +67,14 @@ export const qbDisconnect = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** QuickBooks' products and services — which one each kind of bill goes to */
+/** QuickBooks' products and services: which one each kind of bill goes to, and the price each one has there */
 export const qbItems = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ ok: true; items: { id: string; name: string; type: string }[] } | { ok: false; why: string; detail?: string }> => {
+  .handler(async ({ context }): Promise<{ ok: true; items: { id: string; name: string; type: string; price?: number }[] } | { ok: false; why: string; detail?: string }> => {
     if (!(await roles(context)).length) return { ok: false, why: "denied" };
     try {
       const r = await query("SELECT * FROM Item WHERE Active = true MAXRESULTS 1000");
-      const items = (r.Item || []).filter((i: any) => ["Service", "NonInventory", "Inventory"].includes(i.Type)).map((i: any) => ({ id: String(i.Id), name: String(i.FullyQualifiedName || i.Name), type: String(i.Type) }));
+      const items = (r.Item || []).filter((i: any) => ["Service", "NonInventory", "Inventory"].includes(i.Type)).map((i: any) => ({ id: String(i.Id), name: String(i.FullyQualifiedName || i.Name), type: String(i.Type), ...(Number(i.UnitPrice) > 0 ? { price: Number(i.UnitPrice) } : {}) }));
       return { ok: true, items };
     } catch (e) {
       return { ok: false, ...plain(e) };

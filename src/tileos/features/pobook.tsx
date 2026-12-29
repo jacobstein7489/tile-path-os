@@ -522,7 +522,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
                 {has && !p.check?.missed && !mine && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => { void deliverCheck(p.id); showPop({ title: `Sent to ${p.check!.who} again` }) }}>Send it to {p.check!.who} again</MenuItem>}
                 {(p.status === 'Sent' || p.status === 'Accepted') && !has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => setDraft(p.lines.map((l) => ({ ...l })))} data-ipo-change>Change it</MenuItem>}
                 {p.status === 'Sent' && !p.missed && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={again}>Send it again</MenuItem>}
-                {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { s.closeAll(); s.go({ page: 'job', id: p.jobId }) }}>Open the project</MenuItem>}
+                {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { s.closeAll(); s.go({ page: 'job', id: p.jobId }) }}>Open project</MenuItem>}
                 <MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => setPast(!past)} data-ipo-past>{past ? 'Hide the history' : 'History'}</MenuItem>
                 <MenuSep />
                 <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={del} data-ipo-delete>Delete</MenuItem>

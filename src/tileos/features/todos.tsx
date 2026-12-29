@@ -3,6 +3,7 @@
  * (tap them to change them), who (tap the circle: the same Who as everywhere), its day (tap it to move it), and ···
  * (delete it; its notes and history if you need them). Done today stays on the list, ticked, so you see how far it
  * got. One more is added right at the bottom. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { Check, ListTodo, Plus, MoreHorizontal, Trash2, History, CalendarDays } from 'lucide-react'
 import { useStore, meOf, addHist, kindOfTask as histKind, NOW, clockNow, watchingOf } from '@/tileos/store'
@@ -165,7 +166,7 @@ export function TodoLine({ t, last }: { t: Task; last: boolean }) {
       <Menu align="end" width={240} trigger={<button type="button" aria-label={`More for ${t.title}`} className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center justify-self-end rounded-lg text-faint transition hover:bg-wash-2 hover:text-ink max-sm:h-7', WIN_MORE)} data-todos-more><MoreHorizontal className="h-4 w-4" /></button>}>
         <MenuItem icon={<History className="h-4 w-4" />} onSelect={() => s.open({ t: 'task', id: t.id })} data-todos-open>Notes and history</MenuItem>
         <MenuSep />
-        <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => removeTask(t.id)} data-todos-delete>Delete</MenuItem>
+        <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete('Delete this to-do?', () => removeTask(t.id), t.title)} data-todos-delete>Delete</MenuItem>
       </Menu>
     </div>
     </div>

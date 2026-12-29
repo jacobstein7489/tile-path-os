@@ -2,6 +2,7 @@
  * runs out, and its file. Accounting gets a reminder a month before one runs out (Today, "Walter's insurance runs out
  * Jan 15"), and the Installers list says whose papers need something. Kept with the company's settings (one list per
  * installer), the file with the company's files. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { Upload, FileText, Plus } from 'lucide-react'
 import { useStore, meOf, newTask, closeTasks, NOW, type Store } from '@/tileos/store'
@@ -91,8 +92,8 @@ export function dropPaper(crew: string, kind: string) {
   S.commit((s) => {
     const list = s.rules.subPapers?.[crew]
     if (list) s.rules.subPapers![crew] = list.filter((p) => p.kind !== kind)
-    closeTasks(s, s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === `subpaper:${crew}:${kind}`).map((t) => t.id), 'Taken off')
-  }, 'Taken off his papers', { close: true })
+    closeTasks(s, s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === `subpaper:${crew}:${kind}`).map((t) => t.id), 'Deleted')
+  }, 'Paper deleted', { close: true })
 }
 
 /** his papers: each one where it stands — a tap opens it */
@@ -146,7 +147,7 @@ export function SubPaperModal({ crew, kind, level }: { crew: PersonKey; kind: st
   return (
     <Modal level={level} size="md" onClose={s.close} title={std?.name || p?.name || 'Another paper'} sub={who}
       footer={canEdit ? <>
-        {p && <Button variant="ghost" onClick={() => dropPaper(crew, kind)} data-paper-drop>Take it off</Button>}
+        {p && <Button variant="ghost" onClick={() => askDelete('Delete this paper?', () => dropPaper(crew, kind), `${std?.name || p.name || 'The paper'}, ${who}`)} data-paper-drop>Delete</Button>}
         <div className="ml-auto" aria-hidden />
         <Button variant="primary" disabled={!ok || busy} onClick={() => savePaper(crew, kind, { name: std ? undefined : name, expires: runs ? expires || undefined : undefined, fileId: fileId || undefined })} data-paper-save>Save</Button>
       </> : undefined}>

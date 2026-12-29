@@ -777,7 +777,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
           /* one line of words that wraps like a sentence — a dot never left alone at the end of a line */
           <p className="mt-2 text-[0.9375rem] font-medium leading-snug text-ink-2 sm:mt-1" data-win-subline>
             {showPlace && (onPlace
-              ? <button type="button" onClick={onPlace} className="inline rounded-sm text-left underline-offset-[0.1875rem] transition hover:text-brand-700 hover:underline" data-win-place data-win-project aria-label="Open the project">{place}</button>
+              ? <button type="button" onClick={onPlace} className="inline rounded-sm text-left underline-offset-[0.1875rem] transition hover:text-brand-700 hover:underline" data-win-place data-win-project aria-label="Open project">{place}</button>
               : <span data-win-place data-win-project>{place}</span>)}
             {where && <>{showPlace && <span className="text-faint" aria-hidden>{'\u00a0· '}</span>}<span className="font-normal text-muted" data-win-where>{where}</span></>}
             {/* (Dec 9, 19:01) fewer words: who it's from is in its history (···), not under its name */}

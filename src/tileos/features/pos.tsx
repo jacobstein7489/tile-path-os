@@ -1,5 +1,6 @@
 /* Purchase orders — every PO we send: materials to suppliers and work to our installers.
  * Each line carries the item and what we pay for it, so the Items page knows our prices by vendor. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { Mail, Plus, Send, Truck, FilePen, AlarmClock, PackageCheck, Layers, Package, HardHat, Building2, Calculator, XCircle, X, ChevronDown, Clock, PhoneCall } from 'lucide-react'
@@ -278,7 +279,7 @@ export function MaterialPOModal({ id, level }: { id: string; level: number }) {
       {p.step >= 1 && !cancelled && !waiting && !p.outside && (mailLive()
         ? <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => void emailPO(p.id)} data-po-mail-again>{p.mailed ? 'Email it again' : 'Email it'}</MenuItem>
         : <MenuItem icon={<Mail className="h-4 w-4" />} onSelect={() => s.open({ t: 'email', what: { kind: 'po', poId: p.id } })}>The email they got</MenuItem>)}
-      {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { s.closeAll(); s.go({ page: 'job', id: p.jobId }) }}>Open the project</MenuItem>}
+      {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { s.closeAll(); s.go({ page: 'job', id: p.jobId }) }}>Open project</MenuItem>}
       <MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => setPast(!past)} data-po-past>{past ? 'Hide the history' : 'History'}</MenuItem>
       {!cancelled && p.step < 3 && mine && <><MenuSep /><MenuItem danger icon={<XCircle className="h-4 w-4" />} onSelect={() => setMail({ kind: 'cancel', ...cancelWords(s, p) })} data-po-cancel>Cancel the order</MenuItem></>}
     </Menu>
@@ -416,7 +417,7 @@ function MatTable({ lines, total, priced = true, onChange }: { lines: POLine[]; 
             <input aria-label={`How many ${l.item}`} inputMode="decimal" value={l.n ?? ''} onChange={(e) => set(i, { n: num(e.target.value) })} className={CELL} />
             <input aria-label={`Price of ${l.item}`} inputMode="decimal" defaultValue={l.price ? cents(l.price) : ''} placeholder="Price" onChange={(e) => set(i, { price: num(e.target.value) })} className={cn(CELL, !l.price && 'bg-warn-50')} />
             <span className="pr-2 text-right text-[0.9375rem] font-medium tnum text-ink">{fmtMoney((l.price || 0) * (l.n || 0))}</span>
-            <button type="button" aria-label={`Take ${l.item} off`} onClick={() => onChange(lines.filter((_, k) => k !== i))} className={CELL_X}><X className="h-4 w-4" /></button>
+            <button type="button" aria-label={`Delete ${l.item}`} title="Delete" onClick={() => askDelete(`Delete ${l.item}?`, () => onChange(lines.filter((_, k) => k !== i)), l.qty)} className={CELL_X}><X className="h-4 w-4" /></button>
           </div>
         )
         return (
@@ -580,7 +581,7 @@ export function NewPOModal({ jobId, prefill, fromEstimate, fromTakeoff, fromTask
                 <Num value={l.n} onChange={(n) => set({ n })} label={`Quantity · ${it.name}`} />
                 <Num value={l.price} onChange={(n) => set({ price: n })} label={`Price · ${it.name}`} money />
                 <span className="pr-2 text-right text-[0.9375rem] font-medium tnum text-ink">{fmtMoney(l.n * l.price)}</span>
-                <button type="button" aria-label="Remove line" onClick={() => setLines((L) => L.filter((_, k) => k !== i))} className={CELL_X}><X className="h-4 w-4" /></button>
+                <button type="button" aria-label={`Delete ${it.name}`} title="Delete" onClick={() => askDelete(`Delete ${it.name}?`, () => setLines((L) => L.filter((_, k) => k !== i)))} className={CELL_X}><X className="h-4 w-4" /></button>
               </div>
             )
           })}

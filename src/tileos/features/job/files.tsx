@@ -132,7 +132,7 @@ function FileMenu({ f }: { f: FileRec }) {
     <Menu align="end" width={200} trigger={<button aria-label={`More · ${f.name}`} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint transition hover:bg-wash-2 hover:text-ink"><MoreHorizontal className="h-4 w-4" /></button>}>
       <MenuItem icon={<ExternalLink className="h-4 w-4" />} onSelect={() => openFile(f)}>Open in its own tab</MenuItem>
       <MenuItem icon={<PencilLine className="h-4 w-4" />} onSelect={() => useStore.getState().open({ t: 'file', id: f.id, back: 'Back to the files', rename: true })} data-file-rename-menu>Rename</MenuItem>
-      <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => removeProjectFile(useStore.getState(), f)}>{f.doc === 'Estimate' ? 'Remove this estimate' : 'Remove'}</MenuItem>
+      <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => removeProjectFile(useStore.getState(), f)}>Delete</MenuItem>
     </Menu>
   )
 }

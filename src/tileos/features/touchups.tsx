@@ -2,6 +2,7 @@
  * The crew marks each one done; the site manager (or anyone in the office) checks it. A touch-up that can't be done
  * yet says what it's waiting on ("the tile delivery"). The project shows them as one line on What's open.
  * And a note on a project: say it (or type it), add photos or videos — it goes into the project's Latest. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { Plus, Check, Camera, Play, MoreHorizontal, Hourglass, Trash2, RotateCcw, ChevronDown, ChevronRight, CalendarDays, Sparkles, History, UserRound } from 'lucide-react'
 import { useStore, meOf, NOW, addHist } from '@/tileos/store'
@@ -258,7 +259,7 @@ export function TouchupLine({ p, win, same }: { p: PunchItem; /** in a window: o
       {canEdit && (
         <>
           <MenuSep />
-          <MenuItem icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.commit((st) => { st.punch = st.punch.filter((y) => y.id !== p.id); addHist(st, p.jobId, { who: meOf(st.role), kind: 'field', title: `Touch-up deleted · ${p.text}` }) }, 'Touch-up deleted')} data-touchup-delete>Delete</MenuItem>
+          <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete('Delete this touch-up?', () => s.commit((st) => { st.punch = st.punch.filter((y) => y.id !== p.id); addHist(st, p.jobId, { who: meOf(st.role), kind: 'field', title: `Touch-up deleted · ${p.text}` }) }, 'Touch-up deleted'), p.text)} data-touchup-delete>Delete</MenuItem>
         </>
       )}
     </Menu>

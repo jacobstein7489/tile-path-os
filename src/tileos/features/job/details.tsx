@@ -5,6 +5,7 @@
  *   Tiles         — every tile with its picture, where it goes, its grout and joint
  *   People        — the client and their contact, the designer, the installer, our site manager; the dates
  *   Documents     — the latest tile paperwork, the plans, the spec book, photos — open right here */
+import { askDelete } from '@/tileos/components/ui/sure'
 import { supplierNamed } from '../mailout'
 import * as React from 'react'
 import { sheetRooms, RoomSheets, coverageOf } from '../roomsheets'
@@ -755,10 +756,10 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
         {(client?.contacts || []).map((c, i) => ({ c, i })).filter(({ c }) => !onlyClientsOwn(c, client)).map(({ c, i }) => (
           <Contact key={'cc' + i} mark="data-client-person" initials={initialsOf(c.name || c.role || 'C')} name={c.name || c.role || 'Contact'} role={c.name ? c.role || 'Contact' : 'Contact'} r={c} onName={canContacts ? () => s.open({ t: 'contact', clientId: job.clientId, index: i }) : undefined}
             menu={canContacts ? (
-              <Menu align="end" width={260} trigger={<button aria-label={`Change or take off ${c.name || c.role}`} className={MORE_BTN} data-client-person-more><MoreHorizontal className="h-4 w-4" /></button>}>
+              <Menu align="end" width={260} trigger={<button aria-label={`More for ${c.name || c.role}`} className={MORE_BTN} data-client-person-more><MoreHorizontal className="h-4 w-4" /></button>}>
                 <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={() => s.open({ t: 'contact', clientId: job.clientId, index: i })}>Change</MenuItem>
                 <MenuSep />
-                <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => removeClientContact(job.clientId, i)} data-client-person-remove>Take off {job.client}’s people</MenuItem>
+                <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete(`Delete ${c.name || c.role || 'this person'}?`, () => removeClientContact(job.clientId, i), `From ${job.client}’s people`)} data-client-person-remove>Delete</MenuItem>
               </Menu>
             ) : undefined} />
         ))}
@@ -767,10 +768,10 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
         {(job.contacts || []).map((c, i) => (
           <Contact key={'jc' + i} mark="data-job-person" initials={initialsOf(c.name)} tone="bg-[#e6eef8] text-[#1f4f8f]" name={c.name} role={c.role || 'On this job'} r={{ phone: c.phone, email: c.email }} onName={canContacts ? () => s.open({ t: 'jobcontact', jobId: job.id, index: i }) : undefined}
             menu={canContacts ? (
-              <Menu align="end" width={220} trigger={<button aria-label={`Change or take off ${c.name}`} className={MORE_BTN} data-job-person-more><MoreHorizontal className="h-4 w-4" /></button>}>
+              <Menu align="end" width={220} trigger={<button aria-label={`More for ${c.name}`} className={MORE_BTN} data-job-person-more><MoreHorizontal className="h-4 w-4" /></button>}>
                 <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={() => s.open({ t: 'jobcontact', jobId: job.id, index: i })}>Change</MenuItem>
                 <MenuSep />
-                <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => removeJobContact(job.id, i)} data-job-person-remove>Take off this job</MenuItem>
+                <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete(`Remove ${c.name} from this job?`, () => removeJobContact(job.id, i), job.name, 'Remove')} data-job-person-remove>Remove from this job</MenuItem>
               </Menu>
             ) : undefined} />
         ))}

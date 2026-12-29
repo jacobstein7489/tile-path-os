@@ -1,13 +1,14 @@
 /* An estimate's lines while they're written (features/estwrite): the same list whether it's Tile OS's own or one from
  * QuickBooks — a heading is a floor or a room, the lines under it are its work. And what usually goes on one: the lines,
- * and the rooms with their lines, from the estimates already made — so a room comes with its work at the last price,
- * and only the sizes are typed in */
+ * and the rooms with their lines, from the estimates already made — so a room comes with its work, at the price QuickBooks
+ * has for it, and only the sizes are typed in */
 import type { Store } from '@/tileos/store'
 import { curRev, type Estimate, type EstLine } from '@/tileos/data/estimates'
 import type { QbEst } from '@/lib/quickbooks'
 import { amountOf, type WriteLine } from '@/lib/estlines'
 import { paperGroups, paperText } from './estpaper'
 import { floorIn, calm, qbRooms, roomParts } from './qbestlist'
+import { qbPrice } from './qbprices'
 
 export type WLine = WriteLine & {
   /** this line, on the screen */
@@ -136,10 +137,14 @@ export function usualOf(list: QbEst[]): { lines: Usual[]; rooms: UsualRoom[]; /*
   memo.set(list, out)
   return out
 }
+/** (Dec 28, 16:53) what a piece of work costs: the price its item has in QuickBooks, else on the Items list. None there:
+ *  what it was charged the last time */
+export const priceOf = (s: Pick<Store, 'items'>, item?: string, last?: number): number | undefined => qbPrice(item) || (item ? s.items.find((i) => i.qb === item || i.name === item)?.price : 0) || last || undefined
 /** one of them, as a line to write: its price is in, its size is asked */
 export function lineFrom(s: Pick<Store, 'items'>, u: Pick<Usual, 'text' | 'item' | 'rate' | 'one'>): WLine {
   const it = u.item ? s.items.find((i) => i.qb === u.item || i.name === u.item) : undefined
-  const w = workLine({ text: u.text, ...(u.item ? { item: u.item } : {}), ...(it ? { tid: it.id } : {}), ...(u.rate ? { rate: Math.round(u.rate * 100) / 100 } : {}), ...(u.one ? { qty: 1 } : { ask: true }) })
+  const rate = priceOf(s, u.item, u.rate)
+  const w = workLine({ text: u.text, ...(u.item ? { item: u.item } : {}), ...(it ? { tid: it.id } : {}), ...(rate ? { rate: Math.round(rate * 100) / 100 } : {}), ...(u.one ? { qty: 1 } : { ask: true }) })
   return { ...w, amount: sumLine(w) }
 }
 /** what's typed, found: in the lines made before, then in the items. Every word of it is in there */
@@ -149,12 +154,12 @@ export function findWork(s: Pick<Store, 'items'>, u: { lines: Usual[] }, typed: 
   if (!q.length) return []
   const score = (t: string) => { const w = ' ' + norm(t); return q.every((x) => w.includes(' ' + x)) ? (w.startsWith(' ' + q.join(' ')) ? 2 : 1) : 0 }
   const unit = (item?: string) => s.items.find((i) => i.qb === item || i.name === item)?.unit
-  const old = u.lines.map((l) => ({ l, p: score(l.text) || (score(`${l.text} ${l.item || ''}`) ? 0.5 : 0) })).filter((x) => x.p).sort((a, b) => b.p - a.p || b.l.n - a.l.n).slice(0, max).map(({ l }): Hit => ({ ...l, key: 'l:' + l.text, unit: unit(l.item) }))
+  const old = u.lines.map((l) => ({ l, p: score(l.text) || (score(`${l.text} ${l.item || ''}`) ? 0.5 : 0) })).filter((x) => x.p).sort((a, b) => b.p - a.p || b.l.n - a.l.n).slice(0, max).map(({ l }): Hit => ({ ...l, ...(priceOf(s, l.item, l.rate) ? { rate: priceOf(s, l.item, l.rate) } : {}), key: 'l:' + l.text, unit: unit(l.item) }))
   const seen = new Set(old.map((h) => norm(h.text)))
   /* an item whose work is there already, in its own words and at its price: once */
   const its = s.items.filter((i) => i.id !== 'o-room' && !/^[\s\-–—.]+$/.test(i.name) && score(`${i.name} ${i.desc || ''}`) && !seen.has(norm(i.name)) && !old.some((h) => h.item === (i.qb || i.name)))
     .sort((a, b) => score(b.name) - score(a.name) || Number(b.type === 'labor') - Number(a.type === 'labor'))
-    .map((i): Hit => ({ key: 'i:' + i.id, text: calm(first(i.desc || '') || i.name), item: i.qb || i.name, ...(i.price ? { rate: i.price } : {}), n: 0, one: !measured(i.unit) && !!i.unit, unit: i.unit }))
+    .map((i): Hit => ({ key: 'i:' + i.id, text: calm(first(i.desc || '') || i.name), item: i.qb || i.name, ...(priceOf(s, i.qb || i.name, i.price) ? { rate: priceOf(s, i.qb || i.name, i.price) } : {}), n: 0, one: !measured(i.unit) && !!i.unit, unit: i.unit }))
   return [...old, ...its].slice(0, max)
 }
 
@@ -169,4 +174,26 @@ export function sizeOf(t: string): number | undefined {
     any = true
   }
   return any ? Math.round(sum * 100) / 100 : undefined
+}
+
+/* ---------------- floors, and the rooms on each ---------------- */
+/** (Dec 28, 16:53) a floor and what's on it: its heading's place, its rooms' places (in the sections' order). Rooms before any
+ *  floor: a block with none */
+export type FloorBlock = { floor?: number; rooms: number[] }
+export function blocksOf(parts: Section[]): FloorBlock[] {
+  const out: FloorBlock[] = []
+  parts.forEach((p, i) => { if (p.only) out.push({ floor: i, rooms: [] }); else { if (!out.length) out.push({ rooms: [] }); out[out.length - 1].rooms.push(i) } })
+  return out
+}
+/** the floors a house has, from the ground up the way they're worked on */
+export const FLOOR_NAMES = ['Basement', '1st floor', '2nd floor', '3rd floor', 'Attic', 'Outside']
+/** "Main floor", "First floor" and "1ST FLOOR" are the 1st one */
+export const floorName = (t: string) => { const x = calm(t.trim()).toLowerCase(); return /^(main|ground|first|1st)\b/.test(x) ? '1st floor' : /^(second|2nd|upper)\b/.test(x) ? '2nd floor' : /^(third|3rd|top)\b/.test(x) ? '3rd floor' : FLOOR_NAMES.find((f) => f.toLowerCase() === x) || calm(t.trim()) }
+/** the next floor up that isn't on it yet: where a copy of one goes */
+export const nextFloor = (have: string[], from: string): string | undefined => { const i = FLOOR_NAMES.indexOf(floorName(from)), free = (f: string) => !have.some((h) => floorName(h) === f); return [...FLOOR_NAMES.slice(i + 1), ...FLOOR_NAMES.slice(0, Math.max(0, i))].find(free) }
+/** what goes to QuickBooks: a floor nothing was put on isn't on the estimate */
+export function noEmptyFloors<T extends WLine>(lines: T[]): T[] {
+  const parts = sectionsOf(lines), blocks = blocksOf(parts)
+  const off = new Set(blocks.filter((b) => b.floor != null && !b.rooms.length && !parts[b.floor].lines.length).map((b) => parts[b.floor!].head!.k))
+  return off.size ? lines.filter((l) => !off.has(l.k)) : lines
 }

@@ -148,7 +148,7 @@ export function CrewDayModal({ day, level }: { day: string; level: number }) {
                 <button type="button" aria-label="One less" onClick={() => set(i, { workers: Math.max(0, r.workers - 1) })} className="flex h-8 w-8 items-center justify-center rounded-full border border-line text-ink-2 hover:bg-wash"><Minus className="h-3.5 w-3.5" /></button>
                 <span className="w-6 text-center text-[0.9375rem] font-semibold tnum text-ink" data-crewday-n>{r.workers}</span>
                 <button type="button" aria-label="One more" onClick={() => set(i, { workers: r.workers + 1 })} className="flex h-8 w-8 items-center justify-center rounded-full border border-line text-ink-2 hover:bg-wash"><Plus className="h-3.5 w-3.5" /></button>
-                <button type="button" aria-label="Take it off" onClick={() => setRows((x) => x.filter((_, k) => k !== i))} className="ml-1 flex h-8 w-8 items-center justify-center rounded-full text-faint hover:bg-wash hover:text-ink"><X className="h-4 w-4" /></button>
+                <button type="button" aria-label="Remove" title="Remove" onClick={() => setRows((x) => x.filter((_, k) => k !== i))} className="ml-1 flex h-8 w-8 items-center justify-center rounded-full text-faint hover:bg-wash hover:text-ink"><X className="h-4 w-4" /></button>
               </span>
             ) : (
               <span className={cn('shrink-0 text-[0.875rem] tnum', r.workers > 0 ? 'text-ink-2' : 'text-muted')}>{r.workers > 0 ? `${r.workers} ${r.workers === 1 ? 'person' : 'people'}` : 'Nobody'}</span>

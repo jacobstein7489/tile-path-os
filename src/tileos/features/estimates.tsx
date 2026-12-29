@@ -4,6 +4,7 @@
  * they're about and go back as a checklist. Approved, it becomes a project.
  * The list is plain: the job's name, who has it and what they do next, the date, the amount — the group it's under
  * already says where it stands. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import { smp, REAL } from '@/tileos/lib/save'
 import * as React from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -702,7 +703,7 @@ export function EstimateModal({ id, desk: atDesk, level }: { id: string; /** str
               {st === 'approved' && <MenuItem icon={<Receipt className="h-4 w-4" />} onSelect={() => s.swap({ t: 'job', id: e.jobId, tab: 'money' })}>Billed and paid</MenuItem>}
               {PRICING_STAGES.includes(j.stage) && ['owner', 'pm', 'office'].includes(s.role) && <MenuItem icon={<Building2 className="h-4 w-4" />} hint="Same job, two names? Put it on the project" onSelect={() => setPanel({ t: 'same' })}>It’s for a project we have…</MenuItem>}
               <MenuSep />
-              <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'estimate', id: e.id })}>Delete this estimate…</MenuItem>
+              <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'estimate', id: e.id })}>Delete estimate</MenuItem>
             </Menu>
           )}
           {/* (Dec 4) its ✕: the last one on the row, the same height as the rest (a phone has its own on top) */}
@@ -827,7 +828,7 @@ export function EstimateModal({ id, desk: atDesk, level }: { id: string; /** str
         return (
           <>
             <span className="min-w-0 text-[0.84375rem] text-muted max-sm:hidden" data-est-deposit>{depWords || `Approved ${e.approvedOn}. Its rooms are in the project’s scope.`}</span>
-            <Button className="ml-auto" variant={toMake ? undefined : 'primary'} onClick={() => { s.close(); s.open({ t: 'job', id: e.jobId }) }} data-est-open-project>Open the project</Button>
+            <Button className="ml-auto" variant={toMake ? undefined : 'primary'} onClick={() => { s.close(); s.open({ t: 'job', id: e.jobId }) }} data-est-open-project>Open project</Button>
             {toMake && <Button variant="primary" icon={<Receipt />} onClick={() => s.open({ t: 'money', id: dep!.id })} data-est-invoice>Make the deposit invoice</Button>}
             {!!dep && dep.step >= 1 && dep.state !== 'paid' && bills && <Button onClick={() => s.open({ t: 'money', id: dep.id })} data-est-invoice-open>The invoice</Button>}
           </>
@@ -1023,7 +1024,7 @@ function AreaMenu({ e, area }: { e: Estimate; area: string }) {
         <TextInput value={note} onChange={(x) => setNote(x.target.value)} placeholder="e.g. 9.25′ ceiling; fully tiled" className="h-8 text-[0.8125rem]" />
         <Button size="sm" type="submit">Save</Button>
       </form>
-      <button type="button" onClick={() => { setOpen(false); estRemoveArea(e.id, area) }} className="mt-3 inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-bad-600 hover:text-bad-700"><Trash2 className="h-3.5 w-3.5" />Remove {area}</button>
+      <button type="button" onClick={() => { setOpen(false); askDelete(`Delete ${area}?`, () => estRemoveArea(e.id, area), 'With its lines') }} className="mt-3 inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-bad-600 hover:text-bad-700"><Trash2 className="h-3.5 w-3.5" />Delete {area}</button>
     </Pop>
   )
 }
@@ -1080,7 +1081,7 @@ function NoteRow({ e, n }: { e: Estimate; n: EstNote }) {
         <span className="ml-2 whitespace-nowrap text-[0.75rem] text-muted">{isAi ? 'From the plans · check it' : `${PEOPLE[n.by].short} · ${n.date}`}</span>
       </span>
       {mine && !isAi && !n.done && (
-        <button aria-label="Remove the note" onClick={() => estRemoveNote(e.id, n.id)} className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-faint hover:bg-bad-50 hover:text-bad-600"><X className="h-3.5 w-3.5" /></button>
+        <button aria-label="Delete the note" onClick={() => askDelete('Delete this note?', () => estRemoveNote(e.id, n.id), n.text)} className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-faint hover:bg-bad-50 hover:text-bad-600"><X className="h-3.5 w-3.5" /></button>
       )}
     </div>
   )
@@ -1327,7 +1328,7 @@ function LineRow({ e, l, editable, diff }: { e: Estimate; l: EstLine; editable: 
   const was = diff?.kind === 'changed' ? diff.a : undefined
   const set = (p: Partial<EstLine>) => estEditLines(e.id, (L) => L.map((x) => (x.id === l.id ? { ...x, ...p } : x)))
   const remove = editable && (
-    <button aria-label="Remove line" onClick={() => estEditLines(e.id, (L) => L.filter((x) => x.id !== l.id))} className="inline-flex h-7 w-7 items-center justify-center justify-self-end rounded-md text-faint transition hover:bg-bad-50 hover:text-bad-600 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100">
+    <button aria-label="Delete line" onClick={() => askDelete('Delete this line?', () => estEditLines(e.id, (L) => L.filter((x) => x.id !== l.id)), paperText(l, it?.name, e.jobId))} className="inline-flex h-7 w-7 items-center justify-center justify-self-end rounded-md text-faint transition hover:bg-bad-50 hover:text-bad-600 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100">
       <Trash2 className="h-3.5 w-3.5" />
     </button>
   )

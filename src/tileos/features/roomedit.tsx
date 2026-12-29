@@ -4,6 +4,7 @@
  *
  * A room is added the same way as on an estimate: pick the floor, then the room from the company's list (or type
  * one) — it comes with its usual walls and floors. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { Plus, Check, Layers, MoreHorizontal, Trash2, ArrowUpRight } from 'lucide-react'
 import { Button, TextInput } from '@/tileos/components/ui/core'
@@ -157,7 +158,7 @@ export function RoomMenu({ jobId, room, onLines, onDetail, onOpen }: { jobId: st
       </form>
       {started
         ? <div className="mt-3 text-[0.78125rem] text-muted">The crew started here. It stays on the scope.</div>
-        : <button type="button" onClick={() => { setOpen(false); removeRoom(jobId, room.name) }} data-room-remove className="mt-3 inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-bad-600 hover:text-bad-700"><Trash2 className="h-3.5 w-3.5" />Take {room.name} off</button>}
+        : <button type="button" onClick={() => { setOpen(false); askDelete(`Delete ${room.name}?`, () => removeRoom(jobId, room.name), `${room.surfaces.length} ${room.surfaces.length === 1 ? 'wall or floor' : 'walls and floors'}`) }} data-room-remove className="mt-3 inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-bad-600 hover:text-bad-700"><Trash2 className="h-3.5 w-3.5" />Delete {room.name}</button>}
     </Pop>
   )
 }

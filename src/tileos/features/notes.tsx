@@ -9,6 +9,7 @@
  *     pile up, the window's own top (who, what, its buttons) stays where it is. On a computer the window fits without
  *     scrolling: when what's in it is taller than the window, fewer show (the newest one always)
  * A note is always the writer's own. A day a line said ("back Tomorrow") is the day it meant when it was written */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { ArrowUp, MoreHorizontal, PencilLine, Trash2 } from 'lucide-react'
 import { Avatar, Button, TextArea, NO_SUGGEST } from '@/tileos/components/ui/core'
@@ -231,7 +232,7 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
                       {mine && (onEdit || onDelete) && (
                         <Menu align="end" width={180} trigger={<button type="button" aria-label="This note" className="-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-faint transition hover:bg-black/[.05] hover:text-ink" data-note-more><MoreHorizontal className="h-3.5 w-3.5" /></button>}>
                           {onEdit && <MenuItem icon={<PencilLine className="h-4 w-4" />} onSelect={() => setEditing({ i, text: l.text })} data-note-edit>Edit</MenuItem>}
-                          {onDelete && <MenuItem icon={<Trash2 className="h-4 w-4" />} danger onSelect={() => onDelete(l)} data-note-delete>Delete</MenuItem>}
+                          {onDelete && <MenuItem icon={<Trash2 className="h-4 w-4" />} danger onSelect={() => askDelete('Delete this note?', () => onDelete(l), l.text)} data-note-delete>Delete</MenuItem>}
                         </Menu>
                       )}
                     </span>

@@ -21,7 +21,7 @@ export function DeleteModal({ kind, id, level }: { kind: DeleteKind; id?: string
   const ties = kind === 'job' && id ? jobTies(id) : undefined
   const onlyEst = !!est && !!job && ['request', 'estimating', 'proposal', 'followup'].includes(job.stage) && s.estimates.filter((e) => e.jobId === job.id).length === 1
   const counts = { projects: Object.keys(s.jobs).length, estimates: s.estimates.length, clients: Object.keys(s.clients).length, tasks: s.tasks.filter((t) => t.state !== 'done').length }
-  const title = kind === 'all' ? 'Start over?' : kind === 'job' ? `Delete ${job?.name || 'this project'}?` : kind === 'estimate' ? `Delete estimate ${id}?` : `Delete ${client?.name || 'this client'}?`
+  const title = kind === 'all' ? 'Start over?' : kind === 'job' ? `Delete ${job?.name || 'this project'}?` : kind === 'estimate' ? `Delete the estimate${job ? ` for ${job.name}` : ''}?` : `Delete ${client?.name || 'this client'}?`
   const goes = kind === 'job' && ties
     ? [ties.estimates && `${ties.estimates} estimate${ties.estimates === 1 ? '' : 's'}`, ties.tasks && `${ties.tasks} open task${ties.tasks === 1 ? '' : 's'}`, ties.pos && `${ties.pos} purchase order${ties.pos === 1 ? '' : 's'}`, ties.money && `${ties.money} invoice${ties.money === 1 ? '' : 's'} or payment${ties.money === 1 ? '' : 's'}`, ties.punch && `${ties.punch} touch-up${ties.punch === 1 ? '' : 's'}`, ties.files && `${ties.files} file${ties.files === 1 ? '' : 's'}`].filter(Boolean).join(', ')
     : ''
@@ -38,7 +38,7 @@ export function DeleteModal({ kind, id, level }: { kind: DeleteKind; id?: string
     else if (kind === 'all') startOver()
   }
   return (
-    <Modal level={level} size="sm" onClose={s.close} title={title} footer={<><Button className="ml-auto" variant="ghost" onClick={s.close}>Keep it</Button><Button variant="danger" icon={<Trash2 />} disabled={!can} onClick={go}>{kind === 'all' ? 'Delete everything' : 'Delete it'}</Button></>}>
+    <Modal level={level} size="sm" onClose={s.close} title={title} footer={<><Button className="ml-auto" variant="ghost" onClick={s.close}>Cancel</Button><Button variant="danger" icon={<Trash2 />} disabled={!can} onClick={go}>{kind === 'all' ? 'Delete everything' : 'Delete'}</Button></>}>
       {kind === 'job' && <p className="text-[0.875rem] leading-relaxed text-ink-2">The project goes, with everything tied to it{goes ? ` · ${goes}` : ''}. {REAL.cloud ? 'Out of the company’s database, for everyone.' : ''} It can’t be undone.</p>}
       {kind === 'estimate' && <p className="text-[0.875rem] leading-relaxed text-ink-2">{onlyEst ? `The estimate and ${job?.name} go. The project was only ever this estimate.` : `The estimate goes. ${job?.name} stays.`} It can’t be undone.</p>}
       {work.length > 0 && kind !== 'all' && (

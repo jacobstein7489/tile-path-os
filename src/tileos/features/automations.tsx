@@ -2,6 +2,7 @@
  * manager's daily updates, the pay week, estimate follow-ups, invoice reminders…) and the repeating tasks the admin
  * sets for anyone ("send me how many people are on each job, every weekday at 4"). Tap any one — the app's own too —
  * and one small window changes it: who gets it (where the company sets that), on or off; your own also what and when. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { Repeat, AlarmClock, ClipboardList, HandCoins, BadgeCheck, PhoneCall, ListChecks, Receipt, Mail, Truck, Plus, Trash2, Building2, ChevronDown, Clock3, HardHat, MapPinned } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
@@ -85,7 +86,7 @@ export function pauseRepeating(id: string) {
   S().commit((s) => { const t = s.tasks.find((x) => x.id === id); if (t) t.paused = !t.paused }, t0?.paused ? 'Back on' : 'Paused. It stops coming until you turn it back on')
 }
 export function removeRepeating(id: string) {
-  S().commit((s) => { s.tasks = s.tasks.filter((t) => t.id !== id) }, 'Automation removed')
+  S().commit((s) => { s.tasks = s.tasks.filter((t) => t.id !== id) }, 'Reminder deleted')
 }
 
 /** everyone inside the company who can get something on their Today — the admin first */
@@ -144,7 +145,7 @@ export function AutomationsTab() {
                 <span className="break-words text-[0.8125rem] text-ink-2 max-md:hidden">{REPEAT_LABEL[t.repeat!]}{t.repeatAt ? ` at ${t.repeatAt}` : ''}</span>
                 <span className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
                   <Switch on={!t.paused} onClick={() => pauseRepeating(t.id)} label={t.title} />
-                  <button aria-label={`Remove ${t.title}`} onClick={() => removeRepeating(t.id)} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-faint hover:bg-bad-50 hover:text-bad-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button aria-label={`Delete ${t.title}`} onClick={() => askDelete('Delete this reminder?', () => removeRepeating(t.id), t.title)} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-faint hover:bg-bad-50 hover:text-bad-600"><Trash2 className="h-3.5 w-3.5" /></button>
                 </span>
               </div>
             ))}
@@ -199,7 +200,7 @@ export function NewAutomationModal({ level, who: who0, id }: { level: number; wh
       sub="It lands on their Today on schedule."
       footer={
         <>
-          {cur && <Button variant="ghost" icon={<Trash2 />} onClick={() => { removeRepeating(cur.id); s.close() }}>Remove</Button>}
+          {cur && <Button variant="ghost" icon={<Trash2 />} onClick={() => askDelete('Delete this reminder?', () => { removeRepeating(cur.id); s.close() }, cur.title)}>Delete</Button>}
           <div className="ml-auto" aria-hidden />
           <Button variant="primary" disabled={!title.trim()} onClick={add}>{cur ? 'Save' : 'Add the reminder'}</Button>
         </>

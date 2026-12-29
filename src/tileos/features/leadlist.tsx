@@ -9,6 +9,7 @@
  *   lead (Called, Visited — a call to someone never reached before is a new call, after that a follow-up). Under them
  *   the pipeline: the steps in order, how many leads at each and what their estimates come to; the list by step. A lead
  *   has its projects (job sites), each where it is and where it's up to — pins on the map. Late is a thin red line. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { Phone, Mail, Plus, Upload, Users, Check, X, FileText, Footprints, PhoneOutgoing, MapPin, Navigation, MoreHorizontal, Trash2, FileUp, ChevronDown, MessageCircle, Calculator, Send, CircleCheckBig, PauseCircle } from 'lucide-react'
 import { useStore, meOf, newTask, closeTasks, NOW, type Store } from '@/tileos/store'
@@ -199,7 +200,7 @@ export function removeProject(leadId: string, pid: string) {
   S().commit((st) => {
     const l = st.leads.find((x) => x.id === leadId)
     if (l?.projects) l.projects = l.projects.filter((y) => y.id !== pid)
-  }, 'Project taken off', { undo: true })
+  }, 'Project deleted', { undo: true })
 }
 
 /** the pipeline's steps, in order, each its own color (Not now off to the side) */
@@ -455,7 +456,7 @@ function LeadProjects({ l }: { l: Lead }) {
             <Menu align="end" width={210} trigger={<button type="button" aria-label="More" className="-my-1 -mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-wash" data-lead-project-more><MoreHorizontal className="h-4 w-4" /></button>}>
               <MenuItem icon={<Navigation className="h-4 w-4" />} onSelect={() => window.open(mapsRoute([p.pin ? `${p.pin.lat},${p.pin.lng}` : p.address]), '_blank', 'noopener')}>Directions</MenuItem>
               {!p.jobId && <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={() => s.swap({ t: 'newreq', name: l.company || l.name, address: p.address, est: true, lead: l.id })}>Start an estimate</MenuItem>}
-              <MenuItem icon={<Trash2 className="h-4 w-4" />} onSelect={() => removeProject(l.id, p.id)} data-lead-project-remove>Take it off</MenuItem>
+              <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete('Delete this project?', () => removeProject(l.id, p.id), [p.name || p.address, `From ${l.company || l.name}`].filter(Boolean).join('. '))} data-lead-project-remove>Delete</MenuItem>
             </Menu>
           </div>
         ))}

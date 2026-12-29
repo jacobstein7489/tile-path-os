@@ -699,7 +699,7 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
                   <span key={p.id} className="relative shrink-0">
                     {p.url ? <img src={p.url} alt="" className="h-16 w-16 rounded-xl border border-line object-cover" /> : <span className="block h-16 w-16 rounded-xl border border-line bg-ink" />}
                     {p.video && <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/25 text-white" data-capture-video><Play className="h-5 w-5" fill="currentColor" /></span>}
-                    <button type="button" onClick={() => setPics((ps) => ps.filter((x) => x.id !== p.id))} aria-label="Take it off" className="absolute -right-1.5 -top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-ink text-white ring-2 ring-white"><X className="h-3 w-3" strokeWidth={3} /></button>
+                    <button type="button" onClick={() => setPics((ps) => ps.filter((x) => x.id !== p.id))} aria-label="Remove" className="absolute -right-1.5 -top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-ink text-white ring-2 ring-white"><X className="h-3 w-3" strokeWidth={3} /></button>
                   </span>
                 ))}
                 {adding && <span className="inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-dashed border-line text-[0.75rem] text-muted">Adding…</span>}
@@ -909,7 +909,7 @@ function CapRow({ it, me, team, onChange, onRemove }: { it: CapItem; me: PersonK
           {CAP_KINDS.map((x) => { const XI = x.icon; return <MenuItem key={x.k} icon={<XI className="h-4 w-4" style={{ color: x.fg }} />} hint={x.hint} onSelect={() => onChange({ kind: x.k })}><span className="flex items-center gap-2">{x.label}{x.k === it.kind && <Check className="h-4 w-4 text-brand-600" strokeWidth={2.5} />}</span></MenuItem> })}
         </Menu>
         <Grow value={it.title} onChange={(v) => onChange({ title: v })} label="What" className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-1 text-[0.9375rem] font-medium leading-snug text-ink outline-none focus:bg-white focus:ring-2 focus:ring-brand-100" data-capture-title />
-        <button type="button" onClick={onRemove} aria-label="Take it off the list" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-faint transition hover:bg-wash-2 hover:text-ink" data-capture-remove><X className="h-4 w-4" /></button>
+        <button type="button" onClick={onRemove} aria-label="Remove" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-faint transition hover:bg-wash-2 hover:text-ink" data-capture-remove><X className="h-4 w-4" /></button>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-[0.125rem]">
         <ProjectChip value={it.jobId} onChange={(id) => onChange({ jobId: id })} placeholder={missing ? 'Which project?' : 'No project'} warn={missing} />

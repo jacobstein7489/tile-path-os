@@ -216,7 +216,7 @@ export function ClientProfile({ id, level }: { id: string; level: number }) {
       tabs={tabs}
       tab={tab}
       setTab={setTab}
-      footer={['owner', 'pm'].includes(s.role) ? <Button variant="ghost" className="text-bad-600" icon={<Trash2 />} onClick={() => s.open({ t: 'delete', kind: 'client', id })}>Delete this client…</Button> : undefined}
+      footer={['owner', 'pm'].includes(s.role) ? <Button variant="ghost" className="text-bad-600" icon={<Trash2 />} onClick={() => s.open({ t: 'delete', kind: 'client', id })}>Delete client</Button> : undefined}
     >
       {tab === 'overview' && (
         <div className="grid grid-cols-[minmax(0,1fr)_18.75rem] gap-8 max-lg:grid-cols-1">

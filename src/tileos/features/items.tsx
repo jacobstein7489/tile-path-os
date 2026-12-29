@@ -1,6 +1,7 @@
 /* Items — the materials catalog the takeoff orders from (pictures, brands, how it's sold), and our labor rates.
  * Tile isn't here: the GC's tile store delivers it and we log it on the project.
  * Products come in from QuickBooks or a supplier's price list; prices are samples. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
 import { PageMore } from '@/tileos/components/ui/pagemore'
@@ -11,6 +12,7 @@ import { Modal, Tip, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/ov
 import { Page, Filter, ClearFilters, Table, Th, Tr, Td, EmptyRow, Bubbles, EmptyState, GroupRow, type BubbleColor } from '@/tileos/components/ui/page'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { readQB, ITEM_GROUPS, type QBRead } from './qbimport'
+import { loadQbPrices, qbPrice, useQbPrices } from './qbprices'
 import { ProductPic } from '@/tileos/components/ProductPic'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney } from '@/tileos/data/model'
@@ -50,6 +52,9 @@ type Tab = 'ours' | 'material' | 'labor'
 const UNITS = ['SF', 'LF', 'EA', 'HR', 'LS', 'bag', 'pail', 'tube', 'unit', 'box']
 export function ItemsPage() {
   const s = useStore()
+  /* (Dec 28) what each one costs is what QuickBooks has: read when the page opens */
+  useQbPrices((x) => x.at)
+  React.useEffect(() => { void loadQbPrices() }, [])
   const ours = s.items.filter((i) => i.id.startsWith('qb-'))
   const [tab, setTab] = React.useState<Tab>(ours.length ? 'ours' : 'material')
   /* (Dec 24, Jacob: "separate them by categories. Right now it's like scrolling through") one kind at a time */
@@ -135,7 +140,7 @@ export function ItemsPage() {
                   </div>
                 </Td>
                 <Td className="text-[0.875rem] text-ink-2">{i.unit}</Td>
-                <Td right><MoneyEdit value={i.price} empty="Priced per job" can={can} label={`What we charge · ${i.name}`} onSave={(n) => setItem(i.id, { price: n })} mark="price" /></Td>
+                <Td right>{qbPrice(i.qb) ? <span title="Set in QuickBooks"><MoneyEdit value={i.price} empty="Priced per job" can={false} label={`What we charge · ${i.name}`} onSave={() => undefined} mark="price" /></span> : <MoneyEdit value={i.price} empty="Priced per job" can={can} label={`What we charge · ${i.name}`} onSave={(n) => setItem(i.id, { price: n })} mark="price" />}</Td>
                 <Td right className="max-md:hidden">{i.type === 'labor' || i.cost ? <MoneyEdit value={i.cost} empty="Not set" can={can} label={`What we pay the installer · ${i.name}`} onSave={(n) => setItem(i.id, { cost: n })} mark="cost" /> : null}</Td>
                 <Td right className="tnum text-muted max-lg:hidden">{i.cost && i.price ? `${Math.round(((i.price - i.cost) / i.price) * 100)}%` : ''}</Td>
                 <Td right>{can && <ItemMenu i={i} />}</Td>
@@ -263,7 +268,7 @@ function ItemMenu({ i }: { i: Item }) {
       <Menu align="end" width={260} trigger={<button type="button" aria-label={`More for ${i.name}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-faint transition hover:bg-wash hover:text-ink" data-item-more={i.id}><MoreHorizontal className="h-4 w-4" /></button>}>
         <MenuItem icon={<Pencil />} onSelect={() => s.open({ t: 'item', id: i.id })}>Change it</MenuItem>
         {locked ? <MenuLabel>The takeoff orders it. It can’t be deleted</MenuLabel>
-          : <MenuItem danger icon={<Trash2 />} onSelect={() => deleteItem(i.id)} data-item-delete>Delete</MenuItem>}
+          : <MenuItem danger icon={<Trash2 />} onSelect={() => askDelete(`Delete ${i.name}?`, () => deleteItem(i.id), i.id.startsWith('qb-') ? 'Off Tile OS. It stays in QuickBooks.' : 'POs and estimates that have it keep it.')} data-item-delete>Delete</MenuItem>}
       </Menu>
     </span>
   )
@@ -303,24 +308,17 @@ export function ItemModal({ id, level }: { id: string; level: number }) {
   const s = useStore()
   const i = s.items.find((x) => x.id === id)
   const [editing, setEditing] = React.useState(false)
-  const [sure, setSure] = React.useState(false)
   if (!i) return null
   if (editing && i.type === 'material') return <Modal level={level} size="lg" onClose={s.close} title={`Change ${i.name}`} sub="Everything about it. The projects’ material lists and new POs use it right away"><MaterialForm item={i} onDone={() => setEditing(false)} /></Modal>
   const can = canChangeItems(s.role)
   /* the takeoff's own materials (thinset, grout, board…) can be changed, not deleted — ones you added can */
   const usedByTakeoff = !!i.usedFor || (i.id.startsWith('m-') && !i.id.startsWith('m-own-'))
   const footer = can && i.type === 'material' ? (
-    sure ? (
-      <>
-        <span className="text-[0.875rem] font-medium text-bad-700">Delete {i.name}? It comes off the catalog · POs already sent keep it.</span>
-        <Button className="ml-auto" variant="ghost" onClick={() => setSure(false)}>Keep it</Button>
-        <Button variant="danger" onClick={() => { s.commit((st) => { st.items = st.items.filter((x) => x.id !== i.id) }, `${i.name} deleted`); s.close() }}>Yes, delete it</Button>
-      </>
-    ) : (
+    (
       <>
         {usedByTakeoff
           ? <span className="text-[0.78125rem] text-muted">The takeoff works this one out. Change it, it can’t be deleted</span>
-          : <Button variant="ghost" icon={<Trash2 />} onClick={() => setSure(true)}>Delete</Button>}
+          : <Button variant="ghost" icon={<Trash2 />} onClick={() => askDelete(`Delete ${i.name}?`, () => { deleteItem(i.id); s.close() }, 'POs already sent keep it.')}>Delete</Button>}
         <Button className="ml-auto" icon={<Pencil />} onClick={() => setEditing(true)}>Change it</Button>
       </>
     )

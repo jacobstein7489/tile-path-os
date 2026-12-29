@@ -124,7 +124,7 @@ export function InstallerTab({ job }: { job: Job }) {
                 <span className="font-semibold text-ink">Total{sample}</span>
                 <span className="font-bold tnum text-ink">{fmtMoney(total)}</span>
               </div>
-              <button onClick={() => s.open({ t: 'ipo', id: ipo.id })} className="flex w-full items-center justify-between border-t border-line-2 px-5 py-2.5 text-[0.8125rem] font-semibold text-ink row-hover"><span className="inline-flex items-center gap-1.5"><FileText className="h-4 w-4" />Open the PO</span><ChevronRight className="h-4 w-4" /></button>
+              <button onClick={() => s.open({ t: 'ipo', id: ipo.id })} className="flex w-full items-center justify-between border-t border-line-2 px-5 py-2.5 text-[0.8125rem] font-semibold text-ink row-hover"><span className="inline-flex items-center gap-1.5"><FileText className="h-4 w-4" />Open PO</span><ChevronRight className="h-4 w-4" /></button>
             </>
           ) : (
             <Empty>{crew ? 'No PO yet. It’s made when you book him.' : 'Made when you book the installer. From the scope and his rates.'}</Empty>

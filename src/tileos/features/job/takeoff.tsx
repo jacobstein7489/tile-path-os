@@ -4,6 +4,7 @@
  *     something to do about it, its one button (the GC ordered it, it came in, settle it).
  *   Our materials: what we buy for the job — thinset, grout, boards, membranes, metal edges — worked out from the square
  *     feet and what each wall and floor is set on. Tap one to see how it was worked out. */
+import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
 import { ChevronDown, ShoppingCart, SlidersHorizontal, Calculator, Ruler, Plus, MoreHorizontal, Pencil, Trash2, RotateCcw, Search, Truck, Upload, PackagePlus } from 'lucide-react'
 import { logTileOrder } from '../flows2'
@@ -213,7 +214,7 @@ export function MaterialsNeed({ job, onScope, simple, orders, orderOnTop, lead }
         {orders && <><MatBand label="Orders" /><div data-mat-orders>{orders}</div></>}
         {t.off.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line-2 px-5 py-2.5 text-[0.8125rem] text-muted max-sm:px-3">
-            <span className="font-semibold text-ink-2">Taken off the list</span>
+            <span className="font-semibold text-ink-2">Deleted</span>
             {t.off.map((id) => {
               const nm = s.items.find((i) => i.id === id)?.name || id
               return canEdit
@@ -343,7 +344,7 @@ function Line({ l, jobId, open, onToggle, waste, canEdit }: { l: TakeLine; jobId
             <Menu align="end" width={240} trigger={<button aria-label={`Change ${it?.name || 'this material'}`} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-faint transition hover:bg-wash hover:text-ink"><MoreHorizontal className="h-4 w-4" /></button>}>
               <MenuItem icon={<Pencil />} onSelect={() => { setQ(String(l.need)); setEditing(true) }}>Change how many</MenuItem>
               {l.edited != null && <MenuItem icon={<RotateCcw />} onSelect={() => setMatQty(jobId, l.itemId, null)}>Back to the worked-out {l.edited}</MenuItem>}
-              <MenuItem icon={<Trash2 />} onSelect={() => removeMat(jobId, l.itemId)}>Take it off the list</MenuItem>
+              <MenuItem danger icon={<Trash2 />} onSelect={() => askDelete(`Delete ${it?.name || 'this material'}?`, () => removeMat(jobId, l.itemId), 'From this job’s materials')}>Delete</MenuItem>
             </Menu>
           )}
         </span>

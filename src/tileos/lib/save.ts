@@ -104,7 +104,7 @@ export const REAL: {
     /** `link` (Dec 9): a link for the company's QuickBooks admin to connect it — two days, once */
     connect: (o?: { link?: boolean }) => Promise<{ ok: true; url: string; until?: string } | { ok: false; why: string; detail?: string }>
     disconnect: () => Promise<{ ok: boolean; why?: string }>
-    items: () => Promise<{ ok: true; items: { id: string; name: string; type: string }[] } | { ok: false; why: string; detail?: string }>
+    items: () => Promise<{ ok: true; items: { id: string; name: string; type: string; /** (Dec 28) its price there */ price?: number }[] } | { ok: false; why: string; detail?: string }>
     /** (Dec 28) who a job's invoices go to there. Optional: an older server doesn't have it */
     mails?: (d: { ids?: string[]; builder?: string }) => Promise<({ ok: true } & import('@/lib/qbmails').BillMails) | { ok: false; why: string; detail?: string }>
     /** (Dec 28) the invoices made there lately, by anyone. Optional: an older server doesn't have it */
