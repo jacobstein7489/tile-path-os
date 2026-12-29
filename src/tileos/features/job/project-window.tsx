@@ -1,19 +1,14 @@
-/* The project window — the header on top (the project, the client and the address, the installer; then where it's up
- * to in a word and the one date that matters: "Getting ready — Starts Mon, Nov 23 · 15 days · 1 problem"), then the
- * project's parts one tab at a time (job/board): Where it stands · Scope of work · Layouts · Materials · Billing ·
- * People · Documents. The window is the same size on every tab — nothing grows or shrinks as you go. */
+/* The project's window. The same from everywhere: the job on the green, its parts beside it (job/board). */
 import * as React from 'react'
-import { Copy, Printer, MoreHorizontal, Pencil, Trash2, MessageCircle, MapPinned, ChevronLeft } from 'lucide-react'
+import { ChevronDown, ChevronLeft, Copy, MapPinned, MessageCircle, MoreHorizontal, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
 import { useStore, historyOf, meOf, type Store } from '@/tileos/store'
-import { backFromProject } from './back'
-import { NAV } from '@/tileos/components/shell/shell'
 import { Button, Avatar, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
-import { Modal, Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
+import { Modal, Menu, MenuItem, MenuSep, WinCtx } from '@/tileos/components/ui/overlay'
+import { Stone } from '@/tileos/components/ui/stone'
 import { addToRounds } from '../rounds'
-import { Status } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { printNode } from '@/tileos/lib/print'
-import { PEOPLE, fmtMoney, roleDef, type Job, type PersonKey, type Tone } from '@/tileos/data/model'
+import { PEOPLE, fmtMoney, roleDef, type Job, type PersonKey } from '@/tileos/data/model'
 import { useQbEstimates, qbOfJob, qbCat } from '../qbestlist'
 import { floorsOf, roomPct } from '@/tileos/data/jobs'
 import { IN_FIELD_STAGES } from '../steps'
@@ -22,8 +17,7 @@ import { FilesTab, HistoryTab } from './files'
 import { PricingWorkspace } from '../pricing'
 import { ScopeTab } from './scope-tab'
 import { projectStatus } from '../statuses'
-import { AddToProject } from './plan'
-import { ProjectBoard, RoomBody, viewFromTab, tabFromLink, trackOfStep, type BoardView, type BoardTab } from './board'
+import { ProjectBoard, RoomBody, partAt, partsOf, viewFromTab, tabFromLink, trackOfStep, type BoardView, type BoardTab, type Part } from './board'
 import { type OpenTrack } from './standing'
 import { tracksFor, bookingOf, TRACKS, type TrackKey } from '../tracks'
 import { ScopeDoc, scopeRev } from './scopedoc'
@@ -31,7 +25,7 @@ import { md, isoFromLabel } from '@/tileos/lib/today'
 import { GcLine } from '../gcwait'
 import { mapsTo } from '@/tileos/lib/route'
 import { directionsTo } from '../pin'
-import { StageLine } from './stageline'
+import { StageNow } from './stageline'
 
 export { floorsOf }
 export type PTab = 'ready' | 'install' | 'punch' | 'money'
@@ -75,69 +69,140 @@ function useProjectState(job: Job | undefined, initial?: string) {
 }
 
 /* ================= the window ================= */
+/* (Dec 29, 9:42, Jacob: "the whole project page, when you open it up, it doesn't match the whole thing from top to bottom.
+   The bars, the top bar, all the options there") One window, from everywhere, drawn like an opened estimate or a PO: the job on
+   Cobblestone's green, where it is in one line, and its parts as one menu; beside it, the part you're on, with nothing over it
+   but its name. A phone: the same green on top, the parts in one line under the name */
 export function ProjectWindow({ id, tab: initial, level }: { id: string; tab?: string; level: number }) {
-  const job = useStore((s) => s.jobs[id])
-  /* (Dec 10) closed: with what's open beside its To do (it's part of the project's window) */
-  const close = React.useCallback(() => {
-    const st = useStore.getState()
-    const k = st.modals.map((m) => m.t === 'job' && m.id === id).lastIndexOf(true)
-    if (k >= 0 && st.modals.slice(k + 1).every((m) => m.inside)) useStore.setState({ modals: st.modals.slice(0, k) } as any)
-    else st.close()
-  }, [id])
-  const pricing = job && ['request', 'estimating', 'proposal', 'followup'].includes(job.stage)
+  const s = useStore()
+  const job = s.jobs[id]
   const st = useProjectState(job, initial)
   if (!job) return null
-  if (pricing) {
-    return (
-      <Modal level={level} size="xl" tall onClose={close} title={job.name} inlineClose closeInHead={!level} header={<ProjectHeader job={job} mode="modal" pricing onClose={!level ? close : undefined} />} bodyClass="p-0">
-        <div className="p-6"><PricingWorkspace job={job} /></div>
-      </Modal>
-    )
-  }
+  const pricing = ['request', 'estimating', 'proposal', 'followup'].includes(job.stage)
+  const parts = pricing ? [] : partsOf(s, job)
+  const at = partAt(parts, st.tab)
+  const pick = (t: BoardTab) => { st.setView(null); if (t !== 'stands') st.setOpen(null); st.setTab(t) }
+  const cur = parts.find((p) => p.key === at)
   return (
-    <Modal level={level} size="full" tall onClose={close} title={job.name} inlineClose closeInHead={!level} header={<ProjectHeader job={job} mode="modal" onClose={!level ? close : undefined} onChat={() => st.setView({ t: 'chat' })} onMoney={() => { st.setView(null); st.setTab('billing') }} onTab={(t) => { st.setView(null); st.setTab(t) }} />} bodyClass="p-0 overflow-hidden">
-      <ProjectBoard job={job} open={st.open} setOpen={st.setOpen} view={st.view} setView={st.setView} onStep={st.onStep} tab={st.tab} setTab={st.setTab} />
+    <Modal level={level} size="full" tall onClose={s.close} title={job.name} ownHead asideClass="w-[18rem] max-lg:hidden"
+      aside={<Side job={job} parts={parts} at={at} onPick={pick} />}
+      header={
+        <>
+          <Top job={job} parts={parts} at={at} onPick={pick} />
+          <div className="flex min-h-[4.75rem] items-center gap-4 px-7 pt-3 max-lg:hidden" data-stands-head>
+            <h2 className={cn(WIN_TITLE, 'min-w-0 flex-1 break-words')} data-part-title>{cur?.label || headStatus(s, job).label}</h2>
+            <CloseButton onClick={s.close} />
+          </div>
+          {!pricing && <div className="px-7 empty:hidden max-lg:pb-2.5 max-lg:pt-0.5 max-sm:px-4 max-sm:pb-0 lg:-mt-2 lg:pb-3"><GcLine job={job} /></div>}
+        </>
+      }
+      bodyClass="overflow-hidden"
+    >
+      {pricing ? <div className="scroll-soft h-full overflow-y-auto px-7 pb-7 max-sm:p-4"><PricingWorkspace job={job} /></div>
+        : <ProjectBoard job={job} open={st.open} setOpen={st.setOpen} view={st.view} setView={st.setView} onStep={st.onStep} tab={at} setTab={st.setTab} />}
     </Modal>
   )
 }
 
-/** the same project as a page (Open full page) */
-/** (Dec 23, Jacob: "Once you go to open project, how do you go back? There's no way to go back to the list") a project
- *  page: back to where you came from — the Projects list as it was (this project picked), Today, the schedule, another
- *  project */
-function BackLink({ job }: { job: Job }) {
-  const s = useStore()
-  const b = backFromProject(s, job.id, (p) => NAV[p]?.label)
-  /* (a phone, a tablet: the bar on top is the way back — not said twice) */
+/* ---------------- the green: whose it is, where it is, its parts ---------------- */
+const ACT = 'inline-flex h-10 items-center justify-center gap-2 rounded-full bg-white/[.12] px-4 text-[0.875rem] font-semibold text-ink transition-colors hover:bg-white/20 [&_svg]:h-4 [&_svg]:w-4'
+const DOT = 'relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[.12] text-ink transition-colors hover:bg-white/20 [&>svg]:h-[1.125rem] [&>svg]:w-[1.125rem]'
+type SideProps = { job: Job; parts: Part[]; at: BoardTab; onPick: (t: BoardTab) => void }
+/** what can be done with the whole job: add something to it, its messages, and the rest under ··· */
+function useActs(job: Job) {
+  const s = useStore(), role = s.role, me = meOf(role)
+  const pricing = ['request', 'estimating', 'proposal', 'followup'].includes(job.stage)
+  const unread = (s.messages[job.id] || []).slice(s.seen?.[`${job.id}|${me}`]?.n || 0).filter((m) => m.who !== me).length
+  const canEdit = ['owner', 'pm', 'office', 'estimator'].includes(role)
+  return {
+    unread, chat: pricing ? undefined : () => s.open({ t: 'chat', jobId: job.id }),
+    add: pricing || ['accounting', 'client', 'crew'].includes(role) ? undefined : () => s.open({ t: 'new', jobId: job.id }),
+    more: canEdit || role === 'site' ? (trigger: React.ReactNode) => (
+      <Menu align="end" width={260} trigger={trigger}>
+        {/* (Dec 24, 22:05, Jacob: "why can't we have edit?") one Edit: its details, and where it's up to, in one window */}
+        {canEdit && <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={() => s.open({ t: 'editproject', id: job.id })} data-project-edit>Edit project</MenuItem>}
+        {/* (Dec 22, Jacob: "how do I add it to my list to go visit?") a stop on today's route */}
+        {['owner', 'pm', 'site'].includes(role) && <MenuItem icon={<MapPinned className="h-4 w-4" />} onSelect={() => addToRounds(me, job.id)} data-project-visit-today>Visit today</MenuItem>}
+        {/* (Dec 24, Jacob: "I want to duplicate the project") the same client, designer, tile store and scope of work */}
+        {canEdit && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => s.open({ t: 'dupproject', id: job.id })} data-project-duplicate>Duplicate</MenuItem>}
+        {['owner', 'pm'].includes(role) && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'job', id: job.id })}>Delete</MenuItem></>}
+      </Menu>
+    ) : undefined,
+  }
+}
+const Unread = ({ n }: { n: number }) => (n ? <span className="inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-[#f7f4ed] px-1 text-[0.6875rem] font-bold text-forest-800" data-project-unread>{n}</span> : null)
+/** its address, once: what it says beyond the job's name; a tap opens Google Maps */
+function Where({ job, className }: { job: Job; className?: string }) {
+  const words = addressBeyond(job.name, job.address) || (!job.address && job.pin ? 'Google Maps pin' : '')
+  return words ? <a href={job.address ? mapsTo(job.address) : directionsTo(job)} target="_blank" rel="noopener noreferrer" className={cn('block break-words text-[0.9375rem] leading-snug text-muted hover:text-ink hover:underline', className)} title="Open in Google Maps" data-project-map>{words}</a> : null
+}
+function Side({ job, parts, at, onPick }: SideProps) {
+  const win = React.useContext(WinCtx), a = useActs(job)
   return (
-    <button type="button" onClick={() => s.go(b.to)} className="-ml-1.5 mb-1 inline-flex h-8 items-center gap-0.5 rounded-full pl-1 pr-3 text-[0.875rem] font-semibold text-muted transition hover:bg-wash-2 hover:text-ink max-lg:hidden" data-project-back={b.to.page}>
-      <ChevronLeft className="h-[1.125rem] w-[1.125rem]" />{b.label}
-    </button>
+    <div className="on-green relative flex h-full flex-col overflow-hidden bg-forest-700" data-project-side>
+      <Stone className="-bottom-[12%] -left-24 aspect-[125/131] h-[46%]" />
+      <div className="relative shrink-0 px-6 pt-6">
+        {win?.back && <button type="button" onClick={win.close} className="-ml-1.5 mb-2 inline-flex h-8 items-center gap-0.5 rounded-full pl-1 pr-3 text-[0.875rem] font-semibold text-ink-2 hover:bg-white/10 hover:text-ink" data-back><ChevronLeft className="h-[1.125rem] w-[1.125rem]" />Back</button>}
+        <div className="break-words font-display text-[1.5rem] font-bold leading-[1.15] tracking-[-0.02em] text-ink" data-win-job>{job.name}</div>
+        <Where job={job} className="mt-1.5" />
+        <div className="mt-4 flex items-center gap-2">
+          {a.add && <button type="button" onClick={a.add} className={cn(ACT, 'flex-1 px-3')} data-project-add><Plus />Add</button>}
+          {a.chat && <button type="button" onClick={a.chat} className={cn(ACT, 'flex-1 px-3')} data-project-messages><MessageCircle />Chat<Unread n={a.unread} /></button>}
+          {a.more?.(<button type="button" aria-label="More for this project" className={DOT} data-project-more><MoreHorizontal /></button>)}
+        </div>
+      </div>
+      <div className="scroll-green relative mt-5 min-h-0 flex-1 overflow-y-auto">
+        {parts.length > 0 && <div className="px-6 pb-4"><StageNow job={job} onTab={onPick} /></div>}
+        <nav role="tablist" aria-orientation="vertical" className="flex flex-col gap-0.5 px-3" data-board-tabs>
+          {parts.map((p) => {
+            const on = p.key === at, Icon = p.icon
+            return (
+              <button key={p.key} type="button" role="tab" aria-selected={on} data-tab={p.key} onClick={() => onPick(p.key)}
+                className={cn('flex min-h-[2.375rem] w-full items-center gap-3 rounded-[0.75rem] px-3 text-left text-[0.9375rem] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60', on ? 'on-paper bg-[#f7f4ed] font-semibold text-ink' : 'font-medium text-ink-2 hover:bg-white/[.07] hover:text-ink')}>
+                <Icon className={cn('h-[1.125rem] w-[1.125rem] shrink-0', !on && 'opacity-70')} strokeWidth={1.8} />{p.label}
+              </button>
+            )
+          })}
+        </nav>
+        <Facts job={job} pricing={!parts.length} />
+      </div>
+    </div>
   )
 }
-export function ProjectPage({ job, tab: initial }: { job: Job; tab?: string }) {
-  const st = useProjectState(job, initial)
-  const pricing = ['request', 'estimating', 'proposal', 'followup'].includes(job.stage)
+/** a phone, a tablet: the same, on top */
+function Top({ job, parts, at, onPick }: SideProps) {
+  const win = React.useContext(WinCtx), a = useActs(job)
+  /* four in the line, whole words; the rest under More, which says the one you're on */
+  const first = parts.length > 5 ? parts.slice(0, 4) : parts, rest = parts.slice(first.length), other = rest.find((p) => p.key === at)
+  const tab = (on: boolean) => cn('relative inline-flex h-11 min-w-0 items-center gap-1 whitespace-nowrap text-[0.9375rem] font-semibold transition-colors', on ? 'text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[0.1875rem] after:rounded-t-full after:bg-[#f7f4ed]' : 'text-muted')
   return (
-    /* (Dec 23, v20) its own paper box on the stone, its name big at the top of it */
-    <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white shadow-card" data-project-page>
-      <ProjectHeader job={job} mode="page" pricing={pricing} onChat={() => st.setView({ t: 'chat' })} onMoney={() => { st.setView(null); st.setTab('billing') }} onTab={(t) => { st.setView(null); st.setTab(t) }} />
-      {pricing ? <div className="p-6"><PricingWorkspace job={job} /></div> : (
-        <>
-          <div className="h-[min(48rem,calc(100dvh-14rem))] min-h-[24rem]"><ProjectBoard job={job} open={st.open} setOpen={st.setOpen} view={st.view} setView={st.setView} onStep={st.onStep} tab={st.tab} setTab={st.setTab} /></div>
-        </>
-      )}
+    <div className="on-green relative overflow-hidden bg-forest-700 pt-[max(0.75rem,env(safe-area-inset-top,0px))] lg:hidden" data-project-top>
+      <Stone className="-right-20 -top-10 h-64 w-64" />
+      <div className="relative flex items-center gap-2 px-3">
+        <button type="button" onClick={() => (win?.slide ? win.slide() : win?.close())} aria-label={win?.back ? 'Back' : 'Close'} className={cn(DOT, 'bg-transparent')} {...(win?.back ? { 'data-back': '' } : { 'data-close': '' })} data-page-back><ChevronLeft className="!h-6 !w-6" /></button>
+        <div className="min-w-0 flex-1 break-words font-display text-[1.25rem] font-bold leading-[1.15] tracking-[-0.02em] text-ink" data-win-job>{job.name}</div>
+        {a.chat && <button type="button" onClick={a.chat} aria-label={`Messages${a.unread ? `, ${a.unread} new` : ''}`} className={DOT} data-project-messages><MessageCircle />{a.unread > 0 && <span className="absolute -right-0.5 -top-0.5"><Unread n={a.unread} /></span>}</button>}
+        {a.add && <button type="button" onClick={a.add} aria-label="Add to this project" className={DOT} data-project-add><Plus /></button>}
+        {a.more?.(<button type="button" aria-label="More for this project" className={DOT} data-project-more><MoreHorizontal /></button>)}
+      </div>
+      <Where job={job} className="relative mt-1 px-5" />
+      {parts.length > 0 && <div className="relative px-5 pt-3"><StageNow job={job} onTab={onPick} /></div>}
+      {parts.length > 0 ? (
+        <div role="tablist" className="relative mt-1.5 flex justify-between gap-3 px-5 sm:justify-start sm:gap-8" data-board-tabs>
+          {first.map((p) => <button key={p.key} type="button" role="tab" aria-selected={p.key === at} data-tab={p.key} onClick={() => onPick(p.key)} className={tab(p.key === at)}>{p.short}</button>)}
+          {rest.length > 0 && (
+            <Menu align="end" width={240} trigger={<button type="button" role="tab" aria-selected={!!other} className={tab(!!other)} data-tab-more>{other?.short || 'More'}<ChevronDown className="h-4 w-4" /></button>}>
+              {rest.map((p) => { const Icon = p.icon; return <MenuItem key={p.key} icon={<Icon className="h-4 w-4" />} checked={p.key === at} onSelect={() => onPick(p.key)} data-tab={p.key}>{p.label}</MenuItem> })}
+            </Menu>
+          )}
+        </div>
+      ) : <div className="h-4" />}
     </div>
   )
 }
 
-/* ---------------- header ---------------- */
-/** where the project stands, in one plain bubble (red only when it's on hold) — the same words as the Projects list */
-function headStatus(s: Store, job: Job): { tone: Tone; label: string; onClick?: () => void } {
-  const st = projectStatus(s, job)
-  if (st.key === 'hold') return { tone: 'bad', label: `On hold · ${(job.hold?.reason || '').replace(/^Waiting for /, 'waiting for ')}`, onClick: job.hold?.shortage ? () => s.open({ t: 'short', id: job.hold!.shortage! }) : undefined }
-  return { tone: st.tone, label: st.label }
-}
+/** where the project stands, in one plain word: the same words as the Projects list */
+function headStatus(s: Store, job: Job): { label: string } { return { label: projectStatus(s, job).label } }
 
 /** the address, only what it says beyond the project's name: "110 Park Pl" named "110 Park PL" says nothing more (not
  *  shown twice); "110 Park Pl, Lakewood NJ" says "Lakewood NJ" */
@@ -164,135 +229,32 @@ export function datesOf(s: Store, job: Job): string {
   if (en) return `Ends ${en}`
   return ''
 }
-/* (Dec 25) a phone: one row each, its name in a column on the left and the value beside it (the iPhone's own way) —
-   so a long address has the width it needs, never two lines in half the screen */
-const FACT_NAME = 'block text-[0.75rem] leading-4 text-muted max-sm:text-[0.8125rem] max-sm:leading-6'
-const FACT_VAL = 'mt-0.5 inline-flex min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap text-left text-[0.9375rem] leading-6 text-ink max-sm:mt-0'
-const FACT_TAP = 'rounded-md transition-colors hover:text-brand-700'
-/** (Dec 25) the four facts under a project's name, each with its name: Customer · Address · Installer · Dates */
-function ProjectFacts({ job, pricing, onMoney }: { job: Job; pricing?: boolean; onMoney?: () => void }) {
+/** (Dec 25, Jacob: "who the installer is… are you kidding me?") the facts, each with its name, each one a tap: the customer,
+ *  the installer, the estimate, the days */
+function Facts({ job, pricing }: { job: Job; pricing?: boolean }) {
   const s = useStore()
-  /* (Dec 25, Jacob: "once you go into the job, you don't have the estimate") its estimate in QuickBooks: the contract
-     (the newest approved), else the newest — a tap opens it, the way QuickBooks shows it, the others one pick away.
-     More than one: all of them are in Billing too */
+  /* (Dec 25, Jacob: "once you go into the job, you don't have the estimate") what's approved in QuickBooks, in all, one
+     number; a tap: the estimate, or the list of them */
   const qb = useQbEstimates()
-  const seesMoney = roleDef(s.role).nav.includes('money')
-  const mine = seesMoney && qb.state === 'ok' ? qbOfJob(job, qb.list) : []
+  const mine = roleDef(s.role).nav.includes('money') && qb.state === 'ok' ? qbOfJob(job, qb.list) : []
   const yes = mine.filter((e) => qbCat(e) === 'approved')
   const est = (!pricing ? yes[0] : undefined) || mine[0]
   const crew = (installerOf(s, job) || job.crew) as PersonKey | undefined
-  const canPeople = !['client', 'crew'].includes(s.role)
-  const closed = ['closeout', 'complete'].includes(job.stage)
-  const where = job.address || (job.pin ? 'Google Maps pin' : '')
+  const canPick = !['client', 'crew'].includes(s.role) && !['closeout', 'complete'].includes(job.stage)
   const dates = pricing ? '' : datesOf(s, job)
-  return (
-    <dl className="mt-3 flex min-w-0 flex-wrap gap-x-10 gap-y-3 max-sm:grid max-sm:grid-cols-[4.75rem_minmax(0,1fr)] max-sm:items-baseline max-sm:gap-x-3 max-sm:gap-y-1.5 [&>div]:min-w-0 max-sm:[&>div]:contents" data-project-meta data-project-facts>
-      <div className="min-w-0">
-        <dt className={FACT_NAME}>Customer</dt>
-        <dd className="m-0 min-w-0"><button type="button" onClick={() => s.open({ t: 'customer', id: job.clientId })} className={cn(FACT_VAL, FACT_TAP, 'whitespace-normal break-words')} title="The customer" data-project-client>{job.client}</button></dd>
-      </div>
-      {where && (
-        <div className="min-w-0">
-          <dt className={FACT_NAME}>Address</dt>
-          <dd className="m-0 min-w-0"><a href={job.address ? mapsTo(job.address) : directionsTo(job)} target="_blank" rel="noopener noreferrer" className={cn(FACT_VAL, FACT_TAP, 'whitespace-normal break-words')} title="Open in Google Maps" data-project-map>{where}</a></dd>
-        </div>
-      )}
-      {!pricing && (
-        <div className="min-w-0">
-          <dt className={FACT_NAME}>Installer</dt>
-          <dd className="m-0 min-w-0">
-            {crew && PEOPLE[crew]
-              ? <button type="button" onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={cn(FACT_VAL, FACT_TAP)} title="The installer" data-project-installer={crew}><Avatar who={crew} size={20} />{PEOPLE[crew].short}</button>
-              : !closed && canPeople
-                ? <button type="button" onClick={() => s.open({ t: 'installerwin', jobId: job.id })} className={cn(FACT_VAL, FACT_TAP, 'text-muted')} title="Pick the installer" data-project-installer="none">Not picked</button>
-                : <span className={cn(FACT_VAL, 'text-muted')} data-project-installer="none">Not picked</span>}
-          </dd>
-        </div>
-      )}
-      {est && (
-        <div className="min-w-0">
-          {/* (Dec 26, 18:23, Jacob: "or estimate 21054 and 3 more. It's no good") what's approved in all, one number; a
-              tap: the estimate, or the list of them */}
-          <dt className={FACT_NAME}>{mine.length > 1 ? 'Estimates' : 'Estimate'}</dt>
-          <dd className="m-0 min-w-0">
-            <button type="button" onClick={() => s.open({ t: 'qbest', id: est.id, ids: mine.map((x) => x.id), all: mine.length > 1 })} className={cn(FACT_VAL, FACT_TAP, 'tnum')} title={mine.length > 1 ? 'Open the estimates' : 'Open the estimate'} data-project-estimate={est.id}>{fmtMoney(yes.length ? yes.reduce((n, x) => n + x.total, 0) : est.total)}</button>
-          </dd>
-        </div>
-      )}
-      {!pricing && (
-        <div className="min-w-0">
-          <dt className={FACT_NAME}>Dates</dt>
-          <dd className="m-0 min-w-0"><span className={cn(FACT_VAL, !dates && 'text-muted')} data-project-dates>{dates || 'No dates yet'}</span></dd>
-        </div>
-      )}
-    </dl>
-  )
-}
-
-/** the header, the same as an estimate's: the name, the client and the address, the installer; on the right the
- *  conversation, + Add and ···. Under it where it's up to, in words. No money up here — it's in Billing. */
-export function ProjectHeader({ job, mode, pricing, onChat, onMoney, onClose, onTab }: { job: Job; mode: 'modal' | 'page'; pricing?: boolean; onChat?: () => void; /** the contract opens the Billing tab */ onMoney?: () => void; /** (Dec 4) a computer: its ✕ in line with Messages, + Add and ··· — the same height, the same row */ onClose?: () => void; /** (Dec 10) a stage opened on the line: one of the project's tabs (Progress, Billing, To do) */ onTab?: (t: BoardTab) => void }) {
-  const s = useStore()
-  const role = s.role
-  const status = headStatus(s, job)
-  const me = meOf(role)
-  const msgs = s.messages[job.id] || []
-  const unread = msgs.slice(s.seen?.[`${job.id}|${me}`]?.n || 0).filter((m) => m.who !== me).length
-  const canEdit = ['owner', 'pm', 'office', 'estimator'].includes(role)
-  /* ··· holds only what changes the project itself — everything else is on the project, one tap away. The office
-     says where it's up to straight out: the client, where it stands, who's on it — no going through its steps */
-  const setsWhere = ['owner', 'pm', 'office'].includes(role)
-  const more = (canEdit || ['owner', 'pm'].includes(role)) ? (
-    <Menu align="end" width={280} trigger={<Button size="sm" aria-label="More for this project" icon={<MoreHorizontal />} className="max-sm:h-9 max-sm:w-9 max-sm:rounded-full max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:shadow-none md:h-9 md:w-9 md:rounded-full md:px-0" />}>
-      {/* (Dec 24, 22:05, Jacob: "change the project details, update where it's up to… why can't we have edit?") one Edit:
-          its details, and where it's up to, in one window */}
-      {(canEdit || setsWhere) && <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={() => s.open({ t: 'editproject', id: job.id })} data-project-edit>Edit project</MenuItem>}
-      {/* (Dec 22, Jacob: "how do I add it to my list to go visit?") a stop on today's route */}
-      {['owner', 'pm', 'site'].includes(role) && <MenuItem icon={<MapPinned className="h-4 w-4" />} onSelect={() => addToRounds(me, job.id)} data-project-visit-today>Visit today</MenuItem>}
-      {/* (Dec 24, Jacob: "I want to duplicate the project") the same client, designer, tile store and scope of work */}
-      {canEdit && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => s.open({ t: 'dupproject', id: job.id })} data-project-duplicate>Duplicate this project</MenuItem>}
-      {/* the same project twice (an estimate brought in, and the project): one of them, joined into the other */}
-      {['owner', 'pm'].includes(role) && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'job', id: job.id })}>Delete project</MenuItem></>}
-    </Menu>
-  ) : null
-  /* (Dec 9, 22:47) no address yet, a Google Maps pin: it says so, and opens it */
-  const meta = [job.client, addressBeyond(job.name, job.address) || (!job.address && job.pin ? 'Google Maps pin' : '')]
-  const statusChip = status.onClick
-    ? <button onClick={status.onClick} className="min-w-0"><Status tone={status.tone} plain={status.tone !== 'bad'}>{status.label}</Status></button>
-    : <Status tone={status.tone} plain={status.tone !== 'bad'} className="min-w-0">{status.label}</Status>
-  const hold = !pricing && job.hold
-  return (
-    <div className={cn('relative bg-white px-5 pb-3 pt-3 max-sm:px-4 max-sm:pt-3', mode === 'page' && 'lg:px-6 lg:pt-3')} data-stands-head>
-      {mode === 'page' && <BackLink job={job} />}
-      {/* the name — on the right the conversation, + Add (the same window as + New) and ···. Room on its right for the
-          window's own ✕ (a phone's is on this line); everything under it goes the whole width */}
-      <div className={cn('flex min-w-0 items-center gap-2.5', mode === 'modal' && !onClose && 'pr-10 max-sm:pr-0')}>
-        <h2 className={cn(mode === 'page' ? 'font-display text-[2rem] font-bold leading-[1.06] tracking-[-0.025em] text-ink max-sm:text-[1.375rem] max-sm:leading-[1.15]' : WIN_TITLE, 'min-w-0 break-words')} {...(mode === 'page' ? { 'data-page-title': '' } : {})}>{job.name}</h2>
-        {pricing && <span className="min-w-0 shrink-0 max-sm:hidden">{statusChip}</span>}
-        <span className="ml-auto flex shrink-0 items-center gap-2">
-          {!pricing && (
-            <Button size="sm" icon={<MessageCircle />} onClick={() => s.open({ t: 'chat', jobId: job.id })} aria-label={`Messages${unread ? ` · ${unread} new` : ''}`} className="relative max-sm:h-9 max-sm:w-9 max-sm:rounded-full max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:px-0 max-sm:shadow-none max-sm:[&>span]:hidden md:h-9 md:rounded-full md:px-3.5" data-project-messages>
-              <span>Messages</span>
-              {unread > 0 && <span className="absolute -right-1.5 -top-1.5 inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-brand-600 px-1 text-[0.6875rem] font-bold text-white ring-2 ring-white">{unread}</span>}
-            </Button>
-          )}
-          {!pricing && !['accounting', 'client'].includes(role) && <AddToProject job={job} />}
-          {!pricing && more}
-          {/* (Dec 4) its ✕: the last one on the row, the same height as the rest (a phone has its own, on the same line) */}
-          {onClose && <CloseButton onClick={onClose} className="max-sm:hidden" />}
-        </span>
-      </div>
-      {pricing && <div className="mt-1.5 sm:hidden">{statusChip}</div>}
-      {hold && <div className="mt-2 font-medium text-bad-600" data-on-hold>{statusChip}</div>}
-      {/* (Dec 25, Jacob: "who the installer is… are you kidding me?") under the name, four facts, each with its name over
-          it — Customer, Address, Installer, Dates — so nothing is a guess. Each one a tap: the customer, Google Maps,
-          the installer, the days */}
-      <ProjectFacts job={job} pricing={pricing} onMoney={onMoney} />
-      {/* where it is, like a parcel's tracking — six stages, each one a tap: what's in it */}
-      {!pricing && <StageLine job={job} onTab={onTab} />}
-      {/* what it waits on from the GC — always in sight, until it's done */}
-      {!pricing && <GcLine job={job} />}
+  const row = (name: string, value: React.ReactNode, onClick?: () => void, attrs: Record<string, string> = {}) => (
+    <div className="contents">
+      <dt className="text-[0.8125rem] leading-6 text-muted">{name}</dt>
+      <dd className="m-0 min-w-0 break-words text-[0.875rem] leading-6 text-ink">{onClick ? <button type="button" onClick={onClick} className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-left hover:underline" {...attrs}>{value}</button> : <span {...attrs}>{value}</span>}</dd>
     </div>
+  )
+  return (
+    <dl className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 px-6 pb-6 pt-5" data-project-facts>
+      {row('Customer', job.client, () => s.open({ t: 'customer', id: job.clientId }), { 'data-project-client': '' })}
+      {!pricing && row('Installer', crew && PEOPLE[crew] ? <><span className="on-paper inline-flex"><Avatar who={crew} size={20} /></span>{PEOPLE[crew].short}</> : <span className="text-muted">Not picked</span>, crew || canPick ? () => s.open({ t: 'installerwin', jobId: job.id }) : undefined, { 'data-project-installer': crew || 'none' })}
+      {est && row(mine.length > 1 ? 'Estimates' : 'Estimate', <span className="tnum">{fmtMoney(yes.length ? yes.reduce((n, x) => n + x.total, 0) : est.total)}</span>, () => s.open({ t: 'qbest', id: est.id, ids: mine.map((x) => x.id), all: mine.length > 1 }), { 'data-project-estimate': est.id })}
+      {!pricing && row('Dates', <span className={dates ? 'whitespace-nowrap' : 'text-muted'}>{dates || 'No dates yet'}</span>, undefined, { 'data-project-dates': '' })}
+    </dl>
   )
 }
 /** the scope of work and all the orders, each in its own window (from the ··· menu) */

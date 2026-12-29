@@ -65,13 +65,6 @@ export function peopleOn(s: Src, day: string): number | null {
   const l = crewListOf(s, day)
   return l ? l.rows.reduce((n, r) => n + (r.workers > 0 ? r.workers : 0), 0) : null
 }
-/** the job's line on that day's list (no list, or the job isn't on it: undefined) */
-export const saidOn = (s: Src, jobId: string, day: string): Row | undefined => (sentFor(s, day)?.rows || crewListOf(s, day)?.rows)?.find((r) => r.jobId === jobId)
-/** where a crew was that day, by its list: the jobs with people (no list that day: null) */
-export function jobsOfCrew(s: Src, crew: string, day: string): Row[] | null {
-  const rows = sentFor(s, day)?.rows || crewListOf(s, day)?.rows
-  return rows ? rows.filter((r) => r.crew === crew && r.workers > 0) : null
-}
 /** "3 people", "1 person" */
 export const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 

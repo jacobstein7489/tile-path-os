@@ -12,7 +12,7 @@ import { REAL, awayFromMe, backToMe, leaveSample } from '@/tileos/lib/save'
 import { roleDef } from '@/tileos/data/model'
 import { Sidebar, TopBar, BottomNav, CommandPalette, DesktopTopBar, AppBadge, UpdatePill } from '@/tileos/components/shell/shell'
 import { ReadingBar } from '@/tileos/features/readcard'
-import { TipProvider, DockedCtx, OverDockCtx, InsideCtx } from '@/tileos/components/ui/overlay'
+import { TipProvider, DockedCtx, OverDockCtx } from '@/tileos/components/ui/overlay'
 import { Safe } from '@/tileos/components/ui/safe'
 import { Button } from '@/tileos/components/ui/core'
 import { MyTasksPage, TaskModal, NewTaskModal, CrewReportModal, NobodyModal, TheirsHere } from '@/tileos/features/mytasks'
@@ -50,7 +50,6 @@ import { NotifyModal } from '@/tileos/features/notify'
 import { PushOpener } from '@/tileos/features/pushopen'
 import { NewTilePOModal, PartCameModal } from '@/tileos/features/tilepo'
 import { SubPaperModal } from '@/tileos/features/subpapers'
-import { JobPage } from '@/tileos/features/job/workspace'
 import { SurfaceModal, TileModal } from '@/tileos/features/job/scope-tab'
 import { ProjectWindow, RoomModal, ScopeDocModal, FilesModal, HistoryModal, ScopeWinModal } from '@/tileos/features/job/project-window'
 import { InstallSurfaceModal } from '@/tileos/features/job/rooms'
@@ -327,7 +326,7 @@ function ModalHost() {
           /* (Dec 28) it can't be drawn: it's closed, and it says so, never a tap that does nothing */
           onFail={() => { useStore.getState().closeLevel(i); showPop({ title: 'That didn’t open', sub: 'Close Tile OS, open it again and try once more.' }) }}>
           {/* (Dec 7) one opened from a list with its window beside it is drawn there (overlay's Modal) */}
-          <DockedCtx.Provider value={!!m.dock}><InsideCtx.Provider value={!!m.inside}><OverDockCtx.Provider value={i > 0 && modals.slice(0, i).every((x) => x.dock)}><TheirsHere theirs={m.theirs}><ModalSwitch m={m} level={i} /></TheirsHere></OverDockCtx.Provider></InsideCtx.Provider></DockedCtx.Provider>
+          <DockedCtx.Provider value={!!m.dock}><OverDockCtx.Provider value={i > 0 && modals.slice(0, i).every((x) => x.dock)}><TheirsHere theirs={m.theirs}><ModalSwitch m={m} level={i} /></TheirsHere></OverDockCtx.Provider></DockedCtx.Provider>
         </Safe>
       ))}
     </>
@@ -345,8 +344,8 @@ function PageTrouble() {
   )
 }
 
-/* pages still on the old layout (padded, centered); the rest use the full-width page template */
-const LEGACY: string[] = ['flow', 'job']
+/* the one page still on the old layout (padded, centered); the rest use the full-width page template */
+const LEGACY: string[] = ['flow']
 
 function useNarrow(q = '(max-width: 1023px)') {
   const get = () => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches
@@ -419,7 +418,6 @@ export default function App() {
     case 'items': body = <ItemsPage />; break
     case 'flow': body = <FlowPage />; break
     case 'settings': body = <SettingsPage />; break
-    case 'job': body = <JobPage />; break
     case 'team': body = <ReportsPage />; break
   }
 

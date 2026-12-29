@@ -1,6 +1,5 @@
 /* (Dec 28, 16:53, Jacob: "Anytime you delete something, you should give a warning") One small box for every delete, the same
  * everywhere: what goes, what comes off with it, Cancel and Delete. Nothing is deleted before its Delete is pressed */
-import * as React from 'react'
 import { create } from 'zustand'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Trash2 } from 'lucide-react'

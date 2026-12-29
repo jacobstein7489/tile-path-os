@@ -20,7 +20,7 @@ import { addPapers, usePageDrop } from './papers'
 import { QbScopesButton } from './qbscopeui'
 import { QbJobsButton } from './qbjobsui'
 import { payNeedsOf } from './payready'
-import { AddressesButton, noSpotN } from './addresses'
+import { noSpotN } from './addresses'
 import { hasSpot } from './pin'
 
 /** what's still missing on a project — the basics: the client, the installer, the site manager, the start (its papers

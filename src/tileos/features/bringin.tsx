@@ -22,7 +22,7 @@ import { pagesOf, askAI, jsonIn, ReadError, MAX_PAGES } from './reader'
 import { startReading, stepReading, endReading, failReading, type ReadStep } from '@/tileos/lib/reading'
 import { companySteps } from './steps'
 import { readPaperworkFor } from './paperread'
-import { jobsFromCsv, bringList, sameJob, PLACES, type ListJob, type Place } from './asanalist'
+import { jobsFromCsv, bringList, sameJob, PLACES, type ListJob } from './asanalist'
 import { AddressInput } from '@/tileos/components/ui/address'
 import { placeFrom } from '@/lib/mappin'
 

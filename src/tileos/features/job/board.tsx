@@ -1,20 +1,13 @@
-/* The project — one window that fills the screen, the same shape as the estimate:
- *   on top (in the header) the line, like the estimate's path — Approved · Getting ready · Crew scheduled · Installing ·
- *     Touch-ups · Closed;
- *   under it the project's parts, one tab at a time: To do (getting ready, part by part) · Scope of work (room by room:
- *     its details, its tiles with their pictures, every layout a tap away — with its change orders) · Tile & materials
- *     (each tile once, our materials and metal edges — what's ordered and here) · Billing · People (the installer and
- *     his PO too) · Documents.
- * A room, the conversation, a file open in the same window, with Back on top. On a phone, one side at a time. */
+/* The project's parts, one at a time, the whole width of the window: To do · Progress · Photos · Scope of work (room by
+ * room: its details, its tiles with their pictures, every layout a tap away) · Tile and materials · Billing · People (the
+ * installer and his PO too) · Documents. The menu to them is on the window's green (job/project-window). A room, the
+ * conversation, a file open in the same place, with Back on top. */
 import * as React from 'react'
 import { PrintSheetsButton } from '../roomsheets'
-import { ChevronRight } from 'lucide-react'
+import { Camera, ChartNoAxesColumnIncreasing, ChevronRight, ClipboardList, Folder, ListTodo, Package, ReceiptText, Users } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
-import { SegmentTabs } from '@/tileos/components/ui/core'
 import { TileImg, GroutDot } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
-import { useMedia } from '@/tileos/lib/phone'
-import { setInsideHost, touchedInside } from '@/tileos/lib/dock'
 import { type Job } from '@/tileos/data/model'
 import { tilesOf, GROUTS, roomPct } from '@/tileos/data/jobs'
 import { surfacePct } from '@/tileos/data/jobs'
@@ -159,6 +152,27 @@ export const tabFromLink = (tab?: string, role: string = useStore.getState().rol
   return t === 'billing' && !seesMoney(role) ? 'stands' : t
 }
 
+export type Part = { key: BoardTab; label: string; /** on a phone */ short: string; icon: React.ElementType }
+/** the project's parts for whoever is looking, in their order */
+export function partsOf(s: Store, job: Job): Part[] {
+  return [
+    /* what's left on the project */
+    { key: 'stands', label: 'To do', short: 'To do', icon: ListTodo },
+    /* how far it is, room by room, and the daily updates day by day: once it's on site (or has an update) */
+    ...(hasProgress(s, job) ? [{ key: 'progress' as BoardTab, label: 'Progress', short: 'Progress', icon: ChartNoAxesColumnIncreasing }] : []),
+    { key: 'photos', label: 'Photos', short: 'Photos', icon: Camera },
+    /* the scope, its tiles and its layouts: one page, room by room, like Cobblestone's own scope of work */
+    { key: 'scope', label: 'Scope of work', short: 'Scope', icon: ClipboardList },
+    /* what has to come to the job: each tile once, and our materials */
+    { key: 'materials', label: 'Tile and materials', short: 'Materials', icon: Package },
+    ...(seesMoney(s.role) ? [{ key: 'billing' as BoardTab, label: 'Billing', short: 'Billing', icon: ReceiptText }] : []),
+    { key: 'people', label: 'People', short: 'People', icon: Users },
+    { key: 'files', label: 'Documents', short: 'Docs', icon: Folder },
+  ]
+}
+/** the one that's open: a link to one this login doesn't have goes to To do (the layouts are in the scope of work) */
+export const partAt = (parts: Part[], tab: BoardTab): BoardTab => { const t = tab === 'layouts' ? 'scope' : tab; return parts.some((p) => p.key === t) ? t : 'stands' }
+
 export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, setTab }: {
   job: Job
   /** the track (and its step) open on Where it stands */
@@ -168,92 +182,26 @@ export function ProjectBoard({ job, open, setOpen, view, setView, onStep, tab, s
   setView: (v: BoardView) => void
   /** open a step on its track (a missing paper on the job side → the step that gets it) */
   onStep?: (k: string) => void
+  /** the part that's open (partAt) */
   tab: BoardTab
   setTab: (t: BoardTab) => void
 }) {
-  const s = useStore()
   const top = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => { top.current?.scrollTo?.({ top: 0 }) }, [view, tab])
   if (view) {
     const full = FULL.includes(view.t)
-    return <div className={cn('h-full min-h-0 min-w-0 bg-wash', full ? 'flex flex-col max-lg:h-[78dvh]' : 'scroll-soft overflow-y-auto')} data-board-main><InPlace job={job} view={view} back={() => setView(null)} setView={setView} /></div>
+    return <div className={cn('h-full min-h-0 min-w-0 bg-wash', full ? 'flex flex-col' : 'scroll-soft overflow-y-auto')} data-board-main><InPlace job={job} view={view} back={() => setView(null)} setView={setView} /></div>
   }
-  const money = seesMoney(s.role)
-  /* how far it is and the daily updates, day by day — once it's on site (or has an update) */
-  const progress = hasProgress(s, job)
-  /* the layouts are on the scope of work now (its Layouts button) */
-  const at: BoardTab = (tab === 'billing' && !money) || (tab === 'progress' && !progress) ? 'stands' : tab === 'layouts' ? 'scope' : tab
-  const pick = (t: BoardTab) => { setTab(t); if (t !== 'stands') setOpen(null) }
-  const sheet = (body: React.ReactNode) => <div data-side="job" className="w-full px-5 pb-8 pt-4 max-sm:px-3">{body}</div>
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {/* the project's parts — plain words, no counts on them. (Dec 10) one soft track, the one you're on lifted */}
-      <div className="shrink-0 border-b border-line bg-white px-5 pb-2.5 pt-0.5 max-sm:px-3.5" data-board-tabs>
-      <SegmentTabs<BoardTab>
-        value={at}
-        onChange={pick}
-        items={[
-          /* what's left on the project — the stage is the bar on top, the rooms are in the scope of work */
-          { key: 'stands', label: 'To do', short: 'To do' },
-          /* how far it is, room by room, and the daily updates day by day */
-          ...(progress ? [{ key: 'progress' as BoardTab, label: 'Progress' }] : []),
-          /* (Dec 7) every photo and video on the project, by day and by room */
-          { key: 'photos', label: 'Photos' },
-          /* the scope, its tiles and its layouts — one page, room by room, like Cobblestone's own scope of work */
-          { key: 'scope', label: 'Scope of work', short: 'Scope' },
-          /* what has to come to the job: each tile once, and our materials — ordered, here */
-          { key: 'materials', label: 'Tile & materials', short: 'Materials' },
-          ...(money ? [{ key: 'billing' as BoardTab, label: 'Billing' }] : []),
-          { key: 'people', label: 'People' },
-          { key: 'files', label: 'Documents', short: 'Docs' },
-        ]}
-      />
+    <div ref={top} data-board-tab={tab} className="scroll-soft h-full min-h-0 overflow-y-auto">
+      <div data-side="job" className="w-full px-7 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] pt-1 max-sm:px-4 max-sm:pt-4">
+        {tab === 'stands' ? <Stands job={job} open={open} setOpen={setOpen} onStep={onStep || (() => {})} setView={setView} />
+          : tab === 'progress' ? <ProgressTab job={job} open={setView} />
+            : tab === 'photos' ? <PhotosTab job={job} />
+              : tab === 'materials' ? <MaterialsTab job={job} onScope={() => setTab('scope')} />
+                : tab === 'billing' ? <MoneyTab job={job} />
+                  : <JobPart job={job} tab={tab as JobTab} open={setView} onStep={onStep} />}
       </div>
-      {/* every tab scrolls the same way, in the same place — the window doesn't change size from one to the next. (Dec 3)
-          Each tab the window's whole width: no empty sides */}
-      {at === 'stands' ? (
-        /* (Dec 10) a computer: what's opened from the To do list opens beside it, in the project — the same as Today */
-        <StandsSplit top={top}>
-          <div data-side="stands" className="w-full px-5 pb-8 pt-4 max-sm:px-3"><Stands job={job} open={open} setOpen={setOpen} onStep={onStep || (() => {})} setView={setView} /></div>
-        </StandsSplit>
-      ) : (
-      <div ref={top} data-board-tab={at} className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-wash">
-        {at === 'progress' ? sheet(<ProgressTab job={job} open={setView} />)
-          : at === 'photos' ? sheet(<PhotosTab job={job} />)
-          : at === 'materials' ? sheet(<MaterialsTab job={job} onScope={() => setTab('scope')} />)
-            : at === 'billing' ? sheet(<MoneyTab job={job} />)
-              : <div data-side="job" className="w-full"><JobPart job={job} tab={at} open={setView} onStep={onStep} /></div>}
-      </div>
-      )}
-    </div>
-  )
-}
-
-/** (Dec 10) the project's To do on a computer: its list, and what's opened from it beside it — the to-do's own window,
- *  in the project (not over it in the middle of the screen). Closed (its ✕, Done): the list takes the whole width. A
- *  phone: over it, as always */
-function StandsSplit({ top, children }: { top: React.RefObject<HTMLDivElement | null>; children: React.ReactNode }) {
-  const wide = useMedia('(min-width: 1024px)')
-  const open = useStore((x) => x.modals.some((m) => m.inside))
-  const host = React.useRef<HTMLDivElement>(null)
-  React.useLayoutEffect(() => {
-    if (!wide) return
-    setInsideHost(host.current)
-    return () => {
-      setInsideHost(null)
-      /* another tab, the project closed: what was open beside the list goes with it */
-      const st = useStore.getState()
-      if (st.modals.some((m) => m.inside)) useStore.setState({ modals: st.modals.filter((m) => !m.inside) } as any)
-    }
-  }, [wide])
-  return (
-    <div className="flex min-h-0 flex-1 bg-wash" data-board-split={open ? 'two' : 'one'}>
-      <div ref={top} data-board-tab="stands" className="scroll-soft min-h-0 min-w-0 flex-1 overflow-y-auto" onClickCapture={wide ? touchedInside : undefined}>{children}</div>
-      {wide && (
-        <aside className={cn('min-h-0 w-[min(46%,40rem)] shrink-0 flex-col py-4 pr-5', open ? 'flex' : 'hidden')} data-board-side>
-          <div ref={host} className="flex min-h-0 flex-1 flex-col" data-dock="project" />
-        </aside>
-      )}
     </div>
   )
 }

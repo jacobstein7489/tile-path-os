@@ -4,7 +4,7 @@
  * the list). Wrong, or none: tap the project, type it and pick Google's. Where it is then goes with the project: the
  * map on Leads, the day's route, and Today at the job */
 import * as React from 'react'
-import { Check, MapPin } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
 import { Group } from '@/tileos/components/ui/page'
@@ -103,12 +103,4 @@ export function AddressesModal({ level }: { level: number }) {
       </div>
     </Modal>
   )
-}
-
-/** Set up projects' button: how many aren't on Google Maps yet */
-export function AddressesButton() {
-  const s = useStore()
-  const n = noSpotN(s)
-  if (!n) return null
-  return <Button icon={<MapPin />} onClick={() => s.open({ t: 'addresses' })} data-setup-addresses={n}>Addresses · {n}</Button>
 }

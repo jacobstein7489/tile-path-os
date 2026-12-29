@@ -5,11 +5,11 @@
 import * as React from 'react'
 import { useStore, type Store } from '@/tileos/store'
 import { Pop } from '@/tileos/components/ui/overlay'
-import { Button, Avatar } from '@/tileos/components/ui/core'
+import { Button } from '@/tileos/components/ui/core'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, type Job, type PersonKey } from '@/tileos/data/model'
 import { md, dayShort, daysBetween, TODAY } from '@/tileos/lib/today'
-import { tracksFor, lineOf, problemsOf, bookingOf, stepShort, leadWords, type LineStep, type LineKey, type TrackView } from '../tracks'
+import { tracksFor, lineOf, problemsOf, bookingOf, stepShort, leadWords, type LineStep, type TrackView } from '../tracks'
 import { installerOf } from '../upcoming'
 import { pictureOf } from '../progressbill'
 import { whenOf } from '../projectlist'
@@ -89,66 +89,35 @@ function fillOf(x: LineStep, tracks: TrackView[]): number {
   return 50
 }
 
-export function StageLine({ job, onTab }: { job: Job; /** a tab of the project (Progress, Billing, To do) */ onTab?: (t: BoardTab) => void }) {
+/** (Dec 29, 9:42, Jacob: "when you open it up, it doesn't match from top to bottom. The bars, the top bar, all the options")
+ *  where it is, on the green: the stage in a word, how far, one bar. A tap: what's in that stage, and what to do there */
+export function StageNow({ job, onTab }: { job: Job; /** a tab of the project (Progress, Billing, To do) */ onTab?: (t: BoardTab) => void }) {
   const s = useStore()
   const tracks = tracksFor(s, job)
   const line = lineOf(s, job, tracks)
   const problems = problemsOf(s, job).length
-  const at = line.findIndex((x) => x.state === 'now' || x.state === 'bad')
-  const cur = at >= 0 ? line[at] : undefined
-  const [open, setOpen] = React.useState<LineKey | null>(null)
-  /* the one going on: its problems too, in red (getting ready counts them itself) — the same count as everywhere */
-  const prob: Bit[] = problems ? [{ t: `${problems} ${problems === 1 ? 'problem' : 'problems'}`, tone: 'bad' }] : []
-  const own = (x: LineStep) => bitsOf(s, job, x, tracks, problems)
-  const bits = (x: LineStep) => (x === cur && x.key !== 'ready' ? [...own(x), ...prob] : own(x))
-  /* the phone's line: the one going on — and, getting ready, the day it starts (its problems last) */
-  const start = own(line.find((x) => x.key === 'install')!)
-  /* (Dec 25) the days are said once, in the facts over it (Dates) — not again here; a day gone by still says so */
-  const noDays = (b: Bit[]) => b.filter((y) => !/^(Ends|Starts) /.test(y.t))
-  const curBits = !cur ? [] : noDays(cur.key === 'ready' ? own(cur) : cur.key === 'crew' ? [...own(cur), ...prob] : bits(cur))
-  /* who installs it: their circle and name (a tap: the installer); none yet, while it's still to be done: a tap picks one */
-  const crew = (installerOf(s, job) || job.crew) as PersonKey | undefined
-  const canPeople = !['client', 'crew'].includes(s.role)
-  const closed = ['closeout', 'complete'].includes(job.stage)
-  const crewChip = crew && PEOPLE[crew]
-    ? <button type="button" onClick={() => s.open({ t: 'installerwin', jobId: job.id })} title="The installer" className="-my-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-[0.875rem] font-medium text-ink-2 transition-colors hover:bg-wash-2 max-sm:p-0.5" data-project-installer aria-label={`The installer · ${PEOPLE[crew].short}`}><Avatar who={crew} size={22} /><span className="max-sm:hidden">{PEOPLE[crew].short}</span></button>
-    : !closed && canPeople
-      ? <button type="button" onClick={() => s.open({ t: 'installerwin', jobId: job.id })} title="Pick the installer" className="-my-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-[0.875rem] text-muted transition-colors hover:bg-wash-2 hover:text-brand-700 max-sm:p-0.5" data-project-installer="none" aria-label="Pick the installer"><span className="inline-flex h-[1.375rem] w-[1.375rem] rounded-full border border-dashed border-[#bdb6aa]" aria-hidden /><span className="max-sm:hidden">No installer</span></button>
-      : null
+  const cur = line.find((x) => x.state === 'now' || x.state === 'bad') || [...line].reverse().find((x) => x.state === 'done')
+  const [open, setOpen] = React.useState(false)
+  if (!cur) return null
+  const own = bitsOf(s, job, cur, tracks, problems)
+  /* the % is on the right, the days are in its facts: neither is said twice */
+  const pct = cur.key === 'install' && cur.state !== 'later' ? job.pct ?? 0 : undefined
+  const bits = [...own.filter((y) => !/^(Ends|Starts) |^\d+%$/.test(y.t)), ...(problems && cur.key !== 'ready' ? [{ t: `${problems} ${problems === 1 ? 'problem' : 'problems'}`, tone: 'bad' as const }] : [])]
+  const hold = job.hold ? (job.hold.reason || '').replace(/^Waiting for /, 'waiting for ') : ''
   return (
-    <div className="mt-3" data-project-line>
-      <ol className="grid grid-cols-6 gap-1.5" aria-label="Where the project is">
-        {line.map((x, i) => {
-          const on = i === at
-          const b = bits(x)
-          return (
-            <li key={x.key} className="min-w-0" data-stage-key={x.key} data-state={x.state} aria-current={on ? 'step' : undefined}>
-              <Pop open={open === x.key} onOpenChange={(v) => setOpen(v ? x.key : null)} sheet width={x.key === 'ready' ? 360 : 340} align={i > 3 ? 'end' : 'start'}
-                trigger={
-                  <button type="button" aria-label={`${x.label}${b.length ? ` · ${b.map((y) => y.t).join(' · ')}` : ''}`} title={`${x.label}${b.length ? ` · ${b.map((y) => y.t).join(' · ')}` : ''}`} data-stage-open={x.key}
-                    className="group/stage block w-full min-w-0 rounded-full py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-200 max-sm:py-2.5">
-                    <span className={cn('block h-1.5 overflow-hidden rounded-full bg-wash-2 transition-colors group-hover/stage:bg-wash-3', open === x.key && 'bg-wash-3')}>
-                      {/* green when it's done, blue as far as it's got — a problem is said in red under it, not by the bar */}
-                      <span className={cn('block h-full rounded-full transition-[width] duration-500', x.state === 'done' ? DONE_BAR : 'bg-brand-500')} style={{ width: `${Math.max(fillOf(x, tracks), on ? 8 : 0)}%` }} />
-                    </span>
-                  </button>
-                }>
-                <StageCard job={job} x={x} tracks={tracks} problems={problems} current={on} close={() => setOpen(null)} onTab={onTab} />
-              </Pop>
-            </li>
-          )
-        })}
-      </ol>
-      {/* (Dec 24) the one going on, in words — a tap opens it too; who installs it at the end of the line */}
-      {/* (Dec 25) the installer is in the facts over it (Installer), with its name */}
-      {cur && (
-        <div className="flex min-w-0 items-center gap-3">
-          <button type="button" onClick={() => setOpen(cur.key)} className="min-w-0 flex-1 text-left text-[0.875rem] leading-snug text-muted max-sm:text-[0.8125rem]" data-stage-phone data-stage-now>
-            <b className="font-semibold text-ink">{cur.label}</b>{curBits.length ? '\u00a0· ' : ''}<Bits bits={curBits} />
-          </button>
-        </div>
-      )}
-    </div>
+    <Pop open={open} onOpenChange={setOpen} sheet width={cur.key === 'ready' ? 360 : 340} align="start"
+      trigger={
+        <button type="button" className="block w-full min-w-0 rounded-[0.75rem] text-left outline-none focus-visible:ring-2 focus-visible:ring-white/60" title="What’s in this stage" data-project-line data-stage-now={cur.key}>
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-[1rem] leading-6">
+            <b className={cn('min-w-0 break-words font-semibold', job.hold ? 'text-bad-600' : 'text-ink')} data-stage-word>{job.hold ? 'On hold' : cur.label}</b>
+            {(bits.length > 0 || hold) && <span className="min-w-0 text-[0.875rem] leading-snug text-muted" data-stage-bits>{hold ? hold[0].toUpperCase() + hold.slice(1) : <Bits bits={bits} />}</span>}
+            {pct !== undefined && <span className="ml-auto shrink-0 font-semibold tnum text-ink" data-stage-pct>{pct}%</span>}
+          </span>
+          <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white/[.16]" aria-hidden><span className="block h-full rounded-full bg-[#a9dcc0] transition-[width] duration-500" style={{ width: `${cur.state === 'done' ? 100 : Math.max(8, fillOf(cur, tracks))}%` }} /></span>
+        </button>
+      }>
+      <StageCard job={job} x={cur} tracks={tracks} problems={problems} current close={() => setOpen(false)} onTab={onTab} />
+    </Pop>
   )
 }
 

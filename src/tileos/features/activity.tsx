@@ -1,6 +1,5 @@
 /* Everything that's logged can be opened. A log line links to its record (a PO, an invoice, a payment,
  * a change order, an estimate, a daily update); anything else opens the entry itself with all its details. */
-import * as React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Avatar, Button } from '@/tileos/components/ui/core'

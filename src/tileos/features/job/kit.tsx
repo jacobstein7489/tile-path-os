@@ -126,25 +126,6 @@ export const Group = ({ label, count, right, tone }: { label: React.ReactNode; c
     {right != null && <span className="ml-auto shrink-0 text-[0.8125rem] font-semibold tnum text-ink-2 [&_button]:text-brand-700 [&_button:hover]:text-brand-800">{right}</span>}
   </div>
 )
-/** the few numbers on top of a tab — big, plain, the same everywhere */
-export type Stat = { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'bad' | 'warn' }
-export function Strip({ stats, footer }: { stats: Stat[]; footer?: React.ReactNode }) {
-  const four = stats.length >= 4
-  return (
-    <section className={SHEET}>
-      <div className={cn('grid', four ? 'grid-cols-4 max-md:grid-cols-2' : 'grid-cols-3 max-sm:grid-cols-1')}>
-        {stats.map((x, i) => (
-          <div key={x.label} className={cn('min-w-0 border-line-2 px-5 py-3 max-sm:px-4', i > 0 && 'border-l', four && 'max-md:[&:nth-child(3)]:border-l-0 max-md:[&:nth-child(n+3)]:border-t', !four && 'max-sm:border-l-0 max-sm:[&:nth-child(n+2)]:border-t')}>
-            <div className="text-[0.78125rem] font-medium text-muted">{x.label}</div>
-            <div className={cn('mt-0.5 truncate text-[1.375rem] font-semibold leading-tight tnum max-sm:text-[1.1875rem]', x.tone === 'bad' ? 'text-bad-700' : 'text-ink')}>{x.value}</div>
-            {x.sub && <div className={cn('text-[0.78125rem] sm:truncate', x.tone === 'bad' ? 'font-semibold text-bad-600' : x.tone === 'warn' ? 'font-semibold text-ink-2' : 'text-muted')}>{x.sub}</div>}
-          </div>
-        ))}
-      </div>
-      {footer && <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-2 bg-wash px-5 py-2.5 max-sm:px-4">{footer}</div>}
-    </section>
-  )
-}
 /** where something stands, in a word — no pill: red only for a problem, Cobblestone green when it's done */
 /* (Dec 2) only a problem has a color: what's fine (On site, Paid, Done) is plain ink — a touch darker than the rest */
 export const Word = ({ tone, children, className }: { tone?: string; children: React.ReactNode; className?: string }) => (

@@ -1,10 +1,10 @@
 import * as React from 'react'
 import { TODAY } from '@/tileos/lib/today'
-import { Zap, ArrowRight, ChevronLeft, ChevronRight, MousePointerClick, FileText, LayoutList, Building2, CalendarCheck, CalendarDays, PackageCheck, Receipt, Users, Play, Check, Sparkles, Calculator, HardHat, Ruler, BellRing, HandCoins } from 'lucide-react'
+import { Zap, ArrowRight, ChevronLeft, ChevronRight, MousePointerClick, FileText, LayoutList, Building2, CalendarCheck, PackageCheck, Receipt, Users, Play, Check, Sparkles, Calculator, HardHat, Ruler, BellRing, HandCoins } from 'lucide-react'
 import { useStore, type Page } from '@/tileos/store'
-import { PageHeader, Card, Button, Avatar, Segmented, Chip, IconCircle, Pill } from '@/tileos/components/ui/core'
+import { PageHeader, Card, Button, Avatar, Segmented, Chip, IconCircle } from '@/tileos/components/ui/core'
 import { cn } from '@/tileos/lib/utils'
-import { PHASES, STAGE_LABEL, ROLES, PEOPLE, roleDef, loginOf, type Role, type Member } from '@/tileos/data/model'
+import { PHASES, STAGE_LABEL, PEOPLE, roleDef, loginOf, type Role, type Member } from '@/tileos/data/model'
 import { PROCESS } from '@/tileos/data/process'
 
 const ROLE_ORDER: Role[] = ['office', 'estimator', 'owner', 'site', 'accounting']

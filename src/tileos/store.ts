@@ -21,7 +21,7 @@ import {
 import { nextRef, nextPO } from '@/tileos/lib/utils'
 import { NOW as NOW_T, TODAY as TODAY_T, shiftDeep, shiftText, isoFromLabel, keptLabel, addDays, md, daysBetween, dow, workday } from '@/tileos/lib/today'
 import { sampleHistory } from '@/tileos/data/history'
-import { dockHost, fromTheList, DOCKS, insideHost, fromTheInside } from '@/tileos/lib/dock'
+import { dockHost, fromTheList, DOCKS } from '@/tileos/lib/dock'
 import { mergeTwins as mergeSameTodos, ungluedTitle } from '@/tileos/lib/sametodo'
 import type { StepDef, StepRec } from '@/tileos/features/steps'
 import type { EstTeam } from '@/tileos/data/estimates'
@@ -302,8 +302,15 @@ function parseHash(): Route {
   const h = (typeof location !== 'undefined' ? location.hash : '').replace(/^#\/?/, '')
   const [page, id, tab] = h.split('/')
   const pages: Page[] = ['today', 'upcoming', 'tasks', 'projects', 'clients', 'schedule', 'money', 'flow', 'settings', 'job', 'crew', 'estimates', 'pos', 'items', 'designers', 'subs', 'suppliers', 'directory', 'pay', 'team', 'commissions', 'reports', 'profit', 'leads']
+  /* (an old link to a project: over Projects, see openLink) */
+  if (page === 'job') return { page: 'projects' }
   if (pages.includes(page as Page)) return { page: page as Page, id, tab }
   return { page: 'today' }
+}
+/** a link straight to a project ('#/job/118/progress'): its window */
+function openLink(): Modal[] {
+  const [page, id, tab] = (typeof location !== 'undefined' ? location.hash : '').replace(/^#\/?/, '').split('/')
+  return page === 'job' && id ? [{ t: 'job', id, tab }] : []
 }
 export function routeToHash(r: Route) {
   return '#/' + [r.page, r.id, r.tab].filter(Boolean).join('/')
@@ -626,10 +633,6 @@ const startData = (): Data => (REAL_APP ? freshData(initialData()) : initialData
    way, the entry goes too. A page change while one is open takes the entry's place */
 let winEntry = false
 let navigating = false
-/** (Dec 23, Jacob: "Once you go to open project, how do you go back? There's no way to go back to the list") the page
- *  before this one — what a project page's back link goes to */
-let fromRoute: Route | null = null
-export const cameFrom = () => fromRoute
 /** how far down each page was when it was left — the way back puts it there again */
 const scrollOf: Record<string, number> = {}
 export const scrollWas = (page: string) => scrollOf[page] || 0
@@ -667,7 +670,7 @@ export const useStore = create<Store>()(
     ...startData(),
     role: 'owner',
     route: parseHash(),
-    modals: [],
+    modals: openLink(),
     past: [],
     paletteOpen: false,
 
@@ -683,9 +686,10 @@ export const useStore = create<Store>()(
       window.scrollTo(0, 0)
     },
     go: (r) => {
-      /* (Dec 23) the page we're leaving: a project page's way back */
+      /* (Dec 29) a project opens the same way from everywhere: its window, over the page you're on */
+      if (r.page === 'job') { if (r.id) set((s) => { s.modals = [{ t: 'job', id: r.id, tab: r.tab }] }); return }
       const was = get().route
-      if (was && (was.page !== r.page || was.id !== r.id)) { fromRoute = { ...was, ...(was.q ? { q: { ...was.q } } : {}) }; scrollOf[was.page] = window.scrollY }
+      if (was && (was.page !== r.page || was.id !== r.id)) scrollOf[was.page] = window.scrollY
       navigating = true
       set((s) => {
         s.route = r
@@ -700,15 +704,6 @@ export const useStore = create<Store>()(
         /* (Dec 7) opened from a list that has its window beside it (a computer's Today, the Inbox): it goes there, in
            place of the one there — nothing over the page */
         if (DOCKS.has(m.t) && dockHost() && fromTheList() && s.modals.every((x) => x.dock)) { s.modals = [{ ...m, dock: true }]; return }
-        /* (Dec 10) opened from a project's To do (a computer): beside its list, inside the project's window — in place
-           of the one there */
-        if (DOCKS.has(m.t) && insideHost() && fromTheInside()) {
-          const k = s.modals.map((x) => x.t === 'job').lastIndexOf(true)
-          if (k >= 0 && s.modals.slice(k + 1).every((x) => x.inside)) { s.modals = [...s.modals.slice(0, k + 1), { ...m, inside: true }]; return }
-          /* (Dec 24, Jacob: "once you go to the project, the to-do… opens up another page… hard to navigate") the project's
-             own page: beside its list, in the page — never a window over it */
-          if (k < 0 && s.route.page === 'job' && s.modals.every((x) => x.inside)) { s.modals = [{ ...m, inside: true }]; return }
-        }
         s.modals.push(m)
       }),
     close: () =>
@@ -727,7 +722,7 @@ export const useStore = create<Store>()(
       set((s) => {
         /* one beside its list stays there (a to-do that turns into its step's window) */
         const top = s.modals.pop()
-        s.modals.push(top?.dock ? { ...m, dock: true } : top?.inside ? { ...m, inside: true } : m)
+        s.modals.push(top?.dock ? { ...m, dock: true } : m)
       }),
     setPalette: (v) =>
       set((s) => {

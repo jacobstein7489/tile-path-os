@@ -4,9 +4,9 @@
  * and one small window changes it: who gets it (where the company sets that), on or off; your own also what and when. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
-import { Repeat, AlarmClock, ClipboardList, HandCoins, BadgeCheck, PhoneCall, ListChecks, Receipt, Mail, Truck, Plus, Trash2, Building2, ChevronDown, Clock3, HardHat, MapPinned } from 'lucide-react'
+import { Repeat, AlarmClock, ClipboardList, HandCoins, BadgeCheck, PhoneCall, ListChecks, Receipt, Mail, Truck, Trash2, Building2, ChevronDown, Clock3, HardHat, MapPinned } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
-import { Avatar, Button, CardHeader, IconCircle, TextInput } from '@/tileos/components/ui/core'
+import { Avatar, Button, TextInput } from '@/tileos/components/ui/core'
 import { Card } from '@/tileos/components/ui/page'
 import { Modal, Menu, MenuItem, MenuLabel } from '@/tileos/components/ui/overlay'
 import { SuggestInput } from '@/tileos/components/ui/suggest'

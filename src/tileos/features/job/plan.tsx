@@ -7,7 +7,7 @@
  *   At a glance — the five facts, each in the same shape. Scope of work — the rooms.
  * Plus the project's estimate, and changing the project's own details. */
 import * as React from 'react'
-import { Check, Building2, Plus, Paperclip, MessageCircle, Truck, Palette } from 'lucide-react'
+import { Check, Building2, Paperclip, MessageCircle, Truck, Palette } from 'lucide-react'
 import { useStore, meOf, historyOf, addHist, type Store } from '@/tileos/store'
 import { designerOf, NO_DESIGNER, sellsTile } from '@/tileos/data/directory'
 import { Button, TextInput } from '@/tileos/components/ui/core'
@@ -127,15 +127,6 @@ export function todoRows(s: Store, job: Job, setTab: SetTab): TodoRow[] {
   })
   const rank = (r: TodoRow) => (r.mark.kind === 'step' && r.mark.state === 'bad') || (r.mark.kind === 'item' && r.mark.status === 'bad') ? 0 : r.late ? 1 : 2
   return rows.sort((a, b) => rank(a) - rank(b))
-}
-
-/** + Add — the few things you put on a project: what's needed on site, a problem, touch-ups, a note, a task, a meeting.
- *  (A question just for this project is added right in its part — "Add a question" — not in a window on top.) */
-export function AddToProject({ job }: { job: Job }) {
-  const s = useStore()
-  if (['accounting', 'client', 'crew'].includes(s.role)) return null
-  /* the same window as + New, already for this project — one way to add anything, everywhere */
-  return <Button size="sm" icon={<Plus />} aria-label="Add to this project" onClick={() => s.open({ t: 'new', jobId: job.id })} className="max-sm:h-9 max-sm:w-9 max-sm:rounded-full max-sm:border-transparent max-sm:bg-wash-2 max-sm:px-0 max-sm:px-0 max-sm:shadow-none md:h-9 md:rounded-full md:px-3.5" data-project-add><span className="max-sm:hidden">Add</span></Button>
 }
 
 /** Latest — what happened on the job lately, newest first: deliveries, daily updates, meetings, decisions, problems.

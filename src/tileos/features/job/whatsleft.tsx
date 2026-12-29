@@ -6,7 +6,7 @@
  *   What can't start yet, and what's done, aren't on it — just what's left.
  * Tap a line: that one thing in its own window — done there, it closes by itself; it never jumps to another step. */
 import * as React from 'react'
-import { Camera, Play, Plus, TriangleAlert, UserRound } from 'lucide-react'
+import { Camera, Play, Plus, UserRound } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
 import { Filter } from '@/tileos/components/ui/page'
@@ -15,7 +15,7 @@ import { PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
 import { labelFromIso, isoFromLabel, TODAY } from '@/tileos/lib/today'
 import { stepsFor, markStep, type StepView } from '../steps'
 import { TITLE, todoOf } from '../stepwin'
-import { tracksFor, issuesOf, problemsOf, leadWords, phaseOf, bookingOf, type TrackView } from '../tracks'
+import { tracksFor, issuesOf, problemsOf, leadWords, phaseOf, bookingOf } from '../tracks'
 import { readyForCrew, startProject } from '../flows'
 import { firstName, PaperBar, BarSum } from './kit'
 import { installerOf } from '../upcoming'

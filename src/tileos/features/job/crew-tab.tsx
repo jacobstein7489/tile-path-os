@@ -1,18 +1,16 @@
 /* The Installer tab — who installs this project and everything about his part:
  *   who he is and his days on the calendar · his PO (lines, changes, where it stands)
  *   the daily updates from the site · the touch-ups, once there are any */
-import * as React from 'react'
 import { HardHat, CalendarDays, ClipboardList, ChevronRight, FileText, Camera, Users } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Button, Avatar } from '@/tileos/components/ui/core'
-import { Status } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, type Job, type PersonKey, type Tone } from '@/tileos/data/model'
 import { md } from '@/tileos/lib/today'
 import { installerOf } from '../upcoming'
 import { CloseOverview } from './overview'
 import { useSaveStatus } from '@/tileos/lib/save'
-import { Section, Empty, Word, Strip } from './kit'
+import { Section, Empty } from './kit'
 import { RatioBlock } from './ratio'
 import { poRatio } from '../poratio'
 

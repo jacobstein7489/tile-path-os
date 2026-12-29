@@ -5,20 +5,18 @@
  *   at the bottom, a photo button where it fits, and the one button that saves it. */
 import * as React from 'react'
 import * as PO from '@radix-ui/react-popover'
-import { flushSync } from 'react-dom'
-import { Building2, Camera, Check, ChevronDown, ChevronRight, Play, Search, UserPlus, X } from 'lucide-react'
+import { Building2, Camera, Check, ChevronDown, Play, Search, UserPlus, X } from 'lucide-react'
 import { useFileUrl } from '@/tileos/lib/dropfiles'
 import { mediaWords } from '@/tileos/lib/files'
 import { useStore, meOf, type Store } from '@/tileos/store'
-import { Avatar, WIN_TITLE } from '@/tileos/components/ui/core'
+import { WIN_TITLE } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { TILE_CHIP, TILE_CHIP_TAP } from '@/tileos/components/ui/chip'
 import { useSmall } from '@/tileos/lib/phone'
-import { PEOPLE, STAGE_LABEL, type Job, type PersonKey } from '@/tileos/data/model'
+import { STAGE_LABEL, type Job } from '@/tileos/data/model'
 import { addDays, dayShort, dow, TODAY, labelFromIso } from '@/tileos/lib/today'
-import { KIND, PART_TINT } from './newpicker'
-import { insidePeople } from './steps-ui'
+import { KIND } from './newpicker'
 import { CUSTOMERS } from '@/tileos/data/jobs'
 import { isOff } from './active'
 import { scrollHere, Modal } from '@/tileos/components/ui/overlay'
@@ -348,27 +346,6 @@ const workDaysAhead = (n: number) => Array.from({ length: 14 }, (_, i) => addDay
 /** "By Mon, Oct 19" — today and tomorrow say just that */
 export const byDay = (label: string, prefix = 'By') => (/^(Today|Tomorrow)/.test(label) ? label : `${prefix} ${label}`)
 export const DAY_OPTIONS = () => workDaysAhead(10).map((d) => ({ key: labelFromIso(d), label: d === TODAY ? `Today · ${dayShort(d)}` : labelFromIso(d) === 'Tomorrow' ? `Tomorrow · ${dayShort(d)}` : dayShort(d) }))
-export function WhoWhen({ who, onWho, when, onWhen, whoLabel = 'Who', whenLabel = 'When', whenPrefix = 'By', people }: {
-  who: PersonKey
-  onWho: (p: PersonKey) => void
-  when: string
-  onWhen: (d: string) => void
-  whoLabel?: string
-  whenLabel?: string
-  whenPrefix?: string
-  people?: PersonKey[]
-}) {
-  const s = useStore()
-  const list = people || insidePeople(s)
-  const days = DAY_OPTIONS()
-  if (!days.some((d) => d.key === when)) days.unshift({ key: when, label: when })
-  return (
-    <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
-      <SearchSelect label={whoLabel} value={who} onChange={(k) => onWho(k as PersonKey)} search={list.length > 8} width={300} options={list.map((p) => ({ key: p, label: PEOPLE[p]?.name || p, hint: PEOPLE[p]?.roleLabel, lead: <Avatar who={p} size={22} /> }))} plain />
-      <SearchSelect label={whenLabel} value={when} onChange={onWhen} search={false} width={260} options={days.map((d) => ({ ...d, label: byDay(d.label, whenPrefix) }))} plain />
-    </div>
-  )
-}
 
 /** (Nov 27) the button beside a form's main one (Add photo, Urgent): the same on every form */
 export const SIDE_BTN = 'inline-flex h-9 items-center gap-2 rounded-[0.5625rem] border border-[#d9d3c9] bg-white px-3.5 text-[0.84375rem] font-semibold text-ink-2 shadow-xs transition hover:border-[#c9c2b7] hover:bg-wash hover:text-ink [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0'
