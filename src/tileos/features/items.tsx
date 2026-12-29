@@ -494,6 +494,7 @@ function ItemEdit({ i }: { i: Item }) {
   const [c, setC] = React.useState(i.cost ? String(i.cost) : '')
   const save = (patch: Partial<Item>, msg: string) => s.commit((st) => { const it = st.items.find((x) => x.id === i.id); if (it) Object.assign(it, patch) }, msg, { undo: false })
   const num = (v: string) => Math.round((Number(v.replace(/[^0-9.]/g, '')) || 0) * 100) / 100
+  const there = qbPrice(i.qb)
   return (
     <div>
       {i.desc && <div className="mb-4 text-[0.875rem] text-ink-2">{i.desc}</div>}
@@ -501,9 +502,14 @@ function ItemEdit({ i }: { i: Item }) {
         <Field label="Unit">
           <SearchSelect label="Unit" value={i.unit} onChange={(u) => save({ unit: u }, `${i.name} · per ${u}`)} options={UNITS.map((u) => ({ key: u, label: u }))} search={false} width={160} />
         </Field>
-        <Field label="We charge" hint={i.price ? `per ${i.unit}` : 'Empty = priced on each estimate'}>
-          <TextInput inputMode="decimal" value={p} onChange={(e) => setP(e.target.value)} onBlur={() => num(p) !== i.price && save({ price: num(p) }, `${i.name} · ${price(num(p))} / ${i.unit}`)} placeholder="$0.00" className="tnum" />
-        </Field>
+        {/* (Dec 28) its price is the one it has in QuickBooks: changed there, it changes here */}
+        {there ? (
+          <Field label="We charge" hint="Set in QuickBooks"><div className="flex h-10 items-center text-[0.9375rem] font-medium tnum text-ink" data-item-qb-price>{price(there)}</div></Field>
+        ) : (
+          <Field label="We charge" hint={i.price ? `per ${i.unit}` : 'Empty = priced on each estimate'}>
+            <TextInput inputMode="decimal" value={p} onChange={(e) => setP(e.target.value)} onBlur={() => num(p) !== i.price && save({ price: num(p) }, `${i.name} · ${price(num(p))} / ${i.unit}`)} placeholder="$0.00" className="tnum" />
+          </Field>
+        )}
         <Field label="We pay the installer" hint={i.type === 'labor' ? 'Goes on his PO and his weekly pay' : 'Only for labor'}>
           <TextInput inputMode="decimal" value={c} onChange={(e) => setC(e.target.value)} onBlur={() => num(c) !== i.cost && save({ cost: num(c) }, `${i.name} · installer gets ${price(num(c))} / ${i.unit}`)} placeholder="$0.00" className="tnum" />
         </Field>
