@@ -64,7 +64,7 @@ const SECTIONS: { group: string; items: { key: Section; label: string; about: st
     { key: 'numbers', label: 'Material numbers', about: 'What each material covers. Every material list is worked out from these.', icon: Calculator },
     { key: 'commission', label: 'Commission', about: 'The rate and the salespeople. Only the owner sees this.', icon: Percent },
     { key: 'email', label: 'Email', about: 'Who each email comes from, who gets a copy, and what it says.', icon: Mail },
-    { key: 'connections', label: 'QuickBooks, WhatsApp and maps', about: 'Invoices, estimates and payments go to QuickBooks by themselves. WhatsApp messages land in the Inbox. A clean map for Leads.', icon: Plug },
+    { key: 'connections', label: 'Connections', about: 'Invoices, estimates and payments go to QuickBooks by themselves. WhatsApp messages land in the Inbox. A clean map for Leads.', icon: Plug },
   ] },
   /* one company, its own real work: no practice projects, no samples, and nothing that wipes everything out */
   { group: 'Tools', items: [
@@ -306,7 +306,7 @@ function MemberRow({ k }: { k: PersonKey }) {
   const extra = (m.more || []).length + (m.phone ? 1 : 0)
   const edit = () => s.open({ t: 'member', key: k })
   return (
-    <div className={cn('flex items-center gap-3 border-b border-line-2 px-6 py-2.5 last:border-0 max-sm:gap-2.5 max-sm:px-4', m.status === 'off' && 'opacity-50')} data-member={k}>
+    <div className={cn('flex items-center gap-3 border-b border-line-2 px-6 py-2.5 last:border-0 max-sm:flex-wrap max-sm:gap-2.5 max-sm:px-4', m.status === 'off' && 'opacity-50')} data-member={k}>
       <Avatar who={k} size={34} />
       <button onClick={edit} className="group min-w-0 flex-1 text-left">
         {/* (Dec 24, Jacob: "never cut") whole words: a long name or email goes on to a second line, never "…" */}
@@ -315,18 +315,21 @@ function MemberRow({ k }: { k: PersonKey }) {
       </button>
       {(
         <>
+          {/* a phone: what they are and Invite go under the name, so the name has the line */}
+          <div className="contents max-sm:order-last max-sm:-mt-1 max-sm:flex max-sm:basis-full max-sm:items-center max-sm:gap-2 max-sm:pl-11">
           {admin ? (
             <span className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-brand-50 px-2.5 text-[0.8125rem] font-semibold text-brand-700"><ShieldCheck className="h-4 w-4" />Admin</span>
           ) : (
-            <Menu align="end" width={300} trigger={<button className="inline-flex h-8 max-w-[9.375rem] shrink-0 items-center gap-1.5 truncate rounded-lg border border-line px-2.5 text-[0.8125rem] font-semibold text-ink-2 hover:bg-wash max-sm:max-w-[6.5rem] max-sm:px-2 max-sm:text-[0.75rem]">{m.title || short(m.role)}</button>}>
+            <Menu align="end" width={300} trigger={<button className="inline-flex h-8 max-w-[9.375rem] shrink-0 items-center gap-1.5 truncate rounded-lg border border-line px-2.5 text-[0.8125rem] font-semibold text-ink-2 hover:bg-wash">{m.title || short(m.role)}</button>}>
               <MenuLabel>Login type. Decides what they see</MenuLabel>
               {LOGINS.filter((r) => r.key !== 'owner').map((r) => <MenuItem key={r.key} checked={!m.title && m.role === r.key} hint={r.sees} onSelect={() => updateMember(k, { role: r.key, title: undefined, pages: undefined }, `${PEOPLE[k].name} is now ${short(r.key)}`)}>{short(r.key)}</MenuItem>)}
               {m.title && <MenuItem checked hint={`Sees: ${ACCESS_PAGES.filter((pg) => (m.pages || []).includes(pg.key)).map((pg) => pg.label).join(', ')}`}>{m.title}</MenuItem>}
             </Menu>
           )}
           {!admin && !m.uid && m.role !== 'client'
-            ? <Button size="sm" variant={m.invited ? 'ghost' : undefined} icon={<Send className="h-4 w-4" />} aria-label={m.invited ? (sentNotIn ? 'Invite again' : 'Invited') : 'Invite'} onClick={() => s.open({ t: 'invite', key: k })}><span className="max-sm:hidden">{m.invited ? (sentNotIn ? 'Invite again' : 'Invited') : 'Invite'}</span></Button>
+            ? <Button size="sm" variant={m.invited ? 'ghost' : undefined} icon={<Send className="h-4 w-4" />} aria-label={m.invited ? (sentNotIn ? 'Invite again' : 'Invited') : 'Invite'} onClick={() => s.open({ t: 'invite', key: k })}>{m.invited ? (sentNotIn ? 'Invite again' : 'Invited') : 'Invite'}</Button>
             : <span className="w-[4.75rem] text-right max-sm:hidden"><Pill tone="ok" size="sm">{m.uid ? 'Joined' : 'Active'}</Pill></span>}
+          </div>
           <Menu align="end" width={220} trigger={<button aria-label={`More for ${PEOPLE[k].name}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-wash-2">⋯</button>}>
             <MenuItem icon={<LogIn className="h-4 w-4" />} onSelect={() => signInAs(k)}>See what they see</MenuItem>
             {!admin && !m.uid && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => s.open({ t: 'invite', key: k })}>{m.invited ? 'Invite again' : 'Invite them'}</MenuItem>}

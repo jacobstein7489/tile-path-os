@@ -324,7 +324,9 @@ function ModalHost() {
     <>
       {/* a window that can't be drawn doesn't open; the page under it stays as it was */}
       {modals.map((m, i) => (
-        <Safe key={[i, m.t, m.id || m.jobId || m.taskId || m.matId || '', m.tab || '', m.room || '', m.view || '', m.surface || '', m.tag || ''].join(':')} name={`Window ${m.t}`}>
+        <Safe key={[i, m.t, m.id || m.jobId || m.taskId || m.matId || '', m.tab || '', m.room || '', m.view || '', m.surface || '', m.tag || ''].join(':')} name={`Window ${m.t}`}
+          /* (Dec 28) it can't be drawn: it's closed, and it says so, never a tap that does nothing */
+          onFail={() => { useStore.getState().closeLevel(i); showPop({ title: 'That didn’t open', sub: 'Close Tile OS, open it again and try once more.' }) }}>
           {/* (Dec 7) one opened from a list with its window beside it is drawn there (overlay's Modal) */}
           <DockedCtx.Provider value={!!m.dock}><InsideCtx.Provider value={!!m.inside}><OverDockCtx.Provider value={i > 0 && modals.slice(0, i).every((x) => x.dock)}><TheirsHere theirs={m.theirs}><ModalSwitch m={m} level={i} /></TheirsHere></OverDockCtx.Provider></InsideCtx.Provider></DockedCtx.Provider>
         </Safe>

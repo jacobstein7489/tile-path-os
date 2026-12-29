@@ -188,13 +188,13 @@ function InstallerSheet({ job }: { job: Job }) {
   const head = (right?: React.ReactNode) => {
     const x = ipo ? ipoStatus(ipo) : null
     return (
-      <header className={cn(BAND, 'min-h-11 gap-x-3 gap-y-1.5 px-5 py-1.5 max-sm:px-4')} data-band>
-        <span className="flex min-w-0 flex-1 items-center gap-2.5">
-          <span className={BAND_LABEL}>Installer PO</span>
-          {ipo && <span className="min-w-0 break-words text-[0.875rem] text-ink-2">{PEOPLE[ipo.crew]?.name} · {ipo.id}</span>}
-        </span>
-        {x && <EstTag cat={x.cat} word={x.label} />}
-        {right && <span className="flex shrink-0 items-center gap-2">{right}</span>}
+      <header className={cn(BAND, 'min-h-11 flex-wrap gap-x-3 gap-y-1.5 px-5 py-1.5 max-sm:px-4 max-sm:py-2.5')} data-band>
+        <span className={cn(BAND_LABEL, 'shrink-0')}>Installer PO</span>
+        {ipo && <span className="min-w-0 break-words text-[0.875rem] text-ink-2 max-sm:order-3">{PEOPLE[ipo.crew]?.name} · {ipo.id}</span>}
+        {x && <span className="inline-flex sm:ml-auto max-sm:order-4 max-sm:ml-auto"><EstTag cat={x.cat} word={x.label} /></span>}
+        {right && <span className={cn('flex shrink-0 items-center gap-2 max-sm:order-2 max-sm:ml-auto', !x && 'sm:ml-auto')}>{right}</span>}
+        {/* a phone: whose it is and where it stands, on a line of their own */}
+        {ipo && <span className="hidden basis-full max-sm:order-2 max-sm:block" aria-hidden />}
       </header>
     )
   }

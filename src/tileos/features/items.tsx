@@ -156,8 +156,9 @@ export function ItemsPage() {
               {/* (Dec 24, Jacob: "write how much each thing… set the amounts for each item") what it covers, the
                   takeoff's own numbers — changed right here */}
               <Th w="12rem" className="max-lg:hidden">Covers</Th>
-              <Th right className="w-[8rem] max-md:w-[5.75rem]">We pay</Th>
-              <Th w="3rem" />
+              <Th right className="w-[8rem] max-md:w-[6.25rem]">We pay</Th>
+              {/* (a phone: the line itself opens it, with all of this in it) */}
+              <Th w="3rem" className="max-sm:hidden" />
             </tr>
           </thead>
           <tbody>
@@ -295,7 +296,7 @@ function MatRow({ i, can }: { i: Item; can?: boolean }) {
           : <span className="text-[0.875rem] text-muted">{COVERS_WORDS[i.id] || ''}</span>}
       </Td>
       <Td right><MoneyEdit value={i.cost} empty="No price" can={can} label={`What we pay · ${i.name}`} onSave={(n) => setItem(i.id, { cost: n })} mark="cost" unit={i.unit} /></Td>
-      <Td right>{can && <ItemMenu i={i} />}</Td>
+      <Td right className="max-sm:hidden">{can && <ItemMenu i={i} />}</Td>
     </Tr>
   )
 }

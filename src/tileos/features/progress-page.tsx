@@ -172,17 +172,17 @@ export function ProgressModal({ jobId, week: wk, level }: { jobId: string; week?
   const header = (
     <div className="border-b border-line px-7 pb-4 pt-5 pr-16 max-sm:px-4">
       <div className="flex items-start gap-4 max-md:flex-col">
-        <div className="flex min-w-0 flex-1 items-center gap-4">
+        <div className="flex min-w-0 flex-1 items-center gap-4 max-md:w-full">
           <span className="inline-flex h-[3.25rem] w-[3.25rem] shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 max-sm:h-11 max-sm:w-11"><Building2 className="h-6 w-6" /></span>
           <div className="min-w-0">
             <div className="text-[0.8125rem] font-medium text-muted">Progress billing · week of {week.label}</div>
             <h2 className={cn(WIN_TITLE, 'break-words')}>{job.name}</h2>
-            <div className="mt-0.5 truncate text-[0.84375rem] text-muted">{job.client} · {r.days ? `${r.days} ${r.days === 1 ? 'day' : 'days'} of daily updates` : 'nothing moved that week'}</div>
+            <div className="mt-0.5 break-words text-[0.875rem] leading-snug text-muted">{job.client} · {r.days ? `${r.days} ${r.days === 1 ? 'day' : 'days'} of daily updates` : 'nothing moved that week'}</div>
           </div>
         </div>
         <div className="flex shrink-0 items-stretch gap-3 max-md:w-full">
           <Figure label="Work done this week" value={fmtMoney(r.weekAmount)} sub={`${r.pct}% of the contract in`} />
-          <Figure label={own ? 'Billed' : week.current ? 'To bill Monday' : 'To bill'} value={own ? fmtMoney(own.amount || 0) : week.current ? '' : fmtMoney(canBill || r.state === 'tobill' ? total : 0)} sub={own ? billStep(own).label : week.current ? 'The week isn’t over' : 'After retainage and earlier bills'} strong={!own && !week.current} />
+          <Figure label={own ? 'Billed' : week.current ? 'To bill Monday' : 'To bill'} value={own ? fmtMoney(own.amount || 0) : week.current ? '' : fmtMoney(canBill || r.state === 'tobill' ? total : 0)} sub={own ? billStep(own).label : week.current ? 'The week isn’t over' : 'After what’s held and billed'} strong={!own && !week.current} />
         </div>
       </div>
       {!own && !week.current && r.state !== 'tobill' && (
@@ -339,7 +339,7 @@ function Figure({ label, value, sub, strong }: { label: string; value: string; s
     <div className={cn('min-w-[10rem] rounded-xl border px-4 py-2.5 max-md:flex-1', strong ? 'border-brand-100 bg-brand-50' : 'border-line bg-wash')}>
       <div className="text-[0.75rem] font-semibold text-muted">{label}</div>
       <div className={cn('text-[1.5rem] font-bold leading-tight tnum', strong ? 'text-brand-700' : 'text-ink')}>{value}</div>
-      {sub && <div className="truncate text-[0.75rem] text-muted">{sub}</div>}
+      {sub && <div className="text-[0.75rem] leading-snug text-muted">{sub}</div>}
     </div>
   )
 }

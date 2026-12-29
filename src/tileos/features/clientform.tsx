@@ -92,7 +92,7 @@ export function NewClientModal({ level, id: editId }: { level: number; id?: stri
       footer={<>{missing.length > 0 && <span className="min-w-0 text-[0.8125rem] text-muted" data-client-missing>To save, add {missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}` : missing[0]}</span>}<div className="ml-auto" aria-hidden /><Button variant="primary" icon={<Check />} disabled={!ok} onClick={save}>{editId ? 'Save' : 'Add the client'}</Button></>}
     >
       <FormRow label="Who they are">
-        <Segmented value={kind} onChange={setKind} items={[{ key: 'company', label: 'A company · GC, developer' }, { key: 'person', label: 'A person · homeowner' }]} />
+        <Segmented value={kind} onChange={setKind} items={[{ key: 'company', label: 'A company' }, { key: 'person', label: 'A person' }]} />
       </FormRow>
       {kind === 'company' && (
         <FormRow label="Company">

@@ -278,6 +278,8 @@ button:disabled { cursor: not-allowed; }
 [data-section-head][data-stuck] { box-shadow: 0 1px 0 var(--color-line); }
 /* phones: anything you type in is 16px, so iOS doesn't zoom the page when a box gets focus */
 @media (max-width: 767.98px) { input:not([type=checkbox]):not([type=radio]):not([type=file]):not([data-keep-size]), textarea:not([data-keep-size]), select { font-size: 16px !important; } }
+/* (Dec 28) Words are never cut with dots: on a phone a line that's too long goes on under itself */
+@media (max-width: 639.98px) { .truncate { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: break-word; } }
 /* White is for what you press or type in. A button, a field or a menu written with `bg-white` is true white; every other
    `bg-white` (a sheet, a line, a window) is the paper. In the utilities layer, after them: it beats the plain
    `.bg-white`, and a `hover:`/`focus:` background still beats it. */

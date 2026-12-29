@@ -86,8 +86,8 @@ export function InstallerTab({ job }: { job: Job }) {
                 <span className="w-[3.5rem] shrink-0 text-[0.8125rem] font-semibold tnum text-ink-2">{e.date}</span>
                 <Avatar who={e.who} size={22} plain />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[0.84375rem] font-medium text-ink">{moved.length ? `${moved.length} wall${moved.length === 1 ? '' : 's'} and floors moved` : 'No progress logged'} · {e.rooms.map((r) => r.room).join(', ')}</span>
-                  {note && <span className="block truncate text-[0.78125rem] text-muted">{note}</span>}
+                  <span className="block break-words text-[0.84375rem] font-medium text-ink">{moved.length ? `${moved.length} wall${moved.length === 1 ? '' : 's'} and floors moved` : 'No progress logged'} · {e.rooms.map((r) => r.room).join(', ')}</span>
+                  {note && <span className="block break-words text-[0.78125rem] text-muted">{note}</span>}
                 </span>
                 {pics > 0 && <span className="inline-flex shrink-0 items-center gap-1 text-[0.78125rem] text-muted"><Camera className="h-3.5 w-3.5" />{pics}</span>}
                 <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
@@ -109,14 +109,14 @@ export function InstallerTab({ job }: { job: Job }) {
               <div className="px-5 pb-1 pt-3 text-[0.78125rem] text-muted">{ipo.id} · {PEOPLE[ipo.crew].short} · {ipo.date}</div>
               {ipo.lines.map((l, i) => (
                 <div key={i} className="flex items-baseline gap-3 px-5 py-1.5 text-[0.8125rem]">
-                  <span className="min-w-0 flex-1 truncate text-ink-2">{l.item}</span>
+                  <span className="min-w-0 flex-1 break-words text-ink-2">{l.item}</span>
                   <span className="shrink-0 tnum text-muted">{l.qty}</span>
                   <span className="w-[4.5rem] shrink-0 text-right font-semibold tnum text-ink">{fmtMoney(l.amount)}</span>
                 </div>
               ))}
               {ipo.changes.map((c) => (
                 <div key={c.co} className="flex items-baseline gap-3 px-5 py-1.5 text-[0.8125rem]">
-                  <span className={cn('min-w-0 flex-1 truncate', c.status === 'pending' ? 'text-muted' : 'text-ink-2')}>{c.co} · {c.text}{c.status === 'pending' ? ' · waiting for a yes' : ''}</span>
+                  <span className={cn('min-w-0 flex-1 break-words', c.status === 'pending' ? 'text-muted' : 'text-ink-2')}>{c.co} · {c.text}{c.status === 'pending' ? ' · waiting for a yes' : ''}</span>
                   <span className="w-[4.5rem] shrink-0 text-right font-semibold tnum text-ink">+{fmtMoney(c.amount)}</span>
                 </div>
               ))}
