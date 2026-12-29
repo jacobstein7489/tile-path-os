@@ -95,9 +95,3 @@ export async function shareUpdate(jobId: string, entryId: string, to: OnJob[], p
   askOwn(own)
   return { ok, bad }
 }
-/** who it didn't reach, and why (everyone got it: nothing to say, the update's card has their names) */
-export function shareWords(r: { ok: string[]; bad: { name: string; why: string }[] }): { title: string; sub?: string; tone?: 'warn' } | null {
-  if (!r.bad.length) return null
-  const why = r.bad[0].why.replace(/\.$/, '')
-  return { title: `It didn’t reach ${andList(r.bad.map((x) => x.name))}`, sub: `${why}.${r.ok.length ? ` ${andList(r.ok)} got it.` : ''}`, tone: 'warn' }
-}

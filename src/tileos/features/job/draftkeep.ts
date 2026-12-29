@@ -7,6 +7,7 @@ import { delLocal, getLocal, putLocal } from '@/tileos/lib/localdb'
 import type { Media } from '@/tileos/data/field'
 import { clipsAfter, holdClip, sendClips, takeBack } from '../clips'
 import { fillAll, fillLeft } from './fill'
+import { rollsFirst, rollsLeft } from '../rolls'
 import { begun, fileOf, useDrafts, type Draft } from './update'
 
 const KEY = 'tileos-drafts'
@@ -50,10 +51,10 @@ async function bringBack() {
 /** in the app, always: what's not saved comes back, what's kept on this phone goes up when it opens, comes back, or gets its signal */
 export function KeptOnPhone() {
   React.useEffect(() => {
-    clipsAfter(bringBack())
-    const off = useDrafts.subscribe(keep), go = () => { void sendClips(); void fillAll() }
+    clipsAfter(bringBack().then(rollsFirst))
+    const off = useDrafts.subscribe(keep), go = () => { void sendClips(); void fillAll(); void rollsLeft() }
     const seen = () => { if (document.visibilityState === 'visible') go(); else keepNow() }
-    const t = setTimeout(() => { void sendClips(); void fillLeft() }, 4000)
+    const t = setTimeout(() => { void sendClips(); void fillLeft(); void rollsLeft() }, 4000)
     window.addEventListener('online', go)
     document.addEventListener('visibilitychange', seen)
     return () => { off(); clearTimeout(t); window.removeEventListener('online', go); document.removeEventListener('visibilitychange', seen) }

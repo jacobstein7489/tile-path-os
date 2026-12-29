@@ -14,6 +14,7 @@ import type { Piece } from '@/tileos/components/ui/voice'
 import type { DiaryEntry, Media } from '@/tileos/data/field'
 import { clipFile, holdClip, letClipGo } from '../clips'
 import { dropUpdate, sendDailyUpdate } from '../flows'
+import { rollBack } from '../rolls'
 import { needsStart } from '../progress'
 import { readWalk, wordsOf, type Filmed } from '../videoread'
 import { clearDraft, fileOf, inputOf, keepDailyMedia, mediaId, noteOf, panel, upsOf, useDrafts } from './update'
@@ -65,6 +66,7 @@ function unfilm(jobId: string, entry: string) {
   const files = (entryOf(jobId, entry)?.rooms || []).flatMap((r) => r.media).map((m) => fileOf[m.id]).filter((x): x is File => !!x)
   dropUpdate(jobId, entry)
   files.forEach((f) => void letClipGo(f))
+  void rollBack(entry)
   void change((l) => l.filter((x) => x.entry !== entry))
 }
 

@@ -70,6 +70,18 @@ export async function letClipGo(f: File) {
   const id = await held.get(f)
   if (id) { waiting.delete(id); await drop(id) }
 }
+/** he pressed Stop and the app closed right then, before its update had it: the whole video is here, waiting for it. It isn't sent
+ *  up on its own (rolls puts it in its update) */
+export async function heldFor(jobId: string, name: string, since: number): Promise<{ id: string; size: number }[]> {
+  const out: { id: string; size: number }[] = []
+  for (const id of await ids()) {
+    const c = await getLocal<Clip>(OF(id)).catch(() => undefined)
+    if (!c || c.jobId !== jobId || c.still || !c.name.startsWith(name) || c.from !== 'Daily update' || (c.when || 0) < since || (await getLocal(AT(id)).catch(() => undefined))) continue
+    waiting.add(id); out.push({ id, size: c.blob.size })
+  }
+  return out
+}
+export const dropClip = (id: string) => { waiting.delete(id); return drop(id) }
 /** the app was let go of before the update was saved: the file, back in it */
 export async function takeBack(id: string): Promise<File | undefined> {
   const c = await getLocal<Clip>(OF(id)).catch(() => undefined)

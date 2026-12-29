@@ -1,7 +1,6 @@
 /* (Dec 29, 10:51, Jacob: "I want to see what it looks like on his end… it's like a funny link. You don't see what's going on")
  * A message of ours, the way it is on their phone: the words, and the button that opens our page (tap it here: what he sees).
  * And how far it got, as WhatsApp says it: on its way, sent, delivered, read, or that it didn't go and why */
-import * as React from 'react'
 import { SquareArrowOutUpRight } from 'lucide-react'
 import { useStore, meOf, clockNow, NOW, type Store } from '@/tileos/store'
 import { cn } from '@/tileos/lib/utils'

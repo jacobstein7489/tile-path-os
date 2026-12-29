@@ -483,7 +483,13 @@ export async function refreshNow(): Promise<'ok' | 'offline' | 'none'> {
   return (await reconnect()) ? 'ok' : 'offline'
 }
 const onOnline = () => { if (!catching) void reconnect() }
-const onLook = () => { if (!catching && document.visibilityState === 'visible' && Date.now() - lastLook > 60_000) void reconnect() }
+/* (Dec 29, 13:07, Jacob: "I exited and it didn't save") he goes to another app, or locks the phone: what he did in the last second is on
+   the phone now, not a second from now (it can let go of the app right then), and it starts going up */
+const onLeave = () => {
+  if (timer) { clearTimeout(timer); timer = null; void flush() }
+  if (copyTimer) { clearTimeout(copyTimer); copyTimer = null; if (uid && synced) void putLocal('copy:' + uid, { at: Date.now(), data: pickNow(), synced } satisfies Copy).catch(() => undefined) }
+}
+const onLook = () => { if (document.visibilityState === 'hidden') { onLeave(); return } if (!catching && document.visibilityState === 'visible' && Date.now() - lastLook > 60_000) void reconnect() }
 let retry: ReturnType<typeof setInterval> | null = null
 let tidyTimer: ReturnType<typeof setInterval> | null = null
 

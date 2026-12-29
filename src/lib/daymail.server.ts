@@ -21,14 +21,12 @@ export const DAY_MAIL_AT = 19;
 /** all of them in: from 1 PM on it doesn't wait for the hour */
 const EARLY = 13 * 60;
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DOW = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const dow = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay();
 const addDays = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 /** "Dec 28": a daily update keeps its day like this */
 export const mdOf = (iso: string) => `${MON[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}`;
 const shortDay = (iso: string) => `${DOW[dow(iso)].slice(0, 3)}, ${mdOf(iso)}`;
-const longDay = (iso: string) => `${DOW[dow(iso)]}, ${MONTH[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}`;
 /** when an update was sent: its id carries the moment ("d1766941200000") */
 export const bornOf = (e: { id?: string }) => Number(String(e?.id || "").match(/(\d{13})/)?.[1] || 0);
 

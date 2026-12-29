@@ -18,6 +18,7 @@ import { toast } from '@/tileos/lib/pop'
 import { holdClip, keepClip } from './clips'
 import { markVisited } from './rounds'
 import { filmed } from './job/fill'
+import { endRoll, rollIn, rollOn, startRoll, type Roll } from './rolls'
 import { hintOf } from './videoread'
 import { startEar, type Ear } from '@/tileos/components/ui/voice'
 import type { Still } from '@/tileos/lib/walk'
@@ -57,6 +58,9 @@ export function VideoModal({ jobId, level, from = 'Site visit', update }: { jobI
   /* this part: when it started, and whether the phone hands the video over as it goes */
   const partAt = React.useRef(0)
   const flowing = React.useRef(false)
+  /* it's on the phone as it's filmed, second by second */
+  const roll = React.useRef<Roll | null>(null)
+  const part = React.useRef(0)
   const [phase, setPhase] = React.useState<Phase>('starting')
   const [why, setWhy] = React.useState('')
   const [face, setFace] = React.useState<'environment' | 'user'>('environment')
@@ -122,10 +126,13 @@ export function VideoModal({ jobId, level, from = 'Site visit', update }: { jobI
     chunks.current = []
     bytes.current = 0
     partAt.current = now()
-    const r = new MediaRecorder(st, { ...(kind ? { mimeType: kind } : {}), videoBitsPerSecond: 2_000_000, audioBitsPerSecond: 64_000 })
+    const mine = ++part.current
+    let n = 0
+    const r = new MediaRecorder(st, { ...(kind ? { mimeType: kind } : {}), videoBitsPerSecond: 2_000_000, audioBitsPerSecond: 64_000, /* handed over every two seconds, not every five: what's on the phone is nearly all of it */ videoKeyFrameIntervalDuration: 2000 } as MediaRecorderOptions)
     r.ondataavailable = (e) => {
       if (!e.data || !e.data.size) return
       chunks.current.push(e.data)
+      if (roll.current) rollOn(roll.current, mine, n++, e.data)
       bytes.current += e.data.size
       if (r.state === 'recording') flowing.current = true
       if (bytes.current >= partBytes() && r.state === 'recording' && !stopping.current) nextPart()
@@ -159,6 +166,8 @@ export function VideoModal({ jobId, level, from = 'Site visit', update }: { jobI
     setPartN(1)
     try { lock.current = await (navigator as any).wakeLock?.request?.('screen') } catch { /* the screen may sleep */ }
     stills.current = []; setHeard('')
+    part.current = 0
+    roll.current = startRoll({ jobId, from, update, name: base, type: (kind || 'video/mp4').split(';')[0] })
     try { startPart(); setPhase('rec'); if (update) ear.current = startEar(stream.current, hintOf(job, s.rooms[jobId] || []), setHeard) } catch { toast('Couldn’t start recording · try again'); setPhase('ready') }
   }
   const stop = () => {
@@ -176,13 +185,15 @@ export function VideoModal({ jobId, level, from = 'Site visit', update }: { jobI
     lock.current = null
     const files = parts.current.map((f, i, all) => (all.length === 1 ? new File([f], `${base}.${extOf(f.type)}`, { type: f.type }) : new File([f], `${base}-part-${i + 1}.${extOf(f.type)}`, { type: f.type })))
     stopStream()
-    if (!files.length) { setPhase('ready'); void open(face); return }
+    const r = roll.current
+    roll.current = null
+    if (!files.length) { if (r) void endRoll(r); setPhase('ready'); void open(face); return }
     if (update) {
       /* (Dec 29, 13:07) on the phone first: when the camera closes it's saved, whatever happens to the app after */
       await Promise.race([Promise.all(files.map((f) => holdClip(jobId, f))), new Promise((r) => setTimeout(r, 8000))])
-      s.close(); void filmed(jobId, update, { files, heard: words, stills: stills.current }); return
+      s.close(); void filmed(jobId, update, { files, heard: words, stills: stills.current }).then((entry) => { if (r) void rollIn(r, entry) }); return
     }
-    files.forEach((f) => void keepClip(jobId, f, from))
+    void Promise.all(files.map((f) => keepClip(jobId, f, from))).then(() => r && endRoll(r))
     if (from === 'Site visit') markVisited(jobId, true)
     setSaved(files)
     setPhase('saved')

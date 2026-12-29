@@ -7,7 +7,7 @@
 import * as React from 'react'
 import { Check, ChevronDown, MoreHorizontal, Video } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
-import { useStore, meOf, type Store } from '@/tileos/store'
+import { useStore, type Store } from '@/tileos/store'
 import { PEOPLE, type Job } from '@/tileos/data/model'
 import { TODAY, isoFromLabel, md } from '@/tileos/lib/today'
 import { useMedia } from '@/tileos/lib/phone'

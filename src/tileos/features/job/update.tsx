@@ -87,11 +87,6 @@ export function addPhotos(jobId: string, day: string, key: string, files: FileLi
   const added: Media[] = list.map((f) => { const id = mediaId(); fileOf[id] = f; return { id, kind: f.type.startsWith('video') ? 'video' : 'photo', url: URL.createObjectURL(f), cap: f.name.replace(/\.[^.]+$/, '') } })
   putDraft(jobId, day, (d) => ({ ...d, photos: { ...d.photos, [key]: [...(d.photos[key] || []), ...added] } }))
 }
-/** (Dec 27) a photo or a video that's in the project already (it came on WhatsApp, or at the visit): in the update as it
- *  is, not kept a second time */
-export function addKept(jobId: string, day: string, key: string, rec: { id: string; name: string; type?: string }, url?: string) {
-  putDraft(jobId, day, (d) => ((d.photos[key] || []).some((m) => m.fileId === rec.id) ? d : { ...d, photos: { ...d.photos, [key]: [...(d.photos[key] || []), { id: `k${rec.id}`, kind: isVideoFile(rec) ? 'video' : 'photo', cap: rec.name.replace(/\.[^.]+$/, ''), fileId: rec.id, ...(url ? { url } : {}) }] } }))
-}
 export function dropPhoto(jobId: string, day: string, key: string, id: string) {
   if (fileOf[id]) void letClipGo(fileOf[id])
   putDraft(jobId, day, (d) => ({ ...d, photos: { ...d.photos, [key]: (d.photos[key] || []).filter((m) => m.id !== id) } }))
@@ -259,27 +254,6 @@ export function MarkList({ job, day, canMark, fix, whole }: { job: Job; day: str
           })}
         </section>
       ))}
-    </div>
-  )
-}
-
-/* ---------------- one area in an update: its photo, its name and word, a slim bar ---------------- */
-function SlimBar({ from, to }: { from: number; to: number }) {
-  return (
-    <span className="relative mt-2 block h-1.5 rounded-full" style={{ background: TRACK }} aria-hidden data-slim={`${from}-${to}`}>
-      {Math.min(from, to) > 0 && <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.min(from, to)}%`, background: BASE }} />}
-      {to > from && <span className="absolute inset-y-0 rounded-full" style={{ left: `${from}%`, width: `${Math.max(2, to - from)}%`, background: FRESH }} />}
-    </span>
-  )
-}
-function AreaLine({ name, word, from, to, photo, attr, pick }: { name: string; word: string; from: number; to: number; photo: React.ReactNode; attr: Record<string, string>; /** (Dec 27) not sent yet: the word is a tap, to put it right */ pick?: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 pt-3" {...attr}>
-      {photo}
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-2 text-[0.9375rem]"><span className="min-w-0 break-words text-ink">{name}</span>{pick || <span className="shrink-0 font-semibold text-ink">{word}</span>}</div>
-        <SlimBar from={from} to={to} />
-      </div>
     </div>
   )
 }
