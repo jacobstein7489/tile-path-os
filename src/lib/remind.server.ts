@@ -13,6 +13,7 @@
  * updates, in the evening: lib/daymail.server.)
  * What was sent is kept, so a thing is never sent twice. Everything about the person's day is in their own time zone (the
  * phone says which). */
+import { chatDue, type ChatFacts, type ChatRow } from "./chatdue";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { newVapidKeys, sendPush, type VapidKeys, type PushTarget } from "./webpush";
 import { mailConfigured, send } from "./mail.server";
@@ -514,6 +515,18 @@ async function recentRecords(collection: string, minutes: number): Promise<{ col
   if (error) throw new Error(error.message);
   return ((data || []) as any[]).filter((r) => r.data && !Array.isArray(r.data) && !String(r.id).startsWith("__"));
 }
+/** (Dec 29) the last half hour of the jobs' chats, who has written in them, and who has had them open since */
+async function chatNow(now: number, o: Pick<ChatFacts, "job" | "nameOf">): Promise<ChatFacts | undefined> {
+  const fresh = (await recentRecords("chat", 30)) as ChatRow[], jobs = Array.from(new Set(fresh.filter((r) => !r.data.to?.length && !r.data.deleted).map((r) => String(r.data.jobId || "")))).filter(Boolean);
+  if (!jobs.length) return undefined;
+  const [{ data: all }, { data: seen }] = await Promise.all([
+    db().from("tileos_records").select("data").eq("collection", "chat").in("data->>jobId", jobs).order("updated_at", { ascending: false }).limit(400),
+    db().from("tileos_records").select("id,updated_at").eq("collection", "seen").gte("updated_at", new Date(now - 60 * 60e3).toISOString()).limit(1000),
+  ]);
+  const wrote = new Map<string, Set<string>>();
+  ((all || []) as ChatRow[]).forEach((r) => { const j = String(r.data?.jobId || ""); wrote.set(j, (wrote.get(j) || new Set<string>()).add(String(r.data?.who || ""))); });
+  return { now, fresh, wrote, opened: new Map(((seen || []) as { id: string; updated_at: string }[]).map((r) => [r.id, Date.parse(r.updated_at)])), ...o };
+}
 /** the every-minute check ran just now (kept as one row) — a test notification says whether it's running */
 const TICK = "tick";
 /** (Dec 16) and got all the way through (sent everything due) */
@@ -566,6 +579,8 @@ export async function remindNow(): Promise<{ ok: boolean; sent: number; due: num
   };
   const meetings = rows.filter((r) => r.collection === "events").map((r) => r.data as Meeting);
   const notices = noticeRows.map((r) => ({ data: r.data as Notice, saved: "", at: Date.parse(r.updated_at) }));
+  /* (Dec 29) what we wrote each other about a job: to whoever is on it (lib/chatdue) */
+  const chat = await chatNow(nowMs, { job: (id) => jobMap[id] as { name?: string; pm?: string; site?: string } | undefined, nameOf }).catch((e) => { console.error("remind: the jobs' chats", e); return undefined; });
   const byPerson = new Map<string, Device[]>();
   devices.forEach((d) => byPerson.set(d.person, [...(byPerson.get(d.person) || []), d]));
   const people = [...byPerson.entries()].map(([person, ds]) => {
@@ -598,6 +613,7 @@ export async function remindNow(): Promise<{ ok: boolean; sent: number; due: num
       const list = dueFor(p.person, tasksAt(p.tz), meetings, jobName, p.now, { notices, nameOf, nowMs, roleOf, reach: (k) => byPerson.has(k), part: "timed" });
       const crew = crewDue(p.person, p.now, { rules, jobs: jobList, roleOf });
       if (crew) list.push(crew);
+      if (chat && !["crew", "client"].includes(roleOf(p.person) || "")) list.push(...chatDue(p.person, chat));
       /* (the updates are read only in the 5 PM window, and only the jobs being worked) */
       if (p.now.min >= DAILY_AT && p.now.min - DAILY_AT <= 120) {
         await loadDiary(workingJobs(p.now.day, jobMap, bookings)).catch(() => undefined);

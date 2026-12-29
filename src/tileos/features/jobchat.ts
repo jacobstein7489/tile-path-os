@@ -21,6 +21,8 @@ import { siteOf } from './steps'
 import { clipNow, dropClip } from './clips'
 import { linePage, lineState } from './waline'
 import { askOwn, type OwnMsg } from './ownwa'
+import { projectFiles } from './wafiles'
+import { isPic, isVid } from '@/lib/wajob'
 
 const S = () => useStore.getState()
 const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
@@ -198,6 +200,17 @@ export async function say(jobId: string, text: string, o: { to?: OnIt[]; reply?:
   if (to.length) void sendOut(ids)
   return ids
 }
+/** (Dec 26, Jacob: "I want David to review it first") one that's only ours, on to the contractor or the installer: mine is sent, as it
+ *  is; someone else's goes in my name, with what's in it */
+export async function passOn(l: Line, jobId: string, who: OnIt[]): Promise<void> {
+  const s = S(), me = meOf(s.role), to = who.map((x): SentTo => ({ p: x.p, name: x.name, as: x.as }))
+  if (!to.length) return
+  if (l.k === 'msg' && l.m.who === me && s.chat.some((x) => x.id === l.id)) { change(jobId, l.id, (m) => { m.to = to }); return sendOut([l.id]) }
+  const kept = l.k === 'wa' ? projectFiles(l.n).map((f) => ({ id: `${l.n.id}.${f.i}`, type: f.type, name: f.name || 'A file', size: f.size || 0 })).filter((f) => s.files.some((r) => r.id === f.id)) : []
+  const media = l.k === 'msg' ? l.m.media : kept.filter((f) => isPic(f.type) || isVid(f.type)).map((f) => ({ id: f.id, kind: isVid(f.type) ? 'video' as const : 'photo' as const }))
+  const paper = l.k === 'msg' ? l.m.file : kept.filter((f) => !isPic(f.type) && !isVid(f.type)).map(({ id, name, size }) => ({ id, name, size }))[0]
+  return sendOut([post(jobId, l.k === 'msg' ? l.m.text : (l.n.wa!.heard || l.n.wa!.body || '').trim(), { to, media, file: paper })])
+}
 /** what it is, said when it has no words: "A video" */
 export function whatOf(m: Pick<ChatMsg, 'text' | 'media' | 'file' | 'photos'>): string {
   const media = m.media || [], vids = media.filter((x) => x.kind === 'video').length, n = media.length || m.photos?.length || 0
@@ -256,15 +269,26 @@ export function gotOf(s: Pick<Store, 'notices'>, m: Msg & Partial<ChatMsg>): { n
     if (t.mine) return { name, as: t.as, word: `From ${PEOPLE[m.who]?.short || 'us'}’s WhatsApp` }
     if (n?.wa?.failed || t.why) return { name, as: t.as, word: '', bad: n?.wa?.failed || t.why, own: t.own }
     if (n) return { name, as: t.as, word: lineState(n) || 'Sent' }
+    /* (nothing came back in three minutes: said, with the button) */
+    if (!t.went && Date.now() - Date.parse(m.at || '') > 3 * 60_000) return { name, as: t.as, word: '', bad: 'It didn’t go out' }
     return { name, as: t.as, word: t.went ? 'Sent' : 'Sending' }
   })
 }
-/** the ones of mine that never got off (the app closed right then, no signal): off they go */
+/** the ones of mine that never got off (the app closed right then, no signal): off they go, up to a couple of hours after. Later than
+ *  that it may not be true anymore: it says it didn't go, and whoever wrote it decides */
 export function sendLeft() {
-  const s = S(), me = meOf(s.role), day = Date.now() - 24 * 3600_000
+  const s = S(), me = meOf(s.role), day = Date.now() - 2 * 3600_000
   if (!REAL.chatSend) return
   const ids = s.chat.filter((m) => m.who === me && Date.parse(m.at) > day && !m.deleted && m.to?.some((t) => !t.went && !t.mine && !t.why && !s.notices.some((x) => x.id === lineId(m.id, t.p)))).map((m) => m.id)
   if (ids.length) void sendOut(ids)
+}
+
+let watching = false
+export function watchChat() {
+  if (watching || typeof window === 'undefined') return
+  watching = true
+  setTimeout(sendLeft, 5000)
+  window.addEventListener('online', () => setTimeout(sendLeft, 1500))
 }
 
 /* ---------------- in the Inbox: what we wrote each other about a job, a line for each ---------------- */
@@ -292,8 +316,8 @@ export function markJobUnread(jobId: string) {
 
 /* ---------------- who gets it ---------------- */
 /** (Dec 29, 16:57, Jacob: "You have to go into the chat, you have to press who, what, when, where. The second it becomes a multi-step
- *  process, it defeats the purpose") Nobody is asked. A chat goes to whoever it went to the last time; the first time, to the
- *  contractor, the way it is in a WhatsApp group. His circle is beside the box, and a tap there changes it */
+ *  process, it defeats the purpose") Nobody is asked. What's written in a job's chat stays between us, every time it's opened; one tap
+ *  on "To Shia" and it goes to him. Never the other way around: a word about someone can't reach him because of what the box was on */
 export type Aud = { key: string; label: string; as: 'gc' | 'crew' | 'us'; to: OnIt[]; hint?: string }
 export const andNames = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
 export function audsOf(s: Store, jobId: string): Aud[] {
@@ -305,16 +329,14 @@ export function audsOf(s: Store, jobId: string): Aud[] {
     { key: 'us', label: 'Only us', as: 'us', to: [], hint: 'Stays in Tile OS' },
   ]
 }
-const PICKED = new Map<string, string>()
-export const pickAud = (jobId: string, key: string) => { PICKED.set(jobId, key) }
-export function audNow(s: Store, jobId: string, auds: Aud[]): Aud {
-  const by = (k?: string) => auds.find((a) => a.key === k), me = meOf(s.role), us = by('us')!
-  const mine = by(PICKED.get(jobId))
-  if (mine) return mine
-  const last = [...chatIn(s.chat, jobId)].reverse().find((m) => m.who === me && !m.deleted)
-  if (last) {
-    const ps = (last.to || []).map((x) => x.p)
-    return !ps.length ? us : auds.find((a) => a.to.length === ps.length && a.to.every((x) => ps.includes(x.p))) || us
-  }
-  return auds.find((a) => a.as === 'gc') || us
+/** the ones outside a message goes on to in one tap: the contractor (or the ones ticked), the installer */
+export const outOf = (auds: Aud[]): Aud[] => { const gc = auds.find((a) => a.as === 'gc'), crew = auds.find((a) => a.as === 'crew'); return [gc, crew].filter((a): a is Aud => !!a) }
+/** picked while the chat is open, and for a few minutes after */
+const PICKED = new Map<string, { key: string; at: number }>()
+export const pickAud = (jobId: string, key: string) => { PICKED.set(jobId, { key, at: Date.now() }) }
+export function audNow(jobId: string, auds: Aud[]): Aud {
+  const x = PICKED.get(jobId)
+  return (x && auds.find((a) => a.key === x.key)) || auds.find((a) => a.key === 'us')!
 }
+/** opened again, a while after: between us */
+export const freshAud = (jobId: string) => { const x = PICKED.get(jobId); if (x && Date.now() - x.at > 10 * 60_000) PICKED.delete(jobId) }

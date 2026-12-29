@@ -84,7 +84,7 @@ export const REAL: {
    *  still goes once. link: its page. own: WhatsApp doesn't let the office write to him first */
   chatSend?: (d: import('@/lib/chatpage').ChatOut) => Promise<import('@/lib/chatpage').ChatGot>
   chatLink?: (jobId: string, id: string) => Promise<string | null>
-  waSetup?: () => Promise<{ ok: true; url: string; key: boolean; signed: boolean } | { ok: false; why: string }>
+  waSetup?: () => Promise<{ ok: true; url: string; key: boolean; signed: boolean; number?: { phone: string; ok: boolean; word: string } } | { ok: false; why: string }>
   /** (Dec 23) the Telnyx side done by Tile OS: the profile with its address, every WhatsApp number linked to it */
   waConnect?: () => Promise<{ ok: true; numbers: { phone: string; name?: string; state: string; linked: boolean }[]; profile: string } | { ok: false; why: string }>
   /** (Dec 24) the approved messages at Meta: how each stands; submit: sent to Meta (the admin) */

@@ -35,13 +35,15 @@ const BY_ITSELF: { key: keyof WaAuto; form?: WaFormKey; label: string }[] = [
 
 export function WhatsAppCard() {
   const s = useStore(), forms = useWaForms()
-  const [st, setSt] = React.useState<{ ok: true; url: string; key: boolean; signed: boolean } | { ok: false; why: string } | null>(null)
+  const [st, setSt] = React.useState<Awaited<ReturnType<NonNullable<typeof REAL.waSetup>>> | null>(null)
   const [con, setCon] = React.useState<Con | 'busy' | null>(null), [more, setMore] = React.useState<'' | 'steps' | 'words' | 'try'>('')
   React.useEffect(() => { if (REAL.waSetup) void REAL.waSetup().then(setSt).catch((e) => setSt({ ok: false, why: e?.message || 'Couldn’t check' })); void loadForms() }, [])
   const connect = () => { if (!REAL.waConnect || con === 'busy') return; setCon('busy'); void REAL.waConnect().then(setCon).catch((e) => setCon({ ok: false, why: e?.message || 'Couldn’t reach Tile OS’s server' })) }
   const admin = !!REAL.admin, key = !!st && st.ok && st.key, now = con && con !== 'busy' ? con : null
   /* it works: a message has come through it, or Connect just said so */
   const phone = (now?.ok && now.numbers.find((n) => n.linked)?.phone) || officePhone(s), on = !!phone && (st === null || key)
+  /* (17:05: it was locked for a review, and this still said "Connected") what WhatsApp says right now */
+  const stand = st?.ok ? st.number : undefined
   const list = forms.forms || [], left = list.filter((f) => f.status === 'none'), no = list.filter((f) => f.status === 'rejected' || f.status === 'paused'), wait = list.filter((f) => f.status === 'pending')
   const meta = !list.length ? forms.why || '' : left.length === list.length ? 'Not sent to Meta yet' : no.length ? `Meta said no to ${no.length}` : left.length ? `${left.length} not sent to Meta yet` : wait.length ? 'Waiting for Meta, usually a day' : 'Approved by Meta'
   const team = s.team as { key: string; role?: string; status?: string }[]
@@ -52,7 +54,7 @@ export function WhatsAppCard() {
       <div className="flex items-center gap-3 px-6 py-4 max-sm:px-4">
         <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-wash-2 text-ink-2"><MessageCircle className="h-5 w-5" /></span>
         <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">WhatsApp</span><span className="block text-[0.8125rem] text-muted">{phone ? phoneShown(phone) : 'The office’s number, in Tile OS'}</span></span>
-        {on && <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.84375rem] font-semibold text-ok-600" data-wa-connected><Check className="h-4 w-4" strokeWidth={2.6} />Connected</span>}
+        {on && (stand && !stand.ok ? <span className="shrink-0 text-right text-[0.84375rem] font-semibold text-warn-700" data-wa-connected="0">{stand.word}</span> : <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.84375rem] font-semibold text-ok-600" data-wa-connected="1"><Check className="h-4 w-4" strokeWidth={2.6} />Connected</span>)}
         {REAL.cloud && admin && on && (
           <Menu align="end" width={250} trigger={<button type="button" aria-label="More for WhatsApp" className={cn(ROUND_BTN, 'text-ink-2 hover:bg-wash-2')} data-wa-more><MoreHorizontal /></button>}>
             <MenuItem icon={<ListChecks className="h-4 w-4" />} onSelect={() => setMore('words')} data-wa-see-words>What Meta approves</MenuItem>
@@ -68,9 +70,9 @@ export function WhatsAppCard() {
           <>
             {/* the one thing to press, while there is one */}
             {admin && (!!meta || !list.length) && (
-              <div className={LINE} data-wa-meta={left.length ? 'send' : no.length ? 'no' : wait.length ? 'wait' : list.length ? 'ok' : ''}>
-                <span className={NAME}>Messages to write first with<span className={cn('block text-[0.8125rem]', no.length ? 'text-bad-600' : 'text-muted')}>{meta || 'Checking with Meta'}</span></span>
-                {left.length > 0 ? <Button variant="primary" icon={<Send />} disabled={forms.busy} onClick={() => void loadForms({ submit: true })} data-wa-forms-send>{forms.busy ? 'Sending' : 'Send to Meta for approval'}</Button>
+              <div className={cn(LINE, 'max-sm:flex-wrap max-sm:gap-y-2.5 max-sm:py-3')} data-wa-meta={left.length ? 'send' : no.length ? 'no' : wait.length ? 'wait' : list.length ? 'ok' : ''}>
+                <span className={cn(NAME, left.length > 0 && 'max-sm:basis-full')}>Messages to write first with<span className={cn('block text-[0.8125rem]', no.length ? 'text-bad-600' : 'text-muted')}>{meta || 'Checking with Meta'}</span></span>
+                {left.length > 0 ? <Button variant="primary" icon={<Send />} disabled={forms.busy} onClick={() => void loadForms({ submit: true })} className="max-sm:w-full" data-wa-forms-send>{forms.busy ? 'Sending' : 'Send to Meta for approval'}</Button>
                   : no.length ? <Button onClick={() => setMore('words')} data-wa-meta-see>See which</Button>
                   : wait.length ? <button type="button" onClick={() => void loadForms({ force: true })} disabled={forms.busy} aria-label="Check again" title="Check again" className={cn(ROUND_BTN, 'text-ink-2 hover:bg-wash-2 disabled:opacity-50')} data-wa-forms-check><RefreshCw className={cn(forms.busy && 'animate-spin')} /></button>
                   : list.length > 0 && <Check className="h-5 w-5 shrink-0 text-ok-600" strokeWidth={2.4} />}

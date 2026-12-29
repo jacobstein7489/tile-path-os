@@ -1,13 +1,13 @@
 /* (Dec 29, 16:34, Jacob: "what's going to be our source of truth to communicate?… it can get confusion between me, David, and who sent
  * what") A job's chat, drawn: everything said about it, in order. Three colors, and nothing to learn: blue is what we sent them, white
  * is what they wrote, yellow is only us. Whose it is and who got it is under each.
- * (16:57: "The second it becomes a multi-step process, it defeats the purpose") One box. It goes to whoever it went to the last time,
- * he's in the box's own circle, and that's all there is to it */
+ * (16:57: "The second it becomes a multi-step process, it defeats the purpose") One box, and over it two words: "Only us", where it
+ * always starts, and "To Shia". The box and its arrow are the color the message is going to be */
 import * as React from 'react'
-import { ArrowUp, Ban, Check, ChevronDown, Copy, FileText, FolderInput, ListPlus, Lock, Play, Plus, Reply, Trash2, Video, X } from 'lucide-react'
+import { ArrowUp, Ban, Check, ChevronDown, ChevronLeft, Copy, FileText, FolderInput, Forward, ListPlus, Lock, Play, Plus, Reply, Trash2, Video, X } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
-import { Avatar, Button } from '@/tileos/components/ui/core'
-import { Menu, MenuItem, MenuSep, Modal } from '@/tileos/components/ui/overlay'
+import { Avatar, Button, CloseButton, WIN_TITLE } from '@/tileos/components/ui/core'
+import { Menu, MenuItem, MenuSep, Modal, WinCtx } from '@/tileos/components/ui/overlay'
 import { Mic, addSaid } from '@/tileos/components/ui/mic'
 import { Swatch } from '@/tileos/components/ui/swatch'
 import { askDelete } from '@/tileos/components/ui/sure'
@@ -21,7 +21,7 @@ import { useFileSrc } from '@/tileos/lib/mediasrc'
 import { canRecord } from '@/tileos/lib/reccan'
 import { copyText } from '@/tileos/lib/share'
 import { AUTO_CAP, Voice, dayOfMs, dayWord, msgGist } from './messages'
-import { addToTray, audNow, audsOf, emptyTray, first, fromMine, gotOf, linesOf, partOf, peopleOn, pickAud, reactTo, readJob, say, sendOut, takeDown, takeFromTray, THUMBS, useTray, whoSaid, written, type Att, type Aud, type Line } from './jobchat'
+import { addToTray, audNow, audsOf, emptyTray, first, freshAud, fromMine, gotOf, linesOf, outOf, partOf, passOn, peopleOn, pickAud, reactTo, readJob, say, sendOut, takeDown, takeFromTray, THUMBS, useTray, whoSaid, written, type Att, type Aud, type Line } from './jobchat'
 import { canWrite, waWords, WaFace } from './wachat'
 import { whoByPhone } from './wain'
 import { WaFiles, seen as shownFiles } from './wamedia'
@@ -44,6 +44,8 @@ export function signedBy(s: Pick<Store, 'team'>, words: string): PersonKey | und
   const k = m && s.team.find((x) => x.role !== 'crew' && x.role !== 'client' && x.status !== 'off' && [x.first, PEOPLE[x.key]?.short].some((n) => (n || '').split(/\s+/)[0].toLowerCase() === m.toLowerCase()))
   return k ? (k.key as PersonKey) : undefined
 }
+/** …said once: over it, not in front of the words too */
+const unsigned = (words: string) => words.replace(/^\s*[\p{L}'’]{2,14}\s*[:,\-–]\s*(?=\S)/u, '')
 export function whoseLine(s: Store, l: Line, jobId: string): Whose {
   const me = meOf(s.role)
   if (l.k === 'msg') {
@@ -145,6 +147,8 @@ export function JobChat({ jobId, outside }: { jobId: string; /** the GC's own lo
   /* my last one to the others: who has read it */
   const mineLast = [...written(s, jobId)].reverse().find((m) => m.who === me && !m.deleted && !m.to?.length), at = mineLast ? written(s, jobId).indexOf(mineLast) : -1
   const readBy = at < 0 || outside ? [] : s.team.filter((x) => x.key !== me && x.status !== 'off' && x.role !== 'client' && (s.seen?.[`${jobId}|${x.key}`]?.n || 0) > at).map((x) => PEOPLE[x.key as PersonKey]?.short).filter(Boolean)
+  /* opened again, a while after: what's written stays between us */
+  React.useState(() => freshAud(jobId))
   let day = ''
   return (
     <div className="relative flex h-full min-h-0 flex-col" data-job-chat={jobId} data-panel="chat"
@@ -183,12 +187,16 @@ function One({ l, w, jobId, go, last, flash, outside, onJump, readBy, onReply, m
   const m = l.k === 'msg' ? l.m : undefined, n = l.k === 'wa' ? l.n : undefined, light = w.side === 'out'
   const gone = !!m?.deleted, mine = w.key === me, words = m ? (m.text && !AUTO_CAP.test(m.text) && m.text !== m.file?.name ? m.text : '') : ''
   const page = n?.wa?.echo ? linePage(n) : undefined, shown = n ? shownFiles(n) : false, said = n && (!shown || (n.wa!.heard || n.wa!.body || '').trim()) ? (page?.page ? page.words : waWords(n)) : ''
-  const text = m ? words : said || '', time = clock(l.t)
+  const text = m ? words : n?.wa?.echo && !n.wa.by && w.key ? unsigned(said || '') : said || '', time = clock(l.t)
+  /* a picture and its words: as wide as the picture */
+  const pics = m ? !!(m.media?.length || m.photos?.length) : !!n && shown && (n.wa!.media || []).some((x) => /image|video/.test(x.type || ''))
+  const outs = w.side === 'us' && !gone && !outside ? outOf(audsOf(s, jobId)) : []
   const made = (n?.wa?.made || []).map((id) => s.tasks.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t)
   const items = !gone && !outside && (
     <>
       {m && <div className="flex justify-between px-1 pb-1 pt-0.5" data-chat-react>{QUICK.map((e) => <button key={e} type="button" onClick={() => { reactTo(jobId, m.id, e); setMenu(false) }} className={cn('inline-flex h-9 w-9 items-center justify-center rounded-full text-[1.125rem] transition hover:bg-wash-2', m.reacts?.[e]?.includes(me) && 'bg-brand-50 ring-1 ring-brand-200')}>{e}</button>)}</div>}
       {onReply && <MenuItem icon={<Reply className="h-4 w-4" />} onSelect={onReply} data-chat-reply>{w.side === 'in' ? `Answer ${first(w.name)}` : 'Reply'}</MenuItem>}
+      {outs.map((a) => <MenuItem key={a.key} icon={<Forward className="h-4 w-4" />} onSelect={() => { void passOn(l, jobId, a.to) }} data-chat-pass={a.key}>Send it to {a.to.length > 1 ? a.label : first(a.label)}</MenuItem>)}
       {!!text && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => copyText(text)}>Copy</MenuItem>}
       {!m?.became && (!!text || !!m) && <MenuItem icon={<ListPlus className="h-4 w-4" />} onSelect={() => s.open({ t: 'newtask', jobId, fromMsg: l.id })} data-chat-todo>Make it a to-do</MenuItem>}
       {n && !n.wa!.msg && <MenuItem icon={<FolderInput className="h-4 w-4" />} onSelect={() => onMove(true)} data-chat-move>It’s about another job</MenuItem>}
@@ -202,7 +210,7 @@ function One({ l, w, jobId, go, last, flash, outside, onJump, readBy, onReply, m
       <div className={cn('flex min-w-0 max-w-[min(34rem,82%)] flex-col', w.right ? 'items-end' : 'items-start')}>
         {/* whose: over the first of a run. Mine says nothing */}
         {!go && !(mine && w.side !== 'in') && <div className="mb-1 flex items-baseline gap-1.5 px-1 text-[0.8125rem]" data-chat-who><span className="font-semibold text-ink">{w.name}</span>{w.part && <span className="text-muted">{w.part}</span>}</div>}
-        <div {...hold} className={cn('relative min-w-[4.5rem] select-text rounded-[1.125rem] px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.07)] max-sm:select-none max-sm:text-[1rem]', SIDE[w.side], w.right ? 'rounded-br-md' : 'rounded-bl-md')} data-chat-bubble>
+        <div {...hold} className={cn('relative min-w-[4.5rem] select-text rounded-[1.125rem] px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.07)] max-sm:select-none max-sm:text-[1rem]', pics && 'max-w-[16.5rem]', SIDE[w.side], w.right ? 'rounded-br-md' : 'rounded-bl-md')} data-chat-bubble>
           {m?.reply && !gone && (
             <button type="button" onClick={() => onJump(m.reply!.id)} className={cn('mb-1 block w-full min-w-[9rem] rounded-lg border-l-[0.1875rem] px-2 py-1 text-left', light ? 'border-white/80 bg-white/15' : 'border-forest-500 bg-black/[.05]')}>
               <span className="block text-[0.75rem] font-semibold">{m.reply.who === me ? 'You' : PEOPLE[m.reply.who]?.short || 'They'}</span><span className="block break-words text-[0.8125rem] opacity-85">{m.reply.text}</span>
@@ -282,11 +290,12 @@ function MoveTo({ n, jobId, onDone }: { n: Notice; jobId: string; onDone: () => 
 const TEXTS = new Map<string, string>()
 const ROUND = 'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition max-sm:h-11 max-sm:w-11'
 function Box({ jobId, outside, replyTo, onReplied }: { jobId: string; outside?: boolean; replyTo: NonNullable<Msg['reply']> | null; onReplied: () => void }) {
-  const s = useStore(), me = meOf(s.role), [text, setText] = React.useState(TEXTS.get(jobId) || ''), [, again] = React.useReducer((x: number) => x + 1, 0)
+  const s = useStore(), [text, setText] = React.useState(TEXTS.get(jobId) || ''), [, again] = React.useReducer((x: number) => x + 1, 0)
   const tray = useTray((x) => x[jobId]) || NONE, area = React.useRef<HTMLTextAreaElement>(null), pickRef = React.useRef<HTMLInputElement>(null)
-  const auds = audsOf(s, jobId), aud = audNow(s, jobId, auds), us = outside || aud.as === 'us'
+  const auds = audsOf(s, jobId), aud = audNow(jobId, auds), us = outside || aud.as === 'us'
   const put = (v: string) => { setText(v); TEXTS.set(jobId, v) }
-  const who = peopleOn(s, jobId), touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+  const touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+  const type = () => requestAnimationFrame(() => area.current?.focus())
   React.useEffect(() => { if (replyTo) area.current?.focus() }, [replyTo])
   /* (as tall as what's in it) */
   React.useLayoutEffect(() => { const el = area.current; if (!el) return; el.style.height = '0px'; el.style.height = `${Math.min(168, el.scrollHeight)}px` }, [text])
@@ -300,42 +309,57 @@ function Box({ jobId, outside, replyTo, onReplied }: { jobId: string; outside?: 
     const atts = tray, words = text
     put(''); emptyTray(jobId); onReplied(); if (!outside) pickAud(jobId, aud.key)
     void say(jobId, words, { to: outside ? [] : aud.to, reply: replyTo || undefined, atts })
-    requestAnimationFrame(() => area.current?.focus())
+    type()
   }
-  const face = (a: Aud, size: number) => (a.as === 'us' ? <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#f3dfae] text-[#6d5614]" style={{ width: size, height: size }}><Lock style={{ width: size * 0.44, height: size * 0.44 }} /></span> : a.as === 'crew' && who.crew[0] ? <CrewFace name={a.label} size={size} /> : <WaFace c={{ name: a.label.replace(/ and /, ' ') }} size={size} />)
+  const go = cn(ROUND, us && !outside ? 'bg-[#e2b33f] text-[#3d2f08] hover:bg-[#d6a632]' : 'bg-brand-600 text-white hover:bg-brand-700')
   return (
-    <div className="shrink-0 border-t border-line-2 bg-white px-6 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pt-3 max-sm:px-2.5 max-sm:pt-2" data-chat-box={outside ? 'gc' : aud.key} data-chat-as={aud.as}>
+    <div className="shrink-0 border-t border-line-2 bg-white px-6 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pt-2.5 max-sm:px-2.5 max-sm:pt-2" data-chat-box={outside ? 'gc' : aud.key} data-chat-as={aud.as}>
       <div className="mx-auto w-full max-w-[52rem]">
+        {!outside && <Who jobId={jobId} auds={auds} aud={aud} onPick={(k) => { pickAud(jobId, k); again(); type() }} />}
         {mine && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-chat-late>{late.map((x) => first(x.name)).join(' and ')} last wrote more than a day ago, so this one goes from your own WhatsApp.</p>}
-        <div className={cn('rounded-[1.5rem] border transition-colors focus-within:border-brand-300', us && !outside ? 'border-[#ecd9a4] bg-[#fdf5df]' : 'border-line bg-pure')}>
+        <div className={cn('rounded-[1.5rem] border transition-colors focus-within:border-brand-300', us && !outside ? 'border-[#ecd9a4] bg-[#fdf5df] focus-within:border-[#dcbd68]' : 'border-line bg-pure')}>
           {replyTo && (
             <div className="flex items-center gap-2 border-b border-line-2 px-4 py-2 text-[0.8125rem]" data-replying>
-              <Reply className="h-4 w-4 shrink-0 text-brand-600" /><span className="min-w-0 flex-1 truncate text-ink-2 [text-overflow:clip]">{replyTo.text}</span>
-              <button type="button" onClick={onReplied} aria-label="Don’t reply" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-wash"><X className="h-4 w-4" /></button>
+              <Reply className="h-4 w-4 shrink-0 text-ink-2" /><span className="min-w-0 flex-1 truncate text-ink-2 [text-overflow:clip]">{replyTo.text}</span>
+              <button type="button" onClick={onReplied} aria-label="Don’t reply" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-black/[.05]"><X className="h-4 w-4" /></button>
             </div>
           )}
           {tray.length > 0 && <div className="flex gap-2 overflow-x-auto px-3 pb-1 pt-3" data-chat-tray={tray.length}>{tray.map((a) => <Waiting key={a.key} a={a} onX={() => takeFromTray(jobId, a.key)} />)}</div>}
           <div className="flex items-end gap-1 p-1">
-            {!outside && (
-              <Menu align="start" width={264} trigger={<button type="button" aria-label={`Goes to ${aud.label}. Change`} className={cn(ROUND, 'relative hover:opacity-90')} data-chat-aud>{face(aud, 34)}<span className="absolute bottom-0 right-0 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-pure text-ink-2 shadow-[0_0_0_1px_rgba(31,28,22,.12)]"><ChevronDown className="h-3 w-3" /></span></button>}>
-                {auds.map((a) => <MenuItem key={a.key} icon={<span className="-mx-1 inline-flex">{face(a, 26)}</span>} hint={a.hint} checked={a.key === aud.key} onSelect={() => { pickAud(jobId, a.key); again(); requestAnimationFrame(() => area.current?.focus()) }} data-chat-to-pick={a.key}>{a.label}</MenuItem>)}
-                {!who.gc.length && <><MenuSep /><MenuItem icon={<Plus className="h-4 w-4" />} hint="There’s no number for them yet" onSelect={() => s.open({ t: 'customer', id: s.jobs[jobId]?.clientId })} data-chat-add-gc>Add the contractor’s phone</MenuItem></>}
-                {who.noPhone && <MenuItem icon={<Plus className="h-4 w-4" />} hint="There’s no number for him yet" onSelect={() => s.open({ t: 'installerwin', jobId })} data-chat-add-crew>Add {PEOPLE[who.noPhone]?.short}’s phone</MenuItem>}
-              </Menu>
-            )}
             <input ref={pickRef} type="file" multiple className="hidden" aria-label="Photos, videos and files" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; if (l.length) void addToTray(jobId, l) }} data-chat-files />
-            <button type="button" onClick={() => pickRef.current?.click()} aria-label="Add a photo, a video or a file" title="Add a photo, a video or a file" className={cn(ROUND, 'text-ink-2 hover:bg-wash-2')} data-chat-add><Plus className="h-5 w-5" /></button>
+            <button type="button" onClick={() => pickRef.current?.click()} aria-label="Add a photo, a video or a file" title="Add a photo, a video or a file" className={cn(ROUND, 'text-ink-2 hover:bg-black/[.05]')} data-chat-add><Plus className="h-5 w-5" /></button>
             <textarea ref={area} value={text} rows={1} onChange={(e) => put(e.target.value)} onPaste={(e) => { const l = Array.from(e.clipboardData?.files || []); if (l.length) { e.preventDefault(); void addToTray(jobId, l) } }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.nativeEvent.isComposing) { e.preventDefault(); send() } if (e.key === 'Escape' && replyTo) { e.stopPropagation(); onReplied() } }}
-              aria-label="Message" placeholder={outside ? 'Write to the Cobblestone team' : us ? 'Only us' : `To ${aud.to.length > 1 ? aud.label : first(aud.label)}`} className="scroll-soft min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-[0.5625rem] text-[0.9375rem] leading-snug text-ink outline-none placeholder:text-muted max-sm:min-h-11 max-sm:py-2.5 max-sm:text-[1rem]" data-chat-text />
+              aria-label="Message" placeholder={outside ? 'Write to the Cobblestone team' : us ? 'Write to the team' : `Write to ${aud.to.length > 1 ? aud.label : first(aud.label)}`} className="scroll-soft min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-[0.5625rem] text-[0.9375rem] leading-snug text-ink outline-none placeholder:text-muted max-sm:min-h-11 max-sm:py-2.5 max-sm:text-[1rem]" data-chat-text />
             {!can && !touch && <Mic bare label="Say it" onText={(t) => put(addSaid(text, t))} className="self-center" />}
             {can
-              ? <button type="button" onClick={send} aria-label={us ? 'Send' : `Send to ${aud.label}`} className={cn(ROUND, 'bg-brand-600 text-white hover:bg-brand-700')} data-chat-send><ArrowUp className="h-5 w-5" strokeWidth={2.5} /></button>
-              : canRecord() && <button type="button" onClick={() => s.open({ t: 'video', jobId, from: 'Message', chat: true })} aria-label="Film it" title="Film it" className={cn(ROUND, 'bg-brand-600 text-white hover:bg-brand-700')} data-chat-film><Video className="h-5 w-5" /></button>}
+              ? <button type="button" onClick={send} aria-label={us ? 'Send' : `Send to ${aud.label}`} className={go} data-chat-send><ArrowUp className="h-5 w-5" strokeWidth={2.5} /></button>
+              : canRecord() && <button type="button" onClick={() => s.open({ t: 'video', jobId, from: 'Message', chat: true })} aria-label="Film it" title="Film it" className={go} data-chat-film><Video className="h-5 w-5" /></button>}
           </div>
         </div>
       </div>
-      <span className="sr-only">{PEOPLE[me]?.short}</span>
+    </div>
+  )
+}
+/** who gets it: between us, where it always starts, or to him. A few outside: the one it's on, and a tap on him again for the others */
+function Who({ jobId, auds, aud, onPick }: { jobId: string; auds: Aud[]; aud: Aud; onPick: (key: string) => void }) {
+  const s = useStore(), who = peopleOn(s, jobId), out = auds.filter((a) => a.as !== 'us'), us = aud.as === 'us', [last, setLast] = React.useState('')
+  const him = !us ? aud : out.find((a) => a.key === last) || outOf(auds)[0]
+  const TAB = 'inline-flex h-8 min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[0.875rem] font-semibold transition-colors max-sm:h-10 max-sm:px-3.5'
+  const to = him && `To ${him.to.length > 1 ? him.label : first(him.label)}`
+  const face = (a: Aud) => (a.as === 'crew' ? <CrewFace name={a.label} size={26} /> : <WaFace c={{ name: a.label.replace(/ and /, ' ') }} size={26} />)
+  return (
+    <div className="mb-2 flex items-center gap-1" role="group" aria-label="Who gets it">
+      <button type="button" aria-pressed={us} onClick={() => onPick('us')} className={cn(TAB, us ? 'bg-[#f7e3ac] text-[#5c4710]' : 'text-muted hover:bg-wash hover:text-ink')} data-chat-us-tab={us ? '1' : '0'}><Lock className="h-3.5 w-3.5" />Only us</button>
+      {him && (!us && out.length > 1
+        ? (
+          <Menu align="start" width={264} trigger={<button type="button" aria-pressed className={cn(TAB, 'bg-brand-600 text-white hover:bg-brand-700')} data-chat-to-tab="1">{to}<ChevronDown className="h-4 w-4" /></button>}>
+            {out.map((a) => <MenuItem key={a.key} icon={<span className="-mx-1 inline-flex">{face(a)}</span>} hint={a.hint} checked={a.key === aud.key} onSelect={() => { setLast(a.key); onPick(a.key) }} data-chat-to-pick={a.key}>{a.label}</MenuItem>)}
+            {who.noPhone && <><MenuSep /><MenuItem icon={<Plus className="h-4 w-4" />} hint="There’s no number for him yet" onSelect={() => s.open({ t: 'installerwin', jobId })} data-chat-add-crew>Add {PEOPLE[who.noPhone]?.short}’s phone</MenuItem></>}
+          </Menu>
+        )
+        : <button type="button" aria-pressed={!us} onClick={() => { setLast(him.key); onPick(him.key) }} className={cn(TAB, us ? 'text-muted hover:bg-wash hover:text-ink' : 'bg-brand-600 text-white')} data-chat-to-tab={us ? '0' : '1'}>{to}</button>)}
+      {!who.gc.length && !!s.jobs[jobId]?.clientId && <button type="button" onClick={() => s.open({ t: 'customer', id: s.jobs[jobId]?.clientId })} className={cn(TAB, 'text-muted hover:bg-wash hover:text-ink')} data-chat-add-gc><Plus className="h-4 w-4" />Contractor’s phone</button>}
     </div>
   )
 }
@@ -355,13 +379,29 @@ function Waiting({ a, onX }: { a: Att; onX: () => void }) {
   )
 }
 
-/** in its own window (a phone; from a line in a list) */
+/** in its own window (a phone: the whole screen, its name on the green; from a line in a list) */
 export function ChatModal({ jobId, level }: { jobId: string; level: number }) {
   const s = useStore(), job = s.jobs[jobId]
   if (!job) return null
   return (
-    <Modal level={level} size="lg" tall onClose={s.close} title={job.name} sub={whoSaid(s, jobId)} bodyClass="p-0 overflow-hidden">
+    <Modal level={level} size="lg" tall ownHead onClose={s.close} title={job.name} header={<Head name={job.name} who={whoSaid(s, jobId)} />} bodyClass="overflow-hidden">
       <JobChat jobId={jobId} outside={s.role === 'client'} />
     </Modal>
+  )
+}
+function Head({ name, who }: { name: string; who: string }) {
+  const win = React.useContext(WinCtx)
+  return (
+    <>
+      <div className="on-green flex items-center gap-1.5 bg-forest-700 pb-3 pl-2 pr-4 pt-[max(0.625rem,env(safe-area-inset-top,0px))] sm:hidden" data-chat-top>
+        <button type="button" onClick={() => (win?.slide ? win.slide() : win?.close())} aria-label={win?.back ? 'Back' : 'Close'} className="inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-ink" {...(win?.back ? { 'data-back': '' } : { 'data-close': '' })} data-page-back><ChevronLeft className="h-6 w-6" /></button>
+        <span className="min-w-0 flex-1"><span className="block break-words font-display text-[1.1875rem] font-bold leading-[1.2] tracking-[-0.02em] text-ink">{name}</span><span className="block break-words text-[0.875rem] leading-snug text-muted">{who}</span></span>
+      </div>
+      <div className="flex min-h-[4.5rem] items-center gap-4 border-b border-line-2 px-6 py-3 max-sm:hidden">
+        {win?.back && <button type="button" onClick={win.close} aria-label="Back" title="Back" data-back className="-ml-2 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-2 transition hover:bg-wash-2 hover:text-ink"><ChevronLeft className="h-5 w-5" /></button>}
+        <span className="min-w-0 flex-1"><span className={cn(WIN_TITLE, 'block break-words')}>{name}</span><span className="block break-words text-[0.875rem] text-muted">{who}</span></span>
+        {!win?.back && win && <CloseButton onClick={win.close} />}
+      </div>
+    </>
   )
 }

@@ -131,10 +131,12 @@ self.addEventListener('push', (e) => {
         lines = [...before, d.line || [title, body].filter(Boolean).join(' · ')]
         if (before.length) {
           same.forEach((n) => n.close())
-          title = d.group === 'daily' ? `${lines.length} daily updates` : `${lines.length} updates`
-          body = lines.join('\n')
+          /* (Dec 29) a job's chat: the job's name, its last few messages, and a tap opens it */
+          const chat = d.group.startsWith('chat:')
+          title = chat ? title : d.group === 'daily' ? `${lines.length} daily updates` : `${lines.length} updates`
+          body = (chat ? lines.slice(-5) : lines).join('\n')
           tag = 'g:' + d.group
-          open = { t: 'inbox' }
+          if (!chat) open = { t: 'inbox' }
         }
       }
     } catch { /* this browser can't list them: one each, as before */ }
