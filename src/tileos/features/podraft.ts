@@ -11,7 +11,7 @@ import { blankPO, type EstPO } from './poest'
 import { isGettingReady } from './steps'
 
 export type Row = IPOLine & { k: string }
-type Added = { k: string; item: string; n?: number; unit?: string; itemId?: string; room?: string; note?: string }
+type Added = { k: string; item: string; n?: number; unit?: string; itemId?: string; room?: string; floor?: string; note?: string }
 /** what was changed on the work, by line */
 export type Work = { off: string[]; set: Record<string, { item?: string; n?: number }>; add: Added[] }
 /** and one installer's own prices on this PO: his rate, or his pay typed in */
@@ -55,7 +55,7 @@ export function changed(e: Edits, before: Row[], after: (IPOLine & { k?: string 
   before.filter((b) => !after.some((a) => a.k === b.k)).forEach((b) => { if (out.add.some((a) => a.k === b.k)) out.add = out.add.filter((a) => a.k !== b.k); else out.off.push(b.k) })
   after.forEach((a) => {
     const b = a.k ? before.find((x) => x.k === a.k) : undefined
-    if (!b) { const k = `n${Date.now().toString(36)}${out.add.length}`; out.add.push({ k, item: a.item, n: a.n, unit: unitOf(a.qty), itemId: a.itemId, room: a.room }); return }
+    if (!b) { const k = `n${Date.now().toString(36)}${out.add.length}`; out.add.push({ k, item: a.item, n: a.n, unit: unitOf(a.qty), itemId: a.itemId, room: a.room, ...(a.floor ? { floor: a.floor } : {}) }); return }
     const own = out.add.find((x) => x.k === b.k)
     if (a.item !== b.item) { if (own) own.item = a.item; else out.set[b.k] = { ...out.set[b.k], item: a.item } }
     if (own && a.n && unitOf(a.qty) !== own.unit) own.unit = unitOf(a.qty)
@@ -87,7 +87,7 @@ export function editsFrom(lines: IPOLine[], base: Row[], crew: string): Edits {
       left.delete(l.k)
       if ((l.n || 0) !== (b.n || 0)) e.set[k] = { n: l.n || 0 }
       if ((l.rate || 0) === (b.rate || 0) && l.amount === Math.round((l.n || 0) * (b.rate || 0))) return
-    } else e.add.push({ k, item: l.item, n: l.n, unit: unitOf(l.qty), itemId: l.itemId, room: l.room, note: l.note })
+    } else e.add.push({ k, item: l.item, n: l.n, unit: unitOf(l.qty), itemId: l.itemId, room: l.room, ...(l.floor ? { floor: l.floor } : {}), note: l.note })
     if (l.rate || l.amount) { const same = !!l.rate && !!l.n && Math.round(l.rate * l.n) === l.amount; e.price[crew] = { ...e.price[crew], [k]: { rate: l.rate, ...(same ? {} : { pay: l.amount }) } } }
   })
   e.off = [...left.keys()]

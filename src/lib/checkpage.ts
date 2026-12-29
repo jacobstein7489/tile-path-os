@@ -5,7 +5,7 @@
  * sight the whole time, the total, how much of the estimate it is, and its two buttons. Plain HTML; served by
  * pocheck.server, shown before it goes by sendpo */
 import { bulkGroups, isFloor, isWall } from "@/tileos/features/pobulk";
-import { areaParts } from "./estheads";
+import { areaParts, byFloor, underFloor } from "./estheads";
 import { esc } from "./visitpage";
 import { cash as money, stampOf, sumOf, unitOf, type Line } from "./poline";
 import { head, perOf, plain, SCRIPT, shell } from "./popage";
@@ -30,6 +30,7 @@ const CSS = `
   .ch { display: none; }
   .ck .a { margin: 0 0 12px; border: 1px solid #e0dad0; border-radius: 16px; overflow: hidden; background: #fcfbf9; }
   .ck .a > summary, .ck .a[open] > summary { min-height: 58px; background: #e4ede7; color: #243d33; } .ck .a > summary small, .ck .a[open] > summary small { color: #5a7a6c; font-weight: 400; } .ck .a > summary > b { text-align: right; } .ck .a > summary > b small { font-weight: 400; }
+  .ck .fl { margin: 22px 0 10px; padding: 0 16px 8px 4px; border: 0; border-bottom: 1px solid #bfd2c8; } .ck div:first-child > .fl { margin-top: 6px; padding-top: 0; } .ck .fl .sd { display: none; }
   .ck .e { border-top: 1px solid #ebe6de; } .ck .a > summary + .e { border-top: 0; } .ck .n { font-weight: 500; padding-right: 40px; } .es { color: #6f6a60; }
   .ck .g label { position: relative; font-size: 13px; } .ck .g .m::before { content: "$"; position: absolute; left: 12px; bottom: 11px; font-size: 16px; color: #8d877c; }
   .ck .e input:not([type=hidden]):not(.w) { border-color: transparent; background: #f1ede7; text-align: right; } .ck .e input:focus:not(.w) { background: #fff; border-color: #3f6b58; } .ck .e input:placeholder-shown[required] { background: #fbefd9; }
@@ -53,6 +54,7 @@ const CSS = `
     .ck .hi { margin: 0 0 6px 17px; } .tl { margin-left: 17px; } .hint { display: none; }
     .ch { display: grid; grid-template-columns: ${COLS}; gap: 12px; position: sticky; top: 0; z-index: 2; padding: 10px 17px 8px; background: #f9f8f5; font-size: 13px; font-weight: 500; color: #6f6a60; text-align: right; } .ch :first-child { text-align: left; }
     .ck .a > summary, .ck .a[open] > summary { display: grid; grid-template-columns: 16px minmax(0,1fr) 96px 78px 32px; gap: 12px; min-height: 50px; padding: 8px 16px; } .ck .a > summary::after { order: -1; margin: -5px 0 0 2px; border-color: #3f6b58; } .ck .a > summary > b { padding-right: 9px; } .ck .a > summary > b small { display: none; }
+    .ck .fl { display: grid; grid-template-columns: minmax(0,1fr) 96px 78px 32px; gap: 12px; padding: 0 17px 8px; } .ck .fl [data-fsum] { padding-right: 9px; text-align: right; } .ck .fl .sd { display: block; text-align: right; font-size: 15px; font-weight: 400; color: #5a7a6c; }
     .ck .a > summary .sd { display: block; text-align: right; font-size: 15px; font-weight: 400; font-variant-numeric: tabular-nums; color: #5a7a6c; }
     .ck .e { display: grid; grid-template-columns: ${COLS}; gap: 12px; align-items: center; min-height: 52px; padding: 7px 16px; } .ck .n { padding: 0; } .ck .es { display: none; }
     .ck .g { display: contents; } .ck .g label { font-size: 0; } .ck .g .m::before { left: 9px; bottom: 7px; font-size: 14px; } .ck .q[data-u]::after { content: attr(data-u); position: absolute; right: 9px; bottom: 7px; font-size: 14px; color: #6f6a60; } .ck .q[data-u] input { padding-right: 32px !important; }
@@ -75,9 +77,9 @@ var rows=function(){return all(".e").filter(function(r){return(" "+(r.getAttribu
 var ask=function(){var n=rows().length;go.disabled=!(N(v.value)>0&&n);go.textContent=n?"Change "+n+(n===1?" line":" lines"):"Nothing to change that way"};
 q("[data-bulk]").addEventListener("click",function(){b.hidden=!b.hidden;if(!b.hidden){ask();v.focus()}});q("[data-shut]").addEventListener("click",function(){b.hidden=true});
 [w,h,v].forEach(function(e){e.addEventListener("input",ask);e.addEventListener("change",ask)});v.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();if(!go.disabled)go.click()}});
-go.addEventListener("click",function(){var x=N(v.value),l=rows(),k=h.value,sum=l.reduce(function(n,r){return n+N(box(r,"qty").value)},0);was=l.map(function(r){return[r,box(r,"qty").value,box(r,"rate").value,box(r,"pay").value]});all(".lit").forEach(function(r){r.classList.remove("lit")});
+go.addEventListener("click",function(){var x=N(v.value),l=rows(),k=h.value,off=1-Math.min(100,x)/100;was=l.map(function(r){return[r,box(r,"qty").value,box(r,"rate").value,box(r,"pay").value]});all(".lit").forEach(function(r){r.classList.remove("lit")});
 l.forEach(function(r){var a=box(r,"qty"),c=box(r,"rate"),p=box(r,"pay"),n=N(a.value),y=N(c.value);
-if(k==="rate"){c.value=T(x);p.value=T(Math.round(n*x))}else if(k==="less"){n=Math.round(n*(1-Math.min(1,x/sum))*100)/100;a.value=T(n);p.value=T(Math.round(y?n*y:N(p.value)*(1-Math.min(1,x/sum))))}else{var z=1+(k==="up"?x:-x)/100;if(y&&n){y=Math.max(0,Math.round(y*z*100)/100);c.value=T(y);p.value=T(Math.round(n*y))}else p.value=T(Math.max(0,Math.round(N(p.value)*z)))}r.classList.add("lit")});
+if(k==="rate"){c.value=T(x);p.value=T(Math.round(n*x))}else if(k==="less"){n=Math.round(n*off*100)/100;a.value=T(n);p.value=T(Math.round(y?n*y:N(p.value)*off))}else{var z=1+(k==="up"?x:-x)/100;if(y&&n){y=Math.max(0,Math.round(y*z*100)/100);c.value=T(y);p.value=T(Math.round(n*y))}else p.value=T(Math.max(0,Math.round(N(p.value)*z)))}r.classList.add("lit")});
 add();b.hidden=true;v.value="";q("span",did).textContent=l.length+(l.length===1?" line":" lines")+" changed.";did.hidden=false});
 q("button",did).addEventListener("click",function(){(was||[]).forEach(function(z){box(z[0],"qty").value=z[1];box(z[0],"rate").value=z[2];box(z[0],"pay").value=z[3];z[0].classList.remove("lit")});add();did.hidden=true});
 document.addEventListener("click",function(e){if(!e.target.closest("[data-back]"))return;var d=document.getElementById("back");d.open=true;d.scrollIntoView({block:"center",behavior:"smooth"});q("textarea",d).focus({preventScroll:true})})})()`;
@@ -102,20 +104,22 @@ export function renderCheck(p: CheckPage, o: { changed?: boolean; failed?: boole
     const u = unitOf(l), per = perOf(u).replace(/^./, (c) => c.toUpperCase()), e = est(i);
     return `<div class="e" data-g="${kindOf(l)}"${/^SF$/i.test(u) ? ` data-u="SF"` : ""}><input type="hidden" name="k" value="${i}"><input type="hidden" name="item" value="${esc(l.item)}"><div class="n">${esc(l.item)}${l.note ? `<small>${esc(l.note)}</small>` : ""}${e ? `<small class="es">Estimate ${money(e)}</small>` : ""}</div><button class="x" type="button" aria-label="Delete ${esc(l.item)}">×</button><div class="g">${cell("qty", l.n && u ? u : "How much", l.n ? two(l.n) : "", { cls: "q", unit: l.n ? u : "", hint: l.n ? "" : l.qty })}${cell("rate", per, l.rate ? two(l.rate) : "")}${cell("pay", "Pay", l.amount ? two(l.amount) : "")}</div><span class="ec">${e ? money(e) : ""}</span></div>`;
   };
-  const areas: { room: string; at: number[] }[] = [];
-  p.lines.forEach((l, i) => { const r = (l.room || "").trim(); let a = areas.find((x) => x.room.toLowerCase() === r.toLowerCase()); if (!a) areas.push((a = { room: r, at: [] })); a.at.push(i); });
+  const areas: { room: string; floor: string; at: number[] }[] = [];
+  p.lines.forEach((l, i) => { const r = (l.room || "").trim(); let a = areas.find((x) => x.room.toLowerCase() === r.toLowerCase()); if (!a) areas.push((a = { room: r, floor: "", at: [] })); a.floor ||= l.floor || ""; a.at.push(i); });
   const few = areas.length <= 2 && p.lines.length <= 8, named = areas.length > 1 || !!areas[0]?.room;
-  const work = areas.map((a) => {
-    const w = a.room ? areaParts(a.room) : { name: named ? "More work" : "The work", more: "" }, n = a.at.length;
-    const sold = a.at.reduce((k, i) => k + est(i), 0) + (p.est?.rooms?.[a.room.toLowerCase()] || 0), bare = a.at.some((i) => !(p.lines[i].amount > 0));
-    return `<details class="a"${few || bare ? " open" : ""}><summary><span>${esc(w.name)}<small>${esc([w.more, `${n}\u00a0${n === 1 ? "line" : "lines"}`].filter(Boolean).join(" · "))}</small></span><b><span data-asum>${money(a.at.reduce((k, i) => k + (Number(p.lines[i].amount) || 0), 0))}</span>${sold ? `<small>of ${money(sold)}</small>` : ""}</b><span class="sd">${sold ? money(sold) : ""}</span></summary>${a.at.map((i) => line(p.lines[i], i)).join("")}</details>`;
-  }).join("");
+  const soldIn = (a: (typeof areas)[number]) => a.at.reduce((k, i) => k + est(i), 0) + (p.est?.rooms?.[a.room.toLowerCase()] || 0), payIn = (at: number[]) => money(at.reduce((k, i) => k + (Number(p.lines[i].amount) || 0), 0));
+  /* (Dec 29, 17:18) floor by floor, the way the estimate is */
+  const work = byFloor(areas).map((f) => `<div data-fl>${f.floor ? `<h2 class="fl"><span>${esc(f.floor)}</span><span data-fsum>${payIn(f.areas.flatMap((a) => a.at))}</span><span class="sd">${p.est ? money(f.areas.reduce((k, a) => k + soldIn(a), 0)) : ""}</span></h2>` : ""}${f.areas.map((a) => {
+    const r = underFloor(a.room, f.floor), w = r ? areaParts(r) : { name: named && !a.room ? "More work" : "The work", more: "" }, n = a.at.length;
+    const sold = soldIn(a), bare = a.at.some((i) => !(p.lines[i].amount > 0));
+    return `<details class="a"${few || bare ? " open" : ""}><summary><span>${esc(w.name)}<small>${esc([w.more, `${n}\u00a0${n === 1 ? "line" : "lines"}`].filter(Boolean).join(" · "))}</small></span><b><span data-asum>${payIn(a.at)}</span>${sold ? `<small>of ${money(sold)}</small>` : ""}</b><span class="sd">${sold ? money(sold) : ""}</span></summary>${a.at.map((i) => line(p.lines[i], i)).join("")}</details>`;
+  }).join("")}</div>`).join("");
   return shell({
     title, cls: "ck", css: CSS, sub: `${money(total)}. Open it to approve it or change it.`, head: head(p, `${p.to}’s pay · ${p.id}`, total, { live: true, shareHtml: share }),
     body: `${o.changed ? `<div class="said new">The office changed it while you had it open. Here it is now.</div>` : ""}${o.failed ? `<div class="said new">It didn’t go through. Please try again.</div>` : ""}<p class="hi">Hi ${esc(p.name)}, ${p.change ? `${to} has this PO already. This is a change to it, for you to approve.` : `this one is for you to approve. Then it goes to ${to} by itself.`}${few ? " Tap any number to change it." : `<span class="slim"> Tap an area to open it, and any number to change it.</span><span class="wide"> Tap any number to change it.</span>`}</p>
   <form method="post" id="f" data-edit data-main data-sold="${p.sold || 0}" data-limit="${limit}" data-also="${p.also?.sum || 0}"><button disabled hidden></button><input type="hidden" name="v" value="${stampOf(p.lines)}">
   <div class="tl"><span>${areas.length} ${areas.length === 1 ? "area" : "areas"}</span>${areas.length > 1 ? `<button type="button" data-all>Open all</button>` : ""}<button type="button" class="bb" data-bulk>Bulk edit</button></div>
-  <section class="bk" hidden><h2>Bulk edit<button type="button" data-shut aria-label="Close">×</button></h2><div class="bg"><select data-what aria-label="What to change">${groups.map((g) => `<option value="${g.what.startsWith("item:") ? code.get(g.what.slice(5)) : g.what}"${g.what === "floors" ? " selected" : ""}>${esc(g.label)} (${g.lines})</option>`).join("")}</select><select data-how aria-label="How"><option value="rate">Set the rate to $</option><option value="down">Lower the pay by %</option><option value="up">Raise the pay by %</option><option value="less">Take off square feet</option></select><input class="v" data-val inputmode="decimal" autocomplete="off" placeholder="0" aria-label="How much"></div><button type="button" class="btn yes" data-go disabled>Change them</button></section>
+  <section class="bk" hidden><h2>Bulk edit<button type="button" data-shut aria-label="Close">×</button></h2><div class="bg"><select data-what aria-label="What to change">${groups.map((g) => `<option value="${g.what.startsWith("item:") ? code.get(g.what.slice(5)) : g.what}"${g.what === "floors" ? " selected" : ""}>${esc(g.label)} (${g.lines})</option>`).join("")}</select><select data-how aria-label="How"><option value="rate">Set the rate to $</option><option value="down">Lower the pay by %</option><option value="up">Raise the pay by %</option><option value="less">Lower the square feet by %</option></select><input class="v" data-val inputmode="decimal" autocomplete="off" placeholder="0" aria-label="How much"></div><button type="button" class="btn yes" data-go disabled>Change them</button></section>
   <div class="did" hidden><span></span><button type="button">Undo</button></div>
   <div class="ch"><span>Work</span><span>Qty</span><span>Rate</span><span>Pay</span><span>${p.est ? "Estimate" : ""}</span><span></span></div>
   ${work}<div class="new">${BLANK}</div><button class="add" type="button" data-add>+ Add a line</button>

@@ -1,13 +1,14 @@
 /* (Dec 28, 19:19, Jacob: "if I want to update all the floors or all the walls to a certain price and see how it adjusts, or
  * if I want to deduct square footage, like some bulk options") Many lines of a PO changed at once: which ones (all of it,
- * the floors, the walls, one kind of work, one area) and what (his rate, up or down by a percent, square feet off). What
- * it comes to is worked out before anything's kept. No store, no screen */
+ * the floors, the walls, one kind of work, one area) and what (his rate, his pay or the square feet up or down by a percent).
+ * What it comes to is worked out before anything's kept. No store, no screen */
 import type { IPOLine } from '@/tileos/data/field'
 
 export type BulkRow = IPOLine & { k?: string }
 export type BulkWhat = 'all' | 'floors' | 'walls' | `item:${string}` | `room:${string}`
-/** his rate: this much · his pay up or down by a percent · take off a percent of the quantity · take off this much of it */
-export type BulkHow = 'rate' | 'percent' | 'lesspct' | 'less'
+/** his rate: this much · his pay up or down by a percent · how much of it, down by a percent (Dec 29, 17:18, Jacob: "take off square
+ *  feet is a percentage, not manually like 5 square feet… the same as the other ones") */
+export type BulkHow = 'rate' | 'percent' | 'less'
 
 const SF = /\bSF\b/i
 const unit = (l: IPOLine) => String(l.qty || '').replace(/^[\d,.\s]+/, '').trim()
@@ -32,7 +33,7 @@ export function bulkGroups(rows: BulkRow[]): BulkGroup[] {
   const kinds = new Map<string, string>()
   rows.forEach((l) => { if (l.item.trim() && !kinds.has(itemKey(l))) kinds.set(itemKey(l), l.item.trim()) })
   return [
-    of('all', 'Everything'), of('floors', 'All floors'), of('walls', 'All walls'),
+    of('all', 'Everything'), of('floors', 'All floor tile'), of('walls', 'All wall tile'),
     ...Array.from(kinds.entries()).map(([k, name]) => of(`item:${k}`, name)).sort((a, b) => b.lines - a.lines || a.label.localeCompare(b.label)),
   ].filter((g, i) => g.lines > 0 || i === 0)
 }
@@ -42,8 +43,7 @@ export function bulkApply(rows: BulkRow[], what: BulkWhat, how: BulkHow, value: 
   const mine = picks(what), ls = rows.filter(mine), us = Array.from(new Set(ls.filter((l) => l.n).map(unit).filter(Boolean)))
   const said = us.length === 1 ? us[0] : 'SF', u = said.toLowerCase()
   const counts = (l: IPOLine) => !!l.n && unit(l).toLowerCase() === u
-  const all = ls.filter(counts).reduce((n, l) => n + (l.n || 0), 0)
-  const share = how === 'less' ? (all > 0 ? Math.min(1, value / all) : 0) : how === 'lesspct' ? Math.min(100, value) / 100 : 0
+  const share = how === 'less' ? Math.min(100, Math.max(0, value)) / 100 : 0
   const hit: number[] = []
   let off = 0
   const next = rows.map((l, i) => {
@@ -69,14 +69,15 @@ export function bulkApply(rows: BulkRow[], what: BulkWhat, how: BulkHow, value: 
   return { rows: next, hit, before: sum(rows), after: sum(next), off: two(off), unit: said }
 }
 
-export type Area<T extends IPOLine = BulkRow> = { key: string; room: string; lines: { l: T; i: number }[]; sum: number }
+export type Area<T extends IPOLine = BulkRow> = { key: string; room: string; /** the floor it's on */ floor: string; lines: { l: T; i: number }[]; sum: number }
 /** the lines by area, in the order they come (an area that comes back later is the same one) */
 export function areasOf<T extends IPOLine>(rows: T[]): Area<T>[] {
   const out: Area<T>[] = []
   rows.forEach((l, i) => {
     const room = (l.room || '').trim()
     let a = out.find((x) => x.room.toLowerCase() === room.toLowerCase())
-    if (!a) out.push((a = { key: room || '-', room, lines: [], sum: 0 }))
+    if (!a) out.push((a = { key: room || '-', room, floor: '', lines: [], sum: 0 }))
+    a.floor ||= l.floor || ''
     a.lines.push({ l, i }); a.sum += l.amount || 0
   })
   return out

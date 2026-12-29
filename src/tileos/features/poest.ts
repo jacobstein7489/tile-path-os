@@ -43,7 +43,7 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
   const itemOf = (l: QbEstLine) => { const n = (l.item || '').trim().toLowerCase(); const last = n.split(':').pop()!; return /[a-z0-9]/.test(n) ? s.items.find((i) => (i.qb || '').toLowerCase() === n || i.name.toLowerCase() === n) || s.items.find((i) => i.name.toLowerCase() === last || (i.qb || '').toLowerCase() === last) : undefined }
   /* the estimate's words, never with a price in them: that's what the customer pays */
   const wordsOf = (l: QbEstLine) => calm((l.desc || l.item || '').split('\n')[0].replace(/\s*(?:[-–—@x*=:]\s*)?\$\s?[\d,]+(?:\.\d+)?(?:\s*(?:\/|per|a|an|each)\s*[a-z.]*)?/gi, ' ').replace(/\s+/g, ' ').replace(/ ([,.;:])/g, '$1').replace(/[\s,;:\-–—]+$/, '').trim())
-  const add = (l: QbEstLine, room: string, covers: QbEstLine[] = []) => {
+  const add = (l: QbEstLine, room: string, floor?: string, covers: QbEstLine[] = []) => {
     const it = itemOf(l), words = wordsOf(l)
     const key = it?.id || `d:${words.toLowerCase().slice(0, 60)}`
     const name = it?.name || words || 'Work'
@@ -54,7 +54,7 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
     const r = it ? rate(it.id) : 0
     /* the estimate's own words, when they say more than the item's name — or what a whole room's price is for */
     const note = covers.length ? Array.from(new Set(covers.map((c) => itemOf(c)?.name || wordsOf(c)))).join(', ') : it && words && words.toLowerCase() !== name.toLowerCase() ? words : ''
-    lines.push({ item: name, ...(it ? { itemId: it.id } : {}), n, ...(r ? { rate: r } : {}), qty: `${n.toLocaleString('en-US')}${unit && unit !== 'LS' && unit !== 'EA' ? ` ${unit}` : ''}`, amount: Math.round(n * r), ...(room ? { room } : {}), ...(note ? { note } : {}) })
+    lines.push({ item: name, ...(it ? { itemId: it.id } : {}), n, ...(r ? { rate: r } : {}), qty: `${n.toLocaleString('en-US')}${unit && unit !== 'LS' && unit !== 'EA' ? ` ${unit}` : ''}`, amount: Math.round(n * r), ...(room ? { room } : {}), ...(floor ? { floor } : {}), ...(note ? { note } : {}) })
     sold.push(l.amount || 0)
   }
   for (const e of ests) {
@@ -71,12 +71,26 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
       const free = r.lines.filter((l) => !l.amount && !!itemOf(l))
       r.lines.forEach((l) => {
         if (l.amount < 0 || /discount/i.test(l.item || '')) { look.push(wordsOf(l) || 'A discount'); return }
-        if (free.length && whole.length) { if (whole.includes(l)) { if (paidWhole) add(l, room, free); else whole1.push({ room, amount: l.amount }); return } if (!l.amount && paidWhole) return }
+        if (free.length && whole.length) { if (whole.includes(l)) { if (paidWhole) add(l, room, r.floor, free); else whole1.push({ room, amount: l.amount }); return } if (!l.amount && paidWhole) return }
         /* a plain note, with no product and no price, isn't work to pay for */
         if (!l.amount && !itemOf(l)) return
-        add(l, room)
+        add(l, room, r.floor)
       })
     })
   }
   return { lines, sold, whole: whole1, off: [...off].map(([key, name]) => ({ key, name })), look }
 }
+/** (Dec 29) each line with its floor. One saved before a PO's lines knew theirs has it from the estimate, by its room: the very same
+ *  words, else the room's name alone, when only one floor has it */
+export function withFloors<T extends IPOLine>(ls: T[], est?: IPOLine[] | null): T[] {
+  if (!est?.some((l) => l.floor) || ls.every((l) => l.floor || !l.room)) return ls
+  const just = (r: string) => r.trim().toLowerCase(), loose = (r: string) => headParts(r).name.toLowerCase()
+  const by = new Map<string, Set<string>>()
+  const put = (k: string, f: string) => by.set(k, (by.get(k) || new Set<string>()).add(f))
+  est.forEach((l) => { if (l.room) { put(`=${just(l.room)}`, l.floor || ''); put(`~${loose(l.room)}`, l.floor || '') } })
+  const only = (k: string) => { const f = by.get(k); return f?.size === 1 ? [...f][0] : '' }
+  const out = ls.map((l) => { const f = l.floor || !l.room ? '' : only(`=${just(l.room)}`) || only(`~${loose(l.room)}`); return f ? { ...l, floor: f } : l })
+  return out.some((l, i) => l !== ls[i]) ? out : ls
+}
+/** a PO's floors, from the estimates it's made from */
+export const floorsOn = <T extends IPOLine>(s: S, p: Pick<IPO, 'jobId' | 'ests'>, ls: T[]): T[] => (ls.every((l) => l.floor || !l.room) ? ls : withFloors(ls, poFromEstimates(s, p.jobId, () => 0, undefined, p.ests)?.lines))

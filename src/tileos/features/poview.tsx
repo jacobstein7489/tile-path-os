@@ -15,7 +15,7 @@ import { Menu, MenuItem, MenuSep, Modal } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { askDelete } from '@/tileos/components/ui/sure'
 import { Stone } from '@/tileos/components/ui/stone'
-import { areaParts } from '@/lib/estheads'
+import { areaParts, byFloor, underFloor } from '@/lib/estheads'
 import type { Beside } from './podraft'
 import { areasOf, bulkApply, bulkGroups, type BulkDone, type BulkHow, type BulkRow, type BulkWhat } from './pobulk'
 
@@ -138,7 +138,7 @@ type L = BulkRow
 const CELL = 'h-9 w-full rounded-lg border border-transparent bg-wash px-2 text-right text-[0.9375rem] tnum text-ink outline-none transition-colors hover:bg-wash-2 focus:border-brand-300 focus:bg-white focus:ring-[0.1875rem] focus:ring-brand-50 max-sm:h-11'
 const unitOf = (l: IPOLine) => l.qty.replace(/^[\d,.\s]+/, '')
 /** an area's name the way the estimator wrote it, taken apart: its name, and his measurements small under it */
-export const areaName = (room: string): { name: string; more: string } => (room.trim() ? areaParts(room) : { name: 'The work', more: '' })
+export const areaName = (room: string, /** the heading it's under says it already */ floor?: string): { name: string; more: string } => { const r = underFloor(room, floor); return r ? areaParts(r) : { name: 'The work', more: '' } }
 /** what was typed on a line: how much, his rate, or his pay */
 export type Typed = { i: number; what: 'qty' | 'rate' | 'pay' }
 /** the columns of an area's name and the total: his pay, what the customer pays, what's under ··· */
@@ -214,6 +214,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
   /* the rest of the estimate: what's on it and isn't on this PO */
   const rest = est ? Math.round(est.all - areas.reduce((n, a) => n + soldIn(a), 0)) : 0
   const named = areas.length > 1 || !!areas[0]?.room
+  const floors = byFloor(areas)
   const allShut = areas.length > 0 && areas.every((a) => shut[a.key])
   const say = (l: L) => l.note && <span className="block break-words text-[0.8125rem] leading-snug text-muted">{l.note}</span>
   const HEAD = cn('text-right max-sm:hidden', edit && 'pr-2')
@@ -222,7 +223,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
   const addIn = (a?: (typeof areas)[number]) => {
     const at = a ? Math.max(...a.lines.map((x) => x.i)) + 1 : lines.length
     if (a) setShut((m) => ({ ...m, [a.key]: false }))
-    onChange?.([...lines.slice(0, at), { item: '', qty: '', amount: 0, ...(a?.room ? { room: a.lines[0].l.room } : {}) }, ...lines.slice(at)])
+    onChange?.([...lines.slice(0, at), { item: '', qty: '', amount: 0, ...(a?.room ? { room: a.lines[0].l.room } : {}), ...(a?.floor ? { floor: a.floor } : {}) }, ...lines.slice(at)])
   }
   return (
     <div data-po-table data-beside={est ? '1' : '0'} ref={box}>
@@ -235,8 +236,19 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
         </div>
       )}
       <div className="flex flex-col gap-3">
-        {areas.map((a) => {
-          const n = areaName(a.room), closed = !!shut[a.key] && named, warm = a.lines.some((x) => lit.has(x.i)), bare = a.lines.filter((x) => !x.l.amount).length
+        {floors.map((f, at0) => (
+        <React.Fragment key={f.floor || '-'}>
+        {/* (Dec 29, 17:18, Jacob: "the estimate has first floor, second floor, basement. Try to see if you can display it this way")
+            its heading, the way the estimate has it, with what the floor comes to under the same columns */}
+        {f.floor && (
+          <h3 className={cn(AREA, 'm-0 items-baseline border-b border-forest-200 pb-2 font-display text-[1.125rem] font-bold tracking-[-0.01em] text-forest-700 max-sm:gap-x-2 max-sm:pl-3 max-sm:pr-3', at0 > 0 ? 'mt-5' : 'mt-1.5')} data-po-floor={f.floor}>
+            <span className="min-w-0 break-words">{f.floor}</span>
+            {prices && <span className={cn('whitespace-nowrap text-right text-[1rem] tnum tracking-normal', edit && 'pr-2')} data-po-floor-sum>{fmtMoney(f.areas.reduce((n, a) => n + a.sum, 0))}</span>}
+            {est && <span className="text-right text-[0.9375rem] font-normal tnum tracking-normal text-forest-500 max-sm:hidden">{money(f.areas.reduce((n, a) => n + soldIn(a), 0))}</span>}
+          </h3>
+        )}
+        {f.areas.map((a) => {
+          const n = areaName(a.room, f.floor), closed = !!shut[a.key] && named, warm = a.lines.some((x) => lit.has(x.i)), bare = a.lines.filter((x) => !x.l.amount).length
           return (
             <section key={a.key} className={cn('overflow-hidden rounded-[0.875rem] border bg-white transition-colors', warm ? 'border-forest-300' : 'border-line')} data-po-area={a.room || 'work'}>
               {named && (
@@ -290,6 +302,8 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
             </section>
           )
         })}
+        </React.Fragment>
+        ))}
         {!lines.length && none && <div className="rounded-[0.875rem] border border-line bg-white px-5 py-6 text-[0.9375rem] text-muted">{none}</div>}
         {changes.length > 0 && (
           <section className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-po-area="changes">
@@ -348,12 +362,11 @@ export function MissingPrices({ who, rows, items, onSave }: { who: string; rows:
 }
 
 /* ---------------- many at once ---------------- */
-const HOWS: { key: string; how: BulkHow; label: string; sign?: number; unit: '$' | '%' | 'SF' }[] = [
+const HOWS: { key: string; how: BulkHow; label: string; sign?: number; unit: '$' | '%' }[] = [
   { key: 'rate', how: 'rate', label: 'Set the rate to', unit: '$' },
   { key: 'down', how: 'percent', label: 'Lower the pay by', sign: -1, unit: '%' },
   { key: 'up', how: 'percent', label: 'Raise the pay by', sign: 1, unit: '%' },
-  { key: 'less', how: 'less', label: 'Take off', unit: 'SF' },
-  { key: 'lesspct', how: 'lesspct', label: 'Take off a percent', unit: '%' },
+  { key: 'less', how: 'less', label: 'Lower the square feet by', unit: '%' },
 ]
 /** what to change and how much: the lines it touches light up and the new total shows as it's typed. Kept only with its button */
 export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkRow[]; start?: BulkWhat; onShow: (d: BulkDone | null) => void; onApply: (d: BulkDone, how: BulkHow) => void; onClose: () => void }) {
@@ -374,7 +387,6 @@ export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkR
   React.useEffect(() => { onShow(good ? done : null) }, [mark]) // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => () => onShow(null), []) // eslint-disable-line react-hooks/exhaustive-deps
   const diff = done ? done.after - done.before : 0
-  const unit = h.unit === 'SF' ? g?.unit || 'SF' : h.unit
   const lines = (k: number) => `${k} ${k === 1 ? 'line' : 'lines'}`
   return (
     <div className="mb-4 rounded-[1rem] border border-forest-200 bg-[#eff5f1] p-4" data-po-bulk>
@@ -382,16 +394,16 @@ export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkR
         <span className="min-w-0 flex-1 text-[1rem] font-semibold text-forest-800">Bulk edit</span>
         <button type="button" onClick={onClose} aria-label="Close" className="-mr-1.5 -mt-1 inline-flex h-9 w-9 items-center justify-center rounded-lg text-forest-500 transition hover:bg-white/70 hover:text-forest-800" data-bulk-close><X className="h-4 w-4" /></button>
       </div>
-      <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_8rem] gap-2 max-sm:grid-cols-[minmax(0,1fr)_8rem]">
+      <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_8rem] gap-2 max-sm:grid-cols-[minmax(0,1fr)_5.75rem]">
         <span className="min-w-0 max-sm:col-span-2" data-bulk-what={what}>
           <SearchSelect label="What to change" value={what} onChange={(k) => setWhat(k as BulkWhat)} search={all.length > 9} plain width={360} className="w-full"
             options={all.map((x) => ({ key: x.what, label: x.label, hint: [lines(x.lines), x.sf ? `${x.sf.toLocaleString('en-US')} ${x.unit}` : ''].filter(Boolean).join(', ') }))} />
         </span>
-        <span className="min-w-0" data-bulk-how={how}><SearchSelect label="How" value={how} onChange={setHow} search={false} plain width={250} className="w-full" options={HOWS.map((x) => ({ key: x.key, label: x.unit === 'SF' ? `Take off ${g?.unit === 'LF' ? 'feet' : 'square feet'}` : x.key === 'lesspct' ? `Take off % of the ${g?.unit === 'LF' ? 'feet' : 'square feet'}` : x.label }))} /></span>
+        <span className="min-w-0" data-bulk-how={how}><SearchSelect label="How" value={how} onChange={setHow} search={false} plain width={250} className="w-full max-sm:text-[0.9375rem] max-sm:leading-[1.2]" options={HOWS.map((x) => ({ key: x.key, label: x.key === 'less' && g?.unit === 'LF' ? 'Lower the feet by' : x.label }))} /></span>
         <label className="flex h-10 items-center gap-1.5 rounded-[0.625rem] border border-line bg-white px-3 max-sm:h-12 max-sm:rounded-xl max-sm:px-3.5 focus-within:border-brand-300 focus-within:ring-[0.1875rem] focus-within:ring-brand-50">
-          {unit === '$' && <span className="text-[1rem] text-muted">$</span>}
+          {h.unit === '$' && <span className="text-[1rem] text-muted">$</span>}
           <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && good) onApply(done!, h.how) }} inputMode="decimal" autoFocus aria-label="How much" placeholder="0" className="h-full w-full min-w-0 bg-transparent text-[1rem] font-medium tnum text-ink outline-none placeholder:text-faint" data-bulk-value />
-          {unit !== '$' && <span className="shrink-0 text-[0.9375rem] text-muted">{unit}</span>}
+          {h.unit === '%' && <span className="shrink-0 text-[0.9375rem] text-muted">%</span>}
         </label>
       </div>
       <div className="mt-3 flex min-h-10 flex-wrap items-center gap-x-4 gap-y-2.5">

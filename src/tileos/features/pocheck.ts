@@ -9,7 +9,7 @@ import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
 import type { IPO, IPOCheck, IPOLine } from '@/tileos/data/field'
 import { ipoTotal, LABOR_LINE, soldOf } from './poratio'
 import { livePOs, putOn } from './flows2'
-import { poFromEstimates, sameWork } from './poest'
+import { floorsOn, poFromEstimates, sameWork } from './poest'
 import { besideOf, keyed } from './podraft'
 import { qbEstimatesKept } from './qbscope'
 import { sendPage } from './wachat'
@@ -61,6 +61,14 @@ async function fillChecks() {
   S().commit((s) => { old(s).forEach((p) => { p.check = { ...p.check!, ...checkFacts(s, { jobId: p.jobId, lines: p.check!.lines || p.lines, ests: p.ests && [...p.ests, ...(p.check!.ests || [])], id: p.id }) } }) }, undefined, { undo: false })
 }
 
+/** (Dec 29, 17:18) one made before its lines knew their floors: it has them when it goes out, so the page in the link is floor by floor */
+export function keepFloors(ipoId: string) {
+  const on = (s: Store, p: IPO) => ({ lines: floorsOn(s, p, p.lines), check: p.check?.lines ? floorsOn(s, { jobId: p.jobId, ests: p.ests && [...p.ests, ...(p.check.ests || [])] }, p.check.lines) : undefined })
+  const s0 = S(), p0 = s0.ipos.find((x) => x.id === ipoId), was = p0 && on(s0, p0)
+  if (!p0 || !was || (was.lines === p0.lines && was.check === p0.check?.lines)) return
+  s0.commit((s) => { const p = s.ipos.find((x) => x.id === ipoId); if (!p) return; p.lines = was.lines; if (was.check && p.check) p.check.lines = was.check }, undefined, { undo: false })
+}
+
 /** to him: a draft — or, with lines, a change to the PO the installer has already (it stays as it is till he sends it on) */
 export function sendToCheck(ipoId: string, lines?: IPOLine[], /** the estimates the change adds */ ests?: string[]) {
   const s0 = S(), p0 = s0.ipos.find((x) => x.id === ipoId)
@@ -74,6 +82,7 @@ export function sendToCheck(ipoId: string, lines?: IPOLine[], /** the estimates 
     newTask(s, { jobId: p.jobId, title: `${c.name} to approve ${to}’s PO · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: c.name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
     addHist(s, p.jobId, { who: me, kind: 'schedule', title: `${p.id} sent to ${c.name} to approve · ${fmtMoney(sum(lines || p.lines))}`, ref: { t: 'ipo', id: p.id } })
   }, `${REAL.cloud ? 'Sending it' : 'Sent'} to ${c.name}`, { close: true, going: !!REAL.cloud, sub: `Once he approves it, it goes to ${to} by itself.` })
+  keepFloors(ipoId)
   void deliverCheck(ipoId)
 }
 /** (Dec 28, 19:19, Jacob: "it says check the PO, opens up a 404 message") the links go to the published site. The page they
@@ -112,6 +121,7 @@ export async function checkFromMine(ipoId: string): Promise<void> {
   if (!p?.check) return
   if (!c.phone) { showPop({ title: `No number for ${c.name}`, sub: 'Press More, Change it, then Send, and put it in there. It’s saved for next time.', tone: 'warn' }); return }
   if (!(await pagesReady())) return
+  keepFloors(ipoId)
   const link = REAL.poPage ? await REAL.poPage(p.id) : `https://cobblestone.lovable.app/p/c.${p.id}`
   if (link) askOwn([{ name: c.name, phone: c.phone, text: checkGoes(s, { id: p.id, jobId: p.jobId, crew: p.crew, lines: p.check.lines || p.lines, who: c.name }, link).text, mark: { t: 'check', id: p.id } }])
 }

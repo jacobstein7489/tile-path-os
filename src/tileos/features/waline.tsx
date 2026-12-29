@@ -53,7 +53,7 @@ export function poLine(s: Pick<Store, 'notices'>, id: string, kind: 'po' | 'chec
 export function poGot(s: Pick<Store, 'notices' | 'ipos'>, id: string, kind: 'po' | 'check'): string {
   const p = s.ipos.find((x) => x.id === id), on = kind === 'check' ? p?.check : p, seen = kind === 'check' ? p?.check?.seen : p?.seen?.rev === (p?.rev || 1) ? p?.seen?.at : undefined
   if (seen) return `Opened ${hour(seen)}`
-  if (on?.mine) return `From your WhatsApp ${hour(on.mine)}`
+  if (on?.mine) return `${on.by?.includes('text') ? 'Texted' : 'From your WhatsApp'} ${hour(on.mine)}`
   const n = poLine(s, id, kind), at = n?.wa?.state && !n.wa.failed ? ` ${hour(n.wa.stateAt)}` : ''
   return !n ? '' : n.wa!.waiting ? 'Goes when he answers the office' : `${lineState(n)}${at}`.trim()
 }
