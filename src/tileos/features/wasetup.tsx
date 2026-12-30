@@ -20,6 +20,7 @@ import { insidePeople } from './steps-ui'
 import { Switch } from './automations'
 import { loadForms, setWaAuto, STATUS, useWaForms } from './waforms-ui'
 import { officePhone, phoneShown } from './wachat'
+import { phoneOf } from './mytasks'
 
 type Con = Awaited<ReturnType<NonNullable<typeof REAL.waConnect>>>
 const LINE = 'flex min-h-14 items-center gap-4 border-t border-line-2 px-6 py-2 max-sm:px-4'
@@ -95,6 +96,23 @@ export function WhatsAppCard() {
                         {t.key === 'job' && picked && <><MenuSep /><MenuItem onSelect={() => give('job')} data-wa-who-usual>Each job’s own site manager</MenuItem></>}
                       </Menu>
                     </div>
+                  )
+                })}
+              </section>
+            )}
+            {/* (Dec 30, 8:11: "people are used to communicate from WhatsApp, including Yakov and David") they stay there: lib/wateam */}
+            {admin && (
+              <section data-wa-team>
+                <h3 className="m-0 border-t border-line-2 bg-wash px-6 py-2 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-4">Who gets job messages on his own WhatsApp</h3>
+                <p className="m-0 px-6 pb-1 pt-3 text-[0.875rem] leading-snug text-muted max-sm:px-4">What’s written on his jobs comes to his WhatsApp. He answers there, and it’s on the job for everyone.</p>
+                {people.map((p, i) => {
+                  const phone = phoneOf(s, { kind: 'person', key: p }), is = !!s.rules.waTeam?.[p]
+                  return (
+                    <label key={p} className={cn(LINE, 'min-h-[3.25rem] cursor-pointer', !i && 'border-t-0')} data-wa-team-row={p}>
+                      <Avatar who={p} size={28} />
+                      <span className={cn(NAME, !phone && 'text-muted')}>{PEOPLE[p]?.short}{!phone && <span className="block text-[0.8125rem] text-muted">No phone number yet. Add it under Team</span>}</span>
+                      <Switch on={is} disabled={!phone && !is} onClick={() => s.commit((x) => { const l = { ...(x.rules.waTeam || {}) }; if (is) delete l[p]; else l[p] = true; x.rules.waTeam = l }, is ? `${PEOPLE[p]?.short} is off` : `${PEOPLE[p]?.short} is on`, { sub: is ? 'His phone tells him from Tile OS again.' : 'What’s written on his jobs comes to his WhatsApp.', undo: false })} label={`Job messages on ${PEOPLE[p]?.short}’s WhatsApp`} />
+                    </label>
                   )
                 })}
               </section>

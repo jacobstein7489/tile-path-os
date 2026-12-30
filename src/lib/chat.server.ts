@@ -76,13 +76,23 @@ export async function chatOut(d: ChatOut): Promise<ChatGot> {
 /* ---------------- its page ---------------- */
 const page = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 const one = async (collection: string, id: string) => { const { data } = await db().from(T).select("data").eq("collection", collection).eq("id", id).maybeSingle(); return (data as any)?.data; };
+/** (Dec 30) one of ours wrote it on WhatsApp, to the office's number: the same page, for whoever of us gets it on his (lib/wateam) */
+async function fromWa(id: string): Promise<any> {
+  const n = await one("notices", id.replace(/^wa-/, "wa.")), w = n?.wa;
+  if (!w || w.echo || n.for) return null;
+  const [{ filesOf, isPic, isVid }, { data: team }] = await Promise.all([import("./wajob"), db().from(T).select("id,data").eq("collection", "team")]);
+  const who = ((team || []) as { id: string; data: any }[]).find((x) => !["crew", "client"].includes(x.data?.role) && [x.data?.phone, ...(x.data?.more || []).map((y: any) => y?.value)].some((p) => ten(p).length === 10 && ten(p) === ten(w.from)));
+  if (!who) return null;
+  const all = filesOf(w), seen = all.filter((f) => isPic(f.type) || isVid(f.type)), paper = all.find((f) => !isPic(f.type) && !isVid(f.type) && !/^audio/.test(f.type));
+  return { jobId: n.jobId, who: who.data?.key || who.id, at: w.at, text: w.heard || w.body || "", media: seen.map((f) => ({ id: f.path, kind: isVid(f.type) ? "video" : "photo" })), ...(paper ? { file: { id: paper.path } } : {}), left: Math.max(0, (w.media?.length || 0) - all.length), own: new Map(all.map((f) => [f.path, { path: f.path, name: f.name || f.path.split("/").pop(), type: f.type }])) };
+}
 export async function chatPage(at: { jobId: string; id: string }): Promise<Response> {
-  const [m, job] = await Promise.all([one("chat", at.id), one("jobs", at.jobId)]);
+  const [m, job] = await Promise.all([at.id.startsWith("wa-") ? fromWa(at.id) : one("chat", at.id), one("jobs", at.jobId)]);
   if (!m || m.jobId !== at.jobId) return page(renderVisitNone("It isn’t here yet. Open it again in a minute."), 404);
   if (m.deleted) return page(renderVisitNone("This message was taken back."), 410);
   const want: { id: string; kind?: string }[] = Array.isArray(m.media) ? m.media : [], ids = [...want.map((x) => String(x.id)), ...(m.file?.id ? [String(m.file.id)] : [])];
-  const { data: rows } = ids.length ? await db().from(T).select("id,data").eq("collection", "files").in("id", ids.slice(0, 60)) : { data: [] };
-  const files = new Map<string, any>(((rows || []) as { id: string; data: any }[]).filter((r) => r.data?.path).map((r) => [r.id, r.data]));
+  const { data: rows } = ids.length && !m.own ? await db().from(T).select("id,data").eq("collection", "files").in("id", ids.slice(0, 60)) : { data: [] };
+  const files: Map<string, any> = m.own || new Map<string, any>(((rows || []) as { id: string; data: any }[]).filter((r) => r.data?.path).map((r) => [r.id, r.data]));
   const paths = Array.from(new Set([...files.values()].map((f) => String(f.path)))), urls = new Map<string, string>();
   if (paths.length) { const { data } = await db().storage.from(BUCKET).createSignedUrls(paths, WEEK); (data || []).forEach((x: any) => { if (x?.signedUrl && x?.path) urls.set(x.path, x.signedUrl); }); }
   const get = (id: string) => { const f = files.get(id), url = f && urls.get(String(f.path)); return url ? { url, name: String(f.name || "file"), type: String(f.type || ""), poster: typeof f.thumb === "string" ? f.thumb : undefined } : undefined; };
@@ -98,7 +108,7 @@ export async function chatPage(at: { jobId: string; id: string }): Promise<Respo
     when: new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(m.at || Date.now())).replace(" at ", ", "),
     words: String(m.text || ""),
     videos: here.filter((f) => f.video).map((f) => ({ url: f.url, save: save(f), poster: f.poster })), photos: here.filter((f) => !f.video).map((f) => ({ url: f.url, save: save(f) })),
-    files: paper ? [{ url: paper.url, name: paper.name }] : [], coming: media.filter((y) => !y.f).length + (m.file?.id && !paper ? 1 : 0),
+    files: paper ? [{ url: paper.url, name: paper.name }] : [], coming: media.filter((y) => !y.f).length + (m.file?.id && !paper ? 1 : 0) + (m.left || 0),
     office: us?.length === 10 ? us : undefined,
   }));
 }

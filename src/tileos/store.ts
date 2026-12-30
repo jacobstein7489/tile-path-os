@@ -90,6 +90,8 @@ export interface Rules {
   autoWho?: Record<string, PersonKey>
   /** (Dec 27) who gets what on the office's WhatsApp (Settings, WhatsApp): the job, the bills, the prices (none picked: the usual one) */
   waWho?: import('@/lib/wasort').WaWho
+  /** (Dec 30) who of us gets what's written on his jobs on his own WhatsApp, and answers from there (Settings, WhatsApp) */
+  waTeam?: Partial<Record<PersonKey, boolean>>
   /** (Dec 30) the mailboxes emails about jobs come in from (Settings, Email), by address: switched on, and when; whose each one is */
   mailIn?: { on?: Record<string, string>; whose?: Record<string, PersonKey> }
   /** (Dec 27) the day's updates in one email, by themselves in the evening: to these people (none set: the owners) and any other address, and the hour at the latest (none set: 7 PM). Off: autoOff 'day-mail' */

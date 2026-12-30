@@ -1,5 +1,5 @@
 /* (Dec 29, Jacob: "if Yaakov sends a message… I'm not going to see his message") A phone's alert for what we write each other in a
- * job's chat: to whoever runs the job, its site manager, and anyone who wrote in it. Not to whoever wrote it, not for one they've
+ * job's chat: to whoever runs the job, its site manager, anyone who wrote in it, and (Dec 30) anyone it calls by name. Not to whoever wrote it, not for one they've
  * opened already, and nothing for what went to the contractor (that's there to see, it isn't asking anyone). More than one from the
  * same job at once: the last of them. No database here (remind.server reads, this decides; tested on its own) */
 import type { PushMessage } from "./remind.server";
@@ -20,15 +20,25 @@ export const chatWords = (d: ChatRow["data"]): string => {
   if (words) return words.length > 160 ? `${words.slice(0, 157).trimEnd()}...` : words;
   return d.file?.name || (!media.length ? "A message" : vids === media.length ? (vids > 1 ? `${vids} videos` : "A video") : vids ? `${media.length} photos and videos` : media.length > 1 ? `${media.length} photos` : "A photo");
 };
+/** it's to him: "Yakov, can you…", "@Yakov". (Not one that only talks about him) */
+export const calls = (words: string | undefined, name: string): boolean => {
+  const n = name.trim().split(/\s+/)[0]?.toLowerCase(), t = String(words || "").trim().toLowerCase();
+  return !!n && n.length > 1 && (t.split(/[^\p{L}\d@'’]+/u).includes(`@${n}`) || new RegExp(`^(?:(?:hi|hey|hello)\\s+)?${n.replace(/[^\p{L}\d]/gu, "")}\\s*[,:\\-–]`, "u").test(t));
+};
+/** one that's for this person now: he runs the job, he's its site manager, he wrote in it, or it calls him by name. Not his own, not one
+ *  he has seen, not one from half an hour ago */
+export function chatFor(person: string, r: ChatRow, f: ChatFacts): boolean {
+  const d = r.data, at = Date.parse(d.at || ""), job = d.jobId ? f.job(d.jobId) : undefined;
+  if (!job || !d.jobId || d.deleted || d.to?.length || d.who === person || !(f.now - at < 30 * MIN) || f.now - at < 15_000) return false;
+  if (![job.pm || "ys", job.site || "yakov"].includes(person) && !f.wrote.get(d.jobId)?.has(person) && !calls(d.text, f.nameOf(person))) return false;
+  return (f.opened.get(`${d.jobId}|${person}`) || 0) < at;
+}
 export function chatDue(person: string, f: ChatFacts): PushMessage[] {
   const last = new Map<string, ChatRow>();
   for (const r of f.fresh) {
-    const d = r.data, at = Date.parse(d.at || ""), job = d.jobId ? f.job(d.jobId) : undefined;
-    if (!job || !d.jobId || d.deleted || d.to?.length || d.who === person || !(f.now - at < 30 * MIN) || f.now - at < 15_000) continue;
-    if (![job.pm || "ys", job.site || "yakov"].includes(person) && !f.wrote.get(d.jobId)?.has(person)) continue;
-    if ((f.opened.get(`${d.jobId}|${person}`) || 0) >= at) continue;
-    const was = last.get(d.jobId);
-    if (!was || Date.parse(was.data.at || "") < at) last.set(d.jobId, r);
+    if (!chatFor(person, r, f)) continue;
+    const job = r.data.jobId!, was = last.get(job);
+    if (!was || Date.parse(was.data.at || "") < Date.parse(r.data.at || "")) last.set(job, r);
   }
   return [...last].map(([jobId, r]) => {
     const line = `${f.nameOf(String(r.data.who || "")) || "Someone"}: ${chatWords(r.data)}`;

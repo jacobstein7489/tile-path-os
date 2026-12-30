@@ -43,7 +43,7 @@ function byJob<T extends { jobId?: string }>(keep: (x: T) => boolean = () => tru
     return at.get(jobId) || []
   }
 }
-const chatIn = byJob<ChatMsg>(), waIn = byJob<Notice>((n) => !!n.wa && !n.wa.ask && !n.wa.pick), mailIn = byJob<Notice>((n) => !!n.mail && !n.mail.out)
+const chatIn = byJob<ChatMsg>(), waIn = byJob<Notice>((n) => !!n.wa && !n.wa.ask && !n.wa.pick && !n.wa.team), teamIn = byJob<Notice>((n) => !!n.wa?.team && n.wa.form !== 'reply'), mailIn = byJob<Notice>((n) => !!n.mail && !n.mail.out)
 type Has = Pick<Store, 'chat' | 'messages' | 'notices' | 'role' | 'seen'>
 /** every message written in Tile OS, the ones from before too, the way they came */
 export const written = (s: Pick<Store, 'chat' | 'messages'>, jobId: string): (Msg & Partial<ChatMsg>)[] => [...(s.messages[jobId] || []), ...chatIn(s.chat, jobId)]
@@ -52,6 +52,9 @@ export function waOf(s: Has, jobId: string): Notice[] {
   const me = meOf(s.role), mine = new Set(chatIn(s.chat, jobId).map((m) => m.id)), money = !['site', 'crew'].includes(s.role)
   return waIn(s.notices, jobId).filter((n) => maySee(s, n, me) && !(n.wa!.msg && mine.has(n.wa!.msg)) && (money || !['po', 'check', 'ask'].includes(linePage(n).page?.kind || '')))
 }
+/** (Dec 30) who of us got this one on his own WhatsApp (lib/wateam): his name and whether he read it. What's written on a job goes there
+ *  for whoever is switched on in Settings; the message itself is here once */
+export const onHisWa = (s: Has, jobId: string, id: string): { key: PersonKey; name: string; at: 'read' | 'sent' | 'waits' }[] => teamIn(s.notices, jobId).filter((n) => n.wa!.msg === id && !n.wa!.failed && PEOPLE[n.wa!.team!]).map((n) => ({ key: n.wa!.team!, name: PEOPLE[n.wa!.team!].short, at: n.wa!.waiting ? 'waits' : n.wa!.state === 'read' ? 'read' : 'sent' }))
 /** (Dec 30) the emails about it: theirs, and what we answered, from Gmail, from Outlook or from here */
 export const mailOf = (s: Has, jobId: string): Mail[] => { const me = meOf(s.role); return mailIn(s.notices, jobId).filter((n): n is Mail => isMail(n) && maySeeMail(s, n, me)) }
 /** the GC's own login: what was sent to them, and what they wrote. Nothing else */
