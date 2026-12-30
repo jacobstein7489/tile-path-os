@@ -10,7 +10,7 @@ const { start, open, st, shot, is, done } = require('./lib.cjs'), { seedMail } =
     } else if (['chat', 'answer', 'menu'].includes(what)) {
       await st(p, (s, A) => s.open({ t: 'chat', jobId: A }), A); await p.waitForTimeout(700)
       if (what === 'answer') { await p.locator('[data-chat-answer]').last().click(); await p.waitForTimeout(400); await p.fill('[data-chat-text]', 'Thursday works. We will be there at 8.') }
-      if (what === 'menu') { const l = p.locator('[data-chat-line="mail.a3"]'); await l.hover(); await l.locator('[data-chat-menu]').click(); await p.waitForTimeout(300) }
+      if (what === 'menu') { const l = p.locator('[data-chat-line="mail.a3"]'); if (size === 'phone') { await l.scrollIntoViewIfNeeded(); await l.locator('[data-chat-bubble]').dispatchEvent('contextmenu') } else { await l.hover(); await l.locator('[data-chat-menu]').click() } await p.waitForTimeout(300) }
     } else {
       await st(p, (s) => s.go({ page: 'inbox' })); await p.waitForTimeout(600)
       const key = { talk: 'th-a', which: 'th-b', long: 'th-c', bill: 'th-m', failed: 'th-f' }[what]
