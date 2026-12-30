@@ -59,7 +59,7 @@ import { directionsTo } from './pin'
 import { JobName, JobDirections } from './jobstrip'
 import { roundsToday, roundsOn, OtherJobs } from './rounds'
 import { HereWin, useHere, type Win } from './here'
-import { NextCard, SEC_BOX, SecFold, SecHead, Updates, openStop, stopsToday } from './todayparts'
+import { hasUpdates, NextCard, SEC_BOX, SecFold, SecHead, Updates, openStop, stopsToday } from './todayparts'
 import { dayRows, dayTo, sendsDay } from './dayjobs'
 import { poStuck } from './waline'
 import { withHim } from './pocheck'
@@ -556,7 +556,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
     const fillWhen = false
     /* (Dec 28) a phone: a full hour without its zeros, and what's done without its time, so the words have the room. A day's
        own heading says the day: not again on its lines */
-    const dayHead = typeof wText0 === 'string' && !!partDay && new RegExp(`^(back |follow up |on )?(${partDay})$`, 'i').test(wText0)
+    const dayHead = typeof wText0 === 'string' && !!partDay && new RegExp(`^(back |follow up |on )?(${partDay})(, \\d{4})?$`, 'i').test(wText0)
     const wText1 = hot ? 'Urgent' : (done && small) || dayHead ? '' : small && typeof wText0 === 'string' ? wText0.replace(/:00(?= [AP]M$)/, '') : wText0
     const sumHere = !!sum && !done && !hot && (!wText1 || (lateMark && wText1 === 'Late'))
     const wText = sumHere ? sum : wText1
@@ -588,7 +588,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
         data-todo
         data-todo-id={rowId}
         data-one-row
-        className={cn('group/row relative grid min-h-[3.5rem] items-center gap-x-2 px-3 py-2', face ? 'grid-cols-[5.75rem_minmax(0,1fr)_1.25rem_auto]' : 'grid-cols-[5.75rem_minmax(0,1fr)_auto]', ' transition-colors focus-visible:outline-none sm:min-h-[3.25rem] sm:grid-cols-[10.5rem_minmax(0,1fr)_1.5rem_7.25rem] sm:gap-x-4 sm:px-4', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        className={cn('group/row relative grid min-h-[3.5rem] items-center gap-x-2 px-3 py-2', face ? 'grid-cols-[5.75rem_minmax(0,1fr)_1.25rem_auto]' : 'grid-cols-[5.75rem_minmax(0,1fr)_auto]', ' transition-colors focus-visible:outline-none sm:min-h-[3.25rem] sm:grid-cols-[10.5rem_minmax(0,1fr)_1.5rem_7.25rem] sm:gap-x-4 sm:px-4 sm:@max-[52rem]/line:grid-cols-[10rem_minmax(0,1fr)_1.5rem_minmax(4.5rem,max-content)] sm:@max-[52rem]/line:gap-x-3', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         <span className="pointer-events-none absolute left-3 right-0 top-0 h-px bg-line-2 sm:left-4" aria-hidden data-row-sep />
@@ -2357,6 +2357,7 @@ function DayOf({ parts, me, job, own, done, onDone }: { parts: Part[]; me: Perso
   const first = headOf(lines, me, aiPick), sendIt = !notThere && wait.length > 0 && (!first || hourNow() >= 15), head = sendIt || notThere ? undefined : first
   const rest = lines.filter((l) => l !== head)
   const why = head ? whyFirst(s, head, marks.get(lineKeyOf(head))?.why) : ''
+  const pick = own && job === 'all' && roundsOn(s) && sendsDay(s), two = rest.length > 0 && hasUpdates(s, stops, { pick, own })
   /* its window says it (and why): a to-do that is a step opens the step's window, that one too */
   const headKey = head ? lineKeyOf(head) : ''
   const sig = Array.from(marks.entries()).map(([k, m]) => `${k}=${m.n}:${m.why}`).join('|')
@@ -2376,8 +2377,10 @@ function DayOf({ parts, me, job, own, done, onDone }: { parts: Part[]; me: Perso
         /* nothing but the updates left: the first of them */
         : toSend.length ? <NextCard why={toSend[0].missed ? '' : 'Due by 5 PM'} title={toSend[0].job.stage === 'punch' ? 'Touch-ups' : 'Daily update'} where={toSend[0].job.name} onClick={() => openStop(toSend[0])} action={<button type="button" onClick={() => openStop(toSend[0])}>{toSend[0].job.stage === 'punch' ? 'Open' : 'Update'}</button>} />
           : done ? <NextCard done label="Today" title="All done" where="New work lands here the moment it comes in." /> : null}
-      <Updates stops={stops} pick={own && job === 'all' && roundsOn(s) && sendsDay(s)} asked={sendIt} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
-      {rest.length > 0 && <section data-todo-part><SecHead label="To do" count={rest.length} /><OneList lines={rest} me={me} className="mt-1" /></section>}
+      <div className={cn('flex flex-col gap-5 empty:hidden max-sm:gap-4', two && BESIDE)} data-today-two={two ? '1' : '0'}>
+      <Updates stops={stops} pick={pick} asked={sendIt} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
+      {rest.length > 0 && <section data-todo-part><SecHead label="To do" count={rest.length} /><OneList lines={rest} me={me} two={!two} className="mt-1" /></section>}
+      </div>
     </div>
   )
 }
@@ -2427,16 +2430,23 @@ function whyFirst(s: Store, l: Line, ai?: string): string {
   /* due today, nothing more to say: just Next */
   return ''
 }
+/** (Dec 30, 12:12, Jacob: "it starts off with the project, and then the topic, and then a huge space. Is it supposed to be that way?") a
+ *  computer's page is wide and a to-do is a few words: they were at one end of the line and the rest at the other. The page has
+ *  two lists next to each other (the updates and the to-dos; the days, on Later and Done), and a list that's alone goes on in a
+ *  second column, down the first and on down the next. A page with no room for two (a tablet, a phone): one under the other */
+const BESIDE = '@[74rem]/page:grid @[74rem]/page:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] @[74rem]/page:items-start @[74rem]/page:gap-x-6'
+const TWO = '@[74rem]/page:-mt-px @[74rem]/page:columns-2 @[74rem]/page:gap-0 @[74rem]/page:[column-rule:1px_solid_var(--color-line-2)]'
+const DAYS = 'flex flex-col gap-5 max-sm:gap-4 @[74rem]/page:-mb-5 @[74rem]/page:block @[74rem]/page:columns-2 @[74rem]/page:gap-x-6 @[74rem]/page:[&>*]:mb-5 @[74rem]/page:[&>*]:break-inside-avoid'
 /** (Dec 16) the lines of a list, in a box: every line the same (where, its words, whose circle, when) */
-function OneList({ lines, me, showOwner, className }: { lines: Line[]; me: PersonKey; showOwner?: boolean; className?: string }) {
-  return <div className={cn(SEC_BOX, className)} data-one-list={lines.length}><OneRows lines={lines} me={me} showOwner={showOwner} /></div>
+function OneList({ lines, me, showOwner, className, two }: { lines: Line[]; me: PersonKey; showOwner?: boolean; className?: string; /** it has the page to itself */ two?: boolean }) {
+  return <div className={cn(SEC_BOX, className)} data-one-list={lines.length}><div className={two && lines.length > 1 ? TWO : undefined} data-one-two={two && lines.length > 1 ? '' : undefined}><OneRows lines={lines} me={me} showOwner={showOwner} /></div></div>
 }
 function OneRows({ lines, me, showOwner }: { lines: Line[]; me: PersonKey; showOwner?: boolean }) {
   return (
     <OneLook.Provider value={true}>
       <PartOf.Provider value="today">
         {lines.map((l, i) => (
-          <div key={l.key} data-line={l.key} {...(i === 0 ? { 'data-line-first': '' } : {})}>
+          <div key={l.key} data-line={l.key} className="@container/line break-inside-avoid" {...(i === 0 ? { 'data-line-first': '' } : {})}>
             <InCard.Provider value={{ label: '', first: true }}><LineOn.Provider value={null}><FirstHere.Provider value={null}><Safe name={`Today line ${l.key}`}><LineRow l={l} me={me} showOwner={showOwner} /></Safe></FirstHere.Provider></LineOn.Provider></InCard.Provider>
           </div>
         ))}
@@ -2449,14 +2459,14 @@ const PartOf = React.createContext('')
 /** the day a part's heading says, every way a line could say it again ("Tomorrow|Dec 29|Tue") */
 const PartDay = React.createContext('')
 /** a part of a list (a day, who it waits on, what's next on Today): its name and how many, then its lines in one box */
-function PartBlock({ p, me, showOwner }: { p: Part; me: PersonKey; showOwner?: boolean }) {
+function PartBlock({ p, me, showOwner, two }: { p: Part; me: PersonKey; showOwner?: boolean; two?: boolean }) {
   return (
     <PartOf.Provider value={p.key}><PartDay.Provider value={[p.label, p.day ? md(p.day) : '', p.day ? dayShort(p.day) : ''].filter(Boolean).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}>
       <section data-day={p.day || p.key} data-part={p.key}>
         {p.label && <SecHead label={p.label} count={p.lines.length} />}
         {/* (Dec 21) what didn't fit on Today: says when it comes */}
         {p.key === 'next' && <p className="pb-1.5 text-[0.875rem] leading-snug text-muted" data-next-says>These move onto Today as you finish today’s.</p>}
-        <OneList lines={p.lines} me={me} showOwner={showOwner} className="mt-1" />
+        <OneList lines={p.lines} me={me} showOwner={showOwner} two={two} className="mt-1" />
       </section>
     </PartDay.Provider></PartOf.Provider>
   )
@@ -2612,7 +2622,7 @@ function PersonList({ l, view, job, me, q = '' }: { l: ListOf; view: View; job: 
       </h2>
       <Viewer.Provider value={l.key}>
         <Multi.Provider value={false}>
-          {view === 'today' ? <OneList lines={parts.flatMap((p) => p.lines)} me={l.key} className="mt-1" /> : <div className="flex flex-col gap-4">{parts.map((p) => <PartBlock key={p.key} p={p} me={l.key} showOwner={view === 'waiting'} />)}</div>}
+          {view === 'today' ? <OneList lines={parts.flatMap((p) => p.lines)} me={l.key} two className="mt-1" /> : <div className={parts.length > 1 ? DAYS : 'flex flex-col'}>{parts.map((p) => <PartBlock key={p.key} p={p} me={l.key} showOwner={view === 'waiting'} two={parts.length < 2} />)}</div>}
         </Multi.Provider>
       </Viewer.Provider>
     </section>
@@ -2893,7 +2903,7 @@ function DoneToday({ items, onAll }: { items: Did[]; onAll: () => void }) {
 }
 /** what's done, one line each: where, what, when */
 function DidRows({ items }: { items: Did[] }) {
-  return <OneLook.Provider value={true}>{items.map((d, i) => <div key={d.key} data-line={d.key} {...(i === 0 ? { 'data-line-first': '' } : {})}><Safe name={`Done line ${d.key}`}><DidRow d={d} /></Safe></div>)}</OneLook.Provider>
+  return <OneLook.Provider value={true}>{items.map((d, i) => <div key={d.key} data-line={d.key} className="@container/line break-inside-avoid" {...(i === 0 ? { 'data-line-first': '' } : {})}><Safe name={`Done line ${d.key}`}><DidRow d={d} /></Safe></div>)}</OneLook.Provider>
 }
 /** "5:25 PM" → minutes into the day */
 const minsOf = (at?: string): number | null => { const m = /^(\d{1,2}):(\d{2})\s*([AP])\.?M\.?$/i.exec((at || '').trim()); if (!m) return null; let h = Number(m[1]) % 12; if (m[3].toUpperCase() === 'P') h += 12; return h * 60 + Number(m[2]) }
@@ -3060,7 +3070,7 @@ export function MyTasksPage() {
       <Viewer.Provider value={multi ? null : me}>
       <Multi.Provider value={multi}>
       <WaitView.Provider value={view === 'waiting'}>
-      <div className="flex flex-col gap-5 pb-3 max-md:pt-3 max-sm:gap-4" data-list-scope="mine" data-today-list>
+      <div className="@container/page flex flex-col gap-5 pb-3 max-md:pt-3 max-sm:gap-4" data-list-scope="mine" data-today-list>
         {/* (Dec 15) at a project: you're there, just its things — Show everything */}
         {view === 'today' && !multi && <AtJobLine job={job} onAll={() => setJob('all')} />}
         {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}
@@ -3072,9 +3082,9 @@ export function MyTasksPage() {
           {!found && <button type="button" onClick={() => s.setPalette(true)} className="font-semibold text-brand-700" data-today-find-all>Search everything</button>}</div>}
         {/* one person's list — or Everyone: each person's under their own name, never mixed. Searching: just what matches */}
         {multi ? lists.map((l) => <PersonList key={l.key} l={l} view={view} job={job} me={meOf(role)} q={q} />)
-          : view === 'today' ? (q ? (found > 0 && <OneList lines={parts.flatMap((p) => p.lines)} me={me} />) : <DayOf parts={shown} me={me} job={job} own={!lists[0].person} done={doneList.length} onDone={openDone} />)
-            : view === 'done' ? parts.map((p) => <section key={p.key} data-part={p.key}><SecHead label={p.label} count={p.lines.length} /><div className={cn(SEC_BOX, 'mt-1')}><DidRows items={p.lines.flatMap((l) => (l.k === 'did' ? [l.d] : []))} /></div></section>)
-              : parts.map((p) => <PartBlock key={p.key} p={p} me={me} showOwner={view === 'waiting'} />)}
+          : view === 'today' ? (q ? (found > 0 && <OneList lines={parts.flatMap((p) => p.lines)} me={me} two />) : <DayOf parts={shown} me={me} job={job} own={!lists[0].person} done={doneList.length} onDone={openDone} />)
+            : <div className={cn('empty:hidden', parts.length > 1 && DAYS)} data-today-days={parts.length}>{view === 'done' ? parts.map((p) => <section key={p.key} data-part={p.key}><SecHead label={p.label} count={p.lines.length} /><div className={cn(SEC_BOX, 'mt-1')}><div className={parts.length < 2 && p.lines.length > 1 ? TWO : undefined}><DidRows items={p.lines.flatMap((l) => (l.k === 'did' ? [l.d] : []))} /></div></div></section>)
+              : parts.map((p) => <PartBlock key={p.key} p={p} me={me} showOwner={view === 'waiting'} two={parts.length < 2} />)}</div>}
         {/* nothing on it: said once (what got done today, and nothing left, is on the green card) */}
         {n(view) === 0 && !q && !(mineToday && doneList.length) && !later.length && empties}
         {mineToday && later.length > 0 && <LaterToday lines={later} me={me} />}

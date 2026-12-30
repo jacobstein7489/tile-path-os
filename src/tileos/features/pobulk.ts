@@ -14,16 +14,21 @@ const SF = /\bSF\b/i
 const unit = (l: IPOLine) => String(l.qty || '').replace(/^[\d,.\s]+/, '').trim()
 const itemKey = (l: IPOLine) => l.itemId || l.item.trim().toLowerCase()
 /** measured in square feet, and a floor (or a wall) by its name. The floor of a shower and a backsplash have prices of their
- *  own (picked by their names), and a border along a floor is by the foot: none of them is changed with these */
-const OWN = /shower\s+floors?|\bmosaics?\b|\bpans?\b|back\s?splash|\bniches?\b|\bbench/i
+ *  own (picked by their names), and a border along a floor is by the foot: none of them is changed with these. Neither is what
+ *  goes under the tile, or taking the old one out: it's a floor by its name, and no tile */
+const OWN = /shower\s+floors?|\bmosaics?\b|\bpans?\b|back\s?splash|\bniches?\b|\bbench|\b(?:self[- ]?)?level|\bprep|\bmembrane|\bditra|\bkerdi|\bheat|\bradiant|\bdemo|\bremov|\brip|\bprotect|\bclean|\bseal|\bwater\s?proof|\bscreed|\bmud\s?(?:job|bed)|\bunderlay|\bplywood|\bboard/i
 export const isFloor = (l: IPOLine) => SF.test(l.qty) && !OWN.test(l.item) && /\bfloors?\b/i.test(l.item)
 export const isWall = (l: IPOLine) => SF.test(l.qty) && !OWN.test(l.item) && !isFloor(l) && /\bwalls?\b|\btubs?\b|\bshowers?\b|\bsurrounds?\b/i.test(l.item)
 const picks = (what: BulkWhat) => (l: IPOLine) => what === 'all' || (what === 'floors' ? isFloor(l) : what === 'walls' ? isWall(l) : what.startsWith('item:') ? itemKey(l) === what.slice(5) : (l.room || '') === what.slice(5))
 const two = (n: number) => Math.round(n * 100) / 100
+/** a percent off a quantity, the way anyone would write it: 25.7, 141 (never 140.6) */
+const some = (n: number) => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10)
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
 
-export type BulkGroup = { what: BulkWhat; label: string; lines: number; sf: number; unit: string }
-/** what there is to change: everything, the floors, the walls, then each kind of work, the ones with most lines first */
+export type BulkGroup = { what: BulkWhat; label: string; lines: number; sf: number; unit: string; /** one of the kinds the line over it is made of */ under?: boolean; /** it's only this one kind: its own name */ only?: string }
+/** what there is to change: everything, the floors, the walls, then each other kind of work, the ones with most lines first.
+ *  (Dec 30, 12:09, Jacob: "it says all floor tile, all wall tile, and then it says wall tile install, floor tile install. What's the
+ *  difference?") what All floor tile is made of is right under it, set in; made of one kind only, it's one line that says which */
 export function bulkGroups(rows: BulkRow[]): BulkGroup[] {
   const of = (what: BulkWhat, label: string): BulkGroup => {
     const ls = rows.filter(picks(what)), us = Array.from(new Set(ls.filter((l) => l.n).map(unit).filter(Boolean)))
@@ -32,11 +37,15 @@ export function bulkGroups(rows: BulkRow[]): BulkGroup[] {
   }
   const kinds = new Map<string, string>()
   rows.forEach((l) => { if (l.item.trim() && !kinds.has(itemKey(l))) kinds.set(itemKey(l), l.item.trim()) })
-  return [
-    of('all', 'Everything'), of('floors', 'All floor tile'), of('walls', 'All wall tile'),
-    ...Array.from(kinds.entries()).map(([k, name]) => of(`item:${k}`, name)).sort((a, b) => b.lines - a.lines || a.label.localeCompare(b.label)),
-  ].filter((g, i) => g.lines > 0 || i === 0)
+  const each = (mine: (l: IPOLine) => boolean) => Array.from(kinds.entries()).filter(([k]) => rows.some((l) => itemKey(l) === k && mine(l))).map(([k, name]) => of(`item:${k}`, name)).sort((a, b) => b.lines - a.lines || a.label.localeCompare(b.label))
+  const made = (what: 'floors' | 'walls', label: string, mine: (l: IPOLine) => boolean): BulkGroup[] => {
+    const ks = each(mine)
+    return !ks.length ? [] : ks.length === 1 ? [{ ...of(what, label), only: ks[0].label }] : [of(what, label), ...ks.map((g) => ({ ...g, under: true }))]
+  }
+  return [of('all', 'Everything'), ...made('floors', 'All floor tile', isFloor), ...made('walls', 'All wall tile', isWall), ...each((l) => !isFloor(l) && !isWall(l))]
 }
+/** the ones it's asked for, when there are any: else all of it */
+export const bulkStart = (gs: BulkGroup[], want?: BulkWhat): BulkWhat => (want && (want.startsWith('room:') || gs.some((g) => g.what === want)) ? want : !want && gs.some((g) => g.what === 'floors') ? 'floors' : 'all')
 export type BulkDone = { rows: BulkRow[]; /** which lines (by place) */ hit: number[]; before: number; after: number; /** how much came off */ off: number; unit: string }
 /** the lines as they'd be. A line with no quantity keeps its pay when the rate is set (there's nothing to multiply) */
 export function bulkApply(rows: BulkRow[], what: BulkWhat, how: BulkHow, value: number): BulkDone {
@@ -62,7 +71,7 @@ export function bulkApply(rows: BulkRow[], what: BulkWhat, how: BulkHow, value: 
     }
     if (!counts(l) || !(share > 0)) return l
     hit.push(i)
-    const n = two(l.n! * (1 - share))
+    const n = some(l.n! * (1 - share))
     off += l.n! - n
     return { ...l, n: n || undefined, qty: n ? `${n.toLocaleString('en-US')} ${unit(l)}`.trim() : '', amount: l.rate ? Math.round(n * l.rate) : Math.round(l.amount * (1 - share)) }
   })
