@@ -6,7 +6,7 @@ import { scrollHere } from './overlay'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
 
-export type SelectOption = { key: string; label: string; hint?: string; group?: string; lead?: React.ReactNode }
+export type SelectOption = { key: string; label: string; hint?: string; group?: string; lead?: React.ReactNode; /** one of the things the line over it is made of: set in under it */ under?: boolean }
 
 export function SearchSelect({
   value, options, onChange, placeholder = 'Pick one', searchPlaceholder = 'Type to search…', className, width = 360, autoOpen, emptyLabel, icon, search, label, onCreate, createLabel, footer, addLabel, plain, trigger, near,
@@ -123,7 +123,7 @@ export function SearchSelect({
                 data-on={o.key === value}
                 onMouseEnter={() => setHi(i)}
                 onClick={() => pick(o.key)}
-                className={cn('flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[0.875rem]', i === hi ? 'bg-wash-2 text-ink' : 'text-ink-2')}
+                className={cn('flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[0.875rem]', o.under && !words.length && 'relative py-1.5 pl-8 before:absolute before:inset-y-0 before:left-4 before:w-px before:bg-line', i === hi ? 'bg-wash-2 text-ink' : 'text-ink-2')} data-under={o.under ? '' : undefined}
               >
                 {o.lead && <span className="inline-flex shrink-0">{o.lead}</span>}
                 <span className="min-w-0 flex-1">

@@ -106,6 +106,8 @@ const whoThere = (s: Store, j: Job) => {
 }
 const HEAD_LINK = 'inline-flex h-9 items-center rounded-lg px-2 text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-black/[.04]'
 const PILL = 'inline-flex h-9 w-[7rem] shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.875rem] font-semibold text-ink transition-colors hover:bg-wash-3 max-sm:h-10 max-sm:w-[6.25rem]'
+/** there's something to show: an update to give, one that's in, or a day to put together */
+export const hasUpdates = (s: Store, stops: Stop[], o: { pick: boolean; own: boolean }) => o.pick || stops.some((x) => !x.done) || (o.own && sendsDay(s) && dayRows(s).length > 0)
 export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the one who walks the jobs: he checks which, and the way there */ pick: boolean; /** someone else's Today */ remind?: { name: string; go: () => void }; /** what's next is sending them already: no second button for it */ asked?: boolean }) {
   const s = useStore()
   const goOf = useStopGo()
@@ -114,7 +116,7 @@ export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the
   const left = stops.filter((x) => !x.done), in1 = stops.filter((x) => x.done)
   /* saved from its own project, not on today's route: here too */
   const sent = [...in1, ...days.filter((r) => !stops.some((x) => x.job.id === r.job.id && !x.missed)).map((r): Stop => ({ job: r.job, done: true, touch: 0 }))]
-  if (!left.length && !days.length && !pick) return null
+  if (!hasUpdates(s, stops, { pick, own: !remind })) return null
   const row = (x: Stop, i: number) => {
     const { job, done, touch, missed } = x
     const pct = Math.max(0, Math.min(100, Math.round(job.pct ?? 0))), who = missed ? '' : whoThere(s, job)
@@ -124,11 +126,11 @@ export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the
       )
     return (
       <div key={`${job.id}:${missed || ''}`} role="button" tabIndex={0} onClick={() => openStop(x)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openStop(x) }} data-update-row={job.id} data-update-done={done ? '1' : '0'}
-        className="row-hover relative flex min-h-[3.25rem] cursor-pointer items-center gap-4 px-4 py-2 outline-none focus-visible:bg-wash max-sm:gap-3 max-sm:py-3">
+        className="@container/line row-hover relative flex min-h-[3.25rem] cursor-pointer items-center gap-4 px-4 py-2 outline-none focus-visible:bg-wash max-sm:gap-3 max-sm:py-3">
         {i > 0 && <span className="pointer-events-none absolute left-4 right-0 top-0 h-px bg-line-2" aria-hidden />}
         {/* a computer: the name, how far, who, in the same straight columns as the list under it. A phone: how far and
             who under the name */}
-        <div className="grid min-w-0 flex-1 items-center gap-x-4 gap-y-1.5 sm:grid-cols-[10.5rem_12rem_minmax(0,1fr)]">
+        <div className="grid min-w-0 flex-1 items-center gap-x-4 gap-y-1.5 sm:grid-cols-[10.5rem_12rem_minmax(0,1fr)] sm:@max-[52rem]/line:grid-cols-[10rem_9.5rem_minmax(0,1fr)] sm:@max-[52rem]/line:gap-x-3">
           <FitLine text={job.name} className="text-[0.9375rem] leading-tight text-ink max-sm:font-medium" />
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:contents">{far}{who && <span className="whitespace-nowrap text-[0.875rem] text-muted" data-update-who>{who}</span>}</div>
         </div>

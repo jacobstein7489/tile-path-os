@@ -17,7 +17,7 @@ import { askDelete } from '@/tileos/components/ui/sure'
 import { Stone } from '@/tileos/components/ui/stone'
 import { areaParts, byFloor, underFloor } from '@/lib/estheads'
 import type { Beside } from './podraft'
-import { areasOf, bulkApply, bulkGroups, type BulkDone, type BulkHow, type BulkRow, type BulkWhat } from './pobulk'
+import { areasOf, bulkApply, bulkGroups, bulkStart, type BulkDone, type BulkHow, type BulkRow, type BulkWhat } from './pobulk'
 
 const cents = (n: number) => fmtMoney(n, { cents: n % 1 !== 0 })
 const num = (t: string) => { const n = Number(t.replace(/[^\d.]/g, '')); return isFinite(n) ? n : 0 }
@@ -135,7 +135,7 @@ export function CrewPick({ rows, many, onTap, caption }: { rows: CrewRow[]; many
 
 /* ---------------- the work, area by area ---------------- */
 type L = BulkRow
-const CELL = 'h-9 w-full rounded-lg border border-transparent bg-wash px-2 text-right text-[0.9375rem] tnum text-ink outline-none transition-colors hover:bg-wash-2 focus:border-brand-300 focus:bg-white focus:ring-[0.1875rem] focus:ring-brand-50 max-sm:h-11'
+const CELL = 'h-9 w-full rounded-lg border border-transparent bg-wash px-2 text-right text-[0.9375rem] tnum text-ink outline-none transition-colors hover:bg-wash-2 focus:border-brand-300 focus:bg-white focus:ring-[0.1875rem] focus:ring-brand-50 max-sm:h-11 max-sm:px-1.5'
 const unitOf = (l: IPOLine) => l.qty.replace(/^[\d,.\s]+/, '')
 /** an area's name the way the estimator wrote it, taken apart: its name, and his measurements small under it */
 export const areaName = (room: string, /** the heading it's under says it already */ floor?: string): { name: string; more: string } => { const r = underFloor(room, floor); return r ? areaParts(r) : { name: 'The work', more: '' } }
@@ -174,7 +174,8 @@ export function PoSum({ total, share, est, edit, kept }: { total: number; share?
     </>
   )
 }
-export function PoAreas({ lines, changes = [], onChange, prices = true, beside, hot, locked, none, folded, onBulk, find }: {
+export function PoAreas({ lines, changes = [], onChange, prices = true, beside, hot, locked, none, folded, onBulk, find, was }: {
+  /** (being made) what a line was before it was changed: small, under its name */ was?: (l: L) => string
   lines: L[]; changes?: IPO['changes']; onChange?: (ls: IPOLine[], did?: Typed) => void; prices?: boolean
   beside?: Beside
   /** the lines a change touches */ hot?: number[]
@@ -209,7 +210,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
         : (est ? 'grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_5.5rem_5.5rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem]'))
   const AREA = AREA_COLS(prices, edit, !!est)
   /* a phone: a line's name over its boxes; not being changed, its name and his pay */
-  const PHONE = !prices ? '' : edit ? 'max-sm:grid-cols-[1fr_1fr_1.15fr_2rem] max-sm:gap-x-2 max-sm:gap-y-1.5' : 'max-sm:grid-cols-[minmax(0,1fr)_auto]'
+  const PHONE = !prices ? '' : edit ? 'max-sm:grid-cols-[1.15fr_.95fr_1.1fr_2rem] max-sm:gap-x-2 max-sm:gap-y-1.5' : 'max-sm:grid-cols-[minmax(0,1fr)_auto]'
   const soldIn = (a: (typeof areas)[number]) => (est ? a.lines.reduce((n, x) => n + (est.of(x.l, x.i) || 0), est.room(a.room)) : 0)
   /* the rest of the estimate: what's on it and isn't on this PO */
   const rest = est ? Math.round(est.all - areas.reduce((n, a) => n + soldIn(a), 0)) : 0
@@ -277,6 +278,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
                       {/* a line typed in here is named here; the estimate's own keep its words */}
                       <textarea rows={1} defaultValue={l.item} placeholder="The work" aria-label="The work" {...still} onBlur={(e) => { const v = e.target.value.replace(/\s+/g, ' ').trim(); if (v !== l.item) set(i, (y) => ({ ...y, item: v })) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} className={cn(CELL, '-ml-[0.5625rem] block !h-auto w-[calc(100%+0.5625rem)] resize-none break-words bg-transparent py-0.5 text-left leading-6 [field-sizing:content]', !l.item && 'bg-warn-50', locked && 'pointer-events-none')} data-po-work />
                       {say(l)}
+                      {was?.(l) && <span className="block text-[0.8125rem] leading-snug tnum text-forest-500" data-po-was>{was(l)}</span>}
                       {!!s1 && <span className="block text-[0.8125rem] text-muted sm:hidden">Estimate {fmtMoney(s1)}</span>}
                     </span>
                     <input inputMode="decimal" key={`q${l.n}`} defaultValue={l.n ? l.qty || l.n : ''} placeholder={l.qty || 'Qty'} aria-label="How much" {...still} onBlur={(e) => { const n1 = num(e.target.value), u = e.target.value.replace(/^[\d,.\s]+/, '').trim() || unitOf(l), q = n1 ? `${n1.toLocaleString('en-US')} ${u}`.trim() : ''; if (n1 !== (l.n || 0) || (n1 && q !== l.qty)) set(i, (y) => ({ ...y, n: n1 || undefined, qty: q, amount: n1 && y.rate ? Math.round(n1 * y.rate) : y.amount }), 'qty') }} className={cell(false, i)} data-po-qty />
@@ -372,7 +374,7 @@ const HOWS: { key: string; how: BulkHow; label: string; sign?: number; unit: '$'
 export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkRow[]; start?: BulkWhat; onShow: (d: BulkDone | null) => void; onApply: (d: BulkDone, how: BulkHow) => void; onClose: () => void }) {
   const groups = bulkGroups(rows)
   const room = start?.startsWith('room:') ? start.slice(5) : ''
-  const [what, setWhat] = React.useState<BulkWhat>(start || (groups.some((g) => g.what === 'floors') ? 'floors' : 'all'))
+  const [what, setWhat] = React.useState<BulkWhat>(() => bulkStart(groups, start))
   const [how, setHow] = React.useState('rate')
   const [v, setV] = React.useState('')
   const h = HOWS.find((x) => x.key === how)!
@@ -397,7 +399,7 @@ export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkR
       <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.1fr)_8rem] gap-2 max-sm:grid-cols-[minmax(0,1fr)_5.75rem]">
         <span className="min-w-0 max-sm:col-span-2" data-bulk-what={what}>
           <SearchSelect label="What to change" value={what} onChange={(k) => setWhat(k as BulkWhat)} search={all.length > 9} plain width={360} className="w-full"
-            options={all.map((x) => ({ key: x.what, label: x.label, hint: [lines(x.lines), x.sf ? `${x.sf.toLocaleString('en-US')} ${x.unit}` : ''].filter(Boolean).join(', ') }))} />
+            options={all.map((x) => ({ key: x.what, label: x.label, under: x.under, hint: [x.only, lines(x.lines), x.sf ? `${x.sf.toLocaleString('en-US')} ${x.unit}` : ''].filter(Boolean).join(', ') }))} />
         </span>
         <span className="min-w-0" data-bulk-how={how}><SearchSelect label="How" value={how} onChange={setHow} search={false} plain width={250} className="w-full max-sm:text-[0.9375rem] max-sm:leading-[1.2]" options={HOWS.map((x) => ({ key: x.key, label: x.key === 'less' && g?.unit === 'LF' ? 'Lower the feet by' : x.label }))} /></span>
         <label className="flex h-10 items-center gap-1.5 rounded-[0.625rem] border border-line bg-white px-3 max-sm:h-12 max-sm:rounded-xl max-sm:px-3.5 focus-within:border-brand-300 focus-within:ring-[0.1875rem] focus-within:ring-brand-50">

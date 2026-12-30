@@ -5,7 +5,7 @@
  * itself. Whose it is comes last: each installer's price for the same lines. Nobody is on it until he's picked */
 import type { Store } from '@/tileos/store'
 import type { IPO, IPOLine } from '@/tileos/data/field'
-import type { Job } from '@/tileos/data/model'
+import { fmtMoney, type Job } from '@/tileos/data/model'
 import { lineKey } from './flows2'
 import { blankPO, type EstPO } from './poest'
 import { isGettingReady } from './steps'
@@ -48,6 +48,19 @@ export function linesWith(base: Row[], e: Edits, crew: string | undefined, rate:
   ]
   const his = (crew && e.price[crew]) || {}
   return work.map((l) => { const p = his[l.k]; return p ? { ...l, rate: p.rate, amount: p.pay ?? (l.n && p.rate ? Math.round(l.n * p.rate) : 0) } : l })
+}
+/** (Dec 30, 12:09, Jacob: "trying to see if the adjustment should show… every time I edit it to show what was edited") what a line was
+ *  before it was changed here: how much the estimate has, his usual price. The same as it was: nothing. The office's eyes only */
+export function wasOf(b: IPOLine | undefined, l: IPOLine): string {
+  const q = !!b?.n && (l.n || 0) !== b.n ? b.qty : '', r = b?.rate && (l.rate || 0) !== b.rate ? fmtMoney(b.rate, { cents: b.rate % 1 !== 0 }) : ''
+  return q || r ? `Was ${[q, r].filter(Boolean).join(' at ')}` : ''
+}
+/** all of it as it was: the estimate's quantities and his usual prices. What was taken off, added or named here stays */
+export function asItWas(e: Edits, base: Row[], crew: string): Edits {
+  const had = new Map(base.map((b) => [b.k, b]))
+  const set: Edits['set'] = {}
+  Object.entries(e.set).forEach(([k, v]) => { if (v.item !== undefined) set[k] = { item: v.item }; if (v.n !== undefined && !had.get(k)?.n) set[k] = { ...set[k], n: v.n } })
+  return { ...e, set, price: { ...e.price, [crew]: Object.fromEntries(Object.entries(e.price[crew] || {}).filter(([k]) => !had.get(k)?.rate)) } }
 }
 /** what he just did on the lines, kept: a line off or changed is off or changed for everyone; a price is this one's */
 export function changed(e: Edits, before: Row[], after: (IPOLine & { k?: string })[], crew?: string): Edits {
