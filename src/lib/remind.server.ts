@@ -511,7 +511,7 @@ export async function records(collections: string[]): Promise<{ collection: stri
 }
 /** (Dec 16) one collection's records saved in the last few minutes (a record's time is set by the database each
  *  time it's saved) */
-async function recentRecords(collection: string, minutes: number): Promise<{ collection: string; id: string; data: any; updated_at: string }[]> {
+export async function recentRecords(collection: string, minutes: number): Promise<{ collection: string; id: string; data: any; updated_at: string }[]> {
   const since = new Date(Date.now() - minutes * 60e3).toISOString();
   const { data, error } = await db().from("tileos_records").select("collection,id,data,updated_at").eq("collection", collection).gte("updated_at", since).order("updated_at", { ascending: false }).limit(1000);
   if (error) throw new Error(error.message);

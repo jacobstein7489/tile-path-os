@@ -13,6 +13,10 @@ const run = async () => {
   const waPlace = await Promise.race([waPlaceNow().catch((e) => { console.error("whatsapp: which job", e); return { placed: 0, asked: 0 }; }), new Promise<{ placed: number; asked: number }>((r) => setTimeout(() => r({ placed: 0, asked: 0 }), 10_000))]);
   const { waSortNow } = await import("@/lib/wasort.server");
   const waSort = await Promise.race([waSortNow().catch((e) => { console.error("whatsapp: who it's for", e); return { sorted: 0 }; }), new Promise<{ sorted: number }>((r) => setTimeout(() => r({ sorted: 0 }), 12_000))]);
+  /* (Dec 30) what's written on a job, to whoever of us gets it on his own WhatsApp (lib/wateam): before the phones, so his doesn't ring
+     for it too. Nobody switched on: nothing */
+  const { waTeamNow } = await import("@/lib/wateam.server");
+  const waTeam = await Promise.race([waTeamNow().catch((e) => { console.error("whatsapp: to our own", e); return { sent: 0 }; }), new Promise<{ sent: number }>((r) => setTimeout(() => r({ sent: 0 }), 8_000))]);
   /* (Dec 16) the phones first: what's due right now never waits on the morning's crew list email */
   let res: Record<string, unknown>;
   let failed = false;
@@ -36,7 +40,7 @@ const run = async () => {
   const waFiles = await waFilesNow().catch((e) => { console.error("whatsapp files", e); return { kept: 0, why: String((e as Error)?.message || e).slice(0, 200) }; });
   /* (it stops by itself after nine seconds) */
   const mail = await Promise.race([mailTurn, new Promise<{ boxes: number; on: number; kept: number }>((r) => setTimeout(() => r({ boxes: 0, on: 0, kept: 0 }), 14_000))]);
-  return Response.json({ ...res, crewMail, dayMail, whatsapp, waPlace, waSort, waFiles, mail }, failed ? { status: 500 } : undefined);
+  return Response.json({ ...res, crewMail, dayMail, whatsapp, waPlace, waSort, waTeam, waFiles, mail }, failed ? { status: 500 } : undefined);
 };
 
 export const Route = createFileRoute("/api/remind")({

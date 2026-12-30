@@ -25,6 +25,8 @@ export type Io = {
   add(collection: string, rows: { id: string; data: any }[]): Promise<void>;
   /** (Dec 26) "Ask which project" is turned on (Settings, WhatsApp); the question, with the projects to tap — kept in their chat */
   asks(): Promise<boolean>;
+  /** (Dec 30) what WhatsApp calls one of ours, by Telnyx's id for it */
+  name?(sid: string): Promise<string>;
   ask(phone: string, text: string, choices: { id: string; title: string; sub?: string }[]): Promise<boolean>;
   /** a line on top of a project's history */
   note(jobId: string, line: Record<string, unknown>): Promise<void>;
@@ -80,6 +82,7 @@ async function real(): Promise<Io> {
       if (error) throw new Error(error.message);
     },
     async asks() { const { data } = await db.from(T).select("data").eq("collection", "rules").eq("id", "k:wa").maybeSingle(); return data?.data?.which === true; },
+    async name(sid) { const { waName } = await import("./telnyx.server"); return waName(sid).catch(() => ""); },
     async ask(phone, text, choices) {
       const { askWhatsApp } = await import("./telnyx.server");
       const r = await askWhatsApp(phone, text, choices);

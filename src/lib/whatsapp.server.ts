@@ -36,7 +36,7 @@ function dig(o: any, out: Media[] = [], deep = 0): Media[] {
   return out;
 }
 /** the parts of a WhatsApp message Tile OS keeps: its words (a caption too), its kind, its photos/videos/voice note */
-export function readMessage(p: any): { text: string; kind: string; media: Media[]; /** the answer they tapped, by its id */ pick?: string; /** (Dec 29) sent on: someone else wrote it */ fwd?: boolean } {
+export function readMessage(p: any): { text: string; kind: string; media: Media[]; /** the answer they tapped, by its id */ pick?: string; /** (Dec 29) sent on: someone else wrote it */ fwd?: boolean; /** (Dec 30) he swiped a message to answer it (or put a thumbs up on it): that one's id */ re?: string; /** what WhatsApp itself calls this one */ fid?: string } {
   const b = p?.body && typeof p.body === "object" ? p.body : p || {};
   let kind = String(b.type || p?.type || "text").toLowerCase();
   const media: Media[] = [];
@@ -59,7 +59,9 @@ export function readMessage(p: any): { text: string; kind: string; media: Media[
     || (kind === "reaction" ? String(b.reaction?.emoji || "").trim() : "")
     || (kind === "location" ? [b.location?.name, b.location?.address].filter(Boolean).join(", ") : "");
   const pick = String(b.interactive?.button_reply?.id || b.interactive?.list_reply?.id || "").slice(0, 256);
-  return { text: text.slice(0, 4000), kind, media: media.slice(0, 10), ...(pick ? { pick } : {}), ...(b.context?.forwarded || b.context?.frequently_forwarded ? { fwd: true } : {}) };
+  const id = (v: unknown) => (typeof v === "string" && /^[\w.:=+/-]{6,200}$/.test(v) ? v : ""), c = b.context || {}, re = id(c.id) || id(c.message_id) || id(c.original_message_id) || id(b.reaction?.message_id), fid = id(b.foreign_id) || id(p?.foreign_id);
+  if (b.context && !re && !b.context.forwarded && !b.context.frequently_forwarded) console.error("whatsapp: it answers a message, and doesn't say which", Object.keys(b.context));
+  return { text: text.slice(0, 4000), kind, media: media.slice(0, 10), ...(re ? { re } : {}), ...(fid ? { fid } : {}), ...(pick ? { pick } : {}), ...(b.context?.forwarded || b.context?.frequently_forwarded ? { fwd: true } : {}) };
 }
 /** what it is, when it came with no words */
 const plain = (kind: string) => (kind === "audio" || kind === "voice" ? "A voice note" : kind === "video" ? "A video" : kind === "document" ? "A file" : kind === "sticker" ? "A sticker" : "A photo");
@@ -90,7 +92,7 @@ export async function takeWhatsApp(request: Request): Promise<Response> {
   const row = {
     collection: "notices", id: "wa." + id, client_id: "whatsapp-in", updated_at: new Date().toISOString(),
     data: { id: "wa." + id, text: m.text || (m.media.length ? plain(m.kind) : "A WhatsApp message"), when: "Just now", kind: "field", unread: !echo,
-      wa: { from: echo ? to : from, to: echo ? from : to, name: echo ? "" : name, body: m.text, type: m.kind, media: m.media, at, echo: echo || undefined, ...(m.fwd ? { fwd: true } : {}) } },
+      wa: { from: echo ? to : from, to: echo ? from : to, name: echo ? "" : name, body: m.text, type: m.kind, media: m.media, at, echo: echo || undefined, ...(m.fwd ? { fwd: true } : {}), ...(m.re ? { re: m.re } : {}), ...(m.fid ? { fid: m.fid } : {}) } },
   };
   /* (Dec 26) "Which project is this video for?" and they tapped one: theirs, all of them, are that project's. Nothing to
      read into it: the message is done */
@@ -125,7 +127,7 @@ async function pickedJob(about: string, jobId: string): Promise<void> {
  * the server, one row for each phone number ("waQueue"); taken when they write — the row is deleted first, so two
  * messages at once never send it twice — and sent from the office's number. Its line in the chat (the id the office's
  * screen gave it, "goes when they reply") becomes the sent message. */
-type Queued = { id: string; text: string; name?: string; by?: string };
+type Queued = { id: string; text: string; name?: string; by?: string; /** (Dec 30) the job it's about, and what else its line says */ jobId?: string; more?: Record<string, unknown> };
 const ten = (p: string) => String(p || "").replace(/\D/g, "").slice(-10);
 
 export async function queueAfterReply(phone: string, item: Queued): Promise<void> {
@@ -134,7 +136,7 @@ export async function queueAfterReply(phone: string, item: Queued): Promise<void
   const { data: row } = await db().from("tileos_records").select("data").eq("collection", "waQueue").eq("id", id).maybeSingle();
   const items: Queued[] = Array.isArray((row as any)?.data?.items) ? (row as any).data.items : [];
   const now = new Date().toISOString();
-  await db().from("tileos_records").upsert({ collection: "waQueue", id, client_id: "whatsapp-out", updated_at: now, data: { id, items: [...items.filter((x) => x.id !== item.id), item].slice(-5) } }, { onConflict: "collection,id" });
+  await db().from("tileos_records").upsert({ collection: "waQueue", id, client_id: "whatsapp-out", updated_at: now, data: { id, items: [...items.filter((x) => x.id !== item.id), item].slice(-20) } }, { onConflict: "collection,id" });
 }
 
 export async function sendQueued(phone: string): Promise<number> {
@@ -151,7 +153,7 @@ export async function sendQueued(phone: string): Promise<number> {
     const r = await sendWhatsApp(phone, it.text).catch((e: any) => ({ ok: false as const, why: String(e?.message || e).slice(0, 120) }));
     if (r.ok) n++;
     /* (its first line, whose it is, isn't part of what he wrote) */
-    await keepOurs({ id: it.id, phone, body: it.text.replace(/^\*[^*\n]{1,120}\*\n/, ""), who: it.name, by: it.by, sent: r });
+    await keepOurs({ id: it.id, phone, body: it.text.replace(/^\*[^*\n]{1,120}\*\n/, ""), who: it.name, by: it.by, sent: r, ...(it.jobId ? { jobId: it.jobId } : {}), ...(it.more ? { more: it.more } : {}) });
   }
   return n;
 }
@@ -168,7 +170,7 @@ export async function keepOurs(o: { id: string; phone: string; body: string; who
   if (sid) { const r = await early(sid); if (r) await onLine(sid, r); }
 }
 const STEP: Record<string, number> = { sent: 1, delivered: 2, read: 3, failed: 4 };
-type Got = { state: string; at: string; why?: string };
+type Got = { state: string; at: string; why?: string; /** (Dec 30) what WhatsApp calls it: an answer to it comes with that */ fid?: string };
 /** a report goes on the line it's about, never backwards ("delivered" can come after "read"). false: its line isn't here yet */
 async function onLine(sid: string, r: Got): Promise<boolean> {
   for (let n = 0; n < 4; n++) {
@@ -176,8 +178,9 @@ async function onLine(sid: string, r: Got): Promise<boolean> {
     const row = (rows || [])[0] as any;
     if (!row) return false;
     const wa = row.data?.wa || {};
-    if ((STEP[r.state] || 0) <= (STEP[wa.state] || 0)) return true;
-    const next = { ...row.data, wa: { ...wa, state: r.state, stateAt: r.at, ...(r.state === "failed" ? { failed: r.why || "WhatsApp didn’t say why." } : {}) }, ...(r.state === "failed" ? { unread: true } : {}) };
+    if ((STEP[r.state] || 0) <= (STEP[wa.state] || 0) && (!r.fid || wa.fid)) return true;
+    const on = (STEP[r.state] || 0) > (STEP[wa.state] || 0);
+    const next = !on ? { ...row.data, wa: { ...wa, fid: r.fid } } : { ...row.data, wa: { ...wa, ...(r.fid ? { fid: r.fid } : {}), state: r.state, stateAt: r.at, ...(r.state === "failed" ? { failed: r.why || "WhatsApp didn’t say why." } : {}) }, ...(r.state === "failed" ? { unread: true } : {}) };
     const { data: did } = await db().from("tileos_records").update({ data: next, client_id: "whatsapp-out", updated_at: new Date().toISOString() }).eq("collection", "notices").eq("id", row.id).eq("updated_at", row.updated_at).select("id");
     if (did?.length) return true;
   }
@@ -193,9 +196,11 @@ async function takeReport(type: string, p: any, when: string): Promise<boolean> 
   const { reportOf } = await import("./telnyx.server");
   const sid = String(p?.id || "").replace(/[^\w-]/g, "").slice(0, 80), r = p?.direction === "inbound" ? null : reportOf(type, p);
   if (!sid || !r) return false;
-  const got: Got = { state: r.state, at: isNaN(Date.parse(when)) ? new Date().toISOString() : new Date(when).toISOString(), ...(r.why ? { why: r.why } : {}) };
+  const fid = /wamid\.[\w.=+/-]{6,200}/.exec(JSON.stringify([p?.foreign_id, p?.body?.foreign_id, p?.whatsapp_message_id, p?.body?.id]))?.[0];
+  const got: Got = { state: r.state, at: isNaN(Date.parse(when)) ? new Date().toISOString() : new Date(when).toISOString(), ...(r.why ? { why: r.why } : {}), ...(fid ? { fid } : {}) };
   if (await onLine(sid, got)) return true;
   const { data: had } = await db().from("tileos_records").select("data").eq("collection", "waState").eq("id", sid).maybeSingle();
+  if (fid === undefined && (had as any)?.data?.fid) got.fid = (had as any).data.fid;
   if ((STEP[got.state] || 0) > (STEP[(had as any)?.data?.state] || 0)) await db().from("tileos_records").upsert({ collection: "waState", id: sid, client_id: "whatsapp-out", updated_at: new Date().toISOString(), data: got }, { onConflict: "collection,id" });
   /* (its line came in between) */
   if (await onLine(sid, got)) await early(sid);

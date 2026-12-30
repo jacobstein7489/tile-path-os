@@ -50,7 +50,9 @@ export function waChats(s: Store, withAway = false): WaChat[] {
   const out: WaChat[] = []
   by.forEach((list, key) => {
     const items = [...list].sort((a, b) => noticeTime(a, 0) - noticeTime(b, 0))
-    const last = items[items.length - 1]
+    /* (Dec 30) what's written on a job goes to our own people's WhatsApp by itself: it's in the chat, but it isn't what's new in it */
+    const real = items.filter((n) => !n.wa!.team), last = real[real.length - 1]
+    if (!last) return
     const away = items.every((n) => !!s.seen?.[awayKey(n.id, me)]?.away)
     if (away && !withAway) return
     const said = [...items].reverse().find((n) => !n.wa?.echo && n.wa?.name)?.wa?.name

@@ -3,6 +3,7 @@
  * who sent it and what was said. No store and no server here, so the office's app and the server decide the same way
  * (and it's tested on its own). In order:
  *   1. it says so: the message, its caption or its voice note names the project
+ *      (Dec 30) or it answers one of our messages (he swiped it): that one's project
  *   2. they were just talking about one (the messages right before or after it)
  *   3. they're only on one open project — an installer: the one the crew list has him on that day
  *   4. (Dec 29) words with no project in them: what the two of us were last talking about, up to three hours ago (an "ok" or a
@@ -12,10 +13,10 @@
 export type WaJob = { id: string; name: string; address?: string; stage?: string; clientId?: string; crew?: string; site?: string; contacts?: { name?: string; role?: string; phone?: string }[]; /** the last day someone of ours went by, and who */ visit?: { day: string; by: string } };
 export type WaClient = { id?: string; name?: string; phone?: string; contacts?: { name?: string; phone?: string }[] };
 export type WaPerson = { key: string; first?: string; last?: string; role?: string; phone?: string; more?: { kind?: string; value?: string }[] };
-export type WaWords = { type?: string; body?: string; heard?: string; from: string; at?: string; echo?: boolean; media?: unknown[]; /** how its project was known ("hand": someone picked it) */ how?: string };
+export type WaWords = { type?: string; body?: string; heard?: string; from: string; at?: string; echo?: boolean; media?: unknown[]; /** how its project was known ("hand": someone picked it) */ how?: string; /** (Dec 30) he swiped a message and answered it: that one's id. sid, fid: what this one is called, at Telnyx and at WhatsApp */ re?: string; sid?: string; fid?: string };
 export type WaMsg = { id: string; jobId?: string; wa: WaWords };
 export type WaData = { jobs: Record<string, WaJob>; clients: Record<string, WaClient>; team: WaPerson[]; /** the crew list, by day */ crewDays?: Record<string, { rows?: { jobId: string; crew: string; workers: number }[] } | undefined> };
-export type Guess = { job?: string; how?: "said" | "only" | "near" | "talk" | "hand"; /** the ones it may be, the likeliest first */ among: string[] };
+export type Guess = { job?: string; how?: "said" | "only" | "near" | "talk" | "hand" | "reply"; /** the ones it may be, the likeliest first */ among: string[] };
 
 const ten = (p?: string) => String(p || "").replace(/\D/g, "").slice(-10);
 const DONE = ["complete", "lost"];
@@ -102,6 +103,8 @@ export function guessJob(d: WaData, msg: WaMsg, chat: WaMsg[]): Guess {
   const { jobs: theirs, key, role } = whoIs(d, msg.wa.from);
   const here = jobsSaid(d, wordsOf(msg.wa), theirs);
   if (here.length === 1) return { job: here[0], how: "said", among: here };
+  const re = msg.wa.re, asked = re ? chat.find((m) => m.id !== msg.id && !!m.jobId && !!d.jobs[m.jobId] && (m.wa.sid === re || m.wa.fid === re)) : undefined;
+  if (asked) return { job: asked.jobId, how: "reply", among: [asked.jobId!] };
   /* the messages around it: one that names a project, or whose project is known */
   const t0 = Date.parse(msg.wa.at || "");
   const around = chat

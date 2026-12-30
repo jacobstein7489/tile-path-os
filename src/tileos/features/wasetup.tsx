@@ -20,6 +20,8 @@ import { insidePeople } from './steps-ui'
 import { Switch } from './automations'
 import { loadForms, setWaAuto, STATUS, useWaForms } from './waforms-ui'
 import { officePhone, phoneShown } from './wachat'
+import { phoneOf } from './mytasks'
+import { ten } from './jobchat'
 
 type Con = Awaited<ReturnType<NonNullable<typeof REAL.waConnect>>>
 const LINE = 'flex min-h-14 items-center gap-4 border-t border-line-2 px-6 py-2 max-sm:px-4'
@@ -48,6 +50,8 @@ export function WhatsAppCard() {
   const meta = !list.length ? forms.why || '' : left.length === list.length ? 'Not sent to Meta yet' : no.length ? `Meta said no to ${no.length}` : left.length ? `${left.length} not sent to Meta yet` : wait.length ? 'Waiting for Meta, usually a day' : 'Approved by Meta'
   const team = s.team as { key: string; role?: string; status?: string }[]
   const people = s.team.filter((m) => m.status !== 'off' && m.role !== 'crew' && m.role !== 'client' && PEOPLE[m.key as PersonKey]).map((m) => m.key as PersonKey)
+  /* (someone who's on, and lost his number since: still there, to turn off. Whoever has the office's own number has it all on his phone) */
+  const num = (p: PersonKey) => ten(phoneOf(s, { kind: 'person', key: p })), reach = people.filter((p) => !!s.rules.waTeam?.[p] || (!!num(p) && num(p) !== ten(phone)))
   const give = (k: keyof WaWho, p?: PersonKey) => s.commit((x) => { const w = { ...(x.rules.waWho || {}) }; if (p) w[k] = p; else delete w[k]; x.rules.waWho = w }, undefined, { undo: false })
   return (
     <div data-wa-card={on ? 'on' : 'off'}><Card pad={false}>
@@ -97,6 +101,24 @@ export function WhatsAppCard() {
                     </div>
                   )
                 })}
+              </section>
+            )}
+            {/* (Dec 30, 8:11: "people are used to communicate from WhatsApp, including Yakov and David") they stay there: lib/wateam */}
+            {admin && (
+              <section data-wa-team>
+                <h3 className="m-0 border-t border-line-2 bg-wash px-6 py-2 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-4">Who gets job messages on his own WhatsApp</h3>
+                <p className="m-0 px-6 pb-1 pt-3 text-[0.875rem] leading-snug text-muted max-sm:px-4">What’s written on his jobs comes to his WhatsApp. He swipes it to answer, and it’s on that job for everyone.</p>
+                {reach.map((p, i) => {
+                  const is = !!s.rules.waTeam?.[p]
+                  return (
+                    <label key={p} className={cn(LINE, 'min-h-[3.25rem] cursor-pointer', !i && 'border-t-0')} data-wa-team-row={p}>
+                      <Avatar who={p} size={28} />
+                      <span className={NAME}>{PEOPLE[p]?.short}</span>
+                      <Switch on={is} onClick={() => s.commit((x) => { const l = { ...(x.rules.waTeam || {}) }; if (is) delete l[p]; else l[p] = true; x.rules.waTeam = l }, is ? `${PEOPLE[p]?.short} is off` : `${PEOPLE[p]?.short} is on`, { sub: is ? 'His phone tells him from Tile OS again.' : 'What’s written on his jobs comes to his WhatsApp.', undo: false })} label={`Job messages on ${PEOPLE[p]?.short}’s WhatsApp`} />
+                    </label>
+                  )
+                })}
+                {people.some((p) => !num(p) && !s.rules.waTeam?.[p]) && <p className={cn('m-0 px-6 py-3 text-[0.875rem] leading-snug text-muted max-sm:px-4', reach.length > 0 && 'border-t border-line-2')} data-wa-team-missing>Someone isn’t here? He has no phone number yet. Add it under Team.</p>}
               </section>
             )}
             {/* (17:09: "nothing goes out from that number unless one of you presses Send") all of it is off till it's turned on here */}
