@@ -35,12 +35,17 @@ function world() {
         if (u.searchParams.get('format') === 'metadata') { const want = u.searchParams.getAll('metadataHeaders').map((h) => h.toLowerCase()); return J({ ...base, payload: { headers: hd(x).filter((h) => want.includes(h.name.toLowerCase())) } }) }
         return J({ ...base, payload: { mimeType: 'multipart/mixed', headers: hd(x), parts: [{ mimeType: 'multipart/alternative', parts: [...(x.text ? [{ mimeType: 'text/plain', body: { data: b64(x.text) } }] : []), ...(x.html ? [{ mimeType: 'text/html', body: { data: b64(x.html) } }] : [])] }, ...x.atts.map((t, i) => ({ mimeType: t.type, filename: t.name, headers: [{ name: 'Content-Disposition', value: t.inline ? 'inline' : 'attachment' }], body: { attachmentId: `att${i}`, size: t.size } }))] } })
       }
-      if ((m = /^\/messages\/([^/]+)\/attachments\/att(\d+)$/.exec(at))) return J({ data: b64(box.list.find((y) => y.id === m[1]).atts[+m[2]].body) })
+      if ((m = /^\/messages\/([^/]+)\/attachments\/att(\d+)$/.exec(at))) {
+        const t = box.list.find((y) => y.id === m[1]).atts[+m[2]], json = Buffer.from(JSON.stringify({ size: t.size, data: Buffer.from(t.body).toString('base64url') + (t.pad || '') }))
+        if (!w.pieces) return J(JSON.parse(json))
+        let i = 0; return new Response(new ReadableStream({ pull(c) { if (t.cut && i > json.length / 2) return c.error(new Error('cut')); if (i >= json.length) return c.close(); const n = w.pieces(i); c.enqueue(new Uint8Array(json.subarray(i, i + n))); i += n } }), { headers: { 'content-type': 'application/json' } })
+      }
       return J({}, 404)
     }
     const box = w.outlook[key]; if (!box) return J({ type: 'unknown_connection_api_key' }, 401)
     const at = p.slice('/microsoft_outlook'.length), who = (t) => Mb.peopleIn(t).map((x) => ({ emailAddress: { address: x.email, name: x.name } }))
-    if (at === '/me') return J({ mail: box.email })
+    if (at === '/me') return box.shy ? J({ error: { code: 'ErrorAccessDenied' } }, 403) : J({ mail: box.email })
+    if (at === '/me/mailFolders/sentitems/messages') return J({ value: [{ from: who(box.email)[0] }] })
     if (at.startsWith('/me/mailFolders/')) return J({ id: at.split('/').pop() })
     if (at === '/me/messages') {
       if (box.noHeads && /internetMessageHeaders/.test(u.search)) return J({ error: { code: 'BadRequest' } }, 400)
@@ -48,7 +53,7 @@ function world() {
       const all = box.list.filter((x) => x.at >= a && x.at < b && (!/isRead eq false/.test(q) || x.unread)).sort((x, y) => y.at - x.at)
       return J({ value: all.slice(skip, skip + n).map((x) => ({ id: x.id, internetMessageId: `<${x.mid}>`, conversationId: x.th, subject: x.subject, from: who(x.from)[0], toRecipients: who(x.to), ccRecipients: who(x.cc), receivedDateTime: new Date(x.at).toISOString(), isDraft: !!x.draft, isRead: !x.unread, parentFolderId: x.folder || 'inbox', bodyPreview: x.text.slice(0, 200), ...(/internetMessageHeaders/.test(u.search) && !x.sent ? { internetMessageHeaders: hd(x) } : {}) })), ...(all.length > skip + n ? { '@odata.nextLink': `https://graph.microsoft.com/v1.0/me/messages?${new URLSearchParams({ $filter: q, $top: n, $select: u.searchParams.get('$select'), $skip: skip + n })}` } : {}) })
     }
-    if ((m = /^\/me\/messages\/([^/]+)$/.exec(at))) { const x = box.list.find((y) => y.id === m[1]); return J({ uniqueBody: { content: x.text }, body: { content: x.whole || x.text } }) }
+    if ((m = /^\/me\/messages\/([^/]+)$/.exec(at))) { const x = box.list.find((y) => y.id === m[1]); return J(x.page ? { uniqueBody: { contentType: 'html', content: x.page }, body: { contentType: 'html', content: x.page } } : { uniqueBody: { contentType: 'text', content: x.text }, body: { contentType: 'text', content: x.whole || x.text } }) }
     if ((m = /^\/me\/messages\/([^/]+)\/attachments$/.exec(at))) return J({ value: box.list.find((y) => y.id === m[1]).atts.map((t, i) => ({ '@odata.type': '#microsoft.graph.fileAttachment', id: `a${i}`, name: t.name, contentType: t.type, size: t.size, isInline: !!t.inline })) })
     if ((m = /^\/me\/messages\/([^/]+)\/attachments\/a(\d+)\/\$value$/.exec(at))) return new Response(box.list.find((y) => y.id === m[1]).atts[+m[2]].body)
     return J({}, 404)
@@ -74,7 +79,7 @@ function company(w, boxes, o = {}) {
     met: async () => Mi.metOf(all().filter((r) => r.data.mail).map((r) => ({ jobId: r.data.jobId, from: r.data.mail.from, name: r.data.mail.name, echo: r.data.mail.echo, out: r.data.mail.out }))),
     line: async (id, data) => { if (db.notices.has(id)) return false; db.notices.set(id, row(id, data)); return true },
     save: async (r, data) => { const cur = db.notices.get(r.id); if (!cur || cur.updated_at !== r.updated_at) return false; db.notices.set(r.id, row(r.id, data)); return true },
-    put: async (path, body, type) => { db.store.set(path, { bytes: Buffer.from(body), type }) }, add: async (c, l) => l.forEach((r) => { if (!db.files.has(r.id)) db.files.set(r.id, r.data) }),
+    put: async (path, body, type, size) => { if (o.put) await o.put(path); const pieces = !(body instanceof Uint8Array); db.store.set(path, { bytes: pieces ? Buffer.from(await new Response(body).arrayBuffer()) : Buffer.from(body), type, pieces, size }) }, add: async (c, l) => l.forEach((r) => { if (!db.files.has(r.id)) db.files.set(r.id, r.data) }),
     filesOf: async (j) => [...db.files.entries()].filter(([, f]) => f.jobId === j).map(([id, f]) => ({ id, name: f.name, size: f.size })),
     note: async (j, line) => { (db.hist[j] ||= []).unshift(line) }, once: async (t) => { if (db.tags.has(t)) return false; db.tags.add(t); return true }, ask: async (q) => { db.asked.push(q); return o.ask ? o.ask(q) : null },
   }
@@ -210,4 +215,23 @@ is('an envelope', [Mb.peopleIn('"Stone, Ben" <Ben@Riverside.example>, rose@hill.
   is('switched off: nothing comes in. On again: it’s all gone through again, and nothing doubles', [off, c2.mails().length], [5, 6])
 }
 console.error = quiet
+/* ---- big files: in pieces, and never one that stops the server again and again */
+{ const big = (n, seed) => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] = (i * 31 + seed + (i >> 9)) & 255; return b }, one = big(5_000_001, 3), two = big(4_300_002, 9)
+  const w = world(); w.pieces = (i) => [1, 7, 4096, 65_537, 3, 200_001][(i + 5) % 6]
+  w.add(G, { from: SAM, to: ME, subject: '617 Lark Ridge plans', text: 'Here', at: T0 - 5 * MIN, atts: [{ name: 'Plans A.pdf', type: 'application/pdf', size: one.length, body: one, pad: '=' }, { name: 'Plans B.pdf', type: 'application/pdf', size: two.length, body: two }, PDF] })
+  const c = company(w, [G], { rules }); await c.run(); const f = c.mails()[0].data.mail.files, st = f.map((x) => c.db.store.get(x.path))
+  is('a big file: in pieces, and every byte of it is right', [st.map((x) => x.pieces), st[0].bytes.equals(one), st[1].bytes.equals(two), st[2].bytes.toString()], [[true, true, false], true, true, PDF.body]) }
+{ /* it broke half way: the file isn't there half, and it goes on the next minute from the one that's missing */
+  const w = world(); w.pieces = () => 50_000; const b = Buffer.alloc(4_500_000, 7), t = { name: 'Plans.pdf', type: 'application/pdf', size: b.length, body: b, cut: true }
+  w.add(G, { from: SAM, to: ME, subject: '617 Lark Ridge plans', text: 'Here', at: T0 - 5 * MIN, atts: [PDF, t] }); const c = company(w, [G], { rules }); await c.run(); const first = [c.mails().length, c.db.store.size]; t.cut = false; const calls = w.calls.length; await c.run(T0 + MIN)
+  is('it broke half way: nothing half is kept, and it goes on from there', [first, c.mails().length, c.mails()[0].data.mail.files.map((f) => f.name), w.calls.slice(calls).filter((x) => /attachments/.test(x)).length], [[0, 1], 1, ['Quantities.pdf', 'Plans.pdf'], 1]) }
+{ /* one that stops the server every time (its memory): the email comes in, that file is named, and the rest goes on */
+  const w = world(); const b = Buffer.alloc(6_000_000, 1); w.add(G, { from: SAM, to: ME, subject: '617 Lark Ridge', text: 'Here it is', at: T0 - 5 * MIN, atts: [{ name: 'Huge.pdf', type: 'application/pdf', size: b.length, body: b }] })
+  let died = 0; const c = company(w, [G], { rules, put: async () => { died++; throw new Error('Worker exceeded memory limit') } }); await c.run(); await c.run(T0 + MIN); const none = c.mails().length; await c.run(T0 + 2 * MIN)
+  is('a file that stops the server: tried twice, then the email comes in without it', [died, none, c.mails().map((r) => [r.data.mail.body, r.data.mail.big, r.data.mail.files])], [2, 0, [['Here it is', ['Huge.pdf'], null]]].map((x) => x)) }
+/* ---- Outlook the way it can answer too */
+{ const w = world(); w.add(O, { from: SAM, to: O.email, subject: '617 Lark Ridge', text: 'x', page: '<html><body><p>The tile is <b>12 x 24</b>.</p><p>Friday works.</p></body></html>', at: T0 - 5 * MIN }); const c = company(w, [O], { rules }); await c.run()
+  is('Outlook gives a web page: its words', c.mails()[0].data.mail.body.replace(/\s+/g, ' '), 'The tile is 12 x 24. Friday works.') }
+{ const w = world(); w.add(O, { from: SAM, to: O.email, subject: '617 Lark Ridge', text: 'Hi', at: T0 - 5 * MIN }); w.outlook[O.secret].shy = true; const c = company(w, [O], { rules }); await c.run()
+  is('Outlook won’t say whose it is: it’s on the last one he sent', [c.db.states.get(O.key).email, c.mails().length], [O.email, 1]) }
 console.log(`${ok} ok, ${bad} failed`); process.exit(bad ? 1 : 0)
