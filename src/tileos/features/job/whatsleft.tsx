@@ -30,6 +30,7 @@ import type { FileRec } from '@/tileos/data/jobs'
 import { lineWords } from '../shortnames'
 import { FitLine } from '@/tileos/components/ui/fit'
 
+import { HereWin, useHere, type Win } from '../here'
 export type LeftRow = {
   key: string
   what: string
@@ -42,6 +43,8 @@ export type LeftRow = {
   late?: boolean
   tone: 'bad' | 'now' | 'wait'
   open: () => void
+  /** (Dec 29) the window it opens: a phone draws it right here, in the line's place */
+  win?: Win
   /** checked off right on the list — the step or the task it is */
   done: () => void
   /** no check on it — it's done in its window (scheduling the crew, booking the return visit) */
@@ -105,8 +108,8 @@ export function leftRows(s: Store, job: Job, who: PersonKey | 'all' = 'all'): Le
   const tracks = tracksFor(s, job, steps)
   const rows: LeftRow[] = []
   const used = new Set<string>()
-  const openStep = (k: string) => () => s.open({ t: 'step', jobId: job.id, k })
-  const openTask = (id: string) => () => s.open({ t: 'task', id })
+  const opens = (win: Win) => ({ win, open: () => s.open(win as Parameters<Store['open']>[0]) })
+  const step = (k: string) => opens({ t: 'step', jobId: job.id, k }), task = (id: string) => opens({ t: 'task', id })
   const doneStep = (k: string) => () => markStep(job.id, k)
   const doneTask = (id: string) => () => useStore.getState().completeTask(id)
   /* the problems — a stuck step and what was reported about it are one line */
@@ -117,7 +120,7 @@ export function leftRows(s: Store, job: Job, who: PersonKey | 'all' = 'all'): Le
     if (v) used.add('s:' + v.key)
     const due = t ? taskIso(t.due) : v?.due
     const late = !!due && due < TODAY
-    rows.push({ key: p.key, kind: 'Problem', what: cap(p.text), who: (t?.owner || v?.owner) as PersonKey | undefined, iso: due, when: due ? (late ? `Was due ${labelFromIso(due)}` : labelFromIso(due)) : sinceWords(t ? sinceTask(t.log) : v ? sinceStep(v, steps, job) : undefined), late, tone: 'bad', open: t ? openTask(t.id) : openStep(v!.key), done: t ? doneTask(t.id) : doneStep(v!.key) })
+    rows.push({ key: p.key, kind: 'Problem', what: cap(p.text), who: (t?.owner || v?.owner) as PersonKey | undefined, iso: due, when: due ? (late ? `Was due ${labelFromIso(due)}` : labelFromIso(due)) : sinceWords(t ? sinceTask(t.log) : v ? sinceStep(v, steps, job) : undefined), late, tone: 'bad', ...(t ? task(t.id) : step(v!.key)), done: t ? doneTask(t.id) : doneStep(v!.key) })
   })
   /* each part of getting ready that's going: where it is now. For one person: their step on it, if they have one */
   tracks.forEach((t) => {
@@ -130,11 +133,11 @@ export function leftRows(s: Store, job: Job, who: PersonKey | 'all' = 'all'): Le
     if (v.state === 'wait') {
       const w = leadWords(s, job, { ...t, lead: v0 })
       const what = ['delivered', 'matin', 'design', 'walk'].includes(v.key) ? (v.named ? v.label : TITLE[v.key] || todoOf(v)) : `${todoOf(v)} · ${w.top.replace(/^./, (c) => c.toLowerCase())}`
-      rows.push({ key: 's:' + v.key, kind: 'Getting ready', what, who: v.owner, iso: v.due, when: v.due ? labelFromIso(v.due) : sinceWords(sinceStep(v, steps, job)), tone: 'wait', open: openStep(v.key), done: doneStep(v.key) })
+      rows.push({ key: 's:' + v.key, kind: 'Getting ready', what, who: v.owner, iso: v.due, when: v.due ? labelFromIso(v.due) : sinceWords(sinceStep(v, steps, job)), tone: 'wait', ...step(v.key), done: doneStep(v.key) })
       return
     }
     const late = !!v.due && v.due < TODAY
-    rows.push({ key: 's:' + v.key, kind: 'Getting ready', what: stepWords(s, job, v), who: v.owner, iso: v.due, when: v.due ? (late ? `Was due ${labelFromIso(v.due)}` : labelFromIso(v.due)) : sinceWords(sinceStep(v, steps, job)), late, tone: 'now', open: openStep(v.key), done: doneStep(v.key) })
+    rows.push({ key: 's:' + v.key, kind: 'Getting ready', what: stepWords(s, job, v), who: v.owner, iso: v.due, when: v.due ? (late ? `Was due ${labelFromIso(v.due)}` : labelFromIso(v.due)) : sinceWords(sinceStep(v, steps, job)), late, tone: 'now', ...step(v.key), done: doneStep(v.key) })
   })
   /* the project's own tasks */
   issuesOf(s, job).forEach((t) => {
@@ -143,7 +146,7 @@ export function leftRows(s: Store, job: Job, who: PersonKey | 'all' = 'all'): Le
     const day = waiting ? t.followUp || t.due : t.due
     const iso = taskIso(day)
     const late = !waiting && (iso ? iso < TODAY : /late/i.test(day || ''))
-    rows.push({ key: t.id, kind: tagOfTask(s, t), what: t.short || t.title, who: t.owner as PersonKey, iso: iso || (late ? TODAY : undefined), when: iso ? (late ? `Was due ${labelFromIso(iso)}` : labelFromIso(iso)) : day || sinceWords(sinceTask(t.log)), late, tone: t.tone === 'bad' ? 'bad' : waiting ? 'wait' : 'now', open: openTask(t.id), done: doneTask(t.id) })
+    rows.push({ key: t.id, kind: tagOfTask(s, t), what: t.short || t.title, who: t.owner as PersonKey, iso: iso || (late ? TODAY : undefined), when: iso ? (late ? `Was due ${labelFromIso(iso)}` : labelFromIso(iso)) : day || sinceWords(sinceTask(t.log)), late, tone: t.tone === 'bad' ? 'bad' : waiting ? 'wait' : 'now', ...task(t.id), done: doneTask(t.id) })
   })
   const mine = (r: LeftRow) => (who === 'all' ? true : r.who === who)
   /* a problem first; then by the day (what has none after); what waits on someone outside sorts by its day too */
@@ -317,8 +320,11 @@ export function LeftLine({ r, on, onPick, tight }: { r: LeftRow; /** (Dec 8) und
   const problem = /problem/i.test(r.kind || '')
   /* the day only — "Since Nov 30" is in its window; late says its day in red */
   const when = r.when && !/^since\b/i.test(r.when) ? r.when.replace(/^Was due /, '') : ''
+  /* (Dec 29) a phone: it opens right here, no page over the list */
+  const box = React.useRef<HTMLDivElement>(null), here = useHere(r.win, true), go = () => { if (here.press) { here.press(box.current); return } onPick?.(); r.open() }
+  if (here.open) return <div className="border-t border-line-2 px-1" data-left-row={r.key} data-left-open><HereWin w={r.win!} inJob /></div>
   return (
-    <div role="button" tabIndex={0} onClick={() => { onPick?.(); r.open() }} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { onPick?.(); r.open() } }}
+    <div ref={box} role="button" tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go() }}
       className={cn(LINE, tight && '!px-4', on && '!bg-brand-50 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-[3px] before:bg-brand-600')} data-left-row={r.key} data-left-on={on ? '' : undefined} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
       {/* (Dec 18) one line, the same as Today's: a long one, its first sentence — what doesn't fit is left off at a
           whole word (its window has all of it) */}
