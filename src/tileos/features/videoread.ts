@@ -14,7 +14,7 @@ import type { DiaryEntry } from '@/tileos/data/field'
 import type { Room } from '@/tileos/data/jobs'
 import { isVideoFile, videoFrames, stillsAt } from '@/tileos/lib/files'
 import { piecesIn, type Piece } from '@/tileos/components/ui/voice'
-import { cleanWalk, linesOf, stillsFor, walkPrompt, type Spot, type Still, type Walk } from '@/tileos/lib/walk'
+import { cleanWalk, linesOf, picsFor, stretchOf, walkPrompt, type Spot, type Still, type Walk } from '@/tileos/lib/walk'
 import { REAL } from '@/tileos/lib/save'
 import { askAI, jsonIn } from './reader'
 import { PREP_PCT, TILED_PCT } from './progress'
@@ -137,12 +137,14 @@ export async function readWalk(job: Job, rooms: Room[], diary: DiaryEntry[] | un
     /* (nothing goes down) */
     if (to > a.base) marks[a.key] = to
   }
+  /* each room's own part of it (one video: a very long one, in parts, doesn't say which) */
+  const part = stretchOf(walk.rooms, lines)
   const read: Read = { how: files.length ? 'video' : 'said', said, note: walk.note, stops: walk.stops, short: walk.short, change: walk.change, unsure: walk.unsure.join(' '), done: areas.length ? '' : walk.rooms.map((r) => `${r.room}: ${r.say}`).join('\n'),
-    rooms: walk.rooms.map((r) => ({ room: r.room, ours: r.ours, say: r.say, yes: r.areas.filter((a) => a.step !== 'no').map((a) => a.key), no: r.areas.filter((a) => a.step === 'no').map((a) => a.key) })) }
+    rooms: walk.rooms.map((r, i) => ({ room: r.room, ours: r.ours, say: r.say, ...(vids.length === 1 && part[i] ? { clip: { of: '', ...part[i]! } } : {}), yes: r.areas.filter((a) => a.step !== 'no').map((a) => a.key), no: r.areas.filter((a) => a.step === 'no').map((a) => a.key) })) }
   if (!walk.rooms.length && !walk.note && !walk.stops && !walk.short && !walk.change && !walk.unsure.length) return { ok: false, why: areas.length ? 'It didn’t hear which walls or floors are done' : 'It didn’t hear what got done', deaf: true }
-  /* one picture for each room, from the moment he talks about it */
-  const live = !vids.length ? [] : stills?.length ? stills : vids.length === 1 ? await stillsAt(vids[0], walk.rooms.flatMap((r) => { const l = r.lines.map((k) => lines[k - 1]).filter(Boolean); if (!l.length) return []; const a = l[0].at, b = l[l.length - 1].to; return [a + (b - a) * 0.3, a + (b - a) * 0.7] })).catch(() => []) : []
-  const pics = live.length ? stillsFor(walk.rooms, lines, live).flatMap((x, i) => (x ? [{ key: roomKey(walk.rooms[i].room), file: new File([x.blob], `${walk.rooms[i].room}.jpg`, { type: 'image/jpeg' }) }] : [])) : []
+  /* a room's pictures, from the moments he talks about it */
+  const live = !vids.length ? [] : stills?.length ? stills : vids.length === 1 ? await stillsAt(vids[0], walk.rooms.flatMap((r) => { const l = r.lines.map((k) => lines[k - 1]).filter(Boolean); if (!l.length) return []; const a = l[0].at, b = l[l.length - 1].to; return [a + (b - a) * 0.3, a + (b - a) * 0.7, ...l.slice(0, 5).map((x) => (x.at + x.to) / 2)] })).catch(() => []) : []
+  const pics = live.length ? picsFor(walk.rooms, lines, live).flatMap((l, i) => l.map((x) => ({ key: roomKey(walk.rooms[i].room), file: new File([x.blob], `${walk.rooms[i].room}.jpg`, { type: 'image/jpeg' }) }))) : []
   return { ok: true, got: { marks, read, pics } }
 }
 /** nobody talks in it: what the pictures plainly show (Dec 27's way) */

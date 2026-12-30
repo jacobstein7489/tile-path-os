@@ -4,11 +4,11 @@
  * whole (its own camera, WhatsApp), or in pieces as it records (the app's camera on an iPhone). Nothing when it's neither
  * (a webm): then the video itself is tried */
 
-type Box = { type: string; at: number; end: number }
-const typeAt = (v: DataView, o: number) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3))
+export type Box = { type: string; at: number; end: number }
+export const typeAt = (v: DataView, o: number) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3))
 
 /** the boxes between two places: each one's name, and where what's in it starts and ends */
-function boxes(v: DataView, from: number, to: number): Box[] {
+export function boxes(v: DataView, from: number, to: number): Box[] {
   const out: Box[] = []
   let o = from
   while (o + 8 <= to) {
@@ -21,7 +21,7 @@ function boxes(v: DataView, from: number, to: number): Box[] {
   }
   return out
 }
-const inside = (v: DataView, b: Box | undefined, ...path: string[]): Box | undefined => path.reduce<Box | undefined>((x, t) => (x ? boxes(v, x.at, x.end).find((y) => y.type === t) : undefined), b)
+export const inside = (v: DataView, b: Box | undefined, ...path: string[]): Box | undefined => path.reduce<Box | undefined>((x, t) => (x ? boxes(v, x.at, x.end).find((y) => y.type === t) : undefined), b)
 
 /** the video's table of contents ("moov"): at its start, or its end */
 async function contents(f: Blob): Promise<DataView | null> {

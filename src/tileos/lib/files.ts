@@ -97,9 +97,9 @@ export function videoFrames(f: Blob, at: number[] = [0.12, 0.5, 0.88], max = 102
 }
 /** (Dec 29) pictures out of a video at these seconds, each with its moment. One that looks the same as the one before isn't
  *  taken twice (some phones' videos can't be moved around in: every picture would be the first) */
-export async function stillsAt(f: Blob, secs: number[], max = 1280): Promise<{ at: number; blob: Blob }[]> {
+export async function stillsAt(f: Blob, secs: number[], max = 1280): Promise<{ at: number; blob: Blob; px?: number[] }[]> {
   if (typeof document === 'undefined' || !secs.length) return []
-  const url = URL.createObjectURL(f), v = document.createElement('video'), out: { at: number; blob: Blob }[] = []
+  const url = URL.createObjectURL(f), v = document.createElement('video'), out: { at: number; blob: Blob; px?: number[] }[] = []
   v.muted = true; v.playsInline = true; v.preload = 'auto'
   const wait = (ev: string, ms: number, go: () => void) => new Promise<boolean>((res) => { const t = setTimeout(() => res(false), ms); v.addEventListener(ev, () => { clearTimeout(t); res(true) }, { once: true }); go() })
   try {
@@ -117,7 +117,7 @@ export async function stillsAt(f: Blob, secs: number[], max = 1280): Promise<{ a
       if (same) continue
       was = px
       const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.82))
-      if (blob) out.push({ at, blob })
+      if (blob) out.push({ at, blob, px })
     }
   } catch { /* what there is */ } finally { v.removeAttribute('src'); try { v.load() } catch { /* gone */ } URL.revokeObjectURL(url) }
   return out

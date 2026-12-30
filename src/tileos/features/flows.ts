@@ -10,7 +10,7 @@ import { fmtMoney, PEOPLE } from '@/tileos/data/model'
 import type { Task, MoneyItem, PO, TileCheck } from '@/tileos/data/work'
 import { needWithWaste, shortNow } from '@/tileos/data/work'
 import { surfacePct, tileOf, hasTile, sfFor } from '@/tileos/data/jobs'
-import type { DiaryRoom, Media } from '@/tileos/data/field'
+import type { Clip, DiaryRoom, Media } from '@/tileos/data/field'
 import { sameName } from '@/tileos/lib/updatewords'
 import { nextRef, nextPO } from '@/tileos/lib/utils'
 import { approveEstimateInAward } from './flows2'
@@ -823,7 +823,7 @@ export interface DailyInput {
   day?: string
   who: PersonKey
   workers?: number
-  rooms: { room: string; items: { surface: string; to: number }[]; media: Media[]; note?: string; /** (Dec 29) what he said about it, and what he said isn't done */ say?: string; no?: string[] }[]
+  rooms: { room: string; items: { surface: string; to: number }[]; media: Media[]; note?: string; /** (Dec 29) what he said about it, and what he said isn't done */ say?: string; no?: string[]; /** its own part of the video */ clip?: Clip }[]
   /** (Dec 29) its first update, on a job that was going already: what was done before today (not on a bill or a pay) */
   before?: BeforeMark[]
   blocked: boolean
@@ -850,6 +850,7 @@ const joinRooms = (had: DiaryRoom[], add: DiaryRoom[]) => {
     if (r.say) x.say = x.say ? `${x.say} ${r.say}` : r.say
     if (r.note) x.note = x.note ? `${x.note}\n${r.note}` : r.note
     if (r.no) x.no = Array.from(new Set([...(x.no || []), ...r.no]))
+    if (r.clip) x.clip = r.clip
   })
 }
 /** (Dec 29) an update taken back, whatever went into it since: what it marked goes back, and it's gone. What's still waiting on the
@@ -945,7 +946,7 @@ export function sendDailyUpdate(jobId: string, d: DailyInput): string {
         }
         if (items.length) touched.push(r.room)
         media += r.media.length
-        return { room: r.room, items, media: r.media, note: r.note, ...(r.say ? { say: r.say } : {}), ...(r.no?.length ? { no: r.no } : {}) }
+        return { room: r.room, items, media: r.media, note: r.note, ...(r.say ? { say: r.say } : {}), ...(r.no?.length ? { no: r.no } : {}), ...(r.clip ? { clip: r.clip } : {}) }
       })
       .filter((r) => r.items.length || r.media.length || r.note || r.say)
     recalc(s, jobId, touched)

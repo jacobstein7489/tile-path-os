@@ -3,7 +3,8 @@
  * the phone let go of it): the next time Tile OS opens, what was filmed till then is saved, the same as if he had pressed Stop */
 import { useStore } from '@/tileos/store'
 import { delLocal, getLocal, keysLocal, putLocal } from '@/tileos/lib/localdb'
-import { dropClip, heldFor, keepClip, takeBack } from './clips'
+import { wholeVideo } from '@/tileos/lib/mp4whole'
+import { dropClip, filmId, freeClip, heldFor, keepClip, takeBack } from './clips'
 import { filmed } from './job/fill'
 
 export type Roll = { id: string; jobId: string; /** what it came with (Site visit, Added) */ from: string; /** it's for that day's update */ update?: string; name: string; type: string; when: number; /** the update it went into */ entry?: string }
@@ -38,7 +39,7 @@ export async function rollBack(entry: string): Promise<void> {
 
 const left = async () => { const out: Roll[] = []; for (const key of await keysLocal('roll:').catch(() => [] as string[])) { const r = await getLocal<Roll>(key).catch(() => undefined); if (r && !live.has(r.id)) out.push(r) } return out }
 /** before anything goes up: what's held for one of these isn't sent on its own */
-export async function rollsFirst(): Promise<void> { for (const r of await left()) if (r.update) await heldFor(r.jobId, r.name, r.when) }
+export async function rollsFirst(): Promise<void> { for (const r of await left()) if (r.update) await heldFor(r) }
 let busy = false, tries = 0
 /** when the app opens: one that was cut off is saved, with its day's update or with the project */
 export async function rollsLeft(): Promise<void> {
@@ -48,20 +49,24 @@ export async function rollsLeft(): Promise<void> {
   try {
     for (const r of await left()) {
       const bits = await Promise.all((await keysLocal(BITS(r.id))).map(async (k) => ({ part: k.split(':')[2], ...(await getLocal<{ blob: Blob; at: number }>(k))! })))
-      const whole = r.update ? await heldFor(r.jobId, r.name, r.when) : [], size = bits.reduce((n, b) => n + b.blob.size, 0)
+      const whole = r.update ? await heldFor(r) : []
       /* (closed in its first seconds: there's no picture in it yet) */
-      if (!whole.length && size < 20_000) { if (Date.now() - r.when > 30_000) await endRoll(r); else more = true; continue }
+      if (!whole.length && bits.reduce((n, b) => n + b.blob.size, 0) < 20_000) { if (Date.now() - r.when > 30_000) await endRoll(r); else more = true; continue }
       /* (still being filmed in another window) */
       if (bits.length && Date.now() - bits[bits.length - 1].at < 6_000) { more = true; continue }
       /* the company's jobs aren't here yet (or the job itself is gone: two weeks) */
       if (!useStore.getState().jobs[r.jobId]) { if (Date.now() - r.when > 14 * 86_400_000) await endRoll(r); else more = true; continue }
-      /* its update was kept: nothing to do */
-      if (r.entry && (useStore.getState().diary[r.jobId] || []).some((e) => e.id === r.entry)) { await endRoll(r); continue }
+      /* its update was kept, and its video goes to its place in it: nothing to do */
+      const here = (id?: string) => !!id && (useStore.getState().diary[r.jobId] || []).some((e) => e.id === id)
+      if (whole.length ? whole.every((w) => here(w.entry)) : here(r.entry)) { whole.forEach((w) => freeClip(w.id)); await endRoll(r); continue }
+      /* (the update was kept, but the app closed before the phone knew where the video goes: out of it, and in again the usual way) */
+      const films = whole.map((w) => filmId(w.id)), lost = (m: { id: string; fileId?: string }) => films.includes(m.id) && !m.fileId
+      if ((useStore.getState().diary[r.jobId] || []).some((e) => e.rooms.some((x) => x.media.some(lost)))) useStore.getState().commit((s) => { for (const e of s.diary[r.jobId] || []) for (const x of e.rooms) x.media = x.media.filter((m) => !lost(m)) }, undefined, { undo: false })
       /* all of it was put away already, and only the update was missing: that one. Else what there is, second by second */
-      const had = whole.reduce((n, w) => n + w.size, 0) >= size ? (await Promise.all(whole.map((w) => takeBack(w.id)))).filter((x): x is File => !!x) : []
-      if (!had.length) for (const w of whole) await dropClip(w.id)
       const parts = Array.from(new Set(bits.map((b) => b.part))), ext = /webm/i.test(r.type) ? 'webm' : 'mp4'
-      const files = had.length ? had : parts.map((x, i) => new File(bits.filter((b) => b.part === x).map((b) => b.blob), `${r.name}${parts.length > 1 ? `-part-${i + 1}` : ''}.${ext}`, { type: r.type }))
+      const had = whole.length && whole.length >= parts.length ? (await Promise.all(whole.map((w) => takeBack(w.id)))).filter((x): x is File => !!x) : []
+      if (!had.length) for (const w of whole) await dropClip(w.id)
+      const files = had.length ? had : await Promise.all(parts.map((x, i) => wholeVideo(new File(bits.filter((b) => b.part === x).map((b) => b.blob), `${r.name}${parts.length > 1 ? `-part-${i + 1}` : ''}.${ext}`, { type: r.type }))))
       if (r.update) await filmed(r.jobId, r.update, { files }); else for (const f of files) await keepClip(r.jobId, f, r.from)
       await endRoll(r)
     }

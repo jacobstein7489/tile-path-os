@@ -204,16 +204,52 @@ export function cleanWalk(raw: any, spots: Spot[], lines: Line[]): Walk {
 }
 
 /* ---------------- one picture for a room ---------------- */
-export type Still = { at: number; blob: Blob }
+export type Still = { at: number; blob: Blob; /** a tiny copy of it (12 by 12), to tell two of the same thing */ px?: number[] }
+const differ = (a: Still, b: Still) => (a.px && b.px ? a.px.reduce((n, x, i) => n + Math.abs(x - b.px![i]), 0) / a.px.length : 0)
+/** (Dec 29, 18:54, Jacob: "literally have the videos and pictures from each area") a room's pictures: the best one, and up to two more
+ *  from where he talks about something else in it, only when they show something else (11:17: "6 pictures of the exact same thing") */
+export function picsFor(rooms: Pick<WalkRoom, 'lines'>[], lines: Line[], stills: Still[], most = 3): Still[][] {
+  const first = stillsFor(rooms, lines, stills), used = new Set(first), next = nextRoom(rooms, lines)
+  return rooms.map((r, i) => {
+    if (!first[i]) return []
+    const out = [first[i]!]
+    for (const n of r.lines) {
+      const l = lines[n - 1]
+      if (!l || out.length >= most) continue
+      const near = stills.filter((x) => !used.has(x) && x.at >= l.at && x.at <= Math.min(l.to + 1.5, next(n))).sort((a, b) => b.blob.size - a.blob.size).find((x) => out.every((y) => Math.abs(x.at - y.at) >= 1.4 && differ(x, y) > 14))
+      if (near) { used.add(near); out.push(near) }
+    }
+    return out.sort((a, b) => (a === first[i] ? -1 : b === first[i] ? 1 : a.at - b.at))
+  })
+}
+/** when he's in another room, after a line (its pictures aren't this room's) */
+const nextRoom = (rooms: Pick<WalkRoom, 'lines'>[], lines: Line[]) => (n: number): number => { const own = rooms.find((r) => r.lines.includes(n)); for (let i = n + 1; i <= lines.length; i++) if (!own?.lines.includes(i) && rooms.some((r) => r.lines.includes(i))) return lines[i - 1].at; return Infinity }
+/** each room's part of the video: from when he gets to it till he gets to the next one (where he talks about it the longest) */
+export function stretchOf(rooms: Pick<WalkRoom, 'lines'>[], lines: Line[]): ({ from: number; to: number } | undefined)[] {
+  const whose = lines.map((_, i) => rooms.findIndex((r) => r.lines.includes(i + 1)))
+  return rooms.map((_, k) => {
+    let best: { from: number; to: number } | undefined
+    for (let i = 0; i < lines.length; i++) {
+      if (whose[i] !== k) continue
+      let j = i
+      /* (a line nobody could place, in the middle of it, is still there) */
+      while (j + 1 < lines.length && (whose[j + 1] === k || whose[j + 1] < 0)) j++
+      const next = lines[j + 1], from = Math.max(0, lines[i].at - 1), to = Math.max(from + 3, next ? next.at : lines[j].to + 3)
+      if (!best || to - from > best.to - best.from) best = { from: Math.round(from * 10) / 10, to: Math.round(to * 10) / 10 }
+      i = j
+    }
+    return best
+  })
+}
 /** (11:17, "it made 6 pictures of the exact same thing") the moment he talks about it: the sharpest there (a blurred one is
  *  smaller), never one another room has */
 export function stillsFor(rooms: Pick<WalkRoom, 'lines'>[], lines: Line[], stills: Still[]): (Still | undefined)[] {
-  const used = new Set<Still>()
+  const used = new Set<Still>(), next = nextRoom(rooms, lines)
   return rooms.map((r) => {
     const own = r.lines.map((n) => lines[n - 1]).filter(Boolean)
     if (!own.length || !stills.length) return undefined
     const a = Math.min(...own.map((l) => l.at)), b = Math.max(...own.map((l) => l.to))
-    const near = stills.filter((x) => !used.has(x) && x.at >= a - 0.5 && x.at <= b + 1.5)
+    const near = stills.filter((x) => !used.has(x) && x.at >= a - 0.5 && x.at <= Math.min(b + 1.5, next(Math.max(...r.lines))))
     const pick = (near.length ? [...near].sort((x, y) => y.blob.size - x.blob.size) : [...stills].filter((x) => !used.has(x)).sort((x, y) => Math.abs(x.at - (a + b) / 2) - Math.abs(y.at - (a + b) / 2)).slice(0, 1).filter((x) => Math.abs(x.at - (a + b) / 2) < 8))[0]
     if (pick) used.add(pick)
     return pick
