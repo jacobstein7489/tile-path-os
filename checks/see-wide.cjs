@@ -1,7 +1,7 @@
 /* the big screen: every page as he has it (2048 wide), and a laptop: is there a hole in the middle of the lines */
 const { start, st, is, done, APP, PORT, SIZES } = require('./lib.cjs')
 ;(async () => {
-  const b = await start(), W = Number(process.env.W || 2048), H = Number(process.env.H || 1100), want = (process.env.PAGES || 'today').split(',')
+  const b = await start(), W = Number(process.env.W || 2048), H = Number(process.env.TALL || 1100), want = (process.env.PAGES || 'today').split(',')
   SIZES.big = { width: W, height: H }
   const { open } = require('./lib.cjs')
   const p = await open(b, 'big')

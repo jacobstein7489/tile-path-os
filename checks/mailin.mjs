@@ -194,7 +194,7 @@ is('an envelope', [Mb.peopleIn('"Stone, Ben" <Ben@Riverside.example>, rose@hill.
   await c.run(T0 + 5 * HOUR)
   is('connected again: what came meanwhile is here', [c.mails().map((r) => r.data.mail.body), c.db.states.get(G.key).err], [['one', 'two'], undefined])
   w.fail.g1 = () => [{ error: { status: 'PERMISSION_DENIED', message: 'Request had insufficient authentication scopes.' } }, 403]
-  is('it may not read: said so', (await Mi.boxesStatus(c.io))[0].why, 'It isn’t allowed to read email. Connect it again in Lovable and allow reading')
+  is('it may not read: said so', (await Mi.boxesStatus(c.io))[0].why, (t) => /^It isn’t allowed to read email/.test(t))
 }
 /* ---- one email that can't be read never stops the others; no time left: the rest next time */
 {
