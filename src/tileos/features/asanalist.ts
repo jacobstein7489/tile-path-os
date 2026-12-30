@@ -103,8 +103,8 @@ export function addrKey(t: string): string {
   const w = n.split(' ')
   return /^\d/.test(w[0] || '') ? w.slice(0, 2).join(' ') : n
 }
-/** the number and street anywhere in a name or an address — "Upgrades - Gordon 110 Park Place" and "110 Park PL" are
- *  both "110 park pl" (the street's kind when it has one, so 110 Park Ave isn't 110 Park Place) */
+/** the number and street anywhere in a name or an address — "Upgrades - Smith 12 Maple Place" and "12 Maple PL" are
+ *  both "12 maple pl" (the street's kind when it has one, so 12 Maple Ave isn't 12 Maple Place) */
 /* (Dec 26, Jacob: "the estimates page is very slow") the same names and addresses are compared over and over (every
    project with every estimate): each one's worked out once */
 const once = (f: (t: string) => string) => { const m = new Map<string, string>(); return (t: string) => { let v = m.get(t); if (v === undefined) { if (m.size > 30000) m.clear(); v = f(t); m.set(t, v) } return v } }

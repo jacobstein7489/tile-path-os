@@ -224,8 +224,8 @@ function Top({ job, parts, at, onPick }: SideProps) {
 /** where the project stands, in one plain word: the same words as the Projects list */
 function headStatus(s: Store, job: Job): { label: string } { return { label: projectStatus(s, job).label } }
 
-/** the address, only what it says beyond the project's name: "110 Park Pl" named "110 Park PL" says nothing more (not
- *  shown twice); "110 Park Pl, Lakewood NJ" says "Lakewood NJ" */
+/** the address, only what it says beyond the project's name: "12 Maple Pl" named "12 Maple PL" says nothing more (not
+ *  shown twice); "12 Maple Pl, Lakewood NJ" says "Lakewood NJ" */
 export function addressBeyond(name: string, address?: string): string {
   const a = (address || '').trim()
   if (!a) return ''

@@ -109,7 +109,7 @@ const byHand = (s: Store, jobId: string) => { if (!s.diary[jobId]?.length) settl
 /** (Dec 29, 9:24, Jacob: "828 Clyde, we were there for the last 5 months. If I'm going to mark now, then it's going to go for
  *  billing") a job that was going before this week, before its first update here: where it's up to is put in first */
 export const needsStart = (s: Pick<Store, 'jobs' | 'diary' | 'rooms' | 'bookings'>, jobId: string): boolean => !s.jobs[jobId]?.start && goingBefore(s, jobId)
-/** (Dec 29, 18:54, Jacob: "110 Park Place, we manually marked it, but I want to take a video so it saves the data") its first video, a few days
+/** (Dec 29, 18:54, Jacob: "12 Maple Place, we manually marked it, but I want to take a video so it saves the data") its first video, a few days
  *  after he marked it by hand: what it finds besides was done before, too */
 export const firstFilm = (s: Pick<Store, 'jobs' | 'diary' | 'rooms' | 'bookings'>, jobId: string): boolean => (s.jobs[jobId]?.start?.day || TODAY) >= addDays(TODAY, -7) && goingBefore(s, jobId)
 function goingBefore(s: Pick<Store, 'jobs' | 'diary' | 'rooms' | 'bookings'>, jobId: string): boolean {

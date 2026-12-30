@@ -1,5 +1,5 @@
 /* (Dec 28, 17:18, Jacob: "it didn't bill a job, it billed a customer") Which job in QuickBooks an estimate or an invoice
- * goes on. There each job is a customer under its builder ("Trifecta Builders:49 Blue River"). An invoice made here went
+ * goes on. There each job is a customer under its builder ("Acme Builders:49 Oak Lane"). An invoice made here went
  * on the builder himself. Now both go on the job, looked up the same way */
 import type { Store } from '@/tileos/store'
 import type { WriteCustomer } from '@/lib/qbestimate'
@@ -30,7 +30,7 @@ export function customerOf(s: Pick<Store, 'jobs' | 'clients'>, jobId: string): W
   return { ...(own ? { id: own } : {}), name: j.name, ...(of && !same(of, j.name) ? { under: { ...(top || c?.qbId ? { id: top?.id || c?.qbId } : {}), name: of } } : {}), ...(j.address && !/confirm/i.test(j.address) ? { address: j.address } : {}) }
 }
 
-/** how QuickBooks says it, for a person to read: "Trifecta Builders › 49 Blue River" */
+/** how QuickBooks says it, for a person to read: "Acme Builders › 49 Oak Lane" */
 export function custPath(id: string, all: QbSaleCust[]): string {
   const out: string[] = []
   let x = all.find((c) => c.id === id)

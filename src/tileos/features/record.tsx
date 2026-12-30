@@ -54,7 +54,7 @@ function deliveriesOf(s: Store, jobId: string): Delivery[] {
 function projectsFor(s: Store, type: TypeKey | ''): Job[] {
   const all = Object.values(s.jobs).filter((j) => j.stage !== 'complete')
   if (type === 'payment') return all.filter((j) => openInvoices(s, j.id).length)
-  /* (Dec 29, 13:08, Jacob: "I was trying to submit the daily updates for 48 Blue River, and it couldn't, because it was still in prep")
+  /* (Dec 29, 13:08, Jacob: "I was trying to submit the daily updates for 48 Oak Lane, and it couldn't, because it was still in prep")
      it wasn't even on the list: every job that's ours is */
   if (type === 'daily') return all.filter((j) => UPDATE_STAGES.includes(j.stage))
   if (type === 'delivery') return all.filter((j) => deliveriesOf(s, j.id).length)

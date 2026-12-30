@@ -145,7 +145,7 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
     : order.map((tag) => lines.find((l) => l.tag === tag)).filter((l): l is Draft => !!l && l.on && l.n > 0 && fromHere(l.tag))
   /* prices on the window: a tile we buy, on a tile PO — more tile keeps it to what and how much */
   const priced = pays === 'us' && !more
-  /* (Dec 9, 23:13) the contractor's people (the client's — "Baron Builders"): a copy goes to them too, ticked by
+  /* (Dec 9, 23:13) the contractor's people (the client's — "Acme Builders"): a copy goes to them too, ticked by
      themselves when the order has no prices (it's their tile); never their billing people by themselves */
   const people = job ? orderPeople(s, job) : []
   const [alsoPicked, setAlso] = React.useState<string[] | null>(null)

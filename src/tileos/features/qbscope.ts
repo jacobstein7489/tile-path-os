@@ -85,7 +85,7 @@ export function estStanding(e: Pick<QbEst, 'status'>): 'approved' | 'open' | 're
 }
 const lastOf = (customer: string) => norm(customer.split(':').map((x) => x.trim()).filter(Boolean).pop() || '')
 /** (Dec 9) the homeowner's upgrades: billed to a customer named like the contract's with a person's name before it
- *  ("Baron Builders:Park Place Project:Gordon 110 Park Place Lot 1.04" beside "Baron Builders:110 Park Place Lot
+ *  ("Acme Builders:Maple Place Project:Smith 12 Maple Place Lot 1.04" beside "Acme Builders:12 Maple Place Lot
  *  1.04"), or "upgrade" said in its customer or its note. The ids of those estimates */
 export function upgradesIn(list: QbEst[]): Set<string> {
   const names = Array.from(new Set(list.map((e) => lastOf(e.customer)))).filter(Boolean)
@@ -137,7 +137,7 @@ export function matchScore(job: Pick<Job, 'name' | 'address' | 'client'> & { id?
   if (job.qb?.ids?.includes(e.id)) return 100
   const parts = partsOf(e.customer)
   let score = 0
-  /* (Dec 9) a person's name before it is still this project ("Gordon 110 Park Place Lot 1.04": the homeowner's) */
+  /* (Dec 9) a person's name before it is still this project ("Smith 12 Maple Place Lot 1.04": the homeowner's) */
   if (surelyFor(job, e)) score += 10
   const st = streetOf(job.address) || streetOf(job.name)
   if (st && [e.customer, e.memo || '', ...e.lines.slice(0, 6).map((l) => l.desc)].some((t) => streetOf(t) === st)) score += 6

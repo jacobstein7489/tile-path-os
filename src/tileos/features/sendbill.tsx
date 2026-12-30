@@ -58,7 +58,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   return <div className="flex gap-4 border-t border-line-2 py-2.5 text-[0.9375rem] leading-snug first:border-t-0"><span className="w-16 shrink-0 text-muted">{label}</span>{children}</div>
 }
 
-/** the job it goes on in QuickBooks ("Trifecta Builders › 49 Blue River"), made there when it isn't yet. Another one can be
+/** the job it goes on in QuickBooks ("Acme Builders › 49 Oak Lane"), made there when it isn't yet. Another one can be
  *  picked: it stays with the project, for its estimates and next invoices too */
 function JobRow({ jobId }: { jobId: string }) {
   const s = useStore()

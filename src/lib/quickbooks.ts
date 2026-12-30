@@ -610,7 +610,7 @@ export const qbRecent = createServerFn({ method: "POST" })
   });
 
 /* ---------------- (Dec 9) the jobs in QuickBooks: to bring projects in ----------------
- * Every customer there (a job under a customer: "Baron Builders:110 Park Place Lot 1.04"), with its address, and what
+ * Every customer there (a job under a customer: "Acme Builders:12 Maple Place Lot 1.04"), with its address, and what
  * each was invoiced (three years back). Tile OS puts them together by address — the contract and the homeowner's
  * upgrades as one project — with the estimates (qbEstimates). Read only: nothing in QuickBooks changes */
 export type QbCust = { id: string; name: string; full: string; parentId?: string; job: boolean; addr?: string; email?: string; phone?: string; first?: string; last?: string; company?: string };

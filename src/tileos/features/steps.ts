@@ -250,7 +250,7 @@ export const FOLLOW_UPS = new Set(['change', 'layouts', 'walk', 'sheets', 'fixes
 export const READY_STAGES = ['awarded', 'setup', 'verification', 'ready', 'scheduled']
 /** the job has started — on site, touch-ups, closing out, done */
 export const IN_FIELD_STAGES = ['installation', 'punch', 'closeout', 'complete']
-/** (Dec 29, 13:08, Jacob: "I was trying to submit the daily updates for 48 Blue River, and it couldn't, because it was still in prep")
+/** (Dec 29, 13:08, Jacob: "I was trying to submit the daily updates for 48 Oak Lane, and it couldn't, because it was still in prep")
  *  every job that's ours takes a daily update, wherever it stands: the first work on it puts it in progress by itself */
 export const UPDATE_STAGES = ['awarded', 'setup', 'verification', 'ready', 'scheduled', ...IN_FIELD_STAGES]
 export const isGettingReady = (j: Job) => j.kind !== 'repair' && READY_STAGES.includes(j.stage)

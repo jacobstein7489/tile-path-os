@@ -892,7 +892,7 @@ export async function putTogether(keepId: string, otherId: string) {
 }
 /** (Dec 21) what's on one line for one person: "2 to ask", "2 to check on" (someone else is doing them) */
 export const asksWords = (ts: Task[]) => { const n = ts.length; return ts.every((t) => catOf(t) === 'tell') ? `${n} ${n === 1 ? 'question' : 'questions'}` : `${n} ${n === 1 ? 'follow-up' : 'follow-ups'}` }
-/** (Dec 21) who a line of things to ask is for, short: "Philip", "Designer", "Baron Builders" */
+/** (Dec 21) who a line of things to ask is for, short: "Sam", "Designer", "Acme Builders" */
 export function talkName(s: Store, w: TalkTo): string {
   const n = talkWho(s, w).name.replace(/^the\s+/i, '')
   return w.kind === 'person' ? PEOPLE[w.key]?.short || n : n.charAt(0).toUpperCase() + n.slice(1)

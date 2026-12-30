@@ -1,6 +1,6 @@
-/* (Dec 9) Projects from QuickBooks. Each job there is a customer, or a job under one ("Baron Builders:110 Park Place
+/* (Dec 9) Projects from QuickBooks. Each job there is a customer, or a job under one ("Acme Builders:12 Maple Place
  * Lot 1.04"). Put together by address: the contract and the homeowner's upgrades (a customer named like the contract's
- * with a person's name before it, "Baron Builders:Park Place Project:Gordon 110 Park Place Lot 1.04") are one project
+ * with a person's name before it, "Acme Builders:Maple Place Project:Smith 12 Maple Place Lot 1.04") are one project
  * with two who pay. With it, what each was approved for (its estimates, never a rejected one), what was invoiced and
  * what's still open. Brought in, each is a project to set up (Set up projects: where it stands, who's on it, the
  * dates) — what was billed and paid before comes with it, so the progress bills pick up from there. One that's here
@@ -16,11 +16,11 @@ import { estStanding, qbEstimatesAll } from './qbscope'
 export type QbJob = {
   /** its address, boiled down (the number and street, and the lot or unit when it says one) */
   key: string
-  /** the project's name: its address as QuickBooks says it ("110 Park Place Lot 1.04") */
+  /** the project's name: its address as QuickBooks says it ("12 Maple Place Lot 1.04") */
   name: string
   /** where it is: the customer's address in QuickBooks, else its name */
   address: string
-  /** who pays the contract: the builder over it ("Baron Builders"), else the customer itself (a homeowner) */
+  /** who pays the contract: the builder over it ("Acme Builders"), else the customer itself (a homeowner) */
   client: string
   clientKind: 'General contractor' | 'Homeowner'
   contract?: QbCust
@@ -47,14 +47,14 @@ export type QbJob = {
 
 const norm = (t?: string) => (t || '').toLowerCase().replace(/[^a-z0-9.]+/g, ' ').trim()
 const ADDR_WORD = /^(lot|unit|apt|apartment|suite|ste|bldg|building|no|number|house|home|model|upgrades?|the)$/i
-/** an address boiled down: its number and street, and its lot or unit when it says one ("110 park pl · lot 1.04") */
+/** an address boiled down: its number and street, and its lot or unit when it says one ("12 maple pl · lot 1.04") */
 export function placeKey(t?: string): string {
   const st = streetOf(t)
   if (!st) return ''
   const lot = norm(t).match(/\b(lot|unit|apt|suite|ste|bldg)\s+([a-z0-9.-]+)/)
   return lot ? `${st} · ${lot[1]} ${lot[2]}` : st
 }
-/** a customer's place: the address in its name — a person's name before it is the homeowner's ("Gordon 110 Park Place
+/** a customer's place: the address in its name — a person's name before it is the homeowner's ("Smith 12 Maple Place
  *  Lot 1.04"), "Upgrades" before it says so too — else the customer's own address */
 export function placeOfCust(c: Pick<QbCust, 'name' | 'full' | 'addr'>): { addr: string; who?: string; upgrades?: boolean } | null {
   let leaf = (c.full.split(':').pop() || c.name).trim()
@@ -147,7 +147,7 @@ export function qbJobsFrom(customers: QbCust[], estimates: QbEst[], invoices: Qb
   const rank = (j: QbJob) => (j.won && !j.finished ? 0 : j.won ? 1 : 2)
   return out.sort((a, b) => rank(a) - rank(b) || b.last.localeCompare(a.last) || a.name.localeCompare(b.name))
 }
-/** in a few words: who pays, the contract, the upgrades — "Baron Builders · $24,000 · Upgrades $6,100 (Gordon)" */
+/** in a few words: who pays, the contract, the upgrades — "Acme Builders · $24,000 · Upgrades $6,100 (Smith)" */
 export const qbJobWords = (j: QbJob) => [j.client, j.approved ? money(j.approved) : '', j.upgrades || j.owner ? `Upgrades${j.upgrades ? ` ${money(j.upgrades)}` : ''}${j.owner?.who ? ` (${j.owner.who})` : ''}` : ''].filter(Boolean).join(' · ')
 /** what's been invoiced: "Invoiced $12,000 · $3,000 open", "Paid in full", "Not invoiced yet" */
 export const qbBillWords = (j: QbJob) => (!j.invoiced ? (j.pending && !j.won ? `Estimate pending ${money(j.pending)}` : 'Not invoiced yet') : j.open >= 1 ? `Invoiced ${money(j.invoiced)} · ${money(j.open)} open` : `Invoiced ${money(j.invoiced)} · paid`)

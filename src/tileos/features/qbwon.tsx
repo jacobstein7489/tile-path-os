@@ -1,6 +1,6 @@
 /* (Dec 25, 16:29, Jacob: "how many times the estimate doesn't get switched to accepted in QuickBooks?… something has to
  * trigger that") Where an estimate stands, changed here and written in QuickBooks with it: Pending, Revision needed,
- * Approved, Lost. (Dec 26, 22:20: "47 Blue River… 1 pending and 2 lost, but the bottom of it says we got it") it's changed on
+ * Approved, Lost. (Dec 26, 22:20: "47 Oak Lane… 1 pending and 2 lost, but the bottom of it says we got it") it's changed on
  * the estimate itself, on its own tag, so it's never a guess which one. Approved: its job is a project from then on (made
  * if it isn't one yet) and nothing else opens ("It asked me right away to make a PO. I don't want to make a PO now"). Its
  * PO waits, on the estimate and under Purchase orders */

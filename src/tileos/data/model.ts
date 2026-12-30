@@ -326,7 +326,7 @@ export interface Job {
     upgrades?: { approved: number; billed: number; paid: number }
   }
   /** (Dec 9) who pays it in QuickBooks: the contract's customer, and the homeowner's upgrades (a customer of its own,
-   *  "Gordon 110 Park Place Lot 1.04") — kept when it's brought in from QuickBooks */
+   *  "Smith 12 Maple Place Lot 1.04") — kept when it's brought in from QuickBooks */
   qb?: { contract?: string; upgrades?: string; homeowner?: string; /** (Dec 9) its estimates in QuickBooks read into its scope (their ids) — a new one approved later is read on top */ read?: string[]; /** (Dec 25) its estimates there, approved here: its own for sure, whatever name they're under */ ids?: string[]
     /** (Dec 26) the estimate whose yes made it a project, and what it was before (a yes taken back puts it back) */ got?: { est: string; made?: boolean; was?: Partial<Job> }
     /** (Dec 26, 22:41) its PO is to make (on the list with nobody picked); the estimates whose PO was taken off the list; and

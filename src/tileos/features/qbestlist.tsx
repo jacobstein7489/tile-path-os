@@ -33,7 +33,7 @@ export const qbWord = (e: Pick<QbEst, 'status'>) => {
   if (!st) return 'Pending'
   return st === 'converted' ? 'Closed' : st[0].toUpperCase() + st.slice(1)
 }
-/** "Baron Builders:110 Park Place Lot 1.04" → its job, "110 Park Place Lot 1.04"; and whose it is, "Baron Builders" */
+/** "Acme Builders:12 Maple Place Lot 1.04" → its job, "12 Maple Place Lot 1.04"; and whose it is, "Acme Builders" */
 export const qbName = (e: Pick<QbEst, 'customer'>) => { const p = e.customer.split(':').map((x) => x.trim()).filter(Boolean); return { name: p[p.length - 1] || e.customer, of: p.length > 1 ? p[0] : '' } }
 /** the project it's for (its name or address on it). `own`: only when the job on it is that project's name — not just the
  *  customer over it ("Millennium:Millennium Fireplace" isn't surely Millennium's) */
@@ -94,7 +94,7 @@ export function useQbEstimates(): QbList {
 const money = (n: number) => (n < 0 ? `-${fmtMoney(-n, { cents: true })}` : fmtMoney(n, { cents: true }))
 /** a heading, in the estimate's own words, without the dash some start with */
 const headSaid = (t: string) => t.trim().replace(/\s+/g, ' ').replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, '')
-/** (Dec 25, Jacob's 1764 Kathleen: "LAUNDRY ROOM · - · 1") a room's name written as a line — QuickBooks' "-" item, or
+/** (Dec 25, Jacob's 12 Elm St: "LAUNDRY ROOM · - · 1") a room's name written as a line — QuickBooks' "-" item, or
  *  a line in capitals with no price — is the band over the lines under it, not a line with a dash and a 1.
  *  (Dec 28) Which ones are: lib/estheads */
 export const isRoomLine = (l: QbEstLine) => isHeading(l)

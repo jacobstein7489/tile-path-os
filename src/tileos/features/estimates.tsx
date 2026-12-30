@@ -232,7 +232,7 @@ const QbEstimatesPage = React.memo(function QbEstimatesPage({ qb }: { qb: QbList
         ...(b.standing === 'open' && nq === 'sent' ? { stand: { cid: b.key.replace(/^q/, ''), newest, qb: 'sent' as StandCat, own } } : {}),
       })
     })
-    /* (Dec 26, Jacob: "Blue River… I don't see 49. I'm not sure why") a job in QuickBooks with no estimate on it: not on
+    /* (Dec 26, Jacob: "Oak Lane… I don't see 49. I'm not sure why") a job in QuickBooks with no estimate on it: not on
        the list, but found when its name or its builder is looked for — so it's never just missing */
     if (sales) {
       const pl = placesOf(sales)

@@ -47,7 +47,7 @@ export function townOf(address: string): string {
   if (parts.length < 2) return ''
   return parts[parts.length - 1].replace(/\s+[A-Z]{2}(?:\s+\d{5}(?:-\d{4})?)?$/, '').replace(/\s+(?:Twp|Township)$/i, '').trim()
 }
-/** a job named like a place ("110 Park Place Lot 1.04", "Gordon 110 Park Place"): the street in it — "" if none */
+/** a job named like a place ("12 Maple Place Lot 1.04", "Smith 12 Maple Place"): the street in it — "" if none */
 export function streetIn(name: string): string {
   const m = String(name || '').match(/\b\d+[A-Za-z]?\s+[A-Za-z][\w .'-]*/)
   if (!m) return ''
