@@ -521,7 +521,7 @@ function Filling({ jobId, e }: { jobId: string; e: DiaryEntry }) {
     </section>
   )
 }
-/** (Dec 29, 10:18, Jacob: "Twin Oaks doesn't have a scope of work, so it opens up" something else) A job with no rooms yet, in the same
+/** (Dec 29, 10:18, Jacob: "[A job] doesn't have a scope of work, so it opens up" something else) A job with no rooms yet, in the same
  *  window: its rooms come from its estimate, looked for as soon as it opens. They're in: it goes on like every other job */
 function NoRooms({ job }: { job: Job }) {
   const s = useStore(), can = ['owner', 'pm', 'office', 'estimator'].includes(s.role)

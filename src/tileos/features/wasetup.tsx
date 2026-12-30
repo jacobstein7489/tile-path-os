@@ -186,7 +186,7 @@ function TryIt({ onClose }: { onClose: () => void }) {
     <Modal level={0} size="sm" fit onClose={onClose} title="Try a message" sub="As if it came on WhatsApp. Nothing goes out." bodyClass="px-6 pb-6 pt-2 max-sm:px-4" footer={<Button variant="primary" icon={<Send />} disabled={!text.trim()} onClick={send} className="ml-auto" data-wa-try-send>Send it</Button>}>
       <div className="flex flex-col gap-3" data-wa-try>
         <SearchSelect value={who} onChange={(v) => setWho(v as PersonKey)} search width={320} label="From" options={people.map((k) => ({ key: k, label: PEOPLE[k]?.name || k }))} />
-        <TextArea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Like: Need 4 bags of grout at 4 Blinky tomorrow" data-wa-try-text />
+        <TextArea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Like: Need 4 bags of grout at 4 Cedar tomorrow" data-wa-try-text />
       </div>
     </Modal>
   )

@@ -67,7 +67,7 @@ export function DuplicateModal({ id, level }: { id: string; level: number }) {
     >
       <div className="flex flex-col gap-4">
         <Field label="Address"><AddressInput value={address} onChange={setAddress} spot={spot ?? null} onSpot={(p) => setSpot(p || undefined)} placeholder="Street, city · or a Google Maps link" data-dup-address /></Field>
-        <Field label="Name"><TextInput data-autofocus value={name} onChange={(e) => setName(e.target.value)} placeholder={streetName(address) || 'Name · e.g. 14 Blinky'} data-dup-name /></Field>
+        <Field label="Name"><TextInput data-autofocus value={name} onChange={(e) => setName(e.target.value)} placeholder={streetName(address) || 'Name · e.g. 14 Cedar'} data-dup-name /></Field>
         <p className="text-[0.875rem] leading-relaxed text-muted" data-dup-says>
           Comes along: the client, the designer, the tile store and the scope of work ({rooms} {rooms === 1 ? 'room' : 'rooms'}, with their tiles and how each floor and wall is set). Its to-dos, orders, money and photos stay on {j.name}.
         </p>

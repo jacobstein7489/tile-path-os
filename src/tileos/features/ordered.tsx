@@ -69,7 +69,7 @@ export function crewOfJob(s: Pick<ReturnType<typeof useStore.getState>, 'prep' |
 export const phoneOf = (s: Pick<ReturnType<typeof useStore.getState>, 'team'>, who: PersonKey) => s.team.find((m) => m.key === who)?.phone || crewInfo[who]?.phone
 /** "Wed, Dec 23" — today and tomorrow said as words */
 const dayWords = (iso: string) => (iso === TODAY ? 'today' : iso === addDays(TODAY, 1) ? `tomorrow, ${dayShort(iso)}` : dayShort(iso))
-/** what the installer gets: "Hi Philip. 4 Blinky: more tiles for powder room, coming Wed, Dec 23." */
+/** what the installer gets: "Hi Philip. 4 Cedar: more tiles for powder room, coming Wed, Dec 23." */
 export function comingWords(t: Pick<Task, 'title' | 'jobId'>, jobName: string | undefined, who: PersonKey, iso: string): string {
   const what = whatOf(t.title)
   const it = jobName ? what.charAt(0).toLowerCase() + what.slice(1) : what

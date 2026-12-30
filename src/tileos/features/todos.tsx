@@ -1,4 +1,4 @@
-/* A project's to-dos, one person's — the window behind the one line on Today ("2052 West County · To do · Wrap up ·
+/* A project's to-dos, one person's — the window behind the one line on Today ("7018 Kiln Lane · To do · Wrap up ·
  * Take in tiles"): everything right here, no second page — its tick (done, quietly; the last one says so), its words
  * (tap them to change them), who (tap the circle: the same Who as everywhere), its day (tap it to move it), and ···
  * (delete it; its notes and history if you need them). (Dec 28) Done: it leaves the list, and "2 done" at the end has

@@ -482,7 +482,7 @@ function starsToUrgent(s: Data) {
 function syncPct(s: Data) {
   for (const [id, rs] of Object.entries(s.rooms || {})) {
     const j = s.jobs[id]
-    /* (Dec 22, Jacob: "4 Blinky says 0 installed… I selected already that I tiled certain areas") a project's % is its
+    /* (Dec 22, Jacob: "4 Cedar says 0 installed… I selected already that I tiled certain areas") a project's % is its
        walls and floors, with or without their square feet (each without its square feet counts the same) */
     if (!j || !['installation', 'punch'].includes(j.stage) || !rs || !rs.some((r) => r.surfaces.length)) continue
     setPctFromRooms(j, rs)

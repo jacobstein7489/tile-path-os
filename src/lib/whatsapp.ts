@@ -47,7 +47,7 @@ export const waMedia = createServerFn({ method: "POST" })
     return keepOne(data.notice, data.n).catch((e) => { console.error("whatsapp file", data.notice, e); return { ok: false as const, why: "Couldn’t get it" }; });
   });
 
-/** (Dec 23, Jacob's test: one message, three "Bring to 4 Blinky: thinset" — three screens open, each read it) the one
+/** (Dec 23, Jacob's test: one message, three "Bring to 4 Cedar: thinset" — three screens open, each read it) the one
  *  screen that reads a new message: it takes it here first, and only one gets it */
 export const waClaim = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
