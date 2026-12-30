@@ -56,6 +56,9 @@ const LIB = `/@fs${APP}/src/tileos/`
   const e5 = await e('J5'); is('what he marked before the video is in it too; nothing goes down', [e5.n, e5.pct, e5.before, await st(p, (s) => s.modals.length)], [1, ['100 0', '100'], 0, 0])
   await film('J5', 2500); await filled('J5'); const e5b = await e('J5'); is('a second video: the same update, both videos', [e5b.n, e5b.rooms.find((r) => r[0] === 'The job')[3]], [1, 'video+,video+'])
 
+  /* (18:54) "110 Park Place, we manually marked it, but I want to take a video": what he marked stays, what the video finds besides was done before, too */
+  await set(); await job('J11', 'installation'); await p.evaluate(async (LIB) => { const m = await import(`${LIB}features/progress.ts`); m.setWallProgress('J11', 'Kitchen', 'Floor', 100) }, LIB); await film('J11'); await filled('J11')
+  is('marked by hand, then filmed: nothing goes back, and nothing is on a bill or a pay', await st(p, (s) => { const e = s.diary.J11[0]; return [s.rooms.J11.map((r) => r.surfaces.map((x) => x.pct).join(' ')), e.rooms.flatMap((r) => r.items).length, (e.before || []).map((b) => `${b.room} ${b.surface} ${b.to}`), Object.values(s.jobs.J11.start.at)] }), (x) => JSON.stringify(x) === JSON.stringify([['100 0', '50'], 0, ['Powder room Floor 50'], [100, 50]]))
   /* taken back right away: nothing is left of it */
   await set(); await job('J6', 'installation'); await film('J6'); await p.click('[data-pop-undo]'); await p.waitForTimeout(1800); is('Undo: no update, nothing marked', await st(p, (s) => [(s.diary.J6 || []).length, s.rooms.J6.map((r) => r.surfaces.map((x) => x.pct).join(' '))]), [0, ['0 0', '0']])
 

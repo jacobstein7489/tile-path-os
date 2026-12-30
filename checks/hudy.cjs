@@ -4,7 +4,7 @@ const { start, open, openWin, st, shot, is, done } = require('./lib.cjs')
   const b = await start()
   for (const size of (process.env.ONLY || 'desk,phone').split(',')) {
     const p = await open(b, size, { scale: size === 'phone' ? 1.5 : 1 })
-    const W = (s) => p.locator('[role="dialog"]').last().locator(s)
+    const W = (s) => p.locator('[data-here], [role="dialog"]').last().locator(s)
     const shut = () => p.evaluate(() => window.__store.getState().closeAll()).then(() => p.waitForTimeout(250))
     await p.evaluate(() => { window.__store.getState().commit((s) => {
       const mk = (o) => ({ type: 'Money', tone: 'info', for: ['accounting'], owner: 'accounting', state: 'now', due: 'Today', log: [{ date: 'Dec 28', time: '3:40 PM', who: 'ys', text: 'Created' }], ...o })
