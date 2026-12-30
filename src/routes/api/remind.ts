@@ -4,6 +4,8 @@ import { createFileRoute } from "@tanstack/react-router";
 
 const run = async () => {
   const { remindNow, crewMorningMail } = await import("@/lib/remind.server");
+  /* (Dec 30) the emails about jobs, from the mailboxes that are switched on (lib/mailin): next to the rest, nothing waits for it */
+  const mailTurn = import("@/lib/mailin.server").then((x) => x.mailInNow()).catch((e) => { console.error("mail in", e); return { boxes: 0, on: 0, kept: 0 }; });
   /* (Dec 27) what just came on WhatsApp goes to the one it's for (lib/wasort), before the phones are told: only his rings.
      Never more than a few seconds */
   /* (Dec 29) and into its job's chat (lib/waplace): placed when it came; here, one whose job only shows now, and the one question */
@@ -32,7 +34,9 @@ const run = async () => {
   /* (Dec 26) the photos and videos that came on WhatsApp: kept, and put in their project (lib/wamedia) */
   const { waFilesNow } = await import("@/lib/wamedia.server");
   const waFiles = await waFilesNow().catch((e) => { console.error("whatsapp files", e); return { kept: 0, why: String((e as Error)?.message || e).slice(0, 200) }; });
-  return Response.json({ ...res, crewMail, dayMail, whatsapp, waPlace, waSort, waFiles }, failed ? { status: 500 } : undefined);
+  /* (it stops by itself after nine seconds) */
+  const mail = await Promise.race([mailTurn, new Promise<{ boxes: number; on: number; kept: number }>((r) => setTimeout(() => r({ boxes: 0, on: 0, kept: 0 }), 14_000))]);
+  return Response.json({ ...res, crewMail, dayMail, whatsapp, waPlace, waSort, waFiles, mail }, failed ? { status: 500 } : undefined);
 };
 
 export const Route = createFileRoute("/api/remind")({

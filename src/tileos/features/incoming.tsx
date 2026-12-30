@@ -124,7 +124,7 @@ function newsNow(s: Store): News[] {
   notesNow(s).forEach(({ t, l }) => out.push({ key: noteTag(t, l.at), who: l.who, title: `${short(l.who)}: ${l.text}`, sub: line(jobOf(t.jobId), t.short || t.title), open: () => useStore.getState().open({ t: 'task', id: t.id }) }))
   meetingsNow(s).forEach((e) => out.push({ key: evTag(e), who: e.by, title: `${short(e.by)} set ${e.kind === 'walkthrough' ? 'a walkthrough' : 'a meeting'} with you`, sub: line(e.title, e.date === TODAY ? timeLabel(e.start) : `${labelFromIso(e.date)}, ${timeLabel(e.start)}`), open: () => useStore.getState().open({ t: 'event', id: e.id }) }))
   nudgedSteps(s).forEach(({ job, step, n }) => out.push({ key: stepTag(job, step, n!.at), who: n!.by, title: `${short(n!.by)} reminded you`, sub: line(jobOf(job.id), step.short || step.label), open: () => openStep(job.id, step.key) }))
-  updatesNow(s).filter((n) => n.wa || !/^(Note|Urgent|New) from /.test(n.text)).forEach((n) => {
+  updatesNow(s).filter((n) => !n.mail).filter((n) => n.wa || !/^(Note|Urgent|New) from /.test(n.text)).forEach((n) => {
     if (n.wa?.whose && n.wa.whose !== me) return
     const v = readNotice(n, jobOf(n.jobId))
     out.push({ key: updTag(n), who: v.who, title: summaryOf(n, v), sub: line(n.wa ? 'WhatsApp' : undefined, jobOf(n.jobId)), open: () => { readUpdate(n.id); const st = useStore.getState(); if (n.open?.t) st.open(n.open as never); else st.go({ page: 'inbox' }) } })

@@ -74,13 +74,13 @@ export const WA_FORMS: WaForm[] = [
     key: "remind", name: "cobblestone_reminder", label: "Reminder before",
     about: "Before a measure, a walkthrough or a meeting: to the people on it from the field.",
     text: "Hi {{1}}, a reminder: {{2}} at {{3}}, {{4}}. Reply here if anything changes.",
-    example: ["Yakov", "the measure", "12 Blinky", "today at 9:00 AM"],
+    example: ["Yakov", "the measure", "12 Cedar", "today at 9:00 AM"],
   },
   {
     key: "happened", name: "cobblestone_check", label: "Did it happen",
     about: "When its time is over and it isn’t marked done: did it happen?",
     text: "Hi {{1}}, did {{2}} at {{3}} happen today? Please reply Yes or No.",
-    example: ["Yakov", "the measure", "12 Blinky"],
+    example: ["Yakov", "the measure", "12 Cedar"],
   },
 ];
 

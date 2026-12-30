@@ -5,6 +5,7 @@
  *   the preview on claude.ai: Claude, through the page (the viewer allows it once) */
 import { REAL } from '@/tileos/lib/save'
 import type { ReadStep } from '@/tileos/lib/reading'
+import { isSheet, sheetPages } from '@/tileos/lib/sheetpages'
 import type { Job } from '@/tileos/data/model'
 import type { Room, Tile } from '@/tileos/data/jobs'
 
@@ -136,6 +137,9 @@ async function pdfPages(f: File, max: number, onPage?: (done: number, total: num
   } finally { await pdf.destroy() }
   return out
 }
+/** what the tile paperwork can be: a PDF, pictures of it, or an Excel sheet */
+export const isPaper = (f: { name: string; type: string }) => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name) || isSheet(f)
+export const PAPER_ACCEPT = 'application/pdf,image/*,.xlsx,.xlsm,.csv'
 /** every page of every file as a picture, up to `max` — saying how far it got (each page opened, of how many) */
 export async function pagesOf(files: File[], max = MAX_PAGES, onStep?: (s: ReadStep) => void): Promise<Blob[]> {
   const out: Blob[] = []
@@ -143,7 +147,9 @@ export async function pagesOf(files: File[], max = MAX_PAGES, onStep?: (s: ReadS
     const f = files[k]
     if (out.length >= max) break
     const later = files.length - k - 1
-    if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) out.push(...(await pdfPages(f, max - out.length, (d, n) => onStep?.({ phase: 'pages', done: out.length + d, total: out.length + n + later }))))
+    /* (Dec 30) an Excel sheet: its rows, drawn as pages */
+    if (isSheet(f)) { onStep?.({ phase: 'pages', done: out.length, total: out.length + 1 + later }); out.push(...(await sheetPages(f, max - out.length).catch(() => []))) }
+    else if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) out.push(...(await pdfPages(f, max - out.length, (d, n) => onStep?.({ phase: 'pages', done: out.length + d, total: out.length + n + later }))))
     else if (/^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|heic)$/i.test(f.name)) { onStep?.({ phase: 'pages', done: out.length, total: out.length + 1 + later }); out.push(await imagePage(f)) }
   }
   return out

@@ -286,7 +286,7 @@ const OneLook = React.createContext(false)
 /** the one button on a row (requests.tsx keeps it, for the On my way / Dropped off pair too) */
 const TBTN = ROW_BTN
 /** the Project column of a line about several projects: one or two → by name; more → how many */
-/** (Dec 8) two or more: how many — two names made the line two lines tall ("114 Park Place, 10 Blinky") */
+/** (Dec 8) two or more: how many — two names made the line two lines tall ("114 Park Place, 10 Cedar") */
 export const projectsWord = (s: Store, ids: (string | undefined)[], names?: string[]) => {
   const u = Array.from(new Set(names || ids.filter((x): x is string => !!x).map((id) => s.jobs[id]?.name || id)))
   return u.length <= 1 ? u.join('') : `${u.length} projects`
@@ -383,7 +383,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
   /** (Dec 21, 22:33) its whole words, when the line shows a short one: a computer has the room (the same words as its
    *  window), a phone keeps the short line */
   long?: string
-  /** (Dec 22) no project: who it's about ("Moishe", "Donna Dee") — said where the project would be, instead of General */
+  /** (Dec 22) no project: who it's about ("Sam", "Rose Lane") — said where the project would be, instead of General */
   aboutWho?: string
   when?: React.ReactNode; whenTone?: 'bad' | 'warn' | 'strong' | 'quiet' | 'new'; icon?: React.ReactNode; title: React.ReactNode; detail?: React.ReactNode; project?: string
   /** its next step, as a button: Called, Ordered, Send, Remind… (none: the line itself opens it) */
@@ -897,9 +897,9 @@ export function talkName(s: Store, w: TalkTo): string {
   const n = talkWho(s, w).name.replace(/^the\s+/i, '')
   return w.kind === 'person' ? PEOPLE[w.key]?.short || n : n.charAt(0).toUpperCase() + n.slice(1)
 }
-/** the one message: "Hi Donna, about 4 Blinky:" and each thing to ask, numbered (one thing: on the same line) */
+/** the one message: "Hi Dana, about 4 Cedar:" and each thing to ask, numbered (one thing: on the same line) */
 export function asksMessage(s: Store, ts: Task[], w?: TalkTo): string {
-  /* "Hi Philip", "Hi Donna" — a company or a role: just "Hi" */
+  /* "Hi Philip", "Hi Dana" — a company or a role: just "Hi" */
   const name = w ? talkName(s, w) : ''
   const greet = !w ? '' : w.kind === 'person' ? PEOPLE[w.key]?.short || '' : w.kind === 'name' && !/^the\s/i.test(w.name) && !s.suppliers.some((x) => x.name.toLowerCase() === w.name.toLowerCase()) ? w.name.split(' ')[0] : w.kind === 'client' && !/^the client$/i.test(name) ? name.split(' ')[0] : ''
   const jobs = Array.from(new Set(ts.map((t) => t.jobId).filter((j) => !!s.jobs[j])))

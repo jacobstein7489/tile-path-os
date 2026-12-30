@@ -41,6 +41,7 @@ import { isOff } from './active'
 import { poRatio, crewQuotes, bestQuote, soldOf, LABOR_LINE, type Ratio } from './poratio'
 import { freeEsts } from './poest'
 import { PaperRead, useReadBusy, usePaperReview } from './paperread'
+import { isPaper, PAPER_ACCEPT } from './reader'
 import { AddRoomButton } from './roomedit'
 import { ScopeStart } from './job/scope-tab'
 import { LayoutsList } from './layout'
@@ -418,14 +419,16 @@ function StepPanel({ job, v, roomy, goTo, bare }: { job: Job; v: StepView; roomy
   const onSite = v.key === 'heights' || v.key === 'level' || v.key === 'delivered' || (v.key === 'fixes' && v.state === 'now')
   const hist = stepHistory(s, job, v)
   const gap = roomy ? 'mt-5' : 'mt-4'
+  /* (Dec 30) what was just read is there to check, though that finished the step: till he's looked at it */
+  const read = usePaperReview(job.id) && ['getpaper', 'rooms', 'qty'].includes(v.key) && (mine || admin)
   return (
     <>
       {!bare && <StepStatus job={job} v={v} me={me} mine={mine} admin={admin} onSite={onSite} take={take} goTo={goTo} />}
       {/* done: what came of it, for everyone — its person can open the work again to change something */}
       {v.state === 'done' ? (
         <div className={cn('flex flex-col gap-3', !bare && gap)} data-step-done>
-          <StepResult job={job} v={v} />
-          {(mine || admin) && <DoneChange job={job} v={v} />}
+          {!read && <StepResult job={job} v={v} />}
+          {(mine || admin) && <DoneChange job={job} v={v} read={read} />}
         </div>
       ) : mine || (bare && admin && !locked) ? (
         /* yours — or, in a window of the same step on many projects, the admin's to do for whoever has it */
@@ -452,9 +455,9 @@ function StepPanel({ job, v, roomy, goTo, bare }: { job: Job; v: StepView; roomy
 }
 
 /** a finished step's person: the work stays one tap away, to change something after it's done */
-function DoneChange({ job, v }: { job: Job; v: StepView }) {
+function DoneChange({ job, v, read }: { job: Job; v: StepView; /** what was just read is on screen */ read?: boolean }) {
   const [open, setOpen] = React.useState(false)
-  return open ? (
+  return open || read ? (
     <fieldset className="m-0 min-w-0 border-0 p-0" data-done-change><Body job={job} v={v} /></fieldset>
   ) : (
     <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 self-start text-[0.8125rem] font-semibold text-brand-700 hover:underline" data-done-open>Change something here<ChevronDown className="h-3.5 w-3.5" /></button>
@@ -836,7 +839,6 @@ function SendOurQty({ job }: { job: Job }) {
     </Block>
   )
 }
-const PAPER_OK = (f: File) => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name)
 
 /** 1 · someone gets the paperwork from the store and puts it here */
 function GetPaper({ job, v }: { job: Job; v: StepView }) {
@@ -846,8 +848,8 @@ function GetPaper({ job, v }: { job: Job; v: StepView }) {
   const [busy, setBusy] = React.useState(false)
   const kept = s.files.filter((f) => f.jobId === job.id && f.kind === 'paperwork')
   const up = async (list: File[]) => {
-    const files = list.filter(PAPER_OK)
-    if (!files.length) { toast('Pick a PDF or photos of the paperwork'); return }
+    const files = list.filter(isPaper)
+    if (!files.length) { toast('Pick a PDF, photos or an Excel sheet of the paperwork'); return }
     setBusy(true)
     try { await keepFiles(job.id, files, 'paperwork') } finally { setBusy(false) }
   }
@@ -887,10 +889,10 @@ function GetPaper({ job, v }: { job: Job; v: StepView }) {
         <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600 shadow-xs"><Upload className="h-5 w-5" /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[0.90625rem] font-semibold text-ink">{kept.length ? 'Newer paperwork? Upload it too' : 'Upload the paperwork when it comes'}</span>
-          <span className="block text-[0.8125rem] text-muted">PDF or photos</span>
+          <span className="block text-[0.8125rem] text-muted">A PDF, photos or an Excel sheet</span>
         </span>
         <Button size="sm" variant="primary" icon={<Upload />} disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : 'Upload'}</Button>
-        <input ref={input} type="file" multiple accept="application/pdf,image/*" className="hidden" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void up(l) }} />
+        <input ref={input} type="file" multiple accept={PAPER_ACCEPT} className="hidden" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void up(l) }} />
       </div>
       {v.state !== 'done' && (
         <Actions>

@@ -1,4 +1,4 @@
-/* (Dec 26, Jacob: "Shia is the manager for Park Place and for Canon. How's it going to know which job it is for?… every time
+/* (Dec 26, Jacob: "[A contractor’s man] is the manager for two of our jobs. How's it going to know which job it is for?… every time
  * someone sends a video, it should be part of the collection") which project a WhatsApp message is about, worked out from
  * who sent it and what was said. No store and no server here, so the office's app and the server decide the same way
  * (and it's tested on its own). In order:
@@ -161,9 +161,9 @@ export function filesSaid(all: WaFile[]): string {
   const one = vids + pics < n ? "file" : vids === n ? "video" : pics === n ? "photo" : "";
   return n === 1 ? one : one ? `${n} ${one}s` : `${n} photos and videos`;
 }
-/** the line in the project's history: "4 photos · Shia on WhatsApp" */
+/** the line in the project's history: "4 photos · Sam on WhatsApp" */
 export const histLine = (files: WaFile[], from: string) => { const w = filesSaid(files); return `${w.charAt(0).toUpperCase()}${w.slice(1)} · ${from}`; };
-/** who a message is from, on its files in the project: "Shia on WhatsApp"; one of ours: "Sent on WhatsApp" */
+/** who a message is from, on its files in the project: "Sam on WhatsApp"; one of ours: "Sent on WhatsApp" */
 export const fromWords = (wa: { echo?: boolean; name?: string }, name?: string) => (wa.echo ? "Sent on WhatsApp" : `${name || wa.name || "Someone"} on WhatsApp`);
 /** the record a project keeps for one of them: the same id whoever makes it, so it's never there twice */
 export function fileRec(msg: { id: string; at: string }, f: WaFile, o: { jobId: string; /** one of ours ('' : someone from outside) */ by: string; from: string }) {

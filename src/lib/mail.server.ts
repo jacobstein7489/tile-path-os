@@ -8,7 +8,9 @@ export const mailConfigured = () => !!mailKey();
 
 export type Attachment = { filename: string; content: string /* base64 */; /** shown inside the email: <img src="cid:…"> */ content_id?: string; content_type?: string };
 export type Mail = { from: string; to: string[]; cc?: string[]; bcc?: string[]; replyTo?: string[]; subject: string; html: string; text?: string; attachments?: Attachment[]; /** false: no copy to the sender (an invite — its link is theirs alone) */ copy?: boolean; /** a reply on an email that went out before: the ids Resend gave the emails already on that thread (oldest
- *  first) — the reply carries their Message-IDs, so it lands on that same thread, in their inbox and in ours */ thread?: string[] };
+ *  first) — the reply carries their Message-IDs, so it lands on that same thread, in their inbox and in ours */ thread?: string[];
+  /** (Dec 30) the answer to an email that came in: its Message-ID, and the ones it answers */ answer?: { mid: string; refs?: string[] };
+  /** (Dec 30) its line in Tile OS: on the email, so its copy in our own mailbox isn't taken for a new one (lib/mailin.server) */ mark?: string };
 
 const EMAIL = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
 const clean = (list?: string[]) => Array.from(new Set((list || []).map((x) => String(x || "").trim().toLowerCase()).filter((x) => EMAIL.test(x)))).slice(0, 20);
@@ -74,12 +76,18 @@ export async function send(m: Mail): Promise<{ ok: true; id: string; from: strin
   if (m.attachments?.length) body.attachments = m.attachments.slice(0, 40);
   /* a reply: on the same thread as the emails before it — In-Reply-To the last one, References all of them */
   let threaded = false;
+  const mark = { "X-Tile-OS": /^[\w.-]{1,80}$/.test(m.mark || "") ? m.mark! : "1" };
+  body.headers = mark;
   if (m.thread?.length) {
     const ids = (await Promise.all(m.thread.slice(-8).map(messageIdOf))).filter(Boolean);
     if (ids.length) {
-      body.headers = { "In-Reply-To": ids[ids.length - 1], References: ids.join(" ") };
+      body.headers = { ...mark, "In-Reply-To": ids[ids.length - 1], References: ids.join(" ") };
       threaded = true;
     }
+  }
+  if (m.answer?.mid) {
+    const ids = [...(m.answer.refs || []).slice(-12), m.answer.mid].filter((x, i, l) => /^[^<>\s]+@[^<>\s]+$/.test(x) && l.indexOf(x) === i).map((x) => `<${x}>`);
+    if (ids.length) { body.headers = { ...mark, "In-Reply-To": ids[ids.length - 1], References: ids.join(" ") }; threaded = true; }
   }
   try {
     const res = await fetch(`${RESEND}/emails`, { method: "POST", headers: { Authorization: `Bearer ${mailKey()}`, "Content-Type": "application/json", "User-Agent": UA }, body: JSON.stringify(body) });

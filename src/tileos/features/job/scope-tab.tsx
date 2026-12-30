@@ -42,6 +42,7 @@ import { PatternPic, PatternPick, DirPick } from '../patternpic'
 import { TilePicker } from '../tilepick'
 import { QbScopeButton } from '../qbscopeui'
 import { scopeFor, useAutoScope } from '../qbauto'
+import { PAPER_ACCEPT } from '../reader'
 const IN_FIELD = ['scheduled', 'installation', 'punch', 'closeout', 'complete']
 
 /* ---------------- where a tile stands: ordered? here? short? ---------------- */
@@ -134,7 +135,7 @@ export function ScopeStart({ job, bare, onAdded }: { job: Job; /** just the butt
       {can && (
         <>
           <div className="mt-3">
-            <input ref={file} type="file" accept="application/pdf,image/*" className="hidden" aria-label="Its estimate or tile paperwork" data-scope-estimate onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; read(f) }} />
+            <input ref={file} type="file" accept={PAPER_ACCEPT} className="hidden" aria-label="Its estimate or tile paperwork" data-scope-estimate onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; read(f) }} />
             <span className="flex flex-wrap items-center gap-2">
               <Button variant="primary" size="sm" icon={<Upload />} onClick={() => file.current?.click()} data-scope-estimate-btn>Upload the estimate or paperwork</Button>
               {/* (Dec 7) or its estimate in QuickBooks (the real app, connected) */}

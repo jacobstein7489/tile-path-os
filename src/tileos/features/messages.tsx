@@ -37,7 +37,7 @@ export function stampOf(at?: string): { iso: string; min: number; sec: number; t
   const iso = day > TODAY ? TODAY : day, min = d.getHours() * 60 + d.getMinutes(), sec = d.getSeconds() + d.getMilliseconds() / 1000
   return { iso, min, sec, t: dayMs(iso) + min * 60_000 + sec * 1000 }
 }
-const waDay = (n: Notice) => stampOf(n.wa?.at)
+const waDay = (n: Notice) => stampOf(n.wa?.at || n.mail?.at)
 export function noticeDay(n: Notice): { iso: string; min?: number } {
   const wad = waDay(n)
   if (wad) return { iso: wad.iso, min: wad.min }

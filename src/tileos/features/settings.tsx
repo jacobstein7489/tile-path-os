@@ -34,6 +34,7 @@ import { REAL, type WaitingPerson, appUrl } from '@/tileos/lib/save'
 import { SearchSelect, MultiSelect } from '@/tileos/components/ui/select'
 import { WhatsAppCard } from './wasetup'
 import { QbConnectCard, EmailCard } from './qbui'
+import { MailInCard } from './mailset'
 import { MailWordsCard } from './mailwords'
 import { TODAY } from '@/tileos/lib/today'
 import { BUILT } from '@/tileos/lib/version'
@@ -63,7 +64,7 @@ const SECTIONS: { group: string; items: { key: Section; label: string; about: st
     { key: 'rules', label: 'Company rules', about: 'Change a rule once. Every project follows it.', icon: ShieldCheck },
     { key: 'numbers', label: 'Material numbers', about: 'What each material covers. Every material list is worked out from these.', icon: Calculator },
     { key: 'commission', label: 'Commission', about: 'The rate and the salespeople. Only the owner sees this.', icon: Percent },
-    { key: 'email', label: 'Email', about: 'Who each email comes from, who gets a copy, and what it says.', icon: Mail },
+    { key: 'email', label: 'Email', about: 'Which mailboxes come in, who each email comes from, and what it says.', icon: Mail },
     { key: 'connections', label: 'Connections', about: '', icon: Plug },
   ] },
   /* one company, its own real work: no practice projects, no samples, and nothing that wipes everything out */
@@ -1124,6 +1125,7 @@ function EmailTab() {
   return (
     <div className="flex flex-col gap-4" data-email-settings>
       <EmailCard compact />
+      <MailInCard />
       <Card pad={false} className="overflow-hidden">
         <div className={cn(HEAD_ROW, MAIL_COLS, 'items-center px-5 max-md:hidden')}>
           <span>Email</span>

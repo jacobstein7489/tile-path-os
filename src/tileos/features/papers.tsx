@@ -22,6 +22,7 @@ import type { Job } from '@/tileos/data/model'
 import type { FileRec } from '@/tileos/data/jobs'
 import { estimateInto, bringInFiles, paperMark } from './bringin'
 import { readPaperworkFor } from './paperread'
+import { isPaper } from './reader'
 import { projectIn } from '@/tileos/lib/projectin'
 import { ListHead, WinTile, WIN_LIST_CARD } from './winhead'
 
@@ -53,7 +54,7 @@ export function projectOfPaper(s: Store, name: string): Job | undefined {
   const words = name.replace(/\.[a-z0-9]{2,5}$/i, '')
   return projectIn(words, openJobs(s)) || projectIn(words, Object.values(s.jobs))
 }
-const READABLE = (f: File) => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name)
+const READABLE = isPaper
 
 /* one reading at a time — a stack of papers doesn't jam the AI; each waits its turn (closing a window doesn't stop it) */
 let queue: Promise<unknown> = Promise.resolve()

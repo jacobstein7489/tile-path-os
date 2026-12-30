@@ -179,7 +179,7 @@ export function detailInto(r: Room, key: string) {
   })
 }
 const SURF_KEY = (label?: string) => SURFACES.find((x) => x.label.toLowerCase() === (label || '').toLowerCase())?.key
-/** (Dec 24, Jacob: "12 Blinky… why isn't the regular floor and walls there? I didn't see it in the scope of work
+/** (Dec 24, Jacob: "12 Cedar… why isn't the regular floor and walls there? I didn't see it in the scope of work
  *  whatsoever") a line that doesn't say which surface it tiles (an estimate brought in from QuickBooks: "Lg Floor Tile
  *  Install", "Wall Tile Install", "Shower Floor") — its surface from its item's name. Never a floor or a wall dropped */
 export function surfaceFromItemName(name?: string): string | undefined {

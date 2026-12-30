@@ -90,6 +90,8 @@ export interface Rules {
   autoWho?: Record<string, PersonKey>
   /** (Dec 27) who gets what on the office's WhatsApp (Settings, WhatsApp): the job, the bills, the prices (none picked: the usual one) */
   waWho?: import('@/lib/wasort').WaWho
+  /** (Dec 30) the mailboxes emails about jobs come in from (Settings, Email), by address: switched on, and when; whose each one is */
+  mailIn?: { on?: Record<string, string>; whose?: Record<string, PersonKey> }
   /** (Dec 27) the day's updates in one email, by themselves in the evening: to these people (none set: the owners) and any other address, and the hour at the latest (none set: 7 PM). Off: autoOff 'day-mail' */
   dayMail?: { to?: PersonKey[]; extra?: string[]; at?: number }
   /** the crew list, emailed when it's sent: to these people (none set: everyone on the team but estimating), or off */
@@ -482,7 +484,7 @@ function starsToUrgent(s: Data) {
 function syncPct(s: Data) {
   for (const [id, rs] of Object.entries(s.rooms || {})) {
     const j = s.jobs[id]
-    /* (Dec 22, Jacob: "4 Blinky says 0 installed… I selected already that I tiled certain areas") a project's % is its
+    /* (Dec 22, Jacob: "4 Cedar says 0 installed… I selected already that I tiled certain areas") a project's % is its
        walls and floors, with or without their square feet (each without its square feet counts the same) */
     if (!j || !['installation', 'punch'].includes(j.stage) || !rs || !rs.some((r) => r.surfaces.length)) continue
     setPctFromRooms(j, rs)

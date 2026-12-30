@@ -133,7 +133,7 @@ const setAfter = (t: Task, day: string, time: number) => {
   return at != null && at > time;
 };
 type Meeting = { id: string; jobId?: string; kind?: string; title: string; date: string; start: number; dur?: number; people?: string[]; where?: string; by?: string; done?: boolean | string };
-type Notice = { id: string; jobId?: string; text: string; unread?: boolean; open?: { t: string; [k: string]: any }; for?: string[]; by?: string; kind?: string; /** (Dec 27) a WhatsApp message: who it's for (lib/wasort) */ wa?: { whose?: string; topic?: string; echo?: boolean } };
+type Notice = { id: string; jobId?: string; text: string; unread?: boolean; mail?: unknown; open?: { t: string; [k: string]: any }; for?: string[]; by?: string; kind?: string; /** (Dec 27) a WhatsApp message: who it's for (lib/wasort) */ wa?: { whose?: string; topic?: string; echo?: boolean } };
 /** a record and when it was saved: its day (where the person is) and the moment */
 export type Rec<T> = { data: T; saved: string; at?: number };
 /* what someone sent you that can't wait: said the way a phone shows it, a title and a line under it */
@@ -184,6 +184,8 @@ export function inboxHas(n: Notice, person: string, role?: string): boolean {
  *  you something, wrote you, reminded you or needs something from you; the office, an answer on a PO. The rest (done,
  *  delivered, the day's updates, the crew list, what changed in QuickBooks) waits in the Inbox, under Updates */
 export function worthABuzz(n: Notice, role?: string): boolean {
+  /* (Dec 30) an email: Gmail or Outlook rang already */
+  if (n.mail) return false;
   if (n.wa) return true;
   const t = String(n.text || "");
   if (/^(?:New|Urgent|Note) from /.test(t) || /^\S+ (?:reminded you|sent you a list|needs you to pick up)\b/.test(t) || (/ needs .+ at .+ · by /.test(t) && !!n.for)) return true;

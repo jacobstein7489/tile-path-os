@@ -435,7 +435,7 @@ export type WinBand = {
   tone: 'talk' | 'go' | 'problem' | 'plain'
   /** the small word over the name — "Talk to", "Go to", "To do", "Problem" (tap it to put it in another: cat) */
   label: string
-  /** who or where: "Jose (Jersey)", "15 Blinky" */
+  /** who or where: "Jose (Jersey)", "15 Cedar" */
   name?: React.ReactNode
   /** its circle (a person's) — else its icon in a circle */
   face?: React.ReactNode
@@ -628,7 +628,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   const same = (x: string, y: React.ReactNode) => typeof y === 'string' && x.trim().toLowerCase() === y.trim().toLowerCase()
   const b = b0 && !b0.name && !b0.face && !b0.action && !(cat?.onPick && cat.options?.length) && same(b0.label, title) ? undefined : b0
   const showPlace = hasPlace && !b?.hasPlace && !strip
-  /* (Dec 21, 19:42) its kind, quiet, beside its project: "West County · To do" — tapped, it goes in another kind */
+  /* (Dec 21, 19:42) its kind, quiet, beside its project: "Kiln Lane · To do" — tapped, it goes in another kind */
   /* (Dec 24) its kind: a small tag — soft red for a problem, soft gray for the rest */
   const kindCls = cn('inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-wash px-2.5 text-[0.8125rem] font-semibold leading-none', b?.tone === 'problem' ? 'text-bad-600' : 'text-ink')
   const labelEl = b ? (cat?.onPick && cat.options?.length ? (

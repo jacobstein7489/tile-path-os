@@ -4,10 +4,11 @@
 import * as React from 'react'
 import { ArrowLeft, Upload, ExternalLink, FileText, Loader2, PencilLine } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { Button } from '@/tileos/components/ui/core'
+import { Button, CloseButton } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
 import { fileUrl, filesOfDoc, isPdf, isImage, sizeLabel, keepFiles, renameFile } from '@/tileos/lib/files'
+import { isSheet, sheetPages } from '@/tileos/lib/sheetpages'
 import { docUploaded } from './estflow'
 
 /** the bar on top of something opened inside a window: back, what it is, its buttons */
@@ -93,8 +94,41 @@ export function PdfPages({ url, name }: { url: string; name: string }) {
   )
 }
 
+/** (Dec 30) an Excel sheet, seen right here: its rows drawn as pages (lib/sheetpages). It can't be drawn: it's there to download */
+function SheetView({ url, name, type }: { url: string; name: string; type: string }) {
+  const [pages, setPages] = React.useState<{ src: string; w: number; h: number }[] | null>(null), [failed, setFailed] = React.useState(false)
+  React.useEffect(() => {
+    let live = true
+    const made: string[] = []
+    setPages(null); setFailed(false)
+    void (async () => {
+      try {
+        const file = new File([await (await fetch(url)).blob()], name, { type }), out: { src: string; w: number; h: number }[] = []
+        for (const b of await sheetPages(file, 20)) { const i = await createImageBitmap(b), src = URL.createObjectURL(b); made.push(src); out.push({ src, w: i.width, h: i.height }); i.close() }
+        if (live) { if (out.length) setPages(out); else setFailed(true) }
+      } catch { if (live) setFailed(true) }
+    })()
+    return () => { live = false; made.forEach((u) => URL.revokeObjectURL(u)) }
+  }, [url]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (failed) return <Download url={url} name={name} />
+  return (
+    <div className="scroll-soft absolute inset-0 overflow-y-auto overscroll-contain px-4 py-4 max-sm:px-2 max-sm:py-2" data-sheet-pages={pages?.length ?? 0}>
+      <div className="mx-auto flex max-w-[64rem] flex-col items-center gap-3">
+        {pages ? pages.map((p, i) => <img key={p.src} src={p.src} alt={`${name} · page ${i + 1}`} className="block h-auto max-w-full rounded-[0.1875rem] bg-white shadow-[0_0.0625rem_0.25rem_rgba(17,19,24,.18)]" style={{ width: p.w, aspectRatio: `${p.w} / ${p.h}` }} />) : <div className="flex items-center justify-center gap-2 py-6 text-[0.875rem] text-muted"><Loader2 className="h-5 w-5 animate-spin" />Opening {name}</div>}
+      </div>
+    </div>
+  )
+}
+const Download = ({ url, name }: { url: string; name: string }) => (
+  <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+    <FileText className="h-8 w-8 text-muted" />
+    <span className="text-[0.9375rem] font-semibold text-ink">{name}</span>
+    <a href={url} download={name} className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 text-[0.875rem] font-semibold text-white">Download it</a>
+  </div>
+)
+
 /** one of the estimate's documents ("Spec book"), or any file by its id, shown in place */
-export function DocPanel({ jobId, doc, fileId, onBack, back, rename }: { jobId: string; doc?: string; fileId?: string; onBack: () => void; back?: string; /** opened to rename it */ rename?: boolean }) {
+export function DocPanel({ jobId, doc, fileId, onBack, back, rename, win }: { jobId: string; doc?: string; fileId?: string; onBack: () => void; back?: string; /** opened to rename it */ rename?: boolean; /** its own window: the bar is the window's top, with its ✕ */ win?: boolean }) {
   const s = useStore()
   const list = doc ? filesOfDoc(s.files, jobId, doc) : s.files.filter((f) => f.id === fileId)
   const [pick, setPick] = React.useState<string | null>(null)
@@ -155,6 +189,7 @@ export function DocPanel({ jobId, doc, fileId, onBack, back, rename }: { jobId: 
             {rec && !naming && <button type="button" onClick={() => { setNm(rec.name); setNaming(true) }} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[0.8125rem] font-semibold text-ink-2 hover:bg-wash" aria-label="Rename it" title="Rename it" data-file-rename><PencilLine className="h-4 w-4" /><span className="max-sm:hidden">Rename</span></button>}
             {url && <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[0.8125rem] font-semibold text-ink-2 hover:bg-wash" aria-label="Open it in its own tab" data-file-tab><ExternalLink className="h-4 w-4" /><span className="max-sm:hidden">New tab</span></a>}
             {doc && rec && <Button size="sm" icon={<Upload />} disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Adding…' : 'Newer version'}</Button>}
+            {win && <CloseButton onClick={onBack} className="max-sm:hidden" />}
           </>
         }
       />
@@ -181,13 +216,7 @@ export function DocPanel({ jobId, doc, fileId, onBack, back, rename }: { jobId: 
           <PdfPages url={url} name={rec.name} />
         ) : isImage(rec) ? (
           <img src={url} alt={rec.name} className="absolute inset-0 m-auto max-h-full max-w-full object-contain p-4" />
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-            <FileText className="h-8 w-8 text-muted" />
-            <span className="text-[0.9375rem] font-semibold text-ink">{rec.name}</span>
-            <a href={url} download={rec.name} className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 text-[0.875rem] font-semibold text-white">Download it</a>
-          </div>
-        )}
+        ) : isSheet(rec) ? <SheetView url={url} name={rec.name} type={rec.type} /> : <Download url={url} name={rec.name} />}
         {over && rec && <div className="pointer-events-none absolute inset-3 flex items-center justify-center rounded-2xl border-2 border-dashed border-brand-500 bg-brand-50/90 text-[1rem] font-semibold text-brand-700">Drop it. It becomes the newest {word}</div>}
       </div>
     </div>
@@ -199,8 +228,9 @@ export function FileModal({ id, back, rename, level }: { id: string; back?: stri
   const s = useStore()
   const rec = s.files.find((f) => f.id === id)
   return (
-    <Modal level={level} size="xl" tall onClose={s.close} title={rec?.name || 'File'} header={<span className="sr-only">{rec?.name || 'File'}</span>} bodyClass="p-0">
-      {rec ? <div className="h-full [&_[data-panelbar]]:pr-14"><DocPanel jobId={rec.jobId} fileId={rec.id} onBack={s.close} back={back || 'Back'} rename={rename} /></div> : <div className="p-10 text-center text-[0.875rem] text-muted">This file isn’t here anymore.</div>}
+    /* (Dec 30) its bar is the window's top: one way back, and the file has all the rest of it */
+    <Modal level={level} size="xl" tall ownHead onClose={s.close} title={rec?.name || 'File'} bodyClass="overflow-hidden">
+      {rec ? <div className="h-full [&_[data-panelbar]]:min-h-[4.25rem] [&_[data-panelbar]]:sm:px-6 max-sm:[&_[data-panelbar]]:min-h-0 max-sm:[&_[data-panelbar]]:pt-[max(0.5rem,env(safe-area-inset-top,0px))]"><DocPanel jobId={rec.jobId} fileId={rec.id} onBack={s.close} back={back || 'Back'} rename={rename} win /></div> : <div className="flex items-center gap-4 p-6 text-[0.875rem] text-muted"><span className="min-w-0 flex-1">This file isn’t here anymore.</span><CloseButton onClick={s.close} /></div>}
     </Modal>
   )
 }

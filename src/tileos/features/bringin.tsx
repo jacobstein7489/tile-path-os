@@ -18,7 +18,7 @@ import { fmtMoney, CREWS, PEOPLE, type Customer, type Job, type PersonKey } from
 import { isOff } from './active'
 import { CUSTOMERS, type Room } from '@/tileos/data/jobs'
 import { keepFiles } from '@/tileos/lib/files'
-import { pagesOf, askAI, jsonIn, ReadError, MAX_PAGES } from './reader'
+import { pagesOf, askAI, isPaper, jsonIn, PAPER_ACCEPT, ReadError, MAX_PAGES } from './reader'
 import { startReading, stepReading, endReading, failReading, type ReadStep } from '@/tileos/lib/reading'
 import { companySteps } from './steps'
 import { readPaperworkFor } from './paperread'
@@ -180,7 +180,7 @@ type Card = {
   /** the project that's already in Tile OS (from Asana) this estimate is for — it gets the rooms; '' makes a new one */
   into: string
 }
-const READABLE = (f: File) => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name)
+const READABLE = isPaper
 const bare = (f: string) => f.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim()
 const clientOf = (name: string): Customer | undefined => { const k = norm(name); return k ? Object.values(CUSTOMERS).find((c) => norm(c.name) === k) : undefined }
 const sfOf = (r?: EstRead) => (r ? r.rooms.reduce((a, x) => a + x.surfaces.reduce((b, y) => b + (y.sf || 0), 0), 0) : 0)
@@ -632,7 +632,7 @@ function EstCard({ c }: { c: Card }) {
           )}
           {/* its tile paperwork, if it's handy: read and entered once it's in */}
           <div className="flex flex-wrap items-center gap-2 border-t border-line-2 pt-3">
-            <input ref={paperIn} type="file" multiple accept="application/pdf,image/*" className="hidden" aria-label="Tile paperwork" data-est-paper-files onChange={(e) => { const f = Array.from(e.target.files || []).filter(READABLE); e.target.value = ''; if (f.length) set({ paper: [...c.paper, ...f] }) }} />
+            <input ref={paperIn} type="file" multiple accept={PAPER_ACCEPT} className="hidden" aria-label="Tile paperwork" data-est-paper-files onChange={(e) => { const f = Array.from(e.target.files || []).filter(READABLE); e.target.value = ''; if (f.length) set({ paper: [...c.paper, ...f] }) }} />
             <Button size="sm" icon={c.paper.length ? <Sparkles /> : <Plus />} onClick={() => paperIn.current?.click()} data-est-paper>{c.paper.length ? 'More tile paperwork' : 'Its tile paperwork'}</Button>
             {c.paper.length > 0
               ? <span className="min-w-0 flex-1 truncate text-[0.8125rem] text-ink-2">{c.paper.map((f) => f.name).join(', ')} <span className="text-muted">· AI reads it once it’s in</span><button type="button" onClick={() => set({ paper: [] })} className="ml-2 font-semibold text-muted hover:text-ink">Remove</button></span>

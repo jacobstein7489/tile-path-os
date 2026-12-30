@@ -31,6 +31,8 @@ import { dayLongFull } from '@/tileos/lib/today'
 import { UpdateCard } from './job/update'
 import { ProgBar, PROG_WORD } from './job/kit'
 import { CHAT_BTN, waChats, chatProject, WaThread, WaFace, waWords, readChat, unreadChat, archiveChat, type WaChat } from './wachat'
+import { archiveMails, gistOf, mailNew, mailTalks, readMails, unreadMail, whoSays, type MailTalk } from './mails'
+import { MailFace, MailThread } from './mailview'
 import { Avatar as Face0 } from '@/tileos/components/ui/core'
 import markUrl from '@/tileos/assets/mark.svg'
 
@@ -138,6 +140,8 @@ const BACKGROUND = / added as a client$| imported from /
 export const noticesFor = (s: St, me: PersonKey) =>
   (s.role === 'accounting' ? s.notices.filter((n) => n.kind === 'money') : s.notices)
     .filter((n) => !n.for || n.for.includes(me))
+    /* (Dec 30) an email is a line of its own: its conversation */
+    .filter((n) => !n.mail)
     .filter((n) => !BACKGROUND.test(n.text))
     .filter((n) => (n.by || readNotice(n).who) !== me)
 
@@ -167,9 +171,11 @@ export function unreadUpdate(id: string) {
  *  crew list sent, the daily update, a change order): those are one line, Updates, and they don't add to the number */
 export const isTalk = (n: Notice) => !!n.wa || /^Note from |^\S+ (reminded you|sent you a list|needs you to pick up)\b|^[A-Z][\w'’]*: /.test(n.text)
 /* (Dec 27) a WhatsApp for someone else in the office isn't new for you */
-const forOther = (n: Notice, me: PersonKey) => !!n.wa?.whose && n.wa.whose !== me
+const forOther = (n: Notice, me: PersonKey) => { const w = n.wa?.whose || n.mail?.whose; return !!w && w !== me }
 export const updatesUnread = (s: St) => { const me = meOf(s.role); return updatesFor(s).filter((n) => n.unread && isTalk(n) && !forOther(n, me)).length }
-export const inboxUnread = (s: St) => jobRows(s).reduce((n, r) => n + r.unread, 0) + updatesUnread(s)
+/** the emails that are new for this person */
+export const mailUnread = (s: St) => (s.notices.some((n) => n.mail && n.unread) ? mailTalks(s).reduce((n, t) => n + t.unread, 0) : 0)
+export const inboxUnread = (s: St) => jobRows(s).reduce((n, r) => n + r.unread, 0) + updatesUnread(s) + mailUnread(s)
 /** an update seen — or all of them */
 export function readUpdate(id?: string) {
   const st = useStore.getState()
@@ -342,17 +348,20 @@ export function InboxPage() {
   const updates = (words ? noticesFor(s, me) : updatesFor(s)).filter((n) => !n.wa && (words ? true : isTalk(n)))
   const records = updatesFor(s).filter((n) => !n.wa && !isTalk(n))
   const chats = waChats(s, !!words).filter((c) => !words || `${c.name} ${c.phone} ${c.items.map(waWords).join(' ')}`.toLowerCase().includes(words))
+  /* (Dec 30) an email: a line for each conversation, whoever answered. Not on a job yet: it's asked when it's open */
+  const mails = mailTalks(s, !!words).filter((t) => !words || `${t.name} ${t.subject} ${t.jobId ? s.jobs[t.jobId]?.name || '' : ''} ${t.items.map((n) => `${n.mail.from} ${n.mail.name || ''} ${n.mail.body} ${(n.mail.files || []).map((f) => f.name || '').join(' ')}`).join(' ')}`.toLowerCase().includes(words))
   const hit = (c: JobRow): { ok: boolean; said?: string } => {
     if (!words || `${c.name} ${s.jobs[c.jobId]?.client || ''}`.toLowerCase().includes(words)) return { ok: true }
     const m = [...written(s, c.jobId)].reverse().find((x) => !x.deleted && x.text.toLowerCase().includes(words))
     return m ? { ok: true, said: m.text } : { ok: false }
   }
   const updHit = (n: Notice) => !words || `${n.text} ${n.jobId ? s.jobs[n.jobId]?.name || '' : ''}`.toLowerCase().includes(words)
-  type Row = { k: 'c'; key: string; c: JobRow; said?: string; t: number } | { k: 'u'; key: string; n: Notice; t: number } | { k: 'w'; key: string; w: WaChat; t: number }
+  type Row = { k: 'c'; key: string; c: JobRow; said?: string; t: number } | { k: 'u'; key: string; n: Notice; t: number } | { k: 'w'; key: string; w: WaChat; t: number } | { k: 'm'; key: string; m: MailTalk; t: number }
   const rows: Row[] = [
     ...all.map((c) => ({ c, h: hit(c) })).filter((x) => x.h.ok).map((x): Row => ({ k: 'c', key: 'c' + x.c.jobId, c: x.c, said: x.h.said, t: x.c.t })),
     ...updates.map((n, k): Row => ({ k: 'u', key: 'u' + n.id, n, t: noticeTime(n, k) })).filter((r) => r.k === 'u' && updHit(r.n)),
     ...chats.map((c): Row => ({ k: 'w', key: 'w' + c.key, w: c, t: c.t })),
+    ...mails.map((m): Row => ({ k: 'm', key: 'm' + m.key, m, t: m.t })),
   ].sort((a, b) => b.t - a.t)
   const rowsRef = React.useRef(rows)
   rowsRef.current = rows
@@ -364,9 +373,11 @@ export function InboxPage() {
   const upd = pickedUpd ? s.notices.find((n) => n.id === pickedUpd) : undefined
   const pickedWa = open?.startsWith('w') ? open.slice(1) : null
   const wa = pickedWa ? waChats(s, true).find((c) => c.key === pickedWa) : undefined
+  const pickedMail = open?.startsWith('m') ? open.slice(1) : null
+  const talk = pickedMail ? mailTalks(s, true).find((t) => t.key === pickedMail) : undefined
   /* a new message in the chat that's open: read */
   React.useEffect(() => { if (wa && wa.unread) readChat(wa) }, [wa?.key, wa?.unread]) // eslint-disable-line react-hooks/exhaustive-deps
-  const side = !!upd || !!cur || !!wa || open === 'digest'
+  const side = !!upd || !!cur || !!wa || !!talk || open === 'digest'
   const startable = Object.values(s.jobs).filter((j) => (j.stage as string) !== 'lost').sort((a, b) => a.name.localeCompare(b.name))
   const undock = () => { if (useStore.getState().modals.some((m) => m.dock)) useStore.setState({ modals: useStore.getState().modals.filter((m) => !m.dock) } as any) }
   const openJob = (jobId: string) => { undock(); setOpen('c' + jobId) }
@@ -389,8 +400,13 @@ export function InboxPage() {
     setOpen('w' + c.key)
     readChat(c)
   }
-  const unreadN = all.filter((c) => !c.away).reduce((n, c) => n + c.unread, 0) + updatesFor(s).filter((n) => n.unread && !n.wa && isTalk(n)).length + waChats(s).reduce((n, c) => n + c.unread, 0)
-  const readAll = () => { readUpdate(); all.filter((c) => c.unread).forEach((c) => readJob(c.jobId)) }
+  const openMail = (t: MailTalk) => {
+    undock()
+    setOpen('m' + t.key)
+    readMails(t.items)
+  }
+  const unreadN = all.filter((c) => !c.away).reduce((n, c) => n + c.unread, 0) + updatesFor(s).filter((n) => n.unread && !n.wa && isTalk(n)).length + waChats(s).reduce((n, c) => n + c.unread, 0) + mailUnread(s)
+  const readAll = () => { readUpdate(); readMails(s.notices.filter((n) => n.unread && mailNew(n, me))); all.filter((c) => c.unread).forEach((c) => readJob(c.jobId)) }
   const openUpdates = () => {
     undock()
     setOpen('digest')
@@ -402,13 +418,14 @@ export function InboxPage() {
     const next = rows[i + 1] || rows[i - 1]
     if (r.k === 'c') putJobAway(r.c.jobId, true)
     else if (r.k === 'w') archiveChat(r.w, true)
+    else if (r.k === 'm') archiveMails(r.m.items, true)
     else archiveUpdate(r.n.id, true)
     if (open === r.key) {
       const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
-      if (wide && next && next.key !== r.key) { touchedList(); if (next.k === 'c') openJob(next.c.jobId); else if (next.k === 'w') openWa(next.w); else openUpd(next.n) } else { setOpen(null); undock() }
+      if (wide && next && next.key !== r.key) { touchedList(); if (next.k === 'c') openJob(next.c.jobId); else if (next.k === 'w') openWa(next.w); else if (next.k === 'm') openMail(next.m); else openUpd(next.n) } else { setOpen(null); undock() }
     }
   }
-  const archivedTag = (r: Row) => (r.k === 'c' ? r.c.away : r.k === 'w' ? r.w.away : updAway(s, r.n.id, me)) ? 'Archived' : undefined
+  const archivedTag = (r: Row) => (r.k === 'c' ? r.c.away : r.k === 'w' ? r.w.away : r.k === 'm' ? r.m.away : updAway(s, r.n.id, me)) ? 'Archived' : undefined
   /* (Dec 7) Archive pressed on the to-do opened beside the list: it goes, the next one opens */
   const archiveRef = React.useRef(archive)
   archiveRef.current = archive
@@ -444,6 +461,19 @@ export function InboxPage() {
           items={[
             c.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => readChat(c) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => unreadChat(c) },
             c.away ? null : { icon: <Archive className="h-4 w-4" />, label: 'Archive', onSelect: () => archive(r) },
+          ]} />
+      )
+    }
+    if (r.k === 'm') {
+      /* an email conversation: who it's with, its job, and the last thing in it (what it's about, then the words) */
+      const t = r.m, l = t.last, by = l.mail.state === 'failed' ? 'It didn’t go. ' : l.mail.echo ? `${l.mail.by === me ? 'You' : whoSays(s, l)}: ` : ''
+      return (
+        <Line face={<MailFace name={t.name} who={t.who} size={FACE} />} a={t.name} b={t.jobId ? s.jobs[t.jobId].name : 'Which job?'} c={`${by}${[t.subject, gistOf(l.mail)].filter((x, i, a) => x && a.indexOf(x) === i).join('. ')}`} tag={archivedTag(r)} when={whenOf(l)} unread={t.unread > 0} count={t.unread} on={open === r.key}
+          onOpen={() => openMail(t)} onArchive={t.away ? undefined : () => archive(r)} mark={{ 'data-mail-chat': t.key }} whose={t.whose && t.whose !== me && s.role !== 'accounting' ? t.whose : undefined}
+          items={[
+            t.unread ? { icon: <MailOpen className="h-4 w-4" />, label: 'Mark as read', onSelect: () => readMails(t.items) } : { icon: <Mail className="h-4 w-4" />, label: 'Mark as unread', onSelect: () => unreadMail(t.items) },
+            t.away ? null : { icon: <Archive className="h-4 w-4" />, label: 'Archive', onSelect: () => archive(r) },
+            t.jobId ? { icon: <Building2 className="h-4 w-4" />, label: 'Open project', onSelect: () => s.open({ t: 'job', id: t.jobId! }) } : null,
           ]} />
       )
     }
@@ -533,6 +563,8 @@ export function InboxPage() {
             <UpdatesView list={records} onBack={() => setOpen(null)} onPick={openUpd} />
           ) : wa ? (
             <WaThread c={wa} onBack={() => setOpen(null)} onArchive={openRow && !archivedTag(openRow) ? () => archive(openRow) : undefined} />
+          ) : talk ? (
+            <MailThread key={talk.key} t={talk} onBack={() => setOpen(null)} onArchive={openRow && !archivedTag(openRow) ? () => archive(openRow) : undefined} />
           ) : upd ? (
             <UpdateView n={upd} onBack={() => setOpen(null)} onArchive={openRow && !archivedTag(openRow) ? () => archive(openRow) : undefined} />
           ) : cur ? (

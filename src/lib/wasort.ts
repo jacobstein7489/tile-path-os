@@ -20,9 +20,9 @@ export function guessTopic(words: string): Exclude<WaTopic, "unsure"> | null {
   return m === p ? null : m ? "money" : "price";
 }
 
-export function sortPrompt(o: { words: string; who: string; /** the talk before it, oldest first */ before: string[]; job?: string }): string {
+export function sortPrompt(o: { /** (Dec 30) an email, not a WhatsApp */ email?: boolean; words: string; who: string; /** the talk before it, oldest first */ before: string[]; job?: string }): string {
   return [
-    "A WhatsApp message came to the office of Cobblestone, a tile installation company. Who in the office is it for? Answer with one word:",
+    `${o.email ? "An email" : "A WhatsApp message"} came to the office of Cobblestone, a tile installation company. Who in the office is it for? Answer with one word:`,
     "job: the work itself. The site, the schedule, progress, a problem, the tile or material on site, access, photos, who is coming and when.",
     "money: a bill, an invoice, a payment, a check, what is owed, insurance or lien papers.",
     "price: a price, an estimate, a quote, new work to price, extra work and what it costs.",

@@ -35,7 +35,8 @@ import { isVideoFile, videoFrames, videoFrame, keepMedia, mediaWords } from '@/t
 import { parseTime, timeLabel } from '@/tileos/data/calendar'
 import { noticeTime, noticeDay } from './messages'
 import { whoByPhone } from './wain'
-import { waWords } from './wachat'
+import { maySee, waWords } from './wachat'
+import { filesWord, gistOf, maySeeMail, whoSays, type Mail } from './mails'
 import { tileOf, tilesOn } from '@/tileos/data/jobs'
 
 /* ---------------- the kinds of things ---------------- */
@@ -54,7 +55,7 @@ export const CAP_KINDS: { k: CapKind; label: string; hint: string; icon: LucideI
 ]
 const KIND = Object.fromEntries(CAP_KINDS.map((x) => [x.k, x])) as Record<CapKind, (typeof CAP_KINDS)[number]>
 
-export type CapItem = { id: string; kind: CapKind; title: string; jobId: string; who: PersonKey; /** the others in it: a meeting's people, a to-do two share (whoever gets to it first) */ also?: PersonKey[]; /** a place that isn't a project yet ("15 Blinky") — and whether to add it as one */ place?: string; makePlace?: boolean; when: string; /** the time of day said ("9:00 AM") */ at?: string; urgent?: boolean; note?: string; /** who is waiting for it — an installer asked (the lockbox code): the answer is written for him */ forWho?: PersonKey }
+export type CapItem = { id: string; kind: CapKind; title: string; jobId: string; who: PersonKey; /** the others in it: a meeting's people, a to-do two share (whoever gets to it first) */ also?: PersonKey[]; /** a place that isn't a project yet ("15 Cedar") — and whether to add it as one */ place?: string; makePlace?: boolean; when: string; /** the time of day said ("9:00 AM") */ at?: string; urgent?: boolean; note?: string; /** who is waiting for it — an installer asked (the lockbox code): the answer is written for him */ forWho?: PersonKey }
 
 /* ---------------- who does what, when nobody said ---------------- */
 /** our installers — the built-in crews and any added to the team */
@@ -124,19 +125,21 @@ export function greeting(s: Store, jobId?: string): string {
 /** the conversation so far, the way the AI reads it */
 type Said = { who: 'bot' | 'me'; text: string; items?: { title: string }[]; acts?: unknown[]; state?: string; thinking?: boolean }
 /** (Dec 23, Jacob: "find me a message… what's the story with this? Is it done?") the WhatsApp messages to the office,
- *  the newest first (80): when, who, what was said (a voice note in words), what it made */
+ *  the newest first (80): when, who, what was said (a voice note in words), what it made. (Dec 30) And the emails about jobs. Only what
+ *  this login sees */
 function messagesFor(s: Store): string {
-  const list = s.notices.filter((n) => n.wa).map((n) => ({ n, t: noticeTime(n, 0) })).sort((a, b) => b.t - a.t).slice(0, 80)
+  const my = meOf(s.role), list = s.notices.filter((n) => (n.wa ? maySee(s, n, my) : maySeeMail(s, n, my))).map((n) => ({ n, t: noticeTime(n, 0) })).sort((a, b) => b.t - a.t).slice(0, 80)
   if (!list.length) return '(none yet)'
   const clock = (m?: number) => (m === undefined ? '' : ` ${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'AM' : 'PM'}`)
   return list.map(({ n }) => {
     const d = noticeDay(n)
+    if (n.mail) return `- ${md(d.iso)}${clock(d.min)} · ${whoSays(s, n as Mail)}${n.mail.echo ? ' (us)' : ''}, by email${n.jobId && s.jobs[n.jobId] ? ` about ${s.jobs[n.jobId].name}` : ''}: ${[n.mail.subject, gistOf(n.mail).slice(0, 240), n.mail.files?.length ? `with ${filesWord(n.mail.files)}` : ''].filter(Boolean).join('. ')}`
     const who = n.wa!.echo ? 'Us (the office, answering)' : whoByPhone(s, n.wa!.from, n.wa!.name).name
     const made = (n.wa!.made || []).map((id) => s.tasks.find((t) => t.id === id)).filter(Boolean).map((t) => `${t!.title} (${t!.state === 'done' ? 'done' : 'open'})`)
     return `- ${md(d.iso)}${clock(d.min)} · ${who}: ${waWords(n).replace(/\s+/g, ' ').slice(0, 280)}${made.length ? ` · made: ${made.join('; ')}` : ''}`
   }).join('\n')
 }
-/** (Dec 23, Jacob: "What tile goes for Blinky wall? That should come from the paperwork") the projects named in what
+/** (Dec 23, Jacob: "What tile goes for that wall? That should come from the paperwork") the projects named in what
  *  was said (or the one being talked about): each room, its walls and floors, the tile on each (its tag, name, size),
  *  the grout, how high, the pattern */
 function scopeFor(s: Store, text: string, aboutJob: string): string {
@@ -190,7 +193,7 @@ The kinds of new things:
 What's going on now, in the app:
 ${nowFor(s)}
 
-WhatsApp messages to the office's number (the newest first):
+WhatsApp messages to the office's number, and the emails about jobs (the newest first):
 ${messagesFor(s)}
 ${(() => { const sc = scopeFor(s, text, aboutJob); return sc ? `\nThe scope of the projects named (room: each wall and floor, its tile):\n${sc}\n` : '' })()}
 The conversation so far:
@@ -212,7 +215,7 @@ Rules:
 - "reply": what you say back. One to three short sentences, the way you'd say it out loud. Asked something: the answer, only from what's above (names, dates, numbers); if it isn't there, say you don't see it in the app. Told things to do: say plainly what you'll add or change ("I'll put the drain at 114 on Yakov's list for tomorrow. OK?"); nothing happens until they tap yes, so never say it's done. Just talking: a short friendly line, then ask what's going on. Never make anything up.
 - "items": the new things to do from what they JUST said, not from earlier in the talk (those were handled). One for each separate thing. Never add anything that wasn't said. Skip greetings, filler, repeats and thinking out loud. No items for a question.
   - "title": short and plain, like a line on a to-do list (at most 70 characters), in their words. Keep numbers and measurements exactly as said.
-  - "project": the project key. A number said alone ("110", "114") is the project whose name or address starts with it. None named: the project being talked about, if there is one and it fits; otherwise "". A place that isn't on the list (a new job): "project" is "" and "newProject" is the place as they said it ("15 Blinky"). Then ask in "reply" if you should add it as a new project ("15 Blinky isn't in the app yet. Should I add it as a new project?").
+  - "project": the project key. A number said alone ("110", "114") is the project whose name or address starts with it. None named: the project being talked about, if there is one and it fits; otherwise "". A place that isn't on the list (a new job): "project" is "" and "newProject" is the place as they said it ("15 Cedar"). Then ask in "reply" if you should add it as a new project ("15 Cedar isn't in the app yet. Should I add it as a new project?").
   - "also": the other team keys in it. A meeting: everyone else who's in it. A to-do two of them share (whoever gets to it first): the other one. Otherwise [].
   - "who": the team key of whoever does it (a meeting: the one talking, if they're in it). A name said: that person. A name that's the one talking's and, spelled a little differently, someone else's (Yaakov, Yakov): the someone else — nobody gives themselves a to-do by name. Site work, site problems, touch-ups, measuring, bringing things and following up with the GC: the site manager. Calls, paperwork and orders: the office. Not sure: the one talking.
   - "when": "Today", "Tomorrow", a weekday like "Wed", a date like "Nov 18". Only if a day was said, or it's clearly for today. Otherwise "".
@@ -409,7 +412,7 @@ export async function captureAuto(text: string, from: string, more: { phone?: st
   /* (Dec 23, Jacob's voice note: "I want to price something… a job in Lakewood… let me know when you can stop by" — it
      made nothing: the place isn't a project, and the AI asks before adding one) nobody's there to answer a question: it
      makes what it needs. Someone asking for a price on a job that isn't a project: a lead, with a call back */
-  const note = `\n\n(This came in on WhatsApp from ${who}${more.known ? '' : ', someone who isn\u2019t on our team'}. Nobody can be asked about it now: never answer with a question, make what it needs. Make only what it asks for; a hello or a thank-you makes nothing. Someone asking us to price, measure or come look at a job that isn\u2019t one of the projects above is a new lead: put it in "lead" in your JSON, like "lead":{"name":"their name if they said it, else empty","place":"the town or address they said","what":"what they want in a few words, like: Price a bathroom in Lakewood"}, and make no item for it. The office passes everything between the GC and the installer (they never talk directly): when the installer of a project or its GC really needs to hear something from this message, add "tell" in your JSON, like "tell":[{"to":"installer","project":"4 Blinky","text":"the message to send them, short and friendly, plain words"}] (to: "installer" or "gc"). Nobody needs to hear it: no "tell".)`
+  const note = `\n\n(This came in on WhatsApp from ${who}${more.known ? '' : ', someone who isn\u2019t on our team'}. Nobody can be asked about it now: never answer with a question, make what it needs. Make only what it asks for; a hello or a thank-you makes nothing. Someone asking us to price, measure or come look at a job that isn\u2019t one of the projects above is a new lead: put it in "lead" in your JSON, like "lead":{"name":"their name if they said it, else empty","place":"the town or address they said","what":"what they want in a few words, like: Price a bathroom in Lakewood"}, and make no item for it. The office passes everything between the GC and the installer (they never talk directly): when the installer of a project or its GC really needs to hear something from this message, add "tell" in your JSON, like "tell":[{"to":"installer","project":"4 Cedar","text":"the message to send them, short and friendly, plain words"}] (to: "installer" or "gc"). Nobody needs to hear it: no "tell".)`
   const prompt = talkPrompt(st, [], `${text}${note}`, '')
   const raw = REAL.ai ? await REAL.ai(prompt, [], undefined, { fast: true }) : await REAL.talk!(prompt, () => {}, undefined)
   const items = parseItems(st, raw)
@@ -469,7 +472,7 @@ export async function keepSentOn(made: { t: 'task' | 'punch'; id: string; jobId:
   }
 }
 
-/** a place said that isn't a project yet ("15 Blinky"): made a project — Getting ready, its client to fill in */
+/** a place said that isn't a project yet ("15 Cedar"): made a project — Getting ready, its client to fill in */
 function addPlace(st: Store, name: string, me: PersonKey): string {
   const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
   let clientId = Object.values(st.clients).find((c) => /^private customer$/i.test(c.name))?.id

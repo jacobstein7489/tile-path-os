@@ -27,6 +27,7 @@ import { streamTalk, TalkStopped } from '@/tileos/lib/talkstream'
 import { inviteLink, inviteStatus, sendInvite, removeAccess } from '@/lib/invite'
 import { qbBillMails, qbRecent, qbStatus, qbConnect, qbDisconnect, qbItems, qbPushInvoice, qbSendInvoice, qbPayment, qbPull, qbVendorBills, qbEstimates, qbJobs, qbSales, qbMarkEstimate, qbPushPO, qbOpenEstimate, qbWriteEstimate, qbEstimatePdf } from '@/lib/quickbooks'
 import { mailStatus, sendTileMail } from '@/lib/mail'
+import { mailBoxes } from '@/lib/mailin'
 import { saveMailLogo } from '@/lib/logo'
 import { pushKey, pushSave, pushDrop, pushTest } from '@/lib/push'
 import { startQbSync, stopQbSync } from '@/tileos/features/qbsync'
@@ -662,6 +663,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), mails: (d) => qbBillMails({ data: d }), recent: (since) => qbRecent({ data: { since } }), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }), po: (d) => qbPushPO({ data: d }), markEstimate: (id, lost, got, from) => qbMarkEstimate({ data: { id, lost, got, from } }), openEstimate: (id) => qbOpenEstimate({ data: { id } }), writeEstimate: (d) => qbWriteEstimate({ data: d }), estimatePdf: (id) => qbEstimatePdf({ data: { id } }), jobs: () => qbJobs(), sales: (since) => qbSales({ data: { since } }) }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }
   REAL.mailLogo = (png) => saveMailLogo({ data: { data: png } })
+  REAL.mailBoxes = async (read) => { try { return await mailBoxes({ data: { read: !!read } }) } catch { return { ok: false as const, why: 'Couldn’t reach the server' } } }
   /* notifications: this device on or off, and a test */
   REAL.push = { key: () => pushKey(), save: (d) => pushSave({ data: d }), drop: (endpoint) => pushDrop({ data: { endpoint } }), test: () => pushTest() }
   REAL.refresh = refreshNow
@@ -742,6 +744,7 @@ export function startSample(user: User, opts: { admin: boolean; name: string; ap
   REAL.chatLink = undefined
   REAL.mail = undefined
   REAL.mailLogo = undefined
+  REAL.mailBoxes = undefined
   REAL.push = undefined
   stopQbSync()
   REAL.ai = askAI

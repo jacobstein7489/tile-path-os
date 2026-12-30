@@ -245,7 +245,7 @@ export async function showFile(rec: FileRec, among: FileRec[] = [rec], o: { /** 
 
 /** take a file off a project (and out of storage — one that came on WhatsApp stays in its chat) */
 export async function removeFile(rec: FileRec, /** (Dec 29) taken out of a message before it was sent: nothing to say about it */ quiet?: boolean) {
-  if (rec.path && REAL.files && !rec.path.startsWith('wa/')) { try { await REAL.files.remove(rec.path) } catch { /* the record goes either way */ } }
+  if (rec.path && REAL.files && !/^(wa|mail)\//.test(rec.path)) { try { await REAL.files.remove(rec.path) } catch { /* the record goes either way */ } }
   LOCAL.delete(rec.id)
   const s = useStore.getState()
   s.commit((st) => {
