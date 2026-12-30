@@ -18,6 +18,8 @@ const FAST = { model: "google/gemini-3.5-flash", reasoning_effort: "minimal" };
 const GATEWAY = process.env["LOVABLE_AI_GATEWAY_URL"] || "https://ai.gateway.lovable.dev/v1/chat/completions";
 const soon = <T,>(p: Promise<T>, ms: number, or: T) => Promise.race([p.catch(() => or), new Promise<T>((r) => setTimeout(() => r(or), ms))]);
 
+/** (Dec 30) the emails ask the same way (lib/mailin.server) */
+export const sortIo = () => real();
 async function real(): Promise<SortIo> {
   const { waIo } = await import("./wamedia.server");
   const { rulesNow } = await import("./remind.server");
