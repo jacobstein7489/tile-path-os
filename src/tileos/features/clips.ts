@@ -11,7 +11,7 @@ import { isVideoFile, keepFiles } from '@/tileos/lib/files'
 import { delLocal, getLocal, putLocal } from '@/tileos/lib/localdb'
 
 const S = () => useStore.getState()
-type Clip = { id: string; jobId: string; name: string; type: string; blob: Blob; when?: number; tries?: number; /** what it came with */ from?: string; /** a moment out of a video, not a photo he took: nothing without its update */ still?: boolean; /** a paper, not a photo */ kind?: 'photo' | 'other' }
+type Clip = { id: string; jobId: string; name: string; type: string; blob: Blob; when?: number; tries?: number; /** what it came with */ from?: string; /** a moment out of a video, not a photo he took: nothing without its update */ still?: boolean; /** a paper, not a photo */ kind?: 'photo' | 'other'; /** the recording it is (rolls) */ roll?: string }
 /** where it goes in a day's update */
 export type Place = { entry: string; media: string; /** its room, for the project's photos */ room?: string }
 const CLIPS = 'tileos-clips', AT = (id: string) => `clip-at:${id}`, OF = (id: string) => `clip:${id}`, UP = (id: string) => `clip-up:${id}`
@@ -22,7 +22,7 @@ const ids = async (): Promise<string[]> => { try { return (await getLocal<string
 /* the list is changed by one at a time: three pictures at once were writing over each other */
 let line: Promise<unknown> = Promise.resolve()
 const setIds = (f: (l: string[]) => string[]) => { const p = line.then(async () => putLocal(CLIPS, f(await ids()))); line = p.catch(() => undefined); return p }
-async function store(jobId: string, f: File, o: { from: string; still?: boolean; kind?: Clip['kind'] }): Promise<string> {
+async function store(jobId: string, f: File, o: { from: string; still?: boolean; kind?: Clip['kind']; roll?: string }): Promise<string> {
   const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
   await putLocal(OF(id), { id, jobId, name: f.name, type: f.type, blob: f, when: Date.now(), ...o } satisfies Clip)
   await setIds((l) => [...l, id])
@@ -49,15 +49,18 @@ export async function clipNow(jobId: string, f: File, from: string, kind: 'photo
 }
 
 /* ---------------- a day's update: on the phone at once, up when it's saved ---------------- */
-const held = new WeakMap<File, Promise<string | undefined>>()
+const held = new WeakMap<File, Promise<string | undefined>>(), known = new WeakMap<File, string>()
+/** a film's own id in its update: made from what's on the phone, so one that was cut off is known again */
+export const filmId = (clip: string) => `v${clip}`
+export const filmOf = (f: File) => { const id = known.get(f); return id && filmId(id) }
 /* the ones in an update that isn't saved yet wait for it */
 const waiting = new Set<string>()
-export function holdClip(jobId: string, f: File, o: { still?: boolean } = {}): Promise<string | undefined> {
+export function holdClip(jobId: string, f: File, o: { still?: boolean; roll?: string } = {}): Promise<string | undefined> {
   const was = held.get(f)
   if (was) return was
   const p = (async () => {
     if (!REAL.files || f.size > MAX) return undefined
-    try { const id = await store(jobId, f, { from: 'Daily update', ...o }); waiting.add(id); return id } catch { return undefined }
+    try { const id = await store(jobId, f, { from: 'Daily update', ...o }); waiting.add(id); known.set(f, id); return id } catch { return undefined }
   })()
   held.set(f, p)
   return p
@@ -77,24 +80,27 @@ export async function letClipGo(f: File) {
   const id = await held.get(f)
   if (id) { waiting.delete(id); await drop(id) }
 }
-/** he pressed Stop and the app closed right then, before its update had it: the whole video is here, waiting for it. It isn't sent
- *  up on its own (rolls puts it in its update) */
-export async function heldFor(jobId: string, name: string, since: number): Promise<{ id: string; size: number }[]> {
-  const out: { id: string; size: number }[] = []
+/** he pressed Stop and the app closed right then, before its update was kept: the whole video is here. It isn't sent up on its own
+ *  (rolls puts it in its update). With the update it was put in already, if it was */
+export async function heldFor(r: { id: string; jobId: string; name: string; when: number }): Promise<{ id: string; entry?: string }[]> {
+  const out: { id: string; entry?: string }[] = []
   for (const id of await ids()) {
     const c = await getLocal<Clip>(OF(id)).catch(() => undefined)
-    if (!c || c.jobId !== jobId || c.still || !c.name.startsWith(name) || c.from !== 'Daily update' || (c.when || 0) < since || (await getLocal(AT(id)).catch(() => undefined))) continue
-    waiting.add(id); out.push({ id, size: c.blob.size })
+    if (!c || c.jobId !== r.jobId || c.still || c.from !== 'Daily update' || !(c.roll ? c.roll === r.id : c.name.startsWith(r.name) && (c.when || 0) >= r.when)) continue
+    waiting.add(id); out.push({ id, entry: (await getLocal<Place>(AT(id)).catch(() => undefined))?.entry })
   }
   return out
 }
+/** its update is here after all: it goes up to its place in it */
+export const freeClip = (id: string) => { waiting.delete(id); void sendClips() }
 export const dropClip = (id: string) => { waiting.delete(id); return drop(id) }
 /** the app was let go of before the update was saved: the file, back in it */
 export async function takeBack(id: string): Promise<File | undefined> {
   const c = await getLocal<Clip>(OF(id)).catch(() => undefined)
   if (!c) return undefined
   const f = new File([c.blob], c.name, { type: c.type })
-  held.set(f, Promise.resolve(id)); waiting.add(id)
+  await delLocal(AT(id)).catch(() => undefined)
+  held.set(f, Promise.resolve(id)); known.set(f, id); waiting.add(id)
   return f
 }
 /** a file that's on this phone still */

@@ -215,7 +215,7 @@ export function VideoModal({ jobId, level, from = 'Site visit', update, chat }: 
     if (!files.length) { if (r) void endRoll(r); setPhase('ready'); void open(face); return }
     if (update) {
       /* (Dec 29, 13:07) on the phone first: when the camera closes it's saved, whatever happens to the app after */
-      await Promise.race([Promise.all(files.map((f) => holdClip(jobId, f))), new Promise((r) => setTimeout(r, 8000))])
+      await Promise.race([Promise.all(files.map((f) => holdClip(jobId, f, { roll: r?.id }))), new Promise((r) => setTimeout(r, 8000))])
       s.close(); void filmed(jobId, update, { files, heard: words, stills: stills.current }).then((entry) => { if (r) void rollIn(r, entry) }); return
     }
     if (chat) { s.close(); void addToTray(jobId, files).then(() => r && endRoll(r)); return }

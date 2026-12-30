@@ -12,7 +12,7 @@ import { fileBlob } from '@/tileos/lib/files'
 import { delLocal, getLocal, putLocal } from '@/tileos/lib/localdb'
 import type { Piece } from '@/tileos/components/ui/voice'
 import type { DiaryEntry, Media } from '@/tileos/data/field'
-import { clipFile, holdClip, letClipGo } from '../clips'
+import { clipFile, filmOf, holdClip, letClipGo } from '../clips'
 import { dropUpdate, sendDailyUpdate } from '../flows'
 import { rollBack } from '../rolls'
 import { needsStart } from '../progress'
@@ -45,7 +45,7 @@ export async function filmed(jobId: string, day: string, from: Filmed): Promise<
   const s = S(), job = s.jobs[jobId]
   const d0 = useDrafts.getState()[jobId], d = d0 && d0.day === day && !d0.entry ? d0 : { marks: {}, photos: {} as Record<string, Media[]>, read: undefined }
   const first = needsStart(s, jobId), his = (s.diary[jobId] || []).find((e) => e.by === meOf(s.role) && (isoFromLabel(e.date) || TODAY) === day)
-  const take = (f: File, kind: Media['kind']): Media => { const id = mediaId(); fileOf[id] = f; return { id, kind, url: URL.createObjectURL(f), cap: f.name.replace(/\.[^.]+$/, '') } }
+  const take = (f: File, kind: Media['kind']): Media => { const id = (kind === 'video' && filmOf(f)) || mediaId(); fileOf[id] = f; return { id, kind, url: URL.createObjectURL(f), cap: f.name.replace(/\.[^.]+$/, '') } }
   const films: Media[] = from.kept ? [{ id: `k${from.kept.id}`, kind: 'video', cap: from.kept.name.replace(/\.[^.]+$/, ''), fileId: from.kept.id }]
     : [...from.files.map((f) => take(f, 'video')), ...(from.pics || []).map((f) => take(f, 'photo'))]
   const input = inputOf(s, job, day, { ...d, photos: { ...d.photos, '*': [...(d.photos['*'] || []), ...films] } }, { first, old: true, note: noteOf(d.read), done: d.read?.done, blocked: !!d.read?.stops, shortage: !!d.read?.short, change: !!d.read?.change })
