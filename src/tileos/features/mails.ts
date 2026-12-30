@@ -29,10 +29,12 @@ export function mailData(s: Store): MailData {
   const now = [s.jobs, s.clients, s.team, s.designers, s.suppliers, s.pos, s.ipos, s.notices, s.rules]
   if (kept && now.every((x, i) => x === was[i])) return kept
   was = now
-  const met: NonNullable<MailData['met']> = {}
+  const met: NonNullable<MailData['met']> = {}, boxes = new Set<string>()
+  /* (a mailbox something came in at is ours, switched off since or not) */
+  for (const n of s.notices) if (n.mail?.box) boxes.add(low(n.mail.box))
   for (const n of s.notices) if (n.mail && n.jobId && !n.mail.out && !n.mail.echo) { const x = (met[low(n.mail.from)] ||= { name: n.mail.name, jobs: [] }); if (!x.jobs.includes(n.jobId)) x.jobs.push(n.jobId) }
   const e = s.rules.email || {}
-  kept = { jobs: s.jobs as any, clients: s.clients as any, team: s.team as any, designers: s.designers as any, suppliers: s.suppliers as any, pos: [...s.pos.map((p) => ({ id: p.id, jobId: p.jobId, supplier: p.supplier })), ...s.ipos.map((p) => ({ id: p.id, jobId: p.jobId }))], own: [e.other, e.estimates, e.invoices, ...Object.keys(s.rules.mailIn?.on || {})].filter((x): x is string => !!x), met }
+  kept = { jobs: s.jobs as any, clients: s.clients as any, team: s.team as any, designers: s.designers as any, suppliers: s.suppliers as any, pos: [...s.pos.map((p) => ({ id: p.id, jobId: p.jobId, supplier: p.supplier })), ...s.ipos.map((p) => ({ id: p.id, jobId: p.jobId }))], own: [e.other, e.estimates, e.invoices, ...Object.keys(s.rules.mailIn?.on || {}), ...boxes].filter((x): x is string => !!x), met }
   return kept
 }
 /** who's on an email that isn't one of us */

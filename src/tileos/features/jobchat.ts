@@ -169,11 +169,11 @@ export const useTray = create<Record<string, Att[]>>(() => ({}))
 export const THUMBS = new Map<string, string>()
 const setTray = (jobId: string, f: (l: Att[]) => Att[]) => useTray.setState((x) => ({ [jobId]: f(x[jobId] || []) }))
 let n = 0
-export async function addToTray(jobId: string, files: File[]): Promise<void> {
+export async function addToTray(jobId: string, files: File[], /** (Dec 30) an email's own, in the Inbox */ tray = jobId): Promise<void> {
   const list = files.map((f): Att => ({ key: `a${Date.now().toString(36)}${n++}`, f, kind: isVideoFile(f) ? 'video' : isImage(f) ? 'photo' : 'file' }))
-  setTray(jobId, (l) => [...l, ...list])
+  setTray(tray, (l) => [...l, ...list])
   await Promise.all(list.map(async (a) => {
-    const put = (o: Partial<Att>) => { setTray(jobId, (l) => l.map((x) => (x.key === a.key ? { ...x, ...o } : x))); const now = (useTray.getState()[jobId] || []).find((x) => x.key === a.key); if (now?.id && now.thumb) THUMBS.set(now.id, now.thumb) }
+    const put = (o: Partial<Att>) => { setTray(tray, (l) => l.map((x) => (x.key === a.key ? { ...x, ...o } : x))); const now = (useTray.getState()[tray] || []).find((x) => x.key === a.key); if (now?.id && now.thumb) THUMBS.set(now.id, now.thumb) }
     if (a.kind !== 'file') void (a.kind === 'video' ? videoFrame(a.f) : shrink(a.f, 480, 0.75)).then(async (b) => b && put({ thumb: await asDataUrl(b) })).catch(() => undefined)
     /* (on the phone, once this is through: whatever happens to the app after) */
     const id = await clipNow(jobId, a.f, 'Message', a.kind === 'file' ? 'other' : 'photo')

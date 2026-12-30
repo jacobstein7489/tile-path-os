@@ -4,7 +4,7 @@
  * (16:57: "The second it becomes a multi-step process, it defeats the purpose") One box, and over it two words: "Only us", where it
  * always starts, and "To Sam". The box and its arrow are the color the message is going to be */
 import * as React from 'react'
-import { ArrowUp, Ban, Check, ChevronDown, ChevronLeft, Copy, FileText, FolderInput, Forward, ListPlus, Lock, Play, Plus, Reply, Trash2, Video, X } from 'lucide-react'
+import { ArrowUp, Ban, ChevronDown, ChevronLeft, Copy, FileText, FolderInput, Forward, ListPlus, Lock, Mail as MailIcon, MailMinus, Play, Plus, Reply, Trash2, Users, Video, X } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar, Button, CloseButton, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Menu, MenuItem, MenuSep, Modal, WinCtx } from '@/tileos/components/ui/overlay'
@@ -21,7 +21,10 @@ import { useFileSrc } from '@/tileos/lib/mediasrc'
 import { canRecord } from '@/tileos/lib/reccan'
 import { copyText } from '@/tileos/lib/share'
 import { AUTO_CAP, Voice, dayOfMs, dayWord, msgGist } from './messages'
-import { addToTray, audNow, audsOf, emptyTray, first, freshAud, fromMine, gotOf, linesOf, outOf, partOf, passOn, peopleOn, pickAud, reactTo, readJob, say, sendOut, takeDown, takeFromTray, THUMBS, useTray, whoSaid, written, type Att, type Aud, type Line } from './jobchat'
+import { addToTray, audNow, audsOf, emptyTray, first, freshAud, fromMine, gotOf, linesOf, outOf, partOf, passOn, peopleOn, pickAud, reactTo, readJob, say, sayMail, sendOut, takeDown, takeFromTray, THUMBS, useTray, whoSaid, written, type Att, type Aud, type Line } from './jobchat'
+import { Waiting } from './chatatt'
+import { answerTo, bareSubject, gistOf, mailOut, mailPrivate, partOfMail, talkOf, whoSays, type Mail } from './mails'
+import { MailFace, MailFiles, MailGot, MailWhich, MailWords } from './mailview'
 import { canWrite, waWords, WaFace } from './wachat'
 import { whoByPhone } from './wain'
 import { WaFiles, seen as shownFiles } from './wamedia'
@@ -37,6 +40,8 @@ const clock = (t: number) => { const d = new Date(t), h = d.getUTCHours(); retur
 /** out: we sent it to them. in: they wrote it. us: it's only ours */
 type Side = 'out' | 'in' | 'us'
 export type Whose = { side: Side; right: boolean; key?: PersonKey; name: string; part?: string }
+/** what the box is answering: a message, or (Dec 30) an email, that's answered by email */
+type Answering = NonNullable<Msg['reply']> & { /** the email's conversation, and who gets it */ mail?: { th: string; to: string } }
 /** (17:00) one number on all our phones, and WhatsApp doesn't say which of us wrote it: he starts with his name ("Yakov: …"), or ends
  *  with it, and it's his */
 export function signedBy(s: Pick<Store, 'team'>, words: string): PersonKey | undefined {
@@ -53,6 +58,11 @@ export function whoseLine(s: Store, l: Line, jobId: string): Whose {
     if (s.role === 'client') return { side: m.who === me ? 'out' : 'in', right: m.who === me, key: m.who, name }
     if (m.who === 'gcpp') return { side: 'in', right: false, key: m.who, name: PEOPLE.gcpp?.name || name, part: 'Contractor' }
     return { side: m.to?.length ? 'out' : 'us', right: !!m.to?.length || m.who === me, key: m.who, name }
+  }
+  if (l.k === 'mail') {
+    const m = l.n.mail, key = l.n.by, name = whoSays(s, l.n)
+    if (m.echo || m.us) return { side: m.us ? 'us' : 'out', right: !m.us || key === me, key, name, part: 'by email' }
+    return { side: 'in', right: false, key, name, part: [partOfMail(s, m), 'by email'].filter(Boolean).join(', ') }
   }
   const w = l.n.wa!
   if (w.echo) { const key = (w.by as PersonKey | undefined) || signedBy(s, w.body || ''); return { side: 'out', right: true, key, name: key ? PEOPLE[key]?.short || 'Us' : 'Our WhatsApp' } }
@@ -135,7 +145,7 @@ export function JobChat({ jobId, outside }: { jobId: string; /** the GC's own lo
   const firstNew = lines.findIndex((l) => news.has(l.id))
   const box = React.useRef<HTMLDivElement>(null), end = React.useRef<HTMLDivElement>(null), mark = React.useRef<HTMLDivElement>(null)
   const low = React.useRef(true), was = React.useRef(0)
-  const [flash, setFlash] = React.useState(''), [replyTo, setReplyTo] = React.useState<NonNullable<Msg['reply']> | null>(null), [over, setOver] = React.useState(false), [move, setMove] = React.useState('')
+  const [flash, setFlash] = React.useState(''), [replyTo, setReplyTo] = React.useState<Answering | null>(null), [over, setOver] = React.useState(false), [move, setMove] = React.useState('')
   /* it opens at what's new, else at the end; then it stays with what comes in, unless he's reading further up */
   React.useLayoutEffect(() => {
     if (!was.current && mark.current) { mark.current.scrollIntoView({ block: 'center' }); low.current = false }
@@ -158,6 +168,8 @@ export function JobChat({ jobId, outside }: { jobId: string; /** the GC's own lo
   /* my last one to the others: who has read it */
   const mineLast = [...written(s, jobId)].reverse().find((m) => m.who === me && !m.deleted && !m.to?.length), at = mineLast ? written(s, jobId).indexOf(mineLast) : -1
   const readBy = at < 0 || outside ? [] : s.team.filter((x) => x.key !== me && x.status !== 'off' && x.role !== 'client' && (s.seen?.[`${jobId}|${x.key}`]?.n || 0) > at).map((x) => PEOPLE[x.key as PersonKey]?.short).filter(Boolean)
+  /* (Dec 30) an email is answered by email, in the box he writes in anyway: to whoever it was with */
+  const answerMailOf = (n: Mail) => { const a = answerTo(s, talkOf(s, n.mail.th)); return a ? () => setReplyTo({ id: n.id, who: (n.by || 'system') as PersonKey, text: (bareSubject(n.mail.subject) || gistOf(n.mail)).slice(0, 90), mail: { th: n.mail.th, to: a.to.map((p) => first(p.name || p.email)).join(' and ') } }) : undefined }
   /* opened again, a while after: what's written stays between us */
   React.useState(() => freshAud(jobId))
   let day = ''
@@ -171,7 +183,7 @@ export function JobChat({ jobId, outside }: { jobId: string; /** the GC's own lo
           {lines.map((l, i) => {
             const d = dayOfMs(l.t), sep = d !== day, w = whoseLine(s, l, jobId), prev = lines[i - 1], next = lines[i + 1]
             day = d
-            const same = (x?: Line) => { if (!x || dayOfMs(x.t) !== d || Math.abs(x.t - l.t) > 10 * 60_000) return false; const v = whoseLine(s, x, jobId); return v.side === w.side && v.name === w.name && v.right === w.right }
+            const same = (x?: Line) => { if (!x || dayOfMs(x.t) !== d || Math.abs(x.t - l.t) > 10 * 60_000) return false; const v = whoseLine(s, x, jobId); return v.side === w.side && v.name === w.name && v.right === w.right && (x.k === 'mail') === (l.k === 'mail') }
             const go = !sep && i !== firstNew && same(prev)
             return (
               <React.Fragment key={l.id}>
@@ -179,7 +191,9 @@ export function JobChat({ jobId, outside }: { jobId: string; /** the GC's own lo
                 {i === firstNew && <div ref={mark} className="my-3 flex items-center gap-3 text-[0.8125rem] font-semibold text-brand-700" data-new-line><span className="h-px flex-1 bg-brand-200" />New<span className="h-px flex-1 bg-brand-200" /></div>}
                 <One l={l} w={w} jobId={jobId} go={go} last={!same(next) || firstNew === i + 1} ends={!next || whoseLine(s, next, jobId).side !== 'us'} flash={flash === l.id} outside={outside} onJump={jump}
                   readBy={l.k === 'msg' && l.id === mineLast?.id ? readBy : undefined}
-                  onReply={l.k === 'msg' || !outside ? () => { setReplyTo({ id: l.id, who: (w.key || 'system') as PersonKey, text: (l.k === 'msg' ? msgGist(l.m) : waWords(l.n)).slice(0, 90) }); if (l.k === 'wa' && w.side === 'in') { const p = l.n.wa!.from.replace(/\D/g, '').slice(-10); if (audsOf(s, jobId).some((a) => a.key === p)) pickAud(jobId, p) } } : undefined}
+                  onReply={l.k === 'mail' ? answerMailOf(l.n) : l.k === 'msg' || !outside ? () => { setReplyTo({ id: l.id, who: (w.key || 'system') as PersonKey, text: (l.k === 'msg' ? msgGist(l.m) : waWords(l.n)).slice(0, 90) }); if (l.k === 'wa' && w.side === 'in') { const p = l.n.wa!.from.replace(/\D/g, '').slice(-10); if (audsOf(s, jobId).some((a) => a.key === p)) pickAud(jobId, p) } } : undefined}
+                  subject={l.k === 'mail' && !lines.slice(0, i).some((x) => x.k === 'mail' && x.n.mail.th === l.n.mail.th && dayOfMs(x.t) === d) ? bareSubject(l.n.mail.subject) : undefined}
+                  asks={l.k === 'mail' && w.side === 'in' && !lines.slice(i + 1).some((x) => x.k === 'mail' && x.n.mail.th === l.n.mail.th)}
                   moving={move === l.id} onMove={(on) => setMove(on ? l.id : '')} />
               </React.Fragment>
             )
@@ -193,32 +207,34 @@ export function JobChat({ jobId, outside }: { jobId: string; /** the GC's own lo
   )
 }
 
-function One({ l, w, jobId, go, last, ends, flash, outside, onJump, readBy, onReply, moving, onMove }: { l: Line; w: Whose; jobId: string; /** right after one of the same */ go: boolean; last: boolean; /** what comes after it isn't only ours */ ends: boolean; flash: boolean; outside?: boolean; onJump: (id: string) => void; readBy?: string[]; onReply?: () => void; moving: boolean; onMove: (on: boolean) => void }) {
+function One({ l, w, jobId, go, last, ends, flash, outside, onJump, readBy, onReply, moving, onMove, subject, asks }: { l: Line; w: Whose; jobId: string; /** right after one of the same */ go: boolean; last: boolean; /** what comes after it isn't only ours */ ends: boolean; flash: boolean; outside?: boolean; onJump: (id: string) => void; readBy?: string[]; onReply?: () => void; moving: boolean; onMove: (on: boolean) => void; /** (Dec 30) an email: what it's about, on the first of a day; and nobody answered it yet */ subject?: string; asks?: boolean }) {
   const s = useStore(), me = meOf(s.role), [menu, setMenu] = React.useState(false), [spot, setSpot] = React.useState<{ left: number; top: number }>(), bubble = React.useRef<HTMLDivElement>(null)
   const hold = useHold((at) => { const b = bubble.current?.getBoundingClientRect(); setSpot(at && b ? { left: at.x - b.left, top: at.y - b.top } : undefined); setMenu(true) })
-  const m = l.k === 'msg' ? l.m : undefined, n = l.k === 'wa' ? l.n : undefined, light = w.side === 'out'
+  const m = l.k === 'msg' ? l.m : undefined, n = l.k === 'wa' ? l.n : undefined, e = l.k === 'mail' ? l.n : undefined, light = w.side === 'out'
   const gone = !!m?.deleted, mine = w.key === me, words = m ? (m.text && !AUTO_CAP.test(m.text) && m.text !== m.file?.name ? m.text : '') : ''
   const page = n?.wa?.echo ? linePage(n) : undefined, shown = n ? shownFiles(n) : false, said = n && (!shown || (n.wa!.heard || n.wa!.body || '').trim()) ? (page?.page ? page.words : waWords(n)) : ''
-  const text = m ? words : n?.wa?.echo && !n.wa.by && w.key ? unsigned(said || '') : said || '', time = clock(l.t)
+  const text = e ? e.mail.body : m ? words : n?.wa?.echo && !n.wa.by && w.key ? unsigned(said || '') : said || '', time = clock(l.t)
   /* a picture and its words: as wide as the picture */
   const pics = m ? !!(m.media?.length || m.photos?.length) : !!n && shown && (n.wa!.media || []).some((x) => /image|video/.test(x.type || ''))
   const outs = w.side === 'us' && !gone && !outside ? outOf(audsOf(s, jobId)) : []
-  const made = (n?.wa?.made || []).map((id) => s.tasks.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t)
+  const made = (n?.wa?.made || e?.mail.made || []).map((id) => s.tasks.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t)
   const items = !gone && !outside && (
     <>
       {m && <div className="flex justify-between px-1 pb-1 pt-0.5" data-chat-react>{QUICK.map((e) => <button key={e} type="button" onClick={() => { reactTo(jobId, m.id, e); setMenu(false) }} className={cn('inline-flex h-9 w-9 items-center justify-center rounded-full text-[1.125rem] transition hover:bg-wash-2', m.reacts?.[e]?.includes(me) && 'bg-brand-50 ring-1 ring-brand-200')}>{e}</button>)}</div>}
-      {onReply && <MenuItem icon={<Reply className="h-4 w-4" />} onSelect={onReply} data-chat-reply>{w.side === 'in' ? `Answer ${first(w.name)}` : 'Reply'}</MenuItem>}
+      {onReply && <MenuItem icon={<Reply className="h-4 w-4" />} onSelect={onReply} data-chat-reply>{w.side === 'in' ? `Answer ${first(w.name)}` : e ? 'Write again' : 'Reply'}</MenuItem>}
       {outs.map((a) => <MenuItem key={a.key} icon={<Forward className="h-4 w-4" />} onSelect={() => { void passOn(l, jobId, a.to) }} data-chat-pass={a.key}>Send it to {a.to.length > 1 ? a.label : first(a.label)}</MenuItem>)}
       {!!text && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => copyText(text)}>Copy</MenuItem>}
       {!m?.became && (!!text || !!m) && <MenuItem icon={<ListPlus className="h-4 w-4" />} onSelect={() => s.open({ t: 'newtask', jobId, fromMsg: l.id })} data-chat-todo>Make it a to-do</MenuItem>}
-      {n && !n.wa!.msg && <MenuItem icon={<FolderInput className="h-4 w-4" />} onSelect={() => onMove(true)} data-chat-move>It’s about another job</MenuItem>}
+      {((n && !n.wa!.msg) || e) && <MenuItem icon={<FolderInput className="h-4 w-4" />} onSelect={() => onMove(true)} data-chat-move>It’s about another job</MenuItem>}
+      {e && e.kind !== 'money' && <MenuItem icon={e.for ? <Users className="h-4 w-4" /> : <Lock className="h-4 w-4" />} onSelect={() => mailPrivate(e.mail.th, !e.for)} data-chat-private={e.for ? '1' : '0'}>{e.for ? 'Everyone on the job sees it' : 'Only the owners see it'}</MenuItem>}
+      {e && <MenuItem icon={<MailMinus className="h-4 w-4" />} onSelect={() => mailOut(e.mail.th)} data-chat-mail-out>Not about a job</MenuItem>}
       {m && mine && !m.to?.length && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete('Delete this message?', () => takeDown(jobId, m.id), 'For everyone in the chat')}>Delete</MenuItem></>}
     </>
   )
   const reacts = Object.entries(m?.reacts || {}).filter(([, who]) => who.length)
   return (
-    <div className={cn('group flex items-end gap-2 rounded-2xl transition-colors duration-700', w.right && 'flex-row-reverse', go ? 'mt-[0.1875rem]' : 'mt-3', flash && 'bg-brand-100/70')} data-chat-line={l.id} data-chat-side={w.side} data-chat-by={w.key || ''}>
-      {!w.right && <span className="w-8 shrink-0 self-start">{!go && (w.key && PEOPLE[w.key] ? <Avatar who={w.key} size={32} /> : <WaFace c={{ name: w.name }} size={32} />)}</span>}
+    <div className={cn('group flex items-end gap-2 rounded-2xl transition-colors duration-700', w.right && 'flex-row-reverse', go ? 'mt-[0.1875rem]' : 'mt-3', flash && 'bg-brand-100/70')} data-chat-line={l.id} data-chat-side={w.side} data-chat-by={w.key || ''} data-chat-kind={l.k}>
+      {!w.right && <span className="w-8 shrink-0 self-start">{!go && (e ? <MailFace name={w.name} who={w.key} size={32} /> : w.key && PEOPLE[w.key] ? <Avatar who={w.key} size={32} /> : <WaFace c={{ name: w.name }} size={32} />)}</span>}
       <div className={cn('flex min-w-0 max-w-[min(34rem,82%)] flex-col', w.right ? 'items-end' : 'items-start')}>
         {/* whose: over the first of a run. Mine says nothing */}
         {!go && !(mine && w.side !== 'in') && <div className="mb-1 flex items-baseline gap-1.5 px-1 text-[0.8125rem]" data-chat-who><span className="font-semibold text-ink">{w.name}</span>{w.part && <span className="text-muted">{w.part}</span>}</div>}
@@ -233,10 +249,11 @@ function One({ l, w, jobId, go, last, ends, flash, outside, onJump, readBy, onRe
               {m && (m.media?.length || m.photos?.length ? <Pics m={m} /> : m.audio || m.audioPath ? <Voice m={m} mine={light} /> : null)}
               {m?.file && <Paper m={m} light={light} />}
               {n && shown && <WaFiles list={[n]} name={w.name} ours={light} />}
-              {!!text && <div className="whitespace-pre-wrap break-words" data-chat-words>{text}</div>}
+              {e ? <>{subject && <div className="break-words pb-0.5 font-semibold" data-chat-subject>{subject}</div>}<MailWords n={e} light={light} /><MailFiles n={e} light={light} /></>
+                : !!text && <div className="whitespace-pre-wrap break-words" data-chat-words>{text}</div>}
             </>
           )}
-          <div className={cn('mt-0.5 text-right text-[0.75rem] tnum', DIM[w.side])} data-chat-time>{time}</div>
+          <div className={cn('mt-0.5 text-right text-[0.75rem] tnum', DIM[w.side])} data-chat-time>{e?.for && e.kind !== 'money' ? 'Only the owners · ' : ''}{time}</div>
           {n && page?.page && <LineButton n={n} page={page.page} ours={light} />}
           {/* (a computer: the same menu, from the corner) */}
           {items && <span className={cn('absolute transition-opacity', !spot && 'right-1 top-1', menu && !spot ? '' : 'opacity-0 group-hover:opacity-100 max-lg:pointer-events-none max-lg:opacity-0')} style={spot}>
@@ -244,9 +261,12 @@ function One({ l, w, jobId, go, last, ends, flash, outside, onJump, readBy, onRe
           </span>}
         </div>
         {reacts.length > 0 && <div className="relative z-[1] -mt-1.5 flex gap-1 px-2">{reacts.map(([e, who]) => <button key={e} type="button" onClick={() => reactTo(jobId, m!.id, e)} title={who.map((p) => (p === me ? 'You' : PEOPLE[p]?.short || p)).join(', ')} className={cn('inline-flex h-6 items-center gap-1 rounded-full border bg-pure px-1.5 text-[0.8125rem]', who.includes(me) ? 'border-brand-300' : 'border-line')}>{e}{who.length > 1 && <span className="text-[0.75rem] font-semibold tnum text-ink-2">{who.length}</span>}</button>)}</div>}
-        {!outside && <Under l={l} w={w} last={w.side === 'us' ? ends : last} readBy={readBy} />}
+        {e ? w.right && <MailGot n={e} last={last} /> : !outside && <Under l={l} w={w} last={w.side === 'us' ? ends : last} readBy={readBy} />}
+        {/* (an email waits for an answer: one tap, and the box writes back by email) */}
+        {asks && onReply && !moving && <button type="button" onClick={onReply} className="mt-0.5 inline-flex min-h-8 items-center gap-1.5 px-1 text-[0.8125rem] font-semibold text-brand-700 hover:underline" data-chat-answer={l.id}><Reply className="h-3.5 w-3.5" />Answer by email</button>}
         {made.map((t) => <button key={t.id} type="button" onClick={() => s.open({ t: 'task', id: t.id })} className="mt-1 inline-flex max-w-full items-center gap-1.5 px-1 text-left text-[0.8125rem] font-semibold text-forest-700 hover:underline" data-chat-made={t.id}><ListPlus className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">{t.title}</span></button>)}
         {moving && n && <MoveTo n={n} jobId={jobId} onDone={() => onMove(false)} />}
+        {moving && e && <MailWhich items={talkOf(s, e.mail.th)} not={jobId} onDone={() => onMove(false)} />}
       </div>
     </div>
   )
@@ -262,6 +282,7 @@ function Under({ l, w, last, readBy }: { l: Line; w: Whose; last: boolean; readB
     if (n.wa!.failed) return <div className={cn(LOW, 'text-right text-bad-600')} data-chat-missed>It didn’t reach {to}. {n.wa!.failed}</div>
     return last ? <div className={LOW} data-chat-to>{['To ' + to, lineState(n)].filter(Boolean).join(' · ')}</div> : null
   }
+  if (l.k === 'mail') return null
   const m = l.m
   if (m.deleted) return null
   if (w.side === 'us') return last || readBy?.length ? <div className={cn(LOW, 'flex items-center gap-1')} data-chat-us><Lock className="h-3 w-3" />{readBy?.length ? `Only us · Seen by ${readBy.join(', ')}` : 'Only us'}</div> : null
@@ -301,10 +322,10 @@ function MoveTo({ n, jobId, onDone }: { n: Notice; jobId: string; onDone: () => 
 /* ---------------- the box ---------------- */
 const TEXTS = new Map<string, string>()
 const ROUND = 'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition max-sm:h-11 max-sm:w-11'
-function Box({ jobId, outside, replyTo, onReplied }: { jobId: string; outside?: boolean; replyTo: NonNullable<Msg['reply']> | null; onReplied: () => void }) {
+function Box({ jobId, outside, replyTo, onReplied }: { jobId: string; outside?: boolean; replyTo: Answering | null; onReplied: () => void }) {
   const s = useStore(), [text, setText] = React.useState(TEXTS.get(jobId) || ''), [, again] = React.useReducer((x: number) => x + 1, 0)
   const tray = useTray((x) => x[jobId]) || NONE, area = React.useRef<HTMLTextAreaElement>(null), pickRef = React.useRef<HTMLInputElement>(null)
-  const auds = audsOf(s, jobId), aud = audNow(jobId, auds), us = outside || aud.as === 'us'
+  const auds = audsOf(s, jobId), aud = audNow(jobId, auds), mail = replyTo?.mail, us = !mail && (outside || aud.as === 'us')
   const put = (v: string) => { setText(v); TEXTS.set(jobId, v) }
   const touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
   const type = () => requestAnimationFrame(() => area.current?.focus())
@@ -312,22 +333,24 @@ function Box({ jobId, outside, replyTo, onReplied }: { jobId: string; outside?: 
   /* (as tall as what's in it) */
   React.useLayoutEffect(() => { const el = area.current; if (!el) return; el.style.height = '0px'; el.style.height = `${Math.min(168, el.scrollHeight)}px` }, [text])
   /* more than a day since they wrote, and nothing Meta approved to write first with: it goes from our own phone. Said before, not after */
-  const late = aud.to.filter((x) => !canWrite(s, x.p)), known = useWaForms((x) => !!x.forms), ready = useFormReady('update')
+  const late = mail ? [] : aud.to.filter((x) => !canWrite(s, x.p)), known = useWaForms((x) => !!x.forms), ready = useFormReady('update')
   React.useEffect(() => { if (late.length) void loadForms() }, [late.length])
   const mine = late.length > 0 && known && !(ready && tray.length > 0)
   const can = !!text.trim() || tray.length > 0
   const send = () => {
     if (!can) return
     const atts = tray, words = text
-    put(''); emptyTray(jobId); onReplied(); if (!outside) pickAud(jobId, aud.key)
+    put(''); emptyTray(jobId); onReplied()
+    if (mail) { void sayMail(jobId, mail.th, words, atts); return type() }
+    if (!outside) pickAud(jobId, aud.key)
     void say(jobId, words, { to: outside ? [] : aud.to, reply: replyTo || undefined, atts })
     type()
   }
   const go = cn(ROUND, us && !outside ? 'bg-[#e2b33f] text-[#3d2f08] hover:bg-[#d6a632]' : 'bg-brand-600 text-white hover:bg-brand-700')
   return (
-    <div className="shrink-0 border-t border-line-2 bg-white px-6 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pt-2.5 max-sm:px-2.5 max-sm:pt-2" data-chat-box={outside ? 'gc' : aud.key} data-chat-as={aud.as}>
+    <div className="shrink-0 border-t border-line-2 bg-white px-6 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pt-2.5 max-sm:px-2.5 max-sm:pt-2" data-chat-box={outside ? 'gc' : mail ? 'mail' : aud.key} data-chat-as={mail ? 'mail' : aud.as}>
       <div className="mx-auto w-full max-w-[52rem]">
-        {!outside && <Who jobId={jobId} auds={auds} aud={aud} onPick={(k) => { pickAud(jobId, k); again(); type() }} />}
+        {!outside && <Who jobId={jobId} auds={auds} aud={aud} mail={mail?.to} onPick={(k) => { if (mail) onReplied(); pickAud(jobId, k); again(); type() }} />}
         {mine && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-chat-late>{late.map((x) => first(x.name)).join(' and ')} last wrote more than a day ago, so this one goes from your own WhatsApp.</p>}
         <div className={cn('rounded-[1.5rem] border transition-colors focus-within:border-brand-300', us && !outside ? 'border-[#ecd9a4] bg-[#fdf5df] focus-within:border-[#dcbd68]' : 'border-line bg-pure')}>
           {replyTo && (
@@ -342,11 +365,11 @@ function Box({ jobId, outside, replyTo, onReplied }: { jobId: string; outside?: 
             <button type="button" onClick={() => pickRef.current?.click()} aria-label="Add a photo, a video or a file" title="Add a photo, a video or a file" className={cn(ROUND, 'text-ink-2 hover:bg-black/[.05]')} data-chat-add><Plus className="h-5 w-5" /></button>
             <textarea ref={area} value={text} rows={1} onChange={(e) => put(e.target.value)} onPaste={(e) => { const l = Array.from(e.clipboardData?.files || []); if (l.length) { e.preventDefault(); void addToTray(jobId, l) } }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.nativeEvent.isComposing) { e.preventDefault(); send() } if (e.key === 'Escape' && replyTo) { e.stopPropagation(); onReplied() } }}
-              aria-label="Message" placeholder={outside ? 'Write to the Cobblestone team' : us ? 'Write to the team' : `Write to ${aud.to.length > 1 ? aud.label : first(aud.label)}`} className="scroll-soft min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-[0.5625rem] text-[0.9375rem] leading-snug text-ink outline-none placeholder:text-muted max-sm:min-h-11 max-sm:py-2.5 max-sm:text-[1rem]" data-chat-text />
+              aria-label="Message" placeholder={outside ? 'Write to the Cobblestone team' : mail ? `Write to ${mail.to}` : us ? 'Write to the team' : `Write to ${aud.to.length > 1 ? aud.label : first(aud.label)}`} className="scroll-soft min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-[0.5625rem] text-[0.9375rem] leading-snug text-ink outline-none placeholder:text-muted max-sm:min-h-11 max-sm:py-2.5 max-sm:text-[1rem]" data-chat-text />
             {!can && !touch && <Mic bare label="Say it" onText={(t) => put(addSaid(text, t))} className="self-center" />}
             {can
-              ? <button type="button" onClick={send} aria-label={us ? 'Send' : `Send to ${aud.label}`} className={go} data-chat-send><ArrowUp className="h-5 w-5" strokeWidth={2.5} /></button>
-              : canRecord() && <button type="button" onClick={() => s.open({ t: 'video', jobId, from: 'Message', chat: true })} aria-label="Film it" title="Film it" className={go} data-chat-film><Video className="h-5 w-5" /></button>}
+              ? <button type="button" onClick={send} aria-label={mail ? `Send to ${mail.to} by email` : us ? 'Send' : `Send to ${aud.label}`} className={go} data-chat-send><ArrowUp className="h-5 w-5" strokeWidth={2.5} /></button>
+              : !mail && canRecord() && <button type="button" onClick={() => s.open({ t: 'video', jobId, from: 'Message', chat: true })} aria-label="Film it" title="Film it" className={go} data-chat-film><Video className="h-5 w-5" /></button>}
           </div>
         </div>
       </div>
@@ -354,43 +377,31 @@ function Box({ jobId, outside, replyTo, onReplied }: { jobId: string; outside?: 
   )
 }
 /** who gets it: between us, where it always starts, or to him. A few outside: the one it's on, and a tap on him again for the others */
-function Who({ jobId, auds, aud, onPick }: { jobId: string; auds: Aud[]; aud: Aud; onPick: (key: string) => void }) {
+function Who({ jobId, auds, aud, mail, onPick }: { jobId: string; auds: Aud[]; aud: Aud; /** (Dec 30) an email is being answered: who gets it */ mail?: string; onPick: (key: string) => void }) {
   const s = useStore(), who = peopleOn(s, jobId), out = auds.filter((a) => a.as !== 'us'), us = aud.as === 'us', [last, setLast] = React.useState('')
-  const him = !us ? aud : out.find((a) => a.key === last) || outOf(auds)[0]
+  /* (answering an email: the two others are a tap away, and it's what's on) */
+  const on = !mail, him = !us ? aud : out.find((a) => a.key === last) || outOf(auds)[0]
   const TAB = 'inline-flex h-8 min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[0.875rem] font-semibold transition-colors max-sm:h-10 max-sm:px-3.5'
   const to = him && `To ${him.to.length > 1 ? him.label : first(him.label)}`
   const face = (a: Aud) => (a.as === 'crew' ? <CrewFace name={a.label} size={26} /> : <WaFace c={{ name: a.label.replace(/ and /, ' ') }} size={26} />)
   return (
     <div className="mb-2 flex items-center gap-1" role="group" aria-label="Who gets it">
-      <button type="button" aria-pressed={us} onClick={() => onPick('us')} className={cn(TAB, us ? 'bg-[#f7e3ac] text-[#5c4710]' : 'text-muted hover:bg-wash hover:text-ink')} data-chat-us-tab={us ? '1' : '0'}><Lock className="h-3.5 w-3.5" />Only us</button>
-      {him && (!us && out.length > 1
+      <button type="button" aria-pressed={on && us} onClick={() => onPick('us')} className={cn(TAB, on && us ? 'bg-[#f7e3ac] text-[#5c4710]' : 'text-muted hover:bg-wash hover:text-ink')} data-chat-us-tab={on && us ? '1' : '0'}><Lock className="h-3.5 w-3.5" />Only us</button>
+      {mail && <span className={cn(TAB, 'order-last bg-brand-600 text-white')} data-chat-mail-tab><MailIcon className="h-3.5 w-3.5" />To {mail} by email</span>}
+      {him && (on && !us && out.length > 1
         ? (
           <Menu align="start" width={264} trigger={<button type="button" aria-pressed className={cn(TAB, 'bg-brand-600 text-white hover:bg-brand-700')} data-chat-to-tab="1">{to}<ChevronDown className="h-4 w-4" /></button>}>
             {out.map((a) => <MenuItem key={a.key} icon={<span className="-mx-1 inline-flex">{face(a)}</span>} hint={a.hint} checked={a.key === aud.key} onSelect={() => { setLast(a.key); onPick(a.key) }} data-chat-to-pick={a.key}>{a.label}</MenuItem>)}
             {who.noPhone && <><MenuSep /><MenuItem icon={<Plus className="h-4 w-4" />} hint="There’s no number for him yet" onSelect={() => s.open({ t: 'installerwin', jobId })} data-chat-add-crew>Add {PEOPLE[who.noPhone]?.short}’s phone</MenuItem></>}
           </Menu>
         )
-        : <button type="button" aria-pressed={!us} onClick={() => { setLast(him.key); onPick(him.key) }} className={cn(TAB, us ? 'text-muted hover:bg-wash hover:text-ink' : 'bg-brand-600 text-white')} data-chat-to-tab={us ? '0' : '1'}>{to}</button>)}
-      {!who.gc.length && !!s.jobs[jobId]?.clientId && <button type="button" onClick={() => s.open({ t: 'customer', id: s.jobs[jobId]?.clientId })} className={cn(TAB, 'text-muted hover:bg-wash hover:text-ink')} data-chat-add-gc><Plus className="h-4 w-4" />Contractor’s phone</button>}
+        : <button type="button" aria-pressed={on && !us} onClick={() => { setLast(him.key); onPick(him.key) }} className={cn(TAB, on && !us ? 'bg-brand-600 text-white' : 'text-muted hover:bg-wash hover:text-ink')} data-chat-to-tab={on && !us ? '1' : '0'}>{to}</button>)}
+      {!mail && !who.gc.length && !!s.jobs[jobId]?.clientId && <button type="button" onClick={() => s.open({ t: 'customer', id: s.jobs[jobId]?.clientId })} className={cn(TAB, 'text-muted hover:bg-wash hover:text-ink')} data-chat-add-gc><Plus className="h-4 w-4" />Contractor’s phone</button>}
     </div>
   )
 }
 const NONE: Att[] = []
 function CrewFace({ name, size }: { name: string; size: number }) { const k = (Object.keys(PEOPLE) as PersonKey[]).find((x) => PEOPLE[x]?.name === name || PEOPLE[x]?.short === name); return k ? <Avatar who={k} size={size} /> : <WaFace c={{ name }} size={size} /> }
-/** one that's waiting to be sent: what it is, how far up it is */
-function Waiting({ a, onX }: { a: Att; onX: () => void }) {
-  const go = useSending((x) => x.list.find((y) => y.id === a.id)), there = useStore((s) => !!a.id && s.files.some((f) => f.id === a.id))
-  return (
-    <span className="relative inline-flex h-[4.5rem] shrink-0 items-center overflow-hidden rounded-xl bg-wash-2" data-chat-att={a.kind}>
-      {a.kind === 'file' ? <span className="flex max-w-[11rem] items-center gap-2 px-3 text-[0.8125rem] font-medium leading-snug text-ink"><FileText className="h-5 w-5 shrink-0 text-ink-2" /><span className="line-clamp-2 break-words">{a.f.name}</span></span>
-        : a.thumb ? <img src={a.thumb} alt="" className="h-full w-[4.5rem] object-cover" /> : <span className="inline-flex w-[4.5rem] justify-center text-muted">{a.kind === 'video' ? <Video className="h-5 w-5" /> : null}</span>}
-      {a.kind === 'video' && a.thumb && <span className="pointer-events-none absolute inset-0 flex items-center justify-center"><span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/50 text-white"><Play className="ml-0.5 h-3.5 w-3.5 fill-current" /></span></span>}
-      {a.kind !== 'file' && (go || there) && <span className="pointer-events-none absolute inset-x-1 bottom-1 inline-flex items-center justify-center rounded bg-black/55 px-1 text-[0.6875rem] font-medium tnum leading-4 text-white">{there ? <Check className="h-3 w-3" strokeWidth={3} /> : `${Math.round(go?.pct || 0)}%`}</span>}
-      <button type="button" onClick={onX} aria-label="Take it out" className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white" data-chat-att-x><X className="h-3.5 w-3.5" /></button>
-    </span>
-  )
-}
-
 /** in its own window (a phone: the whole screen, its name on the green; from a line in a list) */
 export function ChatModal({ jobId, level }: { jobId: string; level: number }) {
   const s = useStore(), job = s.jobs[jobId]
