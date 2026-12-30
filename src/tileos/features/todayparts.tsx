@@ -3,7 +3,11 @@
  *   NextCard   the one thing to do now, with its one button
  *   Updates    every job with people on it today: how far it is, who's there, Update. One tap each. Saved: off the list, and at
  *              its foot the day goes to David, all the jobs together
- *   SecHead    a part's name on the page, how many, and its one link */
+ *   SecHead    a part's name on the page, how many, and its one link
+ * (Dec 30, 13:06, Jacob: "you divided the Today in 2 sections. I don't like this… You see Projects, Estimates. The pages are beautiful.
+ * It's all symmetrical. Today, for whatever reason, wasn't") On a computer all of it is one table, the same as theirs: one card as wide,
+ * the columns' names on top (Job, What, Who, When), the parts as bands in it, and every line in the same straight columns. A phone keeps
+ * its parts one under the other */
 import * as React from 'react'
 import { Check, ChevronDown, MoreHorizontal, Video } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
@@ -13,6 +17,7 @@ import { PEOPLE, type Job } from '@/tileos/data/model'
 import { TODAY, isoFromLabel, md } from '@/tileos/lib/today'
 import { REAL } from '@/tileos/lib/save'
 import { Menu, MenuItem } from '@/tileos/components/ui/overlay'
+import { BAND, BAND_LABEL, BandCount, GROUP_STICKY, HEAD_ROW, STICKY_HEAD } from '@/tileos/components/ui/page'
 import { FitLine } from '@/tileos/components/ui/fit'
 import { daySentWords, dayRows, dayTo, sendsDay } from './dayjobs'
 import { notForNow, notToday, roundJobs, stopDone, updatedToday } from './rounds'
@@ -21,8 +26,34 @@ import { workingOn } from './mytasks'
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 
+/* ---------------- the table, on a computer ---------------- */
+/** the lines are in the table (its columns, its bands), not in boxes of their own */
+export const Sheet = React.createContext(false)
+/** Job, What, Who, When: the first as wide as a project's name on Projects, the last as wide as its button. A tablet: of Who, the circle */
+export const SHEET_COLS = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,2.4fr)_1.25rem_8.25rem] items-center gap-x-5 px-5 max-xl:gap-x-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,2.8fr)_minmax(0,1.5fr)_8.25rem]'
+export const SHEET_ROW = 'group/row relative min-h-[3rem] border-t border-line-2 py-1 transition-colors focus-visible:outline-none'
+export const SHEET_JOB = 'text-[0.9375rem] font-medium leading-tight text-ink'
+export const SHEET_WHO = 'min-w-0'
+const BIG = 'max-xl:hidden'
+/** one card, the columns' names pinned on top of it */
+export function TodaySheet({ children, attrs }: { children: React.ReactNode; attrs?: Record<string, string> }) {
+  return (
+    <div className={cn(SEC_BOX, '[&_[data-band]]:bg-[#faf8f4]')} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-today-sheet {...attrs}>
+      <div className={cn(HEAD_ROW, SHEET_COLS, STICKY_HEAD)} data-list-head><span>Job</span><span>What</span><span className={SHEET_WHO}><span className={BIG}>Who</span></span><span className="text-right">When</span></div>
+      <Sheet.Provider value={true}>{children}</Sheet.Provider>
+    </div>
+  )
+}
+/** a part's name in it: the same quiet band as a status on Estimates, with its links at its end */
+export function SheetBand({ label, count, children, attrs, onFlip, open }: { label: React.ReactNode; count?: React.ReactNode; children?: React.ReactNode; attrs?: Record<string, string>; /** folded till it's tapped */ onFlip?: () => void; open?: boolean }) {
+  const words = <><span className={BAND_LABEL} data-part-name>{label}</span>{count != null && (typeof count === 'number' ? <BandCount n={count} /> : <span className="shrink-0 text-[0.75rem] font-semibold leading-none tnum text-muted" data-band-count>{count}</span>)}</>
+  if (onFlip) return <button type="button" onClick={onFlip} aria-expanded={open} className={cn(BAND, 'w-full px-5 text-left transition-colors hover:bg-wash-2')} data-band data-section-head data-fold-toggle {...attrs}>{words}<ChevronDown className={cn('h-4 w-4 shrink-0 text-muted transition-transform', open && 'rotate-180')} /></button>
+  return <div className={cn(BAND, 'px-5', GROUP_STICKY)} data-band data-section-head {...attrs}>{words}{children && <span className="ml-auto flex shrink-0 items-center">{children}</span>}</div>
+}
+
 /** a part of the page: its name, how many, and what can be done with all of it */
 export function SecHead({ label, count, children, attrs }: { label: string; count?: React.ReactNode; children?: React.ReactNode; attrs?: Record<string, string> }) {
+  if (React.useContext(Sheet)) return <SheetBand label={label} count={count} attrs={attrs}>{children}</SheetBand>
   return (
     <h2 className="flex min-h-9 items-center gap-2.5 max-sm:min-h-10" data-section-head {...attrs}>
       <span className="font-display text-[1.125rem] font-bold leading-6 tracking-[-0.01em] text-ink" data-part-name>{label}</span>
@@ -34,6 +65,7 @@ export function SecHead({ label, count, children, attrs }: { label: string; coun
 export const SEC_BOX = 'overflow-clip rounded-[0.875rem] border border-line bg-pure'
 /** a part that's folded to its name until it's tapped (Later today, Done today): open or not is kept on this device */
 export function SecFold({ label, count, open, onFlip, children, attrs }: { label: string; count?: React.ReactNode; open: boolean; onFlip: () => void; children: React.ReactNode; attrs?: Record<string, string> }) {
+  if (React.useContext(Sheet)) return <section {...attrs}><SheetBand label={label} count={count} onFlip={onFlip} open={open} />{open && children}</section>
   return (
     <section {...attrs}>
       <button type="button" onClick={onFlip} aria-expanded={open} className="-mx-2 flex min-h-9 items-center gap-2.5 rounded-lg px-2 transition-colors hover:bg-black/[.04] max-sm:min-h-10" data-section-head data-fold-toggle>
@@ -60,7 +92,7 @@ export function NextCard({ why, problem, title, where, action, onClick, leaving,
     <div ref={ref} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined} data-todo data-todo-id={id} data-next-card
       onClick={onClick ? (e) => { if ((e.currentTarget as HTMLElement).contains(e.target as Node)) onClick() } : undefined}
       onKeyDown={onClick ? (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onClick() } : undefined}
-      className={cn('flex items-center gap-x-4 gap-y-3 rounded-[1rem] border border-transparent px-4 py-3 shadow-[0_0.5rem_1.5rem_-1rem_rgba(74,102,200,.45)] outline-none transition-shadow focus-visible:ring-[0.1875rem] focus-visible:ring-brand-200 max-sm:flex-wrap max-sm:gap-x-3 max-sm:px-3.5 max-sm:py-3.5', onClick && 'cursor-pointer hover:shadow-[0_0.625rem_1.75rem_-0.875rem_rgba(74,102,200,.6)]', leaving && 'row-out')} style={LOOK}>
+      className={cn('flex items-center gap-x-4 gap-y-3 rounded-[1rem] border border-transparent px-4 py-3 md:px-[1.1875rem] shadow-[0_0.5rem_1.5rem_-1rem_rgba(74,102,200,.45)] outline-none transition-shadow focus-visible:ring-[0.1875rem] focus-visible:ring-brand-200 max-sm:flex-wrap max-sm:gap-x-3 max-sm:px-3.5 max-sm:py-3.5', onClick && 'cursor-pointer hover:shadow-[0_0.625rem_1.75rem_-0.875rem_rgba(74,102,200,.6)]', leaving && 'row-out')} style={LOOK}>
       <Helper size={36} mood={done ? 'happy' : 'idle'} still className="max-sm:self-start" />
       <div className="min-w-0 flex-1">
         {said}
@@ -106,10 +138,31 @@ const whoThere = (s: Store, j: Job) => {
 }
 const HEAD_LINK = 'inline-flex h-9 items-center rounded-lg px-2 text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-black/[.04]'
 const PILL = 'inline-flex h-9 w-[7rem] shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.875rem] font-semibold text-ink transition-colors hover:bg-wash-3 max-sm:h-10 max-sm:w-[6.25rem]'
+/** the end of an update's line: its one button; or, once it's in, how that went */
+function GoPill({ g }: { g: ReturnType<ReturnType<typeof useStopGo>> }) {
+  return <button type="button" onClick={(e) => { stop(e); g.go() }} className={cn(PILL, g.kind === 'film' && 'gap-1.5')} data-update-go={g.kind}>{g.kind === 'film' && <Video className="h-4 w-4" />}{g.word}</button>
+}
+function DoneEnd({ job }: { job: Job }) {
+  const s = useStore(), f = fillingOf(s, job)
+  if (f) return <span className={cn('flex shrink-0 items-center gap-2 text-[0.875rem]', f.no ? 'font-medium text-warn-700' : 'text-muted')} data-update-filling={f.no ? 'no' : 'wait'}>{f.no ? 'Not filled in' : <><Spin />Filling in</>}</span>
+  return goingUp(s, job) ? <span className="flex shrink-0 items-center gap-2 text-[0.875rem] tnum text-muted" data-update-up><Spin />Video going up</span> : <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} aria-label="Saved" />
+}
+/** (Dec 29, 9:24, Jacob: "5:30 Mark is under today for daily updates, but we're not doing anything. I need to be able to remove it") off
+ *  for today, or until the crew is back. In the table: next to the button, when the line is pointed at (a tablet: always) */
+function TakeOff({ job, missed, sheet }: { job: Job; missed?: string; sheet: boolean }) {
+  return (
+    <span className={sheet ? 'absolute right-[7.25rem] top-1/2 -translate-y-1/2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100 [@media(hover:none)]:opacity-100' : '-ml-2 -mr-2 shrink-0 max-sm:-ml-1.5'} onClick={stop}>
+      <Menu align="end" width={260} trigger={<button type="button" aria-label={`Take ${job.name} off`} title="Take it off" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-faint transition-colors hover:bg-black/[.05] hover:text-ink max-sm:h-10 max-sm:w-10" data-update-more><MoreHorizontal className="h-[1.125rem] w-[1.125rem]" /></button>}>
+        <MenuItem onSelect={() => notToday(job.id, missed)} data-update-off>{missed ? 'Nobody was there' : 'Nobody there today'}</MenuItem>
+        <MenuItem onSelect={() => notForNow(job.id)} data-update-hold>Not until we’re back</MenuItem>
+      </Menu>
+    </span>
+  )
+}
 /** there's something to show: an update to give, one that's in, or a day to put together */
 export const hasUpdates = (s: Store, stops: Stop[], o: { pick: boolean; own: boolean }) => o.pick || stops.some((x) => !x.done) || (o.own && sendsDay(s) && dayRows(s).length > 0)
 export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the one who walks the jobs: he checks which, and the way there */ pick: boolean; /** someone else's Today */ remind?: { name: string; go: () => void }; /** what's next is sending them already: no second button for it */ asked?: boolean }) {
-  const s = useStore()
+  const s = useStore(), sheet = React.useContext(Sheet)
   const goOf = useStopGo()
   const [open, setOpen] = React.useState(false)
   const mine = !remind && sendsDay(s), days = mine ? dayRows(s) : [], wait = days.filter((r) => !r.sent).length
@@ -117,6 +170,7 @@ export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the
   /* saved from its own project, not on today's route: here too */
   const sent = [...in1, ...days.filter((r) => !stops.some((x) => x.job.id === r.job.id && !x.missed)).map((r): Stop => ({ job: r.job, done: true, touch: 0 }))]
   if (!hasUpdates(s, stops, { pick, own: !remind })) return null
+  const link = cn(HEAD_LINK, sheet && 'h-8 text-[0.875rem]')
   const row = (x: Stop, i: number) => {
     const { job, done, touch, missed } = x
     const pct = Math.max(0, Math.min(100, Math.round(job.pct ?? 0))), who = missed ? '' : whoThere(s, job)
@@ -124,6 +178,16 @@ export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the
       : touch || job.stage === 'punch' ? <span className="text-[0.875rem] text-muted">{touch ? `${touch} ${touch === 1 ? 'touch-up' : 'touch-ups'}` : 'Touch-ups'}</span> : (
         <span className="flex items-center gap-3 text-[0.875rem] tnum text-muted max-sm:gap-2"><span className="h-[0.3125rem] w-[6.5rem] shrink-0 overflow-hidden rounded-full bg-wash-3 max-sm:w-[3.25rem]" aria-hidden><span className="block h-full rounded-full bg-forest-500" style={{ width: `${pct}%` }} /></span><span className="w-9 shrink-0 max-sm:w-auto">{pct}%</span></span>
       )
+    const end = done ? <DoneEnd job={job} /> : <GoPill g={goOf(job, missed)} />, dots = !done && !remind && <TakeOff job={job} missed={missed} sheet={sheet} />
+    if (sheet) return (
+      <div key={`${job.id}:${missed || ''}`} role="button" tabIndex={0} onClick={() => openStop(x)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openStop(x) }} data-update-row={job.id} data-update-done={done ? '1' : '0'}
+        className={cn(SHEET_COLS, SHEET_ROW, 'row-hover cursor-pointer focus-visible:bg-wash')}>
+        <FitLine text={job.name} className={SHEET_JOB} />
+        <span className="flex min-w-0 items-center gap-4" data-update-far>{far}{who && <span className="whitespace-nowrap text-[0.875rem] text-muted xl:hidden">{who}</span>}</span>
+        <span className={cn(SHEET_WHO, 'truncate text-[0.875rem] text-ink-2 [text-overflow:clip]')} data-update-who><span className={BIG}>{who}</span></span>
+        <span className="relative flex min-w-0 items-center justify-end">{dots}{end}</span>
+      </div>
+    )
     return (
       <div key={`${job.id}:${missed || ''}`} role="button" tabIndex={0} onClick={() => openStop(x)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openStop(x) }} data-update-row={job.id} data-update-done={done ? '1' : '0'}
         className="@container/line row-hover relative flex min-h-[3.25rem] cursor-pointer items-center gap-4 px-4 py-2 outline-none focus-visible:bg-wash max-sm:gap-3 max-sm:py-3">
@@ -134,41 +198,31 @@ export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the
           <FitLine text={job.name} className="text-[0.9375rem] leading-tight text-ink max-sm:font-medium" />
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:contents">{far}{who && <span className="whitespace-nowrap text-[0.875rem] text-muted" data-update-who>{who}</span>}</div>
         </div>
-        {done ? (() => { const f = fillingOf(s, job); return f ? <span className={cn('flex shrink-0 items-center gap-2 text-[0.875rem]', f.no ? 'font-medium text-warn-700' : 'text-muted')} data-update-filling={f.no ? 'no' : 'wait'}>{f.no ? 'Not filled in' : <><Spin />Filling in</>}</span> : goingUp(s, job) ? <span className="flex shrink-0 items-center gap-2 text-[0.875rem] tnum text-muted" data-update-up><Spin />Video going up</span> : <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} aria-label="Saved" /> })()
-          : (() => { const g = goOf(job, missed); return <button type="button" onClick={(e) => { stop(e); g.go() }} className={cn(PILL, g.kind === 'film' && 'gap-1.5')} data-update-go={g.kind}>{g.kind === 'film' && <Video className="h-4 w-4" />}{g.word}</button> })()}
-        {/* (Dec 29, 9:24, Jacob: "5:30 Mark is under today for daily updates, but we're not doing anything. I need to be able to
-            remove it") off for today, or until the crew is back */}
-        {!done && !remind && (
-          <span className="-ml-2 -mr-2 shrink-0 max-sm:-ml-1.5" onClick={stop}>
-            <Menu align="end" width={260} trigger={<button type="button" aria-label={`Take ${job.name} off`} className="inline-flex h-9 w-9 items-center justify-center rounded-full text-faint transition-colors hover:bg-black/[.05] hover:text-ink max-sm:h-10 max-sm:w-10" data-update-more><MoreHorizontal className="h-[1.125rem] w-[1.125rem]" /></button>}>
-              <MenuItem onSelect={() => notToday(job.id, missed)} data-update-off>{missed ? 'Nobody was there' : 'Nobody there today'}</MenuItem>
-              <MenuItem onSelect={() => notForNow(job.id)} data-update-hold>Not until we’re back</MenuItem>
-            </Menu>
-          </span>
-        )}
+        {end}
+        {dots}
       </div>
     )
   }
   return (
     <section data-updates={`${sent.length}/${stops.length}`}>
-      <SecHead label="Daily updates" count={left.length || undefined}>{pick && <button type="button" onClick={() => s.open({ t: 'pickday' })} className={cn(HEAD_LINK, !left.length && '-mr-2')} data-updates-add>Add jobs</button>}{pick && left.length > 0 && <button type="button" onClick={() => s.open({ t: 'rounds' })} className={cn(HEAD_LINK, '-mr-2')} data-updates-route>Route</button>}{remind && <button type="button" onClick={remind.go} className={cn(HEAD_LINK, '-mr-2')} data-updates-remind>Remind {remind.name}</button>}</SecHead>
-      <div className={cn(SEC_BOX, 'mt-1')}>
+      <SecHead label="Daily updates" count={left.length || undefined}>{pick && <button type="button" onClick={() => s.open({ t: 'pickday' })} className={cn(link, !left.length && '-mr-2')} data-updates-add>Add jobs</button>}{pick && left.length > 0 && <button type="button" onClick={() => s.open({ t: 'rounds' })} className={cn(link, '-mr-2')} data-updates-route>Route</button>}{remind && <button type="button" onClick={remind.go} className={cn(link, '-mr-2')} data-updates-remind>Remind {remind.name}</button>}</SecHead>
+      <div className={sheet ? undefined : cn(SEC_BOX, 'mt-1')}>
         {left.map(row)}
         {/* (Dec 29, 11:14, Jacob: "I want to send at the end of the day all the jobs I visited") what's in, on one line: saved, or
             sent and how far it got; and the one button that sends them all */}
         {sent.length > 0 && (
-          <div className={cn('flex min-h-[3.25rem] items-center gap-4 pr-4', left.length > 0 && 'border-t border-line-2')} data-day-line={wait ? 'waits' : 'sent'}>
-            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[3.25rem] min-w-0 flex-1 items-center gap-2.5 py-2 pl-4 text-left text-[0.9375rem] text-ink-2 outline-none focus-visible:bg-wash" data-day-fold>
+          <div className={cn('flex items-center gap-4', sheet ? 'min-h-[3rem] pr-5' : 'min-h-[3.25rem] pr-4', (left.length > 0 || sheet) && 'border-t border-line-2')} data-day-line={wait ? 'waits' : 'sent'}>
+            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn('flex min-w-0 flex-1 items-center gap-2.5 text-left text-[0.9375rem] text-ink-2 outline-none focus-visible:bg-wash', sheet ? 'min-h-[3rem] py-1 pl-5' : 'min-h-[3.25rem] py-2 pl-4')} data-day-fold>
               {sent.some((x) => { const f = fillingOf(s, x.job); return (!!f && !f.no) || goingUp(s, x.job) }) ? <Spin /> : <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} />}
               <span className="min-w-0 tnum leading-snug" data-day-words>{!wait ? (mine && daySentWords(s)) || `${sent.length} saved` : days.length > wait ? `${wait} saved, ${days.length - wait} sent` : `${wait} saved`}</span>
               <ChevronDown className={cn('h-4 w-4 shrink-0 text-faint transition-transform', open && 'rotate-180')} />
             </button>
-            {wait > 0 && !asked ? <button type="button" onClick={() => s.open({ t: 'sendday' })} className={cn(PILL, 'max-sm:w-auto max-sm:px-3.5', left.length > 0 && 'sm:mr-9')} data-day-go>Send to {dayTo(s).name}</button>
+            {wait > 0 && !asked ? <button type="button" onClick={() => s.open({ t: 'sendday' })} className={cn(PILL, 'max-sm:w-auto max-sm:px-3.5', left.length > 0 && !sheet && 'sm:mr-9')} data-day-go>Send to {dayTo(s).name}</button>
               : mine && !wait && days.length > 0 && <button type="button" onClick={() => s.open({ t: 'sendday' })} className={cn(HEAD_LINK, '-mr-2 shrink-0')} data-day-see>See it</button>}
           </div>
         )}
         {open && sent.map((x) => row(x, 1))}
-        {!left.length && !sent.length && <button type="button" onClick={() => s.open({ t: 'pickday' })} className="row-hover flex min-h-[3.25rem] w-full items-center px-4 py-2 text-left text-[0.9375rem] text-muted" data-updates-none>No jobs on today’s list yet. Check the ones you’re going to.</button>}
+        {!left.length && !sent.length && <button type="button" onClick={() => s.open({ t: 'pickday' })} className={cn('row-hover flex w-full items-center text-left text-[0.9375rem] text-muted', sheet ? 'min-h-[3rem] border-t border-line-2 px-5 py-1' : 'min-h-[3.25rem] px-4 py-2')} data-updates-none>No jobs on today’s list yet. Check the ones you’re going to.</button>}
       </div>
     </section>
   )
