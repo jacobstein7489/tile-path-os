@@ -106,7 +106,7 @@ export function WhatsAppCard() {
             {admin && (
               <section data-wa-team>
                 <h3 className="m-0 border-t border-line-2 bg-wash px-6 py-2 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-4">Who gets job messages on his own WhatsApp</h3>
-                <p className="m-0 px-6 pb-1 pt-3 text-[0.875rem] leading-snug text-muted max-sm:px-4">What’s written on his jobs comes to his WhatsApp. He answers there, and it’s on the job for everyone.</p>
+                <p className="m-0 px-6 pb-1 pt-3 text-[0.875rem] leading-snug text-muted max-sm:px-4">What’s written on his jobs comes to his WhatsApp. He swipes it to answer, and it’s on that job for everyone.</p>
                 {reach.map((p, i) => {
                   const is = !!s.rules.waTeam?.[p]
                   return (

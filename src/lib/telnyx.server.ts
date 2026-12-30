@@ -305,6 +305,12 @@ export function reportOf(type: string, p: any): WaReport | null {
   if (type === "message.sent" || st === "sent" || st === "delivery_unconfirmed") return { state: "sent" };
   return null;
 }
+/** (Dec 30) what WhatsApp itself calls one of ours: an answer to it comes with that name */
+export async function waName(id: string, key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<string> {
+  if (!key || !id) return "";
+  const r = await caller(key, f)(`/messages/${encodeURIComponent(id)}`);
+  return r.status < 300 ? /wamid\.[\w.=+/-]{6,200}/.exec(JSON.stringify(r.json || ""))?.[0] || "" : "";
+}
 /** asked for: Telnyx keeps a message ten days */
 export async function askState(id: string, key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<WaReport | null> {
   if (!key || !/^[\w-]{8,80}$/.test(id)) return null;

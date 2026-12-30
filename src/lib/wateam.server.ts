@@ -35,7 +35,8 @@ export async function waTeamNow(given?: TeamIo, now = Date.now()): Promise<{ sen
     const tag = `chat:${s.row.id}:${s.to}`;
     if (!(await io.once(tag))) continue;
     const ok = await toHim(io, s, f, now).catch((e) => { console.error("whatsapp: to our own", e); return false; });
-    if (ok) { sent++; await io.once(`n:${s.to}:${s.row.id}`); } else await io.forget(tag);
+    /* (it can't go: his phone rings instead, and it's tried once more. A number WhatsApp has locked isn't tried all day) */
+    if (ok) { sent++; await io.once(`n:${s.to}:${s.row.id}`); } else if (await io.once(`wax:${s.row.id}:${s.to}`)) await io.forget(tag);
   }
   return { sent };
 }

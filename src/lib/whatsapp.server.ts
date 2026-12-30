@@ -60,6 +60,7 @@ export function readMessage(p: any): { text: string; kind: string; media: Media[
     || (kind === "location" ? [b.location?.name, b.location?.address].filter(Boolean).join(", ") : "");
   const pick = String(b.interactive?.button_reply?.id || b.interactive?.list_reply?.id || "").slice(0, 256);
   const id = (v: unknown) => (typeof v === "string" && /^[\w.:=+/-]{6,200}$/.test(v) ? v : ""), c = b.context || {}, re = id(c.id) || id(c.message_id) || id(c.original_message_id) || id(b.reaction?.message_id), fid = id(b.foreign_id) || id(p?.foreign_id);
+  if (b.context && !re && !b.context.forwarded && !b.context.frequently_forwarded) console.error("whatsapp: it answers a message, and doesn't say which", Object.keys(b.context));
   return { text: text.slice(0, 4000), kind, media: media.slice(0, 10), ...(re ? { re } : {}), ...(fid ? { fid } : {}), ...(pick ? { pick } : {}), ...(b.context?.forwarded || b.context?.frequently_forwarded ? { fwd: true } : {}) };
 }
 /** what it is, when it came with no words */

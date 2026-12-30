@@ -6,7 +6,7 @@
 import { SMALL, guessTalk, withFiles, type WaData, type WaMsg } from "./wajob";
 import type { Io } from "./wamedia.server";
 
-export type PlaceIo = Pick<Io, "notice" | "recent" | "save" | "records" | "asks" | "ask" | "once">;
+export type PlaceIo = Pick<Io, "notice" | "recent" | "save" | "records" | "asks" | "ask" | "once" | "name">;
 const last10 = (p?: string) => String(p || "").replace(/\D/g, "").slice(-10);
 const wordsOf = (wa: any) => String(wa?.heard || wa?.body || "").trim();
 const HOUR = 3600_000;
@@ -25,7 +25,10 @@ export async function waPlaceNow(given?: PlaceIo, now = Date.now(), /** only thi
   const lost = new Map<string, { row: (typeof open)[number]; among: string[] }[]>();
   for (const row of open) {
     const who = last10(row.data.wa.from), me = all.find((m) => m.id === row.id)!;
-    const g = guessTalk(D, me, all.filter((m) => last10(m.wa.from) === who));
+    const his = all.filter((m) => last10(m.wa.from) === who), re = me.wa.re;
+    /* (Dec 30) he swiped one of ours, and nobody told us what WhatsApp calls it: the last few are asked */
+    if (re && io.name && !his.some((m) => m.wa.sid === re || m.wa.fid === re)) for (const m of his.filter((x) => x.wa.echo && x.wa.sid && !x.wa.fid && x.jobId).sort((a, b) => Date.parse(b.wa.at || "") - Date.parse(a.wa.at || "")).slice(0, 6)) { m.wa.fid = (await io.name(m.wa.sid!).catch(() => "")) || undefined; if (m.wa.fid === re) break; }
+    const g = guessTalk(D, me, his);
     if (!g.job) { if (!row.data.wa.echo) lost.set(who, [...(lost.get(who) || []), { row, among: g.among }]); continue; }
     for (let n = 0; n < 3; n++) {
       const cur = n ? await io.notice(row.id) : row;
