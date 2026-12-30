@@ -122,7 +122,7 @@ export const isRobot = (address: string) => /^(no-?reply|do-?not-?reply|donotrep
 /* ---------------- which job ---------------- */
 const COMMON = new Set("street st avenue ave av place pl road rd court ct lane ln drive dr boulevard blvd terrace ter way circle cir highway hwy unit apt apartment floor fl lot house home building bldg phase the and new job project north south east west nj ny pa".split(" "));
 const wordsIn = (t: string) => String(t || "").toLowerCase().replace(/[’']/g, "").split(/[^a-z0-9]+/).filter(Boolean);
-/** named outright: its number and right after it a word of its street or its name ("530 Mark", "1200 N. Quarry Rd"). For someone we
+/** named outright: its number and right after it a word of its street or its name ("617 Lark", "1200 N. Quarry Rd"). For someone we
  *  don't know, only this counts: a word that happens to be in an email is nothing */
 export function jobsOutright(d: MailData, text: string): string[] {
   const t = wordsIn(text), out: string[] = [];
@@ -196,7 +196,7 @@ export function decideMail(d: MailData, h: Pick<MailHead, "from" | "to" | "cc" |
     return paper ? { keep: true, guess, people: [from], echo, us: true } : { keep: false, why: "us" };
   }
   const talking = !!o.talk?.length, known = echo ? people.length > 0 : !!from.as;
-  /* a system wrote it: only from a company we know, about a job it names ("your order for 530 Mark is on its way") */
+  /* a system wrote it: only from a company we know, about a job it names ("your order for 617 Lark Ridge is on its way") */
   if (!echo && (h.machine || isRobot(h.from.email)) && !talking && !(from.as && (guess.named || (from.exact && !isRobot(h.from.email))))) return { keep: false, why: "machine" };
   if (known || talking || guess.named) return { keep: true, guess, people, echo };
   return { keep: false, why: "stranger" };
