@@ -28,6 +28,7 @@ import { directionsTo } from '../pin'
 import { StageNow } from './stageline'
 import { PartHead } from './kit'
 import { DesignerPick, StorePick } from './details'
+import { WhoCard } from './whocard'
 import { FitLine } from '@/tileos/components/ui/fit'
 import { designerOf } from '@/tileos/data/directory'
 import { tileStoreOf } from '../tiles'
@@ -276,14 +277,17 @@ function Facts({ job, pricing, className, onTab }: { job: Job; pricing?: boolean
   const val = (value: React.ReactNode, onClick?: () => void, attrs: Record<string, string> = {}) => <button type="button" disabled={!onClick} onClick={onClick} className={VAL} {...attrs}>{value}</button>
   return (
     <dl className={cn('grid grid-cols-[4.75rem_minmax(0,1fr)] items-center gap-x-3', className)} data-project-facts>
-      {row('Customer', val(<FitLine text={job.client} />, () => s.open({ t: 'customer', id: job.clientId }), { 'data-project-client': '' }))}
-      {row('Designer', office ? <DesignerPick job={job} trigger={<button type="button" className={VAL} data-project-designer={designer?.id || 'none'}>{designer ? <FitLine text={designer.name} /> : empty(true)}</button>} /> : val(designer ? <FitLine text={designer.name} /> : empty(false)))}
-      {row('Tile store', office ? <StorePick job={job} trigger={<button type="button" className={VAL} data-project-store={store || 'none'}>{store ? <FitLine text={store} /> : empty(true)}</button>} /> : val(store ? <FitLine text={store} /> : empty(false)))}
+      {/* (Dec 29, 18:54, Jacob: "if you click on it, should it give you like WhatsApp, call?") a name: how to reach him, and Change */}
+      {row('Customer', <WhoCard job={job} kind="customer" trigger={<button type="button" className={VAL} data-project-client=""><FitLine text={job.client} /></button>} />)}
+      {row('Designer', designer ? <WhoCard job={job} kind="designer" trigger={<button type="button" className={VAL} data-project-designer={designer.id}><FitLine text={designer.name} /></button>} /> : office ? <DesignerPick job={job} trigger={<button type="button" className={VAL} data-project-designer="none">{empty(true)}</button>} /> : val(empty(false)))}
+      {row('Tile store', store ? <WhoCard job={job} kind="store" trigger={<button type="button" className={VAL} data-project-store={store}><FitLine text={store} /></button>} /> : office ? <StorePick job={job} trigger={<button type="button" className={VAL} data-project-store="none">{empty(true)}</button>} /> : val(empty(false)))}
       {money && row('Estimate', est
         ? val(<span className="tnum">{fmtMoney(yes.length ? yes.reduce((n, x) => n + x.total, 0) : est.total)}{mine.length > 1 && <span className="text-muted"> · {mine.length}</span>}</span>, () => s.open({ t: 'qbest', id: est.id, ids: mine.map((x) => x.id), all: mine.length > 1 }), { 'data-project-estimate': est.id })
         : sold ? val(<span className="tnum">{fmtMoney(sold)}</span>, onTab && seesMoney(role) ? () => onTab('billing') : undefined, { 'data-project-estimate': 'sold' })
         : val(empty(office && qbScopeReady()), office && qbScopeReady() ? () => s.open({ t: 'qbscope', jobId: job.id }) : undefined, { 'data-project-estimate': 'none' }))}
-      {!pricing && row('Installer', val(crew && PEOPLE[crew] ? <><span className="on-paper inline-flex shrink-0"><Avatar who={crew} size={20} /></span><FitLine text={PEOPLE[crew].short} /></> : empty(canPick), crew || canPick ? () => s.open({ t: 'installerwin', jobId: job.id }) : undefined, { 'data-project-installer': crew || 'none' }))}
+      {!pricing && row('Installer', crew && PEOPLE[crew]
+        ? <WhoCard job={job} kind="crew" trigger={<button type="button" className={VAL} data-project-installer={crew}><span className="on-paper inline-flex shrink-0"><Avatar who={crew} size={20} /></span><FitLine text={PEOPLE[crew].short} /></button>} />
+        : val(empty(canPick), canPick ? () => s.open({ t: 'installerwin', jobId: job.id }) : undefined, { 'data-project-installer': 'none' }))}
       {!pricing && money && row(po.length > 1 ? 'POs' : 'PO', po.length
         ? val(<span className="whitespace-nowrap tnum">{fmtMoney(po.reduce((n, p) => n + ipoTotal(p), 0))}<span className="text-muted"> · {po.length > 1 ? po.length : ipoStatus(po[0]).label}</span></span>, () => s.open({ t: 'ipo', id: po[po.length - 1].id }), { 'data-project-po': po[0].id })
         : val(empty(office && !over), office && !over ? () => s.open({ t: 'book', jobId: job.id, ...(crew ? { crew } : {}) }) : undefined, { 'data-project-po': 'none' }))}
