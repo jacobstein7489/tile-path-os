@@ -8,7 +8,8 @@ const done = () => { console.log(`${ok} ok, ${bad} failed`); return bad }
 async function start() { return chromium.launch({ args: ['--font-render-hinting=none'] }) }
 async function open(b, size = 'desk', o = {}) {
   const phone = size === 'phone'
-  const c = await b.newContext({ viewport: SIZES[size], deviceScaleFactor: o.scale || (phone ? 2 : 1), isMobile: phone, hasTouch: phone })
+  /* o.context: the same phone, the app opened again */
+  const c = o.context || await b.newContext({ viewport: SIZES[size], deviceScaleFactor: o.scale || (phone ? 2 : 1), isMobile: phone, hasTouch: phone })
   const p = await c.newPage()
   p.errs = []
   p.on('pageerror', (e) => p.errs.push('uncaught: ' + String(e.stack || e).slice(0, 500)))
