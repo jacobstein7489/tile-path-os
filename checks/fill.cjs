@@ -22,7 +22,7 @@ const LIB = `/@fs${APP}/src/tileos/`
   const filled = (id, t = 25000) => p.waitForFunction((id) => { const x = window.__store.getState().diary[id][0]; return x && !x.filling }, id, { timeout: t }).then(() => p.waitForTimeout(500)).then(() => p.waitForFunction((id) => window.__store.getState().diary[id][0].rooms.every((r) => r.media.every((m) => m.fileId)), id, { timeout: 8000 }).catch(() => {}))
   const DONE = [['The job', '', '', 'video+'], ['Kitchen', 'Floor is done. The backsplash isn’t started.', '', 'photo+'], ['Powder room', 'Floor is half done.', '', 'photo+']]
 
-  /* 13:08: "48 Blue River, it couldn't, because it was still in prep" */
+  /* 13:08: "that one, it couldn't, because it was still in prep" */
   await set(); await job('J1', 'setup'); await openWin(p, { t: 'job', id: 'J1', tab: 'progress' }); await p.waitForTimeout(400)
   is('a job still in prep: today’s update is right there', await p.locator('[data-progress-update]:visible').count(), 1); await shot(p, 'fill-prep'); await p.evaluate(() => window.__store.getState().closeAll())
   await openWin(p, { t: 'record', type: 'daily' }); await p.click('[data-project-open]'); await p.waitForTimeout(400); const box = p.locator('input:visible').last(); if (await box.count()) await box.fill('J1 Made'); await p.waitForTimeout(300)
@@ -56,7 +56,7 @@ const LIB = `/@fs${APP}/src/tileos/`
   const e5 = await e('J5'); is('what he marked before the video is in it too; nothing goes down', [e5.n, e5.pct, e5.before, await st(p, (s) => s.modals.length)], [1, ['100 0', '100'], 0, 0])
   await film('J5', 2500); await filled('J5'); const e5b = await e('J5'); is('a second video: the same update, both videos', [e5b.n, e5b.rooms.find((r) => r[0] === 'The job')[3]], [1, 'video+,video+'])
 
-  /* (18:54) "110 Park Place, we manually marked it, but I want to take a video": what he marked stays, what the video finds besides was done before, too */
+  /* (18:54) "This one, we manually marked it, but I want to take a video": what he marked stays, what the video finds besides was done before, too */
   await set(); await job('J11', 'installation'); await p.evaluate(async (LIB) => { const m = await import(`${LIB}features/progress.ts`); m.setWallProgress('J11', 'Kitchen', 'Floor', 100) }, LIB); await film('J11'); await filled('J11')
   is('marked by hand, then filmed: nothing goes back, and nothing is on a bill or a pay', await st(p, (s) => { const e = s.diary.J11[0]; return [s.rooms.J11.map((r) => r.surfaces.map((x) => x.pct).join(' ')), e.rooms.flatMap((r) => r.items).length, (e.before || []).map((b) => `${b.room} ${b.surface} ${b.to}`), Object.values(s.jobs.J11.start.at)] }), (x) => JSON.stringify(x) === JSON.stringify([['100 0', '50'], 0, ['Powder room Floor 50'], [100, 50]]))
   /* taken back right away: nothing is left of it */
