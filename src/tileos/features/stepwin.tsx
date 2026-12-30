@@ -419,14 +419,16 @@ function StepPanel({ job, v, roomy, goTo, bare }: { job: Job; v: StepView; roomy
   const onSite = v.key === 'heights' || v.key === 'level' || v.key === 'delivered' || (v.key === 'fixes' && v.state === 'now')
   const hist = stepHistory(s, job, v)
   const gap = roomy ? 'mt-5' : 'mt-4'
+  /* (Dec 30) what was just read is there to check, though that finished the step: till he's looked at it */
+  const read = usePaperReview(job.id) && ['getpaper', 'rooms', 'qty'].includes(v.key) && (mine || admin)
   return (
     <>
       {!bare && <StepStatus job={job} v={v} me={me} mine={mine} admin={admin} onSite={onSite} take={take} goTo={goTo} />}
       {/* done: what came of it, for everyone — its person can open the work again to change something */}
       {v.state === 'done' ? (
         <div className={cn('flex flex-col gap-3', !bare && gap)} data-step-done>
-          <StepResult job={job} v={v} />
-          {(mine || admin) && <DoneChange job={job} v={v} />}
+          {!read && <StepResult job={job} v={v} />}
+          {(mine || admin) && <DoneChange job={job} v={v} read={read} />}
         </div>
       ) : mine || (bare && admin && !locked) ? (
         /* yours — or, in a window of the same step on many projects, the admin's to do for whoever has it */
@@ -453,9 +455,9 @@ function StepPanel({ job, v, roomy, goTo, bare }: { job: Job; v: StepView; roomy
 }
 
 /** a finished step's person: the work stays one tap away, to change something after it's done */
-function DoneChange({ job, v }: { job: Job; v: StepView }) {
+function DoneChange({ job, v, read }: { job: Job; v: StepView; /** what was just read is on screen */ read?: boolean }) {
   const [open, setOpen] = React.useState(false)
-  return open ? (
+  return open || read ? (
     <fieldset className="m-0 min-w-0 border-0 p-0" data-done-change><Body job={job} v={v} /></fieldset>
   ) : (
     <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1 self-start text-[0.8125rem] font-semibold text-brand-700 hover:underline" data-done-open>Change something here<ChevronDown className="h-3.5 w-3.5" /></button>
