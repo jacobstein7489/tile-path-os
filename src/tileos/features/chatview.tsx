@@ -267,7 +267,7 @@ function One({ l, w, jobId, go, last, ends, flash, outside, onJump, readBy, onRe
           </span>}
         </div>
         {reacts.length > 0 && <div className="relative z-[1] -mt-1.5 flex gap-1 px-2">{reacts.map(([e, who]) => <button key={e} type="button" onClick={() => reactTo(jobId, m!.id, e)} title={who.map((p) => (p === me ? 'You' : PEOPLE[p]?.short || p)).join(', ')} className={cn('inline-flex h-6 items-center gap-1 rounded-full border bg-pure px-1.5 text-[0.8125rem]', who.includes(me) ? 'border-brand-300' : 'border-line')}>{e}{who.length > 1 && <span className="text-[0.75rem] font-semibold tnum text-ink-2">{who.length}</span>}</button>)}</div>}
-        {e ? w.right && <MailGot n={e} last={last} /> : !outside && <Under l={l} w={w} jobId={jobId} last={w.side === 'us' ? ends : last} readBy={readBy} />}
+        {e ? w.right && <MailGot n={e} last={last} /> : !outside && <Under l={l} w={w} jobId={jobId} last={w.side === 'us' ? ends : last} run={last} readBy={readBy} />}
         {/* (an email waits for an answer: one tap, and the box writes back by email) */}
         {asks && onReply && !moving && <button type="button" onClick={onReply} className="mt-0.5 inline-flex min-h-8 items-center gap-1.5 px-1 text-[0.8125rem] font-semibold text-brand-700 hover:underline" data-chat-answer={l.id}><Reply className="h-3.5 w-3.5" />Answer by email</button>}
         {made.map((t) => <button key={t.id} type="button" onClick={() => s.open({ t: 'task', id: t.id })} className="mt-1 inline-flex max-w-full items-center gap-1.5 px-1 text-left text-[0.8125rem] font-semibold text-forest-700 hover:underline" data-chat-made={t.id}><ListPlus className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">{t.title}</span></button>)}
@@ -279,7 +279,7 @@ function One({ l, w, jobId, go, last, ends, flash, outside, onJump, readBy, onRe
 }
 
 /** under the last of a run: who got it and how far it got, or that it's only ours. One that isn't with him says so, with what to do */
-function Under({ l, w, jobId, last, readBy }: { l: Line; w: Whose; jobId: string; last: boolean; readBy?: string[] }) {
+function Under({ l, w, jobId, last, run, readBy }: { l: Line; w: Whose; jobId: string; last: boolean; /** the last one of his before someone else's */ run: boolean; readBy?: string[] }) {
   const s = useStore(), [busy, setBusy] = React.useState(false)
   const LOW = 'mt-1 px-1 text-[0.8125rem] leading-snug text-muted'
   if (l.k === 'wa') {
@@ -295,7 +295,7 @@ function Under({ l, w, jobId, last, readBy }: { l: Line; w: Whose; jobId: string
     /* (Dec 30) whoever of us gets it on his own WhatsApp: that he has it, or that he read it */
     const his = onHisWa(s, jobId, m.id), seen = Array.from(new Set([...(readBy || []), ...his.filter((x) => x.at === 'read').map((x) => x.name)])), sent = his.filter((x) => x.at === 'sent' && !seen.includes(x.name)).map((x) => x.name), waits = his.filter((x) => x.at === 'waits' && !seen.includes(x.name)).map((x) => x.name)
     const more = [seen.length && `Seen by ${seen.join(', ')}`, sent.length && `Sent to ${andNames(sent)} on WhatsApp`, waits.length && `${andNames(waits)} gets it when he answers on WhatsApp`].filter(Boolean)
-    return last || more.length ? <div className={cn(LOW, 'flex items-center gap-1')} data-chat-us><Lock className="h-3 w-3 shrink-0" />{['Only us', ...more].join(' · ')}</div> : null
+    return last || readBy?.length || (run && more.length) ? <div className={cn(LOW, 'flex items-center gap-1')} data-chat-us><Lock className="h-3 w-3 shrink-0" />{['Only us', ...more].join(' · ')}</div> : null
   }
   if (w.side !== 'out' || !m.to?.length) return null
   const got = gotOf(s, m), bad = got.filter((x) => x.bad), good = got.filter((x) => !x.bad)
