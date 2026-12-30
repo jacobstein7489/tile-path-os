@@ -66,4 +66,9 @@ say('msg10', 'ys', 'The grout came', 1); say('msg11', 'ys', 'And the saddles', 0
 /* ---- WhatsApp doesn't take it: his phone rings the usual way */
 no = 'all'; say('msg12', 'ys', 'Still there?'); is('it can’t go: nothing is marked, so his phone rings', [await run(), F.tags().includes('chat:msg12:yakov')], [[0, []], false]); no = ''
 is('…and it goes the next minute', (await run())[0], 1)
+no = 'all'; say('msg13', 'ys', 'Anyone?'); let asks = 0; const net = globalThis.fetch; globalThis.fetch = (u, o) => { if (/messages\/whatsapp$/.test(u)) asks++; return net(u, o) }; await run(); await run(); await run(); await run(); is('a number that’s locked is tried twice, not all day', asks, 2); no = ''
+/* he swiped one, and the report never said what WhatsApp calls it: Telnyx is asked */
+F.rows.filter((r) => r.collection === 'notices' && r.data.wa?.echo).forEach((r) => { delete r.data.wa.fid; r.data.wa.at = ago(200) }); hi('wa.y9', YAKOV, 'At 9 Quarry Rd', 2, { jobId: 'b' })
+globalThis.fetch = (u, o) => (/\/messages\/sid-1$/.test(u) ? Promise.resolve({ ok: true, status: 200, json: async () => ({ data: { id: 'sid-1', body: { foreign_id: 'wamid.LATEONE' } } }), text: async () => '', headers: new Headers() }) : net(u, o))
+await ev('m-9', YAKOV, { type: 'text', text: { body: 'It fits' }, context: { id: 'wamid.LATEONE' } }); is('he swiped one we don’t know by that name: it’s asked, and it’s on that job', [F.get('notices', 'wa.m-9').jobId, F.get('notices', 'wa.m-9').wa.how], ['a', 'reply'])
 console.error = quiet; console.log(`${ok} ok, ${bad} failed`); process.exit(bad ? 1 : 0)
