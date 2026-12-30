@@ -7,6 +7,7 @@ import { useStore } from '@/tileos/store'
 import type { FileRec } from '@/tileos/data/jobs'
 import { fileUrl } from './files'
 import { toast } from './pop'
+import { wholeVideo } from './mp4whole'
 
 export type ToSave = { /** the kept file, when it's one of a project's */ rec?: FileRec; url?: string; video: boolean; name: string }
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/3gpp': '3gp' }
@@ -28,6 +29,10 @@ function byBrowser(url: string, name: string) {
   const a = document.createElement('a')
   a.href = keepLink(url, name); a.download = name; a.rel = 'noopener'
   document.body.appendChild(a); a.click(); a.remove()
+}
+/** (Dec 29, 18:54) a video filmed in the app before it was kept as an ordinary one: Photos and WhatsApp can cut it short */
+async function inPieces(url: string): Promise<boolean> {
+  try { const r = await fetch(url, { headers: { Range: 'bytes=0-65535' } }), read = r.body?.getReader(); if (!r.ok || !read) return false; let got = ''; while (got.length < 65_536) { const { done, value } = await read.read(); if (done) break; got += String.fromCharCode(...value.subarray(0, 65_536 - got.length)) } void read.cancel().catch(() => undefined); return got.includes('mvex') && got.includes('moof') } catch { return false }
 }
 /** the whole file, saying how far it is */
 async function fetchFile(url: string, name: string, how: (part: number) => void): Promise<File> {
@@ -59,12 +64,15 @@ export function useSaver() {
       const names = eachOwn(list.map((x) => x.name)), urls = await Promise.all(list.map(async (x) => (x.rec ? await fileUrl(x.rec).catch(() => undefined) : undefined) || x.url))
       if (urls.some((u) => !u)) { set({ at: 'idle' }); toast.error(list.length > 1 ? 'Some of them aren’t in storage yet' : 'It isn’t in storage yet. Try again in a minute'); return }
       if (!iphone()) {
-        for (let i = 0; i < urls.length; i++) { byBrowser(urls[i]!, names[i]); if (urls.length > 1) await new Promise((r) => setTimeout(r, 350)) }
+        for (let i = 0; i < urls.length; i++) {
+          if (list[i].video && (await inPieces(urls[i]!))) { const f = await wholeVideo(await fetchFile(urls[i]!, names[i], (p) => set({ at: 'busy', pct: Math.round(((i + p) / urls.length) * 100) }))), u = URL.createObjectURL(f); byBrowser(u, names[i]); setTimeout(() => URL.revokeObjectURL(u), 60_000) } else byBrowser(urls[i]!, names[i])
+          if (urls.length > 1) await new Promise((r) => setTimeout(r, 350))
+        }
         set({ at: 'idle' }); toast(list.length > 1 ? `${list.length} files are in your Downloads` : 'It’s in your Downloads')
         return
       }
       const got: File[] = []
-      for (let i = 0; i < urls.length; i++) got.push(await fetchFile(urls[i]!, names[i], (p) => set({ at: 'busy', pct: Math.round(((i + p) / urls.length) * 100) })))
+      for (let i = 0; i < urls.length; i++) { const f = await fetchFile(urls[i]!, names[i], (p) => set({ at: 'busy', pct: Math.round(((i + p) / urls.length) * 100) })); got.push(list[i].video ? await wholeVideo(f) : f) }
       files.current = got
       if (!navigator.canShare({ files: got })) { files.current = []; set({ at: 'idle' }); window.open(urls[0]!, '_blank', 'noopener'); return }
       await sheet()

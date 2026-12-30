@@ -3,6 +3,7 @@
  * the phone let go of it): the next time Tile OS opens, what was filmed till then is saved, the same as if he had pressed Stop */
 import { useStore } from '@/tileos/store'
 import { delLocal, getLocal, keysLocal, putLocal } from '@/tileos/lib/localdb'
+import { wholeVideo } from '@/tileos/lib/mp4whole'
 import { dropClip, heldFor, keepClip, takeBack } from './clips'
 import { filmed } from './job/fill'
 
@@ -57,11 +58,12 @@ export async function rollsLeft(): Promise<void> {
       if (!useStore.getState().jobs[r.jobId]) { if (Date.now() - r.when > 14 * 86_400_000) await endRoll(r); else more = true; continue }
       /* its update was kept: nothing to do */
       if (r.entry && (useStore.getState().diary[r.jobId] || []).some((e) => e.id === r.entry)) { await endRoll(r); continue }
-      /* all of it was put away already, and only the update was missing: that one. Else what there is, second by second */
-      const had = whole.reduce((n, w) => n + w.size, 0) >= size ? (await Promise.all(whole.map((w) => takeBack(w.id)))).filter((x): x is File => !!x) : []
+      /* all of it was put away already, and only the update was missing: that one (an ordinary video is a hair smaller than its pieces).
+         Else what there is, second by second */
+      const had = whole.reduce((n, w) => n + w.size, 0) >= size * 0.95 ? (await Promise.all(whole.map((w) => takeBack(w.id)))).filter((x): x is File => !!x) : []
       if (!had.length) for (const w of whole) await dropClip(w.id)
       const parts = Array.from(new Set(bits.map((b) => b.part))), ext = /webm/i.test(r.type) ? 'webm' : 'mp4'
-      const files = had.length ? had : parts.map((x, i) => new File(bits.filter((b) => b.part === x).map((b) => b.blob), `${r.name}${parts.length > 1 ? `-part-${i + 1}` : ''}.${ext}`, { type: r.type }))
+      const files = had.length ? had : await Promise.all(parts.map((x, i) => wholeVideo(new File(bits.filter((b) => b.part === x).map((b) => b.blob), `${r.name}${parts.length > 1 ? `-part-${i + 1}` : ''}.${ext}`, { type: r.type }))))
       if (r.update) await filmed(r.jobId, r.update, { files }); else for (const f of files) await keepClip(r.jobId, f, r.from)
       await endRoll(r)
     }
