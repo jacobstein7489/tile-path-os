@@ -132,7 +132,12 @@ export function VideoModal({ jobId, level, from = 'Site visit', update, chat }: 
       if (!v || !w || !h) return
       const k = Math.min(1, 1600 / Math.max(w, h)), c = document.createElement('canvas'), at = (now() - started.current) / 1000
       c.width = Math.round(w * k); c.height = Math.round(h * k)
-      try { c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height); c.toBlob((b) => { if (b) stills.current.push({ at, blob: b }); if (stills.current.length > 160) stills.current = stills.current.filter((_, i) => i % 2 === 0) }, 'image/jpeg', 0.82) } catch { /* the next one */ }
+      try {
+        c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height)
+        /* a tiny copy with it: two of the same thing are told apart later */
+        const t = document.createElement('canvas'), g = t.getContext('2d'); t.width = t.height = 12; g?.drawImage(c, 0, 0, 12, 12)
+        const px = g ? Array.from(g.getImageData(0, 0, 12, 12).data).filter((_, i) => i % 4 !== 3) : undefined
+        c.toBlob((b) => { if (b) stills.current.push({ at, blob: b, px }); if (stills.current.length > 160) stills.current = stills.current.filter((_, i) => i % 2 === 0) }, 'image/jpeg', 0.82) } catch { /* the next one */ }
     }
     const t = setInterval(snap, 1500)
     return () => clearInterval(t)

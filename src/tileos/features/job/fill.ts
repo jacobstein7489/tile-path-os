@@ -21,7 +21,7 @@ import { clearDraft, fileOf, inputOf, keepDailyMedia, mediaId, noteOf, panel, up
 
 const S = () => useStore.getState()
 /** one film still to be read: which update it's in, its files on this phone, and what was written down of it so far */
-type Todo = { id: string; entry: string; jobId: string; day: string; /** its first update, on a job that was going already */ first?: boolean; clips: string[]; pieces?: Piece[]; lost?: boolean; tries?: number; when: number }
+type Todo = { id: string; entry: string; jobId: string; day: string; /** its first update, on a job that was going already */ first?: boolean; clips: string[]; /** the video's own id in the update */ film?: string; pieces?: Piece[]; lost?: boolean; tries?: number; when: number }
 const KEY = 'tileos-fill'
 /* what this page still has in its hands: his words as they're written down, the pictures put aside, the files */
 const live = new Map<string, Filmed>()
@@ -55,7 +55,7 @@ export async function filmed(jobId: string, day: string, from: Filmed): Promise<
   const id = `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
   live.set(id, from)
   const clips = from.kept ? [] : (await Promise.all(from.files.map((f) => holdClip(jobId, f)))).filter((x): x is string => !!x)
-  await change((l) => [...l, { id, entry, jobId, day, ...(first ? { first } : {}), clips, when: Date.now() }])
+  await change((l) => [...l, { id, entry, jobId, day, ...(first ? { first } : {}), clips, ...(films.length && films.filter((m) => m.kind === 'video').length === 1 ? { film: films.find((m) => m.kind === 'video')!.id } : {}), when: Date.now() }])
   void keepDailyMedia(jobId, entry, upsOf(input.rooms))
   void fillAll()
   return entry
@@ -115,7 +115,8 @@ async function one(t: Todo): Promise<void> {
   }
   const r = await readWalk(job, roomsNow(), S().diary[t.jobId], t.day, t.pieces!, files, live.get(t.id)?.stills, { plain: tries >= 2, lost: t.lost })
   if (!r.ok) { if (r.again) return later(r.why); await drop(t); cant(t, r.why); return }
-  const { got } = r, photos: Record<string, Media[]> = {}
+  const { got } = r, photos: Record<string, Media[]> = {}, film = t.film || (() => { const l = e.rooms.flatMap((x) => x.media).filter((m) => m.kind === 'video'); return l.length === 1 ? l[0].id : undefined })()
+  got.read.rooms?.forEach((x) => { if (x.clip && film) x.clip.of = film; else delete x.clip })
   got.pics.forEach((p) => { const id = mediaId(); fileOf[id] = p.file; void holdClip(t.jobId, p.file, { still: true }); photos[p.key] = [...(photos[p.key] || []), { id, kind: 'photo', url: URL.createObjectURL(p.file), cap: p.file.name.replace(/\.[^.]+$/, '') }] })
   const input = inputOf(S(), S().jobs[t.jobId], t.day, { marks: got.marks, photos, read: got.read }, { first: t.first, old: true, note: noteOf(got.read), done: got.read.done, blocked: !!got.read.stops, shortage: !!got.read.short, change: !!got.read.change })
   await drop(t)

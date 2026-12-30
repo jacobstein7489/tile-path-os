@@ -18,17 +18,41 @@ import { SURF_LABEL, surfacePct, type Room, type Surface, tileOf, tilesOf, tileL
 import { lineWord, pctWord } from './progress'
 import { takesTile } from './steps'
 import { ProgBar, PROG_WORD } from './job/kit'
-import type { Media } from '@/tileos/data/field'
+import type { Clip, DiaryEntry, Media } from '@/tileos/data/field'
+import { sameName } from '@/tileos/lib/updatewords'
 import { siteChange, sendCO, approveChange, logMeeting, recordHeights, nextCO, setWalk } from './flows'
 import { TODAY, dayShort, addDays, dow, labelFromIso } from '@/tileos/lib/today'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { useFileSrc } from '@/tileos/lib/mediasrc'
 import { toSave, useSaver, type Saving, type ToSave } from '@/tileos/lib/savefile'
 
-type MediaX = Media & { room?: string; day?: string; who?: PersonKey }
+type MediaX = Media & { room?: string; day?: string; who?: PersonKey; /** a part of a video: from there till there, in seconds */ from?: number; to?: number }
+
+/* (Dec 29, 18:54, Jacob: "literally have the videos and pictures from each area") a room's own part of the video he walked the job with */
+const long = (sec: number) => `${Math.floor(Math.round(sec) / 60)}:${String(Math.round(sec) % 60).padStart(2, '0')}`
+export function clipIn(list: Media[], room: string, c?: Clip): MediaX | undefined {
+  const m = c && list.find((x) => x.id === c.of)
+  return c && m ? { ...m, id: `${m.id}@${room}`, from: c.from, to: c.to, dur: long(c.to - c.from), cap: room, room } : undefined
+}
+/** the room's part of a day's update */
+export function clipOf(e: Pick<DiaryEntry, 'rooms' | 'day' | 'who'>, room: string): MediaX | undefined {
+  const x = clipIn(e.rooms.flatMap((r) => r.media || []), room, e.rooms.find((r) => r.clip && sameName(r.room, room))?.clip)
+  return x && { ...x, day: e.day, who: e.who }
+}
+/** beside a room's name: its part of the video, and how long it is */
+export function PlayPill({ m, onClick }: { m: MediaX; onClick: () => void }) {
+  return <button type="button" onClick={onClick} aria-label={`Play the ${m.room} part of the video, ${m.dur}`} className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-[#e4ede7] pl-2 pr-2.5 text-[0.8125rem] font-semibold tnum text-forest-800 transition hover:brightness-[.97] max-sm:h-8" data-room-clip={m.room}><Play className="h-3 w-3 fill-current" />{m.dur}</button>
+}
+/** a video. A room's part of it starts there and stops at its end (pressed again, it goes on) */
+function Film({ url, from, to }: { url: string; from?: number; to?: number }) {
+  const over = React.useRef(false)
+  return <video src={from === undefined || url.startsWith('data:') ? url : `${url}#t=${from}`} controls playsInline autoPlay={from !== undefined} className="max-h-[60vh] w-full bg-ink object-contain" data-film={from === undefined ? 'all' : `${from}-${to}`}
+    onLoadedMetadata={(e) => { if (from !== undefined && Math.abs(e.currentTarget.currentTime - from) > 0.5) e.currentTarget.currentTime = from }}
+    onTimeUpdate={(e) => { if (to !== undefined && !over.current && e.currentTarget.currentTime >= to) { over.current = true; e.currentTarget.pause() } }} />
+}
 
 /* ================= photos and videos ================= */
-export function MediaTile({ m, className, onClick, showCap, onRemove, small }: { m: Media; className?: string; onClick?: () => void; showCap?: boolean; onRemove?: () => void; /** (Dec 27) a thumbnail: a play sign in its middle, a small ✕ */ small?: boolean }) {
+export function MediaTile({ m, className, onClick, showCap, onRemove, small }: { m: MediaX; className?: string; onClick?: () => void; showCap?: boolean; onRemove?: () => void; /** (Dec 27) a thumbnail: a play sign in its middle, a small ✕ */ small?: boolean }) {
   /* (Dec 7) kept for real: its file (a photo's small picture at once), not the link it had on the phone it came from */
   const rec = useStore((s) => (m.fileId ? s.files.find((f) => f.id === m.fileId) : undefined))
   const kept = useFileSrc(rec)
@@ -37,7 +61,7 @@ export function MediaTile({ m, className, onClick, showCap, onRemove, small }: {
     <span className={cn('group relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-wash-2', className)}>
       <button type="button" onClick={onClick} className="absolute inset-0 block text-left" aria-label={m.cap}>
         {url ? (
-          m.kind === 'video' ? <video src={url} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={url} alt={m.cap} className="h-full w-full object-cover" />
+          m.kind === 'video' ? <video src={m.from === undefined || url.startsWith('data:') ? url : `${url}#t=${m.from + 1}`} muted playsInline preload="metadata" className="h-full w-full object-cover" /> : <img src={url} alt={m.cap} className="h-full w-full object-cover" />
         ) : (
           <span className="absolute inset-0">
             <Swatch kind={m.sw || 'bianco'} size={160} radius={0} className="!h-full !w-full" />
@@ -96,7 +120,7 @@ export function MediaModal({ items, index: start, level }: { items: MediaX[]; in
       ) : undefined}>
       <div className="relative overflow-hidden rounded-2xl bg-wash-2">
         {url ? (
-          m.kind === 'video' ? <video key={url} src={url} controls playsInline className="max-h-[60vh] w-full bg-ink object-contain" /> : <img src={url} alt={m.cap} className="max-h-[60vh] w-full object-contain" />
+          m.kind === 'video' ? <Film key={`${url}${m.id}`} url={url} from={m.from} to={m.to} /> : <img src={url} alt={m.cap} className="max-h-[60vh] w-full object-contain" />
         ) : (
           <div className="relative aspect-[4/3] max-h-[60vh] w-full">
             <Swatch kind={m.sw || 'bianco'} size={400} radius={0} className="!h-full !w-full" />
@@ -128,9 +152,9 @@ export function MediaModal({ items, index: start, level }: { items: MediaX[]; in
       {items.length > 1 && (
         <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
           {items.map((x, k) => (
-            <button key={x.id} onClick={() => setI(k)} className={cn('w-[5.25rem] shrink-0 rounded-xl ring-2 transition', k === i ? 'ring-brand-500' : 'ring-transparent opacity-80 hover:opacity-100')}>
-              <MediaTile m={x} />
-            </button>
+            <span key={x.id} className={cn('w-[5.25rem] shrink-0 rounded-xl ring-2 ring-inset transition', k === i ? 'ring-brand-500' : 'ring-transparent opacity-80 hover:opacity-100')}>
+              <MediaTile m={x} onClick={() => setI(k)} />
+            </span>
           ))}
         </div>
       )}
@@ -144,8 +168,8 @@ const stateDot = (x: Surface) =>
   surfacePct(x) > 0 ? <Clock3 className="h-[1.125rem] w-[1.125rem] shrink-0 text-ink-2" /> : <Circle className="h-[1.125rem] w-[1.125rem] shrink-0 text-[#cfc8bc]" />
 
 /* ================= the room diary ================= */
-export function roomMedia(diary: { day: string; who: PersonKey; rooms: { room: string; media: Media[] }[] }[] | undefined, room: string): MediaX[] {
-  return (diary || []).flatMap((e) => (e.rooms.find((r) => r.room === room)?.media || []).map((m) => ({ ...m, room, day: e.day, who: e.who })))
+export function roomMedia(diary: DiaryEntry[] | undefined, room: string): MediaX[] {
+  return (diary || []).flatMap((e) => { const c = clipOf(e, room); return [...(c ? [c] : []), ...(e.rooms.find((r) => r.room === room)?.media || []).map((m) => ({ ...m, room, day: e.day, who: e.who }))] })
 }
 
 export function RoomDiary({ job, room, log }: { job: Job; room: Room; /** (Dec 3) just the days — the room's walls and floors are said above it */ log?: boolean }) {
@@ -218,9 +242,9 @@ export function RoomDiary({ job, room, log }: { job: Job; room: Room; /** (Dec 3
                   </div>
                 )}
                 {r!.note && <p className="mt-2 text-[0.84375rem] leading-relaxed text-ink-2">{r!.note}</p>}
-                {r!.media.length > 0 && (
+                {(r!.media.length > 0 || clipOf(e, room.name)) && (
                   <div className="mt-3 grid grid-cols-4 gap-2 max-sm:grid-cols-3">
-                    {r!.media.map((m) => <MediaTile key={m.id} m={m} showCap onClick={() => openMedia(m.id)} />)}
+                    {[clipOf(e, room.name), ...r!.media].filter((m): m is MediaX => !!m).map((m) => <MediaTile key={m.id} m={m} showCap onClick={() => openMedia(m.id)} />)}
                   </div>
                 )}
               </div>

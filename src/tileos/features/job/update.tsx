@@ -22,12 +22,12 @@ import { keepFiles, isVideoFile } from '@/tileos/lib/files'
 import { PEOPLE, personOf, type Job, type PersonKey } from '@/tileos/data/model'
 import { surfacePct, floorsOf, countedOf, roomPct, takesTile, type Room, type Surface } from '@/tileos/data/jobs'
 import { PAPER, FloorBand } from './kit'
-import type { DiaryEntry, Media } from '@/tileos/data/field'
+import type { Clip, DiaryEntry, Media } from '@/tileos/data/field'
 import { TODAY, addDays, dow, dayShort, md, isoFromLabel } from '@/tileos/lib/today'
 import { TILED_PCT, PREP_PCT, prepFits, startOfDay, setWallProgress, setRoomProgress, stepOf, WALL_STEPS, needsStart, putBefore } from '../progress'
 import { sendDailyUpdate, type DailyInput } from '../flows'
 import { holdClip, letClipGo, placeClip, placeFile, sendClips } from '../clips'
-import { MediaTile } from '../field'
+import { MediaTile, PlayPill, clipIn, clipOf } from '../field'
 import { scopeFor, useAutoScope } from '../qbauto'
 import { qbScopeReady } from '../qbscope'
 import { useReadingOf } from '@/tileos/lib/reading'
@@ -62,7 +62,7 @@ export function areasOf(rooms: Room[], diary: DiaryEntry[] | undefined, day: str
 /* ---------------- today's taps and photos, until Send ---------------- */
 /** (Dec 27) what came with it when a video (or what he said) filled it in: his words, and what else the office should know */
 export type Read = { how: 'video' | 'said'; said: string; note: string; stops: string; short: string; change: string; unsure: string; /** no rooms on the job: what got done, in words */ done?: string; /** (Dec 29) room by room, what he said about each, and what isn't done yet */ rooms?: ReadRoom[] }
-export type ReadRoom = { room: string; /** one of the job's */ ours: boolean; say: string; /** the walls and floors he said are done (or how far), and the ones he said aren't */ yes: string[]; no: string[] }
+export type ReadRoom = { room: string; /** one of the job's */ ours: boolean; say: string; /** the walls and floors he said are done (or how far), and the ones he said aren't */ yes: string[]; no: string[]; /** its own part of the video */ clip?: Clip }
 /** the whole video, and what isn't one room's: under this */
 export const WHOLE = 'The job'
 /** a room's own picture (not one wall's or floor's) */
@@ -96,7 +96,7 @@ export function dropPhoto(jobId: string, day: string, key: string, id: string) {
 export const setRead = (jobId: string, day: string, read: Read) => putDraft(jobId, day, (d) => {
   const was = d.read
   const both = (a: string, b: string) => (!a || !b || a === b ? a || b : `${/[.!?]$/.test(a) ? a : `${a}.`} ${b}`)
-  return { ...d, read: was ? { how: read.how, said: both(was.said, read.said), note: both(was.note, read.note), stops: both(was.stops, read.stops), short: both(was.short, read.short), change: both(was.change, read.change), unsure: read.unsure, done: both(was.done || '', read.done || ''), rooms: [...(was.rooms || []).map((r) => { const more = read.rooms?.find((x) => same(x.room, r.room)); return more ? { ...r, say: both(r.say, more.say), yes: more.yes, no: more.no } : r }), ...(read.rooms || []).filter((x) => !was.rooms?.some((r) => same(r.room, x.room)))] } : read }
+  return { ...d, read: was ? { how: read.how, said: both(was.said, read.said), note: both(was.note, read.note), stops: both(was.stops, read.stops), short: both(was.short, read.short), change: both(was.change, read.change), unsure: read.unsure, done: both(was.done || '', read.done || ''), rooms: [...(was.rooms || []).map((r) => { const more = read.rooms?.find((x) => same(x.room, r.room)); return more ? { ...r, say: both(r.say, more.say), yes: more.yes, no: more.no, ...(more.clip || r.clip ? { clip: more.clip || r.clip } : {}) } : r }), ...(read.rooms || []).filter((x) => !was.rooms?.some((r) => same(r.room, x.room)))] } : read }
 })
 /** a room's words, put right by hand */
 export const setSay = (jobId: string, day: string, room: string, say: string) => putDraft(jobId, day, (d) => (d.read ? { ...d, read: { ...d.read, rooms: d.read.rooms?.map((r) => (r.room === room ? { ...r, say } : r)) } } : d))
@@ -130,7 +130,7 @@ export function openSaved(jobId: string, day: string, e: DiaryEntry, rooms: Room
     r.media.forEach((m) => { const k = m.kind === 'video' || !e.rooms.some((x) => x.say || x.items.length) || r.room === WHOLE ? '*' : m.surface ? keyOf(r.room, m.surface) : roomKey(r.room); photos[k] = [...(photos[k] || []), m] })
   })
   e.before?.forEach((m) => { marks[keyOf(m.room, m.surface)] = m.to })
-  const said = e.rooms.filter((r) => r.say).map((r) => ({ room: r.room, ours: rooms.some((x) => same(x.name, r.room)), say: r.say!, yes: [...r.items.map((i) => keyOf(r.room, i.surface)), ...(e.before || []).filter((m) => same(m.room, r.room)).map((m) => keyOf(m.room, m.surface))], no: (r.no || []).map((x) => keyOf(r.room, x)) }))
+  const said = e.rooms.filter((r) => r.say).map((r) => ({ room: r.room, ours: rooms.some((x) => same(x.name, r.room)), say: r.say!, ...(r.clip ? { clip: r.clip } : {}), yes: [...r.items.map((i) => keyOf(r.room, i.surface)), ...(e.before || []).filter((m) => same(m.room, r.room)).map((m) => keyOf(m.room, m.surface))], no: (r.no || []).map((x) => keyOf(r.room, x)) }))
   useDrafts.setState((all) => ({ ...all, [jobId]: { day, entry: e.id, marks, photos, read: { how: 'video', said: e.heard || '', note: '', stops: '', short: '', change: '', unsure: '', rooms: said }, more: { note: e.note || '', done: e.rooms.map((r) => r.note).filter(Boolean).join('\n'), blocked: is('Something is blocking'), shortage: is('Short on'), change: is('Change asked'), old: !!e.before?.length } } }))
 }
 /** the update a draft is about, when it's one that's saved */
@@ -271,7 +271,7 @@ export function inputOf(s: Store, job: Job, day: string, d: Pick<Draft, 'marks' 
   const moves = movesOf(areasOf(rooms, s.diary[job.id], day, savedOf(s.diary[job.id], d)).flatMap((g) => g.areas), d.marks), was = !!o.first && !!o.old && moves.length > 0
   const byRoom = new Map<string, DailyInput['rooms'][number]>()
   const roomOf = (room: string) => { let r = byRoom.get(room); if (!r) { r = { room, items: [], media: [] }; byRoom.set(room, r) } return r }
-  if (!noRooms) (read?.rooms || []).forEach((r) => { if (r.say.trim()) { const x = roomOf(r.room); x.say = r.say.trim(); if (r.no.length) x.no = r.no.map((k) => k.split('::')[1]) } })
+  if (!noRooms) (read?.rooms || []).forEach((r) => { if (r.say.trim()) { const x = roomOf(r.room); x.say = r.say.trim(); if (r.clip?.of) x.clip = r.clip; if (r.no.length) x.no = r.no.map((k) => k.split('::')[1]) } })
   if (was) moves.forEach((m) => { if (!read?.rooms?.some((r) => same(r.room, m.room))) { const r = roomOf(m.room); r.say = [r.say, `${m.surface} ${wordOf(m.to, m.takes, m.prep).toLowerCase()}.`].filter(Boolean).join(' ') } })
   else moves.forEach((m) => roomOf(m.room).items.push({ surface: m.surface, to: m.to }))
   Object.entries(d.photos).filter(([, l]) => l.length).forEach(([k, list]) => { const [room, surface] = k.split('::'); roomOf(k === '*' || noRooms ? WHOLE : room).media.push(...list.map((m) => (surface && !noRooms ? { ...m, surface } : m))) })
@@ -448,7 +448,7 @@ export function ReviewPanel({ job, day, dayPick, onMark, onFilm, film, first, sa
             <div key={r.room} className={cn('flex items-start gap-3.5 py-3.5', i > 0 && 'border-t border-line-2')} data-review-room={r.room}>
               {slot(r.room)}
               <div className="min-w-0 flex-1">
-                <div className="break-words text-[1rem] font-semibold leading-snug text-ink">{r.room}</div>
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><span className="min-w-0 break-words text-[1rem] font-semibold leading-snug text-ink">{r.room}</span>{(() => { const c = clipIn(videos.map((v) => v.m), r.room, read?.rooms?.find((x) => x.room === r.room)?.clip); return c && <PlayPill m={c} onClick={() => s.open({ t: 'media', items: [c], index: 0 })} /> })()}</div>
                 {r.say !== undefined && <SayLine text={r.say} name={r.room} onSet={(v) => setSay(job.id, day, r.room, v)} />}
                 {r.ours ? r.areas.length > 0 && <div className="mt-1 flex flex-wrap gap-x-5 text-[0.9375rem]">{words(r)}</div> : (
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-warn-800" data-review-which={r.room}>
@@ -658,7 +658,7 @@ export function UpdateCard({ job, label, entries, flat }: { job: Job; label: str
   const videos = media.filter((m) => m.kind === 'video'), pics = media.filter((m) => m.kind !== 'video')
   const names = Array.from(new Set([...entries.flatMap((e) => e.rooms.filter((r) => r.say).map((r) => r.room)), ...items.map((it) => it.room)]))
   const says = (room: string) => Array.from(new Set(entries.flatMap((e) => e.rooms.filter((r) => same(r.room, room) && r.say).map((r) => r.say!)))).join(' ')
-  const byRoom = names.filter((n, i) => names.findIndex((x) => same(x, n)) === i).map((room) => ({ room, say: says(room), items: items.filter((it) => same(it.room, room)), pics: pics.filter((m) => same(m.room, room)) }))
+  const byRoom = names.filter((n, i) => names.findIndex((x) => same(x, n)) === i).map((room) => ({ room, say: says(room), items: items.filter((it) => same(it.room, room)), pics: pics.filter((m) => same(m.room, room)), clip: entries.map((e) => clipOf(e, room)).find((x) => !!x) }))
   const rest = pics.filter((m) => !byRoom.some((r) => same(r.room, m.room)))
   /* (Dec 29) saved isn't the end of it: his own (or the only one), this week's, opens again to put right */
   const fixes = ['owner', 'pm', 'office', 'site'].includes(s.role) ? entries.find((e) => (e.by === meOf(s.role) || entries.length === 1) && (isoFromLabel(e.date) || TODAY) > addDays(TODAY, -7)) : undefined
@@ -693,7 +693,7 @@ export function UpdateCard({ job, label, entries, flat }: { job: Job; label: str
             <span className="relative shrink-0"><MediaTile m={r.pics[0]} className={SLOT} onClick={() => look(r.pics[0])} />{r.pics.length > 1 && <span className="pointer-events-none absolute bottom-1 left-1 rounded-full bg-black/55 px-1.5 text-[0.6875rem] font-semibold text-white">{r.pics.length}</span>}</span>
           ) : <span className={cn(SLOT, 'flex items-center justify-center border-[1.5px] border-line text-center text-[0.6875rem] leading-tight text-muted')}>No photo</span>}
           <div className="min-w-0 flex-1">
-            <div className="break-words text-[0.9375rem] font-semibold leading-snug text-ink">{r.room}</div>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><span className="min-w-0 break-words text-[0.9375rem] font-semibold leading-snug text-ink">{r.room}</span>{r.clip && <PlayPill m={r.clip} onClick={() => s.open({ t: 'media', items: byRoom.flatMap((x) => (x.clip ? [x.clip] : [])), index: byRoom.filter((x) => x.clip).findIndex((x) => x.room === r.room) })} />}</div>
             {r.say && <p className="mt-0.5 text-[0.9375rem] leading-snug text-ink-2" data-update-say>{r.say}</p>}
             {r.items.length > 0 && <div className="mt-1 flex flex-wrap gap-x-5 gap-y-0.5 text-[0.9375rem]">{r.items.map((it) => <span key={it.surface} data-update-area={it.name}><span className="text-muted">{it.surface}</span> <span className="font-semibold text-ink">{wordOf(it.to, it.takes, it.prep)}</span></span>)}</div>}
           </div>
