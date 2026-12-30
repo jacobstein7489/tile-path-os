@@ -404,7 +404,9 @@ export interface FileRec { id: string; jobId: string; name: string; size: number
   /** (Dec 7) a photo or a video: the room it's of (a daily update's), and what it came with ("Daily update", "Touch-up") */
   room?: string; from?: string
   /** (Dec 24) an estimate read into the scope: the mark on what it put in (rooms, walls and floors, square feet) */
-  src?: string }
+  src?: string
+  /** (Dec 30) tile paperwork that came by email, and the day it was read into the job (nothing yet: it's read when the step opens) */
+  mail?: boolean; readOn?: string }
 
 /** the sample projects' tiles. A real project's tiles live with the project (the store's tiles, by project) */
 export const TILES: Record<string, Tile> = {

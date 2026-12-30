@@ -222,8 +222,8 @@ async function take(box: Mailbox, h: Head, st: BoxState, t: Turn, old: boolean):
     if (topic === "unsure") topic = "job";
   }
   const to = mailFor(D, h, st.email, rules.whose), g = whoGets(topic, { team: D.team, rules: rules.who, from: v.echo ? undefined : key, fromRole: from.role, pay: rules.pay });
-  /* (the same few for the whole conversation, and whoever of us answers in it) */
-  const only = topic === "money" ? Array.from(new Set([...(g?.for || []), ...talk.flatMap((r) => (r.data.mail.topic === "money" && r.data.for) || []), ...(v.echo && key ? [key] : [])])) : undefined, whose = v.echo ? undefined : only ? (to && only.includes(to) ? to : g?.to) : to || g?.to;
+  /* the same few for the whole conversation (a bill, or one that was kept to the owners), and whoever of us answers in it */
+  const few = talk.flatMap((r) => r.data.for || []), only = topic === "money" || few.length ? Array.from(new Set([...(topic === "money" ? g?.for || [] : []), ...few, ...(v.echo && key ? [key] : [])])) : undefined, whose = v.echo ? undefined : only ? (to && only.includes(to) ? to : g?.to) : to || g?.to;
 
   /* its files, kept first: whatever stops this half way, it's done again from the start */
   const files: WaFile[] = [], big: string[] = [];
@@ -253,14 +253,14 @@ async function take(box: Mailbox, h: Head, st: BoxState, t: Turn, old: boolean):
   };
   if (!(await io.line(id, row))) return false;
   const who = v.echo ? D.team.find((m) => m.key === key)?.first || "Us" : name;
-  if (job) await filesIn(io, row, job, who, old);
+  if (job && !only) await filesIn(io, row, job, who, old);
 
   /* it says which job, and the ones before it in the conversation didn't: they're on it too. We answered: what they wrote before is read */
   for (const r of before) {
     const read = v.echo && !!r.data.unread && !r.data.mail.echo, place = !!job && !r.data.jobId && !r.data.mail.out;
     if (!read && !place) continue;
     const data = { ...r.data, ...(read ? { unread: false } : {}), ...(place ? { jobId: job, mail: { ...r.data.mail, how: "thread" as const } } : {}) };
-    if (await io.save(r as any, data as any) && place) await filesIn(io, { id: r.id, mail: data.mail }, job!, r.data.mail.name || "Someone", old);
+    if (await io.save(r as any, data as any) && place && !r.data.for?.length) await filesIn(io, { id: r.id, mail: data.mail }, job!, r.data.mail.name || "Someone", old);
   }
   return true;
 }

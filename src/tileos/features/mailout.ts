@@ -402,6 +402,23 @@ export async function emailText(o: { to: string; subject: string; text: string }
   return go({ to, subject: o.subject, html, text: o.text }, useStore.getState())
 }
 
+/* ---------------- (Dec 30) the answer to an email that came in (features/mails) ---------------- */
+/** from whoever writes it, by his name; their next answer goes to the mailbox theirs came to, so the conversation stays in one place. On the
+ *  same thread, with what it answers under it. No logo on top: it's a word between people */
+export async function emailAnswer(o: { id: string; to: string[]; cc: string[]; subject: string; text: string; answer?: { mid: string; refs?: string[] }; /** the mailbox it came in at */ box?: string; under?: { who: string; day: string; words: string }; files?: { path: string; name: string; type?: string }[] }): Promise<{ ok: true; from: string } | { ok: false; why: string }> {
+  if (!REAL.mail) return { ok: false, why: 'It goes out once Tile OS is published' }
+  const s = useStore.getState(), who = sender(s), to = clean(o.to), cc = clean(o.cc).filter((x) => !to.includes(x))
+  if (!to.length) return { ok: false, why: 'There’s no email address for him' }
+  if (!who.from) return { ok: false, why: 'No address to send it from. Add one in Settings, Email' }
+  const lines = (t: string) => t.trim().split(/\n{2,}/).map((p) => `<p style="margin:0 0 12px">${esc(p).replace(/\n/g, '<br>')}</p>`).join('')
+  const sign = signed(s, who.name).trim()
+  const html = `<div style="font:15px/1.55 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1f1c16">${lines(o.text || 'Attached.')}<p style="margin:18px 0 0;color:#57534a">${esc(sign).replace(/\n/g, '<br>')}</p>${o.under?.words ? `<div style="margin-top:22px;border-left:3px solid #e0dad0;padding:2px 0 2px 12px;color:#6a665b">On ${esc(o.under.day)}, ${esc(o.under.who)} wrote:<br><br>${esc(o.under.words).replace(/\n/g, '<br>')}</div>` : ''}</div>`
+  const at = who.from.match(/<([^>]+)>/)?.[1] || who.from
+  const r = await REAL.mail.send({ from: `${who.name} · Cobblestone Tile <${at}>`, to, cc, replyTo: o.box ? [o.box] : who.replyTo, subject: /^\s*re\s*:/i.test(o.subject) ? o.subject : `Re: ${o.subject || 'your email'}`, html, text: `${o.text}\n\n${sign}`, ...(o.answer ? { answer: o.answer } : {}), mark: o.id, ...(o.files?.length ? { kept: o.files } : {}) }).catch(() => ({ ok: false as const, why: 'Couldn’t reach the server' }))
+  if (!r.ok) return { ok: false, why: r.why === 'nokey' ? 'Email isn’t set up in Lovable yet (the Resend key)' : r.why }
+  return { ok: true, from: at }
+}
+
 /* ---------------- our tile quantities, to the tile store (Dec 24) ---------------- */
 /** one wall or floor: its room, its name, its tile when it has one, its square feet measured and with the extra for cuts */
 export type QtyLine = { room: string; surface: string; tile?: string; sf: number; withExtra: number }

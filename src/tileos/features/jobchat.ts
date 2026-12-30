@@ -13,6 +13,7 @@ import type { Notice } from '@/tileos/data/work'
 import { asDataUrl, isImage, isVideoFile, keepFiles, removeFile, shrink, videoFrame } from '@/tileos/lib/files'
 import { stampOf, noticeTime, oldTime } from './messages'
 import { maySee, newFor } from './wachat'
+import { answerMail, isMail, mailLeft, mailNew, maySeeMail, outsideOf, talkOf, whoSays, type Mail } from './mails'
 import { updatePeople } from './updateout'
 import { whoByPhone } from './wain'
 import { installerOf } from './upcoming'
@@ -25,6 +26,7 @@ import { NOT_LIVE, pagesReady } from './pocheck'
 import { projectFiles } from './wafiles'
 import { isPic, isVid } from '@/lib/wajob'
 import { openWhatsAppTo } from '@/tileos/lib/share'
+import { bareSubject } from '@/lib/mailjob'
 
 const S = () => useStore.getState()
 export const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
@@ -41,7 +43,7 @@ function byJob<T extends { jobId?: string }>(keep: (x: T) => boolean = () => tru
     return at.get(jobId) || []
   }
 }
-const chatIn = byJob<ChatMsg>(), waIn = byJob<Notice>((n) => !!n.wa && !n.wa.ask && !n.wa.pick)
+const chatIn = byJob<ChatMsg>(), waIn = byJob<Notice>((n) => !!n.wa && !n.wa.ask && !n.wa.pick), mailIn = byJob<Notice>((n) => !!n.mail && !n.mail.out)
 type Has = Pick<Store, 'chat' | 'messages' | 'notices' | 'role' | 'seen'>
 /** every message written in Tile OS, the ones from before too, the way they came */
 export const written = (s: Pick<Store, 'chat' | 'messages'>, jobId: string): (Msg & Partial<ChatMsg>)[] => [...(s.messages[jobId] || []), ...chatIn(s.chat, jobId)]
@@ -50,17 +52,20 @@ export function waOf(s: Has, jobId: string): Notice[] {
   const me = meOf(s.role), mine = new Set(chatIn(s.chat, jobId).map((m) => m.id)), money = !['site', 'crew'].includes(s.role)
   return waIn(s.notices, jobId).filter((n) => maySee(s, n, me) && !(n.wa!.msg && mine.has(n.wa!.msg)) && (money || !['po', 'check', 'ask'].includes(linePage(n).page?.kind || '')))
 }
+/** (Dec 30) the emails about it: theirs, and what we answered, from Gmail, from Outlook or from here */
+export const mailOf = (s: Has, jobId: string): Mail[] => { const me = meOf(s.role); return mailIn(s.notices, jobId).filter((n): n is Mail => isMail(n) && maySeeMail(s, n, me)) }
 /** the GC's own login: what was sent to them, and what they wrote. Nothing else */
 const theirs = (m: Msg & Partial<ChatMsg>) => !m.internal && (m.who === 'gcpp' || !m.jobId || !!m.to?.some((x) => x.as === 'gc'))
 
-export type Line = { k: 'msg'; id: string; t: number; m: Msg & Partial<ChatMsg>; fresh: boolean } | { k: 'wa'; id: string; t: number; n: Notice; fresh: boolean }
+export type Line = { k: 'msg'; id: string; t: number; m: Msg & Partial<ChatMsg>; fresh: boolean } | { k: 'wa'; id: string; t: number; n: Notice; fresh: boolean } | { k: 'mail'; id: string; t: number; n: Mail; fresh: boolean }
 export const timeOf = (m: Msg & Partial<ChatMsg>): number => (m.at && stampOf(m.at)?.t) || oldTime(m)
 /** all of it, by time. from: how many were read when it was opened */
 export function linesOf(s: Has, jobId: string, o: { outside?: boolean; from?: number } = {}): Line[] {
   const me = meOf(s.role), from = o.from ?? Infinity
   const own = written(s, jobId).map((m, i): Line => ({ k: 'msg', id: m.id, t: timeOf(m), m, fresh: i >= from && m.who !== me })).filter((l) => l.k === 'msg' && (!o.outside || theirs(l.m)))
   const wa = o.outside ? [] : waOf(s, jobId).map((n): Line => ({ k: 'wa', id: n.id, t: noticeTime(n, 0), n, fresh: newFor(n, me) }))
-  return [...own, ...wa].sort((a, b) => a.t - b.t)
+  const mail = o.outside ? [] : mailOf(s, jobId).map((n): Line => ({ k: 'mail', id: n.id, t: noticeTime(n, 0), n, fresh: mailNew(n, me) }))
+  return [...own, ...wa, ...mail].sort((a, b) => a.t - b.t)
 }
 
 /* ---------------- read, and not yet ---------------- */
@@ -70,12 +75,12 @@ export function unreadUs(s: Pick<Store, 'chat' | 'messages' | 'role' | 'seen'>, 
   const me = meOf(s.role), mark = s.seen?.[seenKey(jobId, me)], out = s.role === 'client'
   return written(s, jobId).slice(mark?.n || 0).filter((m) => m.who !== me && !m.deleted && (out ? theirs(m) : !m.to?.length)).length || (mark?.unread ? 1 : 0)
 }
-/** all that's new in it: that, and what they wrote on WhatsApp about this job */
-export const unreadOf = (s: Has, jobId: string): number => unreadUs(s, jobId) + (s.role === 'client' ? 0 : waOf(s, jobId).filter((x) => newFor(x, meOf(s.role))).length)
+/** all that's new in it: that, and what they wrote on WhatsApp or by email about this job */
+export const unreadOf = (s: Has, jobId: string): number => unreadUs(s, jobId) + (s.role === 'client' ? 0 : waOf(s, jobId).filter((x) => newFor(x, meOf(s.role))).length + mailOf(s, jobId).filter((x) => mailNew(x, meOf(s.role))).length)
 /** opened: read, for me. A WhatsApp that's for someone else in the office stays new for them */
 export function readJob(jobId: string) {
   const s = S(), me = meOf(s.role), k = seenKey(jobId, me), n = written(s, jobId).length
-  const ids = new Set(waOf(s, jobId).filter((x) => newFor(x, me) || (x.unread && x.wa!.echo)).map((x) => x.id))
+  const ids = new Set([...waOf(s, jobId).filter((x) => newFor(x, me) || (x.unread && x.wa!.echo)), ...mailOf(s, jobId).filter((x) => mailNew(x, me) && x.mail.state !== 'failed')].map((x) => x.id))
   if ((s.seen?.[k]?.n || 0) === n && !s.seen?.[k]?.unread && !ids.size) return
   s.commit((x) => { x.seen ||= {}; x.seen[k] = { n }; if (ids.size) x.notices.forEach((y) => { if (ids.has(y.id)) y.unread = false }) }, undefined, { undo: false })
 }
@@ -139,9 +144,10 @@ export function takeDown(jobId: string, id: string) {
 }
 /** a message, for the to-do made from it: one written here, or a WhatsApp */
 export function msgFor(s: Store, jobId: string, id: string): { id: string; text: string; who?: PersonKey; name: string; date: string; time: string } | undefined {
-  const m = written(s, jobId).find((x) => x.id === id), n = m ? undefined : s.notices.find((x) => x.id === id), at = stampOf(m?.at || n?.wa?.at)
+  const m = written(s, jobId).find((x) => x.id === id), n = m ? undefined : s.notices.find((x) => x.id === id), at = stampOf(m?.at || n?.wa?.at || n?.mail?.at)
   const day = at ? md(at.iso) : m?.date || '', time = at ? `${((Math.floor(at.min / 60) + 11) % 12) + 1}:${String(at.min % 60).padStart(2, '0')} ${at.min < 720 ? 'AM' : 'PM'}` : m?.time || ''
   if (m) return { id, text: m.text, who: m.who, name: PEOPLE[m.who]?.short || 'Someone', date: day, time }
+  if (n && isMail(n)) return { id, text: [bareSubject(n.mail.subject), n.mail.body.replace(/\s+/g, ' ').slice(0, 400)].filter(Boolean).join('. '), ...(n.by ? { who: n.by } : {}), name: first(whoSays(s, n)), date: day, time }
   if (!n?.wa) return undefined
   const w = whoByPhone(s, n.wa.from, n.wa.name)
   return { id, text: (n.wa.heard || n.wa.body || '').trim(), ...(n.wa.echo ? { name: 'Us' } : { who: w.key, name: first(w.name) }), date: day, time }
@@ -149,7 +155,7 @@ export function msgFor(s: Store, jobId: string, id: string): { id: string; text:
 /** the to-do from it was added: it says so */
 export function becameTask(jobId: string, id: string) {
   S().commit((s) => {
-    const m = s.chat.find((x) => x.id === id) || s.messages[jobId]?.find((x) => x.id === id), w = m ? undefined : s.notices.find((x) => x.id === id)?.wa
+    const m = s.chat.find((x) => x.id === id) || s.messages[jobId]?.find((x) => x.id === id), n = m ? undefined : s.notices.find((x) => x.id === id), w = n?.wa || n?.mail
     if (m) m.became = 'task'
     else if (w && s.tasks[0]) w.made = Array.from(new Set([...(w.made || []), s.tasks[0].id]))
   }, undefined, { undo: false })
@@ -207,11 +213,19 @@ export async function passOn(l: Line, jobId: string, who: OnIt[]): Promise<void>
   const s = S(), me = meOf(s.role), to = who.map((x): SentTo => ({ p: x.p, name: x.name, as: x.as }))
   if (!to.length) return
   if (l.k === 'msg' && l.m.who === me && s.chat.some((x) => x.id === l.id)) { change(jobId, l.id, (m) => { m.to = to }); return sendOut([l.id]) }
-  const kept = l.k === 'wa' ? projectFiles(l.n).map((f) => ({ id: `${l.n.id}.${f.i}`, type: f.type, name: f.name || 'A file', size: f.size || 0 })).filter((f) => s.files.some((r) => r.id === f.id)) : []
+  const kept = l.k === 'mail' ? (l.n.mail.files || []).map((f) => ({ id: `${l.n.id}.${f.i}`, type: f.type, name: f.name || 'A file', size: f.size || 0 })).filter((f) => s.files.some((r) => r.id === f.id)) : l.k === 'wa' ? projectFiles(l.n).map((f) => ({ id: `${l.n.id}.${f.i}`, type: f.type, name: f.name || 'A file', size: f.size || 0 })).filter((f) => s.files.some((r) => r.id === f.id)) : []
   const media = l.k === 'msg' ? l.m.media : kept.filter((f) => isPic(f.type) || isVid(f.type)).map((f) => ({ id: f.id, kind: isVid(f.type) ? 'video' as const : 'photo' as const }))
   const paper = l.k === 'msg' ? l.m.file : kept.filter((f) => !isPic(f.type) && !isVid(f.type)).map(({ id, name, size }) => ({ id, name, size }))[0]
-  return sendOut([post(jobId, l.k === 'msg' ? l.m.text : (l.n.wa!.heard || l.n.wa!.body || '').trim(), { to, media, file: paper })])
+  return sendOut([post(jobId, l.k === 'msg' ? l.m.text : l.k === 'mail' ? l.n.mail.body : (l.n.wa!.heard || l.n.wa!.body || '').trim(), { to, media, file: paper })])
 }
+/** (Dec 30) the answer to an email, from the job's chat: by email, to whoever it was with. What was added goes with it */
+export async function sayMail(jobId: string, th: string, text: string, atts: Att[] = []): Promise<void> {
+  const ids: string[] = []
+  for (const a of atts) { if (a.id) { ids.push(a.id); continue } const { recs } = await keepFiles(jobId, [a.f], a.kind === 'file' ? 'other' : 'photo', { from: 'Message', quiet: true, hist: false }); if (recs[0]) ids.push(recs[0].id) }
+  answerMail(th, text, { atts: ids })
+}
+/** who an answer to it goes to, by name */
+export const mailWho = (s: Store, n: Mail): string => { const m = n.mail.echo ? [...talkOf(s, n.mail.th)].reverse().find((x) => !x.mail.echo) || n : n; return m.mail.echo ? outsideOf(s, m.mail)[0]?.name || 'them' : m.mail.name || m.mail.from }
 /** what it is, said when it has no words: "A video" */
 export function whatOf(m: Pick<ChatMsg, 'text' | 'media' | 'file' | 'photos'>): string {
   const media = m.media || [], vids = media.filter((x) => x.kind === 'video').length, n = media.length || m.photos?.length || 0
@@ -291,6 +305,7 @@ export function watchChat() {
   if (watching || typeof window === 'undefined') return
   watching = true
   setTimeout(sendLeft, 5000)
+  setTimeout(mailLeft, 8000)
   window.addEventListener('online', () => setTimeout(sendLeft, 1500))
 }
 

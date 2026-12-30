@@ -21,7 +21,8 @@ export type KeptMail = {
   files?: WaFile[]; /** too big to bring in: their names */ big?: string[];
   topic?: WaTopic; whose?: string; how?: "thread" | "said" | "only" | "hand"; /** a tile store's */ store?: string;
   /** someone said it's not about a job: it's only in their mailbox, and the rest of the conversation isn't brought in */ out?: boolean;
-  /** written here: on its way, or why it didn't go */ state?: "sending" | "failed"; why?: string;
+  /** written here: on its way, or why it didn't go */ state?: "sending" | "failed"; why?: string; /** …and the files that go with it, by their ids */ atts?: string[];
+  /** the to-dos made from it */ made?: string[];
 };
 export type MailHead = {
   /** the mailbox's own id for it */ id: string; mid: string; refs: string[];
