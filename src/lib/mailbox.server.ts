@@ -31,10 +31,10 @@ export class BoxError extends Error {
 export const boxErr = (e: unknown): BoxError | null => ((e as BoxError | undefined)?.box === true ? (e as BoxError) : null);
 /** said the way the page in Settings says it */
 export const boxWords = (e0: unknown): string => { const e = boxErr(e0); return e ? { again: "Its sign-in ran out. Connect it again in Lovable", gone: "It isn’t connected in Lovable anymore", scope: "It isn’t allowed to read email. In Lovable open it, Advanced settings, allow reading, Reconnect", busy: "Too many emails at once. It goes on by itself", down: `It didn’t answer (${e.status || "no connection"}). It’s tried again every minute` }[e.what] : "It didn’t answer. It’s tried again every minute"; };
-type Get = (path: string, headers?: Record<string, string>) => Promise<Response>;
+type Get = (path: string, headers?: Record<string, string>, ms?: number) => Promise<Response>;
 function asker(box: Box, f: typeof fetch, token: string): Get {
-  return async (path, headers) => {
-    const r = await f(`${GATE}/${KINDS[box.kind].at}${path}`, { headers: { Authorization: `Bearer ${token}`, "X-Connection-Api-Key": box.secret, Accept: "application/json", ...headers }, redirect: "manual", signal: AbortSignal.timeout(12_000) }).catch((e) => { throw new BoxError("down", 0, String((e as Error)?.message || e)); });
+  return async (path, headers, ms = 12_000) => {
+    const r = await f(`${GATE}/${KINDS[box.kind].at}${path}`, { headers: { Authorization: `Bearer ${token}`, "X-Connection-Api-Key": box.secret, Accept: "application/json", ...headers }, redirect: "manual", signal: AbortSignal.timeout(ms) }).catch((e) => { throw new BoxError("down", 0, String((e as Error)?.message || e)); });
     if (r.ok) return r;
     const raw = (await r.text().catch(() => "")).slice(0, 600);
     let type = "";
@@ -58,12 +58,42 @@ export type Mailbox = {
   /** the emails of a stretch of time that weren't gone through yet, the oldest first (never more than max: then more is true) */
   heads(from: number, to: number, gone: (ids: string[]) => Promise<Set<string>>, max: number): Promise<{ heads: Head[]; more: boolean }>;
   whole(h: Head): Promise<Whole>;
-  file(h: Head, a: MailAtt): Promise<Uint8Array>;
+  /** a file. A big one comes in pieces, never all of it in the server's memory (it has 128 MB for everything it does that minute).
+   *  len: its exact length, when it's known */
+  file(h: Head, a: MailAtt): Promise<{ body: Uint8Array | ReadableStream<Uint8Array>; len: number }>;
   /** the ones nobody opened there yet, since then */ unread(since: number): Promise<Set<string>>;
 };
 export function openBox(box: Box, o: { fetch?: typeof fetch; token?: string } = {}): Mailbox {
   const get = asker(box, o.fetch || ((...a: Parameters<typeof fetch>) => fetch(...a)), o.token ?? (process.env["LOVABLE_API_KEY"] || ""));
   return box.kind === "gmail" ? gmail(box, get) : outlook(box, get);
+}
+
+/** from here on a file comes in pieces */
+export const HEAVY = 4_000_000;
+/** Gmail gives a file as words in a JSON answer: {"size": 9, "data": "JVBERi0x…"}. Its bytes, made as it comes in */
+export function dataOut(): TransformStream<Uint8Array, Uint8Array> {
+  const dec = new TextDecoder("latin1");
+  let head = "", on = false, over = false, left = "";
+  const send = (c: TransformStreamDefaultController<Uint8Array>, t: string) => { if (t) c.enqueue(new Uint8Array(Buffer.from(t, "base64url"))); };
+  return new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, c) {
+      if (over) return;
+      let t = dec.decode(chunk, { stream: true });
+      if (!on) {
+        head += t;
+        const m = /"data"\s*:\s*"/.exec(head);
+        if (!m) return;
+        on = true; t = head.slice(m.index + m[0].length); head = "";
+      }
+      left += t;
+      const end = left.indexOf('"');
+      if (end >= 0) { over = true; send(c, left.slice(0, end).replace(/(\\u003d|=|\s)+$/i, "")); left = ""; return; }
+      /* whole fours, and never the very end of it: it can be "=" written another way */
+      const n = Math.max(0, left.length - 24), whole = n - (n % 4);
+      send(c, left.slice(0, whole)); left = left.slice(whole);
+    },
+    flush() { if (!over) throw new Error("the file stopped half way"); },
+  });
 }
 
 /* ---------------- what's on an envelope ---------------- */
@@ -152,8 +182,10 @@ function gmail(box: Box, get: Get): Mailbox {
       return out;
     },
     async file(h, a) {
-      const data = a.data || String((await json(`/messages/${h.id}/attachments/${encodeURIComponent(a.id)}`))?.data || "");
-      return new Uint8Array(Buffer.from(data, "base64url"));
+      const from = `/messages/${h.id}/attachments/${encodeURIComponent(a.id)}`;
+      if (!a.data && a.size > HEAVY) { const r = await get(at + from, undefined, 25_000); if (r.body) return { body: r.body.pipeThrough(dataOut()), len: 0 }; }
+      const body = new Uint8Array(Buffer.from(a.data || String((await json(from))?.data || ""), "base64url"));
+      return { body, len: body.length };
     },
     async unread(since) { return new Set(await find(`is:unread after:${sec(since)}`, 1000)); },
   };
@@ -185,7 +217,15 @@ function outlook(box: Box, get: Get): Mailbox {
   const iso = (t: number) => new Date(t).toISOString().replace(/\.\d+Z$/, "Z");
   return {
     box,
-    async me() { const j = await json("/me?$select=mail,userPrincipalName"); return low(j?.mail || j?.userPrincipalName); },
+    async me() {
+      try { const j = await json("/me?$select=mail,userPrincipalName"); return low(j?.mail || j?.userPrincipalName); } catch (e) {
+        /* allowed to read email, and not who he is: it's on the last one he sent */
+        if (boxErr(e)?.what !== "scope") throw e;
+        const j = await json("/me/mailFolders/sentitems/messages?$top=1&$select=from"), mine = low(j?.value?.[0]?.from?.emailAddress?.address);
+        if (!mine) throw e;
+        return mine;
+      }
+    },
     async heads(from, to, gone, max) {
       const span = `receivedDateTime ge ${iso(from)} and receivedDateTime lt ${iso(to + 1000)}`;
       const list = (select: string) => pages(`/me/messages?${q({ filter: span, orderby: "receivedDateTime desc", top: 50, select })}`, 600);
@@ -204,13 +244,21 @@ function outlook(box: Box, get: Get): Mailbox {
     },
     async whole(h) {
       const id = encodeURIComponent(h.id), [m, a] = await Promise.all([json(`/me/messages/${id}?$select=uniqueBody,body`, TEXT), json(`/me/messages/${id}/attachments?$select=id,name,contentType,size,isInline`).catch(() => ({ value: [] }))]);
+      /* (sent on: what was in it is what it's about) */
+      const own = /^\s*(fwd?|fw)\s*:/i.test(h.subject) ? "" : String(m?.uniqueBody?.content || "").trim(), body = own ? m.uniqueBody : m?.body, said = own || String(m?.body?.content || "");
+      /* (asked for as words. Whatever comes back as a web page is made into words like any other) */
+      const page = low(body?.contentType) === "html" || /^\s*<(!doctype|html|div|body|p|table|meta)\b/i.test(said);
       return {
-        /* (sent on: what was in it is what it's about) */
-        text: (/^\s*(fwd?|fw)\s*:/i.test(h.subject) ? "" : String(m?.uniqueBody?.content || "").trim()) || String(m?.body?.content || ""), html: "",
+        text: page ? "" : said, html: page ? said : "",
         atts: ((a?.value || []) as any[]).filter((x) => !/itemAttachment|referenceAttachment/i.test(String(x?.["@odata.type"] || ""))).map((x) => ({ id: String(x.id), name: String(x.name || "").slice(0, 140), type: low(x.contentType) || "application/octet-stream", size: Number(x.size) || 0, inline: !!x.isInline })),
       };
     },
-    async file(h, a) { return new Uint8Array(await (await get(`/me/messages/${encodeURIComponent(h.id)}/attachments/${encodeURIComponent(a.id)}/$value`, { Prefer: SAME, Accept: "*/*" })).arrayBuffer()); },
+    async file(h, a) {
+      const r = await get(`/me/messages/${encodeURIComponent(h.id)}/attachments/${encodeURIComponent(a.id)}/$value`, { Prefer: SAME, Accept: "*/*" }, 25_000);
+      if (a.size > HEAVY && r.body) return { body: r.body as ReadableStream<Uint8Array>, len: r.headers.get("content-encoding") ? 0 : Number(r.headers.get("content-length")) || 0 };
+      const body = new Uint8Array(await r.arrayBuffer());
+      return { body, len: body.length };
+    },
     async unread(since) { return new Set((await pages(`/me/messages?${q({ filter: `isRead eq false and receivedDateTime ge ${iso(since)}`, top: 100, select: "id" })}`, 600)).map((m) => String(m?.id))); },
   };
 }

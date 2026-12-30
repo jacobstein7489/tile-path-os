@@ -86,7 +86,7 @@ export function MailFiles({ n, light }: { n: Mail; light: boolean }) {
           <span className="min-w-0 flex-1"><span className="block break-words text-[0.875rem] font-semibold leading-snug">{r.name}</span><span className={cn('block text-[0.75rem]', light ? 'text-white/75' : 'text-muted')}>{[r.kind === 'paperwork' && inJob(r) ? 'Tile paperwork' : r.kind === 'plans' && inJob(r) ? 'Plans' : '', r.size ? sizeLabel(r.size) : ''].filter(Boolean).join(' · ')}</span></span>
         </button>
       ))}
-      {(m.big || []).map((name) => <div key={name} className={box} data-mail-big><FileText className="h-6 w-6 shrink-0 opacity-60" /><span className="min-w-0 flex-1"><span className="block break-words text-[0.875rem] font-semibold leading-snug">{name}</span><span className={cn('block text-[0.75rem]', light ? 'text-white/75' : 'text-muted')}>Too big to bring in. It’s in your email</span></span></div>)}
+      {(m.big || []).map((name) => <div key={name} className={box} data-mail-big><FileText className="h-6 w-6 shrink-0 opacity-60" /><span className="min-w-0 flex-1"><span className="block break-words text-[0.875rem] font-semibold leading-snug">{name}</span><span className={cn('block text-[0.75rem]', light ? 'text-white/75' : 'text-muted')}>Too big for here. It’s in your email</span></span></div>)}
     </>
   )
 }

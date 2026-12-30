@@ -8,7 +8,7 @@
  *   - A phone doesn't ring for an email: Gmail and Outlook ring already.
  * Tested without a mailbox and without a database (checks/mailin). */
 import type { Io } from "./wamedia.server";
-import { BoxError, boxErr, boxesNow, boxWords, goneTag, kindWord, openBox, type BoxKind, type Head, type Mailbox } from "./mailbox.server";
+import { BoxError, boxErr, boxesNow, boxWords, goneTag, HEAVY, kindWord, openBox, type BoxKind, type Head, type Mailbox } from "./mailbox.server";
 import { bareSubject, decideMail, filesGoIn, filesWord, isFile, low, mailFile, mailFor, mailId, mailTopic, nameFor, shortOf, threadOf, whoMail, wordsOfMail, type KeptMail, type MailData } from "./mailjob";
 import { extOf, type WaFile } from "./wajob";
 import { guessTopic, readSort, sortPrompt, whoGets, type WaTopic, type WaWho } from "./wasort";
@@ -225,17 +225,23 @@ async function take(box: Mailbox, h: Head, st: BoxState, t: Turn, old: boolean):
   /* the same few for the whole conversation (a bill, or one that was kept to the owners), and whoever of us answers in it */
   const few = talk.flatMap((r) => r.data.for || []), only = topic === "money" || few.length ? Array.from(new Set([...(topic === "money" ? g?.for || [] : []), ...few, ...(v.echo && key ? [key] : [])])) : undefined, whose = v.echo ? undefined : only ? (to && only.includes(to) ? to : g?.to) : to || g?.to;
 
-  /* its files, kept first: whatever stops this half way, it's done again from the start */
-  const files: WaFile[] = [], big: string[] = [];
+  /* its files, kept first: whatever stops this half way, it goes on from there the next minute */
+  const files: WaFile[] = [], big: string[] = [], mark = (i: number) => `mf:${id.slice(5)}.${i}`, kept = atts.length ? await io.gone(atts.map((_, i) => mark(i))) : new Set<string>();
   for (let i = 0; i < atts.length; i++) {
     const a = atts[i];
     if (a.size > BIG) { big.push(a.name || "A file"); continue; }
-    const bytes = await box.file(h, a);
-    if (!bytes.length) continue;
-    const type = /octet-stream|^$/.test(a.type) ? ({ pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", heic: "image/heic" } as Record<string, string>)[/\.([a-z0-9]+)$/i.exec(a.name)?.[1]?.toLowerCase() || ""] || a.type || "application/octet-stream" : a.type;
+    const type = /octet-stream|^$/.test(a.type) ? ({ pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", heic: "image/heic", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", csv: "text/csv" } as Record<string, string>)[/\.([a-z0-9]+)$/i.exec(a.name)?.[1]?.toLowerCase() || ""] || a.type || "application/octet-stream" : a.type;
     const path = `mail/${id.slice(5)}/${i}.${extOf(type, a.name)}`;
-    await io.put(path, bytes, type, bytes.length);
-    files.push({ i, path, type, size: bytes.length, ...(a.name ? { name: a.name } : {}) });
+    let size = a.size;
+    if (!kept.has(mark(i))) {
+      /* a big one that stopped the server twice (its memory, its half a minute) isn't asked for again: it's in the mailbox */
+      if (a.size > HEAVY && !(await io.once(`${mark(i)}.1`)) && !(await io.once(`${mark(i)}.2`))) { big.push(a.name || "A file"); continue; }
+      const f = await box.file(h, a);
+      if (f.body instanceof Uint8Array) { if (!f.body.length) continue; size = f.body.length; }
+      await io.put(path, f.body, type, f.len);
+      await io.went([mark(i)]);
+    }
+    files.push({ i, path, type, size, ...(a.name ? { name: a.name } : {}) });
   }
   const short = shortOf(words), all = short.more ? `mail/${id.slice(5)}/all.txt` : undefined;
   if (all) await io.put(all, new TextEncoder().encode(words.slice(0, 200_000)), "text/plain; charset=utf-8", 0);
