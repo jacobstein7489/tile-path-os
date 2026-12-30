@@ -43,9 +43,12 @@ export function HereWin({ w, inJob }: { w: Win; /** in a project's own list: its
   const box = React.useRef<HTMLDivElement>(null), key = keyOf(w, inJob), close = React.useCallback(() => useOpen.setState((x) => (x.key === key ? { key: '' } : x)), [key])
   React.useLayoutEffect(() => {
     const el = box.current
-    if (!el) return
+    /* (open already when he came back to the page: nothing moves) */
+    if (!el || was === undefined) return
     /* the one open above it folded: it stays under his finger */
-    if (was !== undefined) { const d = el.getBoundingClientRect().top - was; if (Math.abs(d) > 1) scrollerOf(el).scrollBy(0, d); was = undefined }
+    const d = el.getBoundingClientRect().top - was
+    if (Math.abs(d) > 1) scrollerOf(el).scrollBy(0, d)
+    was = undefined
     /* and all of it in sight, between what's pinned on top and the bar at the foot */
     const t = setTimeout(() => {
       const c = getComputedStyle(el), sc = scrollerOf(el), room = (sc instanceof Window ? innerHeight : sc.clientHeight) - (parseFloat(c.scrollMarginTop) || 0) - (parseFloat(c.scrollMarginBottom) || 0)

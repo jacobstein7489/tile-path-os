@@ -15,7 +15,7 @@ import type { DiaryEntry, Media } from '@/tileos/data/field'
 import { clipFile, filmOf, holdClip, letClipGo } from '../clips'
 import { dropUpdate, sendDailyUpdate } from '../flows'
 import { rollBack } from '../rolls'
-import { needsStart } from '../progress'
+import { firstFilm, needsStart } from '../progress'
 import { readWalk, wordsOf, type Filmed } from '../videoread'
 import { clearDraft, fileOf, inputOf, keepDailyMedia, mediaId, noteOf, panel, upsOf, useDrafts } from './update'
 
@@ -44,7 +44,7 @@ export async function filmed(jobId: string, day: string, from: Filmed): Promise<
   if (top?.t === 'daily' && top.jobId === jobId) S().close()
   const s = S(), job = s.jobs[jobId]
   const d0 = useDrafts.getState()[jobId], d = d0 && d0.day === day && !d0.entry ? d0 : { marks: {}, photos: {} as Record<string, Media[]>, read: undefined }
-  const first = needsStart(s, jobId), his = (s.diary[jobId] || []).find((e) => e.by === meOf(s.role) && (isoFromLabel(e.date) || TODAY) === day)
+  const first = firstFilm(s, jobId), his = (s.diary[jobId] || []).find((e) => e.by === meOf(s.role) && (isoFromLabel(e.date) || TODAY) === day)
   const take = (f: File, kind: Media['kind']): Media => { const id = (kind === 'video' && filmOf(f)) || mediaId(); fileOf[id] = f; return { id, kind, url: URL.createObjectURL(f), cap: f.name.replace(/\.[^.]+$/, '') } }
   const films: Media[] = from.kept ? [{ id: `k${from.kept.id}`, kind: 'video', cap: from.kept.name.replace(/\.[^.]+$/, ''), fileId: from.kept.id }]
     : [...from.files.map((f) => take(f, 'video')), ...(from.pics || []).map((f) => take(f, 'photo'))]
@@ -128,7 +128,9 @@ function tell(t: Todo) {
   const s = S(), top = s.modals[s.modals.length - 1]
   if (s.modals.some((m) => m.t === 'video') || (top?.t === 'daily' && top.jobId === t.jobId)) return
   const e = entryOf(t.jobId, t.entry), rooms = (e?.rooms || []).filter((r) => r.say || r.items.length).map((r) => r.room), n = rooms.length
-  showPop({ news: true, title: `${s.jobs[t.jobId]?.name || 'It'} is filled in`, sub: n ? `${rooms.slice(0, 2).join(', ')}${n > 2 ? ` and ${n - 2} more` : ''}. Tap to look it over.` : 'Tap to look it over.', open: () => S().open({ t: 'daily', jobId: t.jobId, day: t.day, entry: t.entry }) })
+  /* (its first one: what's done went in as done before today, on no bill and no pay) */
+  const old = e?.before?.length ? ' Put in as done before today.' : ''
+  showPop({ news: true, title: `${s.jobs[t.jobId]?.name || 'It'} is filled in`, sub: `${n ? `${rooms.slice(0, 2).join(', ')}${n > 2 ? ` and ${n - 2} more` : ''}.` : ''}${old} Tap to look it over.`.trim(), open: () => S().open({ t: 'daily', jobId: t.jobId, day: t.day, entry: t.entry }) })
 }
 function cant(t: Todo, why: string) {
   S().commit((s) => { const e = (s.diary[t.jobId] || []).find((x) => x.id === t.entry); if (e?.filling) e.filling = { no: why.replace(/\.$/, '') } }, undefined, { undo: false })
