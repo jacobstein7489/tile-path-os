@@ -15,7 +15,8 @@ const look = () => {
       sc.scrollTop = to
       for (const e of mine) {
         const r = e.getBoundingClientRect(); if (r.bottom < box.top || r.top > box.bottom || !r.width) continue
-        const at0 = r.top; sc.scrollTop = to + 6; const at1 = e.getBoundingClientRect().top; sc.scrollTop = to
+        const at0 = r.top, was = sc.scrollTop; sc.scrollTop = to + 6; const went = sc.scrollTop - was, at1 = e.getBoundingClientRect().top; sc.scrollTop = to
+        if (went < 2) continue /* the end of a short page: nothing moves, so nothing can be told from it */
         if (Math.abs(at0 - at1) > 1) continue /* not pinned right now */
         for (let y = box.top + 1.5; y < r.top - 1; y += 3) for (const f of [0.03, 0.12, 0.3, 0.6, 0.9]) {
           const el = document.elementFromPoint(r.left + r.width * f, y)
