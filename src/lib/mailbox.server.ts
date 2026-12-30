@@ -30,7 +30,7 @@ export class BoxError extends Error {
 }
 export const boxErr = (e: unknown): BoxError | null => ((e as BoxError | undefined)?.box === true ? (e as BoxError) : null);
 /** said the way the page in Settings says it */
-export const boxWords = (e0: unknown): string => { const e = boxErr(e0); return e ? { again: "Its sign-in ran out. Connect it again in Lovable", gone: "It isn’t connected in Lovable anymore", scope: "It isn’t allowed to read email. In Lovable open it, Advanced settings, allow reading, Reconnect", busy: "Too many emails at once. It goes on by itself", down: `It didn’t answer (${e.status || "no connection"}). It’s tried again every minute` }[e.what] : "It didn’t answer. It’s tried again every minute"; };
+export const boxWords = (e0: unknown): string => { const e = boxErr(e0); return e ? { again: "Its sign-in ran out. Connect it again in Lovable", gone: "It isn’t connected in Lovable anymore", scope: "It isn’t allowed to read email. In Lovable open that connection, allow reading email and connect it again", busy: "Too many emails at once. It goes on by itself", down: `It didn’t answer (${e.status || "no connection"}). It’s tried again every minute` }[e.what] : "It didn’t answer. It’s tried again every minute"; };
 type Get = (path: string, headers?: Record<string, string>, ms?: number) => Promise<Response>;
 function asker(box: Box, f: typeof fetch, token: string): Get {
   return async (path, headers, ms = 12_000) => {

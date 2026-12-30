@@ -77,11 +77,11 @@ function Steps() {
   return (
     <ol className="m-0 flex list-decimal flex-col gap-3 pl-5 text-[0.9375rem] leading-relaxed text-ink-2" data-mail-in-steps>
       <li>In Lovable, open <b>Connectors</b> and pick <b>Gmail</b>, or <b>Microsoft Outlook</b>.</li>
-      <li>Press <b>Connect</b>. In <b>Display name</b> write whose it is, like “Office Gmail”.</li>
-      <li>Open <b>Advanced settings</b> and see that reading email is on. Then press <b>Connect</b> at the bottom, sign in to that mailbox and press <b>Allow</b>.</li>
+      <li>Press <b>More options</b>, then <b>App + chat connector</b>.</li>
+      <li>In <b>Display name</b> write whose it is, like “Office Gmail”. If it lists permissions, reading email has to be on. Press <b>Connect</b>.</li>
+      <li>Sign in to that mailbox and press <b>Allow</b>.</li>
       <li>In the project’s chat in Lovable, write: <b>“Link the connection Office Gmail to this project. Don’t change any code.”</b> Pick it on the card that comes up.</li>
-      <li>Press <b>Publish</b>, then <b>Publish changes</b>.</li>
-      <li>Come back here. The mailbox is in this list: turn it on.</li>
+      <li>Press <b>Publish</b>, then <b>Publish changes</b>. Then come back here: the mailbox is in this list, and you turn it on.</li>
     </ol>
   )
 }
