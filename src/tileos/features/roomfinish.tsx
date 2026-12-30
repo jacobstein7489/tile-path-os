@@ -57,11 +57,6 @@ export function finishWords(r: Room): string[] {
   if (hasShower(r) && curb) out.push(curb === 'stone' ? `Shower curb: custom stone${f.curbSize ? `, ${f.curbSize}` : ', we measure it'}` : `Shower curb: ${curb === 'saddle' ? 'standard saddle' : 'tiled'}`)
   return out
 }
-/** what's still to be said about it — "saddle or flush", "the door jambs", "the shower curb" */
-export function finishLeft(r: Room): string[] {
-  const f = r.finish || {}
-  return [floorTiled(r) && !doorOf(r) ? 'saddle or flush' : '', floorTiled(r) && !f.jambs ? 'the door jambs' : '', hasShower(r) && !curbOf(r) ? 'the shower curb' : ''].filter(Boolean)
-}
 
 /** inside a save: a custom stone curb to measure goes on the site manager's list — closed once its measurements are in,
  *  gone if it isn't a custom stone any more. Says whether one was just made */
@@ -109,29 +104,6 @@ export function setRoomFinish(jobId: string, roomName: string, patch: Partial<Ro
   }, `${roomName} saved`, newStone
     ? { sub: `Measuring the curb for its stone is on ${site === meOf(s.role) ? 'your' : `${PEOPLE[site]?.short || 'the site manager'}’s`} list.`, to: site !== meOf(s.role) ? [{ who: site, what: `Measure the ${roomName} curb` }] : undefined, close: true }
     : { close: true })
-}
-
-/** the room's finish, one line under its walls and floors — tap it to change it */
-export function RoomFinishLine({ jobId, room, canEdit }: { jobId: string; room: Room; canEdit: boolean }) {
-  const s = useStore()
-  if (!asksFinish(room)) return null
-  const words = finishWords(room)
-  const left = canEdit ? finishLeft(room) : []
-  if (!words.length && !left.length) return null
-  return (
-    <button type="button" onClick={() => s.open({ t: 'roomfinish', jobId, room: room.name })} className="flex w-full min-w-0 items-start gap-x-3 border-t border-line-2 py-3 pl-4 pr-3 text-left transition row-hover max-sm:pl-3" data-room-finish={room.name}>
-      {/* the same place as a wall or floor's picture, so the words line up with theirs */}
-      <span className="w-11 shrink-0" aria-hidden />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[0.9375rem] font-semibold leading-snug text-ink">How it finishes</span>
-        <span className="block break-words text-[0.875rem] leading-snug text-ink-2" data-room-finish-words>
-          {words.length ? words.join(' · ') : <span className="text-muted">Nothing said yet</span>}
-          {/* (Dec 24, Jacob: "too much wording") what's left to decide: a small amber dot, its words when pointed at */}
-          {left.length > 0 && <span className="ml-2 inline-block h-1.5 w-1.5 rounded-full bg-warn-500 align-middle" title={`To decide: ${left.join(', ')}`} aria-label={`To decide: ${left.join(', ')}`} data-room-finish-left={left.join(',')} />}
-        </span>
-      </span>
-    </button>
-  )
 }
 
 function Chips<K extends string>({ list, value, onPick, label, disabled }: { list: { key: K; label: string }[]; value?: K; onPick: (k?: K) => void; label: string; disabled?: boolean }) {

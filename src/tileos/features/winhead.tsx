@@ -414,6 +414,14 @@ export const TILE_KIDS = cn(
   '[&>button[data-variant=primary]]:order-first [&>button[data-variant=primary]]:!bg-[#f7f4ed] [&>button[data-variant=primary]]:!text-forest-800 [&>button[data-variant=primary]:hover]:!bg-white [&>button:disabled]:opacity-45',
   'sm:[&>button]:min-h-10 sm:[&>button]:min-w-[7.5rem] sm:[&>button]:flex-none sm:[&>button]:rounded-full sm:[&>button]:px-5',
 )
+/** the same buttons on a list's own paper (a phone, a to-do open in its list): the main one blue, the rest like Film it */
+const HERE_TILES = cn(
+  '[&_[data-win-tile]]:!min-h-11 [&_[data-win-tile]]:!rounded-full [&_[data-win-tile=main]]:!bg-brand-600 [&_[data-win-tile=main]]:!text-white [&_[data-win-tile=main]:active]:!bg-brand-700',
+  "[&_[data-win-tile='']]:!bg-wash-2 [&_[data-win-tile='']]:!text-ink [&_[data-win-tile='']:active]:!bg-wash-3",
+  '[&_[data-win-band-act]]:!min-h-11 [&_[data-win-band-act]]:!rounded-full [&_[data-win-band-act]]:!bg-wash-2 [&_[data-win-band-act]]:!text-ink',
+  '[&_[data-modal-footer]_button]:!min-h-11 [&_[data-modal-footer]_button]:!rounded-full [&_[data-modal-footer]_button[data-variant=primary]]:!bg-brand-600 [&_[data-modal-footer]_button[data-variant=primary]]:!text-white',
+  '[&_[data-modal-footer]_button:not([data-variant=primary])]:!bg-wash-2 [&_[data-modal-footer]_button:not([data-variant=primary])]:!text-ink',
+)
 /** the round white buttons on top: Back, the star, ···, ✕ — the same size as every window's ✕ (a window's own ···
  *  wears it too) */
 /* (Dec 24, Jacob: "the detail sidebar… not modern, not clean") icon buttons, not filled circles: the icon alone, a soft
@@ -644,7 +652,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   const named = typeof b?.name === 'string' && typeof title === 'string' && new RegExp(`\\b${b.name.split(' ')[0].replace(/[^\w]/g, '')}\\b`, 'i').test(title)
   const about = strip && b && (b.face || b.name) && !named ? <div className="flex min-w-0 items-center gap-2 pb-1.5 text-[0.9375rem] font-medium text-ink-2" data-win-about>{b.face && <span className="contents [&>span]:!h-6 [&>span]:!w-6 [&>span]:!text-[0.625rem]">{b.face}</span>}{b.name}</div> : null
   const actTile = b?.action ? <a href={b.action.href} target={/^https?:/.test(b.action.href) ? '_blank' : undefined} rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={tileCls()} {...(b.action.attr ? { [b.action.attr]: '' } : {})} data-win-band-act>{b.action.icon}{b.action.label}</a> : null
-  const nudgeTile = nudge ? <WinTile icon={<BellRing />} onClick={nudge.onRemind} data-win-remind={nudge.who}>Remind {PEOPLE[nudge.who]?.short || 'them'}</WinTile> : null
+  const nudgeTile = nudge ? <WinTile icon={<BellRing />} onClick={nudge.onRemind} data-win-remind={nudge.who}>Remind{win?.here ? '' : ` ${PEOPLE[nudge.who]?.short || 'them'}`}</WinTile> : null
   const backBtn = (onBack || win?.back) ? <button type="button" onClick={onBack || (() => (window.matchMedia('(max-width: 639.98px)').matches && win?.slide ? win.slide() : win?.close()))} aria-label="Back" title="Back" data-back data-task-back={onBack ? '' : undefined} className={ROUND}><ChevronLeft className="!h-5 !w-5" /></button> : null
   /* (Dec 21, Jacob: "remove the little thingy on top… make an arrow to the left instead") a computer: its ✕, on the
      right. A phone: the window is a page — the same button is its back arrow, on the left, and slides it away */
@@ -655,6 +663,42 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   ) : null
   /* (Dec 7) beside its list: its ✕ closes it — the list takes the whole width until you open one from it */
   const shutBtn = win && docked ? <button type="button" onClick={() => { if (dockHost()?.ctx !== 'projects') shutDock(); win.close() }} aria-label="Close" title="Close. The list takes the whole width" data-close data-side-close className={ROUND}><X strokeWidth={2.1} /></button> : null
+  /* (Dec 29, 18:54) a phone: right in its list. Its whole words (pressed: it folds), what it's about, its buttons, its own lines. Who, when,
+     watching and the rest are in the whole window: More */
+  if (win?.here) {
+    const own = [firstRows, afterWhen, lines, chips || rows].filter(Boolean), by = who && who !== whoPick?.me ? who : undefined
+    const top = [
+      !win.here.inJob && <span className="min-w-0 truncate" data-here-place>{hasPlace ? place : typeof b?.name === 'string' ? b.name : 'General'}</span>,
+      tone === 'late' && state && <span className="shrink-0 text-muted" data-win-state>{state}</span>,
+      hot?.on ? <span className="shrink-0 font-semibold text-bad-700" data-here-urgent>Urgent</span> : b?.tone === 'problem' && <span className="shrink-0 font-medium text-bad-700">Problem</span>,
+    ].filter(Boolean)
+    return (
+      <div className="contents" data-win-head data-win-here {...attrs}>
+        <div className={cn('relative px-3 pt-2.5', onBack && 'pl-11')}>
+          {onBack && <button type="button" onClick={onBack} aria-label="Back" data-back data-task-back className={cn(ROUND, 'absolute left-0 top-0')}><ChevronLeft className="!h-5 !w-5" /></button>}
+          <button type="button" onClick={win.close} aria-expanded className="block w-full min-w-0 text-left" data-here-fold>
+            <span className="flex min-w-0 items-center gap-1.5 pr-14 text-[0.9375rem] leading-snug text-ink-2 empty:hidden">
+              {by && <Avatar who={by} size={18} />}
+              {top.map((x, i) => <React.Fragment key={i}>{i > 0 && <span className="text-muted" aria-hidden>·</span>}{x}</React.Fragment>)}
+            </span>
+            <span className={cn('mt-0.5 block break-words text-[1.0625rem] font-semibold leading-snug text-ink', !top.length && !by && 'pr-14')} data-win-title>{edit?.shownTitle || title}</span>
+          </button>
+          <button type="button" onClick={win.here.more} className="absolute right-0 top-0 inline-flex h-11 items-center rounded-lg px-3 text-[0.9375rem] font-medium text-muted active:text-ink" data-here-more>More</button>
+        </div>
+        <div className="px-3">
+          <HereWords short={edit ? edit.shownSub || edit.sub : sub} whole={edit?.shownSub ? edit.sub : undefined} />
+          {problem && <p className="mt-1 text-[0.9375rem] leading-snug text-ink-2" data-win-problem>{problem}</p>}
+          {status && <p className="mt-1 text-[0.9375rem] leading-snug text-ink-2" data-win-status>{status}</p>}
+          {notice && <p className="mt-1 text-[0.9375rem] leading-snug text-ink-2" data-win-notice>{notice.text}{notice.action && <> <button type="button" onClick={notice.action.onClick} className="font-semibold text-brand-700" {...(notice.action.attr ? { [notice.action.attr]: '' } : {})}>{notice.action.label}</button></>}</p>}
+          <div className={HERE_TILES}>
+            {actions || actTile || (nudgeTile && !win.foot) ? <WinTiles className="mt-3">{actions}{actTile}{nudgeTile}</WinTiles> : null}
+            {win.foot && <div className={cn(TILE_KIDS, 'mt-3')} data-win-actions data-modal-footer>{win.foot}{!actions && !actTile && nudgeTile}</div>}
+          </div>
+          {own.length > 0 && <AsChip.Provider value="prop"><div className={cn('mt-2 flex flex-col', WIN_SEP, '[&_[data-avatar]]:!h-6 [&_[data-avatar]]:!w-6 [&_[data-win-line]]:!min-h-11')} data-win-own-lines>{own.map((x, i) => <React.Fragment key={i}>{x}</React.Fragment>)}</div></AsChip.Provider>}
+        </div>
+      </div>
+    )
+  }
   const PAD = 'px-6 max-sm:px-4'
   const LINES = cn('flex flex-col', WIN_SEP, '[&_[data-avatar]]:!h-7 [&_[data-avatar]]:!w-7 sm:[&_[data-avatar]]:!h-6 sm:[&_[data-avatar]]:!w-6')
   return (
@@ -714,6 +758,12 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
       {created && <p className={cn('shrink-0 border-line-2 pt-1 text-[0.8125rem] leading-snug text-muted', PAD)} data-win-created>{created}</p>}
     </div>
   )
+}
+/** what it's about, on a phone's list: the one line; pressed, all of it as it was written */
+function HereWords({ short, whole }: { short?: React.ReactNode; whole?: string }) {
+  const [all, setAll] = React.useState(false), cls = 'mt-1 block w-full whitespace-pre-wrap break-words text-left text-[0.9375rem] leading-snug text-ink-2'
+  if (!short && !whole) return null
+  return whole && whole !== short ? <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className={cls} data-win-sub>{all ? whole : short}</button> : <p className={cls} data-win-sub>{short}</p>
 }
 /** a window whose top is WinHead is the new look (overlay's Modal draws it on the light gray sheet) */
 ;(WinHead as unknown as { cardLook: boolean }).cardLook = true

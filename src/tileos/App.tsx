@@ -131,6 +131,7 @@ import { DailiesModal, TripsModal, StepBatchModal } from './features/batches'
 import { PartModal } from './features/job/standing'
 import { QbJobsModal } from '@/tileos/features/qbjobsui'
 import { VideoModal } from '@/tileos/features/recorder'
+import { drawnBy } from '@/tileos/features/here'
 import { TileWaitPage } from '@/tileos/features/tilewait'
 import { VisitModal, IssueModal, VisitSendModal, VisitSendAllModal } from '@/tileos/features/visit'
 
@@ -324,6 +325,9 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     default: return null
   }
 }
+
+/* (Dec 29, 18:54) a phone's list opens the same window right in its line's place */
+drawnBy((w) => <ModalSwitch m={w} level={-1} />)
 
 function ModalHost() {
   const modals = useStore((s) => s.modals)

@@ -32,9 +32,6 @@ export function ProgBar({ pct, from, className }: { pct: number; from?: number; 
     </span>
   )
 }
-/** (Dec 2) a button on a tab's top bar (the Scope of work, Tile & materials): a white pill with a fine line — the same as
- *  the search box beside it. No blue and gray blocks side by side; a phone: the same, two to a row */
-export const BAR_BTN = 'h-9 gap-1.5 rounded-full border border-line bg-pure px-3.5 text-[0.84375rem] font-semibold text-ink shadow-none hover:border-[#cfc8bc] hover:bg-wash hover:text-ink active:bg-wash-2 disabled:bg-pure [&_svg]:text-muted max-md:h-10 max-md:rounded-full max-md:px-3.5 max-md:text-[0.875rem]'
 /** the word for how far it is, next to its bar — plain ink, the same weight for Done as for a number */
 export const PROG_WORD = 'shrink-0 text-right text-[0.8125rem] font-medium tnum text-ink-2'
 export const SHEET = 'overflow-hidden rounded-[0.875rem] border border-line bg-white'

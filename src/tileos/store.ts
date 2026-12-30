@@ -685,6 +685,10 @@ const putEntry = () => settled(() => {
   winEntry = true
 })
 
+/** (Dec 29, 18:54) a phone: the to-do open right in its list (features/here), while he's in it. It's what closes when it's done, never the
+ *  window its list is in */
+export const lineOpen: { fold?: () => void; /** the windows open under it */ under: number } = { under: 0 }
+
 export const useStore = create<Store>()(
   immer((set, get) => ({
     ...startData(),
@@ -726,10 +730,12 @@ export const useStore = create<Store>()(
         if (DOCKS.has(m.t) && dockHost() && fromTheList() && s.modals.every((x) => x.dock)) { s.modals = [{ ...m, dock: true }]; return }
         s.modals.push(m)
       }),
-    close: () =>
+    close: () => {
+      if (lineOpen.fold && get().modals.length === lineOpen.under) { lineOpen.fold(); return }
       set((s) => {
         s.modals.pop()
-      }),
+      })
+    },
     closeLevel: (i) =>
       set((s) => {
         if (i >= 0 && i < s.modals.length) s.modals.splice(i, 1)

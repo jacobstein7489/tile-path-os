@@ -33,7 +33,11 @@ export const WinCtx = React.createContext<{ close: () => void; back: boolean; /*
   docked?: boolean
   /** (Dec 7) the strip at the window's bottom, outside what scrolls: the box to write a note sits there, always in reach */
   bottom?: HTMLElement | null
+  /** (Dec 29) a phone: drawn right in its list; more: the whole window; in a project's own list: its name isn't said again */
+  here?: { more: () => void; inJob?: boolean }
  } | null>(null)
+/** (Dec 29, 18:54) a phone: the window under this is drawn right in its list, under its line (features/here) */
+export const HereCtx = React.createContext<{ close: () => void; more: () => void; inJob?: boolean } | null>(null)
 /** (Dec 28) a line of someone else's Today, opened by the admin: whose it is, Remind them, and Urgent for today */
 export const TheirsCtx = React.createContext<{ who: string; remind: () => void; urgent?: { on: boolean; toggle: () => void } } | null>(null)
 /** (Dec 7) this window was opened from a list that has its window beside it: drawn there, not over the page */
@@ -84,9 +88,7 @@ function slidesItself(el: Element | null, stop: Element): boolean {
   }
   return false
 }
-export function Modal({
-  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked, closeInHead, ownHead, aside, asideClass, barClass, barName,
-}: {
+type ModalProps = {
   /** a phone, opened over another window: the bar with Back, in the color of the top under it */
   barClass?: string
   /** (Dec 29) a phone: the name on that bar, there as soon as the name itself has scrolled away, so the ✕ is never over what's
@@ -124,7 +126,23 @@ export function Modal({
   bodyClass?: string
   tall?: boolean
   className?: string
-}) {
+}
+/** every window. A phone, a to-do pressed in its list: its top and what's in it, right there */
+export function Modal(p: ModalProps) {
+  const here = React.useContext(HereCtx)
+  if (!here) return <ModalWin {...p} />
+  return (
+    <HereCtx.Provider value={null}>
+      <WinCtx.Provider value={{ close: here.close, back: false, foot: p.footer, here }}>
+        {p.header}
+        <div className="px-3 pb-3.5 pt-2 empty:hidden" data-win-body>{p.children}</div>
+      </WinCtx.Provider>
+    </HereCtx.Provider>
+  )
+}
+function ModalWin({
+  level = 0, size = 'md', onClose, title, sub, header, children, footer, footerClass, bodyClass, tall, className, inlineClose, side: sideAsked, fit: fitAsked, closeInHead, ownHead, aside, asideClass, barClass, barName,
+}: ModalProps) {
   const z = 60 + level * 4
   /* a window opened from another window: Back takes you to that one — never closed and opened again. One over a window
      beside its list (Today's, the Inbox's) is over the page: ✕ */

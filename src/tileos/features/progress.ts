@@ -108,10 +108,14 @@ export const startKey = (room: string, surface: string) => `${room}\u0001${surfa
 const byHand = (s: Store, jobId: string) => { if (!s.diary[jobId]?.length) settle(s, jobId) }
 /** (Dec 29, 9:24, Jacob: "828 Clyde, we were there for the last 5 months. If I'm going to mark now, then it's going to go for
  *  billing") a job that was going before this week, before its first update here: where it's up to is put in first */
-export function needsStart(s: Pick<Store, 'jobs' | 'diary' | 'rooms' | 'bookings'>, jobId: string): boolean {
+export const needsStart = (s: Pick<Store, 'jobs' | 'diary' | 'rooms' | 'bookings'>, jobId: string): boolean => !s.jobs[jobId]?.start && goingBefore(s, jobId)
+/** (Dec 29, 18:54, Jacob: "110 Park Place, we manually marked it, but I want to take a video so it saves the data") its first video, a few days
+ *  after he marked it by hand: what it finds besides was done before, too */
+export const firstFilm = (s: Pick<Store, 'jobs' | 'diary' | 'rooms' | 'bookings'>, jobId: string): boolean => (s.jobs[jobId]?.start?.day || TODAY) >= addDays(TODAY, -7) && goingBefore(s, jobId)
+function goingBefore(s: Pick<Store, 'jobs' | 'diary' | 'rooms' | 'bookings'>, jobId: string): boolean {
   const j = s.jobs[jobId]
   /* (Dec 29) one that still says it's getting ready too: it can be going for weeks and nobody moved it */
-  if (!j || j.start || s.diary[jobId]?.length || !['awarded', 'setup', 'verification', 'ready', 'scheduled', 'installation', 'punch'].includes(j.stage) || !(s.rooms[jobId] || []).some((r) => r.surfaces.length)) return false
+  if (!j || s.diary[jobId]?.length || !['awarded', 'setup', 'verification', 'ready', 'scheduled', 'installation', 'punch'].includes(j.stage) || !(s.rooms[jobId] || []).some((r) => r.surfaces.length)) return false
   const first = [...s.bookings.filter((b) => b.jobId === jobId && b.label !== 'Return visit').map((b) => b.start), j.dates?.start ? isoFromLabel(j.dates.start) || '' : ''].filter(Boolean).sort()[0]
   return !first || first < addDays(TODAY, -dow(TODAY))
 }

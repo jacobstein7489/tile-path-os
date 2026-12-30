@@ -24,9 +24,10 @@ import { askOwn, type OwnMsg } from './ownwa'
 import { NOT_LIVE, pagesReady } from './pocheck'
 import { projectFiles } from './wafiles'
 import { isPic, isVid } from '@/lib/wajob'
+import { openWhatsAppTo } from '@/tileos/lib/share'
 
 const S = () => useStore.getState()
-const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
+export const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
 
 /* ---------------- what's in it ---------------- */
 /** a list by job, made once for as long as the list is the same one */
@@ -342,3 +343,8 @@ export function audNow(jobId: string, auds: Aud[]): Aud {
 }
 /** opened again, a while after: between us */
 export const freshAud = (jobId: string) => { const x = PICKED.get(jobId); if (x && Date.now() - x.at > 10 * 60_000) PICKED.delete(jobId) }
+/** his WhatsApp: the job's chat, on him. Someone who isn't on the job's chat (a designer, a store): his own, on this phone */
+export function goWhatsApp(jobId: string, phone: string) {
+  const s = useStore.getState(), p = ten(phone), aud = audsOf(s, jobId).find((a) => a.as !== 'us' && a.to.length === 1 && a.to[0].p === p)
+  if (aud) { pickAud(jobId, aud.key); s.open({ t: 'chat', jobId }) } else openWhatsAppTo(phone, '')
+}

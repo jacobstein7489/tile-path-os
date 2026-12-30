@@ -58,6 +58,7 @@ import { mapsWhere } from '@/lib/mappin'
 import { directionsTo } from './pin'
 import { JobName, JobDirections } from './jobstrip'
 import { roundsToday, roundsOn, OtherJobs } from './rounds'
+import { HereWin, useHere, type Win } from './here'
 import { NextCard, SEC_BOX, SecFold, SecHead, Updates, openStop, stopsToday } from './todayparts'
 import { dayRows, dayTo, sendsDay } from './dayjobs'
 import { poStuck } from './waline'
@@ -374,7 +375,9 @@ const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[
 /** (Dec 23, 21:38, Jacob: "the urgent, make it a little more visible") Urgent on a line: a small red tag, not only red
  *  words — the same on a phone and a computer */
 const URGENT_TAG = <span className="inline-flex h-[1.375rem] items-center rounded-full bg-bad-50 px-2.5 text-[0.75rem] font-semibold leading-none text-bad-700 ring-1 ring-inset ring-bad-200" data-urgent-tag>Urgent</span>
-function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project, projectId, action, onClick: onClick0, done, leaving, owner, also, watch, flag, turn, phoneWhen = true, watchPick, whenPick, whoPick, star, kind, latest, remind, rowId, sum }: {
+function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project, projectId, action, onClick: onClick0, done, leaving, owner, also, watch, flag, turn, phoneWhen = true, watchPick, whenPick, whoPick, star, kind, latest, remind, rowId, sum, win }: {
+  /** (Dec 29) its window: a phone opens it right here, in the line's place */
+  win?: Win
   /** the to-do it is (a to-do's line) */
   rowId?: string
   /** (Dec 21, 22:33) its whole words, when the line shows a short one: a computer has the room (the same words as its
@@ -433,7 +436,8 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
      (the crew list, the daily updates…): the same window they have, with Remind them and Urgent on top of it */
   const plateX = React.useContext(PlateHere)
   const theirs = viewer !== me && !!remind && !!plateX && !plateX.t && EVERYDAY.has(plateX.kind) && !done
-  const onClick = theirs && onClick0 ? () => openTheirs({ who: viewer, what: remind!.what, open: remind!.open, jobId: remind!.jobId, hot: hotId(plateX!) }, onClick0) : onClick0
+  const lineRef = React.useRef<HTMLDivElement>(null), here = useHere(win)
+  const onClick = here.press ? () => here.press!(lineRef.current) : theirs && onClick0 ? () => openTheirs({ who: viewer, what: remind!.what, open: remind!.open, jobId: remind!.jobId, hot: hotId(plateX!) }, onClick0) : onClick0
   const onLists = React.useContext(LineOn)
   const sharers = owner ? [owner, ...(also || []).filter((p) => p !== owner)] : multi && onLists ? onLists : []
   /* Who is who does it — the same as its window says. Only on Waiting on others is it who it's with (Alex, the GC) */
@@ -527,7 +531,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
   ) : null
   if (next) {
     const with0 = (turn?.keys || sharers).filter((p) => p !== viewer)[0]
-    return <NextCard id={rowId} why={next.why} problem={red} leaving={leaving} onClick={onClick} action={action}
+    return <NextCard ref={lineRef} here={here.open ? <HereWin w={win!} /> : undefined} id={rowId} why={next.why} problem={red} leaving={leaving} onClick={onClick} action={action}
       title={typeof title === 'string' ? title.replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2') : title}
       where={[where && !company ? shortWhere(where) : aboutWho || '', sum || '', with0 ? PEOPLE[with0]?.short : turn?.name || ''].filter(Boolean).join(' · ')} />
   }
@@ -572,8 +576,10 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
     const bare = !face && !hot && (!wText || (lateMark && wText === 'Late'))
     /* (Dec 21, Jacob: "the addresses… go in and out based on how long the word is… 100% clean, consistent") straight
        columns: the project, its words, when — a computer, its button too. A phone: tap the line, its window has them */
+    if (here.open) return <div className="relative" data-todo data-todo-id={rowId} data-todo-open><span className="pointer-events-none absolute left-3 right-0 top-0 h-px bg-line-2" aria-hidden data-row-sep /><HereWin w={win!} /></div>
     return (
       <div
+        ref={lineRef}
         role={onClick ? 'button' : undefined}
         tabIndex={onClick ? 0 : undefined}
         onClick={onClick ? (e) => { if ((e.currentTarget as HTMLElement).contains(e.target as Node)) onClick() } : undefined}
@@ -633,7 +639,7 @@ export const shortAction = (l: string) => SHORT_ACTION[l] || (l.length <= 13 ? l
  *  it had on Today (Reopen is there) */
 function DidRow({ d }: { d: Did }) {
   const s = useStore()
-  return <TodoRow rowId={d.key} done onClick={() => s.open(d.open)} title={d.title} project={d.where} projectId={d.jobId} owner={d.by} when={d.at || ''} whenTone="quiet" />
+  return <TodoRow rowId={d.key} done onClick={() => s.open(d.open)} win={d.open as Win} title={d.title} project={d.where} projectId={d.jobId} owner={d.by} when={d.at || ''} whenTone="quiet" />
 }
 function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolean; followed?: boolean; when?: { text: string; tone?: 'bad' | 'warn' | 'strong' | 'quiet' } }) {
   const s = useStore()
@@ -716,6 +722,7 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
       done={done || leaving}
       /* every row opens its window — the same window every time; what happens next is its button at the bottom */
       onClick={() => s.open({ t: 'task', id: t.id })}
+      win={{ t: 'task', id: t.id }}
       icon={t.everyone ? <Megaphone /> : t.repeat ? <Repeat /> : React.createElement(lineIcon(t, tagOfTask(s, t)))}
       title={touch.length ? <TouchWords lead={touchWords} items={touch} /> : waitTitle(t) || cleanTitle(t.short || t.title, job)}
       long={!touch.length && !waitTitle(t) && t.short && t.short !== t.title ? oneLineWords(cleanTitle(t.title, job)) : undefined}
@@ -758,6 +765,7 @@ function StepRowToday({ job, v, when, flag }: { job: Job; v: StepView; showOwner
       sum={billSum(bill)}
       kind={flag === 'Problem' || v.state === 'bad' ? 'Problem' : 'Getting ready'}
       onClick={() => s.open({ t: 'step', jobId: job.id, k: v.key })}
+      win={{ t: 'step', jobId: job.id, k: v.key }}
       icon={<ListChecks />}
       title={todoOf(v)}
       detail={[v.state === 'bad' ? 'Problem' : '', v.note, start ? `Checklist step · starts ${md(start)}` : 'Checklist step'].filter(Boolean).join(' · ')}
@@ -1274,6 +1282,7 @@ function MeetingRow({ e, showOwner }: { e: CalEvent; showOwner?: boolean }) {
     <TodoRow
       kind={e.kind === 'walkthrough' ? 'Walkthrough' : 'Meeting'}
       onClick={open}
+      win={{ t: 'event', id: e.id }}
       /* its day and time, right on the line: the calendar and the times — the meeting doesn't open */
       whenPick={admin || e.people.includes(me) || e.by === me ? eventWhen(e) : undefined}
       icon={<CalendarDays />}

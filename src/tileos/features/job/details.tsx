@@ -9,18 +9,17 @@ import { askDelete } from '@/tileos/components/ui/sure'
 import { supplierNamed } from '../mailout'
 import * as React from 'react'
 import { sheetRooms, RoomSheets } from '../roomsheets'
-import { ChevronDown, ChevronRight, Layers, MoreHorizontal, FileText, Upload, Mic, Paperclip, Package, History, Phone, Mail, Printer, Pencil, Plus, Search, MessageCircle, MessageSquareText, HardHat, Palette, Trash2, ArrowUpRight, Image as ImageIcon } from 'lucide-react'
+import { ChevronDown, ChevronRight, Layers, MoreHorizontal, FileText, Upload, Mic, Paperclip, Package, History, Phone, Mail, Printer, Pencil, Plus, Search, MessageCircle, HardHat, Palette, Trash2, ArrowUpRight, Image as ImageIcon } from 'lucide-react'
 import { useStore, meOf, addHist } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
 import { FitLine } from '@/tileos/components/ui/fit'
-import { TileImg, GroutDot } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, fmtMoney, crewInfo, type Job, type PersonKey, type Reach } from '@/tileos/data/model'
-import { GROUTS, filesFor, tileOf, tilesOn, surfacePct, floorsOf, type Tile, type Room, type Surface } from '@/tileos/data/jobs'
+import { filesFor, floorsOf, type Room, type Surface } from '@/tileos/data/jobs'
 import { TODAY, labelFromIso } from '@/tileos/lib/today'
 import { keepFiles, filesOfDoc } from '@/tileos/lib/files'
 import { useSaveStatus } from '@/tileos/lib/save'
-import { stepsFor, takesTile, scopeLock, IN_FIELD_STAGES } from '../steps'
+import { stepsFor, scopeLock, IN_FIELD_STAGES } from '../steps'
 import { installerOf } from '../upcoming'
 import { HEAD_ROW } from '@/tileos/components/ui/page'
 import { roomsOf, type RoomView } from '../tracks'
@@ -28,26 +27,26 @@ import { poRatio } from '../poratio'
 import { todoOf } from '../stepwin'
 import type { BoardView } from './board'
 import { RoomScope } from './roomscope'
-import { PaperBar, BarSum, ROOM_BAND, ProgBar, PROG_WORD, usePartHead } from './kit'
+import { PaperBar, BarSum, ROOM_BAND, usePartHead } from './kit'
 import { printNode } from '@/tileos/lib/print'
 import { useSmall } from '@/tileos/lib/phone'
 import { Button, BAR_MAIN, BAR_ROUND } from '@/tileos/components/ui/core'
 import { PageMore } from '@/tileos/components/ui/pagemore'
 import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
+import { goWhatsApp } from '../jobchat'
 import { designerOf, NO_DESIGNER, sellsTile } from '@/tileos/data/directory'
 import { setJobDesigner, addDesignerNamed, removeJobContact, removeClientContact, onlyClientsOwn } from '../jobcontacts'
 import { parseMetal, finishOf, profileOf, edgeKind, EPOXY_EDGE } from '@/tileos/data/catalog'
-import { laidWords, splitLayout, tileStoreOf } from '../tiles'
-import { RoomFinishLine } from '../roomfinish'
-import { roomQuestions, surfaceLeft, askedOf } from '../scopeqs'
+import { tileStoreOf } from '../tiles'
+import { roomQuestions, askedOf } from '../scopeqs'
 import { AskedLines } from './scopequestions'
+import { RoomCols, RoomRow } from './scopecols'
 import { isWall } from '../heights'
-import { detailsOf, setRoomDetails, surfaceDetailLines, edgeShort } from '../roomdetails'
+import { detailsOf, setRoomDetails, surfaceDetailLines } from '../roomdetails'
 import { PaperPanel, usePaperPicker, usePaperReview } from '../paperread'
 import { ScopeStart, scopeMatches } from './scope-tab'
 import { RoomMenu, RoomLines, ScopeAreaAdder } from '../roomedit'
-import { isGrouted, lineWord } from '../progress'
 const LINK = 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.78125rem] font-semibold text-brand-700 hover:bg-brand-50'
 
 export type JobTab = 'scope' | 'people' | 'files'
@@ -305,43 +304,13 @@ export function edgeWordsOf(x: Surface): string {
   if (x.edge) return `Edge: ${x.edge}`
   return top ? 'Metal edge on top' : ''
 }
-/** a wall or floor's tile in words: its number, name and size — two tiles on one wall: both */
-function tileWordsOf(jobId: string, x: Surface): { words: React.ReactNode; tile?: Tile; grout?: string } {
-  const tiles = tilesOn(x).map((t) => tileOf(jobId, t)).filter(Boolean) as Tile[]
-  const g = x.grout || tiles[0]?.grout
-  const words = tiles.length
-    ? tiles.map((t, i) => <React.Fragment key={t.tag}>{i > 0 && ' + '}<b className="font-semibold tnum text-ink">{t.tag}</b> {t.name}{t.size ? <span className="whitespace-nowrap text-muted"> · {t.size}</span> : null}</React.Fragment>)
-    : x.tile || ''
-  return { words, tile: tiles[0], grout: g }
-}
-/** (Dec 16) a wall or floor's things, each in its own place: how high (a wall), how it's laid (the pattern, which way,
- *  where it starts), the edge (a wall's metal or 45°; a floor's: flush, a saddle) — and what's still to decide about
- *  each, said there; what goes under the tile and its note, under the row */
-type CellV = { text: string; todo?: boolean }
-function cellsOf(x: Surface, left: string[]): { high: CellV; laid: CellV; edge: CellV; under: string } {
-  const has = (k: string) => left.some((l) => l.startsWith(k))
-  const wall = isWall(x.name)
-  const l = splitLayout(x.layout)
-  const laid = [laidWords(x) || l.pattern, l.start].filter(Boolean).join(' · ')
-  const top = /metal edge on top/i.test(x.height || '')
-  const edge = wall ? [edgeShort(x.edge) || (top ? 'Metal' : ''), top ? 'on top' : ''].filter(Boolean).join(', ') : x.edge || ''
-  return {
-    /* (Dec 24, Jacob: "too much wording… we have to simplify this") what's still to decide is a quiet dash here — the
-       room's line says how many, the wall's window says what */
-    high: wall ? (x.height ? { text: heightWordsOf(x.height) } : has('how high') ? { text: '', todo: true } : { text: '' }) : { text: '' },
-    laid: laid ? (has('which way') ? { text: laid, todo: true } : { text: laid }) : has('how it') ? { text: '', todo: true } : { text: '' },
-    edge: edge ? { text: edge } : wall && has('which edge') ? { text: '', todo: true } : { text: '' },
-    under: [x.prep ? `Under the tile: ${x.prep}` : '', x.notes || ''].filter(Boolean).join(' · '),
-  }
-}
 /** a room's name the way it reads — "POWDER ROOM #1" → "Powder Room #1" (a name already in mixed case stays) */
 const roomCase = (n: string) => (/[a-z]/.test(n) ? n : n.toLowerCase().replace(/(^|[\s/(-])([a-z])/g, (_, a: string, c: string) => a + c.toUpperCase()))
 /** (Dec 24) a floor's rooms on one white card — the same card as every window's */
 const SCOPE_CARD = 'overflow-clip rounded-[1.125rem] bg-pure shadow-[0_1px_2px_rgba(35,30,20,.05),0_0_0_1px_rgba(35,30,20,.045)]'
 
-/** one room: its band (tap it to open or close its walls and floors; ↗ opens the room — its daily log and photos), then
- *  each wall and floor in plain words, with its tile's picture. Installing: where each one is — it comes from the daily
- *  updates (a small bar, and Done, Tiled or the %), nothing to tick here. Its notes (a niche, a saddle) under them. */
+/** one room: its line (its name, what's left to decide, its square feet; tap it to open or close it), then its walls and
+ *  floors, each thing about them in its own column (scopecols.tsx). How far the crew is stands on Progress, not here */
 function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTicking, adding, onAdding, open, onToggle, only }: {
   job: Job; room: Room; view: RoomView; inField: boolean; canEdit: boolean; first: boolean
   /** a search: only the walls and floors it found */ only?: (surface: string) => boolean
@@ -351,42 +320,23 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
 }) {
   const s = useStore()
   const w = roomWord(view)
-  /* (Dec 2) where it's up to, from the daily updates — the crew says it there, nobody ticks it here. A wall or floor left
-     for later (from its window) doesn't hold the room up */
-  const later = room.surfaces.filter((x) => takesTile(x.name) && x.later && !isGrouted(x))
-  const counted = room.surfaces.filter((x) => !(x.later && !isGrouted(x)))
-  const wt = counted.reduce((n, x) => n + (x.sf || 10), 0)
-  const pctNow = wt ? Math.round((counted.reduce((n, x) => n + ((x.sf || 10) * surfacePct(x)) / 100, 0) / wt) * 100) : 0
-  /* a problem says itself (red, amber) instead of how far it is; not on site yet: Ready, or what's to come */
-  const problem = w.text && /bad-|warn-/.test(w.cls) ? w : null
-  const laterWord = later.length ? `${later.length} for later` : ''
-  const showProgress = inField && !problem && (pctNow > 0 || !!laterWord)
   /* (Dec 24, Jacob: "too much wording") a real problem says itself (red); what's left to decide is its count */
-  const said = problem && /bad-/.test(problem.cls) ? problem : null
+  const said = w.text && /bad-/.test(w.cls) ? w : null
   /* (Dec 7) what this room doesn't say yet — on its line, so it shows closed too */
-  const qn = ['punch', 'closeout', 'complete'].includes(job.stage) || s.role === 'client' ? 0 : roomQuestions(job.id, room).length + askedOf(s, job.id, room.name).length
+  const asks = !['punch', 'closeout', 'complete'].includes(job.stage) && s.role !== 'client'
+  const qn = asks ? roomQuestions(job.id, room).length + askedOf(s, job.id, room.name).length : 0
   return (
     <div data-room={room.name} data-room-state={view.state} data-room-open={open ? '' : undefined} className={cn('scroll-mt-[calc(var(--scope-bar,0px)+0.5rem)]', !first && 'border-t border-line-2')}>
-      {/* the room's line: its name in capitals and its short note — then how far it is (a small bar and the word) and its
-          square feet. Tap it to open (or close) its walls and floors; ↗ opens the room itself */}
       <div className={cn('flex min-h-[3.25rem] min-w-0 items-center pr-3 transition-colors max-sm:pr-2', open ? 'sticky top-0 z-[5] bg-pure md:top-[var(--scope-bar,0px)]' : 'hover:bg-[#faf9f7]')} data-room-band>
         <button type="button" onClick={onToggle} aria-expanded={open} data-room-head className={cn(ROOM_BAND, 'group flex-1 gap-3 py-2 pl-4 pr-2 text-left max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-0.5 max-sm:pl-3')}>
           <ChevronRight className={cn('h-4 w-4 shrink-0 text-[#8a8f98] transition-transform group-hover:text-brand-700', open && 'rotate-90')} aria-hidden />
           {/* a phone: the name and its note wrap rather than end in "…" */}
           <span className="min-w-0 flex-1 truncate text-[0.9375rem] max-sm:whitespace-normal max-sm:leading-snug"><b className="font-semibold text-ink group-hover:text-brand-700">{roomCase(room.name)}</b>{room.note && <span className="text-muted" data-room-cover> · {room.note}</span>}</span>
-          {/* installing: how far it is, the same small bar as everywhere, and Done or the %. A phone: a row a room, how far it is
-              stands on Progress */}
-          {showProgress && (
-            <span className="flex shrink-0 items-center gap-2.5 max-sm:hidden" data-room-why={pctNow >= 100 ? 'Done' : `${pctNow}%`} data-room-progress={pctNow}>
-              {laterWord && <span className="text-[0.8125rem] text-muted" data-room-later>{laterWord}</span>}
-              {pctNow > 0 && <><ProgBar pct={pctNow} className="w-14" /><span className={cn(PROG_WORD, 'w-[2.75rem]')}>{pctNow >= 100 ? 'Done' : `${pctNow}%`}</span></>}
-            </span>
-          )}
-          {/* a problem, or (not on site yet) where it stands — whole, never cut short */}
-          {!showProgress && said && <span data-room-why className={cn('min-w-0 max-w-[45%] text-right text-[0.8125rem] leading-snug max-sm:order-last max-sm:w-full max-sm:max-w-none max-sm:pl-6 max-sm:text-left', said.cls)} title={view.chips.map((c) => c.text).join(' · ')}>{said.text}</span>}
+          {/* a problem — whole, never cut short */}
+          {said && <span data-room-why className={cn('min-w-0 max-w-[45%] text-right text-[0.8125rem] leading-snug max-sm:order-last max-sm:w-full max-sm:max-w-none max-sm:pl-6 max-sm:text-left', said.cls)} title={view.chips.map((c) => c.text).join(' · ')}>{said.text}</span>}
           {qn > 0 && <span className="shrink-0 text-[0.8125rem] font-semibold text-warn-700" data-room-questions={qn}>{qn} to decide</span>}
-          {/* the same columns as its lines under it (a computer): how far it is over theirs, its square feet over theirs */}
-          <span className="w-[4.5rem] shrink-0 text-right text-[0.875rem] tnum text-ink-2 max-sm:hidden lg:ml-2">{view.sf > 0 ? `${view.sf.toLocaleString('en-US')} SF` : ''}</span>
+          {/* its square feet, over its areas' */}
+          <span className="w-[4.5rem] shrink-0 text-right text-[0.9375rem] tnum text-ink-2 max-sm:hidden lg:ml-2">{view.sf > 0 ? `${view.sf.toLocaleString('en-US')} SF` : ''}</span>
         </button>
         {canEdit
           ? <RoomMenu jobId={job.id} room={room} onOpen={() => s.open({ t: 'room', jobId: job.id, room: room.name })} onLines={() => onTicking(true)} onDetail={() => onAdding(true)} />
@@ -396,82 +346,10 @@ function ScopeRoom({ job, room, view, inField, canEdit, first, ticking, onTickin
             </Menu>
           )}
       </div>
-      {/* (Dec 16, Jacob: "display it very nicely across the screen with sections for each thing, not within, like,
-          underneath") the room opened: how it finishes, each in its own place under its name; then its walls and floors
-          — a computer: each thing in its own column (the tile, the grout, how high, how it's laid, the edge, the square
-          feet) under the columns' names; a phone: each thing on its own line with its name. What's still to decide is in
-          its own place, in amber. Its details (1 niche, a saddle) under them. Tap a wall or floor to change it */}
       {open && (
       <div data-room-body>
-        {!only && <RoomFinishLine jobId={job.id} room={room} canEdit={canEdit} />}
-        {room.surfaces.filter((x) => !only || only(x.name)).map((x) => {
-          const takes = takesTile(x.name)
-          const wall = isWall(x.name)
-          const walls = wall && x.walls ? x.walls.replace(/^The /, '') : ''
-          const { words, tile, grout } = tileWordsOf(job.id, x)
-          const stopped = ['blocked', 'waitmat', 'hold'].includes(x.state)
-          const sf = x.sf ? `${x.sf.toLocaleString('en-US')} SF` : ''
-          /* where it is: Done, Tiled, 40%, Later — nothing before it starts */
-          const word = inField && !stopped ? lineWord(x, takes) : ''
-          const openLine = () => s.open({ t: 'surface', jobId: job.id, room: room.name, surface: x.name })
-          const left = qn ? surfaceLeft(job.id, x) : []
-          const c = cellsOf(x, left)
-          const tileWords = words || (takes ? <span className="text-muted" data-surface-notile-word>Not picked</span> : <span className="text-faint">Not tiled</span>)
-          const groutWords = grout ? `${GROUTS[grout]?.name || grout}${x.joint ? ` · ${x.joint}` : ''}` : ''
-          const status = stopped && inField ? <span className="text-[0.8125rem] font-medium text-bad-600" data-surface-status>Stopped</span> : word ? <>{word !== 'Later' && <ProgBar pct={surfacePct(x)} className="w-12" />}<span className={cn(PROG_WORD, 'w-[2.75rem]', word === 'Later' && 'font-normal text-muted')}>{word}</span></> : null
-          /* a phone: each thing on its own line, with its name — only what it has (or still has to decide) */
-          const phoneRows: [string, React.ReactNode, boolean?][] = [
-            ['Tile', tileWords],
-            ['Grout', groutWords],
-            ['How high', c.high.text],
-            ['Laid', c.laid.text],
-            ['Edge', c.edge.text],
-            ['Under it', x.prep || ''],
-            ['Note', x.notes || ''],
-          ]
-          /* what goes with its tile, in one gray line: the grout, how high, how it's laid, the edge, what's under it */
-          const bits: React.ReactNode[] = [
-            grout ? <span key="g" className="inline-flex items-center gap-1" data-surface-grout><GroutDot grout={grout} size={9} />{groutWords}</span> : null,
-            c.high.text ? <span key="h" data-surface-cell="high">{c.high.text}</span> : null,
-            c.laid.text ? <span key="l" data-surface-cell="laid">{c.laid.text}</span> : null,
-            c.edge.text ? <span key="e" data-surface-cell="edge">{c.edge.text}</span> : null,
-          ].filter(Boolean)
-          const todo = [c.high.todo && 'how high', c.laid.todo && 'how it’s laid', c.edge.todo && 'the edge'].filter(Boolean) as string[]
-          const detail = (bits.length > 0 || todo.length > 0 || c.under) && (
-            <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.8125rem] leading-snug text-muted" data-surface-details>
-              {bits.map((b, k) => <React.Fragment key={k}>{k > 0 && <span className="text-faint" aria-hidden>·</span>}{b}</React.Fragment>)}
-              {/* (Dec 24, Jacob: "too much wording") what's left to decide: a small amber dot (its words when pointed at) —
-                  the room's line says how many */}
-              {todo.length > 0 && <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-warn-500" title={`To decide: ${todo.join(', ')}`} aria-label={`To decide: ${todo.join(', ')}`} data-surface-left={todo.join(',')} />}
-              {c.under && <span className="basis-full" data-surface-under>{c.under}</span>}
-            </span>
-          )
-          return (
-            <div key={x.name} role="button" tabIndex={0} onClick={openLine} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openLine() }} data-surface-line={x.name}
-              className="w-full min-w-0 cursor-pointer border-t border-line-2 py-3 pl-4 pr-3 text-left transition row-hover max-sm:pl-3">
-              <div className="flex min-w-0 items-start gap-3">
-                {tile ? <TileImg tile={tile} size={44} radius={8} />
-                  : takes ? <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#cfc8bc] bg-wash text-[0.625rem] font-semibold leading-tight text-muted" data-surface-notile>No tile</span>
-                    : <span className="h-11 w-11 shrink-0 rounded-lg bg-wash-2" />}
-                <span className="min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(0,0.8fr)_minmax(0,2fr)] lg:gap-x-6">
-                  <span className="block min-w-0 break-words text-[0.9375rem] font-semibold leading-snug text-ink" data-surface-name>{x.name}{walls && <span className="block text-[0.8125rem] font-normal text-muted" data-surface-where>{walls}</span>}</span>
-                  <span className="mt-0.5 block min-w-0 lg:mt-0">
-                    <span className="block break-words text-[0.875rem] leading-snug text-ink-2" data-surface-tile>{tileWords}</span>
-                    {detail}
-                  </span>
-                </span>
-                {inField && <span className="flex min-h-6 shrink-0 items-center justify-end gap-2 max-sm:hidden" data-line-status={stopped ? 'Stopped' : word}>{status}</span>}
-                {/* its square feet — a phone: where it is instead, when the crew is on it */}
-                <span className="w-[4.5rem] shrink-0 text-right text-[0.875rem] tnum text-ink-2" data-surface-sf data-surface-right>
-                  {stopped && inField ? <><span className="font-medium text-bad-600 sm:hidden">Stopped</span><span className="max-sm:hidden">{sf}</span></>
-                    : word ? <><span className={cn('sm:hidden', word === 'Later' ? 'text-muted' : 'font-medium')}>{word}</span><span className="max-sm:hidden">{sf}</span></>
-                      : sf}
-                </span>
-              </div>
-            </div>
-          )
-        })}
-        {!room.surfaces.length && <div className="border-t border-line-2 px-5 py-3 text-[0.875rem] text-muted first:border-t-0 max-sm:px-3" data-room-empty>No tile installation</div>}
+        <RoomCols jobId={job.id} room={room} inField={inField} asks={asks} canEdit={canEdit} only={only} />
+        {!room.surfaces.length && <div className="border-t border-line-2 py-3 pl-[2.75rem] pr-5 text-[0.9375rem] text-muted max-sm:px-3" data-room-empty>No tile installation</div>}
         {/* (Dec 8) what's asked of someone outside about this room, still waiting on the answer */}
         {!only && <AskedLines jobId={job.id} room={room.name} />}
         <RoomNotes job={job} room={room} canEdit={canEdit} adding={adding} onAdding={onAdding} />
@@ -523,19 +401,16 @@ function RoomNotes({ job, room, canEdit, adding, onAdding }: { job: Job; room: R
       className="my-0.5 h-8 w-full min-w-0 rounded-lg border border-brand-300 bg-white px-2.5 text-[0.875rem] text-ink outline-none ring-2 ring-brand-100"
     />
   )
-  /* (Dec 16) its own section, its name on the left — one detail a line */
+  /* (Dec 16) its own line under the areas: one detail a line */
   return (
-    <div data-room-details={room.name} className="flex min-w-0 gap-2.5 border-t border-line-2 px-5 py-2 first:border-t-0 max-sm:px-3 lg:gap-4 lg:pl-[4.75rem]">
-      <span className="w-[4.25rem] shrink-0 pt-[0.1875rem] text-[0.75rem] text-muted">Details</span>
-      <ul className="m-0 flex min-w-0 flex-1 list-none flex-col p-0">
+    <RoomRow name="Details" data-room-details={room.name}>
+      <ul className="m-0 flex min-w-0 list-none flex-col gap-1 p-0">
         {at.map((i, k) => <li key={i} className="min-w-0">{editing === k ? box(k) : (
-          <button type="button" disabled={!canEdit} onClick={() => { setEditing(k); setText(all[i]) }} title={canEdit ? 'Tap to change' : undefined} data-room-detail className="flex w-full min-w-0 py-0.5 text-left text-[0.875rem] leading-5 text-ink-2 enabled:hover:text-brand-700">
-            <span className="min-w-0 break-words">{all[i]}</span>
-          </button>
+          <button type="button" disabled={!canEdit} onClick={() => { setEditing(k); setText(all[i]) }} title={canEdit ? 'Tap to change' : undefined} data-room-detail className="block w-full min-w-0 break-words text-left text-[0.9375rem] leading-snug text-ink enabled:hover:text-brand-700">{all[i]}</button>
         )}</li>)}
         {adding && <li className="min-w-0">{box(null)}</li>}
       </ul>
-    </div>
+    </RoomRow>
   )
 }
 
@@ -569,17 +444,19 @@ function ChangeOrders({ job }: { job: Job }) {
 /* ---------------- People: everyone on the job, to reach out to ---------------- */
 type Reachable = { phone?: string; email?: string; more?: Reach[] }
 const telHref = (v: string) => `tel:${v.replace(/ext.*$/i, '').replace(/[^\d+]/g, '')}`
-const smsHref = (v: string) => `sms:${v.replace(/ext.*$/i, '').replace(/[^\d+]/g, '')}`
-/** the round buttons on the right: call, text, email — each only when there's a number or an address */
+/** the round buttons on the right: WhatsApp, call, email — each only when there's a number or an address */
+/* the job they're on: WhatsApp is its chat */
+const OnJob = React.createContext('')
 function ReachButtons({ r, who, onMessage }: { r: Reachable; who: string; onMessage?: () => void }) {
+  const jobId = React.useContext(OnJob)
   const phone = r.phone || r.more?.find((x) => x.kind === 'phone' && x.value)?.value
   const email = r.email || r.more?.find((x) => x.kind === 'email' && x.value)?.value
   const btn = 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-brand-50 hover:text-brand-700 [&_svg]:h-4 [&_svg]:w-4'
   return (
     <span className="flex shrink-0 items-center gap-1.5">
       {onMessage && <button onClick={onMessage} aria-label={`Message ${who}`} title="Message on this project" className={btn}><MessageCircle /></button>}
+      {phone && !onMessage && <button type="button" onClick={() => goWhatsApp(jobId, phone)} aria-label={`WhatsApp ${who}`} title={`WhatsApp ${phone}`} className={cn(btn, 'text-[#17613a]')} data-reach-wa><MessageCircle /></button>}
       {phone && <a href={telHref(phone)} aria-label={`Call ${who}`} title={`Call ${phone}`} className={btn}><Phone /></a>}
-      {phone && <a href={smsHref(phone)} aria-label={`Text ${who}`} title={`Text ${phone}`} className={cn(btn, 'max-sm:hidden')}><MessageSquareText /></a>}
       {email && <a href={`mailto:${email}`} aria-label={`Email ${who}`} title={`Email ${email}`} className={btn}><Mail /></a>}
     </span>
   )
@@ -695,10 +572,11 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
       </PaperBar>
       {/* one list: the client and their people, the designer, the installer, the stores, then ours — what each one is
           says it, no headings between them. Its columns lined up, the way every list is */}
+      <OnJob.Provider value={job.id}>
       <div className="overflow-clip rounded-[0.875rem] border border-line bg-white" data-contacts>
         <div data-even-list style={PEOPLE_COLS}>
         <div className={cn(HEAD_ROW, 'sticky top-0 z-[5] px-5 md:grid md:gap-x-6 max-md:hidden')} data-list-head data-subrow><span>Name</span><span>Role</span><span>On this job</span><span /></div>
-        <Contact initials={initialsOf(job.client)} tone="bg-[#e3ece6] text-[#2c4a3e]" name={job.client} role="Client" r={{ phone: client?.phone, email: client?.email, more: client?.more }} onName={() => s.open({ t: 'customer', id: job.clientId })} />
+        <Contact initials={initialsOf(job.client)} tone="bg-[#e3ece6] text-[#2c4a3e]" name={job.client} role="Customer" r={{ phone: client?.phone, email: client?.email, more: client?.more }} onName={() => s.open({ t: 'customer', id: job.clientId })} />
         {/* the client's people — each one can be changed or taken off (···); a nameless one that only repeats the
             client's own phone and email isn't a person, so it isn't here */}
         {(client?.contacts || []).map((c, i) => ({ c, i })).filter(({ c }) => !onlyClientsOwn(c, client)).map(({ c, i }) => (
@@ -775,6 +653,7 @@ function PeoplePart({ job, open, onStep }: { job: Job; open: (v: BoardView) => v
         })}
         </div>
       </div>
+      </OnJob.Provider>
     </section>
   )
 }

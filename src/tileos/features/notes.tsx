@@ -163,7 +163,8 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
   const lines0: (NoteLine & { sys?: boolean })[] = events ? events.map((l) => ({ ...l, sys: !(isNote ? isNote(l) : !!l.note) })) : notes
   /* (Dec 7) the newest few; the older ones folded on top */
   const [every, setEvery] = React.useState(false)
-  const [KEEP, setKeep] = React.useState(4)
+  /* (a phone, open in its list: the last two) */
+  const [KEEP, setKeep] = React.useState(win?.here ? 1 : 4)
   /* a computer: taller than the window, one fewer at a time until it fits (the newest always shows); a new size of the
      screen starts over */
   React.useLayoutEffect(() => {
@@ -174,6 +175,7 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
     if (sc && sc.scrollHeight > sc.clientHeight + 1) setKeep((k) => Math.max(1, k - 1))
   })
   React.useEffect(() => {
+    if (win?.here) return
     const again = () => setKeep(4)
     window.addEventListener('resize', again)
     return () => window.removeEventListener('resize', again)
@@ -190,9 +192,9 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
     <div className={className} {...{ [`data-${kind}-notes`]: '' }}>
       {lines.length > 0 && (
         <div ref={chat} className="flex flex-col" {...{ [`data-${kind}-log`]: '' }} data-chat>
-          <div className="flex min-h-8 items-center gap-3" data-chat-head>
-            <span className="text-[0.9375rem] font-semibold text-ink">Activity</span>
-            {folded > 0 && <button type="button" onClick={() => setEvery(true)} className="ml-auto rounded-md py-1 text-[0.8125rem] font-semibold text-brand-700 transition hover:underline" data-chat-earlier={folded}>Show {folded} earlier</button>}
+          <div className={cn('flex min-h-8 items-center gap-3', win?.here && !folded && 'hidden')} data-chat-head>
+            {!win?.here && <span className="text-[0.9375rem] font-semibold text-ink">Activity</span>}
+            {folded > 0 && <button type="button" onClick={() => setEvery(true)} className={cn('rounded-md py-1 text-[0.8125rem] font-semibold text-brand-700 transition hover:underline', win?.here ? 'text-[0.875rem]' : 'ml-auto')} data-chat-earlier={folded}>Show {folded} earlier</button>}
           </div>
           <div className={cn('flex flex-col', WIN_SEP)} data-chat-card>
           {lines.map((l, i) => {

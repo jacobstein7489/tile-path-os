@@ -53,15 +53,17 @@ export function SecFold({ label, count, open, onFlip, children, attrs }: { label
 const LOOK: React.CSSProperties = { background: 'linear-gradient(100deg, #eff3ff 0%, #f6f3ff 42%, #fcfbf8 100%) padding-box, linear-gradient(100deg, #7fa3f7 0%, #b3a0f2 45%, #a5d6c4 100%) border-box' }
 const MAIN = '[&_button]:!inline-flex [&_button]:!h-10 [&_button]:!w-auto [&_button]:!max-w-none [&_button]:!min-w-[7.5rem] [&_button]:!items-center [&_button]:!justify-center [&_button]:!rounded-full [&_button]:!border-0 [&_button]:!bg-brand-600 [&_button]:!px-5 [&_button]:!text-[0.9375rem] [&_button]:!font-semibold [&_button]:!text-white [&_button]:!shadow-none [&_button]:!transition-colors [&_button:hover]:!bg-brand-700 max-sm:[&_button]:!h-12 max-sm:[&_button]:!w-full'
 /** what's next: the thing itself, where, and its one button. Tapped anywhere else, it opens */
-export function NextCard({ why, problem, title, where, action, onClick, leaving, id, label = 'Next', done }: { /** nothing left */ done?: boolean; why?: string; problem?: boolean; title: React.ReactNode; where?: string; action?: React.ReactNode; onClick?: () => void; leaving?: boolean; id?: string; label?: string }) {
+export function NextCard({ why, problem, title, where, action, onClick, leaving, id, label = 'Next', done, here, ref }: { /** (Dec 29) a phone: open right here, under Next */ here?: React.ReactNode; ref?: React.Ref<HTMLDivElement>; /** nothing left */ done?: boolean; why?: string; problem?: boolean; title: React.ReactNode; where?: string; action?: React.ReactNode; onClick?: () => void; leaving?: boolean; id?: string; label?: string }) {
+  const said = <div className="text-[0.875rem] leading-5 text-ink-2" data-next-why><span className="font-semibold text-brand-700">{label}</span>{problem && <> · <span className="font-medium text-bad-600" data-row-problem-tag>Problem</span></>}{why && <> · <span data-today-why>{why}</span></>}</div>
+  if (here) return <div data-todo data-todo-id={id} data-next-card data-todo-open className="rounded-[1rem] border border-transparent pt-3 shadow-[0_0.5rem_1.5rem_-1rem_rgba(74,102,200,.45)]" style={LOOK}><div className="px-3">{said}</div>{here}</div>
   return (
-    <div role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined} data-todo data-todo-id={id} data-next-card
+    <div ref={ref} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined} data-todo data-todo-id={id} data-next-card
       onClick={onClick ? (e) => { if ((e.currentTarget as HTMLElement).contains(e.target as Node)) onClick() } : undefined}
       onKeyDown={onClick ? (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onClick() } : undefined}
       className={cn('flex items-center gap-x-4 gap-y-3 rounded-[1rem] border border-transparent px-4 py-3 shadow-[0_0.5rem_1.5rem_-1rem_rgba(74,102,200,.45)] outline-none transition-shadow focus-visible:ring-[0.1875rem] focus-visible:ring-brand-200 max-sm:flex-wrap max-sm:gap-x-3 max-sm:px-3.5 max-sm:py-3.5', onClick && 'cursor-pointer hover:shadow-[0_0.625rem_1.75rem_-0.875rem_rgba(74,102,200,.6)]', leaving && 'row-out')} style={LOOK}>
       <Helper size={36} mood={done ? 'happy' : 'idle'} still className="max-sm:self-start" />
       <div className="min-w-0 flex-1">
-        <div className="text-[0.875rem] leading-5 text-ink-2" data-next-why><span className="font-semibold text-brand-700">{label}</span>{problem && <> · <span className="font-medium text-bad-600" data-row-problem-tag>Problem</span></>}{why && <> · <span data-today-why>{why}</span></>}</div>
+        {said}
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <span className="min-w-0 break-words text-[1.0625rem] font-semibold leading-snug text-ink max-sm:text-[1.125rem]" data-row-title data-next-title>{title}</span>
           {where && <span className="min-w-0 break-words text-[0.9375rem] leading-snug text-ink-2" data-row-where-words>{where}</span>}
