@@ -1,7 +1,7 @@
 /* (Dec 30) a computer's Today: no hole in the middle of a line. The updates and the to-dos next to each other, a list that's alone in two
  * columns, the days of Later and Done the same; a tablet and a phone one under the other. Every circle straight under the one above */
 const { start, st, is, done, SIZES, shot, open } = require('./lib.cjs')
-const names = ['1567 Beaver Hollow Dr', '2304 Donna Lane Ct.', '402 Twin Pines', '2052 West Road', '14 Sample St', '15 Sample St']
+const names = ['8140 Quarry Bridge Rd', '3905 Fennel Row Ct.', '617 Lark Ridge', '7018 Kiln Lane', '14 Sample St', '15 Sample St']
 const words = ['Measure to see why we have extra SF', 'Check if all done and if paid', 'Return the extra backsplash', 'Follow up on lead', 'Provide the quantity', 'Set up the designer meeting for the master bath layout', 'Upload the videos from last week', 'Order more grout']
 ;(async () => {
   const b = await start()
@@ -30,7 +30,7 @@ const words = ['Measure to see why we have extra SF', 'Check if all done and if 
     is(`${size}: one line each, straight, nothing wider than the page`, [l.tall <= 62, l.title, l.over <= 0], [true, 1, true])
     if (two) is(`${size}: a line is half the page, its words fill it`, [l.wide < 740, l.gap < 520], [true, true])
     if (l.face) is(`${size}: every circle under the one above`, l.face, 1)
-    if (two) is(`${size}: the whole name of a project, all its words`, await p.evaluate(() => [...document.querySelectorAll('[data-todo-part] [data-row-where-words]')].some((e) => /^1567 Beaver Hollow Dr$/.test(e.innerText.trim()))), true)
+    if (two) is(`${size}: the whole name of a project, all its words`, await p.evaluate(() => [...document.querySelectorAll('[data-todo-part] [data-row-where-words]')].some((e) => /^8140 Quarry Bridge Rd$/.test(e.innerText.trim()))), true)
     await shot(p, `two-${size}`)
     /* a button when it's pointed at, over the circle and the time, inside the line */
     if (two) { const r = p.locator('[data-todo-part] [data-one-row]:has([data-todo-next])').first(); if (await r.count()) { await r.hover(); await p.waitForTimeout(250); const o = await r.evaluate((e) => { const b = e.querySelector('[data-todo-next] button').getBoundingClientRect(), w = e.getBoundingClientRect(); return [b.right <= w.right + 1, b.width > 60, getComputedStyle(e.querySelector('[data-todo-next]')).opacity] }); is(`${size}: its button, inside the line`, o, [true, true, '1']) } }
