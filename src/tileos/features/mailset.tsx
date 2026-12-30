@@ -16,7 +16,7 @@ import { insidePeople } from './steps-ui'
 import { Switch } from './automations'
 import { mailData } from './mails'
 
-const LINE = 'flex min-h-[4.25rem] items-center gap-4 border-t border-line-2 px-6 py-2.5 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:px-4'
+const LINE = 'flex min-h-[4.25rem] items-center gap-4 border-t border-line-2 px-5 py-2.5 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:px-4'
 type Now = Awaited<ReturnType<NonNullable<typeof REAL.mailBoxes>>>
 export function MailInCard() {
   const s = useStore(), [st, setSt] = React.useState<Now | null>(null), [busy, setBusy] = React.useState(false), [steps, setSteps] = React.useState(false), live = React.useRef(true)
@@ -33,18 +33,18 @@ export function MailInCard() {
   }
   return (
     <div data-mail-in={!st ? '' : !st.ok ? 'err' : boxes.length ? (any ? 'on' : 'off') : 'none'}><Card pad={false}>
-      <div className="flex items-center gap-3 px-6 py-4 max-sm:px-4">
+      <div className="flex items-center gap-3 px-5 py-4 max-sm:px-4">
         <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-wash-2 text-ink-2"><Inbox className="h-5 w-5" /></span>
         <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">Emails that come in</span><span className="block text-[0.8125rem] leading-snug text-muted">Only the ones about a job, on that job. The rest stays in your mailbox.</span></span>
         {boxes.length > 0 && <button type="button" onClick={() => void ask(any)} disabled={busy} aria-label="Check now" title="Check now" className={cn(ROUND_BTN, 'shrink-0 text-ink-2 hover:bg-wash-2 disabled:opacity-50')} data-mail-in-check><RefreshCw className={cn(busy && 'animate-spin')} /></button>}
       </div>
-      {!st ? <p className="m-0 border-t border-line-2 px-6 py-4 text-[0.9375rem] text-muted max-sm:px-4">Checking</p>
-        : !st.ok ? <p className="m-0 border-t border-line-2 px-6 py-4 text-[0.9375rem] text-bad-600 max-sm:px-4" data-mail-in-why>{st.why}</p>
-        : !boxes.length ? <div className="border-t border-line-2 px-6 py-5 max-sm:px-4"><Steps /></div>
+      {!st ? <p className="m-0 border-t border-line-2 px-5 py-4 text-[0.9375rem] text-muted max-sm:px-4">Checking</p>
+        : !st.ok ? <p className="m-0 border-t border-line-2 px-5 py-4 text-[0.9375rem] text-bad-600 max-sm:px-4" data-mail-in-why>{st.why}</p>
+        : !boxes.length ? <div className="border-t border-line-2 px-5 py-5 max-sm:px-4"><Steps /></div>
         : (
           <>
             {boxes.map((b) => <Box key={b.key} b={b} since={on[low(b.email)]} onFlip={() => flip(b)} onWhose={(k) => rule((m) => { (m.whose ||= {})[low(b.email)] = k }, `${b.email} is ${PEOPLE[k]?.short}’s`)} />)}
-            <div className="flex justify-end border-t border-line-2 px-6 py-3 max-sm:px-4"><Button onClick={() => setSteps(true)} data-mail-in-more>Connect another mailbox</Button></div>
+            <div className="flex justify-end border-t border-line-2 px-5 py-3 max-sm:px-4"><Button onClick={() => setSteps(true)} data-mail-in-more>Connect another mailbox</Button></div>
           </>
         )}
     </Card>
@@ -62,7 +62,7 @@ function Box({ b, since, onFlip, onWhose }: { b: BoxNow; since?: string; onFlip:
       <span className="min-w-0 flex-1 max-sm:basis-[calc(100%-4rem)]"><span className="block break-all text-[0.9375rem] font-medium leading-snug text-ink">{b.email || b.word}</span><span className={cn('block text-[0.8125rem] leading-snug', bad ? 'text-bad-600' : 'text-muted')} data-mail-in-state>{said}</span></span>
       <Menu align="end" width={260} trigger={
         <button type="button" className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full pl-1 pr-2 text-[0.9375rem] font-medium text-ink transition hover:bg-wash-2 max-sm:order-last max-sm:-ml-1" aria-label={`Whose mailbox ${b.email} is`} data-mail-in-whose={who || ''}>
-          {who && PEOPLE[who] ? <><Avatar who={who} size={26} />{PEOPLE[who]?.short}</> : <span className="pl-2 font-semibold text-brand-700">Whose is it?</span>}<ChevronDown className="h-4 w-4 text-faint" />
+          {who && PEOPLE[who] ? <><Avatar who={who} size={26} />{PEOPLE[who]?.short}</> : <span className="pl-2 font-semibold text-brand-700 max-sm:pl-0">Whose is it?</span>}<ChevronDown className="h-4 w-4 text-faint" />
         </button>
       }>
         {insidePeople(s).map((p) => <MenuItem key={p} icon={<Avatar who={p} size={22} />} checked={who === p} hint={PEOPLE[p]?.roleLabel} onSelect={() => onWhose(p)} data-mail-in-person={p}>{PEOPLE[p]?.name}</MenuItem>)}
@@ -79,7 +79,7 @@ function Steps() {
       <li>In Lovable, open <b>Connectors</b> and pick <b>Gmail</b>, or <b>Microsoft Outlook</b>.</li>
       <li>Press <b>Connect</b>. In <b>Display name</b> write whose it is, like “Office Gmail”.</li>
       <li>Open <b>Advanced settings</b> and see that reading email is on. Then press <b>Connect</b> at the bottom, sign in to that mailbox and press <b>Allow</b>.</li>
-      <li>In the project’s chat in Lovable, write: <b>“Link the Gmail connection Office Gmail to this project. Don’t change any code.”</b> Pick it on the card that comes up.</li>
+      <li>In the project’s chat in Lovable, write: <b>“Link the connection Office Gmail to this project. Don’t change any code.”</b> Pick it on the card that comes up.</li>
       <li>Press <b>Publish</b>, then <b>Publish changes</b>.</li>
       <li>Come back here. The mailbox is in this list: turn it on.</li>
     </ol>

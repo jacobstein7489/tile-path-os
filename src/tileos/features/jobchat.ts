@@ -18,7 +18,7 @@ import { updatePeople } from './updateout'
 import { whoByPhone } from './wain'
 import { installerOf } from './upcoming'
 import { phoneOf } from './mytasks'
-import { siteOf } from './steps'
+import { siteOf, wakeForPaper } from './steps'
 import { clipNow, dropClip } from './clips'
 import { linePage, lineState } from './waline'
 import { askOwn, type OwnMsg } from './ownwa'
@@ -307,6 +307,11 @@ export function watchChat() {
   setTimeout(sendLeft, 5000)
   setTimeout(mailLeft, 8000)
   window.addEventListener('online', () => setTimeout(sendLeft, 1500))
+  /* (Dec 30) the tile paperwork came by email: what waited for it is up again */
+  let t: ReturnType<typeof setTimeout> | undefined
+  const paper = () => { t = undefined; wakeForPaper() }
+  setTimeout(paper, 6000)
+  useStore.subscribe((st, prev) => { if (st.files !== prev.files && !t) t = setTimeout(paper, 1200) })
 }
 
 /* ---------------- in the Inbox: what we wrote each other about a job, a line for each ---------------- */

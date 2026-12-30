@@ -64,7 +64,7 @@ const SECTIONS: { group: string; items: { key: Section; label: string; about: st
     { key: 'rules', label: 'Company rules', about: 'Change a rule once. Every project follows it.', icon: ShieldCheck },
     { key: 'numbers', label: 'Material numbers', about: 'What each material covers. Every material list is worked out from these.', icon: Calculator },
     { key: 'commission', label: 'Commission', about: 'The rate and the salespeople. Only the owner sees this.', icon: Percent },
-    { key: 'email', label: 'Email', about: 'The mailboxes that come in, who each email comes from, and what it says.', icon: Mail },
+    { key: 'email', label: 'Email', about: 'Which mailboxes come in, who each email comes from, and what it says.', icon: Mail },
     { key: 'connections', label: 'Connections', about: '', icon: Plug },
   ] },
   /* one company, its own real work: no practice projects, no samples, and nothing that wipes everything out */

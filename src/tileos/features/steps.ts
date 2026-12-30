@@ -11,7 +11,7 @@
 import { useStore, meOf, newTask, NOW, clockNow, type Store } from '@/tileos/store'
 import { PEOPLE, fmtMoney, type Job, type PersonKey, type Role } from '@/tileos/data/model'
 import { shortNow, type Task } from '@/tileos/data/work'
-import { hasTile, sfFor, takesTile, type Room } from '@/tileos/data/jobs'
+import { hasTile, sfFor, takesTile, type FileRec, type Room } from '@/tileos/data/jobs'
 import { teamOf, EST_TEAM0 } from '@/tileos/data/estimates'
 import { TODAY, addDays, isoFromLabel, labelFromIso, md } from '@/tileos/lib/today'
 import { settingStatus } from './setting'
@@ -148,6 +148,7 @@ export function siteProblem(k: string, c: SiteAnswer): string {
 const wrongOf = (rec?: StepRec) => Object.entries(rec?.checks || {}).filter(([, c]) => !c.ok && !c.na)
 export interface StepAction { label: string; run?: () => void; pick?: 'delivery' | 'checkin' | 'check' }
 export interface StepView {
+  /** (Dec 30) up again because something new came by email */ news?: boolean
   key: string
   label: string
   short: string
@@ -347,7 +348,21 @@ export function paperQty(s: Store, jobId: string, t: { tag: string; paper?: { qt
   return { tag: t.tag, on: on.length, need, have, unit, short: have != null && need != null ? Math.max(0, need - have) : 0 }
 }
 
-type Raw = { state: StepState; note?: string; due?: string; action?: StepAction; /** who has it now, when that isn't the step's own person */ owner?: PersonKey; /** done: the day (and time, and who) it happened, when the thing itself says so — a PO sent, his yes */ on?: string; onTime?: string; by?: PersonKey }
+type Raw = { /** (Dec 30) something new came by email: it's up again, whatever was marked before */ news?: boolean; state: StepState; note?: string; due?: string; action?: StepAction; /** who has it now, when that isn't the step's own person */ owner?: PersonKey; /** done: the day (and time, and who) it happened, when the thing itself says so — a PO sent, his yes */ on?: string; onTime?: string; by?: PersonKey }
+/** the tile paperwork was read into this job, at least once */
+export const paperRead = (s: Pick<Store, 'tiles' | 'hist'>, jobId: string): boolean => Object.values(s.tiles[jobId] || {}).some((t) => t.paper) || (s.hist[jobId] || []).some((h) => /^Read from the tile paperwork/.test(h.title))
+/** (Dec 30) tile paperwork that came by email after that, and isn't read in yet. (The first one is read when Enter paperwork is opened) */
+export function newPaper(s: Pick<Store, 'files' | 'tiles' | 'hist'>, jobId: string): FileRec[] {
+  const l = s.files.filter((f) => f.jobId === jobId && f.kind === 'paperwork' && !!f.mail && !f.readOn)
+  return l.length && paperRead(s, jobId) ? l : []
+}
+/** a to-do that was waiting for that paperwork: it came, so it's up again on its person's list */
+export function wakeForPaper() {
+  const s = S(), jobs = new Set(s.files.filter((f) => f.kind === 'paperwork' && f.mail && !f.readOn).map((f) => f.jobId)), is = (t: { state: string; jobId?: string; step?: string }) => t.state === 'waiting' && !!t.jobId && jobs.has(t.jobId) && [`${t.jobId}:rooms`, `${t.jobId}:qty`].includes(t.step || '') && newPaper(s, t.jobId).length > 0
+  if (!jobs.size || !s.tasks.some(is)) return
+  s.commit((x) => { x.tasks.forEach((t) => { if (is(t)) { t.state = 'now'; t.due = 'Today'; delete t.waitingOn; delete t.followUp; t.log.push({ date: NOW, who: 'system', text: 'The new paperwork came by email' }) } }) }, undefined, { undo: false })
+}
+const cameWords = (l: FileRec[]) => `${l[l.length - 1].name}${l.length > 1 ? ` and ${l.length - 1} more` : ''} came by email`
 function builtIn(s: Store, j: Job, key: string, rec: StepRec): Raw | null {
   const rooms = s.rooms[j.id] || []
   const flat = rooms.flatMap((r) => r.surfaces)
@@ -376,12 +391,17 @@ function builtIn(s: Store, j: Job, key: string, rec: StepRec): Raw | null {
       if (!rooms.length) return { state: 'now', note: 'After the estimate is in. The tile goes on its walls and floors', action: { label: 'Add the estimate' } }
       const tiled = flat.filter((x) => takesTile(x.name))
       const picked = tiled.filter((x) => x.tile).length
+      /* (Dec 30) newer paperwork came by email: it's read when this opens. (Quantities went back to them: it's the next step's) */
+      const came = ['awarded', 'setup'].includes(j.stage) && !s.stepRecs[j.id]?.qty?.qty ? newPaper(s, j.id) : []
+      if (came.length) return { state: 'now', news: true, note: `${cameWords(came)}. Read it in`, action: { label: 'Read it' } }
       if (rec.done) return { state: 'done', note: rec.note || 'Every tile is matched to its walls and floors' }
       if (!['awarded', 'setup'].includes(j.stage)) return { state: 'done', note: `${rooms.length} rooms · ${flat.length} surfaces` }
       if (tiled.length && picked === tiled.length) return { state: 'done', note: 'Every wall and floor has its tile' }
       return { state: 'now', note: picked ? `${picked} of ${tiled.length} walls and floors have their tile` : 'Upload it · AI matches every tile to the walls and floors', action: { label: 'Enter it' } }
     }
     case 'qty': {
+      const came = ['awarded', 'setup'].includes(j.stage) && (rec.qty || s.stepRecs[j.id]?.rooms?.qty) ? newPaper(s, j.id) : []
+      if (came.length) return { state: 'now', news: true, note: `The new paperwork is here. ${cameWords(came)}`, action: { label: 'Check it' } }
       if (rec.done) return { state: 'done', note: rec.note || 'Checked' }
       if (!['awarded', 'setup'].includes(j.stage)) return { state: 'done', note: 'Checked before this list' }
       const rows = Object.values(s.tiles[j.id] || {}).map((t) => paperQty(s, j.id, t)).filter((r) => r.on > 0)
@@ -631,7 +651,7 @@ export function stepsFor(s: Store, j: Job): StepView[] {
     if (rec.na && raw.state !== 'done') raw = { state: 'na', note: rec.note === BEFORE_TILE_OS ? NOT_TRACKED : 'Not needed on this project' }
     if (d.off && raw.state !== 'done') raw = { state: 'na', note: 'Turned off in Settings, not on our projects' }
     /* waiting on someone outside: off the list until the day it's due back — then "did it come?" */
-    if (rec.wait && raw.state !== 'done' && raw.state !== 'na') {
+    if (rec.wait && !raw.news && raw.state !== 'done' && raw.state !== 'na') {
       const back = rec.wait.back
       raw = back > TODAY
         ? { ...raw, state: 'wait', due: back, note: `Waiting on ${rec.wait.on} · back ${labelFromIso(back)}` }
@@ -645,19 +665,19 @@ export function stepsFor(s: Store, j: Job): StepView[] {
     /* answered by hand on the project's checklist: No is a problem, with what's wrong; Yes is done — unless what really
        happened says there's a problem (that has to be fixed, not answered away) */
     if (rec.no && !rec.na) raw = { ...raw, state: 'bad', note: rec.no.note ? `No · ${rec.no.note}` : `No · ${PEOPLE[rec.no.by]?.short || 'someone'} said it isn’t` }
-    else if (rec.done && !['done', 'bad', 'na'].includes(raw.state)) raw = { state: 'done', note: rec.note || 'Done' }
+    else if (rec.done && !raw.news && !['done', 'bad', 'na'].includes(raw.state)) raw = { state: 'done', note: rec.note || 'Done' }
     const asked = (raw.owner || task?.owner || rec.owner || (d.owner === 'matBy' ? matBy(s) : d.owner)) as PersonKey
     const owner = realOwner(s, asked)
     const view: StepView = {
       key: d.key, label: d.label, short: d.short, owner, state: raw.state, note: raw.note, due: raw.due || rec.due, custom: !BUILT_IN.has(d.key) || d.only, only: d.only,
       after: d.after || [], action: raw.action, taskId: task?.id, doneOn: rec.done || (raw.state === 'done' ? raw.on : undefined), doneBy: rec.by || (raw.state === 'done' ? raw.by : undefined), doneTime: rec.doneTime || (raw.state === 'done' ? raw.onTime : undefined), phase: d.only ? 'own' : d.phase || 'own',
-      no: rec.no && !rec.na ? rec.no : undefined, group: d.group, named: d.named,
+      no: rec.no && !rec.na ? rec.no : undefined, group: d.group, named: d.named, ...(raw.news ? { news: true } : {}),
       cover: owner !== asked && emptySpot(s, asked) ? SPOT[asked] : undefined,
     }
     /* a task already open for this step: its button and its words win */
     if (task && view.state !== 'done') {
       if (task.action && task.action.kind !== 'open-job') view.action = { label: task.action.label, run: () => runTaskAction(task) }
-      if (task.state === 'waiting') { view.state = 'wait'; view.note = `Waiting on ${task.waitingOn} · back ${task.followUp}` }
+      if (task.state === 'waiting' && !raw.news) { view.state = 'wait'; view.note = `Waiting on ${task.waitingOn} · back ${task.followUp}` }
     }
     return view
   })
@@ -669,7 +689,7 @@ export function stepsFor(s: Store, j: Job): StepView[] {
       if (v.state !== 'done') return
       ;(BEFORE[v.key] || []).forEach((k) => {
         const x = list.find((y) => y.key === k)
-        if (!x || x.state === 'done' || x.state === 'na') return
+        if (!x || x.news || x.state === 'done' || x.state === 'na') return
         x.state = 'done'
         x.note = BEFORE_NOTE[k] || `Done · ${v.short.toLowerCase()} is done`
         x.action = undefined

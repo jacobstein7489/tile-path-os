@@ -13,9 +13,10 @@ import { REAL, useSaveStatus } from '@/tileos/lib/save'
 import { keepFiles, openFile, fileUrl, sizeLabel, KIND_LABEL } from '@/tileos/lib/files'
 import { shiftText, NOW } from '@/tileos/lib/today'
 import { removeProjectFile } from './takeout'
+import { PAPER_ACCEPT } from '../reader'
 
 const KIND_ICON: Record<string, React.ElementType> = { plans: Map, spec: BookOpen, finish: Palette, paperwork: ScrollText, proposal: FileText, contract: FileSignature, package: Package2, photo: Camera, other: FileText }
-const ACCEPT: Record<FileRec['kind'], string> = { paperwork: 'application/pdf,image/*', plans: 'application/pdf,image/*', photo: 'image/*', other: '' }
+const ACCEPT: Record<FileRec['kind'], string> = { paperwork: PAPER_ACCEPT, plans: 'application/pdf,image/*', photo: 'image/*', other: '' }
 const ORDER: FileRec['kind'][] = ['paperwork', 'plans', 'photo', 'other']
 
 /** a project's files and photos: the tile paperwork, plans and specs, site photos — add them, open them, remove them */

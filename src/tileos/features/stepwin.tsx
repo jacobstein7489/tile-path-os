@@ -41,6 +41,7 @@ import { isOff } from './active'
 import { poRatio, crewQuotes, bestQuote, soldOf, LABOR_LINE, type Ratio } from './poratio'
 import { freeEsts } from './poest'
 import { PaperRead, useReadBusy, usePaperReview } from './paperread'
+import { isPaper, PAPER_ACCEPT } from './reader'
 import { AddRoomButton } from './roomedit'
 import { ScopeStart } from './job/scope-tab'
 import { LayoutsList } from './layout'
@@ -836,7 +837,6 @@ function SendOurQty({ job }: { job: Job }) {
     </Block>
   )
 }
-const PAPER_OK = (f: File) => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name)
 
 /** 1 · someone gets the paperwork from the store and puts it here */
 function GetPaper({ job, v }: { job: Job; v: StepView }) {
@@ -846,8 +846,8 @@ function GetPaper({ job, v }: { job: Job; v: StepView }) {
   const [busy, setBusy] = React.useState(false)
   const kept = s.files.filter((f) => f.jobId === job.id && f.kind === 'paperwork')
   const up = async (list: File[]) => {
-    const files = list.filter(PAPER_OK)
-    if (!files.length) { toast('Pick a PDF or photos of the paperwork'); return }
+    const files = list.filter(isPaper)
+    if (!files.length) { toast('Pick a PDF, photos or an Excel sheet of the paperwork'); return }
     setBusy(true)
     try { await keepFiles(job.id, files, 'paperwork') } finally { setBusy(false) }
   }
@@ -887,10 +887,10 @@ function GetPaper({ job, v }: { job: Job; v: StepView }) {
         <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600 shadow-xs"><Upload className="h-5 w-5" /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[0.90625rem] font-semibold text-ink">{kept.length ? 'Newer paperwork? Upload it too' : 'Upload the paperwork when it comes'}</span>
-          <span className="block text-[0.8125rem] text-muted">PDF or photos</span>
+          <span className="block text-[0.8125rem] text-muted">A PDF, photos or an Excel sheet</span>
         </span>
         <Button size="sm" variant="primary" icon={<Upload />} disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : 'Upload'}</Button>
-        <input ref={input} type="file" multiple accept="application/pdf,image/*" className="hidden" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void up(l) }} />
+        <input ref={input} type="file" multiple accept={PAPER_ACCEPT} className="hidden" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void up(l) }} />
       </div>
       {v.state !== 'done' && (
         <Actions>

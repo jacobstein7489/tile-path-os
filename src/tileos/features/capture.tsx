@@ -35,7 +35,8 @@ import { isVideoFile, videoFrames, videoFrame, keepMedia, mediaWords } from '@/t
 import { parseTime, timeLabel } from '@/tileos/data/calendar'
 import { noticeTime, noticeDay } from './messages'
 import { whoByPhone } from './wain'
-import { waWords } from './wachat'
+import { maySee, waWords } from './wachat'
+import { filesWord, gistOf, maySeeMail, whoSays, type Mail } from './mails'
 import { tileOf, tilesOn } from '@/tileos/data/jobs'
 
 /* ---------------- the kinds of things ---------------- */
@@ -124,13 +125,15 @@ export function greeting(s: Store, jobId?: string): string {
 /** the conversation so far, the way the AI reads it */
 type Said = { who: 'bot' | 'me'; text: string; items?: { title: string }[]; acts?: unknown[]; state?: string; thinking?: boolean }
 /** (Dec 23, Jacob: "find me a message… what's the story with this? Is it done?") the WhatsApp messages to the office,
- *  the newest first (80): when, who, what was said (a voice note in words), what it made */
+ *  the newest first (80): when, who, what was said (a voice note in words), what it made. (Dec 30) And the emails about jobs. Only what
+ *  this login sees */
 function messagesFor(s: Store): string {
-  const list = s.notices.filter((n) => n.wa).map((n) => ({ n, t: noticeTime(n, 0) })).sort((a, b) => b.t - a.t).slice(0, 80)
+  const my = meOf(s.role), list = s.notices.filter((n) => (n.wa ? maySee(s, n, my) : maySeeMail(s, n, my))).map((n) => ({ n, t: noticeTime(n, 0) })).sort((a, b) => b.t - a.t).slice(0, 80)
   if (!list.length) return '(none yet)'
   const clock = (m?: number) => (m === undefined ? '' : ` ${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'AM' : 'PM'}`)
   return list.map(({ n }) => {
     const d = noticeDay(n)
+    if (n.mail) return `- ${md(d.iso)}${clock(d.min)} · ${whoSays(s, n as Mail)}${n.mail.echo ? ' (us)' : ''}, by email${n.jobId && s.jobs[n.jobId] ? ` about ${s.jobs[n.jobId].name}` : ''}: ${[n.mail.subject, gistOf(n.mail).slice(0, 240), n.mail.files?.length ? `with ${filesWord(n.mail.files)}` : ''].filter(Boolean).join('. ')}`
     const who = n.wa!.echo ? 'Us (the office, answering)' : whoByPhone(s, n.wa!.from, n.wa!.name).name
     const made = (n.wa!.made || []).map((id) => s.tasks.find((t) => t.id === id)).filter(Boolean).map((t) => `${t!.title} (${t!.state === 'done' ? 'done' : 'open'})`)
     return `- ${md(d.iso)}${clock(d.min)} · ${who}: ${waWords(n).replace(/\s+/g, ' ').slice(0, 280)}${made.length ? ` · made: ${made.join('; ')}` : ''}`
@@ -190,7 +193,7 @@ The kinds of new things:
 What's going on now, in the app:
 ${nowFor(s)}
 
-WhatsApp messages to the office's number (the newest first):
+WhatsApp messages to the office's number, and the emails about jobs (the newest first):
 ${messagesFor(s)}
 ${(() => { const sc = scopeFor(s, text, aboutJob); return sc ? `\nThe scope of the projects named (room: each wall and floor, its tile):\n${sc}\n` : '' })()}
 The conversation so far:

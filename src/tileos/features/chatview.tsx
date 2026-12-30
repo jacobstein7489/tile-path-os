@@ -25,6 +25,7 @@ import { addToTray, audNow, audsOf, emptyTray, first, freshAud, fromMine, gotOf,
 import { Waiting } from './chatatt'
 import { answerTo, bareSubject, gistOf, mailOut, mailPrivate, partOfMail, talkOf, whoSays, type Mail } from './mails'
 import { MailFace, MailFiles, MailGot, MailWhich, MailWords } from './mailview'
+import { callName } from '@/lib/mailjob'
 import { canWrite, waWords, WaFace } from './wachat'
 import { whoByPhone } from './wain'
 import { WaFiles, seen as shownFiles } from './wamedia'
@@ -169,7 +170,7 @@ export function JobChat({ jobId, outside }: { jobId: string; /** the GC's own lo
   const mineLast = [...written(s, jobId)].reverse().find((m) => m.who === me && !m.deleted && !m.to?.length), at = mineLast ? written(s, jobId).indexOf(mineLast) : -1
   const readBy = at < 0 || outside ? [] : s.team.filter((x) => x.key !== me && x.status !== 'off' && x.role !== 'client' && (s.seen?.[`${jobId}|${x.key}`]?.n || 0) > at).map((x) => PEOPLE[x.key as PersonKey]?.short).filter(Boolean)
   /* (Dec 30) an email is answered by email, in the box he writes in anyway: to whoever it was with */
-  const answerMailOf = (n: Mail) => { const a = answerTo(s, talkOf(s, n.mail.th)); return a ? () => setReplyTo({ id: n.id, who: (n.by || 'system') as PersonKey, text: (bareSubject(n.mail.subject) || gistOf(n.mail)).slice(0, 90), mail: { th: n.mail.th, to: a.to.map((p) => first(p.name || p.email)).join(' and ') } }) : undefined }
+  const answerMailOf = (n: Mail) => { const a = answerTo(s, talkOf(s, n.mail.th)); return a ? () => setReplyTo({ id: n.id, who: (n.by || 'system') as PersonKey, text: (bareSubject(n.mail.subject) || gistOf(n.mail)).slice(0, 90), mail: { th: n.mail.th, to: a.to.map(callName).join(' and ') } }) : undefined }
   /* opened again, a while after: what's written stays between us */
   React.useState(() => freshAud(jobId))
   let day = ''
@@ -221,7 +222,7 @@ function One({ l, w, jobId, go, last, ends, flash, outside, onJump, readBy, onRe
   const items = !gone && !outside && (
     <>
       {m && <div className="flex justify-between px-1 pb-1 pt-0.5" data-chat-react>{QUICK.map((e) => <button key={e} type="button" onClick={() => { reactTo(jobId, m.id, e); setMenu(false) }} className={cn('inline-flex h-9 w-9 items-center justify-center rounded-full text-[1.125rem] transition hover:bg-wash-2', m.reacts?.[e]?.includes(me) && 'bg-brand-50 ring-1 ring-brand-200')}>{e}</button>)}</div>}
-      {onReply && <MenuItem icon={<Reply className="h-4 w-4" />} onSelect={onReply} data-chat-reply>{w.side === 'in' ? `Answer ${first(w.name)}` : e ? 'Write again' : 'Reply'}</MenuItem>}
+      {onReply && <MenuItem icon={<Reply className="h-4 w-4" />} onSelect={onReply} data-chat-reply>{w.side === 'in' ? `Answer ${e ? callName({ email: e.mail.from, name: w.name }) : first(w.name)}` : e ? 'Write again' : 'Reply'}</MenuItem>}
       {outs.map((a) => <MenuItem key={a.key} icon={<Forward className="h-4 w-4" />} onSelect={() => { void passOn(l, jobId, a.to) }} data-chat-pass={a.key}>Send it to {a.to.length > 1 ? a.label : first(a.label)}</MenuItem>)}
       {!!text && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => copyText(text)}>Copy</MenuItem>}
       {!m?.became && (!!text || !!m) && <MenuItem icon={<ListPlus className="h-4 w-4" />} onSelect={() => s.open({ t: 'newtask', jobId, fromMsg: l.id })} data-chat-todo>Make it a to-do</MenuItem>}

@@ -20,9 +20,11 @@ import { startReading, stepReading, endReading, failReading, useReadingOf, type 
 import { GROUTS, byTag, hasTile, tilesOn, floorsOf, type Tile, type Room, type Surface } from '@/tileos/data/jobs'
 import { DOC_GREEN, DOC_GRAY } from './docpaper'
 import type { Job } from '@/tileos/data/model'
-import { readTilePaperwork, pagesOf, ReadError, MAX_PAGES as PAPER_PAGES, type ReadResult } from './reader'
+import { readTilePaperwork, pagesOf, isPaper, PAPER_ACCEPT, ReadError, MAX_PAGES as PAPER_PAGES, type ReadResult } from './reader'
+import { isOldSheet } from '@/tileos/lib/sheetpages'
+import { md, TODAY } from '@/tileos/lib/today'
 import { readEstimate, roomsInto } from './bringin'
-import { takesTile } from './steps'
+import { newPaper, paperRead, takesTile } from './steps'
 import { applyRead, setTileOn, refKey } from './tiles'
 import { ReadingCard } from './readcard'
 
@@ -31,8 +33,10 @@ type State =
   | { k: 'idle'; msg?: string; tone?: 'bad' | 'warn' }
   | { k: 'reading'; name: string; n: number }
   | { k: 'entered'; res: ReadResult; file: string; problem?: string; before: Before; /** the tag each tile it read got */ tags: string[] }
-/* paperwork already uploaded is read once by itself on each project (again only with a tap) */
+/* paperwork already uploaded is read once by itself on each project (again only with a tap); what came by email later, once too */
 const tried = new Set<string>()
+/** (Dec 30) what came by email was read into the job: it isn't new anymore */
+const markRead = (ids?: string[]) => { if (ids?.length) useStore.getState().commit((s) => { s.files.forEach((f) => { if (f.mail && ids.includes(f.id)) f.readOn = md(TODAY) }) }, undefined, { undo: false }) }
 const copy = <T,>(v: T): T => JSON.parse(JSON.stringify(v ?? null))
 
 /* the reading runs on its own — closing the window, or the step turning done when the file lands, doesn't stop it;
@@ -41,16 +45,21 @@ const useReads = create<{ by: Record<string, State> }>(() => ({ by: {} }))
 const setRead = (jobId: string, st: State) => useReads.setState((x) => ({ by: { ...x.by, [jobId]: st } }))
 const ctls: Record<string, AbortController> = {}
 /* the files of the last reading — "Try again" reads them again, no second upload */
-const lastFiles: Record<string, { files: File[]; already?: boolean }> = {}
+const lastFiles: Record<string, { files: File[]; already?: boolean; ids?: string[] }> = {}
 export function stopRead(jobId: string) { ctls[jobId]?.abort(); endReading('paperwork', jobId); setRead(jobId, { k: 'idle' }) }
 /** the paperwork is being read on this project, or what it entered is on screen — its window stays open for it */
 export const useReadBusy = (jobId: string) => useReads((x) => { const k = x.by[jobId]?.k; return k === 'reading' || k === 'entered' })
-const PAPER_OK = (f: File) => /pdf|image/.test(f.type) || /\.(pdf|jpe?g|png|webp|heic)$/i.test(f.name)
-async function runRead(job: Job, list: File[], already?: boolean, opened?: Blob[]) {
-  const files = list.filter(PAPER_OK)
-  if (!files.length) { setRead(job.id, { k: 'idle', msg: 'Pick a PDF or photos of the paperwork.', tone: 'warn' }); return }
+async function runRead(job: Job, list: File[], already?: boolean, opened?: Blob[], /** the kept files they are */ ids?: string[]) {
+  const files = list.filter(isPaper)
+  if (!files.length) {
+    const f = list[0]
+    if (ids) markRead(ids)
+    endReading('paperwork', job.id)
+    setRead(job.id, { k: 'idle', msg: f && isOldSheet(f) ? `${f.name} is an older Excel file. Save it as a new Excel file or a PDF, and upload it here.` : f && ids ? `${f.name} can’t be read by itself. Open it and enter its tiles here.` : 'Pick a PDF, photos or an Excel sheet of the paperwork.', tone: 'warn' })
+    return
+  }
   const name = files.length === 1 ? files[0].name : `${files.length} files`
-  lastFiles[job.id] = { files, already }
+  lastFiles[job.id] = { files, already, ids }
   ctls[job.id]?.abort()
   const c = (ctls[job.id] = new AbortController())
   setRead(job.id, { k: 'reading', name, n: files.length })
@@ -61,7 +70,7 @@ async function runRead(job: Job, list: File[], already?: boolean, opened?: Blob[
     const step = (st: ReadStep) => { if (!c.signal.aborted) stepReading('paperwork', job.id, st) }
     /* the pages are opened once — for the rooms (when there are none yet) and for the tiles */
     const pages = opened?.length ? opened : await pagesOf(files, PAPER_PAGES, step)
-    if (!pages.length) throw new ReadError('nopages', 'Those files aren’t pictures or PDFs we can read.')
+    if (!pages.length) throw new ReadError('nopages', 'Those files couldn’t be opened. Try a PDF or a picture of it.')
     if (c.signal.aborted) return
     /* no rooms yet (no estimate to make them from): the paperwork makes them first — a page a room on room sheets,
        each tile's label a wall or floor — then its tiles go onto them. What was there before is kept for Take it back */
@@ -78,6 +87,7 @@ async function runRead(job: Job, list: File[], already?: boolean, opened?: Blob[
     const res = await readTilePaperwork(job, st2.rooms[job.id] || [], Object.values(st2.tiles[job.id] || {}).sort(byTag), files, c.signal, (st) => step(bare && st.phase === 'reading' ? { ...st, done: st.done + asks, total: st.total + asks, what: 'tiles' } : st), pages)
     if (c.signal.aborted) return
     endReading('paperwork', job.id)
+    markRead(ids)
     if (!res.tiles.length) { setRead(job.id, { k: 'idle', msg: `No tiles found on ${name}.${res.notes ? ` ${res.notes}` : ''}`, tone: 'warn' }); return }
     /* entered right away — what was there before is kept, so it can be taken back */
     const st1 = useStore.getState()
@@ -90,7 +100,7 @@ async function runRead(job: Job, list: File[], already?: boolean, opened?: Blob[
     setRead(job.id, { k: 'idle' })
   } finally { if (ctls[job.id] === c) delete ctls[job.id] }
 }
-const again = (job: Job) => { const l = lastFiles[job.id]; if (l) void runRead(job, l.files, l.already) }
+const again = (job: Job) => { const l = lastFiles[job.id]; if (l) void runRead(job, l.files, l.already, undefined, l.ids) }
 
 /** read a project's tile paperwork and enter it (bringing a project in with its paperwork, or the file its rooms were
  *  just read from) — kept with the project first (unless it's kept already, as its estimate), then read; what it
@@ -100,7 +110,7 @@ export const readPaperworkFor = (job: Job, files: File[], o: { kept?: boolean; /
 /** a way to pick the paperwork from a menu: its hidden file box (put it on the page) and what opens it */
 export function usePaperPicker(job: Job) {
   const ref = React.useRef<HTMLInputElement>(null)
-  const input = <input ref={ref} type="file" multiple accept="application/pdf,image/*" className="hidden" aria-label="The tile paperwork" data-paper-input onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void runRead(job, l) }} />
+  const input = <input ref={ref} type="file" multiple accept={PAPER_ACCEPT} className="hidden" aria-label="The tile paperwork" data-paper-input onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void runRead(job, l) }} />
   return { pick: () => ref.current?.click(), input }
 }
 
@@ -123,23 +133,24 @@ export function PaperRead({ job }: { job: Job }) {
   const [over, setOver] = React.useState(false)
   const input = React.useRef<HTMLInputElement>(null)
   const kept = s.files.filter((f) => f.jobId === job.id && f.kind === 'paperwork')
-  /* paperwork already uploaded (on Get paperwork) that nothing was read from yet: read it from here — no second upload */
-  const unread = kept.length > 0 && !Object.values(s.tiles[job.id] || {}).some((t) => t.paper) && !(s.hist[job.id] || []).some((h) => /^Read from the tile paperwork/.test(h.title))
+  /* paperwork already uploaded (on Get paperwork) that nothing was read from yet: read it from here — no second upload.
+     (Dec 30) What came by email after that: read the same way */
+  const never = kept.length > 0 && !paperRead(s, job.id), came = newPaper(s, job.id), unread = never || came.length > 0, now = (never ? kept : came).slice(-8), key = `${job.id}|${now.map((f) => f.id).join()}`
   const readKept = async () => {
-    const recs = kept.slice(-8)
+    const recs = now
     const name = recs.length === 1 ? recs[0].name : `${recs.length} files`
     startReading('paperwork', job.id, name)
     const files = (await Promise.all(recs.map(fileBlob))).filter(Boolean) as File[]
     if (!files.length) { failReading('paperwork', job.id, `Couldn’t open ${recs.length === 1 ? recs[0].name : 'the paperwork'}. Upload it here instead.`); return }
-    void runRead(job, files, true)
+    void runRead(job, files, true, undefined, recs.map((r) => r.id))
   }
   const go = (l: File[]) => { void runRead(job, l) }
   /* uploaded before and not read yet: read it now — no button */
   React.useEffect(() => {
-    if (!unread || st.k !== 'idle' || reading || tried.has(job.id)) return
-    tried.add(job.id)
+    if (!unread || st.k !== 'idle' || reading || tried.has(key)) return
+    tried.add(key)
     void readKept()
-  }, [unread, job.id])
+  }, [unread, key])
   if (reading && !reading.failed) return <ReadingCard r={reading} onStop={() => stopRead(job.id)} />
   if (st.k === 'entered') return <Entered job={job} res={st.res} file={st.file} problem={st.problem} before={st.before} tags={st.tags} onDone={() => setRead(job.id, { k: 'idle' })} />
   return (
@@ -154,18 +165,18 @@ export function PaperRead({ job }: { job: Job }) {
         <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600 shadow-xs"><Sparkles className="h-5 w-5" /></span>
         <span className="min-w-0 flex-1">
           {unread ? (
-            <span className="block text-[0.90625rem] font-semibold text-ink">The paperwork is here</span>
+            <span className="block text-[0.90625rem] font-semibold text-ink">{never ? 'The paperwork is here' : 'New paperwork came by email'}</span>
           ) : (
             <>
               <span className="block text-[0.90625rem] font-semibold text-ink">Upload the tile paperwork</span>
-              <span className="block text-[0.8125rem] text-muted">PDF or photos. It’s read by itself and matched to the scope of work</span>
+              <span className="block text-[0.8125rem] text-muted">A PDF, photos or an Excel sheet. It’s read by itself and matched to the scope of work</span>
             </>
           )}
         </span>
         {unread
           ? <span className="flex shrink-0 items-center gap-1.5"><Button size="sm" variant="ghost" icon={<Upload />} onClick={() => input.current?.click()}>Another</Button><Button size="sm" variant="primary" icon={<Sparkles />} onClick={() => void readKept()} data-read-kept>Read it</Button></span>
           : <Button size="sm" variant="primary" icon={<Upload />} onClick={() => input.current?.click()}>Upload</Button>}
-        <input ref={input} type="file" multiple accept="application/pdf,image/*" className="hidden" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void go(l) }} />
+        <input ref={input} type="file" multiple accept={PAPER_ACCEPT} className="hidden" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; void go(l) }} />
       </div>
       {st.k === 'idle' && st.msg && <div className={cn('flex items-start gap-2 text-[0.8125rem] font-medium', st.tone === 'bad' ? 'text-bad-700' : 'text-warn-800')}><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{st.msg}</div>}
       {kept.length > 0 && (

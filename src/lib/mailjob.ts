@@ -113,6 +113,9 @@ export function cleanName(name?: string): string {
 }
 /** a name for whoever wrote it: ours for them, the one on the email, else the front of the address */
 export const nameFor = (d: MailData, p: MailPerson): string => whoMail(d, p.email).name || cleanName(p.name) || low(p.email).split("@")[0];
+/** what someone is called on a button: a person by his first name, a company or a shared mailbox by its whole name */
+const FIRM = /\b(llc|inc|corp|co|company|group|homes?|house|builders?|building|construction|contracting|contractors?|designs?|studio|interiors?|architects?|architecture|tiles?|stone|marble|supply|supplies|floors?|flooring|office|orders?|billing|invoices?|accounts?|accounting|sales|support|team|services?|properties|management|realty|developments?|developers?)\b/i;
+export const callName = (p: MailPerson): string => { const n = cleanName(p.name) || low(p.email).split("@")[0]; return !cleanName(p.name) || FIRM.test(n) || /[&\d@]/.test(n) ? n : n.split(/\s+/)[0]; };
 /** nobody wrote it: a system did */
 export const isRobot = (address: string) => /^(no-?reply|do-?not-?reply|donotreply|notifications?|notify|mailer-daemon|postmaster|bounces?|newsletters?|marketing|mailer|automated|auto-?confirm)([+._-].*)?$/.test(low(address).split("@")[0]) || /(^|[._-])no-?reply([._-]|$)/.test(low(address).split("@")[0]);
 

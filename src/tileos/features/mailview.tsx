@@ -14,11 +14,11 @@ import type { FileRec } from '@/tileos/data/jobs'
 import { fileUrl, openFile, showFile, sizeLabel } from '@/tileos/lib/files'
 import { useFileSrc } from '@/tileos/lib/mediasrc'
 import { isPic, isVid, type WaFile } from '@/lib/wajob'
-import { bareSubject } from '@/lib/mailjob'
+import { callName } from '@/lib/mailjob'
 import { dayOfMs, dayWord, noticeDay, noticeTime } from './messages'
 import { ProjectChip } from './formkit'
 import { CHAT_BTN } from './wachat'
-import { addToTray, emptyTray, first, sayMail, takeFromTray, useTray, type Att } from './jobchat'
+import { addToTray, emptyTray, sayMail, takeFromTray, useTray, type Att } from './jobchat'
 import { Waiting } from './chatatt'
 import { answerMail, answerTo, mailChoices, mailNew, mailOut, mailPrivate, mailRec, putMail, readMails, sendMail, unreadMail, whoSays, type Mail, type MailTalk } from './mails'
 
@@ -108,7 +108,7 @@ export function MailWhich({ items, not, onDone, onOut }: { items: Mail[]; /** th
 
 /** ours that isn't with them: on its way, or why it didn't go */
 export function MailGot({ n, last }: { n: Mail; last: boolean }) {
-  const m = n.mail, to = (m.to || []).map((p) => first(p.name || p.email)), cc = m.cc?.length || 0
+  const m = n.mail, to = (m.to || []).map(callName), cc = m.cc?.length || 0
   if (m.us) return last ? <div className="mt-1 flex items-center gap-1 px-1 text-[0.8125rem] leading-snug text-muted"><Lock className="h-3 w-3" />Only us</div> : null
   if (m.state === 'failed') return <div className="mt-1 px-1 text-right text-[0.8125rem] leading-snug text-bad-600" data-mail-failed>It didn’t go. {m.why}{/[.!?]$/.test(m.why || '') ? '' : '.'} <button type="button" onClick={() => void sendMail(n.id)} className="ml-1 min-h-8 font-semibold text-brand-700 hover:underline" data-mail-again>Send again</button></div>
   return last || m.state ? <div className="mt-1 px-1 text-[0.8125rem] leading-snug text-muted" data-mail-to>{`To ${to.slice(0, 2).join(' and ')}${to.length + cc > Math.min(2, to.length) ? ` and ${to.length + cc - Math.min(2, to.length)} more` : ''} · ${m.state ? 'Sending' : 'By email'}`}</div> : null
@@ -130,7 +130,8 @@ export function MailThread({ t, onBack, onArchive }: { t: MailTalk; onBack: () =
         <MailFace name={t.name} who={t.who} size={40} />
         <span className="min-w-0 flex-1">
           <span className="block break-words text-[1rem] font-semibold leading-snug text-ink" data-mail-name>{t.name}</span>
-          <span className="block break-all text-[0.78125rem] leading-snug text-muted">{addr && addr !== t.name ? addr : 'Email'}</span>
+          {/* (too long for a phone: it breaks after the @, not in the middle of a word) */}
+          <span className="block break-words text-[0.78125rem] leading-snug text-muted">{addr && addr !== t.name ? <>{addr.split('@')[0]}@<wbr />{addr.split('@')[1]}</> : 'Email'}</span>
         </span>
         {onArchive && <Button className={CHAT_BTN} icon={<Archive />} onClick={onArchive} aria-label="Archive" data-mail-archive><span className="max-sm:hidden">Archive</span></Button>}
         <Menu align="end" width={248} trigger={<button aria-label="More for this email" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-2 transition hover:bg-wash-2 max-md:h-10 max-md:w-10" data-mail-menu><MoreHorizontal className="h-[1.125rem] w-[1.125rem]" /></button>}>
@@ -185,7 +186,7 @@ function MailReply({ t }: { t: MailTalk }) {
   React.useEffect(() => { setText(drafts.get(t.key) || '') }, [t.key])
   React.useLayoutEffect(() => { const el = area.current; if (!el) return; el.style.height = '0px'; el.style.height = `${Math.min(210, el.scrollHeight)}px` }, [text])
   if (!a) return null
-  const can = !!text.trim() || tray.length > 0, to = a.to.map((p) => first(p.name || p.email)).join(' and '), cc = a.cc.map((p) => first(p.name || p.email))
+  const can = !!text.trim() || tray.length > 0, to = a.to.map(callName).join(' and '), cc = a.cc.map(callName)
   const send = () => { if (!can) return; const words = text, atts = tray; put(''); emptyTray(key); if (t.jobId) void sayMail(t.jobId, t.key, words, atts); else answerMail(t.key, words) }
   const ROUND = 'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40 max-sm:h-11 max-sm:w-11'
   return (
@@ -205,4 +206,3 @@ function MailReply({ t }: { t: MailTalk }) {
     </div>
   )
 }
-export { bareSubject }
