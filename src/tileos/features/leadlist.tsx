@@ -11,8 +11,8 @@
  *   has its projects (job sites), each where it is and where it's up to — pins on the map. Late is a thin red line. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
-import { Phone, Mail, Plus, Upload, Users, Check, FileText, Footprints, PhoneOutgoing, MapPin, Navigation, MoreHorizontal, Trash2, FileUp, ChevronDown, MessageCircle, Calculator, Send, CircleCheckBig, PauseCircle } from 'lucide-react'
-import { useStore, meOf, newTask, closeTasks, type Store } from '@/tileos/store'
+import { Phone, Mail, Plus, Upload, Users, Check, FileText, Footprints, PhoneOutgoing, MapPin, Navigation, MoreHorizontal, Pencil, Trash2, FileUp, ChevronDown, MessageCircle, Calculator, Send, CircleCheckBig, PauseCircle } from 'lucide-react'
+import { useStore, meOf, newTask, closeTasks, toTrash, type Store } from '@/tileos/store'
 import { Button, Avatar, TextInput, TextArea } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem } from '@/tileos/components/ui/overlay'
 import { BC, type BubbleColor } from '@/tileos/components/ui/page'
@@ -169,7 +169,10 @@ function setLead(id: string, patch: Partial<Lead>, msg = 'Saved', logWhat?: stri
   S().commit((st) => {
     const l = st.leads.find((x) => x.id === id)
     if (!l) return
+    /* (Dec 31) another name: its to-do says the new one */
+    const old = l.name
     Object.assign(l, patch)
+    if (l.name !== old) st.tasks.forEach((t) => { if (t.lead === id && t.state !== 'done') t.title = t.title.replace(old, l.name) })
     if (logWhat) l.log.push({ date: TODAY, who: meOf(st.role), what: logWhat })
     if ('next' in patch || 'owner' in patch) followUp(st, l, l.next)
   }, msg, { undo: false })
@@ -198,6 +201,20 @@ export function removeProject(leadId: string, pid: string) {
   }, 'Project deleted', { undo: true })
 }
 
+/** (Dec 31, Jacob: "if I want to delete a lead, I don't have an option. Let's say I created by mistake a lead") off Leads, with its
+ *  follow-up; what was called or done stays done, and an estimate started for them stays. Kept 30 days under Done, Deleted lately */
+export function deleteLead(id: string) {
+  const l0 = (S().leads || []).find((x) => x.id === id)
+  if (!l0) return
+  S().commit((st) => {
+    const l = st.leads.find((x) => x.id === id)
+    if (!l) return
+    const mine = st.tasks.filter((t) => t.lead === id && t.state !== 'done')
+    toTrash(st, { id, kind: 'lead', title: l.company && l.company !== l.name ? `${l.name}, ${l.company}` : l.name, by: meOf(st.role), data: JSON.parse(JSON.stringify({ lead: l, tasks: mine })) })
+    st.leads = st.leads.filter((x) => x.id !== id)
+    st.tasks = st.tasks.filter((t) => !mine.includes(t))
+  }, `${l0.name} deleted`, { close: true })
+}
 /** the pipeline's steps, in order, each its own color (Not now off to the side) */
 const PIPE: { key: LeadStep; color: BubbleColor; icon: React.ReactNode }[] = [
   { key: 'reach', color: 'indigo', icon: <PhoneOutgoing /> }, { key: 'reached', color: 'blue', icon: <MessageCircle /> }, { key: 'talking', color: 'teal', icon: <Users /> },
@@ -344,6 +361,11 @@ function LeadRow({ l, byStep }: { l: Lead; byStep: boolean }) {
   )
 }
 
+/** what goes with a lead, in the warning */
+function goesToo(s: Store, l: Lead): string {
+  const w = [l.next && 'follow-up', (l.projects || []).length === 1 ? 'project' : (l.projects || []).length ? 'projects' : ''].filter(Boolean)
+  return `${l.jobId && s.jobs[l.jobId] ? 'Its estimate stays. ' : w.length ? `Its ${w.join(' and its ')} ${w.length > 1 || w[0] === 'projects' ? 'go' : 'goes'} too. ` : ''}You can put it back for 30 days.`
+}
 /** one lead: call or email, a call or a visit (one tap — this week's goals count them), what they said, its projects,
  *  where it's up to, who has it, its history */
 export function LeadModal({ id, level }: { id: string; level: number }) {
@@ -354,7 +376,13 @@ export function LeadModal({ id, level }: { id: string; level: number }) {
   const people = insidePeople(s)
   const open = OPEN(stepOf(s, l))
   return (
-    <Modal level={level} size="md" onClose={s.close} title={l.name} sub={[l.company && l.company !== l.name ? l.company : '', l.kind === 'client' ? 'Our client' : 'New', l.phone || '', l.source || ''].filter(Boolean).join(' · ')}>
+    <Modal level={level} size="md" onClose={s.close} title={l.name} sub={[l.company && l.company !== l.name ? l.company : '', l.kind === 'client' ? 'Our client' : 'New', l.phone || '', l.source || ''].filter(Boolean).join(' · ')}
+      footer={
+        <>
+          <Button variant="ghost" className="mr-auto text-bad-600" icon={<Trash2 />} onClick={() => askDelete(`Delete ${l.name}?`, () => deleteLead(l.id), goesToo(s, l))} data-lead-delete>Delete</Button>
+          <Button icon={<Pencil />} onClick={() => s.open({ t: 'leadnew', id: l.id })} data-lead-edit>Edit</Button>
+        </>
+      }>
       <div className="flex flex-col gap-4" data-lead-window={l.id}>
         <div className="grid grid-cols-2 gap-2">
           {l.phone ? <a href={`tel:${l.phone}`} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand-600 text-[1rem] font-semibold text-white"><Phone className="h-[1.125rem] w-[1.125rem]" />Call</a> : <span className="inline-flex h-12 items-center justify-center rounded-xl bg-wash text-[0.9375rem] text-muted">No phone</span>}
@@ -506,23 +534,25 @@ export function LeadPickModal({ level, address, pin }: { level: number; address:
   )
 }
 
-/** one lead, by hand */
-export function LeadNewModal({ level }: { level: number }) {
+/** one lead, by hand; and (Dec 31) the same window to change who it is */
+export function LeadNewModal({ level, id }: { level: number; id?: string }) {
   const s = useStore()
-  const [f, setF] = React.useState({ name: '', company: '', phone: '', email: '', address: '', note: '', kind: 'new' as 'new' | 'client' })
-  const ok = !!f.name.trim()
-  const add = () => { if (!ok) return; addLeads([{ name: f.name.trim(), company: f.company.trim() || undefined, phone: f.phone.trim() || undefined, email: f.email.trim() || undefined, note: f.note.trim() || undefined, kind: f.kind, owner: meOf(s.role), projects: f.address.trim() ? [f.address.trim()] : undefined }]); s.close() }
+  const was = id ? (s.leads || []).find((x) => x.id === id) : undefined
+  const [f, setF] = React.useState({ name: was?.name || '', company: was?.company || '', phone: was?.phone || '', email: was?.email || '', address: '', note: '', kind: 'new' as 'new' | 'client' })
+  const ok = !!f.name.trim(), or = (v: string) => v.trim() || undefined
+  const add = () => { if (!ok) return; addLeads([{ name: f.name.trim(), company: or(f.company), phone: or(f.phone), email: or(f.email), note: or(f.note), kind: f.kind, owner: meOf(s.role), projects: f.address.trim() ? [f.address.trim()] : undefined }]); s.close() }
+  const save = () => { if (!ok || !was) return; setLead(was.id, { name: f.name.trim(), company: or(f.company), phone: or(f.phone), email: or(f.email) }); s.close() }
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }))
   return (
-    <Modal level={level} size="md" onClose={s.close} title="Add a lead" footer={<Button className="ml-auto" variant="primary" disabled={!ok} onClick={add} data-lead-save>Add</Button>}>
+    <Modal level={level} size="md" onClose={s.close} title={was ? 'Edit the lead' : 'Add a lead'} footer={<Button className="ml-auto" variant="primary" disabled={!ok} onClick={was ? save : add} data-lead-save>{was ? 'Save' : 'Add'}</Button>}>
       <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
         <TextInput data-autofocus value={f.name} onChange={set('name')} placeholder="Name" aria-label="Name" />
         <TextInput value={f.company} onChange={set('company')} placeholder="Company" aria-label="Company" />
         <TextInput value={f.phone} onChange={set('phone')} placeholder="Phone" aria-label="Phone" />
         <TextInput value={f.email} onChange={set('email')} placeholder="Email" aria-label="Email" />
-        <TextInput value={f.address} onChange={set('address')} placeholder="The project's address (optional)" aria-label="Project address" className="col-span-2 max-sm:col-span-1" />
+        {!was && <TextInput value={f.address} onChange={set('address')} placeholder="The project's address (optional)" aria-label="Project address" className="col-span-2 max-sm:col-span-1" />}
       </div>
-      <TextArea value={f.note} onChange={set('note')} placeholder="A note" className="mt-3" rows={2} />
+      {!was && <TextArea value={f.note} onChange={set('note')} placeholder="A note" className="mt-3" rows={2} />}
     </Modal>
   )
 }

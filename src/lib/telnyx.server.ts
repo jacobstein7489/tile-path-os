@@ -7,7 +7,7 @@
 
 import { WA_FORMS, WA_LANG, formOf, blank, type WaFormState } from "./waforms";
 import { splitPage } from "./walink";
-import { HAND } from "./wahand";
+import { HAND, FIRST } from "./wahand";
 
 export type WaNumber = { phone: string; name?: string; state: string; linked: boolean };
 export type WaConnect = { ok: true; numbers: WaNumber[]; profile: string } | { ok: false; why: string };
@@ -43,20 +43,24 @@ const list = (j: any): any[] => (Array.isArray(j?.data) ? j.data : []);
 
 /** (Dec 30, 20:51, Jacob: "We can't afford that") WhatsApp goes by hand (lib/wahand): whoever asks, an app that was open since before too,
  *  nothing goes out from here and Telnyx isn't even asked. Looked up once a minute at most; it can't be read: by hand */
-let rule: { at: number; soft: boolean } | undefined;
-export async function goesByHand(fresh = false): Promise<boolean> {
+let rule: { at: number; soft: boolean; forms: boolean } | undefined;
+async function ruled(fresh = false) {
   if (fresh || !rule || Date.now() - rule.at > 60_000) {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const got = await (supabaseAdmin as any).from("tileos_records").select("data").eq("collection", "rules").eq("id", "k:waSoft").maybeSingle().then((r: any) => r, () => null);
-    rule = { at: Date.now(), soft: got?.data?.data === true };
+    const got = await (supabaseAdmin as any).from("tileos_records").select("id,data").eq("collection", "rules").in("id", ["k:waSoft", "k:waForms"]).then((r: any) => r, () => null);
+    const on = (id: string) => (Array.isArray(got?.data) ? got.data : []).some((r: any) => r.id === id && r.data === true);
+    rule = { at: Date.now(), soft: on("k:waSoft"), forms: on("k:waForms") };
   }
-  return !rule.soft;
+  return rule;
 }
+export const goesByHand = async (fresh = false): Promise<boolean> => !(await ruled(fresh)).soft;
 /** (a check brings its own fetch: what it's asked to send, it "sends") */
 const shut = async (f: typeof fetch, fresh = false) => f === fetch && (await goesByHand(fresh));
+/** (Dec 31) what Meta has to approve first: off (lib/wahand), whoever asks */
+const noForms = async (f: typeof fetch, fresh = false) => f === fetch && !(await ruled(fresh)).forms;
 
 export async function connectTelnyx(hook: string, key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<WaConnect> {
-  if (await shut(f, true)) return { ok: false, why: HAND };
+  /* (Dec 31: by hand too. It only tells Telnyx where to bring what comes in; nobody gets anything) */
   if (!key) return { ok: false, why: "The Telnyx key isn’t in Lovable yet (step 3)." };
   const call = caller(key, f);
 
@@ -142,7 +146,7 @@ export function standOf(...said: unknown[]): { ok: boolean; word: string } {
   return { ok: true, word: "Connected" };
 }
 export async function numberNow(key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<{ phone: string; ok: boolean; word: string } | null> {
-  if (!key || (await shut(f))) return null;
+  if (!key) return null;
   const call = caller(key, f), from = await fromNumber(call);
   if (!from) return null;
   const [n, w] = await Promise.all([call(`/whatsapp/phone_numbers/${encodeURIComponent(from.phone)}`).catch(() => null), call("/whatsapp/business_accounts?page[size]=20").catch(() => null)]);
@@ -226,6 +230,7 @@ async function templates(call: Call): Promise<{ ok: true; list: any[] } | { ok: 
 /** ours, the way Meta has them now */
 export async function formsNow(key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<{ ok: true; forms: WaFormState[] } | { ok: false; why: string }> {
   if (await shut(f)) return { ok: false, why: HAND };
+  if (await noForms(f)) return { ok: false, why: FIRST };
   if (!key) return { ok: false, why: "The Telnyx key isn’t in Lovable yet." };
   const got = await templates(caller(key, f));
   if (!got.ok) return got;
@@ -241,6 +246,7 @@ export async function formsNow(key = process.env["TELNYX_API_KEY"] || "", f: typ
 /** send ours to Meta: the ones not there yet; one turned down whose words changed since, again with the new words */
 export async function submitForms(key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch): Promise<{ ok: true; forms: WaFormState[] } | { ok: false; why: string }> {
   if (await shut(f, true)) return { ok: false, why: HAND };
+  if (await noForms(f, true)) return { ok: false, why: FIRST };
   if (!key) return { ok: false, why: "The Telnyx key isn’t in Lovable yet." };
   const call = caller(key, f);
   const got = await templates(call);
@@ -274,6 +280,7 @@ export async function submitForms(key = process.env["TELNYX_API_KEY"] || "", f: 
 /** one approved message, its blanks filled in, from the office's number */
 export async function sendForm(to: string, formKey: string, params: string[], key = process.env["TELNYX_API_KEY"] || "", f: typeof fetch = fetch, /** what its button opens: the end of the page's address */ page?: string): Promise<WaSent> {
   if (await shut(f)) return { ok: false, why: HAND };
+  if (await noForms(f)) return { ok: false, why: FIRST };
   if (!key) return { ok: false, why: "The Telnyx key isn’t in Lovable yet." };
   const w = formOf(formKey);
   if (!w) return { ok: false, why: "No such message." };

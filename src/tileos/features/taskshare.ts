@@ -174,6 +174,8 @@ export function putBack(trashId: string) {
     s.trash = s.trash.filter((y) => y.id !== trashId)
     if (x.kind === 'task' && !s.tasks.some((t) => t.id === x.data?.id)) s.tasks.unshift(x.data)
     if (x.kind === 'ipo' && !s.ipos.some((p) => p.id === x.data?.id)) s.ipos.push(x.data)
+    /* (Dec 31) a lead, with the follow-up it had */
+    if (x.kind === 'lead' && !(s.leads || []).some((l) => l.id === x.data?.lead?.id)) { (s.leads ||= []).push(x.data.lead); (x.data.tasks || []).forEach((t: Task) => { if (!s.tasks.some((y) => y.id === t.id)) s.tasks.unshift(t) }) }
     if (x.jobId && s.jobs[x.jobId]) addHist(s, x.jobId, { who: meOf(s.role), kind: x.kind === 'task' ? kindOfTask(x.data?.type) : 'schedule', title: `Put back · ${x.title}` })
   }, 'Put back', { sub: x.title })
 }

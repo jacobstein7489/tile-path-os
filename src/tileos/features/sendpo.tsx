@@ -29,6 +29,7 @@ import { phoneOf } from './ordered'
 import { canWrite, officePhone, phoneShown } from './wachat'
 import { linePage, lineState, poLine } from './waline'
 import { loadForms, useWaForms } from './waforms-ui'
+import { formsOff } from '@/lib/wahand'
 import { REAL } from '@/tileos/lib/save'
 import { md } from '@/tileos/lib/today'
 import { dayHere } from '@/lib/wajob'
@@ -319,7 +320,7 @@ function Chat({ goes, phone, full, project, sent, name }: { goes: Goes; phone: s
           <p className="m-0 px-5 pt-1.5 text-center text-[0.875rem] leading-snug text-ink-2" data-wa-mine>{hand ? 'WhatsApp opens with this written. You press send there.' : <>It goes from your own WhatsApp: the office’s number can’t write to {name} first. Press Send, and his chat opens with this written.</>}</p>
           {/* (Dec 29) this step goes away once Meta approves the message: asked for right here */}
           {hand ? null : how === 'pending' ? <p className="m-0 px-5 pt-1 text-center text-[0.875rem] leading-snug text-muted" data-wa-pending>Meta is looking at our message. Once it’s approved, it goes from the office by itself.</p>
-            : REAL.admin && REAL.waForms && forms && <div className="px-4 pt-1.5"><Button className="w-full" disabled={busy} onClick={() => void loadForms({ submit: true })} data-wa-approve>{busy ? 'Sending' : 'Ask Meta to let the office send it'}</Button></div>}
+            : REAL.admin && REAL.waForms && forms && !formsOff(s.rules) && <div className="px-4 pt-1.5"><Button className="w-full" disabled={busy} onClick={() => void loadForms({ submit: true })} data-wa-approve>{busy ? 'Sending' : 'Ask Meta to let the office send it'}</Button></div>}
         </>
       )}
     </div>

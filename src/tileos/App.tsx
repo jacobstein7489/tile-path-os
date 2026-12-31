@@ -317,7 +317,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     /* (Dec 22) Leads: one lead, a new one, bringing them in, the week's goal */
     case 'lead': return <LeadModal id={m.id} level={level} />
     /* (Dec 23) a project at a glance: where it is, what's wrong, what's next — Open for all of it */
-    case 'leadnew': return <LeadNewModal level={level} />
+    case 'leadnew': return <LeadNewModal level={level} id={m.id} />
     case 'leadimport': return <LeadImportModal level={level} clients={m.clients} />
     case 'leadgoal': return <LeadGoalModal level={level} />
     case 'leadpick': return <LeadPickModal level={level} address={m.address} pin={m.pin} />

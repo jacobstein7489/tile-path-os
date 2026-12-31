@@ -26,7 +26,7 @@ import { loadForms, useFormReady } from './waforms-ui'
 import { siteOf as siteManagerOf } from './steps'
 import { TOPICS, whoGets, type WaTopic } from '@/lib/wasort'
 import { splitPage } from '@/lib/walink'
-import { byHand, HAND } from '@/lib/wahand'
+import { byHand, HAND, onceEach } from '@/lib/wahand'
 import { goOwn, ownLink } from './ownwa'
 import { askStates, follow, LineButton, linePage, lineState } from './waline'
 
@@ -51,7 +51,8 @@ export function waChats(s: Store, withAway = false): WaChat[] {
   }
   const out: WaChat[] = []
   by.forEach((list, key) => {
-    const items = [...list].sort((a, b) => noticeTime(a, 0) - noticeTime(b, 0))
+    /* (Dec 31) what he sent from his own phone with a press here comes back from WhatsApp too: once */
+    const items = onceEach(list).sort((a, b) => noticeTime(a, 0) - noticeTime(b, 0))
     /* (Dec 30) what's written on a job goes to our own people's WhatsApp by itself: it's in the chat, but it isn't what's new in it */
     const real = items.filter((n) => !n.wa!.team), last = real[real.length - 1]
     if (!last) return
@@ -239,7 +240,9 @@ export function giveChat(c: WaChat, topic: WaTopic) {
 export async function draftAnswer(s: Store, c: WaChat): Promise<string> {
   const ai = (REAL as any).ai as undefined | ((p: string, pages: Blob[], signal?: AbortSignal, o?: { fast?: boolean }) => Promise<string>)
   if (!ai) return ''
-  const said = c.items.slice(-14).map((n) => `${n.wa!.echo ? 'Office' : c.name}: ${waWords(n).replace(/\s+/g, ' ').slice(0, 400)}`).join('\n')
+  /* (Dec 31: "Hi", and the answer told him an installer was on his way to a leak from last week) when each one was said */
+  const when = (n: Notice) => { const d = new Date(n.wa!.at || ''); return isNaN(+d) ? '' : `${d.toDateString() === new Date().toDateString() ? 'today' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` }
+  const said = c.items.slice(-14).map((n) => `[${when(n)}] ${n.wa!.echo ? 'Office' : c.name}: ${waWords(n).replace(/\s+/g, ' ').slice(0, 400)}`).join('\n')
   const text = said.toLowerCase()
   const jobs = Object.values(s.jobs).filter((j) => j.stage !== 'complete' && (text.includes(j.name.toLowerCase()) || j.name.toLowerCase().split(/\s+/).some((w) => w.length >= 4 && !/^\d+$/.test(w) && text.includes(w)) || (c.who && (j.crew === c.who || j.site === c.who)))).slice(0, 4)
   const made = c.items.flatMap((n) => n.wa?.made || []).map((id) => s.tasks.find((t) => t.id === id)).filter(Boolean).map((t) => `- ${t!.title} (${t!.state === 'done' ? 'done' : 'open'}${t!.due ? `, ${t!.due}` : ''})`)
@@ -250,7 +253,7 @@ export async function draftAnswer(s: Store, c: WaChat): Promise<string> {
     jobs.length ? `\nTheir projects in Tile OS:\n${jobs.map((j) => `- ${j.name}: ${j.stage}${j.pct != null ? `, ${j.pct}%` : ''}${j.dates?.start ? `, starts ${j.dates.start}` : ''}`).join('\n')}` : '',
     made.length ? `\nTo-dos Tile OS made from their messages:\n${made.join('\n')}` : '',
     '',
-    'Write the office\'s next message to them: short and friendly, plain everyday words, at most two sentences, no emojis. Never promise a date or a price Tile OS doesn\'t show; when something is unclear, ask one question. Nothing to answer (a thank-you): a short "Thanks!". Answer with the message only.',
+    'Write the office\'s next message to them: short and friendly, plain everyday words, at most two sentences, no emojis. Answer what they wrote last. What was said on another day is only there so you understand it: don\'t bring it up unless they do. Just a hello: say hello and ask how we can help. Never promise a date or a price Tile OS doesn\'t show, and never say something was done, is being done or someone is on the way unless it says so above: an open to-do isn\'t done, so say we\'re on it and will get back to them. When something is unclear, ask one question. Nothing to answer (a thank-you): a short "Thanks!". Answer with the message only.',
   ].filter(Boolean).join('\n')
   const out = await ai(prompt, [], undefined, { fast: true }).catch(() => '')
   return out.trim().replace(/^["“]|["”]$/g, '').slice(0, 600)

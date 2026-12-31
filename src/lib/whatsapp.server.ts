@@ -4,7 +4,7 @@
  * kind it is (text, a photo, a voice note…) and its media's ids — those are fetched and kept by lib/wamedia.server. */
 import { createHmac, createPublicKey, timingSafeEqual, verify } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { HAND } from "./wahand";
+import { FIRST, HAND } from "./wahand";
 
 const db = () => supabaseAdmin as any;
 /** the code in the webhook's address — made from the server's own key, never stored or shown anywhere else */
@@ -257,6 +257,8 @@ export async function officeWrites(o: { phone: string; first: string; project: s
   }
   const f = await sendForm(o.phone, o.form, [o.first, o.project], undefined, undefined, o.page);
   if (f.ok) { await line(`wa.out.${t0}`, formWords(formOf(o.form)!, [o.first, o.project]), f, { form: o.form, page: PAGE_AT + o.page }); return { ok: true }; }
+  /* (Dec 31) nothing Meta has to approve: someone in the office sends it, from his own WhatsApp */
+  if (f.why === FIRST) return { ok: false, hand: true, why: FIRST };
   const w = await sendForm(o.phone, "reply", [o.first, o.project]);
   if (!w.ok) return { ok: false, why: w.why };
   const q = `wa.q.${t0.toString(36)}`;

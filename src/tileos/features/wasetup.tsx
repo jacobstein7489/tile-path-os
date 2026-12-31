@@ -1,10 +1,11 @@
 /* Settings, Connections: WhatsApp.
+ * (Dec 31, 8:08) No "Send to Meta for approval" any more: it's what closed the number (lib/wahand).
  * (Dec 29, 16:57, Jacob, with a picture of it: "need me to do something here? and can you clean this page a bit") It was the whole
  * setup, every message Meta looks at and a box to try it, all open at once. Now it says where it stands in one line, and what's his to
  * decide: who gets a message, and what goes out by itself. The rest is there when it's asked for (···). Not connected yet: the steps,
  * and nothing else */
 import * as React from 'react'
-import { Check, ChevronDown, Copy, FlaskConical, Hand, Link2, ListChecks, MessageCircle, MoreHorizontal, RefreshCw, Send } from 'lucide-react'
+import { Check, ChevronDown, Copy, FlaskConical, Hand, Link2, ListChecks, MessageCircle, MoreHorizontal, Send } from 'lucide-react'
 import { Avatar, Button, ROUND_BTN, TextArea } from '@/tileos/components/ui/core'
 import { Card } from '@/tileos/components/ui/page'
 import { Menu, MenuItem, MenuSep, Modal } from '@/tileos/components/ui/overlay'
@@ -12,7 +13,8 @@ import { SearchSelect } from '@/tileos/components/ui/select'
 import { cn } from '@/tileos/lib/utils'
 import { REAL } from '@/tileos/lib/save'
 import { toast } from '@/tileos/lib/pop'
-import { useStore } from '@/tileos/store'
+import { useStore, type Store } from '@/tileos/store'
+import { TODAY, addDays, md } from '@/tileos/lib/today'
 import { PEOPLE, CREWS, crewInfo, type PersonKey } from '@/tileos/data/model'
 import { WA_FORMS, formWords, type WaAuto, type WaFormKey } from '@/lib/waforms'
 import { TOPICS, whoGets, type WaWho } from '@/lib/wasort'
@@ -21,11 +23,13 @@ import { Switch } from './automations'
 import { loadForms, setWaAuto, STATUS, useWaForms } from './waforms-ui'
 import { officePhone, phoneShown } from './wachat'
 import { useHand } from './ownwa'
+import { formsOff } from '@/lib/wahand'
 import { askSure } from '@/tileos/components/ui/sure'
 import { phoneOf } from './mytasks'
 import { ten } from './jobchat'
 
 type Con = Awaited<ReturnType<NonNullable<typeof REAL.waConnect>>>
+type Setup = Awaited<ReturnType<NonNullable<typeof REAL.waSetup>>> | null
 const LINE = 'flex min-h-14 items-center gap-4 border-t border-line-2 px-6 py-2 max-sm:px-4'
 const NAME = 'min-w-0 flex-1 text-[0.9375rem] leading-snug text-ink'
 /** what goes out by itself, when it's turned on: in a line each */
@@ -41,24 +45,71 @@ export function WhatsAppCard() {
   const hand = useHand()
   return hand ? <ByHand /> : <Connected />
 }
-/** (Dec 30, 20:51, Jacob: "We can't afford that") the way it is: by hand (lib/wahand), and nothing to set up. Connecting a number is still
- *  there, under ···, for one that can be lost */
+/** (Dec 31) the last thing WhatsApp itself told us: someone wrote, or one of us did on the office's phone. That's how it's known that it's read */
+export function lastRead(s: Pick<Store, 'notices'>, now = Date.now()): { when: string; old: boolean } | null {
+  const t = s.notices.reduce((n, x) => (x.wa && x.wa.to && x.wa.from && !x.id.startsWith('wa.try') ? Math.max(n, Date.parse(x.wa.at || '') || 0) : n), 0)
+  if (!t) return null
+  const d = new Date(t), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, clock = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  return { when: iso === TODAY ? `today, ${clock}` : iso === addDays(TODAY, -1) ? `yesterday, ${clock}` : md(iso), old: now - t > 3 * 86400_000 }
+}
+/** the way it is: Tile OS writes it, he presses send (lib/wahand). (Dec 31, 8:03, Jacob: "The point is that everything goes to one number… the
+ *  system should do things on their own") And the office's number is read: what comes in is in the Inbox, with its to-dos. Answering from
+ *  inside Tile OS is turned on here once Meta said yes to the company */
 function ByHand() {
-  const s = useStore()
-  const connect = () => askSure('Connect a number to Tile OS?', () => s.commit((x) => { x.rules.waSoft = true }, undefined, { undo: false }), 'WhatsApp can close a number that’s connected to software, even when you did nothing wrong. Only use one you can lose, never the office’s.', 'Go on')
+  const s = useStore(), last = lastRead(s), phone = officePhone(s), admin = REAL.cloud && !!REAL.admin
+  const [st, setSt] = React.useState<Setup>(null), [con, setCon] = React.useState<Con | 'busy' | null>(null), [more, setMore] = React.useState<'' | 'steps' | 'try'>('')
+  React.useEffect(() => { if (more === 'steps' && !st && REAL.waSetup) void REAL.waSetup().then(setSt).catch((e) => setSt({ ok: false, why: e?.message || 'Couldn’t check' })) }, [more]) // eslint-disable-line react-hooks/exhaustive-deps
+  const connect = () => { if (!REAL.waConnect || con === 'busy') return; setCon('busy'); void REAL.waConnect().then(setCon).catch((e) => setCon({ ok: false, why: e?.message || 'Couldn’t reach Tile OS’s server' })) }
+  const soft = () => askSure('Answer from inside Tile OS?', () => s.commit((x) => { x.rules.waSoft = true }, 'You can answer from Tile OS', { sub: 'To anyone who wrote in the last day.', undo: false }), 'Only once Meta said yes to the company. Until then WhatsApp doesn’t let it out.', 'Turn it on')
   return (
-    <div data-wa-card="hand"><Card pad={false}>
+    <div data-wa-card="hand" data-wa-reads={last ? (last.old ? 'old' : '1') : '0'}><Card pad={false}>
       <div className="flex items-center gap-3 px-6 py-4 max-sm:px-4">
         <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-wash-2 text-ink-2"><MessageCircle className="h-5 w-5" /></span>
-        <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">WhatsApp</span><span className="block text-[0.8125rem] text-muted">You press send. Nothing to set up.</span></span>
-        {REAL.cloud && REAL.admin && (
+        <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">WhatsApp</span><span className="block text-[0.8125rem] text-muted max-sm:whitespace-nowrap">{last && phone ? phoneShown(phone) : 'You press send. Nothing to set up.'}</span></span>
+        {last && (last.old ? <span className="shrink-0 text-right text-[0.84375rem] font-semibold leading-snug text-warn-700 max-sm:max-w-[7.5rem]" data-wa-connected="0">Nothing since {last.when}</span> : <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.84375rem] font-semibold text-ok-600" data-wa-connected="1"><Check className="h-4 w-4" strokeWidth={2.6} />Reading</span>)}
+        {admin && (
           <Menu align="end" width={250} trigger={<button type="button" aria-label="More for WhatsApp" className={cn(ROUND_BTN, 'text-ink-2 hover:bg-wash-2')} data-wa-more><MoreHorizontal /></button>}>
-            <MenuItem icon={<Link2 className="h-4 w-4" />} onSelect={connect} data-wa-soft>Connect a number</MenuItem>
+            {last && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={soft} data-wa-soft>Answer from Tile OS</MenuItem>}
+            {last && <MenuItem icon={<FlaskConical className="h-4 w-4" />} onSelect={() => setMore('try')} data-wa-see-try>Try a message</MenuItem>}
+            <MenuItem icon={<Link2 className="h-4 w-4" />} onSelect={() => setMore('steps')} data-wa-see-steps>{last ? 'How it’s connected' : 'Connect the number'}</MenuItem>
           </Menu>
         )}
       </div>
-      <p className="m-0 border-t border-line-2 px-6 py-4 text-[0.9375rem] leading-relaxed text-ink-2 max-sm:px-4" data-wa-hand-words>Tile OS writes the message and opens his chat. You press send there, from your own phone or computer. When he accepts or approves on our page, it shows here by itself.</p>
-    </Card></div>
+      <p className="m-0 border-t border-line-2 px-6 py-4 text-[0.9375rem] leading-relaxed text-ink-2 max-sm:px-4" data-wa-hand-words>
+        {last ? <>Tile OS reads what comes in and makes the to-dos. The last one came {last.when}. What you send goes from your own WhatsApp, with one press.</> : 'Tile OS writes the message and opens his chat. You press send there, from your own phone or computer. When he accepts or approves on our page, it shows here by itself.'}
+      </p>
+      {last && admin && <WhoRings />}
+    </Card>
+    {more === 'steps' && <Modal level={0} size="md" onClose={() => setMore('')} title="How WhatsApp is connected" sub="Meta can close a number that has software on it. First prove the company to them, in Meta’s Security Center." bodyClass="px-6 pb-6 pt-2 max-sm:px-4"><Steps st={st} has={!!st && st.ok && st.key} con={con} connect={connect} /></Modal>}
+    {more === 'try' && <TryIt onClose={() => setMore('')} />}
+    </div>
+  )
+}
+/** whose phone rings for what comes in: the job, the bills, the prices */
+function WhoRings() {
+  const s = useStore(), team = s.team as { key: string; role?: string; status?: string }[]
+  const people = s.team.filter((m) => m.status !== 'off' && m.role !== 'crew' && m.role !== 'client' && PEOPLE[m.key as PersonKey]).map((m) => m.key as PersonKey)
+  const give = (k: keyof WaWho, p?: PersonKey) => s.commit((x) => { const w = { ...(x.rules.waWho || {}) }; if (p) w[k] = p; else delete w[k]; x.rules.waWho = w }, undefined, { undo: false })
+  return (
+    <section data-wa-who>
+      <h3 className="m-0 border-t border-line-2 bg-wash px-6 py-2 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-4">Whose phone rings</h3>
+      {TOPICS.map((t, i) => {
+        const picked = s.rules.waWho?.[t.key] as PersonKey | undefined, usual = whoGets(t.key, { team })?.to as PersonKey | undefined, who = (whoGets(t.key, { team, rules: s.rules.waWho })?.to || usual) as PersonKey | undefined
+        return (
+          <div key={t.key} className={cn(LINE, !i && 'border-t-0')} title={t.about} data-wa-who-row={t.key}>
+            <span className={NAME}>{t.label}</span>
+            <Menu align="end" width={260} trigger={
+              <button type="button" className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full pl-1 pr-2 text-[0.9375rem] font-medium text-ink transition hover:bg-wash-2" aria-label={`Who gets ${t.label.toLowerCase()}`} data-wa-who-pick={who || ''}>
+                {who ? <><Avatar who={who} size={26} />{PEOPLE[who]?.short}</> : <span className="pl-2 text-muted">Nobody yet</span>}<ChevronDown className="h-4 w-4 text-faint" />
+              </button>
+            }>
+              {people.map((p) => <MenuItem key={p} icon={<Avatar who={p} size={22} />} checked={who === p} hint={PEOPLE[p]?.roleLabel} onSelect={() => give(t.key, p === usual && t.key !== 'job' ? undefined : p)} data-wa-who-person={p}>{PEOPLE[p]?.name}</MenuItem>)}
+              {t.key === 'job' && picked && <><MenuSep /><MenuItem onSelect={() => give('job')} data-wa-who-usual>Each job’s own site manager</MenuItem></>}
+            </Menu>
+          </div>
+        )
+      })}
+    </section>
   )
 }
 function Connected() {
@@ -73,13 +124,10 @@ function Connected() {
   const phone = (now?.ok && now.numbers.find((n) => n.linked)?.phone) || officePhone(s), on = !!phone && (st === null || key)
   /* (17:05: it was locked for a review, and this still said "Connected") what WhatsApp says right now */
   const stand = st?.ok ? st.number : undefined
-  const list = forms.forms || [], left = list.filter((f) => f.status === 'none'), no = list.filter((f) => f.status === 'rejected' || f.status === 'paused'), wait = list.filter((f) => f.status === 'pending')
-  const meta = !list.length ? forms.why || '' : left.length === list.length ? 'Not sent to Meta yet' : no.length ? `Meta said no to ${no.length}` : left.length ? `${left.length} not sent to Meta yet` : wait.length ? 'Waiting for Meta, usually a day' : 'Approved by Meta'
-  const team = s.team as { key: string; role?: string; status?: string }[]
+  const list = forms.forms || [], first = !formsOff(s.rules)
   const people = s.team.filter((m) => m.status !== 'off' && m.role !== 'crew' && m.role !== 'client' && PEOPLE[m.key as PersonKey]).map((m) => m.key as PersonKey)
   /* (someone who's on, and lost his number since: still there, to turn off. Whoever has the office's own number has it all on his phone) */
   const num = (p: PersonKey) => ten(phoneOf(s, { kind: 'person', key: p })), reach = people.filter((p) => !!s.rules.waTeam?.[p] || (!!num(p) && num(p) !== ten(phone)))
-  const give = (k: keyof WaWho, p?: PersonKey) => s.commit((x) => { const w = { ...(x.rules.waWho || {}) }; if (p) w[k] = p; else delete w[k]; x.rules.waWho = w }, undefined, { undo: false })
   return (
     <div data-wa-card={on ? 'on' : 'off'}><Card pad={false}>
       <div className="flex items-center gap-3 px-6 py-4 max-sm:px-4">
@@ -88,7 +136,7 @@ function Connected() {
         {on && (stand && !stand.ok ? <span className="shrink-0 text-right text-[0.84375rem] font-semibold leading-snug text-warn-700 max-sm:max-w-[7.5rem]" data-wa-connected="0">{stand.word}</span> : <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.84375rem] font-semibold text-ok-600" data-wa-connected="1"><Check className="h-4 w-4" strokeWidth={2.6} />Connected</span>)}
         {REAL.cloud && admin && on && (
           <Menu align="end" width={250} trigger={<button type="button" aria-label="More for WhatsApp" className={cn(ROUND_BTN, 'text-ink-2 hover:bg-wash-2')} data-wa-more><MoreHorizontal /></button>}>
-            <MenuItem icon={<ListChecks className="h-4 w-4" />} onSelect={() => setMore('words')} data-wa-see-words>What Meta approves</MenuItem>
+            {first && <MenuItem icon={<ListChecks className="h-4 w-4" />} onSelect={() => setMore('words')} data-wa-see-words>What Meta approves</MenuItem>}
             <MenuItem icon={<FlaskConical className="h-4 w-4" />} onSelect={() => setMore('try')} data-wa-see-try>Try a message</MenuItem>
             <MenuSep />
             <MenuItem icon={<Link2 className="h-4 w-4" />} onSelect={() => setMore('steps')} data-wa-see-steps>How it’s connected</MenuItem>
@@ -101,37 +149,7 @@ function Connected() {
         : !on ? <div className="border-t border-line-2 px-6 py-5 max-sm:px-4"><Steps st={st} has={key} con={con} connect={connect} /></div>
         : (
           <>
-            {/* the one thing to press, while there is one */}
-            {admin && (!!meta || !list.length) && (
-              <div className={cn(LINE, 'max-sm:flex-wrap max-sm:gap-y-2.5 max-sm:py-3')} data-wa-meta={left.length ? 'send' : no.length ? 'no' : wait.length ? 'wait' : list.length ? 'ok' : ''}>
-                <span className={cn(NAME, left.length > 0 && 'max-sm:basis-full')}>Messages to write first with<span className={cn('block text-[0.8125rem]', no.length ? 'text-bad-600' : 'text-muted')}>{meta || 'Checking with Meta'}</span></span>
-                {left.length > 0 ? <Button variant="primary" icon={<Send />} disabled={forms.busy} onClick={() => void loadForms({ submit: true })} className="max-sm:w-full" data-wa-forms-send>{forms.busy ? 'Sending' : 'Send to Meta for approval'}</Button>
-                  : no.length ? <Button onClick={() => setMore('words')} data-wa-meta-see>See which</Button>
-                  : wait.length ? <button type="button" onClick={() => void loadForms({ force: true })} disabled={forms.busy} aria-label="Check again" title="Check again" className={cn(ROUND_BTN, 'text-ink-2 hover:bg-wash-2 disabled:opacity-50')} data-wa-forms-check><RefreshCw className={cn(forms.busy && 'animate-spin')} /></button>
-                  : list.length > 0 && <Check className="h-5 w-5 shrink-0 text-ok-600" strokeWidth={2.4} />}
-              </div>
-            )}
-            {admin && (
-              <section data-wa-who>
-                <h3 className="m-0 border-t border-line-2 bg-wash px-6 py-2 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-4">Whose phone rings</h3>
-                {TOPICS.map((t, i) => {
-                  const picked = s.rules.waWho?.[t.key] as PersonKey | undefined, usual = whoGets(t.key, { team })?.to as PersonKey | undefined, who = (whoGets(t.key, { team, rules: s.rules.waWho })?.to || usual) as PersonKey | undefined
-                  return (
-                    <div key={t.key} className={cn(LINE, !i && 'border-t-0')} title={t.about} data-wa-who-row={t.key}>
-                      <span className={NAME}>{t.label}</span>
-                      <Menu align="end" width={260} trigger={
-                        <button type="button" className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full pl-1 pr-2 text-[0.9375rem] font-medium text-ink transition hover:bg-wash-2" aria-label={`Who gets ${t.label.toLowerCase()}`} data-wa-who-pick={who || ''}>
-                          {who ? <><Avatar who={who} size={26} />{PEOPLE[who]?.short}</> : <span className="pl-2 text-muted">Nobody yet</span>}<ChevronDown className="h-4 w-4 text-faint" />
-                        </button>
-                      }>
-                        {people.map((p) => <MenuItem key={p} icon={<Avatar who={p} size={22} />} checked={who === p} hint={PEOPLE[p]?.roleLabel} onSelect={() => give(t.key, p === usual && t.key !== 'job' ? undefined : p)} data-wa-who-person={p}>{PEOPLE[p]?.name}</MenuItem>)}
-                        {t.key === 'job' && picked && <><MenuSep /><MenuItem onSelect={() => give('job')} data-wa-who-usual>Each job’s own site manager</MenuItem></>}
-                      </Menu>
-                    </div>
-                  )
-                })}
-              </section>
-            )}
+            {admin && <WhoRings />}
             {/* (Dec 30, 8:11: "people are used to communicate from WhatsApp, including Yakov and David") they stay there: lib/wateam */}
             {admin && (
               <section data-wa-team>
@@ -154,7 +172,8 @@ function Connected() {
             {admin && (
               <section data-wa-auto>
                 <h3 className="m-0 border-t border-line-2 bg-wash px-6 py-2 text-[0.8125rem] font-semibold text-ink-2 max-sm:px-4">What goes out by itself</h3>
-                {BY_ITSELF.map((a, i) => {
+                {/* (Dec 31) the ones that would write first need Meta's approval: off (lib/wahand), so they aren't here */}
+                {BY_ITSELF.filter((a) => first || !a.form).map((a, i) => {
                   const is = !!s.rules.wa?.[a.key], ok = !a.form || list.find((f) => f.key === a.form)?.status === 'approved'
                   return (
                     <label key={a.key} className={cn(LINE, 'cursor-pointer', !i && 'border-t-0')} title={ok ? undefined : 'Once Meta approves it'} data-wa-auto-row={a.key}>

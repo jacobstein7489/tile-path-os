@@ -27,6 +27,7 @@ import { projectFiles } from './wafiles'
 import { isPic, isVid } from '@/lib/wajob'
 import { openWhatsAppTo } from '@/tileos/lib/share'
 import { bareSubject } from '@/lib/mailjob'
+import { minsTo, onceEach, sameSent } from '@/lib/wahand'
 
 const S = () => useStore.getState()
 export const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
@@ -50,7 +51,9 @@ export const written = (s: Pick<Store, 'chat' | 'messages'>, jobId: string): (Ms
 /** the WhatsApps about it: theirs, and ours that were sent from anywhere else (what's sent from here is the message itself) */
 export function waOf(s: Has, jobId: string): Notice[] {
   const me = meOf(s.role), mine = new Set(chatIn(s.chat, jobId).map((m) => m.id)), money = !['site', 'crew'].includes(s.role)
-  return waIn(s.notices, jobId).filter((n) => maySee(s, n, me) && !(n.wa!.msg && mine.has(n.wa!.msg)) && (money || !['po', 'check', 'ask'].includes(linePage(n).page?.kind || '')))
+  /* (Dec 31) sent by hand, and WhatsApp tells it back (the office's number is read): it's the message that's here already */
+  const hand = chatIn(s.chat, jobId).filter((m) => m.to?.some((t) => t.mine)), here = (n: Notice) => !!n.wa!.echo && !!n.wa!.to && hand.some((m) => m.to!.some((t) => t.mine && ten(t.p) === ten(n.wa!.from) && sameSent(onJob(s as unknown as Store, jobId, m.text || whatOf(m)), n.wa!.body, minsTo(t.mine, n.wa!.at))))
+  return onceEach(waIn(s.notices, jobId)).filter((n) => maySee(s, n, me) && !(n.wa!.msg && mine.has(n.wa!.msg)) && !here(n) && (money || !['po', 'check', 'ask'].includes(linePage(n).page?.kind || '')))
 }
 /** (Dec 30) who of us got this one on his own WhatsApp (lib/wateam): his name and whether he read it. What's written on a job goes there
  *  for whoever is switched on in Settings; the message itself is here once */

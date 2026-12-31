@@ -2971,7 +2971,7 @@ function DeletedLately({ me }: { me: PersonKey }) {
         <div key={x.id} className={cn('flex min-h-[3.25rem] items-center gap-3 px-4 py-2.5', i > 0 && 'border-t border-line-2')} data-deleted-row={x.id}>
           <span className="min-w-0 flex-1">
             <span className="block break-words text-[0.9375rem] leading-snug text-ink">{x.title}</span>
-            <span className="block text-[0.8125rem] text-muted">{[x.jobId ? s.jobs[x.jobId]?.name : 'Company', `Deleted by ${x.by === me ? 'you' : PEOPLE[x.by]?.short || 'someone'}`, day(x.at)].filter(Boolean).join(' · ')}</span>
+            <span className="block text-[0.8125rem] text-muted">{[x.jobId ? s.jobs[x.jobId]?.name : x.kind === 'lead' ? 'Lead' : 'Company', `Deleted by ${x.by === me ? 'you' : PEOPLE[x.by]?.short || 'someone'}`, day(x.at)].filter(Boolean).join(' · ')}</span>
           </span>
           <Button size="sm" icon={<RotateCcw />} onClick={() => putBack(x.id)} data-put-back={x.id}>Put back</Button>
         </div>

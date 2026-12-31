@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import { useStore } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { WA_FORMS, type WaAuto, type WaFormKey, type WaFormState } from '@/lib/waforms'
+import { formsOff } from '@/lib/wahand'
 
 type FormsNow = { forms?: WaFormState[]; why?: string; at?: number; busy?: boolean }
 export const useWaForms = create<FormsNow>(() => ({}))
@@ -13,6 +14,8 @@ export const useWaForms = create<FormsNow>(() => ({}))
 export async function loadForms(o: { force?: boolean; submit?: boolean } = {}): Promise<void> {
   const st = useWaForms.getState()
   if (!REAL.waForms || st.busy) return
+  /* (Dec 31) nothing goes to Meta for approval: there are none, and nobody is asked */
+  if (formsOff(useStore.getState().rules)) { if (!st.forms || st.forms.length) useWaForms.setState({ forms: [], why: undefined, at: Date.now() }); return }
   if (!o.force && !o.submit && st.at && Date.now() - st.at < 10 * 60 * 1000) return
   useWaForms.setState({ busy: true })
   const r = await REAL.waForms(!!o.submit).catch((e) => ({ ok: false as const, why: String(e?.message || 'Couldn’t reach Tile OS’s server') }))

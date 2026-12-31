@@ -91,6 +91,8 @@ export interface Rules {
   /** (Dec 30, 20:51) another number is connected to Tile OS on purpose, one that can be lost: it sends on WhatsApp by itself. Not set, the way
    *  it is: WhatsApp goes by hand, from whoever sends it (lib/wahand) */
   waSoft?: boolean
+  /** (Dec 31) the messages Meta approves: off, and nothing here turns them on (lib/wahand) */
+  waForms?: boolean
   /** (Dec 27) who gets what on the office's WhatsApp (Settings, WhatsApp): the job, the bills, the prices (none picked: the usual one) */
   waWho?: import('@/lib/wasort').WaWho
   /** (Dec 30) who of us gets what's written on his jobs on his own WhatsApp, and answers from there (Settings, WhatsApp) */
@@ -159,7 +161,7 @@ export interface Rules {
 }
 
 /** (Dec 8) something deleted — what it was, who deleted it and when, and all of it, to put back */
-export type Trashed = { id: string; kind: 'task' | 'ipo'; title: string; jobId?: string; by: PersonKey; /** when (ISO) */ at: string; data: any }
+export type Trashed = { id: string; kind: 'task' | 'ipo' | 'lead'; title: string; jobId?: string; by: PersonKey; /** when (ISO) */ at: string; data: any }
 /** deleted lately: this one first, nothing older than 30 days */
 export function toTrash(s: Data, x: Omit<Trashed, 'at' | 'id'> & { id: string }) {
   const keep = Date.now() - 30 * 86400000
