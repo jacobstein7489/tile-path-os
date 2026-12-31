@@ -24,7 +24,8 @@ export function fitWords(text: string, room: number, font: string, spacing = 0):
   const words = t.split(/\s+/)
   for (let n = words.length - 1; n >= 1; n--) {
     let w = words.slice(0, n)
-    while (w.length > 1 && SMALL.has(w[w.length - 1].toLowerCase().replace(/[,.:;]$/, ''))) w = w.slice(0, -1)
+    /* (Dec 31: "Book the return visit · 2") a count whose word didn't fit goes with it */
+    while (w.length > 1 && (SMALL.has(w[w.length - 1].toLowerCase().replace(/[,.:;]$/, '')) || (w[w.length - 2] === '·' && /^\d+$/.test(w[w.length - 1])))) w = w.slice(0, -1)
     const out = w.join(' ').replace(/[,:;·–—\-/+]+$/, '').trim()
     if (widthOf(out, font, spacing) <= room) return out
   }

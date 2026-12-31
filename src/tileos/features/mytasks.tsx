@@ -685,7 +685,9 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
      them (the one list on the project): its words and its button say that step */
   const tn0 = touch.length && job && !done ? touchNext(s, job) : null
   const tn = tn0 && tn0.task?.id === t.id ? tn0 : null
-  const touchWords = !touch.length ? '' : tn && tn.step !== 'fix' ? tn.what : noOne ? `Pick who does ${noOne === 1 ? 'it' : 'them'} · ${noOne} ${noOne === 1 ? 'touch-up' : 'touch-ups'}` : touchupsWords(touch)
+  /* (Dec 31, 16:57, Jacob: "828 Clyde, 5 left to fix, and then another task… which of the things goes in here?") it's the job's list of
+     touch-ups, all of them on one line: it says so */
+  const touchWords = !touch.length ? '' : tn && tn.step !== 'fix' ? tn.what : noOne ? `Pick who does ${noOne === 1 ? 'it' : 'them'} · ${noOne} ${noOne === 1 ? 'touch-up' : 'touch-ups'}` : touchupsWords(touch, true)
   /* (Dec 18, Jacob: "I don't need this order tab. I need a done tab… It shouldn't be like those stupid steps.") Its
      button: what the app itself does next for it (send the crew list, chase the PO, remind the GC…), waiting → Follow
      up, someone else's → Remind them. Anything someone made: Done — one tap, it's done. Only a real order of tile or
@@ -731,7 +733,7 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
       onClick={() => s.open({ t: 'task', id: t.id })}
       win={{ t: 'task', id: t.id }}
       icon={t.everyone ? <Megaphone /> : t.repeat ? <Repeat /> : React.createElement(lineIcon(t, tagOfTask(s, t)))}
-      title={touch.length ? <TouchWords lead={touchWords} items={touch} /> : waitTitle(t) || cleanTitle(t.short || t.title, job)}
+      title={touch.length ? touchWords : waitTitle(t) || cleanTitle(t.short || t.title, job)}
       long={!touch.length && !waitTitle(t) && t.short && t.short !== t.title ? oneLineWords(cleanTitle(t.title, job)) : undefined}
       aboutWho={!job ? (() => { const pl = taskPlace(s, t, t.owner || me0); const n = pl.talk ? talkName(s, pl.talk) : ''; return n && !/^(someone|somebody|they|them|the [a-z]+)$/i.test(n.trim()) ? n : undefined })() : undefined}
       detail={detail}
@@ -1534,38 +1536,6 @@ const lineDay = (l: Line): string => {
 /** (Dec 31, 12:22, Jacob: "I want to be able to sort the today, let's say by job… so I can see all the… next") a part's lines by a
  *  column's name, everything of one job together. In the same job they stay in the day's own order */
 export const sortLines = (s: Store, lines: Line[], sort: Sort, me: PersonKey): Line[] => (!sort ? lines : sortRows(spreadLines(lines), sort, { job: (l) => (l.k === 'did' ? l.d.where : s.jobs[projectKeyOf(l)]?.name), what: (l) => lineSaid(s, l), who: (l) => lineWith(s, l, me), when: lineDay }))
-
-/** a touch-ups line: how far along first ("5 to fix"), then each one with its number (the same order and numbers as in
- *  its window) — what's still to fix (all fixed: what's to check), four of them and how many more — so it reads as a
- *  list, not one long sentence. Each one stays whole (it goes on to the next line as one). A phone: how far along only
- *  (the line's too narrow for a list — Open list has them) */
-function TouchWords({ lead, items }: { lead: string; items: { id: string; text: string; status: string }[] }) {
-  const small = useSmall()
-  /* (a line that says its next step first — "Check the touch-ups · 4 to fix" — has room for two) */
-  /* the count only — each one, numbered, is in its window */
-  const shown = small ? 0 : 0
-  const open = items.filter((p) => p.status === 'open')
-  const list = open.length ? open : items.filter((p) => p.status === 'verify')
-  /* the numbered ones in their own column after "5 to fix": a second line starts under the first one, not under the
-     count */
-  return (
-    <span className="flex min-w-0 items-baseline gap-x-3" data-touch-words>
-      {/* (Dec 1) its words wrap to a second line when long — never run under the red dot at the end of the line */}
-      <span className="min-w-0 break-words font-medium text-ink" data-touch-lead>{lead}</span>
-      {shown > 0 && list.length > 0 && (
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-3.5 gap-y-0.5">
-          {list.slice(0, shown).map((p, i) => (
-            <span key={p.id} className="inline-flex min-w-0 max-w-full items-baseline gap-1.5 text-muted" data-touch-item>
-              <span className="inline-flex h-[1.0625rem] min-w-[1.0625rem] shrink-0 -translate-y-px items-center justify-center self-center rounded-full bg-wash-2 px-1 text-[0.6875rem] font-semibold leading-none tnum text-ink-2" aria-hidden>{i + 1}</span>
-              <span className="min-w-0 break-words">{p.text.replace(/\.$/, '')}</span>
-            </span>
-          ))}
-          {list.length > shown && <span className="whitespace-nowrap text-faint" data-touch-more>+{list.length - shown} more</span>}
-        </span>
-      )}
-    </span>
-  )
-}
 
 /* ================= a person's lists — one place decides what's on each ================= */
 /* The page, its five numbers, the number on Today in the menu and the admin's Everyone all come from here: what's

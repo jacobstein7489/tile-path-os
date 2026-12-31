@@ -93,10 +93,10 @@ export function touchNext(s: Pick<Store, 'punch' | 'tasks' | 'bookings' | 'team'
   const late = !!iso && iso < TODAY
   const when = iso ? (late ? `Was due ${labelFromIso(iso)}` : labelFromIso(iso)) : undefined
   /* every one left is on hold: it says what they wait on — nobody's move until that comes */
-  if (toFix.length && !ready.length) return { ...base, step: 'fix', crew, what: `${touchupsWords(all)} · ${held[0].note}`, button: 'All checked', short: 'Open list', who: most(owners) }
+  if (toFix.length && !ready.length) return { ...base, step: 'fix', crew, what: `${touchupsWords(all, true)} · ${held[0].note}`, button: 'All checked', short: 'Open list', who: most(owners) }
   /* still to fix: whoever fixes them has it — an installer until their day is over (then whoever checks goes and
      looks); someone of ours who does them himself until they're done (late in red, like any to-do) */
-  if (toFix.length && (!crew || (!late && !visited))) return { ...base, step: 'fix', crew, what: touchupsWords(all), button: 'All checked', short: 'Open list', who: most(owners), iso, when, late }
+  if (toFix.length && (!crew || (!late && !visited))) return { ...base, step: 'fix', crew, what: touchupsWords(all, true), button: 'All checked', short: 'Open list', who: most(owners), iso, when, late }
   /* fixed (or their day has gone by): whoever checks them goes and looks */
   const words = touchupsWords(all).replace(/^All fixed · /, '')
   return { ...base, step: 'check', crew, what: `Check the touch-ups · ${words}`, button: 'All checked', short: 'Check them', who: checker, iso, when, late }
