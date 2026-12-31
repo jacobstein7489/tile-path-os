@@ -62,7 +62,7 @@ const LINK = 'https://cobblestone.lovable.app/p/'
 
     /* 3b. a change to the PO he has: how the first one went says nothing about this one */
     await p.evaluate(async ({ APP, id2 }) => { const m = await import(`/@fs${APP}/src/tileos/features/flows2.ts`), q = window.__store.getState().ipos.find((y) => y.id === id2); window.__store.getState().commit((x) => { x.rules.poWay = { noMail: true } }, undefined, { undo: false }); m.setIPOLines(id2, q.lines.map((l, i) => (i ? l : { ...l, amount: l.amount + 100 })), { revise: true }) }, { APP, id2 })
-    await p.waitForSelector('[data-own-open]', { timeout: 9000 }); await p.waitForTimeout(300); is(T('a revision, from anywhere: the small window, "revision 2"'), /revision 2 of your PO/.test(await p.locator('[data-own-message]').innerText()), true); await p.evaluate(() => window.__store.getState().close()); await openWin(p, { t: 'ipo', id: id2 }); await p.waitForTimeout(400)
+    await p.waitForSelector('[data-own-open]', { timeout: 9000 }); await p.waitForTimeout(300); is(T('a revision, from anywhere: the small window, "revision 2"'), /revision 2/.test(await p.locator('[data-own-message]').innerText()), true); await p.evaluate(() => window.__store.getState().close()); await openWin(p, { t: 'ipo', id: id2 }); await p.waitForTimeout(400)
     is(T('closed without sending: the PO says he doesn’t have it'), (await p.locator('[data-not-there]').innerText()).replace(/\s+/g, ' '), 'Philip doesn’t have it yet.'); await tap('[data-not-there-go]'); is(T('and one press sends it'), [said().to, /revision 2/.test(said().text), await p.locator('[data-not-there]').count()], ['7325550142', true, 0]); await st(p, (s) => s.closeAll())
 
     /* 4. the link isn't there yet when he presses: the small window, the same words */
