@@ -2,7 +2,7 @@
  * outside answered what the office sent him, on the page his link opens: David on a PO, an installer on his. Whoever sent it hears it
  * right then, with the app closed too: in the Inbox with its number, on the phones that get notifications, and by email. */
 import { briefMail, type MailLook } from "./mailkit";
-import { fit, place, under } from "./pushwords";
+import { place, say } from "./pushwords";
 
 const T = "tileos_records", SITE = "https://cobblestone.lovable.app";
 export const mails = (l: unknown[]) => Array.from(new Set(l.map((x) => String(x || "").trim().toLowerCase()).filter((x) => /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(x))));
@@ -24,8 +24,8 @@ export async function companyMail(db: any, to: string[], subject: string, html: 
 export type Told = {
   /** its line in the Inbox: the moment is in it, and it's the same whoever puts it there */ id: string;
   jobId?: string; /** the job's name */ job: string;
-  /** what he did: "David sent back Philip’s PO" */ head: string; /** the one thing to know: what he wrote, or what he changed, in a few
-   *  words (the phone, the Inbox) */ more?: string; /** all of it, for the email */ full?: string;
+  /** what he did: "David sent back Philip’s PO". A phone says that and the address, nothing else */ head: string; /** what he wrote, in his
+   *  words: in the Inbox */ more?: string; /** and what he changed: in the email */ full?: string;
   /** who it was, when he's one of ours: never told about himself */ by?: string;
   /** whoever sent it to him (his key). Not known: the owner */ to?: string;
   /** what it opens */ open: { t: string; [k: string]: unknown };
@@ -51,7 +51,7 @@ export async function tellOffice(db: any, m: Told): Promise<void> {
       const tag = `n:${person}:${m.id}`;
       const { error } = await db.from("tileos_push_sent").insert({ tag });
       if (error) continue;
-      const fails = { n: 0 }, n = await sendTo(ds, { title: m.head, body: under(place(m.job), fit(m.more)), tag, open: m.open } as Parameters<typeof sendTo>[1], fails);
+      const fails = { n: 0 }, n = await sendTo(ds, { ...say(m.head, m.job), tag, open: m.open } as Parameters<typeof sendTo>[1], fails);
       if (!n && fails.n) await db.from("tileos_push_sent").delete().eq("tag", tag);
     }
   });

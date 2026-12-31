@@ -118,14 +118,6 @@ export function briefWords(changed: (string | Change)[] | undefined, lines: Pick
   const l = briefOf(changed, lines).map((b) => b.words);
   return l.slice(0, most).join(". ") + (l.length > most ? `, and ${l.length - most} more` : "");
 }
-/** (Dec 30, 20:16, Jacob: "cut it down to what it needs to say") on a phone: the one thing that changed ("Wall Tile $3.75 → $4"), or how
- *  many. Nothing changed: nothing */
-export function changeWords(changed: (string | Change)[] | undefined, lines: Pick<Line, "item" | "room">[]): string {
-  const l = briefOf(changed, lines), b = l[0];
-  if (!b) return "";
-  const said = b.from ? `${b.what.replace(/\s+install(?:ation)?$/i, "")} ${b.from} → ${b.to}` : b.words;
-  return l.length === 1 && said.length <= 44 ? said : `${l.length} ${l.length === 1 ? "change" : "changes"}`;
-}
 /** what it came to before: his lines now, with the prices that changed put back. Not known for sure: nothing */
 export function sumBefore(changed: string[] | undefined, lines: Line[]): number | undefined {
   const left = [...lines];

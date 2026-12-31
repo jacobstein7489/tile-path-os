@@ -9,7 +9,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { renderCheck } from "./checkpage";
 import { renderAsk, renderNoPO, withChanges, NO_REASONS } from "./popage";
-import { briefOf, briefWords, cash, changesOf, changeWords, diffOf, linesFrom, stampOf, sumOf, type Line } from "./poline";
+import { briefOf, briefWords, cash, changesOf, diffOf, linesFrom, stampOf, sumOf, type Line } from "./poline";
 import { firstName } from "./pushwords";
 import { PEOPLE } from "@/tileos/data/model";
 import { briefMail, sizeOf } from "./mailkit";
@@ -177,7 +177,7 @@ async function checked(io: Io, id: string, f: Form): Promise<Said> {
       }
     }
     /* (Dec 30, 19:23, Jacob: "why didn't I get a notification if he sent it back to me?") whoever sent it to him hears it now */
-    const did = short ? `He changed: ${short}` : "", said = send || !note ? "" : `“${note}”`, full = [said, did].filter(Boolean).join(" ") || (send ? "No changes" : undefined), more = said || changeWords(diff, had) || undefined;
+    const did = short ? `He changed: ${short}` : "", said = send || !note ? "" : `“${note}”`, full = [said, did].filter(Boolean).join(" ") || (send ? "No changes" : undefined), more = said || undefined;
     await io.tell({ id: `poc-${id}-${now.getTime()}`, jobId: p.jobId, job: name, head: send ? `${c.who} sent ${to} his ${again ? "revised " : ""}PO` : `${c.who} sent back ${to}’s PO`, more, full, by: c.key, to: senderOf(p.log, (k) => k !== c.key && k !== p.crew && k !== "system"), open: { t: "ipo", id }, total: cash(sumOf(next)), sub: [`${to}’s pay`, sizeOf(next)].filter(Boolean).join(" · ") }).catch(() => undefined);
     return "ok";
   }

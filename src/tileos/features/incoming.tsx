@@ -10,7 +10,7 @@ import { useStore, meOf, NOW, type Store } from '@/tileos/store'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
 import { REAL } from '@/tileos/lib/save'
 import type { Task, Notice } from '@/tileos/data/work'
-import { updatesFor, readNotice, summaryOf, readUpdate, isTalk, isAnswer } from './inbox'
+import { updatesFor, readNotice, summaryOf, readUpdate, isTalk } from './inbox'
 import { TODAY, TOMORROW, labelFromIso, isoFromLabel, dow } from '@/tileos/lib/today'
 import { isGcWait, toldGc } from './gcwait'
 import { timeLabel, parseTime, type CalEvent } from '@/tileos/data/calendar'
@@ -127,7 +127,7 @@ function newsNow(s: Store): News[] {
   updatesNow(s).filter((n) => !n.mail).filter((n) => n.wa || !/^(Note|Urgent|New) from /.test(n.text)).forEach((n) => {
     if (n.wa?.whose && n.wa.whose !== me) return
     const v = readNotice(n, jobOf(n.jobId))
-    out.push({ key: updTag(n), who: v.who, title: summaryOf(n, v), sub: line(n.wa ? 'WhatsApp' : undefined, jobOf(n.jobId), isAnswer(n) ? v.extra : undefined), open: () => { readUpdate(n.id); const st = useStore.getState(); if (n.open?.t) st.open(n.open as never); else st.go({ page: 'inbox' }) } })
+    out.push({ key: updTag(n), who: v.who, title: summaryOf(n, v), sub: line(n.wa ? 'WhatsApp' : undefined, jobOf(n.jobId)), open: () => { readUpdate(n.id); const st = useStore.getState(); if (n.open?.t) st.open(n.open as never); else st.go({ page: 'inbox' }) } })
   })
   /* what has a time: only at its time (ten minutes), never what passed while the app was closed */
   const due = dueNow(s, now), at = (min: number) => now - min <= 10

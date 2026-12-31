@@ -1,6 +1,6 @@
-/* (Dec 30, 20:16, Jacob: "you see how the things come on, like a whole sentence. I think we can cut it down to what it needs
- * to say") What a phone says: on top what it is, in a few words; under it the job and the one thing to know. Never a
- * sentence, never the job twice. (The "from Tile OS" between the two is the iPhone's own: it puts it on everything that comes
+/* (Dec 30, 20:16, Jacob: "cut it down to what it needs to say"; 20:32: "if David sent Leo his PO, you should show us that and
+ * the address… It's the same with whatever") What a phone says: what it is, and the address under it. Nothing else: what
+ * changed, how many, who else is late are all in the app, a tap away. (The "from Tile OS" between the two is the iPhone's own: it puts it on everything that comes
  * from an app added from a website, and nothing here can take it off.)
  * No store and no server here: remind.server, tellus.server and chatdue say it with these, and it's tested on its own. */
 
@@ -43,10 +43,18 @@ export function bare(title: string, job?: string): string {
   const j = esc(job.trim());
   return t.replace(new RegExp(`^Bring to ${j}:\\s*`, "i"), "Bring ").replace(new RegExp(`\\s*(?:[—–·,:-]|\\bat|\\bfor|\\bto|\\bin)\\s*${j}\\.?$`, "i"), "").trim() || t;
 }
-/** the line under it: what's there, with a dot between */
-export const under = (...x: (string | undefined | null | false)[]): string => x.filter(Boolean).join(" · ");
 /** which job, unless the words over it say it already */
-export const jobUnder = (said: string, job?: string): string => (job && !said.toLowerCase().includes(job.trim().toLowerCase()) ? place(job) : "");
+const jobUnder = (said: string, job?: string): string => (job && !said.toLowerCase().includes(job.trim().toLowerCase()) ? place(job) : "");
+/** a phone has one line for what's on top, and cuts it there (about this much fits, next to when it came) */
+const TOP = 34;
+/** what it is, and the address under it. More words than the top line holds: the address on top, and all of the words under it.
+ *  `or`: what's on top when they're long and there's no address */
+export function say(what: string, job?: string, or = "To do"): { title: string; body: string } {
+  const w = bare(what, job), at = jobUnder(w, job);
+  return w.length <= TOP ? { title: w, body: at } : { title: at || or, body: fit(w, 160) };
+}
+/** the to-do in as few words as it has: all of them when they fit */
+export const fewest = (title: string, short: string | undefined, job?: string): string => { const t = bare(title, job); return t.length <= TOP || !short ? t : bare(short, job); };
 /** what someone wrote: whole words, and no more than a phone shows */
 export function fit(x: string | undefined, most = 120): string {
   const t = String(x || "").replace(/\s+/g, " ").trim();
@@ -54,5 +62,3 @@ export function fit(x: string | undefined, most = 120): string {
   const cut = t.slice(0, most - 2), at = cut.lastIndexOf(" ");
   return `${(at > most / 2 ? cut.slice(0, at) : cut).replace(/[\s,.;:·-]+$/, "")}...${/^“/.test(t) ? "”" : ""}`;
 }
-/** "3 to-dos", "1 project" */
-export const some = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
