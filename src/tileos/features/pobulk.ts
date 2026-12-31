@@ -53,32 +53,37 @@ export function bulkGroups(rows: BulkRow[]): BulkGroup[] {
 export const bulkStart = (gs: BulkGroup[], want?: BulkWhat): BulkWhat => (want && (want.startsWith('room:') || gs.some((g) => g.what === want)) ? want : !want && gs.some((g) => g.what === 'floors') ? 'floors' : 'all')
 export type BulkDone = { rows: BulkRow[]; /** which lines (by place) */ hit: number[]; before: number; after: number; /** how much came off */ off: number; unit: string }
 /** the lines as they'd be. A line with no quantity keeps its pay when the rate is set (there's nothing to multiply) */
-export function bulkApply(rows: BulkRow[], what: BulkWhat, how: BulkHow, value: number): BulkDone {
-  const mine = picks(what), ls = rows.filter(mine), us = Array.from(new Set(ls.filter((l) => l.n).map(unit).filter(Boolean)))
+export const bulkApply = (rows: BulkRow[], what: BulkWhat, how: BulkHow, value: number): BulkDone => bulkOn(rows, picks(what), how, value, what.startsWith('item:'))
+/** the same, on whichever lines (`own`: they were picked by name, so work with no pay of its own is changed too) */
+export function bulkOn(rows: BulkRow[], mine: (l: BulkRow, i: number) => boolean, how: BulkHow, value: number, own = false): BulkDone {
+  const ls = rows.filter(mine), us = Array.from(new Set(ls.filter((l) => l.n).map(unit).filter(Boolean)))
   const said = us.length === 1 ? us[0] : 'SF', u = said.toLowerCase()
   const counts = (l: IPOLine) => !!l.n && unit(l).toLowerCase() === u
   const share = how === 'less' ? Math.min(100, Math.max(0, value)) / 100 : 0
   const hit: number[] = []
   let off = 0
-  const next = rows.map((l, i) => {
-    if (!mine(l)) return l
+  const next = rows.map((l0, i) => {
+    if (!mine(l0, i)) return l0
+    /* (Dec 31) work with no pay of its own (metals) isn't given one with everything else: only when it's the one picked */
+    if (l0.free && !l0.amount && !own) return l0
+    const { free: _none, ...l } = l0
     if (how === 'rate') {
-      if (!l.n || !(value > 0)) return l
+      if (!l.n || !(value > 0)) return l0
       hit.push(i)
       return { ...l, rate: two(value), amount: Math.round(l.n * two(value)) }
     }
     if (how === 'percent') {
-      if (!value || (!l.amount && !l.rate)) return l
+      if (!value || (!l.amount && !l.rate)) return l0
       hit.push(i)
       const x = 1 + value / 100
       if (l.rate && l.n) { const r = Math.max(0, two(l.rate * x)); return { ...l, rate: r || undefined, amount: Math.round(l.n * r) } }
       return { ...l, amount: Math.max(0, Math.round(l.amount * x)) }
     }
-    if (!counts(l) || !(share > 0)) return l
+    if (!counts(l) || !(share > 0)) return l0
     hit.push(i)
     const n = some(l.n! * (1 - share))
     off += l.n! - n
-    return { ...l, n: n || undefined, qty: n ? `${n.toLocaleString('en-US')} ${unit(l)}`.trim() : '', amount: l.rate ? Math.round(n * l.rate) : Math.round(l.amount * (1 - share)) }
+    return { ...l0, n: n || undefined, qty: n ? `${n.toLocaleString('en-US')} ${unit(l)}`.trim() : '', amount: l.rate ? Math.round(n * l.rate) : Math.round(l.amount * (1 - share)) }
   })
   return { rows: next, hit, before: sum(rows), after: sum(next), off: two(off), unit: said }
 }

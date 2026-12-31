@@ -10,10 +10,21 @@ import { qbEstimatesCached, approvedFor, estStanding, type QbEst } from './qbsco
 import { headParts } from '@/lib/estheads'
 import { asideSays, memoSays, noPrice } from '@/lib/memo'
 import { qbRooms, calm } from './qbestlist'
+import { unpaidOf, type PayRule, type Unpaid } from '@/lib/unpaid'
 
 type S = Pick<Store, 'jobs' | 'items' | 'rules'>
-/** work installers aren't paid for: set on a line of a PO ("Never pay for this"); saddles, until someone says otherwise */
-export const noPay = (s: Pick<Store, 'rules'>, key: string, name: string) => s.rules.noPay?.[key] ?? /\bsaddles?\b/i.test(name)
+/** work installers aren't paid for (lib/unpaid): saddles aren't on his PO, metals are on it with no pay, until someone says otherwise
+ *  ("Never pay for this", "No pay", "Pay for this") */
+export const payRule = (s: Pick<Store, 'rules'>, key: string, name: string | undefined, words: string, material?: boolean): Unpaid => unpaidOf(s.rules.noPay as Record<string, PayRule> | undefined, key, name, words, material)
+/** a kind of work with no pay of its own on every PO */
+export const isFree = (s: Pick<Store, 'rules' | 'items'>, itemId: string): boolean => { const it = s.items.find((i) => i.id === itemId); return payRule(s, itemId, it?.name, '', it?.type === 'material') === 'free' }
+/** what decides it for a line: its item, or its words when it has none */
+export const payKey = (l: Pick<IPOLine, 'itemId' | 'item'>) => l.itemId || `d:${l.item.toLowerCase().slice(0, 60)}`
+/** a line of work that has no pay, with no price on it: that's how it is, wherever it came from (typed in by hand, or saved before) */
+export function withFree<T extends IPOLine>(s: Pick<Store, 'rules' | 'items'>, ls: T[]): T[] {
+  const none = (l: T) => !l.amount && !l.rate && !l.free && !!l.item.trim() && payRule(s, payKey(l), s.items.find((i) => i.id === l.itemId)?.name, l.item) === 'free'
+  return ls.some(none) ? ls.map((l) => (none(l) ? { ...l, free: true } : l)) : ls
+}
 export type EstPO = { lines: IPOLine[]; /** (Dec 28) what the customer pays for each line (0: it's in another line's price). The office's eyes only: never on the PO itself */ sold: number[]; /** …and a price that's for a whole room, not for one of its lines */ whole: { room: string; amount: number }[]; /** (Dec 30, 20:34) what the estimate's own memo says that matters: the office's eyes only */ memo?: string; /** left off, with their names */ off: { key: string; name: string }[]; /** something on the estimate to look at (a discount) */ look: string[] }
 type Said = Pick<QbEstLine, 'item' | 'desc' | 'qty'>
 const itemOf = (items: S['items'], l: Said) => { const n = (l.item || '').trim().toLowerCase(); const last = n.split(':').pop()!; return /[a-z0-9]/.test(n) ? items.find((i) => (i.qb || '').toLowerCase() === n || i.name.toLowerCase() === n) || items.find((i) => i.name.toLowerCase() === last || (i.qb || '').toLowerCase() === last) : undefined }
@@ -73,12 +84,13 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
   const add = (l: QbEstLine, room: string, floor?: string, covers: QbEstLine[] = [], about?: string) => {
     const { it, words, name, n, qty } = workOf(s.items, l)
     const key = it?.id || `d:${words.toLowerCase().slice(0, 60)}`
-    if ((it?.type === 'material' && s.rules.noPay?.[key] !== false) || noPay(s, key, `${name} ${words}`)) { off.set(key, name); return }
-    const r = it ? rate(it.id) : 0
+    const un = payRule(s, key, it?.name, words, it?.type === 'material')
+    if (un === 'off') { off.set(key, name); return }
+    const r = it && !un ? rate(it.id) : 0
     /* the estimate's own words, when they say more than the item's name — or what a whole room's price is for */
     const memo = memoOf(l), more = (it && words && words.toLowerCase() !== name.toLowerCase() ? memo : memo.slice(1)).join('\n')
     const note = covers.length ? `Includes ${Array.from(new Set(covers.map((c) => { const n1 = itemFor(c)?.name, m = n1 ? memoSays(c.desc, n1) : ''; return n1 ? `${n1}${m ? ` (${m})` : ''}` : wordsOf(c) }))).join(', ')}` : more
-    lines.push({ item: name, ...(it ? { itemId: it.id } : {}), n, ...(r ? { rate: r } : {}), qty, amount: Math.round(n * r), ...(room ? { room } : {}), ...(floor ? { floor } : {}), ...(note ? { note } : {}), ...(about ? { about } : {}) })
+    lines.push({ item: name, ...(it ? { itemId: it.id } : {}), n, ...(r ? { rate: r } : {}), qty, amount: Math.round(n * r), ...(room ? { room } : {}), ...(floor ? { floor } : {}), ...(note ? { note } : {}), ...(about ? { about } : {}), ...(un ? { free: true } : {}) })
     sold.push(l.amount || 0)
   }
   for (const e of ests) {

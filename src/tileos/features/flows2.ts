@@ -17,7 +17,7 @@ import { startJob } from './flows'
 import { realOwner, siteOf } from './steps'
 import { mailLive, emailCrewList } from './mailout'
 import { REAL } from '@/tileos/lib/save'
-import { poFromEstimates, jobEsts, sameWork, blankPO } from './poest'
+import { poFromEstimates, jobEsts, sameWork, blankPO, payRule } from './poest'
 import { skipPO, letGo, keepWork } from './podraft'
 import { showPop } from '@/tileos/lib/pop'
 import { qbLive, pushEstimate } from './qbsync'
@@ -302,10 +302,11 @@ export function draftIPOLines(s: any, jobId: string, crew?: string | null, /** f
   }))
   /* (Dec 26, 22:41, Jacob: "It just pulls in master shower install per plans 1370. Like, come on") nothing measured and no
      estimate: nothing to pay for yet. Never a line, or a price, that nobody wrote */
-  return Object.entries(byItem).filter(([id]) => items.some((i) => i.id === id)).map(([id, n]) => {
-    const it = items.find((i) => i.id === id)!
-    const rate = crewRate(s, crew, id)
-    return { item: it.name, itemId: id, n, rate, qty: `${n.toLocaleString('en-US')} ${it.unit}`, amount: Math.round(n * (rate || 0)) }
+  return Object.entries(byItem).filter(([id]) => items.some((i) => i.id === id)).flatMap(([id, n]) => {
+    const it = items.find((i) => i.id === id)!, un = payRule(s, id, it.name, '')
+    if (un === 'off') return []
+    const rate = un ? 0 : crewRate(s, crew, id)
+    return [{ item: it.name, itemId: id, n, rate, qty: `${n.toLocaleString('en-US')} ${it.unit}`, amount: Math.round(n * (rate || 0)), ...(un ? { free: true } : {}) }]
   })
 }
 /** (Dec 8) the installer picked is the project's crew everywhere — the crew list, the daily updates, Today — and its

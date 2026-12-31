@@ -6,6 +6,7 @@
  * (one window of dropdowns); tap a tile to change the tile. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
+import { NumBox } from '@/tileos/components/ui/num'
 import { sellsTile } from '@/tileos/data/directory'
 import { Upload, Plus, FileText, Ruler, Sparkles, Camera, Trash2, ChevronRight, Layers3, ImagePlus, AlertTriangle, PauseCircle, Clock3, Ban, ArrowLeftRight, Lock, Unlock, LayoutGrid, ChevronDown, Pencil } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
@@ -733,7 +734,7 @@ export function TileModal({ jobId, tag, room, surface, level }: { jobId: string;
               <Field2 label="Finish"><SearchSelect label="Finish" value={t.finish} onChange={(v) => set({ finish: v })} options={opts(FINISHES, t.finish)} search={false} width={220} /></Field2>
               <Field2 label="Maker"><TextInput aria-label="Maker" value={t.maker} onChange={(e) => set({ maker: e.target.value })} placeholder="e.g. Marca Corona" className="h-10" /></Field2>
               <Field2 label="Color or SKU"><TextInput aria-label="Color or SKU" value={t.sku} onChange={(e) => set({ sku: e.target.value })} placeholder="As on the finish schedule" className="h-10" /></Field2>
-              <Field2 label="SF in a box"><TextInput aria-label="Square feet in a box" inputMode="decimal" value={t.boxSF ? String(t.boxSF) : ''} onChange={(e) => set({ boxSF: Number(e.target.value.replace(/[^0-9.]/g, '')) || undefined })} placeholder="" className="h-10 tnum" /></Field2>
+              <Field2 label="SF in a box"><NumBox aria-label="Square feet in a box" text={t.boxSF ? String(t.boxSF) : ''} onType={(n) => set({ boxSF: n || undefined })} className="h-10 w-full rounded-[0.625rem] border border-line bg-white px-3 text-[0.875rem] tnum text-ink focus:border-brand-300 focus:outline-none focus:ring-[0.1875rem] focus:ring-brand-50" /></Field2>
             </div>
           )}
           {/* where it goes: said, not tapped — each wall or floor picks its own tile, on the scope of work (no window

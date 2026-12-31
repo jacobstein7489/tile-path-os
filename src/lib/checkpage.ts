@@ -10,6 +10,7 @@ import { areaParts, byFloor, underFloor } from "./estheads";
 import { esc } from "./visitpage";
 import { briefOf, cash as money, stampOf, sumBefore, sumOf, unitOf, type Line } from "./poline";
 import { head, perOf, plain, SCRIPT, shell, told } from "./popage";
+import { noPriceYet } from "./unpaid";
 
 export type CheckPage = {
   /** who looks it over, who it's for, who made it */
@@ -35,7 +36,7 @@ const CSS = `
   .ck .a > summary, .ck .a[open] > summary { min-height: 54px; background: #ebf2ed; color: #243d33; } .ck .a > summary small, .ck .a[open] > summary small { color: #5a7a6c; font-weight: 400; } .ck .a > summary > b { text-align: right; } .ck .a > summary > b small { font-weight: 400; }
   .ck .fl { margin: 22px 0 8px; padding: 0 16px 0 4px; border: 0; } .ck div:first-child > .fl { margin-top: 6px; padding-top: 0; } .ck .fl .sd { display: none; }
   .ck .e { border-top: 1px solid #ebe6de; } .ck .a > summary + .e { border-top: 0; } .ck .n { font-weight: 500; padding-right: 40px; } .es { color: #6f6a60; }
-  .ck .g label { position: relative; font-size: 13px; } .ck .g .m::before { content: "$"; position: absolute; left: 12px; bottom: 11px; font-size: 16px; color: #8d877c; }
+  .ck .g label { position: relative; font-size: 13px; } .ck .g .m::before { content: "$"; position: absolute; left: 12px; bottom: 11px; font-size: 16px; color: #8d877c; } .ck .g .np:has(input:placeholder-shown:not(:focus))::before { content: ""; } .ck .np input::placeholder { color: #6f6a60; opacity: 1; }
   .ck .e input:not([type=hidden]):not(.w) { border-color: transparent; background: #f1ede7; text-align: right; } .ck .e input:focus:not(.w) { background: #fff; border-color: #3f6b58; } .ck .e input:placeholder-shown[required] { background: #fbefd9; }
   .ck .lit { background: #eff6f1; }
   .bk { margin: 0 0 14px; padding: 16px; border: 1px solid #b9cfc3; border-radius: 16px; background: #eff5f1; } .bk[hidden] { display: none; }
@@ -83,7 +84,7 @@ var tg=q("[data-all]"),say=function(){if(tg)tg.textContent=all("details.a").ever
 if(window.innerWidth>=900)all("details.a").forEach(function(d){d.open=true});say();f.addEventListener("toggle",say,true);
 if(tg)tg.addEventListener("click",function(){var o=tg.textContent==="Open all";all("details.a").forEach(function(d){d.open=o});say()});
 var b=q(".bk"),w=q("[data-what]"),h=q("[data-how]"),v=q("[data-val]"),go=q("[data-go]"),did=q(".did"),was=null;
-var rows=function(){return all(".e").filter(function(r){return(" "+(r.getAttribute("data-g")||"all")+" ").indexOf(" "+w.value+" ")>=0&&(h.value!=="rate"||N(box(r,"qty").value))&&(h.value!=="less"||(r.getAttribute("data-u")==="SF"&&N(box(r,"qty").value)))})};
+var rows=function(){return all(".e").filter(function(r){return(" "+(r.getAttribute("data-g")||"all")+" ").indexOf(" "+w.value+" ")>=0&&!(w.value==="all"&&r.querySelector(".np")&&!N(box(r,"pay").value))&&(h.value!=="rate"||N(box(r,"qty").value))&&(h.value!=="less"||(r.getAttribute("data-u")==="SF"&&N(box(r,"qty").value)))})};
 var ask=function(){var n=rows().length;go.disabled=!(N(v.value)>0&&n);go.textContent=n?"Change "+n+(n===1?" line":" lines"):"Nothing to change that way"};
 q("[data-bulk]").addEventListener("click",function(){b.hidden=!b.hidden;if(!b.hidden){ask();v.focus()}});q("[data-shut]").addEventListener("click",function(){b.hidden=true});
 [w,h,v].forEach(function(e){e.addEventListener("input",ask);e.addEventListener("change",ask)});v.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();if(!go.disabled)go.click()}});
@@ -118,7 +119,7 @@ function answered(p: CheckPage, share: string): string {
 }
 
 const two = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
-const cell = (name: string, label: string, v: string, o: { cls?: string; unit?: string; hint?: string } = {}) => `<label class="${o.cls || "m"}"${o.unit ? ` data-u="${esc(o.unit)}"` : ""}>${esc(label)}<input name="${name}" inputmode="decimal" autocomplete="off" value="${esc(v)}" placeholder="${esc(o.hint || " ")}"${name === "pay" ? ` required pattern=".*[1-9].*" title="How much he gets"` : ""}></label>`;
+const cell = (name: string, label: string, v: string, o: { cls?: string; unit?: string; hint?: string; /** (Dec 31) there's no pay for it, and that's fine */ free?: boolean } = {}) => `<label class="${o.cls || "m"}"${o.unit ? ` data-u="${esc(o.unit)}"` : ""}>${esc(label)}<input name="${name}" inputmode="decimal" autocomplete="off" value="${esc(v)}" placeholder="${esc(o.hint || " ")}"${name === "pay" && !o.free ? ` required pattern=".*[0-9].*" title="How much he gets. 0 is no pay"` : ""}></label>`;
 const BLANK = `<template><div class="e" data-g="all"><input type="hidden" name="k" value=""><div class="n"><input class="w" name="item" placeholder="The work" aria-label="The work" maxlength="200"></div><button class="x" type="button" aria-label="Delete this line">×</button><div class="g">${cell("qty", "How much", "", { cls: "q" })}${cell("rate", "Rate", "")}${cell("pay", "Pay", "")}</div><span class="ec"></span></div></template>`;
 
 export function renderCheck(p: CheckPage, o: { changed?: boolean; failed?: boolean } = {}): string {
@@ -134,7 +135,7 @@ export function renderCheck(p: CheckPage, o: { changed?: boolean; failed?: boole
   const says = (l: Line, i: number) => memoSays(l.note, l.item, p.lines.some((x, k) => k !== i && x.item === l.item && (x.room || "") === (l.room || "")));
   const line = (l: Line, i: number) => {
     const u = unitOf(l), per = perOf(u).replace(/^./, (c) => c.toUpperCase()), e = est(i);
-    return `<div class="e" data-g="${kindOf(l)}"${/^SF$/i.test(u) ? ` data-u="SF"` : ""}><input type="hidden" name="k" value="${i}"><input type="hidden" name="item" value="${esc(l.item)}"><div class="n">${esc(l.item)}${says(l, i) ? `<small class="mm">${told(says(l, i))}</small>` : ""}${e ? `<small class="es">Estimate ${money(e)}</small>` : ""}</div><button class="x" type="button" aria-label="Delete ${esc(l.item)}">×</button><div class="g">${cell("qty", l.n && u ? u : "How much", l.n ? two(l.n) : "", { cls: "q", unit: l.n ? u : "", hint: l.n ? "" : l.qty })}${cell("rate", per, l.rate ? two(l.rate) : "")}${cell("pay", "Pay", l.amount ? two(l.amount) : "")}</div><span class="ec">${e ? money(e) : ""}</span></div>`;
+    return `<div class="e" data-g="${kindOf(l)}"${/^SF$/i.test(u) ? ` data-u="SF"` : ""}><input type="hidden" name="k" value="${i}"><input type="hidden" name="item" value="${esc(l.item)}"><div class="n">${esc(l.item)}${says(l, i) ? `<small class="mm">${told(says(l, i))}</small>` : ""}${e ? `<small class="es">Estimate ${money(e)}</small>` : ""}</div><button class="x" type="button" aria-label="Delete ${esc(l.item)}">×</button><div class="g">${cell("qty", l.n && u ? u : "How much", l.n ? two(l.n) : "", { cls: "q", unit: l.n ? u : "", hint: l.n ? "" : l.qty })}${cell("rate", per, l.rate ? two(l.rate) : "", l.free && !l.amount ? { cls: "m np" } : {})}${cell("pay", "Pay", l.amount ? two(l.amount) : "", l.free && !l.amount ? { cls: "m np", free: true, hint: "No pay" } : {})}</div><span class="ec">${e ? money(e) : ""}</span></div>`;
   };
   const areas: { room: string; floor: string; at: number[] }[] = [];
   p.lines.forEach((l, i) => { const r = (l.room || "").trim(); let a = areas.find((x) => x.room.toLowerCase() === r.toLowerCase()); if (!a) areas.push((a = { room: r, floor: "", at: [] })); a.floor ||= l.floor || ""; a.at.push(i); });
@@ -143,7 +144,7 @@ export function renderCheck(p: CheckPage, o: { changed?: boolean; failed?: boole
   /* (Dec 29, 17:18) floor by floor, the way the estimate is */
   const work = byFloor(areas).map((f) => `<div data-fl>${f.floor ? `<h2 class="fl"><span>${esc(f.floor)}</span><span data-fsum>${payIn(f.areas.flatMap((a) => a.at))}</span><span class="sd">${p.est ? money(f.areas.reduce((k, a) => k + soldIn(a), 0)) : ""}</span></h2>` : ""}${f.areas.map((a) => {
     const r = underFloor(a.room, f.floor), w = r ? areaParts(r) : { name: named && !a.room ? "More work" : "The work", more: "" }, n = a.at.length;
-    const sold = soldIn(a), bare = a.at.some((i) => !(p.lines[i].amount > 0));
+    const sold = soldIn(a), bare = a.at.some((i) => noPriceYet(p.lines[i]));
     return `<details class="a"${few || bare ? " open" : ""}><summary><span>${esc(w.name)}<small>${told([w.more, a.at.map((i) => p.lines[i].about).find(Boolean), `${n}\u00a0${n === 1 ? "line" : "lines"}`].filter(Boolean).join(" · "))}</small></span><b><span data-asum>${payIn(a.at)}</span>${sold ? `<small>of ${money(sold)}</small>` : ""}</b><span class="sd">${sold ? money(sold) : ""}</span></summary>${a.at.map((i) => line(p.lines[i], i)).join("")}</details>`;
   }).join("")}</div>`).join("");
   return shell({

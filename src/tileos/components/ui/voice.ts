@@ -274,7 +274,9 @@ export type Voice = {
  *  stopped talking — it stops by itself (only where the mic's meter really hears), then this. keep: the mic stays open
  *  between one time and the next while this is on screen — an iPhone asks to use the microphone again each time it was
  *  closed for a minute; a conversation (the robot) asks once */
-export function useVoice(onText: (t: string) => void, hint = '', opts?: { onDone?: () => void; keep?: boolean }): Voice {
+export function useVoice(onText: (t: string) => void, hint = '', opts?: { onDone?: () => void; keep?: boolean; /** how long he's quiet before it stops by itself (ms) */ pause?: number }): Voice {
+  const pauseRef = React.useRef(1400)
+  pauseRef.current = opts?.pause || 1400
   const [on, setOn] = React.useState(false)
   const [hearing, setHearing] = React.useState('')
   const [level, setLevel] = React.useState(0)
@@ -394,7 +396,7 @@ export function useVoice(onText: (t: string) => void, hint = '', opts?: { onDone
           setQuiet(metered.current && now - lastLoud.current > 5000)
         }
         /* you stopped talking: it goes by itself */
-        if (doneRef.current && metered.current && want.current && voiced.current >= 350 && now - lastLoud.current >= 1400) {
+        if (doneRef.current && metered.current && want.current && voiced.current >= 350 && now - lastLoud.current >= pauseRef.current) {
           const done = doneRef.current
           stop()
           done()

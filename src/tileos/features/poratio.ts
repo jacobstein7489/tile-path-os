@@ -9,6 +9,7 @@ import { surfaceItem, draftIPOLines, crewRate } from './flows2'
 import { jobEsts, freeEsts, namedEsts, poFromEstimates } from './poest'
 import type { QbEst } from './qbscope'
 import type { PersonKey } from '@/tileos/data/model'
+import { noPriceYet } from '@/lib/unpaid'
 
 export const ipoTotal = (p: IPO) => p.lines.reduce((n, l) => n + l.amount, 0) + p.changes.filter((c) => c.status !== 'pending').reduce((n, c) => n + c.amount, 0)
 export const LABOR_LINE = 50
@@ -80,7 +81,7 @@ export function lowestPO(s: Pick<Store, 'jobs' | 'items' | 'rules'>, jobId: stri
   if (sold <= 0) return undefined
   const best = crews.flatMap((crew) => {
     const ls = poFromEstimates(s, jobId, (id) => crewRate(s, crew, id), list, ests)?.lines || []
-    return ls.length && ls.every((l) => l.amount > 0) ? [{ crew, total: ls.reduce((n, l) => n + l.amount, 0) }] : []
+    return ls.some((l) => l.amount > 0) && !ls.some(noPriceYet) ? [{ crew, total: ls.reduce((n, l) => n + l.amount, 0) }] : []
   }).sort((a, b) => a.total - b.total)[0]
   const pct = best ? Math.round((best.total / sold) * 100) : 0
   return best && { ...best, pct, over: pct > (s.rules?.laborPct || LABOR_LINE) }

@@ -14,8 +14,8 @@ export type Row = IPOLine & { k: string }
 type Added = { k: string; item: string; n?: number; unit?: string; itemId?: string; room?: string; floor?: string; note?: string }
 /** what was changed on the work, by line */
 export type Work = { off: string[]; set: Record<string, { item?: string; n?: number }>; add: Added[] }
-/** and one installer's own prices on this PO: his rate, or his pay typed in */
-export type Edits = Work & { price: Record<string, Record<string, { rate?: number; pay?: number }>> }
+/** and one installer's own prices on this PO: his rate, or his pay typed in, or (Dec 31) no pay for it */
+export type Edits = Work & { price: Record<string, Record<string, { rate?: number; pay?: number; free?: boolean }>> }
 export const noEdits = (w?: Work): Edits => ({ off: [], set: {}, add: [], ...(w ? JSON.parse(JSON.stringify(w)) : {}), price: {} })
 
 const unitOf = (qty: string) => qty.replace(/^[\d,.\s]+/, '')
@@ -47,20 +47,26 @@ export function linesWith(base: Row[], e: Edits, crew: string | undefined, rate:
     ...e.add.map(({ unit = '', ...a }) => { const r = a.itemId ? rate(a.itemId) : 0; return { ...a, qty: qtyOf(a.n, unit), ...(r ? { rate: r } : {}), amount: a.n && r ? Math.round(a.n * r) : 0 } }),
   ]
   const his = (crew && e.price[crew]) || {}
-  return work.map((l) => { const p = his[l.k]; return p ? { ...l, rate: p.rate, amount: p.pay ?? (l.n && p.rate ? Math.round(l.n * p.rate) : 0) } : l })
+  return work.map((l) => {
+    const p = his[l.k]
+    if (!p) return l
+    const amount = p.pay ?? (l.n && p.rate ? Math.round(l.n * p.rate) : 0), { free: _was, ...rest } = l
+    return { ...rest, rate: p.rate, amount, ...(p.free && !amount ? { free: true } : {}) }
+  })
 }
 /** (Dec 30, 12:09, Jacob: "trying to see if the adjustment should show… every time I edit it to show what was edited") what a line was
  *  before it was changed here: how much the estimate has, his usual price. The same as it was: nothing. The office's eyes only */
 export function wasOf(b: IPOLine | undefined, l: IPOLine): string {
   const q = !!b?.n && (l.n || 0) !== b.n ? b.qty : '', r = b?.rate && (l.rate || 0) !== b.rate ? fmtMoney(b.rate, { cents: b.rate % 1 !== 0 }) : ''
-  return q || r ? `Was ${[q, r].filter(Boolean).join(' at ')}` : ''
+  const f = b?.free && l.amount ? 'no pay' : b && !b.free && !b.rate && l.free ? 'no price' : ''
+  return q || r || f ? `Was ${[q, r || f].filter(Boolean).join(' at ')}` : ''
 }
 /** all of it as it was: the estimate's quantities and his usual prices. What was taken off, added or named here stays */
 export function asItWas(e: Edits, base: Row[], crew: string): Edits {
   const had = new Map(base.map((b) => [b.k, b]))
   const set: Edits['set'] = {}
   Object.entries(e.set).forEach(([k, v]) => { if (v.item !== undefined) set[k] = { item: v.item }; if (v.n !== undefined && !had.get(k)?.n) set[k] = { ...set[k], n: v.n } })
-  return { ...e, set, price: { ...e.price, [crew]: Object.fromEntries(Object.entries(e.price[crew] || {}).filter(([k]) => !had.get(k)?.rate)) } }
+  return { ...e, set, price: { ...e.price, [crew]: Object.fromEntries(Object.entries(e.price[crew] || {}).filter(([k]) => !had.get(k)?.rate && !had.get(k)?.free)) } }
 }
 /** what he just did on the lines, kept: a line off or changed is off or changed for everyone; a price is this one's */
 export function changed(e: Edits, before: Row[], after: (IPOLine & { k?: string })[], crew?: string): Edits {
@@ -76,9 +82,9 @@ export function changed(e: Edits, before: Row[], after: (IPOLine & { k?: string 
       if (own) { own.n = a.n; own.unit = unitOf(a.qty) } else out.set[b.k] = { ...out.set[b.k], n: a.n || 0 }
       /* how much changed: the pay follows the rate again */
       Object.values(out.price).forEach((m) => { if (m[b.k]?.rate) delete m[b.k].pay })
-    } else if (crew && ((a.rate || 0) !== (b.rate || 0) || a.amount !== b.amount)) {
+    } else if (crew && ((a.rate || 0) !== (b.rate || 0) || a.amount !== b.amount || !!a.free !== !!b.free)) {
       const same = !!a.rate && !!a.n && Math.round(a.rate * a.n) === a.amount
-      out.price[crew] = { ...out.price[crew], [b.k]: { rate: a.rate, ...(same ? {} : { pay: a.amount }) } }
+      out.price[crew] = { ...out.price[crew], [b.k]: { rate: a.rate, ...(same ? {} : { pay: a.amount }), ...(a.free && !a.amount ? { free: true } : {}) } }
     }
   })
   return out
@@ -99,9 +105,10 @@ export function editsFrom(lines: IPOLine[], base: Row[], crew: string): Edits {
     if (b) {
       left.delete(l.k)
       if ((l.n || 0) !== (b.n || 0)) e.set[k] = { n: l.n || 0 }
-      if ((l.rate || 0) === (b.rate || 0) && l.amount === Math.round((l.n || 0) * (b.rate || 0))) return
+      /* (one saved with a line that has no pay now, and no price typed for it: it's the same line) */
+      if ((l.rate || 0) === (b.rate || 0) && l.amount === Math.round((l.n || 0) * (b.rate || 0)) && (!l.free || b.free)) return
     } else e.add.push({ k, item: l.item, n: l.n, unit: unitOf(l.qty), itemId: l.itemId, room: l.room, ...(l.floor ? { floor: l.floor } : {}), note: l.note })
-    if (l.rate || l.amount) { const same = !!l.rate && !!l.n && Math.round(l.rate * l.n) === l.amount; e.price[crew] = { ...e.price[crew], [k]: { rate: l.rate, ...(same ? {} : { pay: l.amount }) } } }
+    if (l.rate || l.amount || l.free) { const same = !!l.rate && !!l.n && Math.round(l.rate * l.n) === l.amount; e.price[crew] = { ...e.price[crew], [k]: { rate: l.rate, ...(same ? {} : { pay: l.amount }), ...(l.free && !l.amount ? { free: true } : {}) } } }
   })
   e.off = [...left.keys()]
   return e

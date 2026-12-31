@@ -2,6 +2,7 @@
  * Each line carries the item and what we pay for it, so the Items page knows our prices by vendor. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
+import { NumBox } from '@/tileos/components/ui/num'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { Mail, Plus, Send, Truck, FilePen, AlarmClock, PackageCheck, Layers, Package, HardHat, Building2, Calculator, XCircle, X, ChevronDown, Clock, PhoneCall } from 'lucide-react'
 import { useStore, meOf, addHist, NOW, type Store } from '@/tileos/store'
@@ -408,7 +409,6 @@ function MatTable({ lines, total, priced = true, onChange }: { lines: POLine[]; 
   const s = useStore()
   const came = lines.some((l) => l.got != null && l.got > 0)
   const cents = (n: number) => fmtMoney(n, { cents: n % 1 !== 0 })
-  const num = (v: string) => Math.max(0, Number(v.replace(/[^0-9.]/g, '')) || 0)
   const set = (i: number, patch: Partial<POLine>) => onChange?.(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)))
   const G = cn('grid items-center gap-x-3 pl-5 max-sm:pl-4', onChange ? 'grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_6.5rem_2.25rem] pr-2 max-sm:grid-cols-[1fr_1fr_1fr_2.25rem] max-sm:gap-y-2' : priced ? 'grid-cols-[minmax(0,1fr)_7rem_5.5rem_6.5rem] pr-5 max-sm:grid-cols-[minmax(0,1fr)_6rem] max-sm:pr-4' : 'grid-cols-[minmax(0,1fr)_7rem_7rem] pr-5 max-sm:grid-cols-[minmax(0,1fr)_6rem] max-sm:pr-4')
   return (
@@ -421,8 +421,8 @@ function MatTable({ lines, total, priced = true, onChange }: { lines: POLine[]; 
         if (onChange) return (
           <div key={`${i}|${lines.length}`} className={cn(G, 'min-h-12 border-t border-line-2 py-1.5')} data-po-line={l.itemId || i}>
             <span className="min-w-0 break-words text-[0.9375rem] text-ink max-sm:col-span-full">{l.item}</span>
-            <input aria-label={`How many ${l.item}`} inputMode="decimal" value={l.n ?? ''} onChange={(e) => set(i, { n: num(e.target.value) })} className={CELL} />
-            <input aria-label={`Price of ${l.item}`} inputMode="decimal" defaultValue={l.price ? cents(l.price) : ''} placeholder="Price" onChange={(e) => set(i, { price: num(e.target.value) })} className={cn(CELL, !l.price && 'bg-warn-50')} />
+            <NumBox aria-label={`How many ${l.item}`} text={l.n != null ? String(l.n) : ''} onType={(n) => set(i, { n })} className={CELL} />
+            <NumBox aria-label={`Price of ${l.item}`} text={l.price ? cents(l.price) : ''} placeholder="Price" onType={(price) => set(i, { price })} className={cn(CELL, !l.price && 'bg-warn-50')} />
             <span className="pr-2 text-right text-[0.9375rem] font-medium tnum text-ink">{fmtMoney((l.price || 0) * (l.n || 0))}</span>
             <button type="button" aria-label={`Delete ${l.item}`} title="Delete" onClick={() => askDelete(`Delete ${l.item}?`, () => onChange(lines.filter((_, k) => k !== i)), l.qty)} className={CELL_X}><X className="h-4 w-4" /></button>
           </div>
@@ -698,9 +698,7 @@ function SetupLine({ jobId }: { jobId: string }) {
 }
 function Num({ value, onChange, label, money }: { value: number; onChange: (n: number) => void; label: string; money?: boolean }) {
   const text = !value ? '' : money ? fmtMoney(value, { cents: value % 1 !== 0 }) : String(value)
-  const [v, setV] = React.useState(text)
-  React.useEffect(() => setV(text), [text])
   /* no price yet: amber, the same as on every PO */
-  return <input aria-label={label} inputMode="decimal" value={v} placeholder={money ? 'Price' : '0'} onChange={(x) => setV(x.target.value)} onBlur={() => { const n = Number(v.replace(/[^0-9.]/g, '')); if (isNaN(n)) { setV(text); return } onChange(n); if (n === value) setV(text) }} onKeyDown={(x) => { if (x.key === 'Enter') (x.target as HTMLInputElement).blur() }} className={cn(CELL, money && !value && 'bg-warn-50')} />
+  return <NumBox aria-label={label} text={text} placeholder={money ? 'Price' : '0'} onDone={(n) => { if (n !== value) onChange(n) }} className={cn(CELL, money && !value && 'bg-warn-50')} />
 }
 

@@ -174,7 +174,7 @@ export const DIARY0: Record<string, DiaryEntry[]> = {
 }
 
 /* ================= installer POs (what we pay the crew for this project) ================= */
-export interface IPOLine { item: string; qty: string; amount: number; itemId?: string; n?: number; rate?: number; /** the room it's in, as on the estimate */ room?: string; /** (Dec 29) and the floor that room is on: "1st floor" */ floor?: string; /** the estimate's own words for it (lib/memo: what's shown of them) */ note?: string; /** (Dec 30) what the estimate says of the whole room, right under its name ("Marble"): on each of its lines */ about?: string }
+export interface IPOLine { item: string; qty: string; amount: number; itemId?: string; n?: number; rate?: number; /** the room it's in, as on the estimate */ room?: string; /** (Dec 29) and the floor that room is on: "1st floor" */ floor?: string; /** the estimate's own words for it (lib/memo: what's shown of them) */ note?: string; /** (Dec 30) what the estimate says of the whole room, right under its name ("Marble"): on each of its lines */ about?: string; /** (Dec 31) it's part of the job with no pay of its own (metals): on purpose, never a price that's missing */ free?: boolean }
 export interface IPOChange { co: string; text: string; qty: string; amount: number; status: 'pending' | 'sent' | 'accepted' }
 /** (Dec 26, 21:00, Jacob: "I want David to review it first… make modifications, something very easy") a PO looked over
  *  before it goes: he got it on a page of his own (lib/pocheck.server), changed what he wanted, and sent it on to the

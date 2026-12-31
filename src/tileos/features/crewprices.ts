@@ -9,6 +9,7 @@ import type { PersonKey } from '@/tileos/data/model'
 import { readInstallerBills, type QbRead } from './qbrates'
 import { loadBooks, readBooks, useBooks } from './reportsdata'
 import { qbLive } from './qbsync'
+import { isFree } from './poest'
 
 const near = (a: number, b: number) => Math.abs(a - b) < 0.005
 export type Fill = { crew: PersonKey; itemId: string; rate: number; /** he had none of his own */ fresh: boolean }
@@ -66,6 +67,20 @@ export function fillCrewPrices(): Promise<number> {
 }
 /** the price he has for a piece of work, his own or the standard one; none: 0 */
 export const crewHas = (s: Pick<Store, 'rules' | 'items'>, crew: PersonKey, itemId: string) => s.rules.crewRates?.[crew]?.[itemId] ?? (s.items.find((i) => i.id === itemId)?.cost || 0)
+/** (Dec 31, 12:10, Jacob: "for metals we don't pay") from now on: his price for it, or (0) no pay for it, on every PO. A price for work
+ *  that had no pay: it's paid again. It gives the way back */
+export function keepPays(crew: PersonKey, list: { itemId: string; rate?: number }[]): () => void {
+  const s0 = useStore.getState(), rates = list.map((x) => ({ itemId: x.itemId, rate: s0.rules.crewRates?.[crew]?.[x.itemId] })), said = list.map((x) => ({ itemId: x.itemId, to: s0.rules.noPay?.[x.itemId] }))
+  const rule = (l: { itemId: string; to?: boolean | 'free' }[]) => l.length && useStore.getState().commit((s) => {
+    const all = { ...(s.rules.noPay || {}) }
+    l.forEach((x) => { if (x.to === undefined) delete all[x.itemId]; else all[x.itemId] = x.to })
+    s.rules.noPay = all
+  }, undefined, { undo: false })
+  const paid = list.filter((x) => x.rate && x.rate > 0), none = list.filter((x) => !x.rate)
+  if (paid.length) keepCrewRates(crew, paid)
+  rule([...paid.filter((x) => isFree(s0, x.itemId)).map((x) => ({ itemId: x.itemId, to: false as const })), ...none.map((x) => ({ itemId: x.itemId, to: 'free' as const }))])
+  return () => { if (paid.length) keepCrewRates(crew, rates.filter((x) => paid.some((p) => p.itemId === x.itemId))); rule(said) }
+}
 /** typed on a PO: his prices from now on (`was`: put back the way they were, a price he didn't have is gone again) */
 export const keepCrewRates = (crew: PersonKey, list: { itemId: string; rate?: number }[]) => useStore.getState().commit((s) => {
   const his = { ...(s.rules.crewRates?.[crew] || {}) }

@@ -28,7 +28,8 @@ import { crewFree } from './upcoming'
 import { PAY_WEEKS, PAID_EARLIER, payRow } from './pay'
 import { PAY_TAG } from './pay-page'
 import { ipoTotal, poRatio, soldOf, LABOR_LINE } from './poratio'
-import { poFromEstimates, jobEsts, freeEsts, sameWork, blankPO, withFloors, standIn, TRY } from './poest'
+import { poFromEstimates, jobEsts, freeEsts, sameWork, blankPO, withFloors, withFree, isFree, payKey, standIn, TRY } from './poest'
+import { noPriceYet } from '@/lib/unpaid'
 import { asItWas, keyed, linesWith, changed, editsFrom, noEdits, keepWork, wasOf, workKey, draftOf, type Edits, type Row as WorkRow } from './podraft'
 import { useQbEstimates, qbJobOf, qbName, qbWhat, EstTag } from './qbestlist'
 import { qbEstimatesCached, pendingFor, estStanding, type QbEst } from './qbscope'
@@ -36,13 +37,15 @@ import { askOf, can, ipoStatus, linesOf, oneStand } from './postand'
 import { poStarts } from './postarts'
 import { sendToCheck, checkFromMine, checkMsg, deliverCheck, withHim, sentBack, looksItOver } from './pocheck'
 import { askInstallers, deliverAsk, giveJob, closeAsk } from './poask'
-import { crewHas, fillCrewPrices, keepCrewRates } from './crewprices'
+import { crewHas, fillCrewPrices, keepPays } from './crewprices'
 import type { BulkDone, BulkHow, BulkWhat } from './pobulk'
 import { BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoShell, PoSum, Said, type CrewRow, type Kept, type Typed } from './poview'
 import { SeePo, SendAsk, SendPo } from './sendpo'
 import { poGot, poStuck } from './waline'
 import { SendButton, useHand, useReady, type OwnMsg } from './ownwa'
 import { CheckerSaid } from './pochanges'
+import { PoTalk, talks } from './potalkui'
+import type { Gone, TalkDone, TalkOn } from './potalk'
 import { leastFor, pctOff, type Cut } from './trycut'
 import { TryCut, useTry } from './trycutui'
 
@@ -69,9 +72,10 @@ const useMemoWhole = () => useLeft(MEMO, false)
 /* his window's tools: quiet, one height, level with its name (a phone: side by side, the whole line) */
 const TOOL = 'h-9 min-h-9 rounded-full px-3.5 text-[0.875rem] max-lg:h-10 max-lg:min-h-10 max-lg:flex-1 max-md:h-10 max-md:min-h-10 max-md:rounded-full max-sm:[&_svg]:hidden'
 /** the rest that can be done, and what's rarely needed: what the customer pays shown or not, the estimate itself */
-function MoreTools({ on, onFlip, memo, onMemo, est, children }: { /** the estimate's prices are showing */ on?: boolean; onFlip?: () => void; /** all of its memo is */ memo?: boolean; /** (none of its lines has one: not offered) */ onMemo?: () => void; /** opens it */ est?: () => void; children?: React.ReactNode }) {
+function MoreTools({ onBulk, on, onFlip, memo, onMemo, est, children }: { /** (Dec 31) said to it, mostly: by hand is in here */ onBulk?: () => void; /** the estimate's prices are showing */ on?: boolean; onFlip?: () => void; /** all of its memo is */ memo?: boolean; /** (none of its lines has one: not offered) */ onMemo?: () => void; /** opens it */ est?: () => void; children?: React.ReactNode }) {
   return (
     <Menu align="end" width={250} trigger={<button type="button" aria-label="More" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-wash-2 text-ink-2 outline-none transition-colors hover:bg-wash-3 focus-visible:ring-2 focus-visible:ring-brand-100 max-lg:h-10 max-lg:w-10" data-po-more data-po-beside={on == null ? undefined : on ? '1' : '0'}><MoreHorizontal className="h-4 w-4" /></button>}>
+      {onBulk && <MenuItem icon={<SlidersHorizontal className="h-4 w-4" />} onSelect={onBulk} data-po-bulk-open>Bulk edit</MenuItem>}
       {est && <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={est} data-po-est>Open the estimate</MenuItem>}
       {onFlip && <MenuItem icon={on ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />} onSelect={onFlip} data-po-beside-flip>{on ? 'Hide the estimate’s prices' : 'Show the estimate’s prices'}</MenuItem>}
       {onMemo && <MenuItem icon={<AlignLeft className="h-4 w-4" />} onSelect={onMemo} data-po-memo-flip={memo ? '1' : '0'}>{memo ? 'Show only what matters in the memo' : 'Show the whole memo'}</MenuItem>}
@@ -90,21 +94,19 @@ function useKept(crew: PersonKey | undefined) {
   const s = useStore()
   const [k, setK] = React.useState<(Kept & { back?: () => void }) | null>(null)
   const nameOf = (id: string, l?: IPOLine) => s.items.find((i) => i.id === id)?.name || l?.item || 'this'
-  const own = (c: PersonKey, id: string) => useStore.getState().rules.crewRates?.[c]?.[id]
-  const save = (itemId: string, name: string, rate: number, did?: Pick<Kept, 'did'> & { back?: () => void }) => {
-    if (!crew) return
-    keepCrewRates(crew, [{ itemId, rate }])
-    setK({ crew, saved: [{ itemId, name, rate }], ask: [], ...did, back: () => { did?.back?.(); keepCrewRates(crew, [{ itemId }]) } })
-  }
+  /** from now on: his price for it, or (rate 0) no pay for it on any PO */
+  const save = (itemId: string, name: string, rate: number) => { if (crew) setK({ crew, saved: [{ itemId, name, rate }], ask: [], back: keepPays(crew, [{ itemId, rate }]) }) }
   const learn = (l: IPOLine | undefined, what: Typed['what']) => {
-    if (!crew || !l?.itemId || !l.rate || !l.n || what === 'qty') return
+    if (!crew || !l?.itemId || what === 'qty') return
+    const st = useStore.getState(), itemId = l.itemId, name = nameOf(itemId, l), rate = l.rate || 0, had = crewHas(st, crew, itemId), never = isFree(st, itemId)
+    const put = (x?: Kept['ask'][number]) => { const ask = [...(k?.crew === crew ? k.ask : []).filter((y) => y.itemId !== itemId), ...(x ? [x] : [])]; setK(ask.length ? { crew, saved: [], ask } : null) }
+    /* (Dec 31) no pay for it, on this PO: on every one? */
+    if (l.free && !l.amount) return put(never ? undefined : { itemId, name, rate: 0, was: had })
     /* his pay typed in: a price only when it comes out even */
-    if (what === 'pay' && Math.abs(l.rate * l.n - l.amount) > 0.005) return
-    const itemId = l.itemId, name = nameOf(itemId, l), rate = l.rate, had = crewHas(useStore.getState(), crew, itemId)
+    if (!rate || !l.n || (what === 'pay' && Math.abs(rate * l.n - l.amount) > 0.005)) return
+    if (never) return put({ itemId, name, rate, was: 0 })
     if (!had) return save(itemId, name, rate)
-    if (what !== 'rate') return
-    const ask = [...(k?.crew === crew ? k.ask : []).filter((x) => x.itemId !== itemId), ...(Math.abs(had - rate) < 0.005 ? [] : [{ itemId, name, rate, was: had }])]
-    setK(ask.length ? { crew, saved: [], ask } : null)
+    if (what === 'rate') put(Math.abs(had - rate) < 0.005 ? undefined : { itemId, name, rate, was: had })
   }
   /** many at once: what it did, and the rate it set for each kind of work */
   const many = (d: BulkDone, how: BulkHow, back: () => void) => {
@@ -113,15 +115,24 @@ function useKept(crew: PersonKey | undefined) {
     const did = `${n} ${n === 1 ? 'line' : 'lines'} changed${diff ? `, ${fmtMoney(Math.abs(diff))} ${diff < 0 ? 'less' : 'more'}` : ''}.`
     const kinds = new Map<string, { itemId: string; name: string; rate: number; was: number }>()
     if (how === 'rate') d.hit.forEach((i) => { const l = d.rows[i]; if (l.itemId && l.rate) kinds.set(l.itemId, { itemId: l.itemId, name: nameOf(l.itemId, l), rate: l.rate, was: crewHas(useStore.getState(), crew, l.itemId) }) })
-    const list = [...kinds.values()], fresh = list.filter((x) => !x.was)
-    if (fresh.length) keepCrewRates(crew, fresh)
-    setK({ crew, did, saved: [], ask: list.filter((x) => x.was && Math.abs(x.was - x.rate) > 0.005), back: () => { back(); if (fresh.length) keepCrewRates(crew, fresh.map((x) => ({ itemId: x.itemId }))) } })
+    const list = [...kinds.values()].map((x) => (isFree(useStore.getState(), x.itemId) ? { ...x, was: 0, never: true } : { ...x, never: false })), fresh = list.filter((x) => !x.was && !x.never)
+    const unkeep = fresh.length ? keepPays(crew, fresh) : undefined
+    setK({ crew, did, saved: [], ask: list.filter((x) => x.never || (x.was && Math.abs(x.was - x.rate) > 0.005)).map(({ never: _n, ...x }) => x), back: () => { back(); unkeep?.() } })
+  }
+  /** (Dec 31) said to it: what it did, and the prices that were said. One he had none for is his, one said for every job is too. The rest
+   *  are asked about */
+  const talked = (d: TalkDone, back: () => void) => {
+    if (!crew) return
+    const st = useStore.getState(), list = d.rates.map((x) => ({ ...x, was: crewHas(st, crew, x.itemId), never: isFree(st, x.itemId) }))
+    const now = list.filter((x) => x.always || (x.rate > 0 && !x.was && !x.never)), unkeep = now.length ? keepPays(crew, now) : undefined
+    const ask = list.filter((x) => !now.includes(x) && (x.rate ? x.never || Math.abs(x.was - x.rate) > 0.005 : !x.never)).map((x) => ({ itemId: x.itemId, name: x.name, rate: x.rate, was: x.never ? 0 : x.was }))
+    setK({ crew, did: d.did, saved: [], ask, back: () => { back(); unkeep?.() } })
   }
   const bar = k && k.crew === crew ? (
     <KeptBar k={k} onClose={() => setK(null)} onUndo={() => { k.back?.(); setK(null) }}
-      onSave={() => { const was = k.ask.map((x) => ({ itemId: x.itemId, rate: own(k.crew, x.itemId) })); keepCrewRates(k.crew, k.ask); setK({ crew: k.crew, saved: k.ask, ask: [], back: () => keepCrewRates(k.crew, was) }) }} />
+      onSave={() => setK({ crew: k.crew, saved: k.ask, ask: [], back: keepPays(k.crew, k.ask) })} />
   ) : null
-  return { learn, save, many, bar, clear: () => setK(null) }
+  return { learn, save, many, talked, bar, /** what was done last can be undone */ undo: k?.crew === crew && k?.back ? () => { k.back!(); setK(null) } : undefined, clear: () => setK(null) }
 }
 
 /* ================= book the installer: pick him, look over his PO, send it ================= */
@@ -199,14 +210,14 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
   const live = out.filter((p) => sameWork(p.ests, on))
   const his = out.find((p) => p.crew === crew)
   const one = (c?: PersonKey) => (way === 'answers' ? ask!.list.find((o) => o.crew === c) : undefined)
-  const rowsFor = (c?: PersonKey): WorkRow[] => withFloors(c && one(c) ? keyed(said[c] || linesOf(one(c)!)) : linesWith(baseOf(c), e, c, rateOf(c)), est?.lines)
+  const rowsFor = (c?: PersonKey): WorkRow[] => withFree(s, withFloors(c && one(c) ? keyed(said[c] || linesOf(one(c)!)) : linesWith(baseOf(c), e, c, rateOf(c)), est?.lines))
   const linesFor = (c: PersonKey): IPOLine[] => rowsFor(c).map(({ k: _k, ...l }) => l)
   const quotes = (job ? free : []).filter((f) => (way === 'answers' ? !!one(f.crew) : way === 'few' ? !ask?.list.some((o) => o.crew === f.crew) : true)).map((f) => {
     const ls = rowsFor(f.crew)
     const sum = ls.reduce((n, l) => n + l.amount, 0)
     const pct = tr.sold && sum && !live.length ? Math.round((sum / tr.sold) * 100) : undefined
     const o = one(f.crew)
-    return { crew: f.crew, total: sum, miss: ls.filter((l) => !l.amount).length, pct, over: pct != null && pct > limit, o, rank: !o ? 0 : can(o) ? 0 : o.answer ? 2 : 1 }
+    return { crew: f.crew, total: sum, miss: ls.filter(noPriceYet).length, pct, over: pct != null && pct > limit, o, rank: !o ? 0 : can(o) ? 0 : o.answer ? 2 : 1 }
   })
   /* (Dec 26, 22:20, Jacob: "it should go in the order based on the cheapest, no? I see it's just mixed up") the lowest first. One
      with a price that isn't in has no total to compare: he says how many are missing, after the ones who have it (a price
@@ -219,7 +230,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
   const lines = picked ? linesFor(picked) : []
   const kept = useKept(picked)
   /* a price saved: the draft's other lines of that work have it too */
-  const sig = (ls: IPOLine[]) => JSON.stringify(ls.map((l) => [l.item, l.n || 0, l.rate || 0, l.amount]))
+  const sig = (ls: IPOLine[]) => JSON.stringify(ls.map((l) => [l.item, l.n || 0, l.rate || 0, l.amount, !!l.free]))
   const [busy, setBusy] = React.useState(false)
   const now = draft && picked === draft.crew && way === 'one' && ed?.key === key ? sig(lines) : ''
   React.useEffect(() => { if (now && draft && picked && sig(draft.lines) !== now) changeDraft(draft.id, picked, lines, on) }, [now]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -247,7 +258,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
   }, [])
   if (!job) return null
   const total = lines.reduce((n, l) => n + l.amount, 0)
-  const empty = lines.filter((l) => !l.amount).length
+  const empty = lines.filter(noPriceYet).length
   const all = total + live.reduce((n, p) => n + ipoTotal(p), 0)
   const pct = tr.sold ? Math.round(((look ? all - total + look.after : all) / tr.sold) * 100) : undefined
   /* the ones asked: his number is on his page; not there yet, it's asked here once, and kept */
@@ -274,9 +285,10 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
   }
   /* the ones to ask: what's missing on one of them is said by name */
   const noWay = picks.find((c) => !phoneOf(s, c) && !installerEmails(s, c).length && !(c === crew && isPhone(num)))
-  const noPrice = picks.find((c) => { const ls = linesFor(c); return !ls.length || ls.some((l) => !l.amount || !l.item.trim()) })
+  const noPrice = picks.find((c) => { const ls = linesFor(c); return !ls.length || ls.some((l) => noPriceYet(l) || !l.item.trim()) })
   const askThem = () => { keepNum(); askInstallers(jobId, picks.map((c) => ({ crew: c, lines: linesFor(c) })), on) }
   const shutMany = () => { setBulk(null); setLook(null) }
+  const flipMany = () => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }
   const show = (c: PersonKey | undefined) => { keepNum(); setNum(''); setCrew(c); shutMany(); kept.clear() }
   const tap = (c: PersonKey) => {
     if (way !== 'few') return show(crew === c ? undefined : c)
@@ -310,6 +322,24 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
   const moved = was ? rows.filter((l) => was(l)).length : 0
   const putBack = () => askSure(moved === 1 ? 'Put this line back?' : `Put these ${moved} lines back?`, () => { keep(asItWas(e, every, picked!)); kept.clear() }, 'Back to the estimate’s quantities and his usual prices.', moved === 1 ? 'Put it back' : 'Put them back')
   const gone = way === 'answers' ? [] : e.off.flatMap((k) => { const l = every.find((x) => x.k === k); return l && !e.add.some((a) => a.k.startsWith('s') && a.itemId === l.itemId) ? [l] : [] })
+  /* (Dec 31, 12:10, Jacob: "we should have an AI that you can talk to, like do this, do that, and it adjusts") the PO the way it's told what to
+     change on it, and what it did, put on it: the lines, what's off or back on it, what's never paid for */
+  const outOf: Gone[] = [...gone.map((l) => ({ k: l.k, item: l.item, room: l.room, row: l })), ...(way !== 'answers' ? est?.off || [] : []).map((o) => ({ rule: o.key, item: o.name }))]
+  const heard: TalkOn = { who: picked ? PEOPLE[picked].short : '', job: job.name, checker: looksItOver(s), rows, gone: outOf, sold: tr.sold || undefined, limit, items: s.items.filter((i) => i.type === 'labor'), rate: rateOf(picked) }
+  const talkDone = (d: TalkDone) => {
+    const was = e, wasSaid = said, wasPay = s.rules.noPay
+    touched.current = true
+    if (d.rules.length) s.commit((st) => { st.rules.noPay = { ...(st.rules.noPay || {}), ...Object.fromEntries(d.rules.map((x) => [x.key, x.to])) } }, undefined, { undo: false })
+    const off = new Set(d.rules.filter((x) => x.to).map((x) => x.key))
+    if (way === 'answers') { if (crew) setSaid((m) => ({ ...m, [crew]: bare(d.rows) })) } else {
+      const e1 = d.back.length ? { ...e, off: e.off.filter((k) => !d.back.includes(k)) } : e
+      /* (what's never paid for isn't "taken off here": it isn't on any PO) */
+      const had = (d.back.length ? withFree(s, withFloors(linesWith(every, e1, picked, rateOf(picked)), est?.lines)) : rows).filter((l) => !off.has(payKey(l)) || d.rows.some((y) => y.k === l.k))
+      const next = changed(e1, had, d.rows, picked)
+      keep({ ...next, add: next.add.filter((a) => !off.has(payKey(a))) })
+    }
+    kept.talked(d, () => { if (d.rules.length) s.commit((st) => { st.rules.noPay = wasPay }, undefined, { undo: false }); if (way === 'answers') setSaid(wasSaid); else keep(was) })
+  }
   const never = (k: string, yes: boolean, name: string) => s.commit((st) => { st.rules.noPay = { ...(st.rules.noPay || {}), [k]: yes } }, yes ? `${name}: never on a PO` : `${name}: back on POs`)
   const freeWord = (iso: string) => (iso === TODAY ? 'Free now' : `Free ${new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`)
   /* (Dec 26, 22:41, Jacob: "I want to remove it. I can't. Why can't I?") on the list, not out: it can be deleted */
@@ -377,16 +407,16 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
         line={draft ? [draft.id, from1 ? `Saved by ${PEOPLE[from1.who as PersonKey].short}, ${from1.date}` : draft.date].filter(Boolean).join(' · ') : !picked && way !== 'answers' && !reading ? 'His pay shows once he’s picked' : pays && way === 'one' && !wait ? 'New PO, not sent yet' : undefined}
         toolsWide={!pays || !rows.length}
         tools={reading ? undefined : <>
-          {pays && rows.length > 0 && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}
+          {pays && rows.length > 0 && !talks() && <ManyButton on={!!bulk} onClick={flipMany} />}
           {pays && rows.length > 0 && !wait && <PreviewButton disabled={!!look} onClick={() => setSending(way === 'few' ? 'ask' : 'see')} />}
-          {(on?.length === 1 || listed) && (
-            <MoreTools on={pays && b1 ? beside : undefined} onFlip={pays && b1 ? flip : undefined} memo={memo} onMemo={rows.some((l) => l.note) ? flipMemo : undefined} est={on?.length === 1 ? () => see(on[0]) : undefined}>
+          {(on?.length === 1 || listed || (pays && rows.length > 0 && talks())) && (
+            <MoreTools onBulk={pays && rows.length > 0 && talks() ? flipMany : undefined} on={pays && b1 ? beside : undefined} onFlip={pays && b1 ? flip : undefined} memo={memo} onMemo={rows.some((l) => l.note) ? flipMemo : undefined} est={on?.length === 1 ? () => see(on[0]) : undefined}>
               {saves && <span className="sm:hidden"><MenuItem icon={<Save className="h-4 w-4" />} onSelect={() => send(false)} data-book-draft>Save as a draft</MenuItem></span>}
               {listed && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={remove} data-book-delete>Delete this PO</MenuItem></>}
             </MoreTools>
           )}
         </>}
-        pin={picked && lines.length > 0 ? <PoSum total={look ? look.after : total} share={share} est={beside && b1 ? b1.all : undefined} edit kept={kept.bar} /> : undefined}
+        pin={picked && lines.length > 0 ? <PoSum total={look ? look.after : total} share={share} est={beside && b1 ? b1.all : undefined} edit kept={<>{kept.bar}{talks() && pays && !bulk && <PoTalk key={`${picked}|${key}|${way}`} on={heard} onDo={talkDone} onUndo={kept.undo} onBulk={flipMany} onShow={(w) => setSending(way === 'few' ? 'ask' : w === 'look' ? 'see' : w === 'check' && david ? 'check' : empty ? 'see' : 'him')} />}</>} /> : undefined}
         footer={way === 'few' ? (
           <div className="flex w-full items-center gap-3 max-sm:flex-wrap">
             <span className="mr-auto min-w-0 text-[0.9375rem] text-muted max-sm:w-full" data-ask-say>{noPrice ? <span className="font-medium text-warn-700">{PEOPLE[noPrice].short} has a line with no price yet</span> : noWay ? <span className="font-medium text-warn-700">{PEOPLE[noWay].short} has no number yet</span> : 'Nobody has the job until you give it.'}</span>
@@ -437,7 +467,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
               </div>
             )}
             {bulk && pays && <BulkBar key={`${picked}|${bulk}`} rows={rows} start={bulk} onShow={setLook} onApply={apply} onClose={shutMany} />}
-            {picked && way !== 'answers' && !bulk && <MissingPrices who={PEOPLE[picked].short} rows={rows} items={s.items} onSave={kept.save} />}
+            {picked && way !== 'answers' && !bulk && <MissingPrices who={PEOPLE[picked].short} rows={rows} items={s.items} onSave={kept.save} onFree={(id, name) => kept.save(id, name, 0)} />}
             {/* (David's own list is over it when it's back from him: not said twice) */}
             {moved > 0 && !bulk && !(back && draft?.check?.changed?.length) && (
               <div className="mb-1 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-4 text-[0.9375rem] leading-snug text-ink-2 max-md:px-1" data-po-moved={moved}>
@@ -541,7 +571,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
   const me = meOf(s.role), mine = has && (p.check!.key === me || p.check!.who.toLowerCase() === (PEOPLE[me]?.short || '').toLowerCase() || p.check!.who.toLowerCase() === (PEOPLE[me]?.name || '').toLowerCase())
   /* a change he's asked to approve: that's what's shown */
   const est = poFromEstimates(s, p.jobId, () => 0, undefined, p.ests)
-  const lines = withFloors(draft || (has && p.check?.lines) || p.lines, est?.lines)
+  const lines = withFloors(draft ? withFree(s, draft) : (has && p.check?.lines) || p.lines, est?.lines)
   const ratio = poRatio(s, { jobId: p.jobId, lines, changes: p.changes, ests: p.ests })
   const from = jobEsts(s, p.jobId).filter((e) => p.ests?.includes(e.id)), made = from.filter((e) => e.doc).map((e) => `#${e.doc}`)
   const see = from.length === 1 ? () => s.open({ t: 'qbest', id: from[0].id }) : undefined
@@ -564,7 +594,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
   const pays = shown + others.reduce((n, y) => n + ipoTotal(y), 0)
   const now = tr.sold ? Math.round((pays / tr.sold) * 100) : 0
   const share1 = tr.sold && total ? { pct: now, sold: tr.sold, over: now > ratio.line, limit: ratio.line, tried: !!tr.done, with: others.map((y) => PEOPLE[y.crew].short).join(' and ') } : undefined
-  const empty = lines.filter((l) => !l.amount).length
+  const empty = lines.filter(noPriceYet).length
   const qbBad = p.status !== 'Draft' && p.status !== 'Rejected' && (!!p.qb?.error || (qb.connected && !p.qb?.id))
   const rows = keyed(lines)
   const b1 = tr.beside, low = leastFor(pays, ratio.line)
@@ -574,12 +604,21 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
   ) : undefined
   const start = (ls: IPOLine[]) => setDraft(withFloors(ls, est?.lines).map((l) => ({ ...l })))
   const shutMany = () => { setBulk(null); setLook(null) }
+  const flipMany = () => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }
   const stop = () => { setDraft(null); shutMany(); kept.clear() }
   const change = (ls: IPOLine[], did?: Typed) => { setDraft(ls.map(({ k: _k, ...l }: IPOLine & { k?: string }) => l)); if (did) kept.learn(ls[did.i], did.what) }
+  /* (Dec 31) told what to change, the same as where it's made */
+  const heard: TalkOn = { who, job: job?.name || 'the job', checker: david, rows, gone: [], sold: tr.sold || undefined, limit: ratio.line, items: s.items.filter((i) => i.type === 'labor'), rate: (id) => crewRate(s, p.crew, id) }
+  const talkDone = (d: TalkDone) => {
+    const was = draft, wasPay = s.rules.noPay
+    if (d.rules.length) s.commit((st) => { st.rules.noPay = { ...(st.rules.noPay || {}), ...Object.fromEntries(d.rules.map((x) => [x.key, x.to])) } }, undefined, { undo: false })
+    change(d.rows)
+    kept.talked(d, () => { if (d.rules.length) s.commit((st) => { st.rules.noPay = wasPay }, undefined, { undo: false }); setDraft(was) })
+  }
   const noCheck = () => s.commit((st) => { const y = st.ipos.find((z) => z.id === p.id); if (y) delete y.check }, undefined, { undo: false })
   /* sent on from here: a draft goes to him, a change is his PO's next revision */
   const sendOn = () => { const c = p.check?.lines, e1 = p.check?.ests; noCheck(); if (c) setIPOLines(p.id, c, { revise: true, ests: e1 }); else sendDraftIPO(p.id) }
-  const go = (first: boolean) => { if (!draft) return; if (first) sendToCheck(p.id, draft); else setIPOLines(p.id, draft, { revise: true }); stop() }
+  const go = (first: boolean) => { if (!draft) return; if (first) sendToCheck(p.id, lines); else setIPOLines(p.id, lines, { revise: true }); stop() }
   /* (Dec 30) it isn't with him yet: that's the one thing to do, and it's where the main button always is */
   const toHim = hand && stuck === 'yes' ? <SendButton msg={msg} alone go={has ? () => void checkFromMine(p.id) : fromMine} icon={<Send />} className={NEXT} data-not-there-go>Send to {has ? p.check!.who : who}</SendButton> : null
   const main = draft
@@ -610,8 +649,8 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
         sum={fmtMoney(shown)} sumOf={`${who}’s pay`} note={share}
         title={PEOPLE[p.crew].name} tag={tag}
         line={<>{facts}{p.qb?.id && !p.qb.error && <span data-ipo-qb-in> · <IPOQb p={p} /></span>}</>}
-        tools={<>{draft && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}<PreviewButton disabled={!!look} onClick={() => setSending(draft ? 'see' : 'look')} /></>}
-        pin={lines.length > 0 || p.changes.length > 0 ? <PoSum total={shown} share={share1} est={beside && b1 ? b1.all : undefined} edit={!!draft} kept={draft ? kept.bar : undefined} /> : undefined}
+        tools={<>{draft && <ManyButton on={!!bulk} onClick={flipMany} />}<PreviewButton disabled={!!look} onClick={() => setSending(draft ? 'see' : 'look')} /></>}
+        pin={lines.length > 0 || p.changes.length > 0 ? <PoSum total={shown} share={share1} est={beside && b1 ? b1.all : undefined} edit={!!draft} kept={draft ? <>{kept.bar}{talks() && !bulk && <PoTalk on={heard} onDo={talkDone} onUndo={kept.undo} onBulk={flipMany} onShow={(w) => setSending(w === 'look' || empty ? 'see' : w === 'check' && david ? 'check' : 'him')} />}</> : undefined} /> : undefined}
         footer={
           <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
             {p.status === 'Rejected' && <button type="button" onClick={del} className={DELETE} data-ipo-off><Trash2 className="h-4 w-4" />Delete</button>}
@@ -655,7 +694,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
           {past && <IPOHistory p={p} />}
         </div>
       </PoShell>
-      {(sending === 'him' || sending === 'check' || sending === 'see') && draft && <SendPo look={sending === 'see'} level={level + 1} jobId={p.jobId} crew={p.crew} lines={draft} ests={p.ests} id={p.id} rev={(p.rev || 1) + 1} change start={sending === 'see' ? 'him' : sending} bare={empty} onSend={(first) => { setSending(null); go(first) }} onClose={() => setSending(null)} />}
+      {(sending === 'him' || sending === 'check' || sending === 'see') && draft && <SendPo look={sending === 'see'} level={level + 1} jobId={p.jobId} crew={p.crew} lines={lines} ests={p.ests} id={p.id} rev={(p.rev || 1) + 1} change start={sending === 'see' ? 'him' : sending} bare={empty} onSend={(first) => { setSending(null); go(first) }} onClose={() => setSending(null)} />}
       {sending === 'look' && <SeePo level={level + 1} p={p} onClose={() => setSending(null)} />}
     </>
   )

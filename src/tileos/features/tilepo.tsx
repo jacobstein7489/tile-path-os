@@ -4,6 +4,7 @@
  *     site. It goes to the store by email with its number in the subject.
  *   Part came: how much of each line came — counted on each tile, and the rest stays open on the same PO. */
 import * as React from 'react'
+import { NumBox } from '@/tileos/components/ui/num'
 import { Send, Truck, PackageCheck, Mail, Eye, ChevronLeft, CircleAlert, ClipboardCheck } from 'lucide-react'
 import { useStore, NOW, type Store } from '@/tileos/store'
 import { Button, TextInput, TextArea, Segmented } from '@/tileos/components/ui/core'
@@ -173,7 +174,7 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
             {(where || each) && <span className="block break-words text-[0.75rem] text-muted" data-tile-where>{[where, each ? storeOf(tag) : ''].filter(Boolean).join(' · ')}</span>}
           </span>
         </span>
-        <input inputMode="decimal" aria-label={`How much more ${tag}${room ? ` for ${room}` : ''}`} value={n || ''} onChange={(e) => setN(Math.max(0, Number(e.target.value.replace(/[^0-9.]/g, '')) || 0))} className="h-8 w-full rounded-md border border-line bg-white px-2 text-right text-[0.875rem] tnum text-ink focus:border-brand-300 focus:outline-none" />
+        <NumBox aria-label={`How much more ${tag}${room ? ` for ${room}` : ''}`} text={n ? String(n) : ''} onType={(x) => setN(x)} className="h-8 w-full rounded-md border border-line bg-white px-2 text-right text-[0.875rem] tnum text-ink focus:border-brand-300 focus:outline-none" />
         <select aria-label={`Unit for ${tag}`} value={l.unit} onChange={(e) => set(i, { unit: e.target.value })} className="h-8 rounded-md border border-line bg-white px-1.5 text-[0.8125rem] text-ink max-sm:hidden">
           {Array.from(new Set([l.unit, ...UNITS])).map((u) => <option key={u}>{u}</option>)}
         </select>
@@ -328,11 +329,11 @@ export function NewTilePOModal({ jobId, tags, qty, units, more, shortId, level }
                     <span className="block break-words text-[0.75rem] text-muted" data-tile-where>{[each ? storeOf(l.tag) : '', where.length ? where.join(', ') : 'Not on a wall or floor yet'].filter(Boolean).join(' · ')}</span>
                   </span>
                 </span>
-                <input inputMode="decimal" aria-label={`How much ${l.tag}`} value={l.n || ''} onChange={(e) => set(i, { n: Math.max(0, Number(e.target.value.replace(/[^0-9.]/g, '')) || 0), on: true })} className="h-8 w-full rounded-md border border-line bg-white px-2 text-right text-[0.875rem] tnum text-ink focus:border-brand-300 focus:outline-none" />
+                <NumBox aria-label={`How much ${l.tag}`} text={l.n ? String(l.n) : ''} onType={(x) => set(i, { n: x, on: true })} className="h-8 w-full rounded-md border border-line bg-white px-2 text-right text-[0.875rem] tnum text-ink focus:border-brand-300 focus:outline-none" />
                 <select aria-label={`Unit for ${l.tag}`} value={l.unit} onChange={(e) => set(i, { unit: e.target.value })} className="h-8 rounded-md border border-line bg-white px-1.5 text-[0.8125rem] text-ink max-sm:hidden">
                   {Array.from(new Set([l.unit, ...UNITS])).map((u) => <option key={u}>{u}</option>)}
                 </select>
-                {priced && <input inputMode="decimal" aria-label={`Price for ${l.tag}`} value={l.price || ''} placeholder="$" onChange={(e) => set(i, { price: Math.max(0, Number(e.target.value.replace(/[^0-9.]/g, '')) || 0) })} className="h-8 w-full rounded-md border border-line bg-white px-2 text-right text-[0.875rem] tnum text-ink focus:border-brand-300 focus:outline-none max-sm:hidden" />}
+                {priced && <NumBox aria-label={`Price for ${l.tag}`} text={l.price ? String(l.price) : ''} placeholder="$" onType={(x) => set(i, { price: x })} className="h-8 w-full rounded-md border border-line bg-white px-2 text-right text-[0.875rem] tnum text-ink focus:border-brand-300 focus:outline-none max-sm:hidden" />}
               </label>
             )
           })}
@@ -456,7 +457,7 @@ export function PartCameModal({ id, level }: { id: string; level: number }) {
                 <span className="block truncate text-[0.875rem] font-medium text-ink">{l.item}</span>
                 <span className="block truncate text-[0.78125rem] text-muted">{l.got ? `${l.got} came before · ` : ''}{left} {l.unit || ''} still to come</span>
               </span>
-              <input inputMode="decimal" aria-label={`How much of ${l.item} came`} disabled={!left} value={counts[i] || ''} placeholder="0" onChange={(e) => { const n = Math.min(left, Math.max(0, Number(e.target.value.replace(/[^0-9.]/g, '')) || 0)); setCounts((C) => C.map((x, k) => (k === i ? n : x))) }} className="h-9 w-[5.5rem] rounded-md border border-line bg-white px-2 text-right text-[0.875rem] tnum text-ink focus:border-brand-300 focus:outline-none disabled:bg-wash" />
+              <NumBox aria-label={`How much of ${l.item} came`} disabled={!left} text={counts[i] ? String(counts[i]) : ''} placeholder="0" onType={(v) => setCounts((C) => C.map((x, k) => (k === i ? Math.min(left, v) : x)))} className="h-9 w-[5.5rem] rounded-md border border-line bg-white px-2 text-right text-[0.875rem] tnum text-ink focus:border-brand-300 focus:outline-none disabled:bg-wash" />
               <button type="button" disabled={!left} onClick={() => setCounts((C) => C.map((x, k) => (k === i ? left : x)))} className="shrink-0 text-[0.8125rem] font-semibold text-brand-700 hover:underline disabled:text-faint">All {left}</button>
             </div>
           )

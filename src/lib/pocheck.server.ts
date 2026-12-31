@@ -11,6 +11,7 @@ import { renderCheck } from "./checkpage";
 import { oneMoment, renderAsk, renderNoPO, withChanges, NO_REASONS } from "./popage";
 import { briefOf, briefWords, cash, changesOf, diffOf, linesFrom, stampOf, sumOf, type Line } from "./poline";
 import { firstName } from "./pushwords";
+import { noPriceYet } from "./unpaid";
 import { PEOPLE } from "@/tileos/data/model";
 import { briefMail, sizeOf } from "./mailkit";
 import { companyMail, mails, senderOf, tellOffice, type Told } from "./tellus.server";
@@ -160,7 +161,7 @@ async function checked(io: Io, id: string, f: Form): Promise<Said> {
     const had: Line[] = c.lines || p.lines || [];
     if (stampOf(had) !== f.v) return "changed";
     const next = f.k?.length ? linesFrom(had, { k: f.k, item: f.item, qty: f.qty, rate: f.rate, pay: f.pay }) : had;
-    if (f.do === "send" && (!next.length || next.some((l) => !(l.amount > 0)))) return "failed";
+    if (f.do === "send" && (!next.some((l) => l.amount > 0) || next.some(noPriceYet))) return "failed";
     const [job, who] = await Promise.all([get(io, "jobs", p.jobId), get(io, "team", p.crew)]);
     const now = io.now(), at = now.toISOString(), diff = diffOf(had, next), changed = briefOf(diff, had).map((b) => b.words), short = briefWords(diff, had), note = String(f.note || "").trim().slice(0, 500), to = firstOf(who, p.crew), name = String(job?.name || "the job");
     const send = f.do === "send", again = !!c.lines;
@@ -204,7 +205,7 @@ async function asked(io: Io, id: string, crew: string, f: Form): Promise<Said> {
     const me = a.list[i], lines: Line[] = me.lines || [];
     if (stampOf(lines) !== f.v) return "changed";
     const own = f.do === "price" && f.k?.length ? linesFrom(lines, { k: f.k, rate: f.rate, pay: f.pay }) : null;
-    if (own && (!own.length || own.some((l) => !(l.amount > 0)))) return "failed";
+    if (own && (!own.some((l) => l.amount > 0) || own.some(noPriceYet))) return "failed";
     const say = f.do === "no" ? "no" : own && changesOf(lines, own).length ? "price" : "yes";
     const note = String(f.note || "").trim().slice(0, 500);
     const reason = say === "no" ? [NO_REASONS.includes(f.reason || "") && f.reason !== "Something else" ? f.reason : "", note].filter(Boolean).join(". ") || "No reason given" : undefined;

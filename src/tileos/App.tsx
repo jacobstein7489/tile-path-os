@@ -102,6 +102,7 @@ import { ClientProfile, DesignerProfile, InstallerProfile, SupplierProfile } fro
 import { markScreen } from './lib/opentime'
 import { watchKeyboard } from '@/tileos/lib/viewport'
 import { noAutofill } from '@/tileos/lib/noautofill'
+import { pickNumbers } from '@/tileos/lib/picknumber'
 import { OfflineBar, PullToRefresh, QuietTyping } from '@/tileos/components/shell/device-ui'
 import { CommissionModal, ClientSalesModal, SalesPeopleModal, CommissionRateModal } from '@/tileos/features/commissions'
 import { JobProfitModal, BuilderReportModal } from '@/tileos/features/profit'
@@ -377,7 +378,7 @@ function useNarrow(q = '(max-width: 1023px)') {
 export default function App() {
   const narrow = useNarrow()
   /* the phone's keyboard: the bar on top and the windows stay where they belong while typing */
-  React.useEffect(() => { watchKeyboard(); noAutofill() }, [])
+  React.useEffect(() => { watchKeyboard(); noAutofill(); pickNumbers() }, [])
   /* the first screen is on: how long opening took is kept (the account menu shows it) */
   React.useEffect(() => { requestAnimationFrame(() => requestAnimationFrame(markScreen)) }, [])
   /* Get the latest version came back on the same one: it was already the newest. (Dec 28) A newer one that came by itself

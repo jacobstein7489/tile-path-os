@@ -1,7 +1,7 @@
 /* (Dec 26) An installer's PO, its lines: worked out and said the same way on the office's screens, on the page someone
  * looks it over on, and on the installer's own. No store, no server */
 import { areaParts } from "./estheads";
-export type Line = { item: string; qty: string; amount: number; itemId?: string; n?: number; rate?: number; room?: string; floor?: string; note?: string; about?: string };
+export type Line = { item: string; qty: string; amount: number; itemId?: string; n?: number; rate?: number; room?: string; floor?: string; note?: string; about?: string; /** (Dec 31) part of the job, with no pay of its own (metals) */ free?: boolean };
 /** (Dec 28, 19:19, Jacob: "it says check the PO, opens up a 404 message") what the published site answers when it has the
  *  PO pages this code makes links to (routes/p/$token, "ready"). An older one doesn't: a link to it would open a 404 */
 export const PAGES = "tileos-pages 4";
@@ -16,7 +16,7 @@ const num = (v: unknown) => { const n = Number(String(v ?? "").replace(/[^\d.]/g
 /** the same lines: the check that what someone answers is what he saw */
 export function stampOf(ls: Line[]): string {
   let h = 5381;
-  for (const c of JSON.stringify(ls.map((l) => [l.item, l.qty, l.n || 0, l.rate || 0, l.amount]))) h = ((h << 5) + h + c.charCodeAt(0)) >>> 0;
+  for (const c of JSON.stringify(ls.map((l) => [l.item, l.qty, l.n || 0, l.rate || 0, l.amount, ...(l.free ? ["free"] : [])]))) h = ((h << 5) + h + c.charCodeAt(0)) >>> 0;
   return h.toString(36);
 }
 
@@ -29,18 +29,24 @@ export function linesFrom(had: Line[], f: { k: string[]; item?: string[]; qty?: 
     const was = k !== "" ? had[Number(k)] : undefined;
     const item = (f.item?.[i] ?? was?.item ?? "").replace(/\s+/g, " ").trim().slice(0, 200) || was?.item || "";
     const n = f.qty ? num(f.qty[i]) : was?.n || 0, rate = f.rate ? num(f.rate[i]) : was?.rate || 0, pay = f.pay ? num(f.pay[i]) : was?.amount || 0;
-    if (!was) { if (item || pay) out.push({ item: item || "More work", qty: n ? n.toLocaleString("en-US") : "", amount: pay || Math.round(n * rate), ...(n ? { n } : {}), ...(rate ? { rate } : {}) }); return; }
+    /* (Dec 31) a 0 typed in: no pay for it */
+    const zero = /^\D*0[0.,]*\D*$/.test(String(f.pay?.[i] ?? ""));
+    if (!was) { if (item || pay) out.push({ item: item || "More work", qty: n ? n.toLocaleString("en-US") : "", amount: pay || Math.round(n * rate), ...(n ? { n } : {}), ...(rate ? { rate } : {}), ...(zero && !pay && !(n * rate) ? { free: true } : {}) }); return; }
     const u = unitOf(was), nNew = f.qty ? n !== (was.n || 0) : false, rNew = f.rate ? rate !== (was.rate || 0) : false, pNew = pay !== was.amount;
     const l: Line = { ...was, item };
     if (nNew) { l.n = n || undefined; l.qty = n ? `${n.toLocaleString("en-US")} ${u}`.trim() : was.n ? u : was.qty; }
     const q = nNew ? n : was.n || 0;
     if (pNew && !(q && rate && Math.round(q * rate) === Math.round(pay))) { l.amount = pay; l.rate = q ? Math.round((pay / q) * 100) / 100 || undefined : was.rate; }
     else if (nNew || rNew) { l.rate = rate || undefined; l.amount = q && rate ? Math.round(q * rate) : pay; }
+    /* a price typed on one that had no pay: it's paid */
+    if (l.amount) delete l.free; else if (zero) { l.free = true; l.rate = undefined; }
     out.push(l);
   });
   return out;
 }
 
+/* (Dec 31) what's said of its pay, before and after */
+const payOf = (l: Line) => (l.free && !l.amount ? "no pay" : cash(l.amount)), rateOf = (l: Line) => (l.rate ? cash(l.rate) : l.free && !l.amount ? "no pay" : "no rate");
 /** one thing that changed on a PO */
 export type Change = { kind: "set" | "add" | "off"; item: string; room?: string; /** how much of it, his price (or his pay): before and after, as they're said */ qty?: [string, string]; price?: [string, string]; now?: string; sum?: number; /** (put together already) in this many areas */ n?: number };
 /** what changed between two, line by line */
@@ -57,8 +63,9 @@ export function diffOf(a: Line[], b: Line[]): Change[] {
     const c: Change = { kind: "set", ...at(x) };
     if (x.item !== l.item) c.now = l.item;
     if ((x.n || 0) !== (l.n || 0)) c.qty = [x.qty || "no quantity", l.qty || "no quantity"];
-    if ((x.rate || 0) !== (l.rate || 0)) c.price = [x.rate ? cash(x.rate) : "no rate", l.rate ? cash(l.rate) : "no rate"];
-    else if (x.amount !== l.amount && !c.now && !c.qty) c.price = [cash(x.amount), cash(l.amount)];
+    if ((x.rate || 0) !== (l.rate || 0)) c.price = [rateOf(x), rateOf(l)];
+    else if (x.amount !== l.amount && !c.now && !c.qty) c.price = [payOf(x), payOf(l)];
+    else if (!!x.free !== !!l.free && !c.qty) c.price = [rateOf(x), rateOf(l)];
     if (c.now || c.qty || c.price) out.push(c);
   }
   left.forEach((x) => out.push({ kind: "off", ...at(x) }));
@@ -82,7 +89,7 @@ function heard(t: string, lines: Pick<Line, "item" | "room">[]): Change {
   let w = i < 0 ? "" : w0.slice(i + 2);
   const now = /^now “(.*?)”(?:, )?/.exec(w);
   if (now) { c.now = now[1]; w = w.slice(now[0].length); }
-  const p = /(?:^|, )(-?\$[\d,.]+|no rate) → (-?\$[\d,.]+|no rate)$/.exec(w);
+  const p = /(?:^|, )(-?\$[\d,.]+|no rate|no pay) → (-?\$[\d,.]+|no rate|no pay)$/.exec(w);
   if (p) { c.price = [p[1], p[2]]; w = w.slice(0, p.index); }
   const q = /^(.+) → (.+)$/.exec(w);
   if (q) c.qty = [q[1], q[2]];
@@ -129,7 +136,7 @@ export function sumBefore(changed: string[] | undefined, lines: Line[]): number 
     if (i < 0) return undefined;
     const [l] = left.splice(i, 1);
     if (c.kind === "add") sum -= l.amount;
-    else if (cash(l.rate || 0) === c.price![1]) { if (!l.n || c.price![0] === "no rate") return undefined; sum += Math.round(l.n * num(c.price![0])) - l.amount; }
+    else if (cash(l.rate || 0) === c.price![1]) { if (!l.n || /^no /.test(c.price![0])) return undefined; sum += Math.round(l.n * num(c.price![0])) - l.amount; }
     else sum += num(c.price![0]) - l.amount;
   }
   return sum;

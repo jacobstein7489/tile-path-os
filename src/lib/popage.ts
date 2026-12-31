@@ -8,10 +8,11 @@ import { areaParts, byFloor, underFloor } from "./estheads";
 import { memoAll, pieces } from "./memo";
 import { esc } from "./visitpage";
 import { cash, stampOf, sumOf, unitOf, type Line } from "./poline";
+import { noPriceYet } from "./unpaid";
 
 export type PoPage = {
   name: string; id: string; rev: number; job: string; address?: string; start?: string;
-  lines: { item: string; qty: string; amount: number; room?: string; floor?: string; note?: string; about?: string }[];
+  lines: { item: string; qty: string; amount: number; room?: string; floor?: string; note?: string; about?: string; free?: boolean }[];
   rooms: { name: string; what: string }[];
   total: number;
   /** his answer: none yet, yes, or no (with why), and the day */
@@ -43,7 +44,7 @@ const CSS = `
   .a > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 3px 0 2px; border: solid #86a898; border-width: 0 2.2px 2.2px 0; transform: rotate(45deg); transition: transform .15s; } .a[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
   .a[open] > summary { background: #e6eee9; color: #243d33; } .a[open] > summary small { color: #5a7a6c; }
   .mb { font-style: normal; font-weight: 600; color: #8a5209; }
-  .l { display: flex; gap: 14px; justify-content: space-between; padding: 12px 16px; border-top: 1px solid #efeae2; } .l > span { min-width: 0; overflow-wrap: anywhere; } .l small, .n small { display: block; font-size: 14px; font-weight: 400; color: #6f6a60; } .l b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .l { display: flex; gap: 14px; justify-content: space-between; padding: 12px 16px; border-top: 1px solid #efeae2; } .l > span { min-width: 0; overflow-wrap: anywhere; } .l small, .n small { display: block; font-size: 14px; font-weight: 400; color: #6f6a60; } .l b { white-space: nowrap; font-variant-numeric: tabular-nums; } .l b.inc { font-weight: 400; color: #6f6a60; }
   .a > summary + .l, .a > summary + .e, .card > .l:first-child, .card > .e:first-child { border-top: 0; }
   .tot { display: flex; justify-content: space-between; gap: 12px; padding: 15px 16px; border-top: 1px solid #e6e0d6; background: #faf8f4; font-weight: 700; font-variant-numeric: tabular-nums; }
   .e { position: relative; padding: 14px 16px; border-top: 1px solid #efeae2; } .n { padding-right: 38px; font-weight: 600; overflow-wrap: anywhere; }
@@ -73,7 +74,7 @@ export const head = (p: { job: string; address?: string; start?: string }, pay: 
 /** an area's name the way the estimator wrote it, taken apart: "POWDER BATHROOM #1 (4.25×5.75) Fully 8'" is its name, and
  *  his measurements small under it */
 export const areaWords = areaParts;
-type Any = { item: string; qty: string; amount: number; room?: string; floor?: string; note?: string; about?: string };
+type Any = { item: string; qty: string; amount: number; room?: string; floor?: string; note?: string; about?: string; free?: boolean };
 /** (Dec 30, 20:34) words with the stone in them standing out: it's paid more */
 export const told = (t: string): string => pieces(t).map((x) => (x.stone ? `<i class="mb">${esc(x.t)}</i>` : esc(x.t))).join("");
 function byArea<T extends Any>(lines: T[], draw: (l: T, i: number) => string, o: { open?: boolean } = {}): string {
@@ -86,14 +87,14 @@ function byArea<T extends Any>(lines: T[], draw: (l: T, i: number) => string, o:
   return byFloor(areas).map((f) => `<div data-fl>${f.floor ? `<h2 class="fl"><span>${esc(f.floor)}</span><span data-fsum>${pay(f.areas.flatMap((a) => a.at))}</span></h2>` : ""}${f.areas.map((a) => {
     const r = underFloor(a.room, f.floor), w = r ? areaWords(r) : { name: a.room ? "The work" : "More work", more: "" }, n = a.at.length;
     /* one with a price missing is open: it's what's asked for */
-    const bare = a.at.some((i) => !(lines[i].amount > 0));
+    const bare = a.at.some((i) => noPriceYet(lines[i]));
     return `<details class="a"${open || bare ? " open" : ""}><summary><span>${esc(w.name)}<small>${told([w.more, a.at.map((i) => lines[i].about).find(Boolean), `${n}\u00a0${n === 1 ? "line" : "lines"}`].filter(Boolean).join(" · "))}</small></span><b data-asum>${pay(a.at)}</b></summary>${a.at.map((i) => draw(lines[i], i)).join("")}</details>`;
   }).join("")}</div>`).join("");
 }
 /* (Dec 30) the estimate's words for it, without the work said twice */
 const saysOf = (l: { item: string; note?: string }) => { const t = memoAll(l.note, l.item); return t ? `<small>${told(t)}</small>` : ""; };
 export const perOf = (qty: string) => (/\bLF\b/i.test(qty) ? "per LF" : /\bSF\b/i.test(qty) ? "per SF" : "each");
-const row = (l: Any & { rate?: number }) => `<div class="l"><span>${esc(l.item)}${saysOf(l)}${l.qty ? `<small>${esc([l.qty, l.rate ? `${money(l.rate)} ${perOf(l.qty)}` : ""].filter(Boolean).join(" · "))}</small>` : ""}</span><b>${money(l.amount)}</b></div>`;
+const row = (l: Any & { rate?: number }) => `<div class="l"><span>${esc(l.item)}${saysOf(l)}${l.qty ? `<small>${esc([l.qty, l.rate ? `${money(l.rate)} ${perOf(l.qty)}` : ""].filter(Boolean).join(" · "))}</small>` : ""}</span>${l.free && !l.amount ? `<b class="inc">Included</b>` : `<b>${money(l.amount)}</b>`}</div>`;
 export const plain = (lines: (Any & { rate?: number })[], total: number, open?: boolean) => `<section class="card">${byArea(lines, row, { open })}<div class="tot"><span>Total</span><span>${money(total)}</span></div></section>`;
 const placesOf = (lines: Any[], r: { name: string; what: string }[]) => (r.length && !lines.some((l) => l.room) ? `<section class="card">${r.map((x) => `<div class="l"><span>${esc(x.name)}<small>${esc(x.what)}</small></span></div>`).join("")}</section>` : "");
 const tapHint = (lines: Any[], words: string) => (new Set(lines.map((l) => (l.room || "").trim().toLowerCase())).size > 1 ? `<p class="hint">${words}</p>` : "");
@@ -103,7 +104,7 @@ const again = (o: { changed?: boolean; failed?: boolean }, changed: string, fail
 /** everything he's paid for: its lines, and what was added since that he said yes to */
 export const withChanges = (p: { lines?: Line[]; changes?: { status: string; text: string; qty: string; amount: number }[] }): Line[] => [...(p.lines || []), ...(p.changes || []).filter((c) => c.status !== "pending").map((c) => ({ item: c.text, qty: c.qty, amount: c.amount }))];
 /** its lines as he reads them: how much of it, and his rate for it */
-export const hisLines = (ls: Line[]): PoPage["lines"] => ls.map((l) => ({ ...(l.room ? { room: String(l.room) } : {}), ...(l.floor ? { floor: String(l.floor) } : {}), ...(l.note ? { note: String(l.note) } : {}), ...(l.about ? { about: String(l.about) } : {}), item: String(l.item || "Work"), qty: [l.qty, l.rate ? `${money(l.rate)} ${perOf(String(l.qty))}` : ""].filter(Boolean).join(" · "), amount: Number(l.amount) || 0 }));
+export const hisLines = (ls: Line[]): PoPage["lines"] => ls.map((l) => ({ ...(l.room ? { room: String(l.room) } : {}), ...(l.floor ? { floor: String(l.floor) } : {}), ...(l.note ? { note: String(l.note) } : {}), ...(l.about ? { about: String(l.about) } : {}), ...(l.free && !l.amount ? { free: true } : {}), item: String(l.item || "Work"), qty: [l.qty, l.rate ? `${money(l.rate)} ${perOf(String(l.qty))}` : ""].filter(Boolean).join(" · "), amount: Number(l.amount) || 0 }));
 export function renderPO(p: PoPage, o: { changed?: boolean; failed?: boolean } = {}): string {
   const said = !p.answer ? "" : p.answer.ok
     ? `<div class="said ok">You accepted this PO${p.answer.day ? ` on ${esc(p.answer.day)}` : ""}.<p>The office books your days next. Call if anything changes.</p></div>`
@@ -125,6 +126,7 @@ export const renderNoPO = (words = "This PO isn’t open anymore. Ask the office
  *  again by itself for half a minute, and then says what's so. n: how many times it looked already */
 export const oneMoment = (n = 0): string | undefined => (n >= 8 ? undefined : shell({ title: "Cobblestone", body: `<div class="said nay">One moment. It opens by itself.</div>` }).replace("</head>", `<meta http-equiv="refresh" content="4;url=?look=${n + 1}"></head>`));
 
+/* (Dec 31, 12:10, Jacob: "you can't just upload a number": a box that's tapped has all of its number picked, so what's typed takes its place) */
 /* ---------------- (Dec 26, 21:00) looked over first, and asked who can ----------------
  * Two more pages, the same look: the one who approves a PO before it goes (David) changes what he wants and sends it on, or
  * back (lib/checkpage); and an installer asked if he can do a job says yes, no, or his own price. The boxes add up as they're typed in (a
@@ -133,9 +135,10 @@ export const SCRIPT = `(function(){var T=function(n){return n.toLocaleString("en
 document.querySelectorAll("form[data-edit]").forEach(function(f){var g=function(r,n){return r.querySelector('[name="'+n+'"]')},S=function(w){var t=0;w.querySelectorAll(".e").forEach(function(r){t+=N(g(r,"pay").value)});return t};
 function add(){var t=S(f);f.querySelectorAll(".a").forEach(function(a){var b=a.querySelector("[data-asum]");if(!a.querySelector(".e"))a.remove();else if(b)b.textContent=M(S(a))});f.querySelectorAll("[data-fl]").forEach(function(a){var b=a.querySelector("[data-fsum]");if(!a.querySelector(".e"))a.remove();else if(b)b.textContent=M(S(a))});var W=f.hasAttribute("data-main")?document:f;W.querySelectorAll("[data-total]").forEach(function(e){e.textContent=M(t)});var s=N(f.getAttribute("data-sold"));if(s){var p=Math.round((t+N(f.getAttribute("data-also")))/s*100),v=p>N(f.getAttribute("data-limit"));W.querySelectorAll("[data-pct]").forEach(function(e){e.textContent=p+"%";e.classList.toggle("ov",v)});W.querySelectorAll("[data-ratio]").forEach(function(e){e.style.width=Math.min(100,p)+"%";e.classList.toggle("ov",v)})}}
 f.addEventListener("adds",add);
+var P0=null,pick=function(t){try{t.setSelectionRange(0,t.value.length)}catch(x){}};f.addEventListener("focusin",function(e){var t=e.target;P0=null;if(t.tagName==="INPUT"&&t.getAttribute("inputmode")==="decimal"){P0=t;pick(t)}});f.addEventListener("mouseup",function(e){if(P0&&e.target===P0){pick(P0);e.preventDefault()}P0=null});f.addEventListener("input",function(){P0=null});
 f.addEventListener("input",function(e){var r=e.target.closest(".e");if(!r)return;var q=g(r,"qty"),a=g(r,"rate"),p=g(r,"pay"),n=N(q?q.value:r.getAttribute("data-n"));
 if(e.target===p){if(a&&n)a.value=N(p.value)?T(Math.round(N(p.value)/n*100)/100):""}else if((e.target===q||e.target===a)&&n&&a&&N(a.value))p.value=T(Math.round(n*N(a.value)));add()});
-f.addEventListener("click",function(e){var x=e.target.closest(".x");if(x){var w=x.closest(".e");if(x.dataset.sure||!g(w,"pay").value){w.remove();add()}else{x.dataset.sure="1";x.textContent="Delete";x.style.cssText="width:auto;padding:0 10px;font:600 15px/1 inherit;color:#b3402e";setTimeout(function(){delete x.dataset.sure;x.textContent="\\u00d7";x.style.cssText=""},3500)}}if(e.target.closest("[data-add]")){var t=f.querySelector("template");t.parentNode.insertBefore(t.content.cloneNode(true),t);var l=f.querySelectorAll(".e");g(l[l.length-1],"item").focus()}});
+f.addEventListener("click",function(e){var x=e.target.closest(".x");if(x){var w=x.closest(".e");if(x.dataset.sure||!g(w,"pay").value&&!g(w,"k").value){w.remove();add()}else{x.dataset.sure="1";x.textContent="Delete";x.style.cssText="width:auto;padding:0 10px;font:600 15px/1 inherit;color:#b3402e";setTimeout(function(){delete x.dataset.sure;x.textContent="\\u00d7";x.style.cssText=""},3500)}}if(e.target.closest("[data-add]")){var t=f.querySelector("template");t.parentNode.insertBefore(t.content.cloneNode(true),t);var l=f.querySelectorAll(".e");g(l[l.length-1],"item").focus()}});
 f.addEventListener("invalid",function(e){var d=e.target.closest("details");if(d)d.open=true},true);
 f.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();e.target.blur()}});
 f.addEventListener("submit",function(e){if(f.dataset.gone){e.preventDefault();return}f.dataset.gone="1"})})})()`;
@@ -145,6 +148,8 @@ const box = (name: string, label: string, v: string, hint = "") => `<label>${esc
 const boxes = (own = false) => (l: Line, i: number): string => {
   const u = unitOf(l), per = perOf(u).replace(/^./, (c) => c.toUpperCase());
   const two = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }), rate = l.rate ? two(l.rate) : "", pay = l.amount ? two(l.amount) : "";
+  /* (Dec 31) part of the job, with no pay of its own: said, not asked */
+  if (own && l.free && !l.amount) return `<div class="e" data-n="${l.n || 0}"><input type="hidden" name="k" value="${i}"><input type="hidden" name="rate" value=""><input type="hidden" name="pay" value=""><div class="n" style="padding:0">${esc(l.item)}${saysOf(l)}<small>${esc([l.qty, "Included"].filter(Boolean).join(" · "))}</small></div></div>`;
   if (own) return `<div class="e" data-n="${l.n || 0}"><input type="hidden" name="k" value="${i}"><div class="n">${esc(l.item)}${saysOf(l)}${l.qty ? `<small>${esc(l.qty)}</small>` : ""}</div><div class="g two">${l.n ? box("rate", per, rate) : `<input type="hidden" name="rate" value="${esc(rate)}">`}${box("pay", "Your price", pay)}</div></div>`;
   return `<div class="e"><input type="hidden" name="k" value="${i}"><input type="hidden" name="item" value="${esc(l.item)}"><div class="n">${esc(l.item)}${saysOf(l)}</div><button class="x" type="button" aria-label="Delete ${esc(l.item)}">×</button><div class="g">${box("qty", l.n && u ? u : "How much", l.n ? String(l.n) : "", l.n ? "" : l.qty)}${box("rate", per, rate)}${box("pay", "Pay", pay)}</div></div>`;
 };

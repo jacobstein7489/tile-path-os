@@ -15,13 +15,14 @@ import { Menu, MenuItem, MenuSep, Modal } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { askDelete } from '@/tileos/components/ui/sure'
 import { Stone } from '@/tileos/components/ui/stone'
+import { NumBox, numIn } from '@/tileos/components/ui/num'
+import { noPriceYet } from '@/lib/unpaid'
 import { areaParts, byFloor, underFloor } from '@/lib/estheads'
 import { memoAll, memoSays, pieces } from '@/lib/memo'
 import type { Beside } from './podraft'
 import { areasOf, bulkApply, bulkGroups, bulkStart, type BulkDone, type BulkHow, type BulkRow, type BulkWhat } from './pobulk'
 
 const cents = (n: number) => fmtMoney(n, { cents: n % 1 !== 0 })
-const num = (t: string) => { const n = Number(t.replace(/[^\d.]/g, '')); return isFinite(n) ? n : 0 }
 
 /* ---------------- the green side ---------------- */
 export const PoStone = Stone
@@ -201,12 +202,15 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
     /* the ones with no price of his are asked for on top, all at once: there first */
     const ask = box.current?.parentElement?.querySelector<HTMLInputElement>('[data-po-missing-rate]')
     if (ask) { ask.closest('[data-po-missing]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); ask.focus({ preventScroll: true }); return }
-    const bare = areas.filter((a) => a.lines.some((x) => !x.l.amount || !x.l.item.trim())).map((a) => a.key)
+    const bare = areas.filter((a) => a.lines.some((x) => noPriceYet(x.l) || !x.l.item.trim())).map((a) => a.key)
     setShut((m) => ({ ...m, ...Object.fromEntries(bare.map((k) => [k, false])) }))
     const t = window.setTimeout(() => { const el = box.current?.querySelector<HTMLInputElement>('[data-po-pay=none]'); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.focus({ preventScroll: true }) }, 60)
     return () => window.clearTimeout(t)
   }, [find]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (i: number, f: (l: IPOLine) => IPOLine, what?: Typed['what']) => { if (!locked) onChange?.(lines.map((l, k) => (k === i ? f(l) : l)), what ? { i, what } : undefined) }
+  /* (Dec 31) a price on a line that had no pay: it's paid. A 0 typed in: no pay for it, on purpose */
+  const paid = (l: IPOLine): IPOLine => { const { free, ...rest } = l; return l.amount || !free ? rest : l }
+  const noPay = (i: number) => { const l = lines[i]; if (!l.free || l.amount) set(i, (y) => ({ ...y, amount: 0, rate: undefined, free: true }), 'pay') }
   const lit = new Set(hot || [])
   const money = (n: number | undefined) => (n ? fmtMoney(n) : '')
   const est = prices ? beside : undefined
@@ -262,7 +266,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
         {/* (Dec 30, 18:47, Jacob: "cleaner, more crispy") one sheet, hairlines, an area's name on a light band: never a card of its own */}
         <div className={cn('overflow-hidden rounded-[0.75rem] border border-line bg-pure', at0 > 0 && !f.floor && 'mt-4')}>
         {f.areas.map((a, at1) => {
-          const n = areaName(a.room, f.floor), closed = !!shut[a.key] && named, bare = a.lines.filter((x) => !x.l.amount).length
+          const n = areaName(a.room, f.floor), closed = !!shut[a.key] && named, bare = a.lines.filter((x) => noPriceYet(x.l)).length
           const more = [n.more, a.lines.find((x) => x.l.about)?.l.about, closed ? `${a.lines.length}\u00a0${a.lines.length === 1 ? 'line' : 'lines'}` : '', closed && prices && bare ? `${bare} with no price` : ''].filter(Boolean).join('\u00a0· ')
           return (
             <section key={a.key} className={cn(at1 > 0 && 'border-t border-line')} data-po-area={a.room || 'work'}>
@@ -294,12 +298,12 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
                       {m1}
                       {was?.(l) && <span className="block w-full pb-0.5 text-[0.8125rem] leading-snug tnum text-forest-500" data-po-was>{was(l)}</span>}
                     </span>
-                    <input inputMode="decimal" key={`q${l.n}`} defaultValue={l.n ? l.qty || l.n : ''} placeholder={l.qty || 'Qty'} aria-label="How much" {...still} onBlur={(e) => { const n1 = num(e.target.value), u = e.target.value.replace(/^[\d,.\s]+/, '').trim() || unitOf(l), q = n1 ? `${n1.toLocaleString('en-US')} ${u}`.trim() : ''; if (n1 !== (l.n || 0) || (n1 && q !== l.qty)) set(i, (y) => ({ ...y, n: n1 || undefined, qty: q, amount: n1 && y.rate ? Math.round(n1 * y.rate) : y.amount }), 'qty') }} className={cell(prices && 'max-sm:-ml-2 max-sm:w-[5.5rem] max-sm:text-left max-sm:[grid-area:2/1/3/2]', i)} data-po-qty />
+                    <NumBox words text={l.n ? l.qty || String(l.n) : ''} placeholder={l.qty || 'Qty'} aria-label="How much" {...still} onDone={(n1, t) => { const u = t.replace(/^[\d,.\s]+/, '').trim() || unitOf(l), q = n1 ? `${n1.toLocaleString('en-US')} ${u}`.trim() : ''; if (n1 !== (l.n || 0) || (n1 && q !== l.qty)) set(i, (y) => ({ ...y, n: n1 || undefined, qty: q, amount: n1 && y.rate ? Math.round(n1 * y.rate) : y.amount }), 'qty') }} className={cell(prices && 'max-sm:-ml-2 max-sm:w-[5.5rem] max-sm:text-left max-sm:[grid-area:2/1/3/2]', i)} data-po-qty />
                     {prices && <>
-                      <span className="flex items-center sm:contents max-sm:[grid-area:2/2/3/3]"><span className="text-[0.875rem] text-faint sm:hidden" aria-hidden>×</span>
-                        <input inputMode="decimal" key={`r${l.rate}`} defaultValue={l.rate ? cents(l.rate) : ''} placeholder="Rate" aria-label="His rate" {...still} onBlur={(e) => { const r = num(e.target.value); if (r !== (l.rate || 0)) set(i, (y) => ({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount }), 'rate') }} className={cell('max-sm:w-[4.5rem] max-sm:text-left', i)} data-po-rate />
+                      <span className="flex items-center sm:contents max-sm:[grid-area:2/2/3/3]"><span className={cn('text-[0.875rem] text-faint sm:hidden', l.free && !l.rate && 'invisible')} aria-hidden>×</span>
+                        <NumBox text={l.rate ? cents(l.rate) : ''} placeholder={l.free ? '' : 'Rate'} aria-label="His rate" {...still} onDone={(r0, t) => { const r = Math.round(r0 * 100) / 100; if (!r && t) return noPay(i); if (r !== (l.rate || 0)) set(i, (y) => paid({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount }), 'rate') }} className={cell('max-sm:w-[4.5rem] max-sm:text-left', i)} data-po-rate />
                       </span>
-                      <input inputMode="decimal" key={`a${l.amount}`} defaultValue={l.amount ? fmtMoney(l.amount) : ''} placeholder="Pay" aria-label="His pay" {...still} onBlur={(e) => { const p = num(e.target.value); if (p !== l.amount) set(i, (y) => ({ ...y, amount: p, rate: y.n && p ? Math.round((p / y.n) * 100) / 100 : undefined }), 'pay') }} className={cell(cn('font-medium max-sm:w-[5.75rem] max-sm:self-start max-sm:[grid-area:1/4/2/5]', !l.amount && '!bg-warn-50'), l.amount ? i : undefined)} data-po-pay={l.amount ? '' : 'none'} />
+                      <NumBox text={l.amount ? fmtMoney(l.amount) : ''} placeholder={l.free ? 'No pay' : 'Pay'} aria-label="His pay" {...still} onDone={(p, t) => { if (!p && t) return noPay(i); if (p !== l.amount || l.free) set(i, (y) => paid({ ...y, amount: p, rate: y.n && p ? Math.round((p / y.n) * 100) / 100 : undefined, free: undefined }), 'pay') }} className={cell(cn('font-medium max-sm:w-[5.75rem] max-sm:self-start max-sm:[grid-area:1/4/2/5]', noPriceYet(l) && '!bg-warn-50', l.free && !l.amount && 'font-normal placeholder:text-muted'), l.amount ? i : undefined)} data-po-pay={l.amount ? '' : l.free ? 'free' : 'none'} />
                       {est && <span className="text-right text-[0.9375rem] tnum text-muted max-sm:hidden" data-po-sold>{money(s1)}</span>}
                       {!!s1 && <span className="self-center justify-self-end pr-2 text-[0.8125rem] tnum text-muted sm:hidden [grid-area:2/3/3/5]">of {fmtMoney(s1)}</span>}
                     </>}
@@ -311,7 +315,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
                     <span className={cn('text-right tnum text-ink-2', prices && 'max-sm:hidden')}>{l.qty}</span>
                     {prices && <>
                       <span className="text-right tnum text-ink-2 max-sm:hidden">{l.rate ? cents(l.rate) : ''}</span>
-                      <span className="text-right font-medium tnum text-ink">{fmtMoney(l.amount)}{!!s1 && <span className="block text-[0.8125rem] font-normal text-muted sm:hidden">of {fmtMoney(s1)}</span>}</span>
+                      <span className={cn('text-right tnum', l.free && !l.amount ? 'text-muted' : 'font-medium text-ink')}>{l.free && !l.amount ? 'No pay' : fmtMoney(l.amount)}{!!s1 && <span className="block text-[0.8125rem] font-normal text-muted sm:hidden">of {fmtMoney(s1)}</span>}</span>
                       {est && <span className="text-right tnum text-muted max-sm:hidden" data-po-sold>{money(s1)}</span>}
                     </>}
                   </div>
@@ -352,10 +356,10 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
 /* ---------------- the prices he hasn't got ---------------- */
 /** (Dec 28, 19:19, Jacob: "The rates and stuff, once I put it in, it should be saved, right?… certain things didn't have a
  *  price") each kind of work he has no price for, once: typed here, it's his from then on, and every line of it has it */
-export function MissingPrices({ who, rows, items, onSave }: { who: string; rows: BulkRow[]; items: Store['items']; onSave: (itemId: string, name: string, rate: number) => void }) {
+export function MissingPrices({ who, rows, items, onSave, onFree }: { who: string; rows: BulkRow[]; items: Store['items']; onSave: (itemId: string, name: string, rate: number) => void; /** (Dec 31) we don't pay for it: on every PO, with no pay */ onFree: (itemId: string, name: string) => void }) {
   const kinds = new Map<string, { itemId: string; name: string; n: number; lines: number; unit: string }>()
   rows.forEach((l) => {
-    if (!l.itemId || l.amount || l.rate || !l.n) return
+    if (!l.itemId || l.amount || l.rate || l.free || !l.n) return
     const k = kinds.get(l.itemId) || { itemId: l.itemId, name: items.find((i) => i.id === l.itemId)?.name || l.item, n: 0, lines: 0, unit: unitOf(l) }
     kinds.set(l.itemId, { ...k, n: Math.round((k.n + l.n) * 100) / 100, lines: k.lines + 1 })
   })
@@ -368,10 +372,11 @@ export function MissingPrices({ who, rows, items, onSave }: { who: string; rows:
       <div className="mt-1.5">
         {list.map((k) => (
           <form key={k.itemId} onSubmit={(e) => { e.preventDefault(); (e.currentTarget.querySelector('input') as HTMLInputElement | null)?.blur() }} className="flex min-h-[3.25rem] items-center gap-3 border-t border-warn-100 py-1.5 first:border-t-0" data-po-missing-item={k.itemId}>
-            <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug text-ink">{k.name}<span className="block text-[0.8125rem] text-muted">{k.n.toLocaleString('en-US')}{k.unit ? ` ${k.unit}` : ''}{k.lines > 1 ? ` in ${k.lines} areas` : ''}</span></span>
+            <span className="min-w-0 flex-1 break-words text-[0.9375rem] leading-snug text-ink">{k.name}<span className="block text-[0.8125rem] text-muted">{k.n.toLocaleString('en-US')}{k.unit ? ` ${k.unit}` : ''}{k.lines > 1 ? ` in ${k.lines} areas` : ''}<button type="button" onClick={() => onFree(k.itemId, k.name)} className="-my-2 ml-1 px-2.5 py-2 text-[0.9375rem] font-semibold text-brand-700 sm:hidden" data-po-missing-free>No pay</button></span></span>
+            <button type="button" onClick={() => onFree(k.itemId, k.name)} className="h-10 shrink-0 rounded-[0.625rem] px-2.5 text-[0.9375rem] font-semibold text-brand-700 outline-none transition-colors hover:bg-white/70 focus-visible:ring-2 focus-visible:ring-brand-100 max-sm:hidden" data-po-missing-free>No pay</button>
             <label className="flex h-10 w-[8.25rem] shrink-0 items-center gap-1 rounded-[0.625rem] border border-[#e6d7b6] bg-pure px-2.5 focus-within:border-brand-300 focus-within:ring-[0.1875rem] focus-within:ring-brand-50 max-sm:h-11">
               <span className="text-[0.9375rem] text-muted">$</span>
-              <input inputMode="decimal" aria-label={`${who}’s price for ${k.name}`} placeholder="0" onBlur={(e) => { const r = Math.round(num(e.target.value) * 100) / 100; if (r > 0) onSave(k.itemId, k.name, r) }} className="h-full w-full min-w-0 bg-transparent text-right text-[0.9375rem] font-medium tnum text-ink outline-none placeholder:text-faint" data-po-missing-rate />
+              <NumBox text="" aria-label={`${who}’s price for ${k.name}`} placeholder="0" onDone={(n, t) => { const r = Math.round(n * 100) / 100; if (r > 0) onSave(k.itemId, k.name, r); else if (t) onFree(k.itemId, k.name) }} className="h-full w-full min-w-0 bg-transparent text-right text-[0.9375rem] font-medium tnum text-ink outline-none placeholder:text-faint" data-po-missing-rate />
               <span className="shrink-0 text-[0.8125rem] text-muted">{/^(SF|LF|SY)$/i.test(k.unit) ? `/ ${k.unit}` : 'each'}</span>
             </label>
           </form>
@@ -399,7 +404,7 @@ export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkR
   const here = room ? rows.filter((l) => (l.room || '') === room) : []
   const all = [...(room ? [{ ...bulkGroups(here)[0], what: `room:${room}` as BulkWhat, label: areaName(room).name }] : []), ...groups]
   const g = all.find((x) => x.what === what) || all[0]
-  const n = num(v)
+  const n = numIn(v)
   const done = n > 0 ? bulkApply(rows, what, h.how, h.sign ? n * h.sign : n) : null
   const good = !!done && done.hit.length > 0
   /* what it'd be, shown in the lines: again when the number changes, or the lines under it do */
@@ -422,7 +427,7 @@ export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkR
         <span className="min-w-0" data-bulk-how={how}><SearchSelect label="How" value={how} onChange={setHow} search={false} plain width={250} className="w-full max-sm:text-[0.9375rem] max-sm:leading-[1.2]" options={HOWS.map((x) => ({ key: x.key, label: x.key === 'less' && g?.unit === 'LF' ? 'Lower the feet by' : x.label }))} /></span>
         <label className="flex h-10 items-center gap-1.5 rounded-[0.625rem] border border-line bg-white px-3 max-sm:h-12 max-sm:rounded-xl max-sm:px-3.5 focus-within:border-brand-300 focus-within:ring-[0.1875rem] focus-within:ring-brand-50">
           {h.unit === '$' && <span className="text-[1rem] text-muted">$</span>}
-          <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && good) onApply(done!, h.how) }} inputMode="decimal" autoFocus aria-label="How much" placeholder="0" className="h-full w-full min-w-0 bg-transparent text-[1rem] font-medium tnum text-ink outline-none placeholder:text-faint" data-bulk-value />
+          <NumBox stay text={v} onType={(_n, t) => setV(t)} onKeyDown={(e) => { if (e.key === 'Enter' && good) onApply(done!, h.how) }} autoFocus aria-label="How much" placeholder="0" className="h-full w-full min-w-0 bg-transparent text-[1rem] font-medium tnum text-ink outline-none placeholder:text-faint" data-bulk-value />
           {h.unit === '%' && <span className="shrink-0 text-[0.9375rem] text-muted">%</span>}
         </label>
       </div>
@@ -442,7 +447,7 @@ export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkR
 
 /** what was just done on the lines, at the foot of them: many changed at once (with a way back), a price kept as his, or
  *  one he had already, asked about: this PO only, or from now on */
-export type Kept = { crew: PersonKey; /** many at once: what it did */ did?: string; saved: { itemId: string; name: string; rate: number }[]; ask: { itemId: string; name: string; rate: number; was: number }[] }
+export type Kept = { crew: PersonKey; /** many at once: what it did */ did?: string; saved: { itemId: string; name: string; /** 0: no pay */ rate: number }[]; ask: { itemId: string; name: string; rate: number; /** 0: it had no pay (or no price) */ was: number }[] }
 export function KeptBar({ k, onSave, onUndo, onClose }: { k: Kept; onSave: () => void; onUndo: () => void; onClose: () => void }) {
   const he = PEOPLE[k.crew].short, a = k.ask[0], v = k.saved[0]
   if (!k.did && !a && !v) return null
@@ -452,14 +457,14 @@ export function KeptBar({ k, onSave, onUndo, onClose }: { k: Kept; onSave: () =>
       {(k.did || !a) && (
         <div className="flex items-center gap-3">
           <Check className="h-4 w-4 shrink-0 text-forest-600" strokeWidth={2.8} aria-hidden />
-          <span className="min-w-0 flex-1">{k.did || (k.saved.length === 1 ? `Saved. ${he} gets ${cents(v.rate)} for ${v.name} from now on.` : `Saved. ${he}’s ${k.saved.length} prices, from now on.`)}</span>
+          <span className="min-w-0 flex-1">{k.did || (k.saved.length === 1 ? (v.rate ? `Saved. ${he} gets ${cents(v.rate)} for ${v.name} from now on.` : `Saved. No pay for ${v.name} from now on.`) : `Saved. ${he}’s ${k.saved.length} prices, from now on.`)}</span>
           <button type="button" onClick={onUndo} className={LINK} data-rate-undo>Undo</button>
           {!a && <button type="button" onClick={onClose} aria-label="Close" className="-mr-1.5 inline-flex h-8 w-8 items-center justify-center rounded-lg text-forest-500 hover:bg-white/70" data-rate-close><X className="h-4 w-4" /></button>}
         </div>
       )}
       {a && (
         <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2', k.did && 'mt-2.5 border-t border-forest-200 pt-2.5')}>
-          <span className="min-w-0 flex-1 max-sm:basis-full" data-rate-ask>{k.ask.length === 1 ? <>Is {cents(a.rate)} for {a.name} {he}’s new price? It was {cents(a.was)}.</> : <>Are these {k.ask.length} {he}’s new prices?</>}</span>
+          <span className="min-w-0 flex-1 max-sm:basis-full" data-rate-ask>{k.ask.length > 1 ? <>Are these {k.ask.length} {he}’s new prices?</> : !a.rate ? <>No pay for {a.name} on every PO?</> : <>Is {cents(a.rate)} for {a.name} {he}’s new price? It was {a.was ? cents(a.was) : 'no pay'}.</>}</span>
           <span className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1"><Button onClick={onClose} data-rate-once>Only this PO</Button><Button variant="primary" onClick={onSave} data-rate-save>Yes, from now on</Button></span>
         </div>
       )}
