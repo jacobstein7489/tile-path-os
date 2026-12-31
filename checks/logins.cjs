@@ -9,8 +9,8 @@ const { start, open, st, shot, is, done } = require('./lib.cjs')
     const reports = () => p.evaluate(() => [...document.querySelectorAll('[data-report-line], [data-reports-home] button')].map((e) => e.innerText.trim().split('\n')[0]))
     /* the start: the books see the money, the site manager the crews */
     await role('accounting'); await go('profit'); is(size + ': accounting starts with the money and commissions', await reports(), ['Profit by project', 'Invoiced and paid', 'Who owes us', 'Win rate', 'Commissions']); await shot(p, `logins-${size}-acc`)
-    await role('site'); await go('profit'); is(size + ': the site manager, one report: right on it', await p.locator('[data-reports="crews"]').count(), 1)
-    await role('owner'); await go('profit'); is(size + ': the admin has them all, no On time', await reports(), ['Where the crews are', 'Profit by project', 'Invoiced and paid', 'Who owes us', 'Win rate', 'Commissions']); await shot(p, `logins-${size}-owner`)
+    await role('site'); await go('profit'); is(size + ': the site manager: right on what’s outstanding', await p.locator('[data-reports="open"]').count(), 1)
+    await role('owner'); await go('profit'); is(size + ': the admin has them all, no On time', await reports(), ['Outstanding by job', 'Where the crews are', 'Profit by project', 'Invoiced and paid', 'Who owes us', 'Win rate', 'Commissions']); await shot(p, `logins-${size}-owner`)
     /* ticked by hand */
     await go('settings', { tab: 'access' }); await shot(p, `logins-${size}-ticks`)
     const pick = async (r) => { if (size === 'phone') { await p.locator('[data-access-phone] button').first().click(); await p.waitForTimeout(200); await p.getByRole('option', { name: r }).first().click().catch(async () => { await p.getByText(r, { exact: true }).last().click() }); await p.waitForTimeout(200) } }
@@ -25,7 +25,7 @@ const { start, open, st, shot, is, done } = require('./lib.cjs')
     await role('estimator'); if (size === 'desk') is('desk: an estimator has none: no Reports in the menu', (await menu()).includes('Reports'), false)
     await go('profit'); is(size + ': and its page is his Today', await p.locator('[data-reports], [data-reports-home]').count(), 0)
     /* all off, then back to the usual */
-    await role('owner'); await go('settings', { tab: 'access' }); await pick('Site manager'); await tick('site:r-crews'); is(size + ': none ticked stays none', await st(p, (s) => s.rules.reportsFor.site), [])
+    await role('owner'); await go('settings', { tab: 'access' }); await pick('Site manager'); await tick('site:r-crews'); await tick('site:r-open'); is(size + ': none ticked stays none', await st(p, (s) => s.rules.reportsFor.site.filter((k) => !k.startsWith('-'))), [])
     await role('site'); await go('profit'); is(size + ': the site manager: no reports then', await p.locator('[data-reports], [data-reports-home]').count(), 0)
     is(size + ': no errors', p.errs.slice(0, 3), []); await p.context().close()
   }
