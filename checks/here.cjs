@@ -39,6 +39,8 @@ const { start, open, openWin, st, shot, is, done } = require('./lib.cjs')
   /* More: the whole window; back to the list as it was */
   await p.locator('[data-here-more]').click(); await p.waitForTimeout(500); is('More: the whole window', await mods(), ['task']); await shot(p, 'here-more'); await p.locator('[data-close]:visible, [data-page-back]:visible').first().click(); await p.waitForTimeout(500); is('back: the list, still open there', [await mods(), await openIds()], [[], ['task:h4']])
   /* a meeting; a window opened from it */
+  /* (close to its hour it's the Next card on top, not a line: late tonight, whatever the clock says) */
+  await p.evaluate(() => window.__store.getState().commit((s) => { const e = s.events.find((x) => x.id === 'ev-530'); if (e) e.start = 23 * 60 }, undefined, { undo: false })); await p.waitForTimeout(400)
   const ev = p.locator('[data-one-row]').filter({ hasText: 'Job review' }).first(); await ev.scrollIntoViewIfNeeded(); await ev.click({ position: { x: 150, y: 16 } }); await p.waitForTimeout(500); is('a meeting: the same', [await openIds(), await p.locator('[data-here] [data-event-done]').count()], [['event:ev-530'], 1]); await shot(p, 'here-meeting')
   /* what's a form or a list opens its own page */
   await p.evaluate(() => window.__store.getState().commit((s) => { s.tasks.find((t) => t.id === 'h6').step = '115:heights' }, undefined, { undo: false })); await p.waitForTimeout(300)
