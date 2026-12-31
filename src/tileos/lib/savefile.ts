@@ -30,6 +30,13 @@ function byBrowser(url: string, name: string) {
   a.href = keepLink(url, name); a.download = name; a.rel = 'noopener'
   document.body.appendChild(a); a.click(); a.remove()
 }
+/** (Dec 31) a file made right here (a PO's PDF): into Downloads; an iPhone's own sheet (Files, Print, WhatsApp) */
+export async function saveMade(data: Uint8Array<ArrayBuffer>, name: string, type = 'application/pdf') {
+  const f = new File([data], name, { type }), url = URL.createObjectURL(f)
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  if (iphone() && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }) } catch (e) { if ((e as Error)?.name === 'NotAllowedError') window.open(url, '_blank', 'noopener') } return }
+  byBrowser(url, name); toast('It’s in your Downloads')
+}
 /** (Dec 29, 18:54) a video filmed in the app before it was kept as an ordinary one: Photos and WhatsApp can cut it short */
 async function inPieces(url: string): Promise<boolean> {
   try { const r = await fetch(url, { headers: { Range: 'bytes=0-65535' } }), read = r.body?.getReader(); if (!r.ok || !read) return false; let got = ''; while (got.length < 65_536) { const { done, value } = await read.read(); if (done) break; got += String.fromCharCode(...value.subarray(0, 65_536 - got.length)) } void read.cancel().catch(() => undefined); return got.includes('mvex') && got.includes('moof') } catch { return false }

@@ -43,6 +43,7 @@ export function poView(p: any, job: any, rooms: any, prep: any, who: any): PoPag
     address: address && !/to confirm/i.test(address) ? address : undefined, start: day(prep?.targetISO), lines, answer,
     rooms: (Array.isArray(rooms) ? rooms : []).map((r: any) => ({ name: [r.floor, r.name].filter(Boolean).join(" · "), what: (r.surfaces || []).map((x: any) => `${x.name}${x.sf ? ` ${Number(x.sf).toLocaleString("en-US")} SF` : ""}`).join(", ") })).filter((r) => r.name && r.what),
     total: sumOf(lines),
+    full: [who?.first, who?.last].filter(Boolean).join(" ").trim() || undefined, sent: String([...(Array.isArray(p.log) ? p.log : [])].reverse().find((l: any) => /^(?:Sent|Approved|Emailed|Given)\b/i.test(String(l?.text || "")))?.date || (p.status === "Sent" ? p.date : "") || "") || undefined,
   };
 }
 async function open(token: string) {
@@ -59,13 +60,18 @@ async function opened(id: string) {
   const at = new Date().toISOString();
   await db().from("tileos_records").update({ data: { ...p, seen: { rev, at } }, client_id: "po-link", updated_at: at }).eq("collection", "ipos").eq("id", id).eq("updated_at", data.updated_at);
 }
-export async function poPage(token: string, q: { changed?: boolean; failed?: boolean; /** not a chat app looking at the link */ person?: boolean; /** (Dec 30) how many times it looked for it */ look?: number } = {}): Promise<Response> {
+export async function poPage(token: string, q: { changed?: boolean; failed?: boolean; /** not a chat app looking at the link */ person?: boolean; /** (Dec 30) how many times it looked for it */ look?: number; /** (Dec 31) on paper */ pdf?: boolean } = {}): Promise<Response> {
   try {
     const x = await open(token);
     if (!x) return page((poOfToken(token) && oneMoment(q.look)) || renderNoPO(), 404);
     if (q.person) await opened(x.id).catch(() => undefined);
     const [job, rooms, prep, who] = await Promise.all([one("jobs", x.p.jobId), one("rooms", x.p.jobId), one("prep", x.p.jobId), one("team", x.crew)]);
-    return page(renderPO(poView(x.p, job, rooms, prep, who), q));
+    const v = poView(x.p, job, rooms, prep, who);
+    if (q.pdf) {
+      const { poPdf, pdfName } = await import("./popdf");
+      return new Response(poPdf(v), { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${pdfName(v)}"`, "cache-control": "no-store", "x-robots-tag": "noindex" } });
+    }
+    return page(renderPO(v, q));
   } catch (e) {
     console.error("po page failed", e);
     return page(renderNoPO("This PO can’t be opened right now. Try again in a minute."), 500);

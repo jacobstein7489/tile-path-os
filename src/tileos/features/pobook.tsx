@@ -3,7 +3,7 @@
  * make sure it's beautiful, nicely put together") An installer's PO, being made and out, in one kind of window: the job and
  * who gets it on Cobblestone's green, the work beside it area by area. What's typed is kept by itself, his prices too */
 import * as React from 'react'
-import { AlignLeft, Building2, Check, ChevronDown, Clock, Eye, EyeOff, FilePen, FileText, MoreHorizontal, Save, Send, SlidersHorizontal, Trash2, XCircle } from 'lucide-react'
+import { AlignLeft, Building2, Check, ChevronDown, Clock, Eye, EyeOff, FilePen, FileText, MoreHorizontal, Save, Send, SlidersHorizontal, Trash2, XCircle, Download } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -49,6 +49,7 @@ import type { Gone, TalkDone, TalkOn } from './potalk'
 import { leastFor, pctOff, type Cut } from './trycut'
 import { TryCut, useTry } from './trycutui'
 import { byRate, inCents, sumOf } from '@/lib/poline'
+import { savePoPdf } from './popaper'
 import { ratesOn, whereFrom } from './hisprice'
 
 /* a phone's two buttons at the foot: side by side when they fit (what's next is the wide one), else each the whole line */
@@ -703,6 +704,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
                 {see && <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={see} data-po-est>Open the estimate</MenuItem>}
                 {b1 && <MenuItem icon={beside ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />} onSelect={flip} data-po-beside-flip>{beside ? 'Hide the estimate’s prices' : 'Show the estimate’s prices'}</MenuItem>}
                 {rows.some((l) => l.note) && <MenuItem icon={<AlignLeft className="h-4 w-4" />} onSelect={flipMemo} data-po-memo-flip={memo ? '1' : '0'}>{memo ? 'Show only what matters in the memo' : 'Show the whole memo'}</MenuItem>}
+                <MenuItem icon={<Download className="h-4 w-4" />} onSelect={() => void savePoPdf(p)} data-ipo-pdf>Save as PDF</MenuItem>
                 {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { s.closeAll(); s.go({ page: 'job', id: p.jobId }) }}>Open project</MenuItem>}
                 <MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => setPast(!past)} data-ipo-past>{past ? 'Hide the history' : 'History'}</MenuItem>
                 <MenuSep />

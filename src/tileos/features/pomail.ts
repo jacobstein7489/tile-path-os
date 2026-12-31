@@ -7,7 +7,7 @@ import type { IPO, IPOLine } from '@/tileos/data/field'
 import type { WaFormKey } from '@/lib/waforms'
 import { sizeOf } from '@/lib/mailkit'
 import { ipoMail, workMail } from './mailout'
-import { sumOf } from '@/lib/poline'
+import { poSays, sumOf } from '@/lib/poline'
 
 export type Goes = { /** on WhatsApp */ text: string; /** the approved message that takes its place when they last wrote more than a day ago */ form: WaFormKey & ('po' | 'check' | 'ask' | 'update'); mail: { subject: string; html: string } }
 type Work = { jobId: string; crew: PersonKey; lines: IPOLine[] }
@@ -16,8 +16,8 @@ const of = (s: Store, w: Work) => ({ job: s.jobs[w.jobId]?.name || 'the job', he
 
 /** his PO, to him */
 export function poGoes(s: Store, p: Pick<IPO, 'id' | 'jobId' | 'crew' | 'rev' | 'lines' | 'changes'>, link: string): Goes {
-  const { job, he } = of(s, p), rev = p.rev || 1
-  return { form: 'po', text: `Hi ${he}, here is ${rev > 1 ? `revision ${rev} of your PO` : 'your PO'} for ${job} (${p.id}). Open it to see the work and your pay, and tap Accept, or tell us why not: ${link}`, mail: ipoMail(s, p, link) }
+  const { job, he } = of(s, p), all = sum([...p.lines, ...p.changes.filter((c) => c.status !== 'pending').map((c) => ({ ...c, item: c.text }))])
+  return { form: 'po', text: `Hi ${he}, ${poSays({ job, id: p.id, rev: p.rev, total: all }).wa}\n${link}`, mail: ipoMail(s, p, link) }
 }
 /** the same PO, to whoever approves it before it goes to him */
 export function checkGoes(s: Store, w: Work & { id: string; /** who approves it */ who: string }, link: string): Goes {

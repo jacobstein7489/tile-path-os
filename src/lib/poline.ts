@@ -24,9 +24,18 @@ export const inDollars = (l: Pick<Line, "n" | "rate" | "amount">) => !!l.n && !!
 export const sumOf = (ls: { amount: number }[]) => r2(ls.reduce((n, l) => n + (Number(l.amount) || 0), 0));
 /** one of them has cents: all of them are said with theirs, so they line up */
 export const inCents = (ls: { amount: number }[]) => ls.some((l) => Math.round((l.amount || 0) * 100) % 100 !== 0);
+/** sums under each other, said the same way: one has cents, they all do */
+export const cashLike = (ns: number[]): ((n: number) => string) => (ns.some((n) => Math.round((n || 0) * 100) % 100 !== 0) ? (n) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : cash);
 export const unitOf = (l: Pick<Line, "qty">) => String(l.qty || "").replace(/^[\d,.\s]+/, "").trim();
 const num = (v: unknown) => { const n = Number(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; };
 
+/** (Dec 31, 16:57, Jacob: "And also the wording… You can change this wording also if you can make something more") what he's told with his PO: which
+ *  job, what he gets, and the one thing to do. On WhatsApp (his pay on a line of its own), and in an email (the pay is on its card) */
+export function poSays(o: { job: string; id: string; rev?: number; total: number }): { wa: string; mail: string } {
+  const it = (o.rev || 1) > 1 ? `your PO for ${o.job} changed. This is the new one (${o.id}, revision ${o.rev}).` : `here is your PO for ${o.job} (${o.id}).`;
+  const todo = "Open it to see the work, room by room. Then tap Accept, or tell us you can’t take it.";
+  return { wa: `${it}\nYour pay: ${cash(o.total)}\n\n${todo}`, mail: `${it.replace(/^./, (c) => c.toUpperCase())} ${todo}` };
+}
 /** the same lines: the check that what someone answers is what he saw */
 export function stampOf(ls: Line[]): string {
   let h = 5381;

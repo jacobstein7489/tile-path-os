@@ -9,7 +9,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { renderCheck } from "./checkpage";
 import { oneMoment, renderAsk, renderNoPO, withChanges, NO_REASONS } from "./popage";
-import { briefOf, briefWords, cash, changesOf, diffOf, linesFrom, stampOf, sumOf, type Line } from "./poline";
+import { briefOf, briefWords, cash, changesOf, diffOf, linesFrom, poSays, stampOf, sumOf, type Line } from "./poline";
 import { firstName } from "./pushwords";
 import { noPriceYet } from "./unpaid";
 import { PEOPLE } from "@/tileos/data/model";
@@ -67,19 +67,18 @@ async function real(): Promise<Io> {
       const way = w?.data || {}, noWa = !!way.noWa && !way.noMail, noMail = !!way.noMail && !way.noWa;
       const first = firstName(who, known(p.crew)) || "there", site = String(job?.address || job?.name || "the job"), name = String(job?.name || "your job"), rev = Number(p.rev) || 1;
       const link = token ? `${SITE}/p/${token}` : "";
-      const say = `here is ${rev > 1 ? `revision ${rev} of your PO` : "your PO"} for ${name} (${p.id}). Open it to see the work and your pay, and tap Accept, or tell us why not`;
+      const lines: Line[] = withChanges(p), say = poSays({ job: name, id: String(p.id), rev, total: sumOf(lines) });
       if (noWa) { /* by email only */ }
       else if (who?.phone && token) {
         const { officeWrites } = await import("./whatsapp.server");
-        const r = await officeWrites({ phone: String(who.phone), first, project: name, text: `Hi ${first}, ${say}: ${link}`, form: "po", page: token, jobId: p.jobId ? String(p.jobId) : undefined }).catch((e) => ({ ok: false, later: false, hand: false, why: String(e?.message || e).slice(0, 120) }));
+        const r = await officeWrites({ phone: String(who.phone), first, project: name, text: `Hi ${first}, ${say.wa}\n${link}`, form: "po", page: token, jobId: p.jobId ? String(p.jobId) : undefined }).catch((e) => ({ ok: false, later: false, hand: false, why: String(e?.message || e).slice(0, 120) }));
         if (r.ok) { did.push("WhatsApp"); later = !!r.later; } else if (r.hand) hand = true; else bad.push(`WhatsApp: ${r.why}`);
       } else bad.push("no phone number");
       const to = mails([who?.email, ...((who?.more || []) as any[]).filter((r) => r?.kind === "email").map((r) => r.value)]).slice(0, 2);
       if (noMail) { /* on WhatsApp only */ }
       else if (to.length) {
-        const lines: Line[] = withChanges(p);
         const r = await companyMail(db, to, `${p.id}${rev > 1 ? ` revision ${rev}` : ""} · ${site} · your PO from Cobblestone Tile`,
-          (from, look, sign) => briefMail({ first, say: `${say.charAt(0).toUpperCase()}${say.slice(1)}.`, job: site, total: cash(sumOf(lines)), sub: ["Your pay", sizeOf(lines)].filter(Boolean).join(" · "), link, button: "Open your PO", from, look, sign }));
+          (from, look, sign) => briefMail({ first, say: say.mail, job: site, total: cash(sumOf(lines)), sub: ["Your pay", sizeOf(lines)].filter(Boolean).join(" · "), link, button: "Open your PO", from, look, sign }));
         if (r === true) did.push("email"); else bad.push(`email: ${r}`);
       } else bad.push("no email");
       return { did, bad, later, hand };

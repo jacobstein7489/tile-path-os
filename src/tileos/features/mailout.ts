@@ -347,7 +347,7 @@ export function ipoMail(s: Store, p: Pick<IPO, 'id' | 'jobId' | 'crew' | 'rev' |
   const site = siteOf(s.jobs[p.jobId]), usual = wordsOf(s.rules, 'ipo'), own = !!s.rules.mailWords?.ipo
   /* a revision says so; no page of his own to answer on: he replies */
   const body = `${usual.body}${p.rev ? `\n\nThis is revision ${p.rev}. It replaces the one before.` : ''}`
-  const words = { subject: p.rev ? usual.subject.replace(/\{\s*po number\s*\}/i, `{po number} revision ${p.rev}`) : usual.subject, body: link || own ? body : body.replace('Open it to accept, or to tell us why not.', 'Please reply to accept it, or tell us what doesn’t work.') }
+  const words = { subject: p.rev ? usual.subject.replace(/\{\s*po number\s*\}/i, `{po number} revision ${p.rev}`) : usual.subject, body: link || own ? body : body.replace('Open it to see the work, room by room. Then tap Accept, or tell us you can’t take it.', 'Please reply to accept it, or tell us what doesn’t work.') }
   return makeMail(s.rules, 'ipo', { 'first name': PEOPLE[p.crew]?.short || '', project: site, amount: money(total), 'po number': p.id, 'my name': sender(s).name }, {
     words,
     /* (Dec 28, 19:19, Jacob: "comes up as a huge list… should be very simple with a nice link") how much and one button: the
