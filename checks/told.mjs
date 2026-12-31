@@ -1,0 +1,61 @@
+/* (Dec 30, 19:23, Jacob: "why didn't I get a notification if he sent it back to me?") Someone answers on the page his link opens, with Tile
+ * OS closed: whoever sent it hears it. A made-up database, a made-up phone and made-up email: nothing goes out. node checks/told.mjs */
+import { load } from './loadts.mjs'
+import { fakeDb } from './fakedb.mjs'
+let ok = 0, bad = 0
+const is = (w, g, x = true) => { const good = typeof x === 'function' ? x(g) : JSON.stringify(g) === JSON.stringify(x); if (good) ok++; else { bad++; console.log('✗', w, '\n   got ', JSON.stringify(g), '\n   want', typeof x === 'function' ? '(a rule)' : JSON.stringify(x)) } }
+const said = []; console.error = (...a) => said.push(a.map(String).join(' '))
+process.env.LIST_LINK_SECRET = 'made-up'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'made-up'; process.env.RESEND_API_KEY = 'made-up'
+const F = fakeDb(); globalThis.__db = F.db
+const phones = [], mails = []; let busy = false
+globalThis.fetch = async (url, o = {}) => {
+  const u = String(url)
+  if (/push\.example/.test(u)) { if (busy) return { ok: false, status: 503, json: async () => ({}), text: async () => '' }; phones.push(u.split('/').pop()); return { ok: true, status: 201, json: async () => ({}), text: async () => '' } }
+  if (/resend\.com\/domains/.test(u)) return { ok: true, status: 200, json: async () => ({ data: [{ name: 'tiles.example', status: 'verified' }] }), text: async () => '' }
+  if (/resend\.com\/emails/.test(u)) { const b = JSON.parse(o.body || '{}'); mails.push({ to: b.to, cc: b.cc, bcc: b.bcc, from: b.from, subject: b.subject, html: b.html }); return { ok: true, status: 200, json: async () => ({ id: 'mail-1' }), text: async () => '' } }
+  return { ok: true, status: 200, json: async () => ({ data: [] }), text: async () => '' }
+}
+const b64 = (b) => Buffer.from(b).toString('base64url')
+const phone = async (person, name) => { const k = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']); F.rows.push({ table: 'tileos_push', endpoint: `https://push.example/${name}`, p256dh: b64(await crypto.subtle.exportKey('raw', k.publicKey)), auth: b64(crypto.getRandomValues(new Uint8Array(16))), person, tz: 'America/New_York', user_id: 'u-' + person }) }
+await phone('ys', 'yanky-iphone'); await phone('yakov', 'yakov-android'); await phone('dg', 'david-iphone')
+F.put('jobs', 'j', { id: 'j', name: '48 Harbor Lane', address: '48 Harbor Lane, Lakewood' })
+F.put('team', 'ys', { key: 'ys', first: 'Yanky', role: 'owner', email: 'yanky@tiles.example' }); F.put('team', 'dg', { key: 'dg', first: 'David', role: 'owner', email: 'david@tiles.example' })
+F.put('team', 'yakov', { key: 'yakov', first: 'Yakov', role: 'site', email: 'yakov@tiles.example' }); F.put('team', 'leo', { key: 'leo', first: 'Leo', role: 'crew', email: 'leo@crew.example' })
+F.put('rules', 'k:email', { cc: ['copies@tiles.example'] })
+const K = await load('lib/pocheck.server.ts'), O = await load('lib/po.server.ts'), L = await load('lib/poline.ts'), R = await load('lib/remind.server.ts')
+const lines = [{ item: 'Floor tile', itemId: 'f', n: 100, rate: 6, qty: '100 SF', amount: 600, room: 'Powder room' }, { item: 'Wall tile', itemId: 'w', n: 200, rate: 8, qty: '200 SF', amount: 1600, room: 'Powder room' }]
+const po = (more = {}) => F.put('ipos', 'PO-9', { id: 'PO-9', jobId: 'j', crew: 'leo', status: 'Draft', date: 'Dec 30', lines, changes: [], log: [{ date: 'Dec 30', who: 'ys', text: 'Sent to David to approve' }, { date: 'Dec 30', who: 'system', text: 'Sent to David by email' }], check: { who: 'David', key: 'dg', from: 'Yanky', at: '2026-12-30T19:00:00Z' }, ...more })
+const last = () => F.rows.filter((r) => r.collection === 'notices').map((r) => r.data).pop(), clear = () => { phones.length = mails.length = 0 }
+const tok = K.checkToken('PO-9'), form = (pay) => ({ v: L.stampOf(lines), k: ['0', '1'], item: lines.map((l) => l.item), qty: lines.map((l) => l.qty), rate: ['6', '8'], pay })
+const link = (h) => decodeURIComponent(/href="([^"]+)"/.exec(h.replace(/&amp;/g, '&'))?.[1] || '')
+
+/* ---- David sends it back */
+po(); await K.openedAnswer(tok, { do: 'back', ...form(['600', '1600']), note: 'The walls are too high' })
+is('it’s in the Inbox, as an answer, with his own words', [last().answer, last().text, last().unread, last().by, last().open], [{ head: 'David sent back Leo’s PO', more: '“The walls are too high”' }, 'David sent back Leo’s PO · 48 Harbor Lane. “The walls are too high”', true, 'dg', { t: 'ipo', id: 'PO-9' }])
+is('the phone of whoever runs the jobs: not his own, not the site manager’s', phones, ['yanky-iphone'])
+is('an email to whoever sent it, nobody copied', [mails.length, mails[0].to, mails[0].cc, mails[0].bcc, mails[0].subject], [1, ['yanky@tiles.example'], undefined, undefined, 'David sent back Leo’s PO · 48 Harbor Lane'])
+is('…with his words, how much, and the PO one tap away', [/The walls are too high/.test(mails[0].html), /\$2,200/.test(mails[0].html), /Hi Yanky/.test(mails[0].html), link(mails[0].html)], [true, true, true, 'https://cobblestone.lovable.app/?open={"t":"ipo","id":"PO-9"}#/today'])
+await R.remindNow(); is('the every-minute check doesn’t say it again', phones, ['yanky-iphone'])
+/* ---- he changes it and sends it on */
+clear(); po(); await K.openedAnswer(tok, { do: 'send', ...form(['500', '1600']) })
+is('sent on with a change: which', [last().answer.head, /^He changed: /.test(last().answer.more), F.get('ipos', 'PO-9').status], ['David sent Leo his PO', true, 'Sent'])
+is('…told the same way', [phones, mails.filter((m) => m.to[0] === 'yanky@tiles.example').length], [['yanky-iphone'], 1])
+clear(); await K.openedAnswer(tok, { do: 'send', ...form(['500', '1600']) }); is('tapped twice: said once', [phones, mails], [[], []])
+/* ---- the installer answers */
+const his = O.poToken('PO-9', 'leo')
+clear(); await O.poAnswer(his, { answer: 'no', rev: '1', reason: 'Too far', note: 'Call me' }); const at = Date.parse(F.get('ipos', 'PO-9').answer.at)
+is('he can’t: said right then, with why', [last().id, last().answer, phones, mails[0].subject], [`ipo-PO-9-1-no-${at}`, { head: 'Leo can’t take the job', more: 'Too far. Call me' }, ['yanky-iphone', 'david-iphone'], 'Leo can’t take the job · 48 Harbor Lane'])
+clear(); await O.poAnswer(his, { answer: 'no', rev: '1' }); is('once', [phones.length, mails.length], [0, 0])
+clear(); po({ status: 'Sent', check: undefined, log: [{ who: 'ys', text: 'Sent to Leo' }] }); await O.poAnswer(his, { answer: 'yes', rev: '1' })
+is('he accepts', [last().answer, mails[0].to], [{ head: 'Leo accepted his PO' }, ['yanky@tiles.example']])
+/* ---- one of a few who were asked */
+F.put('asks', 'a1', { id: 'a1', jobId: 'j', by: 'ys', ests: ['e1'], list: [{ crew: 'leo', lines }] })
+clear(); await K.openedAnswer(K.askToken('a1', 'leo'), { do: 'price', v: L.stampOf(lines), k: ['0', '1'], rate: ['7', '8'], pay: ['700', '1600'] })
+is('his own price', [last().answer, last().open, phones], [{ head: 'Leo wants $2,300', more: 'Yours was $2,200' }, { t: 'book', jobId: 'j', ests: ['e1'] }, ['yanky-iphone', 'david-iphone']])
+/* ---- when one of the three doesn't work */
+clear(); busy = true; po(); await K.openedAnswer(tok, { do: 'back', ...form(['600', '1600']), note: 'Again' }); busy = false
+is('the phone’s service is busy: the email still goes', [phones, mails.length], [[], 1])
+await R.remindNow(); is('…and the phone gets it a minute later', phones, ['yanky-iphone'])
+clear(); delete process.env.RESEND_API_KEY; po(); await K.openedAnswer(tok, { do: 'back', ...form(['600', '1600']), note: 'No email here' }); is('no email set up: the Inbox and the phone', [last().answer.more, phones], ['“No email here”', ['yanky-iphone']])
+is('his page says it’s done, whatever happened', F.get('ipos', 'PO-9').check.ok, false)
+console.log(`${ok} ok, ${bad} failed`); if (bad) console.log(said.slice(0, 5).join('\n')); process.exit(bad ? 1 : 0)

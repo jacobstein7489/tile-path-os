@@ -98,7 +98,7 @@ is('what’s missing goes in, a price someone typed never changes, one that was 
 process.env.LIST_LINK_SECRET = 'made-up'
 const K = await load('lib/pocheck.server.ts')
 const db = new Map(), sent = [], pushed = []
-const io = { async read(c, id) { const d = db.get(c + '/' + id); return d ? { data: structuredClone(d.data), updated_at: d.at } : null }, async write(c, id, data, was) { const d = db.get(c + '/' + id); if (!d || d.at !== was) return false; db.set(c + '/' + id, { data: structuredClone(data), at: was + 1 }); return true }, async add(c, id, data) { db.set(c + '/' + id, { data, at: 1 }) }, async toCrew(p) { sent.push(p); return { did: ['WhatsApp'], bad: [], later: false } }, async push(m) { pushed.push(m) }, now: () => new Date('2026-12-28T20:00:00Z') }
+const io = { async read(c, id) { const d = db.get(c + '/' + id); return d ? { data: structuredClone(d.data), updated_at: d.at } : null }, async write(c, id, data, was) { const d = db.get(c + '/' + id); if (!d || d.at !== was) return false; db.set(c + '/' + id, { data: structuredClone(data), at: was + 1 }); return true }, async toCrew(p) { sent.push(p); return { did: ['WhatsApp'], bad: [], later: false } }, async tell(m) { pushed.push(m) }, now: () => new Date('2026-12-28T20:00:00Z') }
 const fresh = (more = {}) => { db.clear(); sent.length = pushed.length = 0; db.set('ipos/PO-9', { at: 1, data: { id: 'PO-9', jobId: 'j', crew: 'leo', status: 'Draft', date: 'Dec 28', lines: many, changes: [], log: [], check: { who: 'David', from: 'Yanky', at: '2026-12-28T19:00:00Z', sold: 90000 }, ...more } }); db.set('jobs/j', { at: 1, data: { id: 'j', name: '48 Harbor Lane', address: '48 Harbor Lane, Lakewood' } }); db.set('team/leo', { at: 1, data: { key: 'leo', first: 'Leo', phone: '7325550100' } }) }
 const tok = K.checkToken('PO-9'), stamp = (l) => P.stampOf(l)
 fresh(); const page = await (await K.openedPage(tok, {}, io)).text()
@@ -110,6 +110,7 @@ is('it’s sent, all of its lines, with what he changed', [db.get('ipos/PO-9').d
 await K.openedAnswer(tok, { do: 'send', v: stamp(many), ...f }, io); is('tapped twice: sent once', sent.length, 1)
 fresh(); is('the office changed it meanwhile: shown again', (await K.openedAnswer(tok, { do: 'send', v: 'old', ...f }, io)).headers.get('location').endsWith('?changed=1'), true)
 fresh(); await K.openedAnswer(tok, { do: 'back', v: stamp(many), ...f, note: 'Too high' }, io); { const g = await (await K.openedPage(tok, {}, io)).text(); is('the link then: who has it, and the way on', [/David sent it back to Yanky\./.test(g), /Leo doesn’t have it yet\./.test(g), /href="\/\?open=%7B%22t%22%3A%22ipo%22%2C%22id%22%3A%22PO-9%22%7D#\/today"/.test(g), g.includes('Too high'), /name="do"/.test(g)], [true, true, true, true, false]) }
+is('…and the office hears it, once', pushed.map((m) => [m.head, m.more, m.job, m.open]), [['David sent back Leo’s PO', '“Too high”', '48 Harbor Lane', { t: 'ipo', id: 'PO-9' }]])
 is('sent back with his note', [db.get('ipos/PO-9').data.status, db.get('ipos/PO-9').data.check.ok, db.get('ipos/PO-9').data.check.note, sent.length], ['Draft', false, 'Too high', 0])
 /* ---- (Dec 29, 13:07) "David said he didn't get a PO": the office sees when he opens it */
 { const at = () => db.get('ipos/PO-9').data.check.seen
