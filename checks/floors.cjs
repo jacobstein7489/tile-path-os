@@ -24,7 +24,7 @@ const NAME = { desk: 'computer', phone: 'phone' }
     }, APP)
     await openWin(p, { t: 'book', jobId: 'garden', crew: 'philip', ests: ['e9'] }); await p.waitForTimeout(500)
     const heads = () => p.evaluate(() => [...document.querySelectorAll('[data-po-floor]')].map((h) => [h.dataset.poFloor, h.querySelector('[data-po-floor-sum]')?.innerText || '']))
-    const under = () => p.evaluate(() => { const out = {}; let f = ''; document.querySelectorAll('[data-po-floor],[data-po-area]').forEach((e) => { if (e.dataset.poFloor) { f = e.dataset.poFloor; out[f] = [] } else out[f].push(e.querySelector('[data-po-room] .block')?.innerText) }); return out })
+    const under = () => p.evaluate(() => { const out = {}; let f = ''; document.querySelectorAll('[data-po-floor],[data-po-area]').forEach((e) => { if (e.dataset.poFloor) { f = e.dataset.poFloor; out[f] = [] } else out[f].push(e.querySelector('[data-po-room-name]')?.innerText) }); return out })
     is(`${w}: its floors, in the estimate’s order, with what each comes to`, await heads(), [['1st floor', '$2,620'], ['2nd floor', '$4,620'], ['Basement', '$4,732']])
     is(`${w}: each area under its floor, its name said once`, await under(), { '1st floor': ['Powder room', 'Kitchen'], '2nd floor': ['Hall bathroom', 'Master bathroom'], Basement: ['Hall bathroom', 'Playroom'] })
     await shot(p, `fl-${size}-1`)

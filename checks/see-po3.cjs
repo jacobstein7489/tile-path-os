@@ -10,7 +10,7 @@ const { start, open, seedQb, openWin, shot, st } = require('./lib.cjs')
     await openWin(p, { t: 'book', jobId: 'harbor' }); await p.click('[data-tab=few]:visible'); await p.click('[data-book-quote=leo]:visible'); await p.click('[data-book-quote=alex]:visible'); await p.waitForTimeout(300); await shot(p, `po-${size}-b-few`)
     await p.evaluate(() => window.__store.getState().closeAll()); await p.waitForTimeout(200)
     /* saved, then opened again; sent to David; the PO that's out */
-    await openWin(p, { t: 'book', jobId: 'harbor' }); await p.click('[data-book-quote=leo]:visible'); await p.click('[data-book-draft]'); await p.waitForTimeout(400)
+    await openWin(p, { t: 'book', jobId: 'harbor' }); await p.click('[data-book-quote=leo]:visible'); await p.click('[data-po-more]:visible'); await p.waitForTimeout(150); await p.locator('[data-book-draft]:visible').last().click(); await p.waitForTimeout(400)
     const id = await st(p, (s) => s.ipos.find((x) => x.jobId === 'harbor').id)
     await openWin(p, { t: 'ipo', id }); await shot(p, `po-${size}-c-draft`)
     await p.click('[data-book-send]'); await p.waitForTimeout(300)

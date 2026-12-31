@@ -20,7 +20,7 @@ const { start, open, seedQb, openWin, st, shot, is, done, APP } = require('./lib
     await p.waitForTimeout(200)
     await openWin(p, { t: 'qbest', id: 'e9' }); await p.waitForTimeout(250)
     const t = (sel) => p.locator(sel).allInnerTexts().then((x) => x.map((y) => y.replace(/\s+/g, ' ').trim()))
-    is(T('the floors, as they’re written'), await t('[data-qb-est-floor]'), ['1ST FLOOR', 'U/S'])
+    is(T('the floors, as they’re written'), await t('[data-qb-est-floor] > span:first-child'), ['1ST FLOOR', 'U/S']); is(T('…with what each comes to'), await t('[data-qb-est-floor-sum]'), ['$309', '$5,664'])
     is(T('each room its own section, as it’s written'), (await t('[data-qb-est-room] > span:first-child')), ["POWDER ROOM (w3.25LF) 4' - wall tile only", 'LAUNDRY', "TUB BATHROOM #1 (8.25x10 -26 -2doors) 8' ceiling - half tiled", "TUB BATHROOM #2 (7x7.5 -f5sqft) 8' ceiling - half tiled", "MASTER TUB BATHROOM (10x8 sf3x3.75) 8' ceiling - half tiled"])
     const per = await p.locator('[data-qb-est-section]').evaluateAll((x) => x.map((e) => [e.getAttribute('data-qb-est-section'), e.querySelectorAll('[data-qb-est-line]').length]))
     is(T('laundry has only its own line'), per, [['POWDER ROOM', 1], ['LAUNDRY', 1], ['TUB BATHROOM #1', 3], ['TUB BATHROOM #2', 3], ['MASTER TUB BATHROOM', 5]])

@@ -66,7 +66,7 @@ const V = (s) => `${s}:visible`
     const again = p.locator('[data-po-line]').filter({ has: p.locator('textarea', { hasText: 'Heated floor mat' }) }); await again.locator('[data-po-pay]').fill('200'); await again.locator('[data-po-pay]').blur(); await p.waitForTimeout(200); is(`${size}: a line of your own`, await sum(), cash(t1 + 200))
     is(`${size}: nothing runs off the side`, await wide(), true); is(`${size}: no number is cut`, await cut(), [])
     /* saved as a draft: the same when it’s opened again */
-    await p.click('[data-book-draft]'); await p.waitForTimeout(300); await close()
+    if (phone) { await p.click('[data-po-more]'); await p.waitForTimeout(200) } await p.click(V('[data-book-draft]')); await p.waitForTimeout(300); await close()
     const id = await st(p, (s) => s.ipos.find((x) => x.jobId === 'harbor').id)
     await openWin(p, { t: 'ipo', id }); is(`${size}: a draft opens where it was`, [await sum(), await p.locator('[data-book-saved]').count()], [cash(t1 + 200), 1])
     /* David first */
