@@ -1,6 +1,6 @@
 /* (Dec 27) A day's update sent on to the contractor (the switch in the update): what got done, the photos and the video —
- * never the note for the office, never the %. Each person on the job gets it the way he can be reached: on WhatsApp from
- * the office's number, else by email. It opens a page of the day (lib/visit.server), no sign-in. What went out, and to
+ * never the note for the office, never the %. Each person on the job gets it the way he can be reached: on WhatsApp (his chat
+ * opens with it written: features/ownwa), else by email. It opens a page of the day (lib/visit.server), no sign-in. What went out, and to
  * whom, is kept on the update; what didn't reach someone says so, by name. */
 import { useStore, meOf, addHist, clockNow, type Store } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
@@ -11,7 +11,7 @@ import type { VisitSnap } from '@/lib/visittypes'
 import type { DiaryEntry } from '@/tileos/data/field'
 import { mailUpdate, siteOf } from './mailout'
 import { sendPage } from './wachat'
-import { askOwn, type OwnMsg } from './ownwa'
+import { askOwn, handNow, type OwnMsg } from './ownwa'
 
 /** someone on the contractor's side who can get it: how he's reached, and whether he's ticked */
 export type OnJob = { id: string; name: string; role?: string; phone?: string; email?: string; way: 'WhatsApp' | 'email'; on: boolean }
@@ -75,6 +75,8 @@ export async function shareUpdate(jobId: string, entryId: string, to: OnJob[], p
     if (p.way === 'email' || !p.phone) { byMail.push(p); continue }
     const first = p.name.split(/\s+/)[0]
     const text = `Hi${/^\(?\d/.test(first) ? '' : ` ${first}`}, ${whose} on ${job.name}.${words ? `\n\n${words}` : ''}\n\n${video ? (pics ? 'The photos and the video' : 'The video') : pics ? 'The photos' : 'See it here'}: ${link.url}`
+    /* (Dec 30) by hand: his chat opens, written (lib/wahand) */
+    if (handNow()) { own.push({ name: p.name, phone: p.phone, text, mark: { t: 'job', jobId, entry: entryId } }); continue }
     const r = await sendPage({ phone: p.phone, name: p.name, project: job.name, text, form: 'update', link: link.url, jobId }).catch(() => ({ ok: false as const, why: 'Couldn’t reach WhatsApp' }))
     if (r.ok) ok.push(p.name)
     else if (p.email) byMail.push(p)

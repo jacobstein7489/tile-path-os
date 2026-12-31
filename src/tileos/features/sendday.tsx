@@ -27,7 +27,7 @@ import { PoShell } from './poview'
 import { isEmail, isPhone } from './reach'
 import { andList, shareUpdate, updatePeople } from './updateout'
 import { sendPage } from './wachat'
-import { askOwn, type OwnMsg } from './ownwa'
+import { askOwn, handNow, SendButton, useHand, useReady, wasOpened, type OwnMsg } from './ownwa'
 
 const S = () => useStore.getState()
 const setTo = (o: Partial<NonNullable<Store['rules']['dayTo']>>) => S().commit((s) => { s.rules.dayTo = { ...(s.rules.dayTo || {}), ...o } }, undefined, { undo: false })
@@ -51,7 +51,7 @@ async function send(day: string, rows: DayRow[], on: Record<Way, boolean>, their
     const link = REAL.dayLink ? await REAL.dayLink(day, ids, from) : null
     if (!link) return { why: 'The page couldn’t be made just now. Try again in a minute', own }
     const goes = dayGoes(s, day, rows, to.name, link)
-    if (on.wa && to.phone) { const r = await sendPage({ phone: to.phone, name: to.name, project: goes.project, text: goes.text, form: 'update', link }); if (r.ok) by.push('WhatsApp'); else if (r.own) own.push({ name: to.name, phone: to.phone, text: goes.text, mark: { t: 'day', day, ids } }); else bad.push(`WhatsApp: ${r.why}`) }
+    if (on.wa && to.phone) { const r: { ok: boolean; own?: boolean; why?: string } = wasOpened({ t: 'day', day, ids }) ? { ok: true } : await sendPage({ phone: to.phone, name: to.name, project: goes.project, text: goes.text, form: 'update', link }); if (r.ok) by.push('WhatsApp'); else if (r.own) own.push({ name: to.name, phone: to.phone, text: goes.text, mark: { t: 'day', day, ids } }); else bad.push(`WhatsApp: ${r.why}`) }
     if (on.mail && to.email) { const r = await mailOut({ to: [to.email], subject: goes.mail.subject, html: goes.mail.html, text: goes.plain, attachments: goes.pics }, s); if (r.ok) by.push('email'); else bad.push(`Email: ${r.why}`) }
     if (!by.length && !own.length) return { why: bad.join('. ') || 'It didn’t go', own }
   } else by.push(...(on.wa ? ['WhatsApp'] : []), ...(on.mail ? ['email'] : []))
@@ -114,6 +114,14 @@ export function SendDayModal({ day = TODAY, level }: { day?: string; level: numb
     setBusy(false)
     if (r.why) setWhy(r.why); else { S().close(); askOwn(r.own) }
   }
+  /* (Dec 30, 20:53) his WhatsApp opens with the press itself, written: the day's address is asked for while it's looked at. (The day is
+     saved for it when it's sent) */
+  const hand = useHand(), num = hand && REAL.cloud && ready && on.wa && good.wa ? say.wa.trim() : '', ids = rows.map((r) => r.job.id)
+  const msg = useReady(num ? JSON.stringify([day, to.name, num, ids]) : '', async () => {
+    if (!REAL.dayLink || (REAL.pagesLive && !(await REAL.pagesLive()))) return null
+    const link = await REAL.dayLink(day, ids, PEOPLE[meOf(S().role)]?.short || 'the office', true)
+    return link ? { name: to.name, phone: num, text: dayGoes(S(), day, rows, to.name, link).text, mark: { t: 'day', day, ids } } : null
+  })
   const was = daySentWords(s, day), more = all.filter((r) => !r.sent).length
   const flip = (id: string) => setOff(off.includes(id) ? off.filter((x) => x !== id) : [...off, id])
   const side = (
@@ -172,7 +180,7 @@ export function SendDayModal({ day = TODAY, level }: { day?: string; level: numb
         <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
           {(why || late > 0) && <span className={cn('mr-auto min-w-0 text-[0.9375rem] leading-snug max-sm:w-full', why ? 'font-medium text-bad-600' : 'text-muted')} data-day-say>{why ? `${why.replace(/\.$/, '')}.` : `${late === 1 ? 'A video is' : `${late} videos are`} still going up${up != null ? `, ${up}%` : ''}. ${to.name} sees ${late === 1 ? 'it' : 'each one'} as soon as it’s there. Keep Tile OS open.`}</span>}
           <Button onClick={s.close} className="max-sm:flex-1">Cancel</Button>
-          <Button variant="primary" icon={<Send />} disabled={!ready} onClick={() => void go()} className="max-sm:flex-1" data-day-send>{busy ? 'Sending' : `Send to ${to.name}`}</Button>
+          <SendButton icon={<Send />} disabled={!ready} msg={msg} go={() => void go()} className="max-sm:flex-1" data-day-send>{busy ? 'Sending' : `Send to ${to.name}`}</SendButton>
         </div>
       }>
       {rows.length ? <Gets seen={seen} name={to.name} html={html} goes={goes} phone={good.wa ? say.wa : at.wa} full={to.name} project={goes.project} /> : <div className="flex min-h-40 items-center justify-center text-[0.9375rem] text-muted" data-day-none>{all.length ? 'Pick at least one job.' : 'No job was saved today yet.'}</div>}

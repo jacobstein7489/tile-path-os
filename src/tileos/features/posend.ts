@@ -1,6 +1,6 @@
-/* (Dec 25, Jacob: "How do we send it? What's their options once they get it?") an installer's PO goes to him by itself
- * once it's reviewed and sent: on WhatsApp (from the office's number) and by email, each with the link to his own page
- * — the work, his pay, Accept, or no with why. His answer comes back onto the PO here. */
+/* (Dec 25, Jacob: "How do we send it? What's their options once they get it?") an installer's PO goes to him once it's
+ * reviewed and sent: on WhatsApp (his chat opens with it written: features/ownwa) and by email, by itself, each with the
+ * link to his own page — the work, his pay, Accept, or no with why. His answer comes back onto the PO here. */
 import { useStore, meOf } from '@/tileos/store'
 import { tell } from './qbnews'
 import { REAL } from '@/tileos/lib/save'
@@ -9,7 +9,8 @@ import { popDone, showPop } from '@/tileos/lib/pop'
 import { PEOPLE } from '@/tileos/data/model'
 import { mailLive, emailIPO, installerEmails } from './mailout'
 import { sendPage } from './wachat'
-import { askOwn } from './ownwa'
+import { askOwn, wasOpened, type OwnMsg } from './ownwa'
+import type { IPO } from '@/tileos/data/field'
 import { keepFloors, NOT_LIVE, pagesReady, takeChecks } from './pocheck'
 import { tellOthers } from './poask'
 import { takeStates } from './waline'
@@ -33,8 +34,8 @@ export async function deliverIPO(ipoId: string): Promise<void> {
   const bad: string[] = []
   let own = false
   if (link && wa && phone) {
-    /* more than a day since he wrote: the approved message with his PO on its button (else it goes from Jacob's own WhatsApp) */
-    const r = await sendPage({ phone, name: PEOPLE[p.crew]?.name || first, project: job, ...poGoes(s, p, link), link, jobId: p.jobId })
+    /* the press opened his chat, written, or the small window does */
+    const r: { ok: boolean; own?: boolean; why?: string } = wasOpened({ t: 'po', id: p.id }) ? { ok: true } : await sendPage({ phone, name: PEOPLE[p.crew]?.name || first, project: job, ...poGoes(s, p, link), link, jobId: p.jobId })
     own = !!r.own
     if (r.ok) did.push('WhatsApp')
     else bad.push(`WhatsApp: ${r.why}`)
@@ -48,6 +49,14 @@ export async function deliverIPO(ipoId: string): Promise<void> {
   else showPop({ title: `${p.id} didn’t reach ${first}`, sub: `${bad.join('. ')}. Add his number or email on his page, then send it again.`, tone: 'warn' })
 }
 
+/** (Dec 30) his PO's message, its link in it, for a button that opens his chat (features/ownwa SendButton). Nothing: no number, or the
+ *  page isn't on the published site yet, and the longer way says so */
+export async function poMsg(p: Pick<IPO, 'id' | 'jobId' | 'crew' | 'rev' | 'lines' | 'changes'>, num?: string): Promise<OwnMsg | null> {
+  const s = useStore.getState(), phone = num || phoneOf(s, { kind: 'person', key: p.crew } as Parameters<typeof phoneOf>[1])
+  if (!phone || !REAL.poLink || (REAL.pagesLive && !(await REAL.pagesLive()))) return null
+  const link = await REAL.poLink(p.id, p.crew)
+  return link ? { name: PEOPLE[p.crew]?.short || 'him', phone, text: poGoes(s, p, link).text, mark: { t: 'po', id: p.id, jobId: p.jobId, crew: p.crew } } : null
+}
 /** (Dec 29) the way that can't get stuck: Jacob's own WhatsApp */
 export async function poFromMine(ipoId: string): Promise<void> {
   const s = useStore.getState(), p = s.ipos.find((x) => x.id === ipoId)

@@ -8,14 +8,14 @@ import { REAL } from '@/tileos/lib/save'
 import { showPop } from '@/tileos/lib/pop'
 import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
 import type { Ask, IPOLine } from '@/tileos/data/field'
-import { askOf } from './postand'
+import { askOf, TO_SEND } from './postand'
 import { phoneOf } from './ordered'
 import { bookInstaller } from './flows2'
 import { NOT_LIVE, pagesReady, sendToCheck } from './pocheck'
 import { sendPage, sendFromOffice, canWrite } from './wachat'
 import { emailWork, emailText, installerEmails } from './mailout'
 import { askGoes } from './pomail'
-import { askOwn, type OwnMsg } from './ownwa'
+import { askOwn, handNow, type OwnMsg } from './ownwa'
 
 const S = () => useStore.getState()
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
@@ -52,7 +52,7 @@ export async function deliverAsk(id: string, crews: PersonKey[]): Promise<void> 
       if (r.ok) did.push('WhatsApp'); else if (r.own) own.push({ name: first, phone, text: goes!.text, mark: { t: 'ask', id, crew } }); else bad.push(`WhatsApp: ${r.why}`)
     } else if (!phone) bad.push('no phone number')
     if (link && mails.length && (await emailWork(mails, goes!.mail))) did.push('email')
-    const mine = own.some((x) => x.name === first), why = did.length ? undefined : mine ? 'send it from your WhatsApp' : bad.join(', ') || 'no way to reach him'
+    const mine = own.some((x) => x.name === first), why = did.length ? undefined : mine ? TO_SEND : bad.join(', ') || 'no way to reach him'
     if (why && !mine) missed.push(`${first}: ${why}`)
     S().commit((st) => { const o = st.asks.find((x) => x.id === id)?.list.find((x) => x.crew === crew); if (o) o.missed = why }, undefined, { undo: false })
   }
@@ -68,29 +68,32 @@ export function giveJob(askId: string, crew: PersonKey, lines: IPOLine[], o: { c
   if (!id) return
   S().commit((s) => { const x = s.asks.find((y) => y.id === askId); if (x) x.po = id }, undefined, { undo: false })
   if (o.check) sendToCheck(id)
-  tellOthers()
+  tellOthers(true)
 }
 /** nobody gets it: the question is closed */
 export function closeAsk(askId: string) {
   S().commit((s) => { const a = s.asks.find((x) => x.id === askId); if (!a) return; a.given = 'none'; a.told = true; closeTasks(s, taskOf(s, a.id), 'Closed') }, 'Closed. Nobody got it', { undo: true, close: true })
 }
-/** his PO is out: the job is his, and the ones who didn't get it hear it's taken (not the ones who said no) */
-export function tellOthers() {
+/** his PO is out: the job is his, and the ones who didn't get it hear it's taken (not the ones who said no). now: he just gave it, so
+ *  their WhatsApps are his to send right here (Dec 30, by hand). Else nothing pops up: by email, and their page says it's taken */
+export function tellOthers(now?: boolean) {
   const s0 = S()
   if (!['owner', 'pm', 'office'].includes(s0.role)) return
   for (const a of (s0.asks || []).filter((x) => x.po && !x.told)) {
     const p = s0.ipos.find((x) => x.id === a.po && (x.status === 'Sent' || x.status === 'Accepted'))
     if (!p) continue
     s0.commit((s) => { const x = s.asks.find((y) => y.id === a.id); if (x) { x.given = p.crew; x.told = true } closeTasks(s, taskOf(s, a.id), `${PEOPLE[p.crew].short} got it`) }, undefined, { undo: false })
-    if (REAL.cloud) void tell(a, p.crew)
+    if (REAL.cloud) void tell(a, p.crew, now)
   }
 }
-async function tell(a: Ask, got: PersonKey) {
-  const job = S().jobs[a.jobId]?.name || 'The job'
+async function tell(a: Ask, got: PersonKey, now?: boolean) {
+  const job = S().jobs[a.jobId]?.name || 'The job', own: OwnMsg[] = []
   for (const o of a.list.filter((x) => x.crew !== got && x.answer?.say !== 'no' && !x.missed)) {
     const s = S(), first = PEOPLE[o.crew].short, phone = phoneOf(s, o.crew), mails = installerEmails(s, o.crew)
     const words = `Hi ${first}, ${job} is taken.${o.answer ? ' Thank you for answering.' : ''} We’ll ask you again for the next one.`
-    if (phone && canWrite(s, phone)) await sendFromOffice(phone, words)
+    if (phone && now && handNow()) own.push({ name: first, phone, text: words })
+    else if (phone && canWrite(s, phone)) await sendFromOffice(phone, words)
     else if (mails.length) await emailText({ to: mails.join(', '), subject: `${job} is taken`, text: words })
   }
+  askOwn(own)
 }

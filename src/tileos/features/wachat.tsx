@@ -26,6 +26,7 @@ import { loadForms, useFormReady } from './waforms-ui'
 import { siteOf as siteManagerOf } from './steps'
 import { TOPICS, whoGets, type WaTopic } from '@/lib/wasort'
 import { splitPage } from '@/lib/walink'
+import { byHand, HAND } from '@/lib/wahand'
 import { askStates, follow, LineButton, linePage, lineState } from './waline'
 
 export type WaChat = { key: string; phone: string; name: string; /** the client they're with */ of?: string; who?: PersonKey; items: Notice[]; last: Notice; unread: number; t: number; away: boolean; /** (Dec 27, lib/wasort) who in the office it's for, and what it's about (the last thing they wrote) */ whose?: PersonKey; topic?: WaTopic }
@@ -113,10 +114,11 @@ export function WaFace({ c, size = 40 }: { c: Pick<WaChat, 'who' | 'name'>; size
 const DAY = 24 * 60 * 60 * 1000
 /** (Dec 29, 10:48, Jacob: "from what number did he get it from?") the office's own WhatsApp number: the one they write to */
 export const officePhone = (s: Pick<Store, 'notices'>): string => s.notices.find((n) => n.wa?.us)?.wa?.us || s.notices.find((n) => n.wa && !n.wa.echo && ten(n.wa.to).length === 10)?.wa?.to || ''
-/** their last message to the office came in less than a day ago (a little room kept) */
+/** their last message to the office came in less than a day ago (a little room kept). (Dec 30) WhatsApp goes by hand (lib/wahand): never,
+ *  it's the person who sends it, not the office's number by itself */
 export function canWrite(s: Store, phone?: string): boolean {
   const d = ten(phone)
-  if (!d) return false
+  if (!d || byHand(s.rules)) return false
   const last = s.notices.filter((n) => n.wa && !n.wa.echo && ten(n.wa.from) === d).map((n) => Date.parse(n.wa!.at || '')).filter((t) => !isNaN(t)).sort((a, b) => b - a)[0]
   return !!last && Date.now() - last < DAY - 10 * 60 * 1000
 }
@@ -131,6 +133,7 @@ const sentBy = (r: { id?: string; from?: string }) => ({ ...(r.id ? { sid: r.id 
  *  too). It says why when it can't */
 export async function sendFromOffice(phone: string, text: string, o: { /** (Dec 29) someone typed it: his name goes on it, and the job it's about (one number for all of us) */ typed?: boolean; jobId?: string } = {}): Promise<{ ok: boolean; why?: string; window?: boolean }> {
   const st = useStore.getState()
+  if (byHand(st.rules)) return { ok: false, why: HAND }
   if (!REAL.waSend) return { ok: false, why: 'Sending from Tile OS works once it’s published.' }
   if (!canWrite(st, phone)) return { ok: false, window: true, why: 'It’s been more than a day since they wrote to the office.' }
   const me = meOf(st.role), talk = o.typed ? st.notices.filter((n) => n.wa && ten(n.wa.from) === ten(phone)).sort((a, b) => Date.parse(b.wa!.at || '') - Date.parse(a.wa!.at || '')) : []
@@ -151,6 +154,7 @@ export async function sendFromOffice(phone: string, text: string, o: { /** (Dec 
  *  then the answer, "Goes when they reply" */
 export async function writeFirst(phone: string, name: string, project: string, text: string): Promise<{ ok: boolean; why?: string; id?: string }> {
   const st = useStore.getState()
+  if (byHand(st.rules)) return { ok: false, why: HAND }
   const f = formOf('reply')
   if (!REAL.waSendForm || !f) return { ok: false, why: 'Sending from Tile OS works once it’s published.' }
   const first = (name || '').trim().split(/\s+/)[0] || 'there'
@@ -173,6 +177,7 @@ export async function writeFirst(phone: string, name: string, project: string, t
  *  wrote in the last day; else the approved message with the page on its button. (Dec 29, 13:07) Neither works: it has to go
  *  from Jacob's own WhatsApp (ownwa). "Please reply to this message" was going in its place, and nobody got the page */
 export async function sendPage(o: { phone: string; name: string; project: string; text: string; form: 'po' | 'check' | 'ask' | 'update'; link: string; /** (Dec 29) the job it's about: it's in its chat too */ jobId?: string }): Promise<{ ok: boolean; why?: string; /** it has to go from his own WhatsApp */ own?: boolean }> {
+  if (byHand(useStore.getState().rules)) return { ok: false, own: true }
   const a = await sendFromOffice(o.phone, o.text, { jobId: o.jobId })
   if (a.ok) return a
   if (!a.window) return { ...a, own: true }

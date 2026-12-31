@@ -1,7 +1,8 @@
 /* (Dec 26, 21:00, Jacob: "I want to create a PO, but I want David to review it first… someone could review it to make
  * modifications, something very easy") An installer's PO, looked over before it goes. David gets it on WhatsApp and by
- * email, on a page of his own (lib/pocheck.server; no sign-in): he changes what he wants and sends it on to the installer
- * (it goes right then, even with nobody in Tile OS), or back with a note. What he did comes back onto the PO here. */
+ * email, on a page of his own (lib/pocheck.server; no sign-in): he changes what he wants and approves it, or sends it back
+ * with a note. What he did comes back onto the PO here, and approved it goes on to the installer: his email by itself, his
+ * WhatsApp with one press (Dec 30: lib/wahand). */
 import { useStore, meOf, addHist, newTask, closeTasks, clockNow, NOW, type Store } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { popDone, showPop } from '@/tileos/lib/pop'
@@ -16,7 +17,8 @@ import { sendPage } from './wachat'
 import { briefWords } from '@/lib/poline'
 import { emailWork } from './mailout'
 import { checkGoes } from './pomail'
-import { askOwn } from './ownwa'
+import { askOwn, wasOpened, type OwnMsg } from './ownwa'
+import { byHand } from '@/lib/wahand'
 
 const S = () => useStore.getState()
 const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
@@ -34,6 +36,9 @@ export function checkerOf(s: Pick<Store, 'rules' | 'team'>): Checker {
 /** his name on "Send to David": it's always there */
 export const looksItOver = (s: Pick<Store, 'rules' | 'team'>) => checkerOf(s).name
 export const setCheck = (o: Partial<NonNullable<Store['rules']['poCheck']>>) => S().commit((s) => { s.rules.poCheck = { ...keptOf(s.rules.poCheck), ...('name' in o ? { picked: true } : {}), ...o } }, undefined, { undo: false })
+/** what happens once he approves it: by itself, or (Dec 30, WhatsApp goes by hand: lib/wahand) it's sent on from here */
+export const sendsOn = (s: Pick<Store, 'rules'>) => byHand(s.rules) && !(s.rules.poWay?.noWa && !s.rules.poWay.noMail)
+export const thenWords = (s: Pick<Store, 'rules'>, to: string) => (sendsOn(s) ? `you send it to ${to}` : `it goes to ${to} by itself`)
 /** he has it now */
 export const withHim = (p: IPO) => !!p.check && p.check.ok === undefined && (p.status === 'Draft' || !!p.check.lines)
 /** he sent it back, and it's still to fix */
@@ -82,7 +87,7 @@ export function sendToCheck(ipoId: string, lines?: IPOLine[], /** the estimates 
     closeTasks(s, waiting(s, p.id), `With ${c.name}`)
     newTask(s, { jobId: p.jobId, title: `${c.name} to approve ${to}’s PO · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: c.name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
     addHist(s, p.jobId, { who: me, kind: 'schedule', title: `${p.id} sent to ${c.name} to approve · ${fmtMoney(sum(lines || p.lines))}`, ref: { t: 'ipo', id: p.id } })
-  }, `${REAL.cloud ? 'Sending it' : 'Sent'} to ${c.name}`, { close: true, going: !!REAL.cloud, sub: `Once he approves it, it goes to ${to} by itself.` })
+  }, `${REAL.cloud ? 'Sending it' : 'Sent'} to ${c.name}`, { close: true, going: !!REAL.cloud, sub: `Once he approves it, ${thenWords(s0, to)}.` })
   keepFloors(ipoId)
   void deliverCheck(ipoId)
 }
@@ -105,17 +110,24 @@ export async function deliverCheck(ipoId: string): Promise<void> {
   const did: string[] = [], bad: string[] = []
   let own = false
   if (link && wa && c.phone) {
-    const r = await sendPage({ phone: c.phone, name: c.name, project: job, ...goes!, link, jobId: p.jobId })
+    const r: { ok: boolean; own?: boolean; why?: string } = wasOpened({ t: 'check', id: p.id }) ? { ok: true } : await sendPage({ phone: c.phone, name: c.name, project: job, ...goes!, link, jobId: p.jobId })
     own = !!r.own
     if (r.ok) did.push('WhatsApp'); else bad.push(`WhatsApp: ${r.why}`)
   } else if (wa && !c.phone) bad.push('no phone number')
   if (link && mail && c.email) { if (await emailWork([c.email], goes!.mail)) did.push('email'); else bad.push('the email didn’t go') } else if (mail && !wa && !c.email) bad.push('no email')
   S().commit((st) => { const x = st.ipos.find((y) => y.id === ipoId); if (x?.check) { x.check.by = did.length ? did : undefined; x.check.missed = did.length || own ? undefined : bad.join(', ') || 'not sent'; if (own) x.check.own = true; else delete x.check.own; if (did.length || !own) x.log.push({ date: NOW, time: clockNow(), who: 'system', text: did.length ? `Sent to ${c.name} by ${did.join(' and ')}` : `It didn’t reach ${c.name}: ${bad.join(', ')}` }) } }, undefined, { undo: false })
   if (own) askOwn([{ name: c.name, phone: c.phone!, text: goes!.text, mark: { t: 'check', id: p.id } }])
-  else if (did.length) popDone({ title: `Sent to ${c.name} by ${did.join(' and ')}`, sub: `Once he approves it, it goes to ${PEOPLE[p.crew].short} by itself.` })
+  else if (did.length) popDone({ title: `Sent to ${c.name} by ${did.join(' and ')}`, sub: `Once he approves it, ${thenWords(s, PEOPLE[p.crew].short)}.` })
   else showPop({ title: `It didn’t reach ${c.name}`, sub: `${bad.join('. ')}. Add his number or his email on the PO, then send it again.`, tone: 'warn' })
 }
 
+/** (Dec 30) what whoever approves it gets, its link in it, for a button that opens his chat (features/ownwa SendButton) */
+export async function checkMsg(p: { id: string; jobId: string; crew: PersonKey; lines: IPOLine[] }, num?: string): Promise<OwnMsg | null> {
+  const s = S(), c = checkerOf(s), phone = num || c.phone
+  if (!phone || !REAL.poPage || (REAL.pagesLive && !(await REAL.pagesLive()))) return null
+  const link = await REAL.poPage(p.id)
+  return link ? { name: c.name, phone, text: checkGoes(s, { ...p, who: c.name }, link).text, mark: { t: 'check', id: p.id, jobId: p.jobId, crew: p.crew } } : null
+}
 /** (Dec 29, 13:07, Jacob: "David said he didn't get a PO") the way that can't get stuck: Jacob's own WhatsApp */
 export async function checkFromMine(ipoId: string): Promise<void> {
   const s = S(), p = s.ipos.find((x) => x.id === ipoId), c = checkerOf(s)
@@ -145,7 +157,7 @@ export function takeChecks() {
         putOn(s, p)
         closeTasks(s, s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === 'pomore:' + p.jobId).map((t) => t.id), 'On his PO')
         if (p.status === 'Sent' && !s.tasks.some((t) => t.id === key)) newTask(s, { id: key, jobId: p.jobId, title: `${to.name} to accept ${p.id} · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: to.name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
-        addHist(s, p.jobId, { who: (c.key || 'system') as PersonKey, kind: 'schedule', title: `${c.who} sent ${p.id} to ${to.name} · ${fmtMoney(sum(p.lines))}`, detail: more || undefined, ref: { t: 'ipo', id: p.id } })
+        addHist(s, p.jobId, { who: (c.key || 'system') as PersonKey, kind: 'schedule', title: `${c.who} ${p.own && !p.mine && !p.by?.length ? `approved ${p.id}` : `sent ${p.id} to ${to.name}`} · ${fmtMoney(sum(p.lines))}`, detail: more || undefined, ref: { t: 'ipo', id: p.id } })
       } else {
         if (!s.tasks.some((t) => t.id === key)) newTask(s, { id: key, jobId: p.jobId, title: `Fix ${to.short}’s PO · ${s.jobs[p.jobId]?.name}. ${c.who} sent it back`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'now', due: 'Today', tone: 'warn', where: c.note || more || p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
         addHist(s, p.jobId, { who: (c.key || 'system') as PersonKey, kind: 'schedule', title: `${c.who} sent back ${p.id}`, detail: [c.note, more].filter(Boolean).join('. ') || undefined, ref: { t: 'ipo', id: p.id } })

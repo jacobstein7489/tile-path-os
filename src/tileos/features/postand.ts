@@ -19,13 +19,15 @@ export const matStatus = (p: PO): PoStand =>
   : { cat: p.step >= 3 ? 'approved' : p.step === 2 ? 'estimating' : p.step <= 0 ? 'quiet' : 'sent', label: p.step === 3 ? 'Received' : p.step === 2 && p.outside ? 'Ordered' : PO_STEPS[p.step] }
 /** (Dec 29, 13:07, Jacob: "David said he didn't get a PO") the office's WhatsApp couldn't, he didn't send it from his own yet, and
  *  it isn't in his email either */
+/** (Dec 30) one of the ones asked, whose WhatsApp still has to be sent (features/ownwa) */
+export const TO_SEND = 'send it from your WhatsApp'
 const notOut = (x: { own?: boolean; mine?: string; by?: string[] }) => !!x.own && !x.mine && !x.by?.length
 export const ipoStatus = (p: IPO): PoStand =>
   /* (Dec 26) looked over before it goes: with him, or back from him */
-  p.status === 'Draft' && p.check && p.check.ok === undefined ? (p.check.missed ? { cat: 'bad', label: 'Didn’t reach him' } : notOut(p.check) ? { cat: 'bad', label: 'Not sent yet' } : { cat: 'revision', label: `With ${p.check.who}` })
+  p.status === 'Draft' && p.check && p.check.ok === undefined ? (p.check.missed ? { cat: 'bad', label: 'Didn’t reach him' } : notOut(p.check) ? { cat: 'revision', label: 'Not sent yet' } : { cat: 'revision', label: `With ${p.check.who}` })
   : p.status === 'Draft' && p.check?.ok === false ? { cat: 'bad', label: 'Sent back' }
   : p.status === 'Draft' ? { cat: 'quiet', label: 'Draft' }
-  : p.status === 'Sent' ? (p.missed ? { cat: 'bad', label: 'Didn’t reach him' } : notOut(p) ? { cat: 'bad', label: 'Not sent yet' } : { cat: 'sent', label: 'Sent' })
+  : p.status === 'Sent' ? (p.missed ? { cat: 'bad', label: 'Didn’t reach him' } : notOut(p) ? { cat: 'revision', label: 'Not sent yet' } : { cat: 'sent', label: 'Sent' })
   : p.status === 'Rejected' ? { cat: 'lost', label: 'Turned down' }
   : { cat: 'approved', label: 'Accepted' }
 
@@ -41,7 +43,7 @@ export const can = (o: AskOne) => o.answer?.say === 'yes' || o.answer?.say === '
 /** where one of them stands, in a tag */
 export const oneStand = (o: AskOne): PoStand =>
   o.answer?.say === 'yes' ? { cat: 'approved', label: 'Can do it' } : o.answer?.say === 'price' ? { cat: 'revision', label: 'His price' }
-  : o.answer?.say === 'no' ? { cat: 'lost', label: 'Can’t' } : o.missed ? { cat: 'bad', label: 'Didn’t reach him' } : { cat: 'quiet', label: 'No answer yet' }
+  : o.answer?.say === 'no' ? { cat: 'lost', label: 'Can’t' } : o.missed === TO_SEND ? { cat: 'revision', label: 'Not sent yet' } : o.missed ? { cat: 'bad', label: 'Didn’t reach him' } : { cat: 'quiet', label: 'No answer yet' }
 /** where the whole question stands */
 export const askStand = (a: Ask): PoStand => (a.list.some(can) ? { cat: 'revision', label: 'Pick one' } : a.list.every((o) => o.answer?.say === 'no') ? { cat: 'lost', label: 'Nobody can' } : { cat: 'sent', label: 'Asked' })
 /** the lowest that would do it */

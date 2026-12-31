@@ -658,7 +658,8 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.waHow = async (ids) => { try { return (await waHow({ data: { ids } })) as any } catch { return {} } }
   REAL.chatSend = (d) => chatSendFor({ data: d })
   REAL.chatLink = async (jobId, id) => { const r = await chatLinkFor({ data: { jobId, id } }); return r.token ? `${PUBLISHED}/v/${r.token}` : null }
-  REAL.dayLink = async (day, jobs, from) => { try { const r = await dayLinkFor({ data: { day, jobs, from } }); return r.ok ? `${PUBLISHED}/v/${r.token}` : null } catch { return null } }
+  REAL.saveNow = () => { if (timer) { clearTimeout(timer); timer = null } void flush() }
+  REAL.dayLink = async (day, jobs, from, look) => { try { const r = await dayLinkFor({ data: { day, jobs, from, ...(look ? { look } : {}) } }); return r.ok ? `${PUBLISHED}/v/${r.token}` : null } catch { return null } }
   REAL.visitLink = async (jobId, day, snap) => { try { const r = await visitLinkFor({ data: { jobId, day, snap } }); return r.ok ? { ok: true as const, url: `${PUBLISHED}/v/${r.token}` } : { ok: false as const, why: r.why === 'denied' ? 'Only the team can send it' : r.why === 'nokey' ? 'The visit page isn’t set up on the server yet' : 'Couldn’t keep the visit just now · try again' } } catch { return { ok: false as const, why: 'Couldn’t reach the server' } } }
   REAL.qb = { status: () => qbStatus(), connect: (o) => qbConnect({ data: o || {} }), disconnect: () => qbDisconnect(), items: () => qbItems(), mails: (d) => qbBillMails({ data: d }), recent: (since) => qbRecent({ data: { since } }), push: (d) => qbPushInvoice({ data: d }), send: (d) => qbSendInvoice({ data: d }), pay: (d) => qbPayment({ data: d }), pull: (ids) => qbPull({ data: { ids } }), bills: (since) => qbVendorBills({ data: { since } }), estimates: (since) => qbEstimates({ data: { since } }), po: (d) => qbPushPO({ data: d }), markEstimate: (id, lost, got, from) => qbMarkEstimate({ data: { id, lost, got, from } }), openEstimate: (id) => qbOpenEstimate({ data: { id } }), writeEstimate: (d) => qbWriteEstimate({ data: d }), estimatePdf: (id) => qbEstimatePdf({ data: { id } }), jobs: () => qbJobs(), sales: (since) => qbSales({ data: { since } }) }
   REAL.mail = { status: () => mailStatus(), send: (m) => sendTileMail({ data: m }) }
@@ -739,6 +740,7 @@ export function startSample(user: User, opts: { admin: boolean; name: string; ap
   REAL.pagesLive = undefined
   REAL.visitLink = undefined
   REAL.dayLink = undefined
+  REAL.saveNow = undefined
   REAL.waSend = REAL.waSendForm = REAL.waForms = REAL.waHow = undefined
   REAL.chatSend = undefined
   REAL.chatLink = undefined

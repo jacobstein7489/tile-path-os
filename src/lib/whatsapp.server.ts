@@ -4,6 +4,7 @@
  * kind it is (text, a photo, a voice note…) and its media's ids — those are fetched and kept by lib/wamedia.server. */
 import { createHmac, createPublicKey, timingSafeEqual, verify } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { HAND } from "./wahand";
 
 const db = () => supabaseAdmin as any;
 /** the code in the webhook's address — made from the server's own key, never stored or shown anywhere else */
@@ -141,7 +142,7 @@ export async function queueAfterReply(phone: string, item: Queued): Promise<void
 
 export async function sendQueued(phone: string): Promise<number> {
   const id = ten(phone);
-  if (id.length !== 10) return 0;
+  if (id.length !== 10 || (await (await import("./telnyx.server")).goesByHand())) return 0;
   const { data: row } = await db().from("tileos_records").select("data").eq("collection", "waQueue").eq("id", id).maybeSingle();
   const items: Queued[] = Array.isArray((row as any)?.data?.items) ? (row as any).data.items : [];
   if (!items.length) return 0;
@@ -232,7 +233,7 @@ export async function claimNotice(id: string): Promise<boolean> {
 
 /* ---------------- (Dec 26) the office writes, from the server ---------------- */
 const PAGE_AT = "https://cobblestone.lovable.app/p/";
-type Written = { ok: boolean; /** they get it once they write back (WhatsApp's rule: more than a day since they wrote) */ later?: boolean; why?: string };
+type Written = { ok: boolean; /** they get it once they write back (WhatsApp's rule: more than a day since they wrote) */ later?: boolean; /** (Dec 30) WhatsApp goes by hand (lib/wahand): someone in the office sends it */ hand?: boolean; why?: string };
 /** did they write to the office in the last day (then our own words may go) */
 async function wroteToday(phone: string): Promise<boolean> {
   const { data } = await db().from("tileos_records").select("data").eq("collection", "notices").like("id", "wa.%").like("data->wa->>from", `%${ten(phone)}`).order("updated_at", { ascending: false }).limit(40);
@@ -244,7 +245,8 @@ async function wroteToday(phone: string): Promise<boolean> {
 export async function officeWrites(o: { phone: string; first: string; project: string; text: string; form: "po" | "check" | "ask"; page: string; by?: string; /** (Dec 29) the job it's about */ jobId?: string }): Promise<Written> {
   const id = ten(o.phone);
   if (id.length !== 10) return { ok: false, why: "no phone number" };
-  const { sendWhatsApp, sendForm } = await import("./telnyx.server");
+  const { sendWhatsApp, sendForm, goesByHand } = await import("./telnyx.server");
+  if (await goesByHand()) return { ok: false, hand: true, why: HAND };
   const { formOf, formWords } = await import("./waforms");
   const t0 = Date.now();
   const line = (id1: string, body: string, sent?: Sent, more: Record<string, unknown> = {}, after = 0) => keepOurs({ id: id1, phone: o.phone, body, by: o.by, at: new Date(t0 + after).toISOString(), sent, jobId: o.jobId, more });

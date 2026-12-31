@@ -21,8 +21,9 @@ export type Io = {
   read(collection: string, id: string): Promise<Row | null>;
   /** only if nobody changed it since it was read */
   write(collection: string, id: string, data: any, was: string): Promise<boolean>;
-  /** an installer's PO, to him: WhatsApp and email */
-  toCrew(p: any, job: any, who: any): Promise<{ did: string[]; bad: string[]; later: boolean }>;
+  /** an installer's PO, to him: WhatsApp and email. hand: WhatsApp goes by hand, someone in the office sends it */
+  toCrew(p: any, job: any, who: any): Promise<{ did: string[]; bad: string[]; later: boolean; hand?: boolean }>;
+  /** (Dec 30) WhatsApp goes by hand (lib/wahand) */ hand?(): Promise<boolean>;
   /** the office hears it: the Inbox, their phones, an email to whoever sent it (lib/tellus.server) */
   tell(m: Told): Promise<void>;
   now(): Date;
@@ -57,7 +58,7 @@ async function real(): Promise<Io> {
     },
     async toCrew(p, job, who) {
       const did: string[] = [], bad: string[] = [];
-      let later = false;
+      let later = false, hand = false;
       const { poToken } = await import("./po.server");
       const token = poToken(String(p.id), String(p.crew));
       /* how a PO goes out (picked when one is sent): WhatsApp, email, or both. Never neither */
@@ -69,8 +70,8 @@ async function real(): Promise<Io> {
       if (noWa) { /* by email only */ }
       else if (who?.phone && token) {
         const { officeWrites } = await import("./whatsapp.server");
-        const r = await officeWrites({ phone: String(who.phone), first, project: name, text: `Hi ${first}, ${say}: ${link}`, form: "po", page: token, jobId: p.jobId ? String(p.jobId) : undefined }).catch((e) => ({ ok: false, later: false, why: String(e?.message || e).slice(0, 120) }));
-        if (r.ok) { did.push("WhatsApp"); later = !!r.later; } else bad.push(`WhatsApp: ${r.why}`);
+        const r = await officeWrites({ phone: String(who.phone), first, project: name, text: `Hi ${first}, ${say}: ${link}`, form: "po", page: token, jobId: p.jobId ? String(p.jobId) : undefined }).catch((e) => ({ ok: false, later: false, hand: false, why: String(e?.message || e).slice(0, 120) }));
+        if (r.ok) { did.push("WhatsApp"); later = !!r.later; } else if (r.hand) hand = true; else bad.push(`WhatsApp: ${r.why}`);
       } else bad.push("no phone number");
       const to = mails([who?.email, ...((who?.more || []) as any[]).filter((r) => r?.kind === "email").map((r) => r.value)]).slice(0, 2);
       if (noMail) { /* on WhatsApp only */ }
@@ -80,7 +81,13 @@ async function real(): Promise<Io> {
           (from, look, sign) => briefMail({ first, say: `${say.charAt(0).toUpperCase()}${say.slice(1)}.`, job: site, total: cash(sumOf(lines)), sub: ["Your pay", sizeOf(lines)].filter(Boolean).join(" · "), link, button: "Open your PO", from, look, sign }));
         if (r === true) did.push("email"); else bad.push(`email: ${r}`);
       } else bad.push("no email");
-      return { did, bad, later };
+      return { did, bad, later, hand };
+    },
+    /* (picked to go by email only: nothing's left to send) */
+    async hand() {
+      if (!(await (await import("./telnyx.server")).goesByHand())) return false;
+      const { data: w } = await db.from(T).select("data").eq("collection", "rules").eq("id", "k:poWay").maybeSingle();
+      return !(w?.data?.noWa && !w.data.noMail);
     },
     tell: (m) => tellOffice(db, m),
     now: () => new Date(),
@@ -106,11 +113,11 @@ export async function openedPage(token: string, q: { changed?: boolean; failed?:
       if (!c) return page(renderNoPO("This PO isn’t waiting for you anymore."), 404);
       /* (Dec 29, 13:07, Jacob: "David said he didn't get a PO") he has it, for sure: his page was opened. The office sees when */
       if (q.person && !c.seen && c.ok === undefined) await io.write("ipos", x.id, { ...p, check: { ...c, seen: io.now().toISOString() } }, row!.updated_at).catch(() => false);
-      const [job, rooms, prep, who] = await Promise.all([get(io, "jobs", p.jobId), get(io, "rooms", p.jobId), get(io, "prep", p.jobId), get(io, "team", p.crew)]);
+      const [job, rooms, prep, who, hand] = await Promise.all([get(io, "jobs", p.jobId), get(io, "rooms", p.jobId), get(io, "prep", p.jobId), get(io, "team", p.crew), io.hand?.().catch(() => true)]);
       return page(renderCheck({
         name: String(c.who || "there"), to: firstOf(who, p.crew), from: String(c.from || "the office"), id: String(p.id), job: String(job?.name || "A job"), address: siteAt(job), start: day(prep?.targetISO),
-        lines: c.lines || p.lines || [], rooms: roomsAt(rooms), sold: Number(c.sold) || undefined, est: c.est, limit: Number(c.limit) || undefined, also: c.also, change: !!c.lines,
-        said: c.ok === undefined ? undefined : { ok: !!c.ok, day: day(c.said), note: c.note, changed: c.changed, before: Number(c.before) || undefined, out: !c.ok && p.status !== "Draft" && !c.lines }, gone: c.ok === undefined && p.status !== "Draft" && !c.lines,
+        lines: c.lines || p.lines || [], rooms: roomsAt(rooms), sold: Number(c.sold) || undefined, est: c.est, limit: Number(c.limit) || undefined, also: c.also, change: !!c.lines, hand,
+        said: c.ok === undefined ? undefined : { ok: !!c.ok, day: day(c.said), note: c.note, changed: c.changed, before: Number(c.before) || undefined, out: !c.ok && p.status !== "Draft" && !c.lines, left: !!c.ok && p.status === "Sent" && !!p.own && !p.mine && !p.by?.length && !p.seen }, gone: c.ok === undefined && p.status !== "Draft" && !c.lines,
       }, q));
     }
     const a = await get(io, "asks", x.id), me = (a?.list || []).find((l: any) => l.crew === x.crew);
@@ -158,27 +165,31 @@ async function checked(io: Io, id: string, f: Form): Promise<Said> {
     const now = io.now(), at = now.toISOString(), diff = diffOf(had, next), changed = briefOf(diff, had).map((b) => b.words), short = briefWords(diff, had), note = String(f.note || "").trim().slice(0, 500), to = firstOf(who, p.crew), name = String(job?.name || "the job");
     const send = f.do === "send", again = !!c.lines;
     const check = { ...c, ok: send, said: at, ...(changed.length ? { changed, before: sumOf(had) } : { changed: undefined, before: undefined }), ...(note && !send ? { note } : {}), done: undefined, lines: send ? undefined : c.lines ? next : undefined };
-    const log = [...(p.log || []), { date: day(now), who: c.key || "system", text: `${c.who} ${send ? `sent it to ${to}` : "sent it back"}${changed.length ? `. He changed: ${changed.join(". ")}` : ""}${note && !send ? `. “${note}”` : ""}` }];
+    /* (Dec 30) by hand: he approves it, and the office sends it on */
+    const hand = send && !!(await io.hand?.().catch(() => true));
+    const log = [...(p.log || []), { date: day(now), who: c.key || "system", text: `${c.who} ${send ? (hand ? "approved it" : `sent it to ${to}`) : "sent it back"}${changed.length ? `. He changed: ${changed.join(". ")}` : ""}${note && !send ? `. “${note}”` : ""}` }];
     const data = send
       ? { ...p, lines: next, check, log, status: "Sent", date: day(now), missed: undefined, ...(again ? { rev: (Number(p.rev) || 1) + 1 } : {}) }
       : { ...p, ...(again ? {} : { lines: next }), check, log };
     if (!(await io.write("ipos", id, data, r.updated_at))) continue;
     /* to him, right now */
+    let mailed = false;
     if (send) {
-      const did = await io.toCrew(data, job, who).catch((e) => ({ did: [] as string[], bad: [String(e?.message || e).slice(0, 120)], later: false }));
-      const missed = did.did.length ? undefined : did.bad.join(", ") || "not sent";
+      const did = await io.toCrew(data, job, who).catch((e) => ({ did: [] as string[], bad: [String(e?.message || e).slice(0, 120)], later: false, hand: false }));
+      const missed = did.did.length || did.hand ? undefined : did.bad.join(", ") || "not sent";
       /* (Dec 29) only "please reply" went on WhatsApp: he doesn't have it yet, and the office is told to send it from its own */
-      const own = did.later || did.bad.some((x) => /^WhatsApp/.test(x)), by = did.did.filter((x) => x !== "WhatsApp" || !did.later);
-      const said = by.length ? `Sent to ${to} by ${by.join(" and ")}${did.later ? ". On WhatsApp he was asked to reply first" : ""}` : did.later ? `${to} was asked on WhatsApp to reply first. The PO opens once he does` : `Not sent to ${to}: ${missed}`;
+      const own = did.hand || did.later || did.bad.some((x) => /^WhatsApp/.test(x)), by = did.did.filter((x) => x !== "WhatsApp" || !did.later);
+      mailed = by.includes("email");
+      const said = by.length ? `Sent to ${to} by ${by.join(" and ")}${did.later ? ". On WhatsApp he was asked to reply first" : ""}` : did.later ? `${to} was asked on WhatsApp to reply first. The PO opens once he does` : did.hand ? "" : `Not sent to ${to}: ${missed}`;
       for (let k = 0; k < 4; k++) {
         const y = await io.read("ipos", id);
         if (!y) break;
-        if (await io.write("ipos", id, { ...y.data, missed, ...(own ? { own: true } : {}), by: by.length ? by : undefined, log: [...(y.data.log || []), { date: day(now), who: "system", text: said }] }, y.updated_at)) break;
+        if (await io.write("ipos", id, { ...y.data, missed, ...(own ? { own: true } : {}), by: by.length ? by : undefined, ...(said ? { log: [...(y.data.log || []), { date: day(now), who: "system", text: said }] } : {}) }, y.updated_at)) break;
       }
     }
     /* (Dec 30, 19:23, Jacob: "why didn't I get a notification if he sent it back to me?") whoever sent it to him hears it now */
-    const did = short ? `He changed: ${short}` : "", said = send || !note ? "" : `“${note}”`, full = [said, did].filter(Boolean).join(" ") || (send ? "No changes" : undefined), more = said || undefined;
-    await io.tell({ id: `poc-${id}-${now.getTime()}`, jobId: p.jobId, job: name, head: send ? `${c.who} sent ${to} his ${again ? "revised " : ""}PO` : `${c.who} sent back ${to}’s PO`, more, full, by: c.key, to: senderOf(p.log, (k) => k !== c.key && k !== p.crew && k !== "system"), open: { t: "ipo", id }, total: cash(sumOf(next)), sub: [`${to}’s pay`, sizeOf(next)].filter(Boolean).join(" · ") }).catch(() => undefined);
+    const did = short ? `He changed: ${short}` : "", said = send || !note ? "" : `“${note}”`, full = [said, did || (send && hand ? "No changes." : ""), send && hand ? (mailed ? `It’s in ${to}’s email. Open it to send it on WhatsApp too.` : `Open it to send it to ${to}.`) : ""].filter(Boolean).join(" ") || (send ? "No changes" : undefined), more = said || undefined;
+    await io.tell({ id: `poc-${id}-${now.getTime()}`, jobId: p.jobId, job: name, head: send ? (hand ? `${c.who} approved ${to}’s ${again ? "revised " : ""}PO` : `${c.who} sent ${to} his ${again ? "revised " : ""}PO`) : `${c.who} sent back ${to}’s PO`, more, full, by: c.key, to: senderOf(p.log, (k) => k !== c.key && k !== p.crew && k !== "system"), open: { t: "ipo", id }, total: cash(sumOf(next)), sub: [`${to}’s pay`, sizeOf(next)].filter(Boolean).join(" · ") }).catch(() => undefined);
     return "ok";
   }
   return "failed";

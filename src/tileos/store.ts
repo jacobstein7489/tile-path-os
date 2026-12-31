@@ -88,6 +88,9 @@ export interface Rules {
   /** who an automation goes to, when the admin picked someone (Settings → Automations): the crew list, the daily
    *  updates, Visit the jobs, installer pay, billing, invoice reminders */
   autoWho?: Record<string, PersonKey>
+  /** (Dec 30, 20:51) another number is connected to Tile OS on purpose, one that can be lost: it sends on WhatsApp by itself. Not set, the way
+   *  it is: WhatsApp goes by hand, from whoever sends it (lib/wahand) */
+  waSoft?: boolean
   /** (Dec 27) who gets what on the office's WhatsApp (Settings, WhatsApp): the job, the bills, the prices (none picked: the usual one) */
   waWho?: import('@/lib/wasort').WaWho
   /** (Dec 30) who of us gets what's written on his jobs on his own WhatsApp, and answers from there (Settings, WhatsApp) */

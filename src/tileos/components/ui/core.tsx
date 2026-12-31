@@ -6,7 +6,7 @@ import { PEOPLE } from '@/tileos/data/model'
 import { Check, Search, X } from 'lucide-react'
 
 /* ---------------- Button ---------------- */
-type BtnVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'soft' | 'link' | 'outline'
+export type BtnVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'soft' | 'link' | 'outline'
 type BtnSize = 'lg' | 'md' | 'sm' | 'xs'
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: BtnVariant

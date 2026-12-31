@@ -6,6 +6,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { headLine, renderChat, type ChatGot, type ChatOut } from "./chatpage";
+import { HAND } from "./wahand";
 import { renderVisitNone } from "./visitpage";
 
 const db = () => supabaseAdmin as any;
@@ -36,7 +37,9 @@ async function talk(phone: string): Promise<Row[]> {
 const nid = (id: string, p: string) => `wa.c.${id}.${p}`;
 type One = { ok: true } | { ok: false; why: string; own?: boolean };
 async function toOne(d: ChatOut, t: { p: string; name: string }, link: string, token: string): Promise<One> {
-  const [{ sendWhatsApp, sendForm }, { keepOurs }, { formOf, formWords }] = await Promise.all([import("./telnyx.server"), import("./whatsapp.server"), import("./waforms")]);
+  const [{ sendWhatsApp, sendForm, goesByHand }, { keepOurs }, { formOf, formWords }] = await Promise.all([import("./telnyx.server"), import("./whatsapp.server"), import("./waforms")]);
+  /* (Dec 30) WhatsApp goes by hand (lib/wahand): his chat opens on the phone that asked */
+  if (await goesByHand()) return { ok: false, own: true, why: HAND };
   const said = await talk(t.p).catch(() => [] as Row[]), at = new Date().toISOString();
   const body = d.see ? `${d.words}\n\n${d.see}: ${link}` : d.words;
   const keep = (words: string, sent: { ok: true; id: string; from?: string }, more: Record<string, unknown> = {}) => keepOurs({ id: nid(d.id, t.p), phone: t.p, body: words, who: d.from, by: d.by, at, sent, jobId: d.jobId, more: { msg: d.id, ...more } });

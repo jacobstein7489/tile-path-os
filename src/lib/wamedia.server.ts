@@ -81,7 +81,7 @@ async function real(): Promise<Io> {
       const { error } = await db.from(T).upsert(rows.map((r) => ({ collection, id: r.id, data: r.data, client_id: "whatsapp-in", updated_at: at })), { onConflict: "collection,id", ignoreDuplicates: true });
       if (error) throw new Error(error.message);
     },
-    async asks() { const { data } = await db.from(T).select("data").eq("collection", "rules").eq("id", "k:wa").maybeSingle(); return data?.data?.which === true; },
+    async asks() { if (await (await import("./telnyx.server")).goesByHand()) return false; const { data } = await db.from(T).select("data").eq("collection", "rules").eq("id", "k:wa").maybeSingle(); return data?.data?.which === true; },
     async name(sid) { const { waName } = await import("./telnyx.server"); return waName(sid).catch(() => ""); },
     async ask(phone, text, choices) {
       const { askWhatsApp } = await import("./telnyx.server");

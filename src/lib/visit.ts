@@ -7,10 +7,10 @@ import { cleanVisit, type VisitSnap } from "./visittypes";
 /** (Dec 29) the link to a day: every job on it. Only the team can make one; the page needs no sign-in */
 export const dayLinkFor = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { day: string; jobs: string[]; from: string }) => {
+  .validator((d: { day: string; jobs: string[]; from: string; /** (Dec 30) only its address, for a button that opens his WhatsApp right away */ look?: boolean }) => {
     const day = String(d?.day || ""), jobs = (Array.isArray(d?.jobs) ? d.jobs : []).map(String).filter((x) => /^[\w-]{1,60}$/.test(x)).slice(0, 80);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !jobs.length) throw new Error("Bad day");
-    return { day, jobs, from: String(d?.from || "").replace(/\s+/g, " ").trim().slice(0, 40) || "the office" };
+    return { day, jobs, from: String(d?.from || "").replace(/\s+/g, " ").trim().slice(0, 40) || "the office", look: d?.look === true };
   })
   .handler(async ({ data, context }): Promise<{ ok: true; token: string } | { ok: false }> => {
     const { data: roles } = await (context.supabase as any).from("user_roles").select("role").eq("user_id", context.userId);
@@ -18,6 +18,7 @@ export const dayLinkFor = createServerFn({ method: "POST" })
     const { dayToken, saveDay } = await import("./visit.server");
     const token = dayToken(data.day);
     if (!token) return { ok: false };
+    if (data.look) return { ok: true, token };
     try { await saveDay(data.day, data.jobs, data.from); } catch (e) { console.error("day not kept", e); return { ok: false }; }
     return { ok: true, token };
   });

@@ -5,12 +5,13 @@
 import { chatWords, type ChatRow } from "./chatdue";
 import { headLine } from "./chatpage";
 import { rowOfWa, seeWhat, teamDue, type TeamFacts, type TeamSend } from "./wateam";
+import { byHand } from "./wahand";
 
 type Wa = { from?: string; at?: string; echo?: boolean; by?: string; waiting?: boolean };
 type Row = { id: string; data: { jobId?: string; wa?: Wa } };
 type Sent = { ok: true; id: string; from?: string } | { ok: false; why: string; window?: boolean };
 export type TeamIo = {
-  /** who is switched on (Settings, WhatsApp) */ on(): Promise<string[]>;
+  /** who is switched on (Settings, WhatsApp). WhatsApp goes by hand (lib/wahand): nobody, and their phones ring the usual way */ on(): Promise<string[]>;
   facts(on: string[], now: number): Promise<TeamFacts | undefined>;
   /** true the first time only */ once(tag: string): Promise<boolean>;
   forget(tag: string): Promise<void>;
@@ -69,7 +70,7 @@ async function real(): Promise<TeamIo> {
   const [{ rulesNow, recentRecords, records }, wa, tel, forms, { chatToken }] = await Promise.all([import("./remind.server"), import("./whatsapp.server"), import("./telnyx.server"), import("./waforms"), import("./chat.server")]);
   const ten = (p?: string) => String(p || "").replace(/\D/g, "").slice(-10);
   return {
-    async on() { const r: any = await rulesNow().catch(() => ({})); return Object.keys(r.waTeam || {}).filter((k) => r.waTeam[k]); },
+    async on() { const r: any = await rulesNow().catch(() => ({})); return byHand(r) ? [] : Object.keys(r.waTeam || {}).filter((k) => r.waTeam[k]); },
     async facts(on, now) {
       const [chat, notices] = await Promise.all([recentRecords("chat", 30), recentRecords("notices", 30)]), mine = notices.filter((r) => r.data?.wa && r.data.jobId);
       if (!chat.length && !mine.length) return undefined;

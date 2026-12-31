@@ -14,12 +14,15 @@ import { localAt, dueDay, minOf, records, rulesNow } from "./remind.server";
 import { apptOfEvent, apptOfTask, type Appt } from "@/tileos/lib/appts";
 import type { WaAuto } from "./waforms";
 import { waDue, type Person } from "./wadue";
+import { byHand } from "./wahand";
 
 const db = () => supabaseAdmin as any;
 
 export async function waAutoNow(tz = "America/New_York"): Promise<{ sent: number; due: number; why?: string }> {
   if (!process.env["TELNYX_API_KEY"]) return { sent: 0, due: 0 };
-  const rules = (await rulesNow().catch(() => ({}))) as { wa?: WaAuto };
+  const rules = (await rulesNow().catch(() => ({}))) as { wa?: WaAuto; waSoft?: boolean };
+  /* (Dec 30) WhatsApp goes by hand: nothing by itself */
+  if (byHand(rules)) return { sent: 0, due: 0 };
   const on = rules.wa || {};
   if (!on.night && !on.photos && !on.remind && !on.happened) return { sent: 0, due: 0 };
   const now = localAt(tz);

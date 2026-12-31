@@ -17,7 +17,9 @@ import { splitPage, type OurPage } from '@/lib/walink'
 import type { Notice } from '@/tileos/data/work'
 import { peekPO } from '@/tileos/lib/utils'
 import { Switch } from './automations'
-import { checkerOf, checkFacts, looksItOver, setCheck } from './pocheck'
+import { checkerOf, checkFacts, checkMsg, looksItOver, sendsOn, setCheck, thenWords } from './pocheck'
+import { poMsg } from './posend'
+import { SendButton, useHand, useReady } from './ownwa'
 import { installerEmails } from './mailout'
 import { MailPreview } from './mailwords'
 import { MARK } from './docpaper'
@@ -43,10 +45,10 @@ const linkOf = (id: string, kind: OurPage['kind'] = 'po') => `https://cobbleston
 /* ================= his PO: to whoever approves it first, or right to him ================= */
 /** (Dec 30, 12:09, Jacob: "it shows preview of David. I want to see the preview, what it looks like on the actual installer") only to look:
  *  whose, the installer's first, and what each of them can do with it */
-function WhoSees({ to, he, david, onPick }: { to: 'check' | 'him'; he: string; /** whoever approves it first, if someone does */ david?: string; onPick: (k: 'check' | 'him') => void }) {
+function WhoSees({ to, he, then, david, onPick }: { /** what happens once he approves it */ then: string; to: 'check' | 'him'; he: string; /** whoever approves it first, if someone does */ david?: string; onPick: (k: 'check' | 'him') => void }) {
   return (
     <div role="radiogroup" aria-label="Who sees it" className="flex flex-col gap-1.5" data-see-po={to}>
-      {([['him', he, 'He can only accept it, or say why not.'], ...(david ? [['check', david, `He can change it and approve it. Then it goes to ${he} by itself.`]] : [])] as ['check' | 'him', string, string][]).map(([k, name, words]) => (
+      {([['him', he, 'He can only accept it, or say why not.'], ...(david ? [['check', david, `He can change it and approve it. Then ${then}.`]] : [])] as ['check' | 'him', string, string][]).map(([k, name, words]) => (
         <button key={k} type="button" role="radio" aria-checked={k === to} onClick={() => onPick(k)} data-see-who={k}
           className={cn('flex w-full items-start gap-3 rounded-[0.875rem] px-3.5 py-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60', k === to ? 'on-paper bg-[#f7f4ed] shadow-[0_0.375rem_1.25rem_-0.5rem_rgba(0,0,0,.35)]' : 'hover:bg-white/[.07]')}>
           {david && <Mark on={k === to} />}
@@ -95,17 +97,21 @@ export function SendPo({ level, jobId, crew, lines, ests, id: known, rev, change
   const ways = (['wa', 'mail'] as Way[]).filter((w) => on[w])
   const ready = ways.some((w) => good[w]) && ways.every((w) => good[w] || !say[w].trim()) && (first || !bare)
   const send = () => { ways.forEach((w) => { if (good[w] && say[w].trim() !== at[w]) keep(w, say[w].trim()) }); onSend(first) }
+  /* (Dec 30, 20:53) his WhatsApp opens with the press itself: the message is made while this is being looked at, for the number the PO has
+     or is about to get (the button looks once more that it's that one) */
+  const hand = useHand(), num = hand && !look && REAL.cloud && on.wa && good.wa && ready ? say.wa.trim() : ''
+  const pid = known || peekPO(), msg = useReady(num ? JSON.stringify([to, pid, num, c.name, rev, lines.reduce((n, l) => n + l.amount, 0), job?.name]) : '', () => (first ? checkMsg({ id: pid, jobId, crew, lines }, num) : poMsg({ id: pid, jobId, crew, rev, lines, changes: [] }, num)))
   const people = s.team.filter((m) => m.role !== 'crew' && m.status !== 'off').map((m) => ({ key: m.key as string, label: `${m.first} ${m.last || ''}`.trim() }))
   const curKey = c.key || people.find((p) => p.label.toLowerCase() === c.name.toLowerCase())?.key || 'typed'
   /* what goes out, word for word, and the page it opens */
-  const id = known || peekPO(), from = PEOPLE[meOf(s.role)]?.short || 'the office', total = lines.reduce((n, l) => n + l.amount, 0)
+  const id = pid, from = PEOPLE[meOf(s.role)]?.short || 'the office', total = lines.reduce((n, l) => n + l.amount, 0)
   const goes = first ? checkGoes(s, { id, jobId, crew, lines, who: c.name }, linkOf(id, 'check')) : poGoes(s, { id, jobId, crew, rev, lines, changes: [] }, linkOf(id))
-  const html = usePage(JSON.stringify([to, c.name, lines]), (m) => (first ? m.renderCheck({ ...where(job), id, name: c.name, to: he, from, lines, ...checkFacts(s, { jobId, lines, ests, id: known }), change }) : m.renderPO({ ...where(job), id, name: he, rev: rev || 1, lines: m.hisLines(lines), total })))
+  const html = usePage(JSON.stringify([to, c.name, lines]), (m) => (first ? m.renderCheck({ ...where(job), id, name: c.name, to: he, from, lines, ...checkFacts(s, { jobId, lines, ests, id: known }), change, hand: sendsOn(s) }) : m.renderPO({ ...where(job), id, name: he, rev: rev || 1, lines: m.hisLines(lines), total })))
   const [seen, setSeen] = React.useState<Seen>('page')
-  const both = look ? <WhoSees to={to} he={PEOPLE[crew].name} david={david ? c.name : undefined} onPick={flip} /> : (
+  const both = look ? <WhoSees to={to} he={PEOPLE[crew].name} then={thenWords(s, he)} david={david ? c.name : undefined} onPick={flip} /> : (
     <div role="radiogroup" aria-label="Who gets it" className="flex flex-col gap-1.5" data-send-po={to}>
       {([...(david ? ['check' as const] : []), 'him' as const]).map((k) => {
-        const mine = k === to, words = k === 'check' ? <>He can change it and approve it. Then it goes to {he} by itself.</> : <>He accepts it, or says why not.</>
+        const mine = k === to, words = k === 'check' ? <>He can change it and approve it. Then {thenWords(s, he)}.</> : <>He accepts it, or says why not.</>
         return (
           <div key={k} className={cn('overflow-hidden rounded-[0.875rem] transition-colors', mine ? 'on-paper bg-[#f7f4ed] shadow-[0_0.375rem_1.25rem_-0.5rem_rgba(0,0,0,.35)]' : 'hover:bg-white/[.07]')} data-send-to={k}>
             <button type="button" role="radio" aria-checked={mine} onClick={() => flip(k)} className="flex w-full items-start gap-3 rounded-[0.875rem] px-3.5 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-white/60">
@@ -143,7 +149,7 @@ export function SendPo({ level, jobId, crew, lines, ests, id: known, rev, change
         <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
           {!first && bare > 0 && <span className="mr-auto min-w-0 text-[0.9375rem] font-medium text-warn-700 max-sm:w-full" data-sendpo-bare>{bare} {bare === 1 ? 'line has' : 'lines have'} no price yet</span>}
           <Button onClick={onClose} className="max-sm:flex-1">Cancel</Button>
-          <Button variant="primary" icon={<Send />} disabled={!ready} onClick={send} className="max-sm:flex-1" data-sendpo-go>{give && !first ? `Give it to ${he}` : `Send to ${name}`}</Button>
+          <SendButton icon={<Send />} disabled={!ready} msg={msg} go={send} className="max-sm:flex-1" data-sendpo-go>{give && !first ? `Give it to ${he}` : `Send to ${name}`}</SendButton>
         </div>
       }>
       <Gets seen={seen} name={name} html={html} goes={goes} phone={good.wa ? say.wa : at.wa} full={first ? c.name : PEOPLE[crew].name} project={job?.name || 'a job'} />
@@ -191,9 +197,9 @@ export function SeePo({ level, p, as, onClose }: { level: number; p: IPO; as?: '
   const c = side === 'check' ? p.check : undefined, lines = c?.lines || p.lines, name = c ? c.who : he
   const all = c ? lines.reduce((n, l) => n + l.amount, 0) : ipoTotal(p)
   const said = p.status === 'Accepted' || p.status === 'Rejected' ? { ok: p.status === 'Accepted', day: p.date, ...(p.reason ? { reason: p.reason } : {}) } : undefined
-  const html = usePage(JSON.stringify([lines, p.status, p.rev, name, c?.ok]), (m) => (c ? m.renderCheck({ ...where(job), id: p.id, name, to: he, from: c.from || 'the office', lines, sold: c.sold, est: c.est, limit: c.limit, also: c.also, change: !!c.lines, ...(c.ok === undefined ? { gone: p.status !== 'Draft' && !c.lines } : { said: { ok: c.ok, ...(c.said ? { day: md(dayHere(c.said)) } : {}), note: c.note, changed: c.changed, before: c.before, out: !c.ok && p.status !== 'Draft' && !c.lines } }) })
+  const html = usePage(JSON.stringify([lines, p.status, p.rev, name, c?.ok]), (m) => (c ? m.renderCheck({ ...where(job), id: p.id, name, to: he, from: c.from || 'the office', lines, sold: c.sold, est: c.est, limit: c.limit, also: c.also, change: !!c.lines, hand: sendsOn(s), ...(c.ok === undefined ? { gone: p.status !== 'Draft' && !c.lines } : { said: { ok: c.ok, ...(c.said ? { day: md(dayHere(c.said)) } : {}), note: c.note, changed: c.changed, before: c.before, out: !c.ok && p.status !== 'Draft' && !c.lines } }) })
     : m.renderPO({ ...where(job), id: p.id, name: he, rev: p.rev || 1, lines: m.hisLines(m.withChanges(p)), total: all, ...(said ? { answer: said } : {}) })))
-  return <Sees level={level} onClose={onClose} job={job} sub={`${p.id}, ${fmtMoney(all)}`} side={p.check && !as ? <WhoSees to={side} he={PEOPLE[p.crew].name} david={p.check.who} onPick={setSide} /> : undefined} name={name} html={html} sent={poLine(s, p.id, c ? 'check' : 'po')}
+  return <Sees level={level} onClose={onClose} job={job} sub={`${p.id}, ${fmtMoney(all)}`} side={p.check && !as ? <WhoSees to={side} he={PEOPLE[p.crew].name} then={thenWords(s, he)} david={p.check.who} onPick={setSide} /> : undefined} name={name} html={html} sent={poLine(s, p.id, c ? 'check' : 'po')}
     goes={c ? checkGoes(s, { id: p.id, jobId: p.jobId, crew: p.crew, lines, who: name }, linkOf(p.id, 'check')) : poGoes(s, p, linkOf(p.id))} phone={(c ? checkerOf(s).phone : phoneOf(s, p.crew)) || ''} full={c ? name : PEOPLE[p.crew].name} />
 }
 /** "can you do this job?", to one of the ones asked */
@@ -284,13 +290,13 @@ function PageShown({ html, title }: { html: string; title: string }) {
     </div>
   )
 }
-/** the message on WhatsApp: the one that went, and how far it got. Not sent yet: what he'd get now. More than a day since he wrote
- *  to the office: WhatsApp takes only an approved message from its number. (Dec 29, 13:07) None approved: it goes from Jacob's own */
+/** the message on WhatsApp: the one that went, and how far it got. Not sent yet: what he'd get now, from whoever sends it (Dec 30: by
+ *  hand, lib/wahand). Another number connected on purpose: its own words within a day of his last message, else an approved one */
 function Chat({ goes, phone, full, project, sent, name }: { goes: Goes; phone: string; full: string; project: string; sent?: Notice; name: string }) {
-  const s = useStore() as Store, us = sent?.wa?.us || officePhone(s)
+  const s = useStore() as Store, us = sent?.wa?.us || officePhone(s), hand = useHand()
   const forms = useWaForms((x) => x.forms), busy = useWaForms((x) => x.busy)
-  React.useEffect(() => { void loadForms() }, [])
-  const f = formOf(goes.form)!, how = forms?.find((x) => x.key === goes.form)?.status, ok = !forms || how === 'approved'
+  React.useEffect(() => { if (!hand) void loadForms() }, [hand])
+  const f = formOf(goes.form)!, how = forms?.find((x) => x.key === goes.form)?.status, ok = !hand && (!forms || how === 'approved')
   const as = sent ? 'sent' : canWrite(s, phone) ? 'words' : ok ? 'form' : 'mine', blanks = [full.split(/\s+/)[0] || 'there', project]
   const own = splitPage(goes.text), it = sent ? linePage(sent) : null
   return (
@@ -310,9 +316,9 @@ function Chat({ goes, phone, full, project, sent, name }: { goes: Goes; phone: s
             <div className="m-1 flex items-center gap-3 rounded-[0.6875rem] bg-black/[.05] p-2"><span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.5rem] bg-forest-700 [&_path]:!fill-[#f6f3ec] [&_svg]:h-6 [&_svg]:w-6" dangerouslySetInnerHTML={{ __html: MARK }} /><span className="min-w-0 text-[0.875rem] leading-snug"><b className="block break-words font-semibold">{project}</b><span className="text-muted">cobblestone.lovable.app</span></span></div>
             <p className="m-0 whitespace-pre-wrap break-words px-3.5 pb-2.5 pt-1.5">{own.words}</p>
           </div>
-          <p className="m-0 px-5 pt-1.5 text-center text-[0.875rem] leading-snug text-ink-2" data-wa-mine>It goes from your own WhatsApp: the office’s number can’t write to {name} first. Press Send, and his chat opens with this written.</p>
+          <p className="m-0 px-5 pt-1.5 text-center text-[0.875rem] leading-snug text-ink-2" data-wa-mine>{hand ? 'WhatsApp opens with this written. You press send there.' : <>It goes from your own WhatsApp: the office’s number can’t write to {name} first. Press Send, and his chat opens with this written.</>}</p>
           {/* (Dec 29) this step goes away once Meta approves the message: asked for right here */}
-          {how === 'pending' ? <p className="m-0 px-5 pt-1 text-center text-[0.875rem] leading-snug text-muted" data-wa-pending>Meta is looking at our message. Once it’s approved, it goes from the office by itself.</p>
+          {hand ? null : how === 'pending' ? <p className="m-0 px-5 pt-1 text-center text-[0.875rem] leading-snug text-muted" data-wa-pending>Meta is looking at our message. Once it’s approved, it goes from the office by itself.</p>
             : REAL.admin && REAL.waForms && forms && <div className="px-4 pt-1.5"><Button className="w-full" disabled={busy} onClick={() => void loadForms({ submit: true })} data-wa-approve>{busy ? 'Sending' : 'Ask Meta to let the office send it'}</Button></div>}
         </>
       )}
