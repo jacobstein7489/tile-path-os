@@ -37,7 +37,7 @@ const { start, open, openWin, st, shot, is, done } = require('./lib.cjs')
     for (const w of [{ t: 'task', id: 'm1' }, { t: 'touchups', jobId: '530' }]) {
       await openWin(p, w); const n = await st(p, (s) => s.punch.filter((x) => x.jobId === '530' && x.status === 'verified').length)
       is(T(`${w.t}: what’s checked isn’t on it`), [(await txt('[data-touchup-text]')).filter((x) => /Caulk|Loose/.test(x)), await txt('[data-done-fold]'), await struck()], [[], [`${n} checked`], []]); await shot(p, `lists-${size}-${w.t}`)
-      if (w.t === 'task') { is(T('Leo fixes them, said once'), [await txt('[data-touchups-who-all]'), await p.locator('[data-touchup-who-pick]:visible').count()], [['L Leo fixes them'], 0]); await p.locator('[data-touchup="u1"] [data-touchup-tick]').click(); await p.waitForTimeout(750); is(T('checked: gone, one more in the fold'), [await p.locator('[data-touchup="u1"]').count(), await txt('[data-done-fold]')], [0, ['3 checked']]) }
+      if (w.t === 'task') { is(T('Leo fixes them, said once'), [await txt('[data-touchups-who-all]'), await p.locator('[data-touchup-who-pick]:visible').count()], [['Who does it L Leo'], 0]); await p.locator('[data-touchup="u1"] [data-touchup-tick]').click(); await p.waitForTimeout(750); is(T('checked: gone, one more in the fold'), [await p.locator('[data-touchup="u1"]').count(), await txt('[data-done-fold]')], [0, ['3 checked']]) }
       await p.click('[data-done-fold]'); await p.waitForTimeout(150); is(T(`${w.t}: opened, plain`), [(await txt('[data-touchup-text]')).includes('Caulk at the tub'), await struck()], [true, []]); await shot(p, `lists-${size}-${w.t}-open`); await shut()
     }
     /* what to ask, what to bring */
