@@ -18,7 +18,7 @@ import { PEOPLE, CREWS, STAGE_LABEL, PRICING_STAGES, crewInfo, type PersonKey, t
 import type { Task, TaskType } from '@/tileos/data/work'
 import { REAL } from '@/tileos/lib/save'
 import { noteAnswered } from '@/tileos/lib/robottime'
-import { TODAY, isoFromLabel, labelFromIso, pickedLabel, dayLongFull, md } from '@/tileos/lib/today'
+import { TODAY, daysBetween, isoFromLabel, labelFromIso, pickedLabel, dayLongFull, md } from '@/tileos/lib/today'
 import { insidePeople } from './steps-ui'
 import { siteOf } from './steps'
 import { projectIn, personIn, guessType, DAY_WORDS, todayCount } from './mytasks'
@@ -37,6 +37,8 @@ import { noticeTime, noticeDay } from './messages'
 import { whoByPhone } from './wain'
 import { maySee, waWords } from './wachat'
 import { filesWord, gistOf, maySeeMail, whoSays, type Mail } from './mails'
+import { canPlan, daysWords, plansOf, planWords, savePlan } from './forecast'
+import { canSetStatus, setStatus, statusOf, HOLDS, STATUS_WORD, type StatusKey } from './status'
 import { tileOf, tilesOn } from '@/tileos/data/jobs'
 
 /* ---------------- the kinds of things ---------------- */
@@ -91,16 +93,18 @@ function nowFor(s: Store): string {
   const jobs = projectsFor(s)
   const on = new Set(jobs.map((j) => j.id))
   const who = (p?: string) => (p ? PEOPLE[p as PersonKey]?.name || p : '')
+  /* (Dec 31) the schedule: who's on each, and till when, in the same words as the page */
+  const plans = new Map(plansOf(s).map((p) => [p.id, p]))
   const projects = jobs.slice(0, 80).map((j) => {
-    const st = startOf(s, j)
+    const st = startOf(s, j), p = plans.get(j.id), sched = p ? [p.crew ? `installer ${who(p.crew)}` : 'no installer yet', p.kind === 'hold' ? `on hold: ${p.job.hold?.reason || 'no reason said'}` : planWords(p)].join(', ') : ''
     let next: string[] = []
     try { next = stepsFor(s, j).filter((v) => v.state === 'now' || v.state === 'bad' || v.state === 'wait').slice(0, 4).map((v) => `${v.short || v.label} (${who(v.owner)}${v.due ? `, due ${md(v.due)}` : ''}${v.state === 'bad' ? ', a problem' : v.state === 'wait' ? `, waiting${v.waitsFor ? ` for ${v.waitsFor}` : ''}` : ''})`) } catch { /* no steps */ }
-    return `- ${j.name}${j.client ? ` (client ${j.client})` : ''} · ${STAGE_LABEL[j.stage] || j.stage}${st ? `. Our crew starts ${md(st)}` : ''}${next.length ? ` · next: ${next.join('; ')}` : ''}`
+    return `- ${j.name}${j.client ? ` (client ${j.client})` : ''} · ${STAGE_LABEL[j.stage] || j.stage}${st ? `. Our crew starts ${md(st)}` : ''}${sched ? ` · schedule: ${sched}` : ''}${next.length ? ` · next: ${next.join('; ')}` : ''}`
   })
   const open = s.tasks.filter((t) => t.state !== 'done' && (admin || t.owner === me || t.followers?.includes(me) || on.has(t.jobId))).slice(0, 220)
   const todos = open.map((t) => `- [${t.id}] ${t.title} · ${s.jobs[t.jobId]?.name || 'the company'} · ${who(t.owner)} · ${t.state === 'waiting' ? `waiting on ${t.waitingOn || 'someone'}${t.followUp ? `, next follow-up ${t.followUp}` : ''}` : t.due ? `due ${t.due}` : 'no day set'}${t.said ? ` · the GC said “${t.said.text}” on ${md(t.said.day)}` : ''}${t.needBy ? ` · needed by ${md(t.needBy)}` : ''}${t.urgent ? ' · urgent' : ''}`)
   const c = dayCounts(s)
-  return `In numbers: ${c.open} open jobs; on ${PEOPLE[me]?.name || 'their'}'s list today ${c.today}, late ${c.late}.\n\nProjects (name · client · where it is · start · next steps):\n${projects.join('\n') || '(none)'}\n\nOpen to-dos ([key] what · project · whose · when):\n${todos.join('\n') || '(none)'}`
+  return `In numbers: ${c.open} open jobs; on ${PEOPLE[me]?.name || 'their'}'s list today ${c.today}, late ${c.late}.\n\nProjects (name · client · where it is · start · schedule · next steps):\n${projects.join('\n') || '(none)'}\n\nOpen to-dos ([key] what · project · whose · when):\n${todos.join('\n') || '(none)'}`
 }
 
 /** the day in numbers, for the hello and for questions: open jobs, what's on your list today, what's late */
@@ -221,7 +225,10 @@ Rules:
   - "when": "Today", "Tomorrow", a weekday like "Wed", a date like "Nov 18". Only if a day was said, or it's clearly for today. Otherwise "".
   - "time": the time of day, only if one was said, like "10:00 AM". "Morning" or "first thing": "9:00 AM". "Noon" or "lunch": "12:00 PM". "Afternoon": "2:00 PM". "End of the day": "4:00 PM". "Evening" or "tonight": "6:00 PM". None said: "". A time said with no day is for today.
   - "urgent": true only if they said it's urgent or for right now. "note": anything else said about it that matters, short, or "". "for": the key of whoever is waiting for it when it's someone else (an installer who asked), or "".
-- "actions": changes to to-dos already in the app. Only when they ask for one, using a [key] from the list above: {"do":"done","id":"…"} it's done; {"do":"move","id":"…","when":"Fri","time":"9:00 AM"} a new day (and a time, if one was said); {"do":"assign","id":"…","who":"<team key>"} someone else does it; {"do":"note","id":"…","note":"…"} a note on it. Not sure which to-do they mean: ask in "reply" and leave "actions" empty.`
+- "actions": changes to to-dos already in the app. Only when they ask for one, using a [key] from the list above: {"do":"done","id":"…"} it's done; {"do":"move","id":"…","when":"Fri","time":"9:00 AM"} a new day (and a time, if one was said); {"do":"assign","id":"…","who":"<team key>"} someone else does it; {"do":"note","id":"…","note":"…"} a note on it. Not sure which to-do they mean: ask in "reply" and leave "actions" empty.
+  Two more "actions", about a job and not a to-do (they have a "project", never an "id"):
+  {"do":"plan","project":"<project key>","who":"<installer key>","start":"Jan 11","end":"Jan 22"}: the schedule: who's on the job, the day it starts, the day it ends. Only the parts they said, leave the others out. "For two weeks" is 10 work days: work out the "end" from the "start". It ends on a work day. Not a to-do as well.
+  {"do":"status","project":"<project key>","to":"progress","why":""}: where the job is up to: "coming" (getting ready, not started), "progress", "touchups", "done" (finished) or "hold". On hold: "why" in a few words ("Waiting for material", "Waiting on the GC", "Site not ready"), if they said it. Not a to-do as well.`
 }
 /** a time the AI said ("9:00 AM", "2:30 pm", "14:00") as the app writes it — or nothing */
 function timeOf(v: unknown): string | undefined {
@@ -257,6 +264,14 @@ export function replySoFar(raw: string): string {
 
 /* ---------------- changes to what's already there ---------------- */
 export type CapAction = { id: string; do: 'done' | 'move' | 'assign' | 'note'; taskId: string; when?: string; at?: string; who?: PersonKey; note?: string }
+  /** (Dec 31, 12:10, Jacob: "an AI that you can talk to, like do this, do that… instead of having to manually") the schedule and where a job is up to, said */
+  | { id: string; do: 'plan'; jobId: string; who?: PersonKey; start?: string; end?: string }
+  | { id: string; do: 'status'; jobId: string; to: StatusKey; why?: string }
+/** a day the AI said for the schedule: a real one, never on a weekend, never years away */
+function planDay(v: unknown): string | undefined {
+  const iso = typeof v === 'string' ? isoFromLabel(v) : undefined
+  return iso && Math.abs(daysBetween(TODAY, iso)) < 500 ? iso : undefined
+}
 /** the changes the AI offered, each checked: a real open to-do, a real day, a real person */
 export function parseActions(s: Store, raw: string): CapAction[] {
   let arr: any[] = []
@@ -264,6 +279,21 @@ export function parseActions(s: Store, raw: string): CapAction[] {
   const team = insidePeople(s)
   const seen = new Set<string>()
   return arr.map((x: any): CapAction | null => {
+    if (x?.do === 'plan' || x?.do === 'status') {
+      const j = typeof x.project === 'string' ? s.jobs[x.project] : undefined, k = `${x.do}:${j?.id}`
+      if (!j || j.lostReason || PRICING_STAGES.includes(j.stage) || seen.has(k)) return null
+      if (x.do === 'status') {
+        const to = (Object.keys(STATUS_WORD) as StatusKey[]).find((w) => w === x.to)
+        if (!to || !canSetStatus(s.role, j) || (to !== 'hold' && statusOf(j) === to)) return null
+        const said = String(x.why || '').trim().slice(0, 80), why = HOLDS.find((h) => h.why.toLowerCase() === said.toLowerCase())?.why || said
+        seen.add(k)
+        return { id: newId(), do: 'status', jobId: j.id, to, ...(to === 'hold' && why ? { why: why.charAt(0).toUpperCase() + why.slice(1) } : {}) }
+      }
+      const who = typeof x.who === 'string' && crewsOf(s).includes(x.who as PersonKey) ? (x.who as PersonKey) : undefined, start = planDay(x.start), end0 = planDay(x.end), end = end0 && start && end0 < start ? undefined : end0
+      if (!canPlan(s) || (!who && !start && !end)) return null
+      seen.add(k)
+      return { id: newId(), do: 'plan', jobId: j.id, ...(who ? { who } : {}), ...(start ? { start } : {}), ...(end ? { end } : {}) }
+    }
     const t = s.tasks.find((y) => y.id === x?.id && y.state !== 'done')
     if (!t || !['done', 'move', 'assign', 'note'].includes(x?.do)) return null
     const k = `${x.do}:${t.id}`
@@ -279,7 +309,9 @@ export function parseActions(s: Store, raw: string): CapAction[] {
 export function doActions(acts: CapAction[]) {
   const s = useStore.getState()
   acts.forEach((a) => {
-    if (a.do === 'done') s.completeTask(a.taskId)
+    if (a.do === 'plan') savePlan(a.jobId, { ...(a.who ? { crew: a.who } : {}), ...(a.start ? { start: a.start } : {}), ...(a.end ? { end: a.end } : {}) })
+    else if (a.do === 'status') setStatus(a.jobId, a.to, a.why)
+    else if (a.do === 'done') s.completeTask(a.taskId)
     else if (a.do === 'move' && a.when) { s.setTaskDue(a.taskId, a.when); if (a.at) setTaskTime(a.taskId, a.at) }
     else if (a.do === 'assign' && a.who) s.reassignTask(a.taskId, a.who)
     else if (a.do === 'note' && a.note) s.noteTask(a.taskId, a.note)
@@ -635,7 +667,7 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
     }
     /* opened on a project: what doesn't name another is for this one */
     if (jobId) items = items.map((x) => (x.jobId ? x : { ...x, jobId }))
-    const named = items.find((x) => x.jobId)?.jobId || (acts[0] && st.tasks.find((t) => t.id === acts[0].taskId)?.jobId)
+    const act0 = acts[0], named = items.find((x) => x.jobId)?.jobId || (act0 && ('jobId' in act0 ? act0.jobId : st.tasks.find((t) => t.id === act0.taskId)?.jobId))
     if (named) about.current = named
     const ask2 = items.length > 0 || acts.length > 0
     setTurns((ts) => ts.map((t) => (t.id === think.id ? { ...t, thinking: false, text: reply || (ask2 ? 'Here’s what I’ll do · OK?' : 'Got it.'), items, acts, plain, state: ask2 ? 'ask' : undefined, ...(media.length ? { media } : {}) } : t)))
@@ -658,7 +690,7 @@ export function CaptureModal({ level, jobId, listen, ask }: { level: number; job
     const items = t.items || []
     const acts = t.acts || []
     if (items.length) { const made = addCaptured(items); if (t.media?.length) void keepSentOn(made, t.media) }
-    else if (acts.length && t.media?.length) void keepSentOn(acts.map((a) => useStore.getState().tasks.find((x) => x.id === a.taskId)).filter((x): x is Task => !!x).map((x) => ({ t: 'task' as const, id: x.id, jobId: x.jobId })), t.media)
+    else if (acts.length && t.media?.length) void keepSentOn(acts.map((a) => ('taskId' in a ? useStore.getState().tasks.find((x) => x.id === a.taskId) : undefined)).filter((x): x is Task => !!x).map((x) => ({ t: 'task' as const, id: x.id, jobId: x.jobId })), t.media)
     if (acts.length) doActions(acts)
     setTurns((ts) => [...ts.map((x) => (x.id === t.id ? { ...x, state: 'done' as const } : x)), { id: newId(), who: 'bot' as const, text: 'Done. Anything else?' }])
   }
@@ -800,7 +832,11 @@ function Offer({ t, me, team, onItem, onDropItem, onDropAct, onYes, onNo }: { t:
     const lines: { key: string; who?: PersonKey; text: string; where?: string }[] = [
       ...punch.map(([jid, xs]) => ({ key: 'p' + jid, who: xs[0].who, text: `Punch list (${xs.length})`, where: s.jobs[jid]?.name })),
       ...rest.map((x) => ({ key: x.id, who: x.who, text: x.title, where: (x.jobId && s.jobs[x.jobId]?.name) || x.place || undefined })),
-      ...acts.map((a) => { const y = s.tasks.find((z) => z.id === a.taskId); return { key: a.id, text: `${ACT_WORDS[a.do](a)}: ${y?.title || ''}`, where: (y?.jobId && s.jobs[y.jobId]?.name) || undefined } }),
+      ...acts.map((a) => {
+        if (a.do === 'plan') return { key: a.id, who: a.who, text: planSays(a), where: s.jobs[a.jobId]?.name }
+        if (a.do === 'status') return { key: a.id, text: `${STATUS_WORD[a.to]}${a.why ? `: ${a.why.charAt(0).toLowerCase()}${a.why.slice(1)}` : ''}`, where: s.jobs[a.jobId]?.name }
+        const y = s.tasks.find((z) => z.id === a.taskId); return { key: a.id, text: `${actWords(a)}: ${y?.title || ''}`, where: (y?.jobId && s.jobs[y.jobId]?.name) || undefined }
+      }),
     ]
     const others = done ? Array.from(new Set(rest.filter((x) => x.kind !== 'meeting' && x.kind !== 'touchup').map((x) => x.who).filter((p): p is PersonKey => !!p && p !== me && !!PEOPLE[p]))) : []
     return (
@@ -862,24 +898,23 @@ function PunchCard({ jobId, items, onChange, onRemove }: { jobId: string; items:
     </li>
   )
 }
-const ACT_WORDS: Record<CapAction['do'], (a: CapAction) => string> = {
-  done: () => 'Mark done',
-  move: (a) => `Move to ${a.when}`,
-  assign: (a) => `Give to ${PEOPLE[a.who!]?.short || a.who}`,
-  note: () => 'Add a note',
-}
-const ACT_ICON: Record<CapAction['do'], LucideIcon> = { done: Check, move: CalendarDays, assign: UserRound, note: StickyNote }
+/** what changes on the schedule: "Philip, Jan 11 – 22" */
+const planSays = (a: { who?: PersonKey; start?: string; end?: string }) => [a.who ? PEOPLE[a.who]?.short : '', daysWords(a.start, a.end)].filter(Boolean).join(', ')
+const actWords = (a: CapAction): string => (a.do === 'move' ? `Move to ${a.when}` : a.do === 'assign' ? `Give to ${PEOPLE[a.who!]?.short || a.who}` : a.do === 'note' ? 'Add a note' : a.do === 'plan' ? 'Schedule' : a.do === 'status' ? STATUS_WORD[a.to] : 'Mark done')
+const ACT_ICON: Record<CapAction['do'], LucideIcon> = { done: Check, move: CalendarDays, assign: UserRound, note: StickyNote, plan: CalendarDays, status: ArrowLeftRight }
 /** one change to something already there: what, to which to-do — × leaves it out */
 function ActRow({ a, onRemove }: { a: CapAction; onRemove: () => void }) {
   const s = useStore()
-  const t = s.tasks.find((x) => x.id === a.taskId)
+  const t = 'taskId' in a ? s.tasks.find((x) => x.id === a.taskId) : undefined
   const I = ACT_ICON[a.do]
+  /* a job's own: the job, and what changes on it */
+  const [what, more] = a.do === 'plan' ? [s.jobs[a.jobId]?.name, planSays(a)] : a.do === 'status' ? [s.jobs[a.jobId]?.name, a.why || ''] : [t?.title || 'That to-do', (t && s.jobs[t.jobId]?.name) || 'Company']
   return (
     <li className="flex items-start gap-2.5 px-2 py-3" data-capture-act={a.do}>
-      <span className="mt-0.5 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-[#eef3fd] px-2.5 text-[0.78125rem] font-semibold text-brand-700"><I className="h-3.5 w-3.5" />{ACT_WORDS[a.do](a)}</span>
+      <span className="mt-0.5 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-[#eef3fd] px-2.5 text-[0.78125rem] font-semibold text-brand-700"><I className="h-3.5 w-3.5" />{actWords(a)}</span>
       <span className="min-w-0 flex-1 text-[0.9375rem] font-medium leading-snug text-ink">
-        {t?.title || 'That to-do'}<span className="font-normal text-muted"> · {(t && s.jobs[t.jobId]?.name) || 'Company'}</span>
-        {a.note && <span className="mt-0.5 block text-[0.8125rem] font-normal text-muted">“{a.note}”</span>}
+        {what}{more && <span className="font-normal text-muted"> · {more}</span>}
+        {'note' in a && a.note && <span className="mt-0.5 block text-[0.8125rem] font-normal text-muted">“{a.note}”</span>}
       </span>
       <button type="button" onClick={onRemove} aria-label="Leave this out" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-faint transition hover:bg-wash-2 hover:text-ink" data-capture-remove><X className="h-4 w-4" /></button>
     </li>
