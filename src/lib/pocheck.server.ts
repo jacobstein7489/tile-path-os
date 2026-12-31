@@ -10,7 +10,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { renderCheck } from "./checkpage";
 import { renderAsk, renderNoPO, withChanges, NO_REASONS } from "./popage";
 import { briefOf, briefWords, cash, changesOf, diffOf, linesFrom, stampOf, sumOf, type Line } from "./poline";
-import { briefMail, sizeOf, type MailLook } from "./mailkit";
+import { briefMail, sizeOf } from "./mailkit";
+import { companyMail, mails, senderOf, tellOffice, type Told } from "./tellus.server";
 
 type Row = { data: any; updated_at: string };
 /** what it reads, writes and sends, so it's tested without any of it (.work/sp/win54/pocheck.test.ts) */
@@ -18,12 +19,10 @@ export type Io = {
   read(collection: string, id: string): Promise<Row | null>;
   /** only if nobody changed it since it was read */
   write(collection: string, id: string, data: any, was: string): Promise<boolean>;
-  /** a new one (there already: left alone) */
-  add(collection: string, id: string, data: any): Promise<void>;
   /** an installer's PO, to him: WhatsApp and email */
   toCrew(p: any, job: any, who: any): Promise<{ did: string[]; bad: string[]; later: boolean }>;
-  /** the office's phones */
-  push(m: { title: string; body: string; tag: string; open?: any }): Promise<void>;
+  /** the office hears it: the Inbox, their phones, an email to whoever sent it (lib/tellus.server) */
+  tell(m: Told): Promise<void>;
   now(): Date;
 };
 
@@ -54,7 +53,6 @@ async function real(): Promise<Io> {
       if (error) throw new Error(error.message);
       return !!did?.length;
     },
-    async add(c, id, data) { await db.from(T).upsert({ collection: c, id, data, client_id: "po-link", updated_at: new Date().toISOString() }, { onConflict: "collection,id", ignoreDuplicates: true }); },
     async toCrew(p, job, who) {
       const did: string[] = [], bad: string[] = [];
       let later = false;
@@ -76,36 +74,16 @@ async function real(): Promise<Io> {
       if (noMail) { /* on WhatsApp only */ }
       else if (to.length) {
         const lines: Line[] = withChanges(p);
-        const r = await mail(db, to, `${p.id}${rev > 1 ? ` revision ${rev}` : ""} · ${site} · your PO from Cobblestone Tile`,
+        const r = await companyMail(db, to, `${p.id}${rev > 1 ? ` revision ${rev}` : ""} · ${site} · your PO from Cobblestone Tile`,
           (from, look, sign) => briefMail({ first, say: `${say.charAt(0).toUpperCase()}${say.slice(1)}.`, job: site, total: cash(sumOf(lines)), sub: ["Your pay", sizeOf(lines)].filter(Boolean).join(" · "), link, button: "Open your PO", from, look, sign }));
         if (r === true) did.push("email"); else bad.push(`email: ${r}`);
       } else bad.push("no email");
       return { did, bad, later };
     },
-    async push(m) {
-      const { sendTo } = await import("./remind.server");
-      const [{ data: devs }, { data: team }] = await Promise.all([db.from("tileos_push").select("endpoint, p256dh, auth, user_id, person, tz"), db.from(T).select("id,data").eq("collection", "team")]);
-      const bosses = new Set((team || []).filter((r: any) => ["owner", "pm"].includes(r.data?.role)).map((r: any) => String(r.data?.key || r.id)));
-      const to = (devs || []).filter((d: any) => bosses.has(String(d.person)));
-      if (to.length) await sendTo(to, m);
-    },
+    tell: (m) => tellOffice(db, m),
     now: () => new Date(),
   };
 }
-const mails = (l: unknown[]) => Array.from(new Set(l.map((x) => String(x || "").trim().toLowerCase()).filter((x) => /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(x))));
-/** an email of ours from the server: from the company's address (Settings, Email), else the owner's */
-async function mail(db: any, to: string[], subject: string, html: (from: string, look: MailLook, sign?: string) => string): Promise<true | string> {
-  const { mailConfigured, send } = await import("./mail.server");
-  if (!mailConfigured()) return "email isn’t set up";
-  const rule = (id: string) => db.from("tileos_records").select("data").eq("collection", "rules").eq("id", id).maybeSingle();
-  const [{ data: r }, { data: l }, { data: team }] = await Promise.all([rule("k:email"), rule("k:mailLook"), db.from("tileos_records").select("data").eq("collection", "team")]);
-  const m = r?.data || {}, boss = (team || []).map((x: any) => x.data).find((x: any) => x?.role === "owner" && x.email);
-  const addr = String(m.other || boss?.email || "").trim(), name = [boss?.first, boss?.last].filter(Boolean).join(" ") || "Cobblestone Tile";
-  if (!addr) return "no address to send it from";
-  const out = await send({ from: m.other ? `Cobblestone Tile <${addr}>` : `${name} · Cobblestone Tile <${addr}>`, to, cc: mails([...(m.cc || []), ...(m.ccOther || [])]).filter((x) => !to.includes(x)), replyTo: [addr], subject, html: html(name, { logo: l?.data?.logo, foot: l?.data?.foot, style: l?.data?.style, font: l?.data?.font }, l?.data?.sign ? String(l.data.sign).replace(/\{\s*my name\s*\}/gi, name) : undefined) });
-  return out.ok ? true : out.why;
-}
-
 /* ---------------- the pages ---------------- */
 const page = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "referrer-policy": "no-referrer" } });
 const day = (x?: string | Date) => { const d = x instanceof Date ? x : new Date(x && x.length === 10 ? x + "T12:00:00Z" : x || ""); return isNaN(d.getTime()) ? undefined : new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }).format(d); };
@@ -182,8 +160,6 @@ async function checked(io: Io, id: string, f: Form): Promise<Said> {
       ? { ...p, lines: next, check, log, status: "Sent", date: day(now), missed: undefined, ...(again ? { rev: (Number(p.rev) || 1) + 1 } : {}) }
       : { ...p, ...(again ? {} : { lines: next }), check, log };
     if (!(await io.write("ipos", id, data, r.updated_at))) continue;
-    const words = send ? `${c.who} sent ${to} ${again ? "the change to his PO" : "his PO"} · ${name}` : `${c.who} sent back ${to}’s PO · ${name}`;
-    const more = send ? short : note || short;
     /* to him, right now */
     if (send) {
       const did = await io.toCrew(data, job, who).catch((e) => ({ did: [] as string[], bad: [String(e?.message || e).slice(0, 120)], later: false }));
@@ -197,8 +173,9 @@ async function checked(io: Io, id: string, f: Form): Promise<Said> {
         if (await io.write("ipos", id, { ...y.data, missed, ...(own ? { own: true } : {}), by: by.length ? by : undefined, log: [...(y.data.log || []), { date: day(now), who: "system", text: said }] }, y.updated_at)) break;
       }
     }
-    await io.add("notices", `poc-${id}-${now.getTime()}`, { id: `poc-${id}-${now.getTime()}`, jobId: p.jobId, text: [words, more].filter(Boolean).join(". "), when: "Just now", kind: "money", unread: true, open: { t: "ipo", id } });
-    await io.push({ title: words, body: more || (send ? `${cash(sumOf(next))}. No changes.` : "Open it to see."), tag: `poc:${id}:${now.getTime()}`, open: { t: "ipo", id } }).catch(() => undefined);
+    /* (Dec 30, 19:23, Jacob: "why didn't I get a notification if he sent it back to me?") whoever sent it to him hears it now */
+    const did = short ? `He changed: ${short}` : "", more = [send || !note ? "" : `“${note}”`, did].filter(Boolean).join(" ") || (send ? "No changes" : undefined);
+    await io.tell({ id: `poc-${id}-${now.getTime()}`, jobId: p.jobId, job: name, head: send ? `${c.who} sent ${to} ${again ? "the change to his PO" : "his PO"}` : `${c.who} sent back ${to}’s PO`, more, by: c.key, to: senderOf(p.log, (k) => k !== c.key && k !== p.crew && k !== "system"), open: { t: "ipo", id }, total: cash(sumOf(next)), sub: [`${to}’s pay`, sizeOf(next)].filter(Boolean).join(" · ") }).catch(() => undefined);
     return "ok";
   }
   return "failed";
@@ -222,10 +199,9 @@ async function asked(io: Io, id: string, crew: string, f: Form): Promise<Said> {
     if (!(await io.write("asks", id, { ...a, list: a.list.map((l: any, k: number) => (k === i ? { ...l, answer } : l)) }, r.updated_at))) continue;
     const [job, who] = await Promise.all([get(io, "jobs", a.jobId), get(io, "team", crew)]);
     const name = String(job?.name || "the job"), he = cap(firstOf(who, crew));
-    const words = say === "yes" ? `${he} can do ${name} · ${cash(sumOf(lines))}` : say === "price" ? `${he} wants ${cash(sumOf(own!))} for ${name}` : `${he} can’t do ${name}`;
-    const key = `ask-${id}-${crew}-${now.getTime()}`;
-    await io.add("notices", key, { id: key, jobId: a.jobId, by: crew, text: [words, reason || note].filter(Boolean).join(". "), when: "Just now", kind: "money", unread: true, open: { t: "book", jobId: a.jobId } });
-    await io.push({ title: words, body: reason || note || (say === "price" ? `Yours was ${cash(sumOf(lines))}.` : "Nobody has the job until you give it."), tag: key, open: { t: "book", jobId: a.jobId } }).catch(() => undefined);
+    const head = say === "yes" ? `${he} can do it for ${cash(sumOf(lines))}` : say === "price" ? `${he} wants ${cash(sumOf(own!))}` : `${he} can’t do it`;
+    const more = [reason || note, say === "price" ? `Yours was ${cash(sumOf(lines))}` : say === "yes" ? "Nobody has the job until you give it" : ""].filter(Boolean).join(". ") || undefined;
+    await io.tell({ id: `ask-${id}-${crew}-${now.getTime()}`, jobId: a.jobId, job: name, head, more, by: crew, to: a.by, open: { t: "book", jobId: a.jobId, ...(a.ests ? { ests: a.ests } : {}) }, total: cash(sumOf(own || lines)), sub: say === "price" ? "His price" : "Your price" }).catch(() => undefined);
     return "ok";
   }
   return "failed";

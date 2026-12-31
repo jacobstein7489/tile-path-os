@@ -678,6 +678,9 @@ export interface Notice { id: string; jobId?: string; text: string; when: string
   for?: PersonKey[]
   /** (Dec 2) who it came from — the inbox never tells you what you did yourself */
   by?: PersonKey
+  /** (Dec 30) someone answered what the office sent him, David on a PO or an installer on his: what he did, and what he wrote with it.
+   *  It's new for whoever runs the job: it counts, and it comes up on top */
+  answer?: { head: string; more?: string }
   /** (Dec 2) a daily update's notice: the update itself (its diary entry), so the inbox shows what got done */
   entry?: string
   /** (Dec 22) a WhatsApp message that came in (lib/whatsapp.server): its number, words, kind and media — gone through

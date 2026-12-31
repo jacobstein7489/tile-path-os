@@ -68,6 +68,12 @@ export type NoticeRead = {
  *  so every one can be said the same way — whoever wrote it, however long ago */
 export function readNotice(n: Notice, job?: string): NoticeRead {
   const t = n.text.trim()
+  if (isAnswer(n)) {
+    /* one from before they were kept apart: his words are after the job's name */
+    const at = job ? t.indexOf(` · ${job}`) : -1, head = n.answer?.head || (at > 0 ? t.slice(0, at) : t), more = n.answer ? n.answer.more : at > 0 ? t.slice(at + 3 + job!.length).replace(/^[.\s]+/, '') : ''
+    const name = head.split(' ')[0]
+    return { kind: 'other', name, who: n.by || personNamed(name), verb: head.slice(name.length + 1), extra: more || undefined }
+  }
   const cut = (x?: string) => (x && job ? x.replace(new RegExp(`\\s+(?:at|to|·)\\s+${esc(job)}$`, 'i'), '') : x)?.trim()
   const r = (kind: NoticeRead['kind'], name: string, verb: string, what?: string, extra?: string): NoticeRead => ({ kind, name: name.trim(), who: n.by || personNamed(name), verb, what: cut(what), extra })
   let m: RegExpMatchArray | null
@@ -94,6 +100,7 @@ export function readNotice(n: Notice, job?: string): NoticeRead {
 /** the one short line under an update's name in the list: who, and what */
 export function summaryOf(n: Notice, v: NoticeRead): string {
   if (!v.name) return n.text
+  if (isAnswer(n)) return `${v.name} ${v.verb}`
   if (v.kind === 'daily') return `${v.name} sent the daily update${v.day ? ` for ${v.day}` : ''}${v.extra ? ` · ${v.extra}` : ''}`
   if (v.kind === 'crews') return `${v.name} sent the crew list for ${v.day} · ${v.crews?.length || 0} ${(v.crews?.length || 0) === 1 ? 'project' : 'projects'}, ${v.people} people`
   if (v.verb === 'wrote on a to-do') return `${v.name} on ${v.what}: ${v.extra}`
@@ -103,6 +110,7 @@ export function summaryOf(n: Notice, v: NoticeRead): string {
  *  it's about (the to-do, the project), and the rest (what he wrote, where, how much moved) */
 export function linesOf(n: Notice, v: NoticeRead, job?: string): { a: string; b: string; c: string } {
   if (!v.name) return { a: n.text, b: job || '', c: '' }
+  if (isAnswer(n)) return { a: `${v.name} ${v.verb}`, b: job || '', c: v.extra || '' }
   const said = v.extra ? `“${v.extra}”` : ''
   if (v.kind === 'daily') return { a: `${v.name} sent the daily update${v.day ? ` for ${v.day}` : ''}`, b: job || '', c: v.extra || '' }
   if (v.kind === 'crews') return { a: `${v.name} sent the crew list`, b: v.day ? `For ${v.day}` : '', c: `${v.crews?.length || 0} ${(v.crews?.length || 0) === 1 ? 'project' : 'projects'} · ${v.people || 0} people` }
@@ -140,6 +148,8 @@ const BACKGROUND = / added as a client$| imported from /
 export const noticesFor = (s: St, me: PersonKey) =>
   (s.role === 'accounting' ? s.notices.filter((n) => n.kind === 'money') : s.notices)
     .filter((n) => !n.for || n.for.includes(me))
+    /* an answer on an installer's PO: whoever runs them */
+    .filter((n) => !isAnswer(n) || ['owner', 'pm', 'office'].includes(s.role))
     /* (Dec 30) an email is a line of its own: its conversation */
     .filter((n) => !n.mail)
     .filter((n) => !BACKGROUND.test(n.text))
@@ -169,7 +179,10 @@ export function unreadUpdate(id: string) {
  *  messages… every time there's an update, I get 1 million, my inbox fills up like crazy") people talking to you —
  *  what someone wrote you (a note, a reminder, a list, a WhatsApp) — never what the app records (done, delivered, the
  *  crew list sent, the daily update, a change order): those are one line, Updates, and they don't add to the number */
-export const isTalk = (n: Notice) => !!n.wa || /^Note from |^\S+ (reminded you|sent you a list|needs you to pick up)\b|^[A-Z][\w'’]*: /.test(n.text)
+/** (Dec 30, 19:23, Jacob: "why didn't I get a notification if he sent it back to me? I should have gotten a notification") David on a PO,
+ *  an installer on his: he answered what was sent to him. It's someone talking to you, not something the app wrote down */
+export function isAnswer(n: Notice) { return !!n.answer || /^(?:poc|ask)-/.test(n.id) }
+export const isTalk = (n: Notice) => !!n.wa || isAnswer(n) || /^Note from |^\S+ (reminded you|sent you a list|needs you to pick up)\b|^[A-Z][\w'’]*: /.test(n.text)
 /* (Dec 27) a WhatsApp for someone else in the office isn't new for you */
 const forOther = (n: Notice, me: PersonKey) => { const w = n.wa?.whose || n.mail?.whose; return !!w && w !== me }
 export const updatesUnread = (s: St) => { const me = meOf(s.role); return updatesFor(s).filter((n) => n.unread && isTalk(n) && !forOther(n, me)).length }
@@ -383,6 +396,8 @@ export function InboxPage() {
   const openJob = (jobId: string) => { undock(); setOpen('c' + jobId) }
   const openUpd = (n: Notice) => {
     readUpdate(n.id)
+    /* an answer on a PO: the PO itself, with what he wrote on it */
+    if (isAnswer(n) && n.open?.t) { undock(); s.open(n.open as never); return }
     const tid = taskOfUpd(n)
     if (tid) {
       /* the to-do itself: on the right (a computer), or up from the bottom (a phone) — "Write back to …" */

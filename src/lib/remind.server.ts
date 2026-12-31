@@ -133,7 +133,7 @@ const setAfter = (t: Task, day: string, time: number) => {
   return at != null && at > time;
 };
 type Meeting = { id: string; jobId?: string; kind?: string; title: string; date: string; start: number; dur?: number; people?: string[]; where?: string; by?: string; done?: boolean | string };
-type Notice = { id: string; jobId?: string; text: string; unread?: boolean; mail?: unknown; open?: { t: string; [k: string]: any }; for?: string[]; by?: string; kind?: string; /** (Dec 27) a WhatsApp message: who it's for (lib/wasort) */ wa?: { whose?: string; topic?: string; echo?: boolean } };
+type Notice = { id: string; jobId?: string; text: string; unread?: boolean; mail?: unknown; open?: { t: string; [k: string]: any }; for?: string[]; by?: string; kind?: string; /** (Dec 30) an answer on a PO (lib/tellus.server) */ answer?: { head: string; more?: string }; /** (Dec 27) a WhatsApp message: who it's for (lib/wasort) */ wa?: { whose?: string; topic?: string; echo?: boolean } };
 /** a record and when it was saved: its day (where the person is) and the moment */
 export type Rec<T> = { data: T; saved: string; at?: number };
 /* what someone sent you that can't wait: said the way a phone shows it, a title and a line under it */
@@ -272,7 +272,7 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
     /* (Dec 27) a WhatsApp message: only the one it's for (no phone of his on the list: the owner's). Not sorted yet: a
        few minutes more, then everyone's as before */
     if (n.wa && !n.wa.echo && (n.wa.whose ? (more.reach?.(n.wa.whose) === false ? myRole !== "owner" : n.wa.whose !== person) : nowMs - when < 4 * 60e3)) continue;
-    out.push({ ...sayNotice(n.text), tag: `n:${person}:${n.id}`, open: n.open?.t ? { ...n.open } : { t: "inbox" } });
+    out.push({ ...(n.answer ? { title: n.answer.head, body: [jobName(n.jobId), n.answer.more].filter(Boolean).join(". ") } : sayNotice(n.text)), tag: `n:${person}:${n.id}`, open: n.open?.t ? { ...n.open } : { t: "inbox" } });
   }
   }
   if (more.part === "timed") return out;

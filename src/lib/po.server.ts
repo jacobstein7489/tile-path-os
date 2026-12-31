@@ -4,6 +4,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { hisLines, renderPO, renderNoPO, withChanges, NO_REASONS, type PoPage } from "./popage";
+import { cash, sumOf } from "./poline";
+import { senderOf, tellOffice } from "./tellus.server";
 
 const db = () => supabaseAdmin as any;
 const secret = () => process.env["LIST_LINK_SECRET"] || process.env["SUPABASE_SERVICE_ROLE_KEY"] || "";
@@ -80,6 +82,10 @@ export async function poAnswer(token: string, f: { answer?: string; rev?: string
     const at = new Date().toISOString();
     const { error } = await db().from("tileos_records").update({ data: { ...x.p, answer: { ok: f.answer === "yes", ...(reason ? { reason } : {}), at, rev } }, client_id: "po-link", updated_at: at }).eq("collection", "ipos").eq("id", x.id);
     if (error) throw new Error(error.message);
+    /* (Dec 30, 19:23) whoever sent it to him hears it now: it waited till someone opened Tile OS */
+    const [job, who] = await Promise.all([one("jobs", x.p.jobId), one("team", x.crew)]).catch(() => [null, null]);
+    const he = String(who?.first || x.crew).replace(/^./, (c) => c.toUpperCase()), yes = f.answer === "yes";
+    await tellOffice(db(), { id: `ipo-${x.id}-${rev}-${yes ? "yes" : "no"}-${Date.parse(at)}`, jobId: x.p.jobId, job: String(job?.name || "a job"), head: yes ? `${he} accepted his PO` : `${he} can’t take the job`, more: reason, by: x.crew, to: senderOf(x.p.log, (k) => k !== x.crew && k !== "system"), open: { t: "ipo", id: x.id }, total: cash(sumOf(withChanges(x.p))), sub: "His pay" }).catch((e) => console.error("po answer: the office", e));
     return back();
   } catch (e) {
     console.error("po answer failed", e);
