@@ -6,8 +6,11 @@
  *     account for what installers cost.
  *   His vendor: the one matched before, else the one with his phone, his email or his name. Nobody sure: asked, the likely ones first.
  *   A job that's still there; a number nobody used; "billable" only where the plan has it.
- * One made there by hand already (his, the same job, the same amount) is taken as its copy: never two */
+ * One made there by hand already (his, the same job, the same amount) is taken as its copy: never two
+ * (Dec 31, 17:04, Jacob: "I pay 3.75 and then times 186 equals to 698. He put in just 698 instead of splitting it up") each line how many × his
+ *   rate. QuickBooks takes that only when it comes to the amount to the cent, so the amount is to the cent (lib/poline payFor) */
 import type { QbIo } from "./qbestimate";
+import { payFor } from "./poline";
 
 export type PoIn = {
   /** already in QuickBooks: changed, not made twice */
@@ -24,14 +27,16 @@ export type PoIn = {
   /** the job there, on every line; or the estimate it's from, to read it off that */
   customerId?: string;
   estId?: string;
-  lines: { amount: number; description: string; itemName?: string; n?: number }[];
+  lines: { amount: number; description: string; itemName?: string; n?: number; /** his rate for one of them */ rate?: number }[];
+  /** it's there already, from when its lines were one sum each: only its lines are written again, and only if nobody touched it there */
+  tidy?: boolean;
   docNumber: string;
   note?: string;
   /** he turned it down, or it was taken off here / back in use */
   status?: "Open" | "Closed";
 };
 export type PoOut =
-  | { ok: true; id: string; doc?: string; vendorId: string; /** it was there already, made by hand: this is its copy now */ linked?: boolean; /** its job isn't there any more: it's in, on no job */ nojob?: boolean }
+  | { ok: true; id: string; doc?: string; vendorId: string; /** it was there already, made by hand: this is its copy now */ linked?: boolean; /** its job isn't there any more: it's in, on no job */ nojob?: boolean; /** (tidy) left as it is there */ left?: boolean }
   | { ok: false; why: string; detail?: string; /** nobody there for sure: who he could be, the likely ones first */ vendors?: { id: string; name: string }[] };
 type Io = Pick<QbIo, "api" | "query" | "quote" | "fail">;
 
@@ -101,7 +106,8 @@ async function spareFor(vendorId: string, items: () => Promise<any[]>, io: Io): 
 export async function writePo(d: PoIn, io: Io): Promise<PoOut> {
   const who = await vendorFor(d, io);
   if ("ask" in who) return { ok: false, why: "novendor", vendors: who.ask };
-  const vendorId = who.id, total = r2(d.lines.reduce((n, l) => n + r2(l.amount), 0));
+  /* (one made by hand there, or by us before, can be in whole dollars) */
+  const vendorId = who.id, total = r2(d.lines.reduce((n, l) => n + r2(l.amount), 0)), near = d.lines.length * 0.5 + 0.01;
   /* its job there, still in use */
   let job = d.customerId || (d.estId ? await io.api("GET", `/estimate/${d.estId}`).then((r) => String(r.Estimate?.CustomerRef?.value || ""), () => "") : ""), nojob = false;
   if (job) {
@@ -112,19 +118,25 @@ export async function writePo(d: PoIn, io: Io): Promise<PoOut> {
   let cur: any = d.qbId ? await io.api("GET", `/purchaseorder/${d.qbId}`).then((r) => r.PurchaseOrder, (e) => { if (gone(e)) return null; throw e; }) : null;
   /* closed here, and it isn't there any more: there's nothing to close */
   if (d.qbId && !cur && d.status === "Closed") return { ok: true, id: d.qbId, vendorId };
+  if (d.tidy) {
+    const was: any[] = (cur?.Line || []).filter((l: any) => l.ItemBasedExpenseLineDetail || l.AccountBasedExpenseLineDetail);
+    /* made by hand there, closed, billed already, or changed there since: it's how somebody wants it */
+    const ours = cur && /^From Tile OS/.test(String(cur.PrivateNote || "")) && cur.POStatus !== "Closed" && !(cur.LinkedTxn || []).length && was.length === d.lines.length && was.every((l, i) => Math.abs(Number(l.Amount) - d.lines[i].amount) < 0.51);
+    if (!ours) return { ok: true, id: d.qbId || "", doc: cur?.DocNumber || undefined, vendorId, left: true };
+  }
   if (!cur) {
-    const near: any[] = await io.query(`SELECT * FROM PurchaseOrder WHERE TxnDate >= ${io.quote(back(45))} MAXRESULTS 1000`).then((r) => r.PurchaseOrder || [], () => []);
-    const his = near.filter((o) => String(o.VendorRef?.value || "") === vendorId), note = (o: any) => String(o.PrivateNote || "");
+    const recent: any[] = await io.query(`SELECT * FROM PurchaseOrder WHERE TxnDate >= ${io.quote(back(45))} MAXRESULTS 1000`).then((r) => r.PurchaseOrder || [], () => []);
+    const his = recent.filter((o) => String(o.VendorRef?.value || "") === vendorId), note = (o: any) => String(o.PrivateNote || "");
     /* made before, and the answer never got back here */
     cur = his.find((o) => note(o).startsWith(`From Tile OS · ${d.docNumber}`) && !/[0-9]/.test(note(o).charAt(`From Tile OS · ${d.docNumber}`.length))) || null;
     if (!cur) {
       const jobs = (o: any) => (o.Line || []).map((l: any) => String((l.ItemBasedExpenseLineDetail || l.AccountBasedExpenseLineDetail)?.CustomerRef?.value || "")).filter(Boolean);
-      const hand = his.find((o) => Math.abs(Number(o.TotalAmt || 0) - total) < 0.01 && !/From Tile OS/.test(note(o)) && (!job || !jobs(o).length || jobs(o).includes(job)));
+      const hand = his.find((o) => Math.abs(Number(o.TotalAmt || 0) - total) < near && !/From Tile OS/.test(note(o)) && (!job || !jobs(o).length || jobs(o).includes(job)));
       if (hand) return { ok: true, id: String(hand.Id), doc: hand.DocNumber || undefined, vendorId, linked: true };
     }
   }
   /* each line on its own product; one that can't be on a PO, on the stand-in */
-  let spare: Place | undefined, all = false, billable = true, doc = d.docNumber.slice(0, 21), renamed = false;
+  let spare: Place | undefined, all = false, billable = true, strict = 0, doc = d.docNumber.slice(0, 21), renamed = false;
   const own = new Map<string, string>();
   /* the products, read once (a PO can have twenty different ones on it) */
   let list: Promise<any[]> | undefined;
@@ -146,9 +158,12 @@ export async function writePo(d: PoIn, io: Io): Promise<PoOut> {
   const lines = async () => {
     const out: Record<string, unknown>[] = [];
     for (const l of d.lines) {
-      const at = await place(l), amt = r2(l.amount), each = l.n ? r2(amt / l.n) : amt;
-      /* QuickBooks wants how many × each to be the amount, to the cent: else it's one, at the amount */
-      const even = !!l.n && Math.abs(each * l.n - amt) < 0.005;
+      const at = await place(l), amt = r2(l.amount);
+      /* QuickBooks wants how many × each to be the amount, to the cent. A sum typed in: what one of them comes to, as fine as it takes
+         (700 for 186 is 3.76344 each). It doesn't: it's one, at the amount */
+      const fits = (x: number) => !!l.n && x > 0 && payFor(l.n, x) === amt, cut = l.n ? Math.round((amt / l.n) * 1e5) / 1e5 : 0;
+      /* strict (it said no to one): 1, no finer than a cent each; 2, only what comes to whole cents by itself, nothing rounded */
+      const each = [l.rate, l.n ? r2(amt / l.n) : 0].find((x) => !!x && fits(x) && (strict < 2 || Math.abs(x * l.n! - amt) < 1e-6)) || (!strict && l.n && Math.round(cut * l.n * 100) / 100 === amt ? cut : 0), even = !!each;
       const whose = job ? { CustomerRef: { value: job }, ...(billable ? { BillableStatus: "NotBillable" } : {}) } : {};
       out.push(at.item
         ? { Amount: amt, DetailType: "ItemBasedExpenseLineDetail", Description: l.description.slice(0, 4000), ItemBasedExpenseLineDetail: { ItemRef: { value: at.item }, Qty: even ? l.n : 1, UnitPrice: even ? each : amt, ...whose } }
@@ -173,6 +188,7 @@ export async function writePo(d: PoIn, io: Io): Promise<PoOut> {
       const t = said(e);
       if (n > 5 || !code(e)) throw e;
       if (billable && /billable/i.test(t)) billable = false;
+      else if (strict < 2 && (code(e) === "6070" || /unit ?price/i.test(t))) strict++;
       else if (!all && /select an account|account associated|account type|marked for purchase|ItemRef|\bitem\b|product\/?\s?(or )?service/i.test(t)) { all = true; spare ??= await spareFor(vendorId, items, io); }
       else if (job && /customer|names element/i.test(t)) { job = ""; nojob = true; }
       else if (!cur && !renamed && (code(e) === "6140" || /duplicate document number/i.test(t))) { renamed = true; doc = `${d.docNumber.slice(0, 16)}-${Date.now().toString(36).slice(-4)}`; }

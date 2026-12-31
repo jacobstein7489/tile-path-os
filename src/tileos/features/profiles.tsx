@@ -22,6 +22,8 @@ import { jobMoney, billWhere } from './job/money-tab'
 import { crewFree } from './upcoming'
 import { PAY_WEEKS, THIS_WEEK, PAY_STATE, PAID_EARLIER, payRow } from './pay'
 import { TODAY } from '@/tileos/lib/today'
+import { keepCrewRates, learnFromPOs } from './crewprices'
+import { fromSays, hisPrice, kindOfWork, type HisPrice } from './hisprice'
 import { useQb } from './qbsync'
 import { LABOR_LINE } from './poratio'
 import { reachLines, ReachRows } from './reach'
@@ -610,31 +612,25 @@ export function SupplierProfile({ id, level }: { id: string; level: number }) {
 /* ================= an installer's own prices ================= */
 /** set or clear one of an installer's prices (empty = the standard price) */
 export function setCrewRate(crew: string, itemId: string, rate: number | null) {
-  const st = useStore.getState()
-  st.commit((x) => {
-    const all = { ...(x.rules.crewRates || {}) }
-    const his = { ...(all[crew] || {}) }
-    if (rate == null) delete his[itemId]
-    else his[itemId] = Math.round(rate * 100) / 100
-    if (Object.keys(his).length) all[crew] = his
-    else delete all[crew]
-    x.rules.crewRates = all
-  }, undefined, { undo: false })
+  keepCrewRates(crew as PersonKey, [{ itemId, rate: rate ?? undefined }], { by: 'hand', on: TODAY })
 }
 /** every piece of installing work, the standard price, and his — one line each. His POs are drafted at his prices;
  *  a line left empty is paid at the standard price (Items). */
 function CrewPrices({ crew, canEdit }: { crew: PersonKey; canEdit: boolean }) {
   const s = useStore()
   const qb = useQb()
-  const labor = s.items.filter((i) => i.type === 'labor')
   const his = s.rules.crewRates?.[crew] || {}
   const set = Object.keys(his).length
+  /* (Dec 31, 16:57, Jacob: "Where are these prices coming from?") what he has a price for is on top, each with where it's from */
+  React.useEffect(() => { learnFromPOs() }, [])
+  const all = s.items.filter((i) => i.type === 'labor').map((it) => ({ it, p: hisPrice(s, crew, it.id) }))
+  const labor = [...all.filter((x) => x.p.rate && x.p.by !== 'std'), ...all.filter((x) => !(x.p.rate && x.p.by !== 'std'))]
   const usual = s.rules.crewPct?.[crew]
   const line = s.rules.laborPct || LABOR_LINE
   return (
     <div className="flex flex-col gap-3" data-crew-prices>
       <div className="flex items-start gap-3 max-sm:flex-col">
-        <p className="min-w-0 flex-1 text-[0.84375rem] leading-snug text-muted">His POs are drafted at these prices. Leave one empty and it’s the standard price (Items).{set ? ` ${set} of his own.` : ''}
+        <p className="min-w-0 flex-1 text-[0.84375rem] leading-snug text-muted">A new PO comes with these prices. What’s on his last PO is his price from then on.{set ? '' : ' None yet: the standard price (Items).'}
           {/* his usual share of a job, from QuickBooks — against the budget */}
           {usual != null && <span className={cn('mt-1 block', usual > line ? 'font-semibold text-bad-600' : 'text-ink-2')} data-crew-usual>Usually {usual}% of the job, from QuickBooks{usual > line ? ` · over the ${line}% budget` : ''}.</span>}
         </p>
@@ -642,12 +638,12 @@ function CrewPrices({ crew, canEdit }: { crew: PersonKey; canEdit: boolean }) {
       </div>
       <div className="overflow-hidden rounded-[0.875rem] border border-line bg-white">
         <div className="grid h-9 grid-cols-[minmax(0,1fr)_6.5rem_8rem] items-center gap-x-4 border-b border-line-2 px-4 text-[0.75rem] font-medium text-faint max-sm:grid-cols-[minmax(0,1fr)_7rem]"><span>Work</span><span className="text-right max-sm:hidden">Standard</span><span className="text-right">His price</span></div>
-        {labor.map((it) => <PriceRow key={it.id} crew={crew} it={it} his={his[it.id]} canEdit={canEdit} />)}
+        {labor.map(({ it, p }) => <PriceRow key={it.id} crew={crew} it={it} his={his[it.id]} from={p} canEdit={canEdit} />)}
       </div>
     </div>
   )
 }
-function PriceRow({ crew, it, his, canEdit }: { crew: PersonKey; it: { id: string; name: string; unit: string; cost: number }; his?: number; canEdit: boolean }) {
+function PriceRow({ crew, it, his, from, canEdit }: { crew: PersonKey; it: { id: string; name: string; unit: string; cost: number }; his?: number; /** what he gets, and where that's from */ from: HisPrice; canEdit: boolean }) {
   const [v, setV] = React.useState(his != null ? String(his) : '')
   React.useEffect(() => setV(his != null ? String(his) : ''), [his])
   const save = () => {
@@ -662,14 +658,14 @@ function PriceRow({ crew, it, his, canEdit }: { crew: PersonKey; it: { id: strin
     <div className="grid min-h-[2.75rem] grid-cols-[minmax(0,1fr)_6.5rem_8rem] items-center gap-x-4 border-t border-line-2 px-4 py-1.5 first:border-t-0 max-sm:grid-cols-[minmax(0,1fr)_7rem]" data-price-row={it.id}>
       <span className="min-w-0">
         <span className="block break-words text-[0.875rem] leading-snug text-ink">{it.name}</span>
-        <span className="block text-[0.75rem] text-muted sm:hidden">Standard {fmtMoney(it.cost, { cents: it.cost % 1 !== 0 })}/{it.unit}</span>
+        {fromSays(from, kindOfWork(it) || undefined) && <span className="block text-[0.8125rem] leading-snug text-muted" data-price-from={from.by}>{fromSays(from, kindOfWork(it) || undefined)}</span>}
       </span>
-      <span className="text-right text-[0.84375rem] tnum text-muted max-sm:hidden">{fmtMoney(it.cost, { cents: it.cost % 1 !== 0 })}/{it.unit}</span>
+      <span className="text-right text-[0.84375rem] tnum text-muted max-sm:hidden">{it.cost ? `${fmtMoney(it.cost, { cents: it.cost % 1 !== 0 })}/${it.unit}` : ''}</span>
       <span className="flex items-center justify-end gap-1.5">
         {canEdit ? (
           <label className="relative block w-full max-w-[7rem]">
             <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[0.8125rem] text-faint">$</span>
-            <input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} placeholder={String(it.cost)} aria-label={`His price for ${it.name}`} className={cn('h-8 w-full rounded-lg border bg-white pl-5 pr-9 text-right text-[0.84375rem] tnum outline-none focus:border-brand-300', diff ? 'border-brand-200 font-semibold text-ink' : 'border-line text-ink-2')} />
+            <input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} placeholder={from.rate ? String(from.rate) : ''} aria-label={`His price for ${it.name}`} className={cn('h-8 w-full rounded-lg border bg-white pl-5 pr-9 text-right text-[0.84375rem] tnum outline-none focus:border-brand-300', diff ? 'border-brand-200 font-semibold text-ink' : 'border-line text-ink-2')} />
             <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[0.75rem] text-faint">/{it.unit}</span>
           </label>
         ) : <span className="text-[0.84375rem] tnum text-ink">{his != null ? `${fmtMoney(his, { cents: his % 1 !== 0 })}/${it.unit}` : ''}</span>}

@@ -18,6 +18,7 @@ import { crewMailCompose, faceColors } from '@/tileos/lib/crewmail'
 import { briefMail, mailCard, mailFrame, mailParas, mailTable as table, sizeOf } from '@/lib/mailkit'
 import { fillBody, fillSubject, signOf, wordsOf } from '@/tileos/lib/mailwords'
 import { lookOf, makeMail } from './mailmake'
+import { sumOf } from '@/lib/poline'
 
 /** the real app, with email from Tile OS switched on in Lovable (if it isn't, sending says so) */
 export const mailLive = () => !!REAL.mail && REAL.cloud
@@ -342,7 +343,7 @@ export async function emailFollow(poId: string, message: string): Promise<boolea
 export function ipoMail(s: Store, p: Pick<IPO, 'id' | 'jobId' | 'crew' | 'rev' | 'lines' | 'changes'>, link?: string): { subject: string; html: string } {
   const rows = p.lines.map((l) => [l.room ? `${l.room}: ${l.item}` : l.item, l.qty, money(l.amount)])
   const cos = p.changes.filter((c) => c.status !== 'pending').map((c) => [`${c.co} · ${c.text}`, c.qty, money(c.amount)])
-  const total = p.lines.reduce((n, l) => n + l.amount, 0) + p.changes.filter((c) => c.status !== 'pending').reduce((n, c) => n + c.amount, 0)
+  const total = sumOf([...p.lines, ...p.changes.filter((c) => c.status !== 'pending')])
   const site = siteOf(s.jobs[p.jobId]), usual = wordsOf(s.rules, 'ipo'), own = !!s.rules.mailWords?.ipo
   /* a revision says so; no page of his own to answer on: he replies */
   const body = `${usual.body}${p.rev ? `\n\nThis is revision ${p.rev}. It replaces the one before.` : ''}`

@@ -7,13 +7,15 @@
 import { useStore, newTask, closeTasks, type Store } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { showPop } from '@/tileos/lib/pop'
-import { NOW, isoFromLabel } from '@/tileos/lib/today'
+import { NOW, TODAY, isoFromLabel } from '@/tileos/lib/today'
 import { PEOPLE, crewInfo, type PersonKey } from '@/tileos/data/model'
 import type { IPO } from '@/tileos/data/field'
 import type { PoIn } from '@/lib/quickbooks'
 import { qbLive, qbWords } from './qbsync'
 import { qbEstimatesKept, approvedFor, type QbEst } from './qbscope'
 import { installerEmails } from './mailout'
+import { byRate, cash, inDollars, payFor } from '@/lib/poline'
+import { ipoTotal } from './poratio'
 
 /* what QuickBooks has isn't something Undo takes back */
 const quiet = (id: string, f: (p: IPO) => void) => useStore.setState((s: any) => { const p = s.ipos.find((x: IPO) => x.id === id); if (p) f(p) })
@@ -31,7 +33,7 @@ export function poOf(s: Store, p: IPO, ests: QbEst[]): PoIn {
   const appr = job ? approvedFor(job, ests) : []
   const est = (p.ests && appr.find((e) => p.ests!.includes(e.id))) || appr[0], customerId = est?.customerId || job?.qb?.contract || undefined
   const lines = [
-    ...p.lines.map((l) => ({ amount: l.amount, n: l.n, itemName: s.items.find((i) => i.id === l.itemId)?.qb || undefined, description: [l.room, l.item, l.note, l.qty].filter(Boolean).join(' · ') })),
+    ...p.lines.map((l) => ({ amount: l.amount, n: l.n, rate: l.rate, itemName: s.items.find((i) => i.id === l.itemId)?.qb || undefined, description: [l.room, l.item, l.note, l.qty].filter(Boolean).join(' · ') })),
     ...p.changes.filter((c) => c.status !== 'pending').map((c) => ({ amount: c.amount, n: undefined, itemName: undefined, description: [c.co, c.text, c.qty].filter(Boolean).join(' · ') })),
   ].filter((l) => l.amount)
   const shut = p.status === 'Rejected', phone = s.team.find((m) => m.key === p.crew)?.phone || crewInfo[p.crew]?.phone, mail = installerEmails(s, p.crew)[0]
@@ -100,7 +102,7 @@ async function put(id: string, o: How): Promise<boolean> {
     closeTasks(st, [TODO(id)], 'In QuickBooks')
     const x = st.ipos.find((y: IPO) => y.id === id)
     if (!x) return
-    x.qb = { ...x.qb, id: r.id, doc: r.doc, error: undefined, closed: p.status === 'Rejected' || undefined }
+    x.qb = { ...x.qb, id: r.id, doc: r.doc, error: undefined, closed: p.status === 'Rejected' || undefined, v: 2 }
     x.log.push({ date: NOW, who: 'system', text: p.status === 'Rejected' ? 'Closed in QuickBooks' : r.linked ? `It was in QuickBooks already${r.doc ? ` as ${r.doc}` : ''}. That one is its copy` : `${fresh ? `In QuickBooks as ${r.doc || 'a new PO'}` : 'Updated in QuickBooks'}${r.nojob ? '. The job isn’t there any more, so it’s on no job' : ''}` })
   })
   if (o.say) showPop({ title: `${id} is in QuickBooks` })
@@ -127,7 +129,44 @@ export async function retryPOs(o: { now?: boolean; crew?: PersonKey } = {}): Pro
   if (!REAL.qb?.po || !qbLive() || !['owner', 'pm', 'office', 'estimator', 'sales', 'accounting'].includes(useStore.getState().role)) return
   const wait = o.now ? 20_000 : 9 * 60_000
   const list = useStore.getState().ipos.filter((p) => waitsForQb(p) && (o.crew ? p.crew === o.crew : p.qb?.error !== NO_VENDOR || !tried.has(p.id)) && Date.now() - (tried.get(p.id) || 0) > wait)
+  toCents()
   for (const p of list.slice(0, 12)) await pushIPO(p.id, { again: true })
+  await splitLines()
+}
+/** (Dec 31) until now a line's pay was in whole dollars, and QuickBooks adds to the cent. The ones there are, once: how many × his rate. A sum
+ *  somebody typed in stays that sum */
+export function toCents() {
+  const s0 = useStore.getState()
+  if (s0.rules.poCents || !['owner', 'pm', 'office', 'estimator', 'sales', 'accounting'].includes(s0.role)) return
+  s0.commit((s) => {
+    s.rules.poCents = TODAY
+    s.ipos.forEach((p) => {
+      const was = ipoTotal(p), fix = (l: IPO['lines'][number]) => { if (inDollars(l)) l.amount = payFor(l.n, l.rate) }
+      p.lines.forEach(fix); p.check?.lines?.forEach(fix)
+      if (ipoTotal(p) !== was && ['Sent', 'Accepted'].includes(p.status)) p.log.push({ date: NOW, who: 'system', text: `To the cent now, the way QuickBooks adds it: ${cash(ipoTotal(p))}` })
+    })
+  }, undefined, { undo: false })
+}
+/** (Dec 31, 17:04, Jacob: "He put in just 698 instead of splitting it up") the ones that went in before with a line's pay as one sum (what
+ *  how many × his rate didn't come to in whole dollars): their lines are written again there, once. One somebody changed there, closed or
+ *  billed is left alone */
+const summed = (p: IPO) => ['Sent', 'Accepted'].includes(p.status) && !!p.qb?.id && !p.qb.error && !p.qb.closed && (p.qb.v || 0) < 2 && p.lines.some((l) => byRate(l) && l.amount % 1 !== 0)
+async function splitLines() {
+  for (const p0 of useStore.getState().ipos.filter(summed).slice(0, 8)) {
+    if (busy.has(p0.id)) continue
+    const ests = (await qbEstimatesKept()) || [], s = useStore.getState(), p = s.ipos.find((x) => x.id === p0.id)
+    if (!p || !summed(p)) continue
+    const r = await REAL.qb!.po!({ ...poOf(s, p, ests), tidy: true }).catch(() => ({ ok: false as const }))
+    if (!r.ok) continue
+    const left = !!(r as { left?: boolean }).left
+    useStore.setState((st: any) => {
+      const x: IPO | undefined = st.ipos.find((y: IPO) => y.id === p.id)
+      if (!x) return
+      x.qb = { ...x.qb!, v: 2 }
+      if (left) return
+      x.log.push({ date: NOW, who: 'system', text: 'Its lines in QuickBooks are how many × his rate now' })
+    })
+  }
 }
 /** deleted here: closed there (QuickBooks keeps it, marked closed) */
 export function closeIPO(p: IPO) {

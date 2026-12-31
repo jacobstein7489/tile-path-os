@@ -16,9 +16,10 @@ import { sendPage, sendFromOffice, canWrite } from './wachat'
 import { emailWork, emailText, installerEmails } from './mailout'
 import { askGoes } from './pomail'
 import { askOwn, handNow, type OwnMsg } from './ownwa'
+import { sumOf } from '@/lib/poline'
 
 const S = () => useStore.getState()
-const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
+const sum: (ls: IPOLine[]) => number = sumOf
 const names = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`)
 const taskOf = (s: Store, askId: string) => s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === 'poask:' + askId).map((t) => t.id)
 

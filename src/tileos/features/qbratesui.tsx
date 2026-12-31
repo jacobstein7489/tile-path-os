@@ -42,8 +42,10 @@ export function QbRatesModal({ level, crew: only }: { level: number; /** one ins
   const save = () => {
     s.commit((st) => {
       const all = { ...(st.rules.crewRates || {}) }
-      picks.forEach((p) => { all[p.crew] = { ...(all[p.crew] || {}), [p.itemId]: p.rate } })
+      const from = { ...(st.rules.crewRatesFrom || {}) }
+      picks.forEach((p) => { all[p.crew] = { ...(all[p.crew] || {}), [p.itemId]: p.rate }; from[p.crew] = { ...(from[p.crew] || {}), [p.itemId]: { by: 'qb', on: TODAY, sure: true } } })
       st.rules.crewRates = all
+      st.rules.crewRatesFrom = from
       const pct = { ...(st.rules.crewPct || {}) }
       usual.forEach((c) => { pct[c.crew] = c.pct! })
       st.rules.crewPct = pct

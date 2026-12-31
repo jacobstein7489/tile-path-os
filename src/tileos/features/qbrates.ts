@@ -22,7 +22,7 @@ export type CrewFromQb = {
   last?: string
   /** each piece of work with a price on his lines: the price used most, on how many of its lines; what he gets now (his own
    *  price, or the standard one); `was`: the middle one, how it was worked out until Dec 28 */
-  rates: { itemId: string; rate: number; n: number; used: number; now: number; own: boolean; was: number }[]
+  rates: { itemId: string; rate: number; n: number; used: number; now: number; own: boolean; was: number; /** (Dec 31) every price he had for it, once each */ all?: number[] }[]
   /** the jobs his lines were for (a QuickBooks customer, or one of our projects): what he got, what the customer was
    *  charged, the share */
   jobs: { name: string; jobId?: string; paid: number; sold: number; pct: number }[]
@@ -78,10 +78,14 @@ export function itemOfLine(items: Item[], l: Pick<QbPaidLine, 'item' | 'desc'>):
 /** how many, at what price: QuickBooks' own quantity and price, else "450 SF" in the words */
 const UNIT = /(\d[\d,]*(?:\.\d+)?)\s*(sf|sq\.?\s?ft\.?|square\s+f(?:ee|oo)t|lf|lin\.?\s?ft\.?|linear\s+f(?:ee|oo)t|ea|each|pcs?|pieces?)\b/i
 export function rateOfLine(l: QbPaidLine): { qty: number; rate: number } | undefined {
-  if (l.qty && l.qty > 0 && l.rate && l.rate > 0) return { qty: l.qty, rate: l.rate }
   const m = UNIT.exec(l.desc || '')
   const qty = m ? Number(m[1].replace(/,/g, '')) : 0
-  if (qty > 0 && l.amount > 0) return { qty, rate: l.amount / qty }
+  if (l.qty && l.qty > 0 && l.rate && l.rate > 0) {
+    /* (Dec 31) one of ours from before went in as 1 × all of its pay, and its words end with how much of it: "186 SF" isn't a price of 698 */
+    const ours = l.qty === 1 && l.amount > 0 ? Number(/ · (\d[\d,]*(?:\.\d+)?) (?:SF|LF)$/.exec((l.desc || '').trim())?.[1]?.replace(/,/g, '') || 0) : 0
+    return ours > 1 ? { qty: ours, rate: Math.round((l.amount / ours) * 100) / 100 } : { qty: l.qty, rate: l.rate }
+  }
+  if (qty > 0 && l.amount > 0) return { qty, rate: Math.round((l.amount / qty) * 100) / 100 }
   return undefined
 }
 
@@ -163,7 +167,7 @@ export function readInstallerBills(s: Store, vendors: QbVendor[], bills: QbPaid[
     const rates = Array.from(per.entries()).map(([itemId, rs]) => {
       const cost = items.find((i) => i.id === itemId)?.cost || 0
       const m = mostUsed(rs)
-      return { itemId, rate: m.rate, n: rs.length, used: m.used, now: his[itemId] ?? cost, own: his[itemId] != null, was: cents(mid(rs.map((x) => x.rate))) }
+      return { itemId, rate: m.rate, n: rs.length, used: m.used, now: his[itemId] ?? cost, own: his[itemId] != null, was: cents(mid(rs.map((x) => x.rate))), all: Array.from(new Set(rs.map((x) => cents(x.rate)))) }
     }).sort((a, b) => items.findIndex((i) => i.id === a.itemId) - items.findIndex((i) => i.id === b.itemId))
     const jobs = [
       ...Array.from(perCust.entries()).map(([id, c]) => { const sold = Math.round(charged.get(id) || 0); return { name: c.name, paid: Math.round(c.paid), sold, pct: sold ? Math.round((c.paid / sold) * 100) : 0 } }),

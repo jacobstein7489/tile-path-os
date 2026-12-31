@@ -9,7 +9,21 @@ export const PAGES = "tileos-pages 4";
 export const named = (l: Pick<Line, "item" | "room">) => (l.room ? `${l.item}, ${l.room}` : l.item);
 
 export const cash = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
-export const sumOf = (ls: { amount: number }[]) => ls.reduce((n, l) => n + (Number(l.amount) || 0), 0);
+/* (Dec 31, 17:04, Jacob: "I pay 3.75 and then times 186 equals to 698. He put in just 698 instead of splitting it up") to the cent, the way
+ * QuickBooks adds: how many × his rate is the pay there or it isn't taken. Until then a line's pay was in whole dollars */
+const r2 = (n: number) => Math.round(n * 100) / 100;
+export function payFor(n = 0, rate = 0): number {
+  /* half a cent goes up, as on paper: worked out in whole cents (12.5 × 1.15 is 14.374999 to a computer) */
+  const a = n * 100, b = rate * 100, whole = (x: number) => Math.abs(x - Math.round(x)) < 1e-6;
+  return whole(a) && whole(b) ? Math.floor((Math.round(a) * Math.round(b) + 50) / 100) / 100 : r2(n * rate);
+}
+/** its pay is how many × his rate, not a sum typed in */
+export const byRate = (l: Pick<Line, "n" | "rate" | "amount">) => !!l.n && !!l.rate && Math.abs(payFor(l.n, l.rate) - l.amount) < 0.005;
+/** (one from before) it's that in whole dollars */
+export const inDollars = (l: Pick<Line, "n" | "rate" | "amount">) => !!l.n && !!l.rate && !byRate(l) && l.amount === Math.round(l.n * l.rate);
+export const sumOf = (ls: { amount: number }[]) => r2(ls.reduce((n, l) => n + (Number(l.amount) || 0), 0));
+/** one of them has cents: all of them are said with theirs, so they line up */
+export const inCents = (ls: { amount: number }[]) => ls.some((l) => Math.round((l.amount || 0) * 100) % 100 !== 0);
 export const unitOf = (l: Pick<Line, "qty">) => String(l.qty || "").replace(/^[\d,.\s]+/, "").trim();
 const num = (v: unknown) => { const n = Number(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; };
 
@@ -31,13 +45,13 @@ export function linesFrom(had: Line[], f: { k: string[]; item?: string[]; qty?: 
     const n = f.qty ? num(f.qty[i]) : was?.n || 0, rate = f.rate ? num(f.rate[i]) : was?.rate || 0, pay = f.pay ? num(f.pay[i]) : was?.amount || 0;
     /* (Dec 31) a 0 typed in: no pay for it */
     const zero = /^\D*0[0.,]*\D*$/.test(String(f.pay?.[i] ?? ""));
-    if (!was) { if (item || pay) out.push({ item: item || "More work", qty: n ? n.toLocaleString("en-US") : "", amount: pay || Math.round(n * rate), ...(n ? { n } : {}), ...(rate ? { rate } : {}), ...(zero && !pay && !(n * rate) ? { free: true } : {}) }); return; }
+    if (!was) { if (item || pay) out.push({ item: item || "More work", qty: n ? n.toLocaleString("en-US") : "", amount: pay || payFor(n, rate), ...(n ? { n } : {}), ...(rate ? { rate } : {}), ...(zero && !pay && !(n * rate) ? { free: true } : {}) }); return; }
     const u = unitOf(was), nNew = f.qty ? n !== (was.n || 0) : false, rNew = f.rate ? rate !== (was.rate || 0) : false, pNew = pay !== was.amount;
     const l: Line = { ...was, item };
     if (nNew) { l.n = n || undefined; l.qty = n ? `${n.toLocaleString("en-US")} ${u}`.trim() : was.n ? u : was.qty; }
     const q = nNew ? n : was.n || 0;
-    if (pNew && !(q && rate && Math.round(q * rate) === Math.round(pay))) { l.amount = pay; l.rate = q ? Math.round((pay / q) * 100) / 100 || undefined : was.rate; }
-    else if (nNew || rNew) { l.rate = rate || undefined; l.amount = q && rate ? Math.round(q * rate) : pay; }
+    if (pNew && !(q && rate && Math.abs(payFor(q, rate) - pay) < 0.011)) { l.amount = pay; l.rate = q ? Math.round((pay / q) * 100) / 100 || undefined : was.rate; }
+    else if (nNew || rNew) { l.rate = rate || undefined; l.amount = q && rate ? payFor(q, rate) : pay; }
     /* a price typed on one that had no pay: it's paid */
     if (l.amount) delete l.free; else if (zero) { l.free = true; l.rate = undefined; }
     out.push(l);
@@ -136,8 +150,8 @@ export function sumBefore(changed: string[] | undefined, lines: Line[]): number 
     if (i < 0) return undefined;
     const [l] = left.splice(i, 1);
     if (c.kind === "add") sum -= l.amount;
-    else if (cash(l.rate || 0) === c.price![1]) { if (!l.n || /^no /.test(c.price![0])) return undefined; sum += Math.round(l.n * num(c.price![0])) - l.amount; }
+    else if (cash(l.rate || 0) === c.price![1]) { if (!l.n || /^no /.test(c.price![0])) return undefined; sum += payFor(l.n, num(c.price![0])) - l.amount; }
     else sum += num(c.price![0]) - l.amount;
   }
-  return sum;
+  return r2(sum);
 }

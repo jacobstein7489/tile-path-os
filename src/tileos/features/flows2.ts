@@ -24,6 +24,8 @@ import { qbLive, pushEstimate } from './qbsync'
 import { labelFromIso, workday, addDays, dayShort, TODAY } from '@/tileos/lib/today'
 import { crewSnap, slimSent, type KeptMove } from '@/tileos/lib/crewmail'
 import { headParts } from '@/lib/estheads'
+import { payFor, sumOf } from '@/lib/poline'
+import { hisPrice } from './hisprice'
 
 const S = () => useStore.getState()
 const me = () => meOf(S().role)
@@ -283,9 +285,7 @@ export function surfaceItem(name: string) {
 /** what we'd pay the installer: square feet from the project's surfaces × the item's installer rate */
 /** what an installer gets for a piece of work: his own price (his page → Prices), else the item's standard rate */
 export function crewRate(s: { rules: { crewRates?: Record<string, Record<string, number>> }; items: { id: string; cost: number }[] }, /** null: nobody yet, no price */ crew: string | null | undefined, itemId: string): number {
-  if (crew === null) return 0
-  const his = crew ? s.rules.crewRates?.[crew]?.[itemId] : undefined
-  return his != null && his >= 0 ? his : s.items.find((i) => i.id === itemId)?.cost || 0
+  return crew === null ? 0 : hisPrice(s, crew, itemId).rate
 }
 export function draftIPOLines(s: any, jobId: string, crew?: string | null, /** from these of the job's estimates, not all of them */ only?: string[]): IPOLine[] {
   const rooms: Room[] = s.rooms[jobId] || []
@@ -306,7 +306,7 @@ export function draftIPOLines(s: any, jobId: string, crew?: string | null, /** f
     const it = items.find((i) => i.id === id)!, un = payRule(s, id, it.name, '')
     if (un === 'off') return []
     const rate = un ? 0 : crewRate(s, crew, id)
-    return [{ item: it.name, itemId: id, n, rate, qty: `${n.toLocaleString('en-US')} ${it.unit}`, amount: Math.round(n * (rate || 0)), ...(un ? { free: true } : {}) }]
+    return [{ item: it.name, itemId: id, n, rate, qty: `${n.toLocaleString('en-US')} ${it.unit}`, amount: payFor(n, rate), ...(un ? { free: true } : {}) }]
   })
 }
 /** (Dec 8) the installer picked is the project's crew everywhere — the crew list, the daily updates, Today — and its
@@ -436,7 +436,7 @@ export function leftLines(s: Store, jobId: string, crew?: string | null, only?: 
       need = Math.round((need - use) * 100) / 100
       m.set(k, n - use)
     }
-    return !l.n || need === l.n ? [l] : need > 0 ? [{ ...l, n: need, qty: `${need.toLocaleString('en-US')} ${unitOf(l)}`.trim(), amount: Math.round(need * (l.rate || 0)) }] : []
+    return !l.n || need === l.n ? [l] : need > 0 ? [{ ...l, n: need, qty: `${need.toLocaleString('en-US')} ${unitOf(l)}`.trim(), amount: payFor(need, l.rate) }] : []
   })
 }
 /** more work on a PO he already has: the same work in the same room at the same price is one line */
@@ -487,7 +487,7 @@ export function bookInstaller(jobId: string, crew: PersonKey, o: { send: boolean
     keepWork(s, jobId, o.ests, null)
     id = nextPO()
     const lines = o.lines || leftLines(s, jobId, crew, o.ests)
-    const total = lines.reduce((n, l) => n + l.amount, 0)
+    const total = sumOf(lines)
     s.ipos.push({ id, jobId, ...(o.ests?.length ? { ests: o.ests } : {}), crew, status: o.send ? 'Sent' : 'Draft', date: NOW, lines, changes: [], ...(extra ? { extra: true } : {}), log: [L(me(), o.send ? `Sent to ${PEOPLE[crew].name}` : `Saved for ${PEOPLE[crew].name}, not sent yet`), ...(o.note ? [L(me(), o.note)] : [])] })
     if (o.send) newTask(s, { jobId, title: `${PEOPLE[crew].name} to accept ${id} · ${s.jobs[jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: PEOPLE[crew].name, followUp: 'Tomorrow', tone: 'info', where: id, action: { label: 'Open PO', kind: 'ipo:' + id } })
     addHist(s, jobId, { who: me(), kind: 'schedule', title: o.send ? `${id} sent to ${PEOPLE[crew].name} · ${fmtMoney(total)}` : `${id} drafted for ${PEOPLE[crew].name}`, detail: extra ? 'A second installer on the job' : 'Installer PO', ref: { t: 'ipo', id } })
@@ -512,7 +512,7 @@ export function sendDraftIPO(ipoId: string) {
     p.log.push(L(me(), `Approved and sent to ${PEOPLE[p.crew].name}`))
     putOn(s, p)
     newTask(s, { jobId: p.jobId, title: `${PEOPLE[p.crew].name} to accept ${p.id} · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: PEOPLE[p.crew].name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
-    addHist(s, p.jobId, { who: me(), kind: 'schedule', title: `${p.id} sent to ${PEOPLE[p.crew].name} · ${fmtMoney(p.lines.reduce((n, l) => n + l.amount, 0))}`, ref: { t: 'ipo', id: p.id } })
+    addHist(s, p.jobId, { who: me(), kind: 'schedule', title: `${p.id} sent to ${PEOPLE[p.crew].name} · ${fmtMoney(sumOf(p.lines))}`, ref: { t: 'ipo', id: p.id } })
   }, `${REAL.cloud ? `Sending ${p0.id}` : `${p0.id} sent`} to ${PEOPLE[p0.crew].name}`, { close: true, going: !!REAL.cloud, sub: 'His answer shows on the PO.', flow: [{ who: meOf(S().role), label: 'Sent', state: 'done' }, { who: p0.crew, label: 'He accepts', state: 'now' }, { label: 'On the calendar', state: 'next' }] })
   deliver(ipoId)
 }
@@ -547,7 +547,7 @@ export function deleteIPO(ipoId: string) {
 export function setIPOLines(ipoId: string, lines: IPOLine[], o: { revise?: boolean; /** another estimate goes on it */ ests?: string[] } = {}) {
   const p0 = S().ipos.find((p) => p.id === ipoId)
   if (!p0) return
-  const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
+  const sum: (ls: IPOLine[]) => number = sumOf
   const before = sum(p0.lines)
   const after = sum(lines)
   const rev = (p0.rev || 1) + 1

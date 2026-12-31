@@ -8,6 +8,7 @@ import { TileImg } from '@/tileos/components/ui/swatch'
 import { PEOPLE, fmtMoney } from '@/tileos/data/model'
 import type { Task } from '@/tileos/data/work'
 import { cn } from '@/tileos/lib/utils'
+import { sumOf } from '@/lib/poline'
 
 /** the PO a to-do is about, from its action ("po:PO-1052", "ipo:IPO-119", "ipoaccept:IPO-119", "ipoqb:PO-1055") */
 export function poOfTask(t: Task): { t: 'po' | 'ipo'; id: string } | null {
@@ -28,7 +29,7 @@ export function LinkedPO({ t }: { t: Task }) {
   if (ref.t === 'ipo') {
     const p = s.ipos.find((x) => x.id === ref.id)
     if (!p) return null
-    const total = p.lines.reduce((n, l) => n + (l.amount || 0), 0)
+    const total = sumOf(p.lines)
     return (
       <div className={BOX} data-linked-po={p.id}>
         <button type="button" onClick={() => s.open({ t: 'ipo', id: p.id })} className={HEAD}>

@@ -42,7 +42,7 @@ export function poView(p: any, job: any, rooms: any, prep: any, who: any): PoPag
     name: firstName(who, known(p.crew)) || "there", id: String(p.id), rev, job: String(job?.name || "Your job"),
     address: address && !/to confirm/i.test(address) ? address : undefined, start: day(prep?.targetISO), lines, answer,
     rooms: (Array.isArray(rooms) ? rooms : []).map((r: any) => ({ name: [r.floor, r.name].filter(Boolean).join(" · "), what: (r.surfaces || []).map((x: any) => `${x.name}${x.sf ? ` ${Number(x.sf).toLocaleString("en-US")} SF` : ""}`).join(", ") })).filter((r) => r.name && r.what),
-    total: lines.reduce((n, l) => n + l.amount, 0),
+    total: sumOf(lines),
   };
 }
 async function open(token: string) {

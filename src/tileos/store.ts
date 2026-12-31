@@ -125,6 +125,12 @@ export interface Rules {
   /** each installer's own prices for the work (his page → Prices): installer → item → his rate. An item he has no
    *  price for is paid at the item's standard rate (Items). His PO is drafted with these. */
   crewRates?: Record<string, Record<string, number>>
+  /** (Dec 31) where each of them is from: his last PO, typed in, or QuickBooks (features/hisprice) */
+  crewRatesFrom?: Record<string, Record<string, { by: 'po' | 'hand' | 'qb'; po?: string; on?: string; sure?: boolean; was?: number; but?: string[] }>>
+  /** (Dec 31) the day every PO's lines were brought to the cent (features/qbpo toCents) */
+  poCents?: string
+  /** (Dec 31) the day prices nobody was ever paid (the middle of two others) were put right */
+  crewMiddleAt?: string
   /** (Dec 28) the day QuickBooks last filled in what was missing in them */
   crewRatesAt?: string
   /** (Dec 29) and the day the drafts took his prices as they are now */

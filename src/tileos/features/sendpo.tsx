@@ -35,10 +35,11 @@ import { md } from '@/tileos/lib/today'
 import { dayHere } from '@/lib/wajob'
 import { PhoneInput, isEmail, isPhone } from './reach'
 import { PoShell } from './poview'
+import { sumOf } from '@/lib/poline'
 
 export type Way = 'wa' | 'mail'
 export type Seen = 'page' | Way
-const cash = (ls: IPOLine[]) => fmtMoney(ls.reduce((n, l) => n + l.amount, 0))
+const cash = (ls: IPOLine[]) => fmtMoney(sumOf(ls))
 const where = (job?: Job) => ({ job: job?.name || 'A job', address: job?.address && !/to confirm/i.test(job.address) ? job.address : undefined, rooms: [] })
 /** the link the way it's made when it goes (a preview's opens nothing) */
 const linkOf = (id: string, kind: OurPage['kind'] = 'po') => `https://cobblestone.lovable.app/p/${kind === 'check' ? 'c.' : kind === 'ask' ? 'a.' : ''}${id}`
@@ -101,11 +102,11 @@ export function SendPo({ level, jobId, crew, lines, ests, id: known, rev, change
   /* (Dec 30, 20:53) his WhatsApp opens with the press itself: the message is made while this is being looked at, for the number the PO has
      or is about to get (the button looks once more that it's that one) */
   const hand = useHand(), num = hand && !look && REAL.cloud && on.wa && good.wa && ready ? say.wa.trim() : ''
-  const pid = known || peekPO(), msg = useReady(num ? JSON.stringify([to, pid, num, c.name, rev, lines.reduce((n, l) => n + l.amount, 0), job?.name]) : '', () => (first ? checkMsg({ id: pid, jobId, crew, lines }, num) : poMsg({ id: pid, jobId, crew, rev, lines, changes: [] }, num)))
+  const pid = known || peekPO(), msg = useReady(num ? JSON.stringify([to, pid, num, c.name, rev, sumOf(lines), job?.name]) : '', () => (first ? checkMsg({ id: pid, jobId, crew, lines }, num) : poMsg({ id: pid, jobId, crew, rev, lines, changes: [] }, num)))
   const people = s.team.filter((m) => m.role !== 'crew' && m.status !== 'off').map((m) => ({ key: m.key as string, label: `${m.first} ${m.last || ''}`.trim() }))
   const curKey = c.key || people.find((p) => p.label.toLowerCase() === c.name.toLowerCase())?.key || 'typed'
   /* what goes out, word for word, and the page it opens */
-  const id = pid, from = PEOPLE[meOf(s.role)]?.short || 'the office', total = lines.reduce((n, l) => n + l.amount, 0)
+  const id = pid, from = PEOPLE[meOf(s.role)]?.short || 'the office', total = sumOf(lines)
   const goes = first ? checkGoes(s, { id, jobId, crew, lines, who: c.name }, linkOf(id, 'check')) : poGoes(s, { id, jobId, crew, rev, lines, changes: [] }, linkOf(id))
   const html = usePage(JSON.stringify([to, c.name, lines]), (m) => (first ? m.renderCheck({ ...where(job), id, name: c.name, to: he, from, lines, ...checkFacts(s, { jobId, lines, ests, id: known }), change, hand: sendsOn(s, crew) }) : m.renderPO({ ...where(job), id, name: he, rev: rev || 1, lines: m.hisLines(lines), total })))
   const [seen, setSeen] = React.useState<Seen>('page')
@@ -196,7 +197,7 @@ export function SeePo({ level, p, as, onClose }: { level: number; p: IPO; as?: '
   const s = useStore(), job = s.jobs[p.jobId], he = PEOPLE[p.crew].short
   const [side, setSide] = React.useState<'check' | 'him'>(as === 'check' ? 'check' : 'him')
   const c = side === 'check' ? p.check : undefined, lines = c?.lines || p.lines, name = c ? c.who : he
-  const all = c ? lines.reduce((n, l) => n + l.amount, 0) : ipoTotal(p)
+  const all = c ? sumOf(lines) : ipoTotal(p)
   const said = p.status === 'Accepted' || p.status === 'Rejected' ? { ok: p.status === 'Accepted', day: p.date, ...(p.reason ? { reason: p.reason } : {}) } : undefined
   const html = usePage(JSON.stringify([lines, p.status, p.rev, name, c?.ok]), (m) => (c ? m.renderCheck({ ...where(job), id: p.id, name, to: he, from: c.from || 'the office', lines, sold: c.sold, est: c.est, limit: c.limit, also: c.also, change: !!c.lines, hand: sendsOn(s, p.crew), ...(c.ok === undefined ? { gone: p.status !== 'Draft' && !c.lines } : { said: { ok: c.ok, ...(c.said ? { day: md(dayHere(c.said)) } : {}), note: c.note, changed: c.changed, before: c.before, out: !c.ok && p.status !== 'Draft' && !c.lines } }) })
     : m.renderPO({ ...where(job), id: p.id, name: he, rev: p.rev || 1, lines: m.hisLines(m.withChanges(p)), total: all, ...(said ? { answer: said } : {}) })))

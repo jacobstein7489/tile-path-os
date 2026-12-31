@@ -15,14 +15,14 @@ import { floorsOn, poFromEstimates, sameWork } from './poest'
 import { besideOf, keyed } from './podraft'
 import { qbEstimatesKept } from './qbscope'
 import { sendPage } from './wachat'
-import { briefWords } from '@/lib/poline'
+import { briefWords, sumOf } from '@/lib/poline'
 import { emailWork } from './mailout'
 import { checkGoes } from './pomail'
 import { askOwn, wasOpened, type OwnMsg } from './ownwa'
 import { byHand } from '@/lib/wahand'
 
 const S = () => useStore.getState()
-const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
+const sum: (ls: IPOLine[]) => number = sumOf
 export type Checker = { name: string; key?: PersonKey; phone?: string; email?: string }
 /** who looks them over: the one picked, else David (Jacob's own words); his number from the team, else as typed here.
  *  (Dec 29, 10:37, Jacob: "no, not there") someone put in to try it out, himself, before the window showed what goes out, was

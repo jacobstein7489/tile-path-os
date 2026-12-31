@@ -19,6 +19,7 @@ import { NumBox, numIn } from '@/tileos/components/ui/num'
 import { noPriceYet } from '@/lib/unpaid'
 import { areaParts, byFloor, underFloor } from '@/lib/estheads'
 import { memoAll, memoSays, pieces } from '@/lib/memo'
+import { inCents, payFor } from '@/lib/poline'
 import type { Beside } from './podraft'
 import { areasOf, bulkApply, bulkGroups, bulkStart, type BulkDone, type BulkHow, type BulkRow, type BulkWhat } from './pobulk'
 
@@ -148,14 +149,14 @@ export const areaName = (room: string, /** the heading it's under says it alread
 export type Typed = { i: number; what: 'qty' | 'rate' | 'pay' }
 /** the columns of an area's name and the total: his pay, what the customer pays, what's under ··· */
 const AREA_COLS = (prices: boolean, edit: boolean, est: boolean) => cn('grid items-center gap-x-2 px-4 max-sm:px-3', !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_2rem]' : 'grid-cols-[minmax(0,1fr)]')
-  : edit ? (est ? 'grid-cols-[minmax(0,1fr)_6rem_5.25rem_1.75rem] max-sm:grid-cols-[minmax(0,1fr)_auto_1.75rem]' : 'grid-cols-[minmax(0,1fr)_6rem_1.75rem] max-sm:grid-cols-[minmax(0,1fr)_auto_1.75rem]')
-    : est ? 'grid-cols-[minmax(0,1fr)_6rem_5.25rem] max-sm:grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_6rem] max-sm:grid-cols-[minmax(0,1fr)_auto]')
+  : edit ? (est ? 'grid-cols-[minmax(0,1fr)_6.75rem_5.25rem_1.75rem] max-sm:grid-cols-[minmax(0,1fr)_auto_1.75rem]' : 'grid-cols-[minmax(0,1fr)_6.75rem_1.75rem] max-sm:grid-cols-[minmax(0,1fr)_auto_1.75rem]')
+    : est ? 'grid-cols-[minmax(0,1fr)_6.75rem_5.25rem] max-sm:grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_6.75rem] max-sm:grid-cols-[minmax(0,1fr)_auto]')
 /** how much of the estimate it comes to, with whoever else is on the job (over: more than it should be) */
 export type Share = { pct: number; sold: number; over: boolean; limit: number; /** the others on it: "Leo" */ with?: string; /** with a discount that's only being tried */ tried?: boolean }
 /** (Dec 29, 10:34, Jacob: "you should see the total, estimate PO the whole time, so you can see the ratio as you adjust things…
  *  now you have to scroll down to the bottom to see") his total, the estimate and how much of it that is: at the foot of the
  *  window, in sight the whole time. Its numbers are under their columns */
-export function PoSum({ total, share, est, edit, kept }: { total: number; share?: Share; /** the estimate's column is showing: what it comes to */ est?: number; edit: boolean; /** what was just done, right over it */ kept?: React.ReactNode }) {
+export function PoSum({ total, share, est, edit, kept, cents: c2 = total % 1 !== 0 }: { total: number; /** its lines show their cents */ cents?: boolean; share?: Share; /** the estimate's column is showing: what it comes to */ est?: number; edit: boolean; /** what was just done, right over it */ kept?: React.ReactNode }) {
   const pct = share && <b className={cn('text-[1.0625rem] font-semibold tnum', share.over ? 'text-[#ffb3a0]' : 'text-[#f6f3ec]')}>{share.pct}%</b>
   return (
     <>
@@ -166,7 +167,7 @@ export function PoSum({ total, share, est, edit, kept }: { total: number; share?
             <span className="max-sm:hidden">Total</span>
             {share && <span className="text-[0.9375rem] font-normal text-forest-200" data-po-share={share.pct}>{pct}<span className="max-sm:hidden"> of the {est && !share.tried ? 'estimate' : `${fmtMoney(share.sold)} estimate`}{share.tried && ', with the discount'}</span><span className="tnum sm:hidden"> of {fmtMoney(share.sold)}</span>{share.with && `, with ${share.with}`}</span>}
           </span>
-          <span className={cn('text-right tnum max-sm:text-[1.125rem]', edit && 'sm:pr-2')} data-ipo-total>{fmtMoney(total)}</span>
+          <span className={cn('text-right tnum max-sm:text-[1.125rem]', edit && 'sm:pr-2')} data-ipo-total>{fmtMoney(total, { cents: c2 })}</span>
           {!!est && <span className="text-right text-[0.9375rem] font-normal tnum text-forest-200 max-sm:hidden" data-po-sold-total>{fmtMoney(est)}</span>}
         </div>
         {share && (
@@ -213,12 +214,14 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
   const noPay = (i: number) => { const l = lines[i]; if (!l.free || l.amount) set(i, (y) => ({ ...y, amount: 0, rate: undefined, free: true }), 'pay') }
   const lit = new Set(hot || [])
   const money = (n: number | undefined) => (n ? fmtMoney(n) : '')
+  /* (Dec 31) his pay is to the cent: one of them has cents, they all show theirs */
+  const c2 = inCents(lines), pay = (n: number) => fmtMoney(n, { cents: c2 })
   const est = prices ? beside : undefined
   /* the same columns all the way down: the names over them, each area's own total, each line */
   const G = cn('grid items-center gap-x-2 px-4 max-sm:px-3',
     !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_6.5rem_1.75rem]' : 'grid-cols-[minmax(0,1fr)_6.5rem]')
-      : edit ? (est ? 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem_5.25rem_1.75rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem_1.75rem]')
-        : (est ? 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem_5.25rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem]'))
+      : edit ? (est ? 'grid-cols-[minmax(0,1fr)_6rem_5rem_6.75rem_5.25rem_1.75rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6.75rem_1.75rem]')
+        : (est ? 'grid-cols-[minmax(0,1fr)_6rem_5rem_6.75rem_5.25rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6.75rem]'))
   const AREA = AREA_COLS(prices, edit, !!est)
   /* a phone: the work and his pay, and under them how much of it, his rate and the estimate */
   const PHONE = !prices ? '' : edit ? 'max-sm:grid-cols-[auto_auto_minmax(0,1fr)_auto_1.75rem] max-sm:gap-x-0.5 max-sm:gap-y-0' : 'max-sm:grid-cols-[minmax(0,1fr)_auto]'
@@ -259,7 +262,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
         {f.floor && (
           <h3 className={cn(AREA, 'mb-2 mt-0 items-baseline border-x border-transparent font-display text-[1.125rem] font-bold tracking-[-0.01em] text-forest-700', at0 > 0 ? 'mt-6' : 'mt-2')} data-po-floor={f.floor}>
             <span className="min-w-0 break-words">{f.floor}</span>
-            {prices && <span className={cn('whitespace-nowrap text-right text-[1rem] tnum tracking-normal', edit && 'pr-2')} data-po-floor-sum>{fmtMoney(f.areas.reduce((n, a) => n + a.sum, 0))}</span>}
+            {prices && <span className={cn('whitespace-nowrap text-right text-[1rem] tnum tracking-normal', edit && 'pr-2')} data-po-floor-sum>{pay(f.areas.reduce((n, a) => n + a.sum, 0))}</span>}
             {est && <span className="text-right text-[0.9375rem] font-normal tnum tracking-normal text-forest-500 max-sm:hidden">{money(f.areas.reduce((n, a) => n + soldIn(a), 0))}</span>}
           </h3>
         )}
@@ -276,7 +279,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
                     <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-forest-500 transition-transform', closed && '-rotate-90')} strokeWidth={2.6} aria-hidden />
                     <span className="min-w-0 break-words leading-snug"><span className="text-[0.9375rem] font-semibold text-forest-800" data-po-room-name>{n.name}</span>{more && <span className="ml-2 text-[0.8125rem] text-forest-500 max-sm:ml-0 max-sm:block" data-po-room-more><Said t={more} /></span>}</span>
                   </button>
-                  {prices && <span className={cn('whitespace-nowrap text-right text-[0.9375rem] font-semibold tnum text-forest-800', edit && 'pr-2')} data-po-area-sum>{fmtMoney(a.sum)}{est && !!soldIn(a) && <span className="block text-[0.8125rem] font-normal text-forest-500 sm:hidden">of {fmtMoney(soldIn(a))}</span>}</span>}
+                  {prices && <span className={cn('whitespace-nowrap text-right text-[0.9375rem] font-semibold tnum text-forest-800', edit && 'pr-2')} data-po-area-sum>{pay(a.sum)}{est && !!soldIn(a) && <span className="block text-[0.8125rem] font-normal text-forest-500 sm:hidden">of {fmtMoney(soldIn(a))}</span>}</span>}
                   {est && <span className="text-right text-[0.9375rem] tnum text-forest-500 max-sm:hidden" data-po-area-sold>{money(soldIn(a))}</span>}
                   {edit && (locked ? <span /> : (
                     <Menu align="end" width={230} trigger={<button type="button" aria-label={`More for ${n.name}`} className="-mr-1.5 inline-flex h-8 w-8 items-center justify-center justify-self-end rounded-md text-forest-500 transition hover:bg-white/70 hover:text-forest-800" data-po-area-more><MoreHorizontal className="h-4 w-4" /></button>}>
@@ -298,12 +301,12 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
                       {m1}
                       {was?.(l) && <span className="block w-full pb-0.5 text-[0.8125rem] leading-snug tnum text-forest-500" data-po-was>{was(l)}</span>}
                     </span>
-                    <NumBox words text={l.n ? l.qty || String(l.n) : ''} placeholder={l.qty || 'Qty'} aria-label="How much" {...still} onDone={(n1, t) => { const u = t.replace(/^[\d,.\s]+/, '').trim() || unitOf(l), q = n1 ? `${n1.toLocaleString('en-US')} ${u}`.trim() : ''; if (n1 !== (l.n || 0) || (n1 && q !== l.qty)) set(i, (y) => ({ ...y, n: n1 || undefined, qty: q, amount: n1 && y.rate ? Math.round(n1 * y.rate) : y.amount }), 'qty') }} className={cell(prices && 'max-sm:-ml-2 max-sm:w-[5.5rem] max-sm:text-left max-sm:[grid-area:2/1/3/2]', i)} data-po-qty />
+                    <NumBox words text={l.n ? l.qty || String(l.n) : ''} placeholder={l.qty || 'Qty'} aria-label="How much" {...still} onDone={(n1, t) => { const u = t.replace(/^[\d,.\s]+/, '').trim() || unitOf(l), q = n1 ? `${n1.toLocaleString('en-US')} ${u}`.trim() : ''; if (n1 !== (l.n || 0) || (n1 && q !== l.qty)) set(i, (y) => ({ ...y, n: n1 || undefined, qty: q, amount: n1 && y.rate ? payFor(n1, y.rate) : y.amount }), 'qty') }} className={cell(prices && 'max-sm:-ml-2 max-sm:w-[5.5rem] max-sm:text-left max-sm:[grid-area:2/1/3/2]', i)} data-po-qty />
                     {prices && <>
                       <span className="flex items-center sm:contents max-sm:[grid-area:2/2/3/3]"><span className={cn('text-[0.875rem] text-faint sm:hidden', l.free && !l.rate && 'invisible')} aria-hidden>×</span>
-                        <NumBox text={l.rate ? cents(l.rate) : ''} placeholder={l.free ? '' : 'Rate'} aria-label="His rate" {...still} onDone={(r0, t) => { const r = Math.round(r0 * 100) / 100; if (!r && t) return noPay(i); if (r !== (l.rate || 0)) set(i, (y) => paid({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount }), 'rate') }} className={cell('max-sm:w-[4.5rem] max-sm:text-left', i)} data-po-rate />
+                        <NumBox text={l.rate ? cents(l.rate) : ''} placeholder={l.free ? '' : 'Rate'} aria-label="His rate" {...still} onDone={(r0, t) => { const r = Math.round(r0 * 100) / 100; if (!r && t) return noPay(i); if (r !== (l.rate || 0)) set(i, (y) => paid({ ...y, rate: r || undefined, amount: r && y.n ? payFor(y.n, r) : y.amount }), 'rate') }} className={cell('max-sm:w-[4.5rem] max-sm:text-left', i)} data-po-rate />
                       </span>
-                      <NumBox text={l.amount ? fmtMoney(l.amount) : ''} placeholder={l.free ? 'No pay' : 'Pay'} aria-label="His pay" {...still} onDone={(p, t) => { if (!p && t) return noPay(i); if (p !== l.amount || l.free) set(i, (y) => paid({ ...y, amount: p, rate: y.n && p ? Math.round((p / y.n) * 100) / 100 : undefined, free: undefined }), 'pay') }} className={cell(cn('font-medium max-sm:w-[5.75rem] max-sm:self-start max-sm:[grid-area:1/4/2/5]', noPriceYet(l) && '!bg-warn-50', l.free && !l.amount && 'font-normal placeholder:text-muted'), l.amount ? i : undefined)} data-po-pay={l.amount ? '' : l.free ? 'free' : 'none'} />
+                      <NumBox text={l.amount ? pay(l.amount) : ''} placeholder={l.free ? 'No pay' : 'Pay'} aria-label="His pay" {...still} onDone={(p, t) => { if (!p && t) return noPay(i); if (p !== l.amount || l.free) set(i, (y) => paid({ ...y, amount: p, rate: y.n && p ? Math.round((p / y.n) * 100) / 100 : undefined, free: undefined }), 'pay') }} className={cell(cn('font-medium max-sm:w-[6.75rem] max-sm:self-start max-sm:[grid-area:1/4/2/5]', noPriceYet(l) && '!bg-warn-50', l.free && !l.amount && 'font-normal placeholder:text-muted'), l.amount ? i : undefined)} data-po-pay={l.amount ? '' : l.free ? 'free' : 'none'} />
                       {est && <span className="text-right text-[0.9375rem] tnum text-muted max-sm:hidden" data-po-sold>{money(s1)}</span>}
                       {!!s1 && <span className="self-center justify-self-end pr-2 text-[0.8125rem] tnum text-muted sm:hidden [grid-area:2/3/3/5]">of {fmtMoney(s1)}</span>}
                     </>}
@@ -311,11 +314,11 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
                   </div>
                 ) : (
                   <div key={i} className={cn(G, PHONE, 'min-h-10 py-2 text-[0.9375rem] leading-snug', at > 0 && 'border-t border-line-2')} data-po-line={l.itemId || i}>
-                    <span className="min-w-0 break-words text-ink">{l.item}{say(l, a, 'sm:ml-2.5 max-sm:block')}{prices && <span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${cents(l.rate)}` : ''}</span>}</span>
+                    <span className="min-w-0 break-words text-ink">{l.item}{say(l, a, 'sm:ml-2.5 max-sm:block')}{prices && <span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${cents(l.rate)}` : ''}</span>}{was?.(l) && <span className="block text-[0.8125rem] leading-snug tnum text-forest-500" data-po-was>{was(l)}</span>}</span>
                     <span className={cn('text-right tnum text-ink-2', prices && 'max-sm:hidden')}>{l.qty}</span>
                     {prices && <>
                       <span className="text-right tnum text-ink-2 max-sm:hidden">{l.rate ? cents(l.rate) : ''}</span>
-                      <span className={cn('text-right tnum', l.free && !l.amount ? 'text-muted' : 'font-medium text-ink')}>{l.free && !l.amount ? 'No pay' : fmtMoney(l.amount)}{!!s1 && <span className="block text-[0.8125rem] font-normal text-muted sm:hidden">of {fmtMoney(s1)}</span>}</span>
+                      <span className={cn('text-right tnum', l.free && !l.amount ? 'text-muted' : 'font-medium text-ink')}>{l.free && !l.amount ? 'No pay' : pay(l.amount)}{!!s1 && <span className="block text-[0.8125rem] font-normal text-muted sm:hidden">of {fmtMoney(s1)}</span>}</span>
                       {est && <span className="text-right tnum text-muted max-sm:hidden" data-po-sold>{money(s1)}</span>}
                     </>}
                   </div>
@@ -445,25 +448,35 @@ export function BulkBar({ rows, start, onShow, onApply, onClose }: { rows: BulkR
   )
 }
 
-/** what was just done on the lines, at the foot of them: many changed at once (with a way back), a price kept as his, or
- *  one he had already, asked about: this PO only, or from now on */
-export type Kept = { crew: PersonKey; /** many at once: what it did */ did?: string; saved: { itemId: string; name: string; /** 0: no pay */ rate: number }[]; ask: { itemId: string; name: string; rate: number; /** 0: it had no pay (or no price) */ was: number }[] }
-export function KeptBar({ k, onSave, onUndo, onClose }: { k: Kept; onSave: () => void; onUndo: () => void; onClose: () => void }) {
-  const he = PEOPLE[k.crew].short, a = k.ask[0], v = k.saved[0]
+/** what was just done on the lines, at the foot of them: many changed at once (with a way back); the prices that are his from now on
+ *  (or only on this PO); and one that's asked about, because it isn't what the rest of that work is paid */
+export type Kept = { crew: PersonKey; /** typed over the lines, for work he had no price for: there's nothing to keep it to */ fresh?: boolean; /** many at once: what it did */ did?: string; saved: { itemId: string; name: string; /** 0: no pay */ rate: number }[]; ask: { itemId: string; name: string; rate: number; /** 0: it had no pay (or no price) */ was: number }[] }
+export function KeptBar({ k, onSave, onUndo, onOnce, onClose }: { k: Kept; onSave: () => void; /** what was done, taken back */ onUndo?: () => void; onOnce: () => void; onClose: () => void }) {
+  const he = PEOPLE[k.crew].short, a = k.ask[0], v = k.saved[0], n = k.saved.length
   if (!k.did && !a && !v) return null
-  const LINK = 'rounded-lg px-1.5 py-1 font-semibold text-brand-700 hover:underline'
+  const LINK = 'shrink-0 rounded-lg px-1.5 py-1 font-semibold text-brand-700 hover:underline'
+  const SHUT = <button type="button" onClick={onClose} aria-label="Close" className="-mr-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-forest-500 hover:bg-white/70" data-rate-close><X className="h-4 w-4" /></button>
+  const said = k.saved.slice(0, 3).map((x) => `${x.name} ${x.rate ? cents(x.rate) : 'no pay'}`).join(', ')
   return (
     <div className="mb-2 rounded-[0.875rem] border border-forest-200 bg-[#eff5f1] px-4 py-3 text-[0.9375rem] leading-snug text-ink shadow-[0_0.625rem_1.75rem_-0.75rem_rgba(28,48,40,.4)]" data-rate-kept={a ? 'ask' : v ? 'saved' : 'did'}>
-      {(k.did || !a) && (
+      {k.did && (
         <div className="flex items-center gap-3">
           <Check className="h-4 w-4 shrink-0 text-forest-600" strokeWidth={2.8} aria-hidden />
-          <span className="min-w-0 flex-1">{k.did || (k.saved.length === 1 ? (v.rate ? `Saved. ${he} gets ${cents(v.rate)} for ${v.name} from now on.` : `Saved. No pay for ${v.name} from now on.`) : `Saved. ${he}’s ${k.saved.length} prices, from now on.`)}</span>
-          <button type="button" onClick={onUndo} className={LINK} data-rate-undo>Undo</button>
-          {!a && <button type="button" onClick={onClose} aria-label="Close" className="-mr-1.5 inline-flex h-8 w-8 items-center justify-center rounded-lg text-forest-500 hover:bg-white/70" data-rate-close><X className="h-4 w-4" /></button>}
+          <span className="min-w-0 flex-1">{k.did}</span>
+          {onUndo && <button type="button" onClick={onUndo} className={LINK} data-rate-undo>Undo</button>}
+          {!a && SHUT}
+        </div>
+      )}
+      {v && (
+        <div className={cn('flex items-center gap-3', k.did && 'mt-2.5 border-t border-forest-200 pt-2.5')} data-rate-saved={n}>
+          <Check className={cn('h-4 w-4 shrink-0 text-forest-600', k.did && 'invisible')} strokeWidth={2.8} aria-hidden />
+          <span className="min-w-0 flex-1">{n > 1 ? `${he}’s prices from now on: ${said}${n > 3 ? `, and ${n - 3} more` : ''}.` : v.rate ? `Saved. ${he} gets ${cents(v.rate)} for ${v.name} from now on.` : `Saved. No pay for ${v.name} from now on.`}</span>
+          <button type="button" onClick={k.fresh && onUndo ? onUndo : onOnce} className={LINK} {...(k.fresh ? { 'data-rate-undo': '' } : { 'data-rate-only': '' })}>{k.fresh ? 'Undo' : 'Only this PO'}</button>
+          {!a && !k.did && SHUT}
         </div>
       )}
       {a && (
-        <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2', k.did && 'mt-2.5 border-t border-forest-200 pt-2.5')}>
+        <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2', (k.did || v) && 'mt-2.5 border-t border-forest-200 pt-2.5')}>
           <span className="min-w-0 flex-1 max-sm:basis-full" data-rate-ask>{k.ask.length > 1 ? <>Are these {k.ask.length} {he}’s new prices?</> : !a.rate ? <>No pay for {a.name} on every PO?</> : <>Is {cents(a.rate)} for {a.name} {he}’s new price? It was {a.was ? cents(a.was) : 'no pay'}.</>}</span>
           <span className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1"><Button onClick={onClose} data-rate-once>Only this PO</Button><Button variant="primary" onClick={onSave} data-rate-save>Yes, from now on</Button></span>
         </div>

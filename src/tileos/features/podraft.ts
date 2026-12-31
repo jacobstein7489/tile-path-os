@@ -6,6 +6,7 @@
 import type { Store } from '@/tileos/store'
 import type { IPO, IPOLine } from '@/tileos/data/field'
 import { fmtMoney, type Job } from '@/tileos/data/model'
+import { byRate, payFor } from '@/lib/poline'
 import { lineKey } from './flows2'
 import { blankPO, type EstPO } from './poest'
 import { isGettingReady } from './steps'
@@ -42,24 +43,43 @@ export function linesWith(base: Row[], e: Edits, crew: string | undefined, rate:
       const c = e.set[l.k]
       if (!c) return l
       const n = c.n === undefined ? l.n : c.n || undefined
-      return { ...l, item: c.item ?? l.item, ...(c.n === undefined ? {} : { n, qty: qtyOf(n, unitOf(l.qty)), amount: n && l.rate ? Math.round(n * l.rate) : 0 }) }
+      return { ...l, item: c.item ?? l.item, ...(c.n === undefined ? {} : { n, qty: qtyOf(n, unitOf(l.qty)), amount: n && l.rate ? payFor(n, l.rate) : 0 }) }
     }),
-    ...e.add.map(({ unit = '', ...a }) => { const r = a.itemId ? rate(a.itemId) : 0; return { ...a, qty: qtyOf(a.n, unit), ...(r ? { rate: r } : {}), amount: a.n && r ? Math.round(a.n * r) : 0 } }),
+    ...e.add.map(({ unit = '', ...a }) => { const r = a.itemId ? rate(a.itemId) : 0; return { ...a, qty: qtyOf(a.n, unit), ...(r ? { rate: r } : {}), amount: a.n && r ? payFor(a.n, r) : 0 } }),
   ]
   const his = (crew && e.price[crew]) || {}
   return work.map((l) => {
     const p = his[l.k]
     if (!p) return l
-    const amount = p.pay ?? (l.n && p.rate ? Math.round(l.n * p.rate) : 0), { free: _was, ...rest } = l
+    const amount = p.pay ?? (l.n && p.rate ? payFor(l.n, p.rate) : 0), { free: _was, ...rest } = l
     return { ...rest, rate: p.rate, amount, ...(p.free && !amount ? { free: true } : {}) }
   })
 }
+/** (Dec 31, 17:04, Jacob: "when I adjust something on the PO for square footage… I should know that I adjusted 3% from it") */
+export function byPct(was: number, now: number): string {
+  if (!(was > 0) || Math.abs(was - now) < 0.005) return ''
+  const p = (Math.abs(now - was) / was) * 100, n = p >= 1 ? Math.round(p) : Math.max(0.1, Math.round(p * 10) / 10)
+  return `${n}% ${now < was ? 'less' : 'more'}`
+}
+/** how much of it the estimate has, when the PO has more or less: "Estimate 396 SF, 3% less" */
+const qtyWas = (b: IPOLine | undefined, l: IPOLine) => (b?.n && (l.n || 0) !== b.n ? `Estimate ${b.qty}${l.n ? `, ${byPct(b.n, l.n)}` : ''}` : '')
 /** (Dec 30, 12:09, Jacob: "trying to see if the adjustment should show… every time I edit it to show what was edited") what a line was
  *  before it was changed here: how much the estimate has, his usual price. The same as it was: nothing. The office's eyes only */
 export function wasOf(b: IPOLine | undefined, l: IPOLine): string {
-  const q = !!b?.n && (l.n || 0) !== b.n ? b.qty : '', r = b?.rate && (l.rate || 0) !== b.rate ? fmtMoney(b.rate, { cents: b.rate % 1 !== 0 }) : ''
-  const f = b?.free && l.amount ? 'no pay' : b && !b.free && !b.rate && l.free ? 'no price' : ''
-  return q || r || f ? `Was ${[q, r || f].filter(Boolean).join(' at ')}` : ''
+  const r = b?.rate && (l.rate || 0) !== b.rate ? `was ${fmtMoney(b.rate, { cents: b.rate % 1 !== 0 })}` : ''
+  const f = b?.free && l.amount ? 'was no pay' : b && !b.free && !b.rate && l.free ? 'had no price' : ''
+  return [qtyWas(b, l), r || f].filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase())
+}
+/** a PO beside the estimate it's from, once it's saved or out: what's more or less of on a line, what isn't on the estimate, and all of it in a
+ *  few words. One from before its lines came in by room can't be held against it line by line: nothing's said */
+export function besideEst(est: IPOLine[] | undefined, lines: Row[]): { of: (l: IPOLine & { k?: string }) => string; words: string } | undefined {
+  if (!est?.length || !lines.length) return undefined
+  const base = new Map(keyed(est).map((b) => [b.k, b])), on = lines.filter((l) => base.has(l.k))
+  if (on.length < lines.length * 0.6) return undefined
+  const more = lines.length - on.length, off = base.size - on.length, sf = (ls: IPOLine[]) => ls.reduce((n, l) => n + (/\bSF\b/i.test(l.qty) ? l.n || 0 : 0), 0)
+  const was = on.map((l) => base.get(l.k)!), other = on.filter((l) => !/\bSF\b/i.test(base.get(l.k)!.qty) && !!base.get(l.k)!.n && l.n !== base.get(l.k)!.n).length, p = byPct(sf(was), sf(on)), say = (n: number, w: string) => (n ? `${n} ${n === 1 ? 'line' : 'lines'} ${w}` : '')
+  const words = [p && `${p} square feet`, other ? `${other} other ${other === 1 ? 'quantity' : 'quantities'} changed` : '', say(more, 'added'), say(off, 'taken off')].filter(Boolean).join(', ')
+  return { of: (l) => (l.k && base.has(l.k) ? qtyWas(base.get(l.k), l) : l.item.trim() ? 'Not on the estimate' : ''), words: words ? `Against the estimate: ${words}` : '' }
 }
 /** all of it as it was: the estimate's quantities and his usual prices. What was taken off, added or named here stays */
 export function asItWas(e: Edits, base: Row[], crew: string): Edits {
@@ -83,7 +103,7 @@ export function changed(e: Edits, before: Row[], after: (IPOLine & { k?: string 
       /* how much changed: the pay follows the rate again */
       Object.values(out.price).forEach((m) => { if (m[b.k]?.rate) delete m[b.k].pay })
     } else if (crew && ((a.rate || 0) !== (b.rate || 0) || a.amount !== b.amount || !!a.free !== !!b.free)) {
-      const same = !!a.rate && !!a.n && Math.round(a.rate * a.n) === a.amount
+      const same = byRate(a)
       out.price[crew] = { ...out.price[crew], [b.k]: { rate: a.rate, ...(same ? {} : { pay: a.amount }), ...(a.free && !a.amount ? { free: true } : {}) } }
     }
   })
@@ -106,9 +126,9 @@ export function editsFrom(lines: IPOLine[], base: Row[], crew: string): Edits {
       left.delete(l.k)
       if ((l.n || 0) !== (b.n || 0)) e.set[k] = { n: l.n || 0 }
       /* (one saved with a line that has no pay now, and no price typed for it: it's the same line) */
-      if ((l.rate || 0) === (b.rate || 0) && l.amount === Math.round((l.n || 0) * (b.rate || 0)) && (!l.free || b.free)) return
+      if ((l.rate || 0) === (b.rate || 0) && (byRate(l) || l.amount === payFor(l.n, b.rate)) && (!l.free || b.free)) return
     } else e.add.push({ k, item: l.item, n: l.n, unit: unitOf(l.qty), itemId: l.itemId, room: l.room, ...(l.floor ? { floor: l.floor } : {}), note: l.note })
-    if (l.rate || l.amount || l.free) { const same = !!l.rate && !!l.n && Math.round(l.rate * l.n) === l.amount; e.price[crew] = { ...e.price[crew], [k]: { rate: l.rate, ...(same ? {} : { pay: l.amount }), ...(l.free && !l.amount ? { free: true } : {}) } } }
+    if (l.rate || l.amount || l.free) { const same = byRate(l); e.price[crew] = { ...e.price[crew], [k]: { rate: l.rate, ...(same ? {} : { pay: l.amount }), ...(l.free && !l.amount ? { free: true } : {}) } } }
   })
   e.off = [...left.keys()]
   return e

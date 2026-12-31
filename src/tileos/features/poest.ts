@@ -11,6 +11,7 @@ import { headParts } from '@/lib/estheads'
 import { asideSays, memoSays, noPrice } from '@/lib/memo'
 import { qbRooms, calm } from './qbestlist'
 import { unpaidOf, type PayRule, type Unpaid } from '@/lib/unpaid'
+import { payFor } from '@/lib/poline'
 
 type S = Pick<Store, 'jobs' | 'items' | 'rules'>
 /** work installers aren't paid for (lib/unpaid): saddles aren't on his PO, metals are on it with no pay, until someone says otherwise
@@ -90,7 +91,7 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
     /* the estimate's own words, when they say more than the item's name — or what a whole room's price is for */
     const memo = memoOf(l), more = (it && words && words.toLowerCase() !== name.toLowerCase() ? memo : memo.slice(1)).join('\n')
     const note = covers.length ? `Includes ${Array.from(new Set(covers.map((c) => { const n1 = itemFor(c)?.name, m = n1 ? memoSays(c.desc, n1) : ''; return n1 ? `${n1}${m ? ` (${m})` : ''}` : wordsOf(c) }))).join(', ')}` : more
-    lines.push({ item: name, ...(it ? { itemId: it.id } : {}), n, ...(r ? { rate: r } : {}), qty, amount: Math.round(n * r), ...(room ? { room } : {}), ...(floor ? { floor } : {}), ...(note ? { note } : {}), ...(about ? { about } : {}), ...(un ? { free: true } : {}) })
+    lines.push({ item: name, ...(it ? { itemId: it.id } : {}), n, ...(r ? { rate: r } : {}), qty, amount: payFor(n, r), ...(room ? { room } : {}), ...(floor ? { floor } : {}), ...(note ? { note } : {}), ...(about ? { about } : {}), ...(un ? { free: true } : {}) })
     sold.push(l.amount || 0)
   }
   for (const e of ests) {

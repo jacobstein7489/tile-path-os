@@ -4,6 +4,7 @@
  * What it comes to is worked out before anything's kept. No store, no screen */
 import type { IPOLine } from '@/tileos/data/field'
 import { stoneIn } from '@/lib/memo'
+import { payFor, sumOf } from '@/lib/poline'
 
 export type BulkRow = IPOLine & { k?: string }
 /** (Dec 30, 20:34, Jacob: "marble we pay more") `stone:Marble`: every line that's marble, by its name, its memo, or what's said of its room */
@@ -27,7 +28,7 @@ export const picks = (what: BulkWhat) => (l: IPOLine) => what === 'all' || (what
 const two = (n: number) => Math.round(n * 100) / 100
 /** a percent off a quantity, the way anyone would write it: 25.7, 141 (never 140.6) */
 const some = (n: number) => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10)
-const sum = (ls: IPOLine[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
+const sum: (ls: IPOLine[]) => number = sumOf
 
 export type BulkGroup = { what: BulkWhat; label: string; lines: number; sf: number; unit: string; /** one of the kinds the line over it is made of */ under?: boolean; /** it's only this one kind: its own name */ only?: string }
 /** what there is to change: everything, the floors, the walls, then each other kind of work, the ones with most lines first.
@@ -70,20 +71,20 @@ export function bulkOn(rows: BulkRow[], mine: (l: BulkRow, i: number) => boolean
     if (how === 'rate') {
       if (!l.n || !(value > 0)) return l0
       hit.push(i)
-      return { ...l, rate: two(value), amount: Math.round(l.n * two(value)) }
+      return { ...l, rate: two(value), amount: payFor(l.n, two(value)) }
     }
     if (how === 'percent') {
       if (!value || (!l.amount && !l.rate)) return l0
       hit.push(i)
       const x = 1 + value / 100
-      if (l.rate && l.n) { const r = Math.max(0, two(l.rate * x)); return { ...l, rate: r || undefined, amount: Math.round(l.n * r) } }
+      if (l.rate && l.n) { const r = Math.max(0, two(l.rate * x)); return { ...l, rate: r || undefined, amount: payFor(l.n, r) } }
       return { ...l, amount: Math.max(0, Math.round(l.amount * x)) }
     }
     if (!counts(l) || !(share > 0)) return l0
     hit.push(i)
     const n = some(l.n! * (1 - share))
     off += l.n! - n
-    return { ...l0, n: n || undefined, qty: n ? `${n.toLocaleString('en-US')} ${unit(l)}`.trim() : '', amount: l.rate ? Math.round(n * l.rate) : Math.round(l.amount * (1 - share)) }
+    return { ...l0, n: n || undefined, qty: n ? `${n.toLocaleString('en-US')} ${unit(l)}`.trim() : '', amount: l.rate ? payFor(n, l.rate) : Math.round(l.amount * (1 - share)) }
   })
   return { rows: next, hit, before: sum(rows), after: sum(next), off: two(off), unit: said }
 }
@@ -97,7 +98,7 @@ export function areasOf<T extends IPOLine>(rows: T[]): Area<T>[] {
     let a = out.find((x) => x.room.toLowerCase() === room.toLowerCase())
     if (!a) out.push((a = { key: room || '-', room, floor: '', lines: [], sum: 0 }))
     a.floor ||= l.floor || ''
-    a.lines.push({ l, i }); a.sum += l.amount || 0
+    a.lines.push({ l, i }); a.sum = Math.round((a.sum + (l.amount || 0)) * 100) / 100
   })
   return out
 }

@@ -6,6 +6,7 @@
  * No store and no screen here: it's tested on its own (potalkui draws it) */
 import { fmtMoney } from '@/tileos/data/model'
 import { areaParts } from '@/lib/estheads'
+import { payFor, sumOf } from '@/lib/poline'
 import { areasOf, bulkOn, isFloor, isWall, stoneOf, type BulkRow } from './pobulk'
 import { jsonIn } from './reader'
 
@@ -60,7 +61,7 @@ const isKind = (k: Codes['kinds'][number], l: BulkRow) => (k.stone ? stoneOf(l) 
 
 /** what the AI is asked: the PO in codes, what can be done, and what was said */
 export function talkPrompt(o: TalkOn, turns: Turn[], words: string): string {
-  const c = codesOf(o), sum = (ls: BulkRow[]) => ls.reduce((n, l) => n + (l.amount || 0), 0)
+  const c = codesOf(o), sum: (ls: BulkRow[]) => number = sumOf
   const sf = (ls: BulkRow[]) => { const n = two(ls.filter((l) => /\bSF\b/i.test(l.qty)).reduce((k, l) => k + (l.n || 0), 0)); return n ? `, ${n.toLocaleString('en-US')} SF` : '' }
   const line = (l: BulkRow) => {
     const mark = isFloor(l) ? ' [floor]' : isWall(l) ? ' [wall]' : '', note = [l.note, l.about].filter(Boolean).join('. ').replace(/\s+/g, ' ').slice(0, 90)
@@ -151,7 +152,7 @@ type W = { code: string; l: BulkRow; hit: boolean }
 const some = (n: number) => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10)
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 export function doTalk(o: TalkOn, ops: Op[]): TalkDone {
-  const c = codesOf(o), before = o.rows.reduce((n, l) => n + (l.amount || 0), 0)
+  const c = codesOf(o), before = sumOf(o.rows)
   let w: W[] = o.rows.map((l, i) => ({ code: String(i + 1), l, hit: false }))
   const did: string[] = [], back: string[] = [], rates = new Map<string, TalkDone['rates'][number]>(), rules: TalkDone['rules'] = []
   let undo = false, show: TalkDone['show'], missed = false
@@ -189,7 +190,7 @@ export function doTalk(o: TalkOn, ops: Op[]): TalkDone {
     if (p.op === 'add') {
       const it = o.items.find((i) => i.name.toLowerCase() === p.work!.toLowerCase()) || (kindBy(p.work!) && o.items.find((i) => i.id === kindBy(p.work!)!.key)), a = p.area ? areaBy(p.area) : undefined, like = a && w.find((x) => roomKey(x.l.room) === a.key)?.l
       const n = p.qty || (p.pay ? undefined : 1), u = p.unit || (it && !/^(?:EA|LS|pc)$/i.test(it.unit) ? it.unit : ''), rate = p.rate ?? (p.pay ? undefined : it ? o.rate(it.id) || undefined : undefined)
-      const amount = p.pay ?? (n && rate ? Math.round(n * rate) : 0), room = like?.room || (a ? c.areas.find((x) => x.code === a.code)!.name : /^A\d+$/i.test(p.area || '') ? '' : p.area || '')
+      const amount = p.pay ?? (n && rate ? payFor(n, rate) : 0), room = like?.room || (a ? c.areas.find((x) => x.code === a.code)!.name : /^A\d+$/i.test(p.area || '') ? '' : p.area || '')
       const l: BulkRow = { item: it?.name || p.work!, ...(it ? { itemId: it.id } : {}), n, qty: n ? `${n.toLocaleString('en-US')}${u ? ` ${u}` : ''}` : '', ...(rate || (p.pay && n) ? { rate: rate || two(p.pay! / n!) } : {}), amount, ...(room ? { room } : {}), ...(like?.floor ? { floor: like.floor } : {}) }
       const last = room ? w.map((x) => roomKey(x.l.room)).lastIndexOf(roomKey(room)) : -1
       w.splice(last < 0 ? w.length : last + 1, 0, { code: `N${w.length}`, l, hit: true })
@@ -226,9 +227,9 @@ export function doTalk(o: TalkOn, ops: Op[]): TalkDone {
       const off = to - has.reduce((k, x) => k + x.l.amount, 0), big = has.reduce((a, b) => (b.l.amount > a.l.amount ? b : a))
       if (off) put([big], (l) => { const amount = Math.max(0, l.amount + off); return { ...l, amount, rate: l.n ? two(amount / l.n) || undefined : l.rate } })
       did.push(who === 'Everything' ? `the PO comes to ${cash(to)}` : `${who} comes to ${cash(to)}`)
-    } else if (p.op === 'qty') { put(xs, (l) => { const u = unitOf(l); return { ...l, n: n || undefined, qty: n ? `${n.toLocaleString('en-US')}${u ? ` ${u}` : ''}` : '', amount: n && l.rate ? Math.round(n * l.rate) : l.amount } }); did.push(`${who}: ${n.toLocaleString('en-US')}${unitOf(xs[0].l) ? ` ${unitOf(xs[0].l)}` : ''}`) }
+    } else if (p.op === 'qty') { put(xs, (l) => { const u = unitOf(l); return { ...l, n: n || undefined, qty: n ? `${n.toLocaleString('en-US')}${u ? ` ${u}` : ''}` : '', amount: n && l.rate ? payFor(n, l.rate) : l.amount } }); did.push(`${who}: ${n.toLocaleString('en-US')}${unitOf(xs[0].l) ? ` ${unitOf(xs[0].l)}` : ''}`) }
     else if (p.op === 'less') {
-      if (n > 0) { if (!bulk(xs, 'less', n, own)) { missed = true; continue } } else put(xs.filter((x) => x.l.n && (own || /\bSF\b/i.test(x.l.qty))), (l) => { const q = some(l.n! * (1 - n / 100)), u = unitOf(l); return { ...l, n: q, qty: `${q.toLocaleString('en-US')}${u ? ` ${u}` : ''}`, amount: l.rate ? Math.round(q * l.rate) : Math.round(l.amount * (1 - n / 100)) } })
+      if (n > 0) { if (!bulk(xs, 'less', n, own)) { missed = true; continue } } else put(xs.filter((x) => x.l.n && (own || /\bSF\b/i.test(x.l.qty))), (l) => { const q = some(l.n! * (1 - n / 100)), u = unitOf(l); return { ...l, n: q, qty: `${q.toLocaleString('en-US')}${u ? ` ${u}` : ''}`, amount: l.rate ? payFor(q, l.rate) : Math.round(l.amount * (1 - n / 100)) } })
       did.push(`${who}: ${Math.abs(n)}% ${n > 0 ? 'less' : 'more'} square feet`)
     } else if (p.op === 'free') { put(xs, (l) => (l.free && !l.amount ? l : { ...paid(l), rate: undefined, amount: 0, free: true })); keep(xs, 0, p.always); did.push(`no pay for ${who}${p.always ? ' from now on' : ''}`) }
     else if (p.op === 'off') {
@@ -236,7 +237,7 @@ export function doTalk(o: TalkOn, ops: Op[]): TalkDone {
       const gone = new Set(xs); w = w.filter((x) => !gone.has(x)); did.push(`${who} ${/^(?:All |Everything|\d+ lines|\d+ areas)/.test(who) ? 'taken off' : 'is off'}${p.always ? ', on every PO' : ''}`)
     } else if (p.op === 'name') { put(xs, (l) => ({ ...l, item: p.to! })); did.push(`now “${p.to}”`) }
   }
-  const rows = w.map((x) => x.l), after = rows.reduce((n, l) => n + (l.amount || 0), 0), diff = after - before
+  const rows = w.map((x) => x.l), after = sumOf(rows), diff = after - before
   const words = did.map((x, i) => (i ? x.replace(/^(All|Everything|Floors|Walls)\b/, (m) => m.toLowerCase()) : x.charAt(0).toUpperCase() + x.slice(1))).join(', ')
   return {
     rows, hit: w.map((x, i) => (x.hit ? i : -1)).filter((i) => i >= 0), before, after,
