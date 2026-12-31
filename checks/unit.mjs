@@ -352,4 +352,21 @@ is('all of it is there and the app never heard: that counts', await up({ set: ()
   /* what a download is called */
   const Sv = await load('tileos/lib/savefile.ts'); is('a download’s name', [Sv.saveName(['4 Sample', 'Powder room', 'Dec 29'], { video: true, type: 'video/quicktime' }), Sv.saveName(['A/B: "x"', undefined, 'Dec 29'], { video: false, was: 'IMG_1.HEIC' }), Sv.saveName([], { video: true })], ['4 Sample, Powder room, Dec 29.mov', 'A B x, Dec 29.heic', 'Video.mp4']); is('two of the same', Sv.eachOwn(['a.jpg', 'a.jpg', 'b.jpg']), ['a.jpg', 'a (2).jpg', 'b.jpg']); is('storage is asked to keep it, not open it', [Sv.keepLink('https://x/object/sign/b/1.mov?token=1', 'A, B.mov'), Sv.keepLink('blob:1', 'x')], ['https://x/object/sign/b/1.mov?token=1&download=A%2C%20B.mov', 'blob:1'])
 }
+/* ---- (Dec 30, 18:47) a discount tried on an estimate, only to look: what it comes to, and how far down it can go */
+{ const C = await load('tileos/features/trycut.ts')
+  const R = [{ k: 'a', item: 'Floor Tile Install', itemId: 'f', n: 100, qty: '100 SF', amount: 0, sold: 1800 }, { k: 'b', item: 'Floor Tile Install', itemId: 'f', n: 50, qty: '50 SF', amount: 0, sold: 900 }, { k: 'c', item: 'Wall Tile Install', itemId: 'w', n: 200, qty: '200 SF', amount: 0, sold: 4400 }, { k: 'd', item: 'Niche Install', itemId: 'n', n: 1, qty: '1', amount: 0, sold: 0 }]
+  const all = 8000, cut = (what, how, v) => { const d = C.cutOf(R, all, { what, how, v }); return d && [d.sold, d.off] }
+  is('all of it: a percent, dollars, a new price', [cut('all', 'pct', 10), cut('all', 'off', 500), cut('all', 'set', 7000)], [[7200, 800], [7500, 500], [7000, 1000]])
+  is('nothing typed, or more off than there is: nothing', [cut('all', 'pct', 0), cut('all', 'off', 9000), C.cutOf([], 0, { what: 'all', how: 'pct', v: 10 })], [null, null, null])
+  const f = C.cutOf(R, all, { what: 'floors', how: 'set', v: 16 }); is('the floors at $16: only their lines, and the price of one before and after', [f.sold, f.off, [...f.lines], f.each, f.unit], [7700, 300, [['a', 1600], ['b', 800]], [18, 16], 'SF'])
+  is('dollars off one kind of work: shared by its lines', [...C.cutOf(R, all, { what: 'item:f', how: 'off', v: 270 }).lines], [['a', 1620], ['b', 810]])
+  is('a kind with nothing priced on it', C.cutOf(R, all, { what: 'item:n', how: 'pct', v: 10 }), null)
+  is('the lowest it can go to at half', [C.leastFor(18250, 50), C.leastFor(100, 45), C.leastFor(0, 50)], [36500, 223, 0])
+  is('how much off that is, never said as more than it is', [C.pctOff(52020, 36500), C.pctOff(1000, 975), C.pctOff(1000, 999)], [29, 2.5, 0.1]) }
+{ const W = await load('tileos/features/estlist.ts'), items = [{ id: 'f', name: 'Floor Tile Install', qb: 'Floor Tile Install', unit: 'SF', type: 'labor' }, { id: 'w', name: 'Wall Tile Install', qb: 'Wall Tile Install', unit: 'SF', type: 'labor' }]
+  const L = [{ k: 'h', kind: 'head', text: 'KITCHEN', amount: 0 }, { k: '1', kind: 'work', text: 'Floor', item: 'Floor Tile Install', qty: 100, rate: 18, amount: 1800 }, { k: '2', kind: 'work', text: 'Floor by the sink (26sf)', item: 'Floor Tile Install', qty: 1, rate: 468, amount: 468 }, { k: '3', kind: 'work', text: 'Wall', item: 'Wall Tile Install', qty: 10, rate: 22, amount: 220 }]
+  const at = (c) => W.withCut({ items }, L, c)
+  is('put on the estimate: the new price on each floor line, also one written as “1” with its size in the words', at({ what: 'floors', how: 'set', v: 16 }).map((l) => [l.rate ?? null, l.amount]), [[null, 0], [16, 1600], [416, 416], [22, 220]])
+  is('…on all of it: one more line', (({ kind, text, qty, rate, amount }) => ({ kind, text, qty, rate, amount }))(at({ what: 'all', how: 'pct', v: 10 }).at(-1)), { kind: 'work', text: 'Discount 10%', qty: 1, rate: -248.8, amount: -248.8 })
+  is('…to a new price', at({ what: 'all', how: 'set', v: 2400 }).reduce((n, l) => n + l.amount, 0), 2400) }
 console.log(`${ok} ok, ${bad} failed`); process.exit(bad ? 1 : 0)

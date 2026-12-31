@@ -43,9 +43,15 @@ const V = (s) => `${s}:visible`
     is(T('approved: it’s a project, and the same window goes on, as it was'), [await st(p, (s) => Object.keys(s.jobs).length), await st(p, (s) => s.modals.map((m) => m.t)), await text('[data-ipo-total]'), await text('[data-book-send]')], [jobs + 1, ['book'], '$1,760', 'Send to Leo · $1,760'])
     is(T('what was changed is kept on the project'), await st(p, (s) => { const j = Object.values(s.jobs).find((x) => x.qb?.ids?.includes('e7')); return [j.name, Object.values(j.qb.work?.e7?.set || {}).map((x) => x.n)] }), ['19 Orchard Way', [100]]); await shut()
 
+    /* made out to the builder alone: which job it is is asked, and it goes on from there */
+    await p.evaluate(async (APP) => { const R = window.__REAL, was = R.qb.estimates; R.qb.estimates = async () => { const r = await was(); return { ...r, estimates: [...r.estimates, { id: 'e8', doc: '2072', date: '2026-12-23', customer: 'Sample Client', customerId: 'ce8', total: 1800, status: window.__marked.some((m) => m[0] === 'e8') ? 'Accepted' : 'Pending', lines: [{ item: 'Floor Tile Install', qty: 100, rate: 18, amount: 1800, desc: 'Floor Tile Install' }] }] } }; await (await import(`/@fs${APP}/src/tileos/features/qbscope.ts`)).qbEstimatesAll(true) }, APP)
+    await openWin(p, { t: 'book', jobId: 'try:e8', ests: ['e8'] }); await p.click(V('[data-book-quote=leo]')); await p.waitForTimeout(200); await p.click('[data-book-got]'); await p.waitForTimeout(500)
+    is(T('no job on it: asked which one'), await st(p, (s) => s.modals.map((m) => m.t)), ['book', 'qbwon']); await p.fill('[data-qb-won-name]', '8 Fern Hill'); await p.click('[data-qb-won-go]'); await p.waitForTimeout(800)
+    is(T('…and the same PO goes on under it'), [await st(p, (s) => s.modals.map((m) => m.t)), await text('[data-po-job]') ?? await text('[data-po-top] .font-display'), await text('[data-book-send]')], [['book'], '8 Fern Hill', 'Send to Leo · $650']); await shut()
+
     /* ---- a discount */
     await openWin(p, { t: 'book', jobId: 'harbor' }); await p.click(V('[data-cut-open]')); await p.waitForTimeout(200)
-    is(T('how far down it can go, before anything’s typed'), await text('[data-cut-least]'), 'You can go down to $39,210 with Leo, 24% off.')
+    is(T('how far down it can go, before anything’s typed'), await text('[data-cut-least]'), 'You can go down to $39,210 with Leo.')
     if (!phone) is(T('the box is ready to type in'), await p.evaluate(() => document.activeElement?.hasAttribute('data-cut-v')))
     await p.fill(V('[data-cut-v]'), '10'); await p.waitForTimeout(200)
     is(T('10% off: what it comes to, and who it works with'), [await text('[data-cut-now]'), await text('[data-cut-say]')], ['$46,818', 'Works with Leo and Alex.']); is(T('every percent follows'), await pcts(), ['leo 42', 'alex 45'])
