@@ -6,7 +6,7 @@
  *   What can't start yet, and what's done, aren't on it — just what's left.
  * Tap a line: that one thing in its own window — done there, it closes by itself; it never jumps to another step. */
 import * as React from 'react'
-import { Camera, Play, Plus, UserRound } from 'lucide-react'
+import { Plus, UserRound } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar } from '@/tileos/components/ui/core'
 import { Filter } from '@/tileos/components/ui/page'
@@ -22,13 +22,13 @@ import { installerOf } from '../upcoming'
 import { tagOfTask, TOUCH_WORDS } from '../todokinds'
 import { touchNext, touchWindow } from '../touchnext'
 import { atTouchups } from '../touchfold'
-import { addMedia } from '../touchups'
+import { addMedia, punchDue } from '../touchups'
 import { useDrop } from '@/tileos/lib/dropfiles'
-import { showFile } from '@/tileos/lib/files'
-import type { PunchItem } from '@/tileos/data/work'
+import type { PunchItem, Task } from '@/tileos/data/work'
 import type { FileRec } from '@/tileos/data/jobs'
-import { lineWords } from '../shortnames'
-import { FitLine } from '@/tileos/components/ui/fit'
+import { cleanTitle } from '../mytasks'
+import { DoneFold } from '@/tileos/components/ui/donefold'
+import { Peek } from '@/tileos/components/ui/peek'
 
 import { HereWin, useHere, type Win } from '../here'
 export type LeftRow = {
@@ -179,24 +179,68 @@ export function todoRows(s: Store, job: Job): { rows: LeftRow[]; lead: LeftRow[]
   const rows = [...(nx ? [nx] : []), ...(touchRow && job.stage === 'punch' ? [touchRow] : []), ...rest]
   return { rows, lead: nx ? [nx] : [], inTouch }
 }
-/* Where it stands' To do — (Dec 10) one simple list, the most pressing first: what, and its day. No section for each
- * person (it made a long list): whose it is, in its window — or pick a person on top to see only theirs. The same as
- * Today: no tick boxes; tap the line and its window has the exact button (Done, He said yes, Received…). + Add at the
- * bottom puts one more on the project — the same choices as + New, already for this project */
+/* (Dec 31, 17:12, Jacob, on 114 Park Place: "Book the return visit, you have these two… Then you have check tile and gap, which came from a
+ * WhatsApp. Why wouldn't you have it nicely same way with the video right here?… Why is this separate than this? How should we do this?")
+ * Where it stands' To do: every line has one look, a touch-up and a to-do the same: its words, its photo or video, who does it, when. A tap
+ * opens it. The touch-ups are together under their own band, because the installer does them in one visit: the band has that next step (pick
+ * who, book the visit, check them). The rest is under To do. Only one of the two: no band says so twice. What's done folds away at the end */
+type Line = {
+  key: string; what: string; cap: string; room?: string; media: FileRec[]
+  who?: PersonKey; /** nobody does it yet */ noOne?: boolean; when?: string; late?: boolean; /** fixed, to be checked */ check?: boolean
+  problem?: boolean; quiet?: boolean; bold?: boolean; done?: boolean; win?: Win; open: () => void; /** a picture dropped on it goes on it */ punch?: PunchItem
+  marks?: Record<string, string>
+}
+const mediaOf = (s: Store, ids?: string[]) => (ids || []).map((id) => s.files.find((f) => f.id === id)).filter(Boolean) as FileRec[]
+/** the same words as its window's, without the job's name; a long one, its short line */
+const wordsOf = (t: Task, job: Job) => { const w = cleanTitle(t.title, job); return w.length <= 64 || !t.short ? w : cleanTitle(t.short, job) }
+const dayOnly = (when?: string) => (when && !/^since\b/i.test(when) ? when : '')
 export function WhatsLeft({ job }: { job: Job }) {
   const s = useStore()
-  const { rows, lead } = todoRows(s, job)
+  const { rows } = todoRows(s, job)
   const canAdd = !['crew', 'client', 'accounting'].includes(s.role)
-  const me = meOf(s.role)
+  const me = meOf(s.role), touching = atTouchups(job)
+  const tn = touchNext(s, job), touchRow = rows.find((r) => r.key === 'touchups')
+  const touch: Line[] = !touchRow ? [] : s.punch.filter((p) => p.jobId === job.id && p.status !== 'verified').sort((a, b) => Number(a.status === 'verify') - Number(b.status === 'verify')).map((p) => {
+    const due = punchDue(p), where = p.where && p.where !== 'To place' ? p.where : ''
+    return { key: p.id, what: where ? `${p.text}, ${where}` : p.text, cap: p.text, room: where || undefined, media: mediaOf(s, p.media), who: p.owner as PersonKey | undefined, noOne: !p.owner, when: due?.text || (tn?.step === 'fix' ? tn.when : ''), late: due?.late, check: p.status === 'verify', quiet: /^waiting/i.test(p.note || ''), open: touchRow.open, punch: p, marks: { 'data-left-touchup': p.id } }
+  })
+  const todo: Line[] = rows.filter((r) => r !== touchRow).map((r) => {
+    const t = s.tasks.find((x) => x.id === r.key)
+    return { key: r.key, what: t ? wordsOf(t, job) : r.what, cap: t?.title || r.what, media: mediaOf(s, t?.media), who: r.who, when: dayOnly(r.when), late: r.late, problem: /problem/i.test(r.kind || ''), quiet: r.tone === 'wait', bold: r.next, win: r.win, open: r.open, marks: { 'data-left-row': r.key, 'data-tone': r.tone } }
+  })
   /* the people with something here — you first, the site manager, then by name — to pick one */
   const site = (k: string) => (s.team.find((m) => m.key === k)?.role === 'site' ? 1 : 0)
-  const people = Array.from(new Set(rows.map((r) => r.who).filter(Boolean) as string[]))
+  const people = Array.from(new Set([...todo.map((r) => r.who), ...touch.map((r) => r.who), touchRow?.who].filter(Boolean) as string[]))
     .sort((a, b) => Number(b === me) - Number(a === me) || site(b) - site(a) || (PEOPLE[a as PersonKey]?.short || a).localeCompare(PEOPLE[b as PersonKey]?.short || b))
   const [who, setWho] = React.useState<string>('all')
-  const shown = who === 'all' ? rows : rows.filter((r) => (r.who || '') === who)
+  const mine = (r: Line) => who === 'all' || r.who === who
+  const A = touch.filter((r) => mine(r) || touchRow?.who === who), B = todo.filter(mine)
   /* (Dec 10) a computer: the line whose window is open beside the list, marked — the same as Today */
   const [picked, setPicked] = React.useState('')
   const beside = useStore((x) => x.modals.some((m) => m.inside))
+  const done: Line[] = [
+    ...s.tasks.filter((t) => t.jobId === job.id && t.state === 'done' && !t.step && !t.repeat).map((t) => ({ on: isoFromLabel(t.doneOn) || isoFromLabel(t.doneAt) || '', l: { key: t.id, what: wordsOf(t, job), cap: t.title, media: mediaOf(s, t.media), who: t.owner as PersonKey, win: { t: 'task', id: t.id } as Win, open: () => s.open({ t: 'task', id: t.id }) } })),
+    ...s.punch.filter((p) => p.jobId === job.id && p.status === 'verified').map((p) => ({ on: '', l: { key: p.id, what: p.text, cap: p.text, media: mediaOf(s, p.media), who: p.owner as PersonKey | undefined, open: () => s.open({ t: 'touchups', jobId: job.id }) } })),
+  ].sort((a, b) => b.on.localeCompare(a.on)).slice(0, 40).map(({ on, l }) => ({ ...l, done: true, when: on ? labelFromIso(on) : '' })).filter(mine)
+  const n = A.length + B.length, pics = [...A, ...B].some((r) => r.media.length > 0), bands = !!touchRow && (B.length > 0 || touch.length > 0)
+  const line = (r: Line) => <JobLine key={r.key} r={r} pics={pics} on={beside && picked === r.key} onPick={() => setPicked(r.key)} />
+  const addTouch = canAdd && (
+    <button type="button" onClick={() => s.open({ t: 'punchnew', jobId: job.id, into: tn?.task?.id })} className="flex min-h-[3rem] w-full min-w-0 items-center gap-3 border-t border-line-2 px-5 text-left text-[0.9375rem] font-medium text-brand-700 transition hover:bg-brand-50/50 max-sm:px-4" data-left-add="touchups"><Plus className="h-4 w-4 shrink-0" />Add touch-ups</button>
+  )
+  const touches = (touchRow || touching) && (
+    <React.Fragment key="touch">
+      {bands && touchRow && <Band title="Touch-ups" n={A.length} right={<TouchStep job={job} r={touchRow} />} />}
+      {A.map(line)}
+      {addTouch}
+    </React.Fragment>
+  )
+  const todos = (B.length > 0 || !touching) && (
+    <React.Fragment key="todo">
+      {bands && B.length > 0 && <Band title="To do" n={B.length} />}
+      {B.map(line)}
+      {canAdd && (B.length > 0 || !touchRow) && <AddTodoLine job={job} />}
+    </React.Fragment>
+  )
   return (
     <div className="flex min-w-0 flex-col">
     {/* (Dec 25) the same bar as every tab's: how many (the tab already says "To do"), and whose — everyone's, or one
@@ -204,7 +248,7 @@ export function WhatsLeft({ job }: { job: Job }) {
     <PaperBar mark="data-left-head" lead={
       /* (Dec 25) whose, right beside how many — on a phone too (the way a page's filters sit on its left) */
       <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        <BarSum n={shown.length} one="to do" many="to do" none="Nothing to do" countMark="data-left-count" />
+        <BarSum n={n} one="to do" many="to do" none="Nothing to do" countMark="data-left-count" />
         {people.length > 1 && (
           <span data-left-who>
             <Filter<string> label="Whose" value={who} onChange={(v) => setWho(v)} allLabel="Everyone" icon={<UserRound />} options={people.map((k) => ({ key: k, label: k === me ? 'You' : PEOPLE[k as PersonKey]?.name || k }))} />
@@ -214,21 +258,71 @@ export function WhatsLeft({ job }: { job: Job }) {
     } />
     <section data-whats-left className="overflow-hidden rounded-[0.875rem] border border-line bg-white [&_[data-left-rows]>*:first-child]:border-t-0">
       <div data-left-rows>
-        {shown.map((r) => r.key === 'touchups'
-          ? <TouchBlock key={r.key} r={r} job={job} on={beside && picked === r.key} onPick={() => setPicked(r.key)} />
-          : <LeftLine key={r.key} r={r} grouped={who !== 'all' || lead.includes(r)} on={beside && picked === r.key} onPick={() => setPicked(r.key)} />)}
-        {!shown.length && <div className="border-t border-line-2 px-5 py-6 text-center text-[0.9375rem] text-muted max-sm:px-4" data-left-none>{rows.length ? 'Nothing of theirs here.' : 'Nothing left to do right now.'}</div>}
-        {/* (Dec 10) at its touch-ups: one list — what's added is a touch-up (anything else: the other button) */}
-        {canAdd && atTouchups(job) ? (
-          <div className="flex min-h-[3rem] items-stretch border-t border-line" data-left-add-row>
-            <button type="button" onClick={() => s.open({ t: 'punchnew', jobId: job.id })} className="flex min-w-0 flex-1 items-center gap-3.5 px-4 text-left text-[0.9375rem] font-medium text-brand-700 transition hover:bg-brand-50/50 max-sm:px-3.5" data-left-add="touchups">
-              <span className="inline-flex h-[1.375rem] w-[1.375rem] items-center justify-center"><Plus className="h-4 w-4" /></span><span className="min-w-0">Add touch-ups</span>
-            </button>
-            <button type="button" onClick={() => s.open({ t: 'new', jobId: job.id })} className="shrink-0 px-5 text-[0.875rem] font-medium text-muted transition hover:bg-wash hover:text-ink max-sm:px-4" data-left-add-other>Something else</button>
-          </div>
-        ) : canAdd && <AddTodoLine job={job} />}
+        {touching ? [touches, todos] : [todos, touches]}
+        {!n && !canAdd && <div className="border-t border-line-2 px-5 py-6 text-center text-[0.9375rem] text-muted max-sm:px-4" data-left-none>{rows.length ? 'Nothing of theirs here.' : 'Nothing left to do right now.'}</div>}
+        <DoneFold n={done.length} className="border-t border-line px-5 max-sm:px-4"><div className="[&>*]:bg-[#fcfbf9]">{done.map((r) => <JobLine key={r.key} r={r} pics={done.some((x) => x.media.length > 0)} />)}</div></DoneFold>
       </div>
     </section>
+    </div>
+  )
+}
+/** what the lines under it are, on the same light band as a room's name on a PO */
+function Band({ title, n, right }: { title: string; n: number; right?: React.ReactNode }) {
+  return (
+    <div className="flex min-h-[2.75rem] items-center justify-between gap-3 border-t border-line bg-[#ebf2ed] px-5 py-1.5 max-sm:px-4" data-left-band={title}>
+      <span className="shrink-0 text-[0.9375rem] font-semibold text-forest-800">{title}<span className="ml-2 font-normal tnum text-forest-500">{n}</span></span>
+      {right}
+    </div>
+  )
+}
+/** the touch-ups' next step, on their band: whose turn it is, and the press that does it */
+function TouchStep({ job, r }: { job: Job; r: LeftRow }) {
+  const s = useStore(), tn = touchNext(s, job)
+  if (!tn) return null
+  const may = !['crew', 'client', 'accounting'].includes(s.role), late = r.late && r.when ? r.when : ''
+  const word = tn.step === 'who' ? 'Pick who does them' : tn.step === 'book' ? 'Book the return visit' : tn.step === 'check' ? 'Check them' : ''
+  const go = () => (tn.step === 'book' ? s.open({ t: 'assign', jobId: job.id, crew: tn.crew, start: tn.iso }) : r.open())
+  return (
+    <span className="flex min-w-0 items-center justify-end gap-2.5 text-right text-[0.875rem] leading-tight" data-left-touch-step={tn.step}>
+      {late && <span className="font-medium text-bad-600 max-sm:hidden">{late}</span>}
+      {word && may && <>
+        {tn.who && tn.who !== meOf(s.role) && <span className="shrink-0" title={`${PEOPLE[tn.who]?.short}’s turn`}><Avatar who={tn.who} size={20} /></span>}
+        <button type="button" onClick={go} className="min-h-9 min-w-0 rounded-md font-semibold text-brand-700 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-300" data-left-touch-go>{word}</button>
+      </>}
+    </span>
+  )
+}
+/** one line, whatever it is: its words, its photo or video, who, when. A phone: who and when under its words */
+function JobLine({ r, pics, on, onPick }: { r: Line; /** one of the lines has a picture: their place is kept, so what's after it lines up */ pics: boolean; on?: boolean; onPick?: () => void }) {
+  const s = useStore()
+  /* (Dec 29) a phone: it opens right here, no page over the list */
+  const box = React.useRef<HTMLDivElement>(null), here = useHere(r.win, true), go = () => { if (here.press) { here.press(box.current); return } onPick?.(); r.open() }
+  const drop = useDrop((f) => { if (r.punch) void addMedia(r.punch, f) }, { off: !r.punch || ['client', 'accounting', 'crew'].includes(s.role) })
+  if (here.open) return <div className="border-t border-line-2 px-1" {...r.marks} data-left-open><HereWin w={r.win!} inJob /></div>
+  const when = r.check ? 'To check' : (r.when || '').replace(/^Was due /, ''), late = r.late && !r.done
+  const whenCls = r.check ? 'font-medium text-brand-700' : late ? 'font-medium text-bad-600' : 'text-muted'
+  const name = r.who && PEOPLE[r.who] ? (r.who === meOf(s.role) ? 'You' : PEOPLE[r.who].short) : ''
+  return (
+    <div ref={box} role="button" tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go() }} {...(r.punch ? drop.props : {})}
+      className={cn('relative grid min-h-[3.5rem] w-full min-w-0 cursor-pointer items-center gap-x-4 border-t border-line-2 px-5 py-2 text-left transition row-hover focus-visible:outline-none max-sm:px-4',
+        pics ? 'grid-cols-[minmax(0,1fr)_2.5rem_8.5rem_6rem] max-sm:grid-cols-[minmax(0,1fr)_2.75rem] max-sm:gap-x-3' : 'grid-cols-[minmax(0,1fr)_8.5rem_6rem] max-sm:grid-cols-[minmax(0,1fr)]',
+        drop.over && 'bg-brand-50 ring-2 ring-inset ring-brand-400', on && '!bg-brand-50 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-[3px] before:bg-brand-600')}
+      {...r.marks} data-left-line={r.key} data-left-on={on ? '' : undefined} data-who={r.who}>
+      <span className="min-w-0">
+        <span className="flex min-w-0 items-baseline gap-2">
+          {r.problem && !r.done && <span className="shrink-0 text-[0.8125rem] font-semibold text-bad-700" data-left-problem>Problem</span>}
+          <span className={cn('min-w-0 break-words text-[0.9375rem] leading-[1.375rem]', r.quiet || r.done ? 'text-ink-2' : 'text-ink', r.bold && 'font-semibold')} data-left-what>{r.what}</span>
+        </span>
+        {(name || r.noOne || when) && (
+          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.8125rem] leading-[1.125rem] text-muted sm:hidden" data-left-under>
+            {name && <><Avatar who={r.who!} size={16} /><span>{name}</span></>}{r.noOne && <span className="font-medium text-brand-700">Pick who</span>}
+            {(name || r.noOne) && when && <span aria-hidden>·</span>}{when && <span className={cn('tnum', whenCls)}>{when}</span>}
+          </span>
+        )}
+      </span>
+      {pics && (r.media.length ? <Peek media={r.media} cap={r.cap} room={r.room} className="max-sm:h-11 max-sm:w-11" /> : <span aria-hidden />)}
+      <span className="min-w-0 max-sm:hidden">{r.who ? <Whose who={r.who} /> : r.noOne ? <span className="text-[0.875rem] font-medium text-brand-700">Pick who</span> : null}</span>
+      <span className={cn('whitespace-nowrap text-right text-[0.875rem] tnum max-sm:hidden', whenCls)} data-left-when>{when}</span>
     </div>
   )
 }
@@ -254,86 +348,5 @@ export function AddTodoLine({ job, tight }: { job: Job; tight?: boolean }) {
         ? <button type="submit" className="h-9 shrink-0 rounded-lg bg-brand-600 px-3.5 text-[0.875rem] font-semibold text-white transition hover:bg-brand-700" data-left-add-save>Add</button>
         : <button type="button" onClick={() => s.open({ t: 'new', jobId: job.id })} className="h-9 shrink-0 rounded-lg px-3 text-[0.875rem] font-medium text-muted transition hover:bg-wash hover:text-ink" data-left-add-other>Something else</button>}
     </form>
-  )
-}
-
-/** (Dec 10, Jacob: "don't just write Book the return visit · 2 touch-ups — show the picture so I can right away see: we
- *  have this, we have this") the touch-ups on a project's To do: their next step on top (bold) and its day, then each
- *  one still open under it — its picture first (tap: big; none yet: tap the square to add one, or drop one on it), its
- *  words. Tap anywhere else: their window (beside the list on a computer) */
-function TouchBlock({ r, job, on, onPick }: { r: LeftRow; job: Job; on?: boolean; onPick?: () => void }) {
-  const s = useStore()
-  const tn = touchNext(s, job)
-  const items = s.punch.filter((p) => p.jobId === job.id && p.status !== 'verified').sort((a, b) => Number(a.status === 'verify') - Number(b.status === 'verify'))
-  /* the step alone — the touch-ups are right under it, so no "· 2 touch-ups" */
-  const head = !tn ? r.what : tn.step === 'fix' ? `Touch-ups · ${tn.what}` : tn.step === 'check' ? tn.what : tn.button
-  const when = r.when && !/^since\b/i.test(r.when) ? r.when.replace(/^Was due /, '') : ''
-  const go = () => { onPick?.(); r.open() }
-  return (
-    <div role="button" tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go() }}
-      className={cn('relative w-full min-w-0 cursor-pointer border-t border-line-2 text-left transition row-hover focus-visible:outline-none', on && '!bg-brand-50 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-[3px] before:bg-brand-600')}
-      data-left-row={r.key} data-left-on={on ? '' : undefined} data-tone={r.tone} data-who={r.who} data-kind={r.kind} data-left-touch>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-5 pb-2 pt-3 max-sm:px-4">
-        <span className={cn('max-h-[1.3125rem] min-w-0 overflow-hidden break-words text-[0.9375rem] leading-[1.3125rem] text-ink', r.next && 'font-semibold')} title={r.what} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})}>{head}</span>
-        {when && <span className={cn('whitespace-nowrap text-[0.875rem] tnum max-sm:text-[0.8125rem]', r.late ? 'font-medium text-bad-600' : 'text-muted')} data-left-when-phone>{when}</span>}
-      </div>
-      {items.length > 0 && <div className="flex flex-col gap-1.5 px-5 pb-3 max-sm:px-4" data-left-touchups={items.length}>{items.map((p) => <TouchMini key={p.id} p={p} />)}</div>}
-    </div>
-  )
-}
-/** one touch-up under its line: its picture (more than one: how many, in its corner) — or a square to add one — and its
- *  words; fixed ones say so. A picture dropped on it: on it */
-function TouchMini({ p }: { p: PunchItem }) {
-  const s = useStore()
-  const pick = React.useRef<HTMLInputElement>(null)
-  const media = (p.media || []).map((id) => s.files.find((f) => f.id === id)).filter(Boolean) as FileRec[]
-  const first = media[0]
-  const canAdd = !['client', 'accounting', 'crew'].includes(s.role)
-  const drop = useDrop((f) => void addMedia(p, f), { off: !canAdd })
-  const where = p.where && p.where !== 'To place' ? p.where : ''
-  const video = (f: FileRec) => /^video\//.test(f.type) || /\.(mov|mp4|m4v|webm|3gp)$/i.test(f.name)
-  return (
-    <div className={cn('flex min-w-0 items-center gap-3 rounded-lg', drop.over && 'bg-brand-50 ring-2 ring-brand-400')} {...drop.props} data-left-touchup={p.id}>
-      {first ? (
-        <button type="button" onClick={(e) => { e.stopPropagation(); void showFile(first, media, { cap: p.text, room: where || undefined }) }} aria-label={`See the picture of ${p.text}`} className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-line-2 bg-wash-2" data-left-touch-pic={first.id}>
-          {first.thumb ? <img src={first.thumb} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center bg-ink text-white">{video(first) ? <Play className="h-4 w-4" /> : <Camera className="h-4 w-4" />}</span>}
-          {video(first) && first.thumb && <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white"><Play className="h-4 w-4" /></span>}
-          {media.length > 1 && <span className="absolute bottom-0.5 right-0.5 rounded bg-black/60 px-1 text-[0.6875rem] font-semibold leading-4 text-white tnum" data-left-touch-more>{media.length}</span>}
-        </button>
-      ) : canAdd ? (
-        <>
-          <input ref={pick} type="file" accept="image/*,video/*" multiple className="hidden" aria-label={`Pictures of ${p.text}`} onClick={(e) => e.stopPropagation()} onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; if (l.length) void addMedia(p, l) }} />
-          <button type="button" onClick={(e) => { e.stopPropagation(); pick.current?.click() }} aria-label={`Add a picture of ${p.text}`} title="Add a picture" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#cfc8bc] text-faint transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700" data-left-touch-add><Camera className="h-4 w-4" /></button>
-        </>
-      ) : <span className="h-11 w-11 shrink-0 rounded-lg bg-wash-2" aria-hidden />}
-      <span className="min-w-0 flex-1 break-words text-[0.875rem] leading-snug text-ink-2" data-left-touch-words>{p.text}{where && <span className="text-muted"> · {where}</span>}</span>
-      {p.status === 'verify' && <span className="shrink-0 text-[0.8125rem] font-medium text-brand-700">Fixed · to check</span>}
-    </div>
-  )
-}
-
-/** one line of a project's To do — (Dec 9, 23:21) the same as Today's: what it is, and its day at the right (red when
- *  it's late; a problem's small red dot before it). Whose it is: the name over the lines. How long it's been: in its
- *  window. No arrow, no circle — tap the line, it opens */
-const LINE = 'relative grid min-h-[3.25rem] w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line-2 px-5 py-2.5 text-left transition row-hover focus-visible:outline-none max-sm:px-4'
-export function LeftLine({ r, on, onPick, tight }: { r: LeftRow; /** (Dec 8) under its person's name (the line never says who now) */ grouped?: boolean; /** its window is open beside the list */ on?: boolean; onPick?: () => void; /** in a narrow panel (Projects, beside the list) */ tight?: boolean }) {
-  const problem = /problem/i.test(r.kind || '')
-  /* the day only — "Since Nov 30" is in its window; late says its day in red */
-  const when = r.when && !/^since\b/i.test(r.when) ? r.when.replace(/^Was due /, '') : ''
-  /* (Dec 29) a phone: it opens right here, no page over the list */
-  const box = React.useRef<HTMLDivElement>(null), here = useHere(r.win, true), go = () => { if (here.press) { here.press(box.current); return } onPick?.(); r.open() }
-  if (here.open) return <div className="border-t border-line-2 px-1" data-left-row={r.key} data-left-open><HereWin w={r.win!} inJob /></div>
-  return (
-    <div ref={box} role="button" tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go() }}
-      className={cn(LINE, tight && '!px-4', on && '!bg-brand-50 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-[3px] before:bg-brand-600')} data-left-row={r.key} data-left-on={on ? '' : undefined} data-tone={r.tone} data-who={r.who} data-kind={r.kind}>
-      {/* (Dec 18) one line, the same as Today's: a long one, its first sentence — what doesn't fit is left off at a
-          whole word (its window has all of it) */}
-      <FitLine text={lineWords(r.what)} className={cn('text-[0.9375rem] leading-[1.3125rem]', r.tone === 'wait' ? 'text-muted' : 'text-ink', r.next && 'font-semibold')} data-left-what {...(r.next ? { 'data-left-next': r.key } : {})} />
-      <span className="flex shrink-0 items-center justify-end gap-1.5" data-left-when-cell>
-        {/* (Dec 24, Jacob: "all these dots… no one knows what… means") a problem says so, in a word */}
-        {problem && !r.late && <span className="whitespace-nowrap text-[0.8125rem] font-medium text-bad-700" data-left-problem>Problem</span>}
-        {when && <span className={cn('whitespace-nowrap text-[0.875rem] tnum max-sm:text-[0.8125rem]', r.late ? 'font-medium text-bad-600' : 'text-muted')} data-left-when-phone>{when}</span>}
-      </span>
-    </div>
   )
 }

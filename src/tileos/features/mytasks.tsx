@@ -69,7 +69,7 @@ import { sellsTile } from '@/tileos/data/directory'
 /** a phone: a switch takes its share of the width, its buttons split it evenly — one line; a very narrow phone (or big
  *  text) gives each switch its own line rather than cut a word */
 import { isGcWait, toldGc, gcState, gcWhen, gcProblem, gcSoFar, gcWaits, gcWords, gcMessage, askLabel, askedGc, setNeedBy, openWhatsApp, copyText, startOf, GcMessageBox, GcAnswer } from './gcwait'
-import { TouchupLine, StrayLine, punchDue } from './touchups'
+import { TouchupLine, StrayLine, TouchDoer, touchLead } from './touchups'
 import { addTouchups } from './punch'
 import { holdWords } from './common'
 import { tagOfTask, todosOf, touchupsWords, strayTouchups, TOUCH_WORDS } from './todokinds'
@@ -87,6 +87,7 @@ import { tileStoreOf } from './tiles'
 import { useAtJobCheck, AtJobLine } from './atjob'
 import { lateOf as lateItems } from './late'
 import { DoneFold } from '@/tileos/components/ui/donefold'
+import { CameFrom, cameFrom, withoutQuote } from './camefrom'
 /** (Dec 18) who makes a PO — the same as + New's Purchase order (not the site manager, not the crew) */
 const canOrder = (role: Role) => (['owner', 'pm', 'office', 'estimator', 'materials'] as Role[]).includes(role)
 
@@ -3451,7 +3452,9 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   /* (Dec 1) what it's about, when it only says its name again ("Floor to high" under "Floor to high"): not said twice */
   const detail = t.detail && plainWords(t.detail) !== plainWords(t.title) ? t.detail : ''
   /* (Dec 7) under its name only when it says something new */
-  const detailShown = detail && saysMore(detail, t.title) ? detail : ''
+  /* (Dec 31) made from a WhatsApp he can open: its words are there, one tap away ("See the message"), not said here again. Changed, they stay on it */
+  const own = detail && cameFrom(s, t.id) ? withoutQuote(detail) : detail, quoted = own === detail ? '' : detail.slice(own.length).replace(/^\s*·\s*/, '')
+  const detailShown = own && saysMore(own, t.title) ? own : ''
   const job = s.jobs[t.jobId]
   const me = meOf(s.role)
   const admin0 = s.role === 'owner' || s.role === 'pm'
@@ -3542,14 +3545,13 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const strays = touch.length ? strayTouchups(s, t) : []
   /* every touch-up the same person's, on the same day: said once (the lines don't each repeat it) */
   const openTouch = touch.filter((p) => p.status !== 'verified')
-  const punchDueWords = (p: typeof openTouch[number]) => { const d = punchDue(p); return d ? d.text : '' }
-  const sameWho = openTouch.length > 1 && openTouch.every((p) => p.owner && p.owner === openTouch[0].owner)
-  const sameDay = openTouch.length > 1 && openTouch.every((p) => (p.due || '') === (openTouch[0].due || ''))
-  const fixer = sameWho ? <><Avatar who={openTouch[0].owner!} size={18} /><span className="text-ink-2">{openTouch[0].owner === meOf(s.role) ? 'You fix them' : `${PEOPLE[openTouch[0].owner!]?.short} fixes them`}</span></> : null
+  /* (Dec 31) who fixes them: on top, by name (TouchDoer). Whoever the to-do is on books the return visit or checks them, and is called that */
+  const touchSame = openTouch.length ? { who: openTouch.every((p) => p.owner && p.owner === openTouch[0].owner), day: openTouch.every((p) => !p.due && !/^Due /.test(p.note || '')) } : undefined
+  const isDoer = !!touchSame?.who && openTouch[0].owner === t.owner && !t.also?.length
   /* the touch-ups' next step — this window's main button (anyone who can change them; not the crew, not the client) */
   const tnWin = touch.length && job && t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role) ? touchNext(s, job) : null
   const touchStep = tnWin && tnWin.step !== 'add' && tnWin.open.some((p) => p.taskId === t.id) ? tnWin : null
-  const about = touch.length ? '' : (isRequest(t) ? (detail || '').replace(/(^|\s*·\s*)[^·]*\basked for it\s*$/i, '') : detail || '').trim()
+  const about = touch.length ? '' : (isRequest(t) ? own.replace(/(^|\s*·\s*)[^·]*\basked for it\s*$/i, '') : own).trim()
   /* (Dec 18) no chain of steps after its button any more (Told → when to check, Ordered → how it comes → Came in?):
      Done is done. Waiting on someone is still in ··· when it's needed */
   const wk = t.state === 'waiting' ? waitKindOf(t) : undefined
@@ -3676,16 +3678,16 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       title={waitTitle(t) || (touchStep?.task?.id === t.id ? touchStep.what : cleanTitle(t.head || t.title, job))}
       sub={oneLine ? <span data-task-detail>{oneLine}</span> : undefined}
       byline={bylineOf(t, me)}
-      edit={editable && !touch.length ? { title: waitTitle(t) || t.title, sub: detailShown, shownTitle: !waitTitle(t) && t.head ? cleanTitle(t.head, job) : undefined, shownSub: oneLine && oneLine !== detailShown ? oneLine : undefined, onTitle: (v) => editTask(t.id, waitTitle(t) ? { check: v } : { title: v }), onSub: (v) => editTask(t.id, { detail: v }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
+      edit={editable && !touch.length ? { title: waitTitle(t) || t.title, sub: detailShown, shownTitle: !waitTitle(t) && t.head ? cleanTitle(t.head, job) : undefined, shownSub: oneLine && oneLine !== detailShown ? oneLine : undefined, onTitle: (v) => editTask(t.id, waitTitle(t) ? { check: v } : { title: v }), onSub: (v) => editTask(t.id, { detail: [v.trim(), quoted].filter(Boolean).join(' · ') }), subOpen: addDetails, onSubDone: () => setAddDetails(false) } : undefined}
       remove={removable ? () => askDelete('Delete this to-do?', () => { removeTask(t.id); s.closeLevel(level) }, t.title) : undefined}
       /* who does it: just their circle — more than one can do it, each one's circle (the name shows when you point at
          it, and is said to a screen reader) — the same circles as everywhere, no names written out */
       /* (Dec 18) only when it isn't just yours: whose it is (just yours: ··· → Who does it) */
-      who={justMine || t.also?.length ? undefined : t.owner}
-      whoText={justMine ? undefined : t.also?.length
+      who={justMine || isDoer || t.also?.length ? undefined : t.owner}
+      whoText={justMine || isDoer ? undefined : t.also?.length
         ? <span className="inline-flex flex-wrap items-center gap-1.5" data-task-owner>{[t.owner, ...t.also].map((p) => <Avatar key={p} who={p} size={24} />)}<span className="sr-only">{[t.owner, ...t.also].map((p) => (p === me ? 'You' : PEOPLE[p]?.short || p)).join(' or ')}</span></span>
         : <span className="sr-only" data-task-owner>{t.owner === me ? 'You' : owner}</span>}
-      whoLabel={t.state === 'done' ? 'Who did it' : 'Who does it'}
+      whoLabel={t.state === 'done' ? 'Who did it' : touch.length ? touchLead(touchStep?.step) : 'Who does it'}
       /* who's watching: anyone can watch it; who does it (and the admin) adds others */
       watch={t.state !== 'done' && watchers0.length ? { people, me, current: followersOf(t), onToggle: (p) => toggleFollow(t.id, p, true), anyone: !theirs || admin, doers: [t.owner, ...(t.also || [])] } : undefined}
       state={whenWords ? <span data-task-when>{whenWords}</span> : undefined}
@@ -3700,7 +3702,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       problem={gcw ? (gcProblem(t) ? <span data-gc-flag>{gcProblem(t)}</span> : undefined) : t.blocks && t.state !== 'done' ? `Holds up ${t.blocks.charAt(0).toLowerCase() + t.blocks.slice(1)}` : undefined}
       /* (Dec 23) Next is said on Today's list — not again in its window */
       notice={twinNotice || notice}
-      created={panel ? undefined : created}
+      /* (Dec 31) made from a WhatsApp or an email: whose, and the way back to it */
+      created={panel ? undefined : cameFrom(s, t.id) ? <>{created && <span className="block">{created}</span>}<CameFrom id={t.id} className="mt-0.5" /></> : created}
       moreItems={items}
       /* (Dec 3) urgent — the one way to put it on top of Today (in bold); its kind over its name, tapped to move it */
       /* (Dec 21, 23:05, Jacob: "Where's the urgent button? Did you remove it?") a switch on every to-do you can
@@ -3719,7 +3722,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       firstRows={bill && !panel ? <>
         <WinRow k="bill" label="Bill" value={<span className="tnum" data-task-bill={bill.m?.id || ''}>{billSum(bill)}<span className="text-muted"> · {bill.what}</span></span>} {...(bill.m ? { tap: true, onClick: () => s.open({ t: 'money', id: bill.m!.id }) } : {})} />
         {job?.client && <WinRow k="billto" label="Client" value={<span data-task-bill-to>{job.client}</span>} {...(s.clients[job.clientId] ? { tap: true, onClick: () => s.open({ t: 'customer', id: job.clientId }) } : {})} />}
-      </> : undefined}
+      </> : touch.length && job && !panel && t.state !== 'done' ? <TouchDoer list={touch} job={job} canChange={!['crew', 'client', 'accounting'].includes(s.role)} /> : undefined}
       actions={tiles}
       remind={others && admin0 && !panel && (t.state === 'now' || t.state === 'waiting') && PEOPLE[t.owner] ? { who: t.owner, onRemind: () => { remindTask(t); s.close() } } : undefined}
       /* (Dec 24) your own to-do: the circle before its name finishes it (Done, one tap) */
@@ -3727,7 +3730,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       onBack={panel ? () => setPanel(null) : undefined}
       /* the admin gives it to someone else — or takes it over — right here; its day moves the same way. (Dec 7) Whoever
          it's for hands it on the same way: one window, the same on everyone's screen */
-      whoPick={!justMine && canMove && t.state !== 'done' ? { people, me, current: t.owner, onPick: (p) => s.reassignTask(t.id, p), also: t.also, onAlso: (p) => toggleAlso(t.id, p, true) } : undefined}
+      whoPick={!justMine && !isDoer && canMove && t.state !== 'done' ? { people, me, current: t.owner, onPick: (p) => s.reassignTask(t.id, p), also: t.also, onAlso: (p) => toggleAlso(t.id, p, true) } : undefined}
       /* waiting on the GC: the day he's told or reminded, under it the day he has to have it done by — each tapped to
          move it */
       afterWhen={gcw ? (() => {
@@ -3819,12 +3822,8 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
       {/* touch-ups: the checklist itself, on white — tick them right here, change their words, add photos */}
       {touch.length > 0 && (
         <div data-task-touchups>
-          {(sameWho || sameDay) && <div className="flex min-h-9 items-center gap-2 text-[0.875rem] font-semibold text-muted" data-touchups-same>{sameWho && (t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role)
-            /* tapped: all of them to someone else */
-            ? <WhoMenu pick={{ people: Array.from(new Set([...CREWS.filter((c) => !isOff(s, 'crew', c)), ...fieldPeople(s, job)])), me, current: openTouch[0].owner, onPick: (k) => setPunchOwner(openTouch.map((p) => p.id), k) }} trigger={<button type="button" className="-mx-1.5 inline-flex min-h-8 items-center gap-2 rounded-md px-1.5 transition hover:bg-black/[.04]" data-touchups-who-all>{fixer}<ChevronDown className="h-3.5 w-3.5 text-faint" /></button>} />
-            : fixer)}{sameWho && sameDay && openTouch[0].due && <span aria-hidden>·</span>}{sameDay && openTouch[0].due && <span>{punchDueWords(openTouch[0])}</span>}</div>}
           <div className={WIN_LIST_CARD}>
-            {touch.filter((p) => p.status !== 'verified').map((p) => <TouchupLine key={p.id} p={p} win same={sameWho && sameDay ? { who: true, day: true } : sameWho ? { who: true } : sameDay ? { day: true } : undefined} />)}
+            {touch.filter((p) => p.status !== 'verified').map((p) => <TouchupLine key={p.id} p={p} win same={touchSame} />)}
             {t.state !== 'done' && !['crew', 'client', 'accounting'].includes(s.role) && <AddTouchup taskId={t.id} />}
             {/* (Dec 28) checked: off the list, "2 checked" at its end */}
             <DoneFold n={touch.length - openTouch.length} word="checked">{touch.filter((p) => p.status === 'verified').map((p) => <TouchupLine key={p.id} p={p} win />)}</DoneFold>

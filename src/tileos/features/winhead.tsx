@@ -75,6 +75,8 @@ export const WIN_TICK = 'relative inline-flex h-[1.1875rem] w-[1.1875rem] shrink
  *  their names, what to do with it at the right edge — the same lines as a to-do's list */
 export const WIN_ROW = 'border-t border-line-2 px-6 py-1.5 max-sm:px-4 max-sm:py-2'
 export const WIN_ROW_GRID = 'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2.5'
+/** (Dec 31) the same line with who and when under its words, by name, at every size (a touch-up) */
+export const WIN_TWO = 'grid min-h-8 grid-cols-[1rem_minmax(0,1fr)_2rem] items-center gap-x-2.5 sm:min-h-[2.125rem]'
 /** who and the day: two columns of the line — a phone: one row under the words (the line's ··· stays on top) */
 export const WIN_CELLS = 'contents max-sm:col-start-2 max-sm:row-start-2 max-sm:-mt-1.5 max-sm:flex max-sm:min-w-0 max-sm:items-center max-sm:gap-1'
 export const WIN_MORE = 'max-sm:col-start-3 max-sm:row-start-1'
@@ -146,16 +148,17 @@ export function WhoMenu({ pick, trigger }: { pick: WhoPick; trigger: React.React
 }
 /** the top of a window that's a list of things (Visit the jobs, Installer pay, a check-in, the daily updates, things to
  *  bring, one step on many projects): the same top as a to-do's — what it is and where, the thing to do, who and when */
-export function ListHead({ kind, title, sub, who, me, when, whenTone, status, statusTone, place = 'Company', onPlace, attrs, more, actions, whoPick, whenPick }: {
+export function ListHead({ kind, title, sub, who, me, when, whenTone, status, statusTone, place = 'Company', onPlace, attrs, more, actions, whoPick, whenPick, first, whoLabel }: {
   kind: WinKind; title: React.ReactNode; sub?: React.ReactNode; who?: PersonKey; me?: PersonKey; when?: React.ReactNode; whenTone?: WinTone
   /** (Dec 8) Who and When tapped to change them — for every one on the list */ whoPick?: WhoPick; whenPick?: WhenPick
   status?: React.ReactNode; statusTone?: WinTone; place?: React.ReactNode; onPlace?: () => void; attrs?: Record<string, string | undefined>
   /** (Dec 1) its ··· (Ignore) */ more?: React.ReactNode[]
   /** (Dec 1) its tiles (WinTile) */ actions?: React.ReactNode
+  /** (Dec 31) a line over them (who fixes the touch-ups), and what who is called then ("Who checks it") */ first?: React.ReactNode; whoLabel?: string
 }) {
   /* (Dec 28) yours, today: not said. Someone else's, late, or to change: said */
   const w = who && (who !== me || whoPick) ? who : undefined, d = when && (whenPick || whenTone === 'late' || !/^today\b/i.test(String(when))) ? when : undefined
-  return <WinHead kind={kind} place={place} onPlace={onPlace} title={title} sub={sub} who={w} whoText={w ? (w === me ? 'You' : PEOPLE[w]?.short || w) : undefined} state={d} tone={whenTone} status={status} statusTone={statusTone} attrs={attrs} moreItems={more?.length ? more : undefined} actions={actions} whoPick={whoPick} whenPick={whenPick} />
+  return <WinHead kind={kind} place={place} onPlace={onPlace} title={title} sub={sub} who={w} whoText={w ? (w === me ? 'You' : PEOPLE[w]?.short || w) : undefined} state={d} tone={whenTone} status={status} statusTone={statusTone} attrs={attrs} moreItems={more?.length ? more : undefined} actions={actions} whoPick={whoPick} whenPick={whenPick} firstRows={first} whoLabel={whoLabel} />
 }
 
 /** its day (and its time): tap, pick — like any calendar. The usual days as one tap each on top, the month under them,
@@ -456,7 +459,7 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
   strip?: React.ReactNode
   /** (Dec 21, Jacob: "it gotta show somewhere when it was created, the time and the day… keep it super simple") one
    *  small gray line under its facts: "Created Mon, Dec 21 at 3:40 PM by Yakov" */
-  created?: string
+  created?: React.ReactNode
   /** (Dec 7) who or where it's about, on top — else its kind and its project */
   band?: WinBand
   /** (Dec 7) a button of the place it's opened in, beside ··· (the Inbox: Archive) */
@@ -572,11 +575,11 @@ export function WinHead({ kind, place, onPlace, title, sub, byline, edit, remove
       <EditText value={edit.sub || ''} shown={edit.shownSub} onSave={edit.onSub} area label="Details" placeholder="Details" start={!edit.sub && edit.subOpen} onDone={edit.onSubDone} attrs={{ 'data-win-sub-edit': '', ...(edit.sub ? { 'data-task-detail': '' } : {}) }} />
     </div>
   )) : sub && <p className="mt-1.5 text-[0.9375rem] leading-normal text-ink-2" data-win-sub>{sub}</p>
-  /* (Dec 3) who does it, as a chip: just their circle (a person is their circle — their name for a screen reader) */
+  /* (Dec 3) who does it: their circle. (Dec 31, 16:57, Jacob: "It doesn't show who is it going to by the way, who, what, when") and their name */
   const whoChip = (
     <>
       {who && <Avatar who={who} size={30} />}
-      {who ? <span className="sr-only" data-win-owner>{whoPick?.me === who ? 'You' : PEOPLE[who]?.short || PEOPLE[who]?.name || who}</span>
+      {who ? <span className="min-w-0" data-win-owner>{whoPick?.me === who ? 'You' : PEOPLE[who]?.short || PEOPLE[who]?.name || who}</span>
         : whoText && (typeof whoText === 'string' ? <span data-win-owner>{whoText}</span> : <span className="contents" data-win-owner>{whoText}</span>)}
     </>
   )

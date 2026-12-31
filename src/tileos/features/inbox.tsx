@@ -35,6 +35,7 @@ import { archiveMails, gistOf, mailNew, mailTalks, readMails, unreadMail, whoSay
 import { MailFace, MailThread } from './mailview'
 import { Avatar as Face0 } from '@/tileos/components/ui/core'
 import markUrl from '@/tileos/assets/mark.svg'
+import { useGoTo } from './camefrom'
 
 type St = ReturnType<typeof useStore.getState>
 
@@ -415,6 +416,12 @@ export function InboxPage() {
     setOpen('w' + c.key)
     readChat(c)
   }
+  /* (Dec 31) asked for from somewhere else (the message a to-do came from): that chat */
+  const want = useGoTo()
+  React.useEffect(() => {
+    if (!want.open) return
+    undock(); setOpen(want.open); useGoTo.setState({ open: undefined })
+  }, [want.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const openMail = (t: MailTalk) => {
     undock()
     setOpen('m' + t.key)

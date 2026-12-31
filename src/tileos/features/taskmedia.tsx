@@ -3,7 +3,7 @@
  * or video, dragged onto it, pasted while writing a note), shown in its window as small pictures — tap one: big. Kept
  * with the project's files, like every photo. */
 import * as React from 'react'
-import { Camera, Play, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { keepMedia, addedWords, showFile } from '@/tileos/lib/files'
 import { useDrop } from '@/tileos/lib/dropfiles'
@@ -11,8 +11,8 @@ import { cn } from '@/tileos/lib/utils'
 import type { FileRec } from '@/tileos/data/jobs'
 import type { Task } from '@/tileos/data/work'
 import { DropHint } from './formkit'
+import { PeekFace } from '@/tileos/components/ui/peek'
 
-const isVideo = (f?: FileRec) => !!f && (/^video\//.test(f.type) || /\.(mov|mp4|m4v|webm|3gp)$/i.test(f.name))
 
 /** pictures kept, then put on a to-do — or on the touch-up it became (a to-do on a project at its touch-ups goes on
  *  that list, maybe before its pictures are kept) */
@@ -46,8 +46,7 @@ export function TaskPhotos({ t, canAdd }: { t: Task; canAdd: boolean }) {
     <div className="flex flex-wrap items-center gap-2" data-task-photos={media.length}>
       {media.map((f) => (
         <button key={f.id} type="button" onClick={() => void showFile(f, media, { cap: t.title })} aria-label={`Open ${f.name}`} className="relative h-[4.5rem] w-[4.5rem] overflow-hidden rounded-xl border border-line-2 bg-wash-2 max-sm:h-16 max-sm:w-16" data-task-photo={f.id}>
-          {f.thumb ? <img src={f.thumb} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center bg-ink text-white">{isVideo(f) ? <Play className="h-5 w-5" /> : <Camera className="h-5 w-5" />}</span>}
-          {isVideo(f) && f.thumb && <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white"><Play className="h-5 w-5" /></span>}
+          <PeekFace f={f} big />
         </button>
       ))}
       {canAdd && (

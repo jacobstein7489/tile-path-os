@@ -4,7 +4,7 @@
  * And a note on a project: say it (or type it), add photos or videos — it goes into the project's Latest. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
-import { Plus, Check, Camera, Play, MoreHorizontal, Hourglass, Trash2, RotateCcw, CalendarDays, Sparkles, History, UserRound } from 'lucide-react'
+import { Plus, Check, Camera, MoreHorizontal, Hourglass, Trash2, RotateCcw, CalendarDays, Sparkles, History, UserRound } from 'lucide-react'
 import { useStore, meOf, NOW, addHist } from '@/tileos/store'
 import { Button, Avatar, TextArea } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
@@ -15,7 +15,7 @@ import { PEOPLE, CREWS, type PersonKey, type Job } from '@/tileos/data/model'
 import type { FileRec } from '@/tileos/data/jobs'
 import type { PunchItem, Task } from '@/tileos/data/work'
 import { setPunch, setPunchOwner, checkAllPunch, setTouchWho } from './flows'
-import { ListHead, WhoMenu, WhenPop, WinTile, WIN_LIST_CARD, WIN_LIST_ROW, WIN_LIST_GRID, WIN_TICK, WIN_CELLS, WIN_MORE, WIN_UNDER, type WhoPick, type WhenPick } from './winhead'
+import { ListHead, WhoMenu, WhenPop, WinTile, WinRow, WIN_LIST_CARD, WIN_LIST_ROW, WIN_TWO, WIN_TICK, WIN_UNDER, type WhoPick, type WhenPick } from './winhead'
 import { isOff } from './active'
 import { TOUCH_WORDS, sameWords, touchupsWords } from './todokinds'
 import { touchNext } from './touchnext'
@@ -24,6 +24,8 @@ import { fieldPeople, insidePeople } from './steps-ui'
 import { Whose } from './job/whatsleft'
 import { isoFromLabel, labelFromIso, TODAY } from '@/tileos/lib/today'
 import { useDrop } from '@/tileos/lib/dropfiles'
+import { PeekFace } from '@/tileos/components/ui/peek'
+import { CameFrom, cameFrom, withoutQuote } from './camefrom'
 
 const ORDER: Record<PunchItem['status'], number> = { open: 0, working: 0, verify: 1, verified: 2 }
 
@@ -37,7 +39,21 @@ export async function addMedia(p: PunchItem, list: File[]) {
     if (x) x.media = [...(x.media || []), ...recs.map((r) => r.id)]
   }, recs.length === 1 ? 'Added to the touch-up' : `${recs.length} added to the touch-up`)
 }
-const isVideo = (f?: FileRec) => !!f && (/^video\//.test(f.type) || /\.(mov|mp4|m4v|webm|3gp)$/i.test(f.name))
+
+/** (Dec 31, 16:57, Jacob, in a touch-up's window: "It doesn't show who's it going to, who, what, when") who fixes them, said on top when they're all the
+ *  same person's: his circle and his name, tapped to hand them all to someone else. More than one: each line says its own. And beside it, whoever
+ *  books or checks them is called just that, never "Who does it" too */
+export function TouchDoer({ list, job, canChange }: { list: PunchItem[]; job: Job; canChange?: boolean }) {
+  const s = useStore(), me = meOf(s.role), open = list.filter((p) => p.status !== 'verified'), who = open[0]?.owner
+  if (!who || !open.every((p) => p.owner === who) || (who === me && !canChange)) return null
+  const fixed = open.every((p) => p.status === 'verify'), name = who === me ? 'You' : PEOPLE[who]?.short || who, label = fixed ? 'Who did it' : 'Who does it'
+  const value = <><Avatar who={who} size={30} /><span className="min-w-0" data-touchups-who={who}>{name}</span></>
+  if (!canChange || fixed) return <WinRow k="doer" label={label} value={value} />
+  const people: PersonKey[] = Array.from(new Set([...CREWS.filter((c) => !isOff(s, 'crew', c)), ...fieldPeople(s, job)]))
+  return <WhoMenu pick={{ people, me, current: who, onPick: (k) => setPunchOwner(open.filter((p) => p.status !== 'verify').map((p) => p.id), k) }} trigger={<WinRow k="doer" label={label} value={value} tap aria-label={`${label}: ${name} · change it`} data-touchups-who-all />} />
+}
+/** what the one looking after them is called: he books the return visit, or he checks them */
+export const touchLead = (step?: string) => (step === 'book' ? 'Who books it' : 'Who checks it')
 
 /** the list itself — to do, fixed-to-check, checked — the same on the project page and in its own window */
 /** the list, edge to edge — each group a band, each touch-up a line (in a window, it fills the window's width) */
@@ -82,14 +98,15 @@ export function StrayLine({ t }: { t: Task }) {
   /* the same line as the touch-ups under it: tick, words, who, its day (only the day goes red when it's late) */
   return (
     <div className={WIN_LIST_ROW} data-task-stray={t.id}>
-      <div className={WIN_LIST_GRID}>
+      <div className={WIN_TWO}>
         <button type="button" onClick={() => s.completeTask(t.id)} aria-label={`Done: ${t.title}`} className={cn(WIN_TICK, 'border-[0.09375rem] border-[#cfc9be] text-transparent hover:border-ok-500 hover:text-ok-500')} data-task-stray-done><Check className="h-3 w-3" strokeWidth={3} /></button>
         <span className="min-w-0 break-words py-0.5 text-[0.9375rem] leading-snug text-ink">{t.title}</span>
-        <div className={WIN_CELLS}>
-          <span className="flex min-w-0 items-center justify-center max-sm:-ml-1.5 max-sm:gap-1">{t.owner && <span className="inline-flex h-8 w-8 items-center justify-center" title={whoName}><Avatar who={t.owner} size={22} /></span>}<span className="text-[0.8125rem] text-muted sm:hidden">{whoName}</span></span>
-          <span className="flex min-w-0 items-center justify-end text-right text-[0.8125rem] max-sm:justify-start">{when && <span className="text-faint sm:hidden" aria-hidden>·&nbsp;</span>}<span className={cn('tnum', late ? 'font-medium text-bad-600' : 'text-muted')} data-stray-when>{when}</span></span>
+        <span />
+        <div className="col-start-2 -mt-1 mb-0.5 flex min-h-7 min-w-0 items-center gap-1.5 text-[0.8125rem] text-muted">
+          {t.owner && <><Avatar who={t.owner} size={20} /><span className="min-w-0 truncate">{whoName}</span></>}
+          {t.owner && when && <span className="text-faint" aria-hidden>·</span>}
+          <span className={cn('tnum', late && 'font-medium text-bad-600')} data-stray-when>{when}</span>
         </div>
-        <span className={WIN_MORE} />
       </div>
     </div>
   )
@@ -116,10 +133,9 @@ export function TouchupsModal({ jobId, level }: { jobId: string; level: number }
   const step = canStep && tn && tn.step !== 'add' ? tn : null
   /* (Dec 8) Who does it: tap to hand them on (Yakov books the return visit and checks them) — not while the installer
      has them to fix: then it hands all of those to someone else */
-  const fixing = open.filter((p) => p.status !== 'verify')
-  const leadPick: WhoPick | undefined = !canStep || !tn ? undefined
-    : tn.step !== 'fix' ? { people: insidePeople(s), me, current: tn.who, onPick: (k) => setTouchWho(jobId, k) }
-      : fixing.length > 0 && fixing.every((p) => p.owner === tn.who) ? { people, me, current: tn.who, onPick: (k) => setPunchOwner(fixing.map((p) => p.id), k) } : undefined
+  /* (Dec 31) who fixes them is its own line on top (TouchDoer); this one: who books the return visit, or checks them */
+  const led = !!tn && ['book', 'check', 'who'].includes(tn.step) && !(tn.who && open.length && open.every((p) => p.owner === tn.who))
+  const leadPick: WhoPick | undefined = canStep && led ? { people: insidePeople(s), me, current: tn!.who, onPick: (k) => setTouchWho(jobId, k) } : undefined
   return (
     <Modal
       level={level}
@@ -127,7 +143,7 @@ export function TouchupsModal({ jobId, level }: { jobId: string; level: number }
       side
       onClose={s.close}
       title="Touch-ups"
-      header={<ListHead kind={{ icon: <Sparkles />, label: 'Touch-ups' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={items.length ? touchupsWords(items) : 'No touch-ups yet'} who={tn?.who} me={me} whoPick={leadPick} when={tn?.when} whenTone={tn?.late ? 'late' : undefined} attrs={{ 'data-touchups-head': '' }}
+      header={<ListHead kind={{ icon: <Sparkles />, label: 'Touch-ups' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={items.length ? touchupsWords(items) : 'No touch-ups yet'} first={<TouchDoer list={items} job={job} canChange={canStep} />} who={led ? tn!.who : undefined} whoLabel={touchLead(tn?.step)} me={me} whoPick={leadPick} when={tn?.when} whenTone={tn?.late ? 'late' : undefined} attrs={{ 'data-touchups-head': '' }}
         /* (Dec 1) the tiles under its name: their next step (blue) — pick who does them, book the return visit, or all
            checked in one tap — and Add touch-ups */
         actions={(step || canAdd) ? (
@@ -187,7 +203,9 @@ export function TouchupLine({ p, win, same: same0 }: { p: PunchItem; /** in a wi
   const people: PersonKey[] = Array.from(new Set([...crews, ...fieldPeople(s, s.jobs[p.jobId])]))
   const due = punchDue(p)
   const where = p.where !== 'To place' ? p.where : ''
-  const note = p.note && !/^Due /.test(p.note) ? <span className={cn('inline-flex min-w-0 items-center gap-1', waiting ? 'text-warn-700' : 'text-ink-2')}>{waiting && <Hourglass className="h-3.5 w-3.5 shrink-0" />}<span className="min-w-0">{p.note}</span></span> : null
+  /* (Dec 31) made from a WhatsApp he can open: the message says it in full, one tap away, so its words aren't written here again */
+  const noted = p.note && cameFrom(s, p.id) ? withoutQuote(p.note) : p.note
+  const note = noted && !/^Due /.test(noted) ? <span className={cn('inline-flex min-w-0 items-center gap-1', waiting ? 'text-warn-700' : 'text-ink-2')}>{waiting && <Hourglass className="h-3.5 w-3.5 shrink-0" />}<span className="min-w-0">{noted}</span></span> : null
   const canEdit = !['client', 'accounting'].includes(s.role)
   /* (Dec 10) a picture dragged onto the line (from the computer, WhatsApp, an email): on it */
   const drop = useDrop((f) => void addMedia(p, f), { off: done || !canEdit })
@@ -261,8 +279,7 @@ export function TouchupLine({ p, win, same: same0 }: { p: PunchItem; /** in a wi
     <div className={cn('mt-2 flex flex-wrap items-center gap-1.5', pad)}>
       {media.map((f) => (
         <button key={f.id} onClick={() => void showFile(f, media, { cap: p.text, room: where || undefined })} aria-label={`Open ${f.name}`} data-touchup-media={f.id} className="relative h-11 w-11 overflow-hidden rounded-lg border border-line-2 bg-wash-2">
-          {f.thumb ? <img src={f.thumb} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center bg-ink text-white">{isVideo(f) ? <Play className="h-4 w-4" /> : <Camera className="h-4 w-4" />}</span>}
-          {isVideo(f) && f.thumb && <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white"><Play className="h-4 w-4" /></span>}
+          <PeekFace f={f} />
         </button>
       ))}
     </div>
@@ -278,21 +295,26 @@ export function TouchupLine({ p, win, same: same0 }: { p: PunchItem; /** in a wi
   /* in a window: one line on the window's own lines (the same as a to-do's list) — tick, words, who (their circle), its
      day, ···; where it is and what it waits on under the words */
   if (win) {
-    const dot = p.owner ? <Avatar who={p.owner} size={22} /> : <span className="inline-flex h-[1.375rem] w-[1.375rem] rounded-full border border-dashed border-[#bdb6aa]" aria-hidden />
     const whoName = p.owner ? (p.owner === me ? 'You' : PEOPLE[p.owner]?.short || '') : 'Not decided yet'
+    const named = <>{p.owner ? <Avatar who={p.owner} size={20} /> : <span className="inline-flex h-5 w-5 shrink-0 rounded-full border border-dashed border-[#bdb6aa]" aria-hidden />}<span className="min-w-0 truncate">{whoName}</span></>
     const whoBtn = open
-      ? <WhoMenu pick={whoPick} trigger={<button type="button" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:bg-wash-2 max-sm:h-7 max-sm:w-7" aria-label={`Who does it · ${p.text}`} title={whoName} data-touchup-who-pick>{dot}</button>} />
-      : <span className="inline-flex h-8 w-8 items-center justify-center max-sm:h-7 max-sm:w-7" title={whoName}>{dot}</span>
+      ? <WhoMenu pick={whoPick} trigger={<button type="button" className="inline-flex min-h-7 min-w-0 items-center gap-1.5 rounded-full pl-1 pr-2 transition hover:bg-wash-2" aria-label={`Who does it · ${p.text}`} title={whoName} data-touchup-who-pick>{named}</button>} />
+      : <span className="inline-flex min-h-7 min-w-0 items-center gap-1.5 pl-1 pr-2">{named}</span>
+    const sayWho = !done && !same?.who, sayWhen = !done && !(same?.day && !toCheck) && (!!day || open)
     return (
       <div ref={line} data-touchup={p.id} data-touchup-status={p.status} data-touchup-owner={p.owner || 'none'} data-touchup-win className={cn(WIN_LIST_ROW, dropCls)} {...drop.props}>
-        <div className={WIN_LIST_GRID}>
+        {/* (Dec 31) who and when are under the words at every size, his name written: a circle alone didn't say who */}
+        <div className={WIN_TWO}>
           {tickBtn(WIN_TICK)}
           {wordsEl}
-          <div className={cn(WIN_CELLS, done && 'max-sm:hidden')}>
-            <span className={cn('flex min-w-0 items-center justify-center max-sm:-ml-1.5 max-sm:gap-1', (done || same?.who) && 'invisible max-sm:hidden')} data-touchup-who>{whoBtn}<span className="text-[0.8125rem] text-muted sm:hidden">{whoName}</span></span>
-            <span className={cn('flex min-w-0 items-center justify-end text-right text-[0.8125rem] max-sm:justify-start', same?.day && !toCheck && 'invisible max-sm:hidden')} data-touchup-when>{day && !same?.who && <span className="text-faint sm:hidden" aria-hidden>·&nbsp;</span>}{when('-mr-2 justify-end max-sm:mr-0')}</span>
-          </div>
-          <span className={cn('flex justify-end', WIN_MORE)}>{fileIn}{moreMenu('max-sm:h-7')}</span>
+          <span className="flex justify-end">{fileIn}{moreMenu('max-sm:h-7')}</span>
+          {(sayWho || sayWhen) && (
+            <div className="col-start-2 -mt-1 mb-0.5 flex min-w-0 items-center gap-1 text-[0.8125rem] text-muted">
+              {sayWho && <span className="-ml-1 inline-flex min-w-0" data-touchup-who>{whoBtn}</span>}
+              {sayWho && sayWhen && day && <span className="text-faint" aria-hidden>·</span>}
+              {sayWhen && <span className="flex min-w-0 items-center" data-touchup-when>{when()}</span>}
+            </div>
+          )}
         </div>
         {(where || note) && (
           <div className={cn('flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 pb-1 text-[0.8125rem] text-muted', WIN_UNDER)} data-touchup-under>
@@ -300,6 +322,8 @@ export function TouchupLine({ p, win, same: same0 }: { p: PunchItem; /** in a wi
             {where && note && <span>·</span>}{note}
           </div>
         )}
+        {/* (Dec 31, 16:57, Jacob: "would I be able to go here back to the message?") */}
+        {!done && cameFrom(s, p.id) && <div className={cn('pb-1 text-[0.8125rem] leading-snug text-muted', WIN_UNDER)}><CameFrom id={p.id} /></div>}
         {mediaEl(cn(WIN_UNDER, 'mb-1'))}
         {waitEl(WIN_UNDER)}
       </div>

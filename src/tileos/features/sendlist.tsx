@@ -3,7 +3,7 @@
  * words for WhatsApp; he's asked to say when each will be done. For someone on the team: what they still have to do by
  * a day, and what they've done since — in their Inbox, kept up to date. Copy: the same list in words */
 import * as React from 'react'
-import { Check, Copy, ExternalLink, Link2, Play, Plus, Send, Smartphone } from 'lucide-react'
+import { Check, Copy, ExternalLink, Link2, Plus, Send, Smartphone } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { Button } from '@/tileos/components/ui/core'
@@ -23,6 +23,7 @@ import { roomPct, surfacePct } from '@/tileos/data/jobs'
 import { installerOf } from './upcoming'
 import { punchDue } from './touchups'
 import { takesTile } from './steps'
+import { PeekFace } from '@/tileos/components/ui/peek'
 
 /* ================= an installer's list: what's still open on his projects, and when ================= */
 export type SubLine = { key: string; /** (Dec 8) a room still to install, a touch-up, or a to-do of his */ kind: 'room' | 'touch' | 'todo'; what: string; /** where in the house (a touch-up) */ where?: string; when?: string; late?: boolean; open: { t: string; [k: string]: unknown }; /** a touch-up's photos and videos (their ids) */ media?: string[]; /** the touch-up's id — he ticks it on his page */ punch?: string }
@@ -306,8 +307,7 @@ function SubListModal({ who, level }: { who: PersonKey; level: number }) {
             <div className="flex flex-wrap gap-1.5">
               {media.map((f) => (
                 <button key={f.id} type="button" onClick={() => void showFile(f, media)} aria-label={`Open ${f.name}`} className="relative h-14 w-14 overflow-hidden rounded-lg border border-line-2 bg-wash-2" data-sendlist-thumb={f.id}>
-                  {f.thumb ? <img src={f.thumb} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center bg-ink text-white"><Play className="h-4 w-4" /></span>}
-                  {isVideoFile(f) && f.thumb && <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white"><Play className="h-4 w-4" /></span>}
+                  <PeekFace f={f} />
                 </button>
               ))}
             </div>

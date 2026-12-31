@@ -2,7 +2,7 @@
  * WhatsApp message in its chat: seen, played and opened right there, the same way as in the app's own messages. Under
  * them, the project they're saved in — or, when nobody can tell, which project it is: tap it, done. */
 import * as React from 'react'
-import { Building2, ChevronDown, FileText, FolderInput, Images, Play, X } from 'lucide-react'
+import { Check, ChevronDown, FileText, FolderInput, Images, Play, Plus, X } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { cn } from '@/tileos/lib/utils'
 import { REAL } from '@/tileos/lib/save'
@@ -104,35 +104,57 @@ function Coming({ n, ours }: { n: Notice; ours: boolean }) {
 }
 
 /** under them: the project they're in; not known: which one it is (asked once for the photos and videos sent together) */
-export function WaProject({ list, ask, ours }: { list: Notice[]; /** the ones this question is for (the last of them asks) */ ask?: Notice[]; ours: boolean }) {
+export function WaProject({ list, ask, ours, more }: { list: Notice[]; /** the ones this question is for (the last of them asks) */ ask?: Notice[]; ours: boolean; /** (Dec 31) what else was done with it, a line each */ more?: React.ReactNode[] }) {
   const s = useStore()
   const [moving, setMoving] = React.useState(false)
-  if (!list.some((n) => projectFiles(n).length)) return null
+  const rest = more?.length ? <DidCard>{more}</DidCard> : null
+  if (!list.some((n) => projectFiles(n).length)) return rest
   const at = savedIn(s, list[0])
   const job = at ? s.jobs[at] : undefined
-  if (moving) return <Which list={list} not={at} onDone={() => setMoving(false)} />
-  if (ask?.length) return <Which list={ask} />
+  if (moving) return <><Which list={list} not={at} onDone={() => setMoving(false)} />{rest}</>
+  if (ask?.length) return <><Which list={ask} />{rest}</>
   if (job) {
     const pics = list.some((n) => projectFiles(n).some((f) => isPic(f.type) || isVid(f.type)))
-    return (<>
-      <Menu align={ours ? 'end' : 'start'} width={236} trigger={
-        <button type="button" className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-left text-[0.8125rem] font-medium text-ink-2 shadow-[0_0_0_1px_rgba(31,28,22,.07)] transition hover:bg-wash" data-wa-saved={job.id}>
-          <Building2 className="h-3.5 w-3.5 shrink-0 text-muted" /><span className="min-w-0 break-words">Saved in {job.name}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" />
-        </button>
-      }>
+    return (
+    <DidCard>
+      <Menu align={ours ? 'end' : 'start'} width={236} trigger={<DidLine more data-wa-saved={job.id}>Saved in {job.name}</DidLine>}>
         <MenuItem icon={<Images className="h-4 w-4" />} onSelect={() => s.open({ t: 'job', id: job.id, tab: pics ? 'photos' : 'files' })} data-wa-open-project>{pics ? 'Open its photos' : 'Open its files'}</MenuItem>
         <MenuItem icon={<FolderInput className="h-4 w-4" />} onSelect={() => setMoving(true)} data-wa-move>Another project</MenuItem>
         <MenuItem icon={<X className="h-4 w-4" />} onSelect={() => keepOut(list)} data-wa-out>Take it out</MenuItem>
       </Menu>
+      {more}
       <FillFrom list={list} jobId={job.id} />
-    </>)
+    </DidCard>)
   }
   /* someone said it's for none, or took it out: it can still go in one */
   if (list[0].wa?.filed || !undecided(s, list[0])) return (
-    <button type="button" onClick={() => setMoving(true)} className="mt-1 inline-flex min-h-8 items-center px-1 text-[0.8125rem] font-semibold text-muted transition hover:text-ink" data-wa-put>Put in a project</button>
+    <>{rest}<button type="button" onClick={() => setMoving(true)} className="mt-1 inline-flex min-h-8 items-center px-1 text-[0.8125rem] font-semibold text-muted transition hover:text-ink" data-wa-put>Put in a project</button></>
   )
-  return null
+  return rest
 }
+/** (Dec 31, 16:57, Jacob: "Now what are all these options over here?") under a message: what Tile OS did with it, one card, a line each. They're
+ *  done; a tap opens one */
+export function DidCard({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="@container mt-1.5 w-[26rem] max-w-full overflow-hidden rounded-2xl bg-white text-left shadow-[0_0_0_1px_rgba(31,28,22,.07)]" data-wa-did>
+      <div className="px-3.5 pb-1.5 pt-2.5 text-[0.8125rem] text-muted">Tile OS did this</div>
+      {children}
+    </div>
+  )
+}
+export const DidLine = React.forwardRef<HTMLButtonElement, { /** who has it, and when */ right?: string; /** it opens a menu */ more?: boolean; /** finished since */ over?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement> & { [k: `data-${string}`]: string | undefined }>(function DidLine({ right, more, over, children, className, ...rest }, ref) {
+  return (
+    <button ref={ref} type="button" className={cn('flex min-h-11 w-full items-center gap-2.5 border-t border-line-2 px-3.5 py-2 text-left text-[0.9375rem] leading-snug text-ink outline-none transition hover:bg-wash focus-visible:bg-wash', className)} {...rest}>
+      <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} aria-hidden />
+      {/* who has it and when: at the right edge; a phone: under the words, so they keep their room */}
+      <span className="flex min-w-0 flex-1 flex-col @min-[380px]:flex-row @min-[380px]:items-center @min-[380px]:gap-3">
+        <span className={cn('min-w-0 flex-1 break-words', over && 'text-muted')}>{children}</span>
+        {right && <span className="shrink-0 text-[0.8125rem] text-muted">{right}</span>}
+      </span>
+      {more && <ChevronDown className="h-4 w-4 shrink-0 text-faint" aria-hidden />}
+    </button>
+  )
+})
 
 /** (Dec 27) a video of a job being worked on: that day's update, filled in from it — looked over, then sent */
 function FillFrom({ list, jobId }: { list: Notice[]; jobId: string }) {
@@ -144,13 +166,13 @@ function FillFrom({ list, jobId }: { list: Notice[]; jobId: string }) {
   const vid = list.flatMap((n) => projectFiles(n).filter((f) => isVid(f.type)).map((f) => recOf(s, n, f)))[0]
   if (!vid || day > TODAY || day < addDays(TODAY, -6) || !canFill(s, jobId)) return null
   return (
-    <span className="mt-1.5 flex max-w-full flex-wrap items-center gap-2">
-      <button type="button" disabled={!!now?.step} onClick={() => { setMine(true); void readKept(jobId, day, vid) }} className="inline-flex min-h-9 items-center gap-2 rounded-full bg-brand-600 px-3.5 text-left text-[0.875rem] font-semibold text-white transition hover:bg-brand-700 disabled:opacity-80" data-wa-fill={now?.step || 'go'}>
-        {now?.step && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden />}
-        {now?.step ? (now.step === 'hear' ? 'Listening to it' : 'Filling it in') : day === TODAY ? 'Fill in today’s update' : `Fill in ${dayShort(day)}’s update`}
+    <>
+      <button type="button" disabled={!!now?.step} onClick={() => { setMine(true); void readKept(jobId, day, vid) }} className="flex min-h-11 w-full items-center gap-2.5 border-t border-line-2 px-3.5 py-2 text-left text-[0.9375rem] font-semibold leading-snug text-brand-700 outline-none transition hover:bg-wash focus-visible:bg-wash disabled:opacity-80" data-wa-fill={now?.step || 'go'}>
+        {now?.step ? <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" aria-hidden /> : <Plus className="h-4 w-4 shrink-0" strokeWidth={2.6} aria-hidden />}
+        {now?.step ? (now.step === 'hear' ? 'Listening to it' : 'Filling it in') : day === TODAY ? 'Fill in today’s update from it' : `Fill in ${dayShort(day)}’s update from it`}
       </button>
-      {mine && now?.why && <span className="text-[0.8125rem] leading-snug text-ink-2" data-wa-fill-why>{now.why}.</span>}
-    </span>
+      {mine && now?.why && <span className="block px-3.5 pb-2.5 text-[0.8125rem] leading-snug text-ink-2" data-wa-fill-why>{now.why}.</span>}
+    </>
   )
 }
 

@@ -3,14 +3,14 @@
  * they sent and what we answered from the office's WhatsApp, in order; a voice note in words; under a message, the
  * to-dos it made (tap one: it opens). */
 import * as React from 'react'
-import { Archive, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Mic, Image as ImageIcon, Video, ListChecks, Send, Copy, ExternalLink } from 'lucide-react'
+import { Archive, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Mic, Image as ImageIcon, Video, Send, Copy, ExternalLink } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
 import { Avatar, Button } from '@/tileos/components/ui/core'
 import { Menu, MenuItem } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
-import { TODAY, addDays, md } from '@/tileos/lib/today'
+import { TODAY, addDays, isoFromLabel, labelFromIso, md } from '@/tileos/lib/today'
 import { PEOPLE, type PersonKey } from '@/tileos/data/model'
-import type { Notice } from '@/tileos/data/work'
+import type { Notice, PunchItem } from '@/tileos/data/work'
 import { noticeDay, noticeTime } from './messages'
 import { whoByPhone } from './wain'
 import { REAL } from '@/tileos/lib/save'
@@ -18,8 +18,9 @@ import { copyText, openWhatsAppTo } from '@/tileos/lib/share'
 import { toast } from '@/tileos/lib/pop'
 import { AiSpark } from './winhead'
 import { formOf, formWords } from '@/lib/waforms'
-import { WaFiles, WaProject, blocksOf, seen } from './wamedia'
-import { asksOf, choicesFor, lost, noJob, placeOne, putInJob } from './wafiles'
+import { DidCard, DidLine, WaFiles, WaProject, blocksOf, seen } from './wamedia'
+import { useGoTo } from './camefrom'
+import { asksOf, choicesFor, lost, noJob, placeOne, putInJob, savedIn } from './wafiles'
 import { headLine } from '@/lib/chatpage'
 import { ProjectChip } from './formkit'
 import { loadForms, useFormReady } from './waforms-ui'
@@ -242,18 +243,22 @@ export async function draftAnswer(s: Store, c: WaChat): Promise<string> {
   if (!ai) return ''
   /* (Dec 31: "Hi", and the answer told him an installer was on his way to a leak from last week) when each one was said */
   const when = (n: Notice) => { const d = new Date(n.wa!.at || ''); return isNaN(+d) ? '' : `${d.toDateString() === new Date().toDateString() ? 'today' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` }
-  const said = c.items.slice(-14).map((n) => `[${when(n)}] ${n.wa!.echo ? 'Office' : c.name}: ${waWords(n).replace(/\s+/g, ' ').slice(0, 400)}`).join('\n')
+  /* (Dec 31, 16:57, Jacob: a video about a niche, and the answer was about a leak in an attic nobody mentioned: it was from last week) what was
+     said the last days, and only the to-dos made of what they wrote since we answered last, today */
+  const t0 = noticeTime(c.last, 0), near = c.items.slice(-14).filter((n, i, l) => t0 - noticeTime(n, 0) < 4 * DAY || i >= l.length - 2)
+  const ours = near.map((n) => !!n.wa!.echo).lastIndexOf(true), fresh = near.slice(ours + 1).filter((n) => t0 - noticeTime(n, 0) < DAY / 2)
+  const said = near.map((n) => `[${when(n)}] ${n.wa!.echo ? 'Office' : c.name}: ${waWords(n).replace(/\s+/g, ' ').slice(0, 400)}`).join('\n')
   const text = said.toLowerCase()
   const jobs = Object.values(s.jobs).filter((j) => j.stage !== 'complete' && (text.includes(j.name.toLowerCase()) || j.name.toLowerCase().split(/\s+/).some((w) => w.length >= 4 && !/^\d+$/.test(w) && text.includes(w)) || (c.who && (j.crew === c.who || j.site === c.who)))).slice(0, 4)
-  const made = c.items.flatMap((n) => n.wa?.made || []).map((id) => s.tasks.find((t) => t.id === id)).filter(Boolean).map((t) => `- ${t!.title} (${t!.state === 'done' ? 'done' : 'open'}${t!.due ? `, ${t!.due}` : ''})`)
+  const made = fresh.flatMap((n) => n.wa?.made || []).map((id) => s.tasks.find((t) => t.id === id)).filter(Boolean).map((t) => `- ${t!.title} (${t!.state === 'done' ? 'done' : 'open'}${t!.due ? `, ${t!.due}` : ''})`)
   const prompt = [
     'You answer WhatsApp messages for Cobblestone, a tile installation company in New Jersey, as the office. GCs and installers never talk to each other directly: the office passes everything between them.',
     `${c.name} wrote to the office${c.who ? ' (one of our people)' : ''}. The chat, oldest first:`,
     said,
     jobs.length ? `\nTheir projects in Tile OS:\n${jobs.map((j) => `- ${j.name}: ${j.stage}${j.pct != null ? `, ${j.pct}%` : ''}${j.dates?.start ? `, starts ${j.dates.start}` : ''}`).join('\n')}` : '',
-    made.length ? `\nTo-dos Tile OS made from their messages:\n${made.join('\n')}` : '',
+    made.length ? `\nWhat they wrote last is on our list already:\n${made.join('\n')}` : '',
     '',
-    'Write the office\'s next message to them: short and friendly, plain everyday words, at most two sentences, no emojis. Answer what they wrote last. What was said on another day is only there so you understand it: don\'t bring it up unless they do. Just a hello: say hello and ask how we can help. Never promise a date or a price Tile OS doesn\'t show, and never say something was done, is being done or someone is on the way unless it says so above: an open to-do isn\'t done, so say we\'re on it and will get back to them. When something is unclear, ask one question. Nothing to answer (a thank-you): a short "Thanks!". Answer with the message only.',
+    'Write the office\'s next message to them: short and friendly, plain everyday words, at most two sentences, no emojis. Answer only what they wrote last. What was said on another day is only there so you understand it: don\'t bring it up unless they do. Just a hello: say hello and ask how we can help. Never promise a date or a price Tile OS doesn\'t show, and never say something was done, is being done or someone is on the way unless it says so above: an open to-do isn\'t done, so say we\'re on it and will get back to them. A video or something wrong at a job: thank them, and say in a few words what we got from it and that it’s on our list. When something is unclear, ask one question. Nothing to answer (a thank-you): a short "Thanks!". Answer with the message only.',
   ].filter(Boolean).join('\n')
   const out = await ai(prompt, [], undefined, { fast: true }).catch(() => '')
   return out.trim().replace(/^["“]|["”]$/g, '').slice(0, 600)
@@ -265,27 +270,42 @@ const clock = (min?: number) => (min === undefined ? '' : `${((Math.floor(min / 
 /** the chat: who on top (Archive; a phone: Back), then every message in order — theirs on the left, ours on the right */
 export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => void; onArchive?: () => void }) {
   const s = useStore()
-  const end = React.useRef<HTMLDivElement>(null)
+  const end = React.useRef<HTMLDivElement>(null), box = React.useRef<HTMLDivElement>(null)
   /* at the newest — and still there once its photos and videos have come up (they make it longer) */
   const stay = React.useRef(true)
   const toEnd = () => end.current?.scrollIntoView({ block: 'end' })
-  React.useEffect(() => { stay.current = true; toEnd() }, [c.key, c.items.length])
+  React.useEffect(() => { if (at.current) return; stay.current = true; toEnd() }, [c.key, c.items.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* (Dec 31) opened from a to-do it made: at that message, marked for a moment */
+  const want = useGoTo(), at = React.useRef(''), [mark, setMark] = React.useState('')
+  React.useLayoutEffect(() => {
+    if (!want.msg || !c.items.some((n) => n.id === want.msg)) return
+    const id = want.msg
+    at.current = id; stay.current = false; setMark(id); useGoTo.setState({ msg: undefined })
+    const show = () => box.current?.querySelector(`[data-wa-msg="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' })
+    show(); const a = setTimeout(show, 350), b = setTimeout(() => { setMark(''); at.current = '' }, 4000)
+    return () => { clearTimeout(a); clearTimeout(b) }
+  }, [want.n, c.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const grew = () => { if (stay.current) toEnd() }
   /* (Dec 26) the photos and videos nobody can tell the project of: asked once for the ones sent together */
   const asks = asksOf(s, c.items)
   /* (Dec 29) ours of the last days that WhatsApp hasn't said are read: asked when the chat is opened */
   React.useEffect(() => { void askStates(c.items.filter((n) => n.wa?.sid && Date.now() - Date.parse(n.wa.at || '') < 5 * DAY).slice(-12).map((n) => n.wa!.sid!)) }, [c.key]) // eslint-disable-line react-hooks/exhaustive-deps
   /* a to-do it made, or a touch-up (that one opens its project's touch-ups) */
-  const taskOf = (id: string): { id: string; title: string; jobId?: string; open: () => void } | undefined => {
-    const t = s.tasks.find((x) => x.id === id)
-    if (t) return { id, title: t.title, jobId: t.jobId, open: () => s.open({ t: 'task', id }) }
-    const p = s.punch.find((x) => x.id === id) as { id: string; text?: string; title?: string; jobId?: string } | undefined
-    return p ? { id, title: p.text || p.title || 'Touch-up', jobId: p.jobId, open: () => s.open({ t: 'touchups', jobId: p.jobId } as any) } : undefined
-  }
   const me = meOf(s.role)
+  type MadeOne = { id: string; title: string; jobId?: string; open: () => void; /** who does it, and when */ who?: string; when?: string; over?: boolean }
+  const nameOf = (k?: string) => (k && PEOPLE[k as PersonKey] ? (k === me ? 'You' : PEOPLE[k as PersonKey].short) : '')
+  const taskOf = (id: string): MadeOne | undefined => {
+    const t = s.tasks.find((x) => x.id === id)
+    if (t) { const iso = isoFromLabel(t.state === 'waiting' ? t.followUp : t.due); return { id, title: t.title, jobId: t.jobId, open: () => s.open({ t: 'task', id }), who: nameOf(t.owner), when: iso ? labelFromIso(iso) : t.due, over: t.state === 'done' } }
+    const p = s.punch.find((x) => x.id === id) as { id: string; text?: string; title?: string; jobId?: string } | undefined
+    const u = p as PunchItem | undefined
+    return p ? { id, title: p.text || p.title || 'Touch-up', jobId: p.jobId, open: () => s.open({ t: 'touchups', jobId: p.jobId } as any), who: nameOf(u?.owner), over: u?.status === 'verified' } : undefined
+  }
   /* (Dec 29) words nobody can tell the job of: asked under the last of them */
   const stray = c.items.filter((n) => lost(s, n)), strayAt = stray[stray.length - 1]?.id
   let lastDay = '', lastJob = ''
+  /* what it made, a line each: who has it, and when. Finished: it says so */
+  const madeLines = (made: MadeOne[], job?: string) => made.map((t) => <DidLine key={t.id} onClick={t.open} over={t.over} right={t.over ? 'Done' : [t.jobId && t.jobId !== job ? s.jobs[t.jobId]?.name : '', t.who, t.when].filter(Boolean).join(' · ')} data-wa-made={t.id}>{t.title}</DidLine>)
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-wa-thread={c.key}>
       <div className="flex shrink-0 items-center gap-2.5 border-b border-line-2 bg-white px-4 py-2.5 max-sm:px-3" data-panelbar>
@@ -299,7 +319,7 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
         {onArchive && <Button className={CHAT_BTN} icon={<Archive />} onClick={onArchive} aria-label="Archive" data-wa-archive><span className="max-sm:hidden">Archive</span></Button>}
       </div>
       <WhoAsk c={c} />
-      <div className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-[#f3f0ea] px-4 pt-3 max-sm:px-3" data-wa-messages onLoadCapture={grew} onLoadedMetadataCapture={grew}
+      <div className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-[#f3f0ea] px-4 pt-3 max-sm:px-3" ref={box} data-wa-messages onLoadCapture={grew} onLoadedMetadataCapture={grew}
         onScroll={(e) => { const el = e.currentTarget; stay.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120 }}>
         {blocksOf(s, c.items).map((list) => {
           const n = list[0], d = noticeDay(n)
@@ -324,7 +344,7 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
               {other && <div className="mt-3 flex justify-center"><button type="button" onClick={() => s.open({ t: 'chat', jobId: job })} className="inline-flex min-h-8 items-center gap-0.5 px-2 text-[0.8125rem] font-semibold text-forest-700 hover:underline" data-wa-about={job}>{s.jobs[job].name}<ChevronRight className="h-3.5 w-3.5" /></button></div>}
               <div className={cn('mt-2 flex', ours ? 'justify-end' : 'justify-start')} data-wa-msg={n.id} data-wa-side={ours ? 'ours' : 'theirs'}>
                 <div className={cn('flex min-w-0 max-w-[80%] flex-col', ours ? 'items-end' : 'items-start')}>
-                  <div className={cn('rounded-2xl px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.08)]', ours ? (n.wa?.waiting ? 'rounded-br-md border border-dashed border-brand-300 bg-brand-50 text-ink' : 'rounded-br-md bg-brand-600 text-white') : 'rounded-bl-md bg-white text-ink', n.unread && !ours && 'ring-2 ring-brand-200')} data-wa-waiting={n.wa?.waiting ? '1' : undefined}>
+                  <div className={cn('rounded-2xl px-3 py-1.5 text-left text-[0.9375rem] leading-snug shadow-[0_0.0625rem_0.0625rem_rgba(28,26,22,.08)]', ours ? (n.wa?.waiting ? 'rounded-br-md border border-dashed border-brand-300 bg-brand-50 text-ink' : 'rounded-br-md bg-brand-600 text-white') : 'rounded-bl-md bg-white text-ink', n.unread && !ours && 'ring-2 ring-brand-200', mark === n.id && 'ring-2 ring-brand-400')} data-wa-waiting={n.wa?.waiting ? '1' : undefined}>
                     {ours && n.wa?.by && n.wa.by !== me && PEOPLE[n.wa.by as PersonKey] && <div className={cn('mb-0.5 text-[0.75rem] font-semibold', n.wa?.waiting ? 'text-brand-700' : 'text-white/80')} data-wa-by>{PEOPLE[n.wa.by as PersonKey].short}</div>}
                     {shown && <WaFiles list={list} name={c.name} ours={ours} />}
                     {!shown && (voice || pics > 0) && (
@@ -337,17 +357,10 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
                     <div className={cn('mt-0.5 text-right text-[0.75rem] tnum', n.wa?.waiting ? 'text-brand-700' : ours ? 'text-white/80' : 'text-faint')} data-wa-time data-wa-state={n.wa?.state}>{n.wa?.waiting ? got : [clock(noticeDay(list[list.length - 1]).min), got].filter(Boolean).join(' · ')}</div>
                     {page && <LineButton n={n} page={page} ours={ours} />}
                   </div>
-                  {shown && <WaProject list={list} ask={asks.get(list[list.length - 1].id)} ours={ours} />}
+                  {shown ? <WaProject list={list} ask={asks.get(list[list.length - 1].id)} ours={ours} more={madeLines(made, savedIn(s, n) || job)} /> : made.length > 0 && <DidCard>{madeLines(made, job)}</DidCard>}
                   {n.id === strayAt && <WhichJob list={stray} />}
                   {n.wa?.failed && <Failed n={n} />}
                   {(n.wa?.tell || []).map((x, i) => <TellCard key={i} n={n} i={i} x={x} />)}
-                  {/* what it made: tap one, it opens */}
-                  {made.map((t) => (
-                    <button key={t.id} type="button" onClick={t.open}
-                      className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-left text-[0.8125rem] font-medium text-ok-700 shadow-[0_0_0_1px_rgba(31,28,22,.07)] transition hover:bg-ok-50" data-wa-made={t.id}>
-                      <ListChecks className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">{t.title}{t.jobId && s.jobs[t.jobId] ? <span className="font-normal text-muted"> · {s.jobs[t.jobId].name}</span> : ''}</span>
-                    </button>
-                  ))}
                 </div>
               </div>
             </React.Fragment>
@@ -424,7 +437,13 @@ function WhichJob({ list }: { list: Notice[] }) {
 
 /* the buttons of the answer box: one look (round, 44px high) */
 const BTN = 'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-[0.9375rem] font-semibold transition disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4'
-const drafts = new Map<string, string>()
+/** what's in the box, by chat. `mine`: he typed in it, so it's his. `of`: what it answers; something new from them, and one nobody touched is
+ *  written again */
+type Draft = { text: string; mine?: boolean; of?: string }
+const drafts = new Map<string, Draft>()
+const whatOf = (c: WaChat) => { const w = c.last.wa; return [c.last.id, (w?.heard || '').length, w?.made?.length || 0, w?.done ? 1 : 0].join('|') }
+/** a video or a voice note whose words aren't here yet: nothing to answer for a moment */
+const notYet = (c: WaChat) => { const w = c.last.wa; return !!w && !w.done && !w.heard && /audio|voice|video/.test(w.type || w.media?.[0]?.type || '') && Date.now() - Date.parse(w.at || '') < 4 * 60_000 }
 /** (Dec 23) the answer, at the bottom of the chat: Tile OS writes it (their last message is theirs), you change what you want and send
  *  it, from the office's number. More than a day since they wrote: WhatsApp with it, or Copy
  *  (Dec 29, 16:57, Jacob: "the second it becomes a multi-step process, it defeats the purpose") one box, to him and nobody else. It
@@ -432,7 +451,7 @@ const drafts = new Map<string, string>()
 function WaReply({ c }: { c: WaChat }) {
   const s = useStore()
   const ai = !!(REAL as any).ai
-  const [text, setText] = React.useState(drafts.get(c.key) || '')
+  const [text, setText] = React.useState(drafts.get(c.key)?.text || ''), [his, setHis] = React.useState(!!drafts.get(c.key)?.mine), what = whatOf(c)
   const [busy, setBusy] = React.useState<'' | 'draft' | 'send'>('')
   const [why, setWhy] = React.useState('')
   const area = React.useRef<HTMLTextAreaElement>(null)
@@ -440,18 +459,24 @@ function WaReply({ c }: { c: WaChat }) {
   const hand = byHand(s.rules), open = canWrite(s, c.phone), ready = useFormReady('reply') && !hand, us = hand ? '' : officePhone(s), touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
   React.useEffect(() => { if (!open && !hand) void loadForms() }, [open, hand])
   React.useLayoutEffect(() => { const el = area.current; if (!el) return; el.style.height = '0px'; el.style.height = `${Math.min(168, el.scrollHeight)}px` }, [text, busy])
-  const put = (v: string) => { setText(v); drafts.set(c.key, v) }
+  const put = (v: string, mine = true) => { setText(v); setHis(mine); drafts.set(c.key, { text: v, mine, of: what }) }
   const write = async () => {
     setBusy('draft')
-    const d = await draftAnswer(useStore.getState(), c).catch(() => '')
+    const key = c.key, d = await draftAnswer(useStore.getState(), c).catch(() => '')
+    if (live.current !== key) { if (d && !drafts.get(key)?.mine) drafts.set(key, { text: d, of: what }); return }
     setBusy('')
-    if (d) put(d)
+    if (d) put(d, false)
   }
+  const live = React.useRef(c.key)
+  live.current = c.key
   React.useEffect(() => {
-    setText(drafts.get(c.key) || '')
+    let d = drafts.get(c.key)
+    /* answered since (from his phone, or by somebody else): one nobody touched is over */
+    if (d && !d.mine && c.last.wa?.echo) { drafts.delete(c.key); d = undefined }
+    setText(d?.text || ''); setHis(!!d?.mine)
     setWhy('')
-    if (ai && !c.last.wa?.echo && !drafts.has(c.key)) void write()
-  }, [c.key, c.items.length]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (ai && !c.last.wa?.echo && !notYet(c) && (!d || (d.of !== what && !(d.mine && d.text.trim())))) void write()
+  }, [c.key, what]) // eslint-disable-line react-hooks/exhaustive-deps
   /* (more than a day, and Meta approved our message to write first: that one goes, and his answer brings this one) */
   const send = async () => {
     const t = text.trim()
@@ -467,6 +492,8 @@ function WaReply({ c }: { c: WaChat }) {
     <div className="shrink-0 border-t border-line-2 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pt-3 max-sm:px-2.5 max-sm:pt-2" data-wa-reply={hand ? 'hand' : open ? 'open' : 'closed'}>
       {!open && !hand && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-closed>{ready ? 'More than a day since they wrote. Ours to write first goes now, and this one the moment they answer.' : 'More than a day since they wrote, so WhatsApp only lets this go from your own phone.'}</p>}
       {why && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-bad-600" data-wa-why>{why}</p>}
+      {/* (Dec 31, 16:57, Jacob: "Is it going to respond automatically or not? I see this pops up automatically") */}
+      {ai && !his && !!text.trim() && !busy && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-wrote>Tile OS wrote this. It goes only when you press send.</p>}
       <div className="flex items-end gap-1 rounded-[1.5rem] border border-line bg-pure p-1 transition-colors focus-within:border-brand-300">
         {ai && <button type="button" onClick={write} disabled={!!busy} aria-label="Write it for me" title="Write it for me" className={cn(ROUND, 'text-ink hover:bg-wash-2')} data-wa-draft><AiSpark className="h-5 w-5" label="" /></button>}
         <textarea ref={area} value={busy === 'draft' ? '' : text} rows={1} placeholder={busy === 'draft' ? 'Writing an answer' : us ? `From ${phoneShown(us)}` : 'Write an answer'} disabled={busy === 'draft'} aria-label={`Answer ${c.name}`}
