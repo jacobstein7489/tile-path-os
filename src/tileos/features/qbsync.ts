@@ -40,6 +40,7 @@ const WORDS: Record<string, string> = {
   noitem: 'QuickBooks has no service to put the bill on. Add one there (Sales → Products and services)',
   nokeys: 'The QuickBooks keys aren’t in Lovable yet',
   offline: 'Couldn’t reach the server. Check the internet and try again',
+  nopos: 'Purchase orders are turned off in QuickBooks. Turn on “Use purchase orders” there, in Account and settings, Expenses',
 }
 /** a plain reason from a QuickBooks answer */
 export const qbWords = (r: { why: string; detail?: string }) => (['api', 'error', 'mail', 'db'].includes(r.why) ? r.detail || 'QuickBooks said no' : WORDS[r.why] || r.detail || 'Couldn’t reach QuickBooks')
@@ -507,10 +508,13 @@ export async function startQbSync() {
   await refreshQb()
   /* (Dec 9) and each project's scope of work from its estimate there, by itself */
   if (view.connected) startAutoScopes()
-  const tick = () => { if (document.visibilityState === 'visible' && seesMoney() && view.connected) void syncQb() }
+  /* (Dec 31) an installer's PO that didn't get in goes again by itself: when it's opened, every ten minutes, and the moment the app is back in
+     view (sent from a phone, his WhatsApp opens over it and the phone cuts it off) */
+  const pos = (now?: boolean) => { if (view.connected) void import('./qbpo').then((m) => m.retryPOs({ now })).catch(() => undefined) }
+  const tick = () => { if (document.visibilityState !== 'visible') return; pos(); if (seesMoney() && view.connected) void syncQb() }
   tick()
   timer = setInterval(tick, 10 * 60_000)
-  onVis = () => { if (document.visibilityState === 'visible' && Date.now() - (view.pulled || 0) > 3 * 60_000) tick() }
+  onVis = () => { if (document.visibilityState !== 'visible') return; pos(true); if (seesMoney() && Date.now() - (view.pulled || 0) > 3 * 60_000) void syncQb() }
   document.addEventListener('visibilitychange', onVis)
 }
 export function stopQbSync() {

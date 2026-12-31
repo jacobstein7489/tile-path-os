@@ -9,6 +9,7 @@ import { qbConfigured, qbEnv, readConn, writeConn, dropConn, newState, authorize
 import { send as sendMail, mailConfigured } from "./mail.server";
 import { checkEst, jobCustomer, openEst, overIt, stillThere, writeEst, type QbIo, type WriteCustomer, type WriteEst } from "./qbestimate";
 import type { OpenEst } from "./estlines";
+import { writePo, type PoIn, type PoOut } from "./qbpo";
 import { billMails, type BillMails } from "./qbmails";
 
 const roles = async (context: any): Promise<string[]> => {
@@ -18,7 +19,7 @@ const roles = async (context: any): Promise<string[]> => {
 /** a long list, a thousand at a time: always in the same order, or one could fall between two reads (Dec 26: "I don't
  *  see 49"). A QuickBooks that won't order it: the way it comes */
 const inOrder = (what: string, part: string) => query(`${what} ORDERBY Id ${part}`).catch((e) => { if (e instanceof QbError && e.why === "api") return query(`${what} ${part}`); throw e; });
-const plain = (e: any) => (e instanceof QbError ? { why: e.why, detail: e.message } : { why: "error", detail: String(e?.message || e).slice(0, 300) });
+const plain = (e: any) => (e instanceof QbError ? { why: e.why, detail: e.said || e.message } : { why: "error", detail: String(e?.message || e).slice(0, 300) });
 
 export type QbStatus = { configured: boolean; connected: boolean; company?: string; env: "sandbox" | "production"; since?: string; mail: boolean; problem?: string; /** a link made for the QuickBooks admin, still waiting: the link and until when it works (the admin's view only) */ link?: string; linkUntil?: string };
 /** is it set up, is it connected, to which company — and is email set up */
@@ -357,73 +358,25 @@ export const qbMarkEstimate = createServerFn({ method: "POST" })
   });
 
 /* ---------------- installer POs ---------------- */
-export type PoIn = {
-  /** already in QuickBooks: changed, not made twice */
-  qbId?: string;
-  /** this PO's own word: asked twice (a dropped connection), QuickBooks makes it once */
-  key: string;
-  /** the installer's vendor there, once known; else he's looked for by his name */
-  vendorId?: string;
-  vendorName: string;
-  /** the job there, on every line */
-  customerId?: string;
-  lines: { amount: number; description: string; itemName?: string; n?: number }[];
-  docNumber: string;
-  note?: string;
-  /** he turned it down, or it was taken off here / back in use */
-  status?: "Open" | "Closed";
-};
-export type PoOut = { ok: true; id: string; doc?: string; vendorId: string } | { ok: false; why: string; detail?: string; /** nobody there by his name: who he could be */ vendors?: { id: string; name: string }[] };
-const spaced = (n: string) => ` ${n.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+export type { PoIn, PoOut };
 /** (Dec 25, Jacob: "the source of truth should be here… we still need to rely on QuickBooks because we're not an
  *  accounting software") an installer's PO goes into QuickBooks when it goes to him: on his vendor, for the job, at his
- *  prices. Changed here, changed there; turned down, closed there */
+ *  prices. Changed here, changed there; turned down, closed there. How: lib/qbpo */
 export const qbPushPO = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: PoIn) => {
     if (!d?.vendorName || !d.key || !Array.isArray(d.lines) || !d.lines.length) throw new Error("Nothing on the PO");
     if (d.lines.some((l) => typeof l.amount !== "number" || !isFinite(l.amount))) throw new Error("A line has no amount");
-    for (const x of [d.qbId, d.vendorId, d.customerId]) if (x && !/^\d{1,20}$/.test(x)) throw new Error("Bad id");
+    for (const x of [d.qbId, d.vendorId, d.customerId, d.estId]) if (x && !/^\d{1,20}$/.test(x)) throw new Error("Bad id");
     return d;
   })
   .handler(async ({ data, context }): Promise<PoOut> => {
-    const mine = await roles(context);
-    if (!mine.some((r) => ["admin", "gm", "pm", "sales", "estimator", "office_coordinator", "accounting"].includes(r))) return { ok: false, why: "denied" };
+    if (!(await roles(context)).some((r) => WRITES.includes(r))) return { ok: false, why: "denied" };
     try {
-      let vendorId = data.vendorId;
-      if (!vendorId) {
-        const all = ((await query("SELECT Id, DisplayName FROM Vendor WHERE Active = true MAXRESULTS 1000")).Vendor || []).map((v: any) => ({ id: String(v.Id), name: String(v.DisplayName || "") }));
-        const want = spaced(data.vendorName);
-        const same = all.filter((v: { name: string }) => spaced(v.name) === want);
-        const has = same.length ? same : all.filter((v: { name: string }) => spaced(v.name).includes(want));
-        /* one by his name, surely him; none or two: asked */
-        if (has.length !== 1) return { ok: false, why: "novendor", vendors: all.sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)) };
-        vendorId = has[0].id;
-      }
-      const Line: Record<string, unknown>[] = [];
-      for (const l of data.lines) {
-        const amt = Math.round(l.amount * 100) / 100;
-        const each = l.n ? Math.round((amt / l.n) * 100) / 100 : amt;
-        /* QuickBooks wants how many × each to be the amount, to the cent: else it's one, at the amount */
-        const even = !!l.n && Math.abs(each * l.n - amt) < 0.005;
-        Line.push({
-          Amount: amt, DetailType: "ItemBasedExpenseLineDetail", Description: l.description.slice(0, 4000),
-          ItemBasedExpenseLineDetail: { ItemRef: { value: await itemFor(l) }, Qty: even ? l.n : 1, UnitPrice: even ? each : amt, ...(data.customerId ? { CustomerRef: { value: data.customerId }, BillableStatus: "NotBillable" } : {}) },
-        });
-      }
-      const body: Record<string, unknown> = { VendorRef: { value: vendorId }, Line, ...(data.note ? { PrivateNote: data.note.slice(0, 4000) } : {}), ...(data.status ? { POStatus: data.status } : {}) };
-      let po: any;
-      if (data.qbId) {
-        const cur = (await api("GET", `/purchaseorder/${data.qbId}`)).PurchaseOrder;
-        po = (await api("POST", "/purchaseorder", { ...body, Id: cur.Id, SyncToken: cur.SyncToken, sparse: true, APAccountRef: cur.APAccountRef })).PurchaseOrder;
-      } else {
-        const ap = (await query("SELECT * FROM Account WHERE AccountType = 'Accounts Payable' AND Active = true MAXRESULTS 10")).Account?.[0];
-        if (!ap?.Id) return { ok: false, why: "error", detail: "QuickBooks has no accounts payable account" };
-        po = (await api("POST", "/purchaseorder", { ...body, APAccountRef: { value: String(ap.Id) }, DocNumber: data.docNumber.slice(0, 21) }, { query: { requestid: data.key.slice(0, 50) } })).PurchaseOrder;
-      }
-      return { ok: true, id: String(po.Id), doc: po.DocNumber || undefined, vendorId: String(vendorId) };
-    } catch (e) {
-      return { ok: false, ...plain(e) };
+      return await writePo(data, io());
+    } catch (e: any) {
+      const off = e?.code === "9334" || /purchase ?orders? has to be enabled/i.test(String(e?.message || ""));
+      return { ok: false, ...plain(e), ...(off ? { why: "nopos" } : {}) };
     }
   });
 

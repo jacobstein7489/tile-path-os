@@ -1,0 +1,177 @@
+/* An installer's PO, put into QuickBooks (the server does it: quickbooks.ts qbPushPO; a pretend QuickBooks in the checks).
+ * (Dec 31, 13:34, Jacob: "I just sent the PO… I don't see it created in QuickBooks") What QuickBooks wants of a PO, and what's done when
+ * something there isn't so, instead of giving the PO back:
+ *   Each line on a product or service that's marked there as bought from a vendor (it has an expense account): QuickBooks refuses the whole
+ *     PO over one that isn't. That line goes on the one his other POs are on, and its words say what it is. None there at all: on the
+ *     account for what installers cost.
+ *   His vendor: the one matched before, else the one with his phone, his email or his name. Nobody sure: asked, the likely ones first.
+ *   A job that's still there; a number nobody used; "billable" only where the plan has it.
+ * One made there by hand already (his, the same job, the same amount) is taken as its copy: never two */
+import type { QbIo } from "./qbestimate";
+
+export type PoIn = {
+  /** already in QuickBooks: changed, not made twice */
+  qbId?: string;
+  /** this PO's own word: asked twice (a dropped connection), QuickBooks makes it once */
+  key: string;
+  /** the installer's vendor there, once known; else he's looked for by his phone, his email, his name */
+  vendorId?: string;
+  vendorName: string;
+  vendorPhone?: string;
+  vendorEmail?: string;
+  /** he isn't there: make him a vendor (somebody pressed it) */
+  newVendor?: boolean;
+  /** the job there, on every line; or the estimate it's from, to read it off that */
+  customerId?: string;
+  estId?: string;
+  lines: { amount: number; description: string; itemName?: string; n?: number }[];
+  docNumber: string;
+  note?: string;
+  /** he turned it down, or it was taken off here / back in use */
+  status?: "Open" | "Closed";
+};
+export type PoOut =
+  | { ok: true; id: string; doc?: string; vendorId: string; /** it was there already, made by hand: this is its copy now */ linked?: boolean; /** its job isn't there any more: it's in, on no job */ nojob?: boolean }
+  | { ok: false; why: string; detail?: string; /** nobody there for sure: who he could be, the likely ones first */ vendors?: { id: string; name: string }[] };
+type Io = Pick<QbIo, "api" | "query" | "quote" | "fail">;
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const said = (e: any) => String(e?.message || "");
+const code = (e: any) => String(e?.code || "");
+/** what's asked for isn't in QuickBooks (deleted, or never was) */
+const gone = (e: any) => code(e) === "610" || (code(e) === "2500" && /not found/i.test(said(e))) || /object not found/i.test(said(e));
+const back = (days: number) => new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+
+/* ---------------- who he is there ---------------- */
+const spaced = (n: string) => ` ${n.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+const ten = (t: unknown) => String(t || "").replace(/\D/g, "").slice(-10);
+const namesOf = (v: any): string[] => [v.DisplayName, v.CompanyName, v.PrintOnCheckName, [v.GivenName, v.FamilyName].filter(Boolean).join(" ")].map((x) => String(x || "").trim()).filter(Boolean);
+const phonesOf = (v: any): string[] => [v.PrimaryPhone, v.Mobile, v.AlternatePhone].map((x) => ten(x?.FreeFormNumber)).filter((x) => x.length === 10);
+const mailsOf = (v: any): string[] => String(v.PrimaryEmailAddr?.Address || "").toLowerCase().split(/[,;\s]+/).filter(Boolean);
+async function vendorFor(d: PoIn, io: Io): Promise<{ id: string } | { ask: { id: string; name: string }[] }> {
+  if (d.vendorId) {
+    const v = await io.api("GET", `/vendor/${d.vendorId}`).then((r) => r.Vendor, (e) => { if (gone(e)) return null; throw e; });
+    if (v?.Id && v.Active !== false) return { id: String(v.Id) };
+  }
+  const all: any[] = (await io.query("SELECT * FROM Vendor WHERE Active = true MAXRESULTS 1000")).Vendor || [];
+  const by = (hit: (v: any) => boolean) => all.filter(hit);
+  const want = spaced(d.vendorName), tel = ten(d.vendorPhone), mail = String(d.vendorEmail || "").trim().toLowerCase();
+  const same = by((v) => namesOf(v).some((n) => spaced(n) === want));
+  /* one with his phone or his email is him; else one by his name. None, or two: asked */
+  for (const has of [tel.length === 10 ? by((v) => phonesOf(v).includes(tel)) : [], mail ? by((v) => mailsOf(v).includes(mail)) : [], want.trim() ? (same.length ? same : by((v) => namesOf(v).some((n) => spaced(n).includes(want)))) : []]) if (has.length === 1) return { id: String(has[0].Id) };
+  if (d.newVendor) {
+    const make = async (name: string, word = "v") => String((await io.api("POST", "/vendor", { DisplayName: name.replace(/[:\t\r\n]+/g, " ").trim().slice(0, 100), ...(d.vendorPhone ? { PrimaryPhone: { FreeFormNumber: d.vendorPhone.slice(0, 30) } } : {}), ...(mail ? { PrimaryEmailAddr: { Address: mail } } : {}) }, { query: { requestid: `${word}.${d.key}`.slice(0, 50) } })).Vendor.Id);
+    /* no two names there can be the same, a customer's or an employee's either */
+    try { return { id: await make(d.vendorName) }; } catch (e) { if (code(e) === "6240" || /duplicate name/i.test(said(e))) return { id: await make(`${d.vendorName} (installer)`, "w") }; throw e; }
+  }
+  const words = want.trim().split(" ").filter((w) => w.length > 2);
+  const near = (v: any) => namesOf(v).some((n) => spaced(n).trim().split(" ").some((w) => words.some((x) => w === x || (w.length > 3 && x.length > 3 && w.slice(0, 4) === x.slice(0, 4)))));
+  return { ask: all.map((v) => ({ id: String(v.Id), name: namesOf(v)[0] || `Vendor ${v.Id}`, near: near(v) })).sort((a, b) => Number(b.near) - Number(a.near) || a.name.localeCompare(b.name)).map(({ id, name }) => ({ id, name })) };
+}
+
+/* ---------------- what each line goes on ---------------- */
+type Place = { item?: string; account?: string };
+/** marked there as bought from a vendor: the only ones QuickBooks takes on a PO */
+const buys = (i: any) => !!i?.Id && i.Active !== false && i.Type !== "Category" && !!i.ExpenseAccountRef?.value;
+const PLAIN = /^(tile )?(sub-?\s?contract\w*|install\w*|labou?r)( (labou?r|work|costs?|services?))?$/i;
+/** for a line whose own product can't be on a PO: the plain "Labor" kind of one if there is one in use, else the one his POs and bills are
+ *  on, else any service that can. None: the account his are on, or the one for what installers cost */
+async function spareFor(vendorId: string, io: Io): Promise<Place> {
+  const read = (what: string): Promise<any[]> => io.query(`SELECT * FROM ${what} WHERE TxnDate >= ${io.quote(back(540))} MAXRESULTS 1000`).then((r) => r[what] || [], () => []);
+  const [all, pos, bills] = await Promise.all([io.query("SELECT * FROM Item WHERE Active = true MAXRESULTS 1000").then((r) => (r.Item || []) as any[]), read("PurchaseOrder"), read("Bill")]);
+  const on = new Map<string, number>(), his = new Map<string, number>(), accounts = new Map<string, number>();
+  const add = (m: Map<string, number>, k?: string) => { if (k) m.set(k, (m.get(k) || 0) + 1); };
+  for (const t of [...pos, ...bills]) for (const l of t.Line || []) {
+    const i = l.ItemBasedExpenseLineDetail?.ItemRef?.value, a = l.AccountBasedExpenseLineDetail?.AccountRef?.value, him = String(t.VendorRef?.value || "") === vendorId;
+    add(on, i && String(i)); if (him) { add(his, i && String(i)); add(accounts, a && String(a)); }
+  }
+  const n = (m: Map<string, number>, i: any) => m.get(String(i.Id)) || 0, plain = (i: any) => PLAIN.test(String(i.Name || "").trim());
+  /* never one for materials, unless his own POs are on it */
+  const can = all.filter((i) => buys(i) && (i.Type === "Service" || n(his, i) > 0));
+  can.sort((a, b) => Number(plain(b) && n(on, b) > 0) - Number(plain(a) && n(on, a) > 0) || n(his, b) - n(his, a) || Number(plain(b)) - Number(plain(a)) || n(on, b) - n(on, a));
+  if (can[0]) return { item: String(can[0].Id) };
+  const used = [...accounts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (used) return { account: used };
+  const costs: any[] = (await io.query("SELECT * FROM Account WHERE AccountType = 'Cost of Goods Sold' AND Active = true MAXRESULTS 200")).Account || [];
+  const one = costs.find((a) => /sub.?contract|install/i.test(String(a.Name || ""))) || costs.find((a) => /labou?r/i.test(String(a.Name || ""))) || costs[0];
+  if (one?.Id) return { account: String(one.Id) };
+  throw io.fail("noplace", "QuickBooks has nothing a PO can be on. Open your labor service there, tick “I purchase this product/service from a vendor”, and save");
+}
+
+export async function writePo(d: PoIn, io: Io): Promise<PoOut> {
+  const who = await vendorFor(d, io);
+  if ("ask" in who) return { ok: false, why: "novendor", vendors: who.ask };
+  const vendorId = who.id, total = r2(d.lines.reduce((n, l) => n + r2(l.amount), 0));
+  /* its job there, still in use */
+  let job = d.customerId || (d.estId ? await io.api("GET", `/estimate/${d.estId}`).then((r) => String(r.Estimate?.CustomerRef?.value || ""), () => "") : ""), nojob = false;
+  if (job) {
+    const c = await io.api("GET", `/customer/${job}`).then((r) => r.Customer, (e) => { if (gone(e)) return null; throw e; });
+    if (!c?.Id || c.Active === false) { job = ""; nojob = true; }
+  }
+  /* the one there now: its copy, or none (made for the first time, or it was deleted there) */
+  let cur: any = d.qbId ? await io.api("GET", `/purchaseorder/${d.qbId}`).then((r) => r.PurchaseOrder, (e) => { if (gone(e)) return null; throw e; }) : null;
+  /* closed here, and it isn't there any more: there's nothing to close */
+  if (d.qbId && !cur && d.status === "Closed") return { ok: true, id: d.qbId, vendorId };
+  if (!cur) {
+    const near: any[] = await io.query(`SELECT * FROM PurchaseOrder WHERE TxnDate >= ${io.quote(back(45))} MAXRESULTS 1000`).then((r) => r.PurchaseOrder || [], () => []);
+    const his = near.filter((o) => String(o.VendorRef?.value || "") === vendorId), note = (o: any) => String(o.PrivateNote || "");
+    /* made before, and the answer never got back here */
+    cur = his.find((o) => note(o).startsWith(`From Tile OS · ${d.docNumber}`) && !/[0-9]/.test(note(o).charAt(`From Tile OS · ${d.docNumber}`.length))) || null;
+    if (!cur) {
+      const jobs = (o: any) => (o.Line || []).map((l: any) => String((l.ItemBasedExpenseLineDetail || l.AccountBasedExpenseLineDetail)?.CustomerRef?.value || "")).filter(Boolean);
+      const hand = his.find((o) => Math.abs(Number(o.TotalAmt || 0) - total) < 0.01 && !/From Tile OS/.test(note(o)) && (!job || !jobs(o).length || jobs(o).includes(job)));
+      if (hand) return { ok: true, id: String(hand.Id), doc: hand.DocNumber || undefined, vendorId, linked: true };
+    }
+  }
+  /* each line on its own product; one that can't be on a PO, on the stand-in */
+  let spare: Place | undefined, all = false, billable = true, doc = d.docNumber.slice(0, 21), renamed = false;
+  const own = new Map<string, string>();
+  const place = async (l: PoIn["lines"][number]): Promise<Place> => {
+    const name = (l.itemName || "").trim();
+    if (name && !all) {
+      if (!own.has(name)) {
+        const hits: any[] = (await io.query(`SELECT * FROM Item WHERE Name = ${io.quote(name.split(":").pop()!.trim())}`)).Item || [];
+        const hit = hits.find((i) => i.FullyQualifiedName === name && buys(i)) || hits.find(buys);
+        own.set(name, hit ? String(hit.Id) : "");
+      }
+      if (own.get(name)) return { item: own.get(name) };
+    }
+    return (spare ??= await spareFor(vendorId, io));
+  };
+  const lines = async () => {
+    const out: Record<string, unknown>[] = [];
+    for (const l of d.lines) {
+      const at = await place(l), amt = r2(l.amount), each = l.n ? r2(amt / l.n) : amt;
+      /* QuickBooks wants how many × each to be the amount, to the cent: else it's one, at the amount */
+      const even = !!l.n && Math.abs(each * l.n - amt) < 0.005;
+      const whose = job ? { CustomerRef: { value: job }, ...(billable ? { BillableStatus: "NotBillable" } : {}) } : {};
+      out.push(at.item
+        ? { Amount: amt, DetailType: "ItemBasedExpenseLineDetail", Description: l.description.slice(0, 4000), ItemBasedExpenseLineDetail: { ItemRef: { value: at.item }, Qty: even ? l.n : 1, UnitPrice: even ? each : amt, ...whose } }
+        : { Amount: amt, DetailType: "AccountBasedExpenseLineDetail", Description: l.description.slice(0, 4000), AccountBasedExpenseLineDetail: { AccountRef: { value: at.account }, ...whose } });
+    }
+    return out;
+  };
+  let ap = "";
+  if (!cur) {
+    ap = String((await io.query("SELECT * FROM Account WHERE AccountType = 'Accounts Payable' AND Active = true MAXRESULTS 10")).Account?.[0]?.Id || "");
+    if (!ap) throw io.fail("noplace", "QuickBooks has no accounts payable account");
+  }
+  for (let n = 0; ; n++) {
+    const body = { VendorRef: { value: vendorId }, Line: await lines(), ...(d.note ? { PrivateNote: d.note.slice(0, 4000) } : {}), ...(d.status ? { POStatus: d.status } : {}) };
+    try {
+      const po = cur
+        ? (await io.api("POST", "/purchaseorder", { ...body, Id: cur.Id, SyncToken: cur.SyncToken, sparse: true, APAccountRef: cur.APAccountRef })).PurchaseOrder
+        /* a new word for each try: the same one gets the same answer back, a no included */
+        : (await io.api("POST", "/purchaseorder", { ...body, APAccountRef: { value: ap }, DocNumber: doc }, { query: { requestid: `${d.key}${n ? `.${n}` : ""}`.slice(0, 50) } })).PurchaseOrder;
+      return { ok: true, id: String(po.Id), doc: po.DocNumber || undefined, vendorId, ...(nojob ? { nojob } : {}) };
+    } catch (e) {
+      const t = said(e);
+      if (n > 5 || !code(e)) throw e;
+      if (billable && /billable/i.test(t)) billable = false;
+      else if (!all && /select an account|account associated|account type|marked for purchase|ItemRef|\bitem\b|product\/?\s?(or )?service/i.test(t)) { all = true; spare ??= await spareFor(vendorId, io); }
+      else if (job && /customer|names element/i.test(t)) { job = ""; nojob = true; }
+      else if (!cur && !renamed && (code(e) === "6140" || /duplicate document number/i.test(t))) { renamed = true; doc = `${d.docNumber.slice(0, 16)}-${Date.now().toString(36).slice(-4)}`; }
+      else throw e;
+    }
+  }
+}
