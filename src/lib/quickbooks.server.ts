@@ -16,9 +16,15 @@ export const MINOR = "75";
 
 export class QbError extends Error {
   why: string;
-  constructor(why: string, msg: string) {
+  /** Intuit's number for it: QuickBooks answered, and it's a no */
+  code?: string;
+  /** what it says, without the words that are on every refusal */
+  said?: string;
+  constructor(why: string, msg: string, o: { code?: string; said?: string } = {}) {
     super(msg);
     this.why = why;
+    this.code = o.code;
+    this.said = o.said;
   }
 }
 
@@ -202,7 +208,8 @@ export async function api(method: "GET" | "POST", path: string, body?: unknown, 
   if (!res.ok || j.Fault) {
     const e = j.Fault?.Error?.[0];
     failed(e ? `${e.code || ""} ${e.Message || ""}`.trim() : "");
-    throw new QbError(e?.code === "5010" ? "stale" : "api", e ? `${e.Message || "QuickBooks said no"}${e.Detail ? ` · ${e.Detail}` : ""}` : `QuickBooks said ${res.status}`);
+    const said = String(e?.Detail || "").replace(/^\s*(Business )?Validation Error:\s*/i, "").trim() || String(e?.Message || "");
+    throw new QbError(e?.code === "5010" ? "stale" : "api", e ? `${e.Message || "QuickBooks said no"}${e.Detail ? ` · ${e.Detail}` : ""}` : `QuickBooks said ${res.status}`, e ? { code: String(e.code || "?"), said } : {});
   }
   return j;
 }

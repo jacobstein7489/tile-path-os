@@ -9,10 +9,10 @@ import { PEOPLE, fmtMoney } from '@/tileos/data/model'
 import type { Task } from '@/tileos/data/work'
 import { cn } from '@/tileos/lib/utils'
 
-/** the PO a to-do is about, from its action ("po:PO-1052", "ipo:IPO-119", "ipoaccept:IPO-119") */
+/** the PO a to-do is about, from its action ("po:PO-1052", "ipo:IPO-119", "ipoaccept:IPO-119", "ipoqb:PO-1055") */
 export function poOfTask(t: Task): { t: 'po' | 'ipo'; id: string } | null {
   const k = t.action?.kind || ''
-  const m = /^(po|ipo|ipoaccept):(.+)$/.exec(k)
+  const m = /^(po|ipo|ipoaccept|ipoqb):(.+)$/.exec(k)
   if (!m) return null
   return { t: m[1] === 'po' ? 'po' : 'ipo', id: m[2] }
 }

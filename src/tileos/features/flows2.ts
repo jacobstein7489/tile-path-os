@@ -535,7 +535,7 @@ export function deleteIPO(ipoId: string) {
     /* not out, or turned down: off the list, and it stays off */
     if (['Draft', 'Rejected'].includes(p0.status)) skipPO(s, p0.jobId, p0.ests)
     if (p0.status === 'Draft') letGo(s, p0.jobId, p0.crew, [])
-    s.tasks = s.tasks.filter((t) => t.state === 'done' || !(t.action?.kind === 'ipo:' + ipoId || (t.where === ipoId && t.jobId === p0.jobId)))
+    s.tasks = s.tasks.filter((t) => t.state === 'done' || !(t.action?.kind === 'ipo:' + ipoId || t.action?.kind === 'ipoqb:' + ipoId || (t.where === ipoId && t.jobId === p0.jobId)))
     /* kept 30 days under Done → Deleted lately, to be put back */
     toTrash(s, { id: ipoId, kind: 'ipo', title: `${ipoId} · ${PEOPLE[p0.crew]?.name || 'the installer'}`, jobId: p0.jobId, by: me(), data: JSON.parse(JSON.stringify(p0)) })
     if (s.jobs[p0.jobId]) addHist(s, p0.jobId, { who: me(), kind: 'schedule', title: `${ipoId} deleted · ${PEOPLE[p0.crew]?.name || 'the installer'}`, detail: 'The installer’s PO was taken off' })

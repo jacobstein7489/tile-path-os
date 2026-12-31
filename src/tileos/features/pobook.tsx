@@ -22,7 +22,7 @@ import { installerEmails } from './mailout'
 import { moveEst, whose } from './qbwon'
 import { phoneOf } from './ordered'
 import { PhoneInput, isPhone } from './reach'
-import { pushIPO, vendorChoices } from './qbpo'
+import { isGoing, NO_VENDOR, OFFLINE, pickVendor, pushIPO, vendorChoices } from './qbpo'
 import { useQb } from './qbsync'
 import { crewFree } from './upcoming'
 import { PAY_WEEKS, PAID_EARLIER, payRow } from './pay'
@@ -709,23 +709,25 @@ function NotThere({ who, on, sure, go, hand, msg, by, bare }: { /** its button i
         : mail ? [`It’s only in ${who}’s email.`, 'Send it on WhatsApp too.'] : [`${who} doesn’t have it yet.`, why]
   return <div className={WARN_ROW} data-not-there><span className="min-w-0 flex-1 max-sm:basis-full"><b className="font-semibold">{say}</b>{more && ` ${more}`}</span>{!bare && <SendButton msg={msg} alone go={go} className="rounded-full max-md:rounded-full max-sm:w-full" data-not-there-go>{hand ? 'Send it again' : 'Send from my WhatsApp'}</SendButton>}</div>
 }
-/** its copy in QuickBooks: there, with its number — or not yet, why, and what to do about it */
+/** its copy in QuickBooks: there (a tap opens it there), or not yet, why, and the one thing to do about it */
 function IPOQb({ p }: { p: IPO }) {
-  const s = useStore()
-  const [busy, setBusy] = React.useState(false)
-  const again = () => { setBusy(true); void pushIPO(p.id, { say: true }).finally(() => setBusy(false)) }
+  const [busy, setBusy] = React.useState(false), who = PEOPLE[p.crew].short, ask = p.qb?.error === NO_VENDOR, going = busy || isGoing(p.id)
+  const go = (f: Promise<boolean>) => { setBusy(true); void f.finally(() => setBusy(false)) }
+  /* who he could be there is read again when the app was opened since */
+  React.useEffect(() => { if (ask && !vendorChoices.length) go(pushIPO(p.id, { again: true })) }, [ask, p.id])
   if (p.qb?.id && !p.qb.error) return <a href={`https://app.qbo.intuit.com/app/purchaseorder?txnId=${encodeURIComponent(p.qb.id)}`} target="_blank" rel="noopener noreferrer" className="text-[0.9375rem] text-ink underline-offset-2 hover:underline" data-ipo-qb="in">{p.qb.closed ? 'Closed in QuickBooks' : 'In QuickBooks'}</a>
-  if (p.qb?.error === 'novendor') return (
-    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2" data-ipo-qb="who">
-      {vendorChoices.length
-        ? <span className="min-w-[14rem] flex-1"><SearchSelect label={`Which vendor is ${PEOPLE[p.crew].short}?`} value="" onChange={(v) => { if (!v) return; s.commit((st) => { st.rules.qbVendors = { ...(st.rules.qbVendors || {}), [v]: p.crew } }, undefined, { undo: false }); again() }} options={vendorChoices.map((v) => ({ key: v.id, label: v.name }))} placeholder={`Which vendor is ${PEOPLE[p.crew].short}?`} /></span>
-        : <Button size="sm" disabled={busy} onClick={again}>{busy ? 'Looking' : `Pick ${PEOPLE[p.crew].short} in QuickBooks`}</Button>}
+  if (ask) return (
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2" data-ipo-qb="who">
+      <span className="font-medium">Who is {who} in QuickBooks?</span>
+      {going || !vendorChoices.length ? <span className="text-muted">{going ? 'One moment' : ''}</span>
+        : <span className="min-w-[15rem] max-w-[24rem] flex-1 max-sm:basis-full"><SearchSelect label={`Who is ${who} in QuickBooks?`} value="" onChange={(v) => { if (v) go(pickVendor(p.id, v)) }} options={vendorChoices.map((v) => ({ key: v.id, label: v.name }))} placeholder="Pick him, once" search footer={{ label: `He isn’t there. Add ${who}`, onClick: () => go(pickVendor(p.id, 'new')) }} /></span>}
     </span>
   )
+  const why = p.qb?.error === OFFLINE ? 'It goes in by itself when there’s internet.' : p.qb?.error ? `${p.qb.error.replace(/[.\s]+$/, '')}.` : ''
   return (
-    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.9375rem]" data-ipo-qb="out">
-      <span className={p.qb?.error ? 'font-medium text-warn-700' : 'text-muted'}>{busy ? 'Going into QuickBooks' : p.qb?.error ? `Not in QuickBooks yet. ${p.qb.error}` : 'Not in QuickBooks yet'}</span>
-      {!busy && p.status !== 'Rejected' && <Button onClick={again} data-ipo-qb-again>{p.qb?.error ? 'Try again' : 'Put it in'}</Button>}
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2" data-ipo-qb="out">
+      <span className="min-w-0 flex-1 max-sm:basis-full">{going ? 'Going into QuickBooks' : <><b className="font-semibold">Not in QuickBooks yet.</b> {why}</>}</span>
+      {!going && p.status !== 'Rejected' && <Button onClick={() => go(pushIPO(p.id, { say: true }))} className="rounded-full" data-ipo-qb-again>{p.qb?.key ? 'Try again' : 'Put it in'}</Button>}
     </span>
   )
 }

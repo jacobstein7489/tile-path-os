@@ -52,6 +52,8 @@ export function runTaskAction(t: Task) {
     const [, ipo, co] = kind.split(':')
     return co ? acceptIPOChange(ipo, co, t.id) : s.open({ t: 'ipo', id: ipo })
   }
+  /* a PO that couldn't go into QuickBooks by itself: the PO, with what to do on it */
+  if (kind.startsWith('ipoqb:')) return s.open({ t: 'ipo', id: kind.slice(6) })
   if (kind.startsWith('estimate:')) return s.open({ t: 'estimate', id: kind.slice(9) })
   if (kind.startsWith('estchange:')) return s.open({ t: 'estimate', id: kind.slice(10) })
   if (kind.startsWith('order:')) return s.open({ t: 'newpo', jobId: kind.slice(6), fromTakeoff: true })
