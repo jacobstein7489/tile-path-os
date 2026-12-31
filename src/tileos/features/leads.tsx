@@ -15,21 +15,24 @@ import * as React from 'react'
 import { PageMore } from '@/tileos/components/ui/pagemore'
 import { ChevronLeft, ChevronRight, FileText, LocateFixed, MapPin, Navigation, Search, X } from 'lucide-react'
 import { useStore } from '@/tileos/store'
-import { Button } from '@/tileos/components/ui/core'
-import { Page } from '@/tileos/components/ui/page'
+import { Button, Segmented } from '@/tileos/components/ui/core'
+import { ClearFilters, Filter, Page } from '@/tileos/components/ui/page'
 import { REAL } from '@/tileos/lib/save'
 import { SlippyMap, type MapHandle } from '@/tileos/components/ui/map'
+import { useAddressHits } from '@/tileos/components/ui/address'
 import { findPlacesMany, forgetPlaces, placeOf, inOrder, mapsRoute, miles, whereAmI, type Pt } from '@/tileos/lib/route'
 import { useSales } from './reportsales'
 import { money } from './reportsdata'
 import { ourSpots, ptOf, middleOf, useNewHouses, loadNewHouses, readNewHouses, houseSpots, townsOf, townOf, KIND_COLOR, KIND_WORD, type Spot, type SpotKind } from './reportmap'
 import { useSalesRead, WhyNote, dayWord } from './profit'
 import { googleMatch } from './pin'
-import { LeadsListPane, LeadPipeline, LeadGoalsBar, leadsWords } from './leadlist'
+import { LeadsListPane, LeadPipeline, LeadGoalsBar } from './leadlist'
+import { insidePeople } from './steps-ui'
+import { PEOPLE } from '@/tileos/data/model'
 import { projStepLabel, type LeadStep } from '@/tileos/data/leads'
 import type { Store } from '@/tileos/store'
 import { useSmall } from '@/tileos/lib/phone'
-import { List as ListIcon, Upload, Plus, UserPlus } from 'lucide-react'
+import { List as ListIcon, Target, Upload, Plus, UserPlus, UserRound, Users } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
 
 /** farther than this from where we work (miles): not ours to show (Tile OS's own projects always are) */
@@ -66,43 +69,47 @@ function useMapFill<T extends HTMLElement>() {
 }
 
 /** (Dec 23, Jacob: "you tap on map, it replaces the whole thing, and then you have a list… not so easy. Did you build
- *  out the whole CRM part… for the whole cycle") one page: the cycle on top (a box a step), this week's goal, and the
- *  leads with the map beside them on a computer; a phone: List or Map under the same top. The last one picked stays */
+ *  out the whole CRM part… for the whole cycle") one page: the cycle on top (a box a step), this week's goals, and the
+ *  leads. (Dec 31: "it's not that premium, easy") Laid out like Estimates: the list has the whole width, one line each,
+ *  its columns straight; the map is one tap away under the same top and gets the whole width too. The last one picked stays */
 const VIEW_KEY = 'tileos-leads-view'
 export function LeadsPage() {
   const s = useStore()
   const small = useSmall()
-  const [split, setSplit] = React.useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
-  React.useEffect(() => { const m = window.matchMedia('(min-width: 1024px)'); const f = () => setSplit(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
   const [step, setStep] = React.useState<LeadStep | 'open'>('open')
+  const [who, setWho] = React.useState('all')
+  const [q, setQ] = React.useState('')
   const [view, setView] = React.useState<'list' | 'map'>(() => { try { return localStorage.getItem(VIEW_KEY) === 'map' ? 'map' : 'list' } catch { return 'list' } })
   const pick = (v: 'list' | 'map') => { setView(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* private window */ } }
+  const map = view === 'map', any = (s.leads || []).length > 0
+  /* a phone: just their icons, so the search is on the same line */
+  const views = <Segmented value={view} onChange={pick} className="shrink-0 max-md:h-11 max-md:[&>button]:px-3.5" items={([['list', 'List', ListIcon], ['map', 'Map', MapPin]] as const).map(([key, label, Icon]) => ({ key, label: <span className={small ? 'sr-only' : undefined}>{label}</span>, icon: <Icon className="h-4 w-4 max-md:h-5 max-md:w-5" /> }))} />
+  /* (only the people who have one: with one person there's nothing to pick) */
+  const owners = insidePeople(s).filter((p) => (s.leads || []).some((l) => l.owner === p))
   return (
     <Page
       title="Leads"
-      sub={leadsWords(s)}
-      bare
-      className={!split && view === 'map' ? 'pb-0 max-lg:pb-0' : undefined}
+      bare={map}
+      className={map ? (small ? 'pb-0 max-lg:pb-0' : 'pb-6 max-lg:pb-6') : undefined}
       actions={<>
+        {!small && any && <LeadGoalsBar className="mr-4" />}
         <Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'leadnew' })} data-leads-add>Add a lead</Button>
-        <PageMore label="More for leads" items={[{ label: 'Bring in leads', hint: 'A list you have', icon: <Upload className="h-4 w-4" />, onSelect: () => s.open({ t: 'leadimport' }), mark: 'data-leads-import' }]} />
+        <PageMore label="More for leads" items={[
+          { label: 'Bring in leads', hint: 'A file, a list or a picture', icon: <Upload className="h-4 w-4" />, onSelect: () => s.open({ t: 'leadimport' }), mark: 'data-leads-import' },
+          { label: 'Our clients', hint: 'To reach them again', icon: <Users className="h-4 w-4" />, onSelect: () => s.open({ t: 'leadimport', clients: true }) },
+          { label: 'Your goals', hint: 'Calls, visits and follow-ups a week', icon: <Target className="h-4 w-4" />, onSelect: () => s.open({ t: 'leadgoal' }) },
+        ]} />
       </>}
-      /* a phone on the map: the map gets the screen (the steps are the list's — back on List) */
-      top={!split && view === 'map' ? undefined : <div className="flex flex-col gap-3"><LeadGoalsBar /><LeadPipeline step={step} setStep={setStep} /></div>}
+      /* a phone on the map: the map gets the screen (the steps are the list's) */
+      top={(small && map) || !any ? undefined : <div className="flex flex-col gap-3">{small && <LeadGoalsBar />}<LeadPipeline step={step} setStep={(k) => { setStep(k); if (map) pick('list') }} /></div>}
+      toolbar={any ? <>
+        {views}
+        {owners.length > 1 && <Filter icon={<UserRound />} label="Who" value={who} options={owners.map((p) => ({ key: p, label: PEOPLE[p]?.name || p }))} onChange={setWho} />}
+        <ClearFilters show={who !== 'all' || !!q} onClear={() => { setWho('all'); setQ('') }} />
+      </> : undefined}
+      find={any ? { value: q, onChange: setQ, placeholder: 'Search leads', phone: true, inline: true } : undefined}
     >
-      {split ? (
-        <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-start gap-4" data-leads-split>
-          <LeadsListPane step={step} />
-          <LeadsMapPane />
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-2 gap-1 self-start rounded-xl bg-[#e6e1d7] p-1" role="tablist" data-leads-views>
-            {(['list', 'map'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => pick(k)} className={cn('flex h-9 min-w-[6.5rem] items-center justify-center gap-1.5 rounded-lg px-4 text-[0.9375rem] font-semibold', view === k ? 'bg-pure text-ink shadow-[0_1px_2px_rgba(0,0,0,.08)]' : 'text-ink-2')} data-leads-view={k}>{k === 'list' ? <ListIcon className="h-4 w-4" /> : <MapPin className="h-4 w-4" />}{k === 'list' ? 'List' : 'Map'}</button>)}
-          </div>
-          {view === 'map' ? <LeadsMapPane /> : <LeadsListPane step={step} />}
-        </div>
-      )}
+      {map ? <LeadsMapPane views={views} /> : <LeadsListPane step={step} q={q} who={who} />}
     </Page>
   )
 }
@@ -115,7 +122,7 @@ function leadSpots(s: Pick<Store, 'leads'>): Spot[] {
 }
 /** the map: the leads' projects, the new houses being built, the estimates waiting, ours, the ones we didn't get — one
  *  kind at a time */
-function LeadsMapPane() {
+function LeadsMapPane({ views }: { views?: React.ReactNode }) {
   const s = useStore()
   const { sales, why } = useSales()
   const live = !!REAL.qb?.sales
@@ -236,10 +243,12 @@ function LeadsMapPane() {
   const qBox = React.useRef<HTMLInputElement>(null)
   const ql = q.trim().toLowerCase()
   const hits = ql.length >= 2 ? all.filter((x) => [x.name, x.address, x.town, x.builder].some((t) => (t || '').toLowerCase().includes(ql))).slice(0, 6) : []
+  /* (Dec 31, Jacob: "it should pop up from the real maps") Google's own addresses as it's typed, under ours */
+  const [streets, setStreets] = useAddressHits(q, () => /\d|\s/.test(q.trim()))
   /* found: the keyboard goes away (on a phone it would cover its card) */
   const goTo = (x: Spot) => { qBox.current?.blur(); setKind(x.kind); setFound(null); setPicked(x.key); setQ(''); setQOpen(false); const p = placed.get(x.key)!; map.current?.show({ ...p, z: 16 }) }
-  const onGoogle = async () => {
-    const text = q.trim()
+  const onGoogle = async (picked?: string) => {
+    const text = picked || q.trim()
     if (text.length < 6) return
     qBox.current?.blur()
     setQOpen(false)
@@ -247,6 +256,7 @@ function LeadsMapPane() {
     if (!m) { setNoFind(text); return }
     setNoFind('')
     setPicked(null)
+    setStreets([])
     setFound({ address: m.address, pt: { lat: m.pin.lat!, lng: m.pin.lng! } })
     setQ('')
     map.current?.show({ lat: m.pin.lat!, lng: m.pin.lng!, z: 17 })
@@ -263,10 +273,14 @@ function LeadsMapPane() {
   const driveN = Math.min(inView.length, DRIVE_MAX)
   return (
     <div className="flex min-w-0 flex-col gap-2" data-leads-map-pane>
-      <div className="no-scrollbar flex gap-1.5 overflow-x-auto" role="tablist" data-leads-kinds>
+      {/* List or Map, then what the pins are: one line (a phone slides the pins' names) */}
+      <div className="flex items-center gap-2">
+      {views && <div className="shrink-0 md:mr-1">{views}</div>}
+      <div className="no-scrollbar flex min-w-0 gap-1.5 overflow-x-auto" role="tablist" data-leads-kinds>
         {([['lead', 'Leads', count('lead')], ['new', 'Being built', nh.at || houses.length ? count('new') : '—'], ['open', 'Waiting for a yes', count('open')], ['won', 'Ours', count('won')], ['lost', 'Didn’t get', count('lost')]] as const).map(([k, label, n]) => (
           <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => pickKind(k as SpotKind)} className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[0.84375rem] font-semibold transition-colors', kind === k ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-2 hover:border-[#d1cbc0] hover:text-ink')} data-leads-kind={k}>{label}<span className={cn('text-[0.78125rem] font-semibold tnum', kind === k ? 'text-brand-600' : 'text-faint')}>{n}</span></button>
         ))}
+      </div>
       </div>
       {why && !sales && <WhyNote why={why} have={false} own="Till then, Tile OS’s own projects." />}
       <div ref={fill} className="flex min-h-0" data-leads={kind}>
@@ -276,7 +290,7 @@ function LeadsMapPane() {
             <div className="relative w-[min(22rem,calc(100vw-6.5rem))] max-md:w-[calc(100vw-6.75rem)]" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} data-leads-search>
               <div className="flex h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 shadow-[0_2px_8px_-4px_rgba(35,34,30,.3)]">
                 <Search className="h-4 w-4 shrink-0 text-muted" />
-                <input ref={qBox} value={q} onChange={(e) => { setQ(e.target.value); setQOpen(true); setNoFind('') }} onFocus={() => setQOpen(true)} onBlur={() => setTimeout(() => setQOpen(false), 150)} onKeyDown={(e) => { if (e.key === 'Enter') { if (hits[0]) goTo(hits[0]); else void onGoogle() } if (e.key === 'Escape') { setQ(''); setQOpen(false) } }} placeholder="Find an address" aria-label="Find an address" className="min-w-0 flex-1 select-text bg-transparent text-[1rem] text-ink outline-none placeholder:text-faint" data-leads-q />
+                <input ref={qBox} value={q} onChange={(e) => { setQ(e.target.value); setQOpen(true); setNoFind('') }} onFocus={() => setQOpen(true)} onBlur={() => setTimeout(() => setQOpen(false), 150)} onKeyDown={(e) => { if (e.key === 'Enter') { if (hits[0]) goTo(hits[0]); else void onGoogle(streets[0]?.text) } if (e.key === 'Escape') { setQ(''); setQOpen(false) } }} placeholder="Find an address" aria-label="Find an address" className="min-w-0 flex-1 select-text bg-transparent text-[1rem] text-ink outline-none placeholder:text-faint" data-leads-q />
                 {q && <button type="button" aria-label="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => { setQ(''); setNoFind('') }} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-wash"><X className="h-4 w-4" /></button>}
               </div>
               {qOpen && ql.length >= 2 && (
@@ -290,7 +304,16 @@ function LeadsMapPane() {
                       </span>
                     </button>
                   ))}
-                  {q.trim().length >= 6 && (
+                  {streets.slice(0, hits.length > 2 ? 3 : 5).map((h) => (
+                    <button key={h.id || h.text} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => void onGoogle(h.text)} className="flex w-full min-w-0 items-start gap-2.5 border-b border-line-2 px-3 py-2.5 text-left last:border-b-0 hover:bg-wash" data-leads-street>
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words text-[0.875rem] font-medium leading-snug text-ink">{h.main}</span>
+                        {h.sub && <span className="block break-words text-[0.75rem] text-muted">{h.sub}</span>}
+                      </span>
+                    </button>
+                  ))}
+                  {!streets.length && q.trim().length >= 6 && (
                     <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => void onGoogle()} className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2.5 text-left hover:bg-wash" data-leads-google>
                       <MapPin className="h-4 w-4 shrink-0 text-brand-600" />
                       <span className="min-w-0 flex-1 break-words text-[0.875rem] text-ink-2">Find “{q.trim()}” on Google Maps</span>

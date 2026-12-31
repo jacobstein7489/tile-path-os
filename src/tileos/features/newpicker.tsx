@@ -3,12 +3,12 @@ import * as React from 'react'
 import { SayItBar } from './capture'
 import {
   FileText, Building2, ListTodo, CalendarPlus, Sparkles, Wrench, ContactRound, PackageCheck,
-  MessageCircleQuestion, ArrowLeftRight, PackageX, Truck, Gavel, Phone, ClipboardList, Wallet, StickyNote, TriangleAlert, PackagePlus, Upload, ChevronLeft, ChevronRight,
+  MessageCircleQuestion, ArrowLeftRight, PackageX, Truck, Gavel, Phone, ClipboardList, Wallet, StickyNote, TriangleAlert, PackagePlus, Upload, UserPlus, ChevronLeft, ChevronRight,
 } from 'lucide-react'
 import { useStore, type Modal as M } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
-import { type Role } from '@/tileos/data/model'
+import { roleDef, seesLeads, type Role } from '@/tileos/data/model'
 
 export const TILE_COLORS = {
   blue: { solid: '#2f5bd8', tint: '#f0f4fe', line: '#d9e2f9' },
@@ -51,7 +51,7 @@ const FOR: Record<string, Role[]> = {
   newrepair: ['owner', 'pm', 'office'],
   newclient: ['owner', 'pm', 'office', 'estimator', 'accounting'],
 }
-export const allowedFor = (role: Role, key: string) => !FOR[key] || FOR[key].includes(role)
+export const allowedFor = (role: Role, key: string) => (key === 'newlead' ? seesLeads(roleDef(role).nav) : !FOR[key] || FOR[key].includes(role))
 
 type Pick = { k: string; l: string; h: string; i: React.ElementType; m: (jobId?: string) => M; job?: boolean }
 
@@ -109,6 +109,7 @@ const STARTS: (Pick & { c: TileColor })[] = [
   { k: 'bringin', l: 'Bring in projects', h: 'From their estimates', i: Upload, c: 'teal', m: () => ({ t: 'bringin' }) },
   { k: 'newrepair', l: 'New repair', h: 'A small job or a callback', i: Wrench, c: 'orange', m: () => ({ t: 'newrepair' }) },
   { k: 'newclient', l: 'New client', h: 'A GC, a designer, an owner', i: ContactRound, c: 'violet', m: () => ({ t: 'newclient' }) },
+  { k: 'newlead', l: 'New lead', h: 'Someone to reach: a builder, a contractor', i: UserPlus, c: 'green', m: () => ({ t: 'leadnew' }) },
 ]
 
 /** every kind of thing you add — its name, what it's for, its icon, its color and its part — the same on + New and

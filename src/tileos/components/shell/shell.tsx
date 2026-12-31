@@ -24,7 +24,7 @@ import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { Eraser, Gauge, Undo2, Percent, UserPen, BellRing, ChartColumn, MapPinned } from 'lucide-react'
 import { reportsFor } from '@/tileos/features/reports'
 import { setupOn, setupLeft } from '@/tileos/features/setup'
-import { roleDef, PEOPLE, STAGE_LABEL, PRICING_STAGES, fmtMoney } from '@/tileos/data/model'
+import { roleDef, seesLeads, PEOPLE, STAGE_LABEL, PRICING_STAGES, fmtMoney } from '@/tileos/data/model'
 import { CUSTOMERS } from '@/tileos/data/jobs'
 
 /* Plain word matching (every word you type must appear) — no fuzzy letter-skipping, so results never look random. */
@@ -462,6 +462,7 @@ export function CommandPalette() {
   const money = useStore((s) => s.money)
   const pos = useStore((s) => s.pos)
   const ipos = useStore((s) => s.ipos)
+  const leads = useStore((s) => s.leads)
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -542,6 +543,19 @@ export function CommandPalette() {
                         <span className="inline-flex h-[2.125rem] w-[2.125rem] items-center justify-center rounded-[0.5625rem] bg-wash-2 text-muted"><Building2 className="h-4 w-4" /></span>
                         <span className="flex-1 truncate font-semibold">{c.name}</span>
                         <span className="text-[0.78125rem] text-muted">{c.kind}</span>
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+                )}
+                {/* (Dec 31) a lead, by their name, their company or their number */}
+                {ask.length >= 2 && seesLeads(roleDef(role).nav) && !!leads?.length && (
+                  <Command.Group heading="Leads">
+                    {leads.map((l) => (
+                      <Command.Item key={l.id} value={`${l.name} ${l.company || ''} ${l.phone || ''} ${(l.phone || '').replace(/\D/g, '')} ${(l.projects || []).map((p) => `${p.name || ''} ${p.address}`).join(' ')} lead ${l.id}`} onSelect={() => run(() => open({ t: 'lead', id: l.id }))} className={item} data-palette-lead={l.id}>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold">{l.name}</span>
+                          <span className="block truncate text-[0.78125rem] text-muted">{[l.company !== l.name && l.company, l.phone].filter(Boolean).join(' · ')}</span>
+                        </span>
                       </Command.Item>
                     ))}
                   </Command.Group>

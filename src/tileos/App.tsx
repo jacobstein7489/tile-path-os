@@ -9,7 +9,7 @@ import { BUILT } from '@/tileos/lib/version'
 import { useStore, homeOf, meOf, type Page } from '@/tileos/store'
 import { ROLES, PEOPLE } from '@/tileos/data/model'
 import { REAL, awayFromMe, backToMe, leaveSample } from '@/tileos/lib/save'
-import { roleDef } from '@/tileos/data/model'
+import { roleDef, seesLeads } from '@/tileos/data/model'
 import { Sidebar, TopBar, BottomNav, CommandPalette, DesktopTopBar, AppBadge, UpdatePill } from '@/tileos/components/shell/shell'
 import { ReadingBar } from '@/tileos/features/readcard'
 import { TipProvider, DockedCtx, OverDockCtx } from '@/tileos/components/ui/overlay'
@@ -107,7 +107,8 @@ import { CommissionModal, ClientSalesModal, SalesPeopleModal, CommissionRateModa
 import { JobProfitModal, BuilderReportModal } from '@/tileos/features/profit'
 import { ReportsPage, reportsFor } from '@/tileos/features/reports'
 import { LeadsPage } from '@/tileos/features/leads'
-import { LeadModal, LeadNewModal, LeadImportModal, LeadGoalModal, LeadPickModal } from '@/tileos/features/leadlist'
+import { LeadGoalModal, LeadPickModal } from '@/tileos/features/leadlist'
+import { LeadModal, LeadNewModal, LeadImportModal } from '@/tileos/features/leadwin'
 import { WinRateModal } from '@/tileos/features/winrate'
 import { QbEstWindow } from '@/tileos/features/qbestlist'
 import { EstNoneModal } from '@/tileos/features/estreq'
@@ -401,7 +402,7 @@ export default function App() {
   /* (Dec 22) a custom login: its own pages (Settings → Team) */
   const ownPages = useStore((s) => (REAL.me ? s.team.find((x) => x.key === REAL.me)?.pages : undefined))
   const navList = ownPages?.length ? ownPages : roleDef(role).nav
-  const allowed: string[] = role === 'crew' ? ['crew'] : [...navList.filter((k) => k !== 'profit'), ...(reports ? ['commissions', 'reports', 'profit', 'team'] : []), ...(navList.includes('money') && navList.includes('estimates') ? ['leads'] : []), 'tasks', 'inbox', 'flow', 'job', ...(role === 'owner' ? ['settings'] : []), ...(role === 'owner' || role === 'pm' ? ['setup'] : []), ...(['clients', 'designers', 'subs', 'suppliers'].some((k) => navList.includes(k)) ? ['directory'] : []), ...(navList.includes('upcoming') ? ['schedule'] : [])]
+  const allowed: string[] = role === 'crew' ? ['crew'] : [...navList.filter((k) => k !== 'profit'), ...(reports ? ['commissions', 'reports', 'profit', 'team'] : []), ...(seesLeads(navList) ? ['leads'] : []), 'tasks', 'inbox', 'flow', 'job', ...(role === 'owner' ? ['settings'] : []), ...(role === 'owner' || role === 'pm' ? ['setup'] : []), ...(['clients', 'designers', 'subs', 'suppliers'].some((k) => navList.includes(k)) ? ['directory'] : []), ...(navList.includes('upcoming') ? ['schedule'] : [])]
   const page: Page = allowed.includes(route.page) ? route.page : homeOf(role).page
 
   let body: React.ReactNode = null

@@ -10,27 +10,14 @@ import { cn } from '@/tileos/lib/utils'
 import { isPinText, placeFrom, type Pin } from '@/lib/mappin'
 import { googleMatch, googlePin, nearHere } from '@/tileos/features/pin'
 
-type Hit = { id: string; text: string; main: string; sub: string }
+export type Hit = { id: string; text: string; main: string; sub: string }
 /* Google Maps isn't set up: stop asking, for as long as the app is open */
 let off = false
-
-export function AddressInput({ value, onChange, className, spot, onSpot, confirm, ...rest }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> & { value: string; onChange: (v: string) => void
-  /** (Dec 15) where it is, once picked from Google's (or confirmed) — said under the box */ spot?: Pin | null
-  /** (Dec 15) picked from Google's: where it is (typed over: null) */ onSpot?: (p: Pin | null) => void
-  /** (Dec 15) an address typed before, not picked: Google's match under it, Use it */ confirm?: boolean }) {
+/** Google's addresses for what's being typed, a moment after it stops (on: while it's being typed; not what was there before) */
+export function useAddressHits(value: string, on: () => boolean, onNew?: () => void): [Hit[], (h: Hit[]) => void] {
   const [hits, setHits] = React.useState<Hit[]>([])
-  /* the latest of what it was given — a spot found after a moment goes to the box as it is now */
-  const cb = React.useRef({ onChange, onSpot })
-  cb.current = { onChange, onSpot }
-  /* (Dec 15) Google's match for an address typed before (not picked), to use with one tap */
-  const [match, setMatch] = React.useState<{ for: string; address: string; pin: Pin } | null | 'none'>(null)
-  const located = !!spot && spot.lat != null && spot.lng != null
-  const [open, setOpen] = React.useState(false)
-  const [at, setAt] = React.useState(-1)
-  /* only while it's being typed (not what was there, not one just picked) */
-  const typed = React.useRef(false)
   React.useEffect(() => {
-    if (!typed.current || off || !REAL.places || value.trim().length < 4 || isPinText(value)) { setHits([]); return }
+    if (!on() || off || !REAL.places || value.trim().length < 4 || isPinText(value)) { setHits([]); return }
     let live = true
     const t = setTimeout(async () => {
       try {
@@ -38,11 +25,29 @@ export function AddressInput({ value, onChange, className, spot, onSpot, confirm
         if (!live) return
         if (!r.ok) { if (r.why === 'nokey') off = true; setHits([]); return }
         setHits(r.list)
-        setAt(-1)
+        onNew?.()
       } catch { /* offline: a plain box */ }
     }, 250)
     return () => { live = false; clearTimeout(t) }
-  }, [value])
+  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  return [hits, setHits]
+}
+
+export function AddressInput({ value, onChange, className, spot, onSpot, confirm, ...rest }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> & { value: string; onChange: (v: string) => void
+  /** (Dec 15) where it is, once picked from Google's (or confirmed) — said under the box */ spot?: Pin | null
+  /** (Dec 15) picked from Google's: where it is (typed over: null) */ onSpot?: (p: Pin | null) => void
+  /** (Dec 15) an address typed before, not picked: Google's match under it, Use it */ confirm?: boolean }) {
+  /* only while it's being typed (not what was there, not one just picked) */
+  const typed = React.useRef(false)
+  const [at, setAt] = React.useState(-1)
+  const [hits, setHits] = useAddressHits(value, () => typed.current, () => setAt(-1))
+  /* the latest of what it was given — a spot found after a moment goes to the box as it is now */
+  const cb = React.useRef({ onChange, onSpot })
+  cb.current = { onChange, onSpot }
+  /* (Dec 15) Google's match for an address typed before (not picked), to use with one tap */
+  const [match, setMatch] = React.useState<{ for: string; address: string; pin: Pin } | null | 'none'>(null)
+  const located = !!spot && spot.lat != null && spot.lng != null
+  const [open, setOpen] = React.useState(false)
   const pick = (h: Hit) => {
     typed.current = false
     onChange(h.text)

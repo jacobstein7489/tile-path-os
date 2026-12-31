@@ -121,6 +121,8 @@ export const loginOf = (r: Role): Role => MERGED[r] || r
 export function moveLogins(team: Member[]) {
   team.forEach((m) => { if (m.role === 'takeoff' || m.role === 'materials') m.role = loginOf(m.role) })
 }
+/** Leads: whoever sees estimates and the money, and a sales manager */
+export const seesLeads = (nav: string[]) => nav.includes('leads') || (nav.includes('money') && nav.includes('estimates'))
 /** what each login sees — the admin changes it in Settings; this map follows the store */
 export const ACCESS: Record<Role, string[]> = Object.fromEntries(ROLES.map((r) => [r.key, [...r.nav]])) as Record<Role, string[]>
 export const roleDef = (r: Role) => {

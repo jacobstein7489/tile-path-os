@@ -136,7 +136,7 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
   focus?: boolean
   me: PersonKey
   /** the marks the checks look for: data-task-notes / data-step-notes … */
-  kind: 'task' | 'step' | 'event' | 'bill'
+  kind: 'task' | 'step' | 'event' | 'bill' | 'lead'
   className?: string
   /** what the box says before anything's typed — "Write back to Yaakov" */
   placeholder?: string
@@ -159,6 +159,8 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
     const t = setTimeout(() => chat.current?.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 350)
     return () => clearTimeout(t)
   }, [toNewest])
+  /* (Dec 31) one just written: it comes into view, like any chat (its place can be under the fold) */
+  const write = onAdd && ((t: string) => { onAdd(t); setTimeout(() => chat.current?.querySelector('[data-chat-card]')?.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 80) })
   /* everything in order (a task), or just the notes */
   const lines0: (NoteLine & { sys?: boolean })[] = events ? events.map((l) => ({ ...l, sys: !(isNote ? isNote(l) : !!l.note) })) : notes
   /* (Dec 7) the newest few; the older ones folded on top */
@@ -247,8 +249,8 @@ export function Notes({ notes, events, isNote, onAdd, me, kind, className, focus
       )}
       {/* (Dec 28) the box at the window's bottom, like any chat: always in reach, under a hairline */}
       {onAdd && (win?.bottom
-        ? createPortal(<div className="border-t border-line-2 px-6 py-3 max-sm:px-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] max-sm:pt-2.5" data-note-box-bottom><NoteBox bare kind={kind} focus={focus} placeholder={placeholder} onAdd={onAdd} /></div>, win.bottom)
-        : <NoteBox kind={kind} focus={focus} placeholder={placeholder} onAdd={onAdd} />)}
+        ? createPortal(<div className="border-t border-line-2 px-6 py-3 max-sm:px-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] max-sm:pt-2.5" data-note-box-bottom><NoteBox bare kind={kind} focus={focus} placeholder={placeholder} onAdd={write!} /></div>, win.bottom)
+        : <NoteBox kind={kind} focus={focus} placeholder={placeholder} onAdd={write!} />)}
     </div>
   )
 }

@@ -14,6 +14,9 @@ export interface LeadLog {
   kind?: 'call' | 'visit'
   /** the first time they were reached: a new call (after that, a call is a follow-up) */
   first?: boolean
+  /** (Dec 31, 8:44, Jacob: "you add a comment, you can edit it, you can delete it") the time of day, and that its words were changed after */
+  time?: string
+  edited?: boolean
 }
 /** (Dec 23, Jacob: "you want to be able to add multiple projects… which project you drive around… which project belongs
  *  to who") one of a lead's projects: a job site — seen driving by, from the state's permit list, or told about — where
@@ -76,7 +79,7 @@ export interface Lead {
  *  (a meeting, plans), they want a price (its estimate), the estimate is out, won — or not now */
 export const LEAD_STEPS: { key: LeadStep; label: string; short?: string }[] = [
   { key: 'reach', label: 'To reach' },
-  { key: 'reached', label: 'Reached out', short: 'Reached' },
+  { key: 'reached', label: 'Reached' },
   { key: 'talking', label: 'Talking' },
   { key: 'price', label: 'Pricing' },
   { key: 'sent', label: 'Estimate sent', short: 'Sent' },
