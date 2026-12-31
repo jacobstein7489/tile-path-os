@@ -121,11 +121,12 @@ const tried = new Map<string, number>()
 const missed = (p: IPO) => !p.qb && (isoFromLabel(p.log.find((l) => /\bsent to /i.test(l.text))?.date) || '') >= '2026-12-31'
 /** with him, and not in QuickBooks as it is here (one from before they went in by themselves has no word of its own: it isn't one) */
 export const waitsForQb = (p: IPO) => ['Sent', 'Accepted'].includes(p.status) && (p.qb?.key ? !p.qb.id || !!p.qb.error : missed(p))
-/** once more, by itself: when the app opens, every ten minutes, and when it's back in view. One that asks who he is waits for the answer */
+/** once more, by itself: when the app opens, every ten minutes, and when it's back in view. One that asks who he is: looked for once more when
+ *  the app opens (his phone or his email may be here by now), then it waits for the answer */
 export async function retryPOs(o: { now?: boolean; crew?: PersonKey } = {}): Promise<void> {
   if (!REAL.qb?.po || !qbLive() || !['owner', 'pm', 'office', 'estimator', 'sales', 'accounting'].includes(useStore.getState().role)) return
   const wait = o.now ? 20_000 : 9 * 60_000
-  const list = useStore.getState().ipos.filter((p) => waitsForQb(p) && (o.crew ? p.crew === o.crew : p.qb?.error !== NO_VENDOR) && Date.now() - (tried.get(p.id) || 0) > wait)
+  const list = useStore.getState().ipos.filter((p) => waitsForQb(p) && (o.crew ? p.crew === o.crew : p.qb?.error !== NO_VENDOR || !tried.has(p.id)) && Date.now() - (tried.get(p.id) || 0) > wait)
   for (const p of list.slice(0, 12)) await pushIPO(p.id, { again: true })
 }
 /** deleted here: closed there (QuickBooks keeps it, marked closed) */
