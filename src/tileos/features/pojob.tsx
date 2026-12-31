@@ -9,7 +9,7 @@ import { useStore } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
 import { TODAY, addDays } from '@/tileos/lib/today'
 import { fmtMoney, PEOPLE, PRICING_STAGES } from '@/tileos/data/model'
-import { pendingFor, type QbEst } from './qbscope'
+import type { QbEst } from './qbscope'
 import { useQbEstimates, qbCat, qbName, qbWhat, qbJobOf, EstTag, type TagCat } from './qbestlist'
 import { moveEst } from './qbwon'
 import { jobEsts, sameWork, blankPO, TRY } from './poest'
@@ -30,10 +30,13 @@ export function PoJobModal({ level }: { level: number }) {
     /* waiting for a yes: all of them; when one's approved already, only what came after it (an extra) */
     const waiting = (list: QbEst[], yes: QbEst[]) => { const last = yes.map((e) => e.date).sort().pop() || ''; return list.filter((e) => qbCat(e) === 'sent' && e.date >= old && (!last || e.date > last)) }
     /* QuickBooks' estimates that aren't a project here, the last year's: the approved ones — none yet, the ones pending */
-    const by = new Map<string, QbEst[]>()
+    const by = new Map<string, QbEst[]>(), its = new Map<string, QbEst[]>()
     qb.list.forEach((e) => { if (e.date < old || qbCat(e) === 'lost') return; const k = pl?.hasJobs(e.customerId) ? e.id : e.customerId; const l = by.get(k); if (l) l.push(e); else by.set(k, [e]) })
     by.forEach((list) => {
-      if (list.some((e) => qbJobOf(s, e, true))) return
+      /* a project's own (each asked once: there are hundreds of both) */
+      let had = false
+      list.forEach((e) => { const j = qbJobOf(s, e, true); if (!j) return; had = true; const l = its.get(j.id); if (l) l.push(e); else its.set(j.id, [e]) })
+      if (had) return
       const yes = list.filter((e) => qbCat(e) === 'approved')
       ;[...yes, ...waiting(list, yes)].forEach((e) => {
         const won = yes.includes(e)
@@ -43,7 +46,7 @@ export function PoJobModal({ level }: { level: number }) {
     })
     jobs.forEach((j) => {
       /* being priced: not ours yet. Its estimates can be looked at */
-      const early = PRICING_STAGES.includes(j.stage), ests = early ? [] : jobEsts(s, j.id), open = waiting(pendingFor(j, qb.list), ests)
+      const early = PRICING_STAGES.includes(j.stage), ests = early ? [] : jobEsts(s, j.id), open = waiting(its.get(j.id) || [], ests)
       open.forEach((e) => out.push({ key: `${j.id}|${e.id}`, name: j.name, of: j.client !== j.name ? j.client : '', sub: about(e), cat: 'sent', rank: e.date, go: () => { const po = s.ipos.find((p) => p.jobId === j.id && p.status === 'Draft' && p.ests?.includes(e.id)); s.swap(po ? { t: 'ipo', id: po.id } : { t: 'book', jobId: j.id, ests: [e.id] }) } }))
       if (early || (open.length && !ests.length && !s.ipos.some((p) => p.jobId === j.id && !blankPO(p)))) return
       const line = (e?: QbEst) => {
