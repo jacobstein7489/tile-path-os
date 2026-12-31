@@ -38,7 +38,7 @@ is('…with his words, how much, and the PO one tap away', [/The walls are too h
 await R.remindNow(); is('the every-minute check doesn’t say it again', phones, ['yanky-iphone'])
 /* ---- he changes it and sends it on */
 clear(); po(); await K.openedAnswer(tok, { do: 'send', ...form(['500', '1600']) })
-is('sent on with a change: which', [last().answer.head, /^He changed: /.test(last().answer.more), F.get('ipos', 'PO-9').status], ['David sent Leo his PO', true, 'Sent'])
+is('sent on with a change: which, in a few words; the email has all of it', [last().answer, /He changed: Floor tile/.test(mails.find((m) => m.to[0] === 'yanky@tiles.example').html), F.get('ipos', 'PO-9').status], [{ head: 'David sent Leo his PO', more: 'Floor tile $6 → $5' }, true, 'Sent'])
 is('…told the same way', [phones, mails.filter((m) => m.to[0] === 'yanky@tiles.example').length], [['yanky-iphone'], 1])
 clear(); await K.openedAnswer(tok, { do: 'send', ...form(['500', '1600']) }); is('tapped twice: said once', [phones, mails], [[], []])
 /* ---- the installer answers */
@@ -48,6 +48,8 @@ is('he can’t: said right then, with why', [last().id, last().answer, phones, m
 clear(); await O.poAnswer(his, { answer: 'no', rev: '1' }); is('once', [phones.length, mails.length], [0, 0])
 clear(); po({ status: 'Sent', check: undefined, log: [{ who: 'ys', text: 'Sent to Leo' }] }); await O.poAnswer(his, { answer: 'yes', rev: '1' })
 is('he accepts', [last().answer, mails[0].to], [{ head: 'Leo accepted his PO' }, ['yanky@tiles.example']])
+/* ---- his name isn't on his record: it's still written like a name */
+F.put('team', 'leo', { key: 'leo', role: 'crew' }); clear(); po(); await K.openedAnswer(tok, { do: 'back', ...form(['600', '1600']), note: 'x' }); is('“leo” is Leo', last().answer.head, 'David sent back Leo’s PO'); F.put('team', 'leo', { key: 'leo', first: 'Leo', role: 'crew', email: 'leo@crew.example' })
 /* ---- one of a few who were asked */
 F.put('asks', 'a1', { id: 'a1', jobId: 'j', by: 'ys', ests: ['e1'], list: [{ crew: 'leo', lines }] })
 clear(); await K.openedAnswer(K.askToken('a1', 'leo'), { do: 'price', v: L.stampOf(lines), k: ['0', '1'], rate: ['7', '8'], pay: ['700', '1600'] })
