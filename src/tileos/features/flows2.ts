@@ -559,6 +559,8 @@ export function setIPOLines(ipoId: string, lines: IPOLine[], o: { revise?: boole
     moreDone(s, p.jobId)
     p.rev = rev
     p.status = 'Sent'
+    /* (how the one before went isn't how this one does) */
+    delete p.mine; delete p.own; delete p.missed; delete p.by
     p.date = NOW
     p.log.push(L(me(), `Revision ${rev} sent to ${PEOPLE[p.crew].name} · ${fmtMoney(before)} → ${fmtMoney(after)}`))
     closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'ipo:' + p.id && t.state !== 'done').map((t) => t.id), 'Replaced by the revision')

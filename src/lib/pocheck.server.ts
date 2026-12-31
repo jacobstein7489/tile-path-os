@@ -169,7 +169,7 @@ async function checked(io: Io, id: string, f: Form): Promise<Said> {
     const hand = send && !!who?.phone && !!(await io.hand?.().catch(() => true));
     const log = [...(p.log || []), { date: day(now), who: c.key || "system", text: `${c.who} ${send ? (hand ? "approved it" : `sent it to ${to}`) : "sent it back"}${changed.length ? `. He changed: ${changed.join(". ")}` : ""}${note && !send ? `. “${note}”` : ""}` }];
     const data = send
-      ? { ...p, lines: next, check, log, status: "Sent", date: day(now), missed: undefined, ...(again ? { rev: (Number(p.rev) || 1) + 1 } : {}) }
+      ? { ...p, lines: next, check, log, status: "Sent", date: day(now), missed: undefined, /* (how the one before went) */ mine: undefined, own: undefined, by: undefined, ...(again ? { rev: (Number(p.rev) || 1) + 1 } : {}) }
       : { ...p, ...(again ? {} : { lines: next }), check, log };
     if (!(await io.write("ipos", id, data, r.updated_at))) continue;
     /* to him, right now */
