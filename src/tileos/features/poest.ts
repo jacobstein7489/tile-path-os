@@ -4,8 +4,9 @@
  * without what installers aren't paid for. Never what the customer pays */
 import type { Store } from '@/tileos/store'
 import type { IPO, IPOLine } from '@/tileos/data/field'
+import type { Job } from '@/tileos/data/model'
 import type { QbEstLine } from '@/lib/quickbooks'
-import { qbEstimatesCached, approvedFor, type QbEst } from './qbscope'
+import { qbEstimatesCached, approvedFor, estStanding, type QbEst } from './qbscope'
 import { headParts } from '@/lib/estheads'
 import { qbRooms, calm } from './qbestlist'
 
@@ -13,12 +14,36 @@ type S = Pick<Store, 'jobs' | 'items' | 'rules'>
 /** work installers aren't paid for: set on a line of a PO ("Never pay for this"); saddles, until someone says otherwise */
 export const noPay = (s: Pick<Store, 'rules'>, key: string, name: string) => s.rules.noPay?.[key] ?? /\bsaddles?\b/i.test(name)
 export type EstPO = { lines: IPOLine[]; /** (Dec 28) what the customer pays for each line (0: it's in another line's price). The office's eyes only: never on the PO itself */ sold: number[]; /** …and a price that's for a whole room, not for one of its lines */ whole: { room: string; amount: number }[]; /** left off, with their names */ off: { key: string; name: string }[]; /** something on the estimate to look at (a discount) */ look: string[] }
+type Said = Pick<QbEstLine, 'item' | 'desc' | 'qty'>
+const itemOf = (items: S['items'], l: Said) => { const n = (l.item || '').trim().toLowerCase(); const last = n.split(':').pop()!; return /[a-z0-9]/.test(n) ? items.find((i) => (i.qb || '').toLowerCase() === n || i.name.toLowerCase() === n) || items.find((i) => i.name.toLowerCase() === last || (i.qb || '').toLowerCase() === last) : undefined }
+/* the estimate's words, never with a price in them: that's what the customer pays */
+const wordsOf = (l: Said) => calm((l.desc || l.item || '').split('\n')[0].replace(/\s*(?:[-–—@x*=:]\s*)?\$\s?[\d,]+(?:\.\d+)?(?:\s*(?:\/|per|a|an|each)\s*[a-z.]*)?/gi, ' ').replace(/\s+/g, ' ').replace(/ ([,.;:])/g, '$1').replace(/[\s,;:\-–—]+$/, '').trim())
+/** a line of an estimate, as work: which item it is, its words, and how much of it */
+export function workOf(items: S['items'], l: Said) {
+  const it = itemOf(items, l), words = wordsOf(l)
+  /* QuickBooks' "1", with the size in the words: "(26sf)" */
+  const unit = it?.unit || (!l.item && inWords(l.desc || '', 'SF') ? 'SF' : '')
+  const n = Math.round(((l.qty || 1) === 1 && (unit === 'SF' || unit === 'LF') ? inWords(l.desc || '', unit) || 1 : l.qty || 1) * 100) / 100
+  return { it, words, name: it?.name || words || 'Work', n, qty: `${n.toLocaleString('en-US')}${unit && unit !== 'LS' && unit !== 'EA' ? ` ${unit}` : ''}` }
+}
 const inWords = (t: string, unit: string) => { const m = new RegExp(`(\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:${unit === 'LF' ? 'lf|lin' : 'sf|sq'})`, 'i').exec(t); return m ? Number(m[1].replace(/,/g, '')) : 0 }
 
 /* (Dec 26, 22:20, Jacob: "let's say Millennium has 2 separate estimates… you want to convert the estimate into a PO, not the
  * whole job… I need only the fireplace") a PO is made from one estimate, or the ones picked: it keeps their ids */
 /** the job's approved estimates, the oldest first */
 export const jobEsts = (s: Pick<Store, 'jobs'>, jobId: string, list: QbEst[] | null = qbEstimatesCached()): QbEst[] => (s.jobs[jobId] && list ? approvedFor(s.jobs[jobId], list) : [])
+/** (Dec 30, 18:47, Jacob: "sometimes you want to see an estimate… right now it's not pulling the items") the ones asked for by name:
+ *  whatever QuickBooks says of them now, so one that's still pending can be looked at as a PO before there's a yes. Never a rejected one */
+export const namedEsts = (ids: string[], list: QbEst[] | null = qbEstimatesCached()): QbEst[] => (list || []).filter((e) => ids.includes(e.id) && estStanding(e) !== 'rejected').sort((a, b) => a.date.localeCompare(b.date) || Number(a.id) - Number(b.id))
+/** (Dec 30) an estimate looked at as a PO with no project for it yet: the window's job is this and the estimate's id… */
+export const TRY = 'try:'
+/** …and that job, in a copy of what the app holds that only the one looking has: nothing of it is saved, and it's gone when he's done.
+ *  Its project, once it's approved, takes its place */
+export function standIn<T extends Pick<Store, 'jobs'>>(s: T, e: QbEst, nm: { name: string; of: string }): { s: T; jobId: string } {
+  const id = TRY + e.id
+  const job = { id, name: nm.name, client: nm.of || nm.name, clientId: '', address: /^\d/.test(nm.name) ? nm.name : '', stage: 'proposal', status: 'info', headline: '', issues: [], next: { text: '', owner: 'ys' }, keyDate: { label: '', value: '' }, swatch: 'bianco', building: 'house', qb: { ids: [e.id] } } as unknown as Job
+  return { s: { ...s, jobs: { ...s.jobs, [id]: job } }, jobId: id }
+}
 /** a draft with nothing priced on it: who's on the job, not a PO */
 export const blankPO = (p: IPO) => p.status === 'Draft' && !p.lines.some((l) => (l.amount || 0) > 0) && !p.changes.length
 /** two that are for the same work: one made before they were kept by estimate is for all of the job's */
@@ -31,30 +56,24 @@ export function freeEsts(s: Pick<Store, 'jobs' | 'ipos'>, jobId: string, o: { tu
 /** (Dec 26, 22:41, Jacob: "It's supposed to pull in all line items from the estimate, and then I should be able to remove or
  *  modify whatever I'm opening up") the PO's lines for one installer (`rate`: what he gets for a piece of work), from the
  *  estimates picked (none: all of the job's): each line of the estimate its own, in its room, in the estimate's order.
- *  What isn't his to be paid for (materials, what's never paid) is listed as left off. Nothing approved in QuickBooks: null */
+ *  What isn't his to be paid for (materials, what's never paid) is listed as left off. Nothing there in QuickBooks: null */
 export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => number, list: QbEst[] | null = qbEstimatesCached(), only?: string[]): EstPO | null {
-  const ests = jobEsts(s, jobId, list).filter((e) => !only || only.includes(e.id))
+  const ests = only ? (s.jobs[jobId] ? namedEsts(only, list) : []) : jobEsts(s, jobId, list)
   if (!ests.some((e) => e.lines.length)) return null
   const lines: IPOLine[] = []
   const sold: number[] = []
   const whole1: EstPO['whole'] = []
   const off = new Map<string, string>()
   const look: string[] = []
-  const itemOf = (l: QbEstLine) => { const n = (l.item || '').trim().toLowerCase(); const last = n.split(':').pop()!; return /[a-z0-9]/.test(n) ? s.items.find((i) => (i.qb || '').toLowerCase() === n || i.name.toLowerCase() === n) || s.items.find((i) => i.name.toLowerCase() === last || (i.qb || '').toLowerCase() === last) : undefined }
-  /* the estimate's words, never with a price in them: that's what the customer pays */
-  const wordsOf = (l: QbEstLine) => calm((l.desc || l.item || '').split('\n')[0].replace(/\s*(?:[-–—@x*=:]\s*)?\$\s?[\d,]+(?:\.\d+)?(?:\s*(?:\/|per|a|an|each)\s*[a-z.]*)?/gi, ' ').replace(/\s+/g, ' ').replace(/ ([,.;:])/g, '$1').replace(/[\s,;:\-–—]+$/, '').trim())
+  const itemFor = (l: QbEstLine) => itemOf(s.items, l)
   const add = (l: QbEstLine, room: string, floor?: string, covers: QbEstLine[] = []) => {
-    const it = itemOf(l), words = wordsOf(l)
+    const { it, words, name, n, qty } = workOf(s.items, l)
     const key = it?.id || `d:${words.toLowerCase().slice(0, 60)}`
-    const name = it?.name || words || 'Work'
     if ((it?.type === 'material' && s.rules.noPay?.[key] !== false) || noPay(s, key, `${name} ${words}`)) { off.set(key, name); return }
-    /* QuickBooks' "1", with the size in the words: "(26sf)" */
-    const unit = it?.unit || (!l.item && inWords(l.desc || '', 'SF') ? 'SF' : '')
-    const n = Math.round(((l.qty || 1) === 1 && (unit === 'SF' || unit === 'LF') ? inWords(l.desc || '', unit) || 1 : l.qty || 1) * 100) / 100
     const r = it ? rate(it.id) : 0
     /* the estimate's own words, when they say more than the item's name — or what a whole room's price is for */
-    const note = covers.length ? Array.from(new Set(covers.map((c) => itemOf(c)?.name || wordsOf(c)))).join(', ') : it && words && words.toLowerCase() !== name.toLowerCase() ? words : ''
-    lines.push({ item: name, ...(it ? { itemId: it.id } : {}), n, ...(r ? { rate: r } : {}), qty: `${n.toLocaleString('en-US')}${unit && unit !== 'LS' && unit !== 'EA' ? ` ${unit}` : ''}`, amount: Math.round(n * r), ...(room ? { room } : {}), ...(floor ? { floor } : {}), ...(note ? { note } : {}) })
+    const note = covers.length ? Array.from(new Set(covers.map((c) => itemFor(c)?.name || wordsOf(c)))).join(', ') : it && words && words.toLowerCase() !== name.toLowerCase() ? words : ''
+    lines.push({ item: name, ...(it ? { itemId: it.id } : {}), n, ...(r ? { rate: r } : {}), qty, amount: Math.round(n * r), ...(room ? { room } : {}), ...(floor ? { floor } : {}), ...(note ? { note } : {}) })
     sold.push(l.amount || 0)
   }
   for (const e of ests) {
@@ -67,13 +86,13 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
       /* (Dec 28, 20:56) his measurements stay with the room's name: the installer needs them */
       const room = twice ? [`${calm(r.base)}, ${r.floor!.charAt(0).toLowerCase()}${r.floor!.slice(1)}`, r.more].filter(Boolean).join(' ') : r.name || r.floor || ''
       const whole = r.lines.filter((l) => l.amount > 0 && /described above|as above|\bcomplete\b/i.test(l.desc || ''))
-      const paidWhole = whole.some((l) => { const it = itemOf(l); return !!it && rate(it.id) > 0 })
-      const free = r.lines.filter((l) => !l.amount && !!itemOf(l))
+      const paidWhole = whole.some((l) => { const it = itemFor(l); return !!it && rate(it.id) > 0 })
+      const free = r.lines.filter((l) => !l.amount && !!itemFor(l))
       r.lines.forEach((l) => {
         if (l.amount < 0 || /discount/i.test(l.item || '')) { look.push(wordsOf(l) || 'A discount'); return }
         if (free.length && whole.length) { if (whole.includes(l)) { if (paidWhole) add(l, room, r.floor, free); else whole1.push({ room, amount: l.amount }); return } if (!l.amount && paidWhole) return }
         /* a plain note, with no product and no price, isn't work to pay for */
-        if (!l.amount && !itemOf(l)) return
+        if (!l.amount && !itemFor(l)) return
         add(l, room, r.floor)
       })
     })

@@ -31,7 +31,7 @@ const S = () => useStore.getState()
 /** what it's called: "Estimate #2048", or the job's when it has no number */
 const called = (e: QbEst) => (e.doc ? `Estimate #${e.doc}` : `The estimate for ${whose(e).name}`)
 /** the job it's for and the builder it's under, the way QuickBooks files them */
-function whose(e: QbEst) {
+export function whose(e: QbEst) {
   const sales = useSales.getState().sales
   return sales ? { name: placesOf(sales).job(e.customerId, e.customer), of: placesOf(sales).builder(e.customerId, e.customer) } : qbName(e)
 }

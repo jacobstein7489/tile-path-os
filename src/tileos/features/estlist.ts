@@ -10,6 +10,8 @@ import { paperGroups, paperText } from './estpaper'
 import { headParts } from '@/lib/estheads'
 import { floorIn, calm, qbRooms } from './qbestlist'
 import { qbPrice } from './qbprices'
+import { workOf } from './poest'
+import { cutOf, type Cut } from './trycut'
 
 export type WLine = WriteLine & {
   /** this line, on the screen */
@@ -165,6 +167,21 @@ export function findWork(s: Pick<Store, 'items'>, u: { lines: Usual[] }, typed: 
     .sort((a, b) => score(b.name) - score(a.name) || Number(b.type === 'labor') - Number(a.type === 'labor'))
     .map((i): Hit => ({ key: 'i:' + i.id, text: calm(first(i.desc || '') || i.name), item: i.qb || i.name, ...(priceOf(s, i.qb || i.name, i.price) ? { rate: priceOf(s, i.qb || i.name, i.price) } : {}), n: 0, one: !measured(i.unit) && !!i.unit, unit: i.unit }))
   return [...old, ...its].slice(0, max)
+}
+
+/** (Dec 30, 18:47) a discount that was tried on its PO, on the estimate's own lines. On all of it: a line of its own, "Discount". On one
+ *  kind of work: the new price, on each line of it */
+export function withCut(s: Pick<Store, 'items'>, lines: WLine[], cut: Cut): WLine[] {
+  const work = lines.filter((l) => l.kind === 'work' && sumLine(l) > 0)
+  const all = lines.reduce((n, l) => n + sumLine(l), 0)
+  const rows = work.map((l) => { const w = workOf(s.items, { item: l.item, desc: l.text, qty: l.qty }); return { k: l.k, item: w.name, ...(w.it ? { itemId: w.it.id } : {}), n: w.n, qty: w.qty, amount: 0, sold: sumLine(l) } })
+  const done = cutOf(rows, all, cut)
+  if (!done) return lines
+  if (cut.what !== 'all') return lines.map((l) => { const now = done.lines.get(l.k); if (now == null) return l; const w = { ...l, rate: Math.round((now / (l.qty || 1)) * 100) / 100 }; return { ...w, amount: sumLine(w) } })
+  const off = Math.round((cut.how === 'pct' ? (all * Math.min(100, cut.v)) / 100 : cut.how === 'off' ? cut.v : all - cut.v) * 100) / 100
+  const its = s.items.find((i) => /^discounts?$/i.test(i.name))
+  const w = workLine({ text: cut.how === 'pct' ? `Discount ${cut.v}%` : 'Discount', qty: 1, rate: -off, ...(its ? { item: its.qb || its.name, tid: its.id } : {}) })
+  return off ? [...lines, { ...w, amount: sumLine(w) }] : lines
 }
 
 /** a size typed the way it's measured: "12x8" is 96, "12x8+10" is 106, "30.4 SF" is 30.4 */

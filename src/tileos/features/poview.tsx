@@ -25,7 +25,7 @@ const num = (t: string) => { const n = Number(t.replace(/[^\d.]/g, '')); return 
 /* ---------------- the green side ---------------- */
 export const PoStone = Stone
 /** a computer: the job on top, then what's asked of you there (who gets it), on the green, its stone cut off by the corner */
-export function PoSide({ name, sub, children, foot }: { name: string; sub?: React.ReactNode; children?: React.ReactNode; foot?: React.ReactNode }) {
+export function PoSide({ name, sub, under, children, foot }: { name: string; sub?: React.ReactNode; /** what can be tried with its estimate */ under?: React.ReactNode; children?: React.ReactNode; foot?: React.ReactNode }) {
   return (
     <div className="on-green relative flex h-full flex-col overflow-hidden bg-forest-700" data-po-side>
       <PoStone className="-bottom-[12%] -left-24 aspect-[125/131] h-[46%]" />
@@ -33,13 +33,13 @@ export function PoSide({ name, sub, children, foot }: { name: string; sub?: Reac
         <div className="break-words font-display text-[1.5rem] font-bold leading-[1.15] tracking-[-0.02em] text-ink" data-po-job>{name}</div>
         {sub && <div className="mt-2 text-[0.9375rem] leading-snug text-muted">{sub}</div>}
       </div>
-      {children && <div className="scroll-green relative min-h-0 flex-1 overflow-y-auto px-3 pb-6">{children}</div>}
+      {(children || under) && <div className="scroll-green relative min-h-0 flex-1 overflow-y-auto px-3 pb-6">{under && <div className="mb-3">{under}</div>}{children}</div>}
       {foot && <div className="relative mt-auto shrink-0 px-6 pb-7 pt-4">{foot}</div>}
     </div>
   )
 }
 /** a phone (and a narrow window): the same green as the top of the page */
-export function PoTop({ name, sub, sum, sumOf, note, children }: { name: string; sub?: React.ReactNode; sum?: string; sumOf?: React.ReactNode; note?: React.ReactNode; children?: React.ReactNode }) {
+export function PoTop({ name, sub, sum, sumOf, note, under, children }: { name: string; sub?: React.ReactNode; sum?: string; sumOf?: React.ReactNode; note?: React.ReactNode; under?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="on-green relative overflow-hidden bg-forest-700 pb-4 pt-4 md:hidden" data-po-top>
       <PoStone className="-bottom-24 -right-16 h-64 w-64" />
@@ -48,36 +48,37 @@ export function PoTop({ name, sub, sum, sumOf, note, children }: { name: string;
         {sub && <div className="mt-1.5 text-[0.9375rem] leading-snug text-muted">{sub}</div>}
       </div>
       {sum && <div className="relative mt-4 px-5">{sumOf && <div className="mb-1.5 text-[0.9375rem] leading-snug text-muted" data-po-sum-of>{sumOf}</div>}<div className="font-display text-[1.875rem] font-bold leading-none tracking-[-0.02em] tnum text-ink">{sum}</div>{note && <div className="mt-1.5 text-[0.9375rem] text-muted">{note}</div>}</div>}
-      {children && <div className="relative mt-4 px-2">{children}</div>}
+      {under && <div className="relative mt-3 px-2">{under}</div>}
+      {children && <div className={cn('relative px-2', under ? 'mt-3' : 'mt-4')}>{children}</div>}
     </div>
   )
 }
 /* ---------------- the window they're in ---------------- */
-export function PoShell({ level, size, onClose, name, sub, side, sideFoot, top, sum, sumOf, note, title, tag, line, tools, always, sideWide, pin, footer, children }: {
+export function PoShell({ level, size, onClose, name, sub, under, side, sideFoot, top, sum, sumOf, note, title, tag, line, tools, always, sideWide, pin, footer, children }: {
   level: number; size: 'xl' | 'est'; onClose: () => void; /** more room on the green (boxes to type in) */ sideWide?: boolean
-  /** the job, and what's under its name */ name: string; sub?: React.ReactNode
+  /** the job, what's under its name, and what can be tried with its estimate */ name: string; sub?: React.ReactNode; under?: React.ReactNode
   /** on the green: a computer's side, a phone's top */ side?: React.ReactNode; sideFoot?: React.ReactNode; top?: React.ReactNode; sum?: string; /** a phone: whose it is, over the amount ("Philip’s pay", "Infinity") */ sumOf?: React.ReactNode; note?: React.ReactNode
   /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode; /** its name on a phone too. 'line': and its one small button beside it, on the same line */ always?: boolean | 'line'; /** at the foot of what scrolls, always in sight */ pin?: React.ReactNode
   footer: React.ReactNode; children: React.ReactNode
 }) {
   return (
     <Modal level={level} size={size} tall fit inlineClose barClass="on-green !bg-forest-700" barName={name} onClose={onClose} title={`${title} · ${name}`} asideClass={cn('max-md:hidden', sideWide ? 'w-[22.5rem]' : size === 'xl' ? 'w-[21rem]' : 'w-[18rem]')}
-      aside={<PoSide name={name} sub={sub} foot={sideFoot}>{side}</PoSide>}
+      aside={<PoSide name={name} sub={sub} under={under} foot={sideFoot}>{side}</PoSide>}
       header={
         <>
-          <PoTop name={name} sub={sub} sum={sum} sumOf={sumOf} note={note}>{top}</PoTop>
+          <PoTop name={name} sub={sub} under={under} sum={sum} sumOf={sumOf} note={note}>{top}</PoTop>
           {/* a phone: his name is on the green already, so only what the green doesn't say */}
           {always ? (
             <div className={cn('flex flex-wrap items-center gap-x-5 gap-y-3 px-7 pb-2 pt-3 max-md:px-4 max-md:pb-1 max-md:pt-5', level === 0 && (always === 'line' ? 'md:pr-[4.75rem] md:pt-6' : 'md:pr-[4.75rem] md:pt-[1.125rem]'))}><span className={cn(WIN_TITLE, 'min-w-0 flex-1', always !== 'line' && 'max-sm:basis-full')} data-po-who>{title}</span>{tools}</div>
           ) : (
-          <div className="px-7 pb-2 pt-[1.375rem] max-md:px-4 max-md:pb-1 max-md:pt-3.5">
-            <div className={cn('flex min-h-9 flex-wrap items-center gap-x-3.5 gap-y-1.5 pr-12 max-md:pr-0', !tag && 'max-md:hidden')}><span className={cn(WIN_TITLE, 'max-md:hidden')} data-po-who>{title}</span>{tag}{line && <span className="text-[0.9375rem] leading-snug text-muted md:hidden">{line}</span>}</div>
-            {(line || tools) && (
-              <div className={cn('mt-1 flex min-h-10 flex-wrap items-center gap-x-5 gap-y-2', !tools && 'max-md:hidden')}>
-                {line && <span className="min-w-0 break-words text-[0.9375rem] leading-snug text-muted max-md:hidden" data-po-line-facts>{line}</span>}
-                {tools && <span className="ml-auto flex items-center gap-x-3 max-md:ml-0 max-md:w-full max-sm:gap-x-2.5" data-po-tools>{tools}</span>}
-              </div>
-            )}
+          /* (Dec 30, 18:47, Jacob: "make it a little cleaner, more crispy") his name, the small facts under it, and what can be done with
+             all of it: one line, level with the ✕ */
+          <div className="flex flex-wrap items-start gap-x-4 gap-y-2.5 px-7 pb-2 pt-[1.375rem] max-md:px-4 max-md:pb-1 max-md:pt-3">
+            <div className={cn('min-w-0 flex-1 max-md:basis-full', !tag && 'max-md:hidden')}>
+              <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1"><span className={cn(WIN_TITLE, 'max-md:hidden')} data-po-who>{title}</span>{tag}{line && <span className="text-[0.9375rem] leading-snug text-muted md:hidden">{line}</span>}</div>
+              {line && <div className="mt-0.5 break-words text-[0.875rem] leading-snug text-muted max-md:hidden" data-po-line-facts>{line}</div>}
+            </div>
+            {tools && <span className={cn('flex shrink-0 items-center gap-2 max-md:w-full max-md:has-[>.max-md\\:hidden:only-child]:hidden', level === 0 && 'md:mr-[3.25rem]')} data-po-tools>{tools}</span>}
           </div>
           )}
         </>
@@ -135,18 +136,20 @@ export function CrewPick({ rows, many, onTap, caption }: { rows: CrewRow[]; many
 
 /* ---------------- the work, area by area ---------------- */
 type L = BulkRow
-const CELL = 'h-9 w-full rounded-lg border border-transparent bg-wash px-2 text-right text-[0.9375rem] tnum text-ink outline-none transition-colors hover:bg-wash-2 focus:border-brand-300 focus:bg-white focus:ring-[0.1875rem] focus:ring-brand-50 max-sm:h-11 max-sm:px-1.5'
+/* (Dec 30, 18:47, Jacob: "cleaner, more crispy") a number reads like a number: its box is there when its line is pointed at, and when
+   it's typed in. A phone: the same number, tapped */
+const CELL = 'h-8 w-full rounded-md border border-transparent bg-transparent px-2 text-right text-[0.9375rem] tnum text-ink outline-none transition-colors [@media(hover:hover)]:group-hover/line:bg-wash [@media(hover:hover)]:hover:!bg-wash-2 focus:!border-brand-300 focus:!bg-white focus:ring-[0.1875rem] focus:ring-brand-50 max-sm:h-9'
 const unitOf = (l: IPOLine) => l.qty.replace(/^[\d,.\s]+/, '')
 /** an area's name the way the estimator wrote it, taken apart: its name, and his measurements small under it */
 export const areaName = (room: string, /** the heading it's under says it already */ floor?: string): { name: string; more: string } => { const r = underFloor(room, floor); return r ? areaParts(r) : { name: 'The work', more: '' } }
 /** what was typed on a line: how much, his rate, or his pay */
 export type Typed = { i: number; what: 'qty' | 'rate' | 'pay' }
 /** the columns of an area's name and the total: his pay, what the customer pays, what's under ··· */
-const AREA_COLS = (prices: boolean, edit: boolean, est: boolean) => cn('grid items-center gap-x-3 px-4', !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_2rem]' : 'grid-cols-[minmax(0,1fr)]')
-  : edit ? (est ? 'grid-cols-[minmax(0,1fr)_5.75rem_5rem_2rem] max-sm:grid-cols-[minmax(0,1fr)_auto_2rem]' : 'grid-cols-[minmax(0,1fr)_6rem_2rem] max-sm:grid-cols-[minmax(0,1fr)_auto_2rem]')
-    : est ? 'grid-cols-[minmax(0,1fr)_5.5rem_5.5rem] max-sm:grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_6rem] max-sm:grid-cols-[minmax(0,1fr)_auto]')
+const AREA_COLS = (prices: boolean, edit: boolean, est: boolean) => cn('grid items-center gap-x-2 px-4 max-sm:px-3', !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_2rem]' : 'grid-cols-[minmax(0,1fr)]')
+  : edit ? (est ? 'grid-cols-[minmax(0,1fr)_6rem_5.25rem_1.75rem] max-sm:grid-cols-[minmax(0,1fr)_auto_1.75rem]' : 'grid-cols-[minmax(0,1fr)_6rem_1.75rem] max-sm:grid-cols-[minmax(0,1fr)_auto_1.75rem]')
+    : est ? 'grid-cols-[minmax(0,1fr)_6rem_5.25rem] max-sm:grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_6rem] max-sm:grid-cols-[minmax(0,1fr)_auto]')
 /** how much of the estimate it comes to, with whoever else is on the job (over: more than it should be) */
-export type Share = { pct: number; sold: number; over: boolean; limit: number; /** the others on it: "Leo" */ with?: string }
+export type Share = { pct: number; sold: number; over: boolean; limit: number; /** the others on it: "Leo" */ with?: string; /** with a discount that's only being tried */ tried?: boolean }
 /** (Dec 29, 10:34, Jacob: "you should see the total, estimate PO the whole time, so you can see the ratio as you adjust things…
  *  now you have to scroll down to the bottom to see") his total, the estimate and how much of it that is: at the foot of the
  *  window, in sight the whole time. Its numbers are under their columns */
@@ -159,7 +162,7 @@ export function PoSum({ total, share, est, edit, kept }: { total: number; share?
         <div className={cn(AREA_COLS(true, edit, !!est), 'min-h-[3.25rem] py-2 max-sm:!flex max-sm:min-h-12 max-sm:justify-between max-sm:gap-x-4')}>
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-4 max-sm:order-2">
             <span className="max-sm:hidden">Total</span>
-            {share && <span className="text-[0.9375rem] font-normal text-forest-200" data-po-share={share.pct}>{pct}<span className="max-sm:hidden"> of the {est ? 'estimate' : `${fmtMoney(share.sold)} estimate`}</span><span className="tnum sm:hidden"> of {fmtMoney(share.sold)}</span>{share.with && `, with ${share.with}`}</span>}
+            {share && <span className="text-[0.9375rem] font-normal text-forest-200" data-po-share={share.pct}>{pct}<span className="max-sm:hidden"> of the {est && !share.tried ? 'estimate' : `${fmtMoney(share.sold)} estimate`}{share.tried && ', with the discount'}</span><span className="tnum sm:hidden"> of {fmtMoney(share.sold)}</span>{share.with && `, with ${share.with}`}</span>}
           </span>
           <span className={cn('text-right tnum max-sm:text-[1.125rem]', edit && 'sm:pr-2')} data-ipo-total>{fmtMoney(total)}</span>
           {!!est && <span className="text-right text-[0.9375rem] font-normal tnum text-forest-200 max-sm:hidden" data-po-sold-total>{fmtMoney(est)}</span>}
@@ -204,23 +207,23 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
   const money = (n: number | undefined) => (n ? fmtMoney(n) : '')
   const est = prices ? beside : undefined
   /* the same columns all the way down: the names over them, each area's own total, each line */
-  const G = cn('grid items-center gap-x-3 px-4',
-    !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_6.5rem_2rem]' : 'grid-cols-[minmax(0,1fr)_6.5rem]')
-      : edit ? (est ? 'grid-cols-[minmax(0,1fr)_5.75rem_5rem_5.75rem_5rem_2rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5.25rem_6rem_2rem]')
-        : (est ? 'grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_5.5rem_5.5rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem]'))
+  const G = cn('grid items-center gap-x-2 px-4 max-sm:px-3',
+    !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_6.5rem_1.75rem]' : 'grid-cols-[minmax(0,1fr)_6.5rem]')
+      : edit ? (est ? 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem_5.25rem_1.75rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem_1.75rem]')
+        : (est ? 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem_5.25rem]' : 'grid-cols-[minmax(0,1fr)_6rem_5rem_6rem]'))
   const AREA = AREA_COLS(prices, edit, !!est)
-  /* a phone: a line's name over its boxes; not being changed, its name and his pay */
-  const PHONE = !prices ? '' : edit ? 'max-sm:grid-cols-[1.15fr_.95fr_1.1fr_2rem] max-sm:gap-x-2 max-sm:gap-y-1.5' : 'max-sm:grid-cols-[minmax(0,1fr)_auto]'
+  /* a phone: the work and his pay, and under them how much of it, his rate and the estimate */
+  const PHONE = !prices ? '' : edit ? 'max-sm:grid-cols-[auto_auto_minmax(0,1fr)_auto_1.75rem] max-sm:gap-x-0.5 max-sm:gap-y-0' : 'max-sm:grid-cols-[minmax(0,1fr)_auto]'
   const soldIn = (a: (typeof areas)[number]) => (est ? a.lines.reduce((n, x) => n + (est.of(x.l, x.i) || 0), est.room(a.room)) : 0)
-  /* the rest of the estimate: what's on it and isn't on this PO */
-  const rest = est ? Math.round(est.all - areas.reduce((n, a) => n + soldIn(a), 0)) : 0
+  /* the rest of the estimate: what's on it and isn't on this PO (a discount being tried is said by itself) */
+  const rest = est ? Math.round(est.all + (est.cut || 0) - areas.reduce((n, a) => n + soldIn(a), 0)) : 0
   const named = areas.length > 1 || !!areas[0]?.room
   const floors = byFloor(areas)
   const allShut = areas.length > 0 && areas.every((a) => shut[a.key])
-  const say = (l: L) => l.note && <span className="block break-words text-[0.8125rem] leading-snug text-muted">{l.note}</span>
+  const say = (l: L) => l.note && <span className="block break-words pb-0.5 text-[0.8125rem] leading-snug text-muted">{l.note}</span>
   const HEAD = cn('text-right max-sm:hidden', edit && 'pr-2')
   const still = locked ? { readOnly: true, tabIndex: -1 } : {}
-  const cell = (more?: string | false, i?: number) => cn(CELL, i != null && lit.has(i) && 'bg-white', locked && 'pointer-events-none', more)
+  const cell = (more?: string | false, i?: number) => cn(CELL, i != null && lit.has(i) && 'font-semibold text-forest-600', locked && 'pointer-events-none', more)
   const addIn = (a?: (typeof areas)[number]) => {
     const at = a ? Math.max(...a.lines.map((x) => x.i)) + 1 : lines.length
     if (a) setShut((m) => ({ ...m, [a.key]: false }))
@@ -229,39 +232,42 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
   return (
     <div data-po-table data-beside={est ? '1' : '0'} ref={box}>
       {lines.length > 0 && (
-        <div className={cn(G, 'sticky top-0 z-[6] mb-0.5 min-h-10 bg-white text-[0.8125rem] font-medium text-muted max-sm:static max-sm:flex')}>
+        <div className={cn(G, 'sticky top-0 z-[6] min-h-9 bg-white text-[0.8125rem] font-medium text-muted max-sm:static max-sm:flex max-sm:justify-between')}>
           {named ? <button type="button" onClick={() => setShut(allShut ? {} : Object.fromEntries(areas.map((a) => [a.key, true])))} className="-ml-1 justify-self-start whitespace-nowrap rounded-md px-1 py-1 text-left font-medium text-muted transition hover:text-ink" data-po-fold={allShut ? 'open' : 'shut'}>{areas.length} {areas.length === 1 ? 'area' : 'areas'}{areas.length > 1 && <span className="ml-2.5 font-semibold text-brand-700">{allShut ? 'Open all' : 'Close all'}</span>}</button> : <span>Work</span>}
           <span className={HEAD}>Qty</span>
           {prices && <><span className={HEAD}>Rate</span><span className={HEAD}>Pay</span>{est && <span className="text-right max-sm:hidden">Estimate</span>}</>}
           {edit && <span className="max-sm:hidden" />}
+          {edit && prices && !locked && !allShut && <span className="font-normal sm:hidden">Tap a number to change it</span>}
         </div>
       )}
-      <div className="flex flex-col gap-3">
-        {floors.map((f, at0) => (
+      {floors.map((f, at0) => (
         <React.Fragment key={f.floor || '-'}>
         {/* (Dec 29, 17:18, Jacob: "the estimate has first floor, second floor, basement. Try to see if you can display it this way")
             its heading, the way the estimate has it, with what the floor comes to under the same columns */}
         {f.floor && (
-          <h3 className={cn(AREA, 'm-0 items-baseline border-b border-forest-200 pb-2 font-display text-[1.125rem] font-bold tracking-[-0.01em] text-forest-700 max-sm:gap-x-2 max-sm:pl-3 max-sm:pr-3', at0 > 0 ? 'mt-5' : 'mt-1.5')} data-po-floor={f.floor}>
+          <h3 className={cn(AREA, 'mb-2 mt-0 items-baseline font-display text-[1.125rem] font-bold tracking-[-0.01em] text-forest-700', at0 > 0 ? 'mt-6' : 'mt-2')} data-po-floor={f.floor}>
             <span className="min-w-0 break-words">{f.floor}</span>
             {prices && <span className={cn('whitespace-nowrap text-right text-[1rem] tnum tracking-normal', edit && 'pr-2')} data-po-floor-sum>{fmtMoney(f.areas.reduce((n, a) => n + a.sum, 0))}</span>}
             {est && <span className="text-right text-[0.9375rem] font-normal tnum tracking-normal text-forest-500 max-sm:hidden">{money(f.areas.reduce((n, a) => n + soldIn(a), 0))}</span>}
           </h3>
         )}
-        {f.areas.map((a) => {
-          const n = areaName(a.room, f.floor), closed = !!shut[a.key] && named, warm = a.lines.some((x) => lit.has(x.i)), bare = a.lines.filter((x) => !x.l.amount).length
+        {/* (Dec 30, 18:47, Jacob: "cleaner, more crispy") one sheet, hairlines, an area's name on a light band: never a card of its own */}
+        <div className={cn('overflow-hidden rounded-[0.75rem] border border-line bg-pure', at0 > 0 && !f.floor && 'mt-4')}>
+        {f.areas.map((a, at1) => {
+          const n = areaName(a.room, f.floor), closed = !!shut[a.key] && named, bare = a.lines.filter((x) => !x.l.amount).length
+          const more = [n.more, closed ? `${a.lines.length}\u00a0${a.lines.length === 1 ? 'line' : 'lines'}` : '', closed && prices && bare ? `${bare} with no price` : ''].filter(Boolean).join(' · ')
           return (
-            <section key={a.key} className={cn('overflow-hidden rounded-[0.875rem] border bg-white transition-colors', warm ? 'border-forest-300' : 'border-line')} data-po-area={a.room || 'work'}>
+            <section key={a.key} className={cn(at1 > 0 && 'border-t border-line')} data-po-area={a.room || 'work'}>
               {named && (
-                <div className={cn(AREA, 'min-h-[3.25rem] bg-[#e4ede7] py-2 max-sm:gap-x-2 max-sm:pl-3 max-sm:pr-3')} data-po-room>
-                  <button type="button" onClick={() => setShut((m) => ({ ...m, [a.key]: !m[a.key] }))} aria-expanded={!closed} className="flex min-w-0 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-forest-300 max-sm:gap-2">
-                    <ChevronDown className={cn('h-4 w-4 shrink-0 text-forest-600 transition-transform', closed && '-rotate-90')} strokeWidth={2.4} aria-hidden />
-                    <span className="min-w-0"><span className="block break-words text-[1rem] font-semibold leading-snug text-forest-800 max-sm:text-[0.9375rem]">{n.name}</span>{(n.more || closed) && <span className="block break-words text-[0.8125rem] leading-snug text-forest-500">{[n.more, closed ? `${a.lines.length}\u00a0${a.lines.length === 1 ? 'line' : 'lines'}` : '', closed && prices && bare ? `${bare} with no price` : ''].filter(Boolean).join(' · ')}</span>}</span>
+                <div className={cn(AREA, 'min-h-10 bg-[#ebf2ed] py-1.5')} data-po-room>
+                  <button type="button" onClick={() => setShut((m) => ({ ...m, [a.key]: !m[a.key] }))} aria-expanded={!closed} className="-ml-1 flex min-w-0 items-center gap-1.5 rounded-md pl-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-forest-300">
+                    <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-forest-500 transition-transform', closed && '-rotate-90')} strokeWidth={2.6} aria-hidden />
+                    <span className="min-w-0 break-words leading-snug"><span className="text-[0.9375rem] font-semibold text-forest-800">{n.name}</span>{more && <span className="ml-2 text-[0.8125rem] text-forest-500 max-sm:ml-0 max-sm:block">{more}</span>}</span>
                   </button>
-                  {prices && <span className={cn('whitespace-nowrap text-right text-[1rem] font-semibold tnum text-forest-800', edit && 'pr-2')} data-po-area-sum>{fmtMoney(a.sum)}{est && !!soldIn(a) && <span className="block text-[0.8125rem] font-normal text-forest-500 sm:hidden">of {fmtMoney(soldIn(a))}</span>}</span>}
+                  {prices && <span className={cn('whitespace-nowrap text-right text-[0.9375rem] font-semibold tnum text-forest-800', edit && 'pr-2')} data-po-area-sum>{fmtMoney(a.sum)}{est && !!soldIn(a) && <span className="block text-[0.8125rem] font-normal text-forest-500 sm:hidden">of {fmtMoney(soldIn(a))}</span>}</span>}
                   {est && <span className="text-right text-[0.9375rem] tnum text-forest-500 max-sm:hidden" data-po-area-sold>{money(soldIn(a))}</span>}
                   {edit && (locked ? <span /> : (
-                    <Menu align="end" width={230} trigger={<button type="button" aria-label={`More for ${n.name}`} className="-mr-1.5 inline-flex h-9 w-9 items-center justify-center justify-self-end rounded-lg text-forest-500 transition hover:bg-white/60 hover:text-forest-800" data-po-area-more><MoreHorizontal className="h-4 w-4" /></button>}>
+                    <Menu align="end" width={230} trigger={<button type="button" aria-label={`More for ${n.name}`} className="-mr-1.5 inline-flex h-8 w-8 items-center justify-center justify-self-end rounded-md text-forest-500 transition hover:bg-white/70 hover:text-forest-800" data-po-area-more><MoreHorizontal className="h-4 w-4" /></button>}>
                       <MenuItem icon={<Plus className="h-4 w-4" />} onSelect={() => addIn(a)} data-po-area-add>Add a line here</MenuItem>
                       {onBulk && prices && a.room && <MenuItem icon={<SlidersHorizontal className="h-4 w-4" />} onSelect={() => onBulk(a.lines[0].l.room || '')} data-po-area-bulk>Change this whole area</MenuItem>}
                       <MenuSep />
@@ -273,29 +279,31 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
               {!closed && a.lines.map(({ l, i }, at) => {
                 const s1 = est?.of(l, i)
                 return edit ? (
-                  <div key={l.k || `${i}|${lines.length}`} className={cn(G, PHONE, 'min-h-[3.125rem] py-[0.4375rem] transition-colors', at > 0 && 'border-t border-line-2', lit.has(i) && 'bg-[#eff6f1]')} data-po-line={l.itemId || i} data-po-hot={lit.has(i) ? '' : undefined}>
-                    <span className={cn('min-w-0', prices && 'max-sm:col-span-full')}>
+                  <div key={l.k || `${i}|${lines.length}`} className={cn(G, PHONE, 'group/line min-h-10 py-[0.1875rem] transition-colors max-sm:py-1.5', at > 0 && 'border-t border-line-2', lit.has(i) && 'bg-[#f1f7f3]')} data-po-line={l.itemId || i} data-po-hot={lit.has(i) ? '' : undefined}>
+                    <span className={cn('min-w-0', prices && 'max-sm:[grid-area:1/1/2/4]')}>
                       {/* a line typed in here is named here; the estimate's own keep its words */}
-                      <textarea rows={1} defaultValue={l.item} placeholder="The work" aria-label="The work" {...still} onBlur={(e) => { const v = e.target.value.replace(/\s+/g, ' ').trim(); if (v !== l.item) set(i, (y) => ({ ...y, item: v })) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} className={cn(CELL, '-ml-[0.5625rem] block !h-auto w-[calc(100%+0.5625rem)] resize-none break-words bg-transparent py-0.5 text-left leading-6 [field-sizing:content]', !l.item && 'bg-warn-50', locked && 'pointer-events-none')} data-po-work />
+                      <textarea rows={1} defaultValue={l.item} placeholder="The work" aria-label="The work" {...still} onBlur={(e) => { const v = e.target.value.replace(/\s+/g, ' ').trim(); if (v !== l.item) set(i, (y) => ({ ...y, item: v })) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} className={cn(CELL, '-ml-[0.5625rem] block !h-auto w-[calc(100%+0.5625rem)] resize-none break-words py-1 text-left leading-[1.375rem] [field-sizing:content] [@media(hover:hover)]:group-hover/line:bg-transparent', !l.item && '!bg-warn-50', locked && 'pointer-events-none')} data-po-work />
                       {say(l)}
-                      {was?.(l) && <span className="block text-[0.8125rem] leading-snug tnum text-forest-500" data-po-was>{was(l)}</span>}
-                      {!!s1 && <span className="block text-[0.8125rem] text-muted sm:hidden">Estimate {fmtMoney(s1)}</span>}
+                      {was?.(l) && <span className="block pb-0.5 text-[0.8125rem] leading-snug tnum text-forest-500" data-po-was>{was(l)}</span>}
                     </span>
-                    <input inputMode="decimal" key={`q${l.n}`} defaultValue={l.n ? l.qty || l.n : ''} placeholder={l.qty || 'Qty'} aria-label="How much" {...still} onBlur={(e) => { const n1 = num(e.target.value), u = e.target.value.replace(/^[\d,.\s]+/, '').trim() || unitOf(l), q = n1 ? `${n1.toLocaleString('en-US')} ${u}`.trim() : ''; if (n1 !== (l.n || 0) || (n1 && q !== l.qty)) set(i, (y) => ({ ...y, n: n1 || undefined, qty: q, amount: n1 && y.rate ? Math.round(n1 * y.rate) : y.amount }), 'qty') }} className={cell(false, i)} data-po-qty />
+                    <input inputMode="decimal" key={`q${l.n}`} defaultValue={l.n ? l.qty || l.n : ''} placeholder={l.qty || 'Qty'} aria-label="How much" {...still} onBlur={(e) => { const n1 = num(e.target.value), u = e.target.value.replace(/^[\d,.\s]+/, '').trim() || unitOf(l), q = n1 ? `${n1.toLocaleString('en-US')} ${u}`.trim() : ''; if (n1 !== (l.n || 0) || (n1 && q !== l.qty)) set(i, (y) => ({ ...y, n: n1 || undefined, qty: q, amount: n1 && y.rate ? Math.round(n1 * y.rate) : y.amount }), 'qty') }} className={cell(prices && 'max-sm:-ml-2 max-sm:w-[5.5rem] max-sm:text-left max-sm:[grid-area:2/1/3/2]', i)} data-po-qty />
                     {prices && <>
-                      <input inputMode="decimal" key={`r${l.rate}`} defaultValue={l.rate ? cents(l.rate) : ''} placeholder="Rate" aria-label="His rate" {...still} onBlur={(e) => { const r = num(e.target.value); if (r !== (l.rate || 0)) set(i, (y) => ({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount }), 'rate') }} className={cell(false, i)} data-po-rate />
-                      <input inputMode="decimal" key={`a${l.amount}`} defaultValue={l.amount ? fmtMoney(l.amount) : ''} placeholder="Pay" aria-label="His pay" {...still} onBlur={(e) => { const p = num(e.target.value); if (p !== l.amount) set(i, (y) => ({ ...y, amount: p, rate: y.n && p ? Math.round((p / y.n) * 100) / 100 : undefined }), 'pay') }} className={cell(cn('font-medium', !l.amount && 'bg-warn-50'), l.amount ? i : undefined)} data-po-pay={l.amount ? '' : 'none'} />
+                      <span className="flex items-center sm:contents max-sm:[grid-area:2/2/3/3]"><span className="text-[0.875rem] text-faint sm:hidden" aria-hidden>×</span>
+                        <input inputMode="decimal" key={`r${l.rate}`} defaultValue={l.rate ? cents(l.rate) : ''} placeholder="Rate" aria-label="His rate" {...still} onBlur={(e) => { const r = num(e.target.value); if (r !== (l.rate || 0)) set(i, (y) => ({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount }), 'rate') }} className={cell('max-sm:w-[4.5rem] max-sm:text-left', i)} data-po-rate />
+                      </span>
+                      <input inputMode="decimal" key={`a${l.amount}`} defaultValue={l.amount ? fmtMoney(l.amount) : ''} placeholder="Pay" aria-label="His pay" {...still} onBlur={(e) => { const p = num(e.target.value); if (p !== l.amount) set(i, (y) => ({ ...y, amount: p, rate: y.n && p ? Math.round((p / y.n) * 100) / 100 : undefined }), 'pay') }} className={cell(cn('font-medium max-sm:w-[5.75rem] max-sm:[grid-area:1/4/2/5]', !l.amount && '!bg-warn-50'), l.amount ? i : undefined)} data-po-pay={l.amount ? '' : 'none'} />
                       {est && <span className="text-right text-[0.9375rem] tnum text-muted max-sm:hidden" data-po-sold>{money(s1)}</span>}
+                      {!!s1 && <span className="self-center justify-self-end pr-2 text-[0.8125rem] tnum text-muted sm:hidden [grid-area:2/3/3/5]">of {fmtMoney(s1)}</span>}
                     </>}
-                    {locked ? <span className={cn(prices && 'max-sm:col-start-4 max-sm:row-start-2')} /> : <button type="button" aria-label={`Delete ${l.item || 'this line'}`} title="Delete" onClick={() => { const go = () => onChange!(lines.filter((_, k) => k !== i)); if (l.item.trim() || l.amount) askDelete(`Delete ${l.item.trim() || 'this line'}?`, go, [n.name !== 'The work' ? n.name : '', l.amount && prices ? fmtMoney(l.amount) : l.qty].filter(Boolean).join(', ')); else go() }} className={cn('-mr-1.5 inline-flex h-9 w-9 items-center justify-center justify-self-end rounded-lg text-faint transition-colors hover:bg-wash hover:text-ink', prices && 'max-sm:col-start-4 max-sm:row-start-2')} data-po-off><X className="h-4 w-4" /></button>}
+                    {locked ? <span className={cn(prices && 'max-sm:[grid-area:1/5/3/6]')} /> : <button type="button" aria-label={`Delete ${l.item || 'this line'}`} title="Delete" onClick={() => { const go = () => onChange!(lines.filter((_, k) => k !== i)); if (l.item.trim() || l.amount) askDelete(`Delete ${l.item.trim() || 'this line'}?`, go, [n.name !== 'The work' ? n.name : '', l.amount && prices ? fmtMoney(l.amount) : l.qty].filter(Boolean).join(', ')); else go() }} className={cn('-mr-1.5 inline-flex h-8 w-8 items-center justify-center justify-self-end rounded-md text-faint outline-none transition hover:bg-wash hover:text-ink focus-visible:ring-2 focus-visible:ring-brand-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:hover)]:group-hover/line:opacity-100', prices && 'max-sm:self-center max-sm:[grid-area:1/5/3/6]')} data-po-off><X className="h-4 w-4" /></button>}
                   </div>
                 ) : (
-                  <div key={i} className={cn(G, PHONE, 'min-h-12 py-2.5 text-[0.9375rem]', at > 0 && 'border-t border-line-2')} data-po-line={l.itemId || i}>
-                    <span className="min-w-0 break-words text-ink">{l.item}{say(l)}{prices && <span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${cents(l.rate)}` : ''}{s1 ? ` · estimate ${fmtMoney(s1)}` : ''}</span>}</span>
+                  <div key={i} className={cn(G, PHONE, 'min-h-10 py-2 text-[0.9375rem] leading-snug', at > 0 && 'border-t border-line-2')} data-po-line={l.itemId || i}>
+                    <span className="min-w-0 break-words text-ink">{l.item}{say(l)}{prices && <span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${cents(l.rate)}` : ''}</span>}</span>
                     <span className={cn('text-right tnum text-ink-2', prices && 'max-sm:hidden')}>{l.qty}</span>
                     {prices && <>
                       <span className="text-right tnum text-ink-2 max-sm:hidden">{l.rate ? cents(l.rate) : ''}</span>
-                      <span className="text-right font-medium tnum text-ink">{fmtMoney(l.amount)}</span>
+                      <span className="text-right font-medium tnum text-ink">{fmtMoney(l.amount)}{!!s1 && <span className="block text-[0.8125rem] font-normal text-muted sm:hidden">of {fmtMoney(s1)}</span>}</span>
                       {est && <span className="text-right tnum text-muted max-sm:hidden" data-po-sold>{money(s1)}</span>}
                     </>}
                   </div>
@@ -304,29 +312,31 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
             </section>
           )
         })}
-        </React.Fragment>
-        ))}
-        {!lines.length && none && <div className="rounded-[0.875rem] border border-line bg-white px-5 py-6 text-[0.9375rem] text-muted">{none}</div>}
-        {changes.length > 0 && (
-          <section className="overflow-hidden rounded-[0.875rem] border border-line bg-white" data-po-area="changes">
-            <div className="flex min-h-[3.25rem] items-center bg-[#e4ede7] px-4 py-2 text-[1rem] font-semibold text-forest-800">Added after</div>
-            {changes.map((c, at) => (
-              <div key={c.co} className={cn(G, 'min-h-12 py-2.5 text-[0.9375rem] max-sm:grid-cols-[minmax(0,1fr)_auto]', at > 0 && 'border-t border-line-2')} data-po-change={c.co}>
-                <span className="min-w-0 break-words text-ink">{c.text}<span className="block text-[0.8125rem] text-muted">{c.co}{c.status === 'pending' ? ' · waiting for his yes' : ''}</span></span>
-                <span className="text-right tnum text-ink-2 max-sm:hidden">{c.qty}</span><span className="max-sm:hidden" />
-                <span className={cn('text-right font-medium tnum', c.status === 'pending' ? 'text-muted' : 'text-ink')}>{fmtMoney(c.amount)}</span>
-                {est && <span className="max-sm:hidden" />}{edit && <span className="max-sm:hidden" />}
-              </div>
-            ))}
-          </section>
-        )}
-      </div>
-      {edit && !locked && <button type="button" onClick={() => addIn()} className="mt-1.5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-left text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-wash" data-po-add><Plus className="h-4 w-4" />Add a line</button>}
-      {est && Math.abs(rest) >= 1 && lines.length > 0 && (
-        <div className={cn(AREA, 'min-h-11 text-[0.9375rem] text-muted max-sm:hidden')} data-po-rest>
-          <span>On the estimate, not on this PO</span><span /><span className="text-right tnum">{rest < 0 ? `-${fmtMoney(-rest)}` : fmtMoney(rest)}</span>{edit && <span />}
         </div>
+        </React.Fragment>
+      ))}
+      {!lines.length && none && <div className="rounded-[0.75rem] border border-line bg-pure px-5 py-6 text-[0.9375rem] text-muted">{none}</div>}
+      {changes.length > 0 && (
+        <section className="mt-4 overflow-hidden rounded-[0.75rem] border border-line bg-pure" data-po-area="changes">
+          <div className="flex min-h-10 items-center bg-[#ebf2ed] px-4 py-1.5 text-[0.9375rem] font-semibold text-forest-800 max-sm:px-3">Added after</div>
+          {changes.map((c, at) => (
+            <div key={c.co} className={cn(G, 'min-h-10 py-2 text-[0.9375rem] leading-snug max-sm:grid-cols-[minmax(0,1fr)_auto]', at > 0 && 'border-t border-line-2')} data-po-change={c.co}>
+              <span className="min-w-0 break-words text-ink">{c.text}<span className="block text-[0.8125rem] text-muted">{c.co}{c.status === 'pending' ? ' · waiting for his yes' : ''}</span></span>
+              <span className="text-right tnum text-ink-2 max-sm:hidden">{c.qty}</span><span className="max-sm:hidden" />
+              <span className={cn('text-right font-medium tnum', c.status === 'pending' ? 'text-muted' : 'text-ink')}>{fmtMoney(c.amount)}</span>
+              {est && <span className="max-sm:hidden" />}{edit && <span className="max-sm:hidden" />}
+            </div>
+          ))}
+        </section>
       )}
+      <div className="flex flex-wrap items-center">
+        {edit && !locked && <button type="button" onClick={() => addIn()} className="mt-1 inline-flex h-10 items-center gap-2 rounded-lg px-4 text-left text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-wash max-sm:px-3" data-po-add><Plus className="h-4 w-4" />Add a line</button>}
+      </div>
+      {est && lines.length > 0 && ([[Math.abs(rest) >= 1, 'On the estimate, not on this PO', rest, 'data-po-rest'], [!!est.cut, 'The discount you’re trying', -(est.cut || 0), 'data-po-cut']] as [boolean, string, number, string][]).map(([on, words, n, mark]) => on && (
+        <div key={mark} className={cn(AREA, 'min-h-9 text-[0.9375rem] text-muted max-sm:hidden')} {...{ [mark]: '' }}>
+          <span>{words}</span><span /><span className="text-right tnum">{n < 0 ? `-${fmtMoney(-n)}` : fmtMoney(n)}</span>{edit && <span />}
+        </div>
+      ))}
     </div>
   )
 }

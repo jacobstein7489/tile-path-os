@@ -151,7 +151,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'need': return <NeedModal jobId={m.jobId} level={level} />
     case 'sow': return <ScopeDocModal jobId={m.jobId} estId={m.estId} print={m.print} level={level} />
     case 'estimate': return <EstimateModal key={m.desk ? 'desk' : 'est'} id={m.id} desk={m.desk} level={level} />
-    case 'estwrite': return <EstWriteModal key={m.est || m.qb} est={m.est} qb={m.qb} ids={m.ids} level={level} />
+    case 'estwrite': return <EstWriteModal key={m.est || m.qb} est={m.est} qb={m.qb} ids={m.ids} cut={m.cut} level={level} />
     case 'estmail': return <EstMailModal id={m.id} level={level} />
     case 'qbnone': return <EstNoneModal id={m.id} name={m.name} of={m.of} level={level} />
     case 'aiplans': return <AiPlansModal estId={m.estId} level={level} />
@@ -212,7 +212,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'sendday': return <SendDayModal day={m.day} level={level} />
     case 'pickday': return <PickDayModal level={level} />
     case 'ownwa': return <OwnWaModal list={m.list} level={level} />
-    case 'book': return <BookInstallerModal jobId={m.jobId} crew={m.crew} instead={m.instead} ests={m.ests} level={level} />
+    case 'book': return <BookInstallerModal jobId={m.jobId} crew={m.crew} instead={m.instead} ests={m.ests} cut={m.cut} level={level} />
     case 'qbrates': return <QbRatesModal level={level} crew={m.crew} />
     case 'newpo': return <NewPOModal jobId={m.jobId} prefill={m.prefill} fromEstimate={m.fromEstimate} fromTakeoff={m.fromTakeoff} fromTask={m.fromTask} level={level} />
     case 'newtilepo': return <NewTilePOModal jobId={m.jobId} tags={m.tags} level={level} />

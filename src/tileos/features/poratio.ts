@@ -6,7 +6,7 @@ import type { IPO } from '@/tileos/data/field'
 import { curRev, revTotal, type EstRev } from '@/tileos/data/estimates'
 import { worthOf, worthKey } from './progressbill'
 import { surfaceItem, draftIPOLines } from './flows2'
-import { jobEsts, freeEsts } from './poest'
+import { jobEsts, freeEsts, namedEsts } from './poest'
 import type { PersonKey } from '@/tileos/data/model'
 
 export const ipoTotal = (p: IPO) => p.lines.reduce((n, l) => n + l.amount, 0) + p.changes.filter((c) => c.status !== 'pending').reduce((n, c) => n + c.amount, 0)
@@ -30,6 +30,9 @@ export function soldOf(s: Store, jobId: string, only?: string[]): { estimate: nu
   /* what's approved in QuickBooks, all of it (a second estimate they said yes to later is in it too); else the estimate here */
   const all = jobEsts(s, jobId)
   const mine = only ? all.filter((e) => only.includes(e.id)) : all
+  /* one that isn't approved (yet), asked for by name: what it comes to */
+  const open = only ? namedEsts(only).filter((e) => !all.includes(e)) : []
+  if (open.length) { const n = Math.round([...mine, ...open].reduce((t, e) => t + e.total, 0)); return { estimate: n, changes: 0, sold: n } }
   /* one of several: what that one comes to, and nothing of the rest */
   if (only && (mine.length < all.length || (!all.length && only.length < (job?.qb?.ids?.length || 0)))) { const n = Math.round(mine.reduce((t, e) => t + e.total, 0)); return { estimate: n, changes: 0, sold: n } }
   const estimate = Math.round(mine.reduce((n, e) => n + e.total, 0)) || revTotal(rev) || job?.contract || 0

@@ -27,7 +27,7 @@ export function keyed(ls: IPOLine[]): Row[] {
 }
 /** (Dec 28, 19:19, Jacob: "see the estimate and see the PO") what the customer pays, beside what he's paid: for a line, for
  *  a whole room (priced as one, not by the line), and in all. The office's eyes only */
-export type Beside = { of: (l: IPOLine & { k?: string }, i: number) => number | undefined; room: (room: string) => number; all: number }
+export type Beside = { of: (l: IPOLine & { k?: string }, i: number) => number | undefined; room: (room: string) => number; all: number; /** (Dec 30) a discount on all of it, being tried: it's off of `all`, and on no line */ cut?: number }
 export function besideOf(est: Pick<EstPO, 'lines' | 'sold' | 'whole'> | null | undefined, all: number): Beside | undefined {
   if (!est || !all) return undefined
   const by = new Map(keyed(est.lines).map((l, i) => [l.k, est.sold[i]]))

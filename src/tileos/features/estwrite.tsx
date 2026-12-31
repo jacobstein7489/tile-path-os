@@ -24,13 +24,14 @@ import { EstTag, qbDay, qbLink, qbName, qbWhat, calm, type TagCat } from './qbes
 import { qbEstimatesCached, qbEstimatesAll, qbEstimatePut } from './qbscope'
 import { qbLive, qbWords, estimateTo, mailEst, ccEst } from './qbsync'
 import { useSales, loadSales, placesOf } from './reportsales'
-import { fromOwn, toOwn, sectionsOf, headLine, workLine, sumLine, newKey, usualOf, lineFrom, findWork, priceOf, roomKey, measured, sizeOf, blocksOf, FLOOR_NAMES, floorName, nextFloor, noEmptyFloors, type FloorBlock, type WLine, type Hit, type Usual } from './estlist'
+import { fromOwn, toOwn, sectionsOf, headLine, workLine, sumLine, newKey, usualOf, lineFrom, findWork, priceOf, roomKey, measured, sizeOf, blocksOf, FLOOR_NAMES, floorName, nextFloor, noEmptyFloors, withCut, type FloorBlock, type WLine, type Hit, type Usual } from './estlist'
 import { loadQbPrices } from './qbprices'
 import { estHandOff, companyAreas } from './estflow'
 import { estChanged } from './qbnews'
 import { estInQb, estSend } from './flows2'
 import { stepAfter, peopleOn, namesOf, turnOn } from './estpeople'
 import { PdfPages } from './docview'
+import type { Cut } from './trycut'
 import { isHeading } from '@/lib/estheads'
 
 const NEXT = 'max-sm:grow-[999]'
@@ -40,7 +41,7 @@ const NUM = cn(BOX, 'h-9 px-2 text-right tnum max-sm:h-10 max-sm:bg-wash')
 const GRID = 'grid grid-cols-[minmax(0,1fr)_6rem_5.75rem_6rem_1.75rem] items-start gap-x-1.5 max-sm:grid-cols-[1.2fr_0.95fr_1fr_2rem] max-sm:gap-y-1'
 const ICON_BTN = 'inline-flex h-9 w-7 items-center justify-center rounded-lg text-faint outline-none transition-colors hover:bg-wash hover:text-ink focus-visible:bg-wash max-sm:h-10 max-sm:w-8'
 const QUIET = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg text-[0.875rem] font-medium text-brand-700 transition-colors hover:text-brand-800'
-const cash = (n: number) => fmtMoney(n, { cents: Math.abs(n * 100 - Math.round(n) * 100) >= 0.5 })
+const cash = (n: number) => `${n < 0 ? '-' : ''}${fmtMoney(Math.abs(n), { cents: Math.abs(n * 100 - Math.round(n) * 100) >= 0.5 })}`
 const EMAIL = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/
 
 /* ---------------- one box at a time ---------------- */
@@ -526,12 +527,12 @@ function WriteOwn({ e, level }: { e: Estimate; level: number }) {
 }
 
 /* ---------------- one that's in QuickBooks ---------------- */
-function WriteQb({ id, ids, o, usual, again, level }: { id: string; ids?: string[]; o: OpenEst; usual: ReturnType<typeof usualOf>; again: () => void; level: number }) {
+function WriteQb({ id, ids, o, usual, again, cut, level }: { id: string; ids?: string[]; o: OpenEst; usual: ReturnType<typeof usualOf>; again: () => void; /** a discount to put on it */ cut?: Cut; level: number }) {
   const s = useStore()
   const sales = useSales((x) => x.sales)
   const was = s.estDrafts?.[id]
   const old = !!was && was.sync !== o.sync
-  const kept = useLines(React.useMemo(() => was?.lines || o.lines.map((l): WLine => ({ ...l, k: l.id || newKey() })), []), (lines) => useStore.getState().commit((st) => { // eslint-disable-line react-hooks/exhaustive-deps
+  const kept = useLines(React.useMemo(() => { const ls = was?.lines || o.lines.map((l): WLine => ({ ...l, k: l.id || newKey() })); return cut ? withCut(s, ls, cut) : ls }, []), (lines) => useStore.getState().commit((st) => { // eslint-disable-line react-hooks/exhaustive-deps
     ;(st.estDrafts ||= {})[id] = { lines, sync: useStore.getState().estDrafts?.[id]?.sync || o.sync, by: meOf(st.role), at: NOW }
   }, undefined, { undo: false }))
   const pl = sales ? placesOf(sales) : null
@@ -556,7 +557,8 @@ function WriteQb({ id, ids, o, usual, again, level }: { id: string; ids?: string
     <WriteWindow
       level={level} title={`Estimate${o.doc ? ` #${o.doc}` : ''}`} sub={qbDay(o.date)} name={nm.name} of={nm.of !== nm.name ? nm.of : ''} tag={<EstTag cat="revision" word="Editing" />}
       kept={kept} usual={usual} onWay={onWay} noSend={!['owner', 'pm', 'office'].includes(s.role)}
-      warn={old ? <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.875rem] bg-warn-50 px-4 py-3 text-[0.9375rem] text-ink" data-w-old><span className="min-w-0 flex-1">It was changed in QuickBooks after you started this.</span><Button onClick={() => { drop(); again() }}>Load the latest</Button></div> : undefined}
+      warn={old ? <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.875rem] bg-warn-50 px-4 py-3 text-[0.9375rem] text-ink" data-w-old><span className="min-w-0 flex-1">It was changed in QuickBooks after you started this.</span><Button onClick={() => { drop(); again() }}>Load the latest</Button></div>
+        : cut ? <div className="mb-4 rounded-[0.875rem] bg-[#ebf2ed] px-4 py-3 text-[0.9375rem] leading-snug text-forest-800" data-w-cut>{cut.what === 'all' ? 'The discount is its last line.' : 'The new price is on it.'} Nothing changes in QuickBooks until you save.</div> : undefined}
       more={
         <>
           <MenuItem icon={<RotateCcw className="h-4 w-4" />} onSelect={() => askDelete('Discard your changes?', () => { drop(); read() }, 'The estimate stays the way it is in QuickBooks.', 'Discard')} data-w-drop>Discard changes</MenuItem>
@@ -566,7 +568,7 @@ function WriteQb({ id, ids, o, usual, again, level }: { id: string; ids?: string
     />
   )
 }
-function OpenQb({ id, ids, level }: { id: string; ids?: string[]; level: number }) {
+function OpenQb({ id, ids, cut, level }: { id: string; ids?: string[]; cut?: Cut; level: number }) {
   const s = useStore()
   const usual = useUsual()
   const [o, setO] = React.useState<OpenEst | null>(null)
@@ -578,7 +580,7 @@ function OpenQb({ id, ids, level }: { id: string; ids?: string[]; level: number 
     void (REAL.qb?.openEstimate ? REAL.qb.openEstimate(id) : Promise.resolve({ ok: false as const, why: 'notconnected', detail: undefined })).catch(() => ({ ok: false as const, why: 'offline', detail: undefined })).then((r) => { if (!live) return; if (r.ok) setO(r.est); else setBad(qbWords(r)) })
     return () => { live = false }
   }, [id, n])
-  if (o) return <WriteQb key={`${id}|${n}`} id={id} ids={ids} o={o} usual={usual} again={() => setN((x) => x + 1)} level={level} />
+  if (o) return <WriteQb key={`${id}|${n}`} id={id} ids={ids} o={o} usual={usual} again={() => setN((x) => x + 1)} cut={cut} level={level} />
   const e = qbEstimatesCached()?.find((x) => x.id === id)
   const nm = e ? qbName(e) : { name: 'Estimate', of: '' }
   return (
@@ -588,10 +590,10 @@ function OpenQb({ id, ids, level }: { id: string; ids?: string[]; level: number 
   )
 }
 
-export function EstWriteModal({ est, qb, ids, level }: { /** Tile OS's own */ est?: string; /** one in QuickBooks */ qb?: string; ids?: string[]; level: number }) {
+export function EstWriteModal({ est, qb, ids, cut, level }: { /** Tile OS's own */ est?: string; /** one in QuickBooks */ qb?: string; ids?: string[]; /** (Dec 30) a discount that was tried, to put on it */ cut?: Cut; level: number }) {
   const e = useStore((s) => s.estimates.find((x) => x.id === est))
   const job = useStore((s) => (e ? s.jobs[e.jobId] : undefined))
-  if (qb) return <OpenQb id={qb} ids={ids} level={level} />
+  if (qb) return <OpenQb id={qb} ids={ids} cut={cut} level={level} />
   return e && job ? <WriteOwn e={e} level={level} /> : null
 }
 

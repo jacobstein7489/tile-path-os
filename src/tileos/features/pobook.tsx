@@ -3,7 +3,7 @@
  * make sure it's beautiful, nicely put together") An installer's PO, being made and out, in one kind of window: the job and
  * who gets it on Cobblestone's green, the work beside it area by area. What's typed is kept by itself, his prices too */
 import * as React from 'react'
-import { Building2, Check, ChevronDown, Clock, Eye, FilePen, Send, SlidersHorizontal, Trash2, XCircle } from 'lucide-react'
+import { Building2, Check, ChevronDown, Clock, Eye, EyeOff, FilePen, FileText, MoreHorizontal, Save, Send, SlidersHorizontal, Trash2, XCircle } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -13,13 +13,13 @@ import { cn } from '@/tileos/lib/utils'
 import { showPop } from '@/tileos/lib/pop'
 import { shiftText, TODAY, addDays, md } from '@/tileos/lib/today'
 import { dayHere } from '@/lib/wajob'
+import { REAL } from '@/tileos/lib/save'
 import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
 import type { Ask, IPO, IPOLine } from '@/tileos/data/field'
-import { Switch } from './automations'
 import { ActivityRow } from './activity'
 import { answerIPO, sendDraftIPO, bookInstaller, leftLines, addLines, livePOs, setIPOLines, deleteIPO, dropDraft, changeDraft, crewRate } from './flows2'
 import { installerEmails } from './mailout'
-import { moveEst } from './qbwon'
+import { moveEst, whose } from './qbwon'
 import { phoneOf } from './ordered'
 import { PhoneInput, isPhone } from './reach'
 import { pushIPO, vendorChoices } from './qbpo'
@@ -28,9 +28,9 @@ import { crewFree } from './upcoming'
 import { PAY_WEEKS, PAID_EARLIER, payRow } from './pay'
 import { PAY_TAG } from './pay-page'
 import { ipoTotal, poRatio, soldOf, LABOR_LINE } from './poratio'
-import { poFromEstimates, jobEsts, freeEsts, sameWork, blankPO, withFloors } from './poest'
-import { asItWas, besideOf, keyed, linesWith, changed, editsFrom, noEdits, keepWork, wasOf, workKey, draftOf, type Edits, type Row as WorkRow } from './podraft'
-import { useQbEstimates, qbName, qbWhat, EstTag } from './qbestlist'
+import { poFromEstimates, jobEsts, freeEsts, sameWork, blankPO, withFloors, standIn, TRY } from './poest'
+import { asItWas, keyed, linesWith, changed, editsFrom, noEdits, keepWork, wasOf, workKey, draftOf, type Edits, type Row as WorkRow } from './podraft'
+import { useQbEstimates, qbJobOf, qbName, qbWhat, EstTag } from './qbestlist'
 import { qbEstimatesCached, pendingFor, estStanding, type QbEst } from './qbscope'
 import { askOf, can, ipoStatus, linesOf, oneStand } from './postand'
 import { poStarts } from './postarts'
@@ -42,10 +42,14 @@ import { BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoShell,
 import { SeePo, SendAsk, SendPo } from './sendpo'
 import { poGot, poStuck } from './waline'
 import { CheckerSaid } from './pochanges'
+import { leastFor, pctOff, type Cut } from './trycut'
+import { TryCut, useTry } from './trycutui'
 
 /* a phone's two buttons at the foot: side by side when they fit (what's next is the wide one), else each the whole line */
 const ALSO = 'max-sm:grow'
 const NEXT = 'max-sm:grow-[999]'
+/* …and when there are two of them on it, no little pictures: the words are what fits */
+const FOOT = 'max-sm:px-3.5 max-sm:[&_svg]:hidden'
 const DELETE = 'inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg pr-3 text-[0.9375rem] font-semibold text-bad-600 hover:underline'
 /** one line on top of a PO: something to put right, and the button that does it */
 const WARN_ROW = 'mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.875rem] bg-warn-50 px-4 py-3 text-[0.9375rem] leading-snug text-ink'
@@ -58,11 +62,18 @@ function useBeside(): [boolean, () => void] {
   const [on, setOn] = React.useState(() => { try { return localStorage.getItem(BESIDE) !== '0' } catch { return true } })
   return [on, () => { try { localStorage.setItem(BESIDE, on ? '0' : '1') } catch { /* only for now, then */ } setOn(!on) }]
 }
-const SeeEstimate = ({ on, onFlip }: { on: boolean; onFlip: () => void }) => (
-  <span className="mr-2 inline-flex min-h-10 items-center gap-2.5 whitespace-nowrap text-[0.9375rem] text-ink-2 max-md:mr-auto" data-po-beside={on ? '1' : '0'}><Switch on={on} onClick={onFlip} label="Show the estimate" /><span className="max-md:hidden">Show the estimate</span><span className="md:hidden">Estimate</span></span>
-)
-/* (a phone: the words alone, so the three fit on one line) */
-const TOOL = 'max-sm:px-3.5 max-sm:[&_svg]:hidden rounded-full max-md:rounded-full'
+/* his window's tools: quiet, one height, level with its name (a phone: side by side, the whole line) */
+const TOOL = 'h-9 min-h-9 rounded-full px-3.5 text-[0.875rem] max-md:h-10 max-md:min-h-10 max-md:flex-1 max-md:rounded-full max-sm:[&_svg]:hidden'
+/** the rest that can be done, and what's rarely needed: what the customer pays shown or not, the estimate itself */
+function MoreTools({ on, onFlip, est, bare, children }: { /** nothing beside it: a phone does without */ bare?: boolean; /** the estimate's prices are showing */ on?: boolean; onFlip?: () => void; /** opens it */ est?: () => void; children?: React.ReactNode }) {
+  return (
+    <Menu align="end" width={250} trigger={<button type="button" aria-label="More" className={cn('inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-wash-2 text-ink-2 outline-none transition-colors hover:bg-wash-3 focus-visible:ring-2 focus-visible:ring-brand-100 max-md:h-10 max-md:w-10', bare && 'max-md:hidden')} data-po-more data-po-beside={on == null ? undefined : on ? '1' : '0'}><MoreHorizontal className="h-4 w-4" /></button>}>
+      {est && <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={est} data-po-est>Open the estimate</MenuItem>}
+      {onFlip && <MenuItem icon={on ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />} onSelect={onFlip} data-po-beside-flip>{on ? 'Hide the estimate’s prices' : 'Show the estimate’s prices'}</MenuItem>}
+      {children}
+    </Menu>
+  )
+}
 const ManyButton = ({ on, onClick }: { on: boolean; onClick: () => void }) => <Button icon={<SlidersHorizontal />} className={TOOL} aria-pressed={on} onClick={onClick} data-po-bulk-open>Bulk edit</Button>
 /** (Dec 29, 10:16, Jacob: "you should have like preview. You should see what it's going to look like before you send it") */
 const PreviewButton = ({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) => <Button icon={<Eye />} className={TOOL} disabled={disabled} onClick={onClick} data-po-preview>Preview</Button>
@@ -114,10 +125,21 @@ function useKept(crew: PersonKey | undefined) {
  * the one picked beside them, Send. Nothing is picked for you */
 /** one installer PO that isn't out yet: the work, every line of the estimate to look over, and who gets it. Opened from an
  *  estimate, a project, the PO list — or a draft saved for someone, to go on with */
-export function BookInstallerModal({ jobId, crew: first, instead, ests: from, level }: { jobId: string; crew?: PersonKey; /** the draft it goes on with, or the one turned down it takes the place of */ instead?: string; /** the estimates it's made from (none said: the newest with no PO yet) */ ests?: string[]; level: number }) {
-  const s = useStore()
-  const job = s.jobs[jobId]
+export function BookInstallerModal({ jobId: asked, crew: first, instead: given, ests: from, cut, level }: { /** its project; `try:` and an estimate's id: one with no project yet */ jobId: string; crew?: PersonKey; /** the draft it goes on with, or the one turned down it takes the place of */ instead?: string; /** the estimates it's made from (none said: the newest with no PO yet) */ ests?: string[]; /** opened to try a discount */ cut?: boolean; level: number }) {
+  const s0 = useStore()
   const qb = useQbEstimates()
+  /* (Dec 30, 18:47, Jacob: "sometimes you want to see an estimate, okay? Right now it's not pulling the items") an estimate that's still
+     pending opens the same: its lines, each installer's price, how much of it that is. One with no project yet is only looked at; it's
+     approved right here, and the same window goes on with its project */
+  const tryId = asked.startsWith(TRY) ? asked.slice(TRY.length) : ''
+  const alone = tryId ? qb.list.find((x) => x.id === tryId) : undefined
+  const real = alone ? qbJobOf(s0, alone, true)?.id : undefined
+  const only = !!tryId && !real
+  const { s, jobId } = React.useMemo(() => (alone && only ? standIn(s0, alone, whose(alone)) : { s: s0, jobId: real || asked }), [s0, alone, only, real, asked])
+  const job = s.jobs[jobId]
+  /* (Dec 29, 13:07, Jacob: "I exited and it didn't save") saved by itself on the way out: this is its draft */
+  const [made, setMade] = React.useState('')
+  const instead = made || given
   /* (Dec 26, 22:41, Jacob: "who decided it goes for Leo?") nobody, until he's tapped here */
   const [crew, setCrew] = React.useState<PersonKey | undefined>(first)
   const [num, setNum] = React.useState('')
@@ -126,18 +148,22 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   /* (Dec 26, 22:20, Jacob: "I need only the fireplace, the estimate from the whole thing") the PO is made from one estimate:
      the one it was opened on, the draft's (all of them, on one from before), else the newest with no PO yet. Another one, or
      all of them, is picked under the job's name */
-  const appr = jobEsts(s, jobId)
+  const appr = jobEsts(s, jobId), list = qbEstimatesCached()
+  /* the ones still waiting for a yes: they're there to look at, after the approved ones */
+  const waits = React.useMemo(() => (job && list ? pendingFor(job, list).sort((a, b) => a.date.localeCompare(b.date) || Number(a.id) - Number(b.id)) : []), [job, list])
+  const every1 = [...waits, ...appr]
   const [sel, setSel] = React.useState<string[] | undefined>(from)
   const [start] = React.useState(() => s.ipos.find((p) => p.id === instead)?.ests || s.asks?.find((a) => a.jobId === jobId && !a.given)?.ests)
-  const has = (l?: string[]) => (l?.some((id) => appr.some((e) => e.id === id)) ? l : undefined)
-  const on = has(sel) || has(start) || (!appr.length ? undefined : draft && !draft.ests ? appr.map((e) => e.id) : [(freeEsts(s, jobId)[0] || appr[appr.length - 1]).id])
+  const has = (l?: string[]) => (l?.some((id) => every1.some((e) => e.id === id)) ? l : undefined)
+  const on = has(sel) || has(start) || (!every1.length ? undefined : draft && !draft.ests && appr.length ? appr.map((e) => e.id) : [(freeEsts(s, jobId)[0] || appr[appr.length - 1] || waits[waits.length - 1]).id])
+  const yet = waits.filter((e) => on?.includes(e.id)), wait = yet.length > 0
   /* (Dec 26, 21:00, Jacob: "what if I want to send a PO to a few people? And I'll see who accepts it") one installer: his PO.
      A few: each is asked if he can do it, at his prices. Asked already: their answers, and the job is given to one */
   const ask = askOf(s, jobId, on)
   const [few, setFew] = React.useState(false)
   const [picks, setPicks] = React.useState<PersonKey[]>([])
   const [said, setSaid] = React.useState<Record<string, IPOLine[]>>({})
-  const way: 'one' | 'few' | 'answers' = few ? 'few' : ask ? 'answers' : 'one'
+  const way: 'one' | 'few' | 'answers' = few && !wait ? 'few' : ask ? 'answers' : 'one'
   /* (Dec 28) his prices QuickBooks has and Tile OS hasn't: in, once a day */
   React.useEffect(() => { void fillCrewPrices() }, [])
   const [beside, flip] = useBeside()
@@ -160,6 +186,8 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const { sold } = job ? soldOf(s, jobId, on) : { sold: 0 }
   const limit = s.rules.laborPct || LABOR_LINE
   const est = !job || reading ? null : poFromEstimates(s, jobId, rateOf(crew), undefined, on)
+  /* (Dec 30, 18:47) a discount being tried: every percent here is of what the estimate comes to with it */
+  const tr = useTry(key, est, sold, cut)
   /* a PO is out for this already: this one is for what isn't on it yet. The same installer has one PO on a job: more work
      goes on it */
   const out = livePOs(s, jobId).filter((p) => p.id !== instead)
@@ -171,7 +199,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const quotes = (job ? free : []).filter((f) => (way === 'answers' ? !!one(f.crew) : way === 'few' ? !ask?.list.some((o) => o.crew === f.crew) : true)).map((f) => {
     const ls = rowsFor(f.crew)
     const sum = ls.reduce((n, l) => n + l.amount, 0)
-    const pct = sold && sum && !live.length ? Math.round((sum / sold) * 100) : undefined
+    const pct = tr.sold && sum && !live.length ? Math.round((sum / tr.sold) * 100) : undefined
     const o = one(f.crew)
     return { crew: f.crew, total: sum, miss: ls.filter((l) => !l.amount).length, pct, over: pct != null && pct > limit, o, rank: !o ? 0 : can(o) ? 0 : o.answer ? 2 : 1 }
   })
@@ -187,17 +215,38 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const kept = useKept(picked)
   /* a price saved: the draft's other lines of that work have it too */
   const sig = (ls: IPOLine[]) => JSON.stringify(ls.map((l) => [l.item, l.n || 0, l.rate || 0, l.amount]))
+  const [busy, setBusy] = React.useState(false)
   const now = draft && picked === draft.crew && way === 'one' && ed?.key === key ? sig(lines) : ''
   React.useEffect(() => { if (now && draft && picked && sig(draft.lines) !== now) changeDraft(draft.id, picked, lines, on) }, [now]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* approved here, and it's a project now: what was changed while it was only looked at is kept on it */
+  React.useEffect(() => { if (real && ed) s0.commit((st) => keepWork(st, real, on, ed.e), undefined, { undo: false }) }, [real]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* (Dec 29, 13:07, Jacob: "I exited and it didn't save… It needs to be 100% perfect") what was changed for the one picked, and saved for
+     nobody yet: closed, or the phone put down, it's his draft */
+  const touched = React.useRef(false)
+  const edited = !!picked && (e.off.length > 0 || e.add.length > 0 || Object.keys(e.set).length > 0 || Object.keys(e.price[picked] || {}).length > 0)
+  const save = React.useRef<() => string>(() => '')
+  save.current = () => {
+    if (!touched.current || !edited || !picked || way !== 'one' || draft || his || wait || only || !lines.length) return ''
+    touched.current = false
+    return bookInstaller(jobId, picked, { send: false, lines, instead, ests: on, quiet: true })
+  }
+  React.useEffect(() => {
+    const away = () => { if (document.visibilityState !== 'hidden') return; const id = save.current(); if (id) setMade(id) }
+    document.addEventListener('visibilitychange', away)
+    return () => {
+      document.removeEventListener('visibilitychange', away)
+      const go = save.current
+      /* once the window is gone */
+      window.setTimeout(() => { const id = go(), p = id ? useStore.getState().ipos.find((x) => x.id === id) : undefined; if (p) showPop({ title: `Saved as a draft for ${PEOPLE[p.crew].short}`, open: () => useStore.getState().open({ t: 'ipo', id }) }) }, 0)
+    }
+  }, [])
   if (!job) return null
   const total = lines.reduce((n, l) => n + l.amount, 0)
   const empty = lines.filter((l) => !l.amount).length
   const all = total + live.reduce((n, p) => n + ipoTotal(p), 0)
-  const pct = sold ? Math.round(((look ? all - total + look.after : all) / sold) * 100) : undefined
+  const pct = tr.sold ? Math.round(((look ? all - total + look.after : all) / tr.sold) * 100) : undefined
   /* the ones asked: his number is on his page; not there yet, it's asked here once, and kept */
   const asking = way === 'few' && !!crew && !phoneOf(s, crew)
-  /* the job's estimate is still pending: no yes yet, and nothing to make the PO from */
-  const waits = !est && qbEstimatesCached() ? pendingFor(job, qbEstimatesCached()!) : []
   /* its estimate goes by another name in QuickBooks: picked here once, it's this job's from then on */
   const year = est || reading || waits.length ? [] : (qbEstimatesCached() || []).filter((x) => x.date >= addDays(TODAY, -365) && estStanding(x) !== 'rejected')
     .map((x) => ({ x, own: x.customer.split(':').some((p) => sameName(p, job.client)) })).sort((a, b) => Number(b.own) - Number(a.own) || b.x.date.localeCompare(a.x.date))
@@ -207,6 +256,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   /* it goes to whoever approves it first: a draft with him (or, for the PO he has already, the change) */
   const send = (go: boolean, first1 = false) => {
     if (!crew) return
+    touched.current = false
     if (go && way === 'answers') return giveJob(ask!.id, crew, lines, { check: first1 })
     if (draft && !(go && his)) {
       changeDraft(draft.id, crew, lines, on)
@@ -232,10 +282,11 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const keep = (next: Edits) => {
     setEd({ key, e: next })
     if (draft) changeDraft(draft.id, draft.crew, linesWith(baseOf(draft.crew), next, draft.crew, rateOf(draft.crew)).map(({ k: _k, ...l }) => l), on)
-    else s.commit((st) => keepWork(st, jobId, on, { ...next, add: next.add.filter((a) => a.item.trim() || a.n) }), undefined, { undo: false })
+    else if (!only) s.commit((st) => keepWork(st, jobId, on, { ...next, add: next.add.filter((a) => a.item.trim() || a.n) }), undefined, { undo: false })
   }
   const bare = (ls: IPOLine[]) => ls.map(({ k: _k, ...l }: IPOLine & { k?: string }) => l)
   const change = (ls: IPOLine[], did?: Typed) => {
+    touched.current = true
     if (way === 'answers') { if (crew) setSaid((m) => ({ ...m, [crew]: bare(ls) })) } else keep(changed(e, rows, ls, picked))
     if (did) kept.learn(ls[did.i], did.what)
   }
@@ -244,6 +295,8 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
     change(d.rows); shutMany()
     kept.many(d, how, () => { if (way === 'answers') setSaid(wasSaid); else keep(was) })
   }
+  /* it's for someone else than the draft's, or it's nobody's yet: it can be saved for him */
+  const saves = way === 'one' && !!picked && !his && !wait && draft?.crew !== picked && lines.length > 0
   /* what isn't on it: deleted here, or never paid for */
   const every = baseOf(picked)
   /* what was changed on it, line by line, and all of it back at once */
@@ -256,7 +309,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   const freeWord = (iso: string) => (iso === TODAY ? 'Free now' : `Free ${new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`)
   /* (Dec 26, 22:41, Jacob: "I want to remove it. I can't. Why can't I?") on the list, not out: it can be deleted */
   const listed = !!draft || (way === 'one' && !live.length && poStarts(s).some((x) => x.key === jobId || x.key === `${jobId}|${on?.[0]}`))
-  const remove = (more: string) => listed && <button type="button" onClick={() => askDelete('Delete this PO?', () => dropDraft(jobId, on, draft?.id), draft && picked ? `${PEOPLE[picked].short}, ${fmtMoney(total)}. You can make it again from the project.` : 'You can make it again from the project.')} className={cn(DELETE, more)} data-book-delete><Trash2 className="h-4 w-4" />Delete</button>
+  const remove = () => askDelete('Delete this PO?', () => { touched.current = false; dropDraft(jobId, on, draft?.id) }, draft && picked ? `${PEOPLE[picked].short}, ${fmtMoney(total)}. You can make it again from the project.` : 'You can make it again from the project.')
   const back = draft ? sentBack(draft) : false
   /* who had it last (a person: what Tile OS did with it is in its history) */
   const from1 = [...(draft?.log || [])].reverse().find((l) => l.who !== 'system' && !!PEOPLE[l.who as PersonKey])
@@ -275,59 +328,85 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   })
   const firstShort = quotes.findIndex((q) => short(q) > 0)
   const caption = way !== 'answers' && firstShort > 0 ? { before: quotes[firstShort].crew, text: 'Prices missing' } : undefined
-  const tabs = (!live.length || !!ask) && (
+  const tabs = (!live.length || !!ask) && !wait && (
     <GreenTabs<'one' | 'few'> value={few ? 'few' : 'one'} onChange={(k) => { setFew(k === 'few'); setPicks([]); show(undefined) }}
       items={ask ? [{ key: 'one', label: 'Answers' }, { key: 'few', label: 'Ask more' }] : [{ key: 'one', label: 'One installer' }, { key: 'few', label: 'Ask a few' }]} />
   )
   const nobody = !quotes.length && <div className="px-3 py-5 text-[0.9375rem] text-muted">Everyone is asked already.</div>
   /* a phone: the one picked alone, the others a tap away */
-  const his1 = way !== 'few' && picked ? crews.filter((r) => r.crew === picked).map((r) => ({ ...r, right: <span className="text-[0.9375rem] font-semibold text-brand-700">Change</span> })) : null
-  const whichEst = appr.length > 1 ? <EstPick ests={appr} on={on || []} has={(id) => { const p = out.find((x) => x.ests?.includes(id)); return p ? `${PEOPLE[p.crew].short} has it` : '' }} onPick={(ids) => { setSel(ids); setFew(false); setPicks([]); shutMany(); kept.clear() }} />
-    : appr.length === 1 ? `Estimate${appr[0].doc ? ` #${appr[0].doc}` : ''}, ${fmtMoney(appr[0].total)}` : sold ? `Estimate, ${fmtMoney(sold)}` : undefined
+  const alone1 = way !== 'few' && picked ? crews.filter((r) => r.crew === picked).map((r) => ({ ...r, right: <span className="text-[0.9375rem] font-semibold text-brand-700">Change</span> })) : null
+  const see = (id: string) => s.open({ t: 'qbest', id, ids: every1.length > 1 ? [...every1].reverse().map((x) => x.id) : undefined })
+  const lone = every1.length === 1 ? every1[0] : undefined
+  const whichEst = every1.length > 1 ? <EstPick ests={every1} on={on || []} yes={appr.map((x) => x.id)} has={(id) => { const p = out.find((x) => x.ests?.includes(id)); return p ? `${PEOPLE[p.crew].short} has it` : waits.some((x) => x.id === id) ? 'pending' : '' }} onPick={(ids) => { setSel(ids); setFew(false); setPicks([]); shutMany(); kept.clear() }} />
+    : lone ? <button type="button" onClick={() => see(lone.id)} className="rounded text-left underline-offset-[0.1875rem] outline-none transition-colors hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-white/60" data-po-est-line>Estimate{lone.doc ? ` #${lone.doc}` : ''}, {fmtMoney(lone.total)}{wait ? ', still pending' : ''}</button>
+      : sold ? `Estimate, ${fmtMoney(sold)}` : undefined
   const pays = !!picked && (way === 'one' || way === 'few' || !!o1)
-  const b1 = besideOf(est, sold)
+  const b1 = tr.beside
   const shown = look?.rows || rows
   const title = way === 'answers' ? (picked ? PEOPLE[picked].name : 'Who gets the job?') : way === 'few' ? (picked ? `What ${PEOPLE[picked].short} is asked` : 'Pick who to ask') : picked ? PEOPLE[picked].name : 'Pick the installer'
   const label = way === 'answers' ? `Give it to ${picked ? PEOPLE[picked].short : ''}` : his ? `Add to ${picked ? PEOPLE[picked].short : 'his'}’s PO` : `Send to ${picked ? PEOPLE[picked].short : 'him'}`
   const david = looksItOver(s)
-  const share = pct != null && total ? { pct, sold, over: pct > limit, limit, with: live.map((p) => PEOPLE[p.crew].short).join(' and ') } : undefined
+  const share = pct != null && total ? { pct, sold: tr.sold, over: pct > limit, limit, tried: !!tr.done, with: live.map((p) => PEOPLE[p.crew].short).join(' and ') } : undefined
+  /* (Dec 30, 18:47, Jacob: "is it possible or not?") with the discount: the one picked, else who it still works with. And how far down the
+     estimate can go before an installer is more than his share of it */
+  const at1 = (n: number, of = tr.sold) => (of ? Math.round((n / of) * 100) : 999)
+  const full = way === 'one' && !live.length ? quotes.filter((q) => !short(q)) : [], fits = full.filter((q) => at1(q.total) <= limit)
+  const named = (l: typeof quotes) => { const ns = l.map((q) => PEOPLE[q.crew].short); return ns.length > 3 ? `${ns.length} of ${full.length} installers` : ns.length > 1 ? `${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}` : ns[0] }
+  const can1 = picked ? (total ? { ok: at1(all) <= limit, words: `${at1(all) > limit ? 'Too low.' : empty ? 'Works so far.' : 'Works.'} ${PEOPLE[picked].short} is at ${at1(all)}%.` } : undefined)
+    : full.length === 1 ? { ok: !!fits.length, words: `${fits.length ? 'Works.' : 'Too low.'} ${PEOPLE[full[0].crew].short} is at ${at1(full[0].total)}%.` }
+      : full.length ? { ok: !!fits.length, words: !fits.length ? 'Too low for every installer.' : fits.length === full.length ? `Works with all ${full.length} installers.` : `Works with ${named(fits)}.` } : undefined
+  const pay1 = picked ? (empty ? 0 : all) : full[0]?.total || 0, who1 = picked ? PEOPLE[picked].short : full[0] ? PEOPLE[full[0].crew].short : '', low = leastFor(pay1, limit)
+  const lowest = !low || !sold ? undefined : low < sold ? `You can go down to ${fmtMoney(low)} with ${who1}, ${pctOff(sold, low)}% off.` : `There’s no room: ${who1} is at ${at1(pay1, sold)}% already.`
+  const write = on?.length === 1 && !!REAL.qb?.openEstimate && ['owner', 'pm', 'office', 'estimator'].includes(s.role) && !/^(closed|converted)$/i.test(every1.find((x) => x.id === on[0])?.status || '')
+  const put = (c: Cut) => s.open({ t: 'estwrite', qb: on![0], cut: c })
+  const trying = est && sold > 0 && way === 'one' ? <TryCut tr={tr} verdict={can1} least={lowest} onPut={write && tr.cut ? () => put(tr.cut!) : undefined} /> : undefined
+  /* a yes, right here: in QuickBooks too. What it was made from stays as it was looked over */
+  const approve = async () => { setBusy(true); for (const x of yet) if (await moveEst(x, 'approved', { now: 'sent' })) break; setBusy(false) }
 
   return (
     <>
-      <PoShell level={level} size="xl" onClose={s.close} name={job.name} sub={whichEst} title={title}
+      <PoShell level={level} size="xl" onClose={s.close} name={job.name} sub={whichEst} under={trying} title={title}
         side={<>{tabs && <div className="px-3 pb-2">{tabs}</div>}<div data-book-list={way}><CrewPick rows={crews} many={way === 'few'} onTap={tap} caption={caption} />{nobody}</div></>}
-        top={<>{!his1 && tabs && <div className="px-3 pb-2">{tabs}</div>}<CrewPick rows={his1 || crews} many={way === 'few'} onTap={tap} caption={his1 ? undefined : caption} />{nobody}</>}
-        sum={picked && way !== 'few' ? fmtMoney(look ? look.after : total) : undefined} note={pct != null && total ? `${pct}% of the ${fmtMoney(sold)} estimate` : undefined}
+        top={<>{!alone1 && tabs && <div className="px-3 pb-2">{tabs}</div>}<CrewPick rows={alone1 || crews} many={way === 'few'} onTap={tap} caption={alone1 ? undefined : caption} />{nobody}</>}
         tag={draft && (way === 'one') && (!picked || picked === draft.crew) ? <span data-book-saved={draft.id}><EstTag cat={ipoStatus(draft).cat} word={ipoStatus(draft).label} /></span> : undefined}
-        line={draft ? [draft.id, from1 ? `Saved by ${PEOPLE[from1.who as PersonKey].short}, ${from1.date}` : draft.date].filter(Boolean).join(' · ') : !picked && way !== 'answers' && !reading ? 'Look over the work. His pay shows once he’s picked.' : pays && way === 'one' ? 'New PO, not sent yet' : undefined}
-        tools={pays && rows.length > 0 ? <>{b1 && <SeeEstimate on={beside} onFlip={flip} />}<ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} /><PreviewButton disabled={!!look} onClick={() => setSending(way === 'few' ? 'ask' : 'see')} /></> : undefined}
+        line={draft ? [draft.id, from1 ? `Saved by ${PEOPLE[from1.who as PersonKey].short}, ${from1.date}` : draft.date].filter(Boolean).join(' · ') : !picked && way !== 'answers' && !reading ? 'His pay shows once he’s picked' : pays && way === 'one' && !wait ? 'New PO, not sent yet' : undefined}
+        tools={reading ? undefined : <>
+          {pays && rows.length > 0 && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}
+          {pays && rows.length > 0 && !wait && <PreviewButton disabled={!!look} onClick={() => setSending(way === 'few' ? 'ask' : 'see')} />}
+          {(on?.length === 1 || listed) && (
+            <MoreTools bare={!pays || !rows.length} on={pays && b1 ? beside : undefined} onFlip={pays && b1 ? flip : undefined} est={on?.length === 1 ? () => see(on[0]) : undefined}>
+              {saves && <span className="sm:hidden"><MenuItem icon={<Save className="h-4 w-4" />} onSelect={() => send(false)} data-book-draft>Save as a draft</MenuItem></span>}
+              {listed && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={remove} data-book-delete>Delete this PO</MenuItem></>}
+            </MoreTools>
+          )}
+        </>}
         pin={picked && lines.length > 0 ? <PoSum total={look ? look.after : total} share={share} est={beside && b1 ? b1.all : undefined} edit kept={kept.bar} /> : undefined}
         footer={way === 'few' ? (
           <div className="flex w-full items-center gap-3 max-sm:flex-wrap">
             <span className="mr-auto min-w-0 text-[0.9375rem] text-muted max-sm:w-full" data-ask-say>{noPrice ? <span className="font-medium text-warn-700">{PEOPLE[noPrice].short} has a line with no price yet</span> : noWay ? <span className="font-medium text-warn-700">{PEOPLE[noWay].short} has no number yet</span> : 'Nobody has the job until you give it.'}</span>
             <Button variant="primary" icon={<Send />} disabled={!picks.length || !!noWay || !!noPrice} onClick={() => setSending('ask')} className={NEXT} data-ask-send>{picks.length > 1 ? `Ask ${picks.length} installers` : picks.length ? `Ask ${PEOPLE[picks[0]].short}` : 'Pick who to ask'}</Button>
           </div>
+        ) : wait ? (
+          <div className="flex w-full items-center gap-x-4 gap-y-2.5 max-sm:flex-wrap" data-book-pending>
+            <span className="mr-auto min-w-0 text-[0.9375rem] leading-snug text-muted max-sm:w-full">{yet.length === 1 ? 'Its estimate is still pending. The PO can go out once it’s approved.' : 'Its estimates are still pending. The PO can go out once they’re approved.'}</span>
+            <Button variant="primary" icon={<Check />} disabled={busy} onClick={() => void approve()} className={NEXT} data-book-got>{busy ? 'Saving' : yet.length === 1 ? 'Mark approved' : 'Mark them approved'}</Button>
+          </div>
         ) : picked ? (
           <div className="flex w-full items-center gap-2.5 max-sm:flex-wrap">
-            {/* a phone: it's under the lines, so the foot stays small */}
-            {remove('max-sm:hidden')}
             <span className={cn('mr-auto min-w-0 text-[0.9375rem] text-muted', empty ? 'max-sm:w-full' : 'max-sm:hidden')} data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline" data-book-find>Show me</button></span> : draft && !his ? <span className="inline-flex items-center gap-1.5 max-sm:hidden" data-book-kept><Check className="h-4 w-4 text-forest-600" strokeWidth={2.6} />Saved</span> : null}</span>
-            {way === 'answers' ? <AskMore ask={ask!} /> : !his && draft?.crew !== picked && <Button onClick={() => send(false)} disabled={!lines.length || !!look} className={ALSO} data-book-draft><span className="max-sm:hidden">Save as a draft</span><span className="sm:hidden">Save draft</span></Button>}
-            {david && <Button icon={<Send />} disabled={!lines.length || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('check')} className={ALSO} data-book-check>Send to {david}</Button>}
-            <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('him')} className={NEXT} data-book-send>{label} · {fmtMoney(total)}</Button>
+            {way === 'answers' ? <AskMore ask={ask!} /> : saves && <Button onClick={() => send(false)} disabled={!lines.length || !!look} className="max-sm:hidden" data-book-draft>Save as a draft</Button>}
+            {david && <Button icon={<Send />} disabled={!lines.length || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('check')} className={cn(ALSO, FOOT)} data-book-check>Send to {david}</Button>}
+            <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('him')} className={cn(NEXT, FOOT)} data-book-send>{label} · {fmtMoney(total)}</Button>
           </div>
         ) : way === 'answers' ? <div className="flex w-full justify-end"><AskMore ask={ask!} /></div> : (
-          <div className="flex min-h-10 w-full items-center gap-3">{remove('')}<span className="ml-auto text-right text-[0.9375rem] text-muted" data-book-hint>Pick an installer to see his price</span></div>
+          <div className="flex min-h-10 w-full items-center gap-3 text-[0.9375rem] text-muted">
+            {listed && <button type="button" onClick={remove} className={cn(DELETE, 'md:hidden')} data-book-delete><Trash2 className="h-4 w-4" />Delete</button>}
+            <span className="ml-auto text-right" data-book-hint>Pick an installer to see his price</span>
+          </div>
         )}
       >
         {back && (
           <CheckerSaid data-check-back="" title={`${draft!.check!.who} sent it back.${draft!.check!.changed?.length ? ' His changes are in.' : ''}`} note={draft!.check!.note} changed={draft!.check!.changed} before={draft!.check!.before} lines={draft!.lines} />
-        )}
-        {waits.length > 0 && (
-          <div className={WARN_ROW} data-book-pending>
-            <span className="min-w-0 flex-1">{waits.length === 1 ? `Estimate${waits[0].doc ? ` #${waits[0].doc}` : ''} is still pending.` : 'Its estimates are still pending.'}</span>
-            <Button onClick={() => (waits.length === 1 ? void moveEst(waits[0], 'approved', { now: 'sent' }) : s.open({ t: 'qbest', id: waits[0].id, ids: waits.map((x) => x.id), all: true }))} data-book-got>{waits.length === 1 ? 'Mark approved' : 'See them'}</Button>
-          </div>
         )}
         {!est && !waits.length && !live.length && year.length > 0 && (
           <div className={WARN_ROW} data-book-noest>
@@ -381,7 +460,6 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
               </div>
             )}
             {est && est.look.length > 0 && <div className="mt-4 px-4 text-[0.9375rem] font-medium text-warn-700" data-book-look>The estimate has a discount: {est.look.join(', ').replace(/[.\s]+$/, '')}. Check the lines.</div>}
-            {picked && way === 'one' && <div className="mt-5 px-4 sm:hidden">{remove('')}</div>}
           </div>
         )}
       </PoShell>
@@ -392,20 +470,20 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
   )
 }
 
-/** which of the job's estimates the PO is made from: the one it's on, and the others (or all of them) a tap away */
-function EstPick({ ests, on, has, onPick }: { ests: QbEst[]; on: string[]; /** who has it already */ has: (id: string) => string; onPick: (ids: string[]) => void }) {
-  const list = [...ests].reverse()
-  const sum = ests.reduce((n, e) => n + e.total, 0)
-  const all = on.length >= ests.length
+/** which of the job's estimates the PO is made from: the one it's on, and the others (or all the approved ones) a tap away */
+function EstPick({ ests, on, yes, has, onPick }: { ests: QbEst[]; on: string[]; /** the approved ones: they can be on one PO together */ yes: string[]; /** who has it already, or that it's still pending */ has: (id: string) => string; onPick: (ids: string[]) => void }) {
+  const list = [...ests].reverse(), them = ests.filter((e) => yes.includes(e.id))
+  const sum = them.reduce((n, e) => n + e.total, 0), every = yes.length === ests.length
+  const all = on.length > 1
   const cur = list.find((e) => on.includes(e.id))
   return (
     <span className="block" data-book-est={all ? 'all' : on.join()}>
-      <SearchSelect label="Estimate" value={all ? 'all' : on[0]} onChange={(k) => onPick(k === 'all' ? ests.map((e) => e.id) : [k])} width={420} search={false}
-        options={[...list.map((e) => ({ key: e.id, label: [e.doc ? `#${e.doc}` : '', qbWhat(e)].filter(Boolean).join('  '), hint: [fmtMoney(e.total), has(e.id)].filter(Boolean).join(', ') })), { key: 'all', label: ests.length === 2 ? 'Both of them' : `All ${ests.length} of them`, hint: fmtMoney(sum) }]}
+      <SearchSelect label="Estimate" value={all ? 'all' : on[0]} onChange={(k) => onPick(k === 'all' ? yes : [k])} width={420} search={false}
+        options={[...list.map((e) => ({ key: e.id, label: [e.doc ? `#${e.doc}` : '', qbWhat(e)].filter(Boolean).join('  '), hint: [fmtMoney(e.total), has(e.id)].filter(Boolean).join(', ') })), ...(yes.length > 1 ? [{ key: 'all', label: !every ? `The ${yes.length} approved ones` : yes.length === 2 ? 'Both of them' : `All ${yes.length} of them`, hint: fmtMoney(sum) }] : [])]}
         trigger={
           <button type="button" className="-ml-3 flex w-[calc(100%+1.5rem)] items-center gap-2.5 rounded-[0.75rem] bg-wash px-3 py-2 text-left transition-colors hover:bg-wash-2" aria-label="Another estimate" data-book-est-pick>
             <span className="min-w-0 flex-1 leading-snug">
-              <span className="block break-words font-medium text-ink">{all ? (ests.length === 2 ? 'Both estimates' : `All ${ests.length} estimates`) : `Estimate${cur?.doc ? ` #${cur.doc}` : ''}`}, {fmtMoney(all ? sum : cur?.total || 0)}</span>
+              <span className="block break-words font-medium text-ink">{all ? (on.length === 2 ? 'Both estimates' : `All ${on.length} estimates`) : `Estimate${cur?.doc ? ` #${cur.doc}` : ''}`}, {fmtMoney(all ? list.filter((e) => on.includes(e.id)).reduce((n, e) => n + e.total, 0) : cur?.total || 0)}{!all && cur && !yes.includes(cur.id) ? ', still pending' : ''}</span>
               {!all && cur && <span className="block break-words text-[0.8125rem] text-muted">{qbWhat(cur)}</span>}
             </span>
             <ChevronDown className="h-4 w-4 shrink-0 text-muted" aria-hidden />
@@ -431,9 +509,15 @@ function AskMore({ ask }: { ask: Ask }) {
  *  tag as everywhere, one button for what's next; the rest under More. Something wrong (it didn't reach him, QuickBooks
  *  doesn't have it) is one line on top with what to do */
 export function IPOModal({ id, level }: { id: string; level: number }) {
+  const p = useStore((s) => s.ipos.find((x) => x.id === id))
+  if (!p) return null
+  /* (Dec 26, 22:41) not sent and not with David: the window it's made in, to go on with it */
+  if (p.status === 'Draft' && !withHim(p)) return <BookInstallerModal key={p.id} jobId={p.jobId} crew={blankPO(p) ? undefined : p.crew} instead={p.id} level={level} />
+  return <IPOWindow key={p.id} p={p} level={level} />
+}
+function IPOWindow({ p, level }: { p: IPO; level: number }) {
   const s = useStore()
   const qb = useQb()
-  const p = s.ipos.find((x) => x.id === id)
   /* changing a PO he already has: the lines are worked on here, then go to him as a new revision */
   const [draft, setDraft] = React.useState<IPOLine[] | null>(null)
   const [past, setPast] = React.useState(false)
@@ -442,10 +526,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const [look, setLook] = React.useState<BulkDone | null>(null)
   const [sending, setSending] = React.useState<'him' | 'check' | 'look' | 'see' | null>(null)
   const [find, setFind] = React.useState(0)
-  const kept = useKept(p?.crew)
-  if (!p) return null
-  /* (Dec 26, 22:41) not sent and not with David: the window it's made in, to go on with it */
-  if (p.status === 'Draft' && !withHim(p)) return <BookInstallerModal key={p.id} jobId={p.jobId} crew={blankPO(p) ? undefined : p.crew} instead={p.id} level={level} />
+  const kept = useKept(p.crew)
   const job = s.jobs[p.jobId]
   /* (Dec 26, 21:00) looked over before it goes: with David now, or back from him with a note */
   const david = looksItOver(s), has = withHim(p), back = sentBack(p)
@@ -455,24 +536,32 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const est = poFromEstimates(s, p.jobId, () => 0, undefined, p.ests)
   const lines = withFloors(draft || (has && p.check?.lines) || p.lines, est?.lines)
   const ratio = poRatio(s, { jobId: p.jobId, lines, changes: p.changes, ests: p.ests })
-  const made = jobEsts(s, p.jobId).filter((e) => p.ests?.includes(e.id) && e.doc).map((e) => `#${e.doc}`)
+  const from = jobEsts(s, p.jobId).filter((e) => p.ests?.includes(e.id)), made = from.filter((e) => e.doc).map((e) => `#${e.doc}`)
+  const see = from.length === 1 ? () => s.open({ t: 'qbest', id: from[0].id }) : undefined
+  /* (Dec 30, 18:47) a discount asked for after his PO is out: tried here the same way */
+  const tr = useTry(workKey(p.ests), est, ratio.sold)
   const total = ratio.total
   const who = PEOPLE[p.crew].short
   const x = ipoStatus(p)
   const again = () => void import('./posend').then((m) => m.deliverIPO(p.id)), fromMine = () => void import('./posend').then((m) => m.poFromMine(p.id))
   /* a second installer on the job: the share is of all of them together */
   const others = p.status === 'Rejected' ? [] : livePOs(s, p.jobId).filter((y) => y.id !== p.id && sameWork(y.ests, p.ests))
-  const pct = ratio.sold ? Math.round(((total + others.reduce((n, y) => n + ipoTotal(y), 0)) / ratio.sold) * 100) : 0
-  const share = ratio.sold && total ? `${pct}% of the ${fmtMoney(ratio.sold)} estimate${others.length ? `, with ${others.map((y) => PEOPLE[y.crew].short).join(' and ')}` : ''}` : ''
+  const pct = tr.sold ? Math.round(((total + others.reduce((n, y) => n + ipoTotal(y), 0)) / tr.sold) * 100) : 0
+  const share = tr.sold && total ? `${pct}% of the ${fmtMoney(tr.sold)} estimate${tr.done ? ', with the discount' : ''}${others.length ? `, with ${others.map((y) => PEOPLE[y.crew].short).join(' and ')}` : ''}` : ''
   const over = ratio.sold > 0 && pct > ratio.line
   /* a change being tried on many lines: what's been added since (change orders) stays on top of it */
   const shown = look ? look.after + total - lines.reduce((n, l) => n + (l.amount || 0), 0) : total
-  const now = ratio.sold ? Math.round(((shown + others.reduce((n, y) => n + ipoTotal(y), 0)) / ratio.sold) * 100) : 0
-  const share1 = ratio.sold && total ? { pct: now, sold: ratio.sold, over: now > ratio.line, limit: ratio.line, with: others.map((y) => PEOPLE[y.crew].short).join(' and ') } : undefined
+  const pays = shown + others.reduce((n, y) => n + ipoTotal(y), 0)
+  const now = tr.sold ? Math.round((pays / tr.sold) * 100) : 0
+  const share1 = tr.sold && total ? { pct: now, sold: tr.sold, over: now > ratio.line, limit: ratio.line, tried: !!tr.done, with: others.map((y) => PEOPLE[y.crew].short).join(' and ') } : undefined
   const empty = lines.filter((l) => !l.amount).length
   const qbBad = p.status !== 'Draft' && p.status !== 'Rejected' && (!!p.qb?.error || (qb.connected && !p.qb?.id))
   const rows = keyed(lines)
-  const b1 = besideOf(est, ratio.sold)
+  const b1 = tr.beside, low = leastFor(pays, ratio.line)
+  const trying = est && ratio.sold > 0 && total > 0 && p.status !== 'Rejected' ? (
+    <TryCut tr={tr} verdict={{ ok: now <= ratio.line, words: `${now <= ratio.line ? 'Works.' : 'Too low.'} ${who} is at ${now}%.` }}
+      least={low < ratio.sold ? `You can go down to ${fmtMoney(low)} with ${who}, ${pctOff(ratio.sold, low)}% off.` : `There’s no room: ${who} is at ${Math.round((pays / ratio.sold) * 100)}% already.`} />
+  ) : undefined
   const start = (ls: IPOLine[]) => setDraft(withFloors(ls, est?.lines).map((l) => ({ ...l })))
   const shutMany = () => { setBulk(null); setLook(null) }
   const stop = () => { setDraft(null); shutMany(); kept.clear() }
@@ -500,7 +589,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
   const facts = [`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, has && x.label !== 'Not sent yet' ? `Sent ${md(dayHere(p.check!.at))}` : p.date, (has || p.status === 'Sent') && poStuck(s, p.id, has ? 'check' : 'po') !== 'yes' ? poGot(s, p.id, has ? 'check' : 'po') : '', p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')
   return (
     <>
-      <PoShell level={level} size="est" onClose={s.close} name={job?.name || 'Company'} sub={made.length ? `Estimate ${made.join(' and ')}${ratio.sold ? `, ${fmtMoney(ratio.sold)}` : ''}` : job?.address && job.address !== job.name ? job.address : undefined}
+      <PoShell level={level} size="est" onClose={s.close} name={job?.name || 'Company'} under={trying} sub={see ? <button type="button" onClick={see} className="rounded text-left underline-offset-[0.1875rem] outline-none transition-colors hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-white/60" data-po-est-line>Estimate{made.length ? ` ${made[0]}` : ''}{ratio.sold ? `, ${fmtMoney(ratio.sold)}` : ''}</button> : made.length ? `Estimate ${made.join(' and ')}${ratio.sold ? `, ${fmtMoney(ratio.sold)}` : ''}` : job?.address && job.address !== job.name ? job.address : undefined}
         sideFoot={<>
           <div className="text-[0.9375rem] text-muted">{who}’s pay</div>
           <div className="mt-1 font-display text-[2.25rem] font-bold leading-none tracking-[-0.02em] tnum text-ink" data-ipo-pay>{fmtMoney(shown)}</div>
@@ -509,7 +598,7 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
         sum={fmtMoney(shown)} sumOf={`${who}’s pay`} note={share}
         title={PEOPLE[p.crew].name} tag={tag}
         line={<>{facts}{p.qb?.id && !p.qb.error && <span data-ipo-qb-in> · <IPOQb p={p} /></span>}</>}
-        tools={<>{b1 && <SeeEstimate on={beside} onFlip={flip} />}{draft && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}<PreviewButton disabled={!!look} onClick={() => setSending(draft ? 'see' : 'look')} /></>}
+        tools={<>{draft && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}<PreviewButton disabled={!!look} onClick={() => setSending(draft ? 'see' : 'look')} /></>}
         pin={lines.length > 0 || p.changes.length > 0 ? <PoSum total={shown} share={share1} est={beside && b1 ? b1.all : undefined} edit={!!draft} kept={draft ? kept.bar : undefined} /> : undefined}
         footer={
           <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
@@ -523,6 +612,8 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
                 {(p.status === 'Sent' || p.status === 'Accepted') && !has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => start(p.lines)} data-ipo-change>Change it</MenuItem>}
                 {p.status === 'Sent' && !has && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={fromMine} data-ipo-mine>Send from my WhatsApp</MenuItem>}
                 {p.status === 'Sent' && !p.missed && !p.own && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={again}>Send it again</MenuItem>}
+                {see && <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={see} data-po-est>Open the estimate</MenuItem>}
+                {b1 && <MenuItem icon={beside ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />} onSelect={flip} data-po-beside-flip>{beside ? 'Hide the estimate’s prices' : 'Show the estimate’s prices'}</MenuItem>}
                 {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { s.closeAll(); s.go({ page: 'job', id: p.jobId }) }}>Open project</MenuItem>}
                 <MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => setPast(!past)} data-ipo-past>{past ? 'Hide the history' : 'History'}</MenuItem>
                 <MenuSep />
