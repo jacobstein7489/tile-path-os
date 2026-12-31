@@ -47,6 +47,8 @@ async function seedQb(p, o = {}) {
         leo: { 'q-floor': 6.5, 'q-wall': 8.5, 'q-sfloor': 16, 'q-pan': 350, 'q-niche': 100, 'q-edge': 3.5, 'q-splash': 15, 'q-fire': 1000 },
         alex: { 'q-floor': 7, 'q-wall': 9, 'q-sfloor': 16, 'q-pan': 400, 'q-niche': 125, 'q-edge': 4, 'q-splash': 16, 'q-fire': 1200 },
         walter: { 'q-floor': 5.5, 'q-wall': 7.5 }, caesar: {} }
+      /* (Dec 31) a company that pays for metal edges: what's usual (no pay for them) is checked in nopay.cjs */
+      if (!o.metals) s.rules.noPay = { ...(s.rules.noPay || {}), 'q-edge': false }
       s.team = s.team.map((m) => (m.role === 'crew' ? { ...m, phone: m.key === 'philip' ? '(732) 555-0142' : m.phone, email: m.key === 'philip' ? 'philip@example.com' : m.email } : m))
     }, undefined, { undo: false })
     const m = await import(`/@fs${APP}/src/tileos/features/qbscope.ts`)
