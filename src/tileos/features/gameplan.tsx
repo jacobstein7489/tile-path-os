@@ -1,96 +1,33 @@
-/* Schedule — the calendar, and only the calendar (the game plan lives in Projects → Getting ready):
- *   week: one row per installer — who's working where — each bar just the project's name, in his color (dashed while
- *     it waits for his OK; gray with a pause mark when the project is on hold). A job being worked on with no days
- *     booked is there too, under its installer, from where its days left off.
- *   Month: the whole month, Sunday to Saturday (like Google Calendar), with the same bars as the week (Dec 7): what's
- *     booked, waiting for his OK, planned, and a job being worked on with no days booked, from where its days left off.
- *   (Dec 15) Under each day of the week, how many people worked, from that day's crew list; tap the day: who was
- *     where, and change it (crewday.tsx).
- *   Beside it, the projects ready to book — one line each; tap one to pick the installer.
- * One installer is one name: the same man twice on the team ("Leo", and "LEO" from a vendor list) is one row, one
- * color. On a phone the same week and month; what's ready to book is its own tab. */
+/* Schedule: what's ahead, on the whole screen (Dec 31, 12:48, Jacob: "why this calendar so small… we can make this even simpler, clean. This
+ * should be my forecast kind of schedule of upcoming jobs"). Two views of the same jobs:
+ *   Forecast: week by week, a line a job (forecast.tsx).
+ *   Month: a calendar, Sunday to Saturday, as wide and as tall as the screen; a job is one bar, in its installer's color, from the day it
+ *     started to the day it ends. As many bars a day as the screen has room for. Tap a bar: its installer and its dates, the same small
+ *     window as the forecast's. Tap a day: who was where that day (crewday.tsx).
+ * (The week with a row for each installer, and the "Ready to book" list beside it, went: both are in the forecast.) */
 import * as React from 'react'
-import { ChevronRight, Plus, TriangleAlert, PauseCircle } from 'lucide-react'
+import { ChevronRight, PauseCircle } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Avatar, Button, Segmented } from '@/tileos/components/ui/core'
 import { Tip, Pop, Modal } from '@/tileos/components/ui/overlay'
 import { Page, DateStep } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
-import { PEOPLE, CREWS, CREW_BLOCK, type PersonKey, type Job } from '@/tileos/data/model'
-import { addBusinessDays } from './flows'
-import { rowsOf, installerOf } from './upcoming'
-import { addDays } from './schedule'
-import { TODAY, MONDAY, addDays as addDaysT, isoFromLabel, isWeekend } from '@/tileos/lib/today'
-import { isOff } from './active'
+import { PEOPLE, CREWS, type PersonKey } from '@/tileos/data/model'
+import { rowsOf } from './upcoming'
+import { TODAY, MONDAY, addDays, dow, md } from '@/tileos/lib/today'
 import { usePhone } from '@/tileos/lib/phone'
 import { peopleOn } from './crewsaid'
+import { crewColor, oneCrew } from './crewlook'
+import { AheadList, DatesPop, Forecast, daysWords, mondayOf, plansOf, shownEnd, usePlans, type Plan } from './forecast'
 
-type View = 'week' | '2weeks' | 'month'
+type View = 'ahead' | 'month'
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', o)
-const dow = (iso: string) => new Date(iso + 'T12:00:00').getDay()
-/** Saturday or Sunday — shaded a little on the calendar */
-/** the Sunday a week starts on — like Google Calendar, Sunday to Saturday */
+/** the Sunday a week starts on, like Google Calendar */
 const sundayOf = (iso: string) => addDays(iso, -dow(iso))
-/* (Dec 8) the weekend: barely shaded — not a brown band down the page */
-const WEEKEND = 'bg-[rgba(28,27,24,.022)]'
-/* (Dec 8) the month's days from the month before or after: a touch more, still not brown */
-const OUT_DAY = 'bg-[rgba(28,27,24,.04)]'
+/* the weekend, and the days of the month before or after: barely shaded */
+const WEEKEND = 'bg-[rgba(28,27,24,.022)]', OUT_DAY = 'bg-[rgba(28,27,24,.04)]'
 
-/* ---------------- what's on the calendar ---------------- */
-export type Kind = 'booked' | 'pending' | 'planned' | 'tobook' | 'ongoing'
-export type Item = { id: string; jobId: string; crew?: PersonKey; start: string; end: string; kind: Kind; label: string; hold?: string; workers?: number }
-
-/** booked and pending bookings, planned (installer picked + a start date), and ready projects nobody is booked for yet */
-export function itemsOf(s: Store): Item[] {
-  const hold = (jobId: string) => s.jobs[jobId]?.hold?.reason
-  const booked: Item[] = s.bookings.filter((b) => s.jobs[b.jobId]).map((b) => ({ id: b.id, crew: b.crew as PersonKey, jobId: b.jobId, start: b.start, end: b.end, label: b.label, workers: b.workers, kind: b.status === 'pending' ? 'pending' : 'booked', hold: hold(b.jobId) }))
-  const rest: Item[] = []
-  rowsOf(s).forEach((r) => {
-    if (s.bookings.some((b) => b.jobId === r.j.id) || !r.p.targetISO) return
-    const start = r.p.targetISO < TODAY ? TODAY : r.p.targetISO
-    const days = s.ready.find((x) => x.jobId === r.j.id)?.days || 5
-    const crew = r.p.installer && r.p.installer !== 'tbd' ? (r.p.installer as PersonKey) : undefined
-    rest.push({ id: (crew ? 'plan-' : 'tb-') + r.j.id, crew, jobId: r.j.id, start, end: addBusinessDays(start, days), kind: crew ? 'planned' : 'tobook', label: crew ? 'Planned, not booked yet' : 'Ready to book', hold: hold(r.j.id) })
-  })
-  /* a project being worked on (or on hold in the middle of it) with nothing on the calendar from today on: it's still
-     going, so it shows, under its installer, from where its days left off until it's to end (no end: it goes on) */
-  const ahead = new Set(booked.filter((b) => b.end >= TODAY).map((b) => b.jobId))
-  Object.values(s.jobs).filter((j) => j.stage === 'installation' && j.kind !== 'repair' && !ahead.has(j.id)).forEach((j) => {
-    const past = s.bookings.filter((b) => b.jobId === j.id).sort((a, b) => b.end.localeCompare(a.end))[0]
-    const inst = s.prep[j.id]?.installer
-    const crew = (past?.crew || j.crew || (inst && inst !== 'tbd' ? inst : undefined)) as PersonKey | undefined
-    const from = past ? addDays(past.end, 1) : (j.dates?.start ? isoFromLabel(j.dates.start) : undefined) || TODAY
-    const to = j.dates?.finish ? isoFromLabel(j.dates.finish) : undefined
-    rest.push({ id: 'on-' + j.id, crew: crew && PEOPLE[crew] ? crew : undefined, jobId: j.id, start: from, end: to && to >= from ? to : '9999-12-31', kind: 'ongoing', label: 'In progress', hold: hold(j.id) })
-  })
-  return [...booked, ...rest]
-}
-/** on the calendar as work going on: booked, waiting for his OK, or in progress with no days booked */
-const onCal = (it: Item) => it.kind === 'booked' || it.kind === 'pending' || it.kind === 'ongoing'
-
-/** one installer, one name: the same man twice on the team ("Leo", and "LEO" brought in again from a vendor list) is one
- *  row, one color, one name on the key. The same whole name, or the same first name when one of the two goes by just
- *  that. The one that stays: an active one first, then the first on the list (the standing crews come first). */
-export function oneCrew(s: Pick<Store, 'inactive'>): (c?: PersonKey) => PersonKey | undefined {
-  const low = (x?: string) => (x || '').trim().toLowerCase()
-  const seen: { key: PersonKey; name: string; first: string }[] = []
-  const to = new Map<string, PersonKey>()
-  const list = [...CREWS].sort((a, b) => Number(isOff(s, 'crew', a)) - Number(isOff(s, 'crew', b)))
-  list.forEach((c) => {
-    const p = PEOPLE[c]
-    if (!p) return
-    const name = low(p.name)
-    const first = low(p.short) || name
-    const twin = seen.find((x) => (!!name && x.name === name) || (!!first && x.first === first && (x.name === x.first || name === first)))
-    if (twin) to.set(c, twin.key)
-    else seen.push({ key: c, name, first })
-  })
-  return (c) => (c ? to.get(c) || c : c)
-}
-/** ready projects with no start date yet — nothing to put on a day */
-const undated = (s: Store) => rowsOf(s).filter((r) => !r.p.targetISO && !s.bookings.some((b) => b.jobId === r.j.id))
-
-/** stack overlapping items into lanes */
+/** stack what overlaps into lanes */
 function lanesOf<T extends { start: string; end: string }>(items: T[]) {
   const lanes: T[][] = []
   ;[...items].sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end)).forEach((b) => {
@@ -101,347 +38,142 @@ function lanesOf<T extends { start: string; end: string }>(items: T[]) {
   return lanes
 }
 
-/* one look for every item, in both views: one calm color for the crews' work — not a color per crew */
-/** each installer's color on the schedule — the same family as his avatar, so you see who's where at a glance; an
- *  installer added later gets one of these by his name */
-const SPARE = [CREW_BLOCK.leo, CREW_BLOCK.philip, CREW_BLOCK.walter, CREW_BLOCK.alex, CREW_BLOCK.caesar, CREW_BLOCK.giovanni, CREW_BLOCK.jose]
-export function crewColor(crew?: string) {
-  if (!crew) return { bg: '#eef2fc', bar: '#2650cf', text: '#1f3d8f' }
-  if (CREW_BLOCK[crew]) return CREW_BLOCK[crew]
-  let h = 0
-  for (const ch of crew) h = (h * 31 + ch.charCodeAt(0)) >>> 0
-  return SPARE[h % SPARE.length]
-}
-function look(it: Item, clash: boolean) {
-  const ring = clash && 'ring-2 ring-bad-500 ring-offset-1'
-  /* on hold: a quiet gray with the pause mark — it's waiting, not on fire */
-  /* (Dec 8) a cool gray, not the brown-beige it was */
-  if (it.hold) return { className: cn('border border-[#dfe2e7] bg-[#eef0f3] text-[#5b5f68]', ring), style: {} as React.CSSProperties }
-  if (it.kind === 'tobook') return { className: 'border border-dashed border-[#bcc3cc] bg-white text-ink-2', style: {} }
-  const c = crewColor(it.crew)
-  /* waiting for his OK, or only planned: his color, dashed, on white */
-  if (it.kind === 'planned' || it.kind === 'pending') return { className: cn('border border-dashed bg-white', ring), style: { borderColor: c.bar, color: c.text } as React.CSSProperties }
-  /* booked: his color, with a solid edge on the left */
-  return { className: cn('border', ring), style: { background: c.bg, borderColor: c.bg, boxShadow: `inset 0.1875rem 0 0 ${c.bar}`, color: c.text } as React.CSSProperties }
-}
-/** who's which color — the installers with days booked in view (and On hold, only when something on hold is) */
-function CrewKey({ crews, hold }: { crews: string[]; hold: boolean }) {
-  if (!crews.length && !hold) return null
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line-2 px-4 py-2 text-[0.78125rem] text-ink-2" data-crew-key>
-      {crews.map((c) => (
-        <span key={c} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[0.1875rem]" style={{ background: crewColor(c).bar }} />{PEOPLE[c as PersonKey]?.short || c}</span>
-      ))}
-      {hold && <span className="inline-flex items-center gap-1.5 text-muted"><span className="h-2.5 w-2.5 rounded-[0.1875rem] border border-[#d5d9df] bg-[#eef0f3]" />On hold</span>}
-    </div>
-  )
-}
-const sub = (it: Item) => (it.hold ? `On hold · ${it.hold}` : it.kind === 'tobook' ? 'Ready to book. Pick an installer' : it.kind === 'planned' ? `${PEOPLE[it.crew!].short} · planned, not booked` : it.kind === 'pending' ? `Waiting for ${PEOPLE[it.crew!].short} to confirm` : it.kind === 'ongoing' ? `${it.crew ? PEOPLE[it.crew].short : 'No installer yet'} · in progress, no days booked` : `${PEOPLE[it.crew!].short} · ${it.label}`)
 export function GamePlanPage() {
-  const s = useStore()
-  const [viewRaw, setViewRaw] = React.useState<View>(() => { try { const v = localStorage.getItem('gp-view') as View; return v === 'month' ? 'month' : 'week' } catch { return 'week' } })
-  const [anchor, setAnchor] = React.useState(TODAY)
-  /* a phone: Week · Month · To book — the list of what's ready to book is its own tab there */
   const phone = usePhone()
-  const [booking0, setBooking] = React.useState(false)
-  const booking = phone && booking0
-  const setView = (v: View) => { setViewRaw(v); setAnchor(TODAY); try { localStorage.setItem('gp-view', v) } catch { /* private window */ } }
-  /* the week or the month — on the phone too */
-  const view = viewRaw
+  const [view, setViewRaw] = React.useState<View>(() => { try { return localStorage.getItem('sched-view') === 'month' ? 'month' : 'ahead' } catch { return 'ahead' } })
+  const [anchor, setAnchor] = React.useState(TODAY), [weeks, setWeeks] = React.useState(8)
+  const setView = (v: View) => { setViewRaw(v); setAnchor(TODAY); try { localStorage.setItem('sched-view', v) } catch { /* private window */ } }
+  const month = view === 'month', from = mondayOf(anchor), now = mondayOf(TODAY)
+  /* the arrows: a month, or four weeks of what's ahead */
   const shift = (n: number) => {
-    if (view === 'month') { const d = new Date(anchor.slice(0, 7) + '-15T12:00:00'); d.setMonth(d.getMonth() + n); setAnchor(d.toISOString().slice(0, 10)) }
-    else setAnchor(addDays(sundayOf(anchor), n * 7))
+    if (!month) return setAnchor(addDays(from, n * 28))
+    const y = +anchor.slice(0, 4), m = +anchor.slice(5, 7) - 1 + n, d = new Date(Date.UTC(y, m, 15))
+    setAnchor(d.toISOString().slice(0, 10))
   }
-  /* each installer once: "LEO" (the same Leo, brought in twice) is Leo's row and Leo's color */
-  const one = oneCrew(s)
-  const items = itemsOf(s).map((it) => (it.crew ? { ...it, crew: one(it.crew) } : it))
-  const crews = Array.from(new Set(CREWS.map((c) => one(c)!)))
-  const toBook = readyRows(s).length
-  /* two bookings at once (a job in progress with no days booked doesn't count: his crews can be on more than one) */
-  const clashes = crews.filter((c) => lanesOf(items.filter((b) => b.crew === c && b.end >= TODAY && b.kind !== 'ongoing')).length > 1)
-  const days = view === 'month' ? [] : Array.from({ length: 7 }, (_, i) => addDays(sundayOf(anchor), i))
-  /* (Dec 7) Today only when what's showing isn't today's week or month (pressed there, it did nothing) */
-  const showsToday = view === 'month' ? anchor.slice(0, 7) === TODAY.slice(0, 7) : days.includes(TODAY)
-  const range = view === 'month' ? fmt(anchor.slice(0, 7) + '-01', { month: 'long', year: 'numeric' }) : `${fmt(days[0], { month: 'short', day: 'numeric' })} – ${fmt(days[days.length - 1], { month: days[0].slice(5, 7) === days[days.length - 1].slice(5, 7) ? undefined : 'short', day: 'numeric' })}`
+  const here = month ? anchor.slice(0, 7) === TODAY.slice(0, 7) : from === now
   return (
-    <Page
-      title="Schedule"
-      bare
-      actions={
-        <div className="flex w-full flex-wrap items-center gap-2" data-sched-bar>
-          <DateStep label={range} onBack={() => shift(-1)} onForward={() => shift(1)} today={showsToday ? undefined : () => setAnchor(TODAY)} />
-          <span className="contents" data-sched-view>
-          {phone
-            /* a phone: Week · Month · To book as one control, the width of the screen */
-            ? <Segmented value={booking ? 'book' : view} onChange={(k) => { if (k === 'book') setBooking(true); else { setBooking(false); setView(k as View) } }} className="h-11 w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:whitespace-nowrap" items={[{ key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }, { key: 'book', label: <span className="inline-flex items-center gap-1.5">To book{toBook > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[0.6875rem] font-bold leading-4 text-white tnum">{toBook}</span>}</span> }]} />
-            : <Segmented value={view} onChange={setView} className="ml-auto h-9 [&>button]:whitespace-nowrap" items={[{ key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }]} />}
-          </span>
-        </div>
-      }
-    >
-      {/* the week and what's ready to book, side by side, filling the screen — nothing to scroll to */}
-      {/* (Dec 24, Jacob: "schedule. You have huge gaps in between") each box as tall as what's in it — never stretched to
-          the bottom of the screen */}
-      <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
-        {/* (Dec 8, 18:30) white, like Today's boxes — not one more beige */}
-        <section className={cn('flex min-w-0 flex-col overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-pure shadow-card', booking && 'max-md:hidden')}>
-          {clashes.length > 0 && <div className="flex items-center gap-1.5 border-b border-line-2 px-5 py-2 text-[0.8125rem] font-medium text-bad-600 max-sm:px-3"><TriangleAlert className="h-3.5 w-3.5" />{clashes.map((c) => PEOPLE[c].short).join(', ')} booked in two places</div>}
-          {view === 'month'
-            ? <MonthGrid anchor={anchor} items={items} clashes={clashes} />
-            : <div className="flex min-h-0 flex-1 flex-col"><CrewRows days={days} items={items} crews={crews} clashes={clashes} /></div>}
-        </section>
-        {/* beside it: what's ready to book — and, with the month, what's being worked on with no days booked */}
-        <div className="flex min-w-0 flex-col gap-4">
-          <div className={cn('flex min-w-0 flex-col xl:flex-1', !booking && 'max-md:hidden')}><ReadyList /></div>
-        </div>
+    <Page title="Schedule" bare wide actions={
+      <div className="flex w-full flex-wrap items-center gap-2" data-sched-bar>
+        {(month || !phone) && <DateStep label={month ? fmt(anchor.slice(0, 7) + '-01', { month: 'long', year: 'numeric' }) : `${md(from)} – ${md(addDays(from, weeks * 7 - 1))}`} onBack={() => shift(-1)} onForward={() => shift(1)} today={here ? undefined : () => setAnchor(TODAY)} />}
+        <span className="contents" data-sched-view>
+          <Segmented<View> value={view} onChange={setView} className={phone ? 'h-11 w-full [&>button]:flex-1 [&>button]:justify-center' : 'ml-auto h-9 [&>button]:whitespace-nowrap'} items={[{ key: 'ahead', label: 'Forecast' }, { key: 'month', label: 'Month' }]} />
+        </span>
       </div>
+    }>
+      {month ? <MonthGrid anchor={anchor} /> : phone ? <AheadList /> : <Forecast from={from} onWeeks={setWeeks} />}
     </Page>
   )
 }
 
-/** the projects ready for a crew that nobody's booked for yet — one line each; tap one to pick the installer. Beside
- *  the week, the same height. */
-/** what's ready to book: the dated ones first (soonest on top), then the ones with no date */
-function readyRows(s: Store) {
-  const dated = itemsOf(s).filter((i) => i.kind === 'tobook').sort((a, b) => a.start.localeCompare(b.start))
-  return [...dated.map((i) => ({ id: i.jobId, when: i.start })), ...undated(s).map((r) => ({ id: r.j.id, when: '' }))].filter((x) => s.jobs[x.id])
+/* ================= the month ================= */
+type Bar = { key: string; id: string; crew?: PersonKey; start: string; end: string; hold?: string; soft?: boolean; fades?: boolean; plan?: Plan }
+/** the days worked and gone by, and what's going and coming just as the forecast has it: one bar a job */
+function barsOf(s: Store, plans: Plan[]): Bar[] {
+  const one = oneCrew(s)
+  const now = plans.filter((p) => p.start).map((p): Bar => ({ key: p.id, id: p.id, crew: p.crew, start: p.start!, end: shownEnd(p), hold: p.kind === 'hold' ? p.job.hold?.reason || 'On hold' : undefined, soft: p.about || p.pending, fades: !p.end, plan: p }))
+  const from = new Map(now.map((b) => [b.id, b.start]))
+  const past = s.bookings.filter((b) => s.jobs[b.jobId] && b.end < TODAY && b.end < (from.get(b.jobId) || '9999')).map((b): Bar => ({ key: b.id, id: b.jobId, crew: one(b.crew as PersonKey), start: b.start, end: b.end }))
+  return [...past, ...now]
 }
-function ReadyList() {
-  const s = useStore()
-  const rows = readyRows(s)
-  return (
-    <section data-ready-list className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1rem] border border-[#ebe6dd] bg-pure shadow-card">
-      <header className="flex h-[3.25rem] shrink-0 items-center gap-2 border-b border-line-2 px-5">
-        <h2 className="text-[0.9375rem] font-semibold text-ink">Ready to book</h2>
-        <span className="text-[0.8125rem] font-medium tnum text-faint">{rows.length}</span>
-      </header>
-      {rows.map((x) => {
-        const j = s.jobs[x.id]
-        return (
-          <button key={x.id} onClick={() => s.open({ t: 'book', jobId: x.id })} data-ready-row={x.id} title={`${j.client}. Pick the installer`} className="flex min-h-[2.75rem] w-full min-w-0 items-center gap-3 border-b border-line-2 px-5 py-2 text-left transition row-hover">
-            <span className="min-w-0 flex-1 truncate text-[0.875rem] font-semibold text-ink">{j.name}</span>
-            <span className="shrink-0 text-[0.8125rem] text-muted">{x.when ? fmt(x.when, { month: 'short', day: 'numeric' }) : 'No date'}</span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
-          </button>
-        )
-      })}
-      {!rows.length && <div className="px-5 py-6 text-[0.84375rem] text-muted">Every ready project has an installer.</div>}
-    </section>
-  )
+const barLook = (b: Bar): React.CSSProperties => {
+  if (b.hold) return { background: '#e9ebef', color: '#5b5f68' }
+  const c = crewColor(b.crew)
+  return b.soft ? { background: `color-mix(in srgb, ${c.bg} 55%, transparent)`, border: `1px dashed ${c.bar}`, color: c.text } : { background: c.bg, boxShadow: `inset 0.1875rem 0 0 ${c.bar}`, color: c.text }
 }
+const barSays = (b: Bar) => [b.crew ? PEOPLE[b.crew]?.short : '', b.hold || (b.plan ? (b.plan.about ? `about ${md(b.end)}` : b.plan.end ? daysWords(b.start, b.end) : `from ${md(b.start)}, no end date`) : daysWords(b.start, b.end)), b.plan?.pending ? 'not confirmed' : ''].filter(Boolean).join(', ')
 
-function openItem(s: Store, it: Item) {
-  const sh = s.jobs[it.jobId]?.hold?.shortage
-  if (it.hold && sh) return s.open({ t: 'short', id: sh })
-  if (it.kind === 'tobook') return s.open({ t: 'book', jobId: it.jobId })
-  if (it.kind === 'planned') return s.open({ t: 'assign', jobId: it.jobId, crew: it.crew, start: it.start })
-  /* in progress with no days booked: the project */
-  if (it.kind === 'ongoing') return s.open({ t: 'job', id: it.jobId })
-  return s.open({ t: 'booking', id: it.id })
+/** the height left for the calendar under the page's head: as many bars a day as fit in it */
+function useRoom(ref: React.RefObject<HTMLElement | null>) {
+  const [h, setH] = React.useState(0)
+  React.useLayoutEffect(() => {
+    const f = () => { const el = ref.current; if (el) setH(Math.max(420, window.innerHeight - (el.getBoundingClientRect().top + window.scrollY) - 28)) }
+    f(); window.addEventListener('resize', f)
+    return () => window.removeEventListener('resize', f)
+  }, [ref])
+  return h
 }
-
-/* ================= week / two weeks: one row per crew (on a phone too) ================= */
-function CrewRows({ days, items, crews, clashes }: { days: string[]; items: Item[]; crews: PersonKey[]; clashes: PersonKey[] }) {
-  const s = useStore()
-  const cols = days.length
-  const first = days[0]
-  const last = days[cols - 1]
-  /* only who's on a job in these days (being worked on, or on hold) — not every installer; what's only planned or
-     still to book is under To book. Each installer once. */
-  const inView = (i: Item) => onCal(i) && i.end >= first && i.start <= last
-  const rows: { key: string; crew?: PersonKey; items: Item[] }[] = crews.map((c) => ({ key: c, crew: c as PersonKey | undefined, items: items.filter((i) => i.crew === c && inView(i)) })).filter((r) => r.items.length)
-  /* in progress with no installer picked yet: their own row at the end, so every job being worked on is here */
-  const none = items.filter((i) => !i.crew && inView(i))
-  if (none.length) rows.push({ key: 'none', crew: undefined, items: none })
-  return (
-    <div className="flex flex-1 flex-col [--crew:12rem] max-md:[--crew:5.25rem]" data-crew-rows>
-      <div className="grid border-b border-line-2" style={{ gridTemplateColumns: `var(--crew) repeat(${cols}, minmax(0,1fr))` }}>
-        <div />
-        {/* (Dec 15) each day: how many people worked (that day's crew list) — tap it: who was where, and change it */}
-        {days.map((d) => {
-          const n = peopleOn(s, d)
-          return (
-            <button key={d} type="button" onClick={() => s.open({ t: 'crewday', day: d })} title="Who was where" className={cn('min-w-0 py-2 text-center transition hover:bg-wash/70 max-md:py-1.5', isWeekend(d) && WEEKEND)} data-day={d} data-weekend={isWeekend(d) || undefined}>
-              <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.8125rem] tnum max-md:flex-col max-md:gap-0 max-md:rounded-[0.5rem] max-md:px-1.5 max-md:py-0.5 max-md:text-[0.6875rem] max-md:leading-tight', d === TODAY ? 'bg-brand-600 font-semibold text-white' : 'text-muted')}><span>{fmt(d, { weekday: 'short' })}</span> <span className="max-md:text-[0.8125rem] max-md:font-semibold">{Number(d.slice(8))}</span></span>
-              <span className={cn('mt-0.5 block text-[0.75rem] tnum max-md:text-[0.625rem]', n != null ? 'font-semibold text-ink-2' : 'text-transparent')} data-day-people={n ?? ''}>{n != null ? <>{n}<span className="max-md:hidden"> {n === 1 ? 'person' : 'people'}</span></> : '·'}</span>
-            </button>
-          )
-        })}
-      </div>
-      {!rows.length && <div className="flex flex-1 items-center justify-center px-6 py-12 text-center text-[0.9375rem] text-muted" data-sched-empty>Nobody’s on a job these days.</div>}
-      {rows.map((row) => {
-        const lanes = lanesOf(row.items)
-        const busy = new Set<string>()
-        row.items.forEach((b) => days.forEach((d) => d >= b.start && d <= b.end && busy.add(d)))
-        const crew = row.crew
-        const clash = !!crew && clashes.includes(crew)
-        const laneH = 44
-        const h = Math.max(1, lanes.length) * laneH + 8
-        /* (Dec 8) each installer's row as tall as his jobs need — not stretched down the page with one thin bar in the
-           middle of all that space */
-        return (
-          <div key={row.key} className="grid border-b border-line-2" style={{ gridTemplateColumns: `var(--crew) repeat(${cols}, minmax(0,1fr))`, minHeight: h + 16 }} data-crew-row={crew || 'none'}>
-            {crew ? (
-              <button onClick={() => s.open({ t: 'sub', id: crew })} className="flex min-w-0 items-center gap-2.5 px-5 py-2 text-left hover:bg-wash max-md:gap-1 max-md:px-2.5">
-                <span className="max-md:hidden"><Avatar who={crew} size={26} /></span>
-                <span className="min-w-0 truncate text-[0.875rem] font-semibold text-ink max-md:text-[0.8125rem]"><span className="max-md:hidden">{PEOPLE[crew].name}</span><span className="md:hidden">{PEOPLE[crew].short || PEOPLE[crew].name}</span></span>
-                {clash && <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-bad-600" aria-label="Booked in two places" />}
-              </button>
-            ) : (
-              <div className="flex min-w-0 items-center px-5 py-2 text-[0.875rem] font-medium leading-snug text-muted max-md:px-2.5 max-md:text-[0.75rem]">No installer yet</div>
-            )}
-            <div className="relative min-w-0" style={{ gridColumn: `2 / span ${cols}` }}>
-              <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
-                {days.map((d) => (
-                  <div key={d} className={cn('group relative', d === TODAY ? 'bg-brand-50/40' : isWeekend(d) && WEEKEND)}>
-                    {crew && !busy.has(d) && d >= TODAY && (
-                      <button aria-label={`Book ${PEOPLE[crew].name} from ${d}`} onClick={() => s.open({ t: 'assign', crew, start: d })} className="absolute inset-1 flex items-center justify-center gap-1 rounded-lg border border-dashed border-transparent text-[0.75rem] font-semibold text-faint opacity-0 transition group-hover:border-[#CDD4DE] group-hover:opacity-100 hover:bg-wash hover:text-brand-600">
-                        <Plus className="h-3.5 w-3.5" /><span className="max-md:hidden">Book</span>
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-              {/* the bars sit in the middle of the row, however tall the row grows */}
-              <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2" style={{ height: h }}>
-              {lanes.map((lane, li) => lane.map((b) => {
-                const si = days.findIndex((d) => d >= b.start)
-                let ei = -1
-                days.forEach((d, i) => d <= b.end && (ei = i))
-                if (si < 0 || ei < si) return null
-                const job = s.jobs[b.jobId]
-                const span = ei - si + 1
-                const lk = look(b, clash && b.end >= TODAY)
-                const tag = b.hold ? 'on hold' : b.kind === 'pending' ? 'waiting for his OK' : b.kind === 'planned' ? 'planned' : ''
-                return (
-                  <Tip key={b.id} label={`${job?.name} · ${sub(b)} · ${fmt(b.start, { month: 'short', day: 'numeric' })} – ${fmt(b.end, { month: 'short', day: 'numeric' })}`}>
-                    <button onClick={() => openItem(s, b)} data-bar={b.jobId} className={cn('pointer-events-auto absolute flex min-w-0 items-center gap-1.5 overflow-hidden rounded-lg px-3 text-left transition hover:brightness-[.97] max-md:gap-1 max-md:px-1.5', lk.className)} style={{ ...lk.style, left: `calc(${(si / cols) * 100}% + 3px)`, width: `calc(${(span / cols) * 100}% - 6px)`, top: 6 + li * laneH, height: laneH - 8 }}>
-                      {b.hold && <PauseCircle className="h-3.5 w-3.5 shrink-0" />}
-                      <span className="truncate text-[0.8125rem] font-semibold max-md:text-[0.71875rem]">{job?.name}</span>
-                      {tag && <span className="shrink-0 truncate text-[0.75rem] font-medium opacity-75 max-md:hidden">· {tag}</span>}
-                      {b.end > last && <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 opacity-50 max-md:hidden" />}
-                    </button>
-                  </Tip>
-                )
-              }))}
-              </div>
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-/* ================= month: the whole month, Sunday to Saturday ================= */
-/* The days really booked, as bars: each installer in his own color (dashed while it waits for his OK), gray on hold,
- * a key on top with only who's on it — and a job that runs on into next week keeps going there. Ready to book, and
- * in progress with no days booked, aren't on the days: they're in the lists beside it. */
-function MonthGrid({ anchor, items, clashes }: { anchor: string; items: Item[]; clashes: PersonKey[] }) {
-  const s = useStore()
-  const m = anchor.slice(0, 7)
-  const first = m + '-01'
-  const last = addDays(addDays(m + '-28', 4).slice(0, 7) + '-01', -1)
-  /* the weeks that touch the month, each Sunday to Saturday — like Google Calendar */
-  const weeks: string[][] = []
+function MonthGrid({ anchor }: { anchor: string }) {
+  const s = useStore(), phone = usePhone(), plans = usePlans(), bars = barsOf(s, plans), box = React.useRef<HTMLElement>(null), room = useRoom(box)
+  const m = anchor.slice(0, 7), first = m + '-01', last = addDays(addDays(m + '-28', 4).slice(0, 7) + '-01', -1), [open, setOpen] = React.useState('')
+  const rem = typeof window === 'undefined' ? 15 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 15, HEAD = Math.round(rem * 2.1), LANE = Math.round(rem * (phone ? 1.35 : 1.6))
+  const weeks: { days: string[]; lanes: { b: Bar; start: string; end: string }[][] }[] = []
   for (let sun = sundayOf(first); sun <= last; sun = addDays(sun, 7)) {
-    const wk = Array.from({ length: 7 }, (_, i) => addDays(sun, i))
-    if (wk.some((d) => d.slice(0, 7) === m)) weeks.push(wk)
+    const days = Array.from({ length: 7 }, (_, i) => addDays(sun, i)), a = days[0], z = days[6]
+    weeks.push({ days, lanes: lanesOf(bars.filter((b) => b.end >= a && b.start <= z).map((b) => ({ b, start: b.start < a ? a : b.start, end: b.end > z ? z : b.end }))) })
   }
-  /* (Dec 7) the same bars as the week: booked, waiting for his OK, planned, and what's being worked on with no days
-     booked (from where its days left off) — only what has no installer yet waits under Ready to book */
-  const booked = items.filter((it) => it.kind !== 'tobook')
-  /* the whole month on one screen: four bars a day, the rest "+2 more" (Dec 8: three left "+1 more" under nearly every
-     day with room to spare) */
-  const MAX = 4
-  const shown = booked.filter((it) => it.end >= (weeks[0]?.[0] || '') && it.start <= (weeks[weeks.length - 1]?.[6] || ''))
-  const inView = Array.from(new Set(shown.filter((it) => !it.hold && it.crew).map((it) => it.crew!)))
+  /* the whole month on one screen: the bars that fit, shared out so a quiet week leaves its room to a busy one; the rest "+2 more" */
+  const spare = Math.floor((room - rem * 2.4 - weeks.length * (HEAD + 8)) / LANE)
+  let max = phone ? 4 : 4
+  while (!phone && max < 40 && weeks.reduce((n, w) => n + Math.min(w.lanes.length, max + 1), 0) <= spare) max++
+  const inView = Array.from(new Set(weeks.flatMap((w) => w.lanes.flat()).filter((x) => !x.b.hold && x.b.crew).map((x) => x.b.crew!))), held = weeks.some((w) => w.lanes.flat().some((x) => x.b.hold))
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-month>
-      <CrewKey crews={inView} hold={shown.some((it) => it.hold)} />
+    <section ref={box} className="flex min-w-0 flex-col overflow-clip rounded-[0.875rem] border border-line bg-pure" style={phone ? undefined : { minHeight: room || undefined }} data-month={max}>
+      {(inView.length > 0 || held) && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-line-2 px-4 py-2.5 text-[0.875rem] text-ink-2" data-crew-key>
+          {inView.map((c) => <span key={c} className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-[0.1875rem]" style={{ background: crewColor(c).bar }} />{PEOPLE[c]?.short || c}</span>)}
+          {held && <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-[0.1875rem] bg-[#c3c7cf]" />On hold</span>}
+        </div>
+      )}
       <div className="grid grid-cols-7 border-b border-line-2">
-        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => <div key={d} className={cn('py-2 text-center text-[0.75rem] font-semibold text-muted', i > 0 && 'border-l border-line-2', (i === 0 || i === 6) && WEEKEND)} data-month-dow={d}>{d}</div>)}
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => <div key={d} className={cn('py-2 text-center text-[0.875rem] font-semibold text-muted', i > 0 && 'border-l border-line-2', (i === 0 || i === 6) && WEEKEND)} data-month-dow={d}>{d}</div>)}
       </div>
-      {weeks.map((wk) => {
-        const a = wk[0]
-        const z = wk[6]
-        const segs = booked.filter((it) => it.end >= a && it.start <= z).map((it) => ({ it, start: it.start < a ? a : it.start, end: it.end > z ? z : it.end })).filter((x) => x.start <= x.end && wk.includes(x.start) && wk.includes(x.end))
-        const lanes = lanesOf(segs)
-        const shownLanes = lanes.slice(0, MAX)
-        const hidden = lanes.slice(MAX).flat()
-        const laneH = 22
+      {weeks.map(({ days, lanes }) => {
+        const a = days[0], z = days[6], shown = lanes.length > max ? lanes.slice(0, max) : lanes, hidden = lanes.slice(shown.length).flat(), gone = z < TODAY
         return (
-          <div key={a} className="relative flex-1 border-b border-line-2 last:border-0" style={{ minHeight: 30 + Math.max(1, Math.min(lanes.length, MAX)) * laneH + (hidden.length ? 18 : 6) }}>
+          <div key={a} className={cn('relative border-b border-line-2 last:border-0', !gone && 'flex-1')} style={{ minHeight: HEAD + Math.max(1, shown.length) * LANE + (hidden.length ? Math.round(rem * 1.3) : 8) }} data-month-week={a}>
             <div className="absolute inset-0 grid grid-cols-7">
-              {wk.map((d, i) => {
-                const out = d.slice(0, 7) !== m
-                const more = hidden.filter((h) => h.start <= d && h.end >= d)
-                const n = out ? null : peopleOn(s, d)
+              {days.map((d, i) => {
+                const out = d.slice(0, 7) !== m, more = hidden.filter((h) => h.start <= d && h.end >= d), n = out ? null : peopleOn(s, d)
                 return (
-                  <div key={d} className={cn('group relative min-w-0', i > 0 && 'border-l border-line-2', out ? OUT_DAY : (i === 0 || i === 6) && WEEKEND)} data-month-day={d}>
-                    <div className="flex items-center justify-between px-2 pt-1.5">
-                      {/* (Dec 15) tap the day: who was where; how many people worked */}
-                      <button type="button" onClick={() => s.open({ t: 'crewday', day: d })} className="inline-flex min-w-0 items-center gap-1.5 rounded-full hover:text-brand-600" data-month-crew={d}>
-                        <span className={cn('inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[0.78125rem] font-semibold tnum', d === TODAY ? 'bg-brand-600 text-white' : out ? 'text-faint' : 'text-ink-2')}>{Number(d.slice(8)) === 1 ? <><span className="max-sm:hidden">{fmt(d, { month: 'short' })}&nbsp;</span>1</> : Number(d.slice(8))}</span>
-                        {n != null && <span className="truncate text-[0.75rem] font-medium text-muted tnum max-md:hidden" data-month-people={n}>{n} {n === 1 ? 'person' : 'people'}</span>}
-                      </button>
-                      {d >= TODAY && (
-                        <Tip label="Book someone from this day">
-                          <button aria-label={`Book from ${d}`} onClick={() => s.open({ t: 'assign', start: d })} className="inline-flex h-6 w-6 items-center justify-center rounded-full text-faint opacity-0 transition hover:bg-wash hover:text-brand-600 group-hover:opacity-100"><Plus className="h-3.5 w-3.5" /></button>
-                        </Tip>
-                      )}
-                    </div>
+                  <div key={d} className={cn('relative min-w-0', i > 0 && 'border-l border-line-2', out ? OUT_DAY : (i === 0 || i === 6) && WEEKEND)} data-month-day={d}>
+                    {/* tap the day: who was where; how many people worked */}
+                    <button type="button" onClick={() => s.open({ t: 'crewday', day: d })} className="mx-1.5 mt-1 inline-flex min-w-0 items-center gap-1.5 rounded-full hover:text-brand-600 max-sm:mx-0.5" data-month-crew={d}>
+                      <span className={cn('inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[0.875rem] font-semibold tnum', d === TODAY ? 'bg-brand-600 text-white' : out ? 'text-faint' : 'text-ink-2')}>{Number(d.slice(8)) === 1 ? <><span className="max-sm:hidden">{fmt(d, { month: 'short' })}&nbsp;</span>1</> : Number(d.slice(8))}</span>
+                      {n != null && <span className="truncate text-[0.8125rem] text-muted tnum max-lg:hidden" data-month-people={n}>{n} {n === 1 ? 'person' : 'people'}</span>}
+                    </button>
                     {more.length > 0 && (
-                      <Pop width={300} trigger={<button data-month-more className="absolute bottom-1 left-2 whitespace-nowrap text-[0.75rem] font-semibold text-muted hover:text-brand-600 max-sm:left-1">+{more.length}<span className="max-sm:hidden"> more</span></button>}>
-                        <div className="text-[0.8125rem] font-semibold text-ink">{fmt(d, { weekday: 'long', month: 'short', day: 'numeric' })}</div>
-                        <div className="mt-2 flex flex-col gap-1">{segs.filter((x) => x.start <= d && x.end >= d).map((x) => <Chip key={x.it.id} it={x.it} clash={!!x.it.crew && clashes.includes(x.it.crew)} />)}</div>
+                      <Pop width={300} trigger={<button type="button" data-month-more className="absolute bottom-0.5 left-2 whitespace-nowrap text-[0.8125rem] font-semibold text-muted hover:text-brand-600 max-sm:left-1">+{more.length}<span className="max-sm:hidden"> more</span></button>}>
+                        <div className="p-1.5"><div className="text-[0.9375rem] font-semibold text-ink">{fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+                          <div className="mt-2 flex flex-col gap-1.5">{lanes.flat().filter((x) => x.start <= d && x.end >= d).map((x) => (
+                            <button key={x.b.key} type="button" onClick={() => s.open({ t: 'job', id: x.b.id })} className="flex w-full min-w-0 flex-col rounded-md px-3 py-1.5 text-left hover:brightness-[.97]" style={barLook(x.b)}><span className="text-[0.875rem] font-semibold leading-snug">{s.jobs[x.b.id]?.name}</span><span className="text-[0.8125rem] leading-snug opacity-80">{barSays(x.b)}</span></button>
+                          ))}</div>
+                        </div>
                       </Pop>
                     )}
                   </div>
                 )
               })}
             </div>
-            {shownLanes.map((lane, li) => lane.map((x) => {
-              const si = wk.indexOf(x.start)
-              const ei = wk.indexOf(x.end)
-              if (si < 0 || ei < 0) return null
-              const job = s.jobs[x.it.jobId]
-              const lk = look(x.it, !!x.it.crew && clashes.includes(x.it.crew) && x.it.end >= TODAY)
-              const contL = x.it.start < a
-              const contR = x.it.end > z
-              return (
-                <Tip key={x.it.id + a} label={`${job?.name} · ${sub(x.it)} · ${fmt(x.it.start, { month: 'short', day: 'numeric' })} – ${fmt(x.it.end, { month: 'short', day: 'numeric' })}`}>
-                  <button
-                    onClick={() => openItem(s, x.it)}
-                    data-month-bar={x.it.jobId}
-                    className={cn('absolute flex min-w-0 items-center gap-1 overflow-hidden px-2 text-left text-[0.75rem] font-semibold leading-none transition hover:brightness-[.97] max-sm:px-1 max-sm:text-[0.65625rem]', contL ? 'rounded-l-none' : 'rounded-l-md', contR ? 'rounded-r-none' : 'rounded-r-md', lk.className)}
-                    style={{ ...lk.style, left: `calc(${(si / 7) * 100}% + ${contL ? 0 : 3}px)`, width: `calc(${((ei - si + 1) / 7) * 100}% - ${(contL ? 0 : 3) + (contR ? 0 : 3)}px)`, top: 30 + li * laneH, height: laneH - 3 }}
-                  >
-                    {x.it.hold && <PauseCircle className="h-3 w-3 shrink-0" />}
-                    <span className="truncate">{job?.name}</span>
-                    {/* a short piece (a day or two): just the job's name, whole — whose it is is its color */}
-                    {x.it.crew && ei - si >= 2 && <span className="shrink-0 font-medium opacity-70 max-md:hidden">· {PEOPLE[x.it.crew].short}</span>}
-                    {/* it runs on into next week — it keeps going there */}
-                    {contR && <ChevronRight className="ml-auto h-3 w-3 shrink-0 opacity-60" />}
-                  </button>
-                </Tip>
+            {shown.map((lane, li) => lane.map(({ b, start, end }) => {
+              const si = days.indexOf(start), ei = days.indexOf(end), left = b.start < a, right = b.end > z, key = b.key + a, name = s.jobs[b.id]?.name, look = barLook(b)
+              const bar = (
+                <button type="button" onClick={b.plan ? undefined : () => s.open({ t: 'job', id: b.id })} data-month-bar={b.id} aria-label={`${name}: ${barSays(b)}`}
+                  className={cn('absolute flex min-w-0 items-center gap-1.5 overflow-hidden px-2.5 text-left text-[0.8125rem] font-semibold leading-none outline-none transition-[filter] hover:brightness-[.97] focus-visible:ring-2 focus-visible:ring-brand-300 max-sm:px-1 max-sm:text-[0.6875rem]', left ? 'rounded-l-none' : 'rounded-l-md', right || b.fades ? 'rounded-r-none' : 'rounded-r-md')}
+                  style={{ ...look, ...(left && !b.soft && !b.hold ? { boxShadow: 'none' } : {}), ...(b.fades && !right ? { background: `linear-gradient(to right, ${b.hold ? '#e9ebef' : crewColor(b.crew).bg} 55%, transparent)` } : {}), left: `calc(${(si / 7) * 100}% + ${left ? 0 : 3}px)`, width: `calc(${((ei - si + 1) / 7) * 100}% - ${(left ? 0 : 3) + (right ? 0 : 3)}px)`, top: HEAD + li * LANE, height: LANE - 3 }}>
+                  {b.hold && <PauseCircle className="h-3.5 w-3.5 shrink-0" />}
+                  <span className="truncate">{name}</span>
+                  {b.crew && ei - si >= 2 && <span className="shrink-0 font-medium opacity-70 max-lg:hidden">{PEOPLE[b.crew].short}</span>}
+                  {right && <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 opacity-60" />}
+                </button>
               )
+              return b.plan ? <DatesPop key={key} p={b.plan} plans={plans} open={open === key} onOpenChange={(o) => setOpen(o ? key : '')} trigger={bar} /> : <Tip key={key} label={`${name}: ${barSays(b)}`}>{bar}</Tip>
             }))}
           </div>
         )
       })}
-    </div>
+    </section>
   )
 }
 
 /* ================= ready to book — from Today, in a window ================= */
 export function ReadyToBookModal({ level }: { level: number }) {
   const s = useStore()
-  const items = itemsOf(s).filter((i) => i.kind === 'tobook').sort((a, b) => a.start.localeCompare(b.start))
-  const noDate = undated(s)
+  /* won and not on the calendar: the ones with a day to start by and no installer, the soonest on top; then the ones with no day yet */
+  const won = rowsOf(s).filter((r) => !s.bookings.some((b) => b.jobId === r.j.id)), noDate = won.filter((r) => !r.p.targetISO)
+  const items = won.filter((r) => r.p.targetISO && (!r.p.installer || r.p.installer === 'tbd')).map((r) => ({ jobId: r.j.id, start: r.p.targetISO! < TODAY ? TODAY : r.p.targetISO! })).sort((a, b) => a.start.localeCompare(b.start))
   /* each installer once ("LEO" is Leo) */
   const one = oneCrew(s)
-  const busyThisWeek = new Set(s.bookings.filter((b) => b.start <= addDaysT(MONDAY, 4) && b.end >= TODAY).map((b) => one(b.crew as PersonKey)))
+  const busyThisWeek = new Set(s.bookings.filter((b) => b.start <= addDays(MONDAY, 4) && b.end >= TODAY).map((b) => one(b.crew as PersonKey)))
   const free = Array.from(new Set(CREWS.map((c) => one(c)!))).filter((c) => !busyThisWeek.has(c))
   return (
     <Modal level={level} size="lg" onClose={s.close} title="Ready to book" sub="Won and ready, no installer yet. Pick one and it lands on the calendar.">
@@ -473,16 +205,3 @@ export function ReadyToBookModal({ level }: { level: number }) {
     </Modal>
   )
 }
-
-function Chip({ it, clash }: { it: Item; clash: boolean }) {
-  const s = useStore()
-  const lk = look(it, clash)
-  return (
-    <button onClick={() => openItem(s, it)} className={cn('flex w-full min-w-0 flex-col rounded-md px-2 py-1.5 text-left', lk.className)} style={lk.style}>
-      <span className="truncate text-[0.78125rem] font-semibold">{s.jobs[it.jobId]?.name}</span>
-      <span className="truncate text-[0.71875rem] opacity-80">{sub(it)}</span>
-    </button>
-  )
-}
-export type { Job }
-export { installerOf }
