@@ -67,6 +67,7 @@ export async function poPage(token: string, q: { changed?: boolean; failed?: boo
     if (q.person) await opened(x.id).catch(() => undefined);
     const [job, rooms, prep, who] = await Promise.all([one("jobs", x.p.jobId), one("rooms", x.p.jobId), one("prep", x.p.jobId), one("team", x.crew)]);
     const v = poView(x.p, job, rooms, prep, who);
+    if (v.answer?.ok) { const { billToken } = await import("./bill.server"); const t = billToken(x.crew); if (t) v.bill = `/p/${t}`; }
     if (q.pdf) {
       const { poPdf, pdfName } = await import("./popdf");
       return new Response(poPdf(v), { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${pdfName(v)}"`, "cache-control": "no-store", "x-robots-tag": "noindex" } });

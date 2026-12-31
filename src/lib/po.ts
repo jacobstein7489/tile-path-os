@@ -18,6 +18,18 @@ export const poLinkFor = createServerFn({ method: "POST" })
     return token ? { ok: true, token } : { ok: false };
   });
 
+/** (Dec 31) the link to an installer's page for his bills: his alone, the same one every week (lib/bill.server) */
+export const billLinkFor = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { crew: string }) => { const crew = String(d?.crew || ""); if (!/^[\w-]{1,40}$/.test(crew)) throw new Error("Bad installer"); return { crew }; })
+  .handler(async ({ data, context }): Promise<{ ok: true; token: string } | { ok: false }> => {
+    const { data: roles } = await (context.supabase as any).from("user_roles").select("role").eq("user_id", context.userId);
+    if (!(roles || []).some((r: { role: string }) => ["admin", "gm", "pm", "site_manager", "office_coordinator", "accounting"].includes(r.role))) return { ok: false };
+    const { billToken } = await import("./bill.server");
+    const token = billToken(data.crew);
+    return token ? { ok: true, token } : { ok: false };
+  });
+
 /** (Dec 26) the link to the page someone looks a PO over on, or an installer says if he can do a job on */
 export const poPageLink = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

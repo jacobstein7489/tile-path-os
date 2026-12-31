@@ -19,9 +19,11 @@ export type PoPage = {
   full?: string; sent?: string;
   /** his answer: none yet, yes, or no (with why), and the day */
   answer?: { ok: boolean; reason?: string; day?: string };
+  /** (Dec 31) his page for his bills, once it's his */
+  bill?: string;
 };
 export const NO_REASONS = ["Price too low", "Booked on another job", "Too far", "Something else"];
-const money = cash;
+export const money = cash;
 const SITE = "https://cobblestone.lovable.app";
 const mapsTo = (a: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}`;
 export const MARK_D = "M 315.71 104.36 C 298.01 125.29 274.81 132.26 258.24 134.10 C 241.67 135.93 220.05 132.62 210.89 123.11 C 201.74 113.60 203.57 106.46 206.18 95.99 C 208.80 85.53 210.02 83.69 212.55 69.74 C 215.08 55.79 218.48 39.22 230.69 25.97 C 238.55 17.43 250.73 12.51 262.23 15.71 C 270.70 18.06 276.91 24.25 283.25 29.99 C 291.23 37.20 298.96 44.79 306.21 52.74 C 312.66 59.75 318.63 68.57 316.49 78.55 C 314.14 88.67 304.02 95.82 287.63 102.79 C 280.82 105.69 273.67 108.14 266.34 109.28 C 261.34 110.05 256.03 110.41 251.57 107.66 C 243.47 102.67 241.81 92.90 241.24 84.13 C 240.28 69.39 243.07 56.84 248.65 49.16 C 254.23 41.49 266.90 37.43 273.50 55.42 C 268.60 47.44 263.56 44.50 257.48 49.73 C 251.40 54.96 248 68.83 246.36 81.25 C 245.78 85.69 245.72 90.24 246.43 94.67 C 246.97 98.00 247.82 102.49 250.69 104.61 C 256.65 109.02 267.17 103.81 272.59 100.94 C 283.91 94.94 302.85 85.62 300.61 70.27 C 299.31 61.37 293.90 53.67 288.56 46.70 C 282.97 39.40 277.57 31.67 271.21 25.01 C 265.66 19.19 255 13.96 243.62 20.89 C 232.23 27.82 225.04 42.41 222.88 56.92 C 220.73 71.44 219.22 93.29 224.98 105.58 C 230.73 117.88 240.67 124.61 255.45 125.59 C 270.23 126.58 281.42 123.05 293.91 117.94 C 306.40 112.84 315.71 104.36 315.71 104.36";
@@ -154,13 +156,13 @@ export const withChanges = (p: { lines?: Line[]; changes?: { status: string; tex
 export const hisLines = (ls: Line[]): PoPage["lines"] => ls.map((l) => ({ ...(l.room ? { room: String(l.room) } : {}), ...(l.floor ? { floor: String(l.floor) } : {}), ...(l.note ? { note: String(l.note) } : {}), ...(l.about ? { about: String(l.about) } : {}), ...(l.free && !l.amount ? { free: true } : {}), item: String(l.item || "Work"), qty: String(l.qty || ""), ...(l.rate && l.qty ? { rate: Number(l.rate) } : {}), amount: Number(l.amount) || 0 }));
 export function renderPO(p: PoPage, o: { changed?: boolean; failed?: boolean } = {}): string {
   const said = !p.answer ? "" : p.answer.ok
-    ? `<div class="said ok">You accepted this PO${p.answer.day ? ` on ${esc(p.answer.day)}` : ""}.<p>The office books your days next. Call if anything changes.</p></div>`
+    ? `<div class="said ok">You accepted this PO${p.answer.day ? ` on ${esc(p.answer.day)}` : ""}.<p>The office books your days next.${p.bill ? " Each week, bill here for what you finished." : " Call if anything changes."}</p></div>`
     : `<div class="said nay">You said no${p.answer.day ? ` on ${esc(p.answer.day)}` : ""}.${p.answer.reason ? `<p>${esc(p.answer.reason)}</p>` : ""}<p>The office has your answer.</p></div>`;
   return shell({
     title: `Your PO · ${p.job}`, sub: `${money(p.total)}. Open it to see the work and accept it.`, tag: `${p.id}${p.rev > 1 ? `, revision ${p.rev}` : ""}`,
     head: head(p, "Your pay", p.total),
     body: `${again(o, "The office changed this PO. Please look at it again and answer.", "Your answer didn’t go through. Please try again.")}${said || `<p class="hi">Hi ${esc(p.name)}, here is your PO. Please look it over and answer below.</p>`}<div class="tw"><h2>The work</h2><a class="pdf" href="?pdf=1" target="_blank" rel="noopener">${PAPER}PDF</a></div>${plain(p.lines, p.total)}${placesOf(p.lines, p.rooms)}`,
-    bar: p.answer ? "" : answers({ no: "I can’t take it", why: NO_REASONS, whyHint: "Tell us more. If it’s the price, what would work?", keep: `<input type="hidden" name="rev" value="${p.rev}">`, name: ["answer", "yes", "no"], yes: "Accept" }),
+    bar: p.answer ? (p.answer.ok && p.bill ? `<a class="btn yes" style="text-decoration:none" href="${esc(p.bill)}" data-his-bill>Bill for my work</a>` : "") : answers({ no: "I can’t take it", why: NO_REASONS, whyHint: "Tell us more. If it’s the price, what would work?", keep: `<input type="hidden" name="rev" value="${p.rev}">`, name: ["answer", "yes", "no"], yes: "Accept" }),
   });
 }
 export const renderNoPO = (words = "This PO isn’t open anymore. Ask the office for a new link.") => shell({ title: "Cobblestone", body: `<div class="said nay">${esc(words)}</div>` });

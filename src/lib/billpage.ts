@@ -1,0 +1,103 @@
+/* (Dec 31, 16:57, Jacob: "every week, instead of the accounting has to send them a WhatsApp and they have to reply how much they billed, I want them
+ * to check off items, which the items is going to be essentially their PO") An installer's own page for his bills, drawn: plain HTML, no
+ * server-only code (lib/bill.server serves it, the office's window shows it). His jobs, each line of his POs that's left to bill with a box to
+ * check: all of it, or how much. Then where his bill stands, what wasn't approved and why, and the ones before */
+import { esc } from "./visitpage";
+import { cashLike } from "./poline";
+import { billAsked, billSum, byJob, leftStamp, muchSaid, nowOf, PARTS, type BillLine, type CrewBill, type Left } from "./crewbill";
+import { areaWords, groupsOf, money, shell, told } from "./popage";
+import { memoAll } from "./memo";
+
+export type BillJob = { po: string; jobId: string; name: string; /** his PO's own page */ link?: string; /** all of it, and what's left to bill */ total: number; left: Left[] };
+export type BillsPage = {
+  name: string; /** "Dec 28 to Jan 2" */ week: string; /** who looks it over */ checker?: string;
+  jobs: BillJob[]; /** POs he didn't accept yet */ wait?: { name: string; link?: string }[];
+  /** the one he sent that nobody looked at yet, or that came back to him */ open?: CrewBill; /** the ones before, the newest first, with their weeks said */ past: (CrewBill & { said: string })[];
+  /** a job's name */ nameOf: Record<string, string>;
+};
+const CSS = `
+  .bl .hd h1 { font-size: 27px; } .bl .hd p { margin-top: 6px; font-size: 16px; line-height: 1.4; color: #c5d6cc; max-width: 30rem; } .bl main.has { padding-bottom: 116px; }
+  .jb { margin: 0 0 16px; border: 1px solid #e3ddd2; border-radius: 18px; overflow: hidden; background: #fff; font-variant-numeric: tabular-nums; }
+  .jh { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 15px 16px 13px; } .jh h2 { min-width: 0; font-size: 19px; letter-spacing: -.015em; overflow-wrap: anywhere; } .jh a, .jh > span { flex: none; font-size: 15px; font-weight: 600; color: #335a4a; text-decoration: none; } .jh > span { font-weight: 400; color: #6f6a60; } .jh small { display: block; margin-top: 1px; font-size: 14px; font-weight: 400; color: #6f6a60; letter-spacing: 0; }
+  .ab { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 4px 6px 4px 16px; background: #e8f0eb; color: #243d33; font-weight: 600; } .ab span { min-width: 0; overflow-wrap: anywhere; } .ab button { flex: none; min-height: 40px; padding: 0 12px; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: #335a4a; cursor: pointer; }
+  .fb { padding: 16px 16px 8px; font-size: 17px; font-weight: 700; color: #2c4a3e; }
+  .b { border-top: 1px solid #efeae2; } .ab + .b { border-top: 0; } .b > label { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 0 13px; padding: 13px 16px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .b input[type=checkbox] { position: absolute; opacity: 0; width: 1px; height: 1px; } .bx { display: grid; place-items: center; width: 26px; height: 26px; margin-top: -1px; border: 2px solid #c9c1b3; border-radius: 9px; background: #fff; color: transparent; } .bx svg { width: 17px; height: 17px; } .b input:focus-visible + .bx { outline: 2px solid #3f6b58; outline-offset: 2px; } .b input:checked + .bx { border-color: #2c4a3e; background: #2c4a3e; color: #fff; }
+  .b .i { font-weight: 500; overflow-wrap: anywhere; } .b .i small { display: block; font-size: 15px; font-weight: 400; line-height: 1.4; color: #5d584f; } .b .i small.nt { font-size: 14px; color: #6f6a60; } .b .p { font-weight: 400; color: #6f6a60; } .b:has(input:checked) { background: #f4f8f5; } .b:has(input:checked) .p { font-weight: 600; color: #23221e; }
+  .hw { display: none; align-items: center; gap: 10px; margin-top: -4px; padding: 0 16px 14px 55px; font-size: 15px; color: #5d584f; } .b:has(input:checked) .hw { display: flex; } .hw input, .hw select { height: 44px; border: 1px solid #d3cabb; border-radius: 12px; background: #fff; padding: 0 12px; font: inherit; font-size: 17px; font-weight: 600; color: #23221e; } .hw input { width: 6.2rem; text-align: right; } .hw input:focus, .hw select:focus { outline: 2px solid #3f6b58; outline-offset: -1px; }
+  .od { border-top: 1px solid #efeae2; } .od > summary { display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 16px; list-style: none; font-size: 15px; color: #6f6a60; cursor: pointer; } .od > summary::-webkit-details-marker { display: none; } .od > summary svg { width: 17px; height: 17px; color: #3f8f64; } .od div { display: flex; justify-content: space-between; gap: 14px; padding: 9px 16px 9px 42px; border-top: 1px solid #f3efe8; font-size: 15px; color: #6f6a60; }
+  .xt { margin: 0 0 16px; } .xt > summary { display: flex; align-items: center; min-height: 48px; padding: 0 4px; list-style: none; color: #335a4a; font-weight: 600; cursor: pointer; } .xt > summary::-webkit-details-marker { display: none; } .xt .card { padding: 14px 16px 16px; }
+  .xr { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: 8px; margin-top: 8px; } .xr select, .xr input, .nb { width: 100%; height: 48px; border: 1px solid #ddd6ca; border-radius: 12px; background: #fff; padding: 0 12px; font: inherit; font-size: 16px; color: #23221e; } .xr select { grid-column: 1 / -1; } .xr input[name=xa] { text-align: right; }
+  .ft { display: flex; align-items: center; gap: 16px; } .ft > span { flex: 1; min-width: 0; font-size: 15px; line-height: 1.25; color: #6f6a60; } .ft > span b { display: block; font-size: 23px; font-weight: 700; letter-spacing: -.02em; color: #23221e; font-variant-numeric: tabular-nums; } .ft .btn { width: auto; flex: 0 0 58%; } .ft .btn:disabled { opacity: .45; }
+  .stp { display: flex; margin: 2px 0 14px; } .stp span { flex: 1; position: relative; padding-top: 27px; font-size: 14px; text-align: center; color: #8d877c; } .stp span::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 3px; width: 16px; height: 16px; margin-left: -8px; border-radius: 16px; background: #ddd6ca; } .stp span + span::after { content: ""; position: absolute; right: 50%; top: 10px; width: 100%; height: 2px; background: #ddd6ca; } .stp .on { color: #23221e; font-weight: 600; } .stp .on::before { background: #2f7d56; } .stp .on + .on::after { background: #2f7d56; }
+  .now p { font-size: 16px; } .now .pad { padding: 16px 16px 4px; } .now .pad p { text-align: center; padding-bottom: 14px; } .edit { display: flex; align-items: center; justify-content: center; min-height: 50px; border-top: 1px solid #ece7dd; font-weight: 600; color: #335a4a; text-decoration: none; }
+  .vl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 14px; padding: 11px 16px; border-top: 1px solid #efeae2; font-variant-numeric: tabular-nums; } .vl span { min-width: 0; overflow-wrap: anywhere; } .vl small { display: block; font-size: 14px; color: #6f6a60; } .vl b { font-weight: 600; text-align: right; } .vl s { font-weight: 400; color: #8d877c; } .vl .why { grid-column: 1 / -1; margin-top: 4px; padding: 8px 12px; border-radius: 10px; background: #fbeae3; font-size: 15px; color: #8c3317; } .vh { padding: 11px 16px; background: #e8f0eb; color: #243d33; font-weight: 600; overflow-wrap: anywhere; } .vh + .vl { border-top: 0; }
+  .old > summary { display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 9px 16px; list-style: none; cursor: pointer; font-variant-numeric: tabular-nums; } .old > summary::-webkit-details-marker { display: none; } .old > summary span { flex: 1; min-width: 0; font-weight: 500; } .old > summary small { display: block; font-size: 14px; font-weight: 400; color: #6f6a60; } .old > summary b { font-weight: 600; } .old + .old { border-top: 1px solid #ece7dd; } .old em { font-style: normal; font-weight: 500; color: #2f7d56; } .old em.w { color: #8a5209; }
+  .sec { margin: 26px 4px 10px; font-size: 20px; letter-spacing: -.015em; } .none { padding: 22px 18px; color: #6f6a60; }
+  @media (min-width: 700px) { .b > label { padding: 12px 20px; } .hw { padding-left: 59px; } .jh, .ab, .fb { padding-left: 20px; } .jh { padding-right: 20px; } .ft .btn { flex-basis: 16rem; } }`;
+const TICK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>`;
+const f2 = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+/** one line that's left: checked, it asks how much of it */
+function lineBox(l: Left, was?: BillLine): string {
+  const left = l.of ? `${f2(l.n)}${l.n < l.of ? ` left of ${f2(l.of)}` : ""}${l.unit ? ` ${esc(l.unit)}` : ""}${l.rate ? ` × ${money(l.rate)}` : ""}` : l.pct < 100 ? `${f2(l.pct)}% of it left` : "";
+  const memo = memoAll(l.note, l.item), much = was ? (l.of ? Math.min(was.n ?? l.n, l.n) : Math.min(was.pct ?? 100, l.pct)) : l.of ? l.n : l.pct;
+  const how = l.of ? (l.of === 1 ? `<input type="hidden" name="much:${esc(l.id)}" value="">`
+    : `<div class="hw"><span>I did</span><input name="much:${esc(l.id)}" inputmode="decimal" autocomplete="off" value="${f2(much)}" aria-label="How much of it"><span>of ${f2(l.n)}${l.unit ? ` ${esc(l.unit)}` : ""}${l.n < l.of ? " left" : ""}</span></div>`)
+    : `<div class="hw"><span>I did</span><select name="much:${esc(l.id)}" aria-label="How much of it">${PARTS.filter(([n]) => n < l.pct || n === 100).map(([n, t]) => { const v = n === 100 ? l.pct : n; return `<option value="${v}"${v === much ? " selected" : ""}>${n === 100 && l.pct < 100 ? "The rest of it" : t}</option>`; }).join("")}</select></div>`;
+  const by = l.rate && l.of && Math.abs(Math.round(l.of * l.rate * 100) / 100 - l.pay) < 0.011;
+  return `<div class="b" data-n="${l.of ? l.n : l.pct}" data-of="${l.of || 100}" data-pay="${l.pay}" data-left="${l.amount}"${by ? ` data-rate="${l.rate}"` : ""}><label><input type="checkbox" name="on" value="${esc(l.id)}"${was ? " checked" : ""}><span class="bx">${TICK}</span><span class="i">${esc(l.item)}${memo ? `<small class="nt">${told(memo)}</small>` : ""}${left ? `<small>${left}</small>` : ""}</span><b class="p" data-p>${money(l.amount)}</b></label>${how}</div>`;
+}
+function jobCard(j: BillJob, picked: Map<string, BillLine>): string {
+  const open = j.left.filter((l) => l.amount > 0), done = j.left.filter((l) => !l.amount), rest = open.reduce((k, l) => k + l.amount, 0);
+  const at = new Map(open.map((l) => [l.id, l]));
+  /* the floors and areas of his PO, with what's left in each */
+  const work = groupsOf(open.map((l) => ({ item: l.id, qty: "", amount: l.amount, room: l.room, floor: l.floor }))).map((f) => `${f.floor ? `<div class="fb">${esc(f.floor)}</div>` : ""}${f.areas.map((a) => `${a.name || a.lines.length > 2 ? `<div class="ab"><span>${esc(a.name || "The work")}</span>${a.lines.length > 1 ? `<button type="button" data-all>All of it</button>` : ""}</div>` : ""}${a.lines.map((x) => lineBox(at.get(x.item)!, picked.get(x.item))).join("")}`).join("")}`).join("");
+  return `<section class="jb" data-job><div class="jh"><h2>${esc(j.name)}<small>${money(rest)} left to bill</small></h2>${j.link ? `<a href="${esc(j.link)}">${esc(j.po)}</a>` : `<span>${esc(j.po)}</span>`}</div>${work}${done.length ? `<details class="od"><summary>${TICK}${done.length} billed already</summary>${done.map((l) => `<div><span>${esc(l.item)}${l.room ? `, ${esc(areaWords(l.room).name)}` : ""}</span><span>${money(l.did)}</span></div>`).join("")}</details>` : ""}</section>`;
+}
+/** a bill's lines as they stand: what wasn't approved, and why */
+export function billLines(b: Pick<CrewBill, "lines">, nameOf: Record<string, string>): string {
+  const pay = cashLike(b.lines.flatMap((l) => [l.amount, l.now || 0]));
+  return byJob(b.lines).map((g) => `<div class="vh">${esc(nameOf[g.jobId] || "Extra work")}</div>${g.lines.map((l) => {
+    const x = nowOf(l), much = muchSaid(l), cut = !!l.no || x.amount !== l.amount;
+    return `<div class="vl"><span>${esc(l.item)}<small>${esc([l.room ? areaWords(l.room).name : l.extra ? "Not on the PO" : "", much + (l.rate && much ? ` × ${money(l.rate)}` : "")].filter(Boolean).join(" · "))}</small></span><b>${cut ? `<s>${pay(l.amount)}</s>${l.no ? "" : ` ${pay(x.amount)}`}` : pay(x.amount)}</b>${l.no || l.say ? `<div class="why">${l.no ? `Not approved${l.say ? `: ${esc(l.say)}` : ""}` : esc(l.say!)}</div>` : ""}</div>`;
+  }).join("")}`).join("");
+}
+const STEPS = ["Sent", "Checked", "Approved", "Paid"];
+export function renderBills(p: BillsPage, o: { edit?: boolean; changed?: boolean; failed?: boolean; none?: boolean } = {}): string {
+  const b = p.open, sent = b?.state === "sent" && !o.edit, picked = new Map((b?.lines || []).filter((l) => !l.extra).map((l) => [l.id, l]));
+  const jobs = p.jobs.filter((j) => j.left.some((l) => l.amount > 0)), left = p.jobs.flatMap((j) => j.left), extras = (b?.lines || []).filter((l) => l.extra);
+  const names = Array.from(new Map(p.jobs.map((j) => [j.jobId, j.name])));
+  const extra = (l?: BillLine) => `<div class="xr">${names.length > 1 ? `<select name="xj" aria-label="Which job">${names.map(([id, n]) => `<option value="${esc(id)}"${l?.jobId === id ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>` : `<input type="hidden" name="xj" value="${esc(names[0]?.[0] || "")}">`}<input name="xw" maxlength="200" placeholder="What did you do?" aria-label="What did you do" value="${esc(l?.item || "")}"><input name="xa" inputmode="decimal" autocomplete="off" placeholder="$" aria-label="How much for it" value="${l ? f2(l.amount) : ""}"></div>`;
+  const past = p.past.length ? `<h2 class="sec">Your bills</h2><section class="card">${p.past.map((x) => `<details class="old"><summary><span>${esc(x.said)}<small>${new Set(x.lines.map((l) => l.jobId)).size === 1 ? esc(p.nameOf[x.lines[0]?.jobId || ""] || "Extra work") : `${new Set(x.lines.map((l) => l.jobId)).size} jobs`}</small></span><b>${money(billSum(x))}</b><em${x.state === "paid" || x.state === "approved" ? "" : ` class="w"`}>${x.state === "paid" ? "Paid" : x.state === "approved" ? "Approved" : x.state === "checked" ? "Checked" : "Sent"}</em></summary>${billLines(x, p.nameOf)}</details>`).join("")}</section>` : "";
+  const wait = (p.wait || []).map((w) => `<section class="card pad"><b>${esc(w.name)}</b><p style="color:#6f6a60">Accept this PO first. Then you can bill for it.${w.link ? ` <a href="${esc(w.link)}" style="font-weight:600;color:#335a4a">Open the PO</a>` : ""}</p></section>`).join("");
+  const said = `${o.changed ? `<div class="said new">The office changed something on your PO. Please check it again.</div>` : ""}${o.failed ? `<div class="said new">It didn’t go through. Please try again.</div>` : ""}${o.none ? `<div class="said new">Check off what you finished first.</div>` : ""}`;
+  if (sent) {
+    return shell({
+      title: "Your bill", cls: "bl", css: CSS, tag: p.week, head: `<h1>Your bill is in</h1><div class="pay">Thank you, ${esc(p.name)}</div><div class="sum">${money(billAsked(b!))}</div>`,
+      body: `${said}<section class="card now"><div class="pad"><div class="stp">${STEPS.map((t, i) => `<span${i ? "" : ` class="on"`}>${t}</span>`).join("")}</div><p>${p.checker ? `${esc(p.checker)} looks it over next.` : "The office looks it over next."}</p></div>${billLines(b!, p.nameOf)}${b!.note ? `<div class="vl"><span><small>Your note</small>${esc(b!.note)}</span></div>` : ""}<a class="edit" href="?edit=1">Change my bill</a></section>${past}`,
+    });
+  }
+  const back = b?.state === "back" ? `<div class="said new">The office sent your bill back.${b.back?.say ? `<p>“${esc(b.back.say)}”</p>` : ""}<p>Fix it, and send it again.</p></div>` : "";
+  const form = jobs.length ? `<form method="post" id="f"><input type="hidden" name="v" value="${leftStamp(left)}">${jobs.map((j) => jobCard(j, picked)).join("")}
+    <details class="xt"${extras.length ? " open" : ""}><summary>+ Work that isn’t on my PO</summary><section class="card"><p style="font-size:15px;color:#6f6a60">Say what it is and how much. The office has to approve it.</p>${extras.length ? extras.map(extra).join("") : extra()}<template>${extra()}</template><button type="button" class="add" style="border:0;padding:0" data-more>+ Add another</button></section></details>
+    <input class="nb" name="note" maxlength="500" autocomplete="off" placeholder="Anything to tell the office?" aria-label="Anything to tell the office" value="${esc(b?.note || "")}"></form>`
+    : `<section class="card none">${p.jobs.length ? "Everything on your POs is billed." : "You don’t have an accepted PO yet. Once you accept one, its work is here to bill."}</section>`;
+  return shell({
+    title: "Your bill", sub: "Check off what you finished this week, and send it.", cls: "bl", css: CSS, tag: p.week,
+    head: `<h1>What did you finish?</h1><p>Hi ${esc(p.name)}. Check off the work you did this week, and send it. You get paid by your PO.</p>`,
+    body: `${said}${back}${form}${wait}${past}<script>${SCRIPT}</script>`,
+    bar: jobs.length ? `<div class="ft"><span>Your bill<b data-total>${money(b ? billAsked(b) : 0)}</b></span><button class="btn yes" form="f" data-send>Send my bill</button></div>` : "",
+  });
+}
+/* the sums as he checks (the server works them out again), all of an area at once, and what he checked stays on his phone till it's sent */
+const SCRIPT = `(function(){var f=document.getElementById("f");if(!f)return;var A=function(q,w){return [].slice.call((w||f).querySelectorAll(q))},N=function(v){var n=parseFloat(String(v||"").replace(/[^0-9.]/g,""));return isNaN(n)?0:n},M=function(n){return"$"+n.toLocaleString("en-US",{minimumFractionDigits:Math.round(n*100)%100?2:0,maximumFractionDigits:2})},R=function(n){return Math.round(n*100+1e-6)/100};
+function pay(b){var h=b.querySelector(".hw input,.hw select"),n=N(b.dataset.n),left=N(b.dataset.left),m=h?Math.min(n,h.value.trim()===""?n:N(h.value)):n;return m>=n?left:Math.min(left,R(b.dataset.rate?m*N(b.dataset.rate):N(b.dataset.pay)*m/N(b.dataset.of)))}
+var K="bill:"+location.pathname;function add(){var t=0,any=false;A(".b").forEach(function(b){var c=b.querySelector("input[type=checkbox]").checked,p=c?pay(b):N(b.dataset.left);b.querySelector("[data-p]").textContent=M(p);if(c){t+=p;any=true}});A(".xr").forEach(function(r){var w=r.querySelector("[name=xw]").value.trim(),a=N(r.querySelector("[name=xa]").value);if(w&&a){t+=a;any=true}});A("[data-total]",document).forEach(function(e){e.textContent=M(R(t))});var s=document.querySelector("[data-send]");if(s)s.disabled=!any;
+A("[data-all]").forEach(function(x){x.textContent=group(x).every(function(b){return b.querySelector("input[type=checkbox]").checked})?"Clear":"All of it"})}
+function group(x){var o=[],e=x.parentNode.nextElementSibling;while(e&&e.classList.contains("b")){o.push(e);e=e.nextElementSibling}return o}
+function keep(){try{var o={};A(".b").forEach(function(b){var c=b.querySelector("input[type=checkbox]"),h=b.querySelector(".hw input,.hw select");if(c.checked)o[c.value]=h?h.value:""});localStorage.setItem(K,JSON.stringify(o))}catch(e){}}
+try{var was=JSON.parse(localStorage.getItem(K)||"{}");if(!A("input[type=checkbox]:checked").length)A(".b").forEach(function(b){var c=b.querySelector("input[type=checkbox]"),h=b.querySelector(".hw input,.hw select");if(c.value in was){c.checked=true;if(h&&was[c.value]&&N(was[c.value])<=N(b.dataset.n))h.value=was[c.value]}})}catch(e){}
+f.addEventListener("input",function(){add();keep()});f.addEventListener("change",function(){add();keep()});f.addEventListener("focusin",function(e){if(e.target.getAttribute("inputmode")==="decimal")setTimeout(function(){try{e.target.setSelectionRange(0,e.target.value.length)}catch(x){}},0)});
+f.addEventListener("click",function(e){var x=e.target.closest("[data-all]");if(x){var g=group(x),on=!g.every(function(b){return b.querySelector("input[type=checkbox]").checked});g.forEach(function(b){b.querySelector("input[type=checkbox]").checked=on});add();keep()}if(e.target.closest("[data-more]")){var t=f.querySelector("template");t.parentNode.insertBefore(t.content.cloneNode(true),t);var l=A(".xr");l[l.length-1].querySelector("[name=xw]").focus()}});
+f.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();e.target.blur()}});f.addEventListener("submit",function(e){if(f.dataset.gone){e.preventDefault();return}f.dataset.gone="1";try{localStorage.removeItem(K)}catch(x){}});add();document.addEventListener("DOMContentLoaded",add)})()`;

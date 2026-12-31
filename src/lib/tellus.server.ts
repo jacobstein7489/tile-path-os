@@ -28,6 +28,7 @@ export type Told = {
    *  words: in the Inbox */ more?: string; /** and what he changed: in the email */ full?: string;
   /** who it was, when he's one of ours: never told about himself */ by?: string;
   /** whoever sent it to him (his key). Not known: the owner */ to?: string;
+  /** (Dec 31) whose phones hear it (their keys). Not said: the owner's */ phones?: string[];
   /** what it opens */ open: { t: string; [k: string]: unknown };
   /** how much it's for, and what that is ("Philip’s pay") */ total?: string; sub?: string;
 };
@@ -43,7 +44,7 @@ export async function tellOffice(db: any, m: Told): Promise<void> {
   await tried("the phones", async () => {
     const { data: devs } = await db.from("tileos_push").select("endpoint, p256dh, auth, user_id, person, tz");
     const by = new Map<string, any[]>();
-    (devs || []).filter((d: any) => String(d.person) !== m.by && team.some((x) => x.key === String(d.person) && ["owner", "pm"].includes(x.role))).forEach((d: any) => by.set(String(d.person), [...(by.get(String(d.person)) || []), d]));
+    (devs || []).filter((d: any) => String(d.person) !== m.by && (m.phones ? m.phones.includes(String(d.person)) : team.some((x) => x.key === String(d.person) && ["owner", "pm"].includes(x.role)))).forEach((d: any) => by.set(String(d.person), [...(by.get(String(d.person)) || []), d]));
     if (!by.size) return;
     const { sendTo } = await import("./remind.server");
     for (const [person, ds] of by) {

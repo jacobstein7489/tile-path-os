@@ -238,6 +238,8 @@ export interface Data {
   leads: import('./data/leads').Lead[]
   /** (Dec 26) jobs put to a few installers: who can do it (features/poask) */
   asks: import('./data/field').Ask[]
+  /** (Dec 31) what the installers billed, the lines of their POs they checked off (lib/crewbill) */
+  bills: import('@/lib/crewbill').CrewBill[]
   /** (Dec 25, Jacob: "QuickBooks doesn't know whether it's pending approval or still revision needed… I gotta be able to
    *  move things") where a job in QuickBooks really stands, set here, by its QuickBooks customer — until QuickBooks has
    *  news (a newer estimate for it, or that one accepted or turned down there) */
@@ -429,6 +431,7 @@ export function initialData(): Data {
     crewDays: {},
     leads: [],
     asks: [],
+    bills: [],
     qbStand: {},
     estDrafts: {},
   } as Data)
@@ -612,7 +615,7 @@ function healPunchDays(s: Data) {
     if (d) p.due = d
   })
 }
-export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'chat', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads', 'asks', 'qbStand', 'estDrafts']
+export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'chat', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads', 'asks', 'bills', 'qbStand', 'estDrafts']
 /** a clean start for testing: no projects, estimates, tasks or clients — the team, logins, items and settings stay */
 export function freshData(keep: Data): Data {
   const d = initialData()
