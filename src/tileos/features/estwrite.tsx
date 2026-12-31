@@ -32,6 +32,7 @@ import { estInQb, estSend } from './flows2'
 import { stepAfter, peopleOn, namesOf, turnOn } from './estpeople'
 import { PdfPages } from './docview'
 import type { Cut } from './trycut'
+import { PayLine, useEstPay } from './estpay'
 import { isHeading } from '@/lib/estheads'
 
 const NEXT = 'max-sm:grow-[999]'
@@ -380,6 +381,9 @@ function WriteWindow({ level, title, sub, name, of, tag, kept, usual, more, docs
   const [gone, setGone] = React.useState<{ what: string; back: () => void } | null>(null)
   React.useEffect(() => { if (!gone) return; const x = setTimeout(() => setGone(null), 8000); return () => clearTimeout(x) }, [gone])
   const total = lines.reduce((n, l) => n + (l.kind === 'kept' && /^Discount [\d.]+%$/.test(l.text) ? 0 : sumLine(l)), 0) * (1 - lines.reduce((n, l) => n + (l.kind === 'kept' ? Number(/^Discount ([\d.]+)%$/.exec(l.text)?.[1] || 0) : 0), 0) / 100)
+  /* (Dec 30, 18:47, Jacob: "what if I adjust this?") what its installer's PO would be, as the prices change */
+  const slow = React.useDeferredValue(lines), sum = React.useDeferredValue(total)
+  const pay = useEstPay(React.useMemo(() => ({ id: 'now', customerId: '', customer: name, date: TODAY, total: sum, lines: slow.map((l) => ({ desc: l.text, amount: sumLine(l), ...(l.item ? { item: l.item } : {}), ...(l.qty != null ? { qty: l.qty } : {}), ...(l.rate != null ? { rate: l.rate } : {}) })) }) as QbEst, [slow, sum, name]), undefined, true)
   const open = lines.filter((l) => l.ask)
   const has = lines.some((l) => l.kind === 'work' && sumLine(l))
   const go = async (w: Way) => {
@@ -403,7 +407,7 @@ function WriteWindow({ level, title, sub, name, of, tag, kept, usual, more, docs
   return (
     <EstShell
       level={level} onClose={() => { flush(); s.close() }} title={title} sub={sub} name={name} of={of} facts={[of, typeof sub === 'string' ? sub : ''].filter(Boolean).join(' · ') || title}
-      sums={[{ label: 'Total', text: <span data-w-total>{cash(total)}</span> }]} tag={tag}
+      sums={[{ label: 'Total', text: <span data-w-total>{cash(total)}</span> }]} tag={tag} more={pay && <PayLine pay={pay} />}
       footer={
         <div className="flex w-full flex-wrap items-center justify-end gap-2">
           {say && <span className="mr-auto min-w-0 py-1 text-[0.875rem] text-muted max-sm:w-full">{say}</span>}

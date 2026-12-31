@@ -22,7 +22,8 @@ import { qbLive } from './qbsync'
 import { EstShell, EstWork, type Sum, type WorkRoom } from './estlook'
 import { useSales, placesOf, standOf, standKey } from './reportsales'
 import { EstStatus, moveEst } from './qbwon'
-import { blankPO } from './poest'
+import { blankPO, TRY } from './poest'
+import { PayLine, TryButton, useEstPay } from './estpay'
 
 export type QbCat = 'sent' | 'approved' | 'lost'
 /** where it stands in QuickBooks, in the Estimates page's boxes: Pending approval, Approved (Accepted or Closed), Lost */
@@ -233,19 +234,29 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
   const po = e && own ? [...s.ipos].reverse().find((p) => p.jobId === own.id && !blankPO(p) && (p.ests ? p.ests.includes(e.id) : true)) : undefined
   /* (Dec 25, 15:54, Jacob: "edit or revise it here") changed right here, in the same window. Halfway through already: on with
      it. Made here and not sent yet: that's what's next */
+  const pay = useEstPay(e, own)
   const canWrite = !!e && ['owner', 'pm', 'office', 'estimator'].includes(s.role) && !!REAL.qb?.openEstimate && !/^(closed|converted)$/i.test(e.status || '')
   const half = !!e && !!s.estDrafts?.[e.id]
   const write = () => { if (e) s.swap({ t: 'estwrite', qb: e.id, ids }) }
   const mail = () => { if (e) s.open({ t: 'estmail', id: e.id }) }
   const unsent = now === 'sent' && !!ours?.qb?.id && !ours.qb.emailed
+  /* opened from its PO: that one is right under it, to go back to */
+  const over = ['book', 'ipo'].includes(s.modals[level - 1]?.t || '')
+  const toPo = (w: { t: string; [k: string]: unknown }) => (over ? s.close() : s.open(w))
   const next = !e || !(makes || (canWrite && (half || now === 'revision'))) ? null
     : canWrite && half ? <Button variant="primary" onClick={write} className={NEXT} data-qb-est-write>Continue editing</Button>
     : canWrite && makes && unsent ? <Button variant="primary" onClick={mail} className={NEXT} data-qb-est-send>Send</Button>
     : now === 'sent' ? <Button variant="primary" disabled={busy} onClick={() => move()} className={NEXT} data-qb-est-won>{busy ? 'Saving' : 'Mark approved'}</Button>
       : now === 'revision' ? (canWrite ? <Button variant="primary" onClick={write} className={NEXT} data-qb-est-write>Revise</Button> : <a href={qbLink(e)} target="_blank" rel="noopener noreferrer" className={cn(LINK_BTN, NEXT)}><ExternalLink className="h-4 w-4" />Revise in QuickBooks</a>)
         : now !== 'approved' ? null
-          : po ? <Button variant="primary" onClick={() => s.open({ t: 'ipo', id: po.id })} className={NEXT} data-qb-est-po={po.id}>Open PO</Button>
-            : <Button variant="primary" disabled={busy} onClick={() => (own ? s.open({ t: 'book', jobId: own.id, ests: [e.id] }) : move('po'))} className={NEXT} data-qb-est-makepo>Create PO</Button>
+          : po ? <Button variant="primary" onClick={() => toPo({ t: 'ipo', id: po.id })} className={NEXT} data-qb-est-po={po.id}>Open PO</Button>
+            : <Button variant="primary" disabled={busy} onClick={() => (own || over ? toPo({ t: 'book', jobId: own?.id, ests: [e.id] }) : move('po'))} className={NEXT} data-qb-est-makepo>Create PO</Button>
+  /* (Dec 30, 18:47, Jacob: "someone asks for a discount… is it possible or not?") its PO, with the discount to type in. Invoiced or lost:
+     nothing to take off any more */
+  const live = po && po.status !== 'Rejected' ? po : undefined
+  const tries = !!e && makes && !over && now !== 'lost' && e.total > 0 && !/^(closed|converted)$/i.test(e.status || '')
+  const tryCut = () => { if (e) s.open(live ? { t: 'ipo', id: live.id, cut: true } : { t: 'book', jobId: own?.id || TRY + e.id, ests: [e.id], cut: true }) }
+  const more = e && !showList && (pay || tries) ? <div className="flex flex-col gap-3">{pay && <PayLine pay={pay} />}{tries && <TryButton onClick={tryCut} />}</div> : undefined
   const toJob = (id: string) => { s.closeAll(); s.go({ page: 'job', id }) }
   /* how many, with the item's unit: "111 SF" */
   /* a job's estimates: what's approved in all, and what's still waiting */
@@ -276,6 +287,7 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
       of={nm.of !== nm.name ? nm.of : ''}
       sums={sums}
       tag={tagNow}
+      more={more}
       back={back}
       footer={showList ? (job ? <div className="flex w-full justify-end"><Button onClick={() => toJob(job.id)} className="max-sm:w-full" data-qb-est-job>Open project</Button></div> : undefined) : e ? (
         <div className="flex w-full items-center justify-end gap-2">
@@ -319,7 +331,7 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
             <div data-qb-est-lines>
               {work.length ? <EstWork rooms={work} /> : <div className="py-8 text-[0.9375rem] text-muted">No lines on it in QuickBooks.</div>}
               {/* a phone: the green top scrolls away, so it's said at the end too */}
-              <div className="flex items-center justify-between border-t border-forest-200 pt-3 text-[1.0625rem] font-semibold text-ink sm:hidden"><span>Total</span><span className="tnum">{cash(e.total)}</span></div>
+              <div className="mt-3 flex items-center justify-between px-3 text-[1.0625rem] font-semibold text-ink sm:hidden"><span>Total</span><span className="tnum">{cash(e.total)}</span></div>
             </div>
             {e.memo && <p className="m-0 whitespace-pre-line break-words text-[0.9375rem] text-ink-2" data-qb-est-memo>{e.memo}</p>}
           </>

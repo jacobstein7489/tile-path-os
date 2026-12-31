@@ -50,7 +50,7 @@ export function TryCut({ tr, verdict, least, onPut }: { tr: Tried; /** can it be
   const it = on.find((x) => x.what === t.what) || on[0]
   /* there's one of these on a computer's side and one on a phone's top: the one that shows */
   const type = () => window.setTimeout(() => { if (box.current?.offsetParent) box.current.focus({ preventScroll: true }) }, 0)
-  React.useEffect(() => { if (t.open && window.matchMedia('(min-width: 768px)').matches) type() }, [t.open])
+  React.useEffect(() => { if (t.open && window.matchMedia('(min-width: 1024px)').matches) type() }, [t.open])
   if (!was) return null
   if (!t.open) return (
     <button type="button" onClick={() => { set({ open: true }); type() }} className="flex h-10 w-full items-center gap-2.5 rounded-[0.75rem] bg-white/[.08] px-3 text-left text-[0.9375rem] font-medium text-ink outline-none transition-colors hover:bg-white/[.14] focus-visible:ring-2 focus-visible:ring-white/60" data-cut-open><BadgePercent className="h-[1.125rem] w-[1.125rem] text-muted" aria-hidden />Try a discount</button>

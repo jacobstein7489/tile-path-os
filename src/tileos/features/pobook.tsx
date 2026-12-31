@@ -63,11 +63,11 @@ function useBeside(): [boolean, () => void] {
   return [on, () => { try { localStorage.setItem(BESIDE, on ? '0' : '1') } catch { /* only for now, then */ } setOn(!on) }]
 }
 /* his window's tools: quiet, one height, level with its name (a phone: side by side, the whole line) */
-const TOOL = 'h-9 min-h-9 rounded-full px-3.5 text-[0.875rem] max-md:h-10 max-md:min-h-10 max-md:flex-1 max-md:rounded-full max-sm:[&_svg]:hidden'
+const TOOL = 'h-9 min-h-9 rounded-full px-3.5 text-[0.875rem] max-lg:h-10 max-lg:min-h-10 max-lg:flex-1 max-md:h-10 max-md:min-h-10 max-md:rounded-full max-sm:[&_svg]:hidden'
 /** the rest that can be done, and what's rarely needed: what the customer pays shown or not, the estimate itself */
-function MoreTools({ on, onFlip, est, bare, children }: { /** nothing beside it: a phone does without */ bare?: boolean; /** the estimate's prices are showing */ on?: boolean; onFlip?: () => void; /** opens it */ est?: () => void; children?: React.ReactNode }) {
+function MoreTools({ on, onFlip, est, children }: { /** the estimate's prices are showing */ on?: boolean; onFlip?: () => void; /** opens it */ est?: () => void; children?: React.ReactNode }) {
   return (
-    <Menu align="end" width={250} trigger={<button type="button" aria-label="More" className={cn('inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-wash-2 text-ink-2 outline-none transition-colors hover:bg-wash-3 focus-visible:ring-2 focus-visible:ring-brand-100 max-md:h-10 max-md:w-10', bare && 'max-md:hidden')} data-po-more data-po-beside={on == null ? undefined : on ? '1' : '0'}><MoreHorizontal className="h-4 w-4" /></button>}>
+    <Menu align="end" width={250} trigger={<button type="button" aria-label="More" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-wash-2 text-ink-2 outline-none transition-colors hover:bg-wash-3 focus-visible:ring-2 focus-visible:ring-brand-100 max-lg:h-10 max-lg:w-10" data-po-more data-po-beside={on == null ? undefined : on ? '1' : '0'}><MoreHorizontal className="h-4 w-4" /></button>}>
       {est && <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={est} data-po-est>Open the estimate</MenuItem>}
       {onFlip && <MenuItem icon={on ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />} onSelect={onFlip} data-po-beside-flip>{on ? 'Hide the estimate’s prices' : 'Show the estimate’s prices'}</MenuItem>}
       {children}
@@ -370,11 +370,12 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
         top={<>{!alone1 && tabs && <div className="px-3 pb-2">{tabs}</div>}<CrewPick rows={alone1 || crews} many={way === 'few'} onTap={tap} caption={alone1 ? undefined : caption} />{nobody}</>}
         tag={draft && (way === 'one') && (!picked || picked === draft.crew) ? <span data-book-saved={draft.id}><EstTag cat={ipoStatus(draft).cat} word={ipoStatus(draft).label} /></span> : undefined}
         line={draft ? [draft.id, from1 ? `Saved by ${PEOPLE[from1.who as PersonKey].short}, ${from1.date}` : draft.date].filter(Boolean).join(' · ') : !picked && way !== 'answers' && !reading ? 'His pay shows once he’s picked' : pays && way === 'one' && !wait ? 'New PO, not sent yet' : undefined}
+        toolsWide={!pays || !rows.length}
         tools={reading ? undefined : <>
           {pays && rows.length > 0 && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}
           {pays && rows.length > 0 && !wait && <PreviewButton disabled={!!look} onClick={() => setSending(way === 'few' ? 'ask' : 'see')} />}
           {(on?.length === 1 || listed) && (
-            <MoreTools bare={!pays || !rows.length} on={pays && b1 ? beside : undefined} onFlip={pays && b1 ? flip : undefined} est={on?.length === 1 ? () => see(on[0]) : undefined}>
+            <MoreTools on={pays && b1 ? beside : undefined} onFlip={pays && b1 ? flip : undefined} est={on?.length === 1 ? () => see(on[0]) : undefined}>
               {saves && <span className="sm:hidden"><MenuItem icon={<Save className="h-4 w-4" />} onSelect={() => send(false)} data-book-draft>Save as a draft</MenuItem></span>}
               {listed && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={remove} data-book-delete>Delete this PO</MenuItem></>}
             </MoreTools>
@@ -400,7 +401,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
           </div>
         ) : way === 'answers' ? <div className="flex w-full justify-end"><AskMore ask={ask!} /></div> : (
           <div className="flex min-h-10 w-full items-center gap-3 text-[0.9375rem] text-muted">
-            {listed && <button type="button" onClick={remove} className={cn(DELETE, 'md:hidden')} data-book-delete><Trash2 className="h-4 w-4" />Delete</button>}
+            {listed && <button type="button" onClick={remove} className={cn(DELETE, 'lg:hidden')} data-book-delete><Trash2 className="h-4 w-4" />Delete</button>}
             <span className="ml-auto text-right" data-book-hint>Pick an installer to see his price</span>
           </div>
         )}
@@ -508,14 +509,14 @@ function AskMore({ ask }: { ask: Ask }) {
 /** the same window as where it was made: the job and what he's paid on the green, the work beside it. Its state in the same
  *  tag as everywhere, one button for what's next; the rest under More. Something wrong (it didn't reach him, QuickBooks
  *  doesn't have it) is one line on top with what to do */
-export function IPOModal({ id, level }: { id: string; level: number }) {
+export function IPOModal({ id, cut, level }: { id: string; /** opened to try a discount */ cut?: boolean; level: number }) {
   const p = useStore((s) => s.ipos.find((x) => x.id === id))
   if (!p) return null
   /* (Dec 26, 22:41) not sent and not with David: the window it's made in, to go on with it */
-  if (p.status === 'Draft' && !withHim(p)) return <BookInstallerModal key={p.id} jobId={p.jobId} crew={blankPO(p) ? undefined : p.crew} instead={p.id} level={level} />
-  return <IPOWindow key={p.id} p={p} level={level} />
+  if (p.status === 'Draft' && !withHim(p)) return <BookInstallerModal key={p.id} jobId={p.jobId} crew={blankPO(p) ? undefined : p.crew} instead={p.id} cut={cut} level={level} />
+  return <IPOWindow key={p.id} p={p} cut={cut} level={level} />
 }
-function IPOWindow({ p, level }: { p: IPO; level: number }) {
+function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) {
   const s = useStore()
   const qb = useQb()
   /* changing a PO he already has: the lines are worked on here, then go to him as a new revision */
@@ -539,7 +540,7 @@ function IPOWindow({ p, level }: { p: IPO; level: number }) {
   const from = jobEsts(s, p.jobId).filter((e) => p.ests?.includes(e.id)), made = from.filter((e) => e.doc).map((e) => `#${e.doc}`)
   const see = from.length === 1 ? () => s.open({ t: 'qbest', id: from[0].id }) : undefined
   /* (Dec 30, 18:47) a discount asked for after his PO is out: tried here the same way */
-  const tr = useTry(workKey(p.ests), est, ratio.sold)
+  const tr = useTry(workKey(p.ests), est, ratio.sold, cut)
   const total = ratio.total
   const who = PEOPLE[p.crew].short
   const x = ipoStatus(p)

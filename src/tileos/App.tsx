@@ -207,7 +207,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     }
     case 'po': return <MaterialPOModal id={m.id} level={level} />
     case 'supplierorder': return <SupplierOrderModal level={level} />
-    case 'ipo': return <IPOModal id={m.id} level={level} />
+    case 'ipo': return <IPOModal id={m.id} cut={m.cut} level={level} />
     case 'hispage': return <HisPageModal m={m as any} level={level} />
     case 'sendday': return <SendDayModal day={m.day} level={level} />
     case 'pickday': return <PickDayModal level={level} />

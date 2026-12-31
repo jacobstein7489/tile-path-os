@@ -5,8 +5,9 @@ import type { Store } from '@/tileos/store'
 import type { IPO } from '@/tileos/data/field'
 import { curRev, revTotal, type EstRev } from '@/tileos/data/estimates'
 import { worthOf, worthKey } from './progressbill'
-import { surfaceItem, draftIPOLines } from './flows2'
-import { jobEsts, freeEsts, namedEsts } from './poest'
+import { surfaceItem, draftIPOLines, crewRate } from './flows2'
+import { jobEsts, freeEsts, namedEsts, poFromEstimates } from './poest'
+import type { QbEst } from './qbscope'
 import type { PersonKey } from '@/tileos/data/model'
 
 export const ipoTotal = (p: IPO) => p.lines.reduce((n, l) => n + l.amount, 0) + p.changes.filter((c) => c.status !== 'pending').reduce((n, c) => n + c.amount, 0)
@@ -71,6 +72,18 @@ export function crewQuotes(s: Store, jobId: string, crews: PersonKey[]): CrewQuo
     const pct = sold && total ? Math.round((total / sold) * 100) : undefined
     return { crew, total, pct, over: pct != null && pct > line, near: pct != null && pct > line - 5 && pct <= line, own, ...(usual ? { usual } : {}) }
   }).sort((a, b) => (a.total || Number.MAX_SAFE_INTEGER) - (b.total || Number.MAX_SAFE_INTEGER))
+}
+/** (Dec 30, 18:47) the lowest an installer's PO would be for these estimates, whether there's a yes to them yet or not, and how much of them
+ *  that is: of the installers with a price for all of the work (nobody has one: nothing to say). `list`: estimates as they're being written */
+export function lowestPO(s: Pick<Store, 'jobs' | 'items' | 'rules'>, jobId: string, ests: string[], crews: PersonKey[], list?: QbEst[]): { crew: PersonKey; total: number; pct: number; over: boolean } | undefined {
+  const sold = Math.round(namedEsts(ests, list).reduce((n, e) => n + e.total, 0))
+  if (sold <= 0) return undefined
+  const best = crews.flatMap((crew) => {
+    const ls = poFromEstimates(s, jobId, (id) => crewRate(s, crew, id), list, ests)?.lines || []
+    return ls.length && ls.every((l) => l.amount > 0) ? [{ crew, total: ls.reduce((n, l) => n + l.amount, 0) }] : []
+  }).sort((a, b) => a.total - b.total)[0]
+  const pct = best ? Math.round((best.total / sold) * 100) : 0
+  return best && { ...best, pct, over: pct > (s.rules?.laborPct || LABOR_LINE) }
 }
 /** the one to suggest: the lowest price within the budget — only when it's his alone (two at the same price: no
  *  "Lowest", nobody picked for you) */

@@ -41,7 +41,7 @@ export function PoSide({ name, sub, under, children, foot }: { name: string; sub
 /** a phone (and a narrow window): the same green as the top of the page */
 export function PoTop({ name, sub, sum, sumOf, note, under, children }: { name: string; sub?: React.ReactNode; sum?: string; sumOf?: React.ReactNode; note?: React.ReactNode; under?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="on-green relative overflow-hidden bg-forest-700 pb-4 pt-4 md:hidden" data-po-top>
+    <div className="on-green relative overflow-hidden bg-forest-700 pb-4 pt-4 lg:hidden" data-po-top>
       <PoStone className="-bottom-24 -right-16 h-64 w-64" />
       <div className="relative px-5 pr-16">
         <div className="break-words font-display text-[1.4375rem] font-bold leading-[1.15] tracking-[-0.02em] text-ink">{name}</div>
@@ -54,43 +54,43 @@ export function PoTop({ name, sub, sum, sumOf, note, under, children }: { name: 
   )
 }
 /* ---------------- the window they're in ---------------- */
-export function PoShell({ level, size, onClose, name, sub, under, side, sideFoot, top, sum, sumOf, note, title, tag, line, tools, always, sideWide, pin, footer, children }: {
+export function PoShell({ level, size, onClose, name, sub, under, side, sideFoot, top, sum, sumOf, note, title, tag, line, tools, toolsWide, always, sideWide, pin, footer, children }: {
   level: number; size: 'xl' | 'est'; onClose: () => void; /** more room on the green (boxes to type in) */ sideWide?: boolean
   /** the job, what's under its name, and what can be tried with its estimate */ name: string; sub?: React.ReactNode; under?: React.ReactNode
   /** on the green: a computer's side, a phone's top */ side?: React.ReactNode; sideFoot?: React.ReactNode; top?: React.ReactNode; sum?: string; /** a phone: whose it is, over the amount ("Philip’s pay", "Infinity") */ sumOf?: React.ReactNode; note?: React.ReactNode
-  /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode; /** its name on a phone too. 'line': and its one small button beside it, on the same line */ always?: boolean | 'line'; /** at the foot of what scrolls, always in sight */ pin?: React.ReactNode
+  /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode; /** …on a computer only */ toolsWide?: boolean; /** its name on a phone too. 'line': and its one small button beside it, on the same line */ always?: boolean | 'line'; /** at the foot of what scrolls, always in sight */ pin?: React.ReactNode
   footer: React.ReactNode; children: React.ReactNode
 }) {
   return (
-    <Modal level={level} size={size} tall fit inlineClose barClass="on-green !bg-forest-700" barName={name} onClose={onClose} title={`${title} · ${name}`} asideClass={cn('max-md:hidden', sideWide ? 'w-[22.5rem]' : size === 'xl' ? 'w-[21rem]' : 'w-[18rem]')}
+    <Modal level={level} size={size} tall fit inlineClose barClass="on-green !bg-forest-700" barName={name} onClose={onClose} title={`${title} · ${name}`} asideClass={cn('max-lg:hidden', sideWide ? 'w-[22.5rem]' : size === 'xl' ? 'w-[21rem]' : 'w-[18rem]')}
       aside={<PoSide name={name} sub={sub} under={under} foot={sideFoot}>{side}</PoSide>}
       header={
         <>
           <PoTop name={name} sub={sub} under={under} sum={sum} sumOf={sumOf} note={note}>{top}</PoTop>
           {/* a phone: his name is on the green already, so only what the green doesn't say */}
           {always ? (
-            <div className={cn('flex flex-wrap items-center gap-x-5 gap-y-3 px-7 pb-2 pt-3 max-md:px-4 max-md:pb-1 max-md:pt-5', level === 0 && (always === 'line' ? 'md:pr-[4.75rem] md:pt-6' : 'md:pr-[4.75rem] md:pt-[1.125rem]'))}><span className={cn(WIN_TITLE, 'min-w-0 flex-1', always !== 'line' && 'max-sm:basis-full')} data-po-who>{title}</span>{tools}</div>
+            <div className={cn('flex flex-wrap items-center gap-x-5 gap-y-3 px-7 pb-2 pt-3 max-lg:px-4 max-lg:pb-1 max-lg:pt-5', level === 0 && (always === 'line' ? 'lg:pr-[4.75rem] lg:pt-6' : 'lg:pr-[4.75rem] lg:pt-[1.125rem]'))}><span className={cn(WIN_TITLE, 'min-w-0 flex-1', always !== 'line' && 'max-sm:basis-full')} data-po-who>{title}</span>{tools}</div>
           ) : (
           /* (Dec 30, 18:47, Jacob: "make it a little cleaner, more crispy") his name, the small facts under it, and what can be done with
              all of it: one line, level with the ✕ */
-          <div className="flex flex-wrap items-start gap-x-4 gap-y-2.5 px-7 pb-2 pt-[1.375rem] max-md:px-4 max-md:pb-1 max-md:pt-3">
-            <div className={cn('min-w-0 flex-1 max-md:basis-full', !tag && 'max-md:hidden')}>
-              <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1"><span className={cn(WIN_TITLE, 'max-md:hidden')} data-po-who>{title}</span>{tag}{line && <span className="text-[0.9375rem] leading-snug text-muted md:hidden">{line}</span>}</div>
-              {line && <div className="mt-0.5 break-words text-[0.875rem] leading-snug text-muted max-md:hidden" data-po-line-facts>{line}</div>}
+          <div className="flex flex-wrap items-start gap-x-4 gap-y-2.5 px-7 pb-2 pt-[1.5rem] max-lg:px-4 max-lg:pb-1 max-lg:pt-3">
+            <div className={cn('min-w-0 flex-1 max-lg:basis-full', !tag && 'max-lg:hidden')}>
+              <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1"><span className={cn(WIN_TITLE, 'max-lg:hidden')} data-po-who>{title}</span>{tag}{line && <span className="text-[0.9375rem] leading-snug text-muted lg:hidden">{line}</span>}</div>
+              {line && <div className="mt-0.5 break-words text-[0.875rem] leading-snug text-muted max-lg:hidden" data-po-line-facts>{line}</div>}
             </div>
-            {tools && <span className={cn('flex shrink-0 items-center gap-2 max-md:w-full max-md:has-[>.max-md\\:hidden:only-child]:hidden', level === 0 && 'md:mr-[3.25rem]')} data-po-tools>{tools}</span>}
+            {tools && <span className={cn('flex shrink-0 items-center gap-2 max-lg:w-full', level === 0 && 'lg:mr-[3.25rem]', toolsWide && 'max-lg:hidden')} data-po-tools>{tools}</span>}
           </div>
           )}
         </>
       }
-      bodyClass="px-7 max-md:px-4" footer={footer} footerClass="px-7 max-md:px-4"
+      bodyClass="px-7 max-lg:px-4" footer={footer} footerClass="px-7 max-lg:px-4"
     >
       {/* (Dec 29, 10:16, Jacob: "it's like scrolling behind it") the room over the first line is part of what scrolls: as a
           padding, the lines showed in it over the pinned names */}
       <div className="flex min-h-full flex-col">
-        <div className="h-3 shrink-0 max-md:h-2.5" aria-hidden />
+        <div className="h-3 shrink-0 max-lg:h-2.5" aria-hidden />
         {children}
-        {pin ? <div className="sticky bottom-0 z-[7] mt-auto bg-[linear-gradient(to_top,var(--color-white)_calc(100%-1rem),transparent)] pb-3 pt-5 max-md:pb-2.5" data-po-pin>{pin}</div> : <div className="h-6 shrink-0" aria-hidden />}
+        {pin ? <div className="sticky bottom-0 z-[7] mt-auto bg-[linear-gradient(to_top,var(--color-white)_calc(100%-1rem),transparent)] pb-3 pt-5 max-lg:pb-2.5" data-po-pin>{pin}</div> : <div className="h-6 shrink-0" aria-hidden />}
       </div>
     </Modal>
   )
@@ -158,7 +158,7 @@ export function PoSum({ total, share, est, edit, kept }: { total: number; share?
   return (
     <>
       {kept}
-      <div className="relative overflow-hidden rounded-[0.875rem] bg-forest-700 text-[1.0625rem] font-semibold text-[#f6f3ec] shadow-[0_0.5rem_1.25rem_-0.75rem_rgba(28,48,40,.55)]" data-po-sum>
+      <div className="relative overflow-hidden rounded-[0.875rem] border border-forest-700 bg-forest-700 text-[1.0625rem] font-semibold text-[#f6f3ec] shadow-[0_0.5rem_1.25rem_-0.75rem_rgba(28,48,40,.55)]" data-po-sum>
         <div className={cn(AREA_COLS(true, edit, !!est), 'min-h-[3.25rem] py-2 max-sm:!flex max-sm:min-h-12 max-sm:justify-between max-sm:gap-x-4')}>
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-4 max-sm:order-2">
             <span className="max-sm:hidden">Total</span>
@@ -232,7 +232,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
   return (
     <div data-po-table data-beside={est ? '1' : '0'} ref={box}>
       {lines.length > 0 && (
-        <div className={cn(G, 'sticky top-0 z-[6] min-h-9 bg-white text-[0.8125rem] font-medium text-muted max-sm:static max-sm:flex max-sm:justify-between')}>
+        <div className={cn(G, 'sticky top-0 z-[6] min-h-9 border-x border-transparent bg-white text-[0.8125rem] font-medium text-muted max-sm:static max-sm:flex max-sm:justify-between')}>
           {named ? <button type="button" onClick={() => setShut(allShut ? {} : Object.fromEntries(areas.map((a) => [a.key, true])))} className="-ml-1 justify-self-start whitespace-nowrap rounded-md px-1 py-1 text-left font-medium text-muted transition hover:text-ink" data-po-fold={allShut ? 'open' : 'shut'}>{areas.length} {areas.length === 1 ? 'area' : 'areas'}{areas.length > 1 && <span className="ml-2.5 font-semibold text-brand-700">{allShut ? 'Open all' : 'Close all'}</span>}</button> : <span>Work</span>}
           <span className={HEAD}>Qty</span>
           {prices && <><span className={HEAD}>Rate</span><span className={HEAD}>Pay</span>{est && <span className="text-right max-sm:hidden">Estimate</span>}</>}
@@ -245,7 +245,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
         {/* (Dec 29, 17:18, Jacob: "the estimate has first floor, second floor, basement. Try to see if you can display it this way")
             its heading, the way the estimate has it, with what the floor comes to under the same columns */}
         {f.floor && (
-          <h3 className={cn(AREA, 'mb-2 mt-0 items-baseline font-display text-[1.125rem] font-bold tracking-[-0.01em] text-forest-700', at0 > 0 ? 'mt-6' : 'mt-2')} data-po-floor={f.floor}>
+          <h3 className={cn(AREA, 'mb-2 mt-0 items-baseline border-x border-transparent font-display text-[1.125rem] font-bold tracking-[-0.01em] text-forest-700', at0 > 0 ? 'mt-6' : 'mt-2')} data-po-floor={f.floor}>
             <span className="min-w-0 break-words">{f.floor}</span>
             {prices && <span className={cn('whitespace-nowrap text-right text-[1rem] tnum tracking-normal', edit && 'pr-2')} data-po-floor-sum>{fmtMoney(f.areas.reduce((n, a) => n + a.sum, 0))}</span>}
             {est && <span className="text-right text-[0.9375rem] font-normal tnum tracking-normal text-forest-500 max-sm:hidden">{money(f.areas.reduce((n, a) => n + soldIn(a), 0))}</span>}
@@ -333,7 +333,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
         {edit && !locked && <button type="button" onClick={() => addIn()} className="mt-1 inline-flex h-10 items-center gap-2 rounded-lg px-4 text-left text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-wash max-sm:px-3" data-po-add><Plus className="h-4 w-4" />Add a line</button>}
       </div>
       {est && lines.length > 0 && ([[Math.abs(rest) >= 1, 'On the estimate, not on this PO', rest, 'data-po-rest'], [!!est.cut, 'The discount you’re trying', -(est.cut || 0), 'data-po-cut']] as [boolean, string, number, string][]).map(([on, words, n, mark]) => on && (
-        <div key={mark} className={cn(AREA, 'min-h-9 text-[0.9375rem] text-muted max-sm:hidden')} {...{ [mark]: '' }}>
+        <div key={mark} className={cn(AREA, 'min-h-9 border-x border-transparent text-[0.9375rem] text-muted max-sm:hidden')} {...{ [mark]: '' }}>
           <span>{words}</span><span /><span className="text-right tnum">{n < 0 ? `-${fmtMoney(-n)}` : fmtMoney(n)}</span>{edit && <span />}
         </div>
       ))}
