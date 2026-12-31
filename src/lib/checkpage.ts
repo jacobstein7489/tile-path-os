@@ -4,11 +4,12 @@
  * the work area by area with the estimate beside his pay, every number a box, many changed at once, and at the foot, in
  * sight the whole time, the total, how much of the estimate it is, and its two buttons. Plain HTML; served by
  * pocheck.server, shown before it goes by sendpo */
-import { bulkGroups, isFloor, isWall } from "@/tileos/features/pobulk";
+import { bulkGroups, isFloor, isWall, stoneOf } from "@/tileos/features/pobulk";
+import { memoSays } from "./memo";
 import { areaParts, byFloor, underFloor } from "./estheads";
 import { esc } from "./visitpage";
 import { briefOf, cash as money, stampOf, sumBefore, sumOf, unitOf, type Line } from "./poline";
-import { head, perOf, plain, SCRIPT, shell } from "./popage";
+import { head, perOf, plain, SCRIPT, shell, told } from "./popage";
 
 export type CheckPage = {
   /** who looks it over, who it's for, who made it */
@@ -57,7 +58,7 @@ const CSS = `
     .ck .a > summary, .ck .a[open] > summary { display: grid; grid-template-columns: 16px minmax(0,1fr) 96px 78px 32px; gap: 12px; min-height: 42px; padding: 6px 16px; } .ck .a > summary::after { order: -1; margin: -5px 0 0 2px; border-color: #3f6b58; } .ck .a[open] > summary::after { margin-top: 4px; } .ck .a > summary > b { padding-right: 9px; } .ck .a > summary > b small { display: none; }
     .ck .fl { display: grid; grid-template-columns: minmax(0,1fr) 96px 78px 32px; gap: 12px; padding: 0 17px; } .ck .fl [data-fsum] { padding-right: 9px; text-align: right; } .ck .fl .sd { display: block; text-align: right; font-size: 15px; font-weight: 400; color: #5a7a6c; }
     .ck .a > summary .sd { display: block; text-align: right; font-size: 15px; font-weight: 400; font-variant-numeric: tabular-nums; color: #5a7a6c; }
-    .ck .e { display: grid; grid-template-columns: ${COLS}; gap: 12px; align-items: center; min-height: 40px; padding: 3px 16px; } .ck .n { padding: 0; font-weight: 400; } .ck .es { display: none; }
+    .ck .e { display: grid; grid-template-columns: ${COLS}; gap: 12px; align-items: center; min-height: 40px; padding: 3px 16px; } .ck .n { padding: 0; font-weight: 400; } .ck .n .mm { display: inline; margin-left: 10px; } .ck .es { display: none; }
     .ck .g { display: contents; } .ck .g label { font-size: 0; } .ck .g .m::before { left: 9px; bottom: 6px; font-size: 14px; } .ck .q[data-u]::after { content: attr(data-u); position: absolute; right: 9px; bottom: 5px; font-size: 14px; color: #6f6a60; } .ck .q[data-u] input { padding-right: 32px !important; }
     .ck .a > summary > span > small, .ck .a[open] > summary > span > small { display: inline; margin-left: 10px; } .ck .e .x { opacity: 0; } .ck .e:hover .x, .ck .e .x:focus-visible { opacity: 1; }
     .ck .e input:not([type=hidden]) { height: 32px; margin: 0; border-radius: 9px; padding: 0 9px; font-size: 15px; } .ck .e .ec { order: 5; text-align: right; font-size: 15px; color: #6f6a60; font-variant-numeric: tabular-nums; } .ck .x { order: 6; position: static; width: 32px; height: 32px; font-size: 21px; }
@@ -125,12 +126,14 @@ export function renderCheck(p: CheckPage, o: { changed?: boolean; failed?: boole
   const title = `${p.to}’s PO · ${p.job}`;
   if (p.said || p.gone) return answered(p, share);
   /* the kinds of work, for many at once: the same groups as the office's */
-  const groups = bulkGroups(p.lines), code = new Map(groups.filter((g) => g.what.startsWith("item:")).map((g, i) => [g.what.slice(5), `i${i}`]));
-  const kindOf = (l: Line) => ["all", isFloor(l) ? "floors" : "", isWall(l) ? "walls" : "", code.get(l.itemId || l.item.trim().toLowerCase()) || ""].filter(Boolean).join(" ");
+  const groups = bulkGroups(p.lines), code = new Map(groups.filter((g) => /^(?:item|stone):/.test(g.what)).map((g, i) => [g.what, `i${i}`]));
+  const kindOf = (l: Line) => ["all", isFloor(l) ? "floors" : "", isWall(l) ? "walls" : "", code.get(`item:${l.itemId || l.item.trim().toLowerCase()}`) || "", code.get(`stone:${stoneOf(l)}`) || ""].filter(Boolean).join(" ");
   const est = (i: number) => p.est?.lines[i] || 0;
+  /* (Dec 30, 20:34) what matters of the estimate's memo, the same as the office sees */
+  const says = (l: Line, i: number) => memoSays(l.note, l.item, p.lines.some((x, k) => k !== i && x.item === l.item && (x.room || "") === (l.room || "")));
   const line = (l: Line, i: number) => {
     const u = unitOf(l), per = perOf(u).replace(/^./, (c) => c.toUpperCase()), e = est(i);
-    return `<div class="e" data-g="${kindOf(l)}"${/^SF$/i.test(u) ? ` data-u="SF"` : ""}><input type="hidden" name="k" value="${i}"><input type="hidden" name="item" value="${esc(l.item)}"><div class="n">${esc(l.item)}${l.note ? `<small>${esc(l.note)}</small>` : ""}${e ? `<small class="es">Estimate ${money(e)}</small>` : ""}</div><button class="x" type="button" aria-label="Delete ${esc(l.item)}">×</button><div class="g">${cell("qty", l.n && u ? u : "How much", l.n ? two(l.n) : "", { cls: "q", unit: l.n ? u : "", hint: l.n ? "" : l.qty })}${cell("rate", per, l.rate ? two(l.rate) : "")}${cell("pay", "Pay", l.amount ? two(l.amount) : "")}</div><span class="ec">${e ? money(e) : ""}</span></div>`;
+    return `<div class="e" data-g="${kindOf(l)}"${/^SF$/i.test(u) ? ` data-u="SF"` : ""}><input type="hidden" name="k" value="${i}"><input type="hidden" name="item" value="${esc(l.item)}"><div class="n">${esc(l.item)}${says(l, i) ? `<small class="mm">${told(says(l, i))}</small>` : ""}${e ? `<small class="es">Estimate ${money(e)}</small>` : ""}</div><button class="x" type="button" aria-label="Delete ${esc(l.item)}">×</button><div class="g">${cell("qty", l.n && u ? u : "How much", l.n ? two(l.n) : "", { cls: "q", unit: l.n ? u : "", hint: l.n ? "" : l.qty })}${cell("rate", per, l.rate ? two(l.rate) : "")}${cell("pay", "Pay", l.amount ? two(l.amount) : "")}</div><span class="ec">${e ? money(e) : ""}</span></div>`;
   };
   const areas: { room: string; floor: string; at: number[] }[] = [];
   p.lines.forEach((l, i) => { const r = (l.room || "").trim(); let a = areas.find((x) => x.room.toLowerCase() === r.toLowerCase()); if (!a) areas.push((a = { room: r, floor: "", at: [] })); a.floor ||= l.floor || ""; a.at.push(i); });
@@ -140,14 +143,14 @@ export function renderCheck(p: CheckPage, o: { changed?: boolean; failed?: boole
   const work = byFloor(areas).map((f) => `<div data-fl>${f.floor ? `<h2 class="fl"><span>${esc(f.floor)}</span><span data-fsum>${payIn(f.areas.flatMap((a) => a.at))}</span><span class="sd">${p.est ? money(f.areas.reduce((k, a) => k + soldIn(a), 0)) : ""}</span></h2>` : ""}${f.areas.map((a) => {
     const r = underFloor(a.room, f.floor), w = r ? areaParts(r) : { name: named && !a.room ? "More work" : "The work", more: "" }, n = a.at.length;
     const sold = soldIn(a), bare = a.at.some((i) => !(p.lines[i].amount > 0));
-    return `<details class="a"${few || bare ? " open" : ""}><summary><span>${esc(w.name)}<small>${esc([w.more, `${n}\u00a0${n === 1 ? "line" : "lines"}`].filter(Boolean).join(" · "))}</small></span><b><span data-asum>${payIn(a.at)}</span>${sold ? `<small>of ${money(sold)}</small>` : ""}</b><span class="sd">${sold ? money(sold) : ""}</span></summary>${a.at.map((i) => line(p.lines[i], i)).join("")}</details>`;
+    return `<details class="a"${few || bare ? " open" : ""}><summary><span>${esc(w.name)}<small>${told([w.more, a.at.map((i) => p.lines[i].about).find(Boolean), `${n}\u00a0${n === 1 ? "line" : "lines"}`].filter(Boolean).join(" · "))}</small></span><b><span data-asum>${payIn(a.at)}</span>${sold ? `<small>of ${money(sold)}</small>` : ""}</b><span class="sd">${sold ? money(sold) : ""}</span></summary>${a.at.map((i) => line(p.lines[i], i)).join("")}</details>`;
   }).join("")}</div>`).join("");
   return shell({
     title, cls: "ck", css: CSS, sub: `${money(total)}. Open it to approve it or change it.`, head: head(p, `${p.to}’s pay · ${p.id}`, total, { live: true, shareHtml: share }),
     body: `${o.changed ? `<div class="said new">The office changed it while you had it open. Here it is now.</div>` : ""}${o.failed ? `<div class="said new">It didn’t go through. Please try again.</div>` : ""}<p class="hi">Hi ${esc(p.name)}, ${p.change ? `${to} has this PO already. This is a change to it, for you to approve.` : `this one is for you to approve. Then it goes right to ${to}.`}${few ? " Tap any number to change it." : `<span class="slim"> Tap an area to open it, and any number to change it.</span><span class="wide"> Tap any number to change it.</span>`}</p>
   <form method="post" id="f" data-edit data-main data-sold="${p.sold || 0}" data-limit="${limit}" data-also="${p.also?.sum || 0}"><button disabled hidden></button><input type="hidden" name="v" value="${stampOf(p.lines)}">
   <div class="tl"><span>${areas.length} ${areas.length === 1 ? "area" : "areas"}</span>${areas.length > 1 ? `<button type="button" data-all>Open all</button>` : ""}<button type="button" class="bb" data-bulk>Bulk edit</button></div>
-  <section class="bk" hidden><h2>Bulk edit<button type="button" data-shut aria-label="Close">×</button></h2><div class="bg"><select data-what aria-label="What to change">${groups.map((g) => `<option value="${g.what.startsWith("item:") ? code.get(g.what.slice(5)) : g.what}"${g.what === "floors" ? " selected" : ""}>${g.under ? "\u00a0\u00a0\u00a0\u00a0" : ""}${esc(g.label)} (${g.lines})</option>`).join("")}</select><select data-how aria-label="How"><option value="rate">Set the rate to $</option><option value="down">Lower the pay by %</option><option value="up">Raise the pay by %</option><option value="less">Lower the square feet by %</option></select><input class="v" data-val inputmode="decimal" autocomplete="off" placeholder="0" aria-label="How much"></div><button type="button" class="btn yes" data-go disabled>Change them</button></section>
+  <section class="bk" hidden><h2>Bulk edit<button type="button" data-shut aria-label="Close">×</button></h2><div class="bg"><select data-what aria-label="What to change">${groups.map((g) => `<option value="${code.get(g.what) || g.what}"${g.what === "floors" ? " selected" : ""}>${g.under ? "\u00a0\u00a0\u00a0\u00a0" : ""}${esc(g.label)} (${g.lines})</option>`).join("")}</select><select data-how aria-label="How"><option value="rate">Set the rate to $</option><option value="down">Lower the pay by %</option><option value="up">Raise the pay by %</option><option value="less">Lower the square feet by %</option></select><input class="v" data-val inputmode="decimal" autocomplete="off" placeholder="0" aria-label="How much"></div><button type="button" class="btn yes" data-go disabled>Change them</button></section>
   <div class="did" hidden><span></span><button type="button">Undo</button></div>
   <div class="ch"><span>Work</span><span>Qty</span><span>Rate</span><span>Pay</span><span>${p.est ? "Estimate" : ""}</span><span></span></div>
   ${work}<div class="new">${BLANK}</div><button class="add" type="button" data-add>+ Add a line</button>

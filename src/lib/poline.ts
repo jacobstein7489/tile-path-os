@@ -1,7 +1,7 @@
 /* (Dec 26) An installer's PO, its lines: worked out and said the same way on the office's screens, on the page someone
  * looks it over on, and on the installer's own. No store, no server */
 import { areaParts } from "./estheads";
-export type Line = { item: string; qty: string; amount: number; itemId?: string; n?: number; rate?: number; room?: string; floor?: string; note?: string };
+export type Line = { item: string; qty: string; amount: number; itemId?: string; n?: number; rate?: number; room?: string; floor?: string; note?: string; about?: string };
 /** (Dec 28, 19:19, Jacob: "it says check the PO, opens up a 404 message") what the published site answers when it has the
  *  PO pages this code makes links to (routes/p/$token, "ready"). An older one doesn't: a link to it would open a 404 */
 export const PAGES = "tileos-pages 4";

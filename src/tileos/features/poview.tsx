@@ -16,6 +16,7 @@ import { SearchSelect } from '@/tileos/components/ui/select'
 import { askDelete } from '@/tileos/components/ui/sure'
 import { Stone } from '@/tileos/components/ui/stone'
 import { areaParts, byFloor, underFloor } from '@/lib/estheads'
+import { memoAll, memoSays, pieces } from '@/lib/memo'
 import type { Beside } from './podraft'
 import { areasOf, bulkApply, bulkGroups, bulkStart, type BulkDone, type BulkHow, type BulkRow, type BulkWhat } from './pobulk'
 
@@ -177,7 +178,10 @@ export function PoSum({ total, share, est, edit, kept }: { total: number; share?
     </>
   )
 }
-export function PoAreas({ lines, changes = [], onChange, prices = true, beside, hot, locked, none, folded, onBulk, find, was }: {
+/** (Dec 30, 20:34, Jacob: "marble we pay more, so I do need it to show that detail") words with the stone in them standing out */
+export const Said = ({ t }: { t: string }) => <>{pieces(t).map((x, i) => (x.stone ? <b key={i} className="font-semibold text-warn-700" data-stone>{x.t}</b> : x.t))}</>
+export function PoAreas({ lines, changes = [], onChange, prices = true, beside, hot, locked, none, folded, onBulk, find, was, whole }: {
+  /** all of each line's memo, not only what matters in it */ whole?: boolean
   /** (being made) what a line was before it was changed: small, under its name */ was?: (l: L) => string
   lines: L[]; changes?: IPO['changes']; onChange?: (ls: IPOLine[], did?: Typed) => void; prices?: boolean
   beside?: Beside
@@ -220,7 +224,11 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
   const named = areas.length > 1 || !!areas[0]?.room
   const floors = byFloor(areas)
   const allShut = areas.length > 0 && areas.every((a) => shut[a.key])
-  const say = (l: L) => l.note && <span className="block break-words pb-0.5 text-[0.8125rem] leading-snug text-muted">{l.note}</span>
+  /* what the estimate says of a line that matters: marble, a design, a comment. The same work on two lines of a room: what tells them apart */
+  const say = (l: L, a: (typeof areas)[number], more?: string) => {
+    const t = whole ? memoAll(l.note, l.item) : memoSays(l.note, l.item, a.lines.some((x) => x.l !== l && x.l.item === l.item))
+    return t && <span className={cn('min-w-0 break-words text-[0.875rem] leading-snug text-ink-2', more)} data-po-memo><Said t={t} /></span>
+  }
   const HEAD = cn('text-right max-sm:hidden', edit && 'pr-2')
   const still = locked ? { readOnly: true, tabIndex: -1 } : {}
   const cell = (more?: string | false, i?: number) => cn(CELL, i != null && lit.has(i) && 'font-semibold text-forest-600', locked && 'pointer-events-none', more)
@@ -255,14 +263,14 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
         <div className={cn('overflow-hidden rounded-[0.75rem] border border-line bg-pure', at0 > 0 && !f.floor && 'mt-4')}>
         {f.areas.map((a, at1) => {
           const n = areaName(a.room, f.floor), closed = !!shut[a.key] && named, bare = a.lines.filter((x) => !x.l.amount).length
-          const more = [n.more, closed ? `${a.lines.length}\u00a0${a.lines.length === 1 ? 'line' : 'lines'}` : '', closed && prices && bare ? `${bare} with no price` : ''].filter(Boolean).join(' · ')
+          const more = [n.more, a.lines.find((x) => x.l.about)?.l.about, closed ? `${a.lines.length}\u00a0${a.lines.length === 1 ? 'line' : 'lines'}` : '', closed && prices && bare ? `${bare} with no price` : ''].filter(Boolean).join('\u00a0· ')
           return (
             <section key={a.key} className={cn(at1 > 0 && 'border-t border-line')} data-po-area={a.room || 'work'}>
               {named && (
                 <div className={cn(AREA, 'min-h-10 bg-[#ebf2ed] py-1.5')} data-po-room>
                   <button type="button" onClick={() => setShut((m) => ({ ...m, [a.key]: !m[a.key] }))} aria-expanded={!closed} className="-ml-1 flex min-w-0 items-center gap-1.5 rounded-md pl-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-forest-300">
                     <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-forest-500 transition-transform', closed && '-rotate-90')} strokeWidth={2.6} aria-hidden />
-                    <span className="min-w-0 break-words leading-snug"><span className="text-[0.9375rem] font-semibold text-forest-800" data-po-room-name>{n.name}</span>{more && <span className="ml-2 text-[0.8125rem] text-forest-500 max-sm:ml-0 max-sm:block">{more}</span>}</span>
+                    <span className="min-w-0 break-words leading-snug"><span className="text-[0.9375rem] font-semibold text-forest-800" data-po-room-name>{n.name}</span>{more && <span className="ml-2 text-[0.8125rem] text-forest-500 max-sm:ml-0 max-sm:block" data-po-room-more><Said t={more} /></span>}</span>
                   </button>
                   {prices && <span className={cn('whitespace-nowrap text-right text-[0.9375rem] font-semibold tnum text-forest-800', edit && 'pr-2')} data-po-area-sum>{fmtMoney(a.sum)}{est && !!soldIn(a) && <span className="block text-[0.8125rem] font-normal text-forest-500 sm:hidden">of {fmtMoney(soldIn(a))}</span>}</span>}
                   {est && <span className="text-right text-[0.9375rem] tnum text-forest-500 max-sm:hidden" data-po-area-sold>{money(soldIn(a))}</span>}
@@ -277,21 +285,21 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
                 </div>
               )}
               {!closed && a.lines.map(({ l, i }, at) => {
-                const s1 = est?.of(l, i)
+                const s1 = est?.of(l, i), m1 = edit && say(l, a, 'max-sm:-mt-0.5 max-sm:block max-sm:pb-1')
                 return edit ? (
                   <div key={l.k || `${i}|${lines.length}`} className={cn(G, PHONE, 'group/line min-h-10 py-[0.1875rem] transition-colors max-sm:py-1.5', at > 0 && 'border-t border-line-2', lit.has(i) && 'bg-[#f1f7f3]')} data-po-line={l.itemId || i} data-po-hot={lit.has(i) ? '' : undefined}>
-                    <span className={cn('min-w-0', prices && 'max-sm:[grid-area:1/1/2/4]')}>
+                    <span className={cn('min-w-0 sm:flex sm:flex-wrap sm:items-center sm:gap-x-2.5', prices && 'max-sm:[grid-area:1/1/2/4]')}>
                       {/* a line typed in here is named here; the estimate's own keep its words */}
-                      <textarea rows={1} defaultValue={l.item} placeholder="The work" aria-label="The work" {...still} onBlur={(e) => { const v = e.target.value.replace(/\s+/g, ' ').trim(); if (v !== l.item) set(i, (y) => ({ ...y, item: v })) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} className={cn(CELL, '-ml-[0.5625rem] block !h-auto w-[calc(100%+0.5625rem)] resize-none break-words py-1 text-left leading-[1.375rem] [field-sizing:content] [@media(hover:hover)]:group-hover/line:bg-transparent', !l.item && '!bg-warn-50', locked && 'pointer-events-none')} data-po-work />
-                      {say(l)}
-                      {was?.(l) && <span className="block pb-0.5 text-[0.8125rem] leading-snug tnum text-forest-500" data-po-was>{was(l)}</span>}
+                      <textarea rows={1} defaultValue={l.item} placeholder="The work" aria-label="The work" {...still} onBlur={(e) => { const v = e.target.value.replace(/\s+/g, ' ').trim(); if (v !== l.item) set(i, (y) => ({ ...y, item: v })) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }} className={cn(CELL, '-ml-[0.5625rem] block !h-auto w-[calc(100%+0.5625rem)] resize-none break-words py-1 text-left leading-[1.375rem] [field-sizing:content] [@media(hover:hover)]:group-hover/line:bg-transparent', !!m1 && 'sm:supports-[field-sizing:content]:w-auto sm:supports-[field-sizing:content]:max-w-full', !l.item && '!bg-warn-50', locked && 'pointer-events-none')} data-po-work />
+                      {m1}
+                      {was?.(l) && <span className="block w-full pb-0.5 text-[0.8125rem] leading-snug tnum text-forest-500" data-po-was>{was(l)}</span>}
                     </span>
                     <input inputMode="decimal" key={`q${l.n}`} defaultValue={l.n ? l.qty || l.n : ''} placeholder={l.qty || 'Qty'} aria-label="How much" {...still} onBlur={(e) => { const n1 = num(e.target.value), u = e.target.value.replace(/^[\d,.\s]+/, '').trim() || unitOf(l), q = n1 ? `${n1.toLocaleString('en-US')} ${u}`.trim() : ''; if (n1 !== (l.n || 0) || (n1 && q !== l.qty)) set(i, (y) => ({ ...y, n: n1 || undefined, qty: q, amount: n1 && y.rate ? Math.round(n1 * y.rate) : y.amount }), 'qty') }} className={cell(prices && 'max-sm:-ml-2 max-sm:w-[5.5rem] max-sm:text-left max-sm:[grid-area:2/1/3/2]', i)} data-po-qty />
                     {prices && <>
                       <span className="flex items-center sm:contents max-sm:[grid-area:2/2/3/3]"><span className="text-[0.875rem] text-faint sm:hidden" aria-hidden>×</span>
                         <input inputMode="decimal" key={`r${l.rate}`} defaultValue={l.rate ? cents(l.rate) : ''} placeholder="Rate" aria-label="His rate" {...still} onBlur={(e) => { const r = num(e.target.value); if (r !== (l.rate || 0)) set(i, (y) => ({ ...y, rate: r || undefined, amount: r && y.n ? Math.round(r * y.n) : y.amount }), 'rate') }} className={cell('max-sm:w-[4.5rem] max-sm:text-left', i)} data-po-rate />
                       </span>
-                      <input inputMode="decimal" key={`a${l.amount}`} defaultValue={l.amount ? fmtMoney(l.amount) : ''} placeholder="Pay" aria-label="His pay" {...still} onBlur={(e) => { const p = num(e.target.value); if (p !== l.amount) set(i, (y) => ({ ...y, amount: p, rate: y.n && p ? Math.round((p / y.n) * 100) / 100 : undefined }), 'pay') }} className={cell(cn('font-medium max-sm:w-[5.75rem] max-sm:[grid-area:1/4/2/5]', !l.amount && '!bg-warn-50'), l.amount ? i : undefined)} data-po-pay={l.amount ? '' : 'none'} />
+                      <input inputMode="decimal" key={`a${l.amount}`} defaultValue={l.amount ? fmtMoney(l.amount) : ''} placeholder="Pay" aria-label="His pay" {...still} onBlur={(e) => { const p = num(e.target.value); if (p !== l.amount) set(i, (y) => ({ ...y, amount: p, rate: y.n && p ? Math.round((p / y.n) * 100) / 100 : undefined }), 'pay') }} className={cell(cn('font-medium max-sm:w-[5.75rem] max-sm:self-start max-sm:[grid-area:1/4/2/5]', !l.amount && '!bg-warn-50'), l.amount ? i : undefined)} data-po-pay={l.amount ? '' : 'none'} />
                       {est && <span className="text-right text-[0.9375rem] tnum text-muted max-sm:hidden" data-po-sold>{money(s1)}</span>}
                       {!!s1 && <span className="self-center justify-self-end pr-2 text-[0.8125rem] tnum text-muted sm:hidden [grid-area:2/3/3/5]">of {fmtMoney(s1)}</span>}
                     </>}
@@ -299,7 +307,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
                   </div>
                 ) : (
                   <div key={i} className={cn(G, PHONE, 'min-h-10 py-2 text-[0.9375rem] leading-snug', at > 0 && 'border-t border-line-2')} data-po-line={l.itemId || i}>
-                    <span className="min-w-0 break-words text-ink">{l.item}{say(l)}{prices && <span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${cents(l.rate)}` : ''}</span>}</span>
+                    <span className="min-w-0 break-words text-ink">{l.item}{say(l, a, 'sm:ml-2.5 max-sm:block')}{prices && <span className="block text-[0.8125rem] text-muted sm:hidden">{l.qty}{l.rate ? ` × ${cents(l.rate)}` : ''}</span>}</span>
                     <span className={cn('text-right tnum text-ink-2', prices && 'max-sm:hidden')}>{l.qty}</span>
                     {prices && <>
                       <span className="text-right tnum text-ink-2 max-sm:hidden">{l.rate ? cents(l.rate) : ''}</span>

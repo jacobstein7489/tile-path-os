@@ -17,7 +17,8 @@ import { cn } from '@/tileos/lib/utils'
 import { md } from '@/tileos/lib/today'
 import { qbEstimatesAll, qbEstimatesCached, qbEstimatesKept, estStanding, matchScore, surelyFor, fitOf, type QbEst, QB_EST_CHANGED, QB_EST_MARKED } from './qbscope'
 import type { QbEstLine } from '@/lib/quickbooks'
-import { headParts, isHeading } from '@/lib/estheads'
+import { headParts, isDash, isHeading } from '@/lib/estheads'
+import { onlySays } from '@/lib/memo'
 import { qbLive } from './qbsync'
 import { EstShell, EstWork, type Sum, type WorkRoom } from './estlook'
 import { useSales, placesOf, standOf, standKey } from './reportsales'
@@ -154,6 +155,9 @@ export function qbRooms(x: Pick<QbEst, 'lines'>): { /** the room, in the estimat
   let floor: string | undefined
   for (const l of x.lines.filter((y) => y.amount || y.desc)) {
     if (isRoomLine(l)) {
+      /* (Dec 30) "MARBLE" right under a room's name: about the room, not a room of its own */
+      const up = out[out.length - 1]
+      if (up?.name && !up.lines.some((y) => y.amount || (y.item && !isDash(y.item))) && onlySays(l.desc)) { up.lines.push(l); continue }
       const said = headSaid(l.desc), f = floorIn(said)
       if (f) floor = f.floor
       out.push({ name: f ? f.room : said, floor, lines: [] })

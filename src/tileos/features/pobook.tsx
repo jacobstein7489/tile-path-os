@@ -3,7 +3,7 @@
  * make sure it's beautiful, nicely put together") An installer's PO, being made and out, in one kind of window: the job and
  * who gets it on Cobblestone's green, the work beside it area by area. What's typed is kept by itself, his prices too */
 import * as React from 'react'
-import { Building2, Check, ChevronDown, Clock, Eye, EyeOff, FilePen, FileText, MoreHorizontal, Save, Send, SlidersHorizontal, Trash2, XCircle } from 'lucide-react'
+import { AlignLeft, Building2, Check, ChevronDown, Clock, Eye, EyeOff, FilePen, FileText, MoreHorizontal, Save, Send, SlidersHorizontal, Trash2, XCircle } from 'lucide-react'
 import { useStore, meOf } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -38,7 +38,7 @@ import { sendToCheck, checkFromMine, deliverCheck, withHim, sentBack, looksItOve
 import { askInstallers, deliverAsk, giveJob, closeAsk } from './poask'
 import { crewHas, fillCrewPrices, keepCrewRates } from './crewprices'
 import type { BulkDone, BulkHow, BulkWhat } from './pobulk'
-import { BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoShell, PoSum, type CrewRow, type Kept, type Typed } from './poview'
+import { BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoShell, PoSum, Said, type CrewRow, type Kept, type Typed } from './poview'
 import { SeePo, SendAsk, SendPo } from './sendpo'
 import { poGot, poStuck } from './waline'
 import { CheckerSaid } from './pochanges'
@@ -56,20 +56,24 @@ const WARN_ROW = 'mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.87
 const QUIET = 'shrink-0 text-[0.9375rem] font-medium text-brand-700 hover:underline'
 const sameName = (a?: string, b?: string) => !!a && !!b && a.toLowerCase().replace(/[^a-z0-9]+/g, '') === b.toLowerCase().replace(/[^a-z0-9]+/g, '')
 
-/** the customer's prices beside his: the way it was left on this device */
-const BESIDE = 'tileos-po-estimate'
-function useBeside(): [boolean, () => void] {
-  const [on, setOn] = React.useState(() => { try { return localStorage.getItem(BESIDE) !== '0' } catch { return true } })
-  return [on, () => { try { localStorage.setItem(BESIDE, on ? '0' : '1') } catch { /* only for now, then */ } setOn(!on) }]
+/** shown or not, the way it was left on this device: the customer's prices beside his (they are, until they're hidden) · (Dec 30, 20:34)
+ *  all of the estimate's memo, not only what matters in it (it isn't, until it's asked for) */
+const BESIDE = 'tileos-po-estimate', MEMO = 'tileos-po-memo'
+function useLeft(key: string, start: boolean): [boolean, () => void] {
+  const [on, setOn] = React.useState(() => { try { const v = localStorage.getItem(key); return v ? v === '1' : start } catch { return start } })
+  return [on, () => { try { localStorage.setItem(key, on ? '0' : '1') } catch { /* only for now, then */ } setOn(!on) }]
 }
+const useBeside = () => useLeft(BESIDE, true)
+const useMemoWhole = () => useLeft(MEMO, false)
 /* his window's tools: quiet, one height, level with its name (a phone: side by side, the whole line) */
 const TOOL = 'h-9 min-h-9 rounded-full px-3.5 text-[0.875rem] max-lg:h-10 max-lg:min-h-10 max-lg:flex-1 max-md:h-10 max-md:min-h-10 max-md:rounded-full max-sm:[&_svg]:hidden'
 /** the rest that can be done, and what's rarely needed: what the customer pays shown or not, the estimate itself */
-function MoreTools({ on, onFlip, est, children }: { /** the estimate's prices are showing */ on?: boolean; onFlip?: () => void; /** opens it */ est?: () => void; children?: React.ReactNode }) {
+function MoreTools({ on, onFlip, memo, onMemo, est, children }: { /** the estimate's prices are showing */ on?: boolean; onFlip?: () => void; /** all of its memo is */ memo?: boolean; /** (none of its lines has one: not offered) */ onMemo?: () => void; /** opens it */ est?: () => void; children?: React.ReactNode }) {
   return (
     <Menu align="end" width={250} trigger={<button type="button" aria-label="More" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-wash-2 text-ink-2 outline-none transition-colors hover:bg-wash-3 focus-visible:ring-2 focus-visible:ring-brand-100 max-lg:h-10 max-lg:w-10" data-po-more data-po-beside={on == null ? undefined : on ? '1' : '0'}><MoreHorizontal className="h-4 w-4" /></button>}>
       {est && <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={est} data-po-est>Open the estimate</MenuItem>}
       {onFlip && <MenuItem icon={on ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />} onSelect={onFlip} data-po-beside-flip>{on ? 'Hide the estimate’s prices' : 'Show the estimate’s prices'}</MenuItem>}
+      {onMemo && <MenuItem icon={<AlignLeft className="h-4 w-4" />} onSelect={onMemo} data-po-memo-flip={memo ? '1' : '0'}>{memo ? 'Show only what matters in the memo' : 'Show the whole memo'}</MenuItem>}
       {children}
     </Menu>
   )
@@ -166,7 +170,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
   const way: 'one' | 'few' | 'answers' = few && !wait ? 'few' : ask ? 'answers' : 'one'
   /* (Dec 28) his prices QuickBooks has and Tile OS hasn't: in, once a day */
   React.useEffect(() => { void fillCrewPrices() }, [])
-  const [beside, flip] = useBeside()
+  const [beside, flip] = useBeside(), [memo, flipMemo] = useMemoWhole()
   const [bulk, setBulk] = React.useState<BulkWhat | null>(null)
   const [look, setLook] = React.useState<BulkDone | null>(null)
   /* (Dec 29, 9:30, Jacob: "I wanna send this PO to David, but I don't see the option") both ways to send are right there */
@@ -375,7 +379,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
           {pays && rows.length > 0 && <ManyButton on={!!bulk} onClick={() => { if (bulk) shutMany(); else { kept.clear(); setBulk('floors') } }} />}
           {pays && rows.length > 0 && !wait && <PreviewButton disabled={!!look} onClick={() => setSending(way === 'few' ? 'ask' : 'see')} />}
           {(on?.length === 1 || listed) && (
-            <MoreTools on={pays && b1 ? beside : undefined} onFlip={pays && b1 ? flip : undefined} est={on?.length === 1 ? () => see(on[0]) : undefined}>
+            <MoreTools on={pays && b1 ? beside : undefined} onFlip={pays && b1 ? flip : undefined} memo={memo} onMemo={rows.some((l) => l.note) ? flipMemo : undefined} est={on?.length === 1 ? () => see(on[0]) : undefined}>
               {saves && <span className="sm:hidden"><MenuItem icon={<Save className="h-4 w-4" />} onSelect={() => send(false)} data-book-draft>Save as a draft</MenuItem></span>}
               {listed && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={remove} data-book-delete>Delete this PO</MenuItem></>}
             </MoreTools>
@@ -440,7 +444,8 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
                 <button type="button" onClick={putBack} className={QUIET} data-po-putback>{moved === 1 ? 'Put it back' : 'Put them back'}</button>
               </div>
             )}
-            <PoAreas key={`${picked || 'work'}|${key}`} was={was} lines={shown} prices={!!picked} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={change} onBulk={(room) => { setLook(null); kept.clear(); setBulk(`room:${room}`) }} find={find}
+            {est?.memo && <div className="mb-3 px-4 text-[0.9375rem] leading-snug text-ink-2 max-md:px-1" data-book-memo><span className="text-muted">Memo on the estimate:</span> <Said t={est.memo} /></div>}
+            <PoAreas key={`${picked || 'work'}|${key}`} whole={memo} was={was} lines={shown} prices={!!picked} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={change} onBulk={(room) => { setLook(null); kept.clear(); setBulk(`room:${room}`) }} find={find}
               none={live.length ? 'Everything on the estimate is on a PO already. More work? Add a line.' : est ? 'No lines on it. Add one.' : 'No lines yet. They come from its estimate. Or add a line.'} />
             {(gone.length > 0 || (way !== 'answers' && est && est.off.length > 0)) && (
               <div className="mt-6" data-book-off>
@@ -522,7 +527,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
   /* changing a PO he already has: the lines are worked on here, then go to him as a new revision */
   const [draft, setDraft] = React.useState<IPOLine[] | null>(null)
   const [past, setPast] = React.useState(false)
-  const [beside, flip] = useBeside()
+  const [beside, flip] = useBeside(), [memo, flipMemo] = useMemoWhole()
   const [bulk, setBulk] = React.useState<BulkWhat | null>(null)
   const [look, setLook] = React.useState<BulkDone | null>(null)
   const [sending, setSending] = React.useState<'him' | 'check' | 'look' | 'see' | null>(null)
@@ -615,6 +620,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
                 {p.status === 'Sent' && !p.missed && !p.own && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={again}>Send it again</MenuItem>}
                 {see && <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={see} data-po-est>Open the estimate</MenuItem>}
                 {b1 && <MenuItem icon={beside ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />} onSelect={flip} data-po-beside-flip>{beside ? 'Hide the estimate’s prices' : 'Show the estimate’s prices'}</MenuItem>}
+                {rows.some((l) => l.note) && <MenuItem icon={<AlignLeft className="h-4 w-4" />} onSelect={flipMemo} data-po-memo-flip={memo ? '1' : '0'}>{memo ? 'Show only what matters in the memo' : 'Show the whole memo'}</MenuItem>}
                 {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => { s.closeAll(); s.go({ page: 'job', id: p.jobId }) }}>Open project</MenuItem>}
                 <MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => setPast(!past)} data-ipo-past>{past ? 'Hide the history' : 'History'}</MenuItem>
                 <MenuSep />
@@ -637,7 +643,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
           {p.status === 'Sent' && !has && poStuck(s, p.id, 'po') === 'yes' && <NotThere who={who} on={p} sure go={fromMine} />}
           {qbBad && <div className={WARN_ROW} data-ipo-qb-warn><IPOQb p={p} /></div>}
           {draft && bulk && <BulkBar key={bulk} rows={rows} start={bulk} onShow={setLook} onApply={(d, how) => { const was = draft; change(d.rows); shutMany(); kept.many(d, how, () => setDraft(was)) }} onClose={shutMany} />}
-          <PoAreas key={draft ? 'edit' : 'read'} lines={look?.rows || rows} changes={p.changes} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={draft ? change : undefined} onBulk={(room) => { setLook(null); setBulk(`room:${room}`) }} find={find} folded={!draft && new Set(lines.map((l) => l.room || '')).size > 4} />
+          <PoAreas key={draft ? 'edit' : 'read'} whole={memo} lines={look?.rows || rows} changes={p.changes} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={draft ? change : undefined} onBulk={(room) => { setLook(null); setBulk(`room:${room}`) }} find={find} folded={!draft && new Set(lines.map((l) => l.room || '')).size > 4} />
           <IPOPay p={p} total={total} />
           {past && <IPOHistory p={p} />}
         </div>

@@ -3,9 +3,11 @@
  * the floors, the walls, one kind of work, one area) and what (his rate, his pay or the square feet up or down by a percent).
  * What it comes to is worked out before anything's kept. No store, no screen */
 import type { IPOLine } from '@/tileos/data/field'
+import { stoneIn } from '@/lib/memo'
 
 export type BulkRow = IPOLine & { k?: string }
-export type BulkWhat = 'all' | 'floors' | 'walls' | `item:${string}` | `room:${string}`
+/** (Dec 30, 20:34, Jacob: "marble we pay more") `stone:Marble`: every line that's marble, by its name, its memo, or what's said of its room */
+export type BulkWhat = 'all' | 'floors' | 'walls' | `item:${string}` | `room:${string}` | `stone:${string}`
 /** his rate: this much · his pay up or down by a percent · how much of it, down by a percent (Dec 29, 17:18, Jacob: "take off square
  *  feet is a percentage, not manually like 5 square feet… the same as the other ones") */
 export type BulkHow = 'rate' | 'percent' | 'less'
@@ -19,7 +21,9 @@ const itemKey = (l: IPOLine) => l.itemId || l.item.trim().toLowerCase()
 const OWN = /shower\s+floors?|\bmosaics?\b|\bpans?\b|back\s?splash|\bniches?\b|\bbench|\b(?:self[- ]?)?level|\bprep|\bmembrane|\bditra|\bkerdi|\bheat|\bradiant|\bdemo|\bremov|\brip|\bprotect|\bclean|\bseal|\bwater\s?proof|\bscreed|\bmud\s?(?:job|bed)|\bunderlay|\bplywood|\bboard/i
 export const isFloor = (l: IPOLine) => SF.test(l.qty) && !OWN.test(l.item) && /\bfloors?\b/i.test(l.item)
 export const isWall = (l: IPOLine) => SF.test(l.qty) && !OWN.test(l.item) && !isFloor(l) && /\bwalls?\b|\btubs?\b|\bshowers?\b|\bsurrounds?\b/i.test(l.item)
-const picks = (what: BulkWhat) => (l: IPOLine) => what === 'all' || (what === 'floors' ? isFloor(l) : what === 'walls' ? isWall(l) : what.startsWith('item:') ? itemKey(l) === what.slice(5) : (l.room || '') === what.slice(5))
+/* (a room that's marble: its floors and its walls are, not its niche or its metal edge) */
+export const stoneOf = (l: IPOLine) => stoneIn(l.item, l.note) || (SF.test(l.qty) ? stoneIn(l.about) : '')
+export const picks = (what: BulkWhat) => (l: IPOLine) => what === 'all' || (what === 'floors' ? isFloor(l) : what === 'walls' ? isWall(l) : what.startsWith('stone:') ? stoneOf(l) === what.slice(6) : what.startsWith('item:') ? itemKey(l) === what.slice(5) : (l.room || '') === what.slice(5))
 const two = (n: number) => Math.round(n * 100) / 100
 /** a percent off a quantity, the way anyone would write it: 25.7, 141 (never 140.6) */
 const some = (n: number) => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10)
@@ -42,7 +46,8 @@ export function bulkGroups(rows: BulkRow[]): BulkGroup[] {
     const ks = each(mine)
     return !ks.length ? [] : ks.length === 1 ? [{ ...of(what, label), only: ks[0].label }] : [of(what, label), ...ks.map((g) => ({ ...g, under: true }))]
   }
-  return [of('all', 'Everything'), ...made('floors', 'All floor tile', isFloor), ...made('walls', 'All wall tile', isWall), ...each((l) => !isFloor(l) && !isWall(l))]
+  const stones = Array.from(new Set(rows.map(stoneOf).filter(Boolean))).map((x) => of(`stone:${x}`, x)).filter((g) => g.lines < rows.length)
+  return [of('all', 'Everything'), ...stones, ...made('floors', 'All floor tile', isFloor), ...made('walls', 'All wall tile', isWall), ...each((l) => !isFloor(l) && !isWall(l))]
 }
 /** the ones it's asked for, when there are any: else all of it */
 export const bulkStart = (gs: BulkGroup[], want?: BulkWhat): BulkWhat => (want && (want.startsWith('room:') || gs.some((g) => g.what === want)) ? want : !want && gs.some((g) => g.what === 'floors') ? 'floors' : 'all')

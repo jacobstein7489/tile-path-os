@@ -5,12 +5,13 @@
  * (Dec 28, 19:19, Jacob: "It should be very simple with a nice link, easy, user-friendly") the job and how much on
  * Cobblestone's green, the work area by area (tap one to open it), one button at the bottom */
 import { areaParts, byFloor, underFloor } from "./estheads";
+import { memoAll, pieces } from "./memo";
 import { esc } from "./visitpage";
 import { cash, stampOf, sumOf, unitOf, type Line } from "./poline";
 
 export type PoPage = {
   name: string; id: string; rev: number; job: string; address?: string; start?: string;
-  lines: { item: string; qty: string; amount: number; room?: string; floor?: string; note?: string }[];
+  lines: { item: string; qty: string; amount: number; room?: string; floor?: string; note?: string; about?: string }[];
   rooms: { name: string; what: string }[];
   total: number;
   /** his answer: none yet, yes, or no (with why), and the day */
@@ -41,6 +42,7 @@ const CSS = `
   .a > summary > span { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; } .a > summary small { display: block; font-size: 14px; font-weight: 400; color: #6f6a60; } .a > summary > b { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .a > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 3px 0 2px; border: solid #86a898; border-width: 0 2.2px 2.2px 0; transform: rotate(45deg); transition: transform .15s; } .a[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
   .a[open] > summary { background: #e6eee9; color: #243d33; } .a[open] > summary small { color: #5a7a6c; }
+  .mb { font-style: normal; font-weight: 600; color: #8a5209; }
   .l { display: flex; gap: 14px; justify-content: space-between; padding: 12px 16px; border-top: 1px solid #efeae2; } .l > span { min-width: 0; overflow-wrap: anywhere; } .l small, .n small { display: block; font-size: 14px; font-weight: 400; color: #6f6a60; } .l b { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .a > summary + .l, .a > summary + .e, .card > .l:first-child, .card > .e:first-child { border-top: 0; }
   .tot { display: flex; justify-content: space-between; gap: 12px; padding: 15px 16px; border-top: 1px solid #e6e0d6; background: #faf8f4; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -71,7 +73,9 @@ export const head = (p: { job: string; address?: string; start?: string }, pay: 
 /** an area's name the way the estimator wrote it, taken apart: "POWDER BATHROOM #1 (4.25×5.75) Fully 8'" is its name, and
  *  his measurements small under it */
 export const areaWords = areaParts;
-type Any = { item: string; qty: string; amount: number; room?: string; floor?: string; note?: string };
+type Any = { item: string; qty: string; amount: number; room?: string; floor?: string; note?: string; about?: string };
+/** (Dec 30, 20:34) words with the stone in them standing out: it's paid more */
+export const told = (t: string): string => pieces(t).map((x) => (x.stone ? `<i class="mb">${esc(x.t)}</i>` : esc(x.t))).join("");
 function byArea<T extends Any>(lines: T[], draw: (l: T, i: number) => string, o: { open?: boolean } = {}): string {
   const areas: { room: string; floor: string; at: number[] }[] = [];
   lines.forEach((l, i) => { const r = (l.room || "").trim(); let a = areas.find((x) => x.room.toLowerCase() === r.toLowerCase()); if (!a) areas.push((a = { room: r, floor: "", at: [] })); a.floor ||= l.floor || ""; a.at.push(i); });
@@ -83,10 +87,11 @@ function byArea<T extends Any>(lines: T[], draw: (l: T, i: number) => string, o:
     const r = underFloor(a.room, f.floor), w = r ? areaWords(r) : { name: a.room ? "The work" : "More work", more: "" }, n = a.at.length;
     /* one with a price missing is open: it's what's asked for */
     const bare = a.at.some((i) => !(lines[i].amount > 0));
-    return `<details class="a"${open || bare ? " open" : ""}><summary><span>${esc(w.name)}<small>${esc([w.more, `${n}\u00a0${n === 1 ? "line" : "lines"}`].filter(Boolean).join(" · "))}</small></span><b data-asum>${pay(a.at)}</b></summary>${a.at.map((i) => draw(lines[i], i)).join("")}</details>`;
+    return `<details class="a"${open || bare ? " open" : ""}><summary><span>${esc(w.name)}<small>${told([w.more, a.at.map((i) => lines[i].about).find(Boolean), `${n}\u00a0${n === 1 ? "line" : "lines"}`].filter(Boolean).join(" · "))}</small></span><b data-asum>${pay(a.at)}</b></summary>${a.at.map((i) => draw(lines[i], i)).join("")}</details>`;
   }).join("")}</div>`).join("");
 }
-const saysOf = (l: { note?: string }) => (l.note ? `<small>${esc(l.note)}</small>` : "");
+/* (Dec 30) the estimate's words for it, without the work said twice */
+const saysOf = (l: { item: string; note?: string }) => { const t = memoAll(l.note, l.item); return t ? `<small>${told(t)}</small>` : ""; };
 export const perOf = (qty: string) => (/\bLF\b/i.test(qty) ? "per LF" : /\bSF\b/i.test(qty) ? "per SF" : "each");
 const row = (l: Any & { rate?: number }) => `<div class="l"><span>${esc(l.item)}${saysOf(l)}${l.qty ? `<small>${esc([l.qty, l.rate ? `${money(l.rate)} ${perOf(l.qty)}` : ""].filter(Boolean).join(" · "))}</small>` : ""}</span><b>${money(l.amount)}</b></div>`;
 export const plain = (lines: (Any & { rate?: number })[], total: number, open?: boolean) => `<section class="card">${byArea(lines, row, { open })}<div class="tot"><span>Total</span><span>${money(total)}</span></div></section>`;
@@ -98,7 +103,7 @@ const again = (o: { changed?: boolean; failed?: boolean }, changed: string, fail
 /** everything he's paid for: its lines, and what was added since that he said yes to */
 export const withChanges = (p: { lines?: Line[]; changes?: { status: string; text: string; qty: string; amount: number }[] }): Line[] => [...(p.lines || []), ...(p.changes || []).filter((c) => c.status !== "pending").map((c) => ({ item: c.text, qty: c.qty, amount: c.amount }))];
 /** its lines as he reads them: how much of it, and his rate for it */
-export const hisLines = (ls: Line[]): PoPage["lines"] => ls.map((l) => ({ ...(l.room ? { room: String(l.room) } : {}), ...(l.floor ? { floor: String(l.floor) } : {}), ...(l.note ? { note: String(l.note) } : {}), item: String(l.item || "Work"), qty: [l.qty, l.rate ? `${money(l.rate)} ${perOf(String(l.qty))}` : ""].filter(Boolean).join(" · "), amount: Number(l.amount) || 0 }));
+export const hisLines = (ls: Line[]): PoPage["lines"] => ls.map((l) => ({ ...(l.room ? { room: String(l.room) } : {}), ...(l.floor ? { floor: String(l.floor) } : {}), ...(l.note ? { note: String(l.note) } : {}), ...(l.about ? { about: String(l.about) } : {}), item: String(l.item || "Work"), qty: [l.qty, l.rate ? `${money(l.rate)} ${perOf(String(l.qty))}` : ""].filter(Boolean).join(" · "), amount: Number(l.amount) || 0 }));
 export function renderPO(p: PoPage, o: { changed?: boolean; failed?: boolean } = {}): string {
   const said = !p.answer ? "" : p.answer.ok
     ? `<div class="said ok">You accepted this PO${p.answer.day ? ` on ${esc(p.answer.day)}` : ""}.<p>The office books your days next. Call if anything changes.</p></div>`

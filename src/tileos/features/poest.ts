@@ -8,16 +8,20 @@ import type { Job } from '@/tileos/data/model'
 import type { QbEstLine } from '@/lib/quickbooks'
 import { qbEstimatesCached, approvedFor, estStanding, type QbEst } from './qbscope'
 import { headParts } from '@/lib/estheads'
+import { asideSays, memoSays, noPrice } from '@/lib/memo'
 import { qbRooms, calm } from './qbestlist'
 
 type S = Pick<Store, 'jobs' | 'items' | 'rules'>
 /** work installers aren't paid for: set on a line of a PO ("Never pay for this"); saddles, until someone says otherwise */
 export const noPay = (s: Pick<Store, 'rules'>, key: string, name: string) => s.rules.noPay?.[key] ?? /\bsaddles?\b/i.test(name)
-export type EstPO = { lines: IPOLine[]; /** (Dec 28) what the customer pays for each line (0: it's in another line's price). The office's eyes only: never on the PO itself */ sold: number[]; /** …and a price that's for a whole room, not for one of its lines */ whole: { room: string; amount: number }[]; /** left off, with their names */ off: { key: string; name: string }[]; /** something on the estimate to look at (a discount) */ look: string[] }
+export type EstPO = { lines: IPOLine[]; /** (Dec 28) what the customer pays for each line (0: it's in another line's price). The office's eyes only: never on the PO itself */ sold: number[]; /** …and a price that's for a whole room, not for one of its lines */ whole: { room: string; amount: number }[]; /** (Dec 30, 20:34) what the estimate's own memo says that matters: the office's eyes only */ memo?: string; /** left off, with their names */ off: { key: string; name: string }[]; /** something on the estimate to look at (a discount) */ look: string[] }
 type Said = Pick<QbEstLine, 'item' | 'desc' | 'qty'>
 const itemOf = (items: S['items'], l: Said) => { const n = (l.item || '').trim().toLowerCase(); const last = n.split(':').pop()!; return /[a-z0-9]/.test(n) ? items.find((i) => (i.qb || '').toLowerCase() === n || i.name.toLowerCase() === n) || items.find((i) => i.name.toLowerCase() === last || (i.qb || '').toLowerCase() === last) : undefined }
 /* the estimate's words, never with a price in them: that's what the customer pays */
-const wordsOf = (l: Said) => calm((l.desc || l.item || '').split('\n')[0].replace(/\s*(?:[-–—@x*=:]\s*)?\$\s?[\d,]+(?:\.\d+)?(?:\s*(?:\/|per|a|an|each)\s*[a-z.]*)?/gi, ' ').replace(/\s+/g, ' ').replace(/ ([,.;:])/g, '$1').replace(/[\s,;:\-–—]+$/, '').trim())
+const cleaned = (t: string) => calm(noPrice(t.replace(/\s+/g, ' ')).replace(/[\s,;:\-–—]+$/, '').trim())
+const wordsOf = (l: Said) => cleaned((l.desc || l.item || '').split('\n')[0])
+/** (Dec 30, 20:34, Jacob: "sometimes in the memo from the estimate says marble") every row of a line's memo, not only its first */
+const memoOf = (l: Said) => (l.desc || '').split('\n').map(cleaned).filter(Boolean)
 /** a line of an estimate, as work: which item it is, its words, and how much of it */
 export function workOf(items: S['items'], l: Said) {
   const it = itemOf(items, l), words = wordsOf(l)
@@ -66,14 +70,15 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
   const off = new Map<string, string>()
   const look: string[] = []
   const itemFor = (l: QbEstLine) => itemOf(s.items, l)
-  const add = (l: QbEstLine, room: string, floor?: string, covers: QbEstLine[] = []) => {
+  const add = (l: QbEstLine, room: string, floor?: string, covers: QbEstLine[] = [], about?: string) => {
     const { it, words, name, n, qty } = workOf(s.items, l)
     const key = it?.id || `d:${words.toLowerCase().slice(0, 60)}`
     if ((it?.type === 'material' && s.rules.noPay?.[key] !== false) || noPay(s, key, `${name} ${words}`)) { off.set(key, name); return }
     const r = it ? rate(it.id) : 0
     /* the estimate's own words, when they say more than the item's name — or what a whole room's price is for */
-    const note = covers.length ? Array.from(new Set(covers.map((c) => itemFor(c)?.name || wordsOf(c)))).join(', ') : it && words && words.toLowerCase() !== name.toLowerCase() ? words : ''
-    lines.push({ item: name, ...(it ? { itemId: it.id } : {}), n, ...(r ? { rate: r } : {}), qty, amount: Math.round(n * r), ...(room ? { room } : {}), ...(floor ? { floor } : {}), ...(note ? { note } : {}) })
+    const memo = memoOf(l), more = (it && words && words.toLowerCase() !== name.toLowerCase() ? memo : memo.slice(1)).join('\n')
+    const note = covers.length ? `Includes ${Array.from(new Set(covers.map((c) => { const n1 = itemFor(c)?.name, m = n1 ? memoSays(c.desc, n1) : ''; return n1 ? `${n1}${m ? ` (${m})` : ''}` : wordsOf(c) }))).join(', ')}` : more
+    lines.push({ item: name, ...(it ? { itemId: it.id } : {}), n, ...(r ? { rate: r } : {}), qty, amount: Math.round(n * r), ...(room ? { room } : {}), ...(floor ? { floor } : {}), ...(note ? { note } : {}), ...(about ? { about } : {}) })
     sold.push(l.amount || 0)
   }
   for (const e of ests) {
@@ -88,16 +93,27 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
       const whole = r.lines.filter((l) => l.amount > 0 && /described above|as above|\bcomplete\b/i.test(l.desc || ''))
       const paidWhole = whole.some((l) => { const it = itemFor(l); return !!it && rate(it.id) > 0 })
       const free = r.lines.filter((l) => !l.amount && !!itemFor(l))
+      /* (Dec 30) lines of words alone. Over a price for "as described above": they're what it's for. Any other: what matters in one is
+         about the line over it, or about the room when it's right under its name */
+      const told = r.lines.filter((l) => !l.amount && !itemFor(l) && !!wordsOf(l)), first = lines.length
+      let about = ''
+      const put = (l: QbEstLine, covers?: QbEstLine[]) => add(l, room, r.floor, covers, about || undefined)
       r.lines.forEach((l) => {
         if (l.amount < 0 || /discount/i.test(l.item || '')) { look.push(wordsOf(l) || 'A discount'); return }
-        if (free.length && whole.length) { if (whole.includes(l)) { if (paidWhole) add(l, room, r.floor, free); else whole1.push({ room, amount: l.amount }); return } if (!l.amount && paidWhole) return }
+        if (free.length && whole.length) { if (whole.includes(l)) { if (paidWhole) put(l, free); else whole1.push({ room, amount: l.amount }); return } if (!l.amount && paidWhole) return }
         /* a plain note, with no product and no price, isn't work to pay for */
-        if (!l.amount && !itemFor(l)) return
-        add(l, room, r.floor)
+        if (!l.amount && !itemFor(l)) {
+          const says = whole.length && !free.length ? '' : asideSays(l.desc), last = lines[lines.length - 1]
+          if (says && lines.length > first) last.note = [last.note, says].filter(Boolean).join('\n')
+          else if (says) about = [about, says].filter(Boolean).join(', ')
+          return
+        }
+        put(l, whole.includes(l) && told.length ? told : undefined)
       })
     })
   }
-  return { lines, sold, whole: whole1, off: [...off].map(([key, name]) => ({ key, name })), look }
+  const memo = Array.from(new Set(ests.map((e) => asideSays(e.memo)).filter(Boolean))).join('. ')
+  return { lines, sold, whole: whole1, off: [...off].map(([key, name]) => ({ key, name })), look, ...(memo ? { memo } : {}) }
 }
 /** (Dec 29) each line with its floor. One saved before a PO's lines knew theirs has it from the estimate, by its room: the very same
  *  words, else the room's name alone, when only one floor has it */

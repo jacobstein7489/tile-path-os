@@ -4,7 +4,7 @@
  * What it comes to then, and how far down it can go before an installer's PO is more than his share. Nothing is saved, in Tile OS or in
  * QuickBooks. No store, no screen */
 import type { IPOLine } from '@/tileos/data/field'
-import { isFloor, isWall, type BulkWhat } from './pobulk'
+import { picks, type BulkWhat } from './pobulk'
 
 /** a percent off · dollars off · this much now (all of it; or for one of a kind: "$16 a SF") */
 export type CutHow = 'pct' | 'off' | 'set'
@@ -13,11 +13,10 @@ export type Cut = { what: BulkWhat; how: CutHow; v: number }
 export type SoldLine = IPOLine & { k: string; sold: number }
 export type CutDone = { /** what the estimate comes to then */ sold: number; /** how much is off */ off: number; /** what each line comes to, where that changed */ lines: Map<string, number>; /** the price of one, before and after ("$18 → $16 a SF"), when they're all the same */ each?: [number, number]; unit?: string }
 
-const mineOf = (what: BulkWhat) => (l: IPOLine) => what === 'floors' ? isFloor(l) : what === 'walls' ? isWall(l) : what.startsWith('item:') ? (l.itemId || l.item.trim().toLowerCase()) === what.slice(5) : what === 'all'
 const unitOf = (l: IPOLine) => String(l.qty || '').replace(/^[\d,.\s]+/, '').trim()
 const cents = (n: number) => Math.round(n * 100) / 100
 /** the lines it's about: one kind of work, with a price of its own */
-export const cutLines = (rows: SoldLine[], what: BulkWhat) => (what === 'all' ? [] : rows.filter((l) => l.sold > 0 && mineOf(what)(l)))
+export const cutLines = (rows: SoldLine[], what: BulkWhat) => (what === 'all' ? [] : rows.filter((l) => l.sold > 0 && picks(what)(l)))
 
 /** what it'd come to. `all`: the whole estimate (more than its lines here: what isn't on a PO, a room priced as one) */
 export function cutOf(rows: SoldLine[], all: number, cut: Cut): CutDone | null {
