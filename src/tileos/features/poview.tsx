@@ -17,7 +17,7 @@ import { askDelete } from '@/tileos/components/ui/sure'
 import { Stone } from '@/tileos/components/ui/stone'
 import { NumBox, numIn } from '@/tileos/components/ui/num'
 import { noPriceYet } from '@/lib/unpaid'
-import { areaParts, byFloor, underFloor } from '@/lib/estheads'
+import { areaParts, byFloor, underFloor, WHOLE } from '@/lib/estheads'
 import { memoAll, memoSays, pieces } from '@/lib/memo'
 import { inCents, payFor } from '@/lib/poline'
 import type { Beside } from './podraft'
@@ -273,7 +273,8 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
           const more = [n.more, a.lines.find((x) => x.l.about)?.l.about, closed ? `${a.lines.length}\u00a0${a.lines.length === 1 ? 'line' : 'lines'}` : '', closed && prices && bare ? `${bare} with no price` : ''].filter(Boolean).join('\u00a0· ')
           return (
             <section key={a.key} className={cn(at1 > 0 && 'border-t border-line')} data-po-area={a.room || 'work'}>
-              {named && (
+              {/* (what's for the whole job: its heading says it, no band under it) */}
+              {named && !(f.floor === WHOLE && f.areas.length === 1) && (
                 <div className={cn(AREA, 'min-h-10 bg-[#ebf2ed] py-1.5')} data-po-room>
                   <button type="button" onClick={() => setShut((m) => ({ ...m, [a.key]: !m[a.key] }))} aria-expanded={!closed} className="-ml-1 flex min-w-0 items-center gap-1.5 rounded-md pl-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-forest-300">
                     <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-forest-500 transition-transform', closed && '-rotate-90')} strokeWidth={2.6} aria-hidden />

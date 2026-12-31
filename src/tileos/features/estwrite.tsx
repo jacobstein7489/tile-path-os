@@ -33,7 +33,7 @@ import { stepAfter, peopleOn, namesOf, turnOn } from './estpeople'
 import { PdfPages } from './docview'
 import type { Cut } from './trycut'
 import { PayLine, useEstPay } from './estpay'
-import { isHeading } from '@/lib/estheads'
+import { isHeading, WHOLE } from '@/lib/estheads'
 
 const NEXT = 'max-sm:grow-[999]'
 /* (Dec 30, 18:55, Jacob: "make the estimate nice also") written on the same sheet it's read on, and the same way as its PO: a number reads
@@ -280,13 +280,13 @@ function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: Set
   )
   /* a heading: typed over like anything else, what can be done with all of it under ··· */
   const head = (h: WLine, floor: boolean, first?: string) => (
-    <Grow value={h.text} aria-label={floor ? 'Floor' : 'Room'} placeholder={floor ? 'Floor' : 'Room'} autoComplete="off" onChange={(e) => patch(h.k, { text: e.target.value.replace(/\s*\n\s*/g, ' ') })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (first) goTo(first, 'text'); else if (!floor) addAfter(h.k) } }}
+    <Grow value={h.text} aria-label={floor ? 'Floor' : 'Room'} placeholder={h.gap ? WHOLE : floor ? 'Floor' : 'Room'} autoComplete="off" onChange={(e) => patch(h.k, { text: e.target.value.replace(/\s*\n\s*/g, ' ') })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (first) goTo(first, 'text'); else if (!floor) addAfter(h.k) } }}
       className={cn(BOX, '-ml-2 block w-[calc(100%+0.5rem)] min-w-0 resize-none overflow-hidden break-words px-2 py-[0.3125rem] leading-6', floor ? 'font-display text-[1.125rem] font-bold tracking-[-0.01em] text-forest-700' : 'text-[0.9375rem] font-semibold text-forest-800 [@media(hover:hover)]:hover:bg-white/70')} />
   )
   const HEAD_ROW = 'grid grid-cols-[minmax(0,1fr)_7rem_1.75rem] items-center gap-x-1.5 px-4 max-sm:grid-cols-[minmax(0,1fr)_6rem_1.75rem] max-sm:px-3'
   const dots = (label: string) => <button type="button" aria-label={`More for ${label}`} className={ICON_BTN} data-w-room-more><MoreHorizontal className="h-4 w-4" /></button>
   const room = (i: number, top: boolean) => {
-    const p = parts[i], h = p.head, sum = sumOf(p.lines), name = h ? calm(h.text) || 'the room' : ''
+    const p = parts[i], h = p.head, sum = sumOf(p.lines), name = h ? calm(h.text) || (h.gap ? 'the whole job' : 'the room') : ''
     return (
       <section key={h?.k || 'top'} data-w-head={h?.k} data-w-part={h ? calm(h.text) : ''} className={cn(!top && 'border-t border-line')}>
         {h && (
@@ -313,7 +313,7 @@ function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: Set
       {blocks.map((b, n) => {
         const f = b.floor != null ? parts[b.floor] : undefined, h = f?.head, sum = sumOf(all(b).filter((l) => l.kind !== 'head')), up = h && nextFloor(floors, h.text), name = h ? calm(h.text) || 'the floor' : ''
         return (
-          <div key={h?.k || 'none'} data-w-floor-block={h ? calm(h.text) : ''} className={cn(h && n > 0 && 'mt-6')}>
+          <div key={h?.k || (b.whole ? parts[b.rooms[0]].head!.k : 'none')} data-w-floor-block={h ? calm(h.text) : ''} className={cn((h || b.whole) && n > 0 && 'mt-6')}>
             {h && (
               <div className={cn(HEAD_ROW, 'mb-1 border-x border-transparent')} data-w-head={h.k} data-w-part={calm(h.text)}>
                 {head(h, true, f!.lines[0]?.k)}
@@ -449,10 +449,10 @@ const dashOf = (list: QbEst[]) => { let on = 0, all = 0; list.slice(0, 60).forEa
 const copied = (s: Store, id: string): WLine[] => {
   const e = qbEstimatesCached()?.find((x) => x.id === id)
   const it = (n?: string) => s.items.find((i) => !!n && (i.qb === n || i.name === n))
-  return (e?.lines || []).filter((l) => l.amount || l.desc).map((l): WLine => {
-    if (isHeading(l)) return headLine(l.desc.trim())
+  return (e?.lines || []).filter((l) => l.amount || l.desc).flatMap((l): WLine[] => {
+    if (isHeading(l)) return [headLine(l.desc.trim())]
     const w = workLine({ text: l.desc || l.item || '', ...(l.item ? { item: l.item, tid: it(l.item)?.id } : {}), ...(l.qty ? { qty: l.qty } : {}), ...(l.rate || l.amount ? { rate: l.rate || (l.qty ? l.amount / l.qty : l.amount) } : {}) })
-    return { ...w, amount: sumLine(w) }
+    return [...(l.apart ? [{ ...headLine(''), gap: true }] : []), { ...w, amount: sumLine(w) }]
   })
 }
 

@@ -16,6 +16,8 @@ import { qbEstimatesKept, approvedFor, type QbEst } from './qbscope'
 import { installerEmails } from './mailout'
 import { byRate, cash, inDollars, payFor } from '@/lib/poline'
 import { ipoTotal } from './poratio'
+import { outOfRooms, poFromEstimates } from './poest'
+import { WHOLE } from '@/lib/estheads'
 
 /* what QuickBooks has isn't something Undo takes back */
 const quiet = (id: string, f: (p: IPO) => void) => useStore.setState((s: any) => { const p = s.ipos.find((x: IPO) => x.id === id); if (p) f(p) })
@@ -132,6 +134,7 @@ export async function retryPOs(o: { now?: boolean; crew?: PersonKey } = {}): Pro
   toCents()
   for (const p of list.slice(0, 12)) await pushIPO(p.id, { again: true })
   await splitLines()
+  await outOfLastRoom()
 }
 /** (Dec 31) until now a line's pay was in whole dollars, and QuickBooks adds to the cent. The ones there are, once: how many × his rate. A sum
  *  somebody typed in stays that sum */
@@ -151,22 +154,31 @@ export function toCents() {
  *  how many × his rate didn't come to in whole dollars): their lines are written again there, once. One somebody changed there, closed or
  *  billed is left alone */
 const summed = (p: IPO) => ['Sent', 'Accepted'].includes(p.status) && !!p.qb?.id && !p.qb.error && !p.qb.closed && (p.qb.v || 0) < 2 && p.lines.some((l) => byRate(l) && l.amount % 1 !== 0)
-async function splitLines() {
-  for (const p0 of useStore.getState().ipos.filter(summed).slice(0, 8)) {
-    if (busy.has(p0.id)) continue
-    const ests = (await qbEstimatesKept()) || [], s = useStore.getState(), p = s.ipos.find((x) => x.id === p0.id)
-    if (!p || !summed(p)) continue
-    const r = await REAL.qb!.po!({ ...poOf(s, p, ests), tidy: true }).catch(() => ({ ok: false as const }))
-    if (!r.ok) continue
-    const left = !!(r as { left?: boolean }).left
-    useStore.setState((st: any) => {
-      const x: IPO | undefined = st.ipos.find((y: IPO) => y.id === p.id)
-      if (!x) return
-      x.qb = { ...x.qb!, v: 2 }
-      if (left) return
-      x.log.push({ date: NOW, who: 'system', text: 'Its lines in QuickBooks are how many × his rate now' })
-    })
-  }
+async function splitLines() { for (const p of useStore.getState().ipos.filter(summed).slice(0, 8)) await tidy(p.id, 'Its lines in QuickBooks are how many × his rate now') }
+async function tidy(id: string, say: string) {
+  if (busy.has(id)) return
+  const ests = (await qbEstimatesKept()) || [], s = useStore.getState(), p = s.ipos.find((x) => x.id === id)
+  if (!p?.qb?.id || p.qb.error || p.qb.closed) return
+  const r = await REAL.qb!.po!({ ...poOf(s, p, ests), tidy: true }).catch(() => ({ ok: false as const }))
+  if (!r.ok) return
+  const left = !!(r as { left?: boolean }).left
+  useStore.setState((st: any) => {
+    const x: IPO | undefined = st.ipos.find((y: IPO) => y.id === id)
+    if (!x) return
+    x.qb = { ...x.qb!, v: 2 }
+    if (!left) x.log.push({ date: NOW, who: 'system', text: say })
+  })
+}
+/** (Dec 31, 16:57, Jacob: "we put waterproofing at the bottom, and in here it went into top bathroom 3") the POs there are: what's for the whole
+ *  job is out of the last room on them too, on his page and in QuickBooks (features/poest outOfRooms) */
+async function outOfLastRoom() {
+  const ests = (await qbEstimatesKept()) || []
+  if (!ests.some((e) => e.lines.some((l) => l.apart))) return
+  const s0 = useStore.getState(), now = (p: IPO, ls: IPO['lines']) => outOfRooms(ls, poFromEstimates(s0, p.jobId, () => 0, ests, p.ests)?.lines)
+  const list = s0.ipos.filter((p) => p.status !== 'Rejected' && s0.jobs[p.jobId] && p.lines.some((l) => l.room && l.room !== WHOLE)).map((p) => ({ p, lines: now(p, p.lines), check: p.check?.lines && now(p, p.check.lines) })).filter((x) => x.lines !== x.p.lines || x.check !== x.p.check?.lines)
+  if (!list.length) return
+  s0.commit((s) => list.forEach((x) => { const p = s.ipos.find((y) => y.id === x.p.id); if (!p) return; p.lines = JSON.parse(JSON.stringify(x.lines)); if (p.check?.lines && x.check) p.check.lines = JSON.parse(JSON.stringify(x.check)) }), undefined, { undo: false })
+  for (const x of list.filter((y) => y.p.qb?.id).slice(0, 12)) await tidy(x.p.id, 'What’s for the whole job is out of the last room, in QuickBooks too')
 }
 /** deleted here: closed there (QuickBooks keeps it, marked closed) */
 export function closeIPO(p: IPO) {

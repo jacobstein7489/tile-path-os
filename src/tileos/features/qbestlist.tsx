@@ -17,7 +17,7 @@ import { cn } from '@/tileos/lib/utils'
 import { md } from '@/tileos/lib/today'
 import { qbEstimatesAll, qbEstimatesCached, qbEstimatesKept, estStanding, matchScore, surelyFor, fitOf, type QbEst, QB_EST_CHANGED, QB_EST_MARKED } from './qbscope'
 import type { QbEstLine } from '@/lib/quickbooks'
-import { headParts, isDash, isHeading } from '@/lib/estheads'
+import { headParts, isDash, isHeading, WHOLE } from '@/lib/estheads'
 import { onlySays } from '@/lib/memo'
 import { qbLive } from './qbsync'
 import { EstShell, EstWork, type Sum, type WorkRoom } from './estlook'
@@ -105,7 +105,7 @@ export const isRoomLine = (l: QbEstLine) => isHeading(l)
 export function qbWhat(x: Pick<QbEst, 'lines'>): string {
   const once = (l: string[]) => Array.from(new Set(l.filter(Boolean)))
   const rooms = qbRooms(x)
-  const names = once(rooms.map((r) => (r.name ? calm(headParts(r.name).name) : '')))
+  const names = once(rooms.map((r) => (r.name && r.name !== WHOLE ? calm(headParts(r.name).name) : '')))
   const all = names.length ? names : once(rooms.map((r) => r.floor || '')).length ? once(rooms.map((r) => r.floor || '')) : once(x.lines.filter((l) => l.amount || l.desc).map((l) => calm((l.desc || l.item || '').split('\n')[0].trim())))
   return all.slice(0, 3).join(', ') + (all.length > 3 ? ` and ${all.length - 3} more` : '')
 }
@@ -150,6 +150,8 @@ export function floorIn(name: string): { floor: string; room: string } | null {
   const up = (t: string) => t.charAt(0).toUpperCase() + t.slice(1), said = m[1].toLowerCase()
   return { floor: FLOOR_WORDS[said] || up(said.replace(/\bflr?\.?$/, 'floor')), room: up(m[2].trim()) }
 }
+/** a blank line over it ends what's over that, once there's work there (a heading, then a blank: the heading is still for what's under it) */
+const ends = (l: QbEstLine, over: QbEstLine[]) => !!l.apart && over.some((y) => y.amount || (y.item && !isDash(y.item)))
 export function qbRooms(x: Pick<QbEst, 'lines'>): { /** the room, in the estimate's own words */ name: string; floor?: string; lines: QbEstLine[] }[] {
   const out: { name: string; group?: string; floor?: string; lines: QbEstLine[] }[] = []
   let floor: string | undefined
@@ -165,6 +167,8 @@ export function qbRooms(x: Pick<QbEst, 'lines'>): { /** the room, in the estimat
     }
     const last = out[out.length - 1]
     if (l.group ? last?.group !== l.group : !last || last.group) out.push({ name: l.group || '', group: l.group, floor, lines: [l] })
+    /* (Dec 31) a blank line over it, and no heading: the room over it is done. It's for the whole job */
+    else if (ends(l, last.lines)) out.push({ name: WHOLE, floor: undefined, lines: [l] })
     else last.lines.push(l)
   }
   /* a floor's own heading with nothing right under it: the floor alone says it */
@@ -185,6 +189,7 @@ export function qbWork(x: Pick<QbEst, 'lines'>, unitOf: (item?: string) => strin
     }
     const last = out[out.length - 1]
     if (l.group ? last?.group !== l.group : !last || last.group) open({ name: l.group || '', group: l.group })
+    else if (l.apart && last.lines.length) open({ whole: true })
     const r = out[out.length - 1]
     r.lines.push({ text: (l.desc || l.item || '').trim(), qty: qtyOf(l), rate: l.rate ? cash(l.rate) : undefined, amount: l.amount ? cash(l.amount) : undefined })
     if (l.amount) { r.sum += l.amount; r.priced++ }

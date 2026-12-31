@@ -3,6 +3,10 @@
  * floor ("U/S", "2ND FL") or a room ("TUB BATHROOM #1(8.25x10 -26 -2doors) 8' ceiling - half tiled"), and what's only a
  * note. One answer for the opened estimate, a PO's areas, the rooms of a project and an estimate being changed */
 
+/* (Dec 31, 16:57, Jacob, with a picture of an estimate: "at the bottom, we put waterproofing, and in here, it went into top bathroom 3 because
+ * that's the last thing… It has to be not in the section of bathroom 3") He leaves a blank line after a room. Work after one, with no heading
+ * over it, is for the whole job: in no room, on no floor */
+export const WHOLE = "Whole job";
 /** QuickBooks' "-" product, what most headings are on */
 export const isDash = (t?: string) => /^[\s\-–—.]+$/.test(t || "");
 /** the words it starts with, before his number and his measurements: "TUB BATHROOM" */
@@ -15,7 +19,7 @@ export const leadOf = (t: string) => {
 const PLACE = /\b(?:bath(?:room)?s?|powder|kitchen(?:ette)?s?|laundry|mud\s?-?room|foyer|hall(?:way)?s?|entry(?:way)?|entrance|pantry|closets?|showers?|tub|basement|bsmt|attic|porch|patio|deck|garage|office|bed\s?rooms?|dining|living|family|play\s?room|den|lobby|vestibule|stairs?|staircase|steps|landing|fireplace|back\s?splash|bar|butler'?s?|pool|mikv[ae]h?|s[u]c?[ck]+ah|gym|sauna|steam|toilet|wc|water\s?closet|floor|level|upstairs|downstairs|u\/s|d\/s|master|guest|suite|unit|apt|apartment|elevator|corridor|common|exterior|outside|interior|area|rooms?)\b/i;
 /* a sentence about the work or the price, not the name of a place */
 const WORK = /\b(?:install\w*|suppl(?:y|ies|ied)|provid\w*|remov\w*|demo(?:lition)?|cut(?:s|ting)?|wrap\w*|set(?:s|ting)?|prep\w*|waterproof\w*|grout\w*|seal\w*|caulk\w*|leveling|levelling|will|shall|must|should|are|is|to be|done|labou?r|materials?)\b/i;
-const NOTE = /^(?:note|notes|n\.?b\.?|please|price|pricing|total|sub-?total|discount|option(?:al)?|alternate|thank|deposit|payment|balance|terms|allowance)\b|\b(?:includ\w*|exclud\w*|described|as above|by others|not in)\b/i;
+const NOTE = /^(?:note|notes|n\.?b\.?|please|price|pricing|total|sub-?total|discount|option(?:al)?|alternate|thank|deposit|payment|balance|terms|allowance)\b|\b(?:includ\w*|exclud\w*|described|as above|by others|not in|(?:office|internal) use)\b/i;
 
 /** a line with no price on it: is it the name of a floor or a room? (`item`: QuickBooks' product on it, if any) */
 export function headish(text: string, item?: string): boolean {
@@ -53,7 +57,7 @@ export function byFloor<A extends { room: string; floor?: string }>(areas: A[]):
     g.areas.push(a);
   });
   if (areas.every((a) => !a.floor || !underFloor(a.room, a.floor))) return [{ floor: "", areas }];
-  return out.map((g, i) => (g.floor || !i ? g : { ...g, floor: "Other areas" }));
+  return out.map((g, i) => (g.floor || !i ? g : { ...g, floor: g.areas.every((a) => a.room === WHOLE) ? WHOLE : "Other areas" }));
 }
 /** an area's name under its floor's heading: "Hall bathroom, 2nd floor" is "Hall bathroom" there. The floor's own lines, in no room:
  *  nothing (whoever draws it says "The work") */

@@ -13,7 +13,7 @@ import { ESTIMATE_PROMPT, cleanEstimate, mergeEstimates, roomsFrom, type EstRead
 import { sameJob, streetOf } from './asanalist'
 import { mergeRooms, mergedWords } from './roommerge'
 import { getLocal, putLocal, delLocal } from '@/tileos/lib/localdb'
-import { isHeading } from '@/lib/estheads'
+import { isHeading, WHOLE } from '@/lib/estheads'
 
 export type { QbEst }
 /* every estimate, kept for a few minutes (one call for a whole list of projects) */
@@ -196,6 +196,7 @@ export function estimateText(e: QbEst): string {
   for (const l of e.lines) {
     if (l.group && l.group !== group) { group = l.group; out.push(`[${group}]`) }
     if (isHeading(l)) { out.push(`== ${l.desc.trim()} ==`); continue }
+    if (l.apart) out.push(`== ${WHOLE} ==`)
     /* words only, and not a floor's or a room's name: a note */
     if (!l.amount && !l.item) { out.push(`(${l.desc.trim()})`); continue }
     out.push(`- ${[l.item, l.desc].filter(Boolean).join(': ')}${l.qty ? ` · qty ${l.qty}` : ''}${l.rate ? ` · ${money(l.rate)} each` : ''}${l.amount ? ` · ${money(l.amount)}` : ''}`)
@@ -205,7 +206,7 @@ export function estimateText(e: QbEst): string {
 export const QB_PROMPT = [
   ESTIMATE_PROMPT,
   '',
-  'Here there are no pictures: the estimate comes from QuickBooks, as its lines in words, below. A line of words between == marks is a heading (often the room or the floor the lines under it are for). A line’s quantity is usually its square feet (SF) — or linear feet for a border, a base or a trim, and a count for a niche or a bench. A line can name its room and its surface in its words ("Master Bath - shower walls"). Read the rooms and the surfaces we tile from them.',
+  'Here there are no pictures: the estimate comes from QuickBooks, as its lines in words, below. A line of words between == marks is a heading (often the room or the floor the lines under it are for). A line’s quantity is usually its square feet (SF) — or linear feet for a border, a base or a trim, and a count for a niche or a bench. A line can name its room and its surface in its words ("Master Bath - shower walls"). Read the rooms and the surfaces we tile from them. What’s under == Whole job == isn’t for the room over it: it’s for the whole job (waterproofing every wet wall, covering the floors), and it isn’t a room.',
 ].join('\n')
 
 /** (Dec 9 14:13) several of a project's estimates read as one: the contract and its extras */

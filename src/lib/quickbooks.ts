@@ -11,6 +11,7 @@ import { checkEst, jobCustomer, openEst, overIt, stillThere, writeEst, type QbIo
 import type { OpenEst } from "./estlines";
 import { writePo, type PoIn, type PoOut } from "./qbpo";
 import { billMails, type BillMails } from "./qbmails";
+import { estLines } from "./estlines";
 
 const roles = async (context: any): Promise<string[]> => {
   const { data } = await context.supabase.from("user_roles").select("role").eq("user_id", context.userId);
@@ -465,29 +466,8 @@ export const qbVendorBills = createServerFn({ method: "POST" })
 /* ---------------- (Dec 7) the estimates: the scope of work ---------------- */
 /** one line of an estimate as it is in QuickBooks: what it is (its words, its product or service), how many, at what
  *  price. A line of words only (a room's name over its lines: "MASTER BATHROOM") comes too, with no amount */
-export type QbEstLine = { desc: string; item?: string; qty?: number; rate?: number; amount: number; group?: string };
+export type QbEstLine = { desc: string; item?: string; qty?: number; rate?: number; amount: number; group?: string; /** (Dec 31) a blank line is over it there, and no heading: what's over that is done (lib/estheads WHOLE) */ apart?: boolean };
 export type QbEst = { id: string; doc?: string; date: string; customer: string; customerId: string; total: number; status?: string; memo?: string; lines: QbEstLine[] };
-const lineOf = (l: any, group?: string): QbEstLine[] => {
-  if (l?.DetailType === "GroupLineDetail") {
-    const g = l.GroupLineDetail || {};
-    const name = String(g.GroupItemRef?.name || l.Description || "").slice(0, 200);
-    return (g.Line || []).flatMap((x: any) => lineOf(x, name));
-  }
-  if (l?.DetailType === "DescriptionOnly") {
-    const desc = String(l.Description || "").trim().slice(0, 500);
-    return desc ? [{ desc, amount: 0, ...(group ? { group } : {}) }] : [];
-  }
-  if (l?.DetailType !== "SalesItemLineDetail") return [];
-  const d = l.SalesItemLineDetail || {};
-  return [{
-    desc: String(l.Description || "").slice(0, 500),
-    ...(d.ItemRef?.name ? { item: String(d.ItemRef.name) } : {}),
-    ...(Number(d.Qty) ? { qty: Number(d.Qty) } : {}),
-    ...(Number(d.UnitPrice) ? { rate: Number(d.UnitPrice) } : {}),
-    amount: Number(l.Amount || 0),
-    ...(group ? { group } : {}),
-  }];
-};
 /** one estimate, as the list has it */
 const readEst = (e: any): QbEst => ({
   id: String(e.Id),
@@ -498,7 +478,7 @@ const readEst = (e: any): QbEst => ({
   total: Number(e.TotalAmt || 0),
   ...(e.TxnStatus ? { status: String(e.TxnStatus) } : {}),
   ...(e.CustomerMemo?.value || e.PrivateNote ? { memo: String(e.CustomerMemo?.value || e.PrivateNote).slice(0, 500) } : {}),
-  lines: (e.Line || []).flatMap((l: any) => lineOf(l)),
+  lines: estLines(e.Line || []),
 });
 /** every estimate since a day (two years back, unless asked), with its lines — what we tile is on them. Read only:
  *  nothing in QuickBooks changes */

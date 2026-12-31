@@ -28,7 +28,7 @@ import { crewFree } from './upcoming'
 import { PAY_WEEKS, PAID_EARLIER, payRow } from './pay'
 import { PAY_TAG } from './pay-page'
 import { ipoTotal, poRatio, soldOf, LABOR_LINE } from './poratio'
-import { poFromEstimates, jobEsts, freeEsts, sameWork, blankPO, withFloors, withFree, isFree, payKey, standIn, TRY } from './poest'
+import { poFromEstimates, jobEsts, freeEsts, sameWork, blankPO, outOfRooms, withFloors, withFree, isFree, payKey, standIn, TRY } from './poest'
 import { noPriceYet } from '@/lib/unpaid'
 import { asItWas, besideEst, byPct, keyed, linesWith, changed, editsFrom, noEdits, keepWork, wasOf, workKey, draftOf, type Edits, type Row as WorkRow } from './podraft'
 import { useQbEstimates, qbJobOf, qbName, qbWhat, EstTag } from './qbestlist'
@@ -216,11 +216,12 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
   const reading = !!job && qb.state === 'loading' && !qbEstimatesCached()
   const rateOf = (c?: PersonKey) => (id: string) => (c ? crewRate(s, c, id) : 0)
   const baseOf = (c?: PersonKey) => keyed(leftLines(s, jobId, c || null, on))
+  const est0 = () => poFromEstimates(s, jobId, () => 0, undefined, on)?.lines
   const key = workKey(on)
   const [ed, setEd] = React.useState<{ key: string; e: Edits } | null>(null)
   /* (its prices come in a moment after it opens, from QuickBooks: the draft as it is then, till something's typed) */
   const fresh = ed || !draft ? '' : draft.lines.map((l) => l.rate || 0).join()
-  const seed = React.useMemo(() => (!job || reading ? noEdits() : draft && !sel ? editsFrom(draft.lines, baseOf(draft.crew), draft.crew) : noEdits(job.qb?.work?.[key])), [reading, key, instead, sel, fresh]) // eslint-disable-line react-hooks/exhaustive-deps
+  const seed = React.useMemo(() => (!job || reading ? noEdits() : draft && !sel ? editsFrom(outOfRooms(draft.lines, est0()), baseOf(draft.crew), draft.crew) : noEdits(job.qb?.work?.[key])), [reading, key, instead, sel, fresh]) // eslint-disable-line react-hooks/exhaustive-deps
   const e = ed?.key === key ? ed.e : seed
   const free = crewFree(s)
   const { sold } = job ? soldOf(s, jobId, on) : { sold: 0 }

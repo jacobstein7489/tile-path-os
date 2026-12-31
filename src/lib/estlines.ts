@@ -3,6 +3,7 @@
  * QuickBooks has on it that isn't changed here (a discount, a bundle, a line's tax or class) stays exactly as it is. */
 
 import { isHeading } from "./estheads";
+import type { QbEstLine } from "./quickbooks";
 
 export type WriteLine = {
   /** its own id in QuickBooks, once it's there */
@@ -16,6 +17,8 @@ export type WriteLine = {
   qty?: number;
   rate?: number;
   amount: number;
+  /** (Dec 31) a heading with no words: a blank line there, over work that's for the whole job (lib/estheads WHOLE) */
+  gap?: boolean;
 };
 /** one estimate, opened to be changed */
 export type OpenEst = {
@@ -43,12 +46,16 @@ const isHead = (text: string, item: string | undefined, amount: number, rate: nu
 /** an estimate's lines, out of QuickBooks */
 export function linesOf(raw: any): WriteLine[] {
   const out: WriteLine[] = [];
+  /* a blank line there: with work right after it, what's over it is done */
+  let blank: string | undefined;
+  const after = (l: WriteLine) => { if (blank != null && l.kind !== "head" && out.length && out[out.length - 1].kind !== "head") out.push({ id: blank || undefined, kind: "head", text: "", amount: 0, gap: true }); blank = undefined; out.push(l); };
   for (const l of raw?.Line || []) {
     const id = l?.Id != null ? String(l.Id) : undefined;
     const text = String(l?.Description || "");
     const amount = Number(l?.Amount || 0);
     if (l?.DetailType === "DescriptionOnly") {
-      if (text.trim()) out.push({ id, kind: isHead(text, undefined, 0, 0) ? "head" : "work", text, amount: 0 });
+      if (text.trim()) after({ id, kind: isHead(text, undefined, 0, 0) ? "head" : "work", text, amount: 0 });
+      else blank = id || "";
       continue;
     }
     if (l?.DetailType === "SalesItemLineDetail") {
@@ -56,9 +63,9 @@ export function linesOf(raw: any): WriteLine[] {
       const item = d.ItemRef?.name ? String(d.ItemRef.name) : undefined;
       const rate = Number(d.UnitPrice || 0);
       const qty = Number(d.Qty || 0);
-      if (isHead(text, item, amount, rate)) { out.push({ id, kind: "head", text, amount: 0, ...(item ? { item, itemId: String(d.ItemRef?.value || "") || undefined, qty: qty || undefined } : {}) }); continue; }
+      if (isHead(text, item, amount, rate)) { after({ id, kind: "head", text, amount: 0, ...(item ? { item, itemId: String(d.ItemRef?.value || "") || undefined, qty: qty || undefined } : {}) }); continue; }
       if (!text.trim() && !item && !amount) continue;
-      out.push({
+      after({
         id, kind: "work", text, amount,
         ...(d.ItemRef?.value ? { itemId: String(d.ItemRef.value) } : {}),
         ...(item ? { item } : {}),
@@ -69,7 +76,7 @@ export function linesOf(raw: any): WriteLine[] {
     }
     if (l?.DetailType === "GroupLineDetail") {
       const g = l.GroupLineDetail || {};
-      out.push({ id, kind: "kept", text: text || String(g.GroupItemRef?.name || "Bundle"), amount: r2((g.Line || []).reduce((n: number, x: any) => n + Number(x?.Amount || 0), 0)) });
+      after({ id, kind: "kept", text: text || String(g.GroupItemRef?.name || "Bundle"), amount: r2((g.Line || []).reduce((n: number, x: any) => n + Number(x?.Amount || 0), 0)) });
       continue;
     }
     if (l?.DetailType === "DiscountLineDetail") {
@@ -108,9 +115,16 @@ const asIs = (x: any) => { const y = { ...x }; if (x?.DetailType === "DiscountLi
  *  ("-"), when they're on one: a new heading goes on it too, so it looks like the rest */
 export async function toQuickBooks(lines: WriteLine[], raw: any | null, itemRef: (l: WriteLine) => Promise<string>, headRef?: (l: WriteLine) => Promise<string | undefined>): Promise<any[]> {
   const had = new Map<string, any>((raw?.Line || []).filter((x: any) => x?.Id != null).map((x: any) => [String(x.Id), x]));
-  const out: any[] = [];
+  const out: any[] = [], used = new Set<string>();
+  /* (Dec 31) the blank lines he has between the rooms stay where they are: each one goes back before the line it was before. (They were left out,
+     and what's for the whole job was in the last room) */
+  const blanks = new Map<string, any>(), rows: any[] = raw?.Line || [], empty = (x: any) => x?.DetailType === "DescriptionOnly" && x?.Id != null && !String(x.Description || "").trim();
+  rows.forEach((x, i) => { if (empty(x) && rows[i + 1]?.Id != null && !empty(rows[i + 1])) blanks.set(String(rows[i + 1].Id), x); });
+  const gap = (x: any) => { if (x && out.length && !used.has(String(x.Id))) { used.add(String(x.Id)); out.push(asIs(x)); } };
   for (const l of lines) {
     const was = l.id ? had.get(l.id) : undefined;
+    if (l.gap && !l.text.trim()) { gap(was); continue; }
+    if (l.id && !l.gap) gap(blanks.get(l.id));
     if (was && (l.kind === "kept" || sameAs(was, l))) { out.push(asIs(was)); continue; }
     if (l.kind === "kept") continue;
     const Description = l.text.slice(0, 4000);
@@ -147,4 +161,42 @@ export function keyFor(seed: string, what: unknown): string {
   const s = JSON.stringify(what);
   for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0; h2 = Math.imul(h2 + c, 0x85ebca6b) >>> 0; }
   return `${seed.replace(/[^A-Za-z0-9-]/g, "").slice(0, 30)}-${h1.toString(36)}${h2.toString(36)}`.slice(0, 50);
+}
+
+/* ---------------- an estimate to read (quickbooks.ts qbEstimates) ---------------- */
+const lineOf = (l: any, group?: string): QbEstLine[] => {
+  if (l?.DetailType === "GroupLineDetail") {
+    const g = l.GroupLineDetail || {};
+    const name = String(g.GroupItemRef?.name || l.Description || "").slice(0, 200);
+    return (g.Line || []).flatMap((x: any) => lineOf(x, name));
+  }
+  if (l?.DetailType === "DescriptionOnly") {
+    const desc = String(l.Description || "").trim().slice(0, 500);
+    return desc ? [{ desc, amount: 0, ...(group ? { group } : {}) }] : [];
+  }
+  if (l?.DetailType !== "SalesItemLineDetail") return [];
+  const d = l.SalesItemLineDetail || {};
+  return [{
+    desc: String(l.Description || "").slice(0, 500),
+    ...(d.ItemRef?.name ? { item: String(d.ItemRef.name) } : {}),
+    ...(Number(d.Qty) ? { qty: Number(d.Qty) } : {}),
+    ...(Number(d.UnitPrice) ? { rate: Number(d.UnitPrice) } : {}),
+    amount: Number(l.Amount || 0),
+    ...(group ? { group } : {}),
+  }];
+};
+/** its lines in their order. A blank line there isn't one: the work right after it says there was */
+export function estLines(raw: any[]): QbEstLine[] {
+  const out: QbEstLine[] = [];
+  let blank = false;
+  for (const l of raw) {
+    if (l?.DetailType === "DescriptionOnly" && !String(l.Description || "").trim()) { blank = out.length > 0; continue; }
+    const ls = lineOf(l);
+    if (!ls.length) continue;
+    /* (a price "for all as described above" is for what's right over it, blank or not) */
+    if (blank && !isHeading(ls[0]) && !/\b(?:described|as) above\b/i.test(ls[0].desc)) ls[0] = { ...ls[0], apart: true };
+    blank = false;
+    out.push(...ls);
+  }
+  return out;
 }

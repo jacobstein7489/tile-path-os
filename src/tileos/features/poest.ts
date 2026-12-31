@@ -7,7 +7,7 @@ import type { IPO, IPOLine } from '@/tileos/data/field'
 import type { Job } from '@/tileos/data/model'
 import type { QbEstLine } from '@/lib/quickbooks'
 import { qbEstimatesCached, approvedFor, estStanding, type QbEst } from './qbscope'
-import { headParts } from '@/lib/estheads'
+import { headParts, WHOLE } from '@/lib/estheads'
 import { asideSays, memoSays, noPrice } from '@/lib/memo'
 import { qbRooms, calm } from './qbestlist'
 import { unpaidOf, type PayRule, type Unpaid } from '@/lib/unpaid'
@@ -128,9 +128,27 @@ export function poFromEstimates(s: S, jobId: string, rate: (itemId: string) => n
   const memo = Array.from(new Set(ests.map((e) => asideSays(e.memo)).filter(Boolean))).join('. ')
   return { lines, sold, whole: whole1, off: [...off].map(([key, name]) => ({ key, name })), look, ...(memo ? { memo } : {}) }
 }
+/** (Dec 31, 16:57, Jacob: "it went into top bathroom 3 because that's the last thing") a PO from before: what's for the whole job was in the room
+ *  over it. It's out of it, the way the estimate has it. The very same work in that room on the estimate too: it's that */
+export function outOfRooms<T extends IPOLine>(ls: T[], est?: IPOLine[] | null): T[] {
+  const same = (a: IPOLine, b: IPOLine) => (a.itemId || b.itemId ? a.itemId === b.itemId : a.item === b.item) && (a.note || '') === (b.note || '')
+  const left = (est || []).filter((l) => l.room === WHOLE)
+  ls.filter((l) => l.room === WHOLE).forEach((l) => { const i = left.findIndex((w) => same(w, l)); if (i >= 0) left.splice(i, 1) })
+  if (!left.length) return ls
+  let hit = false
+  const out = ls.map((l) => {
+    const i = !l.room || l.room === WHOLE || est!.some((x) => x.room === l.room && same(x, l)) ? -1 : left.findIndex((w) => same(w, l))
+    if (i < 0) return l
+    left.splice(i, 1); hit = true
+    const { floor: _f, about: _a, ...rest } = l
+    return { ...rest, room: WHOLE } as T
+  })
+  return hit ? out : ls
+}
 /** (Dec 29) each line with its floor. One saved before a PO's lines knew theirs has it from the estimate, by its room: the very same
  *  words, else the room's name alone, when only one floor has it */
-export function withFloors<T extends IPOLine>(ls: T[], est?: IPOLine[] | null): T[] {
+export function withFloors<T extends IPOLine>(ls0: T[], est?: IPOLine[] | null): T[] {
+  const ls = outOfRooms(ls0, est)
   if (!est?.some((l) => l.floor) || ls.every((l) => l.floor || !l.room)) return ls
   const just = (r: string) => r.trim().toLowerCase(), loose = (r: string) => headParts(r).name.toLowerCase()
   const by = new Map<string, Set<string>>()

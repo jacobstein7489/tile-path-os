@@ -56,7 +56,7 @@ export function EstTop({ name, sub, sums, tag, back, more }: { name: string; sub
   )
 }
 
-export type WorkRoom = { /** a floor starts here: its heading as it's written ("U/S") */ floor?: string; name: string; /** what comes after the room's name on its heading: his measurements */ more?: string; lines: { text: string; qty: string; rate?: string; amount?: string }[]; /** said when there's more than one line with a price */ total?: string; sum?: number }
+export type WorkRoom = { /** (Dec 31) for the whole job: a sheet of its own, with no name (the estimate gives it none) */ whole?: boolean; /** a floor starts here: its heading as it's written ("U/S") */ floor?: string; name: string; /** what comes after the room's name on its heading: his measurements */ more?: string; lines: { text: string; qty: string; rate?: string; amount?: string }[]; /** said when there's more than one line with a price */ total?: string; sum?: number }
 const ROW = 'grid grid-cols-[minmax(0,1fr)_4.75rem_5rem_5.75rem] gap-x-4 px-4 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:px-3'
 /** the work on it, in the estimate's own order and words. (Dec 30, 18:55, Jacob: "make the estimate nice also") The same sheet as its
  *  PO: a floor's heading with what it comes to, one sheet under it, a room's name on a light band, a hairline between two lines, every
@@ -64,7 +64,7 @@ const ROW = 'grid grid-cols-[minmax(0,1fr)_4.75rem_5rem_5.75rem] gap-x-4 px-4 ma
 export function EstWork({ rooms }: { rooms: WorkRoom[] }) {
   const priced = rooms.some((r) => r.lines.some((l) => l.rate))
   const floors: { floor?: string; rooms: WorkRoom[] }[] = []
-  rooms.forEach((r) => { if (r.floor || !floors.length) floors.push({ floor: r.floor, rooms: [] }); if (r.name || r.lines.length) floors[floors.length - 1].rooms.push(r) })
+  rooms.forEach((r) => { if (r.floor || r.whole || !floors.length) floors.push({ floor: r.floor, rooms: [] }); if (r.name || r.lines.length) floors[floors.length - 1].rooms.push(r) })
   return (
     <div data-est-work>
       <div className={cn(ROW, 'min-h-9 items-center border-x border-transparent text-[0.8125rem] font-medium text-muted max-sm:hidden')}><span>Description</span><span className="text-right">Qty</span><span className="text-right">{priced ? 'Price' : ''}</span><span className="text-right">Amount</span></div>

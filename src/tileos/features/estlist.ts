@@ -7,7 +7,7 @@ import { curRev, type Estimate, type EstLine } from '@/tileos/data/estimates'
 import type { QbEst } from '@/lib/quickbooks'
 import { amountOf, type WriteLine } from '@/lib/estlines'
 import { paperGroups, paperText } from './estpaper'
-import { headParts } from '@/lib/estheads'
+import { headParts, WHOLE } from '@/lib/estheads'
 import { floorIn, calm, qbRooms } from './qbestlist'
 import { qbPrice } from './qbprices'
 import { workOf } from './poest'
@@ -35,6 +35,7 @@ export type Section = { head?: WLine; lines: WLine[]; /** its floor ("2nd floor"
 export function sectionsOf(lines: WLine[]): Section[] {
   const out: Section[] = []
   for (const l of lines) {
+    /* (a blank line there, with work right under it: what's under it is for the whole job) */
     if (l.kind === 'head') { const f = floorIn(calm(l.text.trim())); out.push({ head: l, lines: [], floor: f?.floor, only: !!f && !f.room }) }
     else { if (!out.length) out.push({ lines: [], only: false }); out[out.length - 1].lines.push(l) }
   }
@@ -71,7 +72,7 @@ export function toOwn(s: Pick<Store, 'items'>, e: Estimate, lines: WLine[]): { a
     if (l.kind === 'kept') continue
     if (l.kind === 'head') {
       const t = l.text.trim()
-      if (!t) continue
+      if (!t) { if (l.gap) { area = ''; floor = undefined } continue }
       const f = floorIn(t)
       if (f) floor = f.floor
       if (f && !f.room) { area = ''; continue }
@@ -122,7 +123,7 @@ export function usualOf(list: QbEst[]): { lines: Usual[]; rooms: UsualRoom[]; /*
   ;[...list].sort((a, b) => b.date.localeCompare(a.date)).forEach((e) => qbRooms(e).forEach((r) => {
     const work = r.lines.filter((l) => l.amount && first(l.desc || l.item || ''))
     work.forEach((l) => { add(lines, norm(first(l.desc || l.item || '')), l, {}); if (l.item) items.set(l.item, (items.get(l.item) || 0) + 1) })
-    const name = r.name ? roomBase(r.name) : ''
+    const name = r.name && r.name !== WHOLE ? roomBase(r.name) : ''
     const key = roomKey(name)
     if (!key || !work.length || key.length > 40) return
     let x = rooms.get(key)
@@ -200,10 +201,10 @@ export function sizeOf(t: string): number | undefined {
 /* ---------------- floors, and the rooms on each ---------------- */
 /** (Dec 28, 16:53) a floor and what's on it: its heading's place, its rooms' places (in the sections' order). Rooms before any
  *  floor: a block with none */
-export type FloorBlock = { floor?: number; rooms: number[] }
+export type FloorBlock = { floor?: number; rooms: number[]; /** (Dec 31) for the whole job, on no floor */ whole?: boolean }
 export function blocksOf(parts: Section[]): FloorBlock[] {
   const out: FloorBlock[] = []
-  parts.forEach((p, i) => { if (p.only) out.push({ floor: i, rooms: [] }); else { if (!out.length) out.push({ rooms: [] }); out[out.length - 1].rooms.push(i) } })
+  parts.forEach((p, i) => { if (p.only) out.push({ floor: i, rooms: [] }); else if (p.head?.gap && !p.head.text.trim()) out.push({ rooms: [i], whole: true }); else { if (!out.length) out.push({ rooms: [] }); out[out.length - 1].rooms.push(i) } })
   return out
 }
 /** the floors a house has, from the ground up the way they're worked on */
