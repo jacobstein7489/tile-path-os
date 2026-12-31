@@ -33,7 +33,7 @@ export function setAccess(role: Role, page: string, on: boolean) {
   S().commit((s) => {
     if (page.startsWith('r-')) {
       const now = reportsOf(role, s.rules.reportsFor?.[role])
-      ;(s.rules.reportsFor ||= {})[role] = on ? Array.from(new Set([...now, page])) : now.filter((p) => p !== page)
+      ;(s.rules.reportsFor ||= {})[role] = on ? Array.from(new Set([...now, page])) : [...now.filter((p) => p !== page), ...(page === 'r-open' ? ['-r-open'] : [])]
       return
     }
     const cur = s.access[role] || []

@@ -14,10 +14,11 @@ import { ProfitPage } from './profit'
 import { CommissionsPage, commOwed } from './commissions'
 import { WinRatePage } from './winrate'
 import { CrewsReportPage, crewsNow } from './crewsreport'
+import { OpenReportPage, openNow } from './openreport'
 import { useBooks, loadBooks, jobsMoney, money } from './reportsdata'
 import { useSales, loadSales, salesReport, bidsOf, pipeReport } from './reportsales'
 
-export type ReportKey = 'profit' | 'billed' | 'owed' | 'winrate' | 'commissions' | 'crews'
+export type ReportKey = 'profit' | 'billed' | 'owed' | 'winrate' | 'commissions' | 'crews' | 'open'
 type Def = { key: ReportKey; group: 'Money' | 'Sales' | 'Work'; name: string; what: string }
 export const REPORTS: Def[] = [
   { key: 'profit', group: 'Money', name: 'Profit by project', what: 'What each project made: invoiced, less its bills and checks' },
@@ -25,6 +26,7 @@ export const REPORTS: Def[] = [
   { key: 'owed', group: 'Money', name: 'Who owes us', what: 'Open invoices, by how late' },
   { key: 'winrate', group: 'Sales', name: 'Win rate', what: 'What we quoted and what we won' },
   { key: 'commissions', group: 'Sales', name: 'Commissions', what: 'What each salesperson earned, and is owed' },
+  { key: 'open', group: 'Work', name: 'Outstanding by job', what: 'Everything still open, with the comments' },
   { key: 'crews', group: 'Work', name: 'Where the crews are', what: 'Who is on each job, day by day' },
 ]
 /** the reports a login sees: the ones ticked for it in Settings, What each login sees */
@@ -41,14 +43,17 @@ export function ReportsPage() {
   /* old links: Commissions had a page of its own; Profit's tabs */
   const asked = (route.page === 'commissions' ? 'commissions' : route.id || (route.tab === 'billed' || route.tab === 'owed' ? route.tab : undefined)) as ReportKey | undefined
   const one = list.length === 1
-  const cur = list.find((r) => r.key === asked) || (one ? list[0] : undefined)
+  /* (Dec 31, 12:20, Jacob: "I see he has the report open up right away") a login with only the jobs' reports: what's outstanding, right
+     away. ‹ Reports is the list */
+  const cur = list.find((r) => r.key === asked) || (one || (route.id !== 'all' && list.length > 0 && list.every((r) => r.group === 'Work')) ? list[0] : undefined)
   if (!cur) return <ReportsHome list={list} />
   const body = cur.key === 'commissions' ? <CommissionsPage />
     : cur.key === 'winrate' ? <WinRatePage />
     : cur.key === 'crews' ? <CrewsReportPage />
+    : cur.key === 'open' ? <OpenReportPage />
     : <ProfitPage report={cur.key} />
   return (
-    <PageBack.Provider value={one ? null : { label: 'Reports', onClick: () => s.go({ page: 'profit' }) }}>
+    <PageBack.Provider value={one ? null : { label: 'Reports', onClick: () => s.go({ page: 'profit', id: 'all' }) }}>
       <div data-reports={cur.key}>{body}</div>
     </PageBack.Provider>
   )
@@ -75,8 +80,9 @@ function useNumbers(list: Def[]): Partial<Record<ReportKey, { v: string; bad?: b
     if (sales && has('winrate')) { const p = pipeReport(bidsOf(s, sales)); if (p.rate != null) out.winrate = { v: `${p.rate}%` } }
     if (has('commissions')) { const o = commOwed(s); if (o >= 1) out.commissions = { v: money(o) } }
     if (has('crews')) { const c = crewsNow(s); if (c) out.crews = { v: c } }
+    if (has('open')) out.open = { v: openNow(s) }
     return out
-  }, [s.jobs, s.tasks, s.punch, s.bookings, s.crewDays, s.rules, books, sales]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [s.jobs, s.tasks, s.punch, s.bookings, s.crewDays, s.rules, s.stepRecs, s.events, books, sales]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** the list: each part with its small gray name, its reports in one white box — a line each */

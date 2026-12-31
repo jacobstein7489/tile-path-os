@@ -152,16 +152,19 @@ export const ACCESS_PAGES: { key: string; label: string; group: string }[] = [
   { key: 'r-winrate', label: 'Win rate', group: 'Reports' },
   { key: 'r-commissions', label: 'Commissions', group: 'Reports' },
   { key: 'r-crews', label: 'Where the crews are', group: 'Reports' },
+  { key: 'r-open', label: 'Outstanding by job', group: 'Reports' },
 ]
 const ALL_REPORTS = ACCESS_PAGES.filter((x) => x.key.startsWith('r-')).map((x) => x.key)
 /** the reports a login starts with, till someone ticks one: the books see the money, whoever runs the jobs sees the crews */
-const FIRST_REPORTS: Partial<Record<Role, string[]>> = { owner: ALL_REPORTS, accounting: ALL_REPORTS.filter((k) => k !== 'r-crews'), pm: ['r-crews'], site: ['r-crews'] }
+const FIRST_REPORTS: Partial<Record<Role, string[]>> = { owner: ALL_REPORTS, accounting: ALL_REPORTS.filter((k) => k !== 'r-crews' && k !== 'r-open'), pm: ['r-open', 'r-crews'], office: ['r-open'], site: ['r-open', 'r-crews'] }
+/* (Dec 31) Outstanding by job came after the ticks were kept: whoever has the crews' report has it too, till it's unticked ("-r-open") */
+const withNew = (l: string[]) => (l.includes('r-crews') && !l.includes('r-open') && !l.includes('-r-open') ? [...l, 'r-open'] : l)
 /** the reports a login sees. A custom login: the ones picked for it. The rest: what's ticked in Settings (the company rules
  *  keep it: rules.reportsFor, never the list of pages, which an older version of the app would try to put in its menu) */
 export function reportsOf(role: Role, picked?: string[], own?: string[]): string[] {
-  if (own?.length) return own.some((k) => k.startsWith('r-')) ? own.filter((k) => ALL_REPORTS.includes(k)) : own.includes('money') ? FIRST_REPORTS[role] || [] : []
+  if (own?.length) return own.some((k) => k.startsWith('r-')) ? withNew(own).filter((k) => ALL_REPORTS.includes(k)) : own.includes('money') ? FIRST_REPORTS[role] || [] : []
   if (role === 'owner') return ALL_REPORTS
-  return picked ? picked.filter((k) => ALL_REPORTS.includes(k)) : FIRST_REPORTS[role] || []
+  return picked ? withNew(picked).filter((k) => ALL_REPORTS.includes(k)) : FIRST_REPORTS[role] || []
 }
 /** the people who sign in — the admin adds them, names them and picks their login */
 /** another way to reach someone — a cell besides the office line, a billing email — with what it's for */

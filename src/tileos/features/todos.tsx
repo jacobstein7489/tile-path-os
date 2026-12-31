@@ -5,7 +5,7 @@
  * it (ui/donefold). One more is added right under what's left. */
 import { askDelete } from '@/tileos/components/ui/sure'
 import * as React from 'react'
-import { Check, ListTodo, Plus, MoreHorizontal, Trash2, History, CalendarDays, UserRound } from 'lucide-react'
+import { Check, ChevronRight, ListTodo, Plus, MoreHorizontal, Trash2, History, CalendarDays, UserRound } from 'lucide-react'
 import { useStore, meOf, addHist, kindOfTask as histKind, NOW, clockNow, watchingOf } from '@/tileos/store'
 import { Modal, Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
 import { Button, Avatar } from '@/tileos/components/ui/core'
@@ -18,7 +18,7 @@ import { ListHead, WhoMenu, WhenPop, WIN_LIST_ROW, WIN_LIST_GRID, WIN_TICK, WIN_
 import { removeTask, editTask } from './taskshare'
 import { insidePeople } from './steps-ui'
 import { lateBy } from './mytasks'
-import { todosOf } from './todokinds'
+import { ownWindow, theseTodos, todosOf, touchupsWords } from './todokinds'
 
 /** done — quietly (the tick says it); the last one on the list: "All done" */
 function tick(id: string, last: boolean) {
@@ -61,7 +61,7 @@ function handAll(ids: string[], owner: PersonKey) {
       if (t.followers?.includes(owner)) { t.followers = t.followers.filter((p) => p !== owner); if (!t.followers.length) delete t.followers }
       ;(t.log ||= []).push({ date: NOW, who: me, text: `Handed to ${PEOPLE[owner]?.name || owner}` })
     })
-    if (owner !== me && ts.length) s.notices.unshift({ id: 'ng' + Date.now(), jobId: ts[0].jobId || undefined, text: `New from ${PEOPLE[me]?.short || 'the office'}: ${ts.length === 1 ? ts[0].title : `${ts.length} to-dos at ${s.jobs[ts[0].jobId]?.name || 'a project'}`}`, when: 'Just now', kind: 'field', unread: true, open: ts.length === 1 ? { t: 'task', id: ts[0].id } : { t: 'todos', jobId: ts[0].jobId, who: owner }, for: [owner] })
+    if (owner !== me && ts.length) s.notices.unshift({ id: 'ng' + Date.now(), jobId: ts[0].jobId || undefined, text: `New from ${PEOPLE[me]?.short || 'the office'}: ${ts.length === 1 ? ts[0].title : `${ts.length} to-dos at ${s.jobs[ts[0].jobId]?.name || 'a project'}`}`, when: 'Just now', kind: 'field', unread: true, open: ts.length === 1 ? { t: 'task', id: ts[0].id } : { t: 'todos', jobId: ts[0].jobId, who: owner, ids: ts.map((t) => t.id) }, for: [owner] })
   }, `Handed to ${PEOPLE[owner]?.short || 'them'}`)
 }
 /** (Dec 8) all of them to another day, in one go */
@@ -75,17 +75,22 @@ const dayOf = (t: Task): { text: string; late: boolean } => {
   return iso < TODAY ? { text: lateBy(iso), late: true } : { text: labelFromIso(iso), late: false }
 }
 
-export function TodosModal({ jobId, who, level }: { jobId: string; who: PersonKey; level: number }) {
+export function TodosModal({ jobId, who, ids, level }: { jobId: string; who: PersonKey; /** the ones its line on Today stands for (none: every plain one of his there) */ ids?: string[]; level: number }) {
   const s = useStore()
   const job = s.jobs[jobId]
-  const { open, done } = todosOf(s, jobId, who)
+  /* one added here goes on this list too */
+  const [more, setMore] = React.useState<string[]>([])
+  const { open, done } = ids ? theseTodos(s, [...ids, ...more], who) : todosOf(s, jobId, who)
   const [words, setWords] = React.useState('')
   const me = meOf(s.role)
   const add = () => {
     const v = words.trim()
     if (!v) return
     const role = (s.team.find((m) => m.key === who)?.role || s.role) as any
+    const had = new Set(s.tasks.map((t) => t.id))
     s.addTask({ jobId, title: v, type: 'Setup', owner: who, for: [role], due: 'Today', state: 'now', tone: 'info' })
+    const made = useStore.getState().tasks.find((t) => !had.has(t.id))
+    if (made) setMore((l) => [...l, made.id])
     setWords('')
   }
   if (!job) return null
@@ -99,7 +104,7 @@ export function TodosModal({ jobId, who, level }: { jobId: string; who: PersonKe
       inlineClose
       header={<ListHead kind={{ icon: <ListTodo />, label: 'To-dos' }} place={job.name} onPlace={() => s.open({ t: 'job', id: job.id })} title={open.length ? `${open.length} left` : all ? (all === 1 ? 'Done' : `All ${all} done`) : 'No to-dos yet'} who={who} me={me} when="Today" attrs={{ 'data-todos-head': '' }}
         /* (Dec 8) Who and When on top: every one still open, in one go — handed on, the list goes with them */
-        whoPick={open.length ? { people: insidePeople(s), me, current: who, onPick: (p) => { if (p === who) return; handAll(open.map((t) => t.id), p); s.close(); s.open({ t: 'todos', jobId, who: p }) } } : undefined}
+        whoPick={open.length ? { people: insidePeople(s), me, current: who, onPick: (p) => { if (p === who) return; const his = open.map((t) => t.id); handAll(his, p); s.close(); s.open({ t: 'todos', jobId, who: p, ...(ids ? { ids: his } : {}) }) } } : undefined}
         whenPick={open.length ? { value: 'Today', onPick: (v) => moveAll(open.map((t) => t.id), v) } : undefined} />}
     >
       <div className="-mx-6 -mb-3 -mt-2 max-sm:-mx-4 [&>*:first-child]:border-t-0" data-todos={jobId}>
@@ -136,6 +141,9 @@ export function TodoLine({ t, last, top }: { t: Task; last: boolean; /** whose l
   const [going, tickOff] = useTickOff(() => tick(t.id, lastNow.current))
   const line = React.useRef<HTMLDivElement>(null)
   const checked = isDone || going
+  /* finished in its own window (its touch-ups, a step, what to bring…): the line opens it */
+  const own1 = ownWindow(s, t), openIt = () => s.open({ t: 'task', id: t.id })
+  const touch = own1 ? s.punch.filter((p) => p.taskId === t.id) : []
   const [own, setOwn] = React.useState(false)
   const noWho = isDone || (!own && !!top && t.owner === top), noDay = isDone || (!own && !!top && /^today$/i.test(d.text))
   /* who — the same Who as everywhere; its day — tap it to move it */
@@ -151,7 +159,7 @@ export function TodoLine({ t, last, top }: { t: Task; last: boolean; /** whose l
     <div ref={line} className={WIN_LIST_ROW} data-todos-line={t.id} data-done={isDone ? '' : undefined}>
     <div className={WIN_LIST_GRID}>
       {/* its tick — a bigger spot to tap than it looks */}
-      <button type="button" onClick={() => (isDone ? untick(t.id) : tickOff(line.current))} aria-label={isDone ? `Not done · ${t.title}` : `Done · ${t.title}`} title={isDone ? 'Ticked by mistake? Tap: not done' : undefined}
+      <button type="button" onClick={() => (isDone ? untick(t.id) : own1 ? openIt() : tickOff(line.current))} aria-label={isDone ? `Not done · ${t.title}` : own1 ? `Open · ${t.title}` : `Done · ${t.title}`} title={isDone ? 'Ticked by mistake? Tap: not done' : undefined}
         className={cn(WIN_TICK, checked ? 'bg-ok-500 text-white' : 'border-[0.09375rem] border-[#cfc9be] hover:border-brand-500 hover:bg-brand-50', going && 'check-pop')} data-todos-tick>
         {checked && <Check className="h-3 w-3" strokeWidth={3} />}
       </button>
@@ -161,9 +169,9 @@ export function TodoLine({ t, last, top }: { t: Task; last: boolean; /** whose l
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save() } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setWords(t.title); setEditing(false) } }}
           aria-label="What the to-do is" className="-my-1 w-full min-w-0 resize-none rounded-lg border border-brand-300 bg-white px-2 py-1 text-[0.9375rem] text-ink outline-none ring-[0.1875rem] ring-brand-50" data-todos-words-edit data-editing />
       ) : (
-        <button type="button" disabled={isDone} onClick={() => { setWords(t.title); setEditing(true) }} title={isDone ? undefined : 'Tap to change the words'}
-          className={cn('-mx-1.5 min-w-0 rounded-md px-1.5 py-1 text-left text-[0.9375rem] leading-snug transition enabled:cursor-text enabled:hover:bg-wash-2', isDone ? 'text-ink-2' : 'text-ink')} data-todos-words>
-          <span className="break-words">{t.title}</span>
+        <button type="button" disabled={isDone} onClick={own1 ? openIt : () => { setWords(t.title); setEditing(true) }} title={isDone || own1 ? undefined : 'Tap to change the words'}
+          className={cn('-mx-1.5 min-w-0 rounded-md px-1.5 py-1 text-left text-[0.9375rem] leading-snug transition enabled:hover:bg-wash-2', own1 ? 'enabled:cursor-pointer' : 'enabled:cursor-text', isDone ? 'text-ink-2' : 'text-ink')} data-todos-words {...(own1 ? { 'data-todos-own-window': '' } : {})}>
+          <span className="break-words">{t.title}{touch.length > 0 && <span className="text-muted">, {touchupsWords(touch).replace(/^[A-Z]/, (c) => c.toLowerCase())}</span>}</span>
         </button>
       )}
       {/* who, and its day — each in its own column, straight down every line (a phone: under the words) */}
@@ -171,12 +179,12 @@ export function TodoLine({ t, last, top }: { t: Task; last: boolean; /** whose l
         {noWho ? <span className="max-sm:hidden" /> : <span className="flex min-w-0 items-center justify-center max-sm:-ml-1.5 max-sm:gap-1" data-todos-who-cell>{whoBtn}<span className="text-[0.8125rem] text-muted sm:hidden">{PEOPLE[t.owner]?.short}</span></span>}
         {noDay ? <span className="max-sm:hidden" /> : <span className={cn('flex min-w-0 items-center justify-end max-sm:justify-start', noWho && 'max-sm:-ml-2')} data-todos-when-cell>{!noWho && <span className="text-[0.8125rem] text-faint sm:hidden" aria-hidden>·</span>}{whenBtn('-mr-2 max-sm:mr-0')}</span>}
       </div>
-      <Menu align="end" width={240} trigger={<button type="button" aria-label={`More for ${t.title}`} className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center justify-self-end rounded-lg text-faint transition hover:bg-wash-2 hover:text-ink max-sm:h-7', WIN_MORE)} data-todos-more><MoreHorizontal className="h-4 w-4" /></button>}>
+      {own1 ? <button type="button" onClick={openIt} aria-label={`Open ${t.title}`} className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center justify-self-end rounded-lg text-faint transition hover:bg-wash-2 hover:text-ink max-sm:h-7', WIN_MORE)} data-todos-go><ChevronRight className="h-4 w-4" /></button> : <Menu align="end" width={240} trigger={<button type="button" aria-label={`More for ${t.title}`} className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center justify-self-end rounded-lg text-faint transition hover:bg-wash-2 hover:text-ink max-sm:h-7', WIN_MORE)} data-todos-more><MoreHorizontal className="h-4 w-4" /></button>}>
         <MenuItem icon={<History className="h-4 w-4" />} onSelect={() => s.open({ t: 'task', id: t.id })} data-todos-open>Notes and history</MenuItem>
         {!isDone && !own && noWho && <MenuItem icon={<UserRound className="h-4 w-4" />} onSelect={() => setOwn(true)} data-todos-own>Who and when</MenuItem>}
         <MenuSep />
         <MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete('Delete this to-do?', () => removeTask(t.id), t.title)} data-todos-delete>Delete</MenuItem>
-      </Menu>
+      </Menu>}
     </div>
     </div>
   )

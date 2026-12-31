@@ -16,12 +16,14 @@ import { useStore, type Store } from '@/tileos/store'
 import { PEOPLE, type Job } from '@/tileos/data/model'
 import { TODAY, isoFromLabel, md } from '@/tileos/lib/today'
 import { REAL } from '@/tileos/lib/save'
-import { Menu, MenuItem } from '@/tileos/components/ui/overlay'
+import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
+import { SortHead, sortRows, type Sort, type SortCol } from '@/tileos/components/ui/sort'
 import { BAND, BAND_LABEL, BandCount, GROUP_STICKY, HEAD_ROW, STICKY_HEAD } from '@/tileos/components/ui/page'
 import { FitLine } from '@/tileos/components/ui/fit'
 import { daySentWords, dayRows, dayTo, sendsDay } from './dayjobs'
-import { notForNow, notToday, roundJobs, stopDone, updatedToday } from './rounds'
+import { notForNow, notToday, offDay, roundJobs, stopDone, updatedToday } from './rounds'
 import { openJobDay, useStopGo } from './stopgo'
+import { canSetStatus, StatusItems } from './status'
 import { workingOn } from './mytasks'
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
@@ -29,17 +31,27 @@ const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 /* ---------------- the table, on a computer ---------------- */
 /** the lines are in the table (its columns, its bands), not in boxes of their own */
 export const Sheet = React.createContext(false)
+/* (Dec 31, 12:22, Jacob: "I want to be able to sort the today, let's say by job… like these little arrows") the same arrows as on
+   every list, kept on this computer or phone. A phone has no column names: one Sort button beside the search */
+export const TodayOrder = React.createContext<{ sort: Sort; toggle: (k: string) => void } | null>(null)
+export const TODAY_COLS: SortCol[] = [{ k: 'job', label: 'Job' }, { k: 'what', label: 'What' }, { k: 'who', label: 'Who' }, { k: 'when', label: 'When', kind: 'date' }]
 /** Job, What, Who, When: the first as wide as a project's name on Projects, the last as wide as its button. A tablet: of Who, the circle */
 export const SHEET_COLS = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,2.4fr)_1.25rem_8.25rem] items-center gap-x-5 px-5 max-xl:gap-x-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,2.8fr)_minmax(0,1.5fr)_8.25rem]'
 export const SHEET_ROW = 'group/row relative min-h-[3rem] border-t border-line-2 py-1 transition-colors focus-visible:outline-none'
 export const SHEET_JOB = 'text-[0.9375rem] font-medium leading-tight text-ink'
+/* (Dec 31, 12:28, Jacob: "when something is urgent, mark it like more visible") its whole line in a soft red, and a solid red tag before
+   its words: the same on a phone, on a computer and under Next */
+export const SHEET_HOT = 'bg-[#fdeeeb] hover:!bg-[#fbe4df] focus-visible:!bg-[#fbe4df]'
+export const UrgentTag = () => <span className="inline-flex h-5 shrink-0 items-center self-center rounded-full bg-bad-600 px-2 text-[0.75rem] font-semibold leading-none text-white" data-urgent-tag>Urgent</span>
 export const SHEET_WHO = 'min-w-0'
 const BIG = 'max-xl:hidden'
 /** one card, the columns' names pinned on top of it */
 export function TodaySheet({ children, attrs }: { children: React.ReactNode; attrs?: Record<string, string> }) {
+  const o = React.useContext(TodayOrder)
+  const th = (k: string, words: string, right?: boolean) => (o ? <SortHead k={k} sort={o.sort} onSort={o.toggle} right={right} kind={k === 'when' ? 'date' : 'text'}>{words}</SortHead> : words)
   return (
     <div className={cn(SEC_BOX, '[&_[data-band]]:bg-[#faf8f4]')} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-today-sheet {...attrs}>
-      <div className={cn(HEAD_ROW, SHEET_COLS, STICKY_HEAD)} data-list-head><span>Job</span><span>What</span><span className={SHEET_WHO}><span className={BIG}>Who</span></span><span className="text-right">When</span></div>
+      <div className={cn(HEAD_ROW, SHEET_COLS, STICKY_HEAD)} data-list-head><span>{th('job', 'Job')}</span><span>{th('what', 'What')}</span><span className={SHEET_WHO}><span className={BIG}>{th('who', 'Who')}</span></span><span className="text-right">{th('when', 'When', true)}</span></div>
       <Sheet.Provider value={true}>{children}</Sheet.Provider>
     </div>
   )
@@ -78,6 +90,26 @@ export function SecFold({ label, count, open, onFlip, children, attrs }: { label
   )
 }
 
+/** a part that opens and closes, with its own links once it's open */
+function FoldHead({ label, n, open, onFlip, children }: { label: string; n: number; open: boolean; onFlip: () => void; children?: React.ReactNode }) {
+  const sheet = React.useContext(Sheet)
+  const chev = <ChevronDown className={cn('shrink-0 text-muted transition-transform', sheet ? 'h-4 w-4' : 'h-[1.125rem] w-[1.125rem]', open && 'rotate-180')} />
+  if (sheet) return (
+    <div className={cn(BAND, 'px-5 transition-colors hover:bg-wash-2', open && GROUP_STICKY)} data-band data-section-head>
+      <button type="button" onClick={onFlip} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-[inherit] self-stretch text-left outline-none" data-fold-toggle><span className={BAND_LABEL} data-part-name>{label}</span><BandCount n={n} />{chev}</button>
+      {children && <span className="ml-auto flex shrink-0 items-center">{children}</span>}
+    </div>
+  )
+  return (
+    <h2 className="flex min-h-9 items-center max-sm:min-h-10" data-section-head>
+      <button type="button" onClick={onFlip} aria-expanded={open} className="-mx-2 flex min-h-[inherit] min-w-0 items-center gap-2.5 rounded-lg px-2 text-left transition-colors hover:bg-black/[.04]" data-fold-toggle>
+        <span className="font-display text-[1.125rem] font-bold leading-6 tracking-[-0.01em] text-ink" data-part-name>{label}</span><span className="text-[0.9375rem] tnum text-muted" data-band-count>{n}</span>{chev}
+      </button>
+      {children && <span className="ml-auto flex shrink-0 items-center">{children}</span>}
+    </h2>
+  )
+}
+
 /* ---------------- what's next ---------------- */
 /* (Dec 29, 9:27, Jacob: "it's going to be too much green, no? You have the sidebar green, and then a whole huge green") and
    (10:18, Jacob: "you want to go a little more AI look?") one slim card, not green: the helper says what's next, on a soft light with a
@@ -85,8 +117,8 @@ export function SecFold({ label, count, open, onFlip, children, attrs }: { label
 const LOOK: React.CSSProperties = { background: 'linear-gradient(100deg, #eff3ff 0%, #f6f3ff 42%, #fcfbf8 100%) padding-box, linear-gradient(100deg, #7fa3f7 0%, #b3a0f2 45%, #a5d6c4 100%) border-box' }
 const MAIN = '[&_:is(a,button)]:!inline-flex [&_:is(a,button)]:!h-10 [&_:is(a,button)]:!w-auto [&_:is(a,button)]:!max-w-none [&_:is(a,button)]:!min-w-[7.5rem] [&_:is(a,button)]:!items-center [&_:is(a,button)]:!justify-center [&_:is(a,button)]:!rounded-full [&_:is(a,button)]:!border-0 [&_:is(a,button)]:!bg-brand-600 [&_:is(a,button)]:!px-5 [&_:is(a,button)]:!text-[0.9375rem] [&_:is(a,button)]:!font-semibold [&_:is(a,button)]:!text-white [&_:is(a,button)]:!shadow-none [&_:is(a,button)]:!transition-colors [&_:is(a,button):hover]:!bg-brand-700 max-sm:[&_:is(a,button)]:!h-12 max-sm:[&_:is(a,button)]:!w-full'
 /** what's next: the thing itself, where, and its one button. Tapped anywhere else, it opens */
-export function NextCard({ why, problem, title, where, action, onClick, leaving, id, label = 'Next', done, here, ref }: { /** (Dec 29) a phone: open right here, under Next */ here?: React.ReactNode; ref?: React.Ref<HTMLDivElement>; /** nothing left */ done?: boolean; why?: string; problem?: boolean; title: React.ReactNode; where?: string; action?: React.ReactNode; onClick?: () => void; leaving?: boolean; id?: string; label?: string }) {
-  const said = <div className="text-[0.875rem] leading-5 text-ink-2" data-next-why><span className="font-semibold text-brand-700">{label}</span>{problem && <> · <span className="font-medium text-bad-600" data-row-problem-tag>Problem</span></>}{why && <> · <span data-today-why>{why}</span></>}</div>
+export function NextCard({ why, problem, urgent, title, where, action, onClick, leaving, id, label = 'Next', done, here, ref }: { /** (Dec 29) a phone: open right here, under Next */ here?: React.ReactNode; ref?: React.Ref<HTMLDivElement>; /** nothing left */ done?: boolean; why?: string; problem?: boolean; urgent?: boolean; title: React.ReactNode; where?: string; action?: React.ReactNode; onClick?: () => void; leaving?: boolean; id?: string; label?: string }) {
+  const said = <div className="text-[0.875rem] leading-5 text-ink-2" data-next-why><span className="font-semibold text-brand-700">{label}</span>{urgent && <span className="ml-2 inline-flex align-middle"><UrgentTag /></span>}{problem && <> · <span className="font-medium text-bad-600" data-row-problem-tag>Problem</span></>}{why && <>{urgent && !problem ? <span className="ml-2" /> : ' · '}<span data-today-why>{why}</span></>}</div>
   if (here) return <div data-todo data-todo-id={id} data-next-card data-todo-open className="rounded-[1rem] border border-transparent pt-3 shadow-[0_0.5rem_1.5rem_-1rem_rgba(74,102,200,.45)]" style={LOOK}><div className="px-3">{said}</div>{here}</div>
   return (
     <div ref={ref} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined} data-todo data-todo-id={id} data-next-card
@@ -148,29 +180,35 @@ function DoneEnd({ job }: { job: Job }) {
   return goingUp(s, job) ? <span className="flex shrink-0 items-center gap-2 text-[0.875rem] tnum text-muted" data-update-up><Spin />Video going up</span> : <Check className="h-4 w-4 shrink-0 text-ok-600" strokeWidth={2.6} aria-label="Saved" />
 }
 /** (Dec 29, 9:24, Jacob: "5:30 Mark is under today for daily updates, but we're not doing anything. I need to be able to remove it") off
- *  for today, or until the crew is back. In the table: next to the button, when the line is pointed at (a tablet: always) */
+ *  for today, or until the crew is back. (Dec 31, 12:23) And where the job is up to: at its touch-ups, finished or on hold, it doesn't
+ *  come up again. In the table: next to the button, when the line is pointed at (a tablet: always) */
 function TakeOff({ job, missed, sheet }: { job: Job; missed?: string; sheet: boolean }) {
+  const role = useStore((s) => s.role)
   return (
     <span className={sheet ? 'absolute right-[7.25rem] top-1/2 -translate-y-1/2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100 [@media(hover:none)]:opacity-100' : '-ml-2 -mr-2 shrink-0 max-sm:-ml-1.5'} onClick={stop}>
       <Menu align="end" width={260} trigger={<button type="button" aria-label={`Take ${job.name} off`} title="Take it off" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-faint transition-colors hover:bg-black/[.05] hover:text-ink max-sm:h-10 max-sm:w-10" data-update-more><MoreHorizontal className="h-[1.125rem] w-[1.125rem]" /></button>}>
         <MenuItem onSelect={() => notToday(job.id, missed)} data-update-off>{missed ? 'Nobody was there' : 'Nobody there today'}</MenuItem>
-        <MenuItem onSelect={() => notForNow(job.id)} data-update-hold>Not until we’re back</MenuItem>
+        {canSetStatus(role, job) ? <><MenuSep /><StatusItems job={job} after={(to) => { if (to === 'hold' || to === 'done') offDay(job.id) }} /></> : <MenuItem onSelect={() => notForNow(job.id)} data-update-hold>Not until we’re back</MenuItem>}
       </Menu>
     </span>
   )
 }
 /** there's something to show: an update to give, one that's in, or a day to put together */
 export const hasUpdates = (s: Store, stops: Stop[], o: { pick: boolean; own: boolean }) => o.pick || stops.some((x) => !x.done) || (o.own && sendsDay(s) && dayRows(s).length > 0)
-export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the one who walks the jobs: he checks which, and the way there */ pick: boolean; /** someone else's Today */ remind?: { name: string; go: () => void }; /** what's next is sending them already: no second button for it */ asked?: boolean }) {
-  const s = useStore(), sheet = React.useContext(Sheet)
+const SHOWN = 'tileos-updates-shown'
+export function Updates({ stops, pick, remind, asked, folds }: { stops: Stop[]; /** the one who walks the jobs: he checks which, and the way there */ pick: boolean; /** someone else's Today */ remind?: { name: string; go: () => void }; /** what's next is sending them already: no second button for it */ asked?: boolean; /** (Dec 31, 12:28, Jacob: "should we collapse that list or should we keep it open?") his: one line till it's tapped, and how he left it is kept here. Whoever sends them: always open */ folds?: boolean }) {
+  const s = useStore(), sheet = React.useContext(Sheet), order = React.useContext(TodayOrder)
   const goOf = useStopGo()
   const [open, setOpen] = React.useState(false)
+  const [shown, setShown] = React.useState(() => { try { return localStorage.getItem(SHOWN) === '1' } catch { return false } })
+  const flip = () => { setShown(!shown); try { localStorage.setItem(SHOWN, shown ? '0' : '1') } catch { /* this visit only */ } }
   const mine = !remind && sendsDay(s), days = mine ? dayRows(s) : [], wait = days.filter((r) => !r.sent).length
-  const left = stops.filter((x) => !x.done), in1 = stops.filter((x) => x.done)
+  const left = sortRows(stops.filter((x) => !x.done), order?.sort || null, { job: (x) => x.job.name, what: (x) => (x.touch || x.job.stage === 'punch' ? 1000 + x.touch : Math.round(x.job.pct ?? 0)), who: (x) => whoThere(s, x.job), when: (x) => x.missed || TODAY }), in1 = stops.filter((x) => x.done)
   /* saved from its own project, not on today's route: here too */
   const sent = [...in1, ...days.filter((r) => !stops.some((x) => x.job.id === r.job.id && !x.missed)).map((r): Stop => ({ job: r.job, done: true, touch: 0 }))]
   if (!hasUpdates(s, stops, { pick, own: !remind })) return null
-  const link = cn(HEAD_LINK, sheet && 'h-8 text-[0.875rem]')
+  const link = cn(HEAD_LINK, sheet && 'h-8 text-[0.875rem]'), folding = !!folds && left.length > 0, shut = folding && !shown
+  const links = <>{pick && <button type="button" onClick={() => s.open({ t: 'pickday' })} className={cn(link, !left.length && '-mr-2')} data-updates-add>Add jobs</button>}{pick && left.length > 0 && <button type="button" onClick={() => s.open({ t: 'rounds' })} className={cn(link, '-mr-2')} data-updates-route>Route</button>}{remind && <button type="button" onClick={remind.go} className={cn(link, '-mr-2')} data-updates-remind>Remind {remind.name}</button>}</>
   const row = (x: Stop, i: number) => {
     const { job, done, touch, missed } = x
     const pct = Math.max(0, Math.min(100, Math.round(job.pct ?? 0))), who = missed ? '' : whoThere(s, job)
@@ -204,9 +242,9 @@ export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the
     )
   }
   return (
-    <section data-updates={`${sent.length}/${stops.length}`}>
-      <SecHead label="Daily updates" count={left.length || undefined}>{pick && <button type="button" onClick={() => s.open({ t: 'pickday' })} className={cn(link, !left.length && '-mr-2')} data-updates-add>Add jobs</button>}{pick && left.length > 0 && <button type="button" onClick={() => s.open({ t: 'rounds' })} className={cn(link, '-mr-2')} data-updates-route>Route</button>}{remind && <button type="button" onClick={remind.go} className={cn(link, '-mr-2')} data-updates-remind>Remind {remind.name}</button>}</SecHead>
-      <div className={sheet ? undefined : cn(SEC_BOX, 'mt-1')}>
+    <section data-updates={`${sent.length}/${stops.length}`} data-updates-shut={shut ? '1' : undefined}>
+      {folding ? <FoldHead label="Daily updates" n={left.length} open={shown} onFlip={flip}>{shown && links}</FoldHead> : <SecHead label="Daily updates" count={left.length || undefined}>{links}</SecHead>}
+      {!shut && <div className={sheet ? undefined : cn(SEC_BOX, 'mt-1')}>
         {left.map(row)}
         {/* (Dec 29, 11:14, Jacob: "I want to send at the end of the day all the jobs I visited") what's in, on one line: saved, or
             sent and how far it got; and the one button that sends them all */}
@@ -223,7 +261,7 @@ export function Updates({ stops, pick, remind, asked }: { stops: Stop[]; /** the
         )}
         {open && sent.map((x) => row(x, 1))}
         {!left.length && !sent.length && <button type="button" onClick={() => s.open({ t: 'pickday' })} className={cn('row-hover flex w-full items-center text-left text-[0.9375rem] text-muted', sheet ? 'min-h-[3rem] border-t border-line-2 px-5 py-1' : 'min-h-[3.25rem] px-4 py-2')} data-updates-none>No jobs on today’s list yet. Check the ones you’re going to.</button>}
-      </div>
+      </div>}
     </section>
   )
 }

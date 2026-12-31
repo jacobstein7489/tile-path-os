@@ -42,6 +42,16 @@ export function todosOf(s: Pick<Store, 'tasks' | 'punch'>, jobId: string, who: P
   return { open, done }
 }
 
+/** (Dec 31, 12:22, Jacob: "it says 3 things, but I only opened up 1") the ones a line on Today stands for, exactly those: its window
+ *  used to list only the plain ones of them */
+export function theseTodos(s: Pick<Store, 'tasks'>, ids: string[], who: PersonKey) {
+  const all = ids.map((id) => s.tasks.find((t) => t.id === id)).filter((t): t is Task => !!t && (t.owner === who || (t.also || []).includes(who)))
+  return { open: all.filter((t) => t.state !== 'done'), done: all.filter((t) => t.state === 'done') }
+}
+/** a to-do that's finished in its own window: a list of touch-ups, a step of getting a job ready, what to bring, the GC's, one with a
+ *  button of its own (send the crew list, chase the PO). Anything else is ticked off right on its line */
+export const ownWindow = (s: Pick<Store, 'punch'>, t: Task) => t.state !== 'done' && (s.punch.some((p) => p.taskId === t.id) || (!!t.step && !t.step.startsWith('*:')) || isRequest(t) || isGc(t) || (!!t.action && t.action.kind !== 'open-job'))
+
 /** touch-ups, counted the same everywhere: none fixed yet "5 to fix"; some "1 of 4 fixed"; every one fixed but some still
  *  to be checked "All fixed · 2 to check"; all checked "All done". (Fixed: the crew says it's done. Checked: the site
  *  manager or the office saw it.) With the word (the Projects list): "5 touch-ups to fix", "1 of 4 touch-ups fixed" */

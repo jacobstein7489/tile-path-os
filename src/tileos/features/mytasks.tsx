@@ -9,7 +9,7 @@ import { Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkle
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
 import { billAct, billOfTask, billSum, runBill } from './taskbill'
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
-import { Button, Avatar, Chip, Stepper, NO_SUGGEST } from '@/tileos/components/ui/core'
+import { Button, Avatar, Chip, NO_SUGGEST } from '@/tileos/components/ui/core'
 import { TheirsCtx, Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, MonthCal, timeFromNow } from '@/tileos/components/ui/overlay'
 import { BAND, BAND_LABEL, Page, Group, EmptyState, Bubbles } from '@/tileos/components/ui/page'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -18,8 +18,7 @@ import { PRICING_STAGES, PEOPLE, CREWS, fmtMoney, loginOf, crewWords, crewInfo, 
 import { Safe } from '@/tileos/components/ui/safe'
 import { TODAY_LABEL } from '@/tileos/data/jobs'
 import { REPEAT_LABEL, type Task, type TaskType } from '@/tileos/data/work'
-import { runTaskAction, setPunchOwner, checkAllPunch, setPunch, addPunch } from './flows'
-import { sendCrewReport, NO_CREW_WHY, goingOn, holdWhyKey } from './flows2'
+import { runTaskAction, setPunchOwner, checkAllPunch } from './flows'
 import { eventWhen } from './agenda'
 import { timeLabel, rangeLabel, parseTime, dayLabel, type CalEvent } from '@/tileos/data/calendar'
 import { payDue } from './pay-page'
@@ -34,9 +33,9 @@ import { Notes, eventWords } from './notes'
 import { stepTodos, stepsFor, isGettingReady, realOwner, siteOf, emptySpot, toggleStepFollow, setStepDue, setStepOwner, BEFORE_TILE_OS, type StepView } from './steps'
 import { todoOf } from './stepwin'
 import { TODAY, TOMORROW, dayShort, dayLongFull, isoFromLabel, labelFromIso, addDays, md, workday, dow, daysBetween, pickedLabel } from '@/tileos/lib/today'
-import { REAL, PUBLISHED } from '@/tileos/lib/save'
+import { REAL } from '@/tileos/lib/save'
 import { openWhatsAppTo } from '@/tileos/lib/share'
-import { crewMailPeople, crewMailWords, crewMailTo, supplierNamed } from './mailout'
+import { supplierNamed } from './mailout'
 import { checkIns, reportOn, type CheckItem } from './teamreport'
 import { SuggestInput } from '@/tileos/components/ui/suggest'
 import { insidePeople, fieldPeople } from './steps-ui'
@@ -47,7 +46,7 @@ import { FormHead, FormRow, FormDetails, PILL, ProjectField, SIDE_BTN, PhotoButt
 import { TaskPhotos, TaskDropZone, addTaskMedia, addPunchMedia } from './taskmedia'
 import { atTouchups, addAsTouchup, isTouchWork, touchDoer } from './touchfold'
 import { useDrop } from '@/tileos/lib/dropfiles'
-import { WinHead, ListHead, WhoMenu, WhenPop, TIMES, clock, WIN_ROW, WIN_ROW_GRID, WinTile, WinRow, WIN_LIST_CARD, ROW_COLOR, type WinKind, type WatchPick, type WhenPick, type WhoPick, type WinBand } from './winhead'
+import { WinHead, ListHead, WhoMenu, WhenPop, TIMES, clock, WinTile, WinRow, WIN_LIST_CARD, ROW_COLOR, type WinKind, type WatchPick, type WhenPick, type WhoPick, type WinBand } from './winhead'
 import { offerNotify } from '@/tileos/lib/notify'
 import { latestOf, markTaskSeen, type Latest } from './latest'
 import { namesOf } from './estpeople'
@@ -57,9 +56,10 @@ import { mapsTo } from '@/tileos/lib/route'
 import { mapsWhere } from '@/lib/mappin'
 import { directionsTo } from './pin'
 import { JobName, JobDirections } from './jobstrip'
-import { roundsToday, roundsOn, OtherJobs } from './rounds'
+import { roundsToday, roundsOn } from './rounds'
 import { HereWin, useHere, type Win } from './here'
-import { hasUpdates, NextCard, SEC_BOX, SecFold, SecHead, Sheet, SHEET_COLS, SHEET_JOB, SHEET_ROW, SHEET_WHO, SheetBand, TodaySheet, Updates, openStop, stopsToday } from './todayparts'
+import { hasUpdates, NextCard, SEC_BOX, SecFold, SecHead, Sheet, SHEET_COLS, SHEET_HOT, SHEET_JOB, SHEET_ROW, SHEET_WHO, SheetBand, TodayOrder, TODAY_COLS, TodaySheet, Updates, UrgentTag, openStop, stopsToday } from './todayparts'
+import { SortMenu, sortRows, useSort, type Sort } from '@/tileos/components/ui/sort'
 import { dayRows, dayTo, sendsDay } from './dayjobs'
 import { poStuck } from './waline'
 import { linkTo, useHand, useReady } from './ownwa'
@@ -165,13 +165,11 @@ export const nextWorkDay = (iso: string) => workday(addDays(iso, 1))
 export const crewDay = () => (crewEvening() ? nextWorkDay(TODAY_ISO) : TODAY_ISO)
 /** in progress: the same projects Projects counts there (being installed, not on hold, not a repair) */
 export const inProgressJob = (j: Job) => j.stage === 'installation' && !j.hold && j.kind !== 'repair'
-/** (Dec 15) put on hold by the crew list (nobody there, for the material, the GC, the site): still on it, so the crew
- *  back is one tap — and it's back on */
-export const crewHeld = (j: Job) => !!j.hold?.crew && (j.stage === 'installation' || j.stage === 'punch') && j.kind !== 'repair'
 /** the crew list: every project in progress, whatever its calendar says (working today, most likely working tomorrow).
- *  The touch-ups and what's on hold go along in the email, with nothing to fill in; another project can be added */
+ *  The touch-ups and what's on hold go along in the email, with nothing to fill in; another project can be added.
+ *  (Dec 31, 12:23) What's on hold isn't on it: it's under Add a job, and people there put it back on */
 export const crewsOn = (s: Store, day: string): { jobId: string; crew: string; booked: boolean }[] =>
-  Object.values(s.jobs).filter((j) => inProgressJob(j) || crewHeld(j)).map((j) => {
+  Object.values(s.jobs).filter(inProgressJob).map((j) => {
     const bk = s.bookings.filter((b) => b.jobId === j.id && b.label !== 'Return visit')
     const that = bk.find((b) => b.start <= day && b.end >= day)
     const last = [...bk].sort((a, b) => b.start.localeCompare(a.start))[0]
@@ -197,7 +195,7 @@ export const crewLines = (s: Store, day: string) => {
      with any project in progress since then after it */
   const kept = (s.crewDays?.[day]?.rows || s.rules.crewSent?.[day]?.rows || []).filter((r) => s.jobs[r.jobId])
   const was = kept.map((r) => ({ jobId: r.jobId, crew: r.crew as PersonKey, workers: r.workers, note: r.note || '', why: r.why as string | undefined }))
-  return [...was, ...crewsOn(s, day).filter((c) => !kept.some((r) => r.jobId === c.jobId)).map((c) => ({ jobId: c.jobId, crew: c.crew as PersonKey, workers: crewStart(s, c.jobId, day), note: '', why: (s.jobs[c.jobId]?.hold?.crew ? holdWhyKey(s.jobs[c.jobId].hold!.reason) : undefined) as string | undefined }))]
+  return [...was, ...crewsOn(s, day).filter((c) => !kept.some((r) => r.jobId === c.jobId)).map((c) => ({ jobId: c.jobId, crew: c.crew as PersonKey, workers: crewStart(s, c.jobId, day), note: '', why: undefined as string | undefined }))]
 }
 /** in for that day: every project on it has its people — sent the night before, or that morning */
 export const crewSentFor = (s: Store, day: string) => { const l = crewsOn(s, day); return l.length > 0 && l.every((c) => { const j = s.jobs[c.jobId]; return j?.onSite?.day === day || j?.crewPlan?.day === day }) }
@@ -373,9 +371,6 @@ const NEXT_CLS = 'flex shrink-0 items-center justify-end [&_button]:h-8 max-md:[
 /** a line on Today: a dot when it's new to you · what to do (a small gray line under it: when, seen, updated) · on a
  *  computer when, who (circles) and its next step, each the same width on every line so they line up down the page;
  *  a phone: when and who in the small line, its button at the end. Every button the same size: a soft pill */
-/** (Dec 23, 21:38, Jacob: "the urgent, make it a little more visible") Urgent on a line: a small red tag, not only red
- *  words — the same on a phone and a computer */
-const URGENT_TAG = <span className="inline-flex h-[1.375rem] items-center rounded-full bg-bad-50 px-2.5 text-[0.75rem] font-semibold leading-none text-bad-700 ring-1 ring-inset ring-bad-200" data-urgent-tag>Urgent</span>
 function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project, projectId, action, onClick: onClick0, done, leaving, owner, also, watch, flag, turn, phoneWhen = true, watchPick, whenPick, whoPick, star, kind, latest, remind, rowId, sum, win }: {
   /** (Dec 29) its window: a phone opens it right here, in the line's place */
   win?: Win
@@ -534,7 +529,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
   ) : null
   if (next) {
     const with0 = (turn?.keys || sharers).filter((p) => p !== viewer)[0]
-    return <NextCard ref={lineRef} here={here.open ? <HereWin w={win!} /> : undefined} id={rowId} why={next.why} problem={red} leaving={leaving} onClick={onClick} action={action}
+    return <NextCard ref={lineRef} here={here.open ? <HereWin w={win!} /> : undefined} id={rowId} why={next.why} problem={red} urgent={!done && (flag === 'Urgent' || (!!plateX?.hot && plateX.kind !== 'crew'))} leaving={leaving} onClick={onClick} action={action}
       title={typeof title === 'string' ? title.replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2') : title}
       where={[where && !company ? shortWhere(where) : aboutWho || '', sum || '', with0 ? PEOPLE[with0]?.short : turn?.name || ''].filter(Boolean).join(' · ')} />
   }
@@ -555,13 +550,14 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
        more than Late (a time, "2 late") stays in its column on a computer */
     /* (Dec 24, Jacob: "all these red lines, I don't like. It's too much for the eye") no mark on a late line either: the
        top of the page says how many once ("23 late"); its window says the day it was due. A late time stays, in gray */
-    const lateMark = !hot && !done && whenTone === 'bad'
+    const lateMark = !done && whenTone === 'bad'
     const fillWhen = false
     /* (Dec 28) a phone: a full hour without its zeros, and what's done without its time, so the words have the room. A day's
        own heading says the day: not again on its lines */
     const dayHead = typeof wText0 === 'string' && !!partDay && new RegExp(`^(back |follow up |on )?(${partDay})(, \\d{4})?$`, 'i').test(wText0)
-    const wText1 = hot ? 'Urgent' : (done && small) || dayHead ? '' : small && typeof wText0 === 'string' ? wText0.replace(/:00(?= [AP]M$)/, '') : wText0
-    const sumHere = !!sum && !done && !hot && (!wText1 || (lateMark && wText1 === 'Late'))
+    /* (Dec 31) urgent is said before its words, so a time stays where every time is */
+    const wText1 = (done && small) || dayHead ? '' : small && typeof wText0 === 'string' ? wText0.replace(/:00(?= [AP]M$)/, '') : wText0
+    const sumHere = !!sum && !done && (!wText1 || (lateMark && wText1 === 'Late'))
     const wText = sumHere ? sum : wText1
     const whereText = ownWhere || (saidAlready && !company) ? shortWhere(where) : (!sheet && aboutWho) || 'General'
     /* whose it is, when it isn't only the list's own person's: the one it waits on (the GC, Alex), the one who does it
@@ -577,7 +573,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
     if (typeof title === 'string') title = oneLineWords(title).replace(/\b([A-Z]{1,5})-(\d)/g, '$1‑$2')
     const META = 'whitespace-nowrap text-[0.8125rem] leading-[1.35rem]'
     /* (Dec 28) a phone: nobody else on it and nothing to say at its end, its words have all the room */
-    const bare = !face && !hot && (!wText || (lateMark && wText === 'Late'))
+    const bare = !face && (!wText || (lateMark && wText === 'Late'))
     /* (Dec 21, Jacob: "the addresses… go in and out based on how long the word is… 100% clean, consistent") straight
        columns: the project, its words, when — a computer, its button too. A phone: tap the line, its window has them */
     if (here.open) return <div className="relative" data-todo data-todo-id={rowId} data-todo-open><span className="pointer-events-none absolute left-3 right-0 top-0 h-px bg-line-2" aria-hidden data-row-sep /><HereWin w={win!} /></div>
@@ -592,11 +588,16 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
         data-todo
         data-todo-id={rowId}
         data-one-row
-        className={sheet ? cn(SHEET_COLS, SHEET_ROW, onClick && 'cursor-pointer row-hover', leaving && 'row-out') : cn('group/row relative grid min-h-[3.5rem] items-center gap-x-2 px-3 py-2', face ? 'grid-cols-[5.75rem_minmax(0,1fr)_1.25rem_auto]' : 'grid-cols-[5.75rem_minmax(0,1fr)_auto]', ' transition-colors focus-visible:outline-none sm:min-h-[3.25rem] sm:grid-cols-[10.5rem_minmax(0,1fr)_1.5rem_7.25rem] sm:gap-x-4 sm:px-4 sm:@max-[52rem]/line:grid-cols-[10rem_minmax(0,1fr)_1.5rem_minmax(4.5rem,max-content)] sm:@max-[52rem]/line:gap-x-3', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
+        {...(hot ? { 'data-row-hot': '' } : {})}
+        className={sheet ? cn(SHEET_COLS, SHEET_ROW, onClick && 'cursor-pointer row-hover', hot && SHEET_HOT, leaving && 'row-out') : cn(hot && SHEET_HOT, 'group/row relative grid min-h-[3.5rem] items-center gap-x-2 px-3 py-2', face ? 'grid-cols-[5.75rem_minmax(0,1fr)_1.25rem_auto]' : 'grid-cols-[5.75rem_minmax(0,1fr)_auto]', ' transition-colors focus-visible:outline-none sm:min-h-[3.25rem] sm:grid-cols-[10.5rem_minmax(0,1fr)_1.5rem_7.25rem] sm:gap-x-4 sm:px-4 sm:@max-[52rem]/line:grid-cols-[10rem_minmax(0,1fr)_1.5rem_minmax(4.5rem,max-content)] sm:@max-[52rem]/line:gap-x-3', onClick && 'cursor-pointer row-hover', leaving && 'row-out')}
       >
         {/* the hairline between two lines starts where the words do (the first in the list has none) */}
         {!sheet && <span className="pointer-events-none absolute left-3 right-0 top-0 h-px bg-line-2 sm:left-4" aria-hidden data-row-sep />}
-        <FitLine text={String(whereText || '')} className={cn(sheet ? SHEET_JOB : 'text-[0.9375rem] leading-tight', whereText === 'General' && !ownWhere ? 'text-muted' : !sheet && 'text-ink-2')} data-row-where-words {...(whereText === 'General' && !ownWhere ? { 'data-where-general': '' } : !ownWhere && aboutWho ? { 'data-where-who': '' } : {})} />
+        {(() => {
+          const where1 = <FitLine text={String(whereText || '')} className={cn(sheet ? SHEET_JOB : 'text-[0.9375rem] leading-tight', whereText === 'General' && !ownWhere ? 'text-muted' : !sheet && 'text-ink-2')} data-row-where-words {...(whereText === 'General' && !ownWhere ? { 'data-where-general': '' } : !ownWhere && aboutWho ? { 'data-where-who': '' } : {})} />
+          /* a phone: the red tag under the job's name, so its words have the whole line */
+          return hot && small ? <span className="flex min-w-0 flex-col items-start gap-1">{where1}<span className="inline-flex"><UrgentTag /></span></span> : where1
+        })()}
         <div className={cn('relative min-w-0', bare && 'max-sm:col-span-2', done && 'pl-8')} data-row-words>
           {done && <span className={cn('absolute left-0 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-ok-600 text-white [&_svg]:h-3 [&_svg]:w-3', leaving && 'check-pop')} aria-label="Done" data-row-done><Check strokeWidth={3.2} /></span>}
           {dot}
@@ -607,6 +608,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
             {/* (Dec 24, Jacob: "all these red lines, I don't like. It's too much for the eye") a problem: a small red word
                 before it — its words stay ink */}
             {red && !done && <span className="shrink-0 self-center text-[0.75rem] font-semibold text-bad-700" aria-hidden data-row-problem-tag>Problem</span>}
+            {hot && !small && <UrgentTag />}
             {typeof title === 'string'
               ? <FitLine text={title} className={cn('shrink', done && !leaving && 'text-ink-2', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})} />
               : <span className={cn('min-w-0', done && !leaving && 'text-ink-2', bold && !done && 'font-semibold')} data-row-title {...(red ? { 'data-row-red': 'problem' } : bold && !done ? { 'data-row-red': 'urgent' } : {})}>{title}</span>}
@@ -621,7 +623,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
         </span>
         {/* when (late, a time); a computer: pointed at, its one button in the same place (the words get the room) */}
         <div className={cn('relative flex min-w-0 items-center justify-end self-stretch', bare && 'max-sm:hidden')} data-row-end>
-          <span className={cn(META, 'text-right tnum transition-opacity', lateMark && wText === 'Late' && 'hidden', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', hot ? '' : lateMark ? 'text-muted' : whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'new' ? 'font-medium text-brand-700' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(sumHere ? { 'data-row-sum': '' } : {})} {...(fillWhen ? { 'data-when-fill': '' } : {})} {...(hot ? { 'data-when-urgent': '' } : {})}>{hot ? URGENT_TAG : wText}</span>
+          <span className={cn(META, 'text-right tnum transition-opacity', lateMark && wText === 'Late' && 'hidden', action && 'sm:group-hover/row:opacity-0 sm:group-focus-within/row:opacity-0', lateMark ? 'text-muted' : whenTone === 'bad' ? 'font-medium text-bad-600' : whenTone === 'new' ? 'font-medium text-brand-700' : whenTone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-todo-when {...(sumHere ? { 'data-row-sum': '' } : {})} {...(fillWhen ? { 'data-when-fill': '' } : {})} >{wText}</span>
           {action && <div className={cn(NEXT_CLS, 'absolute inset-y-0 right-0 transition-opacity', sheet ? 'w-[7rem]' : 'w-[7.25rem]', ' max-sm:hidden sm:opacity-0 sm:group-hover/row:opacity-100 sm:group-focus-within/row:opacity-100 [&_svg]:hidden [&_button]:px-1.5')} onClick={stop} data-todo-next>{action}</div>}
         </div>
       </div>
@@ -825,7 +827,9 @@ function TodosRow({ x, showOwner, overdue }: { x: PlateItem; showOwner?: boolean
   const done = l.done.length
   /* (Dec 7) what's folded into this line, in the words they were written in */
   const items = ts.map((t) => t.title.replace(/\.$/, ''))
-  const open = () => s.open({ t: 'todos', jobId: job?.id, who })
+  /* (Dec 31, 12:22, Jacob: "it says 3 things, but I only opened up 1") its window has exactly the ones the line says */
+  const ids = ts.map((t) => t.id)
+  const open = () => s.open({ t: 'todos', jobId: job?.id, who, ids })
   const late = overdue ? lateBy(x.iso) : ''
   return (
     <TodoRow
@@ -844,7 +848,7 @@ function TodosRow({ x, showOwner, overdue }: { x: PlateItem; showOwner?: boolean
       when={late || (x.b === 'today' ? undefined : x.iso ? md(x.iso) : 'Anytime')}
       whenTone={late ? 'bad' : 'quiet'}
       action={<Button size="sm" className={TBTN} onClick={open} data-todos-open>Open list</Button>}
-      remind={{ what: `${ts.map((t) => t.title.replace(/\.$/, '')).join(' · ')}${job ? ` · ${job.name}` : ''}`, open: { t: 'todos', jobId: job?.id, who }, jobId: job?.id }}
+      remind={{ what: `${ts.map((t) => t.title.replace(/\.$/, '')).join(' · ')}${job ? ` · ${job.name}` : ''}`, open: { t: 'todos', jobId: job?.id, who, ids }, jobId: job?.id }}
     />
   )
 }
@@ -1492,6 +1496,45 @@ export function collapse(items: PlateItem[], /** a step that stays its own line 
   return sortPlate(out)
 }
 
+/* ---------------- sorted by a column ---------------- */
+/** a line that stands for a few, as its own lines again: sorted by job, each is at its own job */
+export function spreadLines(lines: Line[]): Line[] {
+  return lines.flatMap((l): Line[] => {
+    if (l.k !== 'plate') return [l]
+    const x = l.x
+    if (x.ts && x.ts.length > 1 && !x.t) return x.ts.map((t): Line => { const b = taskBucket(t); return asLine({ key: t.id, b: isNow(x.b) && !isNow(b) ? x.b : b, iso: taskIso(t), time: taskTime(t), kind: 'task', t, who: x.who }) })
+    if (x.vs && x.vs.length > 1) return x.vs.map(({ job, v }): Line => asLine({ key: `s:${job.id}:${v.key}`, b: x.b, iso: v.due || x.iso, time: null, kind: 'step', job, v, who: x.who }))
+    return [l]
+  })
+}
+const lineSaid = (s: Store, l: Line): string => {
+  const said = (t: Task) => (s.punch.some((p) => p.taskId === t.id) ? 'Touch-ups' : waitTitle(t) || cleanTitle(t.short || t.title, s.jobs[t.jobId]))
+  if (l.k === 'did') return l.d.title
+  if (l.k === 'task' || l.k === 'gc') return said(l.t)
+  if (l.k === 'wait') return todoOf(l.v)
+  const x = l.x
+  return x.t ? said(x.t) : x.v ? todoOf(x.v) : x.e ? x.e.title : x.na ? x.na.title : ({ crew: 'Send the crew list', pay: 'Installer pay', bill: 'Bill last week’s work', review: 'Review', checkin: 'Check in', todos: 'To-dos', asks: 'Questions', trips: 'Bring to the job' } as Record<string, string>)[x.kind] || ''
+}
+/** who a line says under Who: the one it waits on, whoever else is on it, else the customer */
+const lineWith = (s: Store, l: Line, me: PersonKey): string => {
+  const name = (w?: Turn) => { const k = (w?.keys || []).find((p) => p !== me); return k ? PEOPLE[k]?.short || '' : w?.keys?.length ? '' : w?.name || '' }
+  if (l.k === 'did') return l.d.by && l.d.by !== me ? PEOPLE[l.d.by]?.short || '' : ''
+  const x = l.k === 'plate' ? l.x : undefined, t = l.k === 'task' || l.k === 'gc' ? l.t : x?.t, v = l.k === 'wait' ? l.v : x?.v
+  const job = s.jobs[projectKeyOf(l)], client = job && job.client !== job.name ? job.client : ''
+  if (l.k === 'gc') return gcNameOf(job)
+  if (t) return (t.state === 'waiting' ? name(turnNamed(t.waitingOn)) : name({ keys: [t.owner, ...(t.also || [])] })) || client
+  if (v) return (v.state === 'wait' ? name(turnNamed(stepWaitOn(job ? s.stepRecs[job.id]?.[v.key]?.wait?.on : undefined, v.note))) : v.owner ? name({ keys: [v.owner] }) : '') || client
+  return name({ keys: x?.kind === 'review' || x?.kind === 'checkin' ? ([x.who || x.ci?.who].filter(Boolean) as PersonKey[]) : (x?.e?.people || x?.na?.people || []) as PersonKey[] }) || client
+}
+const lineDay = (l: Line): string => {
+  if (l.k === 'did') return `${l.d.day || '0'} ${String(l.d.min).padStart(4, '0')}`
+  const iso = l.k === 'plate' ? l.x.iso : l.k === 'wait' ? l.v.due : taskIso(l.t), at = l.k === 'plate' ? l.x.time : l.k === 'wait' ? null : taskTime(l.t)
+  return iso || at != null ? `${iso || TODAY} ${String(at ?? 1440).padStart(4, '0')}` : ''
+}
+/** (Dec 31, 12:22, Jacob: "I want to be able to sort the today, let's say by job… so I can see all the… next") a part's lines by a
+ *  column's name, everything of one job together. In the same job they stay in the day's own order */
+export const sortLines = (s: Store, lines: Line[], sort: Sort, me: PersonKey): Line[] => (!sort ? lines : sortRows(spreadLines(lines), sort, { job: (l) => (l.k === 'did' ? l.d.where : s.jobs[projectKeyOf(l)]?.name), what: (l) => lineSaid(s, l), who: (l) => lineWith(s, l, me), when: lineDay }))
+
 /** a touch-ups line: how far along first ("5 to fix"), then each one with its number (the same order and numbers as in
  *  its window) — what's still to fix (all fixed: what's to check), four of them and how many more — so it reads as a
  *  list, not one long sentence. Each one stays whole (it goes on to the next line as one). A phone: how far along only
@@ -1540,9 +1583,11 @@ export type Line =
   | { k: 'did'; key: string; d: Did }
 /** a part of a list, with its name — Overdue, Today, For everyone… (a day's part has its day: the now line goes in it) */
 export type Part = { key: string; label: string; tone: Tone; lines: Line[]; day?: string; lateLink?: boolean; /** several people's lists as one: whose list(s) each line is on, by its key */ on?: Record<string, PersonKey[]> }
-/* (Dec 28) every job to visit and every update to send is one: Today says "10", and 10 are what you see on it */
-const lineN = (l: Line) => (l.k !== 'plate' ? 1 : l.x.kind === 'rounds' ? l.x.n || 1 : l.x.kind === 'dailies' ? l.x.ds?.length || 1 : 1)
-export const countOf = (parts: Part[]) => parts.reduce((n, p) => n + p.lines.reduce((k, l) => k + lineN(l), 0), 0)
+/* (Dec 28) every job to visit and every update to send is one: Today says "10", and 10 are what you see on it. (Dec 31) The same
+   for a line that stands for a few: "3 things to check" is 3, whether it's one line or, sorted by a column, three */
+const lineN = (l: Line) => (l.k !== 'plate' ? 1 : l.x.kind === 'rounds' ? l.x.n || 1 : (l.x.ds || l.x.ts || l.x.vs)?.length || 1)
+const linesN = (lines: Line[]) => lines.reduce((n, l) => n + lineN(l), 0)
+export const countOf = (parts: Part[]) => parts.reduce((n, p) => n + linesN(p.lines), 0)
 const jobOfItem = (x: PlateItem) => x.t?.jobId || x.d?.jobId || x.job?.id || x.e?.jobId || x.ds?.[0]?.jobId || x.vs?.[0]?.job.id || x.ts?.[0]?.jobId || x.na?.jobId
 const asLine = (x: PlateItem): Line => ({ k: 'plate', key: x.key, x })
 /** a task with no day on it — on Today, under "No day set", so nothing gets lost */
@@ -2377,7 +2422,7 @@ function DayOf({ parts, me, job, own, done, onDone, foot }: { /** what's folded 
     useFirsts.setState({ map })
   }, [sig, headKey, why, own]) // eslint-disable-line react-hooks/exhaustive-deps
   React.useLayoutEffect(() => { if (!own) return; return () => useFirsts.setState({ map: {} }) }, [own])
-  const updates = <Updates stops={stops} pick={pick} asked={sendIt} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
+  const updates = <Updates stops={stops} pick={pick} asked={sendIt} folds={own && job === 'all' && ['owner', 'pm'].includes(s.role)} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
   return (
     <div className="flex flex-col gap-5 max-sm:gap-4 md:gap-3.5" data-today-parts data-today-one data-first-by={marks.size ? (byAi ? 'ai' : 'rules') : 'none'}>
       {notThere ? <NextCard problem={notThere.sure && !hand} why={hand && notThere.by ? `${notThere.by} approved it` : ''} title={hand && notThere.sure ? `Send ${notThere.who} ${notThere.what}` : `${notThere.who} ${notThere.sure ? 'doesn’t have' : 'hasn’t opened'} ${notThere.what}`} where={`${s.jobs[notThere.p.jobId]?.name || ''}, ${fmtMoney(ipoTotal({ ...notThere.p, lines: notThere.p.check?.lines || notThere.p.lines }))}`} onClick={() => s.open({ t: 'ipo', id: notThere.p.id })} action={stuckMsg ? <a {...linkTo(stuckMsg, undefined, true)} data-next-po={notThere.p.id} data-send-wa>Send it</a> : <button type="button" onClick={notThere.go} data-next-po={notThere.p.id}>Send it</button>} />
@@ -2389,13 +2434,13 @@ function DayOf({ parts, me, job, own, done, onDone, foot }: { /** what's folded 
       {sheet ? ((upd1 || rest.length > 0 || foot) && (
         <TodaySheet>
           {updates}
-          {rest.length > 0 && <section data-todo-part>{(upd1 || foot) && <SheetBand label="To do" count={rest.length} />}<OneRows lines={rest} me={me} /></section>}
+          {rest.length > 0 && <section data-todo-part>{(upd1 || foot) && <SheetBand label="To do" count={linesN(rest)} />}<OneRows lines={rest} me={me} /></section>}
           {foot}
         </TodaySheet>
       )) : (
         <>
           {updates}
-          {rest.length > 0 && <section data-todo-part><SecHead label="To do" count={rest.length} /><OneList lines={rest} me={me} className="mt-1" /></section>}
+          {rest.length > 0 && <section data-todo-part><SecHead label="To do" count={linesN(rest)} /><OneList lines={rest} me={me} className="mt-1" /></section>}
           {foot}
         </>
       )}
@@ -2452,7 +2497,8 @@ function whyFirst(s: Store, l: Line, ai?: string): string {
 function OneList({ lines, me, showOwner, className }: { lines: Line[]; me: PersonKey; showOwner?: boolean; className?: string }) {
   return <div className={cn(SEC_BOX, className)} data-one-list={lines.length}><OneRows lines={lines} me={me} showOwner={showOwner} /></div>
 }
-function OneRows({ lines, me, showOwner }: { lines: Line[]; me: PersonKey; showOwner?: boolean }) {
+function OneRows({ lines: lines0, me, showOwner }: { lines: Line[]; me: PersonKey; showOwner?: boolean }) {
+  const s = useStore(), o = React.useContext(TodayOrder), lines = sortLines(s, lines0, o?.sort || null, me)
   return (
     <OneLook.Provider value={true}>
       <PartOf.Provider value="today">
@@ -2475,7 +2521,7 @@ function PartBlock({ p, me, showOwner }: { p: Part; me: PersonKey; showOwner?: b
   return (
     <PartOf.Provider value={p.key}><PartDay.Provider value={[p.label, p.day ? md(p.day) : '', p.day ? dayShort(p.day) : ''].filter(Boolean).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}>
       <section data-day={p.day || p.key} data-part={p.key}>
-        {p.label && <SecHead label={p.label} count={p.lines.length} />}
+        {p.label && <SecHead label={p.label} count={linesN(p.lines)} />}
         {/* (Dec 21) what didn't fit on Today: says when it comes */}
         {p.key === 'next' && <p className={cn('text-[0.875rem] leading-snug text-muted', sheet ? 'border-t border-line-2 px-5 py-2.5' : 'pb-1.5')} data-next-says>These move onto Today as you finish today’s.</p>}
         {sheet ? <OneRows lines={p.lines} me={me} showOwner={showOwner} /> : <OneList lines={p.lines} me={me} showOwner={showOwner} className="mt-1" />}
@@ -2921,7 +2967,9 @@ function DoneToday({ items, onAll }: { items: Did[]; onAll: () => void }) {
   )
 }
 /** what's done, one line each: where, what, when */
-function DidRows({ items }: { items: Did[] }) {
+function DidRows({ items: items0 }: { items: Did[] }) {
+  const o = React.useContext(TodayOrder)
+  const items = sortRows(items0, o?.sort || null, { job: (d) => d.where, what: (d) => d.title, who: (d) => (d.by ? PEOPLE[d.by]?.short : ''), when: (d) => d.min })
   return <OneLook.Provider value={true}>{items.map((d, i) => <div key={d.key} data-line={d.key} className="@container/line" {...(i === 0 ? { 'data-line-first': '' } : {})}><Safe name={`Done line ${d.key}`}><DidRow d={d} /></Safe></div>)}</OneLook.Provider>
 }
 /** "5:25 PM" → minutes into the day */
@@ -3008,11 +3056,11 @@ export function MyTasksPage() {
   /* All jobs, Mine, the search (and a phone's Sort): on a computer the list's own top line, as on Estimates; on a phone
      one line under the boxes on top, pinned with them — the width of the screen, so it's always one line */
   const small = useSmall(), sheet = useSheet()
+  const order = useSort('today')
   const filters = (
     <div className="flex w-full min-w-0 flex-1 items-center" data-today-filters>
-      {/* (a computer sorts by tapping a column's name; a phone: Sort) */}
-      {/* (Dec 7) no Sort: Today is Talk to, Go to, Do — Coming up and Done by the day (few buttons) */}
-      <JobBar picked={picked} onClear={() => setJob('all')} />
+      {/* a computer sorts by tapping a column's name; a phone: Sort */}
+      <JobBar picked={picked} onClear={() => setJob('all')} sort={sheet ? undefined : <SortMenu sort={order.sort} set={order.set} cols={TODAY_COLS} usual="What’s first" className="rounded-full border-line shadow-none" />} />
     </div>
   )
   /* what you finished: its own tab — its number is today's */
@@ -3096,7 +3144,8 @@ export function MyTasksPage() {
       <Viewer.Provider value={multi ? null : me}>
       <Multi.Provider value={multi}>
       <WaitView.Provider value={view === 'waiting'}>
-      <div className="flex flex-col gap-5 pb-3 max-md:pt-3 max-sm:gap-4 md:gap-3.5" data-list-scope="mine" data-today-list>
+      <TodayOrder.Provider value={order}>
+      <div className="flex flex-col gap-5 pb-3 max-md:pt-3 max-sm:gap-4 md:gap-3.5" data-list-scope="mine" data-today-list data-today-by={order.sort?.k}>
         {/* (Dec 15) at a project: you're there, just its things — Show everything */}
         {view === 'today' && !multi && <AtJobLine job={job} onAll={() => setJob('all')} />}
         {/* (Dec 3) Done: how much got done this week, day by day — on top, over the list */}
@@ -3115,6 +3164,7 @@ export function MyTasksPage() {
         {n(view) === 0 && !q && !(mineToday && doneList.length) && !later.length && empties}
         {view === 'done' && !multi && !q && !(sheet && parts.length > 0) && <DeletedLately me={me} />}
       </div>
+      </TodayOrder.Provider>
       </WaitView.Provider>
       </Multi.Provider>
       </Viewer.Provider>
@@ -4162,148 +4212,6 @@ export function NewTaskModal({ level, jobId, fromMsg }: { level: number; jobId?:
           {repeat && <SearchSelect label="At" value={at} options={['8 AM', 'Noon', '4 PM', '6 PM'].map((x) => ({ key: x, label: `at ${x}` }))} onChange={setAt} search={false} width={160} trigger={pill(<Clock3 />, `at ${at}`, {}, 'At')} />}
         </FormDetails>}
       </div>
-    </Modal>
-  )
-}
-
-/* ================= the morning crew report (site manager → the office) =================
- * First thing every work day it pops up on the site manager's phone: every project that should have a crew today,
- * with the installer and how many people were there last time filled in. He changes what's different — fewer people,
- * nobody there (0), a crew somewhere else (Another project) — and taps Send. It goes to the office. */
-/** a job's touch-ups on the crew list: each one still open — a tap on its circle: fixed (to be checked); a line to add one */
-function CrewTouchups({ jobId }: { jobId: string }) {
-  const s = useStore()
-  const open = s.punch.filter((p) => p.jobId === jobId && (p.status === 'open' || p.status === 'working'))
-  const [text, setText] = React.useState('')
-  const [adding, setAdding] = React.useState(false)
-  const add = () => { const t = text.trim(); if (!t) return; addPunch(jobId, t.replace(/^./, (c) => c.toUpperCase()), ''); setText('') }
-  return (
-    <div className="mt-1.5 flex flex-col" data-crew-touchups={jobId}>
-      {open.map((p) => (
-        <div key={p.id} className="flex min-h-8 items-center gap-2.5" data-crew-touchup={p.id}>
-          <button type="button" onClick={() => setPunch(p.id, 'verify')} aria-label={`Fixed · ${p.text}`} title="Fixed. The site manager checks it" className="inline-flex h-[1.125rem] w-[1.125rem] shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#cfc8bc] text-transparent transition hover:border-ok-600 hover:text-ok-600" data-crew-touchup-fixed><Check className="h-3 w-3" strokeWidth={3} /></button>
-          <FitLine text={p.where && p.where !== 'To place' ? `${p.text} · ${p.where}` : p.text} className="min-w-0 flex-1 text-[0.875rem] text-ink-2" data-crew-touchup-words />
-        </div>
-      ))}
-      {adding ? (
-        <form onSubmit={(e) => { e.preventDefault(); add() }} className="mt-1 flex items-center gap-2" data-crew-touchup-add-form>
-          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (!text.trim()) setAdding(false) }} placeholder="What to touch up" aria-label="Add a touch-up" className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 text-[0.875rem] text-ink outline-none focus:border-brand-300 focus:ring-2 focus:ring-brand-100" data-crew-touchup-input />
-          <button type="submit" disabled={!text.trim()} className="h-9 shrink-0 rounded-lg bg-brand-600 px-3 text-[0.8125rem] font-semibold text-white disabled:opacity-40" data-crew-touchup-save>Add</button>
-        </form>
-      ) : (
-        <button type="button" onClick={() => setAdding(true)} className="mt-0.5 inline-flex h-8 items-center gap-1.5 self-start text-[0.8125rem] font-semibold text-brand-700" data-crew-touchup-add><Plus className="h-3.5 w-3.5" />Add a touch-up</button>
-      )}
-    </div>
-  )
-}
-
-export function CrewReportModal({ taskId, level, day: day0 }: { taskId?: string; level: number; day?: string }) {
-  const s = useStore()
-  const small = useSmall()
-  /* who gets it: the people it's emailed to (Settings → Automations → Crew list) — only those with an email, the same
-     ones the email counts — else it stays in the app, for the office */
-  const meK = meOf(s.role)
-  const mailed = s.rules.crewMail?.off ? [] : crewMailPeople(s).filter((p) => !!s.team.find((m) => m.key === p)?.email).sort((a, b) => (a === meK ? -1 : b === meK ? 1 : 0))
-  const nm = (p: PersonKey) => (p === meK ? 'you' : PEOPLE[p]?.short || p)
-  const goesTo = mailed.length > 3 ? `It’s emailed to ${mailed.slice(0, 2).map(nm).join(', ')} and ${mailed.length - 2} more`
-    : mailed.length ? `It’s emailed to ${mailed.length === 1 ? nm(mailed[0]) : `${mailed.slice(0, -1).map(nm).join(', ')} and ${nm(mailed[mailed.length - 1])}`}`
-    : `It goes to ${PEOPLE[meOf('owner')]?.short || 'the office'}`
-  /* the day it's for: the one it was opened for, else today's until 3 and the next work day's after */
-  const [day] = React.useState(() => day0 || crewDay())
-  const today = day === TODAY_ISO
-  /* filled in: what was sent for that day already, else the last number sent for each job — 0 when it isn't known */
-  const [rows, setRows] = React.useState(() => crewLines(s, day)
-    /* by crew, the same order as the email: each crew's jobs together */
-    .sort((a, b) => (PEOPLE[a.crew]?.name || '~').localeCompare(PEOPLE[b.crew]?.name || '~') || (s.jobs[a.jobId]?.name || '').localeCompare(s.jobs[b.jobId]?.name || '')))
-  const [adding, setAdding] = React.useState(false)
-  const [addJob, setAddJob] = React.useState('')
-  /* before it goes: the email itself, as everyone will get it — Back to change a number, Send */
-  const [look, setLook] = React.useState(false)
-  const mail = look ? crewMailWords(s, rows, day) : null
-  const people = rows.reduce((n, r) => n + r.workers, 0)
-  const on = rows.filter((r) => r.workers > 0).length
-  const set = (i: number, p: Partial<(typeof rows)[number]>) => setRows((x) => x.map((r, k) => (k === i ? { ...r, ...p } : r)))
-  const crews = CREWS.filter((c) => PEOPLE[c])
-  const add = (jobId: string) => addMany([jobId])
-  /* (Dec 24, Jacob: "make it the same way… the daily update progress, it's easy to add more jobs") one job, or a whole
-     group of them, from the list under it */
-  const addMany = (ids: string[]) => {
-    setRows((x) => [...x, ...ids.filter((id) => s.jobs[id] && !x.some((r) => r.jobId === id)).map((jobId) => {
-      const j = s.jobs[jobId]
-      const inst = s.prep[jobId]?.installer
-      return { jobId, crew: (((inst && inst !== 'tbd' ? inst : undefined) || j.crew || crews[0]) as PersonKey), workers: crewStart(s, jobId, day), note: '', why: undefined }
-    })])
-    setAdding(false); setAddJob('')
-  }
-  return (
-    <Modal
-      level={level}
-      size="md"
-      onClose={s.close}
-      title={`Where the crews are ${crewWhen(day)}`}
-      inlineClose
-      header={<ListHead kind={{ icon: <HardHat />, label: 'Crew list' }} title={`Where the crews are ${crewWhen(day)}`} sub={`How many people on each project. ${goesTo}.`} who={meOf(s.role)} me={meOf(s.role)} when={dayShort(day)} attrs={{ 'data-crew-head': '' }} />}
-      bodyClass="px-6 py-5 max-sm:px-4"
-      footer={
-        <>
-          <span className="text-[0.84375rem] text-muted max-sm:hidden">{on} {on === 1 ? 'project' : 'projects'} · {people} {people === 1 ? 'person' : 'people'}</span>
-          {look
-            ? <Button className="ml-auto" variant="ghost" icon={<ChevronLeft className="h-4 w-4" />} onClick={() => setLook(false)} data-crew-back>Back</Button>
-            : <Button className="ml-auto max-sm:hidden" variant="ghost" onClick={s.close}>Later</Button>}
-          {look
-            ? <Button variant="primary" className={cn(small && 'h-12 flex-1 text-[1rem]')} disabled={!rows.length} icon={<Send className="h-4 w-4" />} onClick={() => { sendCrewReport(taskId, rows, day); s.close() }} data-crew-send>Send it</Button>
-            : <Button variant="primary" className={cn(small && 'h-12 flex-1 text-[1rem]')} disabled={!rows.length} onClick={() => setLook(true)} data-crew-preview>{small ? `See it · ${people} ${people === 1 ? 'person' : 'people'}` : 'See it before it goes'}</Button>}
-        </>
-      }
-    >
-      {look && mail ? (
-        <div className="-mx-6 -my-5 max-sm:-mx-4" data-crew-look>
-          <div className="border-b border-line-2 bg-wash px-6 py-2.5 text-[0.8125rem] text-muted max-sm:px-4">{crewMailTo(s).length ? <>Emailed to {crewMailTo(s).length} {crewMailTo(s).length === 1 ? 'person' : 'people'} · </> : null}<b className="font-semibold text-ink">{mail.subject}</b></div>
-          <div className="[&_img]:max-w-[110px]" data-crew-mail dangerouslySetInnerHTML={{ __html: mail.html.split(`${PUBLISHED}/`).join('/') }} />
-        </div>
-      ) : (
-      <div className="-mx-6 -my-5 max-sm:-mx-4" data-crew-report>
-        {rows.map((r, i) => {
-          const j = s.jobs[r.jobId]
-          return (
-            /* on the window's own lines: the crew's circle under the marks above, the project under their names */
-            <div key={r.jobId} className={cn(WIN_ROW, 'py-2.5')} data-crew-job={r.jobId}>
-              <div className={cn(WIN_ROW_GRID, small && 'grid-cols-[1rem_minmax(0,1fr)]')}>
-              <span className="justify-self-center"><Avatar who={r.crew} size={22} /></span>
-              <div className="min-w-0">
-                <div className="break-words text-[0.9375rem] font-semibold leading-snug text-ink">{j?.name}</div>
-                {/* 0: what it'll say (nobody there), quiet — it's where every job starts until a number is put in */}
-                {/* (Dec 8) who's there can be changed right here (touch-ups by someone else): tap the name */}
-                <div className="text-[0.8125rem] text-muted">
-                  <Menu align="start" width={240} trigger={<button type="button" className="inline-flex items-center gap-0.5 rounded-sm font-medium text-ink-2 underline-offset-[0.1875rem] hover:text-ink hover:underline" aria-label={`Who’s there · ${j?.name || ''}`} data-crew-who={r.jobId}>{PEOPLE[r.crew]?.name || 'No installer yet'}<ChevronDown className="h-3.5 w-3.5 opacity-60" /></button>}>
-                    <MenuLabel>Who’s there</MenuLabel>
-                    {crews.map((c) => <MenuItem key={c} icon={<Avatar who={c} size={20} />} checked={c === r.crew} onSelect={() => set(i, { crew: c })} data-crew-pick={c}>{PEOPLE[c].name}</MenuItem>)}
-                  </Menu>
-                  {r.workers === 0 ? <span data-crew-nobody> · {j?.hold ? 'On hold' : today ? 'Nobody there today' : 'Nobody there'}</span> : null}
-                  {/* (Dec 8, 18:33) a job going on with nobody there: why — the GC hears it from us (on everyone's Today) */}
-                  {r.workers === 0 && goingOn(j) && (
-                    <><br /><Menu align="start" width={260} trigger={<button type="button" className={cn('inline-flex items-center gap-0.5 rounded-sm font-medium underline-offset-[0.1875rem] hover:underline', r.why ? 'text-ink-2' : 'text-warn-700')} aria-label={`Why nobody’s there · ${j?.name || ''}`} data-crew-why={r.jobId}>{NO_CREW_WHY.find((w) => w.k === r.why)?.l || 'Why? The GC gets told'}<ChevronDown className="h-3.5 w-3.5 opacity-60" /></button>}>
-                      <MenuLabel>Why nobody’s there</MenuLabel>
-                      {NO_CREW_WHY.map((w) => <MenuItem key={w.k} checked={r.why === w.k} onSelect={() => set(i, { why: w.k })} data-crew-why-pick={w.k}>{w.l}</MenuItem>)}
-                    </Menu></>
-                  )}
-                </div>
-                {r.note && <div className="break-words text-[0.78125rem] leading-snug text-muted" data-crew-note>{r.note}</div>}
-              </div>
-              <div className={cn(small && 'col-start-2 mt-2 w-full')}><Stepper big={small} value={r.workers} onChange={(n) => set(i, { workers: n })} min={0} max={30} suffix={small ? (r.workers === 1 ? 'person' : 'people') : undefined} /></div>
-              {/* (Dec 24, Jacob: "all the outstanding things… he should have an option to edit it instead of having to go
-                  into each project") its touch-ups, the same as on the list that goes out: fixed in one tap, one added —
-                  the whole width under the project and its number */}
-              <div className={cn('col-start-2 min-w-0', !small && 'col-span-2')}><CrewTouchups jobId={r.jobId} /></div>
-              </div>
-            </div>
-          )
-        })}
-        {!rows.length && !adding && <div className="px-6 py-8 text-center text-[0.875rem] text-muted max-sm:px-4">No project has a crew {today ? 'today' : crewWhen(day) === 'tomorrow' ? 'tomorrow' : `on ${crewWhen(day)}`}.</div>}
-        {/* (Dec 24) a crew on a project that isn't here: the other jobs, by where they're at — + Add, or Add all */}
-        <OtherJobs on={rows.map((r) => s.jobs[r.jobId]).filter(Boolean)} add={addMany} />
-      </div>
-      )}
     </Modal>
   )
 }

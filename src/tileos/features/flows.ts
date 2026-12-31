@@ -1826,8 +1826,8 @@ export function handTouchups(ids: string[], who: PersonKey) {
 export function addPunch(jobId: string, text: string, where: string) {
   S().commit((s) => {
     s.punch.push({ id: 'pu' + Date.now(), jobId, text, where, owner: s.jobs[jobId]?.crew || 'ys', status: 'open' })
-    addHist(s, jobId, { who: me(), kind: 'field', title: `Punch item added · ${text}`, detail: where })
-  }, 'Punch item added')
+    addHist(s, jobId, { who: me(), kind: 'field', title: `Touch-up added · ${text}`, detail: where })
+  }, 'Touch-up added')
 }
 export function confirmSurface(jobId: string, room: string, surf: string) {
   S().commit((s) => {

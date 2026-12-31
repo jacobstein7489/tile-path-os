@@ -3,6 +3,7 @@
  * "Starts Dec 28 · 18 days", "47% · Ends Dec 18"). A tap opens that stage: what's in it, and the one thing to do there.
  * On a phone: the bars (each one a tap), and the one going on in words under them. */
 import * as React from 'react'
+import { ChevronDown } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Pop } from '@/tileos/components/ui/overlay'
 import { Button } from '@/tileos/components/ui/core'
@@ -16,6 +17,7 @@ import { whenOf } from '../projectlist'
 import { readyForCrew } from '../flows'
 import { hasProgress } from './progress-tab'
 import { seesMoney, type BoardTab } from './board'
+import { canSetStatus, StatusMenu } from '../status'
 
 type Bit = { t: string; tone?: 'bad' | 'warn' }
 const noDay = (d?: string) => (d || '').replace(/^[A-Z][a-z]{2},\s*/, '')
@@ -104,20 +106,26 @@ export function StageNow({ job, onTab }: { job: Job; /** a tab of the project (P
   const pct = cur.key === 'install' && cur.state !== 'later' ? job.pct ?? 0 : undefined
   const bits = [...own.filter((y) => !/^(Ends|Starts) |^\d+%$/.test(y.t)), ...(problems && cur.key !== 'ready' ? [{ t: `${problems} ${problems === 1 ? 'problem' : 'problems'}`, tone: 'bad' as const }] : [])]
   const hold = job.hold ? (job.hold.reason || '').replace(/^Waiting for /, 'waiting for ') : ''
+  /* (Dec 31, 12:23, Jacob: "give him access to adjust whether it's progress, on hold, etc.") the word itself is tapped to change it;
+     the rest of the line, what's in the stage */
+  const can = canSetStatus(s.role, job), word = <b className={cn('min-w-0 break-words font-semibold', job.hold ? 'text-bad-600' : 'text-ink')} data-stage-word>{job.hold ? 'On hold' : cur.label}</b>
   return (
-    <Pop open={open} onOpenChange={setOpen} sheet width={cur.key === 'ready' ? 360 : 340} align="start"
-      trigger={
-        <button type="button" className="block w-full min-w-0 rounded-[0.75rem] text-left outline-none focus-visible:ring-2 focus-visible:ring-white/60" title="What’s in this stage" data-project-line data-stage-now={cur.key}>
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-[1rem] leading-6">
-            <b className={cn('min-w-0 break-words font-semibold', job.hold ? 'text-bad-600' : 'text-ink')} data-stage-word>{job.hold ? 'On hold' : cur.label}</b>
-            {(bits.length > 0 || hold) && <span className="min-w-0 text-[0.875rem] leading-snug text-muted" data-stage-bits>{hold ? hold[0].toUpperCase() + hold.slice(1) : <Bits bits={bits} />}</span>}
-            {pct !== undefined && <span className="ml-auto shrink-0 font-semibold tnum text-ink" data-stage-pct>{pct}%</span>}
-          </span>
-          <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white/[.16]" aria-hidden><span className="block h-full rounded-full bg-[#a9dcc0] transition-[width] duration-500" style={{ width: `${cur.state === 'done' ? 100 : Math.max(8, fillOf(cur, tracks))}%` }} /></span>
-        </button>
-      }>
-      <StageCard job={job} x={cur} tracks={tracks} problems={problems} current close={() => setOpen(false)} onTab={onTab} />
-    </Pop>
+    <div className="relative">
+      {can && <span className="absolute left-0 top-0 z-[1]"><StatusMenu job={job} trigger={<button type="button" aria-label={`Where it’s up to: ${job.hold ? 'On hold' : cur.label}. Change it`} className="-mx-1.5 inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-[1rem] leading-6 outline-none transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60" data-stage-status>{word}<ChevronDown className="h-4 w-4 shrink-0 text-muted" /></button>} /></span>}
+      <Pop open={open} onOpenChange={setOpen} sheet width={cur.key === 'ready' ? 360 : 340} align="start"
+        trigger={
+          <button type="button" className="block w-full min-w-0 rounded-[0.75rem] text-left outline-none focus-visible:ring-2 focus-visible:ring-white/60" title="What’s in this stage" data-project-line data-stage-now={cur.key}>
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-[1rem] leading-6">
+              {can ? <span className="invisible inline-flex items-center gap-1 pr-1 font-semibold" aria-hidden>{job.hold ? 'On hold' : cur.label}<ChevronDown className="h-4 w-4 shrink-0" /></span> : word}
+              {(bits.length > 0 || hold) && <span className="min-w-0 text-[0.875rem] leading-snug text-muted" data-stage-bits>{hold ? hold[0].toUpperCase() + hold.slice(1) : <Bits bits={bits} />}</span>}
+              {pct !== undefined && <span className="ml-auto shrink-0 font-semibold tnum text-ink" data-stage-pct>{pct}%</span>}
+            </span>
+            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white/[.16]" aria-hidden><span className="block h-full rounded-full bg-[#a9dcc0] transition-[width] duration-500" style={{ width: `${cur.state === 'done' ? 100 : Math.max(8, fillOf(cur, tracks))}%` }} /></span>
+          </button>
+        }>
+        <StageCard job={job} x={cur} tracks={tracks} problems={problems} current close={() => setOpen(false)} onTab={onTab} />
+      </Pop>
+    </div>
   )
 }
 

@@ -55,7 +55,8 @@ export function toSeeJobs(s: Store, me: string): Job[] {
     if (!touch && catOf(t) !== 'see') return
     ids.add(t.jobId)
   })
-  return Array.from(ids).map((id) => s.jobs[id]).filter((j) => !!j && !['complete', 'closeout'].includes(j.stage) && !j.lostReason && j.off?.day !== TODAY)
+  /* (Dec 31, 12:28, Jacob: "I press on it, not until we're back. It still stays on my list") on hold: not one to go see */
+  return Array.from(ids).map((id) => s.jobs[id]).filter((j) => !!j && !j.hold && !['complete', 'closeout'].includes(j.stage) && !j.lostReason && j.off?.day !== TODAY)
 }
 /** (Dec 22) a project put on today's visits by hand (the project's ··· → Visit today) — on this phone, for today */
 export function addToRounds(me: string, jobId: string) {
@@ -70,6 +71,8 @@ export function notToday(jobId: string, day: string = TODAY) {
   setPicks(meOf(S().role), (p) => ({ ...p, add: p.add.filter((k) => k !== jobId) }))
   S().commit((s) => { const j = s.jobs[jobId]; if (j) { j.off = { day, by: meOf(s.role) }; addHist(s, jobId, { who: meOf(s.role), kind: 'field', title: day === TODAY ? 'Nobody there today' : `Nobody there on ${dayShort(day)}` }) } }, `${name} is off ${day === TODAY ? 'today’s' : 'that day’s'} updates`)
 }
+/** on hold or finished: not one he added for today any more */
+export const offDay = (jobId: string) => { const me = meOf(S().role); if (readPicks(S(), me).add.includes(jobId)) setPicks(me, (p) => ({ ...p, add: p.add.filter((k) => k !== jobId) })) }
 /** nobody's there for now: on hold, till the crew list has people there again (that puts it back by itself) */
 export function notForNow(jobId: string) {
   const name = S().jobs[jobId]?.name || 'It'
@@ -132,14 +135,15 @@ export function crewLine(s: Store, j: Job): string {
 /* ---------------- the window ---------------- */
 
 /** the open jobs not on today's route, by where they stand — in progress first: tap to add one, or all of a group */
-const OTHER_GROUPS: { label: string; stages: string[] }[] = [
-  { label: 'In progress', stages: ['installation'] },
-  { label: 'Touch-ups', stages: ['punch'] },
-  { label: 'Getting ready', stages: ['awarded', 'setup', 'verification', 'ready', 'scheduled'] },
+const OTHER_GROUPS: { label: string; is: (j: Job) => boolean }[] = [
+  { label: 'In progress', is: (j) => j.stage === 'installation' && !j.hold },
+  { label: 'Touch-ups', is: (j) => j.stage === 'punch' && !j.hold },
+  { label: 'On hold', is: (j) => !!j.hold && !['request', 'estimating', 'proposal', 'followup', 'closeout', 'complete'].includes(j.stage) },
+  { label: 'Getting ready', is: (j) => ['awarded', 'setup', 'verification', 'ready', 'scheduled'].includes(j.stage) && !j.hold },
 ]
 export function OtherJobs({ on, add }: { on: Job[]; add: (ids: string[]) => void }) {
   const s = useStore()
-  const groups = OTHER_GROUPS.map((g) => ({ ...g, jobs: Object.values(s.jobs).filter((j) => g.stages.includes(j.stage) && !on.some((x) => x.id === j.id) && !(j as { closed?: boolean }).closed).sort((a, b) => a.name.localeCompare(b.name)) })).filter((g) => g.jobs.length)
+  const groups = OTHER_GROUPS.map((g) => ({ ...g, jobs: Object.values(s.jobs).filter((j) => g.is(j) && !on.some((x) => x.id === j.id) && !(j as { closed?: boolean }).closed).sort((a, b) => a.name.localeCompare(b.name)) })).filter((g) => g.jobs.length)
   if (!groups.length) return null
   return (
     <div className="border-t border-line-2 pb-2" data-rounds-others>

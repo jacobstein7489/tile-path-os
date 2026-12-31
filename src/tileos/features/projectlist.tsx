@@ -3,6 +3,7 @@
  *   Project · Customer · Installer · Now · Problems · Date · Status
  * Now is the step that's up, or how far along it is. The only color is its status — and red, for a problem. */
 import * as React from 'react'
+import { canSetStatus, StatusMenu } from './status'
 import { Plus, Wrench, CircleCheckBig, Building2, HardHat, ClipboardList, Sparkles, PauseCircle, Layers, Send } from 'lucide-react'
 import { useStore, addHist, newTask, NOW, meOf, type Store, scrollWas } from '@/tileos/store'
 import { Button, Avatar, TextInput, Segmented } from '@/tileos/components/ui/core'
@@ -168,6 +169,17 @@ const STATUS: Record<ProjType, { cat: TagCat; word: string }> = {
 export function ProjTag({ j }: { j: Job }) {
   const t = typeOf(j)
   return <span className="inline-flex" data-project-status={t}><EstTag cat={STATUS[t].cat} word={STATUS[t].word} /></span>
+}
+/** (Dec 31, 12:23, Jacob: "give him access to adjust whether it's progress, on hold, etc.") tapped, it's changed right here: the office
+ *  and the site manager. The rest of the line opens the project */
+function TagPick({ j }: { j: Job }) {
+  const role = useStore((s) => s.role)
+  if (!canSetStatus(role, j)) return <ProjTag j={j} />
+  return (
+    <span className="inline-flex" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <StatusMenu job={j} align="end" trigger={<button type="button" title="Change where it’s up to" aria-label={`${STATUS[typeOf(j)].word}. Change where ${j.name} is up to`} className="inline-flex rounded-full outline-none transition hover:brightness-[.96] focus-visible:ring-2 focus-visible:ring-brand-200" data-project-status-pick><ProjTag j={j} /></button>} />
+    </span>
+  )
 }
 const crewName = (k?: PersonKey) => (k && PEOPLE[k] ? PEOPLE[k].short : '')
 
@@ -358,7 +370,7 @@ function ProjectRow({ j, x, on, onTap }: { j: Job; x: Info; on?: boolean; onTap:
         : <FitLine text={now.text} className="text-[0.875rem] leading-5 text-ink-2 max-md:hidden" data-now data-stand={now.text} />}
       <span className="text-[0.875rem] font-semibold tnum text-bad-700 max-md:hidden" title={probs.length ? probs.map((p) => p.text).join('\n') : undefined} data-problems={probs.length || undefined}>{probs.length || ''}</span>
       <span className={cn('whitespace-nowrap text-[0.875rem] max-md:hidden', late)} title={w.late ? 'That day passed' : undefined} data-when>{whenYear(w) || '–'}</span>
-      <span className="flex min-w-0 max-md:hidden"><ProjTag j={j} /></span>
+      <span className="flex min-w-0 max-md:hidden"><TagPick j={j} /></span>
       <span className="hidden min-w-0 max-md:block">
         <span className="flex min-w-0 items-start gap-2.5"><span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink" data-project-name>{j.name}</span>{!!w.text && <span className={cn('shrink-0 text-[0.8125rem] leading-[1.375rem]', late)} data-when>{w.text}</span>}</span>
         <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[0.8125rem] leading-[1.125rem]">
@@ -366,7 +378,7 @@ function ProjectRow({ j, x, on, onTap }: { j: Job; x: Info; on?: boolean; onTap:
           {probs.length || wait
             ? <TwoParts a={now.text} b={probs.length ? probWords(probs.length) : wait} bad={probs.length > 0} className="flex-1 text-muted" />
             : <span className="min-w-0 flex-1 break-words text-muted" data-now>{now.text}</span>}
-          <span className="shrink-0"><ProjTag j={j} /></span>
+          <span className="shrink-0"><TagPick j={j} /></span>
         </span>
       </span>
     </div>
