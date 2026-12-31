@@ -76,9 +76,9 @@ const buys = (i: any) => !!i?.Id && i.Active !== false && i.Type !== "Category" 
 const PLAIN = /^(tile )?(sub-?\s?contract\w*|install\w*|labou?r)( (labou?r|work|costs?|services?))?$/i;
 /** for a line whose own product can't be on a PO: the plain "Labor" kind of one if there is one in use, else the one his POs and bills are
  *  on, else any service that can. None: the account his are on, or the one for what installers cost */
-async function spareFor(vendorId: string, io: Io): Promise<Place> {
+async function spareFor(vendorId: string, items: () => Promise<any[]>, io: Io): Promise<Place> {
   const read = (what: string): Promise<any[]> => io.query(`SELECT * FROM ${what} WHERE TxnDate >= ${io.quote(back(540))} MAXRESULTS 1000`).then((r) => r[what] || [], () => []);
-  const [all, pos, bills] = await Promise.all([io.query("SELECT * FROM Item WHERE Active = true MAXRESULTS 1000").then((r) => (r.Item || []) as any[]), read("PurchaseOrder"), read("Bill")]);
+  const [all, pos, bills] = await Promise.all([items(), read("PurchaseOrder"), read("Bill")]);
   const on = new Map<string, number>(), his = new Map<string, number>(), accounts = new Map<string, number>();
   const add = (m: Map<string, number>, k?: string) => { if (k) m.set(k, (m.get(k) || 0) + 1); };
   for (const t of [...pos, ...bills]) for (const l of t.Line || []) {
@@ -126,17 +126,22 @@ export async function writePo(d: PoIn, io: Io): Promise<PoOut> {
   /* each line on its own product; one that can't be on a PO, on the stand-in */
   let spare: Place | undefined, all = false, billable = true, doc = d.docNumber.slice(0, 21), renamed = false;
   const own = new Map<string, string>();
+  /* the products, read once (a PO can have twenty different ones on it) */
+  let list: Promise<any[]> | undefined;
+  const items = () => (list ??= io.query("SELECT * FROM Item WHERE Active = true MAXRESULTS 1000").then((r) => (r.Item || []) as any[]));
   const place = async (l: PoIn["lines"][number]): Promise<Place> => {
     const name = (l.itemName || "").trim();
     if (name && !all) {
       if (!own.has(name)) {
-        const hits: any[] = (await io.query(`SELECT * FROM Item WHERE Name = ${io.quote(name.split(":").pop()!.trim())}`)).Item || [];
+        const leaf = name.split(":").pop()!.trim().toLowerCase(), here = await items(), byName = (l: any[]) => l.filter((i) => String(i.Name || "").trim().toLowerCase() === leaf);
+        /* more than a thousand there: that one is asked for */
+        const hits: any[] = byName(here).length || here.length < 1000 ? byName(here) : (await io.query(`SELECT * FROM Item WHERE Name = ${io.quote(name.split(":").pop()!.trim())}`)).Item || [];
         const hit = hits.find((i) => i.FullyQualifiedName === name && buys(i)) || hits.find(buys);
         own.set(name, hit ? String(hit.Id) : "");
       }
       if (own.get(name)) return { item: own.get(name) };
     }
-    return (spare ??= await spareFor(vendorId, io));
+    return (spare ??= await spareFor(vendorId, items, io));
   };
   const lines = async () => {
     const out: Record<string, unknown>[] = [];
@@ -168,7 +173,7 @@ export async function writePo(d: PoIn, io: Io): Promise<PoOut> {
       const t = said(e);
       if (n > 5 || !code(e)) throw e;
       if (billable && /billable/i.test(t)) billable = false;
-      else if (!all && /select an account|account associated|account type|marked for purchase|ItemRef|\bitem\b|product\/?\s?(or )?service/i.test(t)) { all = true; spare ??= await spareFor(vendorId, io); }
+      else if (!all && /select an account|account associated|account type|marked for purchase|ItemRef|\bitem\b|product\/?\s?(or )?service/i.test(t)) { all = true; spare ??= await spareFor(vendorId, items, io); }
       else if (job && /customer|names element/i.test(t)) { job = ""; nojob = true; }
       else if (!cur && !renamed && (code(e) === "6140" || /duplicate document number/i.test(t))) { renamed = true; doc = `${d.docNumber.slice(0, 16)}-${Date.now().toString(36).slice(-4)}`; }
       else throw e;

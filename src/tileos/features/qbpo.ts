@@ -7,7 +7,7 @@
 import { useStore, newTask, closeTasks, type Store } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { showPop } from '@/tileos/lib/pop'
-import { NOW } from '@/tileos/lib/today'
+import { NOW, isoFromLabel } from '@/tileos/lib/today'
 import { PEOPLE, crewInfo, type PersonKey } from '@/tileos/data/model'
 import type { IPO } from '@/tileos/data/field'
 import type { PoIn } from '@/lib/quickbooks'
@@ -117,13 +117,15 @@ export function pickVendor(id: string, vendorId: string): Promise<boolean> {
 
 /* ---------------- the ones that didn't get in ---------------- */
 const tried = new Map<string, number>()
-/** with him, and not in QuickBooks as it is here (a PO from before they went in by themselves has no word of its own: it isn't one) */
-export const waitsForQb = (p: IPO) => ['Sent', 'Accepted'].includes(p.status) && !!p.qb?.key && (!p.qb.id || !!p.qb.error)
+/** (Dec 31) sent since that day and never got as far as having a word of its own: QuickBooks wasn't reached at all when it went out */
+const missed = (p: IPO) => !p.qb && (isoFromLabel(p.log.find((l) => /\bsent to /i.test(l.text))?.date) || '') >= '2026-12-31'
+/** with him, and not in QuickBooks as it is here (one from before they went in by themselves has no word of its own: it isn't one) */
+export const waitsForQb = (p: IPO) => ['Sent', 'Accepted'].includes(p.status) && (p.qb?.key ? !p.qb.id || !!p.qb.error : missed(p))
 /** once more, by itself: when the app opens, every ten minutes, and when it's back in view. One that asks who he is waits for the answer */
 export async function retryPOs(o: { now?: boolean; crew?: PersonKey } = {}): Promise<void> {
   if (!REAL.qb?.po || !qbLive() || !['owner', 'pm', 'office', 'estimator', 'sales', 'accounting'].includes(useStore.getState().role)) return
   const wait = o.now ? 20_000 : 9 * 60_000
-  const list = useStore.getState().ipos.filter((p) => waitsForQb(p) && (o.crew ? p.crew === o.crew : p.qb!.error !== NO_VENDOR) && Date.now() - (tried.get(p.id) || 0) > wait)
+  const list = useStore.getState().ipos.filter((p) => waitsForQb(p) && (o.crew ? p.crew === o.crew : p.qb?.error !== NO_VENDOR) && Date.now() - (tried.get(p.id) || 0) > wait)
   for (const p of list.slice(0, 12)) await pushIPO(p.id, { again: true })
 }
 /** deleted here: closed there (QuickBooks keeps it, marked closed) */
