@@ -36,11 +36,14 @@ import { PayLine, useEstPay } from './estpay'
 import { isHeading } from '@/lib/estheads'
 
 const NEXT = 'max-sm:grow-[999]'
-/* a number that reads like a number: its box shows when it's pointed at (a phone: always, there's nothing to point with) */
-const BOX = 'w-full rounded-lg border border-transparent bg-transparent text-[0.9375rem] text-ink outline-none transition-colors placeholder:text-faint hover:bg-wash focus:border-brand-600 focus:bg-white'
-const NUM = cn(BOX, 'h-9 px-2 text-right tnum max-sm:h-10 max-sm:bg-wash')
-const GRID = 'grid grid-cols-[minmax(0,1fr)_6rem_5.75rem_6rem_1.75rem] items-start gap-x-1.5 max-sm:grid-cols-[1.2fr_0.95fr_1fr_2rem] max-sm:gap-y-1'
-const ICON_BTN = 'inline-flex h-9 w-7 items-center justify-center rounded-lg text-faint outline-none transition-colors hover:bg-wash hover:text-ink focus-visible:bg-wash max-sm:h-10 max-sm:w-8'
+/* (Dec 30, 18:55, Jacob: "make the estimate nice also") written on the same sheet it's read on, and the same way as its PO: a number reads
+   like a number, its box is there when its line is pointed at and while it's typed in. A phone: how many × the price, tapped to change */
+const BOX = 'w-full rounded-lg border border-transparent bg-transparent text-[0.9375rem] text-ink outline-none transition-colors placeholder:text-faint [@media(hover:hover)]:hover:bg-wash focus:!border-brand-300 focus:!bg-white focus:ring-[0.1875rem] focus:ring-brand-50'
+const NUM = cn(BOX, 'h-9 px-2 text-right tnum [@media(hover:hover)]:group-hover/line:bg-wash [@media(hover:hover)]:hover:!bg-wash-2')
+const GRID = 'grid grid-cols-[minmax(0,1fr)_6rem_5.75rem_6rem_1.75rem] items-start gap-x-1.5 px-4 max-sm:grid-cols-[5.5rem_auto_4.75rem_minmax(0,1fr)_1.75rem] max-sm:gap-x-0.5 max-sm:px-3'
+const ICON_BTN = 'inline-flex h-9 w-7 items-center justify-center rounded-lg text-faint outline-none transition-colors hover:bg-wash hover:text-ink focus-visible:bg-wash'
+/* a floor's rooms, one sheet. (Its corners are the first and the last thing's own: what's found as he types hangs over the edge of it) */
+const SHEET = 'rounded-[0.75rem] border border-line bg-pure [&>:first-child>:first-child]:rounded-t-[0.6875rem] [&>:last-child>:last-child]:rounded-b-[0.6875rem]'
 const QUIET = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg text-[0.875rem] font-medium text-brand-700 transition-colors hover:text-brand-800'
 const cash = (n: number) => `${n < 0 ? '-' : ''}${fmtMoney(Math.abs(n), { cents: Math.abs(n * 100 - Math.round(n) * 100) >= 0.5 })}`
 const EMAIL = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/
@@ -94,7 +97,7 @@ function Num({ value, onChange, money, ask, unit, by, label, onEnter, cell }: { 
       onChange={(e) => { setT(e.target.value); onChange(sizeOf(e.target.value)) }}
       onBlur={() => setT(null)}
       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter() } }}
-      className={cn(NUM, ask && 'bg-warn-50 max-sm:bg-warn-50', by && '[@media(pointer:coarse)]:focus:pl-10')}
+      className={cn(NUM, money ? 'max-sm:text-left' : 'max-sm:-ml-2 max-sm:w-[calc(100%+0.5rem)] max-sm:text-left', ask && '!bg-warn-50', by && '[@media(pointer:coarse)]:focus:pl-10')}
     />
   )
   if (!by) return box
@@ -230,8 +233,8 @@ function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: Set
   const unitOf = (l: WLine) => s.items.find((i) => i.id === l.tid || (!!l.item && (i.qb === l.item || i.name === l.item)))?.unit
   const row = (l: WLine, p: (typeof parts)[number]) => {
     if (l.kind === 'kept') return (
-      <div key={l.k} className={cn(GRID, 'py-1 text-[0.9375rem] leading-[1.375rem] text-ink-2')} data-w-kept={l.text}>
-        <span className="min-w-0 break-words py-[0.4375rem] max-sm:col-span-2">{l.text}</span><span className="max-sm:hidden" /><span className="max-sm:hidden" />
+      <div key={l.k} className={cn(GRID, 'border-t border-line-2 py-[0.1875rem] text-[0.9375rem] leading-[1.375rem] text-ink-2 first:border-t-0')} data-w-kept={l.text}>
+        <span className="min-w-0 break-words py-[0.4375rem] max-sm:col-span-3">{l.text}</span><span className="max-sm:hidden" /><span className="max-sm:hidden" />
         <span className="py-[0.4375rem] pr-2 text-right tnum">{l.amount ? cash(l.amount) : ''}</span><span />
       </div>
     )
@@ -241,12 +244,13 @@ function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: Set
     const last = p.lines[p.lines.length - 1]?.k === l.k
     const name = l.text.split('\n')[0].trim()
     return (
-      <div key={l.k} className={cn(GRID, 'group/line py-px max-sm:py-1.5')} data-w-line={l.k}>
+      <div key={l.k} className={cn(GRID, 'group/line border-t border-line-2 py-[0.1875rem] first:border-t-0 max-sm:py-1')} data-w-line={l.k}>
         <Words l={l} usual={usual} near={near} onChange={(t) => patch(l.k, { text: t })} onPick={(h) => pick(l, h)} onEnter={() => goTo(l.k, 'qty')} />
         <Num cell="qty" label="Quantity" value={l.qty} unit={u} by={!its || !!u} ask={l.ask} onChange={(n) => patch(l.k, { qty: n, ask: n == null && (l.ask || !!u) })} onEnter={() => goTo(l.k, 'rate')} />
+        <span className="hidden h-9 items-center text-[0.875rem] text-faint max-sm:flex" aria-hidden>×</span>
         <Num cell="rate" label="Price" money value={l.rate ?? (l.qty == null && l.amount ? l.amount : undefined)} onChange={(n) => patch(l.k, { rate: n, ...(n == null ? { amount: 0 } : {}) })} onEnter={() => { if (last) addAfter(l.k); else goTo(p.lines[p.lines.findIndex((x) => x.k === l.k) + 1].k, 'text') }} />
-        <span className="flex h-9 items-center justify-end pr-2 text-[0.9375rem] tnum text-ink-2 max-sm:h-10" data-w-amount>{sumLine(l) ? cash(sumLine(l)) : ''}</span>
-        <button type="button" aria-label={`Delete ${name || 'this line'}`} title="Delete" onClick={() => { const go = () => off([l], name || 'a line'); if (name || sumLine(l)) askDelete('Delete this line?', go, [name, sumLine(l) ? cash(sumLine(l)) : ''].filter(Boolean).join(', ')); else go() }} className={cn(ICON_BTN, 'sm:opacity-0 sm:group-hover/line:opacity-100 sm:focus-visible:opacity-100')} data-w-off><X className="h-4 w-4" /></button>
+        <span className="flex h-9 items-center justify-end pr-2 text-[0.9375rem] font-medium tnum text-ink" data-w-amount>{sumLine(l) ? cash(sumLine(l)) : ''}</span>
+        <button type="button" aria-label={`Delete ${name || 'this line'}`} title="Delete" onClick={() => { const go = () => off([l], name || 'a line'); if (name || sumLine(l)) askDelete('Delete this line?', go, [name, sumLine(l) ? cash(sumLine(l)) : ''].filter(Boolean).join(', ')); else go() }} className={cn(ICON_BTN, '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/line:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100')} data-w-off><X className="h-4 w-4" /></button>
       </div>
     )
   }
@@ -277,18 +281,18 @@ function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: Set
   /* a heading: typed over like anything else, what can be done with all of it under ··· */
   const head = (h: WLine, floor: boolean, first?: string) => (
     <Grow value={h.text} aria-label={floor ? 'Floor' : 'Room'} placeholder={floor ? 'Floor' : 'Room'} autoComplete="off" onChange={(e) => patch(h.k, { text: e.target.value.replace(/\s*\n\s*/g, ' ') })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (first) goTo(first, 'text'); else if (!floor) addAfter(h.k) } }}
-      className={cn(BOX, '-ml-2 block w-[calc(100%+0.5rem)] min-w-0 resize-none overflow-hidden break-words px-2 py-[0.3125rem] leading-6', floor ? 'font-display text-[1.125rem] font-bold tracking-[-0.01em] text-forest-700' : 'text-[1rem] font-semibold')} />
+      className={cn(BOX, '-ml-2 block w-[calc(100%+0.5rem)] min-w-0 resize-none overflow-hidden break-words px-2 py-[0.3125rem] leading-6', floor ? 'font-display text-[1.125rem] font-bold tracking-[-0.01em] text-forest-700' : 'text-[0.9375rem] font-semibold text-forest-800 [@media(hover:hover)]:hover:bg-white/70')} />
   )
-  const HEAD_ROW = 'grid grid-cols-[minmax(0,1fr)_7rem_1.75rem] items-center gap-x-1.5 max-sm:grid-cols-[minmax(0,1fr)_6rem_2rem]'
+  const HEAD_ROW = 'grid grid-cols-[minmax(0,1fr)_7rem_1.75rem] items-center gap-x-1.5 px-4 max-sm:grid-cols-[minmax(0,1fr)_6rem_1.75rem] max-sm:px-3'
   const dots = (label: string) => <button type="button" aria-label={`More for ${label}`} className={ICON_BTN} data-w-room-more><MoreHorizontal className="h-4 w-4" /></button>
   const room = (i: number, top: boolean) => {
     const p = parts[i], h = p.head, sum = sumOf(p.lines), name = h ? calm(h.text) || 'the room' : ''
     return (
-      <section key={h?.k || 'top'} data-w-head={h?.k} data-w-part={h ? calm(h.text) : ''} className={cn('py-3', !top && 'border-t border-line')}>
+      <section key={h?.k || 'top'} data-w-head={h?.k} data-w-part={h ? calm(h.text) : ''} className={cn(!top && 'border-t border-line')}>
         {h && (
-          <div className={HEAD_ROW}>
+          <div className={cn(HEAD_ROW, 'min-h-10 bg-[#ebf2ed] py-[0.1875rem]')}>
             {head(h, false, p.lines[0]?.k)}
-            <span className="pr-2 text-right text-[1rem] font-semibold tnum text-ink" data-w-room-sum>{sum && p.lines.length > 1 ? cash(sum) : ''}</span>
+            <span className="pr-2 text-right text-[0.9375rem] font-semibold tnum text-forest-800" data-w-room-sum>{sum && p.lines.length > 1 ? cash(sum) : ''}</span>
             <Menu align="end" width={190} trigger={dots(name)}>
               <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => twin(i)} data-w-twin>Duplicate</MenuItem>
               {i > 0 && <MenuItem icon={<ArrowUp className="h-4 w-4" />} onSelect={() => moveRoom(i, -1)}>Move up</MenuItem>}
@@ -298,20 +302,20 @@ function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: Set
             </Menu>
           </div>
         )}
-        {p.lines.map((l) => row(l, p))}
-        <button type="button" onClick={() => addAfter(p.lines[p.lines.length - 1]?.k || h?.k)} className={cn(QUIET, 'text-muted hover:text-brand-700')} data-w-add><Plus className="h-4 w-4" />Add a line</button>
+        {p.lines.length > 0 && <div>{p.lines.map((l) => row(l, p))}</div>}
+        <div className={cn('px-4 max-sm:px-3', (h || p.lines.length > 0) && 'border-t border-line-2')}><button type="button" onClick={() => addAfter(p.lines[p.lines.length - 1]?.k || h?.k)} className={cn(QUIET, 'text-muted hover:text-brand-700')} data-w-add><Plus className="h-4 w-4" />Add a line</button></div>
       </section>
     )
   }
   return (
     <div ref={box} data-w-lines>
-      <div className={cn(GRID, 'pb-1.5 text-[0.8125rem] font-medium text-muted max-sm:hidden')}><span>Description</span><span className="pr-2 text-right">Qty</span><span className="pr-2 text-right">Price</span><span className="pr-2 text-right">Amount</span><span /></div>
+      <div className={cn(GRID, 'border-x border-transparent pb-1.5 text-[0.8125rem] font-medium text-muted max-sm:hidden')}><span>Description</span><span className="pr-2 text-right">Qty</span><span className="pr-2 text-right">Price</span><span className="pr-2 text-right">Amount</span><span /></div>
       {blocks.map((b, n) => {
         const f = b.floor != null ? parts[b.floor] : undefined, h = f?.head, sum = sumOf(all(b).filter((l) => l.kind !== 'head')), up = h && nextFloor(floors, h.text), name = h ? calm(h.text) || 'the floor' : ''
         return (
-          <div key={h?.k || 'none'} data-w-floor-block={h ? calm(h.text) : ''} className={cn(h && n > 0 && 'mt-7')}>
+          <div key={h?.k || 'none'} data-w-floor-block={h ? calm(h.text) : ''} className={cn(h && n > 0 && 'mt-6')}>
             {h && (
-              <div className={cn(HEAD_ROW, 'border-b border-forest-200 pb-1')} data-w-head={h.k} data-w-part={calm(h.text)}>
+              <div className={cn(HEAD_ROW, 'mb-1 border-x border-transparent')} data-w-head={h.k} data-w-part={calm(h.text)}>
                 {head(h, true, f!.lines[0]?.k)}
                 <span className="pr-2 text-right font-display text-[1.0625rem] font-bold tnum text-forest-700" data-w-floor-sum>{sum ? cash(sum) : ''}</span>
                 <Menu align="end" width={230} trigger={dots(name)}>
@@ -323,13 +327,17 @@ function EstLines({ lines, set, usual, copy, onOff }: { lines: WLine[]; set: Set
                 </Menu>
               </div>
             )}
-            {f && f.lines.length > 0 && <div className="py-3">{f.lines.map((l) => row(l, f))}</div>}
-            {b.rooms.map((i, k) => room(i, k === 0))}
-            <div className={cn('pt-1.5', b.rooms.length > 0 && 'border-t border-line')}>{roomPick(b)}</div>
+            {((f && f.lines.length > 0) || b.rooms.length > 0) && (
+              <div className={SHEET}>
+                {f && f.lines.length > 0 && <div>{f.lines.map((l) => row(l, f))}</div>}
+                {b.rooms.map((i, k) => room(i, k === 0 && !f?.lines.length))}
+              </div>
+            )}
+            <div className="px-4 pt-1.5 max-sm:px-3">{roomPick(b)}</div>
           </div>
         )
       })}
-      {leftFloors.length > 0 && <div className="mt-5 border-t border-forest-200 pt-2">{floorPick}</div>}
+      {leftFloors.length > 0 && <div className="mt-3 border-t border-line px-4 pt-2 max-sm:px-3">{floorPick}</div>}
     </div>
   )
 }
@@ -425,7 +433,7 @@ function WriteWindow({ level, title, sub, name, of, tag, kept, usual, more, docs
         {warn}
         {docs}
         <EstLines lines={lines} set={set} usual={usual} copy={copy || undefined} onOff={(what, back) => setGone({ what, back })} />
-        {has && <div className="mt-3 flex items-center justify-between border-t border-forest-200 pt-3 text-[1.0625rem] font-semibold text-ink sm:hidden"><span>Total</span><span className="tnum">{cash(total)}</span></div>}
+        {has && <div className="mt-3 flex items-center justify-between px-3 text-[1.0625rem] font-semibold text-ink sm:hidden"><span>Total</span><span className="tnum">{cash(total)}</span></div>}
       </div>
     </EstShell>
   )

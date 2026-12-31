@@ -356,7 +356,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
     : full.length === 1 ? { ok: !!fits.length, words: `${fits.length ? 'Works.' : 'Too low.'} ${PEOPLE[full[0].crew].short} is at ${at1(full[0].total)}%.` }
       : full.length ? { ok: !!fits.length, words: !fits.length ? `Too low for ${named(full)}.` : `Works with ${named(fits)}.` } : undefined
   const pay1 = picked ? (empty ? 0 : all) : full[0]?.total || 0, who1 = picked ? PEOPLE[picked].short : full[0] ? PEOPLE[full[0].crew].short : '', low = leastFor(pay1, limit)
-  const lowest = !low || !sold ? undefined : low < sold ? `You can go down to ${fmtMoney(low)} with ${who1}, ${pctOff(sold, low)}% off.` : `There’s no room: ${who1} is at ${at1(pay1, sold)}% already.`
+  const lowest = !low || !sold ? undefined : low < sold ? (picked ? `You can go down to ${fmtMoney(low)}, ${pctOff(sold, low)}% off.` : `You can go down to ${fmtMoney(low)} with ${who1}.`) : `There’s no room: ${who1} is at ${at1(pay1, sold)}% already.`
   const write = on?.length === 1 && !!REAL.qb?.openEstimate && ['owner', 'pm', 'office', 'estimator'].includes(s.role) && !/^(closed|converted)$/i.test(every1.find((x) => x.id === on[0])?.status || '')
   const put = (c: Cut) => s.open({ t: 'estwrite', qb: on![0], cut: c })
   const trying = est && sold > 0 && way === 'one' ? <TryCut tr={tr} verdict={can1} least={lowest} onPut={write && tr.cut ? () => put(tr.cut!) : undefined} /> : undefined
@@ -441,7 +441,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
               </div>
             )}
             <PoAreas key={`${picked || 'work'}|${key}`} was={was} lines={shown} prices={!!picked} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={change} onBulk={(room) => { setLook(null); kept.clear(); setBulk(`room:${room}`) }} find={find}
-              none={live.length ? 'Everything on the estimate is on a PO already. More work? Add a line.' : est ? 'No lines on it. Add one.' : 'No lines yet. They come from the approved estimate. Or add a line.'} />
+              none={live.length ? 'Everything on the estimate is on a PO already. More work? Add a line.' : est ? 'No lines on it. Add one.' : 'No lines yet. They come from its estimate. Or add a line.'} />
             {(gone.length > 0 || (way !== 'answers' && est && est.off.length > 0)) && (
               <div className="mt-6" data-book-off>
                 <div className="mb-1 px-4 text-[0.875rem] font-semibold text-ink">Not on this PO</div>
@@ -561,7 +561,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
   const b1 = tr.beside, low = leastFor(pays, ratio.line)
   const trying = est && ratio.sold > 0 && total > 0 && p.status !== 'Rejected' ? (
     <TryCut tr={tr} verdict={{ ok: now <= ratio.line, words: `${now <= ratio.line ? 'Works.' : 'Too low.'} ${who} is at ${now}%.` }}
-      least={low < ratio.sold ? `You can go down to ${fmtMoney(low)} with ${who}, ${pctOff(ratio.sold, low)}% off.` : `There’s no room: ${who} is at ${Math.round((pays / ratio.sold) * 100)}% already.`} />
+      least={low < ratio.sold ? `You can go down to ${fmtMoney(low)}, ${pctOff(ratio.sold, low)}% off.` : `There’s no room: ${who} is at ${Math.round((pays / ratio.sold) * 100)}% already.`} />
   ) : undefined
   const start = (ls: IPOLine[]) => setDraft(withFloors(ls, est?.lines).map((l) => ({ ...l })))
   const shutMany = () => { setBulk(null); setLook(null) }
