@@ -52,6 +52,9 @@ is('he accepts', [last().answer, mails[0].to], [{ head: 'Leo accepted his PO' },
 F.put('asks', 'a1', { id: 'a1', jobId: 'j', by: 'ys', ests: ['e1'], list: [{ crew: 'leo', lines }] })
 clear(); await K.openedAnswer(K.askToken('a1', 'leo'), { do: 'price', v: L.stampOf(lines), k: ['0', '1'], rate: ['7', '8'], pay: ['700', '1600'] })
 is('his own price', [last().answer, last().open, phones], [{ head: 'Leo wants $2,300', more: 'Yours was $2,200' }, { t: 'book', jobId: 'j', ests: ['e1'] }, ['yanky-iphone', 'david-iphone']])
+/* ---- nobody knows who sent it, and David is an owner too: never to himself */
+clear(); po({ log: [] }); await K.openedAnswer(tok, { do: 'back', ...form(['600', '1600']), note: 'x' }); is('not known who sent it: the other owner, never him', mails.map((m) => m.to), [['yanky@tiles.example']])
+F.put('team', 'ys', { key: 'ys', first: 'Yanky', role: 'owner' }); clear(); po(); await K.openedAnswer(tok, { do: 'back', ...form(['600', '1600']), note: 'x' }); is('no email for the one who sent it: not to David about himself', [mails.length, phones], [0, ['yanky-iphone']]); F.put('team', 'ys', { key: 'ys', first: 'Yanky', role: 'owner', email: 'yanky@tiles.example' })
 /* ---- when one of the three doesn't work */
 clear(); busy = true; po(); await K.openedAnswer(tok, { do: 'back', ...form(['600', '1600']), note: 'Again' }); busy = false
 is('the phone’s service is busy: the email still goes', [phones, mails.length], [[], 1])
