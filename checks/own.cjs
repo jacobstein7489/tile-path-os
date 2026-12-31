@@ -1,5 +1,5 @@
-/* (Dec 29, 13:07, Jacob: "David said he didn't get a PO, so fix it up, please") the office's number can't write to him first: it goes from
- * Jacob's own WhatsApp, his chat opens with it written. And the PO says whether David has it */
+/* (Dec 29, 13:07, Jacob: "David said he didn't get a PO, so fix it up, please") a number connected to Tile OS (waSoft: not the way it is, that's
+ * hand.cjs) that can't write to him first: it goes from Jacob's own WhatsApp, his chat opens with it written. And the PO says whether David has it */
 const { start, open, seedQb, openWin, st, shot, is, done, APP } = require('./lib.cjs')
 const { seedDay } = require('./sendday.cjs')
 const LINK = 'https://cobblestone.lovable.app/p/'
@@ -14,7 +14,7 @@ const LINK = 'https://cobblestone.lovable.app/p/'
     await p.evaluate(({ LINK }) => {
       const R = window.__REAL, k = '.abcdefghijklmnopqrstuvwx'
       Object.assign(R, { cloud: true, pagesLive: async () => true, poPage: async (id) => `${LINK}c.${id}${k}`, poLink: async (id) => `${LINK}${id}${k}`, askLink: async (id, crew) => `${LINK}q.${id}.${crew}${k}`, dayLink: async (d) => `https://cobblestone.lovable.app/v/d.${d}${k}`, waSend: async () => { throw new Error('never: he never wrote') }, waSendForm: async (_to, key) => { (window.__forms ||= []).push(key); return { ok: false, why: 'not approved' } }, waForms: async () => ({ ok: true, forms: ['reply', 'check', 'po', 'ask', 'update'].map((key) => ({ key, name: 'x', status: key === 'reply' ? 'approved' : 'none' })) }) })
-      window.__store.getState().commit((x) => { x.rules.poCheck = { name: 'David', phone: '(732) 555-0199', picked: true, noMail: true }; x.rules.poWay = { noMail: true }; x.team = [...x.team.filter((m) => m.key !== 'philip'), { key: 'philip', first: 'Philip', role: 'crew', status: 'active', phone: '(732) 555-0142' }]; Object.assign(x.rules.crewRates.philip, { 'q-niche': 100, 'q-saddle': 25 }) }, undefined, { undo: false })
+      window.__store.getState().commit((x) => { x.rules.waSoft = true; x.rules.poCheck = { name: 'David', phone: '(732) 555-0199', picked: true, noMail: true }; x.rules.poWay = { noMail: true }; x.team = [...x.team.filter((m) => m.key !== 'philip'), { key: 'philip', first: 'Philip', role: 'crew', status: 'active', phone: '(732) 555-0142' }]; Object.assign(x.rules.crewRates.philip, { 'q-niche': 100, 'q-saddle': 25 }) }, undefined, { undo: false })
     }, { LINK })
     /* 1. a new PO, to David */
     await openWin(p, { t: 'book', jobId: 'harbor', crew: 'philip', ests: ['e1'] }); await p.click('[data-book-check]:visible'); await p.waitForTimeout(700)
@@ -29,8 +29,8 @@ const LINK = 'https://cobblestone.lovable.app/p/'
     const w = said(); is(T('WhatsApp opens on David, with it written'), [w.host, w.to, w.text.includes(`${LINK}c.${id}`)], [size === 'phone' ? 'wa.me' : 'web.whatsapp.com', '17325550199', true])
     is(T('he’s back: the window is gone'), await st(p, (s) => s.modals.map((m) => m.t)), [])
     const own = await st(p, (s, id) => { const y = s.ipos.find((z) => z.id === id); return [y.check.who, !!y.check.mine, y.check.own, y.check.missed, y.check.by, y.log[y.log.length - 1].text] }, id)
-    is(T('the PO knows it went from him'), own, ['David', true, null, null, ['WhatsApp'], 'Sent to David from Yaakov’s WhatsApp'])
-    await openWin(p, { t: 'ipo', id }); is(T('and says so, with nothing to fix'), [/From your WhatsApp \d/.test(await p.locator('[data-ipo-win]').evaluate((e) => e.closest('[role=dialog]').innerText)), await p.locator('[data-not-there]').count()], [true, 0]); await shot(p, `own-${size}-3`)
+    is(T('the PO knows it went from him'), own, ['David', true, null, null, ['WhatsApp'], 'Sent to David on WhatsApp'])
+    await openWin(p, { t: 'ipo', id }); is(T('and says so, with nothing to fix'), [/Sent on WhatsApp \d/.test(await p.locator('[data-ipo-win]').evaluate((e) => e.closest('[role=dialog]').innerText)), await p.locator('[data-not-there]').count()], [true, 0]); await shot(p, `own-${size}-3`)
     if (size === 'phone') is(T('the footer’s buttons: one shape'), await p.evaluate(() => new Set([...document.querySelectorAll('[data-modal-footer] button[data-variant]')].map((x) => parseFloat(getComputedStyle(x).borderTopLeftRadius) >= x.offsetHeight / 2)).size), 1)
     /* he opened it */
     await st(p, (s, id) => s.commit((x) => { x.ipos.find((y) => y.id === id).check.seen = new Date().toISOString() }, undefined, { undo: false }), id); await p.waitForTimeout(200)

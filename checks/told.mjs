@@ -41,6 +41,23 @@ clear(); po(); await K.openedAnswer(tok, { do: 'send', ...form(['500', '1600']) 
 is('sent on with a change: what he did; what he changed is in the email', [last().answer, /He changed: Floor tile/.test(mails.find((m) => m.to[0] === 'yanky@tiles.example').html), F.get('ipos', 'PO-9').status], [{ head: 'David sent Leo his PO' }, true, 'Sent'])
 is('…told the same way', [phones, mails.filter((m) => m.to[0] === 'yanky@tiles.example').length], [['yanky-iphone'], 1])
 clear(); await K.openedAnswer(tok, { do: 'send', ...form(['500', '1600']) }); is('tapped twice: said once', [phones, mails], [[], []])
+/* ---- (Dec 30, 20:53) WhatsApp goes by hand: Leo has a number, so David approves it and whoever made it sends it on */
+{
+  const leo = F.get('team', 'leo'); F.put('team', 'leo', { ...leo, phone: '(732) 555-0142' }); clear(); po()
+  const before = await (await K.openedPage(tok)).text(); is('David’s page: what happens after, and one word on the button', [/this one is for you to approve\. Then Yanky sends it to Leo\./.test(before.replace('the office', 'Yanky')), /<span>Approve<small>(Yanky|the office) sends it to Leo/.test(before), /Approve and send/.test(before)], [true, true, false])
+  await K.openedAnswer(tok, { do: 'send', ...form(['500', '1600']) }); const y = F.get('ipos', 'PO-9'), mine = mails.find((m) => m.to[0] === 'yanky@tiles.example')
+  is('approved: it’s to send on, his email has it already', [y.status, y.own, y.missed ?? null, y.by, y.log.slice(-2).map((l) => l.text)], ['Sent', true, null, ['email'], ['David approved it. He changed: Floor tile, Powder room: pay $600 → $500', 'Sent to Leo by email']].map((x, i) => x) && ((g) => g[0] === 'Sent' && g[1] === true && g[2] === null && g[3].join() === 'email' && /^David approved it\. He changed:/.test(g[4][0]) && g[4][1] === 'Sent to Leo by email'))
+  is('the phone: what happened, and the address', [last().answer, phones], [{ head: 'David approved Leo’s PO' }, ['yanky-iphone']]); is('the email: what he changed, and what’s left', [/He changed: Floor tile/.test(mine.html), /It’s in Leo’s email\. Open it to send it on WhatsApp too\./.test(mine.html)], [true, true])
+  const after = await (await K.openedPage(tok)).text(); is('his page after: Leo has it (his email)', /Leo has it now\./.test(after), true)
+  /* no email: only by hand */
+  F.put('team', 'leo', { ...leo, phone: '(732) 555-0142', email: undefined }); clear(); po(); await K.openedAnswer(tok, { do: 'send', ...form(['600', '1600']) }); const z = F.get('ipos', 'PO-9')
+  is('no email: approved, and nothing says it was sent', [z.own, z.by ?? null, z.missed ?? null, z.log[z.log.length - 1].text], [true, null, null, 'David approved it']); is('…the email to whoever made it says what to do', /No changes\. Open it to send it to Leo\./.test(mails[0].html), true)
+  is('his page: it’s on its way from the office', /(Yanky|the office) sends it to Leo\./.test((await (await K.openedPage(tok)).text())), true)
+  /* his link opened before the phone that sent it has saved it: it looks again by itself, then says what's so */
+  F.rows.splice(F.rows.findIndex((r) => r.collection === 'ipos'), 1); const soon = await K.openedPage(tok), late = await K.openedPage(tok, { look: 8 }); is('too early: it opens by itself in a moment', [soon.status, /http-equiv="refresh" content="4;url=\?look=1"/.test(await soon.text())], [404, true]); is('…not for ever', [/refresh/.test(await late.clone().text()), /isn’t waiting for you anymore/.test(await late.text())], [false, true])
+  const his0 = O.poToken('PO-9', 'leo'), h0 = await (await O.poPage(his0)).text(); is('the installer’s the same; a link that was changed never', [/look=1/.test(h0), /refresh/.test(await (await O.poPage(his0 + 'x')).text())], [true, false])
+  F.put('team', 'leo', leo); po(); await K.openedAnswer(tok, { do: 'send', ...form(['500', '1600']) })
+}
 /* ---- the installer answers */
 const his = O.poToken('PO-9', 'leo')
 clear(); await O.poAnswer(his, { answer: 'no', rev: '1', reason: 'Too far', note: 'Call me' }); const at = Date.parse(F.get('ipos', 'PO-9').answer.at)

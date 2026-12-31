@@ -22,6 +22,8 @@ module.exports = async (p, o = {}) => {
     const pic = (a, b, w) => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 640, 480); g.addColorStop(0, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(0, 0, 640, 480); x.strokeStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 640; i += 80) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 480); x.stroke() } for (let i = 0; i < 480; i += 80) { x.beginPath(); x.moveTo(0, i); x.lineTo(640, i); x.stroke() } x.fillStyle = '#fff'; x.font = '600 34px sans-serif'; x.fillText(w, 28, 440); return c.toDataURL('image/jpeg', 0.8) }
     const line = (n, min, jobId, wa) => ({ id: 'wa.t' + n, ...(jobId ? { jobId } : {}), text: (wa.echo ? 'Yanky: ' : '') + (wa.body || ''), when: 'Just now', kind: 'field', unread: !!wa.fresh, wa: { from: '+17325550177', to: wa.echo ? '' : '+17325550100', us: '+17325550100', name: wa.echo ? undefined : 'Sam Ortiz', type: 'text', at: at(min), done: true, ...wa } })
     s.commit((x) => {
+      /* (Dec 30) by hand is the way it is (hand.cjs): this is another number, connected on purpose */
+      if (!o.hand) x.rules.waSoft = true
       const sam = { id: 'k1', name: 'Sam Ortiz', role: 'Project manager', phone: '(732) 555-0177', email: 'sam@example.com' }
       for (const id of ['harbor', 'cedar']) { x.jobs[id].contacts = [sam]; x.jobs[id].client = 'Maple Ridge Homes'; x.jobs[id].site = 'yakov' }
       x.jobs.harbor.crew = 'philip'; x.jobs.harbor.pm = 'ys'; x.jobs.harbor.clientId = x.jobs.harbor.clientId || Object.keys(x.clients)[0]

@@ -13,6 +13,7 @@ const { start, open, seedQb, openWin, shot, st, is, done, APP } = require('./lib
       R.waSendForm = async () => ({ ok: true, id: 'sid-form-0001', from: '+17325550100' })
       R.waForms = async () => ({ ok: true, forms: [{ key: 'reply', name: 'x', status: 'approved' }, { key: 'check', name: 'x', status: 'none' }, { key: 'po', name: 'x', status: 'none' }] })
       s.commit((x) => {
+      x.rules.waSoft = true
         x.rules.poCheck = { name: 'David', phone: '(732) 555-0199', email: 'david@example.com', picked: true }
         x.rules.crewRates.philip['q-niche'] = 100; x.rules.crewRates.philip['q-saddle'] = 25
       }, undefined, { undo: false })

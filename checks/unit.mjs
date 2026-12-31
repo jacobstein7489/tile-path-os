@@ -3,14 +3,14 @@ import { createRequire } from 'node:module'; import path from 'node:path'; impor
 const APP = process.env.APP || '/home/claude/tile-path-os', req = createRequire(APP + '/package.json'), esbuild = req('esbuild')
 let ok = 0, bad = 0
 const is = (w, g, x = true) => { const good = typeof x === 'function' ? x(g) : JSON.stringify(g) === JSON.stringify(x); if (good) ok++; else { bad++; console.log('✗', w, '\n   got ', JSON.stringify(g), '\n   want', typeof x === 'function' ? '(a rule)' : JSON.stringify(x)) } }
-async function load(entry) {
+async function load(entry, fresh = '') {
   const out = `/tmp/unit-${path.basename(entry).replace(/\W/g, '')}-${process.pid}.mjs`
   await esbuild.build({ entryPoints: [path.join(APP, 'src', entry)], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error', define: { 'import.meta.env.DEV': 'false', 'import.meta.env': '{}', __BUILT__: '""' }, jsx: 'automatic', loader: { '.svg': 'text', '.png': 'dataurl' }, nodePaths: [APP + '/node_modules'],
     plugins: [{ name: 'app', setup(b) { b.onResolve({ filter: /^@\/integrations\/supabase\/client(\.server)?$/ }, () => ({ path: 'db', namespace: 'stub' })); b.onResolve({ filter: /^@tanstack\/react-start/ }, () => ({ path: 'start', namespace: 'stub' }))
       b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: a.path === 'db' ? 'export const supabaseAdmin = globalThis.__db; export const supabase = globalThis.__db' : 'const f = () => { const o = () => {}; o.middleware = () => o; o.validator = () => o; o.inputValidator = () => o; o.handler = () => o; return o }; export const createServerFn = f, createMiddleware = () => { const m = { server: () => m, client: () => m, middleware: () => m }; return m }, getRequest = () => null', loader: 'js' }))
       b.onResolve({ filter: /^@\// }, (a) => { const p = path.join(APP, 'src', a.path.slice(2)); for (const e of ['', '.ts', '.tsx', '/index.ts', '/index.tsx']) if (fs.existsSync(p + e) && fs.statSync(p + e).isFile()) return { path: p + e } }) } }],
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" } })
-  const m = await import(pathToFileURL(out).href); fs.unlinkSync(out); return m
+  const m = await import(pathToFileURL(out).href + (fresh ? `?${fresh}` : '')); fs.unlinkSync(out); return m
 }
 /* ---- what's a heading on an estimate, and what's a note */
 const H = await load('lib/estheads.ts')
@@ -362,6 +362,17 @@ is('all of it is there and the app never heard: that counts', await up({ set: ()
   him('wa.in1', 50); put('jobs', 'j1', { id: 'j1', name: '4 Sample Rd', address: '4 Sample Rd, Lakewood' }); put('team', 'yakov', { key: 'yakov', first: 'Yakov' })
   const D = (id, o = {}) => ({ jobId: 'j1', id, job: '4 Sample Rd', by: 'yakov', from: 'Yakov', words: 'It’s the west wall', to: [{ p: '7325550177', name: 'Sam Ortiz' }], ...o })
   const line = (id) => rows.find((r) => r.collection === 'notices' && r.id === `wa.c.${id}.7325550177`)?.data
+  /* (Dec 30, 20:51) WhatsApp goes by hand, the way it is: whoever asks, nothing goes to Telnyx or Meta, and it isn't even asked */
+  {
+    const W = await load('lib/telnyx.server.ts', 'hand'), C0 = await load('lib/chat.server.ts', 'hand'), HAND = 'WhatsApp goes from your own phone', asked = []; const chatFetch = globalThis.fetch; globalThis.fetch = async (u) => { asked.push(String(u)); throw new Error('never') }
+    is('by hand: nothing the server has sends anything', [await W.sendWhatsApp('7325550177', 'Hi'), await W.askWhatsApp('7325550177', 'Which?', [{ id: 'a', title: 'A' }]), await W.sendForm('7325550177', 'po', ['Sam', 'x']), await W.submitForms(), await W.connectTelnyx('https://x'), await W.formsNow(), await W.numberNow()], [...Array(6).fill({ ok: false, why: HAND }), null])
+    const g0 = await C0.chatOut(D('msg0')), Q = await load('lib/whatsapp.server.ts', 'hand'); is('by hand: a job’s message, from an app still open from before: his own phone', [g0.got['7325550177'], line('msg0')], [{ ok: false, own: true, why: HAND }, undefined])
+    is('by hand: a PO David approved: someone in the office sends it', await Q.officeWrites({ phone: '7325550142', first: 'Philip', project: 'x', text: 'x', form: 'po', page: 'x' }), { ok: false, hand: true, why: HAND })
+    put('waQueue', '7325550177', { id: '7325550177', items: [{ id: 'wa.q.1', text: 'old' }] }); is('by hand: what waited for his answer from before stays where it is', [await Q.sendQueued('7325550177'), rows.filter((r) => r.collection === 'waQueue').length], [0, 1]); rows.splice(rows.findIndex((r) => r.collection === 'waQueue'), 1)
+    is('by hand: Telnyx and Meta were never asked for anything', asked, []); globalThis.fetch = chatFetch
+    /* another number, connected on purpose */
+    put('rules', 'k:waSoft', true); is('switched on by the admin: it sends again', await W.goesByHand(true), false)
+  }
   const g1 = await C.chatOut(D('msg1')); is('chat: sent with the job and his name', [g1.got['7325550177'], out[0].whatsapp_message.text.body, out[0].to], [{ ok: true }, '*4 Sample Rd · Yakov*\nIt’s the west wall', '+17325550177'])
   is('chat: its line: the words alone, the job, whose, which message', [line('msg1').wa.body, line('msg1').jobId, line('msg1').wa.by, line('msg1').wa.msg, line('msg1').wa.sid], ['It’s the west wall', 'j1', 'yakov', 'msg1', 'sid-chat-1'])
   await C.chatOut(D('msg1')); is('chat: asked again (no signal the first time): never twice', out.length, 1)

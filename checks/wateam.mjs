@@ -28,6 +28,9 @@ const say = (id, who, text, min = 1, o = {}) => F.put('chat', id, { id, jobId: '
 const hi = (id, phone, body, min, o = {}) => F.put('notices', id, { id, text: body, unread: true, ...(o.jobId ? { jobId: o.jobId } : {}), ...(o.for ? { for: o.for } : {}), wa: { from: '+1' + phone, to: OFFICE, body, type: 'text', at: ago(min), ...(o.wa || {}) } }, { at: ago(min) })
 const words = (x) => { const w = x.whatsapp_message; return w.type === 'text' ? w.text.body : w.type === 'interactive' ? `${w.interactive.body.text} [${w.interactive.action.parameters.display_text}]` : `(approved: ${w.template.name})` }
 const run = async () => { const at = out.length, r = await T.waTeamNow(); return [r.sent, out.slice(at).map((x) => [x.to.replace('+1', ''), words(x)])] }
+/* (Dec 30, 20:51) WhatsApp goes by hand (lib/wahand): nobody gets it there, whoever was switched on before. Then another number, connected on purpose */
+rule({ yakov: true }); say('msg0', 'ys', 'Are you there?'); is('by hand: switched on before or not, nothing goes', await run(), [0, []]); F.rows.splice(F.rows.findIndex((r) => r.collection === 'chat' && r.id === 'msg0'), 1); rule({})
+F.put('rules', 'k:waSoft', true); await (await load('lib/telnyx.server.ts')).goesByHand(true)
 
 say('msg1', 'ys', 'The tile is in. Can you start tomorrow?', 6); is('nobody switched on: nothing goes', await run(), [0, []])
 rule({ yakov: true, dg: true }); hi('wa.y0', YAKOV, 'Good morning', 90)
