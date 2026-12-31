@@ -351,10 +351,10 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
      estimate can go before an installer is more than his share of it */
   const at1 = (n: number, of = tr.sold) => (of ? Math.round((n / of) * 100) : 999)
   const full = way === 'one' && !live.length ? quotes.filter((q) => !short(q)) : [], fits = full.filter((q) => at1(q.total) <= limit)
-  const named = (l: typeof quotes) => { const ns = l.map((q) => PEOPLE[q.crew].short); return ns.length > 3 ? `${ns.length} of ${full.length} installers` : ns.length > 1 ? `${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}` : ns[0] }
+  const named = (l: typeof quotes) => { const ns = l.map((q) => PEOPLE[q.crew].short); return ns.length > 3 ? (ns.length === full.length ? `all ${ns.length} installers` : `${ns.length} of ${full.length} installers`) : ns.length > 1 ? `${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}` : ns[0] }
   const can1 = picked ? (total ? { ok: at1(all) <= limit, words: `${at1(all) > limit ? 'Too low.' : empty ? 'Works so far.' : 'Works.'} ${PEOPLE[picked].short} is at ${at1(all)}%.` } : undefined)
     : full.length === 1 ? { ok: !!fits.length, words: `${fits.length ? 'Works.' : 'Too low.'} ${PEOPLE[full[0].crew].short} is at ${at1(full[0].total)}%.` }
-      : full.length ? { ok: !!fits.length, words: !fits.length ? 'Too low for every installer.' : fits.length === full.length ? `Works with all ${full.length} installers.` : `Works with ${named(fits)}.` } : undefined
+      : full.length ? { ok: !!fits.length, words: !fits.length ? `Too low for ${named(full)}.` : `Works with ${named(fits)}.` } : undefined
   const pay1 = picked ? (empty ? 0 : all) : full[0]?.total || 0, who1 = picked ? PEOPLE[picked].short : full[0] ? PEOPLE[full[0].crew].short : '', low = leastFor(pay1, limit)
   const lowest = !low || !sold ? undefined : low < sold ? `You can go down to ${fmtMoney(low)} with ${who1}, ${pctOff(sold, low)}% off.` : `There’s no room: ${who1} is at ${at1(pay1, sold)}% already.`
   const write = on?.length === 1 && !!REAL.qb?.openEstimate && ['owner', 'pm', 'office', 'estimator'].includes(s.role) && !/^(closed|converted)$/i.test(every1.find((x) => x.id === on[0])?.status || '')

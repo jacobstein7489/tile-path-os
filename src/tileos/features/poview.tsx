@@ -262,7 +262,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
                 <div className={cn(AREA, 'min-h-10 bg-[#ebf2ed] py-1.5')} data-po-room>
                   <button type="button" onClick={() => setShut((m) => ({ ...m, [a.key]: !m[a.key] }))} aria-expanded={!closed} className="-ml-1 flex min-w-0 items-center gap-1.5 rounded-md pl-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-forest-300">
                     <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-forest-500 transition-transform', closed && '-rotate-90')} strokeWidth={2.6} aria-hidden />
-                    <span className="min-w-0 break-words leading-snug"><span className="text-[0.9375rem] font-semibold text-forest-800">{n.name}</span>{more && <span className="ml-2 text-[0.8125rem] text-forest-500 max-sm:ml-0 max-sm:block">{more}</span>}</span>
+                    <span className="min-w-0 break-words leading-snug"><span className="text-[0.9375rem] font-semibold text-forest-800" data-po-room-name>{n.name}</span>{more && <span className="ml-2 text-[0.8125rem] text-forest-500 max-sm:ml-0 max-sm:block">{more}</span>}</span>
                   </button>
                   {prices && <span className={cn('whitespace-nowrap text-right text-[0.9375rem] font-semibold tnum text-forest-800', edit && 'pr-2')} data-po-area-sum>{fmtMoney(a.sum)}{est && !!soldIn(a) && <span className="block text-[0.8125rem] font-normal text-forest-500 sm:hidden">of {fmtMoney(soldIn(a))}</span>}</span>}
                   {est && <span className="text-right text-[0.9375rem] tnum text-forest-500 max-sm:hidden" data-po-area-sold>{money(soldIn(a))}</span>}
